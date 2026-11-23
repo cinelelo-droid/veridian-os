@@ -902,7 +902,7 @@ impl CapabilitySpace {
         source_cptr: u64,
         dest_cnode_cptr: u64,
         dest_slot: usize,
-    ) -> Result<(), &'static str> {
+    ) -> Result<bool, &'static str> {
         let source_slot = usize::try_from(source_cptr).map_err(|_| "invalid source cptr")?;
         {
             let Some(root_cnode) = self.cnode(root_cnode_id) else {
@@ -938,12 +938,13 @@ impl CapabilitySpace {
             .cnode_mut(root_cnode_id)
             .and_then(|cn| cn.remove(source_slot))
             .ok_or("failed to remove source capability")?;
+        let moved_ioport = cap.cap_type == CapType::IoPort;
 
         let dest_cnode = self
             .cnode_mut(dest_cnode_id)
             .ok_or("invalid destination CNode object")?;
         dest_cnode.insert(dest_slot, cap);
-        Ok(())
+        Ok(moved_ioport)
     }
 
     /// Compute the first four (start, end) I/O port ranges encoded in all
@@ -1218,7 +1219,7 @@ impl CapabilitySpace {
         source_cptr: u64,
         dest_cnode_cptr: u64,
         dest_slot: usize,
-    ) -> Result<(), &'static str> {
+    ) -> Result<bool, &'static str> {
         self.move_cap_between_slots(root_cnode_id, source_cptr, dest_cnode_cptr, dest_slot)
     }
 
@@ -1372,7 +1373,7 @@ pub fn move_cap_between_slots(
     source_cptr: u64,
     dest_cnode_cptr: u64,
     dest_slot: usize,
-) -> Result<(), &'static str> {
+) -> Result<bool, &'static str> {
     CAP_SPACE
         .lock()
         .move_cap_between_slots(root_cnode_id, source_cptr, dest_cnode_cptr, dest_slot)

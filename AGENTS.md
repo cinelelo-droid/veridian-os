@@ -136,6 +136,17 @@ manifesto ABI com freeze guard PASS). Descoberta preexistente: a feature
 `r01b-runtime-ipc` não compila no tip Wave 1 (20 erros E0308/E0133 nos
 call sites do trace, verificados contra a base sem o heal).
 
+**4.ª sessão (23/11/2026, cinco subagentes):** branch
+`feat/five-agent-system-refresh-2026-11-23`, partida
+`8cbf93b780a727636dc5e2c29fdc61c4bae1ca94` (ponta remota mais recente após
+fetch, descendente de `solo-integration`). Frentes concluídas: revogação live
+F-GC-2 com recálculo também em `SYS_CNODE_MOVE`; comandos `uname`, `uptime`,
+`clear` e `help <command>` na shell Ring 3; truncagem segura de sequências no
+cache KV; recuperação PMM F-BH2-5 com clipping, coalescência e idempotência; e
+gate host/CI reproduzível. Evidência e limitações em
+`docs/validation/2026-11-23-*.md`. Gate final combinado aprovado: 960 testes
+host + 19 doctests + 8 shell + 12 KV, e builds UEFI/kernel/init.
+
 ### RUN-01 — Fechar os bloqueios de execução registados em Wave 1
 
 **Estado:** aberto na fonte. No ledger Wave 1 consultado, tratar:
@@ -162,6 +173,10 @@ e campanha de regressão executada no commit integrado.
 
 - [ ] `F-GC-2`: revogação de IoPort e desativação efetiva da permissão IOPB
   quando a thread ainda está a executar.
+  **Integrado em 23/11/2026** na branch
+  `feat/five-agent-system-refresh-2026-11-23`: refresh local/remoto por CPU,
+  ACK ordenado e recalculo em revoke e `SYS_CNODE_MOVE`; 954 testes host e
+  checks freestanding passaram. A prova live SMP/QEMU/hardware continua pendente.
 - [ ] `F-IRQ-11`: máscaras IOAPIC tardias após reap que podem atingir uma
   linha entretanto reassociada; verificar serialização e rebind/ACK.
 - [ ] `F-BH2-1`: reserva/ownership da extensão física mapeada para o kernel,
@@ -230,6 +245,10 @@ pasta de origem não certifica o estado funcional do conteúdo.
   `5c940a1ec8a514a74d2e70f24797e4b60b1c506f`: caps antes de alocar,
   reads completos e recusa de kernels vazios/oversized em QEMU. Ver
   [evidência e perfil](docs/validation/2026-11-05-boot-files.md).
+  **23/11/2026:** F-BH2-5 foi integrado nesta branch com reclaim one-shot,
+  exclusão de todas as classes não recuperáveis, reservas do bootloader,
+  coalescência, aritmética verificada e self-test pós-reclaim; 6 testes host
+  passaram. A prova de boot QEMU/TCG/hardware continua pendente.
 - [ ] Tratar `F-BH2-3` juntamente com o achado canónico `A-BOOT-1-3`, pois o
   ledger o identifica como duplicado; manter uma única responsabilidade.
 
@@ -280,6 +299,13 @@ Wave nem certificação de SMP/IA completa. Ver
 [gates e classificação](docs/validation/2026-11-05-grant-scan.md). Integrado em
 `solo-integration` via PR #905 (squash `73cbc1e1`, 18/11/2026).
 
+**Sessão de 23/11/2026:** `tools/validate-host.sh` e
+`.github/workflows/host.yml` fornecem um gate host/build reproduzível para a
+linha Solo, incluindo os testes novos da shell e do cache KV. Passagem local
+final: 960 testes host + 19 doctests + 8 shell + 12 KV, e builds UEFI/kernel/init.
+A execução Ubuntu do GitHub Actions e a seleção do check como obrigatório em
+branch protection continuam pendentes.
+
 ## 5. HW-01 / LDD-01 / AI-01 — Validação e evolução condicionadas
 
 - [ ] Completar as campanhas KVM/hardware que permanecem condicionadas ao
@@ -291,6 +317,10 @@ Wave nem certificação de SMP/IA completa. Ver
 - [ ] Consolidar a entrega IA/visão pretendida a partir das implementações
   existentes, com contratos de serviço compatíveis, orçamentos de CPU/RAM,
   isolamento entre sessões e medições dos modelos e perfis escolhidos.
+  **23/11/2026:** `MultiSeqKvCache::truncate_sequence` e o adapter Ring 3
+  permitem rollback de prefixos com libertação correta de blocos e isolamento
+  de forks; 12 testes host e check `x86_64-unknown-none` passaram. COW automático
+  e validação bare-metal continuam pendentes.
 - [ ] Manter explicitamente separadas evidência emulada, KVM e hardware real.
   Promover suporte apenas com a campanha e os critérios correspondentes.
 

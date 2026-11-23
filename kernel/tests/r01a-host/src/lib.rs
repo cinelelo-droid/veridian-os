@@ -30,6 +30,7 @@ pub mod boot_info {
         AcpiReclaimable,
         LoaderData,
         BootServices,
+        BootloaderReclaimable,
         RuntimeServices,
     }
     #[derive(Clone, Copy)]
@@ -159,6 +160,12 @@ pub mod arch {
 }
 
 pub mod mm {
+    pub mod tlb {
+        pub fn current_cpu_index() -> usize {
+            0
+        }
+    }
+
     pub mod address {
         pub const DIRECT_MAP_OFFSET: u64 = 0xFFFF_8000_0000_0000;
         pub const PAGE_SIZE: u64 = 4096;
@@ -956,13 +963,45 @@ mod tests {
         );
         assert_eq!(CDT.lock().count(), cdt_before);
 
-        space.test_move_cap(root, 9, 2, 17).expect("move commit");
+        assert_eq!(
+            space.test_move_cap(root, 9, 2, 17).expect("move commit"),
+            false
+        );
         assert!(space.test_slot_cap(root, 9).is_none());
         assert_eq!(
             space.test_slot_cap(destination, 17).unwrap().object_ref,
             0x91
         );
         assert_eq!(CDT.lock().count(), cdt_before);
+    }
+
+    #[test]
+    fn cspace_move_reports_ioport_authority_removed_from_root() {
+        let _serial = TEST_LOCK.lock().expect("test lock");
+        let (mut space, root, destination) = fresh_cap_space();
+        space
+            .test_insert_cap(
+                root,
+                9,
+                Capability::new(
+                    CapType::IoPort,
+                    CapRights::READ | CapRights::GRANT,
+                    (0x20u64 << 16) | 0x10,
+                ),
+            )
+            .expect("I/O move source");
+        assert_eq!(space.ioport_ranges_for_root(root)[0], (0x10, 0x20));
+
+        assert_eq!(
+            space.test_move_cap(root, 9, 2, 17).expect("I/O move commit"),
+            true
+        );
+        assert!(space.test_slot_cap(root, 9).is_none());
+        assert_eq!(space.ioport_ranges_for_root(root), [(0, 0); 4]);
+        assert_eq!(
+            space.test_slot_cap(destination, 17).unwrap().cap_type,
+            CapType::IoPort
+        );
     }
 
     #[test]
@@ -5472,3 +5511,5 @@ mod init_grant_sources;
 
 #[cfg(test)]
 mod init_grant_budget_tests;
+
+mod ioport_revoke_tests;

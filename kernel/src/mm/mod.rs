@@ -125,6 +125,20 @@ pub fn init(boot_info: &'static BootInfo) {
             Ok(()) => crate::serial_println!("[PMM] reservation self-test passed ({} ranges)", rc),
             Err(reason) => crate::serial_println!("[PMM] RESERVATION SELF-TEST FAILED: {}", reason),
         }
+        match pmm.reclaim_bootloader_regions(&boot_info.memory_map, &reserved[..rc]) {
+            Ok(reclaimed) => crate::serial_println!(
+                "[PMM] bootloader reclaimable: {} frames released",
+                reclaimed
+            ),
+            Err(reason) => panic!("[PMM] bootloader reclaim failed: {}", reason),
+        }
+        match pmm.verify_reservations(&reserved[..rc]) {
+            Ok(()) => crate::serial_println!("[PMM] post-reclaim reservation self-test passed"),
+            Err(reason) => panic!(
+                "[PMM] POST-RECLAIM RESERVATION SELF-TEST FAILED: {}",
+                reason
+            ),
+        }
         crate::kprintln!(
             "[KERN] PMM: {} frames available ({} MiB usable)",
             pmm.free_frames(),

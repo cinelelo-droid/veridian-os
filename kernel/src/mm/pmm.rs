@@ -71,6 +71,9 @@ pub struct BuddyAllocator {
 
     /// Whether the allocator has been initialized.
     initialized: bool,
+
+    /// Boot-services reclaim is a one-shot operation before runtime allocation.
+    bootloader_reclaimed: bool,
 }
 
 /// A free block header stored in the first 8 bytes of a free page.
@@ -89,6 +92,7 @@ impl BuddyAllocator {
             total_frames: 0,
             free_frames: 0,
             initialized: false,
+            bootloader_reclaimed: false,
         }
     }
 
@@ -297,6 +301,163 @@ impl BuddyAllocator {
         }
 
         self.initialized = true;
+    }
+
+    /// Reclaims boot-services frames once, excluding caller reservations and every other map class.
+    pub fn reclaim_bootloader_regions(
+        &mut self,
+        memory_map: &veridian_shared::boot_info::MemoryMap,
+        reserved: &[(u64, u64)],
+    ) -> Result<u64, &'static str> {
+        const RESERVATION_CAP: usize = 64;
+        const DENY_CAP: usize =
+            RESERVATION_CAP + veridian_shared::boot_info::MAX_MEMORY_MAP_ENTRIES;
+        const CANDIDATE_CAP: usize = veridian_shared::boot_info::MAX_MEMORY_MAP_ENTRIES;
+        const MAX_RECLAIM_FRAMES: usize = 1 << 20;
+
+        if !self.initialized {
+            return Err("cannot reclaim before PMM initialization");
+        }
+        if self.bootloader_reclaimed {
+            return Ok(0);
+        }
+        if reserved.len() > RESERVATION_CAP {
+            return Err("bootloader reclaim reservation overflow");
+        }
+
+        let mut denies = [(0u64, 0u64); DENY_CAP];
+        let mut deny_count = 0usize;
+        for &(start, end) in reserved {
+            if start >= end {
+                continue;
+            }
+            let start = start & !(PAGE_SIZE - 1);
+            let end = end
+                .checked_add(PAGE_SIZE - 1)
+                .ok_or("reservation address overflow")?
+                & !(PAGE_SIZE - 1);
+            denies[deny_count] = (start, end);
+            deny_count += 1;
+        }
+
+        let mut candidates = [(0u64, 0u64); CANDIDATE_CAP];
+        let mut candidate_count = 0usize;
+        for region in memory_map.regions() {
+            let raw_end = region
+                .start
+                .checked_add(region.size)
+                .ok_or("memory-map address overflow")?;
+            if region.kind != veridian_shared::boot_info::MemoryRegionKind::BootloaderReclaimable {
+                if region.start < raw_end {
+                    let start = region.start & !(PAGE_SIZE - 1);
+                    let end = raw_end
+                        .checked_add(PAGE_SIZE - 1)
+                        .ok_or("memory-map reservation overflow")?
+                        & !(PAGE_SIZE - 1);
+                    denies[deny_count] = (start, end);
+                    deny_count += 1;
+                }
+                continue;
+            }
+
+            let start = region
+                .start
+                .max(0x10_0000)
+                .checked_add(PAGE_SIZE - 1)
+                .ok_or("reclaimable address overflow")?
+                & !(PAGE_SIZE - 1);
+            let end = raw_end & !(PAGE_SIZE - 1);
+            if start < end {
+                candidates[candidate_count] = (start, end);
+                candidate_count += 1;
+            }
+        }
+
+        for index in 1..deny_count {
+            let key = denies[index];
+            let mut cursor = index;
+            while cursor > 0 && denies[cursor - 1].0 > key.0 {
+                denies[cursor] = denies[cursor - 1];
+                cursor -= 1;
+            }
+            denies[cursor] = key;
+        }
+        let mut merged_denies = 0usize;
+        for index in 0..deny_count {
+            let (start, end) = denies[index];
+            if merged_denies != 0 && start <= denies[merged_denies - 1].1 {
+                denies[merged_denies - 1].1 = denies[merged_denies - 1].1.max(end);
+            } else {
+                denies[merged_denies] = (start, end);
+                merged_denies += 1;
+            }
+        }
+
+        for index in 1..candidate_count {
+            let key = candidates[index];
+            let mut cursor = index;
+            while cursor > 0 && candidates[cursor - 1].0 > key.0 {
+                candidates[cursor] = candidates[cursor - 1];
+                cursor -= 1;
+            }
+            candidates[cursor] = key;
+        }
+        let mut merged_candidates = 0usize;
+        for index in 0..candidate_count {
+            let (start, end) = candidates[index];
+            if merged_candidates != 0 && start <= candidates[merged_candidates - 1].1 {
+                candidates[merged_candidates - 1].1 = candidates[merged_candidates - 1].1.max(end);
+            } else {
+                candidates[merged_candidates] = (start, end);
+                merged_candidates += 1;
+            }
+        }
+
+        let mut union_frames = 0usize;
+        for &(start, end) in &candidates[..merged_candidates] {
+            union_frames = union_frames
+                .checked_add(((end - start) >> PAGE_SHIFT) as usize)
+                .ok_or("bootloader reclaim frame-count overflow")?;
+        }
+        if union_frames > MAX_RECLAIM_FRAMES {
+            return Err("bootloader reclaim working set exceeds 4 GiB frame limit");
+        }
+        self.total_frames
+            .checked_add(union_frames)
+            .ok_or("PMM total-frame overflow")?;
+
+        let mut reclaimed = 0u64;
+        for &(mut start, end) in &candidates[..merged_candidates] {
+            for &(deny_start, deny_end) in &denies[..merged_denies] {
+                if deny_end <= start {
+                    continue;
+                }
+                if deny_start >= end {
+                    break;
+                }
+                if deny_start > start {
+                    let stop = deny_start.min(end);
+                    let frames = ((stop - start) >> PAGE_SHIFT) as u64;
+                    self.total_frames += frames as usize;
+                    self.add_region(start, stop);
+                    reclaimed += frames;
+                }
+                if deny_end >= end {
+                    start = end;
+                    break;
+                }
+                start = deny_end;
+            }
+            if start < end {
+                let frames = ((end - start) >> PAGE_SHIFT) as u64;
+                self.total_frames += frames as usize;
+                self.add_region(start, end);
+                reclaimed += frames;
+            }
+        }
+
+        self.bootloader_reclaimed = true;
+        Ok(reclaimed)
     }
 
     /// Add a contiguous region to the free lists.

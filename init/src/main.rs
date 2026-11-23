@@ -21,6 +21,7 @@ use veridian_shared::syscall_abi::*;
 mod grant_sources;
 mod loader;
 mod registry_srv;
+mod shell_commands;
 mod tar;
 
 unsafe extern "C" {
@@ -4676,114 +4677,130 @@ fn shell_write_str(shell_shmem: *mut SharedBuffer, s_ptr: *const u8, s_len: usiz
 
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
-fn shell_print_u64(shell_shmem: *mut SharedBuffer, mut val: u64) {
-    if val == 0 {
-        shell_write_char(shell_shmem, b'0');
-        return;
-    }
-    let mut buf = core::mem::MaybeUninit::<[u8; 20]>::uninit();
-    let buf_ptr = buf.as_mut_ptr() as *mut u8;
-    let mut idx = 20usize;
-    while val > 0 {
-        idx -= 1;
-        let ptr = (buf_ptr as usize + idx) as *mut u8;
+fn shell_write_slice(shell_shmem: *mut SharedBuffer, bytes: &[u8]) {
+    shell_write_str(shell_shmem, bytes.as_ptr(), bytes.len());
+}
+
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_print_u64(shell_shmem: *mut SharedBuffer, val: u64) {
+    // Keep stack initialization explicit, as in the command buffer, so debug
+    // builds do not introduce an out-of-payload memset call.
+    let mut storage = core::mem::MaybeUninit::<[u8; 20]>::uninit();
+    let storage_ptr = storage.as_mut_ptr() as *mut u8;
+    let mut index = 0usize;
+    while index < 20 {
         unsafe {
-            asm_write_u8(ptr, b'0' + (val % 10) as u8);
+            asm_write_u8((storage_ptr as usize + index) as *mut u8, 0);
         }
-        val /= 10;
+        index += 1;
     }
-    // Write remaining digits
-    while idx < 20 {
-        let ptr = (buf_ptr as usize + idx) as *const u8;
-        let c = unsafe { asm_read_u8(ptr) };
-        shell_write_char(shell_shmem, c);
-        idx += 1;
+    let output = unsafe { storage.assume_init_mut() };
+    let length = shell_commands::format_u64(val, output);
+    shell_write_str(shell_shmem, output.as_ptr(), length);
+}
+
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_print_uname(shell_shmem: *mut SharedBuffer) {
+    let mut storage = core::mem::MaybeUninit::<[u8; 64]>::uninit();
+    let storage_ptr = storage.as_mut_ptr() as *mut u8;
+    let mut index = 0usize;
+    while index < 64 {
+        unsafe {
+            asm_write_u8((storage_ptr as usize + index) as *mut u8, 0);
+        }
+        index += 1;
+    }
+    let output = unsafe { storage.assume_init_mut() };
+    if let Some(length) = shell_commands::format_uname(
+        env!("CARGO_PKG_VERSION").as_bytes(),
+        shell_commands::architecture(),
+        output,
+    ) {
+        shell_write_str(shell_shmem, output.as_ptr(), length);
+    } else {
+        shell_write_slice(
+            shell_shmem,
+            b"uname: version does not fit output buffer\r\n",
+        );
     }
 }
 
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
-fn raw_eq(a_ptr: *const u8, a_len: usize, b_ptr: *const u8, b_len: usize) -> bool {
-    if a_len != b_len {
-        return false;
-    }
-    let mut i = 0usize;
-    while i < a_len {
-        let pa = (a_ptr as usize + i) as *const u8;
-        let pb = (b_ptr as usize + i) as *const u8;
-        if unsafe { asm_read_u8(pa) } != unsafe { asm_read_u8(pb) } {
-            return false;
+fn shell_print_uptime(shell_shmem: *mut SharedBuffer, ticks: u64) {
+    let mut storage = core::mem::MaybeUninit::<[u8; 64]>::uninit();
+    let storage_ptr = storage.as_mut_ptr() as *mut u8;
+    let mut index = 0usize;
+    while index < 64 {
+        unsafe {
+            asm_write_u8((storage_ptr as usize + index) as *mut u8, 0);
         }
-        i += 1;
+        index += 1;
     }
-    true
+    let output = unsafe { storage.assume_init_mut() };
+    if let Some(length) = shell_commands::format_uptime(ticks, output) {
+        shell_write_str(shell_shmem, output.as_ptr(), length);
+    } else {
+        shell_write_slice(
+            shell_shmem,
+            b"uptime: tick count does not fit output buffer\r\n",
+        );
+    }
 }
 
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
-fn raw_starts_with(a_ptr: *const u8, a_len: usize, b_ptr: *const u8, b_len: usize) -> bool {
-    if a_len < b_len {
-        return false;
+fn shell_print_clear(shell_shmem: *mut SharedBuffer) {
+    // The Ring-3 console only implements printable bytes, CR, LF, and
+    // backspace. Do not send unsupported ANSI escapes; scroll out all 50 rows
+    // of the configured 1280x800 console using its supported CRLF handling.
+    let mut rows = 0usize;
+    while rows < shell_commands::CLEAR_SCROLL_LINES {
+        shell_write_slice(shell_shmem, b"\r\n");
+        rows += 1;
     }
-    let mut i = 0usize;
-    while i < b_len {
-        let pa = (a_ptr as usize + i) as *const u8;
-        let pb = (b_ptr as usize + i) as *const u8;
-        if unsafe { asm_read_u8(pa) } != unsafe { asm_read_u8(pb) } {
-            return false;
-        }
-        i += 1;
+}
+
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_print_help(shell_shmem: *mut SharedBuffer, command: &[u8]) {
+    if command.is_empty() {
+        shell_write_slice(shell_shmem, shell_commands::COMMAND_LIST);
+    } else if shell_commands::has_whitespace(command) {
+        shell_write_slice(shell_shmem, b"Usage: help [command]\r\n");
+    } else if let Some(help) = shell_commands::help_for(command) {
+        shell_write_slice(shell_shmem, help.usage);
+        shell_write_slice(shell_shmem, help.description);
+    } else {
+        shell_write_slice(shell_shmem, b"No help available for '");
+        shell_write_slice(shell_shmem, command);
+        shell_write_slice(shell_shmem, b"'.\r\n");
     }
-    true
 }
 
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
 fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: usize) {
-    if raw_eq(cmd_ptr, cmd_len, &raw const *b"help" as *const u8, 4) {
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"Available commands:\r\n" as *const u8,
-            21,
-        );
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"  help          Show this help message\r\n" as *const u8,
-            40,
-        );
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"  echo <msg>    Echo the message back\r\n" as *const u8,
-            39,
-        );
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"  mem           Show memory and system telemetry\r\n" as *const u8,
-            50,
-        );
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"  ps            List active system threads\r\n" as *const u8,
-            44,
-        );
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"  cap           Show capability slots layout\r\n" as *const u8,
-            46,
-        );
-    } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"echo " as *const u8, 5) {
-        let msg_ptr = (cmd_ptr as usize + 5) as *const u8;
-        let msg_len = if cmd_len >= 5 { cmd_len - 5 } else { 0 };
-        let mut i = 0usize;
-        while i < msg_len {
-            let p = (msg_ptr as usize + i) as *const u8;
-            shell_write_char(shell_shmem, unsafe { asm_read_u8(p) });
-            i += 1;
-        }
+    // The fixed command buffer is initialized for exactly cmd_len bytes. Keep
+    // the unsafe conversion at this boundary; parsing and comparisons use safe
+    // byte slices and preserve the raw echo payload.
+    let input = unsafe { core::slice::from_raw_parts(cmd_ptr, cmd_len) };
+    let parsed = shell_commands::parse_command_line(input);
+    let arguments = shell_commands::trim_ascii(parsed.arguments);
+    let no_arguments = arguments.is_empty();
+
+    if parsed.name.is_empty() {
+        return;
+    }
+
+    if shell_commands::bytes_eq(parsed.name, b"help") {
+        shell_print_help(shell_shmem, arguments);
+    } else if shell_commands::bytes_eq(parsed.name, b"echo") {
+        shell_write_slice(shell_shmem, parsed.arguments);
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
-    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"echo" as *const u8, 4) {
-        shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
-    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"mem" as *const u8, 3) {
+    } else if no_arguments && shell_commands::bytes_eq(parsed.name, b"mem") {
         let telemetry = 0x7FFF_FF00_0000 as *const TelemetryData;
         let cs = unsafe { asm_read_u64(&raw const (*telemetry).context_switches as *const u64) };
         let sys = unsafe { asm_read_u64(&raw const (*telemetry).syscall_count as *const u64) };
@@ -4820,7 +4837,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_print_u64(shell_shmem, ticks);
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
-    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"ps" as *const u8, 2) {
+    } else if no_arguments && shell_commands::bytes_eq(parsed.name, b"ps") {
         shell_write_str(
             shell_shmem,
             &raw const *b"Active system threads:\r\n" as *const u8,
@@ -4876,7 +4893,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             &raw const *b"   12     9  interactive_shell\r\n" as *const u8,
             32,
         );
-    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"cap" as *const u8, 3) {
+    } else if no_arguments && shell_commands::bytes_eq(parsed.name, b"cap") {
         shell_write_str(
             shell_shmem,
             &raw const *b"Shell Process Capability Slots Layout:\r\n" as *const u8,
@@ -4897,22 +4914,20 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             &raw const *b"  Slot 11: Console Signal Endpoint\r\n" as *const u8,
             36,
         );
+    } else if no_arguments && shell_commands::bytes_eq(parsed.name, b"uname") {
+        shell_print_uname(shell_shmem);
+    } else if no_arguments && shell_commands::bytes_eq(parsed.name, b"uptime") {
+        let telemetry = 0x7FFF_FF00_0000 as *const TelemetryData;
+        let ticks = unsafe { asm_read_u64(&raw const (*telemetry).cpu_ticks as *const u64) };
+        shell_print_uptime(shell_shmem, ticks);
+    } else if no_arguments && shell_commands::bytes_eq(parsed.name, b"clear") {
+        shell_print_clear(shell_shmem);
     } else {
-        shell_write_str(
+        shell_write_slice(shell_shmem, b"Unknown command: '");
+        shell_write_slice(shell_shmem, shell_commands::trim_ascii(input));
+        shell_write_slice(
             shell_shmem,
-            &raw const *b"Unknown command: '" as *const u8,
-            18,
-        );
-        let mut i = 0usize;
-        while i < cmd_len {
-            let p = (cmd_ptr as usize + i) as *const u8;
-            shell_write_char(shell_shmem, unsafe { asm_read_u8(p) });
-            i += 1;
-        }
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"'. Type 'help' for a list of commands.\r\n" as *const u8,
-            40,
+            b"'. Type 'help' for a list of commands.\r\n",
         );
     }
 }
@@ -4950,19 +4965,23 @@ fn shell_main() -> ! {
     );
     shell_write_str(shell_shmem, &raw const *b"veridian> " as *const u8, 10);
 
-    // Use MaybeUninit to avoid memset call from [0u8; 128] in debug mode
-    let mut cmd_buf_raw = core::mem::MaybeUninit::<[u8; 128]>::uninit();
+    // Use MaybeUninit plus explicit writes to avoid an out-of-payload memset
+    // call in debug builds. The initialized array then permits safe bounded
+    // insertion in the shared shell_commands helper.
+    let mut cmd_buf_raw =
+        core::mem::MaybeUninit::<[u8; shell_commands::INPUT_CAPACITY]>::uninit();
     let cmd_buf_ptr = cmd_buf_raw.as_mut_ptr() as *mut u8;
-    // Zero-initialize via raw writes
     let mut zi = 0usize;
-    while zi < 128 {
+    while zi < shell_commands::INPUT_CAPACITY {
         let p = (cmd_buf_ptr as usize + zi) as *mut u8;
         unsafe {
             asm_write_u8(p, 0u8);
         }
         zi += 1;
     }
+    let cmd_buf = unsafe { cmd_buf_raw.assume_init_mut() };
     let mut cmd_len = 0usize;
+    let mut input_limit_reported = false;
 
     loop {
         let bits = shell_wait(10);
@@ -4977,25 +4996,33 @@ fn shell_main() -> ! {
                 b'\n' | b'\r' => {
                     shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
                     if cmd_len > 0 {
-                        execute_command(shell_shmem, cmd_buf_ptr, cmd_len);
+                        execute_command(shell_shmem, cmd_buf.as_ptr(), cmd_len);
                         cmd_len = 0;
                     }
+                    input_limit_reported = false;
                     shell_write_str(shell_shmem, &raw const *b"veridian> " as *const u8, 10);
                 }
                 0x08 | 0x7F => {
                     if cmd_len > 0 {
                         cmd_len -= 1;
+                        input_limit_reported = false;
                         shell_write_char(shell_shmem, 0x08);
                     }
                 }
                 _ => {
-                    if cmd_len < 128 {
-                        let p = (cmd_buf_ptr as usize + cmd_len) as *mut u8;
-                        unsafe {
-                            asm_write_u8(p, key);
+                    match shell_commands::insert_input(cmd_buf, &mut cmd_len, key) {
+                        shell_commands::InputInsert::Accepted => {
+                            shell_write_char(shell_shmem, key);
                         }
-                        cmd_len += 1;
-                        shell_write_char(shell_shmem, key);
+                        shell_commands::InputInsert::Full => {
+                            if !input_limit_reported {
+                                shell_write_slice(
+                                    shell_shmem,
+                                    shell_commands::INPUT_LIMIT_MESSAGE,
+                                );
+                                input_limit_reported = true;
+                            }
+                        }
                     }
                 }
             }

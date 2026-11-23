@@ -82,6 +82,16 @@ impl<'a, T: Copy + Default + KvElement> VeridianKvRuntime<'a, T> {
         self.inner.end_sequence(seq_id)
     }
 
+    /// Keeps exactly the requested token prefix and returns the removed count.
+    /// Keeping zero empties, but does not deactivate, the sequence.
+    pub fn truncate_sequence(
+        &mut self,
+        seq_id: SequenceId,
+        keep_tokens: usize,
+    ) -> Result<usize, KvCacheError> {
+        self.inner.truncate_sequence(seq_id, keep_tokens)
+    }
+
     /// Appends a fully formed token to the specified Sequence.
     pub fn push_full_token(
         &mut self,
@@ -107,5 +117,78 @@ impl<'a, T: Copy + Default + KvElement> VeridianKvRuntime<'a, T> {
     /// Recommended only during debug/smoke tests to avoid runtime overhead.
     pub fn validate_invariants(&self) -> Result<(), KvCacheError> {
         self.inner.validate_invariants()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout::KvShape;
+
+    #[test]
+    fn runtime_truncate_rolls_back_and_allows_append() {
+        let config = VeridianKvRuntimeConfig {
+            config: MultiSeqKvConfig {
+                shape: KvShape {
+                    layers: 1,
+                    kv_heads: 1,
+                    head_dim: 2,
+                    capacity_tokens: 4,
+                },
+                block_size: 2,
+                max_sequences: 2,
+                max_blocks_per_sequence: 2,
+                total_physical_blocks: 4,
+                eviction_policy: crate::multi::SequenceEvictionPolicy::StopWhenFull,
+            },
+        };
+        let mut keys = [0.0_f32; 16];
+        let mut values = [0.0_f32; 16];
+        let mut table = [usize::MAX; 4];
+        let mut states = [SequenceState::default(); 2];
+        let mut free_stack = [0; 4];
+        let mut runtime = VeridianKvRuntime::<f32>::new(
+            config,
+            &mut keys,
+            &mut values,
+            &mut table,
+            &mut states,
+            &mut free_stack,
+        )
+        .unwrap();
+        let sid = SequenceId(0);
+        runtime.start_sequence(sid).unwrap();
+
+        for token in 0..3 {
+            let token_keys = [token as f32, token as f32 + 0.25];
+            let token_values = [token as f32 + 0.5, token as f32 + 0.75];
+            runtime
+                .push_full_token(sid, &token_keys, &token_values)
+                .unwrap();
+        }
+
+        assert_eq!(runtime.truncate_sequence(sid, 3), Ok(0));
+        assert_eq!(runtime.truncate_sequence(sid, 1), Ok(2));
+        assert_eq!(
+            runtime.truncate_sequence(sid, 5),
+            Err(KvCacheError::PrefixTooLong)
+        );
+        runtime.validate_invariants().unwrap();
+
+        let appended_keys = [9.0_f32, 9.25];
+        let appended_values = [9.5, 9.75];
+        assert_eq!(
+            runtime.push_full_token(sid, &appended_keys, &appended_values),
+            Ok(1)
+        );
+        runtime.validate_invariants().unwrap();
+
+        assert_eq!(runtime.truncate_sequence(sid, 0), Ok(2));
+        runtime.validate_invariants().unwrap();
+        assert_eq!(
+            runtime.push_full_token(sid, &appended_keys, &appended_values),
+            Ok(0)
+        );
+        runtime.validate_invariants().unwrap();
     }
 }

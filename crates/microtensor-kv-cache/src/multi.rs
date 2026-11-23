@@ -246,42 +246,194 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
     }
 
     pub fn clear_sequence(&mut self, sequence_id: SequenceId) -> Result<(), KvCacheError> {
+        self.truncate_sequence(sequence_id, 0)?;
+        Ok(())
+    }
+
+    /// Keeps exactly the first `keep_tokens` tokens of an active sequence.
+    ///
+    /// Returns the number of removed tokens. Keeping the current length is a
+    /// no-op, while keeping zero empties the sequence without deactivating it.
+    /// Blocks that are still referenced by another sequence are not returned to
+    /// the free pool. A retained partial block is not rewritten, so appending to
+    /// a shared partial block still reports [`KvCacheError::SharedBlockWrite`].
+    pub fn truncate_sequence(
+        &mut self,
+        sequence_id: SequenceId,
+        keep_tokens: usize,
+    ) -> Result<usize, KvCacheError> {
         let sid = sequence_id.0;
         if sid >= self.config.max_sequences {
             return Err(KvCacheError::InvalidSequence);
         }
-        if !self.sequence_states[sid].active {
+
+        let state = self.sequence_states[sid];
+        if !state.active {
             return Err(KvCacheError::SequenceInactive);
         }
 
-        let block_count = self.sequence_states[sid].block_count;
-        let table_offset = sid * self.config.max_blocks_per_sequence;
+        let capacity = self.config.shape.capacity_tokens;
+        if state.len_tokens > capacity
+            || state.head_token >= capacity
+            || state.block_count > self.config.max_blocks_per_sequence
+        {
+            return Err(KvCacheError::InvariantViolation);
+        }
+        if keep_tokens > state.len_tokens {
+            return Err(KvCacheError::PrefixTooLong);
+        }
+        if keep_tokens == state.len_tokens {
+            return Ok(0);
+        }
 
-        for i in 0..block_count {
+        let start_token = Self::sequence_start_token(state, capacity);
+        let table_offset = sid * self.config.max_blocks_per_sequence;
+        let mut actual_blocks = 0;
+        let mut blocks_to_remove = 0;
+        let mut blocks_to_free = 0;
+
+        // Validate every table entry before changing metadata. In particular,
+        // reject duplicate entries so a non-refcounted block cannot be freed
+        // twice, and reserve enough free-stack space for the mutation pass.
+        for i in 0..self.config.max_blocks_per_sequence {
             let p_block = self.sequence_block_table[table_offset + i];
-            if p_block != usize::MAX {
-                let mut return_to_pool = true;
-                if let Some(ref mut ref_counts) = self.block_ref_counts {
-                    if ref_counts[p_block] > 0 {
-                        ref_counts[p_block] -= 1;
-                    }
-                    if ref_counts[p_block] > 0 {
-                        return_to_pool = false;
+            let in_current_sequence =
+                Self::block_intersects_tokens(i, start_token, state.len_tokens, &self.config);
+            let in_kept_prefix =
+                Self::block_intersects_tokens(i, start_token, keep_tokens, &self.config);
+
+            if p_block == usize::MAX {
+                if in_current_sequence {
+                    return Err(KvCacheError::InvariantViolation);
+                }
+                continue;
+            }
+
+            actual_blocks += 1;
+            if p_block >= self.config.total_physical_blocks || !in_current_sequence {
+                return Err(KvCacheError::InvariantViolation);
+            }
+            for previous in 0..i {
+                if self.sequence_block_table[table_offset + previous] == p_block {
+                    return Err(KvCacheError::InvariantViolation);
+                }
+            }
+            for free_index in 0..self.free_block_count {
+                if self.free_block_stack[free_index] == p_block {
+                    return Err(KvCacheError::InvariantViolation);
+                }
+            }
+
+            let actual_refs = self.physical_block_reference_count(p_block);
+            if let Some(ref ref_counts) = self.block_ref_counts {
+                if actual_refs != ref_counts[p_block] as usize {
+                    return Err(KvCacheError::InvariantViolation);
+                }
+                if !in_kept_prefix {
+                    blocks_to_remove += 1;
+                    if ref_counts[p_block] == 1 {
+                        blocks_to_free += 1;
                     }
                 }
-                if return_to_pool {
-                    self.free_block_stack[self.free_block_count] = p_block;
-                    self.free_block_count += 1;
+            } else {
+                if actual_refs != 1 {
+                    return Err(KvCacheError::InvariantViolation);
                 }
-                self.sequence_block_table[table_offset + i] = usize::MAX;
+                if !in_kept_prefix {
+                    blocks_to_remove += 1;
+                    blocks_to_free += 1;
+                }
             }
         }
 
-        self.sequence_states[sid].len_tokens = 0;
-        self.sequence_states[sid].head_token = 0;
-        self.sequence_states[sid].block_count = 0;
+        if actual_blocks != state.block_count
+            || self.free_block_count > self.config.total_physical_blocks
+            || blocks_to_free > self.config.total_physical_blocks - self.free_block_count
+        {
+            return Err(KvCacheError::InvariantViolation);
+        }
 
-        Ok(())
+        // Mutation is infallible after the validation pass above.
+        for i in 0..self.config.max_blocks_per_sequence {
+            if Self::block_intersects_tokens(i, start_token, keep_tokens, &self.config) {
+                continue;
+            }
+            let p_block = self.sequence_block_table[table_offset + i];
+            if p_block == usize::MAX {
+                continue;
+            }
+
+            let mut return_to_pool = true;
+            if let Some(ref mut ref_counts) = self.block_ref_counts {
+                ref_counts[p_block] -= 1;
+                if ref_counts[p_block] > 0 {
+                    return_to_pool = false;
+                }
+            }
+            if return_to_pool {
+                self.free_block_stack[self.free_block_count] = p_block;
+                self.free_block_count += 1;
+            }
+            self.sequence_block_table[table_offset + i] = usize::MAX;
+        }
+
+        self.sequence_states[sid].len_tokens = keep_tokens;
+        self.sequence_states[sid].head_token = if keep_tokens == 0 {
+            0
+        } else if keep_tokens >= capacity - start_token {
+            keep_tokens - (capacity - start_token)
+        } else {
+            start_token + keep_tokens
+        };
+        self.sequence_states[sid].block_count = actual_blocks - blocks_to_remove;
+
+        Ok(state.len_tokens - keep_tokens)
+    }
+
+    fn sequence_start_token(state: SequenceState, capacity: usize) -> usize {
+        if state.len_tokens == capacity {
+            state.head_token
+        } else if state.head_token >= state.len_tokens {
+            state.head_token - state.len_tokens
+        } else {
+            capacity - (state.len_tokens - state.head_token)
+        }
+    }
+
+    fn block_intersects_tokens(
+        logical_block_index: usize,
+        start_token: usize,
+        len_tokens: usize,
+        config: &MultiSeqKvConfig,
+    ) -> bool {
+        if len_tokens == 0 {
+            return false;
+        }
+
+        let block_start = logical_block_index * config.block_size;
+        let block_end = block_start + config.block_size;
+        let until_wrap = core::cmp::min(len_tokens, config.shape.capacity_tokens - start_token);
+        let first_end = start_token + until_wrap;
+
+        if start_token < block_end && block_start < first_end {
+            return true;
+        }
+
+        let wrapped_len = len_tokens - until_wrap;
+        wrapped_len > 0 && block_start < wrapped_len
+    }
+
+    fn physical_block_reference_count(&self, physical_block: usize) -> usize {
+        let mut references = 0;
+        for sid in 0..self.config.max_sequences {
+            let table_offset = sid * self.config.max_blocks_per_sequence;
+            for i in 0..self.config.max_blocks_per_sequence {
+                if self.sequence_block_table[table_offset + i] == physical_block {
+                    references += 1;
+                }
+            }
+        }
+        references
     }
 
     pub fn ref_counts_enabled(&self) -> bool {
@@ -300,7 +452,9 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
     }
 
     /// Transactionally shares a block-aligned prefix from a `source` sequence
-    /// to an inactive `target` sequence without copying data.
+    /// to an inactive `target` sequence without copying data. The source's
+    /// current logical start must also be block-aligned; otherwise
+    /// [`KvCacheError::PrefixLengthNotBlockAligned`] is returned.
     pub fn fork_sequence_prefix(
         &mut self,
         source: SequenceId,
@@ -339,20 +493,25 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
         }
 
         let blocks_to_share = prefix_tokens / self.config.block_size;
+        let src_start_token = Self::sequence_start_token(
+            self.sequence_states[sid],
+            self.config.shape.capacity_tokens,
+        );
+        if blocks_to_share > 0 && src_start_token % self.config.block_size != 0 {
+            return Err(KvCacheError::PrefixLengthNotBlockAligned);
+        }
         let src_table_offset = sid * self.config.max_blocks_per_sequence;
         let tgt_table_offset = tid * self.config.max_blocks_per_sequence;
-
-        let src_is_full = self.sequence_states[sid].len_tokens == self.config.shape.capacity_tokens;
-        let src_head = self.sequence_states[sid].head_token;
 
         // Validation pass
         for i in 0..blocks_to_share {
             let logical_token = i * self.config.block_size;
-            let absolute_token_src = if src_is_full {
-                (src_head + logical_token) % self.config.shape.capacity_tokens
-            } else {
-                logical_token
-            };
+            let absolute_token_src =
+                if logical_token >= self.config.shape.capacity_tokens - src_start_token {
+                    logical_token - (self.config.shape.capacity_tokens - src_start_token)
+                } else {
+                    src_start_token + logical_token
+                };
             let logical_block_idx = absolute_token_src / self.config.block_size;
             let p_block = self.sequence_block_table[src_table_offset + logical_block_idx];
             if p_block >= self.config.total_physical_blocks {
@@ -368,11 +527,12 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
         // Mutation pass
         for i in 0..blocks_to_share {
             let logical_token = i * self.config.block_size;
-            let absolute_token_src = if src_is_full {
-                (src_head + logical_token) % self.config.shape.capacity_tokens
-            } else {
-                logical_token
-            };
+            let absolute_token_src =
+                if logical_token >= self.config.shape.capacity_tokens - src_start_token {
+                    logical_token - (self.config.shape.capacity_tokens - src_start_token)
+                } else {
+                    src_start_token + logical_token
+                };
             let logical_block_idx_src = absolute_token_src / self.config.block_size;
             let logical_block_idx_tgt = i;
             let p_block = self.sequence_block_table[src_table_offset + logical_block_idx_src];
@@ -519,10 +679,12 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
             return Err(KvCacheError::TokenOutOfRange);
         }
 
-        let absolute_token = if state.len_tokens == self.config.shape.capacity_tokens {
-            (state.head_token + logical_token_index) % self.config.shape.capacity_tokens
+        let capacity = self.config.shape.capacity_tokens;
+        let start_token = Self::sequence_start_token(state, capacity);
+        let absolute_token = if logical_token_index >= capacity - start_token {
+            logical_token_index - (capacity - start_token)
         } else {
-            logical_token_index
+            start_token + logical_token_index
         };
 
         let logical_block_index = absolute_token / self.config.block_size;
@@ -600,6 +762,15 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
                 let mut actual_blocks = 0;
                 for i in 0..self.config.max_blocks_per_sequence {
                     let p_block = self.sequence_block_table[table_offset + i];
+                    let in_current_sequence = Self::block_intersects_tokens(
+                        i,
+                        Self::sequence_start_token(state, self.config.shape.capacity_tokens),
+                        state.len_tokens,
+                        &self.config,
+                    );
+                    if (p_block == usize::MAX) == in_current_sequence {
+                        return Err(KvCacheError::InvariantViolation);
+                    }
                     if p_block != usize::MAX {
                         if p_block >= self.config.total_physical_blocks {
                             return Err(KvCacheError::InvariantViolation);
@@ -826,5 +997,359 @@ impl<'a, T: KvElement> MultiSeqKvCache<'a, T> {
 
     pub fn bytes_per_element(&self) -> usize {
         T::BYTES_PER_ELEMENT
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout::KvShape;
+
+    const TEST_SEQUENCES: usize = 3;
+    const TEST_BLOCKS_PER_SEQUENCE: usize = 4;
+    const TEST_PHYSICAL_BLOCKS: usize = 6;
+    const TEST_TOKEN_ELEMENTS: usize = 2;
+    const TEST_KV_ELEMENTS: usize = TEST_PHYSICAL_BLOCKS * 2 * TEST_TOKEN_ELEMENTS;
+
+    struct TestCache {
+        keys: [f32; TEST_KV_ELEMENTS],
+        values: [f32; TEST_KV_ELEMENTS],
+        table: [usize; TEST_SEQUENCES * TEST_BLOCKS_PER_SEQUENCE],
+        states: [SequenceState; TEST_SEQUENCES],
+        free_stack: [usize; TEST_PHYSICAL_BLOCKS],
+        ref_counts: [u16; TEST_PHYSICAL_BLOCKS],
+    }
+
+    impl TestCache {
+        fn new() -> Self {
+            Self {
+                keys: [0.0; TEST_KV_ELEMENTS],
+                values: [0.0; TEST_KV_ELEMENTS],
+                table: [usize::MAX; TEST_SEQUENCES * TEST_BLOCKS_PER_SEQUENCE],
+                states: [SequenceState::default(); TEST_SEQUENCES],
+                free_stack: [0; TEST_PHYSICAL_BLOCKS],
+                ref_counts: [0; TEST_PHYSICAL_BLOCKS],
+            }
+        }
+
+        fn cache(
+            &mut self,
+            with_ref_counts: bool,
+            eviction_policy: SequenceEvictionPolicy,
+        ) -> MultiSeqKvCache<'_, f32> {
+            let config = MultiSeqKvConfig {
+                shape: KvShape {
+                    layers: 1,
+                    kv_heads: 1,
+                    head_dim: TEST_TOKEN_ELEMENTS,
+                    capacity_tokens: 8,
+                },
+                block_size: 2,
+                max_sequences: TEST_SEQUENCES,
+                max_blocks_per_sequence: TEST_BLOCKS_PER_SEQUENCE,
+                total_physical_blocks: TEST_PHYSICAL_BLOCKS,
+                eviction_policy,
+            };
+            if with_ref_counts {
+                MultiSeqKvCache::new_with_ref_counts(
+                    config,
+                    &mut self.keys,
+                    &mut self.values,
+                    &mut self.table,
+                    &mut self.states,
+                    &mut self.free_stack,
+                    &mut self.ref_counts,
+                )
+            } else {
+                MultiSeqKvCache::new(
+                    config,
+                    &mut self.keys,
+                    &mut self.values,
+                    &mut self.table,
+                    &mut self.states,
+                    &mut self.free_stack,
+                )
+            }
+            .unwrap()
+        }
+    }
+
+    fn push_token(
+        cache: &mut MultiSeqKvCache<'_, f32>,
+        sequence_id: SequenceId,
+        token: usize,
+    ) -> Result<usize, KvCacheError> {
+        let keys = [token as f32, token as f32 + 0.25];
+        let values = [token as f32 + 0.5, token as f32 + 0.75];
+        cache.push_full_token(sequence_id, &keys, &values)
+    }
+
+    fn push_range(cache: &mut MultiSeqKvCache<'_, f32>, sequence_id: SequenceId, count: usize) {
+        for token in 0..count {
+            push_token(cache, sequence_id, token).unwrap();
+        }
+    }
+
+    fn assert_tokens(
+        cache: &MultiSeqKvCache<'_, f32>,
+        sequence_id: SequenceId,
+        expected: &[usize],
+    ) {
+        for (index, token) in expected.iter().copied().enumerate() {
+            assert_eq!(
+                cache.get_key(sequence_id, 0, 0, index).unwrap(),
+                &[token as f32, token as f32 + 0.25]
+            );
+            assert_eq!(
+                cache.get_value(sequence_id, 0, 0, index).unwrap(),
+                &[token as f32 + 0.5, token as f32 + 0.75]
+            );
+        }
+        assert_eq!(
+            cache.get_key(sequence_id, 0, 0, expected.len()),
+            Err(KvCacheError::TokenOutOfRange)
+        );
+    }
+
+    #[test]
+    fn truncate_noop_preserves_state() {
+        let mut host = TestCache::new();
+        let mut cache = host.cache(true, SequenceEvictionPolicy::StopWhenFull);
+        let sid = SequenceId(0);
+        cache.start_sequence(sid).unwrap();
+        push_range(&mut cache, sid, 5);
+
+        let state = cache.sequence_states[sid.0];
+        let mut table = [usize::MAX; TEST_SEQUENCES * TEST_BLOCKS_PER_SEQUENCE];
+        table.copy_from_slice(cache.sequence_block_table);
+        let mut free_stack = [0; TEST_PHYSICAL_BLOCKS];
+        free_stack.copy_from_slice(cache.free_block_stack);
+        let free_count = cache.free_physical_blocks();
+        let mut refs = [0; TEST_PHYSICAL_BLOCKS];
+        for (block, count) in refs.iter_mut().enumerate() {
+            *count = cache.block_ref_count(block).unwrap();
+        }
+
+        assert_eq!(cache.truncate_sequence(sid, 5), Ok(0));
+        assert_eq!(cache.sequence_states[sid.0], state);
+        assert_eq!(&cache.sequence_block_table[..], &table);
+        assert_eq!(&cache.free_block_stack[..], &free_stack);
+        assert_eq!(cache.free_physical_blocks(), free_count);
+        for (block, expected) in refs.iter().copied().enumerate() {
+            assert_eq!(cache.block_ref_count(block), Ok(expected));
+        }
+        cache.validate_invariants().unwrap();
+    }
+
+    #[test]
+    fn truncate_zero_clears_but_keeps_active_without_ref_counts() {
+        let mut host = TestCache::new();
+        let mut cache = host.cache(false, SequenceEvictionPolicy::StopWhenFull);
+        let sid = SequenceId(0);
+        cache.start_sequence(sid).unwrap();
+        push_range(&mut cache, sid, 5);
+        assert_eq!(cache.free_physical_blocks(), 3);
+
+        assert_eq!(cache.truncate_sequence(sid, 0), Ok(5));
+        assert_eq!(cache.sequence_len(sid), Ok(0));
+        assert!(cache.sequence_is_active(sid).unwrap());
+        assert_eq!(cache.free_physical_blocks(), TEST_PHYSICAL_BLOCKS);
+        cache.validate_invariants().unwrap();
+
+        assert_eq!(push_token(&mut cache, sid, 9), Ok(0));
+        assert_tokens(&cache, sid, &[9]);
+        assert_eq!(cache.free_physical_blocks(), 5);
+        cache.validate_invariants().unwrap();
+    }
+
+    #[test]
+    fn truncate_partial_block_preserves_prefix_and_append() {
+        let mut host = TestCache::new();
+        let mut cache = host.cache(false, SequenceEvictionPolicy::StopWhenFull);
+        let sid = SequenceId(0);
+        cache.start_sequence(sid).unwrap();
+        push_range(&mut cache, sid, 5);
+
+        assert_eq!(cache.truncate_sequence(sid, 3), Ok(2));
+        assert_eq!(cache.sequence_len(sid), Ok(3));
+        assert_eq!(cache.free_physical_blocks(), 4);
+        assert_ne!(cache.sequence_block_table[0], usize::MAX);
+        assert_ne!(cache.sequence_block_table[1], usize::MAX);
+        assert_eq!(cache.sequence_block_table[2], usize::MAX);
+        assert_tokens(&cache, sid, &[0, 1, 2]);
+        cache.validate_invariants().unwrap();
+
+        assert_eq!(push_token(&mut cache, sid, 9), Ok(3));
+        assert_tokens(&cache, sid, &[0, 1, 2, 9]);
+        assert_eq!(cache.free_physical_blocks(), 4);
+        cache.validate_invariants().unwrap();
+
+        assert_eq!(push_token(&mut cache, sid, 10), Ok(4));
+        assert_tokens(&cache, sid, &[0, 1, 2, 9, 10]);
+        assert_eq!(cache.free_physical_blocks(), 3);
+        cache.validate_invariants().unwrap();
+    }
+
+    #[test]
+    fn truncate_block_boundary_releases_exact_blocks() {
+        let mut host = TestCache::new();
+        let mut cache = host.cache(false, SequenceEvictionPolicy::StopWhenFull);
+        let sid = SequenceId(0);
+        cache.start_sequence(sid).unwrap();
+        push_range(&mut cache, sid, 6);
+
+        assert_eq!(cache.truncate_sequence(sid, 4), Ok(2));
+        assert_eq!(cache.free_physical_blocks(), 4);
+        assert_ne!(cache.sequence_block_table[0], usize::MAX);
+        assert_ne!(cache.sequence_block_table[1], usize::MAX);
+        assert_eq!(cache.sequence_block_table[2], usize::MAX);
+        assert_tokens(&cache, sid, &[0, 1, 2, 3]);
+        cache.validate_invariants().unwrap();
+    }
+
+    #[test]
+    fn truncate_rejects_invalid_inputs_without_mutation() {
+        let mut host = TestCache::new();
+        let mut cache = host.cache(false, SequenceEvictionPolicy::StopWhenFull);
+        let sid = SequenceId(0);
+        cache.start_sequence(sid).unwrap();
+        push_range(&mut cache, sid, 5);
+        let state = cache.sequence_states[sid.0];
+        let mut table = [usize::MAX; TEST_SEQUENCES * TEST_BLOCKS_PER_SEQUENCE];
+        table.copy_from_slice(cache.sequence_block_table);
+        let free_count = cache.free_physical_blocks();
+
+        assert_eq!(
+            cache.truncate_sequence(SequenceId(TEST_SEQUENCES), 0),
+            Err(KvCacheError::InvalidSequence)
+        );
+        assert_eq!(
+            cache.truncate_sequence(SequenceId(1), 0),
+            Err(KvCacheError::SequenceInactive)
+        );
+        assert_eq!(
+            cache.truncate_sequence(sid, 9),
+            Err(KvCacheError::PrefixTooLong)
+        );
+        assert_eq!(cache.sequence_states[sid.0], state);
+        assert_eq!(&cache.sequence_block_table[..], &table);
+        assert_eq!(cache.free_physical_blocks(), free_count);
+        cache.validate_invariants().unwrap();
+    }
+
+    #[test]
+    fn truncate_shared_blocks_preserves_fork_isolation() {
+        let mut host = TestCache::new();
+        let mut cache = host.cache(true, SequenceEvictionPolicy::StopWhenFull);
+        let source = SequenceId(0);
+        let target = SequenceId(1);
+        cache.start_sequence(source).unwrap();
+        push_range(&mut cache, source, 6);
+        cache.fork_sequence_prefix(source, target, 4).unwrap();
+
+        let shared_first = cache.sequence_block_table[0];
+        let shared_second = cache.sequence_block_table[1];
+        let source_only = cache.sequence_block_table[2];
+        assert_eq!(cache.block_ref_count(shared_first), Ok(2));
+        assert_eq!(cache.block_ref_count(shared_second), Ok(2));
+        assert_eq!(cache.block_ref_count(source_only), Ok(1));
+
+        assert_eq!(cache.truncate_sequence(source, 2), Ok(4));
+        assert_eq!(cache.block_ref_count(shared_first), Ok(2));
+        assert_eq!(cache.block_ref_count(shared_second), Ok(1));
+        assert_eq!(cache.block_ref_count(source_only), Ok(0));
+        assert_eq!(cache.free_physical_blocks(), 4);
+        assert_tokens(&cache, source, &[0, 1]);
+        assert_tokens(&cache, target, &[0, 1, 2, 3]);
+        cache.validate_invariants().unwrap();
+
+        assert_eq!(cache.truncate_sequence(target, 1), Ok(3));
+        assert_eq!(cache.block_ref_count(shared_first), Ok(2));
+        assert_eq!(cache.block_ref_count(shared_second), Ok(0));
+        assert_eq!(cache.free_physical_blocks(), 5);
+        assert_eq!(
+            push_token(&mut cache, target, 8),
+            Err(KvCacheError::SharedBlockWrite)
+        );
+        assert_tokens(&cache, source, &[0, 1]);
+        assert_tokens(&cache, target, &[0]);
+        cache.validate_invariants().unwrap();
+
+        cache.end_sequence(source).unwrap();
+        cache.end_sequence(target).unwrap();
+        assert_eq!(cache.free_physical_blocks(), TEST_PHYSICAL_BLOCKS);
+        cache.validate_invariants().unwrap();
+    }
+
+    #[test]
+    fn truncate_sliding_window_wrapped_prefix() {
+        let mut host = TestCache::new();
+        let mut cache = host.cache(false, SequenceEvictionPolicy::SlidingWindow);
+        let sid = SequenceId(0);
+        cache.start_sequence(sid).unwrap();
+        push_range(&mut cache, sid, 10);
+        assert_tokens(&cache, sid, &[2, 3, 4, 5, 6, 7, 8, 9]);
+
+        assert_eq!(cache.truncate_sequence(sid, 5), Ok(3));
+        assert_eq!(cache.free_physical_blocks(), 3);
+        assert_tokens(&cache, sid, &[2, 3, 4, 5, 6]);
+        cache.validate_invariants().unwrap();
+
+        assert_eq!(push_token(&mut cache, sid, 10), Ok(5));
+        assert_tokens(&cache, sid, &[2, 3, 4, 5, 6, 10]);
+        cache.validate_invariants().unwrap();
+
+        assert_eq!(cache.truncate_sequence(sid, 2), Ok(4));
+        assert_eq!(cache.free_physical_blocks(), 5);
+        assert_tokens(&cache, sid, &[2, 3]);
+        cache.validate_invariants().unwrap();
+    }
+
+    #[test]
+    fn truncate_unaligned_wrapped_source_rejects_fork() {
+        let mut host = TestCache::new();
+        let mut cache = host.cache(true, SequenceEvictionPolicy::SlidingWindow);
+        let source = SequenceId(0);
+        let target = SequenceId(1);
+        cache.start_sequence(source).unwrap();
+        push_range(&mut cache, source, 9);
+        assert_tokens(&cache, source, &[1, 2, 3, 4, 5, 6, 7, 8]);
+
+        assert_eq!(cache.truncate_sequence(source, 3), Ok(5));
+        assert_tokens(&cache, source, &[1, 2, 3]);
+        assert_eq!(
+            cache.fork_sequence_prefix(source, target, 2),
+            Err(KvCacheError::PrefixLengthNotBlockAligned)
+        );
+        assert!(!cache.sequence_is_active(target).unwrap());
+        cache.validate_invariants().unwrap();
+    }
+
+    #[test]
+    fn truncate_all_prefixes_maintains_invariants_with_ref_counts() {
+        let mut host = TestCache::new();
+        let mut cache = host.cache(true, SequenceEvictionPolicy::StopWhenFull);
+        let sid = SequenceId(0);
+        cache.start_sequence(sid).unwrap();
+        push_range(&mut cache, sid, 8);
+
+        for keep in (0..=8).rev() {
+            let expected_removed = cache.sequence_len(sid).unwrap() - keep;
+            assert_eq!(cache.truncate_sequence(sid, keep), Ok(expected_removed));
+            assert_eq!(cache.sequence_len(sid), Ok(keep));
+            let expected_blocks = (keep + 1) / 2;
+            assert_eq!(
+                cache.free_physical_blocks(),
+                TEST_PHYSICAL_BLOCKS - expected_blocks
+            );
+            assert_eq!(cache.sequence_states[sid.0].block_count, expected_blocks);
+            for block in 0..expected_blocks {
+                assert_ne!(cache.sequence_block_table[block], usize::MAX);
+            }
+            for block in expected_blocks..TEST_BLOCKS_PER_SEQUENCE {
+                assert_eq!(cache.sequence_block_table[block], usize::MAX);
+            }
+            cache.validate_invariants().unwrap();
+        }
     }
 }
