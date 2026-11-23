@@ -22,6 +22,7 @@ pub const COMMAND_LIST: &[u8] = concat!(
     "  uname          Show OS name, version, and architecture\r\n",
     "  uptime         Show the raw telemetry tick count\r\n",
     "  clear          Scroll the console contents away\r\n",
+    "  history        Show recent commands (newest first)\r\n",
 )
 .as_bytes();
 
@@ -148,6 +149,10 @@ const HELP_CLEAR: HelpText = HelpText {
     usage: b"clear\r\n",
     description: b"  Scroll the console clear using supported CRLFs (no ANSI escapes).\r\n",
 };
+const HELP_HISTORY: HelpText = HelpText {
+    usage: b"history\r\n",
+    description: b"  Show up to eight recent non-empty commands, newest first.\r\n",
+};
 
 #[inline(always)]
 pub fn help_for(command: &[u8]) -> Option<HelpText> {
@@ -167,6 +172,8 @@ pub fn help_for(command: &[u8]) -> Option<HelpText> {
         Some(HELP_UPTIME)
     } else if bytes_eq(command, b"clear") {
         Some(HELP_CLEAR)
+    } else if bytes_eq(command, b"history") {
+        Some(HELP_HISTORY)
     } else {
         None
     }

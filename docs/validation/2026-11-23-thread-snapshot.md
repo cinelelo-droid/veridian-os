@@ -32,6 +32,16 @@ The GitHub Actions run for the preceding commit failed in 3 seconds with zero
 steps, no runner name and no retrievable job log (`BlobNotFound`), so it is
 classified as runner-startup infrastructure failure rather than a code result.
 
+### Command history
+
+`history` lists up to eight recent non-empty commands, newest first. The shell
+records a command after execution, ignores whitespace-only input and consecutive
+duplicates, truncates stored commands to the existing 128-byte input capacity,
+and uses a fixed 1 KiB stack buffer with no heap allocation.
+
+Three standalone host tests cover empty/duplicate handling, ring-buffer order
+and wraparound, truncation and corruption resistance.
+
 ## Limitations
 
 - No QEMU/hardware boot was performed, so live copyout and console rendering

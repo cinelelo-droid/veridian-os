@@ -21,6 +21,7 @@ use veridian_shared::syscall_abi::*;
 mod grant_sources;
 mod loader;
 mod registry_srv;
+mod command_history;
 mod shell_commands;
 mod tar;
 
@@ -4836,7 +4837,12 @@ fn shell_print_ps(shell_shmem: *mut SharedBuffer) {
 
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
-fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: usize) {
+fn execute_command(
+    shell_shmem: *mut SharedBuffer,
+    cmd_ptr: *const u8,
+    cmd_len: usize,
+    history: &command_history::CommandHistory,
+) {
     // The fixed command buffer is initialized for exactly cmd_len bytes. Keep
     // the unsafe conversion at this boundary; parsing and comparisons use safe
     // byte slices and preserve the raw echo payload.
@@ -4893,6 +4899,19 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
     } else if no_arguments && shell_commands::bytes_eq(parsed.name, b"ps") {
         shell_print_ps(shell_shmem);
+    } else if no_arguments && shell_commands::bytes_eq(parsed.name, b"history") {
+        if history.is_empty() {
+            shell_write_slice(shell_shmem, b"No command history.\r\n");
+        } else {
+            for index in 0..history.len() {
+                shell_print_u64(shell_shmem, (index + 1) as u64);
+                shell_write_slice(shell_shmem, b"  ");
+                if let Some(command) = history.get(index) {
+                    shell_write_slice(shell_shmem, command);
+                }
+                shell_write_slice(shell_shmem, b"\r\n");
+            }
+        }
     } else if no_arguments && shell_commands::bytes_eq(parsed.name, b"cap") {
         shell_write_str(
             shell_shmem,
@@ -4981,6 +5000,7 @@ fn shell_main() -> ! {
     let cmd_buf = unsafe { cmd_buf_raw.assume_init_mut() };
     let mut cmd_len = 0usize;
     let mut input_limit_reported = false;
+    let mut history = command_history::CommandHistory::new();
 
     loop {
         let bits = shell_wait(10);
@@ -4995,7 +5015,8 @@ fn shell_main() -> ! {
                 b'\n' | b'\r' => {
                     shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
                     if cmd_len > 0 {
-                        execute_command(shell_shmem, cmd_buf.as_ptr(), cmd_len);
+                        execute_command(shell_shmem, cmd_buf.as_ptr(), cmd_len, &history);
+                        history.push(&cmd_buf[..cmd_len]);
                         cmd_len = 0;
                     }
                     input_limit_reported = false;

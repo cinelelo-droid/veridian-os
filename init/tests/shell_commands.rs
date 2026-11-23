@@ -159,6 +159,7 @@ fn command_list_and_detailed_help_cover_every_command() {
         b"uname",
         b"uptime",
         b"clear",
+        b"history",
     ] {
         let help = help_for(command).expect("missing detailed help");
         assert!(!help.usage.is_empty());
