@@ -150,12 +150,12 @@ host + 19 doctests + 8 shell + 12 KV, e builds UEFI/kernel/init.
 **Continuação de 23/11/2026 (20:14–22:14 UTC):** `ps` deixou de imprimir uma
 lista estática e passou a usar `SYS_THREAD_SNAPSHOT` (50), um ABI versionado e
 limitado a 32 entradas com TID, prioridade, estado e nome saneado. O gate
-principal passou com 972 testes host + 19 doctests + 10 shell + 12 KV, e o init
+principal passou com 972 testes host + 19 doctests + 10 shell + 17 KV, e o init
 release ligou; `.shell.text` usa 2/10 páginas e `.rodata` 8/64. A run 45244732982
 do GitHub Actions falhou em 3 s, com zero passos e sem log, classificada como
 infraestrutura de arranque. IRQ11 foi revalidado como não aplicável à linha
-Solo; PMM-model e boot NX/aliases estão integrados. A frente COW do cache KV
-continua em curso.
+Solo; PMM-model e boot NX/aliases estão integrados. O COW do cache KV também
+está integrado, com 17 testes e check bare-metal aprovados.
 
 ### RUN-01 — Fechar os bloqueios de execução registados em Wave 1
 
@@ -343,7 +343,9 @@ infraestrutura, não falha dos gates locais.
   **23/11/2026:** `MultiSeqKvCache::truncate_sequence` e o adapter Ring 3
   permitem rollback de prefixos com libertação correta de blocos e isolamento
   de forks; 12 testes host e check `x86_64-unknown-none` passaram. COW automático
-  e validação bare-metal continuam pendentes.
+  integrado em 23/11: blocos partilhados são copiados antes da escrita, com
+  atomicidade em exaustão; 17 testes do crate passaram. Validação bare-metal
+  continua pendente.
 - [ ] Manter explicitamente separadas evidência emulada, KVM e hardware real.
   Promover suporte apenas com a campanha e os critérios correspondentes.
 

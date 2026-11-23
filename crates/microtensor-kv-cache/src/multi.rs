@@ -255,8 +255,8 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
     /// Returns the number of removed tokens. Keeping the current length is a
     /// no-op, while keeping zero empties the sequence without deactivating it.
     /// Blocks that are still referenced by another sequence are not returned to
-    /// the free pool. A retained partial block is not rewritten, so appending to
-    /// a shared partial block still reports [`KvCacheError::SharedBlockWrite`].
+    /// the free pool. A retained partial block is not rewritten; a later append
+    /// copies it to a private block when it is still shared.
     pub fn truncate_sequence(
         &mut self,
         sequence_id: SequenceId,
@@ -575,6 +575,40 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
         self.config.shape.layers * self.config.shape.kv_heads * self.config.shape.head_dim
     }
 
+    fn copy_physical_block(
+        &mut self,
+        source_block: usize,
+        destination_block: usize,
+    ) -> Result<(), KvCacheError> {
+        let source_start = source_block * self.config.block_size;
+        let destination_start = destination_block * self.config.block_size;
+        let head_dim = self.config.shape.head_dim;
+
+        for layer in 0..self.config.shape.layers {
+            for kv_head in 0..self.config.shape.kv_heads {
+                for offset in 0..self.config.block_size {
+                    let source_range =
+                        self.layout
+                            .vector_range(layer, kv_head, source_start + offset)?;
+                    let destination_range =
+                        self.layout
+                            .vector_range(layer, kv_head, destination_start + offset)?;
+                    for dim in 0..head_dim {
+                        self.keys[destination_range.start + dim] =
+                            self.keys[source_range.start + dim];
+                        self.values[destination_range.start + dim] =
+                            self.values[source_range.start + dim];
+                    }
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Appends one token, copying a shared destination block to a free physical
+    /// block first. The copy includes stale tail slots and leaves every other
+    /// sequence's block untouched. If no block is free, the cache is unchanged.
     pub fn push_full_token(
         &mut self,
         sequence_id: SequenceId,
@@ -595,7 +629,14 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
         }
 
         let state = self.sequence_states[sid];
-        let is_full = state.len_tokens == self.config.shape.capacity_tokens;
+        let capacity = self.config.shape.capacity_tokens;
+        if state.len_tokens > capacity
+            || state.head_token >= capacity
+            || state.block_count > self.config.max_blocks_per_sequence
+        {
+            return Err(KvCacheError::InvariantViolation);
+        }
+        let is_full = state.len_tokens == capacity;
 
         if is_full && self.config.eviction_policy == SequenceEvictionPolicy::StopWhenFull {
             return Err(KvCacheError::SequenceFull);
@@ -609,8 +650,8 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
         let table_idx = table_offset + logical_block_index;
 
         let mut physical_block_index = self.sequence_block_table[table_idx];
-
         let mut allocate_new_block = false;
+        let mut copy_on_write_source = None;
 
         if physical_block_index == usize::MAX {
             if self.free_block_count == 0 {
@@ -619,9 +660,42 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
             allocate_new_block = true;
             physical_block_index = self.free_block_stack[self.free_block_count - 1];
         } else if let Some(ref ref_counts) = self.block_ref_counts {
-            // Existing physical block: check if it's shared.
+            if physical_block_index >= self.config.total_physical_blocks {
+                return Err(KvCacheError::InvariantViolation);
+            }
             if ref_counts[physical_block_index] > 1 {
-                return Err(KvCacheError::SharedBlockWrite);
+                if self.free_block_count == 0 {
+                    return Err(KvCacheError::OutOfPhysicalBlocks);
+                }
+                let destination_block = self.free_block_stack[self.free_block_count - 1];
+                if destination_block >= self.config.total_physical_blocks
+                    || ref_counts[destination_block] != 0
+                {
+                    return Err(KvCacheError::InvariantViolation);
+                }
+                copy_on_write_source = Some(physical_block_index);
+                physical_block_index = destination_block;
+            }
+        }
+
+        if physical_block_index >= self.config.total_physical_blocks {
+            return Err(KvCacheError::InvariantViolation);
+        }
+
+        if let Some(source_block) = copy_on_write_source {
+            self.copy_physical_block(source_block, physical_block_index)?;
+            self.free_block_count -= 1;
+            if let Some(ref mut ref_counts) = self.block_ref_counts {
+                ref_counts[source_block] -= 1;
+                ref_counts[physical_block_index] = 1;
+            }
+            self.sequence_block_table[table_idx] = physical_block_index;
+        } else if allocate_new_block {
+            self.free_block_count -= 1;
+            self.sequence_block_table[table_idx] = physical_block_index;
+            self.sequence_states[sid].block_count += 1;
+            if let Some(ref mut ref_counts) = self.block_ref_counts {
+                ref_counts[physical_block_index] = 1;
             }
         }
 
@@ -641,22 +715,12 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
         }
 
         let mut next_len = state.len_tokens;
-        if next_len < self.config.shape.capacity_tokens {
+        if next_len < capacity {
             next_len += 1;
         }
 
-        if allocate_new_block {
-            self.free_block_count -= 1;
-            self.sequence_block_table[table_idx] = physical_block_index;
-            self.sequence_states[sid].block_count += 1;
-            if let Some(ref mut ref_counts) = self.block_ref_counts {
-                ref_counts[physical_block_index] = 1;
-            }
-        }
-
         self.sequence_states[sid].len_tokens = next_len;
-        self.sequence_states[sid].head_token =
-            (state.head_token + 1) % self.config.shape.capacity_tokens;
+        self.sequence_states[sid].head_token = (state.head_token + 1) % capacity;
 
         Ok(next_len - 1)
     }
@@ -1020,6 +1084,53 @@ mod tests {
         ref_counts: [u16; TEST_PHYSICAL_BLOCKS],
     }
 
+    struct CacheSnapshot {
+        keys: [f32; TEST_KV_ELEMENTS],
+        values: [f32; TEST_KV_ELEMENTS],
+        table: [usize; TEST_SEQUENCES * TEST_BLOCKS_PER_SEQUENCE],
+        states: [SequenceState; TEST_SEQUENCES],
+        free_stack: [usize; TEST_PHYSICAL_BLOCKS],
+        ref_counts: [u16; TEST_PHYSICAL_BLOCKS],
+        free_count: usize,
+    }
+
+    impl CacheSnapshot {
+        fn capture(cache: &MultiSeqKvCache<'_, f32>) -> Self {
+            let mut snapshot = Self {
+                keys: [0.0; TEST_KV_ELEMENTS],
+                values: [0.0; TEST_KV_ELEMENTS],
+                table: [0; TEST_SEQUENCES * TEST_BLOCKS_PER_SEQUENCE],
+                states: [SequenceState::default(); TEST_SEQUENCES],
+                free_stack: [0; TEST_PHYSICAL_BLOCKS],
+                ref_counts: [0; TEST_PHYSICAL_BLOCKS],
+                free_count: cache.free_physical_blocks(),
+            };
+            snapshot.keys.copy_from_slice(cache.keys);
+            snapshot.values.copy_from_slice(cache.values);
+            snapshot.table.copy_from_slice(cache.sequence_block_table);
+            snapshot.states.copy_from_slice(cache.sequence_states);
+            snapshot.free_stack.copy_from_slice(cache.free_block_stack);
+            snapshot
+                .ref_counts
+                .copy_from_slice(cache.block_ref_counts.as_ref().unwrap());
+            snapshot
+        }
+
+        fn assert_unchanged(&self, cache: &MultiSeqKvCache<'_, f32>) {
+            for (actual, expected) in cache.keys.iter().zip(&self.keys) {
+                assert_eq!(actual.to_bits(), expected.to_bits());
+            }
+            for (actual, expected) in cache.values.iter().zip(&self.values) {
+                assert_eq!(actual.to_bits(), expected.to_bits());
+            }
+            assert_eq!(cache.sequence_block_table, &self.table);
+            assert_eq!(cache.sequence_states, &self.states);
+            assert_eq!(cache.free_block_stack, &self.free_stack);
+            assert_eq!(cache.block_ref_counts.as_ref().unwrap(), &self.ref_counts);
+            assert_eq!(cache.free_physical_blocks(), self.free_count);
+        }
+    }
+
     impl TestCache {
         fn new() -> Self {
             Self {
@@ -1109,6 +1220,35 @@ mod tests {
             cache.get_key(sequence_id, 0, 0, expected.len()),
             Err(KvCacheError::TokenOutOfRange)
         );
+    }
+
+    fn assert_physical_block_bits(
+        cache: &MultiSeqKvCache<'_, f32>,
+        physical_block: usize,
+        expected_keys: &[f32],
+        expected_values: &[f32],
+    ) {
+        let start = physical_block * cache.config.block_size;
+        for layer in 0..cache.config.shape.layers {
+            for kv_head in 0..cache.config.shape.kv_heads {
+                for offset in 0..cache.config.block_size {
+                    let range = cache
+                        .layout
+                        .vector_range(layer, kv_head, start + offset)
+                        .unwrap();
+                    for dim in 0..cache.config.shape.head_dim {
+                        assert_eq!(
+                            cache.keys[range.start + dim].to_bits(),
+                            expected_keys[range.start + dim].to_bits()
+                        );
+                        assert_eq!(
+                            cache.values[range.start + dim].to_bits(),
+                            expected_values[range.start + dim].to_bits()
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -1267,17 +1407,320 @@ mod tests {
         assert_eq!(cache.block_ref_count(shared_first), Ok(2));
         assert_eq!(cache.block_ref_count(shared_second), Ok(0));
         assert_eq!(cache.free_physical_blocks(), 5);
-        assert_eq!(
-            push_token(&mut cache, target, 8),
-            Err(KvCacheError::SharedBlockWrite)
+        let source_snapshot = CacheSnapshot::capture(&cache);
+        let target_block_before = cache.sequence_block_table[TEST_BLOCKS_PER_SEQUENCE];
+        let free_before = cache.free_physical_blocks();
+
+        assert_eq!(push_token(&mut cache, target, 8), Ok(1));
+        let target_block_after = cache.sequence_block_table[TEST_BLOCKS_PER_SEQUENCE];
+        assert_ne!(target_block_after, target_block_before);
+        assert_eq!(cache.block_ref_count(target_block_before), Ok(1));
+        assert_eq!(cache.block_ref_count(target_block_after), Ok(1));
+        assert_eq!(cache.free_physical_blocks(), free_before - 1);
+        assert_eq!(cache.sequence_states[target.0].block_count, 1);
+        assert_physical_block_bits(
+            &cache,
+            target_block_before,
+            &source_snapshot.keys,
+            &source_snapshot.values,
         );
         assert_tokens(&cache, source, &[0, 1]);
-        assert_tokens(&cache, target, &[0]);
+        assert_tokens(&cache, target, &[0, 8]);
         cache.validate_invariants().unwrap();
 
         cache.end_sequence(source).unwrap();
         cache.end_sequence(target).unwrap();
         assert_eq!(cache.free_physical_blocks(), TEST_PHYSICAL_BLOCKS);
+        cache.validate_invariants().unwrap();
+    }
+
+    fn multi_layer_token(token: usize) -> ([f32; 8], [f32; 8]) {
+        let mut keys = [0.0; 8];
+        let mut values = [0.0; 8];
+        for layer in 0..2 {
+            for kv_head in 0..2 {
+                for dim in 0..2 {
+                    let index = (layer * 2 + kv_head) * 2 + dim;
+                    keys[index] = token as f32 * 100.0
+                        + layer as f32 * 10.0
+                        + kv_head as f32 * 2.0
+                        + dim as f32
+                        + 0.25;
+                    values[index] = keys[index] + 0.5;
+                }
+            }
+        }
+        (keys, values)
+    }
+
+    #[test]
+    fn cow_refcount_transitions_preserve_block_count() {
+        let mut host = TestCache::new();
+        let mut cache = host.cache(true, SequenceEvictionPolicy::StopWhenFull);
+        let source = SequenceId(0);
+        let target = SequenceId(1);
+        cache.start_sequence(source).unwrap();
+        push_range(&mut cache, source, 3);
+        cache.fork_sequence_prefix(source, target, 2).unwrap();
+
+        let shared_block = cache.sequence_block_table[0];
+        let source_only_block = cache.sequence_block_table[1];
+        let snapshot = CacheSnapshot::capture(&cache);
+        assert_eq!(cache.truncate_sequence(target, 1), Ok(1));
+        assert_eq!(push_token(&mut cache, target, 8), Ok(1));
+
+        let private_block = cache.sequence_block_table[TEST_BLOCKS_PER_SEQUENCE];
+        assert_ne!(private_block, shared_block);
+        assert_eq!(cache.block_ref_count(shared_block), Ok(1));
+        assert_eq!(cache.block_ref_count(source_only_block), Ok(1));
+        assert_eq!(cache.block_ref_count(private_block), Ok(1));
+        assert_eq!(cache.free_physical_blocks(), 3);
+        assert_eq!(cache.sequence_states[target.0].block_count, 1);
+        assert_physical_block_bits(&cache, shared_block, &snapshot.keys, &snapshot.values);
+        assert_tokens(&cache, source, &[0, 1, 2]);
+        assert_tokens(&cache, target, &[0, 8]);
+
+        assert_eq!(cache.truncate_sequence(target, 1), Ok(1));
+        assert_eq!(push_token(&mut cache, target, 9), Ok(1));
+        assert_eq!(
+            cache.sequence_block_table[TEST_BLOCKS_PER_SEQUENCE],
+            private_block
+        );
+        assert_eq!(cache.block_ref_count(private_block), Ok(1));
+        assert_eq!(cache.free_physical_blocks(), 3);
+        assert_eq!(cache.sequence_states[target.0].block_count, 1);
+        assert_tokens(&cache, target, &[0, 9]);
+
+        assert_eq!(push_token(&mut cache, target, 10), Ok(2));
+        assert_eq!(cache.free_physical_blocks(), 2);
+        assert_eq!(cache.sequence_states[target.0].block_count, 2);
+        assert_eq!(cache.block_ref_count(private_block), Ok(1));
+        cache.validate_invariants().unwrap();
+
+        cache.end_sequence(source).unwrap();
+        cache.end_sequence(target).unwrap();
+        assert_eq!(cache.free_physical_blocks(), TEST_PHYSICAL_BLOCKS);
+        cache.validate_invariants().unwrap();
+    }
+
+    #[test]
+    fn cow_no_free_block_is_atomic() {
+        let mut host = TestCache::new();
+        let mut cache = host.cache(true, SequenceEvictionPolicy::StopWhenFull);
+        let source = SequenceId(0);
+        let target = SequenceId(1);
+        let other = SequenceId(2);
+        cache.start_sequence(source).unwrap();
+        push_range(&mut cache, source, 8);
+        cache.fork_sequence_prefix(source, target, 4).unwrap();
+        cache.start_sequence(other).unwrap();
+        push_range(&mut cache, other, 4);
+        assert_eq!(cache.free_physical_blocks(), 0);
+
+        assert_eq!(cache.truncate_sequence(target, 3), Ok(1));
+        let snapshot = CacheSnapshot::capture(&cache);
+        assert_eq!(
+            push_token(&mut cache, target, 8),
+            Err(KvCacheError::OutOfPhysicalBlocks)
+        );
+        snapshot.assert_unchanged(&cache);
+        assert_tokens(&cache, source, &[0, 1, 2, 3, 4, 5, 6, 7]);
+        assert_tokens(&cache, target, &[0, 1, 2]);
+        assert_tokens(&cache, other, &[0, 1, 2, 3]);
+        cache.validate_invariants().unwrap();
+    }
+
+    #[test]
+    fn cow_repeated_forks_isolate_each_sequence() {
+        let mut host = TestCache::new();
+        let mut cache = host.cache(true, SequenceEvictionPolicy::StopWhenFull);
+        let source = SequenceId(0);
+        let first = SequenceId(1);
+        let second = SequenceId(2);
+        cache.start_sequence(source).unwrap();
+        push_range(&mut cache, source, 2);
+        cache.fork_sequence_prefix(source, first, 2).unwrap();
+        cache.fork_sequence_prefix(source, second, 2).unwrap();
+
+        let shared_block = cache.sequence_block_table[0];
+        let snapshot = CacheSnapshot::capture(&cache);
+        assert_eq!(cache.block_ref_count(shared_block), Ok(3));
+        assert_eq!(cache.truncate_sequence(first, 1), Ok(1));
+        assert_eq!(push_token(&mut cache, first, 10), Ok(1));
+        let first_private = cache.sequence_block_table[TEST_BLOCKS_PER_SEQUENCE];
+        assert_eq!(cache.block_ref_count(shared_block), Ok(2));
+        assert_eq!(cache.block_ref_count(first_private), Ok(1));
+        assert_physical_block_bits(&cache, shared_block, &snapshot.keys, &snapshot.values);
+
+        assert_eq!(cache.truncate_sequence(second, 1), Ok(1));
+        assert_eq!(push_token(&mut cache, second, 20), Ok(1));
+        let second_private = cache.sequence_block_table[2 * TEST_BLOCKS_PER_SEQUENCE];
+        assert_ne!(first_private, second_private);
+        assert_ne!(second_private, shared_block);
+        assert_eq!(cache.block_ref_count(shared_block), Ok(1));
+        assert_eq!(cache.block_ref_count(first_private), Ok(1));
+        assert_eq!(cache.block_ref_count(second_private), Ok(1));
+        assert_eq!(cache.free_physical_blocks(), 3);
+        assert_physical_block_bits(&cache, shared_block, &snapshot.keys, &snapshot.values);
+        assert_tokens(&cache, source, &[0, 1]);
+        assert_tokens(&cache, first, &[0, 10]);
+        assert_tokens(&cache, second, &[0, 20]);
+        cache.validate_invariants().unwrap();
+
+        cache.end_sequence(first).unwrap();
+        cache.end_sequence(second).unwrap();
+        cache.end_sequence(source).unwrap();
+        assert_eq!(cache.free_physical_blocks(), TEST_PHYSICAL_BLOCKS);
+        cache.validate_invariants().unwrap();
+    }
+
+    #[test]
+    fn cow_wrapped_sliding_window_preserves_source() {
+        let mut host = TestCache::new();
+        let mut cache = host.cache(true, SequenceEvictionPolicy::SlidingWindow);
+        let source = SequenceId(0);
+        let target = SequenceId(1);
+        cache.start_sequence(source).unwrap();
+        push_range(&mut cache, source, 10);
+        assert_tokens(&cache, source, &[2, 3, 4, 5, 6, 7, 8, 9]);
+        cache.fork_sequence_prefix(source, target, 8).unwrap();
+
+        let shared_block = cache.sequence_block_table[TEST_BLOCKS_PER_SEQUENCE];
+        let snapshot = CacheSnapshot::capture(&cache);
+        assert_eq!(cache.block_ref_count(shared_block), Ok(2));
+        assert_eq!(cache.free_physical_blocks(), 2);
+        assert_eq!(push_token(&mut cache, target, 10), Ok(7));
+
+        let private_block = cache.sequence_block_table[TEST_BLOCKS_PER_SEQUENCE];
+        assert_ne!(private_block, shared_block);
+        assert_eq!(cache.block_ref_count(shared_block), Ok(1));
+        assert_eq!(cache.block_ref_count(private_block), Ok(1));
+        assert_eq!(cache.free_physical_blocks(), 1);
+        assert_eq!(cache.sequence_states[target.0].block_count, 4);
+        assert_physical_block_bits(&cache, shared_block, &snapshot.keys, &snapshot.values);
+        assert_tokens(&cache, source, &[2, 3, 4, 5, 6, 7, 8, 9]);
+        assert_tokens(&cache, target, &[3, 4, 5, 6, 7, 8, 9, 10]);
+        cache.validate_invariants().unwrap();
+
+        cache.end_sequence(source).unwrap();
+        cache.end_sequence(target).unwrap();
+        assert_eq!(cache.free_physical_blocks(), TEST_PHYSICAL_BLOCKS);
+        cache.validate_invariants().unwrap();
+    }
+
+    #[test]
+    fn cow_append_after_truncate_copies_full_shared_block() {
+        let mut keys = [0.0; 128];
+        let mut values = [0.0; 128];
+        let mut table = [usize::MAX; 4];
+        let mut states = [SequenceState::default(); 2];
+        let mut free_stack = [0; 4];
+        let mut ref_counts = [0; 4];
+        let config = MultiSeqKvConfig {
+            shape: KvShape {
+                layers: 2,
+                kv_heads: 2,
+                head_dim: 2,
+                capacity_tokens: 8,
+            },
+            block_size: 4,
+            max_sequences: 2,
+            max_blocks_per_sequence: 2,
+            total_physical_blocks: 4,
+            eviction_policy: SequenceEvictionPolicy::StopWhenFull,
+        };
+        let mut cache = MultiSeqKvCache::new_with_ref_counts(
+            config,
+            &mut keys,
+            &mut values,
+            &mut table,
+            &mut states,
+            &mut free_stack,
+            &mut ref_counts,
+        )
+        .unwrap();
+        let source = SequenceId(0);
+        let target = SequenceId(1);
+        cache.start_sequence(source).unwrap();
+        for token in 0..6 {
+            let (token_keys, token_values) = multi_layer_token(token);
+            cache
+                .push_full_token(source, &token_keys, &token_values)
+                .unwrap();
+        }
+        cache.fork_sequence_prefix(source, target, 4).unwrap();
+
+        let shared_block = cache.sequence_block_table[0];
+        let source_only_block = cache.sequence_block_table[1];
+        let mut keys_before = [0.0; 128];
+        let mut values_before = [0.0; 128];
+        keys_before.copy_from_slice(cache.keys);
+        values_before.copy_from_slice(cache.values);
+        assert_eq!(cache.truncate_sequence(target, 1), Ok(3));
+        assert_eq!(cache.free_physical_blocks(), 2);
+
+        let (token_keys, token_values) = multi_layer_token(8);
+        assert_eq!(
+            cache.push_full_token(target, &token_keys, &token_values),
+            Ok(1)
+        );
+        let private_block = cache.sequence_block_table[2];
+        assert_ne!(private_block, shared_block);
+        assert_eq!(cache.block_ref_count(shared_block), Ok(1));
+        assert_eq!(cache.block_ref_count(private_block), Ok(1));
+        assert_eq!(cache.free_physical_blocks(), 1);
+        assert_eq!(cache.sequence_states[target.0].block_count, 1);
+        assert_physical_block_bits(&cache, shared_block, &keys_before, &values_before);
+        assert_physical_block_bits(&cache, source_only_block, &keys_before, &values_before);
+
+        for layer in 0..2 {
+            for kv_head in 0..2 {
+                for offset in [0, 2, 3] {
+                    let range = cache
+                        .layout
+                        .vector_range(layer, kv_head, private_block * 4 + offset)
+                        .unwrap();
+                    let source_range = cache
+                        .layout
+                        .vector_range(layer, kv_head, shared_block * 4 + offset)
+                        .unwrap();
+                    for dim in 0..2 {
+                        assert_eq!(
+                            cache.keys[range.start + dim].to_bits(),
+                            keys_before[source_range.start + dim].to_bits()
+                        );
+                        assert_eq!(
+                            cache.values[range.start + dim].to_bits(),
+                            values_before[source_range.start + dim].to_bits()
+                        );
+                    }
+                }
+                for (index, token) in [0, 8].into_iter().enumerate() {
+                    let (expected_keys, expected_values) = multi_layer_token(token);
+                    let input_offset = (layer * 2 + kv_head) * 2;
+                    assert_eq!(
+                        cache.get_key(target, layer, kv_head, index).unwrap(),
+                        &expected_keys[input_offset..input_offset + 2]
+                    );
+                    assert_eq!(
+                        cache.get_value(target, layer, kv_head, index).unwrap(),
+                        &expected_values[input_offset..input_offset + 2]
+                    );
+                }
+            }
+        }
+        for (index, token) in (0..6).enumerate() {
+            let (expected_keys, _) = multi_layer_token(token);
+            assert_eq!(
+                cache.get_key(source, 0, 0, index).unwrap(),
+                &expected_keys[0..2]
+            );
+        }
+        cache.validate_invariants().unwrap();
+
+        cache.end_sequence(source).unwrap();
+        cache.end_sequence(target).unwrap();
+        assert_eq!(cache.free_physical_blocks(), 4);
         cache.validate_invariants().unwrap();
     }
 
