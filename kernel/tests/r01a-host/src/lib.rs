@@ -354,6 +354,9 @@ pub mod r02bi3a_deadline;
 #[path = "../../../src/arch/x86_64/tsc_hpet_calibration.rs"]
 pub mod r02bi3af_calib;
 
+#[path = "../../../../bootloader/src/handoff.rs"]
+pub mod boot_handoff;
+
 #[path = "../../../src/sched/ipc_timeout_batch.rs"]
 pub mod ipc_timeout_batch;
 

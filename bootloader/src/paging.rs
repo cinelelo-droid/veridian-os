@@ -5,6 +5,7 @@
 //! Uses 2 MiB huge pages. The kernel image still has mixed code/data W+X
 //! permissions until section-level remapping is implemented.
 
+use crate::handoff::{HANDOFF_TRAMPOLINE_CODE, identity_4k_entry, identity_4k_location};
 use uefi::boot::{self, AllocateType, MemoryType};
 use veridian_shared::kernel_window::KernelWindow;
 
@@ -23,6 +24,11 @@ const KERNEL_VIRT_BASE: u64 = 0xFFFF_FFFF_8000_0000;
 /// Single-threaded UEFI pre-exit context only; drained exactly once by main.
 pub static mut PT_FRAMES: [u64; 24] = [0; 24];
 pub static mut PT_FRAME_COUNT: usize = 0;
+static mut HANDOFF_TRAMPOLINE_PHYS: u64 = 0;
+
+pub fn handoff_trampoline() -> u64 {
+    unsafe { HANDOFF_TRAMPOLINE_PHYS }
+}
 
 fn alloc_page_table() -> u64 {
     let addr = boot::allocate_pages(AllocateType::AnyPages, MemoryType::LOADER_DATA, 1)
@@ -114,6 +120,18 @@ pub fn setup_page_tables(kernel_phys: u64, window: KernelWindow) -> u64 {
     let pml4_phys = alloc_page_table();
     let pml4 = unsafe { table_at(pml4_phys) };
 
+    let trampoline_phys = alloc_page_table();
+    unsafe {
+        core::ptr::copy_nonoverlapping(
+            HANDOFF_TRAMPOLINE_CODE.as_ptr(),
+            trampoline_phys as *mut u8,
+            HANDOFF_TRAMPOLINE_CODE.len(),
+        );
+        HANDOFF_TRAMPOLINE_PHYS = trampoline_phys;
+    }
+    let (trampoline_pdpt, trampoline_pd, _) =
+        identity_4k_location(trampoline_phys).expect("handoff trampoline outside identity map");
+
     // Identity map first 4 GiB using 2 MiB huge pages
     let pdpt_identity = alloc_page_table();
     pml4[0] = pdpt_identity | PRESENT | WRITABLE;
@@ -125,8 +143,20 @@ pub fn setup_page_tables(kernel_phys: u64, window: KernelWindow) -> u64 {
 
         let pd_table = unsafe { table_at(pd) };
         for pd_idx in 0..512u64 {
-            let phys_addr = (pdpt_idx * 512 + pd_idx) * (2 * 1024 * 1024);
-            pd_table[pd_idx as usize] = phys_addr | PRESENT | WRITABLE | HUGE_PAGE | NO_EXECUTE;
+            if pdpt_idx == trampoline_pdpt as u64 && pd_idx == trampoline_pd as u64 {
+                let pt = alloc_page_table();
+                pd_table[pd_idx as usize] = pt | PRESENT | WRITABLE;
+                let pt_table = unsafe { table_at(pt) };
+                let region_phys = (pdpt_idx * 512 + pd_idx) * (2 * 1024 * 1024);
+                for pt_idx in 0..512usize {
+                    let phys = region_phys + pt_idx as u64 * 4096;
+                    pt_table[pt_idx] = identity_4k_entry(phys, trampoline_phys);
+                }
+            } else {
+                let phys_addr = (pdpt_idx * 512 + pd_idx) * (2 * 1024 * 1024);
+                pd_table[pd_idx as usize] =
+                    phys_addr | PRESENT | WRITABLE | HUGE_PAGE | NO_EXECUTE;
+            }
         }
     }
 

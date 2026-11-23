@@ -22,6 +22,7 @@ use veridian_shared::boot_file::{
 use veridian_shared::boot_info::*;
 use veridian_shared::kernel_window::KernelWindow;
 
+mod handoff;
 mod paging;
 
 /// Path to the kernel binary on the EFI System Partition.
@@ -283,23 +284,23 @@ fn main() -> Status {
     }
 
     // ── Step 8: Switch page tables and jump to kernel ──────────────────
-    // EFER.NXE was verified before ExitBootServices; publish the NX-bearing
-    // identity data map now. Kernel execution starts in the higher half.
+    // EFER.NXE was verified before ExitBootServices. The identity map is NX
+    // except for one read/execute trampoline page, so CR3 can change without
+    // fetching the next bootloader instruction from a non-executable alias.
     unsafe {
-        core::arch::asm!("mov cr3, {}", in(reg) pml4_phys, options(nostack));
-
-        // The kernel entry point is at the start of the higher half mapping.
-        // The stack and boot_info are at UEFI-allocated physical addresses,
-        // which are accessible via the identity mapping (first 4 GiB).
         let kernel_entry_virt = KERNEL_VIRT_BASE;
-
+        let trampoline_phys = paging::handoff_trampoline();
         core::arch::asm!(
-            "mov rsp, {stack}",
-            "mov rdi, {boot_info}",
-            "jmp {entry}",
-            stack = in(reg) stack_top,       // physical addr, identity-mapped
-            boot_info = in(reg) boot_info_phys,  // physical addr, identity-mapped
+            "mov rdi, {pml4}",
+            "mov rsi, {entry}",
+            "mov rdx, {stack}",
+            "mov rcx, {boot_info}",
+            "jmp {trampoline}",
+            pml4 = in(reg) pml4_phys,
             entry = in(reg) kernel_entry_virt,
+            stack = in(reg) stack_top,
+            boot_info = in(reg) boot_info_phys,
+            trampoline = in(reg) trampoline_phys,
             options(noreturn)
         );
     }
