@@ -64,6 +64,7 @@
 //! | `SYS_TCB_FAULT_REPLY` | tcb_cptr | action | (varies) | (varies) | (varies) | (varies) | (varies) | 0 / MAX |
 //! | `SYS_TCB_FAULT_GET_SNAPSHOT` | tcb_cptr | out_ptr | — | — | — | — | — | 0 / MAX |
 //! | `SYS_THREAD_SNAPSHOT` | out_ptr | — | — | — | — | — | — | 0 / MAX |
+//! | `SYS_PMM_STAT` | out_ptr | — | — | — | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_BIND` | cnode_cptr | slot | rights | handle | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_ROUNDTRIP_RESULT` | cap_cptr | verdict | used_idx | checksum | — | — | — | 0 / MAX |
 //!
@@ -137,6 +138,7 @@ pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
 /// A3 (PLAN-PHASE7 7.3): self process exit (never returns on success).
 pub const SYS_PROCESS_EXIT: u64 = 49;
 pub const SYS_THREAD_SNAPSHOT: u64 = 50;
+pub const SYS_PMM_STAT: u64 = 51;
 
 // ── C1/C3 (PLAN-PHASE7 7.4) — IPC timeout + copyout policy ─────────────
 //
@@ -238,6 +240,22 @@ pub struct ThreadSnapshotAbi {
     pub total: u16,
     pub reserved: u32,
     pub entries: [ThreadSnapshotEntryAbi; THREAD_SNAPSHOT_MAX_ENTRIES],
+}
+
+/// Fixed read-only physical-memory statistics returned by `SYS_PMM_STAT`.
+/// Counters describe managed 4 KiB frames; no addresses or controls are exposed.
+pub const PMM_STAT_MAGIC: u64 = 0x5645_5249_4450_4d53;
+pub const PMM_STAT_VERSION: u16 = 1;
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PmmStatAbi {
+    pub magic: u64,
+    pub version: u16,
+    pub entry_size: u16,
+    pub reserved: u32,
+    pub total_frames: u64,
+    pub free_frames: u64,
 }
 
 // ── Capability Object Types ────────────────────────────────────────

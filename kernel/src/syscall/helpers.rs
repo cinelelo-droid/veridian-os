@@ -5,8 +5,9 @@ use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr, VirtAddr};
 use crate::mm::vmm::{PageFlags, PageTableManager};
 use crate::sched::scheduler;
 use veridian_shared::syscall_abi::{
-    FaultSnapshotAbi, THREAD_SNAPSHOT_MAGIC, THREAD_SNAPSHOT_MAX_ENTRIES, THREAD_SNAPSHOT_VERSION,
-    ThreadSnapshotAbi, ThreadSnapshotEntryAbi,
+    FaultSnapshotAbi, PMM_STAT_MAGIC, PMM_STAT_VERSION, PmmStatAbi, THREAD_SNAPSHOT_MAGIC,
+    THREAD_SNAPSHOT_MAX_ENTRIES, THREAD_SNAPSHOT_VERSION, ThreadSnapshotAbi,
+    ThreadSnapshotEntryAbi,
 };
 
 pub(super) fn thread_tid(thread_idx: usize) -> Option<u64> {
@@ -433,6 +434,33 @@ pub(super) fn write_thread_snapshot_output(
         core::slice::from_raw_parts(
             (&output as *const ThreadSnapshotAbi).cast::<u8>(),
             core::mem::size_of::<ThreadSnapshotAbi>(),
+        )
+    };
+    crate::mm::usercopy::copy_to_user(user_ptr, bytes)
+}
+
+pub(super) fn write_pmm_stat_output(
+    user_ptr: u64,
+) -> Result<(), crate::mm::usercopy::UserCopyError> {
+    // Read both counters under one short lock, then release PMM before the
+    // validated user copy so page-table work never runs under the allocator lock.
+    let (total_frames, free_frames) = {
+        let pmm = crate::mm::pmm::PMM.lock();
+        (pmm.total_frames() as u64, pmm.free_frames() as u64)
+    };
+    let output = PmmStatAbi {
+        magic: PMM_STAT_MAGIC,
+        version: PMM_STAT_VERSION,
+        entry_size: core::mem::size_of::<PmmStatAbi>() as u16,
+        reserved: 0,
+        total_frames,
+        free_frames,
+    };
+
+    let bytes = unsafe {
+        core::slice::from_raw_parts(
+            (&output as *const PmmStatAbi).cast::<u8>(),
+            core::mem::size_of::<PmmStatAbi>(),
         )
     };
     crate::mm::usercopy::copy_to_user(user_ptr, bytes)

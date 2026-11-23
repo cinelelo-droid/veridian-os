@@ -281,6 +281,35 @@ pub unsafe fn thread_snapshot(output: *mut ThreadSnapshotAbi) -> u64 {
     }
 }
 
+/// Read physical-memory allocator statistics into a writable user buffer.
+///
+/// # Safety
+///
+/// `output` must be non-null, aligned for `PmmStatAbi`, and designate writable
+/// user memory for one complete `PmmStatAbi`. The mapping must remain valid and
+/// writable until the syscall returns.
+#[inline(always)]
+pub unsafe fn pmm_stat(output: *mut PmmStatAbi) -> u64 {
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_PMM_STAT => ret,
+            inout("rdi") output as u64 => _,
+            in("rsi") 0u64,
+            in("rdx") 0u64,
+            in("r10") 0u64,
+            in("r8") 0u64,
+            in("r9") 0u64,
+            in("r12") 0u64,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
 /// Initial user argument supplied when the current thread was created.
 #[inline(always)]
 pub fn thread_arg0() -> u64 {

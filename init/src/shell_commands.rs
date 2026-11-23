@@ -4,6 +4,11 @@
 
 pub const INPUT_CAPACITY: usize = 128;
 
+/// Fixed output buffer used by the native `pmem` command.
+pub const PMEM_OUTPUT_CAPACITY: usize = 128;
+/// Managed frames are 4 KiB, so 256 frames make one whole MiB.
+pub const PMEM_FRAMES_PER_MIB: u64 = 256;
+
 /// The configured console is 1280x800 with 8x16 glyphs: 50 text rows.
 /// Sending 50 supported CRLFs scrolls every old row out without relying on
 /// ANSI escapes, which the console renderer does not implement.
@@ -16,7 +21,8 @@ pub const COMMAND_LIST: &[u8] = concat!(
     "Available commands:\r\n",
     "  help [command] Show all commands or detailed help\r\n",
     "  echo [msg]     Echo the message back\r\n",
-    "  mem            Show memory and system telemetry\r\n",
+    "  mem            Show system telemetry counters\r\n",
+    "  pmem           Show total and free physical memory\r\n",
     "  ps             List active system threads\r\n",
     "  cap            Show capability slots layout\r\n",
     "  uname          Show OS name, version, and architecture\r\n",
@@ -129,6 +135,10 @@ const HELP_MEM: HelpText = HelpText {
     usage: b"mem\r\n",
     description: b"  Show context switches, syscalls, page faults, and raw CPU ticks.\r\n",
 };
+const HELP_PMEM: HelpText = HelpText {
+    usage: b"pmem\r\n",
+    description: b"  Show live total and free physical memory in whole MiB.\r\n",
+};
 const HELP_PS: HelpText = HelpText {
     usage: b"ps\r\n",
     description: b"  Show a bounded live snapshot of active system threads.\r\n",
@@ -162,6 +172,8 @@ pub fn help_for(command: &[u8]) -> Option<HelpText> {
         Some(HELP_ECHO)
     } else if bytes_eq(command, b"mem") {
         Some(HELP_MEM)
+    } else if bytes_eq(command, b"pmem") {
+        Some(HELP_PMEM)
     } else if bytes_eq(command, b"ps") {
         Some(HELP_PS)
     } else if bytes_eq(command, b"cap") {
@@ -333,4 +345,22 @@ pub fn format_uptime(ticks: u64, output: &mut [u8]) -> Option<usize> {
         suffix_index += 1;
     }
     Some(required)
+}
+
+#[inline(always)]
+pub fn format_pmem(total_frames: u64, free_frames: u64, output: &mut [u8]) -> Option<usize> {
+    let mut total_digits = [0u8; 20];
+    let mut free_digits = [0u8; 20];
+    let total_len = format_u64(total_frames / PMEM_FRAMES_PER_MIB, &mut total_digits);
+    let free_len = format_u64(free_frames / PMEM_FRAMES_PER_MIB, &mut free_digits);
+    write_parts(
+        output,
+        &[
+            b"Physical memory:\r\n  Total: ",
+            &total_digits[..total_len],
+            b" MiB\r\n  Free:  ",
+            &free_digits[..free_len],
+            b" MiB\r\n",
+        ],
+    )
 }

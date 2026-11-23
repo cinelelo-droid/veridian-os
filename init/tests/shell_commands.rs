@@ -3,8 +3,9 @@ mod shell_commands;
 
 use shell_commands::{
     CLEAR_SCROLL_LINES, COMMAND_LIST, INPUT_CAPACITY, INPUT_LIMIT_MESSAGE, InputInsert,
-    architecture, bytes_eq, format_u64, format_uname, format_uptime, has_whitespace, help_for,
-    insert_input, parse_command_line, snapshot_name_is_safe, thread_state_label, trim_ascii,
+    PMEM_FRAMES_PER_MIB, PMEM_OUTPUT_CAPACITY, architecture, bytes_eq, format_pmem, format_u64,
+    format_uname, format_uptime, has_whitespace, help_for, insert_input, parse_command_line,
+    snapshot_name_is_safe, thread_state_label, trim_ascii,
 };
 
 #[test]
@@ -65,6 +66,23 @@ fn uptime_formatting_labels_raw_ticks_without_conversion() {
         b"Uptime: 18446744073709551615 ticks (frequency unavailable)\r\n"
     );
     assert!(format_uptime(1, &mut [0u8; 8][..]).is_none());
+}
+
+#[test]
+fn pmem_formatting_uses_whole_mib_and_is_bounded() {
+    let mut output = [0u8; PMEM_OUTPUT_CAPACITY];
+    let length = format_pmem(
+        256 * PMEM_FRAMES_PER_MIB + 255,
+        128 * PMEM_FRAMES_PER_MIB + 255,
+        &mut output,
+    )
+    .unwrap();
+    assert_eq!(
+        &output[..length],
+        b"Physical memory:\r\n  Total: 256 MiB\r\n  Free:  128 MiB\r\n"
+    );
+    assert!(format_pmem(0, 0, &mut [0u8; 8][..]).is_none());
+    assert!(format_pmem(u64::MAX, u64::MAX, &mut output).is_some());
 }
 
 #[test]
@@ -154,6 +172,7 @@ fn command_list_and_detailed_help_cover_every_command() {
         b"help".as_slice(),
         b"echo",
         b"mem",
+        b"pmem",
         b"ps",
         b"cap",
         b"uname",

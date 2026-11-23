@@ -1,6 +1,7 @@
 use crate::syscall_abi::{
-    THREAD_SNAPSHOT_MAGIC, THREAD_SNAPSHOT_MAX_ENTRIES, THREAD_SNAPSHOT_NAME_LEN,
-    THREAD_SNAPSHOT_VERSION, ThreadSnapshotAbi, ThreadSnapshotEntryAbi,
+    PMM_STAT_MAGIC, PMM_STAT_VERSION, PmmStatAbi, THREAD_SNAPSHOT_MAGIC,
+    THREAD_SNAPSHOT_MAX_ENTRIES, THREAD_SNAPSHOT_NAME_LEN, THREAD_SNAPSHOT_VERSION,
+    ThreadSnapshotAbi, ThreadSnapshotEntryAbi,
 };
 
 #[test]
@@ -39,4 +40,30 @@ fn thread_snapshot_default_is_zeroed_and_metadata_is_explicit() {
     assert!(snapshot.entries.iter().all(|entry| entry.tid == 0));
     assert_ne!(THREAD_SNAPSHOT_MAGIC, 0);
     assert_eq!(THREAD_SNAPSHOT_VERSION, 1);
+}
+
+#[test]
+fn pmm_stat_abi_has_fixed_versioned_layout() {
+    assert_eq!(core::mem::size_of::<PmmStatAbi>(), 32);
+    assert_eq!(core::mem::align_of::<PmmStatAbi>(), 8);
+    assert_eq!(core::mem::offset_of!(PmmStatAbi, magic), 0);
+    assert_eq!(core::mem::offset_of!(PmmStatAbi, version), 8);
+    assert_eq!(core::mem::offset_of!(PmmStatAbi, entry_size), 10);
+    assert_eq!(core::mem::offset_of!(PmmStatAbi, reserved), 12);
+    assert_eq!(core::mem::offset_of!(PmmStatAbi, total_frames), 16);
+    assert_eq!(core::mem::offset_of!(PmmStatAbi, free_frames), 24);
+    assert_ne!(PMM_STAT_MAGIC, 0);
+    assert_eq!(PMM_STAT_VERSION, 1);
+}
+
+#[test]
+fn pmm_stat_default_is_zeroed_and_has_no_implicit_controls() {
+    let stats = PmmStatAbi::default();
+    assert_eq!(stats.magic, 0);
+    assert_eq!(stats.version, 0);
+    assert_eq!(stats.entry_size, 0);
+    assert_eq!(stats.reserved, 0);
+    assert_eq!(stats.total_frames, 0);
+    assert_eq!(stats.free_frames, 0);
+    assert_eq!(core::mem::size_of_val(&stats), 32);
 }

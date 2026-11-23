@@ -4837,6 +4837,35 @@ fn shell_print_ps(shell_shmem: *mut SharedBuffer) {
 
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
+fn shell_print_pmem(shell_shmem: *mut SharedBuffer) {
+    let mut output = core::mem::MaybeUninit::<PmmStatAbi>::uninit();
+    if unsafe { libveridian::syscalls::pmm_stat(output.as_mut_ptr()) } == u64::MAX {
+        shell_write_slice(
+            shell_shmem,
+            b"pmem: physical memory statistics unavailable\r\n",
+        );
+        return;
+    }
+    let stats = unsafe { output.assume_init_ref() };
+    if stats.magic != PMM_STAT_MAGIC
+        || stats.version != PMM_STAT_VERSION
+        || stats.entry_size != core::mem::size_of::<PmmStatAbi>() as u16
+        || stats.reserved != 0
+        || stats.free_frames > stats.total_frames
+    {
+        shell_write_slice(shell_shmem, b"pmem: invalid physical memory statistics\r\n");
+        return;
+    }
+
+    let mut formatted = [0u8; shell_commands::PMEM_OUTPUT_CAPACITY];
+    match shell_commands::format_pmem(stats.total_frames, stats.free_frames, &mut formatted) {
+        Some(length) => shell_write_slice(shell_shmem, &formatted[..length]),
+        None => shell_write_slice(shell_shmem, b"pmem: output buffer too small\r\n"),
+    }
+}
+
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
 fn execute_command(
     shell_shmem: *mut SharedBuffer,
     cmd_ptr: *const u8,
@@ -4899,6 +4928,8 @@ fn execute_command(
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
     } else if no_arguments && shell_commands::bytes_eq(parsed.name, b"ps") {
         shell_print_ps(shell_shmem);
+    } else if no_arguments && shell_commands::bytes_eq(parsed.name, b"pmem") {
+        shell_print_pmem(shell_shmem);
     } else if no_arguments && shell_commands::bytes_eq(parsed.name, b"history") {
         if history.is_empty() {
             shell_write_slice(shell_shmem, b"No command history.\r\n");

@@ -66,6 +66,7 @@ pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
 /// another context. No POSIX semantics: this is capability-model exit.
 pub const SYS_PROCESS_EXIT: u64 = 49;
 pub const SYS_THREAD_SNAPSHOT: u64 = 50;
+pub const SYS_PMM_STAT: u64 = 51;
 
 // ── C1/C3 (PLAN-PHASE7 7.4): typed IPC errors ──────────────────────────
 //

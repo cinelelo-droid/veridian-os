@@ -2291,6 +2291,28 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        SYS_PMM_STAT => {
+            // RDI = writable user output pointer; every other ABI argument is reserved.
+            if frame.rsi != 0
+                || frame.rdx != 0
+                || frame.r10 != 0
+                || frame.r8 != 0
+                || frame.r9 != 0
+                || frame.r12 != 0
+            {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_PMM_STAT: reserved arguments must be zero"
+                );
+                return u64::MAX;
+            }
+            match write_pmm_stat_output(frame.rdi) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_PMM_STAT: {}", err);
+                    u64::MAX
+                }
+            }
+        }
         SYS_TCB_FAULT_REPLY => {
             // RDI = TCB CPtr
             // RSI = action:
