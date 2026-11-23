@@ -14,8 +14,12 @@ concurrency:
 
 jobs:
   host-validation:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -43,6 +47,12 @@ jobs:
             --target x86_64-unknown-none --target x86_64-unknown-uefi
           rustup default nightly-2026-09-02
 
-      - name: Run required host validation gate
+      - name: Run required host validation gate (Ubuntu)
+        if: runner.os == 'Linux'
         shell: bash
         run: bash tools/validate-host.sh
+
+      - name: Run required host validation gate (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/validate-host.ps1

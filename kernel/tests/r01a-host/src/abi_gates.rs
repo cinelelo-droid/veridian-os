@@ -6,14 +6,15 @@
 //! ABI sources of truth (shared contract + kernel dispatch) and asserts:
 //!
 //! 1. No POSIX-family `SYS_*` constant exists in either file.
-//! 2. The `SYS_*` name sets of both files are IDENTICAL (no drift between the
-//!    user-space contract and the kernel dispatch).
+//! 2. The `SYS_*` name-to-number maps of both files are IDENTICAL (no numeric
+//!    drift between the user-space contract and the kernel dispatch).
 //! 3. Kernel syscall numbering is contiguous from 0 with no gaps (stable,
 //!    dense numbering; adding a syscall appends, never inserts).
 //!
 //! `SYS_WAIT` is NOT POSIX here: it is the seL4-style notification wait
 //! (endpoint semantics), unrelated to waitpid.
 
+use std::collections::BTreeMap;
 use std::fs;
 
 const SHARED_ABI: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../shared/src/syscall_abi.rs");
@@ -31,10 +32,10 @@ const BANNED_POSIX_NAMES: &[&str] = &[
     "CONNECT", "ACCEPT", "SENDTO", "RECVFROM", "SETUID", "SETGID", "GETUID", "GETGID",
 ];
 
-fn sys_names(path: &str) -> Vec<String> {
+fn sys_constants(path: &str) -> BTreeMap<String, u64> {
     let src = fs::read_to_string(path)
         .unwrap_or_else(|e| panic!("cannot read ABI source {path}: {e}"));
-    let mut names = Vec::new();
+    let mut constants = BTreeMap::new();
     for line in src.lines() {
         let line = line.trim();
         // Only constant declarations, not comments or uses.
@@ -43,23 +44,41 @@ fn sys_names(path: &str) -> Vec<String> {
                 .chars()
                 .take_while(|c| *c == '_' || c.is_ascii_alphanumeric())
                 .collect();
-            if !name.is_empty() {
-                names.push(format!("SYS_{name}"));
+            let eq = rest
+                .find('=')
+                .unwrap_or_else(|| panic!("SYS_{name} lacks a numeric value in {path}"));
+            let expression = rest[eq + 1..]
+                .split_once(';')
+                .map(|(value, _)| value.trim())
+                .unwrap_or_else(|| panic!("SYS_{name} declaration lacks a semicolon in {path}"));
+            let number = if let Ok(number) = expression.parse::<u64>() {
+                number
+            } else if let Some(offset) = expression.strip_prefix("u64::MAX - ") {
+                let offset = offset
+                    .parse::<u64>()
+                    .unwrap_or_else(|_| panic!("SYS_{name} has an invalid error offset in {path}"));
+                u64::MAX
+                    .checked_sub(offset)
+                    .unwrap_or_else(|| panic!("SYS_{name} error offset overflows in {path}"))
+            } else {
+                panic!("SYS_{name} lacks a supported numeric value in {path}: {expression}");
+            };
+            if constants.insert(format!("SYS_{name}"), number).is_some() {
+                panic!("duplicate SYS_{name} declaration in {path}");
             }
         }
     }
-    names.sort();
-    names
+    constants
 }
 
 #[test]
 fn inv_posix_no_posix_syscall_in_kernel_abi() {
     for path in [KERNEL_ABI, SHARED_ABI] {
-        let names = sys_names(path);
+        let constants = sys_constants(path);
         for banned in BANNED_POSIX_NAMES {
             let candidate = format!("SYS_{banned}");
             assert!(
-                !names.contains(&candidate),
+                !constants.contains_key(&candidate),
                 "INV-POSIX violation: {candidate} exists in {path} — POSIX verbs live only in user-space"
             );
         }
@@ -68,39 +87,27 @@ fn inv_posix_no_posix_syscall_in_kernel_abi() {
 
 #[test]
 fn syscall_abi_contract_and_dispatch_do_not_drift() {
-    let shared = sys_names(SHARED_ABI);
-    let kernel = sys_names(KERNEL_ABI);
+    let shared = sys_constants(SHARED_ABI);
+    let kernel = sys_constants(KERNEL_ABI);
     assert!(
         !shared.is_empty() && !kernel.is_empty(),
         "ABI sources must declare SYS_* constants"
     );
     assert_eq!(
         shared, kernel,
-        "shared/src/syscall_abi.rs and kernel/src/syscall/abi.rs drifted — the user-space contract and kernel dispatch must stay in sync"
+        "shared/src/syscall_abi.rs and kernel/src/syscall/abi.rs drifted — names and numbers must stay in sync"
     );
 }
 
 #[test]
 fn kernel_syscall_numbering_is_dense_and_stable() {
-    let src = fs::read_to_string(KERNEL_ABI)
-        .unwrap_or_else(|e| panic!("cannot read kernel ABI source: {e}"));
-    let mut numbers = Vec::new();
-    for line in src.lines() {
-        let line = line.trim();
-        if let Some(rest) = line.strip_prefix("pub const SYS_") {
-            if let Some(eq) = rest.find('=') {
-                let after = rest[eq + 1..].trim_start();
-                let value: String = after
-                    .chars()
-                    .take_while(|c| c.is_ascii_digit())
-                    .collect();
-                if let Ok(n) = value.parse::<u64>() {
-                    numbers.push(n);
-                }
-            }
-        }
-    }
-    numbers.sort();
+    let constants = sys_constants(KERNEL_ABI);
+    let mut numbers: Vec<u64> = constants
+        .iter()
+        .filter(|(name, _)| !name.starts_with("SYS_ERR_"))
+        .map(|(_, number)| *number)
+        .collect();
+    numbers.sort_unstable();
     numbers.dedup();
     for (idx, n) in numbers.iter().enumerate() {
         assert_eq!(

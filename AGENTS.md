@@ -157,6 +157,19 @@ infraestrutura de arranque. IRQ11 foi revalidado como não aplicável à linha
 Solo; PMM-model e boot NX/aliases estão integrados. O COW do cache KV também
 está integrado, com 17 testes e check bare-metal aprovados.
 
+**Continuação de 23/11/2026 (21:06–22:14 UTC):** o commit `c13c147cc`
+integra `history`, `SYS_PMM_STAT`/`pmem`, wrapper PowerShell, CI manual e
+política ABI. O gate local passou com 974 testes host + 19 doctests + 11 shell +
+3 histórico + 19 KV; o payload release mede 6.566 bytes (2/10 páginas) e
+32.888 bytes (9/64). O modelo KV determinístico usa quatro sementes e 512
+operações por política, sem encontrar defeito de produção. A auditoria do gate
+fechou a deriva numérica da ABI, acrescentou o histórico ao gate e passou a
+verificar o payload release. A run 45262672182 não arrancou por billing/spending
+da conta, com zero passos e runner vazio; branch protection exige GitHub Pro ou
+repositório público. W^X higher-half continua aberto: o menor caminho seguro
+requer trailer de metadados ELF e remapeamento 4 KiB, não apenas alterar o
+linker.
+
 ### RUN-01 — Fechar os bloqueios de execução registados em Wave 1
 
 **Estado:** aberto na fonte. No ledger Wave 1 consultado, tratar:
