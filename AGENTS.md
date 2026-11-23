@@ -159,7 +159,7 @@ está integrado, com 17 testes e check bare-metal aprovados.
 
 **Continuação de 23/11/2026 (21:06–22:14 UTC):** o commit `c13c147cc`
 integra `history`, `SYS_PMM_STAT`/`pmem`, wrapper PowerShell, CI manual e
-política ABI. O gate local passou com 980 testes host + 19 doctests + 11 shell +
+política ABI. O gate local passou com 981 testes host + 19 doctests + 11 shell +
 3 histórico + 19 KV; o payload release mede 6.566 bytes (2/10 páginas) e
 32.888 bytes (9/64). O modelo KV determinístico usa quatro sementes e 512
 operações por política, sem encontrar defeito de produção. A auditoria do gate
@@ -179,11 +179,11 @@ global, após reproduzir uma corrida golden-DMAR em execução paralela.
 porque o bootloader executava a próxima instrução na identidade NX. O trampoline
 RX de 4 KiB foi integrado em `30aad15a0`/`e1eb5a45a`; o commit de teste
 `580521149` arrancou o kernel, validou BootInfo, executou PMM/VMM, carregou o
-init Ring 3 e iniciou o scheduler. O gate completo passou com 980 testes host.
+init Ring 3 e iniciou o scheduler. O gate completo passou com 981 testes host.
 O marcador KV final falhou em `cross-root worker call failed (map share)`; o
 bloqueio de autoridade `SYS_FRAME_MAP` cross-root é a próxima pendência runtime.
 W^X higher-half continua parcial; TCG não prova SMP real, KVM ou hardware.
-O mesmo gate canónico passou no Windows e no WSL2 Ubuntu com 980 testes host;
+O mesmo gate canónico passou no Windows e no WSL2 Ubuntu com 981 testes host;
 a execução Ubuntu expôs e corrigiu uma assunção de ordem do allocator no teste
 de reclaim PMM, substituída pela invariante de intervalos/alinhamento.
 
