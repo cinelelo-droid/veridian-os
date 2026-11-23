@@ -9,6 +9,7 @@ use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
+use super::ipc_timeout_batch::IpcTimeoutBatch;
 use super::lifetime::{self, SwitchTarget, TcbIdentity};
 use super::placement::{self, ThreadPlacement, CORE_QUEUE_COUNT};
 use super::sc::SchedContext;
@@ -2106,8 +2107,7 @@ pub fn timer_tick(_tick: u64) {
     // C1 (PLAN-PHASE7 7.4): IPC-timeout collection — filled by the
     // expired-timer loop under the queue lock, purged after it is
     // released (CAP_SPACE never under CORE_QUEUES).
-    let mut ipc_timeouts: [usize; 8] = [0; 8];
-    let mut ipc_timeout_count = 0usize;
+    let mut ipc_timeouts = IpcTimeoutBatch::<MAX_TIMERS>::new();
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
         let elapsed = q.last_programmed_delay;
         q.local_ticks += elapsed;
@@ -2209,9 +2209,8 @@ pub fn timer_tick(_tick: u64) {
                     _ => {}
                 }
             }
-            if is_ipc_timeout && ipc_timeout_count < 8 {
-                ipc_timeouts[ipc_timeout_count] = thread_idx;
-                ipc_timeout_count += 1;
+            if is_ipc_timeout {
+                ipc_timeouts.push(thread_idx);
             }
             if enqueue_now {
                 if let Some(identity) = identity {
@@ -2239,9 +2238,9 @@ pub fn timer_tick(_tick: u64) {
     // (CAP_SPACE must never be taken under a CORE_QUEUES lock — the same
     // law delete_thread follows). A later sender can then never deliver
     // into a waiter that already returned SYS_ERR_IPC_TIMEOUT.
-    for i in 0..ipc_timeout_count {
-        crate::cap::space::remove_thread_from_ipc_queues(ipc_timeouts[i]);
-    }
+    ipc_timeouts.for_each(|thread_idx| {
+        crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
+    });
 
     // Run outside a core-queue lock: timeout recovery may need to acquire the
     // source queue of any CPU, and must never nest unrelated run-queue locks.

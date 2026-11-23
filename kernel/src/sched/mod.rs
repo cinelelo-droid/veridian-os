@@ -8,6 +8,7 @@
 //! - [`sc`] — Scheduling Context (budget/period)
 //! - [`scheduler`] — Priority-based preemptive scheduler
 
+pub mod ipc_timeout_batch;
 pub mod lifetime;
 pub mod placement;
 pub mod sc;

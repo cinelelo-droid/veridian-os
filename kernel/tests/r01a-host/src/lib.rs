@@ -354,7 +354,11 @@ pub mod r02bi3a_deadline;
 #[path = "../../../src/arch/x86_64/tsc_hpet_calibration.rs"]
 pub mod r02bi3af_calib;
 
+#[path = "../../../src/sched/ipc_timeout_batch.rs"]
+pub mod ipc_timeout_batch;
+
 pub mod sched {
+    pub use crate::ipc_timeout_batch;
     pub use crate::lifetime;
 
     pub mod tcb {
