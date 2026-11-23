@@ -183,7 +183,11 @@ init Ring 3 e iniciou o scheduler. O gate completo passou com 981 testes host.
 O marcador KV final falhou em `cross-root worker call failed (map share)`; o
 bloqueio de autoridade `SYS_FRAME_MAP` cross-root é a próxima pendência runtime.
 O run também registou `SYS_SEND: receiver slot 7 reused before delivery`, que
-exige revisão separada da revalidação de filas IPC. W^X higher-half continua parcial; TCG não prova SMP real, KVM ou hardware.
+exige revisão separada da revalidação de filas IPC. A correção `cf6666bab`
+aceitou a transição `SwitchingOut→BlockedOnReceive`; a repetição TCG passou
+`frame cross-root share test OK` e removeu o aviso de slot reutilizado. O
+marcador KV final ainda falhou, agora em `received fault but wrong vector`.
+W^X higher-half continua parcial; TCG não prova SMP real, KVM ou hardware.
 O mesmo gate canónico passou no Windows e no WSL2 Ubuntu com 981 testes host;
 a execução Ubuntu expôs e corrigiu uma assunção de ordem do allocator no teste
 de reclaim PMM, substituída pela invariante de intervalos/alinhamento.
