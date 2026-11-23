@@ -7,8 +7,9 @@ Definir princípios para ABI Ring 0/Ring 3 sem fechar números finais de syscall
 
 ## Estado e âmbito
 
-**Scaffold.** A ABI atual contém IPC, CNode, TCB, frame, IRQ e snapshot de
-threads em `shared/src/syscall_abi.rs` / `kernel/src/syscall/abi.rs`; não contém
+**Scaffold.** A ABI atual contém IPC, CNode, TCB, frame, IRQ, snapshot de
+threads e estatísticas PMM em `shared/src/syscall_abi.rs` /
+`kernel/src/syscall/abi.rs`; não contém
 objetos VM/vCPU/DMA. Wrappers Ring 3 estão em `libveridian/src/syscalls.rs`.
 
 ## Objetos futuros
@@ -37,6 +38,19 @@ capacity of 32 entries. Each entry exposes only TID, priority, numeric scheduler
 state and a 23-byte sanitized name; no pointers, capabilities or register state
 are returned. The kernel validates the complete user range before copyout.
 `total` may exceed `count`, allowing callers to detect truncation.
+
+## Physical-memory statistics (23/11/2026)
+
+`SYS_PMM_STAT` (51) accepts a writable user pointer in RDI to one fixed
+32-byte `PmmStatAbi`; every other syscall argument, including R12, must be zero.
+The payload uses magic `0x5645_5249_4450_4d53`, version 1, an explicit structure
+size and a reserved zero field. It returns only `total_frames` and `free_frames`
+for managed 4 KiB physical frames, never addresses, block maps or allocator
+controls. The kernel samples both counters under one short PMM lock, releases
+the lock before validated user copyout, and returns `u64::MAX` on invalid
+arguments or copy failure. Callers must reject malformed metadata and
+`free_frames > total_frames`; the snapshot is telemetry, not an allocation or
+authority primitive.
 
 ## Decisões pendentes, limitações e atualização
 
