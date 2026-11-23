@@ -23,8 +23,9 @@ Host ABI tests cover size/alignment/offsets, bounded capacity, name truncation,
 control-character sanitization and zero-initialization. Shell helper tests
 cover every scheduler-state label, the unknown-state fallback and rejection of
 control characters or malformed name padding. The complete gate passed with
-**974 host tests, 19 doctests and 11 shell tests**, plus the KV suite and
-freestanding builds. The optimized init link passed; ELF inspection measured
+**977 host tests, 19 doctests, 11 shell tests, 3 command-history tests and
+19 KV tests**, plus all freestanding builds. The optimized init link passed;
+ELF inspection measured
 `.shell.text` at 6,566 bytes (2 pages, limit 10) and `.rodata` at 32,888 bytes
 (9 pages, limit 64).
 
