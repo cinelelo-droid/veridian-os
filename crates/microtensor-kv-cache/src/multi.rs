@@ -1222,6 +1222,618 @@ mod tests {
         );
     }
 
+    const MODEL_CAPACITY_TOKENS: usize = 8;
+    const MODEL_RANDOM_STEPS: usize = 512;
+    const MODEL_SEEDS: [u64; 4] = [
+        0x9e37_79b9_7f4a_7c15,
+        0xd1b5_4a32_d192_ed03,
+        0x94d0_49bb_1331_11eb,
+        0x243f_6a88_85a3_08d3,
+    ];
+
+    struct DeterministicPrng(u64);
+
+    impl DeterministicPrng {
+        fn new(seed: u64) -> Self {
+            assert_ne!(seed, 0);
+            Self(seed)
+        }
+
+        fn next_u64(&mut self) -> u64 {
+            let mut value = self.0;
+            value ^= value << 13;
+            value ^= value >> 7;
+            value ^= value << 17;
+            self.0 = value;
+            value
+        }
+
+        fn next_usize(&mut self, bound: usize) -> usize {
+            assert!(bound > 0);
+            (self.next_u64() % bound as u64) as usize
+        }
+
+        fn next_token(&mut self, serial: usize) -> usize {
+            // Each serial occupies a disjoint range, so tokens remain unique
+            // while their payloads still depend on the deterministic PRNG.
+            1 + serial * 1024 + self.next_usize(1024)
+        }
+    }
+
+    #[derive(Copy, Clone)]
+    struct LogicalSequence {
+        active: bool,
+        len: usize,
+        tokens: [usize; MODEL_CAPACITY_TOKENS],
+    }
+
+    impl Default for LogicalSequence {
+        fn default() -> Self {
+            Self {
+                active: false,
+                len: 0,
+                tokens: [0; MODEL_CAPACITY_TOKENS],
+            }
+        }
+    }
+
+    impl LogicalSequence {
+        fn start(&mut self) {
+            assert!(!self.active);
+            *self = Self::default();
+            self.active = true;
+        }
+
+        fn push(&mut self, token: usize, policy: SequenceEvictionPolicy) {
+            assert!(self.active);
+            if self.len == MODEL_CAPACITY_TOKENS {
+                assert_eq!(policy, SequenceEvictionPolicy::SlidingWindow);
+                for index in 0..MODEL_CAPACITY_TOKENS - 1 {
+                    self.tokens[index] = self.tokens[index + 1];
+                }
+                self.tokens[MODEL_CAPACITY_TOKENS - 1] = token;
+            } else {
+                self.tokens[self.len] = token;
+                self.len += 1;
+            }
+        }
+
+        fn truncate(&mut self, keep_tokens: usize) {
+            assert!(self.active);
+            assert!(keep_tokens <= self.len);
+            self.len = keep_tokens;
+        }
+
+        fn clear(&mut self) {
+            assert!(self.active);
+            self.len = 0;
+        }
+
+        fn end(&mut self) {
+            assert!(self.active);
+            self.clear();
+            self.active = false;
+        }
+
+        fn fork(&mut self, source: &Self, prefix_tokens: usize) {
+            assert!(!self.active);
+            assert!(source.active);
+            assert!(prefix_tokens <= source.len);
+            *self = Self::default();
+            self.active = true;
+            self.len = prefix_tokens;
+            for index in 0..prefix_tokens {
+                self.tokens[index] = source.tokens[index];
+            }
+        }
+    }
+
+    #[derive(Copy, Clone, Default)]
+    struct LogicalModel {
+        sequences: [LogicalSequence; TEST_SEQUENCES],
+    }
+
+    impl LogicalModel {
+        fn assert_matches(
+            &self,
+            cache: &MultiSeqKvCache<'_, f32>,
+            policy: SequenceEvictionPolicy,
+            seed: u64,
+            step: usize,
+        ) {
+            let context = format_args!("policy={policy:?} seed={seed:#x} step={step}");
+            assert_eq!(cache.validate_invariants(), Ok(()), "{context}");
+            assert_eq!(
+                cache.active_sequences(),
+                self.sequences
+                    .iter()
+                    .filter(|sequence| sequence.active)
+                    .count(),
+                "{context}"
+            );
+
+            for (sid, sequence) in self.sequences.iter().copied().enumerate() {
+                let sid_context = format_args!("{context} sid={sid}");
+                let state = cache.sequence_states[sid];
+                assert_eq!(state.active, sequence.active, "{sid_context}");
+                assert_eq!(state.len_tokens, sequence.len, "{sid_context}");
+                assert_eq!(
+                    cache.sequence_is_active(SequenceId(sid)),
+                    Ok(sequence.active),
+                    "{sid_context}"
+                );
+
+                if !sequence.active {
+                    assert_eq!(sequence.len, 0, "{sid_context}");
+                    assert_eq!(state, SequenceState::default(), "{sid_context}");
+                    assert_eq!(
+                        cache.sequence_len(SequenceId(sid)),
+                        Err(KvCacheError::SequenceInactive),
+                        "{sid_context}"
+                    );
+                    assert_eq!(
+                        cache.get_key(SequenceId(sid), 0, 0, 0),
+                        Err(KvCacheError::SequenceInactive),
+                        "{sid_context}"
+                    );
+                    assert_eq!(
+                        cache.get_value(SequenceId(sid), 0, 0, 0),
+                        Err(KvCacheError::SequenceInactive),
+                        "{sid_context}"
+                    );
+                    continue;
+                }
+
+                assert!(sequence.len <= MODEL_CAPACITY_TOKENS, "{sid_context}");
+                assert_eq!(
+                    cache.sequence_len(SequenceId(sid)),
+                    Ok(sequence.len),
+                    "{sid_context}"
+                );
+                for index in 0..sequence.len {
+                    let token = sequence.tokens[index];
+                    let token_context = format_args!("{sid_context} index={index} token={token}");
+                    let expected_keys = [token as f32, token as f32 + 0.25];
+                    let expected_values = [token as f32 + 0.5, token as f32 + 0.75];
+                    assert_eq!(
+                        cache.get_key(SequenceId(sid), 0, 0, index).unwrap(),
+                        &expected_keys[..],
+                        "{token_context}"
+                    );
+                    assert_eq!(
+                        cache.get_value(SequenceId(sid), 0, 0, index).unwrap(),
+                        &expected_values[..],
+                        "{token_context}"
+                    );
+                }
+                assert_eq!(
+                    cache.get_key(SequenceId(sid), 0, 0, sequence.len),
+                    Err(KvCacheError::TokenOutOfRange),
+                    "{sid_context}"
+                );
+                assert_eq!(
+                    cache.get_value(SequenceId(sid), 0, 0, sequence.len),
+                    Err(KvCacheError::TokenOutOfRange),
+                    "{sid_context}"
+                );
+            }
+        }
+    }
+
+    #[derive(Debug, Default)]
+    struct ModelCoverage {
+        starts: usize,
+        pushes: usize,
+        truncates: usize,
+        forks: usize,
+        clears: usize,
+        ends: usize,
+        wraps: usize,
+        full_rejections: usize,
+        repeated_forks: usize,
+        shared_truncates: usize,
+        cow_pushes: usize,
+        exhaustions: usize,
+    }
+
+    #[derive(Copy, Clone)]
+    struct ModelContext {
+        policy: SequenceEvictionPolicy,
+        seed: u64,
+        step: usize,
+        sid: usize,
+    }
+
+    impl core::fmt::Display for ModelContext {
+        fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            write!(
+                formatter,
+                "policy={:?} seed={:#x} step={} sid={}",
+                self.policy, self.seed, self.step, self.sid
+            )
+        }
+    }
+
+    struct ModelTest<'a, 'm, 'r> {
+        cache: MultiSeqKvCache<'a, f32>,
+        model: &'m mut LogicalModel,
+        rng: &'r mut DeterministicPrng,
+        policy: SequenceEvictionPolicy,
+        seed: u64,
+        step: usize,
+        next_token_serial: usize,
+        fork_counts: [usize; TEST_SEQUENCES],
+        coverage: ModelCoverage,
+    }
+
+    impl<'a, 'm, 'r> ModelTest<'a, 'm, 'r> {
+        fn new(
+            cache: MultiSeqKvCache<'a, f32>,
+            model: &'m mut LogicalModel,
+            rng: &'r mut DeterministicPrng,
+            policy: SequenceEvictionPolicy,
+            seed: u64,
+        ) -> Self {
+            Self {
+                cache,
+                model,
+                rng,
+                policy,
+                seed,
+                step: 0,
+                next_token_serial: 1,
+                fork_counts: [0; TEST_SEQUENCES],
+                coverage: ModelCoverage::default(),
+            }
+        }
+
+        fn context(&self, sid: usize) -> ModelContext {
+            ModelContext {
+                policy: self.policy,
+                seed: self.seed,
+                step: self.step,
+                sid,
+            }
+        }
+
+        fn check(&self) {
+            self.model
+                .assert_matches(&self.cache, self.policy, self.seed, self.step);
+        }
+
+        fn finish_step(&mut self) {
+            self.step += 1;
+            self.check();
+        }
+
+        fn sequence_has_shared_block(&self, sid: usize) -> bool {
+            let offset = sid * self.cache.config.max_blocks_per_sequence;
+            for index in 0..self.cache.config.max_blocks_per_sequence {
+                let block = self.cache.sequence_block_table[offset + index];
+                if block != usize::MAX && self.cache.block_ref_count(block).unwrap() > 1 {
+                    return true;
+                }
+            }
+            false
+        }
+
+        fn start(&mut self, sid: usize) {
+            let context = self.context(sid);
+            let active = self.model.sequences[sid].active;
+            let snapshot = CacheSnapshot::capture(&self.cache);
+            let result = self.cache.start_sequence(SequenceId(sid));
+            if active {
+                assert_eq!(
+                    result,
+                    Err(KvCacheError::SequenceAlreadyActive),
+                    "{context}"
+                );
+                snapshot.assert_unchanged(&self.cache);
+            } else {
+                assert_eq!(result, Ok(()), "{context}");
+                self.model.sequences[sid].start();
+                self.coverage.starts += 1;
+            }
+            self.finish_step();
+        }
+
+        fn push(&mut self, sid: usize) {
+            let context = self.context(sid);
+            let active = self.model.sequences[sid].active;
+            let old_len = self.model.sequences[sid].len;
+            let old_state = self.cache.sequence_states[sid];
+            let old_block = if active {
+                let table_index = sid * self.cache.config.max_blocks_per_sequence
+                    + old_state.head_token / self.cache.config.block_size;
+                self.cache.sequence_block_table[table_index]
+            } else {
+                usize::MAX
+            };
+            let cow = active
+                && old_block != usize::MAX
+                && self.cache.block_ref_count(old_block).unwrap() > 1;
+            let free_before = self.cache.free_physical_blocks();
+            let snapshot = CacheSnapshot::capture(&self.cache);
+            let token = self.rng.next_token(self.next_token_serial);
+            self.next_token_serial += 1;
+            let result = push_token(&mut self.cache, SequenceId(sid), token);
+
+            if !active {
+                assert_eq!(result, Err(KvCacheError::SequenceInactive), "{context}");
+                snapshot.assert_unchanged(&self.cache);
+            } else if old_len == MODEL_CAPACITY_TOKENS
+                && self.policy == SequenceEvictionPolicy::StopWhenFull
+            {
+                assert_eq!(result, Err(KvCacheError::SequenceFull), "{context}");
+                snapshot.assert_unchanged(&self.cache);
+                self.coverage.full_rejections += 1;
+            } else {
+                match result {
+                    Ok(index) => {
+                        let expected_index = if old_len < MODEL_CAPACITY_TOKENS {
+                            old_len
+                        } else {
+                            MODEL_CAPACITY_TOKENS - 1
+                        };
+                        assert_eq!(index, expected_index, "{context}");
+                        if old_len == MODEL_CAPACITY_TOKENS {
+                            self.coverage.wraps += 1;
+                        }
+                        if cow {
+                            let table_index = sid * self.cache.config.max_blocks_per_sequence
+                                + old_state.head_token / self.cache.config.block_size;
+                            assert_ne!(
+                                self.cache.sequence_block_table[table_index], old_block,
+                                "{context}"
+                            );
+                            self.coverage.cow_pushes += 1;
+                        }
+                        self.model.sequences[sid].push(token, self.policy);
+                        self.coverage.pushes += 1;
+                    }
+                    Err(error) => {
+                        assert_eq!(error, KvCacheError::OutOfPhysicalBlocks, "{context}");
+                        assert_eq!(free_before, 0, "{context}");
+                        snapshot.assert_unchanged(&self.cache);
+                        self.coverage.exhaustions += 1;
+                    }
+                }
+            }
+            self.finish_step();
+        }
+
+        fn truncate(&mut self, sid: usize, keep_tokens: usize) {
+            let context = self.context(sid);
+            let active = self.model.sequences[sid].active;
+            let old_len = self.model.sequences[sid].len;
+            let shared = active && self.sequence_has_shared_block(sid);
+            let snapshot = CacheSnapshot::capture(&self.cache);
+            let result = self.cache.truncate_sequence(SequenceId(sid), keep_tokens);
+            if !active {
+                assert_eq!(result, Err(KvCacheError::SequenceInactive), "{context}");
+                snapshot.assert_unchanged(&self.cache);
+            } else if keep_tokens > old_len {
+                assert_eq!(result, Err(KvCacheError::PrefixTooLong), "{context}");
+                snapshot.assert_unchanged(&self.cache);
+            } else {
+                assert_eq!(result, Ok(old_len - keep_tokens), "{context}");
+                self.model.sequences[sid].truncate(keep_tokens);
+                self.coverage.truncates += 1;
+                if shared {
+                    self.coverage.shared_truncates += 1;
+                }
+            }
+            self.finish_step();
+        }
+
+        fn fork(&mut self, source: usize, target: usize, prefix_tokens: usize) {
+            let context = self.context(source);
+            let source_state = self.cache.sequence_states[source];
+            let target_active = self.model.sequences[target].active;
+            let source_start = MultiSeqKvCache::<f32>::sequence_start_token(
+                source_state,
+                self.cache.config.shape.capacity_tokens,
+            );
+            let expected_error = if !source_state.active {
+                Some(KvCacheError::SequenceInactive)
+            } else if target_active {
+                Some(KvCacheError::SequenceAlreadyActive)
+            } else if prefix_tokens > source_state.len_tokens {
+                Some(KvCacheError::PrefixTooLong)
+            } else if prefix_tokens % self.cache.config.block_size != 0 {
+                Some(KvCacheError::PrefixLengthNotBlockAligned)
+            } else if prefix_tokens > 0 && source_start % self.cache.config.block_size != 0 {
+                Some(KvCacheError::PrefixLengthNotBlockAligned)
+            } else {
+                None
+            };
+            let snapshot = CacheSnapshot::capture(&self.cache);
+            let result = self.cache.fork_sequence_prefix(
+                SequenceId(source),
+                SequenceId(target),
+                prefix_tokens,
+            );
+            if let Some(expected) = expected_error {
+                assert_eq!(result, Err(expected), "{context}");
+                snapshot.assert_unchanged(&self.cache);
+            } else {
+                assert_eq!(result, Ok(()), "{context}");
+                let source_sequence = self.model.sequences[source];
+                self.model.sequences[target].fork(&source_sequence, prefix_tokens);
+                self.coverage.forks += 1;
+                self.fork_counts[source] += 1;
+                if self.fork_counts[source] > 1 {
+                    self.coverage.repeated_forks += 1;
+                }
+            }
+            self.finish_step();
+        }
+
+        fn clear(&mut self, sid: usize) {
+            let context = self.context(sid);
+            let active = self.model.sequences[sid].active;
+            let snapshot = CacheSnapshot::capture(&self.cache);
+            let result = self.cache.clear_sequence(SequenceId(sid));
+            if active {
+                assert_eq!(result, Ok(()), "{context}");
+                self.model.sequences[sid].clear();
+                self.coverage.clears += 1;
+            } else {
+                assert_eq!(result, Err(KvCacheError::SequenceInactive), "{context}");
+                snapshot.assert_unchanged(&self.cache);
+            }
+            self.finish_step();
+        }
+
+        fn end(&mut self, sid: usize) {
+            let context = self.context(sid);
+            let active = self.model.sequences[sid].active;
+            let snapshot = CacheSnapshot::capture(&self.cache);
+            let result = self.cache.end_sequence(SequenceId(sid));
+            if active {
+                assert_eq!(result, Ok(()), "{context}");
+                self.model.sequences[sid].end();
+                self.coverage.ends += 1;
+            } else {
+                assert_eq!(result, Err(KvCacheError::SequenceInactive), "{context}");
+                snapshot.assert_unchanged(&self.cache);
+            }
+            self.finish_step();
+        }
+
+        fn random_step(&mut self) {
+            match self.rng.next_usize(8) {
+                0 | 1 | 2 => {
+                    let sid = self.rng.next_usize(TEST_SEQUENCES);
+                    self.push(sid);
+                }
+                3 => {
+                    let sid = self.rng.next_usize(TEST_SEQUENCES);
+                    self.start(sid);
+                }
+                4 => {
+                    let sid = self.rng.next_usize(TEST_SEQUENCES);
+                    let keep_tokens = if self.model.sequences[sid].active {
+                        self.rng.next_usize(self.model.sequences[sid].len + 2)
+                    } else {
+                        self.rng.next_usize(MODEL_CAPACITY_TOKENS + 2)
+                    };
+                    self.truncate(sid, keep_tokens);
+                }
+                5 => {
+                    let source = self.rng.next_usize(TEST_SEQUENCES);
+                    let target = self.rng.next_usize(TEST_SEQUENCES);
+                    let prefix_tokens = self.rng.next_usize(TEST_BLOCKS_PER_SEQUENCE + 2)
+                        * self.cache.config.block_size;
+                    self.fork(source, target, prefix_tokens);
+                }
+                6 => {
+                    let sid = self.rng.next_usize(TEST_SEQUENCES);
+                    self.clear(sid);
+                }
+                _ => {
+                    let sid = self.rng.next_usize(TEST_SEQUENCES);
+                    self.end(sid);
+                }
+            }
+        }
+
+        fn finish(&mut self) {
+            for sid in 0..TEST_SEQUENCES {
+                let active = self.model.sequences[sid].active;
+                if active {
+                    self.end(sid);
+                }
+            }
+            self.check();
+            assert_eq!(self.cache.active_sequences(), 0);
+            assert_eq!(
+                self.cache.free_physical_blocks(),
+                self.cache.total_physical_blocks()
+            );
+        }
+    }
+
+    fn run_deterministic_model(policy: SequenceEvictionPolicy, seed: u64) -> ModelCoverage {
+        let mut host = TestCache::new();
+        let cache = host.cache(true, policy);
+        let mut model = LogicalModel::default();
+        let mut rng = DeterministicPrng::new(seed);
+        let mut test = ModelTest::new(cache, &mut model, &mut rng, policy, seed);
+
+        // Directed prologue: repeated forks, truncation of shared blocks, COW,
+        // clear/end, a full window, and exhaustion all occur before randomness.
+        test.start(0);
+        for _ in 0..6 {
+            test.push(0);
+        }
+        test.fork(0, 1, 4);
+        test.fork(0, 2, 4);
+        test.truncate(0, 3);
+        test.truncate(1, 1);
+        test.push(1);
+        test.truncate(2, 1);
+        test.push(2);
+        test.clear(1);
+        test.end(2);
+        test.start(2);
+        for _ in 0..8 {
+            test.push(2);
+        }
+        test.push(2);
+        test.push(0);
+        test.push(0);
+        test.clear(0);
+
+        for _ in 0..MODEL_RANDOM_STEPS {
+            test.random_step();
+        }
+        test.finish();
+        test.coverage
+    }
+
+    fn assert_model_coverage(policy: SequenceEvictionPolicy, coverage: &ModelCoverage) {
+        assert!(coverage.starts > 0, "start not exercised");
+        assert!(coverage.pushes > 0, "push not exercised");
+        assert!(coverage.truncates > 0, "truncate not exercised");
+        assert!(coverage.forks >= 2, "repeated forks not exercised");
+        assert!(coverage.clears > 0, "clear not exercised");
+        assert!(coverage.ends > 0, "end not exercised");
+        assert!(coverage.repeated_forks > 0, "repeated fork not recorded");
+        assert!(
+            coverage.shared_truncates > 0,
+            "shared truncate not exercised"
+        );
+        assert!(coverage.cow_pushes > 0, "COW not exercised");
+        assert!(coverage.exhaustions > 0, "exhaustion not exercised");
+        match policy {
+            SequenceEvictionPolicy::StopWhenFull => {
+                assert!(coverage.full_rejections > 0, "full rejection not exercised");
+                assert_eq!(coverage.wraps, 0);
+            }
+            SequenceEvictionPolicy::SlidingWindow => {
+                assert!(coverage.wraps > 0, "wrap not exercised");
+                assert_eq!(coverage.full_rejections, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn deterministic_model_stop_when_full_mixed_operations() {
+        for seed in MODEL_SEEDS {
+            let coverage = run_deterministic_model(SequenceEvictionPolicy::StopWhenFull, seed);
+            assert_model_coverage(SequenceEvictionPolicy::StopWhenFull, &coverage);
+        }
+    }
+
+    #[test]
+    fn deterministic_model_sliding_window_mixed_operations() {
+        for seed in MODEL_SEEDS {
+            let coverage = run_deterministic_model(SequenceEvictionPolicy::SlidingWindow, seed);
+            assert_model_coverage(SequenceEvictionPolicy::SlidingWindow, &coverage);
+        }
+    }
+
     fn assert_physical_block_bits(
         cache: &MultiSeqKvCache<'_, f32>,
         physical_block: usize,

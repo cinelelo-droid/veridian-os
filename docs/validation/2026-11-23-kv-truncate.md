@@ -1,7 +1,9 @@
 # KV sequence truncation / copy-on-write validation
 
 Date: 2026-11-23
-Branch: `feat/five-agent-system-refresh-2026-11-23` (source worktree branch `agent/cycle2-kv-cow`).
+Branch: `feat/five-agent-system-refresh-2026-11-23` (COW source worktree
+`agent/cycle2-kv-cow`; deterministic-model source worktree
+`agent/cycle3-kv-model-2026-11-23`).
 Integration base: `af3ea64a5c07f9be35ed92562858031b49e84d84`.
 Scope: `crates/microtensor-kv-cache`.
 
@@ -76,8 +78,9 @@ compatibility, but `push_full_token` no longer returns it.
 
 ## Tests
 
-`src/multi.rs` contains 14 tests: the original nine truncation tests (with the
-fork/truncate expectation updated to successful COW) plus five focused tests:
+`src/multi.rs` contains 19 tests: the original nine truncation tests (with the
+fork/truncate expectation updated to successful COW), five focused COW tests,
+two deterministic mixed-operation model tests, and three adapter instances:
 
 - `cow_refcount_transitions_preserve_block_count`: verifies `2 -> 1` and
   `0 -> 1` transitions, unchanged `block_count`, in-place writes after a block
@@ -100,6 +103,22 @@ the other sequence's physical block byte-identical.
 prefix rejection, append after rollback, full clear, and invariant validation.
 The existing `#[path]` module inclusions compile this adapter test in three
 module paths, so the reported test count includes those three instances.
+
+### Deterministic logical model
+
+The cycle-3 model keeps an independent fixed-size logical token sequence for
+each cache sequence and compares key/value payloads, lengths, activity and
+`validate_invariants` after every operation. A directed prologue exercises
+repeated forks, shared-block truncation, COW, clear/end, full windows and pool
+exhaustion. Each policy then runs four fixed PRNG seeds with 512 mixed
+operations per seed, covering `start`, `push`, `truncate_sequence`,
+`fork_sequence_prefix`, `clear_sequence` and `end_sequence`.
+
+The model checks rejected operations and allocation exhaustion for bit-for-bit
+atomicity, and asserts that COW, wraparound, repeated forks and shared
+truncation were actually reached. It found no reproducible production defect.
+The tests use fixed arrays, add no dependency and preserve `no_std` with
+`deny(unsafe_code)`.
 
 ## Commands and results
 
@@ -135,14 +154,14 @@ Result: exit 0; 5 passed, 0 failed, 0 ignored, 12 filtered out.
 ### Final full crate suite
 
 ```text
-cargo test --manifest-path C:/Users/leo1l/Haze/repos/cinelelo-droid/veridian-os-cycle2-kv-2026-11-23/crates/microtensor-kv-cache/Cargo.toml --locked
+cargo test --manifest-path C:/Users/leo1l/Haze/repos/cinelelo-droid/veridian-os-cycle3-kv-model-2026-11-23/crates/microtensor-kv-cache/Cargo.toml --locked
 ```
 
 Result: exit 0.
 
 ```text
-running 17 tests
-test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+running 19 tests
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 
 Doc-tests microtensor_kv_cache
 running 0 tests
@@ -167,7 +186,7 @@ Result: exit 0, `Finished dev profile [unoptimized + debuginfo] target(s) in
 ### Formatting and diff checks
 
 ```text
-rustfmt --edition 2021 --check C:/Users/leo1l/Haze/repos/cinelelo-droid/veridian-os-cycle2-kv-2026-11-23/crates/microtensor-kv-cache/src/multi.rs
+rustfmt --edition 2021 --check C:/Users/leo1l/Haze/repos/cinelelo-droid/veridian-os-cycle3-kv-model-2026-11-23/crates/microtensor-kv-cache/src/multi.rs
 git diff --check
 ```
 
