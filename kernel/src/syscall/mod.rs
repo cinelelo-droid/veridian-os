@@ -20,9 +20,9 @@ use crate::ipc::endpoint::{ReceiveResult, SendResult};
 use crate::ipc::message::MessageRegisters;
 use crate::mm::address::{PhysAddr, VirtAddr, DIRECT_MAP_OFFSET, PAGE_SIZE};
 use crate::mm::vmm::{PageFlags, PageTableManager};
-use crate::sched::lifetime::TcbIdentity;
+use crate::sched::lifetime::{SwitchTarget, TcbIdentity};
 use crate::sched::scheduler;
-use crate::sched::tcb::{PendingIpc, ThreadState};
+use crate::sched::tcb::{PendingIpc, Tcb, ThreadState};
 
 // Contenders fail fast so a CPU holding a pending preemption IPI never spins
 // here with interrupts disabled. The guard is retained through remote ACK.
@@ -44,6 +44,23 @@ impl IoPortThreadSnapshot {
         root_id: NO_IOPORT_CSPACE_ROOT,
         root_cdt_node: crate::cap::capability::CDT_NODE_NONE,
     };
+}
+
+fn receiver_accepts_delivery(tcb: &Tcb, generation: u64) -> bool {
+    if tcb.generation != generation || tcb.dying {
+        return false;
+    }
+    // receive() publishes the wait before block_current installs SwitchingOut.
+    match tcb.state {
+        ThreadState::BlockedOnReceive => true,
+        ThreadState::SwitchingOut => tcb.switch_out.as_ref().is_some_and(|switch| {
+            matches!(
+                switch.target,
+                SwitchTarget::Blocked(ThreadState::BlockedOnReceive)
+            )
+        }),
+        _ => false,
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -227,12 +244,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                     // T4c.1: revalidate the popped receiver before any deposit or
                     // state write. If the slot was reused, do not touch the new TCB.
-                    let revalidated =
-                        scheduler::with_tcb_mut(receiver.idx, |tcb| (tcb.generation, tcb.state));
-                    if !matches!(
-                        revalidated,
-                        Some((g, ThreadState::BlockedOnReceive)) if g == receiver.generation
-                    ) {
+                    let revalidated = scheduler::with_tcb_mut(receiver.idx, |tcb| {
+                        receiver_accepts_delivery(tcb, receiver.generation)
+                    });
+                    if revalidated != Some(true) {
                         crate::serial_println!(
                             "[SYSCALL] SYS_SEND: receiver slot {} reused before delivery",
                             receiver.idx
@@ -280,10 +295,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     let sender_generation =
                         scheduler::with_tcb_mut(sender_idx, |tcb| tcb.generation).unwrap_or(0);
                     let stored = scheduler::with_tcb_mut(receiver.idx, |tcb| {
-                        if tcb.generation != receiver.generation
-                            || tcb.state != ThreadState::BlockedOnReceive
-                            || tcb.dying
-                        {
+                        if !receiver_accepts_delivery(tcb, receiver.generation) {
                             return false;
                         }
                         tcb.set_pending_ipc(PendingIpc {
