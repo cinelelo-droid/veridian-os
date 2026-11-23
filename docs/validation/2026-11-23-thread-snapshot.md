@@ -25,7 +25,7 @@ cover every scheduler-state label, the unknown-state fallback and rejection of
 control characters or malformed name padding. The complete gate passed with
 **972 host tests, 19 doctests and 10 shell tests**, plus the KV suite and
 freestanding builds. The optimized init link passed; ELF inspection measured
-`.shell.text` at 4,470 bytes (2 pages, limit 10) and `.rodata` at 32,560 bytes
+`.shell.text` at 5,446 bytes (2 pages, limit 10) and `.rodata` at 32,680 bytes
 (8 pages, limit 64).
 
 The GitHub Actions run for the preceding commit failed in 3 seconds with zero
