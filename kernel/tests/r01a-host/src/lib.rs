@@ -622,6 +622,29 @@ mod tests {
     }
 
     #[test]
+    fn cross_root_frame_mint_preserves_revoke_right() {
+        let (mut space, root, destination) = fresh_cap_space();
+        space
+            .test_insert_cap(
+                root,
+                4,
+                Capability::new(CapType::Frame, CapRights::ALL, 0x1234),
+            )
+            .expect("source frame capability");
+        let shared_rights = CapRights::READ | CapRights::WRITE | CapRights::REVOKE;
+        space
+            .test_mint_cap(root, 4, 2, 4, shared_rights, 0)
+            .expect("mint shared frame into child CNode");
+
+        let child = space
+            .lookup_slot_cap(destination, 4)
+            .expect("resolve child frame capability");
+        assert_eq!(child.cap_type, CapType::Frame);
+        assert_eq!(child.rights, shared_rights);
+        assert!(child.has_right(CapRights::REVOKE));
+    }
+
+    #[test]
     fn user_range_rejects_noncanonical_crossing_and_overflow_windows() {
         use user_range::{validate_user_bounds, UserRangeError, USER_CANONICAL_TOP};
 
