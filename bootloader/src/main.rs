@@ -241,6 +241,10 @@ fn main() -> Status {
 
     log::info!("[BOOT] Exiting boot services...");
 
+    // Enable NX while firmware services are still available. The NX-bearing
+    // page tables remain inactive until the CR3 switch in Step 8.
+    paging::enable_nx();
+
     // ── Step 7: Exit Boot Services ─────────────────────────────────────
     let memory_map = unsafe { boot::exit_boot_services(MemoryType::LOADER_DATA) };
     // S7a: the exit map lives in a UEFI pool buffer that persists post-exit.
@@ -279,6 +283,8 @@ fn main() -> Status {
     }
 
     // ── Step 8: Switch page tables and jump to kernel ──────────────────
+    // EFER.NXE was verified before ExitBootServices; publish the NX-bearing
+    // identity data map now. Kernel execution starts in the higher half.
     unsafe {
         core::arch::asm!("mov cr3, {}", in(reg) pml4_phys, options(nostack));
 

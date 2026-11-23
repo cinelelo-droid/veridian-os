@@ -17,6 +17,7 @@
 //! 4. Self-tests verify everything works
 
 pub mod address;
+mod boot_paging;
 pub mod frame;
 // pub mod heap;
 pub mod pmm;
@@ -187,25 +188,85 @@ pub fn init(boot_info: &'static BootInfo) {
             }
         }
 
-        // Step 4.5: Clean up the bootloader's lower-half identity mapping for pages above 1 GiB
-        // to prevent cache alias conflicts (WB vs CD/WT) on MMIO registers (LAPIC/IOAPIC).
+        // Step 4.5: Retire inappropriate bootloader aliases now that the
+        // direct map is usable. The kernel image must not remain reachable
+        // through its old identity mapping, and every remaining identity data
+        // leaf is marked NX. Keep the low 1 GiB for the transition stack and
+        // early boot data; main switches the stack to the direct map next.
+        let kernel_window = veridian_shared::kernel_window::KernelWindow::for_image(
+            boot_info.kernel_size,
+        )
+        .expect("invalid kernel image size");
+        let (kernel_phys, kernel_end) = kernel_window
+            .range_at(boot_info.kernel_phys_start)
+            .expect("invalid kernel physical window");
+        let identity_aliases = boot_paging::IdentityAliasRange::new(
+            kernel_phys,
+            kernel_end - kernel_phys,
+        )
+        .expect("invalid kernel identity alias range");
+        let mut removed_identity_aliases = 0usize;
+
         unsafe {
             let pml4_phys = vmm::active_pml4();
             let pml4 =
                 &mut *((pml4_phys.as_u64() + address::DIRECT_MAP_OFFSET) as *mut vmm::PageTable);
 
-            // PML4 index 0 contains the lower-half identity mapping (0 to 512 GiB)
-            if vmm::PageTable::pte_present(pml4.entries[0]) {
-                let pdpt_phys = vmm::PageTable::pte_addr(pml4.entries[0]);
-                let pdpt = &mut *((pdpt_phys.as_u64() + address::DIRECT_MAP_OFFSET)
-                    as *mut vmm::PageTable);
+            // PML4[0] is the bootloader's 4 GiB identity PDPT.
+            assert!(
+                vmm::PageTable::pte_present(pml4.entries[0]),
+                "[MM] boot identity PDPT missing"
+            );
+            let pdpt_phys = vmm::PageTable::pte_addr(pml4.entries[0]);
+            let pdpt = &mut *((pdpt_phys.as_u64() + address::DIRECT_MAP_OFFSET)
+                as *mut vmm::PageTable);
 
-                // Clear PDPT entries 1, 2, and 3 (covering 1 GiB to 4 GiB)
-                pdpt.entries[1] = 0;
-                pdpt.entries[2] = 0;
-                pdpt.entries[3] = 0;
+            // Fail closed if the bootloader did not install the expected
+            // page-directory hierarchy for any part of the kernel window.
+            for pdpt_index in identity_aliases.pdpt_indices() {
+                let entry = pdpt.entries[pdpt_index];
+                assert!(
+                    vmm::PageTable::pte_present(entry)
+                        && entry & vmm::PageFlags::HUGE_PAGE.bits() == 0,
+                    "[MM] identity kernel alias PDPT[{pdpt_index}] is not a page directory"
+                );
             }
+
+            for pdpt_index in 0..4usize {
+                let pdpt_entry = pdpt.entries[pdpt_index];
+                if !vmm::PageTable::pte_present(pdpt_entry) {
+                    continue;
+                }
+                assert!(
+                    pdpt_entry & vmm::PageFlags::HUGE_PAGE.bits() == 0,
+                    "[MM] unexpected identity PDPT huge page"
+                );
+                let pd_phys = vmm::PageTable::pte_addr(pdpt_entry);
+                let pd = &mut *((pd_phys.as_u64() + address::DIRECT_MAP_OFFSET)
+                    as *mut vmm::PageTable);
+                removed_identity_aliases += identity_aliases
+                    .clear_pd_aliases(&mut pd.entries, pdpt_index)
+                    .expect("[MM] unexpected identity kernel alias entry");
+
+                // Only PDPT[0] survives this cleanup. Preserve all non-kernel
+                // transition data, but make it non-executable defense in depth.
+                if pdpt_index == 0 {
+                    for entry in &mut pd.entries {
+                        *entry = boot_paging::nx_identity_leaf(*entry);
+                    }
+                }
+            }
+
+            // Preserve the existing cache-alias hardening above 1 GiB: the
+            // direct map is now the sole route to that physical memory.
+            pdpt.entries[1] = 0;
+            pdpt.entries[2] = 0;
+            pdpt.entries[3] = 0;
         }
+        crate::serial_println!(
+            "[MM] Removed {} kernel identity huge-page aliases; remaining identity data is NX",
+            removed_identity_aliases
+        );
 
         // Flush TLB by reloading CR3
         unsafe {

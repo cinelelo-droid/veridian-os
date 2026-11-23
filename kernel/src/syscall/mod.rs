@@ -2270,6 +2270,27 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        SYS_THREAD_SNAPSHOT => {
+            if frame.rsi != 0
+                || frame.rdx != 0
+                || frame.r10 != 0
+                || frame.r8 != 0
+                || frame.r9 != 0
+                || frame.r12 != 0
+            {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_THREAD_SNAPSHOT: reserved arguments must be zero"
+                );
+                return u64::MAX;
+            }
+            match write_thread_snapshot_output(frame.rdi) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_THREAD_SNAPSHOT: {}", err);
+                    u64::MAX
+                }
+            }
+        }
         SYS_TCB_FAULT_REPLY => {
             // RDI = TCB CPtr
             // RSI = action:

@@ -147,6 +147,16 @@ gate host/CI reproduzível. Evidência e limitações em
 `docs/validation/2026-11-23-*.md`. Gate final combinado aprovado: 960 testes
 host + 19 doctests + 8 shell + 12 KV, e builds UEFI/kernel/init.
 
+**Continuação de 23/11/2026 (20:14–22:14 UTC):** `ps` deixou de imprimir uma
+lista estática e passou a usar `SYS_THREAD_SNAPSHOT` (50), um ABI versionado e
+limitado a 32 entradas com TID, prioridade, estado e nome saneado. O gate
+principal passou com 972 testes host + 19 doctests + 10 shell + 12 KV, e o init
+release ligou; `.shell.text` usa 2/10 páginas e `.rodata` 8/64. A run 45244732982
+do GitHub Actions falhou em 3 s, com zero passos e sem log, classificada como
+infraestrutura de arranque. IRQ11 foi revalidado como não aplicável à linha
+Solo; PMM-model e boot NX/aliases estão integrados. A frente COW do cache KV
+continua em curso.
+
 ### RUN-01 — Fechar os bloqueios de execução registados em Wave 1
 
 **Estado:** aberto na fonte. No ledger Wave 1 consultado, tratar:
@@ -179,6 +189,10 @@ e campanha de regressão executada no commit integrado.
   checks freestanding passaram. A prova live SMP/QEMU/hardware continua pendente.
 - [ ] `F-IRQ-11`: máscaras IOAPIC tardias após reap que podem atingir uma
   linha entretanto reassociada; verificar serialização e rebind/ACK.
+  **23/11/2026:** revalidação na linha Solo concluiu que o achado Wave não é
+  aplicável: não existem reap, eviction, drain ou rebind de `BOUND_INTERRUPTS`.
+  Disposição e evidência em `docs/validation/2026-11-23-irq11-applicability.md`;
+  o achado Wave continua aberto.
 - [ ] `F-BH2-1`: reserva/ownership da extensão física mapeada para o kernel,
   incluindo a cauda além do comprimento do ficheiro.
   **Corrigido no ramo `hoplite/lepreon-d295756e--boot-ownership`; integrado
@@ -249,8 +263,15 @@ pasta de origem não certifica o estado funcional do conteúdo.
   exclusão de todas as classes não recuperáveis, reservas do bootloader,
   coalescência, aritmética verificada e self-test pós-reclaim; 6 testes host
   passaram. A prova de boot QEMU/TCG/hardware continua pendente.
+  **Modelo determinístico:** 516 casos detetaram e corrigiram dupla contagem/
+  dupla ligação de descritores `Usable` sobrepostos; a init agora coalesce a
+  união antes do clipping. 15 testes PMM focados passaram.
 - [ ] Tratar `F-BH2-3` juntamente com o achado canónico `A-BOOT-1-3`, pois o
   ledger o identifica como duplicado; manter uma única responsabilidade.
+  **23/11/2026:** endurecimento parcial integrado: CPUID/EFER.NXE fail-closed,
+  identity data NX, remoção do alias identity da janela após o direct map e
+  remoção do alias higher-half extra. A imagem higher-half mista continua RWX;
+  o fecho requer metadados de secções no handoff e remapeamento 4 KiB.
 
 ### VCPU-01 / TRACE-01 — Restantes achados abertos na fonte
 
@@ -304,7 +325,9 @@ Wave nem certificação de SMP/IA completa. Ver
 linha Solo, incluindo os testes novos da shell e do cache KV. Passagem local
 final: 960 testes host + 19 doctests + 8 shell + 12 KV, e builds UEFI/kernel/init.
 A execução Ubuntu do GitHub Actions e a seleção do check como obrigatório em
-branch protection continuam pendentes.
+branch protection continuam pendentes. A run 45244732982 falhou em 3 s com
+zero passos, runner vazio e log indisponível: falha de arranque de
+infraestrutura, não falha dos gates locais.
 
 ## 5. HW-01 / LDD-01 / AI-01 — Validação e evolução condicionadas
 

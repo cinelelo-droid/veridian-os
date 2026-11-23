@@ -4,7 +4,7 @@ mod shell_commands;
 use shell_commands::{
     CLEAR_SCROLL_LINES, COMMAND_LIST, INPUT_CAPACITY, INPUT_LIMIT_MESSAGE, InputInsert,
     architecture, bytes_eq, format_u64, format_uname, format_uptime, has_whitespace, help_for,
-    insert_input, parse_command_line, trim_ascii,
+    insert_input, parse_command_line, snapshot_name_is_safe, thread_state_label, trim_ascii,
 };
 
 #[test]
@@ -117,6 +117,35 @@ fn native_shell_limits_and_clear_fallback_are_explicit() {
             .windows(4)
             .any(|window| window == b"\x1b[")
     );
+}
+
+#[test]
+fn snapshot_names_reject_control_and_malformed_padding() {
+    assert!(snapshot_name_is_safe(b"shell\0\0\0"));
+    assert!(snapshot_name_is_safe(b"shell with spaces\0"));
+    assert!(!snapshot_name_is_safe(b"shell\n\0"));
+    assert!(!snapshot_name_is_safe(b"shell\0x"));
+    assert!(!snapshot_name_is_safe(b"unterminated"));
+}
+
+#[test]
+fn thread_state_labels_cover_kernel_discriminants() {
+    let expected = [
+        b"inactive".as_slice(),
+        b"ready",
+        b"running",
+        b"send",
+        b"recv",
+        b"notif",
+        b"susp",
+        b"fault",
+        b"except",
+        b"switch",
+    ];
+    for (state, label) in expected.into_iter().enumerate() {
+        assert_eq!(thread_state_label(state as u8), label);
+    }
+    assert_eq!(thread_state_label(255), b"unknown");
 }
 
 #[test]

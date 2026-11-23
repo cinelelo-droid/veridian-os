@@ -1,10 +1,13 @@
 use super::abi::*;
 use crate::cap::capability::{CapRights, CapType, Capability};
 use crate::ipc::message::MessageRegisters;
-use crate::mm::address::{PhysAddr, VirtAddr, DIRECT_MAP_OFFSET, PAGE_SIZE};
+use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr, VirtAddr};
 use crate::mm::vmm::{PageFlags, PageTableManager};
 use crate::sched::scheduler;
-use veridian_shared::syscall_abi::FaultSnapshotAbi;
+use veridian_shared::syscall_abi::{
+    FaultSnapshotAbi, THREAD_SNAPSHOT_MAGIC, THREAD_SNAPSHOT_MAX_ENTRIES, THREAD_SNAPSHOT_VERSION,
+    ThreadSnapshotAbi, ThreadSnapshotEntryAbi,
+};
 
 pub(super) fn thread_tid(thread_idx: usize) -> Option<u64> {
     scheduler::with_tcb_mut(thread_idx, |tcb| tcb.tid)
@@ -169,7 +172,11 @@ pub(super) fn parse_vspace_root(raw: u64) -> Result<PhysAddr, &'static str> {
 
 pub(super) fn register_created_vspace(root: PhysAddr, owner_cspace_root: u64) {
     let mut registry = crate::mm::vmm::CREATED_VSPACES.lock();
-    if let Some(entry) = registry.iter_mut().flatten().find(|entry| entry.root == root) {
+    if let Some(entry) = registry
+        .iter_mut()
+        .flatten()
+        .find(|entry| entry.root == root)
+    {
         if entry.owner_cspace_root == 0 {
             entry.owner_cspace_root = owner_cspace_root;
         }
@@ -277,7 +284,6 @@ pub(super) fn release_provisioned_user_stack(
     crate::mm::pmm::PMM.lock().free(stack_phys, 0);
 }
 
-
 pub(super) fn bound_tcb_identity(
     tcb_cap: &Capability,
 ) -> Result<crate::sched::lifetime::TcbIdentity, &'static str> {
@@ -380,6 +386,53 @@ pub(super) fn write_fault_snapshot_output(
         core::slice::from_raw_parts(
             (&output as *const FaultSnapshotAbi).cast::<u8>(),
             core::mem::size_of::<FaultSnapshotAbi>(),
+        )
+    };
+    crate::mm::usercopy::copy_to_user(user_ptr, bytes)
+}
+
+pub(super) fn write_thread_snapshot_output(
+    user_ptr: u64,
+) -> Result<(), crate::mm::usercopy::UserCopyError> {
+    let mut output = ThreadSnapshotAbi {
+        magic: THREAD_SNAPSHOT_MAGIC,
+        version: THREAD_SNAPSHOT_VERSION,
+        entry_size: core::mem::size_of::<ThreadSnapshotEntryAbi>() as u16,
+        capacity: THREAD_SNAPSHOT_MAX_ENTRIES as u16,
+        ..ThreadSnapshotAbi::default()
+    };
+    let mut total = 0u16;
+    for index in 0..scheduler::MAX_THREADS {
+        let thread = scheduler::THREADS[index].lock();
+        let Some(entry) = thread.as_ref() else {
+            continue;
+        };
+        let tcb = &entry.tcb;
+        if tcb.tid == crate::sched::tcb::Tcb::PLACEHOLDER_TID
+            || tcb.dying
+            || tcb.state == crate::sched::lifetime::ThreadState::Inactive
+        {
+            continue;
+        }
+        total = total.saturating_add(1);
+        if output.count as usize >= THREAD_SNAPSHOT_MAX_ENTRIES {
+            continue;
+        }
+        let name_len = tcb.name_len.min(tcb.name.len());
+        output.entries[output.count as usize] = ThreadSnapshotEntryAbi::new(
+            tcb.tid,
+            tcb.priority,
+            tcb.state as u8,
+            &tcb.name[..name_len],
+        );
+        output.count += 1;
+    }
+    output.total = total;
+
+    let bytes = unsafe {
+        core::slice::from_raw_parts(
+            (&output as *const ThreadSnapshotAbi).cast::<u8>(),
+            core::mem::size_of::<ThreadSnapshotAbi>(),
         )
     };
     crate::mm::usercopy::copy_to_user(user_ptr, bytes)

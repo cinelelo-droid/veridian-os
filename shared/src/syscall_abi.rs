@@ -63,6 +63,7 @@
 //! | `SYS_TCB_SET_FAULT_HANDLER` | tcb_cptr | ep_cptr | — | — | — | — | — | 0 / MAX |
 //! | `SYS_TCB_FAULT_REPLY` | tcb_cptr | action | (varies) | (varies) | (varies) | (varies) | (varies) | 0 / MAX |
 //! | `SYS_TCB_FAULT_GET_SNAPSHOT` | tcb_cptr | out_ptr | — | — | — | — | — | 0 / MAX |
+//! | `SYS_THREAD_SNAPSHOT` | out_ptr | — | — | — | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_BIND` | cnode_cptr | slot | rights | handle | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_ROUNDTRIP_RESULT` | cap_cptr | verdict | used_idx | checksum | — | — | — | 0 / MAX |
 //!
@@ -135,6 +136,7 @@ pub const SYS_VIRTIO_BIND: u64 = 47;
 pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
 /// A3 (PLAN-PHASE7 7.3): self process exit (never returns on success).
 pub const SYS_PROCESS_EXIT: u64 = 49;
+pub const SYS_THREAD_SNAPSHOT: u64 = 50;
 
 // ── C1/C3 (PLAN-PHASE7 7.4) — IPC timeout + copyout policy ─────────────
 //
@@ -188,6 +190,54 @@ pub struct FaultSnapshotAbi {
     pub rip: u64,
     pub rsp: u64,
     pub rflags: u64,
+}
+
+pub const THREAD_SNAPSHOT_MAGIC: u64 = 0x5645_5249_4453_4e41;
+pub const THREAD_SNAPSHOT_VERSION: u16 = 1;
+pub const THREAD_SNAPSHOT_MAX_ENTRIES: usize = 32;
+pub const THREAD_SNAPSHOT_NAME_LEN: usize = 24;
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ThreadSnapshotEntryAbi {
+    pub tid: u64,
+    pub priority: u8,
+    pub state: u8,
+    pub reserved: u16,
+    pub name: [u8; THREAD_SNAPSHOT_NAME_LEN],
+}
+
+impl ThreadSnapshotEntryAbi {
+    pub fn new(tid: u64, priority: u8, state: u8, name: &[u8]) -> Self {
+        let mut entry = Self {
+            tid,
+            priority,
+            state,
+            ..Self::default()
+        };
+        let len = name.len().min(THREAD_SNAPSHOT_NAME_LEN - 1);
+        for (index, byte) in name[..len].iter().copied().enumerate() {
+            entry.name[index] = if byte.is_ascii_graphic() || byte == b' ' {
+                byte
+            } else {
+                b'?'
+            };
+        }
+        entry
+    }
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ThreadSnapshotAbi {
+    pub magic: u64,
+    pub version: u16,
+    pub entry_size: u16,
+    pub capacity: u16,
+    pub count: u16,
+    pub total: u16,
+    pub reserved: u32,
+    pub entries: [ThreadSnapshotEntryAbi; THREAD_SNAPSHOT_MAX_ENTRIES],
 }
 
 // ── Capability Object Types ────────────────────────────────────────

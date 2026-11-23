@@ -186,6 +186,18 @@ impl BuddyAllocator {
         }
 
         let regions = memory_map.regions();
+        for region in regions {
+            region
+                .start
+                .checked_add(region.size)
+                .expect("PMM memory-map range overflow");
+        }
+        for &(start, end) in extra_reserved {
+            if start < end {
+                end.checked_add(PAGE_SIZE - 1)
+                    .expect("PMM reservation alignment overflow");
+            }
+        }
 
         // G2: collect, de-no-op, and SORT every reservation (kernel image,
         // caller ranges, all non-Usable map labels). The previous chained
@@ -216,11 +228,11 @@ impl BuddyAllocator {
         }
         for r in regions.iter() {
             if r.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
-                push_reservation(
-                    &mut reservations,
-                    &mut res_count,
-                    (r.start, r.start + r.size),
-                );
+                let end = r
+                    .start
+                    .checked_add(r.size)
+                    .expect("PMM memory-map range overflow");
+                push_reservation(&mut reservations, &mut res_count, (r.start, end));
             }
         }
         // Insertion sort by start (bounded: <= 512 entries, boot-time only).
@@ -234,16 +246,23 @@ impl BuddyAllocator {
             reservations[j] = key;
         }
 
+        // Align and coalesce Usable descriptors before adding anything. Without
+        // this union, overlapping descriptors double-count and double-link the
+        // same frames (the intrusive next pointers can then form cycles).
+        const CANDIDATE_CAP: usize = veridian_shared::boot_info::MAX_MEMORY_MAP_ENTRIES;
+        let mut candidates = [(0u64, 0u64); CANDIDATE_CAP];
+        let mut candidate_count = 0usize;
         for region in regions {
             if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
                 continue;
             }
 
-            crate::serial_println!(
-                "[PMM init] region: {:#x} - {:#x}",
-                region.start,
-                region.start + region.size
-            );
+            let region_end = region
+                .start
+                .checked_add(region.size)
+                .expect("PMM memory-map range overflow");
+
+            crate::serial_println!("[PMM init] region: {:#x} - {:#x}", region.start, region_end);
 
             // Skip the first 1 MiB (real-mode IVT, BIOS data, etc.)
             let region_start = if region.start < 0x10_0000 {
@@ -251,20 +270,43 @@ impl BuddyAllocator {
             } else {
                 region.start
             };
-            let region_end = region.start + region.size;
 
             if region_start >= region_end {
                 continue;
             }
 
-            // Align start up and end down to page boundaries
-            let mut start = (region_start + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
-            let mut end = region_end & !(PAGE_SIZE - 1);
-
-            if start >= end {
-                continue;
+            // Align start up and end down to page boundaries.
+            let start = region_start
+                .checked_add(PAGE_SIZE - 1)
+                .expect("PMM usable-range alignment overflow")
+                & !(PAGE_SIZE - 1);
+            let end = region_end & !(PAGE_SIZE - 1);
+            if start < end {
+                candidates[candidate_count] = (start, end);
+                candidate_count += 1;
             }
+        }
+        for index in 1..candidate_count {
+            let key = candidates[index];
+            let mut cursor = index;
+            while cursor > 0 && candidates[cursor - 1].0 > key.0 {
+                candidates[cursor] = candidates[cursor - 1];
+                cursor -= 1;
+            }
+            candidates[cursor] = key;
+        }
+        let mut merged_candidates = 0usize;
+        for index in 0..candidate_count {
+            let (start, end) = candidates[index];
+            if merged_candidates != 0 && start <= candidates[merged_candidates - 1].1 {
+                candidates[merged_candidates - 1].1 = candidates[merged_candidates - 1].1.max(end);
+            } else {
+                candidates[merged_candidates] = (start, end);
+                merged_candidates += 1;
+            }
+        }
 
+        for &(mut start, mut end) in &candidates[..merged_candidates] {
             // G2: clip against the SORTED reservation set — order-independent
             // exclusion; every range processed regardless of map entry count.
             for &(raw_start, raw_end) in &reservations[..res_count] {
@@ -274,7 +316,10 @@ impl BuddyAllocator {
                 // free lists (misaligned u64 deref — caught by the C-7 host
                 // tests).
                 let res_start = raw_start & !(PAGE_SIZE - 1);
-                let res_end = (raw_end + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
+                let res_end = raw_end
+                    .checked_add(PAGE_SIZE - 1)
+                    .expect("PMM reservation alignment overflow")
+                    & !(PAGE_SIZE - 1);
                 if start < res_end && end > res_start {
                     if start >= res_start && end <= res_end {
                         start = end; // fully reserved; nothing to add
@@ -296,7 +341,7 @@ impl BuddyAllocator {
             let num_frames = ((end - start) / PAGE_SIZE) as usize;
             self.total_frames += num_frames;
 
-            // Add blocks to free lists, using the largest order that fits
+            // Add blocks to free lists, using the largest order that fits.
             self.add_region(start, end);
         }
 

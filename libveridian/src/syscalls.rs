@@ -266,6 +266,21 @@ pub fn thread_id() -> u64 {
     unsafe { syscall(SYS_THREAD_ID, 0, 0, 0, 0, 0) }
 }
 
+/// The pointer must designate writable user memory for one full snapshot.
+#[inline(always)]
+pub unsafe fn thread_snapshot(output: *mut ThreadSnapshotAbi) -> u64 {
+    unsafe {
+        syscall(
+            SYS_THREAD_SNAPSHOT,
+            output as u64,
+            0,
+            0,
+            0,
+            0,
+        )
+    }
+}
+
 /// Initial user argument supplied when the current thread was created.
 #[inline(always)]
 pub fn thread_arg0() -> u64 {

@@ -439,6 +439,10 @@ pub mod user_range;
 pub mod address;
 
 #[cfg(test)]
+#[path = "../../../src/mm/boot_paging.rs"]
+mod boot_paging;
+
+#[cfg(test)]
 mod tests {
     use super::cap::capability::{CapRights, CapType, Capability, CDT_NODE_NONE};
     use super::cap::cdt::{CapDerivationTree, CDT};
@@ -5513,3 +5517,4 @@ mod init_grant_sources;
 mod init_grant_budget_tests;
 
 mod ioport_revoke_tests;
+mod thread_snapshot_tests;

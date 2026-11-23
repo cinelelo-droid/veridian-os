@@ -4782,6 +4782,60 @@ fn shell_print_help(shell_shmem: *mut SharedBuffer, command: &[u8]) {
 
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
+fn shell_print_ps(shell_shmem: *mut SharedBuffer) {
+    let mut output = core::mem::MaybeUninit::<ThreadSnapshotAbi>::uninit();
+    if unsafe { libveridian::syscalls::thread_snapshot(output.as_mut_ptr()) } == u64::MAX {
+        shell_write_slice(shell_shmem, b"ps: thread snapshot unavailable\r\n");
+        return;
+    }
+    let snapshot = unsafe { output.assume_init_ref() };
+    if snapshot.magic != THREAD_SNAPSHOT_MAGIC
+        || snapshot.version != THREAD_SNAPSHOT_VERSION
+        || snapshot.entry_size != core::mem::size_of::<ThreadSnapshotEntryAbi>() as u16
+        || snapshot.capacity != THREAD_SNAPSHOT_MAX_ENTRIES as u16
+        || snapshot.count > snapshot.capacity
+        || snapshot.total < snapshot.count
+        || snapshot.reserved != 0
+    {
+        shell_write_slice(shell_shmem, b"ps: invalid thread snapshot\r\n");
+        return;
+    }
+    for entry in &snapshot.entries[..snapshot.count as usize] {
+        if entry.tid == 0
+            || entry.reserved != 0
+            || !shell_commands::snapshot_name_is_safe(&entry.name)
+        {
+            shell_write_slice(shell_shmem, b"ps: invalid thread snapshot\r\n");
+            return;
+        }
+    }
+
+    shell_write_slice(shell_shmem, b"  TID  PRIO STATE  NAME\r\n");
+    for index in 0..snapshot.count as usize {
+        let entry = &snapshot.entries[index];
+        shell_write_slice(shell_shmem, b"  ");
+        shell_print_u64(shell_shmem, entry.tid);
+        shell_write_slice(shell_shmem, b"  ");
+        shell_print_u64(shell_shmem, entry.priority as u64);
+        shell_write_slice(shell_shmem, b"  ");
+        shell_write_slice(shell_shmem, shell_commands::thread_state_label(entry.state));
+        shell_write_slice(shell_shmem, b"  ");
+        let mut name_len = 0usize;
+        while name_len < entry.name.len() && entry.name[name_len] != 0 {
+            name_len += 1;
+        }
+        shell_write_slice(shell_shmem, &entry.name[..name_len]);
+        shell_write_slice(shell_shmem, b"\r\n");
+    }
+    if snapshot.total > snapshot.count {
+        shell_write_slice(shell_shmem, b"  ... ");
+        shell_print_u64(shell_shmem, (snapshot.total - snapshot.count) as u64);
+        shell_write_slice(shell_shmem, b" more threads\r\n");
+    }
+}
+
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
 fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: usize) {
     // The fixed command buffer is initialized for exactly cmd_len bytes. Keep
     // the unsafe conversion at this boundary; parsing and comparisons use safe
@@ -4838,61 +4892,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         shell_print_u64(shell_shmem, ticks);
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
     } else if no_arguments && shell_commands::bytes_eq(parsed.name, b"ps") {
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"Active system threads:\r\n" as *const u8,
-            24,
-        );
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"  TID  PRIO  NAME\r\n" as *const u8,
-            19,
-        );
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"    0   128  idle\r\n" as *const u8,
-            19,
-        );
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"    1   128  idle\r\n" as *const u8,
-            19,
-        );
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"    2   128  idle\r\n" as *const u8,
-            19,
-        );
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"    3   128  idle\r\n" as *const u8,
-            19,
-        );
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"    8   140  init-tx\r\n" as *const u8,
-            22,
-        );
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"    9   128  init-rx\r\n" as *const u8,
-            22,
-        );
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"   10     7  keyboard_driver\r\n" as *const u8,
-            30,
-        );
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"   11     8  console_server\r\n" as *const u8,
-            29,
-        );
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"   12     9  interactive_shell\r\n" as *const u8,
-            32,
-        );
+        shell_print_ps(shell_shmem);
     } else if no_arguments && shell_commands::bytes_eq(parsed.name, b"cap") {
         shell_write_str(
             shell_shmem,
@@ -4940,7 +4940,6 @@ fn shell_main() -> ! {
 
     let shell_shmem = 0x9200_0000 as *mut SharedBuffer;
     let shell_p2c = unsafe { &raw mut (*shell_shmem).p2c as *mut ShmemQueue };
-    let shell_c2p = unsafe { &raw mut (*shell_shmem).c2p as *mut ShmemQueue };
 
     shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
     shell_write_str(

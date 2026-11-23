@@ -130,7 +130,7 @@ const HELP_MEM: HelpText = HelpText {
 };
 const HELP_PS: HelpText = HelpText {
     usage: b"ps\r\n",
-    description: b"  Show the shell's built-in system thread listing.\r\n",
+    description: b"  Show a bounded live snapshot of active system threads.\r\n",
 };
 const HELP_CAP: HelpText = HelpText {
     usage: b"cap\r\n",
@@ -169,6 +169,40 @@ pub fn help_for(command: &[u8]) -> Option<HelpText> {
         Some(HELP_CLEAR)
     } else {
         None
+    }
+}
+
+#[inline(always)]
+pub fn snapshot_name_is_safe(name: &[u8]) -> bool {
+    let mut terminated = false;
+    for &byte in name {
+        if terminated {
+            if byte != 0 {
+                return false;
+            }
+        } else if byte == 0 {
+            terminated = true;
+        } else if !(byte.is_ascii_graphic() || byte == b' ') {
+            return false;
+        }
+    }
+    terminated
+}
+
+#[inline(always)]
+pub fn thread_state_label(state: u8) -> &'static [u8] {
+    match state {
+        0 => b"inactive",
+        1 => b"ready",
+        2 => b"running",
+        3 => b"send",
+        4 => b"recv",
+        5 => b"notif",
+        6 => b"susp",
+        7 => b"fault",
+        8 => b"except",
+        9 => b"switch",
+        _ => b"unknown",
     }
 }
 

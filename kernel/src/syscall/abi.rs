@@ -65,6 +65,7 @@ pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
 /// (CSpace here, VSpace + TCB via the post-switch reaper) completes in
 /// another context. No POSIX semantics: this is capability-model exit.
 pub const SYS_PROCESS_EXIT: u64 = 49;
+pub const SYS_THREAD_SNAPSHOT: u64 = 50;
 
 // ── C1/C3 (PLAN-PHASE7 7.4): typed IPC errors ──────────────────────────
 //

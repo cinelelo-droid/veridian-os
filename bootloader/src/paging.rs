@@ -1,7 +1,9 @@
 //! # Page Table Setup for Bootloader
 //!
-//! Creates initial page tables: identity map (first 4 GiB) + Higher Half
-//! mapping at 0xFFFFFFFF80000000 for the kernel. Uses 2 MiB huge pages.
+//! Creates initial page tables: a non-executable identity data map (first
+//! 4 GiB) plus the Higher Half mapping at 0xFFFFFFFF80000000 for the kernel.
+//! Uses 2 MiB huge pages. The kernel image still has mixed code/data W+X
+//! permissions until section-level remapping is implemented.
 
 use uefi::boot::{self, AllocateType, MemoryType};
 use veridian_shared::kernel_window::KernelWindow;
@@ -9,6 +11,11 @@ use veridian_shared::kernel_window::KernelWindow;
 const PRESENT: u64 = 1 << 0;
 const WRITABLE: u64 = 1 << 1;
 const HUGE_PAGE: u64 = 1 << 7;
+const NO_EXECUTE: u64 = 1 << 63;
+
+const IA32_EFER: u32 = 0xC000_0080;
+const EFER_NXE: u32 = 1 << 11;
+const CPUID_NX_BIT: u32 = 1 << 20;
 
 const KERNEL_VIRT_BASE: u64 = 0xFFFF_FFFF_8000_0000;
 
@@ -39,11 +46,66 @@ unsafe fn table_at(phys: u64) -> &'static mut [u64; 512] {
     unsafe { &mut *(phys as *mut [u64; 512]) }
 }
 
+/// Enable EFER.NXE before publishing any NX page-table entries.
+///
+/// NX is mandatory for this hardened handoff. A CPU without NX is rejected
+/// rather than silently falling back to executable identity data aliases.
+pub fn enable_nx() {
+    unsafe {
+        let max_extended_leaf = core::arch::x86_64::__cpuid_count(0x8000_0000, 0).eax;
+        assert!(
+            max_extended_leaf >= 0x8000_0001,
+            "[BOOT] CPUID extended leaf 0x80000001 unavailable; NX cannot be verified"
+        );
+
+        let extended_features = core::arch::x86_64::__cpuid_count(0x8000_0001, 0).edx;
+        assert!(
+            extended_features & CPUID_NX_BIT != 0,
+            "[BOOT] CPU lacks NX; refusing an executable identity-map handoff"
+        );
+
+        let (mut efer_low, efer_high): (u32, u32);
+        core::arch::asm!(
+            "rdmsr",
+            in("ecx") IA32_EFER,
+            out("eax") efer_low,
+            out("edx") efer_high,
+            options(nostack),
+        );
+        efer_low |= EFER_NXE;
+        core::arch::asm!(
+            "wrmsr",
+            in("ecx") IA32_EFER,
+            in("eax") efer_low,
+            in("edx") efer_high,
+            options(nostack),
+        );
+
+        let (verified_low, _): (u32, u32);
+        core::arch::asm!(
+            "rdmsr",
+            in("ecx") IA32_EFER,
+            out("eax") verified_low,
+            out("edx") _,
+            options(nostack),
+        );
+        assert!(
+            verified_low & EFER_NXE != 0,
+            "[BOOT] EFER.NXE readback failed"
+        );
+    }
+    log::info!("[BOOT] EFER.NXE enabled");
+}
+
 /// Set up initial page tables. Returns PML4 physical address.
 ///
 /// Maps:
-/// - Identity map: first 4 GiB (phys == virt) for bootloader transition
-/// - Higher Half: KERNEL_VIRT_BASE → kernel_phys for kernel code/data
+/// - Identity map: first 4 GiB (phys == virt), supervisor RW/NX, for boot data
+/// - Higher Half: KERNEL_VIRT_BASE → kernel_phys for the mixed kernel image
+///
+/// The former second Higher Half PDPT entry aliased physical 0..1 GiB as RWX.
+/// It had no in-tree consumer and is deliberately not recreated; the kernel's
+/// direct physical map supersedes it.
 pub fn setup_page_tables(kernel_phys: u64, window: KernelWindow) -> u64 {
     assert!(
         window.range_at(kernel_phys).is_some(),
@@ -64,7 +126,7 @@ pub fn setup_page_tables(kernel_phys: u64, window: KernelWindow) -> u64 {
         let pd_table = unsafe { table_at(pd) };
         for pd_idx in 0..512u64 {
             let phys_addr = (pdpt_idx * 512 + pd_idx) * (2 * 1024 * 1024);
-            pd_table[pd_idx as usize] = phys_addr | PRESENT | WRITABLE | HUGE_PAGE;
+            pd_table[pd_idx as usize] = phys_addr | PRESENT | WRITABLE | HUGE_PAGE | NO_EXECUTE;
         }
     }
 
@@ -89,17 +151,6 @@ pub fn setup_page_tables(kernel_phys: u64, window: KernelWindow) -> u64 {
     // Since identity map covers first 4 GiB, the stack is accessible via
     // its physical address. We don't need a separate higher half mapping
     // for the stack — the kernel will use the identity-mapped address.
-
-    // Map additional 1 GiB at the next PDPT entry for kernel heap/data growth
-    if pdpt_idx + 1 < 512 {
-        let pd_extra = alloc_page_table();
-        pdpt_higher_table[pdpt_idx + 1] = pd_extra | PRESENT | WRITABLE;
-        let pd_extra_table = unsafe { table_at(pd_extra) };
-        for i in 0..512u64 {
-            let phys_addr = i * 2 * 1024 * 1024;
-            pd_extra_table[i as usize] = phys_addr | PRESENT | WRITABLE | HUGE_PAGE;
-        }
-    }
 
     pml4_phys
 }
