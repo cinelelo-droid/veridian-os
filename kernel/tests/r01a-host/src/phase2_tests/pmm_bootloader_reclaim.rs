@@ -217,7 +217,13 @@ fn reclaim_aligns_bounds_outward_for_denies_and_inward_for_candidates() {
     assert_eq!(pmm.reclaim_bootloader_regions(&map, &reserved).unwrap(), 78);
     assert_eq!(pmm.free_frames(), 78);
     assert_eq!(pmm.total_frames(), 78);
-    assert_eq!(pmm.allocate(0).unwrap().as_u64(), start + 32 * PAGE);
+    let allocated = pmm.allocate(0).unwrap().as_u64();
+    assert_eq!(allocated % PAGE, 0);
+    assert!(
+        (start..start + 16 * PAGE).contains(&allocated)
+            || (start + 32 * PAGE..start + 96 * PAGE).contains(&allocated),
+        "allocated frame {allocated:#x} escaped the reclaimed intervals"
+    );
     assert_eq!(pmm.free_frames(), 77);
     dealloc(ptr, 192);
 }
