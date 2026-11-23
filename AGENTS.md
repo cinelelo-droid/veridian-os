@@ -183,6 +183,9 @@ init Ring 3 e iniciou o scheduler. O gate completo passou com 980 testes host.
 O marcador KV final falhou em `cross-root worker call failed (map share)`; o
 bloqueio de autoridade `SYS_FRAME_MAP` cross-root é a próxima pendência runtime.
 W^X higher-half continua parcial; TCG não prova SMP real, KVM ou hardware.
+O mesmo gate canónico passou no Windows e no WSL2 Ubuntu com 980 testes host;
+a execução Ubuntu expôs e corrigiu uma assunção de ordem do allocator no teste
+de reclaim PMM, substituída pela invariante de intervalos/alinhamento.
 
 ### RUN-01 — Fechar os bloqueios de execução registados em Wave 1
 
