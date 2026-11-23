@@ -69,7 +69,7 @@ trap 'rm -rf -- "$host_cwd"' EXIT
 (
     cd -- "$host_cwd"
     run env RUST_MIN_STACK=16777216 CARGO_TARGET_DIR="$host_target" \
-        cargo "+$channel" test --manifest-path "$host_manifest" --locked
+        cargo "+$channel" test --manifest-path "$host_manifest" --locked -- --test-threads=1
 
     run rustc "+$channel" --edition 2024 --test "$root/init/tests/shell_commands.rs" \
         -o "$host_target/shell_commands_host_tests.exe"

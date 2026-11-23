@@ -159,7 +159,7 @@ está integrado, com 17 testes e check bare-metal aprovados.
 
 **Continuação de 23/11/2026 (21:06–22:14 UTC):** o commit `c13c147cc`
 integra `history`, `SYS_PMM_STAT`/`pmem`, wrapper PowerShell, CI manual e
-política ABI. O gate local passou com 974 testes host + 19 doctests + 11 shell +
+política ABI. O gate local passou com 977 testes host + 19 doctests + 11 shell +
 3 histórico + 19 KV; o payload release mede 6.566 bytes (2/10 páginas) e
 32.888 bytes (9/64). O modelo KV determinístico usa quatro sementes e 512
 operações por política, sem encontrar defeito de produção. A auditoria do gate
@@ -168,7 +168,12 @@ verificar o payload release. A run 45262672182 não arrancou por billing/spendin
 da conta, com zero passos e runner vazio; branch protection exige GitHub Pro ou
 repositório público. W^X higher-half continua aberto: o menor caminho seguro
 requer trailer de metadados ELF e remapeamento 4 KiB, não apenas alterar o
-linker.
+linker. A purga IPC usava um lote de oito e descartava timeouts adicionais;
+agora usa `IpcTimeoutBatch<MAX_TIMERS>` (256), preserva a ordem e purga fora do
+lock da queue. Testes host cobrem 9 e 256 entradas e overflow como falha
+explícita de invariante. O
+gate passou a impor `--test-threads=1`, contrato já documentado do pool ACPI
+global, após reproduzir uma corrida golden-DMAR em execução paralela.
 
 ### RUN-01 — Fechar os bloqueios de execução registados em Wave 1
 
