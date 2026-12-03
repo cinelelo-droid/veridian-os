@@ -398,6 +398,21 @@ mod tests {
     }
 
     #[test]
+    fn row33_ipc_call_ipc_copyout_clobbers() {
+        // The reply-clobber family's last surviving carrier: the
+        // ipc_copyout evidence component is outside `manifest/
+        // userland.toml`, so 3ccab05b9's "active manifest inventory"
+        // sweep could not see it and it kept the pre-aeb16f170
+        // `in("rdi")`/`in("rsi")` shape. Same contract, same pin.
+        assert_call_clobbers(
+            "ipc_copyout/src/main.rs", "fn call_ep(",
+            "inlateout(\"rax\") SYS_CALL => ret,",
+            "inout(\"rdi\") ep => _,",
+            "inout(\"rsi\") word0 => _,",
+        );
+    }
+
+    #[test]
     fn row33_ipc_call_body_excludes_comments_and_neighbors() {
         let src = r#"
 fn call() {
