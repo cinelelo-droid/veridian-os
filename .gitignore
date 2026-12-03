@@ -4251,3 +4251,7 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-e2e-plt6/**/*.log
 !kernel/logs/corr-e2e-plt6/**/*.txt
 !kernel/logs/solo-integration/corr-e2e-plt6.cmd.txt
+
+# Lane L3 (process lifecycle) evidence: host battery + the QEMU session.
+!kernel/logs/lane3/**/*.log
+!kernel/logs/lane3/**/*.txt

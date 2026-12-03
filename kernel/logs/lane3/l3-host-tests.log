@@ -1,0 +1,26 @@
+=== l3-lifecycle-host: cargo test ===
+   Compiling l3-lifecycle-host v0.1.0 (C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\kernel\tests\l3-lifecycle-host)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.98s
+     Running unittests src\lib.rs (C:/Users/leo1l/Haze/repos/veridian-wt/n3-proc/scratch/l3-host-target\debug\deps\l3_lifecycle_host-9f8bcfc589df1097.exe)
+
+running 9 tests
+test l3_ipc_call_wrappers::tests::every_sys_call_wrapper_declares_rdi_rsi_clobbers ... ok
+test l3_ipc_call_wrappers::tests::ipc_copyout_call_ep_is_the_declared_shape ... ok
+test l3_lifecycle::tests::l3_record_refuses_an_empty_name ... ok
+test l3_lifecycle::tests::l3_record_strips_and_packs_the_name_field ... ok
+test l3_lifecycle::tests::l3_spawn_exit_reap_and_kill_reap ... ok
+test spawn_contract::tests::entry_field_roundtrip ... ok
+test spawn_contract::tests::name_field_geometry ... ok
+test spawn_contract::tests::reply_roundtrip ... ok
+test spawn_contract::tests::request_band_is_closed_and_ordered ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+
+   Doc-tests l3_lifecycle_host
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== rc=0 ===
+ALL-DONE
