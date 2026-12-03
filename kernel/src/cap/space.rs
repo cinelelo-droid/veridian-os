@@ -2216,6 +2216,17 @@ pub(crate) fn carved_reserved_window() -> Option<reserved_window::ReservedWindow
     *CARVED_RESERVED_WINDOW.lock()
 }
 
+/// SEC-02 test-only: publish (or clear) the carve's window so the host
+/// suite can exercise the gate's published-window leg. The carve itself
+/// is boot-only and never runs under `cfg(test)`, so without this the
+/// leg would be covered by inspection rather than by a test.
+#[cfg(test)]
+pub(crate) fn set_carved_reserved_window_for_test(
+    window: Option<reserved_window::ReservedWindow>,
+) {
+    *CARVED_RESERVED_WINDOW.lock() = window;
+}
+
 /// The claim inventory: the frozen `DeviceTree` the topology wiring
 /// installed (Phase 24.1's authored records). With no inventory
 /// installed every lookup is absent -- DEVICE_UNKNOWN -- the fail-closed
