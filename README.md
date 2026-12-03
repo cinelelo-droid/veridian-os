@@ -39,6 +39,32 @@ Prerequisites, expected output, and the honesty boundary (scripted TCG
 evidence — no KVM, no hardware claims) are in
 [docs/QUICKSTART.md](docs/QUICKSTART.md).
 
+## Boot gate (PASS/FAIL in one exit code)
+
+`tools/ci-boot-smoke.ps1` is the single reproducible entry point that turns
+"did the native end-to-end workflow actually work?" into an exit code on a
+**Windows** host: `0` PASS, `2` BOOT-FAIL, `3` HARNESS-FAIL — the same three
+codes as `tools/check-boot-smoke.sh`. It asserts one ordered chain:
+boot → service domains alive → shell prompt → one command executed.
+
+```powershell
+# The gate is trustworthy first (offline, no build, no QEMU, no network):
+powershell -ExecutionPolicy Bypass -File tools\test-ci-boot-smoke.ps1
+
+# Then the real verdict: build -> image -> headless QEMU -> chain assert.
+powershell -ExecutionPolicy Bypass -File tools\ci-boot-smoke.ps1 -Mode Boot -TimeoutSec 1500
+```
+
+It needs no network: QEMU is resolved from `C:\Program Files\qemu`, OVMF from
+that binary's `share\`, `llvm-objcopy` from the pinned rustup toolchain. It
+reads its marker list out of `tools/check-boot-smoke.sh` at runtime, so the two
+gates cannot drift. `-Mode Assert -Log <file>` re-judges any captured serial log
+without a boot; `-Mode Reproducibility` assembles the image twice and reports
+which artifacts, if any, differ.
+
+Full detail — host gaps closed, marker table, validated cases, determinism
+sources and honest limits — in [docs/CI-BOOT-GATE.md](docs/CI-BOOT-GATE.md).
+
 ## Phase status
 
 R-2 remains in progress. This repository publishes the complete local branch and
