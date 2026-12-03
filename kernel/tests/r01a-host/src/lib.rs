@@ -8705,6 +8705,24 @@ pub mod r31_5;
 #[path = "../../../../vmm_smoke/src/vb1/mod.rs"]
 pub mod vmm_vb1;
 
+// ─── Lane 5 (linux-bridge): the LDD application-execution family —
+// `shared/src/ldd_app_contract.rs` mounted so the pins exercise the
+// production codec, the wait-status decomposition and the bounded job
+// table, and drive the real v1 accepter to prove the family is absent
+// at the frozen window (`VB_ERR_UNKNOWN_OP` on a PROC export).
+#[path = "../../../../shared/src/ldd_app_contract.rs"]
+pub mod ldd_app_contract;
+pub mod r_l5_bridge;
+
+// Lane 5 (linux-bridge, task b): the typed `SYS_VCPU_RUN` exit ->
+// host-duty decoder, mounted so the pins exercise the production table
+// and assert it agrees with the live inline arms (parsed from
+// `vmm_smoke/src/linux_leg.rs`) and the live `describe_exit` labels
+// (parsed from `vmm_smoke/src/main.rs`).
+#[path = "../../../../shared/src/run_exit_duty.rs"]
+pub mod run_exit_duty;
+pub mod r_l5_exit_duty;
+
 // ─── Phase 31.4 (p31/4-vsock): the virtio-vsock device model —
 // `vmm_virtio::vsock` driven through the 31.1 transport on the
 // r31_2::host builder surface. r31_4 pins: the connect/refuse/RST
@@ -11439,6 +11457,8 @@ pub fn successor_admits(label: &str) -> bool {
         "iommu_tables",
         "ipc {",
         "ivrs",
+        "ldd_app_contract", /* Lane 5 (linux-bridge): the PROC family mount admitted sorted */
+        "run_exit_duty", /* Lane 5 (linux-bridge, task b): the exit->duty mount admitted sorted */
         "lv_ipc",
         "lv_syscalls",
         "madt",
@@ -12208,6 +12228,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_lo_audit1",
         "r_lo_corr",
         "r_lo_rev1",
+        "r_l5_bridge", /* Lane 5 (linux-bridge): the PROC family pin mod admitted sorted */
+        "r_l5_exit_duty", /* Lane 5 (linux-bridge, task b): the exit-duty pin mod admitted sorted */
         "r_m38_2",
         "r_mem_audit1",
         "r_mem_corr",
