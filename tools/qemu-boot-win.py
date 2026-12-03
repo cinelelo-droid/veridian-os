@@ -202,6 +202,10 @@ def main(argv=None):
     ap.add_argument("--cpu", default="max")
     ap.add_argument("--no-assistant", action="store_true",
                     help="stage was built without the assistant (do not wait for it)")
+    ap.add_argument("--kick-on", choices=["uart", "irq4"], default="irq4",
+                    help="when to send the arming LF: on '[CONSOLE] uart ioport enabled' "
+                         "(pre-arm) or on '[CONSOLE] irq4 armed' (the canonical kick the "
+                         "lane-1 driver uses; default)")
     ap.add_argument("--stall-window", type=float, default=30.0,
                     help="stop the run when no serial byte arrives for N seconds (0 disables)")
     ap.add_argument("--boot-wait", type=float, default=0.0,
@@ -322,8 +326,12 @@ def main(argv=None):
         pending = list(args.command)
         prompts_sent = 0
         # The console domain's irq4 fires on the first byte; one LF is the
-        # documented trigger (QUICKSTART "console claim" row), so the very
-        # first probe is a bare LF once the console has claimed the UART.
+        # documented trigger (QUICKSTART "console claim" row). `--kick-on`
+        # picks the gate: `uart` fires it as soon as the ioport is enabled
+        # (pre-arm, the byte is drained by the console's boot evidence client),
+        # `irq4` waits for the interrupt to be bound+armed (the canonical kick
+        # the lane-1 driver uses, so the byte arrives on the wired path).
+        kick_marker = "[CONSOLE] irq4 armed" if args.kick_on == "irq4" else "[CONSOLE] uart ioport enabled"
         nudge_sent = False
         while time.time() < deadline:
             if proc.poll() is not None:
@@ -338,7 +346,7 @@ def main(argv=None):
                 # not slow. Stop here so the QMP register snapshot names the site.
                 stalled = True
                 break
-            if not nudge_sent and "[CONSOLE] uart ioport enabled" in text:
+            if not nudge_sent and kick_marker in text:
                 inject(b"\n")
                 nudge_sent = True
             if pending:
@@ -390,7 +398,7 @@ def main(argv=None):
 
             for label, delay in (("sample1", 0.0), ("sample2", 2.0)):
                 time.sleep(delay)
-                for mon in ("info registers", "info status"):
+                for mon in ("info registers", "info status", "info lapic"):
                     out = qmp_cmd(json.dumps({
                         "execute": "human-monitor-command",
                         "arguments": {"command-line": mon}}) + "\n")

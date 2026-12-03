@@ -56,6 +56,17 @@ pub fn init() {
 ///
 /// Increments tick counter and signals the scheduler for preemption.
 pub fn timer_tick() {
+    // LANE 6 (`sched-clock-probe`): raw IRQ heartbeat, independent of every
+    // scheduler guard below. If these stop while the guest is still running,
+    // timer delivery ceased; if they continue while `[SCLK] tick=` lines stop,
+    // the tick reaches the arch handler and is dropped by the scheduler.
+    #[cfg(feature = "sched-clock-probe")]
+    {
+        let raw = TICKS.load(Ordering::Relaxed).wrapping_add(1);
+        if raw % 100 == 0 {
+            crate::serial_println!("[SCLK] raw tick={}", raw);
+        }
+    }
     let cpu = crate::mm::tlb::current_cpu_index();
     // crate::serial_println!("T{}", cpu);
     let tick = if cpu == 0 {
