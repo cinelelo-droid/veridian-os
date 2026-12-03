@@ -3161,6 +3161,43 @@ impl CapabilitySpace {
 
         // Expose a Reserved/MMIO physical region as Untyped at slot 20
         let mut found_reserved = false;
+        // SEC-02: the reserved-page *declaration* and this slot-20 *carve*
+        // must name the same physical page, or the §1.3 declared-window
+        // ownership gate in `retype_into_slot` has nothing to match.
+        // They used to be derived independently -- the record from
+        // `hints.reserved_page` (first non-Usable memory-map region,
+        // main.rs:1444) and this carve from the first *eligible*
+        // Reserved/MMIO region (F-UR-6) -- so on the integrated baseline
+        // the record described a page nobody retypes while the retypeable
+        // page (0x800000) was declared by nobody: an unowned caller could
+        // retype it to IoMem with no ownership check at all.
+        //
+        // The carve now follows the declaration. When a reserved-page
+        // record is authored, only that base is eligible, so the gate
+        // always covers the window Ring 3 can retype. If the declared
+        // base is not an eligible region, nothing is carved rather than
+        // exposing a window no record covers (fail-closed).
+        #[cfg(feature = "r02b-i1-logical-topology")]
+        let declared_reserved_base = claim_inventory_tree().and_then(|tree| {
+            let id = crate::platform::device_tree::DeviceId::platform(
+                crate::platform::device_tree::DECLARED_DEVICE_NAMESPACE,
+                crate::platform::wiring::DECLARED_RESERVED_PAGE_DEVICE_ID,
+            );
+            tree.devices()
+                .find(|device| device.id() == id)
+                .and_then(|device| {
+                    device
+                        .resources()
+                        .mmio_windows()
+                        .next()
+                        .map(|window| window.phys())
+                })
+        });
+        // No inventory profile: nothing is declared, so nothing pins the
+        // base and the eligibility scan below decides alone (unchanged
+        // behaviour for the default kernel profile).
+        #[cfg(not(feature = "r02b-i1-logical-topology"))]
+        let declared_reserved_base: Option<u64> = None;
         // SAFETY: the static is written once during init before concurrent readers run.
         let boot_info = unsafe { crate::BOOT_INFO };
         // F-UR-4 (w25-fix-untyped-retype): the framebuffer range slot 21
@@ -3217,7 +3254,11 @@ impl CapabilitySpace {
                         }
                         Err(_) => true, // an inexpressible window can never retype
                     };
-                    if blocked || region.size < (1u64 << size_bits) {
+                    if blocked
+                        || region.size < (1u64 << size_bits)
+                        // SEC-02: a declared reserved page pins the base.
+                        || declared_reserved_base.map_or(false, |declared| base != declared)
+                    {
                         continue;
                     }
                     if let Ok(ut_handle) = self.alloc_untyped(UntypedMemory::new_foreign(

@@ -1,0 +1,150 @@
+# SEC-02 — unowned declared-window retype mints (bootcheck Phase 7 Part 4)
+
+**Class:** privilege-boundary / capability mint from an unowned declared
+resource.
+**Status:** ROOT-CAUSED, not yet fixed. Fix is specified below; the
+regression that encodes the invariant is in tree.
+**Baseline:** `alpha/integration` @ `3ccab05b9`.
+
+## 1. Demonstrated failure (runtime, observed)
+
+```
+[init] --- Phase 7 (Part 4): IoMem & MMIO Guarding ---
+[init] ✓ Usable RAM to IoMem rejected correctly
+[init] ✓ MMIO to Frame rejected correctly
+[init] ERROR: unowned declared-window retype minted a cap!
+```
+
+`serial-l2.log:25550-25553` (lane-2 boot tree). Leg source:
+`bootcheck/src/gauntlet.rs:2704-2712`.
+
+## 2. Why the first two legs refuse and the third does not
+
+All three legs are `SYS_RETYPE`; the refusal asymmetry is structural, not
+incidental:
+
+| Leg | Call | Refusal point | Nature |
+|-----|------|---------------|--------|
+| 1 | `(slot 1 usable-RAM untyped) -> IoMem` | `cap/space.rs:3386-3388` `if in_usable { return Err("Usable RAM cannot be retyped to IoMem") }` | **unconditional** |
+| 2 | `(slot 20 MMIO untyped) -> Frame` | `cap/space.rs:3364` `validate_retype_request` | **unconditional** |
+| 3 | `(slot 20 MMIO untyped) -> IoMem` | `cap/space.rs:3396-3422` §1.3 ownership gate | **conditional on a window match** |
+
+Legs 1 and 2 are refused before any inventory is consulted, so they stay
+green no matter what the platform wired. Leg 3 is class-legal
+(MMIO -> IoMem is exactly the sanctioned pair), so its *only* refusal is
+the ownership gate — and that gate is an `if let Some(tree)` block whose
+body runs **per declared record that overlaps the retype window**:
+
+```rust
+// kernel/src/cap/space.rs:3396
+if let Some(tree) = claim_inventory_tree() {
+    let retype_window = MmioWindow::new(target_phys, total_size)…;
+    for device in tree.devices() {
+        if !device.resources().mmio_windows().any(|w| w.overlaps(retype_window)) {
+            continue;                    // <-- no record covers the window
+        }
+        match ownership::owner_of(&device.id()) { … _ => return Err(…) }
+    }
+}
+```
+
+**If no declared record overlaps the window, the loop body never runs and
+the retype is admitted** — the documented INV-DD-12 "undeclared foreign
+ranges stay retype-legal" rule.
+
+## 3. Root cause: the declared record does not cover the window that is carved
+
+The two bases come from **different derivations**:
+
+- **Authored record** — `kernel/src/platform/wiring.rs:268-275` registers
+  `DeviceId(ns=D..., id=2)`, `DeviceType::Generic(0x20)` at
+  `hints.reserved_page`, length `0x1000`.
+  `hints.reserved_page` is defined at `kernel/src/main.rs:1444-1452` as
+  *the first non-Usable memory-map region base*, fallback `0xFEC0_0000`.
+- **Slot-20 untyped** — carved at `kernel/src/cap/space.rs:3200-3245`
+  from the first **eligible** `Reserved`/`MMIO` region, excluding
+  `KERNEL_OWNED_MMIO` (IOAPIC `0xFEC0_0000`, LAPIC `0xFEE0_0000`),
+  ACPI-programmed MMIO, bootloader reserved ranges and the framebuffer —
+  and since F-UR-6 (`kernel/src/cap/space.rs:3249-3259`) with **no
+  fixed fallback**.
+
+Observed at boot:
+
+```
+serial-l2.log:1400  [CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x800000
+serial-l2.log:1401  [CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=21)
+```
+
+Slot 20 is at **`0x800000`**. `hints.reserved_page` is the *first
+non-Usable region*, which is not that base. The authored record therefore
+describes a window nobody retypes, and the window Ring 3 *can* retype
+(`0x800000`) is declared by nobody — so the ownership gate has never
+covered it and answers "undeclared, legal".
+
+Ruled out: the inventory is **not** missing. `claim_inventory_tree()`
+returns `Some` on this boot —
+`serial-l2.log:1186 [PHASE2] platform manifest frozen … installed=true`,
+`:1263 … devices=11`. The gate is reachable; it simply finds no covering
+record.
+
+**Consequence.** Any domain holding a slot-20-shaped MMIO untyped can
+retype it to an IoMem capability and map it, with no claim and no
+ownership check. The `Generic(0x20)` record that is supposed to gate it
+is anchored on the wrong physical page.
+
+## 4. Fix (specified, fail-closed, not yet landed)
+
+The declaration and the carve must be the **same fact**. Two acceptable
+shapes; the first is preferred:
+
+1. **Carve follows the declaration.** In the slot-20 carve
+   (`cap/space.rs:3200`), if the inventory holds the reserved-page record
+   (`ns=…, id=2`), carve at *that* record's window base instead of
+   re-deriving; keep the eligibility scan only as the fallback when no
+   record is authored. Then `slot20_base == record_base` by construction
+   and the gate fires.
+2. **One shared predicate.** Extract the eligibility predicate
+   (kernel-owned MMIO + ACPI-programmed MMIO + reserved ranges +
+   framebuffer exclusions) into one function and call it from both
+   `main.rs::boot_resource_hints` (for `reserved_page`) and the carve.
+   Weaker than (1): it makes the two agree only while both call sites stay
+   in sync — exactly the invariant F-UR-6 already broke once.
+
+Neither shape may weaken the gate, special-case the gauntlet, or make the
+bootcheck leg accept a mint. `INV-DD-12` must survive: genuinely
+undeclared ranges stay retype-legal.
+
+## 5. Regression in tree
+
+`kernel/tests/r01a-host/src/r_bootcheck_iomem_gate.rs` pins the predicate
+with the authored inventory installed and no ownership record:
+
+- `unowned_declared_window_retype_is_refused` — the defect, at the
+  Sysret gate: must return
+  `"IoMem retype over a declared device window requires ownership"`
+  and must not install the cap.
+- `unowned_declared_window_retype_is_refused_for_a_minimal_root` — the
+  gate is an ownership question, never a profile question (bootcheck
+  carries no SystemManager profile, F-E2E-SH-3).
+- `undeclared_foreign_window_retype_stays_legal` — INV-DD-12 guard: the
+  fix must produce the *right* refusal, not "refuse every IoMem retype".
+- `a_released_claim_does_not_admit_the_retype` — `owner_of` must be
+  `None` when nothing owns the window.
+
+**Honest scope.** These tests are behavioural over the path-included
+`CapabilitySpace`, but they exercise the gate *with a covering record*;
+they cannot by themselves catch the coverage defect in §3, because the
+mis-anchored record is authored at boot from `BootResourceHints`. The
+coverage defect is gated by the bootcheck leg itself
+(`[init] ✓ declared-device retype refused without ownership`), which is
+the runtime gate. A host-level pin for §3 requires the
+declaration-and-carve derivation to be extractable — that is part of the
+fix, and the test should be written against the extracted predicate.
+
+**Environment note.** `kernel/tests/r01a-host` does not compile on the
+Windows host: `r42_3.rs:30` and `r_e2e_shell_lifecycle.rs:232` use
+`std::os::unix::fs::PermissionsExt`, and `build.rs` requires
+`R01A_HOST_REPO_ROOT`. Its CI invocation is
+`cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path …/r01a-host/Cargo.toml`
+(`tools/validate_phase6.sh:67`), i.e. Linux. The regression above is
+therefore verified by compilation on Linux only.
