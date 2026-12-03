@@ -78,6 +78,28 @@ jobs:
           python3 tools/test_abi_freeze_replay_base.py
           python3 tools/run_abi_freeze_check.py
 
+  inv-sym-parity:
+    # INV-SYM (ARCH-DECISION-3 R-LDD-7 step 2 / CRIT-DECAY (d)): a native
+    # provider is authorised for `F` iff its F-CONF verdict table is identical
+    # to the LDD provider's (timing rows exempt-and-counted). The gate is
+    # tools/check-inv-sym-parity.sh — same entry point a lane runs locally, so
+    # CI and review compare the same way. It re-runs the checker's own tests
+    # first: a comparator nobody tested is a one-off wearing a gate's name.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
+        with:
+          # The action's `toolchain` input is required — it does not read
+          # rust-toolchain.toml; keep channel/components/targets in sync.
+          toolchain: nightly-2026-09-02
+          components: rust-src, llvm-tools-preview, rustfmt, clippy
+          targets: x86_64-unknown-none
+      - name: INV-SYM provider parity
+        # The script disables nothing and needs no cache: the crate has zero
+        # dependencies, and it runs cargo from a neutral cwd itself.
+        run: bash tools/check-inv-sym-parity.sh
+
   check:
     runs-on: ubuntu-latest
     strategy:

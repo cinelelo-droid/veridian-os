@@ -52,6 +52,17 @@ cargo test --manifest-path "$REPO/kernel/tests/r01a-host/Cargo.toml" --lib r_l5_
   | grep -aE "^(running|test |test result)" >> "$OUT/pins.txt"
 {
   echo
+  echo "## (c) the INV-SYM gate entry point — the same script CI runs"
+  echo "## (tools/check-inv-sym-parity.sh: checker tests, then the pairs)"
+} >> "$OUT/pins.txt"
+bash "$REPO/tools/check-inv-sym-parity.sh" > "$OUT/.gate.raw" 2>&1
+gate_rc=$?
+sed -e 's/\x1b\[[0-9;]*m//g' "$OUT/.gate.raw" >> "$OUT/pins.txt"
+rm -f "$OUT/.gate.raw"
+echo "gate_exit=$gate_rc" >> "$OUT/pins.txt"
+
+{
+  echo
   echo "## (c) INV-SYM, observed on this tree: the two shipped BLK-CONF"
   echo "## provider legs compared by the checker"
 } >> "$OUT/pins.txt"

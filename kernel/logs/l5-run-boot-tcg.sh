@@ -64,14 +64,18 @@ LOCKS="${L5_LOCKS:-$(cd "$REPO/.." && pwd)}"   # .../veridian-wt, shared
 # previous lane's leftovers show up as "File exists". So the runner works
 # entirely inside the WSL filesystem and the finished serial log is copied
 # into the repo afterwards.
+# Which runner to drive. Default: the userland boot. Any runner that takes
+# --log/--esp and speaks the COM1 pipe backend works (e.g.
+# `L5_RUNNER=tools/run-r30-1-tcg.sh` for the SVM refusal leg).
+RUNNER="${L5_RUNNER:-tools/run-userland-tcg.sh}"
 SERIAL_DIR="${L5_SERIAL_DIR:-/tmp/l5-serial}"
 LOG_REPO="${L5_BOOT_LOG:-$REPO/kernel/logs/l5-decoder-boot.log}"
 LOG="$SERIAL_DIR/com1.log"
 ESP="${L5_BOOT_ESP:-/tmp/l5-esp}"
 mkdir -p "$SERIAL_DIR"
 
-if [ ! -x "$REPO/tools/run-userland-tcg.sh" ]; then
-    echo "l5-run-boot-tcg: $REPO does not look like the repo (no tools/run-userland-tcg.sh)" >&2
+if [ ! -x "$REPO/$RUNNER" ]; then
+    echo "l5-run-boot-tcg: $REPO has no executable $RUNNER" >&2
     echo "set L5_REPO=/path/to/repo to override" >&2
     exit 2
 fi
@@ -84,9 +88,9 @@ fi
 
 # One runner at a time, even if a lane re-invokes this script: two
 # concurrent runs share the FIFO base and die on "mkfifo: File exists".
-if pgrep -f 'tools/run-userland-tcg.sh' >/dev/null 2>&1; then
-    echo "l5-run-boot-tcg: another run-userland-tcg.sh is already running:" >&2
-    pgrep -af 'tools/run-userland-tcg.sh' >&2
+if pgrep -f 'tools/run-.*-tcg.sh' >/dev/null 2>&1; then
+    echo "l5-run-boot-tcg: another TCG runner is already alive on this box:" >&2
+    pgrep -af 'tools/run-.*-tcg.sh' >&2
     exit 3
 fi
 
@@ -102,6 +106,7 @@ echo "# repo:   $REPO"
 echo "# locks:  $LOCKS"
 echo "# log:    $LOG_REPO (serial pipe base $LOG)"
 echo "# esp:    $ESP"
+echo "# runner: $RUNNER"
 echo "# qemu:   $(qemu-system-x86_64 --version | head -n 1)"
 echo
 
@@ -124,7 +129,13 @@ export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
 
 cd "$REPO" || exit 1
 set +u
-./tools/run-userland-tcg.sh --no-assistant --log "$LOG" --esp "$ESP" "$@"
+runner_args=(--log "$LOG" --esp "$ESP")
+# The userland runner's assistant member dominates a TCG boot and is
+# irrelevant to regression evidence; other runners take no such flag.
+if [ "$RUNNER" = "tools/run-userland-tcg.sh" ]; then
+    runner_args=(--no-assistant "${runner_args[@]}")
+fi
+"./$RUNNER" "${runner_args[@]}" "$@"
 rc=$?
 set -u
 

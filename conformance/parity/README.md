@@ -13,6 +13,13 @@ provider is a manifest swap only when this tool says `IDENTICAL`.
 ## Run it
 
 ```text
+# THE GATE (the same entry point CI runs -- .github/workflows/host.yml
+# job `inv-sym-parity`): re-runs this crate's tests, then compares the
+# pairs; exit 0 identical / 1 divergent / 2 refused, no translation.
+tools/check-inv-sym-parity.sh
+
+# further pairs, or the checker directly
+tools/check-inv-sym-parity.sh A.txt B.txt
 # the shipped BLK-CONF tables for the two providers on this tree
 cargo run --manifest-path conformance/parity/Cargo.toml -- \
     conformance/blk/expected/loopback-host.txt \
