@@ -52,7 +52,8 @@ use libveridian::types::{
     VFS_MBX_CHILD_VADDR,
 };
 use veridian_shared::d3_contract::{
-    D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO,
+    D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_ACK, D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR,
+    D3_OP_HELLO,
     D3_OP_LOAD_RANGE, D3_OP_NEXT, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE,
 };
 use veridian_shared::slot_layout::{
