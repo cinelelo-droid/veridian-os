@@ -9,5 +9,6 @@ storage-d1 = ["dep:veridian-vfs-proto"]
 
 [dependencies]
 veridian-shared = { path = "../../shared" }
+virtio-blk-core = { path = "../virtio-blk-core" }
 libveridian = { path = "../../libveridian" }
 veridian-vfs-proto = { path = "../veridian-vfs-core", optional = true }

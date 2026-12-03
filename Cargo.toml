@@ -7,6 +7,7 @@ members = [
     "vfs_server",
     "crates/tmpfs-core",
     "crates/vfs-server-core",
+    "crates/virtio-blk-core",
     "assistant",
     "userland_rt",
     "user/hello",
