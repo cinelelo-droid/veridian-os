@@ -75,6 +75,9 @@ connects, so no early boot bytes are lost.
 From the worktree root, in PowerShell:
 
 ```powershell
+# 0. Does this host's boot transport work at all? (no build, ~15 s)
+powershell -ExecutionPolicy Bypass -File tools\ci-boot-transport-probe.ps1
+
 # 1. Cheapest: prove the gate itself is trustworthy (offline, ~2 s).
 powershell -ExecutionPolicy Bypass -File tools\test-ci-boot-smoke.ps1
 
@@ -101,6 +104,33 @@ skipped the build or ran from a dirty tree says so, so it cannot overclaim.
 The gate honours the shared-resource protocol: it takes `.lck-build` around
 cargo and `.lck-qemu` around QEMU, and releases both in a `finally` path
 (including on failure). It never reclaims `.lck-qemu-manual`.
+
+### The transport probe
+
+`tools/ci-boot-transport-probe.ps1` isolates the one thing `-Mode Assert` cannot
+test: whether this host actually launches QEMU + OVMF, exposes COM1 on a
+bidirectional chardev, and drains it byte-exactly into a file. It boots OVMF
+alone -- no cargo, no VeridianOS image -- for a few seconds and reports the
+resolved binaries, whether the socket accepted a connection, how many bytes
+arrived, and the first bytes on the wire.
+
+Observed on this host:
+
+```
+[transport-probe] qemu: C:\Program Files\qemu\qemu-system-x86_64.exe
+[transport-probe] ovmf: C:\Program Files\qemu\share\edk2-x86_64-code.fd
+[transport-probe] qemu lock acquired after 0s
+[transport-probe] qemu pid 7840, serial socket 127.0.0.1:63432 (server=on,wait=on)
+[transport-probe] TCP serial connect OK
+[transport-probe] captured 111 bytes to ...\target\runs\transport-probe\ovmf-serial.log
+[transport-probe] first bytes on the wire:
+    [=3h[=3h[=3h  >>Start PXE over IPv4.
+[transport-probe] PASS: QEMU + OVMF launch, COM1 is bidirectional, and the stream drains byte-exactly to a file.
+```
+
+The leading ANSI escapes are OVMF's own; that they arrived at all proves
+`server=on,wait=on` loses no early bytes. This is transport evidence only -- it
+makes no claim about the OS.
 
 ## Validated so far (and what that does and does not prove)
 

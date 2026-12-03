@@ -48,6 +48,9 @@ codes as `tools/check-boot-smoke.sh`. It asserts one ordered chain:
 boot → service domains alive → shell prompt → one command executed.
 
 ```powershell
+# Does this host's boot transport work? (no build, ~15 s)
+powershell -ExecutionPolicy Bypass -File tools\ci-boot-transport-probe.ps1
+
 # The gate is trustworthy first (offline, no build, no QEMU, no network):
 powershell -ExecutionPolicy Bypass -File tools\test-ci-boot-smoke.ps1
 

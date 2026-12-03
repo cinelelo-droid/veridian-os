@@ -635,7 +635,11 @@ function Write-AssertionReport($result, [string]$sidecar) {
     Write-Host '=== native E2E phase chain ==='
     foreach ($ph in $phases) {
         $set = @($result.Checks | Where-Object { $_.Phase -eq $ph })
-        if ($set.Count -eq 0) { continue }
+        if ($set.Count -eq 0) {
+            # Never silently omit: an unasserted phase is not a passed phase.
+            Write-Host ("  [{0}] {1,-30} not asserted in mode '{2}'" -f 'SKIP', $titles[$ph], $result.Mode)
+            continue
+        }
         $bad = @($set | Where-Object { -not $_.Ok })
         $state = if ($bad.Count -eq 0) { 'OK  ' } else { 'FAIL' }
         $extra = if ($bad.Count -eq 0) { '' } else { "  <- first gap: $($bad[0].Id) $(if ($bad[0].Detail) { '(' + $bad[0].Detail + ')' })" }
@@ -1192,7 +1196,6 @@ function Invoke-Main {
 
     $res = Invoke-Assertion $logPath $spec
     Write-AssertionReport $res $Script:Sidecar
-    if (-not $Keep) { }
     if ($res.Verdict -eq 'PASS') {
         Say 'PASS -- ordered chain verified (boot -> services -> prompt -> command), no forbidden line'
         Say "log: $logPath"
