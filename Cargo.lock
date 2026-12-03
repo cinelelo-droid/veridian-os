@@ -671,4 +671,5 @@ name = "vmm_smoke"
 version = "0.1.0"
 dependencies = [
  "libveridian",
+ "veridian-shared",
 ]

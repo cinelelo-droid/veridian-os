@@ -45,6 +45,9 @@ use crate::virtio::pci::{InjectDecision, VirtioPciDevice, VirtioPciError, MSIX_V
 use crate::virtio::rng::{self, RngBackend};
 use crate::virtio::queue::ValidatedDesc;
 use crate::{print, print_hex, print_u64};
+// Lane 5: the pinned exit -> host-duty decoder (shared contract;
+// the same file the host pins mount as `run_exit_duty`).
+use veridian_shared::run_exit_duty::{HostDuty, Stop};
 use core::sync::atomic::{AtomicU8, AtomicU16, AtomicU64, Ordering};
 use libveridian::syscalls::{
     cnode_move, cnode_revoke, frame_unmap, gmem_map, gmem_map_range, gmem_unmap, retype,
@@ -64,7 +67,7 @@ use libveridian::{
     VCPU_RUN_EXIT_EXTERNAL_INTERRUPT, VCPU_RUN_EXIT_HALT, VCPU_RUN_EXIT_INVALID_INSTRUCTION,
     VCPU_RUN_EXIT_IO, VCPU_RUN_EXIT_MSR, VCPU_RUN_EXIT_NESTED_PAGING_FAILURE, VCPU_RUN_EXIT_NPF,
     VCPU_RUN_EXIT_PAUSE,
-    VCPU_RUN_EXIT_KICK, VCPU_RUN_EXIT_SHUTDOWN, VCPU_RUN_EXIT_TIMER, VCPU_RUN_EXIT_UNKNOWN,
+    VCPU_RUN_EXIT_KICK, VCPU_RUN_EXIT_TIMER, VCPU_RUN_EXIT_UNKNOWN,
     VCPU_SREG_CR0,
     VCPU_SREG_CR3, VCPU_SREG_CR4,
     VCPU_SREG_CS_AR, VCPU_SREG_CS_BASE, VCPU_SREG_CS_LIMIT, VCPU_SREG_CS_SEL,
@@ -17732,8 +17735,21 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     w24_dlv_rip = u64::MAX;
                     w24_dlv_vec = 0xff;
                 }
-                match exit {
-                    VCPU_RUN_EXIT_IO => {
+                // Lane 5 (architect task): the dispatch is the pinned
+                // `HostDuty` decoder (`shared/src/run_exit_duty.rs`), not an
+                // ad-hoc class match. Every arm body below is the pre-decoder
+                // body verbatim; the classes the old `_ =>` arm served keep
+                // reaching that same body through `Unhandled`/`None`, and an
+                // exit code the ABI cannot return (`decode` refuses it) joins
+                // them instead of being classified. `r_l5_exit_duty` pins the
+                // arm set, the body anchors and the nested class lists.
+                let duty = match veridian_shared::run_exit_duty::decode(exit) {
+                    Ok(dec) => Some(dec.duty),
+                    // out-of-space: the decoder refused it — same catch-all arm
+                    Err(_) => None,
+                };
+                match duty {
+                    Some(HostDuty::EmulatePort) => {
                         #[cfg(feature = "ext-smp-concurrency")]
                         if smp.service_door(&gmap, vcpu_cptr, 0, p0, p1) { continue; }
                         let port = con::io_port(p0);
@@ -23380,7 +23396,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             break;
                         }
                     }
-                    VCPU_RUN_EXIT_CPUID => {
+                    Some(HostDuty::AnswerCpuid) => {
                         let leaf = con::cpuid_leaf(p0);
                         let sub = con::cpuid_subleaf(p0);
                         #[cfg(not(feature = "ext-smp-ipi"))]
@@ -23396,7 +23412,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             break;
                         }
                     }
-                    VCPU_RUN_EXIT_MSR => {
+                    Some(HostDuty::EmulateMsr) => {
                         let msr = con::msr_index(p0);
                         // W8 (sparse-init-null): name the park bound —
                         // the MSR census maps which registers the guest
@@ -23523,7 +23539,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             }
                         }
                     }
-                    VCPU_RUN_EXIT_EPT_VIOLATION | VCPU_RUN_EXIT_NPF => {
+                    Some(HostDuty::ResolveGuestAccess) => {
                         // W11 (hpet-ioapic): the device windows are
                         // never mapped, so every guest MMIO access
                         // lands here before the generic repeat census.
@@ -24033,7 +24049,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             }
                         }
                     }
-                    VCPU_RUN_EXIT_HALT | VCPU_RUN_EXIT_PAUSE => {
+                    Some(HostDuty::ResumeParked) => {
                         #[cfg(feature = "ext-smp-concurrency")]
                         if exit == VCPU_RUN_EXIT_HALT {
                             // Poll both run doors: the kernel owns the private
@@ -24826,7 +24842,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         }
                         continue;
                     }
-                    VCPU_RUN_EXIT_SHUTDOWN => {
+                    Some(HostDuty::Terminate(Stop::GuestShutdown)) => {
                         // W17 (clean-reboot): a triple fault IS the
                         // reset chain's last door -- latch the same
                         // request the port doors set, bounded by the
@@ -24861,6 +24877,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         print("\n");
                         break;
                     }
+                    Some(HostDuty::Terminate(Stop::GuestFault)) => {
+                        match exit {
                     VCPU_RUN_EXIT_INVALID_INSTRUCTION => {
                         print("[vmm_smoke] w4 invalid instruction at exits=");
                         print_u64(exits);
@@ -25440,6 +25458,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             }
                         }
                     }
+                        // The decoder maps exactly these two classes to
+                        // `GuestFault`, so this arm is unreachable by construction.
+                        _ => {}
+                        }
+                    }
+                    Some(HostDuty::ResumeWakeup) => {
+                        match exit {
                     VCPU_RUN_EXIT_EXTERNAL_INTERRUPT => {
                         extint_samples += 1;
                         // A failed RIP read skips this sample -- rip=0 is
@@ -25605,7 +25630,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             break;
                         }
                     }
-                    _ => {
+                        // The decoder maps exactly these three classes to
+                        // `ResumeWakeup`; nothing else can reach this arm.
+                        _ => {}
+                        }
+                    }
+                    Some(HostDuty::Unhandled(_)) | None => {
                         print("[vmm_smoke] w4 exit ");
                         print_u64(exit);
                         print(" p0=");

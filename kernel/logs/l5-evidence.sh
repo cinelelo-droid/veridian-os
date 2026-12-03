@@ -10,6 +10,12 @@ mkdir -p "$OUT"
 cd /
 export R01A_HOST_REPO_ROOT="$REPO"
 export RUST_MIN_STACK=8388608
+# Same memory frugality as l5-run-r01a-host.sh (this box is shared by nine
+# lanes; without these the cold `rustc --test` dies in LLVM with
+# "IO failure on output stream: Cannot allocate memory").
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-1}"
+export CARGO_PROFILE_TEST_DEBUG="${CARGO_PROFILE_TEST_DEBUG:-0}"
+export CARGO_PROFILE_TEST_INCREMENTAL="${CARGO_PROFILE_TEST_INCREMENTAL:-false}"
 
 {
   echo "# Lane 5 (alpha/l5-linux-bridge) — host test evidence"
