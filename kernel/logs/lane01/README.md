@@ -79,7 +79,8 @@ the pre-claim spine — see the logs.
 |---|---|
 | `lane01-run1-serial.log` | first boot, driver sent its arming LF too early (lost): **32,767** `[CONSOLE] ERR op=0x60 reason=busy` lines, 1.70 MB log, prompt after ~1.69 MB of diagnostics |
 | `lane01-run4-serial.log` | after F-L1-BUSY-1 landed (same no-kick scenario as run1): **1** marker, 160,345 bytes, full session (help/ls/cat/ps/quit) |
-| `lane01-run5-serial.log` | canonical session: kick-gated LF, 162,602 bytes, 7 prompts, help/ls/cat/ps/tmpfs write+read/quit, `[SHELL] parked` |
+| `lane01-run5-serial.log` | canonical session: kick-gated LF, 162,602 bytes, 7 prompts, help/ls/cat/ps/tmpfs write+read/quit, `[SHELL] parked` — **before** F-L1-RXTRACE-1 |
+| `lane01-run6-serial.log` | same command list after F-L1-RXTRACE-1: 159,622 bytes, 7 prompts, `[CONSOLE] rx byte=` **0** (was 68), `rx drained n=` kept |
 | `*.driver.txt` | driver transcript (prompt counts, bytes, commands sent, stop marker) |
 | `*.qemu-side.txt` | QEMU's own stdout/stderr for the run |
 
@@ -106,6 +107,52 @@ must not restart it — that was the first, insufficient attempt).
 Semantics are untouched: the reply is still
 `CONSOLE_ERR_BUSY`, gates are untouched, and `[CONSOLE] refusal-gate
 F-L1-BUSY-1` is the image-version marker at boot.
+
+## F-L1-RXTRACE-1 — per-byte RX diagnostics are opt-in
+
+`uart_drain_rx` printed `[CONSOLE] rx byte=0x…` per received byte. That
+path is a SYS_PRINT (`print_domain` → always-wire, F-E2E-SH-2), so every
+keystroke's line spliced into whatever the session was printing:
+
+```
+run5 (before):  veridian> p[CONSOLE] rx byte=0x0000000000000070
+                s[CONSOLE] rx byte=0x0000000000000073
+run6 (after):   veridian> ps
+```
+
+It is now behind the `console-rx-trace` cargo feature (default off;
+`cargo check -p console --features console-rx-trace` was run to prove the
+opt-in configuration still builds). The terminal echo (`rx_echo`), the
+`[CONSOLE] rx drained n=` marker and `[CONSOLE] irq4 fired` are
+unaffected — those are wire traffic and evidence, not diagnostics.
+
+Same command list, same image otherwise:
+
+| metric | run5 (before) | run6 (after) |
+|---|---|---|
+| `[CONSOLE] rx byte=` lines | 68 | **0** |
+| `[CONSOLE]` lines total | 102 | 32 |
+| serial log bytes / lines | 162,602 / 2,582 | 159,622 / 2,503 |
+| prompts, completed session | 7, `[SHELL] parked` | 7, `[SHELL] parked` |
+
+## Human-input session (operator over stdin)
+
+`tools/run-userland-shell-win.sh --interactive` attaches the host's
+stdin/stdout to COM1 (raw tty mode when stdin is a tty, pipe otherwise)
+and writes the guest's TX verbatim to `--log`. There is no command list:
+the operator types, the guest's own line discipline echoes and answers.
+
+**Claim boundary:** the session produced below was typed by an *operator
+feeding the process's stdin* (an agent writing bytes to the attach
+tool's stdin from the host), **not by a human at a physical keyboard**.
+Nothing in QEMU distinguishes the two — the bytes reach COM1 the same
+way — but the claim must not be upgraded. A real keyboard session needs
+the same tool on a machine where a person sits at a tty: no further
+software change, only `--interactive` with `stdin` being the terminal.
+
+Transcript: `lane01-run7-serial.log` (+ `.driver.txt` host-side byte
+record). The command whose argument could not be anticipated is
+`lane01-<epoch>` — chosen at typing time, after the image was built.
 
 ## Known gaps observed (not fixed, reported)
 

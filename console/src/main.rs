@@ -216,9 +216,24 @@ fn uart_drain_rx() -> u32 {
         rx_push(byte);
         rx_echo(byte);
         n += 1;
-        print("[CONSOLE] rx byte=0x");
-        print_hex(byte as u64);
-        print("\n");
+        // F-L1-RXTRACE-1: the per-byte diagnostic is a debug channel, not
+        // session output. It is a SYS_PRINT (print_domain → always-wire,
+        // F-E2E-SH-2), so every keystroke's line splices into whatever
+        // the session is printing — measured in kernel/logs/lane01:
+        // 68 such lines in a 7-command session, i.e. `p[CONSOLE] rx
+        // byte=0x0000000000000010` in the middle of `veridian> ps`
+        // output. (The 32,795-line storm in run1 was the F-L1-BUSY-1
+        // refusal marker, a different path — not this one.) The terminal
+        // echo above (`rx_echo`) is the wire's legitimate traffic and is
+        // unaffected; `rx drained n=` remains the session marker. Opt in
+        // with `--features console-rx-trace` when the bytes themselves are
+        // the evidence (byte-level rx/echo legs).
+        #[cfg(feature = "console-rx-trace")]
+        {
+            print("[CONSOLE] rx byte=0x");
+            print_hex(byte as u64);
+            print("\n");
+        }
     }
     n
 }

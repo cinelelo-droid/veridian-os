@@ -45,6 +45,133 @@ def to_win_path(path, cygpath):
     return path
 
 
+def run_interactive(args, conn, proc, qlog, funcs, note):
+    """Attach the host's stdin/stdout to COM1 — a person (or an operator
+    feeding stdin) types at the guest's own line discipline.
+
+    No command list exists here: bytes are forwarded as they arrive, the
+    guest echoes them (`rx_echo`) and prints `veridian> ` when it is ready.
+    Detach: EOF on stdin, Ctrl-] (also on a pipe), or SIGINT; the guest is
+    terminated (it parks on `quit`, it does not halt).
+
+    Honesty note for any evidence produced this way: this is an OPERATOR
+    OVER A PIPE/TTY, not a human at a physical keyboard -- nothing about
+    QEMU distinguishes the two, but the claim must not be upgraded.
+    """
+    import queue
+    import threading
+
+    log = open(args.log, "ab")
+    funcs_note = note
+    stdin_bytes = getattr(sys.stdin, "buffer", None)
+    if stdin_bytes is None:
+        funcs_note("no stdin buffer available")
+        return 1
+
+    is_tty = False
+    try:
+        is_tty = sys.stdin.isatty()
+    except Exception:
+        pass
+    saved_tty = None
+    if is_tty:
+        try:
+            import termios
+            import tty
+
+            saved_tty = termios.tcgetattr(sys.stdin.fileno())
+            tty.setraw(sys.stdin.fileno())
+            funcs_note("stdin is a tty: raw mode (Ctrl-] detaches)")
+        except Exception as exc:  # pragma: no cover - platform dependent
+            funcs_note(f"raw mode unavailable ({exc!r}); line-buffered stdin")
+    else:
+        funcs_note("stdin is not a tty: bytes forwarded as an operator pipe")
+
+    q = queue.Queue()
+    eof = threading.Event()
+
+    def reader():
+        while not eof.is_set():
+            try:
+                b = stdin_bytes.read(1)
+            except Exception:
+                break
+            if not b:
+                eof.set()
+                q.put(None)
+                break
+            q.put(b)
+
+    threading.Thread(target=reader, daemon=True).start()
+
+    kick = args.kick_marker.encode() if args.kick_marker else b""
+    kicked = not kick
+    got = bytearray()
+    deadline = time.time() + args.timeout
+    out = getattr(sys.stdout, "buffer", None)
+    conn.settimeout(0.2)
+    funcs_note("attached: type at the guest (detach: EOF / Ctrl-] / SIGINT)")
+    try:
+        while time.time() < deadline:
+            # host -> guest
+            while True:
+                try:
+                    b = q.get_nowait()
+                except queue.Empty:
+                    break
+                if b is None:
+                    funcs_note("stdin EOF -- detaching")
+                    return 0
+                if b == b"\x1d" and is_tty:
+                    funcs_note("Ctrl-] -- detaching")
+                    return 0
+                conn.sendall(b)
+                if funcs:
+                    funcs.write(repr(b) + "\n")
+                    funcs.flush()
+            # guest -> host
+            try:
+                chunk = conn.recv(65536)
+            except socket.timeout:
+                continue
+            except OSError as exc:
+                funcs_note(f"recv error: {exc!r}")
+                return 1
+            if not chunk:
+                continue
+            log.write(chunk)
+            log.flush()
+            got += chunk
+            if out is not None:
+                out.write(chunk)
+                out.flush()
+            if not kicked and kick in got:
+                conn.sendall(b"\n")
+                kicked = True
+                funcs_note(f"sent: arming LF (marker seen: {args.kick_marker})")
+        funcs_note("session timeout -- detaching")
+        return 2
+    finally:
+        if saved_tty is not None:
+            try:
+                import termios
+
+                termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, saved_tty)
+            except Exception:
+                pass
+        log.close()
+        conn.close()
+        if not args.keep_running:
+            proc.terminate()
+            try:
+                proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        qlog.close()
+        if funcs:
+            funcs.close()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--esp", required=True, help="staged ESP directory")
@@ -63,6 +190,9 @@ def main():
     ap.add_argument("--memory", type=int, default=256)
     ap.add_argument("--intremap", default="on")
     ap.add_argument("--dma-translation", default="on")
+    ap.add_argument("--interactive", action="store_true",
+                    help="attach stdin/stdout to COM1 instead of injecting a "
+                         "command list: a person/operator types at the guest")
     ap.add_argument("--kick-marker", default="[CONSOLE] irq4 armed",
                     help="send the arming LF once this marker is on the wire "
                          "(empty = send immediately at connect)")
@@ -137,6 +267,9 @@ def main():
         return 1
     conn.settimeout(0.5)
     note("COM1 socket connected")
+
+    if args.interactive:
+        return run_interactive(args, conn, proc, qlog, funcs, note)
 
     commands = [c for c in args.commands.split("\n") if c.strip() != ""]
     log = open(args.log, "wb")

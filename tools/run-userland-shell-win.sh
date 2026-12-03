@@ -26,6 +26,13 @@
 #   tools/run-userland-shell-win.sh --stage --tag run5 \
 #       --commands $'help\nls\ncat hello.txt\nps\nquit'
 #   tools/run-userland-shell-win.sh --tag rerun            # staged image
+#   tools/run-userland-shell-win.sh --interactive          # stdin IS the session
+#
+# --interactive attaches this terminal's stdin/stdout to COM1: no command
+# list exists, the guest's own line discipline takes the bytes, and the
+# transcript lands in --log. Detach with EOF (Ctrl-D) on a pipe or Ctrl-]
+# on a tty. The evidence is an OPERATOR OVER A PIPE/TTY -- not a claim of a
+# human at a physical keyboard.
 #
 # Exit codes: 0 session completed, 2 timeout, 1 driver/setup failure.
 set -uo pipefail
@@ -35,6 +42,7 @@ cd "$project_root"
 
 tag="run"
 do_stage=0
+interactive=0
 esp="target/esp"
 disk="target/lane01/u7_d1.img"
 log=""
@@ -52,10 +60,11 @@ while [[ $# -gt 0 ]]; do
         --disk) disk="${2:?}"; shift 2 ;;
         --log) log="${2:?}"; shift 2 ;;
         --commands) commands="${2:?}"; shift 2 ;;
+        --interactive) interactive=1; shift ;;
         --timeout) timeout_s="${2:?}"; shift 2 ;;
         --ovmf-dir) OVMF_DIR="${2:?}"; export OVMF_DIR; shift 2 ;;
         --kick-marker) extra+=(--kick-marker "${2:?}"); shift 2 ;;
-        -h|--help) sed -n '2,32p' "${BASH_SOURCE[0]}"; exit 0 ;;
+         -h|--help) sed -n '2,40p' "${BASH_SOURCE[0]}"; exit 0 ;;
         *) die "unknown argument: $1" ;;
     esac
 done
@@ -124,21 +133,22 @@ cleanup() {
 trap cleanup EXIT
 echo "[run] qemu lock acquired: $lock_dir"
 
-python3 tools/qemu-serial-drive.py \
-    --esp "$esp" \
-    --disk "$disk" \
-    --ovmf-code "$ovmf_dir/OVMF_CODE.fd" \
-    --ovmf-vars "$ovmf_dir/OVMF_VARS.fd" \
-    --log "$log" \
-    --funcs-log "${log%.log}.driver.txt" \
-    --qemu "$qemu_bin" \
-    --commands "${commands:-help
+driver_args=(--esp "$esp" --disk "$disk"
+    --ovmf-code "$ovmf_dir/OVMF_CODE.fd" --ovmf-vars "$ovmf_dir/OVMF_VARS.fd"
+    --log "$log" --funcs-log "${log%.log}.driver.txt" --qemu "$qemu_bin")
+if [[ "$interactive" -eq 1 ]]; then
+    # No command list: the host's stdin IS the session (a person, or an
+    # operator feeding a pipe -- the log records which, see the driver).
+    driver_args+=(--interactive --timeout "$timeout_s")
+else
+    driver_args+=(--commands "${commands:-help
 ls
 cat hello.txt
 ps
-quit}" \
-    "${extra[@]}" \
-    --timeout "$timeout_s"
+quit}" --timeout "$timeout_s")
+fi
+
+python3 tools/qemu-serial-drive.py "${driver_args[@]}" "${extra[@]}"
 rc=$?
 echo "[run] driver exit=$rc log=$log"
 exit "$rc"
