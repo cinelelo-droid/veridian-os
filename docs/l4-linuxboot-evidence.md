@@ -149,59 +149,79 @@ A real Linux boot therefore requires an accelerator that implements SVM+NRIPS
 3. this lane's `tools/run-linux-guest-tcg.sh --accel kvm --memory 1024` on such
    a host — same staging path, same stage census.
 
-## 5. Addendum — WHPX result: operational, but cannot carry this tree
+## 5. WHPX settled — the accelerator cannot execute any guest here
 
-WHPX starts (`Windows Hypervisor Platform accelerator is operational`) and then
-dies **inside OVMF, before VeridianOS executes a single instruction**:
+### Round 1 — every machine/CPU combination, full VeridianOS image
+
+Four variants, fresh writable VARS each, serial captured to a file:
+
+| variant | machine | CPU | serial bytes | result |
+|---|---|---|---|---|
+| `pc-max`  | `pc`  | `max,+nx,+xsave,+svm,+npt,+nrip-save` | 0 | firmware fault |
+| `q35-max` | `q35` | `max,+nx,+xsave,+svm,+npt,+nrip-save` | 0 | firmware fault |
+| `pc-host` | `pc`  | `host` | 0 | firmware fault |
+| `q35-host`| `q35` | `host` | 0 | firmware fault |
+
+All four are identical:
 
 ```
-$ MEM=1024 target/l4-linuxboot/run-tcg.sh whpx
-# driver: -accel whpx,kernel-irqchip=off -machine q35 -cpu max,+nx,+xsave,+svm,+npt,+nrip-save
-
-qemu-whpx.stdout:
 Windows Hypervisor Platform accelerator is operational
 qemu-system-x86_64.exe: WHPX: Failed to emulate MMIO access with EmulatorReturnStatus: 2
 qemu-system-x86_64.exe: WHPX: Failed to exec a virtual processor
-
-serial-whpx.log: 0 bytes
 ```
 
-The serial log is **empty**, which is itself the evidence: the failure is in the
-firmware, so there is no `[SVM]` probe line and **nested SVM/NRIPS under WHPX is
-not measured**. What *is* measured is that WHPX cannot get this tree as far as
-`[BOOT]`.
+So machine type and CPU model are **not** the variable — which removes the last
+doubt left by §5's original "next step".
 
-This matches the caveat already in `tools/run-qemu.ps1` ("WHPX choca
-frequentemente com o OVMF") and the `-WhpxBaseCpu` fallback the phase doc
-mentions.
+### Round 2 — is it OVMF, or WHPX itself? (the localising test)
 
-### Reproducible next step to settle WHPX nested-SVM
-
-Two variables were not varied in this run: the machine type (q35/ICH9) and the
-firmware pair (QEMU-bundled `edk2-*-.fd`). Retry with:
+The same checked-in `bzImage` + `initramfs.cpio` booted **directly** with
+`-kernel`/`-initrd`, so no firmware is involved at all:
 
 ```
-qemu-system-x86_64 -accel whpx,kernel-irqchip=off -machine pc \
-  -cpu max,+svm,+npt,+nrip-save -m 1024 -smp 1 -display none \
-  -serial file:whpx.log \
-  -drive if=pflash,format=raw,readonly=on,file=<OVMF_CODE.fd> \
-  -drive if=pflash,format=raw,file=<fresh OVMF_VARS.fd> \
-  -drive format=raw,file=fat:rw:target/l4-linuxboot/esp
-grep -E '\[SVM\] CPUID 0x8000000A' whpx.log
+APP="console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr panic=1 nosmp"
+
+$ qemu-system-x86_64 -accel whpx -machine q35 -cpu max -m 512 -smp 1 -display none     -serial file:whpx-linux-kernel.log     -kernel target/linux-guest/bzImage -initrd target/linux-guest/initramfs.cpio -append "$APP"
+  rc=124  size=0
+  WHPX: setting APIC emulation mode in the hypervisor
+  Windows Hypervisor Platform accelerator is operational
+  whpx: injection failed, MSI (0, 0) delivery: 0, dest_mode: 0, trigger mode: 0, vector: 0, lost (c0350005)
+  qemu-system-x86_64.exe: WHPX: Unexpected VP exit code 4
+
+$ # control: identical invocation, -accel tcg -cpu qemu64,+svm,+npt
+  rc=124  size=21051
+  [    0.000000] Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64)
+                (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014,
+                 GNU ld (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC
 ```
 
-If the line reads `nrips=true`, WHPX exposes nested SVM and the carrier can be
-retried under `--accel whpx`; if the firmware failure persists on `-machine pc`
-too, WHPX is not a usable carrier on this host.
+The control proves the payload, the cmdline and the serial plumbing are sound:
+TCG produces **21 051 bytes** and reaches `Linux version 6.6.14-0-virt`. The
+same invocation under WHPX produces **0 bytes** and `Unexpected VP exit code 4`.
 
----
+**Conclusion: it is WHPX, not OVMF.** On this host the Windows Hypervisor
+Platform cannot execute a virtual processor to the point of guest output, with
+or without firmware, on either machine type or CPU model.
+
+### What this means for the nested-SVM question
+
+No in-guest `[SVM] CPUID 0x8000000A` line is obtainable under WHPX here, because
+no guest output is obtainable at all. Nested SVM/NRIPS exposure therefore stays
+**formally unmeasured — and moot**: an accelerator that cannot run a guest
+cannot run a *nested* guest either. The question is closed for this host, not
+deferred.
+
+Note the failure mode differs from TCG's. TCG executes the guest correctly and
+merely lacks the SVM/VMX implementation; WHPX fails at virtual-processor
+dispatch (`Unexpected VP exit code 4`, plus an MSI injection failure that the
+QEMU warning `c0350005` reports as `lost`).
 
 ## 6. Bottom line for this host
 
 | accelerator | present | can enter a nested guest? |
 |---|---|---|
 | TCG | yes | **no** — QEMU masks SVM `nrip-save` and VMX `vmx`; kernel reads `nrips=false` |
-| WHPX | yes | **not demonstrated** — dies in OVMF (`MMIO access`, status 2) before `[BOOT]` |
+| WHPX | yes | **no** — cannot execute any guest here: `Unexpected VP exit code 4`, 0 serial bytes, with or without firmware (§5) |
 | KVM | **no** — QEMU's Windows build has no KVM, no `/dev/kvm` | n/a |
 | HAXM | no | n/a |
 
