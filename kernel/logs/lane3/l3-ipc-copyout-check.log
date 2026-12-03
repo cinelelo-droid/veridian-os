@@ -1,0 +1,37 @@
+=== cargo check -p ipc_copyout --target x86_64-unknown-none ===
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\crates\microtensor-core\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\roottask\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\provider_svc\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\roottask_exit\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\ipc_timeout\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\ipc_copyout\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\vmm_smoke\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\tcg_driver\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\crates\e1000-claim-stub\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\Cargo.toml
+   Compiling compiler_builtins v0.1.160 (C:\Users\leo1l\.rustup\toolchains\nightly-2026-09-02-x86_64-pc-windows-msvc\lib\rustlib\src\rust\library\compiler-builtins\compiler-builtins)
+   Compiling core v0.0.0 (C:\Users\leo1l\.rustup\toolchains\nightly-2026-09-02-x86_64-pc-windows-msvc\lib\rustlib\src\rust\library\core)
+   Compiling alloc v0.0.0 (C:\Users\leo1l\.rustup\toolchains\nightly-2026-09-02-x86_64-pc-windows-msvc\lib\rustlib\src\rust\library\alloc)
+    Checking ipc_copyout v0.1.0 (C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\ipc_copyout)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 15.67s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (C:\Users\leo1l\.rustup\toolchains\nightly-2026-09-02-x86_64-pc-windows-msvc\lib\rustlib\src\rust\library\core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+=== rc=0 ===
+ALL-DONE
