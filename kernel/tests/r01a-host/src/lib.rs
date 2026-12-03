@@ -32082,6 +32082,13 @@ pub mod r_w25_intx_latemask_records;
 /* Re-aim (w25-audit-guestctl): this lane's END decl */
 pub mod r_w25_audit_guestctl;
 
+/// bootcheck Phase 7 Part 4 (IoMem & MMIO Guarding), third negative leg:
+/// the unowned declared-window retype. Pins the §1.3 ownership gate on
+/// `retype_into_slot` as fail-closed whenever it cannot prove ownership —
+/// the baseline minted a cap here (`[init] ERROR: unowned declared-window
+/// retype minted a cap!`).
+pub mod r_bootcheck_iomem_gate;
+
 // e2e-platform -- functional-development lane making the
 // boot->usable-session path robust and reproducible for a PERSON
 // (interactive serial, line discipline, typed diagnostics, epoch
