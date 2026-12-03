@@ -22,7 +22,7 @@ verbatim as theirs.
 | 2 | VMX `exit_reason` → typed `VmExit` (frozen contract parity, never executed) | **EXISTS** | `kernel/src/vm.rs:3399` `vmx_exit_reason_to_vmexit`; reason consts `:3286`–`:3326` |
 | 3 | typed `VmExit` → `SYS_VCPU_RUN` return triple (`kind`, `a`, `b`) | **EXISTS** | `kernel/src/vm.rs:569` `VmExit::encode`; e.g. `:572` `Halt => (VCPU_RUN_EXIT_HALT, 0, 0)` |
 | 4 | Closed Ring-3 exit-class space (17 codes) | **EXISTS** | `shared/src/syscall_abi.rs:1153`–`:1167`, `:1172` (`VCPU_RUN_EXIT_KICK` = 16); kernel twin `kernel/src/syscall/abi.rs:737`+ |
-| 5 | **Typed decode of the Ring-3 exit class into a named host duty** (one function, refusal for out-of-space codes) | **PARTIAL** | the class is consumed by hand-rolled arms — `vmm_smoke/src/linux_leg.rs:24036` (`HALT \| PAUSE`), `vmm_smoke/src/main.rs:222` `describe_exit` (string table only, `_ =>` catch-all). There is no single typed decoder/host-duty table; the "what the host owes at each exit" knowledge is spread across ~34 k lines of `linux_leg.rs`. |
+| 5 | **Typed decode of the Ring-3 exit class into a named host duty** (one function, refusal for out-of-space codes) | **EXISTS (decoder) — inline arms NOT rewired** | `shared/src/run_exit_duty.rs` (`decode` total over `u64`, 16 classes, explicit `Refusal::OutOfSpace`); pinned against the live inline logic in `kernel/tests/r01a-host/src/r_l5_exit_duty.rs` (arm set parsed from `vmm_smoke/src/linux_leg.rs`'s `match exit {`, labels from `vmm_smoke/src/main.rs:222`). The ~7 900-line inline `match` and `describe_exit` remain authoritative until a later task replaces them; three classes (`DEBUG`, `UNKNOWN`, `NESTED_PAGING_FAILURE`) are reachable there only through the `_ =>` arm (`linux_leg.rs:25608`) and are named `Unhandled` by the decoder. |
 
 ### 1.2 Doorbell (host → guest vCPU)
 
@@ -50,7 +50,7 @@ verbatim as theirs.
 | 15 | INV-SYM as a ratified requirement | **EXISTS (normative)** | `kernel/docs/ARCH-DECISION-2.md:14`; restated for the LDD `kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md:53` (R-LDD-2) |
 | 16 | Same spawn/claim/DDENV/service-band path for every driver domain | **EXISTS** | `init/src/loader.rs:4099` `spawn_driver_domain`; `DOMAIN_SERVICE_*` band `shared/src/slot_layout.rs:108` |
 | 17 | Per-function conformance suite (**F-CONF**) for the D3 `blk` function | **EXISTS (H/T)** | `conformance/blk/` (BLK-CONF v1/v2/v3), pinned verdicts `conformance/blk/expected/{loopback-host,native-tcg}.txt` |
-| 18 | **Generic provider-parity checker** (any function, native vs LDD, verdict diff) | **MISSING** | only the hand-written `blk` suite exists; no registry-published-provider parity harness, and nothing at all for the VB1 function families |
+| 18 | **Generic provider-parity checker** (any function, two providers, verdict diff) | **EXISTS (H)** | `conformance/parity/` (`table::parse` fail-closed + `compare::compare`, timing rows exempt-and-counted, different suites refused, argument-order blind). Observed on this tree: `IDENTICAL cases=28 excluded=0` for the two shipped BLK-CONF legs (`conformance/blk/expected/loopback-host.txt` vs `native-tcg.txt`). No `F-CONF` suite exists yet for any other function, so the checker has one function to compare today. |
 | 19 | VB1 wire, host side (accepter + codec + connector double) | **EXISTS (H)** | `shared/src/vbridge_contract.rs` (frozen, `decode_header:194`, `op_known:237`, `op_min_payload:252`, `validate_frame:276`, `negotiate_version:295`); `vmm_smoke/src/vb1/{codec.rs:33,session.rs:176,connector.rs,pipe.rs}`; host pins `kernel/tests/r01a-host/src/r31_5.rs` |
 | 20 | VB1 wire, **guest side** — the `vbridge` daemon binary | **MISSING** | no crate, no source, no initramfs member anywhere in the tree (`grep -rn vbridge` yields only host-side code, docs and pins). AD3 R-LDD-3 requires it: "the only project-authored code inside the guest". Carried in the Phase-42 close-out's 31 named carries |
 | 21 | `virtio-vsock` transport the wire binds to | **EXISTS (device model, T)** | `vmm_smoke/src/virtio/vsock.rs` (1865 lines), host pins `r31_4`; the AF_VSOCK **binding** itself is K-parked |
@@ -64,6 +64,12 @@ verbatim as theirs.
 | 24 | Wire version window that could carry such a family | **CLOSED at `[1,1]`** | `shared/src/vbridge_contract.rs:36`–`:37`; growth only by negotiated successor version (§8 of `kernel/docs/VBRIDGE-CONTRACT.md`) |
 | 25 | EN-03 obligations binding the family (typed errors, no silent success, no raw pointers, bounded everything) | **EXISTS as obligation** | `kernel/docs/VBRIDGE-CONTRACT.md` §7; the candidate module (§2 below) implements them for the new family |
 | 26 | `/init`-only guest payload; app execution inside the guest | **guest-gated** | `docs/phase-11_5-linux-guest-payload.md` (payload contract), `tools/linux-guest/` (pack scripts); no `fork`/`execve`/`waitpid` surface exists in the tree |
+
+The proposal that would carry the family is **ADR-0016 (UNRATIFIED)**,
+`kernel/docs/ADR-0016-VBRIDGE-V2-PROC-FAMILY.md` — the architect's
+ruling is to keep it a branch artifact until that ADR is decided. Row
+23's status is therefore the *served* status, not a claim that the
+family is undesigned.
 
 ## 2. What this lane added
 
@@ -95,22 +101,52 @@ byte-identical (`VB_VERSION_MAX` still 1 — pinned).
 
 Everything above is `no_std`, allocation-free and `unsafe`-free.
 
+### 2.1 The typed exit → host-duty decoder (architect task b)
+
+`shared/src/run_exit_duty.rs` — a total decoder over the closed
+`VCPU_RUN_EXIT_*` space: sixteen classes → `HostDuty`
+(`EmulatePort`, `EmulateMsr`, `AnswerCpuid`, `ResolveGuestAccess`,
+`ResumeParked`, `ResumeWakeup`, `Terminate(GuestShutdown|GuestFault)`),
+three of them → `Unhandled(Debug|KernelUnknown|NestedPagingFailure)`,
+and **everything else → `Refusal::OutOfSpace { raw }`** (no catch-all
+that classifies an unknown code as "fine"). The equivalence to today's
+behaviour is pinned from the source, not copied: the arm set is parsed
+out of `linux_leg.rs`'s `match exit {` and the labels out of
+`main.rs`'s `describe_exit`, and both must agree with the decoder. No
+inline arm was modified.
+
+### 2.2 The INV-SYM provider-parity checker (architect task c)
+
+`conformance/parity/` — R-LDD-7 step 2 made mechanical: parse two
+`F-CONF` verdict tables (fail-closed, with the transcript framing
+`native-tcg.txt` actually has), require the same suite, and decide
+parity on the per-case verdict class with `timing-` rows exempt *and
+counted*. It is argument-order blind, so it cannot privilege a
+"reference" provider; a divergence is reported per case and per
+direction.
+
 ## 3. Evidence
 
-- **H (host)**: `shared/src/ldd_app_contract.rs` unit tests 10/10 and
-  the `vbridge_contract` unit tests 3/3 pass; 17 pins in
-  `kernel/tests/r01a-host/src/r_l5_bridge.rs` exercise the same
-  production code through the harness, including driving the **real**
-  v1 accepter to refuse a `PROC` export with `VB_ERR_UNKNOWN_OP` while
-  accepting `BLK` on the same session. Raw output:
+- **H (host)**: `shared/src/ldd_app_contract.rs` 10/10 and
+  `shared/src/run_exit_duty.rs` 5/5 unit tests, plus the untouched
+  `vbridge_contract` 3/3 — 18 in a throwaway crate that mounts the real
+  files (`kernel/logs/l5-probe.sh`); **25 host pins** (`r_l5_bridge` 17 +
+  `r_l5_exit_duty` 8) through the canonical harness run; **18 tests** in
+  `conformance/parity`, a host-native crate. Raw output:
   `kernel/logs/l5-bridge/pins.txt`.
+- **INV-SYM, observed**: the two shipped BLK-CONF provider legs compare
+  `IDENTICAL cases=28 excluded=0` on this tree.
 - The `r01a-host` suite is Linux-only on this baseline: three
   pre-existing pin modules use `std::os::unix`
   (`r42_3.rs:30`, `r_e2e_shell_lifecycle.rs:232`) and seven use a
   compile-time `env!("R01A_HOST_REPO_ROOT")`
-  (`r_rev_w25_fix_acpi_firmware.rs:34`), so the runs above were made in
-  WSL with that variable set. On Windows the hit is an environment
-  error, not a pin violation.
+  (`r_rev_w25_fix_acpi_firmware.rs:34`). On Windows those are
+  environment errors, not pin violations. The canonical recipe is
+  `kernel/logs/l5-run-r01a-host.sh`; from Windows Git Bash:
+
+  ```text
+  MSYS_NO_PATHCONV=1 wsl -d Ubuntu --       bash <repo>/kernel/logs/l5-run-r01a-host.sh --lib r_l5_
+  ```
 - **Not booted.** No QEMU run, no guest, no TCG/K/HW evidence in this
   lane. Nothing here claims any.
 

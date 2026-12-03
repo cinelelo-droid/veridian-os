@@ -22,6 +22,7 @@ pub mod ldd_app_contract;
 pub mod pm_pack;
 pub mod r05_vm_policy;
 pub mod r06_iommu_policy;
+pub mod run_exit_duty;
 pub mod sched_gate;
 pub mod slot_layout;
 pub mod spawn_contract;

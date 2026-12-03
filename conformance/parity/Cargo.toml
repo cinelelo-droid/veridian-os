@@ -1,0 +1,15 @@
+[package]
+name = "inv-sym-parity"
+version = "0.1.0"
+edition = "2024"
+description = "Generic provider-parity checker for ARCH-DECISION-3 R-LDD-7 (INV-SYM)"
+publish = false
+
+# Standalone like `conformance/blk`: this crate must not join the root
+# workspace (build-std would leak into it) and must build anywhere —
+# zero dependencies, std only, no target-specific code.
+[workspace]
+
+[[bin]]
+name = "parity"
+path = "src/bin/parity.rs"
