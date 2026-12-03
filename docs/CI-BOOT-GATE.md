@@ -134,9 +134,11 @@ makes no claim about the OS.
 
 ## Validated so far (and what that does and does not prove)
 
-**Mode validated: `-Mode Assert`, offline.** This proves the assertion engine —
+Two levels were exercised, and they prove different things.
+
+**Level 1 -- `-Mode Assert`, offline.** This proves the assertion engine:
 marker extraction, ordering, anchored matching, forbidden scan, exit-code
-contract. It does **not** prove a boot; only `-Mode Boot` can do that.
+contract. It does **not** prove a boot.
 
 `tools/test-ci-boot-smoke.ps1` runs five cases and requires the exact code:
 
@@ -153,6 +155,52 @@ synthetic transcripts**, labelled as such in the file: every line form is taken
 verbatim from `docs/QUICKSTART.md`'s table and the bash marker arrays. They
 exist to test the gate. They are not boot evidence, and nothing in this
 directory should ever be cited as such.
+
+**Level 2 -- `-Mode Boot`, live.** Three real QEMU TCG boots of the image
+built from `alpha/l9-ci` @ `284a637ee` (image hash
+`08feded1dcbed714292c69b491f060905af398f59977c66b11f188e7647605b1`, 149 902
+bytes of serial). All three exited `2` (BOOT-FAIL). What they established:
+
+| phase | run `180906` | run `182808` | run `183743` |
+|---|---|---|---|
+| P1 boot | OK 3/3 | OK 3/3 | OK 3/3 |
+| P2 service domains alive | OK 3/3 | OK 3/3 | OK 3/3 |
+| P3 shell prompt | **FAIL** (`veridian> ` absent) | OK 2/2 | OK 2/2 |
+| P4 one command executed | FAIL 0/13 | FAIL 0/13 | **OK 13/13** |
+| P0 forbidden line | FAIL | FAIL | FAIL |
+
+The gate drove the shell end-to-end in `183743`: `ls` namespace headers on
+their own lines (`vfs:` `tmpfs:`), the pm-door `ps` header plus all seven live
+seed rows, `spawned bye pid=… state=live` with its pid-bound
+`wait pid=… exited code=7`, and the typed `run nosuchprobe: no-such-program`
+refusal. Before this gate existed, none of that was checkable on this host.
+
+One real regression is the single reason every run fails:
+
+```
+line 2226: [REG] reply-failure tolerated: FAIL
+line 2224: [REG] diag probe=1 start=0 timed_out=0 spins=2000001 post=1
+```
+
+`SMOKE_PRESENCE` expects `[REG] reply-failure tolerated: PASS`, and `FAIL` is a
+forbidden token in both gates -- so this is a genuine registry defect on the
+tree, not a harness artefact. It is also why `[registry] Returning error
+status! Words: UNKNOWN` recurs. That is a finding for the registry lane; this
+lane's gate is the thing that surfaced it.
+
+**Two honest caveats.**
+
+1. Run `180906` missed the prompt where the two later runs caught it. That is
+   TCG timing, not a gate change -- P3 is a live-prompt assertion and the
+   prompt arrives on a domain schedule. It is recorded here rather than
+   smoothed over: P3 has been observed both ways.
+2. The forbidden scan originally aborted the boot loop on the first hit, which
+   is why run `182808` shows P4 as 0/13: the loop stopped before the probes
+   could answer. The gate now records the forbidden line, keeps collecting for
+   `-ProbeTimeoutSec` so the command legs still report, and only then judges.
+   The verdict is unchanged (a forbidden line always fails); what changed is
+   that run `183743` could show P4 at 13/13 and isolate the failure to exactly
+   one line.
 
 ## Image reproducibility
 
@@ -185,6 +233,15 @@ directory should ever be cited as such.
 So the honest claim the gate can make is: *"identical inputs → identical image
 hash, and where it is not, the gate says which artifact moved."* It prints the
 diff (`repro_diff=<artifact> : <a> != <b>`) instead of a bare pass/fail.
+
+**Measured here.** `-Mode Reproducibility -SkipBuild` assembled the image twice
+and both assemblies produced
+`08feded1dcbed714292c69b491f060905af398f59977c66b11f188e7647605b1` -- and the
+same hash as the earlier separate build in run `180906`, so the property holds
+across separate gate invocations, not just within one. That is expected for
+`-SkipBuild` (identical inputs). It does **not** establish that two independent
+clean release builds from scratch agree; `d1.img` in particular is only
+reported, never asserted.
 
 ## Honest boundaries
 
