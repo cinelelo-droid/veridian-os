@@ -23,7 +23,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::source_pins::{anchor_path, read_anchor};
+    use crate::source_pins::{anchor_path, assert_exec_bit, read_anchor};
     use crate::successor_admits;
 
     const WORKFLOW: &str = ".github/workflows/tcg-smoke.yml";
@@ -107,15 +107,7 @@ mod tests {
         for needle in ["-accel tcg", "EXIT_BOOT_FAIL=2", "EXIT_HARNESS_FAIL=3"] {
             assert!(script.contains(needle), "script lost {needle:?}");
         }
-        let meta = std::fs::metadata(anchor_path(SCRIPT)).expect("script must exist");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert!(
-                meta.permissions().mode() & 0o111 != 0,
-                "check-boot-smoke.sh must be executable for the workflow to invoke it"
-            );
-        }
+        assert_exec_bit(&anchor_path(SCRIPT), "check-boot-smoke.sh");
     }
 
     /// Doc + ledger + END admission per lane convention.

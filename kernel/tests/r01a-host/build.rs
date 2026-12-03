@@ -15,10 +15,18 @@ fn main() {
     let probe = root.join("kernel/src/sched/scheduler.rs");
     if probe.is_file() {
         let canon = root.canonicalize().expect("canonicalize repo root");
+        // Windows: canonicalize() yields a verbatim `\\?\C:\...` path;
+        // source_pins::repo_root normalizes that away (and re-normalizes
+        // the runtime override and the default the same way), so the
+        // harness always compares plain paths.
+        let mut stamped = canon.display().to_string();
+        if let Some(rest) = stamped.strip_prefix(r"\\?\") {
+            stamped = rest.to_string();
+        }
         // Stamped root — cargo re-exports rustc-env vars into the test
         // process env, so this MUST use a different name than the
         // runtime override or it would shadow it under `cargo test`.
-        println!("cargo:rustc-env=R01A_HOST_STAMPED_ROOT={}", canon.display());
+        println!("cargo:rustc-env=R01A_HOST_STAMPED_ROOT={stamped}");
     } else {
         println!(
             "cargo::warning=r01a-host built outside the real checkout: \

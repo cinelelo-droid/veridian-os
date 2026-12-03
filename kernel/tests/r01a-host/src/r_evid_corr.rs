@@ -89,7 +89,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::source_pins::{read_anchor, repo_root};
+    use crate::source_pins::{assert_exec_bit, read_anchor, repo_root};
 
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/a-evid-corr.cmd.txt";
@@ -235,12 +235,7 @@ mod tests {
                 src.contains("mktemp") && src.contains("expect_fail") && src.contains("expect_ok"),
                 "{name} lacks the fixture model"
             );
-            let mode = std::fs::metadata(&p).unwrap().permissions();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                assert!(mode.mode() & 0o111 != 0, "{name} not executable");
-            }
+            assert_exec_bit(&p, name);
         }
         for v in ["verify-r02bi3af0e-log.sh", "verify-r02bi3af0w-log.sh"] {
             let src = std::fs::read_to_string(tools.join(v)).unwrap();

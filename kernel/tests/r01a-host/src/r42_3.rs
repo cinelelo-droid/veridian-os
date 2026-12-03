@@ -12,7 +12,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::source_pins::{anchor_path, read_anchor};
+    use crate::source_pins::{anchor_path, assert_exec_bit, read_anchor};
 
     const SCRIPT: &str = "tools/release.sh";
     const DOC: &str = "docs/ring0/RELEASE-1.0.md";
@@ -25,13 +25,7 @@ mod tests {
 
     #[test]
     fn release_script_exists_and_is_executable() {
-        let meta = std::fs::metadata(anchor_path(SCRIPT))
-            .expect("tools/release.sh is absent");
-        use std::os::unix::fs::PermissionsExt;
-        assert!(
-            meta.permissions().mode() & 0o111 != 0,
-            "tools/release.sh is not executable"
-        );
+        assert_exec_bit(&anchor_path(SCRIPT), "tools/release.sh");
     }
 
     #[test]

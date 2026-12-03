@@ -46,7 +46,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::source_pins::{anchor_path, read_anchor};
+    use crate::source_pins::{anchor_path, assert_exec_bit, read_anchor};
     use crate::successor_admits;
 
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_e2e_shell_lifecycle.rs";
@@ -228,12 +228,7 @@ mod tests {
         ] {
             assert!(script.contains(leg), "script missing leg literal {leg}");
         }
-        let meta = std::fs::metadata(anchor_path(SCRIPT)).expect("script meta");
-        use std::os::unix::fs::PermissionsExt;
-        assert!(
-            meta.permissions().mode() & 0o111 != 0,
-            "script not executable"
-        );
+        assert_exec_bit(&anchor_path(SCRIPT), "e2e-shell-lifecycle runner");
     }
 
     #[test]

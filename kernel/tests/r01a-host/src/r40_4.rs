@@ -9,7 +9,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::source_pins::{anchor_path, read_anchor};
+    use crate::source_pins::{anchor_path, assert_exec_bit, read_anchor};
 
     const MANIFEST: &str = "conformance/abi-freeze-1.0.manifest.txt";
     const EXTRACTOR: &str = "tools/freeze_manifest.py";
@@ -85,15 +85,7 @@ mod tests {
                 && script.contains("amendment"),
             "check-abi-freeze.sh must re-derive the manifest and gate on the amendment marker"
         );
-        let meta = std::fs::metadata(anchor_path(CHECK_SH)).expect("check script must exist");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert!(
-                meta.permissions().mode() & 0o111 != 0,
-                "check-abi-freeze.sh must be executable"
-            );
-        }
+        assert_exec_bit(&anchor_path(CHECK_SH), "check-abi-freeze.sh");
         let workflow = read_anchor(WORKFLOW);
         assert!(
             workflow.contains("tools/check-abi-freeze.sh")
