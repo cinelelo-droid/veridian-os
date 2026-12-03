@@ -135,7 +135,9 @@ with NPT**, checked at `kernel/src/vm.rs:3596-3599`. On this host:
 
 - **TCG cannot supply it.** QEMU masks the bit and the kernel reads
   `nrips=false`. This is a QEMU-emulation limit, not a VeridianOS defect.
-- **WHPX status: see the addendum below.**
+- **WHPX cannot carry this tree at all** — it dies inside OVMF before
+  VeridianOS runs (`WHPX: Failed to emulate MMIO access ... status: 2`,
+  empty serial). See §5.
 
 A real Linux boot therefore requires an accelerator that implements SVM+NRIPS
 (or VMX+EPT) for a *nested* guest. The reproducible unblock is any of:
@@ -147,9 +149,62 @@ A real Linux boot therefore requires an accelerator that implements SVM+NRIPS
 3. this lane's `tools/run-linux-guest-tcg.sh --accel kvm --memory 1024` on such
    a host — same staging path, same stage census.
 
-## 5. Addendum — WHPX nested-SVM result
+## 5. Addendum — WHPX result: operational, but cannot carry this tree
 
-Recorded at the end of this run; see the final report for the verdict. The probe
-used is identical (`[SVM] CPUID 0x8000000A decoded: ... nrips=`) so the WHPX
-answer is measured in-guest by the same code path as TCG, not inferred from
-QEMU's feature model.
+WHPX starts (`Windows Hypervisor Platform accelerator is operational`) and then
+dies **inside OVMF, before VeridianOS executes a single instruction**:
+
+```
+$ MEM=1024 target/l4-linuxboot/run-tcg.sh whpx
+# driver: -accel whpx,kernel-irqchip=off -machine q35 -cpu max,+nx,+xsave,+svm,+npt,+nrip-save
+
+qemu-whpx.stdout:
+Windows Hypervisor Platform accelerator is operational
+qemu-system-x86_64.exe: WHPX: Failed to emulate MMIO access with EmulatorReturnStatus: 2
+qemu-system-x86_64.exe: WHPX: Failed to exec a virtual processor
+
+serial-whpx.log: 0 bytes
+```
+
+The serial log is **empty**, which is itself the evidence: the failure is in the
+firmware, so there is no `[SVM]` probe line and **nested SVM/NRIPS under WHPX is
+not measured**. What *is* measured is that WHPX cannot get this tree as far as
+`[BOOT]`.
+
+This matches the caveat already in `tools/run-qemu.ps1` ("WHPX choca
+frequentemente com o OVMF") and the `-WhpxBaseCpu` fallback the phase doc
+mentions.
+
+### Reproducible next step to settle WHPX nested-SVM
+
+Two variables were not varied in this run: the machine type (q35/ICH9) and the
+firmware pair (QEMU-bundled `edk2-*-.fd`). Retry with:
+
+```
+qemu-system-x86_64 -accel whpx,kernel-irqchip=off -machine pc \
+  -cpu max,+svm,+npt,+nrip-save -m 1024 -smp 1 -display none \
+  -serial file:whpx.log \
+  -drive if=pflash,format=raw,readonly=on,file=<OVMF_CODE.fd> \
+  -drive if=pflash,format=raw,file=<fresh OVMF_VARS.fd> \
+  -drive format=raw,file=fat:rw:target/l4-linuxboot/esp
+grep -E '\[SVM\] CPUID 0x8000000A' whpx.log
+```
+
+If the line reads `nrips=true`, WHPX exposes nested SVM and the carrier can be
+retried under `--accel whpx`; if the firmware failure persists on `-machine pc`
+too, WHPX is not a usable carrier on this host.
+
+---
+
+## 6. Bottom line for this host
+
+| accelerator | present | can enter a nested guest? |
+|---|---|---|
+| TCG | yes | **no** — QEMU masks SVM `nrip-save` and VMX `vmx`; kernel reads `nrips=false` |
+| WHPX | yes | **not demonstrated** — dies in OVMF (`MMIO access`, status 2) before `[BOOT]` |
+| KVM | **no** — QEMU's Windows build has no KVM, no `/dev/kvm` | n/a |
+| HAXM | no | n/a |
+
+**No accelerator available on this host can enter the Linux guest.** The
+furthest stage reachable here is a fully staged guest that the `nrips` gate
+refuses (`w4 vcpu_run FAILED rc=0xfffffffffffffffc`), which is what §2 records.
