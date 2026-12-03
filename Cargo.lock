@@ -668,12 +668,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "virtio-blk-core"
+version = "0.1.0"
+dependencies = [
+ "veridian-shared",
+]
+
+[[package]]
 name = "virtio-blk-driver"
 version = "0.1.0"
 dependencies = [
  "libveridian",
  "veridian-shared",
  "veridian-vfs-proto",
+ "virtio-blk-core",
 ]
 
 [[package]]
