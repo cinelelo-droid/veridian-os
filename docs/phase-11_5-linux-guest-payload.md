@@ -1,5 +1,63 @@
 # Phase 11.5 Linux Guest Payload Contract
 
+> ## Correction (LANE-4, 2026-12, measured on the alpha/integration tree)
+>
+> **Everything from "Build And Run" to "Limits For This Phase" below describes
+> a kernel-owned Linux launch path that is not in this tree.** Verified absent
+> in this checkout:
+>
+> | the doc tells you to use | measured state |
+> |---|---|
+> | feature `hypervisor-linux-smoke` | absent from `kernel/Cargo.toml` |
+> | feature `linux-guest-embedded-payload` | absent from `kernel/Cargo.toml` |
+> | `run-qemu.ps1 -LinuxGuestSmoke` | absent from `tools/run-qemu.ps1` |
+> | `run-qemu.ps1 -LinuxGuestDebug` | absent from `tools/run-qemu.ps1` |
+> | `run-qemu.ps1 -LinuxGuestEmbeddedPayload` | absent from `tools/run-qemu.ps1` |
+> | `run-qemu.ps1 -LinuxKernelPath` / `-LinuxInitramfsPath` | absent from `tools/run-qemu.ps1` |
+> | `launch_linux_guest_smoke`, `configure_vmcs_linux_guest_state`, `prepare_vmcb_linux_guest`, `run_svm_linux_guest` | 0 occurrences in `kernel/src` (the M7/R0.5 refactor moved the backend behind `SYS_VM_*`/`SYS_VCPU_*`/`SYS_GMEM_*` doors — the kernel no longer owns a Linux boot) |
+>
+> The kernel features that *do* exist are `hypervisor-common`,
+> `hypervisor-vmx`, `hypervisor-svm` and `hypervisor` (`kernel/Cargo.toml`).
+>
+> ### Where the Linux guest actually lives now
+>
+> The guest is owned by the **`vmm_smoke` driver domain** — a Ring-3 VMM, not
+> the kernel — per `vmm_smoke/BOOT-SPEC.md` and
+> `vmm_smoke/src/linux_leg.rs::run`. The kernel contributes only mechanism:
+> `SYS_VM_CREATE` → `SYS_GMEM_MAP*` → `SYS_VCPU_REGS`/`SYS_VCPU_SREGS` →
+> `SYS_VCPU_RUN`, with the VMRUN/vmlaunch owned by `svm.rs`/`vmx.rs`.
+>
+> Consequently the payload is **not** kernel-embedded. `bzImage` and
+> `initramfs.cpio` travel as **initramfs `tar` members** alongside
+> `vmm_smoke.elf`, and `init` stages them into a child-held window —
+> see `init/src/loader.rs:2453-2460` (`PayloadSkip::BzSetupSects` for the
+> bzImage, `PayloadSkip::None` for the initramfs). The kernel reads no
+> boot params and owns no command line.
+>
+> ### The two runtime gates that actually apply
+>
+> 1. **RAM.** The consumer plans against the grant band, not a fixed 128 MiB
+>    window; an oversized payload prints
+>    `[vmm_smoke] w4 plan: payload needs more RAM than the grant band carries`
+>    and returns (`linux_leg.rs`, the `plan_layout` refusal).
+> 2. **Hardware entry.** `SYS_VCPU_RUN` is refused unless the backend reports
+>    NP **and** NRIPS: `kernel/src/vm.rs:3598`
+>    (`if !caps.features.nrips { return Err(VmmError::MissingCapability("nrips")) }`).
+>    A refusal surfaces to the domain as `[vmm_smoke] w4 vcpu_run FAILED rc=`.
+>    This is the real Phase-11.5 boundary: **no accelerator that lacks an
+>    SVM NRIPS / VMX EPT implementation can enter the guest**, no matter how
+>    the payload is staged.
+>
+> ### Runners that exist in this tree
+>
+> | runner | host requirement |
+> |---|---|
+> | `tools/run-w3-linux-guest-r2.sh` | Linux + `/dev/kvm` (nested SVM/VMX) |
+> | `tools/run-qemu-linux-kvm.sh --linux-guest-carrier` | Linux + `/dev/kvm` |
+> | `tools/run-linux-guest-tcg.sh` | **any QEMU host** — TCG or WHPX; stages the carrier triple and reports the furthest observed stage |
+>
+> The historical command lines below are kept only as the Phase-11.5 record.
+
 Phase 11.5 links a prebuilt, minimal x86_64 Linux guest only when explicitly
 requested. The default VeridianOS boot, `hypervisor-smoke`, and
 `hypervisor-linux-smoke` without a payload remain unchanged: Linux smoke reports
