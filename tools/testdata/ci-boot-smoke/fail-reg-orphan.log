@@ -1,0 +1,55 @@
+[BOOT] VeridianOS Bootloader v0.1.0                    (fixture: shape-faithful, not a boot)
+[BOOT] loading EFI/veridian/kernel.bin
+[KERN] VeridianOS boot
+[KERN] phase-V transition: handing off to ring-3 init
+[PCI] probing ECAM at 0000:00:00.0
+[PCI] device bdf=0000:00:03.0 class=0x010000 virtio-blk
+[PCI] device bdf=0000:00:04.0 class=0x060000
+[init] Initramfs loaded successfully at ring 3!
+[init] D1 disk bound: vrd1fs superblock ok
+[init] Found and spawning 'registry.elf' (Naming Server)...
+[REG] up; endpoint 0x11 listening
+[loader] Spawning driver domain 'virtio_blk_driver.elf'...
+[VBLK] boot arg0=pci:0000:00:03.0
+[VBLK] virtqueue ready
+[loader] Spawning driver domain 'vfs_server.elf'...
+[D3] vfs server: mount ok
+[VFS] serving
+[loader] Spawning driver domain 'console.elf'...
+[CONSOLE] provider ready
+[CONSOLE] uart ioport enabled
+[CONSOLE] irq4 bound
+[CONSOLE] irq4 armed
+[uart] claimed by tid=7 ranges=[0x3F8,0x3FF]
+U3WIRE console provider accepting clients
+
+[REG] reply-failure tolerated: FAIL
+veridian> 
+ls
+vfs:
+  hello.txt
+  model.gguf
+  boot.log
+  firmware.bin
+  notes.txt
+tmpfs:
+veridian> 
+ps
+processes (pm door LIST):
+  pid 1 live init
+  pid 3 live registry
+  pid 4 live virtio_blk_driver
+  pid 5 live vfs_server
+  pid 6 live console
+  pid 7 live tmpfs
+  pid 8 live shell
+  pid 9 live bootcheck
+spawn bands used=0/4
+veridian> 
+run bye 7
+spawned bye pid=12 state=live
+wait pid=12 exited code=7
+veridian> 
+run nosuchprobe
+run nosuchprobe: no-such-program
+veridian> 

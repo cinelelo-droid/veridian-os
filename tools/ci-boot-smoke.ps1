@@ -92,6 +92,8 @@ param(
     [switch]$ShowCommand,
 
     [string]$RunRoot = '',
+    [string]$RepoRoot = '',
+    [string]$MarkerSource = '',
     [string]$Qemu = '',
     [string]$OvmfCode = '',
     [string]$OvmfVars = '',
@@ -115,8 +117,34 @@ $EXIT_BOOT_FAIL = 2
 $EXIT_HARNESS_FAIL = 3
 
 $ScriptDir = Split-Path -Parent $PSCommandPath
-$ProjectRoot = Split-Path -Parent $ScriptDir
-$MarkerSource = Join-Path $ProjectRoot 'tools/check-boot-smoke.sh'
+
+# -RepoRoot retargets every build, stage and marker read at ANOTHER
+# worktree: "boot my tree with your gate" is how a lane gets unblocked
+# without copying this harness into its branch. Default is the tree this
+# script lives in.
+if ($RepoRoot) {
+    if (-not (Test-Path -LiteralPath $RepoRoot)) {
+        Write-Host "[ci-boot-smoke] HARNESS-FAIL: -RepoRoot not found: $RepoRoot"
+        exit $EXIT_HARNESS_FAIL
+    }
+    $ProjectRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
+} else {
+    $ProjectRoot = Split-Path -Parent $ScriptDir
+}
+
+# The marker chain comes from the TARGET tree by default, so a lane is
+# judged against the expectations its own branch declares. When reviewing
+# somebody else's tree, pin -MarkerSource at a known-good spec so their
+# edit to check-boot-smoke.sh cannot weaken the review.
+$MarkerSource = if ($MarkerSource) {
+    if (-not (Test-Path -LiteralPath $MarkerSource)) {
+        Write-Host "[ci-boot-smoke] HARNESS-FAIL: -MarkerSource not found: $MarkerSource"
+        exit $EXIT_HARNESS_FAIL
+    }
+    (Resolve-Path -LiteralPath $MarkerSource).Path
+} else {
+    Join-Path $ProjectRoot 'tools/check-boot-smoke.sh'
+}
 
 # Shared-resource locks (12 vCPU / 16 GB over 9 lanes). Same protocol as
 # the shell lanes: mkdir is atomic, poll every 15 s, always release.
@@ -313,6 +341,50 @@ function Get-MarkerSpec([string]$path) {
 }
 
 # ---------------------------------------------------------------------
+# KNOWN-RED: defects this gate EXPECTS to observe on the current tree.
+#
+# A known-red entry CLASSIFIES a failure. It never tolerates one: the
+# verdict stays BOOT-FAIL and the exit code stays 2. The point is that a
+# reviewer can tell "tracked defect, still red" apart from "the harness or
+# the tree broke in a new way" -- a red you can triage beats a red you
+# have to re-diagnose every run.
+#
+# Matching is deliberately narrow. The forbidden line must match AND every
+# RequiresLines fragment must appear together on one line. A different
+# forbidden line, or the same line without its diagnostic companion, is
+# NOT known-red: it stays an unclassified failure. Retire an entry by
+# deleting it once the owning lane lands the fix -- do not widen it.
+# ---------------------------------------------------------------------
+$KnownRedTable = @(
+    @{
+        Id            = 'REG-REPLY-FAILURE'
+        Owner         = 'registry'
+        ForbiddenLine = '[REG] reply-failure tolerated: FAIL'
+        RequiresLines = @('[REG] diag probe=1 start=0 timed_out=0', 'spins=2000001', 'post=1')
+        Expected      = '[REG] reply-failure tolerated: PASS (SMOKE_PRESENCE)'
+        Observed      = '3/3 TCG boots; run 20261203-183743 serial.log line 2226 (diag line 2225)'
+        Why           = 'The registry reply-failure tolerance self-check reports FAIL, and registry lookups then answer "Returning error status! Words: UNKNOWN". Service registration still completes, so P1-P4 can all pass behind it.'
+        Added         = '2026-12-03'
+    }
+)
+
+function Find-KnownRed($lines, $hit) {
+    foreach ($kr in $KnownRedTable) {
+        if ($hit.Text.IndexOf($kr.ForbiddenLine, [StringComparison]::Ordinal) -lt 0) { continue }
+        $companion = $false
+        foreach ($l in $lines) {
+            $all = $true
+            foreach ($frag in $kr.RequiresLines) {
+                if ($l.IndexOf($frag, [StringComparison]::Ordinal) -lt 0) { $all = $false; break }
+            }
+            if ($all) { $companion = $true; break }
+        }
+        if ($companion) { return $kr }
+    }
+    return $null
+}
+
+# ---------------------------------------------------------------------
 # Assertion engine
 # ---------------------------------------------------------------------
 
@@ -456,9 +528,9 @@ function Invoke-Assertion([string]$logPath, $spec) {
     $prevLine = 0
     $firstFailure = $null
 
-    function Add-Check([string]$phase, [string]$id, [bool]$ok, [int]$line, [string]$detail) {
+    function Add-Check([string]$phase, [string]$id, [bool]$ok, [int]$line, [string]$detail, [string]$krTag = '') {
         [void]$checks.Add([pscustomobject]@{
-                Phase = $phase; Id = $id; Ok = $ok; Line = $line; Detail = $detail
+                Phase = $phase; Id = $id; Ok = $ok; Line = $line; Detail = $detail; KnownRed = $krTag
             })
         return $ok
     }
@@ -601,9 +673,19 @@ function Invoke-Assertion([string]$logPath, $spec) {
 
     # --- forbidden scan (both modes) --------------------------------
     $hit = Get-ForbiddenHit $lines $spec
+    $krEntry = $null
     if ($hit) {
-        [void](Add-Check 'P0-forbidden' "forbidden '$($hit.Pattern)'" $false $hit.Line $hit.Text.Trim())
-        if (-not $firstFailure) { $firstFailure = "forbidden line at $($hit.Line): $($hit.Text.Trim())" }
+        $krEntry = Find-KnownRed $lines $hit
+        $krId = ''
+        if ($krEntry) { $krId = $krEntry.Id }
+        [void](Add-Check 'P0-forbidden' "forbidden '$($hit.Pattern)'" $false $hit.Line $hit.Text.Trim() $krId)
+        if (-not $firstFailure) {
+            if ($krEntry) {
+                $firstFailure = "KNOWN-RED $($krEntry.Id) ($($krEntry.Owner), tracked defect, still failing) at line $($hit.Line): $($hit.Text.Trim())"
+            } else {
+                $firstFailure = "forbidden line at $($hit.Line): $($hit.Text.Trim())"
+            }
+        }
     } else {
         [void](Add-Check 'P0-forbidden' 'no forbidden line' $true 0 '')
     }
@@ -616,6 +698,7 @@ function Invoke-Assertion([string]$logPath, $spec) {
         Mode         = $modeName
         Checks       = $checks.ToArray()
         FirstFailure = $firstFailure
+        KnownRed     = $krEntry
         LogBytes     = $log.Bytes
         LogSha256    = $sha
         LogPath      = $logPath
@@ -642,6 +725,9 @@ function Write-AssertionReport($result, [string]$sidecar) {
         }
         $bad = @($set | Where-Object { -not $_.Ok })
         $state = if ($bad.Count -eq 0) { 'OK  ' } else { 'FAIL' }
+        if ($bad.Count -gt 0 -and @($bad | Where-Object { -not $_.KnownRed }).Count -eq 0) {
+            $state = 'KNOWN-RED'
+        }
         $extra = if ($bad.Count -eq 0) { '' } else { "  <- first gap: $($bad[0].Id) $(if ($bad[0].Detail) { '(' + $bad[0].Detail + ')' })" }
         Write-Host ("  [{0}] {1,-30} {2}/{3}{4}" -f $state, $titles[$ph], ($set.Count - $bad.Count), $set.Count, $extra)
     }
@@ -651,8 +737,20 @@ function Write-AssertionReport($result, [string]$sidecar) {
     foreach ($c in $result.Checks) {
         if (-not $c.Ok) {
             $where = if ($c.Line -gt 0) { "line $($c.Line)" } else { 'not on the wire' }
-            Write-Host ("  MISSING  {0,-8} {1}  [{2}] {3}" -f $c.Phase, $c.Id.Replace('|', ''), $where, $c.Detail)
+            $tag = if ($c.KnownRed) { 'KNOWN-RED' } else { 'MISSING  ' }
+            Write-Host ("  {0} {1,-8} {2}  [{3}] {4}" -f $tag, $c.Phase, $c.Id.Replace('|', ''), $where, $c.Detail)
         }
+    }
+
+    if ($result.KnownRed) {
+        $kr = $result.KnownRed
+        Write-Host ''
+        Write-Host '=== KNOWN-RED (tracked defect, still failing the run) ==='
+        Write-Host ("  {0}  owner: {1}  since {2}" -f $kr.Id, $kr.Owner, $kr.Added)
+        Write-Host ("    observed : {0}" -f $kr.Observed)
+        Write-Host ("    expected : {0}" -f $kr.Expected)
+        Write-Host ("    why      : {0}" -f $kr.Why)
+        Write-Host '    status   : NOT tolerated -- verdict stays BOOT-FAIL (exit 2).'
     }
 
     $side = @(
@@ -664,6 +762,9 @@ function Write-AssertionReport($result, [string]$sidecar) {
     foreach ($c in $result.Checks) {
         $key = if ($c.Ok) { 'marker_ok' } else { 'marker_missing' }
         $side += "$key=$($c.Phase)|$($c.Id.Replace('|',''))|line=$($c.Line)"
+    }
+    if ($result.KnownRed) {
+        $side += "known_red=$($result.KnownRed.Id)|owner=$($result.KnownRed.Owner)|tolerated=false"
     }
     if ($result.Verdict -eq 'PASS') {
         $side += 'VERDICT: PASS'
@@ -692,7 +793,7 @@ function Resolve-Python {
 }
 
 function Get-ManifestMembers([string]$python) {
-    $r = Invoke-Native $python @('tools/manifest.py', 'members')
+    $r = Invoke-Native $python @((Join-Path $ProjectRoot 'tools/manifest.py'), 'members')
     if ($r.Code -ne 0) { Exit-Harness ("tools/manifest.py members failed: " + ($r.Output -join ' ')) }
     $out = $r.Output
     $rows = New-Object System.Collections.ArrayList
@@ -737,11 +838,13 @@ function Invoke-Native([string]$exe, [string[]]$argv) {
 function Invoke-Cargo([string[]]$cargoArgs, [string]$rustFlags, [string]$buildLog) {
     $env:CARGO_TERM_COLOR = 'never'
     $old = $env:RUSTFLAGS
+    Push-Location $ProjectRoot
     try {
         if ($rustFlags) { $env:RUSTFLAGS = $rustFlags }
         $r = Invoke-Native 'cargo' $cargoArgs
     } finally {
         $env:RUSTFLAGS = $old
+        Pop-Location
     }
     $out = $r.Output
     $rc = $r.Code
@@ -855,7 +958,7 @@ function Stage-Image([string]$destDir, $members, [string]$objcopy, [string]$pyth
     }
 
     $disk = Join-Path $destDir 'd1.img'
-    $d1 = Invoke-Native $python @('tools/build_d1_disk.py', $disk)
+    $d1 = Invoke-Native $python @((Join-Path $ProjectRoot 'tools/build_d1_disk.py'), $disk)
     if ($d1.Code -ne 0) { Exit-Harness ("tools/build_d1_disk.py failed: " + ($d1.Output -join ' ')) }
 
     $inv = [ordered]@{}
@@ -1120,10 +1223,12 @@ function Invoke-Main {
         Pop-Location
     }
     Add-Content -LiteralPath $Script:Sidecar -Value "FLAGS: skip_build=$SkipBuild assistant=$WithAssistant memory=${Memory}M timeout=${TimeoutSec}s probe_timeout=${ProbeTimeoutSec}s"
-    Add-Content -LiteralPath $Script:Sidecar -Value "MARKER_SOURCE: tools/check-boot-smoke.sh"
+    Add-Content -LiteralPath $Script:Sidecar -Value "REPO_ROOT: $ProjectRoot"
+    Add-Content -LiteralPath $Script:Sidecar -Value "MARKER_SOURCE: $MarkerSource"
 
     $spec = Get-MarkerSpec $MarkerSource
-    Say "marker chain source: tools/check-boot-smoke.sh (spine=$($spec.Spine.Count) ext=$($spec.SpineExt.Count) pm=$($spec.PmChain.Count) presence=$($spec.Presence.Count) forbidden=$($spec.Forbidden.Count))"
+    Say "target tree: $ProjectRoot"
+    Say "marker chain source: $MarkerSource (spine=$($spec.Spine.Count) ext=$($spec.SpineExt.Count) pm=$($spec.PmChain.Count) presence=$($spec.Presence.Count) forbidden=$($spec.Forbidden.Count))"
     Add-Content -LiteralPath $Script:Sidecar -Value "marker_counts spine=$($spec.Spine.Count) ext=$($spec.SpineExt.Count) pm=$($spec.PmChain.Count) presence=$($spec.Presence.Count) forbidden=$($spec.Forbidden.Count) ls=$($spec.LsMarkers.Count) psrows=$($spec.PsRows.Count)"
 
     # ---- Assert: offline, no build, no QEMU, no network --------------
@@ -1139,6 +1244,7 @@ function Invoke-Main {
             return $EXIT_PASS
         }
         Say 'BOOT-FAIL -- expected markers vs observed wire:'
+        if ($res.KnownRed) { Say "  classified KNOWN-RED $($res.KnownRed.Id) (owner: $($res.KnownRed.Owner)) -- tracked defect, NOT tolerated" }
         if ($res.FirstFailure) { Say "  first failing marker: $($res.FirstFailure)" }
         Say "  sidecar: $($Script:Sidecar)"
         return $EXIT_BOOT_FAIL
@@ -1236,6 +1342,7 @@ function Invoke-Main {
         return $EXIT_PASS
     }
     Say 'BOOT-FAIL -- expected markers vs observed wire:'
+    if ($res.KnownRed) { Say "  classified KNOWN-RED $($res.KnownRed.Id) (owner: $($res.KnownRed.Owner)) -- tracked defect, NOT tolerated" }
     if ($res.FirstFailure) { Say "  first failing marker: $($res.FirstFailure)" }
     Say '  last 12 lines on the wire:'
     $tail = @(Get-Content -LiteralPath $logPath -Tail 12 -ErrorAction SilentlyContinue)

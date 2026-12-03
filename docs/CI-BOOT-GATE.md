@@ -70,6 +70,82 @@ file *and* probe commands inject back — the same evidence shape as the FIFO
 pair, on a host that has no FIFOs. `wait=on` means QEMU blocks until the harness
 connects, so no early boot bytes are lost.
 
+## Gating another worktree (the interface other lanes use)
+
+`-RepoRoot` points the gate at a tree other than its own. This is the
+supported way to answer *"does MY branch boot and serve the chain?"* with the
+gate from a reviewed branch — you do not copy this harness into your tree, and
+you do not merge it first.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\wt\n9-ci\tools\ci-boot-smoke.ps1 `
+  -RepoRoot C:\wt\your-lane `
+  -Mode Boot
+```
+
+Concretely, with this lane's absolute paths as they exist on this host:
+
+```powershell
+$GATE = 'C:\Users\leo1l\Haze\repos\veridian-wt\n9-ci\tools\ci-boot-smoke.ps1'
+powershell -ExecutionPolicy Bypass -File $GATE -RepoRoot 'C:\Users\leo1l\Haze\repos\veridian-wt\<your-worktree>' -Mode Boot -TimeoutSec 1500
+```
+
+### What `-RepoRoot` actually retargets
+
+| read from the target tree | why |
+|---|---|
+| `cargo` workspace + `Cargo.lock` | the gate builds *that* tree, at that tree's root — `-Tagent.ld` / `-Tinit/linker.ld` resolve there |
+| `manifest/userland.toml` via its `tools/manifest.py` | the roster is the target's declaration, not a stale copy |
+| `tools/build_d1_disk.py` | the D1 image is produced by the target's writer |
+| `tools/check-boot-smoke.sh` | by default the marker chain is the *target's* declared expectation |
+| `target/` | build artifacts and the run dir (`<RepoRoot>/target/runs/ci-boot-<stamp>`) |
+
+**Writes:** cargo's `target/` and the run dir under the target tree, plus QEMU's
+throwaway `OVMF_VARS.fd` copy. No source file is touched.
+
+**Requirements in your tree** (all of these are baseline files): `manifest/userland.toml`,
+`tools/manifest.py`, `tools/build_d1_disk.py`, `tools/check-boot-smoke.sh`.
+If you are reviewing somebody else's tree, pin the marker chain so their edit to
+`check-boot-smoke.sh` cannot weaken the review:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File $GATE -RepoRoot <their-worktree> -Mode Boot `
+  -MarkerSource 'C:@@Users@@leo1l@@Haze@@repos@@veridian-wt@@n9-ci@@tools@@check-boot-smoke.sh'
+```
+
+`-SkipBuild` on someone else's tree means "their artifacts are current, do not
+rebuild" — only valid if that tree was just built. Without it the gate builds
+the target tree itself.
+
+### The three failures that usually block a lane here
+
+These are the exact symptoms lanes have hit, and the gate already absorbs all
+three — none of them need a workaround in your branch:
+
+- **`objcopy` not found.** The gate resolves `llvm-objcopy` (or `rust-objcopy`)
+  from the pinned rustup toolchain (`llvm-tools-preview`), not from `PATH`.
+  Nothing to install or export.
+- **OVMF not found / wants a download.** The gate takes the pflash pair from
+  the QEMU binary's own `share\` (`edk2-x86_64-code.fd` + `edk2-i386-vars.fd`).
+  It never fetches anything; a missing pair is `HARNESS-FAIL` 3, not a download.
+- **0-byte serial log.** Nearly always the transport, not the guest. Run
+  `tools/ci-boot-transport-probe.ps1` first: in ~15 s it proves QEMU+OVMF
+  launch, the socket accepts, and bytes land in a file, without touching your
+  build. The gate uses a `server=on,wait=on` socket chardev precisely so no
+  early boot bytes are lost; a `-serial file:` design could not inject probes
+  at all.
+
+### If your change straddles the UART claim
+
+The gate detects `[uart] claimed by` on the wire and switches to the console
+domain's own UART-direct evidence (`U3WIRE`, `veridian> `, and the injected
+`ls`/`ps`/`run` answers). After the claim, later `SYS_PRINT` markers are held in
+the kernel's 8192-byte ring and never reach the log. That is the one limit you
+cannot engineer around from the host side: if your marker is genuinely
+ring-held, it cannot be asserted from the serial capture, and asserting it
+would be a false pass. Use `-Mode Assert -Log <capture>` to re-judge any log
+you already have without rebuilding.
+
 ## How to run it on this host
 
 From the worktree root, in PowerShell:
