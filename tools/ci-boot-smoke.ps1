@@ -674,7 +674,8 @@ function Write-AssertionReport($result, [string]$sidecar) {
     if ($sidecar) {
         $dir = Split-Path -Parent $sidecar
         if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
-        $side | Set-Content -LiteralPath $sidecar -Encoding UTF8
+        # Append: the boot phase already wrote provenance here.
+        $side | Add-Content -LiteralPath $sidecar
     }
 }
 
@@ -691,8 +692,9 @@ function Resolve-Python {
 }
 
 function Get-ManifestMembers([string]$python) {
-    $out = & $python 'tools/manifest.py' 'members' 2>&1
-    if ($LASTEXITCODE -ne 0) { Exit-Harness "tools/manifest.py members failed: $out" }
+    $r = Invoke-Native $python @('tools/manifest.py', 'members')
+    if ($r.Code -ne 0) { Exit-Harness ("tools/manifest.py members failed: " + ($r.Output -join ' ')) }
+    $out = $r.Output
     $rows = New-Object System.Collections.ArrayList
     foreach ($line in $out) {
         $line = "$line".Trim()
@@ -713,16 +715,36 @@ $InitRustFlags = '-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start -C lin
 
 $CargoTarget = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $ProjectRoot 'target' }
 
+# Runs a native program and returns @{ Code; Output }. Every external
+# tool call in this script goes through here: under
+# $ErrorActionPreference='Stop' (PS 5.1) a native program's stderr is
+# surfaced as terminating NativeCommandError records, so cargo's own
+# benign warnings would abort the run before any evidence existed.
+function Invoke-Native([string]$exe, [string[]]$argv) {
+    $oldEap = $ErrorActionPreference
+    $out = @()
+    $code = 0
+    try {
+        $ErrorActionPreference = 'Continue'
+        $out = @(& $exe @argv 2>&1 | ForEach-Object { "$_" })
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $oldEap
+    }
+    return @{ Code = $code; Output = $out }
+}
+
 function Invoke-Cargo([string[]]$cargoArgs, [string]$rustFlags, [string]$buildLog) {
     $env:CARGO_TERM_COLOR = 'never'
     $old = $env:RUSTFLAGS
     try {
         if ($rustFlags) { $env:RUSTFLAGS = $rustFlags }
-        $out = & cargo @cargoArgs 2>&1
-        $rc = $LASTEXITCODE
+        $r = Invoke-Native 'cargo' $cargoArgs
     } finally {
         $env:RUSTFLAGS = $old
     }
+    $out = $r.Output
+    $rc = $r.Code
     if ($buildLog) { $out | Out-File -LiteralPath $buildLog -Append -Encoding utf8 }
     if ($rc -ne 0) {
         $tail = ($out | Select-Object -Last 25) -join "`n"
@@ -796,8 +818,8 @@ function Stage-Image([string]$destDir, $members, [string]$objcopy, [string]$pyth
 
     Copy-Item -LiteralPath $bootEfi -Destination (Join-Path $esp 'EFI/BOOT/BOOTX64.EFI') -Force
     $kb = Join-Path $esp 'EFI/veridian/kernel.bin'
-    & $objcopy -O binary $kernelElf $kb
-    if ($LASTEXITCODE -ne 0) { Exit-Harness 'objcopy kernel.bin failed' }
+    $oc = Invoke-Native $objcopy @('-O', 'binary', $kernelElf, $kb)
+    if ($oc.Code -ne 0) { Exit-Harness ("objcopy kernel.bin failed: " + ($oc.Output -join ' ')) }
     Copy-Item -LiteralPath $initElf -Destination (Join-Path $esp 'EFI/veridian/init.elf') -Force
 
     $tarEntries = New-Object System.Collections.ArrayList
@@ -819,12 +841,12 @@ function Stage-Image([string]$destDir, $members, [string]$objcopy, [string]$pyth
     $dirBash = ConvertTo-BashPath $initramfsDir
     $quoted = "'$tarOutBash'"
     foreach ($e in $tarEntries) { $quoted += " '$e'" }
-    & bash -c "cd '$dirBash' && tar --format=ustar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf $quoted"
-    if ($LASTEXITCODE -ne 0) {
+    $tarNorm = Invoke-Native 'bash' @('-c', "cd '$dirBash' && tar --format=ustar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf $quoted")
+    if ($tarNorm.Code -ne 0) {
         # Fall back to the proven plain ustar form and record it, rather
         # than failing a boot over tar dialect.
-        & bash -c "cd '$dirBash' && tar --format=ustar -cf $quoted"
-        if ($LASTEXITCODE -ne 0) { Exit-Harness 'initramfs tar failed' }
+        $tarPlain = Invoke-Native 'bash' @('-c', "cd '$dirBash' && tar --format=ustar -cf $quoted")
+        if ($tarPlain.Code -ne 0) { Exit-Harness ("initramfs tar failed: " + ($tarPlain.Output -join ' ')) }
         Add-Content -LiteralPath $Script:Sidecar -Value 'initramfs_tar=plain-ustar (deterministic flags unsupported)'
         Say 'initramfs tar: plain ustar (deterministic flags unsupported by this tar)'
     } else {
@@ -833,8 +855,8 @@ function Stage-Image([string]$destDir, $members, [string]$objcopy, [string]$pyth
     }
 
     $disk = Join-Path $destDir 'd1.img'
-    & $python 'tools/build_d1_disk.py' $disk 2>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0) { Exit-Harness 'tools/build_d1_disk.py failed' }
+    $d1 = Invoke-Native $python @('tools/build_d1_disk.py', $disk)
+    if ($d1.Code -ne 0) { Exit-Harness ("tools/build_d1_disk.py failed: " + ($d1.Output -join ' ')) }
 
     $inv = [ordered]@{}
     $inv['EFI/BOOT/BOOTX64.EFI'] = Get-FileSha256 (Join-Path $esp 'EFI/BOOT/BOOTX64.EFI')
@@ -895,7 +917,7 @@ function Invoke-Boot($spec, [string]$runDir, [string]$qemuExe, $ovmf, $img) {
     Copy-Item -LiteralPath $ovmf.Vars -Destination $varsCopy -Force
 
     $iommuProps = 'intremap=on,caching-mode=on'
-    $probeOut = (& $qemuExe '-device' 'intel-iommu,help' 2>&1) -join "`n"
+    $probeOut = (Invoke-Native $qemuExe @('-device', 'intel-iommu,help')).Output -join "`n"
     if ($probeOut -match 'dma-translation') { $iommuProps = "dma-translation=on,$iommuProps" }
     Add-Content -LiteralPath $Script:Sidecar -Value "iommu_props=$iommuProps"
 
@@ -959,6 +981,7 @@ function Invoke-Boot($spec, [string]$runDir, [string]$qemuExe, $ovmf, $img) {
     $claimed = $false
     $lfSent = $false
     $probesSent = $false
+    $forbiddenSeen = $false
     $probeDeadline = [datetime]::MaxValue
     $nextRetry = [datetime]::MaxValue
     $retries = 0
@@ -990,9 +1013,19 @@ function Invoke-Boot($spec, [string]$runDir, [string]$qemuExe, $ovmf, $img) {
             $lines = $snapshot -split "`n"
 
             $forbidden = Get-ForbiddenHit $lines $spec
-            if ($forbidden) {
+            if ($forbidden -and -not $forbiddenSeen) {
+                # A forbidden line is already a BOOT-FAIL, so breaking here
+                # throws away the only chance to learn HOW far the boot got
+                # (this is exactly how a `[REG] ... FAIL` self-check hid
+                # whether the command legs still worked). Record it, keep
+                # collecting, and bound the extra time so a wedge cannot
+                # ride the full timeout.
+                $forbiddenSeen = $true
                 $stopReason = "forbidden-line (line $($forbidden.Line): $($forbidden.Text.Trim()))"
-                break
+                Say "forbidden line at $($forbidden.Line) -- verdict is already BOOT-FAIL; continuing to collect command-leg evidence for ${ProbeTimeoutSec}s"
+                Add-Content -LiteralPath $Script:Sidecar -Value "forbidden=$($forbidden.Text.Trim())"
+                $bounded = (Get-Date).AddSeconds($ProbeTimeoutSec)
+                if ($bounded -lt $deadline) { $deadline = $bounded }
             }
 
             if (-not $claimed -and $snapshot.Contains('[uart] claimed by')) {
@@ -1070,16 +1103,16 @@ function Invoke-Main {
     New-Item -ItemType Directory -Force -Path $runDir | Out-Null
     $Script:Sidecar = Join-Path $runDir 'boot-gate.cmd.txt'
 
-    Set-Content -LiteralPath $Script:Sidecar -Encoding UTF8 -Value @(
+    Set-Content -LiteralPath $Script:Sidecar -Value @(
         "TIMESTAMP: $((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))"
         "MODE: $Mode"
         "HOST: $([System.Environment]::OSVersion.VersionString)"
     )
     Push-Location $ProjectRoot
     try {
-        $branch = (& git rev-parse --abbrev-ref HEAD 2>$null)
-        $base = (& git rev-parse HEAD 2>$null)
-        $dirty = (& git status --porcelain 2>$null)
+        $branch = (Invoke-Native 'git' @('rev-parse', '--abbrev-ref', 'HEAD')).Output -join ' '
+        $base = (Invoke-Native 'git' @('rev-parse', 'HEAD')).Output -join ' '
+        $dirty = (Invoke-Native 'git' @('status', '--porcelain')).Output
         Add-Content -LiteralPath $Script:Sidecar -Value "BRANCH: $branch"
         Add-Content -LiteralPath $Script:Sidecar -Value "BASE: $base"
         Add-Content -LiteralPath $Script:Sidecar -Value "TREE: $(if ($dirty) { 'dirty' } else { 'clean' })"
