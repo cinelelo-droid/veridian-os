@@ -11,6 +11,10 @@ disk.img
 *.log
 # Hardening gate evidence logs are tracked (gate proof).
 !kernel/docs/hardening/logs/**/*.log
+# ci-boot-smoke fixtures are tracked: they are the gate's own regression
+# cases (tools/test-ci-boot-smoke.ps1 asserts the exact exit code each one
+# must produce). Synthetic shape-faithful transcripts -- NOT boot evidence.
+!tools/testdata/ci-boot-smoke/**/*.log
 scratch/qemu-*.txt
 qemu_out.txt
 run_temp.ps1
