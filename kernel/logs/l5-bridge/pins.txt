@@ -1,0 +1,57 @@
+# Lane 5 (alpha/l5-linux-bridge) — host test evidence
+# tree: /mnt/c/Users/leo1l/Haze/repos/veridian-wt/n5-linuxbridge
+# date(utc): 2026-12-03T18:23:19Z
+# platform: WSL Linux 6.18.33.2-microsoft-standard-WSL2 (the r01a-host suite is Linux-only:
+#   three pre-existing pin modules use std::os::unix)
+# rustc: rustc 1.99.0-nightly (11177f223 2026-08-02)
+
+## shared/src/ldd_app_contract.rs unit tests (probe crate mounting
+## only vbridge_contract.rs + ldd_app_contract.rs)
+   Compiling l5probe v0.1.0 (/tmp/l5probe)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.68s
+     Running unittests src/lib.rs (target/debug/build/l5probe/56e5a8bad682cc8e/out/l5probe-56e5a8bad682cc8e)
+
+running 13 tests
+test ldd_app_contract::tests::exec_decode_is_exact_and_total ... ok
+test ldd_app_contract::tests::exec_refuses_field_bounds ... ok
+test ldd_app_contract::tests::exec_refuses_relative_and_empty_paths ... ok
+test ldd_app_contract::tests::exec_resp_refusal_is_echoed_and_lies_are_refused ... ok
+test ldd_app_contract::tests::exec_round_trip_carries_path_and_args_in_order ... ok
+test ldd_app_contract::tests::family_is_not_servable_at_v1 ... ok
+test ldd_app_contract::tests::job_table_is_bounded_epoch_scoped_and_never_reclassifies ... ok
+test ldd_app_contract::tests::status_resp_state_and_wait_word_must_agree ... ok
+test ldd_app_contract::tests::status_space_is_closed ... ok
+test ldd_app_contract::tests::wait_status_decomposition_is_total_and_refuses_impossible_words ... ok
+test vbridge_contract::tests::err_space_is_closed_and_contiguous ... ok
+test vbridge_contract::tests::negotiate_is_typed_never_silent ... ok
+test vbridge_contract::tests::ops_table_is_self_consistent ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests l5probe
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+## r01a-host pins: r_l5_bridge (17)
+running 17 tests
+test r_l5_bridge::tests::outcome_terminality ... ok
+test r_l5_bridge::tests::family_constants_are_literal ... ok
+test r_l5_bridge::tests::ids_die_with_their_epoch ... ok
+test r_l5_bridge::tests::status_space_is_the_closed_band ... ok
+test r_l5_bridge::tests::responses_are_validated_not_believed ... ok
+test r_l5_bridge::tests::every_truncation_is_a_typed_refusal ... ok
+test r_l5_bridge::tests::application_lifecycle_over_the_wire ... ok
+test r_l5_bridge::tests::status_state_and_wait_word_must_agree ... ok
+test r_l5_bridge::tests::wait_status_table ... ok
+test r_l5_bridge::tests::wait_status_is_total_over_the_low_word ... ok
+test r_l5_bridge::tests::job_table_bounds_and_epoch_scoping ... ok
+test r_l5_bridge::tests::encode_and_decode_refusals_agree ... ok
+test r_l5_bridge::tests::random_payloads_never_panic ... ok
+test r_l5_bridge::tests::exec_round_trip_is_exact ... ok
+test r_l5_bridge::tests::v1_accepter_refuses_the_proc_family_export ... ok
+test r_l5_bridge::tests::candidate_module_is_no_std_and_alloc_free ... ok
+test r_l5_bridge::tests::frozen_v1_window_and_refusal_anchor_unchanged ... ok
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 16087 filtered out; finished in 0.04s
