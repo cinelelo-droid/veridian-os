@@ -26,9 +26,9 @@
 
 use veridian_shared::d3_contract::{
     d3_vfs_err, d3_vfs_val, d3_wire_name_ok, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK, D3_OP_DONE,
-    D3_OP_ERR, D3_OP_NEXT, D3_VFS_ATTR, D3_VFS_ATTR_KNOWN, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE,
+    D3_OP_CLOSE, D3_OP_ERR, D3_OP_NEXT, D3_VFS_ATTR, D3_VFS_HELLO, D3_VFS_ATTR_KNOWN, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE,
     D3_VFS_DIRENT_WORDS, D3_VFS_ERR_BAD_HANDLE, D3_VFS_ERR_FILE_TOO_LARGE, D3_VFS_ERR_IO,
-    D3_VFS_ERR_MALFORMED, D3_VFS_ERR_NOT_FOUND, D3_VFS_ERR_PERMISSION, D3_VFS_ERR_TOO_MANY_FDS,
+    D3_VFS_ERR_MALFORMED, D3_VFS_ERR_NOT_FOUND, D3_VFS_ERR_NO_SESSION, D3_VFS_ERR_PERMISSION, D3_VFS_ERR_TOO_MANY_FDS,
     D3_VFS_ERR_TOO_MANY_FILES, D3_VFS_ERR_UNKNOWN_OP, D3_VFS_LS, D3_VFS_MAX_FDS,
     D3_VFS_MAX_SESSIONS, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_READ_BULK, D3_VFS_SEEK,
     D3_VFS_SEEK_CUR, D3_VFS_SEEK_END, D3_VFS_SEEK_SET, D3_VFS_SESS_STAGE, D3_VFS_STAT,
@@ -698,6 +698,87 @@ pub fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16])
         }
     }
 }
+
+// ---- The door dispatch (host testable) --------------------------------
+//
+// One received message in, one reply word out. Everything the loop does
+// beyond the exchange itself -- the HELLO bind, the proven-dead reap, the
+// idempotent CLOSE, the no-session gate -- is here, behind a [`Door`] the
+// binary implements with `recv_out`/`reply_one` and the registry oracle.
+// The loop that calls it is eight lines in `main.rs`; a host test supplies
+// a scripted door and asserts the reply plus the callbacks.
+
+/// The IPC the dispatch needs, one method per syscall it would otherwise
+/// make.
+pub trait Door {
+    /// One exchange: reply `Some(word)` to the bound caller and block for
+    /// the next message, or (`None`) block for the first one. Returns the
+    /// next request's word0 and fills `out`.
+    fn exchange(&mut self, reply: Option<u64>, out: &mut [u64; 16]) -> u64;
+    /// The confirmed-dead oracle (`OP_PROBE_DEATH` on the registry).
+    fn probe_dead(&mut self, tid: u64) -> bool;
+    /// Journal one reaped session (`[TMPFS] session reaped tid=`).
+    fn reaped(&mut self, _tid: u64) {}
+}
+
+/// Dispatch one received message. `out` is the frame the door delivered:
+/// `out[0]` the caller tid, `out[2]` the sender's declared `1 + extra
+/// words`, `out[3]` the kernel-stamped badge.
+pub fn dispatch_one<D: Door>(door: &mut D, op: u64, out: &[u64; 16]) -> u64 {
+    let tid = out[0];
+    match op {
+        // a-vfs-corr/F-VFS-1-1: the delivered-length word `out[2]` gates
+        // EVERY armed op arm -- HELLO and OP_CLOSE carry no args: they
+        // need the op word alone.
+        D3_VFS_HELLO if out[2] < 1 => short_args(op),
+        D3_VFS_HELLO => match bind_session(tid) {
+            Ok(()) => D3_OP_ACK,
+            Err(_code) => {
+                // e2e-shell-lifecycle (F-E2E-SH-1): the admission sweep,
+                // re-armed with the SOUND oracle. On a full table every
+                // bound holder is probed; each proven-dead slot is
+                // released exactly as its own D3_OP_CLOSE would (fds +
+                // stage) and journalled `session reaped`, then the bind
+                // retries once. A table that is honestly full still earns
+                // the typed sessions-full.
+                for i in 0..D3_VFS_MAX_SESSIONS {
+                    let Some(dead_tid) = bound_tid(i) else {
+                        continue;
+                    };
+                    if !door.probe_dead(dead_tid) {
+                        continue;
+                    }
+                    reap_release(i);
+                    door.reaped(dead_tid);
+                }
+                match bind_session(tid) {
+                    Ok(()) => D3_OP_ACK,
+                    Err(code) => {
+                        err_marker(op, "sessions-full");
+                        d3_vfs_err(code)
+                    }
+                }
+            }
+        },
+        // Idempotent epoch teardown -- release the caller's own session,
+        // drop every fd it owned (file slots survive).
+        D3_OP_CLOSE if out[2] < 1 => short_args(op),
+        D3_OP_CLOSE => {
+            if let Some(idx) = find_session(tid) {
+                reap_release(idx);
+            }
+            D3_OP_ACK
+        }
+        _ => match find_session(tid) {
+            None => {
+                err_marker(op, "no-session");
+                d3_vfs_err(D3_VFS_ERR_NO_SESSION)
+            }
+            Some(idx) => serve_op(session_table(), idx, op, out),
+        },
+    }
+}
+
 // ---- Host tests --------------------
 //
 // These run in milliseconds and used to require the full TCG boot. The
@@ -709,6 +790,7 @@ pub fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16])
 #[cfg(test)]
 mod tests {
     use super::*;
+    use veridian_shared::d3_contract::D3_VFS_ERR_SESSIONS_FULL;
     use veridian_shared::syscall_abi::LAPSE_BAND_FLOOR;
     use core::sync::atomic::{AtomicBool, Ordering};
 
@@ -1251,5 +1333,140 @@ mod tests {
         for admitted in [0u64, 1, 49, 54, 56, 512, 768, 8192, D3_OP_ERR | (5 << 32)] {
             assert!(d3_wire_len_ok(admitted), "{admitted} must be admitted");
         }
+    }
+
+    // ---- The door dispatch (HELLO / CLOSE / reap / gates) ------------
+
+    /// A scripted door: records the exchanges and the callbacks, answers
+    /// the dead oracle from a set the test controls.
+    struct FakeDoor {
+        replies: std::vec::Vec<u64>,
+        dead: std::vec::Vec<u64>,
+        reaped: std::vec::Vec<u64>,
+        probed: std::vec::Vec<u64>,
+        next: u64,
+    }
+
+    impl FakeDoor {
+        fn new() -> Self {
+            FakeDoor {
+                replies: std::vec::Vec::new(),
+                dead: std::vec::Vec::new(),
+                reaped: std::vec::Vec::new(),
+                probed: std::vec::Vec::new(),
+                next: 0,
+            }
+        }
+
+        fn with_dead(mut self, tid: u64) -> Self {
+            self.dead.push(tid);
+            self
+        }
+    }
+
+    impl Door for FakeDoor {
+        fn exchange(&mut self, reply: Option<u64>, _out: &mut [u64; 16]) -> u64 {
+            if let Some(word) = reply {
+                self.replies.push(word);
+            }
+            self.next
+        }
+
+        fn probe_dead(&mut self, tid: u64) -> bool {
+            self.probed.push(tid);
+            self.dead.contains(&tid)
+        }
+
+        fn reaped(&mut self, tid: u64) {
+            self.reaped.push(tid);
+        }
+    }
+
+    #[test]
+    fn hello_binds_a_session_and_acks() {
+        let _g = exclusive();
+        let mut door = FakeDoor::new();
+        let out = frame(TID, 1, 0);
+        assert_eq!(dispatch_one(&mut door, D3_VFS_HELLO, &out), D3_OP_ACK);
+        assert_eq!(find_session(TID), Some(0));
+        assert!(door.probed.is_empty(), "a free slot never probes");
+    }
+
+    #[test]
+    fn op_before_hello_is_no_session() {
+        let _g = exclusive();
+        let mut door = FakeDoor::new();
+        let mut out = frame(TID, 1, 0);
+        assert_eq!(
+            dispatch_one(&mut door, D3_OP_NEXT, &out),
+            d3_vfs_err(D3_VFS_ERR_NO_SESSION)
+        );
+        assert_eq!(marker_text(), "no-session");
+        assert_eq!(marker_op(), D3_OP_NEXT);
+
+        // A declared-short HELLO is malformed before any bind.
+        out[2] = 0;
+        assert_eq!(
+            dispatch_one(&mut door, D3_VFS_HELLO, &out),
+            d3_vfs_err(D3_VFS_ERR_MALFORMED)
+        );
+        assert_eq!(marker_text(), "short-args");
+        assert_eq!(find_session(TID), None);
+    }
+
+    #[test]
+    fn close_is_idempotent_and_releases_the_slot() {
+        let _g = exclusive();
+        let mut door = FakeDoor::new();
+        let mut out = frame(TID, 1, 0);
+        assert_eq!(dispatch_one(&mut door, D3_VFS_HELLO, &out), D3_OP_ACK);
+        let idx = find_session(TID).expect("bound");
+        let fd = created("open.tmp");
+        assert!(fd < D3_VFS_MAX_FDS as u64);
+
+        out[2] = 1;
+        assert_eq!(dispatch_one(&mut door, D3_OP_CLOSE, &out), D3_OP_ACK);
+        assert_eq!(find_session(TID), None, "the epoch is gone");
+        assert_eq!(unsafe { (&*(&raw const TFDS))[idx].iter().filter(|f| f.is_some()).count() }, 0);
+        assert!(staged(idx).iter().all(|b| *b == 0), "the stage dies with the epoch");
+
+        // A second CLOSE from the same tid is the same ACK (idempotent).
+        assert_eq!(dispatch_one(&mut door, D3_OP_CLOSE, &out), D3_OP_ACK);
+        assert!(door.reaped.is_empty(), "a CLOSE is not a reap");
+    }
+
+    #[test]
+    fn sessions_full_without_a_dead_oracle() {
+        let _g = exclusive();
+        let mut door = FakeDoor::new();
+        for tid in 1..=D3_VFS_MAX_SESSIONS as u64 {
+            let out = frame(tid, 1, 0);
+            assert_eq!(dispatch_one(&mut door, D3_VFS_HELLO, &out), D3_OP_ACK);
+        }
+        // Every holder is probed and none is proven dead: the typed fill.
+        let out = frame(99, 1, 0);
+        let reply = dispatch_one(&mut door, D3_VFS_HELLO, &out);
+        assert_eq!(reply, d3_vfs_err(D3_VFS_ERR_SESSIONS_FULL));
+        assert_eq!(marker_text(), "sessions-full");
+        assert_eq!(door.probed.len(), D3_VFS_MAX_SESSIONS);
+        assert!(door.reaped.is_empty());
+        assert_eq!(find_session(99), None);
+    }
+
+    #[test]
+    fn reap_hands_a_proven_dead_slot_back() {
+        let _g = exclusive();
+        let mut door = FakeDoor::new().with_dead(1);
+        for tid in 1..=D3_VFS_MAX_SESSIONS as u64 {
+            let out = frame(tid, 1, 0);
+            assert_eq!(dispatch_one(&mut door, D3_VFS_HELLO, &out), D3_OP_ACK);
+        }
+        let stale = find_session(1).expect("bound");
+        let out = frame(99, 1, 0);
+        assert_eq!(dispatch_one(&mut door, D3_VFS_HELLO, &out), D3_OP_ACK);
+        assert_eq!(door.reaped, std::vec![1]);
+        assert_eq!(find_session(1), None, "the proven-dead slot is released");
+        assert!(find_session(99).is_some(), "and the newcomer takes it");
+        assert_eq!(unsafe { (&*(&raw const TFDS))[stale].iter().filter(|f| f.is_some()).count() }, 0);
     }
 }

@@ -47,15 +47,11 @@ use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::ipc::OP_PROBE_DEATH;
 use libveridian::syscalls::{cnode_revoke, print};
 use tmpfs_core::{
-    bind_session, bound_tid, err_marker, find_session, reap_release, serve_op, session_table,
-    short_args, TMPFS_ARENA_BYTES, TMPFS_FILE_CAP, TMPFS_MAX_FILES,
+    dispatch_one, Door, TMPFS_ARENA_BYTES, TMPFS_FILE_CAP, TMPFS_MAX_FILES,
 };
 use userland_rt::{
     call_words_deadline, corroborate_ddenv_zero, entry_rdi, halt, park, print_dec, print_hex,
     recv_out, reply_one, IPC_REPLY_TIMEOUT_US,
-};
-use veridian_shared::d3_contract::{
-    d3_vfs_err, D3_OP_ACK, D3_OP_CLOSE, D3_VFS_ERR_NO_SESSION, D3_VFS_HELLO, D3_VFS_MAX_SESSIONS,
 };
 use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
@@ -142,9 +138,42 @@ fn registry_probe_dead(tid: u64) -> bool {
     ) == 0
 }
 
+/// The binary's half of the dispatch: the exchange syscall, the registry
+/// oracle and the reap journal. Everything the loop *decides* lives in
+/// `tmpfs_core::dispatch_one`.
+struct DoorIpc {
+    ep: u64,
+}
+
+impl DoorIpc {
+    fn new(ep: u64) -> Self {
+        DoorIpc { ep }
+    }
+}
+
+impl Door for DoorIpc {
+    fn exchange(&mut self, reply: Option<u64>, out: &mut [u64; 16]) -> u64 {
+        match reply {
+            Some(word) => reply_one(self.ep, word, out),
+            None => recv_out(self.ep, out, 0),
+        }
+    }
+
+    fn probe_dead(&mut self, tid: u64) -> bool {
+        registry_probe_dead(tid)
+    }
+
+    fn reaped(&mut self, tid: u64) {
+        print("[TMPFS] session reaped tid=");
+        print_hex(tid);
+        print("\n");
+    }
+}
+
 fn serve(door: u64) -> ! {
     let mut out = [0u64; 16];
-    let mut w0 = recv_out(door, &mut out, 0);
+    let mut ipc = DoorIpc::new(door);
+    let mut w0 = ipc.exchange(None, &mut out);
     loop {
         // m-U2-4: deposit hygiene is loop-top, not HELLO-only —
         // every message may deposit ≤3 caps (the wire reserve
@@ -156,71 +185,7 @@ fn serve(door: u64) -> ! {
                 let _ = cnode_revoke(out[13 + i as usize]);
             }
         }
-        let tid = out[0];
-        let reply = match w0 {
-            // a-vfs-corr/F-VFS-1-1: the delivered-length word `out[2]`
-            // (the sender's declared `1 + extra_words`) gates EVERY
-            // armed op arm — each arm declares the arg-word count its
-            // shape needs and a declared-short send refuses `malformed`
-            // instead of running on zero-filled words. HELLO and
-            // OP_CLOSE carry no args: they need the op word alone.
-            D3_VFS_HELLO if out[2] < 1 => short_args(w0),
-            D3_VFS_HELLO => match bind_session(tid) {
-                Ok(()) => D3_OP_ACK,
-                Err(_code) => {
-                    // e2e-shell-lifecycle (F-E2E-SH-1): the
-                    // admission sweep, re-armed with the SOUND
-                    // oracle — the corr/probe-death-siblings
-                    // retirement held because no confirmed-dead
-                    // oracle for a foreign tid existed; the
-                    // registry's OP_PROBE_DEATH is one now (it
-                    // re-proves death registry-side, so a live
-                    // or unproven holder can never fall here).
-                    // On a full table every bound holder is
-                    // probed; each proven-dead slot is released
-                    // exactly as its own D3_OP_CLOSE would
-                    // (fds + stage) and journalled `session
-                    // reaped`, then the bind retries once. A
-                    // table that is honestly full still earns
-                    // the typed sessions-full.
-                    for i in 0..D3_VFS_MAX_SESSIONS {
-                        let Some(dead_tid) = bound_tid(i) else {
-                            continue;
-                        };
-                        if !registry_probe_dead(dead_tid) {
-                            continue;
-                        }
-                        reap_release(i);
-                        print("[TMPFS] session reaped tid=");
-                        print_hex(dead_tid);
-                        print("\n");
-                    }
-                    match bind_session(tid) {
-                        Ok(()) => D3_OP_ACK,
-                        Err(code) => {
-                            err_marker(w0, "sessions-full");
-                            d3_vfs_err(code)
-                        }
-                    }
-                }
-            },
-            // Idempotent epoch teardown — release the caller's own
-            // session, drop every fd it owned (file slots survive).
-            D3_OP_CLOSE if out[2] < 1 => short_args(w0),
-            D3_OP_CLOSE => {
-                if let Some(idx) = find_session(tid) {
-                    reap_release(idx);
-                }
-                D3_OP_ACK
-            }
-            _ => match find_session(tid) {
-                None => {
-                    err_marker(w0, "no-session");
-                    d3_vfs_err(D3_VFS_ERR_NO_SESSION)
-                }
-                Some(idx) => serve_op(session_table(), idx, w0, &out),
-            },
-        };
-        w0 = reply_one(door, reply, &mut out);
+        let reply = dispatch_one(&mut ipc, w0, &out);
+        w0 = ipc.exchange(Some(reply), &mut out);
     }
 }

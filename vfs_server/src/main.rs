@@ -52,18 +52,15 @@ use libveridian::types::{
     VFS_MBX_CHILD_VADDR,
 };
 use veridian_shared::d3_contract::{
-    d3_vfs_err, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE,
-    D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_NEXT, D3_OP_STORE_CHUNK,
-    D3_OP_STORE_RANGE, D3_VFS_ERR_NO_SESSION, D3_VFS_HELLO, D3_VFS_MAX_SESSIONS,
+    D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO,
+    D3_OP_LOAD_RANGE, D3_OP_NEXT, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE,
 };
 use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
     DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
 };
 use veridian_shared::syscall_abi::is_lapse_word;
-use veridian_vfs_proto::{
-    BlockVfsTransport, FileDescriptor, ProcessId, VfsClient, VfsError, VfsResult,
-};
+use veridian_vfs_proto::{BlockVfsTransport, ProcessId, VfsClient, VfsError, VfsResult};
 
 // Track U.2: the shared runtime shapes live in `userland_rt` — the
 // deadline-armed call legs (`call_words` over `call_deadline`), the
@@ -73,10 +70,7 @@ use veridian_vfs_proto::{
 // loop are source-pinned by r28_2/r28_5/r28_7/r28_8 and stay in place;
 // the pinned `call_deadline` remains the lookup/register leg while
 // `call_words` now resolves to rt's (identical asm shape).
-use vfs_server_core::{
-    bind_session, bound_tid, clear_stage, err_marker, find_session, release_session, serve_op,
-    session_table, set_diag_sink, short_args,
-};
+use vfs_server_core::{dispatch_one, set_diag_sink, Door};
 use userland_rt::{
     call_words, call_words_deadline, print_hex as print_num, recv_out, IPC_REPLY_TIMEOUT_US,
 };
@@ -450,6 +444,38 @@ fn registry_probe_dead(tid: u64) -> bool {
     ) == 0
 }
 
+/// The binary's half of the dispatch: the exchange syscall, the registry
+/// oracle and the reap journal. Everything the loop *decides* lives in
+/// `vfs_server_core::dispatch_one`.
+struct DoorIpc {
+    ep: u64,
+}
+
+impl DoorIpc {
+    fn new(ep: u64) -> Self {
+        DoorIpc { ep }
+    }
+}
+
+impl Door for DoorIpc {
+    fn exchange(&mut self, reply: Option<u64>, out: &mut [u64; 16]) -> u64 {
+        match reply {
+            Some(word) => reply_one(self.ep, word, out),
+            None => recv_out(self.ep, out, 0),
+        }
+    }
+
+    fn probe_dead(&mut self, tid: u64) -> bool {
+        registry_probe_dead(tid)
+    }
+
+    fn reaped(&mut self, tid: u64) {
+        print("[VFS] session reaped tid=");
+        print_num(tid);
+        print("\n");
+    }
+}
+
 fn serve(
     transport: BlockVfsTransport<
         impl FnMut(u64, u64, &mut [u8]) -> VfsResult<()>,
@@ -459,7 +485,8 @@ fn serve(
 ) -> ! {
     let mut client = VfsClient::new(ProcessId::new(7), transport);
     let mut out = [0u64; 16];
-    let mut w0 = recv_out(door, &mut out, 0);
+    let mut ipc = DoorIpc::new(door);
+    let mut w0 = ipc.exchange(None, &mut out);
     loop {
         // m-U-1: every message may deposit ≤3 caps — the wire
         // reserve carries no authority and the domain CNode is
@@ -471,102 +498,8 @@ fn serve(
                 let _ = cnode_revoke(out[13 + i as usize]);
             }
         }
-        let tid = out[0];
-        let sess = session_table();
-        let reply = match w0 {
-            // a-vfs-corr/F-VFS-1-1: the delivered-length word `out[2]`
-            // (the sender's declared `1 + extra_words`) gates EVERY
-            // armed op arm — each arm declares the arg-word count its
-            // shape needs and a declared-short send refuses `malformed`
-            // instead of running on zero-filled words. HELLO and
-            // OP_CLOSE carry no args: they need the op word alone.
-            D3_VFS_HELLO if out[2] < 1 => short_args(w0),
-            D3_VFS_HELLO => {
-                match sess.bind(tid) {
-                    Ok(_) => D3_OP_ACK,
-                    Err(_code) => {
-                        // e2e-shell-lifecycle (F-E2E-SH-1): the
-                        // admission sweep, re-armed with the SOUND
-                        // oracle — the corr-vfs-reap/F-AVS-1
-                        // retirement held because no confirmed-dead
-                        // oracle for a foreign tid existed; the
-                        // registry's OP_PROBE_DEATH is one now (it
-                        // re-proves death registry-side, so a live
-                        // or unproven holder can never fall here).
-                        // On a full table every bound holder is
-                        // probed; each proven-dead slot is released
-                        // exactly as its own D3_OP_CLOSE would
-                        // (fds + stage) and journalled `session
-                        // reaped`, then the bind retries once. A
-                        // table that is honestly full still earns
-                        // the typed sessions-full.
-                        let mut reaped = false;
-                        for i in 0..D3_VFS_MAX_SESSIONS {
-                            let Some(dead_tid) = bound_tid(i) else {
-                                continue;
-                            };
-                            if !registry_probe_dead(dead_tid) {
-                                continue;
-                            }
-                            if let Some(fds) = release_session(i) {
-                                for fd in fds {
-                                    if fd != 0 {
-                                        let _ = client.close(FileDescriptor::new(fd as i32 - 1));
-                                    }
-                                }
-                            }
-                            clear_stage(i);
-                            print("[VFS] session reaped tid=");
-                            print_num(dead_tid);
-                            print("\n");
-                            reaped = true;
-                        }
-                        let _ = reaped;
-                        match bind_session(tid) {
-                            Ok(()) => D3_OP_ACK,
-                            Err(code) => {
-                                err_marker(w0, "sessions-full");
-                                d3_vfs_err(code)
-                            }
-                        }
-                    }
-                }
-            }
-            // A-31-BLK v1.1 teardown under the multi-requester
-            // amendment: `D3_OP_CLOSE` releases the caller's OWN
-            // session — lapses its pull, closes the handles it still
-            // owns, frees the slot — and stays idempotent on a dead
-            // epoch (the requested post-state already holds, so a
-            // retried CLOSE after a dropped ACK converges). A tid can
-            // never reach another session's state: every op resolves
-            // through `find(tid)` first.
-            D3_OP_CLOSE if out[2] < 1 => short_args(w0),
-            D3_OP_CLOSE => {
-                if let Some(idx) = find_session(tid) {
-                    if let Some(fds) = release_session(idx) {
-                        for fd in fds {
-                            if fd != 0 {
-                                let _ = client.close(FileDescriptor::new(fd as i32 - 1));
-                            }
-                        }
-                    }
-                    // m-U-6: staged read bytes die with the epoch —
-                    // the pull cursor is dead with the slot, and the
-                    // stage is cleared so no state about the closed
-                    // session's reads survives the boundary.
-                    clear_stage(idx);
-                }
-                D3_OP_ACK
-            }
-            _ => match find_session(tid) {
-                None => {
-                    err_marker(w0, "no-session");
-                    d3_vfs_err(D3_VFS_ERR_NO_SESSION)
-                }
-                Some(idx) => serve_op(&mut client, sess, idx, w0, &out),
-            },
-        };
-        w0 = reply_one(door, reply, &mut out);
+        let reply = dispatch_one(&mut client, &mut ipc, w0, &out);
+        w0 = ipc.exchange(Some(reply), &mut out);
     }
 }
 

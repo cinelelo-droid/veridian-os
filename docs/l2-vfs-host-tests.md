@@ -190,3 +190,40 @@ cat: err not-found / [SHELL] cat err code=5 tag=not-found
 Marker-by-marker old-vs-new counts are equal (1/1 for each of the five
 scenario markers above), so the refactor changed no observed behaviour on
 the boot path.
+
+## Door loops (second pass): the state machine, host-tested
+
+The loop body lived in each binary, so HELLO/CLOSE/no-session/
+sessions-full and the reap oracle were still boot-only. It is now
+`dispatch_one(door, ..)` in each core crate over a `Door` trait:
+
+```rust
+pub trait Door {
+    fn exchange(&mut self, reply: Option<u64>, out: &mut [u64; 16]) -> u64;
+    fn probe_dead(&mut self, tid: u64) -> bool;
+    fn reaped(&mut self, tid: u64) {}            // journal hook
+}
+```
+
+`tmpfs_core::dispatch_one<D: Door>(door, op, out)` and
+`vfs_server_core::dispatch_one(client, door, op, out)`; each binary
+implements `Door` with `recv_out`/`reply_one` + the registry
+`OP_PROBE_DEATH` consult, and its `serve` is now `exchange` + one call.
+The vfs reap's provider-side `client.close` stays inside the dispatch
+(where it always was), so the trait needs no client.
+
+New cases (5 per crate, 10 total):
+
+* `hello_binds_a_session_and_acks`
+* `op_before_hello_is_no_session` — unbound op is typed `no-session`;
+  a declared-short HELLO is `malformed` before any bind
+* `close_is_idempotent_and_releases_the_slot` (vfs: `... and closes
+  provider handles` — the test reads the closed handle back and gets
+  `InvalidFd`)
+* `sessions_full_without_a_dead_oracle` — four binds, every holder
+  probed, none dead, the fifth HELLO is the typed `sessions-full`
+* `reap_hands_a_proven_dead_slot_back` (vfs: `... slot and its provider
+  handles`) — the oracle proves tid 1 dead, its slot (and provider
+  handle) is released and journalled, and the waiting HELLO binds
+
+Total host cases now: **24 (tmpfs-core) + 19 (vfs-server-core)**.

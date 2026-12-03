@@ -21,8 +21,8 @@
 
 use veridian_shared::d3_contract::{
     d3_vfs_err, d3_vfs_val, d3_wire_name_ok, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK, D3_OP_DONE,
-    D3_OP_ERR, D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_DIRENT_WORDS,
-    D3_VFS_ERR_BAD_HANDLE, D3_VFS_ERR_IO, D3_VFS_ERR_MALFORMED, D3_VFS_ERR_NOT_FOUND,
+    D3_OP_CLOSE, D3_OP_ERR, D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_HELLO, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_DIRENT_WORDS,
+    D3_VFS_ERR_BAD_HANDLE, D3_VFS_ERR_IO, D3_VFS_ERR_MALFORMED, D3_VFS_ERR_NOT_FOUND, D3_VFS_ERR_NO_SESSION,
     D3_VFS_ERR_READ_ONLY, D3_VFS_ERR_TOO_MANY_FDS, D3_VFS_ERR_UNKNOWN_OP, D3_VFS_LS,
     D3_VFS_MAX_FDS, D3_VFS_MAX_SESSIONS, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_READ_BULK,
     D3_VFS_SEEK, D3_VFS_SEEK_CUR, D3_VFS_SEEK_END, D3_VFS_SEEK_SET, D3_VFS_SESS_STAGE,
@@ -513,6 +513,103 @@ pub fn name_from_words(words: &[u64]) -> [u8; 32] {
     }
     name
 }
+
+// ---- The door dispatch (host testable) --------------------------------
+//
+// One received message in, one reply word out. The HELLO bind, the
+// proven-dead reap (including the provider-side close of the fds the
+// released session owned), the idempotent CLOSE and the no-session gate
+// live here behind a [`Door`]; the binary implements that trait with
+// `recv_out`/`reply_one`, the registry oracle and `client.close`.
+
+/// The IPC the dispatch needs, one method per syscall it would otherwise
+/// make.
+pub trait Door {
+    /// One exchange: reply `Some(word)` to the bound caller and block for
+    /// the next message, or (`None`) block for the first one.
+    fn exchange(&mut self, reply: Option<u64>, out: &mut [u64; 16]) -> u64;
+    /// The confirmed-dead oracle (`OP_PROBE_DEATH` on the registry).
+    fn probe_dead(&mut self, tid: u64) -> bool;
+    /// Journal one reaped session (`[VFS] session reaped tid=`).
+    fn reaped(&mut self, _tid: u64) {}
+}
+
+fn release_and_close<F, G>(client: &mut VfsClient<BlockVfsTransport<F, G>>, idx: usize)
+where
+    F: FnMut(u64, u64, &mut [u8]) -> VfsResult<()>,
+    G: FnMut(u64, &[u8]) -> VfsResult<()>,
+{
+    if let Some(fds) = release_session(idx) {
+        for fd in fds {
+            if fd != 0 {
+                let _ = client.close(FileDescriptor::new(fd as i32 - 1));
+            }
+        }
+    }
+}
+
+/// Dispatch one received message.
+pub fn dispatch_one<F, G, D>(
+    client: &mut VfsClient<BlockVfsTransport<F, G>>,
+    door: &mut D,
+    op: u64,
+    out: &[u64; 16],
+) -> u64
+where
+    F: FnMut(u64, u64, &mut [u8]) -> VfsResult<()>,
+    G: FnMut(u64, &[u8]) -> VfsResult<()>,
+    D: Door,
+{
+    let tid = out[0];
+    match op {
+        D3_VFS_HELLO if out[2] < 1 => short_args(op),
+        D3_VFS_HELLO => match bind_session(tid) {
+            Ok(()) => D3_OP_ACK,
+            Err(_code) => {
+                // e2e-shell-lifecycle (F-E2E-SH-1): the admission sweep,
+                // re-armed with the SOUND oracle -- on a full table every
+                // bound holder is probed and each proven-dead slot is
+                // released exactly as its own D3_OP_CLOSE would (provider
+                // handles closed, stage cleared) and journalled, then the
+                // bind retries once.
+                for i in 0..D3_VFS_MAX_SESSIONS {
+                    let Some(dead_tid) = bound_tid(i) else {
+                        continue;
+                    };
+                    if !door.probe_dead(dead_tid) {
+                        continue;
+                    }
+                    release_and_close(client, i);
+                    clear_stage(i);
+                    door.reaped(dead_tid);
+                }
+                match bind_session(tid) {
+                    Ok(()) => D3_OP_ACK,
+                    Err(code) => {
+                        err_marker(op, "sessions-full");
+                        d3_vfs_err(code)
+                    }
+                }
+            }
+        },
+        D3_OP_CLOSE if out[2] < 1 => short_args(op),
+        D3_OP_CLOSE => {
+            if let Some(idx) = find_session(tid) {
+                release_and_close(client, idx);
+                clear_stage(idx);
+            }
+            D3_OP_ACK
+        }
+        _ => match find_session(tid) {
+            None => {
+                err_marker(op, "no-session");
+                d3_vfs_err(D3_VFS_ERR_NO_SESSION)
+            }
+            Some(idx) => serve_op(client, session_table(), idx, op, out),
+        },
+    }
+}
+
 // ---- Host tests ------------------------------------------------------
 //
 // What used to need the full scripted boot: the mounted-root listing, a
@@ -523,6 +620,7 @@ pub fn name_from_words(words: &[u64]) -> [u8; 32] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use veridian_shared::d3_contract::D3_VFS_ERR_SESSIONS_FULL;
     use veridian_shared::syscall_abi::LAPSE_BAND_FLOOR;
     use core::sync::atomic::{AtomicBool, Ordering};
     use std::vec::Vec;
@@ -669,6 +767,12 @@ mod tests {
             }
             *word = u64::from_le_bytes(field);
         }
+    }
+
+    /// A one-byte buffer for the post-close read probes.
+    fn payload_ptr() -> u64 {
+        static mut BYTE: [u8; 8] = [0; 8];
+        unsafe { (&mut *(&raw mut BYTE)).as_mut_ptr() as u64 }
     }
 
     fn session() -> usize {
@@ -957,5 +1061,180 @@ mod tests {
         for admitted in [0u64, 1, 49, 54, 56, 512, 768, 8192, D3_OP_ERR | (5 << 32)] {
             assert!(d3_wire_len_ok(admitted), "{admitted} must be admitted");
         }
+    }
+
+    // ---- The door dispatch (HELLO / CLOSE / reap / gates) ------------
+
+    struct FakeDoor {
+        replies: std::vec::Vec<u64>,
+        dead: std::vec::Vec<u64>,
+        reaped: std::vec::Vec<u64>,
+        probed: std::vec::Vec<u64>,
+        next: u64,
+    }
+
+    impl FakeDoor {
+        fn new() -> Self {
+            FakeDoor {
+                replies: std::vec::Vec::new(),
+                dead: std::vec::Vec::new(),
+                reaped: std::vec::Vec::new(),
+                probed: std::vec::Vec::new(),
+                next: 0,
+            }
+        }
+
+        fn with_dead(mut self, tid: u64) -> Self {
+            self.dead.push(tid);
+            self
+        }
+    }
+
+    impl Door for FakeDoor {
+        fn exchange(&mut self, reply: Option<u64>, _out: &mut [u64; 16]) -> u64 {
+            if let Some(word) = reply {
+                self.replies.push(word);
+            }
+            self.next
+        }
+
+        fn probe_dead(&mut self, tid: u64) -> bool {
+            self.probed.push(tid);
+            self.dead.contains(&tid)
+        }
+
+        fn reaped(&mut self, tid: u64) {
+            self.reaped.push(tid);
+        }
+    }
+
+    #[test]
+    fn hello_binds_a_session_and_acks() {
+        let _g = exclusive();
+        let mut door = FakeDoor::new();
+        let mut client = mount(b"hello.txt", b"payload");
+        let out = frame(PID, 1);
+        assert_eq!(
+            dispatch_one(&mut client, &mut door, D3_VFS_HELLO, &out),
+            D3_OP_ACK
+        );
+        assert_eq!(find_session(PID), Some(0));
+    }
+
+    #[test]
+    fn op_before_hello_is_no_session() {
+        let _g = exclusive();
+        let mut door = FakeDoor::new();
+        let mut client = mount(b"hello.txt", b"payload");
+        let out = frame(PID, 1);
+        assert_eq!(
+            dispatch_one(&mut client, &mut door, D3_OP_NEXT, &out),
+            d3_vfs_err(D3_VFS_ERR_NO_SESSION)
+        );
+        assert_eq!(marker_text(), "no-session");
+
+        let mut short = frame(PID, 0);
+        short[2] = 0;
+        assert_eq!(
+            dispatch_one(&mut client, &mut door, D3_VFS_HELLO, &short),
+            d3_vfs_err(D3_VFS_ERR_MALFORMED)
+        );
+        assert_eq!(marker_text(), "short-args");
+        assert_eq!(find_session(PID), None);
+    }
+
+    #[test]
+    fn close_is_idempotent_and_closes_provider_handles() {
+        let _g = exclusive();
+        let mut door = FakeDoor::new();
+        let mut client = mount(b"hello.txt", b"payload");
+        let out = frame(PID, 1);
+        assert_eq!(
+            dispatch_one(&mut client, &mut door, D3_VFS_HELLO, &out),
+            D3_OP_ACK
+        );
+        let idx = find_session(PID).expect("bound");
+
+        let mut open = frame(PID, 5);
+        with_name(&mut open, b"hello.txt");
+        let fd = serve_op(&mut client, session_table(), idx, D3_VFS_OPEN, &open);
+        assert!(fd < D3_VFS_MAX_FDS as u64, "fd {fd}");
+
+        let mut close = frame(PID, 1);
+        close[2] = 1;
+        assert_eq!(
+            dispatch_one(&mut client, &mut door, D3_OP_CLOSE, &close),
+            D3_OP_ACK
+        );
+        assert_eq!(
+            client.read(FileDescriptor::new(fd as i32), veridian_vfs_proto::BufferRef::new(payload_ptr(), 1)),
+            Err(VfsError::InvalidFd),
+            "the released session's provider handle is closed"
+        );
+        assert_eq!(find_session(PID), None);
+        assert!(staged(idx).iter().all(|b| *b == 0));
+
+        // Idempotent: a second CLOSE still ACKs and touches nothing.
+        assert_eq!(
+            dispatch_one(&mut client, &mut door, D3_OP_CLOSE, &close),
+            D3_OP_ACK
+        );
+    }
+
+    #[test]
+    fn sessions_full_without_a_dead_oracle() {
+        let _g = exclusive();
+        let mut door = FakeDoor::new();
+        let mut client = mount(b"hello.txt", b"payload");
+        for tid in 1..=D3_VFS_MAX_SESSIONS as u64 {
+            let out = frame(tid, 1);
+            assert_eq!(
+                dispatch_one(&mut client, &mut door, D3_VFS_HELLO, &out),
+                D3_OP_ACK
+            );
+        }
+        let out = frame(99, 1);
+        assert_eq!(
+            dispatch_one(&mut client, &mut door, D3_VFS_HELLO, &out),
+            d3_vfs_err(D3_VFS_ERR_SESSIONS_FULL)
+        );
+        assert_eq!(marker_text(), "sessions-full");
+        assert_eq!(door.probed.len(), D3_VFS_MAX_SESSIONS);
+        assert!(door.reaped.is_empty());
+    }
+
+    #[test]
+    fn reap_releases_the_slot_and_its_provider_handles() {
+        let _g = exclusive();
+        let mut door = FakeDoor::new().with_dead(1);
+        let mut client = mount(b"hello.txt", b"payload");
+        for tid in 1..=D3_VFS_MAX_SESSIONS as u64 {
+            let out = frame(tid, 1);
+            assert_eq!(
+                dispatch_one(&mut client, &mut door, D3_VFS_HELLO, &out),
+                D3_OP_ACK
+            );
+        }
+        // Session 1 holds a provider handle the reap must close.
+        let idx = find_session(1).expect("bound");
+        let mut open = frame(1, 5);
+        with_name(&mut open, b"hello.txt");
+        let fd = serve_op(&mut client, session_table(), idx, D3_VFS_OPEN, &open);
+        assert!(fd < D3_VFS_MAX_FDS as u64, "fd {fd}");
+
+        let out = frame(99, 1);
+        assert_eq!(
+            dispatch_one(&mut client, &mut door, D3_VFS_HELLO, &out),
+            D3_OP_ACK
+        );
+        assert_eq!(door.reaped, std::vec![1]);
+        assert_eq!(
+            client.read(FileDescriptor::new(fd as i32), veridian_vfs_proto::BufferRef::new(payload_ptr(), 1)),
+            Err(VfsError::InvalidFd),
+            "the reap closes the released session's provider handle"
+        );
+        assert_eq!(find_session(1), None);
+        assert!(find_session(99).is_some());
+        assert!(staged(idx).iter().all(|b| *b == 0));
     }
 }
