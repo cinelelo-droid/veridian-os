@@ -69,9 +69,15 @@ say "build done; build lock released"
 # ── phase 2: stage the ESP + initramfs + D1 disk ─────────────────────
 ESP=$RUN/esp
 DISK=$RUN/d1.img
+# Native Windows binaries (QEMU, llvm-objcopy, python) need Windows
+# paths; MSYS /c/... is theirs alone.
+ESP_WIN=$(cygpath -m "$ESP")
+DISK_WIN=$(cygpath -m "$DISK")
+RUN_WIN=$(cygpath -m "$RUN")
+WT_WIN=$(cygpath -m "$WT")
 mkdir -p "$ESP/EFI/BOOT" "$ESP/EFI/veridian" "$RUN/initramfs"
 cp target/x86_64-unknown-uefi/release/veridian-bootloader.efi "$ESP/EFI/BOOT/BOOTX64.EFI" || exit 3
-llvm-objcopy -O binary target/x86_64-unknown-none/release/veridian-kernel "$ESP/EFI/veridian/kernel.bin" || exit 3
+llvm-objcopy -O binary "$(cygpath -m "$PWD/target/x86_64-unknown-none/release/veridian-kernel")" "$(cygpath -m "$ESP/EFI/veridian/kernel.bin")" || exit 3
 cp target/x86_64-unknown-none/release/init "$ESP/EFI/veridian/init.elf" || exit 3
 tar_entries=()
 while IFS='|' read -r m_name m_kind m_elf m_pkg m_run m_feats m_opt; do
@@ -84,7 +90,7 @@ while IFS='|' read -r m_name m_kind m_elf m_pkg m_run m_feats m_opt; do
 done < <(python3 tools/manifest.py members)
 (cd "$RUN/initramfs" && tar --format=ustar -cf "$ESP/EFI/veridian/initramfs.tar" "${tar_entries[@]}") || exit 3
 say "staged ${#tar_entries[@]} initramfs members"
-python3 tools/build_d1_disk.py "$DISK" >>"$RUN/build.log" 2>&1 || { say "d1 disk failed"; exit 3; }
+python3 tools/build_d1_disk.py "$DISK_WIN" >>"$RUN/build.log" 2>&1 || { say "d1 disk failed"; exit 3; }
 
 # ── phase 3: boot under the QEMU mutex ───────────────────────────────
 say "waiting for .lck-qemu"
@@ -97,22 +103,23 @@ if "$QEMU" -device intel-iommu,help 2>&1 | grep -q "dma-translation"; then
   iommu_props="dma-translation=on,$iommu_props"
 fi
 cp "$OVMF_VARS_WIN" "$RUN/OVMF_VARS.fd"
+VARS_WIN=$(cygpath -m "$RUN/OVMF_VARS.fd")
 
 "$QEMU" \
   -accel tcg -cpu max -machine q35 -m 256M -smp 1 -no-reboot -no-shutdown \
   -device "intel-iommu,$iommu_props" \
   -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on \
-  -drive "if=none,id=testdrv,format=raw,file=$DISK" \
-  -drive "format=raw,file=fat:rw:$ESP" \
+  -drive "if=none,id=testdrv,format=raw,file=$DISK_WIN" \
+  -drive "format=raw,file=fat:rw:$ESP_WIN" \
   -display none \
   -chardev "socket,id=com1,host=127.0.0.1,port=$PORT,server=on,wait=on" \
   -serial chardev:com1 \
   -drive "if=pflash,format=raw,unit=0,file=$OVMF_CODE_WIN,readonly=on" \
-  -drive "if=pflash,format=raw,unit=1,file=$RUN/OVMF_VARS.fd" \
+  -drive "if=pflash,format=raw,unit=1,file=$VARS_WIN" \
   >"$RUN/qemu.out" 2>&1 &
 qpid=$!
 say "qemu pid=$qpid; driving the session"
-python3 "$WT/scratch/lane3-drive.py" "$PORT" "$LOG" 420 90
+python3 "$WT_WIN/scratch/lane3-drive.py" "$PORT" "$(cygpath -m "$LOG")" 420 90
 rc=$?
 say "driver exit=$rc"
 sleep 2

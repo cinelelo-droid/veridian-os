@@ -1,0 +1,40 @@
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (C:\Users\leo1l\.rustup\toolchains\nightly-2026-09-02-x86_64-pc-windows-msvc\lib\rustlib\src\rust\library\core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\crates\microtensor-core\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\roottask\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\provider_svc\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\roottask_exit\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\ipc_timeout\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\ipc_copyout\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\vmm_smoke\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\tcg_driver\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\crates\e1000-claim-stub\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\Cargo.toml
+   Compiling echo v0.1.0 (C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\user\echo)
+    Finished `release` profile [optimized] target(s) in 0.43s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (C:\Users\leo1l\.rustup\toolchains\nightly-2026-09-02-x86_64-pc-windows-msvc\lib\rustlib\src\rust\library\core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+path=C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\kernel\logs\lane3\run-20261203-183842\d1.img
+bytes=8388608
+sha256=f2be37a426162ddc3f683a25dfddaa632388fade60165f101f7d6434fad99149
+file=hello.txt bytes=49 content_sha256=d9a868d7d4e9e6354db0d0865ddffcf6825c3e50ac50a320d6d60fee1cdfa3a4
+file=about.txt bytes=57 content_sha256=c2454181fc212281eb41be75888ed23ea018a995c3b2d84b9dcc3eadbf53b186
+file=multisector.bin bytes=768 content_sha256=6fa0f59083b24038540f1894b000b615249aa64cec6acffda2cfffdd691700e8
+file=scratch.bin bytes=513 content_sha256=f8548a2539774722fc46459c583831cbd9565bf1158850923d834b3f3cbc0b32

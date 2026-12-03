@@ -1,0 +1,55 @@
+424:            in("rdi") ep,
+459:            in("rdi") ep,
+460:            in("rsi") word0,
+=== RED run (pre-fix shape) ===
+   Compiling l3-lifecycle-host v0.1.0 (C:\Users\leo1l\Haze\repos\veridian-wt\n3-proc\kernel\tests\l3-lifecycle-host)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.92s
+     Running unittests src\lib.rs (l3-host-target\debug\deps\l3_lifecycle_host-9f8bcfc589df1097.exe)
+
+running 2 tests
+test l3_ipc_call_wrappers::tests::every_sys_call_wrapper_declares_rdi_rsi_clobbers ... FAILED
+test l3_ipc_call_wrappers::tests::ipc_copyout_call_ep_is_the_declared_shape ... FAILED
+
+failures:
+
+---- l3_ipc_call_wrappers::tests::every_sys_call_wrapper_declares_rdi_rsi_clobbers stdout ----
+
+thread 'l3_ipc_call_wrappers::tests::every_sys_call_wrapper_declares_rdi_rsi_clobbers' (32268) panicked at src\l3_ipc_call_wrappers.rs:156:9:
+SYS_CALL wrappers with input-only RDI/RSI (reply-clobber class): [
+    "ipc_copyout\\src\\main.rs: in(\"rdi\")",
+    "ipc_copyout\\src\\main.rs: in(\"rsi\")",
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- l3_ipc_call_wrappers::tests::ipc_copyout_call_ep_is_the_declared_shape stdout ----
+
+thread 'l3_ipc_call_wrappers::tests::ipc_copyout_call_ep_is_the_declared_shape' (31416) panicked at src\l3_ipc_call_wrappers.rs:180:13:
+call_ep missing `inout("rdi") ep => _,`
+
+
+failures:
+    l3_ipc_call_wrappers::tests::every_sys_call_wrapper_declares_rdi_rsi_clobbers
+    l3_ipc_call_wrappers::tests::ipc_copyout_call_ep_is_the_declared_shape
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.08s
+
+error: test failed, to rerun pass `--lib`
+=== RED rc=101 ===
+=== GREEN run (committed fix) ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running unittests src\lib.rs (l3-host-target\debug\deps\l3_lifecycle_host-9f8bcfc589df1097.exe)
+
+running 2 tests
+test l3_ipc_call_wrappers::tests::every_sys_call_wrapper_declares_rdi_rsi_clobbers ... ok
+test l3_ipc_call_wrappers::tests::ipc_copyout_call_ep_is_the_declared_shape ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.08s
+
+   Doc-tests l3_lifecycle_host
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== GREEN rc=0 ===
+ALL-DONE
