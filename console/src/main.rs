@@ -282,6 +282,10 @@ extern "C" fn provider_server() -> ! {
         park();
     }
     print("[CONSOLE] irq4 armed\n");
+    // F-L1-BUSY-1 image-version marker: no runner chain scans it; it
+    // makes the refusal-gate build visible at boot (a stale image is a
+    // one-line diagnosis, not an inference).
+    print("[CONSOLE] refusal-gate F-L1-BUSY-1\n");
     let _ = signal(DOMAIN_SERVICE_REQ_NOTIF_SLOT);
 
     let door = DOMAIN_SERVICE_SELF_ENDPOINT_SLOT;
@@ -295,6 +299,12 @@ extern "C" fn provider_server() -> ! {
         w.copy_from_slice(&out[4..12]);
         w[0] = w0;
         let reply = dispatch(out[0], &w, &mut out, &mut session_open, &mut session_tid);
+        // F-L1-BUSY-1: a served request ends THAT sender's refusal
+        // streak (the summary line, if any, prints before its next
+        // reply; foreign service never restarts it).
+        if cc::console_reply_split(reply).0 != cc::CONSOLE_OP_ERR {
+            err_streak_served(out[0]);
+        }
         w0 = reply_one(door, reply, &mut out);
     }
 }
@@ -319,7 +329,68 @@ fn door_write(door: u64, out: &mut libveridian::types::RecvOutput, bytes: &[u8])
     call_deadline(door, &msg, out) == cc::console_reply(cc::CONSOLE_OP_ACK, bytes.len() as u32)
 }
 
+/// F-L1-BUSY-1 (lane01 / native-shell): the refusal diagnostic is a
+/// *transition* marker, not a per-request echo. A requester that spins
+/// on the single-requester epoch — the shell's HELLO against the
+/// console's own boot evidence client while that client's READ leg
+/// polls to its bound — is ONE condition, not N: the unthrottled print
+/// put 32,767 `[CONSOLE] ERR op=0x60 reason=busy` lines (1.6 MB of a
+/// 1.7 MB TCG boot log) on COM1 before the first prompt, so the
+/// interactive surface waited behind its own diagnostics. Discipline
+/// (the shell's `err_streak` shape): one marker per (sender, op)
+/// refusal streak, a single `suppressed=` summary when the streak
+/// breaks, and the streak for a sender ends when THAT sender is
+/// served — a foreign requester's traffic never restarts it, so
+/// distinct legs still print while one condition prints once.
+/// `run-blk-conf-tcg`'s exactly-two `reason=busy` gate (foreign-tid
+/// HELLO + CLOSE, different ops) is untouched.
+static mut ERR_STREAK_TID: u64 = u64::MAX;
+static mut ERR_STREAK_OP: u64 = u64::MAX;
+static mut ERR_SUPPRESSED: u64 = 0;
+/// Suppressed count carried to the next request — the summary never
+/// prints inside a reply's path (that would delay the very reply the
+/// requester is waiting on); the next dispatch entry flushes it.
+static mut ERR_PENDING_SUMMARY: u64 = 0;
+/// The sender of the request being dispatched (single provider thread).
+static mut ERR_CUR_TID: u64 = u64::MAX;
+
+/// Reset the refusal streak *for `tid`* after it was served. Scoped per
+/// sender on purpose: while the boot evidence client's READ leg polls
+/// (its NONE replies are served, and silent), the shell's busy HELLO
+/// must not restart its streak on every foreign service — that reset
+/// is exactly what kept the per-request print alive (32,731
+/// consecutive markers). Cannot print: the caller is mid-dispatch.
+fn err_streak_served(tid: u64) {
+    // SAFETY: single-threaded provider server; the rx worker never
+    // touches this state.
+    unsafe {
+        if ERR_STREAK_TID == tid {
+            if ERR_SUPPRESSED > 0 {
+                ERR_PENDING_SUMMARY = ERR_PENDING_SUMMARY.saturating_add(ERR_SUPPRESSED);
+            }
+            ERR_STREAK_TID = u64::MAX;
+            ERR_STREAK_OP = u64::MAX;
+            ERR_SUPPRESSED = 0;
+        }
+    }
+}
+
 fn err_marker(op: u64, reason: &str) {
+    // SAFETY: see `err_streak_served` — provider-thread-only state.
+    let tid = unsafe { ERR_CUR_TID };
+    // SAFETY: as above.
+    if unsafe { ERR_STREAK_TID == tid && ERR_STREAK_OP == op } {
+        // SAFETY: as above.
+        unsafe { ERR_SUPPRESSED = ERR_SUPPRESSED.saturating_add(1) };
+        return;
+    }
+    // The streak broke: this marker (the deferred suppression count is
+    // flushed at the next dispatch entry — the only place it prints).
+    // SAFETY: as above.
+    unsafe {
+        ERR_STREAK_TID = tid;
+        ERR_STREAK_OP = op;
+    }
     print("[CONSOLE] ERR op=");
     print_hex(op);
     print(" reason=");
@@ -334,6 +405,24 @@ fn dispatch(
     session_open: &mut bool,
     session_tid: &mut u64,
 ) -> u64 {
+    // F-L1-BUSY-1: the refusal-streak key is (sender, op) — record the
+    // sender of the request being dispatched before any marker can fire.
+    // SAFETY: single-threaded provider server (see `err_streak_served`).
+    unsafe { ERR_CUR_TID = sender_tid };
+    // F-L1-BUSY-1: flush the deferred suppression summary here — on the
+    // next request, never inside the previous reply's path. A streak
+    // that ends with the requester's first successful call (the boot
+    // case: one busy HELLO, then the ACK) would otherwise carry its
+    // count to a refusal that never comes and lose it silently.
+    // SAFETY: single-threaded provider server (see `err_streak_served`).
+    let suppressed = unsafe { ERR_PENDING_SUMMARY };
+    if suppressed > 0 {
+        // SAFETY: as above.
+        unsafe { ERR_PENDING_SUMMARY = 0 };
+        print("[CONSOLE] ERR streak suppressed=");
+        print_dec(suppressed);
+        print("\n");
+    }
     // m-U-1: a message may deposit ≤3 caps — the wire reserve carries
     // no authority on v1 and the domain CNode is bounded, so every
     // arm's deposits are freed BEFORE dispatch (was HELLO-arm only —

@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""qemu-serial-drive.py -- drive the VeridianOS COM1 shell on a host whose
+QEMU cannot consume the runner's POSIX `-chardev pipe` FIFO pair (native
+Windows QEMU is a win32 binary; MSYS mkfifo nodes are not openable by it).
+
+Same contract as tools/run-userland-tcg.sh's scripted session, different
+transport: COM1 rides a TCP `-chardev socket` instead of a FIFO pair, the
+guest's TX bytes are appended verbatim to --log, and each command is
+injected only after the previous one's `veridian> ` prompt is seen --
+prompt-gated, never wall-clock, so TCG jitter cannot desync the session.
+
+The image half (ESP + initramfs + D1 disk) comes from the runner's own
+staging path: `tools/run-userland-tcg.sh --stage-only`, which prints
+`esp_dir=`, `blk_disk=`, `ovmf_code=`, `ovmf_vars=`. OVMF is booted as a
+split pflash CODE (readonly) + VARS pair; the VARS file is copied to a
+runtime file first so the pristine copy is never written by the guest.
+
+Exit: 0 when the last command's prompt landed (the guest keeps running
+and is then terminated -- `quit` parks the shell, it does not halt the
+machine), 2 on timeout, 1 on a driver/QEMU failure.
+"""
+
+import argparse
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+
+PROMPT = b"veridian> "
+
+
+def to_win_path(path, cygpath):
+    """Native QEMU needs a Windows path; MSYS tools speak /c/... ."""
+    if cygpath and not re.match(r"^[A-Za-z]:[\\/]", path):
+        try:
+            out = subprocess.run([cygpath, "-w", path], capture_output=True,
+                                 text=True, check=True).stdout.strip()
+            if out:
+                return out
+        except Exception:
+            pass
+    return path
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--esp", required=True, help="staged ESP directory")
+    ap.add_argument("--disk", required=True, help="VRD1FS D1 disk image")
+    ap.add_argument("--ovmf-code", required=True)
+    ap.add_argument("--ovmf-vars", required=True)
+    ap.add_argument("--log", required=True, help="serial log (guest TX, verbatim)")
+    ap.add_argument("--qemu", default="qemu-system-x86_64")
+    ap.add_argument("--funcs-log", default="", help="driver-side transcript")
+    ap.add_argument("--commands", default="help\nls\ncat hello.txt\nps\nquit")
+    ap.add_argument("--timeout", type=float, default=420.0)
+    ap.add_argument("--boot-timeout", type=float, default=600.0,
+                    help="seconds to wait for the first prompt; a contended TCG "
+                         "host took ~5 min per boot here, so the default is generous")
+    ap.add_argument("--port", type=int, default=45901)
+    ap.add_argument("--memory", type=int, default=256)
+    ap.add_argument("--intremap", default="on")
+    ap.add_argument("--dma-translation", default="on")
+    ap.add_argument("--kick-marker", default="[CONSOLE] irq4 armed",
+                    help="send the arming LF once this marker is on the wire "
+                         "(empty = send immediately at connect)")
+    ap.add_argument("--stop-markers", default="[SHELL] parked",
+                    help="comma-separated completion markers that end the run "
+                         "after the last command (quit parks: no prompt follows)")
+    ap.add_argument("--settle", type=float, default=60.0,
+                    help="seconds allowed after the last command for a stop marker")
+    ap.add_argument("--keep-running", action="store_true",
+                    help="leave QEMU alive after the script (forensics)")
+    args = ap.parse_args()
+
+    cygpath = shutil.which("cygpath")
+    qemu = args.qemu
+    if os.path.exists(qemu):
+        qemu = to_win_path(os.path.abspath(qemu), cygpath)
+
+    vars_runtime = os.path.splitext(args.ovmf_vars)[0] + "-runtime.fd"
+    shutil.copyfile(args.ovmf_vars, vars_runtime)
+
+    funcs = open(args.funcs_log, "w", encoding="utf-8") if args.funcs_log else None
+
+    def note(msg):
+        line = f"[drive] {msg}"
+        print(line, flush=True)
+        if funcs:
+            funcs.write(line + "\n")
+            funcs.flush()
+
+    iommu = f"intel-iommu,dma-translation={args.dma_translation},intremap={args.intremap}"
+    cmd = [
+        qemu,
+        "-accel", "tcg", "-cpu", "max",
+        "-machine", "q35",
+        "-m", f"{args.memory}M",
+        "-smp", "1",
+        "-chardev", f"socket,id=com1,host=127.0.0.1,port={args.port},server=on,wait=on,nodelay=on",
+        "-serial", "chardev:com1",
+        "-monitor", "none",
+        "-no-reboot", "-no-shutdown",
+        "-device", iommu,
+        "-drive", f"if=pflash,format=raw,readonly=on,file={to_win_path(os.path.abspath(args.ovmf_code), cygpath)}",
+        "-drive", f"if=pflash,format=raw,file={to_win_path(os.path.abspath(vars_runtime), cygpath)}",
+        "-drive", f"format=raw,file=fat:rw:{to_win_path(os.path.abspath(args.esp), cygpath)}",
+        "-drive", f"file={to_win_path(os.path.abspath(args.disk), cygpath)},if=none,id=testdrv,format=raw",
+        "-device", "virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on",
+        "-display", "none",
+    ]
+    note("qemu: " + " ".join(cmd))
+    if funcs:
+        funcs.write("qemu_argv=" + " ".join(cmd) + "\n")
+
+    qlog = open(args.log + ".qemu-side.txt", "w", encoding="utf-8")
+    proc = subprocess.Popen(cmd, stdout=qlog, stderr=subprocess.STDOUT)
+
+    deadline = time.time() + args.timeout
+    conn = None
+    while time.time() < deadline:
+        try:
+            conn = socket.create_connection(("127.0.0.1", args.port), timeout=2.0)
+            break
+        except OSError:
+            if proc.poll() is not None:
+                note(f"QEMU exited early rc={proc.returncode}; see {args.log}.qemu-side.txt")
+                qlog.close()
+                return 1
+            time.sleep(0.5)
+    if conn is None:
+        note("no COM1 socket connection")
+        proc.terminate()
+        qlog.close()
+        return 1
+    conn.settimeout(0.5)
+    note("COM1 socket connected")
+
+    commands = [c for c in args.commands.split("\n") if c.strip() != ""]
+    log = open(args.log, "wb")
+    got = bytearray()
+    prompts = 0
+    sent = 0
+    boot_deadline = time.time() + args.boot_timeout
+    stop_markers = [m for m in args.stop_markers.split(",") if m]
+    settle_deadline = float("inf")
+    kick = args.kick_marker.encode() if args.kick_marker else b""
+    # The console's rx worker arms on the first LF (irq4 fire leg), and the
+    # console's own boot evidence client holds the single-requester epoch
+    # through its READ poll leg. An LF sent before the UART is initialised
+    # is lost: that leg then polls to its 1<<22 bound, holding the epoch for
+    # the whole boot while the shell's HELLO spins on `busy`. Gate the kick
+    # on the arming marker (observed: an early LF cost ~1.6 MB of
+    # `[CONSOLE] ERR op=0x60 reason=busy` lines before the first prompt).
+    kicked = not kick
+    if kicked:
+        conn.sendall(b"\n")
+        note("sent: bare LF (immediate)")
+
+    while time.time() < deadline:
+        try:
+            chunk = conn.recv(65536)
+        except socket.timeout:
+            chunk = b""
+        except OSError as exc:
+            note(f"recv error: {exc!r}")
+            break
+        if chunk:
+            log.write(chunk)
+            log.flush()
+            got += chunk
+            if not kicked and kick in got:
+                conn.sendall(b"\n")
+                kicked = True
+                note(f"sent: bare LF (kick marker seen: {args.kick_marker})")
+            if sent >= len(commands) and any(m.encode() in got for m in stop_markers):
+                hit = [m for m in stop_markers if m.encode() in got]
+                note(f"stop marker(s) observed: {hit} -- stopping the guest")
+                if funcs:
+                    funcs.write(f"prompts={prompts}\nsent={sent}\nbytes={len(got)}\n")
+                if not args.keep_running:
+                    proc.terminate()
+                try:
+                    proc.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                log.close()
+                conn.close()
+                qlog.close()
+                if funcs:
+                    funcs.close()
+                return 0
+            if time.time() > settle_deadline:
+                note("settle timeout after the last command -- stopping")
+                break
+            new_prompts = got.count(PROMPT)
+            while new_prompts > prompts:
+                prompts += 1
+                note(f"prompt #{prompts} observed ({len(got)} bytes)")
+                if sent < len(commands):
+                    payload = commands[sent].encode() + b"\n"
+                    conn.sendall(payload)
+                    note(f"sent: {commands[sent]}")
+                    sent += 1
+                    if sent == len(commands):
+                        settle_deadline = time.time() + args.settle
+                else:
+                    note("script complete -- stopping the guest")
+                    if funcs:
+                        funcs.write(f"prompts={prompts}\nsent={sent}\nbytes={len(got)}\n")
+                    if not args.keep_running:
+                        proc.terminate()
+                    try:
+                        proc.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                    log.close()
+                    conn.close()
+                    qlog.close()
+                    if funcs:
+                        funcs.close()
+                    return 0
+            if prompts == 0 and time.time() > boot_deadline:
+                note("boot timeout: no `veridian> ` prompt")
+                break
+        elif proc.poll() is not None:
+            note(f"QEMU exited rc={proc.returncode} after {len(got)} bytes")
+            break
+
+    if funcs:
+        funcs.write(f"prompts={prompts}\nsent={sent}\nbytes={len(got)}\n")
+        funcs.write(f"timeout={time.time() >= deadline}\n")
+    note(f"stopping: prompts={prompts} sent={sent} bytes={len(got)}")
+    log.close()
+    conn.close()
+    if not args.keep_running:
+        proc.terminate()
+        try:
+            proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+    qlog.close()
+    if funcs:
+        funcs.close()
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

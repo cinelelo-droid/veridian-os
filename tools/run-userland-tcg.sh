@@ -67,6 +67,7 @@ log_path=""
 esp_dir=""
 run_root="${RUN_ROOT:-}"
 skip_build=0
+stage_only=0
 display_none=1
 interactive=0
 qemu_bin="qemu-system-x86_64"
@@ -126,6 +127,12 @@ Options:
                         final `SOAK_VERDICT` line; ends with the
                         pmprobe dead-epoch leg.
   --skip-build          Reuse already-built ESP contents
+  --stage-only          Build + stage the image (ESP, initramfs, D1
+                        disk) and stop before the COM1 FIFO/QEMU leg —
+                        for hosts where the POSIX `-chardev pipe` serial
+                        backend is unavailable (native Windows QEMU).
+                        Prints `esp_dir=`, `blk_disk=`, `ovmf_code=`,
+                        `ovmf_vars=` for an external serial driver.
   --debug               Debug build for kernel/init (default: release)
   --show-display        Do not pass -display none
   --interactive         Attach the terminal to COM1 instead of the
@@ -157,6 +164,7 @@ while [[ $# -gt 0 ]]; do
         --e2e-vfs) e2e_vfs=1; shift ;;
         --e2e-soak) e2e_soak=1; shift ;;
         --skip-build) skip_build=1; shift ;;
+        --stage-only) stage_only=1; shift ;;
         --release) build_mode="release"; shift ;;
         --debug) build_mode="debug"; shift ;;
         --show-display) display_none=0; shift ;;
@@ -381,13 +389,19 @@ find_ovmf_args() {
         ovmf_vars_runtime="$(mktemp /tmp/OVMF_VARS-u7.XXXXXX.fd)"
     fi
     local code="" vars=""
-    for candidate in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd; do
+    for candidate in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd \
+                     "${OVMF_DIR:-$project_root/target/ovmf}/OVMF_CODE.fd" \
+                     "$project_root/target/ovmf/OVMF_CODE.fd"; do
         [[ -f "$candidate" ]] && code="$candidate" && break
     done
-    for candidate in /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/OVMF_VARS.fd; do
+    for candidate in /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/OVMF_VARS.fd \
+                     "${OVMF_DIR:-$project_root/target/ovmf}/OVMF_VARS.fd" \
+                     "$project_root/target/ovmf/OVMF_VARS.fd"; do
         [[ -f "$candidate" ]] && vars="$candidate" && break
     done
     if [[ -n "$code" && -n "$vars" ]]; then
+        ovmf_code_path="$code"
+        ovmf_vars_path="$vars"
         cp "$vars" "$ovmf_vars_runtime"
         ovmf_args=(-drive "if=pflash,format=raw,readonly=on,file=$code" -drive "if=pflash,format=raw,file=$ovmf_vars_runtime")
         return
@@ -430,6 +444,23 @@ else
     python3 tools/build_d1_disk.py "$blk_disk"
 fi
 blk_img_args=(-drive "file=$blk_disk,if=none,id=testdrv,format=raw" -device "virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on")
+
+# --stage-only: the build/staging half without the COM1 FIFO leg. For
+# hosts where the POSIX `-chardev pipe` backend is unavailable (native
+# Windows QEMU is a win32 binary and cannot open MSYS FIFOs): the
+# caller drives COM1 itself — see tools/qemu-serial-drive.py (TCP
+# chardev, prompt-gated injection, verbatim TX to --log). The staged
+# facts are printed as key=value lines for that driver.
+if [[ "$stage_only" -eq 1 ]]; then
+    ovmf_code_path=""; ovmf_vars_path=""
+    find_ovmf_args
+    log "[STAGE] stage-only: image built and staged; QEMU/COM1 leg skipped"
+    log "esp_dir=$esp_dir"
+    log "blk_disk=$blk_disk"
+    log "ovmf_code=$ovmf_code_path"
+    log "ovmf_vars=$ovmf_vars_path"
+    exit 0
+fi
 
 # TCG software emulation (-accel tcg -cpu max), BSP-only. COM1 rides a
 # `-chardev pipe` backend — `com1.out` carries the guest's TX stream
