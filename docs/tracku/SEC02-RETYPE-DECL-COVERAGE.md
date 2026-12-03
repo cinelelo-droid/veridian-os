@@ -148,3 +148,96 @@ Windows host: `r42_3.rs:30` and `r_e2e_shell_lifecycle.rs:232` use
 `cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path …/r01a-host/Cargo.toml`
 (`tools/validate_phase6.sh:67`), i.e. Linux. The regression above is
 therefore verified by compilation on Linux only.
+
+---
+
+## 6. Follow-up landed (host-testability gap closed)
+
+### The single definition
+
+`kernel/src/platform/reserved_window.rs` (unconditional, `core`-only,
+host-mountable):
+
+```rust
+pub struct ReservedWindow { pub base: u64, pub len: u64 }
+pub struct Candidate { pub base: u64, pub len: u64, pub blocked: bool }
+
+pub fn decide_reserved_window(
+    declared: Option<ReservedWindow>,
+    candidates: impl Iterator<Item = Candidate>,
+    object_size: u64,
+) -> CarveDecision            // Carve(ReservedWindow) | Nothing(NothingReason)
+```
+
+Semantics: with a declaration, **only that exact base** is admissible; an
+eligible region elsewhere is not a substitute (that substitution *is*
+SEC-02). Without one, the first eligible region wins. A declaration the
+eligibility scan rejects yields `Nothing(DeclaredBaseNotEligible)` — no
+window carved.
+
+### The two call sites
+
+| Site | Consumes |
+|------|----------|
+| `cap/space.rs` slot-20 carve (~:3280-3340) | calls `decide_reserved_window(declared_window, classify(regions), 0x1000)`; publishes the result into `CARVED_RESERVED_WINDOW` |
+| `cap/space.rs` §1.3 gate, `retype_into_slot` (~:3522) | `carved_reserved_window()` — refuses when the retype window overlaps the published window and the caller is not the owner; **refusal-only**, never adds a binding |
+
+`declared_window` is still read from the authored record (the declaration
+is the input). If it is not eligible the carve logs
+`[CAP] SEC-02: declared reserved page … is not an eligible Reserved/MMIO
+region` and re-decides without it — so slot 20 can never disappear, which
+the first (reverted) shape could have done when `hints.reserved_page` is
+itself ineligible.
+
+### The test that would have caught SEC-02
+
+`kernel/tests/reserved-window-host/` (standalone crate; mounts only the
+predicate; builds on Windows **and** Linux):
+
+```
+$ cd / && cargo test --manifest-path .../kernel/tests/reserved-window-host/Cargo.toml
+test tests::divergent_declared_base_carves_nothing ... ok
+test tests::pre_fix_logic_diverges_from_the_single_definition ... ok
+test tests::agreeing_declared_base_carves_and_is_gated ... ok
+test tests::a_blocked_declared_base_carves_nothing_even_when_it_is_first ... ok
+test tests::a_declared_base_further_down_the_map_is_still_honoured ... ok
+test tests::no_declaration_carves_the_first_eligible_region ... ok
+test tests::no_eligible_region_carves_nothing ... ok
+test tests::a_region_smaller_than_the_object_is_never_carved ... ok
+test tests::window_overlap_matches_the_gate_semantics ... ok
+test result: ok. 9 passed; 0 failed
+```
+
+`pre_fix_logic_diverges_from_the_single_definition` writes the old rule
+out and asserts it returns the eligible page `0x800_0000` where the
+predicate returns `Nothing` — the divergence is demonstrated, not
+asserted in prose.
+
+### r01a-host, run the canonical way (WSL Ubuntu)
+
+`kernel/logs/l7-run-r01a-host.sh` reuses lane 5's mechanism (`cd /`,
+`R01A_HOST_REPO_ROOT`, `RUST_MIN_STACK=8388608`):
+
+```
+$ MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash /mnt/c/.../n7-sec/kernel/logs/l7-run-r01a-host.sh \
+      r_bootcheck_iomem_gate -- --test-threads=1
+test r_bootcheck_iomem_gate::tests::a_released_claim_does_not_admit_the_retype ... ok
+test r_bootcheck_iomem_gate::tests::undeclared_foreign_window_retype_stays_legal ... ok
+test r_bootcheck_iomem_gate::tests::unowned_declared_window_retype_is_refused ... ok
+test r_bootcheck_iomem_gate::tests::unowned_declared_window_retype_is_refused_for_a_minimal_root ... ok
+test result: ok. 4 passed; 0 failed; 16077 filtered out
+```
+
+No test is left that does not compile on this host.
+
+### Still boot-gated
+
+- The carve's published window is `None` until the SystemManager cspace
+  is built, so the gate's new leg is inert before that — by design, but
+  unexercised at runtime.
+- No host test sets `CARVED_RESERVED_WINDOW` (the carve is boot-only); the
+  gate's published-window leg is therefore covered only by inspection.
+  A test-only setter would close this and is the obvious next increment.
+- Whether leg 3 now prints `✓ declared-device retype refused without
+  ownership` remains lane 8's boot observation. **Nothing here claims
+  runtime behaviour.**

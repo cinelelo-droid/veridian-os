@@ -38,6 +38,10 @@ pub mod node;
 /// R0.8 Phase 24.1/24.2: device-ownership + cap-binding storage.
 #[path = "../../../../src/platform/ownership.rs"]
 pub mod ownership;
+/// SEC-02: the single definition of the declared reserved/MMIO window,
+/// consumed by the slot-20 carve and by the §1.3 retype ownership gate.
+#[path = "../../../../src/platform/reserved_window.rs"]
+pub mod reserved_window;
 #[path = "../../../../src/platform/provenance.rs"]
 pub mod provenance;
 #[path = "../../../../src/platform/query.rs"]
