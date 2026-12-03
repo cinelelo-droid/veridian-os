@@ -1,0 +1,14 @@
+[drive] qemu: C:\Program Files\qemu\qemu-system-x86_64.exe -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev socket,id=com1,host=127.0.0.1,port=45901,server=on,wait=on,nodelay=on -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,dma-translation=on,intremap=on -drive if=pflash,format=raw,readonly=on,file=C:\Users\leo1l\Haze\repos\veridian-wt\n1-shell\target\ovmf\OVMF_CODE.fd -drive if=pflash,format=raw,file=C:\Users\leo1l\Haze\repos\veridian-wt\n1-shell\target\ovmf\OVMF_VARS-runtime.fd -drive format=raw,file=fat:rw:C:\Users\leo1l\Haze\repos\veridian-wt\n1-shell\target\esp -drive file=C:\Users\leo1l\Haze\repos\veridian-wt\n1-shell\target\lane01\u7_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -display none
+qemu_argv=C:\Program Files\qemu\qemu-system-x86_64.exe -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev socket,id=com1,host=127.0.0.1,port=45901,server=on,wait=on,nodelay=on -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,dma-translation=on,intremap=on -drive if=pflash,format=raw,readonly=on,file=C:\Users\leo1l\Haze\repos\veridian-wt\n1-shell\target\ovmf\OVMF_CODE.fd -drive if=pflash,format=raw,file=C:\Users\leo1l\Haze\repos\veridian-wt\n1-shell\target\ovmf\OVMF_VARS-runtime.fd -drive format=raw,file=fat:rw:C:\Users\leo1l\Haze\repos\veridian-wt\n1-shell\target\esp -drive file=C:\Users\leo1l\Haze\repos\veridian-wt\n1-shell\target\lane01\u7_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -display none
+[drive] COM1 socket connected
+[drive] sent: bare LF (U3WIRE rx arming)
+[drive] prompt #1 observed (1692913 bytes)
+[drive] sent: help
+[drive] prompt #2 observed (1697682 bytes)
+[drive] sent: ls
+[drive] prompt #3 observed (1698272 bytes)
+[drive] sent: cat hello.txt
+[drive] prompt #4 observed (1699153 bytes)
+[drive] sent: ps
+[drive] prompt #5 observed (1699847 bytes)
+[drive] sent: quit
