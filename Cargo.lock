@@ -527,8 +527,17 @@ name = "tmpfs"
 version = "0.1.0"
 dependencies = [
  "libveridian",
+ "tmpfs-core",
  "userland_rt",
  "veridian-shared",
+]
+
+[[package]]
+name = "tmpfs-core"
+version = "0.1.0"
+dependencies = [
+ "veridian-shared",
+ "veridian-vfs-proto",
 ]
 
 [[package]]
@@ -640,6 +649,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
+name = "vfs-server-core"
+version = "0.1.0"
+dependencies = [
+ "veridian-shared",
+ "veridian-vfs-proto",
+]
+
+[[package]]
 name = "vfs_server"
 version = "0.1.0"
 dependencies = [
@@ -647,6 +664,7 @@ dependencies = [
  "userland_rt",
  "veridian-shared",
  "veridian-vfs-proto",
+ "vfs-server-core",
 ]
 
 [[package]]

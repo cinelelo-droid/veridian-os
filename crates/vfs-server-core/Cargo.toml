@@ -1,0 +1,18 @@
+[package]
+name = "vfs-server-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Serve-side logic of the read-only vfs provider (host testable)"
+
+[lib]
+name = "vfs_server_core"
+path = "src/lib.rs"
+
+[dependencies]
+# Contract + protocol only: no syscall runtime, no libveridian. The
+# domain binary owns the door and the `blk` transport; this crate owns
+# the wire arms, which is what makes them linkable as a host test target.
+veridian-shared = { path = '../../shared' }
+veridian-vfs-proto = { path = '../veridian-vfs-core' }

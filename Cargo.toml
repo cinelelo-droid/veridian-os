@@ -5,6 +5,8 @@ members = [
     "kernel",
     "bootloader", "init", "read_elf", "libveridian", "registry", "llm_agent", "vision_agent",
     "vfs_server",
+    "crates/tmpfs-core",
+    "crates/vfs-server-core",
     "assistant",
     "userland_rt",
     "user/hello",

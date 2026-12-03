@@ -6,6 +6,9 @@ authors.workspace = true
 license.workspace = true
 
 [dependencies]
+# The op arms and their state live in the library so a host test can link
+# them; this binary owns the `#[panic_handler]` and the `blk` door.
+vfs-server-core = { path = '../crates/vfs-server-core' }
 libveridian = { path = '../libveridian' }
 veridian-vfs-proto = { path = '../crates/veridian-vfs-core' }
 veridian-shared = { path = '../shared' }
