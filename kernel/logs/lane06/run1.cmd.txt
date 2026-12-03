@@ -1,0 +1,17 @@
+timestamp_start=2026-12-03T18:06:51+0000
+host=win32
+accel=tcg cpu=max smp=1 memory_mib=256
+qemu_version=QEMU emulator version 10.2.0 (v10.2.0-12105-g0f12d445bd)
+ovmf_code=C:\Users\leo1l\Haze\repos\veridian-wt\n6-boot\target\win-image\ovmf\OVMF_CODE.fd sha256=33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a
+ovmf_vars_template=C:\Users\leo1l\Haze\repos\veridian-wt\n6-boot\target\win-image\ovmf\OVMF_VARS.fd sha256=5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e
+image EFI/BOOT/BOOTX64.EFI sha256=017e5e0827969d7a65c105b4d4270041dad895999cc07a568d6d857136876fcc
+image EFI/veridian/kernel.bin sha256=daab0fdf965a377aa0bf78364605870b8020835f57596b3295f7bbdd4bc8a9a5
+image EFI/veridian/init.elf sha256=aa0c7ee109e5160368cb7b969a1fad96f76b960263168ae366b2800fbb43684b
+image EFI/veridian/initramfs.tar sha256=3c0cfd13837b9ef8c49f9532febab7655d210344f72f62835e90c597cd28f567
+disk=C:\Users\leo1l\Haze\repos\veridian-wt\n6-boot\target\win-image\disks\u7_d1.img sha256=15981bfc365e89d48af263745301faa9dc1a2efbfe36760c078dfd052e9910c7
+serial_backend=chardev socket,server=on,wait=on,port=62943 (drained byte-exact)
+qmp=tcp:127.0.0.1:62944 (clean quit)
+timeout_s=300 wall_s=300.0 qemu_exit=0
+command="C:\Program Files\qemu\qemu-system-x86_64.exe" -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev socket,id=com1,host=127.0.0.1,port=62943,server=on,wait=on -serial chardev:com1 -qmp tcp:127.0.0.1:62944,server=on,wait=off -monitor none -no-reboot -no-shutdown -display none -device intel-iommu,dma-translation=on,intremap=on -drive if=pflash,format=raw,readonly=on,file=C:\Users\leo1l\Haze\repos\veridian-wt\n6-boot\target\win-image\ovmf\OVMF_CODE.fd -drive if=pflash,format=raw,file=C:\Users\leo1l\Haze\repos\veridian-wt\n6-boot\target\win-image\ovmf\OVMF_VARS.runtime.fd -drive format=raw,file=fat:rw:C:\Users\leo1l\Haze\repos\veridian-wt\n6-boot\target\win-image\esp -drive file=C:\Users\leo1l\Haze\repos\veridian-wt\n6-boot\target\win-image\disks\u7_d1.img,if=none,id=testdrv,format=raw,cache=writethrough -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on
+log=C:\Users\leo1l\Haze\repos\veridian-wt\n6-boot\kernel\logs\lane06\run1.log
+stages=C:\Users\leo1l\Haze\repos\veridian-wt\n6-boot\kernel\logs\lane06\run1.log.stages.txt

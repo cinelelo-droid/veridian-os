@@ -1,0 +1,58 @@
+[wrapper] 2026-12-03T18:55:07+00:00
+== VeridianOS Windows boot: build ==
+[BUILD] mode=release features=r02b-i1-logical-topology,pci-program,iommu-program-confirm init_features=blk-conf-profile assistant=1
+[BUILD] manifest=manifest/userland.toml
+[BUILD] --skip-build: reusing target/win-image/esp
+[BUILD] D1 disk: target/win-image/disks/u7_d1.img (with model.gguf)
+[BUILD] OVMF code <- /c/Program Files/qemu/share/edk2-x86_64-code.fd (3653632 bytes)
+[BUILD] OVMF vars <- /c/Program Files/qemu/share/edk2-i386-vars.fd (540672 bytes)
+[BUILD] esp staged: init.elf initramfs.tar kernel.bin 
+[BUILD] image manifest: target/win-image/image.txt
+== VeridianOS Windows boot: run 1/1 -> kernel/logs/lane06/run4-wrapper.log ==
+# VeridianOS boot trace (Windows host, QEMU-TCG)
+
+log=C:\Users\leo1l\Haze\repos\veridian-wt\n6-boot\kernel\logs\lane06\run4-wrapper.log bytes=150898
+wall_clock_s=36.2
+qemu_exit=0
+ceiling_reached=False (veridian> )
+stalled=True (no serial byte for 30s)
+stage_ceiling=S15
+stage_order_monotonic=True
+
+stage | observed | marker
+S0   | YES      | firmware: OVMF hands off, bootloader entry -- [BOOT] VeridianOS Bootloader
+S1   | YES      | kernel entry -- [KERN] VeridianOS boot
+S2   | YES      | ACPI tables parsed -- [ACPI] probe complete
+S3   | YES      | DMAR parsed + topology frozen -- [R02BI1] topology frozen
+S4   | YES      | PCI enumeration (virtio-blk visible) -- [PCI] device bdf=
+S5   | YES      | platform manifest frozen -- [PHASE2] platform manifest frozen
+S6   | YES      | IOMMU programmed (TE on) -- [IOMMU] program complete
+S7   | YES      | IOMMU self-test roundtrip -- [PHASE3] iommu roundtrip PASS
+S8   | YES      | device broker provisions virtio-blk -- [PHASE4] broker provisioned virtio-blk
+S9   | YES      | init loads the initramfs (ring 3) -- [init] Initramfs loaded successfully at ring 3!
+S10  | no       | registry service answers (naming server) -- [REG] reply-failure tolerated
+S11  | YES      | blk domain mounts VRD1FS over virtio-blk -- [D1] VFS mount ok
+S12  | no       | vfs_server serves the read-only namespace -- [VFS] serving
+S13  | no       | assistant service staged/serving -- [ASSIST] serving door=
+S14  | YES      | console domain claims COM1 (uart ioport) -- [CONSOLE] uart ioport enabled
+S15  | YES      | console irq4 armed/fired -- [CONSOLE] irq4 fired
+S16  | no       | shell prompt on the wire (veridian>) -- veridian> 
+
+first_missing_stage=S10 (registry service answers (naming server))
+
+init spawn order: registry.elf -> pm.elf
+plumbed: blk, vfs, console, tmpfs, shell
+
+last_serial_lines:
+  | U3C[CONSOLE] ERR op=0000000000000060 reason=busy
+  | [CONSOLE] close ack
+  | [CONSOLE] serving door=97
+  | [SHELL] console hello ack ver=1
+  | veridian shell (u4) - type help
+  | [D3] vfs server: mount ok
+
+qemu_command=C:\Program Files\qemu\qemu-system-x86_64.exe -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev socket,id=com1,host=127.0.0.1,port=58648,server=on,wait=on -serial chardev:com1 -qmp tcp:127.0.0.1:58649,server=on,wait=off -monitor none -no-reboot -no-shutdown -display none -device intel-iommu,dma-translation=on,intremap=on -drive if=pflash,format=raw,readonly=on,file=C:\Users\leo1l\Haze\repos\veridian-wt\n6-boot\target\win-image\ovmf\OVMF_CODE.fd -drive if=pflash,format=raw,file=C:\Users\leo1l\Haze\repos\veridian-wt\n6-boot\target\win-image\ovmf\OVMF_VARS.runtime.fd -drive format=raw,file=fat:rw:C:\Users\leo1l\Haze\repos\veridian-wt\n6-boot\target\win-image\esp -drive file=C:\Users\leo1l\Haze\repos\veridian-wt\n6-boot\target\win-image\disks\u7_d1.img,if=none,id=testdrv,format=raw,cache=writethrough -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on
+
+[RUN 1] exit=3 log=kernel/logs/lane06/run4-wrapper.log stages=kernel/logs/lane06/run4-wrapper.log.stages.txt
+[RUN 1] stopping repeat loop (use --keep-going to continue)
+WRAPPER_EXIT=3

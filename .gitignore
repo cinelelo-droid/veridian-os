@@ -4251,3 +4251,9 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-e2e-plt6/**/*.log
 !kernel/logs/corr-e2e-plt6/**/*.txt
 !kernel/logs/solo-integration/corr-e2e-plt6.cmd.txt
+# lane06 (Lane 6, Windows-host boot): the serial captures ARE the evidence —
+# four boot runs, their stage tables/sidecars and the two diagnostic probes
+# must stay tracked (git 2.34.1 needs the unbraced twins).
+!kernel/logs/lane06/**/*.log
+!kernel/logs/lane06/**/*.txt
+!kernel/logs/lane06/**/*.md

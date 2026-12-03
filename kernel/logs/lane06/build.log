@@ -1,0 +1,37 @@
+# tools/build-image-win.sh transcript — salient lines only (cargo progress/warnings elided).
+# Full unedited transcript: <worktree>/target/lane06-build.log
+
+[wait] start 2026-12-03T17:55:00+00:00
+[lock] acquired 2026-12-03T18:01:33+00:00 after 11 tries
+[BUILD] mode=release features=r02b-i1-logical-topology,pci-program,iommu-program-confirm init_features=blk-conf-profile assistant=1
+[BUILD] manifest=manifest/userland.toml
+[BUILD] bootloader (x86_64-unknown-uefi)
+[BUILD] kernel (x86_64-unknown-none)
+[BUILD] init (x86_64-unknown-none)
+[BUILD] member 'registry' <- package registry (kind=service)
+[BUILD] member 'virtio_blk_driver' <- package virtio-blk-driver (kind=service)
+[BUILD] member 'vfs_server' <- package vfs_server (kind=service)
+[BUILD] member 'tmpfs' <- package tmpfs (kind=service)
+[BUILD] member 'console' <- package console (kind=service)
+[BUILD] member 'shell' <- package shell (kind=service)
+[BUILD] member 'bootcheck' <- package bootcheck (kind=service)
+[BUILD] member 'pm' <- package pm (kind=service)
+[BUILD] member 'assistant' <- package assistant (kind=service)
+[BUILD] member 'hello' <- package hello (kind=program)
+[BUILD] member 'bye' <- package bye (kind=program)
+[BUILD] member 'filereader' <- package filereader (kind=program)
+[BUILD] member 'fetch' <- package fetch (kind=program)
+[BUILD] member 'ask' <- package ask (kind=program)
+[BUILD] member 'bench' <- package bench (kind=program)
+[BUILD] member 'bulkread' <- package bulkread (kind=program)
+[BUILD] member 'fsbind' <- package fsbind (kind=program)
+[BUILD] member 'fsprobe' <- package fsprobe (kind=program)
+[BUILD] member 'pmprobe' <- package pmprobe (kind=program)
+[BUILD] member 'echo' <- package echo (kind=program)
+[BUILD] D1 disk: target/win-image/disks/u7_d1.img (with model.gguf)
+[BUILD] OVMF code <- /c/Program Files/qemu/share/edk2-x86_64-code.fd (3653632 bytes)
+[BUILD] OVMF vars <- /c/Program Files/qemu/share/edk2-i386-vars.fd (540672 bytes)
+[BUILD] esp staged: init.elf initramfs.tar kernel.bin 
+[BUILD] image manifest: target/win-image/image.txt
+[lock] released 2026-12-03T18:03:28+00:00
+BUILD_STATUS=0
