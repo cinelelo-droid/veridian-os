@@ -166,3 +166,42 @@ fn a_second_banner_is_two_tables_in_one_file() {
         Err(Refusal::BadCorpus { line: 3, .. })
     ));
 }
+
+// ── the second suite's banner shape (a provider label) ────────────────
+
+#[test]
+fn a_banner_may_carry_one_provider_label() {
+    let t = parse("ASSIST-CONF v2 provider=model
+hello-version-window	PASS
+")
+        .expect("the ASSIST-CONF banner parses");
+    // the label is provenance, never suite identity
+    assert_eq!(t.corpus, "ASSIST-CONF v2");
+    assert_eq!(t.provider.as_deref(), Some("model"));
+    assert_eq!(t.preamble, 0);
+    assert_eq!(t.len(), 1);
+
+    // …and a two-token banner stays label-free
+    let t = parse(&doc(&["hello	PASS"])).expect("parses");
+    assert_eq!(t.provider, None);
+}
+
+#[test]
+fn a_provider_label_is_a_single_known_token() {
+    // two labels, a label with a space, or a bare `provider=` are not banners
+    for bad in [
+        "ASSIST-CONF v2 provider=model provider=other",
+        "ASSIST-CONF v2 model",
+        "ASSIST-CONF v2 provider=",
+    ] {
+        assert!(
+            matches!(
+                parse(&format!("{bad}
+hello	PASS
+")),
+                Err(Refusal::BadShape { line: 2, .. })
+            ),
+            "{bad:?} must not parse as a banner"
+        );
+    }
+}

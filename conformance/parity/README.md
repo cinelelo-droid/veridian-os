@@ -14,9 +14,12 @@ provider is a manifest swap only when this tool says `IDENTICAL`.
 
 ```text
 # THE GATE (the same entry point CI runs -- .github/workflows/host.yml
-# job `inv-sym-parity`): re-runs this crate's tests, then compares the
-# pairs; exit 0 identical / 1 divergent / 2 refused, no translation.
+# job `inv-sym-parity`): re-runs this crate's tests, then compares every
+# pair in conformance/parity/pairs.txt; exit 0 identical / 1 divergent /
+# 2 refused, no translation.
 tools/check-inv-sym-parity.sh
+tools/check-inv-sym-parity.sh --list        # what is being compared
+tools/check-inv-sym-parity.sh --self-test   # prove the gate can fail
 
 # further pairs, or the checker directly
 tools/check-inv-sym-parity.sh A.txt B.txt
@@ -61,3 +64,45 @@ It does not run a suite, drive a provider, or authorise a migration.
 ruling. The oracle for a function is still its `F-CONF` suite (BLK-CONF
 v3 today); this crate only decides whether two runs of that oracle
 agree.
+
+## Adding a function
+
+A function is compared when it has **two provider tables**. Adding it is data,
+not code:
+
+1. produce the second provider's table (the suite decides how — BLK-CONF's TCG
+   leg extracts `[BLK-CONF]` lines from the boot, ASSIST-CONF's is produced by
+   an `AssistLink` provider);
+2. add one line to `pairs.txt`: `<function> <provider-a> <provider-b>`;
+3. run `tools/check-inv-sym-parity.sh` and `--self-test`.
+
+Two guards keep the list honest:
+
+* **Same provider is refused.** A table whose banner carries
+  `provider=<label>` (the `ASSIST-CONF v2` shape) may not be compared with
+  another table carrying the *same* label: a provider compared with itself is
+  not evidence. Labels are self-declared, so this is a floor, not a proof —
+  a hand-relabelled copy of one table still compares as `IDENTICAL`; only
+  review can catch that.
+* **Declared negatives must diverge.** `pairs-negative.txt` lists pairs that
+  MUST come back `DIVERGENT`, checked in `--self-test`. Today that is one
+  ASSIST-CONF pair (the reference model vs the same model with
+  `Mutation::StickyPull` injected), which is how a second suite — not just
+  `blk` — is shown to be measured at all.
+
+### State of the list (2026, this tree)
+
+`pairs.txt` holds **one positive pair: `blk`** (host contract model vs the live
+Ring-3 provider under TCG). `assist` has a first-class suite but only one
+provider (`ASSIST-CONF v2 provider=model`); its second provider is the
+`assistant` domain, which has no host-runnable link — a table for it needs a
+TCG client leg of the kind `conformance/blk-tcg-client` provides, and no such
+client exists yet. Until it does, an `assist` line in `pairs.txt` would compare
+a table with itself, and the checker now refuses exactly that.
+
+**Known red, not this crate's:** `conformance/assist`'s own
+`model_matches_pinned_table` fails on a clean tree — the pinned
+`expected/model.txt` says `tool-tag-grammar PASS`, the model at HEAD returns
+`FAIL:permitted tag did not parse to its typed call`. Do not regenerate that
+table to make the control isolate a single clause; clear the drift in the
+assist lane first.

@@ -57,6 +57,8 @@ cargo test --manifest-path "$REPO/kernel/tests/r01a-host/Cargo.toml" --lib r_l5_
 } >> "$OUT/pins.txt"
 bash "$REPO/tools/check-inv-sym-parity.sh" > "$OUT/.gate.raw" 2>&1
 gate_rc=$?
+bash "$REPO/tools/check-inv-sym-parity.sh" --self-test >> "$OUT/.gate.raw" 2>&1
+echo "gate_self_test_exit=$?" >> "$OUT/.gate.raw"
 sed -e 's/\x1b\[[0-9;]*m//g' "$OUT/.gate.raw" >> "$OUT/pins.txt"
 rm -f "$OUT/.gate.raw"
 echo "gate_exit=$gate_rc" >> "$OUT/pins.txt"
