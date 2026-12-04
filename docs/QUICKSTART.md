@@ -118,6 +118,21 @@ then `"user/mine"` joins the root workspace `members`,
 `python3 tools/manifest.py check` validates the roster, and the next run
 stages it — `run mine` resolves it door-side.
 
+Before spending an image build on it, `tools/check-manifest-features.sh`
+compiles **every** declared member in the configuration the image uses
+(`cargo check` per member, the manifest's own `--features`, plus kernel,
+`init` and the UEFI bootloader) and exits non-zero naming any member that
+does not build:
+
+```
+tools/check-manifest-features.sh --offline
+  ... ok vfs_server ...  members checked: 20
+RESULT: PASS -- every declared member compiles in its declared configuration
+```
+
+It does not link and does not replace the runner — it exists so a broken
+member is found in ~90 s instead of inside a 20-minute image build.
+
 ## The honest boundary
 
 - **T-class evidence**: the boot is *scripted* — command bytes injected
