@@ -88,7 +88,8 @@ param(
 
     [switch]$SkipBuild,
     [switch]$AllowStale,
-    [switch]$RequireSec02Signature,
+    [bool]$RequireSec02Signature = $true,
+    [switch]$SkipSec02Signature,
     [switch]$WithAssistant,
     [switch]$Keep,
     [switch]$ShowCommand,
@@ -112,6 +113,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
+
+# SEC-02 is required by default for the canonical profile: the observation
+# exists, so it is a gate rather than a manual classification. Opt out with
+# -SkipSec02Signature (CLI) or -RequireSec02Signature $false (programmatic).
+$Script:RequireSec02 = $RequireSec02Signature -and -not $SkipSec02Signature
 
 $EXIT_PASS = 0
 $EXIT_BOOT_FAIL = 2
@@ -367,12 +373,106 @@ function Get-ExceptionHit($lines, $spec) {
     return $hit
 }
 
-function Get-ForbiddenHit($lines, $spec) {
+$SeverityTokens = @('FAIL')
+
+# Diagnostics the gate expects to see carrying an enumerated VALUE. The
+# presence list in check-boot-smoke.sh spells S10 as the literal healthy
+# form ("...: PASS"); here it is upgraded to a value class so a FAIL value
+# is judged explicitly instead of tripping the forbidden scan.
+$ValueCells = @(
+    @{
+        Id             = 'S10-REG-REPLY-FAILURE-TOLERANCE'
+        Owner          = 'registry'
+        PresenceMatch  = '^\[REG\] reply-failure tolerated:'
+        LineMatch      = '^\[REG\] reply-failure tolerated: (?<value>PASS|FAIL|SKIP)\s*$'
+        Shape          = '[REG] reply-failure tolerated: (PASS|FAIL|SKIP)'
+        HealthyValues  = @('PASS')
+        KnownRedOnFail = 'REG-REPLY-FAILURE'
+        Why            = 'The registry self-check reports whether a failed reply is tolerated. FAIL is the tracked regression; SKIP means the probe did not run.'
+    }
+)
+
+# Members the manifest declares optional. A loader denial naming one of
+# these is tolerated on the canonical profile (the member is meant to be
+# absent) and forbidden when the profile asks for it. Populated in
+# Invoke-Main from manifest/userland.toml; the fallback keeps Assert mode
+# usable without a manifest.
+$OptionalMembers = @('assistant')
+
+function Get-OptionalMemberNames([string]$manifestPath) {
+    $names = New-Object System.Collections.ArrayList
+    if (-not (Test-Path -LiteralPath $manifestPath)) { return , @('assistant') }
+    $text = Get-Content -LiteralPath $manifestPath -Raw
+    foreach ($block in [regex]::Matches($text, '(?ms)^\[\[member\]\](.*?)(?=^\[\[|\z)')) {
+        $b = $block.Groups[1].Value
+        if ($b -notmatch '(?m)^\s*optional\s*=\s*"yes"') { continue }
+        $m = [regex]::Match($b, '(?m)^\s*name\s*=\s*"([^"]+)"')
+        if ($m.Success) { [void]$names.Add($m.Groups[1].Value) }
+    }
+    if ($names.Count -eq 0) { return , @('assistant') }
+    return , $names.ToArray()
+}
+
+function Find-ValueCellForLine([string]$line) {
+    foreach ($vc in $ValueCells) {
+        if ($line -match $vc.LineMatch) { return $vc }
+    }
+    return $null
+}
+
+function Test-ValueCell($lines, $vc) {
     for ($i = 0; $i -lt $lines.Count; $i++) {
-        foreach ($pat in $spec.Forbidden) {
-            if ($lines[$i].IndexOf($pat, [StringComparison]::Ordinal) -ge 0) {
-                return @{ Line = $i + 1; Text = $lines[$i]; Pattern = $pat }
+        $m = [regex]::Match($lines[$i], $vc.LineMatch)
+        if ($m.Success) {
+            $val = $m.Groups['value'].Value
+            return @{
+                Found   = $true
+                Line    = $i + 1
+                Value   = $val
+                Healthy = ($vc.HealthyValues -contains $val)
+                Detail  = "value=$val at line $($i + 1)"
             }
+        }
+    }
+    return @{ Found = $false; Line = 0; Value = ''; Healthy = $false; Detail = "no line matching $($vc.Shape)" }
+}
+
+function Get-ForbiddenHit($lines, $spec) {
+    $denialTokens = @('spawn denied', 'spawn deferred')
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $l = $lines[$i]
+
+        # 1. Optional-member denials: profile-scoped and subject-scoped.
+        $isDenial = $false
+        foreach ($d in $denialTokens) {
+            if ($l.IndexOf($d, [StringComparison]::Ordinal) -ge 0) { $isDenial = $true }
+        }
+        if ($isDenial) {
+            $namesOptional = $false
+            foreach ($om in $OptionalMembers) {
+                if ($l.IndexOf($om, [StringComparison]::Ordinal) -ge 0) { $namesOptional = $true }
+            }
+            if ($namesOptional -and -not $WithAssistant) { continue }
+            $why = if ($namesOptional) { 'spawn denied (optional member requested but denied)' } else { 'spawn denied' }
+            return @{ Line = $i + 1; Text = $l; Pattern = $why }
+        }
+
+        # 2. Hard wedge tokens.
+        foreach ($pat in $spec.Forbidden) {
+            if ($SeverityTokens -contains $pat) { continue }
+            if ($denialTokens -contains $pat) { continue }
+            if ($l.IndexOf($pat, [StringComparison]::Ordinal) -ge 0) {
+                return @{ Line = $i + 1; Text = $l; Pattern = $pat }
+            }
+        }
+
+        # 3. Severity tokens: a failure unless a declared value cell owns
+        #    the line. An UNDECLARED FAIL line stays a hard failure, which
+        #    is what keeps "[D3] FAIL reason=..." refused.
+        foreach ($tok in $SeverityTokens) {
+            if ($l.IndexOf($tok, [StringComparison]::Ordinal) -lt 0) { continue }
+            if (Find-ValueCellForLine $l) { continue }
+            return @{ Line = $i + 1; Text = $l; Pattern = "$tok (undeclared severity line)" }
         }
     }
     return Get-ExceptionHit $lines $spec
@@ -453,30 +553,67 @@ function Test-BogusLine($lines, $spec) {
 # ---------------------------------------------------------------------
 $Sec02Token = 'refusal-gate F-L7-SEC02-1'
 $Sec02CheckChars = @(
-    ([string][char]0x2713)                                          # U+2713, if it lands decoded
+    ([string][char]0x2713)                                          # U+2713 if it lands decoded
     ([string][char]0xE2 + [string][char]0x9C + [string][char]0x93)  # UTF-8 E2 9C 93 read as Latin-1
 )
 
+function Test-FindCheckLine([string]$line) {
+    foreach ($c in $Sec02CheckChars) {
+        if ($line.IndexOf($c, [StringComparison]::Ordinal) -ge 0) { return $true }
+    }
+    return $false
+}
+
+# Two legs, both required:
+#   armed   -- a line carrying the token AND 'armed'
+#   refusal -- a [SYSCALL] SYS_RETYPE line carrying the token, immediately
+#              preceding a check-mark line (the declared-window verdict)
 function Test-Sec02Signature($lines) {
+    $armedLine = 0
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $l = $lines[$i]
-        if ($l.IndexOf('declared-window', [StringComparison]::Ordinal) -lt 0) { continue }
-        $hasCheck = $false
-        foreach ($c in $Sec02CheckChars) {
-            if ($l.IndexOf($c, [StringComparison]::Ordinal) -ge 0) { $hasCheck = $true; break }
-        }
-        if (-not $hasCheck) { continue }
+        if ($l.IndexOf($Sec02Token, [StringComparison]::Ordinal) -lt 0) { continue }
+        if ($l.IndexOf('armed', [StringComparison]::Ordinal) -ge 0) { $armedLine = $i + 1; break }
+    }
 
-        for ($j = $i; $j -ge 0; $j--) {
+    $refusalLine = 0
+    $checkLine = 0
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if (-not (Test-FindCheckLine $lines[$i])) { continue }
+        for ($j = $i - 1; $j -ge 0; $j--) {
             if ($lines[$j].IndexOf('[SYSCALL] SYS_RETYPE', [StringComparison]::Ordinal) -lt 0) { continue }
             if ($lines[$j].IndexOf($Sec02Token, [StringComparison]::Ordinal) -ge 0) {
-                return @{ State = 'found'; Line = $i + 1; RetypeLine = $j + 1; Detail = "declared-window at line $($i + 1), retype at line $($j + 1)" }
+                $refusalLine = $j + 1
+                $checkLine = $i + 1
             }
-            return @{ State = 'missing'; Line = $i + 1; RetypeLine = $j + 1; Detail = "nearest preceding SYS_RETYPE (line $($j + 1)) lacks '$Sec02Token'" }
+            break
         }
-        return @{ State = 'missing'; Line = $i + 1; Detail = "no [SYSCALL] SYS_RETYPE precedes the declared-window line at $($i + 1)" }
+        if ($refusalLine -gt 0) { break }
     }
-    return @{ State = 'missing'; Detail = 'no declared-window checkmark line on the wire' }
+
+    $hasToken = $false
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i].IndexOf($Sec02Token, [StringComparison]::Ordinal) -ge 0) { $hasToken = $true; break }
+    }
+
+    $missing = New-Object System.Collections.ArrayList
+    if ($armedLine -eq 0) { [void]$missing.Add('no "refusal-gate F-L7-SEC02-1 ... armed" line') }
+    if ($refusalLine -eq 0) { [void]$missing.Add('no [SYSCALL] SYS_RETYPE carrying the token immediately before a check-mark verdict line') }
+
+    return @{
+        State       = if ($missing.Count -eq 0) { 'found' } else { 'missing' }
+        ArmedLine   = $armedLine
+        RefusalLine = $refusalLine
+        CheckLine   = $checkLine
+        HasToken    = $hasToken
+        Detail      = if ($missing.Count -eq 0) {
+            "armed at line $armedLine, refusal at line $refusalLine, verdict at line $checkLine"
+        } elseif (-not $hasToken) {
+            "token absent from the whole wire (this tree predates the SEC-02 change?)"
+        } else {
+            ($missing -join '; ')
+        }
+    }
 }
 
 function Test-PsDoorMarker($lines, $spec) {
@@ -630,6 +767,12 @@ function Invoke-Assertion([string]$logPath, $spec) {
             }
         }
         foreach ($m in $spec.Presence) {
+            # Entries whose value is the assertion are handled by $ValueCells
+            # for BOTH modes; asserting the literal healthy spelling here as
+            # well would fail every image that reports the non-healthy value.
+            $ownedByValueCell = $false
+            foreach ($vc in $ValueCells) { if ($m -match $vc.PresenceMatch) { $ownedByValueCell = $true } }
+            if ($ownedByValueCell) { continue }
             $span = Find-MarkerSpan $lines $m 1
             if (-not $span) {
                 [void](Add-Check 'P2-services' $m $false 0 'missing')
@@ -647,21 +790,51 @@ function Invoke-Assertion([string]$logPath, $spec) {
         }
     }
 
-    # --- SEC-02 signature (opt-in) ----------------------------------
-    # Always evaluated so its state can be REPORTED; it only becomes an
-    # assertion when the caller asks for it. A skipped check must never be
-    # indistinguishable from a passed one, so 'not-required' is its own
-    # state and the report says so out loud.
+    # --- declared value-class diagnostics (both modes) ---------------
+    # A diagnostic whose severity is a VALUE (S10's PASS|FAIL|SKIP) is
+    # judged here, not by the forbidden scan. A non-healthy value fails
+    # the run and is classified known-red when one is registered, so the
+    # old contradiction (require the line, forbid its token) is gone.
+    $valueCellResults = New-Object System.Collections.ArrayList
+    $valueKnownRed = $null
+    foreach ($vc in $ValueCells) {
+        $vr = Test-ValueCell $lines $vc
+        $ok = ($vr.Found -and $vr.Healthy)
+        # The classification is EARNED: the id is attached only when the
+        # entry's diagnostic companion is also on the wire. An S10=FAIL
+        # line without its diag line stays an unclassified failure.
+        $krId = ''
+        $krEntryForCell = $null
+        if (-not $ok -and $vr.Found -and $vc.KnownRedOnFail) {
+            $krEntryForCell = Find-KnownRedByIdWithCompanion $lines $vc.KnownRedOnFail
+            if ($krEntryForCell) { $krId = $krEntryForCell.Id }
+        }
+        $label = if ($vr.Found) { "$($vc.Id): $($vr.Value)" } else { "$($vc.Id): absent" }
+        [void](Add-Check 'P6-diag' $label $ok $vr.Line $vr.Detail $krId)
+        [void]$valueCellResults.Add(@{ Cell = $vc; Result = $vr; KnownRedId = $krId })
+        if ($krId -and -not $valueKnownRed) { $valueKnownRed = $krEntryForCell }
+        if (-not $ok -and -not $firstFailure) {
+            if ($krId) {
+                $firstFailure = "KNOWN-RED $krId ($($vc.Owner), tracked defect, still failing): $($vc.Shape) reported $($vr.Value)"
+            } elseif ($vr.Found -and $vc.KnownRedOnFail) {
+                $firstFailure = "value-class diagnostic failed UNCLASSIFIED: $($vc.Shape) reported $($vr.Value) but the '$($vc.KnownRedOnFail)' diagnostic companion is absent, so the known-red entry does not apply"
+            } else {
+                $firstFailure = "value-class diagnostic failed: $($vc.Shape) -> $($vr.Detail)"
+            }
+        }
+    }
+
+    # --- SEC-02 signature (default ON for the canonical profile) ------
     $sec02 = Test-Sec02Signature $lines
     $sec02Observed = $sec02.State
     $sec02ObservedDetail = $sec02.Detail
-    if ($RequireSec02Signature) {
+    if ($Script:RequireSec02) {
         $ok = ($sec02Observed -eq 'found')
-        [void](Add-Check 'P5-sec02' "SEC-02 signature ($Sec02Token)" $ok $sec02.Line $sec02.Detail)
+        [void](Add-Check 'P5-sec02' "SEC-02 signature ($Sec02Token)" $ok $sec02.CheckLine $sec02.Detail)
         if (-not $ok -and -not $firstFailure) { $firstFailure = "SEC-02 signature missing: $($sec02.Detail)" }
     } else {
         $sec02.State = 'not-required'
-        $sec02.Detail = "not asserted (pass -RequireSec02Signature); observed on this wire: " +
+        $sec02.Detail = "not asserted (pass -SkipSec02Signature); observed on this wire: " +
             $(if ($sec02Observed -eq 'found') { "present ($sec02ObservedDetail)" } else { "absent ($sec02ObservedDetail)" })
     }
 
@@ -689,12 +862,13 @@ function Invoke-Assertion([string]$logPath, $spec) {
 }
 
 function Write-AssertionReport($result, [string]$sidecar) {
-    $phases = @('P1-boot', 'P2-services', 'P3-prompt', 'P4-command', 'P0-forbidden')
+    $phases = @('P1-boot', 'P2-services', 'P3-prompt', 'P4-command', 'P6-diag', 'P0-forbidden')
     $titles = @{
         'P1-boot'      = 'P1 boot'
         'P2-services'  = 'P2 service domains alive'
         'P3-prompt'    = 'P3 shell prompt'
         'P4-command'   = 'P4 one command executed'
+        'P6-diag'      = 'P6 declared diagnostics'
         'P0-forbidden' = 'P0 forbidden-line scan'
     }
     Write-Host ''
@@ -716,7 +890,7 @@ function Write-AssertionReport($result, [string]$sidecar) {
     if ($result.Sec02) {
         $sec = $result.Sec02
         switch ($sec.State) {
-            'found' { Write-Host ("  [{0}] {1,-30} 1/1  line {2}" -f 'OK  ', 'P5 SEC-02 signature', $sec.Line) }
+            'found' { Write-Host ("  [{0}] {1,-30} 1/1  {2}" -f 'OK  ', 'P5 SEC-02 signature', $sec.Detail) }
             'missing' { Write-Host ("  [{0}] {1,-30} 0/1  <- {2}" -f 'FAIL', 'P5 SEC-02 signature', $sec.Detail) }
             default { Write-Host ("  [{0}] {1,-30} {2}" -f 'SKIP', 'P5 SEC-02 signature', $sec.Detail) }
         }
@@ -808,11 +982,76 @@ function Invoke-Native([string]$exe, [string[]]$argv) {
     return @{ Code = $code; Output = $out }
 }
 
+# Cargo merges the .cargo/config.toml of EVERY ancestor directory, and it
+# CONCATENATES rustflags arrays instead of overriding them. A pinned snapshot
+# lives under <worktree>/target/snapshots/<sha>, so cargo sees the snapshot's
+# config and the enclosing worktree's identical config, and the kernel then
+# links with -Tkernel/linker.ld twice. rust-lld runs SECTIONS twice and lays
+# .text, .rodata and .data all down at 0x200000:
+#   rust-lld: error: section .rodata load address range overlaps with .data
+# The gate therefore pins RUSTFLAGS to the target tree's OWN rustflags, which
+# is single-copy again and resolves the linker script inside the tree being
+# built -- a snapshot must not link with the worktree's linker.ld.
+$script:TreeRustFlagsCache = @{}
+function Get-TreeRustFlags([string]$tree, [string]$target) {
+    $cacheKey = "$tree|$target"
+    if ($script:TreeRustFlagsCache.ContainsKey($cacheKey)) { return $script:TreeRustFlagsCache[$cacheKey] }
+    $flags = ''
+    $cfg = Join-Path $tree '.cargo/config.toml'
+    if (Test-Path -LiteralPath $cfg) {
+        $txt = [IO.File]::ReadAllText($cfg)
+        $tbl = [regex]::Match($txt, '(?ms)^[ \t]*\[target\.' + [regex]::Escape($target) + '\][ \t]*\r?\n(.*?)(?=^[ \t]*\[|\Z)')
+        if ($tbl.Success) {
+            $arr = [regex]::Match($tbl.Groups[1].Value, '(?s)rustflags[ \t]*=[ \t]*\[(.*?)\]')
+            if ($arr.Success) {
+                $items = @([regex]::Matches($arr.Groups[1].Value, '"([^"]*)"') | ForEach-Object { $_.Groups[1].Value })
+                $resolved = @()
+                foreach ($f in $items) {
+                    $mT = [regex]::Match($f, '(?<pre>.*)-T(?<script>[^ ]+)$')
+                    if ($mT.Success) {
+                        $sc = $mT.Groups['script'].Value
+                        if (-not [IO.Path]::IsPathRooted($sc)) { $sc = Join-Path $tree $sc }
+                        $sc = [IO.Path]::GetFullPath($sc) -replace '\\', '/'
+                        $f = $mT.Groups['pre'].Value + '-T' + $sc
+                    }
+                    $resolved += $f
+                }
+                $flags = ($resolved -join ' ')
+            }
+        }
+    }
+    $script:TreeRustFlagsCache[$cacheKey] = $flags
+    return $flags
+}
+
 function Invoke-Cargo([string[]]$cargoArgs, [string]$rustFlags, [string]$buildLog) {
     $env:CARGO_TERM_COLOR = 'never'
+    # Resolve the flags BEFORE touching the environment: an explicit argument
+    # wins (init/agents carry their own linker script), otherwise the target
+    # tree's own config decides.
+    $effectiveFlags = $rustFlags
+    if (-not $effectiveFlags) {
+        $tgt = 'x86_64-unknown-none'
+        for ($i = 0; $i -lt ($cargoArgs.Count - 1); $i++) {
+            if ($cargoArgs[$i] -eq '--target') { $tgt = $cargoArgs[$i + 1] }
+        }
+        $effectiveFlags = Get-TreeRustFlags $ProjectRoot $tgt
+    }
+    # RUSTFLAGS must be REMOVED, never set to ''. Cargo treats a present-
+    # but-empty RUSTFLAGS as "set" and then IGNORES .cargo/config.toml
+    # rustflags -- which is where the kernel's -Tkernel/linker.ld comes
+    # from. An empty value therefore links the kernel with the default
+    # layout and fails with ".rodata load address range overlaps with
+    # .data". PowerShell 5.1 turns `$env:X = $null` into an empty string,
+    # so removal has to be explicit.
+    $hadOld = Test-Path Env:RUSTFLAGS
     $old = $env:RUSTFLAGS
     try {
-        if ($rustFlags) { $env:RUSTFLAGS = $rustFlags }
+        if ($effectiveFlags) {
+            $env:RUSTFLAGS = $effectiveFlags
+        } else {
+            Remove-Item Env:RUSTFLAGS -ErrorAction SilentlyContinue
+        }
         $r = Invoke-Native 'cargo' $cargoArgs
     } finally {
         $env:RUSTFLAGS = $old
@@ -1521,6 +1760,10 @@ function Invoke-Main {
     }
     Add-Content -LiteralPath $Script:Sidecar -Value "FLAGS: skip_build=$SkipBuild assistant=$WithAssistant memory=${Memory}M timeout=${TimeoutSec}s probe_timeout=${ProbeTimeoutSec}s"
     Add-Content -LiteralPath $Script:Sidecar -Value "MARKER_SOURCE: tools/check-boot-smoke.sh"
+
+    $Script:OptionalMembers = Get-OptionalMemberNames (Join-Path $ProjectRoot 'manifest/userland.toml')
+    Say "optional members (absence tolerated on the canonical profile): $($Script:OptionalMembers -join ', ')"
+    Add-Content -LiteralPath $Script:Sidecar -Value "optional_members=$($Script:OptionalMembers -join ',')"
 
     $spec = Get-MarkerSpec $MarkerSource
     Say "marker chain source: tools/check-boot-smoke.sh (spine=$($spec.Spine.Count) ext=$($spec.SpineExt.Count) pm=$($spec.PmChain.Count) presence=$($spec.Presence.Count) forbidden=$($spec.Forbidden.Count))"

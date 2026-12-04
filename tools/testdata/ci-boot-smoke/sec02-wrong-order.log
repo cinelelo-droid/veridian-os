@@ -23,9 +23,11 @@
 [uart] claimed by tid=7 ranges=[0x3F8,0x3FF]
 U3WIRE console provider accepting clients
 
+[REG] diag probe=1 start=0 timed_out=0 spins=2000001 post=1
+[REG] reply-failure tolerated: PASS
 [SYSCALL] SYS_RETYPE cap=0x2f obj=win0 verdict=refuse
-declared-window ✓ slots=2 span=0x1000
-[SYSCALL] SYS_RETYPE cap=0x30 obj=win1 verdict=refuse refusal-gate F-L7-SEC02-1
+[init] ✓ declared-device retype refused without ownership
+[SYSCALL] SYS_RETYPE: refusal-gate F-L7-SEC02-1: unowned IoMem retype over a declared device window refused
 veridian> 
 ls
 vfs:

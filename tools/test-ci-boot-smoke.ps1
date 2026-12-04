@@ -39,9 +39,9 @@ $RunsRoot = Join-Path $ProjectRoot 'target/runs/ci-boot-selftest'
 if (-not (Test-Path -LiteralPath $Gate)) { Write-Host "missing gate: $Gate" -ForegroundColor Red; exit 1 }
 
 $cases = @(
-    @{ Name = 'pass-claimed-console';    Log = (Join-Path $FixtureDir 'pass-claimed-console.log');    Expect = 0; Why = 'full ordered chain, claimed mode' }
+    @{ Name = 'canonical-healthy';       Log = (Join-Path $FixtureDir 'pass-claimed-console.log');        Expect = 0; Why = 'S10 PASS + full SEC-02 signature' }
     @{ Name = 'fail-missing-exit-verdict'; Log = (Join-Path $FixtureDir 'fail-missing-exit-verdict.log'); Expect = 2; Why = 'pid-bound run exit verdict removed' }
-    @{ Name = 'fail-spine-out-of-order'; Log = (Join-Path $FixtureDir 'fail-spine-out-of-order.log'); Expect = 2; Why = 'all markers present, spine order violated' }
+    @{ Name = 'fail-spine-out-of-order'; Log = (Join-Path $FixtureDir 'fail-spine-out-of-order.log');     Expect = 2; Why = 'all markers present, spine order violated' }
     @{ Name = 'real-early-boot-capture'; Log = (Join-Path $ProjectRoot 'kernel/logs/g8/timeout-bound/serial.log'); Expect = 2; Why = 'real capture, no userland/prompt (honest FAIL)' }
     @{ Name = 'missing-log';             Log = (Join-Path $FixtureDir 'no-such-file.log');            Expect = 3; Why = 'unreadable log must be HARNESS-FAIL' }
 )
