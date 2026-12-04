@@ -1,4 +1,4 @@
-# LANE 6 — Windows-host boot: one command, four runs, one stage ceiling
+# LANE 6 — Windows-host boot: one command, the round-1 stage ceiling (superseded by RESOLUTION.md)
 
 Scope: get the integrated VeridianOS image from UEFI to the native userland on
 **this Windows host**, with serial capture, and either fix the highest-impact
@@ -27,7 +27,7 @@ State legend used below: IMPLEMENTED / BUILT / BOOTED / OBSERVED-AT-RUNTIME.
 | Image builds from `manifest/userland.toml` on Windows | BUILT | `[BUILD] esp staged: init.elf initramfs.tar kernel.bin`, `BUILD_STATUS=0` (`build.log`) |
 | OVMF split pflash pair from the QEMU share boots | BOOTED | `[BOOT] VeridianOS Bootloader v0.1.0` on COM1 (`run1.log` S0) |
 | Kernel reaches userland and spawns the service domains | BOOTED | S1–S14 in `run1.log.stages.txt`; `[CONSOLE] serving door=97`, `[SHELL] console hello ack ver=1` |
-| Shell prompt `veridian> ` on the wire | **NOT REACHED** | 0 occurrences in all runs; ceiling = S14 |
+| Shell prompt `veridian> ` on the wire | REACHED in round 2 (`run9-clean.log`, S16) — not on the round-1 binary | 0 occurrences in round-1 runs; `run9-clean.log` has 4 prompts + `help`/`ls`/`cat` |
 | Deterministic ceiling across repeated boots | OBSERVED-AT-RUNTIME | identical stage set + identical last markers in 4 runs (run1/run2/run3/run4-wrapper) |
 | Root cause of the stall | DIAGNOSED (not fixed) | §6 |
 
