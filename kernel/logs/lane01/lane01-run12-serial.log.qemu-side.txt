@@ -1,0 +1,1 @@
+C:\Program Files\qemu\qemu-system-x86_64.exe: -chardev socket,id=com1,host=127.0.0.1,port=45901,server=on,wait=on,nodelay=on: info: QEMU waiting for connection on: disconnected:tcp:127.0.0.1:45901,server=on

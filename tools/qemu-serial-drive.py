@@ -86,7 +86,7 @@ def main():
     funcs = open(args.funcs_log, "w", encoding="utf-8") if args.funcs_log else None
 
     def note(msg):
-        line = f"[drive] {msg}"
+        line = f"[drive {time.strftime('%H:%M:%S')}] {msg}"
         print(line, flush=True)
         if funcs:
             funcs.write(line + "\n")
