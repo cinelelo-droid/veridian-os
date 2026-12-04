@@ -162,6 +162,12 @@ def analyze(log_path, qemu_cmd, image_root, started, ended, exit_status, ceiling
     lines.append("stalled=%s (%s)" % (
         stalled, "no serial byte for %.0fs" % stall_window if stalled else "stream kept moving until exit"))
     lines.append("stage_ceiling=%s" % ceiling)
+    # Per-run counters the round-2 review asks for: the prompt census and the
+    # IPC reply-deadline arm/lapse census, independent of the stage table.
+    lines.append("prompts=%d" % text.count("veridian> "))
+    lines.append("ipc_timeout_armed=%d" % text.count("[SCHED] IPC_TIMEOUT_ARMED"))
+    lines.append("ipc_timeout_fired=%d" % text.count("[SCHED] IPC_TIMEOUT_FIRED"))
+    lines.append("shell_rc_clean=%d" % text.count("[SHELL] rc_lines=0 rc_err=0"))
     lines.append("stage_order_monotonic=%s" % stage_order_ok)
     lines.append("")
     lines.append("stage | observed | marker")
