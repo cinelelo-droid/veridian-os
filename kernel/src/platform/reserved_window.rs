@@ -64,12 +64,90 @@ impl ReservedWindow {
 pub const GATE_REFUSAL: &str =
     "refusal-gate F-L7-SEC02-1: unowned IoMem retype over a declared device window refused";
 
+/// What the ownership gate must do for a window a carve installed.
+///
+/// Every carve site must state this at the carve, so a window created by
+/// a future path cannot be silently ungated: the policy is a required
+/// field of [`PublishedWindow`], not an implicit default.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum GatePolicy {
+    /// An unowned `IoMem` retype over this window is refused
+    /// (`GATE_REFUSAL`). This is the reserved-page carve.
+    RequireOwnership,
+    /// Deliberately ungated, with the reason recorded here. The reason
+    /// is documentation-as-data: it is what a reviewer reads instead of
+    /// guessing why one window has no gate.
+    Exempt(&'static str),
+}
+
+/// A window a carve installed, with the device whose claim authorizes it
+/// and the gate policy that applies.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PublishedWindow {
+    pub window: ReservedWindow,
+    /// Platform device id (namespace `DECLARED_DEVICE_NAMESPACE`) whose
+    /// live claim is the authority for this window.
+    pub device_id: u64,
+    pub policy: GatePolicy,
+}
+
+/// Capacity of the published set. One slot per MMIO carve in
+/// `create_root_cspace`; a push beyond this is refused rather than
+/// silently dropping a window (a dropped window would be an ungated one).
+pub const MAX_PUBLISHED_WINDOWS: usize = 4;
+
+/// The windows the carves installed. `None` slots are unused; order is
+/// carve order.
+pub type PublishedWindows = [Option<PublishedWindow>; MAX_PUBLISHED_WINDOWS];
+
+/// Publish `entry` into the first free slot.
+///
+/// Returns `false` when the set is full -- the caller must treat that as
+/// a carve failure, never as "publish nothing and carry on".
+pub fn publish(set: &mut PublishedWindows, entry: PublishedWindow) -> bool {
+    // Idempotent by value: EVERY cspace root creation re-runs the same
+    // carves (init's SystemManager root and then each spawned domain's
+    // Minimal root), and they all resolve to the same physical pages.
+    // Without this dedupe the set would fill after a handful of roots and
+    // the next `publish` would fail -- turning a bookkeeping array into a
+    // cspace-creation failure for the fifth domain.
+    for slot in set.iter() {
+        if *slot == Some(entry) {
+            return true;
+        }
+    }
+    for slot in set.iter_mut() {
+        if slot.is_none() {
+            *slot = Some(entry);
+            return true;
+        }
+    }
+    false
+}
+
+/// Is any published window overlapping `[phys, phys + size)` gated?
+///
+/// Returns the first `RequireOwnership` entry that overlaps, or `None`.
+/// `Exempt` entries are skipped *by policy*, and the reason stays
+/// attached to the entry for the reviewer.
+#[must_use]
+pub fn gated_overlap(set: &PublishedWindows, phys: u64, size: u64) -> Option<PublishedWindow> {
+    set.iter().flatten().copied().find(|entry| {
+        entry.policy == GatePolicy::RequireOwnership && entry.window.overlaps(phys, size)
+    })
+}
+
 /// Device id of the `Generic(0x20)` reserved-page record in the
 /// platform namespace (mirrors
 /// `platform::wiring::DECLARED_RESERVED_PAGE_DEVICE_ID`, which is
 /// feature-gated; this module is not, because the ownership gate must
 /// consult it on every profile).
 pub const RESERVED_PAGE_DEVICE_ID: u64 = 2;
+
+/// Device id of the `Display` framebuffer record (mirrors
+/// `platform::wiring::DECLARED_FRAMEBUFFER_DEVICE_ID`; same reason as
+/// above -- this module is unconditional).
+pub const FRAMEBUFFER_DEVICE_ID: u64 = 1;
 
 /// One memory-map region, with the caller's eligibility verdict already
 /// folded in (`blocked` = kernel-owned MMIO, ACPI-programmed MMIO,
