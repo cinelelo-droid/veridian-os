@@ -1,10 +1,22 @@
-# LANE 6 — Windows-host boot: one command, four runs, one stage ceiling
+# LANE 6 — Windows-host boot: one command, the round-1 stage ceiling (superseded by RESOLUTION.md)
 
 Scope: get the integrated VeridianOS image from UEFI to the native userland on
 **this Windows host**, with serial capture, and either fix the highest-impact
 platform defect or pin the boot stage where it stops.
 
 State legend used below: IMPLEMENTED / BUILT / BOOTED / OBSERVED-AT-RUNTIME.
+
+> **Round-2 correction (see `RESOLUTION.md`).** The S14/S15 ceiling reported
+> below was reproduced four times on the *round-1 binary* but it is not a
+> harness- or feature-set-level boundary: an identically featured build reached
+> the prompt (`run7-fixed.log`, S16 + `help`/`ls`/`cat hello.txt`) once the
+> scheduler-clock re-arm defect F-L6-CLOCK was fixed, and the round-1 markers
+> that were missing (`[VFS] serving`, `[SPAWN] registered as pm`,
+> `[SHELL] prompt up`) are emitted in that build with `uart-claim-mirror` still
+> off. `RESOLUTION.md` carries the feature/image matrix, the `[SCLK]`
+> instrumentation and the kick-gating correction.
+
+
 
 ---
 
@@ -15,7 +27,7 @@ State legend used below: IMPLEMENTED / BUILT / BOOTED / OBSERVED-AT-RUNTIME.
 | Image builds from `manifest/userland.toml` on Windows | BUILT | `[BUILD] esp staged: init.elf initramfs.tar kernel.bin`, `BUILD_STATUS=0` (`build.log`) |
 | OVMF split pflash pair from the QEMU share boots | BOOTED | `[BOOT] VeridianOS Bootloader v0.1.0` on COM1 (`run1.log` S0) |
 | Kernel reaches userland and spawns the service domains | BOOTED | S1–S14 in `run1.log.stages.txt`; `[CONSOLE] serving door=97`, `[SHELL] console hello ack ver=1` |
-| Shell prompt `veridian> ` on the wire | **NOT REACHED** | 0 occurrences in all runs; ceiling = S14 |
+| Shell prompt `veridian> ` on the wire | REACHED in round 2 (`run9-clean.log`, S16) — not on the round-1 binary | 0 occurrences in round-1 runs; `run9-clean.log` has 4 prompts + `help`/`ls`/`cat` |
 | Deterministic ceiling across repeated boots | OBSERVED-AT-RUNTIME | identical stage set + identical last markers in 4 runs (run1/run2/run3/run4-wrapper) |
 | Root cause of the stall | DIAGNOSED (not fixed) | §6 |
 
@@ -297,3 +309,7 @@ defect.
 | `probe-int.log` (+ `.stages.txt`, `.qmp.txt`) | probe run with QEMU `-d int` tracing |
 | `probe-int-summary.txt` | vector histogram + last interrupt context (the 634 KB raw trace stays in `target/l6-test/qemu-int.log`) |
 | `build.log` | build transcript, salient lines (full log: `target/lane06-build.log`) |
+| `RESOLUTION.md` | round 2: feature/image matrix, `[SCLK]` instrumentation, F-L6-CLOCK |
+| `run5-probe.log`, `run6-clock.log` (+ `.cmd.txt`, `.qmp.txt`, `.stages.txt`) | instrumented pre-fix boots (clock freeze) |
+| `run7-fixed.log` / `run8-raw.log` (+ sidecars) | the two fix-v1 builds: S16 with commands / S14 |
+| `run9-clean.log` (+ sidecars) | clean build (no probe), F-L6-CLOCK v2 |

@@ -2610,8 +2610,10 @@ mod sclk {
     pub static FIRED: AtomicU64 = AtomicU64::new(0);
     pub static EMITTED: AtomicU64 = AtomicU64::new(0);
 
-    /// Dense for the first 40 ticks (where an early boot stalls), then one
-    /// line every 2000 ticks, hard-capped at 400 lines for a long run.
+    /// Dense for the first 40 ticks, then dense again for every tick while
+    /// at least one IPC reply deadline is in flight (the window where a
+    /// frozen clock would hide a lapse), and one line every 2000 ticks
+    /// otherwise. Hard-capped at 900 lines for a long run.
     pub fn wants(tick: u64, armed: u64) -> bool {
         let n = EMITTED.load(Ordering::Relaxed);
         if n >= 900 {
