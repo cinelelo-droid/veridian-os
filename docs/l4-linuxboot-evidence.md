@@ -350,8 +350,12 @@ Observed three times in one boot of the carrier profile:
 10018: [RECLAIM] CNode drain truncated 467 reclaim candidates at the 512-cap bound
 ```
 
-**Verdict: a fail-closed safety guard that reports and continues. It does not
-drop reclaimable caps.**
+**Verdict on the truncation itself: a fail-closed safety guard that reports and
+defers. It does not silently drop reclaimable caps.**
+
+> **Correction (§10, measured): the deferral is never serviced.** The guard is
+> correct; the retry path is unreachable on this profile. See §10 — the
+> deferred candidates survive to the end of the boot.
 
 ### The mechanism, with file:line
 
@@ -474,3 +478,96 @@ leak this fix perturbs.
 **No guest instruction executed. No Linux compatibility claimed.** `nrips=false`
 and `w4 vcpu_run FAILED rc=0xfffffffffffffffc` are unchanged; the Linux guest is
 still refused at entry on this host for the reasons in §1, §2 and §5.
+
+---
+
+## 10. F-L4-RECLAIM-2 — measured: the orphan sweep never drains the deferral
+
+§8 established that the 512-cap truncation is a correct, reporting guard. The
+open question was whether its deferral is *serviced*. Measured answer: **no.**
+On this profile the reclaim thread performs exactly one round, before any
+truncation, and is never woken again — so all 2 972 deferred candidates survive
+to the end of the boot.
+
+### Measurement (one boot, instrumented)
+
+`target/l4-linuxboot/serial-tcg.log`, 991 828 B / 10 556 lines, `-m 1024`,
+`-accel tcg`, same ESP. The sweep was completely silent before this lane; the
+probes added for this measurement are marked `F-L4-RECLAIM-1 (evidence only)`.
+
+| probe | count | meaning |
+|---|---|---|
+| `CNode drain truncated` | 3 | 295 + 2210 + 467 = **2 972 candidates deferred** |
+| `spawned kernel reclaim thread idx=6` / `thread online` | 1 / 1 | the thread exists |
+| `thread round pending=` | **1** (line 4222, `pending=0`) | it rounds **once**, before any truncation |
+| `orphan work pending but no wake (handed=0)` | **23** | every later drain attempt finds pending work and hands 0 claims |
+| `drain-invocation` | **0** | the inline drain never completes either |
+| `sweep-enter` | **1** (seq=1, line 10555) | the only sweep in the boot |
+| `sweep seq=...` summary | **0** | that one sweep reclaimed nothing worth reporting |
+
+The trace, verbatim:
+
+```
+4222:  [RECLAIM] thread round pending=0 sweeps_done=0          <- the only round, before any truncation
+9077:  [RECLAIM] CNode drain truncated 295 ... at the 512-cap bound
+9513:  [RECLAIM] orphan work pending but no wake (handed=0, sweeps_done=0)
+9514:  [RECLAIM] CNode drain truncated 2210 ... at the 512-cap bound
+10020: [RECLAIM] orphan work pending but no wake (handed=0, sweeps_done=0)
+10021: [RECLAIM] CNode drain truncated 467 ... at the 512-cap bound
+...    22 further "no wake" lines, sweeps_done still 0 ...
+10555: [RECLAIM] sweep-enter seq=1 pending=1                   <- first and only sweep, at final teardown
+10556: [A3] process exit: thread 7 exiting
+```
+
+`sweeps_done=0` on every one of the 23 no-wake lines is the whole finding: the
+sweep counter does not move while 2 972 candidates are outstanding.
+
+### Root cause, with file:line
+
+All four links are in `kernel/src/cap/space.rs`:
+
+1. `mark_orphan_work()` sets the `ORPHAN_STATE` pending bit **and does nothing
+   else** — no wake is signalled (`:1227-1233`).
+2. `drain_pending_reclaim_via_thread()` **skips** the inline
+   `drain_pending_reclaim()` whenever the thread is spawned (`:1848-1856`), and
+   the inline function's tail is one of only two hosts of the sweep (`:1712`).
+3. `hand_claims_to_thread()` signals the thread **only when `handed > 0`**
+   (`:1807-1809`). Orphan-only work hands over zero DMA claims → no signal.
+   This is the 23-line probe.
+4. The thread's round — the other sweep host (`:1901`) — runs only on a wake
+   (`:1966` `block_current_unless`).
+
+Net: post-spawn, **orphan-only work has no servicer.** The single sweep that did
+run came from `destroy_cspace_with` (`:16669`), not from a drain point, and it
+produced no summary line — it either scanned no occupied slot or found
+`freed = retained = pinned = 0`. Either way it reclaimed none of the deferral.
+
+### Assessment (reported, not fixed — awaiting sign-off)
+
+- **This is a defect, not a designed multi-pass guard**, for this profile: the
+  guard promises "the orphan sweep still refinds every dropped candidate"
+  (`:17271-17274`) and that promise is not kept, because nothing wakes the only
+  sweeper.
+- **Nothing is silently mis-accounted.** The candidates are in
+  `report.retained`, so no destroy claims a free it did not make. The defect is
+  purely that the retry never runs.
+- **Impact scales with uptime, not with correctness.** In a bounded boot the
+  loss is 2 972 retained candidates at exit. On a long-running system the same
+  path accumulates: each truncating destroy retains again and the sweeper never
+  runs, so frames/cnodes/untypeds are never returned.
+- **Not fixed here, deliberately.** The fix is a wake-policy change on the
+  reclaim thread (`hand_claims_to_thread`'s `handed > 0` gate, or
+  `mark_orphan_work` signalling), which is scheduler-visible and deserves the
+  architect's sign-off rather than a drive-by edit.
+
+### Interim observability kept
+
+The four probes are `serial_println!` only — no control flow, no state, no
+timing — and they are what made this measurable at all. They fire 1 + 1 + 23 + 1
+times in a boot (plus one line per sweep). They can be dropped in one edit if
+the architect prefers the log quiet.
+
+### Linux statement (unchanged)
+
+**No guest instruction executed. No Linux compatibility claimed.**
+`nrips=false`, `w4 vcpu_run FAILED rc=0xfffffffffffffffc`, zero faults.

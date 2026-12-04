@@ -1222,6 +1222,12 @@ static DRAINING: AtomicBool = AtomicBool::new(false);
 /// meanwhile (behind the cursor included -- SMP-safe).
 static ORPHAN_STATE: AtomicU64 = AtomicU64::new(0);
 
+/// F-L4-RECLAIM-1 (evidence only): monotonic sweep counter. Until this
+/// existed the orphan sweep ran silently, so "does the 512-cap deferral
+/// actually drain, and over how many passes" was unanswerable from a boot
+/// log -- the drain was only ever visible as the loud truncation line.
+static ORPHAN_SWEEP_SEQ: AtomicU64 = AtomicU64::new(0);
+
 /// Signal deferred orphan work -- set the pending bit and bump the epoch
 /// in a single CAS so the mark is atomic with the epoch.
 fn mark_orphan_work() {
@@ -1727,6 +1733,17 @@ pub(crate) fn drain_pending_reclaim() -> usize {
             rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
         }
     }
+    // F-L4-RECLAIM-1 (evidence only): one line per drain invocation -- the
+    // driver-level probe. `sweeps_done` is the monotonic sweep count, so a
+    // constant value across invocations means the orphan tail loop never
+    // ran (pending bit never observed set), while a rising value means it
+    // did and the per-sweep lines will say what it found.
+    crate::serial_println!(
+        "[RECLAIM] drain-invocation pending={} sweeps_done={} freed={}",
+        ORPHAN_STATE.load(Ordering::Acquire) & 1,
+        ORPHAN_SWEEP_SEQ.load(Ordering::Acquire),
+        freed
+    );
     DRAINING.store(false, Ordering::Release);
     freed
 }
@@ -1789,6 +1806,15 @@ fn hand_claims_to_thread(
     }
     if handed > 0 {
         signal_reclaim_thread();
+    } else if (ORPHAN_STATE.load(Ordering::Acquire) & 1) != 0 {
+        // F-L4-RECLAIM-1 (evidence only): the thread is the only post-spawn
+        // host of the orphan-sweep tail, and it is woken ONLY for handed-over
+        // DMA claims. Orphan-only work (a drain truncation) therefore sets
+        // ORPHAN_STATE and then nobody rounds. This line is the proof.
+        crate::serial_println!(
+            "[RECLAIM] orphan work pending but no wake (handed=0, sweeps_done={})",
+            ORPHAN_SWEEP_SEQ.load(Ordering::Acquire)
+        );
     }
     handed
 }
@@ -1823,6 +1849,14 @@ pub(crate) fn drain_pending_reclaim_via_thread() {
 /// NEW-3's epoch-conditional clear. A complete's re-enqueue waits for
 /// the next door: the bounded poll never spins inside the thread.
 fn reclaim_thread_round() -> usize {
+    // F-L4-RECLAIM-1 (evidence only): the thread's round is the only
+    // post-spawn host of the orphan-sweep tail, so its round count decides
+    // whether the 512-cap deferral can ever drain. Unconditional.
+    crate::serial_println!(
+        "[RECLAIM] thread round pending={} sweeps_done={}",
+        ORPHAN_STATE.load(Ordering::Acquire) & 1,
+        ORPHAN_SWEEP_SEQ.load(Ordering::Acquire)
+    );
     // F-EXPIRQ-REV-3: the reclaim thread runs IF=1, so it is a standing
     // preemption vector for the old in-ISR delivery -- it is also a
     // guaranteed progress point, so it drains the deferred queue first.
@@ -17943,6 +17977,15 @@ impl CapabilitySpace {
     pub(crate) fn orphan_sweep(&mut self, budget: usize) -> OrphanReport {
         let mut report = OrphanReport::default();
         let mut inner = DestroyCspaceReport::empty();
+        // F-L4-RECLAIM-1 (evidence only): entry trace. Unconditional so a
+        // sweep call count of ZERO is distinguishable from "called but found
+        // nothing" -- that distinction is the whole guard-vs-defect question.
+        let seq = ORPHAN_SWEEP_SEQ.fetch_add(1, Ordering::AcqRel) + 1;
+        crate::serial_println!(
+            "[RECLAIM] sweep-enter seq={} pending={}",
+            seq,
+            ORPHAN_STATE.load(Ordering::Acquire) & 1
+        );
         let mut pos = self.orphan_cursor;
         let mut visited = 0usize;
         // A budget above the registry size covers every slot exactly once --
@@ -17999,6 +18042,27 @@ impl CapabilitySpace {
         }
         self.orphan_cursor = pos;
         report.visited = visited;
+        // F-L4-RECLAIM-1 (evidence only): print the sweep's outcome so the
+        // deferral/drain story is readable from one boot. Only calls that
+        // did something print, so an idle registry stays silent. `pending`
+        // is the ORPHAN_STATE pending bit read AFTER this sweep: a line that
+        // freed or retained work with pending=0 is the drain completing on
+        // that pass.
+        {
+            if report.scanned != 0
+                && (report.freed != 0 || report.retained != 0 || report.pinned != 0)
+            {
+                crate::serial_println!(
+                    "[RECLAIM] sweep seq={} scanned={} freed={} pinned={} retained={} pending={}",
+                    seq,
+                    report.scanned,
+                    report.freed,
+                    report.pinned,
+                    report.retained,
+                    ORPHAN_STATE.load(Ordering::Acquire) & 1
+                );
+            }
+        }
         report
     }
 }
