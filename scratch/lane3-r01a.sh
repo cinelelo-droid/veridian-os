@@ -7,7 +7,7 @@ MODE=${1:-run}
 LOCK=/c/Users/leo1l/Haze/repos/veridian-wt/.lck-build
 WT=/c/Users/leo1l/Haze/repos/veridian-wt/n3-proc
 MANIFEST=$WT/kernel/tests/r01a-host/Cargo.toml
-OUT=$WT/kernel/logs/lane3/r01a-host-windows-$MODE.log
+OUT=${OUT:-$WT/kernel/logs/lane3/r01a-host-windows-$MODE.log}
 
 n=0
 while ! mkdir "$LOCK" 2>/dev/null; do
@@ -21,7 +21,7 @@ export RUST_MIN_STACK=16777216
 # this value into the binary, and native tools must be able to use it:
 # a Windows-form path, not MSYS /c/....
 export R01A_HOST_REPO_ROOT="$(cygpath -m "$WT")"
-export CARGO_TARGET_DIR=/tmp/r01a-win-target
+export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-/tmp/r01a-win-target}
 cd /tmp || exit 3
 
 if [ "$MODE" = build ]; then

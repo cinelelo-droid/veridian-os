@@ -11,18 +11,58 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import sys
+
+
+class Drift(Exception):
+    """A pinned source anchor no longer matches the tree.
+
+    Reported as one stderr line naming the file, the line and what the
+    tree says now, then exit status 2 -- a pin that reads this generator
+    fails with an actionable drift report instead of a Python traceback.
+    The assertion itself is untouched: drift is still a failure.
+    """
+
+
+# id(text) -> (text, repo-relative path). The text is held here on purpose:
+# keeping a reference keeps its id() unique, so a label can never be
+# borrowed by an unrelated string that happens to land on the same address.
+SOURCE_OF = {}
+
+
+def label(text):
+    return SOURCE_OF.get(id(text), (None, "<derived slice>"))[1]
+
+
+def find(text, needle, start=0):
+    """`text.index(needle)` that reports drift instead of raising ValueError."""
+    try:
+        return text.index(needle, start)
+    except ValueError:
+        pass
+    head = needle.split("\n")[0].strip()
+    where = text.find(head, start) if head else -1
+    if where < 0:
+        raise Drift("{0}: anchor not found: {1!r}".format(label(text), needle[:160])) from None
+    line = text.count("\n", 0, where) + 1
+    after = text.find("\n", where)
+    nxt = text[after + 1:].split("\n")[0].strip() if after >= 0 else ""
+    raise Drift(
+        "{0}:{1}: anchor {2!r} is present but its pinned continuation is gone; "
+        "the tree continues with {3!r}".format(label(text), line, needle[:160], nxt[:120])
+    ) from None
 
 
 def item(text, needle):
-    start = text.index(needle)
+    start = find(text, needle)
     # An unsafe expression may itself be the condition, before the if body.
-    brace = text.index("{", start + len(needle) if needle.startswith("if unsafe {") else start)
+    brace = find(text, "{", start + len(needle) if needle.startswith("if unsafe {") else start)
     depth = 0
     for i in range(brace, len(text)):
         depth += (text[i] == "{") - (text[i] == "}")
         if depth == 0:
             return text[start:i + 1]
-    raise ValueError(needle)
+    raise Drift("{0}: slice for {1!r} never closes".format(label(text), needle[:160]))
 
 
 def build(repo, harness, out, pre=False, timer=False, iommu=False, injection=False, enumeration=False):
@@ -33,7 +73,9 @@ def build(repo, harness, out, pre=False, timer=False, iommu=False, injection=Fal
     def read(rel):
         raw = (repo / rel).read_bytes()
         inputs[str(rel)] = hashlib.sha256(raw).hexdigest()
-        return raw.decode()
+        text = raw.decode()
+        SOURCE_OF[id(text)] = (text, str(rel))
+        return text
 
     if enumeration:
         # EXT-ENUM uses the same compiler/provenance gate and production BFS.
@@ -96,17 +138,17 @@ def build(repo, harness, out, pre=False, timer=False, iommu=False, injection=Fal
         run = read("kernel/src/arch/x86_64/vmxrun.rs")
         cap = read("kernel/src/cap/space.rs")
         door_code = 'mod door_bound {\n' + prelude
-        constants = run[run.index("const W17_STAGED_INJECT_MAX_PARK:"):run.index("pub(crate) fn vcpu_run")]
+        constants = run[find(run, "const W17_STAGED_INJECT_MAX_PARK:"):find(run, "pub(crate) fn vcpu_run")]
         slices.append(constants)
         door_code += constants + '\nimpl VmObject {\n'
         for needle in ["pub fn inject_interrupt(&mut self, vector:", "pub fn inject_pending_demotable(", "pub fn inject_occupied(", "pub fn inject_demotable(", "pub fn inject_interrupt_vcpu(", "pub fn inject_dest(&self)", "pub fn take_inject_dest(&mut self)", "pub fn reset_delivery_epoch("]:
             body = item(vm, needle); slices.append(body); door_code += body + '\n'
         door_code += '}\nimpl System { fn door(&mut self, vector:u8)->Result<(),VmmError> { let vm_id=0; let mut latched:std::vec::Vec<_>=self.cpus.iter_mut().map(|c|(c as *mut VcpuObject,())).collect();\n'
         whole_door = item(cap, "pub(crate) fn vm_inject_interrupt(")
-        epilogue = whole_door[whole_door.index("let pending_demotable ="):]
+        epilogue = whole_door[find(whole_door, "let pending_demotable ="):]
         slices.append(epilogue); door_code += epilogue + '\n}\n'
         door_code += 'fn consume(vcpu:&mut VcpuObject,vm:&mut VmObject,intst:u64,flags:u64)->Result<Event,VmmError>{vmx::set(intst);let vcpu=vcpu as *mut VcpuObject;let vm=vm as *mut VmObject;let regs=Regs{rflags:flags};let caps=Caps{int_window:true};\n'
-        consume = run[run.index("let (inject_vector, exc, staged_slot)"):run.index("// W16 (pf-delivery): delivery-side census")]
+        consume = run[find(run, "let (inject_vector, exc, staged_slot)"):find(run, "// W16 (pf-delivery): delivery-side census")]
         slices.append(consume); door_code += consume
         door_code += 'Ok(Event{intr_info,exc_code,inject_vector,exc,deferred_vector,deferred_ext})}\n'
         if injection:
@@ -128,12 +170,12 @@ pub fn run(){crate::products::legacy_destination_bound();}
         arm = ('lapic.write_deadline_at(value, now);' if 'pub fn write_deadline_at(' in consumer
                else 'lapic.write(con::LAPIC_TSCD_MSR, value);')
         leg = read("vmm_smoke/src/linux_leg.rs")
-        section = leg[leg.index("let want_vector = if lapic.pending_nmi()") :]
-        pick = section[:section.index("if let Some(vector) = want_vector {")].rstrip()
+        section = leg[find(leg, "let want_vector = if lapic.pending_nmi()") :]
+        pick = section[:find(section, "if let Some(vector) = want_vector {")].rstrip()
         lapic_commit = item(section, "if let Some(vector) = want_vector {")
-        section = section[section.index(lapic_commit) + len(lapic_commit):]
-        section = section[section.index("if rf & 0x200 != 0 && !ap_noisy {") :]
-        io_commit = section[:section.index("// W13: the PIC pair's resolved INT output")]
+        section = section[find(section, lapic_commit) + len(lapic_commit):]
+        section = section[find(section, "if rf & 0x200 != 0 && !ap_noisy {") :]
+        io_commit = section[:find(section, "// W13: the PIC pair's resolved INT output")]
         slices.extend([pick, lapic_commit, io_commit])
         code += '''mod projection {
 use crate::boot::{consumer as con, ioapic_guest::IoApic};
@@ -175,10 +217,10 @@ pub fn lapic_drain(lapic:&mut con::Lapic,rf:u64,ap_noisy:bool,refused:bool)->Opt
         code += io_commit + '\n}}\nDOOR.with(|d|d.borrow().1)\n}\n}\n'
         if timer:
             runtime = read("kernel/src/vm/guest_apic_runtime.rs")
-            writes = runtime[runtime.index("        0x320 => {"):runtime.index("        0x300 if matches!")]
+            writes = runtime[find(runtime, "        0x320 => {"):find(runtime, "        0x300 if matches!")]
             slices.append(writes)
             sleeping = item(runtime, "pub fn sleeping(")
-            tail = sleeping[sleeping.index("    Ok(!legacy"):]
+            tail = sleeping[find(sleeping, "    Ok(!legacy"):]
             slices.append(tail)
             code += 'mod timer_projection { use crate::{guest_apic::Bus,boot::{consumer as con,pit,rtc,ioapic_guest::IoApic}};\n'
             code += 'pub fn write(bus:&mut Bus,target:usize,offset:u64,value:u64){let _complete=match offset {\n'+writes+'_=>false,};}\n'
@@ -239,7 +281,7 @@ use crate::boot::uart16550;
             permission_impl = item(authority, "impl DmaPermissions {")
             slices.extend([permissions, permission_impl])
             gate = item(cap, "pub(crate) fn dma_domain_map(")
-            gate = gate[gate.index("        // Permission validity"):gate.index("        // IOVA alignment")]
+            gate = gate[find(gate, "        // Permission validity"):find(gate, "        // IOVA alignment")]
             slices.append(gate)
             code += '''mod native_mapper {
 use crate::native_iommu::intel_encoding::encode_slpt_leaf_entry;
@@ -299,4 +341,9 @@ if __name__ == "__main__":
     p.add_argument("--injection", action="store_true")
     p.add_argument("--enum", action="store_true", dest="enumeration")
     a = p.parse_args()
-    raise SystemExit(build(a.repo, a.harness, a.out, a.pre, a.timer, a.iommu, a.injection, a.enumeration))
+    try:
+        status = build(a.repo, a.harness, a.out, a.pre, a.timer, a.iommu, a.injection, a.enumeration)
+    except Drift as drift:
+        print("DRIFT " + str(drift), file=sys.stderr)
+        raise SystemExit(2)
+    raise SystemExit(status)

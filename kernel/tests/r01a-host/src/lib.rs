@@ -2302,8 +2302,49 @@ pub mod assist_toolcall;
 /// statics were separate mutexes — tests in different modules still
 /// raced on that state, which is what produced the parallel-run
 /// failures. Every module aliases this single lock.
+///
+/// Poison policy (F-20-6g, rev): the lock RECOVERS from poisoning instead
+/// of propagating it. `std::sync::Mutex` poisons when a thread panics
+/// while holding it, and with a bare `Mutex<()>` one failing test fails
+/// every later test in the binary at `lock().unwrap()` — before that test
+/// makes any assertion of its own. Every call shape already in the tree
+/// (`.lock().unwrap()`, `.expect(..)`, `unwrap_or_else(|e| e.into_inner())`)
+/// compiles and behaves exactly as before on the happy path. On poison
+/// it hands back
+/// the inner guard, so the next test runs against the state the panicking
+/// test left behind; these modules reset what they use (the harness has
+/// 57 `.reset()` sites), which is what makes recovery sound here and
+/// turns a cascade into a real pass/fail.
 #[cfg(test)]
-pub(crate) static HARNESS_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(crate) static HARNESS_TEST_LOCK: HarnessLock = HarnessLock::new();
+
+/// Poison-tolerant wrapper around the harness mutex. `lock()` never
+/// returns `Err`: the poison is unwrapped inside, and the error type is
+/// `PoisonError<MutexGuard>` so the existing `unwrap_or_else(|e|
+/// e.into_inner())` call sites keep compiling with a dead closure.
+#[cfg(test)]
+pub(crate) struct HarnessLock(std::sync::Mutex<()>);
+
+#[cfg(test)]
+impl HarnessLock {
+    pub(crate) const fn new() -> Self {
+        Self(std::sync::Mutex::new(()))
+    }
+
+    /// The serialization guard; recovers the guard from a poisoned lock.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn lock(
+        &self,
+    ) -> Result<
+        std::sync::MutexGuard<'_, ()>,
+        std::sync::PoisonError<std::sync::MutexGuard<'_, ()>>,
+    > {
+        Ok(self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()))
+    }
+}
 
 #[cfg(test)]
 mod tests {

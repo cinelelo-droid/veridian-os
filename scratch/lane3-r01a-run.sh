@@ -3,7 +3,7 @@
 # lock; pure CPU). One thread per process, the documented recipe.
 set -uo pipefail
 WT=/c/Users/leo1l/Haze/repos/veridian-wt/n3-proc
-OUT=$WT/kernel/logs/lane3/r01a-host-windows-run.log
+OUT=${OUT:-$WT/kernel/logs/lane3/r01a-host-windows-run.log}
 BIN=${1:-}
 [ -n "$BIN" ] || BIN=${BIN:-$(ls -t /tmp/r01a-win-target2/debug/deps/r01a_host_invariants-*.exe /tmp/r01a-win-target/debug/deps/r01a_host_invariants-*.exe 2>/dev/null | head -1)}
 THREADS=${THREADS:-4}
