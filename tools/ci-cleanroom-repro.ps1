@@ -31,6 +31,14 @@
     script did. Default is image-only, because the determinism question is
     answered by the artifacts and the boot doubles the wall clock.
 
+.PARAMETER PathVariance
+    Give each run its OWN target directory instead of reusing one wiped path.
+    This is the stronger experiment, and on this tree it fails for a reason worth
+    knowing: rust-lld's /Brepro timestamp and the RSDS GUID are both hashes over
+    the LINK INPUT PATHS, so two different target directories produce two
+    different -- otherwise byte-identical -- bootloaders. Separating "the
+    compiler is deterministic" from "the linker hashes paths" is the point.
+
 .PARAMETER AllowDirty
     Permit an uncommitted worktree. Off by default: the snapshot is built from
     HEAD, so uncommitted edits would silently not be part of the claim.
@@ -44,6 +52,7 @@
 [CmdletBinding()]
 param(
     [int]$Runs = 2,
+    [switch]$PathVariance,
     [switch]$Boot,
     [switch]$AllowDirty,
     [string]$RepoRoot = '',
@@ -108,7 +117,7 @@ $summary.Add("host=$($env:COMPUTERNAME) os=$([System.Environment]::OSVersion.Ver
 $summary.Add("repo_root=$RepoRoot")
 $summary.Add("commit=$sha")
 $summary.Add("tree=$treeState archived_from=HEAD")
-$summary.Add("mode=$(if ($Boot) { 'Boot' } else { 'Image' }) runs=$Runs cold=cargo_target_dir_emptied_per_run")
+$summary.Add("mode=$(if ($Boot) { 'Boot' } else { 'Image' }) runs=$Runs cold=cargo_target_dir_emptied_per_run path_variance=$(if ($PathVariance) { 'yes (one target dir per run)' } else { 'no (one path, wiped)' })")
 $summary.Add("snapshot=$snap")
 $summary.Add("gate=$Gate")
 $summary.Add("---")
@@ -118,7 +127,10 @@ $mode = if ($Boot) { 'Boot' } else { 'Image' }
 $inventories = @()
 $codes = @()
 for ($i = 1; $i -le $Runs; $i++) {
-    $target = Join-Path $base ("target-$i")
+    # Default: ONE path, wiped between runs. Two different paths are a
+    # different set of linker inputs (see -PathVariance), which would confound
+    # "did the compile reproduce" with "did the input paths change".
+    $target = if ($PathVariance) { Join-Path $base ("target-$i") } else { Join-Path $base 'target-cold' }
     if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
     New-Item -ItemType Directory -Path $target -Force | Out-Null
     $runRoot = Join-Path $base ("runs-$i")
@@ -183,12 +195,13 @@ $summary.Add("verdict=$verdict")
 $summary.Add("detail=$detail")
 foreach ($m in @($moved)) { if ($m) { $summary.Add("moved=$m") } }
 $summary.Add("boot=$(if ($Boot) { 'yes' } else { 'no (image-only)' })")
-$summary.Add("claim=two cold builds on THIS host, same commit, same toolchain; no claim about other hosts, toolchains or checkout paths")
+$summary.Add("claim=$Runs cold builds on THIS host, same commit, same toolchain, same build path; no claim about other hosts, toolchains or checkout paths")
 $summary | Out-File -LiteralPath $sum -Encoding utf8
 
 Write-Host ''
 Write-Host "=== clean-room reproducibility ==="
 Write-Host "  commit    $($sha.Substring(0,12))  runs $Runs  mode $mode  tree $treeState"
+Write-Host "  paths     $(if ($PathVariance) { 'one target dir PER RUN (path-variance experiment)' } else { 'one target dir, wiped between runs' })"
 foreach ($i in 0..($inventories.Count - 1)) {
     Write-Host ("  run {0}     rc={1}  combined={2}" -f ($i + 1), $inventories[$i].Rc, $inventories[$i].Combined)
 }
