@@ -123,10 +123,26 @@ fn pin_findings_rows_present() {
         .collect();
     assert_eq!(rows.len(), 1, "exactly one F-IRQ-11 row");
     let r = rows[0];
-    assert!(r.ends_with("| OPEN |"), "finding lands OPEN: {r}");
+    // Re-aim (l7-sec, SEC-02 follow-up): the finding is HEALED, not
+    // pending. All five named mask sites delegate to the single
+    // interrupt-excluded registry commit (`syscall/abi.rs:1580` ->
+    // `syscall/irq_mask.rs:3`, `without_interrupts` at `abi.rs:1592`),
+    // pinned behaviourally by kernel/tests/irq11-host. The fix landed as
+    // the record-class port named in ABI-FREEZE `QODER-IRQ11-2026-11-17`,
+    // so the assignee cell names it rather than "pending". Still exact:
+    // one row, one status, one assignee -- no OPEN-or-MERGED widening.
+    assert!(r.ends_with("| MERGED |"), "finding is healed, not OPEN: {r}");
     assert!(
-        r.contains("| fix lane pending |"),
-        "fix lane stays pending until assigned: {r}"
+        r.contains("| qoder-irq11-2026-11-17 |"),
+        "assignee names the healing port, not a pending lane: {r}"
+    );
+    // The ledger carried this section twice (an exact duplicate block);
+    // the dedupe is what makes the `rows.len() == 1` intent above true
+    // again, instead of re-aiming the pin to accept the duplication.
+    assert_eq!(
+        f.matches("### w25-intx-latemask-records findings").count(),
+        1,
+        "the lane section must appear exactly once"
     );
     // Next free ID in the F-IRQ family: F-IRQ-1..10 occupied, F-IRQ-11
     // minted here, no F-IRQ-12+ yet.

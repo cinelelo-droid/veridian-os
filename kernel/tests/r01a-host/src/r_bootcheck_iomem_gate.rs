@@ -97,6 +97,9 @@ mod tests {
         fn drop(&mut self) {
             ownership::reset_ownership();
             *CLAIM_TEST_DEVICE_TREE.lock() = None;
+            // SEC-02: the published carve window is process-global; a
+            // leftover would leak a gate into every later fixture.
+            crate::cap::space::set_carved_reserved_window_for_test(None);
         }
     }
 
@@ -157,6 +160,14 @@ mod tests {
         )
     }
 
+    /// Every assertion below compares against
+    /// `reserved_window::GATE_REFUSAL` rather than a bare sentence: the
+    /// refusal is the image-versioned `F-L7-SEC02-1` token precisely so a
+    /// boot log can tell "the gate refused" apart from "there was no cap
+    /// to retype" (`invalid capability pointer`, which an empty slot
+    /// produces and which the integration tree produced before this leg
+    /// was testable).
+    ///
     /// THE DEFECT. With the declared record present and nobody owning
     /// it, the retype must refuse. A mint here is the bootcheck failure.
     #[test]
@@ -169,7 +180,7 @@ mod tests {
 
         assert_eq!(
             verdict.err(),
-            Some("IoMem retype over a declared device window requires ownership"),
+            Some(crate::platform::reserved_window::GATE_REFUSAL),
             "an unowned declared window must never mint an IoMem cap"
         );
         // Nothing was consumed by the refusal: the destination stays
@@ -197,7 +208,7 @@ mod tests {
 
         assert_eq!(
             verdict.err(),
-            Some("IoMem retype over a declared device window requires ownership"),
+            Some(crate::platform::reserved_window::GATE_REFUSAL),
             "the ownership gate must not be profile-conditional"
         );
     }
@@ -237,7 +248,79 @@ mod tests {
         );
         assert_eq!(
             retype_iomem(&mut space, root, ut, 22).err(),
-            Some("IoMem retype over a declared device window requires ownership")
+            Some(crate::platform::reserved_window::GATE_REFUSAL)
         );
+    }
+
+    // ── the published-window leg (SEC-02 follow-up) ────────────────
+    //
+    // The carve publishes the window it actually installed, and the gate
+    // refuses on that window *in addition to* the inventory records. The
+    // carve is boot-only, so these tests drive the published leg through
+    // `set_carved_reserved_window_for_test`.
+
+    /// The SEC-02 shape, with the record and the carve on different
+    /// pages: the record covers `RESERVED_PAGE_PHYS`, the carve installed
+    /// `0x800_0000`. Retyping the carved page must be refused even though
+    /// no record covers it — this is the test that would have caught the
+    /// baseline, where the gate had nothing to match and minted.
+    #[test]
+    fn the_published_carve_window_is_gated_when_no_record_covers_it() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cleanup = Cleanup;
+        // The carve's real page on the integrated baseline (serial-l2.log:1400).
+        const CARVED_PHYS: u64 = 0x800_0000;
+        let (mut space, root, ut) =
+            fresh_space(RootCspaceProfile::Minimal, CARVED_PHYS, 20);
+        crate::cap::space::set_carved_reserved_window_for_test(Some(
+            crate::platform::reserved_window::ReservedWindow {
+                base: CARVED_PHYS,
+                len: 0x1000,
+            },
+        ));
+
+        assert_eq!(
+            retype_iomem(&mut space, root, ut, 22).err(),
+            Some(crate::platform::reserved_window::GATE_REFUSAL),
+            "the carved page must be gated even with no covering record"
+        );
+        assert!(space.test_slot_cap(root, 22).is_none());
+    }
+
+    /// Control for the test above: with nothing published, the same
+    /// unowned retype of a range no record declares stays legal
+    /// (INV-DD-12). This isolates the refusal to the published window
+    /// rather than to some other gate.
+    #[test]
+    fn an_unpublished_carve_leaves_the_range_legal() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cleanup = Cleanup;
+        const CARVED_PHYS: u64 = 0x800_0000;
+        let (mut space, root, ut) =
+            fresh_space(RootCspaceProfile::Minimal, CARVED_PHYS, 20);
+        crate::cap::space::set_carved_reserved_window_for_test(None);
+
+        let cap = retype_iomem(&mut space, root, ut, 22)
+            .expect("undeclared range without a published carve stays legal");
+        assert_eq!(cap.cap_type, CapType::IoMem);
+    }
+
+    /// A published window elsewhere must not affect this range: the leg
+    /// keys off overlap, exactly like the record walk.
+    #[test]
+    fn a_published_window_elsewhere_does_not_gate_this_range() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cleanup = Cleanup;
+        let (mut space, root, ut) =
+            fresh_space(RootCspaceProfile::Minimal, 0x800_0000, 20);
+        crate::cap::space::set_carved_reserved_window_for_test(Some(
+            crate::platform::reserved_window::ReservedWindow {
+                base: 0x900_0000,
+                len: 0x1000,
+            },
+        ));
+
+        let cap = retype_iomem(&mut space, root, ut, 22).expect("no overlap, no gate");
+        assert_eq!(cap.cap_type, CapType::IoMem);
     }
 }

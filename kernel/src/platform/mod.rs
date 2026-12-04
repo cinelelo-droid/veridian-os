@@ -99,6 +99,12 @@ pub const DEFAULT_MAX_RELATIONS: usize = 2048;
 // Phase 2 S6: device broker (sandbox port)
 pub mod broker;
 
+/// SEC-02: the single definition of the declared reserved/MMIO window,
+/// consumed by both the slot-20 carve and the §1.3 retype ownership
+/// gate. Unconditional (no feature gate) so the default profile and the
+/// host suite compile the same code.
+pub mod reserved_window;
+
 // Phase 2 S7: real ACPI/MADT wiring (new code, MERGE-MAP M3/M7).
 #[cfg(feature = "r02b-i1-logical-topology")]
 pub mod wiring;

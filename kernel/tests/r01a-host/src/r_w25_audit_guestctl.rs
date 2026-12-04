@@ -116,16 +116,46 @@ fn findings_rows_present() {
         })
         .collect();
     assert_eq!(rows.len(), 2, "exactly F-GC-1..2 rows");
-    for r in &rows {
-        assert!(
-            r.ends_with("| OPEN |") || r.ends_with("| MERGED |"),
-            "audit findings land OPEN (or integrator-flipped MERGED): {r}"
-        );
-        assert!(
-            r.contains("| fix lane pending |") || r.ends_with("| MERGED |"),
-            "fix lane stays pending until assigned: {r}"
-        );
-    }
+    // Re-aim (l7-sec, SEC-02 follow-up): per-row exact state instead of
+    // the earlier "OPEN or MERGED / pending or MERGED" widening.
+    //   F-GC-1 -- untouched by this correction: still OPEN, still pending.
+    //   F-GC-2 -- LOCAL HALF HEALED (`syscall/mod.rs:9111` local IOPB
+    //             refresh) with the REMOTE leg still open and gated on an
+    //             SMP/KVM run, so the status stays OPEN but the assignee
+    //             names that leg rather than a bare "pending".
+    let gc1 = rows
+        .iter()
+        .find(|r| r.starts_with("| F-GC-1 |"))
+        .expect("F-GC-1 row");
+    assert!(gc1.ends_with("| OPEN |"), "F-GC-1 stays OPEN: {gc1}");
+    assert!(
+        gc1.contains("| fix lane pending |"),
+        "F-GC-1 is not this lane's to heal: {gc1}"
+    );
+    let gc2 = rows
+        .iter()
+        .find(|r| r.starts_with("| F-GC-2 |"))
+        .expect("F-GC-2 row");
+    assert!(gc2.ends_with("| OPEN |"), "F-GC-2 remote leg stays OPEN: {gc2}");
+    assert!(
+        gc2.contains("| lane7-sec (remote leg) |"),
+        "F-GC-2 assignee names the open remote leg: {gc2}"
+    );
+    assert!(
+        gc2.contains("LOCAL HALF HEALED"),
+        "F-GC-2 row records the healed local half explicitly: {gc2}"
+    );
+    assert!(
+        gc2.contains("kernel/src/syscall/mod.rs:9111"),
+        "F-GC-2 row cites the local heal site: {gc2}"
+    );
+    // Same duplicate-section artifact as the sibling lane pin: deduped,
+    // so this asserts the single occurrence rather than tolerating two.
+    assert_eq!(
+        f.matches("### w25-audit-guestctl findings").count(),
+        1,
+        "the lane section must appear exactly once"
+    );
 }
 
 #[test]

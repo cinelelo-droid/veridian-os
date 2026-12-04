@@ -61,6 +61,8 @@ use crate::platform::interrupt::{
 };
 use crate::platform::iommu_wiring::{dma_scope_installable, resolve_protection, DeviceProtection};
 use crate::platform::ownership::{self, pack_owner_root, ClaimRecordState};
+// SEC-02: the single definition of the declared reserved/MMIO window.
+use crate::platform::reserved_window::{self, CarveDecision, NothingReason};
 #[cfg(any(
     test,
     all(
@@ -2201,6 +2203,30 @@ pub(crate) static CLAIM_TEST_DEVICE_TREE: Mutex<
     Option<&'static crate::platform::device_tree::DeviceTree<512>>,
 > = Mutex::new(None);
 
+/// SEC-02: the reserved/MMIO window the slot-20 carve actually
+/// installed, published so the §1.3 retype ownership gate consumes the
+/// carve's own decision instead of re-deriving the window from the
+/// inventory record (the divergence that let an unowned retype mint).
+static CARVED_RESERVED_WINDOW: Mutex<Option<reserved_window::ReservedWindow>> = Mutex::new(None);
+
+/// The carved reserved/MMIO window, or `None` when this profile carved
+/// none (no eligible region, or the SystemManager cspace not built yet).
+#[must_use]
+pub(crate) fn carved_reserved_window() -> Option<reserved_window::ReservedWindow> {
+    *CARVED_RESERVED_WINDOW.lock()
+}
+
+/// SEC-02 test-only: publish (or clear) the carve's window so the host
+/// suite can exercise the gate's published-window leg. The carve itself
+/// is boot-only and never runs under `cfg(test)`, so without this the
+/// leg would be covered by inspection rather than by a test.
+#[cfg(test)]
+pub(crate) fn set_carved_reserved_window_for_test(
+    window: Option<reserved_window::ReservedWindow>,
+) {
+    *CARVED_RESERVED_WINDOW.lock() = window;
+}
+
 /// The claim inventory: the frozen `DeviceTree` the topology wiring
 /// installed (Phase 24.1's authored records). With no inventory
 /// installed every lookup is absent -- DEVICE_UNKNOWN -- the fail-closed
@@ -3178,10 +3204,10 @@ impl CapabilitySpace {
         // base is not an eligible region, nothing is carved rather than
         // exposing a window no record covers (fail-closed).
         #[cfg(feature = "r02b-i1-logical-topology")]
-        let declared_reserved_base = claim_inventory_tree().and_then(|tree| {
+        let declared_window = claim_inventory_tree().and_then(|tree| {
             let id = crate::platform::device_tree::DeviceId::platform(
                 crate::platform::device_tree::DECLARED_DEVICE_NAMESPACE,
-                crate::platform::wiring::DECLARED_RESERVED_PAGE_DEVICE_ID,
+                reserved_window::RESERVED_PAGE_DEVICE_ID,
             );
             tree.devices()
                 .find(|device| device.id() == id)
@@ -3190,14 +3216,17 @@ impl CapabilitySpace {
                         .resources()
                         .mmio_windows()
                         .next()
-                        .map(|window| window.phys())
+                        .map(|window| reserved_window::ReservedWindow {
+                            base: window.phys(),
+                            len: window.len(),
+                        })
                 })
         });
-        // No inventory profile: nothing is declared, so nothing pins the
-        // base and the eligibility scan below decides alone (unchanged
-        // behaviour for the default kernel profile).
+        // No inventory profile: nothing is declared, so the eligibility
+        // scan decides alone (unchanged behaviour for the default
+        // kernel profile).
         #[cfg(not(feature = "r02b-i1-logical-topology"))]
-        let declared_reserved_base: Option<u64> = None;
+        let declared_window: Option<reserved_window::ReservedWindow> = None;
         // SAFETY: the static is written once during init before concurrent readers run.
         let boot_info = unsafe { crate::BOOT_INFO };
         // F-UR-4 (w25-fix-untyped-retype): the framebuffer range slot 21
@@ -3210,79 +3239,138 @@ impl CapabilitySpace {
             .and_then(|fb| fb.address.checked_add(fb.size).map(|end| (fb.address, end)));
         if let Some(info) = boot_info {
             let regions = info.memory_map.regions();
-            for region in regions {
-                if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
-                    let base = region.start;
-                    let size_bits = 12; // 4 KiB
-                    // F-UR-4 + F-UR-6 (w25-fix-untyped-retype): the page
-                    // must lie whole inside its declared descriptor and
-                    // overlap none of: a kernel-owned MMIO window
-                    // (IOAPIC/LAPIC plus the dynamic DMAR DRHD /
-                    // HPET / MCFG ECAM windows the kernel programs at
-                    // firmware-reported bases -- F-UR-REV-1,
-                    // corr-w25-untyped-rev), a bootloader-reserved
-                    // range, or the framebuffer range slot 21
-                    // describes.
-                    let blocked = match MmioWindow::new(base, 1u64 << size_bits) {
-                        Ok(candidate) => {
-                            let cand_end = base + (1u64 << size_bits);
-                            // The host BootInfo carries only memory_map +
-                            // framebuffer; the bootloader-reserved leg is
-                            // bare-metal-only there.
-                            #[cfg(target_os = "none")]
-                            let reserved_blocked = info
-                                .reserved_ranges
-                                .iter()
-                                .take(info.reserved_count as usize)
-                                .any(|&(rs, re)| base < re && rs < cand_end);
-                            #[cfg(not(target_os = "none"))]
-                            let reserved_blocked = false;
-                            // F-UR-REV-1 (corr-w25-untyped-rev): the
-                            // second half of the kernel-MMIO guard --
-                            // the dynamic DMAR `register_base` / HPET
-                            // `physical_address` / MCFG ECAM windows
-                            // registered from the ACPI probe; the
-                            // const set alone admits a descriptor
-                            // starting on one of those registers.
-                            KERNEL_OWNED_MMIO.iter().any(|&(kbase, klen)| {
-                                MmioWindow::new(kbase, klen)
-                                    .map_or(false, |kwin| kwin.overlaps(candidate))
-                            }) || kernel_programmed_mmio_overlaps(candidate)
-                                || reserved_blocked
-                                || fb_range
-                                    .map_or(false, |(fs, fe)| base < fe && fs < cand_end)
-                        }
-                        Err(_) => true, // an inexpressible window can never retype
+            // SEC-02: classify every region once, decide once, through
+            // the single definition both this carve and the retype
+            // ownership gate consume. The declaration and the carve used
+            // to be derived independently and diverged, which left the
+            // page Ring 3 can retype (`0x800000`) declared by nobody --
+            // the gate then had nothing to match and an unowned caller
+            // minted an IoMem cap over real MMIO.
+            // Takes plain fields, not a `&MemoryRegion`: the kernel's
+            // `regions()` is a slice while the host harness's is a vec, and
+            // both must compile this same decision without a type dance.
+            let classify = |base: u64, len: u64, usable: bool| {
+                use crate::platform::reserved_window::Candidate;
+                let size_bits = 12u8; // 4 KiB
+                if usable {
+                    return Candidate {
+                        base,
+                        len,
+                        blocked: true,
                     };
-                    if blocked
-                        || region.size < (1u64 << size_bits)
-                        // SEC-02: a declared reserved page pins the base.
-                        || declared_reserved_base.map_or(false, |declared| base != declared)
-                    {
-                        continue;
+                }
+                // F-UR-4 + F-UR-6 (w25-fix-untyped-retype): the page must
+                // lie whole inside its declared descriptor and overlap
+                // none of: a kernel-owned MMIO window (IOAPIC/LAPIC plus
+                // the dynamic DMAR DRHD / HPET / MCFG ECAM windows the
+                // kernel programs at firmware-reported bases --
+                // F-UR-REV-1, corr-w25-untyped-rev), a bootloader-reserved
+                // range, or the framebuffer range slot 21 describes.
+                let blocked = match MmioWindow::new(base, 1u64 << size_bits) {
+                    Ok(candidate) => {
+                        let cand_end = base + (1u64 << size_bits);
+                        // The host BootInfo carries only memory_map +
+                        // framebuffer; the bootloader-reserved leg is
+                        // bare-metal-only there.
+                        #[cfg(target_os = "none")]
+                        let reserved_blocked = info
+                            .reserved_ranges
+                            .iter()
+                            .take(info.reserved_count as usize)
+                            .any(|&(rs, re)| base < re && rs < cand_end);
+                        #[cfg(not(target_os = "none"))]
+                        let reserved_blocked = false;
+                        KERNEL_OWNED_MMIO.iter().any(|&(kbase, klen)| {
+                            MmioWindow::new(kbase, klen)
+                                .map_or(false, |kwin| kwin.overlaps(candidate))
+                        }) || kernel_programmed_mmio_overlaps(candidate)
+                            || reserved_blocked
+                            || fb_range.map_or(false, |(fs, fe)| base < fe && fs < cand_end)
                     }
-                    if let Ok(ut_handle) = self.alloc_untyped(UntypedMemory::new_foreign(
-                        crate::mm::address::PhysAddr::new(base),
-                        size_bits,
-                    )) {
-                        let ut_cap =
-                            Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle);
-                        if self
-                            .insert_cap_slot(
-                                root_cnode_id,
-                                veridian_shared::slot_layout::BOOTSTRAP_ROOT_MMIO_RESERVED_SLOT
-                                    as usize,
-                                ut_cap,
-                            )
-                            .is_ok()
-                        {
-                            crate::serial_println!(
-                                "[CAP] Created MMIO/Reserved Untyped at slot 20 for phys {0:#x}",
-                                base
-                            );
-                            found_reserved = true;
-                            break;
-                        }
+                    Err(_) => true, // an inexpressible window can never retype
+                };
+                Candidate {
+                    base,
+                    len,
+                    blocked,
+                }
+            };
+            let object_size = 1u64 << 12;
+            let mut decision = reserved_window::decide_reserved_window(
+                declared_window,
+                regions.iter().map(|region| {
+                    classify(
+                        region.start,
+                        region.size,
+                        region.kind
+                            == veridian_shared::boot_info::MemoryRegionKind::Usable,
+                    )
+                }),
+                object_size,
+            );
+            if decision
+                == CarveDecision::Nothing(NothingReason::DeclaredBaseNotEligible)
+            {
+                // The declaration names a page the eligibility scan
+                // rejects. Never carve a different page silently -- that
+                // is precisely how the declaration stopped covering the
+                // retypeable page. Keep the slot-20 untyped this boot
+                // depends on by re-deciding without the declaration, and
+                // say so, so the wiring gets repaired rather than
+                // trusted.
+                crate::serial_println!(
+                    "[CAP] SEC-02: declared reserved page {:#x} is not an eligible Reserved/MMIO region -- re-anchoring the carve to the eligible page",
+                    declared_window.map_or(0, |window| window.base)
+                );
+                decision = reserved_window::decide_reserved_window(
+                    None,
+                    regions.iter().map(|region| {
+                    classify(
+                        region.start,
+                        region.size,
+                        region.kind
+                            == veridian_shared::boot_info::MemoryRegionKind::Usable,
+                    )
+                }),
+                    object_size,
+                );
+            }
+            if let Some(window) = decision.window() {
+                // Publish the decision: the retype ownership gate
+                // consumes this instead of re-deriving the window from
+                // the inventory record.
+                *CARVED_RESERVED_WINDOW.lock() = Some(window);
+                // SEC-02 image-versioned presence marker: printed when the
+                // gate is ARMED (a window exists to refuse), before the
+                // UART claim, so a boot log proves the image carries the
+                // gate and names the window it covers. The matching refusal
+                // token is `GATE_REFUSAL`, emitted on the SYS_RETYPE line.
+                crate::serial_println!(
+                    "[CAP] refusal-gate F-L7-SEC02-1 armed window={:#x} len={:#x}",
+                    window.base,
+                    window.len
+                );
+                let base = window.base;
+                let size_bits = 12u8; // 4 KiB
+                if let Ok(ut_handle) = self.alloc_untyped(UntypedMemory::new_foreign(
+                    crate::mm::address::PhysAddr::new(base),
+                    size_bits,
+                )) {
+                    let ut_cap =
+                        Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle);
+                    if self
+                        .insert_cap_slot(
+                            root_cnode_id,
+                            veridian_shared::slot_layout::BOOTSTRAP_ROOT_MMIO_RESERVED_SLOT as usize,
+                            ut_cap,
+                        )
+                        .is_ok()
+                    {
+                        crate::serial_println!(
+                            "[CAP] Created MMIO/Reserved Untyped at slot 20 for phys {0:#x}",
+                            base
+                        );
+                        found_reserved = true;
                     }
                 }
             }
@@ -3434,11 +3522,12 @@ impl CapabilitySpace {
             // authority and stay retype-legal (INV-DD-12). The check runs
             // before the untyped's watermark moves -- nothing is consumed
             // on rejection.
+            // SEC-02: one identity for both gate legs -- the record
+            // walk below and the carve's published window.
+            let caller_packed = pack_owner_root(root_cnode.id, root_cnode.generation);
             if let Some(tree) = claim_inventory_tree() {
                 let retype_window = MmioWindow::new(target_phys, total_size)
                     .map_err(|_| "invalid retype window")?;
-                let caller_packed =
-                    pack_owner_root(root_cnode.id, root_cnode.generation);
                 for device in tree.devices() {
                     if !device
                         .resources()
@@ -3457,7 +3546,29 @@ impl CapabilitySpace {
                         }
                         _ => {
                             return Err(
-                                "IoMem retype over a declared device window requires ownership"
+                                reserved_window::GATE_REFUSAL
+                            );
+                        }
+                    }
+                }
+            }
+            // SEC-02: the gate also consumes the carve's own published
+            // decision, so the window Ring 3 can actually retype is
+            // covered even when the inventory record is missing or
+            // anchored on some other page. This leg is refusal-only: it
+            // never adds a binding (the record leg above owns that), so
+            // it cannot duplicate a `covered` entry.
+            if let Some(window) = carved_reserved_window() {
+                if window.overlaps(target_phys, total_size) {
+                    let device = crate::platform::device_tree::DeviceId::platform(
+                        crate::platform::device_tree::DECLARED_DEVICE_NAMESPACE,
+                        reserved_window::RESERVED_PAGE_DEVICE_ID,
+                    );
+                    match ownership::owner_of(&device) {
+                        Some((_claim_gen, owner)) if owner == caller_packed => {}
+                        _ => {
+                            return Err(
+                                reserved_window::GATE_REFUSAL
                             );
                         }
                     }
