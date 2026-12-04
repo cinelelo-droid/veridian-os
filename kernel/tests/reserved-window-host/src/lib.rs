@@ -365,12 +365,25 @@ mod tests {
     /// Firmware GOP bases are not guaranteed page-aligned; the window is
     /// the aligned span covering the buffer, so both the carve and the
     /// record name the same base.
+    ///
+    /// Note the span semantics: the buffer `0xFD00_0800..0xFD00_1800`
+    /// touches **two** pages, so the covering span is 8 KiB and the floor
+    /// inside it is 8 KiB. This test originally expected 4 KiB -- the
+    /// derivation was right and the expectation was wrong. The window may
+    /// therefore cover the partial pages at each end of the buffer; it can
+    /// never escape the aligned span (`the_framebuffer_window_never_
+    /// exceeds_the_buffer`), and page granularity makes covering the
+    /// partial first/last page unavoidable.
     #[test]
     fn the_framebuffer_base_is_aligned_down() {
         let d = derive_framebuffer_window(0xFD00_0800, 0x1000).expect("framebuffer");
         assert_eq!(d.window.base, 0xFD00_0000, "base aligned down");
-        assert_eq!(d.window.len, 0x1000, "span covers up to the next page");
-        assert_eq!(d.size_bits, 12);
+        assert_eq!(d.window.len, 0x2000, "both touched pages are covered");
+        assert_eq!(d.size_bits, 13);
+        // A buffer that fits inside one page keeps a one-page window.
+        let one = derive_framebuffer_window(0xFD00_0800, 0x400).expect("framebuffer");
+        assert_eq!(one.window.len, 0x1000);
+        assert_eq!(one.size_bits, 12);
     }
 
     /// F-CNODE-1-4: the window must never cover more than the real
