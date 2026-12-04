@@ -12,6 +12,14 @@ use crate::ipc::endpoint::IpcEndpoint;
 use crate::ipc::notification::{Notification, SignalConsume};
 use crate::mm::address::PhysAddr;
 
+// SEC02-NARROW-1: `reserved_window` duplicates the page size numerically so
+// the framebuffer derivation stays `crate::`-free and host-compilable. Pin it
+// against the real constant here, where both are in scope, so a change to
+// either one is a compile error rather than a silent unaligned window.
+const _: () = assert!(
+    reserved_window::FRAMEBUFFER_PAGE_SIZE == crate::mm::address::PAGE_SIZE
+);
+
 use super::capability::{
     created_cap_rights, CapRights, CapType, Capability, InterruptAuthored, ObjectHandle, TableId,
     CDT_NODE_NONE, GEN_NONE,
