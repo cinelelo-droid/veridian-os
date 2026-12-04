@@ -3433,12 +3433,20 @@ impl CapabilitySpace {
         // Expose the UEFI Framebuffer as Untyped at slot 21
         if let Some(info) = boot_info {
             if let Some(fb_info) = info.framebuffer {
-                let base = fb_info.address;
-                let size = fb_info.size;
-                // F-CNODE-1-4: floor-log2 -- the claim must never cover more
-                // than the real framebuffer (ceil-log2 claimed up to 2x past
-                // the device). `checked_ilog2` also drops a zero-sized fb.
-                if let Some(size_bits) = size.checked_ilog2().map(|bits| bits as u8) {
+                // SEC-02 follow-up: ONE derivation for the carve, the
+                // inventory hint and the Display record
+                // (`reserved_window::derive_framebuffer_window`). This site
+                // used the RAW `fb.address` with `checked_ilog2`, while the
+                // record used an aligned-down base and a hardcoded 0x1000 --
+                // so the published window and the declared window disagreed
+                // in both base and length. F-CNODE-1-4 (floor length: never
+                // cover more than the real device) is preserved inside the
+                // derivation, and `checked_ilog2`'s zero-sized drop with it.
+                if let Some(derivation) =
+                    reserved_window::derive_framebuffer_window(fb_info.address, fb_info.size)
+                {
+                    let base = derivation.window.base;
+                    let size_bits = derivation.size_bits;
                     if let Ok(ut_handle) = self.alloc_untyped(UntypedMemory::new_foreign(
                         crate::mm::address::PhysAddr::new(base),
                         size_bits,
@@ -3460,10 +3468,7 @@ impl CapabilitySpace {
                             let _ = reserved_window::publish(
                                 &mut *CARVED_WINDOWS.lock(),
                                 reserved_window::PublishedWindow {
-                                    window: reserved_window::ReservedWindow {
-                                        base,
-                                        len: 1u64 << size_bits,
-                                    },
+                                    window: derivation.window,
                                     device_id: reserved_window::FRAMEBUFFER_DEVICE_ID,
                                     policy: reserved_window::GatePolicy::Exempt(
                                         "console display path retypes this untyped; gating it breaks the console",

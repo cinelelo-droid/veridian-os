@@ -419,3 +419,111 @@ decision + 6 published-set/policy). `r01a-host r_bootcheck_iomem_gate`:
 **7 passed**. Kernel builds: default `STATUS=0`, production features
 `STATUS=0`. No runtime claim: the fb exposure and the gate's behaviour
 remain Lane 8's to observe.
+
+---
+
+## 9. SEC02-NARROW-1 — narrowing the framebuffer exposure (proposal + partial implementation)
+
+Status: **derivation IMPLEMENTED and host-tested; the record flip is NOT applied**
+and is blocked on a console-lane change. `GatePolicy::Exempt` on the slot-21
+carve stays until the record covers the buffer.
+
+### 9.1 What was actually wrong (the discarded length)
+
+The framebuffer was named by **three** independent derivations:
+
+| Site | Base | Length | Consumed by |
+|---|---|---|---|
+| slot-21 carve, `cap/space.rs:3435` | raw `fb.address` | `1 << checked_ilog2(fb.size)` (floor, F-CNODE-1-4) | the Untyped Ring 3 retypes |
+| hint, `main.rs:1432` | aligned down | `(end-base).next_power_of_two()` (ceil, **can exceed the buffer**) | only `wiring.rs` |
+| `Display` record, `platform/wiring.rs:252` | hint's base | **hardcoded `0x1000`** — the hint's length was bound as `_len` and discarded | the §1.3 ownership gate |
+
+So the record described 4 KiB of a ~4 MiB buffer, and the carve published a
+window with a *different base* whenever the GOP base was not page-aligned.
+The correct length was already computed one frame earlier and thrown away.
+
+### 9.2 Implemented (needs no console change)
+
+`reserved_window::derive_framebuffer_window(fb_base, fb_size) ->
+Option<FramebufferDerivation { window: ReservedWindow, size_bits: u8 }>` is now
+the single derivation: page-aligned base (aligned down), page-aligned span
+covering the buffer, **floor** power-of-two length inside that span
+(F-CNODE-1-4 preserved), `None` for a zero-sized buffer or an overflow.
+
+Both the slot-21 carve (`cap/space.rs`, base + `size_bits` + the published
+window) and the inventory hint (`main.rs`) now consume it, so the carve and the
+hint can no longer disagree and the record has an exact value to adopt.
+
+Host tests (`kernel/tests/reserved-window-host`, 5 new): the 3 MiB buffer
+derives 2 MiB not `0x1000`; the base is aligned down; the window never escapes
+the aligned span and is a power of two (six sizes incl. an unaligned base); an
+inexpressible buffer derives nothing; and **published == declared for both
+carves**.
+
+### 9.3 Not applied, and why — the record leg ignores `GatePolicy`
+
+The §1.3 record leg (`cap/space.rs`, the `claim_inventory_tree()` walk) refuses
+an unowned `IoMem` retype that overlaps **any** authored record window and does
+**not** consult `GatePolicy`. Only the *published-window* leg honours `Exempt`.
+
+Consequence: widening the `Display` record to the derived length would make the
+gate refuse the console's own unclaimed retype
+(`bootcheck/src/payload_console.rs:304-306`, 1000 pages, spins on refusal)
+across the whole buffer. A one-line "improvement" to a policy field would take
+out the display path.
+
+**Findings a reviewer should see, in order of importance:**
+
+1. **The 4 KiB record already conflicts with the console.** Its base equals the
+   console's page-0 retype target, so that retype is refused *today* whenever
+   the inventory is installed and a framebuffer hint exists. The 4 KiB window
+   does not "protect the display device"; for the console it is an obstacle
+   over exactly one page.
+2. **No log I hold proves the console retype succeeds.** `serial-l2.log`
+   contains zero `console-srv` lines; `n2-vfs/kernel/logs/sec02/` does not
+   exist on this host. Whether that payload path is exercised, or is already
+   broken, is unestablished. Do not infer "the console works" from a boot that
+   never ran it.
+3. Therefore the exposure is *recorded*, not *narrowed*: `Exempt` with a named
+   owner (`FRAMEBUFFER_DEVICE_ID`) and this design.
+
+### 9.4 The narrowing design (concrete)
+
+**What the record must declare.** Exactly `derive_framebuffer_window(...).window`
+— already computed; the change is `try_with_mmio_window(phys, _hint_len)` at
+`platform/wiring.rs`, one line, once the conditions below hold.
+
+**What the claim protocol needs.** A claim over the `Display` device whose
+window may exceed 4 KiB. Today claimable `IoMem` windows are bounded to 4 KiB
+because `MAP_FRAME` maps one frame per call (ref 26.5, same comment), while
+ownership is tracked per *device* (`ownership::owner_of(&device.id())`), not per
+page. So authority granularity is already the device; only the *expressibility*
+bound is 4 KiB. Narrowing needs the claim to express a multi-page window
+(a range claim, or N 4 KiB sub-claims recorded against one device), **without**
+changing the retype object shape the console uses.
+
+**What the console leg must change.** `SYS_CLAIM(Display)` covering the buffer
+*before* the first `SYS_RETYPE`, and handle a refusal as a hard error rather
+than `loop { yield }`. Then the record leg admits its retypes as the live owner.
+
+**Two-lane dependency (ordered, each step independently reversible):**
+
+1. *Console lane*: claim the `Display` record before the page loop; report the
+   claim result on serial. (No kernel change needed.)
+2. *This lane*: `wiring.rs` adopts `_hint_len`; the record then covers the
+   whole carved window and `published == declared` is true at the real sites,
+   not just in the derivation.
+3. *This lane*: slot-21 `GatePolicy::Exempt(..)` → `RequireOwnership`, which is
+   only safe after (1), and after (2) makes the gate actually cover the buffer.
+
+**Do not reorder 1 and 2.** (2) before (1) is the display-breaking change this
+section exists to prevent.
+
+### 9.5 Residual risk until all three land
+
+A domain with slot 21 (or any domain that carves the fb) can retype the whole
+framebuffer to `IoMem`/`Frame` without owning `Display` — 3.99 MiB of MMIO
+retypeable by an unowned caller, which is a DMA/MMIO surface, not merely
+information disclosure. The carve records it with a named owner and this
+design; it is **unproven at runtime** whether the console path that depends on
+it currently works at all.

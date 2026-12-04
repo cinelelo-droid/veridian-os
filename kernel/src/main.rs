@@ -1430,13 +1430,16 @@ fn boot_resource_hints(
     // the untyped's shape. The alignment reject itself is unchanged.
     let framebuffer = boot_info.and_then(|info| {
         info.framebuffer.and_then(|fb| {
-            let base = fb.address & !(mm::address::PAGE_SIZE - 1);
-            let end = fb
-                .address
-                .checked_add(fb.size)?
-                .checked_add(mm::address::PAGE_SIZE - 1)?
-                & !(mm::address::PAGE_SIZE - 1);
-            Some((base, (end - base).next_power_of_two()))
+            // SEC-02 follow-up: the SHARED derivation replaces this site's
+            // inline aligned/`next_power_of_two` computation. The hint now
+            // carries exactly the window the slot-21 carve mints, so the
+            // carve and the Display record cannot disagree about base or
+            // length. `next_power_of_two` also let the hint's length exceed
+            // the real buffer (up to 2x); the derivation floors it
+            // (F-CNODE-1-4). No behaviour change today: the only consumer,
+            // `platform/wiring.rs`, still binds the length as `_len`.
+            crate::platform::reserved_window::derive_framebuffer_window(fb.address, fb.size)
+                .map(|d| (d.window.base, d.window.len))
         })
     });
     // Slot-20 shape: first non-Usable memory-map region base, fallback
