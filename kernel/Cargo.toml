@@ -99,6 +99,14 @@ iommu-program-confirm = ["iommu-program"]
 virtio = ["pci", "iommu"]
 pci-program = ["pci", "virtio", "iommu-program", "r02b-i1-logical-topology"]
 storage-d1 = ["pci-program"]
+# LANE 6 boot diagnostic: per-tick scheduler clock probe. OFF by default.
+# Prints cpu, the CORE_QUEUES try_lock outcome, local_ticks, the timer-queue
+# head and the armed/fired counters, so a boot that stops printing can be
+# told apart from one whose scheduler clock stopped advancing (the
+# "local_ticks=0 while timer IRQs still deliver" class named at
+# scheduler.rs:2696). Bounded: first 40 ticks, then every 2000th, max 400
+# lines -- it can never flood the console domain's wire.
+sched-clock-probe = []
 hypervisor-common = []
 hypervisor-vmx = ["hypervisor-common"]
 hypervisor-svm = ["hypervisor-common"]

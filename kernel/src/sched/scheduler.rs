@@ -2595,6 +2595,84 @@ fn tsc_ticks_to_us(delta: u64) -> u64 {
     delta / (hz / 1_000_000).max(1)
 }
 
+
+/// LANE 6 (`sched-clock-probe`): bounded per-tick evidence for the scheduler
+/// clock that every IPC deadline is measured against. `local_ticks` is the
+/// clock `arm_ipc_timeout` adds its deadline to; if it stops advancing while
+/// timer IRQs still deliver, armed deadlines can never lapse and every
+/// reply-wait blocks forever. These prints make that visible from the wire.
+#[cfg(feature = "sched-clock-probe")]
+mod sclk {
+    use core::sync::atomic::{AtomicU64, Ordering};
+
+    pub static FAILS: AtomicU64 = AtomicU64::new(0);
+    pub static ARMED: AtomicU64 = AtomicU64::new(0);
+    pub static FIRED: AtomicU64 = AtomicU64::new(0);
+    pub static EMITTED: AtomicU64 = AtomicU64::new(0);
+
+    /// Dense for the first 40 ticks (where an early boot stalls), then one
+    /// line every 2000 ticks, hard-capped at 400 lines for a long run.
+    pub fn wants(tick: u64, armed: u64) -> bool {
+        let n = EMITTED.load(Ordering::Relaxed);
+        if n >= 900 {
+            return false;
+        }
+        if n < 40 {
+            return true;
+        }
+        // Dense exactly where the evidence lives: while at least one IPC
+        // reply deadline is in flight, every tick is worth a line (this is
+        // the window where a frozen clock would hide a lapse).
+        if armed > 0 {
+            return true;
+        }
+        tick % 2000 == 0
+    }
+
+    /// One line per armed IPC reply deadline, stamped with the scheduler
+    /// clock the deadline was built from.
+    pub fn emit_arm(idx: usize, deadline: u64, now: u64, seq: u64) {
+        crate::serial_println!(
+            "[SCLK] arm idx={} deadline={} now={} remaining={} seq={} armed_total={}",
+            idx,
+            deadline,
+            now,
+            deadline.saturating_sub(now),
+            seq,
+            ARMED.load(Ordering::Relaxed)
+        );
+    }
+
+    pub fn emit(
+        tick: u64,
+        cpu: usize,
+        lock: &str,
+        local: u64,
+        elapsed: u64,
+        timers: usize,
+        next: u64,
+        pending: bool,
+    ) {
+        EMITTED.fetch_add(1, Ordering::Relaxed);
+        crate::serial_println!(
+            "[SCLK] tick={} cpu={} lock={} local={} elapsed={} timers={} next={} pending={} oneshot={} armed={} fired={} fails={} tsc_hz={}",
+            tick,
+            cpu,
+            lock,
+            local,
+            elapsed,
+            timers,
+            next,
+            pending as u8,
+            crate::arch::x86_64::last_oneshot_us(cpu),
+            ARMED.load(Ordering::Relaxed),
+            FIRED.load(Ordering::Relaxed),
+            FAILS.load(Ordering::Relaxed),
+            super::sched_tsc_hz()
+        );
+    }
+}
+
 /// Periodic timer tick callback.
 pub fn timer_tick(_tick: u64) {
     if !SCHEDULER_ACTIVE.load(Ordering::Relaxed) {
@@ -2624,6 +2702,8 @@ pub fn timer_tick(_tick: u64) {
     let mut purge_backlog: [(usize, Option<BlockedOn>, u64); MAX_DEFERRED_IPC_PURGE + 8] =
         [(0, None, 0); MAX_DEFERRED_IPC_PURGE + 8];
     let mut purge_backlog_len = 0usize;
+    #[cfg(feature = "sched-clock-probe")]
+    let mut sclk_line: Option<(&'static str, u64, u64, usize, u64, bool)> = None;
     let mut tail_owner: Option<usize> = None;
     let mut tail_start_tsc: u64 = 0;
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
@@ -2682,11 +2762,29 @@ pub fn timer_tick(_tick: u64) {
         if pending.is_none() {
             schedule_next_timer(&mut q);
         }
+        #[cfg(feature = "sched-clock-probe")]
+        {
+            sclk_line = Some((
+                "ok",
+                q.local_ticks,
+                elapsed,
+                q.timer_queue.len(),
+                q.timer_queue.peek().map(|e| e.deadline).unwrap_or(0),
+                pending.is_some(),
+            ));
+        }
     } else {
         let fired = crate::arch::x86_64::last_oneshot_us(cpu);
         UNACCOUNTED_TICK_US[cpu].fetch_add(fired, Ordering::AcqRel);
         // CRITICAL FIX: If we couldn't acquire the lock, we MUST re-arm the oneshot timer,
         // otherwise the scheduler on this core will permanently halt!
+        #[cfg(feature = "sched-clock-probe")]
+        {
+            sclk::FAILS.fetch_add(1, Ordering::Relaxed);
+            if sclk::wants(_tick, sclk::ARMED.load(Ordering::Relaxed)) {
+                sclk::emit(_tick, cpu, "fail", 0, 0, 0, 0, false);
+            }
+        }
         use crate::arch::Timer;
         crate::arch::TimerImpl::set_oneshot(10); // Try again very soon (10us)
 
@@ -2708,9 +2806,18 @@ pub fn timer_tick(_tick: u64) {
         return;
     }
 
+    #[cfg(feature = "sched-clock-probe")]
+    if let Some((lock, local, elapsed, timers, next, was_pending)) = sclk_line {
+        if sclk::wants(_tick, sclk::ARMED.load(Ordering::Relaxed)) {
+            sclk::emit(_tick, cpu, lock, local, elapsed, timers, next, was_pending);
+        }
+    }
+
     // F-12 (PLAN-PHASE28 28.3) evidence: a typed IPC deadline actually
     // lapsed — the fired leg paired with IPC_TIMEOUT_ARMED in
     // arm_ipc_timeout. Printed post-queue-lock, before the purge.
+    #[cfg(feature = "sched-clock-probe")]
+    sclk::FIRED.fetch_add(ipc_timeout_count as u64, Ordering::Relaxed);
     for i in 0..ipc_timeout_count {
         crate::serial_println!("[SCHED] IPC_TIMEOUT_FIRED idx={}", ipc_timeouts[i].0);
     }
@@ -2796,6 +2903,26 @@ pub fn timer_tick(_tick: u64) {
         // runs inside the timer-IRQ tail -- mark the window so the
         // reap sweep inside `clear_last_switched_out` defers its
         // blocking-lock work to a non-IRQ pass.
+        // F-L6-CLOCK (lane 6, boot): arm the successor tick BEFORE the
+        // switch. `schedule_next_timer` above runs only when
+        // `pending.is_none()`, and `execute_switch` does not return in this
+        // frame (the outgoing thread resumes only if it is ever scheduled
+        // again), so any arm placed after it may never execute at all.
+        // Without a successor arm the LAPIC one-shot stays expired and the
+        // BSP `local_ticks` clock freezes at the last arm (observed:
+        // `[SCLK] tick=234 local=233001 timers=4 next=511001` and no
+        // further tick), which makes every armed IPC reply deadline
+        // unreachable — the 400 ms lapse the shell and vfs_server rely on
+        // never happens and both wedge (stage ceiling at the console
+        // claim). Arming here keeps the published clock monotonic across
+        // switches; a contended queue falls back to a 10 µs shot so the
+        // clock can never be stranded by a busy peer.
+        if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
+            schedule_next_timer(&mut q);
+        } else {
+            use crate::arch::Timer;
+            crate::arch::TimerImpl::set_oneshot(10);
+        }
         IN_IRQ_SWITCH[cpu].store(true, Ordering::Release);
         execute_switch(pending);
         IN_IRQ_SWITCH[cpu].store(false, Ordering::Release);
@@ -3306,6 +3433,12 @@ pub fn arm_ipc_timeout(deadline_us: u64, door: &'static str, ep: u64) -> bool {
         generation,
     })
     .is_ok();
+    #[cfg(feature = "sched-clock-probe")]
+    if pushed {
+        sclk::ARMED.fetch_add(1, Ordering::Relaxed);
+    }
+    #[cfg(feature = "sched-clock-probe")]
+    let deadline_local = q.local_ticks;
     let vspace = if let Some(entry) = THREADS[idx].lock().as_mut() {
         if pushed {
             entry.tcb.ipc_deadline = deadline;
@@ -3338,6 +3471,8 @@ pub fn arm_ipc_timeout(deadline_us: u64, door: &'static str, ep: u64) -> bool {
                 true
             }
         };
+        #[cfg(feature = "sched-clock-probe")]
+        sclk::emit_arm(idx, deadline, deadline_local, wait_seq);
         if emit {
             crate::serial_println!(
                 "[SCHED] IPC_TIMEOUT_ARMED idx={} deadline={} door={} ep={} domain={:#x}",

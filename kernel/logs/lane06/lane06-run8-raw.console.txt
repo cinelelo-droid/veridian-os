@@ -1,0 +1,47 @@
+[qemu-lock] 2026-12-03T21:34:17+00:00
+# VeridianOS boot trace (Windows host, QEMU-TCG)
+
+log=C:\Users\leo1l\Haze\repos\veridian-wt\n6-boot\kernel\logs\lane06\run8-raw.log bytes=176379
+wall_clock_s=240.1
+qemu_exit=0
+ceiling_reached=False (veridian> )
+stalled=False (stream kept moving until exit)
+stage_ceiling=S14
+stage_order_monotonic=True
+
+stage | observed | marker
+S0   | YES      | firmware: OVMF hands off, bootloader entry -- [BOOT] VeridianOS Bootloader
+S1   | YES      | kernel entry -- [KERN] VeridianOS boot
+S2   | YES      | ACPI tables parsed -- [ACPI] probe complete
+S3   | YES      | DMAR parsed + topology frozen -- [R02BI1] topology frozen
+S4   | YES      | PCI enumeration (virtio-blk visible) -- [PCI] device bdf=
+S5   | YES      | platform manifest frozen -- [PHASE2] platform manifest frozen
+S6   | YES      | IOMMU programmed (TE on) -- [IOMMU] program complete
+S7   | YES      | IOMMU self-test roundtrip -- [PHASE3] iommu roundtrip PASS
+S8   | YES      | device broker provisions virtio-blk -- [PHASE4] broker provisioned virtio-blk
+S9   | YES      | init loads the initramfs (ring 3) -- [init] Initramfs loaded successfully at ring 3!
+S10  | no       | registry service answers (naming server) -- [REG] reply-failure tolerated
+S11  | YES      | blk domain mounts VRD1FS over virtio-blk -- [D1] VFS mount ok
+S12  | no       | vfs_server serves the read-only namespace -- [VFS] serving
+S13  | no       | assistant service staged/serving -- [ASSIST] serving door=
+S14  | YES      | console domain claims COM1 (uart ioport) -- [CONSOLE] uart ioport enabled
+S15  | no       | console irq4 armed/fired -- [CONSOLE] irq4 fired
+S16  | no       | shell prompt on the wire (veridian>) -- veridian> 
+
+first_missing_stage=S10 (registry service answers (naming server))
+
+init spawn order: registry.elf -> pm.elf
+plumbed: [SCLK] tick=20 cpu=0 lock=ok local=19001 elapsed=1000 timers=0 next=0 pending=1 oneshot=1000 armed=0 fired=0 fails=0 tsc_hz=0
+blk, vfs, console, tmpfs, shell
+
+last_serial_lines:
+  | [CONSOLE] ERR op=0000000000000060 reason=busy
+  | U3C[CONSOLE] close ack
+  | [CONSOLE] serving door=97
+  | [SHELL] console hello ack ver=1
+  | veridian shell (u4) - type help
+  | [D3] vfs server: mount ok
+
+qemu_command=C:\Program Files\qemu\qemu-system-x86_64.exe -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev socket,id=com1,host=127.0.0.1,port=62262,server=on,wait=on -serial chardev:com1 -qmp tcp:127.0.0.1:62263,server=on,wait=off -monitor none -no-reboot -no-shutdown -display none -device intel-iommu,dma-translation=on,intremap=on -drive if=pflash,format=raw,readonly=on,file=C:\Users\leo1l\Haze\repos\veridian-wt\n6-boot\target\win-image\ovmf\OVMF_CODE.fd -drive if=pflash,format=raw,file=C:\Users\leo1l\Haze\repos\veridian-wt\n6-boot\target\win-image\ovmf\OVMF_VARS.runtime.fd -drive format=raw,file=fat:rw:C:\Users\leo1l\Haze\repos\veridian-wt\n6-boot\target\win-image\esp -drive file=C:\Users\leo1l\Haze\repos\veridian-wt\n6-boot\target\win-image\disks\u7_d1.img,if=none,id=testdrv,format=raw,cache=writethrough -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on
+
+RUN8_EXIT=3
