@@ -23,8 +23,10 @@
 [uart] claimed by tid=7 ranges=[0x3F8,0x3FF]
 U3WIRE console provider accepting clients
 
-[SYSCALL] SYS_RETYPE cap=0x2f obj=win0 verdict=refuse refusal-gate F-L7-SEC02-1
-declared-window ✓ slots=2 span=0x1000
+[REG] diag probe=1 start=0 timed_out=0 spins=2000001 post=1
+[REG] reply-failure tolerated: PASS
+[CAP] refusal-gate F-L7-SEC02-1 armed window=0x800000 len=0x8000
+[init] Phase 7 Part 4 successful!   prompts=5
 veridian> 
 ls
 vfs:

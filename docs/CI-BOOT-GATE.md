@@ -456,6 +456,115 @@ $ mv bye.bak bye
 artifact freshness: FRESH
 ```
 
+## Spec decisions (2026-12-04)
+
+Lane 6 produced the evidence that the gate's SPEC, not the tree, was wrong: a
+healthy boot failed P0 by construction. Two decisions, both written down here
+because a gate's expectations are part of the specification.
+
+### D1 -- `FAIL` is a severity VALUE, not a wedge token
+
+`FORBIDDEN_PATTERNS` contains the bare token `FAIL`, while S10 is
+`[REG] reply-failure tolerated: <PASS|FAIL|SKIP>`. Requiring that line and
+forbidding its token at the same time cannot both be true: any image that
+reports `FAIL` as a diagnostic value fails P0 no matter how healthy it is.
+
+Rejected:
+
+- **drop `FAIL` outright** -- loses detection of every undeclared failure line;
+- **scope the scan to post-prompt lines** -- worst of both, because wedges
+  almost always happen *before* the prompt.
+
+Chosen: `FAIL` stays parsed from `check-boot-smoke.sh` (still one source of
+truth) but is split out as a *severity token*, and S10 becomes a **value cell**
+with an enumerated value set:
+
+| value | meaning | verdict |
+|---|---|---|
+| `PASS` | reply-failure tolerance holds | healthy |
+| `FAIL` | the tracked registry regression | fails, classified `KNOWN-RED` **only if** its `diag probe=1 ... post=1` companion is on the wire |
+| `SKIP` | the probe did not run | fails (not healthy, not silent) |
+| absent | the line is gone | fails as a missing marker |
+| any other | not a legal value | fails as malformed |
+
+A line carrying `FAIL` that is **not** owned by a declared value cell remains a
+hard failure, reported as `FAIL (undeclared severity line)`. That is what keeps
+`[D3] FAIL reason=vfs-read-range` refused: it is Lane 2's, it is not declared
+here, and it must not be absorbed by this gate.
+
+Verified on the real capture (`20261204-102935`, 147 846 bytes):
+
+```
+  [KNOWN-RED] P6 declared diagnostics        0/1  S10-REG-REPLY-FAILURE-TOLERANCE: FAIL (value=FAIL at line 2175)
+  [FAIL] P0 forbidden-line scan              0/1  forbidden 'FAIL (undeclared severity line)'
+                                                  ([D3] FAIL reason=vfs-read-range, line 2329)
+```
+
+### D2 -- the optional assistant's absence is tolerated; its denial is not
+
+`manifest/userland.toml` declares `optional = "yes"` for `assistant`, and the
+canonical run does not stage it. A loader line reporting that member's denial
+therefore cannot be unconditionally forbidden -- that is the same contradiction
+as D1 in a different costume.
+
+Decision:
+
+| profile | a denial naming an optional member | a denial naming anything else |
+|---|---|---|
+| canonical (no `-WithAssistant`) | **tolerated**, recorded in the sidecar | hard failure |
+| `-WithAssistant` | **hard failure** (the member was requested) | hard failure |
+
+Scoping is by *subject*, not just by profile, so a genuine `spawn denied` for a
+required service stays a wedge on every profile. The optional set is read from
+the manifest (`Get-OptionalMemberNames`), not hard-coded, so adding an optional
+member does not silently widen the tolerance.
+
+**Evidence limit, stated plainly:** on this tree the line
+`memory grant provisioning failed; spawn denied` does **not** appear in any of
+the six prompt-reaching captures (`grep -c` = 0 in all six), so D2's tolerated
+branch is exercised only by fixtures here. Lane 6/8 see it on the integration
+tip; if the real line does not name the member, the gate will report it as a
+hard failure rather than silently tolerating it -- fail loud, then refine.
+
+### D3 -- SEC-02 is now a gate, not a classification
+
+`-RequireSec02Signature` is **ON by default** for the canonical profile, now
+that Lane 8's classifying boot exists. Two legs are required, both taken from
+the observed wire:
+
+```
+[CAP] refusal-gate F-L7-SEC02-1 armed window=0x800000 len=0x8000
+[SYSCALL] SYS_RETYPE: refusal-gate F-L7-SEC02-1: unowned IoMem retype over a
+    declared device window refused
+[init] ✓ declared-device retype refused without ownership
+```
+
+- **armed** -- a line carrying the token and `armed`;
+- **refusal** -- a `[SYSCALL] SYS_RETYPE` carrying the token, immediately
+  preceding a check-mark verdict line.
+
+The previous detector required the verdict line to contain `declared-window`;
+the wire says `declared-device`. It would have missed the real signature --
+which is why the detector is now written against the observed lines and the
+fixtures carry them verbatim.
+
+Opt out with `-SkipSec02Signature` (CLI) or `-RequireSec02Signature $false`
+(programmatic). `[bool]` parameters cannot be set through `powershell -File`
+(`:$false` arrives as a string and fails binding), which is why the CLI form is
+a switch.
+
+### Class table (what a run reports)
+
+| class | source | exit |
+|---|---|---|
+| `P1 boot` / `P2 services` / `P3 prompt` / `P4 command` | ordered chain | 0 / 2 |
+| `P6 declared diagnostics` | value cells (S10) | 2 when not healthy |
+| `P5 SEC-02 signature` | refused retype over a declared window | 2 when required and absent |
+| `P0 forbidden-line scan` | wedge tokens + undeclared severity lines | 2 |
+| `KNOWN-RED` | tracked defect, classified, still failing | 2 |
+| `TRANSPORT-*` / `SILENT-UNCLASSIFIED` | transport, not the tree | 3 |
+| `GUEST-SILENT` / `QEMU-EARLY-EXIT` | the boot itself | 2 |
+
 ## Silence: telling a dead guest from a dead transport
 
 A run that produces no serial output used to be indistinguishable from a broken
