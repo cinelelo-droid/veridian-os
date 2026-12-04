@@ -1213,12 +1213,26 @@ function Invoke-Main {
     )
     Push-Location $ProjectRoot
     try {
-        $branch = (Invoke-Native 'git' @('rev-parse', '--abbrev-ref', 'HEAD')).Output -join ' '
-        $base = (Invoke-Native 'git' @('rev-parse', 'HEAD')).Output -join ' '
-        $dirty = (Invoke-Native 'git' @('status', '--porcelain')).Output
+        # Invoke-Native captures a native tool's stderr, so an unchecked
+        # invocation writes git's own error text into the provenance. With
+        # -RepoRoot the target may not be a git tree at all, and a BRANCH
+        # line reading "fatal: not a git repository" is exactly the kind of
+        # overclaim this sidecar exists to prevent. Unknown is honest.
+        $gBranch = Invoke-Native 'git' @('rev-parse', '--abbrev-ref', 'HEAD')
+        $gBase = Invoke-Native 'git' @('rev-parse', 'HEAD')
+        $gStatus = Invoke-Native 'git' @('status', '--porcelain')
+        $branch = if ($gBranch.Code -eq 0) { ($gBranch.Output -join ' ').Trim() } else { 'unknown' }
+        $base = if ($gBase.Code -eq 0) { ($gBase.Output -join ' ').Trim() } else { 'unknown' }
+        $treeState = if ($gStatus.Code -ne 0) {
+            'unknown'
+        } elseif (@($gStatus.Output | Where-Object { "$_".Trim() }).Count -gt 0) {
+            'dirty'
+        } else {
+            'clean'
+        }
         Add-Content -LiteralPath $Script:Sidecar -Value "BRANCH: $branch"
         Add-Content -LiteralPath $Script:Sidecar -Value "BASE: $base"
-        Add-Content -LiteralPath $Script:Sidecar -Value "TREE: $(if ($dirty) { 'dirty' } else { 'clean' })"
+        Add-Content -LiteralPath $Script:Sidecar -Value "TREE: $treeState"
     } finally {
         Pop-Location
     }
