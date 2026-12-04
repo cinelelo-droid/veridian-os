@@ -10,6 +10,14 @@ core of this document.
 
 ## Prerequisites
 
+- **Host platform.** The runner is POSIX-only: it needs a POSIX shell with
+  `mkfifo` (the COM1 backend is a `-chardev pipe` FIFO pair), a QEMU whose
+  firmware sits under `/usr/share/OVMF` (or `/usr/share/qemu/OVMF.fd`), and
+  `qemu-system-x86_64` on `PATH`. On Windows, run the command inside WSL
+  (Ubuntu); Git Bash cannot provide the FIFO backend or the OVMF paths, and the
+  Windows QEMU installer does not export `qemu-system-x86_64`. Use `bash`, not
+  `sh` — the script uses `set -euo pipefail` and arrays.
+
 - **rustup + the pinned toolchain.** `rust-toolchain.toml` selects
   `nightly-2026-09-02` inside the repo (rust-src + llvm-tools-preview +
   rustfmt + clippy). If it is missing:
