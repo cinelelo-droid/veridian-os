@@ -833,14 +833,15 @@ The honest statement now is:
 - **Staging and compilation are reproducible on this host.** A cold rebuild of
   the same commit at the same path reproduces all 24 artifacts, twice, from an
   empty `CARGO_TARGET_DIR`.
-- **The bootloader PE is path-dependent**, and now for a named reason: with
-  `/Brepro`, rust-lld sets the PE timestamp to a hash over the link **input
-  paths** and writes that value into the debug directory and the RSDS GUID too.
-  Two different target directories therefore produce two different bootloaders
-  that are byte-identical everywhere else (20 bytes in 4 runs, all of them that
-  hash). Removing it needs a path remap at link time, which the gate does not
-  have; until then the claim is "reproducible at a fixed path", and
-  `-PathVariance` is the flag that measures the gap instead of hiding it.
+- **The bootloader PE is path-dependent**, and now for a named reason: `/Brepro`
+  replaces the link-time clock with a value lld computes, and that value changes
+  when the build path changes -- it is the only variable between those two runs,
+  and every section byte is identical. Measured stamps: same path twice ->
+  identical; `target-1` -> `0x20b061d5`, `target-2` -> `0x228fbe33`. It lands in
+  three places (PE header, debug-directory entry, RSDS GUID), 20 bytes in 4 runs.
+  Removing it needs a path remap at link time, which the gate does not have;
+  until then the claim is "reproducible at a fixed path", and `-PathVariance` is
+  the flag that measures the gap instead of hiding it.
 
 Other non-determinism sources, unchanged and still unclaimed: `d1.img` is
 reported, never asserted (its writer may stamp free space); QEMU's `fat:rw:` ESP
