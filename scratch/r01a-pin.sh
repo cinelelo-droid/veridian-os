@@ -12,7 +12,8 @@ set -uo pipefail
 WT=/c/Users/leo1l/Haze/repos/veridian-wt/n3-proc
 FILTER=${1:?usage: r01a-pin.sh <libtest-filter> [libtest args...]}
 shift || true
-BIN=$(ls -t /tmp/r01a-win-target2/debug/deps/r01a_host_invariants-*.exe \
+BIN=$(ls -t /tmp/r01a-win-target3/debug/deps/r01a_host_invariants-*.exe \
+           /tmp/r01a-win-target2/debug/deps/r01a_host_invariants-*.exe \
            /tmp/r01a-win-target/debug/deps/r01a_host_invariants-*.exe 2>/dev/null | head -1)
 if [ -z "$BIN" ]; then
   echo "no test binary — run: bash scratch/lane3-r01a.sh build" >&2

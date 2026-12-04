@@ -1,0 +1,32 @@
+# Poison-tolerant HARNESS_TEST_LOCK — evidence, 2026-12-04T18:14Z
+
+## 1. Build (post-change) — under the shared build mutex
+$ CARGO_TARGET_DIR=/tmp/r01a-win-target3 bash scratch/lane3-r01a.sh build
+=== build rc=0 ===
+ALL-DONE
+
+## 2. Previously-cascading modules, isolated (1 thread each)
+$ bash scratch/r01a-pin.sh r36_1
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 16059 filtered out; finished in 0.03s
+$ bash scratch/r01a-pin.sh r37_3
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 16051 filtered out; finished in 0.11s
+$ bash scratch/r01a-pin.sh r_f_vl2_2_inject_dest_gate
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 16062 filtered out; finished in 0.02s
+
+## 3. Lane 3 pins unaffected
+$ bash scratch/r01a-pin.sh r40_3
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 16033 filtered out; finished in 0.14s
+$ bash scratch/r01a-pin.sh row33_ipc_call
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 16058 filtered out; finished in 0.00s
+
+## 4. Partial full-suite runs (post-change binary), 0 poison lines
+r01a-host-windows-run-postlock-partial.log: completed=6115 failed=628 poison=0
+r01a-host-windows-run-postlock-6t-partial.log: completed=5276 failed=496 poison=0
+
+## 5. Why the full re-run does not finish: concurrent generator-backed tests hang
+control: 4 threads, module r_ext_cfgspace, clean target/ext-cfgspace-products
+new binary (HarnessLock):   6 tests completed, timeout 100 s, exit 124
+pre-fix binary (Mutex):     8 tests completed, timeout 100 s, exit 124
+same module, 1 thread:      completes (see section 2 / pre-fix run history)
+blocked child: python3 docs/verification/cfgspace_projection.py --out target/ext-cfgspace-products (idle, 0.1 s CPU, no children)
+same generator standalone:  exit 0 in < 30 s

@@ -1,0 +1,10 @@
+# interrupt_projection.py drift reporting — before/after
+$ python3 docs/verification/interrupt_projection.py --repo <wt> --harness <wt> --out <tmp> --injection
+DRIFT kernel/src/arch/x86_64/vmxrun.rs:1234: anchor 'if !entry_failed {\n        let vectoring =' is present but its pinned continuation is gone; the tree continues with '// SAFETY: callee contract -- VMX operation, current VMCS; 0x4408 is the IDT-vectoring field.'
+EXIT=2
+
+# the four modes that succeed keep succeeding (happy path unchanged)
+--enum EXIT=0 | ENUM compiler mode=single
+--pre EXIT=0 | F-IRQ-1 masked countdown: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+--timer EXIT=0 | F-TMR-1 count registers: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+--iommu EXIT=0 | PRODUCTION CHECK blk ACCESS_PLATFORM offered=0 features=0x130000200

@@ -175,13 +175,109 @@ stage-window geometry) are red because the baseline drifted after they
 were re-aimed, on any host. They are reported honestly, module by
 module, and are not silenced here.
 
+## Poison-tolerant harness lock (landed after the port)
+
+`HARNESS_TEST_LOCK` is now a `HarnessLock` (`kernel/tests/r01a-host/src/lib.rs`)
+whose `lock()` recovers the guard from a poisoned mutex with
+`PoisonError::into_inner()` instead of returning `Err`. Nothing about the
+serialization changes: the lock is still one binary-wide mutex, the guard
+is still a `MutexGuard<()>`, and every call shape already in the tree
+(`.lock().unwrap()`, `.expect(..)`, `unwrap_or_else(|e| e.into_inner())`)
+compiles unchanged — the first two still cannot observe an error, the
+third is now a dead closure. No assertion is touched: a test that fails
+still fails, it just stops taking the rest of the binary with it.
+
+Cascade count: **111 -> 0**.
+
+A cascade is now unreachable by construction, not merely unobserved:
+`HarnessLock::lock()` has one return path, `Ok(guard)`, and the only
+`PoisonError` value it can hold is unwrapped before that return, so no
+call site can ever see `Err`. The empirical half is
+`grep -ci poison` over every post-change run: 0, where the pre-change run
+produced 111 (`kernel/logs/lane3/cascade-zero-and-generator-hang.log`).
+The modules that were pure cascade victims are green now:
+
+```
+bash scratch/r01a-pin.sh r36_1                    -> 10 passed; 0 failed
+bash scratch/r01a-pin.sh r37_3                    -> 18 passed; 0 failed
+bash scratch/r01a-pin.sh r_f_vl2_2_inject_dest_gate -> 7 passed; 0 failed
+```
+
+Lane 3's own pins are untouched by the lock change: `r40_3` 36 passed,
+`row33_ipc_call` 11 passed.
+
+### The full re-run does not finish, and the lock is not the cause
+
+A post-change full-suite run reaches ~6.1k of 16068 tests in ~25 min and
+then stops making progress with the test binary's CPU frozen: four
+generator-backed tests of one module run their generator concurrently and
+wedge (the blocked child is an idle
+`python3 docs/verification/cfgspace_projection.py --out target/ext-cfgspace-products`
+with no children of its own, while the same generator finishes in under
+30 s standalone). The control that settles the attribution is the
+**pre-change binary**, which hangs on the same four-thread filter, with a
+clean `target/ext-cfgspace-products`:
+
+```
+4 threads, filter r_ext_cfgspace, clean out dir
+  new binary (HarnessLock)  6 tests, timeout 100 s, exit 124
+  pre-change (Mutex)        8 tests, timeout 100 s, exit 124
+1 thread, same module       completes
+```
+
+So the hang is a generator-harness defect that the poison *masked*: the
+cascades were short-circuiting those tests before they could contend. It
+is not introduced here and it is not fixed here — it is the reason the
+post-change tally is quoted from partial runs (6115 and 5276 completed
+tests, 0 poison) instead of a libtest summary line. Recorded as the next
+task rather than papered over.
+
+The three modules that were entirely cascade victims are the spot check:
+`bash scratch/r01a-pin.sh r36_1` → `10 passed; 0 failed`,
+`r37_3` → `18 passed; 0 failed`,
+`r_f_vl2_2_inject_dest_gate` → `7 passed; 0 failed`, no
+`HARNESS_TEST_LOCK poisoned` line in any of them.
+
+What the lock does *not* do: it does not roll shared state back. A test
+that panics mid-mutation still leaves the globals it touched behind, so
+the next test runs against a reset-then-rebuilt world rather than a
+pristine one. That is what these modules already do at the top of each
+test (57 `.lock().reset` sites), and it is why a recovered test reports
+a real assertion instead of a lock error.
+
+## Drift reporting in the interrupt generator
+
+`docs/verification/interrupt_projection.py` used bare `str.index(needle)`,
+so a source anchor that moved surfaced as
+`ValueError: substring not found` inside a Python traceback — 14 of them
+in the pre-fix run, all arriving at the Rust pins as
+`production execution: Traceback (most recent call last): ...`. The
+module now has a `find()` + `Drift` pair: every anchor lookup (`item`,
+and the 11 slicing sites that used `run.index(..)` / `leg.index(..)` /
+`gate.index(..)`) reports one stderr line and exits 2:
+
+```
+DRIFT kernel/src/arch/x86_64/vmxrun.rs:1234: anchor 'if !entry_failed {\n        let vectoring ='
+is present but its pinned continuation is gone; the tree continues with
+'// SAFETY: callee contract -- VMX operation, current VMCS; 0x4408 is the IDT-vectoring field.'
+```
+
+The label comes from a registry that `read()` fills, and the registry
+holds the text itself so an `id()` can never be recycled under a label.
+The pins still fail — the anchor really did drift (a `// SAFETY:` comment
+was inserted between the `if` and the `let vectoring`) — but they fail
+with the file, the line and the insertion, which is what re-aiming needs.
+The happy path is unchanged: `--enum`, `--pre`, `--timer` and `--iommu`
+still exit 0 and print the same first report line
+(`kernel/logs/lane3/interrupt-drift-report.log`).
+
 ## Deliberately not done
 
-* The 111 poison cascades are a harness-fragility defect, identical on
-  Linux, not a host gap. Fixing them means giving `HARNESS_TEST_LOCK`
-  a poison-tolerant `lock()` shim in `lib.rs`, and `lib.rs` is itself
-  censused by many pins (1559 `pub mod` decls, a decl block that
-  modules assert line-for-line); that is a cross-lane change, not a
-  port, so it is left for its own task.
 * Re-aiming the drifted pins is each authoring lane's decision; this
   port only proves their reads are host-correct.
+* The sibling `.index()` sites in `docs/verification/event_projection.py`
+  (the helper module the interrupt generator imports) are still bare
+  `str.index`; only `interrupt_projection.py` gained the `find()`/`Drift`
+  reporting path. They are not on the 14-traceback path today, and
+  converting them means threading a `find` parameter through
+  `extension(..)`, which is a separate change.
