@@ -2177,15 +2177,54 @@ pub fn process_exit() -> ! {
 /// `tcb_exit_status`. Never returns on success.
 #[inline(always)]
 pub fn exit(code: i32) -> ! {
-    unsafe {
-        syscall(SYS_PROCESS_EXIT, code as u32 as u64, 0, 0, 0, 0);
+    // The kernel can refuse the exit BEFORE commit: the cspace teardown runs
+    // its fail-closed preflights first (the A3 TCB-ordering gate and the
+    // shared-sibling gate) and rolls the speculative exit back --
+    // `release_pending_exit` in kernel/src/syscall/mod.rs -- then returns
+    // u64::MAX. A refusal is a supported outcome, so this fallback owes it a
+    // defined continuation.
+    //
+    // F-L4-EXIT-1: this fallback used to execute `hlt`. HLT is PRIVILEGED;
+    // at CPL3 it raises #GP(0) with err=0 and can never "hang" an
+    // unprivileged thread -- it can only fault it. Every refused exit was
+    // therefore filed as a ring-3 crash (`[USERFAULT] ring-3 fault ...
+    // (vector=13 ...)`) and the thread was parked as Faulted: an
+    // orderly-shutdown refusal dressed up as a fault. Reproduced verbatim in
+    // 8 recorded carrier logs (w19-second-boot, w21-cf9-reset,
+    // w23-irq-storm, w25-exit-freeze and the L4 TCG leg); only the RIP moved
+    // with the ELF.
+    //
+    // Bounded cooperative retry, then a non-privileged park. The retry is
+    // bounded because a *stable* refusal (e.g. a domain that never deletes a
+    // helper thread's TCB cap before exiting -- the observed vmm_smoke
+    // watchdog case) would otherwise re-enter a kernel that serial-prints on
+    // every refusal, unbounding the evidence log. The bound also keeps this
+    // from becoming a CPU-burning spin on the stable path.
+    let mut attempt = 0u32;
+    while attempt < EXIT_REFUSAL_RETRIES {
+        unsafe {
+            syscall(SYS_PROCESS_EXIT, code as u32 as u64, 0, 0, 0, 0);
+        }
+        // `SYS_YIELD` hands the timeslice to whichever thread owns the cap
+        // blocking the teardown, so a transient ordering refusal can resolve
+        // on a later attempt instead of becoming a phantom crash.
+        yield_now();
+        attempt += 1;
     }
-    // If the kernel unexpectedly returns, hang rather than running off
-    // the end of a diverging function.
+    // Still refused: park without faulting and without re-entering the
+    // kernel. `pause` is unprivileged at every CPL, so unlike `hlt` this
+    // actually hangs. The thread stays Inactive-equivalent rather than being
+    // recorded as Faulted; the real repair is at the domain (delete the
+    // helper TCB before exiting).
     loop {
-        unsafe { core::arch::asm!("hlt", options(nomem, nostack)) };
+        core::hint::spin_loop();
     }
 }
+
+/// F-L4-EXIT-1: how many times `exit` re-issues `SYS_PROCESS_EXIT` after a
+/// pre-commit refusal before parking. Bounded so a *stable* refusal cannot
+/// unbound the kernel evidence log (the kernel prints per refusal).
+const EXIT_REFUSAL_RETRIES: u32 = 8;
 
 /// ADR-0013: read-and-consume the kernel-carried exit-status word of
 /// the thread `tcb_cptr` is bound to (or was unbound from — a dead
