@@ -138,6 +138,7 @@ mod tests {
         assert!(mutated != text, "scratch mutation needle must land");
         std::fs::write(&d3, mutated).unwrap();
 
+        let _generator_turn = crate::source_pins::generator_turn();
         let out = Command::new("python3")
             .arg(root.join(EXTRACTOR))
             .arg("--repo-root")

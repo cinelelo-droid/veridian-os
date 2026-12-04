@@ -50,6 +50,7 @@ mod tests {
         assert!(verifier.contains("rb\"wait pid=\" + first_pid + rb\" exited code=3\""));
         assert!(verifier.contains("rb\"wait pid=\" + second_pid + rb\" exited code=1\""));
         assert!(verifier.contains("if first_pid == second_pid:"));
+        let _generator_turn = crate::source_pins::generator_turn();
         let fixtures = Command::new("python3")
             .arg(repo_root().join("tools/test-verify-echo-readback.py"))
             // The fixture runner is not the verifier CLI — it takes no
@@ -71,6 +72,7 @@ mod tests {
         let serial = "kernel/logs/track-u-elf-args/logs/post-wavec-corr2-echo.serial.log";
         let sidecar =
             read_anchor("kernel/logs/track-u-elf-args/logs/post-wavec-corr2-runner.cmd.txt");
+        let _generator_turn = crate::source_pins::generator_turn();
         let verifier = Command::new("python3")
             .arg(repo_root().join("tools/verify-echo-readback.py"))
             .arg(repo_root().join(serial))

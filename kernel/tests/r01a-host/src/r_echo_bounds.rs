@@ -50,6 +50,7 @@ mod tests {
         ] {
             assert!(verifier.contains(needle), "verifier lost {needle}");
         }
+        let _generator_turn = crate::source_pins::generator_turn();
         let fixtures = Command::new("python3")
             .arg(repo_root().join("tools/test-verify-echo-readback.py"))
             // The fixture runner is not the verifier CLI — it takes no
@@ -86,6 +87,7 @@ mod tests {
             assert!(sidecar.contains(field), "missing {field}");
         }
         let serial_path = repo_root().join("kernel/logs/solo-integration/echo-bounds.serial.log");
+        let _generator_turn = crate::source_pins::generator_turn();
         let verified = Command::new("python3")
             .arg(repo_root().join("tools/verify-echo-readback.py"))
             .arg(&serial_path)
@@ -105,6 +107,7 @@ mod tests {
             .find_map(|line| line.strip_prefix("TCG_INJECTION_OFFSET_RAW: "))
             .expect("sidecar injection offset")
             .trim();
+        let _generator_turn = crate::source_pins::generator_turn();
         let bound = Command::new("python3")
             .arg(repo_root().join("tools/verify-echo-readback.py"))
             .arg(&serial_path)

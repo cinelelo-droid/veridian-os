@@ -98,6 +98,7 @@ mod tests {
             identity();
             let repo = root();
             let out = repo.join("target/ext-iommu-dma-products");
+            let _generator_turn = crate::source_pins::generator_turn();
             let result = Command::new("python3")
                 .arg(repo.join("docs/verification/interrupt_projection.py"))
                 .arg("--repo")

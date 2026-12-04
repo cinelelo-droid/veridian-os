@@ -33,6 +33,7 @@ mod tests {
         static OUTPUT: OnceLock<String> = OnceLock::new();
         OUTPUT.get_or_init(|| {
             let dir = root().join("target/ext-virtq-correctness-host");
+            let _generator_turn = crate::source_pins::generator_turn();
             let output = Command::new("python3")
                 .arg(root().join("docs/verification/run-virtq-products.py"))
                 .args(["--repo"]).arg(root())
@@ -44,6 +45,7 @@ mod tests {
             assert!(output.status.success(), "production products failed: {stdout}\n{}", String::from_utf8_lossy(&output.stderr));
             // Independently check every snapshot input hash against current
             // source. The builder writes hashes before adding scaffolding.
+            let _generator_turn = crate::source_pins::generator_turn();
             let check = Command::new("python3").arg("-c").arg(
                 /* Re-aim (ext-cfgspace): boot gained eoi_bus.rs before
                  * this lane. Validate the entire current source file set

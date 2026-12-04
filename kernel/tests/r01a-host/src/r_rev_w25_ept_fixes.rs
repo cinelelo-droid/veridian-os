@@ -253,6 +253,7 @@ mod tests {
         static OUTPUT: OnceLock<String> = OnceLock::new();
         OUTPUT.get_or_init(|| {
             let dir = repo_root().join("target/rev-w25-ept-fixes-host");
+            let _generator_turn = crate::source_pins::generator_turn();
             let output = Command::new("python3")
                 .arg(repo_root().join("docs/verification/run-ept-products.py"))
                 .arg("--repo")

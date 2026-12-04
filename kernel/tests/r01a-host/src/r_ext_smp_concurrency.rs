@@ -151,6 +151,7 @@ mod tests {
     }
     #[test]
     fn defect_svm_sibling_virq_survives_drained_shared_shadow() {
+        let _generator_turn = crate::source_pins::generator_turn();
         let out = Command::new("python3")
             .arg(root().join("tools/check-ext-smp-defects.py"))
             .output()
@@ -165,6 +166,7 @@ mod tests {
     }
     #[test]
     fn carrier_source_attribution_and_checked_page_evidence() {
+        let _generator_turn = crate::source_pins::generator_turn();
         let out = Command::new("python3")
             .arg(root().join("tools/check-ext-smp-carrier.py"))
             .arg(root().join("kernel/logs/ext-smp-concurrency/svm-exclusive-carrier.log"))
