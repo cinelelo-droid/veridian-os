@@ -56,6 +56,9 @@ powershell -ExecutionPolicy Bypass -File tools\test-ci-boot-smoke.ps1
 
 # Then the real verdict: build -> image -> headless QEMU -> chain assert.
 powershell -ExecutionPolicy Bypass -File tools\ci-boot-smoke.ps1 -Mode Boot -TimeoutSec 1500
+
+# What CI runs: self-test, then boot, then publish the sidecar + serial log.
+powershell -ExecutionPolicy Bypass -File tools\ci-run-boot-gate.ps1
 ```
 
 It needs no network: QEMU is resolved from `C:\Program Files\qemu`, OVMF from
@@ -64,6 +67,17 @@ reads its marker list out of `tools/check-boot-smoke.sh` at runtime, so the two
 gates cannot drift. `-Mode Assert -Log <file>` re-judges any captured serial log
 without a boot; `-Mode Reproducibility` assembles the image twice and reports
 which artifacts, if any, differ.
+
+Gating **another** worktree needs nothing merged into it:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File <this-worktree>\tools\ci-boot-smoke.ps1 `
+  -RepoRoot <that-worktree> -Mode Boot
+```
+
+Defects the gate already knows about are reported as `KNOWN-RED` -- classified
+with their exact marker lines, but still failing the run (exit `2`). They are
+never added to the tolerated set.
 
 Full detail — host gaps closed, marker table, validated cases, determinism
 sources and honest limits — in [docs/CI-BOOT-GATE.md](docs/CI-BOOT-GATE.md).

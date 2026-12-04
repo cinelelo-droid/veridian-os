@@ -88,9 +88,11 @@ New-Item -ItemType Directory -Force -Path $artifacts | Out-Null
 # Step 1 -- is the gate trustworthy? A red ruler proves nothing.
 # ---------------------------------------------------------------------
 Say 'step 1/2: self-test (does the gate itself behave?)'
-$selfOut = & powershell -NoProfile -ExecutionPolicy Bypass -File $SelfTest 2>&1
+$selfOut = & powershell -NoProfile -ExecutionPolicy Bypass -File $SelfTest 2>&1 |
+    Tee-Object -Variable selfRaw |
+    ForEach-Object { Write-Host "    $_" }
 $selfCode = $LASTEXITCODE
-$selfOut | ForEach-Object { Write-Host "    $_" }
+$selfOut = @($selfRaw)
 if ($selfCode -ne 0) {
     Say "HARNESS-FAIL: the gate's own self-test failed (exit $selfCode)."
     Say '  Refusing to emit a boot verdict from a harness that cannot classify known cases.'
@@ -104,6 +106,7 @@ if ($selfCode -ne 0) {
     Say "artifacts: $artifacts"
     exit $EXIT_HARNESS_FAIL
 }
+$selfOut | Set-Content -LiteralPath (Join-Path $artifacts 'selftest.log')
 Say '  self-test PASS'
 
 # ---------------------------------------------------------------------
@@ -123,9 +126,11 @@ if ($MarkerSource) { $gateArgs += @('-MarkerSource', $MarkerSource) }
 if ($RepoRoot) { $gateArgs += @('-RepoRoot', $RepoRoot) }
 
 Say "step 2/2: boot gate ($(if ($Build) { 'with build' } else { '-SkipBuild' }))"
-$gateOut = & powershell -NoProfile -ExecutionPolicy Bypass -File $Gate @gateArgs 2>&1
+& powershell -NoProfile -ExecutionPolicy Bypass -File $Gate @gateArgs 2>&1 |
+    Tee-Object -Variable gateRaw |
+    ForEach-Object { Write-Host "    $_" }
 $gateCode = $LASTEXITCODE
-$gateOut | ForEach-Object { Write-Host "    $_" }
+$gateOut = @($gateRaw)
 
 # ---------------------------------------------------------------------
 # Step 3 -- publish.

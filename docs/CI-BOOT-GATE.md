@@ -232,37 +232,58 @@ verbatim from `docs/QUICKSTART.md`'s table and the bash marker arrays. They
 exist to test the gate. They are not boot evidence, and nothing in this
 directory should ever be cited as such.
 
-**Level 2 -- `-Mode Boot`, live.** Three real QEMU TCG boots of the image
-built from `alpha/l9-ci` @ `284a637ee` (image hash
-`08feded1dcbed714292c69b491f060905af398f59977c66b11f188e7647605b1`, 149 902
-bytes of serial). All three exited `2` (BOOT-FAIL). What they established:
+**Level 2 -- `-Mode Boot`, live.** Four real QEMU TCG boots of the image
+`08feded1dcbed714292c69b491f060905af398f59977c66b11f188e7647605b1` (built from
+`alpha/l9-ci`, first at `284a637ee`). All four exited `2` (BOOT-FAIL):
 
-| phase | run `180906` | run `182808` | run `183743` |
-|---|---|---|---|
-| P1 boot | OK 3/3 | OK 3/3 | OK 3/3 |
-| P2 service domains alive | OK 3/3 | OK 3/3 | OK 3/3 |
-| P3 shell prompt | **FAIL** (`veridian> ` absent) | OK 2/2 | OK 2/2 |
-| P4 one command executed | FAIL 0/13 | FAIL 0/13 | **OK 13/13** |
-| P0 forbidden line | FAIL | FAIL | FAIL |
+| phase | `180906` | `182808` | `183743` | `082922` |
+|---|---|---|---|---|
+| P1 boot | OK 3/3 | OK 3/3 | OK 3/3 | OK 3/3 |
+| P2 service domains alive | OK 3/3 | OK 3/3 | OK 3/3 | OK 3/3 |
+| P3 shell prompt | **FAIL** (no `veridian> `) | OK 2/2 | OK 2/2 | OK 2/2 |
+| P4 one command executed | FAIL 0/13 | FAIL 0/13 | **OK 13/13** | **OK 13/13** |
+| P0 forbidden line | `[REG] ... FAIL` | `[REG] ... FAIL` | `[REG] ... FAIL` | **`[D3] FAIL reason=vfs-read-range`** |
 
-The gate drove the shell end-to-end in `183743`: `ls` namespace headers on
-their own lines (`vfs:` `tmpfs:`), the pm-door `ps` header plus all seven live
-seed rows, `spawned bye pid=… state=live` with its pid-bound
-`wait pid=… exited code=7`, and the typed `run nosuchprobe: no-such-program`
-refusal. Before this gate existed, none of that was checkable on this host.
+Run `082922` came out of the CI wrapper. It is the most informative of the
+four, because it falsified two claims this document previously made:
 
-One real regression is the single reason every run fails:
+- **`[REG] reply-failure tolerated: PASS`** -- the registry defect did **not**
+  reproduce. It is intermittent (3 of 4 boots), not deterministic. It is
+  tracked as a known-red on that basis, not because it fires every time.
+- The forbidden hit was a **different** line, `[D3] FAIL reason=vfs-read-range`
+  (line 2171). The gate refused to classify it as `REG-REPLY-FAILURE` and
+  reported an unclassified failure -- which is exactly the guarantee the
+  narrow matching exists for, demonstrated on real wire data rather than on a
+  fixture.
+
+`[D3] FAIL reason=vfs-read-range` is **not** in the known-red table. It was
+observed once, it is a new failure mode, and adding it without the owning
+lane's diagnosis would be the widening this document warns against. It is
+recorded here as an open, unclassified finding for the vfs/blk lane.
+
+Run `183743` first proved the end-to-end path: `ls` namespace headers on their
+own lines (`vfs:` `tmpfs:`), the pm-door `ps` header plus all seven live seed
+rows, `spawned bye pid=... state=live` with its pid-bound
+`wait pid=... exited code=7`, and the typed `run nosuchprobe: no-such-program`
+refusal. `082922` reproduced all of it independently.
+
+Two distinct forbidden defects have now been observed (the tracked one is
+described in the KNOWN-RED section):
 
 ```
+# 3 of 4 boots -- tracked as KNOWN-RED REG-REPLY-FAILURE
 line 2226: [REG] reply-failure tolerated: FAIL
-line 2224: [REG] diag probe=1 start=0 timed_out=0 spins=2000001 post=1
+line 2225: [REG] diag probe=1 start=0 timed_out=0 spins=2000001 post=1
+
+# 1 of 4 boots -- UNCLASSIFIED, open finding
+line 2171: [D3] FAIL reason=vfs-read-range
 ```
 
 `SMOKE_PRESENCE` expects `[REG] reply-failure tolerated: PASS`, and `FAIL` is a
-forbidden token in both gates -- so this is a genuine registry defect on the
-tree, not a harness artefact. It is also why `[registry] Returning error
-status! Words: UNKNOWN` recurs. That is a finding for the registry lane; this
-lane's gate is the thing that surfaced it.
+forbidden token in both gates -- so these are genuine defects on the tree, not
+harness artefacts. The registry one is also why `[registry] Returning error
+status! Words: UNKNOWN` recurs. This lane's gate is what surfaced both; fixing
+them belongs to the registry and vfs/blk lanes.
 
 **Two honest caveats.**
 
@@ -277,6 +298,95 @@ lane's gate is the thing that surfaced it.
    The verdict is unchanged (a forbidden line always fails); what changed is
    that run `183743` could show P4 at 13/13 and isolate the failure to exactly
    one line.
+
+## KNOWN-RED: tracked defects, never tolerations
+
+The gate carries a small table of defects it *expects* to observe on the
+current tree. An entry **classifies** a failure; it never excuses one:
+
+- verdict stays `BOOT-FAIL`, exit code stays `2`;
+- the sidecar records `known_red=<id>|owner=<lane>|tolerated=false`;
+- the report prints a `[KNOWN-RED]` phase line and a dedicated block with the
+  expected marker, the observed marker and the owner.
+
+The point is triage. A reviewer reading a CI failure must be able to tell
+"the registry regression we already know about" apart from "the tree or the
+harness broke in a new way". A red you can name beats a red you must
+re-diagnose every run.
+
+### Current entry
+
+```
+REG-REPLY-FAILURE                       owner: registry   added 2026-12-03
+  forbidden line : [REG] reply-failure tolerated: FAIL
+  requires (same line): [REG] diag probe=1 start=0 timed_out=0 spins=2000001 post=1
+  expected by    : SMOKE_PRESENCE -> [REG] reply-failure tolerated: PASS
+  observed       : 3/3 TCG boots; run 20261203-183743 serial.log line 2226, diag line 2225
+  effect         : registry lookups then answer "Returning error status! Words: UNKNOWN";
+                   service registration still completes, so P1-P4 can pass behind it
+```
+
+### Matching is deliberately narrow
+
+The forbidden line must match **and** its diagnostic companion must be present
+on one line. That is what stops the entry from becoming a blanket excuse:
+
+- `[REG] reply-failure tolerated: FAIL` **without** the `diag probe=1 … post=1`
+  line is **not** known-red — it reports as an unclassified `MISSING` failure;
+- a different forbidden token (`FATAL`, `PANIC`, `spawn denied`, …) is never
+  known-red;
+- a new failure mode in the registry that produces a different diagnostic also
+  fails unclassified.
+
+All three of those are asserted by self-test cases, not just documented.
+
+**Retiring an entry:** delete it from `$KnownRedTable` once the owning lane
+lands the fix. Do not widen it, do not add a second line to `Expect`. When the
+registry fix lands, `REG-REPLY-FAILURE` should be removed in the same MR that
+proves `reply-failure tolerated: PASS` on the wire.
+
+## Booting through the CI wrapper
+
+`tools/ci-run-boot-gate.ps1` is the job a pipeline runs. It refuses to emit a
+boot verdict from a harness that cannot classify its own cases:
+
+```
+step 1/2  tools/test-ci-boot-smoke.ps1        -> must pass (7 cases)
+step 2/2  tools/ci-boot-smoke.ps1 -Mode Boot  -> the verdict
+step 3    publish                             -> artifacts + summary.txt
+```
+
+```powershell
+# boot-only (artifacts assumed current), the CI default
+powershell -ExecutionPolicy Bypass -File tools\ci-run-boot-gate.ps1
+
+# build first, then boot
+powershell -ExecutionPolicy Bypass -File tools\ci-run-boot-gate.ps1 -Build
+
+# gate another worktree and publish under it
+powershell -ExecutionPolicy Bypass -File tools\ci-run-boot-gate.ps1 `
+  -RepoRoot C:\Users\leo1l\Haze\repos\veridian-wt\<lane> -Build
+```
+
+Exit codes are the gate's own — `0` PASS, `2` BOOT-FAIL, `3` HARNESS-FAIL — so a
+pipeline can branch on them without knowing which script said what. A step-1
+failure is reported as `3`, never as `2`: "the ruler is broken" and "the tree is
+broken" must not collapse into one answer.
+
+### What gets published
+
+`target/ci-artifacts/boot-gate-<stamp>/` (override with `-ArtifactDir`):
+
+| file | contents |
+|---|---|
+| `summary.txt` | verdict, exit code, known_red, branch, base, tree, image hash, serial sha256, mode |
+| `boot-gate.cmd.txt` | the gate's sidecar: resolved QEMU command, `QEMU_PID`, `stop_reason`, per-marker `marker_ok=`/`marker_missing=` rows, image inventory |
+| `serial.log` | the raw COM1 capture the verdict was computed from |
+| `build.log` | present only when the run built |
+| `gate.log` / `selftest.log` | the child outputs, verbatim |
+
+`serial.log` is the important one: anyone can re-run the verdict on it offline
+with `-Mode Assert -Log <file>` without a build, a boot, or network.
 
 ## Image reproducibility
 

@@ -362,7 +362,7 @@ $KnownRedTable = @(
         ForbiddenLine = '[REG] reply-failure tolerated: FAIL'
         RequiresLines = @('[REG] diag probe=1 start=0 timed_out=0', 'spins=2000001', 'post=1')
         Expected      = '[REG] reply-failure tolerated: PASS (SMOKE_PRESENCE)'
-        Observed      = '3/3 TCG boots; run 20261203-183743 serial.log line 2226 (diag line 2225)'
+        Observed      = 'intermittent, 3 of 4 TCG boots: run 20261203-183743 serial.log line 2226 (diag line 2225); ABSENT in run 20261204-082922, where reply-failure tolerated: PASS'
         Why           = 'The registry reply-failure tolerance self-check reports FAIL, and registry lookups then answer "Returning error status! Words: UNKNOWN". Service registration still completes, so P1-P4 can all pass behind it.'
         Added         = '2026-12-03'
     }
