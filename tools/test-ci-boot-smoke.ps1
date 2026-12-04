@@ -53,7 +53,9 @@ foreach ($c in $cases) {
         Write-Host ("  SKIP {0} (fixture absent: {1})" -f $c.Name, $c.Log) -ForegroundColor Yellow
         continue
     }
-    $out = & powershell -NoProfile -ExecutionPolicy Bypass -File $Gate -Mode Assert -Log $c.Log -RunRoot $RunsRoot 2>&1
+    $caseArgs = @('-Mode', 'Assert', '-Log', $c.Log, '-RunRoot', $RunsRoot)
+    if ($c.ContainsKey('Args')) { $caseArgs += $c.Args }
+    $out = & powershell -NoProfile -ExecutionPolicy Bypass -File $Gate @caseArgs 2>&1
     $code = $LASTEXITCODE
     $verdict = 'MISMATCH'
     if ($code -eq $c.Expect) { $verdict = 'ok' } else { $bad++ }
