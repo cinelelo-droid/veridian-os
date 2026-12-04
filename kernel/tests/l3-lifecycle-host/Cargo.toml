@@ -1,0 +1,12 @@
+[package]
+name = "l3-lifecycle-host"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Keep the harness outside VeridianOS' freestanding workspace so host
+# cargo tests do not inherit its `[unstable] build-std` configuration
+# (the same shape kernel/tests/iopb-host and r01a-host use).
+[workspace]
+
+[dependencies]

@@ -14,7 +14,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::source_pins::{read_anchor, repo_root};
+    use crate::source_pins::{assert_exec_bit, read_anchor, repo_root};
 
     /// The recipe files exist with the declared grammar: defconfig
     /// targets x86_64, pins the kernel fragment + rootfs overlay +
@@ -101,16 +101,9 @@ mod tests {
     #[test]
     fn build_sh_executable_and_pins_the_buildroot_version() {
         let path = repo_root().join("tools/linux-guest/build.sh");
-        let meta = std::fs::metadata(&path)
-            .unwrap_or_else(|e| panic!("build.sh unreadable at {path:?}: {e}"));
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert!(
-                meta.permissions().mode() & 0o111 != 0,
-                "build.sh must be executable"
-            );
-        }
+        // Exec-bit probe: asserted on unix, explicit SKIP marker on a
+        // host without POSIX modes (source_pins::assert_exec_bit).
+        assert_exec_bit(&path, "tools/linux-guest/build.sh");
         let script = read_anchor("tools/linux-guest/build.sh");
         for needle in [
             "BUILDROOT_VERSION=\"2026.08\"",

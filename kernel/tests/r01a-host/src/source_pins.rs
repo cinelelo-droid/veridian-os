@@ -68,13 +68,97 @@ fn resolve_root(
         .unwrap_or_else(|| manifest.join("../../.."))
 }
 
+/// Host-portability (Windows/MSVC): `std::fs::canonicalize` yields a
+/// verbatim `\\?\C:\...` path on Windows, while the manifest-relative
+/// default is a plain `C:\...`. Pins format, compare and `strip_prefix`
+/// these roots, so the harness normalizes to the plain form on every
+/// source (runtime override, stamp, default). On non-Windows hosts this
+/// is the identity function.
+pub fn normalize_root(root: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let s = root.to_string_lossy();
+        if let Some(rest) = s.strip_prefix(r"\\?\") {
+            return PathBuf::from(rest);
+        }
+    }
+    root
+}
+
 /// The repository root anchors resolve against.
+///
+/// The runtime override (`R01A_HOST_REPO_ROOT`) wins; without it the
+/// build-time stamp and then the manifest-relative in-tree default
+/// answer, so a plain `cargo test` in the checkout needs no environment
+/// at all. Every branch is normalized (see `normalize_root`).
 pub fn repo_root() -> PathBuf {
-    resolve_root(
+    normalize_root(resolve_root(
         std::env::var_os(REPO_ROOT_ENV).map(PathBuf::from),
         option_env!("R01A_HOST_STAMPED_ROOT").map(PathBuf::from),
         Path::new(env!("CARGO_MANIFEST_DIR")),
-    )
+    ))
+}
+
+// ── host compatibility probes (Windows/MSVC port) ───────────────────
+//
+// Ten modules assert committed scripts ship executable (POSIX mode
+// 100755 / the 0o111 bits). Windows has no POSIX mode on disk, so the
+// property is UNVERIFIABLE there — it is neither true nor false. The
+// probes below return `None` for that case and the callers emit one
+// machine-greppable `[R01A-HOST-SKIP]` line; a skip is never a pass
+// and never a panic, and the run wrapper counts the markers beside
+// libtest's own tally. On unix the probes assert exactly what they
+// asserted before (same masks, same messages).
+
+/// The POSIX mode word of `path`, `Ok(None)` when the host carries no
+/// POSIX mode (Windows).
+pub fn posix_mode(path: &Path) -> std::io::Result<Option<u32>> {
+    let md = std::fs::metadata(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        Ok(Some(md.permissions().mode()))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = md;
+        Ok(None)
+    }
+}
+
+/// One explicit skip marker. Printed, never silent: `--nocapture` (the
+/// port's run recipe) puts it on the wire and the wrapper tallies it.
+pub fn skip_marker(what: &str, why: &str) {
+    println!("[R01A-HOST-SKIP] {what}: {why}");
+}
+
+/// Assert `path` carries an executable bit. Skips (with a marker) on a
+/// host without POSIX modes; panics when unreadable on any host.
+pub fn assert_exec_bit(path: &Path, what: &str) {
+    match posix_mode(path) {
+        Ok(Some(mode)) => assert!(
+            mode & 0o111 != 0,
+            "{what} is not executable (mode {mode:o}) at {}",
+            path.display()
+        ),
+        Ok(None) => skip_marker(what, "posix exec bit not representable on this host"),
+        Err(e) => panic!("{what} unreadable at {}: {e}", path.display()),
+    }
+}
+
+/// Assert `path`'s exact POSIX mode (e.g. 0o755 — the `100755` git mode
+/// the pack-script pins exist for). Same skip rule as `assert_exec_bit`.
+pub fn assert_posix_mode_eq(path: &Path, want: u32, what: &str) {
+    match posix_mode(path) {
+        Ok(Some(mode)) => assert_eq!(
+            mode & 0o777,
+            want,
+            "{what} must be {want:o} at {}",
+            path.display()
+        ),
+        Ok(None) => skip_marker(what, "posix mode not representable on this host"),
+        Err(e) => panic!("{what} unreadable at {}: {e}", path.display()),
+    }
 }
 
 /// Resolve a repo-root-relative anchor to a concrete path.

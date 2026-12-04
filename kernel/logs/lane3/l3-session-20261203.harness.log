@@ -1,0 +1,30 @@
+[lane3-boot] waiting for .lck-build
+[lane3-boot] build lock acquired
+[lane3-boot] building bootloader + kernel + init + manifest members
+[lane3-boot] build registry (registry)
+[lane3-boot] build virtio_blk_driver (virtio-blk-driver)
+[lane3-boot] build vfs_server (vfs_server)
+[lane3-boot] build tmpfs (tmpfs)
+[lane3-boot] build console (console)
+[lane3-boot] build shell (shell)
+[lane3-boot] build bootcheck (bootcheck)
+[lane3-boot] build pm (pm)
+[lane3-boot] build assistant (assistant)
+[lane3-boot] build hello (hello)
+[lane3-boot] build bye (bye)
+[lane3-boot] build filereader (filereader)
+[lane3-boot] build fetch (fetch)
+[lane3-boot] build ask (ask)
+[lane3-boot] build bench (bench)
+[lane3-boot] build bulkread (bulkread)
+[lane3-boot] build fsbind (fsbind)
+[lane3-boot] build fsprobe (fsprobe)
+[lane3-boot] build pmprobe (pmprobe)
+[lane3-boot] build echo (echo)
+[lane3-boot] build done; build lock released
+[lane3-boot] staged 20 initramfs members
+[lane3-boot] waiting for .lck-qemu
+[lane3-boot] qemu lock acquired
+[lane3-boot] qemu pid=21306; driving the session
+[lane3-boot] driver exit=0
+[lane3-boot] SESSION RC=0 log=/c/Users/leo1l/Haze/repos/veridian-wt/n3-proc/kernel/logs/lane3/run-20261203-183842/serial.log

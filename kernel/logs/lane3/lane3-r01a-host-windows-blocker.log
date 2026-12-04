@@ -1,0 +1,7 @@
+=== u5_spawn (filter: u5_spawn) ===
+error[E0433]: failed to resolve: could not find `unix` in `os`
+error[E0433]: failed to resolve: could not find `unix` in `os`
+error[E0599]: no method named `mode` found for struct `Permissions` in the current scope
+error[E0599]: no method named `mode` found for struct `Permissions` in the current scope
+error: could not compile `r01a-host-invariants` (lib test) due to 4 previous errors; 763 warnings emitted
+=== u_rev (filter: u_rev) ===

@@ -68,7 +68,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::source_pins::{anchor_path, read_anchor, repo_root};
+    use crate::source_pins::{anchor_path, assert_exec_bit, read_anchor, repo_root};
     use crate::successor_admits;
     use std::process::Command;
 
@@ -252,15 +252,7 @@ mod tests {
         );
         // The recorded defect was by-path Permission denied;
         // the on-disk bit must honor `./pack-*.sh`.
-        let md = std::fs::metadata(anchor_path(PACK_SH)).expect("pack script stat");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert!(
-                md.permissions().mode() & 0o111 != 0,
-                "pack script not executable on disk"
-            );
-        }
+        assert_exec_bit(&anchor_path(PACK_SH), "pack script (userfaultfd)");
     }
 
     // === F-W25UF-REV-3 (nn): the bnd verdict binds -ENOENT.

@@ -41,7 +41,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::source_pins::{anchor_path, read_anchor, repo_root};
+    use crate::source_pins::{anchor_path, assert_posix_mode_eq, read_anchor, repo_root};
     use crate::successor_admits;
 
     const LEG_RS: &str = "vmm_smoke/src/linux_leg.rs";
@@ -354,16 +354,7 @@ mod tests {
         // The pack script ships executable (mode 100755 -- the
         // w25-timerfd mode-644 defect class is a sibling-caught
         // lesson; assert the bit on the committed file).
-        let md = std::fs::metadata(anchor_path(PACK_SH)).expect("pack script missing");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(
-                md.permissions().mode() & 0o777,
-                0o755,
-                "pack script must be 100755"
-            );
-        }
+        assert_posix_mode_eq(&anchor_path(PACK_SH), 0o755, "pack script (io_uring)");
     }
 
     /// The committed carrier log carries every counted stage

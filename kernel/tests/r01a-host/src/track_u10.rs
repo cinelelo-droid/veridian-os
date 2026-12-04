@@ -22,7 +22,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::source_pins::{anchor_path, read_anchor};
+    use crate::source_pins::{anchor_path, assert_exec_bit, read_anchor};
 
     const RUNNER: &str = "tools/run-userland-tcg.sh";
     const RUNNER_CORR2: &str = "tools/run-u-corr2-tcg.sh";
@@ -111,18 +111,7 @@ mod tests {
             src.starts_with("#!/usr/bin/env bash"),
             "runner lost its bash shebang"
         );
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = std::fs::metadata(anchor_path(RUNNER))
-                .expect("runner must exist")
-                .permissions()
-                .mode();
-            assert!(
-                mode & 0o111 != 0,
-                "runner is not executable (mode {mode:o})"
-            );
-        }
+        assert_exec_bit(&anchor_path(RUNNER), "u10 runner");
     }
 
     /// The quickstart names the runner path verbatim inside the one-

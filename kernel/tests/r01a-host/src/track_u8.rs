@@ -244,3 +244,141 @@ mod tests {
         assert!(shell.contains("build_dec_tail"));
     }
 }
+
+/// Lane L3 (process lifecycle): the pm proc table's *executable*
+/// lifecycle — the one surface every pin above could only read as
+/// source text. `kernel/tests/r01a-host` mounts `pm/src/proc_table.rs`
+/// by `#[path]`, so this battery drives the production record /
+/// mark_exited / mark_killed / row_word code on the real static table
+/// instead of a re-implementation.
+///
+/// One test function on purpose: the table is a `static mut` whose
+/// single-writer discipline is "the door thread", so a host suite that
+/// split these legs across test functions (cargo's default parallel
+/// harness) would race its own writes. Sequencing them in one body is
+/// the harness-side equivalent of the door's single thread.
+#[cfg(test)]
+mod proc_lifecycle_state_machine {
+    use crate::proc_table::{
+        ProcRow, find_pid, len, mark_exited, mark_killed, record, row, row_word,
+    };
+    use crate::spawn_contract as sc;
+    use crate::syscall_abi::{EXIT_CLASS_EXITED, EXIT_CLASS_FAULTED, EXIT_CLASS_KILLED};
+
+    /// The row carrying `pid`, freshly read.
+    fn row_of(pid: u64) -> ProcRow {
+        let i = find_pid(pid).expect("proc row vanished");
+        crate::proc_table::row(i)
+    }
+
+    /// spawn -> exit -> reap, kill -> reap, band reuse, and the
+    /// seed-row provenance gate — all on the production table.
+    #[test]
+    fn l3_spawn_exit_reap_and_kill_reap() {
+        // Unique band anchors: band 3 and band 2 of the pool geometry
+        // (3760 + i*32), so this battery can never alias a row another
+        // mounted pin records.
+        const BAND_EXIT: u64 = 3760 + 3 * 32; // 3856
+        const BAND_REUSE: u64 = 3760; // band 0
+        const BAND_SEED: u64 = 3760 + 2 * 32; // 3824
+
+        // ── leg 1: spawn -> exit -> reap (`run bye 7` shape) ──────
+        //
+        // spawn_named records the row LIVE on `band.cnode_slot`
+        // (spawned = true) after tcb_start; the sweep's
+        // `band_dead_status` later consumes the kernel's
+        // `EXIT_CLASS_EXITED|code` record and hands it to mark_exited.
+        let before = len();
+        let pid = record("bye", BAND_EXIT, true);
+        assert_ne!(pid, 0, "record refused a legal row");
+        assert_eq!(len(), before + 1, "record must append exactly one row");
+
+        let spawned = row_of(pid);
+        assert_eq!(spawned.state, sc::SPAWN_STATE_LIVE);
+        assert_eq!(spawned.exit_status, 0);
+        assert_eq!(spawned.name_str(), "bye");
+        assert!(spawned.spawned, "door-recorded rows carry provenance");
+        assert_eq!(spawned.band_base, BAND_EXIT);
+        // The wire word a `ps`/`status` pull serves: state, no code.
+        assert_eq!(
+            row_word(find_pid(pid).unwrap(), 1),
+            sc::SPAWN_STATE_LIVE
+        );
+
+        // `bye 7` exits: kernel record = class EXITED, low-32 code 7.
+        mark_exited(BAND_EXIT, Some((EXIT_CLASS_EXITED << 32) | 7));
+        let exited = row_of(pid);
+        assert_eq!(exited.state, sc::SPAWN_STATE_EXITED);
+        assert_eq!(exited.exit_status, 7, "the child's own exit code");
+        // `state | code<<32` — the Wave-B3 wait readback's exact field.
+        assert_eq!(
+            row_word(find_pid(pid).unwrap(), 1),
+            sc::SPAWN_STATE_EXITED | (7 << 32)
+        );
+
+        // reap-once: the kernel record is pop-on-READ, so a second
+        // sweep finds no live row and must not rewrite the history.
+        mark_exited(BAND_EXIT, Some((EXIT_CLASS_EXITED << 32) | 9));
+        let again = row_of(pid);
+        assert_eq!(again.state, sc::SPAWN_STATE_EXITED);
+        assert_eq!(again.exit_status, 7);
+
+        // ── leg 2: band reuse + kill -> reap ─────────────────────
+        //
+        // The reap released the band; the next RUN re-acquires it and
+        // records a new live row. The dead row stays as history
+        // (rows are append-only) — `ps` shows both, which is the
+        // documented shape, and the mark must hit only the live one.
+        let first = record("hello", BAND_REUSE, true);
+        mark_exited(BAND_REUSE, None); // no record -> plain exited/0
+        assert_eq!(row_of(first).state, sc::SPAWN_STATE_EXITED);
+        assert_eq!(row_of(first).exit_status, 0);
+
+        let second = record("bye", BAND_REUSE, true);
+        assert!(second > first, "pids are monotonic across band reuse");
+        assert_eq!(
+            row_of(first).state,
+            sc::SPAWN_STATE_EXITED,
+            "reuse must not revive or rewrite the history row"
+        );
+        assert_eq!(row_of(second).state, sc::SPAWN_STATE_LIVE);
+
+        // KILL: TCB_DELETE's kernel record is class KILLED with the
+        // delete reason; the door's mark_killed publishes the class.
+        let reason = crate::syscall_abi::EXIT_REASON_TCB_DELETE;
+        mark_killed(BAND_REUSE, Some((EXIT_CLASS_KILLED << 32) | reason));
+        let killed = row_of(second);
+        assert_eq!(killed.state, sc::SPAWN_STATE_KILLED);
+        assert_eq!(killed.exit_status, reason);
+        assert_eq!(
+            row_word(find_pid(second).unwrap(), 1),
+            sc::SPAWN_STATE_KILLED | (reason << 32)
+        );
+        // A kill on a reaped band is inert (the sweep already marked
+        // it) — the row keeps the first-terminal class.
+        assert_eq!(row_of(first).state, sc::SPAWN_STATE_EXITED);
+
+        // ── leg 3: the fault class and the seed-row gate ─────────
+        //
+        // A parked-FAULTED band the priority probe cannot see is
+        // reaped through the same mark, publishing the fault class.
+        let faulted = record("fetch", BAND_SEED, true);
+        mark_exited(BAND_SEED, Some((EXIT_CLASS_FAULTED << 32) | 2));
+        assert_eq!(row_of(faulted).state, sc::SPAWN_STATE_FAULTED);
+        assert_eq!(row_of(faulted).exit_status, 2);
+
+        // F-PMINT-2: a pack-seed row (spawned = false) whose anchor
+        // numerically coincides with a pool band must NEVER take that
+        // band's mark — KILL/reap resolve pool bands only.
+        let seed = record("registry", BAND_SEED, false);
+        assert!(!row_of(seed).spawned);
+        mark_exited(BAND_SEED, Some((EXIT_CLASS_EXITED << 32) | 1));
+        mark_killed(BAND_SEED, Some((EXIT_CLASS_KILLED << 32) | reason));
+        assert_eq!(
+            row_of(seed).state,
+            sc::SPAWN_STATE_LIVE,
+            "a seed row's init-root anchor must not resolve through band_index_of"
+        );
+        assert_eq!(row_of(seed).exit_status, 0);
+    }
+}

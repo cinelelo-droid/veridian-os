@@ -440,6 +440,15 @@ fn reply_recv(ep: u64, reply_word0: u64, recv_out_ptr: u64, timeout_us: u64) -> 
 }
 
 /// CALL(ep, word0, timeout_us) — register-only request/reply.
+///
+/// RDI/RSI are CLOBBERS, not inputs: the reply delivery may overwrite
+/// both, and an `in(...)` declaration lets LLVM cache the stale caller
+/// value across the syscall — the class aeb16f170 closed on
+/// `libveridian::syscalls::ipc_call` and 3ccab05b9 closed on the rest of
+/// the active manifest inventory. This evidence component is outside
+/// the manifest, so it kept the input-only shape; declared here for the
+/// same reason as every other SYS_CALL wrapper (the reply carries no
+/// identity in either register, so `=> _`).
 #[inline(always)]
 fn call_ep(ep: u64, word0: u64, timeout_us: u64) -> u64 {
     let ret: u64;
@@ -447,8 +456,8 @@ fn call_ep(ep: u64, word0: u64, timeout_us: u64) -> u64 {
         asm!(
             "syscall",
             inlateout("rax") SYS_CALL => ret,
-            in("rdi") ep,
-            in("rsi") word0,
+            inout("rdi") ep => _,
+            inout("rsi") word0 => _,
             inout("rdx") 0u64 => _,
             inout("r10") 0u64 => _,
             inout("r8") 0u64 => _,
