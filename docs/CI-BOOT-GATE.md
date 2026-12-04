@@ -135,6 +135,53 @@ three — none of them need a workaround in your branch:
   early boot bytes are lost; a `-serial file:` design could not inject probes
   at all.
 
+### Boot a pinned snapshot, never a moving worktree
+
+Every harness defect this project has paid for came from booting a tree that was
+being edited underneath the gate. Pin the commit first; `git archive` produces a
+tree with no `.git`, so nothing can move while QEMU runs:
+
+```bash
+SNAP="/c/.../veridian-wt/n9-ci/target/snapshots/$(git -C /c/.../n9-ci rev-parse HEAD)"
+mkdir -p "$SNAP" && git -C /c/.../n9-ci archive HEAD | tar -x -C "$SNAP"
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/ci-boot-smoke.ps1 `
+  -RepoRoot "target/snapshots/<sha>" -Mode Boot -TimeoutSec 1200 -SilenceTimeoutSec 180
+```
+
+**Trap: a snapshot nested inside a worktree doubles the kernel linker script.**
+cargo merges the `.cargo/config.toml` of *every ancestor directory* and
+**concatenates** `rustflags` arrays instead of overriding them. Under
+`<worktree>/target/snapshots/<sha>` cargo therefore sees the snapshot's config
+*and* the enclosing worktree's identical config, so the kernel links with
+`-Tkernel/linker.ld` twice; rust-lld runs `SECTIONS` twice and lays
+`.text`/`.rodata`/`.data` all down at `0x200000`:
+
+```
+rust-lld: error: section .rodata load address range overlaps with .data
+  >>> .rodata range is [0x200000, 0x21CDE7]
+  >>> .data  range is [0x200000, 0xA3C2E7]
+```
+
+That is `HARNESS-FAIL` 3 at BUILD and it reads like a kernel-source regression
+when it is not. See it without building anything:
+
+```bash
+cd <snapshot> && cargo -Z unstable-options config get target.x86_64-unknown-none.rustflags
+# -> [..., "-C", "link-arg=-Tkernel/linker.ld", ..., "-C", "link-arg=-Tkernel/linker.ld", ...]   # twice
+```
+
+`014181681` fixed the gate rather than the snapshot layout: `Invoke-Cargo`
+derives `RUSTFLAGS` from the target tree's own config, with every `-T<script>`
+rewritten to an absolute path inside that tree, so the flags are single-copy
+and a snapshot never links with the worktree's `linker.ld`. Note what does
+*not* work: setting `RUSTFLAGS=''`. PowerShell 5.1 turns `$null` into `''`, and
+a present-but-empty `RUSTFLAGS` makes cargo ignore config rustflags entirely —
+so the kernel links with the default layout and fails the same way, for a
+different reason.
+
 ### If your change straddles the UART claim
 
 The gate detects `[uart] claimed by` on the wire and switches to the console
@@ -631,31 +678,52 @@ transport_selfcheck=True
 verdict_class=GUEST-SILENT
 ```
 
-## SEC-02 signature check (opt-in, provisional shape)
+## SEC-02 signature check (on by default)
 
-`-RequireSec02Signature` asserts that a `declared-window` check-mark line exists
-and that the **[SYSCALL] SYS_RETYPE line immediately preceding it** contains
-`refusal-gate F-L7-SEC02-1`.
-
-It is **off by default** and stays off until a real classifying boot from Lane 8
-emits those lines. The detector was written against the observed requirement
-shape, and its fixtures are labelled provisional: the exact field ordering is
-Lane 8's to land, and this gate should follow the wire, not dictate it.
-
-What is not provisional is that its **state is always reported**, so an
-artifact can never imply the signature was checked when it was not:
+Lane 8 booted the integration tip and produced the classified wire this check
+describes, so it is no longer provisional and it is no longer opt-in:
 
 ```
-  [OK  ] P5 SEC-02 signature            1/1  line 27
-  [FAIL] P5 SEC-02 signature            0/1  <- nearest preceding SYS_RETYPE (line 26) lacks 'refusal-gate F-L7-SEC02-1'
-  [SKIP] P5 SEC-02 signature            not asserted (pass -RequireSec02Signature); observed on this wire: absent (...)
+  1399 [CAP] SEC-02: declared reserved page 0x9f000 is not eligible -- re-anchoring the carve to the eligible page
+  1400 [CAP] refusal-gate F-L7-SEC02-1 armed window=0x800000 len=0x8000
+  1401 [CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x800000
+  2173 [SYSCALL] SYS_RETYPE: refusal-gate F-L7-SEC02-1: unowned IoMem retype over a declared device window refused
+  2174 [init] ✓ declared-device retype refused without ownership
 ```
 
-Order, not presence: a token on a `SYS_RETYPE` that appears *after* the
-declared-window marker does not satisfy the check (self-test case
-`sec02-wrong-order`). The log is decoded Latin-1, so a UTF-8 `✓` arrives as
-three characters; both spellings are accepted rather than assuming which one
-Lane 8 writes.
+P5 asserts **two** things about that shape, and order counts as much as
+presence:
+
+1. some line carries `refusal-gate F-L7-SEC02-1` **and** the token `armed`
+   (the refusal gate was armed at all), and
+2. a `[SYSCALL] SYS_RETYPE` line carrying the token appears **immediately
+   before** a check-mark verdict line — i.e. the refusal is what the ✓ is
+   reporting, not an unrelated retype that happened nearby.
+
+Turned off with `-SkipSec02Signature`, or programmatically with
+`-RequireSec02Signature $false`. The switch exists because `powershell -File`
+cannot bind `:$false` to a `[bool]` parameter, which is how every lane invokes
+the gate.
+
+Its **state is always reported**, so an artifact can never imply the signature
+was checked when it was not:
+
+```
+  [OK  ] P5 SEC-02 signature            1/1  line 2173 -> line 2174
+  [FAIL] P5 SEC-02 signature            0/1  <- nearest preceding SYS_RETYPE (line 2172) lacks 'refusal-gate F-L7-SEC02-1'
+  [SKIP] P5 SEC-02 signature            not asserted (-SkipSec02Signature); observed on this wire: present (armed line 1400, refusal line 2173)
+```
+
+The detector was written against Lane 8's **reported** lines, not against a
+local boot of this tree: this branch predates the change, so a real capture here
+reports `absent` and P5 fails. That is the honest reading — the gate is
+asserting a signature this tree does not emit. Fixtures
+(`tools/testdata/ci-boot-smoke/`) carry the verbatim lines so the detector is
+exercised offline.
+
+The log is decoded Latin-1, so a UTF-8 `✓` arrives as three characters
+(`E2 9C 93`); both spellings are accepted rather than assuming which one Lane 8
+writes.
 
 ## Image reproducibility
 
