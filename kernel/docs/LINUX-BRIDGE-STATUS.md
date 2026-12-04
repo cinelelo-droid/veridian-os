@@ -155,7 +155,12 @@ direction.
   exit 1 PASS (DIVERGENT cases=49 excluded=0 findings=4)`. The assist pair is a
   NEGATIVE control (`pairs-negative.txt`), never a parity claim; its diff is a
   superset (three `Mutation::StickyPull` legs + the pre-existing
-  `tool-tag-grammar` drift, see `conformance/parity/README.md`).
+  `tool-tag-grammar` drift, see `conformance/parity/README.md`). The positive
+  `assist` pair is blocked at the suite's provider interface — 49 synthetic
+  sender tids vs a domain's two real ones (`eviction-lru` needs five):
+  `kernel/docs/L5-ASSIST-TCG-LEG-BLOCKER.md` (door reachability is *not* the
+  blocker: the assistant spec is claims-free with a service door, the client
+  carrier mints registry@96 / client-EP@99, and `assist_conf` is `no_std`).
 - **INV-SYM, observed through the gate**: `tools/check-inv-sym-parity.sh`
   -> `IDENTICAL cases=28 excluded=0`, `PASS: INV-SYM parity identical`,
   exit 0. The gate's other two exits were exercised on copies of the

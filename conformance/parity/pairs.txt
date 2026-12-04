@@ -22,6 +22,11 @@
 #
 # When the ASSIST client leg exists, its line is:
 #   assist conformance/assist/expected/model.txt conformance/assist/expected/assistant-tcg.txt
+# That leg is BLOCKED at the suite's provider interface, not at the door: the
+# cases present arbitrary sender tids (`AssistLink::call(tid, …)`, 49 distinct
+# literals, `eviction-lru` needs five owners) while a domain can present at
+# most two (its thread + DOMAIN_SERVICE_PROVIDER_TCB_SLOT@98). Exact evidence,
+# citations and the three unblocks: kernel/docs/L5-ASSIST-TCG-LEG-BLOCKER.md.
 #
 # See kernel/docs/DEFERRAL-LDD-NATIVE-ALPHA-DEPENDENCY.md §5 and the parity
 # README's "Adding a function" section.

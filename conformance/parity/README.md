@@ -96,9 +96,13 @@ Two guards keep the list honest:
 Ring-3 provider under TCG). `assist` has a first-class suite but only one
 provider (`ASSIST-CONF v2 provider=model`); its second provider is the
 `assistant` domain, which has no host-runnable link — a table for it needs a
-TCG client leg of the kind `conformance/blk-tcg-client` provides, and no such
-client exists yet. Until it does, an `assist` line in `pairs.txt` would compare
-a table with itself, and the checker now refuses exactly that.
+TCG client leg of the kind `conformance/blk-tcg-client` provides. That leg is
+now scoped and BLOCKED at the suite's provider interface: `AssistLink::call`
+takes an arbitrary `tid`, the suite uses 49 distinct ones (`eviction-lru` needs
+five owners), and a domain can present at most two real sender tids. Until the
+suite is re-shaped to owner slots, an `assist` line in `pairs.txt` would compare
+a table with itself — the checker refuses exactly that. Evidence and the three
+unblocks: `kernel/docs/L5-ASSIST-TCG-LEG-BLOCKER.md`.
 
 **Known red, not this crate's:** `conformance/assist`'s own
 `model_matches_pinned_table` fails on a clean tree — the pinned
