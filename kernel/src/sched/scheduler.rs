@@ -2606,6 +2606,36 @@ mod sclk {
     use core::sync::atomic::{AtomicU64, Ordering};
 
     pub static FAILS: AtomicU64 = AtomicU64::new(0);
+    /// Every `set_oneshot` arm made by `schedule_next_timer`, tagged with the
+    /// branch that produced the delay. Comparing ARMS with TICKS says whether
+    /// the LAPIC deliveries or the arms are what runs out first.
+    pub static ARMS: AtomicU64 = AtomicU64::new(0);
+    pub static ARMS_BUDGET: AtomicU64 = AtomicU64::new(0);
+    pub static ARMS_HEAD: AtomicU64 = AtomicU64::new(0);
+    pub static ARMS_READY: AtomicU64 = AtomicU64::new(0);
+    pub static ARMS_HEARTBEAT: AtomicU64 = AtomicU64::new(0);
+    pub static FALLBACKS: AtomicU64 = AtomicU64::new(0);
+    pub static LAST_DELAY: AtomicU64 = AtomicU64::new(0);
+    /// 0=budget 1=head 2=ready 3=heartbeat 4=fallback
+    pub static LAST_SRC: AtomicU64 = AtomicU64::new(0);
+
+    pub fn note_arm(delay: u64, src: u64) {
+        ARMS.fetch_add(1, Ordering::Relaxed);
+        match src {
+            0 => ARMS_BUDGET.fetch_add(1, Ordering::Relaxed),
+            1 => ARMS_HEAD.fetch_add(1, Ordering::Relaxed),
+            2 => ARMS_READY.fetch_add(1, Ordering::Relaxed),
+            _ => ARMS_HEARTBEAT.fetch_add(1, Ordering::Relaxed),
+        };
+        LAST_DELAY.store(delay, Ordering::Relaxed);
+        LAST_SRC.store(src, Ordering::Relaxed);
+    }
+
+    pub fn note_fallback() {
+        FALLBACKS.fetch_add(1, Ordering::Relaxed);
+        LAST_DELAY.store(10, Ordering::Relaxed);
+        LAST_SRC.store(4, Ordering::Relaxed);
+    }
     pub static ARMED: AtomicU64 = AtomicU64::new(0);
     pub static FIRED: AtomicU64 = AtomicU64::new(0);
     pub static EMITTED: AtomicU64 = AtomicU64::new(0);
@@ -2657,7 +2687,7 @@ mod sclk {
     ) {
         EMITTED.fetch_add(1, Ordering::Relaxed);
         crate::serial_println!(
-            "[SCLK] tick={} cpu={} lock={} local={} elapsed={} timers={} next={} pending={} oneshot={} armed={} fired={} fails={} tsc_hz={}",
+            "[SCLK] tick={} cpu={} lock={} local={} elapsed={} timers={} next={} pending={} oneshot={} armed={} fired={} fails={} tsc_hz={} arms={} arm_budget={} arm_head={} arm_ready={} arm_hb={} fallbacks={} last_delay={} last_src={}",
             tick,
             cpu,
             lock,
@@ -2670,7 +2700,15 @@ mod sclk {
             ARMED.load(Ordering::Relaxed),
             FIRED.load(Ordering::Relaxed),
             FAILS.load(Ordering::Relaxed),
-            super::sched_tsc_hz()
+            super::sched_tsc_hz(),
+            ARMS.load(Ordering::Relaxed),
+            ARMS_BUDGET.load(Ordering::Relaxed),
+            ARMS_HEAD.load(Ordering::Relaxed),
+            ARMS_READY.load(Ordering::Relaxed),
+            ARMS_HEARTBEAT.load(Ordering::Relaxed),
+            FALLBACKS.load(Ordering::Relaxed),
+            LAST_DELAY.load(Ordering::Relaxed),
+            LAST_SRC.load(Ordering::Relaxed)
         );
     }
 }
@@ -2922,6 +2960,8 @@ pub fn timer_tick(_tick: u64) {
         if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
             schedule_next_timer(&mut q);
         } else {
+            #[cfg(feature = "sched-clock-probe")]
+            sclk::note_fallback();
             use crate::arch::Timer;
             crate::arch::TimerImpl::set_oneshot(10);
         }
@@ -2969,6 +3009,8 @@ pub fn schedule_next_timer(q: &mut CoreQueue) {
         }
     }
 
+    #[cfg(feature = "sched-clock-probe")]
+    let mut arm_src: u64 = 0; // 0=budget 1=head 2=ready 3=heartbeat
     // Check timer queue
     if let Some(evt) = q.timer_queue.peek() {
         let evt_delay = if evt.deadline > q.local_ticks {
@@ -2979,6 +3021,10 @@ pub fn schedule_next_timer(q: &mut CoreQueue) {
 
         if delay == 0 || evt_delay < delay {
             delay = evt_delay;
+            #[cfg(feature = "sched-clock-probe")]
+            {
+                arm_src = 1;
+            }
         }
     }
 
@@ -2986,6 +3032,10 @@ pub fn schedule_next_timer(q: &mut CoreQueue) {
     // an immediate tick to preempt the idle thread and run them.
     if delay == 0 && q.ready_count > 0 {
         delay = 1; // Fire ASAP (1 microsecond)
+        #[cfg(feature = "sched-clock-probe")]
+        {
+            arm_src = 2;
+        }
     }
 
     // IPC-FASE5: a fully-idle BSP never masks the LAPIC — the published
@@ -2994,9 +3044,15 @@ pub fn schedule_next_timer(q: &mut CoreQueue) {
     // armed ABI deadlines unbounded. The heartbeat bounds the lag.
     if delay == 0 && crate::mm::tlb::current_cpu_index() == 0 {
         delay = timer_rearm::IDLE_CLOCK_HEARTBEAT_US;
+        #[cfg(feature = "sched-clock-probe")]
+        {
+            arm_src = 3;
+        }
     }
 
     q.last_programmed_delay = delay;
+    #[cfg(feature = "sched-clock-probe")]
+    sclk::note_arm(delay, arm_src);
     crate::arch::TimerImpl::set_oneshot(delay);
 }
 

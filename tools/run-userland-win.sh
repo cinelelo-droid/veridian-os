@@ -26,6 +26,8 @@
 #                         run writes <log-base>.runN.log plus sidecars.
 #   --timeout SECONDS     Per-run wall-clock ceiling (default: 240)
 #   --boot-wait SECONDS   Keep draining after the ceiling marker (default: 0)
+#   --stall-window SEC    Stop a run after N s with no serial byte (0 = wait
+#                         out --timeout; default 30)
 #   --commands "a;b"      Inject lines after successive `veridian> ` prompts
 #   --out DIR             Image root (default: target/win-image)
 #   --no-assistant        Build/boot the profile without the optional
@@ -44,6 +46,7 @@ log_base=""
 repeats=1
 timeout_s=240
 boot_wait=0
+stall_window=30
 commands=""
 out_dir="target/win-image"
 no_assistant=0
@@ -61,6 +64,7 @@ while [[ $# -gt 0 ]]; do
         --repeats) repeats="${2:?}"; shift 2 ;;
         --timeout) timeout_s="${2:?}"; shift 2 ;;
         --boot-wait) boot_wait="${2:?}"; shift 2 ;;
+        --stall-window) stall_window="${2:?}"; shift 2 ;;
         --commands) commands="${2:?}"; shift 2 ;;
         --out) out_dir="${2:?}"; shift 2 ;;
         --no-assistant) no_assistant=1; shift ;;
@@ -86,7 +90,7 @@ build_args=(--out "$out_dir")
 echo "== VeridianOS Windows boot: build =="
 bash tools/build-image-win.sh "${build_args[@]}"
 
-boot_args=(--image-root "$out_dir" --timeout "$timeout_s" --memory "$memory" --boot-wait "$boot_wait")
+boot_args=(--image-root "$out_dir" --timeout "$timeout_s" --memory "$memory" --boot-wait "$boot_wait" --stall-window "$stall_window")
 [[ "$no_assistant" -eq 1 ]] && boot_args+=(--no-assistant)
 if [[ -n "$commands" ]]; then
     IFS=';' read -r -a cmds <<< "$commands"

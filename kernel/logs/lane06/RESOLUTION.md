@@ -177,3 +177,53 @@ veridian>
   missing in every run, successful or not, so the assistant member never
   publishes that marker (its staging leg prints under other tags). The table
   keeps the row for honesty; it is not a ceiling signal.
+
+---
+
+## 5. Round-3: 5× distribution, and which arm loses the tick
+
+### 5.1 Distribution (see `MATRIX.md`)
+
+Run9's code, five further runs, no retries and no discards: **5/5 S16**, four
+prompts each, `IPC_TIMEOUT_ARMED=2 / FIRED=0` in every run, wall clock
+41.6 / 83.4 / 113.9 / 61.5 / 281.5 s. With run9 that is **6/6** on the v2 fix
+against **0/6** on the pre-fix binary with the same feature set and runner.
+
+### 5.2 Which arm precedes the lost tick
+
+The review asks whether the 1 ms idle heartbeat or the 10 µs contended-queue
+fallback is what loses the tick. Three facts answer it:
+
+1. **The fallback did not exist in the pre-fix build at all.** It is introduced
+   by F-L6-CLOCK (`set_oneshot(10)` in the tick's else-branch). The pre-fix
+   misses (runs 1–6) therefore cannot be a fallback loss.
+2. **In the v1 miss the last committed arm is the heartbeat, not the
+   fallback.** `last_oneshot_us(cpu)` is what `[SCLK] … oneshot=` reports, and
+   `run8-raw.log` (v1, S14) ends on
+   `tick=249 cpu=0 lock=ok local=248001 … pending=1 oneshot=1000 armed=4
+   fired=0 fails=0`. A fallback arm would have recorded 10. `run7-fixed.log`
+   (v1, S16) ends the same way with `oneshot=1000` at `tick=307`. So the tick
+   that never arrives is the one-armed-at-1000 µs, i.e. the **1 ms idle
+   heartbeat** — and in v1 the arm happened *after* `execute_switch`, in a
+   frame that the switch does not return through, which is exactly why the arm
+   was recorded but never executed.
+3. **After the fix there is no failing run left to characterise.** The
+   probe-free v2 build is 6/6, and the review's phrasing ("run9's probe-free
+   fix") makes the point itself: a probe-free build has no `[SCLK]` tail. The
+   v1 miss is the only failing `[SCLK]` tail that exists, and it says heartbeat.
+
+What is *not* separable with the evidence in hand: whether the 1 ms arm was
+lost at the LAPIC (delivery) or at dispatch. That needs `arms` vs `ticks` on a
+failing run; the arm-source counters added to `sched-clock-probe`
+(`arms=`, `arm_budget=`, `arm_head=`, `arm_ready=`, `arm_hb=`, `fallbacks=`,
+`last_delay=`, `last_src=`) are the instrument for it, and on the fixed build
+there is no miss to feed them.
+
+### 5.3 The IPC_TIMEOUT lapse: off the critical path, plainly
+
+`ARMED=2 / FIRED=0` in all six v2 runs and in run9. The boot reaches the prompt,
+runs `help`, `ls`, `cat hello.txt` and returns to the prompt without a single
+reply-deadline lapse. The lapse machinery is real (and worth its own tests) but
+this boot never needs it: **it is off the critical path, and lane 6 stops
+spending capacity on it.**
+
