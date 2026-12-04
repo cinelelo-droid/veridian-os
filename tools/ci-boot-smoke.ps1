@@ -109,7 +109,14 @@ param(
     # LANE 8 addition: point the gate at another worktree (the integration
     # tree under verification) without copying anything into it. Empty
     # keeps Lane 9's behaviour (parent of this script's directory).
-    [string]$ProjectRoot = ''
+    [string]$ProjectRoot = '',
+
+    # LANE 8 addition: prove what was booted before any marker claim is made.
+    # Every string must appear in the STAGED kernel image exactly as written;
+    # otherwise the gate HARNESS-FAILs before QEMU starts. A boot that cannot
+    # prove which kernel it booted is not evidence -- this is what caught the
+    # cross-tree build that produced the false SEC-02 "minted a cap" reading.
+    [string[]]$RequireKernelToken = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -758,6 +765,22 @@ function Invoke-Cargo([string[]]$cargoArgs, [string]$rustFlags, [string]$buildLo
 }
 
 function Invoke-Build($members, [string]$buildLog) {
+    # LANE 8 fix: cargo resolves the workspace -- and the .cargo/config.toml
+    # that carries the kernel linker script -- from the PROCESS CWD. The
+    # Push-Location above is scoped to the git stamp only, so without this
+    # wrapper a gate launched from any other directory builds THAT tree while
+    # staging reads $ProjectRoot/target. The result is a mixed image whose
+    # provenance nobody can state, which is exactly how the SEC-02 fail-open
+    # was first "observed" in a kernel that did not contain the fix.
+    Push-Location $ProjectRoot
+    try {
+        return Invoke-BuildInRoot $members $buildLog
+    } finally {
+        Pop-Location
+    }
+}
+
+function Invoke-BuildInRoot($members, [string]$buildLog) {
     Say 'building bootloader (uefi) + kernel + init + manifest members (release)'
     Invoke-Cargo @('build', '--release', '-p', 'veridian-bootloader', '--target', 'x86_64-unknown-uefi') '' $buildLog
     Invoke-Cargo @('build', '--release', '-p', 'veridian-kernel', '--target', 'x86_64-unknown-none', '--features', $KernelFeatures) '' $buildLog
@@ -789,6 +812,30 @@ function Invoke-Build($members, [string]$buildLog) {
 
 function Get-FileSha256([string]$p) {
     return (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
+# LANE 8 addition: count an image-version token inside a binary image.
+# Read as bytes and mapped 1:1 through Latin-1 (28591) so the search is
+# byte-exact -- a UTF-8 round trip would mangle arbitrary load sections.
+function Get-ImageTokenCount([string]$path, [string]$token) {
+    if (-not (Test-Path -LiteralPath $path)) { return -1 }
+    $bytes = [System.IO.File]::ReadAllBytes($path)
+    $text = [System.Text.Encoding]::GetEncoding(28591).GetString($bytes)
+    return ([regex]::Matches($text, [regex]::Escape($token))).Count
+}
+
+# LANE 8 addition: refuse to boot a kernel that cannot prove its identity.
+function Assert-KernelToken($img, [string[]]$tokens) {
+    if (-not $tokens -or $tokens.Count -eq 0) { return }
+    $kb = Join-Path $img.Esp 'EFI/veridian/kernel.bin'
+    foreach ($t in $tokens) {
+        $n = Get-ImageTokenCount $kb $t
+        Add-Content -LiteralPath $Script:Sidecar -Value ("required_kernel_token[{0}]={1}" -f $t, $n)
+        Say ("kernel token '{0}': {1} occurrence(s)" -f $t, $n)
+        if ($n -lt 1) {
+            Exit-Harness ("booted kernel does not carry the required token '{0}' ({1} occurrence(s) in {2}) -- the image cannot be attributed to the tree under test; refusing to boot it" -f $t, $n, $kb)
+        }
+    }
 }
 
 <#
@@ -1171,6 +1218,9 @@ function Invoke-Main {
     }
 
     $img = Stage-Image (Join-Path $runDir 'image') $members $objcopy $python
+    # LANE 8: attribute the image BEFORE it is booted and before any marker
+    # claim is evaluated.
+    Assert-KernelToken $img $RequireKernelToken
     Write-Inventory $img 'image'
     Add-Content -LiteralPath $Script:Sidecar -Value "image_combined_sha256=$($img.Combined)"
     foreach ($k in ($img.Inventory.Keys | Sort-Object)) {
