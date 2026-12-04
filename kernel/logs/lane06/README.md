@@ -6,6 +6,18 @@ platform defect or pin the boot stage where it stops.
 
 State legend used below: IMPLEMENTED / BUILT / BOOTED / OBSERVED-AT-RUNTIME.
 
+> **Round-2 correction (see `RESOLUTION.md`).** The S14/S15 ceiling reported
+> below was reproduced four times on the *round-1 binary* but it is not a
+> harness- or feature-set-level boundary: an identically featured build reached
+> the prompt (`run7-fixed.log`, S16 + `help`/`ls`/`cat hello.txt`) once the
+> scheduler-clock re-arm defect F-L6-CLOCK was fixed, and the round-1 markers
+> that were missing (`[VFS] serving`, `[SPAWN] registered as pm`,
+> `[SHELL] prompt up`) are emitted in that build with `uart-claim-mirror` still
+> off. `RESOLUTION.md` carries the feature/image matrix, the `[SCLK]`
+> instrumentation and the kick-gating correction.
+
+
+
 ---
 
 ## 1. Verified current state (what works now, and what does not)
@@ -297,3 +309,7 @@ defect.
 | `probe-int.log` (+ `.stages.txt`, `.qmp.txt`) | probe run with QEMU `-d int` tracing |
 | `probe-int-summary.txt` | vector histogram + last interrupt context (the 634 KB raw trace stays in `target/l6-test/qemu-int.log`) |
 | `build.log` | build transcript, salient lines (full log: `target/lane06-build.log`) |
+| `RESOLUTION.md` | round 2: feature/image matrix, `[SCLK]` instrumentation, F-L6-CLOCK |
+| `run5-probe.log`, `run6-clock.log` (+ `.cmd.txt`, `.qmp.txt`, `.stages.txt`) | instrumented pre-fix boots (clock freeze) |
+| `run7-fixed.log` / `run8-raw.log` (+ sidecars) | the two fix-v1 builds: S16 with commands / S14 |
+| `run9-clean.log` (+ sidecars) | clean build (no probe), F-L6-CLOCK v2 |
