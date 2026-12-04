@@ -73,7 +73,19 @@ def run_interactive(args, conn, proc, qlog, funcs, note):
         is_tty = sys.stdin.isatty()
     except Exception:
         pass
+    # ── input path selection ────────────────────────────────────────────
+    # F-L1-RAWINPUT-1: character-at-a-time input, guest-side echo.
+    #   termios-raw     POSIX/MSYS tty: tty.setraw + os.read(0, 1)
+    #   msvcrt-raw      Windows console: msvcrt.getwch() (the only reader
+    #                   that sees console input when fd 0 is redirected --
+    #                   measured on this host: os.read(0, 1) received
+    #                   nothing while getwch() received every keystroke)
+    #   line-buffered   stdin is a pipe: bytes arrive as the pipe delivers
+    #   operator-socket --operator-port: the socket is the input handle
+    # The guest's own line discipline owns echo, backspace and editing in
+    # every case; this tool only moves bytes.
     saved_tty = None
+    input_path = "line-buffered"
     if is_tty:
         try:
             import termios
@@ -81,22 +93,46 @@ def run_interactive(args, conn, proc, qlog, funcs, note):
 
             saved_tty = termios.tcgetattr(sys.stdin.fileno())
             tty.setraw(sys.stdin.fileno())
-            funcs_note("stdin is a tty: raw mode (Ctrl-] detaches)")
-        except Exception as exc:  # pragma: no cover - platform dependent
-            funcs_note(f"raw mode unavailable ({exc!r}); line-buffered stdin")
-    else:
-        funcs_note("stdin is not a tty: bytes forwarded as an operator pipe")
+            input_path = "termios-raw"
+        except Exception:  # pragma: no cover - platform dependent
+            try:
+                import msvcrt  # noqa: F401
+
+                input_path = "msvcrt-raw"
+            except Exception:
+                input_path = "line-buffered"
+    if args.operator_port:
+        funcs_note(f"operator channel also available on 127.0.0.1:{args.operator_port}")
+    funcs_note(f"input path: {input_path}")
 
     q = queue.Queue()
     eof = threading.Event()
 
+    def read_unit():
+        """One input unit, or b'' at EOF. Raw paths yield one character."""
+        if input_path == "msvcrt-raw":
+            import msvcrt
+
+            ch = msvcrt.getwch()
+            if ch in ("\x00", "\xe0"):  # extended key: swallow its scan code
+                msvcrt.getwch()
+                return b""
+            return ch.encode("latin-1", "ignore")
+        return os.read(sys.stdin.fileno(), 1)
+
     def reader():
         while not eof.is_set():
             try:
-                b = stdin_bytes.read(1)
+                b = read_unit()
+            except KeyboardInterrupt:  # Ctrl-C in a Windows console
+                eof.set()
+                q.put(None)
+                break
             except Exception:
                 break
             if not b:
+                if input_path == "msvcrt-raw":
+                    continue  # swallowed extended-key code, not EOF
                 eof.set()
                 q.put(None)
                 break
@@ -160,6 +196,7 @@ def run_interactive(args, conn, proc, qlog, funcs, note):
                             pass
                         op_conn = None
             # host -> guest (stdin)
+            burst = bytearray()
             while True:
                 try:
                     b = q.get_nowait()
@@ -178,9 +215,15 @@ def run_interactive(args, conn, proc, qlog, funcs, note):
                     funcs_note("Ctrl-] -- detaching")
                     return 0
                 conn.sendall(b)
+                burst += b
                 if funcs:
                     funcs.write(repr(b) + "\n")
                     funcs.flush()
+            if burst:
+                # One timestamped line per input burst: a pause mid-line is
+                # then two bursts at different times -- exactly the
+                # raw-vs-line-buffered difference this lane must show.
+                funcs_note(f"stdin burst ({len(burst)}B): {bytes(burst)!r}")
             # guest -> host
             try:
                 chunk = conn.recv(65536)
@@ -272,7 +315,7 @@ def main():
     funcs = open(args.funcs_log, "w", encoding="utf-8") if args.funcs_log else None
 
     def note(msg):
-        line = f"[drive] {msg}"
+        line = f"[drive {time.strftime('%H:%M:%S')}] {msg}"
         print(line, flush=True)
         if funcs:
             funcs.write(line + "\n")

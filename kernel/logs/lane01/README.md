@@ -81,7 +81,9 @@ the pre-claim spine — see the logs.
 | `lane01-run4-serial.log` | after F-L1-BUSY-1 landed (same no-kick scenario as run1): **1** marker, 160,345 bytes, full session (help/ls/cat/ps/quit) |
 | `lane01-run5-serial.log` | canonical session: kick-gated LF, 162,602 bytes, 7 prompts, help/ls/cat/ps/tmpfs write+read/quit, `[SHELL] parked` — **before** F-L1-RXTRACE-1 |
 | `lane01-run6-serial.log` | same command list after F-L1-RXTRACE-1: 159,622 bytes, 7 prompts, `[CONSOLE] rx byte=` **0** (was 68), `rx drained n=` kept |
-| `lane01-run10-serial.log` | **operator-typed session** over the attach tool's operator socket: help / ls / a name chosen at typing time / cat / ps / quit, 159,692 bytes, `rx byte=` 0, driver exit 0 on the operator's detach |
+| `lane01-run10-serial.log` | **operator-typed session** over the attach tool's operator socket (`input path` predates the raw path): help / ls / a name chosen at typing time / cat / ps / quit, 159,692 bytes, driver exit 0 on the operator's detach |
+| `lane01-run11-serial.log` | first **raw-input** session (`input path: msvcrt-raw`): `pz`+DEL+`s` → `ps`; `ec`, a pause, then `ho l1-<epoch> …`; cat/quit; 154,742 bytes — this run predates per-burst timestamps, run12 is the timestamped twin |
+| `lane01-run12-serial.log` | the same raw-input proof with **timestamped bursts** in the driver log (`stdin burst` lines): edit mid-line, 23 s pause, completion; 155,293 bytes |
 | `*.driver.txt` | driver transcript (prompt counts, bytes, commands sent, stop marker) |
 | `*.qemu-side.txt` | QEMU's own stdout/stderr for the run |
 
@@ -147,12 +149,13 @@ guest's own line discipline echoes each byte and the shell answers.
 **Claim boundary — read exactly:** the session in
 `lane01-run10-serial.log` was typed by an **operator over a local TCP
 socket**, one line at a time, with the argument chosen at typing time —
-it was **not** typed by a human at a physical keyboard. The harness that
-ran it cannot feed a background process's stdin (`process.write` reaches
-the pty, not the child), so the operator channel is a socket; and this
-host's Windows Python has no `termios`, so raw tty mode is unavailable
-here. Nothing in QEMU distinguishes operator bytes from keyboard bytes,
-but the claim is not upgraded.
+it was **not** typed by a human at a physical keyboard. That run predates
+F-L1-RAWINPUT-1: the operator channel was a socket because this harness
+cannot feed a background process's fd 0 (`process.write` reaches the pty,
+not the child), and raw tty mode was not yet implemented. Run10's input
+path was `operator-socket`; run11/run12 are the raw-input pair (below).
+Nothing in QEMU distinguishes operator bytes from keyboard bytes, but the
+claim is not upgraded.
 
 Commands typed (from `lane01-run10-serial.driver.txt`, verbatim):
 
@@ -230,13 +233,81 @@ shell: console epoch released, parking (not a shutdown)
 ```
 
 
+## F-L1-RAWINPUT-1 — raw (character-at-a-time) input on Windows
+
+`--interactive` now selects an input path and logs it:
+
+| path | when | reader |
+|---|---|---|
+| `termios-raw` | POSIX/MSYS tty | `tty.setraw` + `os.read(0, 1)` |
+| `msvcrt-raw` | Windows console (no `termios`) | `msvcrt.getwch()` per character |
+| `line-buffered` | stdin is a pipe | `os.read(0, 1)` on the pipe |
+| `operator-socket` | `--operator-port` | TCP operator connection |
+
+Why `msvcrt`: on this host `os.read(0, 1)` on the child's fd 0 received
+**nothing** from injected keystrokes while `msvcrt.getwch()` (CONIN$)
+received every one — measured with a two-line probe before the change.
+Backspace and line editing stay the guest's call: the tool forwards the
+byte, `rx_echo` echoes it, and the shell's line discipline erases
+(`shell/src/main.rs:383` accepts both `0x08` and `0x7f`). The Windows
+console delivers DEL for the injected backspace byte, which is why the
+transcript shows `^H ^H` for a `0x7f` input.
+
+**Evidence (run12, `lane01-run12-serial.driver.txt`) — the pause and the
+mid-line edit are both in the driver log:**
+
+```
+[drive 10:26:20] input path: msvcrt-raw
+[drive 10:35:25] stdin burst (2B): b'pz'
+                          # <- 33 s pause before the next burst
+[drive 10:35:58] stdin burst (2B): b'\x7fs'
+[drive 10:35:58] stdin burst (1B): b'\r'
+                          # <- 19 s pause before the next burst
+[drive 10:36:17] stdin burst (2B): b'ec'
+                          # <- 23 s pause before the next burst
+[drive 10:36:40] stdin burst (37B): b'ho l1-1796380600 > tmp:l1-1796380600\r'
+                          # <- 43 s pause before the next burst
+[drive 10:37:23] stdin burst (21B): b'cat tmp:l1-1796380600'
+[drive 10:37:23] stdin burst (1B): b'\r'
+                          # <- 36 s pause before the next burst
+[drive 10:37:59] stdin burst (5B): b'quit\r'
+```
+
+Guest side (same run): after the edit the line dispatched as `ps`
+
+```
+2403: ^H ^H[SHELL] cmd=ps
+```
+
+and the paused command completed only when its tail arrived:
+
+```
+2428: [SHELL] cmd=echo
+2430: [SHELL] echo name=l1-1796380600 op=write / wrote 14 bytes to tmp:l1-1796380600
+2439: [SHELL] cmd=cat     2442: l1-1796380600
+2451: [SHELL] cmd=quit    2453: [SHELL] parked     10:38:15 Ctrl-] -- detaching
+```
+
+**Plain statement of the input path:** run11 and run12 used **raw
+(`msvcrt-raw`)**, character-at-a-time input — **not line-buffered**. Each
+read returned one character (the per-byte `b'x'` records), so a line can
+be edited mid-flight and completed arbitrarily later; the two gaps above
+are real, and the guest never saw a complete line before its Enter.
+One host-side translation did occur: the Windows console delivered the
+injected backspace as DEL `0x7f` (the driver logged `b'\x7fs'`), which the
+guest's line discipline accepts as erase — that is the console's input
+path touching the byte, and it is recorded rather than smoothed over.
+**It is still not a human at a physical keyboard**: no person and no
+physical key event were involved, the console path is proven only
+against injected console input (`process.write` → CONIN$), and nothing
+here exercises a keyboard matrix, key auto-repeat or a terminal's own
+window handling.
+
 ### What a real keyboard session still needs
 
-1. **Raw tty input.** On this host Python has no `termios`, so the attach
-   tool falls back to line-buffered input and the host terminal's own
-   line discipline (each line arrives on Enter). A person at a keyboard
-   wants per-keystroke delivery: run the tool under MSYS `python3` (which
-   has `termios`) or add an `msvcrt.getwch()` reader for Windows consoles.
+1. ~~Raw tty input~~ — **done** (F-L1-RAWINPUT-1): `msvcrt-raw` on this
+   host, `termios-raw` on POSIX. What remains is a **person** at the
+   console: the path is proven with injected console input only.
 2. **A host launcher that can feed stdin** (or simply a real terminal):
    here the harness cannot write to a background process's stdin, which
    is why the socket channel exists. A person at a tty needs nothing
