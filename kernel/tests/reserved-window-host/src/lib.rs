@@ -34,8 +34,21 @@ mod reserved_window;
 #[cfg(test)]
 mod tests {
     use super::reserved_window::{
-        decide_reserved_window, Candidate, CarveDecision, NothingReason, ReservedWindow,
+        decide_reserved_window, gated_overlap, publish, Candidate, CarveDecision, GatePolicy,
+        NothingReason, PublishedWindow, PublishedWindows, ReservedWindow, MAX_PUBLISHED_WINDOWS,
     };
+
+    fn entry(base: u64, device_id: u64, policy: GatePolicy) -> PublishedWindow {
+        PublishedWindow {
+            window: ReservedWindow { base, len: 0x1000 },
+            device_id,
+            policy,
+        }
+    }
+
+    fn empty_set() -> PublishedWindows {
+        [None; MAX_PUBLISHED_WINDOWS]
+    }
 
     fn cand(base: u64, len: u64, blocked: bool) -> Candidate {
         Candidate { base, len, blocked }
@@ -254,5 +267,73 @@ mod tests {
         assert!(!w.overlaps(0x800_0000, 0), "zero-length names nothing");
         let empty = ReservedWindow { base: 0, len: 0 };
         assert!(!empty.overlaps(0, 0x1000), "no declared window covers nothing");
+    }
+
+    // ── the published set: dedupe, policy, capacity ────────────────
+
+    /// REGRESSION GUARD. Every cspace root creation re-runs the same
+    /// carves (init then each spawned domain), so the set sees the same
+    /// window many times. Without idempotent publication the 4 slots fill
+    /// after four roots and the next `publish` returns false -- which the
+    /// carve treats as a failure, i.e. cspace creation starts failing for
+    /// later domains. Caught in review before it shipped; pinned here.
+    #[test]
+    fn republishing_the_same_window_is_idempotent() {
+        let mut set = empty_set();
+        let e = entry(0x800_0000, 2, GatePolicy::RequireOwnership);
+        for _ in 0..64 {
+            assert!(publish(&mut set, e), "repeat publication must not fail");
+        }
+        assert_eq!(set.iter().flatten().count(), 1, "collapsed to one entry");
+        assert!(gated_overlap(&set, 0x800_0000, 0x1000).is_some());
+    }
+
+    /// A carve that is deliberately ungated must stay ungated: the display
+    /// window is retyped page-by-page by the console server, so gating it
+    /// would break the console.
+    #[test]
+    fn an_exempt_window_is_never_gated() {
+        let mut set = empty_set();
+        assert!(publish(
+            &mut set,
+            entry(0x8000_0000, 1, GatePolicy::Exempt("console display path"))
+        ));
+        assert_eq!(gated_overlap(&set, 0x8000_0000, 0x1000), None);
+        assert_eq!(gated_overlap(&set, 0x8000_0000, 0x40_0000), None);
+    }
+
+    /// Gated and exempt entries coexist; only the gated one answers.
+    #[test]
+    fn the_set_separates_gated_from_exempt_windows() {
+        let mut set = empty_set();
+        assert!(publish(&mut set, entry(0x800_0000, 2, GatePolicy::RequireOwnership)));
+        assert!(publish(
+            &mut set,
+            entry(0x8000_0000, 1, GatePolicy::Exempt("console"))
+        ));
+        assert!(gated_overlap(&set, 0x800_0000, 0x1000).is_some(), "reserved page gated");
+        assert_eq!(gated_overlap(&set, 0x8000_0000, 0x1000), None, "display exempt");
+        assert_eq!(gated_overlap(&set, 0x900_0000, 0x1000), None, "undeclared stays legal");
+    }
+
+    /// Distinct windows are kept, and a genuinely full set refuses instead
+    /// of silently dropping a window (a dropped window would be ungated).
+    #[test]
+    fn a_full_set_refuses_rather_than_dropping_a_window() {
+        let mut set = empty_set();
+        for i in 0..MAX_PUBLISHED_WINDOWS {
+            assert!(publish(
+                &mut set,
+                entry(0x1000 * (i as u64 + 1), 2, GatePolicy::RequireOwnership)
+            ));
+        }
+        assert!(
+            !publish(&mut set, entry(0x900_0000, 2, GatePolicy::RequireOwnership)),
+            "a full set must report failure, never drop the window"
+        );
+        // Every window that WAS accepted is gated -- none silently lost.
+        for i in 0..MAX_PUBLISHED_WINDOWS {
+            assert!(gated_overlap(&set, 0x1000 * (i as u64 + 1), 0x1000).is_some());
+        }
     }
 }

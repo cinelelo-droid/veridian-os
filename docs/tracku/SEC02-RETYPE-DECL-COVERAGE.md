@@ -331,3 +331,80 @@ Then, in that log:
 
 **Not claimed:** none of this has been booted from this branch. The
 runtime pass remains Lane 8's observation.
+
+---
+
+## 8. Defence in depth: every carve that hands Ring 3 a retypeable window
+
+### The inventory (only two sites exist today)
+
+Both are in `cap/space.rs::create_root_cspace`, which mint foreign
+(CapType::Untyped) caps over physical windows into the bootstrap root.
+
+| # | Carve | Window | Ring 3 can retype to | Protection before this commit |
+|---|-------|--------|----------------------|-------------------------------|
+| 1 | slot 20 `BOOTSTRAP_ROOT_MMIO_RESERVED_SLOT`, `space.rs:3299-3380` | first **eligible** Reserved/MMIO page, 4 KiB | IoMem, Frame | published window + `Generic(0x20)` record → gate |
+| 2 | slot 21 (hardcoded `21`), `space.rs:3390-3430` | `fb.address`, `size = 1 << floor_log2(fb.size)` — the **entire** framebuffer | IoMem, Frame | **only the first 4 KiB**: `Display` record is authored with `len = 0x1000` (`platform/wiring.rs:262`) |
+
+**Site 2 is a live, unowned-MMIO surface, not a future risk.** The console
+server retypes it to IoMem page-by-page for 1000 pages
+(`bootcheck/src/payload_console.rs:304-306`) and *spins* on refusal
+(`CON_ERR_RETYPE` → `loop { yield }`), and no domain claims the `Display`
+record. Gating it today would break the console, so it is **not** gated —
+but it is no longer silent: the carve now publishes an explicit
+`GatePolicy::Exempt("console display path …")`.
+
+### The mechanism is keyed off the carve decision, not the slot number
+
+`PublishedWindows` (`platform/reserved_window.rs`) is a 4-slot set of
+`{ window, device_id, policy }`. Both carves publish. The gate asks
+`gated_carved_window(target_phys, total_size)` — i.e. *"does this retype
+land inside a window some carve installed, and is that window gated?"* —
+with **no knowledge of slot 20**. A carve added tomorrow is covered the
+moment it publishes, and `policy` is a required field, so a new carve
+cannot be silently ungated: it must choose `RequireOwnership` or name the
+reason it is `Exempt`.
+
+Answered: *"what protects a window created by another path tomorrow?"* —
+nothing did; now the publication step does, by construction.
+
+### Ordering: the set is populated before any Ring 3 context exists
+
+Proven from source, not assumed:
+
+1. `CARVED_WINDOWS` is a zero-initialised `Mutex<[None; 4]>`
+   (`space.rs:2216`), so before any carve `gated_carved_window` returns
+   `None` and the leg is inert — the *record* leg still guards. There is
+   no interval in which an unarmed gate is the only defence.
+2. Both carves run inside `create_root_cspace(profile)`
+   (`space.rs:3006-3425`), and the publish at `space.rs:3373` precedes
+   the function's `Ok(root_cap)` return.
+3. `create_root_cspace(SystemManager)` has exactly one non-test caller:
+   `loader::spawn_user_process` (`kernel/src/loader/mod.rs:260`), inside
+   the construction of init's address space — before the user half is
+   mapped (`F-LS-4 ordering` comment at `loader/mod.rs:257-259`).
+4. The gate is reachable only through `SYS_RETYPE`, which requires a live
+   Ring-3 caller with a registered cspace root — possible only after
+   `spawn_user_process` returns and the scheduler dispatches it.
+
+So publication strictly happens-before any `SYS_RETYPE` that could
+inspect it. Domains created later re-run the same carves, which resolve
+to the same pages and are deduped by value (see below).
+
+### The dedupe bug this review caught
+
+`publish` originally appended. Every cspace root creation re-runs the
+carves (init, then each spawned domain's `Minimal` root), so after four
+roots the 4-slot set would fill and the fifth `publish` would return
+`false` — which the carve treats as a hard failure. That would have made
+**cspace creation start failing for the fifth domain**, a boot-breaking
+regression introduced by a bookkeeping array. `publish` is now idempotent
+by value; pinned by `republishing_the_same_window_is_idempotent`.
+
+### Observed
+
+`kernel/tests/reserved-window-host`: **13 passed, 0 failed** (7 carve
+decision + 6 published-set/policy). `r01a-host r_bootcheck_iomem_gate`:
+**7 passed**. Kernel builds: default `STATUS=0`, production features
+`STATUS=0`. No runtime claim: the fb exposure and the gate's behaviour
+remain Lane 8's to observe.

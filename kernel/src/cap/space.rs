@@ -2203,28 +2203,56 @@ pub(crate) static CLAIM_TEST_DEVICE_TREE: Mutex<
     Option<&'static crate::platform::device_tree::DeviceTree<512>>,
 > = Mutex::new(None);
 
-/// SEC-02: the reserved/MMIO window the slot-20 carve actually
-/// installed, published so the §1.3 retype ownership gate consumes the
-/// carve's own decision instead of re-deriving the window from the
-/// inventory record (the divergence that let an unowned retype mint).
-static CARVED_RESERVED_WINDOW: Mutex<Option<reserved_window::ReservedWindow>> = Mutex::new(None);
+/// SEC-02: every MMIO window a carve installed, with the device that
+/// authorizes it and the gate policy that applies.
+///
+/// The §1.3 retype gate consumes THIS, not a slot number: it asks "does
+/// the retype window fall inside a window some carve installed, and is
+/// that window gated?". A carve added tomorrow publishes here and is
+/// covered without the gate learning about it -- and because
+/// `PublishedWindow::policy` is a required field, a new carve cannot be
+/// silently ungated: it must state `RequireOwnership` or name the reason
+/// it is `Exempt`.
+static CARVED_WINDOWS: Mutex<reserved_window::PublishedWindows> =
+    Mutex::new([None; reserved_window::MAX_PUBLISHED_WINDOWS]);
 
-/// The carved reserved/MMIO window, or `None` when this profile carved
-/// none (no eligible region, or the SystemManager cspace not built yet).
+/// Snapshot of the published set. Copied out so callers never hold this
+/// lock while they take the claim tables.
 #[must_use]
-pub(crate) fn carved_reserved_window() -> Option<reserved_window::ReservedWindow> {
-    *CARVED_RESERVED_WINDOW.lock()
+pub(crate) fn carved_windows() -> reserved_window::PublishedWindows {
+    *CARVED_WINDOWS.lock()
 }
 
-/// SEC-02 test-only: publish (or clear) the carve's window so the host
-/// suite can exercise the gate's published-window leg. The carve itself
-/// is boot-only and never runs under `cfg(test)`, so without this the
-/// leg would be covered by inspection rather than by a test.
+/// The gated window overlapping `[phys, phys + size)`, if any.
+#[must_use]
+pub(crate) fn gated_carved_window(
+    phys: u64,
+    size: u64,
+) -> Option<reserved_window::PublishedWindow> {
+    reserved_window::gated_overlap(&carved_windows(), phys, size)
+}
+
+/// SEC-02 test-only: publish (or clear) a gated reserved-page window so
+/// the host suite can exercise the gate's published-window leg. The
+/// carves are boot-only and never run under `cfg(test)`, so without this
+/// the leg would be covered by inspection rather than by a test.
 #[cfg(test)]
 pub(crate) fn set_carved_reserved_window_for_test(
     window: Option<reserved_window::ReservedWindow>,
 ) {
-    *CARVED_RESERVED_WINDOW.lock() = window;
+    let mut set: reserved_window::PublishedWindows =
+        [None; reserved_window::MAX_PUBLISHED_WINDOWS];
+    if let Some(window) = window {
+        let _ = reserved_window::publish(
+            &mut set,
+            reserved_window::PublishedWindow {
+                window,
+                device_id: reserved_window::RESERVED_PAGE_DEVICE_ID,
+                policy: reserved_window::GatePolicy::RequireOwnership,
+            },
+        );
+    }
+    *CARVED_WINDOWS.lock() = set;
 }
 
 /// The claim inventory: the frozen `DeviceTree` the topology wiring
@@ -3339,7 +3367,22 @@ impl CapabilitySpace {
                 // Publish the decision: the retype ownership gate
                 // consumes this instead of re-deriving the window from
                 // the inventory record.
-                *CARVED_RESERVED_WINDOW.lock() = Some(window);
+                // Publish through the shared set; a full set is a carve
+                // failure, never a silently ungated window.
+                let published = reserved_window::publish(
+                    &mut *CARVED_WINDOWS.lock(),
+                    reserved_window::PublishedWindow {
+                        window,
+                        device_id: reserved_window::RESERVED_PAGE_DEVICE_ID,
+                        policy: reserved_window::GatePolicy::RequireOwnership,
+                    },
+                );
+                if !published {
+                    crate::serial_println!(
+                        "[CAP] SEC-02: published-window set full -- refusing the slot-20 carve"
+                    );
+                    return Err("published-window set full");
+                }
                 // SEC-02 image-versioned presence marker: printed when the
                 // gate is ARMED (a window exists to refuse), before the
                 // UART claim, so a boot log proves the image carries the
@@ -3403,6 +3446,30 @@ impl CapabilitySpace {
                         let ut_cap =
                             Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle);
                         if self.insert_cap_slot(root_cnode_id, 21, ut_cap).is_ok() {
+                            // SEC-02 defence-in-depth: every carve states its
+                            // gate policy. The display window is EXEMPT by
+                            // necessity, not oversight: the console server
+                            // retypes this untyped to IoMem page-by-page for
+                            // the whole framebuffer
+                            // (bootcheck/src/payload_console.rs:304-306, 1000
+                            // pages) and spins on refusal, and no domain claims
+                            // the Display record. Gating it would break the
+                            // console, so the exposure is RECORDED here rather
+                            // than silently inherited -- removing it needs the
+                            // console to claim the record first.
+                            let _ = reserved_window::publish(
+                                &mut *CARVED_WINDOWS.lock(),
+                                reserved_window::PublishedWindow {
+                                    window: reserved_window::ReservedWindow {
+                                        base,
+                                        len: 1u64 << size_bits,
+                                    },
+                                    device_id: reserved_window::FRAMEBUFFER_DEVICE_ID,
+                                    policy: reserved_window::GatePolicy::Exempt(
+                                        "console display path retypes this untyped; gating it breaks the console",
+                                    ),
+                                },
+                            );
                             crate::serial_println!(
                                 "[CAP] Created Framebuffer Untyped at slot 21 for phys {0:#x} (size_bits={1})",
                                 base,
@@ -3558,20 +3625,19 @@ impl CapabilitySpace {
             // anchored on some other page. This leg is refusal-only: it
             // never adds a binding (the record leg above owns that), so
             // it cannot duplicate a `covered` entry.
-            if let Some(window) = carved_reserved_window() {
-                if window.overlaps(target_phys, total_size) {
-                    let device = crate::platform::device_tree::DeviceId::platform(
-                        crate::platform::device_tree::DECLARED_DEVICE_NAMESPACE,
-                        reserved_window::RESERVED_PAGE_DEVICE_ID,
-                    );
-                    match ownership::owner_of(&device) {
-                        Some((_claim_gen, owner)) if owner == caller_packed => {}
-                        _ => {
-                            return Err(
-                                reserved_window::GATE_REFUSAL
-                            );
-                        }
-                    }
+            // Keyed off the CARVE DECISION, never off a slot number: any
+            // window a carve published with `RequireOwnership` that this
+            // retype lands inside needs the owning claim. A window a future
+            // carve installs is covered the moment it publishes, and a carve
+            // that means to stay ungated must say so (`GatePolicy::Exempt`).
+            if let Some(entry) = gated_carved_window(target_phys, total_size) {
+                let device = crate::platform::device_tree::DeviceId::platform(
+                    crate::platform::device_tree::DECLARED_DEVICE_NAMESPACE,
+                    entry.device_id,
+                );
+                match ownership::owner_of(&device) {
+                    Some((_claim_gen, owner)) if owner == caller_packed => {}
+                    _ => return Err(reserved_window::GATE_REFUSAL),
                 }
             }
             // §2.3-shaped preflight: the covered set binds one record per
