@@ -51,7 +51,7 @@ use veridian_shared::run_exit_duty::{HostDuty, Stop};
 use core::sync::atomic::{AtomicU8, AtomicU16, AtomicU64, Ordering};
 use libveridian::syscalls::{
     cnode_move, cnode_revoke, frame_unmap, gmem_map, gmem_map_range, gmem_unmap, retype,
-    sched_now_us, tcb_configure, tcb_create, tcb_start, thread_arg0, vcpu_kick,
+    sched_now_us, tcb_configure, tcb_create, tcb_delete, tcb_start, thread_arg0, vcpu_kick,
     vcpu_reg_read, vcpu_reg_write, vcpu_run, vcpu_sreg_read, vcpu_sreg_write,
     vm_inject_interrupt, vm_reset, vspace_map_frame, yield_now,
 };
@@ -15829,7 +15829,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // W15 (exception-delivery): arm the kick watchdog BEFORE the run
     // loop so a no-exit guest spin still surfaces samples. Failure is
     // non-fatal -- the leg runs without it exactly like the sibling did.
-    if w15_watchdog_spawn(&mut cur, vcpu_cptr) {
+    // F-L4-EXIT-2: the armed flag stays in scope to the very end of the
+    // leg so the §8 teardown can delete the watchdog thread before the
+    // process exit -- see the teardown block at the end of `run`.
+    let w15_watchdog_armed = w15_watchdog_spawn(&mut cur, vcpu_cptr);
+    if w15_watchdog_armed {
         print("[vmm_smoke] w15 watchdog armed\n");
     } else {
         print("[vmm_smoke] w15 watchdog spawn refused\n");
@@ -34067,6 +34071,46 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     for s in con::AUTHORED_SLOT_BASE..slot + 1 {
         let _ = cnode_revoke(s);
     }
+
+    // ── 8e. W15 watchdog teardown (F-L4-EXIT-2) ─────────────────────
+    // The watchdog twin's TCB cap is retyped into THIS cspace at
+    // W15_WATCHDOG_TCB_SLOT and, until this fix, survived to the exit.
+    // `CapabilitySpace::reclaim_pass` runs the A3 TCB-ordering preflight
+    // (kernel/src/cap/space.rs:16674) BEFORE any mutation and refuses the
+    // whole SYS_PROCESS_EXIT while any Tcb cap is still installed -- so
+    // this domain could never take the clean-exit path, and every exit
+    // fell through the userspace `exit` fallback instead. Delete the
+    // thread here, where the slot is known and the run loop is over, so
+    // the exit lands on `[A3] process exit: thread N exiting` like the
+    // other domains do.
+    if w15_watchdog_armed {
+        let mut watchdog_deleted = false;
+        // Bounded retry: `delete_thread_door` refuses a target caught in a
+        // switch-out window, which a yield-paced twin can be for a beat.
+        // Yield between attempts so it settles.
+        for _ in 0..8 {
+            if tcb_delete(W15_WATCHDOG_TCB_SLOT).is_ok() {
+                watchdog_deleted = true;
+                break;
+            }
+            yield_now();
+        }
+        if watchdog_deleted {
+            // Deleting the THREAD is not enough: `SYS_TCB_DELETE` does not
+            // consume the deleting cap -- `unbind_thread` leaves it
+            // dead-bound (`dead_thread` breadcrumb, kernel/src/syscall/
+            // mod.rs:2793) precisely so the killer can still read the
+            // exit-status record. A dead-bound Tcb cap is still a live
+            // CAPABILITY, so the A3 preflight would still refuse. Drop the
+            // cap itself, then the endpoint.
+            let _ = cnode_revoke(W15_WATCHDOG_TCB_SLOT);
+            print("[vmm_smoke] w15 watchdog deleted before exit\n");
+            let _ = cnode_revoke(W15_WATCHDOG_EP_SLOT);
+        } else {
+            print("[vmm_smoke] w15 watchdog delete refused -- exit will be refused\n");
+        }
+    }
+
     let _ = vm_cptr;
 }
 
