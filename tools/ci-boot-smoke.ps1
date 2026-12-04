@@ -1112,15 +1112,80 @@ function Invoke-Native([string]$exe, [string[]]$argv) {
     return @{ Code = $code; Output = $out }
 }
 
+# Cargo merges the .cargo/config.toml of EVERY ancestor directory, and it
+# CONCATENATES rustflags arrays instead of overriding them. A pinned snapshot
+# lives under <worktree>/target/snapshots/<sha>, so cargo sees the snapshot's
+# config and the enclosing worktree's identical config, and the kernel then
+# links with -Tkernel/linker.ld twice. rust-lld runs SECTIONS twice and lays
+# .text, .rodata and .data all down at 0x200000:
+#   rust-lld: error: section .rodata load address range overlaps with .data
+# The gate therefore pins RUSTFLAGS to the target tree's OWN rustflags, which
+# is single-copy again and resolves the linker script inside the tree being
+# built -- a snapshot must not link with the worktree's linker.ld.
+$script:TreeRustFlagsCache = @{}
+function Get-TreeRustFlags([string]$tree, [string]$target) {
+    $cacheKey = "$tree|$target"
+    if ($script:TreeRustFlagsCache.ContainsKey($cacheKey)) { return $script:TreeRustFlagsCache[$cacheKey] }
+    $flags = ''
+    $cfg = Join-Path $tree '.cargo/config.toml'
+    if (Test-Path -LiteralPath $cfg) {
+        $txt = [IO.File]::ReadAllText($cfg)
+        $tbl = [regex]::Match($txt, '(?ms)^[ \t]*\[target\.' + [regex]::Escape($target) + '\][ \t]*\r?\n(.*?)(?=^[ \t]*\[|\Z)')
+        if ($tbl.Success) {
+            $arr = [regex]::Match($tbl.Groups[1].Value, '(?s)rustflags[ \t]*=[ \t]*\[(.*?)\]')
+            if ($arr.Success) {
+                $items = @([regex]::Matches($arr.Groups[1].Value, '"([^"]*)"') | ForEach-Object { $_.Groups[1].Value })
+                $resolved = @()
+                foreach ($f in $items) {
+                    $mT = [regex]::Match($f, '(?<pre>.*)-T(?<script>[^ ]+)$')
+                    if ($mT.Success) {
+                        $sc = $mT.Groups['script'].Value
+                        if (-not [IO.Path]::IsPathRooted($sc)) { $sc = Join-Path $tree $sc }
+                        $sc = [IO.Path]::GetFullPath($sc) -replace '\\', '/'
+                        $f = $mT.Groups['pre'].Value + '-T' + $sc
+                    }
+                    $resolved += $f
+                }
+                $flags = ($resolved -join ' ')
+            }
+        }
+    }
+    $script:TreeRustFlagsCache[$cacheKey] = $flags
+    return $flags
+}
+
 function Invoke-Cargo([string[]]$cargoArgs, [string]$rustFlags, [string]$buildLog) {
     $env:CARGO_TERM_COLOR = 'never'
+    # Resolve the flags BEFORE touching the environment: an explicit argument
+    # wins (init/agents carry their own linker script), otherwise the target
+    # tree's own config decides.
+    $effectiveFlags = $rustFlags
+    if (-not $effectiveFlags) {
+        $tgt = 'x86_64-unknown-none'
+        for ($i = 0; $i -lt ($cargoArgs.Count - 1); $i++) {
+            if ($cargoArgs[$i] -eq '--target') { $tgt = $cargoArgs[$i + 1] }
+        }
+        $effectiveFlags = Get-TreeRustFlags $ProjectRoot $tgt
+    }
+    # RUSTFLAGS must be REMOVED, never set to ''. Cargo treats a present-
+    # but-empty RUSTFLAGS as "set" and then IGNORES .cargo/config.toml
+    # rustflags -- which is where the kernel's -Tkernel/linker.ld comes
+    # from. An empty value therefore links the kernel with the default
+    # layout and fails with ".rodata load address range overlaps with
+    # .data". PowerShell 5.1 turns `$env:X = $null` into an empty string,
+    # so removal has to be explicit.
+    $hadOld = Test-Path Env:RUSTFLAGS
     $old = $env:RUSTFLAGS
     Push-Location $ProjectRoot
     try {
-        if ($rustFlags) { $env:RUSTFLAGS = $rustFlags }
+        if ($effectiveFlags) {
+            $env:RUSTFLAGS = $effectiveFlags
+        } else {
+            Remove-Item Env:RUSTFLAGS -ErrorAction SilentlyContinue
+        }
         $r = Invoke-Native 'cargo' $cargoArgs
     } finally {
-        $env:RUSTFLAGS = $old
+        if ($hadOld) { $env:RUSTFLAGS = $old } else { Remove-Item Env:RUSTFLAGS -ErrorAction SilentlyContinue }
         Pop-Location
     }
     $out = $r.Output
