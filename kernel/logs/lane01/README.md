@@ -81,6 +81,7 @@ the pre-claim spine — see the logs.
 | `lane01-run4-serial.log` | after F-L1-BUSY-1 landed (same no-kick scenario as run1): **1** marker, 160,345 bytes, full session (help/ls/cat/ps/quit) |
 | `lane01-run5-serial.log` | canonical session: kick-gated LF, 162,602 bytes, 7 prompts, help/ls/cat/ps/tmpfs write+read/quit, `[SHELL] parked` — **before** F-L1-RXTRACE-1 |
 | `lane01-run6-serial.log` | same command list after F-L1-RXTRACE-1: 159,622 bytes, 7 prompts, `[CONSOLE] rx byte=` **0** (was 68), `rx drained n=` kept |
+| `lane01-run10-serial.log` | **operator-typed session** over the attach tool's operator socket: help / ls / a name chosen at typing time / cat / ps / quit, 159,692 bytes, `rx byte=` 0, driver exit 0 on the operator's detach |
 | `*.driver.txt` | driver transcript (prompt counts, bytes, commands sent, stop marker) |
 | `*.qemu-side.txt` | QEMU's own stdout/stderr for the run |
 
@@ -135,24 +136,118 @@ Same command list, same image otherwise:
 | serial log bytes / lines | 162,602 / 2,582 | 159,622 / 2,503 |
 | prompts, completed session | 7, `[SHELL] parked` | 7, `[SHELL] parked` |
 
-## Human-input session (operator over stdin)
+## Typed-input session (operator over a socket)
 
-`tools/run-userland-shell-win.sh --interactive` attaches the host's
-stdin/stdout to COM1 (raw tty mode when stdin is a tty, pipe otherwise)
-and writes the guest's TX verbatim to `--log`. There is no command list:
-the operator types, the guest's own line discipline echoes and answers.
+`tools/run-userland-shell-win.sh --interactive` attaches the host side to
+COM1: host stdin/stdout are forwarded verbatim (raw tty when stdin is a
+tty) and an optional `--operator-port N` accepts an operator connection
+that carries keystrokes. There is **no command list** in this mode: the
+guest's own line discipline echoes each byte and the shell answers.
 
-**Claim boundary:** the session produced below was typed by an *operator
-feeding the process's stdin* (an agent writing bytes to the attach
-tool's stdin from the host), **not by a human at a physical keyboard**.
-Nothing in QEMU distinguishes the two — the bytes reach COM1 the same
-way — but the claim must not be upgraded. A real keyboard session needs
-the same tool on a machine where a person sits at a tty: no further
-software change, only `--interactive` with `stdin` being the terminal.
+**Claim boundary — read exactly:** the session in
+`lane01-run10-serial.log` was typed by an **operator over a local TCP
+socket**, one line at a time, with the argument chosen at typing time —
+it was **not** typed by a human at a physical keyboard. The harness that
+ran it cannot feed a background process's stdin (`process.write` reaches
+the pty, not the child), so the operator channel is a socket; and this
+host's Windows Python has no `termios`, so raw tty mode is unavailable
+here. Nothing in QEMU distinguishes operator bytes from keyboard bytes,
+but the claim is not upgraded.
 
-Transcript: `lane01-run7-serial.log` (+ `.driver.txt` host-side byte
-record). The command whose argument could not be anticipated is
-`lane01-<epoch>` — chosen at typing time, after the image was built.
+Commands typed (from `lane01-run10-serial.driver.txt`, verbatim):
+
+```
+[drive] operator typed: b'help\n'
+[drive] operator typed: b'ls\n'
+[drive] operator typed: b'echo l1-1796375302 > tmp:l1-1796375302\n'
+[drive] operator typed: b'cat tmp:l1-1796375302\n'
+[drive] operator typed: b'ps\n'
+[drive] operator typed: b'quit\n'
+[drive] operator connected: 127.0.0.1:55692
+[drive] operator sent 0x1d -- detaching
+```
+
+Six separate operator connections, one per line typed (the driver records
+each connect and each byte-level payload).
+
+Typing was one connection per line, e.g.:
+
+```bash
+tools/run-userland-shell-win.sh --tag run10 --interactive \
+        --operator-port 45902 --timeout 1800 < /dev/null
+# then, at will (each line is typed when it is sent, not before):
+python3 -c "import socket;s=socket.create_connection(('127.0.0.1',45902)); \
+s.sendall(b'help' + bytes([10]));s.close()"
+```
+
+`l1-1796375302` is `date +%s` read **at the moment of typing**, after the
+image was built: the shell cannot have anticipated it. Guest transcript (verbatim, `cat -v` rendering — `^@` is a NUL byte
+from the shell's bulk-read tail, `...` elides unchanged output):
+
+```
+[CONSOLE] irq4 fired
+help
+[CONSOLE] rx drained n=5
+[CONSOLE] irq4 fired
+[SHELL] cmd=help
+commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch chmod rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname
+  ls / ls tmp: / ls blk: - enumerate (D3_VFS v2)
+...
+ls
+[CONSOLE] rx drained n=3
+[CONSOLE] irq4 fired
+[SHELL] cmd=ls
+...
+  +? more
+[SHELL] ls ns=tmpfs entries=0
+veridian> [SHELL] cmd=echo
+[registry] Received IPC! op=OP_LOOKUP
+[SHELL] echo name=l1-1796375302 op=writewrote 14 bytes to tmp:l1-1796375302
+ wrote=14
+[SHELL] vfs epoch released
+...
+[CONSOLE] rx drained n=8
+[CONSOLE] irq4 fired
+[SHELL] cmd=cat
+[registry] Received IPC! op=OP_LOOKUP
+[SHELL] tmpfs epoch bound
+l1-1796375302
+^@^@[SHELL] cat bulk_reads=1 chunked_equiv=1
+...
+[SHELL] cmd=ps
+[registry] Received IPC! op=OP_LOOKUP
+processes (pm door LIST):
+  pid 1 live registry
+  pid 2 live virtio_blk_driver
+  pid 3 live vfs_server
+  pid 4 live console
+  pid 5 live tmpfs
+  pid 6 live shell
+...
+[SHELL] cmd=quit
+shell: console epoch released, parking (not a shutdown)
+[SHELL] parked
+```
+
+
+### What a real keyboard session still needs
+
+1. **Raw tty input.** On this host Python has no `termios`, so the attach
+   tool falls back to line-buffered input and the host terminal's own
+   line discipline (each line arrives on Enter). A person at a keyboard
+   wants per-keystroke delivery: run the tool under MSYS `python3` (which
+   has `termios`) or add an `msvcrt.getwch()` reader for Windows consoles.
+2. **A host launcher that can feed stdin** (or simply a real terminal):
+   here the harness cannot write to a background process's stdin, which
+   is why the socket channel exists. A person at a tty needs nothing
+   but `--interactive` with stdin being the terminal. First attempt on
+   this host was a launcher-held FIFO (`mkfifo`, `exec 9<>fifo`, driver
+   `<&9`): the FIFO write returned but **no bytes reached the driver**
+   (empty byte record, no guest echo), i.e. MSYS FIFO emulation does not
+   carry a second writer's bytes to the child's stdin — hence the
+   operator socket, which works.
+3. Nothing changes in the guest: echo, backspace, line editing and every
+   command already work — the guest received those same bytes over COM1.
 
 ## Known gaps observed (not fixed, reported)
 

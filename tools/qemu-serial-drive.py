@@ -110,19 +110,71 @@ def run_interactive(args, conn, proc, qlog, funcs, note):
     deadline = time.time() + args.timeout
     out = getattr(sys.stdout, "buffer", None)
     conn.settimeout(0.2)
+
+    # An operator channel beside stdin: on hosts whose launcher cannot feed a
+    # background process's stdin (the harness here cannot), a person/agent can
+    # still type over a socket. Bytes are forwarded verbatim to COM1 --
+    # identical transport to stdin, different host-side handle.
+    op_listen = None
+    op_conn = None
+    if args.operator_port:
+        op_listen = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        op_listen.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        op_listen.bind(("127.0.0.1", args.operator_port))
+        op_listen.listen(1)
+        op_listen.setblocking(False)
+        funcs_note(f"operator channel listening on 127.0.0.1:{args.operator_port}")
     funcs_note("attached: type at the guest (detach: EOF / Ctrl-] / SIGINT)")
     try:
         while time.time() < deadline:
-            # host -> guest
+            if op_listen is not None:
+                if op_conn is None:
+                    try:
+                        op_conn, peer = op_listen.accept()
+                        op_conn.setblocking(False)
+                        funcs_note(f"operator connected: {peer[0]}:{peer[1]}")
+                    except BlockingIOError:
+                        pass
+                if op_conn is not None:
+                    try:
+                        data = op_conn.recv(4096)
+                    except BlockingIOError:
+                        data = None   # nothing waiting -- not a close
+                    except OSError as exc:
+                        funcs_note(f"operator recv error: {exc!r}")
+                        data = b""
+                    if data:
+                        if b"\x1d" in data:
+                            funcs_note("operator sent 0x1d -- detaching")
+                            return 0
+                        conn.sendall(data)
+                        if funcs:
+                            funcs.write("op:" + repr(data) + "\n")
+                            funcs.flush()
+                        funcs_note(f"operator typed: {data!r}")
+                    elif data == b"":
+                        # Zero-length recv on a non-blocking socket: peer closed.
+                        try:
+                            op_conn.close()
+                        except OSError:
+                            pass
+                        op_conn = None
+            # host -> guest (stdin)
             while True:
                 try:
                     b = q.get_nowait()
                 except queue.Empty:
                     break
                 if b is None:
+                    if args.operator_port:
+                        # The operator channel owns input; a closed/absent
+                        # stdin (a launcher that cannot feed a background
+                        # process) must not end the session.
+                        funcs_note("stdin EOF -- ignored (operator channel active)")
+                        break
                     funcs_note("stdin EOF -- detaching")
                     return 0
-                if b == b"\x1d" and is_tty:
+                if b == b"\x1d":
                     funcs_note("Ctrl-] -- detaching")
                     return 0
                 conn.sendall(b)
@@ -190,6 +242,10 @@ def main():
     ap.add_argument("--memory", type=int, default=256)
     ap.add_argument("--intremap", default="on")
     ap.add_argument("--dma-translation", default="on")
+    ap.add_argument("--operator-port", type=int, default=0,
+                    help="with --interactive: also listen on 127.0.0.1:PORT for "
+                         "an operator connection carrying keystrokes (each "
+                         "connection may type one or more lines; 0x1d detaches)")
     ap.add_argument("--interactive", action="store_true",
                     help="attach stdin/stdout to COM1 instead of injecting a "
                          "command list: a person/operator types at the guest")

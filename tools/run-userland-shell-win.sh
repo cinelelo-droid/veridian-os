@@ -64,6 +64,7 @@ while [[ $# -gt 0 ]]; do
         --timeout) timeout_s="${2:?}"; shift 2 ;;
         --ovmf-dir) OVMF_DIR="${2:?}"; export OVMF_DIR; shift 2 ;;
         --kick-marker) extra+=(--kick-marker "${2:?}"); shift 2 ;;
+        --operator-port) extra+=(--operator-port "${2:?}"); shift 2 ;;
          -h|--help) sed -n '2,40p' "${BASH_SOURCE[0]}"; exit 0 ;;
         *) die "unknown argument: $1" ;;
     esac
