@@ -808,35 +808,44 @@ that measurement -- it needs a boot, which the clean-room job below (or a normal
 `-Mode Boot` run) supplies. Until that observation exists, this is a
 build-artifact fix, not a boot-verified one.
 
-### Which artifact moves: measured across two build roots (2026-12-04)
+### Which artifact moves: revised after two cold builds (2026-12-04)
 
-Question 2 above is now answered by measurement, not by caution. The same
-commit (`acc9e0865`) was built twice: once in the worktree and once in the
-pinned snapshot. Per-artifact sha256, first 12 hex:
+The first version of this section compared a **worktree** artifact with a
+**snapshot** artifact and concluded that `bye` and `BOOTX64.EFI` were the two
+non-deterministic members. Cold builds of one commit say something different,
+and the earlier reading was wrong in one of its two halves. Measurements, all on
+commit `d44f47f1eca5`, `-Mode Image`, 24 members:
 
-| artifact | worktree | snapshot | |
-|---|---|---|---|
-| `init` | `8991b92583d1` | `8991b92583d1` | same |
-| `registry` | `cd34bc786bd0` | `cd34bc786bd0` | same |
-| `shell` | `57d5fb9441a6` | `57d5fb9441a6` | same |
-| `hello` | `a5d5dc3e295d` | `a5d5dc3e295d` | same |
-| `veridian-kernel` | `71315248e69d` | `71315248e69d` | same |
-| `bye` | `6514ffe8e69d` | `a4bde34438b8` | **differs** |
-| `veridian-bootloader.efi` | `4407c9f390f8` | `dfed7b272983` | **differs** |
+| check | result |
+|---|---|
+| two cold builds, one wiped target path | **24/24 identical**, combined `dd29dd98d0f3df96…`, `REPRODUCED`, exit 0 |
+| two cold builds, one target dir per run (`-PathVariance`) | `EFI/BOOT/BOOTX64.EFI` differs, other 23 identical, `ARTIFACTS-DIFFER`, exit 4 |
+| `user-bye.elf` | identical across cold builds (`a4bde34438b8…`) |
 
-So the kernel and every userland ELF except `bye` are byte-identical across
-build roots, and the combined image hash differs
-(`6f230adc…` snapshot vs `ab04f4a6…` worktree) because of exactly **two** of the
-twenty-one members: `bye` and `BOOTX64.EFI`. That is the recorded
-`user-bye.elf` non-determinism, now reproduced root-independently and joined by
-the bootloader PE.
+So the earlier `bye` difference (`6514ffe8e69d` in the worktree) was a **stale
+artifact**, not non-determinism: the worktree's `target/` predated a source
+state, and comparing it with a fresh build measured staleness. That correction is
+recorded here rather than removed, because the same mistake is easy to make
+again.
 
-Consequence for the gate's claim: staging is deterministic (ustar-normalised,
-`mtime=0`, `owner=0`, sorted), artifact hashing is deterministic, but **rebuild
-determinism is localized to 2 of 21 members and is not fixed**. A reproducibility
-verdict therefore compares the inventory and names the members that moved,
-instead of pretending one hash should equal another. Nothing here is smoothed
-over: `bye` and `BOOTX64.EFI` are still non-reproducible.
+The honest statement now is:
+
+- **Staging and compilation are reproducible on this host.** A cold rebuild of
+  the same commit at the same path reproduces all 24 artifacts, twice, from an
+  empty `CARGO_TARGET_DIR`.
+- **The bootloader PE is path-dependent**, and now for a named reason: with
+  `/Brepro`, rust-lld sets the PE timestamp to a hash over the link **input
+  paths** and writes that value into the debug directory and the RSDS GUID too.
+  Two different target directories therefore produce two different bootloaders
+  that are byte-identical everywhere else (20 bytes in 4 runs, all of them that
+  hash). Removing it needs a path remap at link time, which the gate does not
+  have; until then the claim is "reproducible at a fixed path", and
+  `-PathVariance` is the flag that measures the gap instead of hiding it.
+
+Other non-determinism sources, unchanged and still unclaimed: `d1.img` is
+reported, never asserted (its writer may stamp free space); QEMU's `fat:rw:` ESP
+is synthesised, so the gate hashes ESP inputs; a different host, toolchain or
+checkout path is not covered by anything above.
 
 ## Clean-room reproducibility job (criterion 9)
 
@@ -887,11 +896,25 @@ the snapshot path, each run's rc and hashes, and the claim itself, in the form
 "two cold builds on THIS host, same commit, same toolchain; no claim about other
 hosts, toolchains or checkout paths".
 
-**Expected finding until the two known non-deterministic artifacts are fixed:**
-`ARTIFACTS-DIFFER` naming `bye` and `EFI/BOOT/BOOTX64.EFI` — the same pair the
-two-build-root measurement above isolates. The job therefore does not "fail" in
-the sense of a regression; it reports the standing gap on every run, which is
-what a criterion-9 artifact has to do.
+**Observed, commit `d44f47f1eca5`, 2 runs each:**
+
+```
+# default: one target path, wiped between runs
+run 1  rc=0  combined=dd29dd98d0f3df961778dec1a3d805475926dac2cd6530bd96c987c672e7d641
+run 2  rc=0  combined=dd29dd98d0f3df961778dec1a3d805475926dac2cd6530bd96c987c672e7d641
+verdict REPRODUCED                                   exit 0
+
+# -PathVariance: one target dir per run
+run 1  rc=0  combined=8405c5c7d4def2ad23bc768cf363cc7c7fc65c9c78426e0c051e561701ffa6d2
+run 2  rc=0  combined=c6e62fe2ade281fc4bcd187cf5df80ba2544864c0b19ac219015ba4128147abc
+verdict ARTIFACTS-DIFFER  detail 1 of 24 artifacts moved
+moved  EFI/BOOT/BOOTX64.EFI : b8196b8335a4 != 6a883125c92c   exit 4
+```
+
+`-PathVariance` is therefore not a failure of the job: it is the measurement that
+localises the remaining dependency to the linker's input-path hash, and it keeps
+naming it until a remap exists.
+
 
 ## Honest boundaries
 
