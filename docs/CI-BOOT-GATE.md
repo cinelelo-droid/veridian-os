@@ -766,6 +766,36 @@ across separate gate invocations, not just within one. That is expected for
 clean release builds from scratch agree; `d1.img` in particular is only
 reported, never asserted.
 
+### Which artifact moves: measured across two build roots (2026-12-04)
+
+Question 2 above is now answered by measurement, not by caution. The same
+commit (`acc9e0865`) was built twice: once in the worktree and once in the
+pinned snapshot. Per-artifact sha256, first 12 hex:
+
+| artifact | worktree | snapshot | |
+|---|---|---|---|
+| `init` | `8991b92583d1` | `8991b92583d1` | same |
+| `registry` | `cd34bc786bd0` | `cd34bc786bd0` | same |
+| `shell` | `57d5fb9441a6` | `57d5fb9441a6` | same |
+| `hello` | `a5d5dc3e295d` | `a5d5dc3e295d` | same |
+| `veridian-kernel` | `71315248e69d` | `71315248e69d` | same |
+| `bye` | `6514ffe8e69d` | `a4bde34438b8` | **differs** |
+| `veridian-bootloader.efi` | `4407c9f390f8` | `dfed7b272983` | **differs** |
+
+So the kernel and every userland ELF except `bye` are byte-identical across
+build roots, and the combined image hash differs
+(`6f230adc…` snapshot vs `ab04f4a6…` worktree) because of exactly **two** of the
+twenty-one members: `bye` and `BOOTX64.EFI`. That is the recorded
+`user-bye.elf` non-determinism, now reproduced root-independently and joined by
+the bootloader PE.
+
+Consequence for the gate's claim: staging is deterministic (ustar-normalised,
+`mtime=0`, `owner=0`, sorted), artifact hashing is deterministic, but **rebuild
+determinism is localized to 2 of 21 members and is not fixed**. A reproducibility
+verdict therefore compares the inventory and names the members that moved,
+instead of pretending one hash should equal another. Nothing here is smoothed
+over: `bye` and `BOOTX64.EFI` are still non-reproducible.
+
 ## Honest boundaries
 
 - **TCG only** — `-accel tcg -cpu max -smp 1`. No KVM, no hardware claims.
