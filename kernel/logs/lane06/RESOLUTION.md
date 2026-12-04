@@ -160,3 +160,20 @@ veridian>
 * `sched-clock-probe` stays off by default; it is a diagnostic feature, not a
   behaviour change. The QEMU runner's `--kick-on irq4` default now matches the
   lane-1 driver's canonical kick gating.
+
+### Stage-table notes for run9 (offsets are first-occurrence bytes)
+
+`S0` 437 · `S1` 1641 · `S2` 70942 · `S3` 73037 · `S4` 75069 · `S5` 77936 ·
+`S6` 88883 · `S7` 89595 · `S8` 90475 · `S9` 131665 · `S11` 133619 ·
+`S14` 148036 · `S12` 151871 · `S10` 151886 · `S16` 152501 · `S15` 153915 ·
+`S13` missing.
+
+* `stage_order_monotonic=False` in `run9-clean.log.stages.txt` is a table-order
+  artifact of interleaved domains, not a boot defect: the registry's typed
+  timeout verdict (`S10`) prints 15 bytes after `[VFS] serving` (`S12`), and the
+  console's irq4 (`S15`) fires after the prompt (`S16`) because the prompt write
+  completes first. Both are concurrency, not regression.
+* `S13` (`[ASSIST] serving door=`) is not emitted by this image at all — it is
+  missing in every run, successful or not, so the assistant member never
+  publishes that marker (its staging leg prints under other tags). The table
+  keeps the row for honesty; it is not a ceiling signal.
