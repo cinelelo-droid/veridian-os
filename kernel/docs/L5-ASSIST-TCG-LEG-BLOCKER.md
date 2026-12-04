@@ -76,3 +76,20 @@ No ASSIST-CONF table exists for the assistant domain. Nothing here says the
 domain diverges from the contract; it says the suite cannot ask the domain the
 question. `conformance/assist`'s `model_matches_pinned_table` stays red and is
 still not this lane's (see `conformance/parity/README.md`).
+
+## 5. ADR stub — `ADR-0017` candidate: caller identity is a wire fact (DEFERRED)
+
+**Status: DEFERRED — no ratification, no lane work.** The asymmetry is
+architectural: `ASSIST-CONF` carries caller identity as an argument
+(`AssistLink::call(tid, …)`, 49 synthetic literals, `eviction-lru` needing
+five owners), while the door derives identity from the kernel and a domain can
+present at most two (its thread plus `DOMAIN_SERVICE_PROVIDER_TCB_SLOT@98`).
+Any client-side mapping makes the verdict table a property of the mapping, so
+the suite cannot be driven over the wire as written; a suite revision to
+`OwnerSlot` changes a pinned conformance suite and its negative control, which
+is an ADR-scale decision and is not on the critical path today. **Revisit when
+a second `assist` provider exists** (the CRIT-DECAY condition), at which point
+the ADR decides between the `OwnerSlot` revision (option 1) and a declared
+identity-free subset (option 2, a second *suite*, never a parity claim). The
+LDD-bridge option (3) is rejected: it inherits the same identity problem.
+**This path is closed to this lane until that ADR exists.**
