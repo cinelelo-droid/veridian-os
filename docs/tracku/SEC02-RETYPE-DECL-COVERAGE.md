@@ -343,8 +343,8 @@ Both are in `cap/space.rs::create_root_cspace`, which mint foreign
 
 | # | Carve | Window | Ring 3 can retype to | Protection before this commit |
 |---|-------|--------|----------------------|-------------------------------|
-| 1 | slot 20 `BOOTSTRAP_ROOT_MMIO_RESERVED_SLOT`, `space.rs:3299-3380` | first **eligible** Reserved/MMIO page, 4 KiB | IoMem, Frame | published window + `Generic(0x20)` record → gate |
-| 2 | slot 21 (hardcoded `21`), `space.rs:3390-3430` | `fb.address`, `size = 1 << floor_log2(fb.size)` — the **entire** framebuffer | IoMem, Frame | **only the first 4 KiB**: `Display` record is authored with `len = 0x1000` (`platform/wiring.rs:262`) |
+| 1 | slot 20 `BOOTSTRAP_ROOT_MMIO_RESERVED_SLOT` (`space.rs:3407`), carve publishes at `space.rs:3372` | first **eligible** Reserved/MMIO page, 4 KiB | IoMem, Frame | published window + `Generic(0x20)` record → gate |
+| 2 | slot 21 (hardcoded `21`), carve publishes at `space.rs:3460` | `fb.address`, `size = 1 << floor_log2(fb.size)` — the **entire** framebuffer | IoMem, Frame | **only the first 4 KiB**: the `Display` record's window is authored `len = 0x1000` at the fb base (`platform/wiring.rs:256,260`) |
 
 **Site 2 is a live, unowned-MMIO surface, not a future risk.** The console
 server retypes it to IoMem page-by-page for 1000 pages
@@ -353,6 +353,17 @@ server retypes it to IoMem page-by-page for 1000 pages
 record. Gating it today would break the console, so it is **not** gated —
 but it is no longer silent: the carve now publishes an explicit
 `GatePolicy::Exempt("console display path …")`.
+
+The single-page scope is a *deliberate, documented* decision, not an
+oversight -- `platform/wiring.rs:247-253` states: "The declared window is
+a single page at the fb base -- the claim anchor for ownership of the
+display device. The pixel buffer is NOT claimed through this window [...]
+the buffer itself is reached through the slot-21 untyped + per-page map
+path the console already uses." That is exactly why the right move here
+is to make the exemption explicit and reasoned rather than to gate a path
+the console depends on. Narrowing it is a design change (bounded IoMem
+claim windows, ref 26.5) belonging to the console/claim lane, not a
+security fix to be smuggled in here.
 
 ### The mechanism is keyed off the carve decision, not the slot number
 
@@ -376,9 +387,9 @@ Proven from source, not assumed:
    (`space.rs:2216`), so before any carve `gated_carved_window` returns
    `None` and the leg is inert — the *record* leg still guards. There is
    no interval in which an unarmed gate is the only defence.
-2. Both carves run inside `create_root_cspace(profile)`
-   (`space.rs:3006-3425`), and the publish at `space.rs:3373` precedes
-   the function's `Ok(root_cap)` return.
+2. Both carves run inside `create_root_cspace(profile)` (fn at
+   `space.rs:3034`; publishes at `space.rs:3372` and `space.rs:3460`),
+   and both precede the function's `Ok(root_cap)` return.
 3. `create_root_cspace(SystemManager)` has exactly one non-test caller:
    `loader::spawn_user_process` (`kernel/src/loader/mod.rs:260`), inside
    the construction of init's address space — before the user half is
