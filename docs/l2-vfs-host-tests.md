@@ -140,12 +140,14 @@ a masked-ERR-shaped word admitted).
 
 ## What the refactor could not make testable
 
-The two door loops (`serve`) still need IPC: `recv_out`/`reply_one`, the
-registry lookups, and the `OP_PROBE_DEATH` reap oracle. They stay in the
-binaries, pinned by the boot. The `blk` provider transport
+The two door loops' *transport* still needs IPC: `recv_out`/`reply_one`,
+the registry lookups, and the `OP_PROBE_DEATH` reap oracle live in the
+binaries behind the `Door` trait (second pass, below, makes the loop body
+itself testable). The `blk` provider transport
 (`domain_read_range`/`domain_write_range`) is likewise IPC; what it feeds
 — `BlockVfsTransport` — is already covered by `veridian-vfs-proto`'s suite
-and by `tests/d1_image.rs`.
+and by `tests/d1_image.rs`. The `blk` provider's admission rules are the
+third pass, below.
 
 ## Verification (observed)
 
@@ -227,3 +229,106 @@ New cases (5 per crate, 10 total):
   handle) is released and journalled, and the waiting HELLO binds
 
 Total host cases now: **24 (tmpfs-core) + 19 (vfs-server-core)**.
+
+## Third pass: the `virtio-blk` provider's admission rules
+
+`virtio-blk-driver` was the last `E0152`-blocked provider. Its device,
+vector queues and doors stay in the binary; the *verdicts* it passes on a
+request's words move to `crates/virtio-blk-core` (lib `virtio_blk_core`,
+dependency `veridian-shared` only, 12 host cases):
+
+| helper | rule it owns | copies it replaced |
+|---|---|---|
+| `range_bytes(count)` | `1..=D3_MAX_SECTORS`, bound **before** the multiply, transfer must fit the stage | 6 (both doors' LOAD/STORE_RANGE, `check_range`) |
+| `chunk_offset(off)` | `off.checked_add(D3_CHUNK_BYTES) <= STAGE_BYTES` (the F-39-2-B wrap class) | 2 (both doors' STORE_CHUNK) |
+| `STAGE_BYTES` | the `2048` of the stage type and of every comparison | 7 literals |
+
+No semantic change on the wire. Each call site keeps its own refusal
+effect — a `mbx_reply_word(D3_OP_ERR)` + `continue` on the mailbox door,
+a `D3_OP_ERR` arm value on the streaming door — and the tag string is
+unchanged, so the `[D3] ERR op=… reason=oversized-range` COM1 marker text
+cannot drift (`oversized_range_tag_is_unchanged`).
+
+Behaviour pinned that the boot could not observe:
+
+* **Unaligned chunk offsets are admissible.** The wire carries a byte
+  offset and both arms index the stage directly; nothing requires word or
+  chunk alignment. No boot frame ever sent an unaligned offset, so
+  `chunk_offset_admits_unaligned_offsets` is the only place this is
+  stated.
+* **The stage is exactly one maximal transfer.** `D3_MAX_SECTORS × 512 ==
+  STAGE_BYTES == 2048` — previously a comment plus three literals
+  (`bounds_track_the_abi_constants`).
+* **The stage is not a whole number of chunks.** A walk from zero covers
+  it 42 times and leaves a 32-byte tail no whole chunk can start in
+  (`chunk_walk_tiles_the_stage_without_overrunning_it`).
+* **Both wrap classes.** `count >= 2^55` and `off` near `usize::MAX` are
+  refused by the bound, not by a wrapped product/sum
+  (`range_bytes_bounds_before_the_multiply`,
+  `chunk_offset_rejects_wrapping_offsets`) — an overflow-checked build
+  would panic there, a release build would admit the wrapped length.
+
+### How much of the wire surface is now boot-free
+
+Counted per named wire op per provider (`HELLO`, `CLOSE`, `NEXT`, `OPEN`,
+`CREATE`, `READ`, `READ_BULK`, `WRITE`, `DELETE`, `LS`, `STAT`, `SEEK`,
+`ATTR`, `unknown` = 14; the `blk` provider serves `HELLO`, `CLOSE`,
+`LOAD_RANGE`, `NEXT`, `STORE_CHUNK`, `STORE_RANGE` = 6):
+
+| provider | named ops | decision logic under `cargo test` | reply effects / device |
+|---|---|---|---|
+| `tmpfs` | 14 | 14 (12 serve arms + HELLO/CLOSE via `dispatch_one`) | boot |
+| `vfs_server` | 14 | 14 | boot |
+| `virtio-blk` | 6 | 3 (`LOAD_RANGE`, `STORE_RANGE`, `STORE_CHUNK` admission) | boot |
+
+**28/28 of the two VFS providers' wire ops are host-tested end to end.**
+Across all three providers 31/34 = 91% of the named op legs have their
+decision logic under `cargo test`; the three that do not (`blk` `HELLO`,
+`NEXT`, `CLOSE`) are session/stream bookkeeping with no pure predicate
+worth extracting yet, and no arm's *effect* is host-tested for any of the
+three providers — that needs the doorbell and the device.
+
+## Verification, third pass (observed)
+
+```
+cargo test --manifest-path crates/virtio-blk-core/Cargo.toml
+  test result: ok. 12 passed; 0 failed; 0 ignored
+cargo test --manifest-path crates/tmpfs-core/Cargo.toml
+  test result: ok. 24 passed; 0 failed; 0 ignored
+cargo test --manifest-path crates/vfs-server-core/Cargo.toml
+  test result: ok. 19 passed; 0 failed; 0 ignored
+```
+
+Target build (`crates/virtio-blk-driver` + both providers, the boot's own
+feature sets):
+
+```
+BUILD_ONLY_DONE tar_members=20
+[BUILD] esp staged: BOOTX64.EFI kernel.bin init.elf initramfs.tar (20 members)
+```
+
+Boot capture `target/lane2/boot/serial-l2e.log`: 7 `veridian> ` prompts,
+6/6 injected commands, and the `[SHELL]`/`[D3]`/`[VFS]`/`[TMPFS]` marker
+multiset identical to the pre-third-pass run `serial-l2c.log` (43 distinct
+marker lines; the only diffs are kernel-print interleaving, e.g.
+`[loader] Spawning driver domain 'tmpfs.elf` landing mid-line):
+
+```
+[SHELL] cmd=ls            [SHELL] ls ns=vfs entries=4   [SHELL] ls ns=tmpfs entries=0
+[SHELL] cmd=cat           VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk
+[SHELL] cmd=write         wrote 8 bytes to tmp:hello.tmp
+[SHELL] cmd=cat           AABBCCDD   [SHELL] cat name=tmp:hello.tmp approx-bytes=8
+[SHELL] cmd=cat           cat: err not-found
+[SHELL] cmd=quit          [SHELL] parked
+```
+
+### One regression this cycle found (and fixed)
+
+The warning prune that followed the first pass dropped `D3_OP_ACK` from
+`vfs_server`'s `veridian_shared::d3_contract` import. A targeted
+`cargo check -p vfs_server` stayed green because the four uses sit in the
+agent-profile arm that the default feature set compiles out; the boot
+build failed with `error[E0425]: cannot find value `D3_OP_ACK` in this
+scope` at `vfs_server/src/main.rs:232/287/627/805`. Restored in
+`9d30076fc`. Lesson recorded: a check that does not use the manifest's
+feature set is not a check of the boot path.
