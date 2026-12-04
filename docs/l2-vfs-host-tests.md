@@ -383,3 +383,10 @@ RESULT: FAIL -- 1 configuration(s) do not compile
 Observed timing on a warm tree: ~90 s for kernel + init + bootloader + 20
 members. That is the gap between "host suites are green" and "an image can
 be built", closed without booting anything.
+
+`tools/check-all.sh` wraps it with the host suites, so a reviewer has one
+command (observed: 1195 + 24 + 22 + 12 + 63 + 15 = 1331 host cases across six
+crates, then the 20-member compile gate, `RESULT: PASS`). CI carries both:
+`.github/workflows/host.yml` gained a `manifest-features` job and lists
+`crates/tmpfs-core`, `crates/vfs-server-core` and `crates/virtio-blk-core` in
+its `crate-tests` matrix.

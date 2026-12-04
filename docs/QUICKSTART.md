@@ -133,6 +133,41 @@ RESULT: PASS -- every declared member compiles in its declared configuration
 It does not link and does not replace the runner — it exists so a broken
 member is found in ~90 s instead of inside a 20-minute image build.
 
+## One command before review
+
+`tools/check-all.sh` is the local gate: offline by default, dependency-free
+(bash + the pinned toolchain + `python3`), and it prints one summary.
+
+```
+$ tools/check-all.sh
+[GATE] toolchain: nightly-2026-09-02
+====================== gate summary ======================
+  ok   crate crates/veridian-vfs-core  (1195 passed, 0 failed across 3 test target(s))
+  ok   crate crates/tmpfs-core         (24 passed, 0 failed across 2 test target(s))
+  ok   crate crates/vfs-server-core    (22 passed, 0 failed across 2 test target(s))
+  ok   crate crates/virtio-blk-core    (12 passed, 0 failed across 2 test target(s))
+  ok   crate crates/microtensor-core   (63 passed, 0 failed across 2 test target(s))
+  ok   crate crates/microtensor-kv-cache (15 passed, 0 failed across 2 test target(s))
+  ok   manifest-features
+RESULT: PASS -- host invariants, host suites and the manifest-feature gate all green
+```
+
+Stages: the kernel host invariants (`kernel/tests/r01a-host --lib`, where the
+INV-SYM pins live), every standalone host suite from a neutral cwd, then
+`tools/check-manifest-features.sh`. `--skip-host-suite` shortens the edit
+loop, `--with-abi-freeze` adds the provenance guard (it needs full git
+history, so CI runs it as its own job), `--keep-going` reports every stage
+instead of stopping at the first failure.
+
+The r01a-host suite needs `std::os::unix` (`src/r42_3.rs`,
+`src/r_e2e_shell_lifecycle.rs`), so on Windows it auto-skips with a loud
+note rather than failing on a platform fact; `--require-host-suite` makes
+that a hard failure, and CI (`.github/workflows/host.yml`, ubuntu) runs it.
+
+CI mirrors the same set: `.github/workflows/host.yml` carries a
+`manifest-features` job and lists the three `alpha/l2-vfs` cores in its
+`crate-tests` matrix.
+
 ## The honest boundary
 
 - **T-class evidence**: the boot is *scripted* — command bytes injected
