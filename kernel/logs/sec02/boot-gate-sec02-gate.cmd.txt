@@ -1,0 +1,88 @@
+TIMESTAMP: 2026-12-04T10:38:17Z
+MODE: Boot
+HOST: Microsoft Windows NT 10.0.26300.0
+BRANCH: alpha/l8-sec-verify
+BASE: e4dd7f067616ff4d3ef725eaa1dcd598de9518e4
+TREE: dirty
+FLAGS: skip_build=False assistant=False memory=256M timeout=900s probe_timeout=300s
+MARKER_SOURCE: tools/check-boot-smoke.sh
+marker_counts spine=6 ext=7 pm=3 presence=6 forbidden=9 ls=2 psrows=7
+init_features=blk-conf-profile
+initramfs_tar=ustar-normalized(mtime=0,owner=0,sort=name)
+image_combined_sha256=6c0f928d63fa8a0e66ac201f5fd0c0a4f8b6cc5a41bf2d5a67024c5755011356
+image_sha256:d1.img=f2be37a426162ddc3f683a25dfddaa632388fade60165f101f7d6434fad99149
+image_sha256:EFI/BOOT/BOOTX64.EFI=51d45c4a40ff5494a36c020788190c0b4150a09d8adeda9c6a4a29a19f0e06f9
+image_sha256:EFI/veridian/init.elf=8991b92583d10d4dd06efe36f061ac8bd3754272e558f2214d6fb29668b2d96f
+image_sha256:EFI/veridian/initramfs.tar=aa3b47710ae11b627da2a828f46e8a16b0b50edd4e4d8e5ed0eb25c3bedf077a
+image_sha256:EFI/veridian/kernel.bin=cbb593f508970332610241905e0d869e2735d4c98339756ef973e46eadc85bda
+image_sha256:initramfs/bootcheck.elf=328a262fbc96e3270bdd7c78aa3166518831f83be89e63cbdb8fe5536242cd7c
+image_sha256:initramfs/console.elf=1ef23973eecd789cb57eb250e65e06a72a0d3c0aeb82f64f64d733a5ad980ec0
+image_sha256:initramfs/pm.elf=7244bd618cbab4e662fcde424e9725a7005ff35a2d1d02f6ccb073bc601870b8
+image_sha256:initramfs/registry.elf=cd34bc786bd085c5fcb5c3264ea7dc29e1411d00ea2d4c36194d205b2980c33d
+image_sha256:initramfs/shell.elf=57d5fb9441a679cea5f9843b08ee06d137277a28402da7769f4bb84f3d3c8d07
+image_sha256:initramfs/tmpfs.elf=89f4ab274f8c9617d6b77b7cde701ba81e8030efeb4e3e1fa8b2f081dd9843f2
+image_sha256:initramfs/user-ask.elf=3696fffd05caf0e569a693fea0fb781b93bb7947a3ccc63daa3b4c1d55f9584e
+image_sha256:initramfs/user-bench.elf=35f6b181a838f8eca2c22c5333525a550b53202e9e5b85b00d80c5a5820dd136
+image_sha256:initramfs/user-bulkread.elf=9ac1afc5ab7c6c1d88d757b48e77e68b5a9a9cd693105da9009d72d30343df25
+image_sha256:initramfs/user-bye.elf=bcbc698a6b0eb6b13b0b8bda4607a52cbc08724508237502e93cfdda89f017af
+image_sha256:initramfs/user-echo.elf=e87e9fcae3705e02be47388452d8565bd4a09c4f2ef9a0258e10d594d26e59fe
+image_sha256:initramfs/user-fetch.elf=909847a654907aa9c148b6ead08e9c1baee55b935a328d63434d93d4dee82c5d
+image_sha256:initramfs/user-filereader.elf=99561fd47ab890a01ad40da7d16f9ed40f1599590c37d5ddd38532aece18eb23
+image_sha256:initramfs/user-fsbind.elf=8ec44ebf1a429bc63d5719c212e48fc61de6df2be8170d28f8553737f7c608b0
+image_sha256:initramfs/user-fsprobe.elf=cdc257913fa8e70daba54d77c468a26d9f82c76f74cf1107841e00e8f924fee4
+image_sha256:initramfs/user-hello.elf=a5d5dc3e295da73b2f7c49a2fb41bef567b360c0a9e1f5f13667a55d431e3b3e
+image_sha256:initramfs/user-pmprobe.elf=b44e928460ef47d33bcb8f50cdbaacb606e08b4b649865b6820536808d8e0d50
+image_sha256:initramfs/vfs_server.elf=467416df82526fba31da52a8c2edecaec3ee02078cbd7a11fa3b2f8831cb89bb
+image_sha256:initramfs/virtio_blk_driver.elf=24f7d604b2b6d3eab605dbe3a1cc7ed8407d29661104e6d91a6f2f3c4256c00e
+qemu=C:\Program Files\qemu\qemu-system-x86_64.exe
+ovmf_code=C:\Program Files\qemu\share\edk2-x86_64-code.fd
+ovmf_vars=C:\Program Files\qemu\share\edk2-i386-vars.fd
+iommu_props=dma-translation=on,intremap=on,caching-mode=on
+COMMAND: C:\Program Files\qemu\qemu-system-x86_64.exe -accel tcg -cpu max -machine q35 -m 256M -smp 1 -no-reboot -no-shutdown -device intel-iommu,dma-translation=on,intremap=on,caching-mode=on -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=none,id=testdrv,format=raw,file=C:\Users\leo1l\Haze\repos\veridian-wt\n8-secverify\scratch\l8\boot\ci-run6\20261204-103817\image\d1.img -drive format=raw,file=fat:rw:C:\Users\leo1l\Haze\repos\veridian-wt\n8-secverify\scratch\l8\boot\ci-run6\20261204-103817\image\esp -chardev socket,id=com1,host=127.0.0.1,port=55033,server=on,wait=on -serial chardev:com1 -display none -drive "if=pflash,format=raw,unit=0,file=C:\Program Files\qemu\share\edk2-x86_64-code.fd,readonly=on" -drive if=pflash,format=raw,unit=1,file=C:\Users\leo1l\Haze\repos\veridian-wt\n8-secverify\scratch\l8\boot\ci-run6\20261204-103817\OVMF_VARS.fd
+serial_backend=-chardev socket,host=127.0.0.1,port=55033,server=on,wait=on (-serial chardev:com1)
+log=C:\Users\leo1l\Haze\repos\veridian-wt\n8-secverify\scratch\l8\boot\serial-l8-sec02-gate-e.txt
+esp=C:\Users\leo1l\Haze\repos\veridian-wt\n8-secverify\scratch\l8\boot\ci-run6\20261204-103817\image\esp disk=C:\Users\leo1l\Haze\repos\veridian-wt\n8-secverify\scratch\l8\boot\ci-run6\20261204-103817\image\d1.img
+QEMU_PID: 88920
+mode=claimed
+lf_injected=1
+forbidden=[REG] reply-failure tolerated: FAIL
+probes_injected=ls,ps,run bye 7,run nosuchprobe
+probe_retry=1
+probe_retry=2
+probe_retry=3
+probe_retry=4
+probe_retry=5
+probe_retry=6
+probe_retry=7
+probe_retry=8
+probe_retry=9
+stop_reason=forbidden-line (line 2036: [REG] reply-failure tolerated: FAIL)
+probe_retries=9
+mode=claimed
+log=C:\Users\leo1l\Haze\repos\veridian-wt\n8-secverify\scratch\l8\boot\serial-l8-sec02-gate-e.txt
+log_bytes=489834
+log_sha256=735d1b7121f268ac36bd93c95d5449cf72c1e2be6139143c58282e7d3a2cc0a0
+marker_ok=P1-boot|[PCI] device bdf=0000:00:03.0|line=1159
+marker_ok=P1-boot|[init] Initramfs loaded successfully at ring 3!|line=1854
+marker_ok=P1-boot|[init] Found and spawning 'registry.elf' (Naming Server)...|line=1855
+marker_ok=P2-services|[loader] Spawning driver domain 'virtio_blk_driver.elf'...|line=1867
+marker_ok=P2-services|[loader] Spawning driver domain 'vfs_server.elf'...|line=1873
+marker_ok=P2-services|[loader] Spawning driver domain 'console.elf'...|line=1885
+marker_ok=P3-prompt|U3WIRE|line=1990
+marker_ok=P3-prompt|veridian> |line=2083
+marker_ok=P4-command|ls header 'vfs:'|line=2343
+marker_ok=P4-command|ls header 'tmpfs:'|line=2351
+marker_ok=P4-command|processes (pm door LIST):|line=2379
+marker_ok=P4-command|ps row 'registry'|line=2380
+marker_ok=P4-command|ps row 'virtio_blk_driver'|line=2381
+marker_ok=P4-command|ps row 'vfs_server'|line=2382
+marker_ok=P4-command|ps row 'console'|line=2383
+marker_ok=P4-command|ps row 'tmpfs'|line=2384
+marker_ok=P4-command|ps row 'shell'|line=2385
+marker_ok=P4-command|ps row 'bootcheck'|line=2386
+marker_ok=P4-command|run spawn ACK|line=1848
+marker_ok=P4-command|run exit verdict|line=2435
+marker_ok=P4-command|bogus refusal|line=2463
+marker_missing=P0-forbidden|forbidden 'FAIL'|line=2036
+VERDICT: BOOT-FAIL
+first_failure=forbidden line at 2036: [REG] reply-failure tolerated: FAIL

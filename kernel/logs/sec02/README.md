@@ -156,3 +156,85 @@ should print a distinct `SKIP (budget)` class (or the wait should be
 deadline-driven, not spin-count-driven) instead of FAIL; and exempt
 `[REG] reply-failure tolerated:` from the gate's forbidden-token scan (it is a
 self-describing diagnostic whose value is `PASS`/`FAIL`/`SKIP`).
+
+---
+
+## 2026-12-04 — SEC-02 runtime classification: GATE-IS-THE-MECHANISM (TCG)
+
+Source under verification: `alpha/integration` @ **33988f921** (descendant of
+Lane 7's head `7bee95432` via `bece0533d`). Booting the shared `i-alpha`
+worktree turned out to be unsound — it moved mid-run and, worse, the harness
+built the wrong tree twice — so the boot runs from an **immutable snapshot**:
+
+```
+git -C ../i-alpha archive 33988f921 | tar -x -C scratch/l8/tree-pinned
+```
+
+`i-alpha` was only read: nothing committed there, nothing copied into it.
+
+### Three harness defects found while attempting this boot (all mine, none the tip's)
+
+1. **Cross-tree build.** `tools/ci-boot-smoke.ps1` scopes `Push-Location
+   $ProjectRoot` to the git stamp only (lines 1124-1135); `Invoke-Build` runs
+   cargo in the *PowerShell process CWD* while staging reads
+   `$ProjectRoot/target`. Launching the gate from my worktree therefore built
+   **my pre-fix tree** and staged from `i-alpha/target`. The 10:12 run that
+   printed `[init] ERROR: unowned declared-window retype minted a cap!` was
+   that cross-tree image: its staged kernel contained **0** copies of
+   `refusal-gate F-L7-SEC02-1`. Fix: run the gate with CWD = the tree under
+   test, and verify the booted kernel for the token afterwards (guard below).
+2. **Moving target.** `i-alpha` advanced `e639737f9 -> 33988f921` during my
+   build. Fix: `git archive` snapshot, pinned.
+3. **Ancestor config merge.** The snapshot lives under my worktree, so cargo
+   merged both `.cargo/config.toml` files:
+   `rustflags = [<kernel flags>, <kernel flags>]` and
+   `build-std = ["core","alloc","compiler_builtins","core","alloc","compiler_builtins"]`
+   — two copies of `core`/`compiler_builtins`, which linked as
+   `.rodata range [0x200000,0x21CE8F]` / `.data range [0x200000,0xA3C2E7]`
+   (`rust-lld: error: section .rodata load address range overlaps with .data`).
+   Fix: move the worktree's `.cargo` aside for the run (restored by trap).
+
+### Evidence — `serial-l8-sec02-gate.txt` (2514 lines)
+
+| line | text |
+| --- | --- |
+| 1399 | `[CAP] SEC-02: declared reserved page 0x9f000 is not an eligible Reserved/MMIO region -- re-anchoring the carve to the eligible page` |
+| 1400 | `[CAP] refusal-gate F-L7-SEC02-1 armed window=0x800000 len=0x8000` |
+| 1401 | `[CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x800000` |
+| 2169 | `[SYSCALL] SYS_RETYPE: Usable RAM cannot be retyped to IoMem` → 2170 `✓ Usable RAM to IoMem rejected correctly` |
+| 2171 | `[SYSCALL] SYS_RETYPE: Non-RAM/Reserved memory can only be retyped to IoMem` → 2172 `✓ MMIO to Frame rejected correctly` |
+| 2173 | `[SYSCALL] SYS_RETYPE: refusal-gate F-L7-SEC02-1: unowned IoMem retype over a declared device window refused` |
+| 2174 | `[init] ✓ declared-device retype refused without ownership` |
+| 2175 | `[init] Phase 7 Part 4 successful!` |
+
+Prompt count: **5** `veridian>` occurrences. No `invalid capability pointer`
+for the declared-window leg, no `ERROR: ... minted a cap`.
+
+### Verdict
+
+**GATE-IS-THE-MECHANISM (closed)** — all three criteria on one boot:
+(1) armed at carve time with a window, (2) the `SYS_RETYPE` line *immediately
+preceding* the ✓ carries the versioned `F-L7-SEC02-1` signature, (3) the slot-20
+carve exists, so the functional cost is gone and the refusal cannot be a
+missing-window artifact. The two neighbouring legs still refuse, so the fix did
+not merely shift the failure. Booted-kernel guard: `kernel gate token count: 2`.
+
+**Positive control:** the boot's gauntlet exercises only the refusal leg; the
+claimed-window mint is covered at host level by
+`kernel/tests/r01a-host/src/r_sec_regress1.rs::declared_window_iomem_retype_gates_on_ownership_with_positive_control`
+(claim via `device_claim` -> same retype mints `CapType::IoMem`, 3 passed /
+0 failed). This boot shows the ownership plumbing live
+(`[loader] claim delivered gen=1 base=64 mmio=2 dma@69 handle@70`, line 1870;
+`[loader] platform claim minted ioport=1016..1024 irq=4`, line 1903) but does
+not itself mint over the reserved-page window.
+
+**Harness verdict vs the property:** the gate exits BOOT-FAIL, but only on
+`forbidden line at 2036` = `[REG] reply-failure tolerated: FAIL` — the known
+registry red analysed above, counted as forbidden by Lane 9's marker set.
+`P1 3/3, P2 3/3, P3 2/2, P4 13/13` are all OK; the single `[FAIL]` row is
+`P0 forbidden-line scan`. Do not read that as an SEC-02 failure.
+
+**Scope:** TCG observation (`qemu-system-x86_64` under TCG with OVMF), not KVM,
+not hardware. Image hash of the booted set:
+`combined 6c0f928d63fa8a0e66ac201f5fd0c0a4f8b6cc5a41bf2d5a67024c5755011356`,
+`kernel.bin cbb593f508970332610241905e0d869e2735d4c98339756ef973e46eadc85bda`.
