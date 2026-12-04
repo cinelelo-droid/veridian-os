@@ -95,10 +95,15 @@ jobs:
           toolchain: nightly-2026-09-02
           components: rust-src, llvm-tools-preview, rustfmt, clippy
           targets: x86_64-unknown-none
-      - name: INV-SYM provider parity
+      - name: INV-SYM provider parity (manifest pairs)
         # The script disables nothing and needs no cache: the crate has zero
         # dependencies, and it runs cargo from a neutral cwd itself.
         run: bash tools/check-inv-sym-parity.sh
+      - name: INV-SYM gate self-test (mutated + declared-negative inputs)
+        # A comparator that cannot be made to fail is not measuring anything:
+        # every manifest pair is mutated (divergent -> exit 1, different suite
+        # -> exit 2) and every pair in pairs-negative.txt must diverge.
+        run: bash tools/check-inv-sym-parity.sh --self-test
 
   check:
     runs-on: ubuntu-latest

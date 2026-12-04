@@ -155,7 +155,8 @@ impl Parity {
 }
 
 /// Refusals that belong to the comparison itself rather than to one
-/// table: two different suites cannot be compared.
+/// table: two different suites cannot be compared, and neither can a
+/// provider be compared with itself.
 fn corpus_mismatch(first: &Table, second: &Table) -> Option<Refusal> {
     if first.corpus == second.corpus {
         None
@@ -170,9 +171,23 @@ fn corpus_mismatch(first: &Table, second: &Table) -> Option<Refusal> {
     }
 }
 
+/// Whether both tables name the same provider — a table compared with
+/// itself is not evidence, whatever its verdicts say.
+fn same_provider(first: &Table, second: &Table) -> Option<Refusal> {
+    match (&first.provider, &second.provider) {
+        (Some(a), Some(b)) if a == b => Some(Refusal::SameProvider {
+            provider: a.clone(),
+        }),
+        _ => None,
+    }
+}
+
 /// Compare two verdict tables under `policy`.
 pub fn compare(first: &Table, second: &Table, policy: &Policy) -> Parity {
     if let Some(r) = corpus_mismatch(first, second) {
+        return Parity::Refused(r);
+    }
+    if let Some(r) = same_provider(first, second) {
         return Parity::Refused(r);
     }
     let mut findings = Vec::new();
@@ -435,4 +450,45 @@ mod tests {
             );
         }
     }
+
+    // ── a provider compared with itself ──────────────────────────────
+
+    #[test]
+    fn the_same_provider_twice_is_refused_not_identical() {
+        let a = crate::table::parse(
+            "ASSIST-CONF v2 provider=model
+hello	PASS
+load	PASS
+",
+        )
+        .expect("parses");
+        let b = crate::table::parse(
+            "ASSIST-CONF v2 provider=model
+hello	PASS
+load	PASS
+",
+        )
+        .expect("parses");
+        match compare(&a, &b, &Policy::default()) {
+            Parity::Refused(r) => {
+                assert!(format!("{r}").contains("provider=model"), "{r}");
+                assert!(format!("{r}").contains("not evidence"), "{r}");
+            }
+            other => panic!("same-provider pair must be refused, got {other:?}"),
+        }
+
+        // a *different* label on the same suite is comparable again
+        let c = crate::table::parse(
+            "ASSIST-CONF v2 provider=assistant-tcg
+hello	PASS
+load	PASS
+",
+        )
+        .expect("parses");
+        assert!(matches!(
+            compare(&a, &c, &Policy::default()),
+            Parity::Identical { .. }
+        ));
+    }
+
 }

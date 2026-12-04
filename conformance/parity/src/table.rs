@@ -3,6 +3,12 @@
 //! The format is BLK-CONF v1/v2/v3's, verbatim
 //! (`conformance/blk/src/table.rs`, `conformance/blk/expected/*.txt`):
 //!
+//! The banner is `<NAME> v<N>`, optionally followed by one
+//! `provider=<label>` token (`ASSIST-CONF v2 provider=model`, the second
+//! suite's shape). The label is kept on the table — two tables from the
+//! *same* label are refused at comparison time, because comparing a provider
+//! with itself is not evidence.
+//!
 //! ```text
 //! BLK-CONF v3
 //! no-hello<TAB>PASS
@@ -98,6 +104,10 @@ pub struct Table {
     /// compared when this is equal — the same suite must have produced
     /// both (CRIT-DECAY (d): "the same conformance suite").
     pub corpus: String,
+    /// The provider label from the banner's optional `provider=<label>`
+    /// token, when the suite prints one. Never used to decide parity —
+    /// only to refuse a table compared with itself.
+    pub provider: Option<String>,
     /// Rows in file order (order is not semantically significant; the
     /// comparison keys on the case name).
     pub rows: Vec<Row>,
@@ -155,6 +165,9 @@ pub enum Refusal {
     },
     /// The table carries no cases at all.
     NoCases,
+    /// Both tables name the same provider: a provider compared with
+    /// itself proves nothing, whatever the verdicts say.
+    SameProvider { provider: String },
 }
 
 impl fmt::Display for Refusal {
@@ -185,22 +198,44 @@ impl fmt::Display for Refusal {
                 declared.0, declared.1, declared.2, counted.0, counted.1, counted.2
             ),
             Refusal::NoCases => f.write_str("the table carries no case rows"),
+            Refusal::SameProvider { provider } => write!(
+                f,
+                "both tables name provider={provider} — a provider compared with itself is not evidence"
+            ),
         }
     }
 }
 
 impl std::error::Error for Refusal {}
 
-/// Whether `line` looks like the suite banner: exactly two tokens,
-/// `<NAME> v<N>`.
-fn is_banner(line: &str) -> bool {
+/// Parse a suite banner: `<NAME> v<N>`, optionally followed by one
+/// `provider=<label>` token. Returns the corpus (normalised to
+/// `<NAME> v<N>`, so the provider label never affects suite identity) and
+/// the label when present.
+fn banner_parts(line: &str) -> Option<(String, Option<String>)> {
     let mut toks = line.split_whitespace();
-    let (Some(_name), Some(ver), None) = (toks.next(), toks.next(), toks.next()) else {
-        return false;
-    };
-    ver.strip_prefix('v')
+    let name = toks.next()?;
+    let ver = toks.next()?;
+    if !ver
+        .strip_prefix('v')
         .map(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
         .unwrap_or(false)
+    {
+        return None;
+    }
+    let provider = match toks.next() {
+        None => None,
+        Some(tok) => Some(tok.strip_prefix("provider=").filter(|l| !l.is_empty())?.to_string()),
+    };
+    if toks.next().is_some() {
+        return None;
+    }
+    Some((format!("{name} {ver}"), provider))
+}
+
+/// Whether `line` looks like the suite banner.
+fn is_banner(line: &str) -> bool {
+    banner_parts(line).is_some()
 }
 
 /// Whether `line` carries a verdict cell (a table row shape).
@@ -216,6 +251,7 @@ fn looks_like_row(line: &str) -> bool {
 /// docs for the framing rule and the fail-closed guarantees.
 pub fn parse(text: &str) -> Result<Table, Refusal> {
     let mut corpus: Option<String> = None;
+    let mut provider: Option<String> = None;
     let mut rows: Vec<Row> = Vec::new();
     let mut summary = None;
     let mut counted = (0usize, 0usize, 0usize);
@@ -230,8 +266,9 @@ pub fn parse(text: &str) -> Result<Table, Refusal> {
         }
         // ── before the banner: transcript, but never a disguised row ──
         if corpus.is_none() {
-            if is_banner(t) {
-                corpus = Some(t.to_string());
+            if let Some((parsed, label)) = banner_parts(t) {
+                corpus = Some(parsed);
+                provider = label;
             } else if looks_like_row(t) {
                 return Err(Refusal::BadShape {
                     line,
@@ -362,6 +399,7 @@ pub fn parse(text: &str) -> Result<Table, Refusal> {
     }
     Ok(Table {
         corpus,
+        provider,
         rows,
         summary,
         preamble,

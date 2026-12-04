@@ -430,7 +430,18 @@ impl AssistLink for AssistModel {
         Ok(self.dispatch(tid, w))
     }
 
+    /// The banner label. A mutant says so in its own table: the parity
+    /// checker refuses two tables carrying the *same* label, so a mutated
+    /// provider must never claim the reference provider's name.
     fn name(&self) -> &'static str {
-        "model"
+        match self.mutation {
+            Mutation::None => "model",
+            Mutation::StrictClose => "model-mutant-strict-close",
+            Mutation::NoBusyOnForeign => "model-mutant-no-busy-on-foreign",
+            Mutation::StickyPull => "model-mutant-sticky-pull",
+            Mutation::SaveOnV1 => "model-mutant-save-on-v1",
+            Mutation::LooseHelloFlags => "model-mutant-loose-hello-flags",
+            Mutation::DropToolTurns => "model-mutant-drop-tool-turns",
+        }
     }
 }
