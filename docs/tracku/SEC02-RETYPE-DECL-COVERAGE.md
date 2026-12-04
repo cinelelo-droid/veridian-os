@@ -241,3 +241,93 @@ No test is left that does not compile on this host.
 - Whether leg 3 now prints `✓ declared-device retype refused without
   ownership` remains lane 8's boot observation. **Nothing here claims
   runtime behaviour.**
+
+---
+
+## 7. CORRECTION — what Lane 8's boot actually proved
+
+Lane 8's integration boot (`i-alpha/kernel/logs/sec02/serial-l8-sec02.txt`,
+base `0a8a0a29e`) shows:
+
+```
+[SYSCALL] SYS_RETYPE: Usable RAM cannot be retyped to IoMem
+[init] ✓ Usable RAM to IoMem rejected correctly
+[SYSCALL] SYS_RETYPE: invalid capability pointer          <-- leg 2
+[init] ✓ MMIO to Frame rejected correctly
+[SYSCALL] SYS_RETYPE: invalid capability pointer          <-- leg 3
+[init] ✓ declared-device retype refused without ownership
+```
+
+`grep -c "requires ownership"` = **0**. Leg 2 — which never touches the
+ownership gate — fails with the *same* message as leg 3. That message is
+what an EMPTY source slot produces. So on that tree the window was not
+retypeable because **slot 20 had no cap at all**, not because the gate
+refused. §6's "the published-window leg is covered" claim is about the
+host suite, and it stands; the *runtime* claim did not.
+
+**Cause.** `d4519f39e` pinned the carve to the authored record's base and
+carved nothing when that base was not an eligible region. Fail-closed,
+but the defence engaged was absence, not ownership.
+
+**This commit (86c00c1c8 + this correction) changes the polarity back:**
+`decide_reserved_window` carves the **eligible** page; an ineligible or
+missing declaration only re-anchors, it never removes the carve:
+
+```
+decision = decide_reserved_window(declared, regions, 0x1000)
+if decision == Nothing(DeclaredBaseNotEligible):
+    log "[CAP] SEC-02: declared reserved page … re-anchoring …"
+    decision = decide_reserved_window(None, regions, 0x1000)   // always carves
+```
+So slot 20 exists whenever **any** eligible region exists, and the
+published `CARVED_RESERVED_WINDOW` is the same window the gate checks.
+An unowned retype over it is refused **by the gate**, with its own
+signature — the second defence survives a future path that carves for
+another reason.
+
+**Active defence after this commit:** the ownership gate (not absence).
+Absence is now only possible when no eligible region exists at all, which
+the boot markers distinguish (below).
+
+### Image-versioned markers (`F-L7-SEC02-1`)
+
+Following `[CONSOLE] refusal-gate F-L1-BUSY-1`:
+
+| Wire line | Meaning |
+|---|---|
+| `[CAP] refusal-gate F-L7-SEC02-1 armed window=0x… len=0x…` | the gate is armed on that window (printed at carve, pre-UART-claim) |
+| `[SYSCALL] SYS_RETYPE: refusal-gate F-L7-SEC02-1: unowned IoMem retype over a declared device window refused` | **the gate refused** |
+| `[SYSCALL] SYS_RETYPE: invalid capability pointer` | **no cap to retype** — slot 20 empty |
+| `[SYSCALL] SYS_RETYPE: Usable RAM cannot be retyped to IoMem` | leg 1 class refusal (unchanged) |
+
+The refusal rides the error string rather than a `serial_println!` inside
+`retype_into_slot`, deliberately: that path is already proven to reach
+the wire post-claim (Lane 8's log carries `SYS_RETYPE` lines there),
+whereas an extra print under `CAP_SPACE` would add a lock-order question.
+
+### One boot command
+
+From the tree root (Git Bash), on a tree containing this commit:
+
+```bash
+bash tools/check-boot-smoke.sh --init-features blk-conf-profile \
+    --timeout 1500 --memory 256M \
+    --log kernel/logs/sec02/serial-l8-sec02-gate.txt
+```
+
+Then, in that log:
+
+- `[CAP] refusal-gate F-L7-SEC02-1 armed window=` present → the image
+  carries the gate and a window exists.
+- the leg-3 `SYS_RETYPE` line immediately before
+  `✓ declared-device retype refused without ownership` must contain
+  `refusal-gate F-L7-SEC02-1`. That is the pass condition for
+  "the gate refused".
+- If instead it contains `invalid capability pointer`, the gate was not
+  what refused (empty slot) — the §7 regression, not a pass.
+- If `armed` is absent **and** no `[CAP] Created MMIO/Reserved Untyped at
+  slot 20` line appears, no eligible region existed at all; that is a
+  third state and must be reported as such, not read as a gate pass.
+
+**Not claimed:** none of this has been booted from this branch. The
+runtime pass remains Lane 8's observation.

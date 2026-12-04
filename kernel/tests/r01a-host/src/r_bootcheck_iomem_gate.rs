@@ -160,6 +160,14 @@ mod tests {
         )
     }
 
+    /// Every assertion below compares against
+    /// `reserved_window::GATE_REFUSAL` rather than a bare sentence: the
+    /// refusal is the image-versioned `F-L7-SEC02-1` token precisely so a
+    /// boot log can tell "the gate refused" apart from "there was no cap
+    /// to retype" (`invalid capability pointer`, which an empty slot
+    /// produces and which the integration tree produced before this leg
+    /// was testable).
+    ///
     /// THE DEFECT. With the declared record present and nobody owning
     /// it, the retype must refuse. A mint here is the bootcheck failure.
     #[test]
@@ -172,7 +180,7 @@ mod tests {
 
         assert_eq!(
             verdict.err(),
-            Some("IoMem retype over a declared device window requires ownership"),
+            Some(crate::platform::reserved_window::GATE_REFUSAL),
             "an unowned declared window must never mint an IoMem cap"
         );
         // Nothing was consumed by the refusal: the destination stays
@@ -200,7 +208,7 @@ mod tests {
 
         assert_eq!(
             verdict.err(),
-            Some("IoMem retype over a declared device window requires ownership"),
+            Some(crate::platform::reserved_window::GATE_REFUSAL),
             "the ownership gate must not be profile-conditional"
         );
     }
@@ -240,7 +248,7 @@ mod tests {
         );
         assert_eq!(
             retype_iomem(&mut space, root, ut, 22).err(),
-            Some("IoMem retype over a declared device window requires ownership")
+            Some(crate::platform::reserved_window::GATE_REFUSAL)
         );
     }
 
@@ -273,7 +281,7 @@ mod tests {
 
         assert_eq!(
             retype_iomem(&mut space, root, ut, 22).err(),
-            Some("IoMem retype over a declared device window requires ownership"),
+            Some(crate::platform::reserved_window::GATE_REFUSAL),
             "the carved page must be gated even with no covering record"
         );
         assert!(space.test_slot_cap(root, 22).is_none());

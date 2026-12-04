@@ -49,6 +49,21 @@ impl ReservedWindow {
     }
 }
 
+/// Image-versioned refusal signature for the declared-window ownership
+/// gate.
+///
+/// It must be distinguishable on the serial wire from every other
+/// `SYS_RETYPE` refusal -- in particular from
+/// `invalid capability pointer`, which is what an EMPTY source slot
+/// produces. Those are two different defences ("the gate refused" vs
+/// "there was no cap to retype") and a boot log that cannot separate
+/// them does not prove the gate.
+///
+/// Style follows `[CONSOLE] refusal-gate F-L1-BUSY-1`: the id names the
+/// lane and the counter, so a stale image is visible at a glance.
+pub const GATE_REFUSAL: &str =
+    "refusal-gate F-L7-SEC02-1: unowned IoMem retype over a declared device window refused";
+
 /// Device id of the `Generic(0x20)` reserved-page record in the
 /// platform namespace (mirrors
 /// `platform::wiring::DECLARED_RESERVED_PAGE_DEVICE_ID`, which is

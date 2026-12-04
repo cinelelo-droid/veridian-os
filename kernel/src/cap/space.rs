@@ -3340,6 +3340,16 @@ impl CapabilitySpace {
                 // consumes this instead of re-deriving the window from
                 // the inventory record.
                 *CARVED_RESERVED_WINDOW.lock() = Some(window);
+                // SEC-02 image-versioned presence marker: printed when the
+                // gate is ARMED (a window exists to refuse), before the
+                // UART claim, so a boot log proves the image carries the
+                // gate and names the window it covers. The matching refusal
+                // token is `GATE_REFUSAL`, emitted on the SYS_RETYPE line.
+                crate::serial_println!(
+                    "[CAP] refusal-gate F-L7-SEC02-1 armed window={:#x} len={:#x}",
+                    window.base,
+                    window.len
+                );
                 let base = window.base;
                 let size_bits = 12u8; // 4 KiB
                 if let Ok(ut_handle) = self.alloc_untyped(UntypedMemory::new_foreign(
@@ -3536,7 +3546,7 @@ impl CapabilitySpace {
                         }
                         _ => {
                             return Err(
-                                "IoMem retype over a declared device window requires ownership"
+                                reserved_window::GATE_REFUSAL
                             );
                         }
                     }
@@ -3558,7 +3568,7 @@ impl CapabilitySpace {
                         Some((_claim_gen, owner)) if owner == caller_packed => {}
                         _ => {
                             return Err(
-                                "IoMem retype over a declared device window requires ownership"
+                                reserved_window::GATE_REFUSAL
                             );
                         }
                     }
