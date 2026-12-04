@@ -305,9 +305,14 @@ window handling.
 
 ### What a real keyboard session still needs
 
-1. ~~Raw tty input~~ — **done** (F-L1-RAWINPUT-1): `msvcrt-raw` on this
-   host, `termios-raw` on POSIX. What remains is a **person** at the
-   console: the path is proven with injected console input only.
+1. ~~Raw tty input~~ — **done on both hosts, observed**: `msvcrt-raw` on
+   Windows (run11/run12), `termios-raw` on WSL Ubuntu (run13, `[drive
+   19:24:57] input path: termios-raw`). Both are character-at-a-time, both
+   leave echo and line editing to the guest. What remains is a **person**:
+   every byte here was written by the harness into a console/pty stdin, not
+   struck on a keyboard. That actor gap is the only unmet part of the
+   "genuinely interactive shell" criterion; nothing in the guest changes if a
+   human takes over.
 2. **A host launcher that can feed stdin** (or simply a real terminal):
    here the harness cannot write to a background process's stdin, which
    is why the socket channel exists. A person at a tty needs nothing
@@ -328,3 +333,155 @@ window handling.
   console's boot evidence client's READ leg exhausts its bound; the
   documented runner hides this by injecting the LF early. The driver
   now gates that LF on `[CONSOLE] irq4 armed`.
+* run14 (Windows QEMU 10.2.0) hung in the kernel right after
+  `[KERN] Breakpoint handler returned successfully` with QEMU spinning at
+  100% CPU and no further serial bytes for >6 min; the same kernel binary
+  boots in WSL (run13/run15). Not diagnosed here (kernel-side, outside this
+  lane); the Windows leg was abandoned and verification moved to run15.
+* `ls <ns>:` / `du -a <ns>:` print `+? more` after a complete listing
+  (`entries=2`, all rows shown) — 11 occurrences in run13. Cosmetic, but it
+  is the can't-know marker firing when the count is known.
+* `[init] ERROR: unowned declared-window retype minted a cap!` in the boot
+  self-tests (one line, init lane).
+* `run hello` reported `[HELLO] done` yet the shell's verdict line was
+  `wait pid=8 running`; `run fetch` reported `exited code=0` correctly.
+
+## termios-raw on the POSIX host (WSL Ubuntu) — run13
+
+The documented host contract says WSL for Windows, so the branch this host
+cannot exercise natively was run there: Ubuntu 26.04, QEMU 10.2.1
+(`/usr/bin/qemu-system-x86_64`), the same `tools/qemu-serial-drive.py`, the
+same TCP chardev for COM1. The staged ESP and D1 disk were copied to
+`/tmp/lane01/{esp,u7_d1.img}`.
+
+    # MSYS -> wsl.exe, script FILE (see the launcher note), PTY for isatty
+    wsl.exe -d Ubuntu -- bash /mnt/c/.../n1-shell/target/wsl-run13.sh
+    # the script does: lock spin -> traps rmdir -> script -q -c "python3
+    # tools/qemu-serial-drive.py --esp /tmp/lane01/esp --disk
+    # /tmp/lane01/u7_d1.img --ovmf-* .../target/ovmf/*.fd --interactive"
+
+Driver lines (the input path is the claim, not an assumption):
+
+    [drive 19:24:56] qemu: /usr/bin/qemu-system-x86_64 -accel tcg -cpu max ...
+    [drive 19:24:57] COM1 socket connected
+    [drive 19:24:57] input path: termios-raw
+    [drive 19:24:57] attached: type at the guest (detach: EOF / Ctrl-] / SIGINT)
+
+**Launcher defect found and fixed (F-L1-WSLLOCK-1).** The first attempt passed
+the remote script inline. The string went through an outer shell on the way to
+`wsl.exe`, so `$LOCK` was expanded *before* the remote bash ran it and the
+remote side executed `while ! mkdir "" 2>/dev/null; do sleep 1; done` — an
+infinite wait that never queued for the lock (no lock was leaked, but the run
+never started, which is why two earlier attempts produced nothing). Moving the
+logic into `target/wsl-run13.sh` removes the interpolation. Evidence: the
+remote process command line contained `mkdir ""`.
+
+### Guest-side edit, typed here, decided in the guest (probe A)
+
+    [drive 19:25:45] stdin burst (2B): b'pz'
+    pz[CONSOLE] rx drained n=2
+    [drive 19:25:45] stdin burst (3B): b'\x08s\r'
+    \bs\r
+    [CONSOLE] rx drained n=3
+    \b \b[SHELL] cmd=ps
+
+The host sent `pz`, then the DEL byte `0x08`, then `s`, then CR — it never
+edited the line. The `\b \b` erase and the dispatch of `ps` are the guest's,
+so the edit is the shell's line discipline, not the driver's.
+
+### A line completed only after a pause (probe B)
+
+    [drive 19:26:15] stdin burst (2B): b'ec'
+    ... 41 s, line left half-typed ...
+    [drive 19:26:56] stdin burst (39B): b'ho l1p-1796412415 > tmp:l1p-1796412415\r'
+    [SHELL] echo name=l1p-1796412415 op=write wrote 15 bytes to tmp:l1p-1796412415
+     wrote=15
+
+The filename carries an epoch read from the host clock at typing time, so it
+cannot have been scripted ahead; and a line-buffered path would have had to
+hold the first two bytes until the newline, which is not what the burst log
+shows (two separate reads, 41 s apart).
+
+## Input robustness (run13, one session, all four probes)
+
+| probe | bytes sent (driver log) | observed | verdict |
+|---|---|---|---|
+| lone Enter | `(1B): b'\r'` | echo `\r\n`, fresh prompt, no dispatch (prompts 8->9) | clean no-op |
+| control-byte line | `(9B): b'\x01\x02\x04\x05\x06\x07\x0b\x0e\r'` | echoed `^A^B^D^E^F^G^K^N`, empty line, prompt (9->10), dispatch count unchanged | clean no-op |
+| over-long line | `(201B)` = 200 x `a` + CR | console echoed, shell erased back to `LINE_CAP` and printed `line too long`, fresh prompt (10->11), no dispatch | typed refusal |
+| burst, no pause | `(50B)`: `help\r ls\r ps\r status 1\r mounts\r uname\r true\r false\r` | 8 dispatches, 8 prompts (11->19), every output present, no lost line | no wedge |
+
+No probe hung; none needed a detach or a kill.
+
+## Stability session (run13, one session, 20 commands)
+
+Commands, in order: `echo abc > tmp:c1`, `cat tmp:c1`, `rm tmp:c1`,
+`ls tmp:`, `write tmp:c2 hello2`, `cat tmp:c2`, `rm tmp:c2`, `ls tmp:`,
+`run hello`, `run fetch`, `ps`, `domains`, `mounts`, `uname`, `help`,
+`status 1`, `cat tmp:nosuch`, `echo hello`, `du -a tmp:`, `quit`.
+
+    prompts       19 -> 38   (19 new prompts; `quit` parks, so no 20th)
+    dispatches    35 total in the session (`[SHELL] cmd=` markers)
+    parked        1   `[SHELL] parked` after `shell: console epoch released`
+    exit          `[drive 19:47:58] Ctrl-] -- detaching`, WSL_DRIVER_EXIT=0
+
+Every command produced its expected row: `run hello` -> `pid=8 state=live`,
+`[HELLO] done`; `run fetch` -> `pid=9`, `bytes=56` off `vfs`, reaped band 1,
+`wait pid=9 exited code=0`; `cat tmp:nosuch` -> `cat: err not-found` +
+`[SHELL] cat err code=5 tag=not-found`; `status 1` -> `pid 1 live registry`.
+
+### Anomalies counted (not smoothed)
+
+1. **F-L1-CAT-PAD-1** (below) — `cat` emitted word-granularity NUL padding.
+2. `ls tmp:` and `du -a tmp:` print `+? more` although the listing is
+   complete (`entries=2`, both rows shown; `+? more` 11 times in run13).
+3. The first command typed after the prompt can take minutes: `ps` typed at
+   19:25:45 produced its header only after init's phase-7 block and returned
+   ~19:30 (boot-time race, see below). Steady state: `ps` typed 19:33:29.876,
+   `veridian> ` back 19:33:30.129 = **0.25 s**.
+4. `run hello` printed `[HELLO] done` and then `wait pid=8 running` (the
+   exited-verdict race; `run fetch` reported `exited code=0` correctly).
+5. Boot prints `[init] ERROR: unowned declared-window retype minted a cap!`
+   (init self-test, one line, outside this lane).
+6. `[TLB] stale-sweep ring full ...` spam during boot (already in Known gaps).
+
+## F-L1-CAT-PAD-1 — `cat` printed the pull's tail padding (found, fixed, verified)
+
+`vfs_cat_body` wrote every pulled **word** (`w.to_le_bytes()`, 8 bytes) even
+when the request asked for fewer bytes, so the console received the wire's
+tail padding as NULs.
+
+Before (run13, `abc` = 4 bytes; `l1w-...` = 15 bytes):
+
+    1-l1w-1796412356\n^@[SHELL] cat bulk_reads=1 ... approx-bytes=16
+    abc^@^@^@^@[SHELL] cat bulk_reads=1 ... approx-bytes=8
+
+Fix (`shell/src/main.rs`, `vfs_cat_body`): clamp each word to the bytes the
+request armed —
+
+    let off = (i as u64) * 8;
+    let take = if off >= req { 0 } else { core::mem::min(8, req - off) as usize };
+    let _ = con_write(con, &b[..take]);   // never the tail pad
+    emitted += take as u64;               // the byte count, not got*8
+
+After (run15, same build path, `termios-raw`, fresh stage):
+
+    abcd[SHELL] cat bulk_reads=1 chunked_equiv=1 ... approx-bytes=4
+    abcdefghijklmn\n[SHELL] cat bulk_reads=1 ... approx-bytes=15
+
+`od -c` of both regions shows the content immediately followed by the next
+`[SHELL]` marker — no `\0` anywhere. Logs: `lane01-run15-serial.log`
+(prompts at lines 2393 and the z2 region), driver `lane01-run15-driver.txt`.
+
+Not fixed, same class, different binary: `run fetch` printed its 49-byte
+`hello.txt` payload as `bytes=56` with 7 trailing NULs (user-fetch.elf's own
+print path; outside the shell).
+
+### Boot-time race (why the first command can take minutes)
+
+The prompt is up while init is still in its phase-7 suite, and once the
+console domain claims COM1 the kernel's own prints go to `UART_HELD`, so the
+guest looks silent. A command typed in that window is queued and answered
+when init yields: measured run13 `ps` 19:25:45 -> ~19:30; measured run15
+`write` 20:09:43 -> 20:14:0x, then `cat` immediately. Nothing is lost, but
+"prompt up" is not "system idle".

@@ -1501,13 +1501,28 @@ fn vfs_cat_body(con: u64, ep: u64, fd: u64) -> u64 {
             Some(_) => req.div_ceil(8) as usize,
             None => usize::MAX,
         };
+        // F-L1-CAT-PAD-1: the pull is word-granular, so the tail word
+        // carries pad bytes past the request. Print only the bytes the
+        // request armed (`req` = the rest of the file when SEEK knew
+        // the length) — the pad never reaches the console.
+        let mut emitted = 0u64;
         let drain = pull_bounded(
             || next_word(ep),
             want,
             d3_pull_word,
-            |_, w| {
+            |i, w| {
+                let off = (i as u64) * 8;
+                let take = if off >= req {
+                    0
+                } else {
+                    core::cmp::min(8, req - off) as usize
+                };
+                if take == 0 {
+                    return;
+                }
                 let b = w.to_le_bytes();
-                let _ = con_write(con, &b);
+                let _ = con_write(con, &b[..take]);
+                emitted += take as u64;
             },
         );
         let got = match drain {
@@ -1516,7 +1531,7 @@ fn vfs_cat_body(con: u64, ep: u64, fd: u64) -> u64 {
             | PullDrain::Overrun { got, .. }
             | PullDrain::Lapsed { got } => got,
         };
-        total += (got * 8) as u64;
+        total += emitted;
         if got != 0 {
             if bulk {
                 bulk_reads += 1;
