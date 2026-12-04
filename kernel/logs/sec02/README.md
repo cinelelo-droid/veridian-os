@@ -238,3 +238,76 @@ registry red analysed above, counted as forbidden by Lane 9's marker set.
 not hardware. Image hash of the booted set:
 `combined 6c0f928d63fa8a0e66ac201f5fd0c0a4f8b6cc5a41bf2d5a67024c5755011356`,
 `kernel.bin cbb593f508970332610241905e0d869e2735d4c98339756ef973e46eadc85bda`.
+
+---
+
+## 2026-12-04 — framebuffer record vs console payload, on `5da9e1638` (TCG)
+
+One guarded boot of `alpha/integration` `5da9e1638` (two chore/ci commits below
+the then-HEAD `a54c6df4f`; kernel-identical), pinned as
+`git archive 5da9e1638` -> `scratch/l8/tree-5da9` (pruned `kernel/logs` only).
+Features `r02b-i1-logical-topology,pci-program,iommu-program-confirm,uart-claim-mirror`,
+init `blk-conf-profile`, 256M, TCG. The gate's new `-RequireKernelToken` fired
+before boot: `kernel token 'refusal-gate F-L7-SEC02-1': 2 occurrence(s)`.
+
+### 1. Framebuffer carve vs the Display record
+
+| what | value | where |
+| --- | --- | --- |
+| bootloader fb | 1280x800 @ `0x80000000` | log 9 |
+| carve | `[CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=21)` | log 1393 |
+| Display record | base = `hints.framebuffer.phys`, len = `0x1000` | `kernel/src/platform/wiring.rs:266-274` |
+
+Base **matches** (`0x80000000`); the carved object is 2 MiB (size_bits 21) while
+the record is 4 KiB. So the record does not "narrow" the carve base here.
+
+### 2. Console payload and slot 21 — the retype stage is never reached
+
+The console never issues a retype of slot 21. The handoff fails one step
+earlier, in the capability copy (`bootcheck/src/gauntlet.rs:3886`,
+`cnode_copy(21, CPTR_CON_CSPACE_ROOT, 21)`):
+
+```
+2235 [SYSCALL] SYS_CNODE_COPY: invalid source capability pointer
+2236 [init] console copy framebuffer untyped failed
+```
+
+That is **not** a record-leg refusal and **not** a retype: it is an empty (or
+otherwise invalid) source slot in bootcheck's own cnode at slot 21. The
+adjacent console retypes in the same block (notification, phase-6 frame) do not
+fail. Pre-existing, not caused by `derive_framebuffer_window`: the identical
+line appears in `serial-l8-sec02-gate.txt:2246` (33988f921) and in the older
+`serial-l8-sec02.txt:2247`.
+
+Consequence: the framebuffer cap never reaches the console domain.
+
+### 3. Does the console serve, does the display work?
+
+Console over UART works and serves the shell: `[CONSOLE] provider ready` 1935,
+`console registered` 1956, `hello ack ver=1` 1972, `U3WIRE` 1994, `rx drained
+n=3` 2313; 5 `veridian>` prompts; gate P1 3/3, P2 3/3, P3 2/2, P4 13/13.
+**Display does not work**: no framebuffer draw/map marker exists anywhere in
+8344 lines, because the fb cap never arrives (item 2).
+
+### 4. SEC-02 reproduces after these merges
+
+```
+1390 [CAP] SEC-02: declared reserved page 0x9f000 is not an eligible Reserved/MMIO region -- re-anchoring the carve to the eligible page
+1391 [CAP] refusal-gate F-L7-SEC02-1 armed window=0x800000 len=0x8000
+1392 [CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x800000
+2162 [init] ✓ Usable RAM to IoMem rejected correctly          (2161 SYS_RETYPE)
+2164 [init] ✓ MMIO to Frame rejected correctly                (2163 SYS_RETYPE)
+2165 [SYSCALL] SYS_RETYPE: refusal-gate F-L7-SEC02-1: unowned IoMem retype over a declared device window refused
+2166 [init] ✓ declared-device retype refused without ownership
+2167 [init] Phase 7 Part 4 successful!
+```
+
+Closure holds on 5da9e1638.
+
+### Known-red movement (not silenced)
+
+Registry is **PASS** on this boot (`2026 [REG] reply-failure tolerated: PASS`),
+so the gate's red moved: `forbidden line at 2311` =
+`[D3] FAIL reason=svc-gen2-reinit`, immediately after `[D3] svc re-claim gen=2`
+and `[D3] svc probe: gen-2 handle live`. Recorded as a known-red candidate for
+Lane 9; nothing was exempted or edited to make this boot pass.
