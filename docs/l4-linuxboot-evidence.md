@@ -337,3 +337,140 @@ watchdog) before calling `process_exit`, which makes the exit *succeed* like the
 domain parks instead of crashing. Not attempted here because the watchdog is a
 live `-> !` thread inside a 34 k-line leg and stopping it needs its own
 evidence, not a drive-by edit.
+
+---
+
+## 8. `[RECLAIM] CNode drain truncated ... 512-cap bound` — guard, not silent drop
+
+Observed three times in one boot of the carrier profile:
+
+```
+9077:  [RECLAIM] CNode drain truncated 295 reclaim candidates at the 512-cap bound
+9512:  [RECLAIM] CNode drain truncated 2210 reclaim candidates at the 512-cap bound
+10018: [RECLAIM] CNode drain truncated 467 reclaim candidates at the 512-cap bound
+```
+
+**Verdict: a fail-closed safety guard that reports and continues. It does not
+drop reclaimable caps.**
+
+### The mechanism, with file:line
+
+| step | where |
+|---|---|
+| the candidate buffer is a fixed, heap-free `heapless::Vec<(CapType, ObjectHandle), 512>` | `kernel/src/cap/space.rs:16877` (and `:17212`, `:17862`) |
+| a cap beyond the bound fails `drained.push(..)` and increments `drain_dropped` | `kernel/src/cap/space.rs:17284` |
+| the count is **folded into `report.retained`** — i.e. reported as *not freed* | `kernel/src/cap/space.rs:17289` |
+| the orphan-work pending bit is set so a later pass retries | `kernel/src/cap/space.rs:17290` → `mark_orphan_work()` `:1227` |
+| it is printed loudly, never swallowed | `kernel/src/cap/space.rs:17292` |
+| the retry re-derives candidates by **scanning the registry**, with a resumable cursor | `CapabilitySpace::orphan_sweep(budget)`, `kernel/src/cap/space.rs:17943` (`orphan_cursor` `:17946`, `:18000`) |
+
+Because `orphan_sweep` walks the registry slot-by-slot instead of replaying the
+truncated list, no dropped candidate can be lost — the list is only an
+*intra-pass* work queue.
+
+The guard is also **typed all the way out to userspace**. `SYS_ERR_RECLAIM_RETAINED`
+is `u64::MAX - 9` (`shared/src/syscall_abi.rs:1000`), and the domain handles it
+explicitly:
+
+```
+[vmm_smoke] window cnode revoked (reclaim retained)
+```
+
+which is `vmm_smoke/src/main.rs`'s `rc if rc == SYS_ERR_RECLAIM_RETAINED` arm.
+
+### The real (mild) finding
+
+The bound is a **capacity assumption**, and this profile exceeds it: 295 + 2210
++ 467 = **2 972 candidates deferred** in one boot, i.e. the cspace held roughly
+3.2 K live references at destroy time. Consequences worth naming:
+
+- teardown becomes **multi-pass**: those objects stay allocated until an
+  `orphan_sweep` revolution covers them, so a destroy that reports `retained`
+  is not a completed reclaim;
+- for a bounded-boot harness, objects retained at teardown mean the *next* boot
+  starts from a higher baseline if the sweep never runs in between.
+
+Neither is corruption, and nothing is silently leaked — `retained` is the
+opposite of claiming a free. Raising the constant is the wrong lever (it is a
+stack allocation: 512 × ~24 B ≈ 12 KiB already). If this profile should tear
+down in one pass, the fix is to shrink the live-reference count before the
+destroy — which is exactly what the domain's §8 window revokes
+(`vmm_smoke/src/linux_leg.rs`, "revoke the cap-dense windows so the §9 destroy
+pass stays inside its candidate bound") already try to do, and evidently not
+enough for the carrier triple.
+
+---
+
+## 9. F-L4-EXIT-2 — the domain-side cap leak: clean exit reached
+
+The §7 fix stopped the fabricated fault but left the refusal in place, because
+the leak is real. This is the repair, and it lands the target marker.
+
+### Two things had to change, not one
+
+Deleting the thread alone is **not** enough, and the first attempt proved it:
+
+```
+[vmm_smoke] w15 watchdog deleted before exit     <- tcb_delete succeeded ...
+cspace still owns a TCB object (A3 ordering)     <- ... and the exit was still refused (x8)
+```
+
+`SYS_TCB_DELETE` deliberately does **not** consume the deleting cap --
+`unbind_thread` leaves it dead-bound as a `dead_thread` breadcrumb so the killer
+can still read the exit-status record (`kernel/src/syscall/mod.rs:2793`). A
+dead-bound Tcb cap is still a live *capability*, so it is still an A3 candidate.
+The cap itself has to go:
+
+1. `tcb_delete(W15_WATCHDOG_TCB_SLOT)` — stop the twin (bounded retry, because
+   `delete_thread_door` refuses a target caught in a switch-out window,
+   `kernel/src/sched/scheduler.rs` `"thread is mid switch-out"`);
+2. `cnode_revoke(W15_WATCHDOG_TCB_SLOT)` — drop the cap, clearing the A3
+   candidate;
+3. `cnode_revoke(W15_WATCHDOG_EP_SLOT)` — drop the endpoint too.
+
+Placed at the end of `vmm_smoke/src/linux_leg.rs::run` (§8e), below the existing
+window revokes, where the slot is known and the run loop is over. The armed flag
+is now carried from the spawn site to that teardown.
+
+### Verified at runtime
+
+`target/l4-linuxboot/serial-tcg.log` (990 107 B / 10 531 lines), same ESP,
+`-m 1024`, `-accel tcg`:
+
+```
+9373:  [vmm_smoke] w15 watchdog armed
+10525: [vmm_smoke] w15 watchdog deleted before exit
+10526: [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+10527: [TEARDOWN] vCPU 1 freed ever_entered=false
+10528: [TEARDOWN] Vm 1 freed run_cpu_mask=0x0
+10529: [TEARDOWN] GuestMemory 1 flush_cpu_mask=0x0
+10530: [TEARDOWN] GuestMemory 1 quarantined: SVM NPT flush (VMCB TLB_CONTROL) is host-gated in A4
+10531: [A3] process exit: thread 7 exiting
+```
+
+| measure | before | after |
+|---|---|---|
+| `cspace still owns a TCB object (A3 ordering)` | 8 | **0** |
+| `[A3] process exit: thread N exiting` | 0 | **1** |
+| `USERFAULT` / `#GP DEBUG` / `vector=13` | 0 (after §7) | **0** |
+| `w4 vcpu_run FAILED` (nrips gate) | 1 | 1 — unchanged |
+
+Zero refusals, zero faults, and the documented success marker on that domain.
+
+**Bonus evidence previously unreachable:** the §9 teardown lines
+(`[TEARDOWN] vCPU 1 freed ever_entered=false`, `Vm 1 freed run_cpu_mask=0x0`,
+`GuestMemory 1 flush_cpu_mask=0x0`, and the host-gated NPT-flush quarantine) never
+printed before, because a refused exit never reached the teardown. They print
+now — `tools/run-r30-6-tcg.sh` asserts exactly these markers, so this domain now
+satisfies a gate that has been silently unexercised on the carrier profile.
+
+The `[RECLAIM]` counts are byte-identical before and after this fix
+(295 / 2210 / 467), so the extra revokes did not shift the candidate population
+— consistent with §8's reading that the bound is a capacity assumption, not a
+leak this fix perturbs.
+
+### Hardware statement (unchanged)
+
+**No guest instruction executed. No Linux compatibility claimed.** `nrips=false`
+and `w4 vcpu_run FAILED rc=0xfffffffffffffffc` are unchanged; the Linux guest is
+still refused at entry on this host for the reasons in §1, §2 and §5.
