@@ -87,6 +87,8 @@ param(
     [string]$Log = '',
 
     [switch]$SkipBuild,
+    [switch]$AllowStale,
+    [switch]$RequireSec02Signature,
     [switch]$WithAssistant,
     [switch]$Keep,
     [switch]$ShowCommand,
@@ -102,6 +104,7 @@ param(
     [int]$Memory = 256,
     [int]$TimeoutSec = 900,
     [int]$ProbeTimeoutSec = 300,
+    [int]$SilenceTimeoutSec = 120,
 
     [string]$KernelFeatures = 'r02b-i1-logical-topology,pci-program,iommu-program-confirm',
     [string]$InitFeatures = '',
@@ -503,6 +506,51 @@ function Test-BogusLine($lines, $spec) {
     return $null
 }
 
+# ---------------------------------------------------------------------
+# SEC-02 signature (F-L7-SEC02-1)
+#
+# Asserted shape: a `declared-window` checkmark line exists on the wire, and
+# the nearest preceding `[SYSCALL] SYS_RETYPE` line carries
+# `refusal-gate F-L7-SEC02-1`. The retype must be the one that precedes the
+# window marker -- an unrelated later retype cannot satisfy it.
+#
+# This is PROVISIONAL until a real classifying boot emits the lines: the
+# exact field ordering is Lane 8's to land. It is therefore opt-in
+# (-RequireSec02Signature) and its state is always reported, so an artifact
+# never implies the signature was checked when it was not.
+#
+# The log is decoded Latin-1 (1 byte -> 1 char), so a UTF-8 checkmark
+# arrives as three characters. Both spellings are accepted rather than
+# assuming which one Lane 8 writes.
+# ---------------------------------------------------------------------
+$Sec02Token = 'refusal-gate F-L7-SEC02-1'
+$Sec02CheckChars = @(
+    ([string][char]0x2713)                                          # U+2713, if it lands decoded
+    ([string][char]0xE2 + [string][char]0x9C + [string][char]0x93)  # UTF-8 E2 9C 93 read as Latin-1
+)
+
+function Test-Sec02Signature($lines) {
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $l = $lines[$i]
+        if ($l.IndexOf('declared-window', [StringComparison]::Ordinal) -lt 0) { continue }
+        $hasCheck = $false
+        foreach ($c in $Sec02CheckChars) {
+            if ($l.IndexOf($c, [StringComparison]::Ordinal) -ge 0) { $hasCheck = $true; break }
+        }
+        if (-not $hasCheck) { continue }
+
+        for ($j = $i; $j -ge 0; $j--) {
+            if ($lines[$j].IndexOf('[SYSCALL] SYS_RETYPE', [StringComparison]::Ordinal) -lt 0) { continue }
+            if ($lines[$j].IndexOf($Sec02Token, [StringComparison]::Ordinal) -ge 0) {
+                return @{ State = 'found'; Line = $i + 1; RetypeLine = $j + 1; Detail = "declared-window at line $($i + 1), retype at line $($j + 1)" }
+            }
+            return @{ State = 'missing'; Line = $i + 1; RetypeLine = $j + 1; Detail = "nearest preceding SYS_RETYPE (line $($j + 1)) lacks '$Sec02Token'" }
+        }
+        return @{ State = 'missing'; Line = $i + 1; Detail = "no [SYSCALL] SYS_RETYPE precedes the declared-window line at $($i + 1)" }
+    }
+    return @{ State = 'missing'; Detail = 'no declared-window checkmark line on the wire' }
+}
+
 function Test-PsDoorMarker($lines, $spec) {
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($lines[$i].IndexOf($spec.PsDoorMarker, [StringComparison]::Ordinal) -ge 0) { return @{ Line = $i + 1 } }
@@ -671,6 +719,24 @@ function Invoke-Assertion([string]$logPath, $spec) {
         }
     }
 
+    # --- SEC-02 signature (opt-in) ----------------------------------
+    # Always evaluated so its state can be REPORTED; it only becomes an
+    # assertion when the caller asks for it. A skipped check must never be
+    # indistinguishable from a passed one, so 'not-required' is its own
+    # state and the report says so out loud.
+    $sec02 = Test-Sec02Signature $lines
+    $sec02Observed = $sec02.State
+    $sec02ObservedDetail = $sec02.Detail
+    if ($RequireSec02Signature) {
+        $ok = ($sec02Observed -eq 'found')
+        [void](Add-Check 'P5-sec02' "SEC-02 signature ($Sec02Token)" $ok $sec02.Line $sec02.Detail)
+        if (-not $ok -and -not $firstFailure) { $firstFailure = "SEC-02 signature missing: $($sec02.Detail)" }
+    } else {
+        $sec02.State = 'not-required'
+        $sec02.Detail = "not asserted (pass -RequireSec02Signature); observed on this wire: " +
+            $(if ($sec02Observed -eq 'found') { "present ($sec02ObservedDetail)" } else { "absent ($sec02ObservedDetail)" })
+    }
+
     # --- forbidden scan (both modes) --------------------------------
     $hit = Get-ForbiddenHit $lines $spec
     $krEntry = $null
@@ -699,6 +765,7 @@ function Invoke-Assertion([string]$logPath, $spec) {
         Checks       = $checks.ToArray()
         FirstFailure = $firstFailure
         KnownRed     = $krEntry
+        Sec02        = $sec02
         LogBytes     = $log.Bytes
         LogSha256    = $sha
         LogPath      = $logPath
@@ -733,6 +800,14 @@ function Write-AssertionReport($result, [string]$sidecar) {
     }
 
     Write-Host ''
+    if ($result.Sec02) {
+        $sec = $result.Sec02
+        switch ($sec.State) {
+            'found' { Write-Host ("  [{0}] {1,-30} 1/1  line {2}" -f 'OK  ', 'P5 SEC-02 signature', $sec.Line) }
+            'missing' { Write-Host ("  [{0}] {1,-30} 0/1  <- {2}" -f 'FAIL', 'P5 SEC-02 signature', $sec.Detail) }
+            default { Write-Host ("  [{0}] {1,-30} {2}" -f 'SKIP', 'P5 SEC-02 signature', $sec.Detail) }
+        }
+    }
     Write-Host '=== marker detail (ordered) ==='
     foreach ($c in $result.Checks) {
         if (-not $c.Ok) {
@@ -765,6 +840,9 @@ function Write-AssertionReport($result, [string]$sidecar) {
     }
     if ($result.KnownRed) {
         $side += "known_red=$($result.KnownRed.Id)|owner=$($result.KnownRed.Owner)|tolerated=false"
+    }
+    if ($result.Sec02) {
+        $side += "sec02=$($result.Sec02.State)|required=$RequireSec02Signature|detail=$($result.Sec02.Detail)"
     }
     if ($result.Verdict -eq 'PASS') {
         $side += 'VERDICT: PASS'
@@ -988,6 +1066,193 @@ function Write-Inventory($img, [string]$label) {
     Say "combined image hash ($label): $($img.Combined)"
 }
 # ---------------------------------------------------------------------
+# Artifact freshness: FRESH / STALE / UNKNOWN
+#
+# -SkipBuild reuses target/ verbatim, so without this check a verdict can
+# describe binaries that no longer correspond to the tree. Two independent
+# signals, because each alone is weak:
+#
+#   * mtime ordering -- every artifact must be newer than the newest build
+#     input (.rs/.toml/.ld/.lock outside target/ and .git). Cheap, works on
+#     a tree that has never run this gate, but a clock or a checkout can
+#     mislead it.
+#   * build fingerprint -- target/ci-build-fingerprint.json, written only
+#     by a real build, records each artifact's sha256 plus the build time.
+#     A hash mismatch is proof of staleness that no timestamp can fake.
+#
+# Decision:
+#   STALE   = any artifact hash differs from the fingerprint, OR an input
+#             is newer than the oldest artifact, OR an input is newer than
+#             the recorded build time.
+#   FRESH   = fingerprint exists, every hash matches, and no input is newer
+#             than the recorded build.
+#   UNKNOWN = no fingerprint (never built by this gate) and the mtimes do
+#             not prove staleness either. Never reported as FRESH.
+# ---------------------------------------------------------------------
+$InputExtensions = @('.rs', '.toml', '.ld', '.lock')
+
+function Get-NewestBuildInput([string]$root) {
+    $newest = $null
+    $newestPath = ''
+    $files = Get-ChildItem -LiteralPath $root -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object {
+            $InputExtensions -contains $_.Extension -and
+            $_.FullName -notmatch '[\\/]target[\\/]' -and
+            $_.FullName -notmatch '[\\/]\.git[\\/]'
+        }
+    foreach ($f in $files) {
+        if (-not $newest -or $f.LastWriteTimeUtc -gt $newest) {
+            $newest = $f.LastWriteTimeUtc
+            $newestPath = $f.FullName
+        }
+    }
+    return @{ Time = $newest; Path = $newestPath }
+}
+
+function Get-ArtifactPaths($members) {
+    $list = [ordered]@{
+        'veridian-bootloader.efi' = Join-Path $CargoTarget 'x86_64-unknown-uefi/release/veridian-bootloader.efi'
+        'veridian-kernel' = Join-Path $CargoTarget 'x86_64-unknown-none/release/veridian-kernel'
+        'init' = Join-Path $CargoTarget 'x86_64-unknown-none/release/init'
+    }
+    foreach ($m in $members) {
+        if ($m.Name -eq 'init') { continue }
+        if ($m.Optional -eq 'yes' -and -not $WithAssistant) { continue }
+        $list[$m.Package] = Join-Path $CargoTarget ("x86_64-unknown-none/release/" + $m.Package)
+    }
+    return $list
+}
+
+function Get-BuildFingerprintPath { return (Join-Path $CargoTarget 'ci-build-fingerprint.json') }
+
+function Read-BuildFingerprint {
+    $fpPath = Get-BuildFingerprintPath
+    if (-not (Test-Path -LiteralPath $fpPath)) { return $null }
+    try { return (Get-Content -LiteralPath $fpPath -Raw | ConvertFrom-Json) } catch { return $null }
+}
+
+function Get-BuildFreshness($members) {
+    $artifacts = Get-ArtifactPaths $members
+    $present = [ordered]@{}
+    $missing = New-Object System.Collections.ArrayList
+    foreach ($k in $artifacts.Keys) {
+        if (Test-Path -LiteralPath $artifacts[$k]) { $present[$k] = $artifacts[$k] } else { [void]$missing.Add($k) }
+    }
+    if ($missing.Count -gt 0) {
+        return @{ Class = 'MISSING'; Reason = "missing artifacts: " + ($missing -join ', '); Artifacts = $present }
+    }
+
+    $newestInput = Get-NewestBuildInput $ProjectRoot
+    $oldestArtifact = $null
+    $oldestName = ''
+    foreach ($k in $present.Keys) {
+        $t = (Get-Item -LiteralPath $present[$k]).LastWriteTimeUtc
+        if (-not $oldestArtifact -or $t -lt $oldestArtifact) { $oldestArtifact = $t; $oldestName = $k }
+    }
+
+    $fp = Read-BuildFingerprint
+    $curHashes = @{}
+    foreach ($k in $present.Keys) { $curHashes[$k] = Get-FileSha256 $present[$k] }
+
+    $reasons = New-Object System.Collections.ArrayList
+    $fpMismatch = @()
+    $fpBuildUtc = $null
+    $fpMatch = $false
+
+    if ($fp) {
+        $fpBuildUtc = [datetime]::Parse($fp.BuildUtcUtc, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind)
+        $recorded = @{}
+        foreach ($prop in $fp.Artifacts.PSObject.Properties) { $recorded[$prop.Name] = $prop.Value }
+        foreach ($k in $curHashes.Keys) {
+            if (-not $recorded.ContainsKey($k)) { $fpMismatch += "$k (not in fingerprint)"; continue }
+            if ($recorded[$k] -ne $curHashes[$k]) { $fpMismatch += "$k (hash differs)" }
+        }
+        foreach ($k in $recorded.Keys) {
+            if (-not $curHashes.ContainsKey($k)) { $fpMismatch += "$k (recorded, now absent)" }
+        }
+        if ($fpMismatch.Count -eq 0) { $fpMatch = $true }
+    }
+
+    $inputNewerThanBuild = ($newestInput.Time -and $fpBuildUtc -and $newestInput.Time -gt $fpBuildUtc)
+    # Compare inputs against the OLDEST ARTIFACT only when there is no
+    # fingerprint to trust. After a build that legitimately did not relink
+    # an unchanged crate, that artifact is older than a touched input, and
+    # the crude rule would report STALE for a set the build just declared
+    # current. Hash agreement plus "no input newer than the build" is the
+    # stronger statement.
+    $inputNewerThanArtifact = (-not $fp) -and $newestInput.Time -and $oldestArtifact -and ($newestInput.Time -gt $oldestArtifact)
+
+    if ($fpMismatch.Count -gt 0) {
+        [void]$reasons.Add("artifact hash differs from the build fingerprint: " + ($fpMismatch -join '; '))
+    }
+    if ($inputNewerThanBuild) {
+        [void]$reasons.Add(("newest input {0:o} ({1}) is newer than the recorded build {2:o}" -f $newestInput.Time, $newestInput.Path, $fpBuildUtc))
+    }
+    if ($inputNewerThanArtifact) {
+        [void]$reasons.Add(("no build fingerprint, and the newest input {0:o} ({1}) is newer than the oldest artifact {2:o} ({3})" -f $newestInput.Time, $newestInput.Path, $oldestArtifact, $oldestName))
+    }
+
+    $class = 'UNKNOWN'
+    if ($reasons.Count -gt 0) {
+        $class = 'STALE'
+    } elseif ($fpMatch) {
+        $class = 'FRESH'
+    }
+
+    return @{
+        Class             = $class
+        Reason            = ($reasons -join ' | ')
+        FingerprintMatch  = $fpMatch
+        FingerprintFound  = [bool]$fp
+        BuildUtcUtc       = $fpBuildUtc
+        NewestInputUtc    = $newestInput.Time
+        NewestInputPath   = $newestInput.Path
+        OldestArtifactUtc = $oldestArtifact
+        OldestArtifact    = $oldestName
+        Artifacts         = $present
+        Hashes            = $curHashes
+    }
+}
+
+function Write-BuildFingerprint($members, [string]$imageCombined) {
+    $artifacts = Get-ArtifactPaths $members
+    $hashes = [ordered]@{}
+    foreach ($k in $artifacts.Keys) {
+        if (Test-Path -LiteralPath $artifacts[$k]) { $hashes[$k] = Get-FileSha256 $artifacts[$k] }
+    }
+    $newest = Get-NewestBuildInput $ProjectRoot
+    $doc = [ordered]@{
+        BuildUtcUtc      = (Get-Date).ToUniversalTime().ToString('o')
+        ImageCombined    = $imageCombined
+        NewestInputUtc   = $(if ($newest.Time) { $newest.Time.ToString('o') } else { $null })
+        NewestInputPath  = $newest.Path
+        Artifacts        = $hashes
+    }
+    $doc | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Get-BuildFingerprintPath)
+    Say "build fingerprint written: $(Get-BuildFingerprintPath)"
+}
+
+function Write-Freshness($fresh, [string]$sidecar) {
+    Say "artifact freshness: $($fresh.Class)"
+    if ($fresh.ContainsKey('Reason') -and $fresh.Reason) { Say "  $($fresh.Reason)" }
+    if (-not $sidecar) { return }
+    Add-Content -LiteralPath $sidecar -Value "freshness=$($fresh.Class)"
+    if ($fresh.ContainsKey('Reason') -and $fresh.Reason) {
+        Add-Content -LiteralPath $sidecar -Value "freshness_reason=$($fresh.Reason)"
+    }
+    if ($fresh.ContainsKey('FingerprintMatch')) {
+        $fpState = if ($null -eq $fresh.FingerprintMatch) { 'n/a (rebuilt)' } else { "$($fresh.FingerprintMatch)" }
+        Add-Content -LiteralPath $sidecar -Value "freshness_fingerprint=$fpState"
+    }
+    if ($fresh.ContainsKey('NewestInputUtc') -and $fresh.NewestInputUtc) {
+        Add-Content -LiteralPath $sidecar -Value ("freshness_newest_input_utc=" + $fresh.NewestInputUtc.ToString('o'))
+    }
+    if ($fresh.ContainsKey('BuildUtcUtc') -and $fresh.BuildUtcUtc) {
+        Add-Content -LiteralPath $sidecar -Value ("freshness_recorded_build_utc=" + $fresh.BuildUtcUtc.ToString('o'))
+    }
+}
+
+# ---------------------------------------------------------------------
 # Boot + capture
 #
 # COM1 rides a localhost TCP chardev instead of check-boot-smoke.sh's
@@ -1011,10 +1276,55 @@ function Quote-Arg([string]$a) {
     return $a
 }
 
+function Save-AsyncText($task, [string]$path) {
+    if (-not $task) { return }
+    try { [void]$task.Wait(5000) } catch { }
+    try {
+        if ($task.IsCompleted -and -not $task.IsFaulted) {
+            Set-Content -LiteralPath $path -Value ($task.Result) -ErrorAction SilentlyContinue
+        }
+    } catch { }
+}
+
+function Get-PsExe {
+    try { return (Get-Process -Id $PID).Path } catch { return 'powershell.exe' }
+}
+
+# Distinguish a dead guest from a dead transport. Boots OVMF alone on the
+# same chardev mechanism and reports whether bytes arrive at all. Called
+# with -NoLock because the caller already holds .lck-qemu -- taking it
+# again would deadlock the gate against itself.
+function Test-TransportAlive([int]$durationSec) {
+    $probe = Join-Path $ScriptDir 'ci-boot-transport-probe.ps1'
+    if (-not (Test-Path -LiteralPath $probe)) {
+        return @{ Ok = $null; Detail = "transport probe not found at $probe" }
+    }
+    $pargs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $probe, '-NoLock', '-DurationSec', "$durationSec")
+    if ($Qemu) { $pargs += @('-Qemu', $Qemu) }
+    $r = Invoke-Native (Get-PsExe) $pargs
+    if ($r.Code -eq 0) {
+        return @{ Ok = $true; Detail = 'OVMF-only transport self-check delivered bytes, so the transport works and the guest was silent' }
+    }
+    $tail = ($r.Output | Select-Object -Last 4) -join ' '
+    return @{ Ok = $false; Detail = "OVMF-only transport self-check delivered NO bytes: $tail" }
+}
+
 function Invoke-Boot($spec, [string]$runDir, [string]$qemuExe, $ovmf, $img) {
     $logPath = if ($Log) { $Log } else { Join-Path $runDir 'serial.log' }
     $logDir = Split-Path -Parent $logPath
     if ($logDir -and -not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Force -Path $logDir | Out-Null }
+
+    $qemuOutLog = Join-Path $runDir 'qemu.stdout.log'
+    $qemuErrLog = Join-Path $runDir 'qemu.stderr.log'
+
+    # ARTIFACT FIRST. serial.log is created and flushed to disk BEFORE QEMU
+    # exists. A run that delivers nothing then leaves an inspectable (empty)
+    # file plus the QEMU stderr, instead of no evidence at all -- which is
+    # what made the 33988f921 hang undiagnosable.
+    $fs = New-Object System.IO.FileStream($logPath, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
+    $fs.Flush($true)
+    Add-Content -LiteralPath $Script:Sidecar -Value "log=$logPath"
+    Add-Content -LiteralPath $Script:Sidecar -Value 'serial_file=created(0 bytes)'
 
     $varsCopy = Join-Path $runDir 'OVMF_VARS.fd'
     Copy-Item -LiteralPath $ovmf.Vars -Destination $varsCopy -Force
@@ -1042,71 +1352,98 @@ function Invoke-Boot($spec, [string]$runDir, [string]$qemuExe, $ovmf, $img) {
     $cmdLine = ($qemuArgs | ForEach-Object { Quote-Arg $_ }) -join ' '
     Add-Content -LiteralPath $Script:Sidecar -Value "COMMAND: $qemuExe $cmdLine"
     Add-Content -LiteralPath $Script:Sidecar -Value "serial_backend=-chardev socket,host=127.0.0.1,port=$port,server=on,wait=on (-serial chardev:com1)"
-    Add-Content -LiteralPath $Script:Sidecar -Value "log=$logPath"
     Add-Content -LiteralPath $Script:Sidecar -Value "esp=$($img.Esp) disk=$($img.Disk)"
     if ($ShowCommand) { Say "COMMAND: $qemuExe $cmdLine" }
 
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = $qemuExe
-    $psi.Arguments = $cmdLine
-    $psi.UseShellExecute = $false
-    $psi.RedirectStandardError = $true
-    $psi.RedirectStandardOutput = $true
-    $proc = [System.Diagnostics.Process]::Start($psi)
-    Add-Content -LiteralPath $Script:Sidecar -Value "QEMU_PID: $($proc.Id)"
-    Say "QEMU started (pid $($proc.Id)); serial socket 127.0.0.1:$port"
-
+    $proc = $null
     $client = $null
-    for ($try = 0; $try -lt 60; $try++) {
-        if ($proc.HasExited) { break }
-        try {
-            $client = New-Object System.Net.Sockets.TcpClient
-            $client.Connect('127.0.0.1', $port)
-            break
-        } catch {
-            Start-Sleep -Milliseconds 250
-        }
-    }
-    if (-not $client -or -not $client.Connected) {
-        $err = ''
-        if ($proc.HasExited) { $err = $proc.StandardError.ReadToEnd() }
-        if (-not $proc.HasExited) { try { $proc.Kill() } catch { } }
-        Exit-Harness "could not reach the QEMU serial socket on 127.0.0.1:$port. qemu stderr: $err"
-    }
-
-    $stream = $client.GetStream()
-    $stream.ReadTimeout = 250
-    $fs = New-Object System.IO.FileStream($logPath, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
-    Say "capturing COM1 to $logPath"
-
-    $deadline = (Get-Date).AddSeconds($TimeoutSec)
-    $buf = New-Object byte[] 16384
-    $claimed = $false
-    $lfSent = $false
-    $probesSent = $false
-    $forbiddenSeen = $false
-    $probeDeadline = [datetime]::MaxValue
-    $nextRetry = [datetime]::MaxValue
-    $retries = 0
+    $stream = $null
+    $outTask = $null
+    $errTask = $null
+    $bytesTotal = 0
     $stopReason = 'timeout'
-    $lastCheck = [datetime]::MinValue
-    $text = New-Object System.Text.StringBuilder
-
-    function Send-Bytes([string]$s) {
-        $b = [System.Text.Encoding]::ASCII.GetBytes($s)
-        try { $stream.Write($b, 0, $b.Length); $stream.Flush() } catch { }
-    }
+    $result = $null
 
     try {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $qemuExe
+        $psi.Arguments = $cmdLine
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardError = $true
+        $psi.RedirectStandardOutput = $true
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        # Drain BOTH pipes from the first instant, asynchronously. A
+        # synchronous ReadToEnd() on a live process, or no reader at all,
+        # fills the 4 KiB pipe buffer and blocks QEMU inside write() --
+        # the process stays alive, the locks stay held, and the gate sits
+        # at TimeoutSec looking exactly like a silent guest.
+        $outTask = $proc.StandardOutput.ReadToEndAsync()
+        $errTask = $proc.StandardError.ReadToEndAsync()
+        Add-Content -LiteralPath $Script:Sidecar -Value "QEMU_PID: $($proc.Id)"
+        Say "QEMU started (pid $($proc.Id)); serial socket 127.0.0.1:$port"
+
+        for ($try = 0; $try -lt 80; $try++) {
+            if ($proc.HasExited) { break }
+            try {
+                $client = New-Object System.Net.Sockets.TcpClient
+                $client.Connect('127.0.0.1', $port)
+                break
+            } catch {
+                Start-Sleep -Milliseconds 250
+            }
+        }
+
+        if (-not $client -or -not $client.Connected) {
+            $exited = if ($proc.HasExited) { "QEMU exited (code $($proc.ExitCode)) before the socket accepted" } else { 'QEMU is alive but the socket never accepted' }
+            $result = @{
+                LogPath    = $logPath
+                Class      = 'TRANSPORT-FAIL'
+                Reason     = "the serial chardev on 127.0.0.1:$port never accepted a connection within 20s; $exited"
+                FirstBytes = ''
+            }
+            return $result
+        }
+
+        Say 'TCP serial connect OK'
+        Add-Content -LiteralPath $Script:Sidecar -Value 'transport=connected'
+        $stream = $client.GetStream()
+        $stream.ReadTimeout = 250
+
+        $silenceStart = Get-Date
+        $deadline = (Get-Date).AddSeconds($TimeoutSec)
+        $buf = New-Object byte[] 16384
+        $claimed = $false
+        $lfSent = $false
+        $probesSent = $false
+        $forbiddenSeen = $false
+        $probeDeadline = [datetime]::MaxValue
+        $nextRetry = [datetime]::MaxValue
+        $retries = 0
+        $lastCheck = [datetime]::MinValue
+        $text = New-Object System.Text.StringBuilder
+
+        function Send-Bytes([string]$m) {
+            $b = [System.Text.Encoding]::ASCII.GetBytes($m)
+            try { $stream.Write($b, 0, $b.Length); $stream.Flush() } catch { }
+        }
+
         while ((Get-Date) -lt $deadline) {
             $n = 0
             try { $n = $stream.Read($buf, 0, $buf.Length) } catch { $n = 0 }
             if ($n -gt 0) {
                 $fs.Write($buf, 0, $n)
-                $fs.Flush()
+                $fs.Flush($true)
+                $bytesTotal += $n
                 [void]$text.Append([System.Text.Encoding]::GetEncoding(28591).GetString($buf, 0, $n))
             } elseif ($proc.HasExited) {
                 $stopReason = 'qemu-exited'
+                break
+            }
+
+            $now = Get-Date
+            # Bounded silence: connected, but nothing has ever arrived.
+            if ($bytesTotal -eq 0 -and ($now - $silenceStart).TotalSeconds -ge $SilenceTimeoutSec) {
+                $stopReason = 'silent'
                 break
             }
 
@@ -1117,14 +1454,7 @@ function Invoke-Boot($spec, [string]$runDir, [string]$qemuExe, $ovmf, $img) {
 
             $forbidden = Get-ForbiddenHit $lines $spec
             if ($forbidden -and -not $forbiddenSeen) {
-                # A forbidden line is already a BOOT-FAIL, so breaking here
-                # throws away the only chance to learn HOW far the boot got
-                # (this is exactly how a `[REG] ... FAIL` self-check hid
-                # whether the command legs still worked). Record it, keep
-                # collecting, and bound the extra time so a wedge cannot
-                # ride the full timeout.
                 $forbiddenSeen = $true
-                $stopReason = "forbidden-line (line $($forbidden.Line): $($forbidden.Text.Trim()))"
                 Say "forbidden line at $($forbidden.Line) -- verdict is already BOOT-FAIL; continuing to collect command-leg evidence for ${ProbeTimeoutSec}s"
                 Add-Content -LiteralPath $Script:Sidecar -Value "forbidden=$($forbidden.Text.Trim())"
                 $bounded = (Get-Date).AddSeconds($ProbeTimeoutSec)
@@ -1144,7 +1474,6 @@ function Invoke-Boot($spec, [string]$runDir, [string]$qemuExe, $ovmf, $img) {
                 Add-Content -LiteralPath $Script:Sidecar -Value 'lf_injected=1'
             }
 
-            $now = Get-Date
             if (-not $probesSent -and $snapshot.Contains('veridian> ')) {
                 Start-Sleep -Milliseconds 800
                 Send-Bytes "ls`n"
@@ -1172,7 +1501,6 @@ function Invoke-Boot($spec, [string]$runDir, [string]$qemuExe, $ovmf, $img) {
                 if (-not (Test-RunExit $cur $spec)) { Send-Bytes "$($spec.RunCmd)`n" }
                 if (-not (Test-BogusLine $cur $spec)) { Send-Bytes "$($spec.BogusCmd)`n" }
                 Add-Content -LiteralPath $Script:Sidecar -Value "probe_retry=$retries"
-                Say "probe retry #$retries"
             }
 
             if ($probesSent -and $now -ge $probeDeadline) {
@@ -1181,19 +1509,55 @@ function Invoke-Boot($spec, [string]$runDir, [string]$qemuExe, $ovmf, $img) {
             }
         }
     } finally {
-        try { $stream.Close() } catch { }
-        try { $client.Close() } catch { }
-        try { $fs.Close() } catch { }
-        if (-not $proc.HasExited) {
+        try { if ($stream) { $stream.Close() } } catch { }
+        try { if ($client) { $client.Close() } } catch { }
+        try { $fs.Flush($true); $fs.Close() } catch { }
+        if ($proc -and -not $proc.HasExited) {
             try { $proc.Kill() } catch { }
             try { $proc.WaitForExit(10000) | Out-Null } catch { }
         }
+        Save-AsyncText $outTask $qemuOutLog
+        Save-AsyncText $errTask $qemuErrLog
+        Add-Content -LiteralPath $Script:Sidecar -Value "qemu_stdout=$(if (Test-Path -LiteralPath $qemuOutLog) { $qemuOutLog } else { 'none' })"
+        Add-Content -LiteralPath $Script:Sidecar -Value "qemu_stderr=$(if (Test-Path -LiteralPath $qemuErrLog) { $qemuErrLog } else { 'none' })"
     }
 
-    Say "QEMU stop reason: $stopReason (claimed=$claimed)"
+    $firstBytes = ''
+    if ($bytesTotal -gt 0) {
+        try {
+            $raw = [System.IO.File]::ReadAllBytes($logPath)
+            $take = [Math]::Min(120, $raw.Length)
+            $firstBytes = [System.Text.Encoding]::GetEncoding(28591).GetString($raw, 0, $take)
+        } catch { }
+    }
+
+    Say "QEMU stop reason: $stopReason ($bytesTotal bytes)"
     Add-Content -LiteralPath $Script:Sidecar -Value "stop_reason=$stopReason"
-    Add-Content -LiteralPath $Script:Sidecar -Value "probe_retries=$retries"
-    return $logPath
+    Add-Content -LiteralPath $Script:Sidecar -Value "serial_bytes=$bytesTotal"
+
+    if ($stopReason -eq 'silent') {
+        Say "no serial bytes in ${SilenceTimeoutSec}s with QEMU alive -- distinguishing a silent guest from a broken transport"
+        Add-Content -LiteralPath $Script:Sidecar -Value ("silence_window_s=" + $SilenceTimeoutSec)
+        $t = Test-TransportAlive 12
+        Add-Content -LiteralPath $Script:Sidecar -Value "transport_selfcheck=$($t.Ok)"
+        Add-Content -LiteralPath $Script:Sidecar -Value "transport_selfcheck_detail=$($t.Detail)"
+        if ($t.Ok -eq $true) {
+            return @{ LogPath = $logPath; Class = 'GUEST-SILENT'; Reason = "connected and QEMU alive, but no byte arrived in ${SilenceTimeoutSec}s; $($t.Detail)"; FirstBytes = '' }
+        }
+        if ($t.Ok -eq $false) {
+            return @{ LogPath = $logPath; Class = 'TRANSPORT-SILENT'; Reason = "no byte arrived in ${SilenceTimeoutSec}s and the transport itself is dead: $($t.Detail)"; FirstBytes = '' }
+        }
+        return @{ LogPath = $logPath; Class = 'SILENT-UNCLASSIFIED'; Reason = "no byte arrived in ${SilenceTimeoutSec}s and the transport could not be self-checked: $($t.Detail)"; FirstBytes = '' }
+    }
+
+    if ($stopReason -eq 'qemu-exited' -and $bytesTotal -eq 0) {
+        $errText = ''
+        try { if (Test-Path -LiteralPath $qemuErrLog) { $errText = (Get-Content -LiteralPath $qemuErrLog -Raw) } } catch { }
+        if ($errText.Length -gt 400) { $errText = $errText.Substring(0, 400) }
+        return @{ LogPath = $logPath; Class = 'QEMU-EARLY-EXIT'; Reason = "QEMU exited before emitting a single serial byte. stderr: $errText"; FirstBytes = '' }
+    }
+
+    return @{ LogPath = $logPath; Class = 'OK'; Reason = "stop_reason=$stopReason, $bytesTotal bytes"; FirstBytes = $firstBytes }
 }
 
 # ---------------------------------------------------------------------
@@ -1236,7 +1600,7 @@ function Invoke-Main {
     } finally {
         Pop-Location
     }
-    Add-Content -LiteralPath $Script:Sidecar -Value "FLAGS: skip_build=$SkipBuild assistant=$WithAssistant memory=${Memory}M timeout=${TimeoutSec}s probe_timeout=${ProbeTimeoutSec}s"
+    Add-Content -LiteralPath $Script:Sidecar -Value "FLAGS: skip_build=$SkipBuild assistant=$WithAssistant memory=${Memory}M timeout=${TimeoutSec}s probe_timeout=${ProbeTimeoutSec}s silence_timeout=${SilenceTimeoutSec}s"
     Add-Content -LiteralPath $Script:Sidecar -Value "REPO_ROOT: $ProjectRoot"
     Add-Content -LiteralPath $Script:Sidecar -Value "MARKER_SOURCE: $MarkerSource"
 
@@ -1285,11 +1649,43 @@ function Invoke-Main {
         Add-Content -LiteralPath $Script:Sidecar -Value 'skip_build=1'
     }
 
+    # Freshness gate. -SkipBuild on a stale target/ would let a verdict
+    # describe sources that no longer exist, so a STALE set is a HARNESS
+    # condition (3), not a boot verdict (2): the gate cannot attest the
+    # tree. -AllowStale downgrades it to a recorded warning for forensics,
+    # and says so in the sidecar.
+    if ($SkipBuild) {
+        $fresh = Get-BuildFreshness $members
+    } else {
+        # Reused-artifact question only. Anything built in this run is by
+        # definition current; the fingerprint is rewritten after staging.
+        $fresh = @{ Class = 'FRESH'; Reason = 'artifacts rebuilt by this run (staleness not applicable)'; FingerprintMatch = $null; Artifacts = @{} }
+    }
+    Write-Freshness $fresh $Script:Sidecar
+    if ($fresh.Class -eq 'STALE') {
+        if ($AllowStale) {
+            Say 'STALE artifacts tolerated by -AllowStale: this verdict does NOT describe the current sources'
+            Add-Content -LiteralPath $Script:Sidecar -Value 'stale_allowed=true'
+        } elseif ($Mode -eq 'Boot') {
+            Add-Content -LiteralPath $Script:Sidecar -Value 'VERDICT: HARNESS-FAIL'
+            Exit-Harness ("refusing to boot a STALE artifact set: $($fresh.Reason). Rebuild (drop -SkipBuild) or pass -AllowStale to record the staleness and proceed anyway.")
+        } else {
+            Say 'WARNING: stale artifact set (image/assertion only; no boot verdict claimed)'
+        }
+    }
+
     $img = Stage-Image (Join-Path $runDir 'image') $members $objcopy $python
     Write-Inventory $img 'image'
     Add-Content -LiteralPath $Script:Sidecar -Value "image_combined_sha256=$($img.Combined)"
     foreach ($k in ($img.Inventory.Keys | Sort-Object)) {
         Add-Content -LiteralPath $Script:Sidecar -Value "image_sha256:$k=$($img.Inventory[$k])"
+    }
+    # Only a real build may (re)write the fingerprint: a -SkipBuild run must
+    # never be able to launder a stale set into FRESH for the next run.
+    if (-not $SkipBuild) {
+        Write-BuildFingerprint $members $img.Combined
+    } else {
+        Add-Content -LiteralPath $Script:Sidecar -Value 'fingerprint_written=false (skip_build)'
     }
 
     if ($Mode -eq 'Image') {
@@ -1340,11 +1736,29 @@ function Invoke-Main {
     Add-Content -LiteralPath $Script:Sidecar -Value "ovmf_vars=$($ovmf.Vars)"
 
     Enter-SharedLock $LockQemu 'qemu'
-    $logPath = $null
+    $boot = $null
     try {
-        $logPath = Invoke-Boot $spec $runDir $qemuExe $ovmf $img
+        $boot = Invoke-Boot $spec $runDir $qemuExe $ovmf $img
     } finally {
         Release-AllLocks
+    }
+    $logPath = $boot.LogPath
+    Add-Content -LiteralPath $Script:Sidecar -Value "verdict_class=$($boot.Class)"
+    Add-Content -LiteralPath $Script:Sidecar -Value "verdict_class_reason=$($boot.Reason)"
+    Say "verdict class: $($boot.Class)"
+    if ($boot.Class -ne 'OK') { Say "  $($boot.Reason)" }
+    if ($boot.FirstBytes) {
+        $shown = ($boot.FirstBytes -replace "[`r`n]", ' ')
+        Say "  first serial bytes: $shown"
+        Add-Content -LiteralPath $Script:Sidecar -Value "first_serial_bytes=$shown"
+    }
+
+    # A transport that never delivered anything tells us nothing about the
+    # tree, so it must not be dressed up as a boot failure. A silent guest
+    # or an early QEMU exit is exactly what a boot regression looks like.
+    if ($boot.Class -in @('TRANSPORT-FAIL', 'TRANSPORT-SILENT', 'SILENT-UNCLASSIFIED')) {
+        Add-Content -LiteralPath $Script:Sidecar -Value "VERDICT: HARNESS-FAIL ($($boot.Class))"
+        Exit-Harness "$($boot.Class): $($boot.Reason)"
     }
 
     $res = Invoke-Assertion $logPath $spec

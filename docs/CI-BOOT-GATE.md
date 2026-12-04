@@ -388,6 +388,166 @@ broken" must not collapse into one answer.
 `serial.log` is the important one: anyone can re-run the verdict on it offline
 with `-Mode Assert -Log <file>` without a build, a boot, or network.
 
+## Artifact freshness: FRESH / STALE / UNKNOWN
+
+`-SkipBuild` reuses `target/` verbatim. Without a freshness check, a verdict
+from yesterday's binaries is indistinguishable from one describing today's
+sources -- the gate would attesting a tree it never built. Every run now
+computes a class and every published `summary.txt` carries it:
+
+| class | meaning |
+|---|---|
+| `FRESH` | a build fingerprint exists, every artifact hash matches it, and no build input is newer than the recorded build |
+| `STALE` | an artifact hash differs from the fingerprint, or a build input is newer than the oldest artifact / the recorded build |
+| `UNKNOWN` | no fingerprint (the tree was never built by this gate) and the mtimes do not prove staleness either. Never reported as `FRESH` |
+
+Two independent signals, because each alone is weak:
+
+- **mtime ordering.** Every artifact must be newer than the newest build input
+  (`.rs`, `.toml`, `.ld`, `.lock` outside `target/` and `.git`). Cheap, and it
+  works on a tree that has never run this gate, but a clock skew or a fresh
+  checkout can mislead it.
+- **build fingerprint.** `target/ci-build-fingerprint.json` records each
+  artifact's sha256, the image hash and the build time. It is written **only
+  by a real build** -- a `-SkipBuild` run can never launder a stale set into
+  `FRESH` for the next run. A hash mismatch is proof of staleness that no
+  timestamp can fake.
+
+### A STALE set fails the run
+
+In `-Mode Boot`, `STALE` exits **3 (HARNESS-FAIL)**, not 2: the gate cannot
+attest the tree, so it has no business emitting a boot verdict. The message
+names the exact input and artifact:
+
+```
+[ci-boot-smoke] artifact freshness: STALE
+[ci-boot-smoke] HARNESS-FAIL: refusing to boot a STALE artifact set: newest input
+  2026-12-04T09:48:23Z (...\kernel\src\main.rs) is newer than the oldest artifact
+  2026-12-03T18:07:05Z (veridian-bootloader.efi).
+  Rebuild (drop -SkipBuild) or pass -AllowStale to record the staleness and proceed anyway.
+```
+
+`-AllowStale` proceeds for forensics and records `stale_allowed=true` plus the
+reason in the sidecar and the summary, so a stale verdict can never be mistaken
+for a current one. `-Mode Image` / `Reproducibility` report the class without
+failing (they make no boot claim).
+
+### Observed on this host
+
+```
+$ touch kernel/src/main.rs          # mtime only, content unchanged
+$ ... -Mode Boot -SkipBuild
+artifact freshness: STALE          -> HARNESS-FAIL, exit 3, refused before QEMU
+$ ... -Mode Boot -SkipBuild        # after `touch -t` restored the mtime
+artifact freshness: UNKNOWN        (no fingerprint yet)
+$ ... -Mode Image                  # real build -> fingerprint written
+artifact freshness: UNKNOWN -> fingerprint written
+$ ... -Mode Image -SkipBuild
+artifact freshness: FRESH
+```
+
+Hash mismatch, with mtimes deliberately unchanged:
+
+```
+$ cp bye bye.bak; printf 'x' >> bye     # bytes differ, timestamp identical
+$ ... -Mode Image -SkipBuild
+artifact freshness: STALE               # caught by the fingerprint, not by time
+$ mv bye.bak bye
+artifact freshness: FRESH
+```
+
+## Silence: telling a dead guest from a dead transport
+
+A run that produces no serial output used to be indistinguishable from a broken
+transport, and worse, it produced **no artifact at all** -- so a 25-minute hang
+left nothing to diagnose. Three changes close that.
+
+### Artifact first
+
+`serial.log` is created and flushed to disk **before QEMU is started**, not
+after the socket connects. A run that delivers nothing now leaves:
+
+| file | why |
+|---|---|
+| `serial.log` | exists from t0; 0 bytes is itself the evidence |
+| `qemu.stderr.log` | QEMU's own stderr, drained asynchronously |
+| `qemu.stdout.log` | same, for stdout |
+| `boot-gate.cmd.txt` | `verdict_class=`, `serial_bytes=`, `stop_reason=`, `transport_selfcheck=` |
+
+QEMU's stdout and stderr are drained by `ReadToEndAsync` from the first instant.
+They used to be redirected to pipes with **no reader**: once the ~4 KiB pipe
+buffer filled, QEMU blocked inside `write()`, the process stayed alive, the
+locks stayed held, and the gate sat until `-TimeoutSec` looking exactly like a
+silent guest. That was a gate defect, not a guest fault.
+
+### Bounded silence, classified
+
+`-SilenceTimeoutSec` (default **120 s**) bounds "connected but not one byte
+ever arrived". On expiry the gate stops, kills QEMU, and runs the OVMF-only
+transport self-check (`ci-boot-transport-probe.ps1 -NoLock`, so it cannot
+deadlock against the lock the gate already holds) to decide which side is dead:
+
+| class | meaning | exit |
+|---|---|---|
+| `GUEST-SILENT` | transport delivered bytes in the self-check, so the silence is the guest's | **2** BOOT-FAIL |
+| `QEMU-EARLY-EXIT` | QEMU exited before one serial byte; stderr excerpt recorded | **2** BOOT-FAIL |
+| `TRANSPORT-SILENT` | silence **and** the transport self-check also delivered nothing | **3** HARNESS-FAIL |
+| `TRANSPORT-FAIL` | the chardev socket never accepted a connection | **3** HARNESS-FAIL |
+| `SILENT-UNCLASSIFIED` | silence and the self-check could not run | **3** HARNESS-FAIL |
+| `OK` | bytes arrived; the normal marker chain decides | 0 / 2 |
+
+The split matters: a dead transport says nothing about the tree, so it must not
+be reported as a boot failure. A silent guest or an early QEMU exit **is** the
+boot evidence a regression bisect needs.
+
+Observed, with the window forced to 1 s to prove the path is bounded:
+
+```
+[ci-boot-smoke] QEMU stop reason: silent (0 bytes)
+[ci-boot-smoke] no serial bytes in 1s with QEMU alive -- distinguishing a silent guest from a broken transport
+[ci-boot-smoke] verdict class: GUEST-SILENT
+exit 2                          # 21 s total, not -TimeoutSec
+```
+
+with `serial.log` (0 bytes), `qemu.stderr.log` (199 bytes: QEMU's own
+`info: QEMU waiting for connection on: disconnected:tcp:127.0.0.1:...`),
+`qemu.stdout.log`, and:
+
+```
+serial_file=created(0 bytes)
+stop_reason=silent
+serial_bytes=0
+silence_window_s=1
+transport_selfcheck=True
+verdict_class=GUEST-SILENT
+```
+
+## SEC-02 signature check (opt-in, provisional shape)
+
+`-RequireSec02Signature` asserts that a `declared-window` check-mark line exists
+and that the **[SYSCALL] SYS_RETYPE line immediately preceding it** contains
+`refusal-gate F-L7-SEC02-1`.
+
+It is **off by default** and stays off until a real classifying boot from Lane 8
+emits those lines. The detector was written against the observed requirement
+shape, and its fixtures are labelled provisional: the exact field ordering is
+Lane 8's to land, and this gate should follow the wire, not dictate it.
+
+What is not provisional is that its **state is always reported**, so an
+artifact can never imply the signature was checked when it was not:
+
+```
+  [OK  ] P5 SEC-02 signature            1/1  line 27
+  [FAIL] P5 SEC-02 signature            0/1  <- nearest preceding SYS_RETYPE (line 26) lacks 'refusal-gate F-L7-SEC02-1'
+  [SKIP] P5 SEC-02 signature            not asserted (pass -RequireSec02Signature); observed on this wire: absent (...)
+```
+
+Order, not presence: a token on a `SYS_RETYPE` that appears *after* the
+declared-window marker does not satisfy the check (self-test case
+`sec02-wrong-order`). The log is decoded Latin-1, so a UTF-8 `✓` arrives as
+three characters; both spellings are accepted rather than assuming which one
+Lane 8 writes.
+
 ## Image reproducibility
 
 `-Mode Image` prints a sha256 per artifact plus a combined inventory hash;

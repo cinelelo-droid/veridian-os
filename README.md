@@ -79,6 +79,14 @@ Defects the gate already knows about are reported as `KNOWN-RED` -- classified
 with their exact marker lines, but still failing the run (exit `2`). They are
 never added to the tolerated set.
 
+Every run also reports an artifact freshness class: `FRESH`, `STALE` or
+`UNKNOWN`. `-SkipBuild` against a stale `target/` now fails the run (exit `3`)
+instead of silently describing binaries that no longer match the sources, and
+the published `summary.txt` always carries the class. `-RequireSec02Signature`
+is the opt-in check for Lane 8's `refusal-gate F-L7-SEC02-1` classifying-boot
+signature; its state is reported even when it is off, so an artifact never
+implies a check that did not run.
+
 Full detail — host gaps closed, marker table, validated cases, determinism
 sources and honest limits — in [docs/CI-BOOT-GATE.md](docs/CI-BOOT-GATE.md).
 

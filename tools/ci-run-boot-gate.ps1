@@ -158,6 +158,11 @@ $branch = ''
 $tree = ''
 $image = ''
 $logSha = ''
+$freshness = 'unknown'
+$staleAllowed = 'false'
+$freshnessReason = ''
+$verdictClass = 'unknown'
+$verdictClassReason = ''
 if ($sidecar) {
     $lines = Get-Content -LiteralPath $sidecar
     foreach ($l in $lines) {
@@ -168,9 +173,15 @@ if ($sidecar) {
         if ($l -match '^TREE: (.+)$') { $tree = $Matches[1].Trim() }
         if ($l -match '^image_combined_sha256=(.+)$') { $image = $Matches[1].Trim() }
         if ($l -match '^log_sha256=(.+)$') { $logSha = $Matches[1].Trim() }
+        if ($l -match '^freshness=(.+)$') { $freshness = $Matches[1].Trim() }
+        if ($l -match '^freshness_reason=(.+)$') { $freshnessReason = $Matches[1].Trim() }
+        if ($l -match '^stale_allowed=(.+)$') { $staleAllowed = $Matches[1].Trim() }
+        if ($l -match '^verdict_class=(.+)$') { $verdictClass = $Matches[1].Trim() }
+        if ($l -match '^verdict_class_reason=(.+)$') { $verdictClassReason = $Matches[1].Trim() }
     }
 }
 if ($gateCode -eq $EXIT_PASS) { $verdict = 'PASS' }
+if ($gateCode -eq $EXIT_HARNESS_FAIL -and $verdictClass -ne 'unknown') { $verdict = "HARNESS-FAIL ($verdictClass)" }
 
 $summary = @(
     "stamp=$stamp"
@@ -178,6 +189,15 @@ $summary = @(
     "exit_code=$gateCode"
     "known_red=$(if ($knownRed) { $knownRed } else { 'none' })"
     "tolerated=false"
+    # Did the artifacts this verdict describes actually match the sources?
+    # A FRESH/STALE/UNKNOWN class on every published summary means a stale
+    # verdict can never be mistaken for a current one.
+    "freshness=$freshness"
+    "stale_allowed=$staleAllowed"
+    "freshness_reason=$freshnessReason"
+    # OK | GUEST-SILENT | QEMU-EARLY-EXIT | TRANSPORT-FAIL | TRANSPORT-SILENT
+    "verdict_class=$verdictClass"
+    "verdict_class_reason=$verdictClassReason"
     "branch=$branch"
     "base=$base"
     "tree=$tree"

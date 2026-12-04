@@ -19,6 +19,8 @@
                                    no userland/prompt              -> 2
       known-red-registry.log       registry regression + its diag
                                    -> 2 AND classified KNOWN-RED (never a pass)
+      fail-d3-vfs-read-range.log   the [D3] vfs-read-range FAIL, owned by
+                                   another lane -> 2, NOT classified
       fail-reg-orphan.log          the same forbidden line WITHOUT its
                                    diag companion -> 2, NOT classified
                                    (guards against widening the entry)
@@ -50,6 +52,10 @@ $cases = @(
     @{ Name = 'real-early-boot-capture'; Log = (Join-Path $ProjectRoot 'kernel/logs/g8/timeout-bound/serial.log'); Expect = 2; Why = 'real capture, no userland/prompt (honest FAIL)' }
     @{ Name = 'known-red-registry';      Log = (Join-Path $FixtureDir 'known-red-registry.log');      Expect = 2; Tag = 'KNOWN-RED'; Why = 'tracked defect: classified, still fails' }
     @{ Name = 'fail-reg-orphan';         Log = (Join-Path $FixtureDir 'fail-reg-orphan.log');         Expect = 2; Tag = 'MISSING';   Why = 'forbidden line without its diag companion stays unclassified' }
+    @{ Name = 'd3-vfs-read-range';       Log = (Join-Path $FixtureDir 'fail-d3-vfs-read-range.log');  Expect = 2; Tag = 'MISSING';   Why = '[D3] FAIL reason=vfs-read-range must stay OUT of the known-red table' }
+    @{ Name = 'sec02-signature';         Log = (Join-Path $FixtureDir 'sec02-signature.log');         Expect = 0; Tag = 'SEC02-OK';  Args = @('-RequireSec02Signature'); Why = 'token on the SYS_RETYPE preceding declared-window' }
+    @{ Name = 'sec02-wrong-order';       Log = (Join-Path $FixtureDir 'sec02-wrong-order.log');       Expect = 2; Tag = 'SEC02-FAIL'; Args = @('-RequireSec02Signature'); Why = 'token present but AFTER the marker: order, not presence' }
+    @{ Name = 'sec02-not-required';      Log = (Join-Path $FixtureDir 'sec02-signature.log');         Expect = 0; Tag = 'SEC02-SKIP'; Why = 'flag off: state reported as SKIP, never as a pass' }
     @{ Name = 'missing-log';             Log = (Join-Path $FixtureDir 'no-such-file.log');            Expect = 3; Why = 'unreadable log must be HARNESS-FAIL' }
 )
 
@@ -60,7 +66,9 @@ foreach ($c in $cases) {
         Write-Host ("  SKIP {0} (fixture absent: {1})" -f $c.Name, $c.Log) -ForegroundColor Yellow
         continue
     }
-    $out = & powershell -NoProfile -ExecutionPolicy Bypass -File $Gate -Mode Assert -Log $c.Log -RunRoot $RunsRoot 2>&1
+    $caseArgs = @('-Mode', 'Assert', '-Log', $c.Log, '-RunRoot', $RunsRoot)
+    if ($c.ContainsKey('Args')) { $caseArgs += $c.Args }
+    $out = & powershell -NoProfile -ExecutionPolicy Bypass -File $Gate @caseArgs 2>&1
     $code = $LASTEXITCODE
     $verdict = 'MISMATCH'
     if ($code -eq $c.Expect) { $verdict = 'ok' } else { $bad++ }
@@ -70,14 +78,17 @@ foreach ($c in $cases) {
     $tag = if ($c.ContainsKey('Tag')) { $c.Tag } else { $null }
     if ($tag) {
         $joint = $out -join "`n"
-        $tagOk = if ($tag -eq 'KNOWN-RED') {
-            ($joint -match 'KNOWN-RED \(tracked defect') -and ($joint -match 'tolerated=false|NOT tolerated')
-        } else {
-            # Unclassified: the report must show a MISSING forbidden row
-            # and must NOT claim a known-red classification.
-            ($joint -match 'MISSING +P0-forbidden') -and ($joint -notmatch 'KNOWN-RED \(tracked defect')
+        $tagRules = @{
+            'KNOWN-RED'  = { ($joint -match 'KNOWN-RED \(tracked defect') -and ($joint -match 'tolerated=false|NOT tolerated') }
+            # Unclassified: a MISSING forbidden row, and no known-red claim.
+            'MISSING'    = { ($joint -match 'MISSING +P0-forbidden') -and ($joint -notmatch 'KNOWN-RED \(tracked defect') }
+            'SEC02-OK'   = { $joint -match '\[OK  \] P5 SEC-02 signature +1/1' }
+            'SEC02-FAIL' = { $joint -match '\[FAIL\] P5 SEC-02 signature' }
+            # Flag off must say SKIP, and must never render as OK/FAIL.
+            'SEC02-SKIP' = { ($joint -match '\[SKIP\] P5 SEC-02 signature') -and ($joint -notmatch '\[OK  \] P5 SEC-02') }
         }
-        if (-not $tagOk) { $verdict = 'TAG-MISMATCH'; $bad++; $code = "$code/tag" }
+        if (-not $tagRules.ContainsKey($tag)) { throw "unknown tag rule: $tag" }
+        if (-not (& $tagRules[$tag])) { $verdict = 'TAG-MISMATCH'; $bad++; $code = "$code/tag" }
     }
     $firstFail = ''
     foreach ($l in $out) { if ("$l" -match 'first failing marker: (.+)$') { $firstFail = $Matches[1]; break } }
