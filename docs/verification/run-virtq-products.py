@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Compile production-bound virtqueue products; never rewrite transition bodies."""
+from _wincompat import rust_paths
 import argparse
 import hashlib
 import json
@@ -45,14 +46,14 @@ def build(repo, out):
         "rng": ["VirtioRng"],
     }.items():
         path = out / "virtio" / (name + ".rs")
-        source = path.read_text()
+        source = path.read_text(encoding="utf-8")
         for struct in structs:
             needle = "#[derive(Debug)]\npub struct " + struct
             assert source.count(needle) == 1, needle
             source = source.replace(needle, "#[derive(Debug, Clone)]\npub struct " + struct)
-        path.write_text(source)
+        path.write_text(rust_paths(source), encoding="utf-8")
     queue = out / "virtio/queue.rs"
-    queue.write_text(queue.read_text() + """
+    queue.write_text(rust_paths(queue.read_text(encoding="utf-8") + """
 impl SplitQueue {
     pub fn proof_seed(&mut self, origin: u16) {
         self.last_avail = origin;
@@ -60,9 +61,9 @@ impl SplitQueue {
         self.used_at_last_irq_eval = origin;
     }
 }
-""")
+"""), encoding="utf-8")
     console = out / "virtio/console.rs"
-    console.write_text(console.read_text() + """
+    console.write_text(rust_paths(console.read_text(encoding="utf-8") + """
 impl<'a> VirtioConsole<'a> {
     pub fn proof_device(&mut self) -> &mut VirtioPciDevice<'a, CONSOLE_NQ> {
         &mut self.dev
@@ -73,23 +74,23 @@ impl<'a> VirtioConsole<'a> {
         format!("{:?}/{:?}/{:?}", self.dev, pending, (self.rx_len, self.mem_gap))
     }
 }
-""")
+"""), encoding="utf-8")
     consumer = out / "boot/consumer.rs"
-    consumer.write_text(consumer.read_text().replace(
-        "pub struct Lapic {", "#[derive(Debug)]\npub struct Lapic {"))
+    consumer.write_text(rust_paths(consumer.read_text(encoding="utf-8").replace(
+        "pub struct Lapic {", "#[derive(Debug)]\npub struct Lapic {")), encoding="utf-8")
     for name, struct, nq in [("blk", "VirtioBlk", "BLK_NQ"),
                              ("net", "VirtioNet", "NET_NQ"),
                              ("rng", "VirtioRng", "RNG_NQ")]:
         path = out / "virtio" / (name + ".rs")
-        path.write_text(path.read_text() + f"""
+        path.write_text(rust_paths(path.read_text(encoding="utf-8") + f"""
 impl<'a> {struct}<'a> {{
     pub fn proof_device(&mut self) -> &mut VirtioPciDevice<'a, {nq}> {{
         &mut self.dev
     }}
 }}
-""")
+"""), encoding="utf-8")
     # Extract the vCPU-facing MSI carrier functions and census exactly.
-    leg = (repo / "vmm_smoke/src/linux_leg.rs").read_text()
+    leg = (repo / "vmm_smoke/src/linux_leg.rs").read_text(encoding="utf-8")
     inputs["vmm_smoke/src/linux_leg.rs"] = hashlib.sha256(leg.encode()).hexdigest()
     projected = """
 pub mod leg_projection {
@@ -129,12 +130,12 @@ pub fn trace(actions: &[u8]) -> (u32, u64, u64, String, Vec<u8>) {
 }
 }
 """
-    (out / "leg_projection.rs").write_text(projected)
-    source = (Path(__file__).parent / "virtq-products.rs").read_text()
+    (out / "leg_projection.rs").write_text(rust_paths(projected), encoding="utf-8")
+    source = (Path(__file__).parent / "virtq-products.rs").read_text(encoding="utf-8")
     machinery = Path(__file__).parents[2] / "kernel/tests/r01a-host/src/pm_tests/virtq_graph_products.rs"
     shutil.copyfile(machinery, out / "virtq_graph_products.rs")
-    (out / "products.rs").write_text(source)
-    (out / "inputs.json").write_text(json.dumps(inputs, indent=2, sort_keys=True) + "\n")
+    (out / "products.rs").write_text(rust_paths(source), encoding="utf-8")
+    (out / "inputs.json").write_text(rust_paths(json.dumps(inputs, indent=2, sort_keys=True) + "\n"), encoding="utf-8")
     subprocess.run(["rustc", "--edition=2024", "-O", str(out / "products.rs"),
                     "-o", str(out / "products")], check=True)
     return out / "products"

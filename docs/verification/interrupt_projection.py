@@ -5,6 +5,7 @@ The register models, APIC bus and BFS are direct path mounts. Only logging,
 door success/refusal and hardware reads are facade boundaries. Every source
 slice is checked byte-for-byte in the emitted compiler input and hashed.
 """
+from _wincompat import rust_paths
 import argparse
 import hashlib
 import json
@@ -43,13 +44,13 @@ def build(repo, harness, out, pre=False, timer=False, iommu=False, injection=Fal
             assert body in code
         inputs["compiled_exact_slices"] = [hashlib.sha256(s.encode()).hexdigest() for s in slices]
         generated = out / "production-executed.rs"
-        generated.write_text(code)
+        generated.write_text(rust_paths(code), encoding="utf-8")
         inputs["generated_compiler_input_sha256"] = hashlib.sha256(code.encode()).hexdigest()
         common = ["rustc", "+nightly-2026-09-02", "--edition=2024", "-O"]
         modes = [("single", []), ("smp", ["--cfg", 'feature="ext-smp-ipi"']),
                  ("concurrency", ["--cfg", 'feature="ext-smp-ipi"', "--cfg", 'feature="ext-smp-concurrency"'])]
         inputs["compiler_config"] = {mode: common + flags for mode, flags in modes}
-        (out / "inputs.json").write_text(json.dumps(inputs, indent=2, sort_keys=True) + "\n")
+        (out / "inputs.json").write_text(rust_paths(json.dumps(inputs, indent=2, sort_keys=True) + "\n"), encoding="utf-8")
         # The featureless BSP shadow and the SMP/concurrency paths both execute.
         for mode, flags in modes:
             binary = out / ("products-" + mode)
@@ -278,10 +279,10 @@ pub fn authority(read:bool,write:bool)->bool{
     for rel in ["pm_tests/virtq_graph_products.rs", "interrupt_witnesses.rs"] + ([] if pre and not timer and not iommu and not injection else ["interrupt_products.rs"]) + (["timer_products.rs"] if timer else []) + (["iommu_products.rs"] if iommu else []) + (["event_injection_products.rs"] if injection else []):
         inputs[str(src / rel)] = hashlib.sha256((src / rel).read_bytes()).hexdigest()
     generated = out / "production-executed.rs"
-    generated.write_text(code)
+    generated.write_text(rust_paths(code), encoding="utf-8")
     inputs["generated_compiler_input_sha256"] = hashlib.sha256(code.encode()).hexdigest()
     inputs["compiler_config"] = ['nightly-2026-09-02', '--edition=2024', '--cfg feature="hypervisor-vmx"', '-O']
-    (out / "inputs.json").write_text(json.dumps(inputs, indent=2, sort_keys=True) + "\n")
+    (out / "inputs.json").write_text(rust_paths(json.dumps(inputs, indent=2, sort_keys=True) + "\n"), encoding="utf-8")
     command = ["rustc", "+nightly-2026-09-02", "--edition=2024", "--cfg", 'feature="hypervisor-vmx"', "-O", str(generated), "-o", str(out / "products")]
     subprocess.run(command, check=True)
     return subprocess.run([str(out / "products")]).returncode
