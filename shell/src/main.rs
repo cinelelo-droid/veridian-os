@@ -1325,12 +1325,19 @@ fn fs_ls(con: u64, ep: u64, tag: &str) -> u64 {
             }
         },
     ) {
-        PullDrain::Ambiguous { got, .. }
+        PullDrain::Ambiguous { got, word }
             if got % D3_VFS_DIRENT_WORDS == 0 =>
         {
             // The can't-know terminator at a row boundary — the tail
             // is undeliverable-or-done; name it, never a silent fold.
-            con_line(con, "  +? more");
+            // F-L1-LSMORE-1: one probe NEXT separates the two cases
+            // (idle NEXT is always DONE), so a clean listing stops
+            // claiming a tail it does not have.
+            if word == D3_OP_DONE && next_word(ep) == D3_OP_DONE {
+                // complete — nothing past the terminator
+            } else {
+                con_line(con, "  +? more");
+            }
         }
         PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
             // Mid-row sentinel — the window's proven collision.
@@ -4116,9 +4123,20 @@ fn ls_drain(
     }
     match drain {
         PullDrain::Done { .. } => LsDrain::Clean,
-        PullDrain::Ambiguous { got, .. } if got % D3_VFS_DIRENT_WORDS == 0 => {
-            con_line(con, "  +? more");
-            LsDrain::Partial
+        PullDrain::Ambiguous { got, word } if got % D3_VFS_DIRENT_WORDS == 0 => {
+            // F-L1-LSMORE-1: a boundary sentinel is normally the
+            // provider's own `D3_OP_DONE`, but a row's first word can
+            // equal it (a file named `5`). The contract makes an idle
+            // NEXT always answer DONE, so one probe NEXT decides:
+            // DONE again = the listing really ended (no false tail on
+            // every clean listing); a data word = a real row we could
+            // not decode, where the marker stays honest.
+            if word == D3_OP_DONE && next_word(ep) == D3_OP_DONE {
+                LsDrain::Clean
+            } else {
+                con_line(con, "  +? more");
+                LsDrain::Partial
+            }
         }
         PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
             con_write(con, verb.as_bytes());
