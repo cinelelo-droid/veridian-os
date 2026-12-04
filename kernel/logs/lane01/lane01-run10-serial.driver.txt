@@ -1,0 +1,28 @@
+[drive] qemu: C:\Program Files\qemu\qemu-system-x86_64.exe -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev socket,id=com1,host=127.0.0.1,port=45901,server=on,wait=on,nodelay=on -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,dma-translation=on,intremap=on -drive if=pflash,format=raw,readonly=on,file=C:\Users\leo1l\Haze\repos\veridian-wt\n1-shell\target\ovmf\OVMF_CODE.fd -drive if=pflash,format=raw,file=C:\Users\leo1l\Haze\repos\veridian-wt\n1-shell\target\ovmf\OVMF_VARS-runtime.fd -drive format=raw,file=fat:rw:C:\Users\leo1l\Haze\repos\veridian-wt\n1-shell\target\esp -drive file=C:\Users\leo1l\Haze\repos\veridian-wt\n1-shell\target\lane01\u7_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -display none
+qemu_argv=C:\Program Files\qemu\qemu-system-x86_64.exe -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev socket,id=com1,host=127.0.0.1,port=45901,server=on,wait=on,nodelay=on -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,dma-translation=on,intremap=on -drive if=pflash,format=raw,readonly=on,file=C:\Users\leo1l\Haze\repos\veridian-wt\n1-shell\target\ovmf\OVMF_CODE.fd -drive if=pflash,format=raw,file=C:\Users\leo1l\Haze\repos\veridian-wt\n1-shell\target\ovmf\OVMF_VARS-runtime.fd -drive format=raw,file=fat:rw:C:\Users\leo1l\Haze\repos\veridian-wt\n1-shell\target\esp -drive file=C:\Users\leo1l\Haze\repos\veridian-wt\n1-shell\target\lane01\u7_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -display none
+[drive] COM1 socket connected
+[drive] raw mode unavailable (ModuleNotFoundError("No module named 'termios'")); line-buffered stdin
+[drive] operator channel listening on 127.0.0.1:45902
+[drive] attached: type at the guest (detach: EOF / Ctrl-] / SIGINT)
+[drive] stdin EOF -- ignored (operator channel active)
+[drive] sent: arming LF (marker seen: [CONSOLE] irq4 armed)
+[drive] operator connected: 127.0.0.1:51835
+op:b'help\n'
+[drive] operator typed: b'help\n'
+[drive] operator connected: 127.0.0.1:51840
+op:b'ls\n'
+[drive] operator typed: b'ls\n'
+[drive] operator connected: 127.0.0.1:51843
+op:b'echo l1-1796375302 > tmp:l1-1796375302\n'
+[drive] operator typed: b'echo l1-1796375302 > tmp:l1-1796375302\n'
+[drive] operator connected: 127.0.0.1:55646
+op:b'cat tmp:l1-1796375302\n'
+[drive] operator typed: b'cat tmp:l1-1796375302\n'
+[drive] operator connected: 127.0.0.1:55664
+op:b'ps\n'
+[drive] operator typed: b'ps\n'
+[drive] operator connected: 127.0.0.1:55680
+op:b'quit\n'
+[drive] operator typed: b'quit\n'
+[drive] operator connected: 127.0.0.1:55692
+[drive] operator sent 0x1d -- detaching
