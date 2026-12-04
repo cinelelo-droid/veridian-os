@@ -5,6 +5,7 @@ Compile the original assertion file and exact successor-admit function.
 Production modules and extracted delivery bodies execute in the pin engine.
 No other host-suite module or facade is substituted or claimed to have run.
 """
+from _wincompat import rust_paths
 import argparse
 import hashlib
 import json
@@ -25,7 +26,7 @@ a = p.parse_args()
 repo, out = a.repo.resolve(), a.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 src = repo / "kernel/tests/r01a-host/src"
-original = (src / "lib.rs").read_text()
+original = (src / "lib.rs").read_text(encoding="utf-8")
 # The admit table contains literal '{' labels. Its top-level closing
 # brace is a line delimiter, so quoted labels never affect extraction.
 start = original.index("pub fn successor_admits(")
@@ -59,15 +60,15 @@ if generated is None:
     for module in modules:
         code += '#[path="' + str(src / (module + ".rs")) + '"] pub mod ' + module + ';\n'
 assert successor in code
-(out / "lib.rs").write_text(code)
+(out / "lib.rs").write_text(rust_paths(code), encoding="utf-8")
 if generated is None:
     manifest = '[package]\nname="interrupt-own-pin-fallback"\nversion="0.0.0"\nedition="2024"\n[workspace]\n[lib]\npath="lib.rs"\n[profile.test]\ndebug=0\n'
 else:
-    manifest = (src.parent / "Cargo.toml").read_text()
+    manifest = (src.parent / "Cargo.toml").read_text(encoding="utf-8")
     for rel in ["../../../crates/microtensor-kv-cache", "../ipc-model"]:
         manifest = manifest.replace(rel, str((src.parent / rel).resolve()))
     manifest += '\n[lib]\npath="'+str(generated)+'"\n[profile.test]\ndebug=0\n'
-(out / "Cargo.toml").write_text(manifest)
+(out / "Cargo.toml").write_text(rust_paths(manifest), encoding="utf-8")
 rels = ["lib.rs"] + [m + ".rs" for m in modules]
 if not a.siblings:
     rels += ["interrupt_products.rs", "interrupt_witnesses.rs", "pm_tests/virtq_graph_products.rs"]
@@ -81,7 +82,7 @@ inputs = {str(src / rel): hashlib.sha256((src / rel).read_bytes()).hexdigest() f
 inputs["exact_successor_body_sha256"] = hashlib.sha256(successor.encode()).hexdigest()
 inputs["bound"] = "selected pins only; every unrelated host module omitted; full paired red sets unavailable"
 inputs["selected_modules"] = modules
-(out / "inputs.json").write_text(json.dumps(inputs, indent=2, sort_keys=True) + "\n")
+(out / "inputs.json").write_text(rust_paths(json.dumps(inputs, indent=2, sort_keys=True) + "\n"), encoding="utf-8")
 env = dict(os.environ, RUST_MIN_STACK="16777216", CARGO_BUILD_JOBS="1", R01A_HOST_REPO_ROOT=str(repo))
 command = ["cargo", "+nightly-2026-09-02", "test", "-j1", "--manifest-path", str(out / "Cargo.toml"), "--lib"]
 if not a.siblings:
@@ -92,7 +93,7 @@ command.extend(["--", "--nocapture"])
 if a.ignored:
     command.append("--ignored")
 if generated is not None:
-    generated.write_text(code)
+    generated.write_text(rust_paths(code), encoding="utf-8")
 try:
     result = subprocess.run(command, cwd="/tmp", env=env).returncode
 finally:

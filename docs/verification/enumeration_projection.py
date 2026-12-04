@@ -22,7 +22,7 @@ def extend(repo, harness, read, item, slices, inputs):
     inputs[str(policy)] = hashlib.sha256(policy.read_bytes()).hexdigest()
     code += f'#[path="{policy}"] mod enum_policy;\n'
     code += f'#[path="{src / "pm_tests/virtq_graph_products.rs"}"] mod bfs;\n'
-    shared = (src / "interrupt_products.rs").read_text()
+    shared = (src / "interrupt_products.rs").read_text(encoding="utf-8")
     prefixes = item(shared, "pub(crate) fn prefixes(")
     trace = '#[derive(Clone, Debug)]\n' + item(shared, "pub(crate) struct Trace {")
     slices.extend([trace, prefixes])

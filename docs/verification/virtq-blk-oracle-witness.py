@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Preserve the auxiliary blk-oracle error without changing its assertion."""
+from _wincompat import rust_paths
 import argparse
 import importlib.util
 from pathlib import Path
@@ -60,7 +61,7 @@ fn main() {
 }
 '''
     path = out / "oracle-witness.rs"
-    path.write_text(source)
+    path.write_text(rust_paths(source), encoding="utf-8")
     executable = out / "oracle-witness"
     subprocess.run(["rustc", "--edition=2024", "-Awarnings", "-O",
                     str(path), "-o", str(executable)], check=True)

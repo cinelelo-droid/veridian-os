@@ -1,0 +1,41 @@
+SUITE TALLY (kernel/tests/r01a-host on Windows/MSVC, --test-threads=4)
+  passed=14188 failed=1861 root_failures=1750 poison_cascades=111
+  distinct root panic sites=1618
+
+FAILURE CLASSES (all failed tests):
+    975  stale numeric/source pin (drift)
+    583  other
+    133  anchor missing in this baseline
+    111  lock-poison cascade
+     22  windows path separator
+     20  posix-mode/exec-bit
+     17  encoding
+
+TOP 25 ROOT SITES:
+    16  src\r_ext_cfgspace.rs:109:17
+    15  src\r_ext_event_injection.rs:101:13
+    15  src\r_ext_timer.rs:93:43
+    14  src\r_ext_cpuid_msr_policy.rs:117:21
+    14  src\r_ext_interrupt_correctness.rs:85:13
+    13  src\r_deep_interrupt_audit.rs:104:13
+    13  src\r_ext_vcpu_init.rs:192:13
+    12  src\r_ext_iommu_dma.rs:118:13
+    12  src\r_ext_virtq_correctness.rs:44:13
+     7  src\r_ext_smp_ipi.rs:107:13
+     4  src\r_fix_vfs_mock.rs:505:13
+     3  src\r_class2_r2_corr.rs:262:14
+     3  src\r_ext_vmcs_state.rs:98:9
+     3  src\r_w25_inj_fixes.rs:104:13
+     2  src\r_class2_r3_corr.rs:265:14
+     2  src\r_pdpt_rev1.rs:74:36
+     1  src\r26_2.rs:425:13
+     1  src\r26_8.rs:416:13
+     1  src\r28_4.rs:136:9
+     1  src\r29_5.rs:377:21
+     1  src\r32_1.rs:935:9
+     1  src\r33_6.rs:821:14
+     1  src\r34_6.rs:73:32
+     1  src\r36_2.rs:462:13
+     1  src\r36_3.rs:693:10
+
+MODULES: root-failing modules=830 of 1560 decls

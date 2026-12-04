@@ -5,6 +5,7 @@ Production modules are path-mounted. Carrier cfg helpers and the native
 capability evidence walk are copied byte-identically. Facades implement only
 storage, syscall success/refusal, and printing, never register semantics.
 """
+from _wincompat import rust_paths
 import argparse
 import hashlib
 import json
@@ -139,9 +140,9 @@ pub fn mapped(gpa:u64)->Option<u64>{STORE.with(|s|s.borrow().maps.get(&gpa).copi
     inputs['compiled_exact_slices'] = [hashlib.sha256(s.encode()).hexdigest() for s in slices]
     inputs['generated_compiler_input_sha256'] = hashlib.sha256(code.encode()).hexdigest()
     inputs['compiler_config'] = ['nightly-2026-09-02', '--edition=2024', '-O', 'feature="w22-virtio-console"']
-    (out / 'inputs.json').write_text(json.dumps(inputs, indent=2, sort_keys=True) + '\n')
+    (out / 'inputs.json').write_text(rust_paths(json.dumps(inputs, indent=2, sort_keys=True) + '\n'), encoding="utf-8")
     generated = out / 'production-executed.rs'
-    generated.write_text(code)
+    generated.write_text(rust_paths(code), encoding="utf-8")
     fidelity = ['--cfg', 'cfgspace_fidelity'] if inputs['carrier_overlap_admission_present'] else []
     subprocess.run(['rustc', '+nightly-2026-09-02', '--edition=2024', '-O', '--cfg',
                     'feature="w22-virtio-console"', *fidelity, str(generated), '-o', str(out / 'products')], check=True)

@@ -4,6 +4,7 @@
 This does not emulate the processor's EPT permission checks, translation cache,
 or A/D updates. Those remain explicit bounds, not substitute transition code.
 """
+from _wincompat import rust_paths
 import argparse
 import hashlib
 import json
@@ -57,7 +58,7 @@ def build(repo, out):
     # Clone is snapshot scaffolding. The entire production impl is unchanged.
     projection += extract(vmx, "impl EptPerms {")
     projection += extract(vmx, "impl Ept {")
-    (out / "ept_projection.rs").write_text(projection)
+    (out / "ept_projection.rs").write_text(rust_paths(projection), encoding="utf-8")
 
     projection = "use std::sync::atomic::{AtomicU64, Ordering};\n"
     projection += "use crate::ept::Ept;\n"
@@ -81,8 +82,8 @@ impl GuestMemoryObject {
 """
     projection += extract(vm, "pub fn teardown(&self)") + "}\n"
     projection += extract(vm, "pub fn record_run_cpu(")
-    (out / "vm_projection.rs").write_text(projection)
-    (out / "run_projection.rs").write_text(extract(run, "fn exit_advances_rip("))
+    (out / "vm_projection.rs").write_text(rust_paths(projection), encoding="utf-8")
+    (out / "run_projection.rs").write_text(rust_paths(extract(run, "fn exit_advances_rip(")), encoding="utf-8")
 
     destination = out / "boot"
     if destination.exists():
@@ -98,8 +99,8 @@ impl GuestMemoryObject {
     shutil.copyfile(repo / "docs/verification/ept-products.rs", out / "products.rs")
     shutil.copyfile(repo / "kernel/tests/r01a-host/src/pm_tests/virtq_graph_products.rs",
                     out / "virtq_graph_products.rs")
-    (out / "inputs.json").write_text(json.dumps(inputs, indent=2, sort_keys=True) + "\n")
-    (out / "bodies.json").write_text(json.dumps(bodies, indent=2, sort_keys=True) + "\n")
+    (out / "inputs.json").write_text(rust_paths(json.dumps(inputs, indent=2, sort_keys=True) + "\n"), encoding="utf-8")
+    (out / "bodies.json").write_text(rust_paths(json.dumps(bodies, indent=2, sort_keys=True) + "\n"), encoding="utf-8")
     subprocess.run(["rustc", "--edition=2024", "-O", "--cfg", 'feature="hypervisor-vmx"',
                     str(out / "products.rs"), "-o", str(out / "products")], check=True)
     return out / "products"

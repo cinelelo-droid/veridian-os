@@ -310,7 +310,10 @@ mod tests {
 
     fn assert_call_clobbers(path: &str, signature: &str, rax: &str, rdi: &str, rsi: &str) {
         let body = call_body(&read_anchor(path), signature);
-        let start = body.find("core::arch::asm!(").expect("CALL asm");
+        // `asm!` is reached through `use core::arch::asm;` in several
+        // crates (ipc_copyout, the uefi-era helpers), so the macro is
+        // named bare there; the qualified form is a superset match.
+        let start = body.find("asm!(").expect("CALL asm");
         let asm = &body[start..];
         let end = asm.find(");").expect("CALL asm end");
         let lines: Vec<_> = asm[..end].lines().map(str::trim).collect();
