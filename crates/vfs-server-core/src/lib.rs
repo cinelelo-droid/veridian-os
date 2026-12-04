@@ -991,6 +991,123 @@ mod tests {
         );
     }
 
+    /// The wire rule the driver's evidence client got wrong: `READ` clamps
+    /// its length word to `D3_VFS_SESS_STAGE` (512), so a 768-byte file
+    /// needs two requests. Pins both halves -- the clamp (one stage per
+    /// request, never more) and the continuation (the second `READ`
+    /// resumes at the fd cursor and yields the remaining 256 bytes). The
+    /// old client issued ONE 768-byte `READ`, saw `DONE` at 512 and printed
+    /// `[D3] FAIL reason=vfs-read-range` -- a verdict no contract-following
+    /// server could avoid.
+    #[test]
+    fn read_clamps_to_the_session_stage_and_a_windowed_client_gets_everything() {
+        let _g = exclusive();
+        let idx = session();
+        let payload: Vec<u8> = (0..768u32).map(|i| (i % 251) as u8).collect();
+        let mut client = mount(b"multisector.bin", &payload);
+
+        let mut open = frame(PID, 5);
+        with_name(&mut open, b"multisector.bin");
+        let fd = serve_op(&mut client, session_table(), idx, D3_VFS_OPEN, &open);
+        assert!(fd < D3_VFS_MAX_FDS as u64, "fd {fd} outside the wire bound");
+
+        let mut collected = Vec::new();
+        let mut windows = 0;
+        while collected.len() < payload.len() {
+            let want = core::cmp::min(payload.len() - collected.len(), D3_VFS_SESS_STAGE);
+            let mut read = frame(PID, 3);
+            read[5] = fd;
+            read[6] = want as u64;
+            assert_eq!(
+                serve_op(&mut client, session_table(), idx, D3_VFS_READ, &read),
+                D3_OP_CHUNK
+            );
+            let out = frame(PID, 1);
+            let before = collected.len();
+            loop {
+                let word = serve_op(&mut client, session_table(), idx, D3_OP_NEXT, &out);
+                if word == D3_OP_DONE {
+                    break;
+                }
+                collected.extend_from_slice(&word.to_le_bytes());
+            }
+            assert_eq!(collected.len() - before, want, "one window, one stage");
+            windows += 1;
+        }
+        // 768 = 512 + 256: two windows, and the first is the whole stage.
+        assert_eq!(windows, 2);
+        assert_eq!(collected, payload);
+    }
+
+    /// The same rule stated as the observation that used to fail the boot:
+    /// one `READ` of more than the stage delivers exactly one stage and
+    /// then `DONE`. That is the contract, not a short read -- a client that
+    /// asks for 768 in one word gets 512 and must re-issue.
+    #[test]
+    fn one_read_past_the_stage_delivers_exactly_one_stage() {
+        let _g = exclusive();
+        let idx = session();
+        let payload: Vec<u8> = (0..768u32).map(|i| (i % 251) as u8).collect();
+        let mut client = mount(b"multisector.bin", &payload);
+
+        let mut open = frame(PID, 5);
+        with_name(&mut open, b"multisector.bin");
+        let fd = serve_op(&mut client, session_table(), idx, D3_VFS_OPEN, &open);
+
+        let mut read = frame(PID, 3);
+        read[5] = fd;
+        read[6] = payload.len() as u64;
+        assert_eq!(
+            serve_op(&mut client, session_table(), idx, D3_VFS_READ, &read),
+            D3_OP_CHUNK
+        );
+        let out = frame(PID, 1);
+        let mut pulled = Vec::new();
+        loop {
+            let word = serve_op(&mut client, session_table(), idx, D3_OP_NEXT, &out);
+            if word == D3_OP_DONE {
+                break;
+            }
+            pulled.extend_from_slice(&word.to_le_bytes());
+        }
+        assert_eq!(pulled.len(), D3_VFS_SESS_STAGE);
+        assert_eq!(pulled, &payload[..D3_VFS_SESS_STAGE]);
+    }
+
+    /// `READ_BULK` raises the window to `D3_BULK_MAX`, so the same 768
+    /// bytes arrive on one request with the same pull machinery -- the op
+    /// `cat` uses for a file larger than one stage.
+    #[test]
+    fn bulk_read_delivers_a_768_byte_file_in_one_request() {
+        let _g = exclusive();
+        let idx = session();
+        let payload: Vec<u8> = (0..768u32).map(|i| (i % 251) as u8).collect();
+        let mut client = mount(b"multisector.bin", &payload);
+
+        let mut open = frame(PID, 5);
+        with_name(&mut open, b"multisector.bin");
+        let fd = serve_op(&mut client, session_table(), idx, D3_VFS_OPEN, &open);
+
+        let mut read = frame(PID, 3);
+        read[5] = fd;
+        read[6] = payload.len() as u64;
+        assert!(payload.len() <= D3_BULK_MAX);
+        assert_eq!(
+            serve_op(&mut client, session_table(), idx, D3_VFS_READ_BULK, &read),
+            D3_OP_CHUNK
+        );
+        let out = frame(PID, 1);
+        let mut pulled = Vec::new();
+        loop {
+            let word = serve_op(&mut client, session_table(), idx, D3_OP_NEXT, &out);
+            if word == D3_OP_DONE {
+                break;
+            }
+            pulled.extend_from_slice(&word.to_le_bytes());
+        }
+        assert_eq!(pulled, payload);
+    }
+
     /// STAT stages `[byte_len, type]` for a live path.
     #[test]
     fn stat_reports_size_and_type() {

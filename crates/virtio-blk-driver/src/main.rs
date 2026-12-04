@@ -1824,50 +1824,69 @@ mod d3b {
             park();
         }
 
-        // READ 768 bytes: the reply-bound stream — CHUNK arms the pull,
+        // READ 768 bytes: the reply-bound stream - CHUNK arms the pull,
         // each NEXT carries one u64, DONE terminates.
-        let read = [d3::D3_VFS_READ, handle, 768, 0, 0, 0, 0, 0];
-        let mut first = u64::MAX;
-        for _ in 0..16 {
-            let w = call_words(vfs_ep, &read);
-            if w == d3::D3_OP_CHUNK {
-                first = w;
-                break;
+        //
+        // The arm clamps the length word to `D3_VFS_SESS_STAGE` (512,
+        // shared/src/d3_contract.rs:326), so a 768-byte file cannot
+        // arrive on one READ: the first pull ends at DONE with 512
+        // delivered. This leg used to issue one 768-byte READ and call
+        // that DONE a `vfs-read-range` failure - a verdict no correct
+        // server could ever avoid, and one carried as "pre-existing
+        // baseline drift" through a-ulib-corr, a-ipc-corr and r39-8.
+        // Walk 512-byte windows instead, the shape `cat` uses.
+        let mut client_read = [0u8; 768];
+        let mut received = 0usize;
+        while received < 768 {
+            let want = core::cmp::min(768 - received, d3::D3_VFS_SESS_STAGE);
+            let read = [d3::D3_VFS_READ, handle, want as u64, 0, 0, 0, 0, 0];
+            let mut armed = false;
+            for _ in 0..16 {
+                let w = call_words(vfs_ep, &read);
+                if w == d3::D3_OP_CHUNK {
+                    armed = true;
+                    break;
+                }
+                // A dropped-extra-words delivery answers ERR; retry.
+                if w != d3::D3_OP_ERR {
+                    print("[D3] FAIL reason=vfs-read-chunk\n");
+                    park();
+                }
+                yield_now();
             }
-            // A dropped-extra-words delivery answers ERR; retry.
-            if w != d3::D3_OP_ERR {
+            if !armed {
                 print("[D3] FAIL reason=vfs-read-chunk\n");
                 park();
             }
-            yield_now();
-        }
-        if first != d3::D3_OP_CHUNK {
-            print("[D3] FAIL reason=vfs-read-chunk\n");
-            park();
-        }
-        let mut client_read = [0u8; 768];
-        let mut received = 0usize;
-        loop {
-            if received >= 768 {
-                break;
+            let before = received;
+            loop {
+                if received >= 768 {
+                    break;
+                }
+                let w = call_words(vfs_ep, &[d3::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+                if w == d3::D3_OP_DONE {
+                    print("[D3] read DONE at received=");
+                    print_u64(received as u64);
+                    print("\n");
+                    break;
+                }
+                if w == d3::D3_OP_ERR || w == u64::MAX || w == u64::MAX - 1 {
+                    print("[D3] FAIL reason=vfs-read-timeout\n");
+                    park();
+                }
+                client_read[received..received + 8].copy_from_slice(&w.to_le_bytes());
+                received += 8;
             }
-            let w = call_words(vfs_ep, &[d3::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-            if w == d3::D3_OP_DONE {
-                print("[D3] read DONE at received=");
+            if received == before {
+                // DONE with nothing delivered. Not the stage clamp (a
+                // first window always delivers D3_VFS_SESS_STAGE of a
+                // 768-byte file) - a genuinely short stream. State what
+                // was expected so a gate can classify it without guessing.
+                print("[D3] FAIL reason=vfs-read-short want=768 got=");
                 print_u64(received as u64);
-                print("\n");
-                break;
-            }
-            if w == d3::D3_OP_ERR || w == u64::MAX || w == u64::MAX - 1 {
-                print("[D3] FAIL reason=vfs-read-timeout\n");
+                print(" (READ clamps to D3_VFS_SESS_STAGE; client re-issues per window)\n");
                 park();
             }
-            client_read[received..received + 8].copy_from_slice(&w.to_le_bytes());
-            received += 8;
-        }
-        if received < 768 {
-            print("[D3] FAIL reason=vfs-read-range\n");
-            park();
         }
 
         // CLOSE (fire-and-forget; the boot parks after the verdict).
