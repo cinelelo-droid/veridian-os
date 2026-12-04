@@ -12638,6 +12638,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_sch_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_sch_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_sched_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_sec_regress1", /* Re-aim (l8-sec-verify): this lane's pin mod admitted sorted */
         "r_shared_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_shared_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_shared_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -32204,3 +32205,22 @@ pub mod r_corr_e2e_svc3;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-e2e-plt6): this lane's END decl */
 pub mod r_corr_e2e_plt6;
+
+// LANE 8 -- security regression & targeted verification. Two
+// behavioural pins closing properties that stand only on source-shape
+// matches (or on nothing): (R1) `SYS_CNODE_REVOKE` withdraws the grant
+// of an IoPort capability -- `revoke_cap_in_slot` must report
+// `removed_ioport` so the dispatcher's `recompute_ioport_ranges` clears
+// `allowed_io_ranges`, the slot must empty, and `ioport_ranges_for_root`
+// must stop deriving the dead grant (the buried-cap flag leg is already
+// behavioural in r_exp_revoke::revoke_cascades_through_dead_containers;
+// the derivation leg is covered nowhere); (R2) the F-CL-4 full-CPtr
+// decode is pinned BEHAVIOURALLY -- a nested anchor (root slot 3 ->
+// child[5] == CPtr 323) is revoked, its anchor slot and every derived
+// descendant in every CNode go with it, the addressing CNode capability
+// and another root's independent grant survive. Prior coverage:
+// `r_audit_cap_lifecycle::defect_cl4_move_revoke_flat_decode` (text
+// window only). Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+/* Re-aim (l8-sec-verify): this lane's END decl */
+pub mod r_sec_regress1;
