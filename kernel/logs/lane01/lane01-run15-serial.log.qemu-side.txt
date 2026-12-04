@@ -1,0 +1,2 @@
+qemu-system-x86_64: -chardev socket,id=com1,host=127.0.0.1,port=45901,server=on,wait=on,nodelay=on: info: QEMU waiting for connection on: disconnected:tcp:127.0.0.1:45901,server=on
+qemu-system-x86_64: terminating on signal 15 from pid 1203 (python3)
