@@ -9,3 +9,12 @@ license.workspace = true
 libveridian = { path = '../libveridian' }
 veridian-shared = { path = '../shared' }
 userland_rt = { path = '../userland_rt' }
+
+[features]
+# F-L1-RXTRACE-1: opt-in per-byte RX diagnostics (`[CONSOLE] rx byte=0x..`).
+# Off by default: those lines are a SYS_PRINT and therefore always-wire
+# (F-E2E-SH-2), so at default they splice into a session's command output.
+# The `[CONSOLE] rx drained n=` marker and the terminal echo stay on the
+# wire in both configurations. Enable only for byte-level rx/echo evidence.
+default = []
+console-rx-trace = []
