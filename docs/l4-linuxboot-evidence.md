@@ -228,3 +228,112 @@ QEMU warning `c0350005` reports as `lost`).
 **No accelerator available on this host can enter the Linux guest.** The
 furthest stage reachable here is a fully staged guest that the `nrips` gate
 refuses (`w4 vcpu_run FAILED rc=0xfffffffffffffffc`), which is what §2 records.
+
+---
+
+## 7. F-L4-EXIT-1 — the post-refusal teardown `#GP` (fixed and verified)
+
+### What was happening
+
+`vmm_smoke` finishes, announces `[vmm_smoke] exiting; teardown via
+SYS_PROCESS_EXIT`, and the kernel refuses the exit:
+
+```
+[SYSCALL] SYS_PROCESS_EXIT: cspace destroy: cspace still owns a TCB object (A3 ordering)
+```
+
+The refusal is deliberate. `CapabilitySpace::reclaim_pass`
+(`kernel/src/cap/space.rs:16674`) runs the A3 TCB-ordering preflight **before any
+mutation** and rolls the speculative exit back (`release_pending_exit` in
+`kernel/src/syscall/mod.rs:2695`), then returns `u64::MAX` to userspace.
+
+Userspace could not survive that return. `libveridian::exit` ended with:
+
+```rust
+loop { unsafe { core::arch::asm!("hlt", options(nomem, nostack)) } }
+```
+
+**`hlt` is privileged.** At CPL3 it does not hang the thread — it raises `#GP(0)`.
+So every refused exit was filed as a ring-3 crash:
+
+```
+[#GP DEBUG] RIP=0x43c86c CS=0x23 err=0x0 RSP=0x7ffffffefea8
+[USERFAULT] ring-3 fault, no fault_handler — parking thread 7 as Faulted (vector=13 rip=0x43c86c)
+```
+
+An orderly-shutdown refusal, recorded as a fault. This is not new. **Seven
+repository logs carry the refusal+`#GP` pair**, and an eighth observation was
+this lane's own pre-fix run (since overwritten by the post-fix run below):
+
+```
+kernel/logs/w19-second-boot/carrier-release.host-smp1-m768.log
+kernel/logs/w21-cf9-reset/carrier-release.host-smp1-m768.log
+kernel/logs/w23-irq-storm/carrier-before.host-smp1-m768.log
+kernel/logs/w23-irq-storm/carrier-after.host-smp1-m768.log
+kernel/logs/w25-exit-freeze/carrier-release.postfix.host-smp1-m768.log
+kernel/logs/rev-w21-cf9-reset/evidence-slices.log
+kernel/logs/rev-w25-exit-freeze/evidence-slices.log
+```
+
+Only the RIP moves with the ELF: `0x43c86c` in `w25-exit-freeze`, `0x481579` in
+the L4 leg. `llvm-nm` puts `0x481579` 0x2F3 bytes past `_start` (0x481286) — the
+linked `exit` fallback.
+
+### Root cause of the refusal
+
+`vmm_smoke` creates a watchdog thread (`w15_watchdog_spawn`,
+`vmm_smoke/src/linux_leg.rs:4030`) whose TCB cap is retyped into its **own**
+cspace at `W15_WATCHDOG_TCB_SLOT` and is **never deleted before exit**. That cap
+is what the A3 preflight finds. Exit never succeeds for this domain.
+
+Contrast: `[A3] process exit: thread N exiting` — the success path — appears in
+**353 repo logs**, so exit is not structurally refusable; this domain is the
+outlier.
+
+### The fix
+
+`libveridian/src/syscalls.rs::exit` — bounded cooperative retry, then a
+non-privileged park:
+
+1. re-issue `SYS_PROCESS_EXIT` up to `EXIT_REFUSAL_RETRIES` (8) times, with
+   `SYS_YIELD` between attempts so the thread holding the blocking cap can run
+   (resolves the *transient* sibling refusal);
+2. park in a `core::hint::spin_loop()` loop — `pause` is unprivileged at every
+   CPL, so unlike `hlt` it genuinely hangs.
+
+The retry count is bounded specifically so a *stable* refusal cannot unbound the
+kernel log (the kernel serial-prints on every refusal).
+
+### Verified at runtime
+
+`target/l4-linuxboot/serial-tcg.log` (990 527 B / 10 533 lines), same ESP,
+`-m 1024`, `-accel tcg`:
+
+```
+1093:  [SVM] CPUID 0x8000000A decoded: revision=0x1 asid_count=16 np=true nrips=false
+9376:  [vmm_smoke] w4 vcpu_run FAILED rc=0xfffffffffffffffc        <- unchanged: no regression
+10525: [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+10526..10533: [SYSCALL] SYS_PROCESS_EXIT: cspace destroy: cspace still owns a TCB object (A3 ordering)   <- exactly 8
+```
+
+```
+$ grep -acE 'USERFAULT|#GP DEBUG|vector=13' serial-tcg.log
+0
+```
+
+Exactly 8 refusals — the configured bound, not a coincidence — and then the park.
+**The fabricated `#GP` is gone: 0 faults in the whole boot, down from 1.**
+This is now the only refusal-without-fault log in the tree; the 7 above still
+carry the pair. The
+guest-entry stage is byte-for-byte unchanged (`nrips=false`,
+`w4 vcpu_run FAILED rc=0xfffffffffffffffc`), so nothing regressed.
+
+### What is still owed (domain-side, not fixed here)
+
+The refusal itself is correct — the domain really does leak a TCB cap. The real
+repair is `vmm_smoke` deleting `W15_WATCHDOG_TCB_SLOT` (and stopping the
+watchdog) before calling `process_exit`, which makes the exit *succeed* like the
+353 other runs. Until then this lane's fix only removes the phantom fault: the
+domain parks instead of crashing. Not attempted here because the watchdog is a
+live `-> !` thread inside a 34 k-line leg and stopping it needs its own
+evidence, not a drive-by edit.
