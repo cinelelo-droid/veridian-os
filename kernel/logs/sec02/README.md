@@ -128,6 +128,29 @@ registry reply, and not a P1 on the native path. It also does not prove the
 C1 tolerance branch ran (the doomed client never received a reply at all), so
 the leg still owes that half.
 
+**Independent corroboration (the same signature elsewhere):** inside the
+integration tree's own recorded logs, 196 carry `reply-failure tolerated: PASS`
+and 6 carry `FAIL`. Every FAIL examined shows the *identical* diagnostic —
+`probe=1 start=0 timed_out=0 spins=2000001 post=1` — with no `[reg-doomed]`
+line and a served post lookup:
+
+```
+kernel/logs/l5-decoder-boot.log
+kernel/logs/lane01/lane01-run5-serial.log
+kernel/logs/lane01/lane01-run6-serial.log
+kernel/logs/lane06/run6-clock.log        [REG] diag probe=1 start=0 timed_out=0 spins=2000001 post=1
+```
+
+So the FAIL mode is not a random one-off and never implicates the reply path;
+it is always "the doomed client did not observe its 50 ms deadline inside the
+2 M-yield budget". Two candidate causes remain, and the wire cannot separate
+them: (a) the yield budget elapses before the deadline in wall time, or (b) the
+reply-wait deadline does not lapse on this path. `IPC_TIMEOUT_FIRED` and
+`IPC_TIMEOUT_LAPSED` appear in **no** recorded boot — including the ones that
+PASS — so neither marker can arbitrate. Closing this needs one instrumented
+boot (print on the doomed CALL's return, or a contract-length budget), not a
+code hunt from logs.
+
 **Recommendation:** split the verdict — `post` served but `timed_out == 0`
 should print a distinct `SKIP (budget)` class (or the wait should be
 deadline-driven, not spin-count-driven) instead of FAIL; and exempt
