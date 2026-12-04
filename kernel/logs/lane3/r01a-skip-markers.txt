@@ -1,0 +1,13 @@
+[R01A-HOST-SKIP] check-abi-freeze.sh: posix exec bit not representable on this host
+[R01A-HOST-SKIP] check-boot-smoke.sh: posix exec bit not representable on this host
+[R01A-HOST-SKIP] e2e-shell-lifecycle runner: posix exec bit not representable on this host
+[R01A-HOST-SKIP] pack script (io_uring): posix mode not representable on this host
+[R01A-HOST-SKIP] pack script (landlock): posix mode not representable on this host
+[R01A-HOST-SKIP] pack script (userfaultfd): posix exec bit not representable on this host
+[R01A-HOST-SKIP] test-verify-r02bi3a-log.sh: posix exec bit not representable on this host
+[R01A-HOST-SKIP] test-verify-r02bi3af0e-log.sh: posix exec bit not representable on this host
+[R01A-HOST-SKIP] test-verify-r02bi3af0w-log.sh: posix exec bit not representable on this host
+[R01A-HOST-SKIP] test-verify-r02bi3ar2-production.sh: posix exec bit not representable on this host
+[R01A-HOST-SKIP] tools/linux-guest/build.sh: posix exec bit not representable on this host
+[R01A-HOST-SKIP] tools/release.sh: posix exec bit not representable on this host
+[R01A-HOST-SKIP] u10 runner: posix exec bit not representable on this host
