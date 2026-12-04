@@ -149,6 +149,78 @@ pub const RESERVED_PAGE_DEVICE_ID: u64 = 2;
 /// above -- this module is unconditional).
 pub const FRAMEBUFFER_DEVICE_ID: u64 = 1;
 
+/// Page size used by the framebuffer derivation. Duplicated numerically
+/// rather than imported so this module stays free of `crate::` (the host
+/// suite compiles it standalone); pinned against the real constant by
+/// `framebuffer_derivation_is_page_aligned` and the `const _` assert in
+/// `cap/space.rs`.
+pub const FRAMEBUFFER_PAGE_SIZE: u64 = 4096;
+
+/// The framebuffer window, derived once from bootinfo's `(base, size)`.
+///
+/// This exists because the framebuffer was named by **three** independent
+/// derivations that disagreed:
+///
+/// - the carve (`cap/space.rs`) used the *raw* `fb.address` with
+///   `checked_ilog2(fb.size)` — unaligned base, floor length;
+/// - the inventory hint (`main.rs`) used an aligned-down base with
+///   `next_power_of_two()` — a length that can exceed the buffer;
+/// - the `Display` record (`platform/wiring.rs:252`) bound the hint's
+///   length as `_len` and **discarded it**, declaring a hardcoded
+///   `0x1000` instead.
+///
+/// So the record described 4 KiB of a ~4 MiB buffer, and the carve
+/// published a window with a different base. Both are now products of
+/// this one function.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FramebufferDerivation {
+    /// The window both the carve and the record must name.
+    pub window: ReservedWindow,
+    /// `log2(window.len)` — the `size_bits` of the slot-21 Untyped.
+    pub size_bits: u8,
+}
+
+/// Derive the framebuffer window from bootinfo's `(base, size)`.
+///
+/// `None` when the buffer cannot be expressed as at least one whole page
+/// (zero-sized, or an overflow) — the carve then mints nothing, matching
+/// the previous `checked_ilog2` drop for a zero-sized framebuffer.
+///
+/// Shape rules, each deliberate:
+///
+/// - **Base aligned down.** `MmioWindow::new` rejects a base that is not
+///   page-aligned and firmware GOP bases are not guaranteed to be, so the
+///   window is the page-aligned span *covering* the buffer (base down,
+///   end up). This is what `main.rs` already did, and aligning the carve
+///   the same way is what makes the two agree.
+/// - **Floor length (F-CNODE-1-4).** The window must never cover more
+///   than the real framebuffer: ceil would claim up to 2x past the
+///   device. Floor of the aligned span is therefore the largest
+///   expressible object that stays inside it.
+#[must_use]
+pub fn derive_framebuffer_window(fb_base: u64, fb_size: u64) -> Option<FramebufferDerivation> {
+    if fb_size == 0 {
+        return None;
+    }
+    let mask = FRAMEBUFFER_PAGE_SIZE - 1;
+    let base = fb_base & !mask;
+    let end = fb_base.checked_add(fb_size)?.checked_add(mask)? & !mask;
+    let span = end.checked_sub(base)?;
+    let size_bits = span.checked_ilog2()?;
+    // A window smaller than one page is not expressible as a retypeable
+    // object at all: fail closed rather than round up into a neighbour.
+    if size_bits < 12 {
+        return None;
+    }
+    Some(FramebufferDerivation {
+        window: ReservedWindow {
+            base,
+            len: 1u64 << size_bits,
+        },
+        size_bits: size_bits as u8,
+    })
+}
+
 /// One memory-map region, with the caller's eligibility verdict already
 /// folded in (`blocked` = kernel-owned MMIO, ACPI-programmed MMIO,
 /// bootloader-reserved range, framebuffer, or an inexpressible window).

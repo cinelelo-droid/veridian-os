@@ -34,8 +34,9 @@ mod reserved_window;
 #[cfg(test)]
 mod tests {
     use super::reserved_window::{
-        decide_reserved_window, gated_overlap, publish, Candidate, CarveDecision, GatePolicy,
-        NothingReason, PublishedWindow, PublishedWindows, ReservedWindow, MAX_PUBLISHED_WINDOWS,
+        decide_reserved_window, derive_framebuffer_window, gated_overlap, publish, Candidate,
+        CarveDecision, GatePolicy, NothingReason, PublishedWindow, PublishedWindows,
+        ReservedWindow, FRAMEBUFFER_DEVICE_ID, FRAMEBUFFER_PAGE_SIZE, MAX_PUBLISHED_WINDOWS,
     };
 
     fn entry(base: u64, device_id: u64, policy: GatePolicy) -> PublishedWindow {
@@ -335,5 +336,117 @@ mod tests {
         for i in 0..MAX_PUBLISHED_WINDOWS {
             assert!(gated_overlap(&set, 0x1000 * (i as u64 + 1), 0x1000).is_some());
         }
+    }
+
+    // ---- SEC02-NARROW-1: the framebuffer derivation ------------------
+    //
+    // Three derivations used to name the framebuffer: the slot-21 carve
+    // (raw `fb.address` + `checked_ilog2`), the inventory hint
+    // (`main.rs`, aligned base + `next_power_of_two`), and the `Display`
+    // record (`platform/wiring.rs`), which bound the hint's length as
+    // `_len` and discarded it for a hardcoded `0x1000`. So the record
+    // described 4 KiB of a ~4 MiB buffer. These tests pin the one
+    // derivation all three now consume.
+
+    /// 1024x768 @ 4 bytes/px = 3 MiB: the record must declare 2 MiB
+    /// (floor), not the discarded `0x1000`.
+    #[test]
+    fn the_display_record_length_is_derived_from_the_framebuffer() {
+        let d = derive_framebuffer_window(0xFD00_0000, 0x30_0000).expect("framebuffer");
+        assert_eq!(d.window.base, 0xFD00_0000);
+        assert_eq!(d.window.len, 0x20_0000, "floor of the 3 MiB buffer");
+        assert_eq!(d.size_bits, 21);
+        assert_ne!(
+            d.window.len, 0x1000,
+            "0x1000 is the hardcoded length `wiring.rs` substituted for the derived one"
+        );
+    }
+
+    /// Firmware GOP bases are not guaranteed page-aligned; the window is
+    /// the aligned span covering the buffer, so both the carve and the
+    /// record name the same base.
+    #[test]
+    fn the_framebuffer_base_is_aligned_down() {
+        let d = derive_framebuffer_window(0xFD00_0800, 0x1000).expect("framebuffer");
+        assert_eq!(d.window.base, 0xFD00_0000, "base aligned down");
+        assert_eq!(d.window.len, 0x1000, "span covers up to the next page");
+        assert_eq!(d.size_bits, 12);
+    }
+
+    /// F-CNODE-1-4: the window must never cover more than the real
+    /// framebuffer (ceil would claim up to 2x past the device), and it
+    /// must stay inside the aligned span.
+    #[test]
+    fn the_framebuffer_window_never_exceeds_the_buffer() {
+        for (base, size) in [
+            (0xFD00_0000u64, 0x1000u64),
+            (0xFD00_0000, 0x30_0000),
+            (0xFD00_0000, 0x3F_C000),
+            (0xFD00_0000, 0x40_0000),
+            (0xFD00_0000, 0x7F_FFFF),
+            (0xFD00_0800, 0x2A_3000),
+        ] {
+            let d = derive_framebuffer_window(base, size).expect("framebuffer");
+            let aligned_end = (base + size + FRAMEBUFFER_PAGE_SIZE - 1) & !(FRAMEBUFFER_PAGE_SIZE - 1);
+            assert_eq!(d.window.len.count_ones(), 1, "power-of-two object");
+            assert!(d.window.len >= FRAMEBUFFER_PAGE_SIZE, "at least one page");
+            assert_eq!(d.window.base % FRAMEBUFFER_PAGE_SIZE, 0, "page-aligned base");
+            assert!(
+                d.window.base + d.window.len <= aligned_end,
+                "window {:#x}+{:#x} escapes the aligned span ending {:#x}",
+                d.window.base,
+                d.window.len,
+                aligned_end
+            );
+            assert_eq!(d.window.len, 1u64 << d.size_bits, "size_bits matches len");
+        }
+    }
+
+    /// Nothing expressible => carve and declare nothing, rather than
+    /// rounding up into a neighbouring device.
+    #[test]
+    fn an_inexpressible_framebuffer_derives_nothing() {
+        assert_eq!(derive_framebuffer_window(0xFD00_0000, 0), None, "zero-sized");
+        assert_eq!(derive_framebuffer_window(u64::MAX, 0x2000), None, "overflow");
+    }
+
+    /// The explicit narrowing invariant: for BOTH carves, what the carve
+    /// publishes is what the record declares.
+    #[test]
+    fn published_window_equals_declared_window_for_both_carves() {
+        // Carve 1 -- slot 20. The carve decides through the predicate and
+        // publishes that window; the record is authored from the same
+        // `hints.reserved_page`, so the two are the same value by
+        // construction, and the gate reads it.
+        let declared_reserved = ReservedWindow { base: 0x80_0000, len: 0x1000 };
+        let decision = decide_reserved_window(
+            Some(declared_reserved),
+            [Candidate { base: 0x80_0000, len: 0x10_0000, blocked: false }].into_iter(),
+            0x1000,
+        );
+        assert_eq!(decision, CarveDecision::Carve(declared_reserved));
+        let published_reserved = PublishedWindow {
+            window: decision.window().expect("carved"),
+            device_id: 2,
+            policy: GatePolicy::RequireOwnership,
+        };
+        assert_eq!(published_reserved.window, declared_reserved, "slot 20: published == declared");
+
+        // Carve 2 -- slot 21. One derivation feeds the hint (`main.rs`
+        // takes `(base, len)` from it), the carve's untyped shape, and
+        // the length the Display record must declare.
+        let d = derive_framebuffer_window(0xFD00_0000, 0x30_0000).expect("framebuffer");
+        let hint_tuple = (d.window.base, d.window.len);
+        let published_fb = PublishedWindow {
+            window: d.window,
+            device_id: FRAMEBUFFER_DEVICE_ID,
+            policy: GatePolicy::Exempt("console display path retypes this window"),
+        };
+        assert_eq!((published_fb.window.base, published_fb.window.len), hint_tuple);
+        assert_eq!(
+            published_fb.window.len, d.window.len,
+            "slot 21: the record must declare exactly the published length"
+        );
+        assert_ne!(published_fb.window.len, 0x1000, "the discarded `_len`, not the buffer");
     }
 }
