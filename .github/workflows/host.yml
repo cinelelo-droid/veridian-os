@@ -5,6 +5,12 @@ name: host
 # full r01a-host suite, the workspace cargo-check matrix over the feature
 # triples the TCG runners pin, and the standalone crate test suites.
 #
+# manifest-features.yml-less by design: the per-member compile gate lives here
+# (tools/check-manifest-features.sh) because it is the same gate set as the
+# `check` matrix -- one member failing its declared `--features` is a boot
+# image that cannot be built, which the matrix (package-level, default
+# features) does not cover.
+#
 # Conventions carried from abi-freeze.yml: the pinned nightly toolchain is
 # declared per-step (toolchain/components/targets mirror rust-toolchain.toml —
 # dtolnay/rust-toolchain does not read the manifest); the
@@ -146,6 +152,32 @@ jobs:
           cargo check -p ${{ matrix.spec.pkg }}
           ${{ matrix.spec.features && format('--features {0}', matrix.spec.features) || '' }}
 
+  manifest-features:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
+        with:
+          toolchain: nightly-2026-09-02
+          components: rust-src, llvm-tools-preview
+          targets: x86_64-unknown-none
+      - name: Cache cargo
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-manifest-features-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'manifest/userland.toml') }}
+          restore-keys: ${{ runner.os }}-manifest-features-
+      # The image build is the only other thing that compiles every member in
+      # its manifest configuration, and it is the slowest step in the loop.
+      # This job is the cheap front-run: kernel + init + bootloader + every
+      # declared member, by name, offline.
+      - name: Check every manifest member in its declared configuration
+        run: tools/check-manifest-features.sh --offline
+
+
   crate-tests:
     runs-on: ubuntu-latest
     strategy:
@@ -155,6 +187,11 @@ jobs:
           - crates/veridian-vfs-core
           - crates/microtensor-core
           - crates/microtensor-kv-cache
+          # alpha/l2-vfs: the D3 serve-op cores and the blk admission rules
+          # became host-testable libraries; their suites are part of the gate.
+          - crates/tmpfs-core
+          - crates/vfs-server-core
+          - crates/virtio-blk-core
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master

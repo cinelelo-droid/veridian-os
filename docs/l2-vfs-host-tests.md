@@ -325,10 +325,68 @@ marker lines; the only diffs are kernel-print interleaving, e.g.
 ### One regression this cycle found (and fixed)
 
 The warning prune that followed the first pass dropped `D3_OP_ACK` from
-`vfs_server`'s `veridian_shared::d3_contract` import. A targeted
-`cargo check -p vfs_server` stayed green because the four uses sit in the
-agent-profile arm that the default feature set compiles out; the boot
-build failed with `error[E0425]: cannot find value `D3_OP_ACK` in this
-scope` at `vfs_server/src/main.rs:232/287/627/805`. Restored in
-`9d30076fc`. Lesson recorded: a check that does not use the manifest's
-feature set is not a check of the boot path.
+`vfs_server`'s `veridian_shared::d3_contract` import, and was committed
+without the binary being compiled at all — the host suites build the
+`*-core` libraries, not the members. The break surfaced only in a
+20-minute image build: `error[E0425]: cannot find value `D3_OP_ACK` in
+this scope` at `vfs_server/src/main.rs:232/287/627/805`. Restored in
+`9d30076fc`.
+
+**Correction to the first write-up.** It claimed the break was "invisible
+to `cargo check` because the arm compiles out under the default feature
+set". That is false, and it was re-tested: with `D3_OP_ACK` removed, a
+plain `cargo check --release -p vfs_server --target x86_64-unknown-none`
+reproduces all four errors in two seconds. The real lesson is duller —
+nothing compiled the member between the edit and the image build. What was
+missing was coverage, not feature-awareness, and that is what
+`tools/check-manifest-features.sh` supplies.
+
+## `tools/check-manifest-features.sh` — the compile gate the boot used to be
+
+One command, every manifest member, in the configuration the image uses:
+
+```
+tools/check-manifest-features.sh --offline
+[CHK] kernel                 check --release -p veridian-kernel --target x86_64-unknown-none \
+                             --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,uart-claim-mirror
+[CHK] init                   check --release -p init --target x86_64-unknown-none --features blk-conf-profile
+[CHK] bootloader             check --release -p veridian-bootloader --target x86_64-unknown-uefi
+[CHK] virtio_blk_driver      check --release -p virtio-blk-driver --target x86_64-unknown-none --features storage-d1
+[CHK] vfs_server             check --release -p vfs_server --target x86_64-unknown-none
+...
+================ manifest feature check ================
+  ok   kernel ... ok echo
+  members checked: 20
+RESULT: PASS -- every declared member compiles in its declared configuration
+```
+
+It reads `tools/manifest.py members` (the same roster the runner stages),
+mirrors the runner's per-member `--features`, its `r01c2-runtime`
+forwarding for `bootcheck`, and its UART-claim-mirror append for the
+kernel. `cargo check`, so there is no linking: the link flags and the
+image build stay with `tools/run-userland-tcg.sh`.
+
+Fails loudly and by name — the `D3_OP_ACK` bug, re-introduced, observed:
+
+```
+$ tools/check-manifest-features.sh --offline ; echo $?
+RESULT: FAIL -- 1 configuration(s) do not compile
+
+---- vfs_server ----
+  cargo check --release -p vfs_server --target x86_64-unknown-none --offline
+  log: target/manifest-features/vfs_server.log
+  error[E0425]: cannot find value `D3_OP_ACK` in this scope   (×4)
+  error: could not compile `vfs_server` (bin "vfs_server") due to 4 previous errors
+1
+```
+
+Observed timing on a warm tree: ~90 s for kernel + init + bootloader + 20
+members. That is the gap between "host suites are green" and "an image can
+be built", closed without booting anything.
+
+`tools/check-all.sh` wraps it with the host suites, so a reviewer has one
+command (observed: 1195 + 24 + 22 + 12 + 63 + 15 = 1331 host cases across six
+crates, then the 20-member compile gate, `RESULT: PASS`). CI carries both:
+`.github/workflows/host.yml` gained a `manifest-features` job and lists
+`crates/tmpfs-core`, `crates/vfs-server-core` and `crates/virtio-blk-core` in
+its `crate-tests` matrix.

@@ -10,14 +10,6 @@ core of this document.
 
 ## Prerequisites
 
-- **Host platform.** The runner is POSIX-only: it needs a POSIX shell with
-  `mkfifo` (the COM1 backend is a `-chardev pipe` FIFO pair), a QEMU whose
-  firmware sits under `/usr/share/OVMF` (or `/usr/share/qemu/OVMF.fd`), and
-  `qemu-system-x86_64` on `PATH`. On Windows, run the command inside WSL
-  (Ubuntu); Git Bash cannot provide the FIFO backend or the OVMF paths, and the
-  Windows QEMU installer does not export `qemu-system-x86_64`. Use `bash`, not
-  `sh` — the script uses `set -euo pipefail` and arrays.
-
 - **rustup + the pinned toolchain.** `rust-toolchain.toml` selects
   `nightly-2026-09-02` inside the repo (rust-src + llvm-tools-preview +
   rustfmt + clippy). If it is missing:
@@ -125,6 +117,56 @@ run = "mine"              # the pm-door operand: `run mine` → user-mine.elf
 then `"user/mine"` joins the root workspace `members`,
 `python3 tools/manifest.py check` validates the roster, and the next run
 stages it — `run mine` resolves it door-side.
+
+Before spending an image build on it, `tools/check-manifest-features.sh`
+compiles **every** declared member in the configuration the image uses
+(`cargo check` per member, the manifest's own `--features`, plus kernel,
+`init` and the UEFI bootloader) and exits non-zero naming any member that
+does not build:
+
+```
+tools/check-manifest-features.sh --offline
+  ... ok vfs_server ...  members checked: 20
+RESULT: PASS -- every declared member compiles in its declared configuration
+```
+
+It does not link and does not replace the runner — it exists so a broken
+member is found in ~90 s instead of inside a 20-minute image build.
+
+## One command before review
+
+`tools/check-all.sh` is the local gate: offline by default, dependency-free
+(bash + the pinned toolchain + `python3`), and it prints one summary.
+
+```
+$ tools/check-all.sh
+[GATE] toolchain: nightly-2026-09-02
+====================== gate summary ======================
+  ok   crate crates/veridian-vfs-core  (1195 passed, 0 failed across 3 test target(s))
+  ok   crate crates/tmpfs-core         (24 passed, 0 failed across 2 test target(s))
+  ok   crate crates/vfs-server-core    (22 passed, 0 failed across 2 test target(s))
+  ok   crate crates/virtio-blk-core    (12 passed, 0 failed across 2 test target(s))
+  ok   crate crates/microtensor-core   (63 passed, 0 failed across 2 test target(s))
+  ok   crate crates/microtensor-kv-cache (15 passed, 0 failed across 2 test target(s))
+  ok   manifest-features
+RESULT: PASS -- host invariants, host suites and the manifest-feature gate all green
+```
+
+Stages: the kernel host invariants (`kernel/tests/r01a-host --lib`, where the
+INV-SYM pins live), every standalone host suite from a neutral cwd, then
+`tools/check-manifest-features.sh`. `--skip-host-suite` shortens the edit
+loop, `--with-abi-freeze` adds the provenance guard (it needs full git
+history, so CI runs it as its own job), `--keep-going` reports every stage
+instead of stopping at the first failure.
+
+The r01a-host suite needs `std::os::unix` (`src/r42_3.rs`,
+`src/r_e2e_shell_lifecycle.rs`), so on Windows it auto-skips with a loud
+note rather than failing on a platform fact; `--require-host-suite` makes
+that a hard failure, and CI (`.github/workflows/host.yml`, ubuntu) runs it.
+
+CI mirrors the same set: `.github/workflows/host.yml` carries a
+`manifest-features` job and lists the three `alpha/l2-vfs` cores in its
+`crate-tests` matrix.
 
 ## The honest boundary
 
