@@ -305,10 +305,12 @@ impl VirtioBlkDriver {
     /// verdict. A `SYS_VIRTIO_DEVCFG` read leg is a §8 wire change,
     /// carried to the next ABI amendment cycle (no new door lands here).
     fn check_range(count: u64, buf_len: usize) -> Result<(), DriverError> {
-        if count == 0
-            || count > g3::D3_MAX_SECTORS
-            || buf_len != count as usize * g3::DATA_LEN as usize
-        {
+        // The count rule (1..=D3_MAX_SECTORS, no wrapped product) is
+        // virtio_blk_core::range_bytes; this leg only adds the driver-side
+        // "the buffer is exactly the transfer" check on top of it.
+        let bytes =
+            virtio_blk_core::range_bytes(count).map_err(|_| DriverError::InvalidRange)?;
+        if buf_len != bytes {
             return Err(DriverError::InvalidRange);
         }
         Ok(())
@@ -1171,7 +1173,8 @@ mod d3b {
     static mut PROVIDER_DRIVER: Option<VirtioBlkDriver> = None;
     /// The provider's staging buffer (the whole range moves over the
     /// device in ONE request, then the IPC carries it in chunks).
-    static mut PROVIDER_STAGE: [u8; 2048] = [0; 2048];
+    static mut PROVIDER_STAGE: [u8; virtio_blk_core::STAGE_BYTES] =
+        [0; virtio_blk_core::STAGE_BYTES];
     /// Phase-B reply-bound stream cursor: SYS_REPLY_RECV carries word0
     /// only, so a staged LOAD_RANGE reply arms a per-word NEXT pull.
     static mut STREAM_LEN: usize = 0;
@@ -1971,17 +1974,14 @@ mod d3b {
                     // F-39-2-B: the count bound precedes the multiply —
                     // `count as usize * 512` wraps for count >= 2^55
                     // (debug panic) when it ran ahead of the bound.
-                    if count == 0 || count > g3::D3_MAX_SECTORS {
-                        err_marker(w0, "oversized-range");
-                        mbx_reply_word(d3::D3_OP_ERR);
-                        continue;
-                    }
-                    let byte_len = count as usize * 512;
-                    if byte_len > 2048 {
-                        err_marker(w0, "oversized-range");
-                        mbx_reply_word(d3::D3_OP_ERR);
-                        continue;
-                    }
+                    let byte_len = match virtio_blk_core::range_bytes(count) {
+                        Ok(byte_len) => byte_len,
+                        Err(reason) => {
+                            err_marker(w0, reason);
+                            mbx_reply_word(d3::D3_OP_ERR);
+                            continue;
+                        }
+                    };
                     let ok = unsafe {
                         let driver = &mut *(&raw mut PROVIDER_DRIVER);
                         driver
@@ -2011,11 +2011,14 @@ mod d3b {
                     // F-39-2-B: checked arithmetic — `off + 48` wraps
                     // at off >= 2^64-48, and the old compute-then-check
                     // admitted the wrap straight into `stage[off..]`.
-                    if off.checked_add(d3::D3_CHUNK_BYTES).is_none_or(|end| end > 2048) {
-                        err_marker(w0, "oversized-range");
-                        mbx_reply_word(d3::D3_OP_ERR);
-                        continue;
-                    }
+                    let off = match virtio_blk_core::chunk_offset(off) {
+                        Ok(off) => off,
+                        Err(reason) => {
+                            err_marker(w0, reason);
+                            mbx_reply_word(d3::D3_OP_ERR);
+                            continue;
+                        }
+                    };
                     let stage = unsafe { &mut *(&raw mut PROVIDER_STAGE) };
                     for i in 0..d3::D3_CHUNK_DATA_WORDS {
                         let word = req[2 + i];
@@ -2029,17 +2032,14 @@ mod d3b {
                     let count = req[2];
                     // F-39-2-B: the count bound precedes the multiply —
                     // same wrap class as the STORE_CHUNK leg.
-                    if count == 0 || count > g3::D3_MAX_SECTORS {
-                        err_marker(w0, "oversized-range");
-                        mbx_reply_word(d3::D3_OP_ERR);
-                        continue;
-                    }
-                    let byte_len = count as usize * 512;
-                    if byte_len > 2048 {
-                        err_marker(w0, "oversized-range");
-                        mbx_reply_word(d3::D3_OP_ERR);
-                        continue;
-                    }
+                    let byte_len = match virtio_blk_core::range_bytes(count) {
+                        Ok(byte_len) => byte_len,
+                        Err(reason) => {
+                            err_marker(w0, reason);
+                            mbx_reply_word(d3::D3_OP_ERR);
+                            continue;
+                        }
+                    };
                     let ok = unsafe {
                         let driver = &mut *(&raw mut PROVIDER_DRIVER);
                         driver
@@ -2177,15 +2177,12 @@ mod d3b {
                     // F-39-2-B: the count bound precedes the multiply —
                     // `count * 512` wraps ahead of the bound for
                     // count >= 2^55 (debug panic).
-                    if count == 0 || count > g3::D3_MAX_SECTORS {
-                        err_marker(w0, "oversized-range");
-                        d3::D3_OP_ERR
-                    } else {
-                        let byte_len = count as usize * 512;
-                        if byte_len > 2048 {
-                            err_marker(w0, "oversized-range");
+                    match virtio_blk_core::range_bytes(count) {
+                        Err(reason) => {
+                            err_marker(w0, reason);
                             d3::D3_OP_ERR
-                        } else {
+                        }
+                        Ok(byte_len) => {
                             let verdict = unsafe {
                                 let driver = &mut *(&raw mut PROVIDER_DRIVER);
                                 driver
@@ -2237,17 +2234,20 @@ mod d3b {
                     // F-39-2-B: checked arithmetic — `off + 48` wraps
                     // at off >= 2^64-48; the old compute-then-check
                     // admitted the wrap into `stage[off..]`.
-                    if off.checked_add(d3::D3_CHUNK_BYTES).is_none_or(|end| end > 2048) {
-                        err_marker(w0, "oversized-range");
-                        d3::D3_OP_ERR
-                    } else {
-                        let stage = unsafe { &mut *(&raw mut PROVIDER_STAGE) };
-                        for i in 0..d3::D3_CHUNK_DATA_WORDS {
-                            let word = out[6 + i];
-                            stage[off + i * 8..off + i * 8 + 8]
-                                .copy_from_slice(&word.to_le_bytes());
+                    match virtio_blk_core::chunk_offset(off) {
+                        Err(reason) => {
+                            err_marker(w0, reason);
+                            d3::D3_OP_ERR
                         }
-                        d3::D3_OP_ACK
+                        Ok(off) => {
+                            let stage = unsafe { &mut *(&raw mut PROVIDER_STAGE) };
+                            for i in 0..d3::D3_CHUNK_DATA_WORDS {
+                                let word = out[6 + i];
+                                stage[off + i * 8..off + i * 8 + 8]
+                                    .copy_from_slice(&word.to_le_bytes());
+                            }
+                            d3::D3_OP_ACK
+                        }
                     }
                 }
                 d3::D3_OP_STORE_RANGE => {
@@ -2255,15 +2255,12 @@ mod d3b {
                     let count = out[6];
                     // F-39-2-B: the count bound precedes the multiply —
                     // same wrap class as the STORE_CHUNK leg.
-                    if count == 0 || count > g3::D3_MAX_SECTORS {
-                        err_marker(w0, "oversized-range");
-                        d3::D3_OP_ERR
-                    } else {
-                        let byte_len = count as usize * 512;
-                        if byte_len > 2048 {
-                            err_marker(w0, "oversized-range");
+                    match virtio_blk_core::range_bytes(count) {
+                        Err(reason) => {
+                            err_marker(w0, reason);
                             d3::D3_OP_ERR
-                        } else {
+                        }
+                        Ok(byte_len) => {
                             let ok = unsafe {
                                 let driver = &mut *(&raw mut PROVIDER_DRIVER);
                                 driver

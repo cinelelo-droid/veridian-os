@@ -1,0 +1,18 @@
+[package]
+name = "tmpfs-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Serve-side logic of the tmpfs write provider (host testable)"
+
+[lib]
+name = "tmpfs_core"
+path = "src/lib.rs"
+
+[dependencies]
+# Contract constants only: no syscall runtime, no libveridian. The
+# provider binary owns the door; this crate owns the wire arms, which is
+# what makes them linkable as a host test target.
+veridian-shared = { path = '../../shared' }
+veridian-vfs-proto = { path = '../veridian-vfs-core' }
