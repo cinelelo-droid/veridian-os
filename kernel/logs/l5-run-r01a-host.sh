@@ -63,6 +63,17 @@ cd /
 export R01A_HOST_REPO_ROOT="$REPO"
 export RUST_MIN_STACK=8388608
 
+# Memory frugality (this box is 16 GiB shared by nine lanes). Without these
+# three, a cold `rustc --test` on this crate died with
+#     rustc-LLVM ERROR: IO failure on output stream: Cannot allocate memory
+# before a single test ran. None of them changes what the tests assert:
+#   * one crate compiled at a time (no parallel rustc),
+#   * no debuginfo for the test profile (it is the bulk of the memory),
+#   * no incremental cache (it rewrites megabytes per crate).
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-1}"
+export CARGO_PROFILE_TEST_DEBUG="${CARGO_PROFILE_TEST_DEBUG:-0}"
+export CARGO_PROFILE_TEST_INCREMENTAL="${CARGO_PROFILE_TEST_INCREMENTAL:-false}"
+
 echo "# repo:  $REPO"
 echo "# rustc: $(rustc --version 2>/dev/null || echo 'rustc not on PATH')"
 echo "# args:  ${*:-<none: whole suite>}"

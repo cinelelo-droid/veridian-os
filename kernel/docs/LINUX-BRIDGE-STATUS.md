@@ -12,6 +12,12 @@ R-LDD-9's: **H** = host-provable (compiled + host tests), **T** = TCG,
 above H except where a prior phase's recorded evidence is cited
 verbatim as theirs.
 
+**The whole path is deferred as a Native Alpha dependency** — see
+`kernel/docs/DEFERRAL-LDD-NATIVE-ALPHA-DEPENDENCY.md` (what exists, what was
+measured, what a KVM/hardware host must show, and the reproduction commands).
+Linux compatibility is not claimed by this document, that one, or any row
+below.
+
 ## 1. Status table
 
 ### 1.1 Exit delivery (guest → host)
@@ -22,7 +28,7 @@ verbatim as theirs.
 | 2 | VMX `exit_reason` → typed `VmExit` (frozen contract parity, never executed) | **EXISTS** | `kernel/src/vm.rs:3399` `vmx_exit_reason_to_vmexit`; reason consts `:3286`–`:3326` |
 | 3 | typed `VmExit` → `SYS_VCPU_RUN` return triple (`kind`, `a`, `b`) | **EXISTS** | `kernel/src/vm.rs:569` `VmExit::encode`; e.g. `:572` `Halt => (VCPU_RUN_EXIT_HALT, 0, 0)` |
 | 4 | Closed Ring-3 exit-class space (17 codes) | **EXISTS** | `shared/src/syscall_abi.rs:1153`–`:1167`, `:1172` (`VCPU_RUN_EXIT_KICK` = 16); kernel twin `kernel/src/syscall/abi.rs:737`+ |
-| 5 | **Typed decode of the Ring-3 exit class into a named host duty** (one function, refusal for out-of-space codes) | **EXISTS (decoder) — inline arms NOT rewired** | `shared/src/run_exit_duty.rs` (`decode` total over `u64`, 16 classes, explicit `Refusal::OutOfSpace`); pinned against the live inline logic in `kernel/tests/r01a-host/src/r_l5_exit_duty.rs` (arm set parsed from `vmm_smoke/src/linux_leg.rs`'s `match exit {`, labels from `vmm_smoke/src/main.rs:222`). The ~7 900-line inline `match` and `describe_exit` remain authoritative until a later task replaces them; three classes (`DEBUG`, `UNKNOWN`, `NESTED_PAGING_FAILURE`) are reachable there only through the `_ =>` arm (`linux_leg.rs:25608`) and are named `Unhandled` by the decoder. |
+| 5 | **Typed decode of the Ring-3 exit class into a named host duty** (one function, refusal for out-of-space codes) — **and the dispatch that now uses it** | **EXISTS + APPLIED** | decoder `shared/src/run_exit_duty.rs` (`decode` total over `u64`, 16 classes, explicit `Refusal::OutOfSpace`). Applied at `vmm_smoke/src/linux_leg.rs:17746` (`let duty = match veridian_shared::run_exit_duty::decode(exit) { Ok(dec) => Some(dec.duty), Err(_) => None }`) and dispatched by `match duty {` at `:17751`, one arm per duty: `EmulatePort` `:17752`, `AnswerCpuid` `:23399`, `EmulateMsr` `:23415`, `ResolveGuestAccess` `:23542`, `ResumeParked` `:24052`, `Terminate(GuestShutdown)` `:24845`, `Terminate(GuestFault)` `:24880`, `ResumeWakeup` `:25466`, `Unhandled(_)`-or-`None` `:25638`. Every arm body is the pre-decoder body verbatim; the two duties that used to key several classes keep their class arms inside a nested `match exit` (`:24881`, `:25467`) whose `_ => {}` is unreachable by construction. A refused code (outside the closed class space) reaches the same catch-all body the old `_ =>` arm served, so no exit is classified that was not classified before — the refusal arm is `None`, not a new duty. `r_l5_exit_duty` (10 pins) binds this code: unique decode call, `Err(_) => None`, no pre-decoder class match at the outer level, one arm per duty variant, per-duty body anchors, and nested class lists re-derived from the decoder table at test time. |
 
 ### 1.2 Doorbell (host → guest vCPU)
 
@@ -50,7 +56,7 @@ verbatim as theirs.
 | 15 | INV-SYM as a ratified requirement | **EXISTS (normative)** | `kernel/docs/ARCH-DECISION-2.md:14`; restated for the LDD `kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md:53` (R-LDD-2) |
 | 16 | Same spawn/claim/DDENV/service-band path for every driver domain | **EXISTS** | `init/src/loader.rs:4099` `spawn_driver_domain`; `DOMAIN_SERVICE_*` band `shared/src/slot_layout.rs:108` |
 | 17 | Per-function conformance suite (**F-CONF**) for the D3 `blk` function | **EXISTS (H/T)** | `conformance/blk/` (BLK-CONF v1/v2/v3), pinned verdicts `conformance/blk/expected/{loopback-host,native-tcg}.txt` |
-| 18 | **Generic provider-parity checker** (any function, two providers, verdict diff) | **EXISTS (H)** | `conformance/parity/` (`table::parse` fail-closed + `compare::compare`, timing rows exempt-and-counted, different suites refused, argument-order blind). Observed on this tree: `IDENTICAL cases=28 excluded=0` for the two shipped BLK-CONF legs (`conformance/blk/expected/loopback-host.txt` vs `native-tcg.txt`). No `F-CONF` suite exists yet for any other function, so the checker has one function to compare today. |
+| 18 | **Generic provider-parity checker** (any function, two providers, verdict diff) | **EXISTS (H)** | `conformance/parity/` (`table::parse` fail-closed + `compare::compare`, timing rows exempt-and-counted, different suites refused, argument-order blind) behind the repo gate `tools/check-inv-sym-parity.sh` (exit 0 identical / 1 divergent / 2 refused; CI-wired as `.github/workflows/host.yml` job `inv-sym-parity`, which also re-runs the checker's own tests first). Observed on this tree: `IDENTICAL cases=28 excluded=0` for the two shipped BLK-CONF legs (`conformance/blk/expected/loopback-host.txt` vs `native-tcg.txt`). No `F-CONF` suite exists yet for any other function, so the checker has one function to compare today. |
 | 19 | VB1 wire, host side (accepter + codec + connector double) | **EXISTS (H)** | `shared/src/vbridge_contract.rs` (frozen, `decode_header:194`, `op_known:237`, `op_min_payload:252`, `validate_frame:276`, `negotiate_version:295`); `vmm_smoke/src/vb1/{codec.rs:33,session.rs:176,connector.rs,pipe.rs}`; host pins `kernel/tests/r01a-host/src/r31_5.rs` |
 | 20 | VB1 wire, **guest side** — the `vbridge` daemon binary | **MISSING** | no crate, no source, no initramfs member anywhere in the tree (`grep -rn vbridge` yields only host-side code, docs and pins). AD3 R-LDD-3 requires it: "the only project-authored code inside the guest". Carried in the Phase-42 close-out's 31 named carries |
 | 21 | `virtio-vsock` transport the wire binds to | **EXISTS (device model, T)** | `vmm_smoke/src/virtio/vsock.rs` (1865 lines), host pins `r31_4`; the AF_VSOCK **binding** itself is K-parked |
@@ -112,8 +118,16 @@ and **everything else → `Refusal::OutOfSpace { raw }`** (no catch-all
 that classifies an unknown code as "fine"). The equivalence to today's
 behaviour is pinned from the source, not copied: the arm set is parsed
 out of `linux_leg.rs`'s `match exit {` and the labels out of
-`main.rs`'s `describe_exit`, and both must agree with the decoder. No
-inline arm was modified.
+`main.rs`'s `describe_exit`, and both must agree with the decoder.
+
+Since the architect's follow-up task the decoder is no longer a bystander:
+`linux_leg.rs`'s exit dispatch *is* `decode(exit)` + `match duty`, with the
+bodies untouched (the 2.1 equivalence pin was rewritten to bind that applied
+code — it fails if an arm body drifts away from its duty, if a duty variant
+loses its arm, if the nested class lists stop matching the decoder table, or
+if a pre-decoder class match reappears). Behaviour is preserved by
+construction: the refusal arm reuses the old `_ =>` body verbatim, so codes
+the ABI cannot return land where they landed before.
 
 ### 2.2 The INV-SYM provider-parity checker (architect task c)
 
@@ -130,12 +144,18 @@ direction.
 - **H (host)**: `shared/src/ldd_app_contract.rs` 10/10 and
   `shared/src/run_exit_duty.rs` 5/5 unit tests, plus the untouched
   `vbridge_contract` 3/3 — 18 in a throwaway crate that mounts the real
-  files (`kernel/logs/l5-probe.sh`); **25 host pins** (`r_l5_bridge` 17 +
-  `r_l5_exit_duty` 8) through the canonical harness run; **18 tests** in
+  files (`kernel/logs/l5-probe.sh`); **27 host pins** (`r_l5_bridge` 17 +
+  `r_l5_exit_duty` 10, the latter now binding the applied dispatch) through
+  the canonical harness run; **18 tests** in
   `conformance/parity`, a host-native crate. Raw output:
   `kernel/logs/l5-bridge/pins.txt`.
-- **INV-SYM, observed**: the two shipped BLK-CONF provider legs compare
-  `IDENTICAL cases=28 excluded=0` on this tree.
+- **INV-SYM, observed through the gate**: `tools/check-inv-sym-parity.sh`
+  -> `IDENTICAL cases=28 excluded=0`, `PASS: INV-SYM parity identical`,
+  exit 0. The gate's other two exits were exercised on copies of the
+  shipped tables and fail closed: a flipped verdict with a consistent
+  summary -> `DIVERGENT cases=28 excluded=0 findings=1` plus the per-case
+  row, exit 1; a rewritten banner (`NET-CONF v1`) and a row without a tab
+  -> `REFUSED`, exit 2.
 - The `r01a-host` suite is Linux-only on this baseline: three
   pre-existing pin modules use `std::os::unix`
   (`r42_3.rs:30`, `r_e2e_shell_lifecycle.rs:232`) and seven use a

@@ -74,7 +74,10 @@ what it is and who it's for.
   `../AI-PILLAR-ASSESSMENT.md` — phase plans + track ledgers: the
   lane discipline, ledgers, gates. For lane owners.
 - `../kernel/docs/` — ARCH-DECISION records, VBRIDGE-CONTRACT,
-  phase docs, hardening/. For kernel-internal archaeology.
+  phase docs, hardening/, and the **DEFERRAL-** notes (e.g.
+  `DEFERRAL-LDD-NATIVE-ALPHA-DEPENDENCY.md` — why the Linux-domain path is
+  not a Native Alpha dependency, and what a KVM/hardware host would have to
+  show before it could be claimed). For kernel-internal archaeology.
 - `../kernel/logs/solo-integration/` — lane sidecars + evidence logs.
   For reviewers re-deriving a lane's claims.
 - `../kernel/tests/r01a-host/` — the host pin suite's own tree. For

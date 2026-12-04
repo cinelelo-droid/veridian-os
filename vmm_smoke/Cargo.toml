@@ -12,6 +12,9 @@ w22-virtio-console = []
 
 [dependencies]
 libveridian = { path = '../libveridian' }
+# Lane 5 (architect task): the pinned `SYS_VCPU_RUN` exit -> host-duty
+# decoder the run loop's dispatch is built on (`shared/src/run_exit_duty.rs`).
+veridian-shared = { path = '../shared' }
 
 [profile.release]
 panic = "abort"
