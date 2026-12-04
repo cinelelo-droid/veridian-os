@@ -1,0 +1,25 @@
+run=1 rc=0 wall_s=1639 build_s=137 boot_s=1502 cold_target=/tmp/clean-target-1
+run=1 cold_before_build=yes target=/tmp/clean-target-1
+run=1 chain_len=30 prompts=31 prompt_up=1
+run=1 chain=ps help ls cat run run run ask ps write cat write run run cat run run run ps kill ps run run run run run ask ask run run
+timestamp_start=2026-12-04T18:33:07+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+image_bootx64_sha256=2746830b2dae578019b9d6b9a0fe48a49a141973375874dbe442fc524cf331bc
+image_kernel_bin_sha256=04d675eebb82ea2c6b5c0791433302e5520f1a4dcee2bafe8a85455d00b30d6d
+image_init_elf_sha256=84f31004568b08cb0a9cf0645e983935bf5ade8109a5fcc2f7670dbc1aeb5784
+image_initramfs_sha256=c24d3f063c29c1892a087cc6a184649dd7e01b63dde809b281d20c91bab19860
+image_d1_sha256=f2be37a426162ddc3f683a25dfddaa632388fade60165f101f7d6434fad99149
+---
+run=2 rc=0 wall_s=1638 build_s=136 boot_s=1502 cold_target=/tmp/clean-target-2
+run=2 cold_before_build=yes target=/tmp/clean-target-2
+run=2 chain_len=30 prompts=31 prompt_up=1
+run=2 chain=ps help ls cat run run run ask ps write cat write run run cat run run run ps kill ps run run run run run ask ask run run
+timestamp_start=2026-12-04T19:00:25+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+image_bootx64_sha256=05d71df23037c8febb7c13bba57d8535c1be58e8e8a7fbdbd25b043e457f24a9
+image_kernel_bin_sha256=04d675eebb82ea2c6b5c0791433302e5520f1a4dcee2bafe8a85455d00b30d6d
+image_init_elf_sha256=84f31004568b08cb0a9cf0645e983935bf5ade8109a5fcc2f7670dbc1aeb5784
+image_initramfs_sha256=c24d3f063c29c1892a087cc6a184649dd7e01b63dde809b281d20c91bab19860
+image_d1_sha256=f2be37a426162ddc3f683a25dfddaa632388fade60165f101f7d6434fad99149
+---
+DONE

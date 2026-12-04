@@ -16,7 +16,12 @@ core of this document.
   `qemu-system-x86_64` on `PATH`. On Windows, run the command inside WSL
   (Ubuntu); Git Bash cannot provide the FIFO backend or the OVMF paths, and the
   Windows QEMU installer does not export `qemu-system-x86_64`. Use `bash`, not
-  `sh` — the script uses `set -euo pipefail` and arrays.
+  `sh` — the script uses `set -euo pipefail` and arrays. Under WSL with the
+  repo on `/mnt/c`, also keep `--log` on the Linux filesystem
+  (`--log /tmp/boot.log`, then copy it back): the COM1 backend is a FIFO pair
+  derived from that path (`${log_path%.log}.com1`), and drvfs cannot create
+  FIFOs — the run dies with `mkfifo: … Operation not supported` after a
+  successful build.
 
 - **rustup + the pinned toolchain.** `rust-toolchain.toml` selects
   `nightly-2026-09-02` inside the repo (rust-src + llvm-tools-preview +
