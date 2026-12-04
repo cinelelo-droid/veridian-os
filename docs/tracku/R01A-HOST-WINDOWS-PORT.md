@@ -297,7 +297,7 @@ libtest summary line is claimed):
 
 * `--test-threads=4`, 6115 completed: 628 failed, **0 poison**
 * `--test-threads=6`, 5276 completed: 496 failed, **0 poison**
-* `--test-threads=1`, 3684 completed: **0 failed**, 0 poison
+* `--test-threads=1`, 2976 completed: **0 failed**, 0 poison
 
 The single-thread prefix being all green is expected: the drifted pins
 (doc/census anchors) live in the later `r_corr_*` / `r_ext_*` / `r_w*`
