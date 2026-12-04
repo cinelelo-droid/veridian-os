@@ -371,7 +371,7 @@ $KnownRedTable = @(
         ForbiddenLine = '[REG] reply-failure tolerated: FAIL'
         RequiresLines = @('[REG] diag probe=1 start=0 timed_out=0', 'spins=2000001', 'post=1')
         Expected      = '[REG] reply-failure tolerated: PASS (SMOKE_PRESENCE)'
-        Observed      = 'intermittent: FAIL in 4 of 6 prompt-reaching captures (runs 180906, 182808, 183743, 102935); PASS in 082916 and 095325'
+        Observed      = 'intermittent: FAIL in 5 of 7 prompt-reaching captures (runs 180906, 182808, 183743, 102935, 20261204-180834); PASS in 082916 and 095325'
         Why           = 'The registry reply-failure tolerance self-check reports FAIL, and registry lookups then answer "Returning error status! Words: UNKNOWN". Service registration still completes, so P1-P4 can all pass behind it.'
         Added         = '2026-12-03'
     }
@@ -931,7 +931,7 @@ function Invoke-Assertion([string]$logPath, $spec) {
         if (-not $ok -and -not $firstFailure) { $firstFailure = "SEC-02 signature missing: $($sec02.Detail)" }
     } else {
         $sec02.State = 'not-required'
-        $sec02.Detail = "not asserted (-RequireSec02Signature:`$false); observed on this wire: " +
+        $sec02.Detail = "not asserted (pass -SkipSec02Signature); observed on this wire: " +
             $(if ($sec02Observed -eq 'found') { "present ($sec02ObservedDetail)" } else { "absent ($sec02ObservedDetail)" })
     }
 
