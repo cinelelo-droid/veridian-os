@@ -28,6 +28,14 @@ um erro do próprio rearm continua fatal e não há loop ilimitado de retries.
 Não se alteram códigos, wire format, direitos, kernel ou política copyout:
 uma transferência já committed não é repetida nem revertida por este patch.
 
+O canal de retorno partilha word0 com erros, pelo que os três sentinels são
+explicitamente reservados no protocolo de naming: não podem ser enviados
+como operações desconhecidas à espera de BAD_REQUEST. As operações válidas
+REGISTER/LOOKUP e os seus status não mudam. A mudança deixa de despachar os
+dois erros tipados como operações; não promete distinguir um sentinel
+forjado de um erro real. Copyout após commit pode deixar capacidades no
+CSpace por contrato do kernel; esta recuperação não certifica o seu reclaim.
+
 Os testes incluem todos os erros tipados, dados fora do intervalo reservado,
 rearm exatamente uma vez e propagação de erro do receive. O harness continua
 a compilar o helper real do registry, não uma cópia do algoritmo.
