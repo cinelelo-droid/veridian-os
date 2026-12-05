@@ -1480,6 +1480,7 @@ impl PageTableManager {
             self.pml4_phys,
             &[virt],
             super::tlb_protocol::ShootdownOperation::Unmap,
+<<<<<<< HEAD
         ) {
             Ok(()) => {
                 // F-VSM-REV-3 (corr-w25-fix-vspace-memory-rev): the
@@ -1497,6 +1498,436 @@ impl PageTableManager {
                     }
                 }
                 Ok(phys)
+=======
+        )
+        .map_err(UnmapError::ShootdownFailed)?;
+        Ok(phys)
+    }
+
+    /// Translate a virtual address to a physical address.
+    ///
+    /// Walks the page tables and returns the physical address, or `None` if
+    /// the page is not mapped or if the base + offset computation overflows.
+    /// `None` is therefore fail-closed and not exclusively "not mapped".
+    pub fn translate(&self, virt: VirtAddr) -> Option<PhysAddr> {
+        let pml4_idx = virt.pml4_index();
+        let pdpt_idx = virt.pdpt_index();
+        let pd_idx = virt.pd_index();
+        let pt_idx = virt.pt_index();
+
+        unsafe {
+            let pml4 = Self::table_at(self.pml4_phys);
+            if !PageTable::pte_present(pml4.entries[pml4_idx]) {
+                return None;
+            }
+
+            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
+            if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
+                return None;
+            }
+
+            // 1 GiB huge page?
+            if PageTable::pte_huge(pdpt.entries[pdpt_idx]) {
+                let base = PageTable::pte_addr(pdpt.entries[pdpt_idx]);
+                let offset = virt.as_u64() & 0x3FFFFFFF; // 30-bit offset
+                return base.as_u64().checked_add(offset).map(PhysAddr::new);
+            }
+
+            let pd = Self::table_at(PageTable::pte_addr(pdpt.entries[pdpt_idx]));
+            if !PageTable::pte_present(pd.entries[pd_idx]) {
+                return None;
+            }
+
+            // 2 MiB huge page?
+            if PageTable::pte_huge(pd.entries[pd_idx]) {
+                let base = PageTable::pte_addr(pd.entries[pd_idx]);
+                let offset = virt.as_u64() & 0x1FFFFF; // 21-bit offset
+                return base.as_u64().checked_add(offset).map(PhysAddr::new);
+            }
+
+            let pt = Self::table_at(PageTable::pte_addr(pd.entries[pd_idx]));
+            if !PageTable::pte_present(pt.entries[pt_idx]) {
+                return None;
+            }
+
+            let base = PageTable::pte_addr(pt.entries[pt_idx]);
+            base.as_u64().checked_add(virt.page_offset()).map(PhysAddr::new)
+        }
+    }
+
+    /// Snapshot all available translation levels for `virt` without modifying
+    /// the address space.  This is intended for pre-entry diagnostics.
+    ///
+    /// `physical` is `None` if the leaf is not present or if the physical
+    /// address computation overflows, so `None` is fail-closed and not
+    /// exclusively "not mapped".
+    pub fn inspect_page(&self, virt: VirtAddr) -> PageTableInspection {
+        let pml4_idx = virt.pml4_index();
+        let pdpt_idx = virt.pdpt_index();
+        let pd_idx = virt.pd_index();
+        let pt_idx = virt.pt_index();
+
+        unsafe {
+            let pml4e = Self::table_at(self.pml4_phys).entries[pml4_idx];
+            if !PageTable::pte_present(pml4e) {
+                return PageTableInspection {
+                    pml4e,
+                    pdpte: None,
+                    pde: None,
+                    pte: None,
+                    leaf: None,
+                    physical: None,
+                };
+            }
+
+            let pdpte = Self::table_at(PageTable::pte_addr(pml4e)).entries[pdpt_idx];
+            if !PageTable::pte_present(pdpte) {
+                return PageTableInspection {
+                    pml4e,
+                    pdpte: Some(pdpte),
+                    pde: None,
+                    pte: None,
+                    leaf: None,
+                    physical: None,
+                };
+            }
+            if PageTable::pte_huge(pdpte) {
+                let physical = PageTable::pte_addr(pdpte)
+                    .as_u64()
+                    .checked_add(virt.as_u64() & 0x3fff_ffff)
+                    .map(PhysAddr::new);
+                return PageTableInspection {
+                    pml4e,
+                    pdpte: Some(pdpte),
+                    pde: None,
+                    pte: None,
+                    leaf: Some(pdpte),
+                    physical,
+                };
+            }
+
+            let pde = Self::table_at(PageTable::pte_addr(pdpte)).entries[pd_idx];
+            if !PageTable::pte_present(pde) {
+                return PageTableInspection {
+                    pml4e,
+                    pdpte: Some(pdpte),
+                    pde: Some(pde),
+                    pte: None,
+                    leaf: None,
+                    physical: None,
+                };
+            }
+            if PageTable::pte_huge(pde) {
+                let physical = PageTable::pte_addr(pde)
+                    .as_u64()
+                    .checked_add(virt.as_u64() & 0x1f_ffff)
+                    .map(PhysAddr::new);
+                return PageTableInspection {
+                    pml4e,
+                    pdpte: Some(pdpte),
+                    pde: Some(pde),
+                    pte: None,
+                    leaf: Some(pde),
+                    physical,
+                };
+            }
+
+            let pte = Self::table_at(PageTable::pte_addr(pde)).entries[pt_idx];
+            let physical = PageTable::pte_addr(pte)
+                .as_u64()
+                .checked_add(virt.page_offset())
+                .map(PhysAddr::new);
+            PageTableInspection {
+                pml4e,
+                pdpte: Some(pdpte),
+                pde: Some(pde),
+                pte: Some(pte),
+                leaf: PageTable::pte_present(pte).then_some(pte),
+                physical: PageTable::pte_present(pte).then(|| physical).flatten(),
+            }
+        }
+    }
+
+    /// Allocate a zeroed page for use as a page table.
+    /// Returns `None` when the PMM is exhausted (no panic) so that
+    /// `map_page` can propagate the error to syscall callers instead of
+    /// crashing the kernel (Finding #8: DoS via page-table OOM panic).
+    fn alloc_zeroed_table(&self) -> Option<PhysAddr> {
+        let frame = {
+            let mut pmm = PMM.lock();
+            pmm.allocate_with_color(0, self.cache_color)?
+        };
+        unsafe {
+            // Zero via direct map, guarding the 52-bit + offset addition.
+            let virt = frame
+                .as_u64()
+                .checked_add(DIRECT_MAP_OFFSET)
+                .expect("[VMM] Direct map overflow while zeroing page table");
+            let ptr = virt as *mut u8;
+            core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
+        }
+        Some(frame)
+    }
+
+    /// Invalidate a single TLB entry.
+    #[inline]
+    #[allow(dead_code)]
+    fn invlpg(virt: VirtAddr) {
+        unsafe {
+            core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack, preserves_flags));
+        }
+    }
+}
+
+/// Create a new VSpace (PML4) for an independent process.
+///
+/// Allocates a fresh PML4 page, zeroes the lower half (PML4[0..256]) for
+/// user-space isolation, and copies the upper half (PML4[256..512]) from
+/// the kernel's PML4 so the new address space shares kernel mappings
+/// (direct physical map, kernel text, etc.).
+///
+/// Returns the physical address of the new PML4.
+pub fn create_new_vspace(color: Option<usize>) -> Option<PhysAddr> {
+    let new_pml4_phys = {
+        let mut pmm = PMM.lock();
+        pmm.allocate_with_color(0, color)?
+    };
+
+    // Zero the new PML4 via direct map.
+    unsafe {
+        let virt = new_pml4_phys
+            .as_u64()
+            .checked_add(DIRECT_MAP_OFFSET)
+            .expect("[VMM] Direct map overflow for new PML4");
+        let ptr = virt as *mut u8;
+        core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
+    }
+
+    // Copy kernel upper-half entries (indices 256..512) from the current kernel PML4.
+    let kernel_pml4_phys = active_pml4();
+    unsafe {
+        let kvirt = kernel_pml4_phys
+            .as_u64()
+            .checked_add(DIRECT_MAP_OFFSET)
+            .expect("[VMM] Direct map overflow for kernel PML4");
+        let nvirt = new_pml4_phys
+            .as_u64()
+            .checked_add(DIRECT_MAP_OFFSET)
+            .expect("[VMM] Direct map overflow for new PML4");
+        let kernel_pml4 = &*(kvirt as *const PageTable);
+        let new_pml4 = &mut *(nvirt as *mut PageTable);
+
+        // Copy upper-half (kernel) entries — these are shared between all VSpaces.
+        for i in 256..512 {
+            new_pml4.entries[i] = kernel_pml4.entries[i];
+        }
+
+        // Map telemetry page read-only for user-space at 0x7FFF_FF00_0000
+        let telemetry_phys = crate::syscall::TELEMETRY_PHYS_FRAME;
+        if telemetry_phys != 0 {
+            // Note: PageTableManager::map_page can be called directly or we can construct it
+            let mut vspace_mgr = PageTableManager::new_for_process(new_pml4_phys).with_color(color);
+            let telemetry_user_va = 0x7FFF_FF00_0000u64;
+            let pte_flags = PageFlags::PRESENT | PageFlags::USER;
+            vspace_mgr
+                .map_page(
+                    VirtAddr(telemetry_user_va),
+                    crate::mm::address::PhysAddr::new(telemetry_phys),
+                    pte_flags,
+                )
+                .expect("[VMM] telemetry mapping: page table OOM during boot");
+        }
+    }
+
+    if !register_vspace_root(new_pml4_phys) {
+        // Fail closed: a root that teardown cannot claim must not escape.
+        PMM.lock().free(new_pml4_phys, 0);
+        return None;
+    }
+
+    crate::serial_println!(
+        "[VMM] Created new VSpace: PML4 at {}, kernel entries copied from {}",
+        new_pml4_phys,
+        kernel_pml4_phys,
+    );
+
+    Some(new_pml4_phys)
+}
+
+/// Get the active PML4 address
+pub fn active_pml4() -> PhysAddr {
+    let cr3: u64;
+    unsafe {
+        core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
+    }
+    PhysAddr::new(cr3 & PTE_ADDR_MASK)
+}
+
+// ─── Self-test ──────────────────────────────────────────────────────────
+
+/// Run self-tests on the VMM.
+pub fn self_test() {
+    crate::serial_println!("[VMM] Running self-tests...");
+
+    // Test 1: Translate a known kernel address
+    {
+        let vmm = VMM.lock();
+        let kernel_virt = VirtAddr::new(0xFFFF_FFFF_8000_0000);
+        match vmm.translate(kernel_virt) {
+            Some(phys) => crate::serial_println!(
+                "[VMM]   ✓ Kernel base {:#x} → phys {}",
+                kernel_virt.as_u64(),
+                phys
+            ),
+            None => crate::serial_println!(
+                "[VMM]   ✓ Kernel base mapped via 2MiB huge page (translate returns base)"
+            ),
+        }
+    }
+
+    // Test 2: Direct map translation
+    {
+        let vmm = VMM.lock();
+        let direct_map_addr = VirtAddr::new(DIRECT_MAP_OFFSET + 0x200000);
+        match vmm.translate(direct_map_addr) {
+            Some(phys) => crate::serial_println!(
+                "[VMM]   ✓ Direct map {:#x} → phys {}",
+                direct_map_addr.as_u64(),
+                phys
+            ),
+            None => {
+                crate::serial_println!("[VMM]   ! Direct map address not resolvable (huge page)")
+            }
+        }
+    }
+
+    // Test 3: Map a page, write to it, translate, unmap
+    {
+        // Use PML4 index 510 (0xFFFF_FF00_0000_0000) — guaranteed fresh,
+        // no collision with bootloader's kernel (PML4[511]) or direct map (PML4[256])
+        let test_virt = VirtAddr::new(0xFFFF_FF00_0000_0000);
+
+        let test_phys = {
+            let mut pmm = PMM.lock();
+            pmm.allocate(0)
+                .expect("[VMM] Self-test: failed to allocate frame")
+        };
+
+        // Map it
+        {
+            let mut vmm = VMM.lock();
+            vmm.map_page(test_virt, test_phys, PageFlags::KERNEL_DATA)
+                .expect("[VMM] Self-test: map_page failed");
+        }
+
+        // Write through the mapping
+        unsafe {
+            let ptr = test_virt.as_u64() as *mut u64;
+            core::ptr::write_volatile(ptr, 0xDEAD_BEEF_CAFE_BABE);
+            let readback = core::ptr::read_volatile(ptr);
+            assert_eq!(
+                readback, 0xDEAD_BEEF_CAFE_BABE,
+                "[VMM] Self-test: write/read mismatch"
+            );
+        }
+
+        // Translate and verify
+        {
+            let vmm = VMM.lock();
+            let translated = vmm
+                .translate(test_virt)
+                .expect("[VMM] Self-test: translate failed");
+            assert_eq!(
+                translated, test_phys,
+                "[VMM] Self-test: translate returned wrong phys addr"
+            );
+        }
+
+        // Unmap
+        {
+            let mut vmm = VMM.lock();
+            let old_phys = vmm
+                .unmap_page(test_virt)
+                .expect("[VMM] Self-test: unmap failed");
+            assert_eq!(old_phys, test_phys);
+        }
+
+        // Free the frame
+        {
+            let mut pmm = PMM.lock();
+            pmm.free(test_phys, 0);
+        }
+
+        crate::serial_println!("[VMM]   ✓ Map → write → translate → unmap cycle OK");
+    }
+
+    crate::serial_println!("[VMM] All self-tests passed ✓");
+}
+
+// ─── VSpace Affinity Tracking ──────────────────────────────────────────
+
+use crate::mm::tlb::CpuMask;
+
+pub struct VSpaceRecord {
+    pub root: PhysAddr,
+    pub owner_cspace_root: u64,
+    pub affinity: CpuMask,
+    /// Teardown has claimed the root; no new thread may be admitted.
+    pub destroying: bool,
+    /// Thread creations that passed admission but have not installed their TCB.
+    pub thread_admissions: u32,
+}
+
+pub static CREATED_VSPACES: Mutex<[Option<VSpaceRecord>; 128]> = Mutex::new([const { None }; 128]);
+
+pub(crate) fn register_vspace_root(root: PhysAddr) -> bool {
+    let mut registry = CREATED_VSPACES.lock();
+    if registry.iter().flatten().any(|entry| entry.root == root) {
+        return true;
+    }
+    for slot in registry.iter_mut() {
+        if slot.is_none() {
+            *slot = Some(VSpaceRecord {
+                root,
+                owner_cspace_root: 0,
+                affinity: CpuMask::new(0),
+                destroying: false,
+                thread_admissions: 0,
+            });
+            return true;
+        }
+    }
+    false
+}
+
+/// Admit one thread creation against a VSpace. `false` means teardown owns it.
+pub fn vspace_thread_admission_begin(root: PhysAddr) -> bool {
+    let mut registry = CREATED_VSPACES.lock();
+    match registry.iter_mut().flatten().find(|entry| entry.root == root) {
+        Some(entry) if !entry.destroying => {
+            entry.thread_admissions = entry.thread_admissions.saturating_add(1);
+            true
+        }
+        Some(_) => false,
+        // Unregistered roots are the kernel/active PML4 path; they are never
+        // destroyed by the user-VSpace teardown.
+        None => true,
+    }
+}
+
+pub fn vspace_thread_admission_end(root: PhysAddr) {
+    let mut registry = CREATED_VSPACES.lock();
+    if let Some(entry) = registry.iter_mut().flatten().find(|entry| entry.root == root) {
+        entry.thread_admissions = entry.thread_admissions.saturating_sub(1);
+    }
+}
+
+pub fn update_vspace_affinity(old_pml4: PhysAddr, new_pml4: PhysAddr, cpu: usize) {
+    if let Some(mut registry) = CREATED_VSPACES.try_lock() {
+        for entry in registry.iter_mut().flatten() {
+            if entry.root == old_pml4 {
+                entry.affinity.clear(cpu);
+>>>>>>> origin/solo-integration
             }
             Err(e) => {
                 // F-VSM-REV-3: entries stay cleared, frames RETAINED --
@@ -2724,6 +3155,7 @@ const PTE_PS_BIT: u64 = 1 << 7;
 /// the full local flush is complete; a multi-CPU destroyer must first
 /// broadcast an acknowledged shootdown via the TLB coordinator — that
 /// wiring lands with the process-exit path (A3) which is its only caller.
+<<<<<<< HEAD
 ///
 /// F-VMM-5 contract: `Err` names only a pre-tombstone refusal. Once the
 /// tombstone commits the walk runs to completion — entries it cannot
@@ -2909,6 +3341,64 @@ pub fn destroy_vspace(
 
         // User half only: indices 0..256 (the upper half is the shared
         // kernel mapping).
+=======
+pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static str> {
+    destroy_vspace_inner(root, None)
+}
+
+/// Destroy a VSpace whose only remaining TCB reference is the recorded owner
+/// in the process-exit reaper. Any other live user refuses the teardown.
+pub fn destroy_vspace_for_owner(
+    root: PhysAddr,
+    owner: crate::sched::lifetime::TcbIdentity,
+) -> Result<DestroyVSpaceReport, &'static str> {
+    destroy_vspace_inner(root, Some(owner))
+}
+
+fn clear_vspace_destroying(root: PhysAddr) {
+    let mut registry = CREATED_VSPACES.lock();
+    if let Some(entry) = registry.iter_mut().flatten().find(|entry| entry.root == root) {
+        entry.destroying = false;
+    }
+}
+
+fn vspace_has_no_cpu_or_thread_users(
+    root: PhysAddr,
+    owner: Option<crate::sched::lifetime::TcbIdentity>,
+) -> Result<(), &'static str> {
+    if root == active_pml4() {
+        return Err("cannot destroy the active VSpace");
+    }
+    if crate::mm::tlb::vspace_in_cpu_transition(root) {
+        return Err("cannot destroy a VSpace active on a CPU");
+    }
+
+    for idx in 0..crate::sched::scheduler::MAX_THREADS {
+        let thread = crate::sched::scheduler::THREADS[idx].lock();
+        let Some(entry) = thread.as_ref() else { continue };
+        if entry.tcb.vspace_root != root {
+            continue;
+        }
+        let owner_quiescent = owner
+            .map(|identity| {
+                identity.matches(idx, entry.tcb.generation)
+                    && entry.tcb.state == crate::sched::lifetime::ThreadState::Inactive
+                    && entry.tcb.dying
+                    && entry.tcb.active_on_cpu.is_none()
+                    && entry.tcb.switch_out.is_none()
+            })
+            .unwrap_or(false);
+        if !owner_quiescent {
+            return Err("VSpace has live thread users");
+        }
+    }
+    Ok(())
+}
+
+fn validate_user_half(root: PhysAddr) -> Result<(), &'static str> {
+    unsafe {
+        let pml4 = &*((root.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+>>>>>>> origin/solo-integration
         for pml4_i in 0..256usize {
             let pdpt_entry = pml4.entries[pml4_i];
             if pdpt_entry & PageFlags::PRESENT.0 == 0 {
@@ -2922,9 +3412,7 @@ pub fn destroy_vspace(
                 report.deferred_leaks += 1;
                 continue;
             }
-            let pdpt_phys = PhysAddr::new(pdpt_entry & PTE_ADDR_MASK);
-            let pdpt = &*((pdpt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
-
+            let pdpt = &*(((pdpt_entry & PTE_ADDR_MASK) + DIRECT_MAP_OFFSET) as *const PageTable);
             for pdpt_i in 0..512usize {
                 let pd_entry = pdpt.entries[pdpt_i];
                 if pd_entry & PageFlags::PRESENT.0 == 0 {
@@ -2945,9 +3433,7 @@ pub fn destroy_vspace(
                     report.deferred_leaks += 1;
                     continue;
                 }
-                let pd_phys = PhysAddr::new(pd_entry & PTE_ADDR_MASK);
-                let pd = &*((pd_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
-
+                let pd = &*(((pd_entry & PTE_ADDR_MASK) + DIRECT_MAP_OFFSET) as *const PageTable);
                 for pd_i in 0..512usize {
                     let pt_entry = pd.entries[pd_i];
                     if pt_entry & PageFlags::PRESENT.0 == 0 {
@@ -2970,6 +3456,7 @@ pub fn destroy_vspace(
                         report.deferred_leaks += 1;
                         continue;
                     }
+<<<<<<< HEAD
                     let pt_phys = PhysAddr::new(pt_entry & PTE_ADDR_MASK);
                     let pt = &*((pt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
 
@@ -3031,9 +3518,136 @@ pub fn destroy_vspace(
             report.table_frames += 1;
         } else {
             report.free_failures += 1;
+=======
+                }
+            }
         }
     }
+    Ok(())
+}
 
+fn destroy_vspace_inner(
+    root: PhysAddr,
+    owner: Option<crate::sched::lifetime::TcbIdentity>,
+) -> Result<DestroyVSpaceReport, &'static str> {
+    if root.as_u64() == 0 || !root.is_aligned() {
+        return Err("invalid VSpace root");
+    }
+
+    // Claim the registry record before any inspection that can race create.
+    // `destroying` blocks new thread admissions; `thread_admissions` refuses a
+    // teardown that overlaps a create already past admission.
+    {
+        let mut registry = CREATED_VSPACES.lock();
+        let entry = registry
+            .iter_mut()
+            .flatten()
+            .find(|entry| entry.root == root)
+            .ok_or("unknown VSpace root")?;
+        if entry.destroying {
+            return Err("VSpace teardown already claimed");
+        }
+        if entry.thread_admissions != 0 {
+            return Err("VSpace has a thread admission in progress");
+        }
+        entry.destroying = true;
+    }
+
+    let result = (|| {
+        vspace_has_no_cpu_or_thread_users(root, owner)?;
+        validate_user_half(root)?;
+
+        let mut report = DestroyVSpaceReport {
+            leaf_frames: 0,
+            table_frames: 0,
+        };
+
+        unsafe {
+            let pml4 = &*((root.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+            let mut pmm = PMM.lock();
+
+            // User half only: indices 0..256 (the upper half is the shared
+            // kernel mapping).
+            for pml4_i in 0..256usize {
+                let pdpt_entry = pml4.entries[pml4_i];
+                if pdpt_entry & PageFlags::PRESENT.0 == 0 {
+                    continue;
+                }
+                let pdpt_phys = PhysAddr::new(pdpt_entry & PTE_ADDR_MASK);
+                let pdpt = &*((pdpt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+
+                for pdpt_i in 0..512usize {
+                    let pd_entry = pdpt.entries[pdpt_i];
+                    if pd_entry & PageFlags::PRESENT.0 == 0 {
+                        continue;
+                    }
+                    let pd_phys = PhysAddr::new(pd_entry & PTE_ADDR_MASK);
+                    let pd = &*((pd_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+
+                    for pd_i in 0..512usize {
+                        let pt_entry = pd.entries[pd_i];
+                        if pt_entry & PageFlags::PRESENT.0 == 0 {
+                            continue;
+                        }
+                        let pt_phys = PhysAddr::new(pt_entry & PTE_ADDR_MASK);
+                        let pt = &*((pt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+
+                        for pt_i in 0..512usize {
+                            let leaf = pt.entries[pt_i];
+                            if leaf & PageFlags::PRESENT.0 == 0 {
+                                continue;
+                            }
+                            let va = ((pml4_i as u64) << 39)
+                                | ((pdpt_i as u64) << 30)
+                                | ((pd_i as u64) << 21)
+                                | ((pt_i as u64) << 12);
+                            if va == TELEMETRY_USER_VA {
+                                // Kernel-owned shared frame: the mapping dies
+                                // with the tables; the frame is never reclaimed.
+                                continue;
+                            }
+                            let leaf_phys = PhysAddr::new(leaf & PTE_ADDR_MASK);
+                            if !pmm.is_free_frame(leaf_phys) {
+                                pmm.free(leaf_phys, 0);
+                                report.leaf_frames += 1;
+                            }
+                        }
+                        if !pmm.is_free_frame(pt_phys) {
+                            pmm.free(pt_phys, 0);
+                            report.table_frames += 1;
+                        }
+                    }
+                    if !pmm.is_free_frame(pd_phys) {
+                        pmm.free(pd_phys, 0);
+                        report.table_frames += 1;
+                    }
+                }
+                if !pmm.is_free_frame(pdpt_phys) {
+                    pmm.free(pdpt_phys, 0);
+                    report.table_frames += 1;
+                }
+            }
+            if !pmm.is_free_frame(root) {
+                pmm.free(root, 0);
+                report.table_frames += 1;
+            }
+        }
+
+        // Release the claim and the record in one step: a second destroy can
+        // never reach the freed PML4.
+        {
+            let mut registry = CREATED_VSPACES.lock();
+            for slot in registry.iter_mut() {
+                if let Some(entry) = slot {
+                    if entry.root == root {
+                        *slot = None;
+                    }
+                }
+            }
+>>>>>>> origin/solo-integration
+        }
+
+<<<<<<< HEAD
     // R0.1D reasoning (review refinement): the active-affinity guard above
     // means no CPU holds this VSpace in CR3 — and any CPU that previously
     // ran it reloaded CR3 on the next switch, which flushes all non-global
@@ -3046,8 +3660,24 @@ pub fn destroy_vspace(
         core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
         core::arch::asm!("mov cr3, {}", in(reg) cr3, options(nostack));
     }
+=======
+        // No CPU holds this root in CR3 and every TCB that referenced it is
+        // quiescent. Any CPU that previously ran it reloaded CR3 on its next
+        // switch (flushing non-global translations), so reclaim is safe.
+        unsafe {
+            let cr3: u64;
+            core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
+            core::arch::asm!("mov cr3, {}", in(reg) cr3, options(nostack));
+        }
+>>>>>>> origin/solo-integration
 
-    Ok(report)
+        Ok(report)
+    })();
+
+    if result.is_err() {
+        clear_vspace_destroying(root);
+    }
+    result
 }
 
 /// F-MEM-REV-1-1: a created VSpace's incarnation token. The PMM re-issues

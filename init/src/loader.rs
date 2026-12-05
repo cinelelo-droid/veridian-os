@@ -1,6 +1,7 @@
 use crate::runtime::*;
 use core::mem::size_of;
 use core::sync::atomic::{AtomicUsize, Ordering};
+<<<<<<< HEAD
 use veridian_shared::ddenv::*;
 use veridian_shared::inventory::*;
 use veridian_shared::slot_layout::SlotSpan;
@@ -29,6 +30,8 @@ mod claim_span;
 // C-pm: `spawn_pool` moved to `pm/src/spawn_pool.rs` with the door
 // (the band constants are pm-root territory now — see
 // docs/tracku/PM-DOMAIN.md).
+=======
+>>>>>>> origin/solo-integration
 
 #[repr(C, packed)]
 struct Elf64_Ehdr {
@@ -75,6 +78,7 @@ const FRAME_ALLOC_START: u64 = 500;
 /// frame-band base is the bound that bites first.
 const AGENT_MAX_IDX: u64 = 3;
 const AGENT_MEM_GRANT_SLOT: u64 = 490;
+<<<<<<< HEAD
 /// G4 (R-AI-4): per-spec grant stores — the CNodes that hold a domain
 /// grant's frame caps for the domain's lifetime. The child gets mapped
 /// memory, never caps; the caps live here because a revoked frame's
@@ -165,6 +169,13 @@ static LLM_BANDS_POPULATED: AtomicUsize = AtomicUsize::new(0);
 /// source's first failure still reaches the kernel log exactly once, and
 /// dead sources are never retried.
 static AGENT_MEM_NEXT_SRC: AtomicUsize = AtomicUsize::new(0);
+=======
+const AGENT_MEM_SOURCE_PAGES: usize = 1024;
+const AGENT_MEM_TOTAL_PAGES: usize =
+    AGENT_MEM_SOURCE_PAGES * veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len();
+static AGENT_MEM_ALLOCATED_PAGES: AtomicUsize = AtomicUsize::new(0);
+static AGENT_MEM_NEXT_SOURCE: AtomicUsize = AtomicUsize::new(0);
+>>>>>>> origin/solo-integration
 /// Dedicated resource slots for the virtio-blk driver agent.
 ///
 /// The init root CNode has 2^12 slots, so the driver cannot reuse the
@@ -565,6 +576,7 @@ fn grant_mint_huge(frame_slot: u64) -> bool {
 /// with it and unmaps every page that landed — and refuses the spawn.
 fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u64) -> bool {
     const SCRATCH: u64 = 0x7000_0000_0000;
+<<<<<<< HEAD
     /// The hugepage zero scratch — a disjoint 2 MiB-aligned vaddr whose
     /// PDE flips absent↔huge-leaf. SCRATCH itself can never host a huge
     /// leaf: its first 4 KiB map permanently installs a PT under that
@@ -639,7 +651,25 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
                 cnode_revoke(store_slot);
                 return false;
             }
+=======
+    let pages = (size / 4096) as usize;
+    let allocated = AGENT_MEM_ALLOCATED_PAGES.load(Ordering::Relaxed);
+    if pages > AGENT_MEM_TOTAL_PAGES.saturating_sub(allocated) {
+        print("[loader] agent-memory untypeds exhausted\n");
+        return false;
+    }
+    for p in 0..pages {
+        let page_vaddr = base + (p as u64) * 4096;
+        if !crate::grant_sources::try_retype_from_sources(
+            &veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS,
+            &AGENT_MEM_NEXT_SOURCE,
+            |source| crate::runtime::retype_frame_4k_from_into(source, frame_slot) != u64::MAX,
+        ) {
+            print("[loader] failed to retype agent-memory frame\n");
+            return false;
+>>>>>>> origin/solo-integration
         }
+        AGENT_MEM_ALLOCATED_PAGES.fetch_add(1, Ordering::Relaxed);
         if frame_map(
             frame_slot,
             scratch,

@@ -397,7 +397,22 @@ zero ABI rows (P39-R5).
 
 ## Known-open gaps (do not claim closed)
 
+<<<<<<< HEAD
 - **C2 priority inheritance enablement:** the ratified-amended implementation LANDED under `pi-inheritance` + `pi-inheritance-order` (phase 11, verified boundaries above) — but **neither gate is enabled in the default profile**; enablement is its own ratified step and remains with the architect. The default binary is unchanged (identity evidence in 11.1/11.3).
+=======
+- **C2 priority inheritance:** design-only, not ratified or implemented.
+- **AUD-055 context-switch window — CLOSED (bounded):** the outgoing TCB now
+  stays `SwitchingOut` with `active_on_cpu` set until the incoming context
+  publishes a `(index, generation, epoch)` completion; delete, claim, wake,
+  migration and reply paths reject a switching-out or stale occupant. The
+  deterministic pre-fix failure and the fixed host policy are recorded in
+  `R0_1F_THREAD_LIFETIME_CONTRACT.md` and
+  `kernel/logs/solo-integration/aud055-repro-pre-fix.cmd.txt`. Remaining
+  dependency: live `-smp 4` KVM/hardware evidence for the assembly handoff;
+  TCG BSP-only is not a multicore proof.
+- **AUD-050 zero-permission DMA authorization:** `DmaDomainAuthority::authorize` accepts `DmaPermissions{false,false}`. D1 passes real R|W permissions (3), but the authorization surface is still under-audited.
+- **AUD-047 AMD multi-unit IOTLB flush:** `flush_domain` returns after the first AMD unit; irrelevant to D1 but not fixed.
+>>>>>>> origin/solo-integration
 - **I.3B multi-AP runtime:** E1 re-review on the R2 baseline returned `HOLD`; multi-AP KVM evidence is host-gated.
 - **Registry server reply-failure fragility (10.1 finding):** FIXED 2026-09-07 (PLAN-PHASE11 11.4) — the hardened loop logs a failed REPLY_RECV and re-arms its receive (D3b provider-thread discipline); boot-verified against a real mid-call client death (`[REG] reply-failure tolerated: PASS`). Moved to the Phase 11 verified boundaries table.
 - **D1/D2/D3 storage-profile boot runtime:** sandbox QEMU 8.2.2 cannot emulate the profile's VT-d level-4 context programming (machine reset after broker grant; control-proven pre-existing by stash in 9.4); the runtime markers — `[D2] write+readback: PASS`, `[D3] multisector stream: PASS bytes=768 ops=1`, `[D3] vfs server: mount ok`, `[D3] client read via server: PASS bytes=768` — run owner-side (WSL2 QEMU); the commands are recorded in the respective sidecars (c1-d2-write-path, c2-d3a-multisector-streaming, c3-d3b-vfs-server).

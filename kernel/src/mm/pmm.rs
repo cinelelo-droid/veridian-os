@@ -284,7 +284,11 @@ impl BuddyAllocator {
     }
 
     /// Initialize free lists, excluding all caller-provided physical ranges.
+<<<<<<< HEAD
     /// The caller must include the actual kernel window from BootInfo.
+=======
+    /// The caller must include the actual, possibly relocated kernel window.
+>>>>>>> origin/solo-integration
     ///
     /// Phase 2 fix (S7 root-cause): UEFI may report the boot-stack pages as
     /// Usable (observed: stack 0xc1e5000-0xc225000 vs Usable region ending
@@ -335,6 +339,7 @@ impl BuddyAllocator {
         let (reservations, res_count) =
             Self::collect_reservations(regions, extra_reserved);
 
+<<<<<<< HEAD
         // F-BOOT-1-6: reject overlapping Usable regions — a map that
         // lists the same frames twice would double-issue them.
         {
@@ -409,6 +414,32 @@ impl BuddyAllocator {
     ) -> ([(u64, u64); RESERVATION_CAP], usize) {
         let mut reservations: [(u64, u64); RESERVATION_CAP] = [(0, 0); RESERVATION_CAP];
         let mut res_count = 0usize;
+=======
+        // G2: collect, de-no-op, and SORT every reservation (kernel image,
+        // caller ranges, all non-Usable map labels). The previous chained
+        // iterator clipped in arbitrary order: a later reservation starting
+        // inside an already-EMITTED segment was silently skipped, so the
+        // excluded union depended on input order. Sorted clipping is
+        // order-independent.
+        const RESERVATION_CAP: usize = 512;
+        let mut reservations: [(u64, u64); RESERVATION_CAP] = [(0, 0); RESERVATION_CAP];
+        let mut res_count = 0usize;
+        fn push_reservation(
+            buf: &mut [(u64, u64); RESERVATION_CAP],
+            count: &mut usize,
+            raw: (u64, u64),
+        ) {
+            if raw.0 >= raw.1 {
+                return; // empty or inverted range: no-op
+            }
+            assert!(
+                *count < buf.len(),
+                "PMM reservation overflow (memory map is capped at 256 entries)"
+            );
+            buf[*count] = raw;
+            *count += 1;
+        }
+>>>>>>> origin/solo-integration
         for raw in extra_reserved.iter().copied() {
             push_reservation(&mut reservations, &mut res_count, raw);
         }
@@ -1416,10 +1447,39 @@ impl BuddyAllocator {
         self.free_frames
     }
 
+<<<<<<< HEAD
     /// F-MEM-REV-1-3: frees parked because degraded detector coverage
     /// could not check them — the count IS the leak bound.
     pub fn parked_frees(&self) -> usize {
         self.parked_frees
+=======
+    /// Whether `addr` is currently inside a free buddy block. Teardown uses
+    /// this to avoid a second free when an untyped range and a VSpace leaf
+    /// cover the same physical frame.
+    pub fn is_free_frame(&self, addr: PhysAddr) -> bool {
+        if !self.initialized {
+            return false;
+        }
+        let target = addr.as_u64();
+        let mut scanned = 0usize;
+        for color in 0..self.num_colors {
+            for order in 0..MAX_ORDER {
+                let mut current = self.free_lists[color][order];
+                while current != 0 && scanned < self.total_frames {
+                    scanned += 1;
+                    let size = Self::block_size(order);
+                    if target >= current && target < current.saturating_add(size) {
+                        return true;
+                    }
+                    unsafe {
+                        let block = Self::phys_to_ptr::<FreeBlock>(current);
+                        current = (*block).next;
+                    }
+                }
+            }
+        }
+        false
+>>>>>>> origin/solo-integration
     }
 
     /// Returns the total managed memory in bytes.

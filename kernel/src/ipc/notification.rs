@@ -4,8 +4,12 @@
 //!
 //! Uses zero-dynamic-allocation intrusive list queue.
 
+<<<<<<< HEAD
 use crate::cap::capability::ObjectHandle;
 use crate::ipc::endpoint::PoppedPeer;
+=======
+use crate::sched::lifetime::TcbIdentity;
+>>>>>>> origin/solo-integration
 use crate::sched::scheduler::{MAX_THREADS, THREADS};
 use crate::sched::tcb::{BlockedOn, ThreadState};
 
@@ -208,6 +212,7 @@ impl Notification {
     }
 
     fn push_wait(&mut self, thread_idx: usize) {
+<<<<<<< HEAD
         // T2 (endpoint parity): a dying thread must never be re-enqueued.
         // Clear its intrusive links and return, treating it as absent.
         {
@@ -257,6 +262,16 @@ impl Notification {
             self.last_bound_from_head()
         };
         if let Some(tail_idx) = anchor {
+=======
+        if let Some(ref entry) = *THREADS[thread_idx].lock() {
+            if entry.tcb.dying {
+                return;
+            }
+        } else {
+            return;
+        }
+        if let Some(tail_idx) = self.tail {
+>>>>>>> origin/solo-integration
             if let Some(ref mut entry) = *THREADS[tail_idx].lock() {
                 entry.tcb.next_blocked = Some(thread_idx);
             }
@@ -275,6 +290,7 @@ impl Notification {
         }
     }
 
+<<<<<<< HEAD
     /// F-20-6: pub so the destroy path can drain queued waiters.
     /// F-EXP-REV-2: returns the waiter's generation captured under the
     /// same hold that unlinked it — the destroy wake is generation-exact
@@ -377,6 +393,40 @@ impl Notification {
                 continue;
             }
             return Some(PoppedPeer { idx, generation });
+=======
+    fn pop_wait(&mut self) -> Option<TcbIdentity> {
+        loop {
+            let idx = self.head?;
+
+            let (next, dying, generation) = match THREADS[idx].lock().as_ref() {
+                Some(entry) => (entry.tcb.next_blocked, entry.tcb.dying, entry.tcb.generation),
+                None => {
+                    self.head = None;
+                    self.tail = None;
+                    return None;
+                }
+            };
+
+            if let Some(next_idx) = next {
+                if let Some(ref mut entry) = *THREADS[next_idx].lock() {
+                    entry.tcb.prev_blocked = None;
+                }
+                self.head = Some(next_idx);
+            } else {
+                self.head = None;
+                self.tail = None;
+            }
+
+            if let Some(ref mut entry) = *THREADS[idx].lock() {
+                entry.tcb.prev_blocked = None;
+                entry.tcb.next_blocked = None;
+            }
+
+            if dying {
+                continue;
+            }
+            return Some(TcbIdentity::new(idx, generation));
+>>>>>>> origin/solo-integration
         }
     }
 
@@ -458,8 +508,8 @@ impl Notification {
         true
     }
 
-    /// Set bits in the notification word and return the first waiting thread (if any).
-    pub fn signal(&mut self, bits: u64) -> Option<usize> {
+    /// Set bits in the notification word and return the first waiting thread.
+    pub fn signal(&mut self, bits: u64) -> Option<TcbIdentity> {
         self.word |= bits;
         if self.word != 0 {
             self.pop_wait().map(|peer| peer.idx)

@@ -8,10 +8,14 @@
 //! - [`sc`] — Scheduling Context (budget/period)
 //! - [`scheduler`] — Priority-based preemptive scheduler
 
+<<<<<<< HEAD
 #[cfg(feature = "pi-inheritance")]
 pub mod pi;
 #[cfg(all(feature = "pi-inheritance", feature = "bringup-self-tests"))]
 mod pi_selftest;
+=======
+pub mod lifetime;
+>>>>>>> origin/solo-integration
 pub mod placement;
 pub mod sc;
 pub mod scheduler;

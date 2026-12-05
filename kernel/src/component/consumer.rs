@@ -779,6 +779,7 @@ mod spawn {
         // by the manifest alone.
         let vspace_handle =
             crate::mm::vmm::create_new_vspace(None).ok_or(ManifestError::InternalInvariant)?;
+<<<<<<< HEAD
         let vspace = vspace_handle.root;
         let root_cap = match crate::cap::space::create_minimal_root_cspace() {
             Ok(cap) => cap,
@@ -810,6 +811,12 @@ mod spawn {
                 // No record was armed — the root stays untracked and the
                 // phys-only destroy posture applies.
                 unwind_spawn(vspace, 0, Some(root_cap.object_handle()), &[]);
+=======
+        let root_cap = match crate::cap::space::create_minimal_root_cspace() {
+            Ok(cap) => cap,
+            Err(_) => {
+                let _ = crate::mm::vmm::destroy_vspace(vspace);
+>>>>>>> origin/solo-integration
                 return Err(ManifestError::InternalInvariant);
             }
         };
@@ -822,6 +829,7 @@ mod spawn {
         // mapping loop self-deadlocks the spin mutex on this CPU.
         let stack_start = STACK_TOP - STACK_PAGES * 4096;
         let mut stack_frames = [crate::mm::address::PhysAddr::ZERO; STACK_PAGES as usize];
+<<<<<<< HEAD
         let mut frames_allocated = 0usize;
         {
             let mut pmm = crate::mm::pmm::PMM.lock();
@@ -833,6 +841,23 @@ mod spawn {
                     }
                     None => break,
                 }
+=======
+        let mut allocated_frames = 0usize;
+        {
+            let mut pmm = crate::mm::pmm::PMM.lock();
+            for p in 0..STACK_PAGES as usize {
+                let Some(frame) = pmm.allocate(0) else {
+                    for frame in stack_frames[..allocated_frames].iter() {
+                        pmm.free(*frame, 0);
+                    }
+                    drop(pmm);
+                    let _ = crate::cap::space::destroy_cspace(root_cap.object_ref);
+                    let _ = crate::mm::vmm::destroy_vspace(vspace);
+                    return Err(ManifestError::InternalInvariant);
+                };
+                stack_frames[p] = frame;
+                allocated_frames += 1;
+>>>>>>> origin/solo-integration
             }
         }
         if frames_allocated < STACK_PAGES as usize {
@@ -856,6 +881,7 @@ mod spawn {
                     | crate::mm::vmm::PageFlags::USER
                     | crate::mm::vmm::PageFlags::WRITABLE
                     | crate::mm::vmm::PageFlags::NO_EXECUTE;
+<<<<<<< HEAD
                 // Every map_page Err path leaves no PTE for this VA —
                 // the frame stays unmapped and is freed directly below.
                 if vmm.map_page(va, stack_frames[p], flags).is_err() {
@@ -863,6 +889,18 @@ mod spawn {
                     break;
                 }
                 frames_mapped += 1;
+=======
+                if vmm.map_page(va, stack_frames[p], flags).is_err() {
+                    // Mapped frames and tables are reclaimed by the VSpace
+                    // destroy; frames not yet mapped are freed explicitly.
+                    for frame in stack_frames[p..].iter() {
+                        crate::mm::pmm::PMM.lock().free(*frame, 0);
+                    }
+                    let _ = crate::cap::space::destroy_cspace(root_cap.object_ref);
+                    let _ = crate::mm::vmm::destroy_vspace(vspace);
+                    return Err(ManifestError::InternalInvariant);
+                }
+>>>>>>> origin/solo-integration
             }
         }
         if map_failed {
@@ -880,19 +918,31 @@ mod spawn {
         // 4e: load the ELF into the component VSpace. The slice was
         // hash-verified against the pin, so a load failure means the pin
         // table authorized a broken binary — an operator error.
+<<<<<<< HEAD
         // No initramfs window on the consumer path (F-LO-1-3: 0 = none).
         let entry = match crate::loader::elf::load_elf(elf, vspace, None, 0) {
             Some(entry) => entry,
             None => {
                 unwind_spawn(vspace, vspace_generation, Some(root_cap.object_handle()), &[]);
+=======
+        let entry = match crate::loader::elf::load_elf(elf, vspace, None) {
+            Some(entry) => entry,
+            None => {
+                let _ = crate::cap::space::destroy_cspace(root_cap.object_ref);
+                let _ = crate::mm::vmm::destroy_vspace(vspace);
+>>>>>>> origin/solo-integration
                 return Err(ManifestError::InternalInvariant);
             }
         };
 
+<<<<<<< HEAD
         // 4g: scheduler thread. Thread-table exhaustion (alloc_slot's
         // 4..MAX_THREADS scan) maps onto the same internal-invariant
         // failure as the other spawn legs; every frame dies with the
         // page tables in the destroy walk.
+=======
+        // 4g: scheduler thread.
+>>>>>>> origin/solo-integration
         let thread_idx = match crate::sched::scheduler::create_user_thread(
             name,
             128,
@@ -907,9 +957,16 @@ mod spawn {
             0,
             root_cap.clone(),
         ) {
+<<<<<<< HEAD
             Some(idx) => idx,
             None => {
                 unwind_spawn(vspace, vspace_generation, Some(root_cap.object_handle()), &[]);
+=======
+            Ok(idx) => idx,
+            Err(_) => {
+                let _ = crate::cap::space::destroy_cspace(root_cap.object_ref);
+                let _ = crate::mm::vmm::destroy_vspace(vspace);
+>>>>>>> origin/solo-integration
                 return Err(ManifestError::InternalInvariant);
             }
         };
@@ -1209,6 +1266,7 @@ pub fn consume_collection_and_spawn(
         let (_, elf, entry) = resolved[idx].clone();
         match spawn::spawn_component(elf, &entry) {
             Ok(booted) => {
+<<<<<<< HEAD
                 // comp-r1-corr (F-COMP-REV-1-3): a push failure is no
                 // longer a bare early-return — the just-spawned
                 // component unwinds through the same teardown as the
@@ -1221,17 +1279,44 @@ pub fn consume_collection_and_spawn(
                 if let Err(booted) = set.components.push(booted) {
                     teardown_booted_component(&booted);
                     rollback_spawned(&set);
+=======
+                if set.components.push(booted).is_err() {
+                    rollback_booted(&booted);
+                    for prior in set.components.iter() {
+                        rollback_booted(prior);
+                    }
+>>>>>>> origin/solo-integration
                     return Err(ManifestError::ArrayOverflow);
                 }
             }
             Err(err) => {
+<<<<<<< HEAD
                 rollback_spawned(&set);
+=======
+                for booted in set.components.iter() {
+                    rollback_booted(booted);
+                }
+>>>>>>> origin/solo-integration
                 return Err(err);
             }
         }
     }
 
     Ok(set)
+}
+
+/// Roll back one spawned component in the A3 order: TCB, CSpace, VSpace.
+#[cfg(all(target_os = "none", feature = "component-manifest"))]
+fn rollback_booted(booted: &BootedComponent) {
+    let identity = crate::sched::scheduler::with_tcb_mut(booted.thread_idx, |tcb| {
+        crate::sched::lifetime::TcbIdentity::new(booted.thread_idx, tcb.generation)
+    });
+    if let Some(identity) = identity {
+        let _ = crate::sched::scheduler::delete_thread_identified(identity);
+    }
+    let _ = crate::cap::space::destroy_cspace(booted.cspace_root);
+    let _ =
+        crate::mm::vmm::destroy_vspace(crate::mm::address::PhysAddr::new(booted.vspace_root));
 }
 
 /// Format the rejection reason for BSP-only halt diagnostics.

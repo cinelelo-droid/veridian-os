@@ -94,6 +94,7 @@ pub fn init(boot_info: &'static BootInfo) {
         let mut pmm = pmm::PMM.lock();
         let stack_top = boot_info.kernel_stack_top;
         let stack_size = boot_info.kernel_stack_size;
+<<<<<<< HEAD
         // S7: the live boot stack must never be importable as free frames.
         // Primary: the bootloader hands down its exact [top-size, top).
         // Fail-closed fallback (handoff absent/zero): probe %rsp — this
@@ -132,6 +133,34 @@ pub fn init(boot_info: &'static BootInfo) {
             )
         };
         reserved[rc] = (stack_base, stack_end);
+=======
+        let mut reserved: [(u64, u64); 32] = [(0, 0); 32];
+        let mut rc = 0usize;
+        let window = veridian_shared::kernel_window::KernelWindow::for_image(boot_info.kernel_size)
+            .expect("invalid kernel image size");
+        let kernel_range = window
+            .range_at(boot_info.kernel_phys_start)
+            .expect("invalid kernel physical window");
+        unsafe extern "C" {
+            static __kernel_end: u8;
+        }
+        let linked_size = (core::ptr::addr_of!(__kernel_end) as u64)
+            .checked_sub(boot_info.kernel_virt_start)
+            .expect("invalid kernel virtual base");
+        assert!(
+            linked_size <= window.byte_len(),
+            "kernel exceeds claimed boot window"
+        );
+        reserved[rc] = kernel_range;
+        rc += 1;
+        crate::serial_println!(
+            "[PMM init] kernel window: {:#x}..{:#x}",
+            kernel_range.0,
+            kernel_range.1
+        );
+        let stack_base = stack_top.saturating_sub(stack_size);
+        reserved[rc] = (stack_base, stack_top);
+>>>>>>> origin/solo-integration
         rc += 1;
         if let (Some(s), Some(sz)) = (boot_info.initrd_start, boot_info.initrd_size) {
             // R-INIT-REV-1-1: same crafted-BootInfo class as the region-end
