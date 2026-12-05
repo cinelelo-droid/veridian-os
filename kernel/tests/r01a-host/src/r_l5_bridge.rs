@@ -42,9 +42,11 @@
 mod tests {
     use crate::ldd_app_contract as lda;
     use crate::source_pins::{anchor_path, read_anchor};
-    use crate::vmm_vb1::codec::{Emit, Outcome};
+    use crate::vmm_vb1::codec::{Emit, Event, Outcome};
+    use crate::vmm_vb1::connector::{Connector, CState};
     use crate::vmm_vb1::contract as vb;
-    use crate::vmm_vb1::session::Session;
+    use crate::vmm_vb1::pipe::Wire;
+    use crate::vmm_vb1::session::{Accepter, AState, Session};
 
     // ── Anchors ─────────────────────────────────────────────────────
 
@@ -91,6 +93,61 @@ mod tests {
     /// The op an outcome emitted, or `None`.
     fn emit_op(out: &Outcome) -> Option<u16> {
         out.emit.as_ref().map(|e| e.op)
+    }
+
+    const VB1_WIRE: usize = 8192;
+
+    fn drain_session_events(s: &mut Session) -> Vec<Event> {
+        let mut v = Vec::new();
+        while let Some(e) = s.poll_event() {
+            v.push(e);
+        }
+        v
+    }
+
+    fn drain_connector_events(c: &mut Connector) -> Vec<Event> {
+        let mut v = Vec::new();
+        while let Some(e) = c.poll_event() {
+            v.push(e);
+        }
+        v
+    }
+
+    /// Drive connector + accepter to OPEN over the in-process pipe.
+    fn vb1_open(w: &mut Wire<VB1_WIRE>, a: &mut Session, c: &mut Connector) {
+        c.connect(vb::VB_VERSION_MIN, vb::VB_VERSION_MAX, 0)
+            .expect("HELLO emits")
+            .write_to(&mut w.c_out);
+        w.pump(a, c);
+        assert_eq!(a.state(), AState::Open);
+        assert_eq!(c.state(), CState::Open);
+    }
+
+    /// Export `name` from the connector, attach from the accepter; return fh.
+    fn vb1_attach_blk(
+        w: &mut Wire<VB1_WIRE>,
+        a: &mut Session,
+        c: &mut Connector,
+        name: &[u8],
+    ) -> u32 {
+        c.send_export(vb::VB_FUNC_CLASS_BLK, name)
+            .expect("EXPORT emits")
+            .write_to(&mut w.c_out);
+        w.pump(a, c);
+        let export_id = c.export_acked(name).expect("EXPORT_ACK learned");
+        a.send_attach(export_id)
+            .expect("ATTACH emits")
+            .write_to(&mut w.a_out);
+        w.pump(a, c);
+        let fh = drain_session_events(a)
+            .into_iter()
+            .find_map(|e| match e {
+                Event::Attached { fh, export_id: eid } if eid == export_id => Some(fh),
+                _ => None,
+            })
+            .expect("ATTACH_ACK surfaced Attached");
+        assert!(a.fh_live(fh) && c.fh_live(fh));
+        fh
     }
 
     /// Small deterministic LCG — no external crate, no `rand`.
@@ -785,5 +842,96 @@ mod tests {
         // 6. retire
         table.retire(job).expect("retires");
         assert_eq!(table.outcome(job), Err(lda::LDA_ST_JOB_UNKNOWN));
+    }
+
+    /// The native VB1 accepter (A): open the session, ride one
+    /// `FUNC_REQ`/`FUNC_RESP` pair whose args are a real `LDA_OP_EXEC`
+    /// payload, then detach and close — the wire shape the PROC family
+    /// will use once v2 is ratified, exercised today on the unchanged
+    /// v1 BLK handle so byte fidelity is host-provable without serving
+    /// the class.
+    #[test]
+    fn native_endpoint_one_shot_lifecycle() {
+        let acc = Accepter::new();
+        let mut a = acc.accept();
+        let mut c = Connector::new();
+        let mut w: Wire<VB1_WIRE> = Wire::new();
+        vb1_open(&mut w, &mut a, &mut c);
+        let fh = vb1_attach_blk(&mut w, &mut a, &mut c, b"lda-bridge");
+
+        let mut exec_args = [0u8; lda::LDA_REQ_MAX];
+        let nargs = lda::encode_exec_req(b"/bin/true", &[&b"--probe"[..]], &mut exec_args)
+            .expect("EXEC payload encodes");
+        c.set_defer_func(true);
+        a.send_func_req(fh, lda::LDA_OP_EXEC, &exec_args[..nargs])
+            .expect("FUNC_REQ emits")
+            .write_to(&mut w.a_out);
+        w.pump(&mut a, &mut c);
+        let parked = drain_connector_events(&mut c)
+            .into_iter()
+            .find_map(|e| match e {
+                Event::FuncReq {
+                    fh: got,
+                    func_op,
+                    tag,
+                } if got == fh && func_op == lda::LDA_OP_EXEC => Some(tag),
+                _ => None,
+            })
+            .expect("connector parked the EXEC request");
+        let job_id = 3u32;
+        let ack = lda::encode_exec_resp(lda::LDA_ST_OK, job_id);
+        c.answer_func(parked, lda::LDA_ST_OK, &ack)
+            .expect("EXEC_ACK emits")
+            .write_to(&mut w.c_out);
+        w.pump(&mut a, &mut c);
+        let resp = drain_session_events(&mut a)
+            .into_iter()
+            .find_map(|e| match e {
+                Event::FuncResp {
+                    fh: got,
+                    status,
+                    body_len,
+                } if got == fh && status == lda::LDA_ST_OK => {
+                    Some((body_len, got))
+                }
+                _ => None,
+            })
+            .expect("accepter consumed FUNC_RESP");
+        assert_eq!(resp.0, ack.len());
+        assert_eq!(
+            lda::decode_exec_resp(&ack).expect("codec"),
+            job_id,
+            "the guest's job id must round-trip through the envelope"
+        );
+
+        a.send_detach(fh).expect("DETACH emits").write_to(&mut w.a_out);
+        w.pump(&mut a, &mut c);
+        assert!(!a.fh_live(fh) && !c.fh_live(fh));
+
+        a.send_bye(vb::VB_BYE_SHUTDOWN)
+            .expect("BYE emits")
+            .write_to(&mut w.a_out);
+        let rep = w.pump(&mut a, &mut c);
+        assert!(rep.closed);
+        assert_eq!(a.state(), AState::Closed);
+        assert_eq!(c.state(), CState::Closed);
+    }
+
+    /// A function handle that was never minted is a typed refusal at the
+    /// local API surface — the request is not placed on the wire.
+    #[test]
+    fn func_req_without_handle_is_refused() {
+        let acc = Accepter::new();
+        let mut a = acc.accept();
+        let mut c = Connector::new();
+        let mut w: Wire<VB1_WIRE> = Wire::new();
+        vb1_open(&mut w, &mut a, &mut c);
+
+        assert_eq!(
+            a.send_func_req(9, lda::LDA_OP_EXEC, &[]).map(|_| ()),
+            Err(vb::VB_ERR_FUNCTION_UNKNOWN),
+            "missing capability must refuse before emission"
+        );
+        assert_eq!(a.state(), AState::Open, "refusal does not tear the session");
     }
 }
