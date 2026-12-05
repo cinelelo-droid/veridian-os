@@ -9071,6 +9071,7 @@ pub mod p37_rev;
 // ADR-0005-pool provisioning) and the assistant's paged vfs staging
 // leg into it — source pins plus the budget lattice.
 pub mod g4_staging;
+pub mod s05_l3_agent_mem;
 
 // ─── Track G5 (ai/g5-realmodel): the real GGUF instruct model
 // (tinyllamas-stories-260k, F32, 291264 params) staged via the vfs→

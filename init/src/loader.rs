@@ -25,6 +25,7 @@ use veridian_shared::syscall_abi::{
 /// its own module so the host harness mounts it by `#[path]` (the
 /// `kernel/src/loader/inventory_fill.rs` precedent).
 mod claim_span;
+mod agent_mem_pool;
 
 // C-pm: `spawn_pool` moved to `pm/src/spawn_pool.rs` with the door
 // (the band constants are pm-root territory now — see
@@ -165,6 +166,14 @@ static LLM_BANDS_POPULATED: AtomicUsize = AtomicUsize::new(0);
 /// source's first failure still reaches the kernel log exactly once, and
 /// dead sources are never retried.
 static AGENT_MEM_NEXT_SRC: AtomicUsize = AtomicUsize::new(0);
+/// Lazily probed count of populated `AGENT_MEM_UNTYPED_SLOTS` prefixes —
+/// the kernel's probe-and-stop carve may land below the ABI slot count
+/// on small hosts (`[CAP] agent-mem pool carve stopped: n/72`).
+const AGENT_MEM_CARVED_UNKNOWN: usize = usize::MAX;
+static AGENT_MEM_CARVED_SLOTS: AtomicUsize = AtomicUsize::new(AGENT_MEM_CARVED_UNKNOWN);
+/// Ephemeral destination for the carve census — slot 497 sits between
+/// the pt band (494..496) and `GRANT_STORE_CNODE_SLOTS[0]` (498).
+const AGENT_MEM_PROBE_SLOT: u64 = 497;
 /// Dedicated resource slots for the virtio-blk driver agent.
 ///
 /// The init root CNode has 2^12 slots, so the driver cannot reuse the
@@ -523,9 +532,38 @@ fn virtio_unwind(cnode_slot: u64, tcb_slot: u64, frame_hi: u64, tcb_bound: bool)
 /// source that cannot serve the huge shape can still serve the 4 KiB
 /// one (retype aligns the watermark to the object size, so a huge mint
 /// is refused on capacity, never consumed).
+/// Census the carved agent-memory pool once — a harmless copy into
+/// [`AGENT_MEM_PROBE_SLOT`] per slot, revoked immediately. Uncarved
+/// tail slots (invalid cptr) stop the prefix count.
+fn agent_mem_carved_slots() -> usize {
+    let cached = AGENT_MEM_CARVED_SLOTS.load(Ordering::Relaxed);
+    if cached != AGENT_MEM_CARVED_UNKNOWN {
+        return cached;
+    }
+    let mut carved = 0usize;
+    for &slot in veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.iter() {
+        if cnode_copy(slot, 0, AGENT_MEM_PROBE_SLOT) == u64::MAX {
+            break;
+        }
+        let _ = cnode_revoke(AGENT_MEM_PROBE_SLOT);
+        carved += 1;
+    }
+    AGENT_MEM_CARVED_SLOTS.store(carved, Ordering::Relaxed);
+    carved
+}
+
+fn agent_mem_carved_bytes() -> u64 {
+    agent_mem_carved_slots() as u64 * veridian_shared::syscall_abi::AGENT_MEM_SLOT_BYTES
+}
+
+fn agent_mem_pool_src_limit() -> usize {
+    agent_mem_carved_slots()
+}
+
 fn grant_mint_huge(frame_slot: u64) -> bool {
     let mut src_idx = AGENT_MEM_NEXT_SRC.load(Ordering::Relaxed);
-    while src_idx < veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len() {
+    let src_limit = agent_mem_pool_src_limit();
+    while src_idx < src_limit {
         if crate::runtime::retype_frame_2m_from_into(
             veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[src_idx],
             frame_slot,
@@ -622,7 +660,8 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
         } else {
             let mut placed = false;
             let mut src_idx = AGENT_MEM_NEXT_SRC.load(Ordering::Relaxed);
-            while src_idx < veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len() {
+            let src_limit = agent_mem_pool_src_limit();
+            while src_idx < src_limit {
                 if crate::runtime::retype_frame_4k_from_into(
                     veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[src_idx],
                     frame_slot,
@@ -635,7 +674,9 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
             }
             AGENT_MEM_NEXT_SRC.store(src_idx, Ordering::Relaxed);
             if !placed {
-                print("[loader] agent-memory untypeds exhausted\n");
+                print("[loader] agent-memory untypeds exhausted (carved_slots=");
+                tcg_print_u64(agent_mem_carved_slots() as u64);
+                print(")\n");
                 cnode_revoke(store_slot);
                 return false;
             }
@@ -742,7 +783,8 @@ fn provision_domain_grant(vspace_phys: u64, base: u64, size: u64) -> bool {
         } else {
             let mut placed = false;
             let mut src_idx = AGENT_MEM_NEXT_SRC.load(Ordering::Relaxed);
-            while src_idx < veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len() {
+            let src_limit = agent_mem_pool_src_limit();
+            while src_idx < src_limit {
                 if crate::runtime::retype_frame_4k_from_into(
                     veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[src_idx],
                     AGENT_MEM_GRANT_SLOT,
@@ -757,6 +799,10 @@ fn provision_domain_grant(vspace_phys: u64, base: u64, size: u64) -> bool {
             if !placed {
                 print("[loader] agent-memory untypeds exhausted at grant page ");
                 tcg_print_u64(p);
+                print(" carved_slots=");
+                tcg_print_u64(agent_mem_carved_slots() as u64);
+                print(" grant_bytes=");
+                tcg_print_u64(size);
                 print("\n");
                 revoke_grant(store_idx + 1);
                 return false;
@@ -2146,6 +2192,13 @@ fn mem_grant_in_band(grant: &DomainMemGrant) -> bool {
         && grant.bytes % 4096 == 0
         && grant.bytes != 0
         && grant.bytes <= AGENT_MEM_POOL_BYTES
+        // The ABI lists 72 × 4 MiB slots; the kernel carve may stop
+        // early on a small host — declarations must fit the carved
+        // prefix, not the table length alone.
+        && agent_mem_pool::grant_bytes_fit_carved_pool(
+            grant.bytes,
+            agent_mem_carved_slots(),
+        )
         // One parked frame cap per page — a declaration beyond the
         // store's radix capacity could never provision.
         && grant.bytes / 4096 <= GRANT_MAX_PAGES
@@ -4270,7 +4323,18 @@ pub fn spawn_driver_domain(
     //    than running a domain on a partial or out-of-band budget.
     if let Some(grant) = &spec.mem_grant {
         if !mem_grant_in_band(grant) {
-            print("[loader] domain memory grant out of band; spawn denied\n");
+            if !agent_mem_pool::grant_bytes_fit_carved_pool(
+                grant.bytes,
+                agent_mem_carved_slots(),
+            ) {
+                print("[loader] domain memory grant bytes=");
+                tcg_print_u64(grant.bytes);
+                print(" exceed carved agent-mem pool bytes=");
+                tcg_print_u64(agent_mem_carved_bytes());
+                print(" (ADR-0005 AGENT_MEM_UNTYPED_SLOTS carve); spawn denied\n");
+            } else {
+                print("[loader] domain memory grant out of band; spawn denied\n");
+            }
             return false;
         }
     }
