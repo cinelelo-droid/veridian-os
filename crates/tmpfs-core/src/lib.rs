@@ -1196,6 +1196,50 @@ mod tests {
         assert_eq!(u64_at(staged(session), 0), 54);
     }
 
+    /// A refused sentinel-length WRITE must not advance the fd cursor or
+    /// alter bytes already stored — overwrite at offset 0 still sees the
+    /// original tail intact.
+    #[test]
+    fn refused_sentinel_write_keeps_cursor_and_stored_bytes() {
+        let _g = exclusive();
+        let session = idx();
+
+        let fd = create(session, TID, "cur52.tmp");
+        assert_eq!(
+            write(session, fd, &[0x41u8; 40]),
+            d3_vfs_val(D3_OP_ACK, 40)
+        );
+        assert_eq!(
+            write(session, fd, &[0x42u8; 12]),
+            d3_vfs_val(D3_OP_ACK, 12)
+        );
+
+        assert_eq!(
+            write(session, fd, b"x"),
+            d3_vfs_err(D3_VFS_ERR_IO)
+        );
+        assert_eq!(marker_text(), "wire-ambiguous-len");
+
+        // Cursor must still sit at 52 — another append byte is still refused.
+        assert_eq!(
+            write(session, fd, b"y"),
+            d3_vfs_err(D3_VFS_ERR_IO)
+        );
+
+        seek_set(session, fd, 0);
+        assert_eq!(
+            write(session, fd, b"Z"),
+            d3_vfs_val(D3_OP_ACK, 1)
+        );
+
+        let mut want = [0u8; 52];
+        want[0] = b'Z';
+        want[1..40].fill(0x41);
+        want[40..52].fill(0x42);
+        seek_set(session, fd, 0);
+        assert_eq!(read_exact(session, fd, 52), want);
+    }
+
     /// A WRITE whose declared length is zero or past one message's five
     /// data words is `malformed` (the dropped-extra-words signature).
     #[test]
