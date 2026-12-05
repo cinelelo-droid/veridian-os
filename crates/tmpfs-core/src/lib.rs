@@ -1116,14 +1116,16 @@ mod tests {
     }
 
     /// A write that would set byte_len to a pull sentinel (`D3_OP_DONE` =
-    /// 53) is refused before the extent changes, so the directory stays
-    /// listable (the blk image enforces this at mount; tmpfs must admit
-    /// at WRITE).
+    /// 53 or `D3_OP_ERR` = 55 — the only sentinels reachable below
+    /// `TMPFS_FILE_CAP`) is refused before the extent changes, so the
+    /// directory stays listable.
     #[test]
     fn write_refuses_a_sentinel_byte_len_and_ls_stays_listable() {
         let _g = exclusive();
         let session = idx();
         assert_eq!(D3_OP_DONE, 53);
+        assert_eq!(D3_OP_ERR, 55);
+
         let fd = create(session, TID, "len52.tmp");
         assert_eq!(
             write(session, fd, &[0x41u8; 40]),
@@ -1158,6 +1160,40 @@ mod tests {
             D3_OP_CHUNK
         );
         assert_eq!(u64_at(staged(session), 0), 52);
+
+        // `D3_OP_ERR` twin: 54 is legal, the 55th byte is not.
+        let fd2 = create(session, TID, "len54.tmp");
+        assert_eq!(
+            write(session, fd2, &[0x43u8; 40]),
+            d3_vfs_val(D3_OP_ACK, 40)
+        );
+        assert_eq!(
+            write(session, fd2, &[0x44u8; 14]),
+            d3_vfs_val(D3_OP_ACK, 14)
+        );
+        let mut stat54 = frame(TID, 5, 0);
+        with_name(&mut stat54, "len54.tmp");
+        assert_eq!(
+            serve_op(session_table(), session, D3_VFS_STAT, &stat54),
+            D3_OP_CHUNK
+        );
+        assert_eq!(u64_at(staged(session), 0), 54);
+
+        assert_eq!(
+            write(session, fd2, b"y"),
+            d3_vfs_err(D3_VFS_ERR_IO)
+        );
+        assert_eq!(marker_text(), "wire-ambiguous-len");
+
+        assert_eq!(
+            serve_op(session_table(), session, D3_VFS_LS, &frame(TID, 1, 0)),
+            D3_OP_CHUNK
+        );
+        assert_eq!(
+            serve_op(session_table(), session, D3_VFS_STAT, &stat54),
+            D3_OP_CHUNK
+        );
+        assert_eq!(u64_at(staged(session), 0), 54);
     }
 
     /// A WRITE whose declared length is zero or past one message's five
