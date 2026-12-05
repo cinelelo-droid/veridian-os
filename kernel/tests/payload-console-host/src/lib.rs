@@ -1,23 +1,15 @@
-//! Source-order pin: the console claims Display before framebuffer retypes.
+//! SEC02-NARROW-1 step 1 pins: init claims Display for the console;
+//! the kernel claim gate stays SystemManager-only.
 
 const PAYLOAD_CONSOLE: &str = "../../../bootcheck/src/payload_console.rs";
+const GAUNTLET: &str = "../../../bootcheck/src/gauntlet.rs";
+const SPACE_RS: &str = "../../../kernel/src/cap/space.rs";
 
-fn read_payload_console() -> String {
+fn read_at(manifest_relative: &str) -> String {
     std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(PAYLOAD_CONSOLE),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(manifest_relative),
     )
-    .expect("bootcheck/src/payload_console.rs")
-}
-
-fn console_server_main_body(src: &str) -> &str {
-    let start = src
-        .find("fn console_server_main() -> !")
-        .expect("console_server_main");
-    let tail = &src[start..];
-    let end = tail
-        .find("\n#[inline(never)]\n#[unsafe(no_mangle)]\n#[unsafe(link_section = \".console_srv.text\")]\nextern \"C\" fn console_server_entry")
-        .expect("console_server_entry follows console_server_main");
-    &tail[..end]
+    .unwrap_or_else(|_| panic!("read {manifest_relative}"))
 }
 
 #[cfg(test)]
@@ -25,47 +17,48 @@ mod tests {
     use super::*;
 
     #[test]
-    fn display_claim_precedes_framebuffer_retype() {
-        let src = read_payload_console();
-        let body = console_server_main_body(&src);
-
+    fn sec02_step1_init_claim_before_console_start() {
+        let space = read_at(SPACE_RS);
         assert!(
-            src.contains("fn console_srv_claim_display_before_retype"),
-            "missing Display claim helper"
+            !space.contains("display_self_claim"),
+            "kernel must not carry a display self-claim exception"
         );
         assert!(
-            src.contains("SYS_DEVICE_CLAIM"),
-            "missing SYS_DEVICE_CLAIM syscall site"
-        );
-        assert!(
-            src.contains("DISPLAY_DEVICE_CLAIM_TARGET"),
-            "missing packed Display target"
+            space.contains("claim caller root lacks the SystemManager profile"),
+            "SystemManager-only device_claim gate string missing"
         );
 
-        let claim_call = body
-            .find("console_srv_claim_display_before_retype()")
-            .expect("claim call in console_server_main");
-        let retype_loop = body
-            .find("SYS_RETYPE")
-            .expect("framebuffer retype loop in console_server_main");
+        let gauntlet = read_at(GAUNTLET);
+        let claim = gauntlet
+            .find("device_claim_target(DEVICE_NS_PLATFORM as u64, 1)")
+            .expect("gauntlet Display device_claim");
+        let claim_target = gauntlet
+            .find("CPTR_CON_CSPACE_ROOT,")
+            .expect("claim into console cspace");
         assert!(
-            claim_call < retype_loop,
-            "Display claim must run before the first SYS_RETYPE (claim @ {claim_call}, retype @ {retype_loop})"
+            gauntlet[claim..claim + 800].contains("CPTR_CON_CSPACE_ROOT"),
+            "Display claim must target the console root CNode"
+        );
+        assert!(
+            gauntlet.contains("framebuffer claim for console failed"),
+            "failed init-side claim must be visible on serial"
+        );
+        let console_start = gauntlet
+            .find("tcb_start(CPTR_CON_TCB)")
+            .expect("console thread start");
+        assert!(
+            claim < console_start && claim_target < console_start,
+            "init must claim Display before the console thread starts"
         );
 
+        let payload = read_at(PAYLOAD_CONSOLE);
         assert!(
-            src.contains("CON_ERR_DISPLAY_CLAIM"),
-            "refused claim must print a hard error line"
+            !payload.contains("SYS_DEVICE_CLAIM"),
+            "console payload must not syscall device_claim without SystemManager"
         );
-        let fail_fn = src
-            .split("fn console_srv_display_claim_failed()")
-            .nth(1)
-            .and_then(|tail| tail.split("fn ").next())
-            .expect("console_srv_display_claim_failed body");
-        assert!(fail_fn.contains("loop {}"), "refused claim must halt");
         assert!(
-            !fail_fn.contains("yield"),
-            "refused claim must not yield-spin"
+            !payload.contains("console_srv_claim_display_before_retype"),
+            "console payload must not run a payload-side claim on the retype path"
         );
     }
 }
