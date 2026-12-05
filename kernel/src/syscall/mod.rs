@@ -23,6 +23,7 @@ use crate::ipc::endpoint::{ReceiveResult, SendResult};
 use crate::ipc::message::MessageRegisters;
 use crate::mm::address::{PhysAddr, VirtAddr, DIRECT_MAP_OFFSET, PAGE_SIZE};
 use crate::mm::vmm::{PageFlags, PageTableManager};
+use crate::sched::lifetime::TcbIdentity;
 use crate::sched::scheduler;
 use crate::sched::tcb::{PendingIpc, ThreadState};
 
@@ -902,6 +903,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 }
                 crate::cap::space::IpcSendOutcome::Delivered {
                     receiver_idx,
+                    receiver_generation,
                     delivered_msg,
                     peer,
                 } => {
@@ -909,8 +911,10 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                         crate::serial_println!("[SYSCALL] SYS_SEND: lost popped peer");
                         return u64::MAX;
                     };
-                    if receiver.idx != receiver_idx {
-                        crate::serial_println!("[SYSCALL] SYS_SEND: popped peer index mismatch");
+                    if receiver.idx != receiver_idx
+                        || receiver.generation != receiver_generation
+                    {
+                        crate::serial_println!("[SYSCALL] SYS_SEND: popped peer identity mismatch");
                         return u64::MAX;
                     }
                     #[cfg(feature = "r01b-runtime-ipc")]
@@ -942,7 +946,16 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                         );
                         return u64::MAX;
                     }
+                    let identity = TcbIdentity::new(receiver.idx, receiver.generation);
+                    let Some(_lease) = scheduler::try_lease_tcb(identity) else {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_SEND: receiver slot {} changed before pin",
+                            receiver.idx
+                        );
+                        return u64::MAX;
+                    };
 
+<<<<<<< HEAD
                     // 28.8 (28-rev F-1/F-4): record the producer class and
                     // identity AT DEPOSIT — a pending producer was running
                     // when it deposited and may re-block or die before the
@@ -1017,6 +1030,62 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                             );
                             return u64::MAX;
                         }
+=======
+                    let (cap_slots, cap_count) =
+                        match try_deposit_received_caps(sender_idx, receiver.idx, &delivered_msg) {
+                            Ok(result) => result,
+                            Err(err) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_SEND: capability transfer rejected: {}",
+                                    err
+                                );
+                                let _ = crate::cap::space::with_endpoint_mut(
+                                    endpoint_cap.object_ref,
+                                    |ep| ep.push_recv(receiver.idx),
+                                );
+                                return u64::MAX;
+                            }
+                        };
+                    #[cfg(feature = "r01b-runtime-ipc")]
+                    r01b3_trace::event(
+                        "TRANSFER_COMMIT",
+                        endpoint_cap.object_ref,
+                        Some(sender_idx),
+                        Some(receiver.idx),
+                    );
+                    #[cfg(feature = "r01b-runtime-ipc")]
+                    r01b3_trace::event(
+                        "PENDING_BEFORE_SET",
+                        endpoint_cap.object_ref,
+                        Some(sender_idx),
+                        Some(receiver.idx),
+                    );
+                    let sender_generation =
+                        scheduler::with_tcb_mut(sender_idx, |tcb| tcb.generation).unwrap_or(0);
+                    let stored = scheduler::with_tcb_mut(receiver.idx, |tcb| {
+                        if tcb.generation != receiver.generation
+                            || tcb.state != ThreadState::BlockedOnReceive
+                            || tcb.dying
+                        {
+                            return false;
+                        }
+                        tcb.set_pending_ipc(PendingIpc {
+                            sender_idx,
+                            sender_generation,
+                            message: delivered_msg,
+                            cap_slots,
+                            cap_count,
+                        });
+                        true
+                    })
+                    .unwrap_or(false);
+                    if !stored {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_SEND: receiver slot {} changed before pending install",
+                            receiver.idx
+                        );
+                        return u64::MAX;
+>>>>>>> origin/solo-integration
                     }
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
@@ -1046,7 +1115,11 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
+<<<<<<< HEAD
                     scheduler::unblock_thread_if_generation(receiver.idx, receiver.generation);
+=======
+                    scheduler::unblock_thread_exact(receiver.idx, receiver.generation);
+>>>>>>> origin/solo-integration
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECEIVER_AFTER_WAKE",
@@ -1114,6 +1187,8 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+            let receiver_generation =
+                scheduler::with_tcb_mut(receiver_idx, |tcb| tcb.generation).unwrap_or(0);
 
             // IPC-FASE1 rule 3: while the receiver is buffered, each
             // queued sender whose caps its declared window cannot hold
@@ -1186,14 +1261,15 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
             match result {
                 ReceiveResult::Received {
                     sender_idx,
+                    sender_generation,
                     message,
                 } => {
                     let Some(sender) = sender else {
                         crate::serial_println!("[SYSCALL] SYS_RECV: lost popped sender");
                         return u64::MAX;
                     };
-                    if sender.idx != sender_idx {
-                        crate::serial_println!("[SYSCALL] SYS_RECV: popped sender index mismatch");
+                    if sender.idx != sender_idx || sender.generation != sender_generation {
+                        crate::serial_println!("[SYSCALL] SYS_RECV: popped sender identity mismatch");
                         return u64::MAX;
                     }
 
@@ -1212,6 +1288,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
 
+<<<<<<< HEAD
                     // NF-C1-1: recheck → deposit → reply-link commit under
                     // ONE combined hold (CAP_SPACE → THREADS[sender]). The
                     // deposit target is the current thread's CSpace — its
@@ -1228,6 +1305,53 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                             });
                             scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
                             return u64::MAX;
+=======
+                    let (cap_slots, cap_count) =
+                        match try_deposit_received_caps(sender_idx, receiver_idx, &message) {
+                            Ok(result) => result,
+                            Err(err) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_RECV: capability transfer rejected: {}",
+                                    err
+                                );
+                                let stored = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                    if tcb.generation != sender_generation || tcb.dying {
+                                        return false;
+                                    }
+                                    tcb.pending_send_error = Some(u64::MAX);
+                                    true
+                                })
+                                .unwrap_or(false);
+                                if stored {
+                                    scheduler::unblock_thread_exact(
+                                        sender_idx,
+                                        sender_generation,
+                                    );
+                                }
+                                #[cfg(feature = "r01b-runtime-ipc")]
+                                r01b3_trace::event(
+                                    "SEND_ERROR_WAKE",
+                                    endpoint_cap.object_ref,
+                                    Some(sender_idx),
+                                    Some(receiver_idx),
+                                );
+                                return u64::MAX;
+                            }
+                        };
+                    let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                        if tcb.generation != sender_generation
+                            || tcb.dying
+                            || tcb.state != ThreadState::BlockedOnSend
+                        {
+                            return false;
+                        }
+                        let f_addr = tcb.syscall_frame;
+                        if f_addr != 0 {
+                            let f = unsafe { &*(f_addr as *const SyscallFrame) };
+                            f.rax == SYS_CALL
+                        } else {
+                            false
+>>>>>>> origin/solo-integration
                         }
                     };
                     // 28.8 (28-rev F-4): capture the sender's tid inside
@@ -1311,6 +1435,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     };
 
                     if is_syscall {
+<<<<<<< HEAD
                         // fix-w25-ipc-threads (F-IT-2): gated debt arm --
                         // a busy slot keeps the newest pairing; the
                         // displaced client resolves post-hold.
@@ -1342,6 +1467,36 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                         scheduler::pi_note_reply_wait(sender_idx, receiver_idx);
                     } else {
                         scheduler::unblock_thread_if_generation(sender_idx, sender.generation);
+=======
+                        let sender_ok = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                            if tcb.generation != sender_generation
+                                || tcb.dying
+                                || tcb.state != ThreadState::BlockedOnSend
+                            {
+                                return false;
+                            }
+                            tcb.state = ThreadState::BlockedOnReceive;
+                            true
+                        })
+                        .unwrap_or(false);
+                        let receiver_ok = sender_ok
+                            && scheduler::with_tcb_mut(receiver_idx, |tcb| {
+                                if tcb.generation != receiver_generation
+                                    || tcb.dying
+                                    || !tcb.state.accepts_wake()
+                                {
+                                    return false;
+                                }
+                                tcb.set_reply_target(sender_idx, sender_generation);
+                                true
+                            })
+                            .unwrap_or(false);
+                        if !receiver_ok {
+                            return u64::MAX;
+                        }
+                    } else {
+                        scheduler::unblock_thread_exact(sender_idx, sender_generation);
+>>>>>>> origin/solo-integration
                     }
 
                     // C3 (PLAN-PHASE7 7.4) copyout-after-commit contract:
@@ -1500,6 +1655,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                         return unsafe { core::ptr::read_volatile(&frame.rax) };
                     };
 
+<<<<<<< HEAD
                     // 28.8 (28-rev F-1): pair iff the pending was deposited
                     // with reply capability — decided by the deposit-time
                     // class, never the producer's live frame.
@@ -1514,6 +1670,69 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     // deposit-time tid — a died+reused slot cannot
                     // substitute its new occupant.
                     let sender_tid = pending.sender_tid;
+=======
+                    let is_syscall = scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
+                        if tcb.generation != pending.sender_generation
+                            || tcb.dying
+                            || tcb.state != ThreadState::BlockedOnSend
+                        {
+                            return false;
+                        }
+                        let f_addr = tcb.syscall_frame;
+                        if f_addr != 0 {
+                            let f = unsafe { &*(f_addr as *const SyscallFrame) };
+                            f.rax == SYS_CALL
+                        } else {
+                            false
+                        }
+                    })
+                    .unwrap_or(false);
+
+                    if is_syscall {
+                        let sender_ok = scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
+                            if tcb.generation != pending.sender_generation
+                                || tcb.dying
+                                || tcb.state != ThreadState::BlockedOnSend
+                            {
+                                return false;
+                            }
+                            tcb.state = ThreadState::BlockedOnReceive;
+                            true
+                        })
+                        .unwrap_or(false);
+                        let resumed_generation =
+                            scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.generation)
+                                .unwrap_or(0);
+                        let reply_ok = sender_ok
+                            && scheduler::with_tcb_mut(resumed_idx, |tcb| {
+                                if tcb.generation != resumed_generation || tcb.dying {
+                                    return false;
+                                }
+                                tcb.set_reply_target(
+                                    pending.sender_idx,
+                                    pending.sender_generation,
+                                );
+                                true
+                            })
+                            .unwrap_or(false);
+                        if !reply_ok {
+                            return u64::MAX;
+                        }
+                    } else {
+                        scheduler::unblock_thread_exact(
+                            pending.sender_idx,
+                            pending.sender_generation,
+                        );
+                    }
+
+                    let Some(sender_tid) = thread_tid(pending.sender_idx) else {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_RECV: sender TCB {} not found",
+                            pending.sender_idx
+                        );
+                        return u64::MAX;
+                    };
+>>>>>>> origin/solo-integration
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "COPYOUT_BEGIN",
@@ -2559,8 +2778,13 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
             };
 
             let priority =
+<<<<<<< HEAD
                 match crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| {
                     if tcb_obj.bound_thread_idx().is_some() {
+=======
+                match crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| {
+                    if tcb_obj.bound_thread().is_some() {
+>>>>>>> origin/solo-integration
                         return Err("TCB object already bound to a thread");
                     }
                     Ok(tcb_obj.priority())
@@ -2590,6 +2814,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
+<<<<<<< HEAD
             let bind_result = crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| {
                 if tcb_obj.bound_thread_idx().is_some() {
                     return Err("TCB object became bound during creation");
@@ -2606,11 +2831,35 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 Some(Ok(())) => {}
                 Some(Err(err)) => {
                     let _ = scheduler::delete_thread(thread_idx, None);
+=======
+            let created_identity = match scheduler::with_tcb_mut(thread_idx, |tcb| {
+                TcbIdentity::new(thread_idx, tcb.generation)
+            }) {
+                Some(identity) => identity,
+                None => return u64::MAX,
+            };
+            let bind_result =
+                crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| {
+                    if tcb_obj.bound_thread().is_some() {
+                        return Err("TCB object became bound during creation");
+                    }
+                    tcb_obj.bind_thread(created_identity);
+                    Ok(())
+                });
+            match bind_result {
+                Some(Ok(())) => {}
+                Some(Err(err)) => {
+                    let _ = scheduler::delete_thread_identified(created_identity);
+>>>>>>> origin/solo-integration
                     crate::serial_println!("[SYSCALL] SYS_TCB_CREATE: {}", err);
                     return u64::MAX;
                 }
                 None => {
+<<<<<<< HEAD
                     let _ = scheduler::delete_thread(thread_idx, None);
+=======
+                    let _ = scheduler::delete_thread_identified(created_identity);
+>>>>>>> origin/solo-integration
                     crate::serial_println!("[SYSCALL] SYS_TCB_CREATE: invalid TCB object");
                     return u64::MAX;
                 }
@@ -2641,6 +2890,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 Err(_) => return u64::MAX,
             };
 
+<<<<<<< HEAD
             // Siblings first: every OTHER thread sharing this CSpace root OR
             // this VSpace root must be stopped before the CSpace is destroyed
             // (B-4: the CSpace is the destroyed object, so a cross-VSpace
@@ -2652,11 +2902,23 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 own_vspace,
             ) {
                 crate::serial_println!("[SYSCALL] SYS_PROCESS_EXIT: refused — {}", err);
+=======
+            if crate::cap::space::cspace_has_tcb_caps(own_cspace) {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_PROCESS_EXIT: refused — CSpace still owns TCB caps"
+                );
+>>>>>>> origin/solo-integration
                 return u64::MAX;
             }
-
+            let self_identity = match scheduler::with_tcb_mut(self_idx, |tcb| {
+                TcbIdentity::new(self_idx, tcb.generation)
+            }) {
+                Some(identity) => identity,
+                None => return u64::MAX,
+            };
             // Record the teardown intent BEFORE destroying anything: a
             // full pending table refuses with the process fully intact.
+<<<<<<< HEAD
             // F-MEM-REV-1-1: the record carries the binding's incarnation
             // too — the reaper's destroy stays pinned to THIS vspace even
             // if the phys is re-issued before it sweeps.
@@ -2665,14 +2927,70 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
             })
             .unwrap_or(0);
             if !scheduler::record_pending_exit(self_idx, own_vspace, own_vspace_generation) {
+=======
+            if !scheduler::record_pending_exit(self_identity, own_vspace) {
+>>>>>>> origin/solo-integration
                 crate::serial_println!(
                     "[SYSCALL] SYS_PROCESS_EXIT: refused — pending-exit table full"
                 );
                 return u64::MAX;
             }
 
+            // Preflight every sibling BEFORE the first deletion. A sibling
+            // still executing, switching out, or pinned by an IPC delivery
+            // refuses the exit with the process intact.
+            let mut siblings = [None; crate::sched::scheduler::MAX_THREADS];
+            let mut sibling_count = 0usize;
+            for idx in 0..crate::sched::scheduler::MAX_THREADS {
+                if idx == self_idx {
+                    continue;
+                }
+                let candidate = match scheduler::with_tcb_mut(idx, |tcb| {
+                    if tcb.vspace_root == own_vspace {
+                        Some((
+                            TcbIdentity::new(idx, tcb.generation),
+                            tcb.state,
+                            tcb.active_on_cpu,
+                            tcb.users,
+                            tcb.dying,
+                        ))
+                    } else {
+                        None
+                    }
+                }) {
+                    Some(candidate) => candidate,
+                    None => continue,
+                };
+                if let Some((identity, state, active, users, dying)) = candidate {
+                    if state.is_active() || active.is_some() || users != 0 || dying {
+                        scheduler::cancel_pending_exit(self_identity);
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_PROCESS_EXIT: refused — sibling {} is not quiescent",
+                            identity.index
+                        );
+                        return u64::MAX;
+                    }
+                    siblings[sibling_count] = Some(identity);
+                    sibling_count += 1;
+                }
+            }
+            for identity in siblings.iter().flatten() {
+                if scheduler::delete_thread_identified(*identity).is_err() {
+                    // A sibling changed after the preflight. Fail closed: the
+                    // exit is cancelled, the record is removed, and the caller
+                    // may retry once the sibling is quiescent again.
+                    scheduler::cancel_pending_exit(self_identity);
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_PROCESS_EXIT: sibling {} changed during teardown",
+                        identity.index
+                    );
+                    return u64::MAX;
+                }
+            }
+
             // CSpace teardown. A TCB-bearing CSpace refuses (the process
             // must release its TCB caps first — A3 documented contract).
+<<<<<<< HEAD
             // a-class-rrc-corr (R-CLASS-REV-CORR-1-2): the destroy report's
             // `removed_ioport` flag now drives the sweep it documents.
             match crate::cap::space::destroy_cspace(&own_cspace) {
@@ -2696,10 +3014,17 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     crate::serial_println!("[SYSCALL] SYS_PROCESS_EXIT: cspace destroy: {}", err);
                     return u64::MAX;
                 }
+=======
+            if let Err(err) = crate::cap::space::destroy_cspace(own_cspace) {
+                scheduler::cancel_pending_exit(self_identity);
+                crate::serial_println!("[SYSCALL] SYS_PROCESS_EXIT: cspace destroy: {}", err);
+                return u64::MAX;
+>>>>>>> origin/solo-integration
             }
 
             // Mark dying + block permanently. block_current performs the
             // context switch here; nothing after it runs in this context.
+<<<<<<< HEAD
             // i2-corr/M-I2-1: the mark and the pending-exit record's
             // `committed` bit flip under ONE THREADS hold — the exit can
             // no longer abort (destroy_cspace succeeded), so commit is
@@ -2718,6 +3043,19 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 exit_gen,
                 (abi::EXIT_CLASS_EXITED << 32) | (frame.rdi & 0xFFFF_FFFF),
             );
+=======
+            if scheduler::with_tcb_mut(self_idx, |tcb| {
+                if tcb.generation != self_identity.generation {
+                    return false;
+                }
+                tcb.dying = true;
+                true
+            }) != Some(true)
+            {
+                scheduler::cancel_pending_exit(self_identity);
+                return u64::MAX;
+            }
+>>>>>>> origin/solo-integration
             crate::serial_println!("[A3] process exit: thread {} exiting", self_idx);
             scheduler::block_current(ThreadState::Inactive);
             // Unreachable in practice: an Inactive thread never resumes.
@@ -2739,17 +3077,27 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             // a-tcb-corr (F-TCB-1-4): the probe binds (idx, generation)
             // — every use below revalidates that incarnation inside its
             // own hold.
             let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
                 Ok(pair) => pair,
+=======
+            let target_identity = match bound_tcb_identity(&tcb_cap) {
+                Ok(identity) => identity,
+>>>>>>> origin/solo-integration
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
+=======
+            let target_idx = target_identity.index;
+            let target_root = match thread_cspace_root_id(target_idx) {
+>>>>>>> origin/solo-integration
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
@@ -2761,6 +3109,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
+<<<<<<< HEAD
             // P28/28.7 (DQ-28-4): the thread's VSpace is lifecycle-bound
             // to its binders — capture the root before the slot clears so
             // a last-binder delete reclaims it below.
@@ -2780,6 +3129,9 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
             .unwrap_or((PhysAddr::ZERO, 0));
 
             if let Err(err) = scheduler::delete_thread_door(target_idx, Some(target_gen)) {
+=======
+            if let Err(err) = scheduler::delete_thread_identified(target_identity) {
+>>>>>>> origin/solo-integration
                 crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
                 return u64::MAX;
             }
@@ -2849,6 +3201,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
             }
 
             let clear_result =
+<<<<<<< HEAD
                 crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| match tcb_obj
                     .bound_thread()
                 {
@@ -2866,6 +3219,19 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     // identity on the erase path — a `None` here is the
                     // already-torn-down state, not an unbound object.
                     None => Ok(()),
+=======
+                crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| {
+                    match tcb_obj.bound_thread() {
+                        Some(bound) if bound == target_identity => {
+                            tcb_obj.unbind_thread();
+                            Ok(())
+                        }
+                        Some(_) => Err("TCB object binding changed during delete"),
+                        // The scheduler already unbound this identity during
+                        // teardown; the delete itself succeeded.
+                        None => Ok(()),
+                    }
+>>>>>>> origin/solo-integration
                 });
             match clear_result {
                 Some(Ok(())) => 0,
@@ -2896,6 +3262,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
+<<<<<<< HEAD
             let result = crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| match tcb_obj
                 .bound_thread_idx()
             {
@@ -2929,6 +3296,40 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                 u64::MAX
                             }
                         }
+=======
+            let current_identity = match scheduler::with_tcb_mut(current_idx, |tcb| {
+                TcbIdentity::new(current_idx, tcb.generation)
+            }) {
+                Some(identity) => identity,
+                None => return u64::MAX,
+            };
+            let result =
+                crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| {
+                    match tcb_obj.bound_thread() {
+                        Some(existing)
+                            if existing != current_identity
+                                && !tcb_cap.has_right(CapRights::REVOKE) =>
+                        {
+                            Err("TCB object already bound; REVOKE right required to rebind")
+                        }
+                        _ => {
+                            tcb_obj.bind_thread(current_identity);
+                            Ok(tcb_obj.priority())
+                        }
+                    }
+                });
+
+            match result {
+                Some(Ok(priority)) => match scheduler::set_thread_priority_identity(
+                    current_idx,
+                    current_identity.generation,
+                    priority,
+                ) {
+                    Ok(()) => 0,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_TCB_BIND_CURRENT: {}", err);
+                        u64::MAX
+>>>>>>> origin/solo-integration
                     }
                     None => 0,
                 },
@@ -2970,6 +3371,12 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
+            let target_identity = match scheduler::with_tcb_mut(target_idx, |tcb| {
+                TcbIdentity::new(target_idx, tcb.generation)
+            }) {
+                Some(identity) => identity,
+                None => return u64::MAX,
+            };
             let caller_root = match current_cspace_root() {
                 Ok(root) => root.object_handle(),
                 Err(err) => {
@@ -2977,7 +3384,12 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
+=======
+            let target_idx = target_identity.index;
+            let target_root = match thread_cspace_root_id(target_idx) {
+>>>>>>> origin/solo-integration
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: {}", err);
@@ -2989,6 +3401,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
+<<<<<<< HEAD
             let result = crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| {
                 // a-i1-corr (A-I1-1): refuse a bind whose target is
                 // already on the death path. The check runs INSIDE
@@ -3035,11 +3448,27 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                         // (a retype-default 128 write was vacuous
                         // in-tree only by fleet accident).
                         Ok((tcb_obj.configured_priority(), bind_gen))
+=======
+            let result =
+                crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| {
+                    match tcb_obj.bound_thread() {
+                        Some(existing)
+                            if existing != target_identity
+                                && !tcb_cap.has_right(CapRights::REVOKE) =>
+                        {
+                            Err("TCB object already bound; REVOKE right required to rebind")
+                        }
+                        _ => {
+                            tcb_obj.bind_thread(target_identity);
+                            Ok(tcb_obj.priority())
+                        }
+>>>>>>> origin/solo-integration
                     }
                 }
             });
 
             match result {
+<<<<<<< HEAD
                 Some(Ok((priority, bound_gen))) => match priority {
                     Some(priority) => match scheduler::set_thread_priority(
                         target_idx,
@@ -3056,6 +3485,18 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     // applied — the liveness query is read-only on the
                     // probed thread (a-wave4-corr/m-WAVE4-3).
                     None => 0,
+=======
+                Some(Ok(priority)) => match scheduler::set_thread_priority_identity(
+                    target_idx,
+                    target_identity.generation,
+                    priority,
+                ) {
+                    Ok(()) => 0,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: {}", err);
+                        u64::MAX
+                    }
+>>>>>>> origin/solo-integration
                 },
                 Some(Err(err)) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: {}", err);
@@ -3091,14 +3532,24 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
                 Ok(pair) => pair,
+=======
+            let target_identity = match bound_tcb_identity(&tcb_cap) {
+                Ok(identity) => identity,
+>>>>>>> origin/solo-integration
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SET_PRIORITY: {}", err);
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
+=======
+            let target_idx = target_identity.index;
+            let target_root = match thread_cspace_root_id(target_idx) {
+>>>>>>> origin/solo-integration
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SET_PRIORITY: {}", err);
@@ -3110,7 +3561,11 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
+<<<<<<< HEAD
             if let Err(err) = scheduler::set_thread_priority(target_idx, new_priority, Some(target_gen)) {
+=======
+            if let Err(err) = scheduler::set_thread_priority_identity(target_idx, target_identity.generation, new_priority) {
+>>>>>>> origin/solo-integration
                 crate::serial_println!("[SYSCALL] SYS_TCB_SET_PRIORITY: {}", err);
                 return u64::MAX;
             }
@@ -3345,14 +3800,24 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
                 Ok(pair) => pair,
+=======
+            let target_identity = match bound_tcb_identity(&tcb_cap) {
+                Ok(identity) => identity,
+>>>>>>> origin/solo-integration
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SUSPEND: {}", err);
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
+=======
+            let target_idx = target_identity.index;
+            let target_root = match thread_cspace_root_id(target_idx) {
+>>>>>>> origin/solo-integration
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SUSPEND: {}", err);
@@ -3364,6 +3829,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
+<<<<<<< HEAD
             // w25-sys2-atomicity (F-SYS2-1): suspend commits FIRST
             // (generation-checked, fallible) and the IPC-queue unlink
             // runs only on success -- a stale-generation refusal no
@@ -3378,6 +3844,15 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     );
                     0
                 }
+=======
+            // T3: cancel any in-flight blocking IPC before the thread is
+            // suspended. This is safe because no THREADS/CORE_QUEUES lock is
+            // held here (lock order: CAP_SPACE -> THREADS).
+            crate::cap::space::remove_thread_from_ipc_queues(target_idx);
+
+            match scheduler::suspend_thread_identity(target_idx, target_identity.generation) {
+                Ok(()) => 0,
+>>>>>>> origin/solo-integration
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SUSPEND: {}", err);
                     u64::MAX
@@ -3400,14 +3875,24 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
                 Ok(pair) => pair,
+=======
+            let target_identity = match bound_tcb_identity(&tcb_cap) {
+                Ok(identity) => identity,
+>>>>>>> origin/solo-integration
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_RESUME: {}", err);
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
+=======
+            let target_idx = target_identity.index;
+            let target_root = match thread_cspace_root_id(target_idx) {
+>>>>>>> origin/solo-integration
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_RESUME: {}", err);
@@ -3419,7 +3904,11 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
+<<<<<<< HEAD
             match scheduler::resume_thread(target_idx, Some(target_gen)) {
+=======
+            match scheduler::resume_thread_identity(target_idx, target_identity.generation) {
+>>>>>>> origin/solo-integration
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_RESUME: {}", err);
@@ -3466,14 +3955,24 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
                 Ok(pair) => pair,
+=======
+            let target_identity = match bound_tcb_identity(&tcb_cap) {
+                Ok(identity) => identity,
+>>>>>>> origin/solo-integration
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
+=======
+            let target_idx = target_identity.index;
+            let target_root = match thread_cspace_root_id(target_idx) {
+>>>>>>> origin/solo-integration
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
@@ -3485,6 +3984,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
+<<<<<<< HEAD
             let (vspace_root, vspace_generation) = if frame.r10 == 0 {
                 // a-tcb-corr (F-TCB-1-4): the inherited VSpace is read
                 // only while the probed incarnation still occupies the
@@ -3499,6 +3999,18 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 }) {
                     Some(Some((vspace, g))) if vspace != PhysAddr::ZERO => (vspace, g),
                     Some(Some(_)) => {
+=======
+            let vspace_root = if frame.r10 == 0 {
+                match scheduler::with_tcb_mut(target_idx, |tcb| {
+                    if tcb.generation != target_identity.generation || tcb.dying {
+                        PhysAddr::ZERO
+                    } else {
+                        tcb.vspace_root
+                    }
+                }) {
+                    Some(vspace) if vspace != PhysAddr::ZERO => vspace,
+                    Some(_) => {
+>>>>>>> origin/solo-integration
                         crate::serial_println!(
                             "[SYSCALL] SYS_TCB_CONFIGURE: target thread has no VSpace root"
                         );
@@ -3666,6 +4178,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
             // recycled occupant's stack is never released under the
             // bound record's teardown.
             let previous_provisioned = scheduler::with_tcb_mut(target_idx, |tcb| {
+<<<<<<< HEAD
                 if tcb.generation != target_gen {
                     return None;
                 }
@@ -3681,7 +4194,19 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
             .unwrap_or(None);
 
             let configure_result = scheduler::configure_user_thread(
+=======
+                if tcb.generation != target_identity.generation || tcb.dying {
+                    return None;
+                }
+                tcb.provisioned_user_stack
+                    .map(|phys| (tcb.vspace_root, phys, tcb.provisioned_user_stack_va))
+            })
+            .unwrap_or(None);
+
+            match scheduler::configure_user_thread_identity(
+>>>>>>> origin/solo-integration
                 target_idx,
+                target_identity.generation,
                 entry_point,
                 final_stack_top,
                 vspace_root,
@@ -3714,7 +4239,11 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     // only on the probed incarnation — a slot recycled
                     // since configure is never stamped.
                     scheduler::with_tcb_mut(target_idx, |tcb| {
+<<<<<<< HEAD
                         if tcb.generation != target_gen {
+=======
+                        if tcb.generation != target_identity.generation || tcb.dying {
+>>>>>>> origin/solo-integration
                             return;
                         }
                         if let Some((phys, va)) = provisioned {
@@ -3759,14 +4288,24 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
                 Ok(pair) => pair,
+=======
+            let target_identity = match bound_tcb_identity(&tcb_cap) {
+                Ok(identity) => identity,
+>>>>>>> origin/solo-integration
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_START: {}", err);
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
+=======
+            let target_idx = target_identity.index;
+            let target_root = match thread_cspace_root_id(target_idx) {
+>>>>>>> origin/solo-integration
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_START: {}", err);
@@ -3778,7 +4317,11 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
+<<<<<<< HEAD
             match scheduler::start_thread(target_idx, Some(target_gen)) {
+=======
+            match scheduler::start_thread_identity(target_idx, target_identity.generation) {
+>>>>>>> origin/solo-integration
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_START: {}", err);
@@ -4044,6 +4587,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
             };
 
             #[cfg(feature = "r01c2-smp-migration")]
+<<<<<<< HEAD
             {
                 // w25-ipc-signal-gen (F-IPC-1): the note carries the
                 // (idx, generation) the delivery armed -- an accept
@@ -4118,6 +4662,36 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                         scheduler::unblock_thread_if_generation(thread_idx, generation);
                     }
                     0
+=======
+            scheduler::r01c2_note_notification_signal(waiter.map(|identity| identity.index));
+
+            if let Some(identity) = waiter {
+                let final_word =
+                    crate::cap::space::with_notification_mut(notif_cap.object_ref, |notif| {
+                        let alive = scheduler::with_tcb_mut(identity.index, |tcb| {
+                            tcb.generation == identity.generation && !tcb.dying
+                        })
+                        .unwrap_or(false);
+                        if !alive {
+                            return None;
+                        }
+                        notif.wait(identity.index)
+                    })
+                    .flatten();
+
+                if let Some(val) = final_word {
+                    let stored = scheduler::with_tcb_mut(identity.index, |tcb| {
+                        if tcb.generation != identity.generation || tcb.dying {
+                            return false;
+                        }
+                        tcb.notification_bits = val;
+                        true
+                    })
+                    .unwrap_or(false);
+                    if stored {
+                        scheduler::unblock_thread_exact(identity.index, identity.generation);
+                    }
+>>>>>>> origin/solo-integration
                 }
             }
         }
@@ -4216,14 +4790,24 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
                 Ok(pair) => pair,
+=======
+            let target_identity = match bound_tcb_identity(&tcb_cap) {
+                Ok(identity) => identity,
+>>>>>>> origin/solo-integration
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SET_FAULT_HANDLER: {}", err);
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
+=======
+            let target_idx = target_identity.index;
+            let target_root = match thread_cspace_root_id(target_idx) {
+>>>>>>> origin/solo-integration
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SET_FAULT_HANDLER: {}", err);
@@ -4235,6 +4819,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
+<<<<<<< HEAD
             // a-tcb-corr (F-TCB-1-4): the handler write lands only on
             // the probed incarnation — a recycled occupant never
             // receives the bound record's fault endpoint.
@@ -4255,6 +4840,17 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
             0
+=======
+            let stored = scheduler::with_tcb_mut(target_idx, |tcb| {
+                if tcb.generation != target_identity.generation || tcb.dying {
+                    return false;
+                }
+                tcb.set_fault_handler(ep_cap);
+                true
+            })
+            .unwrap_or(false);
+            if stored { 0 } else { u64::MAX }
+>>>>>>> origin/solo-integration
         }
         SYS_TCB_FAULT_GET_SNAPSHOT => {
             // RDI = TCB CPtr
@@ -4281,14 +4877,24 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
                 Ok(pair) => pair,
+=======
+            let target_identity = match bound_tcb_identity(&tcb_cap) {
+                Ok(identity) => identity,
+>>>>>>> origin/solo-integration
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: {}", err);
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
+=======
+            let target_idx = target_identity.index;
+            let target_root = match thread_cspace_root_id(target_idx) {
+>>>>>>> origin/solo-integration
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: {}", err);
@@ -4300,6 +4906,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
+<<<<<<< HEAD
             // a-tcb-corr (F-TCB-1-4): the snapshot is read only while
             // the probed incarnation occupies the slot.
             let snapshot = match scheduler::with_tcb_mut(target_idx, |tcb| {
@@ -4307,6 +4914,13 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     tcb.fault_snapshot
                 } else {
                     None
+=======
+            let snapshot = match scheduler::with_tcb_mut(target_idx, |tcb| {
+                if tcb.generation != target_identity.generation || tcb.dying {
+                    None
+                } else {
+                    tcb.fault_snapshot
+>>>>>>> origin/solo-integration
                 }
             }) {
                 Some(Some(snapshot)) => snapshot,
@@ -4358,14 +4972,24 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
                 Ok(pair) => pair,
+=======
+            let target_identity = match bound_tcb_identity(&tcb_cap) {
+                Ok(identity) => identity,
+>>>>>>> origin/solo-integration
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_REPLY: {}", err);
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
+=======
+            let target_idx = target_identity.index;
+            let target_root = match thread_cspace_root_id(target_idx) {
+>>>>>>> origin/solo-integration
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_REPLY: {}", err);
@@ -4504,6 +5128,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 }
             }
 
+<<<<<<< HEAD
             match scheduler::fault_reply_thread(
                 target_idx,
                 frame.rsi,
@@ -4511,6 +5136,9 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 fault_patch,
                 Some(target_gen),
             ) {
+=======
+            match scheduler::fault_reply_thread_identity(target_idx, target_identity.generation, frame.rsi, restart_entry, fault_patch) {
+>>>>>>> origin/solo-integration
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_REPLY: {}", err);
@@ -4832,14 +5460,24 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
                 Ok(pair) => pair,
+=======
+            let target_identity = match bound_tcb_identity(&tcb_cap) {
+                Ok(identity) => identity,
+>>>>>>> origin/solo-integration
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_IOPORT_ENABLE: {}", err);
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
+=======
+            let target_idx = target_identity.index;
+            let target_root = match thread_cspace_root_id(target_idx) {
+>>>>>>> origin/solo-integration
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_IOPORT_ENABLE: {}", err);
@@ -4876,11 +5514,26 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
             // matches what the next sweep would restore anyway.
             let space = crate::cap::space::CAP_SPACE.lock();
             let result = scheduler::with_tcb_mut(target_idx, |tcb| {
+<<<<<<< HEAD
                 // a-tcb-corr (F-TCB-1-4): the grant lands only on the
                 // probed incarnation — a recycled occupant never
                 // inherits the bound record's I/O range.
                 if tcb.generation != target_gen {
                     return Err("thread incarnation changed since the capability probe");
+=======
+                if tcb.generation != target_identity.generation || tcb.dying {
+                    return Err("stale thread identity");
+                }
+                let mut found_empty = None;
+                for i in 0..4 {
+                    let (s, e) = tcb.allowed_io_ranges[i];
+                    if s == start && e == end {
+                        return Ok(());
+                    }
+                    if s == 0 && e == 0 && found_empty.is_none() {
+                        found_empty = Some(i);
+                    }
+>>>>>>> origin/solo-integration
                 }
                 if tcb.cspace_root.as_ref().map(|cap| cap.object_handle())
                     != Some(target_root)
@@ -5214,6 +5867,8 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+            let sender_generation =
+                scheduler::with_tcb_mut(sender_idx, |tcb| tcb.generation).unwrap_or(0);
 
             // IPC-FASE1: buffered caller envelope — body words and cap
             // cptrs come from the bound buffer frame (R8/R12 ignored).
@@ -5326,7 +5981,6 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     );
                     return u64::MAX;
                 }
-
                 let rx_migrating = match tcb_snapshot {
                     Some((mig, _, _)) => mig,
                     None => false,
@@ -5357,11 +6011,25 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     };
                 }
 
+<<<<<<< HEAD
                 // NF-C1-1: the reply link is no longer installed early —
                 // it moves inside the combined deposit→commit hold of the
                 // arm that actually delivers.
                 let rx_frame_addr =
                     scheduler::with_tcb_mut(rx_idx, |tcb| tcb.syscall_frame).unwrap_or(0);
+=======
+                let rx_frame_addr = scheduler::with_tcb_mut(rx_idx, |tcb| {
+                    if tcb.generation != rx_gen
+                        || tcb.state != ThreadState::BlockedOnReceive
+                        || tcb.dying
+                    {
+                        return 0;
+                    }
+                    tcb.set_reply_target(sender_idx, sender_generation);
+                    tcb.syscall_frame
+                })
+                .unwrap_or(0);
+>>>>>>> origin/solo-integration
 
                 if rx_frame_addr != 0 {
                     // SAFETY: `rx_frame_addr` names the receiver's recorded syscall frame; exclusive reborrow while the entry hold pins the slot.
@@ -5369,6 +6037,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     if rx_frame.rax == SYS_RECV {
                         // For SYS_RECV, we must deliver via pending_ipc because SYS_RECV resumption path
                         // expects to pull the message from pending_ipc.
+<<<<<<< HEAD
                         // 28.8 (28-rev F-1/F-4): the pending records the
                         // producer class + identity at deposit — SYS_CALL
                         // carries reply capability; the consume arm never
@@ -5494,6 +6163,99 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                     {
                                         return Err(
                                             "receiver frame moved before IPC commit"
+=======
+                        let (cap_slots, cap_count) =
+                            match try_deposit_received_caps(sender_idx, rx_idx, &msg) {
+                                Ok(result) => result,
+                                Err(err) => {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_CALL: capability transfer rejected: {}",
+                                        err
+                                    );
+                                    scheduler::with_tcb_mut(rx_idx, |tcb| tcb.clear_reply_target());
+                                    crate::cap::space::with_endpoint_mut(
+                                        endpoint_cap.object_ref,
+                                        |ep| ep.push_recv(rx_idx),
+                                    );
+                                    return u64::MAX;
+                                }
+                            };
+                        let stored = scheduler::with_tcb_mut(rx_idx, |tcb| {
+                            if tcb.generation != rx_gen
+                                || tcb.state != ThreadState::BlockedOnReceive
+                                || tcb.dying
+                            {
+                                return false;
+                            }
+                            tcb.set_pending_ipc(PendingIpc {
+                                sender_idx,
+                                sender_generation,
+                                message: msg.clone(),
+                                cap_slots,
+                                cap_count,
+                            });
+                            true
+                        })
+                        .unwrap_or(false);
+                        if !stored {
+                            return u64::MAX;
+                        }
+                        scheduler::unblock_thread_exact(rx_idx, rx_gen);
+                        arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                        unsafe { core::ptr::read_volatile(&frame.rax) }
+                    } else if rx_frame.rax == SYS_REPLY_RECV {
+                        // Fastpath direct copy for SYS_REPLY_RECV
+                        let sender_tid =
+                            scheduler::with_tcb_mut(sender_idx, |tcb| tcb.tid).unwrap_or(0);
+                        let (cap_slots, cap_count) =
+                            match try_deposit_received_caps(sender_idx, rx_idx, &msg) {
+                                Ok(result) => result,
+                                Err(err) => {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_CALL: capability transfer rejected: {}",
+                                        err
+                                    );
+                                    scheduler::with_tcb_mut(rx_idx, |tcb| tcb.clear_reply_target());
+                                    let _ = crate::cap::space::with_endpoint_mut(
+                                        endpoint_cap.object_ref,
+                                        |ep| ep.push_recv(rx_idx),
+                                    );
+                                    return u64::MAX;
+                                }
+                            };
+
+                        // T5: all peer SyscallFrame writes and the user copy must run
+                        // while we hold the peer's THREADS lock.
+                        let frame_result = scheduler::with_tcb_mut(rx_idx, |tcb| {
+                            if tcb.generation != rx_gen {
+                                return None;
+                            }
+                            if tcb.syscall_frame != rx_frame_addr || tcb.syscall_frame == 0 {
+                                tcb.clear_reply_target();
+                                return Some(false);
+                            }
+                            let rx_frame =
+                                unsafe { &mut *(tcb.syscall_frame as *mut SyscallFrame) };
+                            if rx_frame.rax != SYS_REPLY_RECV {
+                                tcb.clear_reply_target();
+                                return Some(false);
+                            }
+                            let rx_vspace = tcb.vspace_root;
+                            let rx_out_ptr = rx_frame.r14;
+                            if rx_out_ptr != 0 {
+                                if rx_vspace != PhysAddr::ZERO {
+                                    if let Err(err) = write_recv_output_to_vspace(
+                                        rx_vspace,
+                                        rx_out_ptr,
+                                        sender_tid,
+                                        &msg,
+                                        &cap_slots,
+                                        cap_count,
+                                    ) {
+                                        crate::serial_println!(
+                                            "[SYSCALL] SYS_CALL copy_to_user failed: {}",
+                                            err
+>>>>>>> origin/solo-integration
                                         );
                                     }
                                     // SAFETY: `syscall_frame` re-verified in-hold just above; reborrow of the receiver's own frame.
@@ -5638,7 +6400,45 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                     None => unsafe { core::ptr::read_volatile(&frame.rax) },
                                 }
                             }
+<<<<<<< HEAD
                             Err(crate::cap::space::DepositCommitError::Rejected(err)) => {
+=======
+
+                            rx_frame.rdx = frame.rdx;
+                            rx_frame.rsi = sender_tid;
+                            rx_frame.rdi = endpoint_cap.badge;
+                            rx_frame.rax = frame.rsi;
+
+                            rx_frame.r8 = frame.r8;
+                            rx_frame.r9 = cap_count as u64;
+                            rx_frame.r10 = frame.r10;
+                            if cap_count > 0 {
+                                rx_frame.r12 = cap_slots[0];
+                            } else {
+                                rx_frame.r12 = 0;
+                            }
+                            rx_frame.r13 = frame.r13;
+                            rx_frame.r14 = frame.r14;
+
+                            // Publish Ready under the same TCB lock as the
+                            // reply write: a deadline that fires afterwards
+                            // observes the committed reply and cannot also
+                            // report a timeout.
+                            tcb.state = ThreadState::Ready;
+                            tcb.ipc_deadline = 0;
+                            tcb.ipc_timed_out = false;
+                            tcb.deferred_wake = false;
+                            Some(true)
+                        });
+
+                        match frame_result {
+                            Some(Some(true)) => {
+                                scheduler::unblock_thread_exact(rx_idx, rx_gen);
+                                arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                                unsafe { core::ptr::read_volatile(&frame.rax) }
+                            }
+                            Some(Some(false)) => {
+>>>>>>> origin/solo-integration
                                 crate::serial_println!(
                                     "[SYSCALL] SYS_CALL: receiver frame stale before write, requeueing: {}",
                                     err
@@ -5760,8 +6560,12 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                         );
                         // T4d: requeue the popped receiver before requeuing the sender.
                         scheduler::with_tcb_mut(rx_idx, |tcb| {
+<<<<<<< HEAD
                             tcb.reply_thread = None;
                             tcb.reply_owed = None;
+=======
+                            tcb.clear_reply_target();
+>>>>>>> origin/solo-integration
                         });
                         let _ =
                             crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
@@ -5803,8 +6607,12 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     );
                     // T4d: requeue the popped receiver before requeuing the sender.
                     scheduler::with_tcb_mut(rx_idx, |tcb| {
+<<<<<<< HEAD
                         tcb.reply_thread = None;
                         tcb.reply_owed = None;
+=======
+                        tcb.clear_reply_target();
+>>>>>>> origin/solo-integration
                     });
                     let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
                         ep.push_recv_front(rx_idx)
@@ -5921,6 +6729,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 ReplyLeg::Refuse(word) => return word,
             };
 
+<<<<<<< HEAD
             if let Some((tx_idx, tx_gen)) = reply_tx {
                 // IPC-FASE1 rule 3: a buffered server's next-client
                 // pop refuses each queued sender its window cannot
@@ -5938,10 +6747,184 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     ) {
                         Some(peer) => peer,
                         None => {
+=======
+            // For now, let's just ignore extra_words for SYS_REPLY_RECV, or maybe let it copy if we pass a pointer?
+            // Actually, we can use `R10` for extra_words, `R9` for extra_caps, `R12` for `cap_transfer`, BUT we don't have a register for the extra words pointer `r8` because `r8` is used for the receive window!
+            // Let's just NOT support extra_words for SYS_REPLY_RECV for now. Or, we can use R11? No, R11 is destroyed by syscall.
+            // What if we don't need extra_words for SYS_REPLY_RECV? The reply is usually just OP_LOOKUP response (status OK, plus capability). Capability uses `R9` and `R12`.
+            // So we don't need extra words for the reply! `word0` and `label` are enough.
+
+            let extra_caps = frame.r9 as usize;
+            if extra_caps > 0 {
+                let root = match current_cspace_root() {
+                    Ok(cap) => cap,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_REPLY_RECV: {}", err);
+                        return u64::MAX;
+                    }
+                };
+                match resolve_send_caps(root.object_ref, extra_caps, frame.r12) {
+                    Ok(caps) => {
+                        msg.cap_transfer = caps;
+                        msg.info.extra_caps = extra_caps;
+                    }
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_REPLY_RECV: {}", err);
+                        return u64::MAX;
+                    }
+                }
+            }
+
+            let server_generation =
+                scheduler::with_tcb_mut(server_idx, |tcb| tcb.generation).unwrap_or(0);
+            let server_identity = TcbIdentity::new(server_idx, server_generation);
+            let reply_target =
+                scheduler::with_tcb_mut(server_idx, |tcb| tcb.take_reply_target_any()).flatten();
+
+            if let Some(reply_target) = reply_target {
+                let tx_idx = reply_target.index;
+                // T4c.3: revalidate the reply target before any deposit or
+                // frame access. The client must still name this server and
+                // still be the same generation that was recorded.
+                let (tx_migrating, tx_gen, tx_ok) = match scheduler::with_tcb_mut(tx_idx, |tcb| {
+                    if tcb.generation == reply_target.generation
+                        && !tcb.dying
+                        && tcb.state == ThreadState::BlockedOnReceive
+                        && tcb.reply_target_is(server_identity)
+                    {
+                        Some((tcb.is_migrating, tcb.generation))
+                    } else {
+                        None
+                    }
+                }) {
+                    Some(Some((m, g))) => (m, g, true),
+                    _ => (false, 0, false),
+                };
+
+                if !tx_ok {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_REPLY_RECV: reply target {} not waiting for server",
+                        tx_idx
+                    );
+                    scheduler::with_tcb_mut(server_idx, |tcb| {
+                        tcb.set_reply_target(reply_target.index, reply_target.generation);
+                    });
+                    return u64::MAX;
+                }
+                if tx_migrating {
+                    scheduler::with_tcb_mut(server_idx, |tcb| {
+                        tcb.set_reply_target(reply_target.index, reply_target.generation);
+                    });
+                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                    return unsafe { core::ptr::read_volatile(&frame.rax) };
+                }
+
+                let tx_frame_addr = scheduler::with_tcb_mut(tx_idx, |tcb| {
+                    if tcb.generation == tx_gen && tcb.state == ThreadState::BlockedOnReceive {
+                        tcb.syscall_frame
+                    } else {
+                        0
+                    }
+                })
+                .unwrap_or(0);
+
+                if tx_frame_addr != 0 {
+                    let tx_frame_addr =
+                        scheduler::with_tcb_mut(tx_idx, |tcb| tcb.syscall_frame).unwrap_or(0);
+                    if tx_frame_addr != 0 {
+                        let (cap_slots, cap_count) =
+                            match try_deposit_received_caps(current_idx.unwrap(), tx_idx, &msg) {
+                                Ok(result) => result,
+                                Err(err) => {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
+                                        err
+                                    );
+                                    scheduler::with_tcb_mut(server_idx, |tcb| {
+                                        tcb.set_reply_target(reply_target.index, reply_target.generation)
+                                    });
+                                    return u64::MAX;
+                                }
+                            };
+
+                        // T5: the peer SyscallFrame writes and user copy must run while
+                        // we hold the peer's THREADS lock. `try_deposit` is already done;
+                        // re-verify the slot before touching the frame.
+                        let frame_result = scheduler::with_tcb_mut(tx_idx, |tcb| {
+                            if tcb.generation != tx_gen
+                                || tcb.state != ThreadState::BlockedOnReceive
+                                || tcb.dying
+                            {
+                                return None;
+                            }
+                            if tcb.syscall_frame != tx_frame_addr || tcb.syscall_frame == 0 {
+                                return Some(false);
+                            }
+                            let tx_frame =
+                                unsafe { &mut *(tcb.syscall_frame as *mut SyscallFrame) };
+                            let tx_vspace = tcb.vspace_root;
+                            if tx_frame.rax != SYS_CALL {
+                                let tx_out_ptr = tx_frame.rsi;
+                                if tx_out_ptr != 0 {
+                                    if tx_vspace != PhysAddr::ZERO {
+                                        if let Err(err) = write_recv_output_to_vspace(
+                                            tx_vspace,
+                                            tx_out_ptr,
+                                            0,
+                                            &msg,
+                                            &cap_slots,
+                                            cap_count,
+                                        ) {
+                                            crate::serial_println!(
+                                                "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
+                                                err
+                                            );
+                                        }
+                                    } else {
+                                        crate::serial_println!(
+                                            "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: target has no VSpace"
+                                        );
+                                    }
+                                }
+                                tx_frame.r9 = frame.r9;
+                                tx_frame.r12 = frame.r12;
+                            } else {
+                                tx_frame.r9 = cap_count as u64;
+                                if cap_count > 0 {
+                                    tx_frame.r12 = cap_slots[0];
+                                } else {
+                                    tx_frame.r12 = 0;
+                                }
+                            }
+
+                            tx_frame.rdx = frame.rdx;
+                            tx_frame.rax = frame.rsi;
+                            tx_frame.r8 = frame.r8;
+                            tx_frame.r10 = frame.r10;
+                            tx_frame.r13 = frame.r13;
+                            tx_frame.r14 = frame.r14;
+
+                            // The reply is committed in the same critical
+                            // section as the Ready publication.
+                            tcb.state = ThreadState::Ready;
+                            tcb.ipc_deadline = 0;
+                            tcb.ipc_timed_out = false;
+                            tcb.deferred_wake = false;
+                            Some(true)
+                        });
+
+                        if !frame_result.flatten().unwrap_or(false) {
+>>>>>>> origin/solo-integration
                             crate::serial_println!(
                                 "[SYSCALL] SYS_REPLY_RECV: invalid endpoint object {}",
                                 endpoint_cap.object_ref
                             );
+<<<<<<< HEAD
+=======
+                            scheduler::with_tcb_mut(server_idx, |tcb| {
+                                tcb.set_reply_target(reply_target.index, reply_target.generation)
+                            });
+>>>>>>> origin/solo-integration
                             return u64::MAX;
                         }
                     }
@@ -6006,6 +6989,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                 scheduler::unblock_thread_if_generation(tx_idx, tx_gen);
                                 return u64::MAX;
                             }
+<<<<<<< HEAD
                         };
                         let mut next_tid = 0u64;
                         let mut next_msg = MessageRegisters::empty();
@@ -6034,6 +7018,49 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                             tcb.ipc_message.cap_transfer[1].clone(),
                                             tcb.ipc_message.cap_transfer[2].clone(),
                                         ],
+=======
+                            let is_syscall = if tcb.syscall_frame != 0 {
+                                let f =
+                                    unsafe { &*(tcb.syscall_frame as *const SyscallFrame) };
+                                f.rax == SYS_CALL
+                            } else {
+                                false
+                            };
+                            Some((
+                                tcb.tid,
+                                MessageRegisters {
+                                    info: tcb.ipc_message.info,
+                                    words: tcb.ipc_message.words,
+                                    badge: tcb.ipc_message.badge,
+                                    cap_transfer: [
+                                        tcb.ipc_message.cap_transfer[0].clone(),
+                                        tcb.ipc_message.cap_transfer[1].clone(),
+                                        tcb.ipc_message.cap_transfer[2].clone(),
+                                    ],
+                                },
+                                is_syscall,
+                            ))
+                        })
+                        .flatten();
+
+                        match next_data {
+                            Some((next_tid, msg, is_syscall)) => {
+                                let (cap_slots, cap_count) =
+                                    match try_deposit_received_caps(next_idx, server_idx, &msg) {
+                                        Ok(result) => result,
+                                        Err(err) => {
+                                            crate::serial_println!(
+                                                "[SYSCALL] SYS_REPLY_RECV: chained cap deposit rejected: {}",
+                                                err
+                                            );
+                                            let _ = crate::cap::space::with_endpoint_mut(
+                                                endpoint_cap.object_ref,
+                                                |ep| ep.push_send(next_idx),
+                                            );
+                                            scheduler::unblock_thread_exact(tx_idx, tx_gen);
+                                            return u64::MAX;
+                                        }
+>>>>>>> origin/solo-integration
                                     };
                                     next_is_syscall = if tcb.syscall_frame != 0 {
                                         // SAFETY: `syscall_frame` names the next client's own frame; reborrow under the commit hold.
@@ -6131,7 +7158,24 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                     frame.r12 = 0;
                                 }
 
+<<<<<<< HEAD
                                 next_msg.words[0]
+=======
+                                if is_syscall {
+                                    scheduler::with_tcb_mut(server_idx, |tcb| {
+                                        tcb.set_reply_target(next_idx, next_gen)
+                                    });
+                                    scheduler::with_tcb_mut(next_idx, |tcb| {
+                                        if tcb.generation == next_gen && !tcb.dying {
+                                            tcb.state = ThreadState::BlockedOnReceive;
+                                        }
+                                    });
+                                } else {
+                                    scheduler::unblock_thread_exact(next_idx, next_gen);
+                                }
+                                scheduler::unblock_thread_exact(tx_idx, tx_gen);
+                                msg.words[0]
+>>>>>>> origin/solo-integration
                             }
                             Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
                                 crate::serial_println!(
@@ -6139,7 +7183,11 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                     next_idx,
                                     err
                                 );
+<<<<<<< HEAD
                                 scheduler::unblock_thread_if_generation(tx_idx, tx_gen);
+=======
+                                scheduler::unblock_thread_exact(tx_idx, tx_gen);
+>>>>>>> origin/solo-integration
                                 u64::MAX
                             }
                             Err(err) => {
@@ -6155,6 +7203,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                             }
                         }
                     } else {
+<<<<<<< HEAD
                         // IPC-FASE4-corr (F-IPC4-REV-1): the entry
                         // bound-word consult shares the CAP_SPACE hold
                         // with the park's queue-bind -- the SYS_RECV
@@ -6174,6 +7223,138 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                         space.endpoint_mut(endpoint_cap.object_ref)
                                     {
                                         ep.push_recv(server_idx);
+=======
+                        scheduler::with_tcb_mut(server_idx, |tcb| {
+                            tcb.state = ThreadState::BlockedOnReceive;
+                        });
+                        crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                            ep.push_recv(server_idx);
+                        });
+
+                        scheduler::unblock_thread_exact(tx_idx, tx_gen);
+                        arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                        unsafe { core::ptr::read_volatile(&frame.rax) }
+                    }
+                } else {
+                    let result =
+                        crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                            ep.receive(server_idx)
+                        });
+                    match result {
+                        Some(ReceiveResult::Received {
+                            sender_idx,
+                            sender_generation,
+                            message,
+                        }) => {
+                            if let Err(err) =
+                                try_deposit_received_caps(sender_idx, server_idx, &message)
+                            {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
+                                    err
+                                );
+                                let _ = crate::cap::space::with_endpoint_mut(
+                                    endpoint_cap.object_ref,
+                                    |ep| ep.push_send(sender_idx),
+                                );
+                                return u64::MAX;
+                            }
+                            let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                if tcb.generation != sender_generation
+                                    || tcb.dying
+                                    || tcb.state != ThreadState::BlockedOnSend
+                                {
+                                    return false;
+                                }
+                                let f_addr = tcb.syscall_frame;
+                                if f_addr != 0 {
+                                    let f = unsafe { &*(f_addr as *const SyscallFrame) };
+                                    f.rax == SYS_CALL
+                                } else {
+                                    false
+                                }
+                            })
+                            .unwrap_or(false);
+                            if is_syscall {
+                                let sender_ok = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                    if tcb.generation != sender_generation
+                                        || tcb.dying
+                                        || tcb.state != ThreadState::BlockedOnSend
+                                    {
+                                        return false;
+                                    }
+                                    tcb.state = ThreadState::BlockedOnReceive;
+                                    true
+                                })
+                                .unwrap_or(false);
+                                if sender_ok {
+                                    scheduler::with_tcb_mut(server_idx, |tcb| {
+                                        tcb.set_reply_target(sender_idx, sender_generation)
+                                    });
+                                }
+                            } else {
+                                scheduler::unblock_thread_exact(sender_idx, sender_generation);
+                            }
+
+                            // NO usercopy for registers-only SYS_REPLY_RECV return!
+                            message.words[0]
+                        }
+                        Some(ReceiveResult::Blocked) => {
+                            arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                            let resumed_idx = match scheduler::current_thread_idx() {
+                                Some(idx) => idx,
+                                None => return u64::MAX,
+                            };
+                            let pending =
+                                scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
+                                    .flatten();
+                            if let Some(pending) = pending {
+                                let is_syscall =
+                                    scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
+                                        let f_addr = tcb.syscall_frame;
+                                        if f_addr != 0 {
+                                            let f = unsafe { &*(f_addr as *const SyscallFrame) };
+                                            f.rax == SYS_CALL
+                                        } else {
+                                            false
+                                        }
+                                    })
+                                    .unwrap_or(false);
+                                if is_syscall {
+                                    scheduler::with_tcb_mut(resumed_idx, |tcb| {
+                                        tcb.set_reply_target(pending.sender_idx, pending.sender_generation)
+                                    });
+                                    scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
+                                        if tcb.generation == pending.sender_generation
+                                            && !tcb.dying
+                                        {
+                                            tcb.state = ThreadState::BlockedOnReceive;
+                                        }
+                                    });
+                                } else {
+                                    scheduler::unblock_thread_exact(pending.sender_idx, pending.sender_generation);
+                                }
+
+                                let cap_slots = pending.cap_slots;
+                                let cap_count = pending.cap_count;
+
+                                let rx_out_ptr = frame.r14;
+                                if rx_out_ptr != 0 {
+                                    let sender_tid =
+                                        scheduler::with_tcb_mut(pending.sender_idx, |tcb| tcb.tid)
+                                            .unwrap_or(0);
+                                    if let Err(err) = write_recv_output(
+                                        rx_out_ptr,
+                                        sender_tid,
+                                        &pending.message,
+                                        &cap_slots,
+                                        cap_count,
+                                    ) {
+                                        crate::serial_println!(
+                                            "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
+                                            err
+                                        );
+>>>>>>> origin/solo-integration
                                     }
                                 }
                             }
@@ -6352,6 +7533,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 match result {
                     Some(ReceiveResult::Received {
                         sender_idx,
+                        sender_generation,
                         message,
                     }) => {
                         // NF-C1-1: recheck → deposit → reply-link commit
@@ -6439,6 +7621,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                     return u64::MAX;
                                 }
                             };
+<<<<<<< HEAD
                         if is_syscall {
                             // fix-w25-ipc-threads (F-IT-2): gated debt arm --
                             // the displaced client resolves post-hold.
@@ -6457,6 +7640,43 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                             scheduler::pi_note_reply_wait(sender_idx, server_idx);
                         } else {
                             scheduler::unblock_thread_if_generation(sender_idx, sender_gen);
+=======
+                        let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                            if tcb.generation != sender_generation
+                                || tcb.dying
+                                || tcb.state != ThreadState::BlockedOnSend
+                            {
+                                return false;
+                            }
+                            let f_addr = tcb.syscall_frame;
+                            if f_addr != 0 {
+                                let f = unsafe { &*(f_addr as *const SyscallFrame) };
+                                f.rax == SYS_CALL
+                            } else {
+                                false
+                            }
+                        })
+                        .unwrap_or(false);
+                        if is_syscall {
+                            let sender_ok = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                if tcb.generation != sender_generation
+                                    || tcb.dying
+                                    || tcb.state != ThreadState::BlockedOnSend
+                                {
+                                    return false;
+                                }
+                                tcb.state = ThreadState::BlockedOnReceive;
+                                true
+                            })
+                            .unwrap_or(false);
+                            if sender_ok {
+                                scheduler::with_tcb_mut(server_idx, |tcb| {
+                                    tcb.set_reply_target(sender_idx, sender_generation)
+                                });
+                            }
+                        } else {
+                            scheduler::unblock_thread_exact(sender_idx, sender_generation);
+>>>>>>> origin/solo-integration
                         }
 
                         let rx_out_ptr = frame.r14;
@@ -6626,6 +7846,22 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                     );
                                     return SYS_ERR_IPC_COPYOUT;
                                 }
+<<<<<<< HEAD
+=======
+                            })
+                            .unwrap_or(false);
+                            if is_syscall {
+                                scheduler::with_tcb_mut(resumed_idx, |tcb| {
+                                    tcb.set_reply_target(pending.sender_idx, pending.sender_generation)
+                                });
+                                scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
+                                    if tcb.generation == pending.sender_generation && !tcb.dying {
+                                        tcb.state = ThreadState::BlockedOnReceive;
+                                    }
+                                });
+                            } else {
+                                scheduler::unblock_thread_exact(pending.sender_idx, pending.sender_generation);
+>>>>>>> origin/solo-integration
                             }
 
                             frame.rdx = pending.message.info.label;
@@ -6964,8 +8200,13 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
                 Ok(pair) => pair,
+=======
+            let target_identity = match bound_tcb_identity(&tcb_cap) {
+                Ok(identity) => identity,
+>>>>>>> origin/solo-integration
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_SET_AFFINITY: {}", err);
                     return u64::MAX;
@@ -6978,7 +8219,12 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+<<<<<<< HEAD
             let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
+=======
+            let target_idx = target_identity.index;
+            let target_root = match thread_cspace_root_id(target_idx) {
+>>>>>>> origin/solo-integration
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_SET_AFFINITY: {}", err);
@@ -6991,7 +8237,11 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
             }
 
             let affinity_mask = frame.rsi;
+<<<<<<< HEAD
             match scheduler::set_affinity(target_idx, affinity_mask, Some(target_gen)) {
+=======
+            match scheduler::set_affinity_identity(target_idx, target_identity.generation, affinity_mask) {
+>>>>>>> origin/solo-integration
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_SET_AFFINITY error: {}", err);
@@ -9791,6 +11041,7 @@ pub fn trigger_hardware_interrupt(irq: u8) {
     };
 
     if let Some(bound) = bound {
+<<<<<<< HEAD
         crate::syscall::abi::queue_pending_irq_delivery(
             crate::syscall::abi::PendingIrqDelivery {
                 irq: bound.irq,
@@ -9799,6 +11050,40 @@ pub fn trigger_hardware_interrupt(irq: u8) {
                 msi: bound.msi,
             },
         );
+=======
+        let waiter = crate::cap::space::with_notification_mut(bound.notification_id, |notif| {
+            notif.signal(bound.badge)
+        });
+
+        if let Some(Some(identity)) = waiter {
+            let final_word =
+                crate::cap::space::with_notification_mut(bound.notification_id, |notif| {
+                    let alive = scheduler::with_tcb_mut(identity.index, |tcb| {
+                        tcb.generation == identity.generation && !tcb.dying
+                    })
+                    .unwrap_or(false);
+                    if !alive {
+                        return None;
+                    }
+                    notif.wait(identity.index)
+                })
+                .flatten();
+
+            if let Some(val) = final_word {
+                let stored = scheduler::with_tcb_mut(identity.index, |tcb| {
+                    if tcb.generation != identity.generation || tcb.dying {
+                        return false;
+                    }
+                    tcb.notification_bits = val;
+                    true
+                })
+                .unwrap_or(false);
+                if stored {
+                    scheduler::unblock_thread_exact(identity.index, identity.generation);
+                }
+            }
+        }
+>>>>>>> origin/solo-integration
     }
 }
 
@@ -9851,6 +11136,7 @@ fn sys_policy_inject(
 
     let mut thread = scheduler::THREADS[target_idx].lock();
     if let Some(ref mut entry) = *thread {
+<<<<<<< HEAD
         if entry.tcb.generation != target_gen {
             return Err("thread incarnation changed since the capability probe");
         }
@@ -9878,6 +11164,18 @@ fn sys_policy_inject(
             }
             _ => return Err("thread incarnation changed since the capability probe"),
         }
+=======
+        let generation = entry.tcb.generation;
+        entry.sched_ctx.budget = rules.new_budget;
+        entry.sched_ctx.period = rules.new_period;
+        entry.sched_ctx.remaining = rules.new_budget.min(entry.sched_ctx.remaining);
+
+        // Safely set priority with cap
+        let old_pri = entry.tcb.priority;
+        let new_pri = old_pri.min(rules.priority_cap);
+        drop(thread); // Release thread lock before set_thread_priority because it locks it internally
+        scheduler::set_thread_priority_identity(target_idx, generation, new_pri)?;
+>>>>>>> origin/solo-integration
 
         crate::serial_println!(
             "[POLICY] AI policy applied to thread {} (idx {}): budget={}, period={}, priority={}",

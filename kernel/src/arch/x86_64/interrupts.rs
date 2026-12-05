@@ -904,6 +904,7 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
     // set via SYS_TCB_SET_FAULT_HANDLER is the single fault-routing
     // mechanism.
     let fault_handler =
+<<<<<<< HEAD
         match crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| tcb.fault_handler.clone())
             .flatten()
         {
@@ -1087,3 +1088,127 @@ pub fn halt_loop() -> ! {
         }
     }
 }
+=======
+        match crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| tcb.fault_handler.clone())
+            .flatten()
+        {
+            Some(cap) => cap,
+            None => return false, // Process will be halted by default handler
+        };
+
+    let _ = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
+        tcb.fault_snapshot = Some(crate::sched::tcb::FaultSnapshot {
+            vector: frame.vector,
+            fault_addr,
+            error_code: frame.error_code,
+            rax: frame.rax,
+            rip: frame.rip,
+            rsp: frame.rsp,
+            rflags: frame.rflags,
+        });
+    });
+
+    let msg = crate::ipc::message::MessageRegisters {
+        info: crate::ipc::message::MessageInfo::new(frame.vector, 4),
+        badge: 0,
+        words: [
+            frame.rip,
+            fault_addr,
+            frame.error_code,
+            frame.rflags,
+            0,
+            0,
+            0,
+            0,
+        ],
+        cap_transfer: [None, None, None],
+    };
+
+    let send_result = crate::cap::space::with_endpoint_mut(fault_handler.object_ref, |ep| {
+        ep.send(current_idx, msg, 0)
+    });
+
+    match send_result {
+        Some(crate::ipc::endpoint::SendResult::Delivered {
+            receiver_idx,
+            receiver_generation,
+            delivered_msg,
+        }) => {
+            let sender_generation = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
+                tcb.generation
+            })
+            .unwrap_or(0);
+            let stored = crate::sched::scheduler::with_tcb_mut(receiver_idx, |tcb| {
+                if tcb.generation != receiver_generation
+                    || !tcb.state.accepts_wake()
+                    || tcb.dying
+                {
+                    return false;
+                }
+                tcb.pending_ipc = Some(crate::sched::tcb::PendingIpc {
+                    sender_idx: current_idx,
+                    sender_generation,
+                    message: delivered_msg,
+                    cap_slots: [0; 3],
+                    cap_count: 0,
+                });
+                true
+            })
+            .unwrap_or(false);
+            if stored {
+                crate::sched::scheduler::unblock_thread_exact(receiver_idx, receiver_generation);
+            }
+            crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
+            true
+        }
+        Some(crate::ipc::endpoint::SendResult::Blocked) => {
+            crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
+            true
+        }
+        None => false,
+    }
+}
+
+// ─── Utility ────────────────────────────────────────────────────────────
+
+/// Check if interrupts are enabled on the current CPU
+#[inline]
+pub fn interrupts_enabled() -> bool {
+    let rflags: u64;
+    unsafe {
+        core::arch::asm!("pushfq", "pop {}", out(reg) rflags, options(nomem, preserves_flags));
+    }
+    (rflags & (1 << 9)) != 0
+}
+
+/// Execute closure with interrupts disabled, restoring original state afterwards
+#[inline]
+pub fn without_interrupts<F, R>(f: F) -> R
+where
+    F: FnOnce() -> R,
+{
+    let was_enabled = interrupts_enabled();
+    if was_enabled {
+        unsafe {
+            core::arch::asm!("cli", options(nomem, nostack, preserves_flags));
+        }
+    }
+    let result = f();
+    if was_enabled {
+        unsafe {
+            core::arch::asm!("sti", options(nomem, nostack, preserves_flags));
+        }
+    }
+    result
+}
+
+/// Halt the CPU in an infinite loop.
+/// Uses `hlt` to put the processor into a low-power state between interrupts.
+pub fn halt_loop() -> ! {
+    loop {
+        unsafe {
+            core::arch::asm!("cli; hlt", options(nomem, nostack));
+        }
+    }
+}
+>>>>>>> origin/solo-integration

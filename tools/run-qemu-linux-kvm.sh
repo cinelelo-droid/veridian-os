@@ -10,22 +10,34 @@ mode=""
 vendor="auto"
 probe_timeout_s=75
 run_timeout_s=0
+accel_backend="kvm"
 
 usage() {
     cat <<'USAGE'
 Usage:
   tools/run-qemu-linux-kvm.sh --hypervisor-probe
+<<<<<<< HEAD
   tools/run-qemu-linux-kvm.sh --userland-kv-smoke
   tools/run-qemu-linux-kvm.sh --linux-guest-carrier
+=======
+  tools/run-qemu-linux-kvm.sh --hypervisor-smoke
+  tools/run-qemu-linux-kvm.sh --userland-kv-smoke [--accel kvm|tcg]
+>>>>>>> origin/solo-integration
 
 Options:
   --memory MiB                  QEMU RAM in MiB (default: 256)
   --release                     Build release artifacts
   --probe-timeout SECONDS       Probe timeout (default: 75)
   --run-timeout SECONDS         Stop final QEMU run after timeout; 0 means no timeout
+<<<<<<< HEAD
   --vendor auto|amd|intel       Host virtualization vendor (default: auto-detect
                               from /proc/cpuinfo flags; intel uses the K-Intel
                               launch shape `-cpu host` per kernel/logs/r41-k)
+=======
+  --accel BACKEND               QEMU backend (default: kvm; tcg only for userland KV smoke)
+  --disable-multiprocess        Build init without default multiprocess feature
+  --enable-multiprocess         Explicitly enable init experimental-multiprocess feature
+>>>>>>> origin/solo-integration
 USAGE
 }
 
@@ -75,6 +87,7 @@ while [[ $# -gt 0 ]]; do
             run_timeout_s="${2:?missing seconds}"
             shift 2
             ;;
+<<<<<<< HEAD
         --vendor)
             vendor="${2:?missing vendor}"
             case "$vendor" in
@@ -82,6 +95,19 @@ while [[ $# -gt 0 ]]; do
                 *) die "unknown vendor: $vendor (want auto|amd|intel)" ;;
             esac
             shift 2
+=======
+        --accel)
+            accel_backend="${2:?missing backend}"
+            shift 2
+            ;;
+        --disable-multiprocess)
+            disable_multiprocess=1
+            shift
+            ;;
+        --enable-multiprocess)
+            enable_multiprocess=1
+            shift
+>>>>>>> origin/solo-integration
             ;;
         -h|--help)
             usage
@@ -94,6 +120,17 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -n "$mode" ]] || die "missing mode"
+<<<<<<< HEAD
+=======
+[[ "$linux_guest_debug" -eq 0 || "$mode" == "linux-guest-smoke" ]] || die "--linux-guest-debug requires --linux-guest-smoke"
+[[ "$disable_multiprocess" -eq 0 || "$enable_multiprocess" -eq 0 ]] || die "use either --disable-multiprocess or --enable-multiprocess"
+[[ "$accel_backend" == "kvm" || "$accel_backend" == "tcg" ]] || die "unsupported QEMU accelerator: $accel_backend (expected kvm or tcg)"
+[[ "$accel_backend" == "kvm" || "$mode" == "userland-kv-smoke" ]] || die "--accel tcg is only supported for --userland-kv-smoke"
+if [[ "$mode" == "userland-kv-smoke" ]]; then
+    require_cmd git
+    git rev-parse --verify HEAD >/dev/null 2>&1 || die "userland KV smoke evidence requires a Git checkout with a commit"
+fi
+>>>>>>> origin/solo-integration
 
 export PATH="$PATH:$HOME/.cargo/bin"
 require_cmd cargo
@@ -106,11 +143,13 @@ require_cmd sort
 require_cmd realpath
 
 if ! command -v qemu-system-x86_64 >/dev/null 2>&1; then
-    die "qemu-system-x86_64 not found; install with: sudo apt update && sudo apt install -y qemu-system-x86 ovmf"
+    die "qemu-system-x86_64 not found; run .hoplite/setup.sh to install the pinned Ubuntu Noble QEMU/OVMF versions"
 fi
 
-[[ -e /dev/kvm ]] || die "HostKvmUnavailable: /dev/kvm was not found"
+if [[ "$accel_backend" == "kvm" ]]; then
+    [[ -e /dev/kvm ]] || die "HostKvmUnavailable: /dev/kvm was not found"
 
+<<<<<<< HEAD
 cpu_flags="$(grep -m1 '^flags' /proc/cpuinfo || true)"
 
 # K-Intel launch (r41-k KI-2): vendor autodetect from the host flags —
@@ -170,6 +209,24 @@ if [[ "$vendor" == "amd" ]]; then
 else
     grep -oE 'vmx|ept|vpid|unrestricted_guest' /proc/cpuinfo | sort -u
 fi
+=======
+    cpu_flags="$(grep -m1 '^flags' /proc/cpuinfo || true)"
+    for flag in svm npt nrip_save; do
+        grep -qw "$flag" <<<"$cpu_flags" || die "Missing host CPU flag: $flag"
+    done
+
+    log "[KVM] /dev/kvm present: true"
+    if [[ -r /proc/modules ]]; then
+        log "[KVM] modules:"
+        grep -E '^kvm|^kvm_amd' /proc/modules || true
+    fi
+    if [[ -r /sys/module/kvm_amd/parameters/nested ]]; then
+        log "[KVM] kvm_amd nested=$(cat /sys/module/kvm_amd/parameters/nested)"
+    fi
+    log "[KVM] cpu flags:"
+    grep -oE 'svm|npt|nrip_save' /proc/cpuinfo | sort -u
+fi
+>>>>>>> origin/solo-integration
 
 release_args=()
 if [[ "$build_mode" == "release" ]]; then
@@ -360,7 +417,7 @@ find_ovmf_args() {
         fi
     done
 
-    die "OVMF firmware not found; install with: sudo apt update && sudo apt install -y ovmf"
+    die "OVMF firmware not found; run .hoplite/setup.sh to install the pinned Ubuntu Noble QEMU/OVMF versions"
 }
 
 run_qemu_until_probe_complete() {
@@ -403,6 +460,7 @@ run_qemu_until_probe_complete() {
     [[ "$saw_probe" -eq 1 ]]
 }
 
+<<<<<<< HEAD
 run_qemu_until_vmm_smoke_complete() {
     local log_path="$1"
     local timeout_s="$2"
@@ -442,6 +500,21 @@ run_qemu_until_vmm_smoke_complete() {
     set -e
 
     [[ "$saw_exit" -eq 1 ]]
+=======
+kv_smoke_qemu_pid=""
+kv_smoke_qemu_output_fd=""
+
+cleanup_kv_smoke_qemu() {
+    if [[ -n "$kv_smoke_qemu_pid" ]]; then
+        kill "$kv_smoke_qemu_pid" 2>/dev/null || true
+        wait "$kv_smoke_qemu_pid" 2>/dev/null || true
+        kv_smoke_qemu_pid=""
+    fi
+    if [[ -n "$kv_smoke_qemu_output_fd" ]]; then
+        exec {kv_smoke_qemu_output_fd}<&-
+        kv_smoke_qemu_output_fd=""
+    fi
+>>>>>>> origin/solo-integration
 }
 
 run_qemu_until_kv_smoke_complete() {
@@ -452,43 +525,75 @@ run_qemu_until_kv_smoke_complete() {
     local saw_smoke=0
     local deadline=$((SECONDS + timeout_s))
 
-    log "[QEMU] Command: qemu-system-x86_64 ${qemu_args[*]}"
+    local qemu_bin
+    qemu_bin="$(command -v qemu-system-x86_64)"
+    local qemu_command
+    printf -v qemu_command '%q ' "$qemu_bin" "${qemu_args[@]}"
+    qemu_command="${qemu_command% }"
+    local revision
+    revision="$(git rev-parse HEAD)" || die "cannot record repository SHA for QEMU evidence"
+    local source_status source_dirty
+    source_status="$(git status --porcelain --untracked-files=all)" || die "cannot record source state for QEMU evidence"
+    source_dirty=false
+    [[ -z "$source_status" ]] || source_dirty=true
+    log "[EVIDENCE] sha=$revision"
+    log "[EVIDENCE] source_dirty=$source_dirty"
+    log "[EVIDENCE] backend=$accel_backend"
+    log "[EVIDENCE] mode=$mode profile=$build_mode"
+    log "[EVIDENCE] qemu_command=$qemu_command"
     mkdir -p "$(dirname "$log_path")"
-    : > "$log_path"
+    {
+        printf '[EVIDENCE] sha=%s\n' "$revision"
+        printf '[EVIDENCE] source_dirty=%s\n' "$source_dirty"
+        printf '[EVIDENCE] backend=%s\n' "$accel_backend"
+        printf '[EVIDENCE] mode=%s profile=%s\n' "$mode" "$build_mode"
+        printf '[EVIDENCE] qemu_command=%s\n' "$qemu_command"
+    } > "$log_path"
 
     set +e
-    coproc QEMU_SMOKE { qemu-system-x86_64 "${qemu_args[@]}" 2>&1; }
-    local qemu_pid=$QEMU_SMOKE_PID
+    trap cleanup_kv_smoke_qemu EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    exec {kv_smoke_qemu_output_fd}< <(exec "$qemu_bin" "${qemu_args[@]}" 2>&1)
+    kv_smoke_qemu_pid=$!
     while true; do
+        if [[ "$timeout_s" -gt 0 && "$SECONDS" -ge "$deadline" ]]; then
+            cleanup_kv_smoke_qemu
+            break
+        fi
         local line=""
-        if IFS= read -r -t 1 line <&"${QEMU_SMOKE[0]}"; then
+        if IFS= read -r -t 1 line <&"$kv_smoke_qemu_output_fd"; then
             printf '%s\n' "$line" | tee -a "$log_path"
             if [[ "$line" == *"[LLM][KV] static kv cache smoke passed"* ]]; then
                 saw_smoke=1
                 # Wait a bit to flush logs then kill
                 sleep 1
-                kill "$qemu_pid" 2>/dev/null
+                cleanup_kv_smoke_qemu
                 break
             fi
         else
-            if ! kill -0 "$qemu_pid" 2>/dev/null; then
-                break
-            fi
-            if [[ "$timeout_s" -gt 0 && "$SECONDS" -ge "$deadline" ]]; then
-                kill "$qemu_pid" 2>/dev/null
+            if ! kill -0 "$kv_smoke_qemu_pid" 2>/dev/null; then
                 break
             fi
         fi
     done
-    wait "$qemu_pid" 2>/dev/null
+    cleanup_kv_smoke_qemu
+    trap - EXIT INT TERM
     set -e
 
+    local verdict="FAIL"
+    [[ "$saw_smoke" -eq 0 ]] || verdict="PASS"
+    printf '[EVIDENCE] marker_verdict=%s\n' "$verdict" | tee -a "$log_path"
     [[ "$saw_smoke" -eq 1 ]]
 }
 
 make_qemu_args() {
     local log_path="$1"
     find_ovmf_args
+    local cpu_model="host,+nx,+xsave,+svm,+npt,+nrip-save"
+    if [[ "$accel_backend" == "tcg" ]]; then
+        cpu_model="max"
+    fi
     qemu_args=(
         -m "${memory_mib}M"
         -serial stdio
@@ -497,8 +602,13 @@ make_qemu_args() {
         "${ovmf_args[@]}"
         -drive "format=raw,file=fat:rw:${project_root}/target/esp"
         -display none
+<<<<<<< HEAD
         -accel kvm
         "${qemu_cpu_args[@]}"
+=======
+        -accel "$accel_backend"
+        -cpu "$cpu_model"
+>>>>>>> origin/solo-integration
         -smp 4
         -D "$log_path.qemu"
         -d int,cpu_reset
@@ -530,7 +640,13 @@ if [[ "$mode" == "linux-guest-carrier" ]]; then
 else
     build_disk "$features_csv"
 fi
+<<<<<<< HEAD
 final_log="target/phase11_7i-${mode}-linux-kvm.log"
+=======
+
+build_disk "$features_csv"
+final_log="target/phase11_7i-${mode}-linux-${accel_backend}.log"
+>>>>>>> origin/solo-integration
 make_qemu_args "$final_log"
 if [[ "$mode" == "hypervisor-probe" ]]; then
     run_qemu_until_probe_complete "$final_log" "$probe_timeout_s" "${qemu_args[@]}" || die "probe did not reach [HYP] probe complete"

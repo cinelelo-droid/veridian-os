@@ -25,6 +25,7 @@ a lista "R0.9 audit scope" no fim deste documento.
 
 | ID | Invariante | Âncoras | Evidência atual | Estado R0.9 / lacuna real |
 | --- | --- | --- | --- | --- |
+<<<<<<< HEAD
 | CAP-001 | Rights nunca aumentam por derivação | `capability.rs:282` `created_cap_rights` (A-19-4: first-cap = family mask ∩ authority; `REVOKE` quando legal; `EXECUTE` só da family mask), `capability.rs:410` `mint` (rights = self ∩ pedido, gate `GRANT`, contenção de sub-range IoPort/Interrupt), `space.rs` mint/copy/move + `insert_cap_slot` EXECUTE ban p/ vm-family/dma-domain | `r19_rights_a1` (matriz de masking na criação), `cap_rights_*`, `cspace_authorization_failures_and_rights_reduction_use_real_operations`, `cspace_move_checks_destination_before_removing_source`, unit `mint_rejects_inverted_ioport_subrange`/`mint_without_grant_is_rejected`; runtime `cspace_dispatch_self_test` (R0.1B) | **discharged-with-evidence** (modelo software; 19.7/A-19-4 + REV-01). Lacuna real: varredura de completude — provar que TODO creation site passa por `created_cap_rights` (item da sweep 20.5) |
 | CAP-002 | Revoke invalida descendentes e slots | `cdt.rs:135` `revoke` + `is_valid_at`:204 (node,generation), `space.rs:3260` `revoke_cap_in_slot` (sweep + trigger R-19-3), `reclaim_pass`:4455 (Phase A removal incondicional, Phase B best-effort), `orphan_sweep`:5267, `destroy_cspace`:4356 total sweep; REV-06 generation-authoritative em cada passo | `cdt_revoke_*`, `r19_identity_a2` (node-id reciclado recusado, derive contra parent reciclado, sweep total foreign), `r19_reclaim_a1/a2/a3/b1` (trigger, orphan sweep, no-op generation-exact), `r19_b4`; commits 19.3/19.4, 19.8/19.9, 19.10, 19.13 | **discharged-with-evidence**. A antiga lacuna "object destruction" fechou com o reclaim pass + orphan sweep. Lacuna real: reclaim de objectos com corpo hardware (DmaDomain quiesce: DTE re-point / IOTLB flush / bounded poll) é DEFERRED — G-19-1, ruled R-20-1 |
 | CAP-003 | Handle stale não resolve autoridade | `ObjectHandle`(id,generation) em todos os lados use-side; `cap_usable`:918 (slot generation match + CDT edge válido); resolvers recebem `Capability` completo e revalidam dentro do `CAP_SPACE` hold (:3981-4143): TCB `fault_handler`/`cspace_root`, IRQ bindings, snapshots IPC, raiz de depósito; tripwire de inserção `insert_cap_slot`:948 | `r19_identity_a1..a4` + série CAP-003-A..F (ADR-0001); commits 19.3/19.4 (R-19-1) + 19.12 (REV-01 — generation-exact em todo use point) | **discharged-with-evidence**. Lacuna real: completude da migração — sweep barata por resolvers use-side que possam ter ficado bare-id (item 20.5); hoje não há resolver conhecido fora do modelo |
@@ -39,6 +40,22 @@ a lista "R0.9 audit scope" no fim deste documento.
 | VIRT-002 | Unknown exit termina seguro | handlers VMX/SVM + guest_control policy | parcial | **hardware atual** — a exit surface só foi exercida em modelo/fixture |
 | DMA-001 | DMA requer domínio válido | `dma_domain_map`/`unmap` `space.rs:1912/2019` (exact-range, revoked-domain recusado via token generation-exact); dispatch `SYS_DMA_MAP/UNMAP` `mod.rs:4439+` (arg order pinned F-6); lifecycle Quiesced/Quarantined | `r06_iommu_b1` 19/19 (map/unmap, exact-range, revoked-domain); F-12 honesty tests | **parcial:** a validação é software-model sobre o registo de IOVA — nenhum backend IOMMU programado (`iommu-program` gated; A-18-a/c sem writer de produção). "DMA requer domínio" contra um DTE vivo nunca foi provado em hardware |
 | DMA-002 | Ownership precede passthrough | broker token machinery (`issue_dma_attachment`, `attachment_epoch`, `broker_token`, detach (device,domain,generation)-scoped) — implementado+testado (19.17) | `r06_iommu_b1` broker surface | **unproven como propriedade de sistema:** o mecanismo existe mas o caminho de attach que o exercitaria não existe (`issue_dma_attachment` sem call site, `attached_devices` sem writer) — design-gated até `iommu-program`/post-IR attach |
+=======
+| CAP-001 | Rights nunca aumentam por derivação | `capability.rs:220-257` | self-test gated | teste concorrente |
+| CAP-002 | Revoke invalida descendentes e slots | `cdt.rs:112-174`, `space.rs:846-885` | self-test gated | object destruction |
+| CAP-003 | Handle stale não resolve autoridade | CSpace lookup | parcial | generation/lifetime |
+| IPC-001 | Endpoint exige capability autorizada | `syscall/mod.rs:47-123` | bringup gated | adversarial |
+| IPC-002 | Sender/receiver não ficam inconsistentes | `endpoint.rs:248-302` | bringup gated | SMP/timeout |
+| IPC-003 | Cap transfer valida rights/tamanho | `syscall/mod.rs:64-110` | parcial | fuzzing |
+| SCHED-001 | Thread executa numa CPU | `sched/lifetime.rs`, `scheduler.rs` (`claim_next_inner`, `begin_switch_out_locked`) | `aud055_*`, `scheduler_placement_*` | stress SMP em hardware/KVM |
+| SCHED-002 | Thread não ocupa duas run queues | `sched/lifetime.rs`, `scheduler.rs` (`enqueue_ready_identity`) | `aud055_*`, `remote_smp_handoff_*` | migração concorrente em hardware/KVM |
+| MM-001 | User não mapeia kernel; W^X | `loader/elf.rs:54-222` | build | negative tests |
+| MM-002 | Revogacao de mapping exige ACK de todos os CPUs online antes de reclaim | `mm/tlb.rs`, `mm/vmm.rs` | host R0.1D + QEMU feature | bounded 4-CPU contract; hotplug/table reclaim deferred |
+| VIRT-001 | VMCS/VMCB pertence a vCPU | `vmx.rs:2458-2532`, `svm.rs:1523-1555` | histórico | modelo vCPU |
+| VIRT-002 | Unknown exit termina seguro | handlers VMX/SVM | parcial | hardware atual |
+| DMA-001 | DMA requer domínio válido | `iommu/mod.rs:221-289` | static | map/unmap real |
+| DMA-002 | Ownership precede passthrough | ausente | nenhum | design/implementação |
+>>>>>>> origin/solo-integration
 
 ## Decisões pendentes, limitações e atualização
 
@@ -293,6 +310,7 @@ APIC ID. Iteration is by bit test over logical indices, never by
 SIPI, and attempt markers. An invalid snapshot is BSP-only before any AP
 attempt.
 
+<<<<<<< HEAD
 ## R0.9 audit scope (Phase 20.1 output — alimenta o passo 20.5)
 
 Resultado da re-avaliação linha a linha da tabela acima contra o código
@@ -1062,3 +1080,27 @@ Re-derived under the stated convention at the lane tree:
 LoC net, +0 unsafe, +0 `asm!` over the a-class-corr figure
 (148,166 / 571 / 135); the rev-class-1 corrective: `syscall/mod.rs`
 +36, `cap/space.rs` +20, `cap/cnode.rs` +7, `sched/tcb.rs` +9.
+=======
+## R0.1F lifetime and AUD-055 closure (2026-10-23)
+
+AUD-055 is closed in the bounded model and host harness. The outgoing TCB is
+`SwitchingOut` with `active_on_cpu` set until the incoming context publishes a
+`(index, generation, epoch)` completion; only then does it become `Ready` and
+enter a run queue. Claiming `Ready → Running`, wake publication, deletion and
+VSpace teardown all revalidate the TCB generation. The deterministic
+reproduction (early Ready → second claim/delete/late write) is preserved in
+`kernel/logs/solo-integration/aud055-repro-pre-fix.cmd.txt`; the fixed policy
+passes `aud055_tests` (12 tests, including barrier races and seeded
+interleavings) and the host suite is 944/0/19.
+
+| ID | Property | Evidence | Limit |
+|---|---|---|---|
+| SCHED-003 | No TCB is runnable or deletable between `switch_to` entry and saved-context completion | `aud055_switch_out_blocks_claim_and_delete_until_context_save`, `aud055_stale_completion_cannot_touch_a_reused_slot` | live assembly completion depends on QEMU |
+| SCHED-004 | Wake/timeout/cancel have one observable result | `aud055_wake_during_switch_out_is_deferred_exactly_once`, `aud055_timeout_and_delivery_have_one_observable_result`, barrier wake race | timer and fastpath runtime interleavings in QEMU |
+| SCHED-005 | Slot reuse rejects stale queue/timer/reply/mailbox references | `aud055_queued_peer_and_notification_identities_survive_slot_reuse`, generation fields in `TimerEvent`/`MigrationMessage` | all async producers covered by audit, not formal proof |
+| MM-003 | VSpace reclaim requires registry claim, no active/pending CR3 and no live TCB users | `destroy_vspace_inner`, `destroy_vspace_for_owner` | hardware/KVM SMP matrix not run |
+| MM-004 | Teardown never frees the same frame twice | `PMM::is_free_frame` guard; reaper `after_vspace_destroy` delete; A3 PMM conservation | untyped/A1 overlap is conservatively skipped, not proven free of leaks |
+
+Remaining hardware-dependent work: the `-smp 4` matrix on KVM/hardware, PCID/
+INVPCID, CPU hotplug and a general untyped/frame ownership proof.
+>>>>>>> origin/solo-integration

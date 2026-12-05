@@ -175,6 +175,7 @@ pub(super) fn parse_vspace_root(raw: u64) -> Result<PhysAddr, &'static str> {
     Ok(phys)
 }
 
+<<<<<<< HEAD
 pub(super) fn register_created_vspace(
     root: PhysAddr,
     owner_cspace_root: crate::cap::capability::ObjectHandle,
@@ -186,6 +187,29 @@ pub(super) fn register_created_vspace(
     // a tombstone proving this incarnation died refuses the register
     // (`None`), the tombstone is never un-cleared.
     crate::mm::vmm::register_vspace_record(root, owner_cspace_root, generation)
+=======
+pub(super) fn register_created_vspace(root: PhysAddr, owner_cspace_root: u64) {
+    let mut registry = crate::mm::vmm::CREATED_VSPACES.lock();
+    if let Some(entry) = registry.iter_mut().flatten().find(|entry| entry.root == root) {
+        if entry.owner_cspace_root == 0 {
+            entry.owner_cspace_root = owner_cspace_root;
+        }
+        return;
+    }
+    for slot in registry.iter_mut() {
+        if slot.is_none() {
+            *slot = Some(crate::mm::vmm::VSpaceRecord {
+                root,
+                owner_cspace_root,
+                affinity: crate::mm::tlb::CpuMask::new(0),
+                destroying: false,
+                thread_admissions: 0,
+            });
+            return;
+        }
+    }
+    crate::serial_println!("[SYSCALL] CREATED_VSPACES registry full, cannot register new VSpace!");
+>>>>>>> origin/solo-integration
 }
 
 pub(super) fn caller_can_use_vspace(
@@ -359,6 +383,7 @@ pub(super) fn release_provisioned_user_stack(
     }
 }
 
+<<<<<<< HEAD
 /// Resolve a bound TCB cap to its thread's (idx, generation) pair.
 ///
 /// a-tcb-corr (F-TCB-1-4): the probe binds the RECORDED incarnation —
@@ -379,6 +404,19 @@ pub(super) fn bound_tcb_thread_idx(
                 .unwrap_or(false)
             {
                 Ok((idx, generation))
+=======
+
+pub(super) fn bound_tcb_identity(
+    tcb_cap: &Capability,
+) -> Result<crate::sched::lifetime::TcbIdentity, &'static str> {
+    match crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| {
+        tcb_obj.bound_thread()
+    }) {
+        Some(Some(identity)) => {
+            let current = scheduler::with_tcb_mut(identity.index, |tcb| tcb.generation);
+            if current == Some(identity.generation) {
+                Ok(identity)
+>>>>>>> origin/solo-integration
             } else {
                 Err("TCB object bound thread no longer exists")
             }
