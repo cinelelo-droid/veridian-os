@@ -1,0 +1,16 @@
+# s05-l4 door orphan sweep — ONE QEMU TCG boot (2026-12-05)
+# kernel tip: 21569c0bc, -m 1024, -accel tcg, -cpu qemu64,+svm,+npt
+# full serial: kernel/logs/s05-l4/door-sweep.log (1174570 bytes; not committed)
+# watchdog: killed QEMU after 90s with no serial growth (post-exit idle)
+
+result: progressed (not sweep-wedge; no revert)
+
+marker_lines:
+  [RECLAIM] orphan pending, no thread wake (handed=0; door sweeps next, sweeps_done=0)
+  [RECLAIM] sweep-enter seq=1 pending=1
+  ... sweeps continue through seq=163 ...
+  [A3] process exit: thread 7 exiting
+
+later_line_after_first_marker: yes (sweep-enter seq=1 at line ~9515; A3 at ~13385)
+
+linux_guest_executed: no (nrips refusal profile; carrier teardown only)
