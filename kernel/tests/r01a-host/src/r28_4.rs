@@ -132,11 +132,41 @@ mod tests {
     #[test]
     fn owed_installs_are_receiver_side() {
         let syscall = flat(&read_anchor(SYSCALL));
-        // Deliver-side installs (receiver owes the caller).
+        // Deliver-side installs (receiver owes the caller): four paths
+        // use the shared gate and one inline replica carries the same
+        // generation-stamped debt protocol.
+        let inline_installs = syscall.matches("tcb.reply_owed=Some(sender_idx)").count();
+        let gated_installs = syscall
+            .matches("gate_reply_owed(tcb,sender_idx,sender.generation)")
+            .count()
+            + syscall.matches("gate_reply_owed(tcb,sender_idx,sender_gen)").count();
+        assert_eq!(inline_installs, 1, "one inline receiver-side debt path");
+        assert_eq!(gated_installs, 4, "all other sender debts use the shared gate");
         assert_eq!(
-            syscall.matches("tcb.reply_owed=Some(sender_idx)").count(),
-            5, /* Re-aim (merge-corr-ipc-fase3): reply envelope consolidation — supersedes ipc-fase2 count */
-            "all receiver-side reply links go through reply_owed"
+            inline_installs + gated_installs,
+            5,
+            "all receiver-side reply debt paths remain accounted for"
+        );
+        assert!(
+            syscall.contains(
+                "tcb.reply_owed=Some(sender_idx);tcb.reply_owed_gen=sender.generation;"
+            ),
+            "the inline receiver-side debt stamps the caller generation"
+        );
+        let debt_gate = flat_between(
+            &syscall,
+            "fngate_reply_owed(",
+            "///Thepost-holdhalfoftheF-IT-2gate",
+        );
+        assert!(
+            debt_gate.contains("tcb.reply_owed=Some(client_idx);tcb.reply_owed_gen=client_gen;"),
+            "the shared gate stamps fresh receiver-side debts"
+        );
+        assert!(
+            debt_gate.contains(
+                "tcb.reply_owed.replace(client_idx);letprev_gen=tcb.reply_owed_gen;tcb.reply_owed_gen=client_gen;"
+            ),
+            "the shared gate refreshes generation when replacing a debt"
         );
         // 28.8 (28-rev F-1): the three pending-consume installs collapsed
         // into the shared `pair_pending_call` gate — one install site,
@@ -173,12 +203,46 @@ mod tests {
             !no_wait.contains("reply_owed=Some(tx_idx)"),
             "a dead reply target must drop the owed binding"
         );
-        // Re-aim (ulib-r1-corr): only the commit-refused restore
-        // remains — the migrating arm's restore died with it.
+        // ReplyLeg consumes the debt before preflight, so both commit
+        // refusal branches restore it through the shared generation-aware
+        // gate, which also resolves any displaced debt post-hold.
+        let reply_leg = flat_between(&syscall, "fnreply_leg(", "//Phase25.9");
         assert_eq!(
-            syscall.matches("tcb.reply_owed=Some(tx_idx)").count(),
-            2 /* Re-aim (merge-corr-ipc-fase1): window-refused restore added */,
-            "the commit-refused restore keeps reply_owed"
+            reply_leg.matches("gate_reply_owed(tcb,tx_idx,tx_gen)").count(),
+            2,
+            "both commit-refused paths restore the same generation-stamped debt"
+        );
+        assert_eq!(
+            reply_leg
+                .matches("resolve_displaced_reply_debt(server_idx,idx)")
+                .count(),
+            2,
+            "both commit-refused paths resolve a displaced debt post-hold"
+        );
+        let window_refused = flat_between(
+            &reply_leg,
+            "Err(crate::cap::space::DepositCommitError::WindowRefused(err))=>{",
+            "Err(err)=>{",
+        );
+        assert_in_order(
+            &window_refused,
+            &[
+                "gate_reply_owed(tcb,tx_idx,tx_gen)",
+                "resolve_displaced_reply_debt(server_idx,idx)",
+                "ReplyLeg::Refuse(SYS_ERR_IPC_NO_RECV_SLOTS)",
+            ],
+        );
+        let commit_refused = flat_between(&reply_leg, "Err(err)=>{", "ReplyLeg::Refuse(u64::MAX)");
+        assert_in_order(
+            &commit_refused,
+            &[
+                "gate_reply_owed(tcb,tx_idx,tx_gen)",
+                "resolve_displaced_reply_debt(server_idx,idx)",
+            ],
+        );
+        assert!(
+            !reply_leg.contains("reply_owed=Some(tx_idx)"),
+            "commit refusal must use the shared debt gate, not an unguarded restore"
         );
         // Caller-side pairings — the pending-sender resume pairs inside
         // `pair_pending_call` (receiver_idx is the resumed receiver), plus
@@ -201,6 +265,7 @@ mod tests {
     #[test]
     fn fastpath_chain_pairs_both_links() {
         let fastpath = flat(&read_anchor(FASTPATH));
+        let tcb = flat(&read_anchor(TCB));
         // Re-aim (a-ipc-corr): the pairing trio now sits under the
         // `if next_is_call` leg — plain sends complete to Ready
         // instead (F-IPC-1-4) — so the window anchors on the gate.
@@ -214,8 +279,25 @@ mod tests {
             &[
                 "next_client_entry.tcb.state=ThreadState::BlockedOnReceive;",
                 "current_entry.tcb.reply_owed=Some(next_client_idx);",
-                "next_client_entry.tcb.reply_thread=Some(current_idx);",
+                "current_entry.tcb.reply_owed_gen=next_client_entry.tcb.generation;",
+                "next_client_entry.tcb.set_reply_target(current_idx,current_entry.tcb.generation);",
             ],
+        );
+        let set_target = flat_between(
+            &tcb,
+            "pubfnset_reply_target(",
+            "///Consumethereplytargetonlyifitstillnames",
+        );
+        assert_in_order(
+            &set_target,
+            &["self.reply_thread=Some(idx);", "self.reply_generation=generation;"],
+        );
+        let take_target = flat_between(&tcb, "pubfntake_reply_target(", "pubfnclear_reply_target(");
+        assert!(
+            take_target.contains(
+                "self.reply_thread==Some(expected.index)&&self.reply_generation==expected.generation"
+            ),
+            "reply-target consumption must reject a reused target generation"
         );
     }
 

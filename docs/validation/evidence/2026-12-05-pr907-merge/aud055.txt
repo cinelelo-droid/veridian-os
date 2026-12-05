@@ -1,0 +1,23 @@
+
+running 18 tests
+test aud055_tests::aud055_delete_refuses_while_a_transient_user_is_pinned ... ok
+test aud055_tests::aud055_deadline_call_declares_reply_side_input_register_clobbers ... ok
+test aud055_tests::aud055_erase_uses_one_authoritative_scheduler_hold ... ok
+test aud055_tests::aud055_fastpath_completion_uses_the_aligned_incoming_frame ... ok
+test aud055_tests::aud055_legacy_early_ready_window_is_reproducible ... ok
+test aud055_tests::aud055_logical_wait_preserves_only_the_exact_blocked_target ... ok
+test aud055_tests::aud055_concurrent_switch_delete_claim_with_barriers ... ok
+test aud055_tests::aud055_concurrent_wake_race_has_one_winner ... ok
+test aud055_tests::aud055_migration_cancel_keeps_exactly_one_placement ... ok
+test aud055_tests::aud055_queued_peer_and_notification_identities_survive_slot_reuse ... ok
+test aud055_tests::aud055_seeded_interleavings_preserve_lifetime_invariants ... ok
+test aud055_tests::aud055_runtime_suspend_prepares_a_fenced_handoff ... ok
+test aud055_tests::aud055_switch_out_blocks_claim_and_delete_until_context_save ... ok
+test aud055_tests::aud055_sibling_exit_waits_for_switching_out_sibling ... ok
+test aud055_tests::aud055_runtime_preserves_early_wake_and_conditional_park ... ok
+test aud055_tests::aud055_stale_completion_cannot_touch_a_reused_slot ... ok
+test aud055_tests::aud055_timeout_and_delivery_have_one_observable_result ... ok
+test aud055_tests::aud055_wake_during_switch_out_is_deferred_exactly_once ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 16076 filtered out; finished in 0.01s
+
