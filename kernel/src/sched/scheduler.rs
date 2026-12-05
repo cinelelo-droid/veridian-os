@@ -2560,11 +2560,16 @@ fn reschedule_current_inner(q: &mut CoreQueue, cpu: usize) -> Option<PendingSwit
         let Some(entry) = thread.as_mut() else {
             return None;
         };
-        if entry.tcb.state != ThreadState::Running {
+        let suspended_current = entry.tcb.state == ThreadState::Suspended
+            && entry.tcb.active_on_cpu == Some(cpu as u8);
+        if entry.tcb.state != ThreadState::Running && !suspended_current {
             return None;
         }
 
-        let target = if entry.tcb.dying {
+        let target = if suspended_current {
+            should_switch = true;
+            SwitchTarget::Suspended
+        } else if entry.tcb.dying {
             SwitchTarget::Inactive
         } else {
             entry.sched_ctx.check_replenish(q.local_ticks);
@@ -4501,10 +4506,14 @@ pub fn suspend_thread(
                 entry.tcb.state = ThreadState::Suspended;
                 let my_cpu = crate::mm::tlb::current_cpu_index();
                 if cpu == my_cpu {
-                    // Local suspend (self-suspend): the switch belongs
-                    // on this cpu -- the pre-heal shape verbatim.
+                    if begin_switch_out_locked(
+                        entry, thread_idx, cpu, SwitchTarget::Suspended,
+                    ).is_err() {
+                        entry.tcb.state = ThreadState::Running;
+                        break Err("cannot fence the current thread for suspension");
+                    }
                     drop(thread);
-                    let next_idx = pick_next_inner(&mut q);
+                    let next_idx = claim_next_inner(&mut q, cpu);
                     pending = do_switch_inner(&mut q, cpu, thread_idx, next_idx);
                 } else {
                     // corr-w25-sched-switch-reap (F-SCHED-10): the

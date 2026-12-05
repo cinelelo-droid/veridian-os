@@ -589,3 +589,30 @@ fn aud055_fastpath_completion_uses_the_aligned_incoming_frame() {
     assert!(!src[stack..restore].contains("sub rsp, 8"));
     assert!(!src[stack..restore].contains("add rsp, 8"));
 }
+
+#[test]
+fn aud055_runtime_suspend_prepares_a_fenced_handoff() {
+    use crate::lifetime::{begin_switch_out, complete_switch_out, SwitchTarget};
+    let switch = begin_switch_out(ThreadState::Suspended, Some(0), 0,
+        SwitchTarget::Suspended, 9).expect("owner acknowledges a suspension request");
+    assert_eq!(complete_switch_out(switch), ThreadState::Suspended);
+
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let suspend = src.find("pub fn suspend_thread(").unwrap();
+    let running = suspend + src[suspend..].find("ThreadState::Running => {").unwrap();
+    let end = running + src[running..].find("remote_suspend_kick = Some(cpu)").unwrap();
+    let local = &src[running..end];
+    let fence = local.find("begin_switch_out_locked(").unwrap();
+    let claim = local.find("claim_next_inner(&mut q, cpu)").unwrap();
+    let handoff = local.find("do_switch_inner(").unwrap();
+    assert!(fence < claim && claim < handoff);
+    assert!(!local.contains("pick_next_inner("));
+
+    let reschedule = src.find("fn reschedule_current_inner(").unwrap();
+    let end = reschedule + src[reschedule..].find("\n}\n").unwrap();
+    let owner = &src[reschedule..end];
+    assert!(owner.contains("entry.tcb.state == ThreadState::Suspended"));
+    assert!(owner.contains("entry.tcb.active_on_cpu == Some(cpu as u8)"));
+    assert!(owner.find("SwitchTarget::Suspended").unwrap()
+        < owner.find("begin_switch_out_locked(").unwrap());
+}
