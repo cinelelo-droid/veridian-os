@@ -11,6 +11,7 @@ use core::sync::atomic::AtomicU8;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
+use super::lifetime::{self, SwitchTarget, TcbIdentity};
 use super::placement::{self, ThreadPlacement, CORE_QUEUE_COUNT};
 use super::sc::SchedContext;
 use super::tcb::{BlockedOn, Tcb, ThreadState};
@@ -92,13 +93,24 @@ pub struct ThreadEntry {
     pub sched_ctx: SchedContext,
 }
 
+/// Identity of one completed switch-out. It is published only after the
+/// incoming context has switched stacks and CR3; a stale record for a reused
+/// slot is rejected by `(index, generation)`.
+#[derive(Clone, Copy)]
+pub struct SwitchCompletion {
+    pub identity: TcbIdentity,
+    pub epoch: u64,
+}
+
 #[derive(Clone, Copy)]
 struct PendingSwitch {
     old_idx: Option<usize>,
     new_idx: usize,
     new_vspace: PhysAddr,
+    old_vspace: PhysAddr,
     new_kernel_stack: u64,
     force_tlb_flush: bool,
+    old_completion: Option<SwitchCompletion>,
 }
 
 #[derive(Clone, Copy)]
@@ -257,6 +269,31 @@ static SCHEDULER_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 /// Context switch counter (for diagnostics).
 static CONTEXT_SWITCHES: AtomicU64 = AtomicU64::new(0);
+/// Lifetime observability (bounded, no logging in the critical path).
+static SWITCH_OUT_COMPLETIONS: AtomicU64 = AtomicU64::new(0);
+static DEFERRED_WAKES: AtomicU64 = AtomicU64::new(0);
+static DELETE_BUSY: AtomicU64 = AtomicU64::new(0);
+static STALE_TCB_EVENTS: AtomicU64 = AtomicU64::new(0);
+static STALE_COMPLETIONS: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LifetimeStats {
+    pub switches_completed: u64,
+    pub deferred_wakes: u64,
+    pub delete_busy: u64,
+    pub stale_tcb_events: u64,
+    pub stale_completions: u64,
+}
+
+pub fn lifetime_stats() -> LifetimeStats {
+    LifetimeStats {
+        switches_completed: SWITCH_OUT_COMPLETIONS.load(Ordering::Relaxed),
+        deferred_wakes: DEFERRED_WAKES.load(Ordering::Relaxed),
+        delete_busy: DELETE_BUSY.load(Ordering::Relaxed),
+        stale_tcb_events: STALE_TCB_EVENTS.load(Ordering::Relaxed),
+        stale_completions: STALE_COMPLETIONS.load(Ordering::Relaxed),
+    }
+}
 
 #[cfg(feature = "r01e-tcb-pf-diagnostic")]
 static R01E_TRACE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -1207,12 +1244,13 @@ fn begin_remote_migration(
     }
     entry.tcb.migration_generation = entry.tcb.migration_generation.wrapping_add(1);
     let local_sequence = entry.tcb.migration_generation;
-    let mut message =
-        placement::MigrationMessage::for_tcb(thread_idx, source_cpu, target_cpu, local_sequence);
-    // a-tcb-corr (F-TCB-1-1): stamp the producing incarnation — the
-    // destination drain consults it against the live occupant, so a
-    // stranded message can never deliver the slot's next thread.
-    message.generation = entry.tcb.generation;
+    let message = placement::MigrationMessage::for_tcb(
+        thread_idx,
+        entry.tcb.generation,
+        source_cpu,
+        target_cpu,
+        local_sequence,
+    );
     entry.tcb.is_migrating = true;
     entry.tcb.migration_sequence = message.sequence;
     entry.tcb.migration_deadline = MIGRATION_EPOCH
@@ -1272,6 +1310,7 @@ fn rollback_timed_out_migration(
     source_cpu: usize,
     sequence: u64,
     priority: usize,
+    generation: u64,
 ) -> Result<(), &'static str> {
     if thread_idx >= MAX_THREADS || !placement::valid_cpu(source_cpu) {
         return Err("invalid timed-out migration");
@@ -1286,7 +1325,8 @@ fn rollback_timed_out_migration(
         .try_lock()
         .ok_or("timed-out migration TCB is busy")?;
     let entry = thread.as_mut().ok_or("thread not found")?;
-    if entry.tcb.assigned_cpu as usize != source_cpu
+    if entry.tcb.generation != generation
+        || entry.tcb.assigned_cpu as usize != source_cpu
         || entry.tcb.state != ThreadState::Ready
         || !entry.tcb.is_migrating
         || entry.tcb.migration_sequence != sequence
@@ -1297,6 +1337,7 @@ fn rollback_timed_out_migration(
     entry.tcb.migration_sequence = 0;
     entry.tcb.migration_deadline = 0;
     let destination_cpu = entry.tcb.migration_destination.take();
+    let identity = identity_of(entry, thread_idx);
     let _ = destination_cpu;
     // a-tcb-corr (F-TCB-1-3): the bookkeeping still clears, but a marked
     // thread's source placement is never re-admitted — re-admission
@@ -1321,6 +1362,7 @@ fn rollback_timed_out_migration(
     if r01c2_is_rx(thread_idx) && R01C2_TIMEOUT_HELD_MESSAGE.load(Ordering::Acquire) == sequence {
         let message = placement::MigrationMessage::for_tcb(
             thread_idx,
+            identity.generation,
             source_cpu,
             destination_cpu.unwrap_or(source_cpu as u8) as usize,
             sequence,
@@ -1362,26 +1404,34 @@ fn rollback_expired_migrations(now: u64) {
                             .unwrap_or(entry.tcb.assigned_cpu) as usize,
                         entry.tcb.migration_sequence,
                         entry.tcb.priority as usize,
+                        entry.tcb.generation,
                     ))
                 } else {
                     None
                 }
             })
         };
-        if let Some((source_cpu, destination_cpu, sequence, priority)) = candidate {
+        if let Some((source_cpu, destination_cpu, sequence, priority, generation)) = candidate {
             #[cfg(not(feature = "r01c2-smp-migration"))]
             let _ = destination_cpu;
             #[cfg(feature = "r01c2-smp-migration")]
             if r01c2_is_tracked(thread_idx) {
                 let message = placement::MigrationMessage::for_tcb(
                     thread_idx,
+                    generation,
                     source_cpu,
                     destination_cpu,
                     sequence,
                 );
                 r01c2_trace("ROLLBACK_BEGIN", message, source_cpu, "InTransit");
             }
-            let _ = rollback_timed_out_migration(thread_idx, source_cpu, sequence, priority);
+            let _ = rollback_timed_out_migration(
+                thread_idx,
+                source_cpu,
+                sequence,
+                priority,
+                generation,
+            );
         }
     }
 }
@@ -1661,6 +1711,8 @@ fn drain_push_mailbox(q: &mut CoreQueue, cpu: usize) {
                     // mask refuses before any queue write.
                     if entry.tcb.assigned_cpu == message.source_cpu as u8
                         && entry.tcb.state == ThreadState::Ready
+                        && !entry.tcb.dying
+                        && entry.tcb.active_on_cpu.is_none()
                         && entry.tcb.is_migrating
                         && entry.tcb.migration_sequence == message.sequence
                         && message.destination_cpu == cpu
@@ -1677,15 +1729,18 @@ fn drain_push_mailbox(q: &mut CoreQueue, cpu: usize) {
                         entry.tcb.migration_sequence = 0;
                         entry.tcb.migration_deadline = 0;
                         entry.tcb.migration_destination = None;
-                        Some(priority)
+                        Some((priority, identity_of(entry, migrated_idx)))
                     } else {
                         None
                     }
                 })
             }
         };
-        if let Some(priority) = delivery {
-            push_ready_back_inner(q, priority, migrated_idx);
+        if let Some((priority, identity)) = delivery {
+            let _ = priority;
+            if !push_ready_checked_inner(q, cpu, migrated_idx, identity) {
+                continue;
+            }
             #[cfg(feature = "r01c2-smp-migration")]
             if r01c2_is_tracked(migrated_idx) {
                 r01c2_trace("DEST_VALIDATE", message, cpu, "Ready");
@@ -1919,8 +1974,14 @@ pub fn create_user_thread(
     rsi: u64,
     user_arg0: u64,
     cspace: crate::cap::capability::Capability,
-) -> Option<usize> {
-    let idx = alloc_slot()?;
+) -> Result<usize, &'static str> {
+    if !crate::mm::vmm::vspace_thread_admission_begin(vspace) {
+        return Err("VSpace is being destroyed");
+    }
+    let Some(idx) = alloc_slot() else {
+        crate::mm::vmm::vspace_thread_admission_end(vspace);
+        return Err("no free thread slots");
+    };
     let stack_top = get_kernel_stack_top(idx);
 
     let mut tcb = Tcb::new(name);
@@ -1940,6 +2001,7 @@ pub fn create_user_thread(
         crate::arch::Context::new_user_thread(stack_top, entry, user_stack_top, rdi, rsi);
     let sched_ctx = SchedContext::default();
 
+    let identity = TcbIdentity::new(idx, tcb.generation);
     *THREADS[idx].lock() = Some(ThreadEntry {
         tcb,
         switch_ctx,
@@ -1947,7 +2009,14 @@ pub fn create_user_thread(
     });
 
     let mut q = CORE_QUEUES[0].lock();
-    push_ready_back_inner(&mut q, priority as usize, idx);
+    if !push_ready_checked_inner(&mut q, 0, idx, identity) {
+        drop(q);
+        *THREADS[idx].lock() = None;
+        crate::mm::vmm::vspace_thread_admission_end(vspace);
+        return Err("failed to enqueue new thread");
+    }
+    drop(q);
+    crate::mm::vmm::vspace_thread_admission_end(vspace);
 
     crate::serial_println!(
         "[SCHED] Created user thread \"{}\" idx={}, stack_top={:#x}",
@@ -2033,7 +2102,13 @@ pub fn create_managed_user_thread(
     inherited_vspace: PhysAddr,
     user_arg0: u64,
 ) -> Result<usize, &'static str> {
-    let idx = alloc_slot().ok_or("no free thread slots")?;
+    if !crate::mm::vmm::vspace_thread_admission_begin(vspace_root) {
+        return Err("VSpace is being destroyed");
+    }
+    let Some(idx) = alloc_slot() else {
+        crate::mm::vmm::vspace_thread_admission_end(vspace_root);
+        return Err("no free thread slots");
+    };
     let stack_top = get_kernel_stack_top(idx);
 
     let mut tcb = Tcb::new(name);
@@ -2055,6 +2130,8 @@ pub fn create_managed_user_thread(
         switch_ctx: crate::arch::Context::zero(),
         sched_ctx: SchedContext::default(),
     });
+
+    crate::mm::vmm::vspace_thread_admission_end(vspace_root);
 
     crate::serial_println!(
         "[SCHED] Created managed user thread \"{}\" idx={}, stack_top={:#x}",
@@ -2250,132 +2327,62 @@ fn timer_tick_inner(q: &mut CoreQueue, cpu: usize, elapsed_micros: u64) -> Optio
 }
 
 fn reschedule_current_inner(q: &mut CoreQueue, cpu: usize) -> Option<PendingSwitch> {
-    if let Some(cur_idx) = q.current {
-        let mut state_is_running = false;
-        let mut pri = 0;
-        let mut assigned = cpu as u8;
-        let mut incumbent_gen = 0u64;
-        {
-            // fix-w25-sched-smp (F-SCHED-4): reachable from the 250-IPI
-            // and timer IRQ -- a contended incumbent defers the whole
-            // reschedule instead of spinning inside hardirq. Returning
-            // `None` before any mutation keeps every caller's
-            // deferred-retry shape intact.
-            let Some(mut threads) = THREADS[cur_idx].try_lock() else {
-                return None;
-            };
-            if let Some(ref mut entry) = *threads {
-                pri = entry.tcb.priority as usize;
-                assigned = entry.tcb.assigned_cpu;
-                incumbent_gen = entry.tcb.generation;
-                if entry.tcb.state == ThreadState::Running {
-                    // a-tcb-r1-corr (F-TCB-REV-1-1): a marked current must
-                    // not re-enter Ready. SYS_PROCESS_EXIT marks then
-                    // blocks, and a timer IRQ in that mark→block window
-                    // demotes the just-marked exiter here: `dying &&
-                    // Ready` is a permanent wedge — pick_next_inner's
-                    // `!dying` never selects it, the reaper probes
-                    // `dying && Inactive`, and the committed-exit gate
-                    // refuses the delete — so this arm parks it in the
-                    // collectable shape instead. The rest of this pass
-                    // drains, picks, and switches away exactly as an
-                    // ordinary exit-park does; `block_current(Inactive)`
-                    // remains the backstop for the no-IRQ path.
-                    if entry.tcb.dying {
-                        entry.tcb.state = ThreadState::Inactive;
-                    } else {
-                        state_is_running = true;
-                        entry.tcb.state = ThreadState::Ready;
-                        entry.sched_ctx.replenish(q.local_ticks);
-                        // A running TCB may request its own migration, but the
-                        // request becomes effective only at this handoff.  This
-                        // keeps its source execution context and source queue
-                        // ownership intact until it is no longer running.
-                        if let Some(target_cpu) = entry.tcb.pending_migration_target.take() {
-                            assigned = target_cpu;
-                        }
-                        // `assigned_cpu` may have been set by an affinity request
-                        // while this CPU was still executing the TCB. Keep source
-                        // ownership until the mailbox consumer accepts delivery.
-                        if assigned as usize != cpu {
-                            entry.tcb.assigned_cpu = cpu as u8;
-                            // This reschedule is the handoff boundary: the old
-                            // context is no longer permitted to claim execution
-                            // on the source while its sole runnable placement is
-                            // moved through the remote mailbox.
-                            // `clear_last_switched_out` may clear it later too.
-                            entry.tcb.active_on_cpu = None;
-                        }
-                    }
-                }
-            }
+    let cur_idx = q.current?;
+    drain_push_mailbox(q, cpu);
+
+    let idle_idx = q.idle_idx.unwrap_or(cpu);
+    if cur_idx == idle_idx {
+        if q.ready_count == 0 {
+            return None;
         }
-
-        if state_is_running {
-            if assigned as usize == cpu {
-                push_ready_back_inner(q, pri, cur_idx);
-            } else {
-                // Thread is migrating. Save FPU state through the queue guard
-                // already held by this scheduler path; a failed TCB try-lock
-                // retains the source placement.
-                if !ensure_fpu_saved_in_queue(q, cpu, cur_idx) {
-                    if let Some(ref mut entry) = *THREADS[cur_idx].lock() {
-                        entry.tcb.assigned_cpu = cpu as u8;
-                        entry.tcb.is_migrating = false;
-                        entry.tcb.migration_sequence = 0;
-                        entry.tcb.migration_deadline = 0;
-                        entry.tcb.migration_destination = None;
-                    }
-                    push_ready_back_inner(q, pri, cur_idx);
-                    drain_push_mailbox(q, cpu);
-                    let next_idx = pick_next_inner(q);
-                    return do_switch_inner(q, cpu, cur_idx, next_idx);
-                }
-
-                let message = match begin_remote_migration(
-                    cur_idx,
-                    cpu,
-                    assigned as usize,
-                    Some(incumbent_gen),
-                ) {
-                    Ok(message) => message,
-                    Err(_) => {
-                        push_ready_back_inner(q, pri, cur_idx);
-                        drain_push_mailbox(q, cpu);
-                        let next_idx = pick_next_inner(q);
-                        return do_switch_inner(q, cpu, cur_idx, next_idx);
-                    }
-                };
-                // F-21-2-1 (21.4a): do NOT publish here. The outgoing
-                // thread's register save is deferred to switch_to in
-                // execute_switch (AUD-055); publishing now would let the
-                // destination restore a context that was never written.
-                // Stage the message on this queue — the post-save hook
-                // (clear_last_switched_out) performs the mailbox enqueue +
-                // IPI, which is the release edge. The destination needs no
-                // additional gate.
-                q.staged_migration = Some(message);
-            }
-        }
-
-        // Process incoming migrated threads
-        drain_push_mailbox(q, cpu);
-
-        let next_idx = pick_next_inner(q);
-        let pending = do_switch_inner(q, cpu, cur_idx, next_idx);
-        if pending.is_none() && q.staged_migration.is_some() {
-            // Defensive: a staged migration implies a real switch (the
-            // migrating thread is is_migrating and can never be re-picked
-            // as old==new). If no switch was produced regardless, cancel
-            // the staged publication and restore the migration bookkeeping
-            // — the thread stays Running on this CPU with its source
-            // placement intact.
-            q.staged_migration = None;
-            rollback_remote_migration(cur_idx, cpu);
-        }
-        return pending;
+        let next_idx = claim_next_inner(q, cpu);
+        return do_switch_inner(q, cpu, cur_idx, next_idx);
     }
-    None
+
+    let mut should_switch = q.ready_count > 0;
+    {
+        // This path is reachable from timer and preemption IPIs; never spin
+        // on the incumbent TCB while holding the queue in hardirq context.
+        let Some(mut thread) = THREADS[cur_idx].try_lock() else {
+            return None;
+        };
+        let Some(entry) = thread.as_mut() else {
+            return None;
+        };
+        if entry.tcb.state != ThreadState::Running {
+            return None;
+        }
+
+        let target = if entry.tcb.dying {
+            SwitchTarget::Inactive
+        } else {
+            entry.sched_ctx.check_replenish(q.local_ticks);
+            let requested = entry
+                .tcb
+                .pending_migration_target
+                .take()
+                .or_else(|| {
+                    let assigned = entry.tcb.assigned_cpu;
+                    (assigned as usize != cpu).then_some(assigned)
+                });
+            if let Some(target_cpu) = requested {
+                entry.tcb.pending_migration_target = Some(target_cpu);
+                entry.tcb.assigned_cpu = cpu as u8;
+                should_switch = true;
+            }
+            SwitchTarget::Ready
+        };
+
+        if !should_switch {
+            return None;
+        }
+        if begin_switch_out_locked(entry, cur_idx, cpu, target).is_err() {
+            return None;
+        }
+    }
+
+    let next_idx = claim_next_inner(q, cpu);
+    do_switch_inner(q, cpu, cur_idx, next_idx)
 }
 
 fn do_switch_inner(
@@ -2384,130 +2391,119 @@ fn do_switch_inner(
     old_idx: usize,
     mut new_idx: usize,
 ) -> Option<PendingSwitch> {
-    loop {
-        if old_idx == new_idx {
-            let mut thread = THREADS[old_idx].lock();
-            if let Some(ref mut entry) = *thread {
-                entry.tcb.state = ThreadState::Running;
+    let idle_idx = q.idle_idx.unwrap_or(cpu);
+
+    if old_idx == new_idx {
+        let mut thread = THREADS[old_idx].lock();
+        if let Some(ref mut entry) = *thread {
+            // A cancelled handoff may only be unwound while this CPU still
+            // owns the TCB; it was never published as runnable.
+            cancel_switch_out_locked(entry);
+            if entry.tcb.active_on_cpu.is_none() || old_idx == idle_idx {
                 entry.tcb.active_on_cpu = Some(cpu as u8);
                 // Re-picked without leaving the core: no save is pending.
                 entry.tcb.switch_out_pending = None;
             }
+        }
+        return None;
+    }
+
+    // The destination was claimed by `claim_next_inner` (or is the idle
+    // fallback). Revalidate under the TCB lock; nobody else can turn a
+    // Running/active TCB into a different placement.
+    if new_idx != idle_idx {
+        let valid = {
+            let thread = THREADS[new_idx].lock();
+            match thread.as_ref() {
+                Some(entry) => {
+                    entry.tcb.state == ThreadState::Running
+                        && entry.tcb.active_on_cpu == Some(cpu as u8)
+                        && entry.tcb.assigned_cpu as usize == cpu
+                        && !entry.tcb.dying
+                        && entry.tcb.switch_out.is_none()
+                }
+                None => false,
+            }
+        };
+        if !valid {
+            release_unentered_claim(new_idx, cpu);
+            new_idx = idle_idx;
+            if new_idx == old_idx {
+                let mut thread = THREADS[old_idx].lock();
+                if let Some(ref mut entry) = *thread {
+                    cancel_switch_out_locked(entry);
+                }
+                return None;
+            }
+        }
+    }
+
+    let mut force_tlb_flush = false;
+    let (new_vspace, new_kernel_stack) = {
+        let mut thread = THREADS[new_idx].lock();
+        let Some(entry) = thread.as_mut() else {
+            return None;
+        };
+        if entry.tcb.tlb_stale.swap(false, Ordering::Acquire) {
+            force_tlb_flush = true;
+        }
+        crate::arch::x86_64::tss::reset_io_ports();
+        for &(start, end) in &entry.tcb.allowed_io_ranges {
+            if start <= end && end > 0 {
+                for port in start..=end {
+                    crate::arch::x86_64::tss::enable_io_port(port);
+                }
+            }
+        }
+        (entry.tcb.vspace_root, entry.tcb.kernel_stack_top)
+    };
+
+    // The outgoing TCB must already be in the SwitchingOut fence. Its context
+    // and stack stay owned until the completion record is published.
+    let (old_vspace, old_completion) = if old_idx == idle_idx {
+        let vspace = THREADS[old_idx]
+            .lock()
+            .as_ref()
+            .map(|entry| entry.tcb.vspace_root)
+            .unwrap_or(PhysAddr::ZERO);
+        (vspace, None)
+    } else {
+        let thread = THREADS[old_idx].lock();
+        let Some(entry) = thread.as_ref() else {
+            return None;
+        };
+        if entry.tcb.state != ThreadState::SwitchingOut {
+            drop(thread);
+            release_unentered_claim(new_idx, cpu);
             return None;
         }
-
-        let mut force_tlb_flush = false;
-        let mut new_vspace = PhysAddr::ZERO;
-        let mut new_kernel_stack = 0u64;
-
-        // Respect lock ordering by lock indices to avoid deadlocks
-        let (first, second) = if old_idx < new_idx {
-            (old_idx, new_idx)
-        } else {
-            (new_idx, old_idx)
+        let Some(switch) = entry.tcb.switch_out else {
+            drop(thread);
+            release_unentered_claim(new_idx, cpu);
+            return None;
         };
+        (
+            entry.tcb.vspace_root,
+            Some(SwitchCompletion {
+                identity: identity_of(entry, old_idx),
+                epoch: switch.epoch,
+            }),
+        )
+    };
 
-        let mut first_lock = THREADS[first].lock();
-        let mut second_lock = THREADS[second].lock();
+    q.current = Some(new_idx);
+    CONTEXT_SWITCHES.fetch_add(1, Ordering::Relaxed);
+    crate::syscall::record_context_switch();
 
-        // Check if the target thread has been migrated to another CPU in the window
-        // between pick_next_inner and do_switch_inner.
-        let migrated = {
-            let new_entry = if new_idx == first {
-                first_lock.as_ref()
-            } else {
-                second_lock.as_ref()
-            };
-            if let Some(entry) = new_entry {
-                new_idx >= 4 && entry.tcb.assigned_cpu as usize != cpu
-            } else {
-                false
-            }
-        };
-
-        if migrated {
-            // Drop locks and switch to the idle thread instead.
-            // Since the locks are ordered, dropping them avoids deadlocks.
-            drop(second_lock);
-            drop(first_lock);
-            new_idx = cpu; // Switch to local idle thread
-            continue;
-        }
-
-        {
-            let new_entry = if new_idx == first {
-                first_lock.as_mut()
-            } else {
-                second_lock.as_mut()
-            };
-            if let Some(entry) = new_entry {
-                if entry.tcb.tlb_stale.swap(false, Ordering::Acquire)
-                    // F-TLB-7: an armed-but-undrained deferred stale sweep
-                    // for this thread's root also forces the flush -- the
-                    // arm..drain window is closed at the dispatch consult.
-                    || crate::mm::tlb::stale_sweep_pending_for(entry.tcb.vspace_root)
-                {
-                    force_tlb_flush = true;
-                }
-                entry.tcb.state = ThreadState::Running;
-                entry.tcb.active_on_cpu = Some(cpu as u8);
-                new_vspace = entry.tcb.vspace_root;
-                new_kernel_stack = entry.tcb.kernel_stack_top;
-
-                crate::arch::x86_64::tss::reset_io_ports();
-                // a-sys-corr (F-SYS-1-5): ranges are Option — a
-                // Some((0, 0)) port-0-only grant is a real grant the
-                // old `end > 0` sentinel guard would have dropped.
-                for &(start, end) in entry.tcb.allowed_io_ranges.iter().flatten() {
-                    if start <= end {
-                        for port in start..=end {
-                            crate::arch::x86_64::tss::enable_io_port(port);
-                        }
-                    }
-                }
-            }
-        }
-
-        q.current = Some(new_idx);
-        CONTEXT_SWITCHES.fetch_add(1, Ordering::Relaxed);
-        crate::syscall::record_context_switch();
-
-        let old_entry = if old_idx == first {
-            first_lock.as_ref()
-        } else {
-            second_lock.as_ref()
-        };
-        // AUD-055 (PLAN-PHASE8 8.3): the outgoing thread's register save is
-        // deferred to switch_to in execute_switch, but its state was already
-        // published and it may already be visible in a ready or migration
-        // mailbox queue. Mark the deferred save under the same locks (both
-        // THREADS locks held, CORE_QUEUES held by the caller) so deletion can
-        // never free the slot mid-save. The flag carries THIS cpu id: the
-        // post-switch clear (clear_last_switched_out) only clears a flag it
-        // owns, so a stale clear racing a later switch-out on another cpu
-        // (migration) cannot reopen the window.
-        {
-            let old_entry_mut = if old_idx == first {
-                first_lock.as_mut()
-            } else {
-                second_lock.as_mut()
-            };
-            if let Some(entry) = old_entry_mut {
-                entry.tcb.switch_out_pending = Some(cpu as u8);
-            }
-        };
-
-        // crate::serial_println!("[SWITCH DBG] cpu={}, old_idx={}, new_idx={}",
-        //                        cpu, old_idx, new_idx);
-
-        return Some(PendingSwitch {
-            old_idx: Some(old_idx),
-            new_idx,
-            new_vspace,
-            new_kernel_stack,
-            force_tlb_flush,
-        });
-    }
+    Some(PendingSwitch {
+        old_idx: Some(old_idx),
+        new_idx,
+        new_vspace,
+        old_vspace,
+        new_kernel_stack,
+        force_tlb_flush,
+        old_completion,
+    })
 }
 
 /// F-SCHED-2 (w25-sched-idle): microseconds elapsed on timer ticks
@@ -2665,6 +2661,103 @@ pub fn timer_tick(_tick: u64) {
             if purge_backlog_len < purge_backlog.len() {
                 purge_backlog[purge_backlog_len] = ipc_timeouts[i];
                 purge_backlog_len += 1;
+            }
+            q.timer_queue.pop();
+            let thread_idx = evt.thread_idx;
+            if thread_idx >= MAX_THREADS {
+                STALE_TCB_EVENTS.fetch_add(1, Ordering::Relaxed);
+                continue;
+            }
+
+            let mut is_ipc_timeout = false;
+            let mut enqueue_now = false;
+            let mut identity = None;
+            {
+                let mut thread = THREADS[thread_idx].lock();
+                let Some(entry) = thread.as_mut() else {
+                    STALE_TCB_EVENTS.fetch_add(1, Ordering::Relaxed);
+                    continue;
+                };
+                // Identity and deadline are the event's authority. A normal
+                // wake clears the deadline; a reused slot has a new generation.
+                if entry.tcb.generation != evt.generation
+                    || entry.tcb.ipc_deadline != evt.deadline
+                {
+                    STALE_TCB_EVENTS.fetch_add(1, Ordering::Relaxed);
+                    continue;
+                }
+                match entry.tcb.state {
+                    ThreadState::BlockedOnSend | ThreadState::BlockedOnReceive => {
+                        let delivery_won = match entry.tcb.state {
+                            ThreadState::BlockedOnReceive => entry.tcb.pending_ipc.is_some(),
+                            ThreadState::BlockedOnSend => entry.tcb.pending_send_error.is_some(),
+                            _ => false,
+                        };
+                        if delivery_won {
+                            // A completed delivery/error is the single result.
+                            // Its wake path will publish Ready and enqueue.
+                            entry.tcb.ipc_deadline = 0;
+                        } else {
+                            is_ipc_timeout = true;
+                            entry.tcb.ipc_timed_out = true;
+                            entry.tcb.ipc_deadline = 0;
+                            if entry.tcb.active_on_cpu.is_some() {
+                                entry.tcb.deferred_wake = true;
+                                DEFERRED_WAKES.fetch_add(1, Ordering::Relaxed);
+                            } else {
+                                entry.tcb.state = ThreadState::Ready;
+                                identity = Some(identity_of(entry, thread_idx));
+                                enqueue_now = true;
+                            }
+                        }
+                    }
+                    ThreadState::SwitchingOut => {
+                        let blocked_target = entry
+                            .tcb
+                            .switch_out
+                            .map(|switch| {
+                                matches!(
+                                    switch.target,
+                                    SwitchTarget::Blocked(ThreadState::BlockedOnSend)
+                                        | SwitchTarget::Blocked(ThreadState::BlockedOnReceive)
+                                )
+                            })
+                            .unwrap_or(false);
+                        if blocked_target {
+                            if entry
+                                .tcb
+                                .switch_out
+                                .as_mut()
+                                .map(lifetime::note_pending_wake)
+                                .unwrap_or(false)
+                            {
+                                is_ipc_timeout = true;
+                                entry.tcb.ipc_timed_out = true;
+                                entry.tcb.ipc_deadline = 0;
+                                DEFERRED_WAKES.fetch_add(1, Ordering::Relaxed);
+                            }
+                        }
+                    }
+                    ThreadState::Running => {
+                        // Expired between arm_ipc_timeout and block_current.
+                        // The subsequent block observes this and does not park.
+                        entry.tcb.ipc_timed_out = true;
+                        entry.tcb.ipc_deadline = 0;
+                        is_ipc_timeout = true;
+                    }
+                    _ => {}
+                }
+            }
+            if is_ipc_timeout && ipc_timeout_count < 8 {
+                ipc_timeouts[ipc_timeout_count] = thread_idx;
+                ipc_timeout_count += 1;
+            }
+            if enqueue_now {
+                if let Some(identity) = identity {
+                    let _ = push_ready_checked_inner(&mut q, cpu, thread_idx, identity);
+                } else {
+                    STALE_TCB_EVENTS.fetch_add(1, Ordering::Relaxed);
+                }
             }
         }
 
@@ -3071,43 +3164,64 @@ fn block_current_inner(
 ) -> bool {
     let irq_was_enabled = disable_interrupts();
     let cpu = crate::mm::tlb::current_cpu_index();
-    let mut blocked = false;
+    let mut timeout_won = false;
     let pending = {
         let mut q = CORE_QUEUES[cpu].lock();
-        if unless.is_some_and(|flag| flag.load(Ordering::Acquire)) {
-            None
-        } else if let Some(cur_idx) = q.current {
-            let mut state_is_blocked = false;
+        if let Some(cur_idx) = q.current {
+            let mut begin = false;
             {
                 let mut current_thread = THREADS[cur_idx].lock();
                 if let Some(ref mut entry) = *current_thread {
-                    let s = entry.tcb.state;
-                    if s == ThreadState::Running
-                        || s == ThreadState::BlockedOnSend
-                        || s == ThreadState::BlockedOnReceive
-                        || s == ThreadState::BlockedOnNotification
-                        || s == ThreadState::BlockedOnException
-                        || s == ThreadState::BlockedOnReclaim
-                        || s == ThreadState::Faulted
-                        || s == state
+                    let is_ipc = matches!(
+                        state,
+                        ThreadState::BlockedOnSend | ThreadState::BlockedOnReceive
+                    );
+                    // A deadline may expire between arm_ipc_timeout and this
+                    // call; the timer event is already gone. Do not block.
+                    if is_ipc
+                        && (entry.tcb.ipc_timed_out
+                            || (entry.tcb.ipc_deadline != 0
+                                && q.local_ticks >= entry.tcb.ipc_deadline))
                     {
-                        entry.tcb.state = state;
-                        state_is_blocked = true;
-                    } else if s == ThreadState::Suspended {
-                        // a-ipc-corr (F-IPC-1-1): an external suspend mark
-                        // that won the race with this block must be
-                        // honored — refusing it left the thread running
-                        // while marked, and overwriting it silently lost
-                        // the mark. Park for real, preserving the mark:
-                        // `q.current` is repointed by the switch, so a
-                        // later resume enqueues a parked TCB, never a
-                        // live one.
-                        state_is_blocked = true;
+                        entry.tcb.ipc_timed_out = true;
+                        entry.tcb.ipc_deadline = 0;
+                        timeout_won = true;
+                        // The endpoint already published the wait state. The
+                        // timeout is the single observable result, so undo the
+                        // early publication and discard an unobservable
+                        // pending delivery (caps deposited by a transfer stay
+                        // per the C3 contract).
+                        if entry.tcb.state.is_blocked() {
+                            entry.tcb.state = ThreadState::Running;
+                        }
+                        entry.tcb.deferred_wake = false;
+                        entry.tcb.pending_ipc = None;
+                        entry.tcb.pending_send_error = None;
+                    } else {
+                        let target = match state {
+                            s if s.is_blocked() => Some(SwitchTarget::Blocked(s)),
+                            ThreadState::Suspended => Some(SwitchTarget::Suspended),
+                            ThreadState::Inactive => Some(SwitchTarget::Inactive),
+                            _ => None,
+                        };
+                        if let Some(target) = target {
+                            if begin_switch_out_locked(entry, cur_idx, cpu, target).is_ok() {
+                                begin = true;
+                                if entry.tcb.deferred_wake {
+                                    if let Some(switch) = entry.tcb.switch_out.as_mut() {
+                                        if lifetime::note_pending_wake(switch) {
+                                            DEFERRED_WAKES.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                    }
+                                    entry.tcb.deferred_wake = false;
+                                }
+                            }
+                        }
                     }
                 }
             }
-            if state_is_blocked {
-                let next_idx = pick_next_inner(&mut q);
+            if begin {
+                let next_idx = claim_next_inner(&mut q, cpu);
                 do_switch_inner(&mut q, cpu, cur_idx, next_idx)
             } else {
                 None
@@ -3784,10 +3898,19 @@ fn unblock_thread_inner_pred(
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
-            thread
-                .as_ref()
-                .map(|entry| entry.tcb.assigned_cpu as usize)
-                .unwrap_or(0)
+            match thread.as_ref() {
+                Some(entry)
+                    if entry.tcb.generation == generation
+                        && !entry.tcb.dying
+                        && (entry.tcb.assigned_cpu as usize) < CORE_QUEUE_COUNT =>
+                {
+                    entry.tcb.assigned_cpu as usize
+                }
+                _ => {
+                    STALE_TCB_EVENTS.fetch_add(1, Ordering::Relaxed);
+                    return false;
+                }
+            }
         };
 
         let mut q = CORE_QUEUES[cpu].lock();
@@ -3850,10 +3973,45 @@ fn unblock_thread_inner_pred(
                         }
                     }
                 }
-                _ => {}
+                return enqueued;
             }
+            ThreadState::SwitchingOut => {
+                let accepted = entry
+                    .tcb
+                    .switch_out
+                    .as_mut()
+                    .map(lifetime::note_pending_wake)
+                    .unwrap_or(false);
+                if accepted {
+                    entry.tcb.ipc_deadline = 0;
+                    DEFERRED_WAKES.fetch_add(1, Ordering::Relaxed);
+                }
+                return accepted;
+            }
+            ThreadState::Ready => {
+                if entry.tcb.active_on_cpu.is_some() {
+                    entry.tcb.deferred_wake = true;
+                    DEFERRED_WAKES.fetch_add(1, Ordering::Relaxed);
+                    return true;
+                }
+                let identity = identity_of(entry, thread_idx);
+                drop(thread);
+                let enqueued = push_ready_checked_inner(&mut q, cpu, thread_idx, identity);
+                drop(q);
+                if enqueued && cpu != crate::mm::tlb::current_cpu_index() {
+                    unsafe {
+                        crate::arch::x86_64::smp::send_preemption_ipi(
+                            crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
+                                cpu as u8,
+                            )
+                            .expect("scheduler target must be a logical CPU"),
+                        );
+                    }
+                }
+                return enqueued;
+            }
+            _ => return false,
         }
-        break;
     }
     restore_interrupts(irq_was_enabled);
 }
@@ -3875,6 +4033,38 @@ pub fn remove_thread_from_ipc_queues_if_generation(thread_idx: usize, generation
         crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
     }
 }
+
+/// Transient pin on one TCB occupant for a multi-step IPC delivery. Delete
+/// observes `users != 0` and returns busy instead of freeing the slot; the
+/// lease never waits for another lock and is released from Drop.
+pub struct TcbLease {
+    identity: TcbIdentity,
+}
+
+impl Drop for TcbLease {
+    fn drop(&mut self) {
+        let mut thread = THREADS[self.identity.index].lock();
+        if let Some(entry) = thread.as_mut() {
+            if entry.tcb.generation == self.identity.generation && entry.tcb.users > 0 {
+                entry.tcb.users -= 1;
+            }
+        }
+    }
+}
+
+pub fn try_lease_tcb(identity: TcbIdentity) -> Option<TcbLease> {
+    if identity.index >= MAX_THREADS {
+        return None;
+    }
+    let mut thread = THREADS[identity.index].lock();
+    let entry = thread.as_mut()?;
+    if entry.tcb.generation != identity.generation || entry.tcb.dying {
+        return None;
+    }
+    entry.tcb.users = entry.tcb.users.saturating_add(1);
+    Some(TcbLease { identity })
+}
+
 
 /// Get the index of the current running thread on the local CPU.
 pub fn current_thread_idx() -> Option<usize> {
@@ -4003,15 +4193,22 @@ fn set_thread_priority_inner(
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
-            thread
-                .as_ref()
-                .map(|entry| entry.tcb.assigned_cpu as usize)
-                .ok_or("thread not found")?
+            match thread.as_ref() {
+                Some(entry)
+                    if entry.tcb.generation == generation && !entry.tcb.dying =>
+                {
+                    entry.tcb.assigned_cpu as usize
+                }
+                _ => return Err("stale thread identity"),
+            }
         };
 
         let mut q = CORE_QUEUES[cpu].lock();
         let mut thread = THREADS[thread_idx].lock();
         let entry = thread.as_mut().ok_or("thread not found")?;
+        if entry.tcb.generation != generation {
+            return Err("stale thread identity");
+        }
 
         if entry.tcb.assigned_cpu as usize != cpu {
             drop(thread);
@@ -4042,7 +4239,9 @@ fn set_thread_priority_inner(
         if was_ready {
             drop(thread);
             remove_from_ready_queues_inner(&mut q, thread_idx);
-            push_ready_back_inner(&mut q, new_priority as usize, thread_idx);
+            if !push_ready_checked_inner(&mut q, cpu, thread_idx, identity) {
+                return Err("thread changed while changing priority");
+            }
         }
         #[cfg(feature = "pi-inheritance")]
         if let Some(peer) = pi_onward {
@@ -4088,8 +4287,11 @@ pub fn suspend_thread(
     let result = loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
-            match thread.as_ref().map(|entry| entry.tcb.assigned_cpu as usize) {
-                Some(c) => c,
+            match thread.as_ref() {
+                Some(entry) if entry.tcb.generation == generation => {
+                    entry.tcb.assigned_cpu as usize
+                }
+                Some(_) => break Err("stale thread identity"),
                 None => break Err("thread not found"),
             }
         };
@@ -4099,6 +4301,9 @@ pub fn suspend_thread(
         let Some(entry) = thread.as_mut() else {
             break Err("thread not found");
         };
+        if entry.tcb.generation != generation {
+            break Err("stale thread identity");
+        }
         if entry.tcb.assigned_cpu as usize != cpu {
             drop(thread);
             drop(q);
@@ -4180,6 +4385,9 @@ pub fn suspend_thread(
                 }
                 entry.tcb.state = ThreadState::Suspended;
                 break Ok(());
+            }
+            ThreadState::SwitchingOut => {
+                break Err("cannot suspend a thread that is switching out");
             }
             ThreadState::Running => {
                 if q.current != Some(thread_idx) {
@@ -4286,15 +4494,21 @@ fn resume_thread_inner(
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
-            thread
-                .as_ref()
-                .map(|entry| entry.tcb.assigned_cpu as usize)
-                .ok_or("thread not found")?
+            match thread.as_ref() {
+                Some(entry) if entry.tcb.generation == generation => {
+                    entry.tcb.assigned_cpu as usize
+                }
+                Some(_) => return Err("stale thread identity"),
+                None => return Err("thread not found"),
+            }
         };
 
         let mut q = CORE_QUEUES[cpu].lock();
         let mut thread = THREADS[thread_idx].lock();
         let entry = thread.as_mut().ok_or("thread not found")?;
+        if entry.tcb.generation != generation {
+            return Err("stale thread identity");
+        }
 
         if entry.tcb.assigned_cpu as usize != cpu {
             drop(thread);
@@ -4442,7 +4656,7 @@ fn set_affinity_inner(
                 return Err("thread FPU state is busy during affinity migration");
             }
             let mut q_current = CORE_QUEUES[current_cpu].lock();
-            {
+            let identity = {
                 let thread = THREADS[thread_idx].lock();
                 let entry = thread.as_ref().ok_or("thread not found")?;
                 // a-tcb-r1-corr (F-TCB-REV-1-2): the mutation hold
@@ -4467,7 +4681,8 @@ fn set_affinity_inner(
                 {
                     return Err("thread state changed during affinity migration");
                 }
-            }
+                identity_of(entry, thread_idx)
+            };
 
             remove_from_ready_queues_inner(&mut q_current, thread_idx);
             if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
@@ -4484,10 +4699,12 @@ fn set_affinity_inner(
                     if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
                         entry.tcb.affinity_mask = previous_affinity;
                     }
-                    push_ready_back_inner(
+                    let _ = priority_for_thread(thread_idx);
+                    let _ = push_ready_checked_inner(
                         &mut q_current,
-                        priority_for_thread(thread_idx),
+                        current_cpu,
                         thread_idx,
+                        identity,
                     );
                     return Err(err);
                 }
@@ -4501,7 +4718,8 @@ fn set_affinity_inner(
                 if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
                     entry.tcb.affinity_mask = previous_affinity;
                 }
-                push_ready_back_inner(&mut q_current, priority_for_thread(thread_idx), thread_idx);
+                let _ = priority_for_thread(thread_idx);
+                let _ = push_ready_checked_inner(&mut q_current, current_cpu, thread_idx, identity);
                 return Err("remote mailbox full during affinity migration");
             }
         } else {
@@ -4626,7 +4844,7 @@ fn migrate_thread_core_inner(
         return Err("invalid target CPU");
     }
 
-    let (source_cpu, priority) = {
+    let (source_cpu, identity) = {
         let thread = THREADS[thread_idx].lock();
         let entry = thread.as_ref().ok_or("thread not found")?;
         if let Some(expected_gen) = expected_generation {
@@ -4637,8 +4855,8 @@ fn migrate_thread_core_inner(
         if entry.tcb.assigned_cpu as usize == target_cpu {
             return Ok(());
         }
-        if entry.tcb.is_migrating {
-            return Err("thread is already migrating");
+        if entry.tcb.is_migrating || entry.tcb.dying {
+            return Err("thread is already migrating or dying");
         }
         // a-tcb-corr (F-TCB-1-3): never migrate a marked thread.
         if entry.tcb.dying {
@@ -4669,7 +4887,7 @@ fn migrate_thread_core_inner(
     }
     if !enqueue_remote_ready(message) {
         rollback_remote_migration(thread_idx, source_cpu);
-        push_ready_back_inner(&mut source_queue, priority, thread_idx);
+        let _ = push_ready_checked_inner(&mut source_queue, source_cpu, thread_idx, identity);
         return Err("remote mailbox full during migration");
     }
     Ok(())
@@ -4742,8 +4960,19 @@ pub fn configure_user_thread(
     initial_rdi: u64,
     expected_generation: Option<u64>,
 ) -> Result<(), &'static str> {
-    let mut thread = THREADS[thread_idx].lock();
-    let entry_slot = thread.as_mut().ok_or("thread not found")?;
+    let generation = THREADS
+        .get(thread_idx)
+        .and_then(|slot| slot.lock().as_ref().map(|entry| entry.tcb.generation))
+        .ok_or("thread not found")?;
+    configure_user_thread_identity(
+        thread_idx,
+        generation,
+        entry,
+        user_stack_top,
+        vspace,
+        cspace_root,
+    )
+}
 
     if let Some(expected_gen) = expected_generation {
         if entry_slot.tcb.generation != expected_gen {
@@ -4829,15 +5058,21 @@ fn start_thread_inner(
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
-            thread
-                .as_ref()
-                .map(|entry| entry.tcb.assigned_cpu as usize)
-                .ok_or("thread not found")?
+            match thread.as_ref() {
+                Some(entry) if entry.tcb.generation == generation => {
+                    entry.tcb.assigned_cpu as usize
+                }
+                Some(_) => return Err("stale thread identity"),
+                None => return Err("thread not found"),
+            }
         };
 
         let mut q = CORE_QUEUES[cpu].lock();
         let mut thread = THREADS[thread_idx].lock();
         let entry = thread.as_mut().ok_or("thread not found")?;
+        if entry.tcb.generation != generation {
+            return Err("stale thread identity");
+        }
 
         if entry.tcb.assigned_cpu as usize != cpu {
             drop(thread);
@@ -4859,6 +5094,9 @@ fn start_thread_inner(
 
         if entry.tcb.context.rip == 0 {
             return Err("thread has not been configured");
+        }
+        if entry.tcb.dying {
+            return Err("thread is being deleted");
         }
 
         if entry.tcb.state != ThreadState::Inactive && entry.tcb.state != ThreadState::Suspended {
@@ -4890,7 +5128,9 @@ fn start_thread_inner(
         entry.sched_ctx.check_replenish(q.local_ticks);
         let pri = entry.tcb.priority as usize;
         drop(thread);
-        push_ready_back_inner(&mut q, pri, thread_idx);
+        if !push_ready_checked_inner(&mut q, cpu, thread_idx, identity) {
+            return Err("thread changed while starting");
+        }
         drop(q);
         r01e_trace_tcb("TCB_ENQUEUE", thread_idx);
         // corr-w25-sched-affinity-wake (F-SCHED-14): publish-then-kick
@@ -4946,6 +5186,20 @@ fn fault_reply_thread_inner(
     fault_patch: Option<FaultPatchRequest>,
     expected_generation: Option<u64>,
 ) -> Result<(), &'static str> {
+    let generation = THREADS
+        .get(thread_idx)
+        .and_then(|slot| slot.lock().as_ref().map(|entry| entry.tcb.generation))
+        .ok_or("thread not found")?;
+    fault_reply_thread_identity(thread_idx, generation, action, restart_entry, fault_patch)
+}
+
+pub fn fault_reply_thread_identity(
+    thread_idx: usize,
+    generation: u64,
+    action: u64,
+    restart_entry: Option<u64>,
+    fault_patch: Option<FaultPatchRequest>,
+) -> Result<(), &'static str> {
     loop {
         let (cpu, state) = {
             let thread = THREADS[thread_idx].lock();
@@ -4967,6 +5221,9 @@ fn fault_reply_thread_inner(
         let mut q = CORE_QUEUES[cpu].lock();
         let mut thread = THREADS[thread_idx].lock();
         let entry = thread.as_mut().ok_or("thread not found")?;
+        if entry.tcb.generation != generation {
+            return Err("stale thread identity");
+        }
 
         if entry.tcb.assigned_cpu as usize != cpu {
             drop(thread);
@@ -5538,7 +5795,41 @@ fn delete_thread_impl_inner(
         // nothing releases here.
         entry.tcb.ipc_buffer = None;
 
-        let provisioned_stack = entry.tcb.provisioned_user_stack.map(|phys| {
+    crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
+
+    let cpu = {
+        let thread = THREADS[thread_idx].lock();
+        match thread.as_ref() {
+            Some(entry) if identity.matches(thread_idx, entry.tcb.generation) => {
+                entry.tcb.assigned_cpu as usize
+            }
+            Some(_) => return Err("stale thread identity"),
+            None => return Ok(()),
+        }
+    };
+    if !placement::valid_cpu(cpu) {
+        return Err("thread has an invalid CPU placement");
+    }
+
+    let provisioned_stack = {
+        let mut q = CORE_QUEUES[cpu].lock();
+        remove_from_ready_queues_inner(&mut q, thread_idx);
+        let mut thread = THREADS[thread_idx].lock();
+        let Some(entry) = thread.as_mut() else {
+            return Ok(());
+        };
+        if !identity.matches(thread_idx, entry.tcb.generation) {
+            return Err("stale thread identity");
+        }
+        if entry.tcb.users != 0 {
+            DELETE_BUSY.fetch_add(1, Ordering::Relaxed);
+            return Err("thread has active users");
+        }
+        if entry.tcb.state.is_active() || entry.tcb.active_on_cpu.is_some() {
+            DELETE_BUSY.fetch_add(1, Ordering::Relaxed);
+            return Err("cannot erase a non-quiescent thread");
+        }
+        let stack = entry.tcb.provisioned_user_stack.map(|phys| {
             (
                 entry.tcb.vspace_root,
                 entry.tcb.vspace_generation,
@@ -5588,8 +5879,8 @@ fn delete_thread_impl_inner(
             ),
         }
         *thread = None;
-        drop(thread);
-        drop(q);
+        stack
+    };
 
         // IPC-FASE3: the slot is erased — its reply channel is dead
         // regardless of which teardown path got here (door delete,
@@ -5728,7 +6019,6 @@ fn delete_thread_impl_inner(
                             "[SCHED] delete_thread: committed fastpath consume in flight — stack {:#x} reclaim DEFERRED (generation re-verify)",
                             stack_phys.as_u64()
                         );
-                        return Ok(());
                     }
                     if vspace_root != PhysAddr::ZERO && stack_va != 0 {
                         let mut vmm = PageTableManager::new_for_process(vspace_root);
@@ -5788,9 +6078,9 @@ fn delete_thread_impl_inner(
                 }
             }
         }
-
-        return Ok(());
     }
+
+    Ok(())
 }
 
 /// Fastpath context switch bypassing ready queues (for synchronous IPC).
@@ -5800,13 +6090,30 @@ pub fn fastpath_switch(new_idx: usize, old_state: ThreadState) {
     let pending = {
         let mut q = CORE_QUEUES[cpu].lock();
         if let Some(cur_idx) = q.current {
-            {
+            let begun = {
                 let mut current_thread = THREADS[cur_idx].lock();
-                if let Some(ref mut entry) = *current_thread {
-                    entry.tcb.state = old_state;
+                match current_thread.as_mut() {
+                    Some(entry) => begin_switch_out_locked(
+                        entry,
+                        cur_idx,
+                        cpu,
+                        SwitchTarget::Blocked(old_state),
+                    )
+                    .is_ok(),
+                    None => false,
                 }
+            };
+            if begun && claim_blocked_handoff(new_idx, cpu) {
+                do_switch_inner(&mut q, cpu, cur_idx, new_idx)
+            } else {
+                if begun {
+                    let mut current_thread = THREADS[cur_idx].lock();
+                    if let Some(entry) = current_thread.as_mut() {
+                        cancel_switch_out_locked(entry);
+                    }
+                }
+                None
             }
-            do_switch_inner(&mut q, cpu, cur_idx, new_idx)
         } else {
             None
         }
@@ -5985,7 +6292,8 @@ pub fn ensure_fpu_saved(thread_idx: usize, cpu_id: usize) -> bool {
     ensure_fpu_saved_in_queue(&mut q, cpu_id, thread_idx)
 }
 
-pub static mut LAST_SWITCHED_OUT: [Option<usize>; CORE_QUEUE_COUNT] = [None; CORE_QUEUE_COUNT];
+pub static mut LAST_SWITCHED_OUT: [Option<SwitchCompletion>; CORE_QUEUE_COUNT] =
+    [None; CORE_QUEUE_COUNT];
 
 // ─── A3 process-exit machinery (PLAN-PHASE7 7.3) ────────────────────────
 
@@ -6146,6 +6454,13 @@ pub fn record_pending_exit(
     vspace_generation: u64,
 ) -> bool {
     let mut table = PENDING_EXIT_VSPACES.lock();
+    if table
+        .iter()
+        .flatten()
+        .any(|record| record.identity == identity)
+    {
+        return true;
+    }
     for slot in table.iter_mut() {
         if slot.0 == usize::MAX {
             *slot = (thread_idx, vspace, vspace_generation, false);
@@ -6410,7 +6725,16 @@ fn reap_exited_thread(
                     crate::serial_println!(
                         "[A3] process exit: PASS pmm={} registries restored (vspace destroy {:?})",
                         pmm_after,
-                        destroy_result
+                        destroy_report
+                    );
+                    let stats = lifetime_stats();
+                    crate::serial_println!(
+                        "[AUD055] lifetime: switches={} deferred_wakes={} delete_busy={} stale_events={} stale_completions={}",
+                        stats.switches_completed,
+                        stats.deferred_wakes,
+                        stats.delete_busy,
+                        stats.stale_tcb_events,
+                        stats.stale_completions
                     );
                 } else {
                     crate::serial_println!(
@@ -6419,7 +6743,7 @@ fn reap_exited_thread(
                         pmm_after,
                         counts_before,
                         counts_after,
-                        destroy_result
+                        destroy_report
                     );
                 }
                 *A3_EXIT_BASELINE.lock() = None;
@@ -6432,192 +6756,29 @@ fn reap_exited_thread(
 #[unsafe(no_mangle)]
 pub extern "C" fn clear_last_switched_out() {
     let cpu = crate::mm::tlb::current_cpu_index();
-    let current_idx = current_thread_idx();
-    // F-21-2-1 (21.4a): a staged migration message may be published only
-    // after the outgoing register save is durable. This function is that
-    // post-save point on every entry path — the execute_switch tail for
-    // resumed threads, the entry trampolines for fresh ones, and the
-    // syscall fastpath. `save_completed` records the TCB slot whose
-    // deferred save this call just witnessed completing on this cpu.
-    let mut save_completed: Option<usize> = None;
-    // SAFETY: `LAST_SWITCHED_OUT` indexes the per-CPU static table; bounds on this path keep the index in range.
-    unsafe {
-        if let Some(idx) = LAST_SWITCHED_OUT[cpu] {
-            if Some(idx) == current_idx {
-                LAST_SWITCHED_OUT[cpu] = None;
-            } else {
-                LAST_SWITCHED_OUT[cpu] = None;
-                let mut old_thread = THREADS[idx].lock();
-                if let Some(ref mut entry) = *old_thread {
-                    entry.tcb.active_on_cpu = None;
-                    // AUD-055: the deferred register save that this flag
-                    // guarded has completed (this clear runs strictly after
-                    // the owning switch_to). Only clear a flag this cpu set:
-                    // a migrated thread may already be mid switch-out on
-                    // another cpu, which owns its flag now.
-                    if entry.tcb.switch_out_pending == Some(cpu as u8) {
-                        entry.tcb.switch_out_pending = None;
-                        save_completed = Some(idx);
-                    }
-                }
-            }
-        }
-    }
-
-    // F-21-2-1 (21.4a): publication IS the release edge. The staged
-    // migration message is handed to the destination only here — after
-    // the save this cpu owed the outgoing thread has completed — so the
-    // destination never needs a save-completion gate. The staged slot is
-    // taken under CORE_QUEUES[cpu] alone (no other scheduler lock held
-    // at this point): bare acquisition, no new lock-order edge.
-    if let (Some(idx), true) = (save_completed, cpu < CORE_QUEUE_COUNT) {
-        // Queue acquisitions here must be IRQ-atomic: this hook also runs
-        // in the syscall fastpath where IF may be 1 — an inbound
-        // preemption IPI spins on CORE_QUEUES[cpu] inside yield_now while
-        // its preempted holder can never release it.
-        let staged = crate::arch::x86_64::interrupts::without_interrupts(|| {
-            let mut q = CORE_QUEUES[cpu].lock();
-            match q.staged_migration {
-                Some(m) if m.tcb_id == idx => q.staged_migration.take(),
-                _ => None,
-            }
-        });
-        if let Some(message) = staged {
-            if !enqueue_remote_ready(message) {
-                // Bounded-mailbox failure at publish time: restore the sole
-                // source placement rather than losing a runnable thread.
-                rollback_remote_migration(message.tcb_id, message.source_cpu);
-                let priority = priority_for_thread(message.tcb_id);
-                crate::arch::x86_64::interrupts::without_interrupts(|| {
-                    let mut q = CORE_QUEUES[cpu].lock();
-                    push_ready_back_inner(&mut q, priority, message.tcb_id);
-                });
-            }
-        }
-    }
-
-    // corr-w25-sched-switch-reap (F-SCHED-11): the pending-exit sweep
-    // below reaches blocking CAP_SPACE/THREADS/VMM locks through
-    // `reap_exited_thread` -> `delete_thread_reaping` ->
-    // `remove_thread_from_ipc_queues`/`destroy_vspace`/`PMM.lock()`.
-    // On a hardirq-reachable entry (IN_IRQ_SWITCH is set by the timer
-    // tail and the vec250 arm around their execute_switch) a preempted
-    // IF=1 holder can never release before this IRQ returns -- the
-    // same-CPU deadlock F-SCHED-4 converted everywhere except this
-    // channel. The record table retries forever by design, so the
-    // sweep defers to the next non-IRQ pass.
-    if IN_IRQ_SWITCH[cpu].load(Ordering::Acquire) {
-        DEFERRED_REAP[cpu].store(true, Ordering::Release);
+    if cpu >= CORE_QUEUE_COUNT {
         return;
     }
-    DEFERRED_REAP[cpu].store(false, Ordering::Release);
+    let record = unsafe { LAST_SWITCHED_OUT[cpu].take() };
+    if let Some(record) = record {
+        complete_switch_out_record(record);
+    }
 
-    // A3 reaper sweep: process every pending exit whose thread is already
-    // dying + Inactive (permanently blocked). Runs in this (current)
-    // context with no scheduler locks held; reap_exited_thread retries
-    // while the recorded VSpace is still the active CR3 somewhere.
-    let due: [(usize, crate::mm::address::PhysAddr, u64, bool); 8] = {
+    // Sweep every unclaimed exit record whose TCB is already quiescent.
+    let due: [Option<TcbIdentity>; 8] = {
         let table = PENDING_EXIT_VSPACES.lock();
-        let mut recs = [(usize::MAX, crate::mm::address::PhysAddr::ZERO, 0, false); 8];
-        let mut n = 0usize;
-        for slot in table.iter() {
-            if slot.0 != usize::MAX && n < 8 {
-                recs[n] = *slot;
-                n += 1;
-            }
-        }
-        recs
-    };
-    for (idx, vspace, vspace_gen, committed) in due.iter() {
-        if *idx == usize::MAX {
-            continue;
-        }
-        // a-tcb-corr (F-TCB-1-4): the probe captures the incarnation
-        // with the mark — the erase re-validates it, so an index
-        // recycled between probe and use can never carry a stale reap.
-        //
-        // class3-r1-corr (R-CLASS3-1): a record whose incumbent is
-        // already erased (slot reads `None` — its delete landed on an
-        // earlier, partial-destroy pass) is re-driven destroy-only so
-        // the retried destroy hits the committed tombstone, classifies
-        // resolved, and the record finally converges. A COMMITTED record
-        // naming a live, non-dying occupant is likewise stale — its own
-        // commit would have carried the dying mark — so the same
-        // destroy-only re-drive drains it instead of wedging the
-        // recycled index's future door deletes. A live occupant's own
-        // SPECULATIVE (uncommitted) record is never driven: its mark
-        // has not landed and the destroy would tear down a live VSpace.
-        //
-        // class3-r2-corr (R-CLASS3-R1-1): the erased-incumbent arm now
-        // also requires `*committed`. The door erase frees the slot
-        // before `release_pending_exit` runs (uart poll + the per-core
-        // FPU sweep sit in the gap), so a `None` probe inside that
-        // window can pair with a still-SPECULATIVE record — the exit
-        // may yet abort (`destroy_cspace` failure → release → process
-        // intact). Driving its destroy here would tear down a live,
-        // contract-intact VSpace under blocked siblings; the door's
-        // own post-erase release is the correct drain for uncommitted
-        // leftovers, so the sweep skips them.
-        //
-        // class3-r3-corr (R-CLASS3-R2-1): the `dying && Inactive` arm
-        // now also requires `*committed`. The only producer of
-        // `dying && Inactive` over a still-SPECULATIVE record is the
-        // deleter-mark transient: a door/internal delete marks the
-        // exiting thread dying (T2) inside the record→commit window,
-        // and the victim's own timer tick parks the marked-Running
-        // current Inactive before the mark→erase span closes. Reaping
-        // here would destroy-drive a record whose exit may still
-        // abort — the same speculative-destroy class as R-CLASS3-R1-1,
-        // through the wider mark→erase window. Skipping is always
-        // correct: the deleter's own erase+release (or a refusal's
-        // restore) drains the speculative row.
-        let incumbent = {
-            let thread = THREADS[*idx].lock();
-            match thread.as_ref() {
-                Some(entry) if entry.tcb.dying && entry.tcb.state == ThreadState::Inactive && *committed => {
-                    Some(Some(entry.tcb.generation))
+        let mut ids = [None; 8];
+        for (out, slot) in ids.iter_mut().zip(table.iter()) {
+            if let Some(record) = slot {
+                if !record.claimed {
+                    *out = Some(record.identity);
                 }
-                Some(entry) if !entry.tcb.dying && *committed => Some(None),
-                None if *committed => Some(None),
-                _ => None,
             }
-        };
-        if let Some(incarnation) = incumbent {
-            reap_exited_thread(*idx, incarnation, *vspace, *vspace_gen);
         }
-    }
-}
-
-/// corr-w25-sched-nits (F-SCHED-15): close the open timer-tail
-/// window at the last IRQ-time point of a switched tick. The reap
-/// sweep and the switch machinery above ran inside the armed
-/// interval, so the full span is published in `LAST_TAIL_US` and
-/// charged to the OUTGOING thread via `tick_elapsed` -- it can no
-/// longer leak into the next tick's `elapsed` charged to the NEW
-/// incumbent. No-op on every non-timer `execute_switch` entry:
-/// `timer_tick` publishes `TAIL_START_TSC` only on a pending-switch
-/// pass and the window is consumed exactly once per publication.
-fn close_switch_tail(cpu: usize, old_idx: usize) {
-    let tail_start = TAIL_START_TSC[cpu].swap(0, Ordering::AcqRel);
-    if tail_start == 0 {
-        return;
-    }
-    let tail_us = tsc_ticks_to_us(
-        crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc()
-            .saturating_sub(tail_start),
-    );
-    LAST_TAIL_US[cpu].store(tail_us, Ordering::Release);
-    if tail_us == 0 {
-        return;
-    }
-    // fix-w25-sched-smp (F-SCHED-4) discipline kept: a contended TCB
-    // is never spun on inside hardirq -- the span is already
-    // published in `LAST_TAIL_US`, only the incumbent's budget
-    // charge defers to a later consult.
-    if let Some(mut threads) = THREADS[old_idx].try_lock() {
-        if let Some(ref mut entry) = *threads {
-            entry.sched_ctx.tick_elapsed(tail_us);
-        }
+        ids
+    };
+    for identity in due.iter().flatten() {
+        reap_exited_thread(*identity);
     }
 }
 
@@ -6630,6 +6791,20 @@ fn execute_switch(pending: PendingSwitch) {
 
     let old_idx = pending.old_idx.unwrap();
     let new_idx = pending.new_idx;
+    if cpu >= 4 {
+        // Defensive: without r02b-i1-logical-topology, cpu may be a raw APIC
+        // ID > 3. Undo the handoff instead of leaving a SwitchingOut TCB.
+        if old_idx != cpu {
+            let mut old_thread = THREADS[old_idx].lock();
+            if let Some(entry) = old_thread.as_mut() {
+                cancel_switch_out_locked(entry);
+            }
+        }
+        if new_idx != cpu {
+            release_unentered_claim(new_idx, cpu);
+        }
+        return;
+    }
     if new_idx >= 4 && r01e_first_switch_in(new_idx) {
         r01e_trace_tcb("TCB_SWITCH_IN", new_idx);
     }
@@ -6670,13 +6845,28 @@ fn execute_switch(pending: PendingSwitch) {
 
     let old_ctx = {
         let mut lock = THREADS[old_idx].lock();
-        &mut lock.as_mut().unwrap().switch_ctx as *mut crate::arch::Context as usize
-    } as *mut crate::arch::Context;
+        match lock.as_mut() {
+            Some(entry) => {
+                &mut entry.switch_ctx as *mut crate::arch::Context
+            }
+            None => {
+                // The outgoing slot may not vanish while it is SwitchingOut.
+                STALE_COMPLETIONS.fetch_add(1, Ordering::Relaxed);
+                return;
+            }
+        }
+    };
 
     let new_ctx = {
         let lock = THREADS[new_idx].lock();
-        &lock.as_ref().unwrap().switch_ctx as *const crate::arch::Context as usize
-    } as *const crate::arch::Context;
+        match lock.as_ref() {
+            Some(entry) => &entry.switch_ctx as *const crate::arch::Context,
+            None => {
+                STALE_COMPLETIONS.fetch_add(1, Ordering::Relaxed);
+                return;
+            }
+        }
+    };
 
     if cfg!(debug_assertions) {
         //crate::serial_println!(
@@ -6742,7 +6932,14 @@ fn execute_switch(pending: PendingSwitch) {
             crate::mm::tlb::publish_active_vspace(cpu, pending.new_vspace);
         }
 
-        LAST_SWITCHED_OUT[cpu] = pending.old_idx;
+        // Publish affinity only after the architectural CR3 write: clearing
+        // the old VSpace earlier would let a concurrent destroy observe it as
+        // inactive while this CPU still translates through it.
+        if pending.old_vspace != pending.new_vspace {
+            crate::mm::vmm::update_vspace_affinity(pending.old_vspace, pending.new_vspace, cpu);
+        }
+
+        LAST_SWITCHED_OUT[cpu] = pending.old_completion;
 
         {
             let mut q = CORE_QUEUES[cpu].lock();

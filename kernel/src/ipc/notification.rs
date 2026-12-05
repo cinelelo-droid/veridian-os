@@ -458,8 +458,8 @@ impl Notification {
         true
     }
 
-    /// Set bits in the notification word and return the first waiting thread (if any).
-    pub fn signal(&mut self, bits: u64) -> Option<usize> {
+    /// Set bits in the notification word and return the first waiting thread.
+    pub fn signal(&mut self, bits: u64) -> Option<TcbIdentity> {
         self.word |= bits;
         if self.word != 0 {
             self.pop_wait().map(|peer| peer.idx)
