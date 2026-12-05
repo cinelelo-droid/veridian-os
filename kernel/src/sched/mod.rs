@@ -13,6 +13,7 @@ pub mod pi;
 #[cfg(all(feature = "pi-inheritance", feature = "bringup-self-tests"))]
 mod pi_selftest;
 pub mod placement;
+pub mod lifetime;
 pub mod sc;
 pub mod scheduler;
 pub mod tcb;

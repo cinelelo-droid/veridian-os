@@ -1,0 +1,6 @@
+source_sha=18ac67d29c4bec6516d277ed50dc4d09ff66c1d5
+backend=tcg
+smp=1
+memory=64M
+profile=debug-default-no-initrd
+exit=0
