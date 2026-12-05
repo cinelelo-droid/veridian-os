@@ -1,0 +1,13 @@
+
+running 9 tests
+test r28_4::tests::arm_stamps_wait_sequence ... ok
+test r28_4::tests::drain_times_out_only_the_armed_deadline ... ok
+test r28_4::tests::fastpath_chain_pairs_both_links ... ok
+test r28_4::tests::death_clears_both_links ... ok
+test r28_4::tests::tcb_has_split_reply_links ... ok
+test r28_4::tests::chained_commit_pairs_caller_link ... ok
+test r28_4::tests::reply_leg_consumes_reply_owed ... ok
+test r28_4::tests::timeout_consume_keeps_owed_binding ... ok
+test r28_4::tests::owed_installs_are_receiver_side ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 16085 filtered out; finished in 0.04s
