@@ -1,5 +1,0 @@
-marker scan (should be empty):
-(none found)
-git diff --check P1->merge: 13 lines
-git diff --check lane->merge: 18 lines
-git diff --check fork->head: 0 lines

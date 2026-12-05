@@ -16,6 +16,7 @@ impl KernelWindow {
         if file_bytes == 0 {
             return None;
         }
+        // The flat file excludes BSS; the linker enforces the same BSS budget.
         let bytes = file_bytes
             .checked_add(KERNEL_BSS_BUDGET)?
             .checked_add(HUGE_PAGE_SIZE)?
@@ -57,7 +58,7 @@ mod tests {
 
     #[test]
     fn covers_file_bss_and_alignment_tail() {
-        for file_bytes in [1, PAGE_SIZE - 1, HUGE_PAGE_SIZE, 9_567_144] {
+        for file_bytes in [1, PAGE_SIZE - 1, HUGE_PAGE_SIZE, 9_526_128] {
             let window = KernelWindow::for_image(file_bytes).unwrap();
             assert!(window.byte_len() >= file_bytes + KERNEL_BSS_BUDGET + HUGE_PAGE_SIZE);
             assert_eq!(window.byte_len() % HUGE_PAGE_SIZE, 0);
@@ -70,7 +71,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_empty_overflow_and_truncated_windows() {
+    fn rejects_empty_overflow_and_silently_truncated_windows() {
         assert!(KernelWindow::for_image(0).is_none());
         assert!(KernelWindow::for_image(u64::MAX).is_none());
         let limit = MAX_WINDOW - KERNEL_BSS_BUDGET - HUGE_PAGE_SIZE;
@@ -83,8 +84,8 @@ mod tests {
 
     #[test]
     fn relocated_range_reserves_the_entire_mapping() {
-        let window = KernelWindow::for_image(9_567_144).unwrap();
-        let base = 0x1800000;
+        let window = KernelWindow::for_image(9_526_128).unwrap();
+        let base = 0x1600000;
         assert_eq!(
             window.range_at(base),
             Some((base, base + window.byte_len()))
@@ -96,7 +97,7 @@ mod tests {
     }
 
     #[test]
-    fn candidates_fit_inside_one_firmware_region() {
+    fn candidates_must_fit_without_crossing_firmware_regions() {
         let window = KernelWindow::for_image(1).unwrap();
         let start = HUGE_PAGE_SIZE + PAGE_SIZE;
         let base = 2 * HUGE_PAGE_SIZE;

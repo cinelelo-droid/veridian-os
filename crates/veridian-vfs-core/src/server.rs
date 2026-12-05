@@ -29,9 +29,9 @@ use crate::mount::{FsDriverId, MountFlags, MountId, MountRegistry};
 use crate::namespace::{NamespaceFlags, NamespaceId, NamespaceTable};
 use crate::path::{normalize_path_bytes, NormalizedPath};
 use crate::security::{
-    check_access, compute_granted_open_rights, AccessOperation, DelegationId, GroupId,
-    NodeSecurityMetadata, PrincipalId, ProcessSecurityMap, SecurityContextId, SecurityEpoch,
-    VfsCredentials, VfsRights, VFS_MAX_DELEGATIONS,
+    check_access, compute_granted_open_rights, AccessOperation, DelegationId, GroupId, PrincipalId,
+    ProcessSecurityMap, SecurityContextId, SecurityEpoch, VfsCredentials, VfsRights,
+    VFS_MAX_DELEGATIONS,
 };
 #[cfg(test)]
 use crate::security::{SYSTEM_GROUP_ID, SYSTEM_PRINCIPAL_ID};
@@ -456,34 +456,9 @@ impl MockFsDriver {
         group: GroupId,
         granted_rights: VfsRights,
     ) -> VfsResult<DriverHandle> {
-        // Reserve the handle slot and mint the handle id BEFORE any
-        // filesystem mutation (check-then-act): a table-full /
-        // counter-overflow / dead-counter return here must leave the fs
-        // untouched — a refused `open` is side-effect-free.  The same
-        // ordering `create` already carries: checks → mutation →
-        // `open_node` → install, so the handle always refers to a node
-        // whose `open_count` includes it (no refcount leak either).
-        if self.next_handle == 0 {
-            return Err(VfsError::InternalError);
-        }
-        let idx = self
-            .handles
-            .iter()
-            .position(|h| h.is_none())
-            .ok_or(VfsError::TooManyOpenFilesGlobal)?;
-        let next_handle_after = self
-            .next_handle
-            .checked_add(1)
-            .ok_or(VfsError::InternalError)?;
-        let handle = DriverHandle::new(self.next_handle);
-
-        // A refused `open` is side-effect-free BY CONSTRUCTION: every
-        // fallible pure-read (lookup/get_node/file_size) runs before
-        // the first mutation, and each later fallible arm either
-        // precedes its own writes or carries an explicit rollback.
-        let (node_id, is_dir, initial_offset) = if fs.exists(path) {
-            let node_id = fs.lookup(path)?;
-            let node = fs.get_node(node_id)?;
+        let node_id = if fs.exists(path) {
+            let id = fs.lookup(path)?;
+            let node = fs.get_node(id)?;
             let is_dir = node.is_directory();
             if flags.is_directory() && !is_dir {
                 return Err(VfsError::NotDirectory);
@@ -491,44 +466,42 @@ impl MockFsDriver {
             if !flags.is_directory() && is_dir {
                 return Err(VfsError::IsDirectory);
             }
-            // Pure read, hoisted above all mutations. A TRUNC open
-            // reads the post-truncate size (provably 0), so the call
-            // is skipped rather than moved past the truncation.
-            let initial_offset = if flags.is_append()
-                && !is_dir
-                && !(flags.is_truncate() && flags.can_write())
-            {
-                fs.file_size(node_id)? as i64
-            } else {
-                0
-            };
-            // First mutation — a failure here has mutated nothing.
-            fs.open_node(node_id)?;
-            // Second mutation — a failed truncate rolls the
-            // open_count bump back so the refusal stays clean.
             if !is_dir && flags.is_truncate() && flags.can_write() {
-                if let Err(e) = fs.truncate(node_id) {
-                    let _ = fs.close_node(node_id);
-                    return Err(e);
-                }
+                fs.truncate(id)?;
             }
-            (node_id, is_dir, initial_offset)
+            id
         } else if flags.is_create() && !flags.is_directory() {
-            // create_file's internal arms fail pre-mutation or unwind
-            // the mint (see fs_mock); a failed open_node unwinds the
-            // link so no orphan node survives the refusal.
-            let node_id = fs.create_file(path, mode, b"", owner, group)?;
-            if let Err(e) = fs.open_node(node_id) {
-                let _ = fs.remove_node(node_id);
-                return Err(e);
-            }
-            (node_id, false, 0)
+            fs.create_file(path, mode, b"", owner, group)?
         } else if flags.is_create() && flags.is_directory() {
             return Err(VfsError::NotDirectory);
         } else {
             return Err(VfsError::NotFound);
         };
-        self.next_handle = next_handle_after;
+
+        // Track open count on the node.
+        fs.open_node(node_id)?;
+
+        let idx = self
+            .handles
+            .iter()
+            .position(|h| h.is_none())
+            .ok_or(VfsError::TooManyOpenFilesGlobal)?;
+        let handle = DriverHandle::new(self.next_handle);
+        self.next_handle = self
+            .next_handle
+            .checked_add(1)
+            .ok_or(VfsError::InternalError)?;
+
+        let is_dir = {
+            let node = fs.get_node(node_id)?;
+            node.is_directory()
+        };
+
+        let initial_offset = if flags.is_append() && !is_dir {
+            fs.file_size(node_id)? as i64
+        } else {
+            0
+        };
 
         let kind = if is_dir {
             HandleKind::Directory
@@ -558,15 +531,14 @@ impl MockFsDriver {
         self.close_count.set(self.close_count.get() + 1);
 
         let idx = self.slot_idx(handle).ok_or(VfsError::BadHandle)?;
-        let Some(dhs) = self.handles[idx] else {
-            return Err(VfsError::BadHandle);
-        };
-        // Drop the slot only after `close_node` succeeds — a failed
-        // decrement must not strand the handle with the refcount still
-        // held (nor lose the handle while the count stays leaked).
-        fs.close_node(dhs.node_id)?;
-        self.handles[idx] = None;
-        Ok(())
+        let state = self.handles[idx].take();
+        match state {
+            Some(dhs) => {
+                fs.close_node(dhs.node_id)?;
+                Ok(())
+            }
+            None => Err(VfsError::BadHandle),
+        }
     }
 
     /// Read data from the file into `dest`.
@@ -630,32 +602,21 @@ impl MockFsDriver {
     ) -> VfsResult<u64> {
         #[cfg(test)]
         self.seek_count.set(self.seek_count.get() + 1);
-        let (node_id, current_offset, kind) = {
+        let (node_id, current_offset) = {
             let state = self.state(handle).ok_or(VfsError::BadHandle)?;
-            (state.node_id, state.offset, state.kind)
+            (state.node_id, state.offset)
         };
-        // The seek domain depends on the handle kind: file offsets are
-        // byte positions (past-EOF seeks stay legal, POSIX-style) while
-        // directory offsets are entry cookies bounded by the child
-        // count.  All arithmetic is done in `i128` so no operand
-        // combination can wrap.
-        let base: i128 = match whence {
-            SeekWhence::Set => 0,
-            SeekWhence::Cur => current_offset as i128,
-            SeekWhence::End => match kind {
-                HandleKind::File => fs.file_size(node_id)? as i128,
-                HandleKind::Directory => fs.get_node(node_id)?.children_len as i128,
-            },
+        let new_off = match whence {
+            SeekWhence::Set => offset,
+            SeekWhence::Cur => current_offset.wrapping_add(offset),
+            SeekWhence::End => {
+                let size = fs.file_size(node_id)? as i64;
+                size.wrapping_add(offset)
+            }
         };
-        let computed = base + offset as i128;
-        let ceiling: i128 = match kind {
-            HandleKind::File => i64::MAX as i128,
-            HandleKind::Directory => fs.get_node(node_id)?.children_len as i128,
-        };
-        if computed < 0 || computed > ceiling {
+        if new_off < 0 {
             return Err(VfsError::InvalidInput);
         }
-        let new_off = computed as i64;
         if let Some(state) = self.state_mut(handle) {
             state.offset = new_off;
         }
@@ -688,11 +649,11 @@ impl MockFsDriver {
             return Err(VfsError::NotDirectory);
         }
         let node_id = state.node_id;
-        let index = u32::try_from(state.offset).map_err(|_| VfsError::InvalidInput)?;
+        let index = state.offset as u32;
         let entry = fs.read_dir_entry(node_id, index)?;
         if entry.is_some() {
             if let Some(s) = self.state_mut(handle) {
-                s.offset = (index as i64).saturating_add(1);
+                s.offset = (index as i64).wrapping_add(1);
             }
         }
         Ok(entry)
@@ -772,32 +733,17 @@ impl MockFsDriver {
         group: GroupId,
         granted_rights: VfsRights,
     ) -> VfsResult<DriverHandle> {
-        // Reserve the handle slot and mint the handle id first (same
-        // discipline as `open`): failures before `create_file` leave the
-        // filesystem untouched, and `open_node` runs before the entry is
-        // installed so the handle always refers to a node whose
-        // `open_count` includes it — preventing stale-handle aliasing
-        // when unlink reclaims a zero-open node. A failed open_node
-        // unwinds the mint so a refused create leaves no orphan node.
-        if self.next_handle == 0 {
-            return Err(VfsError::InternalError);
-        }
+        let node_id = fs.create_file(path, mode, b"", owner, group)?;
         let idx = self
             .handles
             .iter()
             .position(|h| h.is_none())
             .ok_or(VfsError::TooManyOpenFilesGlobal)?;
-        let next_handle_after = self
+        let handle = DriverHandle::new(self.next_handle);
+        self.next_handle = self
             .next_handle
             .checked_add(1)
             .ok_or(VfsError::InternalError)?;
-        let handle = DriverHandle::new(self.next_handle);
-        let node_id = fs.create_file(path, mode, b"", owner, group)?;
-        if let Err(e) = fs.open_node(node_id) {
-            let _ = fs.remove_node(node_id);
-            return Err(e);
-        }
-        self.next_handle = next_handle_after;
         self.handles[idx] = Some(DriverHandleState {
             handle,
             offset: 0,
@@ -945,22 +891,8 @@ impl DriverRegistry {
     }
 
     /// Unregister a driver and release its filesystem from `pool`.
-    ///
-    /// # Errors
-    ///
-    /// - `DriverNotFound` if the driver is not registered.
-    /// - `Busy` if the driver still holds open handles — those handles
-    ///   would be stranded (unclosable) by removal, so the unregister
-    ///   is refused until every handle is closed.
     pub fn unregister_driver(&mut self, driver_id: FsDriverId, pool: &mut FsPool) -> VfsResult<()> {
         let idx = self.find_slot(driver_id).ok_or(VfsError::DriverNotFound)?;
-        let has_open_handles = self.drivers[idx]
-            .as_ref()
-            .map(|(_, d)| d.open_count() > 0)
-            .unwrap_or(false);
-        if has_open_handles {
-            return Err(VfsError::Busy);
-        }
         self.drivers[idx] = None;
         self.fs_indices[idx] = None;
         pool.release(idx);
@@ -1381,10 +1313,6 @@ pub struct OpenFileEntry {
     pub security_epoch: SecurityEpoch,
     /// If this handle was created via delegation, the delegation record ID.
     pub delegation_id: Option<DelegationId>,
-    /// Whether the mount this handle was opened through is read-only.
-    /// Sealed at open time: every mutating dispatch on this handle is
-    /// refused with `ReadOnly` regardless of granted rights.
-    pub mount_read_only: bool,
 }
 
 /// Fixed-size table mapping [`VfsHandle`] → [`OpenFileEntry`].
@@ -1661,7 +1589,6 @@ impl OpenFileTable {
         security_context_id: SecurityContextId,
         security_epoch: SecurityEpoch,
         delegation_id: Option<DelegationId>,
-        mount_read_only: bool,
     ) -> VfsResult<VfsHandle> {
         let idx = self
             .entries
@@ -1686,7 +1613,6 @@ impl OpenFileTable {
             security_context_id,
             security_epoch,
             delegation_id,
-            mount_read_only,
         });
         Ok(handle)
     }
@@ -2594,18 +2520,10 @@ impl VfsServer {
                 entry.mode,
                 entry.security_context_id,
                 entry.security_epoch,
-                entry.mount_read_only,
             )
         };
-        let (
-            src_driver_id,
-            src_driver_handle,
-            src_flags,
-            src_mode,
-            src_ctx_id,
-            src_epoch,
-            src_mount_read_only,
-        ) = src_entry_data;
+        let (src_driver_id, src_driver_handle, src_flags, src_mode, src_ctx_id, src_epoch) =
+            src_entry_data;
         let granted = requested_rights;
 
         // 5. Check capacity of all three tables before mutating.
@@ -2644,7 +2562,6 @@ impl VfsServer {
             target_ctx_id,
             target_epoch,
             None,
-            src_mount_read_only,
         ) {
             Ok(h) => h,
             Err(e) => {
@@ -2811,7 +2728,6 @@ impl VfsServer {
         let src_mode = source_entry.mode;
         let src_ctx_id = source_entry.security_context_id;
         let src_epoch = source_entry.security_epoch;
-        let src_mount_read_only = source_entry.mount_read_only;
 
         // ----------------------------------------------------------------
         // 2. PREPARE — three side-effect-free allocation previews
@@ -2856,7 +2772,6 @@ impl VfsServer {
             security_context_id: target_context_id,
             security_epoch: target_epoch,
             delegation_id: Some(prepared_delegation.delegation_id),
-            mount_read_only: src_mount_read_only,
         };
 
         // Build DelegationRecord.
@@ -2988,7 +2903,6 @@ impl VfsServer {
         let src_mode = source_entry.mode;
         let src_ctx_id = source_entry.security_context_id;
         let src_epoch = source_entry.security_epoch;
-        let src_mount_read_only = source_entry.mount_read_only;
 
         let prepared_oft = self.open_files.prepare_allocation()?;
         let prepared_delivery = self.delivery_table.prepare_allocation()?;
@@ -3016,7 +2930,6 @@ impl VfsServer {
             security_context_id: target_context_id,
             security_epoch: target_epoch,
             delegation_id: None,
-            mount_read_only: src_mount_read_only,
         };
         let delivery_record = crate::security::HandleDeliveryRecord {
             delivery_id,
@@ -3937,12 +3850,6 @@ impl VfsServer {
             return self.mk_err_open(req, e);
         }
 
-        // POSIX trailing-slash rule: a raw path ending in '/'
-        // demands directory semantics.  Detect it BEFORE
-        // normalisation, which strips trailing slashes; the flag
-        // is enforced below once the target resolves.
-        let requires_directory = path_bytes.last() == Some(&b'/');
-
         // Normalise the path.
         let normalised = match normalize_path_bytes(path_bytes) {
             Ok(p) => p,
@@ -3964,17 +3871,6 @@ impl VfsServer {
             Ok(r) => r,
             Err(e) => return self.mk_err_open(req, e),
         };
-
-        // Read-only mount: refuse any open that carries write intent
-        // (WRITE, APPEND, CREATE, TRUNCATE) before touching the driver.
-        if resolution.is_read_only()
-            && (req.flags.can_write()
-                || req.flags.is_append()
-                || req.flags.is_create()
-                || req.flags.is_truncate())
-        {
-            return self.mk_err_open(req, VfsError::ReadOnly);
-        }
 
         // Resolve the caller's security credentials and context.
         let pid = req.header.pid;
@@ -4004,19 +3900,6 @@ impl VfsServer {
                 Ok(id) => id,
                 Err(e) => return self.mk_err_open(req, e),
             };
-            // A trailing-slash path demands a directory target;
-            // resolving to a non-directory answers ENOTDIR-class
-            // (this type check precedes the permission checks, as
-            // path resolution does on Linux).
-            if requires_directory {
-                let resolved_is_dir = match fs.get_node(node_id) {
-                    Ok(n) => n.is_directory(),
-                    Err(e) => return self.mk_err_open(req, e),
-                };
-                if !resolved_is_dir {
-                    return self.mk_err_open(req, VfsError::NotDirectory);
-                }
-            }
             let sec = match fs.get_node_security(node_id) {
                 Ok(s) => s,
                 Err(e) => return self.mk_err_open(req, e),
@@ -4040,11 +3923,6 @@ impl VfsServer {
             let rights = compute_granted_open_rights(&creds, &sec, req.flags);
             (sec, rights)
         } else if req.flags.is_create() && !req.flags.is_empty() {
-            // A trailing-slash path demands a directory; open(2)
-            // cannot create one, so the request answers ENOENT.
-            if requires_directory {
-                return self.mk_err_open(req, VfsError::NotFound);
-            }
             // File does not exist but CREATE is set — authorise parent.
             let parent = match rel.parent() {
                 Some(p) => p,
@@ -4061,14 +3939,11 @@ impl VfsServer {
             if let Err(e) = check_access(&creds, &parent_sec, AccessOperation::CreateFile) {
                 return self.mk_err_open(req, e);
             }
-            // Rights are computed against the node being created — a
-            // file with the requested mode owned by the opener — not
-            // the parent directory (data ops on a dir are meaningless
-            // and fail closed under the strict mapping).
-            let new_node_sec = NodeSecurityMetadata::new(creds.principal, creds.primary_group, req.mode);
+            // The new file inherits the parent's DAC mode-ish but the
+            // effective rights come from the process capabilites.
             (
                 parent_sec,
-                compute_granted_open_rights(&creds, &new_node_sec, req.flags),
+                compute_granted_open_rights(&creds, &parent_sec, req.flags),
             )
         } else {
             return self.mk_err_open(req, VfsError::NotFound);
@@ -4100,7 +3975,6 @@ impl VfsServer {
             sec_ctx_id,
             sec_epoch,
             None,
-            resolution.is_read_only(),
         ) {
             Ok(h) => h,
             Err(e) => {
@@ -4143,28 +4017,19 @@ impl VfsServer {
             return self.mk_err_close(req, VfsError::Busy);
         }
 
-        // Close the driver handle first so a driver-side failure is
-        // surfaced to the caller while the OFT entry stays retryable.
-        // A missing provider is a registry-level inconsistency (F-8 now
-        // blocks unregistration with live handles), so it is surfaced
-        // rather than swallowed.
-        let (driver, fs) = match self
-            .driver_registry
-            .get_driver_mut_and_fs_mut(entry.driver_id, &mut self.fs_pool)
-        {
-            Ok(pair) => pair,
-            Err(e) => return self.mk_err_close(req, e),
-        };
-        if let Err(e) = driver.close(entry.driver_handle, fs) {
-            return self.mk_err_close(req, e);
-        }
-
         // If this is a delegated handle, also remove the delegation record.
         if let Some(did) = entry.delegation_id {
             let _ = self.delegation_table.remove(did);
         }
 
-        let _ = self.open_files.close(req.handle);
+        if let Ok(closed) = self.open_files.close(req.handle) {
+            if let Ok((driver, fs)) = self
+                .driver_registry
+                .get_driver_mut_and_fs_mut(closed.driver_id, &mut self.fs_pool)
+            {
+                let _ = driver.close(closed.driver_handle, fs);
+            }
+        }
 
         CloseResponse {
             header: VfsReplyHeader::ok(
@@ -4237,12 +4102,6 @@ impl VfsServer {
             Ok(e) => e,
             Err(e) => return self.mk_err_write(req, e),
         };
-
-        // A handle minted on a read-only mount can never write, no
-        // matter what rights or flags it carries.
-        if entry.mount_read_only {
-            return self.mk_err_write(req, VfsError::ReadOnly);
-        }
 
         // Check granted write rights + open flags.
         if !entry.granted_rights.contains(VfsRights::WRITE_DATA) {
@@ -4455,11 +4314,6 @@ impl VfsServer {
             Err(e) => return self.mk_err_create(req, e),
         };
 
-        // Create is a mutation — refused outright on a read-only mount.
-        if resolution.is_read_only() {
-            return self.mk_err_create(req, VfsError::ReadOnly);
-        }
-
         // Resolve credentials and context first (before borrowing driver).
         let creds = match self.process_security.resolve(req.header.pid) {
             Ok(c) => *c,
@@ -4494,10 +4348,7 @@ impl VfsServer {
             return self.mk_err_create(req, e);
         }
 
-        // Rights are computed against the node being created, not the
-        // parent directory (data ops on a dir fail closed).
-        let new_node_sec = NodeSecurityMetadata::new(creds.principal, creds.primary_group, req.mode);
-        let open_rights = compute_granted_open_rights(&creds, &new_node_sec, req.flags);
+        let open_rights = compute_granted_open_rights(&creds, &parent_sec, req.flags);
 
         let driver_handle = match driver.create(
             rel,
@@ -4522,7 +4373,6 @@ impl VfsServer {
             sec_ctx_id,
             sec_epoch,
             None,
-            resolution.is_read_only(),
         ) {
             Ok(h) => h,
             Err(e) => {
@@ -4570,11 +4420,6 @@ impl VfsServer {
             Ok(r) => r,
             Err(e) => return self.mk_err_mkdir(req, e),
         };
-
-        // Mkdir is a mutation — refused outright on a read-only mount.
-        if resolution.is_read_only() {
-            return self.mk_err_mkdir(req, VfsError::ReadOnly);
-        }
 
         let (driver, fs) = match self
             .driver_registry
@@ -4648,18 +4493,6 @@ impl VfsServer {
             Ok(r) => r,
             Err(e) => return self.mk_err_unlink(req, e),
         };
-
-        // Unlink is a mutation — refused outright on a read-only mount.
-        if resolution.is_read_only() {
-            return self.mk_err_unlink(req, VfsError::ReadOnly);
-        }
-
-        // Unlinking a mount point itself is refused as `IsDirectory` —
-        // unlink() on a directory is EISDIR and a mount root is always
-        // a directory, matching the pinned e2e semantics.
-        if resolution.relative_path.is_empty() {
-            return self.mk_err_unlink(req, VfsError::IsDirectory);
-        }
 
         let (driver, fs) = match self
             .driver_registry
@@ -4747,11 +4580,6 @@ impl VfsServer {
             Ok(r) => r,
             Err(e) => return self.mk_err_rmdir(req, e),
         };
-
-        // Rmdir is a mutation — refused outright on a read-only mount.
-        if resolution.is_read_only() {
-            return self.mk_err_rmdir(req, VfsError::ReadOnly);
-        }
 
         // Reject if the path is exactly a mount point.
         if resolution.relative_path.is_empty() {
@@ -4844,18 +4672,9 @@ impl VfsServer {
             Err(e) => return self.mk_err_rename(req, e),
         };
 
-        // Cross-mount check.  The mount -- not the driver -- is the
-        // unit of isolation: two mounts sharing one driver are still
-        // separate mounts, so only identical mount ids permit rename.
-        if old_res.mount_id != new_res.mount_id {
+        // Cross-mount check.
+        if old_res.driver_id != new_res.driver_id {
             return self.mk_err_rename(req, VfsError::CrossDevice);
-        }
-
-        // Rename is a mutation -- refused if either side resolves on a
-        // read-only mount (mount ids already matched, so both sides
-        // name the same mount; both arms stay checked defensively).
-        if old_res.is_read_only() || new_res.is_read_only() {
-            return self.mk_err_rename(req, VfsError::ReadOnly);
         }
 
         let (driver, fs) = match self
@@ -5421,7 +5240,6 @@ impl OpenFileTable {
             security_context_id: SecurityContextId::new(1),
             security_epoch: SecurityEpoch::new(1),
             delegation_id: None,
-            mount_read_only: false,
         };
         for entry in self.entries.iter_mut() {
             *entry = Some(dummy);
@@ -5780,7 +5598,7 @@ mod tests {
             let (drv, fs) = reg
                 .get_driver_mut_and_fs_mut(FsDriverId(round), &mut pool)
                 .unwrap();
-            let handle = drv
+            let _ = drv
                 .open(
                     &np("/f"),
                     OpenFlags::RDONLY | OpenFlags::CREATE,
@@ -5791,9 +5609,6 @@ mod tests {
                     VfsRights::ALL,
                 )
                 .unwrap();
-            // unregister_driver refuses Busy while handles are live —
-            // close the handle first.
-            drv.close(handle, fs).unwrap();
             reg.unregister_driver(FsDriverId(round), &mut pool).unwrap();
         }
     }
@@ -6152,174 +5967,6 @@ mod tests {
         );
     }
 
-    // --- refused-open side-effect-free by construction (R-VFSCORE-R1-2)
-    //
-    // One-shot fault injection into the mock fs proves every fallible
-    // step in `open`/`create` either precedes the first mutation or
-    // rolls it back: a refused call leaves the tree byte-identical.
-
-    #[test]
-    fn test_driver_open_fail_open_node_leaves_fs_untouched() {
-        let (mut drv, mut fs) = make_drv_and_fs();
-        fs.create_file(
-            &np("/f"),
-            FileMode::new_regular(0o644),
-            b"abc",
-            SYSTEM_PRINCIPAL_ID,
-            SYSTEM_GROUP_ID,
-        )
-        .unwrap();
-        let before = fs.clone();
-        fs.fail_open_node_once.set(true);
-        // Existing-file leg: open_node is the FIRST mutation — a
-        // failure must leave even the would-be truncate undone.
-        assert_eq!(
-            drv.open(
-                &np("/f"),
-                OpenFlags::WRONLY | OpenFlags::TRUNC,
-                FileMode::new_regular(0o644),
-                &mut fs,
-                SYSTEM_PRINCIPAL_ID,
-                SYSTEM_GROUP_ID,
-                VfsRights::ALL,
-            ),
-            Err(VfsError::InternalError)
-        );
-        assert_eq!(fs, before, "refused open mutated the fs");
-        assert_eq!(drv.open_count(), 0);
-        // Next-handle counter never advanced either.
-        let h = drv
-            .open(
-                &np("/f"),
-                OpenFlags::RDONLY,
-                FileMode::new_regular(0o644),
-                &mut fs,
-                SYSTEM_PRINCIPAL_ID,
-                SYSTEM_GROUP_ID,
-                VfsRights::ALL,
-            )
-            .unwrap();
-        assert_eq!(h, DriverHandle::new(1));
-    }
-
-    #[test]
-    fn test_driver_open_fail_truncate_rolls_back_open_count() {
-        let (mut drv, mut fs) = make_drv_and_fs();
-        let id = fs
-            .create_file(
-                &np("/f"),
-                FileMode::new_regular(0o644),
-                b"abc",
-                SYSTEM_PRINCIPAL_ID,
-                SYSTEM_GROUP_ID,
-            )
-            .unwrap();
-        fs.fail_truncate_once.set(true);
-        assert_eq!(
-            drv.open(
-                &np("/f"),
-                OpenFlags::WRONLY | OpenFlags::TRUNC,
-                FileMode::new_regular(0o644),
-                &mut fs,
-                SYSTEM_PRINCIPAL_ID,
-                SYSTEM_GROUP_ID,
-                VfsRights::ALL,
-            ),
-            Err(VfsError::InternalError)
-        );
-        // The open_count bump was rolled back — no leaked reference.
-        assert_eq!(fs.get_node(id).unwrap().open_count, 0);
-        // Truncate never ran: contents intact.
-        let mut buf = [0u8; 8];
-        let n = fs.read_data(id, 0, &mut buf).unwrap();
-        assert_eq!(&buf[..n as usize], b"abc");
-        assert_eq!(drv.open_count(), 0);
-    }
-
-    #[test]
-    fn test_driver_open_create_fail_open_node_unlinks_mint() {
-        let (mut drv, mut fs) = make_drv_and_fs();
-        fs.fail_open_node_once.set(true);
-        // Create leg: the mint succeeded but open_node failed — the
-        // fresh node must be unlinked+reclaimed, not orphaned.
-        assert_eq!(
-            drv.open(
-                &np("/new"),
-                OpenFlags::WRONLY | OpenFlags::CREATE,
-                FileMode::new_regular(0o644),
-                &mut fs,
-                SYSTEM_PRINCIPAL_ID,
-                SYSTEM_GROUP_ID,
-                VfsRights::ALL,
-            ),
-            Err(VfsError::InternalError)
-        );
-        assert!(!fs.exists(&np("/new")), "minted file survived refused open");
-        assert_eq!(fs.len(), 1, "orphan node leaked into the tree");
-        assert_eq!(drv.open_count(), 0);
-        // The node cell is reusable — a retry mints the same id.
-        let h = drv
-            .open(
-                &np("/new"),
-                OpenFlags::WRONLY | OpenFlags::CREATE,
-                FileMode::new_regular(0o644),
-                &mut fs,
-                SYSTEM_PRINCIPAL_ID,
-                SYSTEM_GROUP_ID,
-                VfsRights::ALL,
-            )
-            .unwrap();
-        assert_eq!(drv.state(h).unwrap().node_id, MockNodeId::new(2));
-    }
-
-    #[test]
-    fn test_driver_create_fail_open_node_unlinks_mint() {
-        let (mut drv, mut fs) = make_drv_and_fs();
-        fs.fail_open_node_once.set(true);
-        assert_eq!(
-            drv.create(
-                &np("/new"),
-                OpenFlags::RDWR | OpenFlags::CREATE,
-                FileMode::new_regular(0o644),
-                &mut fs,
-                SYSTEM_PRINCIPAL_ID,
-                SYSTEM_GROUP_ID,
-                VfsRights::ALL,
-            ),
-            Err(VfsError::InternalError)
-        );
-        assert!(!fs.exists(&np("/new")));
-        assert_eq!(fs.len(), 1);
-    }
-
-    #[test]
-    fn test_fs_create_file_fail_add_child_leaves_no_orphan() {
-        let mut fs = InMemoryMockFs::new();
-        fs.fail_add_child_once.set(true);
-        assert_eq!(
-            fs.create_file(
-                &np("/new"),
-                FileMode::new_regular(0o644),
-                b"",
-                SYSTEM_PRINCIPAL_ID,
-                SYSTEM_GROUP_ID,
-            ),
-            Err(VfsError::InternalError)
-        );
-        assert_eq!(fs.len(), 1, "failed link left an orphan node cell");
-        // The freed cell is reusable — the next mint gets id 2 again.
-        let id = fs
-            .create_file(
-                &np("/other"),
-                FileMode::new_regular(0o644),
-                b"",
-                SYSTEM_PRINCIPAL_ID,
-                SYSTEM_GROUP_ID,
-            )
-            .unwrap();
-        assert_eq!(id, MockNodeId::new(2));
-    }
-
     #[test]
     fn test_driver_read_dir_entries() {
         let (mut drv, mut fs) = make_drv_and_fs();
@@ -6521,7 +6168,6 @@ mod tests {
                 SecurityContextId::new(0),
                 SecurityEpoch::new(0),
                 None,
-                false,
             )
             .unwrap();
         assert_eq!(oft.open_count(), 1);
@@ -6545,7 +6191,6 @@ mod tests {
                 SecurityContextId::new(0),
                 SecurityEpoch::new(0),
                 None,
-                false,
             )
             .unwrap();
         oft.close(h).unwrap();
@@ -6567,7 +6212,6 @@ mod tests {
                 SecurityContextId::new(0),
                 SecurityEpoch::new(0),
                 None,
-                false,
             )
             .unwrap();
         // Close it
@@ -6584,7 +6228,6 @@ mod tests {
                 SecurityContextId::new(0),
                 SecurityEpoch::new(0),
                 None,
-                false,
             )
             .unwrap();
         // h1 is stale
@@ -6616,7 +6259,6 @@ mod tests {
                 SecurityContextId::new(0),
                 SecurityEpoch::new(0),
                 None,
-                false,
             )
             .unwrap();
         }
@@ -6630,7 +6272,6 @@ mod tests {
             SecurityContextId::new(0),
             SecurityEpoch::new(0),
             None,
-            false,
         );
         assert_eq!(result, Err(VfsError::TooManyOpenFilesGlobal));
     }
@@ -6652,7 +6293,6 @@ mod tests {
                 SecurityContextId::new(0),
                 SecurityEpoch::new(0),
                 None,
-                false,
             )
             .unwrap();
         oft.close(h).unwrap();
@@ -6668,7 +6308,6 @@ mod tests {
                 SecurityContextId::new(0),
                 SecurityEpoch::new(0),
                 None,
-                false,
             ),
             Err(VfsError::InternalError)
         );
@@ -8217,11 +7856,7 @@ mod tests {
 
         // Write works initially.
         let write_rsp = srv.handle_write(&make_write_req(pid, 2, handle, 0x3000, 4), b"x");
-        assert!(
-            write_rsp.header.result.is_ok(),
-            "initial write must work, got {:?}",
-            write_rsp.header.result
-        );
+        assert!(write_rsp.header.result.is_ok(), "initial write must work");
 
         // Update credentials to remove WRITE_DATA (keep rest including TRAVERSE).
         srv.update_process_credentials(
@@ -11227,9 +10862,7 @@ mod tests {
         assert_eq!(core::mem::size_of::<OpenFileEntry>(), 96);
         assert_eq!(core::mem::size_of::<OpenFileTable>(), 24584);
         assert_eq!(core::mem::size_of::<CleanupReport>(), 12);
-        // Re-aim (vfscore-r2-corr): +64 B = 4 driver slots x the three
-        // cfg(test) fault-injection Cells on InMemoryMockFs.
-        assert_eq!(core::mem::size_of::<VfsServer>(), 464752);
+        assert_eq!(core::mem::size_of::<VfsServer>(), 464688);
     }
     // =======================================================================
     // Phase 4I-A2 - Server Structures

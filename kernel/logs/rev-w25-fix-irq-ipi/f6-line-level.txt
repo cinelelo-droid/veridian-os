@@ -1,4 +1,0 @@
-== F-IRQ-6: IRQ_LINE_LEVEL store + ISR consult ==
-kernel/src/arch/x86_64/ioapic.rs:49:static IRQ_LINE_LEVEL: [AtomicU8; MAX_IRQ_LINE as usize] =
-kernel/src/arch/x86_64/ioapic.rs:59:    irq < MAX_IRQ_LINE && IRQ_LINE_LEVEL[irq as usize].load(Ordering::Acquire) != 0
-kernel/src/arch/x86_64/ioapic.rs:182:    IRQ_LINE_LEVEL[usize::from(irq)].store(shape.level as u8, Ordering::Release);

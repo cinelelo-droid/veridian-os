@@ -17,7 +17,7 @@ use crate::virtio::transport::{
     VIRTIO_PCI_VENDOR_ID,
 };
 
-pub(crate) fn create_mock_authority() -> DmaDomainAuthority<MAX_DEVICE_RANGES> {
+fn create_mock_authority() -> DmaDomainAuthority<MAX_DEVICE_RANGES> {
     let mem_id = MemoryDomainId::allocate().unwrap();
     let dom_id = DmaDomainId::new(1).unwrap();
     let dom_gen = crate::platform::broker::authority::DmaDomainGeneration::initial();
@@ -26,7 +26,7 @@ pub(crate) fn create_mock_authority() -> DmaDomainAuthority<MAX_DEVICE_RANGES> {
     let att_id = DeviceAttachmentId::new(1).unwrap();
     let att_gen = crate::platform::broker::authority::DeviceAttachmentGeneration::initial();
     let dev_id = DeviceIdentity::new(1, 1).unwrap();
-    let att_token = DeviceAttachmentToken::new(att_id, att_gen, att_gen, dom_token, dev_id);
+    let att_token = DeviceAttachmentToken::new(att_id, att_gen, dom_token, dev_id);
 
     let mut auth = DmaDomainAuthority::new_for_test(mem_id, dom_token, att_token).unwrap();
     // Authorize IOVA window [0x1000_0000, 0x1001_0000) for Read + Write
@@ -53,7 +53,7 @@ pub(crate) fn create_mock_authority() -> DmaDomainAuthority<MAX_DEVICE_RANGES> {
     auth
 }
 
-pub(crate) fn create_mock_device() -> VirtioPciDevice {
+fn create_mock_device() -> VirtioPciDevice {
     let bdf = Bdf {
         segment: 0,
         bus: 0,
@@ -87,16 +87,16 @@ pub(crate) fn create_mock_device() -> VirtioPciDevice {
 
 #[test]
 fn mint_without_broker_authorization_rejected() {
-    // Non-existent device handle 99 (REV-10: the cap is returned for the
-    // caller to install via insert_cap_slot, not inserted here).
-    let res = mint_device_capability(99, CapRights::RW);
-    assert!(matches!(res, Err(HandoffError::DeviceNotFound)));
+    let mut cnode = CNode::new(4, 0, 0).unwrap();
+    // Non-existent device handle 99
+    let res = mint_device_capability(&mut cnode, 2, 99, CapRights::RW);
+    assert_eq!(res, Err(HandoffError::DeviceNotFound));
 }
 
 /// S6 (INV-SYM): a mock BAR reaches register_device ONLY as a
 /// broker-issued MMIOGrant — the tests exercise the real mediated path
 /// (manifest → provision → deliver_mmio), never a raw address.
-pub(crate) fn create_broker_mmio_grant() -> crate::platform::broker::MMIOGrant {
+fn create_broker_mmio_grant() -> crate::platform::broker::MMIOGrant {
     use crate::platform::attributes::DeviceCapabilities;
     use crate::platform::broker::{DeviceBroker, PlatformManifest};
     use crate::platform::device_tree::{DeviceId, DeviceType, PlatformDevice};
@@ -105,29 +105,20 @@ pub(crate) fn create_broker_mmio_grant() -> crate::platform::broker::MMIOGrant {
     let id = DeviceId::platform(0, 4);
     let mut manifest = PlatformManifest::new();
     manifest
-        .register_device(
-            PlatformDevice::new(
-                id,
-                DeviceType::Generic(0),
-                DeviceCapabilities::from_bits(0),
-                InterruptSource::PciMsi {
-                    bdf: PciBdf::new(0, 0, 4, 0).unwrap(),
-                    message: 0,
-                },
-            )
-            // F-PLT-1: `deliver_mmio` requires a declared window --
-            // the mock BAR4 grant region is the device's declared MMIO.
-            .try_with_mmio_window(0xFEB0_0000, 0x4000)
-            .unwrap(),
-        )
+        .register_device(PlatformDevice::new(
+            id,
+            DeviceType::Generic(0),
+            DeviceCapabilities::from_bits(0),
+            InterruptSource::PciMsi {
+                bdf: PciBdf::new(0, 0, 4, 0).unwrap(),
+                message: 0,
+            },
+        ))
         .unwrap();
     let mut broker = DeviceBroker::new(&manifest);
     let session = broker.provision_device::<16>(id).unwrap();
-    // The grant now bounds every recorded cap at registration
-    // (F-VIRT-1-2): the mock device's caps span BAR4 offsets
-    // 0x0..=0x2000, so the window covers them.
-    let grant = broker.deliver_mmio(id, 0xFEB0_0000, 0x4000).unwrap();
-    broker.release_provisioned(session);
+    let grant = broker.deliver_mmio(id, 0xFEB0_0000, 0x1000).unwrap();
+    broker.revoke_device(session).unwrap();
     grant
 }
 
@@ -138,15 +129,14 @@ fn broker_handoff_and_cspace_rights_confinement() {
     let handle = register_device(dev, auth, create_broker_mmio_grant(), Bdf { segment: 0, bus: 0, device: 4, function: 0 }).expect("registration ok");
 
     let mut cnode = CNode::new(4, 0, 0).unwrap();
-    // Mint with full RW + GRANT rights (REV-10: returns the cap; the
-    // production install path is `insert_cap_slot` — here the test
-    // inserts it directly to keep this a pure handoff-module test).
-    let cap = mint_device_capability(
+    // Mint with full RW + GRANT rights
+    let res = mint_device_capability(
+        &mut cnode,
+        2,
         handle,
         CapRights::RW | CapRights::GRANT | CapRights::REVOKE,
-    )
-    .expect("mint ok");
-    cnode.insert(2, cap);
+    );
+    assert!(res.is_ok());
 
     let cap = cnode.get(2).expect("cap exists");
     assert_eq!(cap.cap_type, CapType::VirtioDevice);
@@ -216,6 +206,7 @@ fn revocation_lawful_order_enforced() {
     assert!(!is_device_active(handle));
 
     // Subsequent mint attempts are rejected fail-closed
-    let res = mint_device_capability(handle, CapRights::RW);
-    assert!(matches!(res, Err(HandoffError::DeviceInactive)));
+    let mut cnode = CNode::new(4, 0, 0).unwrap();
+    let res = mint_device_capability(&mut cnode, 3, handle, CapRights::RW);
+    assert_eq!(res, Err(HandoffError::DeviceInactive));
 }

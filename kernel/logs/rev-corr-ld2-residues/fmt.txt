@@ -1,2 +1,0 @@
-=== fmt check (own pin file only) ===
-rustfmt: clean

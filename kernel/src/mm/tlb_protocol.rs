@@ -53,11 +53,6 @@ pub enum ProtocolError {
 
 /// Single-request host model.  A production request is serialized by the
 /// coordinator lock; this model rejects a second prepare until terminal state.
-/// F-TLB-6: the transitions mirror the production coordinator's stores one
-/// for one -- handlers may ack during the whole live window (the Published
-/// store lands before the IPI loop), a re-fired IPI is an idempotent OR
-/// never an error, and the terminal Completed/Faulted stores carry the same
-/// state gates as production.
 pub struct ShootdownModel {
     next_id: u64,
     request: Option<ShootdownRequest>,
@@ -126,37 +121,19 @@ impl ShootdownModel {
         Ok(())
     }
 
-    /// Production mirror: the `IpisSent` store after the send loop. Handlers
-    /// already acknowledge during Published -- the ack window stays open.
     pub fn ipis_sent(&mut self, id: u64) -> Result<(), ProtocolError> {
         self.require_current(id)?;
         if self.state != ShootdownState::Published {
             return Err(ProtocolError::NotPublished);
         }
         self.state = ShootdownState::IpisSent;
-        Ok(())
-    }
-
-    /// Production mirror: the `WaitingForAcks` store after the initiator's
-    /// own ack lands.
-    pub fn waiting_for_acks(&mut self, id: u64) -> Result<(), ProtocolError> {
-        self.require_current(id)?;
-        if self.state != ShootdownState::IpisSent {
-            return Err(ProtocolError::NotPublished);
-        }
         self.state = ShootdownState::WaitingForAcks;
         Ok(())
     }
 
-    /// Production mirror: the handler accepts the request during the whole
-    /// live window (Published | IpisSent | WaitingForAcks) and a re-fired
-    /// IPI is a silent idempotent OR into ACKNOWLEDGED_MASK, never an error.
     pub fn acknowledge(&mut self, id: u64, cpu: usize) -> Result<(), ProtocolError> {
         self.require_current(id)?;
-        if !matches!(
-            self.state,
-            ShootdownState::Published | ShootdownState::IpisSent | ShootdownState::WaitingForAcks
-        ) {
+        if self.state != ShootdownState::WaitingForAcks {
             return Err(ProtocolError::NotPublished);
         }
         let bit = 1u64
@@ -166,43 +143,23 @@ impl ShootdownModel {
         if target_mask & bit == 0 {
             return Err(ProtocolError::NotTarget);
         }
+        if self.acknowledged_mask & bit != 0 {
+            return Err(ProtocolError::DuplicateAck);
+        }
         self.acknowledged_mask |= bit;
         Ok(())
     }
 
-    /// Production mirror: the strict mask equality decides completion and
-    /// the terminal store additionally requires the request still be live --
-    /// in production the coordinator hold makes that ordering atomic, so a
-    /// successor's publish can never interleave (F-TLB-1).
     pub fn complete(&mut self, id: u64) -> Result<(), ProtocolError> {
         self.require_current(id)?;
         let target_mask = self.request.expect("request checked").target_mask;
         if self.acknowledged_mask != target_mask {
             return Err(ProtocolError::Incomplete);
         }
-        if !matches!(
-            self.state,
-            ShootdownState::Published | ShootdownState::IpisSent | ShootdownState::WaitingForAcks
-        ) {
-            return Err(ProtocolError::NotPublished);
-        }
         self.state = ShootdownState::Completed;
         Ok(())
     }
 
-    /// Production mirror: the send-failure terminal store (F-TLB-3) -- only
-    /// reachable while the request is Published, i.e. inside the send loop.
-    pub fn fault(&mut self, id: u64) -> Result<(), ProtocolError> {
-        self.require_current(id)?;
-        if self.state != ShootdownState::Published {
-            return Err(ProtocolError::NotPublished);
-        }
-        self.state = ShootdownState::Faulted;
-        Ok(())
-    }
-
-    /// Production mirror: only the wait loop can time a request out, so this
-    /// stays gated on WaitingForAcks alone.
     pub fn timeout(&mut self, id: u64) -> Result<(), ProtocolError> {
         self.require_current(id)?;
         if self.state != ShootdownState::WaitingForAcks {

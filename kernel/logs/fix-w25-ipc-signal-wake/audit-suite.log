@@ -1,8 +1,0 @@
-
-
-failures:
-    r_audit_ipc_endpoint::tests::bookkeeping
-
-test result: FAILED. 15 passed; 1 failed; 0 ignored; 0 measured; 14146 filtered out; finished in 0.01s
-
-error: test failed, to rerun pass `--lib`

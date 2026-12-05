@@ -1,2 +1,0 @@
-kernel/src/loader/mod.rs
-kernel/src/main.rs

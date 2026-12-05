@@ -140,10 +140,6 @@ impl<T: VfsTransport> VfsClient<T> {
         if rsp.header.payload_size != OpenResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
-        rsp.validate()?;
-        if !rsp.handle.is_valid() {
-            return Err(VfsError::BadHandle);
-        }
 
         let handle = rsp.handle;
         match self.fd_table.allocate(handle, flags, mode) {
@@ -217,14 +213,8 @@ impl<T: VfsTransport> VfsClient<T> {
         if rsp.header.payload_size != ReadResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
-        rsp.validate()?;
-        // A reply claiming more bytes than the destination buffer is a
-        // wire-level inconsistency — refuse rather than truncate.
-        if rsp.bytes > buffer.len as u64 {
-            return Err(VfsError::InvalidInput);
-        }
 
-        u32::try_from(rsp.bytes).map_err(|_| VfsError::InvalidInput)
+        Ok(rsp.bytes as u32)
     }
 
     // -- write --------------------------------------------------------------
@@ -262,12 +252,8 @@ impl<T: VfsTransport> VfsClient<T> {
         if rsp.header.payload_size != WriteResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
-        rsp.validate()?;
-        if rsp.bytes > buffer.len as u64 {
-            return Err(VfsError::InvalidInput);
-        }
 
-        u32::try_from(rsp.bytes).map_err(|_| VfsError::InvalidInput)
+        Ok(rsp.bytes as u32)
     }
 
     // -- seek ---------------------------------------------------------------
@@ -304,12 +290,8 @@ impl<T: VfsTransport> VfsClient<T> {
         if rsp.header.payload_size != SeekResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
-        rsp.validate()?;
-        if rsp.offset < 0 {
-            return Err(VfsError::InvalidInput);
-        }
 
-        u64::try_from(rsp.offset).map_err(|_| VfsError::InvalidInput)
+        Ok(rsp.offset as u64)
     }
 
     // -- stat ---------------------------------------------------------------
@@ -333,7 +315,6 @@ impl<T: VfsTransport> VfsClient<T> {
         if rsp.header.payload_size != StatResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
-        rsp.validate()?;
 
         Ok(rsp.stat)
     }
@@ -415,9 +396,6 @@ impl<T: VfsTransport> VfsClient<T> {
             return Err(error_from_result_code(rsp.header.result));
         }
         if rsp.delivery_id == 0 {
-            // Same contract as an error reply: the offer failed, so the
-            // parked copy-uncertain slot is restored before refusing.
-            self.fd_table.restore_copy_uncertain_open(prepared);
             return Err(VfsError::InvalidInput);
         }
         self.fd_table.restore_copy_uncertain_open(prepared);
@@ -504,7 +482,6 @@ impl<T: VfsTransport> VfsClient<T> {
             return Err(error_from_result_code(rsp.header.result));
         }
         if rsp.delivery_id == 0 {
-            self.fd_table.restore_uncertain_open(prepared);
             return Err(VfsError::InvalidInput);
         }
         let delivery_id = HandleDeliveryId::new(rsp.delivery_id);
@@ -753,10 +730,6 @@ impl<T: VfsTransport> VfsClient<T> {
         if rsp.header.payload_size != ReadDirResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
-        // validate() enforces the has_entry/end_of_dir alphabet and the
-        // entry name floor — the raw `has_entry != 0` below then only
-        // ever sees a checked shape.
-        rsp.validate()?;
 
         if rsp.has_entry != 0 {
             Ok(Some(rsp.entry))
@@ -804,10 +777,6 @@ impl<T: VfsTransport> VfsClient<T> {
         if rsp.header.payload_size != CreateResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
-        rsp.validate()?;
-        if !rsp.handle.is_valid() {
-            return Err(VfsError::BadHandle);
-        }
 
         let handle = rsp.handle;
         match self.fd_table.allocate(handle, flags, mode) {
@@ -845,7 +814,6 @@ impl<T: VfsTransport> VfsClient<T> {
         if rsp.header.payload_size != MkdirResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
-        rsp.validate()?;
 
         Ok(())
     }
@@ -878,7 +846,6 @@ impl<T: VfsTransport> VfsClient<T> {
         if rsp.header.payload_size != UnlinkResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
-        rsp.validate()?;
 
         Ok(())
     }
@@ -907,7 +874,6 @@ impl<T: VfsTransport> VfsClient<T> {
         if rsp.header.payload_size != RmdirResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
-        rsp.validate()?;
 
         Ok(())
     }
@@ -939,19 +905,17 @@ impl<T: VfsTransport> VfsClient<T> {
         if rsp.header.payload_size != RenameResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
-        rsp.validate()?;
 
         Ok(())
     }
 
-    // -- transport access ----------------------------------------------------
+    // -- transport access (test-only) ---------------------------------------
 
     /// Return a mutable reference to the underlying transport.
     ///
-    /// Sandbox/test API — and, since Track U.6 (A-U6-VFS), the serving
-    /// domain's own enumeration path: `vfs_server` inspects the flat
-    /// superblock's entries through it for D3_VFS_LS/STAT. Ordinary
-    /// clients still never need it.
+    /// This is sandbox / test-only API.  Real clients should never need
+    /// to inspect or reconfigure the transport after construction.
+    #[cfg(test)]
     pub fn transport_mut(&mut self) -> &mut T {
         &mut self.transport
     }
@@ -1158,23 +1122,8 @@ mod tests {
 
     impl DeliveryClientTestTransport {
         fn new() -> Self {
-            let mut inner = MockVfsTransport::new();
-            // The honest mock only answers claim/cancel for delivery ids
-            // it actually issued; seed the pending deliveries the client
-            // tests drive (ids 1, 2, 77) as if they had been offered to
-            // this client (pid 42) by itself as source.
-            let rights = VfsRights::READ_DATA | VfsRights::WRITE_DATA;
-            for delivery_id in [1u64, 2, 77] {
-                inner.seed_move_delivery(
-                    delivery_id,
-                    ProcessId::new(42),
-                    ProcessId::new(42),
-                    rights.to_raw(),
-                    crate::ipc::VFS_HANDLE_DELIVERY_MODE_COPY,
-                );
-            }
             Self {
-                inner,
+                inner: MockVfsTransport::new(),
                 last_offer: None,
                 last_claim: None,
                 last_cancel: None,
@@ -1381,12 +1330,6 @@ mod tests {
         flags: OpenFlags,
         mode: FileMode,
     ) -> FileDescriptor {
-        // Register the fabricated handle with the mock so io paths that
-        // now require a known handle (seek, readdir) see honest state.
-        client
-            .transport_mut()
-            .inner
-            .seed_open_handle(crate::types::VfsHandle::new(77));
         client
             .register_handle_as_fd(crate::types::VfsHandle::new(77), flags, mode)
             .unwrap()

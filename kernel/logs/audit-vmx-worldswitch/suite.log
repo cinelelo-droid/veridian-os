@@ -1,3 +1,0 @@
-w25-audit-vmx-worldswitch suite log -- see the sidecar
-kernel/logs/solo-integration/audit-vmx-worldswitch.cmd.txt for the
-verbatim gate tails (own pin module, abi-freeze, rustfmt, US-ASCII).

@@ -26,8 +26,7 @@ fn token_pair(domain_id: u64, attachment_domain_id: u64) -> (DmaDomainToken, Dev
     let device = DeviceIdentity::new(1, 2).expect("nonzero device identity");
     let attach_domain =
         DmaDomainToken::new(DmaDomainId::new(attachment_domain_id).expect("nonzero"), generation);
-    let attachment =
-        DeviceAttachmentToken::new(attach_id, attach_gen, attach_gen, attach_domain, device);
+    let attachment = DeviceAttachmentToken::new(attach_id, attach_gen, attach_domain, device);
     (domain, attachment)
 }
 
@@ -188,27 +187,6 @@ fn authorize_empty_rejected() {
     assert_eq!(
         auth.authorize(0x1000, 0, READ),
         Err(IntegrationError::EmptyDescriptor)
-    );
-}
-
-#[test]
-fn authorize_prohibited_request_rejected() {
-    let mut auth = authority::<4>();
-    auth.add_range(0x1000, 0x2000, READ_WRITE, DmaBufferKind::Pinned)
-        .expect("range");
-    // AUD-050: a zero-permission request must fail closed even though the
-    // empty permission set is formally a subset of any allowed range.
-    assert_eq!(
-        auth.authorize(0x1000, 0x1000, DmaPermissions::PROHIBITED),
-        Err(IntegrationError::PermissionDenied)
-    );
-    // The same rejection holds for the bounce backing class.
-    let mut auth = authority::<4>();
-    auth.add_range(0x1000, 0x2000, READ, DmaBufferKind::Bounce)
-        .expect("range");
-    assert_eq!(
-        auth.authorize(0x1000, 0x1000, DmaPermissions::PROHIBITED),
-        Err(IntegrationError::PermissionDenied)
     );
 }
 

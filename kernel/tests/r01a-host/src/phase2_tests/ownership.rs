@@ -9,13 +9,13 @@
 //! artifacts: kernel/logs/phase2/s8/OWNERSHIP-AUDIT.md.)
 
 use crate::platform::attributes::DeviceCapabilities;
-use crate::platform::broker::ResourceBundle;
 use crate::platform::broker::{
     BrokerError, DeviceBroker, DeviceLifecycle, DriverFactory, DriverRegistry, HardwareSignature,
     PlatformManifest,
 };
 use crate::platform::device_tree::{DeviceId, DeviceType, PlatformDevice};
 use crate::platform::interrupt::{InterruptSource, PciBdf};
+use crate::platform::broker::ResourceBundle;
 
 struct GenericFactory;
 impl<const N: usize> DriverFactory<N> for GenericFactory {
@@ -131,8 +131,7 @@ fn negative_double_provision_rejected() {
         Err(e) => e,
     };
     assert_eq!(err, BrokerError::DeviceAlreadyProvisioned);
-    // F-11: a Provisioned session exits via release, not revoke.
-    broker.release_provisioned(first);
+    let _ = broker.revoke_device(first);
 }
 
 /// 5.2 — unknown devices cannot enter the lifecycle at all.
@@ -155,19 +154,9 @@ fn negative_reprovision_only_after_revoke() {
     let mut broker = DeviceBroker::new(&t);
     let id = DeviceId::platform(0, 42);
     let first = broker.provision_device::<4>(id).expect("provision");
-    // F-11: `revoke_device` is Bound/Active-only — bind first so the
-    // session lawfully reaches the revocable set.
-    let bound = match broker.bind_driver(first, ()) {
-        Ok(b) => b,
-        Err((_e, s)) => {
-            broker.release_provisioned(s);
-            panic!("bind failed");
-        }
-    };
-    broker.revoke_device(bound).expect("revoke");
+    broker.revoke_device(first).expect("revoke");
     assert_eq!(broker.lifecycle_of(id), Some(DeviceLifecycle::Revoked));
-    // Revoked devices may re-enter the lifecycle (ratified
-    // `Revoked → Provisioned` re-provisioning, generation bumped).
+    // Revoked devices may re-enter the lifecycle (sandbox semantics).
     let second = broker.provision_device::<4>(id).expect("reprovision");
-    broker.release_provisioned(second);
+    let _ = broker.revoke_device(second);
 }

@@ -1,2 +1,0 @@
-$ rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_fix_w25_cap_lifecycle.rs
-PASS: no diff

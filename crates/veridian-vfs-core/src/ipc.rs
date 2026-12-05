@@ -41,6 +41,12 @@ pub const VFS_FLAG_NONE: u32 = 0;
 /// Payloads larger than this must be split into multiple messages.
 pub const VFS_MAX_PAYLOAD_SIZE: u32 = 65536;
 
+/// Mask of all currently-known message/reply flags.
+///
+/// Currently no flags are defined beyond `VFS_FLAG_NONE`, so any non-zero
+/// flag is considered unknown.
+pub const VFS_FLAG_RESERVED_MASK: u32 = 0xFFFF_0000;
+
 /// Return `true` when `version` is a recognised ABI version.
 ///
 /// Only ABI version 1 is currently supported.
@@ -235,9 +241,6 @@ impl VfsMessageHeader {
         if VfsOpcode::from_raw(self.opcode).is_none() {
             return Err(VfsError::InvalidOpcode);
         }
-        if self._pad0 != [0; 2] || self._pad1 != [0; 4] {
-            return Err(VfsError::InvalidReservedField);
-        }
         if self.reserved != 0 {
             return Err(VfsError::InvalidReservedField);
         }
@@ -348,9 +351,6 @@ impl VfsReplyHeader {
         }
         if self.result.is_err() && VfsError::from_result_code(self.result).is_none() {
             return Err(VfsError::InvalidResultCode);
-        }
-        if self._pad0 != [0; 2] || self._pad1 != [0; 4] {
-            return Err(VfsError::InvalidReservedField);
         }
         if self.reserved != 0 {
             return Err(VfsError::InvalidReservedField);
@@ -476,7 +476,11 @@ pub struct VfsDirEntry {
 impl VfsDirEntry {
     /// Validate this entry.
     ///
-    /// * `name_len` must be in `0..=VFS_DIRENT_NAME_MAX`.
+    /// * `name_len` must not exceed `VFS_DIRENT_NAME_MAX`.
+    /// * `name_len == 0` is accepted only when the entry represents EOF
+    ///   (the caller is responsible for checking the surrounding
+    ///   `ReadDirResponse` flags). For a valid returned directory entry
+    ///   the server always sets `name_len >= 1`.
     /// * `reserved` must be zero.
     /// * Bytes in `name[name_len..]` must be zero (anti-leak guard).
     pub fn validate(&self) -> VfsResult<()> {
@@ -704,7 +708,6 @@ impl OpenRequest {
             return Err(VfsError::InvalidMessageSize);
         }
         self.path.validate()?;
-        crate::path::validate_path_ref_meta(self.path)?;
         Ok(())
     }
 }
@@ -762,9 +765,6 @@ impl SeekRequest {
         }
         if self.header.payload_size != Self::payload_size() {
             return Err(VfsError::InvalidMessageSize);
-        }
-        if self._pad != [0; 7] {
-            return Err(VfsError::InvalidReservedField);
         }
         Ok(())
     }
@@ -890,23 +890,13 @@ impl ReadDirResponse {
         if self.header.opcode != VfsOpcode::ReadDir.raw() {
             return Err(VfsError::InvalidOpcode);
         }
-        if self.reserved != 0 {
-            return Err(VfsError::InvalidReservedField);
-        }
-        if self.header.result.is_err() {
-            // Error replies carry no payload and a zeroed entry block.
-            if self.header.payload_size != 0 || self.has_entry != 0 || self.end_of_dir != 0 {
-                return Err(VfsError::InvalidInput);
-            }
-            return self.entry.validate_eof();
-        }
         if self.header.payload_size != Self::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
-        if self.has_entry != 0 && self.has_entry != 1 {
-            return Err(VfsError::InvalidInput);
+        if self.reserved != 0 {
+            return Err(VfsError::InvalidReservedField);
         }
-        if self.end_of_dir != 0 && self.end_of_dir != 1 {
+        if self.has_entry != 0 && self.has_entry != 1 {
             return Err(VfsError::InvalidInput);
         }
         if self.has_entry == 1 {
@@ -929,7 +919,6 @@ impl CreateRequest {
             return Err(VfsError::InvalidMessageSize);
         }
         self.path.validate()?;
-        crate::path::validate_path_ref_meta(self.path)?;
         if self.reserved != 0 {
             return Err(VfsError::InvalidReservedField);
         }
@@ -962,7 +951,6 @@ impl MkdirRequest {
             return Err(VfsError::InvalidMessageSize);
         }
         self.path.validate()?;
-        crate::path::validate_path_ref_meta(self.path)?;
         if self.reserved != 0 {
             return Err(VfsError::InvalidReservedField);
         }
@@ -995,7 +983,6 @@ impl UnlinkRequest {
             return Err(VfsError::InvalidMessageSize);
         }
         self.path.validate()?;
-        crate::path::validate_path_ref_meta(self.path)?;
         if self.flags != 0 {
             return Err(VfsError::InvalidFlags);
         }
@@ -1028,7 +1015,6 @@ impl RmdirRequest {
             return Err(VfsError::InvalidMessageSize);
         }
         self.path.validate()?;
-        crate::path::validate_path_ref_meta(self.path)?;
         if self.flags != 0 {
             return Err(VfsError::InvalidFlags);
         }
@@ -1061,9 +1047,7 @@ impl RenameRequest {
             return Err(VfsError::InvalidMessageSize);
         }
         self.old_path.validate()?;
-        crate::path::validate_path_ref_meta(self.old_path)?;
         self.new_path.validate()?;
-        crate::path::validate_path_ref_meta(self.new_path)?;
         if self.flags != 0 {
             return Err(VfsError::InvalidFlags);
         }

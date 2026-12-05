@@ -1,3 +1,0 @@
-$ marker scan ^(<{7}|>{7}|={7}|\|{7}) on authored surfaces + window diff
-0
-markers: 0

@@ -2,42 +2,6 @@
 
 > **Alpha / research artifact — private publication.** VeridianOS is under active
 > development and is not production-ready.
->
-> **Kernel 1.0** — tag `r0_14-kernel-1.0`; host pin suite 3050+ green / 0
-> failed. Supported = under-emulation (TCG) only; hardware legs gated —
-> the contract verbatim: [docs/ring0/R0_14_BOUNDARY_1.0.md](docs/ring0/R0_14_BOUNDARY_1.0.md).
-> Release notes: [CHANGELOG.md](CHANGELOG.md).
-
-VeridianOS is an x86_64 capability-based microkernel (`no_std` Rust) with a
-native service-domain userland — registry, virtio-blk driver, vfs/tmpfs
-providers, serial console, shell, and assistant run as separate ring-3
-domains spawned through the pm door.
-
-## Contributing
-
-Build, run, the honesty doctrine, and lane mechanics:
-[CONTRIBUTING.md](CONTRIBUTING.md). What's supported, gated, or refused
-lives in the 1.0 boundary contract —
-[docs/ring0/R0_14_BOUNDARY_1.0.md](docs/ring0/R0_14_BOUNDARY_1.0.md) —
-not here.
-
-## Docs map
-
-[docs/README.md](docs/README.md) — the two-level index: user-facing
-docs vs normative/internal corpus, pinned surfaces vs living state docs.
-
-## Boot it
-
-One command builds the image and boots it under QEMU TCG to a scripted
-`veridian>` session:
-
-```sh
-tools/run-userland-tcg.sh --log kernel/logs/track-u10-boot.log --esp /tmp/veridian-esp
-```
-
-Prerequisites, expected output, and the honesty boundary (scripted TCG
-evidence — no KVM, no hardware claims) are in
-[docs/QUICKSTART.md](docs/QUICKSTART.md).
 
 ## Branch navigation
 

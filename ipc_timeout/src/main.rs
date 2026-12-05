@@ -34,14 +34,6 @@ const SYS_ERR_IPC_TIMEOUT: u64 = u64::MAX - 1;
 /// 1 second of emulated time (local-tick microseconds).
 const TIMEOUT_US: u64 = 1_000_000;
 
-/// IPC-FASE5: the published scheduler clock — `sched_now_us` at byte
-/// offset 72 of the RO telemetry page (0x7FFF_FF00_0000). Monotonic µs;
-/// r15 is an absolute instant on it, so TIMEOUT_US converts to one.
-#[inline(always)]
-fn sched_now_us() -> u64 {
-    unsafe { core::ptr::read_volatile(0x7FFF_FF00_0048u64 as *const u64) }
-}
-
 #[unsafe(no_mangle)]
 pub extern "C" fn _start() -> ! {
     print(b"[IT] alive\n");
@@ -71,16 +63,12 @@ pub extern "C" fn _start() -> ! {
         asm!(
             "syscall",
             inlateout("rax") SYS_RECV => rc,
-            inout("rdi") DEST_SLOT => _,
-            inout("rsi") 0u64 => _,
-            inout("rdx") 0u64 => _,
-            inout("r10") 0u64 => _,
-            inout("r8") 0u64 => _,
-            inout("r9") 0u64 => _,
-            inout("r12") 0u64 => _,
-            inout("r14") 0u64 => _,
-            inout("r15") sched_now_us().saturating_add(TIMEOUT_US) => _,
-            out("r13") _,
+            in("rdi") DEST_SLOT,
+            in("rsi") 0u64,
+            in("rdx") 0u64,
+            in("r10") 0u64,
+            in("r8") 0u64,
+            in("r15") TIMEOUT_US,
             out("rcx") _,
             out("r11") _,
             options(nostack)
@@ -109,13 +97,6 @@ fn syscall2(nr: u64, a1: u64, a2: u64) -> u64 {
             inlateout("rax") nr => ret,
             in("rdi") a1,
             in("rsi") a2,
-            out("r8") _,
-            out("r9") _,
-            out("r10") _,
-            out("r12") _,
-            out("r13") _,
-            out("r14") _,
-            out("r15") _,
             out("rcx") _,
             out("r11") _,
             options(nostack)
@@ -134,13 +115,8 @@ fn syscall5(nr: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64) -> u64 {
             in("rdi") a1,
             in("rsi") a2,
             in("rdx") a3,
-            inout("r10") a4 => _,
-            inout("r8") a5 => _,
-            out("r9") _,
-            out("r12") _,
-            out("r13") _,
-            out("r14") _,
-            out("r15") _,
+            in("r10") a4,
+            in("r8") a5,
             out("rcx") _,
             out("r11") _,
             options(nostack)

@@ -1,7 +1,0 @@
-defect_sd1_pre_insert_arms_leak_stamped_edge ... ok
-defect_sd2_map_refuse_drains_discard ... ok
-defect_sd3_widen_narrow_drains_absorb ... ok
-defect_sd4_anchor_get_arm_skips_rollback ... ok
-defect_sd5_root_cspace_orphans_earlier_allocs ... ok
-defect_sd6_unwind_legs_discard_reverts ... ok
-(expected reds: defective_sites_verbatim_at_pin + lexical_spine_recount + census_re_derived_at_pin_point -- live-snapshot cells the integrator re-aims)

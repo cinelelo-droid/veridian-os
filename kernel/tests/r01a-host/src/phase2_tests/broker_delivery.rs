@@ -25,37 +25,21 @@ fn test_manifest() -> (
         message: 0,
     };
     let mut manifest = PlatformManifest::new();
-    // F-PLT-1: `deliver_mmio` binds grants to declared `mmio_windows()`
-    // -- the fixture declares every range the tests exercise.
     manifest
-        .register_device(
-            PlatformDevice::new(
-                first,
-                DeviceType::Storage,
-                DeviceCapabilities::from_bits(0),
-                first_irq,
-            )
-            .try_with_mmio_window(0x1000, 0x2000)
-            .unwrap()
-            .try_with_mmio_window(0x4000, 0x1000)
-            .unwrap()
-            .try_with_mmio_window(0x6000, 0x1000)
-            .unwrap()
-            .try_with_mmio_window(0x8000, 0x2000)
-            .unwrap(),
-        )
+        .register_device(PlatformDevice::new(
+            first,
+            DeviceType::Storage,
+            DeviceCapabilities::from_bits(0),
+            first_irq,
+        ))
         .unwrap();
     manifest
-        .register_device(
-            PlatformDevice::new(
-                second,
-                DeviceType::Storage,
-                DeviceCapabilities::from_bits(0),
-                second_irq,
-            )
-            .try_with_mmio_window(0x3000, 0x1000)
-            .unwrap(),
-        )
+        .register_device(PlatformDevice::new(
+            second,
+            DeviceType::Storage,
+            DeviceCapabilities::from_bits(0),
+            second_irq,
+        ))
         .unwrap();
     (manifest, first, second, first_irq, second_irq)
 }
@@ -106,13 +90,9 @@ fn s6_delivery_rejects_invalid_state_ranges_overlap_and_foreign_irq() {
         Err(BrokerError::ResourceGrantMismatch)
     );
     first_session.receive_mmio(first_grant).unwrap();
-    // F-PLT-1: the manifest's declared windows are pairwise-disjoint,
-    // so a grant that would overlap an issued range is refused one
-    // gate earlier -- the foreign range is simply undeclared for
-    // `second`. The `MmioRangeConflict` arm stays as defense-in-depth.
     assert_eq!(
         broker.deliver_mmio(second, 0x2000, 0x1000),
-        Err(BrokerError::MmioNotDeclared)
+        Err(BrokerError::MmioRangeConflict)
     );
     let second_grant = broker.deliver_mmio(second, 0x3000, 0x1000).unwrap();
     second_session.receive_mmio(second_grant).unwrap();
@@ -139,9 +119,8 @@ fn s6_delivery_rejects_invalid_state_ranges_overlap_and_foreign_irq() {
         .unwrap();
     second_session.receive_irq(second_route).unwrap();
 
-    // F-11: Provisioned sessions exit via release, not revoke.
-    broker.release_provisioned(first_session);
-    broker.release_provisioned(second_session);
+    broker.revoke_device(first_session).unwrap();
+    broker.revoke_device(second_session).unwrap();
 }
 
 #[test]
@@ -163,7 +142,7 @@ fn s6_session_rejects_duplicate_mmio_and_irq_delivery() {
         session.receive_irq(route),
         Err(BrokerError::ResourceAlreadyDelivered)
     );
-    broker.release_provisioned(session);
+    broker.revoke_device(session).unwrap();
 }
 
 #[test]
@@ -173,9 +152,7 @@ fn s6_revocation_releases_mmio_and_rejects_stale_grants() {
     let mut first_session = broker.provision_device::<4>(first).unwrap();
     let stale = broker.deliver_mmio(first, 0x6000, 0x1000).unwrap();
     first_session.receive_mmio(stale).unwrap();
-    // F-11: the Provisioned session is released (→ Unprovisioned), not
-    // revoked; re-provisioning is then admitted directly.
-    broker.release_provisioned(first_session);
+    broker.revoke_device(first_session).unwrap();
 
     let mut second_session = broker.provision_device::<4>(first).unwrap();
     assert_eq!(
@@ -184,7 +161,7 @@ fn s6_revocation_releases_mmio_and_rejects_stale_grants() {
     );
     let current = broker.deliver_mmio(first, 0x6000, 0x1000).unwrap();
     second_session.receive_mmio(current).unwrap();
-    broker.release_provisioned(second_session);
+    broker.revoke_device(second_session).unwrap();
 }
 
 #[derive(Debug)]

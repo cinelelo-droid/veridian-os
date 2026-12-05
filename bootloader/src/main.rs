@@ -39,38 +39,7 @@ const KERNEL_PHYS_LOAD: u64 = 0x200000;
 /// Virtual address for the Higher Half kernel mapping.
 const KERNEL_VIRT_BASE: u64 = 0xFFFF_FFFF_8000_0000;
 
-// 4 MiB: the Phase-2 platform install path (platform::wiring
-// install_from_madt) materializes the ~263 KiB device inventory through
-// several by-value temporaries in one release frame (~1.6 MiB observed);
-// 1 MiB silently overflowed into PMM-owned memory below the stack and
-// wedged the boot (S7-BLOCKER recurrence after the 25.6/25.7 inventory
-// growth). Confirmed live on this lane: ~1.06 MiB measured under TCG,
-// underflow landing on the loader page tables UEFI places directly below
-// the base (live PTs at 0xd742000-0xd748000 under a 0xd749000 base) —
-// zeroed live PTEs → instruction-fetch #PF storm → triple fault.
-const KERNEL_STACK_SIZE: u64 = 4 * 1024 * 1024;
-/// Dead-band below the stack base, allocated contiguously in the same
-/// LOADER_DATA block so residual underflow can only reach mapped,
-/// never-PMM-imported loader pages — never live frames UEFI may place
-/// adjacent.
-const KERNEL_STACK_GUARD_SIZE: u64 = 2 * 1024 * 1024;
-
-/// F-BOOT-1-2: the handoff identity window is 4 GiB — every allocation
-/// the kernel reaches through it (stack, BootInfo, boot page tables,
-/// initrd, initramfs, the handoff stub) is bounded below the window top.
-pub(crate) const IDENTITY_WINDOW_MAX: u64 = 0xFFFF_FFFF;
-
-/// Position-free machine-code stub executed from a bounded page for the
-/// mov-cr3→rsp→rdi→jmp handoff: the loader's own image may sit above
-/// 4 GiB, so the switch must not execute inline from it (F-BOOT-1-2).
-/// UEFI x86_64 is the Win64 ABI — args arrive rcx/rdx/r8/r9:
-///   rcx = pml4 phys, rdx = stack top, r8 = boot_info phys, r9 = entry
-const HANDOFF_STUB: [u8; 13] = [
-    0x48, 0x0f, 0x22, 0xd9, // mov cr3, rcx
-    0x48, 0x89, 0xd4, // mov rsp, rdx
-    0x4c, 0x89, 0xc7, // mov rdi, r8
-    0x41, 0xff, 0xe1, // jmp r9
-];
+const KERNEL_STACK_SIZE: u64 = 1024 * 1024;
 
 /// S7a: physical ranges the bootloader allocates and must reserve for the
 /// kernel (bounded stash; drained into BootInfo.reserved_ranges before exit).
@@ -88,12 +57,7 @@ impl PendingReservedSink {
                     return;
                 }
             }
-            // F-INIT-1-2: the 25th+ reservation used to drop silently
-            // while the drains were fail-closed — refuse to boot
-            // rather than truncate the reservation list (C-7 posture).
-            panic!(
-                "[BOOT] pending-reserved stash capacity exceeded — refusing to boot (F-INIT-1-2 fail-closed)"
-            );
+            panic!("[BOOT] pending reservation capacity exceeded");
         }
     }
 }
@@ -118,7 +82,7 @@ fn main() -> Status {
     PendingReservedSink::push(kernel_phys, kernel_end);
     log::info!("[BOOT] Kernel window claimed: {kernel_phys:#x}..{kernel_end:#x}");
 
-    // The window covers the flat file, BSS, and huge-page alignment tail.
+    // Claim the complete mapped window, including BSS, before writing.
     unsafe {
         let dest = kernel_phys as *mut u8;
         core::ptr::copy_nonoverlapping(kernel_data.as_ptr(), dest, kernel_data.len());
@@ -153,13 +117,9 @@ fn main() -> Status {
     let (initrd_phys, initrd_size) = if let Some(data) = &initrd_data {
         let size = data.len() as u64;
         let pages = (size as usize + 4095) / 4096;
-        let phys = boot::allocate_pages(
-            AllocateType::MaxAddress(IDENTITY_WINDOW_MAX),
-            MemoryType::LOADER_DATA,
-            pages,
-        )
-        .expect("[BOOT] Failed to allocate initrd")
-        .as_ptr() as u64;
+        let phys = boot::allocate_pages(AllocateType::AnyPages, MemoryType::LOADER_DATA, pages)
+            .expect("[BOOT] Failed to allocate initrd")
+            .as_ptr() as u64;
         unsafe {
             core::ptr::copy_nonoverlapping(data.as_ptr(), phys as *mut u8, data.len());
         }
@@ -187,13 +147,9 @@ fn main() -> Status {
     let (initramfs_phys, initramfs_size) = if let Some(data) = &initramfs_data {
         let size = data.len() as u64;
         let pages = (size as usize + 4095) / 4096;
-        let phys = boot::allocate_pages(
-            AllocateType::MaxAddress(IDENTITY_WINDOW_MAX),
-            MemoryType::LOADER_DATA,
-            pages,
-        )
-        .expect("[BOOT] Failed to allocate initramfs")
-        .as_ptr() as u64;
+        let phys = boot::allocate_pages(AllocateType::AnyPages, MemoryType::LOADER_DATA, pages)
+            .expect("[BOOT] Failed to allocate initramfs")
+            .as_ptr() as u64;
         unsafe {
             core::ptr::copy_nonoverlapping(data.as_ptr(), phys as *mut u8, data.len());
         }
@@ -216,28 +172,14 @@ fn main() -> Status {
     }
 
     // ── Step 4: Allocate kernel stack ──────────────────────────────────
-    // [guard][stack] as ONE contiguous block: adjacency is guaranteed, so
-    // any residual underflow lands on dead loader pages instead of live
-    // page-table frames. The whole block is LOADER_DATA → the kernel PMM
-    // never imports it, and it is recorded in reserved_ranges regardless.
-    let stack_pages = ((KERNEL_STACK_GUARD_SIZE + KERNEL_STACK_SIZE) as usize + 4095) / 4096;
-    let stack_block_phys = boot::allocate_pages(
-        AllocateType::MaxAddress(IDENTITY_WINDOW_MAX),
-        MemoryType::LOADER_DATA,
-        stack_pages,
-    )
-    .expect("[BOOT] Failed to allocate kernel stack")
-    .as_ptr() as u64;
-    let stack_phys = stack_block_phys + KERNEL_STACK_GUARD_SIZE;
+    let stack_pages = (KERNEL_STACK_SIZE as usize + 4095) / 4096;
+    let stack_phys =
+        boot::allocate_pages(AllocateType::AnyPages, MemoryType::LOADER_DATA, stack_pages)
+            .expect("[BOOT] Failed to allocate kernel stack")
+            .as_ptr() as u64;
     let stack_top = stack_phys + KERNEL_STACK_SIZE;
-    log::info!(
-        "[BOOT] Kernel stack: {:#x}-{:#x} (underflow guard {:#x}-{:#x})",
-        stack_phys,
-        stack_top,
-        stack_block_phys,
-        stack_phys
-    );
-    PendingReservedSink::push(stack_block_phys, stack_top);
+    log::info!("[BOOT] Kernel stack: {:#x}-{:#x}", stack_phys, stack_top);
+    PendingReservedSink::push(stack_phys, stack_top);
 
     // ── Step 5: Set up page tables ─────────────────────────────────────
     log::info!("[BOOT] Setting up page tables...");
@@ -247,34 +189,13 @@ fn main() -> Status {
     // ── Step 6: Allocate and prepare BootInfo ──────────────────────────
     let boot_info_pages = (core::mem::size_of::<BootInfo>() + 4095) / 4096;
     let boot_info_phys = boot::allocate_pages(
-        AllocateType::MaxAddress(IDENTITY_WINDOW_MAX),
+        AllocateType::AnyPages,
         MemoryType::LOADER_DATA,
         boot_info_pages,
     )
     .expect("[BOOT] Failed to allocate BootInfo")
     .as_ptr() as u64;
 
-    // F-BOOT-1-2: the mov-cr3→rsp→rdi→jmp handoff must execute from
-    // inside the identity window — the loader's own image may sit above
-    // 4 GiB, so the switch runs from a claimed bounded page instead of
-    // inline loader code. BOOT_SERVICES_CODE: firmware memory
-    // protection NX-marks data allocations — the first stub fetch on a
-    // DATA page would page-fault before the switch ever runs.
-    let stub_phys = boot::allocate_pages(
-        AllocateType::MaxAddress(0xF_FFFF),
-        MemoryType::BOOT_SERVICES_CODE,
-        1,
-    )
-    .expect("[BOOT] Failed to allocate handoff stub page")
-    .as_ptr() as u64;
-    PendingReservedSink::push(stub_phys, stub_phys + 4096);
-    unsafe {
-        core::ptr::copy_nonoverlapping(
-            HANDOFF_STUB.as_ptr(),
-            stub_phys as *mut u8,
-            HANDOFF_STUB.len(),
-        );
-    }
     // Firmware pages may contain invalid enum/Option tags until initialized.
     let boot_info = unsafe { &mut *(boot_info_phys as *mut core::mem::MaybeUninit<BootInfo>) }
         .write(BootInfo::empty());
@@ -304,6 +225,7 @@ fn main() -> Status {
         "[BOOT] Reserved ranges recorded: {}",
         boot_info.reserved_count
     );
+    boot_info.magic = BootInfo::MAGIC;
     boot_info.memory_map = MemoryMap::empty();
     boot_info.framebuffer = framebuffer_info;
     boot_info.kernel_phys_start = kernel_phys;
@@ -334,11 +256,7 @@ fn main() -> Status {
         );
     }
 
-    // Convert UEFI memory map to our format — fail-closed at the
-    // 256-descriptor cap (F-BOOT-1-5): a truncated map hands the PMM a
-    // lie, so overflow refuses to boot instead of silently dropping
-    // tail descriptors — the same discipline as the reserved_ranges
-    // drain above.
+    // Convert UEFI memory map to our format
     for desc in memory_map.entries() {
         let kind = match desc.ty {
             MemoryType::CONVENTIONAL => MemoryRegionKind::Usable,
@@ -351,35 +269,32 @@ fn main() -> Status {
             _ => MemoryRegionKind::Reserved,
         };
 
-        assert!(
-            (boot_info.memory_map.entry_count as usize) < MAX_MEMORY_MAP_ENTRIES,
-            "[BOOT] memory map descriptor overflow (>256) — refusing to boot (F-BOOT-1-5 fail-closed)"
-        );
-        boot_info.memory_map.add_region(MemoryRegion {
-            start: desc.phys_start,
-            size: desc.page_count * 4096,
-            kind,
-        });
+        if boot_info.memory_map.entry_count < MAX_MEMORY_MAP_ENTRIES as u32 {
+            boot_info.memory_map.add_region(MemoryRegion {
+                start: desc.phys_start,
+                size: desc.page_count * 4096,
+                kind,
+            });
+        }
     }
 
-    boot_info.magic = BootInfo::MAGIC;
-
     // ── Step 8: Switch page tables and jump to kernel ──────────────────
-    // The switch runs from the bounded stub page: every operand
-    // (pml4, stack top, boot_info, entry) and the instruction stream
-    // itself sit inside the 4 GiB identity window regardless of where
-    // UEFI placed the loader image.
     unsafe {
-        // Win64 ABI regs for the stub: rcx=pml4, rdx=stack, r8=boot_info,
-        // r9=entry — the call target is register-direct, nothing spills.
+        core::arch::asm!("mov cr3, {}", in(reg) pml4_phys, options(nostack));
+
+        // The kernel entry point is at the start of the higher half mapping.
+        // The stack and boot_info are at UEFI-allocated physical addresses,
+        // which are accessible via the identity mapping (first 4 GiB).
+        let kernel_entry_virt = KERNEL_VIRT_BASE;
+
         core::arch::asm!(
-            "call {stub}",
-            stub = in(reg) stub_phys,
-            in("rcx") pml4_phys,
-            in("rdx") stack_top,
-            in("r8") boot_info_phys,
-            in("r9") KERNEL_VIRT_BASE,
-            options(noreturn),
+            "mov rsp, {stack}",
+            "mov rdi, {boot_info}",
+            "jmp {entry}",
+            stack = in(reg) stack_top,       // physical addr, identity-mapped
+            boot_info = in(reg) boot_info_phys,  // physical addr, identity-mapped
+            entry = in(reg) kernel_entry_virt,
+            options(noreturn)
         );
     }
 }
@@ -497,57 +412,14 @@ fn get_framebuffer_info() -> Option<FramebufferInfo> {
     let (width, height) = mode_info.resolution();
     let stride = mode_info.stride();
 
-    // F-BOOT-1-7: decode the pixel contract instead of collapsing —
-    // GOP modes are 32 bpp by spec for every linear format; BltOnly
-    // has no linear framebuffer at all and un-decodable Bitmask
-    // layouts are refused, never silently reinterpreted.
     let pixel_format = match mode_info.pixel_format() {
         uefi::proto::console::gop::PixelFormat::Bgr => PixelFormat::Bgr,
         uefi::proto::console::gop::PixelFormat::Rgb => PixelFormat::Rgb,
-        uefi::proto::console::gop::PixelFormat::Bitmask => match mode_info.pixel_bitmask() {
-            Some(m) if m.red == 0x00FF_0000 && m.green == 0x0000_FF00 && m.blue == 0x0000_00FF => {
-                PixelFormat::Bgr
-            }
-            Some(m) if m.red == 0x0000_00FF && m.green == 0x0000_FF00 && m.blue == 0x00FF_0000 => {
-                PixelFormat::Rgb
-            }
-            _ => {
-                log::warn!("[BOOT] GOP Bitmask layout not Bgr/Rgb — refusing framebuffer");
-                return None;
-            }
-        },
-        uefi::proto::console::gop::PixelFormat::BltOnly => {
-            log::warn!("[BOOT] GOP BltOnly mode has no linear framebuffer — refusing");
-            return None;
-        }
+        _ => PixelFormat::Bgr,
     };
 
     let fb_base = gop.frame_buffer().as_mut_ptr() as u64;
     let fb_size = gop.frame_buffer().size() as u64;
-
-    // Contract bound: stride is pixels/line and must cover the width;
-    // the whole raster at 32 bpp must fit the declared aperture size.
-    // F-BOOT-REV-1-1 (boot-r1-corr): the bound is exact — a checked
-    // product refuses a wrap instead of passing a truncated window,
-    // and >u32 geometry refuses below instead of narrowing at the
-    // handoff stores.
-    let stride_px = stride as u64;
-    let raster_bytes = stride_px
-        .checked_mul(height as u64)
-        .and_then(|px| px.checked_mul(4));
-    if fb_base == 0
-        || width == 0
-        || height == 0
-        || stride_px < width as u64
-        || raster_bytes.map_or(true, |bytes| bytes > fb_size)
-    {
-        log::warn!("[BOOT] GOP framebuffer contract violated (stride*height*4 > size) — refusing");
-        return None;
-    }
-    if width > u32::MAX as usize || height > u32::MAX as usize || stride > u32::MAX as usize {
-        log::warn!("[BOOT] GOP framebuffer geometry exceeds the u32 handoff contract — refusing");
-        return None;
-    }
 
     Some(FramebufferInfo {
         address: fb_base,

@@ -1,7 +1,0 @@
-pin-point census (re-derived live at pin)
-TRACK-U rows (| ...): 1263
-lib.rs pub mod decls: 1477
-fn defect_ sites across kernel/tests/r01a-host/src/*.rs: 1635
-kernel/src dir_loc: 175458
-kernel/src/virtio dir_loc: 15354
-audit spine (8 files): 8608

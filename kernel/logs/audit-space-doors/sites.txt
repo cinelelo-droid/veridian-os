@@ -1,6 +1,0 @@
-F-SD-1 kernel/src/cap/space.rs:8064-8073 (vcpu_create derive->RegistryFull->provision) + :8514-8521 (sharedframe_derive derive->alloc_sharedframe)
-F-SD-2 kernel/src/cap/space.rs:9085,9173,9178,9264,9280 (sharedframe_map refuse-arm unmap_domain_iova/fl discards)
-F-SD-3 kernel/src/cap/space.rs:10602,10659 (dma_widen drains) + :11705,11751 (narrow_shared_dma_claim drains) + replant Err(_) => break arms
-F-SD-4 kernel/src/cap/space.rs:4514-4519 (device_claim anchor cnode.get ok_or arm, no anchor rollback)
-F-SD-5 kernel/src/cap/space.rs:2975-3052 (create_root_cspace mid-door ? orphans earlier untyped/PMM allocations)
-F-SD-6 kernel/src/cap/space.rs:5088 (unwind_irq_control_binding RTE revert let _) + :5417,:5439,:5454 (interrupt_msi_bind release_msi_route let _) + :7534,:7570 (dma_domain_attach_device detach_and_deprogram_device let _)

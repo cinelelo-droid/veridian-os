@@ -1,8 +1,0 @@
-# rev-corr-virtio marker scan
-
-$ grep -nE "^(<{7}|>{7}|={7}|\|{7})" docs/tracku/reviews/rev-corr-virtio.md kernel/tests/r01a-host/src/r_rev_corr_virtio.rs TRACK-U-NATIVE-USERLAND.md kernel/tests/r01a-host/src/lib.rs .gitignore docs/tracku/AUDIT_FINDINGS.md kernel/logs/rev-corr-virtio/*.txt
-(empty -- zero conflict-marker lines on any authored/carried surface)
-
-$ git diff bd3ec54e..92e985dd4 -- zero added lines starting with the
-conflict markers (verified by the union sweep and
-merge_identity_and_window).

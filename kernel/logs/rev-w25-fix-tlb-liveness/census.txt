@@ -1,6 +1,0 @@
-=== census recounts at merged tip ===
-TRACK-U rows '| ' : 1179
-pub mod decls    : 1391
-fn defect_ sites : 1218
-kernel/src loc   : 168711
-audit scope loc  : 1508

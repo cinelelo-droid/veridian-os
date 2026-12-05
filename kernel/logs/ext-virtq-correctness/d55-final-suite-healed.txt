@@ -1,2 +1,0 @@
-r_corr_w25_posix_timer::tests::corr_rev6_merge_heal_integrity_verified
-r_rev_w25_posix_timer::tests::healed_union_complete

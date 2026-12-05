@@ -1,5 +1,0 @@
-# rev-corr-platform census re-derivation
-
-c65a3bfff (base): rows=1276 decls=1490 sites=1681 src=175763 platform=42794 virtio=15433 arch=21661
-eee9276e5 (merge): rows=1278 decls=1492 sites=1682 src=175826 platform=42850 virtio=15440 arch=21661
-729a8830c (tip/fork): rows=1278 decls=1492 sites=1682 src=175826 platform=42850 virtio=15440 arch=21661

@@ -1,1 +1,0 @@
-cargo check -p veridian-kernel -> clean (0 errors)

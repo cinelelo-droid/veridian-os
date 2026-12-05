@@ -95,15 +95,7 @@ pub fn walk_collection<'a>(
             return Err(ManifestError::ManifestTruncated);
         }
         let bytes = &file[start..end];
-        // F-CMP-5: a frame shorter than the manifest header is a
-        // truncation, not bad magic -- the combined gate
-        // `bytes.len() < 6 || bytes[0..4] != MANIFEST_MAGIC` kept the
-        // mislabel; the short frame now refuses as ManifestTruncated
-        // before the magic compare runs.
-        if bytes.len() < 6 {
-            return Err(ManifestError::ManifestTruncated);
-        }
-        if bytes[0..4] != MANIFEST_MAGIC {
+        if bytes.len() < 6 || bytes[0..4] != MANIFEST_MAGIC {
             return Err(ManifestError::BadMagic);
         }
         let role = if i == root_index {

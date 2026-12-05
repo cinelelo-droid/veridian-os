@@ -1,2 +1,0 @@
-r_rev_w25_fix_pci_config::tests::defect_n_pcfxrev1_phys_deny_push_swallow
-virtio_tests::handoff::revocation_lawful_order_enforced

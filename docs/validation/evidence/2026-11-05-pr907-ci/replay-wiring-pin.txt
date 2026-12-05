@@ -1,7 +1,0 @@
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 55s
-     Running unittests src/lib.rs (pr907-host-target/debug/build/r01a-host-invariants/debadb1e31429a9e/out/r01a_host_invariants-debadb1e31429a9e)
-
-running 1 test
-test r_conf_r1_corr::tests::confc1_provenance_range_walk ... ok
-
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16063 filtered out; finished in 0.01s

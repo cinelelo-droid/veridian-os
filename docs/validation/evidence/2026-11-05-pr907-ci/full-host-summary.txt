@@ -1,5 +1,0 @@
-Command: cd /tmp && R01A_HOST_REPO_ROOT=/tmp/hoplite/workspace RUST_MIN_STACK=16777216 CARGO_TARGET_DIR=/tmp/pr907-host-target cargo test --manifest-path /tmp/hoplite/workspace/kernel/tests/r01a-host/Cargo.toml --lib
-Build: local recheck started before the final provenance/legacy-pin updates; those were rerun separately.
-Exit: 101
-Raw log sha256: 52cfb833fdbb6f214e2e6b47a6c2e6c98e946a7013ba00dbda4459a71db0b4f7
-test result: FAILED. 14273 passed; 1772 failed; 19 ignored; 0 measured; 0 filtered out; finished in 2942.27s

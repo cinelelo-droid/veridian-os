@@ -3,59 +3,12 @@
 //! The TCB holds all per-thread state: saved CPU registers, capability space
 //! root, virtual address space root, scheduling parameters, and fault handling.
 
-pub use super::lifetime::{SwitchOut, TcbIdentity};
 use crate::arch::x86_64::gdt::{KERNEL_CS, KERNEL_DS, USER_CS, USER_DS};
-use crate::cap::capability::{Capability, ObjectHandle};
+use crate::cap::capability::Capability;
 use crate::ipc::message::MessageRegisters;
 use crate::mm::address::PhysAddr;
 
-/// Thread states.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
-pub enum ThreadState {
-    /// Thread has not been started yet.
-    Inactive = 0,
-    /// Thread is ready to run (in the ready queue).
-    Ready = 1,
-    /// Thread is currently executing on a CPU.
-    Running = 2,
-    /// Thread is blocked on an IPC operation.
-    BlockedOnSend = 3,
-    /// Thread is blocked waiting for a message.
-    BlockedOnReceive = 4,
-    /// Thread is blocked on a notification wait.
-    BlockedOnNotification = 5,
-    /// Thread has been suspended.
-    Suspended = 6,
-    /// Thread has faulted and is waiting for a handler to resume it.
-    Faulted = 7,
-    /// Thread is blocked on an exception (like page fault) waiting for user VM pager.
-    BlockedOnException = 8,
-    /// Kernel-internal block: a scheduled service thread parked until a
-    /// producer signals deferred work (G-19-1's reclaim drainer). Never
-    /// published through an IPC door — only `unblock_thread` wakes it.
-    BlockedOnReclaim = 9,
-    /// The outgoing context is not reusable until its switch save completes.
-    SwitchingOut = 10,
-}
-
-impl core::fmt::Display for ThreadState {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Inactive => write!(f, "Inactive"),
-            Self::Ready => write!(f, "Ready"),
-            Self::Running => write!(f, "Running"),
-            Self::BlockedOnSend => write!(f, "BlockedOnSend"),
-            Self::BlockedOnReceive => write!(f, "BlockedOnReceive"),
-            Self::BlockedOnNotification => write!(f, "BlockedOnNotify"),
-            Self::Suspended => write!(f, "Suspended"),
-            Self::Faulted => write!(f, "Faulted"),
-            Self::BlockedOnException => write!(f, "BlockedOnException"),
-            Self::BlockedOnReclaim => write!(f, "BlockedOnReclaim"),
-            Self::SwitchingOut => write!(f, "SwitchingOut"),
-        }
-    }
-}
+pub use super::lifetime::{SwitchOut, TcbIdentity, ThreadState};
 
 /// Saved CPU register state for context switching.
 ///
@@ -93,34 +46,14 @@ pub struct CpuContext {
 #[derive(Debug, Clone)]
 pub struct PendingIpc {
     pub sender_idx: usize,
-    /// 28.8 (28-rev F-1): the producer's reply-capability class, recorded
-    /// at deposit where the sender's intent is known. Consume sites
-    /// re-pair the reply binding iff this is set — the producer's *live*
-    /// syscall frame is never consulted (it can re-block inside a
-    /// foreign SYS_CALL between deposit and consume).
-    pub is_call: bool,
-    /// 28.8 (28-rev F-4): the producer's identity and slot generation,
-    /// captured at deposit. The delivered `out[0]`/rsi tid is the
-    /// deposit-time identity — a died-and-reused sender slot cannot
-    /// substitute its new occupant's tid, and the re-pair gate refuses
-    /// a sender whose generation moved on.
-    pub sender_tid: u64,
-    pub sender_gen: u64,
+    /// Sender generation at the time the message was committed. A later
+    /// revalidation must not wake a different occupant of the same slot.
+    pub sender_generation: u64,
     pub message: MessageRegisters,
     /// Receiver CSpace slots committed before this pending delivery was made
     /// visible. An empty receipt means the message transferred no caps.
     pub cap_slots: [u64; 3],
     pub cap_count: usize,
-}
-
-/// a-sch-corr (F-SCH-1-2): the exact wait-queue object a thread's
-/// `prev_blocked`/`next_blocked` links belong to. Written at push,
-/// cleared at unlink/pop/consume. Registry ids collide across tables,
-/// so the record carries the table tag alongside the object handle.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BlockedOn {
-    Endpoint(ObjectHandle),
-    Notification(ObjectHandle),
 }
 
 /// Minimal fault snapshot captured at exception time for recovery policies.
@@ -203,15 +136,10 @@ impl CpuContext {
     }
 
     /// Create a user-mode context (Ring 3).
-    ///
-    /// `initial_rdi` is the entry-register convention value delivered to
-    /// Ring 3 (R0.8 §3: DDENV vaddr for driver-domain spawns, 0 for the
-    /// regular convention).
-    pub fn new_user(entry: u64, stack_top: u64, initial_rdi: u64) -> Self {
+    pub fn new_user(entry: u64, stack_top: u64) -> Self {
         Self {
             rip: entry,
             rsp: stack_top,
-            rdi: initial_rdi,
             rflags: 0x202, // IF=1
             cs: USER_CS as u64,
             ss: USER_DS as u64,
@@ -219,9 +147,6 @@ impl CpuContext {
         }
     }
 }
-
-/// Capacity of a TCB's `allowed_io_ranges` table (IoPort grants).
-pub const MAX_IO_RANGES: usize = 4;
 
 /// Thread Control Block — holds all per-thread state.
 pub struct Tcb {
@@ -234,27 +159,11 @@ pub struct Tcb {
     /// Root page table physical address — the thread's virtual address space.
     pub vspace_root: PhysAddr,
 
-    /// F-MEM-REV-1-1: the vspace incarnation `vspace_root` was bound
-    /// against. Salts every stored-root consult this binding feeds
-    /// (decode grants, last-binder destroy, pending-exit records) so a
-    /// recycled phys can never alias the incarnation this thread ran
-    /// under. 0 = unbound or phys-only binding.
-    pub vspace_generation: u64,
-
     /// Thread state.
     pub state: ThreadState,
 
     /// Thread is being deleted and must not be re-enqueued in any IPC queue.
     pub dying: bool,
-
-    /// AUD-055 (PLAN-PHASE8 8.3): Some(cpu) while the thread's register save
-    /// is still deferred to that cpu's `switch_to` — its state has already
-    /// been published (Ready/blocked) and it may sit in a ready or migration
-    /// mailbox queue, but the context in the slot is NOT yet the saved one.
-    /// Deletion must fail closed for such a thread; the flag carries the
-    /// owning cpu id so a stale clear from a different cpu (migration race)
-    /// can never reopen the window.
-    pub switch_out_pending: Option<u8>,
 
     /// C1 (PLAN-PHASE7 7.4): absolute IPC-block deadline in the owning
     /// core's local-tick domain (microseconds). Non-zero while the thread
@@ -265,47 +174,6 @@ pub struct Tcb {
     /// C1: set by the timeout wake; the resumed syscall handler reads and
     /// clears it to return the typed timeout error (no ambiguous success).
     pub ipc_timed_out: bool,
-
-    /// F-20-6: set when the thread is woken because the endpoint or
-    /// notification it was queued on was destroyed. The resumed handler
-    /// consumes it to return SYS_ERR_OBJECT_DESTROYED — never a
-    /// permanent lost wakeup, never an ambiguous success.
-    pub ipc_object_destroyed: bool,
-
-    /// Sequence tag of the most recently armed IPC wait, copied from the
-    /// owning core's `next_wait_seq` by `arm_ipc_timeout`. Paired with
-    /// `ipc_deadline` it uniquely names the wait: `local_ticks` only
-    /// advances on timer ticks, so two calls armed between ticks share
-    /// a deadline value — a `TimerEvent` left queued by a completed call
-    /// can carry the same deadline as a live wait, and the drain needs
-    /// the sequence tag to tell them apart.
-    pub ipc_wait_seq: u64,
-
-    /// sch-r1-corr (F-SCH-REV-1-6): per-thread wait-instance counter,
-    /// bumped on EVERY IPC wait-queue bind (`prepare_waiter` in
-    /// endpoint.rs, `push_wait` in notification.rs) — armed or not.
-    /// The deferred IPC-purge tuple carries the value captured at mark
-    /// time, so a same-object re-block inside the deferral window is a
-    /// different wait instance the stale purge must refuse to cut.
-    /// (`ipc_wait_seq` alone cannot discriminate it: only armed waits
-    /// stamp that field.)
-    pub ipc_block_seq: u64,
-
-    /// a-sch-corr (A-SCH-1-1): armed when a blocked IPC wait is cancelled
-    /// by `suspend_thread`. The resumed syscall consumes it and returns
-    /// the typed SYS_ERR_IPC_CANCELLED instead of an ambiguous
-    /// success-shaped return. Consumed like the other wake flags —
-    /// whichever class fires first wins.
-    pub ipc_wait_cancelled: bool,
-
-    /// IPC-FASE3: armed when the server this thread was reply-waiting on
-    /// (`reply_thread`) died, was suspended, or had its reply channel
-    /// torn down before committing a reply. The resumed syscall consumes
-    /// it and returns the typed SYS_ERR_IPC_REPLY_LOST — the client can
-    /// never sit on a dead reply debt forever. Same mutual-exclusion
-    /// discipline as the other wake flags: arming clears `reply_thread`
-    /// and disarms the deadline.
-    pub ipc_reply_lost: bool,
 
     /// Thread priority (0 = lowest, 255 = highest).
     pub priority: u8,
@@ -348,111 +216,23 @@ pub struct Tcb {
     /// Virtual address where the provisioned user stack was mapped.
     pub provisioned_user_stack_va: u64,
 
-    /// Allowed I/O port ranges for direct port access. `None` marks a
-    /// vacant slot — `(0, 0)` is a real port-0-only grant (a-sys-corr,
-    /// F-SYS-1-5).
-    pub allowed_io_ranges: [Option<(u16, u16)>; MAX_IO_RANGES],
+    /// Allowed I/O port ranges for direct port access.
+    pub allowed_io_ranges: [(u16, u16); 4],
 
     /// Pointer/address of the saved SyscallFrame on the thread's kernel stack while blocked.
     pub syscall_frame: u64,
 
-    /// Caller-side reply link: the server thread this thread is
-    /// reply-waiting on after a SYS_CALL delivery. T4c.3 revalidates
-    /// `reply_thread == Some(server)` before a reply commits. Stale once
-    /// the reply lands — cleared on timeout, destroy, death, and
-    /// stale-receiver requeue.
+    /// Thread index of a client thread blocked on SYS_CALL expecting a reply from this server thread.
     pub reply_thread: Option<usize>,
     /// Generation of `reply_thread` at the time the affinity was recorded.
     /// Validated before every reply-frame access or wake.
     pub reply_generation: u64,
-
-    /// Receiver-side reply link: the client thread this thread owes a
-    /// reply to, installed when a SYS_CALL delivers into this thread's
-    /// receive and consumed by SYS_REPLY_RECV's reply leg. Held
-    /// separately from `reply_thread`: a serving thread may itself
-    /// block on a nested SYS_CALL — the owed binding must survive the
-    /// nested wait so the reply still reaches the original client.
-    pub reply_owed: Option<usize>,
-
-    /// corr-w25-ipc-pairing (F-IT-REV-4): the generation stamp of the
-    /// client `reply_owed` currently names, captured at install from
-    /// the same `tcb.generation` machinery every other IPC pairing
-    /// consults. A displaced debt resolves only while the displaced
-    /// slot still holds the stamped incarnation — a slot reincarnated
-    /// since the debt was taken (e.g. reborn as the new caller on a
-    /// pair-first arm) is not the debt's waiter. Written with every
-    /// `reply_owed` install; 0 is the never-match placeholder
-    /// (`NEXT_GENERATION` starts at 1).
-    pub reply_owed_gen: u64,
-
-    /// C2 priority inheritance (PLAN-PHASE11 11.1, feature `pi-inheritance`).
-    /// Effective priority: `max(priority, donated)` — the base `priority`
-    /// field is NEVER mutated by PI (D1). Consulted only by ready-queue
-    /// placement; never exposed through the ABI.
-    #[cfg(feature = "pi-inheritance")]
-    pub effective_priority: u8,
-    /// C2/D2: the single donation record held on this thread as a
-    /// RECIPIENT — `(donor_idx, donor_effective)`. At most one active
-    /// donor; strictly-higher offers displace, equals keep the incumbent.
-    #[cfg(feature = "pi-inheritance")]
-    pub donated_by: Option<(usize, u8)>,
-    /// C2/D3: this thread's recorded donation edge as a DONOR — the thread
-    /// index its donation currently targets (reply server or endpoint
-    /// counterpart), or `None` while not waiting on a donatable peer.
-    #[cfg(feature = "pi-inheritance")]
-    pub pi_donated_to: Option<usize>,
-    /// C2/D4: the ready-queue level this thread was last inserted at. PI can
-    /// raise `effective_priority` while a thread sits queued (bounded
-    /// staleness — queue locks are not taken inside donation critical
-    /// sections), so removal must consult the recorded index, not the
-    /// current effective priority.
-    /// a-sch-corr (F-SCH-1-1): recorded unconditionally now — removal
-    /// ALWAYS consults this recorded insert level, so a repriority that
-    /// mutates `priority` before removing the node can no longer detach
-    /// a stale level head (the old non-PI arm re-read the live priority
-    /// and fixed up the NEW level's head while the node still sat in
-    /// the OLD level).
-    pub ready_pri: u8,
 
     /// Intrusive queue pointers.
     pub prev_ready: Option<usize>,
     pub next_ready: Option<usize>,
     pub prev_blocked: Option<usize>,
     pub next_blocked: Option<usize>,
-
-    /// a-sch-corr (F-SCH-1-2): the endpoint/notification object whose
-    /// wait queue currently holds this thread's blocked links — written
-    /// at push, cleared at unlink/pop/consume. Binds the intrusive links
-    /// to an object identity: a purge matches on it (never presence or
-    /// position), a pop refuses a stale/relocated link, and a deferred
-    /// purge re-validated against it cannot cut a fresh wait.
-    pub blocked_on: Option<BlockedOn>,
-
-    /// IPC-FASE1: the bound IPC buffer (`SYS_TCB_SET_IPC_BUFFER`). While
-    /// set, the thread's send envelope is read from the buffer, its
-    /// receives declare a receive window, and its delivery output is
-    /// written through the frame's physical address — `R8`/`R12`/`R14`
-    /// are ignored for it. Released at unbind or thread teardown.
-    pub ipc_buffer: Option<crate::ipc::buffer::IpcBufferBinding>,
-
-    /// IPC-FASE4: the bound notification (`SYS_TCB_BIND_NOTIFICATION`).
-    /// While set, a signal on that notification consults this thread
-    /// before the notification's own wait queue — a RECV-blocked bound
-    /// thread is spliced out of the endpoint queue and wakes with the
-    /// signal-class output. Generation-exact: the notification side
-    /// holds `(idx, generation)` and refuses a recycled pairing.
-    /// Survives suspend/resume (it is TCB state, not wait-instance
-    /// state); cleared on unbind, notification destroy, and TCB
-    /// teardown — both halves of the pairing, always under the
-    /// teardown's own hold.
-    pub bound_notification: Option<ObjectHandle>,
-    /// IPC-FASE4: armed when the wake that resumes this thread carried
-    /// a bound-notification word instead of a message — the resumed
-    /// RECV consumes `notification_bits` and reports the signal class
-    /// (`out_sender_tid = u64::MAX`, `out_badge = word`). Wait-instance
-    /// state: consumed on resume, cleared wherever a wait's delivery
-    /// residue is cleared, and never armed while a wait binds.
-    pub ipc_notified: bool,
 
     /// IPC payload registers & badge for blocked threads.
     pub ipc_message: MessageRegisters,
@@ -483,10 +263,6 @@ pub struct Tcb {
     /// None once the switch-out completion has acknowledged that the context
     /// is saved and the stack is no longer in use.
     pub active_on_cpu: Option<u8>,
-    /// §9.4 runner marker: 0 = not inside a vCPU run; non-zero = inside a
-    /// run (sentinel or the vCPU object id).  Written only by the runner
-    /// itself using Release/Acquire or the runner's own THREADS lock.
-    pub active_vcpu: core::sync::atomic::AtomicU64,
 
     /// AUD-055 quiescence fence. Present only while `state == SwitchingOut`:
     /// the outgoing context has not been saved yet and the TCB may not be
@@ -508,6 +284,8 @@ pub struct Tcb {
     pub fpu_init: bool,
     /// Allowed CPU cores for this thread (bitmask). 1 = Core 0, 2 = Core 1, 4 = Core 2, 8 = Core 3.
     pub affinity_mask: u64,
+    /// Optional virtual address window for zero-copy IPC receive mapping.
+    pub ipc_receive_window: Option<u64>,
     /// Preferred cache color for isolating L3 cache usage (Page Tables and User Pages).
     pub cache_color: Option<usize>,
 }
@@ -566,17 +344,10 @@ impl Tcb {
             context: CpuContext::zero(),
             cspace_root: None,
             vspace_root: PhysAddr::ZERO,
-            vspace_generation: 0,
             state: ThreadState::Inactive,
             dying: false,
-            switch_out_pending: None,
             ipc_deadline: 0,
             ipc_timed_out: false,
-            ipc_object_destroyed: false,
-            ipc_wait_seq: 0,
-            ipc_block_seq: 0,
-            ipc_wait_cancelled: false,
-            ipc_reply_lost: false,
             priority: 128, // Default: middle priority
             fault_handler: None,
             tid,
@@ -590,27 +361,14 @@ impl Tcb {
             fault_snapshot: None,
             provisioned_user_stack: None,
             provisioned_user_stack_va: 0,
-            allowed_io_ranges: [None; MAX_IO_RANGES],
+            allowed_io_ranges: [(0, 0); 4],
             syscall_frame: 0,
             reply_thread: None,
             reply_generation: 0,
-            reply_owed: None,
-            reply_owed_gen: 0,
-            #[cfg(feature = "pi-inheritance")]
-            effective_priority: 128,
-            #[cfg(feature = "pi-inheritance")]
-            donated_by: None,
-            #[cfg(feature = "pi-inheritance")]
-            pi_donated_to: None,
-            ready_pri: 0,
             prev_ready: None,
             next_ready: None,
             prev_blocked: None,
             next_blocked: None,
-            blocked_on: None,
-            ipc_buffer: None,
-            bound_notification: None,
-            ipc_notified: false,
             ipc_message: MessageRegisters::empty(),
             ipc_badge: 0,
             tlb_stale: core::sync::atomic::AtomicBool::new(false),
@@ -623,7 +381,6 @@ impl Tcb {
             generation: 0,
             pending_migration_target: None,
             active_on_cpu: None,
-            active_vcpu: core::sync::atomic::AtomicU64::new(0),
             switch_out: None,
             switch_epoch: 0,
             users: 0,
@@ -631,6 +388,7 @@ impl Tcb {
             fpu_state: FpuState::new(),
             fpu_init: false,
             affinity_mask: u64::MAX, // Allow running on any CPU by default
+            ipc_receive_window: None,
             cache_color: cache_color.unwrap_or_else(|| {
                 Some((tid % (crate::mm::pmm::PMM.lock().get_num_colors() as u64).max(1)) as usize)
             }),
@@ -646,34 +404,18 @@ impl Tcb {
     pub fn configure_kernel(&mut self, entry: u64, stack_top: u64, vspace: PhysAddr) {
         self.context = CpuContext::new_kernel(entry, stack_top);
         self.vspace_root = vspace;
-        self.vspace_generation = crate::mm::vmm::vspace_generation_of(vspace);
         self.state = ThreadState::Ready;
     }
 
     /// Configure this TCB for user-mode execution.
-    pub fn configure_user(
-        &mut self,
-        entry: u64,
-        stack_top: u64,
-        vspace: PhysAddr,
-        initial_rdi: u64,
-    ) {
-        self.context = CpuContext::new_user(entry, stack_top, initial_rdi);
+    pub fn configure_user(&mut self, entry: u64, stack_top: u64, vspace: PhysAddr) {
+        self.context = CpuContext::new_user(entry, stack_top);
         self.vspace_root = vspace;
-        self.vspace_generation = crate::mm::vmm::vspace_generation_of(vspace);
         self.state = ThreadState::Ready;
     }
 
     /// Set the thread's CSpace root capability.
-    ///
-    /// A root swap invalidates the derived IoPort ranges: they are minted
-    /// only from the current root's grants (`recompute_ioport_ranges` /
-    /// the grant writer), so a same-generation root change must not let
-    /// the old root's ranges ride along (R-CLASS-REV-1-1).
     pub fn set_cspace(&mut self, cap: Capability) {
-        if self.cspace_root.as_ref().map(|old| old.object_handle()) != Some(cap.object_handle()) {
-            self.allowed_io_ranges = [None; MAX_IO_RANGES];
-        }
         self.cspace_root = Some(cap);
     }
 
@@ -700,19 +442,6 @@ impl Tcb {
     #[inline]
     pub fn identity(&self, index: usize) -> TcbIdentity {
         TcbIdentity::new(index, self.generation)
-    }
-
-    pub fn is_logically_waiting_in(&self, expected: ThreadState) -> bool {
-        super::lifetime::is_logically_waiting_in(
-            self.state,
-            self.active_on_cpu,
-            self.switch_out,
-            expected,
-        )
-    }
-
-    pub fn set_ipc_wait_state(&mut self, next: ThreadState) -> bool {
-        super::lifetime::set_ipc_wait_state(&mut self.state, &mut self.switch_out, next)
     }
 
     /// Set a reply target together with the generation observed at that

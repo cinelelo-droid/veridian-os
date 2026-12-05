@@ -16,73 +16,36 @@ impl CapRights {
     pub const RW: Self = Self(Self::READ.0 | Self::WRITE.0);
 }
 
-// User CSpace layout expectations — single source of truth in
-// veridian-shared::slot_layout (F1, PLAN-PHASE8 8.5). Re-exported here so
-// every existing `libveridian::types::CHILD_CSPACE_*` import keeps working.
-pub use veridian_shared::slot_layout::{
-    CHILD_CSPACE_BLK_PROVIDER_SLOT, CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT,
-    CHILD_CSPACE_LLM_WORKER_DONE_SIGNAL_BASE_SLOT, CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT,
-    CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT, CHILD_CSPACE_MBX_FRAME_SLOT,
-    CHILD_CSPACE_MBX_REQ_ACK_NOTIF_SLOT, CHILD_CSPACE_MBX_REQ_NOTIF_SLOT,
-    CHILD_CSPACE_MBX_RSP_NOTIF_SLOT, CHILD_CSPACE_READY_NOTIF_SLOT, CHILD_CSPACE_REGISTRY_SLOT,
-    CHILD_CSPACE_SCRATCH_FRAME_SLOT, CHILD_CSPACE_SELF_ENDPOINT_SLOT, CHILD_CSPACE_SELF_SLOT,
-    CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, CHILD_CSPACE_VIRTIO_DEVICE_SLOT,
-    CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT, VFS_MBX_CHILD_VADDR,
-};
+// User CSpace layout expectations
+pub const CHILD_CSPACE_SELF_SLOT: u64 = 0;
+pub const CHILD_CSPACE_REGISTRY_SLOT: u64 = 1;
+pub const CHILD_CSPACE_SCRATCH_FRAME_SLOT: u64 = 2;
+pub const CHILD_CSPACE_SELF_ENDPOINT_SLOT: u64 = 3;
+/// Slot where the broker-minted VirtioDevice capability lands in the
+/// ring-3 virtio-blk driver's CSpace (G3 contract).
+pub const CHILD_CSPACE_VIRTIO_DEVICE_SLOT: u64 = 320;
+pub const CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT: u64 = 256;
+pub const CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT: u64 = 272;
+pub const CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT: u64 = 288;
 pub const LLM_WORKER_COUNT: usize = 3;
 
-/// F-LO-1-8: the registry's liveness-probe slot — a scratch TCB init
-/// mints into the registry agent's cspace (WRITE|REVOKE) so its
-/// dead-holder sweep can `SYS_TCB_BIND_THREAD` each row's owner tid:
-/// the bind fails iff the tid has no live thread. Not in
-/// `slot_layout` — that layout is the shared frozen wire; this slot is
-/// a libveridian-local contract between init's spawn_agent and the
-/// registry agent. Slot 11 is the first slot past the named
-/// CHILD_CSPACE band (0-10) that no spawn_agent profile mints.
-pub const REGISTRY_PROBE_TCB_SLOT: u64 = 11;
-
-/// Llm domain's staged-weights descriptor page (F-LLM-1-1/5): the
-/// loader maps one page here unconditionally for `AgentKind::Llm`,
-/// carrying `{u64 magic, u64 staged_len}` — a zero `staged_len` (or a
-/// foreign magic) means no safetensors payload was staged, so the
-/// domain refuses the parse instead of faulting on a probe of a
-/// contractually-optional mapping. Sits one page below the
-/// `0x6000…` weight-payload band, always mapped even when the
-/// initramfs carried no `dummy.safetensors`.
-pub const LLM_WEIGHTS_INFO_VADDR: u64 = 0x5FFF_FFFF_F000;
-/// The descriptor's `magic` word — "WGTINFO1" little-endian.
-pub const LLM_WEIGHTS_INFO_MAGIC: u64 = u64::from_le_bytes(*b"WGTINFO1");
-
-/// Core object types — discriminants mirror kernel `CapType`
-/// (kernel/src/cap/capability.rs) / `CAP_TYPE_*` in
-/// `shared/src/syscall_abi.rs`. Phase 22.2 realignment: the previous
-/// enum had CNode/Tcb swapped and phantom Pml4/Pdpt/Pd/Pt variants that
-/// collided with the real IoPort/Interrupt/Policy discriminants.
+/// Core object types.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
 pub enum CapType {
     Null = 0,
     Untyped = 1,
-    Tcb = 2,
-    CNode = 3,
+    CNode = 2,
+    Tcb = 3,
     Endpoint = 4,
     Notification = 5,
-    VSpace = 6,
-    Frame = 7,
-    IoPort = 8,
-    Interrupt = 9,
-    Policy = 10,
+    Frame = 6,
+    Pml4 = 7,
+    Pdpt = 8,
+    Pd = 9,
+    Pt = 10,
     IoMem = 11,
     SharedFrame = 12,
-    VirtioDevice = 13,
-    Vm = 14,
-    Vcpu = 15,
-    GuestMemory = 16,
-    DmaDomain = 17,
-    /// R0.8 (Phase 24.2): kernel-issued grant of a non-device class —
-    /// `object_ref` packs the `AUTHORITY_GRANT_*` class. Non-retypeable,
-    /// non-delegable; issued only by `SYS_DEVICE_CLAIM`.
-    Authority = 18,
 }
 
 /// Userland representation of a Capability.
@@ -123,14 +86,6 @@ pub struct MessageRegisters {
     pub info: MessageInfo,
     pub words: [u64; 8],
     pub badge: u64,
-    /// Caps the sender delegates alongside the words. Only
-    /// `cap.object_ref` marshals over the wire: the kernel resolves
-    /// the cptr in the sender's CSpace and mints the delivered copy
-    /// itself (narrowed for reply legs). `cap_type`, `rights`, and
-    /// `badge` are construction-side metadata that never reach the
-    /// peer — declaring rights here asserts nothing; the delivered
-    /// cap carries the resident slot's authority as the kernel
-    /// narrows it (a-ulib-corr, F-ULIB-1-8).
     pub cap_transfer: [Option<Capability>; MAX_EXTRA_CAPS],
 }
 
@@ -148,12 +103,9 @@ impl MessageRegisters {
         Self::empty()
     }
 
-    /// Build a one-word message. Argument order matches the kernel
-    /// `MessageRegisters::one_word(label, word)` in
-    /// `kernel/src/ipc/message.rs` (a-ulib-corr, F-ULIB-1-8).
-    pub fn one_word(label: u64, word: u64) -> Self {
+    pub fn one_word(word0: u64, label: u64) -> Self {
         let mut msg = Self::empty();
-        msg.words[0] = word;
+        msg.words[0] = word0;
         msg.info.label = label;
         msg.info.length = 1;
         msg
@@ -188,7 +140,6 @@ impl RecvOutput {
 }
 
 pub use veridian_shared::syscall_abi::{
-    AGENT_HEAP_BASE, AGENT_MEM_POOL_BYTES, AGENT_MEM_SLOT_BYTES, AGENT_MEM_UNTYPED_SLOTS,
-    ASSISTANT_WEIGHT_BASE, ASSISTANT_WEIGHT_BYTES, LLM_HEAP_SIZE, LLM_WORKER_STACK_BASE,
+    AGENT_HEAP_BASE, AGENT_MEM_UNTYPED_SLOTS, LLM_HEAP_SIZE, LLM_WORKER_STACK_BASE,
     LLM_WORKER_STACK_SIZE, LLM_WORKER_STACK_STRIDE, VISION_HEAP_SIZE,
 };

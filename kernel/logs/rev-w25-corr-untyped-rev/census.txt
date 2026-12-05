@@ -1,5 +1,0 @@
-# census recounts at MERGE (714b7445f) vs asserted cells
-TRACK-U | -rows: 1176 (asserted 1176)
-lib.rs pub mod decls: 1388 (asserted 1388)
-TRACK-U live tree | -rows: 1177 (post-lane +1)
-lib.rs live tree decls: 1389 (post-lane +1)

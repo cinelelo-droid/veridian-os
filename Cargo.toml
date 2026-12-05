@@ -4,26 +4,9 @@ members = [
     "shared",
     "kernel",
     "bootloader", "init", "read_elf", "libveridian", "registry", "llm_agent", "vision_agent",
-    "vfs_server",
-    "assistant",
-    "userland_rt",
-    "user/hello",
-    "user/bye", "user/filereader", "user/fetch", "user/ask", "user/bench",
-    "user/bulkread", "user/fsbind", "user/fsprobe", "user/pmprobe", "user/echo",
-    "console",
-    "shell",
-    "tmpfs",
-    "bootcheck",
-    "pm",
-    "roottask", "provider_svc", "roottask_exit", "ipc_timeout", "ipc_copyout",
-    "vmm_smoke",
-    "tcg_driver",
-    "crates/e1000-claim-stub",
+    "roottask", "provider_svc", "roottask_exit", "ipc_timeout",
     "crates/microtensor-kv-cache",
     "crates/microtensor-core",
-    "assist_engine/tokenizer",
-    "assist_engine/model",
-    "assist_engine/decode",
     "crates/virtio-blk-driver",
     "crates/veridian-vfs-core",
 ]
@@ -42,32 +25,3 @@ panic = "abort"
 lto = true
 codegen-units = 1
 opt-level = 2
-
-# 38.2 (row 38.2(i)/(iii)): the ptgpu arc grew vmm_smoke past its
-# 58-slot staging span (63 ELF pages → demand 68); the span cannot
-# grow (the console band owns 890..999), so the crate builds
-# size-optimized — 48 pages → demand 53, the 36.2 contract's real
-# demand edge. Package-scoped: no other member's codegen changes.
-[profile.release.package.vmm_smoke]
-opt-level = "z"
-
-# U17 (A-U17-FILEOPS): the wave-5 file-utility verbs grew the shell
-# past its 60-slot staging span (63 ELF pages → demand 68); the span
-# cannot grow (the spawn-pool bands own 3760..3888 below the limit,
-# the LLM worker floors cap at 3696 above the base), so the crate
-# builds size-optimized — the vmm_smoke 38.2 precedent verbatim.
-# Package-scoped: no other member's codegen changes.
-[profile.release.package.shell]
-opt-level = "z"
-
-# U19 (A-U19-SHELLVARS carry): the e8b4fae4 union — U18's chaining
-# verbs plus G15's nine OBSERVATION verbs inside toolcall.rs — grew
-# the shell's staged demand to 63 over its 60-slot span (the shell
-# was spawn-denied before any U19 code; U19 itself adds 0 PT_LOAD
-# pages). The span cannot grow (spawn-pool bands own 3760..3888
-# above, the j=3 LLM notif band ends at 3700 below), so the runtime
-# crate the shell links builds size-optimized — the shell/vmm_smoke
-# precedent verbatim; staged demand 52<=60. Package-scoped: every
-# member that links it only gains headroom.
-[profile.release.package.userland_rt]
-opt-level = "z"

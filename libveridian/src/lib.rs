@@ -7,12 +7,10 @@
 #![feature(alloc_error_handler)]
 
 pub mod allocator;
-pub mod payload;
 pub mod syscalls;
 pub mod types;
 
 // Re-export common structs and constants
 pub use types::*;
-pub use veridian_shared::ddenv;
 pub use veridian_shared::syscall_abi::*;
 pub mod ipc;

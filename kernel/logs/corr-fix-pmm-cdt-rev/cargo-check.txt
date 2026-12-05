@@ -1,1 +1,0 @@
-cargo check --bin veridian-kernel: Finished dev profile, 590 warnings, 0 errors.

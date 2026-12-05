@@ -1,8 +1,0 @@
-TRACK-U rows merge/fork/live: 1285 / 1287 / 1288
-pub mod decls merge/fork/live: 1499 / 1501 / 1502
-defect sites live: 1697 (pin fixed: exactly 3 defect fns)
-defect sites at merge: 1691
-defect sites at fork: 1694
-dir_loc kernel/src: 176005
-dir_loc kernel/src/arch: 21725
-dir_loc kernel/src/cap: 20773

@@ -1,3 +1,0 @@
-merge diff markers: rc=1
-heals diff markers: rc=1
-blob markers: rc=1

@@ -24,9 +24,7 @@ pub static TICKS: AtomicU64 = AtomicU64::new(0);
 
 /// Write a byte to an I/O port.
 #[inline]
-// SAFETY: contract -- `port`/`val` name an implemented I/O port; ring-0 op on declared operands.
 unsafe fn outb(port: u16, val: u8) {
-    // SAFETY: `out dx, al` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("out dx, al", in("dx") port, in("al") val, options(nomem, nostack));
     }
@@ -34,7 +32,6 @@ unsafe fn outb(port: u16, val: u8) {
 
 /// Initialize the PIT Channel 0 in rate generator mode.
 pub fn init() {
-    // SAFETY: callee contract -- `port` names an implemented I/O port.
     unsafe {
         // Command: Channel 0, lo/hi byte, rate generator mode (mode 2)
         outb(PIT_COMMAND, 0x34);
@@ -72,29 +69,28 @@ pub fn timer_tick() {
         // crate::serial_println!("[TIMER 0] tick={}", tick);
     }
 
-    // class3-corr (F-C3D-1): the every-100-tick CORE_QUEUES non-blocking
-    // acquire arm was vestigial — both legs were commented prints feeding
-    // `let _`, so it only added a pointless per-tick lock on cores != 0.
+    if cpu != 0 && tick % 100 == 0 {
+        if let Some(q) = crate::sched::scheduler::CORE_QUEUES[cpu].try_lock() {
+            // crate::serial_println!("[TIMER] Core {} tick={}, ready_count={}, current={:?}", cpu, tick, q.ready_count, q.current);
+            let _ = q;
+        } else {
+            // crate::serial_println!("[TIMER] Core {} tick={}, lock contention", cpu, tick);
+        }
+    }
 
     // Increment CPU ticks in telemetry page
     crate::syscall::record_cpu_tick();
 
-    // F-IRQ-3: liveness pulse — a CPU evicted from TLB shootdowns for
-    // missing an ack deadline re-onboards here (its own full flush is
-    // the only sound one). A truly wedged CPU never ticks, so its
-    // quarantine still binds.
-    crate::mm::tlb::maybe_reonboard_tlb_cpu();
-
     // Acknowledge the interrupt on the Local APIC.
-    // SAFETY: `lapic` names the LAPIC MMIO window (0xFEE0_0000 + direct map); 0xB0 is the EOI register.
     unsafe {
         let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
         lapic.add(0xB0 / 4).write_volatile(0);
     }
 
-    // F-ARCH-1-7 (a-arch-corr): the per-50-tick synthetic IRQ1 injection
-    // was deleted here — a test hook that delivered a phantom keyboard
-    // interrupt on CPU0 in production runs.
+    // Programmatically trigger IRQ 1 for testing purposes on CPU 0
+    if cpu == 0 && tick % 50 == 0 {
+        crate::syscall::trigger_hardware_interrupt(1);
+    }
 
     // Signal the scheduler to check for preemption
     crate::sched::scheduler::timer_tick(tick);

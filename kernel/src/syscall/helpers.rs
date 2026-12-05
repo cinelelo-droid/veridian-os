@@ -6,6 +6,10 @@ use crate::mm::vmm::{PageFlags, PageTableManager};
 use crate::sched::scheduler;
 use veridian_shared::syscall_abi::FaultSnapshotAbi;
 
+pub(super) fn thread_tid(thread_idx: usize) -> Option<u64> {
+    scheduler::with_tcb_mut(thread_idx, |tcb| tcb.tid)
+}
+
 pub(super) fn current_cspace_root() -> Result<Capability, &'static str> {
     let idx = scheduler::current_thread_idx().ok_or("no current thread")?;
     let root = scheduler::with_tcb_mut(idx, |tcb| tcb.cspace_root.clone())
@@ -13,11 +17,6 @@ pub(super) fn current_cspace_root() -> Result<Capability, &'static str> {
         .ok_or("thread has no CSpace root")?;
     if root.cap_type != CapType::CNode {
         return Err("thread CSpace root is not a CNode capability");
-    }
-    // REV-01: the stored root must still name the exact live CNode on a
-    // live edge — a recycled or revoked root can never be walked.
-    if !crate::cap::space::cap_still_live(&root) {
-        return Err("thread CSpace root is dead or recycled");
     }
     Ok(root)
 }
@@ -34,7 +33,7 @@ pub(super) fn current_vspace_root() -> Result<PhysAddr, &'static str> {
 
 pub(super) fn lookup_cptr(cptr: u64) -> Result<Capability, &'static str> {
     let root = current_cspace_root()?;
-    crate::cap::space::lookup_cap(&root, cptr).ok_or("invalid capability pointer")
+    crate::cap::space::lookup_cap(root.object_ref, cptr).ok_or("invalid capability pointer")
 }
 
 pub(super) fn lookup_typed_cptr(
@@ -53,11 +52,7 @@ pub(super) fn lookup_typed_cptr(
 }
 
 pub(super) fn parse_cap_type(raw: u64) -> Option<CapType> {
-    // a-fp-corr (F-FP-1-3): decode the width — a bare `as u8`
-    // truncation let a ≥2⁸ raw alias a legal cap type before the
-    // range check ran (the sys-corr try_from convention).
-    let raw = u8::try_from(raw).ok()?;
-    match raw {
+    match raw as u8 {
         0 => Some(CapType::Null),
         1 => Some(CapType::Untyped),
         2 => Some(CapType::Tcb),
@@ -72,9 +67,6 @@ pub(super) fn parse_cap_type(raw: u64) -> Option<CapType> {
         11 => Some(CapType::IoMem),
         12 => Some(CapType::SharedFrame),
         13 => Some(CapType::VirtioDevice),
-        14 => Some(CapType::Vm),
-        15 => Some(CapType::Vcpu),
-        16 => Some(CapType::GuestMemory),
         _ => None,
     }
 }
@@ -175,22 +167,32 @@ pub(super) fn parse_vspace_root(raw: u64) -> Result<PhysAddr, &'static str> {
     Ok(phys)
 }
 
-pub(super) fn register_created_vspace(
-    root: PhysAddr,
-    owner_cspace_root: crate::cap::capability::ObjectHandle,
-    generation: u64,
-) -> Option<u64> {
-    // F-MEM-1-1: the registry write lives in `vmm::register_vspace_record`
-    // so kernel-spawned VSpaces (component spawn) register identically to
-    // caller-created ones. F-MEM-REV-1-4: forwards the birth generation —
-    // a tombstone proving this incarnation died refuses the register
-    // (`None`), the tombstone is never un-cleared.
-    crate::mm::vmm::register_vspace_record(root, owner_cspace_root, generation)
+pub(super) fn register_created_vspace(root: PhysAddr, owner_cspace_root: u64) {
+    let mut registry = crate::mm::vmm::CREATED_VSPACES.lock();
+    if let Some(entry) = registry.iter_mut().flatten().find(|entry| entry.root == root) {
+        if entry.owner_cspace_root == 0 {
+            entry.owner_cspace_root = owner_cspace_root;
+        }
+        return;
+    }
+    for slot in registry.iter_mut() {
+        if slot.is_none() {
+            *slot = Some(crate::mm::vmm::VSpaceRecord {
+                root,
+                owner_cspace_root,
+                affinity: crate::mm::tlb::CpuMask::new(0),
+                destroying: false,
+                thread_admissions: 0,
+            });
+            return;
+        }
+    }
+    crate::serial_println!("[SYSCALL] CREATED_VSPACES registry full, cannot register new VSpace!");
 }
 
 pub(super) fn caller_can_use_vspace(
     root: PhysAddr,
-    caller_cspace_root: crate::cap::capability::ObjectHandle,
+    caller_cspace_root: u64,
 ) -> Result<bool, &'static str> {
     let caller_vspace = current_vspace_root()?;
     if root == caller_vspace {
@@ -206,7 +208,7 @@ pub(super) fn caller_can_use_vspace(
 
 pub(super) fn decode_vspace_root_for_caller(
     raw: u64,
-    caller_cspace_root: crate::cap::capability::ObjectHandle,
+    caller_cspace_root: u64,
 ) -> Result<PhysAddr, &'static str> {
     let root = parse_vspace_root(raw)?;
     if caller_can_use_vspace(root, caller_cspace_root)? {
@@ -223,35 +225,17 @@ pub(super) fn decode_vspace_root_for_caller(
     )
 }
 
-/// REV-01: the target's stored CSpace root as an exact `ObjectHandle` —
-/// generation-exact comparison, so a recycled root id can never alias.
-///
-/// a-tcb-corr (F-TCB-1-4): the read is incarnation-exact too — when
-/// `expected_generation` is given (every bound door), the root is read
-/// only while the probed incarnation still occupies the slot.
-pub(super) fn thread_cspace_root_handle(
-    thread_idx: usize,
-    expected_generation: Option<u64>,
-) -> Result<crate::cap::capability::ObjectHandle, &'static str> {
-    match scheduler::with_tcb_mut(thread_idx, |tcb| {
-        if expected_generation.is_some_and(|expected| tcb.generation != expected) {
-            return Err("thread incarnation changed since the capability probe");
-        }
-        tcb.cspace_root
-            .as_ref()
-            .map(|cap| cap.object_handle())
-            .ok_or("target thread has no CSpace root")
-    }) {
-        Some(result) => result,
-        None => Err("target thread has no CSpace root"),
-    }
+pub(super) fn thread_cspace_root_id(thread_idx: usize) -> Result<u64, &'static str> {
+    scheduler::with_tcb_mut(thread_idx, |tcb| {
+        tcb.cspace_root.as_ref().map(|cap| cap.object_ref)
+    })
+    .and_then(|root| root)
+    .ok_or("target thread has no CSpace root")
 }
 
-/// Root identity is a full-handle compare: `(id, generation)` — a
-/// recycled CNode slot never aliases the caller's root.
 pub(super) fn ensure_tcb_target_isolation(
-    caller_root: crate::cap::capability::ObjectHandle,
-    target_root: crate::cap::capability::ObjectHandle,
+    caller_root: u64,
+    target_root: u64,
     tcb_cap: &Capability,
 ) -> Result<(), &'static str> {
     if caller_root == target_root || tcb_cap.has_right(CapRights::REVOKE) {
@@ -265,38 +249,10 @@ pub(super) fn ensure_tcb_target_isolation(
 
 pub(super) fn release_provisioned_user_stack(
     vspace_root: PhysAddr,
-    vspace_generation: u64,
     stack_phys: PhysAddr,
     stack_va: u64,
 ) {
-    // F-MEM-REV-1-2 + F-MEM-REV-1-1: consult→walk under ONE CAP_SPACE
-    // hold — the same serializing hold `destroy_vspace` takes — so a
-    // destroy cannot tombstone+reclaim the tables between the liveness
-    // check and the unmap+free. Generation-exact: the consult names the
-    // incarnation the stored stack binding was taken against, so a
-    // re-issued phys can never pass it for a stale record.
     if vspace_root != PhysAddr::ZERO && stack_va != 0 {
-        let _cap_space = crate::cap::space::CAP_SPACE.lock();
-        match crate::mm::vmm::vspace_registration_state_at(
-            vspace_root,
-            vspace_generation,
-        ) {
-            crate::mm::vmm::VSpaceRegistration::Destroyed => {
-                crate::serial_println!(
-                    "[SYSCALL] release_provisioned_user_stack: vspace {:x} destroyed — leaf reclaimed with the tables; skipping unmap+free",
-                    vspace_root.as_u64()
-                );
-                return;
-            }
-            crate::mm::vmm::VSpaceRegistration::NeverRegistered => {
-                crate::serial_println!(
-                    "[SYSCALL] release_provisioned_user_stack: vspace {:x} never registered — reclaim DEFERRED (fail-closed)",
-                    vspace_root.as_u64()
-                );
-                return;
-            }
-            crate::mm::vmm::VSpaceRegistration::Registered => {}
-        }
         let mut vmm = PageTableManager::new_for_process(vspace_root);
         match vmm.unmap_page(VirtAddr::new(stack_va)) {
             Ok(_) => {}
@@ -306,34 +262,9 @@ pub(super) fn release_provisioned_user_stack(
                     stack_va
                 );
             }
-            Err(crate::mm::vmm::UnmapError::ShootdownFailed(phys, e)) => {
+            Err(err) => {
                 // Shootdown unproven: the PTE is gone but stale translations
                 // may persist on another CPU — the frame must not be reused.
-                // F-VSM-REV-2 (corr-w25-fix-vspace-memory-rev): name the
-                // frame + error, re-drive the acknowledged shootdown
-                // once -- only a persistent wedge still retains it.
-                crate::serial_println!(
-                    "[SYSCALL] release_provisioned_user_stack: shootdown failed ({:?}) at {:#x} frame {:#x}; retrying once",
-                    e,
-                    stack_va,
-                    phys.as_u64()
-                );
-                match PageTableManager::retry_vspace_shootdown(
-                    vspace_root,
-                    VirtAddr::new(stack_va),
-                ) {
-                    Ok(()) => {}
-                    Err(e) => {
-                        crate::serial_println!(
-                            "[SYSCALL] release_provisioned_user_stack: stack frame {:#x} RETAINED ({:?}); frame NOT reclaimed",
-                            stack_phys.as_u64(),
-                            e
-                        );
-                        return;
-                    }
-                }
-            }
-            Err(err) => {
                 crate::serial_println!(
                     "[SYSCALL] release_provisioned_user_stack: shootdown failed ({:?}); frame NOT reclaimed",
                     err
@@ -341,44 +272,22 @@ pub(super) fn release_provisioned_user_stack(
                 return;
             }
         }
-
-        if let Err(err) = crate::mm::pmm::PMM.lock().free(stack_phys, 0) {
-            crate::serial_println!(
-                "[SYSCALL] release_provisioned_user_stack: stack frame free refused ({:?})",
-                err
-            );
-        }
-        return;
     }
 
-    if let Err(err) = crate::mm::pmm::PMM.lock().free(stack_phys, 0) {
-        crate::serial_println!(
-            "[SYSCALL] release_provisioned_user_stack: stack frame free refused ({:?})",
-            err
-        );
-    }
+    crate::mm::pmm::PMM.lock().free(stack_phys, 0);
 }
 
-/// Resolve a bound TCB cap to its thread's (idx, generation) pair.
-///
-/// a-tcb-corr (F-TCB-1-4): the probe binds the RECORDED incarnation —
-/// both halves were written under the bind's own holds, so the pair
-/// describes a single thread identity. The occupancy revalidation
-/// compares the live slot's generation, not just "an occupant": a
-/// recycled index's next thread never resolves for a stale record.
-/// Every door carries the pair into its mutator, which re-checks the
-/// generation inside the mutation hold.
-pub(super) fn bound_tcb_thread_idx(
+
+pub(super) fn bound_tcb_identity(
     tcb_cap: &Capability,
-) -> Result<(usize, u64), &'static str> {
-    match crate::cap::space::with_tcb_object_mut(tcb_cap, |tcb_obj| {
+) -> Result<crate::sched::lifetime::TcbIdentity, &'static str> {
+    match crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| {
         tcb_obj.bound_thread()
     }) {
-        Some(Some((idx, generation))) => {
-            if scheduler::with_tcb_mut(idx, |tcb| tcb.generation == generation)
-                .unwrap_or(false)
-            {
-                Ok((idx, generation))
+        Some(Some(identity)) => {
+            let current = scheduler::with_tcb_mut(identity.index, |tcb| tcb.generation);
+            if current == Some(identity.generation) {
+                Ok(identity)
             } else {
                 Err("TCB object bound thread no longer exists")
             }
@@ -386,135 +295,6 @@ pub(super) fn bound_tcb_thread_idx(
         Some(None) => Err("TCB object is not bound to any thread"),
         None => Err("invalid TCB object"),
     }
-}
-
-/// IPC-FASE1: the delivery-output sink for the RECEIVER — a bound IPC
-/// buffer takes the `out_*` block via phys (infallible, `user_ptr`
-/// ignored); an unbuffered receiver takes the legacy `copy_to_user`.
-/// `ipc_buffer_phys` is `tcb.ipc_buffer`'s recorded phys — read from
-/// the receiver's TCB under the delivery hold.
-pub(crate) fn write_recv_output_buffered_or(
-    ipc_buffer_phys: Option<PhysAddr>,
-    user_ptr: u64,
-    sender_tid: u64,
-    message: &MessageRegisters,
-    deposited_slots: &[u64; 3],
-    deposited_count: usize,
-) -> Result<(), crate::mm::usercopy::UserCopyError> {
-    if let Some(phys) = ipc_buffer_phys {
-        crate::ipc::buffer::write_output(
-            phys,
-            sender_tid,
-            message.badge,
-            message.info.label,
-            message.info.length as u64,
-            &message.words,
-            deposited_count as u64,
-            deposited_slots,
-        );
-        return Ok(());
-    }
-    write_recv_output(
-        user_ptr,
-        sender_tid,
-        message,
-        deposited_slots,
-        deposited_count,
-    )
-}
-
-/// IPC-FASE4 (ADR-IPC-FASE4, decision B.10): the signal-class output —
-/// a bound-notification delivery reports through the same `out_*`
-/// block as a message, distinguishable by `out_sender_tid =
-/// u64::MAX` (a kernel sentinel no sender can produce): `out_badge`
-/// and `out_words[0]` carry the delivered word, `out_label = 0`,
-/// `out_length = 1`, `out_extra_caps_count = 0`.
-pub(crate) fn write_notification_output_buffered_or(
-    ipc_buffer_phys: Option<PhysAddr>,
-    user_ptr: u64,
-    word: u64,
-) -> Result<(), crate::mm::usercopy::UserCopyError> {
-    let mut words = [0u64; crate::ipc::message::MAX_MSG_WORDS];
-    words[0] = word;
-    if let Some(phys) = ipc_buffer_phys {
-        crate::ipc::buffer::write_output(phys, u64::MAX, word, 0, 1, &words, 0, &[0; 3]);
-        return Ok(());
-    }
-    if user_ptr == 0 {
-        return Ok(());
-    }
-    let output = RecvOutput {
-        sender_tid: u64::MAX,
-        label: 0,
-        length: 1,
-        badge: word,
-        words,
-        extra_caps_count: 0,
-        cap_slots: [0; 3],
-    };
-    // SAFETY: base+len span the region sized or checked directly above.
-    let bytes = unsafe {
-        core::slice::from_raw_parts(
-            (&output as *const RecvOutput).cast::<u8>(),
-            core::mem::size_of::<RecvOutput>(),
-        )
-    };
-    crate::mm::usercopy::copy_to_user(user_ptr, bytes)
-}
-
-/// IPC-FASE1: same sink decision for the vspace-scoped copyout (the
-/// caller already fetched the receiver's `ipc_buffer` phys in-hold).
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn write_recv_output_to_vspace_buffered_or(
-    ipc_buffer_phys: Option<PhysAddr>,
-    vspace_root: PhysAddr,
-    vspace_generation: u64,
-    user_ptr: u64,
-    sender_tid: u64,
-    message: &MessageRegisters,
-    deposited_slots: &[u64; 3],
-    deposited_count: usize,
-) -> Result<(), crate::mm::usercopy::UserCopyError> {
-    if let Some(phys) = ipc_buffer_phys {
-        crate::ipc::buffer::write_output(
-            phys,
-            sender_tid,
-            message.badge,
-            message.info.label,
-            message.info.length as u64,
-            &message.words,
-            deposited_count as u64,
-            deposited_slots,
-        );
-        return Ok(());
-    }
-    write_recv_output_to_vspace(
-        vspace_root,
-        vspace_generation,
-        user_ptr,
-        sender_tid,
-        message,
-        deposited_slots,
-        deposited_count,
-    )
-}
-
-/// IPC-FASE1 — the `SYS_ERR_IPC_COPYOUT` mitigation registers: an
-/// unbuffered receiver whose copyout failed still had its caps
-/// deposited — the frame carries the cleanup triage: rdi = sender
-/// badge, rsi = label, r9 = deposited cap count, r12 = first
-/// deposited slot. Only the legacy path reaches this; the buffered
-/// phys write is infallible.
-pub(crate) fn ipc_copyout_mitigate(
-    frame: &mut SyscallFrame,
-    message: &MessageRegisters,
-    cap_count: usize,
-    cap_slots: &[u64; 3],
-) {
-    frame.rdi = message.badge;
-    frame.rdx = message.info.label;
-    frame.r9 = cap_count as u64;
-    frame.r12 = cap_slots[0];
 }
 
 pub(crate) fn write_recv_output(
@@ -538,7 +318,6 @@ pub(crate) fn write_recv_output(
         cap_slots: *deposited_slots,
     };
 
-    // SAFETY: base+len span the region sized or checked directly above.
     let bytes = unsafe {
         core::slice::from_raw_parts(
             (&output as *const RecvOutput).cast::<u8>(),
@@ -550,7 +329,6 @@ pub(crate) fn write_recv_output(
 
 pub(crate) fn write_recv_output_to_vspace(
     vspace_root: PhysAddr,
-    vspace_generation: u64,
     user_ptr: u64,
     sender_tid: u64,
     message: &MessageRegisters,
@@ -571,19 +349,13 @@ pub(crate) fn write_recv_output_to_vspace(
         cap_slots: *deposited_slots,
     };
 
-    // SAFETY: base+len span the region sized or checked directly above.
     let bytes = unsafe {
         core::slice::from_raw_parts(
             (&output as *const RecvOutput).cast::<u8>(),
             core::mem::size_of::<RecvOutput>(),
         )
     };
-    crate::mm::usercopy::copy_to_user_in_vspace(
-        vspace_root,
-        vspace_generation,
-        user_ptr,
-        bytes,
-    )
+    crate::mm::usercopy::copy_to_user_in_vspace(vspace_root, user_ptr, bytes)
 }
 
 pub(super) fn write_fault_snapshot_output(
@@ -604,7 +376,6 @@ pub(super) fn write_fault_snapshot_output(
         rflags: snapshot.rflags,
     };
 
-    // SAFETY: base+len span the region sized or checked directly above.
     let bytes = unsafe {
         core::slice::from_raw_parts(
             (&output as *const FaultSnapshotAbi).cast::<u8>(),
@@ -615,10 +386,8 @@ pub(super) fn write_fault_snapshot_output(
 }
 
 /// Resolve cap CPtrs from sender, clone capabilities into message.
-/// REV-01: `root` is the retained sender root `Capability` — the walk
-/// starts only for the exact live instance inside the CAP_SPACE hold.
 pub(super) fn resolve_send_caps(
-    root: &Capability,
+    root_cnode_id: u64,
     num_caps: usize,
     cptrs_user_ptr: u64,
 ) -> Result<[Option<Capability>; 3], &'static str> {
@@ -635,7 +404,6 @@ pub(super) fn resolve_send_caps(
     }
 
     let mut cptr_buf = [0u64; 3];
-    // SAFETY: base+len span the region sized or checked directly above.
     let bytes = unsafe {
         core::slice::from_raw_parts_mut(
             cptr_buf.as_mut_ptr().cast::<u8>(),
@@ -647,37 +415,30 @@ pub(super) fn resolve_send_caps(
 
     crate::cap::space::CAP_SPACE
         .lock()
-        .resolve_ipc_send_caps(root, &cptr_buf[..num_caps])
+        .resolve_ipc_send_caps(root_cnode_id, &cptr_buf[..num_caps])
 }
 
-/// IPC-FASE1: the buffered-sender envelope — cap CPtrs come from
-/// `send_cptrs` inside the caller's own bound buffer (R12 ignored),
-/// resolved under the same `CAP_SPACE` hold as the user-pointer path.
-pub(super) fn resolve_send_caps_buffered(
-    root: &Capability,
-    num_caps: usize,
-    buffer_phys: PhysAddr,
-) -> Result<[Option<Capability>; 3], &'static str> {
-    use crate::ipc::message::MAX_EXTRA_CAPS;
+/// Deposit transferred caps into receiver's CSpace, returning the slot CPtrs.
+pub(super) fn try_deposit_received_caps(
+    _sender_idx: usize,
+    receiver_idx: usize,
+    message: &MessageRegisters,
+) -> Result<([u64; 3], usize), &'static str> {
+    let extra_caps = message.info.extra_caps;
+    if extra_caps == 0 {
+        return Ok(([0; 3], 0));
+    }
 
-    if num_caps == 0 {
-        return Ok([None, None, None]);
-    }
-    if num_caps > MAX_EXTRA_CAPS {
-        return Err("too many extra caps (max 3)");
-    }
-    let cptr_buf = crate::ipc::buffer::read_send_cptrs(buffer_phys, num_caps);
-    crate::cap::space::CAP_SPACE
-        .lock()
-        .resolve_ipc_send_caps(root, &cptr_buf[..num_caps])
+    // Get receiver's CSpace root
+    let receiver_root_id = match scheduler::with_tcb_mut(receiver_idx, |tcb| {
+        tcb.cspace_root.as_ref().map(|cap| cap.object_ref)
+    })
+    .and_then(|v| v)
+    {
+        Some(id) => id,
+        None => return Err("receiver has no CSpace root"),
+    };
+
+    let mut space = crate::cap::space::CAP_SPACE.lock();
+    space.deposit_ipc_caps_transactional(receiver_root_id, &message.cap_transfer, extra_caps)
 }
-
-// IPC-FASE3 (ADR-IPC-FASE3): the reply-leg cap narrowing of
-// F-CAP-REV-1-1 (`reply_leg_delivered_cap`) is removed — a reply
-// delivers the resident cap verbatim exactly like a send (rights are
-// the sender's to delegate; the kernel keeps only the global gates:
-// Authority ban, GRANT, OwningRoot confinement, cross-root REVOKE).
-// A server that wants to hand fewer rights derives a reduced cap
-// before sending it.
-
-

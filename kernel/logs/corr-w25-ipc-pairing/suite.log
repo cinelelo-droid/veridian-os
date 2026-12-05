@@ -1,7 +1,0 @@
-corr-w25-ipc-pairing gates summary at lane head
-==========================================
-r_rev_audit_ipc_threads: defect_m_itarev1 GREEN; expected-red defect_m_itarev2 + census
-r_rev_fix_ipc_threads: defect_rev{1,2,4} GREEN; expected-red rev3/rev5/census/records_admitted
-r_corr_w25_ipc_pairing: (see own-pins.log)
-abi-freeze: PASS (amendment-backed, 8 drifted rows / 1 marker)
-cargo check kernel: Finished dev profile

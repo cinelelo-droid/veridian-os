@@ -1,7 +1,0 @@
-# F-CUR-REV-1 graft evidence: pub mod r_urt_rev1; decl presence per rev
-143c4ad8084b689fe4000ee69a5a4620e74653e2 decl_count=1
-78ca93cd9ae61475fe55fb54e1f919895c32737e decl_count=1
-7c714b46edf1a925ffcc1c49d4bc59c0e38caca4 decl_count=0
-714b7445fa87cc071982a463c5df5545b3fe65a1 decl_count=0
-834 kernel/tests/r01a-host/src/r_urt_rev1.rs
-11

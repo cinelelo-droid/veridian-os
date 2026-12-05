@@ -7,4 +7,3 @@ license.workspace = true
 
 [dependencies]
 libveridian = { path = '../libveridian' }
-userland_rt = { path = '../userland_rt' }
