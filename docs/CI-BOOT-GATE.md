@@ -802,11 +802,29 @@ experiment measured that instead of the flag. The gate reads the same config, so
 `-Mode Image`/`Boot`/`Reproducibility` inherit the flag without any code path of
 its own.
 
-**What this does and does not establish.** Two links five seconds apart are
-byte-identical: measured. That the resulting PE still boots: not established by
-that measurement -- it needs a boot, which the clean-room job below (or a normal
-`-Mode Boot` run) supplies. Until that observation exists, this is a
-build-artifact fix, not a boot-verified one.
+**Boot-verified.** The `/Brepro` bootloader was booted, not just built: run
+`ci-boot-20261205-111009`, commit `5b1643db7`, image
+`ad6b00d89b18bc8f…`, `freshness=FRESH`, `-Mode Boot -SkipBuild`:
+
+```
+  [OK  ] P1 boot                        3/3
+  [OK  ] P2 service domains alive       3/3
+  [OK  ] P3 shell prompt                2/2
+  [OK  ] P4 one command executed        13/13
+  [KNOWN-RED] P6 declared diagnostics   0/1  <- S10-REG-REPLY-FAILURE-TOLERANCE: FAIL (line 2313)
+  [FAIL] P0 forbidden-line scan         0/1  <- [D3] FAIL reason=vfs-read-range (line 2465)
+  [FAIL] P5 SEC-02 signature            0/1  <- absent on this branch
+```
+
+The PE loads, the kernel boots, both service domains come up, the shell reaches
+its prompt and all four injected probes and 13 command legs report, so the fix
+changes the debug metadata and nothing that runs. The verdict is still
+`BOOT-FAIL` (exit 2) for the two tracked defects and the missing SEC-02
+signature -- none of which this change touches.
+
+**What remains unclaimed.** That two links in two *different* build roots agree:
+they do not, and the residual is the path-tracking value above. That is a link-time
+path remap's job, and it is not done.
 
 ### Which artifact moves: revised after two cold builds (2026-12-04)
 
