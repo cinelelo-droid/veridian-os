@@ -451,7 +451,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
         // client is still waiting for this server; `generation` is
         // captured now and re-checked before the frame is touched.
         let (tx_gen, tx_ok) = match scheduler::with_tcb_mut(tx_idx, |tcb| {
-            if tcb.state == ThreadState::BlockedOnReceive
+            if tcb.is_logically_waiting_in(ThreadState::BlockedOnReceive)
                 && tcb.reply_thread == Some(server_idx)
             {
                 Some(tcb.generation)
@@ -510,7 +510,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
         // exist.
         let (tx_frame_addr, tx_is_call) = scheduler::with_tcb_mut(tx_idx, |tcb| {
             if tcb.generation == tx_gen
-                && tcb.state == ThreadState::BlockedOnReceive
+                && tcb.is_logically_waiting_in(ThreadState::BlockedOnReceive)
                 && tcb.syscall_frame != 0
             {
                 // a-ipc-corr (F-IPC-1-11): only a CALL-framed
@@ -930,12 +930,13 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
 
                     // T4c.1: revalidate the popped receiver before any deposit or
                     // state write. If the slot was reused, do not touch the new TCB.
-                    let revalidated =
-                        scheduler::with_tcb_mut(receiver.idx, |tcb| (tcb.generation, tcb.state));
-                    if !matches!(
-                        revalidated,
-                        Some((g, ThreadState::BlockedOnReceive)) if g == receiver.generation
-                    ) {
+                    let revalidated = scheduler::with_tcb_mut(receiver.idx, |tcb| {
+                        (
+                            tcb.generation,
+                            tcb.is_logically_waiting_in(ThreadState::BlockedOnReceive),
+                        )
+                    });
+                    if !matches!(revalidated, Some((g, true)) if g == receiver.generation) {
                         crate::serial_println!(
                             "[SYSCALL] SYS_SEND: receiver slot {} reused before delivery",
                             receiver.idx
@@ -1703,12 +1704,13 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
 
                     // T4c.1: revalidate the popped receiver before any
                     // deposit or state write — verbatim from SYS_SEND.
-                    let revalidated =
-                        scheduler::with_tcb_mut(receiver.idx, |tcb| (tcb.generation, tcb.state));
-                    if !matches!(
-                        revalidated,
-                        Some((g, ThreadState::BlockedOnReceive)) if g == receiver.generation
-                    ) {
+                    let revalidated = scheduler::with_tcb_mut(receiver.idx, |tcb| {
+                        (
+                            tcb.generation,
+                            tcb.is_logically_waiting_in(ThreadState::BlockedOnReceive),
+                        )
+                    });
+                    if !matches!(revalidated, Some((g, true)) if g == receiver.generation) {
                         crate::serial_println!(
                             "[SYSCALL] SYS_NBSEND: receiver slot {} reused before delivery",
                             receiver.idx
@@ -5313,10 +5315,14 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 // T4c.2: revalidate the popped receiver before setting reply_thread
                 // or accessing its saved SyscallFrame.
                 let tcb_snapshot = scheduler::with_tcb_mut(rx_idx, |tcb| {
-                    (tcb.is_migrating, tcb.generation, tcb.state)
+                    (
+                        tcb.is_migrating,
+                        tcb.generation,
+                        tcb.is_logically_waiting_in(ThreadState::BlockedOnReceive),
+                    )
                 });
                 let revalidated = match tcb_snapshot {
-                    Some((_, g, ThreadState::BlockedOnReceive)) if g == rx_gen => true,
+                    Some((_, g, true)) if g == rx_gen => true,
                     _ => false,
                 };
                 if !revalidated {

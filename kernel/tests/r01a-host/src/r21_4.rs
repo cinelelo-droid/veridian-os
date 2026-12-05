@@ -6,12 +6,10 @@
 //! `switch_to` a context that was never written (r01c2 `-smp 4` crashed
 //! #PF RIP=0x600000002 / executing inside the `THREADS` array).
 //!
-//! The fix (ruling: publish-after-save): the migration decision stages the
-//! message in `CoreQueue.staged_migration`; the post-save hook
-//! `clear_last_switched_out` — which runs strictly after `switch_to` on
-//! every entry path (execute_switch tail, fresh-thread trampolines,
-//! syscall fastpath) — performs the mailbox enqueue + IPI. Publication is
-//! the release edge; the destination needs no extra gate.
+//! The fix (ruling: publish-after-save): the decision retains a pending
+//! migration target while the outgoing thread is fenced. The epoch-matched
+//! post-save completion calls the ordinary generation-exact Ready migration
+//! path; no mailbox publication happens in the running-thread decision.
 //!
 //! Two layers of evidence:
 //!  1. a state-machine model of the staged-slot discipline, built on
@@ -151,87 +149,60 @@ mod tests {
     #[test]
     fn f_21_2_1_publish_after_save_source_pins() {
         let sched_src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
-
-        // 1. The running-thread migration decision stages; it must not
-        //    publish anywhere in reschedule_current_inner.
         let reschedule = fn_body(&sched_src, "fn reschedule_current_inner");
-        assert!(
-            reschedule.contains("staged_migration = Some(message)"),
-            "decision does not stage"
-        );
-        assert!(
-            !reschedule.contains("enqueue_remote_ready"),
-            "running-thread path still publishes pre-save"
-        );
+        assert!(reschedule.contains("pending_migration_target = Some(target_cpu)"));
+        assert!(reschedule.contains("begin_switch_out_locked(entry, cur_idx, cpu, target)"));
+        assert!(!reschedule.contains("enqueue_remote_ready("));
+        assert!(!reschedule.contains("migrate_thread_core("));
 
-        // 2. The only publish of a staged message lives in
-        //    clear_last_switched_out, strictly after the pending-save flag
-        //    clear that witnesses the durable save.
+        let begin = fn_body(&sched_src, "fn begin_switch_out_locked");
+        assert!(begin.contains("entry.tcb.state = ThreadState::SwitchingOut"));
+        assert!(begin.contains("entry.tcb.switch_out = Some(switch)"));
+        let wrapper = fn_body(&sched_src, "fn complete_switch_out_record(");
+        assert!(wrapper.contains("without_interrupts"));
+        assert!(wrapper.contains("complete_switch_out_record_inner(record)"));
+        let complete = fn_body(&sched_src, "fn complete_switch_out_record_inner");
+        let generation = complete.find("entry.tcb.generation != record.identity.generation").unwrap();
+        let epoch = complete[generation..].find("switch.epoch == record.epoch").unwrap() + generation;
+        let durable = complete.find("entry.tcb.state = lifetime::complete_switch_out(switch)").unwrap();
+        let clear_active = complete.find("entry.tcb.active_on_cpu = None").unwrap();
+        let request = complete.find("entry.tcb.pending_migration_target.take()").unwrap();
+        let migrate = complete.find("migrate_thread_core(").unwrap();
+        assert!(generation < epoch && epoch < durable && durable < clear_active);
+        assert!(clear_active < request && request < migrate);
+        assert!(complete[request..migrate].contains("drop(queue)"));
+        assert!(complete[migrate..].contains("Some(record.identity.generation)"));
+
         let clear = fn_body(&sched_src, "fn clear_last_switched_out");
-        let flag_clear = clear
-            .find("switch_out_pending = None")
-            .expect("pending-save flag clear");
-        let take = clear
-            .find("staged_migration")
-            .expect("staged take");
-        let publish = clear
-            .find("enqueue_remote_ready(message)")
-            .expect("staged publish");
-        assert!(
-            flag_clear < take && take < publish,
-            "publish must follow the save-completion flag clear"
-        );
-        assert!(
-            clear.contains("m.tcb_id == idx"),
-            "publish is keyed to the thread whose save completed"
-        );
-
-        // 3. execute_switch itself must not publish — it runs the
-        //    deferred save, it is not the post-save point.
+        assert!(clear.contains("LAST_SWITCHED_OUT[cpu].take()"));
+        assert!(clear.contains("complete_switch_out_record(record)"));
         let exec = fn_body(&sched_src, "fn execute_switch");
-        assert!(
-            !exec.contains("enqueue_remote_ready"),
-            "execute_switch publishes"
-        );
+        assert!(!exec.contains("enqueue_remote_ready("));
+        let save = exec.find("Context::switch_to(old_ctx, new_ctx)").unwrap();
+        let complete = exec.rfind("clear_last_switched_out()").unwrap();
+        assert!(save < complete, "completion follows the architectural save");
 
-        // 4. Every revert cancels: the timeout rollback clears a matching
-        //    staged message before restoring source placement.
+        let switch = fn_body(&sched_src, "fn do_switch_inner");
+        assert!(switch.contains("cancel_switch_out_locked(entry)"));
+        let cancel = fn_body(&sched_src, "fn cancel_switch_out_locked");
+        assert!(cancel.contains("entry.tcb.switch_out.take()"));
+        assert!(cancel.contains("entry.tcb.switch_out_pending = None"));
         let rollback = fn_body(&sched_src, "fn rollback_timed_out_migration");
-        let cancel = rollback
-            .find("staged_migration = None")
-            .expect("staged cancel in timeout rollback");
-        let restore = rollback
-            .find("push_ready_back_inner")
-            .expect("source restore");
-        assert!(cancel < restore, "cancel precedes source re-queue");
+        assert!(rollback.find("staged_migration = None").unwrap()
+            < rollback.find("push_ready_back_inner").unwrap());
+        assert!(rollback.contains("entry.tcb.generation != generation"));
 
-        // 5. The defensive do_switch-None revert in reschedule cancels too.
-        let revert = reschedule
-            .find("pending.is_none() && q.staged_migration.is_some()")
-            .expect("staged revert guard");
-        let staged_cancel = reschedule[revert..]
-            .find("staged_migration = None")
-            .map(|i| revert + i)
-            .expect("staged cancel on revert");
-        let rb = reschedule[revert..]
-            .find("rollback_remote_migration")
-            .map(|i| revert + i)
-            .expect("migration rollback on revert");
-        assert!(staged_cancel < rb);
-
-        // 6. Direct-publish callers for already-Ready threads remain:
-        //    affinity, explicit migrate, steal — plus the post-save hook.
-        //    Exactly four call sites, none in reschedule/do_switch.
-        let calls = sched_src.matches("enqueue_remote_ready(").count();
-        assert_eq!(calls, 5, "decl + 4 publish sites");
+        // The completed thread now takes the ordinary Ready migration path.
+        assert_eq!(sched_src.matches("enqueue_remote_ready(").count(), 4);
+        let migrate = fn_body(&sched_src, "fn migrate_thread_core_inner");
+        assert!(migrate.contains("entry.tcb.state != ThreadState::Ready"));
+        assert!(migrate.contains("entry.tcb.active_on_cpu.is_some()"));
+        assert!(migrate.find("begin_remote_migration(").unwrap()
+            < migrate.find("enqueue_remote_ready(message)").unwrap());
         let affinity = fn_body(&sched_src, "fn set_affinity");
         assert!(affinity.contains("without_interrupts"));
-        assert!(affinity.contains("set_affinity_inner(thread_idx, affinity_mask, expected_generation)"));
         let affinity = fn_body(&sched_src, "fn set_affinity_inner");
-        assert!(
-            affinity.contains("entry.tcb.is_migrating"),
-            "affinity must reject an in-flight (staged) migration"
-        );
+        assert!(affinity.contains("entry.tcb.is_migrating"));
     }
 
     /// Verification surfaced a second, pre-existing defect: idle threads

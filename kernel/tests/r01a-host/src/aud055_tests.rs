@@ -521,3 +521,71 @@ fn aud055_seeded_interleavings_preserve_lifetime_invariants() {
         }
     }
 }
+
+#[test]
+fn aud055_runtime_preserves_early_wake_and_conditional_park() {
+    let sched = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let unblock = sched.find("fn unblock_thread_inner").unwrap();
+    let branch = unblock + sched[unblock..].find("match entry.tcb.state {").unwrap();
+    let ready = branch + sched[branch..].find("entry.tcb.state = ThreadState::Ready").unwrap();
+    let early = &sched[branch..ready];
+    assert!(early.contains("if entry.tcb.active_on_cpu.is_some()"));
+    assert!(early.contains("entry.tcb.deferred_wake = true"));
+    assert!(early.contains("break true"));
+
+    let block = sched.find("fn block_current_inner").unwrap();
+    let end = block + sched[block..].find("\n}\n").unwrap();
+    let block = &sched[block..end];
+    let condition = block.find("unless.is_some_and(|flag| flag.load(Ordering::Acquire))").unwrap();
+    let fence = block.find("begin_switch_out_locked(").unwrap();
+    assert!(condition < fence);
+    assert!(block[fence..].contains("if entry.tcb.deferred_wake"));
+    assert!(block[fence..].contains("lifetime::note_pending_wake(switch)"));
+}
+
+#[test]
+fn aud055_logical_wait_preserves_only_the_exact_blocked_target() {
+    use crate::lifetime::{SwitchOut, SwitchTarget};
+    use crate::sched::scheduler::TestTcb;
+
+    let waits = [ThreadState::BlockedOnSend, ThreadState::BlockedOnReceive,
+        ThreadState::BlockedOnNotification];
+    for expected in waits {
+        let mut tcb = TestTcb::new();
+        tcb.state = expected;
+        tcb.active_on_cpu = Some(0);
+        assert!(tcb.is_logically_waiting_in(expected));
+        tcb.state = ThreadState::SwitchingOut;
+        tcb.switch_out = Some(SwitchOut {
+            target: SwitchTarget::Blocked(expected), wake_pending: false,
+            epoch: 1, source_cpu: 0,
+        });
+        for other in waits {
+            assert_eq!(tcb.is_logically_waiting_in(other), other == expected);
+        }
+        tcb.active_on_cpu = None;
+        assert!(!tcb.is_logically_waiting_in(expected));
+        tcb.active_on_cpu = Some(0);
+        tcb.switch_out = None;
+        assert!(!tcb.is_logically_waiting_in(expected));
+        for target in [SwitchTarget::Ready, SwitchTarget::Suspended, SwitchTarget::Inactive] {
+            tcb.switch_out = Some(SwitchOut {
+                target, wake_pending: false, epoch: 2, source_cpu: 0,
+            });
+            assert!(!tcb.is_logically_waiting_in(expected));
+        }
+        assert!(!tcb.is_logically_waiting_in(ThreadState::Ready));
+    }
+}
+
+#[test]
+fn aud055_fastpath_completion_uses_the_aligned_incoming_frame() {
+    assert_eq!(core::mem::size_of::<crate::syscall::abi::SyscallFrame>() % 16, 0);
+    let src = crate::source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
+    let stack = src.find("\"mov rsp, gs:[88]\"").unwrap();
+    let complete = stack + src[stack..].find("\"call {complete_fastpath_switch}\"").unwrap();
+    let restore = stack + src[stack..].find("\"mov rbp, [rsp + 40]\"").unwrap();
+    assert!(stack < complete && complete < restore);
+    assert!(!src[stack..restore].contains("sub rsp, 8"));
+    assert!(!src[stack..restore].contains("add rsp, 8"));
+}

@@ -95,6 +95,21 @@ pub struct SwitchOut {
     pub source_cpu: u8,
 }
 
+pub fn is_logically_waiting_in(
+    state: ThreadState,
+    active_on_cpu: Option<u8>,
+    switch_out: Option<SwitchOut>,
+    expected: ThreadState,
+) -> bool {
+    expected.accepts_wake()
+        && (state == expected
+            || (state == ThreadState::SwitchingOut
+                && active_on_cpu.is_some()
+                && switch_out.is_some_and(|switch| {
+                    switch.target.accepts_wake() && switch.target.state() == expected
+                })))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LifecycleError {
     SlotFree,
