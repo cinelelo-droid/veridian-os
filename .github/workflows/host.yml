@@ -64,7 +64,7 @@ jobs:
           targets: x86_64-unknown-none
       - name: Check ${{ matrix.spec.pkg }} ${{ matrix.spec.features }}
         run: >-
-          cargo check --locked -p ${{ matrix.spec.pkg }}
+          cargo check --locked --target x86_64-unknown-none -p ${{ matrix.spec.pkg }}
           ${{ matrix.spec.features && format('--features {0}', matrix.spec.features) || '' }}
 
   crate-tests:
