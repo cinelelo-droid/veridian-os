@@ -958,6 +958,48 @@ mod tests {
         serve_op(session_table(), idx, D3_VFS_WRITE, &out)
     }
 
+    fn seek_set(idx: usize, fd: u64, off: u64) {
+        let mut seek = frame(TID, 4, 0);
+        seek[5] = fd;
+        seek[6] = D3_VFS_SEEK_SET;
+        seek[7] = off;
+        assert_eq!(payload_of(serve_op(session_table(), idx, D3_VFS_SEEK, &seek)), off);
+    }
+
+    /// Staged READ pull: one `D3_VFS_READ` plus `D3_OP_NEXT` until DONE.
+    fn read_exact(idx: usize, fd: u64, want: usize) -> std::vec::Vec<u8> {
+        let mut read = frame(TID, 3, 0);
+        read[5] = fd;
+        read[6] = want as u64;
+        assert_eq!(
+            serve_op(session_table(), idx, D3_VFS_READ, &read),
+            D3_OP_CHUNK
+        );
+        let pull = frame(TID, 1, 0);
+        let mut collected = std::vec::Vec::new();
+        loop {
+            let word = serve_op(session_table(), idx, D3_OP_NEXT, &pull);
+            if word == D3_OP_DONE {
+                break;
+            }
+            collected.extend_from_slice(&word.to_le_bytes());
+        }
+        collected.truncate(want);
+        collected
+    }
+
+    fn open_name(idx: usize, name: &str) -> u64 {
+        let mut out = frame(TID, 5, 0);
+        with_name(&mut out, name);
+        serve_op(session_table(), idx, D3_VFS_OPEN, &out)
+    }
+
+    fn delete_name(idx: usize, name: &str) -> u64 {
+        let mut del = frame(TID, 5, 0);
+        with_name(&mut del, name);
+        serve_op(session_table(), idx, D3_VFS_DELETE, &del)
+    }
+
     // ---- Refusal arms --------------------
 
     /// OPEN of a name that was never created -- the leg the shell's
@@ -1151,6 +1193,97 @@ mod tests {
     }
 
     // ---- The acceptance paths (what the boot used to prove) --------------------
+
+    /// CREATE on an existing name must erase the prior extent before
+    /// truncating (class3-r1-corr / R-CLASS3-2): remanent arena bytes
+    /// must not survive into a shorter rewrite.
+    #[test]
+    fn recreate_truncates_without_remanent_arena_bytes() {
+        let _g = exclusive();
+        let session = idx();
+        let fd = create(session, TID, "t.tmp");
+        let blob = [0xffu8; 32];
+        assert_eq!(
+            write(session, fd, &blob),
+            d3_vfs_val(D3_OP_ACK, blob.len() as u64)
+        );
+
+        let fd2 = create(session, TID, "t.tmp");
+        assert_eq!(
+            write(session, fd2, b"abcd"),
+            d3_vfs_val(D3_OP_ACK, 4)
+        );
+        seek_set(session, fd2, 0);
+        let got = read_exact(session, fd2, 32);
+        assert_eq!(&got[..4], b"abcd");
+        assert!(
+            got[4..].iter().all(|b| *b == 0),
+            "a truncated file must not expose the pre-truncate 0xff tail"
+        );
+    }
+
+    /// Criterion 5 pin: create → write → read-back → unlink → open is
+    /// not-found and the name drops out of `ls` (reviewed `serve_op`
+    /// CREATE/WRITE/READ/DELETE and `file_index`).
+    #[test]
+    fn create_write_read_unlink_open_missing_and_ls_absent() {
+        let _g = exclusive();
+        let session = idx();
+        let payload = b"pin-bytes-42";
+        let fd = create(session, TID, "pin.tmp");
+        assert_eq!(
+            write(session, fd, payload),
+            d3_vfs_val(D3_OP_ACK, payload.len() as u64)
+        );
+        seek_set(session, fd, 0);
+        assert_eq!(read_exact(session, fd, payload.len()), payload);
+
+        assert_eq!(delete_name(session, "pin.tmp"), D3_OP_ACK);
+        assert_eq!(live_files(), 0);
+
+        let open = open_name(session, "pin.tmp");
+        assert_eq!(open, d3_vfs_err(D3_VFS_ERR_NOT_FOUND));
+        assert_eq!(marker_text(), "not-found");
+
+        assert_eq!(serve_op(session_table(), session, D3_VFS_LS, &frame(TID, 1, 0)), D3_OP_CHUNK);
+        let pull = frame(TID, 1, 0);
+        let mut rows = std::vec::Vec::new();
+        loop {
+            let word = serve_op(session_table(), session, D3_OP_NEXT, &pull);
+            if word == D3_OP_DONE {
+                break;
+            }
+            rows.extend_from_slice(&word.to_le_bytes());
+        }
+        assert!(rows.is_empty(), "deleted names must not appear in ls pulls");
+    }
+
+    /// CLOSE then OPEN mints a fresh cursor; the second read in one session
+    /// must still return the full payload (shell `cat` after `write`).
+    #[test]
+    fn close_then_open_reads_back_after_write() {
+        let _g = exclusive();
+        let session = idx();
+        let payload = b"round2-payload";
+        let fd = create(session, TID, "r2.tmp");
+        assert_eq!(
+            write(session, fd, payload),
+            d3_vfs_val(D3_OP_ACK, payload.len() as u64)
+        );
+        let mut close = frame(TID, 2, 0);
+        close[5] = fd;
+        assert_eq!(serve_op(session_table(), session, D3_VFS_CLOSE, &close), D3_OP_ACK);
+
+        let fd2 = open_name(session, "r2.tmp");
+        assert!(fd2 < D3_VFS_MAX_FDS as u64);
+        assert_eq!(read_exact(session, fd2, payload.len()), payload);
+
+        assert_eq!(write(session, fd2, b"+extra"), d3_vfs_val(D3_OP_ACK, 6));
+        seek_set(session, fd2, 0);
+        let mut expected = std::vec::Vec::from(payload.as_slice());
+        expected.extend_from_slice(b"+extra");
+        assert_eq!(read_exact(session, fd2, expected.len()), expected);
+    }
 
     /// The shell's `write tmp:- ` then `cat tmp:-` round trip:
     /// CREATE -' WRITE -' SEEK_END -' SEEK_SET -' READ stages the bytes.
