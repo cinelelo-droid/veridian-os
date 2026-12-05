@@ -156,15 +156,15 @@ const LLM_WORKER_BAND_STRIDE: u64 = 32;
 /// band its full run to the radix top, so the budget is computed from
 /// what is actually claimed, not the static maximum.
 static LLM_BANDS_POPULATED: AtomicUsize = AtomicUsize::new(0);
-/// Phase-12 12.1 (A1): cursor over `AGENT_MEM_UNTYPED_SLOTS`. A source
-/// that fails this fixed-shape request (4 KiB Frame, count 1) is dead for
-/// every later request — the kernel untyped watermark is monotone and
-/// nothing revokes/resets the pool caps during provisioning — so
-/// re-probing it on every page only re-logs a known-terminal failure (the
-/// free=0 flood). The cursor is global because the pool is global: each
-/// source's first failure still reaches the kernel log exactly once, and
-/// dead sources are never retried.
-static AGENT_MEM_NEXT_SRC: AtomicUsize = AtomicUsize::new(0);
+/// Shared-source cursor: each request scans once from the last successful
+/// source; failure leaves it unchanged so a smaller retry can reuse it.
+static AGENT_MEM_NEXT_SOURCE: AtomicUsize = AtomicUsize::new(0);
+/// Preflight budget for zeroed agent heaps/stacks only. Domain grants use
+/// this same pool but are bounded by their declared grant and retype result.
+const ZEROED_REGION_SOURCE_PAGES: usize = 1024;
+const ZEROED_REGION_TOTAL_PAGES: usize =
+    ZEROED_REGION_SOURCE_PAGES * veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len();
+static ZEROED_REGION_ALLOCATED_PAGES: AtomicUsize = AtomicUsize::new(0);
 /// Dedicated resource slots for the virtio-blk driver agent.
 ///
 /// The init root CNode has 2^12 slots, so the driver cannot reuse the
@@ -524,19 +524,19 @@ fn virtio_unwind(cnode_slot: u64, tcb_slot: u64, frame_hi: u64, tcb_bound: bool)
 /// one (retype aligns the watermark to the object size, so a huge mint
 /// is refused on capacity, never consumed).
 fn grant_mint_huge(frame_slot: u64) -> bool {
-    let mut src_idx = AGENT_MEM_NEXT_SRC.load(Ordering::Relaxed);
-    while src_idx < veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len() {
-        if crate::runtime::retype_frame_2m_from_into(
-            veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[src_idx],
-            frame_slot,
-        ) != u64::MAX
-        {
-            AGENT_MEM_NEXT_SRC.store(src_idx, Ordering::Relaxed);
-            return true;
-        }
-        src_idx += 1;
-    }
-    false
+    crate::grant_sources::try_retype_from_sources(
+        &veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS,
+        &AGENT_MEM_NEXT_SOURCE,
+        |source| crate::runtime::retype_frame_2m_from_into(source, frame_slot) != u64::MAX,
+    )
+}
+
+fn grant_mint_4k(frame_slot: u64) -> bool {
+    crate::grant_sources::try_retype_from_sources(
+        &veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS,
+        &AGENT_MEM_NEXT_SOURCE,
+        |source| crate::runtime::retype_frame_4k_from_into(source, frame_slot) != u64::MAX,
+    )
 }
 
 /// ADR-0005 memory grant: pre-provision a zeroed RW region in the child
@@ -573,6 +573,16 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
     let pages = size / 4096;
     if pages == 0 {
         return true;
+    }
+    if pages > ZEROED_REGION_TOTAL_PAGES as u64 {
+        print("[loader] agent-memory untypeds exhausted\n");
+        return false;
+    }
+    let requested_pages = pages as usize;
+    let allocated_pages = ZEROED_REGION_ALLOCATED_PAGES.load(Ordering::Relaxed);
+    if requested_pages > ZEROED_REGION_TOTAL_PAGES.saturating_sub(allocated_pages) {
+        print("[loader] agent-memory untypeds exhausted\n");
+        return false;
     }
     // The minted-object floor: simulate the loop's huge/4 KiB cadence
     // (every span the huge guard admits counts once).
@@ -620,26 +630,13 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
             scratch = SCRATCH_HUGE;
             zero_bytes = GRANT_HUGE_BYTES as usize;
         } else {
-            let mut placed = false;
-            let mut src_idx = AGENT_MEM_NEXT_SRC.load(Ordering::Relaxed);
-            while src_idx < veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len() {
-                if crate::runtime::retype_frame_4k_from_into(
-                    veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[src_idx],
-                    frame_slot,
-                ) != u64::MAX
-                {
-                    placed = true;
-                    break;
-                }
-                src_idx += 1;
-            }
-            AGENT_MEM_NEXT_SRC.store(src_idx, Ordering::Relaxed);
-            if !placed {
+            if !grant_mint_4k(frame_slot) {
                 print("[loader] agent-memory untypeds exhausted\n");
                 cnode_revoke(store_slot);
                 return false;
             }
         }
+        ZEROED_REGION_ALLOCATED_PAGES.fetch_add(span as usize, Ordering::Relaxed);
         if frame_map(
             frame_slot,
             scratch,
@@ -740,21 +737,7 @@ fn provision_domain_grant(vspace_phys: u64, base: u64, size: u64) -> bool {
             zero_bytes = GRANT_HUGE_BYTES as usize;
             huge += 1;
         } else {
-            let mut placed = false;
-            let mut src_idx = AGENT_MEM_NEXT_SRC.load(Ordering::Relaxed);
-            while src_idx < veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len() {
-                if crate::runtime::retype_frame_4k_from_into(
-                    veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[src_idx],
-                    AGENT_MEM_GRANT_SLOT,
-                ) != u64::MAX
-                {
-                    placed = true;
-                    break;
-                }
-                src_idx += 1;
-            }
-            AGENT_MEM_NEXT_SRC.store(src_idx, Ordering::Relaxed);
-            if !placed {
+            if !grant_mint_4k(AGENT_MEM_GRANT_SLOT) {
                 print("[loader] agent-memory untypeds exhausted at grant page ");
                 tcg_print_u64(p);
                 print("\n");
@@ -1013,7 +996,7 @@ fn phdr_table_in_bounds(ehdr: &Elf64_Ehdr, elf_len: usize) -> bool {
 ///
 /// The phys-addressed VSpace remains the documented residual (no cap
 /// names it; only the TCB_DELETE last-binder reclaims it) and the
-/// `AGENT_MEM_NEXT_SRC` untyped watermark is spend-once by ruling —
+/// underlying agent-memory untyped watermarks are spend-once by ruling —
 /// identical bounds to the domain-spawn unwind. `LLM_BANDS_POPULATED`
 /// stays set after an unwind: a set bit over a freed band is the
 /// conservative direction (the next budget under-admits the shared
