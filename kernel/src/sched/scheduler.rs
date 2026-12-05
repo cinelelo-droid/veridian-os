@@ -1159,6 +1159,12 @@ fn cancel_switch_out_locked(entry: &mut ThreadEntry) {
 }
 
 pub fn complete_switch_out_record(record: SwitchCompletion) {
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        complete_switch_out_record_inner(record)
+    });
+}
+
+fn complete_switch_out_record_inner(record: SwitchCompletion) {
     let Some(source_cpu) = THREADS.get(record.identity.index).and_then(|slot| {
         slot.lock().as_ref().and_then(|entry| {
             (entry.tcb.generation == record.identity.generation
@@ -2600,6 +2606,7 @@ fn do_switch_inner(
             // A cancelled handoff may only be unwound while this CPU still
             // owns the TCB; it was never published as runnable.
             cancel_switch_out_locked(entry);
+            entry.tcb.state = ThreadState::Running;
             if entry.tcb.active_on_cpu.is_none() || old_idx == idle_idx {
                 entry.tcb.active_on_cpu = Some(cpu as u8);
                 // Re-picked without leaving the core: no save is pending.
@@ -3261,7 +3268,10 @@ fn block_current_inner(
                     );
                     // A deadline may expire between arm_ipc_timeout and this
                     // call; the timer event is already gone. Do not block.
-                    if is_ipc
+                    if unless.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+                        entry.tcb.state = ThreadState::Running;
+                        entry.tcb.deferred_wake = false;
+                    } else if is_ipc
                         && (entry.tcb.ipc_timed_out
                             || (entry.tcb.ipc_deadline != 0
                                 && q.local_ticks >= entry.tcb.ipc_deadline))
@@ -4031,6 +4041,11 @@ fn unblock_thread_inner_pred(
             | ThreadState::BlockedOnReceive
             | ThreadState::BlockedOnNotification
             | ThreadState::BlockedOnReclaim => {
+                if entry.tcb.active_on_cpu.is_some() {
+                    entry.tcb.deferred_wake = true;
+                    DEFERRED_WAKES.fetch_add(1, Ordering::Relaxed);
+                    break true;
+                }
                 entry.tcb.state = ThreadState::Ready;
                 entry.sched_ctx.check_replenish(q.local_ticks);
                 let identity = identity_of(entry, thread_idx);
@@ -6814,7 +6829,7 @@ fn reap_exited_thread(
                     crate::serial_println!(
                         "[A3] process exit: PASS pmm={} registries restored (vspace destroy {:?})",
                         pmm_after,
-                        destroy_report
+                        destroy_result
                     );
                     let stats = lifetime_stats();
                     crate::serial_println!(
@@ -6832,7 +6847,7 @@ fn reap_exited_thread(
                         pmm_after,
                         counts_before,
                         counts_after,
-                        destroy_report
+                        destroy_result
                     );
                 }
                 *A3_EXIT_BASELINE.lock() = None;

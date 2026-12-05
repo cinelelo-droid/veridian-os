@@ -92,6 +92,77 @@ mod tests {
             })
     }
 
+    #[test]
+    fn fenced_receiver_commits_only_for_its_saved_wait_target() {
+        use crate::lifetime::{SwitchOut, SwitchTarget};
+
+        let _guard = TEST_LOCK.lock().expect("test lock poisoned");
+        for target in [
+            SwitchTarget::Blocked(ThreadState::BlockedOnReceive),
+            SwitchTarget::Blocked(ThreadState::BlockedOnSend),
+            SwitchTarget::Ready,
+        ] {
+            let (mut space, _root, receiver) = fresh_space();
+            let generation = install_peer(&mut space, 4, receiver, ThreadState::SwitchingOut);
+            {
+                let mut slot = THREADS[4].lock();
+                let tcb = &mut slot.as_mut().unwrap().tcb;
+                tcb.active_on_cpu = Some(0);
+                tcb.switch_out = Some(SwitchOut {
+                    target, wake_pending: false, epoch: 1, source_cpu: 0,
+                });
+            }
+            let is_receiver = target == SwitchTarget::Blocked(ThreadState::BlockedOnReceive);
+            let result = space.ipc_deposit_and_commit(
+                4, generation, ThreadState::BlockedOnReceive, None,
+                |_| {
+                    assert!(is_receiver, "wrong target reached the deposit plan");
+                    Ok(([None, None, None], 0))
+                },
+                |tcb, cap_slots, cap_count| {
+                    assert_eq!(tcb.state, ThreadState::SwitchingOut);
+                    tcb.pending_ipc = Some(PendingIpc {
+                        sender_idx: 0, is_call: false, sender_tid: 12, sender_gen: 1,
+                        message: MessageRegisters::one_word(0, 0x7c), cap_slots, cap_count,
+                    });
+                },
+            );
+            assert_eq!(result.is_ok(), is_receiver);
+            assert_eq!(pending_of(4).is_some(), is_receiver);
+            assert_eq!(THREADS[4].lock().as_ref().unwrap().tcb.state, ThreadState::SwitchingOut);
+        }
+    }
+
+    #[test]
+    fn queued_call_advances_its_fenced_target_without_releasing_the_context() {
+        use crate::lifetime::{SwitchOut, SwitchTarget};
+
+        let _guard = TEST_LOCK.lock().expect("test lock poisoned");
+        let (mut space, _root, receiver) = fresh_space();
+        let generation = install_peer(&mut space, 4, receiver, ThreadState::SwitchingOut);
+        {
+            let mut slot = THREADS[4].lock();
+            let tcb = &mut slot.as_mut().unwrap().tcb;
+            tcb.active_on_cpu = Some(0);
+            tcb.switch_out = Some(SwitchOut {
+                target: SwitchTarget::Blocked(ThreadState::BlockedOnSend),
+                wake_pending: false, epoch: 7, source_cpu: 0,
+            });
+        }
+        space.ipc_deposit_and_commit(
+            4, generation, ThreadState::BlockedOnSend, None,
+            |_| Ok(([None, None, None], 0)),
+            |tcb, _, _| assert!(tcb.set_ipc_wait_state(ThreadState::BlockedOnReceive)),
+        ).expect("queued call pairs under the same atomic commit");
+        let slot = THREADS[4].lock();
+        let tcb = &slot.as_ref().unwrap().tcb;
+        assert_eq!(tcb.state, ThreadState::SwitchingOut);
+        assert_eq!(tcb.active_on_cpu, Some(0));
+        assert_eq!(tcb.switch_out.unwrap().epoch, 7);
+        assert!(tcb.is_logically_waiting_in(ThreadState::BlockedOnReceive));
+        assert!(!tcb.is_logically_waiting_in(ThreadState::BlockedOnSend));
+    }
+
     /// NF-C1-1 core: a peer that expired in the commit window refuses the
     /// whole transaction — zero caps installed, no pending_ipc, no reply
     /// link. Under the old deposit-then-commit order the caps would have

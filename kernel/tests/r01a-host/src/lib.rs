@@ -1774,6 +1774,8 @@ pub mod sched {
             pub ipc_message: MessageRegisters,
             pub ipc_badge: u64,
             pub state: ThreadState,
+            pub active_on_cpu: Option<u8>,
+            pub switch_out: Option<crate::lifetime::SwitchOut>,
             pub vspace_root: crate::mm::address::PhysAddr,
             /// F-MEM-REV-1-1 mirror: the vspace incarnation the stored
             /// root was bound against.
@@ -1826,6 +1828,19 @@ pub mod sched {
         }
 
         impl TestTcb {
+            pub fn set_ipc_wait_state(&mut self, next: ThreadState) -> bool {
+                crate::lifetime::set_ipc_wait_state(&mut self.state, &mut self.switch_out, next)
+            }
+
+            pub fn is_logically_waiting_in(&self, expected: ThreadState) -> bool {
+                crate::lifetime::is_logically_waiting_in(
+                    self.state,
+                    self.active_on_cpu,
+                    self.switch_out,
+                    expected,
+                )
+            }
+
             pub fn new() -> Self {
                 Self {
                     prev_blocked: None,
@@ -1833,6 +1848,8 @@ pub mod sched {
                     ipc_message: MessageRegisters::empty(),
                     ipc_badge: 0,
                     state: ThreadState::Ready,
+                    active_on_cpu: None,
+                    switch_out: None,
                     vspace_root: crate::mm::address::PhysAddr::ZERO,
                     vspace_generation: 0,
                     cspace_root: None,

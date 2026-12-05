@@ -110,7 +110,7 @@ impl Notification {
         let entry = guard.as_ref()?;
         let t = &entry.tcb;
         if t.generation != bound_gen
-            || t.state != ThreadState::BlockedOnReceive
+            || !t.is_logically_waiting_in(ThreadState::BlockedOnReceive)
             || t.dying
             || t.reply_thread.is_some()
             || t.ipc_timed_out

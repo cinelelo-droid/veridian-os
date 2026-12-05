@@ -530,7 +530,7 @@ mod r_rev_corr_ipc_pairing {
         let tear = pos(body, "tcb.reply_thread = None;");
         let lost = pos(body, "tcb.ipc_reply_lost = true;");
         let collect = pos(body, "woken = Some((displaced_idx, tcb.generation));");
-        let blocked = pos(body, "tcb.state == ThreadState::BlockedOnReceive");
+        let blocked = pos(body, "tcb.is_logically_waiting_in(ThreadState::BlockedOnReceive)");
         for (name, p) in [
             ("identity+gen check", ident),
             ("tear", tear),
@@ -562,10 +562,11 @@ mod r_rev_corr_ipc_pairing {
         );
         let inner_at = pos(&s, "fn unblock_thread_inner_pred(");
         let inner = fn_body_at(&s, inner_at);
-        let recheck = pos(inner, "if let Some(expected_gen) = expected_generation {");
-        let mismatch_break = pos(inner, "entry.tcb.generation != expected_gen");
+        let hold = pos(inner, "let mut thread = THREADS[thread_idx].lock()");
+        assert_ne!(hold, usize::MAX, "wake mutation hold missing");
+        let guarded: String = inner[hold..].chars().filter(|c| !c.is_whitespace()).collect();
         assert!(
-            recheck != usize::MAX && mismatch_break != usize::MAX && recheck < mismatch_break,
+            guarded.contains("expected_generation.is_some_and(|generation|generation!=entry.tcb.generation)"),
             "the deferred wake does not re-verify generation inside the hold"
         );
         // All 9 resolve call sites are post-hold positions; the stash
@@ -666,7 +667,7 @@ mod r_rev_corr_ipc_pairing {
             }
         }
         assert_eq!(installs, 7, "stamped-install census drifted");
-        assert_eq!(restores, 21, "take/restore census drifted");
+        assert_eq!(restores, 22, "take/restore census drifted");
         // reply_owed_gen is confined to the four machinery files --
         // no unstamped debt read anywhere else.
         let files = git(&["grep", "-l", "reply_owed_gen", "--", "kernel/src/"]);
@@ -712,7 +713,7 @@ mod r_rev_corr_ipc_pairing {
         assert_ne!(take, usize::MAX, "reply leg lost its take");
         assert_eq!(
             a.matches("reply_owed = Some(reply_idx)").count(),
-            21,
+            22,
             "reply-leg restore census drifted"
         );
         // The chained install stamps the chained client's generation

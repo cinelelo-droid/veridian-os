@@ -264,9 +264,7 @@ pub unsafe extern "C" fn syscall_entry() {
         "mov rsp, gs:[88]",      // rsp = target's SyscallFrame pointer
 
         // Complete the outgoing TCB only after switching to the incoming stack.
-        "sub rsp, 8",
         "call {complete_fastpath_switch}",
-        "add rsp, 8",
 
         // Restore target's callee-saved registers from its SyscallFrame
         "mov rbp, [rsp + 40]",

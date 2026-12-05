@@ -14532,7 +14532,7 @@ impl CapabilitySpace {
         };
         let tcb = &mut entry.tcb;
         if tcb.generation != peer_generation
-            || tcb.state != expected_state
+            || !tcb.is_logically_waiting_in(expected_state)
             || tcb.ipc_timed_out
         {
             return Err(DepositCommitError::PeerGone(

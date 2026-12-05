@@ -702,6 +702,19 @@ impl Tcb {
         TcbIdentity::new(index, self.generation)
     }
 
+    pub fn is_logically_waiting_in(&self, expected: ThreadState) -> bool {
+        super::lifetime::is_logically_waiting_in(
+            self.state,
+            self.active_on_cpu,
+            self.switch_out,
+            expected,
+        )
+    }
+
+    pub fn set_ipc_wait_state(&mut self, next: ThreadState) -> bool {
+        super::lifetime::set_ipc_wait_state(&mut self.state, &mut self.switch_out, next)
+    }
+
     /// Set a reply target together with the generation observed at that
     /// instant. Callers must hold this TCB's lock.
     pub fn set_reply_target(&mut self, idx: usize, generation: u64) {

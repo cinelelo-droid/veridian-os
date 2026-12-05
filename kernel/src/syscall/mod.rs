@@ -167,7 +167,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
             if tcb.generation != pending.sender_gen {
                 return false;
             }
-            let bound_here = tcb.state == ThreadState::BlockedOnReceive
+            let bound_here = tcb.is_logically_waiting_in(ThreadState::BlockedOnReceive)
                 && tcb.reply_thread == Some(receiver_idx);
             let unqueued = tcb.prev_blocked.is_none()
                 && tcb.next_blocked.is_none()
@@ -175,7 +175,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
             if !bound_here && !unqueued {
                 return false;
             }
-            tcb.state = ThreadState::BlockedOnReceive;
+            tcb.set_ipc_wait_state(ThreadState::BlockedOnReceive);
             // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
             tcb.reply_thread = Some(receiver_idx);
             true
@@ -285,7 +285,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 if tcb.pending_ipc.is_none() {
                     tcb.ipc_reply_lost = true;
                 }
-                if tcb.state == ThreadState::BlockedOnReceive {
+                if tcb.is_logically_waiting_in(ThreadState::BlockedOnReceive) {
                     woken = Some((displaced_idx, tcb.generation));
                 }
             }
@@ -451,7 +451,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
         // client is still waiting for this server; `generation` is
         // captured now and re-checked before the frame is touched.
         let (tx_gen, tx_ok) = match scheduler::with_tcb_mut(tx_idx, |tcb| {
-            if tcb.state == ThreadState::BlockedOnReceive
+            if tcb.is_logically_waiting_in(ThreadState::BlockedOnReceive)
                 && tcb.reply_thread == Some(server_idx)
             {
                 Some(tcb.generation)
@@ -510,7 +510,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
         // exist.
         let (tx_frame_addr, tx_is_call) = scheduler::with_tcb_mut(tx_idx, |tcb| {
             if tcb.generation == tx_gen
-                && tcb.state == ThreadState::BlockedOnReceive
+                && tcb.is_logically_waiting_in(ThreadState::BlockedOnReceive)
                 && tcb.syscall_frame != 0
             {
                 // a-ipc-corr (F-IPC-1-11): only a CALL-framed
@@ -930,12 +930,13 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
 
                     // T4c.1: revalidate the popped receiver before any deposit or
                     // state write. If the slot was reused, do not touch the new TCB.
-                    let revalidated =
-                        scheduler::with_tcb_mut(receiver.idx, |tcb| (tcb.generation, tcb.state));
-                    if !matches!(
-                        revalidated,
-                        Some((g, ThreadState::BlockedOnReceive)) if g == receiver.generation
-                    ) {
+                    let revalidated = scheduler::with_tcb_mut(receiver.idx, |tcb| {
+                        (
+                            tcb.generation,
+                            tcb.is_logically_waiting_in(ThreadState::BlockedOnReceive),
+                        )
+                    });
+                    if !matches!(revalidated, Some((g, true)) if g == receiver.generation) {
                         crate::serial_println!(
                             "[SYSCALL] SYS_SEND: receiver slot {} reused before delivery",
                             receiver.idx
@@ -1201,7 +1202,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     // state write.
                     let revalidated = scheduler::with_tcb_mut(sender_idx, |tcb| {
                         tcb.generation == sender.generation
-                            && tcb.state == ThreadState::BlockedOnSend
+                            && tcb.is_logically_waiting_in(ThreadState::BlockedOnSend)
                     })
                     .unwrap_or(false);
                     if !revalidated {
@@ -1251,7 +1252,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                     && unsafe { &*(f_addr as *const SyscallFrame) }.rax == SYS_CALL;
                                 if is_syscall {
                                     tcb.reply_thread = Some(receiver_idx);
-                                    tcb.state = ThreadState::BlockedOnReceive;
+                                    tcb.set_ipc_wait_state(ThreadState::BlockedOnReceive);
                                 }
                                 is_syscall
                             },
@@ -1703,12 +1704,13 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
 
                     // T4c.1: revalidate the popped receiver before any
                     // deposit or state write — verbatim from SYS_SEND.
-                    let revalidated =
-                        scheduler::with_tcb_mut(receiver.idx, |tcb| (tcb.generation, tcb.state));
-                    if !matches!(
-                        revalidated,
-                        Some((g, ThreadState::BlockedOnReceive)) if g == receiver.generation
-                    ) {
+                    let revalidated = scheduler::with_tcb_mut(receiver.idx, |tcb| {
+                        (
+                            tcb.generation,
+                            tcb.is_logically_waiting_in(ThreadState::BlockedOnReceive),
+                        )
+                    });
+                    if !matches!(revalidated, Some((g, true)) if g == receiver.generation) {
                         crate::serial_println!(
                             "[SYSCALL] SYS_NBSEND: receiver slot {} reused before delivery",
                             receiver.idx
@@ -1873,7 +1875,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     // deposit or state write — verbatim from SYS_RECV.
                     let revalidated = scheduler::with_tcb_mut(sender_idx, |tcb| {
                         tcb.generation == sender.generation
-                            && tcb.state == ThreadState::BlockedOnSend
+                            && tcb.is_logically_waiting_in(ThreadState::BlockedOnSend)
                     })
                     .unwrap_or(false);
                     if !revalidated {
@@ -1918,7 +1920,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                     && unsafe { &*(f_addr as *const SyscallFrame) }.rax == SYS_CALL;
                                 if is_syscall {
                                     tcb.reply_thread = Some(receiver_idx);
-                                    tcb.state = ThreadState::BlockedOnReceive;
+                                    tcb.set_ipc_wait_state(ThreadState::BlockedOnReceive);
                                 }
                                 is_syscall
                             },
@@ -5313,10 +5315,14 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 // T4c.2: revalidate the popped receiver before setting reply_thread
                 // or accessing its saved SyscallFrame.
                 let tcb_snapshot = scheduler::with_tcb_mut(rx_idx, |tcb| {
-                    (tcb.is_migrating, tcb.generation, tcb.state)
+                    (
+                        tcb.is_migrating,
+                        tcb.generation,
+                        tcb.is_logically_waiting_in(ThreadState::BlockedOnReceive),
+                    )
                 });
                 let revalidated = match tcb_snapshot {
-                    Some((_, g, ThreadState::BlockedOnReceive)) if g == rx_gen => true,
+                    Some((_, g, true)) if g == rx_gen => true,
                     _ => false,
                 };
                 if !revalidated {
@@ -5656,7 +5662,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                 scheduler::with_tcb_mut(sender_idx, |tcb| {
                                     tcb.ipc_message = msg.clone();
                                     tcb.ipc_badge = endpoint_cap.badge;
-                                    tcb.state = ThreadState::BlockedOnSend;
+                                    tcb.set_ipc_wait_state(ThreadState::BlockedOnSend);
                                 });
                                 if crate::cap::space::with_endpoint_mut(&endpoint_cap,
                                     |ep| ep.push_send(sender_idx),
@@ -5720,7 +5726,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                 scheduler::with_tcb_mut(sender_idx, |tcb| {
                                     tcb.ipc_message = msg.clone();
                                     tcb.ipc_badge = endpoint_cap.badge;
-                                    tcb.state = ThreadState::BlockedOnSend;
+                                    tcb.set_ipc_wait_state(ThreadState::BlockedOnSend);
                                 });
                                 if crate::cap::space::with_endpoint_mut(&endpoint_cap,
                                     |ep| ep.push_send(sender_idx),
@@ -5770,7 +5776,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                         scheduler::with_tcb_mut(sender_idx, |tcb| {
                             tcb.ipc_message = msg.clone();
                             tcb.ipc_badge = endpoint_cap.badge;
-                            tcb.state = ThreadState::BlockedOnSend;
+                            tcb.set_ipc_wait_state(ThreadState::BlockedOnSend);
                         });
                         if crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
                             ep.push_send(sender_idx);
@@ -5812,7 +5818,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     scheduler::with_tcb_mut(sender_idx, |tcb| {
                         tcb.ipc_message = msg.clone();
                         tcb.ipc_badge = endpoint_cap.badge;
-                        tcb.state = ThreadState::BlockedOnSend;
+                        tcb.set_ipc_wait_state(ThreadState::BlockedOnSend);
                     });
                     if crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
                         ep.push_send(sender_idx);
@@ -5956,7 +5962,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     let next_client = next_client.filter(|peer| {
                         scheduler::with_tcb_mut(peer.idx, |tcb| {
                             tcb.generation == peer.generation
-                                && tcb.state == ThreadState::BlockedOnSend
+                                && tcb.is_logically_waiting_in(ThreadState::BlockedOnSend)
                         })
                         .unwrap_or(false)
                     });
@@ -6060,7 +6066,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                         false
                                     };
                                     if is_syscall {
-                                        tcb.state = ThreadState::BlockedOnReceive;
+                                        tcb.set_ipc_wait_state(ThreadState::BlockedOnReceive);
                                         // PLAN-PHASE10 10.1: pair the
                                         // caller-side reply link (T4c.3).
                                         tcb.reply_thread = Some(server_idx);
@@ -6167,7 +6173,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                             let word = space.consume_bound_notification_word(server_idx);
                             if word.is_none() {
                                 scheduler::with_tcb_mut(server_idx, |tcb| {
-                                    tcb.state = ThreadState::BlockedOnReceive;
+                                    tcb.set_ipc_wait_state(ThreadState::BlockedOnReceive);
                                 });
                                 if space.cap_usable(&endpoint_cap) {
                                     if let Some(ep) =
@@ -6373,7 +6379,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                             }
                         };
                         let sender_gen = match scheduler::with_tcb_mut(sender_idx, |tcb| {
-                            (tcb.state == ThreadState::BlockedOnSend).then_some(tcb.generation)
+                            (tcb.is_logically_waiting_in(ThreadState::BlockedOnSend)).then_some(tcb.generation)
                         })
                         .flatten()
                         {
@@ -6412,7 +6418,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                                             && unsafe { &*(f_addr as *const SyscallFrame) }.rax
                                                 == SYS_CALL;
                                         if is_syscall {
-                                            tcb.state = ThreadState::BlockedOnReceive;
+                                            tcb.set_ipc_wait_state(ThreadState::BlockedOnReceive);
                                             // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
                                             tcb.reply_thread = Some(server_idx);
                                         }
