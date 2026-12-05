@@ -107,6 +107,20 @@ def drain_host_input_to_com1(sendall, pop_byte, *, ignore_eof: bool = False):
     return "ok", bytes(burst)
 
 
+def interactive_com1_recv_outcome(*, chunk: bytes | None, timed_out: bool) -> str:
+    """Classify one blocking COM1 ``recv`` in ``run_interactive``.
+
+    * ``timed_out`` (``socket.timeout``) → ``"wait"`` — keep the session.
+    * zero-length ``chunk`` → ``"closed"`` — peer closed COM1, detach now.
+    * non-empty ``chunk`` → ``"forward"`` — guest TX to log/stdout/relay.
+    """
+    if timed_out:
+        return "wait"
+    if chunk == b"":
+        return "closed"
+    return "forward"
+
+
 def to_win_path(path, cygpath):
     """Native QEMU needs a Windows path; MSYS tools speak /c/... ."""
     if cygpath and not re.match(r"^[A-Za-z]:[\\/]", path):
@@ -248,15 +262,23 @@ def run_interactive(args, conn, proc, qlog, funcs, note):
                     funcs.flush()
                 funcs_note(f"stdin burst ({len(burst)}B): {burst!r}")
 
+            timed_out = False
+            chunk = b""
             try:
                 chunk = conn.recv(65536)
             except socket.timeout:
-                continue
+                timed_out = True
             except OSError as exc:
                 funcs_note(f"recv error: {exc!r}")
                 return 1
-            if not chunk:
+            recv_action = interactive_com1_recv_outcome(
+                chunk=chunk, timed_out=timed_out
+            )
+            if recv_action == "wait":
                 continue
+            if recv_action == "closed":
+                funcs_note("COM1 socket closed -- detaching")
+                return 0
             log.write(chunk)
             log.flush()
             relay.ingest(chunk)

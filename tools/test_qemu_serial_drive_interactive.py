@@ -15,6 +15,7 @@ drive = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(drive)
 
 drain_host_input_to_com1 = drive.drain_host_input_to_com1
+interactive_com1_recv_outcome = drive.interactive_com1_recv_outcome
 DETACH_BYTE = drive.DETACH_BYTE
 
 
@@ -25,6 +26,24 @@ def pop_from_deque(pending: deque):
         return pending.popleft()
 
     return pop_byte
+
+
+class InteractiveCom1RecvOutcomeTest(unittest.TestCase):
+    def test_timeout_waits(self):
+        self.assertEqual(
+            interactive_com1_recv_outcome(chunk=b"", timed_out=True), "wait"
+        )
+
+    def test_empty_recv_means_closed(self):
+        self.assertEqual(
+            interactive_com1_recv_outcome(chunk=b"", timed_out=False), "closed"
+        )
+
+    def test_non_empty_forwards(self):
+        self.assertEqual(
+            interactive_com1_recv_outcome(chunk=b"veridian> ", timed_out=False),
+            "forward",
+        )
 
 
 class InteractiveForwardTest(unittest.TestCase):
