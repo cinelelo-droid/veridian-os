@@ -1,0 +1,6 @@
+﻿probe= qemu-system-x86_64 -cpu help
+accel_profile= tcg (Lane scripts use -cpu qemu64,+svm,+npt without +nrip-save)
+qemu64_svm_npt_includes_nrip_save= false
+nrip-save listed as optional QEMU CPU feature in help= True
+help_context_line= npt nrip-save null-sel-clr-base nx osvw overflow-recov pae pat
+kernel_guest_nrip_save_advertised_on_tcg_profile= false

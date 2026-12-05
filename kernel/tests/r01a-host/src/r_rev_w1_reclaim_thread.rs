@@ -76,6 +76,12 @@ mod tests {
         &rest[..end]
     }
 
+    fn pos(haystack: &str, needle: &str) -> usize {
+        haystack
+            .find(needle)
+            .unwrap_or_else(|| panic!("missing {needle}"))
+    }
+
     /// Expected-red (F-W1-RECLAIM_THREAD-1): every decisions file that
     /// carries a `Surface touched`/`Referenced rows` section must be
     /// admitted BY NAME in `r_evid_rev1.rs`'s notes_pinned bound. The
@@ -208,6 +214,24 @@ mod tests {
             .find("sched::scheduler::start();")
             .expect("scheduler start gone");
         assert!(spawn < start, "spawn must precede scheduler start");
+        // F-L4-RECLAIM-2: orphan-only progress is the door's bounded tail,
+        // not a widened reclaim-thread wake.
+        let door = fn_body(&src, "pub(crate) fn drain_pending_reclaim_via_thread()");
+        let hand = pos(door, "hand_claims_to_thread(claimed)");
+        let orphan_tail = pos(door, "bounded_orphan_sweep_tail()");
+        assert!(
+            hand < orphan_tail,
+            "door services orphan tail after hand, bare"
+        );
+        let hand_fn = flat(fn_body(&src, "fn hand_claims_to_thread("));
+        assert!(
+            hand_fn.contains("ifhanded>0{signal_reclaim_thread();}"),
+            "signal_reclaim_thread gated on handed > 0 only"
+        );
+        assert!(
+            !hand_fn.contains("ORPHAN_STATE.load(Ordering::Acquire)&1)!=0{signal_reclaim_thread()"),
+            "must not wake reclaim thread for orphan-only work"
+        );
     }
 
     /// Lane bookkeeping: MODS/ROWS membership, END decl, ledger row,

@@ -84,6 +84,16 @@ mod tests {
             .unwrap_or_else(|| panic!("missing {needle}"))
     }
 
+    fn fn_body<'a>(src: &'a str, decl: &str) -> &'a str {
+        let start = src.find(decl).unwrap_or_else(|| panic!("{decl:?} missing"));
+        let rest = &src[start..];
+        let end = rest[1..]
+            .find("\nfn ")
+            .map(|i| i + 1)
+            .unwrap_or(rest.len());
+        &rest[..end]
+    }
+
     /// THE door pin (host-model): with the thread spawned, the door's
     /// drain step enqueues the claim and signals — it does NOT run the
     /// body (the domain stays live); the reclaim thread's round then
@@ -387,21 +397,39 @@ mod tests {
         let src = read_anchor(SPACE_RS);
         let flat_src = flat(&src);
 
-        // The door step: spawn-check → claim pass → hand-off. No body,
+        // The door step: spawn-check → claim pass → hand-off → orphan
+        // tail when ORPHAN_STATE pending (bare, post-hand). No DMA body,
         // no complete, no queue pop inside it.
-        let door_at = pos(&src, "pub(crate) fn drain_pending_reclaim_via_thread()");
-        let door = &src[door_at..(door_at + 700).min(src.len())];
+        let door = fn_body(&src, "pub(crate) fn drain_pending_reclaim_via_thread()");
         let spawn_check = pos(door, "reclaim_thread_spawned()");
         let claim = pos(door, "claim_reclaim_batch()");
         let hand = pos(door, "hand_claims_to_thread(claimed)");
+        let orphan_tail = pos(door, "bounded_orphan_sweep_tail()");
         assert!(
-            spawn_check < claim && claim < hand,
-            "door order: spawned? → claim → hand"
+            spawn_check < claim && claim < hand && hand < orphan_tail,
+            "door order: spawned? → claim → hand → orphan tail"
+        );
+        let after_hand = &door[hand..orphan_tail];
+        assert!(
+            after_hand.contains("ORPHAN_STATE.load(Ordering::Acquire) & 1"),
+            "orphan tail is gated on ORPHAN_STATE pending after the hand returns"
         );
         assert!(
             !door.contains("kernel_quiesce_dma_domain_unlocked")
                 && !door.contains("complete_drain_entry"),
-            "the door never runs a body or a revalidation"
+            "the door never runs a DMA body or a revalidation"
+        );
+
+        // F-L4-RECLAIM-2: orphan-only work must NOT widen the wake -- the
+        // sweep is serviced on the door instead. Only handed claims signal.
+        let hand_fn = flat(fn_body(&src, "fn hand_claims_to_thread("));
+        assert!(
+            hand_fn.contains("ifhanded>0{signal_reclaim_thread();}"),
+            "signal_reclaim_thread must stay gated on handed > 0 only"
+        );
+        assert!(
+            !hand_fn.contains("ORPHAN_STATE.load(Ordering::Acquire)&1)!=0{signal_reclaim_thread()"),
+            "F-L4-RECLAIM-2: must not signal on orphan-pending alone"
         );
 
         // The claim pass: batch-pop, claim_drain_entry, in-hold
@@ -427,11 +455,13 @@ mod tests {
         let verdict = pos(round, "match snapshot.hardware_quiesce");
         let quiesce = pos(round, "kernel_quiesce_dma_domain_unlocked");
         let complete = pos(round, "complete_drain_entry");
-        let sweep = pos(round, "orphan_sweep(ORPHAN_SWEEP_BUDGET)");
+        let sweep = pos(round, "bounded_orphan_sweep_tail()");
         assert!(
             pop < verdict && verdict < quiesce && quiesce < complete && complete < sweep,
             "thread order: pop → verdict/fallback → complete → tail"
         );
+        let tail_fn = fn_body(&src, "fn bounded_orphan_sweep_tail()");
+        pos(tail_fn, "orphan_sweep(ORPHAN_SWEEP_BUDGET)");
 
         // The thread: parks on BlockedOnReclaim via the unless-gate and
         // drops the inherited IF=0 itself.
