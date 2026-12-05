@@ -110,6 +110,14 @@ static PENDING_STALE_SWEEPS: [AtomicU64; STALE_SWEEP_SLOTS] = {
 };
 static PENDING_STALE_CURSOR: AtomicU64 = AtomicU64::new(0);
 static PENDING_STALE_COUNT: AtomicU64 = AtomicU64::new(0);
+/// Ninth deferred root when the eight ring slots are armed with distinct
+/// vspaces. Same `pml4 | 1` encoding as the ring; drained outside
+/// `PAGE_TABLE_EDIT_LOCK` like the ring slots.
+static PENDING_STALE_OVERFLOW: AtomicU64 = AtomicU64::new(0);
+/// Sticky when ring and overflow are both full with distinct roots and a
+/// further shootdown arrives -- the lost root is recovered by sweeping every
+/// inactive thread from `drain_stale_sweeps`, never from the arm site.
+static PENDING_STALE_SATURATED: AtomicU64 = AtomicU64::new(0);
 
 /// Current online scheduler-CPU bitmask (bit i = fixed index i is online).
 /// This is also the migration-target gate: a CPU whose bit is clear has no
@@ -474,10 +482,14 @@ pub fn stale_sweep_pending_for(root: PhysAddr) -> bool {
     // after the store must observe the mark regardless of what the
     // count read.
     let root_u64 = root.as_u64();
-    PENDING_STALE_SWEEPS.iter().any(|slot| {
+    if PENDING_STALE_SWEEPS.iter().any(|slot| {
         let armed = slot.load(Ordering::Acquire);
         armed & 1 != 0 && armed & !0xFFF == root_u64
-    })
+    }) {
+        return true;
+    }
+    let overflow = PENDING_STALE_OVERFLOW.load(Ordering::Acquire);
+    overflow & 1 != 0 && overflow & !0xFFF == root_u64
 }
 
 /// F-TLB-7: record a completed vspace shootdown's stale-mark target. The
@@ -489,8 +501,13 @@ fn arm_stale_sweep(pml4: PhysAddr) {
     // store -- the arm is only complete once the armed slot is visible,
     // so a concurrent consult can never read a committed-but-invisible
     // mark. A wrapped cursor probes for a clear slot instead of
-    // overwriting a still-armed one; a full ring is loud (the
-    // displaced sweep is dropped, never silently).
+    // overwriting a still-armed one. A duplicate arm for a root that is
+    // already pending (ring or overflow) coalesces. When every ring slot
+    // holds a distinct armed root, the ninth root is recorded in
+    // `PENDING_STALE_OVERFLOW` for `drain_stale_sweeps` -- never swept here.
+    if stale_sweep_pending_for(pml4) {
+        return;
+    }
     PENDING_STALE_COUNT.fetch_add(1, Ordering::AcqRel);
     let start = (PENDING_STALE_CURSOR.fetch_add(1, Ordering::AcqRel) as usize) % STALE_SWEEP_SLOTS;
     let mut slot = start;
@@ -501,11 +518,25 @@ fn arm_stale_sweep(pml4: PhysAddr) {
         }
         slot = (slot + 1) % STALE_SWEEP_SLOTS;
     }
-    PENDING_STALE_COUNT.fetch_sub(1, Ordering::AcqRel);
-    crate::serial_println!(
-        "[TLB] stale-sweep ring full: dropping armed sweep for {}",
-        pml4
-    );
+    if PENDING_STALE_OVERFLOW
+        .compare_exchange(
+            0,
+            pml4.as_u64() | 1,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        )
+        .is_ok()
+    {
+        return;
+    }
+    let overflow_armed = PENDING_STALE_OVERFLOW.load(Ordering::Acquire);
+    if overflow_armed & 1 != 0 && overflow_armed & !0xFFF == pml4.as_u64() {
+        PENDING_STALE_COUNT.fetch_sub(1, Ordering::AcqRel);
+        return;
+    }
+    // Distinct root already occupies overflow -- record saturation so drain
+    // can conservative-sweep every inactive thread instead of dropping it.
+    PENDING_STALE_SATURATED.store(1, Ordering::Release);
 }
 
 /// F-TLB-7: run any armed stale-mark sweeps. Called from the vspace publish
@@ -516,7 +547,9 @@ fn arm_stale_sweep(pml4: PhysAddr) {
 /// armed slot, and a dispatch that observes the cleared slot with Acquire
 /// also observes the marks the winner wrote before its Release store.
 fn drain_stale_sweeps() {
-    if PENDING_STALE_COUNT.load(Ordering::Acquire) == 0 {
+    if PENDING_STALE_COUNT.load(Ordering::Acquire) == 0
+        && PENDING_STALE_SATURATED.load(Ordering::Acquire) == 0
+    {
         return;
     }
     for slot in &PENDING_STALE_SWEEPS {
@@ -532,6 +565,42 @@ fn drain_stale_sweeps() {
             PENDING_STALE_COUNT.fetch_sub(1, Ordering::AcqRel);
         }
     }
+    let overflow = PENDING_STALE_OVERFLOW.load(Ordering::Acquire);
+    if overflow & 1 != 0 {
+        mark_inactive_threads_stale(PhysAddr::new(overflow & !0xFFF));
+        if PENDING_STALE_OVERFLOW
+            .compare_exchange(overflow, 0, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+        {
+            PENDING_STALE_COUNT.fetch_sub(1, Ordering::AcqRel);
+        }
+    }
+    if PENDING_STALE_SATURATED.swap(0, Ordering::AcqRel) != 0 {
+        mark_all_inactive_threads_stale();
+        PENDING_STALE_OVERFLOW.store(0, Ordering::Release);
+        let armed = pending_stale_armed_slots();
+        PENDING_STALE_COUNT.store(armed, Ordering::Release);
+    }
+}
+
+fn mark_all_inactive_threads_stale() {
+    for idx in 0..crate::sched::scheduler::MAX_THREADS {
+        let mut thread = crate::sched::scheduler::THREADS[idx].lock();
+        if let Some(ref mut entry) = *thread {
+            if entry.tcb.state != ThreadState::Running {
+                entry.tcb.tlb_stale.store(true, Ordering::Release);
+            }
+        }
+    }
+}
+
+fn pending_stale_armed_slots() -> u64 {
+    let ring = PENDING_STALE_SWEEPS
+        .iter()
+        .filter(|slot| slot.load(Ordering::Acquire) & 1 != 0)
+        .count() as u64;
+    let overflow = PENDING_STALE_OVERFLOW.load(Ordering::Acquire);
+    ring + if overflow & 1 != 0 { 1 } else { 0 }
 }
 
 /// Send a TLB shootdown IPI to an already-resolved xAPIC destination.

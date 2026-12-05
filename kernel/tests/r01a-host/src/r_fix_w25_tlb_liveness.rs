@@ -437,6 +437,86 @@ mod tests {
         );
     }
 
+    /// s05-l6 (boot reliability): a duplicate arm while the same root is
+    /// already pending must not publish a second ring slot (no extra
+    /// `PENDING_STALE_COUNT.fetch_add` on the coalesce path).
+    #[test]
+    fn s05_l6_stale_sweep_coalesces_duplicate_pending_root() {
+        let tlb = read_anchor(TLB_RS);
+        let body = window_text(&tlb, "fn arm_stale_sweep", "fn drain_stale_sweeps");
+        let coalesce = body
+            .find("stale_sweep_pending_for(pml4)")
+            .expect("pending-root coalesce consult");
+        let early = body
+            .find("return;")
+            .expect("coalesce early return");
+        let count_add = body
+            .find("PENDING_STALE_COUNT.fetch_add")
+            .expect("count publish");
+        assert!(
+            coalesce < early && early < count_add,
+            "coalesce must return before the count publish"
+        );
+        assert!(
+            !body.contains("mark_inactive_threads_stale("),
+            "arm must not sweep THREADS under PAGE_TABLE_EDIT_LOCK"
+        );
+    }
+
+    /// s05-l6 (boot reliability): when every ring slot is armed with distinct
+    /// roots the newcomer is remembered in `PENDING_STALE_OVERFLOW` for the
+    /// drain path, not swept or dropped from the arm site.
+    #[test]
+    fn s05_l6_stale_sweep_ring_full_applies_overflow() {
+        let tlb = read_anchor(TLB_RS);
+        let body = window_text(&tlb, "fn arm_stale_sweep", "fn drain_stale_sweeps");
+        assert!(
+            !body.contains("stale-sweep ring full"),
+            "armed sweeps must not be dropped on a full ring"
+        );
+        assert!(
+            !body.contains("mark_inactive_threads_stale("),
+            "arm must not sweep THREADS under PAGE_TABLE_EDIT_LOCK"
+        );
+        assert!(
+            body.contains("PENDING_STALE_OVERFLOW"),
+            "full ring must record the root in the overflow slot"
+        );
+        let drain = window_text(&tlb, "fn drain_stale_sweeps", "/// Send a TLB shootdown");
+        assert!(
+            drain.contains("PENDING_STALE_OVERFLOW")
+                && drain.contains("mark_inactive_threads_stale("),
+            "drain must sweep overflow outside the PTE edit hold"
+        );
+    }
+
+    /// s05-l6 (boot reliability): when overflow already holds a different
+    /// armed root, the arm site records `PENDING_STALE_SATURATED` instead of
+    /// undoing the count and dropping the shootdown.
+    #[test]
+    fn s05_l6_stale_sweep_overflow_collision_sets_saturated() {
+        let tlb = read_anchor(TLB_RS);
+        let body = window_text(&tlb, "fn arm_stale_sweep", "fn drain_stale_sweeps");
+        assert!(
+            body.contains("PENDING_STALE_SATURATED.store"),
+            "distinct-root overflow collision must set the saturated flag"
+        );
+        assert!(
+            !body.contains("PENDING_STALE_COUNT.fetch_sub(1, Ordering::AcqRel);\n}"),
+            "arm must not drop a required shootdown with a lone count undo"
+        );
+        assert!(
+            !body.contains("mark_inactive_threads_stale("),
+            "arm must not sweep THREADS under PAGE_TABLE_EDIT_LOCK"
+        );
+        let drain = window_text(&tlb, "fn drain_stale_sweeps", "fn mark_all_inactive_threads_stale");
+        assert!(
+            drain.contains("PENDING_STALE_SATURATED")
+                && drain.contains("mark_all_inactive_threads_stale("),
+            "drain must conservative-sweep when saturated"
+        );
+    }
+
     // === F-TLB-8: the non-topology build uses dense claimed indices.
 
     /// `current_cpu_index` no longer returns the raw APIC id; a claim
