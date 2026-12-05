@@ -13,6 +13,7 @@
 
     Cases (all offline: no build, no QEMU, no network):
       pass-claimed-console.log     every marker, claimed mode      -> 0
+      fail-empty-serial.log        zero-byte capture               -> 2
       fail-missing-exit-verdict    one P4 leg removed               -> 2
       fail-spine-out-of-order      all markers present, order bad   -> 2
       kernel/logs/g8/...           a REAL early-boot capture with
@@ -40,6 +41,7 @@ if (-not (Test-Path -LiteralPath $Gate)) { Write-Host "missing gate: $Gate" -For
 
 $cases = @(
     @{ Name = 'canonical-healthy';       Log = (Join-Path $FixtureDir 'pass-claimed-console.log');        Expect = 0; Why = 'S10 PASS + full SEC-02 signature' }
+    @{ Name = 'fail-empty-serial';       Log = (Join-Path $FixtureDir 'fail-empty-serial.log');          Expect = 2; Why = 'empty serial log must be SERIAL-EMPTY BOOT-FAIL' }
     @{ Name = 'fail-missing-exit-verdict'; Log = (Join-Path $FixtureDir 'fail-missing-exit-verdict.log'); Expect = 2; Why = 'pid-bound run exit verdict removed' }
     @{ Name = 'fail-spine-out-of-order'; Log = (Join-Path $FixtureDir 'fail-spine-out-of-order.log');     Expect = 2; Why = 'all markers present, spine order violated' }
     @{ Name = 'real-early-boot-capture'; Log = (Join-Path $ProjectRoot 'kernel/logs/g8/timeout-bound/serial.log'); Expect = 2; Why = 'real capture, no userland/prompt (honest FAIL)' }

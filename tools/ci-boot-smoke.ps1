@@ -325,8 +325,29 @@ function Get-MarkerSpec([string]$path) {
 # Assertion engine
 # ---------------------------------------------------------------------
 
+# Missing or empty serial logs must fail closed with a named class, never
+# vacuously pass and never die in the report writer.
+function Get-SerialLogEvidenceFailure([string]$path) {
+    if (-not (Test-Path -LiteralPath $path)) {
+        return @{ Class = 'SERIAL-MISSING'; Harness = $true; Message = "log not found: $path" }
+    }
+    try {
+        $len = (New-Object System.IO.FileInfo($path)).Length
+    } catch {
+        return @{ Class = 'SERIAL-UNREADABLE'; Harness = $true; Message = "log unreadable: $path ($($_.Exception.Message))" }
+    }
+    if ($len -eq 0) {
+        return @{ Class = 'SERIAL-EMPTY'; Harness = $false; Message = 'serial log file is empty (0 bytes)' }
+    }
+    return $null
+}
+
 function Read-SerialLog([string]$path) {
-    if (-not (Test-Path -LiteralPath $path)) { Exit-Harness "log not found: $path" }
+    $ev = Get-SerialLogEvidenceFailure $path
+    if ($ev -and $ev.Harness) { Exit-Harness $ev.Message }
+    if ($ev) {
+        return @{ Bytes = 0; Lines = @(); Text = '' }
+    }
     $bytes = [System.IO.File]::ReadAllBytes($path)
     # Latin-1: 1 byte -> 1 char, nothing dropped or substituted. The
     # wire is ASCII with CR; this keeps it byte-honest.
@@ -628,6 +649,25 @@ Invoke-Assertion — the whole PASS/FAIL decision for one captured log.
 Returns @{ Verdict; Mode; Checks; FirstFailure; LogBytes; LogSha256 }.
 #>
 function Invoke-Assertion([string]$logPath, $spec) {
+    $evFail = Get-SerialLogEvidenceFailure $logPath
+    if ($evFail -and $evFail.Harness) { Exit-Harness $evFail.Message }
+    if ($evFail -and $evFail.Class -eq 'SERIAL-EMPTY') {
+        $sha = (Get-FileHash -LiteralPath $logPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $emptyCheck = [pscustomobject]@{
+            Phase = 'P0-evidence'; Id = $evFail.Class; Ok = $false; Line = 0; Detail = $evFail.Message
+        }
+        return @{
+            Verdict         = 'BOOT-FAIL'
+            Mode            = 'empty-wire'
+            Checks          = @($emptyCheck)
+            FirstFailure    = "$($evFail.Class): $($evFail.Message)"
+            EvidenceClass   = $evFail.Class
+            Sec02           = @{ State = 'skipped'; Detail = 'no serial bytes to scan' }
+            LogBytes        = 0
+            LogSha256       = $sha
+            LogPath         = $logPath
+        }
+    }
     $log = Read-SerialLog $logPath
     $lines = $log.Lines
 
@@ -855,6 +895,7 @@ function Invoke-Assertion([string]$logPath, $spec) {
         Mode         = $modeName
         Checks       = $checks.ToArray()
         FirstFailure = $firstFailure
+        Sec02        = $sec02
         LogBytes     = $log.Bytes
         LogSha256    = $sha
         LogPath      = $logPath
@@ -862,8 +903,9 @@ function Invoke-Assertion([string]$logPath, $spec) {
 }
 
 function Write-AssertionReport($result, [string]$sidecar) {
-    $phases = @('P1-boot', 'P2-services', 'P3-prompt', 'P4-command', 'P6-diag', 'P0-forbidden')
+    $phases = @('P0-evidence', 'P1-boot', 'P2-services', 'P3-prompt', 'P4-command', 'P6-diag', 'P0-forbidden')
     $titles = @{
+        'P0-evidence'  = 'P0 serial evidence'
         'P1-boot'      = 'P1 boot'
         'P2-services'  = 'P2 service domains alive'
         'P3-prompt'    = 'P3 shell prompt'
@@ -909,6 +951,9 @@ function Write-AssertionReport($result, [string]$sidecar) {
         "log_bytes=$($result.LogBytes)"
         "log_sha256=$($result.LogSha256)"
     )
+    if ($result.ContainsKey('EvidenceClass') -and $result['EvidenceClass']) {
+        $side += "serial_evidence_class=$($result['EvidenceClass'])"
+    }
     foreach ($c in $result.Checks) {
         $key = if ($c.Ok) { 'marker_ok' } else { 'marker_missing' }
         $side += "$key=$($c.Phase)|$($c.Id.Replace('|',''))|line=$($c.Line)"
