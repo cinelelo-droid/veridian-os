@@ -31,6 +31,10 @@ O checkpoint anterior está preservado em `4cf805b9f`.
   com o mesmo perfil Release/TCG/512 MiB/120 s documentado na campanha
   de grant-scan, sem desativar multiprocess nem alterar o seu predicado.
   Este gate verifica KV nativo, não uma shell Wave nem SMP/hardware.
+  A instalação usa o snapshot oficial Ubuntu de 05/11/2026, que conserva
+  exatamente os pins QEMU/OVMF do setup canónico, sem os atualizar para
+  contornar a remoção das versões antigas dos mirrors correntes. Os checks
+  de crates freestanding indicam explicitamente `x86_64-unknown-none`.
 - **ABI freeze/replay Wave:** não existem nesta linha o manifesto congelado
   nem a sua superfície completa. Os scripts e respetivas emendas não são
   importados isoladamente. Os gates ABI/INV-POSIX próprios de Solo continuam
