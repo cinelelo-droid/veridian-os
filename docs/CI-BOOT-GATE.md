@@ -273,6 +273,8 @@ verdict therefore compares the inventory and names the members that moved,
 instead of pretending one hash should equal another. Nothing here is smoothed
 over: `bye` and `BOOTX64.EFI` are still non-reproducible.
 
+Lane 9 remeasure (2026-12-05): `cargo clean -p bye` then `cargo build --release -p bye --target x86_64-unknown-none` (gate `AgentRustFlags`, nightly-2026-09-02, one worktree `target/`) twice → sha256 `bcbc698a6b0eb6b13b0b8bda4607a52cbc08724508237502e93cfdda89f017af` both times.
+
 ## Honest boundaries
 
 - **TCG only** — `-accel tcg -cpu max -smp 1`. No KVM, no hardware claims.
