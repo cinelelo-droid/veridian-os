@@ -1821,12 +1821,12 @@ fn hand_claims_to_thread(
     if handed > 0 {
         signal_reclaim_thread();
     } else if (ORPHAN_STATE.load(Ordering::Acquire) & 1) != 0 {
-        // F-L4-RECLAIM-1 (evidence only): the thread is the only post-spawn
-        // host of the orphan-sweep tail, and it is woken ONLY for handed-over
-        // DMA claims. Orphan-only work (a drain truncation) therefore sets
-        // ORPHAN_STATE and then nobody rounds. This line is the proof.
+        // F-L4-RECLAIM-1 (evidence only): orphan-only work must not wake the
+        // reclaim thread (F-L4-RECLAIM-2). `drain_pending_reclaim_via_thread`
+        // runs `bounded_orphan_sweep_tail` on the door bare right after this
+        // returns when the pending bit is still set -- progress without a wake.
         crate::serial_println!(
-            "[RECLAIM] orphan work pending but no wake (handed=0, sweeps_done={})",
+            "[RECLAIM] orphan pending, no thread wake (handed=0; door sweeps next, sweeps_done={})",
             ORPHAN_SWEEP_SEQ.load(Ordering::Acquire)
         );
     }
@@ -1870,9 +1870,9 @@ pub(crate) fn drain_pending_reclaim_via_thread() {
 /// NEW-3's epoch-conditional clear. A complete's re-enqueue waits for
 /// the next door: the bounded poll never spins inside the thread.
 fn reclaim_thread_round() -> usize {
-    // F-L4-RECLAIM-1 (evidence only): the thread's round is the only
-    // post-spawn host of the orphan-sweep tail, so its round count decides
-    // whether the 512-cap deferral can ever drain. Unconditional.
+    // F-L4-RECLAIM-1 (evidence only): orphan-only deferrals sweep on the
+    // door after `hand_claims_to_thread`; this line is when a handed batch
+    // woke a round and the thread also runs the shared tail afterward.
     crate::serial_println!(
         "[RECLAIM] thread round pending={} sweeps_done={}",
         ORPHAN_STATE.load(Ordering::Acquire) & 1,
