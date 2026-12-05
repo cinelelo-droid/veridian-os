@@ -22,7 +22,7 @@
 //! non-NeverRegistered; nibble recorded-order free refuses
 //! interior/wrong-order frees; prior_arm triple save/restore on both
 //! usercopy entries; hop bounds on every free-list walk; user-half
-//! upward table reclaim; count-before-slot + probe + loud drop +
+//! upward table reclaim; count-before-slot + probe + coalesce/overflow +
 //! armed-bit consult; one diagnostic per validate call; per-segment
 //! detector carve with honest degrade); abi-freeze PASS; census cells
 //! re-derived live (1,198 rows / 1,411 decls / 1,325 defect sites /
@@ -493,9 +493,10 @@ mod tests {
     }
 
     /// F-VS-8: arm_stale_sweep publishes PENDING_STALE_COUNT BEFORE the
-    /// armed slot; a wrapped cursor probes for a clear slot; a full
-    /// ring is loud; consults gate on the armed bit; the drain claims
-    /// by CAS.
+    /// armed slot; a wrapped cursor probes for a clear slot; duplicate
+    /// pending roots coalesce and a full ring of distinct roots falls
+    /// through to `mark_inactive_threads_stale`; consults gate on the
+    /// armed bit; the drain claims by CAS.
     #[test]
     fn healed_vs8_count_before_slot() {
         let tlb = read_anchor(TLB_RS);
@@ -508,12 +509,19 @@ mod tests {
             .find("PENDING_STALE_SWEEPS[slot].store")
             .expect("slot store");
         assert!(count < store, "the count must publish before the slot");
+        let coalesce = body
+            .find("armed & !0xFFF == root_u64")
+            .expect("pending-root coalesce");
+        assert!(
+            coalesce < count,
+            "coalesce must run before the count publish"
+        );
         for needle in [
             "PENDING_STALE_CURSOR.fetch_add",
             "for _ in 0..STALE_SWEEP_SLOTS",
             "& 1 == 0",
             "PENDING_STALE_COUNT.fetch_sub",
-            "stale-sweep ring full",
+            "mark_inactive_threads_stale(pml4)",
         ] {
             assert!(body.contains(needle), "arm_stale_sweep missing {needle}");
         }

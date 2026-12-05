@@ -489,8 +489,17 @@ fn arm_stale_sweep(pml4: PhysAddr) {
     // store -- the arm is only complete once the armed slot is visible,
     // so a concurrent consult can never read a committed-but-invisible
     // mark. A wrapped cursor probes for a clear slot instead of
-    // overwriting a still-armed one; a full ring is loud (the
-    // displaced sweep is dropped, never silently).
+    // overwriting a still-armed one. A duplicate arm for a root that is
+    // already pending coalesces (one deferred sweep covers every shootdown
+    // for that vspace). When every slot holds a distinct armed root, the
+    // required mark is applied directly rather than dropped on the floor.
+    let root_u64 = pml4.as_u64();
+    if PENDING_STALE_SWEEPS.iter().any(|slot| {
+        let armed = slot.load(Ordering::Acquire);
+        armed & 1 != 0 && armed & !0xFFF == root_u64
+    }) {
+        return;
+    }
     PENDING_STALE_COUNT.fetch_add(1, Ordering::AcqRel);
     let start = (PENDING_STALE_CURSOR.fetch_add(1, Ordering::AcqRel) as usize) % STALE_SWEEP_SLOTS;
     let mut slot = start;
@@ -502,10 +511,7 @@ fn arm_stale_sweep(pml4: PhysAddr) {
         slot = (slot + 1) % STALE_SWEEP_SLOTS;
     }
     PENDING_STALE_COUNT.fetch_sub(1, Ordering::AcqRel);
-    crate::serial_println!(
-        "[TLB] stale-sweep ring full: dropping armed sweep for {}",
-        pml4
-    );
+    mark_inactive_threads_stale(pml4);
 }
 
 /// F-TLB-7: run any armed stale-mark sweeps. Called from the vspace publish

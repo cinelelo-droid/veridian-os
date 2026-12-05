@@ -437,6 +437,51 @@ mod tests {
         );
     }
 
+    /// s05-l6 (boot reliability): a duplicate arm while the same root is
+    /// already pending must not publish a second ring slot (no extra
+    /// `PENDING_STALE_COUNT.fetch_add` on the coalesce path).
+    #[test]
+    fn s05_l6_stale_sweep_coalesces_duplicate_pending_root() {
+        let tlb = read_anchor(TLB_RS);
+        let body = window_text(&tlb, "fn arm_stale_sweep", "fn drain_stale_sweeps");
+        let coalesce = body
+            .find("armed & !0xFFF == root_u64")
+            .expect("duplicate-root coalesce gate");
+        let early = body
+            .find("return;")
+            .expect("coalesce early return");
+        let count_add = body
+            .find("PENDING_STALE_COUNT.fetch_add")
+            .expect("count publish");
+        assert!(
+            coalesce < early && early < count_add,
+            "coalesce must return before the count publish"
+        );
+    }
+
+    /// s05-l6 (boot reliability): when every slot is armed with distinct
+    /// roots the newcomer must be retained via `mark_inactive_threads_stale`,
+    /// not logged and forgotten.
+    #[test]
+    fn s05_l6_stale_sweep_ring_full_applies_overflow() {
+        let tlb = read_anchor(TLB_RS);
+        let body = window_text(&tlb, "fn arm_stale_sweep", "fn drain_stale_sweeps");
+        assert!(
+            !body.contains("stale-sweep ring full"),
+            "armed sweeps must not be dropped on a full ring"
+        );
+        let sub = body
+            .find("PENDING_STALE_COUNT.fetch_sub")
+            .expect("overflow count unwind");
+        let apply = body
+            .find("mark_inactive_threads_stale(pml4)")
+            .expect("overflow applies the mark");
+        assert!(
+            sub < apply,
+            "overflow must unwind the count before applying the mark"
+        );
+    }
+
     // === F-TLB-8: the non-topology build uses dense claimed indices.
 
     /// `current_cpu_index` no longer returns the raw APIC id; a claim
