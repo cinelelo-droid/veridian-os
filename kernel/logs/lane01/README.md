@@ -352,3 +352,37 @@ parked, and saying `exited` would be the lie. The complementary case is real
 and already right — `run fetch` (which does exit) reported
 `wait pid=9 exited code=0` in run13. No code change; the anomaly entry in the
 stability section above stands corrected by this note.
+
+## run18/run19 — what the merged image actually shows
+
+run18 (`a87a1028a` + the two fixes, staged 20:31, WSL/QEMU 10.2.1):
+
+* **SEC-02 re-check: PASS, not a P0.**
+  `grep -ac 'F-L7-SEC02-1' lane01-run18-serial.log` -> **1**:
+  `[CAP] refusal-gate F-L7-SEC02-1 armed window=0x800000 len=0x8000`.
+  `grep -ac 'unowned declared-window retype minted a cap'` -> **0**.
+  The line I reported from the pre-merge baseline is gone on the tip.
+* **F-L1-LSMORE-1, empty-namespace case: PASS.** `ls tmp:` on a fresh
+  tmpfs printed the listing header and `[SHELL] ls ns=tmpfs entries=0`
+  with **zero** `  +? more` lines. Before the fix that same empty listing
+  printed the marker (a boundary `D3_OP_DONE` with `got=0`).
+* **F-L1-LSMORE-1, non-empty case: NOT VERIFIED.** The image on the tip
+  spawns bootcheck's AI daemon, which loops forever and floods COM1; the
+  session could not get a non-empty listing or a `write` through. See
+  `AI-DAEMON-STARVATION.md` for the measurements and the exact commands
+  needed to finish the check on an image where that loop is bounded.
+
+run19 was the retry for exactly that non-empty check (`ls blk:` typed 2 s
+after the prompt): the command dispatched at 11:06:44 and had still not
+returned at 11:18:24, by which time the daemon had emitted 1,585 lines and
+the log had grown 150 KB -> 260 KB. Same conclusion, independent boot.
+
+Both runs were closed with `Ctrl-] -- detaching` and `WSL_DRIVER_EXIT=0`.
+
+### Operational note: one orphaned QEMU lock
+
+The harness restarted twice during this work; the killed run left
+`.lck-qemu` behind (empty directory, mtime 09:22:24) with **no** QEMU
+process on Windows or in WSL and no WSL holder process. It was removed
+after that check so the shared pool was not blocked for the rest of the
+day. Recorded here because clearing a lock is normally not mine to do.
