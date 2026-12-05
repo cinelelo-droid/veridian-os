@@ -164,7 +164,12 @@ mod tests {
         let df = flat(fn_body(&shell, "fn cmd_df"));
         assert!(df.contains("usage:df[tmp:|blk:]"));
         let drain = flat(fn_body(&shell, "fn ls_drain"));
-        for tok in ["refusedwire-ambiguity", "refusedentries-overflow", "+?more"] {
+        for tok in [
+            "refusedwire-ambiguity",
+            "refusedentries-overflow",
+            "+?more",
+            "F-L1-LSMORE-1",
+        ] {
             assert!(drain.contains(tok), "ls_drain missing `{tok}`");
         }
         assert!(flat(&shell).contains("fnu15_err(con"));
@@ -225,7 +230,9 @@ mod tests {
                 "usize::MAX",
                 "d3_pull_word",
                 "PullDrain::Done",
-                "PullDrain::Ambiguous{got,..}ifgot%D3_VFS_DIRENT_WORDS==0",
+                "PullDrain::Ambiguous{got,word}ifgot%D3_VFS_DIRENT_WORDS==0",
+                "F-L1-LSMORE-1",
+                "word==D3_OP_DONE&&next_word(ep)==D3_OP_DONE",
                 "PullDrain::Lapsed{..}",
             ],
         );
