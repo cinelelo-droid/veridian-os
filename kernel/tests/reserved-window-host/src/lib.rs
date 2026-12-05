@@ -36,7 +36,8 @@ mod tests {
     use super::reserved_window::{
         decide_reserved_window, derive_framebuffer_window, gated_overlap, publish, Candidate,
         CarveDecision, GatePolicy, NothingReason, PublishedWindow, PublishedWindows,
-        ReservedWindow, FRAMEBUFFER_DEVICE_ID, FRAMEBUFFER_PAGE_SIZE, MAX_PUBLISHED_WINDOWS,
+        ReservedWindow, GATE_REFUSAL, FRAMEBUFFER_DEVICE_ID, FRAMEBUFFER_PAGE_SIZE,
+        MAX_PUBLISHED_WINDOWS, RESERVED_PAGE_DEVICE_ID,
     };
 
     fn entry(base: u64, device_id: u64, policy: GatePolicy) -> PublishedWindow {
@@ -75,6 +76,68 @@ mod tests {
     }
 
     // ── the divergence that caused SEC-02 ──────────────────────────
+
+    /// REGRESSION (host, including Windows). Integrated boot: the authored
+    /// reserved page is ineligible, the carve re-anchors to the first
+    /// eligible region (`0x800_0000`), publishes it with
+    /// `RequireOwnership`, and an unowned 4 KiB IoMem retype must be
+    /// fail-closed via `gated_overlap` — the predicate
+    /// `retype_into_slot` consults before minting.
+    #[test]
+    fn sec02_reanchored_carve_fail_closed_unowned_iomem_retype() {
+        const RETYPE_SIZE: u64 = 0x1000;
+        let declared_ineligible = ReservedWindow {
+            base: 0x9f000,
+            len: RETYPE_SIZE,
+        };
+        // Boot-shaped map: `0x9f000` is not an eligible carve; `0x800_0000` is.
+        let candidates = [
+            cand(0x100_0000, 0x70_0000, true),  // usable RAM
+            cand(0x9f000, RETYPE_SIZE, true),     // authored page, blocked/ineligible
+            cand(0x800_0000, 0x8000, false),      // first eligible (TCG armed window)
+            cand(0x8000_0000, 0x40_0000, true),   // framebuffer band, blocked
+        ];
+
+        let with_declaration = decide_reserved_window(
+            Some(declared_ineligible),
+            candidates.iter().copied(),
+            RETYPE_SIZE,
+        );
+        assert_eq!(
+            with_declaration,
+            CarveDecision::Nothing(NothingReason::DeclaredBaseNotEligible),
+            "ineligible declaration must not carve a substitute page"
+        );
+
+        // Mirror `cap/space.rs`: re-decide without the declaration.
+        let reanchored = decide_reserved_window(None, candidates.iter().copied(), RETYPE_SIZE);
+        let carved = reanchored
+            .window()
+            .expect("re-anchor must install the eligible reserved/MMIO window");
+        assert_eq!(carved.base, 0x800_0000);
+
+        let mut published = empty_set();
+        assert!(publish(
+            &mut published,
+            PublishedWindow {
+                window: carved,
+                device_id: RESERVED_PAGE_DEVICE_ID,
+                policy: GatePolicy::RequireOwnership,
+            },
+        ));
+
+        let gate = gated_overlap(&published, carved.base, RETYPE_SIZE);
+        assert!(
+            gate.is_some(),
+            "SEC-02 FAIL-OPEN: an unowned IoMem retype over the published carve \
+             would not be gated (predicate returned None)"
+        );
+        assert_eq!(gate.unwrap().device_id, RESERVED_PAGE_DEVICE_ID);
+        assert!(
+            GATE_REFUSAL.contains("F-L7-SEC02-1"),
+            "refusal signature must stay image-versioned for serial proof"
+        );
+    }
 
     /// THE REGRESSION. The declared page and the first eligible page
     /// differ: nothing may be carved. Carving the eligible page would
