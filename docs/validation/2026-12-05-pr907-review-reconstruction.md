@@ -48,3 +48,34 @@ O checkpoint anterior está preservado em `4cf805b9f`.
 Os resultados anteriores de TCG e host correspondem à árvore Wave conciliada
 e não certificam esta reconstrução. A verificação desta árvore é registada
 separadamente; mantém-se a distinção entre build, host, TCG, SMP e hardware.
+
+## Verificação da reconstrução
+
+Toolchain `nightly-2026-09-02`, fontes de produção e testes canónicos
+idênticos à base `beada4ab9`. Comandos e resultados estão no diretório de
+[evidência Solo](evidence/2026-12-05-pr907-solo-review/).
+
+- Suite host completa: 948 testes e 19 doctests passaram; 19 testes e um
+  doctest ignorados preexistentes, sem novos ignores.
+- Suites de componentes: 271 unitários e 453 casos de integração passaram.
+- Crates: 1 177 testes e um doctest VFS, 45 testes microtensor-core passaram;
+  microtensor-kv-cache compilou mas não contém testes neste perfil.
+- Toda a matriz de checks freestanding declarada no workflow passou,
+  incluindo `component-manifest`, no target `x86_64-unknown-none`.
+- O runner KV nativo passou em dois checkouts limpos, `ef693c37b` e
+  `d9522fd24`, com build completo e o mesmo perfil Release/TCG do workflow.
+  Os seriais integrais comprimidos conservam `source_dirty=false` e o
+  `marker_verdict=PASS` emitidos pelo runner original.
+
+A primeira execução hospedada expôs dois erros de wiring do novo CI: o
+target freestanding tinha ficado implícito e o mirror corrente já não
+publicava QEMU `.18`. O target explícito corrige o primeiro sem alterar o
+código; o snapshot oficial resolve o segundo conservando ambas as versões
+do setup. Os metadados do snapshot foram verificados antes da alteração.
+A utilização de snapshots segue a [documentação oficial Ubuntu](https://snapshot.ubuntu.com/).
+
+O marcador KV não oculta as observações da baseline: o serial ainda pode
+mostrar falha do registry, recusas de afinidade para CPUs não online e
+falha do worker cross-root. Este gate não verifica a disponibilidade desses
+serviços nem equivale a um smoke da shell Wave. Nenhum predicado do runner
+canónico, timeout ou teste da baseline foi alterado para esta aceitação.
