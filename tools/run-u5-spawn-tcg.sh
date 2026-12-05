@@ -95,10 +95,7 @@ project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$project_root"
 
 build_mode="release"
-# w13-guest-oom: the ADR-0005 agent-mem pool carve needs buddy headroom —
-# `-m 256` lands 15/72 slots (60 MiB) and the assistant's 96 MiB
-# mem_grant cannot provision; 768 MiB fills all AGENT_MEM_UNTYPED_SLOTS.
-memory_mib=768
+memory_mib=256
 smp=1
 timeout_s=1500
 repeat_n=1
@@ -137,7 +134,7 @@ Options:
   --timeout SECONDS     External timeout per iteration (default: 1500 —
                         the assistant's ~150k-word staging leg is slow
                         under TCG)
-  --memory MiB          QEMU RAM (default: 768 — full agent-mem pool carve)
+  --memory MiB          QEMU RAM (default: 256)
   --log PATH            Serial log base path (required unless RUN_ROOT set)
   --esp DIR             Temporary ESP directory (required unless RUN_ROOT set)
   --run-root DIR        Artifact root; defaults log/esp/ovmf under it

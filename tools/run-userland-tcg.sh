@@ -53,9 +53,7 @@ cd "$project_root"
 
 manifest_path="${USERLAND_MANIFEST:-manifest/userland.toml}"
 build_mode="release"
-# w13-guest-oom: 768 MiB fills the ADR-0005 AGENT_MEM_UNTYPED_SLOTS carve
-# (256 MiB hosts stop at 15/72 — assistant mem_grant cannot provision).
-memory_mib=768
+memory_mib=256
 smp=1
 timeout_s=1500
 # diag: accel override for wedge forensics only -- committed runs stay TCG
