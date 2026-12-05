@@ -345,6 +345,18 @@ pub fn publish_pending_vspace(cpu: usize, pml4: PhysAddr) {
 }
 
 /// Update the active-CR3 record after a completed CR3 switch.
+/// True when any CPU has `root` as its active or announced-next CR3.
+pub fn vspace_in_cpu_transition(root: PhysAddr) -> bool {
+    for cpu in 0..MAX_TRACKED_CPUS {
+        if ACTIVE_VSPACES[cpu].load(Ordering::Acquire) == root.as_u64()
+            || PENDING_VSPACES[cpu].load(Ordering::Acquire) == root.as_u64()
+        {
+            return true;
+        }
+    }
+    false
+}
+
 pub fn publish_active_vspace(cpu: usize, pml4: PhysAddr) {
     drain_stale_sweeps();
     if cpu < MAX_ONLINE_TLB_CPUS {

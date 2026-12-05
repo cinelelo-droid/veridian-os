@@ -1,0 +1,11 @@
+sha=2bd7f9ae4cd6745a8a723696ed4b58c4f602ba91
+backend=tcg
+profile=release
+mode=userland-kv-smoke
+memory=512M
+qemu_vcpus=4 (BSP-only kernel)
+timeout=120s
+command=bash tools/run-qemu-linux-kvm.sh --userland-kv-smoke --accel tcg --release --memory 512 --run-timeout 120
+start=2026-11-05T15:51:36Z
+exit=0
+end=2026-11-05T15:51:53Z
