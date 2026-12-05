@@ -494,9 +494,9 @@ mod tests {
 
     /// F-VS-8: arm_stale_sweep publishes PENDING_STALE_COUNT BEFORE the
     /// armed slot; a wrapped cursor probes for a clear slot; duplicate
-    /// pending roots coalesce and a full ring of distinct roots falls
-    /// through to `mark_inactive_threads_stale`; consults gate on the
-    /// armed bit; the drain claims by CAS.
+    /// pending roots coalesce; a full ring records the ninth root in
+    /// `PENDING_STALE_OVERFLOW` (never swept from the arm site); consults
+    /// gate on the armed bit; the drain claims by CAS.
     #[test]
     fn healed_vs8_count_before_slot() {
         let tlb = read_anchor(TLB_RS);
@@ -510,18 +510,21 @@ mod tests {
             .expect("slot store");
         assert!(count < store, "the count must publish before the slot");
         let coalesce = body
-            .find("armed & !0xFFF == root_u64")
+            .find("stale_sweep_pending_for(pml4)")
             .expect("pending-root coalesce");
         assert!(
             coalesce < count,
             "coalesce must run before the count publish"
         );
+        assert!(
+            !body.contains("mark_inactive_threads_stale("),
+            "arm must not sweep THREADS under PAGE_TABLE_EDIT_LOCK"
+        );
         for needle in [
             "PENDING_STALE_CURSOR.fetch_add",
             "for _ in 0..STALE_SWEEP_SLOTS",
             "& 1 == 0",
-            "PENDING_STALE_COUNT.fetch_sub",
-            "mark_inactive_threads_stale(pml4)",
+            "PENDING_STALE_OVERFLOW",
         ] {
             assert!(body.contains(needle), "arm_stale_sweep missing {needle}");
         }

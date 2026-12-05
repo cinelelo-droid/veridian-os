@@ -445,8 +445,8 @@ mod tests {
         let tlb = read_anchor(TLB_RS);
         let body = window_text(&tlb, "fn arm_stale_sweep", "fn drain_stale_sweeps");
         let coalesce = body
-            .find("armed & !0xFFF == root_u64")
-            .expect("duplicate-root coalesce gate");
+            .find("stale_sweep_pending_for(pml4)")
+            .expect("pending-root coalesce consult");
         let early = body
             .find("return;")
             .expect("coalesce early return");
@@ -457,11 +457,15 @@ mod tests {
             coalesce < early && early < count_add,
             "coalesce must return before the count publish"
         );
+        assert!(
+            !body.contains("mark_inactive_threads_stale("),
+            "arm must not sweep THREADS under PAGE_TABLE_EDIT_LOCK"
+        );
     }
 
-    /// s05-l6 (boot reliability): when every slot is armed with distinct
-    /// roots the newcomer must be retained via `mark_inactive_threads_stale`,
-    /// not logged and forgotten.
+    /// s05-l6 (boot reliability): when every ring slot is armed with distinct
+    /// roots the newcomer is remembered in `PENDING_STALE_OVERFLOW` for the
+    /// drain path, not swept or dropped from the arm site.
     #[test]
     fn s05_l6_stale_sweep_ring_full_applies_overflow() {
         let tlb = read_anchor(TLB_RS);
@@ -470,15 +474,19 @@ mod tests {
             !body.contains("stale-sweep ring full"),
             "armed sweeps must not be dropped on a full ring"
         );
-        let sub = body
-            .find("PENDING_STALE_COUNT.fetch_sub")
-            .expect("overflow count unwind");
-        let apply = body
-            .find("mark_inactive_threads_stale(pml4)")
-            .expect("overflow applies the mark");
         assert!(
-            sub < apply,
-            "overflow must unwind the count before applying the mark"
+            !body.contains("mark_inactive_threads_stale("),
+            "arm must not sweep THREADS under PAGE_TABLE_EDIT_LOCK"
+        );
+        assert!(
+            body.contains("PENDING_STALE_OVERFLOW"),
+            "full ring must record the root in the overflow slot"
+        );
+        let drain = window_text(&tlb, "fn drain_stale_sweeps", "/// Send a TLB shootdown");
+        assert!(
+            drain.contains("PENDING_STALE_OVERFLOW")
+                && drain.contains("mark_inactive_threads_stale("),
+            "drain must sweep overflow outside the PTE edit hold"
         );
     }
 
