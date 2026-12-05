@@ -7,6 +7,7 @@
 use crate::cap::capability::ObjectHandle;
 use crate::ipc::endpoint::PoppedPeer;
 use crate::sched::scheduler::{MAX_THREADS, THREADS};
+use crate::sched::lifetime::TcbIdentity;
 use crate::sched::tcb::{BlockedOn, ThreadState};
 
 /// A notification object for asynchronous bitwise signaling.
@@ -172,9 +173,7 @@ impl Notification {
                 && THREADS[i]
                     .lock()
                     .as_ref()
-                    .map(|e| {
-                        e.tcb.next_blocked == Some(c) && self.is_bound_here(e.tcb.blocked_on)
-                    })
+                    .map(|e| e.tcb.next_blocked == Some(c) && self.is_bound_here(e.tcb.blocked_on))
                     .unwrap_or(false)
         })
     }
@@ -225,17 +224,14 @@ impl Notification {
                 // instance-true, not stale: leave both standing so the
                 // consume reports the typed error. Never commit this
                 // wait.
-                if entry.tcb.state == ThreadState::Suspended
-                    || entry.tcb.ipc_wait_cancelled
-                {
+                if entry.tcb.state == ThreadState::Suspended || entry.tcb.ipc_wait_cancelled {
                     return;
                 }
                 // a-sch-corr (F-SCH-1-2): bind the links to this
                 // notification's identity before they are written below;
                 // a stale cancel marker from an earlier suspended wait
                 // must not carry into this wait.
-                entry.tcb.blocked_on =
-                    Some(BlockedOn::Notification(self.self_handle));
+                entry.tcb.blocked_on = Some(BlockedOn::Notification(self.self_handle));
                 // sch-r1-corr (F-SCH-REV-1-6): stamp the fresh wait
                 // instance — a deferred purge keyed on an earlier
                 // instance of this same object must not cut this wait.
@@ -319,9 +315,7 @@ impl Notification {
                         let (prev, bound) = THREADS[c]
                             .lock()
                             .as_ref()
-                            .map(|e| {
-                                (e.tcb.prev_blocked, self.is_bound_here(e.tcb.blocked_on))
-                            })
+                            .map(|e| (e.tcb.prev_blocked, self.is_bound_here(e.tcb.blocked_on)))
                             .unwrap_or((None, false));
                         if bound {
                             new_head = Some(c);
@@ -458,11 +452,12 @@ impl Notification {
         true
     }
 
-    /// Set bits in the notification word and return the first waiting thread (if any).
-    pub fn signal(&mut self, bits: u64) -> Option<usize> {
+    /// Set bits in the notification word and return the first waiting thread.
+    pub fn signal(&mut self, bits: u64) -> Option<TcbIdentity> {
         self.word |= bits;
         if self.word != 0 {
-            self.pop_wait().map(|peer| peer.idx)
+            self.pop_wait()
+                .map(|peer| TcbIdentity::new(peer.idx, peer.generation))
         } else {
             None
         }

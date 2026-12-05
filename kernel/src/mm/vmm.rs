@@ -2581,6 +2581,32 @@ fn vspace_bind_is_pending(root: PhysAddr) -> bool {
         .any(|r| *r == root)
 }
 
+/// Admit a thread binding while excluding VSpace teardown. The edit hold
+/// serializes the liveness check and pending mark with destroy's tombstone;
+/// the mark then protects the gap until the caller publishes its TCB.
+pub fn vspace_thread_admission_begin(root: PhysAddr) -> bool {
+    if root.as_u64() == 0 || !root.is_aligned() {
+        return false;
+    }
+
+    let _edit = PAGE_TABLE_EDIT_LOCK.lock();
+    match vspace_registration_state(root) {
+        VSpaceRegistration::Registered => {}
+        // The boot/kernel root predates VSpace registration and is never
+        // reclaimed by user-VSpace teardown. Do not admit other unknown roots.
+        VSpaceRegistration::NeverRegistered if root == kernel_root_pml4() => {}
+        VSpaceRegistration::NeverRegistered | VSpaceRegistration::Destroyed => return false,
+    }
+
+    // The bounded set is shared with TCB_CONFIGURE and fails closed at capacity.
+    mark_vspace_bind_pending(root)
+}
+
+/// Retire a successful admission after the caller commits or abandons its TCB.
+pub fn vspace_thread_admission_end(root: PhysAddr) {
+    unmark_vspace_bind_pending(root);
+}
+
 /// NEW-2: is `root` still a live (registered) VSpace? `destroy_vspace`
 /// clears the record when it reclaims the tables — a missing record
 /// means every leaf (provisioned stacks included) already died with

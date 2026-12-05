@@ -19,6 +19,7 @@ Estados de evidência: **Implemented**, **Partially implemented**, **Experimenta
 | `RING0_SCOPE.md` | Posicionamento de cada subsistema | Módulo privilegiado novo ou migração |
 | `THREAT_MODEL.md` | Assets, adversários e trust boundaries | Nova autoridade, device ou ABI |
 | `KERNEL_INVARIANTS.md` | Contratos verificáveis | Alteração de capability, IPC, MM ou SMP |
+| `R0_1F_THREAD_LIFETIME_CONTRACT.md` | Estados, pontos de linearização, locks e quiescência de TCB/VSpace | Alteração de switch, wake, migração, reply ou teardown |
 | `HARDWARE_SUPPORT_POLICY.md` | Perfis e tiers de hardware | Novo resultado de hardware real |
 | `UNSAFE_INVENTORY.md` | Clusters unsafe e método de auditoria | Novo unsafe ou asm/MMIO |
 | `HYPERVISOR_STATE.md` | Estado separado VMX/SVM | Run de VM ou feature backend |

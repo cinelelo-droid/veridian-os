@@ -1,0 +1,7 @@
+sha=5c940a1ec8a514a74d2e70f24797e4b60b1c506f
+backend=tcg
+profile=debug-default-no-initrd
+memory=512M
+smp=1
+case=empty
+exit=0

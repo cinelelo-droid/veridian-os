@@ -1526,6 +1526,7 @@ PixelFormat repr(u32) {Bgr = 0; Rgb = 1}
 MemoryMap::const fn empty() -> Self
 MemoryMap::fn regions(&self) -> &[MemoryRegion]
 MemoryMap::fn add_region(&mut self, region: MemoryRegion)
+BootInfo::const fn empty() -> Self
 BootInfo::fn add_reserved(&mut self, start: u64, end: u64) -> bool
 BootInfo::fn is_valid(&self) -> bool
 
@@ -1802,3 +1803,4 @@ ADR-0012-ABI-FREEZE-WATCH-EXTENSION.md sha256:bc378224c04a36e5
 ADR-0013-EXIT-STATUS-CHANNEL.md sha256:f490b20b0c3ecbc0
 ADR-0014-D3-PULL-STAGE-FIELD.md sha256:2b91ae7ffcdef9f9
 ADR-0015-EXIT-STATUS-CAPACITY.md sha256:71ba6b03febad773
+ADR-0016-BOOTINFO-EMPTY-CONSTRUCTOR.md sha256:074e4781061f8789

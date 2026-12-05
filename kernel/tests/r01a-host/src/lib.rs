@@ -1703,6 +1703,8 @@ pub mod r02bi3a_deadline;
 pub mod r02bi3af_calib;
 
 pub mod sched {
+    pub use crate::lifetime;
+
     pub mod tcb {
         /// NF-C1-1 mirror: production `sched::tcb::Tcb` is the full TCB;
         /// in the host model the per-slot tcb is `TestTcb`. The alias
@@ -1730,6 +1732,7 @@ pub mod sched {
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        #[repr(u8)]
         pub enum ThreadState {
             Inactive,
             Ready,
@@ -1738,12 +1741,15 @@ pub mod sched {
             BlockedOnReceive,
             BlockedOnNotification,
             Suspended,
+            Faulted,
+            BlockedOnException,
             /// Kernel-internal block: a scheduled service thread parked
             /// until a producer signals deferred work (G-19-1's reclaim
             /// drainer). Mirror of production's `BlockedOnReclaim = 9`;
             /// never published through an IPC door -- only
             /// `unblock_thread` wakes it.
             BlockedOnReclaim,
+            SwitchingOut,
         }
 
         /// Mirror of `sched::tcb::BlockedOn` — the object identity a
@@ -2262,6 +2268,9 @@ pub mod ipc {
 
 #[path = "../../../src/sched/placement.rs"]
 pub mod placement;
+
+#[path = "../../../src/sched/lifetime.rs"]
+pub mod lifetime;
 
 // Phase 11 / C2-A1: pure PI donation bookkeeping — dependency-free, so it
 // is included here unconditionally and exercised by the host suite. The
@@ -32173,3 +32182,13 @@ pub mod r_corr_e2e_svc3;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-e2e-plt6): this lane's END decl */
 pub mod r_corr_e2e_plt6;
+
+#[cfg(test)]
+mod aud055_tests;
+
+#[cfg(test)]
+#[path = "../../../../init/src/grant_sources.rs"]
+mod init_grant_sources;
+
+#[cfg(test)]
+mod init_grant_budget_tests;
