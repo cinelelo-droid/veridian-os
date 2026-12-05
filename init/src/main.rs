@@ -18,6 +18,7 @@ use veridian_shared::slot_layout::{
 };
 use veridian_shared::syscall_abi::*;
 
+mod grant_sources;
 mod loader;
 mod pm_delegation;
 mod tar;
