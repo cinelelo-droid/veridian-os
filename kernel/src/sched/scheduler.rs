@@ -5678,7 +5678,7 @@ fn delete_thread_impl_inner(
 
     // Purge the thread from every IPC/notification queue while holding NO
     // scheduler lock (CAP_SPACE must never be taken under a THREADS/CORE_QUEUES
-    // lock). This is called unconditionally; the inner backstop below is kept.
+    // lock). The loop below repeats the purge before its authoritative hold.
     // w25-sys2-atomicity (F-SYS2-1): pinned to the tombstoned
     // incarnation -- the check and the sweep are split-lock, so the
     // sweep only runs while the slot still carries the deleted thread.
@@ -5725,6 +5725,10 @@ fn delete_thread_impl_inner(
             (entry.tcb.assigned_cpu as usize, entry.tcb.state)
         };
 
+        if !placement::valid_cpu(cpu) {
+            return Err("thread has an invalid CPU placement");
+        }
+
         if state != ThreadState::Running && state != ThreadState::Ready {
             // w25-sys2-atomicity (F-SYS2-1): the backstop purge rides
             // the tombstoned incarnation too -- a recycled slot is a
@@ -5743,6 +5747,10 @@ fn delete_thread_impl_inner(
         let mut q = CORE_QUEUES[cpu].lock();
         let mut thread = THREADS[thread_idx].lock();
         let entry = thread.as_mut().ok_or("thread not found")?;
+
+        if !identity.matches(thread_idx, entry.tcb.generation) {
+            return Err("stale thread identity");
+        }
 
         if entry.tcb.assigned_cpu as usize != cpu {
             drop(thread);
@@ -5823,7 +5831,12 @@ fn delete_thread_impl_inner(
         // standing can no longer poison a recycled occupant — which would
         // defeat the sweep's `!dying && *committed` drain arm and wedge
         // the live thread's re-enqueue.
-        if entry.tcb.switch_out_pending.is_some() || q.current == Some(thread_idx) {
+        if entry.tcb.switch_out_pending.is_some()
+            || q.current == Some(thread_idx)
+            || entry.tcb.switch_out.is_some()
+            || entry.tcb.active_on_cpu.is_some()
+            || entry.tcb.users != 0
+        {
             entry.tcb.dying = (entry.tcb.generation == dead_generation && was_dying)
                 || pending_exit_committed_for(
                     thread_idx,
@@ -5879,6 +5892,9 @@ fn delete_thread_impl_inner(
         }
 
         let entry = thread.as_mut().ok_or("thread not found")?;
+        if !identity.matches(thread_idx, entry.tcb.generation) {
+            return Err("stale thread identity");
+        }
         // C2-D7 (feature `pi-inheritance`): capture the dying thread's
         // recorded donation edge before the fields are cleared; the release
         // runs after both scheduler locks are dropped below.
@@ -5903,92 +5919,58 @@ fn delete_thread_impl_inner(
         // nothing releases here.
         entry.tcb.ipc_buffer = None;
 
-        crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
+        let provisioned_stack = entry.tcb.provisioned_user_stack.map(|phys| {
+            (
+                entry.tcb.vspace_root,
+                entry.tcb.vspace_generation,
+                phys,
+                entry.tcb.provisioned_user_stack_va,
+            )
+        });
 
-        let cpu = {
-            let thread = THREADS[thread_idx].lock();
-            match thread.as_ref() {
-                Some(entry) if identity.matches(thread_idx, entry.tcb.generation) => {
-                    entry.tcb.assigned_cpu as usize
-                }
-                Some(_) => return Err("stale thread identity"),
-                None => return Ok(()),
-            }
-        };
-        if !placement::valid_cpu(cpu) {
-            return Err("thread has an invalid CPU placement");
+        // class3-r3-corr (R-CLASS3-R2-2): capture the ERASED occupant's
+        // vspace identity for the post-erase release — the index is
+        // live for reissue across the erase→release gap, and the
+        // release must hit only a record minted for THIS incarnation,
+        // never a recycled occupant's fresh speculative one.
+        let erased_vspace = entry.tcb.vspace_root;
+        let erased_vspace_gen = entry.tcb.vspace_generation;
+
+        // Free the slot and release BOTH scheduler locks before any VMM
+        // edit: unmap_page takes the page-table edit lock and the TLB
+        // coordinator, and holding THREADS/CORE_QUEUES across that edit
+        // closes an AB-BA cycle with the shootdown completion path.
+        // exit-status-r2-corr (F-ES1R1-1): stamp-then-erase — every
+        // erase's `KILLED`-class record lands inside THIS CQ+THREADS
+        // hold ahead of the slot clear (EXIT_STATUS is leaf-ordered —
+        // the fault-reply park already takes it under CQ+THREADS), past
+        // every fail point, so no observer can see the index erased
+        // with its record absent. class3-r3-corr (R-CLASS3-R2-3): the
+        // reaper's erase stamps too — `KILLED | EXIT_REASON_KERNEL_
+        // TEARDOWN` is a first-terminal-wins no-op while the victim's
+        // own EXITED/FAULTED stands, and is the ONLY record a
+        // committed-but-unstamped exit gets (a deleter's mark plus the
+        // victim's tick-park inside the commit→stamp window strands the
+        // dying+Inactive incumbent before its `record_exit_status`
+        // runs). (F-ES1-2's concern — misreporting over a standing
+        // terminal record — is exactly what first-terminal-wins
+        // forbids.)
+        match reaping {
+            true => record_exit_status(
+                thread_idx,
+                dead_generation,
+                (crate::syscall::EXIT_CLASS_KILLED << 32)
+                    | crate::syscall::EXIT_REASON_KERNEL_TEARDOWN,
+            ),
+            false => record_exit_status(
+                thread_idx,
+                dead_generation,
+                (crate::syscall::EXIT_CLASS_KILLED << 32) | kill_reason,
+            ),
         }
-
-        let provisioned_stack = {
-            let mut q = CORE_QUEUES[cpu].lock();
-            remove_from_ready_queues_inner(&mut q, thread_idx);
-            let mut thread = THREADS[thread_idx].lock();
-            let Some(entry) = thread.as_mut() else {
-                return Ok(());
-            };
-            if !identity.matches(thread_idx, entry.tcb.generation) {
-                return Err("stale thread identity");
-            }
-            if entry.tcb.users != 0 {
-                DELETE_BUSY.fetch_add(1, Ordering::Relaxed);
-                return Err("thread has active users");
-            }
-            if entry.tcb.state.is_active() || entry.tcb.active_on_cpu.is_some() {
-                DELETE_BUSY.fetch_add(1, Ordering::Relaxed);
-                return Err("cannot erase a non-quiescent thread");
-            }
-            let stack = entry.tcb.provisioned_user_stack.map(|phys| {
-                (
-                    entry.tcb.vspace_root,
-                    entry.tcb.vspace_generation,
-                    phys,
-                    entry.tcb.provisioned_user_stack_va,
-                )
-            });
-
-            // class3-r3-corr (R-CLASS3-R2-2): capture the ERASED occupant's
-            // vspace identity for the post-erase release — the index is
-            // live for reissue across the erase→release gap, and the
-            // release must hit only a record minted for THIS incarnation,
-            // never a recycled occupant's fresh speculative one.
-            let erased_vspace = entry.tcb.vspace_root;
-            let erased_vspace_gen = entry.tcb.vspace_generation;
-
-            // Free the slot and release BOTH scheduler locks before any VMM
-            // edit: unmap_page takes the page-table edit lock and the TLB
-            // coordinator, and holding THREADS/CORE_QUEUES across that edit
-            // closes an AB-BA cycle with the shootdown completion path.
-            // exit-status-r2-corr (F-ES1R1-1): stamp-then-erase — every
-            // erase's `KILLED`-class record lands inside THIS CQ+THREADS
-            // hold ahead of the slot clear (EXIT_STATUS is leaf-ordered —
-            // the fault-reply park already takes it under CQ+THREADS), past
-            // every fail point, so no observer can see the index erased
-            // with its record absent. class3-r3-corr (R-CLASS3-R2-3): the
-            // reaper's erase stamps too — `KILLED | EXIT_REASON_KERNEL_
-            // TEARDOWN` is a first-terminal-wins no-op while the victim's
-            // own EXITED/FAULTED stands, and is the ONLY record a
-            // committed-but-unstamped exit gets (a deleter's mark plus the
-            // victim's tick-park inside the commit→stamp window strands the
-            // dying+Inactive incumbent before its `record_exit_status`
-            // runs). (F-ES1-2's concern — misreporting over a standing
-            // terminal record — is exactly what first-terminal-wins
-            // forbids.)
-            match reaping {
-                true => record_exit_status(
-                    thread_idx,
-                    dead_generation,
-                    (crate::syscall::EXIT_CLASS_KILLED << 32)
-                        | crate::syscall::EXIT_REASON_KERNEL_TEARDOWN,
-                ),
-                false => record_exit_status(
-                    thread_idx,
-                    dead_generation,
-                    (crate::syscall::EXIT_CLASS_KILLED << 32) | kill_reason,
-                ),
-            }
-            *thread = None;
-            stack
-        };
+        *thread = None;
+        drop(thread);
+        drop(q);
 
         // IPC-FASE3: the slot is erased — its reply channel is dead
         // regardless of which teardown path got here (door delete,

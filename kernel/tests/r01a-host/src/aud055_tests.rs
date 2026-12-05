@@ -616,3 +616,40 @@ fn aud055_runtime_suspend_prepares_a_fenced_handoff() {
     assert!(owner.find("SwitchTarget::Suspended").unwrap()
         < owner.find("begin_switch_out_locked(").unwrap());
 }
+
+#[test]
+fn aud055_erase_uses_one_authoritative_scheduler_hold() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let start = src.find("// C2-D7 (feature `pi-inheritance`): capture the dying thread's").unwrap();
+    let end = start + src[start..].find("// IPC-FASE3: the slot is erased").unwrap();
+    let erase = &src[start..end];
+    assert!(!erase.contains("THREADS["), "erase must not relock its own TCB");
+    assert!(!erase.contains("CORE_QUEUES["), "erase must not relock its own queue");
+    assert!(!erase.contains("cap::space::remove_thread_from_ipc_queues"));
+    let stamp = erase.find("match reaping {").unwrap();
+    let clear = erase.find("*thread = None").unwrap();
+    let unlock_thread = erase.find("drop(thread)").unwrap();
+    let unlock_queue = erase.find("drop(q)").unwrap();
+    assert!(stamp < clear && clear < unlock_thread && unlock_thread < unlock_queue);
+    let before = &src[..start];
+    let gate = before.rfind("if entry.tcb.switch_out_pending.is_some()").unwrap();
+    assert!(before[gate..].contains("entry.tcb.users != 0"));
+    assert!(before[gate..].contains("entry.tcb.active_on_cpu.is_some()"));
+    let deletion = &before[before.find("fn delete_thread_impl_inner(").unwrap()..];
+    let cpu_guard = deletion.find("if !placement::valid_cpu(cpu)").unwrap();
+    let queue = deletion.find("let mut q = CORE_QUEUES[cpu].lock()").unwrap();
+    assert!(cpu_guard < queue);
+    assert_eq!(deletion.matches("if !identity.matches(thread_idx, entry.tcb.generation)").count(), 2);
+}
+
+#[test]
+fn aud055_deadline_call_declares_reply_side_input_register_clobbers() {
+    let src = crate::source_pins::read_anchor("userland_rt/src/lib.rs");
+    let start = src.find("pub fn call_deadline_us(").unwrap();
+    let end = start + src[start..].find("\n}\n").unwrap();
+    let body = &src[start..end];
+    assert!(body.contains("inout(\"rdi\") ep => _"));
+    assert!(body.contains("inout(\"rsi\") msg.words[0] => _"));
+    assert!(!body.contains("in(\"rdi\")"));
+    assert!(!body.contains("in(\"rsi\")"));
+}
