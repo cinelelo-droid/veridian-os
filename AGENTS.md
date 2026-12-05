@@ -74,6 +74,9 @@ atualizar essa referência remota. Manter o contexto ao trocar de worktree.
 
 ### Execução de 05/11/2026 — frentes publicadas e estado de aceitação
 
+Registo histórico anterior à sessão de integração de 18/11/2026 abaixo;
+os estados dessa sessão posterior prevalecem sobre os estados desta tabela.
+
 Registo deste bloco de trabalho; **PR publicado não equivale a integração**.
 À verificação final, os sete PRs estavam abertos, sem revisão GitHub; nenhum
 foi fundido pelo agente. As relações de base preservam as linhas distintas:
@@ -132,6 +135,22 @@ gates host e builds registados em
 [BASE-01 / SEC-01 — BootInfo](docs/validation/2026-11-05-bootinfo.md).
 Âmbito limitado a `F-BH2-7`; não certifica a integração de userland da Wave 1.
 
+**Sessão de integração (18/11/2026):** a baseline `solo-integration` integrou
+a stack de boot do ramo `hoplite/lepreon-d295756e` e o scan de grants do init:
+F-BH2-7 via PR #901 (rebase, commits 70363cf/8590459), F-BH2-1/2/4 via
+PR #902 (rebase, commits 27e522a/d5e60fe), F-BH2-6 via port direto do
+PR #903 (commit 6416d921, delta fiel do head 6fbecd65) e o scan de grants
+via PR #905 (squash, commit 73cbc1e1). O estado de mergeabilidade do GitHub
+para o PR #903 permaneceu bloqueado após os merges rebase; o port direto
+preservou o conteúdo verificado byte a byte. Os gates destes PRs foram
+documentados pelos autores nos respetivos registos de validação e **não
+foram re-executados** no ambiente do orquestrador (sem toolchain Rust/QEMU);
+re-executar os gates no checkout antes de declarar a baseline certificada.
+RUN-01, SEC-01 (F-GC-2, F-IRQ-11), F-BH2-5 e as observações de timeout
+debug/registry do smoke continuam abertos. Ponto de situação dos ramos e
+PRs frente à baseline (18/11/2026), com os drafts #904/#906/#907 realinhados
+para solo-integration: [docs/branches/status-2026-11-18.md](docs/branches/status-2026-11-18.md).
+
 ### RUN-01 — Fechar os bloqueios de execução registados em Wave 1
 
 **Estado:** aberto na fonte. No ledger Wave 1 consultado, tratar:
@@ -162,13 +181,15 @@ e campanha de regressão executada no commit integrado.
   linha entretanto reassociada; verificar serialização e rebind/ACK.
 - [ ] `F-BH2-1`: reserva/ownership da extensão física mapeada para o kernel,
   incluindo a cauda além do comprimento do ficheiro.
-  **Corrigido no ramo `hoplite/lepreon-d295756e--boot-ownership`, por integrar**:
+  **Corrigido no ramo `hoplite/lepreon-d295756e--boot-ownership`; integrado
+  em `solo-integration` via PR #902 (18/11/2026, commits 27e522a/d5e60fe)**:
   commit `18ac67d29c4bec6516d277ed50dc4d09ff66c1d5`, com gates host/Miri,
   realocação e recusa por falta de memória em QEMU/TCG no
   [registo de ownership](docs/validation/2026-11-05-kernel-window.md).
 - [ ] `F-BH2-7`: inicialização de `BootInfo` antes de formar referências a
   campos com discriminantes e tags que exigem valores válidos.
-  **Corrigido e validado no ramo `hoplite/lepreon-d295756e`, por integrar**:
+  **Corrigido e validado no ramo `hoplite/lepreon-d295756e`; integrado em
+  `solo-integration` via PR #901 (18/11/2026, commits 70363cf/8590459)**:
   commit `6edc38b93b1420edb0d33259a15b45d9918570d1`, com reprodução anterior,
   testes de regressão, Miri e builds no
   [registo de evidência](docs/validation/2026-11-05-bootinfo.md).
@@ -217,9 +238,11 @@ pasta de origem não certifica o estado funcional do conteúdo.
   (`F-BH2-4`) através de alocação contígua única. Ver
   [evidência e limitações](docs/validation/2026-11-05-kernel-window.md).
   Não altera a disposição destes IDs na Wave 1; `F-BH2-5` continua aberto.
+  Integrado em `solo-integration` via PR #902 (18/11/2026).
   `F-BH2-6` foi corrigido no ramo
-  `hoplite/lepreon-d295756e--boot-ownership--boot-files`, por integrar,
-  commit `5c940a1ec8a514a74d2e70f24797e4b60b1c506f`: caps antes de alocar,
+  `hoplite/lepreon-d295756e--boot-ownership--boot-files`; integrado em
+  solo-integration via port direto do PR #903 (18/11/2026), correção
+  `5c940a1ec8a514a74d2e70f24797e4b60b1c506f`: caps antes de alocar,
   reads completos e recusa de kernels vazios/oversized em QEMU. Ver
   [evidência e perfil](docs/validation/2026-11-05-boot-files.md).
 - [ ] Tratar `F-BH2-3` juntamente com o achado canónico `A-BOOT-1-3`, pois o
@@ -269,7 +292,8 @@ backend, perfil e limites que realmente demonstra.
 Release/TCG com multiprocess ativo e 512 MiB (2/2). O timeout debug e o erro
 de disponibilidade do registry continuam abertos; não é fecho do RUN-01
 Wave nem certificação de SMP/IA completa. Ver
-[gates e classificação](docs/validation/2026-11-05-grant-scan.md).
+[gates e classificação](docs/validation/2026-11-05-grant-scan.md). Integrado em
+`solo-integration` via PR #905 (squash `73cbc1e1`, 18/11/2026).
 
 **Registry, 05/11/2026:** a recuperação de reply falhada da Native Alpha foi
 adaptada no commit `90bd51e16e79b3aa190aaf8dd21447d99546ee42` (ramo
