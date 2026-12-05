@@ -40,6 +40,72 @@ _spec.loader.exec_module(_serial_prompt_relay)
 PromptRelay = _serial_prompt_relay.PromptRelay
 PROMPT = _serial_prompt_relay.DEFAULT_PROMPT
 
+DETACH_BYTE = b"\x1d"  # Ctrl-]
+
+
+def select_interactive_input_path(is_tty: bool) -> tuple[str, object | None]:
+    """Pick the raw-input backend (F-L1-RAWINPUT-1). Returns (path, saved_termios)."""
+    saved_tty = None
+    input_path = "line-buffered"
+    if is_tty:
+        try:
+            import termios
+            import tty
+
+            saved_tty = termios.tcgetattr(sys.stdin.fileno())
+            tty.setraw(sys.stdin.fileno())
+            input_path = "termios-raw"
+        except Exception:  # pragma: no cover - platform dependent
+            try:
+                import msvcrt  # noqa: F401
+
+                input_path = "msvcrt-raw"
+            except Exception:
+                input_path = "line-buffered"
+    return input_path, saved_tty
+
+
+def read_interactive_unit(input_path: str) -> bytes:
+    """One input unit, or b'' at EOF. Raw paths yield one character."""
+    if input_path == "msvcrt-raw":
+        import msvcrt
+
+        ch = msvcrt.getwch()
+        if ch in ("\x00", "\xe0"):  # extended key: swallow its scan code
+            msvcrt.getwch()
+            return b""
+        return ch.encode("latin-1", "ignore")
+    return os.read(sys.stdin.fileno(), 1)
+
+
+def drain_host_input_to_com1(sendall, pop_byte, *, ignore_eof: bool = False):
+    """Drain ready host keystrokes to COM1 (the interactive loop's host->guest leg).
+
+    ``pop_byte()`` returns one ``bytes`` object (usually length 1), raises
+    ``queue.Empty`` when nothing is ready, or ``None`` at stdin EOF.
+
+    Returns ``(status, burst)`` where ``status`` is ``"ok"``, ``"ignored_eof"``,
+    ``"eof"``, or ``"ctrl]"``, and ``burst`` is the concatenation forwarded
+    this drain.
+    """
+    import queue
+
+    burst = bytearray()
+    while True:
+        try:
+            b = pop_byte()
+        except queue.Empty:
+            break
+        if b is None:
+            if ignore_eof:
+                return "ignored_eof", bytes(burst)
+            return "eof", bytes(burst)
+        if b == DETACH_BYTE:
+            return "ctrl]", bytes(burst)
+        sendall(b)
+        burst += b
+    return "ok", bytes(burst)
+
 
 def to_win_path(path, cygpath):
     """Native QEMU needs a Windows path; MSYS tools speak /c/... ."""
@@ -52,6 +118,176 @@ def to_win_path(path, cygpath):
         except Exception:
             pass
     return path
+
+
+def run_interactive(args, conn, proc, qlog, funcs, note):
+    """Attach the host's stdin/stdout to COM1 — a person (or an operator
+    feeding stdin) types at the guest's own line discipline.
+
+    No command list exists here: bytes are forwarded as they arrive, the
+    guest echoes them (`rx_echo`) and prints `veridian> ` when it is ready.
+    Detach: EOF on stdin, Ctrl-] (also on a pipe), or SIGINT; the guest is
+    terminated (it parks on `quit`, it does not halt).
+
+    Honesty note for any evidence produced this way: this is an OPERATOR
+    OVER A PIPE/TTY, not a human at a physical keyboard -- nothing about
+    QEMU distinguishes the two, but the claim must not be upgraded.
+    """
+    import queue
+    import threading
+
+    log = open(args.log, "ab")
+    funcs_note = note
+    stdin_bytes = getattr(sys.stdin, "buffer", None)
+    if stdin_bytes is None:
+        funcs_note("no stdin buffer available")
+        return 1
+
+    is_tty = False
+    try:
+        is_tty = sys.stdin.isatty()
+    except Exception:
+        pass
+    # F-L1-RAWINPUT-1: character-at-a-time input, guest-side echo.
+    input_path, saved_tty = select_interactive_input_path(is_tty)
+    if args.operator_port:
+        funcs_note(f"operator channel also available on 127.0.0.1:{args.operator_port}")
+    funcs_note(f"input path: {input_path}")
+
+    q = queue.Queue()
+    eof = threading.Event()
+
+    def reader():
+        while not eof.is_set():
+            try:
+                b = read_interactive_unit(input_path)
+            except KeyboardInterrupt:  # Ctrl-C in a Windows console
+                eof.set()
+                q.put(None)
+                break
+            except Exception:
+                break
+            if not b:
+                if input_path == "msvcrt-raw":
+                    continue  # swallowed extended-key code, not EOF
+                eof.set()
+                q.put(None)
+                break
+            q.put(b)
+
+    threading.Thread(target=reader, daemon=True).start()
+
+    kick = args.kick_marker.encode() if args.kick_marker else b""
+    kicked = not kick
+    relay = PromptRelay(prompt=PROMPT)
+    deadline = time.time() + args.timeout
+    out = getattr(sys.stdout, "buffer", None)
+    conn.settimeout(0.2)
+
+    op_listen = None
+    op_conn = None
+    if args.operator_port:
+        op_listen = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        op_listen.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        op_listen.bind(("127.0.0.1", args.operator_port))
+        op_listen.listen(1)
+        op_listen.setblocking(False)
+        funcs_note(f"operator channel listening on 127.0.0.1:{args.operator_port}")
+    funcs_note("attached: type at the guest (detach: EOF / Ctrl-] / SIGINT)")
+    try:
+        while time.time() < deadline:
+            if op_listen is not None:
+                if op_conn is None:
+                    try:
+                        op_conn, peer = op_listen.accept()
+                        op_conn.setblocking(False)
+                        funcs_note(f"operator connected: {peer[0]}:{peer[1]}")
+                    except BlockingIOError:
+                        pass
+                if op_conn is not None:
+                    try:
+                        data = op_conn.recv(4096)
+                    except BlockingIOError:
+                        data = None
+                    except OSError as exc:
+                        funcs_note(f"operator recv error: {exc!r}")
+                        data = b""
+                    if data:
+                        if DETACH_BYTE in data:
+                            funcs_note("operator sent 0x1d -- detaching")
+                            return 0
+                        conn.sendall(data)
+                        if funcs:
+                            funcs.write("op:" + repr(data) + "\n")
+                            funcs.flush()
+                        funcs_note(f"operator typed: {data!r}")
+                    elif data == b"":
+                        try:
+                            op_conn.close()
+                        except OSError:
+                            pass
+                        op_conn = None
+
+            status, burst = drain_host_input_to_com1(
+                conn.sendall,
+                q.get_nowait,
+                ignore_eof=bool(args.operator_port),
+            )
+            if status == "ignored_eof":
+                funcs_note("stdin EOF -- ignored (operator channel active)")
+            elif status == "eof":
+                funcs_note("stdin EOF -- detaching")
+                return 0
+            elif status == "ctrl]":
+                funcs_note("Ctrl-] -- detaching")
+                return 0
+            if burst:
+                if funcs:
+                    for i in range(len(burst)):
+                        funcs.write(repr(burst[i : i + 1]) + "\n")
+                    funcs.flush()
+                funcs_note(f"stdin burst ({len(burst)}B): {burst!r}")
+
+            try:
+                chunk = conn.recv(65536)
+            except socket.timeout:
+                continue
+            except OSError as exc:
+                funcs_note(f"recv error: {exc!r}")
+                return 1
+            if not chunk:
+                continue
+            log.write(chunk)
+            log.flush()
+            relay.ingest(chunk)
+            if out is not None:
+                out.write(chunk)
+                out.flush()
+            if not kicked and kick in relay.buffer:
+                conn.sendall(b"\n")
+                kicked = True
+                funcs_note(f"sent: arming LF (marker seen: {args.kick_marker})")
+        funcs_note("session timeout -- detaching")
+        return 2
+    finally:
+        if saved_tty is not None:
+            try:
+                import termios
+
+                termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, saved_tty)
+            except Exception:
+                pass
+        log.close()
+        conn.close()
+        if not args.keep_running:
+            proc.terminate()
+            try:
+                proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        qlog.close()
+        if funcs:
+            funcs.close()
 
 
 def main():
@@ -72,6 +308,13 @@ def main():
     ap.add_argument("--memory", type=int, default=256)
     ap.add_argument("--intremap", default="on")
     ap.add_argument("--dma-translation", default="on")
+    ap.add_argument("--operator-port", type=int, default=0,
+                    help="with --interactive: also listen on 127.0.0.1:PORT for "
+                         "an operator connection carrying keystrokes (each "
+                         "connection may type one or more lines; 0x1d detaches)")
+    ap.add_argument("--interactive", action="store_true",
+                    help="attach stdin/stdout to COM1 instead of injecting a "
+                         "command list: a person/operator types at the guest")
     ap.add_argument("--kick-marker", default="[CONSOLE] irq4 armed",
                     help="send the arming LF once this marker is on the wire "
                          "(empty = send immediately at connect)")
@@ -146,6 +389,9 @@ def main():
         return 1
     conn.settimeout(0.5)
     note("COM1 socket connected")
+
+    if args.interactive:
+        return run_interactive(args, conn, proc, qlog, funcs, note)
 
     commands = [c for c in args.commands.split("\n") if c.strip() != ""]
     log = open(args.log, "wb")
