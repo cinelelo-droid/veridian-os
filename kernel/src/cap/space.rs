@@ -4666,12 +4666,37 @@ impl CapabilitySpace {
         }
 
         // 2. Caller gate (§2.4): the claim is init's provisioning verb --
-        // SystemManager root profile only.
-        if self.root_profile(caller_root.object_handle()) != Some(RootCspaceProfile::SystemManager)
-        {
-            return Err(ClaimError::Invalid(
-                "claim caller root lacks the SystemManager profile",
-            ));
+        // SystemManager root profile only, except SEC02-NARROW-1 step 1:
+        // the console payload may claim the platform Display record into
+        // its own root so the §1.3 record leg matches the retype caller.
+        let caller_handle = caller_root.object_handle();
+        if self.root_profile(caller_handle) != Some(RootCspaceProfile::SystemManager) {
+            let display_self_claim = matches!(
+                &target,
+                ClaimTarget::Device(DeviceId::Platform {
+                    namespace,
+                    identifier,
+                }) if *namespace == DECLARED_DEVICE_NAMESPACE
+                    && *identifier == crate::platform::wiring::DECLARED_FRAMEBUFFER_DEVICE_ID
+            ) && target_cnode_cptr == crate::syscall::abi::CSPACE_SELF_SLOT;
+            if !display_self_claim {
+                return Err(ClaimError::Invalid(
+                    "claim caller root lacks the SystemManager profile",
+                ));
+            }
+            let dest_cap = self
+                .resolve_dest_cnode(caller_root.object_ref, target_cnode_cptr)
+                .map_err(ClaimError::CapPlumbing)?;
+            if dest_cap.object_handle() != caller_handle {
+                return Err(ClaimError::Invalid(
+                    "display self-claim target is not the caller root",
+                ));
+            }
+            if self.root_profile(caller_handle).is_none() {
+                return Err(ClaimError::Invalid(
+                    "display self-claim caller root is not registered",
+                ));
+            }
         }
 
         // 3. Inventory resolution: the frozen device tree is the only

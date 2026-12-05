@@ -144,6 +144,54 @@ fn console_srv_yield_now() {
     let _ = console_srv_syscall(SYS_YIELD, 0, 0, 0, 0, 0);
 }
 
+#[inline(never)]
+#[unsafe(link_section = ".console_srv.text")]
+fn console_srv_display_claim_failed() -> ! {
+    let msg: *const u8;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {sym}]",
+            out = out(reg) msg,
+            sym = sym CON_ERR_DISPLAY_CLAIM,
+            options(nostack, preserves_flags)
+        );
+    }
+    console_srv_print(msg, 48);
+    loop {}
+}
+
+/// SEC02-NARROW-1 step 1: claim the Display record before the framebuffer
+/// retype loop so the §1.3 ownership gate admits console retypes.
+#[inline(never)]
+#[unsafe(link_section = ".console_srv.text")]
+fn console_srv_claim_display_before_retype() {
+    let ret = console_srv_syscall(
+        SYS_DEVICE_CLAIM,
+        DISPLAY_DEVICE_CLAIM_TARGET,
+        CSPACE_SELF_SLOT,
+        DISPLAY_CLAIM_IOMEM_BASE,
+        CLAIM_ACCESS_EXCLUSIVE,
+        DISPLAY_CLAIM_ANCHOR_SLOT,
+    );
+    if ret == SYS_ERR_DEVICE_UNKNOWN {
+        // No declared Display record — the legacy copy-then-retype path.
+        return;
+    }
+    if ret != 0 {
+        console_srv_display_claim_failed();
+    }
+    let msg: *const u8;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {sym}]",
+            out = out(reg) msg,
+            sym = sym CON_OK_DISPLAY_CLAIM,
+            options(nostack, preserves_flags)
+        );
+    }
+    console_srv_print(msg, 40);
+}
+
 #[inline(always)]
 #[unsafe(link_section = ".console_srv.text")]
 fn console_to_pixel(r: u8, g: u8, b: u8, format_val: u32) -> u32 {
@@ -200,6 +248,21 @@ static CON_ERR_RETYPE: [u8; 47] = *b"[console-srv] ERROR: framebuffer retype fai
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".console_srv.text")]
 static CON_ERR_MAP: [u8; 44] = *b"[console-srv] ERROR: framebuffer map failed\n";
+
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".console_srv.text")]
+static CON_ERR_DISPLAY_CLAIM: [u8; 48] =
+    *b"[console-srv] ERROR: Display device claim failed\n";
+
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".console_srv.text")]
+static CON_OK_DISPLAY_CLAIM: [u8; 40] = *b"[console-srv] Display device claim ok\n";
+
+/// Platform namespace-1 Display record (`DeviceType::Display`, record id 1).
+const DISPLAY_DEVICE_CLAIM_TARGET: u64 = (DEVICE_NS_PLATFORM << 56) | 1;
+/// IoMem window + claim-anchor slots in the console root (slot 21 stays fb untyped).
+const DISPLAY_CLAIM_IOMEM_BASE: u64 = 22;
+const DISPLAY_CLAIM_ANCHOR_SLOT: u64 = 23;
 
 #[inline(never)]
 #[unsafe(link_section = ".console_srv.text")]
@@ -297,6 +360,8 @@ fn console_server_main() -> ! {
     let height = unsafe { asm_read_u32(&raw const (*kb_shmem).height as *const u32) } as usize;
     let stride = unsafe { asm_read_u32(&raw const (*kb_shmem).stride as *const u32) } as usize;
     let format_val = unsafe { asm_read_u32(&raw const (*kb_shmem).pixel_format as *const u32) };
+
+    console_srv_claim_display_before_retype();
 
     let fb_pages = 1000usize;
     let mut page_idx = 0usize;

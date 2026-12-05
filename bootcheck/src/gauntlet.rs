@@ -4101,37 +4101,9 @@ fn validate_console_and_shell() -> bool {
         con_fail!("[init] console TCB configure failed\n");
     }
 
-    // R0.8 §1.3 (24.6b wiring): the console retypes its slot-21
-    // framebuffer untyped to IoMem — when the inventory declares that
-    // framebuffer as a device record (ns=1, id=1, Display), the retype
-    // gate requires the *console's* root to own it. Claim it into the
-    // console's CNode (IoMem@22, handle@23) once the root is
-    // registered (post-configure); the anchor lives in init's root at
-    // 464. No declared record → the copy-then-retype path is unchanged.
-    {
-        let inventory = unsafe { &*(INVENTORY_MAP_VADDR as *const InventoryPage) };
-        if inventory.magic == INVENTORY_MAGIC
-            && inventory.version == INVENTORY_VERSION
-            && inventory
-                .resolve(
-                    DEVICE_NS_PLATFORM as u8,
-                    1,
-                    veridian_shared::ddenv::DDENV_CLASS_DISPLAY,
-                    0,
-                )
-                .is_some()
-            && libveridian::syscalls::device_claim(
-                libveridian::syscalls::device_claim_target(DEVICE_NS_PLATFORM as u64, 1),
-                CPTR_CON_CSPACE_ROOT,
-                22,
-                CLAIM_ACCESS_EXCLUSIVE as u64,
-                464,
-            )
-            .is_err()
-        {
-            print("[init] WARNING: framebuffer claim for console failed\n");
-        }
-    }
+    // R0.8 §1.3 / SEC02-NARROW-1 step 1: the console payload claims the
+    // Display record before its framebuffer retypes — see
+    // bootcheck/src/payload_console.rs (`console_srv_claim_display_before_retype`).
 
     if retype_tcb(CPTR_SHELL_TCB) == u64::MAX {
         con_fail!("[init] shell TCB retype failed\n");
