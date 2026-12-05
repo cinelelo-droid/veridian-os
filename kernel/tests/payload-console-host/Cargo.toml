@@ -1,0 +1,10 @@
+[package]
+name = "payload-console-host-tests"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Standalone host crate: source-order pin for SEC02-NARROW-1 step 1.
+[workspace]
+
+[dependencies]
