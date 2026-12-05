@@ -409,10 +409,10 @@ mod tests {
             spawn_check < claim && claim < hand && hand < orphan_tail,
             "door order: spawned? → claim → hand → orphan tail"
         );
+        let after_hand = &door[hand..orphan_tail];
         assert!(
-            door.contains("ORPHAN_STATE.load(Ordering::Acquire) & 1")
-                && door[hand..orphan_tail].contains("bounded_orphan_sweep_tail()"),
-            "orphan tail rides the door bare after the hand returns"
+            after_hand.contains("ORPHAN_STATE.load(Ordering::Acquire) & 1"),
+            "orphan tail is gated on ORPHAN_STATE pending after the hand returns"
         );
         assert!(
             !door.contains("kernel_quiesce_dma_domain_unlocked")
@@ -455,11 +455,13 @@ mod tests {
         let verdict = pos(round, "match snapshot.hardware_quiesce");
         let quiesce = pos(round, "kernel_quiesce_dma_domain_unlocked");
         let complete = pos(round, "complete_drain_entry");
-        let sweep = pos(round, "orphan_sweep(ORPHAN_SWEEP_BUDGET)");
+        let sweep = pos(round, "bounded_orphan_sweep_tail()");
         assert!(
             pop < verdict && verdict < quiesce && quiesce < complete && complete < sweep,
             "thread order: pop → verdict/fallback → complete → tail"
         );
+        let tail_fn = fn_body(&src, "fn bounded_orphan_sweep_tail()");
+        pos(tail_fn, "orphan_sweep(ORPHAN_SWEEP_BUDGET)");
 
         // The thread: parks on BlockedOnReclaim via the unless-gate and
         // drops the inherited IF=0 itself.
