@@ -139,6 +139,70 @@ mod tests {
         );
     }
 
+    /// Source pin: `kernel/src/cap/space.rs` must retain the slot-20
+    /// re-anchor — a second `decide_reserved_window(None, …)` only inside
+    /// the `DeclaredBaseNotEligible` arm. Deleting that branch would not
+    /// be caught by the behavioural predicate test above.
+    #[test]
+    fn sec02_source_pin_reanchor_redide_only_in_declared_base_not_eligible_arm() {
+        use std::path::PathBuf;
+
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../src/cap/space.rs");
+        let src = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+            panic!("read {}: {e}", path.display());
+        });
+
+        const GUARD: &str = "CarveDecision::Nothing(NothingReason::DeclaredBaseNotEligible)";
+        const REANCHOR_LOG: &str = "re-anchoring the carve to the eligible page";
+        const PUBLISH_ARM: &str = "if let Some(window) = decision.window()";
+        const FIRST_DECIDE: &str = "let mut decision = reserved_window::decide_reserved_window(";
+        const REDECIDE: &str = "\n                decision = reserved_window::decide_reserved_window(";
+
+        let first = src
+            .find(FIRST_DECIDE)
+            .expect("slot-20 carve must call decide_reserved_window on declared_window");
+        let guard = src
+            .find(GUARD)
+            .expect("slot-20 carve must compare against DeclaredBaseNotEligible");
+        assert!(
+            guard > first,
+            "DeclaredBaseNotEligible guard must follow the initial decide"
+        );
+        assert!(
+            src[first..guard].contains("declared_window,"),
+            "initial decide must pass declared_window"
+        );
+
+        let guard_tail = &src[guard..];
+        let publish_rel = guard_tail
+            .find(PUBLISH_ARM)
+            .expect("publish arm must follow the re-anchor if-block");
+        let reanchor_if_block = &guard_tail[..publish_rel];
+
+        assert!(
+            reanchor_if_block.contains(REANCHOR_LOG),
+            "re-anchor arm must log the SEC-02 wiring repair"
+        );
+        let redide_rel = reanchor_if_block
+            .find(REDECIDE)
+            .expect("re-decide must live inside the DeclaredBaseNotEligible arm");
+        assert!(
+            reanchor_if_block[redide_rel..].contains("None,"),
+            "re-decide must call decide_reserved_window with None"
+        );
+
+        assert_eq!(
+            src.matches("reserved_window::decide_reserved_window(").count(),
+            2,
+            "cap/space.rs must have exactly one initial decide and one re-decide"
+        );
+        assert_eq!(
+            src.matches(REDECIDE).count(),
+            1,
+            "re-decide assignment must not move outside the DeclaredBaseNotEligible arm"
+        );
+    }
+
     /// THE REGRESSION. The declared page and the first eligible page
     /// differ: nothing may be carved. Carving the eligible page would
     /// expose a window no declaration names — and the ownership gate
