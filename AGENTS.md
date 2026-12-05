@@ -302,6 +302,16 @@ O smoke KV passou, mas uma observação pós-KV registou 300 rearmes antes de
 um receive fatal; **disponibilidade continua aberta**, implementação em draft.
 Ver [evidência sem ocultar a falha](docs/validation/2026-11-05-registry-recovery.md).
 
+**Revalidação do PR #906, 05/12/2026:** base `solo-integration` incorporada
+por merge `630e6508f`, preservando esta versão canónica e os blocos históricos
+únicos do PR. A recuperação classifica também os erros IPC tipados, sem
+repetir indefinidamente um receive falhado. No checkpoint `c63dac1af`, host
+completo e build Release passaram, e o smoke KV passou em TCG/512 MiB com
+multiprocess inalterado. A observação pós-KV voltou a terminar o loop após
+259 rearmes: **disponibilidade prolongada continua aberta**, PR em draft e
+por integrar. Comandos e evidência atual em
+[revisão do registry](docs/validation/2026-12-05-registry-review.md).
+
 ## 5. HW-01 / LDD-01 / AI-01 — Validação e evolução condicionadas
 
 - [ ] Completar as campanhas KVM/hardware que permanecem condicionadas ao

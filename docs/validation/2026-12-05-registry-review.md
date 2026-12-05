@@ -28,6 +28,14 @@ um erro do próprio rearm continua fatal e não há loop ilimitado de retries.
 Não se alteram códigos, wire format, direitos, kernel ou política copyout:
 uma transferência já committed não é repetida nem revertida por este patch.
 
+O canal de retorno partilha word0 com erros, pelo que os três sentinels são
+explicitamente reservados no protocolo de naming: não podem ser enviados
+como operações desconhecidas à espera de BAD_REQUEST. As operações válidas
+REGISTER/LOOKUP e os seus status não mudam. A mudança deixa de despachar os
+dois erros tipados como operações; não promete distinguir um sentinel
+forjado de um erro real. Copyout após commit pode deixar capacidades no
+CSpace por contrato do kernel; esta recuperação não certifica o seu reclaim.
+
 Os testes incluem todos os erros tipados, dados fora do intervalo reservado,
 rearm exatamente uma vez e propagação de erro do receive. O harness continua
 a compilar o helper real do registry, não uma cópia do algoritmo.
@@ -46,8 +54,14 @@ receive. O timeout externo devolveu 124 conforme o limite da observação;
 isso **não converte a falha do serviço em PASS**. O log anterior de 05/11
 continua preservado e a disponibilidade prolongada permanece aberta.
 
-As validações da classificação tipada e a repetição no checkpoint final são
-registadas separadamente no diretório de evidência desta revisão. Não se
+Depois da classificação tipada, a suite host passou com 953 testes e 19
+doctests, mantendo os mesmos ignores; o registry compilou em Release com o
+linker de agente. O runner KV passou no checkpoint limpo `c63dac1af`. A sua
+observação prolongada de 45 s voltou a registar erro fatal de receive, após
+260 pedidos e 259 rearmes. A classificação não resolveu essa falha.
+
+Logs integrais comprimidos, hashes e comandos constam da
+[evidência desta revisão](evidence/2026-12-05-registry-review/). Não se
 atribui a falha prolongada à classificação sem diagnóstico causal. O próximo
 check confirmatório para essa falha é capturar o valor de retorno do receive
 e correlacionar a mesma identidade de TCB/endpoint com o estado CALL/reply;

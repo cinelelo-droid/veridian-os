@@ -27,7 +27,7 @@ mod tests {
         for error in [u64::MAX, SYS_ERR_IPC_TIMEOUT, SYS_ERR_IPC_COPYOUT] {
             assert_eq!(ipc_result(error), Err(error));
         }
-        for request in [0, 1, u64::MAX - 3] {
+        for request in [0, 1, 2, u64::MAX - 3] {
             assert_eq!(ipc_result(request), Ok(()));
         }
     }
