@@ -257,6 +257,34 @@ mod tests {
         );
     }
 
+    #[test]
+    fn thread_creation_admission_serializes_with_teardown() {
+        let vmm = crate::source_pins::read_anchor("kernel/src/mm/vmm.rs");
+        let start = vmm.find("pub fn vspace_thread_admission_begin(").unwrap();
+        let end = start + vmm[start..].find("\n}").unwrap();
+        let begin = &vmm[start..end];
+        let edit = begin.find("PAGE_TABLE_EDIT_LOCK.lock()").unwrap();
+        let live = begin.find("match vspace_registration_state(root)").unwrap();
+        let mark = begin.find("mark_vspace_bind_pending(root)").unwrap();
+        assert!(edit < live && live < mark);
+        assert!(begin.contains("VSpaceRegistration::Destroyed => return false"));
+        assert!(begin.contains("NeverRegistered if root == kernel_root_pml4()"));
+
+        let destroy = vmm.find("pub fn destroy_vspace(").unwrap();
+        let body = &vmm[destroy..];
+        assert!(body.find("if vspace_bind_is_pending(root)").unwrap()
+            < body.find("note_vspace_destroyed(").unwrap());
+
+        let sched = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+        let create = sched.find("pub fn create_user_thread(").unwrap();
+        let end = create + sched[create..].find("/// G-19-1").unwrap();
+        let body = &sched[create..end];
+        let admission = body.find("vspace_thread_admission_begin(vspace)").unwrap();
+        let publish = body.find("*THREADS[idx].lock() = Some(ThreadEntry").unwrap();
+        assert!(admission < publish);
+        assert!(body[publish..].contains("vspace_thread_admission_end(vspace)"));
+    }
+
     /// NEW-2 source gate: `destroy_vspace` skips capability-owned leaves
     /// and locks PMM only for individual frees. `delete_thread` skips a
     /// destroyed VSpace and retains stacks when lifecycle or shootdown

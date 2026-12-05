@@ -252,7 +252,7 @@ mod tests {
         assert_eq!(nf.wait(0), None);
         assert_eq!(nf.wait(1), None);
         assert_eq!(read(0, |t| t.state), ThreadState::BlockedOnNotification);
-        assert_eq!(nf.signal(0b01), Some(0));
+        assert_eq!(nf.signal(0b01).map(|peer| peer.index), Some(0));
         assert_eq!(
             nf.signal_and_consume(0b10),
             // Re-aim (corr-ipc-fase4): F-IPC4-REV-2 -- the consulted

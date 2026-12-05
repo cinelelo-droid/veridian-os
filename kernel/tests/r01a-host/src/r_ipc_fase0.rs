@@ -417,7 +417,7 @@ mod tests {
 
         // One signal pops one waiter; the word stays armed for the
         // second's consume — wakes are per-waiter, never broadcast.
-        assert_eq!(nf.signal(0b01), Some(0));
+        assert_eq!(nf.signal(0b01).map(|peer| peer.index), Some(0));
         // atomic arm+pop+consume: waiter 1 takes the accumulated word.
         assert_eq!(
             nf.signal_and_consume(0b10),

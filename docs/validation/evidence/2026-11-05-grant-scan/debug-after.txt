@@ -1,0 +1,142 @@
+[EVIDENCE] sha=2bd7f9ae4cd6745a8a723696ed4b58c4f602ba91
+[EVIDENCE] source_dirty=false
+[EVIDENCE] backend=tcg
+[EVIDENCE] mode=userland-kv-smoke profile=debug
+[EVIDENCE] qemu_command=/usr/bin/qemu-system-x86_64 -m 512M -serial stdio -no-reboot -no-shutdown -drive if=pflash\,format=raw\,readonly=on\,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash\,format=raw\,file=target/ovmf/OVMF_VARS-linux-kvm.fd -drive format=raw\,file=fat:rw:/tmp/hoplite/workspace/target/esp -display none -accel tcg -cpu max -smp 4 -D target/phase11_7i-userland-kv-smoke-linux-tcg.log.qemu -d int\,cpu_reset
+BdsDxe: loading Boot0001 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+BdsDxe: starting Boot0001 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+[ INFO]: bootloader/src/main.rs@069: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader/src/main.rs@072: [BOOT] Loading kernel...
+[ INFO]: bootloader/src/main.rs@075: [BOOT] Kernel loaded: 6854672 bytes
+[ INFO]: bootloader/src/main.rs@083: [BOOT] Kernel window claimed: 0x1800000..0x8200000
+[ INFO]: bootloader/src/main.rs@090: [BOOT] Kernel placed at phys 0x1800000
+[ INFO]: bootloader/src/main.rs@095: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader/src/main.rs@105: [BOOT] Loading initrd...
+[ INFO]: bootloader/src/main.rs@126: [BOOT] Initrd loaded: 4913920 bytes at phys 0x1d21e000
+[ INFO]: bootloader/src/main.rs@135: [BOOT] Loading initramfs...
+[ INFO]: bootloader/src/main.rs@156: [BOOT] Initramfs loaded: 15646720 bytes at phys 0x1b071000
+[ INFO]: bootloader/src/main.rs@171: [BOOT] ACPI RSDP found at 0x1fb7e000
+[ INFO]: bootloader/src/main.rs@181: [BOOT] Kernel stack: 0x1c231000-0x1c331000
+[ INFO]: bootloader/src/main.rs@185: [BOOT] Setting up page tables...
+[ INFO]: bootloader/src/main.rs@187: [BOOT] PML4 at 0x1ea59000
+[ INFO]: bootloader/src/main.rs@224: [BOOT] Reserved ranges recorded: 14
+[ INFO]: bootloader/src/main.rs@242: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1280x800 @ 0x80000000 (stride=1280, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 131 entries
+[KERN] Total usable RAM: 313 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff80001d57
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0x1ea59000
+[MM] Total physical address space: 1024 MiB
+[PMM init] kernel window: 0x1800000..0x8200000
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] region: 0x1000 - 0x87000
+[PMM init] region: 0x88000 - 0xa0000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x810000
+[PMM init] region: 0x1780000 - 0x1800000
+[PMM init] region: 0x8200000 - 0x1b071000
+[PMM init] region: 0x1bf7d000 - 0x1c231000
+[PMM init] region: 0x1e248000 - 0x1e27f000
+[PMM init] region: 0x1ea4b000 - 0x1ea4d000
+[PMM init] region: 0x1fe00000 - 0x1fe47000
+[PMM] reservation self-test passed (19 ranges)
+[KERN] PMM: 80171 frames available (313 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 80171 frames (313 MiB)
+[PMM]   Free:  80163 frames (313 MiB)
+[PMM]   Used:  8 frames (32 KiB)
+[PMM]   Color 0 Order 0: 1 blocks × 4 KiB = 4 KiB
+[PMM]   Color 0 Order 1: 3 blocks × 8 KiB = 24 KiB
+[PMM]   Color 0 Order 2: 3 blocks × 16 KiB = 48 KiB
+[PMM]   Color 0 Order 3: 2 blocks × 32 KiB = 64 KiB
+[PMM]   Color 0 Order 4: 4 blocks × 64 KiB = 256 KiB
+[PMM]   Color 0 Order 5: 2 blocks × 128 KiB = 256 KiB
+[PMM]   Color 0 Order 6: 2 blocks × 256 KiB = 512 KiB
+[PMM]   Color 0 Order 7: 2 blocks × 512 KiB = 1024 KiB
+[PMM]   Color 0 Order 8: 1 blocks × 1024 KiB = 1024 KiB
+[PMM]   Color 0 Order 9: 3 blocks × 2048 KiB = 6144 KiB
+[PMM]   Color 0 Order 10: 76 blocks × 4096 KiB = 311296 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0x1b060000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x1800000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0x1fe45000
+[CAP] Initializing capability system...
+[CAP] CDT initialized (2048 slots)
+[SCHED] Initializing scheduler...
+[SCHED] Initialized heapless scheduler on BSP
+[SCHED] Scheduler initialized with boot/idle thread
+[KERN] Legacy 8259 PIC disabled
+[TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
+[SMP] LAPIC Timer calibrated: 623587 ticks per 10ms
+[KERN] Local APIC Timer configured on BSP
+[KERN] I/O APIC IRQ routing configured
+[R02BI3B] no topology source in build profile; BSP-only (fixed AP list removed)
+[KERN] Interrupts enabled (STI)
+[KERN] System call interface (syscall/sysret) configured
+
+═══════════════════════════════════════════════════
+  VeridianOS Phase V: Userland Transition
+  Syscalls + ELF Loader initialized
+  Awaiting init process...
+═══════════════════════════════════════════════════
+[KERN] Found initrd at phys 0x1d21e000 (4913920 bytes)
+[KERN] Found initramfs at phys 0x1b071000 (15646720 bytes)
+[LOADER] Spawning new user process...
+[ELF] Loading segment: VAddr 0x400000 - 0x50a516 (267 pages) flags: P|U
+[ELF] Loading segment: VAddr 0x50b000 - 0x534688 (42 pages) flags: P|U|NX
+[ELF] Loading segment: VAddr 0x534688 - 0x5348e8 (1 pages) flags: P|W|U|NX
+[LOADER] Telemetry page mapped at virtual 0x7fffff000000
+[LOADER] User stack allocated at 0x700000000000
+[LOADER] User stack allocated at 0x700000010000
+[LOADER] Initramfs mapped at virtual 0x600000000000 (15646720 bytes)
+[LOADER] User entry point: 0x416170
+[CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x0
+[CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=22)
+[SCHED] Created user thread "init-tx" idx=4, stack_top=0xffffffff8076a2a0
+[SCHED] Created user thread "init-rx" idx=5, stack_top=0xffffffff8078a2a0
+[LOADER] Process spawned and scheduled
+[SCHED] Scheduler started — preemptive multitasking active
+[TIMER DEBUG] cpu=0 tick=1
+[init-tx] bootstrap IPC endpoint ready
+[TIMER DEBUG] cpu=0 tick=2
+[init-rx] receiver online
+[init-rx] bootstrap IPC endpoint ready
+[init] Initramfs loaded successfully at ring 3!
+[init] Found and spawning 'registry.elf' (Naming Server)...
+[loader] Spawning agent...
+[VMM] Created new VSpace: PML4 at 0x1bfb5000, kernel entries copied from 0x1bf7f000
+[TIMER DEBUG] cpu=0 tick=3
+[SCHED] Created managed user thread "tcb-child" idx=6, stack_top=0xffffffff807aa2a0
+[loader] LLM Agent spawned successfully!
+[init] Found and spawning 'llm_agent.elf'...
+[loader] Spawning agent...
+[VMM] Created new VSpace: PML4 at 0x1bfbd000, kernel entries copied from 0x1bf7f000
+[CAP] retype_into_slot: untyped failure source=3 dest_slot=490 requested_type=Frame size_bits=12 count=1 base=0x1a400000 watermark=4194304 size=4194304 free=0 error=insufficient memory in Untyped region
+[SYSCALL] SYS_RETYPE: untyped retype failed
+[EVIDENCE] marker_verdict=FAIL
+[ERROR] userland kv smoke did not complete
