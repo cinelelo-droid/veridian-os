@@ -521,3 +521,24 @@ fn aud055_seeded_interleavings_preserve_lifetime_invariants() {
         }
     }
 }
+
+#[test]
+fn aud055_runtime_preserves_early_wake_and_conditional_park() {
+    let sched = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let unblock = sched.find("fn unblock_thread_inner").unwrap();
+    let branch = unblock + sched[unblock..].find("match entry.tcb.state {").unwrap();
+    let ready = branch + sched[branch..].find("entry.tcb.state = ThreadState::Ready").unwrap();
+    let early = &sched[branch..ready];
+    assert!(early.contains("if entry.tcb.active_on_cpu.is_some()"));
+    assert!(early.contains("entry.tcb.deferred_wake = true"));
+    assert!(early.contains("break true"));
+
+    let block = sched.find("fn block_current_inner").unwrap();
+    let end = block + sched[block..].find("\n}\n").unwrap();
+    let block = &sched[block..end];
+    let condition = block.find("unless.is_some_and(|flag| flag.load(Ordering::Acquire))").unwrap();
+    let fence = block.find("begin_switch_out_locked(").unwrap();
+    assert!(condition < fence);
+    assert!(block[fence..].contains("if entry.tcb.deferred_wake"));
+    assert!(block[fence..].contains("lifetime::note_pending_wake(switch)"));
+}
