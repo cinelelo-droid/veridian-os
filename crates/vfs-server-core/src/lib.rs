@@ -929,6 +929,23 @@ mod tests {
         assert_eq!(marker_text(), "wire-ambiguous-len");
     }
 
+    /// STAT's staged word0 is the length twin of LS (a-vfs2-corr /
+    /// F-VFS-REV-1-M2): a 53-byte file must refuse at request level.
+    #[test]
+    fn stat_refuses_a_sentinel_length_word() {
+        let _g = exclusive();
+        let idx = session();
+        let data = [0x41u8; 53];
+        assert_eq!(data.len(), D3_OP_DONE as usize);
+        let mut client = mount(b"len53.bin", &data);
+        let mut out = frame(PID, 5);
+        with_name(&mut out, b"len53.bin");
+        let reply = serve_op(&mut client, session_table(), idx, D3_VFS_STAT, &out);
+        assert_eq!(reply, d3_vfs_err(D3_VFS_ERR_IO));
+        assert_eq!(marker_text(), "wire-ambiguous-len");
+        assert_eq!(marker_op(), D3_VFS_STAT);
+    }
+
     // ---- The acceptance paths -----------------------------------------
 
     /// `ls`: one 6-word row per mounted entry -- name, byte_len, type.
