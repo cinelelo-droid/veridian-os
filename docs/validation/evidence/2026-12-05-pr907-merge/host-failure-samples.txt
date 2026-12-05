@@ -1,0 +1,47 @@
+
+running 1 test
+
+thread 'r28_4::tests::fastpath_chain_pairs_both_links' (34304) panicked at src/r28_4.rs:61:36:
+token next_client_entry.tcb.reply_thread=Some(current_idx); missing/out of order
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test r28_4::tests::fastpath_chain_pairs_both_links ... FAILED
+
+failures:
+
+failures:
+    r28_4::tests::fastpath_chain_pairs_both_links
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16093 filtered out; finished in 0.00s
+
+
+running 1 test
+
+thread 'r28_4::tests::owed_installs_are_receiver_side' (34313) panicked at src/r28_4.rs:136:9:
+assertion `left == right` failed: all receiver-side reply links go through reply_owed
+  left: 1
+ right: 5
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test r28_4::tests::owed_installs_are_receiver_side ... FAILED
+
+failures:
+
+failures:
+    r28_4::tests::owed_installs_are_receiver_side
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16093 filtered out; finished in 0.01s
+
+
+running 1 test
+
+thread 'fx_provision::tests::provision_order_maps_then_parks' (34316) panicked at src/fx_provision.rs:49:36:
+retype_frame_4k_from_into( not found
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test fx_provision::tests::provision_order_maps_then_parks ... FAILED
+
+failures:
+
+failures:
+    fx_provision::tests::provision_order_maps_then_parks
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16093 filtered out; finished in 0.00s
+
