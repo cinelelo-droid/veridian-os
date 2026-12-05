@@ -501,6 +501,15 @@ pub fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16])
                 err_marker(op, "file-too-large");
                 return d3_vfs_err(D3_VFS_ERR_FILE_TOO_LARGE);
             }
+            let new_len = core::cmp::max(file.len, tf.cursor + len);
+            // a-vfs2-corr/F-VFS-REV-1-M2: refuse before mutating the
+            // extent — a post-write byte_len the pull wire reads as a
+            // sentinel would make every `ls` on this provider fail at
+            // request level (tmpfs can mint such lengths via WRITE).
+            if !d3_wire_len_ok(new_len) {
+                err_marker(op, "wire-ambiguous-len");
+                return d3_vfs_err(D3_VFS_ERR_IO);
+            }
             // Payload: words 3..8 of the request (d0..d4).
             let mut data = [0u8; 40];
             for (i, word) in out[7..12].iter().enumerate() {
@@ -509,7 +518,7 @@ pub fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16])
             let arena = unsafe { &mut *(&raw mut ARENA) };
             arena[tf.file as usize][tf.cursor as usize..(tf.cursor + len) as usize]
                 .copy_from_slice(&data[..len as usize]);
-            file.len = core::cmp::max(file.len, tf.cursor + len);
+            file.len = new_len;
             let tfds = unsafe { &mut *(&raw mut TFDS) };
             if let Some(t) = tfds[idx][out[5] as usize].as_mut() {
                 t.cursor += len;
@@ -1104,6 +1113,51 @@ mod tests {
             d3_vfs_err(D3_VFS_ERR_FILE_TOO_LARGE)
         );
         assert_eq!(marker_text(), "file-too-large");
+    }
+
+    /// A write that would set byte_len to a pull sentinel (`D3_OP_DONE` =
+    /// 53) is refused before the extent changes, so the directory stays
+    /// listable (the blk image enforces this at mount; tmpfs must admit
+    /// at WRITE).
+    #[test]
+    fn write_refuses_a_sentinel_byte_len_and_ls_stays_listable() {
+        let _g = exclusive();
+        let session = idx();
+        assert_eq!(D3_OP_DONE, 53);
+        let fd = create(session, TID, "len52.tmp");
+        assert_eq!(
+            write(session, fd, &[0x41u8; 40]),
+            d3_vfs_val(D3_OP_ACK, 40)
+        );
+        assert_eq!(
+            write(session, fd, &[0x42u8; 12]),
+            d3_vfs_val(D3_OP_ACK, 12)
+        );
+        let mut stat = frame(TID, 5, 0);
+        with_name(&mut stat, "len52.tmp");
+        assert_eq!(
+            serve_op(session_table(), session, D3_VFS_STAT, &stat),
+            D3_OP_CHUNK
+        );
+        assert_eq!(u64_at(staged(session), 0), 52);
+
+        assert_eq!(
+            write(session, fd, b"x"),
+            d3_vfs_err(D3_VFS_ERR_IO)
+        );
+        assert_eq!(marker_text(), "wire-ambiguous-len");
+        assert_eq!(marker_op(), D3_VFS_WRITE);
+
+        assert_eq!(
+            serve_op(session_table(), session, D3_VFS_LS, &frame(TID, 1, 0)),
+            D3_OP_CHUNK
+        );
+        assert_eq!(u64_at(staged(session), 32), 52);
+        assert_eq!(
+            serve_op(session_table(), session, D3_VFS_STAT, &stat),
+            D3_OP_CHUNK
+        );
+        assert_eq!(u64_at(staged(session), 0), 52);
     }
 
     /// A WRITE whose declared length is zero or past one message's five
