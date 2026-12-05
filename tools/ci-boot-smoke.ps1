@@ -951,7 +951,9 @@ function Write-AssertionReport($result, [string]$sidecar) {
         "log_bytes=$($result.LogBytes)"
         "log_sha256=$($result.LogSha256)"
     )
-    if ($result.EvidenceClass) { $side += "serial_evidence_class=$($result.EvidenceClass)" }
+    if ($result.ContainsKey('EvidenceClass') -and $result['EvidenceClass']) {
+        $side += "serial_evidence_class=$($result['EvidenceClass'])"
+    }
     foreach ($c in $result.Checks) {
         $key = if ($c.Ok) { 'marker_ok' } else { 'marker_missing' }
         $side += "$key=$($c.Phase)|$($c.Id.Replace('|',''))|line=$($c.Line)"
