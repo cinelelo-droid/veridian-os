@@ -67,7 +67,7 @@ mod tests {
     }
 
     fn msg(tcb: usize, src: usize, dst: usize, seq: u64) -> MigrationMessage {
-        let m = MigrationMessage::for_tcb(tcb, src, dst, seq);
+        let m = MigrationMessage::for_tcb(tcb, 1, src, dst, seq);
         assert!(m.checksum_is_valid());
         m
     }

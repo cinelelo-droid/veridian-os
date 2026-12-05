@@ -1,0 +1,16 @@
+# Arquivo: impl
+
+[Índice do arquivo](README.md) · [Guia](../README.md)
+
+| Branch original | Commit preservado | Tag de arquivo | Motivo |
+|---|---|---|---|
+| `impl/w10-ddenv-effective-scope` | [`f6f2d72bf4bf`](https://github.com/cinelelo-droid/veridian-os/commit/f6f2d72bf4bffaad9d13ae7e322d57c2eb9f0209) | [`archive/2026-10-31/impl/w10-ddenv-effective-scope`](https://github.com/cinelelo-droid/veridian-os/tree/archive/2026-10-31/impl/w10-ddenv-effective-scope) | Histórico já integrado |
+| `impl/w10-guest-tick` | [`fb9641045813`](https://github.com/cinelelo-droid/veridian-os/commit/fb9641045813c53b31e75df3b986d1eee42b9638) | [`archive/2026-10-31/impl/w10-guest-tick`](https://github.com/cinelelo-droid/veridian-os/tree/archive/2026-10-31/impl/w10-guest-tick) | Histórico já integrado |
+| `impl/w15-initramfs-console` | [`1488cf786a0d`](https://github.com/cinelelo-droid/veridian-os/commit/1488cf786a0df13ec9b519cb29f1477f1c0a82c8) | [`archive/2026-10-31/impl/w15-initramfs-console`](https://github.com/cinelelo-droid/veridian-os/tree/archive/2026-10-31/impl/w15-initramfs-console) | Histórico já integrado |
+| `impl/w6-dma-bind-perms` | [`43d2f3340052`](https://github.com/cinelelo-droid/veridian-os/commit/43d2f33400524cca7bc0fe047419e56ad2406d66) | [`archive/2026-10-31/impl/w6-dma-bind-perms`](https://github.com/cinelelo-droid/veridian-os/tree/archive/2026-10-31/impl/w6-dma-bind-perms) | Histórico já integrado |
+| `impl/w6-gmem-large-map` | [`de32bf9de34f`](https://github.com/cinelelo-droid/veridian-os/commit/de32bf9de34fc48184901e4d0516253f0bc4765e) | [`archive/2026-10-31/impl/w6-gmem-large-map`](https://github.com/cinelelo-droid/veridian-os/tree/archive/2026-10-31/impl/w6-gmem-large-map) | Histórico já integrado |
+| `impl/w7-iommu-multi-device` | [`a7ef1647c8d7`](https://github.com/cinelelo-droid/veridian-os/commit/a7ef1647c8d7bde6d704222d676a7567d9c6cd36) | [`archive/2026-10-31/impl/w7-iommu-multi-device`](https://github.com/cinelelo-droid/veridian-os/tree/archive/2026-10-31/impl/w7-iommu-multi-device) | Histórico já integrado |
+| `impl/w8-dma-bind-widen` | [`63395763616d`](https://github.com/cinelelo-droid/veridian-os/commit/63395763616de0f8d5619bb11d312d09702ea1dd) | [`archive/2026-10-31/impl/w8-dma-bind-widen`](https://github.com/cinelelo-droid/veridian-os/tree/archive/2026-10-31/impl/w8-dma-bind-widen) | Histórico já integrado |
+| `impl/w8-sparse-init-null` | [`9346a64879fb`](https://github.com/cinelelo-droid/veridian-os/commit/9346a64879fba3bd6b7ace1a2721478e823193b0) | [`archive/2026-10-31/impl/w8-sparse-init-null`](https://github.com/cinelelo-droid/veridian-os/tree/archive/2026-10-31/impl/w8-sparse-init-null) | Histórico já integrado |
+| `impl/w9-iommu-nested-shadow` | [`ec103db4b2e1`](https://github.com/cinelelo-droid/veridian-os/commit/ec103db4b2e1bb2b8a32acb87ed905292e4c3b4e) | [`archive/2026-10-31/impl/w9-iommu-nested-shadow`](https://github.com/cinelelo-droid/veridian-os/tree/archive/2026-10-31/impl/w9-iommu-nested-shadow) | Histórico já integrado |
+| `impl/w9-native-halt-console` | [`db5037ff023d`](https://github.com/cinelelo-droid/veridian-os/commit/db5037ff023d98eb00588f5764df971ee2c8c186) | [`archive/2026-10-31/impl/w9-native-halt-console`](https://github.com/cinelelo-droid/veridian-os/tree/archive/2026-10-31/impl/w9-native-halt-console) | Histórico já integrado |

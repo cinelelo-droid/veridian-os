@@ -66,5 +66,9 @@ pub const IDLE_CLOCK_HEARTBEAT_US: u64 = 1_000;
 /// without queueing a wait.
 pub const fn deadline_remaining(deadline_us: u64, now_us: u64) -> Option<u64> {
     let remaining = deadline_us.saturating_sub(now_us);
-    if remaining == 0 { None } else { Some(remaining) }
+    if remaining == 0 {
+        None
+    } else {
+        Some(remaining)
+    }
 }

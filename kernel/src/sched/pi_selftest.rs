@@ -64,7 +64,10 @@ fn test_donation_established() {
     scheduler::pi_note_reply_wait(client, server);
 
     let (eff, record, _) = pi_fields(server);
-    assert_eq!(eff, DONOR_HI, "donated effective priority must be the donor's");
+    assert_eq!(
+        eff, DONOR_HI,
+        "donated effective priority must be the donor's"
+    );
     assert_eq!(
         record,
         Some((client, DONOR_HI)),
@@ -95,7 +98,10 @@ fn test_donation_removed_on_delivery() {
     );
     ep.push_send(client);
     let (eff, record, edge) = pi_fields(server);
-    assert_eq!(eff, DONOR_HI, "send-head donation must raise the counterpart");
+    assert_eq!(
+        eff, DONOR_HI,
+        "send-head donation must raise the counterpart"
+    );
     assert_eq!(record, Some((client, DONOR_HI)));
     let (_, _, cedge) = pi_fields(client);
     assert_eq!(cedge, Some(server));
@@ -153,11 +159,7 @@ fn test_bounded_chain_depth() {
     // Hops applied: n0->n1, n1->n2, n2->n3, n3->n4 (four = the bound).
     for w in 1..=4 {
         let (eff, record, _) = pi_fields(n[w]);
-        assert_eq!(
-            eff, DONOR_HI,
-            "hop {} recipient must carry the donation",
-            w
-        );
+        assert_eq!(eff, DONOR_HI, "hop {} recipient must carry the donation", w);
         assert!(
             record.is_some(),
             "hop {} recipient must hold a donor record",
@@ -231,7 +233,10 @@ fn test_exit_purge() {
         "deleted donor slot must be freed"
     );
     let (eff, record, _) = pi_fields(server);
-    assert!(record.is_none(), "peer record must not survive the donor's exit");
+    assert!(
+        record.is_none(),
+        "peer record must not survive the donor's exit"
+    );
     assert_eq!(eff, BASE_LO);
 
     free_test_tcb(server);
@@ -323,10 +328,7 @@ fn test_pio_fifo_tie_break() {
     ep.push_send(w_a);
     ep.push_send(w_b);
 
-    let order: [Option<usize>; 2] = [
-        ep.pop_send().map(|p| p.idx),
-        ep.pop_send().map(|p| p.idx),
-    ];
+    let order: [Option<usize>; 2] = [ep.pop_send().map(|p| p.idx), ep.pop_send().map(|p| p.idx)];
     assert_eq!(
         order,
         [Some(w_a), Some(w_b)],

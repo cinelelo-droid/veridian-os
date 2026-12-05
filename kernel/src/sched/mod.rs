@@ -8,6 +8,7 @@
 //! - [`sc`] — Scheduling Context (budget/period)
 //! - [`scheduler`] — Priority-based preemptive scheduler
 
+pub mod lifetime;
 #[cfg(feature = "pi-inheritance")]
 pub mod pi;
 #[cfg(all(feature = "pi-inheritance", feature = "bringup-self-tests"))]
@@ -100,10 +101,12 @@ fn test_slot_reservation_sequential() {
     let mut slots = [0usize; CLAIMS];
 
     for i in 0..CLAIMS {
-        let slot =
-            scheduler::alloc_slot().expect("alloc_slot should succeed in bringup self-test");
+        let slot = scheduler::alloc_slot().expect("alloc_slot should succeed in bringup self-test");
         assert!(slot >= 4, "reserved idle range 0-3 must not be returned");
-        assert!(slot < scheduler::MAX_THREADS, "slot index must be in bounds");
+        assert!(
+            slot < scheduler::MAX_THREADS,
+            "slot index must be in bounds"
+        );
         for j in 0..i {
             assert_ne!(
                 slots[j], slot,
@@ -136,7 +139,12 @@ fn test_delete_switchout_refusal() {
     }
 
     // Mid switch-out: deletion refuses, thread survives, no dying poison.
-    scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.switch_out_pending = Some(0);
+    scheduler::THREADS[slot]
+        .lock()
+        .as_mut()
+        .unwrap()
+        .tcb
+        .switch_out_pending = Some(0);
     assert!(
         scheduler::delete_thread(slot, None).is_err(),
         "mid switch-out delete must refuse"
@@ -151,7 +159,12 @@ fn test_delete_switchout_refusal() {
     }
 
     // Save complete: the same thread deletes cleanly and frees the slot.
-    scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.switch_out_pending = None;
+    scheduler::THREADS[slot]
+        .lock()
+        .as_mut()
+        .unwrap()
+        .tcb
+        .switch_out_pending = None;
     assert!(
         scheduler::delete_thread(slot, None).is_ok(),
         "post-save delete must succeed"
@@ -171,7 +184,10 @@ fn test_delete_switchout_refusal() {
     {
         let entry = scheduler::THREADS[0].lock();
         let e = entry.as_ref().unwrap();
-        assert!(!e.tcb.dying, "current-thread refusal must undo the dying mark");
+        assert!(
+            !e.tcb.dying,
+            "current-thread refusal must undo the dying mark"
+        );
         assert!(matches!(e.tcb.state, ThreadState::Running));
     }
 
@@ -327,8 +343,16 @@ fn test_ipc_timeout_stale_event() {
         let mut q = scheduler::CORE_QUEUES[cpu].lock();
         scheduler::remove_from_ready_queues_inner(&mut q, slot);
     }
-    scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.ipc_timed_out = false;
-    assert!(scheduler::delete_thread(slot, None).is_ok(), "probe cleanup");
+    scheduler::THREADS[slot]
+        .lock()
+        .as_mut()
+        .unwrap()
+        .tcb
+        .ipc_timed_out = false;
+    assert!(
+        scheduler::delete_thread(slot, None).is_ok(),
+        "probe cleanup"
+    );
 
     crate::serial_println!("[F201] stale timer event: PASS no-ghost + real-timeout-unchanged");
 }
@@ -366,8 +390,7 @@ fn test_ipc_commit_window_recheck() {
     };
 
     // Case 1 — live blocked waiter: commit succeeds, payload stored.
-    scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state =
-        ThreadState::BlockedOnReceive;
+    scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state = ThreadState::BlockedOnReceive;
     assert!(
         scheduler::commit_pending_ipc(
             slot,
@@ -419,8 +442,7 @@ fn test_ipc_commit_window_recheck() {
     );
 
     // Case 3 — wrong generation (slot recycled): refused.
-    scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state =
-        ThreadState::BlockedOnReceive;
+    scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state = ThreadState::BlockedOnReceive;
     scheduler::THREADS[slot]
         .lock()
         .as_mut()
@@ -428,8 +450,12 @@ fn test_ipc_commit_window_recheck() {
         .tcb
         .ipc_timed_out = false;
     assert!(
-        !scheduler::commit_pending_ipc(slot, probe_gen.wrapping_add(1),
-            ThreadState::BlockedOnReceive, pending.clone()),
+        !scheduler::commit_pending_ipc(
+            slot,
+            probe_gen.wrapping_add(1),
+            ThreadState::BlockedOnReceive,
+            pending.clone()
+        ),
         "stale generation must refuse the commit"
     );
 
@@ -459,10 +485,11 @@ fn test_ipc_commit_window_recheck() {
         t.reply_owed = None;
     });
 
-    assert!(scheduler::delete_thread(slot, None).is_ok(), "probe cleanup");
-    crate::serial_println!(
-        "[F208] commit-window recheck: PASS expired-refused + timeout-cleared"
+    assert!(
+        scheduler::delete_thread(slot, None).is_ok(),
+        "probe cleanup"
     );
+    crate::serial_println!("[F208] commit-window recheck: PASS expired-refused + timeout-cleared");
 }
 
 /// NF-C1-1 (Phase 20.8): the cap-deposit → IPC-commit window is closed by
@@ -611,8 +638,7 @@ fn test_ipc_deposit_commit_atomicity() {
 
     // Case 3 — deposit failure (non-GRANT source) inside the hold:
     // nothing is installed and the commit never runs.
-    scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state =
-        ThreadState::BlockedOnReceive;
+    scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state = ThreadState::BlockedOnReceive;
     scheduler::THREADS[slot]
         .lock()
         .as_mut()
@@ -660,7 +686,10 @@ fn test_ipc_deposit_commit_atomicity() {
         t.reply_thread = None;
         t.reply_owed = None;
     });
-    assert!(scheduler::delete_thread(slot, None).is_ok(), "probe cleanup");
+    assert!(
+        scheduler::delete_thread(slot, None).is_ok(),
+        "probe cleanup"
+    );
     crate::serial_println!(
         "[C1-1] deposit+commit atomicity: PASS happy + expired-refused + deposit-fail"
     );
