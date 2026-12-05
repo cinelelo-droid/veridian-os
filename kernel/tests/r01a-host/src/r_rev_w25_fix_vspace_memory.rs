@@ -525,6 +525,7 @@ mod tests {
             "for _ in 0..STALE_SWEEP_SLOTS",
             "& 1 == 0",
             "PENDING_STALE_OVERFLOW",
+            "PENDING_STALE_SATURATED.store",
         ] {
             assert!(body.contains(needle), "arm_stale_sweep missing {needle}");
         }

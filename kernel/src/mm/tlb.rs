@@ -114,6 +114,10 @@ static PENDING_STALE_COUNT: AtomicU64 = AtomicU64::new(0);
 /// vspaces. Same `pml4 | 1` encoding as the ring; drained outside
 /// `PAGE_TABLE_EDIT_LOCK` like the ring slots.
 static PENDING_STALE_OVERFLOW: AtomicU64 = AtomicU64::new(0);
+/// Sticky when ring and overflow are both full with distinct roots and a
+/// further shootdown arrives -- the lost root is recovered by sweeping every
+/// inactive thread from `drain_stale_sweeps`, never from the arm site.
+static PENDING_STALE_SATURATED: AtomicU64 = AtomicU64::new(0);
 
 /// Current online scheduler-CPU bitmask (bit i = fixed index i is online).
 /// This is also the migration-target gate: a CPU whose bit is clear has no
@@ -530,7 +534,9 @@ fn arm_stale_sweep(pml4: PhysAddr) {
         PENDING_STALE_COUNT.fetch_sub(1, Ordering::AcqRel);
         return;
     }
-    PENDING_STALE_COUNT.fetch_sub(1, Ordering::AcqRel);
+    // Distinct root already occupies overflow -- record saturation so drain
+    // can conservative-sweep every inactive thread instead of dropping it.
+    PENDING_STALE_SATURATED.store(1, Ordering::Release);
 }
 
 /// F-TLB-7: run any armed stale-mark sweeps. Called from the vspace publish
@@ -541,7 +547,9 @@ fn arm_stale_sweep(pml4: PhysAddr) {
 /// armed slot, and a dispatch that observes the cleared slot with Acquire
 /// also observes the marks the winner wrote before its Release store.
 fn drain_stale_sweeps() {
-    if PENDING_STALE_COUNT.load(Ordering::Acquire) == 0 {
+    if PENDING_STALE_COUNT.load(Ordering::Acquire) == 0
+        && PENDING_STALE_SATURATED.load(Ordering::Acquire) == 0
+    {
         return;
     }
     for slot in &PENDING_STALE_SWEEPS {
@@ -567,6 +575,32 @@ fn drain_stale_sweeps() {
             PENDING_STALE_COUNT.fetch_sub(1, Ordering::AcqRel);
         }
     }
+    if PENDING_STALE_SATURATED.swap(0, Ordering::AcqRel) != 0 {
+        mark_all_inactive_threads_stale();
+        PENDING_STALE_OVERFLOW.store(0, Ordering::Release);
+        let armed = pending_stale_armed_slots();
+        PENDING_STALE_COUNT.store(armed, Ordering::Release);
+    }
+}
+
+fn mark_all_inactive_threads_stale() {
+    for idx in 0..crate::sched::scheduler::MAX_THREADS {
+        let mut thread = crate::sched::scheduler::THREADS[idx].lock();
+        if let Some(ref mut entry) = *thread {
+            if entry.tcb.state != ThreadState::Running {
+                entry.tcb.tlb_stale.store(true, Ordering::Release);
+            }
+        }
+    }
+}
+
+fn pending_stale_armed_slots() -> u64 {
+    let ring = PENDING_STALE_SWEEPS
+        .iter()
+        .filter(|slot| slot.load(Ordering::Acquire) & 1 != 0)
+        .count() as u64;
+    let overflow = PENDING_STALE_OVERFLOW.load(Ordering::Acquire);
+    ring + if overflow & 1 != 0 { 1 } else { 0 }
 }
 
 /// Send a TLB shootdown IPI to an already-resolved xAPIC destination.

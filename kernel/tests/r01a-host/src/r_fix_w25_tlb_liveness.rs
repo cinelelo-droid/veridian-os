@@ -490,6 +490,33 @@ mod tests {
         );
     }
 
+    /// s05-l6 (boot reliability): when overflow already holds a different
+    /// armed root, the arm site records `PENDING_STALE_SATURATED` instead of
+    /// undoing the count and dropping the shootdown.
+    #[test]
+    fn s05_l6_stale_sweep_overflow_collision_sets_saturated() {
+        let tlb = read_anchor(TLB_RS);
+        let body = window_text(&tlb, "fn arm_stale_sweep", "fn drain_stale_sweeps");
+        assert!(
+            body.contains("PENDING_STALE_SATURATED.store"),
+            "distinct-root overflow collision must set the saturated flag"
+        );
+        assert!(
+            !body.contains("PENDING_STALE_COUNT.fetch_sub(1, Ordering::AcqRel);\n}"),
+            "arm must not drop a required shootdown with a lone count undo"
+        );
+        assert!(
+            !body.contains("mark_inactive_threads_stale("),
+            "arm must not sweep THREADS under PAGE_TABLE_EDIT_LOCK"
+        );
+        let drain = window_text(&tlb, "fn drain_stale_sweeps", "fn mark_all_inactive_threads_stale");
+        assert!(
+            drain.contains("PENDING_STALE_SATURATED")
+                && drain.contains("mark_all_inactive_threads_stale("),
+            "drain must conservative-sweep when saturated"
+        );
+    }
+
     // === F-TLB-8: the non-topology build uses dense claimed indices.
 
     /// `current_cpu_index` no longer returns the raw APIC id; a claim
