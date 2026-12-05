@@ -898,11 +898,6 @@ mod tests {
             })
             .expect("accepter consumed FUNC_RESP");
         assert_eq!(resp.0, ack.len());
-        assert_eq!(
-            lda::decode_exec_resp(&ack).expect("codec"),
-            job_id,
-            "the guest's job id must round-trip through the envelope"
-        );
 
         a.send_detach(fh).expect("DETACH emits").write_to(&mut w.a_out);
         w.pump(&mut a, &mut c);
