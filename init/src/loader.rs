@@ -635,7 +635,9 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
             }
             AGENT_MEM_NEXT_SRC.store(src_idx, Ordering::Relaxed);
             if !placed {
-                print("[loader] agent-memory untypeds exhausted\n");
+                print("[loader] agent-memory untypeds exhausted (abi_pool_bytes=");
+                tcg_print_u64(AGENT_MEM_POOL_BYTES);
+                print(")\n");
                 cnode_revoke(store_slot);
                 return false;
             }
@@ -757,6 +759,10 @@ fn provision_domain_grant(vspace_phys: u64, base: u64, size: u64) -> bool {
             if !placed {
                 print("[loader] agent-memory untypeds exhausted at grant page ");
                 tcg_print_u64(p);
+                print(" grant_bytes=");
+                tcg_print_u64(size);
+                print(" abi_pool_bytes=");
+                tcg_print_u64(AGENT_MEM_POOL_BYTES);
                 print("\n");
                 revoke_grant(store_idx + 1);
                 return false;
@@ -4270,7 +4276,15 @@ pub fn spawn_driver_domain(
     //    than running a domain on a partial or out-of-band budget.
     if let Some(grant) = &spec.mem_grant {
         if !mem_grant_in_band(grant) {
-            print("[loader] domain memory grant out of band; spawn denied\n");
+            if grant.bytes > AGENT_MEM_POOL_BYTES {
+                print("[loader] domain memory grant bytes=");
+                tcg_print_u64(grant.bytes);
+                print(" exceed ADR-0005 ABI pool bytes=");
+                tcg_print_u64(AGENT_MEM_POOL_BYTES);
+                print("; spawn denied\n");
+            } else {
+                print("[loader] domain memory grant out of band; spawn denied\n");
+            }
             return false;
         }
     }
@@ -4592,7 +4606,11 @@ pub fn spawn_driver_domain(
     //    domain must never run on a partial budget.
     if let Some(grant) = &spec.mem_grant {
         if !provision_domain_grant(vspace_phys, grant.base, grant.bytes) {
-            print("[loader] memory grant provisioning failed; spawn denied\n");
+            print("[loader] memory grant provisioning failed grant_bytes=");
+            tcg_print_u64(grant.bytes);
+            print(" abi_pool_bytes=");
+            tcg_print_u64(AGENT_MEM_POOL_BYTES);
+            print("; spawn denied (host ADR-0005 carve may be below ABI — see [CAP] agent-mem pool carve stopped)\n");
             spawn_unwind(spec, stage, 0, true);
             return false;
         }
