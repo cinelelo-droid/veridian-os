@@ -1,8 +1,0 @@
-w25-audit-guestctl census @ 4c6f8e7aa (wave1-integration tip)
-kernel/src dir_loc: 176_073  |  kernel/src/syscall dir_loc: 12_400
-scope files: mod.rs 9_872, abi.rs 1_660, helpers.rs 683, telemetry.rs 149, r01b3_trace.rs 36  (5 files)
-TRACK-U "^| " rows at fork: 1_295 -> 1_296 (+1 own END row)
-lib.rs "pub mod " decls at fork: 1_542 -> 1_543 (+1 own END decl)
-foreign "fn defect_" sites at fork: 1_714 -> 1_716 (+2 own pins; self-file adds 0 via concat! needle)
-AUDIT_FINDINGS.md: F-GC prefix free (0 collisions); 1,025 lines at fork
-RETARGET: kernel/src/guest_control/ ABSENT at base (removed b0379adda phase39 39.4, 5 files/16,576 lines incl wire-registry.toml == dispatch loc); survives only on solo-integration e34950b1f. syscall/ = ONLY kernel/src dir lacking a hostile-audit ledger section.

@@ -39,15 +39,11 @@ pub mod graph;
 pub mod id;
 /// Strongly typed interrupt sources, routes, and the bounded interrupt router.
 pub mod interrupt;
-/// Phase 3: deterministic materialization of firmware IOMMU units into the
-/// model (all declared scopes expressed — R0.7 25.6 lifted the single-scope
-/// reduction).
+/// Phase 3: deterministic reduction of firmware IOMMU units into the model.
 pub mod iommu_wiring;
 mod memory;
 /// Typed platform nodes (CPU, memory, device, interrupt controller) and semantic keys.
 pub mod node;
-/// R0.8 Phase 24.1: device-ownership storage (`owns(DeviceId, gen) -> OwningRoot`).
-pub mod ownership;
 /// Provenance metadata attached to nodes (firmware source, not part of semantic form).
 pub mod provenance;
 /// Read-only query view over a finalized graph.
@@ -63,11 +59,8 @@ pub mod validation;
 pub use builder::PlatformGraphBuilder;
 pub use canonical::{CanonicalNode, CanonicalRelation, CanonicalRelationKind, CanonicalSnapshot};
 pub use device_tree::{
-    AuthorityGrantClass, AuthorityRecord, DeclaredInterruptSource, DeviceId, DeviceResources,
-    DeviceScope, DeviceTree, DeviceType, IommuIrState, IommuUnit, IommuUnitId, IrAttachDeny,
-    MAX_PHYS_DENY_WINDOWS, MmioWindow, PciMsiCapabilityEvidence, PhysDenyWindow, PlatformDevice,
+    DeviceId, DeviceScope, DeviceTree, DeviceType, IommuUnit, IommuUnitId, PlatformDevice,
 };
-pub use ownership::OwnershipRecord;
 pub use error::{PlatformError, Result};
 pub use graph::{NodeIter, PlatformGraph, RelationIter};
 pub use id::{GraphId, MAX_REPRESENTABLE_NODE_SLOTS, NodeId, node_capacity_is_representable};

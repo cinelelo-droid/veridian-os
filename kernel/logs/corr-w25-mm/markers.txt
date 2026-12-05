@@ -1,7 +1,0 @@
-corr-w25-mm marker scan -- `LANE_HEAD` sentinel discharged at
-freeze 3550f4782; no `PENDING_UNTIL_CONTENT_COMMIT` remains in
-kernel/tests/r01a-host/src/r_corr_w25_mm.rs. Re-aim (corr-w25-mm)
-tags appear only inside the paired audit pin
-(defective_sites_verbatim_at_pin, lexical_spine_recount,
-census_re_derived_at_pin_point) and this lane's own
-MODS/ROWS/END-admit lines in lib.rs -- nowhere else.

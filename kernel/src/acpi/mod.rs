@@ -1,10 +1,6 @@
 //! Minimal ACPI table discovery for read-only hardware probing.
 
-// R0.7 25.6b: the DMAR parser also compiles under
-// `r02b-i1-logical-topology`, where the boot lane feeds parsed DRHD/RMRR
-// structures into `platform::wiring::install_from_madt` (the
-// DMAR→inventory join). `acpi` itself is the parent gate.
-#[cfg(any(feature = "iommu", feature = "r02b-i1-logical-topology"))]
+#[cfg(feature = "iommu")]
 pub mod dmar;
 pub mod fadt;
 pub mod hpet;
@@ -77,12 +73,12 @@ pub fn probe(boot_info: &'static BootInfo) -> Result<AcpiTables, AcpiError> {
         entries.len()
     );
 
-    let mcfg_desc = find_table(&entries, Signature::MCFG)?;
-    let madt = find_table(&entries, Signature::APIC)?;
-    let dmar = find_table(&entries, Signature::DMAR)?;
-    let ivrs = find_table(&entries, Signature::IVRS)?;
-    let hpet_desc = find_table(&entries, Signature::HPET)?;
-    let fadt_desc = find_table(&entries, Signature::FACP)?;
+    let mcfg_desc = find_table(&entries, Signature::MCFG);
+    let madt = find_table(&entries, Signature::APIC);
+    let dmar = find_table(&entries, Signature::DMAR);
+    let ivrs = find_table(&entries, Signature::IVRS);
+    let hpet_desc = find_table(&entries, Signature::HPET);
+    let fadt_desc = find_table(&entries, Signature::FACP);
 
     let mcfg = match mcfg_desc {
         Some(desc) => {
@@ -191,44 +187,11 @@ pub fn require_mcfg(tables: &AcpiTables) -> Result<&McfgTable, AcpiError> {
 fn find_table(
     entries: &Vec<SdtDescriptor, MAX_SDT_TABLES>,
     signature: Signature,
-) -> Result<Option<SdtDescriptor>, AcpiError> {
-    // F-ACPI-4 (w25-fix-acpi-firmware): a duplicate signature is a
-    // firmware defect -- warn with every phys so the shadowed
-    // duplicate is never invisible.
-    //
-    // F-ACFIX-REV-4 (corr-w25-acfix-rev): first-match precedence on
-    // firmware-controlled order is gameable for a signature that
-    // carries deny windows -- a shadow DMAR/IVRS placed first in the
-    // XSDT wins the enumeration while the real table's RMRR/IVMD
-    // fences never register. A duplicate of a fence-carrying
-    // signature refuses the whole probe (fail closed); for the
-    // descriptive signatures first-match keeps precedence.
-    let fence_carrying = signature == Signature::DMAR || signature == Signature::IVRS;
-    let mut seen = 0usize;
-    for entry in entries.iter() {
-        if entry.signature == signature {
-            seen += 1;
-            if seen > 1 {
-                if fence_carrying {
-                    crate::serial_println!(
-                        "[ACPI] duplicate of fence-carrying signature {} phys={:#x}; probe refused",
-                        signature,
-                        entry.phys
-                    );
-                    return Err(AcpiError::InvalidSdt);
-                }
-                crate::serial_println!(
-                    "[ACPI] duplicate signature {} phys={:#x} shadowed by first match",
-                    signature,
-                    entry.phys
-                );
-            }
-        }
-    }
-    Ok(entries
+) -> Option<SdtDescriptor> {
+    entries
         .iter()
         .copied()
-        .find(|entry| entry.signature == signature))
+        .find(|entry| entry.signature == signature)
 }
 
 fn log_table_presence(name: &str, table: Option<SdtDescriptor>) {
@@ -249,20 +212,8 @@ pub(crate) fn phys_to_virt(phys: u64) -> Result<usize, AcpiError> {
         .ok_or(AcpiError::AddressOverflow)
 }
 
-/// F-BOOT-1-11: firmware phys args are bounded to the rounded
-/// direct-map extent — `phys_to_virt`'s checked_add alone stops u64
-/// wrap, not unmapped spans. Out-of-extent requests refuse.
-// SAFETY: contract -- `phys`+`len` span a firmware-resident region inside the direct map.
 pub(crate) unsafe fn phys_slice<'a>(phys: u64, len: usize) -> Result<&'a [u8], AcpiError> {
-    let extent = crate::mm::vmm::direct_map_phys_extent();
-    let end = phys
-        .checked_add(len as u64)
-        .ok_or(AcpiError::AddressOverflow)?;
-    if end > extent {
-        return Err(AcpiError::AddressOverflow);
-    }
     let virt = phys_to_virt(phys)?;
-    // SAFETY: base+len span the region sized or checked directly above.
     Ok(unsafe { core::slice::from_raw_parts(virt as *const u8, len) })
 }
 

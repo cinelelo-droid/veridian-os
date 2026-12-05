@@ -1,7 +1,0 @@
-rev-audit-mm -- census recounts (objects, not records)
-
-at merge 6182be939: rows 1288 / decls 1502 / sites 1699 / kernel/src 176005 / mm 8199
-at fork  17eb2f7e7: rows 1289 / decls 1503 / sites 1702 / kernel/src 176005 / arch 21725 / cap 20773 / mm 8199
-
-at lane head (worktree): rows 1_290 (+1 END row) / decls 1_504 (+1 END decl) / sites 1_702 (own adds 0) / kernel/src 176_005 / arch 21_725 / cap 20_773 / mm 8_199
-ambient: kernel/src/test.rs is UTF-16LE -- dir_loc counts on bytes (matches blob census)

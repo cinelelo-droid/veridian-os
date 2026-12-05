@@ -22,8 +22,6 @@
 use core::fmt;
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use crate::platform::device_tree::DeviceId;
-
 /// Type-construction errors (mirrors `dma_domain_types::TypeError`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TypeError {
@@ -108,49 +106,10 @@ impl DeviceAttachmentId {
             Ok(Self(value))
         }
     }
-
-    /// Derive a stable, `DeviceId`-based attachment id.
-    ///
-    /// PCI BDFs are packed into the low 32 bits and offset by one, giving an
-    /// *injective* id over the whole BDF space — including 00:00.0 — while
-    /// keeping tag bit 63 clear. Platform identifiers are hashed and tagged
-    /// in bit 63 to stay disjoint. (R-17-1: the earlier `packed == 0 -> 1`
-    /// remap collided 00:00.0 with 00:00.1.)
-    pub fn from_device_id(id: DeviceId) -> Result<Self, TypeError> {
-        match id {
-            DeviceId::Pci(bdf) => {
-                // (segment:16, bus:8, device:5, function:3) = 32 bits, +1:
-                // non-zero and injective over all BDFs.
-                let packed = (((bdf.segment() as u64) << 16)
-                    | ((bdf.bus() as u64) << 8)
-                    | ((bdf.device() as u64) << 3)
-                    | (bdf.function() as u64))
-                    + 1;
-                Self::new(packed)
-            }
-            DeviceId::Platform { namespace, identifier } => {
-                // Deterministic 64-bit hash of (namespace, identifier), then
-                // tag the high bit to keep platform ids disjoint from PCI ids.
-                let mut h = splitmix64(namespace as u64);
-                h = splitmix64(h ^ identifier);
-                Self::new(h | (1u64 << 63))
-            }
-        }
-    }
-
     /// Raw value.
     pub const fn get(self) -> u64 {
         self.0
     }
-}
-
-/// Deterministic 64-bit splitmix64 finalizer, used to hash platform identifiers
-/// into a compact `DeviceAttachmentId` without touching host state.
-const fn splitmix64(x: u64) -> u64 {
-    let mut z = x.wrapping_add(0x9e3779b97f4a7c15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
-    z ^ (z >> 31)
 }
 
 /// Device attachment generation (mirrors `DeviceAttachmentGeneration`).
@@ -192,108 +151,35 @@ impl DeviceIdentity {
             Ok(Self { namespace, value })
         }
     }
-
-    /// Derive a stable, BDF-based device identity.
-    ///
-    /// PCI devices use namespace `0` and a packed BDF value. Platform devices
-    /// use a non-zero namespace (`original_namespace + 1`) and `identifier + 1`
-    /// as the value, preserving uniqueness without depending on manifest order.
-    pub fn from_device_id(id: DeviceId) -> Result<Self, TypeError> {
-        match id {
-            DeviceId::Pci(bdf) => {
-                let value = ((bdf.segment() as u64) << 32)
-                    | ((bdf.bus() as u64) << 24)
-                    | ((bdf.device() as u64) << 16)
-                    | ((bdf.function() as u64) << 8);
-                // (0,0,0,0) would produce value 0; map it to 1.
-                Self::new(0, if value == 0 { 1 } else { value })
-            }
-            DeviceId::Platform { namespace, identifier } => {
-                let ns = match (namespace as u64).checked_add(1) {
-                    Some(v) => v,
-                    None => return Err(TypeError::ZeroValue),
-                };
-                let value = match identifier.checked_add(1) {
-                    Some(v) => v,
-                    None => return Err(TypeError::ZeroValue),
-                };
-                Self::new(ns, value)
-            }
-        }
-    }
-
-    /// The identity namespace (`0` for PCI BDF-derived identities).
-    pub const fn namespace(self) -> u64 {
-        self.namespace
-    }
-
-    /// The identity value (packed BDF for PCI, `identifier + 1` for platform).
-    pub const fn value(self) -> u64 {
-        self.value
-    }
 }
 
 /// One device attachment bound to a domain token.
-///
-/// F-9/F-10 extension over the sealed four-field shape: `generation` is
-/// the DOMAIN's epoch — "domain X live at generation G", what a domain
-/// binding must attest — and `attachment_epoch` is the per-device
-/// attachment-cycle counter bumped by every clearing door
-/// (`clear_dma_attachment` / `revoke_device` / `release_provisioned` /
-/// `provision_device`'s re-provision dissolve), so a retired token can
-/// never compare equal to a re-issued one.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DeviceAttachmentToken {
     id: DeviceAttachmentId,
     generation: DeviceAttachmentGeneration,
-    attachment_epoch: DeviceAttachmentGeneration,
     domain: DmaDomainToken,
     device: DeviceIdentity,
 }
 
 impl DeviceAttachmentToken {
-    /// Bind attachment id + domain generation + attachment epoch +
-    /// domain token + device identity.
+    /// Bind attachment id + generation + domain token + device identity.
     pub const fn new(
         id: DeviceAttachmentId,
         generation: DeviceAttachmentGeneration,
-        attachment_epoch: DeviceAttachmentGeneration,
         domain: DmaDomainToken,
         device: DeviceIdentity,
     ) -> Self {
         Self {
             id,
             generation,
-            attachment_epoch,
             domain,
             device,
         }
     }
-    /// The attachment id.
-    pub const fn attachment_id(self) -> DeviceAttachmentId {
-        self.id
-    }
-
-    /// The domain epoch this attachment attests (`domain.generation()`).
-    pub const fn generation(self) -> DeviceAttachmentGeneration {
-        self.generation
-    }
-
-    /// The device's attachment-cycle epoch — advanced on every
-    /// clearing door (`clear_dma_attachment` / `revoke_device` /
-    /// `release_provisioned` / `provision_device`'s dissolve).
-    pub const fn attachment_epoch(self) -> DeviceAttachmentGeneration {
-        self.attachment_epoch
-    }
-
     /// The domain this attachment belongs to.
     pub const fn domain(self) -> DmaDomainToken {
         self.domain
-    }
-
-    /// The stable device identity bound to this attachment.
-    pub const fn device_identity(self) -> DeviceIdentity {
-        self.device
     }
 }
 
@@ -481,20 +367,6 @@ impl<const MAX_RANGES: usize> DmaDomainAuthority<MAX_RANGES> {
         })
     }
 
-    /// The attachment token bound into this authority.
-    pub(crate) fn attachment_token(self) -> DeviceAttachmentToken {
-        self.attachment
-    }
-
-    /// The domain token bound into this authority — the orphan-reclaim key
-    /// for a refused attach's domain record (P34.6 / m-34-2): a re-open
-    /// presents a fresh attachment token, so reclaim keys on the domain
-    /// token that survives across attempts.
-    #[cfg(any(feature = "iommu-program", test))]
-    pub(crate) fn domain_token(self) -> DmaDomainToken {
-        self.domain
-    }
-
     #[cfg(not(target_os = "none"))]
     pub fn new_for_test(
         memory_domain: MemoryDomainId,
@@ -548,10 +420,6 @@ impl<const MAX_RANGES: usize> DmaDomainAuthority<MAX_RANGES> {
     /// contained in an approved range with sufficient permissions, or a typed
     /// rejection (`RangeNotAuthorized` when no range contains it;
     /// `PermissionDenied` when contained but the permissions are insufficient).
-    ///
-    /// A zero-permission request (`PROHIBITED`) is never authorizable: the
-    /// empty set is a subset of every allowed range, so admitting it would
-    /// let a syscall caller pass a no-access request through any grant.
     pub fn authorize(
         &self,
         iova: u64,
@@ -560,9 +428,6 @@ impl<const MAX_RANGES: usize> DmaDomainAuthority<MAX_RANGES> {
     ) -> Result<DmaBufferKind, IntegrationError> {
         if len == 0 {
             return Err(IntegrationError::EmptyDescriptor);
-        }
-        if permissions == DmaPermissions::PROHIBITED {
-            return Err(IntegrationError::PermissionDenied);
         }
         iova.checked_add(len)
             .ok_or(IntegrationError::RangeOverflow)?;

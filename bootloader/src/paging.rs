@@ -18,15 +18,8 @@ pub static mut PT_FRAMES: [u64; 24] = [0; 24];
 pub static mut PT_FRAME_COUNT: usize = 0;
 
 fn alloc_page_table() -> u64 {
-    // F-BOOT-1-2: every boot page-table frame is walked through the
-    // 4 GiB identity window across `mov cr3` — bound the allocation
-    // below the window top.
-    let addr = boot::allocate_pages(
-        AllocateType::MaxAddress(crate::IDENTITY_WINDOW_MAX),
-        MemoryType::LOADER_DATA,
-        1,
-    )
-    .expect("[BOOT] Failed to allocate page table page");
+    let addr = boot::allocate_pages(AllocateType::AnyPages, MemoryType::LOADER_DATA, 1)
+        .expect("[BOOT] Failed to allocate page table page");
     let phys = addr.as_ptr() as u64;
     unsafe {
         let frames = &raw mut PT_FRAMES;
@@ -34,13 +27,6 @@ fn alloc_page_table() -> u64 {
         if *count < (*frames).len() {
             (*frames)[*count] = phys;
             *count += 1;
-        } else {
-            // F-INIT-1-2: the 25th+ PT frame used to drop silently
-            // out of the reservation stash — fail loud rather than
-            // truncate (bounded today at 9 PT frames vs cap 24).
-            panic!(
-                "[BOOT] PT_FRAMES stash capacity exceeded — refusing to boot (F-INIT-1-2 fail-closed)"
-            );
         }
     }
     unsafe {
@@ -95,7 +81,7 @@ pub fn setup_page_tables(kernel_phys: u64, window: KernelWindow) -> u64 {
     let pd_kernel_table = unsafe { table_at(pd_kernel) };
     for i in 0..window.huge_page_count() {
         let phys_addr = kernel_phys + i as u64 * 2 * 1024 * 1024;
-        pd_kernel_table[i as usize] = phys_addr | PRESENT | WRITABLE | HUGE_PAGE;
+        pd_kernel_table[i] = phys_addr | PRESENT | WRITABLE | HUGE_PAGE;
     }
 
     // Also map stack area in higher half if it's outside the kernel region

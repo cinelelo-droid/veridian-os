@@ -349,7 +349,7 @@ impl OpenFlags {
 
 impl From<u32> for OpenFlags {
     fn from(v: u32) -> Self {
-        Self(v & 0x07FF)
+        Self(v & 0x03FF)
     }
 }
 
@@ -376,7 +376,7 @@ impl BitOr for OpenFlags {
 impl Not for OpenFlags {
     type Output = Self;
     fn not(self) -> Self {
-        Self(!self.0 & 0x07FF)
+        Self(!self.0 & 0x03FF)
     }
 }
 
@@ -520,7 +520,6 @@ impl fmt::Display for FileMode {
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[repr(u8)]
 pub enum SeekWhence {
     Set = 0,
     Cur = 1,
@@ -664,11 +663,8 @@ impl FileStat {
 }
 
 impl FileStat {
-    /// Validate reserved fields (`reserved` and `_pad` must be zero).
+    /// Validate reserved fields (`reserved` must be zero).
     pub fn validate(&self) -> crate::error::VfsResult<()> {
-        if self._pad != [0; 7] {
-            return Err(crate::error::VfsError::InvalidReservedField);
-        }
         if self.reserved != 0 {
             return Err(crate::error::VfsError::InvalidReservedField);
         }
@@ -840,7 +836,7 @@ mod tests {
         assert_eq!(masked, OpenFlags::READ);
 
         let not_flags = !flags;
-        assert_eq!(not_flags, OpenFlags(!0x0007 & 0x07FF));
+        assert_eq!(not_flags, OpenFlags(!0x0007 & 0x03FF));
     }
 
     #[test]
@@ -857,7 +853,7 @@ mod tests {
         let f = OpenFlags::from(0x0003u32);
         assert_eq!(f, OpenFlags::RDWR);
         let f2 = OpenFlags::from(0xFFFFu32);
-        assert_eq!(f2.raw(), 0x07FF);
+        assert_eq!(f2.raw(), 0x03FF);
     }
 
     // -- FileMode ----------------------------------------------------------

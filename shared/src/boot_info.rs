@@ -4,7 +4,6 @@
 //! and passes to the kernel entry point. This is the sole communication
 //! channel between bootloader and kernel — after `ExitBootServices()`,
 //! no UEFI services are available.
-//! Freeze status: frozen verbatim — R0.12 (Phase 40.2, `docs/ring0/ABI-FREEZE-1.0.md` §7).
 
 /// Maximum number of memory map entries we support.
 pub const MAX_MEMORY_MAP_ENTRIES: usize = 256;
@@ -99,9 +98,7 @@ pub struct FramebufferInfo {
     pub width: u32,
     /// Vertical resolution in pixels.
     pub height: u32,
-    /// Number of pixel elements per scan line (may include padding).
-    /// The consumer does `*mut u32` arithmetic: `y * stride + x` is a
-    /// pixel offset, not a byte offset.
+    /// Number of bytes per scan line (may include padding).
     pub stride: u32,
     /// Bytes per pixel (typically 4 for 32-bit color).
     pub bytes_per_pixel: u32,
@@ -124,15 +121,6 @@ pub enum PixelFormat {
 /// This structure is allocated by the bootloader in a memory region
 /// marked as `BootloaderReclaimable` and its physical address is passed
 /// to the kernel entry point.
-///
-/// F-SHARED-1-5 disposition (a-shared-corr): the `#[repr(C)]` claim on
-/// this struct fixes the OUTER field order and alignment only. The
-/// `Option<FramebufferInfo>` and `Option<u64>` fields are repr(Rust)
-/// sub-layouts — their tag/payload packing is toolchain-determined
-/// (niche optimization), consistent for the in-tree bootloader+kernel
-/// pair built by one toolchain, but NOT a foreign-writer-safe ABI: a
-/// non-Rust bootloader must not assume Rust's `Option` layout. A real
-/// version/length handshake stays deferred per F-BOOT-1-10 below.
 #[derive(Debug, Clone, Copy)]
 #[repr(C)]
 pub struct BootInfo {
@@ -212,60 +200,9 @@ impl BootInfo {
     /// The magic number identifying a valid BootInfo: "VERIDIAN" in ASCII hex.
     pub const MAGIC: u64 = 0x5645_5249_4449_414E;
 
-    /// Validate the handoff: the magic plus every bound/field
-    /// consistency check the frozen layout can express — a single
-    /// magic compare alone cannot reject a structurally inconsistent
-    /// handoff. (F-BOOT-1-10: a real version/length handshake is a
-    /// repr(C) layout change, deferred to the next ABI amendment
-    /// cycle; this strengthens within the existing fields only.)
+    /// Validate the boot info magic number.
     pub fn is_valid(&self) -> bool {
         self.magic == Self::MAGIC
-            && self.memory_map.entry_count <= MAX_MEMORY_MAP_ENTRIES as u32
-            && (self.reserved_count as usize) <= self.reserved_ranges.len()
-            && self.kernel_size != 0
-            && self.kernel_stack_size != 0
-            && self.kernel_stack_top != 0
-            && self.initrd_start.is_some() == self.initrd_size.is_some()
-            && self.initramfs_start.is_some() == self.initramfs_size.is_some()
-            && match &self.framebuffer {
-                Some(fb) => {
-                    // F-INIT-1-3: fb.size joins the contract — nonzero,
-                    // `address + size` cannot wrap, and the span must
-                    // end inside the direct-map reach (phys < 2^47) so
-                    // the kernel's `(fb.size + 4095) / 4096` page loop
-                    // and translate cannot wrap. The raster bound the
-                    // bootloader checked at fill time is re-asserted
-                    // here at the trust edge.
-                    fb.address != 0
-                        && fb.size != 0
-                        && fb.width != 0
-                        && fb.height != 0
-                        && fb.stride >= fb.width
-                        && fb.bytes_per_pixel == 4
-                        && fb.address
-                            .checked_add(fb.size)
-                            .is_some_and(|end| end <= (1u64 << 47))
-                        && (fb.stride as u64)
-                            .checked_mul(fb.height as u64)
-                            .and_then(|px| px.checked_mul(u64::from(fb.bytes_per_pixel)))
-                            .is_some_and(|need| need <= fb.size)
-                }
-                None => true,
-            }
-            // corr-w25-shared (F-SHR-2): the covered entries are
-            // checked too — a magic-valid handoff may not publish
-            // wrapping, empty, or inverted spans to the PMM. Every
-            // covered MemoryRegion carries a nonzero size and a
-            // non-wrapping `start + size`; every covered reserved
-            // pair is strictly increasing (`end > start`, the
-            // writer-side rule re-asserted on the read path). Both
-            // slices ride the count bounds proven above.
-            && self.memory_map.entries[..self.memory_map.entry_count as usize]
-                .iter()
-                .all(|r| r.size != 0 && r.start.checked_add(r.size).is_some())
-            && self.reserved_ranges[..self.reserved_count as usize]
-                .iter()
-                .all(|&(start, end)| end > start)
     }
 }
 

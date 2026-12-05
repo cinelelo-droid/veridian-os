@@ -1,1 +1,0 @@
-r_ext_smp_ipi::tests::defect_smp_warm_init_must_discard_only_target_delivery

@@ -1,5 +1,0 @@
-# gates -- verbatim tails in kernel/logs/solo-integration/rev-corr-space-doors.cmd.txt
-cargo test --lib r_rev_corr_space_doors: 18 passed / 0 failed
-check-abi-freeze: PASS (3 PASS lines)
-rustfmt --edition 2021 --check own file: exit 0
-us-ascii: pin + doc + sidecar ASCII_OK; lane lines in lib.rs/TRACK-U/ledger = 0 nonascii

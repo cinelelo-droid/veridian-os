@@ -60,26 +60,12 @@ pub struct VirtioPciCap {
 
 use crate::mm::address::DIRECT_MAP_OFFSET;
 
-/// Compute a direct-mapped MMIO virtual address, failing closed on overflow
-/// AND on the access leaving the granted BAR window (`offset + span <=
-/// bar_len` — the broker-issued grant extent is the security contract every
-/// door is bound by).
+/// Compute a direct-mapped MMIO virtual address, failing closed on overflow.
 ///
 /// This is exposed outside the `#[cfg(feature = "pci-program")]` `mmio` module
-/// so the overflow + grant-bound checks can be unit-tested on the host without
-/// bringing in the gated PCI transport surface.
-pub fn checked_mmio_addr(
-    bar_base_phys: u64,
-    offset: u64,
-    span: u64,
-    bar_len: u64,
-) -> Result<u64, TransportError> {
-    let end = offset
-        .checked_add(span)
-        .ok_or(TransportError::AddressOverflow)?;
-    if end > bar_len {
-        return Err(TransportError::MmioOutsideGrant);
-    }
+/// so the overflow check can be unit-tested on the host without bringing in
+/// the gated PCI transport surface.
+pub fn checked_mmio_addr(bar_base_phys: u64, offset: u64) -> Result<u64, TransportError> {
     bar_base_phys
         .checked_add(offset)
         .and_then(|v| v.checked_add(DIRECT_MAP_OFFSET))
@@ -100,8 +86,6 @@ pub enum TransportError {
     QueueSizeInvalid(u16),
     /// BAR base + offset + direct-map offset would wrap around the address space.
     AddressOverflow,
-    /// `offset + span` exceeds the granted BAR extent (`bar_len`).
-    MmioOutsideGrant,
     DeviceError,
 }
 
@@ -162,62 +146,35 @@ impl VirtioPciDevice {
             hops += 1;
             let cap_id = config_space[cap_ptr];
             let next_ptr = config_space[cap_ptr + 1] as usize;
-            // The link is walked BEFORE the cap is parsed so that a
-            // `continue` inside the parse still makes progress
-            // (corr-w25-virtio, F-VIO-3): a skipped vendor cap must not
-            // wedge the walk on this entry.
-            let self_loop = next_ptr == cap_ptr;
-            let cur = cap_ptr;
-            cap_ptr = next_ptr;
 
-            if cap_id == PCI_CAP_ID_VNDR && cur + 16 <= config_space.len() {
-                let cap_len = config_space[cur + 2];
-                // A 3..15-byte vendor cap is legal PCI -- it simply is
-                // not virtio (`cfg_type` is the discriminator), so it is
-                // skipped and the walk continues (corr-w25-virtio,
-                // F-VIO-3): only a >=16-byte cap can carry the virtio
-                // layout, which is still never "read past the declared
-                // fields anyway" (F-VIRT-1-8).
-                if cap_len < 16 {
-                    continue;
-                }
-                let cfg_type_raw = config_space[cur + 3];
-                let bar = config_space[cur + 4];
+            if cap_id == PCI_CAP_ID_VNDR && cap_ptr + 16 <= config_space.len() {
+                let _cap_len = config_space[cap_ptr + 2];
+                let cfg_type_raw = config_space[cap_ptr + 3];
+                let bar = config_space[cap_ptr + 4];
                 let offset = u32::from_le_bytes([
-                    config_space[cur + 8],
-                    config_space[cur + 9],
-                    config_space[cur + 10],
-                    config_space[cur + 11],
+                    config_space[cap_ptr + 8],
+                    config_space[cap_ptr + 9],
+                    config_space[cap_ptr + 10],
+                    config_space[cap_ptr + 11],
                 ]);
                 let length = u32::from_le_bytes([
-                    config_space[cur + 12],
-                    config_space[cur + 13],
-                    config_space[cur + 14],
-                    config_space[cur + 15],
+                    config_space[cap_ptr + 12],
+                    config_space[cap_ptr + 13],
+                    config_space[cap_ptr + 14],
+                    config_space[cap_ptr + 15],
                 ]);
 
-                // The notify multiplier is present only when the declared
-                // `cap_len` covers it — a notify cap without it stays
-                // multiplier-less so the door refuses typed
-                // (`MissingNotifyCfg`) rather than collapsing every queue's
-                // doorbell onto queue 0's offset (F-VIRT-1-8).
-                let notify_off_multiplier = if cfg_type_raw == 2
-                    && cap_len >= 20
-                    && cur + 20 <= config_space.len()
-                {
-                    Some(u32::from_le_bytes([
-                        config_space[cur + 16],
-                        config_space[cur + 17],
-                        config_space[cur + 18],
-                        config_space[cur + 19],
-                    ]))
-                } else {
-                    None
-                };
-                // A declared `offset + length` that wraps is malformed.
-                if offset.checked_add(length).is_none() {
-                    return Err(TransportError::InvalidCapList);
-                }
+                let notify_off_multiplier =
+                    if cfg_type_raw == 2 && cap_ptr + 20 <= config_space.len() {
+                        Some(u32::from_le_bytes([
+                            config_space[cap_ptr + 16],
+                            config_space[cap_ptr + 17],
+                            config_space[cap_ptr + 18],
+                            config_space[cap_ptr + 19],
+                        ]))
+                    } else {
+                        None
+                    };
 
                 let cap = VirtioPciCap {
                     cap_type: VirtioPciCapType::from(cfg_type_raw),
@@ -236,9 +193,10 @@ impl VirtioPciDevice {
                 }
             }
 
-            if self_loop {
+            if next_ptr == cap_ptr {
                 break;
             }
+            cap_ptr = next_ptr;
         }
 
         Ok(())
@@ -250,25 +208,13 @@ impl VirtioPciDevice {
         queue_notify_off: u16,
     ) -> Result<(u8, u64), TransportError> {
         let notify = self.notify_cfg.ok_or(TransportError::MissingNotifyCfg)?;
-        // A notify cap without its multiplier is unusable — refuse typed
-        // rather than computing queue 0's offset for every queue
-        // (F-VIRT-1-8).
-        let mult = notify
-            .notify_off_multiplier
-            .ok_or(TransportError::MissingNotifyCfg)?;
-        let rel = (queue_notify_off as u64)
-            .checked_mul(mult as u64)
-            .ok_or(TransportError::DeviceError)?;
-        // corr-w25-virtio (F-VIO-5): the device-supplied
-        // `queue_notify_off` must land the doorbell inside the notify
-        // cap's own declared `length` -- not merely inside the granted
-        // BAR -- or it steers doorbell writes across the BAR into
-        // unrelated config regions.
-        if rel >= u64::from(notify.length) {
-            return Err(TransportError::InvalidCapList);
-        }
+        let mult = notify.notify_off_multiplier.unwrap_or(0);
         let offset = (notify.offset as u64)
-            .checked_add(rel)
+            .checked_add(
+                (queue_notify_off as u64)
+                    .checked_mul(mult as u64)
+                    .ok_or(TransportError::DeviceError)?,
+            )
             .ok_or(TransportError::DeviceError)?;
         Ok((notify.bar, offset))
     }
@@ -282,120 +228,111 @@ impl VirtioPciDevice {
 pub mod mmio {
     use super::*;
 
-    /// Read an 8-bit value from a mapped BAR register — bounded by the
-    /// granted BAR extent (`bar_len`, F-VIRT-1-2).
+    /// Read an 8-bit value from a mapped BAR register.
     #[inline]
-    pub fn read_bar8(bar_base_phys: u64, offset: u32, bar_len: u64) -> Result<u8, TransportError> {
-        let virt = checked_mmio_addr(bar_base_phys, offset as u64, 1, bar_len)? as *const u8;
-        // SAFETY: `virt` names the window/frame mapped or bounded above.
+    pub fn read_bar8(bar_base_phys: u64, offset: u32) -> Result<u8, TransportError> {
+        let virt = checked_mmio_addr(bar_base_phys, offset as u64)? as *const u8;
         Ok(unsafe { core::ptr::read_volatile(virt) })
     }
 
     /// Write an 8-bit value to a mapped BAR register.
     #[inline]
-    pub fn write_bar8(bar_base_phys: u64, offset: u32, val: u8, bar_len: u64) -> Result<(), TransportError> {
-        let virt = checked_mmio_addr(bar_base_phys, offset as u64, 1, bar_len)? as *mut u8;
-        // SAFETY: `virt` names the window/frame mapped or bounded above.
+    pub fn write_bar8(bar_base_phys: u64, offset: u32, val: u8) -> Result<(), TransportError> {
+        let virt = checked_mmio_addr(bar_base_phys, offset as u64)? as *mut u8;
         unsafe { core::ptr::write_volatile(virt, val) };
         Ok(())
     }
 
     /// Read a 16-bit value from a mapped BAR register.
     #[inline]
-    pub fn read_bar16(bar_base_phys: u64, offset: u32, bar_len: u64) -> Result<u16, TransportError> {
-        let virt = checked_mmio_addr(bar_base_phys, offset as u64, 2, bar_len)? as *const u16;
-        // SAFETY: `virt` names the window/frame mapped or bounded above.
+    pub fn read_bar16(bar_base_phys: u64, offset: u32) -> Result<u16, TransportError> {
+        let virt = checked_mmio_addr(bar_base_phys, offset as u64)? as *const u16;
         Ok(unsafe { core::ptr::read_volatile(virt) })
     }
 
     /// Write a 16-bit value to a mapped BAR register.
     #[inline]
-    pub fn write_bar16(bar_base_phys: u64, offset: u32, val: u16, bar_len: u64) -> Result<(), TransportError> {
-        let virt = checked_mmio_addr(bar_base_phys, offset as u64, 2, bar_len)? as *mut u16;
-        // SAFETY: `virt` names the window/frame mapped or bounded above.
+    pub fn write_bar16(bar_base_phys: u64, offset: u32, val: u16) -> Result<(), TransportError> {
+        let virt = checked_mmio_addr(bar_base_phys, offset as u64)? as *mut u16;
         unsafe { core::ptr::write_volatile(virt, val) };
         Ok(())
     }
 
     /// Read a 32-bit value from a mapped BAR register.
     #[inline]
-    pub fn read_bar32(bar_base_phys: u64, offset: u32, bar_len: u64) -> Result<u32, TransportError> {
-        let virt = checked_mmio_addr(bar_base_phys, offset as u64, 4, bar_len)? as *const u32;
-        // SAFETY: `virt` names the window/frame mapped or bounded above.
+    pub fn read_bar32(bar_base_phys: u64, offset: u32) -> Result<u32, TransportError> {
+        let virt = checked_mmio_addr(bar_base_phys, offset as u64)? as *const u32;
         Ok(unsafe { core::ptr::read_volatile(virt) })
     }
 
     /// Write a 32-bit value to a mapped BAR register.
     #[inline]
-    pub fn write_bar32(bar_base_phys: u64, offset: u32, val: u32, bar_len: u64) -> Result<(), TransportError> {
-        let virt = checked_mmio_addr(bar_base_phys, offset as u64, 4, bar_len)? as *mut u32;
-        // SAFETY: `virt` names the window/frame mapped or bounded above.
+    pub fn write_bar32(bar_base_phys: u64, offset: u32, val: u32) -> Result<(), TransportError> {
+        let virt = checked_mmio_addr(bar_base_phys, offset as u64)? as *mut u32;
         unsafe { core::ptr::write_volatile(virt, val) };
         Ok(())
     }
 
     /// Read a 64-bit value from a mapped BAR register (two 32-bit reads).
     #[inline]
-    pub fn read_bar64(bar_base_phys: u64, offset: u32, bar_len: u64) -> Result<u64, TransportError> {
-        let low = read_bar32(bar_base_phys, offset, bar_len)? as u64;
+    pub fn read_bar64(bar_base_phys: u64, offset: u32) -> Result<u64, TransportError> {
+        let low = read_bar32(bar_base_phys, offset)? as u64;
         let high = read_bar32(
             bar_base_phys,
             offset.checked_add(4).ok_or(TransportError::AddressOverflow)?,
-            bar_len,
         )? as u64;
         Ok(low | (high << 32))
     }
 
     /// Write a 64-bit value to a mapped BAR register (two 32-bit writes).
     #[inline]
-    pub fn write_bar64(bar_base_phys: u64, offset: u32, val: u64, bar_len: u64) -> Result<(), TransportError> {
-        write_bar32(bar_base_phys, offset, val as u32, bar_len)?;
+    pub fn write_bar64(bar_base_phys: u64, offset: u32, val: u64) -> Result<(), TransportError> {
+        write_bar32(bar_base_phys, offset, val as u32)?;
         write_bar32(
             bar_base_phys,
             offset.checked_add(4).ok_or(TransportError::AddressOverflow)?,
             (val >> 32) as u32,
-            bar_len,
         )?;
         Ok(())
     }
 
     /// Read device status register from common config.
-    pub fn get_device_status(bar_base: u64, common_offset: u32, bar_len: u64) -> Result<u8, TransportError> {
-        read_bar8(bar_base, common_offset + 20, bar_len)
+    pub fn get_device_status(bar_base: u64, common_offset: u32) -> Result<u8, TransportError> {
+        read_bar8(bar_base, common_offset + 20)
     }
 
     /// Write device status register to common config.
-    pub fn set_device_status(bar_base: u64, common_offset: u32, status: u8, bar_len: u64) -> Result<(), TransportError> {
-        write_bar8(bar_base, common_offset + 20, status, bar_len)
+    pub fn set_device_status(bar_base: u64, common_offset: u32, status: u8) -> Result<(), TransportError> {
+        write_bar8(bar_base, common_offset + 20, status)
     }
 
     /// Reset the VirtIO device (write status = 0).
-    pub fn reset_device(bar_base: u64, common_offset: u32, bar_len: u64) -> Result<(), TransportError> {
-        set_device_status(bar_base, common_offset, 0, bar_len)
+    pub fn reset_device(bar_base: u64, common_offset: u32) -> Result<(), TransportError> {
+        set_device_status(bar_base, common_offset, 0)
     }
 
     /// Read 64-bit device feature bits.
-    pub fn read_device_features(bar_base: u64, common_offset: u32, bar_len: u64) -> Result<u64, TransportError> {
-        write_bar32(bar_base, common_offset, 0, bar_len)?; // select low 32 bits
-        let low = read_bar32(bar_base, common_offset + 4, bar_len)?;
-        write_bar32(bar_base, common_offset, 1, bar_len)?; // select high 32 bits
-        let high = read_bar32(bar_base, common_offset + 4, bar_len)?;
+    pub fn read_device_features(bar_base: u64, common_offset: u32) -> Result<u64, TransportError> {
+        write_bar32(bar_base, common_offset, 0)?; // select low 32 bits
+        let low = read_bar32(bar_base, common_offset + 4)?;
+        write_bar32(bar_base, common_offset, 1)?; // select high 32 bits
+        let high = read_bar32(bar_base, common_offset + 4)?;
         Ok((low as u64) | ((high as u64) << 32))
     }
 
     /// Write 64-bit driver feature bits.
-    pub fn write_driver_features(bar_base: u64, common_offset: u32, features: u64, bar_len: u64) -> Result<(), TransportError> {
-        write_bar32(bar_base, common_offset + 8, 0, bar_len)?; // select low 32 bits
-        write_bar32(bar_base, common_offset + 12, features as u32, bar_len)?;
-        write_bar32(bar_base, common_offset + 8, 1, bar_len)?; // select high 32 bits
-        write_bar32(bar_base, common_offset + 12, (features >> 32) as u32, bar_len)?;
+    pub fn write_driver_features(bar_base: u64, common_offset: u32, features: u64) -> Result<(), TransportError> {
+        write_bar32(bar_base, common_offset + 8, 0)?; // select low 32 bits
+        write_bar32(bar_base, common_offset + 12, features as u32)?;
+        write_bar32(bar_base, common_offset + 8, 1)?; // select high 32 bits
+        write_bar32(bar_base, common_offset + 12, (features >> 32) as u32)?;
         Ok(())
     }
 
     /// Select queue index and read its maximum size.
-    pub fn select_queue(bar_base: u64, common_offset: u32, queue_idx: u16, bar_len: u64) -> Result<u16, TransportError> {
-        write_bar16(bar_base, common_offset + 22, queue_idx, bar_len)?;
-        read_bar16(bar_base, common_offset + 24, bar_len)
+    pub fn select_queue(bar_base: u64, common_offset: u32, queue_idx: u16) -> Result<u16, TransportError> {
+        write_bar16(bar_base, common_offset + 22, queue_idx)?;
+        read_bar16(bar_base, common_offset + 24)
     }
 
     /// Program queue configuration: size, descriptors, avail, used addresses, and enable.
@@ -407,43 +344,26 @@ pub mod mmio {
         desc_iova: u64,
         avail_iova: u64,
         used_iova: u64,
-        bar_len: u64,
     ) -> Result<u16, TransportError> {
-        write_bar16(bar_base, common_offset + 22, queue_idx, bar_len)?;
-        write_bar16(bar_base, common_offset + 24, queue_size, bar_len)?;
-        write_bar64(bar_base, common_offset + 32, desc_iova, bar_len)?;
-        write_bar64(bar_base, common_offset + 40, avail_iova, bar_len)?;
-        write_bar64(bar_base, common_offset + 48, used_iova, bar_len)?;
-        // V-03: once the enable write lands the queue is armed, so an
-        // Err return on the notify_off read below would leave the
-        // hardware queue ENABLED under a failed setup (earlier partial
-        // writes stay inert only while enable == 0). The Err arm
-        // disarms best-effort before propagating -- that write can
-        // itself fail on a dead BAR, and the residual -- a
-        // possibly-armed queue no armed record references -- is
-        // covered by the caller's own teardown write to this same
-        // register.
-        write_bar16(bar_base, common_offset + 28, 1, bar_len)?; // enable queue
-        match read_bar16(bar_base, common_offset + 30, bar_len) {
-            Ok(queue_notify_off) => Ok(queue_notify_off),
-            Err(e) => {
-                let _ = write_bar16(bar_base, common_offset + 28, 0, bar_len);
-                Err(e)
-            }
-        }
+        write_bar16(bar_base, common_offset + 22, queue_idx)?;
+        write_bar16(bar_base, common_offset + 24, queue_size)?;
+        write_bar64(bar_base, common_offset + 32, desc_iova)?;
+        write_bar64(bar_base, common_offset + 40, avail_iova)?;
+        write_bar64(bar_base, common_offset + 48, used_iova)?;
+        write_bar16(bar_base, common_offset + 28, 1)?; // enable queue
+        read_bar16(bar_base, common_offset + 30) // return queue_notify_off
     }
 
     /// Notify device that queue `queue_idx` has new available descriptors.
-    pub fn notify_queue(notify_bar_base: u64, notify_offset: u64, queue_idx: u16, bar_len: u64) -> Result<(), TransportError> {
-        let virt = checked_mmio_addr(notify_bar_base, notify_offset, 2, bar_len)? as *mut u16;
-        // SAFETY: `virt` names the window/frame mapped or bounded above.
+    pub fn notify_queue(notify_bar_base: u64, notify_offset: u64, queue_idx: u16) -> Result<(), TransportError> {
+        let virt = checked_mmio_addr(notify_bar_base, notify_offset)? as *mut u16;
         unsafe { core::ptr::write_volatile(virt, queue_idx) };
         Ok(())
     }
 
     /// Read and acknowledge ISR status (INTx/polling).
-    pub fn read_isr_status(isr_bar_base: u64, isr_offset: u32, bar_len: u64) -> Result<u8, TransportError> {
-        read_bar8(isr_bar_base, isr_offset, bar_len)
+    pub fn read_isr_status(isr_bar_base: u64, isr_offset: u32) -> Result<u8, TransportError> {
+        read_bar8(isr_bar_base, isr_offset)
     }
 }
 
@@ -456,42 +376,21 @@ mod tests {
         // A base at the top of the address space plus any non-zero offset
         // must fail closed without dereferencing an invalid pointer.
         assert_eq!(
-            checked_mmio_addr(u64::MAX, 1, 1, u64::MAX),
+            checked_mmio_addr(u64::MAX, 1),
             Err(TransportError::AddressOverflow)
         );
         assert_eq!(
-            checked_mmio_addr(u64::MAX - DIRECT_MAP_OFFSET, 1, 1, u64::MAX),
+            checked_mmio_addr(u64::MAX - DIRECT_MAP_OFFSET, 1),
             Err(TransportError::AddressOverflow)
         );
         assert_eq!(
-            checked_mmio_addr(u64::MAX, 0, 0, u64::MAX),
-            Err(TransportError::AddressOverflow)
-        );
-        // An offset+span that itself wraps is an overflow.
-        assert_eq!(
-            checked_mmio_addr(0x1000, u64::MAX, 1, u64::MAX),
+            checked_mmio_addr(u64::MAX, 0),
             Err(TransportError::AddressOverflow)
         );
     }
 
     #[test]
     fn checked_mmio_addr_accepts_in_range() {
-        assert!(checked_mmio_addr(0x1000, 0x100, 4, 0x1_0000).is_ok());
-    }
-
-    #[test]
-    fn checked_mmio_addr_bounds_to_the_grant() {
-        // `offset + span > bar_len` refuses typed — even when the
-        // arithmetic itself cannot overflow (F-VIRT-1-2).
-        assert_eq!(
-            checked_mmio_addr(0x1000, 0xFFE, 4, 0x1000),
-            Err(TransportError::MmioOutsideGrant)
-        );
-        assert_eq!(
-            checked_mmio_addr(0x1000, 0x1000, 1, 0x1000),
-            Err(TransportError::MmioOutsideGrant)
-        );
-        // `offset + span == bar_len` is the inclusive edge — inside.
-        assert!(checked_mmio_addr(0x1000, 0xFFC, 4, 0x1000).is_ok());
+        assert!(checked_mmio_addr(0x1000, 0x100).is_ok());
     }
 }

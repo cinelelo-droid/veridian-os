@@ -1,6 +1,0 @@
-## rustfmt --edition 2021 --check r_corr_w25_sched_switch_reap.rs
-pin fmt exit: 0
-
-## scheduler.rs ambient drift (base vs tip diff-count, non-lane file untouched)
-base fmt diff lines: 281
-tip fmt diff lines:  293

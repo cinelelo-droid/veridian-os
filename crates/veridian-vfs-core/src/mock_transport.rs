@@ -100,31 +100,6 @@ struct MockMoveDelivery {
 
 const MAX_MOCK_MOVE_DELIVERIES: usize = crate::security::VFS_MAX_HANDLE_DELIVERIES;
 
-/// Maximum number of simultaneously open handles on the mock transport.
-/// Matches the client fd table so a client-side table-full exhaustion
-/// is always reached before the mock's own limit fires.
-const MAX_MOCK_OPEN_HANDLES: usize = crate::fd_table::MAX_FD_COUNT;
-
-/// File size reported by `send_stat` — also the `SeekWhence::End` base.
-const MOCK_STAT_SIZE: u64 = 65535;
-
-/// Per-handle mock state: `(handle, cursor)` pairs where a `0` handle
-/// marks a free slot.  The cursor is the seek offset for files and the
-/// one-shot readdir position for directories (the mock serves exactly
-/// one entry then reports `end_of_dir`, so a single cursor suffices).
-/// The previous implementation kept one shared `current_offset: i64`
-/// for every handle and never tracked opens at all — seeks/readdirs on
-/// any handle (open or not) silently mutated or read the same global
-/// position.
-type MockOpenHandle = (u64, i64);
-
-/// Free-slot sentinel: minted handles are always nonzero.
-const MOCK_HANDLE_FREE: u64 = 0;
-
-/// Marker written into a directory handle's cursor once its single
-/// readdir entry has been served.
-const MOCK_READDIR_DONE: i64 = -1;
-
 /// A simulated VFS server for testing client logic.
 #[derive(Debug, Clone)]
 pub struct MockVfsTransport {
@@ -142,7 +117,7 @@ pub struct MockVfsTransport {
     fail_next_rmdir: bool,
     fail_next_rename: bool,
     next_invalid_kind: Option<InvalidResponseKind>,
-    open_handles: [MockOpenHandle; MAX_MOCK_OPEN_HANDLES],
+    current_offset: i64,
 
     next_delivery_id: u64,
     fail_next_offer_handle: bool,
@@ -179,7 +154,7 @@ impl MockVfsTransport {
             last_offer_delivery_mode: None,
 
             next_invalid_kind: None,
-            open_handles: [(MOCK_HANDLE_FREE, 0); MAX_MOCK_OPEN_HANDLES],
+            current_offset: 0,
         }
     }
 
@@ -250,54 +225,6 @@ impl MockVfsTransport {
 
     pub fn inject_claim_handle_failure(&mut self) {
         self.fail_next_claim_handle = true;
-    }
-
-    /// Test helper: insert a `Pending` move-delivery record for
-    /// `delivery_id` as if a real offer had been recorded, so claim /
-    /// cancel / observe paths can be exercised against honest state.
-    ///
-    /// Does nothing when the delivery table is full.
-    #[cfg(test)]
-    pub fn seed_move_delivery(
-        &mut self,
-        delivery_id: u64,
-        source_pid: crate::types::ProcessId,
-        target_pid: crate::types::ProcessId,
-        requested_rights: u32,
-        delivery_mode: u16,
-    ) {
-        // Seed from the tail so records minted by real offers keep the
-        // low slots and are matched first when ids collide.
-        let slot = match self.move_deliveries.iter().rposition(|s| s.is_none()) {
-            Some(slot) => slot,
-            None => return,
-        };
-        self.move_deliveries[slot] = Some(MockMoveDelivery {
-            delivery_id,
-            delivery_mode,
-            source_pid,
-            source_handle: crate::types::VfsHandle::new(u64::MAX - delivery_id),
-            target_pid,
-            target_handle: crate::types::VfsHandle::INVALID,
-            requested_rights,
-            offer_request_id: 0,
-            status: MockMoveStatus::Pending,
-            source_terminal_acknowledged: false,
-            target_claim_acknowledged: false,
-        });
-    }
-
-    /// Test helper: register `handle` as open so io paths that now
-    /// require a known handle (seek, readdir) can drive it.
-    #[cfg(test)]
-    pub fn seed_open_handle(&mut self, handle: crate::types::VfsHandle) {
-        if let Some(slot) = self
-            .open_handles
-            .iter()
-            .position(|(handle, _)| *handle == MOCK_HANDLE_FREE)
-        {
-            self.open_handles[slot] = (handle.raw(), 0);
-        }
     }
 
     pub fn inject_cancel_handle_failure(&mut self) {
@@ -389,22 +316,10 @@ impl VfsTransport for MockVfsTransport {
     fn send_open(&mut self, req: &OpenRequest) -> OpenResponse {
         if self.fail_next_open {
             self.fail_next_open = false;
-            return mk_err_open(req, crate::error::VfsError::NotFound);
+            return mk_err_open(req);
         }
-        let slot = match self
-            .open_handles
-            .iter()
-            .position(|(h, _)| *h == MOCK_HANDLE_FREE)
-        {
-            Some(slot) => slot,
-            None => return mk_err_open(req, crate::error::VfsError::TooManyOpenFiles),
-        };
         let handle = crate::types::VfsHandle::new(self.next_handle);
-        self.next_handle = match self.next_handle.checked_add(1) {
-            Some(next) => next,
-            None => return mk_err_open(req, crate::error::VfsError::InternalError),
-        };
-        self.open_handles[slot] = (handle.raw(), 0);
+        self.next_handle += 1;
         let mut rsp = OpenResponse {
             header: VfsReplyHeader::ok(
                 VfsOpcode::from_raw(req.header.opcode).unwrap_or(VfsOpcode::Open),
@@ -422,15 +337,6 @@ impl VfsTransport for MockVfsTransport {
         if self.fail_next_close {
             self.fail_next_close = false;
             return mk_err_close(req);
-        }
-        // Free the handle's per-handle state if it was opened here; an
-        // unknown handle is a no-op success, matching prior behaviour.
-        if let Some(slot) = self
-            .open_handles
-            .iter()
-            .position(|(h, _)| *h == req.handle.raw())
-        {
-            self.open_handles[slot] = (MOCK_HANDLE_FREE, 0);
         }
         let mut rsp = CloseResponse {
             header: VfsReplyHeader::ok(
@@ -484,23 +390,14 @@ impl VfsTransport for MockVfsTransport {
     fn send_seek(&mut self, req: &SeekRequest) -> SeekResponse {
         if self.fail_next_seek {
             self.fail_next_seek = false;
-            return mk_err_seek(req, crate::error::VfsError::InternalError);
+            return mk_err_seek(req);
         }
-        let slot = match self
-            .open_handles
-            .iter()
-            .position(|(h, _)| *h == req.handle.raw())
-        {
-            Some(slot) => slot,
-            None => return mk_err_seek(req, crate::error::VfsError::BadHandle),
+        let new_offset = match req.whence {
+            crate::types::SeekWhence::Set => req.offset,
+            crate::types::SeekWhence::Cur => self.current_offset + req.offset,
+            crate::types::SeekWhence::End => req.offset,
         };
-        let current = self.open_handles[slot].1;
-        let computed: i128 = match req.whence {
-            crate::types::SeekWhence::Set => req.offset as i128,
-            crate::types::SeekWhence::Cur => current as i128 + req.offset as i128,
-            crate::types::SeekWhence::End => MOCK_STAT_SIZE as i128 + req.offset as i128,
-        };
-        if computed < 0 || computed > i64::MAX as i128 {
+        if new_offset < 0 {
             return SeekResponse {
                 header: VfsReplyHeader::err(
                     VfsOpcode::from_raw(req.header.opcode).unwrap_or(VfsOpcode::Open),
@@ -508,10 +405,10 @@ impl VfsTransport for MockVfsTransport {
                     req.header.pid,
                     crate::error::VfsError::InvalidInput,
                 ),
-                offset: current,
+                offset: self.current_offset,
             };
         }
-        self.open_handles[slot].1 = computed as i64;
+        self.current_offset = new_offset;
         let mut rsp = SeekResponse {
             header: VfsReplyHeader::ok(
                 VfsOpcode::from_raw(req.header.opcode).unwrap_or(VfsOpcode::Open),
@@ -519,7 +416,7 @@ impl VfsTransport for MockVfsTransport {
                 req.header.pid,
                 SeekResponse::payload_size(),
             ),
-            offset: computed as i64,
+            offset: self.current_offset,
         };
         apply_invalid(&mut rsp.header, self.next_invalid_kind.take());
         rsp
@@ -539,7 +436,7 @@ impl VfsTransport for MockVfsTransport {
             ),
             stat: crate::types::FileStat::new(
                 crate::types::FileType::File,
-                MOCK_STAT_SIZE,
+                65535,
                 crate::types::FileMode::new_regular(0o644),
                 1,
             ),
@@ -551,40 +448,8 @@ impl VfsTransport for MockVfsTransport {
     fn send_readdir(&mut self, req: &ReadDirRequest) -> ReadDirResponse {
         if self.fail_next_readdir {
             self.fail_next_readdir = false;
-            return mk_err_readdir(req, crate::error::VfsError::InternalError);
+            return mk_err_readdir(req);
         }
-        let slot = match self
-            .open_handles
-            .iter()
-            .position(|(h, _)| *h == req.handle.raw())
-        {
-            Some(slot) => slot,
-            None => return mk_err_readdir(req, crate::error::VfsError::BadHandle),
-        };
-        if self.open_handles[slot].1 == MOCK_READDIR_DONE {
-            // Honest one-shot directory: exactly one entry, then EOF.
-            let mut eof = ReadDirResponse {
-                header: VfsReplyHeader::ok(
-                    VfsOpcode::from_raw(req.header.opcode).unwrap_or(VfsOpcode::ReadDir),
-                    req.header.request_id,
-                    req.header.pid,
-                    ReadDirResponse::payload_size(),
-                ),
-                entry: VfsDirEntry {
-                    file_type: crate::types::FileType::Unknown,
-                    name_len: 0,
-                    reserved: 0,
-                    size: 0,
-                    name: [0u8; crate::ipc::VFS_DIRENT_NAME_MAX],
-                },
-                has_entry: 0,
-                end_of_dir: 1,
-                reserved: 0,
-            };
-            apply_invalid(&mut eof.header, self.next_invalid_kind.take());
-            return eof;
-        }
-        self.open_handles[slot].1 = MOCK_READDIR_DONE;
         // Return a fake directory entry for tests.
         let mut name = [0u8; crate::ipc::VFS_DIRENT_NAME_MAX];
         name[..5].copy_from_slice(b"entry");
@@ -614,22 +479,10 @@ impl VfsTransport for MockVfsTransport {
     fn send_create(&mut self, req: &CreateRequest) -> CreateResponse {
         if self.fail_next_create {
             self.fail_next_create = false;
-            return mk_err_create(req, crate::error::VfsError::NotFound);
+            return mk_err_create(req);
         }
-        let slot = match self
-            .open_handles
-            .iter()
-            .position(|(h, _)| *h == MOCK_HANDLE_FREE)
-        {
-            Some(slot) => slot,
-            None => return mk_err_create(req, crate::error::VfsError::TooManyOpenFiles),
-        };
         let handle = crate::types::VfsHandle::new(self.next_handle);
-        self.next_handle = match self.next_handle.checked_add(1) {
-            Some(next) => next,
-            None => return mk_err_create(req, crate::error::VfsError::InternalError),
-        };
-        self.open_handles[slot] = (handle.raw(), 0);
+        self.next_handle += 1;
         let mut rsp = CreateResponse {
             header: VfsReplyHeader::ok(
                 VfsOpcode::from_raw(req.header.opcode).unwrap_or(VfsOpcode::Create),
@@ -752,10 +605,6 @@ impl VfsTransport for MockVfsTransport {
             None => return self.mk_err_offer_handle(req, crate::error::VfsError::TooManyOpenFiles),
         };
         let delivery_id = self.next_delivery_id;
-        let next_delivery_after = match self.next_delivery_id.checked_add(1) {
-            Some(next) => next,
-            None => return self.mk_err_offer_handle(req, crate::error::VfsError::InternalError),
-        };
         let mut r = OfferHandleResponse {
             header: crate::ipc::VfsReplyHeader::ok(
                 crate::ipc::VfsOpcode::OfferHandle,
@@ -765,7 +614,7 @@ impl VfsTransport for MockVfsTransport {
             ),
             delivery_id,
         };
-        self.next_delivery_id = next_delivery_after;
+        self.next_delivery_id += 1;
         self.move_deliveries[delivery_slot] = Some(MockMoveDelivery {
             delivery_id,
             delivery_mode: req.delivery_mode,
@@ -824,28 +673,8 @@ impl VfsTransport for MockVfsTransport {
             }
             break;
         }
-        if !has_record {
-            // A claim for a delivery id the transport never issued fails
-            // closed — minting a fresh handle would lie about state the
-            // server never had.
-            return self.mk_err_claim_handle(req, crate::error::VfsError::NotFound);
-        }
-        if allocated_for_claim {
-            // A minted claim handle is a real handle: track it so
-            // io on the claimed fd behaves like io on an opened one.
-            if let Some(slot) = self
-                .open_handles
-                .iter()
-                .position(|(h, _)| *h == MOCK_HANDLE_FREE)
-            {
-                self.open_handles[slot] = (response_handle.raw(), 0);
-            }
-            self.next_handle = match self.next_handle.checked_add(1) {
-                Some(next) => next,
-                None => {
-                    return self.mk_err_claim_handle(req, crate::error::VfsError::InternalError)
-                }
-            };
+        if !has_record || allocated_for_claim {
+            self.next_handle += 1;
         }
         let mut r = ClaimHandleResponse {
             header: crate::ipc::VfsReplyHeader::ok(
@@ -869,31 +698,22 @@ impl VfsTransport for MockVfsTransport {
             self.fail_next_cancel_handle = false;
             return self.mk_err_cancel_handle(req, crate::error::VfsError::InternalError);
         }
-        let idx = match self
+        if let Some(idx) = self
             .move_deliveries
             .iter()
             .position(|slot| matches!(slot, Some(record) if record.delivery_id == req.delivery_id))
         {
-            Some(idx) => idx,
-            None => {
-                // No such delivery: an unknown id is not a no-op success.
+            let record = self.move_deliveries[idx].expect("matched delivery slot");
+            if record.status == MockMoveStatus::Pending {
+                if record.delivery_mode == crate::ipc::VFS_HANDLE_DELIVERY_MODE_COPY {
+                    self.move_deliveries[idx] = None;
+                } else if let Some(record) = self.move_deliveries[idx].as_mut() {
+                    record.status = MockMoveStatus::Cancelled;
+                    record.target_claim_acknowledged = true;
+                }
+            } else {
                 return self.mk_err_cancel_handle(req, crate::error::VfsError::NotFound);
             }
-        };
-        let record = self.move_deliveries[idx].expect("matched delivery slot");
-        // Only the offer's source may cancel it.
-        if record.source_pid != req.header.pid {
-            return self.mk_err_cancel_handle(req, crate::error::VfsError::NotFound);
-        }
-        if record.status == MockMoveStatus::Pending {
-            if record.delivery_mode == crate::ipc::VFS_HANDLE_DELIVERY_MODE_COPY {
-                self.move_deliveries[idx] = None;
-            } else if let Some(record) = self.move_deliveries[idx].as_mut() {
-                record.status = MockMoveStatus::Cancelled;
-                record.target_claim_acknowledged = true;
-            }
-        } else {
-            return self.mk_err_cancel_handle(req, crate::error::VfsError::NotFound);
         }
         let mut r = CancelHandleResponse {
             header: crate::ipc::VfsReplyHeader::ok(
@@ -959,23 +779,22 @@ impl VfsTransport for MockVfsTransport {
         req: &AcknowledgeHandleMoveRequest,
     ) -> AcknowledgeHandleMoveResponse {
         let mut result = Ok(());
-        // A terminal ack names the full receipt identity; a receipt for
-        // the same delivery id under a different source handle is a
-        // different delivery.  An ack for an already-retired or unknown
-        // receipt is idempotent (Ok), matching retry semantics.
-        if let Some(idx) = self.move_deliveries.iter().position(|slot| {
-            matches!(slot, Some(record)
-                if record.delivery_id == req.delivery_id
-                    && record.source_pid == req.header.pid
-                    && record.source_handle.raw() == req.source_handle)
-        }) {
+        if let Some(idx) = self
+            .move_deliveries
+            .iter()
+            .position(|slot| matches!(slot, Some(record) if record.delivery_id == req.delivery_id))
+        {
             let record = self.move_deliveries[idx].expect("matched delivery slot");
             let expected = match record.status {
                 MockMoveStatus::Claimed => crate::ipc::VFS_HANDLE_MOVE_STATUS_CLAIMED,
                 MockMoveStatus::Cancelled => crate::ipc::VFS_HANDLE_MOVE_STATUS_CANCELLED,
                 MockMoveStatus::Pending => 0,
             };
-            if expected == 0 {
+            if record.source_pid != req.header.pid
+                || record.source_handle.raw() != req.source_handle
+            {
+                result = Err(crate::error::VfsError::NotFound);
+            } else if expected == 0 {
                 result = Err(crate::error::VfsError::Busy);
             } else if expected != req.status {
                 result = Err(crate::error::VfsError::NotFound);
@@ -1062,13 +881,13 @@ fn op(req: &crate::ipc::VfsMessageHeader) -> VfsOpcode {
     VfsOpcode::from_raw(req.opcode).unwrap_or(VfsOpcode::Open)
 }
 
-fn mk_err_open(req: &OpenRequest, err: crate::error::VfsError) -> OpenResponse {
+fn mk_err_open(req: &OpenRequest) -> OpenResponse {
     OpenResponse {
         header: VfsReplyHeader::err(
             op(&req.header),
             req.header.request_id,
             req.header.pid,
-            err,
+            crate::error::VfsError::NotFound,
         ),
         handle: crate::types::VfsHandle::INVALID,
     }
@@ -1109,13 +928,13 @@ fn mk_err_write(req: &WriteRequest) -> WriteResponse {
     }
 }
 
-fn mk_err_seek(req: &SeekRequest, err: crate::error::VfsError) -> SeekResponse {
+fn mk_err_seek(req: &SeekRequest) -> SeekResponse {
     SeekResponse {
         header: VfsReplyHeader::err(
             op(&req.header),
             req.header.request_id,
             req.header.pid,
-            err,
+            crate::error::VfsError::InternalError,
         ),
         offset: 0,
     }
@@ -1138,13 +957,13 @@ fn mk_err_stat(req: &StatRequest) -> StatResponse {
     }
 }
 
-fn mk_err_create(req: &CreateRequest, err: crate::error::VfsError) -> CreateResponse {
+fn mk_err_create(req: &CreateRequest) -> CreateResponse {
     CreateResponse {
         header: VfsReplyHeader::err(
             op(&req.header),
             req.header.request_id,
             req.header.pid,
-            err,
+            crate::error::VfsError::NotFound,
         ),
         handle: crate::types::VfsHandle::INVALID,
     }
@@ -1194,13 +1013,13 @@ fn mk_err_rename(req: &RenameRequest) -> RenameResponse {
     }
 }
 
-fn mk_err_readdir(req: &ReadDirRequest, err: crate::error::VfsError) -> ReadDirResponse {
+fn mk_err_readdir(req: &ReadDirRequest) -> ReadDirResponse {
     ReadDirResponse {
         header: VfsReplyHeader::err(
             op(&req.header),
             req.header.request_id,
             req.header.pid,
-            err,
+            crate::error::VfsError::InternalError,
         ),
         entry: crate::ipc::VfsDirEntry {
             file_type: crate::types::FileType::Unknown,
@@ -1613,16 +1432,9 @@ mod tests {
     #[test]
     fn test_mock_seek_payload_size() {
         let mut mock = MockVfsTransport::new();
-        let open_rsp = mock.send_open(&OpenRequest {
-            header: dummy_header(VfsOpcode::Open),
-            path: PathRef::new(0x1000, 4),
-            flags: OpenFlags::RDONLY,
-            mode: FileMode::empty(),
-            _pad: [0; 2],
-        });
         let req = SeekRequest {
             header: dummy_header(VfsOpcode::Seek),
-            handle: open_rsp.handle,
+            handle: VfsHandle::new(3),
             offset: 42,
             whence: SeekWhence::Set,
             _pad: [0; 7],
@@ -1705,16 +1517,9 @@ mod tests {
     #[test]
     fn test_mock_seek_set() {
         let mut mock = MockVfsTransport::new();
-        let open_rsp = mock.send_open(&OpenRequest {
-            header: dummy_header(VfsOpcode::Open),
-            path: PathRef::new(0x1000, 4),
-            flags: OpenFlags::RDONLY,
-            mode: FileMode::empty(),
-            _pad: [0; 2],
-        });
         let req = SeekRequest {
             header: dummy_header(VfsOpcode::Seek),
-            handle: open_rsp.handle,
+            handle: VfsHandle::new(3),
             offset: 42,
             whence: SeekWhence::Set,
             _pad: [0; 7],
@@ -1726,23 +1531,16 @@ mod tests {
     #[test]
     fn test_mock_seek_cur() {
         let mut mock = MockVfsTransport::new();
-        let open_rsp = mock.send_open(&OpenRequest {
-            header: dummy_header(VfsOpcode::Open),
-            path: PathRef::new(0x1000, 4),
-            flags: OpenFlags::RDONLY,
-            mode: FileMode::empty(),
-            _pad: [0; 2],
-        });
         let req1 = SeekRequest {
             header: dummy_header(VfsOpcode::Seek),
-            handle: open_rsp.handle,
+            handle: VfsHandle::new(3),
             offset: 100,
             whence: SeekWhence::Set,
             _pad: [0; 7],
         };
         let req2 = SeekRequest {
             header: dummy_header(VfsOpcode::Seek),
-            handle: open_rsp.handle,
+            handle: VfsHandle::new(3),
             offset: 50,
             whence: SeekWhence::Cur,
             _pad: [0; 7],

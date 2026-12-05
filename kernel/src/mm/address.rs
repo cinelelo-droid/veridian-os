@@ -15,25 +15,10 @@ pub const PAGE_SIZE: u64 = 4096;
 /// Huge page size: 2 MiB.
 pub const HUGE_PAGE_SIZE: u64 = 2 * 1024 * 1024;
 
-/// Gigantic page size: 1 GiB — a PDPT-PS leaf.
-pub const GIGANTIC_PAGE_SIZE: u64 = 1024 * 1024 * 1024;
-
 /// Offset added to a physical address to get its Direct Physical Map virtual address.
 /// This maps all physical memory starting at the upper half of the address space.
 /// Linux uses the same convention.
 pub const DIRECT_MAP_OFFSET: u64 = 0xFFFF_8000_0000_0000;
-
-/// Virtual base of the kernel image window (linker `KERNEL_VMA`,
-/// `kernel/linker.ld`). Higher-half addresses at or above this base
-/// translate by `- KERNEL_VMA`; the band between `DIRECT_MAP_OFFSET`
-/// and `KERNEL_VMA` is the Direct Physical Map.
-pub const KERNEL_VMA: u64 = 0xFFFF_FFFF_8000_0000;
-
-/// Top of the bootloader's lower-half identity window — the boot page
-/// tables identity-map phys `[0, 4 GiB)`; nothing at or above this
-/// bound is reachable through an identity pointer, only through the
-/// Direct Physical Map (F-BOOT-1-3).
-pub const IDENTITY_WINDOW_TOP: u64 = 1 << 32;
 
 // ─── PhysAddr ───────────────────────────────────────────────────────────
 
@@ -82,15 +67,9 @@ impl PhysAddr {
     }
 
     /// Align the address up to the nearest page boundary.
-    /// Refuses the wrap honestly: an address within `PAGE_SIZE - 1` of
-    /// u64::MAX would round up to 0 (or a low page) under an unchecked
-    /// add, silently aliasing the aligned bound to low memory (F-MM-5).
     #[inline]
     pub const fn align_up(self) -> Self {
-        match self.0.checked_add(PAGE_SIZE - 1) {
-            Some(v) => Self(v & !(PAGE_SIZE - 1)),
-            None => panic!("PhysAddr::align_up: round-up overflows the address space"),
-        }
+        Self((self.0 + PAGE_SIZE - 1) & !(PAGE_SIZE - 1))
     }
 
     /// Align down to an arbitrary alignment.
@@ -100,13 +79,9 @@ impl PhysAddr {
     }
 
     /// Align up to an arbitrary alignment.
-    /// Same wrap refusal as `align_up` (F-MM-5).
     #[inline]
     pub const fn align_up_to(self, align: u64) -> Self {
-        match self.0.checked_add(align - 1) {
-            Some(v) => Self(v & !(align - 1)),
-            None => panic!("PhysAddr::align_up_to: round-up overflows the address space"),
-        }
+        Self((self.0 + align - 1) & !(align - 1))
     }
 
     /// Offset within a 4 KiB page.
@@ -117,16 +92,9 @@ impl PhysAddr {
 
     /// Convert to a virtual address via the Direct Physical Map.
     /// This only works after the Direct Physical Map is established by the VMM.
-    /// Panics if the addition overflows: an unchecked add wraps past
-    /// u64::MAX into a non-canonical low address that is NOT this
-    /// physical address's direct-map location (F-MM-2) -- the checked
-    /// form `checked_to_virt` is the file's own convention.
     #[inline]
     pub const fn to_virt(self) -> VirtAddr {
-        match self.checked_to_virt() {
-            Some(v) => v,
-            None => panic!("PhysAddr::to_virt: physical address overflows the direct map"),
-        }
+        VirtAddr::new_unchecked(self.0 + DIRECT_MAP_OFFSET)
     }
 
     /// Same as `to_virt`, but rejects addresses that would overflow the
@@ -271,14 +239,9 @@ impl VirtAddr {
     }
 
     /// Align the address up to the nearest page boundary.
-    /// Refuses the wrap honestly: an address within `PAGE_SIZE - 1` of
-    /// u64::MAX would round up to 0 under an unchecked add (F-MM-5).
     #[inline]
     pub const fn align_up(self) -> Self {
-        match self.0.checked_add(PAGE_SIZE - 1) {
-            Some(v) => Self::new(v & !(PAGE_SIZE - 1)),
-            None => panic!("VirtAddr::align_up: round-up overflows the address space"),
-        }
+        Self::new((self.0 + PAGE_SIZE - 1) & !(PAGE_SIZE - 1))
     }
 
     /// PML4 index (bits 39–47) — selects entry in the top-level page table.
@@ -313,16 +276,9 @@ impl VirtAddr {
 
     /// Convert from a Direct Physical Map address back to physical.
     /// Panics if the address is not within the direct map region.
-    /// The panic is now real: the subtraction is checked (F-MM-2), so
-    /// a VA below the direct-map base faults here instead of wrapping
-    /// to a plausible low physical address -- the `checked_to_phys`
-    /// convention, gated at the door.
     #[inline]
     pub const fn to_phys(self) -> PhysAddr {
-        match self.checked_to_phys() {
-            Some(v) => v,
-            None => panic!("VirtAddr::to_phys: address below the direct map base"),
-        }
+        PhysAddr::new(self.0 - DIRECT_MAP_OFFSET)
     }
 
     /// Same as `to_phys`, but returns `None` instead of panicking.  Useful

@@ -1,6 +1,0 @@
-[A] harm interleave: masked[9]=true (live binding B masked by stale caller leg)
-[B] control order: masked[9]=false (mask before rebind is harmless)
-[C] drain leg: masked[9]=true (same stale-mask window via the `if evicted` path)
-[D] claim-unbind: masked[9]=false after rebind+ack (CAP-serialized, not racy)
-[E] heal-shape model: masked[9]=false (mask-if-still-unbound closes the window)
-MODEL DONE: harm demonstrated at 4 unscoped caller sites + drain leg (5 sites); claim-unbind excluded by CAP lease; heal shape modeled only.

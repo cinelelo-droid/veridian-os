@@ -1,6 +1,0 @@
-278 |     pub fn send(&mut self, sender: usize, value: u64, x2: bool, populated: u16) -> Disposition {
-    |            ^^^^
-
-For more information about this error, try `rustc --explain E0133`.
-warning: `veridian-kernel` (bin "veridian-kernel") generated 1047 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 73 suggestions)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.46s

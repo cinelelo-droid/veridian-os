@@ -1,6 +1,0 @@
-defective sites verbatim at pin (F-IO-1..5)
-F-IO-1 intel_vtd.rs: enable_unit_ir -- machine.run(regs) SIRTP/IRE commit precedes 'if !ecap_qi(caps.ecap)' (:1204-1222)
-F-IO-2 mod.rs:1342 'let _ = intel_vtd::unprogram_msi_irte(self, route.unit_index, route.irte_index);'
-F-IO-3 mod.rs:2762,2790 'let _ = intel_vtd::unprogram_device_irte(&mut manager, unit_index, bdf);'
-F-IO-4 amd_vi.rs:266-280 page_table_leaf mints without parent_slot stamping; :361-410 map_domain_range failure arm lacks journal_start rewind
-F-IO-5 mod.rs:1985-1989 'if snapshot.is_empty() { return Err(IommuError::DomainNotFound); }'

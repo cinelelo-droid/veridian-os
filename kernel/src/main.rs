@@ -21,6 +21,7 @@ mod iommu;
 mod ipc;
 mod loader;
 mod mm;
+mod object;
 // Phase 2: platform model + device broker (PLAN-PHASE2-IMPL S4/S6)
 mod panic;
 #[cfg(feature = "pci")]
@@ -29,15 +30,12 @@ mod platform;
 mod sched;
 mod serial;
 mod syscall;
-// R0.5 (Phase 14): unconditional Vm-family object model — creation fails
-// closed without a compiled hypervisor-* backend feature.
-mod vm;
-mod guest_apic;
-// R0.6 (Phase 18): unconditional DmaDomain object model — hardware steps
-// behind the existing iommu feature chain.
-mod dma_domain;
 #[cfg(feature = "virtio")]
 mod virtio;
+// Phase 5: Guest Control Protocol no_std port (wire + state) from sealed
+// veridian-guest-control-proto-sandbox @ b82993ae. Feature-gated; dependency-free.
+#[cfg(feature = "guest-control")]
+mod guest_control;
 
 use veridian_shared::BootInfo;
 
@@ -49,7 +47,6 @@ static IOMMU_SMOKE_TOPOLOGY: spin::Mutex<pci::topology::PciTopology> =
 
 #[cfg(feature = "boot-trace")]
 fn log_syscall_frame_layout() {
-    // SAFETY: `zeroed` of `SyscallFrame` is sound -- an all-zero bit pattern is a valid plain-data struct.
     let dummy = unsafe { core::mem::zeroed::<crate::syscall::SyscallFrame>() };
     let base = &dummy as *const _ as usize;
     serial_println!("SyscallFrame offsets:");
@@ -124,8 +121,6 @@ fn run_bringup_self_tests() {
     mm::vmm::a1_vspace_destroy_self_test();
     // A2 (PLAN-PHASE7 7.2): CSpace teardown conservation evidence.
     crate::cap::space::a2_cspace_destroy_self_test();
-    // ADR-0013: exit-status table evidence.
-    sched::scheduler::exit_status_self_test();
 }
 
 #[cfg(not(feature = "bringup-self-tests"))]
@@ -152,16 +147,6 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
                 tables.hpet.is_some(),
                 tables.pm_timer.is_some()
             );
-
-            // F-UR-REV-1 (corr-w25-untyped-rev): register the
-            // kernel-programmed MMIO windows this probe reports --
-            // DMAR DRHD register bases, the HPET window, MCFG ECAM
-            // spans -- into the slot-20 foreign-untyped guard set
-            // before any device programming consumes the tables and
-            // long before the loader carves the SystemManager
-            // untypeds. Same sources `boot_resource_hints` feeds
-            // the phys-deny / inventory join.
-            crate::cap::space::register_kernel_mmio_from_acpi(&tables);
 
             #[cfg(feature = "r02b-i3af0w-pm-timer")]
             run_r02bi3af0w_pm_timer_prereq(tables.pm_timer);
@@ -194,8 +179,9 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
             match pci::probe(&tables) {
                 Ok(topology) => {
                     crate::serial_println!(
-                        "[PCI] probe complete devices={}",
-                        topology.devices.len()
+                        "[PCI] probe complete devices={} gpu_candidates={}",
+                        topology.devices.len(),
+                        topology.gpu_candidates.len()
                     );
                 }
                 Err(err) => {
@@ -240,14 +226,6 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
                         .map(|t| t.entries.as_slice())
                         .unwrap_or(&empty_mcfg);
                     virtio::boot_selftest::run_boot_test(mcfg_entries, &topology);
-                    // 38.2b: the claim-facing registration pass — the
-                    // ptgpu endpoints' handoff entries so their claim
-                    // handles resolve a real row (silent; skips any
-                    // device the recipe cannot honestly register).
-                    virtio::boot_selftest::register_claim_facing_virtio(
-                        mcfg_entries,
-                        &topology,
-                    );
                 }
             }
         }
@@ -350,7 +328,6 @@ fn run_r02bi3af0e_temp_enable(
     // Prefer the WatchdogReady instance established by F.0W.
     // SAFETY: BSP pre-IF single-threaded; written once during F.0W establish.
     let pm_ptr = unsafe { core::ptr::addr_of!(PRE_IF_PM_TIMER_WATCHDOG) };
-    // SAFETY: BSP pre-IF single-threaded; the watchdog cell was written once during F.0W establish -- `pm_ptr` reborrow inside that lifetime.
     let pm = unsafe { (*pm_ptr).as_ref() };
     let Some(pm) = pm else {
         crate::serial_println!("[R02BI3AF0E] enable rejected reason=watchdog-unavailable");
@@ -371,7 +348,6 @@ fn run_r02bi3af0e_temp_enable(
 fn f0e_halt() -> ! {
     crate::serial_println!("[R02BI3AF0E] BSP-only halt after F.0E protocol isolation");
     loop {
-        // SAFETY: `cli; hlt` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("cli; hlt", options(nomem, nostack));
         }
@@ -526,7 +502,7 @@ fn r02a1_observe_before_smp(tables: &acpi::AcpiTables) {
     }
     crate::arch::x86_64::smp::r02a1_configure(&selected[..selected_len]);
     #[cfg(feature = "r02b-i1-logical-topology")]
-    r02bi1_freeze_topology(&topology, tables.dmar, tables.mcfg.as_ref());
+    r02bi1_freeze_topology(&topology);
     let masks = crate::arch::x86_64::smp::r02a1_masks();
     crate::serial_println!(
         "[R02A1] OBSERVE_BEFORE_SMP pre-SMP topology observed selected_mask={:#x} tlb_online_mask={:#x} reconcile_online_mask={:#x}",
@@ -537,35 +513,8 @@ fn r02a1_observe_before_smp(tables: &acpi::AcpiTables) {
 }
 
 #[cfg(feature = "r02b-i1-logical-topology")]
-fn r02bi1_freeze_topology(
-    topology: &acpi::madt::PlatformTopology,
-    dmar_desc: Option<acpi::sdt::SdtDescriptor>,
-    mcfg: Option<&acpi::mcfg::McfgTable>,
-) {
+fn r02bi1_freeze_topology(topology: &acpi::madt::PlatformTopology) {
     use crate::arch::x86_64::smp_bootstrap_model as model;
-
-    // R0.7 25.6b: parse the DMAR here (the acpi layer owns unsafe table
-    // memory access) and carry the result into the platform install as a
-    // plain value. A missing or unparseable table is a `None` hint — the
-    // join stays a no-op and every PCI DMA resolution keeps its
-    // DEVICE_UNKNOWN/Blocked polarity.
-    let dmar = dmar_desc.and_then(|desc| match acpi::dmar::parse(desc) {
-        Ok(table) => {
-            crate::serial_println!(
-                "[R02BI1] DMAR parsed drhds={} rmrrs={}; join at platform install",
-                table.drhds.len(),
-                table.rmrrs.len()
-            );
-            Some(table)
-        }
-        Err(error) => {
-            crate::serial_println!(
-                "[R02BI1] DMAR parse rejected error={:?}; iommu join skipped",
-                error
-            );
-            None
-        }
-    });
 
     let mut input = model::NormalizedMadtTopology::valid();
     for cpu in &topology.cpus {
@@ -644,156 +593,17 @@ fn r02bi1_freeze_topology(
         }
     }
 
-    // A-32-4 (Phase 32.1): `tables.mcfg` is boot-local — persist the
-    // parsed table for the `SYS_DEVICE_CFG` door's ECAM resolution
-    // before the platform install consumes it.
-    #[cfg(feature = "pci")]
-    if let Some(table) = mcfg {
-        pci::ecam::install_door_mcfg(table);
-    }
     // Phase 2 (PLAN-PHASE2-IMPL S7): freeze the canonical platform manifest
     // from the same MADT topology and install it for the DeviceBroker.
     // Fail-closed: rejection installs no state; sealed Phase 1 behavior is
-    // untouched either way. The hints mirror the exact sources the
-    // SystemManager foreign untypeds (slots 20/21) are carved from, so a
-    // declared record bounds the same authority Ring 3 can already reach.
-    // corr-w25-physdeny-swallow (F-PCFX-REV-1): the deny build itself
-    // is fallible -- an over-bound candidate map rejects the manifest
-    // with the same typed capacity error the registration path uses,
-    // never a silently truncated list.
-    let hints = match boot_resource_hints(dmar, mcfg) {
-        Ok(hints) => hints,
-        Err(error) => {
-            crate::serial_println!("[PHASE2] platform manifest rejected error={:?}", error);
-            return;
-        }
-    };
-    match crate::platform::wiring::install_from_madt(topology, &hints) {
+    // untouched either way.
+    match crate::platform::wiring::install_from_madt(topology) {
         Ok(true) => {
             crate::serial_println!(
                 "[PHASE2] platform manifest frozen ioapics={} mask={:#x} installed=true",
                 topology.io_apics.len(),
                 crate::platform::wiring::installed_mask().unwrap_or(0)
             );
-            // 36.5 (A-36-3): name the MADT interrupt-source overrides
-            // the IRQ-authoring pass consumed — the authored set's
-            // provenance is recorded verbatim (ISOs present or absent;
-            // a `Conforms` flag's resolved value appears on the
-            // `Authored` verdict line itself).
-            crate::serial_println!(
-                "[P36-ISO] overrides={}",
-                topology.interrupt_overrides.len()
-            );
-            for iso in topology.interrupt_overrides.iter() {
-                crate::serial_println!(
-                    "[P36-ISO] override src_irq={} gsi={} polarity={:?} trigger={:?}",
-                    iso.source_irq,
-                    iso.gsi,
-                    iso.polarity,
-                    iso.trigger_mode
-                );
-            }
-            // 27.6 (P27-R7 / DQ-27-5): name every type-1 endpoint
-            // scope's IRQ-authoring verdict — the journal is the
-            // platform module's fail-closed audit trail (probed INTx
-            // gate outcomes; authored, never fabricated).
-            for (bdf, verdict) in crate::platform::wiring::ENDPOINT_IRQ_VERDICTS
-                .lock()
-                .iter()
-                .copied()
-            {
-                crate::serial_println!(
-                    "[P27-IRQ] author bdf seg={} bus={:#04x} dev={:#04x} fn={} verdict={:?}",
-                    bdf.segment(),
-                    bdf.bus(),
-                    bdf.device(),
-                    bdf.function(),
-                    verdict
-                );
-            }
-            // 32.2 (P32-R3 / DQ-32-6): name every type-1 endpoint
-            // scope's per-BAR MMIO-window verdict — sibling of the
-            // IRQ journal above (read-only ECAM BAR probes; authored,
-            // never fabricated).
-            for (bdf, verdict) in crate::platform::wiring::ENDPOINT_MMIO_VERDICTS
-                .lock()
-                .iter()
-                .copied()
-            {
-                crate::serial_println!(
-                    "[P32-MMIO] author bdf seg={} bus={:#04x} dev={:#04x} fn={} verdict={:?}",
-                    bdf.segment(),
-                    bdf.bus(),
-                    bdf.device(),
-                    bdf.function(),
-                    verdict
-                );
-            }
-            // 33.1 (P33-R2 / DQ-33-1(a)): name every type-1 endpoint
-            // scope's §6.5 chain-evidence verdict — sibling of the
-            // IRQ/MMIO journals above (the read-only capchain walk's
-            // authoring outcome per endpoint).
-            for (bdf, verdict) in crate::platform::wiring::ENDPOINT_SEC65_VERDICTS
-                .lock()
-                .iter()
-                .copied()
-            {
-                crate::serial_println!(
-                    "[P33-CHAIN] author bdf seg={} bus={:#04x} dev={:#04x} fn={} verdict={:?}",
-                    bdf.segment(),
-                    bdf.bus(),
-                    bdf.device(),
-                    bdf.function(),
-                    verdict
-                );
-            }
-            // plat-wire (F-PLAT-1-2): name every type-1 endpoint
-            // scope's MSI-evidence verdict — sibling of the chain
-            // journal above (cap-header probes; real declarations,
-            // never fabricated).
-            for (bdf, verdict) in crate::platform::wiring::ENDPOINT_MSI_VERDICTS
-                .lock()
-                .iter()
-                .copied()
-            {
-                crate::serial_println!(
-                    "[P-WIRE-MSI] author bdf seg={} bus={:#04x} dev={:#04x} fn={} verdict={:?}",
-                    bdf.segment(),
-                    bdf.bus(),
-                    bdf.device(),
-                    bdf.function(),
-                    verdict
-                );
-            }
-            // plat-wire-2: the coverage summary — probes collected
-            // (DMAR-scope first, wholesale tail after dedupe) vs the
-            // journal's graduated/degraded split. Graduated = a real
-            // declaration or an identical real one (`Authored`/
-            // `PartialCapacity`/`AlreadyReal`); degraded = the marker
-            // keeps standing verbatim (`Unprobed`/`CapabilityAbsent`/
-            // `MalformedList`/`RecordAbsent`/`Conflict`).
-            {
-                let msi_verdicts = crate::platform::wiring::ENDPOINT_MSI_VERDICTS.lock();
-                let graduated = msi_verdicts
-                    .iter()
-                    .filter(|(_, verdict)| {
-                        matches!(
-                            verdict,
-                            crate::platform::iommu_wiring::EndpointMsiVerdict::Authored { .. }
-                                | crate::platform::iommu_wiring::EndpointMsiVerdict::PartialCapacity {
-                                    ..
-                                }
-                                | crate::platform::iommu_wiring::EndpointMsiVerdict::AlreadyReal { .. }
-                        )
-                    })
-                    .count();
-                crate::serial_println!(
-                    "[P-WIRE-MSI] probes={} graduated={} degraded={}",
-                    hints.endpoint_msi.len(),
-                    graduated,
-                    msi_verdicts.len() - graduated
-                );
-            }
             // S8: broker ownership BEFORE user-space (PC-7 5.1-5.4; init-order
             // proof in kernel/logs/phase2/s8/OWNERSHIP-AUDIT.md).
             match crate::platform::wiring::broker_init() {
@@ -809,741 +619,6 @@ fn r02bi1_freeze_topology(
         Ok(false) => crate::serial_println!("[PHASE2] platform manifest already installed"),
         Err(e) => crate::serial_println!("[PHASE2] platform manifest rejected error={:?}", e),
     }
-}
-
-/// Compute the boot-derived declared-resource hints for
-/// `install_from_madt` (R0.8 Phase 24.1): the framebuffer extent (the
-/// pow2-rounded shape the slot-21 untyped takes, when a framebuffer is
-/// present) and the reserved/MMIO page base (the slot-20 source — first
-/// non-Usable memory-map region, fallback `0xFEC00000`).
-/// R0.7 25.6b: `dmar` is the table parsed at the observe-before-SMP
-/// hook (or `None` when absent/unparseable).
-/// 27.6 (P27-R7 / DQ-27-5): probe every type-1 DMAR endpoint scope's
-/// INTx dword (`0x3D` pin / `0x3C` line) through the ECAM window so the
-/// join authors `LegacyIsaLine` from probed bytes only. Join-time reads
-/// are legal here — this collector runs inside `run_phase11a_probe`
-/// after `acpi::probe` (the MCFG is parsed, the VMM and direct map are
-/// live) and immediately before `pci::probe`, which exercises the
-/// identical `map_ecam_page` → volatile-read machinery; no post-probe
-/// amendment point is needed. A scope without a covering MCFG entry,
-/// an invalid BDF, or a failed ECAM read contributes no probe — the
-/// join verdicts that endpoint `Unprobed` and authors nothing for it.
-#[cfg(all(feature = "r02b-i1-logical-topology", feature = "pci"))]
-fn collect_endpoint_irq_probes(
-    dmar: Option<&acpi::dmar::DmarTable>,
-    mcfg: Option<&acpi::mcfg::McfgTable>,
-) -> heapless::Vec<
-    crate::platform::iommu_wiring::EndpointIrqProbe,
-    { crate::platform::iommu_wiring::MAX_IRQ_PROBES },
-> {
-    use crate::platform::iommu_wiring::{EndpointIrqProbe, MAX_IRQ_PROBES};
-
-    let mut probes: heapless::Vec<EndpointIrqProbe, MAX_IRQ_PROBES> = heapless::Vec::new();
-    let (Some(dmar), Some(mcfg)) = (dmar, mcfg) else {
-        return probes;
-    };
-    for drhd in dmar.drhds.iter() {
-        for scope in drhd.scopes.iter() {
-            if scope.scope_type != acpi::dmar::DMAR_SCOPE_TYPE_ENDPOINT {
-                continue;
-            }
-            let Some(entry) = mcfg.entries.iter().find(|entry| {
-                entry.segment_group == drhd.segment
-                    && scope.bus >= entry.start_bus
-                    && scope.bus <= entry.end_bus
-            }) else {
-                continue;
-            };
-            let Ok(bdf) = crate::platform::interrupt::PciBdf::new(
-                drhd.segment,
-                scope.bus,
-                scope.device,
-                scope.function,
-            ) else {
-                continue;
-            };
-            let pci_bdf = pci::device::Bdf {
-                segment: drhd.segment,
-                bus: scope.bus,
-                device: scope.device,
-                function: scope.function,
-            };
-            if let Ok((pin, line)) = pci::ecam::read_intx_route(entry, pci_bdf) {
-                crate::serial_println!(
-                    "[P27-IRQ] probe {} pin={} line={}",
-                    pci_bdf,
-                    pin,
-                    line
-                );
-                let _ = probes.push(EndpointIrqProbe { bdf, pin, line });
-            }
-        }
-    }
-    probes
-}
-
-/// PCI COMMAND+STATUS dword offset (0x04): COMMAND is the low u16 —
-/// the BAR probe masks MSE (bit 1) + BME (bit 2) for the arm window
-/// (n-33-3).
-const COMMAND_DWORD_OFFSET: u16 = 0x04;
-const COMMAND_MSE_BME: u32 = 0x6;
-
-/// PCI HEADER_TYPE dword offset (0x0C): the header-layout byte is the
-/// third of the dword. w25-fix-pci-config (F-PCI-2): the BAR-probe arm
-/// loop is gated on this byte — only type-0 (6 slots) and type-1 (2
-/// slots) headers carry BAR fields at 0x10 onward.
-const HEADER_TYPE_DWORD_OFFSET: u16 = 0x0C;
-
-/// Type-1 (bridge) header expansion-ROM BAR offset — the ROM field
-/// sits at 0x38 on a type-1 header (type-0 keeps the shared
-/// [`crate::platform::iommu_wiring::PCI_ROM_BAR_OFFSET`] 0x30; at 0x30
-/// a type-1 header carries I/O-forwarding bytes, not a BAR).
-const TYPE1_ROM_BAR_OFFSET: u16 = 0x38;
-
-/// A-38-1 (DQ-38-4): the ROM BAR's arm value — all-ones EXCEPT the
-/// decode-enable bit (bit 0), held clear: the probe learns the
-/// window's extent without ever enabling a live ROM decode window.
-const ROM_BAR_ARM_VALUE: u32 = 0xFFFF_FFFE;
-
-/// 32.2 (P32-R3 / DQ-32-6), extended by 33.3 (DQ-33-3): BAR-dword
-/// probe sibling of [`collect_endpoint_irq_probes`] — the same type-1
-/// DMAR endpoint scope walk, reading the six BAR dwords `0x10..0x24`
-/// through the ECAM window. 33.3 adds the size probe: each dword is
-/// written `0xFFFFFFFF`, read back (the mask), then restored — the
-/// only truthful way to learn a BAR's real extent.
-///
-/// 33.6 (n-33-3): the pre-decode assumption is no longer relied on —
-/// firmware CAN leave BARs decoded here (SeaBIOS programs BARs and
-/// sets COMMAND.MSE on boot), so the probe masks COMMAND's MSE+BME
-/// bits for the arm window and restores the full original dword
-/// afterward. Order: read command → mask MSE|BME → arm all-ones →
-/// read masks → restore BAR originals → restore command. A failed
-/// command read or mask write skips the arm entirely (masks stay 0 →
-/// `BarUnsized`) — the probe never writes a live-decoding BAR.
-/// Same legality envelope: inside `run_phase11a_probe` after
-/// `acpi::probe`, before `pci::probe`. A scope without a covering
-/// MCFG entry, an invalid BDF, or a failed ECAM read contributes no
-/// probe — the join verdicts that endpoint `Unprobed` and authors no
-/// windows for it; a BAR whose size-probe write or mask read fails
-/// carries a zero mask and verdicts `BarUnsized`.
-#[cfg(all(feature = "r02b-i1-logical-topology", feature = "pci"))]
-fn collect_endpoint_bar_probes(
-    dmar: Option<&acpi::dmar::DmarTable>,
-    mcfg: Option<&acpi::mcfg::McfgTable>,
-) -> heapless::Vec<
-    crate::platform::iommu_wiring::EndpointBarProbe,
-    { crate::platform::iommu_wiring::MAX_BAR_PROBES },
-> {
-    use crate::platform::iommu_wiring::{EndpointBarProbe, MAX_BAR_PROBES};
-
-    let mut probes: heapless::Vec<EndpointBarProbe, MAX_BAR_PROBES> = heapless::Vec::new();
-    let (Some(dmar), Some(mcfg)) = (dmar, mcfg) else {
-        return probes;
-    };
-    for drhd in dmar.drhds.iter() {
-        for scope in drhd.scopes.iter() {
-            if scope.scope_type != acpi::dmar::DMAR_SCOPE_TYPE_ENDPOINT {
-                continue;
-            }
-            let Some(entry) = mcfg.entries.iter().find(|entry| {
-                entry.segment_group == drhd.segment
-                    && scope.bus >= entry.start_bus
-                    && scope.bus <= entry.end_bus
-            }) else {
-                continue;
-            };
-            let Ok(bdf) = crate::platform::interrupt::PciBdf::new(
-                drhd.segment,
-                scope.bus,
-                scope.device,
-                scope.function,
-            ) else {
-                continue;
-            };
-            let pci_bdf = pci::device::Bdf {
-                segment: drhd.segment,
-                bus: scope.bus,
-                device: scope.device,
-                function: scope.function,
-            };
-            if let Ok(mut bars) = pci::ecam::read_bar_dwords(entry, pci_bdf) {
-                // 33.3: arm every BAR dword (write all-ones), read the
-                // size masks back, then restore the originals. A
-                // refused write/read leaves `masks[i] = 0` —
-                // `BarUnsized`, never a guessed extent.
-                //
-                // 33.6 (n-33-3): mask COMMAND.MSE|BME for the arm
-                // window and restore the original command word after
-                // the BAR restores — a firmware-decoded BAR must never see
-                // the armed all-ones inside its live extent.
-                //
-                // w25-fix-pci-config (F-PCI-2): the arm loop is gated
-                // on the function's `header_type` — the same rule
-                // `ecam::read_bars`/`bar_count` applies at enumeration.
-                // On a type-1 header, config dwords at 0x18/0x1C/0x20/
-                // 0x24 are bus-number and forwarding registers, not
-                // BARs: arming them would clobber live downstream
-                // routing, and their read-backs decode as phantom
-                // `MmioWindow`s. Type-0 arms six slots, type-1 two,
-                // any other header none; out-of-range `bars[]` dwords
-                // are zeroed so the join reads them `BarAbsent`
-                // verbatim. The ROM BAR's own offset is header-shaped:
-                // 0x30 on type-0, 0x38 on type-1 (at 0x30 a type-1
-                // header carries I/O-limit bytes — never a BAR).
-                //
-                // w25-fix-pci-config (F-PCI-4): the COMMAND dword
-                // covers STATUS in its high half — writing back the
-                // captured status bits clears RW1C parity/abort
-                // evidence. Both probe writes zero the status half
-                // (`(command & 0xFFFF) ...`), the same high16=0
-                // convention `door_cfg_write_command` carries.
-                //
-                // w25-fix-pci-config (F-PCI-1): the restore sequence is
-                // journaled, not swallowed — a refused restore write
-                // leaves the device divergent (a BAR may sit latched
-                // at all-ones while COMMAND re-enables MSE+BME), so
-                // `restored` folds every restore write's verdict; on
-                // any refusal the masks zero out — recorded as
-                // untrusted — so the join verdicts every slot
-                // `BarUnsized` rather than decode a window the device
-                // may still be arming. The serial marker names
-                // `restored` so the evidence trail is honest.
-                let header_type = pci::ecam::read_config_dword(
-                    entry,
-                    pci_bdf,
-                    HEADER_TYPE_DWORD_OFFSET,
-                )
-                .map(|dword| ((dword >> 16) & 0x7f) as u8);
-                let bar_slots = match header_type {
-                    Ok(0x00) => 6usize,
-                    Ok(0x01) => 2,
-                    _ => 0,
-                };
-                for index in bar_slots..6 {
-                    bars[index] = 0;
-                }
-                let rom_offset = match header_type {
-                    Ok(0x00) => Some(crate::platform::iommu_wiring::PCI_ROM_BAR_OFFSET),
-                    Ok(0x01) => Some(TYPE1_ROM_BAR_OFFSET),
-                    _ => None,
-                };
-                let rom_bar = rom_offset
-                    .and_then(|offset| {
-                        pci::ecam::read_config_dword(entry, pci_bdf, offset).ok()
-                    })
-                    .unwrap_or(0);
-                let mut masks = [0u32; 6];
-                let mut rom_mask = 0u32;
-                let mut restored = true;
-                if bar_slots > 0 || rom_offset.is_some() {
-                    if let Ok(command) =
-                        pci::ecam::read_config_dword(entry, pci_bdf, COMMAND_DWORD_OFFSET)
-                    {
-                        if pci::ecam::write_config_u32(
-                            entry,
-                            pci_bdf,
-                            COMMAND_DWORD_OFFSET,
-                            (command & 0xFFFF) & !COMMAND_MSE_BME,
-                        )
-                        .is_ok()
-                        {
-                            // The arm verdict is per-slot: a refused arm
-                            // write must leave `masks[i] = 0` (`BarUnsized`),
-                            // so an OR-folded `armed` cannot stand — it would
-                            // re-read a failed slot's UN-ARMED original dword
-                            // and decode it as a size mask (a fabricated
-                            // extent). Each slot reads back only when its own
-                            // arm succeeded (F-PCI-1-4).
-                            let mut armed = [false; 6];
-                            for index in 0..bar_slots {
-                                let offset = 0x10 + index as u16 * 4;
-                                armed[index] = pci::ecam::write_config_u32(
-                                    entry,
-                                    pci_bdf,
-                                    offset,
-                                    0xFFFF_FFFF,
-                                )
-                                .is_ok();
-                            }
-                            let rom_armed = rom_offset
-                                .map(|offset| {
-                                    pci::ecam::write_config_u32(
-                                        entry,
-                                        pci_bdf,
-                                        offset,
-                                        ROM_BAR_ARM_VALUE,
-                                    )
-                                    .is_ok()
-                                })
-                                .unwrap_or(false);
-                            for index in 0..bar_slots {
-                                if armed[index] {
-                                    let offset = 0x10 + index as u16 * 4;
-                                    if let Ok(mask) =
-                                        pci::ecam::read_config_dword(entry, pci_bdf, offset)
-                                    {
-                                        masks[index] = mask;
-                                    }
-                                }
-                            }
-                            if let (true, Some(offset)) = (rom_armed, rom_offset) {
-                                if let Ok(mask) =
-                                    pci::ecam::read_config_dword(entry, pci_bdf, offset)
-                                {
-                                    rom_mask = mask;
-                                }
-                            }
-                            if let Some(offset) = rom_offset {
-                                restored &= pci::ecam::write_config_u32(
-                                    entry,
-                                    pci_bdf,
-                                    offset,
-                                    rom_bar,
-                                )
-                                .is_ok();
-                            }
-                            for index in 0..bar_slots {
-                                let offset = 0x10 + index as u16 * 4;
-                                restored &= pci::ecam::write_config_u32(
-                                    entry,
-                                    pci_bdf,
-                                    offset,
-                                    bars[index],
-                                )
-                                .is_ok();
-                            }
-                            restored &= pci::ecam::write_config_u32(
-                                entry,
-                                pci_bdf,
-                                COMMAND_DWORD_OFFSET,
-                                command & 0xFFFF,
-                            )
-                            .is_ok();
-                            if !restored {
-                                masks = [0; 6];
-                                rom_mask = 0;
-                            }
-                        }
-                    }
-                }
-                crate::serial_println!(
-                    "[P32-MMIO] probe {} bars=0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} rom=0x{:08x} masks=0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} rom_mask=0x{:08x} restored={}",
-                    pci_bdf,
-                    bars[0],
-                    bars[1],
-                    bars[2],
-                    bars[3],
-                    bars[4],
-                    bars[5],
-                    rom_bar,
-                    masks[0],
-                    masks[1],
-                    masks[2],
-                    masks[3],
-                    masks[4],
-                    masks[5],
-                    rom_mask,
-                    restored
-                );
-                let _ = probes.push(EndpointBarProbe {
-                    bdf,
-                    bars,
-                    masks,
-                    rom_bar,
-                    rom_mask,
-                });
-            }
-        }
-    }
-    probes
-}
-
-/// `pci`-less twin: no ECAM exists in the build, so the join keeps its
-/// probe-free `Unprobed` verdicts and authors nothing.
-#[cfg(all(feature = "r02b-i1-logical-topology", not(feature = "pci")))]
-fn collect_endpoint_bar_probes(
-    _dmar: Option<&acpi::dmar::DmarTable>,
-    _mcfg: Option<&acpi::mcfg::McfgTable>,
-) -> heapless::Vec<
-    crate::platform::iommu_wiring::EndpointBarProbe,
-    { crate::platform::iommu_wiring::MAX_BAR_PROBES },
-> {
-    heapless::Vec::new()
-}
-
-/// 33.1 (P33-R2 / P33-R3 / DQ-33-1(a)): §6.5 chain-probe sibling of
-/// [`collect_endpoint_irq_probes`]/[`collect_endpoint_bar_probes`] —
-/// the same type-1 DMAR endpoint scope walk, but each endpoint's
-/// upstream chain must be derived from an enumerated topology and this
-/// collector runs inside `run_phase11a_probe` BEFORE `pci::probe` —
-/// the only enumeration this phase — so it builds its own read-only
-/// `PciTopology` (a second `enumerate_into`; pure reads, no writes)
-/// and lets [`pci::capchain::probe_endpoint`] walk the real capability
-/// sets through the ECAM window. A scope without a covering MCFG
-/// entry, an absent function, or an unreadable chain contributes no
-/// probe — the join verdicts that endpoint `Unprobed` and authors
-/// nothing for it.
-#[cfg(all(feature = "r02b-i1-logical-topology", feature = "pci"))]
-fn collect_endpoint_chain_probes(
-    dmar: Option<&acpi::dmar::DmarTable>,
-    mcfg: Option<&acpi::mcfg::McfgTable>,
-) -> heapless::Vec<
-    crate::platform::iommu_wiring::EndpointChainProbe,
-    { crate::platform::iommu_wiring::MAX_CHAIN_PROBES },
-> {
-    use crate::platform::iommu_wiring::{EndpointChainProbe, MAX_CHAIN_PROBES};
-
-    let mut probes: heapless::Vec<EndpointChainProbe, MAX_CHAIN_PROBES> = heapless::Vec::new();
-    let (Some(dmar), Some(mcfg)) = (dmar, mcfg) else {
-        return probes;
-    };
-    let mut topology = pci::topology::PciTopology::new();
-    // R-MM-RRC-1-3 (a-mm-rrc-corr): the error variant is named in the
-    // journal — a transient ECAM refusal is distinguishable from an
-    // absent topology, and the probes stay Unprobed, never absent.
-    if let Err(e) = pci::ecam::enumerate_into(mcfg, &mut topology) {
-        crate::serial_println!("[P33-CHAIN] topology enumeration failed ({e:?}); chain probes empty");
-        return probes;
-    }
-    for drhd in dmar.drhds.iter() {
-        for scope in drhd.scopes.iter() {
-            if scope.scope_type != acpi::dmar::DMAR_SCOPE_TYPE_ENDPOINT {
-                continue;
-            }
-            let Ok(bdf) = crate::platform::interrupt::PciBdf::new(
-                drhd.segment,
-                scope.bus,
-                scope.device,
-                scope.function,
-            ) else {
-                continue;
-            };
-            let pci_bdf = pci::device::Bdf {
-                segment: drhd.segment,
-                bus: scope.bus,
-                device: scope.device,
-                function: scope.function,
-            };
-            if let Some(evidence) = pci::capchain::probe_endpoint(&topology, mcfg, pci_bdf) {
-                crate::serial_println!("[P33-CHAIN] probe {} verdict={:?}", pci_bdf, evidence.verdict);
-                let _ = probes.push(EndpointChainProbe { bdf, evidence });
-            }
-        }
-    }
-    probes
-}
-
-/// plat-wire (F-PLAT-1-2): collect each evaluated endpoint's MSI
-/// capability evidence from the ECAM enumeration — the standard-
-/// list cap-header offsets `read_device` populated on the endpoint's
-/// `PciDevice::capability_evidence`. A scope with no covering MCFG
-/// entry, an invalid BDF, or a function absent from the enumeration
-/// contributes no probe — the join verdicts that endpoint `Unprobed`
-/// and its record keeps the synthetic marker (honest degrade).
-///
-/// plat-wire-2 (the plat-wire-1 boundary's wholesale leg): the probe
-/// list is no longer DMAR-scope-only. DMAR-scope probes still lead in
-/// scope order (the join consumes them in that order — provenance),
-/// then EVERY device in `topology.devices` appends — same
-/// `PciBdf::new` validity gate verbatim (an invalid BDF contributes
-/// no probe: honest skip, journal-logged), deduplicated by BDF (a
-/// device that is both DMAR-scope and topology-enumerated appears
-/// once). `MAX_MSI_PROBES` bounds the merged list: a topology that
-/// outgrows the budget refuses bounded — the `P-WIRE-MSI probe budget
-/// exhausted n=` journal line names the unexamined tail and the
-/// collected prefix
-/// stands (partial coverage is honest: every covered device is
-/// correctly evaluated, uncovered ones keep the marker). The
-/// degraded class is named verbatim in the journal and the lane
-/// report (docs/corr/PLAT-WIRE-2.md).
-#[cfg(all(feature = "r02b-i1-logical-topology", feature = "pci"))]
-fn collect_endpoint_msi_probes(
-    dmar: Option<&acpi::dmar::DmarTable>,
-    mcfg: Option<&acpi::mcfg::McfgTable>,
-) -> heapless::Vec<
-    crate::platform::iommu_wiring::EndpointMsiProbe,
-    { crate::platform::iommu_wiring::MAX_MSI_PROBES },
-> {
-    use crate::platform::iommu_wiring::{EndpointMsiProbe, MAX_MSI_PROBES};
-
-    let mut probes: heapless::Vec<EndpointMsiProbe, MAX_MSI_PROBES> = heapless::Vec::new();
-    let (Some(dmar), Some(mcfg)) = (dmar, mcfg) else {
-        return probes;
-    };
-    let mut topology = pci::topology::PciTopology::new();
-    if let Err(e) = pci::ecam::enumerate_into(mcfg, &mut topology) {
-        crate::serial_println!("[P-WIRE-MSI] topology enumeration failed ({e:?}); msi probes empty");
-        return probes;
-    }
-    for drhd in dmar.drhds.iter() {
-        for scope in drhd.scopes.iter() {
-            if scope.scope_type != acpi::dmar::DMAR_SCOPE_TYPE_ENDPOINT {
-                continue;
-            }
-            let Ok(bdf) = crate::platform::interrupt::PciBdf::new(
-                drhd.segment,
-                scope.bus,
-                scope.device,
-                scope.function,
-            ) else {
-                continue;
-            };
-            let Some(device) = topology.devices.iter().find(|device| {
-                device.bdf.segment == drhd.segment
-                    && device.bdf.bus == scope.bus
-                    && device.bdf.device == scope.device
-                    && device.bdf.function == scope.function
-            }) else {
-                continue;
-            };
-            let ev = device.capability_evidence;
-            crate::serial_println!(
-                "[P-WIRE-MSI] probe {} msi={:?} msix={:?} malformed={} scope=dmar",
-                device.bdf,
-                ev.msi_offset,
-                ev.msix_offset,
-                ev.list_malformed
-            );
-            let _ = probes.push(EndpointMsiProbe {
-                bdf,
-                msi_offset: ev.msi_offset,
-                msix_offset: ev.msix_offset,
-                list_malformed: ev.list_malformed,
-            });
-        }
-    }
-    // plat-wire-2: the wholesale leg — every enumerated device
-    // contributes an `EndpointMsiProbe`, not just DMAR-scope
-    // endpoints. DMAR-scope probes collected above keep first
-    // position (provenance); a device already probed by the DMAR leg
-    // is skipped (dedupe by BDF). The same `PciBdf::new` gate applies
-    // verbatim — an invalid BDF contributes no probe (honest skip,
-    // journal-logged). A full probe list refuses bounded: the
-    // collected prefix stands and the journal names the unexamined
-    // tail.
-    for (index, device) in topology.devices.iter().enumerate() {
-        let Ok(bdf) = crate::platform::interrupt::PciBdf::new(
-            device.bdf.segment,
-            device.bdf.bus,
-            device.bdf.device,
-            device.bdf.function,
-        ) else {
-            crate::serial_println!(
-                "[P-WIRE-MSI] skip seg={} bus={:#04x} dev={:#04x} fn={} invalid-bdf",
-                device.bdf.segment,
-                device.bdf.bus,
-                device.bdf.device,
-                device.bdf.function
-            );
-            continue;
-        };
-        if probes.iter().any(|probe| probe.bdf == bdf) {
-            continue;
-        }
-        let ev = device.capability_evidence;
-        if probes
-            .push(EndpointMsiProbe {
-                bdf,
-                msi_offset: ev.msi_offset,
-                msix_offset: ev.msix_offset,
-                list_malformed: ev.list_malformed,
-            })
-            .is_err()
-        {
-            crate::serial_println!(
-                "[P-WIRE-MSI] probe budget exhausted n={}",
-                topology.devices.len() - index
-            );
-            break;
-        }
-        crate::serial_println!(
-            "[P-WIRE-MSI] probe {} msi={:?} msix={:?} malformed={} scope=wholesale",
-            device.bdf,
-            ev.msi_offset,
-            ev.msix_offset,
-            ev.list_malformed
-        );
-    }
-    probes
-}
-
-/// `pci`-less twin: no ECAM exists in the build, so the join keeps its
-/// probe-free `Unprobed` verdicts and every record keeps the synthetic
-/// marker — the door then refuses every MSI bind typed (plat-wire).
-#[cfg(all(feature = "r02b-i1-logical-topology", not(feature = "pci")))]
-fn collect_endpoint_msi_probes(
-    _dmar: Option<&acpi::dmar::DmarTable>,
-    _mcfg: Option<&acpi::mcfg::McfgTable>,
-) -> heapless::Vec<
-    crate::platform::iommu_wiring::EndpointMsiProbe,
-    { crate::platform::iommu_wiring::MAX_MSI_PROBES },
-> {
-    heapless::Vec::new()
-}
-
-/// `pci`-less twin: no ECAM exists in the build, so the join keeps its
-/// probe-free `Unprobed` verdicts and authors nothing.
-#[cfg(all(feature = "r02b-i1-logical-topology", not(feature = "pci")))]
-fn collect_endpoint_chain_probes(
-    _dmar: Option<&acpi::dmar::DmarTable>,
-    _mcfg: Option<&acpi::mcfg::McfgTable>,
-) -> heapless::Vec<
-    crate::platform::iommu_wiring::EndpointChainProbe,
-    { crate::platform::iommu_wiring::MAX_CHAIN_PROBES },
-> {
-    heapless::Vec::new()
-}
-
-/// `pci`-less twin: no ECAM exists in the build, so the join keeps its
-/// probe-free `Unprobed` verdicts and authors nothing.
-#[cfg(all(feature = "r02b-i1-logical-topology", not(feature = "pci")))]
-fn collect_endpoint_irq_probes(
-    _dmar: Option<&acpi::dmar::DmarTable>,
-    _mcfg: Option<&acpi::mcfg::McfgTable>,
-) -> heapless::Vec<
-    crate::platform::iommu_wiring::EndpointIrqProbe,
-    { crate::platform::iommu_wiring::MAX_IRQ_PROBES },
-> {
-    heapless::Vec::new()
-}
-
-#[cfg(feature = "r02b-i1-logical-topology")]
-fn boot_resource_hints(
-    dmar: Option<acpi::dmar::DmarTable>,
-    mcfg: Option<&acpi::mcfg::McfgTable>,
-) -> core::result::Result<
-    crate::platform::wiring::BootResourceHints,
-    crate::platform::error::PlatformError,
-> {
-    let endpoint_irq = collect_endpoint_irq_probes(dmar.as_ref(), mcfg);
-    let endpoint_bars = collect_endpoint_bar_probes(dmar.as_ref(), mcfg);
-    let endpoint_chains = collect_endpoint_chain_probes(dmar.as_ref(), mcfg);
-    let endpoint_msi = collect_endpoint_msi_probes(dmar.as_ref(), mcfg);
-    // SAFETY: the static is written once during init before concurrent readers run.
-    let boot_info = unsafe { crate::BOOT_INFO };
-    // Slot-21 shape: pow2-rounded framebuffer extent (cap/space.rs uses
-    // `size.next_power_of_two()` for the untyped's size_bits). m-3
-    // (26.9): `MmioWindow::new` rejects a base/len that isn't
-    // page-aligned — firmware GOP bases are not guaranteed 4 KiB — so
-    // the declared window is the aligned span COVERING the framebuffer
-    // (base aligned down, end aligned up), still pow2-rounded to match
-    // the untyped's shape. The alignment reject itself is unchanged.
-    let framebuffer = boot_info.and_then(|info| {
-        info.framebuffer.and_then(|fb| {
-            let base = fb.address & !(mm::address::PAGE_SIZE - 1);
-            let end = fb
-                .address
-                .checked_add(fb.size)?
-                .checked_add(mm::address::PAGE_SIZE - 1)?
-                & !(mm::address::PAGE_SIZE - 1);
-            Some((base, (end - base).next_power_of_two()))
-        })
-    });
-    // Slot-20 shape: first non-Usable memory-map region base, fallback
-    // 0xFEC00000 (same as cap/space.rs).
-    let reserved_page = boot_info
-        .and_then(|info| {
-            info.memory_map
-                .regions()
-                .iter()
-                .find(|region| region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable)
-                .map(|region| region.start)
-        })
-        .unwrap_or(0xFEC0_0000);
-    // w25-fix-pci-config (F-PCI-3): the physical deny list the join
-    // registers before authoring BAR windows — every span a device
-    // aperture must never cover: the memory map's RAM/kernel/
-    // firmware-kind regions (all kinds except `Mmio` and `Reserved` —
-    // device apertures legitimately live inside `Mmio`/`Reserved`
-    // spans like the LAPIC window), the kernel image + stack, both
-    // ramdisks, the bootloader's explicit reserved ranges, and every
-    // MCFG ECAM window itself (config space is not a device BAR).
-    let mut phys_deny: heapless::Vec<
-        crate::platform::device_tree::PhysDenyWindow,
-        { crate::platform::device_tree::MAX_PHYS_DENY_WINDOWS },
-    > = heapless::Vec::new();
-    {
-        use veridian_shared::boot_info::MemoryRegionKind as K;
-        // corr-w25-physdeny-swallow (F-PCFX-REV-1): every push
-        // propagates -- a candidate map over MAX_PHYS_DENY_WINDOWS
-        // overflows typed (`DeviceCapacityExceeded`, the same error
-        // class `register_phys_deny` fails the install with) so the
-        // install fails closed instead of silently under-denying. The
-        // heapless Vec caps at that same bound, so a swallowed push
-        // would drop the tail before the install's own bound could
-        // fire.
-        let mut push_deny = |start: u64, end: u64| {
-            phys_deny
-                .push(crate::platform::device_tree::PhysDenyWindow { start, end })
-                .map_err(|_| crate::platform::error::PlatformError::DeviceCapacityExceeded)
-        };
-        if let Some(info) = boot_info {
-            for region in info.memory_map.regions() {
-                match region.kind {
-                    K::Usable | K::AcpiReclaimable | K::AcpiNvs
-                    | K::BootloaderReclaimable | K::KernelAndModules | K::Framebuffer => {
-                        if let Some(end) = region.start.checked_add(region.size) {
-                            if end > region.start {
-                                push_deny(region.start, end)?;
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            let spans = [
-                (info.kernel_phys_start, info.kernel_size),
-                (
-                    info.kernel_stack_top.saturating_sub(info.kernel_stack_size),
-                    info.kernel_stack_size,
-                ),
-            ];
-            for (base, size) in spans {
-                if let Some(end) = base.checked_add(size) {
-                    if end > base {
-                        push_deny(base, end)?;
-                    }
-                }
-            }
-            for pair in [
-                (info.initrd_start, info.initrd_size),
-                (info.initramfs_start, info.initramfs_size),
-            ] {
-                if let (Some(start), Some(size)) = pair {
-                    if let Some(end) = start.checked_add(size) {
-                        if end > start {
-                            push_deny(start, end)?;
-                        }
-                    }
-                }
-            }
-            for (start, end) in info.reserved_ranges.iter().copied() {
-                if end > start {
-                    push_deny(start, end)?;
-                }
-            }
-        }
-        if let Some(mcfg) = mcfg {
-            for ecam in mcfg.entries.iter() {
-                let span = u64::from(ecam.end_bus) - u64::from(ecam.start_bus) + 1;
-                if let Some(end) = ecam.base_address.checked_add(span << 20) {
-                    if end > ecam.base_address {
-                        push_deny(ecam.base_address, end)?;
-                    }
-                }
-            }
-        }
-    }
-    Ok(crate::platform::wiring::BootResourceHints {
-        framebuffer,
-        reserved_page,
-        dmar,
-        endpoint_irq,
-        endpoint_bars,
-        endpoint_chains,
-        endpoint_msi,
-        phys_deny,
-    })
 }
 
 #[cfg(feature = "r02a1-topology-reconcile")]
@@ -1669,14 +744,11 @@ fn r02a1_parse_topology(tables: &acpi::AcpiTables) -> Option<acpi::madt::Platfor
 fn run_phase11a_probe(_boot_info: &'static BootInfo) {}
 
 /// Kernel entry point.
-// SAFETY: `no_mangle` -- the symbol name is the asm/firmware entry contract.
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".text.entry")]
 pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
     // ── Phase 0: Zero BSS segment ──────────────────────────────────────
-    // SAFETY: `bss_start` names the window/frame mapped or bounded above.
     unsafe {
-        // SAFETY: linker/asm-provided symbols; referenced by address only.
         unsafe extern "C" {
             static mut __bss_start: u8;
             static mut __bss_end: u8;
@@ -1687,7 +759,6 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
         core::ptr::write_bytes(bss_start, 0, size);
     }
 
-    // SAFETY: `phys`+`DIRECT_MAP_OFFSET` names a PMM-owned frame/table page; checked above.
     unsafe {
         let virt_addr =
             boot_info as *const BootInfo as usize + mm::address::DIRECT_MAP_OFFSET as usize;
@@ -1723,7 +794,6 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
             fb_info.stride,
             fb_info.bytes_per_pixel
         );
-        // SAFETY: callee contract -- `fb_info` names the firmware framebuffer window.
         unsafe {
             let console = framebuffer::FramebufferConsole::new(fb_info);
             *framebuffer::CONSOLE.lock() = Some(console);
@@ -1753,7 +823,6 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
 
     // ── Phase 6: Verify interrupt handling with int3 ───────────────────
     kprintln!("[KERN] Testing breakpoint exception (int3)...");
-    // SAFETY: `int3` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("int3", options(nomem, nostack));
     }
@@ -1765,7 +834,6 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
 
     // Switch the kernel stack to use the direct map instead of the identity map.
     // This is required because user PML4s do not have the identity map (lower 4 GiB).
-    // SAFETY: `add rsp, {0}` -- privileged op; operands/options declare the effects.
     unsafe {
         let offset = mm::address::DIRECT_MAP_OFFSET;
         core::arch::asm!(
@@ -1776,7 +844,11 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
         );
     }
 
-    #[cfg(feature = "hypervisor")]
+    #[cfg(all(
+        feature = "hypervisor",
+        not(feature = "hypervisor-smoke"),
+        not(feature = "hypervisor-linux-smoke")
+    ))]
     {
         match arch::x86_64::hypervisor::probe_auto() {
             Ok(caps) => {
@@ -1785,6 +857,55 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
             Err(err) => {
                 kprintln!("[HYP] probe failed: {:?}", err);
                 panic!("[HYP] Explicit hypervisor probe failed");
+            }
+        }
+    }
+
+    #[cfg(feature = "hypervisor-smoke")]
+    {
+        match arch::x86_64::hypervisor::launch_smoke_guest() {
+            Ok(()) => {
+                kprintln!("[HYP] smoke guest completed");
+            }
+            Err(err) => {
+                kprintln!("[HYP] smoke guest failed: {:?}", err);
+                panic!("[HYP] Explicit hypervisor smoke failed");
+            }
+        }
+    }
+
+    #[cfg(feature = "hypervisor-linux-smoke")]
+    {
+        match arch::x86_64::hypervisor::launch_linux_guest_smoke() {
+            Ok(report) => {
+                kprintln!(
+                    "[HYP-LINUX] smoke complete: result={:?} payload={} attempted={} entry_failed={} uart={} linux_version={} init={} panic={} exits={} cpuid={} io={} msr={} ept={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} first_port={:#x} first_msr={:#x} first_exit={:#x}",
+                    report.result,
+                    report.payload_present,
+                    report.vm_entry_attempted,
+                    report.vm_entry_failed,
+                    report.uart_output_seen,
+                    report.linux_version_seen,
+                    report.init_reached,
+                    report.guest_panic_seen,
+                    report.exit_count,
+                    report.cpuid_exits,
+                    report.io_exits,
+                    report.msr_exits,
+                    report.ept_violations,
+                    report.hlt_exits,
+                    report.unknown_exits,
+                    report.uart_bytes,
+                    report.uart_lines,
+                    report.failure_reason,
+                    report.first_unsupported_port,
+                    report.first_unsupported_msr,
+                    report.first_unknown_exit
+                );
+            }
+            Err(err) => {
+                kprintln!("[HYP-LINUX] smoke failed: {:?}", err);
+                panic!("[HYP-LINUX] Explicit Linux guest smoke failed");
             }
         }
     }
@@ -1873,34 +994,11 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
         {
             match (boot_info.initramfs_start, boot_info.initramfs_size) {
                 (Some(start), Some(size)) => {
-                    // F-LD2-3 (corr-w25-ld2-bootinfo): the BootInfo-declared
-                    // (start, size) must convert to a usize window that cannot
-                    // wrap the physmap top, then pass the loader provenance
-                    // gate — inside the bootloader's reserved_ranges
-                    // inventory, disjoint from the declared kernel image and
-                    // from every PMM free frame. A refused window parses as an
-                    // empty archive (manifest-missing arm) rather than
-                    // panicking on untrusted geometry.
-                    let initrd_len = size.try_into().ok().filter(|&len: &usize| {
-                        len > 0
-                            && start
-                                .checked_add(len as u64)
-                                .map_or(false, |end| {
-                                    end <= u64::MAX - mm::address::DIRECT_MAP_OFFSET
-                                })
-                    });
-                    let base = initrd_len.and_then(|len| {
-                        loader::declared_ramdisk_window_base(start, size, start, len as u64)
-                    });
-                    let initramfs = match base {
-                        Some(base) =>
-                        // SAFETY: base+size span the provenance-gated window
-                        // bounded above; `size` bounds the parse window.
-                        unsafe {
-                            core::slice::from_raw_parts(base as *const u8, size as usize)
-                        },
-                        None => &[][..],
-                    };
+                    let base = (start as u64)
+                        .checked_add(mm::address::DIRECT_MAP_OFFSET)
+                        .expect("[CM] initramfs physical address overflow");
+                    let initramfs =
+                        unsafe { core::slice::from_raw_parts(base as *const u8, size as usize) };
                     match crate::component::ustar::find_file(initramfs, "manifest.vcmf") {
                         Some(collection) => {
                             // A3 bringup evidence: conservation baseline at
@@ -1918,36 +1016,7 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
                                 initramfs,
                             ) {
                                 Ok(set) => {
-                                    // F-LS-5: retain the booted
-                                    // component table as the kernel's
-                                    // persistent component registry --
-                                    // lifecycle ops anchor on these
-                                    // handles rather than re-deriving
-                                    // identity from the manifest.
-                                    let booted = set.components.len();
-                                    match crate::component::consumer::install_booted_components(
-                                        set,
-                                    ) {
-                                        Ok(()) => {
-                                            kprintln!("[CM] booted {} component(s)", booted)
-                                        }
-                                        Err(returned) => {
-                                            // F-LD2-4: a refused
-                                            // install hands the BootSet
-                                            // back still live+armed but
-                                            // absent from the registry --
-                                            // roll every component back
-                                            // through the shared
-                                            // teardown rather than
-                                            // dropping armed residue
-                                            // the registry can never
-                                            // reach.
-                                            crate::component::consumer::rollback_spawned(
-                                                &returned,
-                                            );
-                                            kprintln!("[CM] component registry install refused")
-                                        }
-                                    }
+                                    kprintln!("[CM] booted {} component(s)", set.len());
                                 }
                                 Err(err) => {
                                     kprintln!(
@@ -1988,81 +1057,32 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
                 }
             };
 
-            // F-LD2-3 (corr-w25-ld2-bootinfo): bound the BootInfo
-            // geometry before any direct-map slice — the declared
-            // (initrd_start, initrd_size) must convert to a usize
-            // window that cannot wrap the physmap top, then pass the
-            // loader provenance gate (inside the bootloader's
-            // reserved_ranges inventory, disjoint from the declared
-            // kernel image and from every PMM free frame). A refused
-            // window skips the spawn with a warning rather than
-            // panicking on untrusted geometry.
-            let initrd_len = (initrd_size as u64).try_into().ok().filter(|&len: &usize| {
-                len > 0
-                    && (initrd_start as u64)
-                        .checked_add(len as u64)
-                        .map_or(false, |end| {
-                            end <= u64::MAX - mm::address::DIRECT_MAP_OFFSET
-                        })
-            });
-            let initrd_data = initrd_len
-                .and_then(|len| {
-                    loader::declared_ramdisk_window_base(
-                        initrd_start as u64,
-                        initrd_size as u64,
-                        initrd_start as u64,
-                        len as u64,
-                    )
-                })
-                .map(|base| unsafe {
-                    // SAFETY: base+len span the provenance-gated window
-                    // bounded above; `initrd_size` bounds the parse.
-                    core::slice::from_raw_parts(base as *const u8, initrd_size as usize)
-                });
+            // Since we are still running in the identity-mapped lower half (or using direct map),
+            // we can access the physical memory using the direct map offset.
+            let direct_ptr =
+                match (initrd_start as u64).checked_add(mm::address::DIRECT_MAP_OFFSET) {
+                    Some(vaddr) => vaddr as *mut u8,
+                    None => {
+                        panic!("[KERN] initrd physical address overflow with direct map offset");
+                    }
+                };
+            let initrd_data =
+                unsafe { core::slice::from_raw_parts(direct_ptr, initrd_size as usize) };
 
-            match initrd_data {
-                Some(initrd_data) => {
-                    // F-LS-4: a mid-spawn failure unwinds the half-armed
-                    // vspace/CSpace/threads inside the loader and reports an
-                    // error string; this expect is the single commit point
-                    // the transaction-complete convention documents.
-                    let init_threads =
-                        loader::spawn_user_process(initrd_data, None, initramfs_info)
-                            .expect("init spawn failed after transaction-complete unwind");
-                    #[cfg(feature = "r01c2-smp-migration")]
-                    sched::scheduler::r01c2_prepare_runtime(init_threads);
-                    #[cfg(not(feature = "r01c2-smp-migration"))]
-                    let _ = init_threads;
-                }
-                None => {
-                    kprintln!("[KERN] WARNING: initrd phys window refused (untrusted geometry). System will idle.");
-                }
-            }
+            let init_threads = loader::spawn_user_process(initrd_data, None, initramfs_info);
+            #[cfg(feature = "r01c2-smp-migration")]
+            sched::scheduler::r01c2_prepare_runtime(init_threads);
+            #[cfg(not(feature = "r01c2-smp-migration"))]
+            let _ = init_threads;
         }
     } else {
         kprintln!("[KERN] WARNING: No initrd found. System will idle.");
     }
 
-    // F-BOOT-1-1: every identity-window deref above is done — retire
-    // the 1–4 GiB PDPT entries now. Anything that still needs phys
-    // memory goes through the Direct Physical Map or the BOOT_INFO
-    // direct-map alias.
-    mm::finalize_identity_teardown();
-
-    // G-19-1 / R-20-1: the dedicated kernel reclaim thread — spawn before
-    // scheduling starts so no door can run its drain step ahead of the
-    // publish (the thread then owns the deferred-reclaim bodies in an
-    // IF=1 non-IRQ context, per the Phase-19 audit ruling).
-    cap::space::spawn_reclaim_thread();
-
     // Start the scheduler for preemptive multitasking
     sched::scheduler::start();
 
     loop {
-        // F-EXPIRQ-REV-3: the BSP idle loop is a guaranteed drain point
-        // for deferred IRQ deliveries (the all-blocked case).
-        syscall::drain_pending_irq_deliveries();
-        // SAFETY: `hlt` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("hlt", options(nomem, nostack));
         }
@@ -2081,7 +1101,6 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
 fn r01d_runtime_halt() {
     kprintln!("[R01D] runtime fixture complete; halting before unrelated userland tests");
     loop {
-        // SAFETY: `hlt` -- privileged op; operands/options declare the effects.
         unsafe { core::arch::asm!("hlt", options(nomem, nostack)) };
     }
 }
@@ -2130,6 +1149,7 @@ fn ipc_self_test() {
     match ep.receive(5) {
         ReceiveResult::Received {
             sender_idx,
+            sender_generation: _,
             message,
         } => {
             assert_eq!(sender_idx, 4);
@@ -2156,6 +1176,7 @@ fn ipc_self_test() {
     match ep.send(7, msg2, 0x99) {
         SendResult::Delivered {
             receiver_idx,
+            receiver_generation: _,
             delivered_msg,
         } => {
             assert_eq!(receiver_idx, 6);

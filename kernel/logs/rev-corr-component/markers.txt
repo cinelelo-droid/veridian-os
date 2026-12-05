@@ -1,7 +1,0 @@
-## marker scan
-$ git diff f69a382c6 17d0026e8 | grep -cE "^\\+\\s*(<{7}|>{7}|\\|{7})|^\\+={7}\$"
-0
-(0 = no real conflict markers added in the whole fork->merge window)
-$ git diff bd3ec54e3 17d0026e8, git diff 5682e1943 17d0026e8 same scan:
-0
-0

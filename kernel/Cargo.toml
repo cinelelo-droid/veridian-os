@@ -11,12 +11,6 @@ boot-trace = []
 bringup-self-tests = []
 r01s-alloc-storm = []
 r01b-runtime-ipc = []
-# corr-e2e-vfs (F-E2E-VFS-2): scripted-evidence mirror — the n-U-2
-# claimed-UART announce still fires but the locked print path is
-# never diverted into the held ring (a permanent COM1 holder would
-# strand every post-claim marker forever). Opted by the scripted
-# TCG runner only; default builds keep the diversion.
-uart-claim-mirror = []
 r01c1-diagnose = []
 r01c1-runtime-mpmc = []
 r01c2-smp-migration = []
@@ -90,21 +84,27 @@ r02b-i3af-watchdog-expired = ["r02b-i3af-hpet-tsc-calibration"]
 r02b-i3af-restore-unproven = ["r02b-i3af-hpet-tsc-calibration"]
 acpi = []
 pci = ["acpi"]
+gpu-discovery = ["pci"]
 iommu = ["acpi", "pci"]
-iommu-smoke = ["iommu"]
+iommu-smoke = ["iommu", "gpu-discovery"]
 iommu-program = ["iommu-smoke"]
 iommu-program-confirm = ["iommu-program"]
 # Phase 4: transport-neutral VirtIO core/queue/device-model port (S1).
 # Dependency-free; concrete PCI/DMA binding is gated separately (pci-program, S2).
 virtio = ["pci", "iommu"]
-pci-program = ["pci", "virtio", "iommu-program", "r02b-i1-logical-topology"]
+pci-program = ["pci", "virtio", "iommu-program"]
 storage-d1 = ["pci-program"]
 hypervisor-common = []
+# Phase 5: Guest Control Protocol no_std port (wire + state). Dependency-free;
+# transport + inprocess remain userland. Sealed source: b82993ae.
+guest-control = []
 hypervisor-vmx = ["hypervisor-common"]
 hypervisor-svm = ["hypervisor-common"]
 hypervisor = ["hypervisor-vmx", "hypervisor-svm"]
-# Kernel-owned guest ICR transport; row 56 keeps its VM-wide semantics.
-guest-apic-bus = ["hypervisor", "acpi"]
+hypervisor-smoke = ["hypervisor"]
+hypervisor-linux-smoke = ["hypervisor"]
+linux-guest-debug = ["hypervisor-linux-smoke"]
+linux-guest-embedded-payload = ["hypervisor-linux-smoke"]
 
 # Phase 5 / C4: component manifest subsystem (declarative, fail-closed).
 # Adds sha2 (no_std, default-features=false) as the sole authorized Cargo.lock
@@ -122,16 +122,6 @@ r02b-i3ar2-fi-ap-pause-after-authorization = ["r02b-i3ar2-linearizable"]
 r02b-i3ar2-fi-ap-pause-after-a1-effects    = ["r02b-i3ar2-linearizable"]
 r02b-i3ar2-fi-ap-pause-after-tlb-effects   = ["r02b-i3ar2-linearizable"]
 r02b-i3ar2-fi-late-ap-after-terminal       = ["r02b-i3ar2-linearizable"]
-
-# Phase 11 / C2 (RATIFIED-AMENDED 2026-09-07): priority-inheritance donation
-# core. Entirely feature-gated — the default profile carries no PI code and
-# must stay bit-identical to the pre-gate binary. Enablement of the feature
-# in the default profile is a separate, architect-ratified step.
-pi-inheritance = []
-# Phase 11 / C2-D5: highest-effective-first delivery order for endpoint
-# queues (FIFO retained among equal effective priorities). Lands on top of
-# the donation core and is never enabled without it.
-pi-inheritance-order = ["pi-inheritance"]
 
 [dependencies]
 veridian-shared = { path = "../shared" }

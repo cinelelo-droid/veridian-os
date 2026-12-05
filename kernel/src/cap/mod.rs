@@ -27,16 +27,13 @@ use crate::mm::address::PhysAddr;
 pub fn init() {
     crate::serial_println!("[CAP] Initializing capability system...");
 
-    // Initialize the CDT with the full declared arena capacity.
+    // Initialize the CDT with initial capacity
     {
         let mut cdt = cdt::CDT.lock();
-        cdt.init(cdt::MAX_CDT_NODES);
+        cdt.init(2048);
     }
 
-    crate::serial_println!(
-        "[CAP] CDT initialized ({} slots)",
-        cdt::MAX_CDT_NODES
-    );
+    crate::serial_println!("[CAP] CDT initialized (2048 slots)");
 }
 
 /// Run self-tests for the capability subsystem.
@@ -61,7 +58,7 @@ fn test_cnode() {
 
     // Insert
     let cap = Capability::new(CapType::Frame, CapRights::RW, 0x1000);
-    assert!(cn.insert(3, cap).unwrap().is_none()); // slot was empty
+    assert!(cn.insert(3, cap).is_none()); // slot was empty
 
     // Lookup
     let found = cn.get(3).unwrap();
@@ -115,13 +112,13 @@ fn test_cdt() {
     let mut cdt = CDT.lock();
 
     // Create a chain: A → B → C
-    let (a, a_gen) = cdt.create_root().unwrap();
-    let (b, b_gen) = cdt.derive(a).unwrap();
-    let (c, c_gen) = cdt.derive(b).unwrap();
+    let a = cdt.create_root().unwrap();
+    let b = cdt.derive(a).unwrap();
+    let c = cdt.derive(b).unwrap();
 
-    assert!(cdt.is_valid_at(a, a_gen));
-    assert!(cdt.is_valid_at(b, b_gen));
-    assert!(cdt.is_valid_at(c, c_gen));
+    assert!(cdt.is_valid(a));
+    assert!(cdt.is_valid(b));
+    assert!(cdt.is_valid(c));
     assert_eq!(cdt.depth(a), 0);
     assert_eq!(cdt.depth(b), 1);
     assert_eq!(cdt.depth(c), 2);
@@ -130,15 +127,15 @@ fn test_cdt() {
 
     // Revoke B → should cascade to C, but A stays valid
     cdt.revoke(b);
-    assert!(cdt.is_valid_at(a, a_gen)); // A still valid (parent)
-    assert!(!cdt.is_valid_at(b, b_gen)); // B revoked
-    assert!(!cdt.is_valid_at(c, c_gen)); // C cascade-revoked
+    assert!(cdt.is_valid(a)); // A still valid (parent)
+    assert!(!cdt.is_valid(b)); // B revoked
+    assert!(!cdt.is_valid(c)); // C cascade-revoked
 
     assert_eq!(cdt.count(), count_before - 2); // B and C freed
 
     // Clean up A
     cdt.revoke(a);
-    assert!(!cdt.is_valid_at(a, a_gen));
+    assert!(!cdt.is_valid(a));
 
     crate::serial_println!("[CAP]   ✓ CDT: delegation chain + cascade revocation OK");
 }
@@ -149,8 +146,7 @@ fn test_untyped() {
     use untyped::UntypedMemory;
 
     // Create a 1 MiB untyped region at physical address 0x10_0000
-    // F-UR-5: `new()` is gone -- the PMM order is explicit (2^8 pages).
-    let mut ut = UntypedMemory::new_owned(PhysAddr::new(0x10_0000), 20, 8); // 2^20 = 1 MiB
+    let mut ut = UntypedMemory::new(PhysAddr::new(0x10_0000), 20); // 2^20 = 1 MiB
     assert_eq!(ut.size(), 1024 * 1024);
     assert_eq!(ut.free_space(), 1024 * 1024);
 

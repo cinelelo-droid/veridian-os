@@ -1,2 +1,0 @@
-== cargo check -p veridian-kernel --target x86_64-unknown-none ==
-Finished dev profile (587 warnings, 0 errors) -- heals compile clean; verified vs base (589 warnings, no new diagnostics introduced by the heal sites)

@@ -16,10 +16,6 @@ pub enum BrokerError {
     /// S6 (INV-SYM): MMIO range overlaps a grant already issued to another
     /// brokered device — two devices must never hold overlapping MMIO.
     MmioRangeConflict,
-    /// S6 (INV-SYM) / F-PLT-1: the requested MMIO range is not covered by
-    /// any `mmio_windows()` window the manifest declares for the device --
-    /// the MMIO counterpart of `IrqNotDeclared`.
-    MmioNotDeclared,
     /// S6 (INV-SYM): requested IRQ source does not match the device's
     /// declared interrupt source in the platform manifest.
     IrqNotDeclared,

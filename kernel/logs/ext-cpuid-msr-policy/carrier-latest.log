@@ -1,3 +1,0 @@
-/dev/kvm exists=False
-carrier unavailable: no /dev/kvm
-guest-mark coverage: not-run

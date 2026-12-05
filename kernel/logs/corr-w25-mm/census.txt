@@ -1,7 +1,0 @@
-corr-w25-mm live census at lane head 8847dd807.
-
-TRACK-U `| ` rows            1_289  (fork 1_288 + 1 own END row)
-lib.rs `pub mod ` decls      1_503  (fork 1_502 + 1 own END decl)
-`fn defect_` sites           1_699  (+0 -- needle assembled)
-dir_loc kernel/src         176_073  (fork 176_005 + 68 heal lines)
-dir_loc kernel/src/mm        8_267  (fork 8_199  + 68 heal lines)

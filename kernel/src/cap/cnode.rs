@@ -38,13 +38,6 @@ static CNODE_POOL: Mutex<CNodeMemoryPool> = Mutex::new(CNodeMemoryPool {
     initialized: false,
 });
 
-/// R-21-2 test seam: order-monitor key for the pool mutex (host harness
-/// only — the monitor registers private statics by address).
-#[cfg(test)]
-pub(crate) fn test_cnode_pool_monitor_key() -> usize {
-    CNODE_POOL.monitor_key()
-}
-
 fn alloc_slots(len: usize) -> Option<usize> {
     without_interrupts(|| {
         let mut pool = CNODE_POOL.lock();
@@ -103,9 +96,7 @@ fn free_slots(start: usize) {
                 }
                 // Coalesce adjacent free blocks
                 let mut j = 0;
-                // F-CNODE-1-10: `j + 1 < n` — `blocks_count - 1` underflows
-                // to `usize::MAX` on an empty block list and walks it.
-                while j + 1 < pool.blocks_count {
+                while j < pool.blocks_count - 1 {
                     if !pool.blocks[j].used && !pool.blocks[j + 1].used {
                         pool.blocks[j].len += pool.blocks[j + 1].len;
                         for k in j + 1..pool.blocks_count - 1 {
@@ -120,10 +111,6 @@ fn free_slots(start: usize) {
             }
         }
     });
-    // a-class-rrc-rev-c-corr (R-CLASS-RRC-REV-C-4): no content epoch
-    // seals a CNode retire — the write-only cap-mutation epoch is gone;
-    // the range sweep holds CAP_SPACE across compute+stamp, so no
-    // mutation can interleave with it and there is nothing to seal.
 }
 
 /// A Capability Node — a fixed-size table of capability slots.
@@ -180,20 +167,11 @@ impl CNode {
 
     /// Insert a capability at the given slot index.
     /// Returns the old capability if the slot was occupied.
-    /// `Err` when `index` is out of range so an out-of-bounds insert can
-    /// never be mistaken for an empty-slot install (F-CNODE-1-7).
-    pub fn insert(
-        &mut self,
-        index: usize,
-        cap: Capability,
-    ) -> Result<Option<Capability>, &'static str> {
+    pub fn insert(&mut self, index: usize, cap: Capability) -> Option<Capability> {
         if index >= self.num_slots() {
-            return Err("cnode slot index out of range");
+            return None;
         }
-        let old = without_interrupts(|| {
-            CNODE_POOL.lock().slots[self.pool_index + index].replace(cap)
-        });
-        Ok(old)
+        without_interrupts(|| CNODE_POOL.lock().slots[self.pool_index + index].replace(cap))
     }
 
     /// Remove and return the capability at the given slot index.
@@ -201,10 +179,7 @@ impl CNode {
         if index >= self.num_slots() {
             return None;
         }
-        let old = without_interrupts(|| {
-            CNODE_POOL.lock().slots[self.pool_index + index].take()
-        });
-        old
+        without_interrupts(|| CNODE_POOL.lock().slots[self.pool_index + index].take())
     }
 
     /// Get a copy of the capability at the given slot index.

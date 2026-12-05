@@ -1,7 +1,0 @@
-# authored-lines US-ASCII proof (python3 sum(x>127) on added bytes):
-docs/tracku/reviews/corr-w25-untyped-rev.md: non-ascii=0
-kernel/tests/r01a-host/src/r_rev_w25_corr_untyped_rev.rs: non-ascii=0
-kernel/logs/solo-integration/rev-w25-corr-untyped-rev.cmd.txt: non-ascii=0
-kernel/logs/rev-w25-corr-untyped-rev/*.txt: non-ascii=0
-added non-ascii lines in shared junctions (TRACK-U / AUDIT_FINDINGS /
-.gitignore / lib.rs): 0

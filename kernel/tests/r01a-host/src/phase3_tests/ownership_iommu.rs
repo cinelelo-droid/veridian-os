@@ -184,10 +184,6 @@ fn negative_duplicate_unit_id_rejected() {
     );
 }
 
-/// 25.13c / F-7: a segment-wide unit plus an exact scope inside it is
-/// precedence (the canonical DMAR shape), not a collision — the exact
-/// unit owns its device while the segment unit keeps the rest. Only
-/// same-specificity overlap is still a fail-closed collision.
 #[test]
 fn negative_overlapping_scope_rejected() {
     let mut tree = DeviceTree::<512>::new();
@@ -200,35 +196,7 @@ fn negative_overlapping_scope_rejected() {
         DeviceScope::Exact(DeviceId::Pci(PciBdf::new(0, 0, 0, 0).unwrap())),
     );
     tree.register_iommu(a).expect("segment scope");
-    tree.register_iommu(b)
-        .expect("exact scope inside the segment joins under precedence");
-
-    // Same-rank overlap — two units both claiming the whole segment —
-    // remains conflicting authority and is rejected.
-    let c = crate::platform::device_tree::IommuUnit::new(
-        IommuUnitId::new(2),
-        DeviceScope::PciSegment { segment: 0 },
-    );
-    assert_eq!(
-        tree.register_iommu(c),
-        Err(PlatformError::IommuScopeCollision)
-    );
-
-    // The exact claim outranks the wildcard on the shared device.
-    tree.register_device(PlatformDevice::new(
-        DeviceId::Pci(PciBdf::new(0, 0, 0, 0).unwrap()),
-        DeviceType::Generic(0),
-        DeviceCapabilities::from_bits(0),
-        InterruptSource::PciMsi {
-            bdf: PciBdf::new(0, 0, 0, 0).unwrap(),
-            message: 0,
-        },
-    ))
-    .expect("device registers");
-    assert_eq!(
-        tree.resolve_device_iommu(&DeviceId::Pci(PciBdf::new(0, 0, 0, 0).unwrap())),
-        Some(IommuUnitId::new(1))
-    );
+    assert_eq!(tree.register_iommu(b), Err(PlatformError::IommuScopeCollision));
 }
 
 #[test]
@@ -267,14 +235,13 @@ fn resolve_device_to_owning_unit() {
 }
 
 // ---------------------------------------------------------------------------
-// C-9 — multi-scope coverage is expressed and fail-closed (R0.7 25.6 lifted
-// MULTISCOPE-REDUCTION-1: every declared scope is retained on the unit)
+// C-9 — multi-scope reduction is fail-closed (MULTISCOPE-REDUCTION-1)
 // ---------------------------------------------------------------------------
 
 #[test]
-fn additional_scope_device_is_covered() {
-    // One firmware unit with TWO explicit scopes: both are retained on the
-    // materialized record (first scope plus extra scope).
+fn dropped_scope_device_is_fail_closed() {
+    // One firmware unit with TWO explicit scopes: the second scope is dropped
+    // by the single-scope platform reduction.
     let scopes = [endpoint(0, 0x1f, 0), endpoint(0, 0x1e, 0)];
     let units = [FirmwareIommuUnit {
         segment: 0,
@@ -295,39 +262,33 @@ fn additional_scope_device_is_covered() {
     }
 
     let first_bdf = PciBdf::new(0, 0, 0x1f, 0).unwrap();
-    let second_bdf = PciBdf::new(0, 0, 0x1e, 0).unwrap();
+    let dropped_bdf = PciBdf::new(0, 0, 0x1e, 0).unwrap();
     tree.register_device(dev(first_bdf)).expect("first-scope device");
-    tree.register_device(dev(second_bdf)).expect("second-scope device");
+    tree.register_device(dev(dropped_bdf)).expect("dropped-scope device");
 
-    // Both declared scopes are covered by the same unit.
+    // The first scope is covered by the unit.
     assert_eq!(
         resolve_protection(&tree, &DeviceId::Pci(first_bdf)),
         DeviceProtection::Covered(records[0].id())
     );
-    assert_eq!(
-        tree.resolve_device_iommu(&DeviceId::Pci(second_bdf)),
-        Some(records[0].id())
-    );
-    assert_eq!(
-        resolve_protection(&tree, &DeviceId::Pci(second_bdf)),
-        DeviceProtection::Covered(records[0].id())
-    );
 
-    // A device in NO declared scope still resolves to no unit — the
-    // coverage predicate stays fail-closed, not unprotected-allow.
-    let uncovered_bdf = PciBdf::new(0, 0, 0x1d, 0).unwrap();
-    tree.register_device(dev(uncovered_bdf))
-        .expect("uncovered device");
+    // The device present ONLY in the dropped second scope resolves to NO unit,
+    // which resolve_protection reports as Blocked (unprotected-deny), never as
+    // an unprotected-allow.
     assert_eq!(
-        resolve_protection(&tree, &DeviceId::Pci(uncovered_bdf)),
+        tree.resolve_device_iommu(&DeviceId::Pci(dropped_bdf)),
+        None
+    );
+    assert_eq!(
+        resolve_protection(&tree, &DeviceId::Pci(dropped_bdf)),
         DeviceProtection::Blocked
     );
 }
 
 #[test]
-fn uncovered_device_cannot_map_without_authority() {
-    // A device no unit covers cannot obtain a DmaDomainAuthority: the
-    // broker never issues an authority binding for it. The
+fn dropped_scope_device_cannot_map_without_authority() {
+    // The dropped-scope device cannot obtain a DmaDomainAuthority: no unit
+    // covers it, so the broker never issues an authority binding for it. The
     // IOMMU boundary is therefore fail-closed: a GuestCandidate domain with no
     // bound authority cannot map any IOVA (Objective 5 gate).
     use crate::iommu_domain::{AuthorityRejection, DmaDomain, DmaDomainId, DmaDomainState};

@@ -1,9 +1,0 @@
-error[E0425]: cannot find type `Vec` in this scope
-   --> /tmp/veridian-wave-shared-baseline/shared/src/assist_contract.rs:617:22
-    |
-617 |         let mut all: Vec<u64> = ASSIST_REQUEST_OPS_V1.to_vec();
-    |                      ^^^ not found in this scope
-
-error: aborting due to 1 previous error
-
-For more information about this error, try `rustc --explain E0425`.

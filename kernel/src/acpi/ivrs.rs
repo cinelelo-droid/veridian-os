@@ -4,7 +4,6 @@ use heapless::Vec;
 
 use super::sdt::{SDT_HEADER_LEN, SdtDescriptor, Signature, table_bytes};
 use super::{AcpiError, read_u16, read_u32, read_u64};
-use crate::mm::address::PAGE_SIZE;
 
 pub const MAX_IVRS_BLOCKS: usize = 32;
 pub const MAX_IVHD_BLOCKS: usize = 8;
@@ -111,12 +110,10 @@ pub fn parse(desc: SdtDescriptor) -> Result<IvrsTable, AcpiError> {
             length,
         };
         if table.blocks.push(block).is_err() {
-            // F-ACPI-3: denial-carrying IVMD records may not
-            // truncate; refuse the table (w25-fix-acpi-firmware).
             crate::serial_println!(
-                "[IOMMU][AMD-Vi] block list full; IVRS refused (denial-record truncation)"
+                "[IOMMU][AMD-Vi] block list full; remaining IVRS blocks truncated"
             );
-            return Err(AcpiError::InvalidIvrs);
+            break;
         }
 
         let slice = &bytes[offset..offset + length];
@@ -145,12 +142,7 @@ pub fn parse(desc: SdtDescriptor) -> Result<IvrsTable, AcpiError> {
                     ivmd.device_id
                 );
                 if table.ivmds.push(ivmd).is_err() {
-                    // F-ACPI-3: IVMDs are deny windows; dropping one
-                    // un-fences its devices -- refusal, not warn.
-                    crate::serial_println!(
-                        "[IOMMU][AMD-Vi] IVMD list full; IVRS refused (denial-record truncation)"
-                    );
-                    return Err(AcpiError::InvalidIvrs);
+                    crate::serial_println!("[IOMMU][AMD-Vi] IVMD list full; IVMD truncated");
                 }
             }
             _ => crate::serial_println!(
@@ -211,20 +203,6 @@ fn parse_ivmd(bytes: &[u8]) -> Result<IvmdBlock, AcpiError> {
     let aux_data = read_u16(bytes, 6).ok_or(AcpiError::InvalidIvrs)?;
     let memory_base = read_u64(bytes, 16).ok_or(AcpiError::InvalidIvrs)?;
     let memory_length = read_u64(bytes, 24).ok_or(AcpiError::InvalidIvrs)?;
-    // F-ACPI-6 (w25-fix-acpi-firmware): mirror the DMAR RMRR gates on
-    // IVMD -- the consumer preserves each IVMD as a deny-list
-    // candidate, so a zero-length, wrapping, or unaligned window
-    // authors a wrong DMA fence. Non-zero length; base/limit derived
-    // via checked_add; page alignment on both ends.
-    if memory_length == 0 {
-        return Err(AcpiError::InvalidIvrs);
-    }
-    let memory_limit = memory_base
-        .checked_add(memory_length)
-        .ok_or(AcpiError::InvalidIvrs)?;
-    if memory_base % PAGE_SIZE != 0 || memory_limit % PAGE_SIZE != 0 {
-        return Err(AcpiError::InvalidIvrs);
-    }
 
     Ok(IvmdBlock {
         block_type,
@@ -236,30 +214,6 @@ fn parse_ivmd(bytes: &[u8]) -> Result<IvmdBlock, AcpiError> {
     })
 }
 
-/// F-IOMMU-1-12 (audit-iommu-1): IVHD device entries are variable-stride
-/// — a fixed +4 walk silently splits any extended record into phantom
-/// entries. Length rules follow the AMD IOMMU spec / Linux
-/// `ivhd_entry_length`: legacy types (<0x40) are 4 bytes, extended types
-/// (0x40..0x80) are 8 bytes, and the 0xF0 special entry carries its tail
-/// length in its own byte at +21 (total = 22 + that byte). Any other
-/// type is malformed input for this parser — fail closed rather than
-/// mis-walk the block.
-fn ivhd_entry_len(bytes: &[u8], offset: usize) -> Result<usize, AcpiError> {
-    let raw_type = bytes[offset];
-    if raw_type < 0x40 {
-        Ok(4)
-    } else if raw_type < 0x80 {
-        Ok(8)
-    } else if raw_type == 0xf0 {
-        Ok(*bytes
-            .get(offset + 21)
-            .ok_or(AcpiError::InvalidIvrs)? as usize
-            + 22)
-    } else {
-        Err(AcpiError::InvalidIvrs)
-    }
-}
-
 fn parse_ivhd_device_entries(
     bytes: &[u8],
     start: usize,
@@ -267,23 +221,14 @@ fn parse_ivhd_device_entries(
     let mut entries = Vec::new();
     let mut offset = start;
     while offset + 4 <= bytes.len() {
-        let entry_len = ivhd_entry_len(bytes, offset)?;
-        if offset
-            .checked_add(entry_len)
-            .ok_or(AcpiError::AddressOverflow)?
-            > bytes.len()
-        {
-            return Err(AcpiError::InvalidIvrs);
-        }
         let raw_type = bytes[offset];
         let device_id = read_u16(bytes, offset + 1).ok_or(AcpiError::InvalidIvrs)?;
         let data = bytes[offset + 3];
         crate::serial_println!(
-            "[IOMMU][AMD-Vi] device entry type={:#04x} device={:#06x} data={:#04x} len={}",
+            "[IOMMU][AMD-Vi] device entry type={:#04x} device={:#06x} data={:#04x}",
             raw_type,
             device_id,
-            data,
-            entry_len
+            data
         );
         if entries
             .push(IvhdDeviceEntry {
@@ -296,7 +241,7 @@ fn parse_ivhd_device_entries(
             crate::serial_println!("[IOMMU][AMD-Vi] device entry list full; entries truncated");
             break;
         }
-        offset += entry_len;
+        offset += 4;
     }
 
     if offset != bytes.len() {

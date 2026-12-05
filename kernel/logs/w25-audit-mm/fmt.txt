@@ -1,1 +1,0 @@
-rustfmt: PASS (r_audit_mm.rs fmt-clean)

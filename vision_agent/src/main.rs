@@ -5,16 +5,12 @@ use core::panic::PanicInfo;
 use libveridian::ipc::{LookupRequest, OP_LOOKUP, OP_PROCESS, ServiceName};
 use libveridian::syscalls::{ipc_call, print, vspace_map_frame, yield_now};
 use libveridian::types::{
-    CHILD_CSPACE_REGISTRY_SLOT, CHILD_CSPACE_SCRATCH_FRAME_SLOT, CHILD_CSPACE_SELF_ENDPOINT_SLOT,
-    CapRights, CapType, Capability, MessageRegisters, RecvOutput,
+    CHILD_CSPACE_REGISTRY_SLOT, CHILD_CSPACE_SCRATCH_FRAME_SLOT, CapRights, CapType, Capability,
+    MessageRegisters, RecvOutput,
 };
 
 const SHARED_VADDR: u64 = 0x6000_0000_0000;
 const FRAME_MAP_WRITE: u64 = 1;
-/// F-LO-1-10: the registry lookup is bounded like every sibling
-/// caller (vfs's BLK_LOOKUP_RETRIES=4096) — an unbounded retry spun
-/// the agent forever on a lookup that never resolves.
-const LOOKUP_RETRIES: u32 = 4096;
 
 extern crate alloc;
 use alloc::{string::String, vec::Vec};
@@ -34,33 +30,10 @@ pub extern "C" fn _start() -> ! {
     let s = String::from("Vision Matrix Ready\n");
     print(&s);
 
-    // registry-tidpin: self-register so the registry holds this
-    // domain's name→tid binding — `llm_agent`'s scoped row names
-    // `vision_agent` as its resolve member, and the member check reads
-    // this row's kernel-written owner tid against the LOOKUP caller's
-    // kernel-written `sender_tid`. The row itself is boot-class
-    // scoped (the documented exception shape: it exists as the
-    // binding's rendezvous, and nothing in-tree resolves it by name —
-    // only the registry's member consult reads its owner field).
-    if userland_rt::register_service_boot_class(
-        CHILD_CSPACE_REGISTRY_SLOT,
-        "vision_agent",
-        CHILD_CSPACE_SELF_ENDPOINT_SLOT,
-        None,
-        LOOKUP_RETRIES,
-    ) {
-        print("[vision_agent] registered 'vision_agent' (member binding)\n");
-    } else {
-        // A refused self-claim leaves the member binding absent — the
-        // llm_agent LOOKUP below then fails closed into the parked
-        // refusal, never minting to a wrong tid.
-        print("[vision_agent] self-register refused — member binding absent\n");
-    }
-
     let mut llm_endpoint = u64::MAX;
 
     // 1. Look up llm_agent from the Naming Server
-    for _ in 0..LOOKUP_RETRIES {
+    loop {
         let mut lookup_msg = MessageRegisters::new();
         lookup_msg.words[0] = OP_LOOKUP;
         let req = LookupRequest {
@@ -83,16 +56,6 @@ pub extern "C" fn _start() -> ! {
             break;
         } else {
             // Not found yet, yield and retry
-            yield_now();
-        }
-    }
-
-    // F-LO-1-10: typed refusal — the retry budget is spent and the
-    // service never resolved; park like every other failure arm here
-    // instead of spinning forever.
-    if llm_endpoint == u64::MAX {
-        print("[vision_agent] llm_agent lookup refused: retries exhausted\n");
-        loop {
             yield_now();
         }
     }
@@ -122,11 +85,7 @@ pub extern "C" fn _start() -> ! {
     msg.cap_transfer[0] = Some(Capability {
         cap_type: CapType::Frame,
         object_ref: CHILD_CSPACE_SCRATCH_FRAME_SLOT,
-        // a-ulib-corr (F-ULIB-1-8): construction-side metadata only —
-        // only `object_ref` marshals over the wire; the kernel resolves
-        // the slot's resident cap and the delivered copy carries its
-        // rights as the kernel narrows them.
-        rights: CapRights::ALL,
+        rights: CapRights::ALL, // Includes REVOKE for cross-root transfer
         badge: 0,
     });
     msg.info.extra_caps = 1;

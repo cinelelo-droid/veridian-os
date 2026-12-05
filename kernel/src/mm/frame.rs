@@ -51,19 +51,10 @@ impl PhysFrame {
     }
 
     /// Create a PhysFrame from a frame number.
-    /// Refuses a frame number whose start address exceeds the 52-bit
-    /// physical-address space: an unchecked multiply wraps past u64
-    /// (release builds) and `PhysAddr::new`'s 52-bit mask truncates
-    /// anything still in range, so a huge number would silently alias
-    /// a low physical page (F-MM-1).
     #[inline]
     pub const fn from_number(n: u64) -> Self {
-        let start = match n.checked_mul(PAGE_SIZE) {
-            Some(v) if v <= 0x000F_FFFF_FFFF_FFFF => v,
-            _ => panic!("PhysFrame::from_number: frame number beyond the 52-bit physical space"),
-        };
         Self {
-            start: PhysAddr::new(start),
+            start: PhysAddr::new(n * PAGE_SIZE),
         }
     }
 

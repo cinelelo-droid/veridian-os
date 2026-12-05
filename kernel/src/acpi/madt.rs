@@ -43,14 +43,6 @@ pub enum MadtError {
     BspMissing { apic_id: u32 },
     BspNotBootCandidate { apic_id: u32 },
     InconsistentCpuEntry { apic_id: u32 },
-    /// F-ACPI-5 (w25-fix-acpi-firmware): an x2APIC id of `u32::MAX`
-    /// is the "not present" sentinel, never a live CPU id -- a MADT
-    /// naming it must not mint a boot candidate.
-    ReservedApicId { apic_id: u32 },
-    /// F-ACPI-7 (w25-fix-acpi-firmware): a MADT entry reserved byte
-    /// must read zero, same strictness the rest of the record parser
-    /// applies to reserved fields.
-    ReservedByteNonzero { kind: u8 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -226,15 +218,6 @@ pub fn parse(bytes: &[u8]) -> Result<Madt, MadtError> {
         match kind {
             TYPE_LOCAL_APIC => {
                 require_len(entry, 8, kind)?;
-                // F-ACFIX-REV-6 (corr-w25-acfix-rev): 0xFF is the
-                // xAPIC id-space's not-usable sentinel -- a record
-                // naming it must not mint a boot candidate, same
-                // defect class as the x2APIC u32::MAX arm.
-                if entry[3] == 0xFF {
-                    return Err(MadtError::ReservedApicId {
-                        apic_id: 0xFF,
-                    });
-                }
                 push(
                     &mut madt.cpus,
                     RawCpu {
@@ -248,12 +231,6 @@ pub fn parse(bytes: &[u8]) -> Result<Madt, MadtError> {
             }
             TYPE_IO_APIC => {
                 require_len(entry, 12, kind)?;
-                // F-ACPI-7 (w25-fix-acpi-firmware): the reserved byte
-                // at entry[3] is checked like every other reserved
-                // field in this parser -- nonzero refuses the table.
-                if entry[3] != 0 {
-                    return Err(MadtError::ReservedByteNonzero { kind });
-                }
                 push(
                     &mut madt.io_apics,
                     IoApicDescriptor {
@@ -295,12 +272,6 @@ pub fn parse(bytes: &[u8]) -> Result<Madt, MadtError> {
             }
             TYPE_LAPIC_ADDRESS_OVERRIDE => {
                 require_len(entry, 12, kind)?;
-                // F-ACFIX-REV-5 (corr-w25-acfix-rev): reserved u16
-                // entry[2..4] -- nonzero is a spec violation like
-                // every other reserved field in this sweep.
-                if read_u16(entry, 2).unwrap() != 0 {
-                    return Err(MadtError::ReservedByteNonzero { kind });
-                }
                 let address = read_u64(entry, 4).unwrap();
                 if address == 0 {
                     return Err(MadtError::InvalidLapicAddress);
@@ -309,20 +280,6 @@ pub fn parse(bytes: &[u8]) -> Result<Madt, MadtError> {
             }
             TYPE_LOCAL_X2APIC => {
                 require_len(entry, 16, kind)?;
-                // F-ACFIX-REV-5 (corr-w25-acfix-rev): reserved u16
-                // entry[2..4] -- nonzero is a spec violation like
-                // every other reserved field in this sweep.
-                if read_u16(entry, 2).unwrap() != 0 {
-                    return Err(MadtError::ReservedByteNonzero { kind });
-                }
-                // F-ACPI-5 (w25-fix-acpi-firmware): 0xFFFF_FFFF is
-                // the x2APIC "not present" sentinel -- refuse it as a
-                // CPU id before it mints a boot candidate.
-                if read_u32(entry, 4).unwrap() == u32::MAX {
-                    return Err(MadtError::ReservedApicId {
-                        apic_id: u32::MAX,
-                    });
-                }
                 push(
                     &mut madt.cpus,
                     RawCpu {
@@ -336,12 +293,6 @@ pub fn parse(bytes: &[u8]) -> Result<Madt, MadtError> {
             }
             TYPE_LOCAL_X2APIC_NMI => {
                 require_len(entry, 12, kind)?;
-                // F-ACFIX-REV-5 (corr-w25-acfix-rev): reserved bytes
-                // entry[9..12] -- nonzero is a spec violation like
-                // every other reserved field in this sweep.
-                if entry[9..12].iter().any(|b| *b != 0) {
-                    return Err(MadtError::ReservedByteNonzero { kind });
-                }
                 push(
                     &mut madt.nmis,
                     NmiDescriptor {
@@ -463,7 +414,6 @@ pub fn normalize(madt: &Madt, bsp_apic_id: u32) -> Result<PlatformTopology, Madt
 #[cfg(target_arch = "x86_64")]
 #[allow(unused_unsafe)] // Host targets require these intrinsics to be unsafe; the freestanding target does not.
 pub fn current_bsp_apic_id() -> u32 {
-    // SAFETY: CPUID leaf selection is bounded by the max-leaf probe on this path.
     unsafe {
         let max_basic = core::arch::x86_64::__cpuid(0).eax;
         if max_basic >= 0x1f {

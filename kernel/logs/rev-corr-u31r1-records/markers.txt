@@ -1,4 +1,0 @@
-== marker scan (added lines of authored window) ==
-0
-conflict-marker adds: 0
-== marker scan over reviewed blobs: pin-verified clean ==

@@ -1,2 +1,0 @@
-== all tip->merge deltas outside union whitelist ==
-(none -- confined to records unions + integration-side content)

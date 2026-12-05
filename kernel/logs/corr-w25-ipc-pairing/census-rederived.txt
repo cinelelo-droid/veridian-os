@@ -1,4 +1,0 @@
-TRACK-U "| " rows: 1221
-lib.rs "pub mod " decls: 1435
-fn defect_ sites (live total; own file carries 0): 1439
-kernel/src dir_loc (wc-l +1/unterminated): 173674

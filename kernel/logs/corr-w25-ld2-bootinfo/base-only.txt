@@ -1,2 +1,0 @@
-r_audit_loader2::tests::defect_ld2_1_initramfs_phys_no_provenance
-r_audit_loader2::tests::defect_ld2_3_spawn_bounds_trust_bootinfo

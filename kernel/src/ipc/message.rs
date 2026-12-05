@@ -47,14 +47,11 @@ impl MessageInfo {
     }
 }
 
-/// Width of an IPC message payload in words.
-pub const MAX_MSG_WORDS: usize = 8;
-
 /// IPC message data — up to 8 words + up to 3 capability transfers.
 #[derive(Debug, Clone)]
 pub struct MessageRegisters {
     pub info: MessageInfo,
-    pub words: [u64; MAX_MSG_WORDS],
+    pub words: [u64; 8],
     /// Badge stamped by the kernel from the sender's capability.
     pub badge: u64,
     /// Capabilities transferred with this message (resolved by the kernel).
@@ -65,7 +62,7 @@ impl MessageRegisters {
     pub const fn empty() -> Self {
         Self {
             info: MessageInfo::empty(),
-            words: [0; MAX_MSG_WORDS],
+            words: [0; 8],
             badge: 0,
             cap_transfer: [None, None, None],
         }

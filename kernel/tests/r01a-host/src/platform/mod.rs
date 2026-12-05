@@ -35,35 +35,30 @@ pub mod iommu_wiring;
 pub mod memory;
 #[path = "../../../../src/platform/node.rs"]
 pub mod node;
-/// R0.8 Phase 24.1/24.2: device-ownership + cap-binding storage.
-#[path = "../../../../src/platform/ownership.rs"]
-pub mod ownership;
 #[path = "../../../../src/platform/provenance.rs"]
 pub mod provenance;
 #[path = "../../../../src/platform/query.rs"]
 pub mod query;
 #[path = "../../../../src/platform/relation.rs"]
 pub mod relation;
-/// Sandbox synthetic adapters (test-only; not part of the kernel image).
-pub mod synthetic;
 #[path = "../../../../src/platform/topology.rs"]
 pub mod topology;
 #[path = "../../../../src/platform/validation.rs"]
 pub mod validation;
+/// Sandbox synthetic adapters (test-only; not part of the kernel image).
+pub mod synthetic;
 
 // Re-export surface identical to kernel/src/platform/mod.rs
 pub use builder::PlatformGraphBuilder;
 pub use canonical::{CanonicalNode, CanonicalRelation, CanonicalRelationKind, CanonicalSnapshot};
 pub use device_tree::{
-    AuthorityGrantClass, AuthorityRecord, DeviceId, DeviceResources, DeviceScope, DeviceTree,
-    DeviceType, IommuIrState, IommuUnit, IommuUnitId, IrAttachDeny, MmioWindow, PlatformDevice,
+    DeviceId, DeviceScope, DeviceTree, DeviceType, IommuUnit, IommuUnitId, PlatformDevice,
 };
 pub use error::{PlatformError, Result};
 pub use graph::{NodeIter, PlatformGraph, RelationIter};
 pub use id::{node_capacity_is_representable, GraphId, NodeId, MAX_REPRESENTABLE_NODE_SLOTS};
 pub use interrupt::{InterruptRouter, InterruptSource, PciBdf, Route, Vector};
 pub use node::{NodeKind, PlatformNode, SemanticKey, SemanticNode};
-pub use ownership::OwnershipRecord;
 pub use provenance::{FirmwareSource, Provenance};
 pub use query::FinalizedGraphView;
 pub use relation::{Relation, RelationKind};

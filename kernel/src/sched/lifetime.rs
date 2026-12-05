@@ -11,7 +11,33 @@
 
 #![allow(dead_code)]
 
-pub use crate::sched::tcb::ThreadState;
+/// Thread states. `SwitchingOut` is the quiescence fence between execution and
+/// any of Ready/Blocked/Suspended/Inactive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ThreadState {
+    /// Thread has not been started yet.
+    Inactive = 0,
+    /// Thread is ready to run (in the ready queue).
+    Ready = 1,
+    /// Thread is currently executing on a CPU.
+    Running = 2,
+    /// Thread is blocked on a send.
+    BlockedOnSend = 3,
+    /// Thread is blocked waiting for a message.
+    BlockedOnReceive = 4,
+    /// Thread is blocked on a notification wait.
+    BlockedOnNotification = 5,
+    /// Thread has been suspended.
+    Suspended = 6,
+    /// Thread has faulted and is waiting for a handler to resume it.
+    Faulted = 7,
+    /// Thread is blocked on an exception (like page fault) waiting for user VM pager.
+    BlockedOnException = 8,
+    /// The context switch away from this thread has not completed yet. The
+    /// slot, stack and saved context are still owned by the outgoing CPU.
+    SwitchingOut = 9,
+}
 
 impl ThreadState {
     pub const fn is_blocked(self) -> bool {
@@ -22,7 +48,6 @@ impl ThreadState {
                 | Self::BlockedOnNotification
                 | Self::Faulted
                 | Self::BlockedOnException
-                | Self::BlockedOnReclaim
         )
     }
 
@@ -34,6 +59,23 @@ impl ThreadState {
     /// States from which an asynchronous wake may transition to Ready.
     pub const fn accepts_wake(self) -> bool {
         self.is_blocked()
+    }
+}
+
+impl core::fmt::Display for ThreadState {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Inactive => write!(f, "Inactive"),
+            Self::Ready => write!(f, "Ready"),
+            Self::Running => write!(f, "Running"),
+            Self::BlockedOnSend => write!(f, "BlockedOnSend"),
+            Self::BlockedOnReceive => write!(f, "BlockedOnReceive"),
+            Self::BlockedOnNotification => write!(f, "BlockedOnNotify"),
+            Self::Suspended => write!(f, "Suspended"),
+            Self::Faulted => write!(f, "Faulted"),
+            Self::BlockedOnException => write!(f, "BlockedOnException"),
+            Self::SwitchingOut => write!(f, "SwitchingOut"),
+        }
     }
 }
 
@@ -93,43 +135,6 @@ pub struct SwitchOut {
     pub wake_pending: bool,
     pub epoch: u64,
     pub source_cpu: u8,
-}
-
-pub fn is_logically_waiting_in(
-    state: ThreadState,
-    active_on_cpu: Option<u8>,
-    switch_out: Option<SwitchOut>,
-    expected: ThreadState,
-) -> bool {
-    expected.accepts_wake()
-        && (state == expected
-            || (state == ThreadState::SwitchingOut
-                && active_on_cpu.is_some()
-                && switch_out.is_some_and(|switch| {
-                    switch.target.accepts_wake() && switch.target.state() == expected
-                })))
-}
-
-pub fn set_ipc_wait_state(
-    state: &mut ThreadState,
-    switch_out: &mut Option<SwitchOut>,
-    next: ThreadState,
-) -> bool {
-    if !matches!(next, ThreadState::BlockedOnSend | ThreadState::BlockedOnReceive) {
-        return false;
-    }
-    if *state == ThreadState::SwitchingOut {
-        let Some(switch) = switch_out.as_mut() else {
-            return false;
-        };
-        if !switch.target.accepts_wake() {
-            return false;
-        }
-        switch.target = SwitchTarget::Blocked(next);
-    } else {
-        *state = next;
-    }
-    true
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

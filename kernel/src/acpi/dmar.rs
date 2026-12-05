@@ -9,11 +9,6 @@ pub const MAX_DMAR_STRUCTURES: usize = 32;
 pub const MAX_DMAR_DRHDS: usize = 8;
 pub const MAX_DMAR_RMRRS: usize = 8;
 pub const MAX_DEVICE_SCOPES: usize = 16;
-/// PCI-path hops retained per device-scope record. A DMAR path lists
-/// the {device,function} pairs from the record's start bus down to the
-/// covered function/bridge; deeper-than-this hierarchies truncate and
-/// can only ever under-claim (fail closed).
-pub const MAX_SCOPE_PATH: usize = 8;
 
 const DMAR_HEADER_LEN: usize = SDT_HEADER_LEN + 12;
 const REMAP_HEADER_LEN: usize = 4;
@@ -22,14 +17,6 @@ const DMAR_STRUCT_DRHD: u16 = 0;
 const DMAR_STRUCT_RMRR: u16 = 1;
 const DMAR_STRUCT_ATSR: u16 = 2;
 const DMAR_STRUCT_RHSA: u16 = 3;
-
-/// DMAR device-scope `scope_type`: a single PCI endpoint.
-pub const DMAR_SCOPE_TYPE_ENDPOINT: u8 = 1;
-/// DMAR device-scope `scope_type`: a PCI sub-hierarchy rooted at a bridge.
-/// The record's `bus` is the bridge's *parent* bus (where the first path
-/// hop sits); the covered range is the sub-hierarchy BEHIND the bridge —
-/// its secondary..=subordinate bus numbers — never `bus` itself.
-pub const DMAR_SCOPE_TYPE_BRIDGE: u8 = 2;
 
 #[derive(Debug)]
 pub struct DmarTable {
@@ -64,35 +51,13 @@ pub struct Rmrr {
     pub scopes: Vec<DeviceScope, MAX_DEVICE_SCOPES>,
 }
 
-/// One {device,function} hop in a DMAR device-scope PCI path: the
-/// function reached by reading config space at `device.function` on the
-/// bus the previous hop's secondary-bus register names (the record's
-/// `bus` for path[0]).
 #[derive(Debug, Clone, Copy)]
-pub struct DeviceScopePath {
-    pub device: u8,
-    pub function: u8,
-}
-
-#[derive(Debug, Clone)]
 pub struct DeviceScope {
     pub scope_type: u8,
     pub enumeration_id: u8,
-    /// The record's START BUS. For a type-1 (endpoint) scope this is the
-    /// endpoint's own bus; for a type-2 (sub-hierarchy) scope it is the
-    /// covered bridge's PARENT bus — a reachability coordinate, never
-    /// coverage itself.
     pub bus: u8,
-    /// path[0] split out — the scope's {device,function} on `bus`.
     pub device: u8,
     pub function: u8,
-    /// The declared PCI path, entry 0 = path[0] (the {device,function}
-    /// pair duplicated above). Truncated at `MAX_SCOPE_PATH`.
-    pub path: Vec<DeviceScopePath, MAX_SCOPE_PATH>,
-    /// The declared path exceeded `MAX_SCOPE_PATH` — a truncated path
-    /// cannot resolve a sub-hierarchy's covered bridge, so consumers
-    /// must refuse rather than walk a partial chain.
-    pub path_truncated: bool,
 }
 
 pub fn parse(desc: SdtDescriptor) -> Result<DmarTable, AcpiError> {
@@ -107,17 +72,6 @@ pub fn parse(desc: SdtDescriptor) -> Result<DmarTable, AcpiError> {
 
     let host_address_width = bytes[SDT_HEADER_LEN];
     let flags = bytes[SDT_HEADER_LEN + 1];
-    // F-ACPI-7 (w25-fix-acpi-firmware): the DMAR fixed header's own
-    // reserved field -- the 10 bytes after host_address_width/flags --
-    // is examined with the same strictness this parser already
-    // applies to scope reserved bytes: nonzero refuses.
-    if bytes[SDT_HEADER_LEN + 2..DMAR_HEADER_LEN]
-        .iter()
-        .any(|reserved_byte| *reserved_byte != 0)
-    {
-        crate::serial_println!("[IOMMU][VT-d] DMAR header reserved bytes nonzero; table refused");
-        return Err(AcpiError::InvalidDmar);
-    }
     crate::serial_println!(
         "[IOMMU][VT-d] haw={} flags={:#04x}",
         host_address_width as u16 + 1,
@@ -155,12 +109,10 @@ pub fn parse(desc: SdtDescriptor) -> Result<DmarTable, AcpiError> {
             length,
         };
         if table.structures.push(structure).is_err() {
-            // F-ACPI-3: denial-carrying RMRR records may not
-            // truncate; refuse the table (w25-fix-acpi-firmware).
             crate::serial_println!(
-                "[IOMMU][VT-d] structure list full; DMAR refused (denial-record truncation)"
+                "[IOMMU][VT-d] structure list full; remaining DMAR structures truncated"
             );
-            return Err(AcpiError::InvalidDmar);
+            break;
         }
 
         let slice = &bytes[offset..offset + length];
@@ -188,12 +140,7 @@ pub fn parse(desc: SdtDescriptor) -> Result<DmarTable, AcpiError> {
                     rmrr.scopes.len()
                 );
                 if table.rmrrs.push(rmrr).is_err() {
-                    // F-ACPI-3: RMRRs are deny windows; dropping one
-                    // un-fences its devices -- refusal, not warn.
-                    crate::serial_println!(
-                        "[IOMMU][VT-d] RMRR list full; DMAR refused (denial-record truncation)"
-                    );
-                    return Err(AcpiError::InvalidDmar);
+                    crate::serial_println!("[IOMMU][VT-d] RMRR list full; RMRR truncated");
                 }
             }
             DMAR_STRUCT_ATSR | DMAR_STRUCT_RHSA => {
@@ -251,14 +198,6 @@ fn parse_rmrr(bytes: &[u8]) -> Result<Rmrr, AcpiError> {
     if bytes.len() < 24 {
         return Err(AcpiError::InvalidDmar);
     }
-    // F-IOMMU-1-14 (audit-iommu-1): read the RMRR reserved field the
-    // same way the rest of this parser reads them — nonzero reserved
-    // bytes are malformed input, not a flag to mask. Refusing is
-    // stricter than the audit's `&0xFE` candidate and matches
-    // `read_u16`'s own documented RMRR-reserved check (QEMU emits 0).
-    if read_u16(bytes, 4).ok_or(AcpiError::InvalidDmar)? != 0 {
-        return Err(AcpiError::InvalidDmar);
-    }
     let segment = read_u16(bytes, 6).ok_or(AcpiError::InvalidDmar)?;
     let base = read_u64(bytes, 8).ok_or(AcpiError::InvalidDmar)?;
     let limit = read_u64(bytes, 16).ok_or(AcpiError::InvalidDmar)?;
@@ -300,63 +239,18 @@ fn parse_device_scopes(
         {
             return Err(AcpiError::InvalidDmar);
         }
-        // F-PCI-1-5: bytes 2..4 are spec-reserved — nonzero refuses,
-        // the same strictness `parse_rmrr`/`parse_drhd` enforce on
-        // their reserved fields one structure up. A scope's PCI path
-        // is {dev,fn} PAIRS: an odd `length` would truncate a dangling
-        // byte — refuse it rather than silently misread the record.
-        if bytes[offset + 2] != 0 || bytes[offset + 3] != 0 || length % 2 != 0 {
-            return Err(AcpiError::InvalidDmar);
-        }
         let enumeration_id = bytes[offset + 4];
         let bus = bytes[offset + 5];
         let device = bytes[offset + 6];
         let function = bytes[offset + 7];
 
-        // Path pairs start at +6: each {dev,fn} hop sits on the bus the
-        // previous hop's secondary-bus register names (`bus` for path[0]).
-        let declared_path_len = (length - 6) / 2;
-        let mut path = Vec::new();
-        let mut path_truncated = false;
-        // F-PCI-REV-1-1: the hop-domain gate lives inside the PCI
-        // scope-type arm, matching both richer adapters — only
-        // ENDPOINT/BRIDGE records declare a {dev,fn} PCI path to
-        // interpret. Unknown/future scope types keep the record but
-        // skip path interpretation ("do not interpret path"): their
-        // encoding is open, so gating it could refuse a valid scope —
-        // and the whole DMAR with it.
-        if matches!(
-            scope_type,
-            DMAR_SCOPE_TYPE_ENDPOINT | DMAR_SCOPE_TYPE_BRIDGE
-        ) {
-            for hop in 0..declared_path_len {
-                let device = bytes[offset + 6 + 2 * hop];
-                let function = bytes[offset + 6 + 2 * hop + 1];
-                // F-PCI-1-5: every hop names a real PCI coordinate —
-                // device <= 31, function <= 7, `PciBdf::new`'s domain.
-                // Refusing out-of-range hops at the envelope unifies
-                // the downstream postures on the strictest semantic:
-                // neither the join's whole-install abort nor the
-                // collectors' skip can fire on a parsed table.
-                if device > 31 || function > 7 {
-                    return Err(AcpiError::InvalidDmar);
-                }
-                let entry = DeviceScopePath { device, function };
-                if path.push(entry).is_err() {
-                    path_truncated = true;
-                    break;
-                }
-            }
-        }
-
         crate::serial_println!(
-            "[IOMMU][VT-d] device scope type={} bus={:#04x} dev={:#04x} fn={} enum_id={} path_len={}",
+            "[IOMMU][VT-d] device scope type={} bus={:#04x} dev={:#04x} fn={} enum_id={}",
             scope_type,
             bus,
             device,
             function,
-            enumeration_id,
-            declared_path_len
+            enumeration_id
         );
 
         if scopes
@@ -366,8 +260,6 @@ fn parse_device_scopes(
                 bus,
                 device,
                 function,
-                path,
-                path_truncated,
             })
             .is_err()
         {

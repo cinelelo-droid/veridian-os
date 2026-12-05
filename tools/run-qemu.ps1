@@ -12,8 +12,14 @@ param(
     [switch]$DisableMultiProcess,
     [switch]$Avx2,        # Expose AVX2/FMA/XSAVE for tensor acceleration benchmarks
     [switch]$HypervisorProbe, # Build kernel with VMX probe only
+    [switch]$HypervisorSmoke, # Build and run the VMX/EPT smoke guest
+    [switch]$LinuxGuestSmoke, # Build and run the controlled headless Linux guest VM-entry path
+    [switch]$LinuxGuestDebug, # Add verbose Linux guest VM-exit logging
+    [string]$LinuxKernelPath,  # Explicit bzImage path for LinuxGuestSmoke embedded payload
+    [string]$LinuxInitramfsPath, # Explicit initramfs.cpio path for LinuxGuestSmoke embedded payload
+    [switch]$LinuxGuestEmbeddedPayload, # Use kernel\payloads\linux\bzImage + initramfs.cpio by default
     [switch]$PciProbe,    # Build kernel with ACPI+PCI ECAM read-only probe
-    [switch]$GpuDiscovery,# Build kernel with ACPI+PCI enumeration; the candidate verdict now comes from tools/navi33_candidates.py over the captured [PCI] log (Phase 39.7 — the policy relocated out of Ring 0)
+    [switch]$GpuDiscovery,# Build kernel with ACPI+PCI+AMD GPU candidate discovery
     [switch]$IommuSmoke,  # Build kernel with read-only DMAR/IVRS + IOMMU default-deny smoke
     [switch]$IommuProgram,# Build kernel with controlled IOMMU programming path (dry-run by default)
     [switch]$ConfirmIommuProgram, # Explicitly allow IOMMU control writes and TE attempt in QEMU
@@ -142,9 +148,19 @@ function Write-KvmPreflight {
     if ($flags.Count -gt 0) {
         Write-Host "[KVM] cpu flags: svm=$(Test-LinuxCpuFlag $flags 'svm') npt=$(Test-LinuxCpuFlag $flags 'npt') nrip_save=$(Test-LinuxCpuFlag $flags 'nrip_save') vmx=$(Test-LinuxCpuFlag $flags 'vmx')" -ForegroundColor Cyan
     }
+    if ($ResolvedBackend -eq "SVM" -and $LinuxGuestSmoke) {
+        if ($flags.Count -gt 0 -and -not (Test-LinuxCpuFlag $flags "nrip_save")) {
+            Write-Host "[KVM] WARNING: /proc/cpuinfo does not show nrip_save; kernel must still gate on CPUID 0x8000000A.NRIPS before Linux VMRUN." -ForegroundColor Yellow
+        }
+    }
 }
 
 if ($Release) { $BuildMode = "release" }
+$hypervisorModes = @($HypervisorProbe, $HypervisorSmoke, $LinuxGuestSmoke) | Where-Object { $_ }
+if ($hypervisorModes.Count -gt 1) {
+    Write-Host "[ERROR] Use only one hypervisor mode: -HypervisorProbe, -HypervisorSmoke, or -LinuxGuestSmoke." -ForegroundColor Red
+    exit 1
+}
 if ($Kvm -and $Whpx) {
     Write-Host "[ERROR] Use either -Kvm or -Whpx, not both." -ForegroundColor Red
     exit 1
@@ -168,13 +184,26 @@ if ($ConfirmIommuProgram -and -not $IommuProgram) {
     Write-Host "[ERROR] -ConfirmIommuProgram requires -IommuProgram." -ForegroundColor Red
     exit 1
 }
+if ($LinuxGuestDebug -and -not $LinuxGuestSmoke) {
+    Write-Host "[ERROR] -LinuxGuestDebug requires -LinuxGuestSmoke." -ForegroundColor Red
+    exit 1
+}
 if ($WhpxBaseCpu -and -not $Whpx) {
     Write-Host "[ERROR] -WhpxBaseCpu requires -Whpx." -ForegroundColor Red
     exit 1
 }
+if (($LinuxGuestEmbeddedPayload -or $LinuxKernelPath -or $LinuxInitramfsPath) -and -not $LinuxGuestSmoke) {
+    Write-Host "[ERROR] Linux payload options require -LinuxGuestSmoke." -ForegroundColor Red
+    exit 1
+}
+if (($LinuxKernelPath -and -not $LinuxInitramfsPath) -or ($LinuxInitramfsPath -and -not $LinuxKernelPath)) {
+    Write-Host "[ERROR] Use -LinuxKernelPath and -LinuxInitramfsPath together." -ForegroundColor Red
+    exit 1
+}
+
 $hostCpuVendor = "Unknown"
 $resolvedHypervisorBackend = $HypervisorBackend
-if ($HypervisorProbe) {
+if ($HypervisorProbe -or $HypervisorSmoke -or $LinuxGuestSmoke) {
     $hostCpuVendor = Get-HostCpuVendor
     if ($HypervisorBackend -eq "VMX" -and $hostCpuVendor -eq "AMD") {
         Write-Host "[ERROR] VMX backend requested on an AMD host; AMD exposes SVM/AMD-V, not VMX." -ForegroundColor Red
@@ -197,6 +226,39 @@ if ($HypervisorProbe) {
 if ($Kvm) {
     Write-KvmPreflight -ResolvedBackend $resolvedHypervisorBackend
 }
+$linuxPayloadRequested = $LinuxGuestEmbeddedPayload -or $LinuxKernelPath -or $LinuxInitramfsPath
+if ($LinuxGuestSmoke -and $resolvedHypervisorBackend -eq "SVM" -and $linuxPayloadRequested -and -not $Kvm -and -not $Whpx) {
+    Write-Host "[ERROR] LinuxGuestSmoke with SVM requires hardware acceleration exposing nested SVM/NRIPS." -ForegroundColor Red
+    Write-Host "        Refusing silent TCG fallback because QEMU TCG does not provide a safe Linux nRIP path." -ForegroundColor Yellow
+    Write-Host "        Re-run on AMD/KVM with -Kvm; the script will use -cpu host,+svm,+npt,+nrip-save." -ForegroundColor Yellow
+    exit 1
+}
+if ($LinuxGuestSmoke -and $resolvedHypervisorBackend -eq "SVM" -and $Kvm -and $runningOnWindows) {
+    Write-Host "[ERROR] LinuxGuestSmoke with SVM requires AMD KVM exposing nested SVM/NRIPS." -ForegroundColor Red
+    Write-Host "        This PowerShell session is running on Windows, where QEMU cannot provide the KVM accelerator." -ForegroundColor Yellow
+    Write-Host "        Re-run from Linux/KVM on the AMD host with -Kvm; do not use TCG for the SVM Linux path." -ForegroundColor Yellow
+    exit 1
+}
+
+$resolvedLinuxKernelPath = $null
+$resolvedLinuxInitramfsPath = $null
+if ($LinuxGuestEmbeddedPayload -and -not $LinuxKernelPath -and -not $LinuxInitramfsPath) {
+    $LinuxKernelPath = Join-Path $ProjectRoot "kernel\payloads\linux\bzImage"
+    $LinuxInitramfsPath = Join-Path $ProjectRoot "kernel\payloads\linux\initramfs.cpio"
+}
+if ($LinuxKernelPath -or $LinuxInitramfsPath) {
+    if (-not (Test-Path -LiteralPath $LinuxKernelPath -PathType Leaf)) {
+        Write-Host "[ERROR] Linux bzImage not found: $LinuxKernelPath" -ForegroundColor Red
+        exit 1
+    }
+    if (-not (Test-Path -LiteralPath $LinuxInitramfsPath -PathType Leaf)) {
+        Write-Host "[ERROR] Linux initramfs not found: $LinuxInitramfsPath" -ForegroundColor Red
+        exit 1
+    }
+    $resolvedLinuxKernelPath = (Resolve-Path -LiteralPath $LinuxKernelPath).Path
+    $resolvedLinuxInitramfsPath = (Resolve-Path -LiteralPath $LinuxInitramfsPath).Path
+}
+
 Write-Host ""
 Write-Host "----------------------------------------------------" -ForegroundColor Cyan
 Write-Host "-          VeridianOS QEMU Launcher                -" -ForegroundColor Cyan
@@ -271,7 +333,17 @@ if (-not (Test-Path $ovmfCode)) {
 # -- Build --------------------------------------------------------------
 Write-Host ""
 $kernelFeatureList = @()
-if ($HypervisorProbe) {
+if ($LinuxGuestSmoke) {
+    $kernelFeatureList += "hypervisor-linux-smoke"
+    if ($LinuxGuestDebug) {
+        $kernelFeatureList += "linux-guest-debug"
+    }
+    if ($resolvedLinuxKernelPath) {
+        $kernelFeatureList += "linux-guest-embedded-payload"
+    }
+} elseif ($HypervisorSmoke) {
+    $kernelFeatureList += "hypervisor-smoke"
+} elseif ($HypervisorProbe) {
     $kernelFeatureList += "hypervisor"
 }
 if ($IommuProgram) {
@@ -282,18 +354,40 @@ if ($IommuProgram) {
 } elseif ($IommuSmoke) {
     $kernelFeatureList += "iommu-smoke"
 } elseif ($GpuDiscovery) {
-    # Phase 39.7: the gpu-discovery feature is gone with the relocated
-    # policy — the kernel keeps enumeration only; run
-    # tools/navi33_candidates.py over this run's serial log for the verdict.
-    $kernelFeatureList += "pci"
+    $kernelFeatureList += "gpu-discovery"
 } elseif ($PciProbe) {
     $kernelFeatureList += "pci"
 }
 $kernelFeatures = $kernelFeatureList -join ","
+if ($resolvedLinuxKernelPath) {
+    $kernelInfo = Get-Item -LiteralPath $resolvedLinuxKernelPath
+    $initramfsInfo = Get-Item -LiteralPath $resolvedLinuxInitramfsPath
+    Write-Host "[LINUX] Embedding bzImage: $resolvedLinuxKernelPath ($($kernelInfo.Length) bytes)" -ForegroundColor Cyan
+    Write-Host "[LINUX] Embedding initramfs: $resolvedLinuxInitramfsPath ($($initramfsInfo.Length) bytes)" -ForegroundColor Cyan
+}
 
+$oldLinuxBzImage = $env:VERIDIAN_LINUX_BZIMAGE
+$oldLinuxInitramfs = $env:VERIDIAN_LINUX_INITRAMFS
 $buildExitCode = 0
-& (Join-Path $ProjectRoot "tools\create-disk.ps1") -BuildMode $BuildMode -KernelFeatures $kernelFeatures -EnableMultiProcess:$EnableMultiProcess -DisableMultiProcess:$DisableMultiProcess
-$buildExitCode = $LASTEXITCODE
+try {
+    if ($resolvedLinuxKernelPath) {
+        $env:VERIDIAN_LINUX_BZIMAGE = $resolvedLinuxKernelPath
+        $env:VERIDIAN_LINUX_INITRAMFS = $resolvedLinuxInitramfsPath
+    }
+    & (Join-Path $ProjectRoot "tools\create-disk.ps1") -BuildMode $BuildMode -KernelFeatures $kernelFeatures -EnableMultiProcess:$EnableMultiProcess -DisableMultiProcess:$DisableMultiProcess
+    $buildExitCode = $LASTEXITCODE
+} finally {
+    if ($null -eq $oldLinuxBzImage) {
+        Remove-Item Env:\VERIDIAN_LINUX_BZIMAGE -ErrorAction SilentlyContinue
+    } else {
+        $env:VERIDIAN_LINUX_BZIMAGE = $oldLinuxBzImage
+    }
+    if ($null -eq $oldLinuxInitramfs) {
+        Remove-Item Env:\VERIDIAN_LINUX_INITRAMFS -ErrorAction SilentlyContinue
+    } else {
+        $env:VERIDIAN_LINUX_INITRAMFS = $oldLinuxInitramfs
+    }
+}
 if ($buildExitCode -ne 0) {
     Write-Host "[ERROR] Build pipeline failed. Aborting QEMU launch." -ForegroundColor Red
     exit $buildExitCode
@@ -309,12 +403,37 @@ Write-Host "[QEMU] RAM: ${Memory} MiB | Build: $BuildMode" -ForegroundColor Cyan
 if ($kernelFeatures) {
     Write-Host "[QEMU] Kernel features: $kernelFeatures" -ForegroundColor Cyan
 }
-if ($HypervisorProbe) {
+if ($resolvedLinuxKernelPath) {
+    Write-Host "[QEMU] Linux payload: bzImage=$resolvedLinuxKernelPath" -ForegroundColor Cyan
+    Write-Host "[QEMU] Linux payload: initramfs=$resolvedLinuxInitramfsPath" -ForegroundColor Cyan
+}
+if ($HypervisorProbe -or $HypervisorSmoke -or $LinuxGuestSmoke) {
     Write-Host "[QEMU] Hypervisor backend request: $HypervisorBackend | host CPU: $hostCpuVendor | resolved: $resolvedHypervisorBackend" -ForegroundColor Cyan
+}
+if ($HypervisorProbe -or $HypervisorSmoke) {
     if ($resolvedHypervisorBackend -eq "SVM") {
-        Write-Host "[QEMU] SVM probe is CPUID/capability read-only; EFER/VM_CR/VM_HSAVE_PA are not written." -ForegroundColor Cyan
+        if ($HypervisorSmoke) {
+            Write-Host "[QEMU] SVM 11.6E runs a synthetic NPT guest and expects CPUID, IOIO, NPF, HLT exits." -ForegroundColor Cyan
+        } else {
+            Write-Host "[QEMU] SVM probe is CPUID/capability read-only; EFER/VM_CR/VM_HSAVE_PA are not written." -ForegroundColor Cyan
+        }
+    } elseif ($HypervisorSmoke) {
+        Write-Host "[QEMU] VMX smoke expects VMXON, CPUID, IO, EPT violation, HLT, VMXOFF." -ForegroundColor Cyan
     } else {
         Write-Host "[QEMU] Hypervisor probe checks the selected backend capabilities." -ForegroundColor Cyan
+    }
+}
+if ($LinuxGuestSmoke) {
+    if ($resolvedHypervisorBackend -eq "SVM") {
+        Write-Host "[QEMU] SVM Linux guest smoke requires CPUID 0x8000000A.NRIPS and hardware acceleration." -ForegroundColor Cyan
+        Write-Host "[QEMU] Without NRIPS, the kernel must report MissingCapability('nrips') before VMRUN." -ForegroundColor Cyan
+    } else {
+        Write-Host "[QEMU] Linux guest smoke targets headless early boot up to /init when a real bzImage/initramfs is linked." -ForegroundColor Cyan
+        Write-Host "[QEMU] Without a real Linux payload, it must report PayloadMissing before VM-entry." -ForegroundColor Cyan
+    }
+    Write-Host "[QEMU] Linux guest smoke does not enable IOMMU, GPU, PCI passthrough, BAR mapping, or bus mastering." -ForegroundColor Cyan
+    if ($LinuxGuestDebug) {
+        Write-Host "[QEMU] Linux guest debug logs CPUID/MSR/PIO/unknown VM-exits verbosely." -ForegroundColor Cyan
     }
 }
 if ($PciProbe -or $GpuDiscovery -or $IommuSmoke -or $IommuProgram) {
@@ -404,7 +523,7 @@ if ($Kvm) {
 
 
 # CPU features. Default remains conservative so scalar fallback is always tested.
-if ($HypervisorProbe) {
+if ($HypervisorProbe -or $HypervisorSmoke -or $LinuxGuestSmoke) {
     if ($resolvedHypervisorBackend -eq "SVM") {
         if ($CpuHost -or $Kvm) {
             $qemuArgs += @("-cpu", "host,+nx,+xsave,+svm,+npt,+nrip-save")

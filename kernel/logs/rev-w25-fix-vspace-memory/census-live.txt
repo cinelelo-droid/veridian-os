@@ -1,5 +1,0 @@
-=== census recounts at merge tip c92e8e23a ===
-TRACK-U rows (merge tip, before this lane): 1197
-pub mod decls: 1410
-fn defect_ sites: 1322
-kernel/src loc: 171493

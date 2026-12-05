@@ -140,73 +140,40 @@ pub struct QuantizedTensor<'a> {
     pub zero_point: i8,
 }
 
-/// Typed refusals from [`Tensor::from_safetensors_window`] —
-/// file-controlled values that failed a bound, reported as an error
-/// rather than a wrong pointer or a fault (F-LLM-1-1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WeightsError {
-    /// The file's u64 header length wraps usize or runs past the
-    /// staged extent — `data_ptr` never forms.
-    HeaderOverrun,
-    /// The declared tensor byte count does not fit inside
-    /// `[data_off, staged_len)`.
-    PayloadOverrun,
-    /// The payload start is not f32-aligned.
-    MisalignedPayload,
-}
-
 impl<'a> QuantizedTensor<'a> {
-    /// class3-corr (F-C3C-3): refuses instead of panicking — `shape`
-    /// rides the staged job descriptor, so a hostile dim must get a
-    /// `None`, not a panic lever in the weights path.
     pub fn from_int4_parts(
         shape: Vec<usize>,
         bytes: &'a [u8],
         scales: QuantScale<'a>,
         zero_point: i8,
-    ) -> Option<Self> {
-        if shape.len() != 2 {
-            return None;
-        }
-        let elems = checked_num_elements(&shape)?;
-        if bytes.len() != (elems + 1) / 2 {
-            return None;
-        }
+    ) -> Self {
+        assert_eq!(shape.len(), 2);
+        let elems = checked_num_elements(&shape);
+        assert_eq!(bytes.len(), (elems + 1) / 2, "INT4 byte length mismatch");
 
         if let QuantScale::PerGroup { group_size, scales } = scales {
-            if group_size == 0 {
-                return None;
-            }
+            assert!(group_size > 0, "INT4 group size must be non-zero");
             let k = shape[0];
             let n = shape[1];
-            // class3-r1-corr (R-CLASS3-3): the padded numerator is
-            // checked too — a wrapping add yields `groups == 0`,
-            // which a zero-length `scales` would satisfy.
-            let padded = k.checked_add(group_size - 1)?;
-            let groups = padded / group_size;
-            if Some(scales.len()) != groups.checked_mul(n) {
-                return None;
-            }
+            let groups = (k + group_size - 1) / group_size;
+            assert_eq!(scales.len(), groups * n, "INT4 scale layout mismatch");
         }
 
-        Some(Self {
+        Self {
             shape,
             bytes,
             scales,
             zero_point,
-        })
+        }
     }
 
     #[inline]
     fn signed_nibble(&self, idx: usize) -> i8 {
         let byte = self.bytes[idx / 2];
-        // Even element index → LOW nibble — the microtensor-core /
-        // GGML convention (element `i` is the low nibble), unified
-        // from this domain's historical even→HIGH order (F-LLM-1-7).
         let nibble = if idx % 2 == 0 {
-            byte & 0x0f
-        } else {
             (byte >> 4) & 0x0f
+        } else {
+            byte & 0x0f
         };
         if (nibble & 0x08) != 0 {
             (nibble as i8) - 16
@@ -250,66 +217,36 @@ impl<'a> Tensor<'a> {
 
     /// Create a new tensor with a given shape, filled with zeros.
     pub fn zeros(shape: Vec<usize>) -> Self {
-        let size = checked_num_elements(&shape)
-            .expect("tensor shape element count overflow");
+        let size = checked_num_elements(&shape);
         Self {
             shape,
             data: Storage::Owned(AlignedF32Buf::zeroed(size)),
         }
     }
 
-    /// Map the f32 payload window of a staged safetensors image —
-    /// `staged_len` is the loader-reported extent of the mapping at
-    /// `base_ptr` (the domain's descriptor probe). Checked arithmetic
-    /// end-to-end: `8 + n` via `checked_add`, `data_ptr` bounded
-    /// inside `[base_ptr, base_ptr + staged_len)`, the declared tensor
-    /// byte count bounded inside `[data_off, staged_len)` — every
-    /// `+`/`*` on file-controlled values goes through `checked_*` and
-    /// any violation is a typed refusal, never a wrong pointer or a
-    /// fault (F-LLM-1-1). The f32-alignment gate stands. This is a
-    /// payload window, not a header parse — the JSON block is skipped
-    /// by length, never walked (F-LLM-1-6(a)).
-    pub fn from_safetensors_window(
-        base_ptr: *const u8,
-        staged_len: usize,
-        shape: Vec<usize>,
-    ) -> Result<Self, WeightsError> {
-        if staged_len < size_of::<u64>() {
-            return Err(WeightsError::HeaderOverrun);
-        }
+    /// Parse a safetensors file directly from memory when its f32 payload is aligned.
+    pub fn from_safetensors_ptr(base_ptr: *const u8, shape: Vec<usize>) -> Self {
         let n = unsafe { core::ptr::read_unaligned(base_ptr as *const u64) } as usize;
-        let data_off = 8usize
-            .checked_add(n)
-            .ok_or(WeightsError::HeaderOverrun)?;
-        if data_off > staged_len {
-            return Err(WeightsError::HeaderOverrun);
-        }
-        let num_elements = shape
-            .iter()
-            .try_fold(1usize, |acc, &d| acc.checked_mul(d))
-            .ok_or(WeightsError::PayloadOverrun)?;
-        let tensor_bytes = num_elements
-            .checked_mul(size_of::<f32>())
-            .ok_or(WeightsError::PayloadOverrun)?;
-        if tensor_bytes > staged_len - data_off {
-            return Err(WeightsError::PayloadOverrun);
-        }
-        let data_ptr = unsafe { base_ptr.add(data_off) };
-        if data_ptr as usize % align_of::<f32>() != 0 {
-            return Err(WeightsError::MisalignedPayload);
-        }
+        let data_ptr = unsafe { base_ptr.add(8 + n) };
+        assert_eq!(
+            data_ptr as usize % align_of::<f32>(),
+            0,
+            "safetensors f32 payload is not f32-aligned"
+        );
+
+        let num_elements = checked_num_elements(&shape);
         let raw_floats =
             unsafe { core::slice::from_raw_parts(data_ptr as *const f32, num_elements) };
-        Ok(Self {
+
+        Self {
             shape,
             data: Storage::Mapped(raw_floats),
-        })
+        }
     }
 
     /// Create a new tensor with a given shape and data.
     pub fn new(shape: Vec<usize>, data: Vec<f32>) -> Self {
-        let size = checked_num_elements(&shape)
-            .expect("tensor shape element count overflow");
+        let size = checked_num_elements(&shape);
         assert_eq!(data.len(), size, "Data length does not match shape");
         Self {
             shape,
@@ -501,10 +438,7 @@ pub fn matmul_int4_scalar_into(
             let mut sum = 0.0;
             for l in 0..k {
                 let idx = l * n + j;
-                // Widen before subtracting — `nibble − zero_point`
-                // is computed in i32, never i8 (F-LLM-1-4); matches
-                // the upstream GGML dequant semantics.
-                let q = (i32::from(b.signed_nibble(idx)) - i32::from(b.zero_point)) as f32;
+                let q = (b.signed_nibble(idx) - b.zero_point) as f32;
                 sum += a[i * k + l] * q * b.scale_for(l, j, n);
             }
             c[i * n + j] = sum;
@@ -565,12 +499,14 @@ pub fn checksum(tensor: &Tensor<'_>) -> f32 {
     tensor.as_slice().iter().fold(0.0, |acc, val| acc + *val)
 }
 
-// class3-corr (F-C3C-3): Option-returning — the staged path propagates
-// refusal; internal callers keep `.expect` on shapes already bounded by
-// a parse-time refusal (`from_safetensors_window` proves num_elements
-// fits, so downstream products of the same dims cannot wrap).
-fn checked_num_elements(shape: &[usize]) -> Option<usize> {
-    shape.iter().try_fold(1usize, |acc, &d| acc.checked_mul(d))
+fn checked_num_elements(shape: &[usize]) -> usize {
+    let mut size = 1usize;
+    for &dim in shape {
+        size = size
+            .checked_mul(dim)
+            .expect("tensor shape element count overflow");
+    }
+    size
 }
 
 fn checked_matmul_dims(a_shape: &[usize], b_shape: &[usize]) -> (usize, usize, usize) {
@@ -695,19 +631,16 @@ unsafe fn matmul_int4_avx2_tiled(
                         let mut acc = unsafe { _mm256_load_ps(c.as_ptr().add(i * n + j)) };
                         for l in kk..k_end {
                             let base = l * n + j;
-                            // i32 widening like the scalar leg
-                            // (F-LLM-1-4) — the i8 subtract wraps
-                            // for |nibble − zp| > 127.
-                            let zp = i32::from(b.zero_point);
+                            let zp = b.zero_point;
                             let q = _mm256_setr_epi32(
-                                i32::from(b.signed_nibble(base)) - zp,
-                                i32::from(b.signed_nibble(base + 1)) - zp,
-                                i32::from(b.signed_nibble(base + 2)) - zp,
-                                i32::from(b.signed_nibble(base + 3)) - zp,
-                                i32::from(b.signed_nibble(base + 4)) - zp,
-                                i32::from(b.signed_nibble(base + 5)) - zp,
-                                i32::from(b.signed_nibble(base + 6)) - zp,
-                                i32::from(b.signed_nibble(base + 7)) - zp,
+                                (b.signed_nibble(base) - zp) as i32,
+                                (b.signed_nibble(base + 1) - zp) as i32,
+                                (b.signed_nibble(base + 2) - zp) as i32,
+                                (b.signed_nibble(base + 3) - zp) as i32,
+                                (b.signed_nibble(base + 4) - zp) as i32,
+                                (b.signed_nibble(base + 5) - zp) as i32,
+                                (b.signed_nibble(base + 6) - zp) as i32,
+                                (b.signed_nibble(base + 7) - zp) as i32,
                             );
                             let qf = _mm256_cvtepi32_ps(q);
                             let scales = match b.scales {

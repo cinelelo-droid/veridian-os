@@ -114,24 +114,7 @@ impl FramebufferConsole {
     ///
     /// # Safety
     /// The framebuffer address must be a valid, mapped memory region.
-    /// F-BOOT-1-7: the handoff contract is checked here too — the
-    /// bootloader refuses contract-violating modes upstream, but a
-    /// malformed handoff reaching the kernel must never bind: bpp is
-    /// 4, stride covers the width, and stride*height*bpp fits the
-    /// declared aperture.
     pub unsafe fn new(info: FramebufferInfo) -> Self {
-        // F-BOOT-REV-1-1 (boot-r1-corr): the mirror bound is exact —
-        // a checked product refuses a wrap instead of passing a
-        // truncated window.
-        let raster_bytes = u64::from(info.stride)
-            .checked_mul(u64::from(info.height))
-            .and_then(|px| px.checked_mul(u64::from(info.bytes_per_pixel)));
-        assert!(
-            info.bytes_per_pixel == 4
-                && info.stride >= info.width
-                && raster_bytes.map_or(false, |bytes| bytes <= info.size),
-            "[FB] framebuffer contract violated — refusing to bind (F-BOOT-1-7 fail-closed)"
-        );
         let max_col = info.width as usize / font::GLYPH_WIDTH;
         let max_row = info.height as usize / font::GLYPH_HEIGHT;
 
@@ -159,7 +142,6 @@ impl FramebufferConsole {
 
         for y in 0..height {
             for x in 0..self.info.width as usize {
-                // SAFETY: `bg_pixel` names the window/frame mapped or bounded above.
                 unsafe {
                     let offset = y * stride + x;
                     self.fb_ptr.add(offset).write_volatile(bg_pixel);
@@ -199,7 +181,6 @@ impl FramebufferConsole {
                 let x = px_x + bit;
                 let y = px_y + row_idx;
                 if x < self.info.width as usize && y < self.info.height as usize {
-                    // SAFETY: `pixel` names the window/frame mapped or bounded above.
                     unsafe {
                         let offset = y * stride + x;
                         self.fb_ptr.add(offset).write_volatile(pixel);
@@ -220,7 +201,6 @@ impl FramebufferConsole {
         // Copy each line up by one text row
         for y in 0..(total_height - line_height) {
             for x in 0..width {
-                // SAFETY: `x)` names the window/frame mapped or bounded above.
                 unsafe {
                     let src = self
                         .fb_ptr
@@ -234,7 +214,6 @@ impl FramebufferConsole {
         // Clear the last line
         for y in (total_height - line_height)..total_height {
             for x in 0..width {
-                // SAFETY: `bg_pixel` names the window/frame mapped or bounded above.
                 unsafe {
                     self.fb_ptr.add(y * stride + x).write_volatile(bg_pixel);
                 }
@@ -291,13 +270,9 @@ impl FramebufferConsole {
     }
 
     /// Update the framebuffer pointer to use the direct physical map offset.
-    /// F-BOOT-1-7: a checked_add — an overflowing alias must not bind.
     pub fn enable_direct_map(&mut self) {
-        let direct_map_ptr = self
-            .info
-            .address
-            .checked_add(crate::mm::address::DIRECT_MAP_OFFSET)
-            .expect("[FB] framebuffer direct-map alias overflowed") as *mut u32;
+        let direct_map_ptr =
+            (self.info.address + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
         self.fb_ptr = direct_map_ptr;
     }
 }
@@ -317,13 +292,11 @@ macro_rules! fb_print {
     ($($arg:tt)*) => {{
         use core::fmt::Write;
         let rflags: u64;
-        // SAFETY: `pushfq` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("pushfq", "pop {}", out(reg) rflags, options(nomem, preserves_flags));
         }
         let was_enabled = (rflags & (1 << 9)) != 0;
         if was_enabled {
-            // SAFETY: `cli` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!("cli", options(nomem, nostack, preserves_flags));
             }
@@ -332,7 +305,6 @@ macro_rules! fb_print {
             let _ = write!(console, $($arg)*);
         }
         if was_enabled {
-            // SAFETY: `sti` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!("sti", options(nomem, nostack, preserves_flags));
             }

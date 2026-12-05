@@ -1,7 +1,0 @@
-8959:running 15 tests
-8994:test result: FAILED. 13 passed; 2 failed; 0 ignored; 0 measured; 14628 filtered out; finished in 0.64s
-    r_rev_w25_fix_loader_spawn::review_records_present
-
-test result: FAILED. 13 passed; 2 failed; 0 ignored; 0 measured; 14628 filtered out; finished in 0.64s
-
-error: test failed, to rerun pass `--lib`

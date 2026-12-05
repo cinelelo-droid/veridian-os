@@ -78,26 +78,6 @@ pub enum ManifestError {
     ServiceDependencyRejected,
     /// Schema V3 capability-request validation rejected the manifest.
     CapabilityRequestRejected,
-    /// Manifest document exceeds a bounded-parser size/line/statement
-    /// limit. Distinct from `ManifestTruncated` (too short) — this is
-    /// too large.
-    ManifestTooLarge,
-    /// Manifest document is well-formed enough to reach the parser but
-    /// violates the strict profile (bad syntax, field, or value) without
-    /// being attributable to truncation or an unsupported version.
-    ManifestMalformed,
-    /// The manifest's declared entrypoint/backend combination is not
-    /// spawnable on this path (pre-V3 schema without an entrypoint
-    /// declaration, or a Linux guest payload on the native component
-    /// path).
-    UnsupportedEntrypoint,
-    /// F-LS-2: the declared grant/runtime/isolation policy cannot be
-    /// installed by this spawn pipeline -- authority beyond the
-    /// ADR-0005 Minimal root arrives only via the S6 broker, never the
-    /// manifest, so a declared-but-unimplementable profile refuses the
-    /// spawn rather than arming a component whose declared policy
-    /// never lands.
-    DeclaredPolicyUnimplementable,
     /// An internal invariant was violated (should never happen).
     InternalInvariant,
 }
@@ -131,10 +111,6 @@ impl ManifestError {
             Self::ArrayOverflow => "cm-array-overflow",
             Self::ServiceDependencyRejected => "cm-service-dependency-rejected",
             Self::CapabilityRequestRejected => "cm-capability-request-rejected",
-            Self::ManifestTooLarge => "cm-manifest-too-large",
-            Self::ManifestMalformed => "cm-manifest-malformed",
-            Self::UnsupportedEntrypoint => "cm-unsupported-entrypoint",
-            Self::DeclaredPolicyUnimplementable => "cm-declared-policy-unimplementable",
             Self::InternalInvariant => "cm-internal-invariant",
         }
     }
@@ -156,17 +132,9 @@ pub fn validate_component_name(name: &[u8]) -> Result<(), ManifestError> {
 }
 
 /// Validate component count is within `MAX_COMPONENTS`.
-///
-/// F-CMP-5: a zero count refuses as `CountOverflow` -- an empty
-/// component set violates the collection grammar's minimum arity,
-/// which is a count-class rejection, not a truncation. The arm stays
-/// live for non-collection callers: the consume path's `resolved`
-/// can never be empty, but this validator is a shared preflight gate,
-/// not a collection-local fast path, so it refuses the invalid input
-/// in its own right.
 pub fn validate_component_count(count: usize) -> Result<(), ManifestError> {
     if count == 0 {
-        return Err(ManifestError::CountOverflow);
+        return Err(ManifestError::ManifestTruncated);
     }
     if count > MAX_COMPONENTS {
         return Err(ManifestError::CountOverflow);
@@ -435,7 +403,7 @@ mod tests {
 
     #[test]
     fn validate_component_count_rejects_zero() {
-        assert_eq!(validate_component_count(0), Err(ManifestError::CountOverflow));
+        assert_eq!(validate_component_count(0), Err(ManifestError::ManifestTruncated));
     }
 
     #[test]

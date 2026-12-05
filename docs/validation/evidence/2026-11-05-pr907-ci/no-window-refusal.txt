@@ -1,7 +1,0 @@
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.20s
-     Running unittests src/lib.rs (pr907-host-target/debug/build/r01a-host-invariants/debadb1e31429a9e/out/r01a_host_invariants-debadb1e31429a9e)
-
-running 1 test
-test r_fix_boot_deposit::tests::no_contiguous_kernel_window_fails_closed ... ok
-
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16063 filtered out; finished in 0.00s

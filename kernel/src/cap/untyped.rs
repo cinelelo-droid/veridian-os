@@ -11,18 +11,6 @@
 use super::capability::CapType;
 use crate::mm::address::PhysAddr;
 
-/// R-19-2 §2.3: where this untyped's physical range came from.
-/// Determines whether the range may be returned to the PMM.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UntypedProvenance {
-    /// Allocated from the buddy allocator at exactly `order`.
-    /// The untyped may return its range to the PMM when unreferenced.
-    PmmOwned { order: u8 },
-    /// A firmware/device physical range (MMIO, framebuffer, reserved).
-    /// Never returns to the PMM.
-    Foreign,
-}
-
 /// Untyped Memory — a capability to raw physical memory.
 #[derive(Debug, Clone)]
 pub struct UntypedMemory {
@@ -33,8 +21,6 @@ pub struct UntypedMemory {
     /// Current allocation watermark — next free offset from base.
     /// Monotonically increasing; never decreases until full revoke.
     pub(crate) watermark: u64,
-    /// R-19-2 §2.3: provenance of the physical range.
-    pub(crate) provenance: UntypedProvenance,
 }
 
 /// Result of a retype operation.
@@ -60,8 +46,8 @@ pub enum RetypeError {
     InvalidSizeBits,
     /// Invalid object type for retype.
     InvalidObjectType,
-    /// The untyped's base is not aligned for the requested object class —
-    /// an aligned watermark cannot repair a misaligned (foreign) base.
+    /// Alignment error.
+    #[allow(dead_code)]
     AlignmentError,
 }
 
@@ -77,26 +63,12 @@ impl core::fmt::Display for RetypeError {
 }
 
 impl UntypedMemory {
-    /// Create a new PMM-owned Untyped memory region.
-    /// The allocation `order` is stored with the object so teardown uses
-    /// the exact order the PMM allocated, not a guess from `size_bits`.
-    pub fn new_owned(base: PhysAddr, size_bits: u8, order: u8) -> Self {
+    /// Create a new Untyped memory region.
+    pub fn new(base: PhysAddr, size_bits: u8) -> Self {
         Self {
             base,
             size_bits,
             watermark: 0,
-            provenance: UntypedProvenance::PmmOwned { order },
-        }
-    }
-
-    /// Create a new Foreign (firmware/device) Untyped memory region.
-    /// Its range is never returned to the PMM.
-    pub fn new_foreign(base: PhysAddr, size_bits: u8) -> Self {
-        Self {
-            base,
-            size_bits,
-            watermark: 0,
-            provenance: UntypedProvenance::Foreign,
         }
     }
 
@@ -104,8 +76,8 @@ impl UntypedMemory {
     ///
     /// Uses `checked_shl` so that an invalid `size_bits >= 64` returns 0
     /// instead of invoking undefined behaviour (shift by full bit width).
-    /// All current callers use `size_bits <= 30`, but the constructors do
-    /// not validate `size_bits`, so this is defense-in-depth.
+    /// All current callers use `size_bits <= 30`, but `new()` is `pub` and
+    /// does not validate, so this is defense-in-depth.
     #[inline]
     pub fn size(&self) -> u64 {
         1u64.checked_shl(self.size_bits as u32).unwrap_or(0)
@@ -129,12 +101,6 @@ impl UntypedMemory {
     #[inline]
     pub fn size_bits(&self) -> u8 {
         self.size_bits
-    }
-
-    /// Provenance of the physical range.
-    #[inline]
-    pub fn provenance(&self) -> UntypedProvenance {
-        self.provenance
     }
 
     /// Whether this untyped is fully consumed.
@@ -162,15 +128,6 @@ impl UntypedMemory {
         }
 
         let object_size = 1u64 << object_size_bits;
-        // F-CNODE-1-4: a phys-bearing untyped's base must be page-aligned —
-        // `aligned_watermark` only preserves the base's alignment, it can
-        // never repair it, and a sub-page (foreign) base would carve
-        // sub-page phys objects. Coarser-than-page objects whose phys
-        // lands off their own granule are still minted: granule alignment
-        // is the MAP layer's refusal (InvalidGpa), never silently clamped.
-        if self.base.as_u64() % crate::mm::address::PAGE_SIZE != 0 {
-            return Err(RetypeError::AlignmentError);
-        }
         // Checked multiply: a `count` whose total size overflows u64 must be
         // rejected rather than wrapping past the space check and corrupting
         // the watermark invariant.
@@ -198,11 +155,8 @@ impl UntypedMemory {
         })
     }
 
-    /// Reset the watermark to zero — self-test use only
-    /// (`cap::mod.rs::self_test`); no production path rewinds a
-    /// watermark — revoke relies on `has_live_child_with_parent`
-    /// pinning plus object free, never a rewind. All previously
-    /// retyped objects become invalid.
+    /// Reset the watermark to zero (used during full revoke).
+    /// All previously retyped objects become invalid.
     pub fn reset(&mut self) {
         self.watermark = 0;
     }
@@ -220,9 +174,7 @@ mod tests {
     /// fails this test (the operation must return an error, never panic).
     #[test]
     fn retype_rejects_overflowing_count() {
-        // F-UR-5: the guessing `new()` is gone -- the PMM order is stated
-        // explicitly (1 MiB = 2^8 pages of 4 KiB above the base granule).
-        let mut ut = UntypedMemory::new_owned(PhysAddr::new(0x10_0000), 20, 8); // 1 MiB
+        let mut ut = UntypedMemory::new(PhysAddr::new(0x10_0000), 20); // 1 MiB
         // 2^62 objects of 4 KiB => 2^74 bytes, overflows u64.
         let overflowing_count: usize = 0x4000_0000_0000_0000;
         let res = ut.retype(CapType::Frame, 12, overflowing_count);
@@ -240,7 +192,7 @@ mod tests {
     /// returns 0, and `retype` fails safely with `InsufficientMemory`.
     #[test]
     fn size_does_not_panic_on_invalid_size_bits() {
-        let mut ut = UntypedMemory::new_owned(PhysAddr::new(0), 64, 52);
+        let mut ut = UntypedMemory::new(PhysAddr::new(0), 64);
         // Without checked_shl, this line panics in debug mode.
         assert_eq!(ut.size(), 0, "size() must return 0 for invalid size_bits");
         // retype must fail, not panic.

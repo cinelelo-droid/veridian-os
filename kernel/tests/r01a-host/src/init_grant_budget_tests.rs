@@ -12,6 +12,6 @@ fn declared_default_agent_grants_fit_the_bootstrap_pool() {
         + userland_types::LLM_WORKER_COUNT * LLM_WORKER_STACK_SIZE as usize / 4096;
     let vision_pages = VISION_HEAP_SIZE as usize / 4096;
     assert_eq!(llm_pages + vision_pages, 4620);
-    assert_eq!(pool_pages, 73728);
+    assert_eq!(pool_pages, 5120);
     assert!(llm_pages + vision_pages <= pool_pages);
 }

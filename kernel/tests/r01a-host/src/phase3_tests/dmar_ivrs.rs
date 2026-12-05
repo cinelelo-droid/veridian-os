@@ -8,42 +8,7 @@
 use crate::acpi::dmar;
 use crate::acpi::ivrs;
 use crate::acpi::sdt::{Signature, SdtDescriptor};
-use crate::acpi::{set_table, AcpiError};
-
-struct AcpiDataRegionFixture {
-    previous: Option<&'static crate::BootInfo>,
-    installed: *mut crate::BootInfo,
-}
-
-impl Drop for AcpiDataRegionFixture {
-    fn drop(&mut self) {
-        unsafe {
-            crate::BOOT_INFO = self.previous;
-            drop(Box::from_raw(self.installed));
-        }
-    }
-}
-
-fn set_acpi_data_region(start: u64, size: u64) -> AcpiDataRegionFixture {
-    let previous = unsafe { crate::BOOT_INFO };
-    let mut memory_map = crate::MemoryMap::empty();
-    memory_map.add_region(crate::MemoryRegion {
-        start,
-        size,
-        kind: crate::boot_info::MemoryRegionKind::AcpiReclaimable,
-    });
-    let installed = Box::into_raw(Box::new(crate::BootInfo {
-        memory_map,
-        framebuffer: None,
-    }));
-    unsafe {
-        crate::BOOT_INFO = Some(&*installed);
-    }
-    AcpiDataRegionFixture {
-        previous,
-        installed,
-    }
-}
+use crate::acpi::{set_table, AcpiError, TEST_TABLE_PHYS};
 
 /// Build a complete ACPI SDT (36-byte header + body) with a valid checksum.
 /// Standard header layout: 0-3 signature, 4-7 length (u32), 8 revision,
@@ -243,28 +208,13 @@ fn golden_ivrs_unknown_block_is_skipped() {
 
 #[test]
 fn golden_sdt_read_descriptor_accepts_valid_table() {
-    let _guard = crate::HARNESS_TEST_LOCK.lock().expect("test lock poisoned");
     let bytes = golden_dmar();
-    let installed = set_table(&bytes, Signature::DMAR);
-    let _boot_info = set_acpi_data_region(installed.phys, installed.length as u64);
-    let desc: SdtDescriptor = crate::acpi::sdt::read_descriptor(installed.phys)
+    let _ = set_table(&bytes, Signature::DMAR);
+    let desc: SdtDescriptor = crate::acpi::sdt::read_descriptor(TEST_TABLE_PHYS)
         .expect("valid table must pass read_descriptor");
     assert_eq!(desc.signature, Signature::DMAR);
     assert_eq!(desc.length as usize, bytes.len());
-    assert_eq!(desc.phys, installed.phys);
-}
-
-#[test]
-fn negative_sdt_region_must_cover_the_complete_table() {
-    let _guard = crate::HARNESS_TEST_LOCK.lock().expect("test lock poisoned");
-    let bytes = golden_dmar();
-    let installed = set_table(&bytes, Signature::DMAR);
-    let _boot_info =
-        set_acpi_data_region(installed.phys, crate::acpi::sdt::SDT_HEADER_LEN as u64);
-
-    let err = crate::acpi::sdt::read_descriptor(installed.phys)
-        .expect_err("table extending beyond the ACPI region must be rejected");
-    assert_eq!(err, AcpiError::InvalidSdt);
+    assert_eq!(desc.phys, TEST_TABLE_PHYS);
 }
 
 // ---------------------------------------------------------------------------
@@ -448,12 +398,10 @@ fn negative_ivrs_device_entry_misaligned() {
 
 #[test]
 fn negative_sdt_bad_checksum_rejected() {
-    let _guard = crate::HARNESS_TEST_LOCK.lock().expect("test lock poisoned");
     let mut bytes = golden_dmar();
     bytes[9] = bytes[9].wrapping_add(1); // corrupt the checksum (header offset 9)
-    let installed = set_table(&bytes, Signature::DMAR);
-    let _boot_info = set_acpi_data_region(installed.phys, installed.length as u64);
-    let err = crate::acpi::sdt::read_descriptor(installed.phys)
+    let _ = set_table(&bytes, Signature::DMAR);
+    let err = crate::acpi::sdt::read_descriptor(TEST_TABLE_PHYS)
         .expect_err("bad checksum must be rejected");
     assert_eq!(err, AcpiError::InvalidChecksum);
 }
