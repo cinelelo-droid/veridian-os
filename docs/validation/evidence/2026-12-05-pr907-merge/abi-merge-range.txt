@@ -1,0 +1,5 @@
+provenance walk: 2 manifest-touching commit(s) since a01332ca24f0feae3e3d01ae9c4f44522d913b4c merge-base a01332ca24f0
+PASS (regen provenance @ e8d14888ad2a) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 82d470c5d885) (amendment-backed drift): 12 drifted row(s) covered by 1 new marker(s)
+PASS: all 2 manifest-touching transition(s) since a01332ca24f0feae3e3d01ae9c4f44522d913b4c merge-base a01332ca24f0 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
