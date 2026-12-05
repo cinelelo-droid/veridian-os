@@ -32,23 +32,32 @@ mod tests {
         let claim = gauntlet
             .find("device_claim_target(DEVICE_NS_PLATFORM as u64, 1)")
             .expect("gauntlet Display device_claim");
-        let claim_target = gauntlet
-            .find("CPTR_CON_CSPACE_ROOT,")
-            .expect("claim into console cspace");
+        let claim_block = gauntlet[claim..claim + 800].replace("\r\n", "\n");
         assert!(
-            gauntlet[claim..claim + 800].contains("CPTR_CON_CSPACE_ROOT"),
+            claim_block.contains("CPTR_CON_CSPACE_ROOT"),
             "Display claim must target the console root CNode"
         );
         assert!(
-            gauntlet.contains("framebuffer claim for console failed"),
-            "failed init-side claim must be visible on serial"
+            claim_block.contains("CPTR_CON_CSPACE_ROOT,\n                22,"),
+            "Display claim must use base slot 22 in the console cspace"
         );
+        assert!(
+            claim_block.contains("CLAIM_ACCESS_EXCLUSIVE as u64"),
+            "Display claim must request exclusive access"
+        );
+        assert!(
+            claim_block.contains("CLAIM_ACCESS_EXCLUSIVE as u64,\n                464,"),
+            "Display claim anchor must live at init-root slot 464"
+        );
+        let claim_warn = gauntlet
+            .find("framebuffer claim for console failed")
+            .expect("failed init-side claim must be visible on serial");
         let console_start = gauntlet
             .find("tcb_start(CPTR_CON_TCB)")
             .expect("console thread start");
         assert!(
-            claim < console_start && claim_target < console_start,
-            "init must claim Display before the console thread starts"
+            claim < console_start && claim_warn < console_start,
+            "init Display claim block must finish before the console thread starts"
         );
 
         let payload = read_at(PAYLOAD_CONSOLE);
