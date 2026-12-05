@@ -406,6 +406,20 @@ zero ABI rows (P39-R5).
 - **SYS_CALL/SYS_REPLY_RECV word-parity:** **CLOSED — ADR-0010 RATIFIED-B (architect verdict, 2026-09-08):** the asymmetry is the final contract — replies carry word0+label+≤3 caps, enforced fail-closed on both sides; bulk reply data uses the service chunk stream (ADR-0009) or a granted frame. Policy note in `shared/src/syscall_abi.rs`.
 - **F-E3-3/F-E3-4/F-E3-5** — DISPOSTO 2026-09-07 (PLAN-PHASE11 11.5): the dispositions are recorded in HYPERVISOR_STATE.md (E3) and the R0.5 ABI doc §4 (entry-state fields backend-private; launch-time host-state revalidation contract). F-E3-1/F-E3-2 remain FIXED (2026-09-06, PLAN-PHASE9 9.3).
 - **F-E3-1 VMX host TR base:** FIXED (see Phase 9 table); multi-AP runtime exercise of VMX remains host-gated.
+- **AUD-055 context-switch window — CLOSED (bounded):** the outgoing TCB now
+  stays `SwitchingOut` with `active_on_cpu` set until the incoming context
+  publishes a `(index, generation, epoch)` completion; delete, claim, wake,
+  migration and reply paths reject a switching-out or stale occupant. The
+  deterministic pre-fix failure and the fixed host policy are recorded in
+  `R0_1F_THREAD_LIFETIME_CONTRACT.md` and
+  `kernel/logs/solo-integration/aud055-repro-pre-fix.cmd.txt`. Remaining
+  dependency: live `-smp 4` KVM/hardware evidence for the assembly handoff;
+  TCG BSP-only is not a multicore proof.
+
+## Bounded AUD dispositions
+
+- **AUD-050 zero-permission DMA authorization — FIXED (bounded):** `DmaDomainAuthority::authorize` rejects prohibited permissions before the range walk; the Phase 7 B1 regression covers Pinned and Bounce paths. See the verified-boundaries table above.
+- **AUD-047 AMD multi-unit IOTLB flush — FIXED (bounded):** `amd_vi::flush_domain` invalidates every AMD unit and fails closed on per-unit poll exhaustion. Multi-unit runtime remains host-gated because QEMU exposes one IVHD; see the verified-boundaries table above.
 
 ## Limitações, decisões pendentes e atualização
 

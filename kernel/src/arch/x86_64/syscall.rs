@@ -2,7 +2,8 @@
 //!
 //! Handles x86_64 `syscall`/`sysret` configuration and the low-level entry point.
 
-use crate::sched::scheduler::THREADS;
+use crate::sched::lifetime::{self, SwitchTarget};
+use crate::sched::scheduler::{self, SwitchCompletion, THREADS};
 use crate::sched::tcb::ThreadState;
 use core::arch::asm;
 use core::sync::atomic::{AtomicU64, Ordering};
@@ -262,6 +263,11 @@ pub unsafe extern "C" fn syscall_entry() {
         // Switch stack pointer to target thread's kernel stack frame
         "mov rsp, gs:[88]",      // rsp = target's SyscallFrame pointer
 
+        // Complete the outgoing TCB only after switching to the incoming stack.
+        "sub rsp, 8",
+        "call {complete_fastpath_switch}",
+        "add rsp, 8",
+
         // Restore target's callee-saved registers from its SyscallFrame
         "mov rbp, [rsp + 40]",
         "mov rbx, [rsp + 32]",
@@ -312,7 +318,36 @@ pub unsafe extern "C" fn syscall_entry() {
         dispatcher = sym crate::syscall::dispatch,
         try_fastpath_lookup = sym try_fastpath_lookup,
         fastpath_resume = sym crate::arch::x86_64::context::fastpath_resume_trampoline,
+        complete_fastpath_switch = sym complete_fastpath_switch,
     );
+}
+
+#[derive(Clone, Copy)]
+struct FastpathSwitch {
+    completion: SwitchCompletion,
+    old_vspace: u64,
+    new_vspace: u64,
+}
+
+static mut FASTPATH_SWITCH: [Option<FastpathSwitch>; 4] = [None; 4];
+
+/// Complete the outgoing context after CR3 and the kernel stack have changed.
+#[unsafe(no_mangle)]
+pub extern "C" fn complete_fastpath_switch() {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    if cpu >= 4 {
+        return;
+    }
+    crate::mm::tlb::synchronize_current_vspace(cpu);
+    let record = unsafe { FASTPATH_SWITCH[cpu].take() };
+    if let Some(record) = record {
+        crate::mm::vmm::update_vspace_affinity(
+            crate::mm::address::PhysAddr::new(record.old_vspace),
+            crate::mm::address::PhysAddr::new(record.new_vspace),
+            cpu,
+        );
+        scheduler::complete_switch_out_record(record.completion);
+    }
 }
 
 /// Struct placed at KERNEL_GS_BASE to handle stack switching.
@@ -551,7 +586,6 @@ fn fastpath_reply_commit(
 // SAFETY: `no_mangle` -- the symbol name is the asm/firmware entry contract.
 #[unsafe(no_mangle)]
 pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) -> u64 {
-    crate::sched::scheduler::clear_last_switched_out();
     let cpu = crate::mm::tlb::current_cpu_index();
     // Defensive: without r02b-i1-logical-topology, cpu may be a raw APIC
     // ID > 3. Fall back to slowpath instead of OOB-accessing CORE_QUEUES.
@@ -569,6 +603,14 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         Some(entry) => entry,
         None => return 0,
     };
+
+    if current_entry.tcb.dying
+        || current_entry.tcb.is_migrating
+        || current_entry.tcb.state != ThreadState::Running
+        || current_entry.tcb.active_on_cpu != Some(cpu as u8)
+    {
+        return 0;
+    }
 
     if current_entry.sched_ctx.remaining == 0 {
         return 0;
@@ -638,7 +680,10 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             None => return 0,
         };
 
-        if receiver_entry.tcb.is_migrating {
+        if receiver_entry.tcb.is_migrating
+            || receiver_entry.tcb.dying
+            || receiver_entry.tcb.active_on_cpu.is_some()
+        {
             return 0;
         }
 
@@ -685,18 +730,50 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             return 0;
         }
 
+        if lifetime::claim_blocked_handoff(
+            receiver_entry.tcb.state,
+            receiver_entry.tcb.active_on_cpu,
+            receiver_entry.tcb.assigned_cpu,
+            cpu as u8,
+            receiver_entry.tcb.is_migrating,
+            receiver_entry.tcb.dying,
+        )
+        .is_err()
+        {
+            return 0;
+        }
+
         let mut q = match crate::sched::scheduler::CORE_QUEUES[cpu as usize].try_lock() {
             Some(lk) => lk,
             None => return 0,
         };
 
-        if ep
-            .pop_recv_already_locked(receiver_idx, receiver_entry)
-            .is_none()
-        {
+        let receiver_generation = receiver_entry.tcb.generation;
+        let peer = match ep.pop_recv_already_locked(receiver_idx, receiver_entry) {
+            Some(peer) => peer,
+            None => return 0,
+        };
+        if peer.idx != receiver_idx || peer.generation != receiver_generation {
             return 0;
         }
 
+        // Fastpath success!
+        // Save caller's context
+        current_entry.tcb.context.rip = frame.user_rip;
+        current_entry.tcb.context.rsp = frame.user_rsp;
+        current_entry.tcb.context.rflags = frame.user_rflags;
+        let completion = match scheduler::begin_switch_out_locked(
+            current_entry,
+            current_idx,
+            cpu,
+            SwitchTarget::Blocked(ThreadState::BlockedOnReceive),
+        ) {
+            Ok(completion) => completion,
+            Err(_) => {
+                ep.push_recv(receiver_idx);
+                return 0;
+            }
+        };
         // C2-D3/D4 (feature `pi-inheritance`): the popped receiver is now the
         // endpoint's engaged counterpart — a queued send head donates to it.
         // try_lock only: current+receiver locks are already held, so a
@@ -726,17 +803,8 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             }
         }
 
-        // Fastpath success!
-        // Save caller's context
-        current_entry.tcb.context.rip = frame.user_rip;
-        current_entry.tcb.context.rsp = frame.user_rsp;
-        current_entry.tcb.context.rflags = frame.user_rflags;
-        current_entry.tcb.state = ThreadState::BlockedOnReceive;
-        // SAFETY: `LAST_SWITCHED_OUT` indexes the per-CPU static table; bounds on this path keep the index in range.
-        unsafe {
-            crate::sched::scheduler::LAST_SWITCHED_OUT[cpu] = Some(current_idx);
-        }
         current_entry.tcb.reply_thread = Some(receiver_idx);
+        current_entry.tcb.reply_generation = receiver_generation;
         // corr-w25-ipc-pairing: gated above — a busy debt defers its
         // displaced resolve to the slowpath gate, so this slot is free
         // here. The stamp records the caller's generation (F-IT-REV-4).
@@ -795,7 +863,15 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // F-MM-1-1: the droppable affinity-mask update is gone — the
         // pending-vspace publish below (and the entry-time
         // synchronize) maintain the authoritative live records.
+        let old_vspace = current_entry.tcb.vspace_root;
         let new_vspace = receiver_entry.tcb.vspace_root;
+        unsafe {
+            FASTPATH_SWITCH[cpu] = Some(FastpathSwitch {
+                completion,
+                old_vspace: old_vspace.as_u64(),
+                new_vspace: new_vspace.as_u64(),
+            });
+        }
 
         // a-fp-corr (F-FP-1-1): the receiver's frame gets the slowpath
         // receiver-leg contract write-set verbatim (mod.rs SYS_CALL
@@ -933,13 +1009,18 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // reply_owed) would otherwise let this server inject word0+label
         // into a call bound for a DIFFERENT server. Refuse to the
         // slowpath, which drops the torn binding at its own gate.
-        if client_entry.tcb.reply_thread != Some(current_idx) {
+        if client_entry.tcb.reply_thread != Some(current_idx)
+            || client_entry.tcb.generation != current_entry.tcb.reply_owed_gen
+        {
             drop(client_lock);
             current_entry.tcb.reply_owed = Some(reply_idx);
             return 0;
         }
 
-        if client_entry.tcb.is_migrating {
+        if client_entry.tcb.is_migrating
+            || client_entry.tcb.dying
+            || client_entry.tcb.active_on_cpu.is_some()
+        {
             drop(client_lock);
             current_entry.tcb.reply_owed = Some(reply_idx);
             return 0;
@@ -951,7 +1032,17 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             return 0;
         }
 
-        if client_entry.tcb.state != ThreadState::BlockedOnReceive {
+        if client_entry.tcb.state != ThreadState::BlockedOnReceive
+            || lifetime::claim_blocked_handoff(
+                client_entry.tcb.state,
+                client_entry.tcb.active_on_cpu,
+                client_entry.tcb.assigned_cpu,
+                cpu as u8,
+                client_entry.tcb.is_migrating,
+                client_entry.tcb.dying,
+            )
+            .is_err()
+        {
             drop(client_lock);
             current_entry.tcb.reply_owed = Some(reply_idx);
             return 0;
@@ -1058,11 +1149,18 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 current_entry.tcb.context.rip = frame.user_rip;
                 current_entry.tcb.context.rsp = frame.user_rsp;
                 current_entry.tcb.context.rflags = frame.user_rflags;
-                current_entry.tcb.state = ThreadState::BlockedOnReceive;
-                // SAFETY: `LAST_SWITCHED_OUT` indexes the per-CPU static table; bounds on this path keep the index in range.
-                unsafe {
-                    crate::sched::scheduler::LAST_SWITCHED_OUT[cpu] = Some(current_idx);
-                }
+                let completion = match scheduler::begin_switch_out_locked(
+                    current_entry,
+                    current_idx,
+                    cpu,
+                    SwitchTarget::Blocked(ThreadState::BlockedOnReceive),
+                ) {
+                    Ok(completion) => completion,
+                    Err(_) => {
+                        current_entry.tcb.reply_owed = Some(reply_idx);
+                        return 0;
+                    }
+                };
 
                 // Populate switch_ctx for slowpath resume
                 let frame_addr = frame as *mut crate::syscall::SyscallFrame as u64;
@@ -1077,6 +1175,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 // cancel arm on the client's NEXT unrelated wait or
                 // feed a forged pairing to a later reply leg.
                 client_entry.tcb.reply_thread = None;
+                client_entry.tcb.reply_generation = 0;
                 // C2-D3/D7 (feature `pi-inheritance`): the reply wait ended —
                 // release the client's donation record on the server
                 // (current). Both entries are already locked here.
@@ -1117,7 +1216,15 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 // F-MM-1-1: the droppable affinity-mask update is gone
                 // — the pending-vspace publish below maintains the
                 // authoritative live records.
+                let old_vspace = current_entry.tcb.vspace_root;
                 let new_vspace = client_entry.tcb.vspace_root;
+                unsafe {
+                    FASTPATH_SWITCH[cpu] = Some(FastpathSwitch {
+                        completion,
+                        old_vspace: old_vspace.as_u64(),
+                        new_vspace: new_vspace.as_u64(),
+                    });
+                }
 
                 // a-fp-corr (F-FP-1-1): commit the full slowpath
                 // reply-leg contract — the r14 out-ptr copyout plus
@@ -1287,8 +1394,11 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // structurally (a locked slot cannot be recycled), but both
         // arms ride for parity with the slowpath shape.
         let next_client = next_client.filter(|peer| {
-            peer.generation == next_client_entry.tcb.generation
+            peer.idx == next_client_idx
+                && peer.generation == next_client_entry.tcb.generation
                 && next_client_entry.tcb.state == ThreadState::BlockedOnSend
+                && !next_client_entry.tcb.dying
+                && next_client_entry.tcb.active_on_cpu.is_none()
         });
         if next_client.is_none() {
             drop(next_client_lock);
@@ -1315,6 +1425,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // a-ipc-corr (F-IPC-1-5): the reply was delivered — consume the
         // client's reply link (see the no-next arm above).
         client_entry.tcb.reply_thread = None;
+        client_entry.tcb.reply_generation = 0;
         // C2-D3/D7 (feature `pi-inheritance`): the reply wait ended —
         // release the client's donation record on the server (current).
         // Both entries are already locked here.
@@ -1343,6 +1454,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             // client's generation alongside the install.
             current_entry.tcb.reply_owed_gen = next_client_entry.tcb.generation;
             next_client_entry.tcb.reply_thread = Some(current_idx);
+            next_client_entry.tcb.reply_generation = current_entry.tcb.generation;
         } else {
             next_client_entry.tcb.state = ThreadState::Ready;
             next_client_entry.tcb.active_on_cpu = None;
