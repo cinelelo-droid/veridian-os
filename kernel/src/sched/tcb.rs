@@ -7,6 +7,7 @@ use crate::arch::x86_64::gdt::{KERNEL_CS, KERNEL_DS, USER_CS, USER_DS};
 use crate::cap::capability::{Capability, ObjectHandle};
 use crate::ipc::message::MessageRegisters;
 use crate::mm::address::PhysAddr;
+pub use super::lifetime::{SwitchOut, TcbIdentity};
 
 /// Thread states.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,6 +35,8 @@ pub enum ThreadState {
     /// producer signals deferred work (G-19-1's reclaim drainer). Never
     /// published through an IPC door — only `unblock_thread` wakes it.
     BlockedOnReclaim = 9,
+    /// The outgoing context is not reusable until its switch save completes.
+    SwitchingOut = 10,
 }
 
 impl core::fmt::Display for ThreadState {
@@ -49,6 +52,7 @@ impl core::fmt::Display for ThreadState {
             Self::Faulted => write!(f, "Faulted"),
             Self::BlockedOnException => write!(f, "BlockedOnException"),
             Self::BlockedOnReclaim => write!(f, "BlockedOnReclaim"),
+            Self::SwitchingOut => write!(f, "SwitchingOut"),
         }
     }
 }
@@ -358,6 +362,9 @@ pub struct Tcb {
     /// the reply lands — cleared on timeout, destroy, death, and
     /// stale-receiver requeue.
     pub reply_thread: Option<usize>,
+    /// Generation of `reply_thread` at the time the affinity was recorded.
+    /// Validated before every reply-frame access or wake.
+    pub reply_generation: u64,
 
     /// Receiver-side reply link: the client thread this thread owes a
     /// reply to, installed when a SYS_CALL delivers into this thread's
@@ -472,12 +479,28 @@ pub struct Tcb {
     /// A self-requested destination consumed only at the next scheduler
     /// handoff.  It never changes ownership while this context is running.
     pub pending_migration_target: Option<u8>,
-    /// The CPU core this thread is currently actively running on (Some), or None if it is idle/blocked.
+    /// The CPU core this thread is currently actively running on (Some), or
+    /// None once the switch-out completion has acknowledged that the context
+    /// is saved and the stack is no longer in use.
     pub active_on_cpu: Option<u8>,
     /// §9.4 runner marker: 0 = not inside a vCPU run; non-zero = inside a
     /// run (sentinel or the vCPU object id).  Written only by the runner
     /// itself using Release/Acquire or the runner's own THREADS lock.
     pub active_vcpu: core::sync::atomic::AtomicU64,
+
+    /// AUD-055 quiescence fence. Present only while `state == SwitchingOut`:
+    /// the outgoing context has not been saved yet and the TCB may not be
+    /// enqueued, migrated, deleted or reused.
+    pub switch_out: Option<SwitchOut>,
+    /// Monotonic per-TCB handoff epoch; a completion record for an older
+    /// switch can never publish a newer one.
+    pub switch_epoch: u64,
+    /// Transient in-kernel users (IPC delivery commit, reply setup). Delete
+    /// refuses while non-zero; it never waits while holding a scheduler lock.
+    pub users: u32,
+    /// A wake arrived after the endpoint published a blocked state but before
+    /// block_current installed the SwitchingOut fence.
+    pub deferred_wake: bool,
 
     /// FPU/SIMD saved state.
     pub fpu_state: FpuState,
@@ -669,6 +692,48 @@ impl Tcb {
     /// Set the fault handler endpoint capability.
     pub fn set_fault_handler(&mut self, cap: Capability) {
         self.fault_handler = Some(cap);
+    }
+
+    #[inline]
+    pub fn identity(&self, index: usize) -> TcbIdentity {
+        TcbIdentity::new(index, self.generation)
+    }
+
+    /// Set a reply target together with the generation observed at that
+    /// instant. Callers must hold this TCB's lock.
+    pub fn set_reply_target(&mut self, idx: usize, generation: u64) {
+        self.reply_thread = Some(idx);
+        self.reply_generation = generation;
+    }
+
+    /// Consume the reply target only if it still names `expected`.
+    pub fn take_reply_target(&mut self, expected: TcbIdentity) -> Option<usize> {
+        if self.reply_thread == Some(expected.index) && self.reply_generation == expected.generation
+        {
+            self.reply_thread = None;
+            self.reply_generation = 0;
+            Some(expected.index)
+        } else {
+            None
+        }
+    }
+
+    pub fn clear_reply_target(&mut self) {
+        self.reply_thread = None;
+        self.reply_generation = 0;
+    }
+
+    /// Consume any recorded reply target with its captured generation.
+    pub fn take_reply_target_any(&mut self) -> Option<TcbIdentity> {
+        let index = self.reply_thread.take()?;
+        let generation = self.reply_generation;
+        self.reply_generation = 0;
+        Some(TcbIdentity::new(index, generation))
+    }
+
+    #[inline]
+    pub fn reply_target_is(&self, expected: TcbIdentity) -> bool {
+        self.reply_thread == Some(expected.index) && self.reply_generation == expected.generation
     }
 }
 

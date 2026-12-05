@@ -2263,6 +2263,9 @@ pub mod ipc {
 #[path = "../../../src/sched/placement.rs"]
 pub mod placement;
 
+#[path = "../../../src/sched/lifetime.rs"]
+pub mod lifetime;
+
 // Phase 11 / C2-A1: pure PI donation bookkeeping — dependency-free, so it
 // is included here unconditionally and exercised by the host suite. The
 // kernel itself compiles the module only under `pi-inheritance`.
@@ -32173,3 +32176,13 @@ pub mod r_corr_e2e_svc3;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-e2e-plt6): this lane's END decl */
 pub mod r_corr_e2e_plt6;
+
+#[cfg(test)]
+mod aud055_tests;
+
+#[cfg(test)]
+#[path = "../../../../init/src/grant_sources.rs"]
+mod init_grant_sources;
+
+#[cfg(test)]
+mod init_grant_budget_tests;

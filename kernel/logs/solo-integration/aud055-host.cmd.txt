@@ -1,0 +1,24 @@
+timestamp=2026-10-23T17:34:35Z
+toolchain=nightly-2026-09-02 RUST_MIN_STACK=16777216
+cwd=/c/Users/leo1l (outside workspace .cargo config)
+command=cargo test --manifest-path .../kernel/tests/r01a-host/Cargo.toml -- --test-threads=1
+---
+warning: unused imports: `DRIVER_OK`, `FAILED`, `FEATURES_OK`, and `StatusError`
+5 |     StatusError, ACKNOWLEDGE, DRIVER, DRIVER_OK, FAILED, FEATURES_OK, VIRTIO_F_VERSION_1,
+test aud055_tests::aud055_concurrent_switch_delete_claim_with_barriers ... ok
+test aud055_tests::aud055_concurrent_wake_race_has_one_winner ... ok
+test aud055_tests::aud055_delete_refuses_while_a_transient_user_is_pinned ... ok
+test aud055_tests::aud055_legacy_early_ready_window_is_reproducible ... ok
+test aud055_tests::aud055_migration_cancel_keeps_exactly_one_placement ... ok
+test aud055_tests::aud055_queued_peer_and_notification_identities_survive_slot_reuse ... ok
+test aud055_tests::aud055_seeded_interleavings_preserve_lifetime_invariants ... ok
+test aud055_tests::aud055_sibling_exit_waits_for_switching_out_sibling ... ok
+test aud055_tests::aud055_stale_completion_cannot_touch_a_reused_slot ... ok
+test aud055_tests::aud055_switch_out_blocks_claim_and_delete_until_context_save ... ok
+test aud055_tests::aud055_timeout_and_delivery_have_one_observable_result ... ok
+test aud055_tests::aud055_wake_during_switch_out_is_deferred_exactly_once ... ok
+test phase2_tests::pmm_reservation::pmm_is_free_frame_prevents_a_second_teardown_free ... ok
+test result: ok. 944 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 0.38s
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.26s
+---
