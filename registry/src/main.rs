@@ -7,6 +7,7 @@ use libveridian::syscalls::{ipc_receive, ipc_reply_recv, print};
 use libveridian::types::{
     CHILD_CSPACE_REGISTRY_SLOT, CapRights, CapType, Capability, MessageRegisters, RecvOutput,
 };
+use libveridian::{SYS_ERR_IPC_COPYOUT, SYS_ERR_IPC_TIMEOUT};
 
 mod recovery;
 
@@ -52,7 +53,7 @@ pub extern "C" fn _start() -> ! {
     let mut out = RecvOutput::new();
 
     // Initial receive (no reply)
-    if ipc_receive(endpoint, &mut out) == u64::MAX {
+    if recovery::ipc_result(ipc_receive(endpoint, &mut out)).is_err() {
         print("[registry] initial receive failed; server loop ending\n");
         loop {
             libveridian::syscalls::yield_now();
@@ -147,16 +148,11 @@ pub extern "C" fn _start() -> ! {
         }
 
         let rr = ipc_reply_recv(endpoint, &reply_msg, &mut out, 0);
-        let reply_failed = rr == u64::MAX;
-        let next_request =
-            recovery::next_request(if reply_failed { Err(rr) } else { Ok(()) }, || {
-                let result = ipc_receive(endpoint, &mut out);
-                if result == u64::MAX {
-                    Err(result)
-                } else {
-                    Ok(())
-                }
-            });
+        let reply_result = recovery::ipc_result(rr);
+        let reply_failed = reply_result.is_err();
+        let next_request = recovery::next_request(reply_result, || {
+            recovery::ipc_result(ipc_receive(endpoint, &mut out))
+        });
         if next_request.is_err() {
             print("[registry] receive failed; server loop ending\n");
             break;

@@ -1,3 +1,12 @@
+use super::{SYS_ERR_IPC_COPYOUT, SYS_ERR_IPC_TIMEOUT};
+
+pub(crate) fn ipc_result(word: u64) -> Result<(), u64> {
+    match word {
+        u64::MAX | SYS_ERR_IPC_TIMEOUT | SYS_ERR_IPC_COPYOUT => Err(word),
+        _ => Ok(()),
+    }
+}
+
 pub(crate) fn next_request<T, E>(
     reply_result: Result<T, E>,
     receive: impl FnOnce() -> Result<T, E>,
@@ -10,8 +19,37 @@ pub(crate) fn next_request<T, E>(
 
 #[cfg(test)]
 mod tests {
-    use super::next_request;
+    use super::{SYS_ERR_IPC_COPYOUT, SYS_ERR_IPC_TIMEOUT, ipc_result, next_request};
     use core::cell::Cell;
+
+    #[test]
+    fn receive_classifies_every_solo_ipc_error() {
+        for error in [u64::MAX, SYS_ERR_IPC_TIMEOUT, SYS_ERR_IPC_COPYOUT] {
+            assert_eq!(ipc_result(error), Err(error));
+        }
+        for request in [0, 1, u64::MAX - 3] {
+            assert_eq!(ipc_result(request), Ok(()));
+        }
+    }
+
+    #[test]
+    fn typed_reply_errors_rearm_once_and_typed_receive_errors_propagate() {
+        for error in [u64::MAX, SYS_ERR_IPC_TIMEOUT, SYS_ERR_IPC_COPYOUT] {
+            let calls = Cell::new(0);
+            assert_eq!(
+                next_request(ipc_result(error), || {
+                    calls.set(calls.get() + 1);
+                    ipc_result(0)
+                }),
+                Ok(())
+            );
+            assert_eq!(calls.get(), 1);
+            assert_eq!(
+                next_request(ipc_result(error), || ipc_result(error)),
+                Err(error)
+            );
+        }
+    }
 
     #[test]
     fn successful_reply_does_not_receive_again() {
