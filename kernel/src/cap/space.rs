@@ -1639,6 +1639,47 @@ fn dma_detach_repoint_proven(bdf: Bdf, iommu_did: u16) -> Result<(), DmaDomainEr
     }
 }
 
+/// REV-03/NEW-3: bounded orphan sweep tail -- a fresh `CAP_SPACE` hold per
+/// iteration, epoch-conditional pending clear. Caller must hold no
+/// `CAP_SPACE` -- each sweep acquires and drops its own hold.
+fn bounded_orphan_sweep_tail() -> usize {
+    let mut freed = 0usize;
+    let mut visits = 0usize;
+    let mut clean = 0usize;
+    // NEW-3: the epoch snapshot at revolution start -- the CAS clear only
+    // succeeds when no setter ran meanwhile (a mid-revolution set bumps
+    // the epoch and the pending bit survives for the next revolution).
+    let mut rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
+    while visits < REGISTRY_SLOTS_TOTAL && (ORPHAN_STATE.load(Ordering::Acquire) & 1) != 0 {
+        let sweep = {
+            let mut space = CAP_SPACE.lock();
+            space.orphan_sweep(ORPHAN_SWEEP_BUDGET)
+        };
+        visits += sweep.visited;
+        freed += sweep.freed;
+        if sweep.retained == 0 {
+            clean += sweep.visited;
+            if clean >= REGISTRY_SLOTS_TOTAL
+                && ORPHAN_STATE
+                    .compare_exchange(
+                        rev_epoch,
+                        rev_epoch & !1,
+                        Ordering::AcqRel,
+                        Ordering::Acquire,
+                    )
+                    .is_err()
+            {
+                clean = 0;
+                rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
+            }
+        } else {
+            clean = 0;
+            rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
+        }
+    }
+    freed
+}
+
 /// R-19-3 §3.5: opportunistic drain (ruling 5, option 3). Runs at the top
 /// of `SYS_CNODE_REVOKE` / `SYS_PROCESS_EXIT`, BEFORE either takes
 /// `CAP_SPACE` -- never from a reclaim pass and never from an interrupt
@@ -1704,45 +1745,8 @@ pub(crate) fn drain_pending_reclaim() -> usize {
             freed += 1;
         }
     }
-    // REV-03: generic orphan progress. While deferred non-domain work
-    // exists, run bounded sweeps -- a fresh CAP_SPACE hold per iteration --
-    // until the cursor completes a full clean revolution (the flag
-    // clears) or the invocation bound of REGISTRY_SLOTS_TOTAL visited
-    // slots is hit. The sweep re-raises the flag whenever it retains
-    // something, so persistent work survives to the next drain point.
-    let mut visits = 0usize;
-    let mut clean = 0usize;
-    // NEW-3: the epoch snapshot at revolution start -- the CAS clear only
-    // succeeds when no setter ran meanwhile (a mid-revolution set bumps
-    // the epoch and the pending bit survives for the next revolution).
-    let mut rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
-    while visits < REGISTRY_SLOTS_TOTAL && (ORPHAN_STATE.load(Ordering::Acquire) & 1) != 0 {
-        let sweep = {
-            let mut space = CAP_SPACE.lock();
-            space.orphan_sweep(ORPHAN_SWEEP_BUDGET)
-        };
-        visits += sweep.visited;
-        freed += sweep.freed;
-        if sweep.retained == 0 {
-            clean += sweep.visited;
-            if clean >= REGISTRY_SLOTS_TOTAL
-                && ORPHAN_STATE
-                    .compare_exchange(
-                        rev_epoch,
-                        rev_epoch & !1,
-                        Ordering::AcqRel,
-                        Ordering::Acquire,
-                    )
-                    .is_err()
-            {
-                clean = 0;
-                rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
-            }
-        } else {
-            clean = 0;
-            rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
-        }
-    }
+    // REV-03: generic orphan progress -- the pre-spawn door context's tail.
+    freed += bounded_orphan_sweep_tail();
     // F-L4-RECLAIM-1 (evidence only): one line per drain invocation -- the
     // driver-level probe. `sweeps_done` is the monotonic sweep count, so a
     // constant value across invocations means the orphan tail loop never
@@ -1848,6 +1852,13 @@ pub(crate) fn drain_pending_reclaim_via_thread() {
     // ENQUEUE + WAKE bare -- no hold is live here, so RECLAIM_WORK and
     // the scheduler kick add no edge.
     let _ = hand_claims_to_thread(claimed);
+    // Orphan-only deferrals (e.g. drain truncation with handed == 0) must
+    // not wake the reclaim thread -- that relocates the sweep into a
+    // context that wedged (F-L4-RECLAIM-2). The pre-spawn host was this
+    // door/caller step, still bare after the hand returns.
+    if (ORPHAN_STATE.load(Ordering::Acquire) & 1) != 0 {
+        let _ = bounded_orphan_sweep_tail();
+    }
 }
 
 /// G-19-1 / R-20-1: one reclaim-thread round -- the deferred half of
@@ -1900,38 +1911,9 @@ fn reclaim_thread_round() -> usize {
             freed += 1;
         }
     }
-    // REV-03/NEW-3: the same bounded orphan sweep tail -- a fresh
-    // CAP_SPACE hold per iteration, epoch-conditional pending clear.
-    let mut visits = 0usize;
-    let mut clean = 0usize;
-    let mut rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
-    while visits < REGISTRY_SLOTS_TOTAL && (ORPHAN_STATE.load(Ordering::Acquire) & 1) != 0 {
-        let sweep = {
-            let mut space = CAP_SPACE.lock();
-            space.orphan_sweep(ORPHAN_SWEEP_BUDGET)
-        };
-        visits += sweep.visited;
-        freed += sweep.freed;
-        if sweep.retained == 0 {
-            clean += sweep.visited;
-            if clean >= REGISTRY_SLOTS_TOTAL
-                && ORPHAN_STATE
-                    .compare_exchange(
-                        rev_epoch,
-                        rev_epoch & !1,
-                        Ordering::AcqRel,
-                        Ordering::Acquire,
-                    )
-                    .is_err()
-            {
-                clean = 0;
-                rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
-            }
-        } else {
-            clean = 0;
-            rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
-        }
-    }
+    // REV-03/NEW-3: the same bounded orphan sweep tail as the door inline
+    // drain -- still runs here when handed work woke a round.
+    freed += bounded_orphan_sweep_tail();
     freed
 }
 
