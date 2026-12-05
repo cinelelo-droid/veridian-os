@@ -21,6 +21,7 @@ machine), 2 on timeout, 1 on a driver/QEMU failure.
 """
 
 import argparse
+import importlib.util
 import os
 import re
 import shutil
@@ -28,8 +29,16 @@ import socket
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-PROMPT = b"veridian> "
+_spec = importlib.util.spec_from_file_location(
+    "serial_prompt_relay",
+    Path(__file__).with_name("serial_prompt_relay.py"),
+)
+_serial_prompt_relay = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_serial_prompt_relay)
+PromptRelay = _serial_prompt_relay.PromptRelay
+PROMPT = _serial_prompt_relay.DEFAULT_PROMPT
 
 
 def to_win_path(path, cygpath):
@@ -140,7 +149,8 @@ def main():
 
     commands = [c for c in args.commands.split("\n") if c.strip() != ""]
     log = open(args.log, "wb")
-    got = bytearray()
+    relay = PromptRelay(prompt=PROMPT)
+    got = relay.buffer
     prompts = 0
     sent = 0
     boot_deadline = time.time() + args.boot_timeout
@@ -170,7 +180,8 @@ def main():
         if chunk:
             log.write(chunk)
             log.flush()
-            got += chunk
+            relay.ingest(chunk)
+            got = relay.buffer
             if not kicked and kick in got:
                 conn.sendall(b"\n")
                 kicked = True
@@ -195,18 +206,16 @@ def main():
             if time.time() > settle_deadline:
                 note("settle timeout after the last command -- stopping")
                 break
-            new_prompts = got.count(PROMPT)
-            while new_prompts > prompts:
+            while relay.prompt_count > prompts:
                 prompts += 1
                 note(f"prompt #{prompts} observed ({len(got)} bytes)")
-                if sent < len(commands):
-                    payload = commands[sent].encode() + b"\n"
-                    conn.sendall(payload)
+                if sent < len(commands) and relay.may_send_next(sent):
+                    relay.send_line(conn.sendall, commands[sent])
                     note(f"sent: {commands[sent]}")
                     sent += 1
                     if sent == len(commands):
                         settle_deadline = time.time() + args.settle
-                else:
+                elif sent >= len(commands):
                     note("script complete -- stopping the guest")
                     if funcs:
                         funcs.write(f"prompts={prompts}\nsent={sent}\nbytes={len(got)}\n")
