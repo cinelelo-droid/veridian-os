@@ -25,7 +25,6 @@ use veridian_shared::syscall_abi::{
 /// its own module so the host harness mounts it by `#[path]` (the
 /// `kernel/src/loader/inventory_fill.rs` precedent).
 mod claim_span;
-mod agent_mem_pool;
 
 // C-pm: `spawn_pool` moved to `pm/src/spawn_pool.rs` with the door
 // (the band constants are pm-root territory now — see
