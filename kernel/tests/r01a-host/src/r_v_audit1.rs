@@ -43,6 +43,14 @@ mod tests {
     const SIDECAR: &str = "kernel/logs/solo-integration/audit-vfs-1.cmd.txt";
     const TMPFS: &str = "tmpfs/src/main.rs";
     const VFS_SERVER: &str = "vfs_server/src/main.rs";
+    // The D3 serve arms were lifted out of the two binaries (the
+    // binaries keep the door loop): op dispatch, the wire-name gate and
+    // the fd/arena machinery now live in these crates. Pins on that
+    // machinery follow the code; pins on the door loop (the exchange
+    // call, the panic handler, VfsClient construction) stay on the
+    // binaries above.
+    const VFS_CORE: &str = "crates/vfs-server-core/src/lib.rs";
+    const TMPFS_CORE: &str = "crates/tmpfs-core/src/lib.rs";
     const D3_SESSION: &str = "shared/src/d3_session.rs";
     const D3_CONTRACT: &str = "shared/src/d3_contract.rs";
     const REGISTRY: &str = "registry/src/main.rs";
@@ -287,7 +295,7 @@ mod tests {
     /// wrap reproducer below records why the bound is load-bearing.
     #[test]
     fn a_v1_2_owns_fd_wrap_and_missing_bound() {
-        let vfs = flat(&read_anchor(VFS_SERVER));
+        let vfs = flat(&read_anchor(VFS_CORE));
         assert_eq!(
             vfs.matches("D3_VFS_MAX_FDSasu64||!sess.owns_fd(idx,out[5]+1)")
                 .count(),
@@ -300,7 +308,7 @@ mod tests {
         );
         // tmpfs carries the pre-bound on both its fd gates — the parity
         // vfs lacks.
-        let tmpfs = flat(&read_anchor(TMPFS));
+        let tmpfs = flat(&read_anchor(TMPFS_CORE));
         for needle in [
             "fd>=D3_VFS_MAX_FDSasu64||!sess.owns_fd(idx,fd+1)",
             "fdv>=D3_VFS_MAX_FDSasu64||!sess.owns_fd(idx,fdv+1)",
@@ -365,14 +373,14 @@ mod tests {
         ] {
             assert!(trans.contains(needle), "send_seek clamp `{needle}` missing");
         }
-        let vfs = flat(&read_anchor(VFS_SERVER));
+        let vfs = flat(&read_anchor(VFS_CORE));
         for needle in [
             "Err(VfsError::InvalidInput)=>{",
             "client.seek(fd_obj,0,SeekWhence::Set)",
         ] {
             assert!(vfs.contains(needle), "vfs InvalidInput→re-seek-0 arm moved");
         }
-        let tmpfs = flat(&read_anchor(TMPFS));
+        let tmpfs = flat(&read_anchor(TMPFS_CORE));
         for needle in [
             "letwant=base.saturating_add(out[7]asi64);",
             "letnew=want.clamp(0,flenasi64)asu64;",
@@ -396,7 +404,7 @@ mod tests {
     /// monotonic per slot, so a stale snapshot can never re-occur.
     #[test]
     fn a_v1_4_generation_u8_wrap() {
-        let tmpfs = flat(&read_anchor(TMPFS));
+        let tmpfs = flat(&read_anchor(TMPFS_CORE));
         assert!(
             !tmpfs.contains("generation:u8,") && !tmpfs.contains("wrapping_add"),
             "the u8 wrapping generation survived — the widen did not land"
@@ -511,7 +519,7 @@ mod tests {
     /// the entry point); raw-wire aliases can no longer reach it.
     #[test]
     fn a_v1_6_name_plane_first_nul_aliasing() {
-        let tmpfs = flat(&read_anchor(TMPFS));
+        let tmpfs = flat(&read_anchor(TMPFS_CORE));
         assert!(
             tmpfs.contains("name.iter().position(|&b|b==0).unwrap_or(32)"),
             "tmpfs first-NUL name bound moved"
@@ -521,7 +529,7 @@ mod tests {
             5, /* Re-aim (tmpfs-exec): ATTR arm mounts the name bound */
             "tmpfs's wire-name bound sites moved (OPEN/CREATE/STAT/DELETE)"
         );
-        let vfs = flat(&read_anchor(VFS_SERVER));
+        let vfs = flat(&read_anchor(VFS_CORE));
         assert!(
             vfs.contains("name.iter().position(|&byte|byte==0).unwrap_or(32)"),
             "vfs first-NUL name bound moved"
@@ -592,7 +600,7 @@ mod tests {
     #[test]
     fn a_v1_7_tmpfs_close_stage_residue() {
         let stage_fill = "(&mut*(&rawmutSESS_STAGE))[idx].fill(0);";
-        let tmpfs = flat(&read_anchor(TMPFS));
+        let tmpfs = flat(&read_anchor(TMPFS_CORE));
         // Re-aim (corr-probe-death-siblings): the dead-holder sweep
         // is retired — the CLOSE arm's fill is now the only
         // stage-clear site, matching vfs's post-repair shape.
@@ -601,7 +609,7 @@ mod tests {
             1,
             "tmpfs's stage-clears moved (CLOSE only — sweep retired)"
         );
-        let vfs = flat(&read_anchor(VFS_SERVER));
+        let vfs = flat(&read_anchor(VFS_CORE));
         // Re-aim (corr-vfs-reap): F-AVS-1 retired vfs's sweep — the
         // CLOSE arm's fill is now the only stage-clear site.
         assert_eq!(
@@ -617,12 +625,16 @@ mod tests {
             .find("D3_OP_ACK")
             .expect("tmpfs CLOSE lost its ACK");
         let close_arm = &close_body[..ack_end];
+        // Re-aim (s06 anchors): the CLOSE arm delegates the teardown to
+        // `reap_release` (the same release the dead-holder reap calls);
+        // the stage fill and the fd clear live in that one body.
         assert!(
-            close_arm.contains(stage_fill),
-            "tmpfs CLOSE lost its stage-clear"
+            close_arm.contains("reap_release(idx)"),
+            "tmpfs CLOSE no longer reaps its epoch"
         );
+        assert!(tmpfs.contains(stage_fill), "tmpfs lost its stage-clear");
         assert!(
-            close_arm.contains("tfds[idx][h]=None;"),
+            tmpfs.contains("tfds[idx][h]=None;"),
             "tmpfs CLOSE's fd cleanup moved"
         );
     }
@@ -634,7 +646,7 @@ mod tests {
     /// provider never enforces it.
     #[test]
     fn a_v1_8_assist_namespace_convention_only() {
-        let tmpfs = flat(&read_anchor(TMPFS));
+        let tmpfs = flat(&read_anchor(TMPFS_CORE));
         // DELETE resolves the name on the shared table and frees the
         // slot — no session/owner check anywhere in the arm.
         for needle in [
@@ -678,11 +690,14 @@ mod tests {
         // no REVOKE for a cross-root bind) and no confirmed-dead
         // oracle exists on this wire, so the pin flips to the
         // repaired shape: no bind oracle, CLOSE still the only reap.
-        let vfs = flat(&read_anchor(VFS_SERVER));
+        let vfs = flat(&read_anchor(VFS_CORE));
         for needle in [
             "sess.lapse_pull(idx);",
             "sess.pull_next(idx)",
-            "sess.release(idx)",
+            // Re-aim (s06 anchors): the release moved behind the core's
+            // `release_session` helper; it still calls the table's
+            // `release` on the same slot.
+            "session_table().release(idx)",
         ] {
             assert!(vfs.contains(needle), "vfs lost `{needle}`");
         }
@@ -694,7 +709,7 @@ mod tests {
         // idiom is now repaired in tmpfs — the authority-blind probe
         // sweep is retired (no confirmed-dead oracle exists on the
         // wire, so nothing reaps).
-        let tmpfs = flat(&read_anchor(TMPFS));
+        let tmpfs = flat(&read_anchor(TMPFS_CORE));
         for needle in [
             "tcb_bind_thread(DOMAIN_SERVICE_PROBE_TCB_SLOT,dead_tid,)",
             "d3sessionreaped",
@@ -719,7 +734,9 @@ mod tests {
         for needle in [
             "sess.tid==tid",
             "self.sessions[idx].take()",
-            "s.pull_off+=8;",
+            // The pull cursor now advances by a bounded word: the fix
+            // keeps `pull_off` from stepping past `pull_len`.
+            "s.pull_off+=8.min(s.pull_len-s.pull_off);",
         ] {
             assert!(dsess.contains(needle), "d3_session lost `{needle}`");
         }
@@ -734,7 +751,7 @@ mod tests {
             assert!(trans.contains(needle), "mount/read bound `{needle}` moved");
         }
         // O_RDONLY fidelity + the typed read-only write path.
-        let vfs = flat(&read_anchor(VFS_SERVER));
+        let vfs = flat(&read_anchor(VFS_CORE));
         for needle in [
             "OpenFlags::READ",
             "D3_VFS_CREATE|D3_VFS_WRITE|D3_VFS_DELETE",
@@ -781,7 +798,7 @@ mod tests {
             "a 0x4B op was minted — the zero-wire-change posture broke"
         );
         // tmpfs's structural arena accounting.
-        let tmpfs = flat(&read_anchor(TMPFS));
+        let tmpfs = flat(&read_anchor(TMPFS_CORE));
         for needle in [
             "TMPFS_ARENA_BYTES:usize=64*1024;",
             "TMPFS_MAX_FILES:usize=8;",
