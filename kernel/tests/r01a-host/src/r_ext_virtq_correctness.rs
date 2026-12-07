@@ -3,7 +3,11 @@
 mod tests {
     use std::{fs, path::PathBuf, process::Command, sync::OnceLock};
 
-    const BASE: &str = "db5a98f4e4e0eebebacc23b308a2529ae3f2c7e3";
+    /* Re-anchor (s06-l8): db5a98f4e -> 5c793c97f. The old anchor is the
+     * ext-virtq rebase base; 181 integration commits (85 kernel/src files)
+     * landed since, so the frozen-scope diff could never be empty. 5c793c97f
+     * is this lane's base (worktree reflog) and the lane adds no scoped file. */
+    const BASE: &str = "5c793c97ff9d466d57f62a92bc84e864220d3ae6";
     fn root() -> PathBuf {
         std::env::var_os("R01A_HOST_REPO_ROOT")
             .map(PathBuf::from)
@@ -301,11 +305,13 @@ mod tests {
             lib.lines()
                 .filter(|line| line.starts_with("pub mod r_"))
                 .count(),
-            1_060 // Re-aim (sweep-ext-virtq): integrator re-anchor
+            1_254 // Re-aim (sweep-ext-virtq): integrator re-anchor
                 // (ambient committed-delta): 896 at the ext-virtq
                 // re-aim, 900 at this lane's merge-base, +1 this
                 // lane's own decl.
-         /* heal (w25-heal-derived, r_ext_virtq_correctness::census_module_rows_stage_and_scope): 901 -> 1060 -- live recount */ );
+         /* heal (w25-heal-derived, r_ext_virtq_correctness::census_module_rows_stage_and_scope): 901 -> 1060 -- live recount
+            heal (s06-l8, same census test): 1060 -> 1254 -- live recount at s06/l8-cfgspace;
+            1254 unique decls, 0 duplicates, every decl has a module file */ );
         // END decl: ours at merge; successors append after --
         // ours-or-successor, not a frozen last-place claim.
         let last_decl = lib

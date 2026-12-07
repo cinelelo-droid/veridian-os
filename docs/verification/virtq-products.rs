@@ -47,7 +47,7 @@ fn setup<const N: usize>(dev: &mut VirtioPciDevice<'_, N>, event_idx: bool, indi
     dev.cfg_write(
         pci::CFG_COMMAND as u16,
         2,
-        u32::from(pci::PCI_COMMAND_IO | pci::PCI_COMMAND_MEM),
+        u32::from(pci::PCI_COMMAND_IO | pci::PCI_COMMAND_MEM | pci::PCI_COMMAND_BUS_MASTER),
     )
     .unwrap();
     dev.cfg_write(pci::CAP_MSIX_OFF as u16 + 2, 2, 0x8000)
@@ -1079,7 +1079,11 @@ fn routing() -> Counts {
                                     2,
                                     u32::from(
                                         pci::PCI_COMMAND_IO
-                                            | if mem_decode { pci::PCI_COMMAND_MEM } else { 0 },
+                                            | if mem_decode {
+                                                pci::PCI_COMMAND_MEM | pci::PCI_COMMAND_BUS_MASTER
+                                            } else {
+                                                0
+                                            },
                                     ),
                                 )
                                 .unwrap();
