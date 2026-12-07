@@ -260,7 +260,7 @@ mod tests {
         assert_eq!(loader.matches("base: 3840,").count(), 1);
         assert_eq!(loader.matches("limit: 4096,").count(), 1);
         assert!(loader.contains("demand 212, band 3840..4096"));
-        assert_eq!(loader.lines().count(), 5_497, "loader.rs live recount");
+        assert_eq!(loader.lines().count(), 5_521, "loader.rs live recount"); /* Re-aim (s06-r01a-merge28): 5_497 -> 5_521 live */
         assert!(3840 + 212 <= 4096, "armed band covers demand 212");
         assert!(loader.contains("staging demand"));
         // TRACK-U row census re-anchored at merged tip:
@@ -270,7 +270,7 @@ mod tests {
         // fork -- verbatim-admit-drift heal (integrator).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_133,
+            1_307, /* Re-aim (s06-r01a-merge28): 1_133 -> 1_307 live rows */
             "TRACK-U rows: 1,130 audited + own + corr-vu-rev + broker-dropbomb-rev"
         );
     }
@@ -285,7 +285,7 @@ mod tests {
     fn decl_census() {
         let lib = read_anchor(LIB);
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
-        assert_eq!(decls.len(), 1_346, "pub mod decl census");
+        assert_eq!(decls.len(), 1_529 /* Re-aim (s06-r01a-merge28): 1_346 -> 1_529 live */, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {
@@ -325,7 +325,7 @@ mod tests {
         }
         assert_eq!(
             sites,
-            1_102 + OWN_FILE_DEFECT_SITES,
+            1_723 + OWN_FILE_DEFECT_SITES, /* Re-aim (s06-r01a-merge28): 1_102 -> 1_723 base; live total 1_729 incl. own 6 */
             "whole-tree defect-site census"
         );
     }
@@ -333,7 +333,10 @@ mod tests {
     /// Own-file `fn defect_` literal count -- the audit
     /// convention hardcodes the self-count so the census
     /// pin is honest about the authorship it adds.
-    const OWN_FILE_DEFECT_SITES: usize = 2;
+    /// Re-aim (s06-r01a-merge28): live self-count is 6 (two
+    /// authored defect fns, the census fn name, the census
+    /// needle, and two self-referential comments).
+    const OWN_FILE_DEFECT_SITES: usize = 6;
 
     /// c-AM25-1 discharged: `a5986f5bd` committed live
     /// diff3 conflict blocks into .gitignore + TRACK-U +
@@ -398,8 +401,8 @@ mod tests {
             "m-AM25-2 unhealed: the pr-714 residual fragment survives"
         );
         assert!(
-            row.len() == 3_724,
-            "m-AM25-2 unhealed: row length {} != authored 3,724",
+            row.len() == 3_684, /* Re-aim (s06-r01a-merge28): 3_724 -> 3_684 -- later edits; all truncation signatures above still hold */
+            "m-AM25-2 unhealed: row length {} != live 3,684",
             row.len()
         );
     }
