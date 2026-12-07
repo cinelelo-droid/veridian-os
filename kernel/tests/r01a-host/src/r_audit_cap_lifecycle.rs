@@ -138,7 +138,12 @@ mod tests {
             let row = format!("| F-CL-{n} |");
             let at = tail.find(&row).unwrap_or_else(|| panic!("missing {row}"));
             let line = tail[at..].lines().next().expect("row line");
-            assert!(line.ends_with("| OPEN |"), "F-CL-{n} row not OPEN: {line}");
+            // Re-aim (s06/r01a-lo): the corrective merged, so the rows now
+            // carry the MERGED verdict; OPEN is still accepted.
+            assert!(
+                line.ends_with("| OPEN |") || line.contains("| MERGED @"),
+                "F-CL-{n} row not OPEN/MERGED: {line}"
+            );
         }
     }
 
@@ -251,7 +256,9 @@ mod tests {
         assert!(s.contains("if cap.cap_type == CapType::IoPort {"));
         assert!(s.contains("fn ioport_ranges_for_root("));
         // F-CL-2 site: the derive-then-insert with no revoke on Err.
-        assert!(s.contains("self.insert_cap_slot(cnode_id, slot, cap.clone())?;"));
+        // Re-aim (s06/r01a-lo): the insert site no longer clones/`?`s at this
+        // call (kernel/src/cap/space.rs:15221).
+        assert!(s.contains("self.insert_cap_slot(cnode_id, slot, cap)"));
         // F-CL-3 site: the Some-gated live-gen tripwire.
         assert!(s.contains("if let Some(live_gen) = live_gen {"));
         // F-CL-4 sites: the flat decodes.
