@@ -761,7 +761,7 @@ def gated_write(out, output, root):
         print(f"manifest already current at {output} — nothing to bake")
         return 0
     derived = tempfile.NamedTemporaryFile(
-        "w", suffix=".manifest.txt", delete=False, encoding="utf-8"
+        "w", suffix=".manifest.txt", delete=False, encoding="utf-8", newline="\n"
     )
     try:
         derived.write(out)
@@ -875,9 +875,14 @@ def main():
             sys.exit(1)
         sys.exit(gated_write(out, a.output, root))
     if a.output == "-":
+        # newline="" keeps the derived surface byte-identical to the LF
+        # committed manifest on every platform (Windows text mode would
+        # otherwise emit CRLF and every line would read as drift).
+        sys.stdout.reconfigure(newline="")
         sys.stdout.write(out)
     else:
-        Path(a.output).write_text(out, encoding="utf-8")
+        with open(a.output, "w", encoding="utf-8", newline="") as fh:
+            fh.write(out)
 
 
 if __name__ == "__main__":
