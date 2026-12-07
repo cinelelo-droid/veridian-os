@@ -1328,10 +1328,24 @@ pub(crate) fn r01c2_sender_loop(endpoint_cptr: u64) -> ! {
 // left reply-wait before the server answered.
 static REG_DOOMED_TIMED_OUT: AtomicBool = AtomicBool::new(false);
 
+// Set immediately before the doomed CALL's `syscall` instruction. The
+// observer uses it to tell "the deadline was never armed because the
+// thread never ran" from "the deadline was armed and did not fire in
+// time" -- tcb_start success alone does not prove the thread executed.
+static REG_DOOMED_CALL_ISSUED: AtomicBool = AtomicBool::new(false);
+
 /// 11.4 (C1): domain-CSpace slot of the doomed client's TCB cap — the
 /// thread shares bootcheck's CSpace, so it can also steer its own TCB.
 /// Same slot number the block used inside init's root.
 const REG_DOOMED_TCB_SLOT: u64 = 141;
+
+/// The doomed client's IPC deadline (:1364) and the observer's margin
+/// past it. The wait is on `sched_now_us`, the SAME clock the deadline
+/// is expressed on: a yield count is not a time bound, because `yield`
+/// returns immediately when nothing else is runnable, so a yield budget
+/// can expire before the 50 ms deadline ever fires.
+const REG_DOOMED_IPC_DEADLINE_US: u64 = 50_000;
+const REG_DOOMED_WAIT_MARGIN_US: u64 = 150_000;
 
 /// 11.4 (C1) fixture thread entry — a managed thread inside
 /// bootcheck's own VSpace/CSpace. The CALL carries extra words
@@ -1348,6 +1362,10 @@ fn reg_doomed_client_entry() -> ! {
     let name = ServiceName::from_str("no-such-svc").into_words();
     let mut out = RecvOutput::new();
     let word0: u64;
+    // Publish "about to CALL" before the instruction: from here the
+    // deadline is armed (or will be as soon as this thread is next
+    // scheduled), so the observer can attribute a missing timeout.
+    REG_DOOMED_CALL_ISSUED.store(true, Ordering::Release);
     unsafe {
         core::arch::asm!(
             "syscall",
@@ -1361,7 +1379,7 @@ fn reg_doomed_client_entry() -> ! {
             inout("r12") 0u64 => _,
             inout("r13") 0u64 => _,
             inout("r14") &mut out as *mut RecvOutput as u64 => _,
-            inout("r15") libveridian::syscalls::ipc_deadline_after(50_000u64) => _, // IPC deadline (us) — fires mid reply-wait
+            inout("r15") libveridian::syscalls::ipc_deadline_after(REG_DOOMED_IPC_DEADLINE_US) => _, // IPC deadline (us) — fires mid reply-wait
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -1466,39 +1484,57 @@ pub(crate) fn validate_registry_reply_failure() -> bool {
         print("[REG] reply-failure tolerated: SKIP (priority control failed)\n");
         let _ = tcb_delete(REG_DOOMED_TCB_SLOT);
     } else {
+        REG_DOOMED_CALL_ISSUED.store(false, Ordering::Release);
         let start_rc = tcb_start(REG_DOOMED_TCB_SLOT);
         // The caller (128) outranks the starved server (60): these
         // yields run bootcheck or the doomed thread, never the server,
         // until the armed deadline has fired in reply-wait and the
         // doomed thread has observed the typed timeout.
-        let mut spins = 0u64;
-        while !REG_DOOMED_TIMED_OUT.load(Ordering::Relaxed) {
+        //
+        // Bounded by wall time on the scheduler clock (the deadline's own
+        // clock), not by a yield count: see REG_DOOMED_IPC_DEADLINE_US.
+        let started_us = libveridian::syscalls::sched_now_us();
+        let wait_until_us =
+            started_us.saturating_add(REG_DOOMED_IPC_DEADLINE_US + REG_DOOMED_WAIT_MARGIN_US);
+        let mut yields = 0u64;
+        while !REG_DOOMED_TIMED_OUT.load(Ordering::Acquire)
+            && libveridian::syscalls::sched_now_us() < wait_until_us
+        {
             yield_now();
-            spins += 1;
-            if spins > 2_000_000 {
-                break;
-            }
+            yields += 1;
         }
-        let doomed_timed_out = REG_DOOMED_TIMED_OUT.load(Ordering::Relaxed);
+        let elapsed_ms = libveridian::syscalls::sched_now_us().saturating_sub(started_us) / 1000;
+        let doomed_timed_out = REG_DOOMED_TIMED_OUT.load(Ordering::Acquire);
+        let call_issued = REG_DOOMED_CALL_ISSUED.load(Ordering::Acquire);
         let _ = tcb_delete(REG_DOOMED_TCB_SLOT);
         let _ = tcb_set_priority(REG_AGENT_TCB_SLOT, 128);
         // The server now processes the dead client's message: the reply
         // fails (u64::MAX), the hardened loop tolerates it and re-arms,
-        // and this normal lookup must still be served.
+        // and this normal lookup must still be served. `registry_post`
+        // is the observable consequence of that re-arm; the re-arm line
+        // itself is the registry's own serial output.
         let mut post_out = RecvOutput::new();
         let word0 = reg_lookup_call(&mut post_out, 2_000_000);
         if doomed_timed_out && (word0 == 0 || word0 == 1) {
             print("[REG] reply-failure tolerated: PASS\n");
         } else {
-            print("[REG] diag probe=");
+            print("[REG] doomed-timeout ");
+            print(if doomed_timed_out {
+                "observed"
+            } else {
+                "not-observed"
+            });
+            print(" elapsed_ms=");
+            print_u64(elapsed_ms);
+            print(" issued=");
+            print_u64(u64::from(call_issued));
+            print(" yields=");
+            print_u64(yields);
+            print(" probe=");
             print_u64(probe);
             print(" start=");
             print_u64(start_rc);
-            print(" timed_out=");
-            print_u64(u64::from(doomed_timed_out));
-            print(" spins=");
-            print_u64(spins);
-            print(" post=");
+            print(" registry_post=");
             print_u64(word0);
             print("\n");
             fail!("[REG] reply-failure tolerated: FAIL\n");

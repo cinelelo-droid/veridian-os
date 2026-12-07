@@ -44,6 +44,8 @@ $cases = @(
     @{ Name = 'fail-empty-serial';       Log = (Join-Path $FixtureDir 'fail-empty-serial.log');          Expect = 2; Why = 'empty serial log must be SERIAL-EMPTY BOOT-FAIL' }
     @{ Name = 'fail-missing-exit-verdict'; Log = (Join-Path $FixtureDir 'fail-missing-exit-verdict.log'); Expect = 2; Why = 'pid-bound run exit verdict removed' }
     @{ Name = 'fail-spine-out-of-order'; Log = (Join-Path $FixtureDir 'fail-spine-out-of-order.log');     Expect = 2; Why = 'all markers present, spine order violated' }
+    @{ Name = 'fail-reg-timeout-not-observed'; Log = (Join-Path $FixtureDir 'known-red-registry.log');   Expect = 2; Why = 'S10 FAIL must classify as BOOT-FAIL, never error the gate' }
+    @{ Name = 'fail-reg-no-diag';        Log = (Join-Path $FixtureDir 'fail-reg-orphan.log');             Expect = 2; Why = 'S10 FAIL without its diag companion still fails' }
     @{ Name = 'real-early-boot-capture'; Log = (Join-Path $ProjectRoot 'kernel/logs/g8/timeout-bound/serial.log'); Expect = 2; Why = 'real capture, no userland/prompt (honest FAIL)' }
     @{ Name = 'missing-log';             Log = (Join-Path $FixtureDir 'no-such-file.log');            Expect = 3; Why = 'unreadable log must be HARNESS-FAIL' }
 )
