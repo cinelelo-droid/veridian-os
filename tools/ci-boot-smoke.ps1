@@ -408,8 +408,7 @@ $ValueCells = @(
         LineMatch      = '^\[REG\] reply-failure tolerated: (?<value>PASS|FAIL|SKIP)\s*$'
         Shape          = '[REG] reply-failure tolerated: (PASS|FAIL|SKIP)'
         HealthyValues  = @('PASS')
-        KnownRedOnFail = 'REG-REPLY-FAILURE'
-        Why            = 'The registry self-check reports whether a failed reply is tolerated. FAIL is the tracked regression; SKIP means the probe did not run.'
+        Why            = 'The registry self-check reports whether a failed reply is tolerated. FAIL is a failure (no known-red entry is registered at HEAD); SKIP means the probe did not run.'
     }
 )
 
@@ -832,35 +831,18 @@ function Invoke-Assertion([string]$logPath, $spec) {
 
     # --- declared value-class diagnostics (both modes) ---------------
     # A diagnostic whose severity is a VALUE (S10's PASS|FAIL|SKIP) is
-    # judged here, not by the forbidden scan. A non-healthy value fails
-    # the run and is classified known-red when one is registered, so the
-    # old contradiction (require the line, forbid its token) is gone.
-    $valueCellResults = New-Object System.Collections.ArrayList
-    $valueKnownRed = $null
+    # judged here, not by the forbidden scan, so the old contradiction
+    # (require the line, forbid its token) is gone. No known-red entry is
+    # registered at HEAD: an unhealthy value is a plain failure, never
+    # silently accepted. A known-red entry may return only together with
+    # its table and companion match.
     foreach ($vc in $ValueCells) {
         $vr = Test-ValueCell $lines $vc
         $ok = ($vr.Found -and $vr.Healthy)
-        # The classification is EARNED: the id is attached only when the
-        # entry's diagnostic companion is also on the wire. An S10=FAIL
-        # line without its diag line stays an unclassified failure.
-        $krId = ''
-        $krEntryForCell = $null
-        if (-not $ok -and $vr.Found -and $vc.KnownRedOnFail) {
-            $krEntryForCell = Find-KnownRedByIdWithCompanion $lines $vc.KnownRedOnFail
-            if ($krEntryForCell) { $krId = $krEntryForCell.Id }
-        }
         $label = if ($vr.Found) { "$($vc.Id): $($vr.Value)" } else { "$($vc.Id): absent" }
-        [void](Add-Check 'P6-diag' $label $ok $vr.Line $vr.Detail $krId)
-        [void]$valueCellResults.Add(@{ Cell = $vc; Result = $vr; KnownRedId = $krId })
-        if ($krId -and -not $valueKnownRed) { $valueKnownRed = $krEntryForCell }
+        [void](Add-Check 'P6-diag' $label $ok $vr.Line $vr.Detail)
         if (-not $ok -and -not $firstFailure) {
-            if ($krId) {
-                $firstFailure = "KNOWN-RED $krId ($($vc.Owner), tracked defect, still failing): $($vc.Shape) reported $($vr.Value)"
-            } elseif ($vr.Found -and $vc.KnownRedOnFail) {
-                $firstFailure = "value-class diagnostic failed UNCLASSIFIED: $($vc.Shape) reported $($vr.Value) but the '$($vc.KnownRedOnFail)' diagnostic companion is absent, so the known-red entry does not apply"
-            } else {
-                $firstFailure = "value-class diagnostic failed: $($vc.Shape) -> $($vr.Detail)"
-            }
+            $firstFailure = "value-class diagnostic failed: $($vc.Shape) -> $($vr.Detail)"
         }
     }
 
