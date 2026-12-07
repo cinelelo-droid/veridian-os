@@ -6113,14 +6113,20 @@ pub fn ap_idle_loop(cpu_id: usize) -> ! {
                 if PULL_REQUESTS[victim].enqueue(cpu_id).is_err() {
                     DROPPED_PULL_REQUESTS.fetch_add(1, Ordering::Relaxed);
                 }
-                // SAFETY: callee contract -- IPI via the mapped LAPIC window.
-                unsafe {
-                    crate::arch::x86_64::smp::send_pull_task_ipi(
-                        crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
-                            victim as u8,
-                        )
-                        .expect("pull victim must be a logical CPU"),
-                    );
+                match crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(victim as u8)
+                {
+                    Ok(logical) => {
+                        // SAFETY: callee contract -- IPI via the mapped LAPIC window.
+                        if unsafe { crate::arch::x86_64::smp::send_pull_task_ipi(logical) }.is_err()
+                        {
+                            // The mailbox entry survives for the next IPI:
+                            // this counts a lost delivery, not a lost request.
+                            DROPPED_PULL_REQUESTS.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                    Err(_) => {
+                        DROPPED_PULL_REQUESTS.fetch_add(1, Ordering::Relaxed);
+                    }
                 }
             }
 

@@ -2719,7 +2719,13 @@ impl VcpuObject {
         if dying {
             return Err(VmmError::VcpuDying);
         }
-        v.kick_pending.store(true, Ordering::Release);
+        // StoreLoad fence: the runner stores resident_cpu then reads this
+        // flag (a locked swap, a full barrier there). A plain Release store
+        // here lets x86 reorder it past the resident load, so both sides can
+        // miss. SeqCst is a full barrier (xchg/mfence). The flag stays
+        // latched until the next entry/exit: a missed IPI delays the kick
+        // by one guest run, never loses it.
+        v.kick_pending.store(true, Ordering::SeqCst);
         let resident = v.resident_cpu.load(Ordering::Acquire);
         if resident != VCPU_RESIDENT_NONE {
             // Only an SVM `vmrun` can be in flight (VMX vmlaunch is
@@ -2729,10 +2735,26 @@ impl VcpuObject {
             #[cfg(feature = "hypervisor-svm")]
             // SAFETY: `send_vcpu_kick_ipi` callee contract: `resident` is the published logical cpu read off `resident_cpu` under `kick`'s contract.
             unsafe {
-                let logical = crate::arch::x86_64::smp_bootstrap_model::
-                    LogicalCpuId::try_new(resident)
-                    .expect("resident cpu is a published logical index");
-                crate::arch::x86_64::smp::send_vcpu_kick_ipi(logical);
+                let logical =
+                    match crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(resident)
+                    {
+                        Ok(logical) => logical,
+                        Err(_) => {
+                            crate::serial_println!(
+                                "[SMP] vcpu kick IPI dropped: resident cpu {} has no logical id",
+                                resident
+                            );
+                            return Ok(());
+                        }
+                    };
+                // A failed send is not a failed kick: `kick_pending` is
+                // already latched and is consumed at the next entry/exit.
+                if let Err(err) = crate::arch::x86_64::smp::send_vcpu_kick_ipi(logical) {
+                    crate::serial_println!(
+                        "[SMP] vcpu kick IPI dropped: {:?} (kick_pending stays latched)",
+                        err
+                    );
+                }
             }
             #[cfg(not(feature = "hypervisor-svm"))]
             let _ = resident;
