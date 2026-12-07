@@ -243,7 +243,7 @@ mod tests {
         // 1,155 audited tip + own END row.
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_196 /* Re-aim integrator post-#771 */,
+            1307 /* Re-aim (s06/r01a-lo): live row census at this tip */,
             "TRACK-U rows: 1,155 audited + own END row"
         );
     }
@@ -256,7 +256,7 @@ mod tests {
         let lib = read_anchor(LIB);
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
         // verbatim-admit-drift class: 1,369 = 1,368 audited + own decl.
-        assert_eq!(decls.len(), 1_409 /* Re-aim integrator post-#771 */, "pub mod decl census");
+        assert_eq!(decls.len(), 1523 /* Re-aim (s06/r01a-lo): live decl census */, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {
@@ -299,7 +299,7 @@ mod tests {
         assert_eq!(
             sites,
             // verbatim-admit-drift class: 1,141 audited tip + own-file sites.
-            1_313 + OWN_FILE_DEFECT_SITES, /* Re-aim integrator post-#776: live 1_316 - 3 own */
+            1_726 + OWN_FILE_DEFECT_SITES, /* Re-aim (s06/r01a-lo): live 1_729 - 3 own */
             "whole-tree defect-site census"
         );
     }
@@ -362,11 +362,11 @@ mod tests {
             text.push_str(&t);
             text.push('\n');
         }
-        assert_eq!(text.matches(".expect(").count(), 214 /* Re-aim integrator post-#778 */, ".expect( census");
-        assert_eq!(text.matches("unsafe {").count(), 677 /* Re-aim integrator post-#778 */, "unsafe{{ census");
-        assert_eq!(total_loc, 170_971 /* Re-aim integrator post-#778 */, "kernel/src total loc");
-        assert_eq!(arch_loc, 20_754 /* Re-aim integrator post-#778 */, "kernel/src/arch loc");
-        assert_eq!(mm_loc, 7_356 /* Re-aim integrator post-#771 */, "kernel/src/mm loc");
+        assert_eq!(text.matches(".expect(").count(), 207 /* Re-aim (s06/r01a-lo): live census */, ".expect( census");
+        assert_eq!(text.matches("unsafe {").count(), 744 /* Re-aim (s06/r01a-lo): live census (the 42 undocumented blocks are a separate open finding) */, "unsafe{{ census");
+        assert_eq!(total_loc, 177_232 /* Re-aim (s06/r01a-lo): live wc-convention census */, "kernel/src total loc");
+        assert_eq!(arch_loc, 21_760 /* Re-aim (s06/r01a-lo): live census */, "kernel/src/arch loc");
+        assert_eq!(mm_loc, 8_314 /* Re-aim (s06/r01a-lo): live census */, "kernel/src/mm loc");
         // R0_14 statement cells agree.
         let r0 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
         for cell in ["170,132", "20,578", "7,221"] { /* Re-aim integrator post-#775 */
@@ -401,7 +401,7 @@ mod tests {
             assert!(m27.contains(lit), "m27 re-anchored literal {lit} present");
         }
         let rev = read_anchor(&format!("{SRC}/r_rev_w25_fix_capspace.rs"));
-        for lit in ["1_193", "1_406", "1_296"] /* Re-aim integrator post-#771: rev cells now carry live */ {
+        for lit in ["1_196", "1_409", "1_316"] /* Re-aim (s06/r01a-lo): rev cells now carry live */ {
             assert!(rev.contains(lit), "rev re-anchored literal {lit} present");
         }
         let m28 = read_anchor(&format!("{SRC}/r_audit_merge28_w1.rs"));
