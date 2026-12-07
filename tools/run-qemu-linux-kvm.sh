@@ -6,6 +6,7 @@ cd "$project_root"
 
 build_mode="debug"
 memory_mib=256
+smp=4
 mode=""
 vendor="auto"
 probe_timeout_s=75
@@ -20,6 +21,9 @@ Usage:
 
 Options:
   --memory MiB                  QEMU RAM in MiB (default: 256)
+  --smp N                       QEMU -smp count (default: 4 -- the r29-k posture; 1 is the
+                              accepted diagnostic fallback, 4 historically hit the post-INIT
+                              AP timeout on KVM-Intel: kernel/logs/r29-k/NOTES.md:94-98)
   --release                     Build release artifacts
   --probe-timeout SECONDS       Probe timeout (default: 75)
   --run-timeout SECONDS         Stop final QEMU run after timeout; 0 means no timeout
@@ -61,6 +65,12 @@ while [[ $# -gt 0 ]]; do
             ;;
         --memory)
             memory_mib="${2:?missing MiB}"
+            shift 2
+            ;;
+        --smp)
+            smp="${2:?missing N}"
+            [[ "$smp" =~ ^[0-9]+$ ]] && [[ "$smp" -ge 1 ]] \
+                || die "invalid --smp: $smp (want a positive integer)"
             shift 2
             ;;
         --release)
@@ -499,7 +509,7 @@ make_qemu_args() {
         -display none
         -accel kvm
         "${qemu_cpu_args[@]}"
-        -smp 4
+        -smp "$smp"
         -D "$log_path.qemu"
         -d int,cpu_reset
     )
