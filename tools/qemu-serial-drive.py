@@ -438,25 +438,65 @@ def main():
         note("sent: bare LF (immediate)")
 
     while time.time() < deadline:
+        timed_out = False
+        chunk = b""
         try:
             chunk = conn.recv(65536)
         except socket.timeout:
-            chunk = b""
+            timed_out = True
         except OSError as exc:
             note(f"recv error: {exc!r}")
             break
-        if chunk:
-            log.write(chunk)
-            log.flush()
-            relay.ingest(chunk)
-            got = relay.buffer
-            if not kicked and kick in got:
-                conn.sendall(b"\n")
-                kicked = True
-                note(f"sent: bare LF (kick marker seen: {args.kick_marker})")
-            if sent >= len(commands) and any(m.encode() in got for m in stop_markers):
-                hit = [m for m in stop_markers if m.encode() in got]
-                note(f"stop marker(s) observed: {hit} -- stopping the guest")
+        recv_action = interactive_com1_recv_outcome(
+            chunk=chunk, timed_out=timed_out
+        )
+        if recv_action == "wait":
+            if proc.poll() is not None:
+                note(f"QEMU exited rc={proc.returncode} after {len(got)} bytes")
+                break
+            continue
+        if recv_action == "closed":
+            note("COM1 socket closed -- stopping the guest")
+            break
+        log.write(chunk)
+        log.flush()
+        relay.ingest(chunk)
+        got = relay.buffer
+        if not kicked and kick in got:
+            conn.sendall(b"\n")
+            kicked = True
+            note(f"sent: bare LF (kick marker seen: {args.kick_marker})")
+        if sent >= len(commands) and any(m.encode() in got for m in stop_markers):
+            hit = [m for m in stop_markers if m.encode() in got]
+            note(f"stop marker(s) observed: {hit} -- stopping the guest")
+            if funcs:
+                funcs.write(f"prompts={prompts}\nsent={sent}\nbytes={len(got)}\n")
+            if not args.keep_running:
+                proc.terminate()
+            try:
+                proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            log.close()
+            conn.close()
+            qlog.close()
+            if funcs:
+                funcs.close()
+            return 0
+        if time.time() > settle_deadline:
+            note("settle timeout after the last command -- stopping")
+            break
+        while relay.prompt_count > prompts:
+            prompts += 1
+            note(f"prompt #{prompts} observed ({len(got)} bytes)")
+            if sent < len(commands) and relay.may_send_next(sent):
+                relay.send_line(conn.sendall, commands[sent])
+                note(f"sent: {commands[sent]}")
+                sent += 1
+                if sent == len(commands):
+                    settle_deadline = time.time() + args.settle
+            elif sent >= len(commands):
+                note("script complete -- stopping the guest")
                 if funcs:
                     funcs.write(f"prompts={prompts}\nsent={sent}\nbytes={len(got)}\n")
                 if not args.keep_running:
@@ -471,39 +511,8 @@ def main():
                 if funcs:
                     funcs.close()
                 return 0
-            if time.time() > settle_deadline:
-                note("settle timeout after the last command -- stopping")
-                break
-            while relay.prompt_count > prompts:
-                prompts += 1
-                note(f"prompt #{prompts} observed ({len(got)} bytes)")
-                if sent < len(commands) and relay.may_send_next(sent):
-                    relay.send_line(conn.sendall, commands[sent])
-                    note(f"sent: {commands[sent]}")
-                    sent += 1
-                    if sent == len(commands):
-                        settle_deadline = time.time() + args.settle
-                elif sent >= len(commands):
-                    note("script complete -- stopping the guest")
-                    if funcs:
-                        funcs.write(f"prompts={prompts}\nsent={sent}\nbytes={len(got)}\n")
-                    if not args.keep_running:
-                        proc.terminate()
-                    try:
-                        proc.wait(timeout=15)
-                    except subprocess.TimeoutExpired:
-                        proc.kill()
-                    log.close()
-                    conn.close()
-                    qlog.close()
-                    if funcs:
-                        funcs.close()
-                    return 0
-            if prompts == 0 and time.time() > boot_deadline:
-                note("boot timeout: no `veridian> ` prompt")
-                break
-        elif proc.poll() is not None:
-            note(f"QEMU exited rc={proc.returncode} after {len(got)} bytes")
+        if prompts == 0 and time.time() > boot_deadline:
+            note("boot timeout: no `veridian> ` prompt")
             break
 
     if funcs:

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Host tests for F-L1-RAWINPUT-1 interactive forwarding (no QEMU)."""
+"""Host tests for COM1 recv classification and raw interactive forwarding (no QEMU).
+
+``interactive_com1_recv_outcome`` is shared by ``run_interactive`` and the
+scripted ``PromptRelay`` loop in ``main()``.
+"""
 
 import importlib.util
 import queue
@@ -44,6 +48,14 @@ class InteractiveCom1RecvOutcomeTest(unittest.TestCase):
             interactive_com1_recv_outcome(chunk=b"veridian> ", timed_out=False),
             "forward",
         )
+
+    def test_scripted_empty_after_timeout_is_not_closed(self):
+        """Scripted main must pass timed_out=True on socket.timeout, not b\"\" alone."""
+        wait = interactive_com1_recv_outcome(chunk=b"", timed_out=True)
+        closed = interactive_com1_recv_outcome(chunk=b"", timed_out=False)
+        self.assertEqual(wait, "wait")
+        self.assertEqual(closed, "closed")
+        self.assertNotEqual(wait, closed)
 
 
 class InteractiveForwardTest(unittest.TestCase):
