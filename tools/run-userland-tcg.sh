@@ -177,6 +177,24 @@ done
 [[ "$repeat_n" =~ ^[0-9]+$ ]] && [[ "$repeat_n" -ge 1 ]] || die "--repeat must be a positive integer"
 [[ "$smp" == "1" ]] || die "TCG fixture is pinned to -smp 1"
 
+# K-03 fail-fast admission: the assistant declares a 96 MiB ADR-0005 grant
+# (init/src/loader.rs:3379-3382, shared/src/syscall_abi.rs:1574). At 256 MiB
+# the machine has ~79 MiB usable RAM (108 MiB kernel window) and the pool
+# carve stops at 15/72 slots = 60 MiB, so the eager grant cannot provision.
+# 512 MiB is the lowest measured working profile
+# (kernel/logs/lane06/assist/ASSIST-S13.md). Declared values only: no pool
+# census, no ABI change.
+if [[ "$with_assistant" -eq 1 && "$memory_mib" -lt 512 ]]; then
+    echo "[runner] assistant not staged: --memory ${memory_mib} cannot serve its 96 MiB ADR-0005 grant (needs >= 512; 256 MiB carves 60 MiB)" >&2
+    if [[ "${VERIDIAN_REQUIRE_ASSISTANT:-0}" == "1" ]]; then
+        exit 1
+    fi
+    with_assistant=0
+fi
+if [[ "${VERIDIAN_PROFILE_CHECK_ONLY:-0}" == "1" ]]; then
+    exit 0
+fi
+
 # corr-e2e-vfs (F-E2E-VFS-2): the sustained-VFS chain gates on
 # SYS_PRINT markers end-to-end — under the n-U-2 claimed-UART
 # diversion the console's permanent COM1 grant strands every
