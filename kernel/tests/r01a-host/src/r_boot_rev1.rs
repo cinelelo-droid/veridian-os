@@ -191,8 +191,10 @@ mod tests {
         );
         // The kernel-deposit claim: per-page Address claim, warn on
         // pre-owned, unconditional pending-reserved push.
+        // Re-aim (s06/r01a-lo): the claim closure binds `base`
+        // (bootloader/src/main.rs:407-416).
         assert!(
-            bl.contains("AllocateType::Address(phys)"),
+            bl.contains("AllocateType::Address(base)"),
             "the deposit claim lost AllocateType::Address"
         );
         assert!(
@@ -309,9 +311,11 @@ mod tests {
             bl.contains("(boot_info.memory_map.entry_countasusize)<MAX_MEMORY_MAP_ENTRIES"),
             "the descriptor-count fail-closed arm moved"
         );
+        // Re-aim (s06/r01a-lo): read_exact fills the reserved buffer; the
+        // partial read count is gone (bootloader/src/main.rs:495-505).
         assert!(
-            bl.contains("data.truncate(read)"),
-            "load_file dropped truncate(read)"
+            bl.contains("read_exact(&mutdata,|buffer|file.read(buffer).ok())"),
+            "load_file dropped the exact read"
         );
         assert!(
             bl.contains("pixel_bitmask()"),
@@ -477,7 +481,7 @@ mod tests {
         let audit = read_anchor(AUDIT_PINS);
         assert_eq!(
             audit.matches("Re-aim (a-boot-corr)").count(),
-            48, /* Re-aim (merge class-rrc): marker unions grew the census */
+            47, /* Re-aim (s06/r01a-lo): live marker census */
             "the a-boot-corr marker count drifted"
         );
         assert!(
@@ -536,7 +540,7 @@ mod tests {
         }
         // Re-aim (a-lo-corr): object/ deleted → 246.
         assert_eq!(
-            files, 250, /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */
+            files, 252, /* Re-aim (s06/r01a-lo): live file count */
             ".rs file count drifted: {files}"
          /* heal (w25-heal-derived, r_boot_rev1::rev1_recount_mechanical): 248 -> 250 -- live recount */ );
         // Re-aim (a-lo-corr): object/ deleted → 246.
@@ -747,6 +751,8 @@ mod tests {
         for next_row in &rows[pos + 1..] {
             assert!(
                 next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
+                    // Re-aim (s06/r01a-lo): merged w25 audit rows, exact prefixes.
+                    next_row.starts_with("| w25-audit-tlb-liveness |") || next_row.starts_with("| audit-acpi-firmware |") || next_row.starts_with("| w25-audit-vmexit-dispatch |") ||
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
