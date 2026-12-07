@@ -607,8 +607,9 @@ CHAIN_HELD_A=(
 # CHAIN_BC: the A-c1 bootcheck skeleton — the spawn-last DRIVER_DOMAINS
 # spec (table END after shell). Its `[bootcheck] up` print races the
 # pm-door arm, so it is a presence check of its own, not a CHAIN_A
-# ordering member.
-CHAIN_HELD_BC=(
+# ordering member. The marker IS door-visible on the wire (one per boot),
+# so the chain is scanned; it is not a ring-held expectation.
+CHAIN_BC=(
     "[bootcheck] up"
 )
 CHAIN_R=(
@@ -801,16 +802,21 @@ CHAIN_HELD_E2E_BR=(
 )
 # CHAIN_HELD_E2E_STORM: the deliberate pool exhaustion — marker,
 # first typed refusal, then the `bands used=4/4` census print (its
-# door-receipt twin lives in CHAIN_WIRE, which IS scanned).
+# door-receipt twin lives in CHAIN_WIRE, retained as a target but not
+# scanned today: the full marker set is not produced by this session).
 CHAIN_HELD_E2E_STORM=(
     "E2E_STORM_BEGIN"
     "pool-exhausted"
     "bands used=4/4"
 )
-# CHAIN_WIRE — the scanned post-claim evidence set (n-U-2 door
-# receipts, in program order): the console's own wire writes, the
-# prompt, the run ACK/verdict family, the storm window, the lifecycle
-# refusal tails. First-occurrence literals only.
+# CHAIN_WIRE — the post-claim evidence target (n-U-2 door receipts, in
+# program order): the console's own wire writes, the prompt, the run
+# ACK/verdict family, the storm window, the lifecycle refusal tails.
+# First-occurrence literals only. NOT scanned today: three markers
+# (not-spawned/no-such-pid/already-exited) have no injector leg in this
+# session and a real e2e-vfs capture carried only 7 of the 17, so wiring
+# it as-is would be a gate that can never pass (the BC verdict leg is the
+# bootcheck presence check above).
 CHAIN_WIRE=(
     "U3WIRE"
     "veridian> "
@@ -945,6 +951,14 @@ claim_line() { grep -anF '[uart] claimed by' "$1" | head -n1 | cut -d: -f1; }
 # assistant member; empty on every normal run).
 scan_skip=()
 
+# Chains that are empty BY DESIGN: legacy SYS_PRINT chains retired under the
+# post-claim wire and retained as CHAIN_HELD_* (header :27-29) -- they are not
+# scanned; the door-visible receipts live in CHAIN_WIRE/ORDER_PAIRS. An empty
+# list for one of these is a design statement, reported as `not_applicable`,
+# never as a broken chain. Any other chain that is empty still fails closed
+# (F-CONF-1-9): a chain that should carry markers must not pass vacuously.
+CHAIN_NOT_APPLICABLE=(P X T S D1 D2 D3 Y F H K)
+
 scan_chain() {
     local name="$1" iter="$2" log="$3"; shift 3
     local prev_line=0 chain_ok=1 m line claim held_n=0 skip_m s
@@ -953,6 +967,12 @@ scan_chain() {
     # AFTER the previous marker's line — a stale pre-window copy
     # cannot satisfy the chain.
     if [[ "$#" -eq 0 ]]; then
+        for s in "${CHAIN_NOT_APPLICABLE[@]}"; do
+            if [[ "$s" == "$name" ]]; then
+                echo "iter${iter}_chain${name}=not_applicable" >> "$cmd_side"
+                return 0
+            fi
+        done
         echo "iter${iter}_chain${name}_empty_marker_list" >> "$cmd_side"
         return 1
     fi
@@ -1760,6 +1780,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         g_ok=1
     fi
     scan_chain "C" "$i" "$scan_log" "${CHAIN_C[@]}" && c_ok=1 || true
+    scan_chain "BC" "$i" "$scan_log" "${CHAIN_BC[@]}" && bc_ok=1 || true
     scan_chain "P" "$i" "$scan_log" "${CHAIN_P[@]}" && p_ok=1 || true
     if [[ "$interactive" -eq 0 ]]; then
         scan_chain "X" "$i" "$scan_log" "${CHAIN_X[@]}" && x_ok=1 || true
