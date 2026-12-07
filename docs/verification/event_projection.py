@@ -3,6 +3,24 @@ import hashlib
 import subprocess
 
 
+def statement(text, needle, item):
+    """Slice one whole `let ... = if ... {...} else {...};` statement.
+
+    The old end anchor (`resident.index('        // ')`) matched the indent
+    of a comment inside the condition and truncated the slice mid-`if`.
+    Brace-match the then-block through the shared `item()`, consume every
+    `else` block, then stop at the statement's own semicolon. Whitespace
+    and comment edits inside the statement can no longer cut it short.
+    """
+    start = text.index(needle)
+    head = item(text[start:], needle)
+    tail = text[start + len(head):]
+    while tail.lstrip().startswith("else"):
+        head += tail[:tail.index("else")] + item(tail, "else")
+        tail = text[start + len(head):]
+    return head + tail[:tail.index(";") + 1]
+
+
 def prelude_extension(text):
     # Real heapless::Vec has its own is_empty; the old storage facade
     # relied on slice Deref and triggered a raw-autoref lint at the new gate.
@@ -69,7 +87,7 @@ def extension(repo, harness, read, item, slices, vm, run, cap, historical=False)
     for needle in ['pub struct Claim {','impl Claim {','impl Drop for Claim {','pub fn claim(']:
         body = item(runtime,needle); slices.append(body); code += body+'\n'
     code += '}\n'
-    complete = item(run, 'if !entry_failed {\n        let vectoring =')
+    complete = item(run, 'if !entry_failed {')
     slices.append(complete)
     code += 'fn complete(vcpu:&mut VcpuObject,claim:&mut apic_native::Claim,failed:bool,vectoring:u64)->Result<(),VmmError>{let vcpu=vcpu as *mut VcpuObject;let entry_failed=failed;let apic_claim=claim;VECTORING.set(vectoring);\n'+complete+'\nOk(())}\n'
     decode = item(vm, 'VM_VMX_EXIT_REASON_EXCEPTION_OR_NMI => {')
@@ -79,8 +97,7 @@ def extension(repo, harness, read, item, slices, vm, run, cap, historical=False)
     report = report[:report.index('                // W16 (pf-delivery): the wake path')]
     slices.append(report)
     code += 'fn report(vcpu:&mut VcpuObject,result:Result<VmExit,VmmError>){let vcpu=vcpu as *mut VcpuObject;unsafe{\n'+report+'\n}}\n'
-    resident = vm[vm.index('let result = if matches!(result, Ok(VmExit::Halt))'):]
-    resident = resident[:resident.index('        // ')]
+    resident = statement(vm, 'let result = if matches!(result, Ok(VmExit::Halt))', item)
     slices.append(resident)
     halted = '(*vcpu).last_exit_hlt = matches!(result, Ok(VmExit::Halt));'
     assert halted in vm;slices.append(halted)

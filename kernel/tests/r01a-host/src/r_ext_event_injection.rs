@@ -118,7 +118,7 @@ mod tests {
                     "kernel/src/arch/x86_64/vmxrun.rs",
                     &[
                         "if entry_failed && intr_info & (1u64 << 31) != 0",
-                        "if !entry_failed {\n        let vectoring =",
+                        "if !entry_failed {",
                     ],
                 ),
                 (
