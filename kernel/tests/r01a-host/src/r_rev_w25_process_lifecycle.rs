@@ -559,6 +559,15 @@ mod tests {
 
     // --- B. defect pins: assert the FIXED state, expected-red
     //        until a corr lane heals the impl surfaces ---
+    //
+    // Re-aim audit (s06/r01a-lo, static-only): all seven pins below were
+    // re-derived against this tip and each still fails on its named
+    // surface -- impl sidecar (rev1/rev2/rev3/rev5), TRACK-U row
+    // (rev3/rev4), persona source (rev6), missing denial .cmd.txt / doc
+    // sha (rev7). They are REAL DRIFT, not stale pins: no expectation
+    // was changed, no pin was ignored, and no count was re-pinned. A
+    // live run must confirm the same 7 reds; corr-w25-process-lifecycle
+    // owns the heal.
 
     /// F-W25PL-REV-1 (n): the sidecar's CENSUS block records
     /// `w25pz lines 1` -- the carrier carries TWO clean `w25pz`
