@@ -51,7 +51,14 @@ mod tests {
             let cap = source("kernel/src/cap/space.rs");
             let leg = source("vmm_smoke/src/linux_leg.rs");
             let mut code = PRELUDE.to_owned();
-            let reset = function(&leg, "if w17r_pending {");
+            // The first `if w17r_pending {` is a short BSP-reboot bail-out;
+            // the reset transaction is the block carrying the inject-in-flight
+            // defer (w17r_defer). Select that block semantically.
+            let reset = leg
+                .match_indices("if w17r_pending {")
+                .map(|(at, _)| function(&leg[at..], "if w17r_pending {"))
+                .find(|block| block.contains("if w15_inj_in_flight"))
+                .unwrap();
             let author = function(&leg, "fn author_vcpu_entry(");
             let reset_preserves_delivery = reset.contains("if w15_inj_in_flight")
                 && !reset.contains("staged_inject_tail")
@@ -374,10 +381,10 @@ fn main() {
         }
         "admit"=> {
             for model in [false,true] {for old in 0..=255 {for new in 0..=255 {
-                let mut c=VcpuObject::new(model); c.staged_inject=Some(old);
+                let mut c=VcpuObject::new(model, 0); c.staged_inject=Some(old);
                 assert_eq!(VmObject::inject_demotable(&c,new),new<32&&old>=32);
                 assert!(VmObject::inject_occupied(&c));
-                let mut v=VmObject {irq_injection:Irq {pending_vector:Some(old)},boot_generation:0};
+                let mut v=VmObject {irq_injection:Irq {pending_vector:Some(old),inject_dest:AtomicU8::new(vm::INJECT_DEST_NONE),pending_dest:None},boot_generation:0};
                 assert_eq!(v.inject_pending_demotable(new),new<32&&old>=32);
                 let saved=v.clone(); assert_eq!(v.inject_interrupt(new),Err(VmmError::InjectOccupied)); assert_eq!(v,saved);
             }}}
@@ -390,7 +397,7 @@ fn main() {
         }
         "symmetry"=> {
             for tail_len in 0..=4 {for old in [None,Some(2),Some(14),Some(48)] {for new in [2,14,48,49] {
-                let mut a=VcpuObject::new(false); a.staged_inject=old;
+                let mut a=VcpuObject::new(false, 0); a.staged_inject=old;
                 for v in 48..48+tail_len {a.staged_inject_tail.push((v,None)).unwrap();}
                 a.reported_exception=Some((14,Some(5))); a.staged_inject_age=7;
                 let mut b=a.clone(); b.backend_state=VcpuBackendState::ModelOnly{};
