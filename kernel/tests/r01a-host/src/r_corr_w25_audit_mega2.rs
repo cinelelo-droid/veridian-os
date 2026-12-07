@@ -276,12 +276,16 @@ mod tests {
         // The boot callers: loader + reclaim keep bound-named
         // expects (boot precondition asserts naming the bound);
         // consumer maps None onto the spawn unwind idiom.
+        // Re-aim (s06/r01a-lo): the loader call site is a let-else now --
+        // it unwinds and returns Err instead of a bound-named expect
+        // (kernel/src/loader/mod.rs:541-559).
         let loader = read_anchor(LOADER_RS);
         assert!(
             loader.contains(
-                ".expect(\"[LOADER] init thread slot exhausted at boot (MAX_THREADS=256)\")"
-            ),
-            "loader call site missing the bound-named expect"
+                "let Some(thread_idx) = crate::sched::scheduler::create_user_thread("
+            ) && loader.contains("unwind_init_spawn(")
+                && loader.contains("return Err(\"[LOADER] init thread creation failed\")"),
+            "loader call site missing the fallible let-else shape"
         );
         let space = read_anchor(SPACE_RS);
         assert!(
@@ -311,10 +315,11 @@ mod tests {
             ));
             text.push('\n');
         }
+        // Re-aim (s06/r01a-lo): 215 -> 207, live recount at this tip.
         assert_eq!(
             text.matches(".expect(").count(),
-            215,
-            ".expect( census drifted (was 215 at merged tip)"
+            207,
+            ".expect( census drifted (was 207 at this tip)"
         );
     }
 
@@ -444,8 +449,12 @@ mod tests {
             .split("## Corrective addendum (corr-w25-audit-mega2)")
             .nth(1)
             .expect("addendum tail");
+        // Re-aim (s06/r01a-lo): a later corrective addendum
+        // (corr-w25-mega2-rev) appends more CLOSED rows to the same tail;
+        // scope the count to THIS addendum section.
+        let section = tail.split("\n## ").next().unwrap_or(tail);
         assert_eq!(
-            tail.matches("| CLOSED |").count(),
+            section.matches("| CLOSED |").count(),
             2,
             "addendum does not close exactly the two findings"
         );
