@@ -922,9 +922,14 @@ declare -A CHAIN_VIZ=(
 # claim_line <log> -- line number of the claim marker, 0 if absent.
 claim_line() { grep -anF '[uart] claimed by' "$1" | head -n1 | cut -d: -f1; }
 
+# Markers the next scan_chain call reports as not-applicable instead of
+# missing (set only for the --no-assistant profile, which stages no
+# assistant member; empty on every normal run).
+scan_skip=()
+
 scan_chain() {
     local name="$1" iter="$2" log="$3"; shift 3
-    local prev_line=0 chain_ok=1 m line claim held_n=0
+    local prev_line=0 chain_ok=1 m line claim held_n=0 skip_m s
     # a-conf-corr/F-CONF-1-9: an empty marker list fails closed (no
     # vacuous attestation); each marker binds the first occurrence
     # AFTER the previous marker's line — a stale pre-window copy
@@ -935,6 +940,14 @@ scan_chain() {
     fi
     claim="$(claim_line "$log")"; claim="${claim:-0}"
     for m in "$@"; do
+        skip_m=0
+        for s in "${scan_skip[@]}"; do
+            if [[ "$s" == "$m" ]]; then skip_m=1; break; fi
+        done
+        if [[ "$skip_m" -eq 1 ]]; then
+            echo "iter${iter}_chain${name}_marker_skipped=$m" >> "$cmd_side"
+            continue
+        fi
         line="$(grep -anF "$m" "$log" | awk -F: -v p="$prev_line" '$1>p{print $1;exit}' || true)"
         if [[ -z "$line" ]]; then
             if [[ "$claim" -gt 0 ]]; then
@@ -1714,7 +1727,12 @@ for ((i = 1; i <= repeat_n; i++)); do
     ' "$iter_log" > "$scan_log"
 
     a_ok=0; r_ok=0; b_ok=0; v_ok=0; g_ok=0; c_ok=0; p_ok=0; x_ok=0; t_ok=0; s_ok=0; d1_ok=0; d2_ok=0; d3_ok=0; h_ok=0; k_ok=0; y_ok=0; f_ok=0; o_ok=0; bc_ok=0; e2e_ok=0; soak_ok=0
+    scan_skip=()
+    if [[ "$with_assistant" -eq 0 ]]; then
+        scan_skip=("[loader] memory grant provisioned bytes=" "'assistant' plumbed")
+    fi
     scan_chain "A" "$i" "$scan_log" "${CHAIN_A[@]}" && a_ok=1 || true
+    scan_skip=()
     scan_chain "R" "$i" "$scan_log" "${CHAIN_R[@]}" && r_ok=1 || true
     scan_chain "B" "$i" "$scan_log" "${CHAIN_B[@]}" && b_ok=1 || true
     scan_chain "V" "$i" "$scan_log" "${CHAIN_V[@]}" && v_ok=1 || true
