@@ -1,68 +1,77 @@
-# LANE 6 — 5x distribution on the shipped integration tip (e88530d1d)
+# LANE 6 — 5x distribution on the shipped tip, two tips side by side
 
-Milestone number: **5/5 runs reached S16 with 4 prompts and answered the three
-injected commands. No misses, no retries.**
+Criterion 8 ("repeatable execution over repeated runs"): two independent
+integration tips, same runner, same options, same injected commands, five boots
+each. **The outcome agrees run-for-run: 10/10 boots reached S16 with 4 prompts
+and answered every command. Wall-clock time does not agree, because the host
+load does not.**
 
-## What was booted
+## Method (identical for both tables)
 
-- Tree: `e88530d1d` (`alpha/integration`), detached worktree `n6-bisect`.
-- Image: `tools/build-image-win.sh --out target/win-image-e885`, features
+- Harness: my runner, as shipped in the tree under test
+  (`tools/run-userland-win.sh` + `tools/qemu-boot-win.py`; no backport, no local
+  edit — `git status` clean at both commits).
+- Options: `--timeout 600 --stall-window 0 --boot-wait 0 --keep-going
+  --commands "help;ls;cat hello.txt"`, one image built per tip, booted five times.
+- Image: `tools/build-image-win.sh`, features
   `r02b-i1-logical-topology,pci-program,iommu-program-confirm`, init
   `blk-conf-profile`, assistant member on (default profile).
-- Kernel `sha256 dcc57c6c…` (`esp/EFI/veridian/kernel.bin`).
-- Harness: **my runner** — `tools/run-userland-win.sh` + `tools/qemu-boot-win.py`
-  as shipped in this tree (byte-identical to `alpha/l6-boot`'s; `git status`
-  clean, no backport), `--timeout 600 --stall-window 0 --boot-wait 0
-  --commands "help;ls;cat hello.txt" --keep-going`.
 
-## The distribution (every run counts)
+## Table A — tip e88530d1d, kernel `dcc57c6c…`
 
-| run | stage ceiling | prompts | wall clock | qemu exit | help | ls | cat | ARMED | FIRED |
+| run | ceiling | prompts | wall | exit | help | ls | cat | ARMED | FIRED |
 |---|---|---|---|---|---|---|---|---|---|
 | 1 | S16 `veridian>` | 4 | 232.4 s | 0 | ✓ | ✓ | ✓ | 1 | 0 |
-| 2 | S16 `veridian>` | 4 | 249.0 s | 0 | ✓ | ✓ | ✓ | 1 | 0 |
-| 3 | S16 `veridian>` | 4 | 240.7 s | 0 | ✓ | ✓ | ✓ | 1 | 0 |
-| 4 | S16 `veridian>` | 4 | 244.5 s | 0 | ✓ | ✓ | ✓ | 1 | 0 |
-| 5 | S16 `veridian>` | 4 | 287.2 s | 0 | ✓ | ✓ | ✓ | 1 | 0 |
+| 2 | S16 | 4 | 249.0 s | 0 | ✓ | ✓ | ✓ | 1 | 0 |
+| 3 | S16 | 4 | 240.7 s | 0 | ✓ | ✓ | ✓ | 1 | 0 |
+| 4 | S16 | 4 | 244.5 s | 0 | ✓ | ✓ | ✓ | 1 | 0 |
+| 5 | S16 | 4 | 287.2 s | 0 | ✓ | ✓ | ✓ | 1 | 0 |
 
-Wall clock: min 232.4 s, median 244.5 s, max 287.2 s, spread 54.8 s.
-Prompt count: 4 in every run. Command evidence in every run: `ls ns=vfs
-entries=5`, `ls ns=tmpfs entries=0`, `cat name=hello.txt approx-bytes=56`,
-`cat bulk_reads=1 chunked_equiv=1`, and the D1 line
-`VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk` twice (write leg + cat).
+min 232.4 · median 244.5 · max 287.2 · spread 54.8 s
 
-Compare with the branch matrix measured earlier today on `alpha/l6-boot`
-(6/6, 41.6–281.5 s): the shipped tip is **slower but far tighter** — 232–287 s,
-no 41 s outlier and no 281 s cliff. A 300 s ceiling would have truncated run 5
-(287.2 s) if the harness had stalled on the 30 s no-byte default; it did not,
-because stall detection is off in this configuration.
+## Table B — tip a87a1028a, kernel `2767221d…`
+
+| run | ceiling | prompts | wall | exit | help | ls | cat | ARMED | FIRED |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | S16 `veridian>` | 4 | 88.3 s | 0 | ✓ | ✓ | ✓ | 2 | 0 |
+| 2 | S16 | 4 | 317.9 s | 0 | ✓ | ✓ | ✓ | 2 | 0 |
+| 3 | S16 | 4 | 235.9 s | 0 | ✓ | ✓ | ✓ | 2 | 0 |
+| 4 | S16 | 4 | 178.4 s | 0 | ✓ | ✓ | ✓ | 2 | 0 |
+| 5 | S16 | 4 | 118.9 s | 0 | ✓ | ✓ | ✓ | 1 | 0 |
+
+min 88.3 · median 178.4 · max 317.9 · spread 229.6 s
+
+## What agrees and what does not
+
+**Agrees (the criterion):** 10/10 boots reached `veridian> `, 4 prompts each,
+`qemu_exit=0` each, and in every run `ls ns=vfs entries=5`,
+`ls ns=tmpfs entries=0`, `cat name=hello.txt approx-bytes=56`,
+`cat bulk_reads=1 chunked_equiv=1` and the D1 line
+`VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk` (twice: write leg + cat).
+`IPC_TIMEOUT_FIRED = 0` in all ten. No run needed a retry; no run was discarded.
+
+**Does not agree: wall clock.** Table B spans 88.3–317.9 s on one image — a
+3.6x spread with identical inputs — while Table A sat at 232–287 s. The
+difference is host contention (other lanes booting concurrently), not the tips:
+Table B's own run 1 (88.3 s) is faster than anything in Table A, and its run 2
+(317.9 s) is slower. Wall-clock on this shared host is therefore reported as an
+observation bound, never as a per-tip performance claim.
+
+**A minor difference, stated rather than smoothed:** `IPC_TIMEOUT_ARMED` is 1 in
+Table A and 2,2,2,2,1 in Table B, with `FIRED = 0` throughout. The arming count
+moved with the capability-path merges; the deadline never lapsed, so it remains
+off the critical path, as reported earlier.
+
+## Verdict
+
+The merges between e88530d1d and a87a1028a (`cap/space.rs`, `reserved_window.rs`,
+`wiring.rs`, `kernel/src/main.rs`) **did not perturb the boot outcome**: same
+ceiling, same prompt count, same command evidence, zero misses, zero retries.
+Criterion 8 is supported by ten boots across two tips, with the caveat that the
+host, not the image, sets the observed wall-clock range.
 
 ## Logs
 
-`run1.log … run5.log` (byte-exact serial), `run1.log.stages.txt …` (ordered
-stage table + sidecar), `build.log` (build transcript, kernel hash line).
-
-## Harness authority
-
-Two harnesses exist and they disagree:
-
-1. **My runner** (`tools/run-userland-win.sh` + `tools/qemu-boot-win.py`) —
-   byte-exact serial capture from a TCP chardev, command injection gated on
-   `veridian> `, its own `STAGES` table (S0–S16), exit 0 only when the ceiling
-   marker is observed. It references no gate spec (`grep` for `ci-boot-smoke`,
-   `check-boot-smoke`, `FORBIDDEN`, `SMOKE_SPINE` in both files: no hits).
-2. **The gate** (`tools/ci-boot-smoke.ps1` + `tools/check-boot-smoke.sh`) —
-   PASS/BOOT-FAIL against a spec whose S10 marker is
-   `[REG] reply-failure tolerated: FAIL` while `FAIL` is a forbidden token, and
-   which forbids `spawn denied` although every healthy image prints it for the
-   optional assistant spawn.
-
-**For this milestone my runner is authoritative**, for three reasons: it is the
-harness that produced the accepted tip result (S16, 4 prompts, 224.4 s); its
-verdict cannot be flipped by a marker that contains a forbidden token, so its
-PASS/FAIL never contradicts the serial it just captured; and it is the only
-harness on this host
-that captures serial byte-exactly and reports per-run wall time. The gate
-remains authoritative for CI policy once Lane 9 fixes the two spec defects —
-at that point the gate verdict must agree with these five logs run-for-run.
-Lane 6 does not modify the gate.
+`kernel/logs/lane06/dist-tip/run1..5.log` (+ `.stages.txt`) — Table A.
+`kernel/logs/lane06/dist-a87/run1..5.log` (+ `.stages.txt`) — Table B.
+`build.log` in each directory carries the build transcript and kernel hash.
