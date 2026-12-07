@@ -4,6 +4,7 @@
 //! step 2), including the `font8x16.raw` include_bytes (identical
 //! `../../kernel/src/...` relative path, same directory depth).
 
+use crate::fb_geometry::framebuffer_pages;
 use crate::payload_common::*;
 use veridian_shared::syscall_abi::*;
 
@@ -201,6 +202,85 @@ static CON_ERR_RETYPE: [u8; 47] = *b"[console-srv] ERROR: framebuffer retype fai
 #[unsafe(link_section = ".console_srv.text")]
 static CON_ERR_MAP: [u8; 44] = *b"[console-srv] ERROR: framebuffer map failed\n";
 
+// SEC02-NARROW-1 step 1a: geometry-derived retype bound and a typed stop.
+// The slot-21 untyped's size_bits is NOT queryable from this cspace
+// (`SYS_RETYPE` returns only 0/MAX, there is no cap-info verb, and no
+// bootinfo/inventory page is mapped into the console vspace), so the first
+// retype refusal is the extent bound signal reported below.
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".console_srv.text")]
+static CON_FB_PAGES: [u8; 52] = *b"[console-srv] framebuffer pages (geometry-derived): ";
+
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".console_srv.text")]
+static CON_DISPLAY_VERIFIED: [u8; 58] =
+    *b"[console-srv] Display verified; slot-21 retype 0 admitted\n";
+
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".console_srv.text")]
+static CON_ERR_GEOM: [u8; 50] = *b"[console-srv] ERROR: framebuffer geometry invalid\n";
+
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".console_srv.text")]
+static CON_AT_PAGE: [u8; 9] = *b" at page ";
+
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".console_srv.text")]
+static CON_OF: [u8; 1] = *b"/";
+
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".console_srv.text")]
+static CON_NL: [u8; 1] = *b"\n";
+
+/// Print a static message via LEA (no slice/format machinery, whose code
+/// lives outside the payload's mapped section).
+macro_rules! con_print {
+    ($sym:ident) => {{
+        let msg: *const u8;
+        unsafe {
+            core::arch::asm!(
+                "lea {out}, [rip + {sym}]",
+                out = out(reg) msg,
+                sym = sym $sym,
+                options(nostack, preserves_flags)
+            );
+        }
+        console_srv_print(msg, $sym.len());
+    }};
+}
+
+/// Decimal u64 in the payload's own section (`core::fmt` is not mapped
+/// here); same raw-pointer shape as `payload_shell::shell_print_u64`.
+#[inline(never)]
+#[unsafe(link_section = ".console_srv.text")]
+fn console_srv_print_u64(mut val: u64) {
+    let mut buf = core::mem::MaybeUninit::<[u8; 20]>::uninit();
+    let buf_ptr = buf.as_mut_ptr() as *mut u8;
+    let mut idx = 20usize;
+    if val == 0 {
+        idx -= 1;
+        unsafe { asm_write_u8((buf_ptr as usize + idx) as *mut u8, b'0') };
+    }
+    while val > 0 {
+        idx -= 1;
+        unsafe { asm_write_u8((buf_ptr as usize + idx) as *mut u8, b'0' + (val % 10) as u8) };
+        val /= 10;
+    }
+    console_srv_print((buf_ptr as usize + idx) as *const u8, 20 - idx);
+}
+
+/// Typed stop for a failed retype/map: leave the domain instead of the old
+/// `loop { yield }`. `SYS_PROCESS_EXIT` never returns on success; if it is
+/// refused, block on the console notification -- never a busy spin.
+#[inline(never)]
+#[unsafe(link_section = ".console_srv.text")]
+fn console_stop(exit_code: u64) -> ! {
+    let _ = console_srv_syscall(SYS_PROCESS_EXIT, exit_code, 0, 0, 0, 0);
+    loop {
+        let _ = console_srv_wait(10);
+    }
+}
+
 #[inline(never)]
 #[unsafe(link_section = ".console_srv.text")]
 fn console_draw_glyph(
@@ -298,27 +378,42 @@ fn console_server_main() -> ! {
     let stride = unsafe { asm_read_u32(&raw const (*kb_shmem).stride as *const u32) } as usize;
     let format_val = unsafe { asm_read_u32(&raw const (*kb_shmem).pixel_format as *const u32) };
 
-    let fb_pages = 1000usize;
+    // SEC02-NARROW-1 step 1a: derive the retype count from the geometry this
+    // console actually draws instead of a blind 1000 pages. The slot-21
+    // untyped's size_bits cannot be read from this cspace, so a retype
+    // refusal below is the extent bound signal: it reports and stops
+    // (typed), never spins.
+    let fb_pages = match framebuffer_pages(width as u32, height as u32, stride as u32) {
+        Some(pages) => pages,
+        None => {
+            con_print!(CON_ERR_GEOM);
+            console_stop(3);
+        }
+    };
+    con_print!(CON_FB_PAGES);
+    console_srv_print_u64(fb_pages as u64);
+    con_print!(CON_NL);
+
     let mut page_idx = 0usize;
     while page_idx < fb_pages {
         let ut_slot = 21;
         let dest_slot = 100 + page_idx;
         let ret = console_srv_syscall(SYS_RETYPE, ut_slot, dest_slot as u64, CAP_TYPE_IOMEM, 12, 1);
         if ret == u64::MAX {
-            // error message via raw pointer
-            let msg: *const u8;
-            unsafe {
-                core::arch::asm!(
-                    "lea {out}, [rip + {sym}]",
-                    out = out(reg) msg,
-                    sym = sym CON_ERR_RETYPE,
-                    options(nostack, preserves_flags)
-                );
-            }
-            console_srv_print(msg, 47);
-            loop {
-                console_srv_yield_now();
-            }
+            con_print!(CON_ERR_RETYPE);
+            con_print!(CON_AT_PAGE);
+            console_srv_print_u64(page_idx as u64);
+            con_print!(CON_OF);
+            console_srv_print_u64(fb_pages as u64);
+            con_print!(CON_NL);
+            console_stop(1);
+        }
+        if page_idx == 0 {
+            // Positive marker: for a page-aligned GOP base page 0 covers the
+            // 4 KiB Display record window, so the kernel admits this retype
+            // only when this root owns the Display claim init made
+            // (gauntlet.rs:4104-4134). The console claims nothing itself.
+            con_print!(CON_DISPLAY_VERIFIED);
         }
         let vaddr = 0x9000_0000 + page_idx as u64 * 4096;
         let map_ret = console_srv_syscall(
@@ -330,19 +425,13 @@ fn console_server_main() -> ! {
             0,
         );
         if map_ret == u64::MAX {
-            let msg: *const u8;
-            unsafe {
-                core::arch::asm!(
-                    "lea {out}, [rip + {sym}]",
-                    out = out(reg) msg,
-                    sym = sym CON_ERR_MAP,
-                    options(nostack, preserves_flags)
-                );
-            }
-            console_srv_print(msg, 44);
-            loop {
-                console_srv_yield_now();
-            }
+            con_print!(CON_ERR_MAP);
+            con_print!(CON_AT_PAGE);
+            console_srv_print_u64(page_idx as u64);
+            con_print!(CON_OF);
+            console_srv_print_u64(fb_pages as u64);
+            con_print!(CON_NL);
+            console_stop(2);
         }
         page_idx += 1;
     }

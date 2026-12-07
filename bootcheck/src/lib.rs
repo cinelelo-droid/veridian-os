@@ -9,6 +9,7 @@
 //! at wave-a-c5).
 #![no_std]
 
+pub mod fb_geometry;
 pub mod payload_common;
 pub mod payload_console;
 pub mod payload_echo;
