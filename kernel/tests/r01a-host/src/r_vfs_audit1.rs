@@ -62,6 +62,13 @@ mod tests {
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
     const VFS: &str = "vfs_server/src/main.rs";
     const TMPFS: &str = "tmpfs/src/main.rs";
+    // The D3 serve arms were lifted out of the two binaries (the
+    // binaries keep only the door loop): the op dispatch, the wire-name
+    // gate and the fd/arena machinery now live in these crates. Pins on
+    // that machinery follow the code; pins on the door loop stay on the
+    // binaries above.
+    const VFS_CORE: &str = "crates/vfs-server-core/src/lib.rs";
+    const TMPFS_CORE: &str = "crates/tmpfs-core/src/lib.rs";
     const D3_SESS: &str = "shared/src/d3_session.rs";
     const D3_CONTRACT: &str = "shared/src/d3_contract.rs";
     const BTRANSPORT: &str = "crates/veridian-vfs-core/src/block_transport.rs";
@@ -445,9 +452,9 @@ mod tests {
     /// armed op is undeclared and no declared vfs op is unarmed.
     #[test]
     fn op_parity_and_fail_closed() {
-        let vfs = flat(&read_anchor(VFS));
+        let vfs = flat(&read_anchor(VFS_CORE));
         // Re-aim (a-vfs-corr): every armed op arm declares its
-        let tmp = flat(&read_anchor(TMPFS));
+        let tmp = flat(&read_anchor(TMPFS_CORE));
         // Every armed dispatch arm names a declared const.
         for (src, name) in [(&vfs, "vfs_server"), (&tmp, "tmpfs")] {
             for op in [
@@ -487,14 +494,18 @@ mod tests {
             "tmpfs write arms missing"
         );
         for op in ["D3_VFS_CREATE", "D3_VFS_WRITE", "D3_VFS_DELETE"] {
+            // Count only the production region: the core crate's own
+            // test module names all three ops (it exercises the shared
+            // arm), which would otherwise inflate the census without a
+            // real arm. Before the tests each op is named three times:
+            // the contract import, the declared-length guard row, and
+            // the shared read-only arm below -- a REAL arm adds a
+            // fourth.
+            let prod = &vfs[..vfs.find("#[cfg(test)]").expect("core test module")];
             assert_eq!(
-                count(&vfs, op),
-                // Re-aim (a-vfs-corr): +1 each — the F-VFS-1-1
-                // declared-length guard row names the op; the shared
-                // read-only arm stays the only REAL arm.
+                count(prod, op),
                 3,
-                // Re-aim (a-vfs-corr): +1 each — the F-VFS-1-1
-                "vfs gained an arm for {op} — R-U-4 posture moved"
+                "vfs gained an arm for {op} -- R-U-4 posture moved"
             );
         }
     }
@@ -516,7 +527,7 @@ mod tests {
         ] {
             assert!(contract.contains(needle), "d3_contract lost `{needle}`");
         }
-        let tmp = read_anchor(TMPFS);
+        let tmp = read_anchor(TMPFS_CORE);
         for needle in [
             "TMPFS_MAX_FILES",
             "TMPFS_ARENA_BYTES",
@@ -540,7 +551,7 @@ mod tests {
     /// fd-token pre-bound are live on every arm.
     #[test]
     fn session_generation_and_fd_sites() {
-        let tmp = flat(&read_anchor(TMPFS));
+        let tmp = flat(&read_anchor(TMPFS_CORE));
         // u32 generation, saturating_add on claim only (A-V1-4), and
         // the fd_get live+generation check (m-U2-2).
         for needle in [
@@ -564,7 +575,7 @@ mod tests {
     /// precedes every `owns_fd(idx, ·+1)` on both providers.
     #[test]
     fn fd_word_prebound_all_arms() {
-        let vfs = flat(&read_anchor(VFS));
+        let vfs = flat(&read_anchor(VFS_CORE));
         assert_eq!(
             count(
                 &vfs,
@@ -578,7 +589,7 @@ mod tests {
             1,
             "vfs CLOSE arm lost the fd pre-bound"
         );
-        let tmp = flat(&read_anchor(TMPFS));
+        let tmp = flat(&read_anchor(TMPFS_CORE));
         assert!(
             tmp.contains("fd>=D3_VFS_MAX_FDSasu64||!sess.owns_fd(idx,fd+1)"),
             "tmpfs fd_get lost the pre-bound"
@@ -594,15 +605,17 @@ mod tests {
     /// NEXT tail pad is zeros on both providers.
     #[test]
     fn closed_classes_verified() {
-        let vfs = flat(&read_anchor(VFS));
+        let vfs = flat(&read_anchor(VFS_CORE));
         // F-SHARED-1-1/F-D3-A-2: the drain classifies through the
-        // shared lapse band, never the 2-word literal set.
+        // shared lapse band, never the 2-word literal set. The
+        // admission test is negated at its call site and names the
+        // word `len`; pin the terminator itself, not the statement.
         assert!(
-            vfs.contains("w==D3_OP_DONE||w==D3_OP_ERR||is_lapse_word(w)"),
+            vfs.contains("len==D3_OP_DONE||len==D3_OP_ERR||is_lapse_word(len)"),
             "domain_read_range lost the is_lapse_word terminator"
         );
         // F-D3-A-5: the NEXT tail pad is zeros, not stage residue.
-        for (src, name) in [(&vfs, "vfs_server"), (&flat(&read_anchor(TMPFS)), "tmpfs")] {
+        for (src, name) in [(&vfs, "vfs_server"), (&flat(&read_anchor(TMPFS_CORE)), "tmpfs")] {
             assert!(
                 src.contains("lettake=((len-off).min(8))asusize;"),
                 "{name}: NEXT arm lost the zero tail-pad"
@@ -615,7 +628,7 @@ mod tests {
             "vfs lost a d3_wire_name_ok gate"
         );
         assert_eq!(
-            count(&flat(&read_anchor(TMPFS)), "if!d3_wire_name_ok(&name){"),
+            count(&flat(&read_anchor(TMPFS_CORE)), "if!d3_wire_name_ok(&name){"),
             5, /* Re-aim (tmpfs-exec): ATTR arm mounts the name bound */
             "tmpfs lost a d3_wire_name_ok gate"
         );
@@ -647,7 +660,7 @@ mod tests {
         // `1 + extra_words`) must cover it or the arm refuses
         // `malformed` via `short_args`. The census is per-provider,
         // per-op — one guard row per arm, none skipped.
-        let vfs = flat(&read_anchor(VFS));
+        let vfs = flat(&read_anchor(VFS_CORE));
         for row in [
             "D3_OP_NEXTifout[2]<1=>",
             "D3_VFS_OPENifout[2]<5=>",
@@ -666,7 +679,7 @@ mod tests {
                 "vfs_server: serve_op lost the declared-length gate `{row}`"
             );
         }
-        let tmp = flat(&read_anchor(TMPFS));
+        let tmp = flat(&read_anchor(TMPFS_CORE));
         for row in [
             "D3_OP_NEXTifout[2]<1=>",
             "D3_VFS_OPENifout[2]<5=>",
@@ -760,7 +773,7 @@ mod tests {
             );
         }
         // The mint sites: tmpfs CREATE passes only through the gate.
-        let tmp = flat(&read_anchor(TMPFS));
+        let tmp = flat(&read_anchor(TMPFS_CORE));
         assert!(
             tmp.contains("if!d3_wire_name_ok(&name){err_marker(op,\"malformed\");returnd3_vfs_err(D3_VFS_ERR_MALFORMED);}"),
             "tmpfs name gate shape moved"
@@ -795,7 +808,7 @@ mod tests {
     /// convention, not a table invariant.
     #[test]
     fn f_vfs_1_3_fd_alloc_pairing() {
-        let tmp = flat(&read_anchor(TMPFS));
+        let tmp = flat(&read_anchor(TMPFS_CORE));
         let alloc = {
             let start = tmp.find("fnfd_alloc").expect("fd_alloc missing");
             &tmp[start..]
@@ -824,21 +837,27 @@ mod tests {
         );
     }
 
-    /// (xii) F-VFS-1-4 — the serve loop iterates on `reply_one`'s
+    /// (xii) F-VFS-1-4 — the serve loop iterates on the exchange's
     /// return and dispatches `out` unconditionally; on a failed
     /// reply `out` holds the previous message (the kernel writes it
     /// only on delivered recv) — a stale-tid `find` can hit and
     /// lapse a dead session's pull.
     #[test]
     fn f_vfs_1_4_stale_out_lap() {
+        // The exchange is behind the `Door` trait now, but the loop
+        // still reuses one `out` buffer across laps.
         for (path, name) in [(VFS, "vfs_server"), (TMPFS, "tmpfs")] {
             let src = flat(&read_anchor(path));
             assert!(
-                src.contains("w0=reply_one(door,reply,&mutout);"),
-                "{name}: reply_one loop shape moved"
+                src.contains("w0=ipc.exchange(Some(reply),&mutout);"),
+                "{name}: reply loop shape moved"
             );
-            // The tid is re-read from `out` each lap — the stale
-            // dispatch's data source.
+        }
+        // The tid is re-read from `out` each lap (at the head of the
+        // core's dispatch) — the stale dispatch's data source. The
+        // read moved with the dispatch into the core crates.
+        for (path, name) in [(VFS_CORE, "vfs_server"), (TMPFS_CORE, "tmpfs")] {
+            let src = flat(&read_anchor(path));
             assert!(
                 src.contains("lettid=out[0];"),
                 "{name}: tid is no longer read from out[0] per lap"
@@ -856,7 +875,7 @@ mod tests {
             contract.contains("payload<<32") || contract.contains("(payloadasu64)<<32"),
             "d3_vfs_val lost the unmasked shift"
         );
-        let vfs = flat(&read_anchor(VFS));
+        let vfs = flat(&read_anchor(VFS_CORE));
         assert!(
             vfs.contains("d3_vfs_val(D3_OP_ACK,new_off)")
                 && vfs.contains("d3_vfs_val(D3_OP_ACK,clamped)"),
