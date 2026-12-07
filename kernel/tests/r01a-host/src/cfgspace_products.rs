@@ -310,7 +310,9 @@ fn table(s: &Trace) -> (String, Option<String>, Counts) {
     let assigned = s.seed == 1;
     let base = if assigned { 0x4000 } else { 0 };
     d.cfg_write(0x1c, 4, base).unwrap();
-    d.cfg_write(4, 2, 2).unwrap();
+    // PCI_COMMAND.MEM + BUS_MASTER: MSI-X delivery is a posted DMA
+    // write, so production (virtio/pci.rs msix_decide) requires BME.
+    d.cfg_write(4, 2, 2 | 4).unwrap();
     d.cfg_write(0x42, 2, 0x8000).unwrap();
     let mut enabled = true;
     let mut mem_enabled = true;
@@ -343,7 +345,9 @@ fn table(s: &Trace) -> (String, Option<String>, Counts) {
                 .unwrap();
         } else if a == 5 {
             mem_enabled = !mem_enabled;
-            d.cfg_write(4, 2, if mem_enabled { 2 } else { 0 }).unwrap();
+            // Keep BME set whenever MEM decode is on, matching the
+            // delivery gate modeled by `want` below.
+            d.cfg_write(4, 2, if mem_enabled { 2 | 4 } else { 0 }).unwrap();
         } else if a == 6 {
             let vector = (index % 3) as u16;
             let at = base as usize + vector as usize * 16;
