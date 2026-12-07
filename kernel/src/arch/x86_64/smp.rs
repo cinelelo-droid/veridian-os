@@ -2485,13 +2485,13 @@ pub const VCPU_KICK_IPI_VECTOR: u8 = 254;
 // SAFETY: contract -- `apic_id`/`logical` names a live AP; LAPIC window mapped.
 pub unsafe fn send_vcpu_kick_ipi(
     logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId,
-) {
+) -> Result<(), crate::arch::x86_64::smp_bootstrap_model::ModelError> {
     #[cfg(feature = "r02b-i1-logical-topology")]
     {
         // SAFETY: callee contract -- IPI via the mapped LAPIC window.
-        unsafe { send_ipi_to_logical(logical, VCPU_KICK_IPI_VECTOR) }
-            .expect("vcpu kick IPI target must resolve in the frozen topology");
-        return;
+        // No panic on a door-reachable send: the caller logs the error
+        // (the vec250 sender's drop-with-log policy).
+        return unsafe { send_ipi_to_logical(logical, VCPU_KICK_IPI_VECTOR) };
     }
     #[cfg(not(feature = "r02b-i1-logical-topology"))]
     // SAFETY: callee contract -- LAPIC MMIO window mapped; `apic_id` is
@@ -2499,19 +2499,23 @@ pub unsafe fn send_vcpu_kick_ipi(
     unsafe {
         let cpu_id = logical.index();
         // F-IRQ-2: IRQ-atomic send. Fixed, Assert, Vector 254 (0xFE).
-        send_icr_atomic(cpu_id as u8, VCPU_KICK_IPI_VECTOR);
+        if send_icr_atomic(cpu_id as u8, VCPU_KICK_IPI_VECTOR) {
+            Ok(())
+        } else {
+            Err(crate::arch::x86_64::smp_bootstrap_model::ModelError::OfflineIcrTarget)
+        }
     }
 }
 
 #[inline]
 // SAFETY: contract -- `apic_id`/`logical` names a live AP; LAPIC window mapped.
-pub unsafe fn send_pull_task_ipi(logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId) {
+pub unsafe fn send_pull_task_ipi(
+    logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId,
+) -> Result<(), crate::arch::x86_64::smp_bootstrap_model::ModelError> {
     #[cfg(feature = "r02b-i1-logical-topology")]
     {
         // SAFETY: callee contract -- IPI via the mapped LAPIC window.
-        unsafe { send_ipi_to_logical(logical, 252) }
-            .expect("scheduler pull-IPI target must resolve in the frozen topology");
-        return;
+        return unsafe { send_ipi_to_logical(logical, 252) };
     }
     #[cfg(not(feature = "r02b-i1-logical-topology"))]
     // SAFETY: callee contract -- LAPIC MMIO window mapped; `apic_id` is
@@ -2519,7 +2523,11 @@ pub unsafe fn send_pull_task_ipi(logical: crate::arch::x86_64::smp_bootstrap_mod
     unsafe {
         let cpu_id = logical.index();
         // F-IRQ-2: IRQ-atomic send. Fixed, Assert, Vector 252 (0xFC).
-        send_icr_atomic(cpu_id as u8, 252);
+        if send_icr_atomic(cpu_id as u8, 252) {
+            Ok(())
+        } else {
+            Err(crate::arch::x86_64::smp_bootstrap_model::ModelError::OfflineIcrTarget)
+        }
     }
 }
 

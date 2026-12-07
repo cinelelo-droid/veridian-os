@@ -1323,12 +1323,17 @@ fn run_r01d_concurrent_unmap_smoke(root: PhysAddr, flags: crate::mm::vmm::PageFl
     // it and returns to the idle loop without invoking `yield_now` on a
     // scheduler context that has no runnable TCB.
     // SAFETY: callee contract -- IPI via the mapped LAPIC window.
-    unsafe {
+    let pull_sent = unsafe {
         crate::arch::x86_64::smp::send_pull_task_ipi(
             crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(3)
                 .expect("AP3 is inside the fixed logical profile"),
         )
     };
+    if pull_sent.is_err() {
+        // Same policy as the scheduler caller: count the lost delivery;
+        // the READY assert below is the real gate for this fixture.
+        crate::sched::scheduler::DROPPED_PULL_REQUESTS.fetch_add(1, Ordering::Relaxed);
+    }
     for _ in 0..TLB_ACK_SPIN_LIMIT {
         if R01D_CONCURRENT_AP3_READY.load(Ordering::Acquire) {
             break;
