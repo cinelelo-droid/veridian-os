@@ -26,6 +26,7 @@ mod tests {
         static OUTPUT: OnceLock<String> = OnceLock::new();
         OUTPUT.get_or_init(|| {
             let dir = root().join("target/ext-ept-correctness-host");
+            let _generator_turn = crate::source_pins::generator_turn();
             let output = Command::new("python3")
                 .arg(root().join("docs/verification/run-ept-products.py"))
                 .arg("--repo").arg(root()).arg("--out").arg(&dir)
@@ -35,6 +36,7 @@ mod tests {
             assert!(output.status.success(), "production products failed: {stdout}\n{}", String::from_utf8_lossy(&output.stderr));
             // Independent manifest validation: every snapshotted input must
             // still match production, including the unmodified frozen files.
+            let _generator_turn = crate::source_pins::generator_turn();
             let check = Command::new("python3").arg("-c").arg(
                 "import hashlib,json,pathlib,sys; r=pathlib.Path(sys.argv[1]); d=pathlib.Path(sys.argv[2]); i=json.loads((d/'inputs.json').read_text()); assert all(hashlib.sha256((r/f).read_bytes()).hexdigest()==h for f,h in i.items()); p=(d/'ept_projection.rs').read_text(); v=(r/'kernel/src/arch/x86_64/vmx.rs').read_text(); start=v.index('impl Ept {'); depth=0; end=None\nfor n in range(v.index('{',start),len(v)):\n c=v[n]; depth+=(c=='{')-(c=='}')\n if depth==0: end=n+1; break\nassert v[start:end] in p; assert len(i)>=20; assert 'hardware_cache' not in p"
             ).arg(root()).arg(&dir).output().unwrap();

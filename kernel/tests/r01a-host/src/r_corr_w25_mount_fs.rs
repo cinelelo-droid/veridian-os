@@ -384,6 +384,7 @@ mod tests {
             .expect("heredoc terminator");
         let script = dir.join("writer.py");
         std::fs::write(&script, body).expect("script write");
+        let _generator_turn = crate::source_pins::generator_turn();
         let out = Command::new("python3")
             .arg(&script)
             .arg(&dir)

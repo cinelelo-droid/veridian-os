@@ -959,6 +959,7 @@ mod tests {
             text.contains("6.6.14-0-virt"),
             "committed bzImage is not the carrier's kernel"
         );
+        let _generator_turn = crate::source_pins::generator_turn();
         let out = Command::new("python3")
             .arg("-c")
             .arg(

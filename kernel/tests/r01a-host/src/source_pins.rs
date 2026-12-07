@@ -184,6 +184,84 @@ pub fn read_anchor(rel: &str) -> String {
     read_anchor_at(&repo_root(), rel).unwrap_or_else(|e| panic!("{e}"))
 }
 
+// ── generator serialization (harness contention fix) ─────────────────
+//
+// Generator-backed tests compile the Rust they emit into
+// `target/<family>/` and run the result. Two of those at once crawl:
+// measured in isolation on this host, two concurrent
+// `cfgspace_projection.py` runs into one output directory took ~400 s
+// where one run takes ~20 s, because both are compiling and launching a
+// binary in the same place. Inside a single test binary four libtest
+// threads reach such a generator within seconds of each other, and the
+// suite stops making progress without failing anything.
+//
+// `generator_turn()` is a process-wide turnstile around every generator
+// invocation: one runs, the rest wait for their turn and then run at
+// full speed. It is re-entrant on one thread (a helper called from
+// another generator-holding helper must not self-deadlock) and
+// poison-tolerant like `HARNESS_TEST_LOCK`.
+
+static GENERATOR_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+thread_local! {
+    static GENERATOR_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Holds the generator turn until it drops. Bind it, never discard it:
+/// `let _generator_turn = source_pins::generator_turn();`
+#[must_use = "the generator turn is released as soon as this drops"]
+pub struct GeneratorTurn {
+    held: Option<std::sync::MutexGuard<'static, ()>>,
+    trace: bool,
+    start: std::time::Instant,
+}
+
+impl Drop for GeneratorTurn {
+    fn drop(&mut self) {
+        if self.held.is_some() {
+            GENERATOR_DEPTH.with(|depth| depth.set(0));
+            if self.trace {
+                eprintln!(
+                    "[gen-turn] released {:?} after {:?}",
+                    std::thread::current().id(),
+                    self.start.elapsed()
+                );
+            }
+        }
+    }
+}
+
+pub fn generator_turn() -> GeneratorTurn {
+    if GENERATOR_DEPTH.with(|depth| depth.get()) > 0 {
+        return GeneratorTurn {
+            held: None,
+            trace: false,
+            start: std::time::Instant::now(),
+        };
+    }
+    let trace = std::env::var_os("R01A_GENERATOR_TRACE").is_some();
+    let start = std::time::Instant::now();
+    if trace {
+        eprintln!("[gen-turn] wait {:?}", std::thread::current().id());
+    }
+    let guard = GENERATOR_TURN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    GENERATOR_DEPTH.with(|depth| depth.set(1));
+    if trace {
+        eprintln!(
+            "[gen-turn] acquired {:?} after {:?}",
+            std::thread::current().id(),
+            start.elapsed()
+        );
+    }
+    GeneratorTurn {
+        held: Some(guard),
+        trace,
+        start,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -139,6 +139,7 @@ mod tests {
     /// Decompressed vmlinux of the committed carrier bzImage --
     /// the same gzip-stream probe the frozen rev pin runs.
     fn vmlinux() -> String {
+        let _generator_turn = crate::source_pins::generator_turn();
         let out = Command::new("python3")
             .arg("-c")
             .arg(

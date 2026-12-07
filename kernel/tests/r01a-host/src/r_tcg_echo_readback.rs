@@ -52,6 +52,7 @@ mod tests {
 
     #[test]
     fn verifier_accepts_complete_wire_and_refuses_missing_or_wrong_pid() {
+        let _generator_turn = crate::source_pins::generator_turn();
         let result = Command::new("python3")
             .arg(read_anchor_path(TEST))
             .output()
@@ -72,6 +73,7 @@ mod tests {
     fn serial_evidence_and_lane_admits() {
         let serial = read_anchor(SERIAL);
         let sidecar = read_anchor(SIDECAR);
+        let _generator_turn = crate::source_pins::generator_turn();
         let verified = Command::new("python3")
             .arg(read_anchor_path(VERIFIER))
             .arg(read_anchor_path(SERIAL))

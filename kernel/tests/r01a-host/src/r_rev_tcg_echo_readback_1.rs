@@ -25,6 +25,7 @@ mod tests {
 
     fn rejected(wire: &str, stage: &str) -> bool {
         let path = crate::source_pins::repo_root().join(VERIFY);
+        let _generator_turn = crate::source_pins::generator_turn();
         let output = Command::new("python3")
             .arg("-c")
             .arg("import runpy,sys; verify=runpy.run_path(sys.argv[1])['verify']; ok,reason=verify(sys.argv[2].encode(),sys.argv[3],int(sys.argv[4])); print(reason); sys.exit(1 if ok else 0)")

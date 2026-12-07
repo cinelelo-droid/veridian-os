@@ -73,6 +73,7 @@ mod tests {
             }
         }
         // The fixture suite is green under the mandatory signature.
+        let _generator_turn = crate::source_pins::generator_turn();
         let fixtures = Command::new("python3")
             .arg(repo_root().join(FIXTURES))
             .output()
@@ -91,12 +92,14 @@ mod tests {
     #[test]
     fn mandatory_surface_and_serial_triad() {
         let serial = repo_root().join("kernel/logs/solo-integration/echo-bounds.serial.log");
+        let _generator_turn = crate::source_pins::generator_turn();
         let refused = Command::new("python3")
             .arg(repo_root().join(VERIFY))
             .arg(&serial)
             .output()
             .expect("offsetless verifier call");
         assert!(!refused.status.success(), "offsetless CLI call accepted");
+        let _generator_turn = crate::source_pins::generator_turn();
         let two_arg = Command::new("python3")
             .arg("-c")
             .arg("import runpy,sys; verify=runpy.run_path(sys.argv[1])['verify']; verify(b'', 'export')")
@@ -127,6 +130,7 @@ mod tests {
                 "recovery pid=15 code=1",
             ),
         ] {
+            let _generator_turn = crate::source_pins::generator_turn();
             let output = Command::new("python3")
                 .arg(repo_root().join(VERIFY))
                 .arg(repo_root().join(serial))

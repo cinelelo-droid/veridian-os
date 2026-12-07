@@ -147,6 +147,7 @@ mod tests {
         ] {
             assert!(verifier.contains(needle), "verifier lost {needle}");
         }
+        let _generator_turn = crate::source_pins::generator_turn();
         let refused = Command::new("python3")
             .arg(repo_root().join(VERIFY))
             .arg(repo_root().join(SERIAL_BOUNDS))
@@ -156,6 +157,7 @@ mod tests {
             !refused.status.success(),
             "offsetless CLI call accepted — staleness semantics reachable"
         );
+        let _generator_turn = crate::source_pins::generator_turn();
         let two_arg = Command::new("python3")
             .arg("-c")
             .arg("import runpy,sys; verify=runpy.run_path(sys.argv[1])['verify']; verify(b'', 'export')")
@@ -184,6 +186,7 @@ mod tests {
                 "recovery pid=15 code=1",
             ),
         ] {
+            let _generator_turn = crate::source_pins::generator_turn();
             let output = Command::new("python3")
                 .arg(repo_root().join(VERIFY))
                 .arg(repo_root().join(serial))
@@ -218,6 +221,7 @@ mod tests {
             let cut = &bytes[..bytes.len() / 2];
             let tmp = std::env::temp_dir().join(format!("cegd-trunc-{}.log", cut.len()));
             std::fs::write(&tmp, cut).expect("write truncation");
+            let _generator_turn = crate::source_pins::generator_turn();
             let output = Command::new("python3")
                 .arg(repo_root().join(VERIFY))
                 .arg(&tmp)
@@ -236,6 +240,7 @@ mod tests {
     /// the mandatory signature.
     #[test]
     fn fixture_suite_green_and_fully_offset_bound() {
+        let _generator_turn = crate::source_pins::generator_turn();
         let output = Command::new("python3")
             .arg(repo_root().join(FIXTURES))
             .output()

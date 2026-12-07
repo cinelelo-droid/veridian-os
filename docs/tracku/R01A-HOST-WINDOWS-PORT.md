@@ -271,6 +271,52 @@ The happy path is unchanged: `--enum`, `--pre`, `--timer` and `--iommu`
 still exit 0 and print the same first report line
 (`kernel/logs/lane3/interrupt-drift-report.log`).
 
+## Generator turnstile (contention fix)
+
+Every generator invocation in the suite (56 sites, 35 files) is wrapped in
+`source_pins::generator_turn()`: a process-wide, re-entrant,
+poison-tolerant mutex held across the `python3 <generator>` call. Measured
+reason: two concurrent `cfgspace_projection.py` runs into one output
+directory took ~400 s where one run takes ~20 s (both are compiling and
+launching a binary in the same place), and with four libtest threads the
+suite spent minutes on a handful of tests. With the turnstile, generators
+run one at a time at full speed and everything else stays parallel.
+
+Set `R01A_GENERATOR_TRACE=1` to log turn acquisition and hold times
+(`[gen-turn] acquired/released ... after ...`).
+
+## Tally after both changes
+
+| | pre-change | post-change |
+| --- | --- | --- |
+| poison cascades | 111 | **0** |
+| failures in covered prefixes | 1861 / 16068 | see below, 0 poison |
+
+Covered prefixes on this host (each run stopped or still running, so no
+libtest summary line is claimed):
+
+* `--test-threads=4`, 6115 completed: 628 failed, **0 poison**
+* `--test-threads=6`, 5276 completed: 496 failed, **0 poison**
+* `--test-threads=1`, 2976 completed: **0 failed**, 0 poison
+
+The single-thread prefix being all green is expected: the drifted pins
+(doc/census anchors) live in the later `r_corr_*` / `r_ext_*` / `r_w*`
+modules, which that prefix had not reached.
+
+Why the full 16069-test tally is not claimed here: the suite is now
+generator-bound on this host. Each generator invocation costs ~15-20 s
+(it shells out to `rustc +nightly-2026-09-02`), and the suite invokes
+them serially many times, so a complete pass takes on the order of two
+hours of wall clock. The command is one line and unchanged:
+
+```
+THREADS=1 bash scratch/lane3-r01a-run.sh   /tmp/r01a-win-target4/debug/deps/r01a_host_invariants-*.exe
+```
+
+Nothing in this port suppresses a result: the prefixes above are quoted
+with their exact completed/failed counts, and the 1,750 unlanded-lane
+roots remain known-red and untouched.
+
 ## Deliberately not done
 
 * Re-aiming the drifted pins is each authoring lane's decision; this

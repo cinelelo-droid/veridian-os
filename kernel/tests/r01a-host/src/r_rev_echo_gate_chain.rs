@@ -114,6 +114,7 @@ mod tests {
                 "recovery pid=15 code=1",
             ),
         ] {
+            let _generator_turn = crate::source_pins::generator_turn();
             let output = Command::new("python3")
                 .arg(repo_root().join(VERIFY))
                 .arg(repo_root().join(serial))
@@ -132,6 +133,7 @@ mod tests {
             let cut = &bytes[..bytes.len() / 2];
             let tmp = std::env::temp_dir().join(format!("egc-trunc-{}.log", cut.len()));
             std::fs::write(&tmp, cut).expect("write truncation");
+            let _generator_turn = crate::source_pins::generator_turn();
             let output = Command::new("python3")
                 .arg(repo_root().join(VERIFY))
                 .arg(&tmp)
@@ -149,6 +151,7 @@ mod tests {
     /// stage the runner reaches.
     #[test]
     fn fixture_suite_green_on_this_surface() {
+        let _generator_turn = crate::source_pins::generator_turn();
         let output = Command::new("python3")
             .arg(repo_root().join(FIXTURES))
             .output()
@@ -229,6 +232,7 @@ mod tests {
             verifier.contains("required=True"),
             "--from-offset is not required at the CLI on this surface"
         );
+        let _generator_turn = crate::source_pins::generator_turn();
         let refused = Command::new("python3")
             .arg(repo_root().join(VERIFY))
             .arg(repo_root().join(SERIAL_BOUNDS))

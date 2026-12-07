@@ -207,6 +207,7 @@ mod tests {
             assert!(mp.contains(entry), "EXPECTED lost {entry}");
         }
         let root = repo_root();
+        let _generator_turn = crate::source_pins::generator_turn();
         let members = Command::new("python3")
             .args(["tools/manifest.py", "members"])
             .current_dir(&root)
@@ -216,6 +217,7 @@ mod tests {
         let members_out = String::from_utf8_lossy(&members.stdout);
         let lines: Vec<&str> = members_out.lines().filter(|l| !l.is_empty()).collect();
         assert_eq!(lines.len(), 21, "members count drifted: {}", lines.len());
+        let _generator_turn = crate::source_pins::generator_turn();
         let check = Command::new("python3")
             .args(["tools/manifest.py", "check"])
             .current_dir(&root)
