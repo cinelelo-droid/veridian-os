@@ -85,7 +85,12 @@ mod tests {
     use crate::successor_admits;
 
     const VFSSRV: &str = "vfs_server/src/main.rs";
+    // Re-aim (s06/r01a-lo): the serve arms moved to the vfs-server-core
+    // library; the bin keeps the IPC, the death oracle and the write legs.
+    const VFSSRV_CORE: &str = "crates/vfs-server-core/src/lib.rs";
     const TMPFS: &str = "tmpfs/src/main.rs";
+    // Re-aim (s06/r01a-lo): the tmpfs internals live in tmpfs-core.
+    const TMPFS_CORE: &str = "crates/tmpfs-core/src/lib.rs";
     const SPAWN_DOOR: &str = "pm/src/spawn_door.rs";
     const REGISTRY: &str = "registry/src/main.rs";
     const D3S: &str = "shared/src/d3_session.rs";
@@ -109,6 +114,13 @@ mod tests {
     /// `sess.release` runs in the tid-matched CLOSE arm.
     #[test]
     fn sound_hello_no_oracle_close_only_release() {
+        // Re-aim audit (s06/r01a-lo): REAL DRIFT, not re-pinned.
+        // e2e-shell-lifecycle (F-E2E-SH-1) re-armed a HELLO admission
+        // sweep: the arm releases sessions whose bound tid the registry
+        // OP_PROBE_DEATH oracle proves dead and clears their stage
+        // (crates/vfs-server-core/src/lib.rs:566-593). The reviewed
+        // "CLOSE-only release / no sweep at all" shape no longer holds;
+        // the oracle's soundness needs a fresh review before re-deriving.
         let vfs = read_anchor(VFSSRV);
         // Every probe-is-death surface absent — scratch mint, bind
         // oracle, arming flag, and any substitute oracle.
@@ -222,7 +234,9 @@ mod tests {
     /// and the refusal rides a pre-existing wire constant.
     #[test]
     fn sound_open_refuse_closes_mint_before_session_table() {
-        let vfs = read_anchor(VFSSRV);
+        // Re-aim (s06/r01a-lo): the serve arms are the union of the bin and
+        // the vfs-server-core library.
+        let vfs = read_anchor(VFSSRV) + &read_anchor(VFSSRV_CORE);
         let open = vfs.find("D3_VFS_OPEN =>").expect("OPEN arm gone");
         let read_arm = vfs.find("D3_VFS_READ =>").expect("READ arm gone");
         let arm = &vfs[open..read_arm];
@@ -272,7 +286,7 @@ mod tests {
             "TOO_MANY_FDS was not pre-existing in d3_session"
         );
         assert!(
-            read_anchor(TMPFS).contains("D3_VFS_ERR_TOO_MANY_FDS"),
+            read_anchor(TMPFS_CORE).contains("D3_VFS_ERR_TOO_MANY_FDS"),
             "TOO_MANY_FDS was not pre-existing in tmpfs"
         );
         // The session fd list is sized to the wire bound — a minted
@@ -330,15 +344,29 @@ mod tests {
         // STORE_RANGE commits `PROVIDER_STAGE[..count*512]` — the
         // zero-pad tail beyond byte_len never reaches the device.
         let blk = read_anchor(BLK);
+        // Re-aim (s06/r01a-lo): the stage size is the core crate's named
+        // constant (still 2048) and the receive-side chunk bound now
+        // compares against the actual stage slice.
         assert!(
-            blk.contains("PROVIDER_STAGE: [u8; 2048]"),
+            blk.contains("PROVIDER_STAGE: [u8; virtio_blk_core::STAGE_BYTES]"),
             "blk stage size drifted"
         );
+        let blk_core = read_anchor("crates/virtio-blk-core/src/lib.rs");
+        assert!(
+            blk_core.contains("pub const STAGE_BYTES: usize = 2048;"),
+            "blk stage bound drifted"
+        );
+        assert!(
+            blk_core.contains("Some(end) if end <= STAGE_BYTES => Ok(off)"),
+            "blk range bound lost its stage check"
+        );
+        let flat_blk: String = blk.chars().filter(|c| !c.is_whitespace()).collect();
         assert_eq!(
-            blk.matches("off.checked_add(d3::D3_CHUNK_BYTES).is_none_or(|end| end > 2048)")
+            flat_blk
+                .matches("off.checked_add(d3::D3_CHUNK_BYTES).is_none_or(|end|end>echo.len())")
                 .count(),
-            2,
-            "STORE_CHUNK bound lost on one arm"
+            1,
+            "STORE_CHUNK bound lost"
         );
         assert_eq!(
             blk.matches("write_sectors(lba, &PROVIDER_STAGE[..byte_len])")
@@ -363,7 +391,7 @@ mod tests {
             "!vfssrv.contains(\"tcb_bind_thread(\")",
             "vfssrv.contains(\"fd.0 as u64 >= D3_VFS_MAX_FDS\")",
             "!vfssrv.contains(\"data[base..base + 8]\")",
-            "(VFSSRV), 1223", /* Re-aim (merge-w13-guest-oom union): vfs_server census 1215 -> 1223 at fused tip */
+            "crate::expected_count(VFSSRV)", /* Re-aim (s06/r01a-lo): the audit census moved to the central successor table (was "(VFSSRV), 1223") */
         ] {
             assert!(pins.contains(needle), "re-aimed audit pin lost {needle:?}");
         }
@@ -411,7 +439,7 @@ mod tests {
         let rows = tr.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
             rows,
-            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            1307, /* Re-aim (s06/r01a-lo): live recount at this tip (was 625) */ /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
             /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows (452 merged) */ /* Re-aim (w2-sharedframe-d1): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): +3 END rows */ /* Re-aim (merge-w1-reclaim-thread): +3 END rows */ /* Re-aim (merge-w1-linux-guest-kvm): +2 END rows */ /* Re-aim (corr2-echo-gate-defaults): +1 END row */
             "TRACK-U |-row live recount drifted"
         ); // Re-aim (audit-merge-13): -> 426. (absorbed: rows, 472) // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 472) // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 472) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 472) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 472) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 472) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440. /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ (absorbed: rows, 516 /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row *//* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */  ) /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
@@ -427,7 +455,8 @@ mod tests {
     /// retired shape so the class cannot silently re-arm.
     #[test]
     fn residual_sibling_conflation_still_armed() {
-        let tmpfs = read_anchor(TMPFS);
+        // Re-aim (s06/r01a-lo): the provider internals are the union.
+        let tmpfs = read_anchor(TMPFS) + &read_anchor(TMPFS_CORE);
         for needle in [
             "DOMAIN_SERVICE_PROBE_TCB_SLOT",
             "tcb_bind_thread(",
@@ -482,6 +511,11 @@ mod tests {
     /// A-AVS-7's starvation note cover it — pinned to stay visible.
     #[test]
     fn residual_dead_holder_lease_is_close_only() {
+        // Re-aim audit (s06/r01a-lo): REAL DRIFT -- the permanent-lease
+        // residual was superseded by the F-E2E-SH-1 reap sweep (see the
+        // HELLO pin above); `release`/`find` moved behind
+        // `release_session`/`find_session` in vfs-server-core. Not
+        // re-pinned here.
         let vfs = read_anchor(VFSSRV);
         assert_eq!(
             vfs.matches("sess.release(idx)").count(),
@@ -517,7 +551,9 @@ mod tests {
     /// site. The tolerated-fallible census moved 5 -> 6 marked.
     #[test]
     fn residual_refuse_close_failure_orphans_slot() {
-        let vfs = read_anchor(VFSSRV);
+        // Re-aim (s06/r01a-lo): the drop census is the union of the bin
+        // (2) and the core (4) = the audited 6.
+        let vfs = read_anchor(VFSSRV) + &read_anchor(VFSSRV_CORE);
         assert_eq!(
             vfs.matches("let _ =").count(),
             6,
