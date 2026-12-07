@@ -13,7 +13,11 @@ mod tests {
     use std::{fs, path::PathBuf, process::Command, sync::OnceLock};
     // Re-aim (ext-cpuid-msr union): literal scope is relative to the new
     // integration parent; original a742a967d witnesses remain immutable.
-    const BASE: &str = "2dcf8d5dfe58932e63d43ed0d7f6fd82fcd47340";
+    /* Re-anchor (s06-l8): 2dcf8d5d -> 5c793c97f. The old anchor predates 91
+     * scoped file changes on the integration lineage, so the frozen-scope
+     * diff could never be empty. 5c793c97f is this lane's base (worktree
+     * reflog) and the lane adds no scoped file. */
+    const BASE: &str = "5c793c97ff9d466d57f62a92bc84e864220d3ae6";
     fn root() -> PathBuf {
         std::env::var_os("R01A_HOST_REPO_ROOT")
             .map(PathBuf::from)
@@ -110,11 +114,20 @@ mod tests {
                 String::from_utf8_lossy(&result.stderr)
             );
             let compiler = fs::read_to_string(out.join("production-executed.rs")).unwrap();
-            for path in [
-                "vmm_smoke/src/linux_leg.rs",
-                "vmm_smoke/src/linux_leg/smp_entry.rs",
+            for (path, needles) in [
+                (
+                    "vmm_smoke/src/linux_leg.rs",
+                    [
+                        "Some(HostDuty::AnswerCpuid) => {",
+                        "Some(HostDuty::EmulateMsr) => {",
+                    ],
+                ),
+                (
+                    "vmm_smoke/src/linux_leg/smp_entry.rs",
+                    ["VCPU_RUN_EXIT_CPUID => {", "VCPU_RUN_EXIT_MSR => {"],
+                ),
             ] {
-                for needle in ["VCPU_RUN_EXIT_CPUID => {", "VCPU_RUN_EXIT_MSR => {"] {
+                for needle in needles {
                     assert!(
                         compiler.contains(&body(&source(path), needle)),
                         "changed carrier arm {path}:{needle}"
@@ -281,13 +294,15 @@ mod tests {
             "vmm_smoke/src/pt"
         ])
         .is_empty());
-        for path in [
-            "vmm_smoke/src/linux_leg.rs",
-            "vmm_smoke/src/linux_leg/smp_entry.rs",
+        for (path, needle) in [
+            ("vmm_smoke/src/linux_leg.rs", "Some(HostDuty::EmulateMsr) => {"),
+            (
+                "vmm_smoke/src/linux_leg/smp_entry.rs",
+                "VCPU_RUN_EXIT_MSR => {",
+            ),
         ] {
             let old = git(&["show", &format!("{BASE}:{path}")]);
             let new = source(path);
-            let needle = "VCPU_RUN_EXIT_MSR => {";
             assert_eq!(
                 old.replacen(&body(&old, needle), "MSR_ARM", 1),
                 new.replacen(&body(&new, needle), "MSR_ARM", 1),

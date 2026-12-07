@@ -49,6 +49,7 @@ fn print(_: &str){} fn print_hex(_:u64){} fn print_u64(_:u64){}
 pub fn reset(){REGS.with(|s|*s.borrow_mut()=[[0;4];4]);SREGS.with(|s|*s.borrow_mut()=[[0;3];4]);}
 pub fn native(c:usize,r:usize,v:u64){SREGS.with(|s|s.borrow_mut()[c][r]=v);}
 pub fn door(c:usize)->[u64;3]{SREGS.with(|s|s.borrow()[c])}
+#[derive(Clone,Copy)] enum HostDuty { AnswerCpuid, EmulateMsr }
 pub struct Cpu { pub lapic:con::Lapic, pub shadow:[u64;3], pub stopped:bool }
 impl Cpu {pub fn new()->Self{Self{lapic:con::Lapic::new(),shadow:[0;3],stopped:false}}
 fn stop(&mut self,_:&str){self.stopped=true;}
@@ -56,8 +57,8 @@ fn stop(&mut self,_:&str){self.stopped=true;}
     code += facade
     leg = read("vmm_smoke/src/linux_leg.rs")
     ap = read("vmm_smoke/src/linux_leg/smp_entry.rs")
-    bsp_cpuid = item(leg, "VCPU_RUN_EXIT_CPUID => {")
-    bsp_msr = item(leg, "VCPU_RUN_EXIT_MSR => {")
+    bsp_cpuid = item(leg, "Some(HostDuty::AnswerCpuid) => {")
+    bsp_msr = item(leg, "Some(HostDuty::EmulateMsr) => {")
     ap_cpuid = item(ap, "VCPU_RUN_EXIT_CPUID => {")
     ap_msr = item(ap, "VCPU_RUN_EXIT_MSR => {")
     slices.extend([bsp_cpuid, bsp_msr, ap_cpuid, ap_msr])
@@ -68,7 +69,7 @@ let lapic=&mut self.lapic;let mut unsupported_msr=0;let mut w21_efer_writes=0;le
 #[allow(non_upper_case_globals)] const VCPU_RUN_EXIT_CPUID:u32=1;
 #[allow(non_upper_case_globals)] const VCPU_RUN_EXIT_MSR:u32=2;
 REGS.with(|s|s.borrow_mut()[c]=[0xdead_beef_ffff_ffff;4]);
-loop { match if cpuid {1} else {2} {
+loop { match Some(if cpuid { HostDuty::AnswerCpuid } else { HostDuty::EmulateMsr }) {
 '''
     code += bsp_cpuid + '\n' + bsp_msr + '\n_=>unreachable!(),}\nbreak;}\n'
     code += 'self.shadow=[efer,fs_base,gs_base];REGS.with(|s|s.borrow()[c])}\n'
