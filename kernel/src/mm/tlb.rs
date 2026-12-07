@@ -576,20 +576,24 @@ fn drain_stale_sweeps() {
         }
     }
     if PENDING_STALE_SATURATED.swap(0, Ordering::AcqRel) != 0 {
-        mark_all_inactive_threads_stale();
+        mark_all_threads_stale();
         PENDING_STALE_OVERFLOW.store(0, Ordering::Release);
         let armed = pending_stale_armed_slots();
         PENDING_STALE_COUNT.store(armed, Ordering::Release);
     }
 }
 
-fn mark_all_inactive_threads_stale() {
+/// Saturation recovery: a distinct root was lost because ring and overflow
+/// were both full, so no pending-root consult can cover it any more. Mark
+/// EVERY TCB, including Running ones: an extra CR3 reload at the next
+/// dispatch is acceptable, a stale translation is not. A Running thread is
+/// consumed by the dispatch arm (`scheduler.rs` real switch) or the repick
+/// arm (same-thread re-pick, which must flush itself), never by this sweep.
+fn mark_all_threads_stale() {
     for idx in 0..crate::sched::scheduler::MAX_THREADS {
         let mut thread = crate::sched::scheduler::THREADS[idx].lock();
         if let Some(ref mut entry) = *thread {
-            if entry.tcb.state != ThreadState::Running {
-                entry.tcb.tlb_stale.store(true, Ordering::Release);
-            }
+            entry.tcb.tlb_stale.store(true, Ordering::Release);
         }
     }
 }
@@ -1015,6 +1019,20 @@ fn local_invalidate(pages: &[VirtAddr]) {
         unsafe {
             core::arch::asm!("invlpg [{}]", in(reg) page.as_u64(), options(nostack, preserves_flags));
         }
+    }
+}
+
+/// Full local TLB flush: a same-value CR3 reload drops every non-global
+/// translation on this CPU (the shootdown handler and the CPU-reonboard
+/// path use the same idiom). Needed when a deferred stale-sweep mark must
+/// be honoured without a vspace switch -- the same-root repick arm.
+pub(crate) fn flush_local_tlb_all() {
+    // SAFETY: `mov cr3` -- privileged op; a same-value reload is the
+    // defined full flush and changes no paging state.
+    unsafe {
+        let cr3: u64;
+        core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
+        core::arch::asm!("mov cr3, {}", in(reg) cr3, options(nostack));
     }
 }
 

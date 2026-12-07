@@ -2392,6 +2392,16 @@ fn do_switch_inner(
                 entry.tcb.active_on_cpu = Some(cpu as u8);
                 // Re-picked without leaving the core: no save is pending.
                 entry.tcb.switch_out_pending = None;
+                // F-TLB-7 / saturation: a same-root repick writes no CR3, so
+                // a deferred mark (including the saturation sweep's mark on a
+                // Running thread) would never be honoured on this CPU. Consume
+                // it and flush locally: an extra reload is acceptable, a stale
+                // translation is not.
+                if entry.tcb.tlb_stale.swap(false, Ordering::Acquire)
+                    || crate::mm::tlb::stale_sweep_pending_for(entry.tcb.vspace_root)
+                {
+                    crate::mm::tlb::flush_local_tlb_all();
+                }
                 crate::arch::x86_64::tss::replace_local_ioport_ranges(
                     cpu,
                     &entry.tcb.allowed_io_ranges,
