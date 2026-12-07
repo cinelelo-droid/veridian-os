@@ -1,0 +1,16 @@
+[drive 11:06:30] qemu: /usr/bin/qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev socket,id=com1,host=127.0.0.1,port=45901,server=on,wait=on,nodelay=on -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,dma-translation=on,intremap=on -drive if=pflash,format=raw,readonly=on,file=/mnt/c/Users/leo1l/Haze/repos/veridian-wt/n1-shell/target/ovmf/OVMF_CODE.fd -drive if=pflash,format=raw,file=/mnt/c/Users/leo1l/Haze/repos/veridian-wt/n1-shell/target/ovmf/OVMF_VARS-runtime.fd -drive format=raw,file=fat:rw:/home/leo1l/lane01/esp16 -drive file=/home/leo1l/lane01/u7_d1-16.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -display none
+qemu_argv=/usr/bin/qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev socket,id=com1,host=127.0.0.1,port=45901,server=on,wait=on,nodelay=on -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,dma-translation=on,intremap=on -drive if=pflash,format=raw,readonly=on,file=/mnt/c/Users/leo1l/Haze/repos/veridian-wt/n1-shell/target/ovmf/OVMF_CODE.fd -drive if=pflash,format=raw,file=/mnt/c/Users/leo1l/Haze/repos/veridian-wt/n1-shell/target/ovmf/OVMF_VARS-runtime.fd -drive format=raw,file=fat:rw:/home/leo1l/lane01/esp16 -drive file=/home/leo1l/lane01/u7_d1-16.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -display none
+[drive 11:06:30] COM1 socket connected
+[drive 11:06:30] input path: termios-raw
+[drive 11:06:30] attached: type at the guest (detach: EOF / Ctrl-] / SIGINT)
+[drive 11:06:41] sent: arming LF (marker seen: [CONSOLE] irq4 armed)
+b'l'
+b's'
+b' '
+b'b'
+b'l'
+b'k'
+b':'
+b'\r'
+[drive 11:06:45] stdin burst (8B): b'ls blk:\r'
+[drive 11:18:44] Ctrl-] -- detaching

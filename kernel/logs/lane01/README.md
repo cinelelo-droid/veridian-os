@@ -267,3 +267,122 @@ guest looks silent. A command typed in that window is queued and answered
 when init yields: measured run13 `ps` 19:25:45 -> ~19:30; measured run15
 `write` 20:09:43 -> 20:14:0x, then `cat` immediately. Nothing is lost, but
 "prompt up" is not "system idle".
+
+## Integration merge (a87a1028a) and the SEC-02 line — correction
+
+My branch was based on 3ccab05b9 and did not contain Lane 7's SEC-02 fix, so
+the `[init] ERROR: unowned declared-window retype minted a cap!` line I
+reported as an anomaly was **pre-fix behaviour, not a live defect**. The
+branch is now fast-forwarded onto the integration tip (`a87a1028a`, fetched
+from the main clone over the local path — nothing pushed, nothing rebased):
+
+    git fetch <main-clone> alpha/integration && git merge --ff-only FETCH_HEAD
+    -> a87a1028a
+
+The tree now carries the gate (`git grep F-L7-SEC02-1`):
+`[CAP] refusal-gate F-L7-SEC02-1 armed window=0x800000 len=0x8000` and the
+refusal path `[SYSCALL] SYS_RETYPE: refusal-gate F-L7-SEC02-1: unowned IoMem
+retype over a declared device window refused`.
+
+Re-check status: **pending a boot of the merged image** (run18 is queued
+behind another lane's QEMU lock at the time of this commit). The check is
+two greps, both on the same serial log:
+
+    grep -ac 'F-L7-SEC02-1'                     <log>   # >0: gate armed/refused
+    grep -ac 'unowned declared-window retype minted a cap' <log>  # must be 0
+
+If the second grep is non-zero on the merged tip, that is a P0 and it is
+reported to the architect immediately, not written up.
+
+## Merge regression: `--interactive` was dropped from the driver (found, restored)
+
+The integration tip's `tools/qemu-serial-drive.py` does not have the raw-input
+path: my commit `455601e50` has five `interactive` occurrences, `a87a1028a`
+has **zero**, and merge `e786b5888` ("merge(alpha): L1 raw msvcrt input path")
+is the commit that dropped them. The diff between the two versions is 232
+deleted lines and **zero modified lines**, i.e. the integration file is a
+strict subset of mine — no other lane's content would be lost by restoring.
+
+Restored with `git checkout 455601e50 -- tools/qemu-serial-drive.py`; the
+additive check is the diff's non-addition line count:
+
+    git diff a87a1028a 455601e50 -- tools/qemu-serial-drive.py | grep -c '^-[^-]'
+    -> 0
+
+That the *guest* is unaffected is why run15 still passed on the pre-merge
+driver copy; but anyone on the integration tip running the Windows or WSL
+helper finds `--interactive` missing (`error: unrecognized arguments:
+--interactive`). Flagged to the architect — the merge should keep the file.
+
+## F-L1-LSMORE-1 — `+? more` on every clean listing (fixed, runtime check pending)
+
+`ls` and `du` both drained LS with `want = usize::MAX` ("the bare
+`D3_OP_CHUNK` carries no length"), so the provider's own `D3_OP_DONE`
+terminator always landed in `PullDrain::Ambiguous` and the boundary arm
+printed `  +? more` **even when the listing was complete** — 11 false markers
+in run13 (`ls tmp:` with two entries, all rows shown, `entries=2`).
+
+The case is decidable without a wire change: the D3 contract makes an idle
+`D3_OP_NEXT` always answer `D3_OP_DONE`, so one probe NEXT separates the two
+readings. Boundary sentinel is `D3_OP_DONE` and the probe is also
+`D3_OP_DONE` -> the listing really ended (no marker). Any other reply -> a
+real row we could not decode (a file whose first name word is exactly `0x35`,
+i.e. a file named `5`) and the marker stays, so the documented collision case
+is not folded away.
+
+Fixed in both drains (`fs_ls`, `ls_drain` — the latter also serves `du`,
+`find`, `grep`). Status: **BUILT** (staged, `cargo check -p shell` clean).
+Runtime check to run on the next free lock:
+
+    write tmp:5 x          # the collision case: first name word == D3_OP_DONE
+    ls tmp:                # entry count 3 -> exactly one `+? more` (the `5` row)
+    rm tmp:5
+    ls tmp:                # 2 entries -> zero `+? more`
+    du -a tmp:             # no marker
+
+## Correction: the "run/wait verdict race" was my misreading, not a defect
+
+`user/hello/src/main.rs` ends with
+
+    print("[HELLO] done\n");
+    park()
+
+so `wait pid=8 running` was the honest verdict: the child is alive and
+parked, and saying `exited` would be the lie. The complementary case is real
+and already right — `run fetch` (which does exit) reported
+`wait pid=9 exited code=0` in run13. No code change; the anomaly entry in the
+stability section above stands corrected by this note.
+
+## run18/run19 — what the merged image actually shows
+
+run18 (`a87a1028a` + the two fixes, staged 20:31, WSL/QEMU 10.2.1):
+
+* **SEC-02 re-check: PASS, not a P0.**
+  `grep -ac 'F-L7-SEC02-1' lane01-run18-serial.log` -> **1**:
+  `[CAP] refusal-gate F-L7-SEC02-1 armed window=0x800000 len=0x8000`.
+  `grep -ac 'unowned declared-window retype minted a cap'` -> **0**.
+  The line I reported from the pre-merge baseline is gone on the tip.
+* **F-L1-LSMORE-1, empty-namespace case: PASS.** `ls tmp:` on a fresh
+  tmpfs printed the listing header and `[SHELL] ls ns=tmpfs entries=0`
+  with **zero** `  +? more` lines. Before the fix that same empty listing
+  printed the marker (a boundary `D3_OP_DONE` with `got=0`).
+* **F-L1-LSMORE-1, non-empty case: NOT VERIFIED.** The image on the tip
+  spawns bootcheck's AI daemon, which loops forever and floods COM1; the
+  session could not get a non-empty listing or a `write` through. See
+  `AI-DAEMON-STARVATION.md` for the measurements and the exact commands
+  needed to finish the check on an image where that loop is bounded.
+
+run19 was the retry for exactly that non-empty check (`ls blk:` typed 2 s
+after the prompt): the command dispatched at 11:06:44 and had still not
+returned at 11:18:24, by which time the daemon had emitted 1,585 lines and
+the log had grown 150 KB -> 260 KB. Same conclusion, independent boot.
+
+Both runs were closed with `Ctrl-] -- detaching` and `WSL_DRIVER_EXIT=0`.
+
+### Operational note: one orphaned QEMU lock
+
+The harness restarted twice during this work; the killed run left
+`.lck-qemu` behind (empty directory, mtime 09:22:24) with **no** QEMU
+process on Windows or in WSL and no WSL holder process. It was removed
+after that check so the shared pool was not blocked for the rest of the
+day. Recorded here because clearing a lock is normally not mine to do.
