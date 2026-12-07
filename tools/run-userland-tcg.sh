@@ -945,6 +945,14 @@ claim_line() { grep -anF '[uart] claimed by' "$1" | head -n1 | cut -d: -f1; }
 # assistant member; empty on every normal run).
 scan_skip=()
 
+# Chains that are empty BY DESIGN: legacy SYS_PRINT chains retired under the
+# post-claim wire and retained as CHAIN_HELD_* (header :27-29) -- they are not
+# scanned; the door-visible receipts live in CHAIN_WIRE/ORDER_PAIRS. An empty
+# list for one of these is a design statement, reported as `not_applicable`,
+# never as a broken chain. Any other chain that is empty still fails closed
+# (F-CONF-1-9): a chain that should carry markers must not pass vacuously.
+CHAIN_NOT_APPLICABLE=(P X T S D1 D2 D3 Y F H K)
+
 scan_chain() {
     local name="$1" iter="$2" log="$3"; shift 3
     local prev_line=0 chain_ok=1 m line claim held_n=0 skip_m s
@@ -953,6 +961,12 @@ scan_chain() {
     # AFTER the previous marker's line — a stale pre-window copy
     # cannot satisfy the chain.
     if [[ "$#" -eq 0 ]]; then
+        for s in "${CHAIN_NOT_APPLICABLE[@]}"; do
+            if [[ "$s" == "$name" ]]; then
+                echo "iter${iter}_chain${name}=not_applicable" >> "$cmd_side"
+                return 0
+            fi
+        done
         echo "iter${iter}_chain${name}_empty_marker_list" >> "$cmd_side"
         return 1
     fi
