@@ -243,35 +243,174 @@ across separate gate invocations, not just within one. That is expected for
 clean release builds from scratch agree; `d1.img` in particular is only
 reported, never asserted.
 
-### Which artifact moves: measured across two build roots (2026-12-04)
+### BOOTX64.EFI: what those 14 bytes are, and the fix (2026-12-04)
 
-Question 2 above is now answered by measurement, not by caution. The same
-commit (`acc9e0865`) was built twice: once in the worktree and once in the
-pinned snapshot. Per-artifact sha256, first 12 hex:
+Two builds of `veridian-bootloader.efi` from unchanged sources differ in **14
+bytes in 3 runs**, out of 48,128 -- same size, sections byte-identical. Decoded:
 
-| artifact | worktree | snapshot | |
+| offset | where | n | what it is |
 |---|---|---|---|
-| `init` | `8991b92583d1` | `8991b92583d1` | same |
-| `registry` | `cd34bc786bd0` | `cd34bc786bd0` | same |
-| `shell` | `57d5fb9441a6` | `57d5fb9441a6` | same |
-| `hello` | `a5d5dc3e295d` | `a5d5dc3e295d` | same |
-| `veridian-kernel` | `71315248e69d` | `71315248e69d` | same |
-| `bye` | `6514ffe8e69d` | `a4bde34438b8` | **differs** |
-| `veridian-bootloader.efi` | `4407c9f390f8` | `dfed7b272983` | **differs** |
+| `0x080..0x082` | headers | 3 | PE `TimeDateStamp` |
+| `0x3f8..0x3fa` | `.rdata+0x21f8` | 3 | the same stamp, inside the debug-directory entry |
+| `0x414..0x41b` | `.rdata+0x2214` | 8 | first half of the RSDS GUID (`RSDS` + `LLD PDB.` follow) |
 
-So the kernel and every userland ELF except `bye` are byte-identical across
-build roots, and the combined image hash differs
-(`6f230adc…` snapshot vs `ab04f4a6…` worktree) because of exactly **two** of the
-twenty-one members: `bye` and `BOOTX64.EFI`. That is the recorded
-`user-bye.elf` non-determinism, now reproduced root-independently and joined by
-the bootloader PE.
+So it is **not path embedding** (13 `C:\Users\...\.cargo\registry\...` dependency
+paths are embedded, and identical in both builds -- no build-root path appears in
+either file), **not the PE checksum** (`CheckSum` is 0 in both), **not section
+padding**. One root cause: rust-lld's COFF driver stamps the link time and derives
+the RSDS GUID from a hash that includes it.
 
-Consequence for the gate's claim: staging is deterministic (ustar-normalised,
-`mtime=0`, `owner=0`, sorted), artifact hashing is deterministic, but **rebuild
-determinism is localized to 2 of 21 members and is not fixed**. A reproducibility
-verdict therefore compares the inventory and names the members that moved,
-instead of pretending one hash should equal another. Nothing here is smoothed
-over: `bye` and `BOOTX64.EFI` are still non-reproducible.
+Causality, measured with forced relinks (a plain `cargo clean -p
+veridian-bootloader` followed by a build finished in 0.36 s with no recompile, so
+each build touches the crate source and the log is asserted to contain
+`Compiling veridian-bootloader`):
+
+```
+no flag : link 20:32:05Z -> bede3bc6...   link 20:32:12Z -> 2cb060e8...   DIFFER
+/Brepro : link 20:32:05Z -> b8d1f599...   link 20:32:12Z -> b8d1f599...   IDENTICAL
+```
+
+`/Brepro` replaces the stamp with lld's sentinel `0x32c1007f` (1996-12-25, the
+"reproducible" placeholder) and makes the GUID content-derived. It is declared in
+`.cargo/config.toml` under `[target.x86_64-unknown-uefi]` -- in a **file**, not on
+a command line, because MSYS rewrites `/Brepro` into `C:/Program Files/Git/Brepro`
+even with `MSYS2_ARG_CONV_EXCL='*'` exported; the first two attempts of this
+experiment measured that instead of the flag. The gate reads the same config, so
+`-Mode Image`/`Boot`/`Reproducibility` inherit the flag without any code path of
+its own.
+
+**Boot-verified.** The `/Brepro` bootloader was booted, not just built: run
+`ci-boot-20261205-111009`, commit `5b1643db7`, image
+`ad6b00d89b18bc8f…`, `freshness=FRESH`, `-Mode Boot -SkipBuild`:
+
+```
+  [OK  ] P1 boot                        3/3
+  [OK  ] P2 service domains alive       3/3
+  [OK  ] P3 shell prompt                2/2
+  [OK  ] P4 one command executed        13/13
+  [KNOWN-RED] P6 declared diagnostics   0/1  <- S10-REG-REPLY-FAILURE-TOLERANCE: FAIL (line 2313)
+  [FAIL] P0 forbidden-line scan         0/1  <- [D3] FAIL reason=vfs-read-range (line 2465)
+  [FAIL] P5 SEC-02 signature            0/1  <- absent on this branch
+```
+
+The PE loads, the kernel boots, both service domains come up, the shell reaches
+its prompt and all four injected probes and 13 command legs report, so the fix
+changes the debug metadata and nothing that runs. The verdict is still
+`BOOT-FAIL` (exit 2) for the two tracked defects and the missing SEC-02
+signature -- none of which this change touches.
+
+**What remains unclaimed.** That two links in two *different* build roots agree:
+they do not, and the residual is the path-tracking value above. That is a link-time
+path remap's job, and it is not done.
+
+### Which artifact moves: revised after two cold builds (2026-12-04)
+
+The first version of this section compared a **worktree** artifact with a
+**snapshot** artifact and concluded that `bye` and `BOOTX64.EFI` were the two
+non-deterministic members. Cold builds of one commit say something different,
+and the earlier reading was wrong in one of its two halves. Measurements, all on
+commit `d44f47f1eca5`, `-Mode Image`, 24 members:
+
+| check | result |
+|---|---|
+| two cold builds, one wiped target path | **24/24 identical**, combined `dd29dd98d0f3df96…`, `REPRODUCED`, exit 0 |
+| two cold builds, one target dir per run (`-PathVariance`) | `EFI/BOOT/BOOTX64.EFI` differs, other 23 identical, `ARTIFACTS-DIFFER`, exit 4 |
+| `user-bye.elf` | identical across cold builds (`a4bde34438b8…`) |
+
+So the earlier `bye` difference (`6514ffe8e69d` in the worktree) was a **stale
+artifact**, not non-determinism: the worktree's `target/` predated a source
+state, and comparing it with a fresh build measured staleness. That correction is
+recorded here rather than removed, because the same mistake is easy to make
+again.
+
+The honest statement now is:
+
+- **Staging and compilation are reproducible on this host.** A cold rebuild of
+  the same commit at the same path reproduces all 24 artifacts, twice, from an
+  empty `CARGO_TARGET_DIR`.
+- **The bootloader PE is path-dependent**, and now for a named reason: `/Brepro`
+  replaces the link-time clock with a value lld computes, and that value changes
+  when the build path changes -- it is the only variable between those two runs,
+  and every section byte is identical. Measured stamps: same path twice ->
+  identical; `target-1` -> `0x20b061d5`, `target-2` -> `0x228fbe33`. It lands in
+  three places (PE header, debug-directory entry, RSDS GUID), 20 bytes in 4 runs.
+  Removing it needs a path remap at link time, which the gate does not have;
+  until then the claim is "reproducible at a fixed path", and `-PathVariance` is
+  the flag that measures the gap instead of hiding it.
+
+Other non-determinism sources, unchanged and still unclaimed: `d1.img` is
+reported, never asserted (its writer may stamp free space); QEMU's `fat:rw:` ESP
+is synthesised, so the gate hashes ESP inputs; a different host, toolchain or
+checkout path is not covered by anything above.
+
+## Clean-room reproducibility job (criterion 9)
+
+`tools/ci-cleanroom-repro.ps1` is Lane 5's clean-room experiment
+(`kernel/logs/l5-cleanroom.sh`, commit `57cd1b586`) made runnable on this host.
+Same assertion, same two runs; the harness is the gate rather than a second
+implementation.
+
+It cannot be their script verbatim: that one hard-codes `/mnt/c/...` paths, needs
+`mkfifo` (its own `GAP FOUND` note records that drvfs cannot create FIFOs), and
+drives `tools/run-userland-tcg.sh`, which wants a Linux filesystem. Here the
+equivalent is one empty `CARGO_TARGET_DIR` per run.
+
+```powershell
+# two cold builds, no boot (~2 min/run on this host)
+powershell -ExecutionPolicy Bypass -File tools/ci-cleanroom-repro.ps1
+
+# the full Lane 5 shape: cold build AND the documented boot chain, twice
+powershell -ExecutionPolicy Bypass -File tools/ci-cleanroom-repro.ps1 -Boot
+
+# a specific tree / commit, longer builds
+powershell -ExecutionPolicy Bypass -File tools/ci-cleanroom-repro.ps1 -RepoRoot <worktree> -TimeoutSec 2400
+```
+
+Mechanics, so the verdict can be audited rather than trusted:
+
+1. `git archive HEAD | tar -x` into `target/cleanroom/<sha12>/tree` — a tree with
+   no `.git` and no working-tree edits, so nothing can move during the build.
+   **A dirty worktree is refused** (`HARNESS-FAIL` 3) unless `-AllowDirty`: the
+   snapshot is HEAD, so uncommitted edits would be silently absent from the
+   claim. That is Lane 8's class of harness defect and it is not repeated here.
+2. Run *i* gets `target/cleanroom/<sha12>/target-<i>`, emptied first, exported as
+   `CARGO_TARGET_DIR`, and `-Mode Image` (or `-Mode Boot`) is invoked with its own
+   `-RunRoot`. Every crate is recompiled from source; the registry cache and the
+   toolchain are shared because they are inputs, not outputs.
+3. The two inventories are compared artifact by artifact, not just by combined
+   hash, and the members that moved are listed.
+
+| exit | verdict | meaning |
+|---|---|---|
+| 0 | `REPRODUCED` | every artifact identical across cold runs |
+| 4 | `ARTIFACTS-DIFFER` | the list of moved members is the finding |
+| 3 | `HARNESS-FAIL` | a run did not complete; nothing is claimed |
+
+Published to `target/ci-artifacts/cleanroom-<stamp>/`: `cleanroom-summary.txt`
+plus one `run-<i>.log` per run. The summary records the commit, the tree state,
+the snapshot path, each run's rc and hashes, and the claim itself, in the form
+"two cold builds on THIS host, same commit, same toolchain; no claim about other
+hosts, toolchains or checkout paths".
+
+**Observed, commit `d44f47f1eca5`, 2 runs each:**
+
+```
+# default: one target path, wiped between runs
+run 1  rc=0  combined=dd29dd98d0f3df961778dec1a3d805475926dac2cd6530bd96c987c672e7d641
+run 2  rc=0  combined=dd29dd98d0f3df961778dec1a3d805475926dac2cd6530bd96c987c672e7d641
+verdict REPRODUCED                                   exit 0
+
+# -PathVariance: one target dir per run
+run 1  rc=0  combined=8405c5c7d4def2ad23bc768cf363cc7c7fc65c9c78426e0c051e561701ffa6d2
+run 2  rc=0  combined=c6e62fe2ade281fc4bcd187cf5df80ba2544864c0b19ac219015ba4128147abc
+verdict ARTIFACTS-DIFFER  detail 1 of 24 artifacts moved
+moved  EFI/BOOT/BOOTX64.EFI : b8196b8335a4 != 6a883125c92c   exit 4
+```
+
+`-PathVariance` is therefore not a failure of the job: it is the measurement that
+localises the remaining dependency to the linker's input-path hash, and it keeps
+naming it until a remap exists.
+
 
 Lane 9 remeasure (2026-12-05): in this worktree only, same `target/` directory — `cargo clean -p bye` then `cargo build --release -p bye --target x86_64-unknown-none` (gate `AgentRustFlags`, nightly-2026-09-02) forced twice; both `bye` binaries matched sha256 `bcbc698a6b0eb6b13b0b8bda4607a52cbc08724508237502e93cfdda89f017af`. That repeatability does not close the worktree-vs-snapshot `bye` / `BOOTX64.EFI` split recorded in the table above, and the image remains non-reproducible across build roots.
 

@@ -12,7 +12,18 @@ rustflags = [
     "-C", "relocation-model=static",
 ]
 
-# rust-lld's COFF driver stamps link time into PE TimeDateStamp and RSDS GUID.
+# rust-lld's COFF driver stamps the LINK TIME into the PE TimeDateStamp
+# (header +0x80), mirrors it into the 0x1c-byte debug-directory entry that
+# precedes the RSDS record, and derives the first 8 bytes of the RSDS GUID
+# from a hash that includes it. Fourteen bytes in three places, so
+# veridian-bootloader.efi differs between two links of unchanged sources --
+# measured: stamps 2026-12-04T20:32:05Z vs 20:32:12Z, five seconds apart.
+# /Brepro replaces the stamp with lld's reproducible sentinel (0x32c1007f)
+# and makes the RSDS GUID content-derived: two links five seconds apart then
+# produce byte-identical PEs (measured, sha256 b8d1f599297bd2c7...). This is
+# NOT path embedding: the 13 embedded C:\Users\...\.cargo\registry paths are
+# dependency sources, identical in both builds, and no build-root path
+# appears in either file.
 # /Brepro must live in this file (not the command line): MSYS rewrites "/Brepro".
 [target.x86_64-unknown-uefi]
 rustflags = ["-Clink-arg=/Brepro"]
