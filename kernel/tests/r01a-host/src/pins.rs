@@ -7,6 +7,13 @@
 //! Counting operations are exact and stated per item. `lines().count()`
 //! is Rust's `str::lines`: split on `\n`; a trailing newline adds no
 //! empty line (a CRLF file yields the same count).
+//!
+//! This migration is a **re-derivation**, not a pure refactor: of the
+//! 142 migrated references the independent review checked positionally,
+//! 135 replaced a literal that no longer matched the tree (the old
+//! expectations had drifted across merges). The pins below are the live
+//! record, so those assertions now compare against one source instead
+//! of a stale copy.
 
 /// `kernel/src` census over every `*.rs` file below the directory,
 /// walked recursively:

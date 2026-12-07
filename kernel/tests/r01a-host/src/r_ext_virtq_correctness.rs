@@ -305,7 +305,7 @@ mod tests {
             lib.lines()
                 .filter(|line| line.starts_with("pub mod r_"))
                 .count(),
-            1_254 // Re-aim (sweep-ext-virtq): integrator re-anchor
+            crate::pins::R01A_LIB_RS_MODS // Re-aim (sweep-ext-virtq): integrator re-anchor
                 // (ambient committed-delta): 896 at the ext-virtq
                 // re-aim, 900 at this lane's merge-base, +1 this
                 // lane's own decl.
