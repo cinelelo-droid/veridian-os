@@ -181,6 +181,10 @@ if ($sidecar) {
     }
 }
 if ($gateCode -eq $EXIT_PASS) { $verdict = 'PASS' }
+# A missing/unreadable sidecar left the default HARNESS-FAIL in place even
+# when the gate's exit code says BOOT-FAIL -- the summary must not claim a
+# harness failure the exit code contradicts. The exit code is authoritative.
+if ($gateCode -eq $EXIT_BOOT_FAIL -and $verdict -eq 'HARNESS-FAIL') { $verdict = 'BOOT-FAIL' }
 if ($gateCode -eq $EXIT_HARNESS_FAIL -and $verdictClass -ne 'unknown') { $verdict = "HARNESS-FAIL ($verdictClass)" }
 
 $summary = @(

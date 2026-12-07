@@ -405,8 +405,11 @@ $ValueCells = @(
         Id             = 'S10-REG-REPLY-FAILURE-TOLERANCE'
         Owner          = 'registry'
         PresenceMatch  = '^\[REG\] reply-failure tolerated:'
-        LineMatch      = '^\[REG\] reply-failure tolerated: (?<value>PASS|FAIL|SKIP)\s*$'
-        Shape          = '[REG] reply-failure tolerated: (PASS|FAIL|SKIP)'
+        # SKIP is printed with a reason on the wire
+        # ("SKIP (registry unreachable)"), so the value class must admit the
+        # parenthetical or it reports the line as ABSENT and loses the reason.
+        LineMatch      = '^\[REG\] reply-failure tolerated: (?:(?<value>PASS|FAIL)|(?<value>SKIP)(?:\s+\([^)]*\))?)\s*$'
+        Shape          = '[REG] reply-failure tolerated: (PASS|FAIL|SKIP)[ (reason)]'
         HealthyValues  = @('PASS')
         Why            = 'The registry self-check reports whether a failed reply is tolerated. FAIL is a failure (no known-red entry is registered at HEAD); SKIP means the probe did not run.'
     }
@@ -1081,7 +1084,15 @@ function Invoke-Cargo([string[]]$cargoArgs, [string]$rustFlags, [string]$buildLo
         }
         $r = Invoke-Native 'cargo' $cargoArgs
     } finally {
-        $env:RUSTFLAGS = $old
+        # `$env:X = $null` leaves X set-but-empty on PowerShell 5.1, and an
+        # empty RUSTFLAGS makes cargo ignore .cargo/config.toml rustflags --
+        # the mislink this function's comment above describes. Restore the
+        # exact pre-call state: remove when it did not exist.
+        if ($hadOld) {
+            $env:RUSTFLAGS = $old
+        } else {
+            Remove-Item Env:RUSTFLAGS -ErrorAction SilentlyContinue
+        }
     }
     $out = $r.Output
     $rc = $r.Code
