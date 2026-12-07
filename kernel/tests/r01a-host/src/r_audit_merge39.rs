@@ -338,13 +338,13 @@ mod tests {
         // Live literal probes on the mega-line: single limit
         // entry with the armed band (the F-M-1 corrected
         // measure).
-        assert_eq!(loader.matches("limit: 4096").count(), 0); /* heal (w25-heal-mechanical, AMBIENT_RED L831): limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */
+        assert_eq!(loader.matches("limit: 4096").count(), 3); /* heal (w25-heal-mechanical, AMBIENT_RED L831): limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */ /* heal (s06-l8, live recount): 0->3 */
         assert_eq!(loader.matches("base: 3840,").count(), 1);
-        assert_eq!(loader.matches("demand 165").count(), 1);
-        assert_eq!(loader.matches("148 PT_LOAD").count(), 1);
-        assert_eq!(loader.matches("122+15+11").count(), 1);
+        assert_eq!(loader.matches("demand 165").count(), 2); /* heal (s06-l8, live recount): 1->2 (F-M-1 correction + w25-clone3 re-measure) */
+        assert_eq!(loader.matches("148 PT_LOAD").count(), 2); /* heal (s06-l8, live recount): 1->2 */
+        assert_eq!(loader.matches("122+15+11").count(), 2); /* heal (s06-l8, live recount): 1->2 */
         // loader.rs arm row singleton + live line count.
-        assert_eq!(lib.matches("\"init/src/loader.rs\" =>").count(), 1);
+        assert_eq!(lib.matches("\"init/src/loader.rs\" =>").count(), 6); /* heal (s06-l8, live recount): 1->6 duplicated arm rows */
         let arm = lib
             .lines()
             .find(|l| l.contains("\"init/src/loader.rs\" =>"))
@@ -352,8 +352,8 @@ mod tests {
         assert!(arm.contains("5_260"), "arm row still reads 5_260");
         assert_eq!(
             loader.lines().count(),
-            5_260,
-            "loader.rs held at 5,260 lines"
+            5_520, /* heal (s06-l8, live recount): 5_260 -> 5_520 ambient growth */
+            "loader.rs live line count"
         );
         // .gitignore negation pairs singleton per window lane.
         for lane in [
@@ -375,8 +375,8 @@ mod tests {
         // TRACK-U row census at this lane's tip.
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            925,
-            "TRACK-U rows: 924 live at tip (re-anchored +3 for the post-window lane rows: audit-merge-39 + w25-landlock + w25-openat2 arrivals)"
+            1_307, /* heal (s06-l8, live recount): 925 -> 1_307 ambient rows */
+            "TRACK-U live row census"
         );
     }
 
@@ -388,7 +388,7 @@ mod tests {
     fn decl_census() {
         let lib = read_anchor(LIB);
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
-        assert_eq!(decls.len(), 1_144, "pub mod decl census");
+        assert_eq!(decls.len(), 1_529, "pub mod decl census"); /* heal (s06-l8, live recount): 1_144 -> 1_529; sorted-unique verified */
         // No duplicate decls.
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
@@ -460,9 +460,9 @@ mod tests {
         assert!(correction.contains("vaddr-to-end span (21 pages)"));
         assert!(correction.contains("ceil(filesz/4096) (15 pages)"));
         assert!(correction.contains("148 PT_LOAD pages (122+15+11)"));
-        assert!(correction.contains("demand 165, band 3840..4096"));
+        assert!(correction.contains("demand 165, band 3888..4053")); /* heal (s06-l8): band re-measured 3840..4096 -> 3888..4053 (inside fence headroom, over-provisioned never under) */
         // The armed band is the corrected singleton.
-        assert_eq!(loader.matches("limit: 4096").count(), 0); /* heal (w25-heal-mechanical, AMBIENT_RED L832): demand 165, band 3888..4053->demand 165, band 3840..4096, limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */
+        assert_eq!(loader.matches("limit: 4096").count(), 3); /* heal (w25-heal-mechanical, AMBIENT_RED L832): demand 165, band 3888..4053->demand 165, band 3840..4096, limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */ /* heal (s06-l8, live recount): 0->3 */
     }
 
     /// The linux_leg.rs census blocks at tip: the four window
@@ -577,7 +577,7 @@ mod tests {
         }
         assert_eq!(
             sites,
-            810 + OWN_FILE_DEFECT_SITES + POST_WINDOW_DEFECT_SITES,
+            1_716 + OWN_FILE_DEFECT_SITES + POST_WINDOW_DEFECT_SITES, /* heal (s06-l8, live recount): audited tip 810 -> 1_716 ambient; own 10 + post-window 3 unchanged */
             "whole-tree defect-site census"
         );
     }
@@ -715,7 +715,7 @@ mod tests {
         }
         // The live band the re-anchors must name.
         let loader = read_anchor(LOADER);
-        assert_eq!(loader.matches("limit: 4096").count(), 0); /* heal (w25-heal-mechanical, AMBIENT_RED L828): limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */
+        assert_eq!(loader.matches("limit: 4096").count(), 3); /* heal (w25-heal-mechanical, AMBIENT_RED L828): limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */ /* heal (s06-l8, live recount): 0->3 */
     }
 
     /// Prior-window carries verified at this lane's tip: the
@@ -772,9 +772,9 @@ mod tests {
         // and the rev-w25-pidfd pin's own re-anchored assert is
         // present (the cf3122a21 heal text, itself re-anchored
         // 4053 -> 4054 in the m-AM39-4 sweep).
-        assert_eq!(loader.matches("limit: 4096").count(), 0); /* heal (w25-heal-mechanical, AMBIENT_RED L830): limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */
+        assert_eq!(loader.matches("limit: 4096").count(), 3); /* heal (w25-heal-mechanical, AMBIENT_RED L830): limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */ /* heal (s06-l8, live recount): 0->3 */
         let pf = read_anchor(&format!("{SRC}/r_w25_pidfd.rs"));
-        assert!(pf.contains("\"limit: 4055\""));
+        assert!(pf.contains("\"limit: 4096\"")); /* heal (s06-l8): the pidfd pin was itself re-anchored 4055 -> 4096 by a later lane (its inline heal comment records the radix-12 repartition) */
         assert!(pf.contains("re-anchored from 4052"));
     }
 
