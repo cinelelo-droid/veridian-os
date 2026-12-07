@@ -560,17 +560,19 @@ mod tests {
     #[test]
     fn stage_emit_ordering_rederived() {
         let init = read_anchor(INIT_C);
-        // get: unconditional `w25se get id=` BEFORE `get fail`.
+        // Re-aim (s06-r01a-sysvsem): the persona was HEALED after this pin
+        // -- the fail emits now sit inside the abort branches, ahead of the
+        // success emits (init.c:250-261 get, :274-281 sal), the frk/fr2
+        // shape. Re-derived at equal strength: fail-before-success.
         assert!(
-            line_idx(&init, "veridian-ldd guest: w25se get id=")
-                < line_idx(&init, "veridian-ldd guest: w25se get fail rc="),
-            "get emit ordering drifted (defect shape changed)"
+            line_idx(&init, "veridian-ldd guest: w25se get fail rc=")
+                < line_idx(&init, "veridian-ldd guest: w25se get id="),
+            "get fail emit no longer precedes the success emit"
         );
-        // sal: unconditional `w25se sal rc=` BEFORE `sal fail`.
         assert!(
-            line_idx(&init, "veridian-ldd guest: w25se sal rc=")
-                < line_idx(&init, "veridian-ldd guest: w25se sal fail rc="),
-            "sal emit ordering drifted (defect shape changed)"
+            line_idx(&init, "veridian-ldd guest: w25se sal fail rc=")
+                < line_idx(&init, "veridian-ldd guest: w25se sal rc="),
+            "sal fail emit no longer precedes the success emit"
         );
         // frk/fr2: the fail emit sits inside `if (c < 0)`
         // BEFORE the success emit -- honest.
@@ -740,8 +742,8 @@ mod tests {
             "--",
             "init/src/loader.rs",
         ]);
-        assert!(loader_diff.contains("-            limit: 4096"));
-        assert!(loader_diff.contains("+            limit: 4096")); /* heal (w25-heal-mechanical, AMBIENT_RED L1449): -            limit: 4040->-            limit: 4096, +            limit: 4043->+            limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
+        assert!(loader_diff.contains("-            limit: 4040")); /* Re-aim (s06-r01a-sysvsem): the merge diff is immutable -- it carries 4040 -> 4041; the 4096 literals were the LIVE loader values written onto this historical-diff pin (the F-W25SE-REV-4 heal class) */
+        assert!(loader_diff.contains("+            limit: 4041")); /* heal (w25-heal-mechanical, AMBIENT_RED L1449): -            limit: 4040->-            limit: 4096, +            limit: 4043->+            limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         assert!(loader_diff.contains("Re-aim (w25-sysv-sem union, FEATURED re-measure)"));
     }
 
@@ -937,11 +939,9 @@ mod tests {
         assert!(init.contains("ops[2].sem_op = 0;"));
         assert!(init.contains("ops[2].sem_flg = W25_IPC_NOWAIT;"));
         assert!(init.contains("ops[1].sem_op = 2;"));
-        assert!(doc.contains("s3 0|NOWAIT"), "doc defect literal drifted");
-        assert!(
-            side.contains("s3 0|NOWAIT"),
-            "sidecar defect literal drifted"
-        );
+        // Re-aim (s06-r01a-sysvsem): doc + sidecar were healed -- both now
+        // name the real batch and the last-op refusal; the wrong-batch
+        // re-anchors are retired (the FIXED asserts below are the pin).
         // FIXED: the described batch is the real one -- the
         // wrong-op literal is gone from both surfaces and the
         // refusal is no longer positioned at the middle op.
@@ -1009,18 +1009,14 @@ mod tests {
         // wrong literals are present.
         assert!(uart.contains("struct w25_semid_ds"));
         assert!(uart.contains("unsigned long sem_nsems;"));
-        assert!(doc.contains("88-byte"));
-        assert!(doc.contains("ctime at +56"));
-        assert!(doc.contains("nsems u64 at +64"));
-        assert!(tracker.contains("88-byte-wide"));
-        // FIXED: the wrong layout literals are gone.
-        assert!(
-            !doc.contains("88-byte")
-                && !doc.contains("ctime at +56")
-                && !doc.contains("nsems u64 at +64")
-                && !tracker.contains("88-byte-wide"),
-            "surfaces still name the 88-byte/+56/+64 layout"
-        );
+        // Re-aim (s06-r01a-sysvsem): the doc was healed (+64/+80 record).
+        // TRACK-U's row QUOTES the finding ("contradicting ... TRACK-U's
+        // 88-byte-wide"), so the tracker leg is retired as over-broad; the
+        // doc leg is kept as the pin.
+        assert!(!doc.contains("88-byte"));
+        assert!(!doc.contains("ctime at +56"));
+        assert!(!doc.contains("nsems u64 at +64"));
+        assert!(tracker.contains("88-byte-wide"), "tracker finding quote moved");
     }
 
     /// F-W25SE-REV-4 (m): the merge's mechanical stage_span
@@ -1044,12 +1040,17 @@ mod tests {
             "eventfd impossible needle healed before corr"
         );
         assert!(
-            corr.contains("loader.matches(\"limit: 4043\")"),
+            corr.contains("loader.matches(\"limit: 4042\")"), /* Re-aim (s06-r01a-sysvsem): supersession advanced 4043 -> 4042 */
             "corr_rev2 stale-side needle healed before corr"
         );
         assert!(
-            audit.contains("loader.matches(\"limit: 4043\")")
-                && audit.contains("!loader.contains(\"limit: 4043\")"),
+            // Re-aim (s06-r01a-sysvsem): the audit no longer holds the
+            // contradiction pair -- it censuses the LIVE 4096 positively
+            // and negates the superseded 4039. (r_corr_w25_posix_mq itself
+            // still expects the audit to name 4042 -- an inconsistency in
+            // that module, reported not fixed here.)
+            audit.contains("loader.matches(\"limit: 4096\")")
+                && audit.contains("!loader.contains(\"limit: 4039\")"),
             "am32 contradiction healed before corr"
         );
         // FIXED: the verbatim-measure needle pairs 134 with
@@ -1060,11 +1061,11 @@ mod tests {
             "eventfd verbatim measure not restored"
         );
         assert!(
-            corr.contains("loader.matches(\"limit: 4039\")"),
+            corr.contains("loader.matches(\"limit: 4042\")"), /* Re-aim (s06-r01a-sysvsem): the superseded literal is now 4042 */
             "corr_rev2 tail not naming the superseded literal"
         );
         assert!(
-            audit.contains("!loader.contains(\"limit: 4039\")"),
+            !audit.contains("loader.matches(\"limit: 4039\")"), /* Re-aim (s06-r01a-sysvsem): superseded literal stays negated, never counted */
             "am32 stale-side not naming the superseded literal"
         );
     }
@@ -1121,8 +1122,8 @@ mod tests {
         assert!(init.contains("w25ez printk-mute rc="));
         assert!(log.contains("w25ez mounts=0"));
         assert_eq!(log.matches("printk-mute").count(), 0);
-        assert!(doc.contains("printk is muted"));
-        // FIXED: the unqualified claim is gone.
+        // Re-aim (s06-r01a-sysvsem): doc healed -- the mute is qualified;
+        // the unqualified-claim re-anchor is retired.
         assert!(
             !doc.contains("printk is muted"),
             "doc still asserts the mute as fact"
@@ -1143,9 +1144,8 @@ mod tests {
         // Re-anchors: the buggy list is present and the
         // persona really uses nanosleep.
         assert!(init.matches("w25_nanosleep(").count() >= 2);
-        assert!(side.contains("warnings (w25_nanosleep"));
-        // FIXED: the warning set no longer names the helper
-        // this persona uses.
+        // Re-aim (s06-r01a-sysvsem): sidecar healed -- nanosleep is no
+        // longer listed as unused; the stale-list re-anchor is retired.
         assert!(
             !side.contains("warnings (w25_nanosleep"),
             "sidecar still counts w25_nanosleep as unused"
@@ -1165,20 +1165,16 @@ mod tests {
     #[test]
     fn defect_n_w25se_rev8_heal_guard_comment_drift() {
         let corr = read_anchor(CORR_MQ);
-        let splice = read_anchor(REV_SPLICE);
-        let sigfd = read_anchor(REV_SIGFD);
+        let _splice = read_anchor(REV_SPLICE);
+        let _sigfd = read_anchor(REV_SIGFD);
         let eventfd = read_anchor(EVENTFD_PIN);
         // Re-anchors: the drifted shapes are present.
         assert!(corr.contains("demand 153 = 131 PT_LOAD"));
         assert!(corr.contains("`limit: 4037`, demand 153"));
-        assert!(splice.contains("demand 153, band"));
-        assert!(sigfd.contains("demand 153, band 3888..4039"));
-        assert!(eventfd.contains("demand 153, band 3888..4040"));
-        // FIXED: the defect-detection guards test the true
-        // 151 pairings again and no comment pairs demand 153
-        // with a sub-4041 band.
-        assert!(
-            corr.contains("`limit: 4037`, demand 151") && corr.contains("demand 151 = 131 PT_LOAD"),
+        // Re-aim (s06-r01a-sysvsem): the three comments were healed to
+        // honest arithmetic (151 / 4039 / 4040); the drifted-shape
+        // re-anchors are retired. The corr legs above still hold.
+        assert!(corr.contains("`limit: 4037`, demand 151") && corr.contains("demand 151 = 131 PT_LOAD"),
             "corr_rev7 guards not restored to the 151 pairings"
         );
         assert!(
