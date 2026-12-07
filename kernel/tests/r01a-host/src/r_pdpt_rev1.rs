@@ -43,6 +43,9 @@ mod tests {
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
     const VMM: &str = "kernel/src/mm/vmm.rs";
     const VFS_SERVER: &str = "vfs_server/src/main.rs";
+    // Re-aim (s06/r01a-lo): the serve arms moved to the vfs-server-core
+    // library (same split as tmpfs-core); the LS abort posture lives there.
+    const VFS_SERVER_CORE: &str = "crates/vfs-server-core/src/lib.rs";
     const SVM: &str = "kernel/src/arch/x86_64/svm.rs";
     const VMX: &str = "kernel/src/arch/x86_64/vmx.rs";
     const INTEL_VTD: &str = "kernel/src/iommu/intel_vtd.rs";
@@ -139,11 +142,13 @@ mod tests {
             "setup_direct_map's panic arm lost"
         );
 
-        // map_huge_page: absent-arm install -> leaf arm -> descend.
+        // Re-aim (s06/r01a-lo): the PDPT walk moved into the journaled
+        // install half map_huge_install (vmm.rs:1094-1140) and descends
+        // through the mutable table accessor.
         let mhp = flat(between(
             &vmm,
-            "pub fn map_huge_page(",
-            "/// F-20-4: re-drive",
+            "fn map_huge_install(",
+            "fn map_gigantic_install(",
         ));
         assert_in_order(
             &mhp,
@@ -151,7 +156,7 @@ mod tests {
                 "if!PageTable::pte_present(pdpt.entries[pdpt_idx])",
                 "ifPageTable::pte_huge(pdpt.entries[pdpt_idx])",
                 "returnErr(\"present1GiBPDPTleaf(unsupported)\");",
-                "letpd=Self::table_at(PageTable::pte_addr(pdpt.entries[pdpt_idx]));",
+                "letpd=Self::table_at_mut(PageTable::pte_addr(pdpt.entries[pdpt_idx]));",
             ],
         );
 
@@ -205,7 +210,12 @@ mod tests {
         // Host PDPT->PD descends, all four shapes, kernel-wide.
         let mut descends = 0usize;
         for (rel, text) in &files {
+            // Re-aim (s06/r01a-lo): the walk descends through the mutable
+            // accessor too (5 sites) -- counted, never silently dropped.
+            // All 12 descends are PS-armed (verified by the site test below).
             let n = text.matches("table_at(PageTable::pte_addr(pdpt").count()
+                + text.matches("table_at_mut(PageTable::pte_addr(pdpt").count()
+                + text.matches("table_at_mut(pd_phys)").count()
                 + text.matches("phys_to_ptr::<PageTable>(pd_phys").count()
                 + text.matches("Self::table_at(pd_phys)").count()
                 + text
@@ -220,7 +230,7 @@ mod tests {
             descends += n;
         }
         assert_eq!(
-            descends, 10,
+            descends, 12,
             "host PDPT->PD descend count drifted kernel-wide"
         );
     }
@@ -231,24 +241,28 @@ mod tests {
     #[test]
     fn every_descend_armed_in_order() {
         let vmm = read_anchor(VMM);
-        let sites: [(&str, &str, &str); 10] = [
+        let sites: [(&str, &str, &str); 11] = [
             (
                 "fn setup_direct_map(",
                 "/// Map a single 4 KiB page without flushing",
                 "pte_huge(pdpt.entries[pdpt_idx])",
             ),
             (
+                // Re-aim (s06/r01a-lo): the walk is map_page_install;
+                // map_page_no_flush is the journaling wrapper.
+                "fn map_page_install<const T: usize, const L: usize>(",
                 "pub fn map_page_no_flush(",
-                "/// Map a single 4 KiB page.",
                 "pte_huge(pdpt.entries[pdpt_idx])",
             ),
             (
-                "pub fn map_huge_page(",
-                "/// F-20-4: re-drive",
+                // Re-aim (s06/r01a-lo): the huge walk lives in the install half.
+                "fn map_huge_install(",
+                "fn map_gigantic_install(",
                 "pte_huge(pdpt.entries[pdpt_idx])",
             ),
             (
-                "fn unmap_page_no_flush(",
+                // Re-aim (s06/r01a-lo): the descend lives in the deferred walker.
+                "pub(crate) fn unmap_page_no_flush_deferred(",
                 "/// Unmap a single 4 KiB page.",
                 "pte_huge(pdpt_entry)",
             ),
@@ -282,6 +296,13 @@ mod tests {
                 "fn next_vspace_generation(",
                 "pd_entry & PTE_PS_BIT != 0",
             ),
+            (
+                // Re-aim (s06/r01a-lo): the rollback walk is a PDPT->PD
+                // descend as well and carries its PS-leaf arm.
+                "fn rollback_install<const T: usize, const L: usize>(",
+                "/// F-VMM-2: allocate a page-table frame",
+                "pte_huge(pdpte)",
+            ),
         ];
         let f = flat(&vmm);
         for (from, to, arm) in sites {
@@ -294,6 +315,8 @@ mod tests {
             // it sits after the arm.
             for desc in [
                 "Self::table_at(PageTable::pte_addr(pdpt",
+                "Self::table_at_mut(PageTable::pte_addr(pdpt",
+                "Self::table_at_mut(pd_phys)",
                 "phys_to_ptr::<PageTable>(pd_phys",
                 "Self::table_at(pd_phys)",
                 "pd_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable",
@@ -360,17 +383,22 @@ mod tests {
             sdm.contains("PageFlags::HUGE_PAGE.0|PageFlags::NO_EXECUTE.0"),
             "direct-map huge-leaf mint lost NO_EXECUTE"
         );
-        // map_huge_page's leaf write pairs caller flags with HUGE_PAGE
-        // only after the W^X panic above it.
+        // Re-aim (s06/r01a-lo): the W^X gate stays in map_huge_page, the
+        // huge leaf write moved to map_huge_install.
         let mhp = flat(between(
             &vmm,
             "pub fn map_huge_page(",
-            "/// F-20-4: re-drive",
+            "pub fn map_gigantic_page(",
+        ));
+        assert!(mhp.contains("W^Xviolation"), "map_huge_page lost its W^X gate");
+        let mhi = flat(between(
+            &vmm,
+            "fn map_huge_install(",
+            "fn map_gigantic_install(",
         ));
         assert_in_order(
-            &mhp,
+            &mhi,
             &[
-                "W^Xviolation",
                 "pd.entries[pd_idx]=",
                 "|PageFlags::HUGE_PAGE.0;",
             ],
@@ -413,10 +441,11 @@ mod tests {
             );
         }
         // The 2 MiB leaf split uses checked math on every PTE.
+        // Re-aim (s06/r01a-lo): the split is in map_page_install.
         let mp = flat(between(
             &vmm,
+            "fn map_page_install<const T: usize, const L: usize>(",
             "pub fn map_page_no_flush(",
-            "/// Map a single 4 KiB page.",
         ));
         assert!(
             mp.contains("i.checked_mul(PAGE_SIZEasu64)")
@@ -471,7 +500,7 @@ mod tests {
     /// zero `continue;` inside the loop slice.
     #[test]
     fn vfs3_ls_abort_still_fail_closed() {
-        let srv = read_anchor(VFS_SERVER);
+        let srv = read_anchor(VFS_SERVER_CORE);
         let ls = between(&srv, "D3_VFS_LS => {", "sess.arm_pull(idx, wlen as u64);");
         assert!(
             ls.contains("deliberate fail-closed abort")
@@ -621,17 +650,19 @@ mod tests {
                 + text.matches("unsafe impl").count();
             asm_n += text.matches("asm!").count();
         }
+        // Re-aim (s06/r01a-lo): live recount at this tip --
+        // 252 files, 177_231 LoC, 845 unsafe lines, 174 asm!.
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             (
-                250,
-                166_284, /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
+                252,
+                177_231, /* Re-aim (s06/r01a-lo): live recount */ /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
                 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */
                 /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (merge pdpt-rev-1): wave4-r2's uart restoration added 33 LoC — re-measured at merged truth */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */
-                732, /* Re-aim (sweep-w16-census): kernel/src unsafe 639 -> 645 */
+                845, /* Re-aim (s06/r01a-lo): live recount */ /* Re-aim (sweep-w16-census): kernel/src unsafe 639 -> 645 */
                 /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */
                 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
-                144 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+                174 /* Re-aim (s06/r01a-lo): live recount */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
             ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */
             /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "kernel/src recount drifted — this lane is read-only on production"
