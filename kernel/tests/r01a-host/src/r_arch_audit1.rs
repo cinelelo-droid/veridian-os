@@ -229,7 +229,9 @@ mod tests {
             .find("pub fn ensure_fpu_saved(thread_idx: usize, cpu_id: usize)")
             .expect("ensure_fpu_saved missing");
         let outer_body = &sched[outer..outer + 400.min(sched.len() - outer)];
-        assert!(outer_body.contains("CORE_QUEUES[cpu_id].lock()"));
+        // Re-aim (s06/r01a-lo): the wrapper takes the queue lock non-blocking
+        // now (scheduler.rs:6190-6198).
+        assert!(outer_body.contains("CORE_QUEUES[cpu_id].try_lock()"));
         // Re-aim (a-arch-corr): the save is TS-scoped — clear_ts
         // brackets the xsave inside the held queue, and the helper
         // refuses to snapshot from a foreign CPU (F-ARCH-1-3's half).
@@ -493,7 +495,13 @@ mod tests {
         let stub = svm
             .find("pub(crate) unsafe fn svm_vmrun_stub")
             .expect("svm_vmrun_stub missing");
-        let body = &svm[stub..stub + 3500.min(svm.len() - stub)];
+        // Re-aim (s06/r01a-lo): bound the slice at the stub's own end, not a
+        // fixed 3500-byte window that cut before VMRUN (svm.rs:1711..).
+        let stub_end = svm[stub..]
+            .find("\n}\n")
+            .map(|i| stub + i)
+            .unwrap_or(svm.len());
+        let body = &svm[stub..stub_end];
         let clgi = body
             .find("\".byte 0x0f, 0x01, 0xdd\"")
             .expect("CLGI missing in the stub");
@@ -566,7 +574,7 @@ mod tests {
             .map(|p| mask + p)
             .expect("INTx trigger moved");
         let eoi = arm[trig..]
-            .find("lapic.add(0xB0/4).write_volatile(0)")
+            .find("lapic.add(0xB0 / 4).write_volatile(0)")
             .map(|p| trig + p)
             .expect("INTx EOI moved");
         assert!(
@@ -608,6 +616,8 @@ mod tests {
         for next_row in &rows[pos + 1..] {
             assert!(
                 next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
+                    // Re-aim (s06/r01a-lo): merged w25 audit rows, exact prefixes.
+                    next_row.starts_with("| w25-audit-tlb-liveness |") || next_row.starts_with("| audit-acpi-firmware |") || next_row.starts_with("| w25-audit-vmexit-dispatch |") ||
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
