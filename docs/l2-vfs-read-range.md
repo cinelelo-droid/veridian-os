@@ -105,12 +105,29 @@ client failed: the shell never asserts "one read returns the whole file".
 
 ## Runtime validation status
 
-The failing leg is only driven by `tools/run-r27-svc-tcg.sh` (the `storage-d1`
-service profile); the userland boot (`tools/run-userland-tcg.sh`) does not run
-it — `target/lane2/boot/serial-l2b/l2c/l2e.log` contain no `[D3] read DONE`
-line at all, which is also why this lane never saw the FAIL in its own boots.
-Evidence of the fix at runtime is therefore the r27-svc run recorded in
-`target/lane2/r27fix/serial.log`: the chain must show
-`[D3] client read via server: PASS bytes=768` and no `vfs-read-range` line.
-Until that log exists, the status of this fix is: IMPLEMENTED + BUILT +
-host-tested, runtime unverified.
+The failing leg is only driven by the `storage-d1` service profile; the
+userland boot (`tools/run-userland-tcg.sh`) never runs it —
+`target/lane2/boot/serial-l2b/l2c/l2e.log` contain no `[D3] read DONE` line
+at all, which is also why this lane never saw the FAIL in its own boots.
+
+**The runtime observation is the integrated gate boot**, not a lane-driven
+runner: `tools/run-r27-svc-tcg.sh` drives COM1 over a POSIX FIFO pair that
+native Windows QEMU cannot open, so this lane cannot execute that profile
+itself (a queue-and-wait attempt on the shared mutex produced no boot).
+The gate boots the integrated tip with `features=storage-d1`, i.e. this
+fixed client; the decisive lines are
+
+```
+[D3] read DONE at received=512
+[D3] read DONE at received=768
+[D3] client read via server: PASS bytes=768
+```
+
+with no `reason=vfs-read-range` anywhere in the capture.
+
+Gate run id: **pending** — to be recorded here from the gate's report
+(merged tip `33988f921`). Until that id is filled in, the status of this
+fix is: IMPLEMENTED + BUILT (`storage-d1` and default features, the latter
+confirmed by the architect on the integrated tree) + host-tested
+(`vfs-server-core`, 22 passing) — runtime observation still owed by the
+gate, not by this lane.

@@ -1,58 +1,64 @@
 # Alpha acceptance checklist
 
-**Provenance, read this first.** No file in this repository defines the
-milestone's ten criteria. This lane searched the worktree, the main clone,
-`.claude/`, `docs/`, `kernel/docs/`, `kernel/logs/**` and every root `*.md`;
-the only numbered "criterion" text in-tree is an unrelated boot-matrix item
-(`kernel/logs/r02bi3ar2/matrix/step13-boot-matrix.md:50`). **The ten criteria
-below are therefore a reconstruction** from the milestone's own artifacts
-(`docs/QUICKSTART.md`, `TRACK-U-NATIVE-USERLAND.md`, `docs/ring0/*`,
-`manifest/userland.toml`, `kernel/logs/*`), not an authoritative list. If the
-architect's list differs, the evidence cells stand and only the criterion
-column moves.
+**Criteria provenance.** The ten criteria below are the milestone directive's
+own list, supplied to this lane by the architect on 2026-12-04. They are **not
+in the tree** — that is why searching for them here finds nothing (this lane
+looked in the worktree, the main clone, `.claude/`, `docs/`, `kernel/docs/`,
+`kernel/logs/**` and every root `*.md`; an earlier revision of this page
+reconstructed a provisional list). The criteria are authoritative; only the
+evidence cells are this lane's work.
 
-Classes are the agreed vocabulary and nothing else: **IMPLEMENTED** (code
-exists, never executed), **BUILT** (compiles in the image configuration),
-**TESTED** (host suite passes), **BOOTED** (observed in a serial capture),
-**INTERACTIVELY-VALIDATED** (a human typed it), **UNVERIFIED** (no evidence I
-can point to). A row earns the strongest class for which this lane holds a
-log or a run. Single-run versus repeated is stated per row.
+Classes are the agreed vocabulary: **IMPLEMENTED** (code exists, never
+executed), **BUILT** (compiles in the image configuration), **TESTED** (host
+suite passes), **BOOTED** (observed in a serial capture), **INTERACTIVELY-
+VALIDATED** (a human typed it), **UNVERIFIED** (no evidence this lane can
+open). Where evidence is another lane's report and not a log in this tree, the
+class says **UNVERIFIED (reported)** and the cell carries the citation — the
+claim is recorded, not borrowed.
 
 > **Snapshot** branch `alpha/l2-vfs` @ `494a0632c`; captures dated 2026-12-03/04;
 > integrator-reported merges `5a8ed5fcd`, `33988f921`, `a54c6df4f` (not visible
 > from this worktree — the remote is unreachable, so they are reported, not seen).
 
-Evidence cells name the strongest artifact this lane holds. `UNVERIFIED` means
-I could not open a log for it, not that it is believed broken.
-
-| # | Criterion (provisional) | Class | Evidence: path · commit · run | Reproduce | Runs |
+| # | Criterion | Class | Evidence: path · commit · run | Reproduce | Repetition |
 |---|---|---|---|---|---|
-| 1 | Kernel boots to a userland shell prompt under QEMU/TCG | **BOOTED** | `target/lane2/boot/serial-l2e.log` (7 × `veridian> `, `[SHELL] prompt up`, `[SHELL] parked`); image content `494a0632c`/`d108bc191`; run: lane-2 `l2e` | Linux only: `tools/run-userland-tcg.sh --log … --esp …` (see probe 3) | `l2e` at this tip; `l2c`/`l2` earlier images (7 prompts, 6 cmds); `l2b` 11 prompts / 10 cmds |
-| 2 | Capability model: no ambient authority, INV-SYM provider symmetry | **UNVERIFIED** | Suite exists: `kernel/tests/r01a-host/src/virtio_tests/handoff.rs:96` (S6 pins), wired in `.github/workflows/host.yml` `host-suite` | `tools/check-all.sh` on Linux/CI | not run here — the suite needs `std::os::unix`; no CI run observed |
-| 3 | IPC: call/reply + reply-bound cap delivery across domains | **BOOTED** | `serial-l2e.log`: `[VFS] blk door resolved slot=0x10`, `[D3] HELLO deposit slot=…`, `[registry] op=OP_LOOKUP` ×11, `op=OP_REGISTER` ×4; host pins in `crates/vfs-server-core` (`00d2ed14b`) | `tools/check-all.sh` (host half) + probe 3 (live half) | host: repeated; live: 4 captures |
-| 4 | Device model: virtio-blk over emulated IOMMU, DMA via broker grants | **BOOTED** | `serial-l2e.log`: `[IOMMU][VT-d] haw=48 flags=0x01`, `[VBLK] VBLK_DDENV_CORROBORATED`, `[DMA] SYS_DMA_DOMAIN_CREATE: id=1`, `[VFS] blk provider endpoint ok` | probe 3 | 4 captures |
-| 5 | Storage/VFS: navigation + read/write round-trip in native userland | **BOOTED** | `serial-l2e.log`: `ls ns=vfs entries=4`, `ls ns=tmpfs entries=0`, `cat name=hello.txt approx-bytes=56`, `wrote 8 bytes to tmp:hello.tmp`, `cat name=tmp:hello.tmp approx-bytes=8`, `cat: err not-found`; 58 host cases in `fcdb3dd43`/`f4e7a43a3`/`0fb6fd696`/`00d2ed14b` | `tools/check-all.sh` + probe 3 | host: repeated; live: 4 captures |
-| 6 | Service registry: declare, register, resolve by name | **BOOTED** | `serial-l2e.log`: `[SPAWN] registered as pm`, 4 × `OP_REGISTER`, 11 × `OP_LOOKUP`; two `[registry] Returning error status! … UNKNOWN` replies are present and **not classified by this lane** | probe 3 | 4 captures |
-| 7 | Console/shell session answers a command script end-to-end | **BOOTED**, not INTERACTIVELY-VALIDATED | `serial-l2e.log`: `[SHELL] cmd=ls/cat/write/cat/cat/quit`, `6/6 commands injected`; scripted bytes, never a human | probe 3 | single run at this tip (`l2e`); 3 sibling captures on earlier images |
-| 8 | Repeated-boot / soak stability (5 of 5) | **UNVERIFIED** | none in this worktree. Lane 6's 5/5 distribution is **not observable from here** — no commit, run id or log I can open; borrowing it would be exactly what this document forbids | — | 0 of the required 5 |
-| 9 | AI pillar: `assistant` served through the registry | **UNVERIFIED** (staged, refused at spawn) | `serial-l2e.log:2205` `[loader] memory grant provisioning failed; spawn denied` → `serial-l2e.log:2220` `[init] domain 'assistant.elf' spawn refused` | probe 3 and read the `[loader]` line above each spawn | 4 of 4 captures refused (`l2`, `l2b`, `l2c`, `l2e`) |
-| 10 | Engineering discipline: ABI freeze guard, one host gate, reproducible artifacts | **TESTED** (freeze guard: UNVERIFIED locally) | `tools/check-all.sh` → `RESULT: PASS`, 1195+24+22+12+63+15 = 1331 cases, `manifest-features` ok (`d108bc191`, `494a0632c`); D1 image sha256 `f2be37a4…99149`; `python3 tools/manifest.py check` → 21 members. `tools/check-abi-freeze.sh` exists and CI runs it; not run by this lane | probes 1 and 2 | gate: repeated today; freeze guard: 0 |
+| 1 | Reliable boot from the intended image through kernel init and native userland startup | **BOOTED** | `target/lane2/boot/serial-l2e.log`: 8 × `[loader] Spawning driver domain`, 7 services reaching entry (`[TMPFS] arena bytes=65536 files=8 cap=8192`, `[VFS] VFS_DOMAIN_ARM slots=domain-service`, `[SHELL] prompt up`, `[SHELL] parked`), 1 refused (`assistant.elf`, row 6); image content `494a0632c`/`d108bc191` | Linux/CI: `tools/run-userland-tcg.sh --log … --esp …`; no runnable path on Windows (probe 3) | 4 captures (`l2`, `l2b`, `l2c`, `l2e`), all reach the prompt |
+| 2 | A genuinely interactive shell session operated through real user input | **UNVERIFIED** | `serial-l2e.log`: `[SHELL] cmd=…` ×6, harness line `6/6 commands injected` — scripted bytes, never a human. No capture in this tree shows a person typing | — | 0 human sessions |
+| 3 | Functional file navigation and appropriate read/write operations | **BOOTED** (host-pinned) | `serial-l2e.log`: `ls ns=vfs entries=4`, `ls ns=tmpfs entries=0`, `cat name=hello.txt approx-bytes=56`, `wrote 8 bytes to tmp:hello.tmp`, `cat name=tmp:hello.tmp approx-bytes=8`, `cat: err not-found`; `serial-l2b.log` adds `stat`/`append`/`tail`/`rm` (10 commands); 58 host cases in `fcdb3dd43`, `f4e7a43a3`, `0fb6fd696`, `00d2ed14b` | `tools/check-all.sh` (host half); boot needs POSIX | host: repeated; live: 4 captures |
+| 4 | Execution of native userland programs | **UNVERIFIED** | none in this lane's captures: 0 × `[X] alive`, `[X] done`, `user-` in `l2b` and `l2e`. The roster does stage 10 `user-*.elf` members (`python3 tools/manifest.py check` → 21 members), but no capture here shows one executed — and `bootcheck` says so itself: `[bootcheck] choreo: no doorbell cap - no program pending` | `tools/run-userland-tcg.sh` session A (`run fetch`/`ask`/`bench`) on a POSIX host | 0 |
+| 5 | Creation, management and termination of processes | **BOOTED** | `serial-l2e.log`: 5 × `[SPAWN]` (`delegation pack delivered`, `pm delegated`, `pack mapped`, `door thread armed`, `registered as pm`), 8 × `[loader] Spawning driver domain`, 9 × `[SCHED] Created managed user thread`, `[SYSCALL] SYS_TCB_DELETE: last-binder VSpace 0xbff2000 reclaimed` (the refused assistant). No user-driven create/kill (`run`, `kill`) appears | POSIX boot | 4 captures |
+| 6 | Functional communication between required system services | **BOOTED** | `serial-l2e.log`: `[registry] Received IPC! op=OP_LOOKUP` ×11, `op=OP_REGISTER` ×4, `[VFS] blk door resolved slot=0x10`, `[VFS] blk provider endpoint ok`, `[D3] HELLO deposit slot=…`. **Assistant (optional)**: refused at 256 MiB — `[loader] memory grant provisioning failed; spawn denied` (`serial-l2e.log:2205`) → `[init] domain 'assistant.elf' spawn refused` (`:2220`), 4 of 4 captures; **at 512 MiB it serves — Lane 6, commit `1489d9540` (reported, not seen here)** | POSIX boot at 256 MiB and at 512 MiB | 4 captures at 256 MiB; 512 MiB reported |
+| 7 | Repeatable execution of the complete workflow | **UNVERIFIED (reported)** | Lane 6: 5/5 on the integration tip (integrator report; no run id in this tree). Lane 5: two cold WSL runs with an identical command chain, commit `57cd1b586`. This lane: 4 captures, but `l2`/`l2b` predate the current image, so in-tree repetition at this tip is 1 | — | reported 5/5 + 2/2; in-tree 1 |
+| 8 | Stable lifecycle behaviour over repeated runs and extended tests | **UNVERIFIED (reported)** | same citations as row 7 (Lane 6 5/5, Lane 5 `57cd1b586` ×2). No extended/soak run in this tree. The loudest open warning is the boot's own: `[TLB] stale-sweep ring full: dropping armed sweep` ×1580 in `l2e` | — | 0 in-tree; reported 5 + 2 |
+| 9 | Reproducible builds and automated end-to-end regressions | **TESTED — criterion NOT met** | `tools/check-all.sh` → `RESULT: PASS`, 1331 host cases + `manifest-features` (`d108bc191`, `494a0632c`); CI `.github/workflows/host.yml` (`host-suite`, `manifest-features`, `crate-tests`) and `abi-freeze.yml`; D1 image byte-identical (`python3 tools/build_d1_disk.py` → sha256 `f2be37a4…99149`, 8388608 bytes). **Failure: the bootloader is not byte-reproducible — 12 bytes differ between builds** | `tools/check-all.sh`; `python3 tools/build_d1_disk.py /tmp/d1.img` | gate repeated; repro: 12-byte delta |
+| 10 | No unresolved confirmed critical security defect affecting the demonstrated path | **UNVERIFIED** | audits in-tree (`docs/audit-*.md`, `REVIEW-*.md`), INV-SYM host pins (`kernel/tests/r01a-host/src/virtio_tests/handoff.rs:96`), `tools/check-abi-freeze.sh` + `.github/workflows/abi-freeze.yml`. None of it was executed this cycle on this host; the boot carries 1580 unclassified `[TLB] stale-sweep ring full` warnings and 2 × `[registry] Returning error status! … UNKNOWN` | `tools/check-all.sh --with-abi-freeze` on Linux | 0 in-tree |
 
-## Notes that make this checklist less flattering, on purpose
+## Notes that keep this checklist honest
 
-* **Assistant does not run.** All four captures in this worktree (`l2`, `l2b`, `l2c`, `l2e`) refuse
-  `assistant.elf` after `[loader] memory grant provisioning failed`. Any
-  claim that the AI pillar is served end-to-end is false for this image.
-* **`[TLB] stale-sweep ring full: dropping armed sweep`** appears 1580 times
-  in the `l2e` capture. Not classified here; it is the loudest warning in the
-  boot and belongs in the milestone's known-red list until someone owns it.
-* **Row 2 is UNVERIFIED, not TESTED**, because this host cannot build the
-  r01a-host suite; the CI job that runs it has not reported in this worktree.
-* **Rows 7 and 8 are the repetition criteria.** Row 7 has one run at the
-  current tip; row 8 has none that this lane can open.
+* **Assistant is optional and memory-bound, not broken.** 256 MiB → refused
+  (`memory grant provisioning failed; spawn denied`, 4/4 captures);
+  512 MiB → serves (Lane 6, `1489d9540`, reported). Criterion 1 counts the
+  seven required services; criterion 6 records both sides of the assistant.
+* **Criterion 9 is partial, not met.** Builds and host regressions are
+  reproducible and automated, but the bootloader differs by **12 bytes**
+  between builds, so "reproducible builds" cannot be claimed whole.
+* **Rows 7 and 8 rest on other lanes' reports.** Lane 6's 5/5 and Lane 5's two
+  cold WSL runs (`57cd1b586`) are cited because the integrator supplied them;
+  no log for either is in this worktree, so both rows stay UNVERIFIED
+  (reported) rather than TESTED. The only repetition I can point to is 4
+  captures, one of them at the current tip.
+* **No program execution evidence exists in this lane's captures** — 0 `[X]`
+  markers, no `user-*.elf` name. Criterion 4 is UNVERIFIED here; the `run`
+  session lives in the tracked runner and needs a POSIX host.
+* **`[TLB] stale-sweep ring full`** appears 1580 times in `l2e`, in the same
+  window as the refused grant. Unclassified; belongs in the milestone's
+  known-red list until someone owns it.
+* **Criterion 2 cannot be satisfied by this lane's method at all.** Scripted
+  injection into COM1 is not "real user input", so no amount of rerunning
+  changes that row.
 * Boot evidence is a **lane-local capture**, not a repo-allocated run id: the
   tracked runner needs `mkfifo`, which native Windows QEMU cannot open, so
-  `l2e` was produced by an untracked socket harness (`target/lane2/qemu_com1.py`)
+  `l2e` came from an untracked socket harness (`target/lane2/qemu_com1.py`)
   against the same ESP the tracked runner builds.
 
 ## Post-alpha amendments (ruled, deliberately not done)
@@ -60,28 +66,27 @@ I could not open a log for it, not that it is believed broken.
 * The duplicated length-word bound (`d3_wire_len_ok`) stays duplicated in
   `crates/tmpfs-core` and `crates/vfs-server-core`, each derived from the same
   frozen constants and pinned by `the_length_bound_refuses_the_sentinel_set`.
-  **Not promoted into `shared/src/d3_contract.rs`** — that is a freeze-watched
-  ABI amendment and the architect ruled it post-alpha.
-* The `virtio-blk` `HELLO`/`NEXT`/`CLOSE` stream state stays in the binary.
-  Declined for the same window: least defect-dense code, live service path,
-  already pinned transitively by the READ tests.
+  **Not promoted into `shared/src/d3_contract.rs`** — a freeze-watched ABI
+  amendment, ruled post-alpha.
+* The `virtio-blk` `HELLO`/`NEXT`/`CLOSE` stream state stays in the binary:
+  least defect-dense code, live service path, already pinned transitively by
+  the READ tests.
 
 ## What a reviewer can run today, on this host
 
 1. `tools/check-all.sh` — 1331 host cases across six crates plus the
-   per-member compile gate; prints one `RESULT:` line. **Does not prove:**
-   anything boots, any IPC crosses a domain, or any device works. It also
-   skips the `r01a-host` invariants on Windows (needs `std::os::unix`).
+   per-member compile gate; one `RESULT:` line. **Does not prove:** anything
+   boots, any IPC crosses a domain, or any device works; it skips the
+   `r01a-host` invariants on Windows (`std::os::unix`).
 2. `tools/check-manifest-features.sh --offline` — every manifest member,
-   kernel, `init` and the UEFI bootloader compile in the configuration the
-   image build uses. **Does not prove:** the image links, boots, or that the
-   runtime behaviour of anything is correct.
+   kernel, `init` and the UEFI bootloader compile in the image configuration.
+   **Does not prove:** the image links, boots, or behaves.
 3. `python3 tools/build_d1_disk.py /tmp/d1.img` — the deterministic D1 image
-   and its sha256 (`f2be37a4…99149` for the fixture set used above).
-   **Does not prove:** the image is mounted, read, or served; only that the
-   fixture is byte-identical to what the tests and boots consumed.
+   and its sha256. **Does not prove:** the image is mounted, read or served;
+   and it says nothing about the bootloader's 12-byte variance (row 9).
 
-There is **no** command in this tree that a reviewer on this host can run to
-produce a boot, a VFS operation, or a registry exchange. Those rows rest on
-captures (`target/lane2/boot/serial-*.log`) and can only be reproduced on a
-POSIX host or in CI.
+These three leave criteria 2, 4, 7, 8 and 10 exactly where the table puts
+them. **No command in this tree produces a boot, a VFS operation, a process
+run or a registry exchange on this host**; those rows rest on captures
+(`target/lane2/boot/serial-*.log`) and can only be reproduced on a POSIX host
+or in CI.
