@@ -607,8 +607,9 @@ CHAIN_HELD_A=(
 # CHAIN_BC: the A-c1 bootcheck skeleton — the spawn-last DRIVER_DOMAINS
 # spec (table END after shell). Its `[bootcheck] up` print races the
 # pm-door arm, so it is a presence check of its own, not a CHAIN_A
-# ordering member.
-CHAIN_HELD_BC=(
+# ordering member. The marker IS door-visible on the wire (one per boot),
+# so the chain is scanned; it is not a ring-held expectation.
+CHAIN_BC=(
     "[bootcheck] up"
 )
 CHAIN_R=(
@@ -801,16 +802,21 @@ CHAIN_HELD_E2E_BR=(
 )
 # CHAIN_HELD_E2E_STORM: the deliberate pool exhaustion — marker,
 # first typed refusal, then the `bands used=4/4` census print (its
-# door-receipt twin lives in CHAIN_WIRE, which IS scanned).
+# door-receipt twin lives in CHAIN_WIRE, retained as a target but not
+# scanned today: the full marker set is not produced by this session).
 CHAIN_HELD_E2E_STORM=(
     "E2E_STORM_BEGIN"
     "pool-exhausted"
     "bands used=4/4"
 )
-# CHAIN_WIRE — the scanned post-claim evidence set (n-U-2 door
-# receipts, in program order): the console's own wire writes, the
-# prompt, the run ACK/verdict family, the storm window, the lifecycle
-# refusal tails. First-occurrence literals only.
+# CHAIN_WIRE — the post-claim evidence target (n-U-2 door receipts, in
+# program order): the console's own wire writes, the prompt, the run
+# ACK/verdict family, the storm window, the lifecycle refusal tails.
+# First-occurrence literals only. NOT scanned today: three markers
+# (not-spawned/no-such-pid/already-exited) have no injector leg in this
+# session and a real e2e-vfs capture carried only 7 of the 17, so wiring
+# it as-is would be a gate that can never pass (the BC verdict leg is the
+# bootcheck presence check above).
 CHAIN_WIRE=(
     "U3WIRE"
     "veridian> "
@@ -1774,6 +1780,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         g_ok=1
     fi
     scan_chain "C" "$i" "$scan_log" "${CHAIN_C[@]}" && c_ok=1 || true
+    scan_chain "BC" "$i" "$scan_log" "${CHAIN_BC[@]}" && bc_ok=1 || true
     scan_chain "P" "$i" "$scan_log" "${CHAIN_P[@]}" && p_ok=1 || true
     if [[ "$interactive" -eq 0 ]]; then
         scan_chain "X" "$i" "$scan_log" "${CHAIN_X[@]}" && x_ok=1 || true
