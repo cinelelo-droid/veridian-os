@@ -134,3 +134,20 @@ review's corrective addendum. Noted, not in scope: the S-2 cell's
 "18 members at HEAD" enumeration predates `echo` (the same stale-count
 class as m-4, on the doc surface the review did not flag); the ABI
 surface's `SYS_DEVICE_RESERVED_*` alias convention is now §9-normative.
+
+## 8. S06 re-verification (static, 2026-12-07)
+
+The S06 runner wave census listed this module as `7 failing tests`. Re-read
+statically at the S06 integration tip (`r_w16_doc_drift.rs` is sha-identical to
+the recorded copy), the module contains **five** tests and all five pass:
+
+- `amendment_names_all_fifteen_rows` -- every section-9 needle, marker count 2.
+- `g13_unmap_carry_discharged` -- G-13 cell discharged, section 4.3 row, audit snapshot verbatim.
+- `manifest_expected_covers_full_roster` -- `manifest.py members` = 21 lines; `check` reports `all 21 expected members declared`.
+- `review_addendum_rows_closed` -- three Closed addendum rows; carried-forward list clean.
+- `doc_drift_bookkeeping` -- TRACK-U END row (`corr-e2e-plt6`) and lib.rs END decl (`r_sec_regress1`) both admitted; `w16-doc-drift` row/mod admitted; lane doc + sidecar present; zero lane markers in production trees.
+
+No pin was changed: there is no failing test to re-derive. The last recorded
+failure of this module (`doc_drift_bookkeeping` at `rev-w25-futex-waitv`) was
+the END-row admit before `corr-e2e-plt6` landed in `lib.rs` ROWS. A live run
+should confirm 5/5 green.
