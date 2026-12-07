@@ -62,6 +62,10 @@ mod tests {
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
     const VFS: &str = "vfs_server/src/main.rs";
     const TMPFS: &str = "tmpfs/src/main.rs";
+    // Provider of record for the served D3 core after the vfs/tmpfs split
+    // into the core crates (the binaries are shims).
+    const VFS_CORE: &str = "crates/vfs-server-core/src/lib.rs";
+    const TMPFS_CORE: &str = "crates/tmpfs-core/src/lib.rs";
     const D3_SESS: &str = "shared/src/d3_session.rs";
     const D3_CONTRACT: &str = "shared/src/d3_contract.rs";
     const BTRANSPORT: &str = "crates/veridian-vfs-core/src/block_transport.rs";
@@ -516,7 +520,7 @@ mod tests {
         ] {
             assert!(contract.contains(needle), "d3_contract lost `{needle}`");
         }
-        let tmp = read_anchor(TMPFS);
+        let tmp = read_anchor(TMPFS_CORE); /* Re-anchor (s06-l8): the bound values moved to tmpfs-core */
         for needle in [
             "TMPFS_MAX_FILES",
             "TMPFS_ARENA_BYTES",
@@ -540,7 +544,7 @@ mod tests {
     /// fd-token pre-bound are live on every arm.
     #[test]
     fn session_generation_and_fd_sites() {
-        let tmp = flat(&read_anchor(TMPFS));
+        let tmp = flat(&read_anchor(TMPFS_CORE)); /* Re-anchor (s06-l8): served tmpfs core */
         // u32 generation, saturating_add on claim only (A-V1-4), and
         // the fd_get live+generation check (m-U2-2).
         for needle in [
@@ -564,7 +568,7 @@ mod tests {
     /// precedes every `owns_fd(idx, ·+1)` on both providers.
     #[test]
     fn fd_word_prebound_all_arms() {
-        let vfs = flat(&read_anchor(VFS));
+        let vfs = flat(&read_anchor(VFS_CORE)); /* Re-anchor (s06-l8): served vfs core */
         assert_eq!(
             count(
                 &vfs,
@@ -578,7 +582,7 @@ mod tests {
             1,
             "vfs CLOSE arm lost the fd pre-bound"
         );
-        let tmp = flat(&read_anchor(TMPFS));
+        let tmp = flat(&read_anchor(TMPFS_CORE)); /* Re-anchor (s06-l8): served tmpfs core */
         assert!(
             tmp.contains("fd>=D3_VFS_MAX_FDSasu64||!sess.owns_fd(idx,fd+1)"),
             "tmpfs fd_get lost the pre-bound"
@@ -647,7 +651,7 @@ mod tests {
         // `1 + extra_words`) must cover it or the arm refuses
         // `malformed` via `short_args`. The census is per-provider,
         // per-op — one guard row per arm, none skipped.
-        let vfs = flat(&read_anchor(VFS));
+        let vfs = flat(&read_anchor(VFS_CORE)); /* Re-anchor (s06-l8): serve_op gates live in vfs-core */
         for row in [
             "D3_OP_NEXTifout[2]<1=>",
             "D3_VFS_OPENifout[2]<5=>",
@@ -666,7 +670,7 @@ mod tests {
                 "vfs_server: serve_op lost the declared-length gate `{row}`"
             );
         }
-        let tmp = flat(&read_anchor(TMPFS));
+        let tmp = flat(&read_anchor(TMPFS_CORE)); /* Re-anchor (s06-l8): serve_op gates live in tmpfs-core */
         for row in [
             "D3_OP_NEXTifout[2]<1=>",
             "D3_VFS_OPENifout[2]<5=>",
@@ -760,7 +764,7 @@ mod tests {
             );
         }
         // The mint sites: tmpfs CREATE passes only through the gate.
-        let tmp = flat(&read_anchor(TMPFS));
+        let tmp = flat(&read_anchor(TMPFS_CORE)); /* Re-anchor (s06-l8): served tmpfs core */
         assert!(
             tmp.contains("if!d3_wire_name_ok(&name){err_marker(op,\"malformed\");returnd3_vfs_err(D3_VFS_ERR_MALFORMED);}"),
             "tmpfs name gate shape moved"
@@ -795,7 +799,7 @@ mod tests {
     /// convention, not a table invariant.
     #[test]
     fn f_vfs_1_3_fd_alloc_pairing() {
-        let tmp = flat(&read_anchor(TMPFS));
+        let tmp = flat(&read_anchor(TMPFS_CORE)); /* Re-anchor (s06-l8): served tmpfs core */
         let alloc = {
             let start = tmp.find("fnfd_alloc").expect("fd_alloc missing");
             &tmp[start..]
@@ -856,7 +860,7 @@ mod tests {
             contract.contains("payload<<32") || contract.contains("(payloadasu64)<<32"),
             "d3_vfs_val lost the unmasked shift"
         );
-        let vfs = flat(&read_anchor(VFS));
+        let vfs = flat(&read_anchor(VFS_CORE)); /* Re-anchor (s06-l8): SEEK reply shape lives in vfs-core */
         assert!(
             vfs.contains("d3_vfs_val(D3_OP_ACK,new_off)")
                 && vfs.contains("d3_vfs_val(D3_OP_ACK,clamped)"),
