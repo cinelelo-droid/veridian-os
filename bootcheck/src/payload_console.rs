@@ -4,7 +4,7 @@
 //! step 2), including the `font8x16.raw` include_bytes (identical
 //! `../../kernel/src/...` relative path, same directory depth).
 
-use crate::fb_geometry::framebuffer_pages;
+use crate::fb_geometry::{drawable_rows, framebuffer_pages};
 use crate::payload_common::*;
 use veridian_shared::syscall_abi::*;
 
@@ -196,25 +196,29 @@ fn con_shmem_pop(q_ptr: *mut ShmemQueue) -> Option<u64> {
 // Error message statics — accessed via LEA, not .as_ptr()
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".console_srv.text")]
-static CON_ERR_RETYPE: [u8; 47] = *b"[console-srv] ERROR: framebuffer retype failed\n";
+static CON_ERR_RETYPE: [u8; 28] = *b"[console-srv] retype refused";
 
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".console_srv.text")]
-static CON_ERR_MAP: [u8; 44] = *b"[console-srv] ERROR: framebuffer map failed\n";
+static CON_ERR_MAP: [u8; 25] = *b"[console-srv] map refused";
 
-// SEC02-NARROW-1 step 1a: geometry-derived retype bound and a typed stop.
-// The slot-21 untyped's size_bits is NOT queryable from this cspace
-// (`SYS_RETYPE` returns only 0/MAX, there is no cap-info verb, and no
-// bootinfo/inventory page is mapped into the console vspace), so the first
-// retype refusal is the extent bound signal reported below.
+// SEC02-NARROW-1 step 1a (review F1/F2): the page count is geometry-derived
+// and the first retype/map refusal ends the retype loop with a report --
+// the console keeps serving the pages it did map. The slot-21 untyped's
+// size_bits is NOT queryable from this cspace (`SYS_RETYPE` returns only
+// 0/MAX, there is no cap-info verb, and no bootinfo/inventory page is
+// mapped into the console vspace), so that refusal is the only extent
+// bound signal available payload-side.
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".console_srv.text")]
 static CON_FB_PAGES: [u8; 52] = *b"[console-srv] framebuffer pages (geometry-derived): ";
 
+// F2: states the one fact observed -- the retype of page 0 returned
+// success. It does NOT assert Display ownership: the record leg runs only
+// with an inventory tree installed, which the console vspace does not map.
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".console_srv.text")]
-static CON_DISPLAY_VERIFIED: [u8; 58] =
-    *b"[console-srv] Display verified; slot-21 retype 0 admitted\n";
+static CON_RETYPE0_ADMITTED: [u8; 40] = *b"[console-srv] slot-21 retype 0 admitted\n";
 
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".console_srv.text")]
@@ -231,6 +235,14 @@ static CON_OF: [u8; 1] = *b"/";
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".console_srv.text")]
 static CON_NL: [u8; 1] = *b"\n";
+
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".console_srv.text")]
+static CON_DRAW_PREFIX: [u8; 30] = *b" -- drawing the mapped prefix\n";
+
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".console_srv.text")]
+static CON_NO_PAGES: [u8; 30] = *b" -- no mapped pages; stopping\n";
 
 /// Print a static message via LEA (no slice/format machinery, whose code
 /// lives outside the payload's mapped section).
@@ -269,9 +281,10 @@ fn console_srv_print_u64(mut val: u64) {
     console_srv_print((buf_ptr as usize + idx) as *const u8, 20 - idx);
 }
 
-/// Typed stop for a failed retype/map: leave the domain instead of the old
-/// `loop { yield }`. `SYS_PROCESS_EXIT` never returns on success; if it is
-/// refused, block on the console notification -- never a busy spin.
+/// Typed stop, used ONLY when a retype/map refusal leaves ZERO mapped
+/// pages: leave the domain instead of the old `loop { yield }`.
+/// `SYS_PROCESS_EXIT` never returns on success; if it is refused, block on
+/// the console notification -- never a busy spin.
 #[inline(never)]
 #[unsafe(link_section = ".console_srv.text")]
 fn console_stop(exit_code: u64) -> ! {
@@ -378,11 +391,11 @@ fn console_server_main() -> ! {
     let stride = unsafe { asm_read_u32(&raw const (*kb_shmem).stride as *const u32) } as usize;
     let format_val = unsafe { asm_read_u32(&raw const (*kb_shmem).pixel_format as *const u32) };
 
-    // SEC02-NARROW-1 step 1a: derive the retype count from the geometry this
-    // console actually draws instead of a blind 1000 pages. The slot-21
-    // untyped's size_bits cannot be read from this cspace, so a retype
-    // refusal below is the extent bound signal: it reports and stops
-    // (typed), never spins.
+    // SEC02-NARROW-1 step 1a (review F1): derive the retype count from the
+    // geometry this console actually draws. The slot-21 untyped's size_bits
+    // is not readable here, so the first refusal is the extent bound: it is
+    // reported, retyping stops, and the console keeps serving the mapped
+    // prefix (a zero-page result still takes the typed stop).
     let fb_pages = match framebuffer_pages(width as u32, height as u32, stride as u32) {
         Some(pages) => pages,
         None => {
@@ -405,15 +418,18 @@ fn console_server_main() -> ! {
             console_srv_print_u64(page_idx as u64);
             con_print!(CON_OF);
             console_srv_print_u64(fb_pages as u64);
-            con_print!(CON_NL);
-            console_stop(1);
+            if page_idx == 0 {
+                con_print!(CON_NO_PAGES);
+                console_stop(1);
+            }
+            con_print!(CON_DRAW_PREFIX);
+            break;
         }
         if page_idx == 0 {
-            // Positive marker: for a page-aligned GOP base page 0 covers the
-            // 4 KiB Display record window, so the kernel admits this retype
-            // only when this root owns the Display claim init made
-            // (gauntlet.rs:4104-4134). The console claims nothing itself.
-            con_print!(CON_DISPLAY_VERIFIED);
+            // F2: only the observed admission is reported -- page-0 success
+            // does not prove Display ownership (the record leg needs an
+            // inventory tree this vspace does not map).
+            con_print!(CON_RETYPE0_ADMITTED);
         }
         let vaddr = 0x9000_0000 + page_idx as u64 * 4096;
         let map_ret = console_srv_syscall(
@@ -430,18 +446,25 @@ fn console_server_main() -> ! {
             console_srv_print_u64(page_idx as u64);
             con_print!(CON_OF);
             console_srv_print_u64(fb_pages as u64);
-            con_print!(CON_NL);
-            console_stop(2);
+            if page_idx == 0 {
+                con_print!(CON_NO_PAGES);
+                console_stop(2);
+            }
+            con_print!(CON_DRAW_PREFIX);
+            break;
         }
         page_idx += 1;
     }
+
+    // F1: draw only the mapped prefix -- rows past `page_idx` pages fault.
+    let drawn_height = drawable_rows(height as u32, stride as u32, page_idx) as usize;
 
     let fb_ptr = 0x9000_0000 as *mut u32;
     let fg_color = console_to_pixel(0xFF, 0xFF, 0xFF, format_val);
     let bg_color = console_to_pixel(0x11, 0x18, 0x27, format_val);
 
     let mut y = 0usize;
-    while y < height {
+    while y < drawn_height {
         let mut x = 0usize;
         while x < width {
             unsafe {
@@ -454,7 +477,7 @@ fn console_server_main() -> ! {
     }
 
     let max_col = width / 8;
-    let max_row = height / 16;
+    let max_row = drawn_height / 16;
     let mut col = 0;
     let mut row = 0;
 
@@ -487,8 +510,8 @@ fn console_server_main() -> ! {
                 b'\n' => {
                     col = 0;
                     row += 1;
-                    if row >= max_row {
-                        console_scroll(fb_ptr, stride, width, height, bg_color);
+                    if max_row > 0 && row >= max_row {
+                        console_scroll(fb_ptr, stride, width, drawn_height, bg_color);
                         row = max_row - 1;
                     }
                 }
@@ -498,19 +521,25 @@ fn console_server_main() -> ! {
                 0x08 | 0x7F => {
                     if col > 0 {
                         col -= 1;
-                        console_draw_glyph(
-                            fb_ptr, stride, format_val, b' ', col, row, fg_color, bg_color,
-                        );
+                        if max_row > 0 {
+                            console_draw_glyph(
+                                fb_ptr, stride, format_val, b' ', col, row, fg_color, bg_color,
+                            );
+                        }
                     }
                 }
                 _ => {
-                    console_draw_glyph(fb_ptr, stride, format_val, c, col, row, fg_color, bg_color);
+                    if max_row > 0 {
+                        console_draw_glyph(
+                            fb_ptr, stride, format_val, c, col, row, fg_color, bg_color,
+                        );
+                    }
                     col += 1;
                     if col >= max_col {
                         col = 0;
                         row += 1;
-                        if row >= max_row {
-                            console_scroll(fb_ptr, stride, width, height, bg_color);
+                        if max_row > 0 && row >= max_row {
+                            console_scroll(fb_ptr, stride, width, drawn_height, bg_color);
                             row = max_row - 1;
                         }
                     }

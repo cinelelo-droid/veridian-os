@@ -84,6 +84,10 @@ mod tests {
         assert_eq!(fb_geometry::framebuffer_pages(0, 800, 1280), None);
         assert_eq!(fb_geometry::framebuffer_pages(1280, 800, 0), None);
         assert_eq!(fb_geometry::framebuffer_pages(1280, 800, 1279), None);
+        // The draw clamp: the canonical 2 MiB carve maps 409 of 800 rows.
+        assert_eq!(fb_geometry::drawable_rows(800, 1280, 512), 409);
+        assert_eq!(fb_geometry::drawable_rows(800, 1280, 1000), 800);
+        assert_eq!(fb_geometry::drawable_rows(800, 1280, 0), 0);
     }
 
     #[test]
@@ -97,17 +101,54 @@ mod tests {
             payload.contains("framebuffer_pages(width as u32, height as u32, stride as u32)"),
             "page count must come from the geometry derivation"
         );
+        // F2: the marker states only the observed admission.
         assert!(
-            payload.contains("[console-srv] Display verified"),
-            "positive Display marker missing"
+            payload.contains("[console-srv] slot-21 retype 0 admitted"),
+            "observed retype-0 marker missing"
+        );
+        assert!(
+            !payload.contains("Display verified"),
+            "marker must not assert Display ownership the console cannot check"
         );
         assert!(
             payload.contains("console_stop(1)") && payload.contains("console_stop(2)"),
-            "retype/map failure must take the typed stop, not a yield loop"
+            "zero-mapped retype/map failure must take the typed stop"
         );
         assert!(
             !payload.contains("loop {\n                console_srv_yield_now();"),
             "the old busy-spin failure path must be gone"
+        );
+    }
+
+    /// F1: a refusal with pages already mapped must break into the draw loop
+    /// (clamped), not exit the domain. Source-text pin only: the payload is
+    /// bare-metal code and cannot execute host-side.
+    #[test]
+    fn sec02_step1a_refusal_keeps_the_mapped_prefix() {
+        let payload = read_at(PAYLOAD_CONSOLE);
+        for (needle, stop) in [
+            ("con_print!(CON_ERR_RETYPE)", "console_stop(1)"),
+            ("con_print!(CON_ERR_MAP)", "console_stop(2)"),
+        ] {
+            let at = payload.find(needle).unwrap_or_else(|| panic!("{needle} missing"));
+            let end = (at + 900).min(payload.len());
+            let block = &payload[at..end];
+            assert!(
+                block.contains("if page_idx == 0"),
+                "{needle} arm must gate the stop on zero mapped pages"
+            );
+            assert!(
+                block.contains("-- drawing the mapped prefix") || block.contains("CON_DRAW_PREFIX"),
+                "{needle} arm must report the mapped-prefix draw"
+            );
+            assert!(block.contains("break;"), "{needle} arm must break, not exit");
+            let stop_at = block.find(stop).expect("stop call");
+            let break_at = block.find("break;").expect("break");
+            assert!(break_at > stop_at, "{needle}: stop must precede break (zero-page arm)");
+        }
+        assert!(
+            payload.contains("drawable_rows(height as u32, stride as u32, page_idx)"),
+            "draw region must be clamped to the mapped prefix"
         );
     }
 }
