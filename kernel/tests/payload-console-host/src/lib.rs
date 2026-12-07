@@ -5,6 +5,11 @@ const PAYLOAD_CONSOLE: &str = "../../../bootcheck/src/payload_console.rs";
 const GAUNTLET: &str = "../../../bootcheck/src/gauntlet.rs";
 const SPACE_RS: &str = "../../../kernel/src/cap/space.rs";
 
+// SEC02-NARROW-1 step 1a: the production page-count derivation, compiled
+// from the very file the console payload links (path is relative to src/).
+#[path = "../../../../bootcheck/src/fb_geometry.rs"]
+mod fb_geometry;
+
 fn read_at(manifest_relative: &str) -> String {
     std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(manifest_relative),
@@ -68,6 +73,41 @@ mod tests {
         assert!(
             !payload.contains("console_srv_claim_display_before_retype"),
             "console payload must not run a payload-side claim on the retype path"
+        );
+    }
+
+    #[test]
+    fn sec02_step1a_page_count_is_geometry_derived() {
+        // Functional check of the same pure function the payload links.
+        assert_eq!(fb_geometry::framebuffer_pages(1280, 800, 1280), Some(1000));
+        assert_eq!(fb_geometry::framebuffer_pages(512, 1024, 512), Some(512));
+        assert_eq!(fb_geometry::framebuffer_pages(0, 800, 1280), None);
+        assert_eq!(fb_geometry::framebuffer_pages(1280, 800, 0), None);
+        assert_eq!(fb_geometry::framebuffer_pages(1280, 800, 1279), None);
+    }
+
+    #[test]
+    fn sec02_step1a_payload_has_no_blind_count_and_no_busy_spin() {
+        let payload = read_at(PAYLOAD_CONSOLE);
+        assert!(
+            !payload.contains("let fb_pages = 1000usize;"),
+            "blind 1000-page retype must be gone"
+        );
+        assert!(
+            payload.contains("framebuffer_pages(width as u32, height as u32, stride as u32)"),
+            "page count must come from the geometry derivation"
+        );
+        assert!(
+            payload.contains("[console-srv] Display verified"),
+            "positive Display marker missing"
+        );
+        assert!(
+            payload.contains("console_stop(1)") && payload.contains("console_stop(2)"),
+            "retype/map failure must take the typed stop, not a yield loop"
+        );
+        assert!(
+            !payload.contains("loop {\n                console_srv_yield_now();"),
+            "the old busy-spin failure path must be gone"
         );
     }
 }
