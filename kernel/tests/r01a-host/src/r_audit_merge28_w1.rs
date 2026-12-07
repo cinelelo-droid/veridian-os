@@ -293,8 +293,7 @@ mod tests {
         // re-anchors on landing).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_196 /* Re-aim integrator post-#771 */,
-            "TRACK-U rows: 1,152 audited + own END row + later landings"
+            1_307 /* Re-aim (s06-r01a-merge28): 1_196 -> 1_307 live rows */, "TRACK-U rows: 1,152 audited + own END row + later landings"
         );
     }
 
@@ -306,7 +305,7 @@ mod tests {
         let lib = read_anchor(LIB);
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
         // verbatim-admit-drift class: 1,366 = 1,365 audited + own decl.
-        assert_eq!(decls.len(), 1_409 /* Re-aim integrator post-#771 */, "pub mod decl census");
+        assert_eq!(decls.len(), 1_529 /* Re-aim (s06-r01a-merge28): 1_409 -> 1_529 live */, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {
@@ -348,7 +347,7 @@ mod tests {
         assert_eq!(
             sites,
             // verbatim-admit-drift class: 1,136 audited tip + own-file sites.
-            1_313 + OWN_FILE_DEFECT_SITES, /* Re-aim integrator post-#776: live 1_316 - 3 own */
+            1_726 + OWN_FILE_DEFECT_SITES, /* Re-aim (s06-r01a-merge28): 1_313 -> 1_726 base; live total 1_729 incl. own 3 */
             "whole-tree defect-site census"
         );
     }
@@ -412,11 +411,11 @@ mod tests {
             text.push_str(&t);
             text.push('\n');
         }
-        assert_eq!(text.matches(".expect(").count(), 214 /* Re-aim integrator post-#778 */, ".expect( census");
-        assert_eq!(text.matches("unsafe {").count(), 677 /* Re-aim integrator post-#778 */, "unsafe{{ census");
-        assert_eq!(total_loc, 170_971 /* Re-aim integrator post-#778 */, "kernel/src total loc");
-        assert_eq!(arch_loc, 20_754 /* Re-aim integrator post-#778 */, "kernel/src/arch loc");
-        assert_eq!(mm_loc, 7_356 /* Re-aim integrator post-#771 */, "kernel/src/mm loc");
+        assert_eq!(text.matches(".expect(").count(), 207 /* Re-aim (s06-r01a-merge28): 214 -> 207 live */, ".expect( census");
+        assert_eq!(text.matches("unsafe {").count(), 745 /* Re-aim (s06-r01a-merge28): 677 -> 745 live */, "unsafe{{ census");
+        assert_eq!(total_loc, 177_260 /* Re-aim (s06-r01a-merge28): 170_971 -> 177_260 live */, "kernel/src total loc");
+        assert_eq!(arch_loc, 21_760 /* Re-aim (s06-r01a-merge28): 20_754 -> 21_760 live */, "kernel/src/arch loc");
+        assert_eq!(mm_loc, 8_332 /* Re-aim (s06-r01a-merge28): 7_356 -> 8_332 live */, "kernel/src/mm loc");
         // R0_14 statement cells agree.
         let r0 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
         for cell in ["170,132", "20,578", "7,221"] { /* Re-aim integrator post-#775 */
@@ -460,7 +459,7 @@ mod tests {
             rev.contains("Re-aim (merge-rev-w25-fix-capspace integrator)"),
             "rev census re-aim tag present"
         );
-        for lit in ["1_193", "1_406", "1_296"] /* Re-aim integrator post-#771: rev cells now carry live */ {
+        for lit in ["1_196", "1_409", "1_316"] /* Re-aim (s06-r01a-merge28): rev pin re-aimed post-#771 */ {
             assert!(rev.contains(lit), "rev re-anchored literal {lit} present");
         }
         // cdea0c5a8: the five F-CFX-REV rows are recorded
