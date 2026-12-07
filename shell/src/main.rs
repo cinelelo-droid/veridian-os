@@ -13822,7 +13822,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch chmod rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts pwd hello quit mkdir touch chmod rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -13846,6 +13846,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read tee xargs sed nl tac rev fold fmt; <=8 stages)");
     con_line(con, "  true/false/: - succeed/fail/succeed (chain probes)");
     con_line(con, "  basename/dirname <path> - final/leading component (pure string)");
+    con_line(con, "  pwd - print the namespace root (/; flat wire: no cd until D3 carries directories)");
     con_line(con, "  sed [-n] [-e c].. <c> [tmp:f] - stream edit: [a[,a]]{p,d,s/x/y/[gp]} a=N|$|/lit/ (pipe-able)");
     con_line(con, "  nl [-b t|a] / tac / rev / fold [-w N] [name] - number/reverse-lines/reverse-bytes/wrap rows (pipe-able)");
     con_line(con, "  comm [-123] <a> <b> / join [-1 F] [-2 F] [-t C] <a> <b> - sorted-file column compare / field equijoin");
@@ -13892,6 +13893,16 @@ fn cmd_ps(con: u64) {
         }
         con_line(con, if up { "registered" } else { "absent" });
     }
+}
+
+/// `pwd` -- the namespace root, and the honest boundary with it. The
+/// D3 wire is FLAT: a name containing '/' is refused `not-found` by
+/// `u14_parent_check` (the wire has no directory op to enter), so the
+/// shell has exactly one root and no `cd`/cwd. A cwd would be a
+/// fiction until the providers express directories.
+#[inline(never)]
+fn cmd_pwd(con: u64) {
+    con_line(con, "/");
 }
 
 #[inline(never)]
@@ -14201,6 +14212,7 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "status" => cmd_status(con, arg),
         "ps" | "domains" => cmd_ps(con),
         "mounts" => cmd_mounts(con),
+        "pwd" => cmd_pwd(con),
         "quit" | "exit" => return false,
         "" => {}
         _ => {

@@ -252,6 +252,45 @@ mod tests {
         assert!(st.contains("Ok((len,ty))"));
     }
 
+    /// `pwd` is the flat namespace's one root: the shell has no cwd, and a
+    /// '/' path is refused `not-found` by `u14_parent_check` -- there is no
+    /// directory for the wire to enter. Source pin: the shell is a
+    /// bare-metal binary and cannot run host-side, so the refusal path is
+    /// pinned by shape, never executed.
+    #[test]
+    fn pwd_is_the_flat_root_and_slash_paths_refuse_not_found() {
+        let shell = read_anchor(SHELL_MAIN);
+        // The builtin prints the one root.
+        let pwd = flat(fn_body(&shell, "fn cmd_pwd"));
+        assert_in_order(&pwd, &["con_line(con,\"/\")"]);
+        // Dispatch arm + both help surfaces name it.
+        assert!(
+            shell.contains("\"pwd\" => cmd_pwd(con),"),
+            "pwd dispatch arm missing"
+        );
+        assert!(
+            shell.contains("pwd - print the namespace root"),
+            "help row missing"
+        );
+        assert!(shell.contains(" mounts pwd "), "HELP_TEXT banner missing pwd");
+        // The '/' refusal is the parent gate's: contains('/') -> refused
+        // -> typed not-found, and it reports handled.
+        let parent = flat(fn_body(&shell, "fn u14_parent_check"));
+        assert_in_order(
+            &parent,
+            &[
+                "path.contains('/')",
+                "print(\"refused\\n\")",
+                "u13_err(con,verb",
+                "D3_VFS_ERR_NOT_FOUND",
+            ],
+        );
+        assert!(
+            parent.contains("if!path.contains('/'){returnfalse;}"),
+            "the quiet return must be exactly the no-slash arm"
+        );
+    }
+
     /// `rmdir`'s empty-entry semantics: len==0 DELETEs, len>0 is the
     /// `not-empty` refusal, and `touch` on an existing entry never
     /// CREATEs (the truncate-in-place hazard is gated).
