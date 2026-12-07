@@ -182,7 +182,9 @@ mod tests {
         }
         // The kernel image itself is claimed at its fixed load address
         // (F-BOOT-1-4 shape).
-        assert!(flat_bl.contains("AllocateType::Address(phys)"));
+        // Re-aim (s06/r01a-lo): the claim closure's binding is `base` at the
+        // same allocate_pages site (bootloader/src/main.rs:407-416).
+        assert!(flat_bl.contains("AllocateType::Address(base)"));
         // The PT stash still carries the handoff set.
         assert!(flat_bl.contains("PT_FRAMES"));
     }
@@ -220,7 +222,13 @@ mod tests {
         let sdm = flat_vmm
             .find("fnsetup_direct_map")
             .expect("setup_direct_map moved");
-        let sdm_body = &flat_vmm[sdm..sdm + 9000.min(flat_vmm.len() - sdm)];
+        let sdm_end = (sdm + 9000).min(flat_vmm.len());
+        // the vmm doc carries non-ASCII; never slice mid-char
+        let sdm_end = (sdm..=sdm_end)
+            .rev()
+            .find(|i| flat_vmm.is_char_boundary(*i))
+            .unwrap_or(sdm);
+        let sdm_body = &flat_vmm[sdm..sdm_end];
         assert!(
             !sdm_body.contains("as*mutPageTable") && !sdm_body.contains("as*mutu8"),
             "setup_direct_map still casts a raw phys to a pointer"
@@ -260,14 +268,17 @@ mod tests {
         // Re-aim (fix/w25-boot-deposit): the per-page Address claim
         // moved inside `claim_deposit_span` (below main in file
         // order); the ordering site is the helper call in main().
+        // Re-aim (s06/r01a-lo): the claim is claim_kernel_window and the
+        // reservation is the kernel_phys push; the deposit_phys helper is
+        // gone (bootloader/src/main.rs:115-124).
         let claim = flat_bl
-            .find("claim_deposit_span(kernel_pages")
+            .find("claim_kernel_window(kernel_window)")
             .expect("the kernel-image claim moved");
         let copy = flat_bl
-            .find("deposit_physas*mutu8")
+            .find("copy_nonoverlapping(kernel_data.as_ptr(),dest,kernel_data.len())")
             .expect("the image copy moved");
         assert!(claim < copy, "the kernel claim must precede the copy");
-        assert!(flat_bl.contains("PendingReservedSink::push(deposit_phys"));
+        assert!(flat_bl.contains("PendingReservedSink::push(kernel_phys"));
         // >256 descriptors: refuse, don't truncate.
         assert!(flat_bl.contains("memorymapdescriptoroverflow"));
         assert!(
@@ -315,8 +326,10 @@ mod tests {
         assert!(flat_bl.contains("stride>u32::MAXasusize"));
         assert!(!flat_bl.contains("stride_px*heightasu64*4>fb_size"));
         // read count honored.
-        assert!(flat_bl.contains("letOk(read)=file.read(&mutdata)"));
-        assert!(flat_bl.contains("data.truncate(read)"));
+        // Re-aim (s06/r01a-lo): the read is exact now -- read_exact fills the
+        // reserved buffer, so there is no partial count to truncate
+        // (bootloader/src/main.rs:495-505).
+        assert!(flat_bl.contains("read_exact(&mutdata,|buffer|file.read(buffer).ok())"));
         assert!(
             !flat_bl.contains("file.read(&mutdata).ok()?"),
             "the read-count discard is back"
@@ -459,6 +472,8 @@ mod tests {
         for next_row in &rows[pos + 1..] {
             assert!(
                 next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
+                    // Re-aim (s06/r01a-lo): merged w25 audit rows, exact prefixes.
+                    next_row.starts_with("| w25-audit-tlb-liveness |") || next_row.starts_with("| audit-acpi-firmware |") || next_row.starts_with("| w25-audit-vmexit-dispatch |") ||
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
