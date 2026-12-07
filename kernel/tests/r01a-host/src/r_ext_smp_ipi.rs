@@ -64,7 +64,11 @@ mod tests {
                 "pub fn inject_demotable(",
                 "pub fn inject_interrupt_vcpu(",
                 "pub fn reset_delivery_epoch(",
-            ] {
+                /* F-IRQ-7 per-CPU destination designation: the door and
+                 * inject_interrupt bodies call these; the prelude facade
+                 * already models Irq.inject_dest/INJECT_DEST_NONE. */
+                "pub fn inject_dest(&self)",
+                "pub fn take_inject_dest(&mut self)",            ] {
                 code.push_str(function(&vm, name));
             }
             code.push_str("}\nimpl System { fn door(&mut self, vector:u8) -> Result<(),VmmError> { let vm_id=0; let mut latched: std::vec::Vec<_> = self.cpus.iter_mut().map(|c| (c as *mut VcpuObject, ())).collect();\n");
@@ -244,14 +248,22 @@ mod tests {
     #[test]
     fn lane_admissions_are_at_end_and_evidence_is_ascii() {
         let ledger = source("TRACK-U-NATIVE-USERLAND.md");
-        assert!(ledger
-            .lines()
-            .last()
-            .unwrap()
-            .starts_with("| ext-smp-ipi |"));
+        let last_row = ledger.trim_end().lines().last().unwrap_or("");
+        assert!(
+            last_row.starts_with("| ext-smp-ipi |") || crate::successor_admits(last_row),
+            "TRACK-U last row is {last_row:?}; ours must append or a successor must admit"
+        );
         assert_eq!(ledger.matches("| ext-smp-ipi |").count(), 1);
         let lib = source("kernel/tests/r01a-host/src/lib.rs");
-        assert!(lib.trim_end().ends_with("pub mod r_ext_smp_ipi;"));
+        let last_decl = lib
+            .lines()
+            .rev()
+            .find(|l| l.starts_with("pub mod "))
+            .unwrap_or("");
+        assert!(
+            last_decl == "pub mod r_ext_smp_ipi;" || crate::successor_admits(last_decl),
+            "last END decl is {last_decl:?}; ours must append or a successor must admit"
+        );
         for file in [
             "kernel/logs/ext-smp-ipi/carrier.log",
             "kernel/logs/ext-smp-ipi-audit/two-vcpu.rs",
