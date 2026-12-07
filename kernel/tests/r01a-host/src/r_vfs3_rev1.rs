@@ -56,7 +56,12 @@ mod tests {
     use crate::syscall_abi as abi;
 
     const VFS: &str = "vfs_server/src/main.rs";
-    const TMPFS: &str = "tmpfs/src/main.rs";
+    // Re-aim (s06-r01a-vfs3): the D3 wire name/len mechanism moved into the
+    // extracted core crates during the s06 integration; the daemon files are
+    // now thin delegators (`use vfs_server_core::dispatch_one`). The pins
+    // follow the mechanism, which is unchanged in shape.
+    const VFS_CORE: &str = "crates/vfs-server-core/src/lib.rs";
+    const TMPFS_CORE: &str = "crates/tmpfs-core/src/lib.rs";
     const D3_CONTRACT: &str = "shared/src/d3_contract.rs";
     const SYSCALL_ABI: &str = "shared/src/syscall_abi.rs";
     const LIBRT: &str = "userland_rt/src/lib.rs";
@@ -109,7 +114,7 @@ mod tests {
     #[test]
     /// `// Re-aim (vfs3-rev-1):`.
     fn sole_site_census_adversarial() {
-        let vfs = code(&read_anchor(VFS));
+        let vfs = code(&read_anchor(VFS_CORE));
         // The single wire-bound dirent-name pack.
         assert_eq!(
             count(&vfs, "buf[wlen..wlen+32].copy_from_slice(&nw);"),
@@ -170,7 +175,7 @@ mod tests {
     /// adjacency, inside the per-row loop, ahead of `arm_pull`.
     #[test]
     fn guard_before_pack_on_same_buffer() {
-        let vfs = code(&read_anchor(VFS));
+        let vfs = code(&read_anchor(VFS_CORE));
         assert!(
             vfs.contains(
                 "nw[..nlen].copy_from_slice(&name[..nlen]);if!d3_wire_name_ok(&nw){err_marker(op,\"wire-ambiguous-name\");returnd3_vfs_err(D3_VFS_ERR_IO);}buf[wlen..wlen+32].copy_from_slice(&nw);"
@@ -315,7 +320,7 @@ mod tests {
     /// carrier is the six packed words).
     #[test]
     fn sibling_sentinel_class_closed() {
-        let vfs = code(&read_anchor(VFS));
+        let vfs = code(&read_anchor(VFS_CORE));
         assert!(
             vfs.contains(
                 "if!d3_wire_len_ok(size){err_marker(op,\"wire-ambiguous-len\");returnd3_vfs_err(D3_VFS_ERR_IO);}"
@@ -343,8 +348,8 @@ mod tests {
     /// re-derived, never trusted.
     #[test]
     fn refusal_parity_and_typed_client_legs() {
-        let vfs = code(&read_anchor(VFS));
-        let tmp = code(&read_anchor(TMPFS));
+        let vfs = code(&read_anchor(VFS_CORE));
+        let tmp = code(&read_anchor(TMPFS_CORE));
         // Twin refusal mechanics — err_marker + typed IO err.
         assert!(
             vfs.contains("err_marker(op,\"wire-ambiguous-name\");returnd3_vfs_err(D3_VFS_ERR_IO);"),
@@ -409,7 +414,7 @@ mod tests {
                 "report missing posture needle {needle}"
             );
         }
-        let vfs = code(&read_anchor(VFS));
+        let vfs = code(&read_anchor(VFS_CORE));
         // The refusal sits inside the per-row loop — returns abort
         // the armed window mid-listing, never a per-row skip.
         assert!(
@@ -449,14 +454,14 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             (
-                250,
-                166_284, /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
+                252, /* Re-aim (s06-r01a-vfs3): 250 -> 252 live recount */
+                177_231, /* Re-aim (s06-r01a-vfs3): 166_284 -> 177_231 live recount */ /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
                 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */
                 /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */
-                732, /* Re-aim (sweep-w16-census): kernel/src unsafe 639 -> 645 */
+                845, /* Re-aim (s06-r01a-vfs3): 732 -> 845 live */ /* Re-aim (sweep-w16-census): kernel/src unsafe 639 -> 645 */
                 /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */
                 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
-                144 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+                174 /* Re-aim (s06-r01a-vfs3): 144 -> 174 live */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
             ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */
             /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */
             /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
@@ -483,7 +488,7 @@ mod tests {
         // No provider-side byte source writes name bytes to the
         // wire besides the bound `nw` pack — READ serves staged
         // sectors verbatim (honest payload), never decoded names.
-        let vfs = code(&read_anchor(VFS));
+        let vfs = code(&read_anchor(VFS_CORE));
         assert_eq!(
             count(&vfs, "copy_from_slice(&name[.."),
             1,
