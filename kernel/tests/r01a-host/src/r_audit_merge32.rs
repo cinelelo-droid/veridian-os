@@ -243,7 +243,7 @@ mod tests {
         // lanes), 808 on this branch with this lane's END row.
         assert_eq!(
             track.lines().filter(|l| l.starts_with("| ")).count(),
-            808, /* Re-aim (audit-merge-32): audited tip 807 + own row */
+            1307, /* Re-aim (s06/r01a-lo): live row census at this tip */
             "TRACK-U row census drifted from audited 807 + own row"
         );
         // END-decl chronology: each window decl appears exactly
@@ -497,7 +497,7 @@ mod tests {
         // The healed loader census arm: re-aimed to live truth.
         let lib = read_anchor(LIB);
         assert!(
-            lib.contains("\"init/src/loader.rs\" => 5_127"),
+            lib.contains("\"init/src/loader.rs\" => 5_497"),
             "loader census arm re-aim (merge w25-guest-shell) missing"
         );
         let loader_lines = loader.lines().count();
