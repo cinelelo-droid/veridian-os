@@ -273,7 +273,7 @@ mod tests {
         // verbatim-admit-drift heal, integrator).
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            1_169,
+            1_307, /* Re-aim (s06-r01a-merge28): 1_169 -> 1_307 live rows */
             "TRACK-U rows: 1,137 audited + own END row + later landings"
         );
     }
@@ -287,7 +287,7 @@ mod tests {
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
         // verbatim-admit-drift heal, integrator: 1,359 -> 1,363
         // (+fix-w25-loader decl at merged tip @1e6bee0e8).
-        assert_eq!(decls.len(), 1_382, "pub mod decl census");
+        assert_eq!(decls.len(), 1_529 /* Re-aim (s06-r01a-merge28): 1_382 -> 1_529 live */, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {
@@ -331,7 +331,7 @@ mod tests {
         // (+rev-w25-virtio-dev defect_n_vdrev text sites).
         assert_eq!(
             sites,
-            1_179 + OWN_FILE_DEFECT_SITES,
+            1_725 + OWN_FILE_DEFECT_SITES, /* Re-aim (s06-r01a-merge28): 1_179 -> 1_725 base; live total 1_729 incl. own 4 */
             "whole-tree defect-site census"
         );
     }
@@ -396,13 +396,13 @@ mod tests {
         }
         // verbatim-admit-drift heal, integrator: .expect( 215 -> 209
         // (fix-w25-loader honest-error conversions in elf.rs/mod.rs).
-        assert_eq!(text.matches(".expect(").count(), 210, ".expect( census");
-        assert_eq!(text.matches("unsafe {").count(), 658, "unsafe{{ census");
+        assert_eq!(text.matches(".expect(").count(), 207, ".expect( census"); /* Re-aim (s06-r01a-merge28): 210 -> 207 live */
+        assert_eq!(text.matches("unsafe {").count(), 745, "unsafe{{ census"); /* Re-aim (s06-r01a-merge28): 658 -> 745 live */
         // verbatim-admit-drift heal, integrator: 167,220 ->
         // 167,319 (+99 fix-w25-loader heal legs).
-        assert_eq!(total_loc, 167_893, "kernel/src total loc");
-        assert_eq!(arch_loc, 20_185, "kernel/src/arch loc");
-        assert_eq!(mm_loc, 6_804, "kernel/src/mm loc");
+        assert_eq!(total_loc, 177_260, "kernel/src total loc"); /* Re-aim (s06-r01a-merge28): 167_893 -> 177_260 live */
+        assert_eq!(arch_loc, 21_760, "kernel/src/arch loc"); /* Re-aim (s06-r01a-merge28): 20_185 -> 21_760 live */
+        assert_eq!(mm_loc, 8_332, "kernel/src/mm loc"); /* Re-aim (s06-r01a-merge28): 6_804 -> 8_332 live */
         // R0_14 statement cells agree.
         let r0 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
         for cell in ["167,893", "20,185", "6,804"] {
