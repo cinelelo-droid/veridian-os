@@ -509,11 +509,33 @@ mod tests {
             !body.contains("mark_inactive_threads_stale("),
             "arm must not sweep THREADS under PAGE_TABLE_EDIT_LOCK"
         );
-        let drain = window_text(&tlb, "fn drain_stale_sweeps", "fn mark_all_inactive_threads_stale");
+        let drain = window_text(&tlb, "fn drain_stale_sweeps", "fn mark_all_threads_stale");
         assert!(
-            drain.contains("PENDING_STALE_SATURATED")
-                && drain.contains("mark_all_inactive_threads_stale("),
+            drain.contains("PENDING_STALE_SATURATED") && drain.contains("mark_all_threads_stale("),
             "drain must conservative-sweep when saturated"
+        );
+        // Saturation loses the root's pending mark, so the per-root consult
+        // cannot cover a Running thread: the sweep must mark it too.
+        let sweep = window_text(
+            &tlb,
+            "fn mark_all_threads_stale",
+            "fn pending_stale_armed_slots",
+        );
+        assert!(
+            !sweep.contains("ThreadState::Running"),
+            "saturation sweep must not skip Running threads"
+        );
+        assert!(
+            sweep.contains("entry.tcb.tlb_stale.store(true, Ordering::Release);"),
+            "saturation sweep must mark every TCB stale"
+        );
+        // A same-root repick writes no CR3, so it must consume the mark.
+        let sched = read_anchor(SCHED_RS);
+        let repick = window_text(&sched, "if old_idx == new_idx {", "let mut force_tlb_flush");
+        assert!(
+            repick.contains("tlb_stale.swap(false, Ordering::Acquire)")
+                && repick.contains("flush_local_tlb_all()"),
+            "same-root repick must consume tlb_stale and flush locally"
         );
     }
 
