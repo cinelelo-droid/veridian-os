@@ -55,7 +55,7 @@ pub(crate) mod tests {
             "boot_generation:0,vcpu_table:std::array::from_fn(|i|if i<n {Some(i)} else {None})}",
         );
         replace(&mut code, "VmGenerationExhausted}", "VmGenerationExhausted,CapSpace(&'static str),InvalidArgument(&'static str),VcpuNotFound,VcpuNotParked}");
-        replace(&mut code, "mod vm {pub(crate) use super::VmObject;}", "mod vm {pub(crate) use super::{VmObject,VcpuObject,VcpuRunState,VmResetCensus};pub const MAX_VCPUS_PER_VM:usize=16;}");
+        replace(&mut code, "mod vm {pub(crate) use super::VmObject;", "mod vm {pub(crate) use super::{VmObject,VcpuObject,VcpuRunState,VmResetCensus};pub const MAX_VCPUS_PER_VM:usize=16;");
         replace(&mut code, "fn step(&mut self,cpu:usize,i:u64,f:u64)->Event {", "fn step(&mut self,cpu:usize,i:u64,f:u64)->Event {assert!(!self.cpus[cpu].wait_sipi); self.cpus[cpu].init_pending=false;");
         code
     }
