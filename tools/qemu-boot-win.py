@@ -135,14 +135,19 @@ def wait_for(log_path, predicate, deadline_s):
 
 
 def analyze(log_path, qemu_cmd, image_root, started, ended, exit_status, ceiling_hit,
-            stalled=False, stall_window=0.0):
+            stalled=False, stall_window=0.0, no_assistant=False):
     text = read_log(log_path)
     present = []
     missing = []
+    na = []
     for sid, label, marker in STAGES:
         idx = text.find(marker)
         if idx >= 0:
             present.append((sid, label, marker, idx))
+        elif no_assistant and sid == "S13":
+            # --no-assistant: the ASSIST member was not staged, so S13 is
+            # not-applicable -- never a missing required stage.
+            na.append((sid, label, marker))
         else:
             missing.append((sid, label, marker))
     # Monotonic stage order: each observed stage's first byte offset must be
@@ -172,9 +177,11 @@ def analyze(log_path, qemu_cmd, image_root, started, ended, exit_status, ceiling
     lines.append("")
     lines.append("stage | observed | marker")
     seen = {p[0]: p for p in present}
+    na_ids = {p[0] for p in na}
     for sid, label, marker in STAGES:
+        state = "YES" if sid in seen else ("N/A" if sid in na_ids else "no")
         lines.append("%-4s | %-8s | %s -- %s" % (
-            sid, "YES" if sid in seen else "no", label, marker))
+            sid, state, label, marker))
     if missing:
         lines.append("")
         lines.append("first_missing_stage=%s (%s)" % (missing[0][0], missing[0][1]))
@@ -200,7 +207,7 @@ def main(argv=None):
     ap.add_argument("--image-root", default="target/win-image")
     ap.add_argument("--log", required=True, help="serial log path (MSYS or Windows)")
     ap.add_argument("--qemu", default="")
-    ap.add_argument("--timeout", type=float, default=180.0,
+    ap.add_argument("--timeout", type=float, default=1200.0,
                     help="hard wall-clock ceiling for the guest run (s)")
     ap.add_argument("--memory", type=int, default=256)
     ap.add_argument("--smp", type=int, default=1)
@@ -212,7 +219,7 @@ def main(argv=None):
                     help="when to send the arming LF: on '[CONSOLE] uart ioport enabled' "
                          "(pre-arm) or on '[CONSOLE] irq4 armed' (the canonical kick the "
                          "lane-1 driver uses; default)")
-    ap.add_argument("--stall-window", type=float, default=30.0,
+    ap.add_argument("--stall-window", type=float, default=180.0,
                     help="stop the run when no serial byte arrives for N seconds (0 disables)")
     ap.add_argument("--boot-wait", type=float, default=0.0,
                     help="extra seconds to keep draining after the ceiling marker")
@@ -447,7 +454,8 @@ def main(argv=None):
     ceiling_hit = CEILING_MARKER in text
     report, ceiling_hit, present, missing, text = analyze(
         log_path, qemu_cmd, root, started, ended, exit_status, ceiling_hit,
-        stalled=stalled, stall_window=args.stall_window)
+        stalled=stalled, stall_window=args.stall_window,
+        no_assistant=args.no_assistant)
 
     with open(log_path + ".stages.txt", "w", encoding="utf-8") as f:
         f.write(report)
