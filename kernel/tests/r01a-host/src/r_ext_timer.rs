@@ -88,7 +88,13 @@ mod tests {
             let compiler = fs::read_to_string(out.join("production-executed.rs")).unwrap();
             let runtime = source("kernel/src/vm/guest_apic_runtime.rs");
             let start = runtime.find("        0x320 => {").unwrap();
-            let end = runtime.find("        0x300 if matches!").unwrap();
+            // A 0x300 range-check arm also sits ABOVE 0x320, so the end
+            // anchor must be searched after the start; a plain find()
+            // from 0 slices backwards and panics.
+            let end = start
+                + runtime[start..]
+                    .find("        0x300 if matches!")
+                    .expect("0x300 arm after the 0x320 body");
             assert!(
                 compiler.contains(&runtime[start..end]),
                 "modified runtime timer-write body"

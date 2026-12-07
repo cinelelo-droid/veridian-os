@@ -217,7 +217,12 @@ pub fn lapic_drain(lapic:&mut con::Lapic,rf:u64,ap_noisy:bool,refused:bool)->Opt
         code += io_commit + '\n}}\nDOOR.with(|d|d.borrow().1)\n}\n}\n'
         if timer:
             runtime = read("kernel/src/vm/guest_apic_runtime.rs")
-            writes = runtime[find(runtime, "        0x320 => {"):find(runtime, "        0x300 if matches!")]
+            # The 0x300 write arm appears above 0x320 too (a range-check
+            # arm), so the end anchor must be searched AFTER the start -
+            # a plain find() from 0 would slice backwards into an empty,
+            # inverted range.
+            w_start = find(runtime, "        0x320 => {")
+            writes = runtime[w_start:find(runtime, "        0x300 if matches!", w_start)]
             slices.append(writes)
             sleeping = item(runtime, "pub fn sleeping(")
             tail = sleeping[find(sleeping, "    Ok(!legacy"):]
