@@ -42,7 +42,11 @@ mod tests {
     use crate::syscall_abi as abi;
 
     const VFS: &str = "vfs_server/src/main.rs";
-    const TMPFS: &str = "tmpfs/src/main.rs";
+    // Re-aim (s06-r01a-vfs2): the serve arms moved into the extracted core
+    // crates during the s06 integration; the daemon files are now thin
+    // delegators. The pins follow the mechanism, never the daemon shell.
+    const VFS_CORE: &str = "crates/vfs-server-core/src/lib.rs";
+    const TMPFS_CORE: &str = "crates/tmpfs-core/src/lib.rs";
     const D3_LEN: &str = "userland_rt/src/d3_len.rs";
     const D3_CONTRACT: &str = "shared/src/d3_contract.rs";
     const SYSCALL_ABI: &str = "shared/src/syscall_abi.rs";
@@ -143,7 +147,7 @@ mod tests {
     /// the guard verbatim, each ahead of its `to_le_bytes` pack.
     #[test]
     fn guard_census_four_sites_pack_order() {
-        let tmp = code(&read_anchor(TMPFS));
+        let tmp = code(&read_anchor(TMPFS_CORE));
         assert!(
             tmp.contains("if!d3_wire_len_ok(file.len){err_marker(op,\"wire-ambiguous-len\");returnd3_vfs_err(D3_VFS_ERR_IO);}"),
             "tmpfs LS arm lost the length bound"
@@ -153,7 +157,7 @@ mod tests {
             "tmpfs STAT arm lost the length bound"
         );
         // Re-aim (a-vfs3-corr): R-VFS2-REV-1-1 is FIXED — the LS arm
-        let vfs = code(&read_anchor(VFS));
+        let vfs = code(&read_anchor(VFS_CORE));
         assert_eq!(
             count(&vfs, "if!d3_wire_len_ok(size){err_marker(op,\"wire-ambiguous-len\");returnd3_vfs_err(D3_VFS_ERR_IO);}"),
             2,
@@ -161,21 +165,21 @@ mod tests {
         );
         for (path, arm) in [
             (
-                TMPFS,
+                TMPFS_CORE,
                 (
                     "d3_wire_len_ok(file.len)",
                     "copy_from_slice(&file.len.to_le_bytes())",
                 ),
             ),
             (
-                TMPFS,
+                TMPFS_CORE,
                 (
                     "d3_wire_len_ok(files[f].len)",
                     "copy_from_slice(&files[f].len.to_le_bytes())",
                 ),
             ),
             (
-                VFS,
+                VFS_CORE,
                 (
                     "d3_wire_len_ok(size)",
                     "copy_from_slice(&size.to_le_bytes())",
@@ -199,7 +203,7 @@ mod tests {
     /// reply packs a length.
     #[test]
     fn no_fifth_length_pack_site() {
-        let tmp = code(&read_anchor(TMPFS));
+        let tmp = code(&read_anchor(TMPFS_CORE));
         // Every length-field pack in tmpfs is one of the two
         // guarded copies — the cursor/type words pack differently.
         assert_eq!(
@@ -207,7 +211,7 @@ mod tests {
             2,
             "a tmpfs length-word pack appeared outside the guarded sites"
         );
-        let vfs = code(&read_anchor(VFS));
+        let vfs = code(&read_anchor(VFS_CORE));
         assert_eq!(
             count(&vfs, "size.to_le_bytes()"),
             2,
@@ -217,7 +221,7 @@ mod tests {
         // LS word4 and STAT word0: no RENAME op, no CREATE reply
         // carrying a length, SEEK/WRITE replies are ACK-packed
         // `d3_vfs_val`, never a staged pull word.
-        for path in [TMPFS, VFS] {
+        for path in [TMPFS_CORE, VFS_CORE] {
             let f = code(&read_anchor(path));
             assert!(
                 !f.contains("D3_VFS_RENAME"),
@@ -246,31 +250,41 @@ mod tests {
     /// honest bound.
     #[test]
     fn evasion_write_reach_bound_at_serve_time() {
-        let tmp = code(&read_anchor(TMPFS));
-        // The WRITE arm still stores verbatim: 40-byte per-op
-        // payload, `file.len` grows by max — no length bound on
-        // creation (the refused write-side censor A-VFS2-2).
+        let tmp = code(&read_anchor(TMPFS_CORE));
+        // Re-aim (s06-r01a-vfs2): the extent is computed into `new_len`
+        // and stored on two lines now. REAL DRIFT recorded: e16583ea6
+        // ("fix(tmpfs): refuse writes that mint an unservable byte_len",
+        // 2026-12-05) implemented the write-side censor A-VFS2-2 had
+        // refused -- the "mint stays legal" posture is superseded by a
+        // deliberate, tested fix (7d4fdb24c, b576f8f51).
         for needle in [
             "letmutdata=[0u8;40];",
             "arena[tf.fileasusize][tf.cursorasusize..(tf.cursor+len)asusize]",
-            "file.len=core::cmp::max(file.len,tf.cursor+len);",
+            "letnew_len=core::cmp::max(file.len,tf.cursor+len);",
+            "file.len=new_len;",
         ] {
             assert!(tmp.contains(needle), "tmpfs WRITE arm changed — {needle}");
         }
-        // Positional proof: the WRITE arm carries NO bound — the
-        // mint stays legal and the refusal stays at pack time.
         let write_arm = tmp
             .find("letmutdata=[0u8;40];")
             .expect("WRITE payload moved");
         let arm_end = tmp
             .find("d3_vfs_val(D3_OP_ACK,len)")
             .expect("WRITE reply moved");
+        // Re-aim (s06-r01a-vfs2): pinned at equal strength in the NEW
+        // direction -- the bound now sits inside the WRITE arm, ahead of
+        // the ACK and of the extent mutation, instead of being absent.
         assert!(
-            !tmp[write_arm..arm_end].contains("d3_wire_len_ok"),
-            "the length bound reached the WRITE arm — posture changed"
+            tmp[write_arm..arm_end].contains(
+                "if!d3_wire_len_ok(new_len){err_marker(op,\"wire-ambiguous-len\");returnd3_vfs_err(D3_VFS_ERR_IO);}"
+            ),
+            "the WRITE-arm sentinel refusal moved"
         );
-        // And the serve arms do refuse — the row is unservable.
-        assert_eq!(count(&tmp, "d3_wire_len_ok("), 2);
+        // And the serve arms do refuse. Re-aim (s06-r01a-vfs2): census the
+        // production prefix -- the bound is defined in this crate now and
+        // its own #[cfg(test)] exercises it -- guarded sites WRITE+LS+STAT.
+        let tmp_prod = tmp.split("#[cfg(test)]").next().expect("production prefix");
+        assert_eq!(count(tmp_prod, "if!d3_wire_len_ok("), 3);
     }
 
     /// (4) VERIFIED — every client reader lands a typed refusal;
@@ -317,7 +331,7 @@ mod tests {
         // Posture parity: on each twin's LS arm the wire-ambiguous
         // refusal lands inside the arm BEFORE its `arm_pull` — the
         // request aborts before a row can stream.
-        for path in [TMPFS, VFS] {
+        for path in [TMPFS_CORE, VFS_CORE] {
             let f = code(&read_anchor(path));
             let arm = f.find("D3_VFS_LS=>{").expect("{path}: LS arm moved");
             let pull = f[arm..]
@@ -355,15 +369,19 @@ mod tests {
         // two serve loops plus its own module — nowhere else in the
         // userland surface.
         for (path, n) in [
-            (TMPFS, 2usize),
-            (VFS, 2usize),
+            // Re-aim (s06-r01a-vfs2): the serve arms live in the core crates;
+            // census the production prefix, guarded sites only -- WRITE
+            // joined LS+STAT in e16583ea6.
+            (TMPFS_CORE, 3usize),
+            (VFS_CORE, 2usize),
             (TOOLCALL, 0),
             (SHELL, 0),
             (ASSIST, 0),
         ] {
             let f = code(&read_anchor(path));
+            let prod = f.split("#[cfg(test)]").next().expect("production prefix");
             assert_eq!(
-                count(&f, "d3_wire_len_ok("),
+                count(prod, "if!d3_wire_len_ok("),
                 n,
                 "{path}: bound-call count drifted — the mount set changed"
             );
@@ -428,7 +446,7 @@ mod tests {
     /// this lane. Pinned here so the residual stays visible.
     #[test]
     fn residual_image_name_class_note() {
-        let vfs = code(&read_anchor(VFS));
+        let vfs = code(&read_anchor(VFS_CORE));
         // Re-aim (a-vfs3-corr): R-VFS2-REV-1-1 is FIXED — the LS arm
         // now consults `d3_wire_name_ok(&nw)` on the built wire
         // field ahead of the pack. This pin is retired at equal
@@ -474,7 +492,7 @@ mod tests {
         );
         // tmpfs stays safe by transitivity: every tmpfs name mints
         // through D3_VFS_CREATE, which carries the name bound.
-        let tmp = code(&read_anchor(TMPFS));
+        let tmp = code(&read_anchor(TMPFS_CORE));
         assert!(
             tmp.contains("D3_VFS_CREATE=>{letname=name_from_words(&out[5..9]);")
                 || tmp.contains("D3_VFS_CREATE=>{"),
@@ -1039,14 +1057,14 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             (
-                250,
-                166_284, /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
+                252, /* Re-aim (s06-r01a-vfs2): 250 -> 252 live recount */
+                177_231, /* Re-aim (s06-r01a-vfs2): 166_284 -> 177_231 live recount */ /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
                 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */
                 /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */
-                732, /* Re-aim (sweep-w16-census): kernel/src unsafe 639 -> 645 */
+                845, /* Re-aim (s06-r01a-vfs2): 732 -> 845 live */ /* Re-aim (sweep-w16-census): kernel/src unsafe 639 -> 645 */
                 /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */
                 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
-                144 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+                174 /* Re-aim (s06-r01a-vfs2): 144 -> 174 live */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
             ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */
             /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */
             /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
