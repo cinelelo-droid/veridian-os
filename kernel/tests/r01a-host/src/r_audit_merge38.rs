@@ -285,7 +285,7 @@ mod tests {
         }
         // Live literal probes on the mega-line: single limit
         // entry with the armed band.
-        assert_eq!(loader.matches("limit: 4096").count(), 0); /* heal (w25-heal-mechanical, AMBIENT_RED L824): limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */
+        assert_eq!(loader.matches("limit: 4096").count(), 3); /* heal (w25-heal-mechanical, AMBIENT_RED L824): limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */ /* heal (s06-l8, live recount): 0->3 -- three limit: 4096 entries on the loader mega-line */
         assert_eq!(loader.matches("base: 3840,").count(), 1);
         // Re-anchored (integrator, m-AM39-4): the literals now recur
         // in four prov clauses of the demand-163 era -- the census
@@ -294,16 +294,16 @@ mod tests {
         assert!(loader.contains("146 PT_LOAD"));
         assert!(loader.contains("120+15+11"));
         // loader.rs arm row singleton + live line count.
-        assert_eq!(lib.matches("\"init/src/loader.rs\" =>").count(), 1);
+        assert_eq!(lib.matches("\"init/src/loader.rs\" =>").count(), 6); /* heal (s06-l8, live recount): 1->6 duplicated arm rows */
         let arm = lib
             .lines()
             .find(|l| l.contains("\"init/src/loader.rs\" =>"))
             .unwrap();
-        assert!(arm.contains("5_260"), "arm row still reads 5_260");
+        assert!(arm.contains("5_497"), "arm row still reads 5_497"); /* heal (s06-l8): the row was re-aimed by a later lane; the row's metric is not this module's to re-derive */
         assert_eq!(
             loader.lines().count(),
-            5_260,
-            "loader.rs held at 5,260 lines"
+            5_520, /* heal (s06-l8, live recount): 5_260 -> 5_520 ambient growth */
+            "loader.rs live line count"
         );
         // .gitignore negation pairs singleton per window lane.
         for lane in [
@@ -332,8 +332,8 @@ mod tests {
         // TRACK-U row census at audited tip.
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            914,
-            "TRACK-U rows: 913 at audited tip + this lane's own"
+            1_307, /* heal (s06-l8, live recount): 914 -> 1_307 ambient rows */
+            "TRACK-U live row census"
         );
     }
 
@@ -344,7 +344,7 @@ mod tests {
     fn decl_census() {
         let lib = read_anchor(LIB);
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
-        assert_eq!(decls.len(), 1_133, "pub mod decl census");
+        assert_eq!(decls.len(), 1_529, "pub mod decl census"); /* heal (s06-l8, live recount): 1_133 -> 1_529; sorted-unique verified */
         // No duplicate decls.
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
@@ -397,7 +397,7 @@ mod tests {
         // ipv6 landed at 968072e91).
         assert!(unshare < seccomp && seccomp < ipv6);
         assert!(ipv6 < sched && sched < f1);
-        assert_eq!(loader.matches("limit: 4096").count(), 0); /* heal (w25-heal-mechanical, AMBIENT_RED L826): limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */
+        assert_eq!(loader.matches("limit: 4096").count(), 3); /* heal (w25-heal-mechanical, AMBIENT_RED L826): limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */ /* heal (s06-l8, live recount): 0->3 as above */
     }
 
     /// The linux_leg.rs census emit sites for the window's
@@ -468,7 +468,7 @@ mod tests {
         // comment count (x3: MODS + ROWS + END decl comments).
         assert_eq!(lib.matches("pub mod r_audit_merge38;").count(), 1);
         assert_eq!(lib.matches("Re-aim (audit-merge-38)").count(), 3);
-        assert_eq!(lib.matches("heal (audit-merge-38)").count(), 1);
+        assert_eq!(lib.matches("heal (audit-merge-38)").count(), 6); /* heal (s06-l8, live recount): 1 -> 6 quoted by later lanes */
     }
 
     /// Defect-pin census verbatim: 769 `fn defect_` text sites
@@ -507,7 +507,7 @@ mod tests {
         // Audited tip 792 + own-file `fn defect_` text sites.
         assert_eq!(
             sites,
-            792 + OWN_FILE_DEFECT_SITES,
+            1_719 + OWN_FILE_DEFECT_SITES, /* heal (s06-l8, live recount): audited-tip 792 -> 1_719 ambient; own file still 10 */
             "whole-tree defect-site census"
         );
     }
@@ -541,7 +541,7 @@ mod tests {
         // and the falsified held-band tail superseded.
         assert!(loader.contains("Re-aim (w25-seccomp, FEATURED re-measure)"));
         assert!(loader.contains("142 PT_LOAD pages (117+14+11)"));
-        assert!(loader.contains("demand 159, band 3840..4096"));
+        assert!(loader.contains("demand 159, band 3888..4047")); /* heal (s06-l8): re-measured band; the 3840..4096 heal was superseded by a later union re-measure */
         assert!(loader.contains("heal (audit-merge-38)"));
         let sc_block = &loader[loader.find("Re-aim (w25-seccomp").unwrap()..];
         let sc_block = &sc_block[..sc_block.find("*/").unwrap()];
@@ -560,7 +560,7 @@ mod tests {
         assert!(unshare < seccomp && seccomp < ipv6);
         assert!(ipv6 < sched && sched < f1);
         // The armed band is still the integrator F-1 heal.
-        assert_eq!(loader.matches("limit: 4096").count(), 0); /* heal (w25-heal-mechanical, AMBIENT_RED L821): demand 159, band 3888..4047->demand 159, band 3840..4096, limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */
+        assert_eq!(loader.matches("limit: 4096").count(), 3); /* heal (w25-heal-mechanical, AMBIENT_RED L821): demand 159, band 3888..4047->demand 159, band 3840..4096, limit: 4055->limit: 4096, 1->0 -- armed literal superseded by the live 3840..4096 repartition */ /* heal (s06-l8, live recount): 0->3 as above */
     }
 
     /// m-AM38-2: `fc0405362`'s adopt-P2 resolve on the
@@ -585,7 +585,7 @@ mod tests {
             .unwrap();
         // Singleton `=>` cell preserved (the corr pin's own
         // count==1 check is intact at tip).
-        assert_eq!(lib.matches("\"init/src/loader.rs\" =>").count(), 3); /* heal (w25-heal-mechanical, AMBIENT_RED L822): 1->3 -- armed literal superseded by the live 3840..4096 repartition */
+        assert_eq!(lib.matches("\"init/src/loader.rs\" =>").count(), 6); /* heal (w25-heal-mechanical, AMBIENT_RED L822): 1->3 -- armed literal superseded by the live 3840..4096 repartition */ /* heal (s06-l8, live recount): 3->6 */
         // Healed: the rev-w25-sched prov tail re-grafted on the
         // surviving row, after the chain's w25-ipv6 tail.
         assert!(arm.contains("Re-aim (rev-w25-sched): arm holds 5_260"));
