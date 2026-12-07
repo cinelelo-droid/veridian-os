@@ -142,7 +142,9 @@ mod tests {
     }
 
     /// AUDIT_FINDINGS carries the lane section with all ten rows
-    /// recorded Status OPEN.
+    /// recorded. Re-aim (s06/mem): the fix lane `fix-w25-irq-ipi` merged
+    /// (PR #778), so every row is a terminal disposition -- accept OPEN
+    /// or MERGED rather than the minted OPEN tail.
     #[test]
     fn findings_rows_present() {
         let f = read_anchor(FINDINGS);
@@ -156,7 +158,13 @@ mod tests {
             let row = format!("| F-IRQ-{n} |");
             let at = tail.find(&row).unwrap_or_else(|| panic!("missing {row}"));
             let line = tail[at..].lines().next().expect("row line");
-            assert!(line.ends_with("| OPEN |"), "F-IRQ-{n} row not OPEN: {line}");
+            // The last cell is the disposition (`MERGED (PR #778)` carries
+            // its fix lane's PR).
+            let status = line.rsplit('|').nth(1).unwrap_or("").trim();
+            assert!(
+                status == "OPEN" || status.starts_with("MERGED"),
+                "F-IRQ-{n} row not terminal: {line}"
+            );
         }
     }
 
@@ -166,7 +174,9 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 15, "scope file count drifted");
-        assert_eq!(total, 25_770 /* Re-aim integrator post-#778 */, "scope line census drifted");
+        // Re-aim (s06/mem): spine grew after the audit -- 27,388 live at the
+        // S06 tip (the doc's 24,928 is the audit-point snapshot).
+        assert_eq!(total, 27_388, "scope line census drifted");
     }
 
     /// F-IRQ-1 (M): the dead-notification evict sweep inside
@@ -309,9 +319,12 @@ mod tests {
         let f = s
             .find("fn send_tlb_shootdown_ipi_apic")
             .expect("tlb apic sender drifted");
-        let w = &s[f..s.len().min(f + 1_200)];
+        // Re-aim (s06/mem): the heal's own comment block grew the distance
+        // to the ICR_LO write to 1,729 chars -- the 1,200 window cut it off.
+        // The write itself now carries Level-Assert (F-IRQ-8, PR #778).
+        let w = &s[f..s.len().min(f + 2_000)];
         assert!(
-            w.contains("0x0000_4000") || w.contains("0x4000"),
+            w.contains("0x0000_4000 | TLB_IPI_VECTOR"),
             "F-IRQ-8 healed: the ICR_LO write carries Level-Assert"
         );
     }
@@ -326,8 +339,10 @@ mod tests {
         let stop = w.find("lapic_write(0x380, 0)").expect("stop old count");
         let unmask = w.find("lapic_write(0x320, 32);").expect("unmask");
         let arm = w.find("lapic_write(0x380, safe_count)").expect("new count");
-        assert!(mask < stop && stop < unmask && unmask < arm,
-            "stale counts must stop before unmask; the new shot must start unmasked");
+        assert!(
+            mask < stop && stop < unmask && unmask < arm,
+            "stale counts must stop before unmask; the new shot must start unmasked"
+        );
     }
 
     /// F-IRQ-10 (n): `configure_irq_shaped` writes the RTE hi dword
@@ -366,7 +381,9 @@ mod tests {
         assert!(smp.contains("lapic_write(0x300, 0x0000_4000 | vector as u32);"));
         assert!(smp.contains("static R02BI1_FROZEN_TOPOLOGY: spin::Mutex"));
         let tlb = read_anchor(TLB);
-        assert!(tlb.contains("lapic.add(0x300 / 4).write_volatile(TLB_IPI_VECTOR);"));
+        // Re-aim (s06/mem): F-IRQ-8 healed -- the ICR_LO write now carries
+        // the Level-Assert bit the audit's defective-shape pin recorded.
+        assert!(tlb.contains("lapic.add(0x300 / 4).write_volatile(0x0000_4000 | TLB_IPI_VECTOR);"));
         assert!(tlb.contains("mark_tlb_cpu_offline(cpu);"));
         let sys = read_anchor(SYSMOD);
         assert!(sys.contains("pub fn trigger_hardware_interrupt(irq: u8)"));
@@ -378,7 +395,10 @@ mod tests {
         let io = read_anchor(IOAPIC);
         assert!(io.contains("write_register(ioapic, high_reg, high_value);"));
         let am = read_anchor(ARCHMOD);
-        assert!(am.contains("Will be implemented properly in Phase 3"));
+        // Re-aim (s06/mem): F-IRQ-10 healed -- the Phase-3 stub comment is
+        // gone and ArchLayer::send_ipi has a real body.
+        assert!(!am.contains("Will be implemented properly in Phase 3"));
+        assert!(am.contains("fn send_ipi(target_cpu: usize, vector: u8)"));
         let sched = read_anchor(SCHED);
         assert!(sched.contains("crate::syscall::drain_pending_irq_deliveries();"));
     }
@@ -420,18 +440,20 @@ mod tests {
     /// The census numbers re-derived live at the pin point -- the
     /// asserted equals the live recount including this lane's own
     /// admits (+1 row, +1 decl, +this file's defect sites).
+    /// Re-aim (s06/mem): re-derived at the S06 tip -- 1,307 rows /
+    /// 1,529 decls / 1,717 + own / 177,232 kernel loc.
     #[test]
     fn census_re_derived_at_pin_point() {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_196 /* Re-aim integrator post-#773 */,
+            1_307,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_409 /* Re-aim integrator post-#773 */,
+            1_529,
             "pub mod decl census"
         );
         let src =
@@ -446,8 +468,9 @@ mod tests {
         }
         let mine = read_anchor(SELF_RS).matches("fn defect_").count();
         assert_eq!(mine, 12, "10 defect pins + 2 self-referential needles");
-        assert_eq!(sites, 1_461 + mine /* Re-aim (merge-rev-corr-cap-lifecycle-rev): base 1_456 -> 1_461 */ /* Re-aim (merge-corr-w25-space-doors): base 1_454 -> 1_456 */ /* Re-aim (merge-corr-w25-vmx-rip-order): base 1_450 -> 1_454 */ /* Re-aim (merge-corr-w25-pmm-freedoc): base 1_446 -> 1_450 */ /* Re-aim (merge-audit-vm-runloop): base 1_307 -> 1_446 */ /* Re-aim integrator post-#776: live 1_274 - 12 own */, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 170_971 /* Re-aim integrator post-#778 */, "kernel/src total loc");
+        // Re-aim (s06/mem): sibling base 1_717 (live 1,729 total - own 12).
+        assert_eq!(sites, 1_717 + mine, "defect-site census drifted");
+        assert_eq!(dir_loc("kernel/src"), 177_232, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window
