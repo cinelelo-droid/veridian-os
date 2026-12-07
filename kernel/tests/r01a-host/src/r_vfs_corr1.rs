@@ -27,8 +27,12 @@ mod tests {
     use crate::source_pins::{anchor_path, read_anchor, repo_root};
     use crate::syscall_abi as abi;
 
-    const VFS: &str = "vfs_server/src/main.rs";
-    const TMPFS: &str = "tmpfs/src/main.rs";
+    // Re-aim (s06/r01a-locorr): the D3 serve loops moved into the core
+    // crates; the thin server mains keep the transport/client edges.
+    const VFS: &str = "crates/vfs-server-core/src/lib.rs";
+    const TMPFS: &str = "crates/tmpfs-core/src/lib.rs";
+    const VFS_MAIN: &str = "vfs_server/src/main.rs";
+    const TMPFS_MAIN: &str = "tmpfs/src/main.rs";
     const D3_CONTRACT: &str = "shared/src/d3_contract.rs";
     const D3_SESS: &str = "shared/src/d3_session.rs";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
@@ -61,8 +65,10 @@ mod tests {
     fn f_vfs_1_1_vfs_gate_census() {
         let vfs = flat(&read_anchor(VFS));
         for row in [
-            "D3_VFS_HELLOifout[2]<1=>short_args(w0)",
-            "D3_OP_CLOSEifout[2]<1=>short_args(w0)",
+            // Re-aim (s06/r01a-locorr): HELLO/CLOSE now pass `op` like
+            // every other arm (the arg variable was renamed).
+            "D3_VFS_HELLOifout[2]<1=>short_args(op)",
+            "D3_OP_CLOSEifout[2]<1=>short_args(op)",
             "D3_OP_NEXTifout[2]<1=>short_args(op)",
             "D3_VFS_OPENifout[2]<5=>short_args(op)",
             "D3_VFS_READifout[2]<3=>short_args(op)",
@@ -103,8 +109,9 @@ mod tests {
     fn f_vfs_1_1_tmpfs_gate_census() {
         let tmp = flat(&read_anchor(TMPFS));
         for row in [
-            "D3_VFS_HELLOifout[2]<1=>short_args(w0)",
-            "D3_OP_CLOSEifout[2]<1=>short_args(w0)",
+            // Re-aim (s06/r01a-locorr): HELLO/CLOSE now pass `op`.
+            "D3_VFS_HELLOifout[2]<1=>short_args(op)",
+            "D3_OP_CLOSEifout[2]<1=>short_args(op)",
             "D3_OP_NEXTifout[2]<1=>short_args(op)",
             "D3_VFS_OPENifout[2]<5=>short_args(op)",
             "D3_VFS_CREATEifout[2]<5=>short_args(op)",
@@ -150,7 +157,9 @@ mod tests {
             // Every guard row precedes the arm it protects — guard
             // position strictly before the arm's dispatch body.
             for (guard, arm) in [
-                ("D3_VFS_HELLOifout[2]<1=>", "D3_VFS_HELLO=>{"),
+                // Re-aim (s06/r01a-locorr): HELLO's arm body is a match
+                // (`flat` strips the space after `match`).
+                ("D3_VFS_HELLOifout[2]<1=>", "D3_VFS_HELLO=>matchbind_session"),
                 ("D3_OP_CLOSEifout[2]<1=>", "D3_OP_CLOSE=>{"),
                 ("D3_OP_NEXTifout[2]<1=>", "D3_OP_NEXT=>{"),
                 ("D3_VFS_OPENifout[2]<5=>", "D3_VFS_OPEN=>{"),
@@ -349,6 +358,8 @@ mod tests {
     fn note_dispositions_anchors_verified() {
         let tmp = flat(&read_anchor(TMPFS));
         let vfs = flat(&read_anchor(VFS));
+        let tmp_main = flat(&read_anchor(TMPFS_MAIN));
+        let vfs_main = flat(&read_anchor(VFS_MAIN));
         // F-VFS-1-3: fd_alloc marks the TFDS slot before add_fd can
         // fail; OP_CLOSE clears positionally; the reaper clears all.
         let alloc = {
@@ -374,11 +385,15 @@ mod tests {
         );
         // F-VFS-1-4: the serve loop dispatches `out` unconditionally
         // on reply_one's return — stale lap in-entitlement.
-        for (src, name) in [(&vfs, "vfs_server"), (&tmp, "tmpfs")] {
+        // Re-aim (s06/r01a-locorr): the reply edge is in each thin main,
+        // the per-lap tid read is in each core.
+        for (src, name) in [(&vfs_main, "vfs_server"), (&tmp_main, "tmpfs")] {
             assert!(
-                src.contains("w0=reply_one(door,reply,&mutout);"),
+                src.contains("Some(word)=>reply_one(self.ep,word,out),"),
                 "{name}: reply_one loop shape moved"
             );
+        }
+        for (src, name) in [(&vfs, "vfs_server"), (&tmp, "tmpfs")] {
             assert!(
                 src.contains("lettid=out[0];"),
                 "{name}: tid is no longer read from out[0] per lap"
@@ -413,7 +428,7 @@ mod tests {
         );
         // F-VFS-1-8: all vfs transport fds share owner pid 7.
         assert!(
-            vfs.contains("VfsClient::new(ProcessId::new(7)"),
+            vfs_main.contains("VfsClient::new(ProcessId::new(7)"),
             "vfs transport owner pid moved"
         );
         // The report records each disposition verbatim.
@@ -904,20 +919,13 @@ mod tests {
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (
-                250,
-                166_284, /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
-                /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */
-                /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */
-                732, /* Re-aim (sweep-w16-census): kernel/src unsafe 639 -> 645 */
-                /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */
-                /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
-                144 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
-            ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */
+            // Re-aim (s06/r01a-locorr): live recount at the S06 integration
+            // tip (2026-12-07): 252 .rs files, 177_259 LoC, 846 unsafe, 176 asm!.
+            (252, 177_259, 846, 176),
             /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */
             /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "kernel/src recount drifted off merged truth" // Re-aim (a-class-rrc-rev-corr)
-         /* heal (w25-heal-derived, r_vfs_corr1::recount_cells_merged_truth): 248 -> 250; 161421 -> 166284; 645 -> 732; 141 -> 144 -- live recount */ );
+        );
     }
 }
 // Re-aim (init-r1-corr)
