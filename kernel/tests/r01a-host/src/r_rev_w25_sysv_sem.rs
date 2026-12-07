@@ -1165,8 +1165,8 @@ mod tests {
     #[test]
     fn defect_n_w25se_rev8_heal_guard_comment_drift() {
         let corr = read_anchor(CORR_MQ);
-        let _splice = read_anchor(REV_SPLICE);
-        let _sigfd = read_anchor(REV_SIGFD);
+        let splice = read_anchor(REV_SPLICE);
+        let sigfd = read_anchor(REV_SIGFD);
         let eventfd = read_anchor(EVENTFD_PIN);
         // Re-anchors: the drifted shapes are present.
         assert!(corr.contains("demand 153 = 131 PT_LOAD"));
