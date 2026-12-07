@@ -27,7 +27,7 @@ U3WIRE console provider accepting clients
 [SYSCALL] SYS_RETYPE: refusal-gate F-L7-SEC02-1: unowned IoMem retype over a declared device window refused
 [init] ✓ declared-device retype refused without ownership
 [init] Phase 7 Part 4 successful!   prompts=5
-[REG] diag probe=1 start=0 timed_out=0 spins=2000001 post=1
+[REG] doomed-timeout not-observed elapsed_ms=200 issued=1 yields=1234 probe=1 start=0 registry_post=1
 [REG] reply-failure tolerated: FAIL
 veridian> 
 ls
