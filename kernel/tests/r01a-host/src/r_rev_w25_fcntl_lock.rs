@@ -578,7 +578,7 @@ mod tests {
         assert!(loader.contains("demand 148"));
         assert!(loader.contains("130 PT_LOAD pages (105+14+11)"));
         assert!(loader.contains("demand 147"));
-        assert!(lib.contains("\"init/src/loader.rs\" => 5_486"));
+        assert!(lib.contains("\"init/src/loader.rs\" => 5_497")); /* Re-aim (s06-r01a-fcntl): 5_486 -> 5_497 -- later loader merges re-aimed the arm (corr-e2e-plt6/w25-loader-harden/heal rows in lib.rs) */
     }
 
     /// Impl scope: the merge's production delta is exactly the
