@@ -38,6 +38,7 @@ mod tests {
     use crate::iommu::{IommuBackendKind, IommuUnit};
     use crate::mm::address::PhysAddr;
     use crate::pci::device::Bdf;
+    use crate::pci::ecam;
     use crate::platform::attributes::DeviceCapabilities;
     use crate::platform::device_tree::{
         DeviceId, DeviceTree, DeviceType, IommuIrState, PciMsiCapabilityEvidence, PlatformDevice,
@@ -196,6 +197,48 @@ mod tests {
     }
 
     /// The shared-state surface a pin mutates — reset on entry and exit.
+    ///
+    /// Re-aim (s06/r01a-lo): the MSI bind door now validates the requested
+    /// table index against the function's declared MSI/MSI-X vector count,
+    /// read through the bounded ECAM door (kernel/src/cap/space.rs:5650-5689).
+    /// The fixture must seed that config space like its sibling r36_4
+    /// (r36_4.rs:89-116); without it every bind earned
+    /// Invalid("MSI table index exceeds the function's declared vector count").
+    const ECAM_BASE: u64 = 0xE000_0000;
+
+    fn ecam_phys((_bus, device, function): (u8, u8, u8), offset: u16) -> u64 {
+        ECAM_BASE + ((device as u64) << 15) + ((function as u64) << 12) + offset as u64
+    }
+
+    fn seed_shadow(phys: u64, value: u32) {
+        let mut shadow = ecam::ECAM_TEST_SHADOW.lock();
+        if let Some(entry) = shadow.iter_mut().find(|e| e.0 == phys) {
+            entry.1 = value;
+        } else {
+            shadow.push((phys, value)).expect("shadow slot");
+        }
+    }
+
+    fn install_door_mcfg() {
+        let mut entries = heapless::Vec::new();
+        entries
+            .push(crate::acpi::mcfg::McfgEntry {
+                base_address: ECAM_BASE,
+                segment_group: 0,
+                start_bus: 0,
+                end_bus: 0xff,
+            })
+            .expect("one mcfg entry");
+        ecam::install_door_mcfg(&crate::acpi::mcfg::McfgTable { entries });
+    }
+
+    /// MSI MMC=5 -> 32 vectors; MSI-X table size 3 -> 4 vectors. The door
+    /// takes the max over every covering declaration.
+    fn seed_msi_caps(bdf: (u8, u8, u8)) {
+        seed_shadow(ecam_phys(bdf, 0x50), 5 << 17);
+        seed_shadow(ecam_phys(bdf, 0xB0), 3 << 16);
+    }
+
     struct MsiFixture;
     impl MsiFixture {
         fn setup() -> Self {
@@ -207,6 +250,10 @@ mod tests {
             }
             crate::iommu::test_reset_iommu_manager();
             CDT.lock().init(2048);
+            install_door_mcfg();
+            ecam::ECAM_TEST_SHADOW.lock().clear();
+            seed_msi_caps(MSI_BDF);
+            seed_msi_caps(MSI_RES_BDF);
             MsiFixture
         }
     }
@@ -219,6 +266,7 @@ mod tests {
                 crate::syscall::msi_vector_free(vector);
             }
             crate::iommu::test_reset_iommu_manager();
+            ecam::ECAM_TEST_SHADOW.lock().clear();
         }
     }
 
