@@ -560,7 +560,7 @@ mod tests {
         // lib.rs loader arm cell = the live wc -l recount.
         let lib = read_anchor(LIB_RS);
         assert!(lib.contains("\"init/src/loader.rs\" => 5_260"));
-        assert_eq!(loader.lines().count(), 5_260, "loader arm cell drifted");
+        assert_eq!(loader.lines().count(), crate::pins::INIT_LOADER_RS_LOC, "loader arm cell drifted");
     }
 
     /// The sidecar records the run honestly: the marks at

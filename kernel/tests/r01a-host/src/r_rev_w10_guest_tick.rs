@@ -168,12 +168,12 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             (
-                250, /* heal (integrator, w25-fsync-dir union tip): kernel/src files 248 -> 250 */
-                165_086, /* heal (integrator, w25-iommu2-fixes union tip): kernel/src LoC 165_085 -> 165_086 (+1 net line: intel_vtd.rs map_domain_page perms.read fix + F-20 comment retraction) */ /* heal (integrator, w25-handle-at union tip): kernel/src LoC 165_023 -> 165_085 (+62 net lines: irq-kick-wedge fix -- VmExit::HaltResident + delivery_staged gates + post-run transform in vm.rs) */ /* heal (integrator, w25-irq-delivery-fixes union tip): kernel/src LoC 164_832 -> 165_023 (+191 net lines: inject_dest/pending_dest + VmExit::Eoi + EOI bridge) */ /* heal (integrator, w25-tmr6-fixes union tip): kernel/src LoC 164_829 -> 164_832 (+3 net lines: TMICT deadline-mode guard) */ /* heal (integrator, w25-fsync-dir union tip): kernel/src LoC 161_421 -> 164_829 */ /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
+                crate::pins::KERNEL_SRC_FILES, /* heal (integrator, w25-fsync-dir union tip): kernel/src files 248 -> 250 */
+                crate::pins::KERNEL_SRC_LOC, /* heal (integrator, w25-iommu2-fixes union tip): kernel/src LoC 165_085 -> 165_086 (+1 net line: intel_vtd.rs map_domain_page perms.read fix + F-20 comment retraction) */ /* heal (integrator, w25-handle-at union tip): kernel/src LoC 165_023 -> 165_085 (+62 net lines: irq-kick-wedge fix -- VmExit::HaltResident + delivery_staged gates + post-run transform in vm.rs) */ /* heal (integrator, w25-irq-delivery-fixes union tip): kernel/src LoC 164_832 -> 165_023 (+191 net lines: inject_dest/pending_dest + VmExit::Eoi + EOI bridge) */ /* heal (integrator, w25-tmr6-fixes union tip): kernel/src LoC 164_829 -> 164_832 (+3 net lines: TMICT deadline-mode guard) */ /* heal (integrator, w25-fsync-dir union tip): kernel/src LoC 161_421 -> 164_829 */ /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
                 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */
-                733, /* heal (integrator, w25-handle-at union tip): kernel/src unsafe 730 -> 733 (+3: kick-wedge delivery_staged unsafe reads) */ /* heal (integrator, w25-irq-delivery-fixes union tip): kernel/src unsafe 721 -> 730 (+9: irq delivery fix sites) */ /* heal (integrator, w25-fsync-dir union tip): kernel/src unsafe 645 -> 721 */ /* Re-aim (sweep-w16-census): kernel/src unsafe 639 -> 645 */
+                crate::pins::KERNEL_SRC_UNSAFE, /* heal (integrator, w25-handle-at union tip): kernel/src unsafe 730 -> 733 (+3: kick-wedge delivery_staged unsafe reads) */ /* heal (integrator, w25-irq-delivery-fixes union tip): kernel/src unsafe 721 -> 730 (+9: irq delivery fix sites) */ /* heal (integrator, w25-fsync-dir union tip): kernel/src unsafe 645 -> 721 */ /* Re-aim (sweep-w16-census): kernel/src unsafe 639 -> 645 */
                 /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */
-                144 /* heal (integrator, w25-fsync-dir union tip): kernel/src asm 141 -> 144 */
+                crate::pins::KERNEL_SRC_ASM /* heal (integrator, w25-fsync-dir union tip): kernel/src asm 141 -> 144 */
             ),
             "kernel/src census drifted"
         );

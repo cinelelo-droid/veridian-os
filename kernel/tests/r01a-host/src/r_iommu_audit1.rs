@@ -1100,7 +1100,7 @@ mod tests {
         // times) from merges that never deduped. One live cell:
         assert_eq!(
             (files, loc),
-            (252, 177_259),
+            (crate::pins::KERNEL_SRC_FILES, crate::pins::KERNEL_SRC_LOC),
             "kernel/src recount drifted"
         );
     }

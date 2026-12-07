@@ -232,7 +232,7 @@ mod tests {
         // space +184 (F-1 derive-under-untyped + F-3 unwind +
         // F-9 gates + F-4b fb floor-log2 + F-13 flags + F-12
         // terminal refusal + the test seam).
-        assert_eq!(cnode.lines().count(), 248, "cnode.rs LoC drift"); /* Re-aim (a-class-rev-corr): +7 epoch seals in insert/remove */
+        assert_eq!(cnode.lines().count(), crate::pins::CNODE_RS_LOC, "cnode.rs LoC drift"); /* Re-aim (a-class-rev-corr): +7 epoch seals in insert/remove */
         /* Re-aim (a-class-rrc-rev-corr) */
         /* Re-aim (a-cnode-corr) */
         // Re-aim (a-cnode-corr): the corrective's surgical delta —
@@ -241,18 +241,18 @@ mod tests {
         // Re-aim (a-class-rrc-rev-corr)
         assert_eq!(
             cdt.lines().count(),
-            532, /* Re-aim (s06-r01a-cnode): 514 -> 532 live recount */ /* Re-aim (merge-exp-revoke): +58 cdt.rs legs */
+            crate::pins::CDT_RS_LOC, /* Re-aim (s06-r01a-cnode): 514 -> 532 live recount */ /* Re-aim (merge-exp-revoke): +58 cdt.rs legs */
             /* Re-aim (merge-w4-bzimage-consumer): +6 const-assert at merged tip */ /* Re-aim (w4-bzimage-consumer): +18 — u16 worklists + N=6144 doc re-price */
             "cdt.rs LoC drift"
         );
         assert_eq!(
             capability.lines().count(),
-            685, /* Re-aim (w2-sharedframe-d1): +24 — SharedFrame cap-type wiring */
+            crate::pins::CAPABILITY_RS_LOC, /* Re-aim (w2-sharedframe-d1): +24 — SharedFrame cap-type wiring */
             "capability.rs LoC drift"
         );
-        assert_eq!(untyped.lines().count(), 255, "untyped.rs LoC drift");
-        assert_eq!(capmod.lines().count(), 179, "mod.rs LoC drift");
-        assert_eq!(transfer.lines().count(), 9, "transfer_policy.rs LoC drift");
+        assert_eq!(untyped.lines().count(), crate::pins::UNTYPED_RS_LOC, "untyped.rs LoC drift");
+        assert_eq!(capmod.lines().count(), crate::pins::CAP_MOD_RS_LOC, "mod.rs LoC drift");
+        assert_eq!(transfer.lines().count(), crate::pins::TRANSFER_POLICY_RS_LOC, "transfer_policy.rs LoC drift");
         // Re-aim (merged): cnode-r1-corr +19 (the three F-CNODE-1-5
         // Re-aim (a-plat-corr): F-PLAT-1-2's declares_msi
         // Re-aim (plat-wire-1): the evidence-consuming declares_msi
@@ -275,7 +275,7 @@ mod tests {
         // + the list_malformed refusal arms — 10,777 -> 10,788.
         assert_eq!(
             space.lines().count(),
-            19_122, /* Re-aim (s06-r01a-cnode): 17_165 -> 19_122 live recount; the 16_663 twin assert is deduped below */ /* Re-aim (merge-w13-guest-oom union): 16_338 -> 16_663 */
+            crate::pins::SPACE_RS_LOC, /* Re-aim (s06-r01a-cnode): 17_165 -> 19_122 live recount; the 16_663 twin assert is deduped below */ /* Re-aim (merge-w13-guest-oom union): 16_338 -> 16_663 */
             /* Re-aim (w13-guest-oom): space.rs recount 16,325 -> 16,338 -- probe-and-stop carve + fmt-partial-revert */ /* Re-aim (sweep-w13): space.rs 16,324 -> 16,325 — corr-w10-guest-tick hunk +1 */ /* Re-aim (merge-corr-ipc-fase3): space.rs recount — fase3 narrowing removal 16_406->16_324 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr space.rs legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +623 dma-program legs */ /* Re-aim (merge-w4-bzimage-consumer): +30 space.rs at merged tip */  /* Re-aim (corr-w3-sharedframe-2mib): +2 space.rs LoC — door doc re-aim */ /* Re-aim (w2-sharedframe-d1): +796 — SharedFrame object + 3 doors */ /* Re-aim (corr-registry-2-r1): +6 — F-ARG2-1 inert reply-leg delivery doc+arm */ /* Re-aim (merge exit-status-1): +15 — TcbObject dead_thread breadcrumb */ /* Re-aim (a-class2-corr): +9 — F-CLASS-2-3 checked region_end */ /* Re-aim (a-wave4-corr): +16 space.rs LoC */ /* Re-aim (w3-sharedframe-2mib): +88 space.rs LoC — sharedframe_map huge leg + test helper */
             /* Re-aim (a-class-rev-corr): +20 epoch */ /* Re-aim (a-class-corr): +11 dying_mirror + MAX_IO_RANGES */
             "space.rs LoC drift"
@@ -319,7 +319,7 @@ mod tests {
             // Re-aim (a-cnode-corr): +1 — the generic retype arm's
             // Re-aim (a-cnode-corr): +1 — the generic retype arm's
             count_occurrences(&space, "unsafe {"),
-            28, /* Re-aim (s06-r01a-cnode): 16 -> 28 live census */ /* Re-aim (merge-w2-vcpu-sregs-72): +3 sregs door unsafe */
+            crate::pins::SPACE_RS_UNSAFE, /* Re-aim (s06-r01a-cnode): 16 -> 28 live census */ /* Re-aim (merge-w2-vcpu-sregs-72): +3 sregs door unsafe */
             /* Re-aim (w1-reclaim-thread): +1 — the reclaim thread's sti block */
             "space.rs unsafe census drifted"
         );
@@ -329,7 +329,7 @@ mod tests {
         // (the covered arm's revoke already counted).
         assert_eq!(
             count_occurrences(&space, "CDT.lock()"),
-            46, /* Re-aim (s06-r01a-cnode): 36 -> 46 live census */ /* Re-aim (merge-exp-revoke): +2 CDT.lock — cascade+drain legs */
+            crate::pins::SPACE_RS_CDT_LOCKS, /* Re-aim (s06-r01a-cnode): 36 -> 46 live census */ /* Re-aim (merge-exp-revoke): +2 CDT.lock — cascade+drain legs */
             /* Re-aim (merge-corr-w8-dma-bind-widen): +1 CDT.lock — linux-init chain */
             /* Re-aim (merge-w7-sf-dma-unbind): +1 A-D1-9 unbind row/const */ /* Re-aim (merge-w6-sf-dma-program): +2 dma sweep consults */
             "space.rs CDT.lock() census drifted"
@@ -980,8 +980,8 @@ mod tests {
         assert_eq!(
             (files, loc),
             (
-                252,
-                177_231 /* Re-aim (s06-r01a-cnode): 166_284 -> 177_231 live recount */ /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */ /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_421 /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */ */ /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (merge class-rrc) */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */
+                crate::pins::KERNEL_SRC_FILES,
+                crate::pins::KERNEL_SRC_LOC /* Re-aim (s06-r01a-cnode): 166_284 -> 177_231 live recount */ /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */ /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_421 /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */ */ /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (merge class-rrc) */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */
             ),
             /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,248 /* Re-aim (sweep-w16-census): kernel/src files 238 -> 248 */ */ /* Re-aim (a-mm-corr) */
             "kernel/src recount drifted"

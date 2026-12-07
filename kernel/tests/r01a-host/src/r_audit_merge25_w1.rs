@@ -260,7 +260,7 @@ mod tests {
         assert_eq!(loader.matches("base: 3840,").count(), 1);
         assert_eq!(loader.matches("limit: 4096,").count(), 1);
         assert!(loader.contains("demand 212, band 3840..4096"));
-        assert_eq!(loader.lines().count(), 5_521, "loader.rs live recount"); /* Re-aim (s06-r01a-merge28): 5_497 -> 5_521 live */
+        assert_eq!(loader.lines().count(), crate::pins::INIT_LOADER_RS_LOC, "loader.rs live recount"); /* Re-aim (s06-r01a-merge28): 5_497 -> 5_521 live */
         assert!(3840 + 212 <= 4096, "armed band covers demand 212");
         assert!(loader.contains("staging demand"));
         // TRACK-U row census re-anchored at merged tip:

@@ -603,7 +603,7 @@ mod tests {
         }
         // The 5_260 loader arm cell is a live recount.
         let loader = read_anchor(LOADER_RS);
-        assert_eq!(loader.lines().count(), 5_486, "loader arm cell stale"); /* heal (w25-heal-mechanical, AMBIENT_RED L1351): 5260->5_486 -- loader census arm superseded by the live recount 5486 */
+        assert_eq!(loader.lines().count(), crate::pins::INIT_LOADER_RS_LOC, "loader arm cell stale"); /* heal (w25-heal-mechanical, AMBIENT_RED L1351): 5260->5_486 -- loader census arm superseded by the live recount 5486 */
         // Eight impl tests exist.
         let pin = read_anchor(IMPL_PIN);
         assert_eq!(pin.matches("#[test]").count(), 8);

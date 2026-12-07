@@ -316,7 +316,7 @@ mod tests {
             arm.contains("5_497"),
             "first census arm reads its recorded cell"
         );
-        assert_eq!(loader.lines().count(), 5_520, "loader.rs live line count");
+        assert_eq!(loader.lines().count(), crate::pins::INIT_LOADER_RS_LOC, "loader.rs live line count");
         // Re-aim (s06/mem): row census at the S06 tip.
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),

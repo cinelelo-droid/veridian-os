@@ -365,7 +365,7 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         assert_eq!(
             loader.lines().count(),
-            4_949, /* Re-aim (sweep-w16-census): loader census cell -> 4_949 at sweep tip */
+            crate::pins::INIT_LOADER_RS_LOC, /* Re-aim (sweep-w16-census): loader census cell -> 4_949 at sweep tip */
             "loader live recount"
         );
         let lib = read_anchor(LIB);

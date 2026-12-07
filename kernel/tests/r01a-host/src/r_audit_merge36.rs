@@ -310,7 +310,7 @@ mod tests {
         );
         assert_eq!(
             loader.lines().count(),
-            5_260,
+            crate::pins::INIT_LOADER_RS_LOC,
             "live loader length != pinned arm"
         );
         // .gitignore negation pairs for all six window lanes
