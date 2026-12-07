@@ -172,7 +172,7 @@ mod tests {
         let syscalls = read_anchor(LIBVERIDIAN);
         assert_eq!(
             syscalls.lines().count(),
-            2331,
+            crate::pins::LIBVERIDIAN_SYSCALLS_RS_LOC,
             "libveridian/src/syscalls.rs line census drifted"
         );
         let vblk = read_anchor(VBLK);

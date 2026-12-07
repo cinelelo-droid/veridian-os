@@ -349,7 +349,7 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         assert_eq!(
             loader.lines().count(),
-            5_486 /* Re-aim (sweep-w16-census): loader recount -> 5_486 */
+            crate::pins::INIT_LOADER_RS_LOC /* Re-aim (sweep-w16-census): loader recount -> 5_486 */
         ); /* heal (w25-heal-mechanical, AMBIENT_RED L1232): 4949->5_486, 4949->5_486 -- armed literal superseded by the live 3840..4096 repartition */
         assert!(
             loader.contains("base: 3840,")

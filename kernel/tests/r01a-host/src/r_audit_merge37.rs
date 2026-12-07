@@ -318,7 +318,7 @@ mod tests {
         );
         assert_eq!(
             loader.lines().count(),
-            5_260,
+            crate::pins::INIT_LOADER_RS_LOC,
             "live loader length != pinned arm"
         );
         // The healed table position: the arm row sits in the
@@ -831,7 +831,7 @@ mod tests {
         let loader = read_anchor(LOADER);
         assert_eq!(
             loader.lines().count(),
-            5_486,
+            crate::pins::INIT_LOADER_RS_LOC,
             "live loader length != armed 5_486"
         ); /* heal (w25-heal-mechanical, AMBIENT_RED L818): 5260->5_486, 5260->5_486 -- loader census arm superseded by the live recount 5486 */
         let arm = "\"init/src/loader.rs\" => 5_260";

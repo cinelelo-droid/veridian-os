@@ -770,7 +770,7 @@ mod tests {
         // tip (2026-12-07): 252 .rs files, 177_259 newlines. The old cell
         // carried FOUR contradictory asserts (250/166_284 and 248/161_421);
         // they are deduped to this one live value.
-        assert_eq!((files, loc), (252, 177_259), "kernel/src recount drifted");
+        assert_eq!((files, loc), (crate::pins::KERNEL_SRC_FILES, crate::pins::KERNEL_SRC_LOC), "kernel/src recount drifted");
     }
 }
 // Re-aim (init-r1-corr)

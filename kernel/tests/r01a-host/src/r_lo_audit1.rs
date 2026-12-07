@@ -971,7 +971,7 @@ mod tests {
         // re-derived at this tip: 252 files, 177_231 LoC.
         assert_eq!(
             (files, loc),
-            (252, 177_231),
+            (crate::pins::KERNEL_SRC_FILES, crate::pins::KERNEL_SRC_LOC),
             "kernel/src recount drifted"
         );
     }

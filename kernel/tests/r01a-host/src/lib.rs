@@ -8306,6 +8306,7 @@ pub mod r21_4;
 /// anchors report a wrong-invocation-root environment error rather than
 /// a pin violation.
 pub mod source_pins;
+pub mod pins;
 
 /// Phase 22.4a / F-22-11: RFLAGS-smuggling corrective pins — FMASK
 /// covers DF/TF/NT (plus IOPL/AC), `cld` first in `syscall_entry`, and

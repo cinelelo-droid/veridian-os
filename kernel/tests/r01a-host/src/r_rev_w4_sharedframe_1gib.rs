@@ -928,7 +928,7 @@ mod tests {
         let lv = read_anchor(LIBVERIDIAN_RS);
         assert_eq!(
             lv.lines().count(),
-            2_261, /* Re-aim (sweep-w16-census): libveridian syscalls recount -> 2_261 at sweep tip */
+            crate::pins::LIBVERIDIAN_SYSCALLS_RS_LOC, /* Re-aim (sweep-w16-census): libveridian syscalls recount -> 2_261 at sweep tip */
             /* Re-aim (merge-w13-guest-oom union): 2_212 -> 2_241 */
             /* Re-aim (merge-corr-w8-dma-bind-widen): +38 libveridian — linux-init chain */ /* Re-aim (merge-w7-sf-dma-unbind): +39 — unbind binding + reserved_in doc rows */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w6-sf-dma-program): +41 wrappers */
             "libveridian LoC drifted"

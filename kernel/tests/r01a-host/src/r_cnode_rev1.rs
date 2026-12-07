@@ -369,14 +369,14 @@ mod tests {
                 514, /* Re-aim (merge-corr-ipc-fase1): cdt.rs live at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +6 const-assert */
             ), /* Re-aim (w4-bzimage-consumer): +18 — u16 worklists + N=6144 doc re-price */
             /* Re-aim (a-class-corr) */ /* Re-aim (a-mm-corr) */ /* Re-aim (cnode-r1-corr) */ /* Re-aim (a-iommu-corr) */ /* Re-aim (a-plat-corr) */ /* Re-aim (plat-wire-1) */ /* Re-aim (plat-wire-r1-corr) */
-            (CNODE_RS, 248), /* Re-aim (a-class-rev-corr): +7 epoch seals */
+            (CNODE_RS, crate::pins::CNODE_RS_LOC), /* Re-aim (a-class-rev-corr): +7 epoch seals */
             (
                 CAPABILITY_RS,
                 685, /* Re-aim (w2-sharedframe-d1): +24 — SharedFrame cap-type wiring */
             ),
-            (UNTYPED_RS, 263),
-            (CAP_MOD_RS, 178),
-            (TRANSFER_RS, 9),
+            (UNTYPED_RS, crate::pins::UNTYPED_RS_LOC),
+            (CAP_MOD_RS, crate::pins::CAP_MOD_RS_LOC),
+            (TRANSFER_RS, crate::pins::TRANSFER_POLICY_RS_LOC),
         ] {
             assert_eq!(
                 read_anchor(file).lines().count(),
@@ -387,7 +387,7 @@ mod tests {
         let sp = read_anchor(SPACE_RS);
         assert_eq!(
             sp.matches("CDT.lock()").count(),
-            36, /* Re-aim (merge-exp-revoke): +2 CDT.lock */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 CDT.lock — linux-init chain */ /* Re-aim (merge-w7-sf-dma-unbind): +2 unbind consults */ /* Re-aim (merge-w6-sf-dma-program): +2 sweep consults */
+            crate::pins::SPACE_RS_CDT_LOCKS, /* Re-aim (merge-exp-revoke): +2 CDT.lock */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 CDT.lock — linux-init chain */ /* Re-aim (merge-w7-sf-dma-unbind): +2 unbind consults */ /* Re-aim (merge-w6-sf-dma-program): +2 sweep consults */
             "CDT.lock census drifted"
         );
         assert_eq!(

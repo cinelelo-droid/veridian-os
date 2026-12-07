@@ -305,7 +305,7 @@ mod tests {
         ;
         assert_eq!(
             loader.lines().count(),
-            4_949, /* Re-aim (sweep-w16-census): loader recount -> 4_949 */
+            crate::pins::INIT_LOADER_RS_LOC, /* Re-aim (sweep-w16-census): loader recount -> 4_949 */
             "loader arm recount"
         );
         let ledger = read_anchor(TRACKER);

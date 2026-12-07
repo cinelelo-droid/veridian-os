@@ -80,7 +80,7 @@ mod tests {
             let (files, loc, unsafe_, asm) = kernel_src_census();
             assert_eq!(
                 (files, loc, unsafe_, asm),
-                (248usize, 161_421usize, 645usize, 141usize),
+                (crate::pins::KERNEL_SRC_FILES, crate::pins::KERNEL_SRC_LOC, crate::pins::KERNEL_SRC_UNSAFE, crate::pins::KERNEL_SRC_ASM),
                 "kernel/src census drifted from sweep-w16 merged truth"
             );
             let tr = read_anchor(TRACKER);

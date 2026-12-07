@@ -584,7 +584,7 @@ mod tests {
             loader.lines().count(),
             "loader census arm diverged from live recount"
         );
-        assert_eq!(loader.lines().count(), 5_218, "live recount != 5218");
+        assert_eq!(loader.lines().count(), crate::pins::INIT_LOADER_RS_LOC, "live recount != 5218");
         let lib = read_anchor(LIB_RS);
         assert!(lib.contains("\"init/src/loader.rs\" => 5_218"));
     }

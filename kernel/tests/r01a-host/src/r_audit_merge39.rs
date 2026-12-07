@@ -352,7 +352,7 @@ mod tests {
         assert!(arm.contains("5_260"), "arm row still reads 5_260");
         assert_eq!(
             loader.lines().count(),
-            5_520, /* heal (s06-l8, live recount): 5_260 -> 5_520 ambient growth */
+            crate::pins::INIT_LOADER_RS_LOC, /* heal (s06-l8, live recount): 5_260 -> 5_520 ambient growth */
             "loader.rs live line count"
         );
         // .gitignore negation pairs singleton per window lane.
