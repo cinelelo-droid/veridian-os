@@ -258,4 +258,49 @@ mod tests {
         ); /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* heal (w25-heal-derived, r_w7_linux_guest_init::evidence_and_bookkeeping): == 625 -> >= 625 -- rows-through-lane; later END rows appended  */
         /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
     }
+
+    /// Lane 4 (wave1) carrier-host pins: the W3 runner's vendor
+    /// resolution is auto-detect by default (svm -> amd/host, vmx ->
+    /// intel/Icelake named model), mirroring
+    /// tools/run-qemu-linux-kvm.sh. Before this, an AMD host died
+    /// with "host CPU missing vmx" before building anything even
+    /// though the kernel SVM run arm exists. An explicit --cpu
+    /// always wins; an explicit --vendor still fail-closes.
+    #[test]
+    fn runner_auto_vendor_resolution() {
+        let runner = read_anchor(RUNNER);
+        for needle in [
+            "carrier_vendor=\"auto\"",
+            "carrier_cpu_explicit=0",
+            "grep -qw svm /proc/cpuinfo",
+            "grep -qw vmx /proc/cpuinfo",
+            "neither svm nor vmx in /proc/cpuinfo flags",
+            "carrier_cpu=\"host\"",
+            "Icelake-Server-v5,+invtsc",
+            "AMD carrier requires --cpu host",
+        ] {
+            assert!(runner.contains(needle), "runner missing {needle}");
+        }
+    }
+
+    /// Lane 4 (wave1) opt-in payload staging: with
+    /// LINUX_GUEST_COMMITTED_FALLBACK=1 the carrier stages the
+    /// committed kernel/payloads/linux pair (Alpine 6.6.14) into
+    /// target/linux-guest when the Buildroot image is absent. The
+    /// fallback is opt-in only (default :-0, exact == "1") so the
+    /// canonical Buildroot payload path is never silently swapped.
+    #[test]
+    fn runner_committed_payload_fallback_opt_in() {
+        let runner = read_anchor(RUNNER);
+        for needle in [
+            "LINUX_GUEST_COMMITTED_FALLBACK",
+            "${LINUX_GUEST_COMMITTED_FALLBACK:-0}",
+            "kernel/payloads/linux",
+            "committed fallback payload missing under $committed_dir",
+            "NOT the Buildroot 7.1.13 image",
+            "linux-guest payload missing under $guest_dir",
+        ] {
+            assert!(runner.contains(needle), "runner missing {needle}");
+        }
+    }
 }

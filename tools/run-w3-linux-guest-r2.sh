@@ -29,8 +29,18 @@
 #   --userland-kv-smoke     the E3 KV-U-1 litmus (ring-3 dispatch)
 #
 # Environment precondition (fail-closed probe): /dev/kvm usable AND
-# `vmx` in cpuinfo — otherwise the leg stays authored-run-ready-parked
-# and the script exits 3 before building.
+# the vendor flag in cpuinfo — otherwise the leg stays
+# authored-run-ready-parked and the script exits 3 before building.
+# `--vendor auto` (the default) detects svm vs vmx from cpuinfo,
+# mirroring tools/run-qemu-linux-kvm.sh; the Intel default cpu model
+# applies only on the intel arm, AMD resolves to `-cpu host`.
+#
+# Payload precondition: target/linux-guest/{bzImage,initramfs.cpio}
+# (the Buildroot image from tools/linux-guest/build.sh) must exist.
+# LINUX_GUEST_COMMITTED_FALLBACK=1 instead stages the committed
+# kernel/payloads/linux pair (Alpine 6.6.14) — a real /init boot, but
+# NOT the Buildroot persona: the /init probe gates (pfprobe,
+# conprobe, rngprobe, tickprobe) will not run under the Alpine /init.
 #
 # Does not modify permanent target/esp beyond optional CARGO_TARGET_DIR.
 # Exit: qemu status on success path; 1 on failures; 2 usage; 3 env
@@ -46,8 +56,9 @@ smp=1
 timeout_s=300
 probe_timeout_s=120
 repeat_n=1
-carrier_cpu="Icelake-Server-v5,+invtsc"
-carrier_vendor="intel"
+carrier_cpu=""
+carrier_cpu_explicit=0
+carrier_vendor="auto"
 mode="linux-guest-carrier"
 log_path=""
 esp_dir=""
@@ -63,11 +74,14 @@ Options:
   --linux-guest-carrier   KI-2 carrier leg (default)
   --hypervisor-probe      hypervisor probe leg only
   --userland-kv-smoke     userland ring-3 smoke leg only
-  --cpu CPU               QEMU -cpu value (default: Icelake-Server-v5,+invtsc
-                        — the W2 named-model accommodation; pass 'host' for
-                        the canonical K-Intel env-gate record; recorded in
-                        cmd.txt verbatim)
-  --vendor intel|amd      Host backend (default: intel); AMD requires --cpu host
+  --cpu CPU               QEMU -cpu value (default: vendor-resolved —
+                        Icelake-Server-v5,+invtsc on intel, the W2
+                        named-model accommodation; host on amd; pass an
+                        explicit value to override; recorded in cmd.txt
+                        verbatim)
+  --vendor auto|intel|amd Host backend (default: auto-detect from
+                        cpuinfo svm/vmx); AMD requires --cpu host
+                        (explicit or vendor-resolved)
   --smp N                 QEMU -smp N (default: 1)
   --memory MiB            QEMU RAM (default: 512 — the 22.8 MB carrier
                         initramfs over 256 MiB fails the agent-memory
@@ -91,7 +105,7 @@ while [[ $# -gt 0 ]]; do
         --linux-guest-carrier) mode="linux-guest-carrier"; shift ;;
         --hypervisor-probe) mode="hypervisor-probe"; shift ;;
         --userland-kv-smoke) mode="userland-kv-smoke"; shift ;;
-        --cpu) carrier_cpu="${2:?}"; shift 2 ;;
+        --cpu) carrier_cpu="${2:?}"; carrier_cpu_explicit=1; shift 2 ;;
         --vendor) carrier_vendor="${2:?}"; shift 2 ;;
         --smp) smp="${2:?}"; shift 2 ;;
         --memory) memory_mib="${2:?}"; shift 2 ;;
@@ -124,6 +138,27 @@ command -v sha256sum >/dev/null || die "sha256sum not found"
 
 [[ -e /dev/kvm ]] || die "HostKvmUnavailable: /dev/kvm not found"
 test -r /dev/kvm -a -w /dev/kvm || die "HostKvmUnavailable: /dev/kvm not accessible"
+# Vendor autodetect (mirrors tools/run-qemu-linux-kvm.sh): `svm`
+# selects the AMD shape, `vmx` the Intel shape. Without it an AMD
+# host died here with "missing vmx" before building anything, even
+# though the kernel SVM run arm exists (kernel/src/vm.rs).
+if [[ "$carrier_vendor" == "auto" ]]; then
+    if grep -qw svm /proc/cpuinfo; then
+        carrier_vendor="amd"
+    elif grep -qw vmx /proc/cpuinfo; then
+        carrier_vendor="intel"
+    else
+        echo "[ERROR] HostKvmUnavailable: neither svm nor vmx in /proc/cpuinfo flags" >&2
+        exit 3
+    fi
+fi
+# Vendor-resolved cpu default (an explicit --cpu always wins).
+if [[ "$carrier_cpu_explicit" -eq 0 ]]; then
+    case "$carrier_vendor" in
+        amd) carrier_cpu="host" ;;
+        *) carrier_cpu="Icelake-Server-v5,+invtsc" ;;
+    esac
+fi
 case "$carrier_vendor" in
     intel) carrier_flag=vmx; carrier_backend=nested-VMX-KVM-Intel ;;
     amd)
@@ -256,8 +291,20 @@ build_guest_carrier_disk() {
     local cargo_target="${CARGO_TARGET_DIR:-$project_root/target}"
     local guest_dir="$project_root/target/linux-guest"
 
-    [[ -r "$guest_dir/bzImage" && -r "$guest_dir/initramfs.cpio" ]] || \
-        die "linux-guest payload missing under $guest_dir — run tools/linux-guest/build.sh first"
+    if [[ ! -r "$guest_dir/bzImage" || ! -r "$guest_dir/initramfs.cpio" ]]; then
+        if [[ "${LINUX_GUEST_COMMITTED_FALLBACK:-0}" == "1" ]]; then
+            local committed_dir="$project_root/kernel/payloads/linux"
+            [[ -r "$committed_dir/bzImage" && -r "$committed_dir/initramfs.cpio" ]] || \
+                die "committed fallback payload missing under $committed_dir"
+            mkdir -p "$guest_dir"
+            cp "$committed_dir/bzImage" "$guest_dir/bzImage"
+            cp "$committed_dir/initramfs.cpio" "$guest_dir/initramfs.cpio"
+            log "[LINUX] LINUX_GUEST_COMMITTED_FALLBACK=1: staged committed Alpine payload (kernel/payloads/linux) into $guest_dir — NOT the Buildroot 7.1.13 image; the /init probe gates (pfprobe/conprobe/rngprobe/tickprobe) will not run under the Alpine /init"
+            sha256sum "$guest_dir/bzImage" "$guest_dir/initramfs.cpio"
+        else
+            die "linux-guest payload missing under $guest_dir — run tools/linux-guest/build.sh first (or set LINUX_GUEST_COMMITTED_FALLBACK=1 to stage the committed kernel/payloads/linux pair)"
+        fi
+    fi
 
     log "=================================================="
     log "=   VeridianOS Linux-guest carrier builder (KI-2) ="
