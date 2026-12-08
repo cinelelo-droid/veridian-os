@@ -231,6 +231,31 @@ static mut CMD_FAILED: bool = false;
 /// while a fresh line is still empty.
 static mut LAST_TERM: u8 = 0;
 
+/// Lane 1 (shell-ux): the prompt `con_read_line` redraws on `^L`.
+/// The line discipline is shared by five callers that print
+/// DIFFERENT prompts before reading -- the top REPL (`veridian> `),
+/// `edit`'s sub-REPL (`ed> `, and no prompt at all in its input
+/// mode), `read [-p …]`, and the tool-call confirm gate
+/// (`confirm? [y/n] `) -- so each caller arms its own prompt here
+/// before calling. Hard-coding `PROMPT` in the `^L` arm redrew
+/// `veridian> ` mid-sub-REPL, corrupting the operator's view of
+/// which prompt was live while the buffered line stayed hidden.
+/// Pointer+length (not a `&'static` slice) because `read -p`'s
+/// prompt borrows the caller's line buffer -- alive for exactly
+/// the nested `con_read_line` call, which is all the `^L` arm
+/// needs.
+static mut LINE_PROMPT_PTR: *const u8 = PROMPT.as_ptr();
+static mut LINE_PROMPT_LEN: usize = PROMPT.len();
+
+/// Arm the `^L` redraw prompt for the next `con_read_line` call.
+#[inline(never)]
+fn arm_line_prompt(p: &[u8]) {
+    unsafe {
+        LINE_PROMPT_PTR = p.as_ptr();
+        LINE_PROMPT_LEN = p.len();
+    }
+}
+
 /// Record the current command failed — the chain runner clears this
 /// before each segment and reads it after `dispatch` returns.
 #[inline(never)]
@@ -406,9 +431,14 @@ fn con_read_line(con: u64, buf: &mut [u8]) -> usize {
                 }
             }
             0x0c => {
-                // ^L -- clear + redraw the prompt and partial line.
+                // ^L -- clear + redraw the CALLER's prompt and the
+                // partial line (Lane 1: `LINE_PROMPT`, armed by each
+                // caller -- never a hard-coded `PROMPT`).
                 let _ = con_write(con, b"\x1b[2J\x1b[H");
-                let _ = con_write(con, PROMPT);
+                let prompt = unsafe {
+                    core::slice::from_raw_parts(LINE_PROMPT_PTR, LINE_PROMPT_LEN)
+                };
+                let _ = con_write(con, prompt);
                 if len > 0 {
                     let _ = con_write(con, &buf[..len]);
                 }
@@ -9418,6 +9448,10 @@ fn cmd_read(con: u64, arg: Option<&str>) {
             (row.len(), !term)
         }
         None => {
+            arm_line_prompt(match prompt {
+                Some(p) => p.as_bytes(),
+                None => b"",
+            });
             match con_read_line(con, &mut lbuf) {
                 usize::MAX => {
                     u34_err(con, b"too-long");
@@ -12614,6 +12648,7 @@ impl toolcall::ConfirmGate for ShellConfirmGate {
         let _ = con_write(self.con, b"\r\nconfirm? [y/n] ");
         con_flush(self.con);
         let mut ans = [0u8; CONFIRM_LINE_MAX];
+        arm_line_prompt(b"confirm? [y/n] ");
         let n = con_read_line(self.con, &mut ans);
         let _ = con_write(self.con, b"\r\n");
         if n == 1 && ans[0] == b'y' {
@@ -13563,6 +13598,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
     let mut eline = [0u8; EDIT_MAX_LINE];
     'repl: loop {
         let _ = con_write(con, EDIT_PROMPT);
+        arm_line_prompt(EDIT_PROMPT);
         let len = con_read_line(con, &mut eline);
         if len == usize::MAX {
             // F-SHELL-1-1: the over-cap command already refused —
@@ -13639,6 +13675,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
                 // Input mode — each line stages until `.` alone.
                 let ins_after = cmd[0] == b'a';
                 loop {
+                    arm_line_prompt(b"");
                     let ilen = con_read_line(con, &mut eline);
                     if ilen == usize::MAX {
                         // F-SHELL-1-1: the over-cap input already
@@ -17272,6 +17309,7 @@ pub extern "C" fn rust_entry() -> ! {
     let mut line = [0u8; LINE_CAP];
     loop {
         // rx already echoed the newline; dispatch, re-prompt.
+        arm_line_prompt(PROMPT);
         let len = con_read_line(con, &mut line);
         if len == usize::MAX {
             // F-SHELL-1-1: the over-cap line refused inside

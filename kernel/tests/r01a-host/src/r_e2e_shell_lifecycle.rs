@@ -58,6 +58,7 @@ mod tests {
     const VFS_RS: &str = "vfs_server/src/main.rs";
     const TMPFS_RS: &str = "tmpfs/src/main.rs";
     const SCRIPT: &str = "tools/run-e2e-shell-lifecycle.sh";
+    const SHELL_RS: &str = "shell/src/main.rs";
     const GAUNTLET_RS: &str = "bootcheck/src/gauntlet.rs";
     const CAP_SPACE_RS: &str = "kernel/src/cap/space.rs";
     const CONSOLE_RS: &str = "console/src/main.rs";
@@ -202,6 +203,47 @@ mod tests {
                 "None=>matchuart_drain_rx(){",
                 "0=>cc::console_reply(cc::CONSOLE_OP_NONE,0)",
             ],
+        );
+    }
+
+    #[test]
+    fn ctrl_l_redraws_caller_prompt() {
+        // Lane 1 (shell-ux): `con_read_line` is shared by five
+        // readers with DIFFERENT prompts (top REPL `veridian> `,
+        // `edit` sub-REPL `ed> ` + prompt-less input mode, `read
+        // [-p ...]`, tool-confirm `confirm? [y/n] `). Its `^L` arm
+        // used to hard-code `PROMPT`, redrawing `veridian> ` over
+        // every sub-REPL. The redraw now writes the caller-armed
+        // `LINE_PROMPT_PTR/LEN`; every call site arms its own
+        // prompt first. The `con_read_line` signature is untouched
+        // (frozen pins assert it verbatim).
+        let shell = read_anchor(SHELL_RS);
+        let f = flat(&shell);
+        assert!(f.contains("fncon_read_line(con:u64,buf:&mut[u8])->usize"));
+        assert!(f.contains("staticmutLINE_PROMPT_PTR"));
+        assert!(f.contains("fnarm_line_prompt(p:&[u8])"));
+        for arm in [
+            "arm_line_prompt(PROMPT)",
+            "arm_line_prompt(EDIT_PROMPT)",
+            "arm_line_prompt(b\"\")",
+            "arm_line_prompt(b\"confirm?[y/n]\")",
+            "arm_line_prompt(matchprompt{Some(p)=>p.as_bytes(),None=>b\"\",})",
+        ] {
+            assert!(f.contains(arm), "shell missing caller arm `{arm}`");
+        }
+        let start = shell.find("0x0c =>").expect("^L arm gone");
+        let end = shell[start..]
+            .find("0x1b =>")
+            .map(|i| start + i)
+            .expect("^L arm terminator gone");
+        let redraw = &shell[start..end];
+        assert!(
+            redraw.contains("LINE_PROMPT_PTR"),
+            "^L arm no longer redraws the caller prompt"
+        );
+        assert!(
+            !redraw.contains("con_write(con, PROMPT)"),
+            "^L arm still hard-codes PROMPT"
         );
     }
 
