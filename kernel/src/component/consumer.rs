@@ -846,6 +846,28 @@ mod spawn {
             );
             return Err(ManifestError::InternalInvariant);
         }
+        // leo7-M1 (port, F-22-13 class): the PMM hands out recycled
+        // frames verbatim — `allocate` does not scrub. These pages are
+        // mapped USER|WRITABLE into the component, so stale contents
+        // (another domain's data, kernel residue) would reach ring 3.
+        // Zero each frame through the direct map BEFORE it is mapped —
+        // the same discipline as the loader's provisioned stacks
+        // (loader/mod.rs) and SYS_VSPACE_MAP_ANON. Runs with no lock
+        // held (PMM was dropped above; the frames are still private).
+        // The store lives in `mm::pmm` -- this module forbids unsafe.
+        for frame in &stack_frames {
+            if crate::mm::pmm::zero_owned_frame_4k(*frame).is_err() {
+                // None of the frames is mapped yet: the whole array
+                // returns to the PMM directly.
+                unwind_spawn(
+                    vspace,
+                    vspace_generation,
+                    Some(root_cap.object_handle()),
+                    &stack_frames,
+                );
+                return Err(ManifestError::InternalInvariant);
+            }
+        }
         let mut frames_mapped = 0usize;
         let mut map_failed = false;
         {

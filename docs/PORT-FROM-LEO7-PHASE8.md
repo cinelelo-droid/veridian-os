@@ -69,3 +69,19 @@ SEC1, double-free, badge (D3) e F-4 — prioridades de segurança à partida —
 
 Cada port deve seguir o critério do `AGENTS.md` §8 (ramo de destino, teste de
 regressão, gates executados com perfil/backend, revisão de concorrência).
+
+## Port executado (08/12/2026) — itens 1 a 3
+
+Pedido do utilizador: portar os itens 1–3 da lista de prioridade para
+`integration-next`. Commit no ramo `claude/port-leo7-phase8-audit`
+(base `integration-next` @ `19fbe644e`).
+
+| # | Finding | Alteração |
+|---|---|---|
+| 1 | M1-zeroing — stack de componentes | `kernel/src/mm/pmm.rs`: novo helper seguro `zero_owned_frame_4k(phys)` (alinhamento + `checked_add` do direct map; gated a `target_os="none"` + `component-manifest`, o seu único chamador). `kernel/src/component/consumer.rs`: cada frame da stack é zerado depois de alocado e **antes** de `map_page`; se falhar, todo o array volta ao PMM por `unwind_spawn` (nenhum frame está mapeado nesse ponto). O módulo mantém `#![forbid(unsafe_code)]`. |
+| 2 | Sched f) — `current_cpu_index` com topologia lógica | `kernel/src/arch/x86_64/smp.rs`: `r02bi1_topology()` e `r02bi1_publish_topology()` passam a adquirir `R02BI1_FROZEN_TOPOLOGY` dentro de `without_interrupts` (IF reposto no fim, correto também a partir de ISR). Fica com a mesma regra que F-IRQ-2 já aplicava a `send_ipi_to_logical` (onde o encadeamento é inofensivo). |
+| 3 | AUD-047 Intel | `kernel/src/iommu/intel_vtd.rs`: `flush_domain` e `flush_global` tentam **todas** as unidades VT-d; o primeiro erro é guardado e devolvido no fim do ciclo (como `amd_vi::flush_domain`). |
+
+### Gates executados
+
+Ver a secção "Resultados dos gates" abaixo (comandos, perfil e limites).

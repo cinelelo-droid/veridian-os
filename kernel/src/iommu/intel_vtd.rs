@@ -1727,21 +1727,34 @@ pub fn flush_domain(
     domain: super::DmaDomainId,
     range: Option<(Iova, u64)>,
 ) -> Result<(), IommuError> {
+    // leo7-AUD-047 (port): every Intel unit must be attempted -- a
+    // failure on unit N must not leave units N+1.. with stale IOTLB /
+    // context-cache entries for `domain`. The first error is kept and
+    // returned once the sweep completes (mirrors amd_vi::flush_domain).
+    let mut first_err: Option<IommuError> = None;
     for unit in manager.units.iter() {
         if unit.backend != IommuBackendKind::IntelVtd {
             continue;
         }
-        let regs = VtdRegs::map(unit.register_base)?;
-        let caps = unit.intel_caps.ok_or(IommuError::ProgramGuardFailed)?;
-        let plan = match range {
-            Some((iova, len)) => {
-                InvalidatePlan::for_iova_range(Some(domain.0), iova.0, len, &caps)
-            }
-            None => InvalidatePlan::for_domain(Some(domain.0), &caps),
-        };
-        run_invalidate_plan(&regs, &caps, unit.tables.intel_invq, plan)?;
+        let result = (|| -> Result<(), IommuError> {
+            let regs = VtdRegs::map(unit.register_base)?;
+            let caps = unit.intel_caps.ok_or(IommuError::ProgramGuardFailed)?;
+            let plan = match range {
+                Some((iova, len)) => {
+                    InvalidatePlan::for_iova_range(Some(domain.0), iova.0, len, &caps)
+                }
+                None => InvalidatePlan::for_domain(Some(domain.0), &caps),
+            };
+            run_invalidate_plan(&regs, &caps, unit.tables.intel_invq, plan)
+        })();
+        if let Err(err) = result {
+            first_err.get_or_insert(err);
+        }
     }
-    Ok(())
+    match first_err {
+        Some(err) => Err(err),
+        None => Ok(()),
+    }
 }
 
 /// The §5.5 global fallback for callers that carry no domain identity
@@ -1749,20 +1762,30 @@ pub fn flush_domain(
 /// `DmaDomainId` in scope must call `flush_domain` instead.
 #[cfg(feature = "iommu-program")]
 pub fn flush_global(manager: &IommuManager) -> Result<(), IommuError> {
+    // leo7-AUD-047 (port): same every-unit sweep as `flush_domain`.
+    let mut first_err: Option<IommuError> = None;
     for unit in manager.units.iter() {
         if unit.backend != IommuBackendKind::IntelVtd {
             continue;
         }
-        let regs = VtdRegs::map(unit.register_base)?;
-        let caps = unit.intel_caps.ok_or(IommuError::ProgramGuardFailed)?;
-        run_invalidate_plan(
-            &regs,
-            &caps,
-            unit.tables.intel_invq,
-            InvalidatePlan::for_domain(None, &caps),
-        )?;
+        let result = (|| -> Result<(), IommuError> {
+            let regs = VtdRegs::map(unit.register_base)?;
+            let caps = unit.intel_caps.ok_or(IommuError::ProgramGuardFailed)?;
+            run_invalidate_plan(
+                &regs,
+                &caps,
+                unit.tables.intel_invq,
+                InvalidatePlan::for_domain(None, &caps),
+            )
+        })();
+        if let Err(err) = result {
+            first_err.get_or_insert(err);
+        }
     }
-    Ok(())
+    match first_err {
+        Some(err) => Err(err),
+        None => Ok(()),
+    }
 }
 
 #[cfg(feature = "iommu-program")]

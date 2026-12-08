@@ -395,24 +395,39 @@ static R02BI1_FROZEN_TOPOLOGY: spin::Mutex<Option<FrozenCpuTopology>> = spin::Mu
 
 #[cfg(feature = "r02b-i1-logical-topology")]
 pub fn r02bi1_publish_topology(topology: FrozenCpuTopology) -> Result<(), ModelError> {
-    let mut published = R02BI1_FROZEN_TOPOLOGY.lock();
-    match *published {
-        None => {
-            *published = Some(topology);
-            Ok(())
+    // leo7-sched-f (port): IRQ-atomic like every other acquisition of
+    // this lock -- see `r02bi1_topology`.
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        let mut published = R02BI1_FROZEN_TOPOLOGY.lock();
+        match *published {
+            None => {
+                *published = Some(topology);
+                Ok(())
+            }
+            Some(existing) if existing == topology => Ok(()),
+            Some(_) => Err(ModelError::InvalidFrozenTopology),
         }
-        Some(existing) if existing == topology => Ok(()),
-        Some(_) => Err(ModelError::InvalidFrozenTopology),
-    }
+    })
 }
 
 #[cfg(feature = "r02b-i1-logical-topology")]
+///
+/// leo7-sched-f (port): `current_cpu_index()` resolves through this read
+/// under `r02b-i1-logical-topology`, and it is reached both from thread
+/// context with IF=1 (syscall dispatch, TLB sync) and from ISRs (timer,
+/// #PF usercopy redirect). `R02BI1_FROZEN_TOPOLOGY` is a `spin::Mutex`:
+/// an interrupt landing while this CPU held it would spin forever on
+/// the same CPU. The copy-out runs with interrupts masked (state
+/// restored afterwards, so it is also correct from an ISR). F-IRQ-2
+/// already applied the same rule to `send_ipi_to_logical`.
 pub fn r02bi1_topology() -> Result<FrozenCpuTopology, ModelError> {
-    R02BI1_FROZEN_TOPOLOGY
-        .lock()
-        .as_ref()
-        .copied()
-        .ok_or(ModelError::EmptyTopology)
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        R02BI1_FROZEN_TOPOLOGY
+            .lock()
+            .as_ref()
+            .copied()
+            .ok_or(ModelError::EmptyTopology)
+    })
 }
 
 #[cfg(feature = "r02b-i1-logical-topology")]
