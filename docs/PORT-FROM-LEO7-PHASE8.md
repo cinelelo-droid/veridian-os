@@ -78,10 +78,30 @@ Pedido do utilizador: portar os itens 1–3 da lista de prioridade para
 
 | # | Finding | Alteração |
 |---|---|---|
-| 1 | M1-zeroing — stack de componentes | `kernel/src/mm/pmm.rs`: novo helper seguro `zero_owned_frame_4k(phys)` (alinhamento + `checked_add` do direct map; gated a `target_os="none"` + `component-manifest`, o seu único chamador). `kernel/src/component/consumer.rs`: cada frame da stack é zerado depois de alocado e **antes** de `map_page`; se falhar, todo o array volta ao PMM por `unwind_spawn` (nenhum frame está mapeado nesse ponto). O módulo mantém `#![forbid(unsafe_code)]`. |
+| 1 | M1-zeroing — stack de componentes | `kernel/src/mm/usercopy.rs`: novo helper seguro `zero_owned_frame_4k(phys)` (alinhamento + `checked_add` do direct map; gated a `target_os="none"` + `component-manifest`, o seu único chamador). Fica fora de `mm::pmm` porque o pin F-UR-1 mantém o PMM sem sítios de scrub. `kernel/src/component/consumer.rs`: cada frame da stack é zerado depois de alocado e **antes** de `map_page`; se falhar, todo o array volta ao PMM por `unwind_spawn` (nenhum frame está mapeado nesse ponto). O módulo mantém `#![forbid(unsafe_code)]`. |
 | 2 | Sched f) — `current_cpu_index` com topologia lógica | `kernel/src/arch/x86_64/smp.rs`: `r02bi1_topology()` e `r02bi1_publish_topology()` passam a adquirir `R02BI1_FROZEN_TOPOLOGY` dentro de `without_interrupts` (IF reposto no fim, correto também a partir de ISR). Fica com a mesma regra que F-IRQ-2 já aplicava a `send_ipi_to_logical` (onde o encadeamento é inofensivo). |
 | 3 | AUD-047 Intel | `kernel/src/iommu/intel_vtd.rs`: `flush_domain` e `flush_global` tentam **todas** as unidades VT-d; o primeiro erro é guardado e devolvido no fim do ciclo (como `amd_vi::flush_domain`). |
 
 ### Gates executados
 
 Ver a secção "Resultados dos gates" abaixo (comandos, perfil e limites).
+Commits: `7a80412e9` (ports), um commit seguinte que move o helper para `mm::usercopy` e um commit de realinhamento dos pins r01a.
+
+## Resultados dos gates (08/12/2026)
+
+Ambiente: contentor Linux, toolchain `nightly-2026-09-02`, QEMU 8.2 TCG
+(q35, `-smp 1`, OVMF). Base de comparação: `19fbe644e`.
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| Builds do kernel | `cargo build -p veridian-kernel --target x86_64-unknown-none` com as features: por omissão, `component-manifest`, `iommu-program`, `r02b-i1-logical-topology`, `pci-program,component-manifest` | Sem erros nem avisos novos. |
+| Suíte host r01a (base) | `R01A_HOST_REPO_ROOT=<base> RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib` | 14645 passados, **1474 falhados** (preexistentes). |
+| Suíte host r01a (port) | idem, no HEAD do ramo, com a árvore limpa | 14643 passados, 1476 falhados. **Nenhuma falha nova de conteúdo**; nenhuma das preexistentes foi corrigida. As 2 a mais são `r_rev_w21_{cf9_reset,console_open}::zero_unowned_production_bytes`, pins de âmbito de lane que verificam `git diff <último merge>..HEAD` e falham com qualquer commit de produção feito em cima de um merge; voltam a passar depois de o ramo ser integrado via merge. |
+| Pins realinhados | `r_audit_iommu2` (spine 9558 → 9581), `r_rev_w16_unsafe_docs` (blocos `unsafe` 745 → 746, total 876 → 877 / 846 → 847, marcadores 807 → 808, cobertura de lane 68 → 69) | Verdes após o realinhamento; cada célula mantém a nota `Re-aim` anterior. |
+| Boot smoke TCG | `tools/check-boot-smoke.sh` (features `r02b-i1-logical-topology,pci-program,iommu-program-confirm`) | **PASS** (modo claimed): prompt, `ls`, `ps`, `run bye 7`, `run nosuchprobe`, sem linhas proibidas. Exercita os itens 2 e 3. |
+| Boot smoke + `component-manifest` | idem, `--features …,component-manifest` | BOOT-FAIL por timeout: `[CM] rejected reason=cm-manifest-missing`. O perfil do smoke não coloca um manifesto de componentes no ESP, e o caminho é fail-closed antes de qualquer spawn. **O item 1 não foi exercitado em runtime**; não se correu este perfil na base para comparação. |
+
+Limitações: a suíte host não inclui os ficheiros alterados (serve de
+não-regressão); não há teste de regressão dedicado a nenhum dos três ports;
+não houve execução em SMP (>1 CPU), KVM nem hardware real com várias unidades
+VT-d.
