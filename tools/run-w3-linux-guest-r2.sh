@@ -41,6 +41,10 @@
 # kernel/payloads/linux pair (Alpine 6.6.14) — a real /init boot, but
 # NOT the Buildroot persona: the /init probe gates (pfprobe,
 # conprobe, rngprobe, tickprobe) will not run under the Alpine /init.
+# Every run records payload_source and the sha256 of the booted
+# bzImage/initramfs pair in the .cmd.txt sidecar; a fallback-staged
+# pair carries target/linux-guest/.fallback-stamp so a later run that
+# reuses it warns loudly instead of passing as the Buildroot persona.
 #
 # Does not modify permanent target/esp beyond optional CARGO_TARGET_DIR.
 # Exit: qemu status on success path; 1 on failures; 2 usage; 3 env
@@ -64,6 +68,16 @@ log_path=""
 esp_dir=""
 run_root="${RUN_ROOT:-}"
 skip_build=0
+
+# Linux-guest payload provenance, recorded in every .cmd.txt sidecar:
+# payload_source is buildroot (the canonical tools/linux-guest/build.sh
+# pair in target/linux-guest), committed-fallback-alpine (the
+# kernel/payloads/linux pair staged under LINUX_GUEST_COMMITTED_FALLBACK=1),
+# or none (non-carrier modes and unresolved payloads). The hashes are
+# the sha256 of the bzImage/initramfs pair actually booted.
+payload_source="none"
+payload_bzimage_sha256=""
+payload_initramfs_sha256=""
 
 usage() {
     cat <<'USAGE'
@@ -276,6 +290,38 @@ build_disk() {
     find "$esp_dir" -type f -printf '        %P (%s bytes)\n' | sort
 }
 
+# Classify the payload pair already present in target/linux-guest and
+# refresh the provenance globals. A .fallback-stamp written at fallback
+# staging time marks the pair as the committed Alpine fallback, not the
+# Buildroot persona; a stamp whose hashes no longer match means the pair
+# was rebuilt (e.g. via tools/linux-guest/build.sh) over the stamp.
+classify_linux_guest_payload() {
+    local guest_dir="$1"
+    local stamp="$guest_dir/.fallback-stamp"
+    payload_bzimage_sha256="$(sha256sum "$guest_dir/bzImage" | awk '{print $1}')"
+    payload_initramfs_sha256="$(sha256sum "$guest_dir/initramfs.cpio" | awk '{print $1}')"
+    if [[ -f "$stamp" ]]; then
+        local stamped_bzimage stamped_initramfs
+        stamped_bzimage="$(sed -n 's/^bzImage_sha256=//p' "$stamp" | head -n 1)"
+        stamped_initramfs="$(sed -n 's/^initramfs_sha256=//p' "$stamp" | head -n 1)"
+        if [[ -n "$stamped_bzimage" && "$stamped_bzimage" == "$payload_bzimage_sha256" && "$stamped_initramfs" == "$payload_initramfs_sha256" ]]; then
+            payload_source="committed-fallback-alpine"
+            log "[LINUX][WARN] reusing previously staged committed-fallback Alpine payload in $guest_dir (payload_source=committed-fallback-alpine) — NOT the Buildroot 7.1.13 image; the /init probe gates (pfprobe/conprobe/rngprobe/tickprobe) will not run under the Alpine /init; remove $guest_dir and run tools/linux-guest/build.sh for the canonical Buildroot persona"
+            printf '[LINUX][WARN] reusing previously staged committed-fallback Alpine payload in %s (payload_source=committed-fallback-alpine) — NOT the Buildroot 7.1.13 image\n' "$guest_dir" >&2
+        elif [[ -n "$stamped_bzimage" || -n "$stamped_initramfs" ]]; then
+            payload_source="buildroot"
+            log "[LINUX][WARN] stale fallback stamp $stamp: payload hashes differ from the stamped committed-fallback pair; classifying as payload_source=buildroot (remove the stamp to silence this warning)"
+            printf '[LINUX][WARN] stale fallback stamp %s: payload hashes differ from the stamped committed-fallback pair; classifying as payload_source=buildroot\n' "$stamp" >&2
+        else
+            payload_source="committed-fallback-alpine"
+            log "[LINUX][WARN] reusing payload in $guest_dir marked by fallback stamp $stamp without recorded hashes (payload_source=committed-fallback-alpine) — NOT the Buildroot 7.1.13 image; remove $guest_dir and run tools/linux-guest/build.sh for the canonical Buildroot persona"
+            printf '[LINUX][WARN] reusing payload in %s marked by fallback stamp %s without recorded hashes (payload_source=committed-fallback-alpine) — NOT the Buildroot 7.1.13 image\n' "$guest_dir" "$stamp" >&2
+        fi
+    else
+        payload_source="buildroot"
+    fi
+}
+
 # linux-guest-carrier (KI-2): the r30-k staging shape — the vmm_smoke
 # persona ELF plus the authored linux-guest payload pair
 # (target/linux-guest/{bzImage,initramfs.cpio}) riding as tar members.
@@ -299,11 +345,23 @@ build_guest_carrier_disk() {
             mkdir -p "$guest_dir"
             cp "$committed_dir/bzImage" "$guest_dir/bzImage"
             cp "$committed_dir/initramfs.cpio" "$guest_dir/initramfs.cpio"
+            payload_source="committed-fallback-alpine"
+            payload_bzimage_sha256="$(sha256sum "$guest_dir/bzImage" | awk '{print $1}')"
+            payload_initramfs_sha256="$(sha256sum "$guest_dir/initramfs.cpio" | awk '{print $1}')"
+            {
+                echo "payload_source=$payload_source"
+                echo "source_dir=$committed_dir"
+                echo "bzImage_sha256=$payload_bzimage_sha256"
+                echo "initramfs_sha256=$payload_initramfs_sha256"
+                echo "staged_at=$(date -Iseconds)"
+            } > "$guest_dir/.fallback-stamp"
             log "[LINUX] LINUX_GUEST_COMMITTED_FALLBACK=1: staged committed Alpine payload (kernel/payloads/linux) into $guest_dir — NOT the Buildroot 7.1.13 image; the /init probe gates (pfprobe/conprobe/rngprobe/tickprobe) will not run under the Alpine /init"
             sha256sum "$guest_dir/bzImage" "$guest_dir/initramfs.cpio"
         else
             die "linux-guest payload missing under $guest_dir — run tools/linux-guest/build.sh first (or set LINUX_GUEST_COMMITTED_FALLBACK=1 to stage the committed kernel/payloads/linux pair)"
         fi
+    else
+        classify_linux_guest_payload "$guest_dir"
     fi
 
     log "=================================================="
@@ -471,6 +529,9 @@ if [[ "$skip_build" -eq 0 ]]; then
     fi
 else
     [[ -f "$esp_dir/EFI/veridian/kernel.bin" ]] || die "skip-build but missing $esp_dir/EFI/veridian/kernel.bin"
+    if [[ "$mode" == "linux-guest-carrier" && -r "$project_root/target/linux-guest/bzImage" && -r "$project_root/target/linux-guest/initramfs.cpio" ]]; then
+        classify_linux_guest_payload "$project_root/target/linux-guest"
+    fi
 fi
 
 ovmf_args=()
@@ -523,6 +584,9 @@ for ((i = 1; i <= repeat_n; i++)); do
         echo "iteration=$i of $repeat_n"
         echo "backend=$carrier_backend"
         echo "carrier_cpu=$carrier_cpu"
+        echo "payload_source=$payload_source"
+        echo "bzImage_sha256=$payload_bzimage_sha256"
+        echo "initramfs_sha256=$payload_initramfs_sha256"
         echo "host=$(uname -a)"
         echo "cpu_model=$cpu_model"
         echo "load_avg=$(uptime 2>/dev/null)"
