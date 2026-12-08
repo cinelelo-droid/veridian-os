@@ -46,6 +46,16 @@ mod boot;
 #[allow(dead_code)]
 mod vb1;
 
+// Lane 5 (linux-bridge) -- the K-phase adapter binding the VB1
+// accepter session to the virtio-vsock endpoint surface
+// (`vb1_vsock::VbVsockEndpoint`): the guest `vbridge` stream at
+// CID 3 -> host port 1024 lands on a live `Session`. Dormant-
+// compiled like `vb1/` until the Linux leg instantiates the vsock
+// device (Lane 4/boot coordination); host pins `r_lane5_vbvsock`
+// mount the file and drive it through the real device model.
+#[allow(dead_code)]
+mod vb1_vsock;
+
 // Phase 31.1 -- the virtio-pci transport + split-virtqueue engine
 // (P31-R2..R5). Same discipline as `boot`: pure `no_std` guest-RAM
 // data code, host-pinned by `r31_1`, dormant-compiled here.

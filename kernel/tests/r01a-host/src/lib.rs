@@ -8773,6 +8773,16 @@ pub mod r_l5_exit_duty;
 // P31-R8 malformed-input battery for the vsock surface.
 pub mod r31_4;
 
+// ─── Lane 5 (linux-bridge): the VB1-over-vsock K-phase adapter —
+// `vmm_smoke/src/vb1_vsock.rs` (`VbVsockEndpoint`) mounted verbatim
+// and driven through the real `vmm_virtio::vsock` device model with
+// the connector double as the guest. Pins: endpoint verdicts
+// (contract port/CID, one live session), the full HELLO→EXPORT→
+// ATTACH→FUNC_REQ→BYE conversation over stream packets, epoch
+// threading across reconnects, the typed-ERR framing-fatal close,
+// and peer-reset FAULT surfacing.
+pub mod r_lane5_vbvsock;
+
 // ─── Phase 31.7 (p31/7-blkfix): the F-30-05-1 provider corrective —
 // every published used entry consumed on success AND error exits, the
 // shared chain restored, D3_OP_CLOSE teardown + pull lapse on the door,
@@ -12256,6 +12266,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (kvcache-r3-corr): corrective pin file admitted at END.
         "r_kvcache_r3_corr",
         "r_kvcache_rev1",
+        "r_lane5_vbvsock", /* Re-aim (lane-5-linux-bridge): this lane's pin mod admitted sorted */
         "r_least_privilege", /* Re-aim (least-privilege): this lane's pin mod admitted sorted */
         // Re-aim (least-privilege-r1): corrective pin file admitted sorted.
         "r_least_privilege_r1",
