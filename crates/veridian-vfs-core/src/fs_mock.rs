@@ -584,8 +584,11 @@ impl InMemoryMockFs {
 
     /// Return the `index`-th child entry of directory `id`.
     ///
-    /// Returns `Ok(None)` at EOF (no more children).  Returns
-    /// `NotDirectory` if `id` is not a directory.
+    /// `index` counts live entries in slot order: `None` holes left
+    /// by `unlink`/`remove_node`/`rename` are skipped, so a sequential
+    /// scan (e.g. `MockFsDriver::readdir`) never wedges on a deleted
+    /// slot.  Returns `Ok(None)` at EOF (no more live children).
+    /// Returns `NotDirectory` if `id` is not a directory.
     pub fn read_dir_entry(
         &self,
         id: MockNodeId,
@@ -598,7 +601,13 @@ impl InMemoryMockFs {
         if (index as usize) >= node.children_len as usize {
             return Ok(None);
         }
-        let child_id = node.children[index as usize].ok_or(VfsError::NotFound)?;
+        let child_id = node
+            .children
+            .iter()
+            .flatten()
+            .copied()
+            .nth(index as usize)
+            .ok_or(VfsError::NotFound)?;
         let child = self.get_node(child_id)?;
         let mut name = [0u8; crate::ipc::VFS_DIRENT_NAME_MAX];
         let copy_len = (child.name_len as usize).min(crate::ipc::VFS_DIRENT_NAME_MAX);
@@ -1551,6 +1560,34 @@ mod tests {
         let e0 = fs.read_dir_entry(sub, 0).unwrap().unwrap();
         assert_eq!(&e0.name[..1], b"x");
         assert!(fs.read_dir_entry(sub, 1).unwrap().is_none());
+    }
+
+    #[test]
+    fn test_read_dir_entry_skips_unlink_hole() {
+        // Lane 2 regression: unlink leaves a `None` hole in the
+        // parent's child table. `index` counts live entries, so the
+        // entry after the hole must surface at the holed index —
+        // not `Err(NotFound)` (which `MockFsDriver::readdir`
+        // propagates without advancing, wedging the listing).
+        let mut fs = InMemoryMockFs::new();
+        for name in ["/a", "/b", "/c"] {
+            fs.create_file(
+                &np(name),
+                FileMode::new_regular(0o644),
+                b"",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        }
+        fs.unlink(&np("/a")).unwrap();
+        let root = fs.lookup(&np("/")).unwrap();
+
+        let e0 = fs.read_dir_entry(root, 0).unwrap().unwrap();
+        assert_eq!(&e0.name[..e0.name_len as usize], b"b");
+        let e1 = fs.read_dir_entry(root, 1).unwrap().unwrap();
+        assert_eq!(&e1.name[..e1.name_len as usize], b"c");
+        assert!(fs.read_dir_entry(root, 2).unwrap().is_none());
     }
 
     // =====================================================================
