@@ -421,7 +421,7 @@ mod tests {
         let (files, blk, ufn, efn, eblk, imp, attr) = census();
         assert_eq!(files, 252usize, "rs file census drifted"); /* Re-aim (s06-r01a-unsafedocs): 248 -> 252 */
         // Re-aim (audit-merge-16): merges landed +10 unsafe blocks (588).
-        assert_eq!(blk, 745usize, "unsafe {{}} census drifted"); /* Re-aim (s06-r01a-unsafedocs): 588 -> 745 */
+        assert_eq!(blk, 746usize, "unsafe {{}} census drifted"); /* Re-aim (s06-r01a-unsafedocs): 588 -> 745 */ /* Re-aim (leo7-port M1): 745 -> 746, mm::usercopy::zero_owned_frame_4k */
         // Re-aim (audit-merge-16): merges landed +1 unsafe fn (72).
         assert_eq!(ufn, 100usize, "unsafe fn census drifted"); /* Re-aim (s06-r01a-unsafedocs): 72 -> 100 */
         assert_eq!(efn, 8usize, "unsafe extern fn census drifted");
@@ -431,7 +431,7 @@ mod tests {
         // Re-aim (audit-merge-16): census total is now 691.
         assert_eq!(
             blk + ufn + efn + eblk + imp + attr,
-            876usize, /* Re-aim (s06-r01a-unsafedocs): 691 -> 876 live recount */
+            877usize, /* Re-aim (s06-r01a-unsafedocs): 691 -> 876 live recount */ /* Re-aim (leo7-port M1): 876 -> 877 */
             "total census drifted"
         );
     }
@@ -454,7 +454,7 @@ mod tests {
             markers += text.lines().filter(|l| is_marker(l.trim_start())).count();
         }
         // Re-aim (audit-merge-16): merges removed one marker line (585).
-        assert_eq!(markers, 807usize, "marker census drifted"); /* Re-aim (s06-r01a-unsafedocs): 585 -> 807 live */
+        assert_eq!(markers, 808usize, "marker census drifted"); /* Re-aim (s06-r01a-unsafedocs): 585 -> 807 live */ /* Re-aim (leo7-port M1): 807 -> 808 */
         let exempt = [
             (
                 "kernel/src/arch/x86_64/smp.rs",
@@ -572,7 +572,7 @@ mod tests {
         // merges -- 68 lane / 736 pre / 15 header (819 marker-covered sites).
         // The path is joined with '/' (git-diff form), so a Windows-host run
         // would mis-attribute every marker; run the suite in WSL.
-        assert_eq!(lane_cov, 68usize, "lane coverage drifted");
+        assert_eq!(lane_cov, 69usize, "lane coverage drifted"); /* Re-aim (leo7-port M1): 68 -> 69, the new SAFETY-marked block lands in usercopy.rs */
         assert_eq!(pre_cov, 736usize, "pre-existing coverage drifted");
         assert_eq!(hdr_cov, 15usize, "# Safety header coverage drifted");
     }
@@ -672,8 +672,8 @@ mod tests {
             }
         }
         // Re-aim (audit-merge-16): needles now (72, 588, 1) = 661.
-        assert_eq!((ufn, ub, ui), (100usize, 745usize, 1usize) /* Re-aim (s06-r01a-unsafedocs): (73,658,1) -> (100,745,1) live recount */);
-        assert_eq!(ufn + ub + ui, 846usize /* Re-aim (s06-r01a-unsafedocs): 732 -> 846 live sum */);
+        assert_eq!((ufn, ub, ui), (100usize, 746usize, 1usize) /* Re-aim (s06-r01a-unsafedocs): (73,658,1) -> (100,745,1) live recount */ /* Re-aim (leo7-port M1): (100,745,1) -> (100,746,1) */);
+        assert_eq!(ufn + ub + ui, 847usize /* Re-aim (s06-r01a-unsafedocs): 732 -> 846 live sum */ /* Re-aim (leo7-port M1): 846 -> 847 */);
         for (f, base_want, head_want) in [
             // Re-aim (audit-merge-16): vmxrun grew 28 -> 37 `unsafe {{`.
             ("kernel/src/arch/x86_64/vmxrun.rs", 24usize, 54usize), /* Re-aim (s06-r01a-unsafedocs): head 37 -> 54 */
