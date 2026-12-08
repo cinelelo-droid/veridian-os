@@ -255,4 +255,71 @@ mod tests {
             "foreign IoPort cap must be removed from B's ranges"
         );
     }
+
+    /// Lane 8 (wave1) behavioral regression for F-CL-1
+    /// (fix/w25-cap-lifecycle, eb38b88a8): a dead-edge zombie IoPort
+    /// cap must grant nothing from `ioport_ranges_for_root` even
+    /// while its slot stays occupied. The fix pin
+    /// (`r_fix_w25_cap_lifecycle::fix_cl1_ioport_zombie_gate`) asserts
+    /// the gate as source literals; this leg drives the real door:
+    /// revoke ONLY the source CDT edge (no cspace destroy, no sweep),
+    /// so B's delegated slot remains occupied by a zombie whose edge
+    /// is dead. Pre-heal, every recompute re-derived the grant from
+    /// that slot verbatim.
+    #[test]
+    fn zombie_ioport_cap_grants_nothing_after_edge_death() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root_a, root_b) = fresh_two_roots();
+
+        space
+            .test_insert_cap(
+                root_a,
+                10,
+                Capability::new(CapType::IoPort, CapRights::ALL, 0xFFFF_0000),
+            )
+            .expect("insert IoPort in A");
+        let source_cap = space.test_slot_cap(root_a, 10).unwrap();
+        let source_node = source_cap.cdt_node;
+        let _delegated = install_derived_cap(&mut space, source_cap, root_b, 5);
+
+        assert!(
+            space
+                .ioport_ranges_for_root(root_b)
+                .iter()
+                .any(|&r| r == Some((0, 0xFFFF))),
+            "live delegated IoPort must grant its range in B"
+        );
+
+        // Kill only the source edge in the CDT. No destroy_cspace and
+        // no revoke sweep runs, so B's slot stays occupied: a zombie.
+        CDT.lock().revoke(source_node);
+        assert!(
+            space.test_slot_cap(root_b, 5).is_some(),
+            "the zombie slot must remain occupied after edge death"
+        );
+        assert_eq!(
+            space.ioport_ranges_for_root(root_b),
+            [None; 4],
+            "F-CL-1: a dead-edge zombie IoPort cap must grant nothing"
+        );
+
+        // Negative control: a fresh live delegation into B still
+        // grants -- the refusal above is edge-scoped, not slot-scoped.
+        space
+            .test_insert_cap(
+                root_a,
+                11,
+                Capability::new(CapType::IoPort, CapRights::ALL, 0xFFFF_0000),
+            )
+            .expect("insert second IoPort in A");
+        let source2 = space.test_slot_cap(root_a, 11).unwrap();
+        let _delegated2 = install_derived_cap(&mut space, source2, root_b, 6);
+        assert!(
+            space
+                .ioport_ranges_for_root(root_b)
+                .iter()
+                .any(|&r| r == Some((0, 0xFFFF))),
+            "a live delegated IoPort must still grant after the zombie leg"
+        );
+    }
 }
