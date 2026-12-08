@@ -557,3 +557,32 @@ pub fn validate_optional_user_output(user_ptr: u64, len: usize) -> Result<(), Us
     }
     validate_user_window(user_ptr, len, true)
 }
+
+/// leo7-M1 (port, F-22-13 class): scrub one 4 KiB user-bound frame through the
+/// direct physical map. `pmm::BuddyAllocator::allocate` hands frames out
+/// verbatim, so any caller that maps a fresh frame into ring 3 must
+/// zero it first. Safe wrapper for modules that `forbid(unsafe_code)`
+/// (e.g. `component::consumer`). Lives here, not in `mm::pmm`: the
+/// PMM stays scrub-free by design (F-UR-1 pins its lone `write_bytes`).
+///
+/// Refuses a misaligned address or one whose direct-map translation
+/// would wrap. The caller must own `phys` (just allocated from the PMM
+/// and not yet published in any page table) -- that ownership is the
+/// contract that makes the store sound; the PMM is not consulted here.
+/// Gated to its only caller today (the component spawn path); widen
+/// the cfg when another ring-3 mapping path adopts it.
+#[cfg(all(target_os = "none", feature = "component-manifest"))]
+pub fn zero_owned_frame_4k(phys: PhysAddr) -> Result<(), &'static str> {
+    if phys.as_u64() & (PAGE_SIZE as u64 - 1) != 0 {
+        return Err("zero_owned_frame_4k: misaligned frame");
+    }
+    let virt = phys
+        .as_u64()
+        .checked_add(DIRECT_MAP_OFFSET)
+        .ok_or("zero_owned_frame_4k: direct-map overflow")?;
+    // SAFETY: `phys` is a page-aligned frame the caller owns (contract
+    // above); usable RAM is resident in the direct map and the checked
+    // add refused a wrapping translation.
+    unsafe { core::ptr::write_bytes(virt as *mut u8, 0, PAGE_SIZE as usize) };
+    Ok(())
+}

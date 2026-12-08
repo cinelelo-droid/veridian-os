@@ -854,9 +854,9 @@ mod spawn {
         // the same discipline as the loader's provisioned stacks
         // (loader/mod.rs) and SYS_VSPACE_MAP_ANON. Runs with no lock
         // held (PMM was dropped above; the frames are still private).
-        // The store lives in `mm::pmm` -- this module forbids unsafe.
+        // The store lives in `mm::usercopy` -- this module forbids unsafe.
         for frame in &stack_frames {
-            if crate::mm::pmm::zero_owned_frame_4k(*frame).is_err() {
+            if crate::mm::usercopy::zero_owned_frame_4k(*frame).is_err() {
                 // None of the frames is mapped yet: the whole array
                 // returns to the PMM directly.
                 unwind_spawn(
