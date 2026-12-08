@@ -318,6 +318,143 @@ mod tests {
         assert_eq!(&name[..5], b"hello");
     }
 
+    // ── Lane 3 (process lifecycle): executable spawn/exit/kill coverage ──
+    // The mark_exited/mark_killed legs previously carried only
+    // source-text pins; these drive the real mounted static table
+    // through spawn -> exit/kill -> band-reuse. Unique band anchors
+    // per test keep the shared static order-independent.
+    // The mounted table is a shared `static mut` with no internal
+    // synchronization: parallel test threads recording at once can
+    // overwrite each other's rows, so the static-driving tests
+    // serialize on this lock (finisher fix — the seed test's row
+    // was lost to exactly that race in its first run).
+    static LANE3_STATIC_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn lane3_record_truncation_keeps_valid_utf8_prefix() {
+        let mut t = ProcTable::new();
+        // 31 ASCII bytes + 'é' (2 bytes, straddles the 32-byte bound)
+        // + tail: byte-truncation at 32 would publish a lone lead
+        // byte and `name_str` would read "" for a valid input name.
+        let mut name = "a".repeat(31);
+        name.push('\u{00e9}');
+        name.push_str("tail");
+        let pid = t.record(&name, 0, true);
+        assert_ne!(pid, 0);
+        let row = t.row(0);
+        assert_eq!(row.name_str(), "a".repeat(31).as_str());
+        let used = row
+            .name
+            .iter()
+            .position(|&b| b == 0)
+            .unwrap_or(PROC_NAME_BYTES);
+        assert!(core::str::from_utf8(&row.name[..used]).is_ok());
+    }
+
+    #[test]
+    fn lane3_spawn_exit_reuse_kill_lifecycle() {
+        let _lane3_guard = LANE3_STATIC_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        use crate::syscall_abi::{
+            EXIT_CLASS_EXITED, EXIT_CLASS_FAULTED, EXIT_CLASS_KILLED,
+            EXIT_REASON_TCB_DELETE,
+        };
+        let band = 0x4C33_1000u64;
+        let pid1 = crate::proc_table::record("lane3exit", band, true);
+        assert_ne!(pid1, 0);
+        crate::proc_table::mark_exited(
+            band,
+            Some((EXIT_CLASS_EXITED << 32) | 7),
+        );
+        let idx1 = crate::proc_table::find_pid(pid1).unwrap();
+        let r1 = crate::proc_table::row(idx1);
+        assert_eq!(r1.state, sc::SPAWN_STATE_EXITED);
+        assert_eq!(r1.exit_status, 7);
+        assert_eq!(
+            crate::proc_table::row_word(idx1, 1),
+            (7u64 << 32) | sc::SPAWN_STATE_EXITED
+        );
+        // First-terminal-wins at the proc row: a second mark (even a
+        // FAULTED one) never overwrites the standing record.
+        crate::proc_table::mark_exited(
+            band,
+            Some((EXIT_CLASS_FAULTED << 32) | 9),
+        );
+        let r1 = crate::proc_table::row(idx1);
+        assert_eq!((r1.state, r1.exit_status), (sc::SPAWN_STATE_EXITED, 7));
+
+        // Band reuse: the next spawn on the same band takes a fresh
+        // pid; the kill mark lands on the new row only.
+        let pid2 = crate::proc_table::record("lane3reuse", band, true);
+        assert_ne!(pid2, 0);
+        assert_ne!(pid2, pid1);
+        crate::proc_table::mark_killed(
+            band,
+            Some((EXIT_CLASS_KILLED << 32) | 55),
+        );
+        let idx2 = crate::proc_table::find_pid(pid2).unwrap();
+        let r2 = crate::proc_table::row(idx2);
+        assert_eq!((r2.state, r2.exit_status), (sc::SPAWN_STATE_KILLED, 55));
+        let r1 = crate::proc_table::row(idx1);
+        assert_eq!((r1.state, r1.exit_status), (sc::SPAWN_STATE_EXITED, 7));
+
+        // FAULTED class publishes through mark_exited; a dropped
+        // kernel record falls back to EXIT_REASON_TCB_DELETE on kill.
+        let band_f = 0x4C33_3000u64;
+        let pid_f = crate::proc_table::record("lane3fault", band_f, true);
+        crate::proc_table::mark_exited(
+            band_f,
+            Some((EXIT_CLASS_FAULTED << 32) | 14),
+        );
+        let rf = crate::proc_table::row(crate::proc_table::find_pid(pid_f).unwrap());
+        assert_eq!((rf.state, rf.exit_status), (sc::SPAWN_STATE_FAULTED, 14));
+
+        let band_k = 0x4C33_4000u64;
+        let pid_k = crate::proc_table::record("lane3killfb", band_k, true);
+        crate::proc_table::mark_killed(band_k, None);
+        let rk = crate::proc_table::row(crate::proc_table::find_pid(pid_k).unwrap());
+        assert_eq!(
+            (rk.state, rk.exit_status),
+            (sc::SPAWN_STATE_KILLED, EXIT_REASON_TCB_DELETE)
+        );
+    }
+
+    #[test]
+    fn lane3_seed_row_never_takes_spawned_mark() {
+        let _lane3_guard = LANE3_STATIC_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        // F-PMINT-2 provenance: a seed (spawned=false) row anchored
+        // numerically on the same band must stay LIVE when the
+        // spawned row on that band is marked exited.
+        let band = 0x4C33_2000u64;
+        let seed = crate::proc_table::record("lane3seed", band, false);
+        let spawned = crate::proc_table::record("lane3spawn", band, true);
+        assert_ne!(seed, 0);
+        assert_ne!(spawned, 0);
+        crate::proc_table::mark_exited(band, None);
+        let rs = crate::proc_table::row(crate::proc_table::find_pid(seed).unwrap());
+        assert_eq!((rs.state, rs.exit_status), (sc::SPAWN_STATE_LIVE, 0));
+        let rp = crate::proc_table::row(crate::proc_table::find_pid(spawned).unwrap());
+        assert_eq!((rp.state, rp.exit_status), (sc::SPAWN_STATE_EXITED, 0));
+    }
+
+    #[test]
+    fn lane3_pool_tid_lifecycle() {
+        let mut pool = SpawnPool::new();
+        let i = pool.acquire().unwrap();
+        pool.record_tid(i, 4242);
+        assert!(pool.tid_is_spawned(4242));
+        assert_eq!(pool.band_tid(i), 4242);
+        pool.release(i);
+        assert!(!pool.tid_is_spawned(4242));
+        assert_eq!(pool.band_tid(i), 0);
+        // F-PMINT-6: a tid can never bind onto a free band.
+        pool.record_tid(i, 777);
+        assert_eq!(pool.band_tid(i), 0);
+        assert!(!pool.tid_is_spawned(777));
+        // Double release is inert — the live count never underflows.
+        pool.release(i);
+        assert_eq!(pool.live(), 0);
+    }
+
     #[test]
     fn u5_slotspan_shape() {
         // The band's stage span is a real SlotSpan the loader's

@@ -23,6 +23,7 @@ mod tests {
         read_anchor(SCRIPT)
     }
 
+    #[cfg(unix)]
     #[test]
     fn release_script_exists_and_is_executable() {
         assert_exec_bit(&anchor_path(SCRIPT), "tools/release.sh");

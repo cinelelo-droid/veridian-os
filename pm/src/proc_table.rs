@@ -142,7 +142,7 @@ impl ProcTable {
             return 0;
         }
         let mut field = [0u8; PROC_NAME_BYTES];
-        let n = stripped.len().min(PROC_NAME_BYTES);
+        let n = (0..=stripped.len().min(PROC_NAME_BYTES)).rev().find(|&k| stripped.is_char_boundary(k)).unwrap_or(0); // lane3: never split a char
         field[..n].copy_from_slice(&stripped.as_bytes()[..n]);
         if !name_field_pull_safe(&field) {
             return 0;
