@@ -68,6 +68,9 @@
 #        [--esp DIR] [--disk IMG] [--log PATH] [--memory MiB]
 #        [--display] [--keep] [-h|--help]
 #        [--echo-readback] (also available via check-echo-readback.sh)
+#        QEMU env var overrides the binary (default qemu-system-x86_64
+#        on PATH) — required on hosts where QEMU is installed by full
+#        path only, e.g. QEMU='C:\Program Files\qemu\qemu-system-x86_64.exe'.
 #
 # NOT wired into check-abi-freeze or CI — TCG runtime cost + QEMU
 # availability make that an orchestrator decision. Optional by design.
@@ -95,6 +98,9 @@ esp_dir=""
 blk_disk=""
 log_path=""
 run_root="${RUN_ROOT:-$project_root/target/runs}"
+# QEMU binary: PATH lookup by default; QEMU env overrides (full path
+# allowed) — mirrors run-userland-tcg.sh's qemu_bin.
+qemu_bin="${QEMU:-qemu-system-x86_64}"
 stamp="$(date +%Y%m%d-%H%M%S)"
 boot_dir="$run_root/boot-smoke-$stamp"
 
@@ -382,7 +388,7 @@ FORBIDDEN_PATTERNS=(
 for _numeric in timeout_s probe_window_s probe_retry_s memory_mib; do
     [[ "${!_numeric}" =~ ^[0-9]+$ ]] || die_harness "non-numeric ${_numeric}=${!_numeric}"
 done
-command -v qemu-system-x86_64 >/dev/null || die_harness "qemu-system-x86_64 not found"
+command -v "$qemu_bin" >/dev/null || die_harness "qemu binary not found: $qemu_bin (set QEMU=/path/to/qemu-system-x86_64)"
 command -v python3 >/dev/null            || die_harness "python3 not found"
 [[ "$echo_readback" -eq 0 || -f tools/verify-echo-readback.py ]] || die_harness "echo serial verifier missing"
 objcopy="$(command -v llvm-objcopy || command -v objcopy || true)"
@@ -508,7 +514,7 @@ exec 8<>"${serial_base}.in"
 # run-userland-tcg.sh so the gate exercises the same device model as
 # the lane's evidence runner on every QEMU build.
 iommu_props="intremap=on,caching-mode=on"
-if qemu-system-x86_64 -device intel-iommu,help 2>&1 | grep -q "dma-translation"; then
+if "$qemu_bin" -device intel-iommu,help 2>&1 | grep -q "dma-translation"; then
     iommu_props="dma-translation=on,$iommu_props"
 fi
 
@@ -551,7 +557,7 @@ qemu_args+=("${ovmf_args[@]}")
         echo "TREE: clean"
     fi
     echo "FLAGS: timeout=$timeout_s skip_build=$skip_build keep=$keep_artifacts memory=${memory_mib}M display=$show_display echo_readback=$echo_readback esp=$esp_dir disk=$blk_disk"
-    echo "COMMAND: qemu-system-x86_64 ${qemu_args[*]}"
+    echo "COMMAND: $qemu_bin ${qemu_args[*]}"
     echo "TIMEOUT: ${timeout_s}s"
     echo "FEATURES: kernel=$kernel_features init=$init_features assistant=$with_assistant"
     echo "serial_backend=-chardev pipe,id=com1,path=$serial_base (-serial chardev:com1)"
@@ -559,7 +565,7 @@ qemu_args+=("${ovmf_args[@]}")
 
 say "booting under TCG (log: $log_path)"
 : > "$log_path"
-qemu-system-x86_64 "${qemu_args[@]}" &
+"$qemu_bin" "${qemu_args[@]}" &
 qpid=$!
 echo "QEMU_PID: $qpid" >> "$cmd_side"
 cat "${serial_base}.out" >> "$log_path" &
