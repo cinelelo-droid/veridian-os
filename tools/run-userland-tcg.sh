@@ -70,7 +70,7 @@ skip_build=0
 stage_only=0
 display_none=1
 interactive=0
-qemu_bin="${QEMU:-qemu-system-x86_64}"
+qemu_bin="${QEMU_BIN:-${QEMU:-qemu-system-x86_64}}"
 e2e_vfs=0
 e2e_soak=0
 # e2e-lifecycle-soak: per-run cycle count, env-tunable. Set at top
@@ -194,7 +194,7 @@ fi
 export PATH="$PATH:$HOME/.cargo/bin"
 command -v cargo >/dev/null || die "cargo not found"
 command -v rustc >/dev/null || die "rustc not found"
-command -v "$qemu_bin" >/dev/null || die "qemu binary not found: $qemu_bin (set QEMU=/path/to/qemu-system-x86_64)"
+command -v "$qemu_bin" >/dev/null || die "qemu binary not found: $qemu_bin (set QEMU_BIN=/path/to/qemu-system-x86_64 or QEMU=/path/to/qemu-system-x86_64)"
 command -v timeout >/dev/null || die "timeout not found"
 command -v tar >/dev/null || die "tar not found"
 command -v mkfifo >/dev/null || die "mkfifo not found"

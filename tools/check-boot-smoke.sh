@@ -100,7 +100,7 @@ log_path=""
 run_root="${RUN_ROOT:-$project_root/target/runs}"
 # QEMU binary: PATH lookup by default; QEMU env overrides (full path
 # allowed) — mirrors run-userland-tcg.sh's qemu_bin.
-qemu_bin="${QEMU:-qemu-system-x86_64}"
+qemu_bin="${QEMU_BIN:-${QEMU:-qemu-system-x86_64}}"
 stamp="$(date +%Y%m%d-%H%M%S)"
 boot_dir="$run_root/boot-smoke-$stamp"
 
@@ -388,7 +388,7 @@ FORBIDDEN_PATTERNS=(
 for _numeric in timeout_s probe_window_s probe_retry_s memory_mib; do
     [[ "${!_numeric}" =~ ^[0-9]+$ ]] || die_harness "non-numeric ${_numeric}=${!_numeric}"
 done
-command -v "$qemu_bin" >/dev/null || die_harness "qemu binary not found: $qemu_bin (set QEMU=/path/to/qemu-system-x86_64)"
+command -v "$qemu_bin" >/dev/null || die_harness "qemu binary not found: $qemu_bin (set QEMU_BIN=/path/to/qemu-system-x86_64 or QEMU=/path/to/qemu-system-x86_64)"
 command -v python3 >/dev/null            || die_harness "python3 not found"
 [[ "$echo_readback" -eq 0 || -f tools/verify-echo-readback.py ]] || die_harness "echo serial verifier missing"
 objcopy="$(command -v llvm-objcopy || command -v objcopy || true)"
