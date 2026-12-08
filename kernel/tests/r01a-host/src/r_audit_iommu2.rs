@@ -158,9 +158,9 @@ fn lexical_spine_recount() {
     // read cold are the whole iommu subtree.
     let spine: usize = SCOPE.iter().map(|p| wc_loc(&scope_text(p))).sum();
     assert_eq!(SCOPE.len(), 14);
-    assert_eq!(spine, 9_558, "spine census drifted"); /* Re-aim (corr-w25-iommu2): 9_454 -> 9_558, the F-IOM2 heal delta lands inside the subtree */
+    assert_eq!(spine, 9_581, "spine census drifted"); /* Re-aim (corr-w25-iommu2): 9_454 -> 9_558, the F-IOM2 heal delta lands inside the subtree */ /* Re-aim (leo7-port AUD-047): 9_558 -> 9_581, intel_vtd every-unit flush sweep */
     let iommu = dir_loc(&repo_root().join("kernel/src/iommu"));
-    assert_eq!(iommu, 9_558, "iommu dir_loc census drifted"); /* Re-aim (corr-w25-iommu2): +104 heal lines */
+    assert_eq!(iommu, 9_581, "iommu dir_loc census drifted"); /* Re-aim (corr-w25-iommu2): +104 heal lines */ /* Re-aim (leo7-port AUD-047): +23 */
 }
 
 #[test]
