@@ -14,6 +14,10 @@
 # Run-mode delegation ends in exec of the runner, so runner exit codes
 # propagate verbatim (no translation or collapse); a missing configured
 # runner instead hits the pre-exec guard exit 2.
+# Section 24 pins the boot_backend.sh derivation grid directly: the
+# function block is extracted verbatim (same pattern as the phase4
+# section-7 fixture) and evaluated across kernel-release shapes,
+# accel probe outcomes, qemu presence, and decoy WSL env vars.
 # No real QEMU is invoked and no boot evidence is claimed.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -54,6 +58,7 @@ touch "$TMP/ovmf/OVMF_CODE_4M.fd" "$TMP/ovmf/OVMF_VARS_4M.fd"
 # /dev/kvm; cpuinfo carries the svm flag word.
 touch "$TMP/fake-kvm"
 printf 'flags\t\t: fpu vme svm hypervisor\n' >"$TMP/cpuinfo-svm"
+printf 'flags\t\t: fpu vme vmx hypervisor\n' >"$TMP/cpuinfo-vmx"
 printf 'flags\t\t: fpu vme hypervisor\n' >"$TMP/cpuinfo-nosvm"
 
 run_harness() {
@@ -365,6 +370,114 @@ if [[ $rc -eq 2 ]] && grep -qF 'runner not executable' <<<"$out" \
     ok "missing configured runner -> harness guard exit 2 (no exec)"
 else
     bad "missing runner guard (rc=$rc)"; echo "$out" >&2
+fi
+
+# 24. boot_backend.sh derivation grid: extract the function block
+#     verbatim (same extraction pattern as the phase4 section-7
+#     fixture) and evaluate detect_boot_backend per combo. Verified
+#     signature from the body: detect_boot_backend [qemu-bin] only;
+#     accel is derived from the kvm/cpuinfo probes, never passed in.
+#     Every emitted label stays in the sealed sidecar domain the
+#     consumers accept (ENV-KVM / ENV-TCG for ENV in WSL2|LINUX, or
+#     bare UNKNOWN): phase2_boot_run.sh maps *-KVM to accel kvm and
+#     *-TCG to accel tcg, anything else collapses to UNKNOWN.
+BACKEND_SNIPPET="$TMP/boot_backend_snippet.sh"
+sed -n '/^_boot_backend_qemu_present()/,/^}$/p; /^_boot_backend_accel()/,/^}$/p; /^detect_boot_accel()/,/^}$/p; /^detect_boot_backend()/,/^}$/p' \
+    "$ROOT/tools/boot_backend.sh" >"$BACKEND_SNIPPET"
+if grep -qF '*WSL2*|*microsoft-standard*' "$BACKEND_SNIPPET" \
+    && grep -qF 'BOOT_BACKEND_KERNEL_RELEASE-$(uname -r' "$BACKEND_SNIPPET" \
+    && grep -qF 'svm|vmx' "$BACKEND_SNIPPET" \
+    && grep -qF 'UNKNOWN' "$BACKEND_SNIPPET" \
+    && grep -qF 'detect_boot_backend()' "$BACKEND_SNIPPET"; then
+    ok "boot_backend.sh derivation block extractable verbatim"
+else
+    bad "boot_backend.sh derivation block extraction failed (block moved or reshaped)"
+fi
+
+derive_backend() {
+    # $1 release mode (set|empty|unset), $2 release value,
+    # $3 probes (kvm|kvm-vmx|tcg|tcg-nosvm), $4 stub uname -r value,
+    # $5 decoys (set|unset), $6 qemu mode (arg-present|arg-empty|
+    # env-present|arg-wins|arg-absent)
+    local mode="$1" release="$2" probes="$3" stub_rel="$4" decoys="$5" qemu_mode="$6"
+    (
+        unset BOOT_BACKEND_QEMU_BIN
+        case "$probes" in
+            kvm) BOOT_BACKEND_KVM_DEV="$TMP/fake-kvm"; BOOT_BACKEND_CPUINFO="$TMP/cpuinfo-svm" ;;
+            kvm-vmx) BOOT_BACKEND_KVM_DEV="$TMP/fake-kvm"; BOOT_BACKEND_CPUINFO="$TMP/cpuinfo-vmx" ;;
+            tcg) BOOT_BACKEND_KVM_DEV="$TMP/no-such-kvm"; BOOT_BACKEND_CPUINFO="$TMP/cpuinfo-svm" ;;
+            tcg-nosvm) BOOT_BACKEND_KVM_DEV="$TMP/fake-kvm"; BOOT_BACKEND_CPUINFO="$TMP/cpuinfo-nosvm" ;;
+        esac
+        STUB_REL="$stub_rel"
+        uname() { printf '%s\n' "$STUB_REL"; }
+        case "$mode" in
+            set) BOOT_BACKEND_KERNEL_RELEASE="$release" ;;
+            empty) BOOT_BACKEND_KERNEL_RELEASE="" ;;
+            unset) unset BOOT_BACKEND_KERNEL_RELEASE ;;
+        esac
+        case "$decoys" in
+            set) WSL_DISTRO_NAME="Ubuntu"; WSL_INTEROP="/run/WSL/1_interop" ;;
+            unset) unset WSL_DISTRO_NAME WSL_INTEROP ;;
+        esac
+        # shellcheck source=/dev/null
+        source "$BACKEND_SNIPPET"
+        case "$qemu_mode" in
+            arg-present) detect_boot_backend "$TMP/bin/qemu-system-x86_64" ;;
+            arg-empty) BOOT_BACKEND_QEMU_BIN="$TMP/bin/qemu-system-x86_64"; detect_boot_backend "" ;;
+            env-present) BOOT_BACKEND_QEMU_BIN="$TMP/bin/qemu-system-x86_64"; detect_boot_backend ;;
+            arg-wins) BOOT_BACKEND_QEMU_BIN="/nonexistent/qemu-system-x86_64"; detect_boot_backend "$TMP/bin/qemu-system-x86_64" ;;
+            arg-absent) detect_boot_backend "/nonexistent/qemu-system-x86_64" ;;
+        esac
+    )
+}
+
+check_backend() {
+    # $1 label, $2 expected backend, rest passed to derive_backend
+    local label="$1" want="$2"; shift 2
+    local got
+    got=$(derive_backend "$@")
+    if [[ "$got" == "$want" ]]; then
+        ok "$label (backend=$got)"
+    else
+        bad "$label (got=$got want=$want)"
+    fi
+}
+
+check_backend "backend fn: canonical microsoft-standard-WSL2 + kvm probes" "WSL2-KVM" set "6.18.33.2-microsoft-standard-WSL2" kvm "" unset arg-present
+check_backend "backend fn: canonical microsoft-standard-WSL2 + tcg probes" "WSL2-TCG" set "6.18.33.2-microsoft-standard-WSL2" tcg "" unset arg-present
+check_backend "backend fn: microsoft-standard without WSL2 token + kvm probes" "WSL2-KVM" set "6.8.0-microsoft-standard" kvm "" unset arg-present
+check_backend "backend fn: microsoft-standard without WSL2 token + tcg probes" "WSL2-TCG" set "6.8.0-microsoft-standard" tcg "" unset arg-present
+check_backend "backend fn: WSL2 token without microsoft-standard + kvm probes" "WSL2-KVM" set "6.8.0-customWSL2build" kvm "" unset arg-present
+check_backend "backend fn: WSL2 token without microsoft-standard + tcg probes" "WSL2-TCG" set "6.8.0-customWSL2build" tcg "" unset arg-present
+check_backend "backend fn: generic kernel + kvm probes (svm)" "LINUX-KVM" set "6.8.0-31-generic" kvm "" unset arg-present
+check_backend "backend fn: generic kernel + kvm probes (vmx)" "LINUX-KVM" set "6.8.0-31-generic" kvm-vmx "" unset arg-present
+check_backend "backend fn: generic kernel + tcg probes (no kvm dev)" "LINUX-TCG" set "6.8.0-31-generic" tcg "" unset arg-present
+check_backend "backend fn: generic kernel + kvm dev without cpu flag stays tcg" "LINUX-TCG" set "6.8.0-31-generic" tcg-nosvm "" unset arg-present
+check_backend "backend fn: WSL2 kernel + kvm dev without cpu flag stays WSL2-TCG" "WSL2-TCG" set "6.18.33.2-microsoft-standard-WSL2" tcg-nosvm "" unset arg-present
+check_backend "backend fn: set-but-empty release + kvm probes fails closed" "UNKNOWN" empty "" kvm "" unset arg-present
+check_backend "backend fn: set-but-empty release ignores uname stub (WSL2)" "UNKNOWN" empty "" kvm "6.18.33.2-microsoft-standard-WSL2" unset arg-present
+check_backend "backend fn: unset override reads uname stub (generic) + kvm" "LINUX-KVM" unset "" kvm "6.8.0-31-generic" unset arg-present
+check_backend "backend fn: unset override reads uname stub (WSL2) + tcg" "WSL2-TCG" unset "" tcg "6.18.33.2-microsoft-standard-WSL2" unset arg-present
+check_backend "backend fn: unset override, empty uname stub fails closed" "UNKNOWN" unset "" kvm "" unset arg-present
+check_backend "backend fn: qemu absent arg overrides WSL2 + kvm probes" "UNKNOWN" set "6.18.33.2-microsoft-standard-WSL2" kvm "" unset arg-absent
+check_backend "backend fn: qemu absent arg overrides generic + tcg probes" "UNKNOWN" set "6.8.0-31-generic" tcg "" unset arg-absent
+check_backend "backend fn: decoy WSL env set + generic kernel stays LINUX" "LINUX-KVM" set "6.8.0-31-generic" kvm "" set arg-present
+check_backend "backend fn: decoy WSL env set + empty release still UNKNOWN" "UNKNOWN" empty "" kvm "" set arg-present
+check_backend "backend fn: lowercase wsl2 only + kvm probes stays LINUX (case-sensitive glob)" "LINUX-KVM" set "6.8.0-wsl2" kvm "" unset arg-present
+check_backend "backend fn: explicit qemu arg wins over absent env bin" "WSL2-KVM" set "6.18.33.2-microsoft-standard-WSL2" kvm "" unset arg-wins
+check_backend "backend fn: no arg falls back to BOOT_BACKEND_QEMU_BIN" "LINUX-TCG" set "6.8.0-31-generic" tcg "" unset env-present
+check_backend "backend fn: empty qemu arg falls back to BOOT_BACKEND_QEMU_BIN" "LINUX-TCG" set "6.8.0-31-generic" tcg "" unset arg-empty
+
+accel_unknown=$(BOOT_BACKEND_KVM_DEV="$TMP/fake-kvm" \
+    BOOT_BACKEND_CPUINFO="$TMP/cpuinfo-svm" bash -c \
+    'source "$1"; detect_boot_accel "$2"' _ "$BACKEND_SNIPPET" "/nonexistent/qemu-system-x86_64" 2>&1)
+accel_vmx=$(BOOT_BACKEND_KVM_DEV="$TMP/fake-kvm" \
+    BOOT_BACKEND_CPUINFO="$TMP/cpuinfo-vmx" bash -c \
+    'source "$1"; detect_boot_accel "$2"' _ "$BACKEND_SNIPPET" "$TMP/bin/qemu-system-x86_64" 2>&1)
+if [[ "$accel_unknown" == "UNKNOWN" && "$accel_vmx" == "kvm" ]]; then
+    ok "detect_boot_accel: absent qemu -> UNKNOWN, vmx flag -> kvm"
+else
+    bad "detect_boot_accel grid (absent=$accel_unknown vmx=$accel_vmx)"
 fi
 
 echo
