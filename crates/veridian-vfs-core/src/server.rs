@@ -346,6 +346,14 @@ struct DriverHandleState {
     granted_rights: VfsRights,
 }
 
+/// Pre-mutation snapshot restored when a block flush refuses, so a
+/// failed mutating operation leaves no trace in either view.
+struct FlushSnapshot {
+    fs: InMemoryMockFs,
+    handles: [Option<DriverHandleState>; VFS_MAX_DRIVER_HANDLES],
+    next_handle: u64,
+}
+
 impl fmt::Debug for MockFsDriver {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("MockFsDriver")
@@ -495,13 +503,56 @@ impl MockFsDriver {
     /// Flush `fs` to the attached block backing, if any.
     ///
     /// A flush failure (state the D1 format cannot represent)
-    /// surfaces as the operation's error; the in-memory mutation
-    /// stays applied, so the driver reports failure rather than
-    /// silently diverging from the sectors.
+    /// surfaces as the operation error. Mutating driver operations
+    /// snapshot before mutating and restore the snapshot on flush
+    /// failure (see flush_or_rollback), so a refused flush leaves
+    /// the filesystem view equal to the sector view: no phantom
+    /// entries for pre-opened handles to observe, and no refused
+    /// bytes for a later collateral flush to persist. Callers who
+    /// mutated the filesystem directly and flush through
+    /// VfsServer::flush_block_driver keep their own mutations on
+    /// failure: flush itself never mutates the filesystem, and the
+    /// D1 flush validates before touching any sector, so the
+    /// sector view is unchanged by a refusal either way.
     fn flush_block_backing(&mut self, fs: &InMemoryMockFs) -> VfsResult<()> {
         match &mut self.block_backing {
             Some(backing) => backing.flush(fs),
             None => Ok(()),
+        }
+    }
+
+    /// Snapshot the filesystem and handle-table state before a
+    /// mutation, when a block backing is attached. Plain mock
+    /// drivers return None: their flush is a no-op, so nothing
+    /// needs rolling back.
+    fn flush_snapshot(&self, fs: &InMemoryMockFs) -> Option<FlushSnapshot> {
+        if self.block_backing.is_none() {
+            return None;
+        }
+        Some(FlushSnapshot {
+            fs: fs.clone(),
+            handles: self.handles,
+            next_handle: self.next_handle,
+        })
+    }
+
+    /// Flush, restoring the pre-mutation snapshot on failure so the
+    /// filesystem view and handle table match the untouched sectors.
+    fn flush_or_rollback(
+        &mut self,
+        fs: &mut InMemoryMockFs,
+        snap: Option<FlushSnapshot>,
+    ) -> VfsResult<()> {
+        match self.flush_block_backing(fs) {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                if let Some(snap) = snap {
+                    *fs = snap.fs;
+                    self.handles = snap.handles;
+                    self.next_handle = snap.next_handle;
+                }
+                Err(e)
+            }
         }
     }
 
@@ -547,6 +598,7 @@ impl MockFsDriver {
         if !self.handles.iter().any(|h| h.is_none()) {
             return Err(VfsError::TooManyOpenFilesGlobal);
         }
+        let snap = self.flush_snapshot(fs);
         let node_id = if fs.exists(path) {
             // Exclusive create refuses on any existing path, before the
             // directory/type checks and before truncation, so a refused
@@ -617,7 +669,7 @@ impl MockFsDriver {
             kind,
             granted_rights,
         });
-        self.flush_block_backing(fs)?;
+        self.flush_or_rollback(fs, snap)?;
         Ok(handle)
     }
 
@@ -695,8 +747,9 @@ impl MockFsDriver {
         }
         let node_id = state.node_id;
         let offset = state.offset;
+        let snap = self.flush_snapshot(fs);
         let n = fs.write_data(node_id, offset as u64, src)?;
-        self.flush_block_backing(fs)?;
+        self.flush_or_rollback(fs, snap)?;
         if let Some(state) = self.state_mut(handle) {
             state.offset = offset.wrapping_add(n as i64);
         }
@@ -862,6 +915,7 @@ impl MockFsDriver {
         group: GroupId,
         granted_rights: VfsRights,
     ) -> VfsResult<DriverHandle> {
+        let snap = self.flush_snapshot(fs);
         let node_id = fs.create_file(path, mode, b"", owner, group)?;
         let idx = self
             .handles
@@ -882,7 +936,7 @@ impl MockFsDriver {
             kind: HandleKind::File,
             granted_rights,
         });
-        self.flush_block_backing(fs)?;
+        self.flush_or_rollback(fs, snap)?;
         Ok(handle)
     }
 
@@ -895,20 +949,23 @@ impl MockFsDriver {
         owner: PrincipalId,
         group: GroupId,
     ) -> VfsResult<()> {
+        let snap = self.flush_snapshot(fs);
         fs.create_dir(path, mode, owner, group)?;
-        self.flush_block_backing(fs)
+        self.flush_or_rollback(fs, snap)
     }
 
     /// Unlink (remove) a file.
     pub fn unlink(&mut self, path: &NormalizedPath, fs: &mut InMemoryMockFs) -> VfsResult<()> {
+        let snap = self.flush_snapshot(fs);
         fs.unlink(path)?;
-        self.flush_block_backing(fs)
+        self.flush_or_rollback(fs, snap)
     }
 
     /// Remove an empty directory.
     pub fn rmdir(&mut self, path: &NormalizedPath, fs: &mut InMemoryMockFs) -> VfsResult<()> {
+        let snap = self.flush_snapshot(fs);
         fs.rmdir(path)?;
-        self.flush_block_backing(fs)
+        self.flush_or_rollback(fs, snap)
     }
 
     /// Rename (move) a file or directory within the same filesystem.
@@ -918,8 +975,9 @@ impl MockFsDriver {
         new_path: &NormalizedPath,
         fs: &mut InMemoryMockFs,
     ) -> VfsResult<()> {
+        let snap = self.flush_snapshot(fs);
         fs.rename(old_path, new_path)?;
-        self.flush_block_backing(fs)
+        self.flush_or_rollback(fs, snap)
     }
 
     // -- internal helpers ---------------------------------------------------
@@ -20960,5 +21018,203 @@ mod tests {
             phase4ic3r1_copy_snapshot(&srv, delivery_id, target_handle),
             before_snapshot
         );
+    }
+
+    // -- Wave-28 block flush rollback pin (client level) ----------------
+    //
+    // Full chain: VfsClient over InProcessVfsTransport over VfsServer
+    // over a block-backed MockFsDriver (six seeded D1 files).
+    // Contract under test: a mutating driver op whose flush refuses
+    // typed Unsupported must leave the filesystem view equal to the
+    // sector (driver) view. The refused seventh create must not
+    // appear in readdir through pre-opened handles, must not poison
+    // later opens, and must not let a later collateral flush persist
+    // refused bytes. Written failing-pin-first against the
+    // mutation-stays rule; production rollback follows in the driver
+    // ops below.
+
+    fn wave28_d1_image_six() -> D1SectorImage {
+        // Independent fixture: literal D1 layout (512-byte sectors,
+        // magic plus entry count in sector 0, 80-byte entries at
+        // offset 16, name 64 bytes then LBA then length).
+        let names: [&[u8]; 6] = [b"f0", b"f1", b"f2", b"f3", b"f4", b"f5"];
+        let bodies: [&[u8]; 6] = [
+            b"body-0", b"body-1", b"body-2", b"body-3", b"body-4", b"body-5",
+        ];
+        let mut sectors: D1SectorImage = std::vec![[0u8; 512]; 7];
+        sectors[0][0..8].copy_from_slice(b"VRD1FS\0\0");
+        sectors[0][8..12].copy_from_slice(&6u32.to_le_bytes());
+        for index in 0..6 {
+            let base = 16 + index * 80;
+            sectors[0][base..base + names[index].len()].copy_from_slice(names[index]);
+            let lba = (index + 1) as u64;
+            sectors[0][base + 64..base + 72].copy_from_slice(&lba.to_le_bytes());
+            sectors[0][base + 72..base + 80]
+                .copy_from_slice(&(bodies[index].len() as u64).to_le_bytes());
+            sectors[index + 1][..bodies[index].len()].copy_from_slice(bodies[index]);
+        }
+        sectors
+    }
+
+    fn wave28_block_client(
+    ) -> crate::client::VfsClient<crate::inprocess_transport::InProcessVfsTransport> {
+        let mut srv = VfsServer::new();
+        let pid = ProcessId::new(1);
+        let ns_id = srv.create_namespace(np("/"), NamespaceFlags::NONE).unwrap();
+        srv.bind_process_to_namespace(pid, ns_id).unwrap();
+        srv.register_block_driver(FsDriverId(10), wave28_d1_image_six())
+            .unwrap();
+        srv.mount_in_namespace(ns_id, np("/"), FsDriverId(10), MountFlags::empty())
+            .unwrap();
+        srv.bind_process_credentials(
+            pid,
+            VfsCredentials::new(SYSTEM_PRINCIPAL_ID, SYSTEM_GROUP_ID, VfsRights::ALL),
+        )
+        .unwrap();
+        let mut mem = crate::memory::MockUserMemory::new();
+        mem.register_readonly(0x1000, b"/f0").unwrap();
+        mem.register_readonly(0x1010, b"/f6").unwrap();
+        mem.register_readonly(0x1020, b"/").unwrap();
+        mem.register_readonly(0x1030, b"/sub").unwrap();
+        mem.register_writable(0x2000, 512).unwrap();
+        mem.register_readonly(0x3000, b"XXYYYYYY").unwrap();
+        crate::client::VfsClient::new(
+            pid,
+            crate::inprocess_transport::InProcessVfsTransport::new(srv, mem),
+        )
+    }
+
+    fn wave28_sector_image(
+        client: &mut crate::client::VfsClient<crate::inprocess_transport::InProcessVfsTransport>,
+    ) -> D1SectorImage {
+        client
+            .transport_mut()
+            .server()
+            .block_driver_image(FsDriverId(10))
+            .unwrap()
+            .clone()
+    }
+
+    #[test]
+    fn test_wave28_block_flush_rollback_fs_view_eq_driver_view() {
+        use crate::types::{BufferRef, PathRef};
+        let mut client = wave28_block_client();
+        let fd = client
+            .open(PathRef::new(0x1000, 3), OpenFlags::RDWR, FileMode::empty())
+            .unwrap();
+        let dirfd = client
+            .open(
+                PathRef::new(0x1020, 1),
+                OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+                FileMode::empty(),
+            )
+            .unwrap();
+
+        // Seventh create refuses typed Unsupported with no ack and
+        // no new client handle (pre-fix and post-fix identical).
+        assert_eq!(
+            client.create(
+                PathRef::new(0x1010, 3),
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+            ),
+            Err(VfsError::Unsupported)
+        );
+        assert_eq!(client.open_fd_count(), 2);
+
+        // Rollback: the pre-opened directory handle enumerates the
+        // driver view (six seeded files), never the refused seventh.
+        let mut names: std::vec::Vec<std::vec::Vec<u8>> = std::vec::Vec::new();
+        while let Some(entry) = client.readdir(dirfd).unwrap() {
+            names.push(entry.name[..entry.name_len as usize].to_vec());
+        }
+        assert_eq!(
+            names,
+            std::vec![
+                b"f0".to_vec(),
+                b"f1".to_vec(),
+                b"f2".to_vec(),
+                b"f3".to_vec(),
+                b"f4".to_vec(),
+                b"f5".to_vec()
+            ]
+        );
+
+        // Rollback: the refusal does not poison later opens. A fresh
+        // open of a seeded file succeeds, and the refused seventh
+        // path is simply absent (NotFound, not a flush refusal).
+        let probe = client
+            .open(
+                PathRef::new(0x1000, 3),
+                OpenFlags::RDONLY,
+                FileMode::empty(),
+            )
+            .unwrap();
+        client.close(probe).unwrap();
+        assert_eq!(
+            client.open(
+                PathRef::new(0x1010, 3),
+                OpenFlags::RDONLY,
+                FileMode::empty()
+            ),
+            Err(VfsError::NotFound)
+        );
+
+        // Write through the pre-opened handle: filesystem and sectors
+        // agree afterwards (the write lands coherently, never stuck
+        // in the fs view alone waiting for a collateral flush).
+        assert_eq!(client.write(fd, BufferRef::new(0x3000, 2)), Ok(2));
+        assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+        let n = client.read(fd, BufferRef::new(0x2000, 512)).unwrap();
+        let readback = client
+            .transport_mut()
+            .memory()
+            .read_path(PathRef::new(0x2000, n))
+            .unwrap()
+            .as_bytes()
+            .to_vec();
+        assert_eq!(readback, b"XXdy-0");
+        let sectors = wave28_sector_image(&mut client);
+        assert_eq!(u32::from_le_bytes(sectors[0][8..12].try_into().unwrap()), 6);
+        assert_eq!(&sectors[1][..6], b"XXdy-0");
+
+        // No collateral persistence of refused state: the seventh
+        // file was rolled back, so unlinking it refuses NotFound
+        // and touches no sector.
+        assert_eq!(
+            client.unlink(PathRef::new(0x1010, 3)),
+            Err(VfsError::NotFound)
+        );
+        assert_eq!(
+            u32::from_le_bytes(
+                wave28_sector_image(&mut client)[0][8..12]
+                    .try_into()
+                    .unwrap()
+            ),
+            6
+        );
+
+        // mkdir of an unrepresentable subdirectory also rolls back:
+        // typed Unsupported, then fresh opens still succeed and the
+        // directory view still lists exactly the six seeded files.
+        assert_eq!(
+            client.mkdir(PathRef::new(0x1030, 4), FileMode::new_directory(0o755)),
+            Err(VfsError::Unsupported)
+        );
+        let dirfd2 = client
+            .open(
+                PathRef::new(0x1020, 1),
+                OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+                FileMode::empty(),
+            )
+            .unwrap();
+        let mut names2: std::vec::Vec<usize> = std::vec::Vec::new();
+        while let Some(entry) = client.readdir(dirfd2).unwrap() {
+            names2.push(entry.name_len as usize);
+        }
+        assert_eq!(names2, std::vec![2, 2, 2, 2, 2, 2]);
+        client.close(dirfd2).unwrap();
+        client.close(fd).unwrap();
+        client.close(dirfd).unwrap();
     }
 }
