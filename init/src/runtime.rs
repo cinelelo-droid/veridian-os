@@ -88,6 +88,19 @@ pub(crate) const CHILD_SRV_SIGNAL_NOTIF_SLOT: u64 = 11;
 // in r01a while this file is syscall-bound. Same single-source rule as
 // the echo slots above: one definition, symbolic use on both sides, no
 // `CHILD_CSPACE_` prefix (that namespace is the loader canon above).
+//
+// Init heap window (Lane 1, seam B1): server construction heap-boxes its
+// tables (measured 198440 B of boxed pointees at `VfsServer::new()` on
+// host x86_64), so init boot initializes the libveridian heap before the
+// construction step. Unlike the loader agents — whose heaps the loader
+// pre-provisions from the ADR-0005 agent-memory untypeds into child
+// vspaces at `AGENT_HEAP_BASE` — init runs in its own bootstrap vspace
+// and needs no caps or untyped frames for its heap: the window is the
+// static `.bss` array `INIT_HEAP` in the `main.rs` boot section, already
+// mapped RW inside the init image PT_LOAD. No root-cspace slots are
+// consumed. Size mirrors the smaller agent heap (`VISION_HEAP_SIZE`)
+// with over 10x headroom over the measured construction footprint.
+pub(crate) const INIT_HEAP_SIZE: u64 = 2 * 1024 * 1024;
 
 // Phase 7 dedicated slots (start from 48 to avoid conflicts)
 pub(crate) const CPTR_P7_FAULT_ENDPOINT: u64 = 80;

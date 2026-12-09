@@ -2108,13 +2108,45 @@ fn r01c2_sender_loop(endpoint_cptr: u64) -> ! {
     }
 }
 
+/// Init heap backing store (seam B1): static `.bss` window inside the
+/// init image, mapped RW by the image PT_LOAD. Size canon lives in
+/// `runtime.rs` (`INIT_HEAP_SIZE`); no caps or untyped frames consumed.
+static mut INIT_HEAP: [u8; INIT_HEAP_SIZE as usize] = [0; INIT_HEAP_SIZE as usize];
+static INIT_HEAP_READY: AtomicBool = AtomicBool::new(false);
+
+/// Initialize the libveridian heap exactly once, in the same call shape
+/// the loader agents use (named base/size into `init_heap`). The heap
+/// must never be re-initialized under live allocations, hence the guard.
+fn init_heap_once() {
+    if !INIT_HEAP_READY.swap(true, Ordering::AcqRel) {
+        let heap_size = INIT_HEAP_SIZE;
+        let heap_start = &raw mut INIT_HEAP as *mut u8;
+        libveridian::allocator::init_heap(heap_start as usize, heap_size as usize);
+    }
+}
+
 /// Boot-section VFS wiring (Lane 1): run the `vfs_boot` plan up to the
-/// documented seam. Non-fatal by contract: any stop prints the explicit
+/// remaining seam. Non-fatal by contract: any stop prints the explicit
 /// fallback line and boot continues; shell `ls`/`cat` keep printing the
-/// conditional notice (`shell_filecmds::write_conditional`). Never fake
-/// success. See `vfs_boot.rs` blockers B1–B4 for the exact seam.
+/// conditional notice (`shell_filecmds::write_conditional`) because the
+/// routing decision stays `Conditional` while seam B2 stands. Never fake
+/// success. See `vfs_boot.rs` blockers B2–B4 (B1 cleared here: heap
+/// initialized before construction, server constructed and configured).
 fn boot_vfs_server() {
+    use veridian_vfs_proto::VfsRights;
+    use veridian_vfs_proto::mount::{FsDriverId, MountFlags};
+    use veridian_vfs_proto::namespace::NamespaceFlags;
+    use veridian_vfs_proto::path::normalize_path_bytes;
+    use veridian_vfs_proto::security::{VfsCredentials, SYSTEM_GROUP_ID, SYSTEM_PRINCIPAL_ID};
+    use veridian_vfs_proto::server::{MockFsDriver, VfsServer};
+    use veridian_vfs_proto::types::ProcessId;
     use vfs_boot::{BootState, Step, StepOutcome};
+
+    // Heap before any construction: building the server allocates its
+    // tables, and an uninitialized heap would hit the alloc-error
+    // handler on the first allocation.
+    init_heap_once();
+
     let mut state = BootState::Unwired;
     for step in vfs_boot::PLAN {
         let outcome = match step {
@@ -2125,20 +2157,55 @@ fn boot_vfs_server() {
                     StepOutcome::Ok
                 }
             }
-            // Seam B1/B2 (see vfs_boot.rs): the init link has no
-            // veridian-vfs-core dependency and never initializes the
-            // heap, and no guest IPC transport exists. Steps past the
-            // seam report SeamBlocked defensively if ever reached.
-            Step::ConstructServer | Step::SpawnTask | Step::GrantShellCap | Step::MarkReady => {
-                StepOutcome::SeamBlocked
+            // Seam B1 cleared: the dependency is linked and the heap was
+            // initialized above, so construct and configure for real —
+            // the same sequence as the r01a ShellFs host stack. The
+            // server drops at the end of this step: without a transport
+            // (B2) there is no task to hand it to yet.
+            Step::ConstructServer => {
+                let mut server = VfsServer::new();
+                let pid = ProcessId::new(vfs_boot::VFS_CLIENT_PID);
+                let driver_id = FsDriverId(vfs_boot::VFS_DRIVER_ID);
+                let configured = (|| -> Result<(), veridian_vfs_proto::VfsError> {
+                    let ns = server.create_namespace(
+                        normalize_path_bytes(vfs_boot::VFS_MOUNT_PATH)?,
+                        NamespaceFlags::NONE,
+                    )?;
+                    server.bind_process_to_namespace(pid, ns)?;
+                    server.register_driver(driver_id, MockFsDriver::new())?;
+                    server.mount_in_namespace(
+                        ns,
+                        normalize_path_bytes(vfs_boot::VFS_MOUNT_PATH)?,
+                        driver_id,
+                        MountFlags::empty(),
+                    )?;
+                    server.bind_process_credentials(
+                        pid,
+                        VfsCredentials::new(
+                            SYSTEM_PRINCIPAL_ID,
+                            SYSTEM_GROUP_ID,
+                            VfsRights::ALL,
+                        ),
+                    )
+                })();
+                if configured.is_ok() {
+                    print("[init] VFS server constructed (no task yet: seam B2)\n");
+                    StepOutcome::Ok
+                } else {
+                    StepOutcome::Failed
+                }
             }
+            // Seam B2 (see vfs_boot.rs): no guest IPC transport exists,
+            // so no task can serve requests yet. Steps past the seam
+            // report SeamBlocked defensively if ever reached.
+            Step::SpawnTask | Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked,
         };
         state = vfs_boot::advance(state, step, outcome);
         if let BootState::Fallback(stopped) = state {
             print("[init] VFS server NOT started: stopped at ");
             print(match stopped {
                 Step::RetypeEndpoint => "endpoint retype\n",
-                Step::ConstructServer => "server construction (seam B1/B2, see vfs_boot.rs)\n",
+                Step::ConstructServer => "server construction failed\n",
                 Step::SpawnTask => "task spawn (seam B2)\n",
                 Step::GrantShellCap => "shell cap grant (seam B2/B4)\n",
                 Step::MarkReady => "readiness publish (seam B2)\n",
@@ -5079,7 +5146,7 @@ fn shell_main() -> ! {
                             shell_write_str(
                                 shell_shmem,
                                 &raw const *b"\x1b[2J\x1b[H" as *const u8,
-                                6,
+                                7,
                             );
                         }
                         if ev.clear_screen || ev.line_changed || ev.aborted {

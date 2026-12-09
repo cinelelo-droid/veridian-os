@@ -14,11 +14,13 @@
 //!   validation, never spins, and the shell's explicit conditional
 //!   fallback is untouched).
 //!
-//! Guest end-to-end stays CONDITIONAL (seams B1/B2 in `vfs_boot.rs`):
-//! `GUEST_TRANSPORT_PRESENT`/`GUEST_SERVER_CONSTRUCTIBLE` are pinned
-//! `false`, so `guest_route` can never return `Server` on this build.
-//! The `route(Ready, true) == Server` pin proves the wiring logic closes
-//! once the seams clear — it is a logic pin, not guest evidence.
+//! Guest end-to-end stays CONDITIONAL (seam B2 in `vfs_boot.rs`):
+//! `GUEST_SERVER_CONSTRUCTIBLE` is pinned `true` (B1 cleared: dep
+//! linked, heap initialized, construction call site in guest boot),
+//! but `GUEST_TRANSPORT_PRESENT` stays `false`, so `guest_route` can
+//! never return `Server` on this build. The `route(Ready, true) ==
+//! Server` pin proves the wiring logic closes once the transport seam
+//! clears — it is a logic pin, not guest evidence.
 
 use super::init_shell_filecmds::write_conditional;
 use super::init_vfs_boot::{
@@ -106,8 +108,20 @@ fn failure_at_every_step_falls_back_and_routes_conditional() {
 
 #[test]
 fn seam_stop_is_terminal_and_preserves_first_step() {
-    // Today's guest shape: endpoint retype succeeds, construction hits
-    // seam B1/B2, remaining steps must not resurrect the plan.
+    // Today's guest shape (B1 cleared): endpoint retype and server
+    // construction succeed, spawn hits transport seam B2, and the
+    // remaining steps must not resurrect the plan.
+    let state = run_outcomes(&[
+        StepOutcome::Ok,
+        StepOutcome::Ok,
+        StepOutcome::SeamBlocked,
+        StepOutcome::Ok,
+        StepOutcome::Ok,
+    ]);
+    assert_eq!(state, BootState::Fallback(Step::SpawnTask));
+    assert_eq!(guest_route(state), Route::Conditional);
+    // A seam stop at any earlier step is likewise terminal and keeps
+    // naming that first stopping step.
     let state = run_outcomes(&[
         StepOutcome::Ok,
         StepOutcome::SeamBlocked,
@@ -132,8 +146,11 @@ fn out_of_order_ok_is_fail_closed() {
 }
 
 #[test]
-fn guest_seam_flags_are_pinned_absent() {
-    assert!(!GUEST_SERVER_CONSTRUCTIBLE);
+fn guest_seam_flags_pin_b1_cleared_b2_absent() {
+    // B1 cleared (wave-6): construction compiles, links, and runs in
+    // guest boot behind the heap init. B2 stands: no transport, so
+    // even Ready must still route Conditional (asserted below).
+    assert!(GUEST_SERVER_CONSTRUCTIBLE);
     assert!(!GUEST_TRANSPORT_PRESENT);
     // Even a hypothetically Ready machine cannot route to a server in
     // the guest build while the transport seam stands.
@@ -173,6 +190,31 @@ fn guest_boot_calls_vfs_wiring_after_console_shell_without_spinning() {
     );
     assert!(!body.contains("yield_now"), "VFS boot must never spin");
     assert!(!body.contains("loop {"), "VFS boot must never spin");
+    // B1 cleared: heap initialized before the server is constructed,
+    // and construction is a real call site, not a seam arm.
+    let heap_pos = body
+        .find("init_heap_once();")
+        .expect("heap init call missing in boot_vfs_server");
+    let construct_pos = body
+        .find("VfsServer::new();")
+        .expect("server construction missing in boot_vfs_server");
+    assert!(
+        heap_pos < construct_pos,
+        "heap must be initialized before server construction"
+    );
+    let heap_def = src
+        .find("fn init_heap_once()")
+        .expect("init_heap_once definition missing");
+    assert!(
+        heap_def < boot_start,
+        "heap helper must be defined before the boot executor"
+    );
+    // Dependency pinned in the form the workspace uses everywhere.
+    let cargo = crate::source_pins::read_anchor("init/Cargo.toml");
+    assert!(
+        cargo.contains("veridian-vfs-proto = { path = \"../crates/veridian-vfs-core\" }"),
+        "init must depend on veridian-vfs-core (veridian-vfs-proto)"
+    );
 }
 
 #[test]
@@ -207,4 +249,25 @@ fn conditional_route_renders_todays_explicit_notice() {
         write_conditional(&mut |chunk| out.extend_from_slice(chunk), cmd);
         assert_eq!(out.as_slice(), want);
     }
+}
+
+#[test]
+fn clear_screen_writes_all_seven_bytes() {
+    // Lane 8 P3 nit: ESC [2J ESC [H is 7 bytes; writing 6 dropped the
+    // final H (cursor home). Pin the full-length write in shell_main.
+    let src = crate::source_pins::read_anchor("init/src/main.rs");
+    let lit = src
+        .find("\\x1b[2J\\x1b[H")
+        .expect("clear-screen escape literal missing in main.rs");
+    let window = &src[lit..lit + 160];
+    let end = window.find(");").expect("clear-screen write missing");
+    let call = &window[..end];
+    assert!(
+        call.contains("7,"),
+        "clear-screen must write all 7 bytes: {call}"
+    );
+    assert!(
+        !call.contains("6,"),
+        "clear-screen underwrite regressed: {call}"
+    );
 }
