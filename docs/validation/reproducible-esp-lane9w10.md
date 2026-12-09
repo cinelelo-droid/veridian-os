@@ -6,6 +6,14 @@ only (no QEMU on this machine). The builder draft was preserved as WIP
 referenced but did not contain, and proved the double-build below.
 Build script + pin + this doc only; no boot-path code changed.
 
+> **Wave-21 refresh (Lane 1 `orch2/lane1-shell20`, base `320fff5a0`):**
+> §§2–4 current-state tables and commands updated to the current
+> `tools/esp-sha256.pin` (archive `fbf0f048…`, `bytes=15677440`).
+> The original wave-10 §3/§4 evidence is superseded as current state
+> (see the §3 superseded note; full original values remain in git
+> history at `c55464af8`). §6 waves 5–13 closure paragraphs are a
+> dated record and are left unchanged.
+
 ## 1. Artifact and builder
 
 `tools/build-esp.sh` builds `EFI/veridian/initramfs.tar` (consumed by
@@ -36,10 +44,13 @@ feature-dependent (`storage-d1`), so it has no single canonical form
 to pin. `BOOTX64.EFI`, `kernel.bin`, and `init.elf` are also out of
 scope; this pin covers `initramfs.tar` only.
 
-Payload build commands (run from the repo root, exactly as in
-`tools/run-phase4-virtio.sh:build_disk`):
+Payload build commands (canonical main path — run from
+`/home/leonardo/veridian-os`, not from a `wt/` worktree; see the
+path-binding caveat in §3):
 
 ```sh
+cd /home/leonardo/veridian-os
+export CARGO_TARGET_DIR=/home/leonardo/veridian-os/target
 export RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker"
 cargo build -p registry --target x86_64-unknown-none
 cargo build --bin llm_agent --manifest-path llm_agent/Cargo.toml --target x86_64-unknown-none
@@ -47,47 +58,99 @@ cargo build --bin vision_agent --manifest-path vision_agent/Cargo.toml --target 
 python3 tools/generate_dummy.py   # writes target/dummy.safetensors
 ```
 
-Stage the four files under their `.elf` names (plus
-`dummy.safetensors`) in one directory, then run the builder.
+At tip, `tools/run-phase4-virtio.sh:build_disk` (lines 143–150)
+performs exactly these four payload builds wrapped as
+`with_rustflags "-C link-arg=-Tagent.ld …" cargo build … "${release_args[@]}"`;
+in the default mode (`build_mode="debug"`, line 8) `release_args`
+is empty, so the exported form above is equivalent. The runner
+stages with `local target_dir="$cargo_target/x86_64-unknown-none/${build_mode}"`
+and `local stage="${run_root:-target-phase4}/build-stage"`, copies
+`"${target_dir}/registry"` to `"$stage/registry.elf"` (likewise
+`llm_agent`, `vision_agent`), takes `dummy.safetensors` from
+`target/dummy.safetensors` (fallback `"$cargo_target/dummy.safetensors"`;
+at the canonical path both are
+`/home/leonardo/veridian-os/target/dummy.safetensors`), sets
+`tar_entries=(registry.elf llm_agent.elf vision_agent.elf dummy.safetensors)`,
+and calls
+`tools/build-esp.sh "$stage/initramfs.tar" "$stage" "${tar_entries[@]}"`.
+Expanded for the default debug/no-`--run-root` case:
+
+```sh
+mkdir -p target-phase4/build-stage
+cp "${CARGO_TARGET_DIR}/x86_64-unknown-none/debug/registry" target-phase4/build-stage/registry.elf
+cp "${CARGO_TARGET_DIR}/x86_64-unknown-none/debug/llm_agent" target-phase4/build-stage/llm_agent.elf
+cp "${CARGO_TARGET_DIR}/x86_64-unknown-none/debug/vision_agent" target-phase4/build-stage/vision_agent.elf
+cp target/dummy.safetensors target-phase4/build-stage/dummy.safetensors
+tools/build-esp.sh target-phase4/build-stage/initramfs.tar target-phase4/build-stage registry.elf llm_agent.elf vision_agent.elf dummy.safetensors
+```
 
 ## 3. Payload-generation evidence (same host, path, toolchain)
 
-Each agent was rebuilt from clean (`cargo clean -p <agent> --target
-x86_64-unknown-none`, then the §2 command) and compared byte-for-byte:
+> **Superseded (wave-10 original, not current state):** the original
+> §3 table (registry `2c74a352…` 4483792 B, llm_agent `c1baec48…`
+> 5892992 B, vision_agent `7b5eea23…` 5266736 B; archive
+> `7c8f6dc0…` 15656960 B in §4) described the `c55464af8` pin and
+> is superseded by the current pin below. Full original values
+> remain in git history; do not use them to verify the current pin.
 
-| Payload | Bytes | SHA-256 (both builds) |
+Current-state table — must match `tools/esp-sha256.pin`
+byte-for-byte. Sizes and digests below were recomputed in the
+wave-21 refresh from the staged payloads in the shared target
+(`/home/leonardo/veridian-os/target/x86_64-unknown-none/debug/registry`,
+`…/llm_agent`, `…/vision_agent`, and
+`/home/leonardo/veridian-os/target/dummy.safetensors`); the
+current pin itself was produced by the wave-19 rebuild
+(`754feab3a`, two clean rebuild cycles byte-identical at the
+canonical path, `--check-pin` match). The wave-10 method was:
+each agent rebuilt from clean (`cargo clean -p <agent> --target
+x86_64-unknown-none`, then the §2 command) and compared
+byte-for-byte.
+
+| Payload | Bytes | SHA-256 (pin / staged shared target) |
 |---|---|---|
-| `registry.elf` | 4,483,792 | `2c74a35264c411dee628c81587a5e95a8b2eb066dda65dad936416afe1676407` |
-| `llm_agent.elf` | 5,892,992 | `c1baec480a7e8db8b04bce12fdc50565da75007fbd8e3f3131a053dcc6cdf873` |
-| `vision_agent.elf` | 5,266,736 | `7b5eea237aa74ad6232530eef8714e3c0ff3f466c059fb06effc1cc2f862ef47` |
-| `dummy.safetensors` | 1,152 | `155b2f7b4f186beeb552c793d4006a14e58ed5c2ff479895c65898074fdd2526` |
+| `registry.elf` | 4491552 | `4b0e95e1df5653d343a8b81b29e0e3c3a712af53aa89f05fe05f5dd7939ac8ca` |
+| `llm_agent.elf` | 5903608 | `78e4d0607de50f1cfe0fdad864204d7f9f3c71e617b99010b301c50db68e2771` |
+| `vision_agent.elf` | 5270408 | `d09cfc8118b12a7598f9f5b4c752251a4278a61404aee5ee17ff7df6bbeef7ec` |
+| `dummy.safetensors` | 1152 | `155b2f7b4f186beeb552c793d4006a14e58ed5c2ff479895c65898074fdd2526` |
 
-`dummy.safetensors` was generated twice into separate directories;
-`cmp` reports identical. Agent rebuilds: `cmp` identical for all
-three. Honest ceiling: this proves generation reproducibility for
-this checkout path, host, and pinned toolchain
-(`rustc 1.100.0-nightly 5db7f4be8`). Rustc ELFs can embed source
-paths, so cross-path or cross-host generation reproducibility is
-not claimed; the pin detects such drift instead (§5).
+`dummy.safetensors` is unchanged from the wave-10 pin. Honest
+ceiling (path-binding caveat, preserved): this proves generation
+reproducibility only for the canonical checkout path
+`/home/leonardo/veridian-os`, this host, and the pinned toolchain
+(`rustc 1.100.0-nightly 5db7f4be8`). Rustc ELFs embed source
+paths, so payloads built in a `wt/` worktree or any other path
+will differ; cross-path or cross-host generation reproducibility
+is not claimed. The pin detects such drift instead (§5).
 
 ## 4. Archive double-build evidence
 
-Three external runs of the builder (each internally double-building)
-over the §2 stage all produced the same archive:
+Current pin (`tools/esp-sha256.pin` at `320fff5a0`): the wave-19
+rebuild (`754feab3a`) produced this archive with `--check-pin`
+match, and the wave-21 refresh re-ran
+`tools/build-esp.sh --check-pin OUTPUT.tar STAGE_DIR registry.elf llm_agent.elf vision_agent.elf dummy.safetensors`
+over copies of the §3 staged shared-target payloads (in `/tmp`,
+deleted after capture). The builder's internal double-build
+produced:
 
 ```text
-bytes=15656960
-sha256=7c8f6dc001e7ef4ef665d211873e3b0a6431e0700eca3bba4241b02723f98827
+bytes=15677440
+sha256=fbf0f0486647888943bedf7fe33186fe439382a5885785bb9d6c71a4ece95ff8
+sha256_build2=fbf0f0486647888943bedf7fe33186fe439382a5885785bb9d6c71a4ece95ff8
 reproducible=twice-byte-identical
+pin=match (tools/esp-sha256.pin)
 ```
 
-Both archives `cmp`-identical. Extracting each archive and comparing
-every member against the stage files gives `stage == run1 == run2`
-for all four payloads, so payload bytes survive the archive verbatim
+Both builds `cmp`-identical (`sha256 == sha256_build2`).
+Extracting the archive and comparing every member against the
+stage files gives `stage == extracted` (`cmp` identical) for all
+four payloads, so payload bytes survive the archive verbatim
 and only metadata was normalised. `tar -tvf` shows `0/0` owner,
-mode `0644`, mtime at the epoch for every member. Archive size
-15,656,960 bytes is within the 100MB disk limit; proof artifacts
-were deleted after capture.
+mode `0644` (`-rw-r--r--`), mtime at the epoch
+(`1970-01-01 01:00`) for every member. Archive size 15677440
+bytes (15,677,440) is within the 100MB disk limit; proof
+artifacts were deleted after capture. The wave-10 triple-run
+evidence for the superseded archive (`7c8f6dc0…`, 15656960 B)
+is preserved in git history at `c55464af8` (see §3 note).
 
 ## 5. Pin and verify
 
@@ -96,7 +159,7 @@ were deleted after capture.
 (`source_date_epoch`, tar, rustc, host). Verify with:
 
 ```sh
-tools/build-esp.sh --check-pin OUTPUT.tar STAGE_DIR
+tools/build-esp.sh --check-pin OUTPUT.tar STAGE_DIR registry.elf llm_agent.elf vision_agent.elf dummy.safetensors
 ```
 
 This rebuilds twice, then aborts on any archive or payload digest
@@ -104,6 +167,9 @@ mismatch against the pin. Observed: `pin=match (tools/esp-sha256.pin)`,
 rc 0.
 
 ## 6. Relation to build-image.sh and the boot runners
+
+> Historical record (waves 5–13): unchanged by the wave-21 refresh;
+> not current-state evidence for the §3/§4 pin.
 
 `tools/build-image.sh` (Lane 9 Wave-9 D1 disk image) is on this base
 and re-verified green beside this work (digest matches
@@ -140,7 +206,10 @@ already twice-built reproducible artifact.
 ## 7. Status
 
 - IMPLEMENTED: yes (`tools/build-esp.sh`, `tools/esp-sha256.pin`, this doc).
-- TESTED: yes — payload clean-rebuilds identical (§3); archive
-  triple-run identical with payload extraction compared (§4);
-  `--check-pin` match (§5).
+- TESTED: yes — staged shared-target payloads hash to the §3
+  table/pin and the wave-19 pin rebuild was byte-identical over
+  two clean cycles at the canonical path (§3); archive
+  `--check-pin` double-build identical (`fbf0f048…`, 15677440 B)
+  with payload extraction `cmp`-compared (§4); `--check-pin`
+  match, rc 0 (§5). TESTED at most; no boot claim.
 - BOOTED: **unvalidated** (no QEMU on this machine; no boot run attempted).
