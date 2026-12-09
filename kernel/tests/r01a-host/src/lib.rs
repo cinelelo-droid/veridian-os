@@ -24,6 +24,16 @@ pub mod ldd_app_contract;
 #[path = "../../../../shared/src/run_exit_duty.rs"]
 pub mod run_exit_duty;
 
+// Lane 5 (linux-bridge, Wave-6): vbridge contract subset (version
+// window + class/family constants, values verified against
+// origin/alpha/l5-linux-bridge) and the pure version-negotiation +
+// class-routing decision core, mounted so the host suite exercises
+// the production code. No session machine, no codec, no wire.
+#[path = "../../../../shared/src/vbridge_contract.rs"]
+pub mod vbridge_contract;
+#[path = "../../../../shared/src/vb_decide.rs"]
+pub mod vb_decide;
+
 // Lane 5 (linux-bridge, Wave-2 port): source-anchor helper for the
 // source-pinning tests below. Resolves repo-root-relative anchors
 // without a build.rs stamp (manifest-relative default).
