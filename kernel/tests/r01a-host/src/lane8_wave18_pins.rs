@@ -265,7 +265,7 @@ fn lane8_wave18_guard_chained_reply_recv_span_pin() {
     assert!(!w.contains("serial_println") && !w.contains(".lock()") && !w.contains("with_tcb_mut"),
         "write_recv_output body takes no lock and prints nothing");
 
-    assert_eq!(count(&sys, "with_page_table_edit_locked"), 5, "syscall accessor takes at five (wave-20)");
+    assert_eq!(count(&sys, "with_page_table_edit_locked"), 7, "syscall accessor takes at seven (wave-36: two REPLY_RECV completion writes)");
     assert_eq!(count(&sys, "crate::mm::vmm::lock_page_table_edit()"), 4, "exactly four guard takes (wave-20)");
     assert!(!sys.contains("PageTableEditGuard"), "syscall must not name the guard type");
     let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");

@@ -4044,19 +4044,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             sender_generation,
                             message,
                         }) => {
-                            if let Err(err) =
-                                try_deposit_received_caps(sender_idx, server_idx, &message)
-                            {
-                                crate::serial_println!(
-                                    "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
-                                    err
-                                );
-                                let _ = crate::cap::space::with_endpoint_mut(
-                                    endpoint_cap.object_ref,
-                                    |ep| ep.push_send(sender_idx),
-                                );
-                                return u64::MAX;
-                            }
+                            let (cap_slots, cap_count) =
+                                match try_deposit_received_caps(sender_idx, server_idx, &message)
+                                {
+                                    Ok(result) => result,
+                                    Err(err) => {
+                                        crate::serial_println!(
+                                            "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
+                                            err
+                                        );
+                                        let _ = crate::cap::space::with_endpoint_mut(
+                                            endpoint_cap.object_ref,
+                                            |ep| ep.push_send(sender_idx),
+                                        );
+                                        return u64::MAX;
+                                    }
+                                };
                             let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
                                 if tcb.generation != sender_generation
                                     || tcb.dying
@@ -4094,7 +4097,40 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 scheduler::unblock_thread_exact(sender_idx, sender_generation);
                             }
 
-                            // NO usercopy for registers-only SYS_REPLY_RECV return!
+                            let rx_out_ptr = frame.r14;
+                            if rx_out_ptr != 0 {
+                                let sender_tid =
+                                    scheduler::with_tcb_mut(sender_idx, |tcb| tcb.tid).unwrap_or(0);
+                                let copy_result =
+                                    crate::mm::vmm::with_page_table_edit_locked(|| {
+                                        write_recv_output(
+                                            rx_out_ptr,
+                                            sender_tid,
+                                            &message,
+                                            &cap_slots,
+                                            cap_count,
+                                        )
+                                    });
+                                if let Err(err) = copy_result {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
+                                        err
+                                    );
+                                }
+                            }
+
+                            frame.rdx = message.info.label;
+                            frame.rsi =
+                                scheduler::with_tcb_mut(sender_idx, |tcb| tcb.tid).unwrap_or(0);
+                            frame.rdi = message.badge;
+                            frame.r8 = if message.info.length > 1 { 1 } else { 0 };
+                            frame.r9 = cap_count as u64;
+                            if cap_count > 0 {
+                                frame.r12 = cap_slots[0];
+                            } else {
+                                frame.r12 = 0;
+                            }
+
                             message.words[0]
                         }
                         Some(ReceiveResult::Blocked) => {
@@ -4167,7 +4203,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 frame.rsi =
                                     scheduler::with_tcb_mut(pending.sender_idx, |tcb| tcb.tid)
                                         .unwrap_or(0);
-                                frame.rdi = endpoint_cap.badge; // Wait, actually pending.message has no badge, it's just endpoint badge
+                                frame.rdi = pending.message.badge;
                                 frame.r8 = if pending.message.info.length > 1 {
                                     1
                                 } else {
@@ -4274,7 +4310,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                         frame.rdx = message.info.label;
                         frame.rsi = scheduler::with_tcb_mut(sender_idx, |tcb| tcb.tid).unwrap_or(0);
-                        frame.rdi = endpoint_cap.badge;
+                        frame.rdi = message.badge;
                         frame.r8 = if message.info.length > 1 { 1 } else { 0 };
                         frame.r9 = cap_count as u64;
                         if cap_count > 0 {
@@ -4318,7 +4354,40 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 scheduler::unblock_thread_exact(pending.sender_idx, pending.sender_generation);
                             }
 
-                            // NO usercopy for registers-only SYS_REPLY_RECV return!
+                            let rx_out_ptr = frame.r14;
+                            if rx_out_ptr != 0 {
+                                let sender_tid = scheduler::with_tcb_mut(pending.sender_idx, |tcb| tcb.tid)
+                                    .unwrap_or(0);
+                                let copy_result =
+                                    crate::mm::vmm::with_page_table_edit_locked(|| {
+                                        write_recv_output(
+                                            rx_out_ptr,
+                                            sender_tid,
+                                            &pending.message,
+                                            &pending.cap_slots,
+                                            pending.cap_count,
+                                        )
+                                    });
+                                if let Err(err) = copy_result {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
+                                        err
+                                    );
+                                }
+                            }
+
+                            frame.rdx = pending.message.info.label;
+                            frame.rsi = scheduler::with_tcb_mut(pending.sender_idx, |tcb| tcb.tid)
+                                .unwrap_or(0);
+                            frame.rdi = pending.message.badge;
+                            frame.r8 = if pending.message.info.length > 1 { 1 } else { 0 };
+                            frame.r9 = pending.cap_count as u64;
+                            if pending.cap_count > 0 {
+                                frame.r12 = pending.cap_slots[0];
+                            } else {
+                                frame.r12 = 0;
+                            }
+
                             pending.message.words[0]
                         } else {
                             u64::MAX

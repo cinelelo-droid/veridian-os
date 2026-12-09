@@ -1941,8 +1941,8 @@ mod tests {
             "blocked caller handed reply word0"
         );
         assert!(
-            sys_reply.contains("frame.rdi = endpoint_cap.badge;"),
-            "reply-recv register badge on pending paths is the receiver cap badge"
+            !sys_reply.contains("frame.rdi = endpoint_cap.badge;"),
+            "reply-recv register badge is never the receiver cap badge (wave36 fix)"
         );
         assert!(
             sys_reply.contains("frame.rdi = msg.badge;"),
@@ -2068,6 +2068,63 @@ mod tests {
         assert!(
             types.contains("pub badge: u64,"),
             "RecvOutput badge field exists"
+        );
+    }
+
+    #[test]
+    fn ipc_reply_recv_badge_unified_sender_and_output_on_every_path() {
+        // Lane 3 wave-36 (proc35): libveridian ipc_reply_recv captures
+        // frame.rdi into out.badge and overwrites the kernel-written
+        // RecvOutput with it, so the register badge IS the user-visible
+        // badge. write_recv_output stamps message.badge, which send
+        // stamps from the SENDER endpoint cap (ep.send badge argument;
+        // SYS_RECV RecvOutput carries the same sender badge). The
+        // chained REPLY_RECV completion already returned msg.badge;
+        // the pending and immediate completions returned the receiver
+        // cap badge instead, and the no-tx-frame immediate plus the
+        // no-reply-target pending completions returned registers-only
+        // with no RecvOutput write at all. Every completion path must
+        // now set rdi from the delivered message badge and write the
+        // RecvOutput through frame.r14 like its siblings.
+        use super::source_pins::read_anchor;
+
+        let syscall = read_anchor("kernel/src/syscall/mod.rs");
+        fn seg<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
+            let at = src
+                .find(start)
+                .unwrap_or_else(|| panic!("segment start missing: {start}"));
+            let rest = &src[at..];
+            match rest[start.len()..].find(end) {
+                Some(off) => &rest[..start.len() + off],
+                None => rest,
+            }
+        }
+        let sys_reply = seg(&syscall, "SYS_REPLY_RECV => {", "\n        SYS_");
+
+        assert!(
+            !sys_reply.contains("frame.rdi = endpoint_cap.badge;"),
+            "no REPLY_RECV completion may return the receiver cap badge in rdi"
+        );
+        assert!(
+            sys_reply.contains("frame.rdi = msg.badge;"),
+            "chained completion returns the staged sender badge"
+        );
+        assert!(
+            sys_reply.contains("frame.rdi = pending.message.badge;"),
+            "pending completions return the pending sender badge"
+        );
+        assert!(
+            sys_reply.contains("frame.rdi = message.badge;"),
+            "immediate completions return the received sender badge"
+        );
+        let output_writes = sys_reply.matches("write_recv_output(").count();
+        assert!(
+            output_writes >= 5,
+            "every REPLY_RECV completion writes RecvOutput, found {output_writes}"
+        );
+        assert!(
+            !sys_reply.contains("NO usercopy for registers-only SYS_REPLY_RECV return!"),
+            "no registers-only REPLY_RECV completion may skip the RecvOutput write"
         );
     }
 
