@@ -5987,3 +5987,10 @@ mod lane8_wave26_pins;
 // fixture (see header).
 #[cfg(test)]
 mod lane8_wave27_pins;
+
+// Lane 8 Wave-28 (fresh verification of 694fe2c95): rollback
+// completeness per MockFsDriver op, covered-check predicate
+// identity, set_affinity missing-TCB source order, s10 RED
+// recount, HELLO 12/15 mirror recount (see header).
+#[cfg(test)]
+mod lane8_wave28_pins;
