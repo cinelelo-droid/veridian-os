@@ -468,16 +468,20 @@ fn lane8_wave15_race_contract_chain_truthful_pin() {
 }
 
 // ---------------------------------------------------------------------
-// (4) RSDT (Lane 4 linuxboot14, wave-15; FADT entry[0] wave-17)
+// (4) RSDT (Lane 4 linuxboot14, wave-15; FADT entry[0] wave-17;
+// MADT entry[1] wave-17 linuxboot17)
 // ---------------------------------------------------------------------
 
 /// Independent byte recompute: the expected RSDT is rebuilt here
 /// from the ACPI header field spec with literal values only
-/// (signature, length 40, revision 1, OEMID `VERIDN`, OEM table id
+/// (signature, length 44, revision 1, OEMID `VERIDN`, OEM table id
 /// `VERIDN  `, OEM revision 1, creator `VERD`, creator revision 1,
-/// entry[0] = FADT GPA 0xE0060, checksum byte solved at offset 9 =
-/// 41), and must equal the
-/// built table exactly. The RSDP linkage is likewise recomputed:
+/// entry[0] = FADT GPA 0xE0060, entry[1] = MADT GPA 0xE0140,
+/// checksum byte solved at offset 9 = 214), and must equal the
+/// built table exactly. (Wave-17 linuxboot17 flipped this pin from
+/// the one-entry 40-byte shape: length 44, second entry, checksum
+/// byte independently recomputed.) The RSDP linkage is likewise
+/// recomputed:
 /// RSDT address field bytes are `0xE0030` little-endian, first-20
 /// checksum byte 217, extended checksum byte 220, XSDT zero.
 /// (Values verified by an independent Python recomputation during
@@ -496,11 +500,11 @@ fn lane8_wave15_rsdt_bytes_independent_recompute_pin() {
         LINUX_GUEST_RSDP_GPA + 36 <= LINUX_GUEST_RSDT_GPA,
         "RSDT must sit after the 36-byte RSDP"
     );
-    assert_eq!(LINUX_GUEST_RSDT_LEN, 40, "RSDT must be header plus one entry (40 bytes)");
+    assert_eq!(LINUX_GUEST_RSDT_LEN, 44, "RSDT must be header plus two entries (44 bytes)");
 
-    let mut expected = [0u8; 40];
+    let mut expected = [0u8; 44];
     expected[0..4].copy_from_slice(b"RSDT");
-    expected[4..8].copy_from_slice(&40u32.to_le_bytes());
+    expected[4..8].copy_from_slice(&44u32.to_le_bytes());
     expected[8] = 1;
     expected[10..16].copy_from_slice(b"VERIDN");
     expected[16..24].copy_from_slice(b"VERIDN  ");
@@ -508,22 +512,23 @@ fn lane8_wave15_rsdt_bytes_independent_recompute_pin() {
     expected[28..32].copy_from_slice(b"VERD");
     expected[32..36].copy_from_slice(&1u32.to_le_bytes());
     expected[36..40].copy_from_slice(&0x000E_0060u32.to_le_bytes());
+    expected[40..44].copy_from_slice(&0x000E_0140u32.to_le_bytes());
     let sum: u8 = expected.iter().fold(0u8, |a, &b| a.wrapping_add(b));
     expected[9] = 0u8.wrapping_sub(sum);
 
     let rsdt = build_linux_guest_rsdt();
     assert_eq!(rsdt, expected, "built RSDT must equal the field-spec construction");
-    assert_eq!(rsdt[9], 41, "independent recompute: RSDT checksum byte");
+    assert_eq!(rsdt[9], 214, "independent recompute: RSDT checksum byte");
     assert_eq!(
         rsdt.iter().fold(0u8, |a, &b| a.wrapping_add(b)),
         0,
-        "all 40 RSDT bytes must sum to 0 mod 256"
+        "all 44 RSDT bytes must sum to 0 mod 256"
     );
-    // Root shape the parser consumes: payload 4 (one entry), % 4 == 0.
+    // Root shape the parser consumes: payload 8 (two entries), % 4 == 0.
     let len_field = u32::from_le_bytes(rsdt[4..8].try_into().unwrap()) as usize;
-    assert_eq!(len_field, 40);
+    assert_eq!(len_field, 44);
     assert_eq!((len_field - 36) % 4, 0, "payload must be entry-aligned (4-byte RSDT entries)");
-    assert_eq!(len_field - 36, 4, "payload must hold exactly one entry (the FADT)");
+    assert_eq!(len_field - 36, 8, "payload must hold exactly two entries (FADT, MADT)");
 
     // RSDP linkage, independently recomputed.
     let rsdp = build_linux_guest_rsdp();

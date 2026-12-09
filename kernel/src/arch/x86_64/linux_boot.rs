@@ -797,9 +797,9 @@ pub const LINUX_RSDP_REVISION: u8 = 2;
 /// see [`validate_linux_guest_rsdt_placement`].
 pub const LINUX_GUEST_RSDT_GPA: u64 = LINUX_GUEST_RSDP_GPA + 48;
 /// Byte length of the RSDT built by [`build_linux_guest_rsdt`]: the
-/// 36-byte ACPI table header plus one 4-byte entry address (the FADT,
-/// entry[0]).
-pub const LINUX_GUEST_RSDT_LEN: usize = 40;
+/// 36-byte ACPI table header plus two 4-byte entry addresses (the
+/// FADT, entry[0], and the MADT, entry[1]).
+pub const LINUX_GUEST_RSDT_LEN: usize = 44;
 /// RSDT signature field: the 4 bytes `RSDT`.
 pub const LINUX_RSDT_SIGNATURE: &[u8; 4] = b"RSDT";
 /// RSDT header revision: 1 (the value the in-tree ACPI table
@@ -844,6 +844,31 @@ pub const LINUX_FADT_SIGNATURE: &[u8; 4] = b"FACP";
 /// (the GAS extension fields are present). The in-tree parser
 /// refuses only revision 0.
 pub const LINUX_FADT_REVISION: u8 = 2;
+/// GPA the guest MADT is loaded at: the first 16-byte-aligned slot
+/// after the FADT (`0xE0060` + 220 rounded up to 16, i.e. `0xE0140`),
+/// still inside the BIOS scan window — see
+/// [`validate_linux_guest_madt_placement`].
+pub const LINUX_GUEST_MADT_GPA: u64 = LINUX_GUEST_FADT_GPA + 224;
+/// Byte length of the MADT built by [`build_linux_guest_madt`]: the
+/// 44-byte MADT header the in-tree parser demands (`madt.rs`
+/// `MADT_HEADER_LEN`: 36-byte ACPI header plus LAPIC address and
+/// flags) plus one 8-byte processor local-APIC entry.
+pub const LINUX_GUEST_MADT_LEN: usize = 52;
+/// MADT signature field: the 4 bytes `APIC`.
+pub const LINUX_MADT_SIGNATURE: &[u8; 4] = b"APIC";
+/// MADT header revision stamped by [`build_linux_guest_madt`]: 1
+/// (the value the in-tree SDT/catalogue builders stamp; the in-tree
+/// MADT parser records it unchecked).
+pub const LINUX_MADT_REVISION: u8 = 1;
+/// Local APIC address stamped in the guest MADT header: the
+/// architectural xAPIC default, the same address the host kernel
+/// programs (`mm/tlb.rs` `LAPIC_BASE`).
+pub const LINUX_MADT_LAPIC_ADDRESS: u32 = 0xFEE0_0000;
+/// MADT header flags stamped by [`build_linux_guest_madt`]: bit 0
+/// set (PCAT_COMPAT — a dual-8259 PIC is present). Both guest
+/// backends stub the PIC ports, so the bit is truthful; the single
+/// LAPIC entry below carries the Enabled flag (bit 0).
+pub const LINUX_MADT_FLAGS: u32 = 1;
 
 /// Build the minimal guest RSDP (blocker B3): signature, checksum,
 /// OEMID, revision 2, RSDT address pointing at the RSDT from
@@ -854,8 +879,8 @@ pub const LINUX_FADT_REVISION: u8 = 2;
 ///
 /// The XSDT address is deliberately 0: no XSDT is fabricated behind
 /// this RSDP, so a guest that finds it by BIOS scan validates the
-/// checksums and enumerates the RSDT (currently the FADT alone, see
-/// [`build_linux_guest_rsdt`]) instead of consuming an invented
+/// checksums and enumerates the RSDT (currently the FADT and MADT,
+/// see [`build_linux_guest_rsdt`]) instead of consuming an invented
 /// 64-bit root table.
 pub fn build_linux_guest_rsdp() -> [u8; LINUX_GUEST_RSDP_LEN] {
     let mut rsdp = [0u8; LINUX_GUEST_RSDP_LEN];
@@ -879,17 +904,20 @@ pub fn build_linux_guest_rsdp() -> [u8; LINUX_GUEST_RSDP_LEN] {
 }
 
 /// Build the guest RSDT (blocker B3): the 36-byte ACPI table
-/// header — signature `RSDT`, `Length` 40, revision 1, checksum,
-/// placeholder OEM/creator fields naming this builder — plus one
-/// entry address at offset 36: the guest FADT
-/// ([`LINUX_GUEST_FADT_GPA`], entry[0]). The header layout and the
-/// whole-table checksum (all bytes sum to 0 mod 256, checksum byte
-/// at offset 9) mirror the in-tree ACPI builders and parser
-/// (`kernel/src/acpi/sdt.rs`: a 40-byte root table has a 4-byte
-/// payload, `% 4 == 0`, one entry). The platform catalogue
-/// (`kernel/src/platform/adapters/acpi.rs`) requires a FADT as
-/// entry[0], which this satisfies; no MADT, XSDT, or any other
-/// table entry is fabricated behind it.
+/// header — signature `RSDT`, `Length` 44, revision 1, checksum,
+/// placeholder OEM/creator fields naming this builder — plus two
+/// entry addresses: the guest FADT at offset 36
+/// ([`LINUX_GUEST_FADT_GPA`], entry[0]) and the guest MADT at
+/// offset 40 ([`LINUX_GUEST_MADT_GPA`], entry[1]). The header
+/// layout and the whole-table checksum (all bytes sum to 0 mod
+/// 256, checksum byte at offset 9) mirror the in-tree ACPI
+/// builders and parser (`kernel/src/acpi/sdt.rs`: a 44-byte root
+/// table has an 8-byte payload, `% 4 == 0`, two entries). The
+/// platform catalogue (`kernel/src/platform/adapters/acpi.rs`)
+/// requires a FADT as entry[0], which this satisfies, and
+/// catalogues later entries by signature and checksum, which the
+/// MADT entry satisfies; no XSDT or any other table entry is
+/// fabricated behind it.
 pub fn build_linux_guest_rsdt() -> [u8; LINUX_GUEST_RSDT_LEN] {
     let mut rsdt = [0u8; LINUX_GUEST_RSDT_LEN];
     rsdt[0..4].copy_from_slice(LINUX_RSDT_SIGNATURE);
@@ -903,6 +931,8 @@ pub fn build_linux_guest_rsdt() -> [u8; LINUX_GUEST_RSDT_LEN] {
     // Entry[0] (offset 36, 4 bytes): the FADT, per the catalogue's
     // FADT-first rule.
     rsdt[36..40].copy_from_slice(&(LINUX_GUEST_FADT_GPA as u32).to_le_bytes());
+    // Entry[1] (offset 40, 4 bytes): the MADT.
+    rsdt[40..44].copy_from_slice(&(LINUX_GUEST_MADT_GPA as u32).to_le_bytes());
     let sum = rsdt
         .iter()
         .fold(0u8, |acc, &byte| acc.wrapping_add(byte));
@@ -954,6 +984,52 @@ pub fn build_linux_guest_fadt() -> [u8; LINUX_GUEST_FADT_LEN] {
         .fold(0u8, |acc, &byte| acc.wrapping_add(byte));
     fadt[9] = 0u8.wrapping_sub(sum);
     fadt
+}
+
+/// Build the guest MADT (blocker B3): a 52-byte `APIC` table — the
+/// 36-byte ACPI header (revision 1, checksum valid) plus the MADT
+/// body the in-tree parser reads (`kernel/src/acpi/madt.rs`
+/// `parse`/`normalize`): LAPIC address (offset 36) stamped with
+/// [`LINUX_MADT_LAPIC_ADDRESS`], flags (offset 40) stamped with
+/// [`LINUX_MADT_FLAGS`] (PCAT_COMPAT), and one processor local-APIC
+/// entry (offset 44, type 0, length 8: processor UID 0, APIC ID 0,
+/// flags 1 = Enabled). Exactly one entry is truthful: guest
+/// preparation launches exactly one vCPU on both backends — VMX
+/// programs a single VMCS and executes one `vmlaunch` on the BSP
+/// with CPUID leaf 1 reporting APIC ID 0 and one logical CPU, SVM
+/// programs a single VMCB and runs one guest with CPUID leaf 1
+/// masking the APIC-ID and logical-ID fields to zero — and both
+/// backends reuse this shared preparation unchanged. No I/O APIC,
+/// interrupt override, or NMI entry is fabricated. The platform
+/// catalogue (`kernel/src/platform/adapters/acpi.rs`) catalogues
+/// this table by its `APIC` signature and checksum as RSDT
+/// entry[1]; the SDT enumerator (`kernel/src/acpi/sdt.rs`)
+/// likewise lists it.
+pub fn build_linux_guest_madt() -> [u8; LINUX_GUEST_MADT_LEN] {
+    let mut madt = [0u8; LINUX_GUEST_MADT_LEN];
+    madt[0..4].copy_from_slice(LINUX_MADT_SIGNATURE);
+    madt[4..8].copy_from_slice(&(LINUX_GUEST_MADT_LEN as u32).to_le_bytes());
+    madt[8] = LINUX_MADT_REVISION;
+    madt[10..16].copy_from_slice(LINUX_RSDP_OEMID.as_slice());
+    madt[16..24].copy_from_slice(LINUX_RSDT_OEM_TABLE_ID.as_slice());
+    madt[24..28].copy_from_slice(&1u32.to_le_bytes());
+    madt[28..32].copy_from_slice(LINUX_RSDT_CREATOR_ID.as_slice());
+    madt[32..36].copy_from_slice(&1u32.to_le_bytes());
+    // Body header (offsets 36/40): LAPIC address and PCAT_COMPAT.
+    madt[36..40].copy_from_slice(&LINUX_MADT_LAPIC_ADDRESS.to_le_bytes());
+    madt[40..44].copy_from_slice(&LINUX_MADT_FLAGS.to_le_bytes());
+    // Sole entry (offset 44): processor local APIC, UID/APIC ID 0,
+    // Enabled.
+    madt[44] = 0;
+    madt[45] = 8;
+    madt[46] = 0;
+    madt[47] = 0;
+    madt[48..52].copy_from_slice(&1u32.to_le_bytes());
+    let sum = madt
+        .iter()
+        .fold(0u8, |acc, &byte| acc.wrapping_add(byte));
+    madt[9] = 0u8.wrapping_sub(sum);
+    madt
 }
 
 fn guest_range_overlaps(
@@ -1160,6 +1236,71 @@ pub fn validate_linux_guest_fadt_placement(
     Ok(())
 }
 
+/// Refuse a MADT placement colliding with the composed payload
+/// ranges (blocker B3).
+///
+/// Guest preparation loads the MADT at [`LINUX_GUEST_MADT_GPA`]
+/// immediately after the FADT inside the BIOS scan window; this
+/// gate proves that range clear of the kernel range
+/// ([`linux_guest_kernel_load_gpa`] plus the runtime span) and the
+/// initramfs range ([`linux_guest_initramfs_load_gpa`]) the same
+/// preparation composes, exactly like
+/// [`validate_linux_guest_fadt_placement`]: the kernel GPA only
+/// relocates upward from [`LINUX_GUEST_KERNEL_GPA`] and the
+/// initramfs GPA only upward from [`LINUX_GUEST_INITRAMFS_GPA`],
+/// both already above the window end, and their spans extend
+/// upward away from it. The fixed low ranges (boot params,
+/// cmdline, stack) are checked by the VMX layout gate, which
+/// carries the MADT range alongside them. A colliding or
+/// overflowing range refuses typed (`InvalidLinuxPayload`) before
+/// VM-entry on both backends, instead of loading the MADT over
+/// (or under) payload bytes.
+pub fn validate_linux_guest_madt_placement(
+    kernel_gpa: u64,
+    kernel_span: u64,
+    initramfs: Option<(u64, u64)>,
+) -> Result<(), LinuxBootError> {
+    let madt_start = LINUX_GUEST_MADT_GPA;
+    let madt_end = madt_start
+        .checked_add(LINUX_GUEST_MADT_LEN as u64)
+        .ok_or(LinuxBootError::InvalidLinuxPayload(
+            "acpi MADT placement exceeds guest RAM",
+        ))?;
+    if madt_start < LINUX_GUEST_BIOS_WINDOW_START
+        || madt_end > LINUX_GUEST_BIOS_WINDOW_END
+        || madt_end > LINUX_GUEST_RAM_END
+    {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "acpi MADT placement exceeds guest RAM",
+        ));
+    }
+    if guest_range_overlaps(
+        madt_start,
+        madt_end,
+        kernel_gpa,
+        kernel_span,
+        "acpi MADT placement exceeds guest RAM",
+    )? {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "acpi MADT placement collides with guest payload",
+        ));
+    }
+    if let Some((initramfs_gpa, initramfs_len)) = initramfs {
+        if guest_range_overlaps(
+            madt_start,
+            madt_end,
+            initramfs_gpa,
+            initramfs_len,
+            "acpi MADT placement exceeds guest RAM",
+        )? {
+            return Err(LinuxBootError::InvalidLinuxPayload(
+                "acpi MADT placement collides with guest payload",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Full payload validation (blockers B2/B3): the bzImage boot header is
 /// parsed here — bounds-checked, with typed `InvalidBzImage` refusals
 /// for truncated headers, boot protocol below 0x0200, a missing
@@ -1174,8 +1315,10 @@ pub fn validate_linux_guest_fadt_placement(
 /// kernel span (see [`linux_guest_initramfs_load_gpa`]), and
 /// composed payload ranges colliding with the guest RSDP placement
 /// (see [`validate_linux_guest_rsdp_placement`]), the guest RSDT
-/// placement (see [`validate_linux_guest_rsdt_placement`]), and the
-/// guest FADT placement (see [`validate_linux_guest_fadt_placement`]) — and the
+/// placement (see [`validate_linux_guest_rsdt_placement`]), the
+/// guest FADT placement (see [`validate_linux_guest_fadt_placement`]),
+/// and the guest MADT placement (see
+/// [`validate_linux_guest_madt_placement`]) — and the
 /// Embedded source additionally requires a strict
 /// uncompressed-newc initramfs (see [`validate_linux_initramfs`]). The
 /// Mock source still skips only the initramfs check; its header is
@@ -1203,11 +1346,12 @@ pub fn validate_linux_payload(payload: LinuxPayload) -> Result<(), LinuxBootErro
     // The bound is the single shared expression
     // [`linux_guest_payload_load_gpas`] that the build-time caps
     // also compose, so build and preparation cannot drift apart.
-    // The composed ranges must also clear the guest RSDP, RSDT, and
-    // FADT load ranges in the BIOS scan window (see
+    // The composed ranges must also clear the guest RSDP, RSDT,
+    // FADT, and MADT load ranges in the BIOS scan window (see
     // [`validate_linux_guest_rsdp_placement`],
-    // [`validate_linux_guest_rsdt_placement`], and
-    // [`validate_linux_guest_fadt_placement`]).
+    // [`validate_linux_guest_rsdt_placement`],
+    // [`validate_linux_guest_fadt_placement`], and
+    // [`validate_linux_guest_madt_placement`]).
     let (kernel_gpa, initramfs_range) = match payload.initramfs {
         Some(initramfs) => {
             let (kernel_gpa, initramfs_gpa) =
@@ -1227,6 +1371,11 @@ pub fn validate_linux_payload(payload: LinuxPayload) -> Result<(), LinuxBootErro
         initramfs_range,
     )?;
     validate_linux_guest_fadt_placement(
+        kernel_gpa,
+        linux_guest_kernel_span(&header),
+        initramfs_range,
+    )?;
+    validate_linux_guest_madt_placement(
         kernel_gpa,
         linux_guest_kernel_span(&header),
         initramfs_range,

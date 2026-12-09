@@ -18,11 +18,15 @@ use super::linux_boot::{
     BZ_VERSION_OFF, INITRAMFS_NEWC_MAGIC, INITRAMFS_TRAILER, LINUX_GUEST_INITRAMFS_ALIGN,
     LINUX_GUEST_INITRAMFS_GPA, LINUX_GUEST_BIOS_WINDOW_END, LINUX_GUEST_BIOS_WINDOW_START,
     LINUX_GUEST_ACPI_PM_TIMER_BLOCK_BASE_PORT, LINUX_GUEST_ACPI_PM_TIMER_PORT,
-    LINUX_GUEST_FADT_GPA, LINUX_GUEST_FADT_LEN, LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN,
+    LINUX_GUEST_FADT_GPA, LINUX_GUEST_FADT_LEN, LINUX_GUEST_MADT_GPA, LINUX_GUEST_MADT_LEN,
+    LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN,
     LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN, LINUX_FADT_REVISION, LINUX_FADT_SIGNATURE,
+    LINUX_MADT_FLAGS, LINUX_MADT_LAPIC_ADDRESS, LINUX_MADT_REVISION, LINUX_MADT_SIGNATURE,
     LINUX_RSDP_OEMID, LINUX_RSDP_REVISION, LINUX_RSDP_SIGNATURE, LINUX_RSDT_CREATOR_ID,
     LINUX_RSDT_OEM_TABLE_ID, LINUX_RSDT_REVISION, LINUX_RSDT_SIGNATURE, build_linux_guest_fadt,
+    build_linux_guest_madt,
     build_linux_guest_rsdp, build_linux_guest_rsdt, validate_linux_guest_fadt_placement,
+    validate_linux_guest_madt_placement,
     validate_linux_guest_rsdp_placement, validate_linux_guest_rsdt_placement,
     LinuxBootParamsFields, populate_linux_boot_params_fields,
     LINUX_GUEST_KERNEL_GPA, LINUX_GUEST_RAM_END, LINUX_GUEST_RAM_SIZE, LINUX_INIT_GUEST_MARKER,
@@ -2707,7 +2711,7 @@ fn guest_rsdp_is_single_sourced_and_threaded_through_vmx() {
         "pub fn build_linux_guest_rsdp()",
         "pub fn validate_linux_guest_rsdp_placement(",
         "pub const LINUX_GUEST_RSDT_GPA: u64 = LINUX_GUEST_RSDP_GPA + 48;",
-        "pub const LINUX_GUEST_RSDT_LEN: usize = 40;",
+        "pub const LINUX_GUEST_RSDT_LEN: usize = 44;",
         "pub fn build_linux_guest_rsdt()",
         "pub fn validate_linux_guest_rsdt_placement(",
         "pub const LINUX_GUEST_ACPI_PM_TIMER_BLOCK_BASE_PORT: u16 = 0xc100;",
@@ -2716,6 +2720,10 @@ fn guest_rsdp_is_single_sourced_and_threaded_through_vmx() {
         "pub const LINUX_GUEST_FADT_LEN: usize = 220;",
         "pub fn build_linux_guest_fadt()",
         "pub fn validate_linux_guest_fadt_placement(",
+        "pub const LINUX_GUEST_MADT_GPA: u64 = LINUX_GUEST_FADT_GPA + 224;",
+        "pub const LINUX_GUEST_MADT_LEN: usize = 52;",
+        "pub fn build_linux_guest_madt()",
+        "pub fn validate_linux_guest_madt_placement(",
     ] {
         assert!(linux_boot.contains(needle), "linux_boot.rs must own {needle}");
     }
@@ -2755,6 +2763,24 @@ fn guest_rsdp_is_single_sourced_and_threaded_through_vmx() {
         "vmx layout gate must carry the FADT range against the fixed low ranges"
     );
     assert!(
+        vmx.contains("memory.load_at_gpa(LINUX_GUEST_MADT_GPA, &build_linux_guest_madt())?;"),
+        "vmx prepare must load the shared MADT bytes at the shared GPA"
+    );
+    assert!(
+        vmx.contains(
+            "LinuxPayloadRange::new(\"acpi madt\", LINUX_GUEST_MADT_GPA, LINUX_GUEST_MADT_LEN)"
+        ),
+        "vmx layout gate must carry the MADT range against the fixed low ranges"
+    );
+    assert!(
+        !vmx.contains("const LINUX_GUEST_MADT_GPA"),
+        "vmx.rs must not redefine the MADT GPA; linux_boot.rs owns it"
+    );
+    assert!(
+        !vmx.contains("b\"APIC\""),
+        "vmx.rs must not redefine the MADT signature; linux_boot.rs owns it"
+    );
+    assert!(
         !vmx.contains("const LINUX_GUEST_RSDP_GPA"),
         "vmx.rs must not redefine the RSDP GPA; linux_boot.rs owns it"
     );
@@ -2781,23 +2807,23 @@ fn guest_rsdp_is_single_sourced_and_threaded_through_vmx() {
 }
 
 // Lane 4 (Wave-15, blocker B3): RSDT behind the RSDP. The RSDT is a
-// 36-byte ACPI header plus one entry (Wave-17: the FADT as entry[0])
-// placed in the BIOS scan window immediately after the RSDP, with
-// the RSDP RSDT-address field pointing exactly at it. No MADT/XSDT
-// or any other table is fabricated; guest consumption stays
-// unobserved (B10).
+// 36-byte ACPI header plus two entries (Wave-17: the FADT as
+// entry[0]; Wave-17 linuxboot17: the MADT as entry[1]) placed in
+// the BIOS scan window immediately after the RSDP, with the RSDP
+// RSDT-address field pointing exactly at it. No XSDT or any other
+// table is fabricated; guest consumption stays unobserved (B10).
 
 #[test]
 fn guest_rsdt_bytes_carry_the_fadt_as_entry0() {
     let rsdt = build_linux_guest_rsdt();
-    assert_eq!(LINUX_GUEST_RSDT_LEN, 40);
-    assert_eq!(rsdt.len(), 40);
+    assert_eq!(LINUX_GUEST_RSDT_LEN, 44);
+    assert_eq!(rsdt.len(), 44);
     assert_eq!(&rsdt[0..4], b"RSDT", "signature field");
     assert_eq!(&rsdt[0..4], LINUX_RSDT_SIGNATURE.as_slice());
     assert_eq!(
         u32::from_le_bytes(rsdt[4..8].try_into().unwrap()),
-        40,
-        "Length must be header plus one entry"
+        44,
+        "Length must be header plus two entries"
     );
     assert_eq!(rsdt[8], 1, "header revision 1");
     assert_eq!(rsdt[8], LINUX_RSDT_REVISION);
@@ -2817,18 +2843,24 @@ fn guest_rsdt_bytes_carry_the_fadt_as_entry0() {
         1,
         "creator revision"
     );
-    // One entry: payload past the 36-byte header is exactly one
-    // 4-byte address (entry[0] = FADT GPA; 4 % 4 == 0 for the
-    // in-tree SDT parser, and the catalogue's FADT-first rule).
+    // Two entries: payload past the 36-byte header is exactly two
+    // 4-byte addresses (entry[0] = FADT GPA, entry[1] = MADT GPA;
+    // 8 % 4 == 0 for the in-tree SDT parser, and the catalogue's
+    // FADT-first rule leaves entry[1] to signature/catalogue order).
     let payload_len = rsdt.len() - 36;
-    assert_eq!(payload_len, 4);
+    assert_eq!(payload_len, 8);
     assert_eq!(payload_len % 4, 0);
     assert_eq!(
         u32::from_le_bytes(rsdt[36..40].try_into().unwrap()) as u64,
         LINUX_GUEST_FADT_GPA,
         "RSDT entry[0] must point exactly at the FADT GPA"
     );
-    // Checksum recomputed independently of the builder: all 40 bytes
+    assert_eq!(
+        u32::from_le_bytes(rsdt[40..44].try_into().unwrap()) as u64,
+        LINUX_GUEST_MADT_GPA,
+        "RSDT entry[1] must point exactly at the MADT GPA"
+    );
+    // Checksum recomputed independently of the builder: all 44 bytes
     // sum to 0 mod 256 (checksum byte at offset 9).
     let sum: u8 = rsdt.iter().fold(0u8, |acc, &b| acc.wrapping_add(b));
     assert_eq!(sum, 0, "whole-table checksum");
@@ -3066,16 +3098,21 @@ fn guest_fadt_zero_candidate_is_refused_no_pm_timer_block() {
 fn guest_rsdt_carries_fadt_entry0_and_fadt_is_built_and_loaded() {
     let rsdt = build_linux_guest_rsdt();
     assert_eq!(rsdt.len(), LINUX_GUEST_RSDT_LEN);
-    assert_eq!(rsdt.len(), 40);
+    assert_eq!(rsdt.len(), 44);
     assert_eq!(
         rsdt.len() - 36,
-        4,
-        "one RSDT entry: the FADT, and no other fabricated table pointer"
+        8,
+        "two RSDT entries: the FADT and the MADT, and no other fabricated table pointer"
     );
     assert_eq!(
         u32::from_le_bytes(rsdt[36..40].try_into().unwrap()) as u64,
         LINUX_GUEST_FADT_GPA,
         "RSDT entry[0] points exactly at the FADT GPA"
+    );
+    assert_eq!(
+        u32::from_le_bytes(rsdt[40..44].try_into().unwrap()) as u64,
+        LINUX_GUEST_MADT_GPA,
+        "RSDT entry[1] points exactly at the MADT GPA"
     );
     let rsdp = build_linux_guest_rsdp();
     assert_eq!(
@@ -3109,15 +3146,23 @@ fn guest_rsdt_carries_fadt_entry0_and_fadt_is_built_and_loaded() {
         "build_linux_guest_fadt",
         "acpi_fadt_gpa",
         "memory.load_at_gpa(LINUX_GUEST_FADT_GPA, &build_linux_guest_fadt())?;",
+        "LINUX_GUEST_MADT_GPA",
+        "build_linux_guest_madt",
+        "acpi_madt_gpa",
+        "memory.load_at_gpa(LINUX_GUEST_MADT_GPA, &build_linux_guest_madt())?;",
     ] {
         assert!(
             vmx.contains(present),
-            "vmx.rs must load and thread the FADT ({present} missing)"
+            "vmx.rs must load and thread the FADT/MADT ({present} missing)"
         );
     }
     assert!(
         !vmx.contains("const LINUX_GUEST_FADT_GPA"),
         "vmx.rs must not redefine the FADT GPA; linux_boot.rs owns it"
+    );
+    assert!(
+        !vmx.contains("const LINUX_GUEST_MADT_GPA"),
+        "vmx.rs must not redefine the MADT GPA; linux_boot.rs owns it"
     );
 }
 
@@ -3397,4 +3442,249 @@ fn fadt_parser_requirements_and_backend_pm_divergence_are_pinned() {
             "svm.rs backend-local PM stub must stay pinned: {needle}"
         );
     }
+}
+
+// Lane 4 (Wave-17 linuxboot17, blocker B3): MADT as RSDT entry[1].
+// Verify-first inventory (all held before any edit): (1) guest
+// preparation launches exactly one vCPU on both backends — VMX one
+// VMCS/one vmlaunch on the BSP, SVM one VMCB/one guest — and both
+// CPUID leaf-1 emulations report APIC ID 0 with one logical CPU;
+// (2) the platform catalogue accepts any checksum-valid signature
+// after the FADT-first entry[0], the SDT enumerator lists `APIC`,
+// and the in-tree MADT parser (`madt.rs` `parse`/`normalize`)
+// consumes the body shape built here; (3) the first 16-byte slot
+// after the 220-byte FADT (`0xE0140` + 52) sits inside the BIOS
+// window, clear of the kernel/initramfs floors. These pins freeze
+// the landed bytes, the parser agreement, the placement gate, and
+// the single-vCPU source shape the one-entry table rests on.
+
+#[test]
+fn guest_madt_bytes_parse_to_single_lapic() {
+    use super::madt::{ApicInterface, CpuAvailability, normalize, parse};
+    let madt = build_linux_guest_madt();
+    assert_eq!(LINUX_GUEST_MADT_LEN, 52);
+    assert_eq!(madt.len(), 52);
+    // Independently recomputed bytes (parser offsets): signature,
+    // declared length, revision, LAPIC address, flags, sole entry.
+    assert_eq!(&madt[0..4], b"APIC");
+    assert_eq!(&madt[0..4], LINUX_MADT_SIGNATURE.as_slice());
+    assert_eq!(
+        u32::from_le_bytes(madt[4..8].try_into().unwrap()),
+        52,
+        "declared length equals the slice length (parser demand)"
+    );
+    assert_eq!(madt[8], 1, "header revision 1");
+    assert_eq!(madt[8], LINUX_MADT_REVISION);
+    assert_eq!(&madt[10..16], b"VERIDN");
+    assert_eq!(&madt[16..24], b"VERIDN  ");
+    assert_eq!(
+        u32::from_le_bytes(madt[36..40].try_into().unwrap()),
+        0xFEE0_0000,
+        "LAPIC address is the architectural xAPIC default"
+    );
+    assert_eq!(LINUX_MADT_LAPIC_ADDRESS, 0xFEE0_0000);
+    assert_eq!(
+        u32::from_le_bytes(madt[40..44].try_into().unwrap()),
+        1,
+        "header flags: PCAT_COMPAT (dual-8259 present)"
+    );
+    assert_eq!(LINUX_MADT_FLAGS, 1);
+    assert_eq!(madt[44], 0, "sole entry type: processor local APIC");
+    assert_eq!(madt[45], 8, "sole entry length 8");
+    assert_eq!(madt[46], 0, "processor UID 0");
+    assert_eq!(madt[47], 0, "APIC ID 0");
+    assert_eq!(
+        u32::from_le_bytes(madt[48..52].try_into().unwrap()),
+        1,
+        "entry flags: Enabled (boot candidate)"
+    );
+    assert_eq!(madt[9], 195, "independent recompute: MADT checksum byte");
+    let sum: u8 = madt.iter().fold(0u8, |acc, &b| acc.wrapping_add(b));
+    assert_eq!(sum, 0, "whole-table checksum");
+    // The real parser accepts the built bytes and normalizes the
+    // single LAPIC as the selected BSP with nothing else invented.
+    let parsed = parse(&madt).expect("built MADT must parse");
+    assert_eq!(parsed.cpus.len(), 1);
+    assert!(parsed.io_apics.is_empty(), "no fabricated I/O APIC");
+    assert!(parsed.interrupt_overrides.is_empty());
+    assert!(parsed.nmis.is_empty());
+    let topology = normalize(&parsed, 0).expect("BSP 0 must normalize");
+    assert_eq!(topology.local_apic_address, 0xFEE0_0000);
+    assert_eq!(topology.discovered_cpu_count, 1);
+    assert_eq!(topology.boot_candidate_count, 1);
+    assert_eq!(topology.selected_cpu_count, 1);
+    assert_eq!(topology.cpus[0].apic_id, 0);
+    assert_eq!(topology.cpus[0].interface, ApicInterface::XApic);
+    assert_eq!(topology.cpus[0].availability, CpuAvailability::Enabled);
+    assert!(topology.cpus[0].is_bsp && topology.cpus[0].selected);
+    // Placement constants: first 16-byte slot after the FADT, wholly
+    // inside the BIOS scan window and guest RAM, clear of the FADT.
+    assert_eq!(LINUX_GUEST_MADT_GPA, 0x000E_0140);
+    assert_eq!(LINUX_GUEST_MADT_GPA % 16, 0, "16-byte aligned slot");
+    assert!(LINUX_GUEST_FADT_GPA + LINUX_GUEST_FADT_LEN as u64 <= LINUX_GUEST_MADT_GPA);
+    assert!(
+        LINUX_GUEST_MADT_GPA + LINUX_GUEST_MADT_LEN as u64 <= LINUX_GUEST_BIOS_WINDOW_END
+    );
+    assert!(LINUX_GUEST_MADT_GPA + LINUX_GUEST_MADT_LEN as u64 <= LINUX_GUEST_RAM_END);
+}
+
+#[test]
+fn guest_madt_placement_clears_composed_gpas_as_they_drift_upward() {
+    let initramfs_len = good_initramfs_bytes().len() as u64;
+    let mut headers = vec![BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse")];
+    for alignment in [1u32, 0x1000, 0x0100_0000, 0x0200_0000, 0x0400_0000] {
+        let mut img = good_image();
+        set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, alignment);
+        headers.push(
+            BzImageHeader::parse(&img)
+                .unwrap_or_else(|e| panic!("alignment {alignment:#x} must parse: {e:?}")),
+        );
+    }
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    headers.push(BzImageHeader::parse(&bz_image).expect("repo bzImage must parse"));
+    for header in &headers {
+        let (kernel_gpa, initramfs_gpa) =
+            linux_guest_payload_load_gpas(header, initramfs_len)
+                .expect("composed GPAs must fit guest RAM");
+        let span = core::cmp::max(
+            header.protected_mode_size as u64,
+            u64::from(header.init_size),
+        );
+        assert_eq!(
+            validate_linux_guest_madt_placement(
+                kernel_gpa,
+                span,
+                Some((initramfs_gpa, initramfs_len)),
+            ),
+            Ok(()),
+            "composed ranges must clear the MADT range"
+        );
+        assert_eq!(
+            validate_linux_guest_madt_placement(kernel_gpa, span, None),
+            Ok(())
+        );
+    }
+    super::linux_boot::validate_linux_payload(LinuxPayload::mock())
+        .expect("mock payload must validate with MADT placement gate");
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0400_0000);
+    let relocated: &'static [u8] = Box::leak(Box::new(img));
+    super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+        relocated,
+        Some(leak_bytes(good_initramfs_bytes())),
+    ))
+    .expect("relocated embedded payload must validate with MADT placement gate");
+}
+
+#[test]
+fn guest_madt_placement_refuses_collisions_typed() {
+    let collides = Err(LinuxBootError::InvalidLinuxPayload(
+        "acpi MADT placement collides with guest payload",
+    ));
+    let exceeds = Err(LinuxBootError::InvalidLinuxPayload(
+        "acpi MADT placement exceeds guest RAM",
+    ));
+    // Kernel range inside the MADT, and straddling the MADT start.
+    assert_eq!(
+        validate_linux_guest_madt_placement(LINUX_GUEST_MADT_GPA, 4096, None),
+        collides
+    );
+    assert_eq!(
+        validate_linux_guest_madt_placement(LINUX_GUEST_MADT_GPA - 0x100, 0x200, None),
+        collides
+    );
+    // Initramfs range straddling the MADT end.
+    assert_eq!(
+        validate_linux_guest_madt_placement(
+            LINUX_GUEST_KERNEL_GPA,
+            4096,
+            Some((LINUX_GUEST_MADT_GPA + 16, 4096)),
+        ),
+        collides
+    );
+    // Ranges ending exactly at the MADT start (the FADT tail slot)
+    // or starting exactly at its end are disjoint, not collisions.
+    let madt_end = LINUX_GUEST_MADT_GPA + LINUX_GUEST_MADT_LEN as u64;
+    assert_eq!(
+        validate_linux_guest_madt_placement(LINUX_GUEST_MADT_GPA - 0x1000, 0x1000, None),
+        Ok(())
+    );
+    assert_eq!(
+        validate_linux_guest_madt_placement(
+            LINUX_GUEST_KERNEL_GPA,
+            4096,
+            Some((madt_end, 4096)),
+        ),
+        Ok(())
+    );
+    // An empty range collides with nothing.
+    assert_eq!(
+        validate_linux_guest_madt_placement(LINUX_GUEST_MADT_GPA, 0, Some((LINUX_GUEST_MADT_GPA, 0))),
+        Ok(())
+    );
+    // Overflowing range ends refuse typed, never wrap into a pass.
+    assert_eq!(
+        validate_linux_guest_madt_placement(u64::MAX - 8, 16, None),
+        exceeds
+    );
+    assert_eq!(
+        validate_linux_guest_madt_placement(
+            LINUX_GUEST_KERNEL_GPA,
+            4096,
+            Some((u64::MAX - 8, 16)),
+        ),
+        exceeds
+    );
+}
+
+#[test]
+fn guest_single_vcpu_shape_on_both_backends_is_pinned() {
+    // The one-entry MADT rests on exactly one launched vCPU per
+    // backend. VMX: the Linux launch performs the single
+    // vmlaunch at the boot-params GPA, and CPUID leaf 1 reports
+    // EBX 0 (APIC ID 0, one logical CPU). SVM: CPUID leaf 1 masks
+    // EBX to the CLFLUSH byte only, zeroing the APIC-ID and
+    // logical-ID fields, over the single shared preparation the
+    // SVM guest reuses (`prepare_real_linux_guest_for_backend`).
+    let vmx = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/vmx.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read vmx.rs: {e}"));
+    assert_eq!(
+        vmx.matches("let launch_failed = unsafe { vmlaunch_linux_entry(layout.boot_params_gpa) };")
+            .count(),
+        1,
+        "VMX Linux launch must execute exactly one vmlaunch"
+    );
+    assert!(
+        vmx.contains("init_bsp_vmxon()"),
+        "VMX Linux launch must stay on the BSP"
+    );
+    assert!(
+        vmx.contains("                ebx: 0,"),
+        "VMX CPUID leaf 1 must report APIC ID 0 / one logical CPU"
+    );
+    let svm = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/svm.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read svm.rs: {e}"));
+    assert!(
+        svm.contains("ebx: host.ebx & 0x0000_FF00, // CLFLUSH line size"),
+        "SVM CPUID leaf 1 must mask APIC-ID/logical-ID fields to zero"
+    );
+    assert!(
+        svm.contains("prepare_real_linux_guest_for_backend()"),
+        "SVM guest must reuse the shared single-vCPU preparation"
+    );
+    assert!(
+        svm.contains("fn prepare_vmcb_linux_guest("),
+        "SVM Linux guest must stay the single prepared VMCB path"
+    );
 }
