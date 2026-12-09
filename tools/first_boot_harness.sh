@@ -29,6 +29,11 @@ set -uo pipefail
 
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# Derived backend label (tools/boot_backend.sh): qemu accel + kernel
+# provenance; UNKNOWN fail-closed when qemu is absent.
+# shellcheck source=tools/boot_backend.sh
+source "$project_root/tools/boot_backend.sh"
+
 qemu_bin="${FIRST_BOOT_QEMU_BIN:-qemu-system-x86_64}"
 ovmf_dirs="${FIRST_BOOT_OVMF_DIRS:-/usr/share/OVMF:/usr/share/ovmf:/usr/share/qemu:$project_root/target/ovmf}"
 runner="${FIRST_BOOT_RUNNER:-$project_root/tools/phase2_boot_run.sh}"
@@ -83,6 +88,11 @@ if [[ ${#missing[@]} -gt 0 ]]; then
     for item in "${missing[@]}"; do
         echo "missing: $item"
     done
+    if [[ -n "$qemu_path" ]]; then
+        echo "backend=$(detect_boot_backend "$qemu_path")"
+    else
+        echo "backend=UNKNOWN"
+    fi
     echo "install: sudo apt install qemu-system-x86 ovmf"
     echo "profile (runbook sec.2): tools/phase2_boot_run.sh run --smp 1 --run-id <cell>-<runNN> --out <DIR>"
     echo "note: no QEMU/OVMF on this host; nothing was booted and no boot evidence is claimed"
@@ -92,6 +102,7 @@ fi
 echo "STATUS=READY"
 echo "qemu=$qemu_path"
 echo "qemu_version=$("$qemu_path" --version 2>/dev/null | head -n 1)"
+echo "backend=$(detect_boot_backend "$qemu_path")"
 echo "ovmf=$ovmf_desc"
 echo "profile=tools/phase2_boot_run.sh run --smp 1 (timeout 90s, -accel kvm, q35, 256M)"
 echo "NOTE=present path UNVERIFIED on authoring host (no QEMU there, runbook sec.3); delegation below is unobserved"
