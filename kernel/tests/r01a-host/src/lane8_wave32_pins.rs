@@ -86,9 +86,9 @@ fn lane8_wave32_retained_shape_pin() {
         "retained store census in boot window"
     );
     assert_eq!(
-        count(&entry, "(*core::ptr::addr_of!(VFS_SERVER_RETAINED)).is_some()"),
-        1,
-        "entry retained-read census"
+        count(&entry, "addr_of_mut!(VFS_SERVER_RETAINED)"),
+        0,
+        "entry retained-read census (wave37: entry delegates to vfs_server_serve_one)"
     );
     assert_eq!(
         count(&boot, "let mut retained_server: Option<VfsServer> = None;"),
@@ -116,19 +116,23 @@ fn lane8_wave32_retained_shape_pin() {
     assert!(idx(&spawn, "vfs_server_thread_entry as *const () as u64") < idx(&spawn, "tcb_start(vfs_boot::CPTR_VFS_TCB)"), "order: configure before start");
     assert_eq!(count(&spawn, "SeamBlocked"), 0, "spawn arm is not seam-blocked");
 
-    // Entry recv loop shape: retained read, then one loop with
-    // one recv and one yield, never returning, zero send sites.
+    // Entry loop shape (wave37 flip): entry is a thin never-return
+    // loop delegating to vfs_server_serve_one, which owns the
+    // retained read, request-endpoint recvs, serve dispatch and
+    // reply-endpoint sends. Every serve_one refusal yields+returns.
     assert_eq!(count(&main, "extern \"C\" fn vfs_server_thread_entry() -> !"), 1, "entry definition census");
     assert_eq!(count(&entry, "loop {"), 1, "entry recv loop census");
-    assert_eq!(count(&entry, "recv_word(vfs_boot::CPTR_VFS_ENDPOINT, &mut out)"), 1, "entry recv site census");
+    assert_eq!(count(&entry, "vfs_server_serve_one()"), 1, "entry delegation census (wave37)");
     assert_eq!(count(&entry, "yield_now();"), 1, "entry yield census");
-    assert_eq!(count(&entry, "send_word"), 0, "entry holds no send_word site");
-    assert_eq!(count(&entry, "SYS_SEND"), 0, "entry holds no SYS_SEND token");
-    assert_eq!(count(&entry, "send("), 0, "entry holds no send call");
-    assert_eq!(count(&entry, "shell_syscall"), 0, "entry holds no shell syscall door");
     assert_eq!(count(&entry, "return"), 0, "entry never returns");
-    assert!(idx(&entry, "addr_of!(VFS_SERVER_RETAINED)") < idx(&entry, "loop {"), "entry reads the retained slot before the recv loop");
-    assert!(idx(&entry, "loop {") < idx(&entry, "recv_word(") && idx(&entry, "recv_word(") < idx(&entry, "yield_now();"), "entry loop order: recv then yield");
+    assert_eq!(count(&entry, "shell_syscall"), 0, "entry holds no shell syscall door");
+    let serve = window(&main, "fn vfs_server_serve_one()", "fn vfs_server_thread_entry()");
+    assert_eq!(count(&serve, "addr_of_mut!(VFS_SERVER_RETAINED)"), 1, "serve_one retained-read census (wave37)");
+    assert_eq!(count(&serve, "recv_word(vfs_boot::CPTR_VFS_ENDPOINT"), 2, "serve_one request recv census (wave37: first + batch frames)");
+    assert_eq!(count(&serve, "serve_wire_request("), 1, "serve_one dispatch census (wave37)");
+    assert_eq!(count(&serve, "send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT"), 1, "serve_one reply send census (wave37)");
+    assert_eq!(count(&serve, "yield_now();"), 10, "serve_one refusal yield census (wave37)");
+    assert!(idx(&entry, "loop {") < idx(&entry, "vfs_server_serve_one()") && idx(&entry, "vfs_server_serve_one()") < idx(&entry, "yield_now();"), "entry loop order: serve then yield");
 
     // Grant and MarkReady stay seam-blocked behind one arm.
     assert_eq!(count(&main, "StepOutcome::SeamBlocked"), 1, "executor SeamBlocked census");

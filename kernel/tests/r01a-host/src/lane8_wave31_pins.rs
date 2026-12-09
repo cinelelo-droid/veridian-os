@@ -533,7 +533,7 @@ fn lane8_wave31_seam_census_pin() {
     assert_eq!(count(&main, "Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"), 1, "seam arm census covering grant/ready (wave32)");
     assert_eq!(count(&boot, "StepOutcome::SeamBlocked"), 1, "seam arm lives in boot_vfs_server");
     let vfs_boot = source_pins::read_anchor("init/src/vfs_boot.rs");
-    assert_eq!(count(&vfs_boot, "SeamBlocked"), 2, "vfs_boot SeamBlocked variant + wave36 reply-slot doc mention census");
+    assert_eq!(count(&vfs_boot, "SeamBlocked"), 3, "vfs_boot SeamBlocked variant + wave36/37 doc mention census");
     let advance = window(&vfs_boot, "pub fn advance(", "pub fn route(");
     assert_eq!(count(&advance, "outcome != StepOutcome::Ok"), 1, "advance treats non-Ok generically");
     assert_eq!(count(&advance, "SeamBlocked"), 0, "advance holds no seam literal");
