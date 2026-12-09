@@ -5898,3 +5898,312 @@ fn svm_linux_launch_gates_caps_and_entry_divergences_wave27() {
     );
 }
 
+// Lane 4 (Wave-28, branch orch2/lane4-linuxboot27): synthetic
+// VmxCapabilities audit. Whole-body read result: the shared builder
+// build_prepared_linux_guest never reads a caps field itself. Its
+// only caps use is handing the whole struct to Ept::new, and
+// Ept::new reads exactly four fields (ept, ept_4_level,
+// ept_write_back as refusal gates, ept_ad_bits for the EPTP AD
+// bit). Every layout decision (payload validation, cmdline
+// selection, kernel and initramfs GPA choice, validate_linux_layout
+// ranges, boot-params write) takes no caps argument, so synthetic
+// caps cannot accept a layout probed caps would refuse. The three
+// refusal gates are VMX-EPT hardware gates: on the SVM path they
+// are intentionally satisfied by the synthetic values while the
+// real NPT honesty gates (nested paging, ASID count, NRIPS) run on
+// SvmCapabilities in the SVM launcher before preparation. Threading
+// probed VMX caps into the SVM builder would instead refuse valid
+// SVM guests on hardware without VMX EPT. Pins only; no production
+// change is demonstrated correct.
+
+#[test]
+fn synthetic_vmxcaps_unused_for_layout_wave28() {
+    let svm = wave27_source("svm.rs");
+    let vmx = wave27_source("vmx.rs");
+    let linux_boot = wave27_source("linux_boot.rs");
+    // Both synthetic construction sites set identical values: the
+    // prepare-only fallback in prepare_linux_guest and the backend
+    // entry point prepare_real_linux_guest_for_backend. Each field
+    // line appears exactly twice across the combined slice.
+    let synthetic = wave27_slice(
+        &vmx,
+        "pub fn prepare_linux_guest()",
+        "fn build_prepared_linux_guest(",
+    );
+    for needle in [
+        "vmx: false,",
+        "revision_id: 0,",
+        "true_controls: false,",
+        "ept: true,",
+        "unrestricted_guest: false,",
+        "ept_4_level: true,",
+        "ept_write_back: true,",
+        "ept_ad_bits: false,",
+    ] {
+        assert_eq!(
+            synthetic.matches(needle).count(),
+            2,
+            "both synthetic caps sites must keep {needle}"
+        );
+    }
+    let prepare_real = wave27_slice(
+        &vmx,
+        "pub fn prepare_real_linux_guest_for_backend()",
+        "fn build_prepared_linux_guest(",
+    );
+    assert!(
+        prepare_real.contains("build_prepared_linux_guest(caps, payload)"),
+        "backend entry point must feed the synthetic caps to the shared builder"
+    );
+    // The probed construction derives every field from CPUID/MSR
+    // reads in init_bsp_probe; the synthetic values above match
+    // none of these expressions except by coincidence of result.
+    let probed = wave27_slice(&vmx, "pub fn init_bsp_probe()", "pub fn init_bsp_vmxon()");
+    for needle in [
+        "let caps = VmxCapabilities {",
+        "ept: ept_supported,",
+        "unrestricted_guest: (proc2_allowed_one & SECONDARY_UNRESTRICTED_GUEST) != 0,",
+        "ept_4_level: (ept_vpid & EPT_CAP_4_LEVEL_WALK) != 0,",
+        "ept_write_back: (ept_vpid & EPT_CAP_MEMORY_TYPE_WB) != 0,",
+        "ept_ad_bits: (ept_vpid & EPT_CAP_AD_BITS) != 0,",
+    ] {
+        assert!(probed.contains(needle), "probed caps must keep {needle}");
+    }
+    // The builder reads no caps field directly: the whole struct
+    // goes to Ept::new exactly once, and no field-read syntax
+    // appears anywhere in the builder body.
+    let builder = wave27_slice(
+        &vmx,
+        "fn build_prepared_linux_guest(",
+        "fn reset_linux_progress()",
+    );
+    assert_eq!(
+        builder.matches("Ept::new(caps)").count(),
+        1,
+        "builder must hand caps to Ept::new exactly once"
+    );
+    assert!(
+        !builder.contains("caps."),
+        "builder must not read any caps field directly"
+    );
+    wave27_ordered(
+        builder,
+        &[
+            "GuestMemory::new_linux_128m()?",
+            "Ept::new(caps)?",
+            "memory.map_all_ept(&mut ept, EptPerms::rwx())?",
+            "validate_linux_payload(payload)?;",
+            "validate_linux_layout(",
+            "write_linux_boot_params(&memory, payload.bz_image, &header, &layout)?;",
+        ],
+        "builder caps handoff order",
+    );
+    assert!(
+        builder.contains("validated_eptp: ept.eptp(),"),
+        "builder must stamp the layout EPTP from the built EPT"
+    );
+    // Ept::new is the only in-builder caps reader, and it reads
+    // exactly the four EPT fields: three refusal gates plus the
+    // AD-bit conditional. The other four fields have no reader
+    // here.
+    let ept_new = wave27_slice(
+        &vmx,
+        "fn new(caps: VmxCapabilities) -> Result<Self, VmxError> {",
+        "fn map_4k(",
+    );
+    for needle in [
+        "if !caps.ept {",
+        "MissingEptCapability(\"secondary EPT control\")",
+        "if !caps.ept_4_level {",
+        "MissingEptCapability(\"4-level EPT walk\")",
+        "if !caps.ept_write_back {",
+        "MissingEptCapability(\"write-back EPT memory type\")",
+        "let mut eptp = pml4.as_u64() | EPTP_WB | EPTP_4_LEVEL;",
+        "if caps.ept_ad_bits {",
+        "eptp |= EPTP_ENABLE_AD;",
+    ] {
+        assert!(ept_new.contains(needle), "Ept::new must keep {needle}");
+    }
+    for needle in [
+        "caps.vmx",
+        "caps.revision_id",
+        "caps.true_controls",
+        "caps.unrestricted_guest",
+    ] {
+        assert!(
+            !ept_new.contains(needle),
+            "Ept::new must not read {needle}"
+        );
+    }
+    // Every validation and loading step the builder delegates to
+    // is caps-free by signature: no VmxCapabilities parameter and
+    // no caps field read in any of these bodies.
+    let fresh = wave27_slice(&vmx, "fn new_linux_128m()", "fn contains_range(");
+    let writer = wave27_slice(&vmx, "fn write_linux_boot_params(", "struct LinuxPayloadRange {");
+    let layout = wave27_slice(&vmx, "fn validate_linux_layout(", "fn linux_cmdline_text(");
+    let cmdline_validator =
+        wave27_slice(&vmx, "fn validate_linux_cmdline(", "fn validate_guest_range(");
+    let range = wave27_slice(&vmx, "fn validate_guest_range(", "fn validate_no_overlap(");
+    let overlap = wave27_slice(&vmx, "fn validate_no_overlap(", "fn validate_linux_layout(");
+    let payload_validate = wave27_slice(
+        &linux_boot,
+        "pub fn validate_linux_payload(payload: LinuxPayload)",
+        "const INITRAMFS_GZIP_MAGIC",
+    );
+    for (what, body) in [
+        ("GuestMemory::new_linux_128m", fresh),
+        ("write_linux_boot_params", writer),
+        ("validate_linux_layout", layout),
+        ("validate_linux_cmdline", cmdline_validator),
+        ("validate_guest_range", range),
+        ("validate_no_overlap", overlap),
+        ("validate_linux_payload", payload_validate),
+    ] {
+        assert!(
+            !body.contains("VmxCapabilities"),
+            "{what} must stay caps-free"
+        );
+        assert!(!body.contains("caps."), "{what} must not read caps fields");
+        assert!(!body.contains("caps:"), "{what} must not take a caps parameter");
+    }
+    // The SVM side never sees VMX caps or the synthetic EPTP: it
+    // consumes the prepared layout and GuestMemory regions only,
+    // and programs its own NPT nCR3.
+    assert!(
+        !svm.contains("VmxCapabilities"),
+        "svm.rs must not name the VMX caps type"
+    );
+    assert!(
+        !svm.contains("validated_eptp"),
+        "svm.rs must not consume the synthetic validated EPTP"
+    );
+}
+
+// Per-field reader map outside the builder: the four fields the
+// builder never reads (vmx, revision_id, true_controls,
+// unrestricted_guest) are launch-time only. On the VMX path the
+// probed caps gate launch before the builder runs and configure
+// the VMCS after it; on the SVM path the synthetic values never
+// reach any reader, because the SVM gates include the nested
+// paging and ASID checks ahead of preparation and the NPT nCR3
+// replacement afterwards.
+
+#[test]
+fn vmxcaps_launch_time_readers_outside_builder_wave28() {
+    let svm = wave27_source("svm.rs");
+    let vmx = wave27_source("vmx.rs");
+    // VMX launcher: probed caps gate EPT and unrestricted guest
+    // before the builder, then the same caps configure the VMCS
+    // execution controls after it. No caps gate sits between
+    // preparation and entry beyond the builder EPT gates.
+    let vmx_launch = wave27_slice(
+        &vmx,
+        "pub fn launch_linux_guest_smoke()",
+        "fn prepare_bsp_for_vmxon()",
+    );
+    wave27_ordered(
+        vmx_launch,
+        &[
+            "let caps = init_bsp_probe()?;",
+            "MissingEptCapability(\"EPT\")",
+            "MissingEptCapability(\"unrestricted guest\")",
+            "build_prepared_linux_guest(caps, payload)?;",
+            "configure_vmcs_execution_controls(caps, &guest.ept)?;",
+        ],
+        "vmx launcher caps threading",
+    );
+    // Execution-control configuration reads caps only through
+    // control_msr, and control_msr reads only true_controls to
+    // pick the true or legacy MSR per control group.
+    let configure = wave27_slice(
+        &vmx,
+        "fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept)",
+        "fn handle_vmexit",
+    );
+    for needle in [
+        "control_msr(caps, IA32_VMX_TRUE_PINBASED_CTLS, IA32_VMX_PINBASED_CTLS),",
+        "control_msr(caps, IA32_VMX_TRUE_PROCBASED_CTLS, IA32_VMX_PROCBASED_CTLS),",
+        "control_msr(caps, IA32_VMX_TRUE_EXIT_CTLS, IA32_VMX_EXIT_CTLS),",
+        "control_msr(caps, IA32_VMX_TRUE_ENTRY_CTLS, IA32_VMX_ENTRY_CTLS),",
+        "vmwrite_checked(VMCS_CTRL_EPT_POINTER, ept.eptp(), \"eptp\")?;",
+    ] {
+        assert!(configure.contains(needle), "configure must keep {needle}");
+    }
+    let control_msr = wave27_slice(
+        &vmx,
+        "fn control_msr(caps: VmxCapabilities",
+        "fn adjust_control(",
+    );
+    assert!(
+        control_msr.contains("if caps.true_controls {"),
+        "control_msr must keep the true_controls selector"
+    );
+    for needle in ["caps.vmx", "caps.revision_id", "caps.ept", "caps.unrestricted_guest"] {
+        assert!(
+            !control_msr.contains(needle),
+            "control_msr must not read {needle}"
+        );
+    }
+    // revision_id is consumed only at VMXON/VMCS construction and
+    // the probe log; the vmx field itself is never read anywhere
+    // in vmx.rs (the probe errors out before returning when the
+    // CPUID bit is clear, so a returned caps always has vmx set).
+    for needle in [
+        "VmxRegion::new(\"vmxon\", caps.revision_id)",
+        "Vmcs::new(caps.revision_id)?",
+    ] {
+        assert!(vmx.contains(needle), "vmx.rs must keep {needle}");
+    }
+    assert!(
+        !vmx.contains("caps.vmx"),
+        "the vmx caps field must have no reader in vmx.rs"
+    );
+    // SVM honesty gates run on SvmCapabilities before preparation:
+    // the launcher gates nested paging and NRIPS, then the guest
+    // constructor rechecks nested paging and the ASID count, all
+    // before the shared builder is called with synthetic caps.
+    let svm_launch = wave27_slice(
+        &svm,
+        "pub fn launch_linux_guest_smoke()",
+        "fn log_linux_svm_capability_gate",
+    );
+    wave27_ordered(
+        svm_launch,
+        &[
+            "let caps = init_bsp_probe()?;",
+            "linux_guest_payload_present()",
+            "MissingCapability(\"np\")",
+            "MissingCapability(\"nrips\")",
+            "SvmLinuxGuest::new(report.capabilities)?",
+        ],
+        "svm launcher caps gates",
+    );
+    let guest_new = wave27_slice(&svm, "impl SvmLinuxGuest {", "fn layout(&self)");
+    wave27_ordered(
+        guest_new,
+        &[
+            "if !caps.features.nested_paging {",
+            "if caps.asid_count < LINUX_ASID {",
+            "MissingCapability(\"svm linux asid\")",
+            "prepare_real_linux_guest_for_backend()",
+        ],
+        "svm guest constructor caps gates",
+    );
+    // After preparation the SVM path rechecks nested paging and
+    // programs the NPT nCR3 from its own Npt, never the EPTP the
+    // builder stamped into the layout from synthetic caps.
+    let prepare_vmcb = wave27_slice(
+        &svm,
+        "fn prepare_vmcb_linux_guest(",
+        "fn run_svm_linux_guest(",
+    );
+    assert!(
+        prepare_vmcb.contains("if !caps.features.nested_paging {"),
+        "vmcb preparation must recheck nested paging"
+    );
+    assert!(
+        prepare_vmcb.contains("guest.npt.ncr3()"),
+        "vmcb preparation must program the NPT nCR3"
+    );
+}
+
