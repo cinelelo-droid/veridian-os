@@ -595,9 +595,15 @@ impl MockFsDriver {
         if self.next_handle == 0 {
             return Err(VfsError::InternalError);
         }
-        if !self.handles.iter().any(|h| h.is_none()) {
-            return Err(VfsError::TooManyOpenFilesGlobal);
-        }
+        let idx = self
+            .handles
+            .iter()
+            .position(|h| h.is_none())
+            .ok_or(VfsError::TooManyOpenFilesGlobal)?;
+        let next_handle_after = self
+            .next_handle
+            .checked_add(1)
+            .ok_or(VfsError::InternalError)?;
         let snap = self.flush_snapshot(fs);
         let node_id = if fs.exists(path) {
             // Exclusive create refuses on any existing path, before the
@@ -632,16 +638,8 @@ impl MockFsDriver {
         // Track open count on the node.
         fs.open_node(node_id)?;
 
-        let idx = self
-            .handles
-            .iter()
-            .position(|h| h.is_none())
-            .ok_or(VfsError::TooManyOpenFilesGlobal)?;
         let handle = DriverHandle::new(self.next_handle);
-        self.next_handle = self
-            .next_handle
-            .checked_add(1)
-            .ok_or(VfsError::InternalError)?;
+        self.next_handle = next_handle_after;
 
         let is_dir = {
             let node = fs.get_node(node_id)?;
@@ -904,6 +902,9 @@ impl MockFsDriver {
     /// Create a new file explicitly (like open with exclusive create).
     ///
     /// Returns a [`DriverHandle`] to the newly created file.
+    /// Handle admission (free slot, counter with room to advance)
+    /// is verified before the file is created, mirroring [`Self::open`],
+    /// so a refused create leaves no phantom file in the fs view.
     #[allow(clippy::too_many_arguments)]
     pub fn create(
         &mut self,
@@ -915,18 +916,24 @@ impl MockFsDriver {
         group: GroupId,
         granted_rights: VfsRights,
     ) -> VfsResult<DriverHandle> {
-        let snap = self.flush_snapshot(fs);
-        let node_id = fs.create_file(path, mode, b"", owner, group)?;
+        // Admission before mutation, mirroring open: a failed
+        // create must never leave a phantom file in the fs view.
+        if self.next_handle == 0 {
+            return Err(VfsError::InternalError);
+        }
         let idx = self
             .handles
             .iter()
             .position(|h| h.is_none())
             .ok_or(VfsError::TooManyOpenFilesGlobal)?;
-        let handle = DriverHandle::new(self.next_handle);
-        self.next_handle = self
+        let next_handle_after = self
             .next_handle
             .checked_add(1)
             .ok_or(VfsError::InternalError)?;
+        let snap = self.flush_snapshot(fs);
+        let node_id = fs.create_file(path, mode, b"", owner, group)?;
+        let handle = DriverHandle::new(self.next_handle);
+        self.next_handle = next_handle_after;
         self.handles[idx] = Some(DriverHandleState {
             handle,
             offset: 0,
@@ -21214,6 +21221,218 @@ mod tests {
         }
         assert_eq!(names2, std::vec![2, 2, 2, 2, 2, 2]);
         client.close(dirfd2).unwrap();
+        client.close(fd).unwrap();
+        client.close(dirfd).unwrap();
+    }
+
+    // -- Wave-29 non-flush partial-mutation pins (client level) -------
+    //
+    // Wave-28 rollback covers flush refusal only. These pins cover
+    // the non-flush residuals: driver create/open mutating the
+    // filesystem and THEN failing handle allocation (full table,
+    // exhausted counter) returned Err while the created or
+    // truncated node stayed in the fs view with no flush, so
+    // later operations served or persisted state that was never
+    // acked. Contract: the typed refusal leaves no fs trace,
+    // exactly like the flush path.
+
+    fn wave29_force_next_handle(
+        client: &mut crate::client::VfsClient<crate::inprocess_transport::InProcessVfsTransport>,
+        value: u64,
+    ) {
+        client
+            .transport_mut()
+            .server_mut()
+            .get_driver_and_fs_mut(FsDriverId(10))
+            .unwrap()
+            .0
+            .next_handle = value;
+    }
+
+    #[test]
+    fn test_wave29_client_create_full_table_leaves_no_phantom() {
+        use crate::types::{BufferRef, PathRef};
+        let mut client = wave28_block_client();
+        let fd = client
+            .open(PathRef::new(0x1000, 3), OpenFlags::RDWR, FileMode::empty())
+            .unwrap();
+        let dirfd = client
+            .open(
+                PathRef::new(0x1020, 1),
+                OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+                FileMode::empty(),
+            )
+            .unwrap();
+
+        // Fill every remaining driver handle slot directly (the
+        // client fd table caps at 64, below the 128 driver slots).
+        let mut first_filler: Option<DriverHandle> = None;
+        {
+            let srv = client.transport_mut().server_mut();
+            let (drv, fs) = srv.get_driver_and_fs_mut(FsDriverId(10)).unwrap();
+            let filler = np("/f0");
+            while drv.open_count() < VFS_MAX_DRIVER_HANDLES {
+                let h = drv
+                    .open(
+                        &filler,
+                        OpenFlags::RDONLY,
+                        FileMode::empty(),
+                        fs,
+                        SYSTEM_PRINCIPAL_ID,
+                        SYSTEM_GROUP_ID,
+                        VfsRights::ALL,
+                    )
+                    .unwrap();
+                if first_filler.is_none() {
+                    first_filler = Some(h);
+                }
+            }
+        }
+
+        // Create against the full table refuses typed, no ack, no
+        // new client handle (pre-fix and post-fix identical).
+        assert_eq!(
+            client.create(
+                PathRef::new(0x1010, 3),
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+            ),
+            Err(VfsError::TooManyOpenFilesGlobal)
+        );
+        assert_eq!(client.open_fd_count(), 2);
+
+        // No phantom: the directory view lists exactly the six
+        // seeded files.
+        let mut names: std::vec::Vec<std::vec::Vec<u8>> = std::vec::Vec::new();
+        while let Some(entry) = client.readdir(dirfd).unwrap() {
+            names.push(entry.name[..entry.name_len as usize].to_vec());
+        }
+        assert_eq!(
+            names,
+            std::vec![
+                b"f0".to_vec(),
+                b"f1".to_vec(),
+                b"f2".to_vec(),
+                b"f3".to_vec(),
+                b"f4".to_vec(),
+                b"f5".to_vec()
+            ]
+        );
+
+        // Free one driver slot, then the refused path is simply
+        // absent (NotFound; admission no longer masks the lookup).
+        {
+            let srv = client.transport_mut().server_mut();
+            let (drv, fs) = srv.get_driver_and_fs_mut(FsDriverId(10)).unwrap();
+            drv.close(first_filler.unwrap(), fs).unwrap();
+        }
+        assert_eq!(
+            client.open(
+                PathRef::new(0x1010, 3),
+                OpenFlags::RDONLY,
+                FileMode::empty()
+            ),
+            Err(VfsError::NotFound)
+        );
+
+        // Collateral flush via a pre-opened handle lands coherently:
+        // the acked write persists, sectors still hold six entries.
+        assert_eq!(client.write(fd, BufferRef::new(0x3000, 2)), Ok(2));
+        let sectors = wave28_sector_image(&mut client);
+        assert_eq!(u32::from_le_bytes(sectors[0][8..12].try_into().unwrap()), 6);
+        assert_eq!(&sectors[1][..6], b"XXdy-0");
+
+        client.close(fd).unwrap();
+        client.close(dirfd).unwrap();
+    }
+
+    #[test]
+    fn test_wave29_client_open_counter_exhausted_leaves_no_phantom_or_truncation() {
+        use crate::types::{BufferRef, PathRef};
+        let mut client = wave28_block_client();
+        let fd = client
+            .open(PathRef::new(0x1000, 3), OpenFlags::RDWR, FileMode::empty())
+            .unwrap();
+        let dirfd = client
+            .open(
+                PathRef::new(0x1020, 1),
+                OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+                FileMode::empty(),
+            )
+            .unwrap();
+
+        // Open-path analogue (slot insert is pre-checked in open;
+        // the exhausted counter is the reachable late error):
+        // force the driver counter to u64::MAX, then open-with-
+        // create refuses typed InternalError with no ack.
+        wave29_force_next_handle(&mut client, u64::MAX);
+        assert_eq!(
+            client.open(
+                PathRef::new(0x1010, 3),
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+            ),
+            Err(VfsError::InternalError)
+        );
+        assert_eq!(client.open_fd_count(), 2);
+        wave29_force_next_handle(&mut client, 1000);
+
+        // No phantom create: directory view and sectors hold only
+        // the six seeded files, and the refused path is absent.
+        let mut names: std::vec::Vec<std::vec::Vec<u8>> = std::vec::Vec::new();
+        while let Some(entry) = client.readdir(dirfd).unwrap() {
+            names.push(entry.name[..entry.name_len as usize].to_vec());
+        }
+        assert_eq!(
+            names,
+            std::vec![
+                b"f0".to_vec(),
+                b"f1".to_vec(),
+                b"f2".to_vec(),
+                b"f3".to_vec(),
+                b"f4".to_vec(),
+                b"f5".to_vec()
+            ]
+        );
+        assert_eq!(
+            client.open(
+                PathRef::new(0x1010, 3),
+                OpenFlags::RDONLY,
+                FileMode::empty()
+            ),
+            Err(VfsError::NotFound)
+        );
+        assert_eq!(
+            u32::from_le_bytes(wave28_sector_image(&mut client)[0][8..12].try_into().unwrap()),
+            6
+        );
+
+        // Truncate leg: exhausted counter refuses before touching
+        // the existing file; its contents survive in both views.
+        wave29_force_next_handle(&mut client, u64::MAX);
+        assert_eq!(
+            client.open(
+                PathRef::new(0x1000, 3),
+                OpenFlags::RDWR | OpenFlags::TRUNC,
+                FileMode::empty()
+            ),
+            Err(VfsError::InternalError)
+        );
+        wave29_force_next_handle(&mut client, 2000);
+        assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+        let n = client.read(fd, BufferRef::new(0x2000, 512)).unwrap();
+        let readback = client
+            .transport_mut()
+            .memory()
+            .read_path(PathRef::new(0x2000, n))
+            .unwrap()
+            .as_bytes()
+            .to_vec();
+        assert_eq!(readback, b"body-0");
+        let sectors = wave28_sector_image(&mut client);
+        assert_eq!(u32::from_le_bytes(sectors[0][8..12].try_into().unwrap()), 6);
+        assert_eq!(&sectors[1][..6], b"body-0");
+
         client.close(fd).unwrap();
         client.close(dirfd).unwrap();
     }
