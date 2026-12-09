@@ -3602,3 +3602,228 @@ fn sec31_mask_only_setter_stale_snapshot_pin() {
         "same-CPU no-op precedes the mask check (sec31)"
     );
 }
+
+/// sec32 (Lane 7 wave-34): placement-path mask-coherence
+/// census, post sec29/30/31. Serial trace: every door
+/// checks the destination mask before begin, but none of
+/// those checks is atomic with begin. Migrate checks under
+/// its snapshot lock, then drops it, saves FPU state, and
+/// locks the source queue before begin. Steal checks the
+/// thief bit at candidate selection under a try lock, then
+/// drops the source queue and saves FPU state before
+/// begin. The setter Ready path writes the new mask, then
+/// begins toward its first set bit. In each gap the
+/// assignment is still at the source, state still Ready,
+/// and is_migrating still false, so the mask-only setter
+/// branch (sec30) can re-lock, pass its flag gate, and
+/// write a source-keeping mask that excludes the pending
+/// destination. Begin then sets is_migrating with no mask
+/// read, the setter freeze attaches only after begin, and
+/// the drain flips the assignment to the excluded
+/// destination with no mask read (sec29 pinned absence).
+/// Distinct from sec31: that stale shape writes no
+/// placement, while this window performs one. The fix
+/// rechecks the destination bit inside
+/// begin_remote_migration under the TCB lock (shift form),
+/// the single choke point all three callers share, so the
+/// check and the flag set are atomic against setter mask
+/// writes, which take the same lock. Each caller already
+/// handles a begin refusal: the setter restores the prior
+/// mask and re-queues at the source, migrate propagates
+/// the error, and steal re-queues at the source. Census
+/// of the six scheduler assignment writes: the drain flip
+/// (gated by begin, now mask-checked there), the idle
+/// init and both create inits (before any narrowed mask
+/// exists; the constructor mask is all ones), the Running
+/// handoff (writes the executing CPU itself and parks the
+/// old assignment as the pending target, an exception
+/// whose divergence no current writer produces: claim
+/// requires assignment equals CPU, the setter refuses a
+/// running thread, and the drain requires Ready), and the
+/// setter move (writes the first set bit of the mask it
+/// just wrote). Resume reads no mask, but inherits
+/// coherence: it revalidates the assignment the writers
+/// above maintain, and the mask-only branch writes no
+/// assignment while its source-keeping condition holds.
+/// Textual pin only: no boot claim.
+#[test]
+fn sec32_placement_census_begin_refusal_pin() {
+    let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+
+    // Census: exactly six assignment writes in the
+    // scheduler, classified by their site markers.
+    assert_eq!(
+        sched.matches("assigned_cpu = ").count(),
+        6,
+        "six scheduler assignment writes (sec32)"
+    );
+    assert_eq!(
+        sched.matches("tcb.assigned_cpu = 0; // Default to Core 0").count(),
+        2,
+        "both create inits still default to core zero (sec32)"
+    );
+    let idle_at = sched
+        .find("pub fn init_ap_idle(")
+        .expect("idle init fn (sec32)");
+    let idle_rest = &sched[idle_at..];
+    let idle_stop = idle_rest
+        .find("pub fn init()")
+        .expect("idle init end (sec32)");
+    assert!(
+        idle_rest[..idle_stop].contains("idle_tcb.assigned_cpu = cpu_id as u8;"),
+        "idle init writes its own cpu (sec32)"
+    );
+    let tcb = source_pins::read_anchor("kernel/src/sched/tcb.rs");
+    assert!(
+        tcb.contains("assigned_cpu: 0,") && tcb.contains("affinity_mask: u64::MAX"),
+        "constructor pairs assignment zero with an all-ones mask (sec32)"
+    );
+
+    // Drain flip: validated in-flight record, then the
+    // flip, still with no mask read (sec29 design retained;
+    // the gate moved to begin, below).
+    let drain_at = sched.find("fn drain_push_mailbox(").expect("drain fn (sec32)");
+    let drain_rest = &sched[drain_at..];
+    let drain_stop = drain_rest
+        .find("fn remove_from_ready_queues_inner(")
+        .expect("drain end (sec32)");
+    let drain = &drain_rest[..drain_stop];
+    let flip_at = drain
+        .find("entry.tcb.assigned_cpu = cpu as u8;")
+        .expect("drain flip (sec32)");
+    assert!(
+        drain[..flip_at].contains("entry.tcb.migration_sequence == message.sequence")
+            && !drain.contains("affinity_mask"),
+        "drain flip is sequence gated and mask-free (sec32)"
+    );
+
+    // Running handoff exception: writes the executing CPU
+    // itself and parks the old assignment as pending.
+    let hand_at = sched
+        .find("fn reschedule_current_inner(")
+        .expect("handoff fn (sec32)");
+    let hand_rest = &sched[hand_at..];
+    let hand_stop = hand_rest
+        .find("fn do_switch_inner(")
+        .expect("handoff end (sec32)");
+    let handoff = &hand_rest[..hand_stop];
+    let hand_flip_at = handoff
+        .find("entry.tcb.assigned_cpu = cpu as u8;")
+        .expect("handoff flip (sec32)")
+        + hand_at;
+    assert!(
+        handoff.contains("Affinity changed while this CPU still executed the TCB.")
+            && handoff.contains("entry.tcb.pending_migration_target = Some(assigned);"),
+        "handoff exception names its shape and parks the old assignment (sec32)"
+    );
+    assert_eq!(
+        sched.matches("entry.tcb.assigned_cpu = cpu as u8;").count(),
+        2,
+        "drain flip and handoff flip are the two cpu writes (sec32)"
+    );
+    let _ = hand_flip_at;
+
+    // Setter move: the first set bit of the mask written
+    // in the same window, both writes ordered.
+    let aff_at = sched
+        .find("pub fn set_affinity_identity(")
+        .expect("affinity fn (sec32)");
+    let aff_rest = &sched[aff_at..];
+    let aff_stop = aff_rest
+        .find("pub fn migrate_thread_core(")
+        .expect("affinity end (sec32)");
+    let affinity = &aff_rest[..aff_stop];
+    let valid_at = affinity
+        .find("entry.tcb.assigned_cpu = valid_cpu as u8;")
+        .expect("setter move (sec32)");
+    let mask_at = affinity[..valid_at]
+        .rfind("entry.tcb.affinity_mask = affinity_mask;")
+        .expect("setter mask write before its move (sec32)");
+    assert!(
+        mask_at < valid_at
+            && affinity.contains("if (affinity_mask & (1 << i)) != 0 {"),
+        "setter move follows its mask write to a set bit (sec32)"
+    );
+    // Mask frozen once a migration is in flight: the Ready
+    // recheck and the mask-only gate both refuse on the
+    // flag (sec30 owns the gate shape; counted here).
+    assert_eq!(
+        affinity.matches("entry.tcb.is_migrating").count(),
+        2,
+        "both setter branches refuse an in-flight migration (sec32)"
+    );
+
+    // Resume inherits coherence: revalidates the assignment
+    // in a loop and enqueues through the checked linker,
+    // reading no mask (sec31 shape restated for the census).
+    let resume_at = sched
+        .find("pub fn resume_thread_identity(")
+        .expect("resume fn (sec32)");
+    let resume_rest = &sched[resume_at..];
+    let resume_stop = resume_rest
+        .find("pub fn set_affinity(")
+        .expect("resume end (sec32)");
+    let resume = &resume_rest[..resume_stop];
+    assert!(
+        resume.contains("entry.tcb.assigned_cpu as usize != cpu")
+            && resume.contains("push_ready_checked_inner(&mut q, cpu, thread_idx, identity)")
+            && !resume.contains("affinity_mask"),
+        "resume follows the maintained assignment, mask-free (sec32)"
+    );
+
+    // Steal selection check retained; its window to begin
+    // is closed by the begin gate below, not by selection.
+    let steal_at = sched.find("pub fn handle_pull_task_ipi(").expect("steal fn (sec32)");
+    assert!(
+        sched[steal_at..].contains("(entry.tcb.affinity_mask & (1 << thief_cpu)) != 0"),
+        "steal selection still honors the mask (sec32)"
+    );
+
+    // The fix: begin rechecks the destination bit under
+    // the TCB lock before setting the in-flight flag, with
+    // a refusal string distinct from the two door strings.
+    // All three callers plus the definition census at four.
+    assert_eq!(
+        sched.matches("begin_remote_migration(").count(),
+        4,
+        "begin definition plus three callers (sec32)"
+    );
+    let begin_at = sched
+        .find("fn begin_remote_migration(")
+        .expect("begin fn (sec32)");
+    let begin_rest = &sched[begin_at..];
+    let begin_stop = begin_rest
+        .find("fn rollback_remote_migration(")
+        .expect("begin end (sec32)");
+    let begin_fn = &begin_rest[..begin_stop];
+    let check_at = begin_fn
+        .find("(entry.tcb.affinity_mask >> target_cpu) & 1 == 0")
+        .expect("begin destination mask check (sec32)");
+    let refusal_at = begin_fn[check_at..]
+        .find("migration destination is outside the affinity mask")
+        .expect("begin refusal string (sec32)")
+        + check_at;
+    let flag_at = begin_fn
+        .find("entry.tcb.is_migrating = true;")
+        .expect("begin flag set (sec32)");
+    assert!(
+        check_at < refusal_at && refusal_at < flag_at,
+        "begin refuses an outside-mask destination before the flag set (sec32)"
+    );
+    assert!(
+        !begin_fn.contains("assigned_cpu ="),
+        "begin still writes no assignment (sec32)"
+    );
+    // Consult census: the three door consults in ampersand
+    // form (sec31) plus the begin shift-form consult.
+    assert_eq!(
+        sched.matches("entry.tcb.affinity_mask &").count(),
+        3,
+        "three door consults retained (sec32)"
+    );
+    assert_eq!(
+        sched.matches("entry.tcb.affinity_mask >>").count(),
+        1,
+        "one begin consult added (sec32)"
+    );
+}

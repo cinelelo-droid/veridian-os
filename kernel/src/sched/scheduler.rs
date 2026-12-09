@@ -1096,6 +1096,9 @@ fn begin_remote_migration(
     if entry.tcb.is_migrating {
         return Err("thread is already migrating");
     }
+    if (entry.tcb.affinity_mask >> target_cpu) & 1 == 0 {
+        return Err("migration destination is outside the affinity mask");
+    }
     entry.tcb.migration_generation = entry.tcb.migration_generation.wrapping_add(1);
     let local_sequence = entry.tcb.migration_generation;
     let message = placement::MigrationMessage::for_tcb(

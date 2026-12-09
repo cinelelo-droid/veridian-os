@@ -319,3 +319,51 @@ target dir: cargo check clean (host harness); sec31,
 sec30, sec29 each pass; set_affinity 5 pass;
 usercopy_plan 47 pass. Nothing booted; QEMU absent.
 Ceiling: TESTED (host pins only).
+
+## sec32 (Lane 7 wave-34): placement census, begin-lock refusal
+
+Base: 75d735801. Branch: orch2/lane7-sec32. Census of the
+six scheduler assignment writes, each read whole-body:
+the drain flip (sequence-gated, mask-free by sec29 design),
+the idle init to its own CPU, both create inits to core
+zero (the constructor pairs assignment zero with an
+all-ones mask, so no narrowed mask is violated), the
+Running handoff (writes the executing CPU itself and parks
+the old assignment as the pending target; its divergence
+is unreachable today because claim requires assignment
+equals CPU, the setter refuses a running thread, and the
+drain requires Ready), and the setter move (first set bit
+of the mask written in the same window). Resume reads no
+mask (sec31) but inherits coherence from those writers:
+it revalidates the assignment in a loop and enqueues
+through the checked linker. Steal still checks the thief
+bit at selection (sec29).
+
+Demonstrated incoherence: no door check is atomic with
+begin. Migrate checks under its snapshot lock, steal
+checks at selection, and the setter Ready path writes its
+mask, all before begin takes the TCB lock; in each gap the
+thread is Ready at the source with is_migrating still
+false, so the mask-only setter can write a source-keeping
+mask excluding the pending destination (sec30 freeze
+attaches only after begin), and the drain then flips the
+assignment outside the mask. Distinct from sec31, whose
+stale shape writes no placement.
+
+Fix (kernel/src/sched/scheduler.rs only): begin rechecks
+the destination bit under the TCB lock before setting
+is_migrating, refusing with a string distinct from the two
+door strings. All three callers already handle the
+refusal (setter restores and re-queues, migrate
+propagates, steal re-queues at the source). The sec31
+consult census is now three door consults plus this begin
+consult; the sec31 pin text still passes on its ampersand
+count.
+
+Pins: sec32_placement_census_begin_refusal_pin went in
+first and failed at base on the missing begin check, then
+passed after the fix. Gates, all host-side from /tmp with
+the shared target dir: cargo check clean (host harness);
+sec32, sec31, sec30, sec29 each pass; set_affinity 5 pass;
+migrat 8 pass; usercopy_plan 48 pass. Nothing booted;
+QEMU absent. Ceiling: TESTED (host pins only).
