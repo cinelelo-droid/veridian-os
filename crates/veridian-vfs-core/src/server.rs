@@ -7202,7 +7202,9 @@ mod tests {
     fn test_server_write_overrun_from_driver_yields_typed_error() {
         let (mut srv, pid, _) = setup_server();
         let handle = open_scratch_file(&mut srv, pid, 1);
-        corrupt_driver(&mut srv).corrupt_next_write_overrun.set(true);
+        corrupt_driver(&mut srv)
+            .corrupt_next_write_overrun
+            .set(true);
         let rsp = srv.handle_write(&make_write_req(pid, 2, handle, 0x3000, 3), b"abc");
         assert_eq!(rsp.header.result, VfsError::InvalidInput.to_result_code());
         assert_eq!(rsp.bytes, 0);
@@ -7224,7 +7226,9 @@ mod tests {
     fn test_server_stat_reserved_from_driver_yields_typed_error() {
         let (mut srv, pid, _) = setup_server();
         let handle = open_scratch_file(&mut srv, pid, 1);
-        corrupt_driver(&mut srv).corrupt_next_stat_reserved.set(true);
+        corrupt_driver(&mut srv)
+            .corrupt_next_stat_reserved
+            .set(true);
         let rsp = srv.handle_stat(&make_stat_req(pid, 2, handle));
         assert_eq!(
             rsp.header.result,
@@ -7250,7 +7254,9 @@ mod tests {
             )
             .unwrap();
         }
-        corrupt_driver(&mut srv).corrupt_next_readdir_reserved.set(true);
+        corrupt_driver(&mut srv)
+            .corrupt_next_readdir_reserved
+            .set(true);
         let rsp = srv.handle_readdir(&make_readdir_req(pid, 2, handle));
         assert_eq!(
             rsp.header.result,
