@@ -1268,6 +1268,7 @@ mod tests {
             "pub struct VbReadySubState",
             "pub attach_acknowledged: bool,",
             "pub export_id: u64,",
+            "pub fn export_id(&self) -> u64",
             "pub const fn ready_sub_state(",
             "pub const fn is_awaiting_bye_ack(",
             "pub const VB_FUNC_OUTSTANDING_CAP",
@@ -2542,5 +2543,130 @@ mod tests {
         assert!(refused.is_closed());
         assert_eq!(refused.ready_sub_state(), VbReadySubState::EMPTY);
         assert_eq!(refused.ready_sub_state().export_id, 0);
+    }
+
+    // ── 19. export_id accessor (wave 17) ──
+
+    /// export_id accessor host-side mirror (public API only):
+    /// `VbSession::export_id` reports the held sub-state value
+    /// in `Ready` — `0` pre-export, the minted `1` after the
+    /// first accepted `Export` or `ExportAck`, stable through
+    /// re-export and detach/re-attach — and `0` in every other
+    /// state (`AwaitingHello`, `AwaitingByeAck` after BYE, and
+    /// `Closed` by BYE_ACK, `close()` or version refusal).
+    /// Skeleton-local only: not a wire value, and the
+    /// contract's `u32` wire field stays deferred with the
+    /// codec. No sub-state literal changes (wave-16 §18 and
+    /// the lane-8 pins stand). The five banned codec names
+    /// stay banned (§11).
+    #[test]
+    fn vb1_export_id_accessor_host_side() {
+        use crate::vb_decide::{
+            VbDispatchError, VbDispatchOp, VbHello, VbHelloNegotiated, VbSession,
+            VbSessionEvent, VbSessionState, VbVersionError, dispatch,
+        };
+
+        // Source anchor: the accessor surface is present in
+        // the non-test vb_decide surface.
+        let decide_src = read_anchor("shared/src/vb_decide.rs");
+        let (surface, _tests) = match decide_src.split_once("#[cfg(test)]") {
+            Some((head, tail)) => (head, tail),
+            None => panic!("vb_decide keeps its unit tests under one `#[cfg(test)]`"),
+        };
+        assert!(
+            surface.contains("pub fn export_id(&self) -> u64"),
+            "export_id accessor must stay present in the vb_decide surface"
+        );
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let ready = || {
+            let mut session = VbSession::new();
+            assert_eq!(
+                session.on_hello(VbHello::new(1, 1, u32::MAX)),
+                VbSessionEvent::HelloAccepted(granted)
+            );
+            session
+        };
+        // The accessor read through a borrowed session (the
+        // `&self` receiver) must agree with the held value.
+        let assert_accessor = |session: &VbSession, expected: u64| {
+            assert_eq!(session.export_id(), expected);
+            assert_eq!(session.export_id(), session.ready_sub_state().export_id);
+        };
+
+        // AwaitingHello: 0, and a refused pre-HELLO export
+        // mints nothing via the accessor either.
+        let mut fresh = VbSession::new();
+        assert_eq!(fresh.state(), VbSessionState::AwaitingHello);
+        assert_accessor(&fresh, 0);
+        assert_eq!(
+            dispatch(&mut fresh, VbDispatchOp::Export),
+            Err(VbDispatchError::BadState {
+                code: vb::VB_ERR_BAD_STATE,
+            })
+        );
+        assert_accessor(&fresh, 0);
+
+        // Ready pre-export: 0; first Export mints 1; stable
+        // through re-export and detach/re-attach.
+        let mut session = ready();
+        assert!(session.is_ready());
+        assert_accessor(&session, 0);
+        let _ = dispatch(&mut session, VbDispatchOp::Export);
+        assert_accessor(&session, 1);
+        let _ = dispatch(&mut session, VbDispatchOp::ExportAck);
+        assert_accessor(&session, 1);
+        let _ = dispatch(&mut session, VbDispatchOp::AttachAck);
+        assert_accessor(&session, 1);
+        for op in [VbDispatchOp::Detach, VbDispatchOp::DetachAck] {
+            let _ = dispatch(&mut session, op);
+            assert_accessor(&session, 1);
+            assert!(session.ready_sub_state().exported);
+            assert!(!session.ready_sub_state().attached);
+        }
+        let _ = dispatch(&mut session, VbDispatchOp::Attach);
+        assert!(session.ready_sub_state().attached);
+        assert_accessor(&session, 1);
+        let _ = dispatch(&mut session, VbDispatchOp::AttachAck);
+        assert_accessor(&session, 1);
+
+        // BYE: AwaitingByeAck reports 0; BYE_ACK closes at 0.
+        let _ = dispatch(&mut session, VbDispatchOp::Bye);
+        assert!(session.is_awaiting_bye_ack());
+        assert_accessor(&session, 0);
+        let _ = dispatch(&mut session, VbDispatchOp::ByeAck);
+        assert!(session.is_closed());
+        assert_accessor(&session, 0);
+
+        // ExportAck first mints 1 via the accessor too;
+        // close() from Ready clears it to 0.
+        let mut ack_first = ready();
+        let _ = dispatch(&mut ack_first, VbDispatchOp::ExportAck);
+        assert_accessor(&ack_first, 1);
+        let _ = dispatch(&mut ack_first, VbDispatchOp::Export);
+        assert_accessor(&ack_first, 1);
+        assert_eq!(ack_first.close(), VbSessionEvent::Closed);
+        assert!(ack_first.is_closed());
+        assert_accessor(&ack_first, 0);
+
+        // Version-refused entry is Closed at 0 and never
+        // reopens into a minted Ready.
+        let mut refused = VbSession::new();
+        assert_eq!(
+            refused.on_hello(VbHello::new(2, 2, 0)),
+            VbSessionEvent::HelloRefused {
+                error: VbVersionError::PeerAboveMax,
+                code: vb::VB_ERR_UNSUPPORTED_VERSION,
+            }
+        );
+        assert!(refused.is_closed());
+        assert_accessor(&refused, 0);
+        assert_eq!(
+            refused.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::Closed
+        );
+        assert_accessor(&refused, 0);
     }
 }
