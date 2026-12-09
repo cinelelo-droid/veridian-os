@@ -24,6 +24,12 @@ pub mod ldd_app_contract;
 #[path = "../../../../shared/src/run_exit_duty.rs"]
 pub mod run_exit_duty;
 
+// Lane 6 (Boot/QEMU reliability, orch2): production PTE W+X audit walk,
+// mounted by path so phase2_tests::pte_audit_boot exercises the same code
+// the QEMU-gated guest call site will use (no guest wiring yet).
+#[path = "../../../../shared/src/pte_audit.rs"]
+pub mod pte_audit;
+
 // Lane 5 (linux-bridge, Wave-2 port): source-anchor helper for the
 // source-pinning tests below. Resolves repo-root-relative anchors
 // without a build.rs stamp (manifest-relative default).
