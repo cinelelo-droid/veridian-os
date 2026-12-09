@@ -43,21 +43,19 @@
 //! (empty if browsing started from an empty line). Empty submits and
 //! `Ctrl-C` aborts never enter history.
 //!
-//! # Guest insertion point (NOT wired — `main.rs` untouched)
+//! # Guest wiring (`shell_main` in `main.rs`)
 //!
-//! The current guest reader is NOT fronted by a swappable function: it is the
-//! inline `match key { ... }` inside `shell_main` (`init/src/main.rs`,
-//! `while let Some(key_val) = shell_shmem_pop(shell_p2c)` loop, arms
-//! `b'\n' | b'\r'`, `0x08 | 0x7F`, and `_`). Routing it through this model
-//! needs cursor-aware redraw (left/right, `Ctrl-A`/`E`, history recall
-//! repaint) that the echo-one-byte arms cannot express, i.e. restructuring.
-//! Per the Lane 1 Wave-4 rule the guest stays as-is; the swap is: keep one
-//! `LineEditor` + a redraw helper next to that loop, feed each `key` byte via
-//! [`LineEditor::feed_byte`], and repaint the prompt line whenever
-//! [`KeyEvent::line_changed`] is set, honouring [`KeyEvent::clear_screen`]
-//! (repaint screen + preserved line), [`KeyEvent::aborted`] (repaint empty
-//! prompt), and [`KeyEvent::submitted`] ([`LineEditor::submitted`] bytes go
-//! to `execute_command` and enter history inside the model).
+//! The guest reader keeps one `LineEditor` next to its
+//! `shell_shmem_pop` loop and routes each key byte through
+//! [`LineEditor::route_byte`]: editor-owned keys repaint via a redraw
+//! helper whenever [`KeyEvent::line_changed`] or [`KeyEvent::aborted`]
+//! is set, honour [`KeyEvent::clear_screen`] (clear screen + repaint the
+//! preserved line), and [`KeyEvent::submitted`] bytes go to
+//! `execute_command` (non-empty lines already entered history inside the
+//! model). Bytes the model declines at ground fall back to the
+//! pre-editor legacy behavior (append at end of line if room, else
+//! drop); escape traffic — including a CSI aborted by a stray high
+//! byte — never falls back.
 //!
 //! # Invariants (pinned by host tests)
 //!
@@ -104,6 +102,20 @@ impl KeyEvent {
             clear_screen: self.clear_screen || other.clear_screen,
         }
     }
+}
+
+/// Guest-reader routing outcome for one byte (see
+/// [`LineEditor::route_byte`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyRoute {
+    /// The editor consumed the byte; handle the event flags.
+    Editor(KeyEvent),
+    /// Editor declined the byte at ground; legacy fallback appended it
+    /// at the end of the line (cursor unchanged, recall detached).
+    FallbackAppended,
+    /// Editor declined the byte at ground and the line is already at
+    /// [`LINE_MAX`]; legacy fallback dropped it.
+    FallbackFull,
 }
 
 /// Escape-sequence parser state. Persists across [`LineEditor::feed`] calls
@@ -242,6 +254,41 @@ impl LineEditor {
             acc = acc.or(self.feed_byte(b));
         }
         acc
+    }
+
+    /// Route one keystroke byte for the guest reader: editor-owned keys
+    /// go through the model; bytes the model declines at ground (other
+    /// C0 controls such as Tab, and high bytes) fall back to the
+    /// pre-editor guest behavior — append at end of line if room, else
+    /// drop (cursor unchanged, a recall detaches like any content edit).
+    ///
+    /// Escape traffic never falls back: any byte fed while a sequence
+    /// is pending (before or after the feed), including a high byte
+    /// that aborts a CSI, is editor-consumed, so the CSI-abort semantics
+    /// hold in the guest. Boundary no-ops the editor recognizes
+    /// (`Ctrl-A` at column 0, backspace at cursor 0, clamped movement,
+    /// printable at [`LINE_MAX`]) are likewise editor-consumed.
+    pub fn route_byte(&mut self, b: u8) -> KeyRoute {
+        let pending_before = self.has_pending_escape();
+        let ev = self.feed_byte(b);
+        let handled_at_ground = matches!(
+            b,
+            0x01 | 0x03 | 0x05 | 0x08 | 0x0C | 0x7F | b'\n' | b'\r' | 0x1B
+        ) || (0x20..=0x7E).contains(&b);
+        if ev != KeyEvent::none()
+            || pending_before
+            || self.has_pending_escape()
+            || handled_at_ground
+        {
+            return KeyRoute::Editor(ev);
+        }
+        if self.len >= LINE_MAX {
+            return KeyRoute::FallbackFull;
+        }
+        self.line[self.len] = b;
+        self.len += 1;
+        self.detach();
+        KeyRoute::FallbackAppended
     }
 
     fn feed_ground(&mut self, b: u8) -> KeyEvent {

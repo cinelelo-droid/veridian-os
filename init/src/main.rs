@@ -22,6 +22,7 @@ use veridian_shared::syscall_abi::*;
 mod grant_sources;
 mod shell_verify;
 mod shell_filecmds;
+mod shell_lineedit;
 mod kbd_map;
 mod loader;
 mod registry_srv;
@@ -4631,6 +4632,32 @@ fn shell_write_str(shell_shmem: *mut SharedBuffer, s_ptr: *const u8, s_len: usiz
     }
 }
 
+/// Repaint the prompt line from the editor state: carriage return,
+/// prompt, line bytes, spaces erasing any tail beyond `prev_len`, then
+/// reposition the terminal cursor at the editor cursor.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_repaint_line(
+    shell_shmem: *mut SharedBuffer,
+    editor: &shell_lineedit::LineEditor,
+    prev_len: usize,
+) {
+    shell_write_str(shell_shmem, &raw const *b"\rveridian> " as *const u8, 11);
+    let line = editor.line();
+    shell_write_str(shell_shmem, line.as_ptr(), line.len());
+    let mut tail = editor.len();
+    while tail < prev_len {
+        shell_write_char(shell_shmem, b' ');
+        tail += 1;
+    }
+    shell_write_str(shell_shmem, &raw const *b"\rveridian> " as *const u8, 11);
+    let mut col = 0usize;
+    while col < editor.cursor() {
+        shell_write_char(shell_shmem, b' ');
+        col += 1;
+    }
+}
+
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
 fn shell_print_u64(shell_shmem: *mut SharedBuffer, mut val: u64) {
@@ -4961,7 +4988,7 @@ fn shell_main() -> ! {
         }
         zi += 1;
     }
-    let mut cmd_len = 0usize;
+    let mut editor = shell_lineedit::LineEditor::new();
 
     loop {
         let bits = shell_wait(CHILD_SRV_WAIT_NOTIF_SLOT);
@@ -4972,31 +4999,42 @@ fn shell_main() -> ! {
 
         while let Some(key_val) = shell_shmem_pop(shell_p2c) {
             let key = key_val as u8;
-            match key {
-                b'\n' | b'\r' => {
-                    shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
-                    if cmd_len > 0 {
-                        execute_command(shell_shmem, cmd_buf_ptr, cmd_len);
-                        cmd_len = 0;
-                    }
-                    shell_write_str(shell_shmem, &raw const *b"veridian> " as *const u8, 10);
-                }
-                0x08 | 0x7F => {
-                    if cmd_len > 0 {
-                        cmd_len -= 1;
-                        shell_write_char(shell_shmem, 0x08);
-                    }
-                }
-                _ => {
-                    if cmd_len < 128 {
-                        let p = (cmd_buf_ptr as usize + cmd_len) as *mut u8;
-                        unsafe {
-                            asm_write_u8(p, key);
+            let prev_len = editor.len();
+            match editor.route_byte(key) {
+                shell_lineedit::KeyRoute::Editor(ev) => {
+                    if ev.submitted {
+                        shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+                        if let Some(submitted) = editor.submitted() {
+                            let mut i = 0usize;
+                            while i < submitted.len() {
+                                let p = (cmd_buf_ptr as usize + i) as *mut u8;
+                                unsafe {
+                                    asm_write_u8(p, submitted[i]);
+                                }
+                                i += 1;
+                            }
+                            if i > 0 {
+                                execute_command(shell_shmem, cmd_buf_ptr, i);
+                            }
                         }
-                        cmd_len += 1;
-                        shell_write_char(shell_shmem, key);
+                        shell_write_str(shell_shmem, &raw const *b"veridian> " as *const u8, 10);
+                    } else {
+                        if ev.clear_screen {
+                            shell_write_str(
+                                shell_shmem,
+                                &raw const *b"\x1b[2J\x1b[H" as *const u8,
+                                6,
+                            );
+                        }
+                        if ev.clear_screen || ev.line_changed || ev.aborted {
+                            shell_repaint_line(shell_shmem, &editor, prev_len);
+                        }
                     }
                 }
+                shell_lineedit::KeyRoute::FallbackAppended => {
+                    shell_repaint_line(shell_shmem, &editor, prev_len);
+                }
+                shell_lineedit::KeyRoute::FallbackFull => {}
             }
         }
     }

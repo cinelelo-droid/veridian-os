@@ -5689,9 +5689,10 @@ mod shell_filecmds_vfs_tests;
 
 // Lane 1 Wave-4 (line editing): init keystroke-to-line model with bounded
 // history, shared by path so the guest reader and the host regression
-// tests exercise the same code. Guest wiring is intentionally NOT done: the
-// guest reader is an inline `match key` in `shell_main`, not a swappable
-// function (see the insertion-point note in `shell_lineedit.rs`).
+// tests exercise the same code. The guest reader in `shell_main` routes
+// every key through `LineEditor::route_byte` (editor-owned keys, legacy
+// fallback for ground-declined bytes); routing semantics are pinned in
+// `shell_lineedit_tests` below.
 #[cfg(test)]
 #[path = "../../../../init/src/shell_lineedit.rs"]
 mod init_shell_lineedit;
