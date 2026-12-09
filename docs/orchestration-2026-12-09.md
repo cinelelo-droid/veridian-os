@@ -133,6 +133,46 @@ grow ~0.5 G/wave). Lanes must not build images >100 MB or add target
 dirs. User action advised soon: prune stale worktree targets or free
 space before QEMU install (~0.5-1 G) becomes impossible.
 
+## Wave-4 (orch4) outcomes — integrated 2026-12-09
+
+New integration tip: `bb6b1e65d`. All nine lanes merged APPROVED (one
+resolve.rs test-union conflict resolved keeping both suites; one
+integrator fix `bb6b1e65d` aligning Lane 8's escape test to Lane 2's
+ControlInPath -48 resolve mapping — cross-lane semantic collision caught
+by the integrated gate, 1 test). Highlights: lane1-shell2 LineEditor wired
+into guest shell reader behind exact legacy fallback; lane2-vfs2
+open_bytes sends resolved path + additive ControlInPath (-48);
+lane3-proc3 spawn admission wired fail-closed at BOTH production doors
+(loader before allocation, component consumer with CSpace/VSpace
+rollback; arg-block checks honestly remain validate_request-only —
+residual gaps documented in spawn.rs); lane4-linuxboot3 B1 payload
+selection single-sourced (both-env-or-defaults, caps enforced at build,
+previously-failing no-env build now works); lane5-bridge3 VB1 S5 ops +
+BYE reasons verbatim, magic-number nit fixed; lane6-boot3 derived backend
+labels (UNKNOWN fail-closed) replacing hardcoded WSL2-KVM; lane7-sec2
+remote-disarm ACK/timeout/supersede protocol (host-only, vector 250,
+remote leg still OPEN); lane8-verify3 wave-3 APPROVE x3 with pins;
+lane9-ci2 gate matrix + ESP builder completed (payload-pinned).
+
+Architect gates on integrated tip (independent): r01a-host 1357 passed /
+0 failed / 19 ignored + 19 doctests (1310 + 47 lane tests); abi-freeze,
+slots, inv-sym PASS; kernel build links (exit 0); init check exit 0;
+veridian-vfs-core 1226 passed (after integrator test alignment);
+lane6 fixtures 12 shell + 16 python PASS; ESP build-esp.sh --check-pin
+twice-byte-identical sha256 `7c8f6dc0...` pin=match (architect-staged
+payloads, temp artifacts removed); D1 pin unchanged from wave-3.
+TESTED only — still nothing BOOTED (QEMU absent).
+
+Disk incident + reclaim (architect, this wave): free space fell
+4.3 G -> 228 M (100%) during wave-4 shared-target builds, then recovered
+to 7.2 G by removing ONLY regenerable stale caches
+(`/home/leonardo/wt/*/target`, 7.0 G, 56 old worktrees; no source,
+worktree, or branch touched; shared target 6.3 G retained). Now 6.8 G
+free (92%). RAM 3.9 GiB used / 11 GiB available — NORMAL. Remaining user
+actions unchanged: interactive `sudo apt install qemu-system-x86 ovmf`
+plus further headroom for boot images (~15-30 MB each) before any BOOTED
+evidence is possible.
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
