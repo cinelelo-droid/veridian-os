@@ -1568,6 +1568,38 @@ by 2 new tests (`synthetic_vmxcaps_unused_for_layout_wave28`,
 `hypervisor-linux-smoke` feature combinations. TESTED only; no
 boot is claimed (B10 unchanged).
 
+**Wave-29 launcher capability-gate grid (`orch2/lane4-linuxboot28`):
+pins only, no production change.** Whole-body read of both Linux
+launch entries and every capability reader on the way to guest
+preparation. VMX: payload presence, probe, ept gate,
+unrestricted-guest gate, VMXON, shared builder; the probe refuses
+a clear VMX CPUID bit before returning caps, and the
+ept_4_level and ept_write_back gates sit in Ept::new before its
+first page allocation (the builder allocates GuestMemory before
+Ept::new, order pinned in wave-28, so those two refusals follow
+that one allocation but precede every EPT mapping, payload load,
+and VM-entry, and the launcher VMXOFFs and returns the error).
+true_controls only selects true versus legacy control MSRs and
+ept_ad_bits only sets the EPTP AD bit, so neither is a gate.
+SVM: probe, payload presence, nested_paging gate, NRIPS gate,
+SVM init, SvmLinuxGuest::new; the probe refuses zero ASID count
+before returning caps, the constructor rechecks nested paging
+and the ASID count (at least LINUX_ASID) before its IOPM and
+MSRPM allocations and before the shared builder, NRIPS is gated
+only in the launcher (init re-probes through the same function),
+and the VMCB preparation rechecks nested paging before zeroing.
+decode_assists and flush_by_asid are probed and logged only;
+vmcb_clean is an optional conditional write. No backend proceeds
+to VM-entry with a capability its own launcher gates absent, so
+no production fix is made; there is no host behavioral seam for
+these launchers, so source order is the pin. Pinned by 1 new
+test (launcher_capability_gate_grid_wave29) in
+linux_boot_payload_tests.rs. Gates: linux 127 passed, cmdline
+15 passed, svm 8 passed, vmx 8 passed, wave28 9 passed, wave27
+16 passed; cargo check finished for both
+hypervisor-linux-smoke feature combinations. TESTED only; no
+boot is claimed (B10 unchanged).
+
 ### B6 — No guest devices beyond a stub serial console
 
 - PCI config space reads as absent (`0xff…`, `vmx.rs:2098-2105`,
