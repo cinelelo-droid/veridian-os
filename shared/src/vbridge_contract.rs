@@ -1,15 +1,46 @@
-//! VB1 §6 error taxonomy — the frozen v1 contract's closed error space.
+//! VB1 — version window, classes, function classes, and the §6 error
+//! taxonomy of the frozen `vbridge` guest↔`vmm` wire contract (v1).
 //!
-//! PORT (`orch/lane5-vbcontract`, from `origin/alpha/l5-linux-bridge`):
+//! PORT (`orch/lane5-vbver`, from `origin/alpha/l5-linux-bridge`):
 //! values verbatim from `shared/src/vbridge_contract.rs` on that branch
-//! (tip `efd2a2274916efbc11a641bd5a8dd2efc2147fe`; bytes unchanged since
-//! `dd71ad8b494da47e7507a75267351daea3786e9d`). Only the §6 constants
-//! land here — no codec, no wire, no guest. The rest of the contract
-//! (frame layout, op tables, codec, session machine) stays deferred per
-//! the Wave-2 ruling: LDD guest daemon + vbridge wire stay deferred.
+//! (tip `efd2a227491ef6bcb11a641bd5a8dd2efc2147fe`; bytes unchanged since
+//! `dd71ad8b494da47e7507a75267351daea3786e9d`). This lane ports the
+//! minimal constants slice only: the frozen version window
+//! (`VB_VERSION_MIN`/`VB_VERSION_MAX`), the class codes
+//! (`VB_CLASS_CTL`/`VB_CLASS_FUNC`), the v1 function-class allocations
+//! (`VB_FUNC_CLASS_BLK`/`VB_FUNC_CLASS_NET`), and — so the Chief
+//! Architect can union-merge with the pending `orch/lane5-vbcontract`
+//! branch — the §6 error-code block recreated with identical values
+//! (that branch is NOT merged at this base: `origin/solo-integration`
+//! tip `048a2d3e6`; this file was absent here, which is Case A of the
+//! lane brief). Only constants land here — no codec, no op tables, no
+//! wire, no session machine, no guest. The rest of the contract stays
+//! deferred per ADR-0016 (Wave-2 ruling: LDD guest daemon + vbridge wire
+//! stay deferred until the Native Alpha path boots).
 //!
 //! `no_std`-clean and dependency-free, like the origin file (the crate
 //! root already declares `#![no_std]`; nothing is imported here).
+
+// ── Version window (§1) — frozen at v1, window [1,1] ────────────────
+
+/// Inclusive version window this implementation accepts. Widening a
+/// bound is a contract revision, never a silent edit.
+pub const VB_VERSION_MIN: u16 = 1;
+pub const VB_VERSION_MAX: u16 = 1;
+
+// ── Classes (§5) — op spaces are per-class ───────────────────────────
+
+/// Session/control class: lifecycle, function registry, keepalive, ERR.
+pub const VB_CLASS_CTL: u16 = 0;
+/// Function class: the fh-routed request/response envelope.
+pub const VB_CLASS_FUNC: u16 = 1;
+
+// ── Function classes (§4) — reserved allocations ─────────────────────
+
+/// Block-function family — payload spec lands Phase 33.
+pub const VB_FUNC_CLASS_BLK: u16 = 1;
+/// Net-function family — payload spec lands Phase 34.
+pub const VB_FUNC_CLASS_NET: u16 = 2;
 
 // ── ERR taxonomy (§6) — closed space, contiguous 1..=VB_ERR_COUNT ────
 
@@ -66,5 +97,19 @@ mod tests {
         for (i, c) in codes.iter().enumerate() {
             assert_eq!(*c, i as u32 + 1);
         }
+    }
+
+    #[test]
+    fn frozen_v1_window_classes_and_families_are_literal() {
+        // the frozen window is exactly [1,1]
+        assert_eq!(VB_VERSION_MIN, 1);
+        assert_eq!(VB_VERSION_MAX, 1);
+        assert!(VB_VERSION_MIN <= VB_VERSION_MAX);
+        // the two class codes
+        assert_eq!(VB_CLASS_CTL, 0);
+        assert_eq!(VB_CLASS_FUNC, 1);
+        // the two v1 function-class allocations
+        assert_eq!(VB_FUNC_CLASS_BLK, 1);
+        assert_eq!(VB_FUNC_CLASS_NET, 2);
     }
 }

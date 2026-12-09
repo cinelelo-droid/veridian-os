@@ -181,7 +181,9 @@ pub const fn status_known(code: u32) -> bool {
 pub const fn class_servable_at(version: u16, func_class: u16) -> bool {
     match func_class {
         // v1's allocations: served by v1 and every successor.
-        1 | 2 => version >= 1,
+        crate::vbridge_contract::VB_FUNC_CLASS_BLK | crate::vbridge_contract::VB_FUNC_CLASS_NET => {
+            version >= 1
+        }
         LDA_FUNC_CLASS_PROC => version >= LDA_VERSION_MIN,
         _ => false,
     }

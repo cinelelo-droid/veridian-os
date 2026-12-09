@@ -23,16 +23,22 @@ pub mod syscall_abi;
 pub mod ldd_app_contract;
 #[path = "../../../../shared/src/run_exit_duty.rs"]
 pub mod run_exit_duty;
-// Lane 5 (Wave-3): VB1 §6 error taxonomy, constants only — the canonical
-// home of the codes `ldd_app_contract` reuses.
+// Lane 5 (Wave-3/4 union): VB1 contract constants only (version window,
+// classes, §2 bounds, §6 error taxonomy) — the canonical home of the
+// codes `ldd_app_contract` reuses.
 #[path = "../../../../shared/src/vbridge_contract.rs"]
 pub mod vbridge_contract;
+
+// Lane 5 (linux-bridge, Wave-4 port): freeze-honouring pins for the VB1
+// frozen wire contract (host-runnable subset; the session machine stays
+// deferred per ADR-0016). Port scope notes live on the module.
+pub mod r_l5_bridge;
+pub mod r_l5_exit_duty;
 
 // Lane 5 (linux-bridge, Wave-2 port): source-anchor helper for the
 // source-pinning tests below. Resolves repo-root-relative anchors
 // without a build.rs stamp (manifest-relative default).
 pub mod source_pins;
-pub mod r_l5_exit_duty;
 
 use core::ops::{Deref, DerefMut};
 
