@@ -216,6 +216,47 @@ pub fn map_mmio_region(phys: u64, len: u64) {
 /// shootdown, so a second unmap cannot publish/reclaim around the first one.
 static PAGE_TABLE_EDIT_LOCK: Mutex<()> = Mutex::new(());
 
+/// RAII holder for the page-table edit lock (sec14; sec12 audit
+/// blocker 3). Holding this value holds the private static above;
+/// dropping it releases the lock. The inner guard is the
+/// `'static`-lived `spin` guard for the static, so the holder
+/// needs no lifetime parameter and cannot be forged by callers:
+/// the field is private and the only constructors are the two
+/// crate-private takes below. It is neither `Copy` nor `Clone`,
+/// so the hold cannot be duplicated under the non-re-entrant
+/// mutex. All ordering rules of the closure accessor below apply
+/// unchanged while a holder is live: take EDIT before any
+/// scheduler THREADS slot lock, never call while holding THREADS
+/// or EDIT itself, and hold only across lock-free walks and plain
+/// field writes (no funnel map/unmap, no allocation, no sleeping,
+/// no IPI wait).
+pub(crate) struct PageTableEditGuard {
+    _guard: spin::MutexGuard<'static, ()>,
+}
+
+/// Blocking take of the page-table edit lock (sec12 option (a)
+/// insertion shape: take before the first THREADS slot lock and
+/// hold across the prospective copy section). Spins until the
+/// lock is free; while spinning the caller holds nothing, so a
+/// funnel editor's shootdown sweep can still take every slot.
+pub(crate) fn lock_page_table_edit() -> PageTableEditGuard {
+    PageTableEditGuard {
+        _guard: PAGE_TABLE_EDIT_LOCK.lock(),
+    }
+}
+
+/// Non-blocking try-take of the page-table edit lock for bail
+/// paths: returns `None` without spinning when EDIT is already
+/// held, so the caller can drop what it holds and retry from the
+/// slow path instead of closing an AB-BA pair. On `Some`, the
+/// returned holder carries exactly the same hold as the blocking
+/// take. Unused until the sec12 implementing wave lands its
+/// first try-and-bail take site.
+#[allow(dead_code)]
+pub(crate) fn try_page_table_edit_locked() -> Option<PageTableEditGuard> {
+    PAGE_TABLE_EDIT_LOCK.try_lock().map(|guard| PageTableEditGuard { _guard: guard })
+}
+
 /// Run `f` with page-table edits serialised against the map/unmap
 /// funnels (Lane 3 proc9; sec7 fix (a) in
 /// `docs/validation/2026-12-09-page-table-edit-lock-audit.md`).
@@ -226,8 +267,11 @@ static PAGE_TABLE_EDIT_LOCK: Mutex<()> = Mutex::new(());
 /// or the edit lock itself (the mutex is not re-entrant), and
 /// hold it only across lock-free walks and plain field writes:
 /// no funnel map/unmap, no allocation, no sleeping, no IPI wait.
+/// Implemented on top of the blocking guard take above (sec14),
+/// so the lock and hold span are identical to the direct take it
+/// replaced.
 pub(crate) fn with_page_table_edit_locked<R>(f: impl FnOnce() -> R) -> R {
-    let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+    let _page_table_edit = lock_page_table_edit();
     f()
 }
 

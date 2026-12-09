@@ -382,3 +382,71 @@ reply-chain absence assertion in
 `sec12_fastpath_entry_maintenance_precedes_threads_lock_pin`.
 Evidence grade unchanged: TESTED (host pins + kernel check),
 never booted; QEMU absent.
+
+## Wave-16 append (Lane 7 sec14): blocker 3 progress — guard API
+
+Branch `orch2/lane7-sec14` from `760849380`. This wave lands
+only the guard-returning EDIT API in `mm/vmm.rs`; it takes no
+new EDIT hold anywhere and does not touch the arch fastpath
+file. Step 1 of "Precise restructure steps" is done in its API
+half; the fastpath restructure itself is not taken.
+
+- `PageTableEditGuard` (crate-private) holds the `'static`
+  `spin::MutexGuard<'static, ()>` for the private edit static
+  in a private field. The `'static` lifetime is sound without
+  a lifetime parameter because the mutex is a static; the
+  holder is neither `Copy` nor `Clone`, and the only
+  constructors are the two crate-private takes, so the hold
+  cannot be forged or duplicated.
+- `lock_page_table_edit()` is the blocking take (the option-(a)
+  insertion shape: take before the first THREADS slot lock,
+  hold across the prospective copy section).
+  `try_page_table_edit_locked()` is the non-blocking try-take
+  for bail paths (`None` without spinning, so a caller can
+  drop what it holds and retry from the slow path). It is
+  `#[allow(dead_code)]` until the implementing wave lands its
+  first site.
+- `with_page_table_edit_locked` is reimplemented on top of the
+  blocking ctor (`let _page_table_edit = lock_page_table_edit();`
+  then the closure call). Same lock, same hold span (the guard
+  local lives across the closure call exactly as the direct
+  guard did), so the nine `syscall/mod.rs` takes and two
+  scheduler takes keep byte-identical lock semantics. Zero new
+  take sites: neither file names the guard or its constructors.
+- Honest `vmm.rs` census after the change: three blocking
+  takes (guard ctor, `map_page`, `unmap_page` — the accessor
+  no longer takes directly) and one try-take (the try ctor).
+
+Disposition of the sec12 conditions after sec14:
+
+- Blocker 3 (closure-only API): **API half done** — a
+  copy-scoped guard hold is now expressible without wrapping
+  the whole fastpath body in a closure. The restructure half
+  (staging the REPLY_RECV branch across the take/copy/drop,
+  boot validation) remains for the implementing wave.
+- Blocker 1 (blocking THREADS re-locks in
+  `push_ready_checked_inner` need the kernel-wide
+  no-`THREADS -> EDIT` proof or a try+bail conversion):
+  unchanged; still open, scheduler ownership.
+- Blocker 2 (quiet under EDIT): done in sec13; unchanged.
+- Options (a)/(b) verdicts unchanged: (b) still provably
+  deadlocks; (a) still not taken.
+
+Pins: `sec14_page_table_edit_guard_api_and_unchanged_takes_pin`
+(guard type and field, both ctor signatures with their single
+`.lock()` / `.try_lock()` needles in their own windows,
+accessor delegation with no direct take, 3-blocking/1-try
+census, 9+2 accessor takes unchanged, guard-free syscall and
+scheduler files), plus the `try_lock` leg of
+`edit_lock_taken_exactly_twice_inside_both_funnels_pin` flipped
+from absent to exactly-one (the try ctor). Three pre-existing
+pins outside this wave's owned files encode the old
+audit-only posture and need the integrator's usual pin-fix
+pass: `lane8_wave9_edit_lock_private_accessor_three_takes_pin`
+(no-try-lock leg) and `lane8_wave10_edit_accessor_only_new_take_pin`
+(accessor exact-body and no-try-lock legs), and
+`lane8_wave14_fastpath_serial_and_closure_accessor_pin`
+(no-guard legs). Their three-blocking-take censuses and
+funnel-order legs still hold unchanged.
+Evidence grade unchanged: TESTED (host pins + kernel check),
+never booted; QEMU absent.
