@@ -183,7 +183,9 @@ build_disk() {
     elif [[ -f "$cargo_target/dummy.safetensors" ]]; then
         cp "$cargo_target/dummy.safetensors" "$stage/dummy.safetensors"
     fi
-    (cd "$stage" && tar --format=ustar -cf initramfs.tar "${tar_entries[@]}")
+    # Normalised reproducible ESP archive via the shared builder (ustar
+    # magic, pinned mtime/owner/mode); stage dir and member list unchanged.
+    tools/build-esp.sh "$stage/initramfs.tar" "$stage" "${tar_entries[@]}"
 
     local kernel_elf="${target_dir}/veridian-kernel"
     local kernel_bin="${target_dir}/veridian-kernel.bin"

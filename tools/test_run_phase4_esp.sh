@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# Fixture tests for the run-phase4-virtio.sh ESP archive migration to
+# tools/build-esp.sh (Lane 6 Wave-5).
+#
+# Pins: the bare-tar call is gone from run-phase4-virtio.sh and replaced
+# by exactly one build-esp.sh call preserving the stage dir and the
+# tar_entries member list; the other seven bare-tar sites stay untouched;
+# for both member sets (base, +virtio_blk_driver.elf) the payload member
+# SHA-256s extracted from the old bare-tar archive and from the new
+# build-esp.sh archive are identical, the member sets match, and the
+# ustar magic is present at offset 257. No QEMU is invoked.
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+RUNNER="$ROOT/tools/run-phase4-virtio.sh"
+BUILD_ESP="$ROOT/tools/build-esp.sh"
+TMP=$(mktemp -d /tmp/run-phase4-esp-tests.XXXXXX)
+trap 'rm -rf "$TMP"' EXIT
+pass=0
+fail=0
+
+ok() { echo "OK  $1"; pass=$((pass + 1)); }
+bad() { echo "FAIL $1" >&2; fail=$((fail + 1)); }
+
+# 1. Both scripts parse.
+if bash -n "$RUNNER" && bash -n "$BUILD_ESP"; then
+    ok "bash -n clean (run-phase4-virtio.sh, build-esp.sh)"
+else
+    bad "bash -n failed"
+fi
+
+# 2. Bare tar gone from the runner; exactly one preserving build-esp call.
+call='tools/build-esp.sh "$stage/initramfs.tar" "$stage" "${tar_entries[@]}"'
+n_call=$(grep -cF "$call" "$RUNNER" || true)
+if ! grep -qF 'tar --format=ustar -cf initramfs.tar' "$RUNNER" && [[ "$n_call" -eq 1 ]]; then
+    ok "run-phase4-virtio.sh: bare tar replaced by one build-esp.sh call (stage + tar_entries preserved)"
+else
+    bad "run-phase4-virtio.sh ESP call site (build-esp count=$n_call)"
+fi
+
+# 3. The other seven bare-tar sites are untouched and unmigrated.
+others=(tools/run-iommu-kvm.sh tools/run-qemu-linux-kvm.sh
+        tools/run-r02b-ilc-kvm.sh tools/run-r02bi3a-kvm.sh
+        tools/run-r02bi3af-kvm.sh tools/run-r02bi3ar2-kvm.sh)
+n_bare=0
+n_migrated=0
+for f in "${others[@]}"; do
+    n_bare=$((n_bare + $(grep -cF 'tar --format=ustar -cf initramfs.tar' "$ROOT/$f" || true)))
+    n_migrated=$((n_migrated + $(grep -cF 'tools/build-esp.sh' "$ROOT/$f" || true)))
+done
+if [[ "$n_bare" -eq 7 && "$n_migrated" -eq 0 ]]; then
+    ok "other 7 bare-tar sites untouched (no migration creep)"
+else
+    bad "other bare-tar sites (bare=$n_bare want 7, migrated=$n_migrated want 0)"
+fi
+
+# 4. Functional digest identity, for each member set the runner builds.
+run_case() {
+    local label="$1"; shift
+    local -a members=("$@")
+    local dir="$TMP/$label"
+    mkdir -p "$dir/stage" "$dir/before" "$dir/after"
+    local m
+    for m in "${members[@]}"; do
+        head -c $((1000 + ${#m} * 137)) /dev/urandom >"$dir/stage/$m"
+    done
+
+    # Before: exact pre-migration invocation, replicated.
+    (cd "$dir/stage" && tar --format=ustar -cf "$dir/before.tar" "${members[@]}")
+    (cd "$dir/before" && tar -xf "$dir/before.tar")
+
+    # After: the call the runner now makes (absolute paths; build-esp.sh
+    # cds to the project root, member names stay plain file names).
+    local out
+    out=$(bash "$BUILD_ESP" "$dir/stage/initramfs.tar" "$dir/stage" "${members[@]}" 2>&1)
+    local rc=$?
+    if [[ $rc -ne 0 ]] || ! grep -q '^reproducible=twice-byte-identical$' <<<"$out"; then
+        bad "$label: build-esp.sh run (rc=$rc)"; echo "$out" >&2; return
+    fi
+    (cd "$dir/after" && tar -xf "$dir/stage/initramfs.tar")
+
+    (cd "$dir/before" && sha256sum "${members[@]}" | LC_ALL=C sort -k2) >"$dir/before.sha"
+    (cd "$dir/after" && sha256sum "${members[@]}" | LC_ALL=C sort -k2) >"$dir/after.sha"
+    if cmp -s "$dir/before.sha" "$dir/after.sha"; then
+        ok "$label: payload member sha256 identical before/after"
+    else
+        bad "$label: payload member sha256 drift"; diff "$dir/before.sha" "$dir/after.sha" >&2 || true
+    fi
+
+    if [[ "$(tar -tf "$dir/before.tar" | LC_ALL=C sort)" == "$(tar -tf "$dir/stage/initramfs.tar" | LC_ALL=C sort)" ]]; then
+        ok "$label: archive member sets identical"
+    else
+        bad "$label: archive member set drift"
+    fi
+
+    local magic_before magic_after
+    magic_before=$(dd if="$dir/before.tar" bs=1 skip=257 count=5 status=none)
+    magic_after=$(dd if="$dir/stage/initramfs.tar" bs=1 skip=257 count=5 status=none)
+    if [[ "$magic_before" == "ustar" && "$magic_after" == "ustar" ]]; then
+        ok "$label: ustar magic at offset 257 (before and after)"
+    else
+        bad "$label: ustar magic (before=$magic_before after=$magic_after)"
+    fi
+}
+
+trap_entries_base=(registry.elf llm_agent.elf vision_agent.elf dummy.safetensors)
+run_case base "${trap_entries_base[@]}"
+run_case virtio "${trap_entries_base[@]}" virtio_blk_driver.elf
+
+# 5. Missing member fails closed (inherited from build-esp.sh validation).
+mkdir -p "$TMP/missing/stage"
+printf 'x' >"$TMP/missing/stage/registry.elf"
+if bash "$BUILD_ESP" "$TMP/missing/out.tar" "$TMP/missing/stage" registry.elf no-such-member.elf >/dev/null 2>&1; then
+    bad "missing member accepted"
+else
+    ok "missing member fails closed"
+fi
+
+echo "RESULT pass=$pass fail=$fail"
+[[ "$fail" -eq 0 ]]
