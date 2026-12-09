@@ -53,6 +53,16 @@
 # the derivation block verbatim from the runner and evaluates it per
 # env combo, so a logic mutation in the runner fails here, and no
 # QEMU run is needed.
+#
+# Mutation-depth extension (wave 36): sections 5b-5g pin the build-esp
+# refusal and census branches not covered before (dummy.safetensors
+# absent but listed, slash member, directory member, explicit member
+# order, the omitted-members find branch, duplicate-member dedup);
+# section 7d adds the empty-override-versus-uname, mid-string
+# microsoft-standard, exact-token, whitespace-only and capitalised-token
+# backend combos; section 8 pins the run-phase4-virtio.sh staging
+# derivation (base and virtio tar_entries, dummy source priority).
+# Total checks: 76 (was 62).
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RUNNER="$ROOT/tools/run-phase4-virtio.sh"
@@ -237,6 +247,98 @@ else
     ok "missing member fails closed"
 fi
 
+# 5b. Listed dummy.safetensors absent from the stage fails closed
+# before any archive is created. Mutation: deleting the payload-exists
+# validation in build-esp.sh lets tar start, so the output file appears
+# before the run fails.
+mkdir -p "$TMP/missing-dummy/stage"
+for m in registry.elf llm_agent.elf vision_agent.elf; do
+    printf 'x' >"$TMP/missing-dummy/stage/$m"
+done
+if bash "$BUILD_ESP" "$TMP/missing-dummy/out.tar" "$TMP/missing-dummy/stage" registry.elf llm_agent.elf vision_agent.elf dummy.safetensors >/dev/null 2>&1; then
+    bad "absent dummy.safetensors member accepted"
+elif [[ -e "$TMP/missing-dummy/out.tar" ]]; then
+    bad "absent dummy.safetensors member failed only after creating output"
+else
+    ok "absent dummy.safetensors member fails closed before output creation"
+fi
+
+# 5c. Slash member refused even when the nested file exists. Mutation:
+# deleting the plain-name check in build-esp.sh lets tar archive the
+# nested path and create the output.
+mkdir -p "$TMP/slash/stage/sub"
+printf 'x' >"$TMP/slash/stage/registry.elf"
+printf 'y' >"$TMP/slash/stage/sub/file.elf"
+if bash "$BUILD_ESP" "$TMP/slash/out.tar" "$TMP/slash/stage" registry.elf sub/file.elf >/dev/null 2>&1; then
+    bad "slash member accepted"
+elif [[ -e "$TMP/slash/out.tar" ]]; then
+    bad "slash member failed only after creating output"
+else
+    ok "slash member fails closed before output creation"
+fi
+
+# 5d. Directory as member refused. Mutation: loosening the regular-file
+# check to an existence check archives the directory entry.
+mkdir -p "$TMP/dirmember/stage/somedir"
+printf 'x' >"$TMP/dirmember/stage/registry.elf"
+if bash "$BUILD_ESP" "$TMP/dirmember/out.tar" "$TMP/dirmember/stage" registry.elf somedir >/dev/null 2>&1; then
+    bad "directory member accepted"
+elif [[ -e "$TMP/dirmember/out.tar" ]]; then
+    bad "directory member failed only after creating output"
+else
+    ok "directory member fails closed before output creation"
+fi
+
+# 5e. Member-order census: explicit members given in non-sorted order
+# still produce the exact sorted archive order. Mutation: deleting the
+# sort inside tar_normalised makes the reversed second build digest
+# differ, so the run fails.
+mkdir -p "$TMP/order/stage"
+for m in "${trap_entries_base[@]}"; do
+    head -c 1200 /dev/urandom >"$TMP/order/stage/$m"
+done
+bash "$BUILD_ESP" "$TMP/order/out.tar" "$TMP/order/stage" vision_agent.elf registry.elf dummy.safetensors llm_agent.elf >/dev/null 2>&1
+rc_order=$?
+want_order=$(printf '%s\n' dummy.safetensors llm_agent.elf registry.elf vision_agent.elf)
+got_order=$(tar -tf "$TMP/order/out.tar" 2>/dev/null || true)
+if [[ $rc_order -eq 0 ]] && [[ "$got_order" == "$want_order" ]]; then
+    ok "non-sorted explicit members produce exact sorted archive order"
+else
+    bad "member order census drift (rc=$rc_order)"; printf '%s\n' "$got_order" >&2
+fi
+
+# 5f. Omitted-members census: no member arguments archives every regular
+# file directly in the stage dir, sorted. Mutation: deleting the find
+# branch fails the run with no payload files.
+mkdir -p "$TMP/omitted/stage"
+for m in "${trap_entries_base[@]}"; do
+    head -c 1200 /dev/urandom >"$TMP/omitted/stage/$m"
+done
+bash "$BUILD_ESP" "$TMP/omitted/out.tar" "$TMP/omitted/stage" >/dev/null 2>&1
+rc_omitted=$?
+got_omitted=$(tar -tf "$TMP/omitted/out.tar" 2>/dev/null || true)
+if [[ $rc_omitted -eq 0 ]] && [[ "$got_omitted" == "$want_order" ]]; then
+    ok "omitted member list archives all stage files in sorted order"
+else
+    bad "omitted-members census drift (rc=$rc_omitted)"; printf '%s\n' "$got_omitted" >&2
+fi
+
+# 5g. Duplicate-member census: a repeated explicit member appears once.
+# Mutation: deleting the unique pass from both member sorts leaves
+# duplicate entries in the archive census.
+mkdir -p "$TMP/dup/stage"
+for m in "${trap_entries_base[@]}"; do
+    head -c 1200 /dev/urandom >"$TMP/dup/stage/$m"
+done
+bash "$BUILD_ESP" "$TMP/dup/out.tar" "$TMP/dup/stage" registry.elf registry.elf llm_agent.elf vision_agent.elf dummy.safetensors >/dev/null 2>&1
+rc_dup=$?
+got_dup=$(tar -tf "$TMP/dup/out.tar" 2>/dev/null || true)
+if [[ $rc_dup -eq 0 ]] && [[ "$got_dup" == "$want_order" ]]; then
+    ok "duplicate explicit member appears once in archive census"
+else
+    bad "duplicate-member census drift (rc=$rc_dup)"; printf '%s\n' "$got_dup" >&2
+fi
+
 # 6. Post-migration audit pins (Lane 6 boot12): non-runner constructions.
 # 6a. create-disk.ps1 bare tar pinned (Windows shape, not migrated; see
 # header). Exactly one site, both member sets, cwd=target/ preserved.
@@ -399,6 +501,48 @@ check_backend "backend: decoy WSL env set + WSL2 kernel stays WSL2" "WSL2-KVM" s
 check_backend "backend: lowercase wsl2 only + kvm stays LINUX (case-sensitive glob)" "LINUX-KVM" set "6.8.0-wsl2" kvm "" unset
 check_backend "backend: near-miss WSL (no 2) + kvm stays LINUX" "LINUX-KVM" set "6.8.0-WSL" kvm "" unset
 check_backend "backend: WSL2 release with trailing space + kvm" "WSL2-KVM" set "6.8.0-microsoft-standard-WSL2 " kvm "" unset
+# Wave-36 mutation-depth combos for the 7d block above. Mutations:
+# empty override falling back to uname (colon-dash instead of dash),
+# uname winning over a set override, dropping the trailing star of the
+# microsoft-standard glob alternative, requiring surrounding characters
+# around microsoft-standard, treating whitespace-only as empty, and
+# case-insensitive token matching each flip exactly one case below.
+check_backend "backend: set-but-empty override + WSL2 uname stays UNKNOWN (no fallback)" "UNKNOWN" empty "" kvm "6.18.33.2-microsoft-standard-WSL2" unset
+check_backend "backend: generic override wins over WSL2 uname + kvm" "LINUX-KVM" set "6.8.0-31-generic" kvm "6.18.33.2-microsoft-standard-WSL2" unset
+check_backend "backend: microsoft-standard mid-string without WSL2 token + tcg" "WSL2-TCG" set "6.8.0-microsoft-standard-extra" tcg "" unset
+check_backend "backend: release exactly microsoft-standard + kvm" "WSL2-KVM" set "microsoft-standard" kvm "" unset
+check_backend "backend: whitespace-only release + kvm stays LINUX (non-empty, no token)" "LINUX-KVM" set " " kvm "" unset
+check_backend "backend: capitalised Microsoft-Standard only + kvm stays LINUX (case-sensitive)" "LINUX-KVM" set "6.8.0-Microsoft-Standard" kvm "" unset
+
+# 8. Runner staging derivation pins (wave 36): the member list the
+# phase4 runner stages, and where dummy.safetensors is copied from.
+# 8a. Base tar_entries and the virtio append under its guard. Mutation:
+# dropping dummy.safetensors from the base list, or deleting the
+# virtio_blk_driver.elf append, fails these literals.
+if grep -qF 'tar_entries=(registry.elf llm_agent.elf vision_agent.elf dummy.safetensors)' "$RUNNER" \
+    && grep -qF 'tar_entries+=(virtio_blk_driver.elf)' "$RUNNER" \
+    && grep -qF 'if [[ "$with_virtio_driver" -eq 1 ]]' "$RUNNER"; then
+    ok "run-phase4-virtio.sh: staging tar_entries pinned (base set + guarded virtio append)"
+else
+    bad "run-phase4-virtio.sh staging tar_entries drift"
+fi
+
+# 8b. Dummy source priority: target/dummy.safetensors first, cargo
+# target fallback second, both before the build-esp.sh call. Mutation:
+# swapping the priority or deleting the fallback inverts or removes
+# these ordered lines. When neither source exists the stage lacks the
+# listed member and 5b is the downstream fail-closed refusal.
+n_dummy_target=$(grep -nF 'if [[ -f target/dummy.safetensors ]]' "$RUNNER" | head -n 1 | cut -d: -f1)
+n_dummy_cargo=$(grep -nF 'elif [[ -f "$cargo_target/dummy.safetensors" ]]' "$RUNNER" | head -n 1 | cut -d: -f1)
+n_esp_call=$(grep -nF 'tools/build-esp.sh "$stage/initramfs.tar" "$stage" "${tar_entries[@]}"' "$RUNNER" | head -n 1 | cut -d: -f1)
+if [[ -n "$n_dummy_target" && -n "$n_dummy_cargo" && -n "$n_esp_call" ]] \
+    && [[ "$n_dummy_target" -lt "$n_dummy_cargo" && "$n_dummy_cargo" -lt "$n_esp_call" ]] \
+    && grep -qF 'cp target/dummy.safetensors "$stage/dummy.safetensors"' "$RUNNER" \
+    && grep -qF 'cp "$cargo_target/dummy.safetensors" "$stage/dummy.safetensors"' "$RUNNER"; then
+    ok "run-phase4-virtio.sh: dummy staging priority pinned (target first, cargo fallback, before build-esp call)"
+else
+    bad "run-phase4-virtio.sh dummy staging priority drift (target=$n_dummy_target cargo=$n_dummy_cargo call=$n_esp_call)"
+fi
 
 echo "RESULT pass=$pass fail=$fail"
 [[ "$fail" -eq 0 ]]
