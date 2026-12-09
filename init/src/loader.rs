@@ -54,9 +54,11 @@ const VIRTIO_DRIVER_FRAME_BASE: u64 = 2820;
 /// Argv block carried to the virtio-blk driver at CONFIGURE time:
 /// the kernel copies it during CONFIGURE and delivers it at START
 /// below the stack top (RDI = block pointer, RSI = block length).
-/// The driver `_start(_arg0, _arg1)` currently ignores the pair;
-/// carrying the program name gives the delivery path its first
-/// real init-side producer without changing driver behavior.
+/// The driver `_start(arg_ptr, arg_len)` consumes the pair through
+/// the shared `libveridian::syscalls::log_delivered_argv` helper
+/// (wave-16 consumer; logging only, driver startup otherwise
+/// unchanged), and the legacy zero pair returns untouched inside
+/// that helper.
 const VIRTIO_BLK_ARGV: &[u8] = b"virtio-blk\0";
 /// Argv block carried to every `spawn_agent` child at CONFIGURE
 /// time, mirroring `VIRTIO_BLK_ARGV` (wave-14): the kernel copies
@@ -64,9 +66,11 @@ const VIRTIO_BLK_ARGV: &[u8] = b"virtio-blk\0";
 /// top (RDI = block pointer, RSI = block length).
 /// `spawn_agent` is generic over the registry / llm_agent /
 /// vision_agent ELFs (selected by `agent_idx` in `main`), so the
-/// block carries the generic program name `agent`; all three
-/// `_start()` entry points take no arguments and ignore the
-/// RDI/RSI pair, exactly as the virtio-blk driver does. The
+/// block carries the generic program name `agent`; every agent
+/// `_start(arg_ptr, arg_len)` consumes the delivered pair through
+/// the shared `libveridian::syscalls::log_delivered_argv` helper
+/// (registry wave-17, llm/vision wave-18; logging only), and the
+/// legacy zero pair returns untouched inside that helper. The
 /// buffer is static init memory, so its address is stable and
 /// non-null for the synchronous CONFIGURE copy, and 6 bytes fit
 /// the kernel 1..=256 length gate.
