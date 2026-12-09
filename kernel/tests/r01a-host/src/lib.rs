@@ -450,6 +450,11 @@ pub mod lifetime;
 #[path = "../../../src/sched/placement.rs"]
 pub mod placement;
 
+// Lane 3 (Wave 7): spawn-time admission validation (production code,
+// hardware-free and allocation-free, same pattern as placement).
+#[path = "../../../src/sched/spawn.rs"]
+pub mod spawn;
+
 #[path = "../../../src/mm/tlb_targets.rs"]
 pub mod tlb_targets;
 
@@ -5585,6 +5590,10 @@ mod exit_notify_tests;
 
 #[cfg(test)]
 mod exit_wait_door_tests;
+
+// Lane 3 (Wave 7): spawn-time admission validation matrix.
+#[cfg(test)]
+mod spawn_validation_tests;
 
 #[cfg(test)]
 #[path = "../../../../init/src/grant_sources.rs"]
