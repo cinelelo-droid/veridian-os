@@ -2031,14 +2031,7 @@ fn do_switch_inner(
         if entry.tcb.tlb_stale.swap(false, Ordering::Acquire) {
             force_tlb_flush = true;
         }
-        crate::arch::x86_64::tss::reset_io_ports();
-        for &(start, end) in &entry.tcb.allowed_io_ranges {
-            if start <= end && end > 0 {
-                for port in start..=end {
-                    crate::arch::x86_64::tss::enable_io_port(port);
-                }
-            }
-        }
+        crate::arch::x86_64::tss::replace_io_ports(&entry.tcb.allowed_io_ranges);
         (entry.tcb.vspace_root, entry.tcb.kernel_stack_top)
     };
 
@@ -2594,6 +2587,24 @@ pub fn current_thread_idx() -> Option<usize> {
         return None;
     }
     CORE_QUEUES[cpu].lock().current
+}
+
+/// Commit the current TCB's cached I/O permissions to the local hardware TSS.
+/// Keep the TCB locked and exclude local scheduling until the bitmap is ready.
+/// A missing current TCB denies all ports. Remote active TSSs are not touched.
+pub fn refresh_current_io_ports() {
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        if let Some(idx) = current_thread_idx() {
+            if with_tcb_mut(idx, |tcb| {
+                crate::arch::x86_64::tss::replace_io_ports(&tcb.allowed_io_ranges);
+            })
+            .is_some()
+            {
+                return;
+            }
+        }
+        crate::arch::x86_64::tss::replace_io_ports(&[(0, 0); 4]);
+    });
 }
 
 /// Get the cache color of the current running thread.
