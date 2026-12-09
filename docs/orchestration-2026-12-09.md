@@ -414,6 +414,42 @@ pin fresh `e4af856c...5f4a` 8388608 B. TESTED only — still nothing
 BOOTED (QEMU absent; user `sudo apt install qemu-system-x86 ovmf`
 pending). Disk 13G free (85%), watch continues.
 
+## Wave 13 (base cb3f1bc83) — integrated, tip 1f86c4a10
+
+All 9 lanes APPROVED (L4 APPROVED-fallback STOP; L8 verification
+with one REQUEST-CHANGES closed by integrator fix). Lane 1
+`orch2/lane1-shell11` START arg-block consumption: stored-plan
+copy below stack top under EDIT-before-THREAD, RDI/RSI/RSP frame
+rewrite, exactly-once; lane 2 `orch2/lane2-vfs11` mock cap
+256B->4096 coherent bound (file sizes 300/1000/4096 round-trip +
+reopen E2E); lane 3 `orch2/lane3-proc12` `copy_from_user_in_vspace`
+peer + CONFIGURE arg migration to EDIT-held stored-plan; lane 4
+`orch2/lane4-linuxboot12` payload cmdline accessor + selection
+helper, STOP branch (repo payload carries no cmdline bytes; fixed
+fallback operative, behavior unchanged); lane 5
+`orch2/lane5-bridge12` attach/export ordering (BadState) +
+detach-clears-only-attached; lane 6 `orch2/lane6-boot12`
+post-migration image sweep (create-disk.ps1 pinned deferred) +
+8 advisory boot-step serial markers; lane 7 `orch2/lane7-sec11`
+validator serial print REMOVED + 6 active-copy sites EDIT-wrapped
+(arch fastpath stays OPEN by design); lane 8
+`orch2/lane8-verify12` wave-12 verify APPROVE x3 + argv
+REQUEST-CHANGES (init runtime R12 unspecified) — closed by
+integrator fix: `init/src/runtime.rs` CONFIGURE now syscall7
+0/0; lane 9 `orch2/lane9-ci11` full matrix on base, first-attempt
+green. Integrator pin fixes: EDIT counts 9 (mod.rs) / 2
+(scheduler), CONFIGURE-arm scoping, D1 oversize 4097, ordering
+anchor to in-vspace copy.
+
+Architect gates on integrated tip (independent): r01a-host 1640
+passed / 0 failed / 19 ignored + 19 doctests (one stale-binary
+16-failure run cleared by rerun, sanctioned phenomenon);
+veridian-vfs-core 1332 passed; abi-freeze/slots/inv-sym PASS;
+kernel build exit 0 (ELF fresh); init LINK exit 0 (ELF 336104 B,
+grew from 305384); lane6 fixtures 16 + 42 + 23 PASS; D1 pin fresh
+`e4af856c...5f4a` 8388608 B. TESTED only — still nothing BOOTED
+(QEMU absent). Disk 11G free (87%), watch continues.
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
