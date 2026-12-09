@@ -2969,6 +2969,7 @@ pub fn set_affinity_identity(
                     || entry.tcb.assigned_cpu as usize != current_cpu
                     || entry.tcb.state != ThreadState::Ready
                     || entry.tcb.dying
+                    || entry.tcb.is_migrating
                 {
                     return Err("thread state changed during affinity migration");
                 }
