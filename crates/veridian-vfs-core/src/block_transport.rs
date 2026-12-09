@@ -4260,4 +4260,192 @@ mod tests {
         assert_eq!(response.bytes, 4096);
         assert_eq!(out2, data);
     }
+
+    // -- Flush actual-length and readdir name boundary pins ----------
+    //
+    // `flush` derives each superblock length from the filesystem
+    // read count (`data.truncate(got)`, then `data.len()` recorded),
+    // never from a declared image length, and copies with exact
+    // `chunks(512)`. The readdir name copy is bounded by the D1
+    // field: `parse_d1_superblock` yields `name_len <= 64`, so the
+    // `copy_from_slice` at `<= 64` bytes is exact.
+
+    #[test]
+    fn block_flush_partial_seed_records_actual_length_no_phantom() {
+        // Image shorter than declared: "full" declares 1000 B (2
+        // data sectors) but the image ends after its first sector,
+        // so `seed` lands "first" and refuses "full" with `IoError`.
+        let mut sectors = image(&[
+            (b"first", 1, b"data"),
+            (b"full", 2, &vec![b'y'; D1_SECTOR_SIZE]),
+        ]);
+        assert_eq!(sectors.len(), 3);
+        let base = D1_ENTRIES_OFFSET + D1_ENTRY_SIZE;
+        sectors[0][base + D1_NAME_LEN + 8..base + D1_ENTRY_SIZE]
+            .copy_from_slice(&1000u64.to_le_bytes());
+        let mut driver = D1BlockDriver::new(sectors).unwrap();
+        let mut fs = InMemoryMockFs::new();
+        assert_eq!(driver.seed(&mut fs).err(), Some(VfsError::IoError));
+        assert_eq!(fs_read(&fs, "/first"), b"data");
+        assert!(fs.lookup(&npb("/full")).is_err());
+
+        // Flush records the actual length (4), not the declared
+        // 1000, and the image shrinks to superblock + one sector.
+        driver.flush(&fs).unwrap();
+        assert_eq!(driver.sectors().len(), 2);
+        let recorded = u64::from_le_bytes(
+            driver.sectors()[0][D1_ENTRIES_OFFSET + D1_NAME_LEN + 8
+                ..D1_ENTRIES_OFFSET + D1_ENTRY_SIZE]
+                .try_into()
+                .unwrap(),
+        );
+        assert_eq!(recorded, 4);
+
+        // The standalone read returns exactly the actual bytes: no
+        // phantom zeros past the count, honest EOF, and the
+        // unseeded entry does not exist.
+        let mut standalone = transport(driver.sectors().clone());
+        let handle = open(&mut standalone, b"/first").handle;
+        assert_eq!(cap_stat_size(&mut standalone, handle), 4);
+        let mut out = [0xEEu8; 16];
+        let response = read(&mut standalone, handle, &mut out);
+        assert!(response.header.result.is_ok());
+        assert_eq!(response.bytes, 4);
+        assert_eq!(&out[..4], b"data");
+        assert!(out[4..].iter().all(|&byte| byte == 0xEE));
+        assert_eq!(read(&mut standalone, handle, &mut out).bytes, 0);
+        assert_eq!(
+            error(open(&mut standalone, b"/full").header),
+            Some(VfsError::NotFound)
+        );
+        let dir = open_dir(&mut standalone, b"/");
+        assert!(dir.header.result.is_ok());
+        assert_eq!(dir_name(&readdir(&mut standalone, dir.handle)), b"first");
+        let eof = readdir(&mut standalone, dir.handle);
+        assert_eq!(eof.has_entry, 0);
+        assert_eq!(eof.end_of_dir, 1);
+
+        // The flushed image reseeds cleanly (no phantom extent).
+        let mut reopened = InMemoryMockFs::new();
+        driver.seed(&mut reopened).unwrap();
+        assert_eq!(fs_read(&reopened, "/first"), b"data");
+        assert!(reopened.lookup(&npb("/full")).is_err());
+    }
+
+    #[test]
+    fn block_flush_exact_4096_created_file_roundtrips_identity() {
+        // Complement to the wave-19 seed-first identity pin: a
+        // file created directly in the filesystem at the exact
+        // 4096 cap flushes to a 9-sector image (superblock + 8
+        // data sectors) recording length 4096 at LBA 1, reads back
+        // byte-identically through the standalone transport, and
+        // reseeds/flushes idempotently.
+        let data = long_file_pattern(4096);
+        let mut driver = D1BlockDriver::new(image(&[])).unwrap();
+        let mut fs = InMemoryMockFs::new();
+        fs.create_file(
+            &npb("/cap"),
+            FileMode::new_regular(0o644),
+            &data,
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+        )
+        .unwrap();
+        driver.flush(&fs).unwrap();
+        assert_eq!(driver.sectors().len(), 9);
+        let base = D1_ENTRIES_OFFSET;
+        let sector0 = &driver.sectors()[0];
+        assert_eq!(
+            u64::from_le_bytes(sector0[base + D1_NAME_LEN..base + D1_NAME_LEN + 8].try_into().unwrap()),
+            1
+        );
+        assert_eq!(
+            u64::from_le_bytes(
+                sector0[base + D1_NAME_LEN + 8..base + D1_ENTRY_SIZE].try_into().unwrap()
+            ),
+            4096
+        );
+
+        let mut standalone = transport(driver.sectors().clone());
+        let handle = open(&mut standalone, b"/cap").handle;
+        assert_eq!(cap_stat_size(&mut standalone, handle), 4096);
+        let mut out = vec![0xEEu8; 4096];
+        let response = read(&mut standalone, handle, &mut out);
+        assert!(response.header.result.is_ok());
+        assert_eq!(response.bytes, 4096);
+        assert_eq!(out, data);
+        let mut tail = [0xEEu8; 8];
+        assert_eq!(read(&mut standalone, handle, &mut tail).bytes, 0);
+        assert!(tail.iter().all(|&byte| byte == 0xEE));
+
+        let mut reopened = InMemoryMockFs::new();
+        driver.seed(&mut reopened).unwrap();
+        assert_eq!(fs_read(&reopened, "/cap"), data);
+        let before = driver.sectors().clone();
+        driver.flush(&reopened).unwrap();
+        assert_eq!(driver.sectors().as_slice(), before.as_slice());
+    }
+
+    #[test]
+    fn block_readdir_64char_name_whole_and_65char_boundary_honest() {
+        // Exactly 64 chars fill the D1 name field (no NUL): readdir
+        // returns the whole name with honest `name_len`, and the
+        // full 65-byte "/"+name path opens and reads the file.
+        let name64: Vec<u8> = (0..64).map(|i| b'a' + (i % 26) as u8).collect();
+        assert_eq!(name64.len(), D1_NAME_LEN);
+        let mut transport64 = transport(image(&[(&name64, 1, b"payload")]));
+        let dir = open_dir(&mut transport64, b"/");
+        assert!(dir.header.result.is_ok());
+        let first = readdir(&mut transport64, dir.handle);
+        assert!(first.header.result.is_ok());
+        assert!(first.validate().is_ok());
+        assert_eq!(first.has_entry, 1);
+        assert_eq!(first.end_of_dir, 0);
+        assert_eq!(first.entry.name_len, 64);
+        assert_eq!(dir_name(&first), name64);
+        assert_eq!(first.entry.size, 7);
+        first.entry.validate().unwrap();
+
+        let mut path = vec![b'/'];
+        path.extend_from_slice(&name64);
+        let handle = open(&mut transport64, &path).handle;
+        let mut out = [0u8; 16];
+        let response = read(&mut transport64, handle, &mut out);
+        assert!(response.header.result.is_ok());
+        assert_eq!(response.bytes, 7);
+        assert_eq!(&out[..7], b"payload");
+        let eof = readdir(&mut transport64, dir.handle);
+        assert_eq!(eof.has_entry, 0);
+        assert_eq!(eof.end_of_dir, 1);
+
+        // 65 chars have no D1 encoding (the field is 64 bytes).
+        // As-found semantics: the image carries the first 64 bytes
+        // and readdir returns exactly those with `name_len == 64`
+        // (truncation at the format boundary WITH an honest count,
+        // typed-valid), never a success claiming 65 copied bytes.
+        // The full 65-char path refuses `NotFound`; the 64-char
+        // prefix is the openable identity.
+        let intended65: Vec<u8> = (0..65).map(|i| b'a' + (i % 26) as u8).collect();
+        let mut transport2 = transport(image(&[(&intended65[..64], 1, b"payload")]));
+        let dir = open_dir(&mut transport2, b"/");
+        assert!(dir.header.result.is_ok());
+        let response = readdir(&mut transport2, dir.handle);
+        assert!(response.header.result.is_ok());
+        assert!(response.validate().is_ok());
+        assert_eq!(response.has_entry, 1);
+        assert_eq!(response.entry.name_len, 64);
+        assert_eq!(dir_name(&response), intended65[..64]);
+        assert_eq!(response.entry.size, 7);
+        response.entry.validate().unwrap();
+
+        let mut path65 = vec![b'/'];
+        path65.extend_from_slice(&intended65);
+        assert_eq!(
+            error(open(&mut transport2, &path65).header),
+            Some(VfsError::NotFound)
+        );
+        let mut path64 = vec![b'/'];
+        path64.extend_from_slice(&intended65[..64]);
+        assert!(open(&mut transport2, &path64).header.result.is_ok());
+    }
 }
