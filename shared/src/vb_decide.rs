@@ -75,6 +75,12 @@
 //!   held sub-state fields after every op across the
 //!   transition grid, `EMPTY` outside `Ready` — test-only, no
 //!   behaviour change.
+//!   Wave 20 pins every VB1 refusal's §6 error code
+//!   behaviourally (the exhaustive state-by-op dispatch grid,
+//!   the specialized correlation cells, and the session
+//!   HELLO/non-HELLO grid), with snapshot proof that refused
+//!   dispatches mutate nothing — test-only, no behaviour
+//!   change and no production defect found.
 //!   No wire behaviour is decided (see the dispatch section).
 //! * [`route_class_family`] — class + function-family routing to a
 //!   handler id with one error variant per failure mode.
@@ -6513,5 +6519,584 @@ mod tests {
         assert!(life.is_closed());
         assert_substate_agreement(&life, "Lifecycle", "bye-ack", 0);
         assert_beside_states_empty(&life);
+    }
+
+    // ── Refusal error-code exhaustive pin (wave 20) ──
+    //
+    // Independent oracle over the §6 taxonomy in
+    // `crate::vbridge_contract` (`VB_ERR_MALFORMED`=1 ..
+    // `VB_ERR_FAULT`=11): every refusal reachable through
+    // [`dispatch`] carries exactly its documented code —
+    // `VB_ERR_BAD_STATE`=5 for the state/gate/tag refusals,
+    // `VB_ERR_REQ_UNKNOWN`=9 for unmatched responses,
+    // `VB_ERR_INFLIGHT_FULL`=10 for the capacity refusals —
+    // and every session refusal carries `VB_ERR_BAD_STATE`=5
+    // except a version-refused HELLO, which carries
+    // `VB_ERR_UNSUPPORTED_VERSION`=2. No dispatch refusal ever
+    // carries any other §6 code. Accepted outcomes are `Ok`
+    // events (the event types have no code field at all), so
+    // exact `Ok` equality pins "success carries no error".
+    // Every refused dispatch must mutate nothing: state,
+    // negotiation, sub-state (incl. the held `export_id`),
+    // the FUNC table, the ping slot and the mint counter are
+    // snapshot-compared across the refusal. The one refusal
+    // that is documented to mutate is the version-refused
+    // HELLO (`HelloRefused`): the contract answers it with
+    // ERR + close, so it lands in `Closed` erased — pinned
+    // as that sole exception below, never as a dispatch.
+
+    struct RefusalSnapshot {
+        state: VbSessionState,
+        negotiated: Option<VbHelloNegotiated>,
+        sub_state: VbReadySubState,
+        export_id: u64,
+        func: VbFuncCorrelation,
+        ping: Option<VbPingOutstanding>,
+        next_export_id: u64,
+    }
+
+    fn refusal_snapshot(session: &VbSession) -> RefusalSnapshot {
+        RefusalSnapshot {
+            state: session.state(),
+            negotiated: session.negotiated(),
+            sub_state: session.ready_sub_state(),
+            export_id: session.export_id(),
+            func: session.func_correlation(),
+            ping: session.outstanding_ping(),
+            next_export_id: session.next_export_id,
+        }
+    }
+
+    fn assert_refusal_mutated_nothing(
+        before: &RefusalSnapshot,
+        session: &VbSession,
+        context: core::fmt::Arguments<'_>,
+    ) {
+        assert_eq!(session.state(), before.state, "{context}: state mutated");
+        assert_eq!(
+            session.negotiated(), before.negotiated,
+            "{context}: negotiation mutated"
+        );
+        assert_eq!(
+            session.ready_sub_state(), before.sub_state,
+            "{context}: ready_sub_state mutated"
+        );
+        assert_eq!(
+            session.export_id(), before.export_id,
+            "{context}: export_id() mutated"
+        );
+        assert_eq!(
+            session.func_correlation(), before.func,
+            "{context}: func_correlation mutated"
+        );
+        assert_eq!(
+            session.func_correlation().len(),
+            before.func.len(),
+            "{context}: func table length mutated"
+        );
+        for probe in [VB_TAG_NONE, 1, 5, 6, 7, 8, 9, 20, 28, 99] {
+            assert_eq!(
+                session.is_func_request_outstanding(probe),
+                before.func.contains(probe),
+                "{context}: func contains({probe}) mutated"
+            );
+        }
+        assert_eq!(
+            session.outstanding_ping(), before.ping,
+            "{context}: outstanding_ping mutated"
+        );
+        assert_eq!(
+            session.next_export_id, before.next_export_id,
+            "{context}: next_export_id mutated"
+        );
+    }
+
+    fn dispatch_refusal_code(error: &VbDispatchError) -> u32 {
+        match error {
+            VbDispatchError::BadState { code }
+            | VbDispatchError::TerminalClosed { code }
+            | VbDispatchError::UnknownRequest { code, .. }
+            | VbDispatchError::DuplicateRequest { code, .. }
+            | VbDispatchError::InvalidRequestId { code, .. }
+            | VbDispatchError::InflightFull { code, .. } => *code,
+        }
+    }
+
+    #[test]
+    fn refusal_codes_dispatch_grid_state_by_op_exhaustive() {
+        // Wave-20 exhaustive (state x op) pin over the `ALL`
+        // representatives: 8 builder states x 14 kinds = 112
+        // cells. The oracle below is stated by hand from the §6
+        // taxonomy and the documented dispatch table (not derived
+        // from the dispatch match arms): state first, then the
+        // wave-13 export gate, the wave-14 ack gate, then
+        // correlation. Exact `Err` equality pins variant + carried
+        // `request_id` + `code` together; exact `Ok` equality pins
+        // the code-free accepted event with the held negotiation.
+        // Every `Err` cell snapshot-compared for zero mutation.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        assert_eq!(VB_ERR_REQ_UNKNOWN, 9);
+        assert_eq!(VB_ERR_INFLIGHT_FULL, 10);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        fn bad_state() -> Result<VbDispatchEvent, VbDispatchError> {
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            })
+        }
+        fn unknown(id: u32) -> Result<VbDispatchEvent, VbDispatchError> {
+            Err(VbDispatchError::UnknownRequest {
+                request_id: id,
+                code: VB_ERR_REQ_UNKNOWN,
+            })
+        }
+        fn expected(
+            state: &str,
+            op: VbDispatchOp,
+            granted: VbHelloNegotiated,
+        ) -> Result<VbDispatchEvent, VbDispatchError> {
+            match state {
+                "AwaitingHello" => bad_state(),
+                "Closed" => Err(VbDispatchError::TerminalClosed {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "AwaitingByeAck" => {
+                    if op == VbDispatchOp::ByeAck {
+                        Ok(VbDispatchEvent::ByeAckAccepted {
+                            negotiated: granted,
+                        })
+                    } else {
+                        bad_state()
+                    }
+                }
+                "ReadyEmpty" => match op {
+                    VbDispatchOp::Attach
+                    | VbDispatchOp::AttachAck
+                    | VbDispatchOp::FuncReq { .. } => bad_state(),
+                    VbDispatchOp::FuncResp { .. } | VbDispatchOp::Pong { .. } => unknown(1),
+                    VbDispatchOp::Bye => Ok(VbDispatchEvent::ByeAccepted {
+                        negotiated: granted,
+                    }),
+                    _ => Ok(VbDispatchEvent::Accepted {
+                        op,
+                        negotiated: granted,
+                    }),
+                },
+                "ReadyExported" => match op {
+                    VbDispatchOp::FuncReq { .. } => bad_state(),
+                    VbDispatchOp::FuncResp { .. } | VbDispatchOp::Pong { .. } => unknown(1),
+                    VbDispatchOp::Bye => Ok(VbDispatchEvent::ByeAccepted {
+                        negotiated: granted,
+                    }),
+                    _ => Ok(VbDispatchEvent::Accepted {
+                        op,
+                        negotiated: granted,
+                    }),
+                },
+                "ReadyAcked" => match op {
+                    VbDispatchOp::FuncResp { .. } | VbDispatchOp::Pong { .. } => unknown(1),
+                    VbDispatchOp::Bye => Ok(VbDispatchEvent::ByeAccepted {
+                        negotiated: granted,
+                    }),
+                    _ => Ok(VbDispatchEvent::Accepted {
+                        op,
+                        negotiated: granted,
+                    }),
+                },
+                "ReadyPingOnly" => match op {
+                    VbDispatchOp::Attach
+                    | VbDispatchOp::AttachAck
+                    | VbDispatchOp::FuncReq { .. } => bad_state(),
+                    VbDispatchOp::FuncResp { .. } | VbDispatchOp::Pong { .. } => unknown(1),
+                    VbDispatchOp::Ping { .. } => {
+                        Err(VbDispatchError::InflightFull {
+                            request_id: 1,
+                            code: VB_ERR_INFLIGHT_FULL,
+                        })
+                    }
+                    VbDispatchOp::Bye => Ok(VbDispatchEvent::ByeAccepted {
+                        negotiated: granted,
+                    }),
+                    _ => Ok(VbDispatchEvent::Accepted {
+                        op,
+                        negotiated: granted,
+                    }),
+                },
+                "ReadyDirty" => match op {
+                    VbDispatchOp::FuncResp { .. } | VbDispatchOp::Pong { .. } => unknown(1),
+                    VbDispatchOp::Ping { .. } => {
+                        Err(VbDispatchError::InflightFull {
+                            request_id: 1,
+                            code: VB_ERR_INFLIGHT_FULL,
+                        })
+                    }
+                    VbDispatchOp::Bye => Ok(VbDispatchEvent::ByeAccepted {
+                        negotiated: granted,
+                    }),
+                    _ => Ok(VbDispatchEvent::Accepted {
+                        op,
+                        negotiated: granted,
+                    }),
+                },
+                _ => unreachable!("unknown grid state"),
+            }
+        }
+        let states: [(&str, fn() -> VbSession); 8] = [
+            ("AwaitingHello", grid_awaiting_hello),
+            ("ReadyEmpty", grid_ready_empty),
+            ("ReadyExported", grid_ready_exported),
+            ("ReadyAcked", grid_ready_acked),
+            ("ReadyPingOnly", subgrid_ready_ping_only),
+            ("ReadyDirty", dirty_ready_session),
+            ("AwaitingByeAck", subgrid_awaiting_bye_ack),
+            ("Closed", subgrid_closed),
+        ];
+        let (mut cells, mut ok_cells) = (0u64, 0u64);
+        let (mut n_bad_state, mut n_terminal, mut n_unknown) = (0u64, 0u64, 0u64);
+        let (mut n_dup, mut n_invalid, mut n_full) = (0u64, 0u64, 0u64);
+        let (mut code5, mut code9, mut code10) = (0u64, 0u64, 0u64);
+        for (state_name, build) in states {
+            for op in VbDispatchOp::ALL {
+                let mut session = build();
+                let want_negotiated = match state_name {
+                    "AwaitingHello" | "Closed" => None,
+                    _ => Some(granted),
+                };
+                assert_eq!(session.negotiated(), want_negotiated, "{state_name} builder negotiation");
+                let before = refusal_snapshot(&session);
+                let want = expected(state_name, op, granted);
+                let got = dispatch(&mut session, op);
+                assert_eq!(got, want, "{state_name} x {op:?}");
+                cells += 1;
+                match &got {
+                    Ok(_) => ok_cells += 1,
+                    Err(e) => {
+                        assert_refusal_mutated_nothing(&before, &session, format_args!("{state_name} x {op:?}"));
+                        match dispatch_refusal_code(e) {
+                            5 => code5 += 1,
+                            9 => code9 += 1,
+                            10 => code10 += 1,
+                            other => panic!("{state_name} x {op:?}: non-table dispatch code {other}"),
+                        }
+                        match e {
+                            VbDispatchError::BadState { .. } => n_bad_state += 1,
+                            VbDispatchError::TerminalClosed { .. } => n_terminal += 1,
+                            VbDispatchError::UnknownRequest { .. } => n_unknown += 1,
+                            VbDispatchError::DuplicateRequest { .. } => n_dup += 1,
+                            VbDispatchError::InvalidRequestId { .. } => n_invalid += 1,
+                            VbDispatchError::InflightFull { .. } => n_full += 1,
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(cells, 112);
+        assert_eq!(ok_cells, 52);
+        assert_eq!(code5, 48);
+        assert_eq!(code9, 10);
+        assert_eq!(code10, 2);
+        assert_eq!(n_bad_state, 34);
+        assert_eq!(n_terminal, 14);
+        assert_eq!(n_unknown, 10);
+        assert_eq!(n_dup, 0);
+        assert_eq!(n_invalid, 0);
+        assert_eq!(n_full, 2);
+        assert_eq!(code5 + code9 + code10 + ok_cells, 112);
+    }
+
+    #[test]
+    fn refusal_codes_dispatch_specialized_cells_exhaustive() {
+        // Wave-20 specialized dispatch cells the `ALL`
+        // representatives cannot reach: reserved tags, duplicate
+        // ids, the full FUNC table, slot-full pings and mismatched
+        // pongs. Each cell pins the exact `Err` value (variant +
+        // carried id + §6 code) and snapshot-proves zero mutation
+        // of sub-state/export_id/FUNC table/ping slot. Hand tally:
+        // 16 refusals — code 5 x9 (Invalid x4, Duplicate x3,
+        // BadState x2), code 9 x5 (Unknown), code 10 x2 (Full) —
+        // plus the two completing successes, which are `Ok`
+        // completions carrying no code.
+        fn full_ready_session() -> VbSession {
+            let mut session = acked_ready_session();
+            for id in 20..28u32 {
+                let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: id });
+            }
+            assert_eq!(session.func_correlation().len(), VB_FUNC_OUTSTANDING_CAP);
+            session
+        }
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let (mut code5, mut code9, mut code10) = (0u64, 0u64, 0u64);
+        macro_rules! refused_cell {
+            ($session:expr, $op:expr, $want:expr, $label:expr) => {{
+                let mut s = $session;
+                let before = refusal_snapshot(&s);
+                let got = dispatch(&mut s, $op);
+                assert_eq!(got, $want, "{}", $label);
+                let err = got.unwrap_err();
+                match dispatch_refusal_code(&err) {
+                    5 => code5 += 1,
+                    9 => code9 += 1,
+                    10 => code10 += 1,
+                    other => panic!("{}: non-table dispatch code {other}", $label),
+                }
+                assert_refusal_mutated_nothing(&before, &s, format_args!("{}", $label));
+            }};
+        }
+        // Reserved FUNC tag, acknowledged: Invalid (code 5).
+        refused_cell!(acked_ready_session(), VbDispatchOp::FuncReq { request_id: 0 },
+            Err(VbDispatchError::InvalidRequestId { request_id: 0, code: VB_ERR_BAD_STATE }),
+            "acked FuncReq{0}");
+        // Duplicate FUNC id, acknowledged: Duplicate (code 5).
+        {
+            let mut s = acked_ready_session();
+            let _ = dispatch(&mut s, VbDispatchOp::FuncReq { request_id: 7 });
+            refused_cell!(s, VbDispatchOp::FuncReq { request_id: 7 },
+                Err(VbDispatchError::DuplicateRequest { request_id: 7, code: VB_ERR_BAD_STATE }),
+                "acked FuncReq{7} duplicate");
+        }
+        // Full table: fresh id refuses Full (code 10); a duplicate
+        // on the full table still refuses Duplicate (precedence);
+        // the reserved tag still refuses Invalid (checked first).
+        refused_cell!(full_ready_session(), VbDispatchOp::FuncReq { request_id: 28 },
+            Err(VbDispatchError::InflightFull { request_id: 28, code: VB_ERR_INFLIGHT_FULL }),
+            "full FuncReq{28}");
+        refused_cell!(full_ready_session(), VbDispatchOp::FuncReq { request_id: 20 },
+            Err(VbDispatchError::DuplicateRequest { request_id: 20, code: VB_ERR_BAD_STATE }),
+            "full FuncReq{20} duplicate beats full");
+        refused_cell!(full_ready_session(), VbDispatchOp::FuncReq { request_id: 0 },
+            Err(VbDispatchError::InvalidRequestId { request_id: 0, code: VB_ERR_BAD_STATE }),
+            "full FuncReq{0} invalid beats full");
+        // Reserved ping tag: Invalid (code 5).
+        refused_cell!(ready_session(), VbDispatchOp::Ping { tag: 0, nonce: 1 },
+            Err(VbDispatchError::InvalidRequestId { request_id: 0, code: VB_ERR_BAD_STATE }),
+            "Ping{0,1}");
+        // Slot filled by {5,6}: same tag is Duplicate whatever the
+        // nonce; a fresh tag is Full; the reserved tag is Invalid
+        // even on the filled slot.
+        refused_cell!(subgrid_ready_ping_only(), VbDispatchOp::Ping { tag: 5, nonce: 99 },
+            Err(VbDispatchError::DuplicateRequest { request_id: 5, code: VB_ERR_BAD_STATE }),
+            "Ping{5,99} duplicate tag");
+        refused_cell!(subgrid_ready_ping_only(), VbDispatchOp::Ping { tag: 6, nonce: 6 },
+            Err(VbDispatchError::InflightFull { request_id: 6, code: VB_ERR_INFLIGHT_FULL }),
+            "Ping{6,6} slot full");
+        refused_cell!(subgrid_ready_ping_only(), VbDispatchOp::Ping { tag: 0, nonce: 6 },
+            Err(VbDispatchError::InvalidRequestId { request_id: 0, code: VB_ERR_BAD_STATE }),
+            "Ping{0,6} invalid beats full");
+        // Pong mismatches and the empty slot: Unknown (code 9),
+        // carrying the Pong's own tag.
+        refused_cell!(subgrid_ready_ping_only(), VbDispatchOp::Pong { tag: 5, nonce: 99 },
+            Err(VbDispatchError::UnknownRequest { request_id: 5, code: VB_ERR_REQ_UNKNOWN }),
+            "Pong{5,99} wrong nonce");
+        refused_cell!(subgrid_ready_ping_only(), VbDispatchOp::Pong { tag: 6, nonce: 6 },
+            Err(VbDispatchError::UnknownRequest { request_id: 6, code: VB_ERR_REQ_UNKNOWN }),
+            "Pong{6,6} wrong tag");
+        refused_cell!(ready_session(), VbDispatchOp::Pong { tag: 7, nonce: 7 },
+            Err(VbDispatchError::UnknownRequest { request_id: 7, code: VB_ERR_REQ_UNKNOWN }),
+            "Pong{7,7} empty slot");
+        // Reserved FUNC response id matches nothing: Unknown (9),
+        // never Invalid — responses have no reserved-tag refusal.
+        refused_cell!(acked_ready_session(), VbDispatchOp::FuncResp { request_id: 0 },
+            Err(VbDispatchError::UnknownRequest { request_id: 0, code: VB_ERR_REQ_UNKNOWN }),
+            "acked FuncResp{0}");
+        // Unknown FUNC response id leaves the recorded entry standing.
+        {
+            let mut s = acked_ready_session();
+            let _ = dispatch(&mut s, VbDispatchOp::FuncReq { request_id: 7 });
+            refused_cell!(s, VbDispatchOp::FuncResp { request_id: 99 },
+                Err(VbDispatchError::UnknownRequest { request_id: 99, code: VB_ERR_REQ_UNKNOWN }),
+                "FuncResp{99} unknown");
+        }
+        // Pre-ACK gate beats correlation identity: even the
+        // reserved tag refuses plain BadState (code 5), so the
+        // variant stays BadState, never InvalidRequestId.
+        refused_cell!(ready_session(), VbDispatchOp::FuncReq { request_id: 0 },
+            Err(VbDispatchError::BadState { code: VB_ERR_BAD_STATE }),
+            "fresh FuncReq{0} gate beats invalid");
+        // Post-detach gate refusal preserves the surviving entry.
+        refused_cell!(subgrid_ready_detached(), VbDispatchOp::FuncReq { request_id: 10 },
+            Err(VbDispatchError::BadState { code: VB_ERR_BAD_STATE }),
+            "detached FuncReq{10} gate");
+        assert_eq!(code5, 9);
+        assert_eq!(code9, 5);
+        assert_eq!(code10, 2);
+        assert_eq!(code5 + code9 + code10, 16);
+        // Completing successes carry no error: exact `Ok`
+        // completion events (no code field exists to carry one).
+        let mut s = acked_ready_session();
+        let _ = dispatch(&mut s, VbDispatchOp::FuncReq { request_id: 7 });
+        assert_eq!(
+            dispatch(&mut s, VbDispatchOp::FuncResp { request_id: 7 }),
+            Ok(VbDispatchEvent::FuncRespCompleted { request_id: 7, negotiated: granted })
+        );
+        let mut s = ready_session();
+        let _ = dispatch(&mut s, VbDispatchOp::Ping { tag: 7, nonce: 42 });
+        assert_eq!(
+            dispatch(&mut s, VbDispatchOp::Pong { tag: 7, nonce: 42 }),
+            Ok(VbDispatchEvent::PongCompleted { tag: 7, nonce: 42, negotiated: granted })
+        );
+    }
+
+    #[test]
+    fn refusal_codes_session_grid_hello_and_non_hello() {
+        // Wave-20 session-level pin: `on_hello` / `on_non_hello`
+        // refusal codes across every state. Oracle from §6 + the
+        // HELLO contract text: a version refusal in
+        // `AwaitingHello` is the ONLY `VB_ERR_UNSUPPORTED_VERSION`
+        // (code 2) refusal and the only mutating refusal (ERR then
+        // close, beside-states erased); every other session
+        // refusal is `VB_ERR_BAD_STATE` (code 5) with zero
+        // mutation — state is checked first, so even a
+        // version-refusing second HELLO in `Ready` /
+        // `AwaitingByeAck` is code 5, never code 2. Successes
+        // (`HelloAccepted`, `NonHelloAccepted`) and the terminal
+        // `Closed` answer carry no code at all.
+        assert_eq!(VB_ERR_UNSUPPORTED_VERSION, 2);
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let bad = VbSessionEvent::RefusedBadState {
+            code: VB_ERR_BAD_STATE,
+        };
+        let mut cells = 0u64;
+        let (mut code2, mut code5, mut no_code) = (0u64, 0u64, 0u64);
+
+        // AwaitingHello: good HELLO succeeds code-free into a
+        // fresh Ready; each version-refused window is code 2
+        // into erased Closed; non-HELLO is code 5 untouched and
+        // the later HELLO is still admitted.
+        for (label, hello, error) in [
+            ("below", VbHello::new(0, 0, 0), VbVersionError::PeerBelowMin),
+            ("above", VbHello::new(2, 2, 0), VbVersionError::PeerAboveMax),
+            ("inverted", VbHello::new(5, 3, 0), VbVersionError::InvertedWindow),
+        ] {
+            let mut s = VbSession::new();
+            assert_eq!(
+                s.on_hello(hello),
+                VbSessionEvent::HelloRefused {
+                    error,
+                    code: VB_ERR_UNSUPPORTED_VERSION,
+                },
+                "AwaitingHello refused {label}"
+            );
+            code2 += 1;
+            cells += 1;
+            assert_eq!(s.state(), VbSessionState::Closed);
+            assert_eq!(s.negotiated(), None);
+            assert_beside_states_empty(&s);
+        }
+        {
+            let mut s = VbSession::new();
+            assert_eq!(s.on_hello(VbHello::new(1, 1, 0)), VbSessionEvent::HelloAccepted(granted));
+            no_code += 1;
+            cells += 1;
+            assert!(s.is_ready());
+            assert_beside_states_empty(&s);
+            let mut s = VbSession::new();
+            let before = refusal_snapshot(&s);
+            assert_eq!(s.on_non_hello(), bad, "AwaitingHello non-HELLO");
+            code5 += 1;
+            cells += 1;
+            assert_refusal_mutated_nothing(&before, &s, format_args!("AwaitingHello non-HELLO"));
+            assert_eq!(s.on_hello(VbHello::new(1, 1, 0)), VbSessionEvent::HelloAccepted(granted));
+            assert!(s.is_ready());
+        }
+        // Ready (empty and fully dirty) + AwaitingByeAck: any
+        // HELLO — negotiating or version-refusing alike — is
+        // code 5 untouched (no renegotiation, no close); the
+        // non-HELLO answer codes only outside Ready.
+        for (label, build) in [
+            ("ReadyEmpty", grid_ready_empty as fn() -> VbSession),
+            ("ReadyDirty", dirty_ready_session as fn() -> VbSession),
+            ("AwaitingByeAck", subgrid_awaiting_bye_ack as fn() -> VbSession),
+        ] {
+            for (hl, hello) in [
+                ("good", VbHello::new(1, 1, 0)),
+                ("refused-window", VbHello::new(0, 0, 0)),
+            ] {
+                let mut s = build();
+                let before = refusal_snapshot(&s);
+                assert_eq!(s.on_hello(hello), bad, "{label} HELLO {hl}");
+                code5 += 1;
+                cells += 1;
+                assert_refusal_mutated_nothing(&before, &s, format_args!("{label} HELLO {hl}"));
+            }
+            let mut s = build();
+            let before = refusal_snapshot(&s);
+            if label == "AwaitingByeAck" {
+                assert_eq!(s.on_non_hello(), bad, "{label} non-HELLO");
+                code5 += 1;
+            } else {
+                assert_eq!(s.on_non_hello(), VbSessionEvent::NonHelloAccepted, "{label} non-HELLO");
+                no_code += 1;
+            }
+            cells += 1;
+            assert_refusal_mutated_nothing(&before, &s, format_args!("{label} non-HELLO"));
+        }
+        // The awaiting confirm survives its code-5 refusals.
+        {
+            let mut s = subgrid_awaiting_bye_ack();
+            assert_eq!(s.on_hello(VbHello::new(1, 1, 0)), bad);
+            assert_eq!(
+                dispatch(&mut s, VbDispatchOp::ByeAck),
+                Ok(VbDispatchEvent::ByeAckAccepted { negotiated: granted })
+            );
+            assert!(s.is_closed());
+        }
+        // Closed: HELLO (either window) and non-HELLO are all
+        // the code-free terminal `Closed` answer, untouched.
+        for (label, build) in [
+            ("ClosedDirtyExit", subgrid_closed as fn() -> VbSession),
+            ("ClosedByClose", grid_closed as fn() -> VbSession),
+        ] {
+            for hello in [VbHello::new(1, 1, 0), VbHello::new(0, 0, 0)] {
+                let mut s = build();
+                let before = refusal_snapshot(&s);
+                assert_eq!(s.on_hello(hello), VbSessionEvent::Closed, "{label} HELLO");
+                no_code += 1;
+                cells += 1;
+                assert_refusal_mutated_nothing(&before, &s, format_args!("{label} HELLO"));
+            }
+            let mut s = build();
+            let before = refusal_snapshot(&s);
+            assert_eq!(s.on_non_hello(), VbSessionEvent::Closed, "{label} non-HELLO");
+            no_code += 1;
+            cells += 1;
+            assert_refusal_mutated_nothing(&before, &s, format_args!("{label} non-HELLO"));
+        }
+        // Sole mutating refusal, forged-dirty origin: a
+        // version-refused HELLO into Closed erases every
+        // beside-state (the ERR-then-close exception above).
+        {
+            let mut forged = dirty_ready_session();
+            forged.state = VbSessionState::AwaitingHello;
+            assert_eq!(
+                forged.on_hello(VbHello::new(0, 0, 0)),
+                VbSessionEvent::HelloRefused {
+                    error: VbVersionError::PeerBelowMin,
+                    code: VB_ERR_UNSUPPORTED_VERSION,
+                }
+            );
+            code2 += 1;
+            cells += 1;
+            assert!(forged.is_closed());
+            assert_beside_states_empty(&forged);
+            assert_eq!(forged.export_id(), 0);
+        }
+        // Hand tally: code 2 x4 (below/above/inverted/forged),
+        // code 5 x8 (pre-HELLO non-HELLO + 3 states x 2 HELLOs +
+        // awaiting non-HELLO), code-free x9 (accepted HELLO +
+        // 2 Ready non-HELLOs + 2 Closed x 3 arrivals).
+        assert_eq!(code2, 4);
+        assert_eq!(code5, 8);
+        assert_eq!(no_code, 9);
+        assert_eq!(cells, 21);
+        assert_eq!(code2 + code5 + no_code, cells);
     }
 }
