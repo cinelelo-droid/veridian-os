@@ -18,6 +18,14 @@
 # function block is extracted verbatim (same pattern as the phase4
 # section-7 fixture) and evaluated across kernel-release shapes,
 # accel probe outcomes, qemu presence, and decoy WSL env vars.
+# Section 25 pins the producer side of the WS4 sidecar contract: the
+# append_sidecar block is extracted verbatim from phase2_boot_run.sh
+# (same pattern as section 24) and evaluated under a stub env across
+# the kvm, tcg, and UNKNOWN backend domains and all three wall-time
+# branches; every emitted ws4 line must satisfy the s10_matrix.sh
+# consumer regexes mirrored inline. The producer body belongs here
+# with tests 10/11 because test_s10_matrix.sh stubs the producer
+# away to test the consumer in isolation.
 # No real QEMU is invoked and no boot evidence is claimed.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -479,6 +487,159 @@ if [[ "$accel_unknown" == "UNKNOWN" && "$accel_vmx" == "kvm" ]]; then
 else
     bad "detect_boot_accel grid (absent=$accel_unknown vmx=$accel_vmx)"
 fi
+
+# 25. append_sidecar producer fixture: extract the function block
+#     verbatim from phase2_boot_run.sh and evaluate it under a stub
+#     env (temp run dir, chosen runner rc, stub detect_boot_backend,
+#     PATH-stubbed date with a frozen recorded_at). Verified from the
+#     body: there is no separate timestamp-writer helper; the
+#     recorded_at line is written inline by append_sidecar through
+#     date -u, so the date stub freezes exactly that call while
+#     delegating the -d timestamp parses to the real date binary.
+SIDECAR_SNIPPET="$TMP/append_sidecar_snippet.sh"
+sed -n '/^append_sidecar() {/,/^}$/p' "$ROOT/tools/phase2_boot_run.sh" >"$SIDECAR_SNIPPET"
+if grep -qF 'ws4_run_id=${run_id}' "$SIDECAR_SNIPPET" \
+    && grep -qF 'ws4_runner_exit=${runner_rc}' "$SIDECAR_SNIPPET" \
+    && grep -qF 'ws4_wall_time_ns=${wall_ns}' "$SIDECAR_SNIPPET" \
+    && grep -qF 'ws4_wall_time_ms=${wall_ms}' "$SIDECAR_SNIPPET" \
+    && grep -qF 'ws4_env_string=${env_string}' "$SIDECAR_SNIPPET" \
+    && grep -qF 'ws4_recorded_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)' "$SIDECAR_SNIPPET" \
+    && grep -qF 'detect_boot_backend' "$SIDECAR_SNIPPET" \
+    && grep -qF 'backend_label="UNKNOWN"' "$SIDECAR_SNIPPET"; then
+    ok "append_sidecar block extractable verbatim (six ws4 keys, recorded_at date writer, backend derivation)"
+else
+    bad "append_sidecar block extraction failed (block moved or reshaped)"
+fi
+
+SIDECAR_BIN="$TMP/sidecar25-bin"
+mkdir -p "$SIDECAR_BIN"
+REAL_DATE_BIN="$(command -v date)"
+cat >"$SIDECAR_BIN/date" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$*" == "-u +%Y-%m-%dT%H:%M:%SZ" ]]; then
+    printf '%s\n' "2026-01-01T00:01:30Z"
+    exit 0
+fi
+if [[ "$*" == "+%s%N" ]]; then
+    printf '%s\n' "1767225690000000000"
+    exit 0
+fi
+exec __REAL_DATE_BIN__ "$@"
+EOF
+sed -i "s|__REAL_DATE_BIN__|$REAL_DATE_BIN|" "$SIDECAR_BIN/date"
+chmod +x "$SIDECAR_BIN/date"
+
+sidecar_case() {
+    # $1 name $2 smp $3 run_id $4 sidecar backend (- = absent line)
+    # $5 detect_boot_backend stub return $6 wall mode
+    # (timefile|startns|timestamps) $7 runner rc (- = empty)
+    # $8 qemu_ver $9 host_kernel ${10} snippet path
+    local name="$1" smp_c="$2" run_id_c="$3" be="$4" det="$5" wall="$6" \
+        rc_c="$7" qemu_c="$8" host_c="$9" snippet_c="${10:-$SIDECAR_SNIPPET}"
+    local dir_c="$TMP/sidecar25/$name"
+    local sc_c="$dir_c/r02bi3ar2-smp${smp_c}.cmd.txt"
+    mkdir -p "$dir_c"
+    printf 'wall=1.50\n' >"$dir_c/time.txt"
+    {
+        echo 'timestamp_start=2026-01-01T00:00:00+00:00'
+        [[ "$be" != "-" ]] && echo "backend=$be"
+        echo 'iter1_exit_status=124'
+        echo 'timestamp_end=2026-01-01T00:01:30+00:00'
+    } >"$sc_c"
+    (
+        PATH="$SIDECAR_BIN:$PATH"
+        export LC_ALL=C
+        sidecar="$sc_c"; smp="$smp_c"; run_id="$run_id_c"
+        qemu_ver="$qemu_c"; host_kernel="$host_c"
+        time_file=""; runner_rc=""; unset start_ns
+        case "$wall" in
+            timefile) time_file="$dir_c/time.txt" ;;
+            startns) start_ns="1767225688500000000" ;;
+            timestamps) ;;
+        esac
+        [[ "$rc_c" != "-" ]] && runner_rc="$rc_c"
+        detect_ret="$det"
+        detect_boot_backend() { printf '%s\n' "$detect_ret"; }
+        source "$snippet_c"
+        append_sidecar
+    )
+    SIDECAR_CASE_FILE="$sc_c"
+}
+
+S10_RECORDED_RE='^ws4_recorded_at=[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$'
+
+check_sidecar_case() {
+    # $1 label $2 sidecar file $3 smp $4 want rc $5 want ns $6 want ms
+    # $7 want accel $8 want backend $9 qemu ${10} host
+    local label="$1" f="$2" S="$3" want_rc="$4" want_ns="$5" want_ms="$6" \
+        want_accel="$7" want_backend="$8" qemu_c="$9" host_c="${10}"
+    local env_accel="" env_backend=""
+    env_accel="$(grep -m1 '^ws4_env_string=' "$f" 2>/dev/null | tr '|' '\n' | sed -n 's/^accel=//p' | head -n 1)"
+    env_backend="$(grep -m1 '^ws4_env_string=' "$f" 2>/dev/null | tr '|' '\n' | sed -n 's/^backend=//p' | head -n 1)"
+    if grep -q "^ws4_run_id=smp$S-m$" "$f" \
+        && grep -qE '^ws4_runner_exit=[0-9]+$' "$f" \
+        && grep -qxF "ws4_runner_exit=$want_rc" "$f" \
+        && grep -qE '^ws4_wall_time_ns=[0-9]+$' "$f" \
+        && grep -qxF "ws4_wall_time_ns=$want_ns" "$f" \
+        && grep -qE '^ws4_wall_time_ms=[0-9]+$' "$f" \
+        && grep -qxF "ws4_wall_time_ms=$want_ms" "$f" \
+        && grep -qE "$S10_RECORDED_RE" "$f" \
+        && grep -qxF 'ws4_recorded_at=2026-01-01T00:01:30Z' "$f" \
+        && grep -qE "^ws4_env_string=WS4-CANON-1|qemu=[^|]+|accel=(kvm|tcg|UNKNOWN)|cpu=host,migratable=off|machine=q35|mem=256M|smp=$S|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)|host=[^|]+$" "$f" \
+        && grep -qxF "ws4_env_string=WS4-CANON-1|qemu=$qemu_c|accel=$want_accel|cpu=host,migratable=off|machine=q35|mem=256M|smp=$S|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=$want_backend|host=$host_c" "$f" \
+        && { case "$env_accel/$env_backend" in kvm/*-KVM|tcg/*-TCG|UNKNOWN/UNKNOWN) true ;; *) false ;; esac; }; then
+        ok "$label"
+    else
+        bad "$label"; cat "$f" >&2 2>/dev/null || true
+    fi
+}
+sidecar_case kvm-time 2 smp2-m WSL2-KVM WSL2-KVM timefile 124 "10.2.1(Debian 1:10.2.1+ds-1ubuntu3.1)" "6.18.33.2-microsoft-standard-WSL2"
+check_sidecar_case "append_sidecar: WSL2-KVM sidecar + timefile -> s10-green kvm pair, exact wall and frozen recorded_at" "$SIDECAR_CASE_FILE" 2 124 1500000000 1500 kvm WSL2-KVM "10.2.1(Debian 1:10.2.1+ds-1ubuntu3.1)" "6.18.33.2-microsoft-standard-WSL2"
+
+sidecar_case tcg-time 4 smp4-m LINUX-TCG LINUX-TCG timefile 124 "8.2.2" "6.8.0-test"
+check_sidecar_case "append_sidecar: LINUX-TCG sidecar + timefile -> s10-green tcg pair" "$SIDECAR_CASE_FILE" 4 124 1500000000 1500 tcg LINUX-TCG "8.2.2" "6.8.0-test"
+
+sidecar_case unknown-time 1 smp1-m UNKNOWN UNKNOWN timefile 124 "8.2.2" "6.8.0-test"
+check_sidecar_case "append_sidecar: UNKNOWN sidecar backend -> s10-green UNKNOWN pair" "$SIDECAR_CASE_FILE" 1 124 1500000000 1500 UNKNOWN UNKNOWN "8.2.2" "6.8.0-test"
+
+sidecar_case detect-kvm 2 smp2-m - WSL2-KVM timefile 124 "8.2.2" "6.8.0-test"
+check_sidecar_case "append_sidecar: absent sidecar backend falls back to detect (WSL2-KVM)" "$SIDECAR_CASE_FILE" 2 124 1500000000 1500 kvm WSL2-KVM "8.2.2" "6.8.0-test"
+
+sidecar_case detect-unknown 2 smp2-m - UNKNOWN timefile 124 "8.2.2" "6.8.0-test"
+check_sidecar_case "append_sidecar: absent backend + detect UNKNOWN fails closed to UNKNOWN pair" "$SIDECAR_CASE_FILE" 2 124 1500000000 1500 UNKNOWN UNKNOWN "8.2.2" "6.8.0-test"
+
+sidecar_case garbage-collapse 2 smp2-m FOO FOO timefile 124 "8.2.2" "6.8.0-test"
+check_sidecar_case "append_sidecar: suffixless garbage backend collapses fail-closed to UNKNOWN pair" "$SIDECAR_CASE_FILE" 2 124 1500000000 1500 UNKNOWN UNKNOWN "8.2.2" "6.8.0-test"
+
+sidecar_case default-rc 2 smp2-m LINUX-KVM LINUX-KVM timefile - "8.2.2" "6.8.0-test"
+check_sidecar_case "append_sidecar: empty runner rc defaults to 124" "$SIDECAR_CASE_FILE" 2 124 1500000000 1500 kvm LINUX-KVM "8.2.2" "6.8.0-test"
+
+sidecar_case startns-wall 2 smp2-m LINUX-KVM LINUX-KVM startns 124 "8.2.2" "6.8.0-test"
+check_sidecar_case "append_sidecar: start_ns wall branch -> exact 1500000000 ns and 1500 ms" "$SIDECAR_CASE_FILE" 2 124 1500000000 1500 kvm LINUX-KVM "8.2.2" "6.8.0-test"
+
+sidecar_case timestamps-wall 4 smp4-m WSL2-TCG WSL2-TCG timestamps 124 "8.2.2" "6.8.0-test"
+check_sidecar_case "append_sidecar: sidecar-timestamp wall branch -> exact 90000000000 ns and 90000 ms" "$SIDECAR_CASE_FILE" 4 124 90000000000 90000 tcg WSL2-TCG "8.2.2" "6.8.0-test"
+
+sidecar_case fookvm 2 smp2-m FOO-KVM FOO-KVM timefile 124 "8.2.2" "6.8.0-test"
+check_sidecar_case "append_sidecar: non-canonical FOO-KVM spelling preserved verbatim (outside derivation domain, s10 mirror accepts)" "$SIDECAR_CASE_FILE" 2 124 1500000000 1500 kvm FOO-KVM "8.2.2" "6.8.0-test"
+
+# Mutation sensitivity: a temp copy of the extracted writer with the
+# recorded_at format broken must go RED against the s10 regex mirror.
+# The temp copy and its run dir are deleted right after the check.
+MUT_SNIPPET="$TMP/append_sidecar_mutant.sh"
+sed 's|%Y-%m-%dT%H:%M:%SZ|%Y/%m/%dT%H:%M:%SZ|' "$SIDECAR_SNIPPET" >"$MUT_SNIPPET"
+sidecar_case mutant-rec 2 smp2-m WSL2-KVM WSL2-KVM timefile 124 "8.2.2" "6.8.0-test" "$MUT_SNIPPET"
+mut_file="$SIDECAR_CASE_FILE"
+if grep -qF '%Y/%m/%d' "$MUT_SNIPPET" \
+    && grep -q '^ws4_recorded_at=' "$mut_file" \
+    && ! grep -qE "$S10_RECORDED_RE" "$mut_file"; then
+    ok "append_sidecar mutation: broken recorded_at format caught RED by s10 regex mirror"
+else
+    bad "append_sidecar mutation not caught by s10 regex mirror"
+    grep '^ws4_recorded_at=' "$mut_file" >&2 2>/dev/null || true
+fi
+rm -f "$MUT_SNIPPET"
+rm -rf "$TMP/sidecar25/mutant-rec"
 
 echo
 echo "first-boot harness self-tests: $pass passed, $fail failed"
