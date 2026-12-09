@@ -405,4 +405,210 @@ mod tests {
             "header decoder ported ahead of the ADR-0016 wire decision"
         );
     }
+
+    // ── 7. §5 op-space validators (orch2/lane5-bridge4) ─────────────
+
+    /// §5 validators: class/op membership is fail-closed at the
+    /// boundaries host-side — CTL `0x0000`/`0x000E` flank the closed
+    /// `0x0001..=0x000D` block, FUNC closes at `0x0002`, and an
+    /// unknown class knows no ops at all.
+    #[test]
+    fn vb1_s5_op_membership_is_fail_closed_at_boundaries() {
+        use crate::vb_decide::{class_known, ctl_op_known, func_op_known, op_known};
+
+        assert!(class_known(vb::VB_CLASS_CTL));
+        assert!(class_known(vb::VB_CLASS_FUNC));
+        assert!(!class_known(2));
+        assert!(!class_known(0xFFFF));
+
+        assert!(!ctl_op_known(0x0000), "CTL 0x0000 is below the block");
+        assert!(ctl_op_known(0x0001));
+        assert!(ctl_op_known(0x000D), "CTL 0x000D is the last op (PONG)");
+        assert!(!ctl_op_known(0x000E), "CTL 0x000E is past the block");
+        assert!(!ctl_op_known(0xFFFF));
+        for op in 1..=0x000D {
+            assert!(ctl_op_known(op), "CTL op {op:#06x} must be known");
+            assert!(op_known(vb::VB_CLASS_CTL, op));
+        }
+
+        assert!(!func_op_known(0x0000));
+        assert!(func_op_known(vb::VB_OP_FUNC_REQ));
+        assert!(func_op_known(vb::VB_OP_FUNC_RESP));
+        assert!(!func_op_known(0x0003));
+        assert!(op_known(vb::VB_CLASS_FUNC, vb::VB_OP_FUNC_REQ));
+        assert!(op_known(vb::VB_CLASS_FUNC, vb::VB_OP_FUNC_RESP));
+
+        assert!(!op_known(vb::VB_CLASS_CTL, 0x0000));
+        assert!(!op_known(vb::VB_CLASS_CTL, 0x000E));
+        assert!(!op_known(2, vb::VB_OP_HELLO));
+        assert!(!op_known(0xFFFF, vb::VB_OP_FUNC_REQ));
+    }
+
+    /// Per-class overlap: the FUNC numerics coincide with CTL HELLO /
+    /// HELLO_ACK, so membership must be decided by the class — a CTL
+    /// numeric replayed under FUNC (and vice versa) is unknown past
+    /// the FUNC ceiling.
+    #[test]
+    fn vb1_s5_op_spaces_overlap_per_class() {
+        use crate::vb_decide::op_known;
+
+        assert_eq!(vb::VB_OP_FUNC_REQ, vb::VB_OP_HELLO);
+        assert_eq!(vb::VB_OP_FUNC_RESP, vb::VB_OP_HELLO_ACK);
+        assert!(op_known(vb::VB_CLASS_CTL, vb::VB_OP_HELLO));
+        assert!(op_known(vb::VB_CLASS_FUNC, vb::VB_OP_FUNC_REQ));
+        assert!(op_known(vb::VB_CLASS_FUNC, vb::VB_OP_FUNC_RESP));
+        // 0x0003 is EXPORT under CTL, undefined under FUNC.
+        assert!(op_known(vb::VB_CLASS_CTL, vb::VB_OP_EXPORT));
+        assert!(!op_known(vb::VB_CLASS_FUNC, vb::VB_OP_EXPORT));
+        // Every CTL op past 0x0002 is unknown under FUNC.
+        for op in 0x0003..=0x000D {
+            assert!(
+                !op_known(vb::VB_CLASS_FUNC, op),
+                "FUNC op {op:#06x} must be unknown"
+            );
+        }
+    }
+
+    /// Minimum payloads are the alpha table verbatim, `None` exactly
+    /// where the op is unknown — the two predicates never disagree.
+    #[test]
+    fn vb1_s5_min_payloads_match_alpha_and_membership() {
+        use crate::vb_decide::{op_known, op_min_payload};
+
+        let expected = [
+            ((vb::VB_CLASS_CTL, vb::VB_OP_HELLO), Some(8)),
+            ((vb::VB_CLASS_CTL, vb::VB_OP_HELLO_ACK), Some(12)),
+            ((vb::VB_CLASS_CTL, vb::VB_OP_EXPORT), Some(4)),
+            ((vb::VB_CLASS_CTL, vb::VB_OP_EXPORT_ACK), Some(4)),
+            ((vb::VB_CLASS_CTL, vb::VB_OP_ATTACH), Some(4)),
+            ((vb::VB_CLASS_CTL, vb::VB_OP_ATTACH_ACK), Some(4)),
+            ((vb::VB_CLASS_CTL, vb::VB_OP_DETACH), Some(4)),
+            ((vb::VB_CLASS_CTL, vb::VB_OP_DETACH_ACK), Some(0)),
+            ((vb::VB_CLASS_CTL, vb::VB_OP_BYE), Some(4)),
+            ((vb::VB_CLASS_CTL, vb::VB_OP_BYE_ACK), Some(0)),
+            ((vb::VB_CLASS_CTL, vb::VB_OP_ERR), Some(8)),
+            ((vb::VB_CLASS_CTL, vb::VB_OP_PING), Some(8)),
+            ((vb::VB_CLASS_CTL, vb::VB_OP_PONG), Some(8)),
+            ((vb::VB_CLASS_FUNC, vb::VB_OP_FUNC_REQ), Some(8)),
+            ((vb::VB_CLASS_FUNC, vb::VB_OP_FUNC_RESP), Some(8)),
+        ];
+        for ((class, op), min) in expected {
+            assert_eq!(op_min_payload(class, op), min, "({class}, {op:#06x})");
+        }
+        for class in [vb::VB_CLASS_CTL, vb::VB_CLASS_FUNC, 2, 0xFFFF] {
+            for op in 0..=0x0010u16 {
+                assert_eq!(
+                    op_known(class, op),
+                    op_min_payload(class, op).is_some(),
+                    "({class}, {op:#06x})"
+                );
+            }
+        }
+        assert_eq!(op_min_payload(vb::VB_CLASS_CTL, 0x0000), None);
+        assert_eq!(op_min_payload(vb::VB_CLASS_CTL, 0x000E), None);
+        assert_eq!(op_min_payload(vb::VB_CLASS_FUNC, 0x0003), None);
+    }
+
+    /// The length-taking validator: unknown class beats unknown op
+    /// beats below-minimum; exactly at the minimum (incl. the
+    /// zero-minimum ACKs) passes. Oversize stays `vb_frame_bounds`'
+    /// job and is not re-decided here.
+    #[test]
+    fn vb1_s5_check_op_payload_refusals_are_typed() {
+        use crate::vb_decide::{VbOpError, check_op_payload};
+
+        assert_eq!(
+            check_op_payload(2, 0xFFFF, 0),
+            Err(VbOpError::UnknownClass)
+        );
+        assert_eq!(
+            check_op_payload(0xFFFF, vb::VB_OP_PONG, 8),
+            Err(VbOpError::UnknownClass)
+        );
+        assert_eq!(
+            check_op_payload(vb::VB_CLASS_CTL, 0x000E, 99),
+            Err(VbOpError::UnknownOp)
+        );
+        assert_eq!(
+            check_op_payload(vb::VB_CLASS_FUNC, vb::VB_OP_EXPORT, 99),
+            Err(VbOpError::UnknownOp)
+        );
+        assert_eq!(
+            check_op_payload(vb::VB_CLASS_CTL, vb::VB_OP_HELLO, 7),
+            Err(VbOpError::PayloadBelowMin)
+        );
+        assert_eq!(check_op_payload(vb::VB_CLASS_CTL, vb::VB_OP_HELLO, 8), Ok(()));
+        assert_eq!(
+            check_op_payload(vb::VB_CLASS_CTL, vb::VB_OP_HELLO_ACK, 11),
+            Err(VbOpError::PayloadBelowMin)
+        );
+        assert_eq!(
+            check_op_payload(vb::VB_CLASS_CTL, vb::VB_OP_HELLO_ACK, 12),
+            Ok(())
+        );
+        assert_eq!(
+            check_op_payload(vb::VB_CLASS_CTL, vb::VB_OP_DETACH_ACK, 0),
+            Ok(())
+        );
+        assert_eq!(
+            check_op_payload(vb::VB_CLASS_FUNC, vb::VB_OP_FUNC_REQ, 7),
+            Err(VbOpError::PayloadBelowMin)
+        );
+        assert_eq!(
+            check_op_payload(vb::VB_CLASS_FUNC, vb::VB_OP_FUNC_REQ, 8),
+            Ok(())
+        );
+    }
+
+    /// BYE reasons: the reserved pair is recognized; anything else
+    /// is not (§5.1: unknown reasons are not errors, so this pin
+    /// asserts recognition only, never a refusal).
+    #[test]
+    fn vb1_bye_reasons_recognized_pair_only() {
+        use crate::vb_decide::bye_reason_known;
+
+        assert!(bye_reason_known(vb::VB_BYE_SHUTDOWN));
+        assert!(bye_reason_known(vb::VB_BYE_RESET));
+        assert!(!bye_reason_known(2));
+        assert!(!bye_reason_known(u32::MAX));
+    }
+
+    /// Boundary proof for the ADR-0016 line: the validators landed
+    /// in `vb_decide` without dragging the codec with them — no
+    /// header type, no header encode/decode entry points and no
+    /// op-table constant in that module's non-test surface.
+    /// Needles are fragment-assembled, matching the pins above.
+    #[test]
+    fn s5_validators_land_without_the_codec() {
+        let decide_src = read_anchor("shared/src/vb_decide.rs");
+        let (surface, tests) = match decide_src.split_once("#[cfg(test)]") {
+            Some((head, tail)) => (head, tail),
+            None => panic!("vb_decide keeps its unit tests under one `#[cfg(test)]`"),
+        };
+        assert!(!tests.is_empty(), "the unit-test module must survive");
+        for banned in [
+            concat!("Vb", "Header"),
+            concat!("encode", "_header"),
+            concat!("decode", "_header"),
+            concat!("VB_OPS", "_V1"),
+            concat!("validate", "_frame"),
+        ] {
+            assert!(
+                !surface.contains(banned),
+                "`{banned}` in the vb_decide surface ports the codec ahead of ADR-0016"
+            );
+        }
+        for anchor in [
+            "pub const fn class_known",
+            "pub const fn op_known",
+            "pub const fn op_min_payload",
+            "pub const fn check_op_payload",
+            "pub const fn bye_reason_known",
+        ] {
+            assert!(
+                decide_src.contains(anchor),
+                "missing §5 validator anchor: {anchor}"
+            );
+        }
+    }
 }

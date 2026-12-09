@@ -50,6 +50,14 @@
 //! header encode/decode, the closed op table and its membership
 //! validators, negotiation functions) stays deferred per ADR-0016,
 //! exactly as the bridge2 note records.
+//!
+//! NOTE (`orch2/lane5-bridge4`): the pure §5 membership and
+//! minimum-payload validators over the constants above have since
+//! landed in `vb_decide` (integer codes and payload lengths in,
+//! typed refusal out — no bytes touched, so the ADR-0016 boundary
+//! still holds). The codec itself — the header type, header
+//! encode/decode, the op-table constant and header-typed validation
+//! — remains deferred, exactly as recorded above.
 
 // ── Binding (§2) — AF_VSOCK-over-virtio-vsock ────────────────────────
 

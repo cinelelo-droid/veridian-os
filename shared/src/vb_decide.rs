@@ -1,12 +1,19 @@
 //! VeridianOS Linux-bridge (Lane 5, Wave-6): pure vbridge decision core.
 //!
-//! Two total, host-testable decision functions with no session machine,
+//! Total, host-testable decision functions with no session machine,
 //! no codec, no wire and no guest daemon (per ADR-0016):
 //!
 //! * [`negotiate_version`] — HELLO version negotiation with one error
 //!   variant per failure mode.
 //! * [`route_class_family`] — class + function-family routing to a
 //!   handler id with one error variant per failure mode.
+//! * §5 op-space validators ([`class_known`], [`op_known`],
+//!   [`op_min_payload`], [`bye_reason_known`], [`check_op_payload`]) —
+//!   fail-closed membership and minimum-payload predicates over the
+//!   wave-4 landed §5 constants. Home choice (one line): op-space
+//!   membership is a class decision like [`route_class_family`], while
+//!   `vb_frame_bounds` is by its own doc §2 lengths only — so the §5
+//!   validators live here, not there.
 //!
 //! Provenance: verified against `origin/alpha/l5-linux-bridge`
 //! (`shared/src/vbridge_contract.rs`) before authoring. The alpha
@@ -23,8 +30,10 @@
 //! [`crate::vbridge_contract`] constants, never magic numbers.
 
 use crate::vbridge_contract::{
-    VB_CLASS_CTL, VB_CLASS_FUNC, VB_FUNC_CLASS_BLK, VB_FUNC_CLASS_NET, VB_VERSION_MAX,
-    VB_VERSION_MIN,
+    VB_BYE_RESET, VB_BYE_SHUTDOWN, VB_CLASS_CTL, VB_CLASS_FUNC, VB_FUNC_CLASS_BLK,
+    VB_FUNC_CLASS_NET, VB_OP_ATTACH, VB_OP_ATTACH_ACK, VB_OP_BYE, VB_OP_BYE_ACK, VB_OP_DETACH,
+    VB_OP_DETACH_ACK, VB_OP_ERR, VB_OP_EXPORT, VB_OP_EXPORT_ACK, VB_OP_FUNC_REQ, VB_OP_FUNC_RESP,
+    VB_OP_HELLO, VB_OP_HELLO_ACK, VB_OP_PING, VB_OP_PONG, VB_VERSION_MAX, VB_VERSION_MIN,
 };
 
 // ── Version negotiation ──────────────────────────────────────────────
@@ -174,6 +183,149 @@ pub const fn route_class_family(class: u16, family: u16) -> Result<VbHandler, Vb
         (VB_CLASS_FUNC, VB_FUNC_CLASS_BLK) => Ok(VbHandler::Blk),
         (VB_CLASS_FUNC, VB_FUNC_CLASS_NET) => Ok(VbHandler::Net),
         _ => Err(VbRouteError::FamilyNotInClass),
+    }
+}
+
+// ── §5 op-space validators (pure predicates, no codec) ───────────────
+//
+// AUTHORED-IN-PLACE (wave-4 follow-up): the alpha contract's pure
+// membership validators (`class_known` / `op_known` / `op_min_payload`
+// over its closed op table) ported in semantics and ranges — the
+// table shape and the header-typed validation stay with the deferred
+// codec, so membership here is a `match` over the landed constants,
+// numerically identical to the alpha table. Min-payload values are
+// verbatim from alpha (HELLO 8, HELLO_ACK 12, EXPORT/EXPORT_ACK/
+// ATTACH/ATTACH_ACK/DETACH/BYE 4, DETACH_ACK/BYE_ACK 0, ERR/PING/
+// PONG 8, FUNC_REQ/FUNC_RESP 8). Why this stays inside the ADR-0016
+// boundary: every validator takes only integer codes and a payload
+// length already in hand — no bytes are read or written, there is no
+// header type, no encode/decode, no session state and no wire; a
+// future codec would call these, but nothing here decides wire
+// behaviour beyond the constants already frozen in `vbridge_contract`.
+
+/// Whether `class` is allocated at v1 (alpha: `VB_ERR_UNKNOWN_CLASS`
+/// when not).
+pub const fn class_known(class: u16) -> bool {
+    class == VB_CLASS_CTL || class == VB_CLASS_FUNC
+}
+
+/// Whether `op` is a defined CTL op: the closed block
+/// `0x0001..=0x000D` (HELLO..=PONG). Fail-closed: `0x0000` and
+/// `0x000E` and everything past are unknown.
+pub const fn ctl_op_known(op: u16) -> bool {
+    matches!(
+        op,
+        VB_OP_HELLO
+            | VB_OP_HELLO_ACK
+            | VB_OP_EXPORT
+            | VB_OP_EXPORT_ACK
+            | VB_OP_ATTACH
+            | VB_OP_ATTACH_ACK
+            | VB_OP_DETACH
+            | VB_OP_DETACH_ACK
+            | VB_OP_BYE
+            | VB_OP_BYE_ACK
+            | VB_OP_ERR
+            | VB_OP_PING
+            | VB_OP_PONG
+    )
+}
+
+/// Whether `op` is a defined FUNC op: REQ (`0x0001`) / RESP
+/// (`0x0002`) only. Fail-closed past `0x0002`.
+pub const fn func_op_known(op: u16) -> bool {
+    matches!(op, VB_OP_FUNC_REQ | VB_OP_FUNC_RESP)
+}
+
+/// Whether `(class, op)` is defined at v1. Op spaces are per-class —
+/// the FUNC numerics overlap CTL by design, so the class decides:
+/// `(FUNC, 0x0001)` is REQ while `(CTL, 0x0001)` is HELLO, and
+/// `(FUNC, 0x0003)` is unknown even though `(CTL, 0x0003)` is EXPORT.
+/// An unknown class knows no ops. Total over `u16` × `u16`.
+pub const fn op_known(class: u16, op: u16) -> bool {
+    if class == VB_CLASS_CTL {
+        ctl_op_known(op)
+    } else if class == VB_CLASS_FUNC {
+        func_op_known(op)
+    } else {
+        false
+    }
+}
+
+/// Whether `reason` is a reserved §5.1 BYE reason
+/// ([`VB_BYE_SHUTDOWN`] / [`VB_BYE_RESET`]). Recognition only: per
+/// §5.1 an unknown reason is *not* an error, so this predicate never
+/// refuses a frame — it only tells a caller the value is one of the
+/// two allocated ones.
+pub const fn bye_reason_known(reason: u32) -> bool {
+    reason == VB_BYE_SHUTDOWN || reason == VB_BYE_RESET
+}
+
+/// Minimum payload bytes an op's fixed prefix requires, or `None`
+/// for an undefined `(class, op)` — the caller maps that to
+/// `VB_ERR_UNKNOWN_OP`. Values verbatim from the alpha contract's
+/// `op_min_payload` (grep-pinned in the host tests). Variable tails
+/// keep their own caps elsewhere (`VB_NAME_MAX`, `VB_ERR_DETAIL_MAX`,
+/// `VB_MAX_PAYLOAD` in `vb_frame_bounds`).
+pub const fn op_min_payload(class: u16, op: u16) -> Option<u32> {
+    Some(match (class, op) {
+        (VB_CLASS_CTL, VB_OP_HELLO) => 8,
+        (VB_CLASS_CTL, VB_OP_HELLO_ACK) => 12,
+        (VB_CLASS_CTL, VB_OP_EXPORT) => 4,
+        (VB_CLASS_CTL, VB_OP_EXPORT_ACK) => 4,
+        (VB_CLASS_CTL, VB_OP_ATTACH) => 4,
+        (VB_CLASS_CTL, VB_OP_ATTACH_ACK) => 4,
+        (VB_CLASS_CTL, VB_OP_DETACH) => 4,
+        (VB_CLASS_CTL, VB_OP_DETACH_ACK) => 0,
+        (VB_CLASS_CTL, VB_OP_BYE) => 4,
+        (VB_CLASS_CTL, VB_OP_BYE_ACK) => 0,
+        (VB_CLASS_CTL, VB_OP_ERR) => 8,
+        (VB_CLASS_CTL, VB_OP_PING) => 8,
+        (VB_CLASS_CTL, VB_OP_PONG) => 8,
+        (VB_CLASS_FUNC, VB_OP_FUNC_REQ) => 8,
+        (VB_CLASS_FUNC, VB_OP_FUNC_RESP) => 8,
+        _ => return None,
+    })
+}
+
+/// Op-space validation failure. One variant per mode, precedence
+/// mirroring the alpha frame validator: unknown class beats unknown
+/// op, which beats a too-short payload.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VbOpError {
+    /// `class` is neither [`VB_CLASS_CTL`] nor [`VB_CLASS_FUNC`]
+    /// (the §6 `VB_ERR_UNKNOWN_CLASS` refusal).
+    UnknownClass,
+    /// Known class, undefined `op` (the §6 `VB_ERR_UNKNOWN_OP`
+    /// refusal, incl. a CTL numeric replayed under FUNC).
+    UnknownOp,
+    /// Defined op whose payload `len` is below [`op_min_payload`]
+    /// (the §6 `VB_ERR_MALFORMED` refusal).
+    PayloadBelowMin,
+}
+
+/// Validate a payload *length* against the §5 minimum for
+/// `(class, op)`: class known, op known, `len >= op_min_payload`.
+/// Fail-closed — anything undefined is an `Err`, never a pass.
+///
+/// This is the length-taking twin of the alpha header validator,
+/// minus its header type: it consumes no bytes, so the codec stays
+/// deferred. The *upper* payload bound is not repeated here —
+/// `vb_frame_bounds::check_payload_len` still owns oversize; compose
+/// the two checks at the future call site.
+pub const fn check_op_payload(class: u16, op: u16, len: u32) -> Result<(), VbOpError> {
+    if !class_known(class) {
+        return Err(VbOpError::UnknownClass);
+    }
+    match op_min_payload(class, op) {
+        None => Err(VbOpError::UnknownOp),
+        Some(min) => {
+            if len < min {
+                Err(VbOpError::PayloadBelowMin)
+            } else {
+                Ok(())
+            }
+        }
     }
 }
 
@@ -378,5 +530,151 @@ mod tests {
             }
         }
         assert_eq!(ok_count, 3);
+    }
+
+    // ── §5 op-space validators ──
+
+    #[test]
+    fn class_known_is_exactly_the_two_v1_classes() {
+        assert!(class_known(VB_CLASS_CTL));
+        assert!(class_known(VB_CLASS_FUNC));
+        assert!(!class_known(2));
+        assert!(!class_known(0xFFFF));
+    }
+
+    #[test]
+    fn ctl_op_boundaries_are_fail_closed() {
+        // Boundary pins: 0x0000 below, 0x000D last, 0x000E past.
+        assert!(!ctl_op_known(0x0000));
+        assert!(ctl_op_known(0x0001));
+        assert!(ctl_op_known(0x000D));
+        assert!(!ctl_op_known(0x000E));
+        assert!(!ctl_op_known(0xFFFF));
+        for op in 1..=0x000D {
+            assert!(ctl_op_known(op), "CTL op {op:#06x} must be known");
+        }
+    }
+
+    #[test]
+    fn func_and_per_class_overlap_are_exact() {
+        assert!(func_op_known(0x0001));
+        assert!(func_op_known(0x0002));
+        assert!(!func_op_known(0x0000));
+        assert!(!func_op_known(0x0003));
+        // Per-class overlap: same numerics, class decides.
+        assert!(op_known(VB_CLASS_CTL, VB_OP_HELLO));
+        assert!(op_known(VB_CLASS_FUNC, VB_OP_FUNC_REQ));
+        assert_eq!(VB_OP_HELLO, VB_OP_FUNC_REQ);
+        assert!(op_known(VB_CLASS_CTL, VB_OP_EXPORT));
+        assert!(!op_known(VB_CLASS_FUNC, VB_OP_EXPORT));
+        assert!(op_known(VB_CLASS_FUNC, VB_OP_FUNC_RESP));
+        // Unknown class knows no ops, even numerics valid elsewhere.
+        assert!(!op_known(2, VB_OP_HELLO));
+        assert!(!op_known(0xFFFF, VB_OP_FUNC_REQ));
+    }
+
+    #[test]
+    fn op_min_payload_values_are_the_alpha_table() {
+        // Verbatim alpha `op_min_payload` values, in table order.
+        let expected = [
+            ((VB_CLASS_CTL, VB_OP_HELLO), Some(8)),
+            ((VB_CLASS_CTL, VB_OP_HELLO_ACK), Some(12)),
+            ((VB_CLASS_CTL, VB_OP_EXPORT), Some(4)),
+            ((VB_CLASS_CTL, VB_OP_EXPORT_ACK), Some(4)),
+            ((VB_CLASS_CTL, VB_OP_ATTACH), Some(4)),
+            ((VB_CLASS_CTL, VB_OP_ATTACH_ACK), Some(4)),
+            ((VB_CLASS_CTL, VB_OP_DETACH), Some(4)),
+            ((VB_CLASS_CTL, VB_OP_DETACH_ACK), Some(0)),
+            ((VB_CLASS_CTL, VB_OP_BYE), Some(4)),
+            ((VB_CLASS_CTL, VB_OP_BYE_ACK), Some(0)),
+            ((VB_CLASS_CTL, VB_OP_ERR), Some(8)),
+            ((VB_CLASS_CTL, VB_OP_PING), Some(8)),
+            ((VB_CLASS_CTL, VB_OP_PONG), Some(8)),
+            ((VB_CLASS_FUNC, VB_OP_FUNC_REQ), Some(8)),
+            ((VB_CLASS_FUNC, VB_OP_FUNC_RESP), Some(8)),
+        ];
+        for ((class, op), min) in expected {
+            assert_eq!(op_min_payload(class, op), min, "({class}, {op:#06x})");
+            assert!(op_known(class, op));
+        }
+        // Fail-closed: boundaries and cross-class replay are `None`.
+        assert_eq!(op_min_payload(VB_CLASS_CTL, 0x0000), None);
+        assert_eq!(op_min_payload(VB_CLASS_CTL, 0x000E), None);
+        assert_eq!(op_min_payload(VB_CLASS_FUNC, 0x0003), None);
+        assert_eq!(op_min_payload(2, VB_OP_HELLO), None);
+        assert_eq!(op_min_payload(0xFFFF, VB_OP_FUNC_REQ), None);
+    }
+
+    #[test]
+    fn op_known_and_min_payload_agree_everywhere_probed() {
+        for class in [VB_CLASS_CTL, VB_CLASS_FUNC, 2, 0xFFFF] {
+            for op in 0..=0x0010u16 {
+                assert_eq!(
+                    op_known(class, op),
+                    op_min_payload(class, op).is_some(),
+                    "({class}, {op:#06x})"
+                );
+            }
+            assert_eq!(op_known(class, 0xFFFF), op_min_payload(class, 0xFFFF).is_some());
+        }
+    }
+
+    #[test]
+    fn bye_reason_known_is_the_reserved_pair_only() {
+        assert!(bye_reason_known(VB_BYE_SHUTDOWN));
+        assert!(bye_reason_known(VB_BYE_RESET));
+        assert!(!bye_reason_known(2));
+        assert!(!bye_reason_known(u32::MAX));
+    }
+
+    #[test]
+    fn check_op_payload_precedence_and_min_edge() {
+        // Unknown class beats unknown op (and any length).
+        assert_eq!(
+            check_op_payload(2, 0xFFFF, 0),
+            Err(VbOpError::UnknownClass)
+        );
+        assert_eq!(
+            check_op_payload(0xFFFF, VB_OP_HELLO, 99),
+            Err(VbOpError::UnknownClass)
+        );
+        // Known class, unknown op — incl. CTL numeric under FUNC.
+        assert_eq!(
+            check_op_payload(VB_CLASS_CTL, 0x0000, 99),
+            Err(VbOpError::UnknownOp)
+        );
+        assert_eq!(
+            check_op_payload(VB_CLASS_FUNC, 0x0003, 99),
+            Err(VbOpError::UnknownOp)
+        );
+        // Exactly at the minimum passes; one below refuses.
+        assert_eq!(check_op_payload(VB_CLASS_CTL, VB_OP_HELLO, 8), Ok(()));
+        assert_eq!(
+            check_op_payload(VB_CLASS_CTL, VB_OP_HELLO, 7),
+            Err(VbOpError::PayloadBelowMin)
+        );
+        assert_eq!(
+            check_op_payload(VB_CLASS_CTL, VB_OP_HELLO_ACK, 11),
+            Err(VbOpError::PayloadBelowMin)
+        );
+        assert_eq!(check_op_payload(VB_CLASS_CTL, VB_OP_HELLO_ACK, 12), Ok(()));
+        // Zero-minimum ops accept an empty payload.
+        assert_eq!(check_op_payload(VB_CLASS_CTL, VB_OP_DETACH_ACK, 0), Ok(()));
+        assert_eq!(check_op_payload(VB_CLASS_CTL, VB_OP_BYE_ACK, 0), Ok(()));
+        assert_eq!(
+            check_op_payload(VB_CLASS_FUNC, VB_OP_FUNC_RESP, 7),
+            Err(VbOpError::PayloadBelowMin)
+        );
+        assert_eq!(check_op_payload(VB_CLASS_FUNC, VB_OP_FUNC_RESP, 8), Ok(()));
+    }
+
+    #[test]
+    fn op_validators_are_const_evaluable() {
+        const KNOWN: bool = op_known(VB_CLASS_CTL, VB_OP_PONG);
+        const MIN: Option<u32> = op_min_payload(VB_CLASS_FUNC, VB_OP_FUNC_REQ);
+        const CHECK: Result<(), VbOpError> = check_op_payload(VB_CLASS_CTL, VB_OP_BYE, 4);
+        assert!(KNOWN);
+        assert_eq!(MIN, Some(8));
+        assert_eq!(CHECK, Ok(()));
     }
 }
