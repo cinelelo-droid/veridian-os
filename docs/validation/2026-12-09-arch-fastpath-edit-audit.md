@@ -327,3 +327,58 @@ lock-order fix.
 - QEMU is absent in this environment; nothing here was booted.
   Lock-order claims rest on code inspection plus source pins.
   Evidence grade: TESTED (host pins + kernel check), never booted.
+
+## Wave-15 append (Lane 7 sec13): condition 2 progress — quiet serials
+
+Branch `orch2/lane7-sec13` from `2b097304f`. This wave does **not**
+take EDIT and does **not** restructure `try_fastpath_lookup`; it
+closes only the serial-under-prospective-EDIT sub-condition
+(`sec12` blocker 2, step 3 in part). Arch EDIT takes remain 0.
+
+- The six `lookup_slot_cap` debug prints in
+  `kernel/src/cap/space.rs` (former `:395,406,415,427,434,455`)
+  are removed outright. The walk is now completely quiet, with
+  unchanged return values and unchanged callers
+  (`resolve_ipc_send_caps`, cap insert paths, the `CAP_SPACE`
+  wrapper, and the fastpath callers at arch `syscall.rs:354,591`).
+  A doc note on the function records the sec13 rationale.
+- The former arch `syscall.rs:780` reply-chain serial is removed
+  outright. Resolved shape: the
+  `push_ready_checked_inner` call remains in place and its bool
+  result is discarded via `let _ =`. The callee's stale-event
+  accounting (`STALE_TCB_EVENTS`, `scheduler.rs:1355` ff.) is
+  unchanged; only logging was removed.
+- Shape choice: plain removal, matching the sec11 (`wave-13`
+  validator-print) precedent. There is no live gated-print
+  mechanism in-tree to hide behind — the only
+  `cfg!(debug_assertions)` prints are commented out in
+  `scheduler.rs:4462,4519` — and even a debug-gated print could
+  run under EDIT in a debug build. Defer-to-caller capture was
+  out of scope as invasive for this unblock step.
+
+Disposition of the sec12 conditions after sec13:
+
+- Condition 2 (quiet under EDIT): **done for the seven named
+  sites** — `lookup_slot_cap` prints and the `:780` print are
+  gone. The commented-out fastpath prints elsewhere in the arch
+  file were already inert and were not touched.
+- Edits-at-copy (option b): still provably deadlocks; unchanged.
+- EDIT-after-`:327` (option a) implementation: still **not
+  taken**. Remaining blockers from the sec12 audit stand:
+  blocker 1 (blocking `THREADS` re-locks inside
+  `push_ready_checked_inner` need the kernel-wide
+  no-`THREADS -> EDIT` proof or a try+bail conversion, scheduler
+  ownership) and blocker 3 (closure-only EDIT API / guard shape
+  and the whole-function restructure, plus boot validation).
+  Steps 2, 5, 6 (in part: the sec12 print-presence assertion
+  flipped to absence), and 7 of "Precise restructure steps"
+  remain for the implementing wave.
+
+Pins: `sec13_fastpath_and_lookup_slot_cap_quiet_no_edit_pin`
+(zero `serial_println` in the `lookup_slot_cap` body window;
+`:780` site quiet in discard-result shape; arch EDIT takes 0;
+sec12 fastpath shape legs re-asserted) plus the flipped
+reply-chain absence assertion in
+`sec12_fastpath_entry_maintenance_precedes_threads_lock_pin`.
+Evidence grade unchanged: TESTED (host pins + kernel check),
+never booted; QEMU absent.
