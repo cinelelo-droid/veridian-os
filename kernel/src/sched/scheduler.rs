@@ -3333,6 +3333,7 @@ pub fn start_thread_identity(
     thread_idx: usize,
     generation: u64,
 ) -> Result<(), &'static str> {
+    deliver_arg_block_at_start(thread_idx, generation)?;
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -3380,6 +3381,100 @@ pub fn start_thread_identity(
         r01e_trace_tcb("TCB_ENQUEUE", thread_idx);
         return Ok(());
     }
+}
+
+/// Lane 1 wave-13: START delivery of a CONFIGURE-carried arg
+/// block (`Tcb::arg_block`), consumed exactly once on the
+/// first START of an Inactive thread.
+///
+/// Delivery reuses the start path's existing initial-state
+/// mechanism: the switch frame frozen at CONFIGURE by
+/// `Context::new_user_thread` (RDI/RSI seed words 0/0, user
+/// RSP = configured stack top). The stored block is copied
+/// immediately below that stack top
+/// (`spawn::arg_delivery_layout`) and the frame is rewritten
+/// with RDI = block pointer, RSI = block length, RSP = block
+/// base — the same pointer/length scalar pair the boot doors
+/// pass in RDI/RSI (`create_user_thread`). The write is the
+/// stored-plan copy (`mm::usercopy::copy_to_user_in_vspace`),
+/// whose caller-held precondition is the page-table edit lock
+/// held across its validate+execute (wave-11 sec9): this
+/// funnel takes EDIT before the target THREAD lock (the
+/// proc9 funnel order), inside the VSpace thread-admission
+/// guard for the probed VSpace, and rewrites the frame and
+/// clears the stored length only after the copy succeeds.
+/// Any failure (layout, copy, or a target changed under us)
+/// refuses START with the frame and stored block untouched.
+///
+/// Zero-length stored blocks (every legacy caller) and every
+/// non-pending shape (stale identity, dying, unconfigured,
+/// already started, or Suspended mid-life) return `Ok(())`
+/// without touching admission, EDIT, or user memory, so the
+/// caller's legacy checks produce their exact errors and
+/// behavior. The stored length is cleared under the same
+/// EDIT+THREAD hold, so concurrent starters cannot deliver
+/// twice and a concurrent CONFIGURE cannot be clobbered.
+fn deliver_arg_block_at_start(thread_idx: usize, generation: u64) -> Result<(), &'static str> {
+    let vspace = {
+        let thread = THREADS[thread_idx].lock();
+        match thread.as_ref() {
+            Some(entry)
+                if entry.tcb.generation == generation
+                    && !entry.tcb.dying
+                    && entry.tcb.context.rip != 0
+                    && entry.tcb.state == ThreadState::Inactive
+                    && entry.tcb.arg_block_len > 0 =>
+            {
+                entry.tcb.vspace_root
+            }
+            _ => return Ok(()),
+        }
+    };
+    if !crate::mm::vmm::vspace_thread_admission_begin(vspace) {
+        return Err("VSpace is being destroyed");
+    }
+    let result: Result<(), &'static str> =
+        crate::mm::vmm::with_page_table_edit_locked(|| {
+            let mut thread = THREADS[thread_idx].lock();
+            let entry_slot = match thread.as_mut() {
+                Some(entry) if entry.tcb.generation == generation => entry,
+                _ => return Err("thread changed while starting"),
+            };
+            if entry_slot.tcb.dying
+                || entry_slot.tcb.context.rip == 0
+                || entry_slot.tcb.state != ThreadState::Inactive
+                || entry_slot.tcb.vspace_root != vspace
+                || entry_slot.tcb.arg_block_len == 0
+            {
+                return Err("thread changed while starting");
+            }
+            let len = entry_slot.tcb.arg_block_len;
+            let layout = match crate::sched::spawn::arg_delivery_layout(
+                entry_slot.tcb.context.rsp,
+                len,
+            ) {
+                Some(layout) => layout,
+                None => return Err("arg block does not fit user stack"),
+            };
+            let block = entry_slot.tcb.arg_block;
+            crate::mm::usercopy::copy_to_user_in_vspace(vspace, layout.block_ptr, &block[..len])
+                .map_err(|_| "arg block delivery copy failed")?;
+            entry_slot.switch_ctx = crate::arch::Context::new_user_thread(
+                entry_slot.tcb.kernel_stack_top,
+                entry_slot.tcb.context.rip,
+                layout.new_rsp,
+                layout.block_ptr,
+                len as u64,
+            );
+            entry_slot.tcb.context.rsp = layout.new_rsp;
+            entry_slot.tcb.context.rdi = layout.block_ptr;
+            entry_slot.tcb.context.rsi = len as u64;
+            entry_slot.tcb.arg_block = [0; crate::sched::spawn::MAX_ARG_BLOCK];
+            entry_slot.tcb.arg_block_len = 0;
+            Ok(())
+        });
+    crate::mm::vmm::vspace_thread_admission_end(vspace);
+    result
 }
 
 /// Resume thread from faulted state.

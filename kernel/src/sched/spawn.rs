@@ -74,13 +74,31 @@
 //!   block in the target TCB (`arg_block`/`arg_block_len`) at
 //!   commit, for START delivery (a zero-pair reconfigure clears
 //!   it). Both ABI twins document the register extension (no
-//!   renumbering; the abi-freeze gate stays green). Remaining gap:
-//!   consumption at START (placing the block on the target stack /
-//!   register handoff in the start path) is not yet wired — the
-//!   block is retained in the TCB, not yet delivered to user
-//!   memory; that step must ship under the start-path lock
-//!   discipline (stored-plan copy under the edit lock) rather than
-//!   being claimed here.
+//!   renumbering; the abi-freeze gate stays green). Consumption
+//!   at START landed (Lane 1 wave-13): the start path
+//!   (`sched::scheduler::start_thread_identity`) delivers a
+//!   stored block exactly once, on the first START of an
+//!   Inactive thread, through the mechanism the start path
+//!   already uses for initial user state — the frozen switch
+//!   frame's RDI/RSI seed words and user stack top
+//!   (`arch::Context::new_user_thread`, written at CONFIGURE
+//!   with RDI/RSI = 0/0) — placing the block immediately below
+//!   the configured user stack top ([`arg_delivery_layout`]:
+//!   new stack top 16-byte aligned at the block base, RDI =
+//!   block pointer, RSI = block length), then clearing the
+//!   stored length. The user-memory write is the stored-plan
+//!   copy (`mm::usercopy::copy_to_user_in_vspace`) held under
+//!   the page-table edit lock across validate+execute (wave-11
+//!   sec9 discipline: edit before the target THREAD lock,
+//!   inside the VSpace thread-admission guard), so a failed
+//!   delivery (block not fitting the stack top, or any page of
+//!   the window unmapped or remapped) refuses START with the
+//!   switch frame and stored block untouched. A zero-length
+//!   stored block skips delivery entirely — the exact
+//!   pre-extension behavior, including the start path's error
+//!   precedence for unconfigured, dying, or already-started
+//!   threads; a Suspended (already-started) thread likewise
+//!   resumes by the legacy path and never re-delivers.
 //! - `SYS_TCB_CREATE` managed threads (Lane 3 Wave-5 of the orch2
 //!   series): cap-only admission is wired at the syscall door
 //!   (`kernel/src/syscall/mod.rs`, single arm). The door carries two
@@ -401,6 +419,58 @@ pub const fn validate_arg_block_len(len: usize) -> Result<(), SpawnError> {
 /// by [`validate_request`] and any door carrying real argv bytes.
 pub fn validate_args(args: &[u8]) -> Result<(), SpawnError> {
     validate_arg_block_len(args.len())
+}
+
+/// START-delivery layout for a carried arg block (Lane 1
+/// wave-13): where the block lands relative to the configured
+/// user stack top, and the new user stack top the start path
+/// hands the thread. See [`arg_delivery_layout`].
+pub struct ArgDeliveryLayout {
+    /// User VA the block is copied to (entry RDI at START).
+    pub block_ptr: u64,
+    /// User stack top handed to the thread (entry RSP at START).
+    pub new_rsp: u64,
+}
+
+/// Compute the START-delivery layout for a stored block of
+/// `len` bytes under a configured user stack top `stack_top`:
+/// the block occupies `[block_ptr, block_ptr + len)`
+/// immediately below `stack_top` (the only gap is the
+/// under-16-byte alignment padding between `block_ptr + len`
+/// and `stack_top`), and `new_rsp == block_ptr` keeps the
+/// delivered stack top 16-byte aligned, matching the
+/// alignment every configured stack top already carries
+/// (`validate_user_stack_top` at the syscall door demands it;
+/// auto-provisioned tops are page aligned). This proves
+/// geometry only: that the window is mapped writable in the
+/// target VSpace is the stored-plan copy's validation at
+/// delivery time, never assumed here.
+///
+/// `None` is fail-closed: a zero or over-limit length (zero
+/// means "no carriage" and must take the exact legacy path,
+/// never a delivery), a zero, non-canonical, or kernel-half
+/// stack top, or a stack top too small to hold the block
+/// (`stack_top - len` underflow, or an aligned base of zero).
+/// Allocation-free.
+pub const fn arg_delivery_layout(stack_top: u64, len: usize) -> Option<ArgDeliveryLayout> {
+    if len == 0 || len > MAX_ARG_BLOCK {
+        return None;
+    }
+    if stack_top == 0 || stack_top > USER_CANONICAL_TOP || stack_top >= DIRECT_MAP_OFFSET {
+        return None;
+    }
+    let raw_base = match stack_top.checked_sub(len as u64) {
+        Some(base) => base,
+        None => return None,
+    };
+    let block_ptr = raw_base & !15u64;
+    if block_ptr == 0 {
+        return None;
+    }
+    Some(ArgDeliveryLayout {
+        block_ptr,
+        new_rsp: block_ptr,
+    })
 }
 
 /// Door-form admission: checks 1, 2 and 4 in [`validate_request`]

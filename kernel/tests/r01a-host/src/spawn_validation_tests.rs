@@ -21,7 +21,8 @@
 
 use crate::cap::capability::{CapRights, CapType, Capability};
 use crate::spawn::{
-    elf_entry_and_exec_windows, exec_window_for_pte_walk, validate_arg_block_len, validate_args,
+    arg_delivery_layout, elf_entry_and_exec_windows, exec_window_for_pte_walk,
+    validate_arg_block_len, validate_args,
     validate_caps, validate_entry_and_caps, validate_entry_args_and_caps, validate_entry_mapped,
     walk_levels_unchanged, ExecWindow, SpawnError, SpawnRequest, SpawnTable, ENTRY_PAGE_SIZE,
     MAX_ARG_BLOCK, MAX_EXEC_WINDOWS, MAX_INIT_CAPS, PTE_NO_EXECUTE, PTE_PRESENT, PTE_USER,
@@ -1882,4 +1883,183 @@ fn arg_block_carriage_via_tcb_configure_pin() {
             "the TCB store must land on the commit Ok branch, after the identity commit"
         );
     }
+}
+
+// ---------------------------------------------------------------------
+// Lane 1 wave-13: START consumption of the stored arg block.
+// The start path (`scheduler::start_thread_identity`) formerly
+// only flipped Inactive -> Ready; the CONFIGURE-stored block
+// was retained, never delivered. Delivery now lands exactly
+// once on the first START of an Inactive thread, through the
+// start path's existing initial-state mechanism (the frozen
+// switch frame's RDI/RSI seed words + user stack top): the
+// block is copied immediately below the stack top, RDI =
+// block ptr, RSI = block len, RSP = block base, stored len
+// cleared — under the admission guard and the page-table edit
+// lock (stored-plan validate+execute, wave-11 sec9). Zero-len
+// is the exact legacy path. The pure layout leg is exercised
+// here directly; the production wiring is source-pinned.
+// ---------------------------------------------------------------------
+
+/// Zero means "no carriage": layout refuses it so the start
+/// path takes the exact legacy behavior. Over-limit refuses
+/// too (defense in depth behind the CONFIGURE length gate).
+#[test]
+fn arg_delivery_layout_zero_and_over_limit_are_none() {
+    let top = 0x7FFE_FFFF_0000u64;
+    assert!(arg_delivery_layout(top, 0).is_none(), "zero len must not deliver");
+    assert!(
+        arg_delivery_layout(top, MAX_ARG_BLOCK + 1).is_none(),
+        "over-limit len must refuse"
+    );
+    assert!(arg_delivery_layout(top, 1).is_some());
+    assert!(arg_delivery_layout(top, MAX_ARG_BLOCK).is_some());
+}
+
+/// Geometry for every admitted length: the block sits
+/// immediately below the configured top, the new stack top is
+/// the 16-byte-aligned block base, and RSP identity holds
+/// (`new_rsp == block_ptr`).
+#[test]
+fn arg_delivery_layout_geometry_and_alignment() {
+    let top = 0x7FFE_FFFF_0000u64; // 16-byte (page) aligned, canonical user
+    for len in 1..=MAX_ARG_BLOCK {
+        let layout = arg_delivery_layout(top, len).expect("admitted len must lay out");
+        assert_eq!(layout.block_ptr & 15, 0, "block base must be 16-aligned");
+        assert_eq!(layout.new_rsp, layout.block_ptr, "new RSP must be the block base");
+        assert_eq!(
+            layout.block_ptr,
+            (top - len as u64) & !15u64,
+            "block base must be align_down(top - len)"
+        );
+        assert!(
+            layout.block_ptr + len as u64 <= top,
+            "block must fit below the stack top"
+        );
+        assert!(
+            layout.block_ptr + len as u64 > top - 16,
+            "block must hug the stack top (padding under 16 bytes)"
+        );
+    }
+    // A non-page-aligned 16-byte top behaves identically.
+    let top = 0x7FFF_0000_0010u64;
+    let layout = arg_delivery_layout(top, 8).expect("small block must lay out");
+    assert_eq!(layout.block_ptr, top - 16);
+    assert_eq!(layout.new_rsp, top - 16);
+}
+
+/// Fail-closed tops: zero, kernel-half, non-canonical, and
+/// tops too small to hold the block (underflow, or an aligned
+/// base of zero) all refuse.
+#[test]
+fn arg_delivery_layout_refuses_bad_stack_tops() {
+    for top in [0u64, 0xFFFF_8000_0000_1000, 0x0000_C000_0000_0000] {
+        assert!(
+            arg_delivery_layout(top, 8).is_none(),
+            "stack top {top:#x} must refuse"
+        );
+    }
+    assert!(
+        arg_delivery_layout(0x80, MAX_ARG_BLOCK).is_none(),
+        "underflowing top must refuse"
+    );
+    assert!(
+        arg_delivery_layout(0x100, 255).is_none(),
+        "aligned base of zero must refuse"
+    );
+    assert!(
+        arg_delivery_layout(0x100, 256).is_none(),
+        "block ending exactly at zero must refuse"
+    );
+}
+
+/// Source pin (wave-13 delivery): the spawn residual doc
+/// records consumption as landed (no retained gap), and the
+/// scheduler start funnel delivers before the legacy enqueue
+/// loop — probe gate (`arg_block_len > 0`, Inactive only, so
+/// zero-len stays the exact legacy no-op), then admission ->
+/// EDIT -> stored-plan copy -> frame rewrite -> len clear,
+/// with admission balanced exactly once.
+#[test]
+fn arg_block_start_delivery_pin() {
+    let spawn = crate::source_pins::read_anchor("kernel/src/sched/spawn.rs");
+    let spawn_norm: String = spawn
+        .replace("//!", " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for needle in [
+        "Consumption at START landed (Lane 1 wave-13)",
+        "copy_to_user_in_vspace",
+        "exact pre-extension behavior, including the start path's error",
+    ] {
+        assert!(
+            spawn_norm.contains(needle),
+            "spawn START-delivery doc must state: {needle}"
+        );
+    }
+    assert!(
+        !spawn_norm.contains("not yet wired"),
+        "the START residual gap must be closed, not retained"
+    );
+    assert!(
+        spawn.contains("pub const fn arg_delivery_layout("),
+        "the pure delivery-layout helper must exist"
+    );
+
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let start_at = src
+        .find("pub fn start_thread_identity(")
+        .expect("start funnel must exist");
+    let rest = &src[start_at..];
+    let seg_end = rest
+        .find("/// Resume thread from faulted state.")
+        .expect("start segment must precede fault-reply docs");
+    let seg = &rest[..seg_end];
+    let call_at = seg
+        .find("deliver_arg_block_at_start(thread_idx, generation)?")
+        .expect("start funnel must run arg delivery first");
+    let loop_at = seg.find("    loop {").expect("legacy enqueue loop must exist");
+    assert!(
+        call_at < loop_at,
+        "delivery must run before the legacy enqueue loop"
+    );
+    let gate_at = seg
+        .find("entry.tcb.arg_block_len > 0")
+        .expect("delivery probe must gate on a pending stored block");
+    assert!(
+        seg.contains("entry.tcb.state == ThreadState::Inactive"),
+        "delivery must pend only on the first START (Inactive)"
+    );
+    let begin_at = seg
+        .find("vspace_thread_admission_begin(vspace)")
+        .expect("delivery must take the admission guard");
+    let edit_at = seg
+        .find("with_page_table_edit_locked")
+        .expect("delivery must hold the edit lock (sec9)");
+    let layout_at = seg
+        .find("spawn::arg_delivery_layout(")
+        .expect("delivery geometry must come from the pure spawn helper");
+    let copy_at = seg
+        .find("copy_to_user_in_vspace(")
+        .expect("delivery must use the stored-plan in-VSpace copy");
+    let frame_at = seg
+        .find("entry_slot.switch_ctx = crate::arch::Context::new_user_thread(")
+        .expect("delivery must rewrite the frozen switch frame");
+    let clear_at = seg
+        .find("entry_slot.tcb.arg_block_len = 0;")
+        .expect("delivery must clear the stored length after the copy");
+    assert!(
+        gate_at < begin_at && begin_at < edit_at && edit_at < layout_at && layout_at < copy_at,
+        "delivery order must be probe, admission, EDIT, layout, stored-plan copy"
+    );
+    assert!(
+        copy_at < frame_at && frame_at < clear_at,
+        "frame rewrite and length clear must land only after the copy succeeds"
+    );
+    assert_eq!(
+        seg.matches("vspace_thread_admission_end(vspace)").count(),
+        1,
+        "admission must balance exactly once on every delivery path"
+    );
 }
