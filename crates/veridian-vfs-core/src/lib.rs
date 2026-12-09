@@ -30,6 +30,7 @@
 //! | `mount`            | `MountTable`, `MountRegistry`, `MountId`, `FsDriverId`   |
 //! | `namespace`        | `NamespaceTable`, `NamespaceView`, `NamespaceId`         |
 //! | `path`             | `NormalizedPath`, `normalize_path_bytes`, path validation|
+//! | `resolve`          | `resolve_path_bytes`, distinct-error path gate for `open` |
 //! | `server`           | `VfsServer`, `ProcessNamespaceMap`, `DriverRegistry`,    |
 //! |                    | `MockFsDriver`, `OpenFileTable` (Fase 3D skeleton)       |
 //! | `memory`           | `MockUserMemory` (mock process memory, Fase 3F)          |
@@ -102,6 +103,7 @@ pub mod mock_transport;
 pub mod mount;
 pub mod namespace;
 pub mod path;
+pub mod resolve;
 pub mod security;
 pub use security::{
     DelegationId, HandleDeliveryId, SecurityContextId, SecurityEpoch, VfsRights,
@@ -143,6 +145,7 @@ pub use namespace::{
     VFS_MAX_NAMESPACES, VFS_MAX_NAMESPACE_MOUNTS,
 };
 pub use path::{normalize_path_bytes, validate_path_ref_meta, NormalizedPath};
+pub use resolve::resolve_path_bytes;
 pub use server::{
     CleanupReport, DelegatedHandleInfo, DelegationRecord, DelegationState, DelegationTable,
     DriverHandle, DriverRegistry, MockFsDriver, OpenFileEntry, OpenFileTable, ProcessNamespaceMap,
