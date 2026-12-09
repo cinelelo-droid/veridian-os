@@ -164,7 +164,6 @@ const LINUX_FAIL_MSR: u64 = 0x103;
 const LINUX_FAIL_EXIT_LIMIT: u64 = 0x104;
 const LINUX_FIRST_UNSUPPORTED_NONE: u64 = 0;
 const LINUX_VERSION_MARKER: &[u8] = b"Linux version";
-const LINUX_INIT_MARKER: &[u8] = b"Run /init as init process";
 const LINUX_PANIC_MARKER: &[u8] = b"Kernel panic";
 const LINUX_OOPS_MARKER: &[u8] = b"Oops";
 const UART_COM1_BASE: u16 = 0x03f8;
@@ -1837,7 +1836,9 @@ impl SvmLinuxUart {
             byte_emitted: false,
             line_flushed: true,
             linux_version_seen: self.line_contains(LINUX_VERSION_MARKER),
-            init_reached: self.line_contains(LINUX_INIT_MARKER),
+            init_reached: super::linux_boot::linux_line_is_init_reached(
+                &self.line_buffer[..self.line_len],
+            ),
             panic_seen: self.line_contains(LINUX_PANIC_MARKER)
                 || self.line_contains(LINUX_OOPS_MARKER),
         };
