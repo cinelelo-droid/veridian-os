@@ -2838,49 +2838,58 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let notification_id = notification_cap.object_ref;
             let badge = frame.rdx;
 
-            let mut registry = BOUND_INTERRUPTS.lock();
-            for slot in registry.iter() {
-                if let Some(bound) = slot {
-                    if bound.irq == irq {
-                        crate::serial_println!(
-                            "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} is already bound",
-                            irq
-                        );
-                        return u64::MAX;
+            // Lane 7 Wave-9 (sec-fix): BOUND_INTERRUPTS is also locked in IRQ
+            // context (trigger_hardware_interrupt via IDT vectors 33-47 and
+            // the timer tick). Mask interrupts around the thread-context
+            // critical section so a timer IRQ cannot land inside it and wedge
+            // uniprocessor on the spinlock. configure_irq stays under the
+            // registry lock exactly as before; the IRQ-context trigger path is
+            // intentionally left lock-only (it must never mask).
+            crate::arch::x86_64::interrupts::without_interrupts(|| {
+                let mut registry = BOUND_INTERRUPTS.lock();
+                for slot in registry.iter() {
+                    if let Some(bound) = slot {
+                        if bound.irq == irq {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} is already bound",
+                                irq
+                            );
+                            return u64::MAX;
+                        }
                     }
                 }
-            }
 
-            let mut bound_ok = false;
-            for slot in registry.iter_mut() {
-                if slot.is_none() {
-                    *slot = Some(BoundInterrupt {
+                let mut bound_ok = false;
+                for slot in registry.iter_mut() {
+                    if slot.is_none() {
+                        *slot = Some(BoundInterrupt {
+                            irq,
+                            notification_id,
+                            badge,
+                        });
+                        bound_ok = true;
+                        break;
+                    }
+                }
+
+                if bound_ok {
+                    let vector = crate::arch::x86_64::pic::IRQ_BASE + irq;
+                    crate::arch::x86_64::ioapic::configure_irq(irq, vector, 0, true);
+
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x}",
                         irq,
                         notification_id,
-                        badge,
-                    });
-                    bound_ok = true;
-                    break;
+                        badge
+                    );
+                    0
+                } else {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_INTERRUPT_BIND: BOUND_INTERRUPTS registry full"
+                    );
+                    u64::MAX
                 }
-            }
-
-            if bound_ok {
-                let vector = crate::arch::x86_64::pic::IRQ_BASE + irq;
-                crate::arch::x86_64::ioapic::configure_irq(irq, vector, 0, true);
-
-                crate::serial_println!(
-                    "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x}",
-                    irq,
-                    notification_id,
-                    badge
-                );
-                0
-            } else {
-                crate::serial_println!(
-                    "[SYSCALL] SYS_INTERRUPT_BIND: BOUND_INTERRUPTS registry full"
-                );
-                u64::MAX
-            }
+            })
         }
         SYS_CALL => {
             let endpoint_cap =
