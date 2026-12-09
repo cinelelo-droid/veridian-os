@@ -5821,3 +5821,10 @@ mod lane8_wave4_pins;
 // pins (see the module header).
 #[cfg(test)]
 mod lane8_wave5_pins;
+
+// Lane 8 Wave-6 (fresh verification of 7635120f6): CONFIGURE admission
+// guard balance + 0x400000 admitted path, heap-once single call site,
+// and stored-plan capacity vs the sole production caller (see the
+// module header).
+#[cfg(test)]
+mod lane8_wave6_pins;
