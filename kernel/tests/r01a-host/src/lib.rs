@@ -5858,3 +5858,10 @@ mod lane8_wave9_pins;
 // module header).
 #[cfg(test)]
 mod lane8_wave10_pins;
+
+// Lane 8 Wave-11 (fresh verification of 4315da3a5): usercopy EDIT
+// hold at both copy sites, full-stack D1 scenario + fs_mock readdir
+// hole fix, initramfs GPA placement past the kernel span, VB1 FUNC
+// correlation precedence/codes (see the module header).
+#[cfg(test)]
+mod lane8_wave11_pins;
