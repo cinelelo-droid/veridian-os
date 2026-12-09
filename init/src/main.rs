@@ -22,6 +22,7 @@ use veridian_shared::syscall_abi::*;
 mod grant_sources;
 mod shell_verify;
 mod shell_filecmds;
+mod vfs_boot;
 mod shell_lineedit;
 mod kbd_map;
 mod loader;
@@ -2107,6 +2108,55 @@ fn r01c2_sender_loop(endpoint_cptr: u64) -> ! {
     }
 }
 
+/// Boot-section VFS wiring (Lane 1): run the `vfs_boot` plan up to the
+/// documented seam. Non-fatal by contract: any stop prints the explicit
+/// fallback line and boot continues; shell `ls`/`cat` keep printing the
+/// conditional notice (`shell_filecmds::write_conditional`). Never fake
+/// success. See `vfs_boot.rs` blockers B1–B4 for the exact seam.
+fn boot_vfs_server() {
+    use vfs_boot::{BootState, Step, StepOutcome};
+    let mut state = BootState::Unwired;
+    for step in vfs_boot::PLAN {
+        let outcome = match step {
+            Step::RetypeEndpoint => {
+                if retype_endpoint(vfs_boot::CPTR_VFS_ENDPOINT) == u64::MAX {
+                    StepOutcome::Failed
+                } else {
+                    StepOutcome::Ok
+                }
+            }
+            // Seam B1/B2 (see vfs_boot.rs): the init link has no
+            // veridian-vfs-core dependency and never initializes the
+            // heap, and no guest IPC transport exists. Steps past the
+            // seam report SeamBlocked defensively if ever reached.
+            Step::ConstructServer | Step::SpawnTask | Step::GrantShellCap | Step::MarkReady => {
+                StepOutcome::SeamBlocked
+            }
+        };
+        state = vfs_boot::advance(state, step, outcome);
+        if let BootState::Fallback(stopped) = state {
+            print("[init] VFS server NOT started: stopped at ");
+            print(match stopped {
+                Step::RetypeEndpoint => "endpoint retype\n",
+                Step::ConstructServer => "server construction (seam B1/B2, see vfs_boot.rs)\n",
+                Step::SpawnTask => "task spawn (seam B2)\n",
+                Step::GrantShellCap => "shell cap grant (seam B2/B4)\n",
+                Step::MarkReady => "readiness publish (seam B2)\n",
+            });
+            print(
+                "[init] VFS fallback: shell ls/cat report VFS unavailable (explicit, by design)\n",
+            );
+            return;
+        }
+    }
+    match vfs_boot::guest_route(state) {
+        vfs_boot::Route::Server => print("[init] VFS server task spawned\n"),
+        vfs_boot::Route::Conditional => print(
+            "[init] VFS fallback: shell ls/cat report VFS unavailable (explicit, by design)\n",
+        ),
+    }
+}
+
 fn sender_loop(endpoint_cptr: u64) -> ! {
     if R01B3_RUNTIME_MODE.load(Ordering::Acquire) {
         if !setup_r01b3_echo_service() || !validate_r01b3_runtime_ipc() {
@@ -2354,6 +2404,12 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
             yield_now();
         }
     }
+    // Lane 1: VFS server boot wiring. Runs after console/shell
+    // validation (the cap-grant step targets the shell cspace) and
+    // never halts boot: it stops at the documented seam (vfs_boot.rs
+    // B1/B2) and leaves shell ls/cat on the explicit conditional
+    // fallback.
+    boot_vfs_server();
 
     // -- Phase 9: Steady-state continuous transmission (Echo / Ping-Pong) --
     print("[init-tx] sender online\n");
