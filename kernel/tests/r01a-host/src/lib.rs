@@ -7824,3 +7824,11 @@ mod lane8_wave45_census_pins;
 // (see header). Test-only; TESTED only.
 #[cfg(test)]
 mod lane8_wave45_sec_pins;
+// Lane 1 Wave-46 (shell46): pre-F1 baseline for the shell
+// grant -- the two shell mint tuples (WRITE slot 12, READ
+// slot 13, badge 0), grant-before-MarkReady ordering with
+// transport present, and the fail-closed partial-grant
+// parent-revoke cleanup. Pins only what F1 must not change
+// (see header). Test-only; TESTED only.
+#[cfg(test)]
+mod lane8_wave46_shell_pins;
