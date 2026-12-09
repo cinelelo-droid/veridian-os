@@ -22,7 +22,7 @@ GREEN_LOG = """\
 """
 GREEN_SIDECAR = "iter1_exit_status=124\niter1_timeout_status=timed_out\n"
 
-# Advisory boot-step lines (waves 10-14 literals; see
+# Advisory boot-step lines (waves 10-15 literals; see
 # serial_log_markers.BOOT_STEP_PATTERNS). Synthetic fixtures only.
 BOOT_LOG = """\
 [KERN] VeridianOS boot
@@ -38,7 +38,7 @@ BOOT_LOG = """\
 Run /init as init process
 VeridianOS Linux guest init reached
 [SVM DEBUG] build_prepared_linux_guest entry
-[HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 kernel=0x1000000+12345 initramfs=None+0 acpi_rsdp=0xe0000
+[HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 kernel=0x1000000+12345 initramfs=None+0 acpi_rsdp=0xe0000 acpi_rsdt=0xe0030
 """
 
 
@@ -257,7 +257,8 @@ class BootStepMarkerTests(unittest.TestCase):
             "kernel/src/arch/x86_64/vmx.rs": [
                 "[SVM DEBUG] build_prepared_linux_guest entry",
                 "[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} "
-                "kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x}",
+                "kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} "
+                "acpi_rsdt={:#x}",
             ],
         }
         for rel, literals in expectations.items():
@@ -265,22 +266,32 @@ class BootStepMarkerTests(unittest.TestCase):
             for literal in literals:
                 self.assertIn(literal, text, f"{literal!r} not in {rel}")
 
-    def test_wave14_hyp_layout_requires_acpi_rsdp_suffix(self):
-        # Wave-14 (e197965ca..2b097304f) changed only the suffix of the
-        # pre-existing [HYP-LINUX] layout serial_println! in vmx.rs.
-        # The pre-wave-14 line (no acpi_rsdp field) must not count.
-        old_line = (
+    def test_wave15_hyp_layout_requires_acpi_rsdt_suffix(self):
+        # Wave-14 (e197965ca..2b097304f) added the " acpi_rsdp={:#x}"
+        # suffix to the pre-existing [HYP-LINUX] layout serial_println!
+        # in vmx.rs. Wave-15 (2b097304f..760849380) added a further
+        # " acpi_rsdt={:#x}" suffix (vmx.rs:1687 at the wave-15 pin,
+        # reporting LINUX_GUEST_RSDT_GPA). Both the pre-wave-14 line
+        # (no acpi_rsdp field) and the wave-14 line (no acpi_rsdt
+        # field) must not count under the current pattern.
+        prefix = (
             "[HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 "
-            "kernel=0x1000000+12345 initramfs=None+0\n"
+            "kernel=0x1000000+12345 initramfs=None+0"
         )
-        _, parsed, _ = verdict_of(GREEN_LOG + old_line, GREEN_SIDECAR)
-        self.assertFalse(parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"])
-        self.assertEqual(parsed["boot_markers_found"], 0)
+        for stale_line in (
+            prefix + "\n",
+            prefix + " acpi_rsdp=0xe0000\n",
+        ):
+            _, parsed, _ = verdict_of(GREEN_LOG + stale_line, GREEN_SIDECAR)
+            self.assertFalse(
+                parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"]
+            )
+            self.assertEqual(parsed["boot_markers_found"], 0)
         # Some(...) initramfs arm ({:?} of Option<u64>) also matches.
         new_line = (
             "[HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 "
             "kernel=0x1000000+12345 initramfs=Some(4194304)+999 "
-            "acpi_rsdp=0xe0000\n"
+            "acpi_rsdp=0xe0000 acpi_rsdt=0xe0030\n"
         )
         _, parsed, _ = verdict_of(GREEN_LOG + new_line, GREEN_SIDECAR)
         self.assertTrue(parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"])
@@ -324,6 +335,84 @@ class BootStepMarkerTests(unittest.TestCase):
             "acpi RSDP placement exceeds guest RAM\n"
             "acpi RSDP placement collides with guest payload\n"
             "acpi rsdp\n"
+        )
+        _, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["boot_markers_found"], 0)
+
+    def test_wave15_removed_debug_prints_deliberately_not_patterned(self):
+        # Lane 7 sec13 (wave-15, 2b097304f..760849380) removed these
+        # serial prints outright. They were never BOOT_STEP_PATTERNS
+        # and must stay unpatterned: patterns cover present literals
+        # only. Pin both halves -- source absence in the owning file
+        # and no advisory credit for a log carrying the old lines.
+        root = Path(__file__).resolve().parent.parent
+        removed = {
+            "kernel/src/cap/space.rs": [
+                "[DEBUG] lookup_slot_cap: cnode_id={} does not exist",
+                "[DEBUG] lookup_slot_cap: cptr_extract for guard "
+                "failed. bit_offset={}, cnode.guard_bits()={}",
+                "[DEBUG] lookup_slot_cap: guard mismatch. "
+                "Expected {}, got {}",
+                "[DEBUG] lookup_slot_cap: cptr_extract for slot failed",
+                "[DEBUG] lookup_slot_cap: slot value {} is not "
+                "valid usize",
+                "[DEBUG] lookup_slot_cap: MAX_CSPACE_WALK_DEPTH exceeded",
+            ],
+            "kernel/src/arch/x86_64/syscall.rs": [
+                "[FASTPATH] reply chain: old client changed before enqueue",
+            ],
+        }
+        for rel, literals in removed.items():
+            text = (root / rel).read_text(encoding="utf-8")
+            for literal in literals:
+                self.assertNotIn(
+                    literal, text, f"removed {literal!r} back in {rel}"
+                )
+        for key in slm.BOOT_STEP_PATTERNS:
+            self.assertNotIn("fastpath", key)
+            self.assertNotIn("debug", key)
+            self.assertNotIn("lookup_slot", key)
+        log = GREEN_LOG + (
+            "[DEBUG] lookup_slot_cap: cnode_id=7 does not exist\n"
+            "[DEBUG] lookup_slot_cap: cptr_extract for slot failed\n"
+            "[DEBUG] lookup_slot_cap: MAX_CSPACE_WALK_DEPTH exceeded\n"
+            "[FASTPATH] reply chain: old client changed before enqueue\n"
+        )
+        _, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["boot_markers_found"], 0)
+
+    def test_wave15_nonserial_new_literals_deliberately_excluded(self):
+        # Vocabulary completeness for the wave-15 non-test kernel/init
+        # diff: the [HYP-LINUX] layout format string is the only new
+        # serial format literal. Deliberately excluded, with reason:
+        #   linux_boot.rs "acpi RSDT placement ...": typed
+        #     InvalidLinuxPayload error payloads, not serial lines.
+        #   linux_boot.rs b"RSDT": binary ACPI RSDT signature field.
+        #   vmx.rs "acpi rsdt": LinuxPayloadRange label flowing into
+        #     VmxError::InvalidLinuxPayload, never printed.
+        #   loader.rs AGENT_ARGV b"agent\0": argv payload bytes copied
+        #     at CONFIGURE time, never printed (used only via
+        #     AGENT_ARGV.as_ptr()/len() at the spawn_agent site).
+        root = Path(__file__).resolve().parent.parent
+        expectations = {
+            "kernel/src/arch/x86_64/linux_boot.rs": [
+                "acpi RSDT placement exceeds guest RAM",
+                "acpi RSDT placement collides with guest payload",
+                'b"RSDT"',
+            ],
+            "kernel/src/arch/x86_64/vmx.rs": [
+                'LinuxPayloadRange::new("acpi rsdt"'
+            ],
+            "init/src/loader.rs": ['b"agent\\0"', "AGENT_ARGV.as_ptr()"],
+        }
+        for rel, literals in expectations.items():
+            text = (root / rel).read_text(encoding="utf-8")
+            for literal in literals:
+                self.assertIn(literal, text, f"{literal!r} not in {rel}")
+        log = GREEN_LOG + (
+            "acpi RSDT placement exceeds guest RAM\n"
+            "acpi RSDT placement collides with guest payload\n"
+            "acpi rsdt\n"
         )
         _, parsed, _ = verdict_of(log, GREEN_SIDECAR)
         self.assertEqual(parsed["boot_markers_found"], 0)
