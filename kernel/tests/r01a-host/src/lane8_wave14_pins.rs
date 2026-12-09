@@ -667,8 +667,8 @@ fn lane8_wave14_funcreq_ack_gate_and_precedence_pin() {
     );
     assert_eq!(
         decide.matches("attach_acknowledged = false").count(),
-        1,
-        "exactly one explicit clear site (the detach pair arm)"
+        2,
+        "ack clear sites: prod detach pair arm + wave42 forged-table test only"
     );
 }
 
