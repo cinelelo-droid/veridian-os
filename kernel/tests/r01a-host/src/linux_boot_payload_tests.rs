@@ -23,6 +23,53 @@ fn good_image() -> [u8; 4096] {
     MOCK_BZIMAGE
 }
 
+// Lane 4 (Wave-5, blocker B2): real newc archive builder for the strict
+// initramfs validator. Entries are `070701` headers (13 hex fields:
+// ino, mode, uid, gid, nlink, mtime, filesize, devmajor, devminor,
+// rdevmajor, rdevminor, namesize, check), a NUL-terminated name, and
+// file data, each padded to a 4-byte boundary.
+fn newc_entry(name: &str, mode: u32, data: &[u8]) -> Vec<u8> {
+    let namesize = name.len() + 1;
+    let header = format!(
+        "070701{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}",
+        1u32, mode, 0u32, 0u32, 1u32, 0u32, data.len() as u32, 0u32, 0u32, 0u32, 0u32,
+        namesize as u32, 0u32
+    );
+    assert_eq!(header.len(), 110);
+    let mut entry = header.into_bytes();
+    entry.extend_from_slice(name.as_bytes());
+    entry.push(0);
+    while entry.len() % 4 != 0 {
+        entry.push(0);
+    }
+    entry.extend_from_slice(data);
+    while entry.len() % 4 != 0 {
+        entry.push(0);
+    }
+    entry
+}
+
+fn newc_trailer() -> Vec<u8> {
+    newc_entry("TRAILER!!!", 0, &[])
+}
+
+fn newc_archive(entries: &[(u32, &str, &[u8])]) -> Vec<u8> {
+    let mut archive = Vec::new();
+    for &(mode, name, data) in entries {
+        archive.extend_from_slice(&newc_entry(name, mode, data));
+    }
+    archive.extend_from_slice(&newc_trailer());
+    archive
+}
+
+fn good_initramfs_bytes() -> Vec<u8> {
+    newc_archive(&[(0o100_755, "init", b"#!/bin/sh\necho init\n")])
+}
+
+fn leak_bytes(bytes: Vec<u8>) -> &'static [u8] {
+    Box::leak(bytes.into_boxed_slice())
+}
+
 #[test]
 fn mock_image_parses_on_good_path() {
     let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
@@ -160,10 +207,18 @@ fn validate_rejects_non_newc_initramfs() {
 
 #[test]
 fn validate_rejects_initramfs_without_trailer() {
-    static NO_TRAILER: &[u8] = b"070701fake-entry-without-end-marker";
-    let payload = LinuxPayload::embedded(&MOCK_BZIMAGE, Some(NO_TRAILER));
+    // A structurally complete init entry whose archive simply ends:
+    // no TRAILER!!! entry follows.
+    let no_trailer = newc_entry("init", 0o100_755, b"#!/bin/sh\n");
+    let payload = LinuxPayload::embedded(&MOCK_BZIMAGE, Some(leak_bytes(no_trailer.clone())));
     assert_eq!(
         super::linux_boot::validate_linux_payload(payload),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs missing TRAILER!!!"
+        ))
+    );
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&no_trailer),
         Err(LinuxBootError::InvalidLinuxPayload(
             "initramfs missing TRAILER!!!"
         ))
@@ -172,12 +227,12 @@ fn validate_rejects_initramfs_without_trailer() {
 
 #[test]
 fn validate_accepts_embedded_payload_with_good_initramfs() {
-    static GOOD: &[u8] = b"070701fake-entry-payload________TRAILER!!!";
-    assert!(GOOD.starts_with(INITRAMFS_NEWC_MAGIC));
-    assert!(GOOD.windows(INITRAMFS_TRAILER.len()).any(|w| w == INITRAMFS_TRAILER));
-    let payload = LinuxPayload::embedded(&MOCK_BZIMAGE, Some(GOOD));
+    let good = good_initramfs_bytes();
+    assert!(good.starts_with(INITRAMFS_NEWC_MAGIC));
+    assert!(good.windows(INITRAMFS_TRAILER.len()).any(|w| w == INITRAMFS_TRAILER));
+    let payload = LinuxPayload::embedded(&MOCK_BZIMAGE, Some(leak_bytes(good.clone())));
     super::linux_boot::validate_linux_payload(payload).expect("good embedded payload must pass");
-    super::linux_boot::validate_linux_initramfs(GOOD).expect("good initramfs must pass");
+    super::linux_boot::validate_linux_initramfs(&good).expect("good initramfs must pass");
 }
 
 // Lane 4 (Wave-6): boundary and vocabulary-separation pins. These characterize
@@ -239,16 +294,31 @@ fn header_at_minimum_size_still_needs_protected_payload() {
 }
 
 #[test]
-fn initramfs_vocabulary_is_magic_plus_trailer_anywhere() {
-    // Minimal archive: magic immediately followed by the trailer marker.
+fn initramfs_vocabulary_is_structured_newc_with_init_entry() {
+    // The old shallow vocabulary (leading magic plus TRAILER!!! bytes
+    // anywhere) is gone: a bare magic+trailer byte string is now a
+    // truncated header, and a trailer-only archive has no /init.
     static MINIMAL: &[u8] = b"070701TRAILER!!!";
-    super::linux_boot::validate_linux_initramfs(MINIMAL).expect("magic plus trailer must pass");
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(MINIMAL),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is truncated"))
+    );
+    let trailer_only = newc_archive(&[]);
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&trailer_only),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs missing /init entry"
+        ))
+    );
 
-    // A gzip-compressed cpio (the common distro form) is not newc here.
+    // A gzip-compressed cpio (the common distro form) is refused with
+    // an explicit gzip message, not the generic bad-magic one.
     static GZIP: &[u8] = b"\x1f\x8b\x08\x00fake-compressed-cpioTRAILER!!!";
     assert_eq!(
         super::linux_boot::validate_linux_initramfs(GZIP),
-        Err(LinuxBootError::InvalidLinuxPayload("initramfs is not newc"))
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs is gzip-compressed, expected uncompressed newc"
+        ))
     );
 
     // Trailer bytes alone do not rescue a wrong leading magic.
@@ -267,11 +337,11 @@ fn payload_validation_does_not_parse_the_bzimage_header() {
     // build_prepared_linux_guest), so a payload with a corrupt bzImage
     // header but a good initramfs passes this validator alone and is
     // rejected only by the parse step. See the Lane 4 blocker doc.
-    static GOOD_INITRAMFS: &[u8] = b"070701fake-entry-payload________TRAILER!!!";
+    let good_initramfs = leak_bytes(good_initramfs_bytes());
     let mut corrupt = good_image();
     corrupt[BZ_HEADER_MAGIC_OFF] = b'X';
     let corrupt: &'static [u8] = Box::leak(Box::new(corrupt));
-    let payload = LinuxPayload::embedded(corrupt, Some(GOOD_INITRAMFS));
+    let payload = LinuxPayload::embedded(corrupt, Some(good_initramfs));
     super::linux_boot::validate_linux_payload(payload)
         .expect("validator alone accepts a corrupt bzImage header");
     assert_eq!(
@@ -294,6 +364,201 @@ fn mock_payload_bypasses_initramfs_by_design() {
         payload.bz_image[super::linux_boot::MOCK_BZIMAGE_PROTECTED_OFFSET],
         0xf4,
         "mock protected-mode payload is a single HLT (0xf4) plus zeroes"
+    );
+}
+
+// Lane 4 (Wave-5, blocker B2): strict newc parsing. The validator walks
+// every entry bounds-checked, requires a regular-file init entry, and
+// refuses truncated/malformed/trailing-garbage archives fail-closed.
+
+#[test]
+fn repo_payload_initramfs_passes_strict_validation() {
+    // The committed payload is the ground truth: one regular-file
+    // entry named "init" (no ./ prefix), a TRAILER!!! entry, then
+    // zero block padding to a 512-byte boundary.
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/initramfs.cpio"
+    );
+    let initramfs = std::fs::read(path)
+        .unwrap_or_else(|e| panic!("cannot read repo initramfs {path}: {e}"));
+    super::linux_boot::validate_linux_initramfs(&initramfs)
+        .expect("repo initramfs must pass strict newc validation");
+    let payload = LinuxPayload::embedded(&MOCK_BZIMAGE, Some(leak_bytes(initramfs)));
+    super::linux_boot::validate_linux_payload(payload)
+        .expect("embedded payload with the repo initramfs must validate");
+}
+
+#[test]
+fn initramfs_accepts_init_and_dot_slash_init_names() {
+    // "init" is the repo payload form; "./init" is the find|cpio form.
+    // The kernel unpacks both to /init in the rootfs.
+    for name in ["init", "./init"] {
+        let archive = newc_archive(&[(0o100_755, name, b"#!/bin/sh\n")]);
+        assert_eq!(
+            super::linux_boot::validate_linux_initramfs(&archive),
+            Ok(()),
+            "regular-file entry {name:?} must count as /init"
+        );
+    }
+    // Near misses do not count: nested paths and suffixed names.
+    for name in ["foo/init", "./foo/init", "initx", "./initx", "sbin/init"] {
+        let archive = newc_archive(&[(0o100_755, name, b"#!/bin/sh\n")]);
+        assert_eq!(
+            super::linux_boot::validate_linux_initramfs(&archive),
+            Err(LinuxBootError::InvalidLinuxPayload(
+                "initramfs missing /init entry"
+            )),
+            "entry {name:?} must not count as /init"
+        );
+    }
+}
+
+#[test]
+fn initramfs_without_init_entry_is_refused() {
+    // A well-formed archive with no init entry at all (and the
+    // trailer-only archive) would panic "No working init found" in
+    // the guest; validation refuses it up front.
+    let no_init = newc_archive(&[
+        (0o040_755, "bin", b""),
+        (0o100_755, "bin/sh", b"#!/bin/sh\n"),
+    ]);
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&no_init),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs missing /init entry"
+        ))
+    );
+    let payload = LinuxPayload::embedded(&MOCK_BZIMAGE, Some(leak_bytes(no_init)));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(payload),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs missing /init entry"
+        ))
+    );
+}
+
+#[test]
+fn initramfs_init_must_be_a_regular_file() {
+    // A directory or symlink named init is not an executable PID 1
+    // payload; only a regular file counts.
+    for mode in [0o040_755u32, 0o120_777, 0o060_644] {
+        let archive = newc_archive(&[(mode, "init", b"#!/bin/sh\n")]);
+        assert_eq!(
+            super::linux_boot::validate_linux_initramfs(&archive),
+            Err(LinuxBootError::InvalidLinuxPayload(
+                "initramfs missing /init entry"
+            )),
+            "init with mode {mode:o} must not count as a regular file"
+        );
+    }
+    let regular = newc_archive(&[(0o100_644, "init", b"#!/bin/sh\n")]);
+    assert_eq!(super::linux_boot::validate_linux_initramfs(&regular), Ok(()));
+}
+
+#[test]
+fn initramfs_truncated_archive_is_refused() {
+    let good = good_initramfs_bytes();
+    // Cut mid-header of the first entry.
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&good[..50]),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is truncated"))
+    );
+    // Cut inside the init file data (header namesize/filesize intact,
+    // data bytes missing).
+    let data_start = 116usize; // 110-byte header + "init\0" padded to 4 bytes
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&good[..data_start + 2]),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is truncated"))
+    );
+    // Cut inside the trailer header: the init entry is complete but
+    // the TRAILER!!! header itself is incomplete.
+    let trailer_off = good.len() - newc_trailer().len();
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&good[..trailer_off + 40]),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is truncated"))
+    );
+    // Filesize field overruns the buffer.
+    let mut overrun = good.clone();
+    overrun[54..62].copy_from_slice(b"00010000");
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&overrun),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is truncated"))
+    );
+    // Namesize field overruns the buffer.
+    let mut name_overrun = good.clone();
+    name_overrun[94..102].copy_from_slice(b"00010000");
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&name_overrun),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is truncated"))
+    );
+}
+
+#[test]
+fn initramfs_malformed_header_is_refused() {
+    let good = good_initramfs_bytes();
+    // Non-hex digit in the mode field.
+    let mut non_hex = good.clone();
+    non_hex[14] = b'G';
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&non_hex),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is malformed"))
+    );
+    // Zero namesize.
+    let mut zero_namesize = good.clone();
+    zero_namesize[94..102].copy_from_slice(b"00000000");
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&zero_namesize),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is malformed"))
+    );
+    // Name not NUL-terminated (overwrite the NUL after "init").
+    let mut unterminated = good.clone();
+    unterminated[110 + 4] = b'X';
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&unterminated),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is malformed"))
+    );
+    // Bad magic at the second entry offset.
+    let mut bad_second_magic = good.clone();
+    let trailer_off = good.len() - newc_trailer().len();
+    bad_second_magic[trailer_off] = b'9';
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&bad_second_magic),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is not newc"))
+    );
+}
+
+#[test]
+fn initramfs_trailing_garbage_after_trailer_is_refused() {
+    let mut garbage = good_initramfs_bytes();
+    garbage.extend_from_slice(b"garbage!");
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&garbage),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs has trailing garbage after TRAILER!!!"
+        ))
+    );
+    // Zero block padding after the trailer (what cpio writers emit,
+    // and what the repo payload does) is accepted.
+    let mut zero_padded = good_initramfs_bytes();
+    zero_padded.extend_from_slice(&[0u8; 512]);
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&zero_padded),
+        Ok(())
+    );
+}
+
+#[test]
+fn validate_rejects_gzip_initramfs_explicitly() {
+    // Even a gzip stream whose bytes contain TRAILER!!! is refused
+    // by the leading gzip magic, before any newc parsing.
+    static GZIP: &[u8] = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03TRAILER!!!";
+    let payload = LinuxPayload::embedded(&MOCK_BZIMAGE, Some(GZIP));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(payload),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs is gzip-compressed, expected uncompressed newc"
+        ))
     );
 }
 
