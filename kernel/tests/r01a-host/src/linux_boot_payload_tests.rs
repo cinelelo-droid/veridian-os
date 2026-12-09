@@ -15,11 +15,11 @@ use super::linux_boot::{
     BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF, BZ_INIT_SIZE_OFF, BZ_KERNEL_ALIGNMENT_OFF,
     BZ_PAYLOAD_LENGTH_OFF, BZ_PAYLOAD_OFFSET_OFF, BZ_PREF_ADDRESS_OFF, BZ_SETUP_SECTS_OFF,
     BZ_VERSION_OFF, INITRAMFS_NEWC_MAGIC, INITRAMFS_TRAILER, LINUX_GUEST_INITRAMFS_GPA,
-    LINUX_GUEST_KERNEL_GPA, LINUX_GUEST_RAM_SIZE, LINUX_INIT_GUEST_MARKER,
+    LINUX_GUEST_KERNEL_GPA, LINUX_GUEST_RAM_END, LINUX_GUEST_RAM_SIZE, LINUX_INIT_GUEST_MARKER,
     LINUX_INIT_KERNEL_MARKER, LINUX_INIT_MARKERS, LINUX_PAYLOAD_BZIMAGE_ENV,
     LINUX_PAYLOAD_DEFAULT_BZIMAGE_REL, LINUX_PAYLOAD_DEFAULT_INITRAMFS_REL,
     LINUX_PAYLOAD_INITRAMFS_ENV, LINUX_PAYLOAD_MAX_INITRAMFS_BYTES,
-    LINUX_PAYLOAD_MAX_PROTECTED_BYTES, linux_line_is_init_reached,
+    LINUX_PAYLOAD_MAX_PROTECTED_BYTES, linux_guest_kernel_load_gpa, linux_line_is_init_reached,
     resolve_linux_payload_selection, validate_linux_guest_entry_alignment,
     validate_linux_payload_sizes,
 };
@@ -612,10 +612,11 @@ fn repo_bzimage_passes_direct_header_parse_and_validation() {
 }
 
 // Lane 4 (Wave-8, blocker B3): payload range + pref/init bounds in
-// parse, and the fail-closed guest-entry alignment gate. Synthetic
-// mutations of the mock header (4096 bytes, 1536 protected bytes)
-// must refuse typed; the mock payload window is offset 256, length
-// 1024 (end 1280, inside the protected area).
+// parse, and the guest-entry alignment gate (fail-closed at the
+// fixed GPA in Wave-8; relocation by alignment in Wave-9, below).
+// Synthetic mutations of the mock header (4096 bytes, 1536 protected
+// bytes) must refuse typed; the mock payload window is offset 256,
+// length 1024 (end 1280, inside the protected area).
 
 #[test]
 fn payload_range_zero_fields_and_overflow_are_refused_typed() {
@@ -776,70 +777,162 @@ fn init_size_span_overflow_is_refused_typed() {
 }
 
 #[test]
-fn guest_entry_alignment_fails_closed_when_gpa_unaligned() {
-    // A 32 MiB alignment is a valid power of two (parse accepts),
-    // but the fixed guest load GPA 0x0100_0000 is not a multiple of
-    // it: validation refuses fail-closed instead of silently
-    // entering at the unaligned GPA (blocker B3).
+fn guest_entry_alignment_relocates_the_load_gpa() {
+    // Wave-9 (blocker B3): honor kernel_alignment by relocation
+    // instead of the Wave-8 fail-closed refusal. A 32 MiB alignment
+    // is a valid power of two (parse accepts); the base GPA
+    // 0x0100_0000 is not a multiple of it, so the load GPA relocates
+    // to align_up(base, alignment) == 0x0200_0000 and validation
+    // passes through both sources.
     let mut img = good_image();
     set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0200_0000);
     let header = BzImageHeader::parse(&img).expect("power-of-two alignment must parse");
     assert_eq!(header.kernel_alignment, 0x0200_0000);
     assert_eq!(
-        validate_linux_guest_entry_alignment(&header),
-        Err(LinuxBootError::InvalidBzImage(
-            "kernel_alignment not honored by guest load address"
-        ))
+        linux_guest_kernel_load_gpa(&header),
+        Ok(0x0200_0000),
+        "load GPA must relocate to the next alignment boundary"
     );
-    // validate_linux_payload refuses through the same gate, both sources.
-    let unaligned: &'static [u8] = Box::leak(Box::new(img));
-    assert_eq!(
-        super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
-            unaligned,
-            Some(leak_bytes(good_initramfs_bytes()))
-        )),
-        Err(LinuxBootError::InvalidBzImage(
-            "kernel_alignment not honored by guest load address"
-        ))
-    );
-    let mock_unaligned = LinuxPayload {
+    assert_eq!(validate_linux_guest_entry_alignment(&header), Ok(()));
+    let relocated: &'static [u8] = Box::leak(Box::new(img));
+    super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+        relocated,
+        Some(leak_bytes(good_initramfs_bytes())),
+    ))
+    .expect("relocated embedded payload must validate");
+    let mock_relocated = LinuxPayload {
         source: super::linux_boot::LinuxPayloadSource::Mock,
-        bz_image: unaligned,
+        bz_image: relocated,
         initramfs: None,
     };
-    assert_eq!(
-        super::linux_boot::validate_linux_payload(mock_unaligned),
-        Err(LinuxBootError::InvalidBzImage(
-            "kernel_alignment not honored by guest load address"
-        ))
-    );
-    // Alignments dividing the fixed GPA pass the gate.
-    for good_alignment in [1u32, 0x1000, 0x0100_0000] {
+    super::linux_boot::validate_linux_payload(mock_relocated)
+        .expect("relocated mock payload must validate");
+    // Alignments dividing the base GPA keep the base load address.
+    for (alignment, expected_gpa) in [
+        (1u32, 0x0100_0000u64),
+        (0x1000, 0x0100_0000),
+        (0x0080_0000, 0x0100_0000),
+        (0x0100_0000, 0x0100_0000),
+        (0x0400_0000, 0x0400_0000),
+    ] {
         let mut img = good_image();
-        set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, good_alignment);
+        set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, alignment);
         let header = BzImageHeader::parse(&img)
-            .unwrap_or_else(|e| panic!("alignment {good_alignment:#x} must parse: {e:?}"));
-        assert_eq!(
-            validate_linux_guest_entry_alignment(&header),
-            Ok(()),
-            "alignment {good_alignment:#x} must be honored by the guest GPA"
-        );
+            .unwrap_or_else(|e| panic!("alignment {alignment:#x} must parse: {e:?}"));
+        let gpa = linux_guest_kernel_load_gpa(&header)
+            .unwrap_or_else(|e| panic!("alignment {alignment:#x} must fit RAM: {e:?}"));
+        assert_eq!(gpa, expected_gpa, "alignment {alignment:#x} load GPA");
+        assert_eq!(gpa % u64::from(alignment), 0, "load GPA must be aligned");
+        assert_eq!(validate_linux_guest_entry_alignment(&header), Ok(()));
     }
-    // Absent alignment (pre-0x0205 protocol) passes: nothing to honor.
+    // Absent alignment (pre-0x0205 protocol) loads at the base GPA.
     let mut img = good_image();
     img[BZ_VERSION_OFF] = 0x04;
     img[BZ_VERSION_OFF + 1] = 0x02;
     let header = BzImageHeader::parse(&img).expect("protocol 0x0204 must parse");
     assert_eq!(header.kernel_alignment, 0);
+    assert_eq!(
+        linux_guest_kernel_load_gpa(&header),
+        Ok(LINUX_GUEST_KERNEL_GPA)
+    );
     assert_eq!(validate_linux_guest_entry_alignment(&header), Ok(()));
     // A hand-built non-power-of-two header (parse bypassed) is
     // refused with the same typed error parse uses.
     let mut header = BzImageHeader::parse(&good_image()).expect("mock must parse");
     header.kernel_alignment = 3;
     assert_eq!(
+        linux_guest_kernel_load_gpa(&header),
+        Err(LinuxBootError::InvalidBzImage("invalid kernel_alignment"))
+    );
+    assert_eq!(
         validate_linux_guest_entry_alignment(&header),
         Err(LinuxBootError::InvalidBzImage("invalid kernel_alignment"))
     );
+    // The committed Alpine payload (alignment 0x0100_0000, dividing
+    // the base) keeps the base load GPA.
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    let header = BzImageHeader::parse(&bz_image).expect("repo bzImage must parse");
+    assert_eq!(
+        linux_guest_kernel_load_gpa(&header),
+        Ok(LINUX_GUEST_KERNEL_GPA)
+    );
+}
+
+#[test]
+fn relocated_load_refuses_only_past_guest_ram_end() {
+    // Wave-9 (blocker B3): the sole relocation refusal is the
+    // relocated span ending past guest RAM end. The mock span is
+    // max(protected 1536, init_size 0x1000) == 4096 bytes.
+    assert_eq!(LINUX_GUEST_RAM_END, LINUX_GUEST_RAM_SIZE);
+    assert_eq!(LINUX_GUEST_RAM_END, 0x0800_0000);
+    // Huge alignments relocate at/past RAM end itself: refused typed.
+    for huge in [0x0800_0000u32, 0x4000_0000, 0x8000_0000] {
+        let mut img = good_image();
+        set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, huge);
+        let header = BzImageHeader::parse(&img)
+            .unwrap_or_else(|e| panic!("alignment {huge:#x} must parse: {e:?}"));
+        assert_eq!(
+            linux_guest_kernel_load_gpa(&header),
+            Err(LinuxBootError::InvalidBzImage(
+                "kernel_alignment load address exceeds guest RAM"
+            )),
+            "alignment {huge:#x} must refuse typed"
+        );
+        assert_eq!(
+            validate_linux_guest_entry_alignment(&header),
+            Err(LinuxBootError::InvalidBzImage(
+                "kernel_alignment load address exceeds guest RAM"
+            ))
+        );
+    }
+    // validate_linux_payload refuses through the same gate, both sources.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x4000_0000);
+    let huge: &'static [u8] = Box::leak(Box::new(img));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+            huge,
+            Some(leak_bytes(good_initramfs_bytes()))
+        )),
+        Err(LinuxBootError::InvalidBzImage(
+            "kernel_alignment load address exceeds guest RAM"
+        ))
+    );
+    let mock_huge = LinuxPayload {
+        source: super::linux_boot::LinuxPayloadSource::Mock,
+        bz_image: huge,
+        initramfs: None,
+    };
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(mock_huge),
+        Err(LinuxBootError::InvalidBzImage(
+            "kernel_alignment load address exceeds guest RAM"
+        ))
+    );
+    // Boundary: aligned GPA 0x0400_0000 plus a 64 MiB init_size span
+    // ends exactly at RAM end (accepted); one byte more refuses. A
+    // zero init_size falls back to the protected-bytes span.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0400_0000);
+    set_u32(&mut img, BZ_INIT_SIZE_OFF, 0x0400_0000);
+    let header = BzImageHeader::parse(&img).expect("RAM-end-exact span must parse");
+    assert_eq!(linux_guest_kernel_load_gpa(&header), Ok(0x0400_0000));
+    set_u32(&mut img, BZ_INIT_SIZE_OFF, 0x0400_0001);
+    let header = BzImageHeader::parse(&img).expect("one-past-RAM-end span must parse");
+    assert_eq!(
+        linux_guest_kernel_load_gpa(&header),
+        Err(LinuxBootError::InvalidBzImage(
+            "kernel_alignment load address exceeds guest RAM"
+        ))
+    );
+    set_u32(&mut img, BZ_INIT_SIZE_OFF, 0);
+    let header = BzImageHeader::parse(&img).expect("zero init_size must parse");
+    assert_eq!(linux_guest_kernel_load_gpa(&header), Ok(0x0400_0000));
 }
 
 // Lane 4 (Wave-5, blocker B2): strict newc parsing. The validator walks

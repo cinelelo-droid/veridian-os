@@ -372,37 +372,70 @@ impl BzImageHeader {
     }
 }
 
-/// Fail-closed guest-entry alignment check (blocker B3).
+/// Load GPA honoring `kernel_alignment` by relocation (blocker B3).
 ///
-/// Guest preparation loads the protected payload at the fixed
-/// [`LINUX_GUEST_KERNEL_GPA`] and enters at that GPA (`vmx.rs`
-/// `build_prepared_linux_guest`); it does not relocate the load to
-/// satisfy the header's `kernel_alignment`. Silently entering
-/// anyway would ignore the alignment the decompressor computes its
-/// runtime start from, so a header whose alignment the fixed load
-/// address cannot honor is refused here with a typed
-/// `InvalidBzImage` error before VM-entry, on both backends (SVM
-/// reuses the same preparation and therefore the same
-/// `validate_linux_payload` gate). An absent alignment (0, boot
-/// protocol < 0x0205) names nothing to honor and passes, matching
-/// the pre-existing fixed-GPA contract for legacy protocols. A
+/// Guest preparation loads the protected payload and enters at the
+/// GPA this function chooses (`vmx.rs` `build_prepared_linux_guest`,
+/// shared by the SVM path): the fixed base
+/// [`LINUX_GUEST_KERNEL_GPA`] aligned up to the header's
+/// `kernel_alignment`, i.e. `align_up(base, alignment)`. An absent
+/// alignment (0, boot protocol < 0x0205) names nothing to honor, so
+/// legacy protocols load at the base GPA unchanged. `parse` already
+/// guarantees a present alignment is a nonzero power of two; a
 /// non-power-of-two value handed in directly (bypassing `parse`) is
 /// refused with the same typed error `parse` uses.
+///
+/// Relocation is refused — typed `InvalidBzImage`, before VM-entry
+/// on both backends — only when the relocated load no longer fits
+/// guest RAM: `aligned_gpa + span > LINUX_GUEST_RAM_END`, where the
+/// span is the larger of the protected-mode bytes actually loaded
+/// at the GPA and the header's `init_size` runtime footprint from
+/// the load address (a zero `init_size` means unspecified, so the
+/// loaded bytes alone bound the span). The RAM end is the bound the
+/// VMX layout already enforces (`LINUX_GUEST_RAM_SIZE`: `GuestMemory`
+/// `total_size`, `contains_range` end <= total). An end exactly at
+/// the RAM end fits. Overlap with the fixed initramfs GPA after
+/// relocation remains the VMX layout check's typed refusal.
+pub fn linux_guest_kernel_load_gpa(header: &BzImageHeader) -> Result<u64, LinuxBootError> {
+    let alignment = header.kernel_alignment;
+    if alignment != 0 && !alignment.is_power_of_two() {
+        return Err(LinuxBootError::InvalidBzImage("invalid kernel_alignment"));
+    }
+    let aligned_gpa = if alignment == 0 {
+        LINUX_GUEST_KERNEL_GPA
+    } else {
+        let mask = u64::from(alignment) - 1;
+        LINUX_GUEST_KERNEL_GPA
+            .checked_add(mask)
+            .map(|value| value & !mask)
+            .ok_or(LinuxBootError::InvalidBzImage(
+                "kernel_alignment load address exceeds guest RAM",
+            ))?
+    };
+    let span = core::cmp::max(
+        header.protected_mode_size as u64,
+        u64::from(header.init_size),
+    );
+    let end = aligned_gpa.checked_add(span).ok_or(LinuxBootError::InvalidBzImage(
+        "kernel_alignment load address exceeds guest RAM",
+    ))?;
+    if end > LINUX_GUEST_RAM_END {
+        return Err(LinuxBootError::InvalidBzImage(
+            "kernel_alignment load address exceeds guest RAM",
+        ));
+    }
+    Ok(aligned_gpa)
+}
+
+/// Guest-entry relocation gate (blocker B3): the chosen load GPA
+/// from [`linux_guest_kernel_load_gpa`] fits guest RAM. Kept under
+/// the Wave-8 name so `kernel/build.rs` reuses the same shared gate
+/// verbatim at build time (it validates the header only, and the
+/// header carries everything this check needs).
 pub fn validate_linux_guest_entry_alignment(
     header: &BzImageHeader,
 ) -> Result<(), LinuxBootError> {
-    let alignment = header.kernel_alignment;
-    if alignment == 0 {
-        return Ok(());
-    }
-    if !alignment.is_power_of_two() {
-        return Err(LinuxBootError::InvalidBzImage("invalid kernel_alignment"));
-    }
-    if LINUX_GUEST_KERNEL_GPA % u64::from(alignment) != 0 {
-        return Err(LinuxBootError::InvalidBzImage(
-            "kernel_alignment not honored by guest load address",
-        ));
-    }
+    linux_guest_kernel_load_gpa(header)?;
     Ok(())
 }
 
@@ -413,9 +446,9 @@ pub fn validate_linux_guest_entry_alignment(
 /// missing/invalid `kernel_alignment` when the protocol carries the
 /// field, a zero/overflowing/out-of-image payload range when the
 /// protocol carries `payload_offset`/`payload_length`, an
-/// overflowing `pref_address` + `init_size` span, and a
-/// `kernel_alignment` the fixed guest load address cannot honor
-/// (see [`validate_linux_guest_entry_alignment`]) — and the Embedded
+/// overflowing `pref_address` + `init_size` span, and a relocated
+/// kernel load address past the end of guest RAM
+/// (see [`linux_guest_kernel_load_gpa`]) — and the Embedded
 /// source additionally requires a strict
 /// uncompressed-newc initramfs (see [`validate_linux_initramfs`]). The
 /// Mock source still skips only the initramfs check; its header is
@@ -664,6 +697,11 @@ pub const LINUX_PAYLOAD_DEFAULT_INITRAMFS_REL: &str = "payloads/linux/initramfs.
 pub const LINUX_GUEST_KERNEL_GPA: u64 = 0x0100_0000;
 pub const LINUX_GUEST_INITRAMFS_GPA: u64 = 0x0400_0000;
 pub const LINUX_GUEST_RAM_SIZE: u64 = 128 * 1024 * 1024;
+
+/// End of guest RAM (GPAs are RAM-contiguous from 0): the bound the
+/// relocated kernel load must fit (`vmx.rs` `GuestMemory`
+/// `total_size` / `contains_range`).
+pub const LINUX_GUEST_RAM_END: u64 = LINUX_GUEST_RAM_SIZE;
 
 /// Largest protected-mode payload that fits between the kernel GPA and
 /// the initramfs GPA (48 MiB on the current layout).
