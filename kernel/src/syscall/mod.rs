@@ -4,11 +4,13 @@
 
 mod abi;
 mod helpers;
+pub mod irq_registry;
 #[cfg(feature = "r01b-runtime-ipc")]
 pub(crate) mod r01b3_trace;
 mod telemetry;
 
 pub use abi::*;
+pub use irq_registry::BindError;
 pub(crate) use helpers::write_recv_output;
 use helpers::*;
 pub use telemetry::*;
@@ -2732,48 +2734,50 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let notification_id = notification_cap.object_ref;
             let badge = frame.rdx;
 
-            let mut registry = BOUND_INTERRUPTS.lock();
-            for slot in registry.iter() {
-                if let Some(bound) = slot {
-                    if bound.irq == irq {
-                        crate::serial_println!(
-                            "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} is already bound",
-                            irq
-                        );
-                        return u64::MAX;
-                    }
-                }
-            }
+            // Lane 7 Wave-6: record the binder as the binding's owner so
+            // thread teardown can release exactly this thread's bindings.
+            // `current_idx` is the dispatcher's already-resolved caller; no
+            // thread context (or a vanished TCB) binds unowned and is never
+            // auto-released, as before.
+            let owner = current_idx.and_then(|idx| {
+                scheduler::with_tcb_mut(idx, |tcb| tcb.generation)
+                    .map(|owner_gen| (idx, owner_gen))
+            });
 
-            let mut bound_ok = false;
-            for slot in registry.iter_mut() {
-                if slot.is_none() {
-                    *slot = Some(BoundInterrupt {
+            let mut registry = BOUND_INTERRUPTS.lock();
+            match irq_registry::bind_slot(
+                &mut registry,
+                irq,
+                notification_id,
+                badge,
+                owner.map(|(idx, _)| idx),
+                owner.map(|(_, owner_gen)| owner_gen).unwrap_or(0),
+            ) {
+                Err(BindError::AlreadyBound) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} is already bound",
+                        irq
+                    );
+                    u64::MAX
+                }
+                Err(BindError::Full) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_INTERRUPT_BIND: BOUND_INTERRUPTS registry full"
+                    );
+                    u64::MAX
+                }
+                Ok(()) => {
+                    let vector = crate::arch::x86_64::pic::IRQ_BASE + irq;
+                    crate::arch::x86_64::ioapic::configure_irq(irq, vector, 0, true);
+
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x}",
                         irq,
                         notification_id,
-                        badge,
-                    });
-                    bound_ok = true;
-                    break;
+                        badge
+                    );
+                    0
                 }
-            }
-
-            if bound_ok {
-                let vector = crate::arch::x86_64::pic::IRQ_BASE + irq;
-                crate::arch::x86_64::ioapic::configure_irq(irq, vector, 0, true);
-
-                crate::serial_println!(
-                    "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x}",
-                    irq,
-                    notification_id,
-                    badge
-                );
-                0
-            } else {
-                crate::serial_println!(
-                    "[SYSCALL] SYS_INTERRUPT_BIND: BOUND_INTERRUPTS registry full"
-                );
-                u64::MAX
             }
         }
         SYS_CALL => {

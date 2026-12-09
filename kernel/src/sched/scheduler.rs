@@ -3560,6 +3560,21 @@ fn delete_thread_identified_inner(
 
     crate::cap::space::unbind_tcb_objects_for(identity);
 
+    // Lane 7 Wave-6: free this dead thread's IRQ bindings so the registry
+    // cannot fill with stale entries. Success path only: this runs after the
+    // slot erase, never on the busy/active early-returns above. Teardown-only;
+    // there is no unbind syscall and mask/unmask semantics are untouched.
+    let freed_irqs =
+        crate::syscall::release_interrupts_for_thread(identity.index, identity.generation);
+    if freed_irqs > 0 {
+        crate::serial_println!(
+            "[SCHED] delete_thread: released {} IRQ binding(s) of thread {} gen {}",
+            freed_irqs,
+            identity.index,
+            identity.generation
+        );
+    }
+
     if !vspace_already_destroyed {
         if let Some((vspace_root, stack_phys, stack_va)) = provisioned_stack {
             if vspace_root != PhysAddr::ZERO && stack_va != 0 {
