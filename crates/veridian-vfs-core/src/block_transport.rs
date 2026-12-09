@@ -4448,4 +4448,341 @@ mod tests {
         path64.extend_from_slice(&intended65[..64]);
         assert!(open(&mut transport2, &path64).header.result.is_ok());
     }
+
+    // -- Driver limit audit pins (wave-26): entry count, sector/cap
+    // boundaries, name field edge, flush recorded lengths. --------
+    //
+    // Every limit below resolves to a typed refusal or an honest
+    // actual-length record: no site reports success with fewer
+    // bytes or a shorter name stored than the filesystem holds.
+    // The mock filesystem is the authority flush reads: its
+    // writers keep stored size coherent, and its create/write
+    // guards refuse over-cap data pre-copy, so flush needs no cap
+    // check of its own.  Stored-field corruption through the
+    // public node holder stays in the trusted-holder model (see
+    // the wave-25 name_len census in fs_mock.rs): the pins below
+    // only fix the observable driver outcome for such holders.
+
+    fn recorded_count(sectors: &D1SectorImage) -> u32 {
+        u32::from_le_bytes(sectors[0][8..12].try_into().unwrap())
+    }
+
+    fn recorded_len(sectors: &D1SectorImage, index: usize) -> u64 {
+        let base = D1_ENTRIES_OFFSET + index * D1_ENTRY_SIZE;
+        u64::from_le_bytes(
+            sectors[0][base + D1_NAME_LEN + 8..base + D1_ENTRY_SIZE]
+                .try_into()
+                .unwrap(),
+        )
+    }
+
+    #[test]
+    fn block_driver_six_files_flush_ok_seventh_refuses_untouched() {
+        // At the limit: six flat files flush and reseed exactly.
+        let mut driver = D1BlockDriver::new(image(&[])).unwrap();
+        let mut fs = InMemoryMockFs::new();
+        for index in 0..6 {
+            let content = std::format!("body-{index}");
+            fs.create_file(
+                &npb(&std::format!("/f{index}")),
+                FileMode::new_regular(0o644),
+                content.as_bytes(),
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        }
+        driver.flush(&fs).unwrap();
+        assert_eq!(recorded_count(driver.sectors()), 6);
+        let mut reopened = InMemoryMockFs::new();
+        driver.seed(&mut reopened).unwrap();
+        for index in 0..6 {
+            assert_eq!(
+                fs_read(&reopened, &std::format!("/f{index}")),
+                std::format!("body-{index}").as_bytes()
+            );
+        }
+
+        // Beyond the limit: the seventh create succeeds in the
+        // filesystem (it has no count cap of its own), so the
+        // typed gate is flush, refusing Unsupported before any
+        // sector is touched; the six-file image stays intact.
+        let before = driver.sectors().clone();
+        fs.create_file(
+            &npb("/f6"),
+            FileMode::new_regular(0o644),
+            b"body-6",
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+        )
+        .unwrap();
+        assert_eq!(fs_read(&fs, "/f6"), b"body-6");
+        assert_eq!(driver.flush(&fs).err(), Some(VfsError::Unsupported));
+        assert_eq!(driver.sectors().as_slice(), before.as_slice());
+        assert_eq!(recorded_count(driver.sectors()), 6);
+    }
+
+    #[test]
+    fn block_driver_new_refuses_seven_entry_count_image() {
+        // A superblock claiming seven entries refuses construction
+        // typed InvalidInput at the shared parser, driver included;
+        // the same image at count six constructs and seeds.
+        let one = [b'x'];
+        let files: Vec<(&[u8], u64, &[u8])> = (0..6u64)
+            .map(|i| {
+                let name: &[u8] = match i {
+                    0 => b"f0",
+                    1 => b"f1",
+                    2 => b"f2",
+                    3 => b"f3",
+                    4 => b"f4",
+                    _ => b"f5",
+                };
+                (name, i + 1, &one[..])
+            })
+            .collect();
+        let sectors = image(&files);
+        let driver = D1BlockDriver::new(sectors.clone()).unwrap();
+        let mut fs = InMemoryMockFs::new();
+        driver.seed(&mut fs).unwrap();
+        assert_eq!(fs_read(&fs, "/f5"), b"x");
+
+        let mut patched = sectors;
+        patched[0][8..12].copy_from_slice(&7u32.to_le_bytes());
+        assert_eq!(
+            D1BlockDriver::new(patched).err(),
+            Some(VfsError::InvalidInput)
+        );
+    }
+
+    #[test]
+    fn block_driver_flush_4095_4096_sector_boundary_identity() {
+        // Sector-boundary legs of the cap: 4095 bytes spans seven
+        // full data sectors plus 511; 4096 spans eight exactly.
+        // Flush records the true length in both cases, the image
+        // has no phantom sector, reads are byte-identical across
+        // the last sector boundary, and reseeding is identity.
+        for size in [4095usize, 4096] {
+            let data = long_file_pattern(size);
+            let mut driver = D1BlockDriver::new(image(&[])).unwrap();
+            let mut fs = InMemoryMockFs::new();
+            fs.create_file(
+                &npb("/cap"),
+                FileMode::new_regular(0o644),
+                &data,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+            driver.flush(&fs).unwrap();
+            let expected_sectors = 1 + size.div_ceil(D1_SECTOR_SIZE);
+            assert_eq!(driver.sectors().len(), expected_sectors, "size {size}");
+            assert_eq!(recorded_len(driver.sectors(), 0), size as u64, "size {size}");
+
+            let mut reopened = InMemoryMockFs::new();
+            driver.seed(&mut reopened).unwrap();
+            assert_eq!(fs_read(&reopened, "/cap"), data, "size {size}");
+
+            let mut standalone = transport(driver.sectors().clone());
+            let handle = open(&mut standalone, b"/cap").handle;
+            assert_eq!(cap_stat_size(&mut standalone, handle), size as u64);
+            let mut out = vec![0xEEu8; size];
+            let response = read(&mut standalone, handle, &mut out);
+            assert_eq!(response.bytes, size as u64, "size {size}");
+            assert_eq!(out, data, "size {size}");
+
+            // Straddling window at the tail: 4090 to EOF is exact.
+            assert_eq!(seek(&mut standalone, handle, 4090, SeekWhence::Set).offset, 4090);
+            let tail_len = size - 4090;
+            let mut window = vec![0xEEu8; tail_len + 4];
+            let response = read(&mut standalone, handle, &mut window);
+            assert_eq!(response.bytes, tail_len as u64, "size {size}");
+            assert_eq!(&window[..tail_len], &data[4090..], "size {size}");
+            assert!(window[tail_len..].iter().all(|&byte| byte == 0xEE));
+        }
+    }
+
+    #[test]
+    fn block_driver_write_at_cap_boundary_refuses_typed_preserves() {
+        // Driver-seam write leg at 4095/4096/4097: seed accepts
+        // 4095 byte-identically; a one-byte write at 4095 lands
+        // (exact cap); every write ending past 4096 refuses
+        // FileTooLarge pre-copy with content and sectors intact,
+        // and a 4097-byte create refuses the same way upstream.
+        assert_eq!(VFS_MOCK_MAX_FILE_SIZE, 4096);
+        let data = long_file_pattern(4095);
+        let mut driver = D1BlockDriver::new(image(&[(b"cap", 1, &data)])).unwrap();
+        let mut fs = InMemoryMockFs::new();
+        driver.seed(&mut fs).unwrap();
+        assert_eq!(fs_read(&fs, "/cap"), data);
+        let id = fs.lookup(&npb("/cap")).unwrap();
+
+        assert_eq!(fs.write_data(id, 4095, b"Z"), Ok(1));
+        let mut expected = data.clone();
+        expected.push(b'Z');
+        assert_eq!(expected.len(), 4096);
+        assert_eq!(fs_read(&fs, "/cap"), expected);
+
+        assert_eq!(fs.write_data(id, 4095, b"XY"), Err(VfsError::FileTooLarge));
+        assert_eq!(fs.write_data(id, 4096, b"X"), Err(VfsError::FileTooLarge));
+        let oversize = vec![0x5Au8; 4097];
+        assert_eq!(fs.write_data(id, 0, &oversize), Err(VfsError::FileTooLarge));
+        assert_eq!(fs_read(&fs, "/cap"), expected);
+        assert!(matches!(
+            fs.create_file(
+                &npb("/big"),
+                FileMode::new_regular(0o644),
+                &oversize,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            ),
+            Err(VfsError::FileTooLarge)
+        ));
+        assert!(fs.lookup(&npb("/big")).is_err());
+
+        // The exact-cap content flushes with recorded length 4096.
+        driver.flush(&fs).unwrap();
+        assert_eq!(recorded_len(driver.sectors(), 0), 4096);
+        let mut reopened = InMemoryMockFs::new();
+        driver.seed(&mut reopened).unwrap();
+        assert_eq!(fs_read(&reopened, "/cap"), expected);
+    }
+
+    #[test]
+    fn block_driver_flush_64char_name_roundtrip_and_65char_refusals() {
+        // Name-field edge at the driver seam: exactly 64 chars
+        // fill the superblock field and round-trip seed/flush/
+        // standalone with the whole name.  A 65-char create
+        // refuses typed PathTooLong in the filesystem, and a
+        // stored length corrupted to 65 refuses flush typed
+        // InvalidInput (via the dirent guard) with sectors
+        // untouched: never a truncated 64-byte success.
+        let name64: std::string::String =
+            (0..64).map(|i| (b'a' + (i % 26) as u8) as char).collect();
+        assert_eq!(name64.len(), D1_NAME_LEN);
+        let path64 = std::format!("/{name64}");
+        let mut driver = D1BlockDriver::new(image(&[])).unwrap();
+        let mut fs = InMemoryMockFs::new();
+        fs.create_file(
+            &npb(&path64),
+            FileMode::new_regular(0o644),
+            b"payload64",
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+        )
+        .unwrap();
+        driver.flush(&fs).unwrap();
+        assert_eq!(recorded_count(driver.sectors()), 1);
+        let mut reopened = InMemoryMockFs::new();
+        driver.seed(&mut reopened).unwrap();
+        assert_eq!(fs_read(&reopened, &path64), b"payload64");
+
+        let mut standalone = transport(driver.sectors().clone());
+        let dir = open_dir(&mut standalone, b"/");
+        assert!(dir.header.result.is_ok());
+        let entry = readdir(&mut standalone, dir.handle);
+        assert!(entry.header.result.is_ok());
+        assert_eq!(entry.entry.name_len, 64);
+        assert_eq!(dir_name(&entry), name64.as_bytes());
+        let handle = open(&mut standalone, path64.as_bytes()).handle;
+        let mut buf = [0u8; 16];
+        let response = read(&mut standalone, handle, &mut buf);
+        assert_eq!(response.bytes, 9);
+        assert_eq!(&buf[..9], b"payload64");
+
+        let name65: std::string::String =
+            (0..65).map(|i| (b'a' + (i % 26) as u8) as char).collect();
+        let path65 = std::format!("/{name65}");
+        assert!(matches!(
+            fs.create_file(
+                &npb(&path65),
+                FileMode::new_regular(0o644),
+                b"x",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            ),
+            Err(VfsError::PathTooLong)
+        ));
+
+        let mut corrupt_fs = InMemoryMockFs::new();
+        corrupt_fs
+            .create_file(
+                &npb("/short"),
+                FileMode::new_regular(0o644),
+                b"data",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        let corrupt_id = corrupt_fs.lookup(&npb("/short")).unwrap();
+        corrupt_fs.get_node_mut(corrupt_id).unwrap().name_len = 65;
+        let mut corrupt_driver = D1BlockDriver::new(image(&[(b"keep", 1, b"keep-bytes")])).unwrap();
+        let before = corrupt_driver.sectors().clone();
+        assert_eq!(
+            corrupt_driver.flush(&corrupt_fs).err(),
+            Some(VfsError::InvalidInput)
+        );
+        assert_eq!(corrupt_driver.sectors().as_slice(), before.as_slice());
+    }
+
+    #[test]
+    fn block_driver_flush_zero_length_and_shrunk_size_record_actual() {
+        // Zero-length file: flush records length zero, reseeding
+        // yields an empty file, and the standalone transport
+        // reports size zero with an honest EOF read.
+        let mut driver = D1BlockDriver::new(image(&[])).unwrap();
+        let mut fs = InMemoryMockFs::new();
+        fs.create_file(
+            &npb("/empty"),
+            FileMode::new_regular(0o644),
+            b"",
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+        )
+        .unwrap();
+        fs.create_file(
+            &npb("/full"),
+            FileMode::new_regular(0o644),
+            b"xy",
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+        )
+        .unwrap();
+        driver.flush(&fs).unwrap();
+        assert_eq!(recorded_count(driver.sectors()), 2);
+        let mut reopened = InMemoryMockFs::new();
+        driver.seed(&mut reopened).unwrap();
+        assert_eq!(fs_read(&reopened, "/empty"), b"");
+        assert_eq!(fs_read(&reopened, "/full"), b"xy");
+        let mut standalone = transport(driver.sectors().clone());
+        let handle = open(&mut standalone, b"/empty").handle;
+        assert_eq!(cap_stat_size(&mut standalone, handle), 0);
+        let mut buf = [0xEEu8; 4];
+        assert_eq!(read(&mut standalone, handle, &mut buf).bytes, 0);
+        assert!(buf.iter().all(|&byte| byte == 0xEE));
+
+        // Stored size shrunk by a trusted node holder: the
+        // filesystem reports the shrunk length everywhere (dirent
+        // size and read count agree), so flush records exactly
+        // that actual length with no phantom tail.  Production
+        // writers never desync stored size from readable bytes.
+        let mut shrunk_fs = InMemoryMockFs::new();
+        shrunk_fs
+            .create_file(
+                &npb("/victim"),
+                FileMode::new_regular(0o644),
+                b"12345",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        let victim_id = shrunk_fs.lookup(&npb("/victim")).unwrap();
+        shrunk_fs.get_node_mut(victim_id).unwrap().size = 2;
+        let mut shrunk_driver = D1BlockDriver::new(image(&[])).unwrap();
+        shrunk_driver.flush(&shrunk_fs).unwrap();
+        assert_eq!(recorded_len(shrunk_driver.sectors(), 0), 2);
+        let mut shrunk_reopened = InMemoryMockFs::new();
+        shrunk_driver.seed(&mut shrunk_reopened).unwrap();
+        assert_eq!(fs_read(&shrunk_reopened, "/victim"), b"12");
+    }
 }
