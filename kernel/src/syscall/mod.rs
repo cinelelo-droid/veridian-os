@@ -2843,6 +2843,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
 
+            // Stage the endpoint badge on the message itself: every queued
+            // copy (pending_ipc, requeued BlockedOnSend staging) and the
+            // fastpath RecvOutput must name the same badge the rendezvous
+            // path delivers. Chained SYS_REPLY_RECV readers re-read the
+            // staged copy instead of tcb.ipc_badge.
+            msg.badge = endpoint_cap.badge;
+
             let receiver =
                 crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| ep.pop_recv())
                     .flatten();
