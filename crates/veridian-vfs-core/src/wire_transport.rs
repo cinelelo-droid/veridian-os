@@ -9638,4 +9638,164 @@ mod tests {
         queue_raw_assert_drained(&t);
         assert_eq!(queue_raw_seek_cur(&mut t, pid, 3995, h), known.len() as u64);
     }
+
+    // -- Lane1 cat spec steps (wave42 lane2 support) -------------------
+    //
+    // (1) handle_payload/u64_payload roundtrip as the client parse
+    // (`VfsHandle::new(get_u64(.., 0))` / `get_u64(.., 0)`, see
+    // QueueServeTransport::send_open/send_read) would see it after
+    // an encode_reply/decode_reply frame roundtrip, including the
+    // INVALID (raw 0) refusal shape: error result, header
+    // payload_size 0, 8-byte zero body that parses to INVALID/0.
+    #[test]
+    fn wire_handle_u64_payload_roundtrip_client_parse_incl_invalid0_refusal() {
+        let pid = ProcessId::new(1);
+        for v in [0u64, 1, 42, 0xDEAD_BEEF, u64::MAX] {
+            assert_eq!(get_u64(&u64_payload(v), 0), v);
+            assert_eq!(u64_payload(v), v.to_le_bytes());
+            let h = VfsHandle::new(v);
+            assert_eq!(handle_payload(h), u64_payload(v));
+            assert_eq!(VfsHandle::new(get_u64(&handle_payload(h), 0)), h);
+            assert_eq!(h.is_valid(), v != 0);
+        }
+        assert_eq!(VfsHandle::INVALID.raw(), 0);
+        assert_eq!(handle_payload(VfsHandle::INVALID), [0u8; 8]);
+
+        // Success shapes through the reply frame: Open handle and
+        // Read byte count (u64_payload) both parse back exactly.
+        for (opcode, value) in [
+            (VfsOpcode::Open, 77u64),
+            (VfsOpcode::Read, 4096),
+            (VfsOpcode::Write, 0),
+        ] {
+            let payload = if opcode == VfsOpcode::Open {
+                handle_payload(VfsHandle::new(value))
+            } else {
+                u64_payload(value)
+            };
+            let mut wire = [0u8; WIRE_REPLY_BUF_BYTES];
+            let n = encode_reply(
+                &mut wire,
+                opcode,
+                501,
+                pid,
+                VfsResultCode::SUCCESS,
+                8,
+                &payload,
+            )
+            .unwrap();
+            let dec = decode_reply(&wire[..n]).unwrap();
+            assert_eq!(dec.opcode, opcode);
+            assert_eq!(dec.request_id, 501);
+            assert_eq!(dec.pid, pid);
+            assert_eq!(dec.result.raw(), VfsResultCode::SUCCESS.raw());
+            assert_eq!(dec.payload_size, 8);
+            assert_eq!(dec.payload.len(), 8);
+            assert_eq!(get_u64(dec.payload, 0), value);
+            if opcode == VfsOpcode::Open {
+                assert_eq!(VfsHandle::new(get_u64(dec.payload, 0)), VfsHandle::new(value));
+            }
+        }
+
+        // Refusal shape as the client sees it: err_header carries
+        // payload_size 0 while the body is still the 8-byte zeroed
+        // serializer output, parsing to INVALID (Open) / 0 (Read).
+        for opcode in [VfsOpcode::Open, VfsOpcode::Read] {
+            let err = VfsError::NotFound;
+            let payload = if opcode == VfsOpcode::Open {
+                handle_payload(VfsHandle::INVALID)
+            } else {
+                u64_payload(0)
+            };
+            let mut wire = [0u8; WIRE_REPLY_BUF_BYTES];
+            let n = encode_reply(
+                &mut wire,
+                opcode,
+                502,
+                pid,
+                err.to_result_code(),
+                0,
+                &payload,
+            )
+            .unwrap();
+            let dec = decode_reply(&wire[..n]).unwrap();
+            assert!(dec.result.is_err());
+            assert_eq!(dec.result.raw(), err.to_result_code().raw());
+            assert_eq!(dec.payload_size, 0);
+            assert_eq!(dec.payload.len(), 8);
+            assert_eq!(get_u64(dec.payload, 0), 0);
+            if opcode == VfsOpcode::Open {
+                let parsed = VfsHandle::new(get_u64(dec.payload, 0));
+                assert_eq!(parsed, VfsHandle::INVALID);
+                assert!(!parsed.is_valid());
+            }
+        }
+    }
+
+    // (2) Multi-Read EOF (cat loop) on the queue transport: a file
+    // larger than one Read request is drained by sequential Reads
+    // of 256 bytes until a short read; concatenated trailer bytes
+    // equal the file, the short read terminates the loop at EOF,
+    // and a further Read at EOF returns zero bytes.
+    #[test]
+    fn serve_queue_cat_multi_read_eof_short_and_zero_terminate() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let pattern = data_pattern(1000);
+        let h = queue_raw_create_file(&mut t, pid, 4101, b"/catmulti");
+        queue_raw_write_trailer(&mut t, pid, 4102, h, &pattern);
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 4103, h), 1000);
+        queue_raw_seek_set(&mut t, pid, 4104, h, 0);
+
+        const STAGE: u64 = 256;
+        let mut rid = 4105u64;
+        let mut gathered: Vec<u8> = Vec::new();
+        let mut reads = 0u32;
+        let final_n: u64;
+        loop {
+            let frame = serve_frame(VfsOpcode::Read, rid, pid, h, STAGE, 0, b"", None);
+            queue_raw_send(&mut t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(&mut t);
+            assert_eq!(r.opcode, VfsOpcode::Read);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, pid);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+            assert_eq!(r.payload_size, 8);
+            let n = get_u64(&r.payload, 0);
+            let (total_len, _chunks, decoded) = queue_raw_recv_trailer(&mut t);
+            assert_eq!(total_len as u64, n);
+            assert_eq!(decoded.len() as u64, n);
+            gathered.extend_from_slice(&decoded);
+            queue_raw_assert_drained(&t);
+            reads += 1;
+            rid += 1;
+            assert!(reads <= 10, "cat loop must terminate on a short read");
+            if n < STAGE {
+                final_n = n;
+                break;
+            }
+        }
+        assert_eq!(reads, 4);
+        assert_eq!(final_n, 1000 % STAGE);
+        assert_eq!(gathered, pattern);
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, rid, h), 1000);
+        rid += 1;
+
+        // Terminating zero read at EOF: zero bytes, empty trailer,
+        // offset unchanged.
+        let frame = serve_frame(VfsOpcode::Read, rid, pid, h, STAGE, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.request_id, rid);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        let (total_len, chunk_count, decoded) = queue_raw_recv_trailer(&mut t);
+        assert_eq!(total_len, 0);
+        assert_eq!(chunk_count, 0);
+        assert!(decoded.is_empty());
+        queue_raw_assert_drained(&t);
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, rid + 1, h), 1000);
+    }
 }
