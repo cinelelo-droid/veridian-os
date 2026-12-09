@@ -14,7 +14,7 @@
 //! checkout path); (3) the fs_mock >64-byte name refusal recounted
 //! over every `MockFsNode` construction site and the rename path;
 //! (4) the `[HYP-LINUX] layout` acpi chain end-to-end (vmx literal at
-//! line 1716, GPA constant arithmetic, markers pattern pieces).
+//! line 1721, GPA constant arithmetic, markers pattern pieces).
 //! Test-only: these pins observe production sources; they change no
 //! production code. QEMU is absent: nothing here claims a boot.
 //! TESTED only.
@@ -264,8 +264,9 @@ fn lane8_wave21_fs_mock_name_refusal_recount_pin() {
     );
     let dirent = window(&fm, "pub fn read_dir_entry(", "pub fn read_data(");
     assert!(
-        dirent.contains(".min(crate::ipc::VFS_DIRENT_NAME_MAX)"),
-        "dirent copy bounded by the wire dirent max"
+        dirent.contains("if name_len > crate::ipc::VFS_DIRENT_NAME_MAX")
+            && dirent.contains("name[..name_len].copy_from_slice(&child.name[..name_len]);"),
+        "dirent copy refuses oversized stored name_len typed, then copies exactly (wave-22)"
     );
     let ipc = source_pins::read_anchor("crates/veridian-vfs-core/src/ipc.rs");
     assert!(
@@ -279,11 +280,11 @@ fn lane8_wave21_fs_mock_name_refusal_recount_pin() {
 // ---------------------------------------------------------------------
 
 /// The `[HYP-LINUX] layout` literal end-to-end: the format string
-/// sits at `vmx.rs:1716` (index 1715) carrying the full ordered
+/// sits at `vmx.rs:1721` (index 1720) carrying the full ordered
 /// suffix chain `rsdp, rsdt, fadt, madt, xsdt, dsdt` ending the
 /// format; the GPA constants chain 0xE0000 +48 +48 +224 +64 +64 to
 /// the fixture literals the python probe exercised (0xe01c0 DSDT);
-/// the markers file cites 1716 and carries each new suffix exactly
+/// the markers file cites 1721 and carries each new suffix exactly
 /// once in its pattern text. The pattern-vs-literal behaviour
 /// (exact-shape match, pre-wave21 rejects) is probed in Python —
 /// see the verify doc.
@@ -303,10 +304,10 @@ fn lane8_wave21_layout_chain_literal_and_gpa_pin() {
 
     let vmx = source_pins::read_anchor("kernel/src/arch/x86_64/vmx.rs");
     let lines: Vec<&str> = vmx.lines().collect();
-    let lit = lines[1715];
+    let lit = lines[1720];
     assert!(
         lit.contains("[HYP-LINUX] layout boot_params={:#x}"),
-        "layout format at vmx.rs:1716"
+        "layout format at vmx.rs:1721"
     );
     assert!(
         lit.contains(
@@ -316,7 +317,7 @@ fn lane8_wave21_layout_chain_literal_and_gpa_pin() {
     );
 
     let mk = source_pins::read_anchor("tools/serial_log_markers.py");
-    assert_eq!(count(&mk, "vmx.rs:1716"), 1, "markers cite refreshed to 1716");
+    assert_eq!(count(&mk, "vmx.rs:1721"), 1, "markers cite refreshed to 1721");
     for piece in ["acpi_madt=0x", "acpi_xsdt=0x", "acpi_dsdt=0x"] {
         assert_eq!(count(&mk, piece), 1, "one pattern piece for {piece}");
     }

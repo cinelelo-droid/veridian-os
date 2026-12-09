@@ -439,12 +439,12 @@ fn lane8_wave20_flush_truncate_reachability_reread_pin() {
     assert_eq!(count(&fm, "node.size ="), 3, "node size moves at exactly three sites");
     // Paired co-movement anchors, one pair per mutator.
     let create = window(&fm, "pub fn create_file(", "pub fn remove_node(");
-    let cs = create.find("slot.size = copy_len as u32;").expect("create slot size");
+    let cs = create.find("slot.size = initial_data.len() as u32;").expect("create slot size");
     let cn = create.find("node.size = initial_data.len() as u32;").expect("create node size");
     assert!(cs < cn, "create sets slot size then node size (equal: oversize already refused)");
     assert!(
         create.contains("if initial_data.len() > VFS_MOCK_MAX_FILE_SIZE {"),
-        "create refuses oversize before sizing, so copy_len == len"
+        "create refuses oversize before sizing, so slot size == len (wave-22 exact copy)"
     );
     let trunc = window(&fm, "pub fn truncate(&mut self, id: MockNodeId)", "pub fn file_size(");
     assert!(
@@ -540,11 +540,11 @@ fn lane8_wave20_markers_layout_line_unprinted_suffix_pin() {
         .iter()
         .position(|l| l.contains("[HYP-LINUX] layout"))
         .expect("layout print must exist");
-    assert_eq!(layout_idx + 1, 1716, "layout format string line at the wave-20 tip");
-    assert_eq!(lines[1710].trim(), "crate::serial_println!(", "line 1711 opens the prior print");
+    assert_eq!(layout_idx + 1, 1721, "layout format string line at the wave-22 tip (+5 vmx cmdline validation)");
+    assert_eq!(lines[1715].trim(), "crate::serial_println!(", "line 1716 opens the prior print");
     assert!(
-        lines[1711].contains("payload validated before VM-entry"),
-        "line 1711's print is the payload-validated line, not layout"
+        lines[1716].contains("payload validated before VM-entry"),
+        "the payload-validated format follows the opening line, not layout"
     );
     // Carried but unprinted: struct fields exist, format has none.
     for needle in ["pub acpi_madt_gpa: u64,", "pub acpi_xsdt_gpa: u64,", "pub acpi_dsdt_gpa: u64,"] {
@@ -572,7 +572,7 @@ fn lane8_wave20_markers_layout_line_unprinted_suffix_pin() {
         "layout pattern must require the full acpi chain at EOL (wave-21)"
     );
     assert!(
-        markers.contains("vmx.rs:1716"),
+        markers.contains("vmx.rs:1721"),
         "markers cite refreshed to the layout literal line (wave-21 hygiene)"
     );
 }

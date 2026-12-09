@@ -256,8 +256,8 @@ fn lane8_wave13_mock_cap_no_consumer_below_4096_pin() {
         "no 256 clamp may survive in the mock"
     );
     assert!(
-        fs_mock.contains("initial_data.len().min(VFS_MOCK_MAX_FILE_SIZE)"),
-        "create copies clamp to the lifted const"
+        fs_mock.contains("slot.data[..initial_data.len()].copy_from_slice(initial_data);"),
+        "create copies exactly after the FileTooLarge refusal (wave-22)"
     );
     let wire = source_pins::read_anchor("crates/veridian-vfs-core/src/wire_transport.rs");
     assert!(
@@ -583,21 +583,22 @@ fn lane8_wave13_sec11_validator_print_free_pin() {
     );
 }
 
-/// The arch fastpath exception stays OPEN and documented: the
-/// `copy_to_user` doc names it, and the arch syscall site still
-/// calls `write_recv_output` holding its THREAD locks with no
-/// EDIT wrap in the enclosing block.
+/// The arch fastpath posture is documented EDIT-holds-or-bails
+/// (Lane 7 sec19, wave-21): the `copy_to_user` doc records it,
+/// and the arch syscall site try-takes EDIT before its THREAD
+/// locks (`try_page_table_edit_locked`, not the blocking
+/// closure accessor) and drops the guard after the peer copy.
 #[test]
-fn lane8_wave13_sec11_arch_fastpath_open_documented_pin() {
+fn lane8_wave13_sec11_arch_fastpath_holds_or_bails_documented_pin() {
     let uc = source_pins::read_anchor("kernel/src/mm/usercopy.rs");
     let doc = window(&uc, "pub fn copy_to_user(", "pub fn copy_to_user_in_vspace(");
     // The doc comment precedes the fn; search the wider region.
     let fn_at = uc.find("pub fn copy_to_user(").expect("copy_to_user");
     let doc_region = &uc[fn_at.saturating_sub(2200)..fn_at];
-    assert!(doc_region.contains("arch fastpath"), "fastpath named as exception");
+    assert!(doc_region.contains("arch fastpath"), "fastpath named in doc");
     assert!(
-        doc_region.contains("stays open"),
-        "fastpath site documented OPEN"
+        doc_region.contains("EDIT-holds-or-bails"),
+        "fastpath site documented EDIT-holds-or-bails (sec19)"
     );
     assert!(
         doc_region.contains("try_fastpath_lookup"),
@@ -618,7 +619,11 @@ fn lane8_wave13_sec11_arch_fastpath_open_documented_pin() {
     let before = &arch[site.saturating_sub(900)..site];
     assert!(
         !before.contains("with_page_table_edit_locked"),
-        "fastpath copy remains unwrapped (OPEN) in its enclosing block"
+        "fastpath never takes the blocking closure accessor EDIT"
+    );
+    assert!(
+        arch.contains("try_page_table_edit_locked()"),
+        "fastpath try-takes EDIT before THREADS (sec19)"
     );
     assert!(
         before.contains("THREADS") || before.contains("_lock"),

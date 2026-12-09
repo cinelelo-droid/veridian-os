@@ -927,8 +927,8 @@ fn lane8_wave14_fastpath_serial_and_closure_accessor_pin() {
         "copy_to_user core must take no lock itself"
     );
     assert!(
-        usercopy.contains("documented exception"),
-        "copy_to_user doc must name the arch fastpath exception"
+        usercopy.contains("EDIT-holds-or-bails"),
+        "copy_to_user doc must record the arch fastpath EDIT-holds-or-bails posture (sec19)"
     );
 
     let vmm = source_pins::read_anchor("kernel/src/mm/vmm.rs");
