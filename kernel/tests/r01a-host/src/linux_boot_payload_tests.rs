@@ -8782,3 +8782,258 @@ fn wave36_validator_unchecked_stamped_fields_pinned_as_is() {
     );
 }
 
+// Lane 4 (Wave-37, SVM prepared-guest boot-params parity): wave36
+// pinned the stamp values the shared builder writes; wave27 pinned
+// that SVM grows no second writer. These pins close the remaining
+// seam: the exact GPA constants, layout fields, and entry-state
+// literals each launch path consumes. The SVM launch reaches the
+// identical stamps because both launch entries funnel into the one
+// build_prepared_linux_guest body, which loads the cmdline and
+// kernel, stamps ramdisk_image, ramdisk_size, cmd_line_ptr,
+// cmdline_size, and init_size through populate_linux_boot_params_fields
+// inside write_linux_boot_params, and records the same fixed GPAs
+// in LinuxGuestLayout. SVM defines none of those GPA constants and
+// reads no EPT or ACPI layout fields. Entry state matches on the
+// fields the boot protocol names (ESI and EDI both carry the boot
+// params GPA, RAX zero, RFLAGS 0x2, RIP at code32_entry, RSP at
+// stack_top_gpa, flat segments); the IDTR limit and LDTR usability
+// literals differ by backend and are pinned as-is, since IF starts
+// clear on both and the guest installs its own tables. The mock
+// prepare-only entry exists on the VMX side only. No stamp was
+// shown differing between backends, so production code is unchanged.
+
+#[test]
+fn wave37_svm_launch_reaches_shared_builder_and_its_stamps() {
+    let svm = wave27_source("svm.rs");
+    let vmx = wave27_source("vmx.rs");
+    // SVM defines none of the fixed GPA constants the builder
+    // stamps into the layout; every GPA it uses arrives through
+    // the prepared layout.
+    for needle in [
+        "LINUX_BOOT_PARAMS_GPA",
+        "LINUX_CMDLINE_GPA",
+        "LINUX_STACK_TOP_GPA",
+        "build_prepared_linux_guest",
+        "LinuxPayload::mock()",
+        "validated_eptp",
+        "acpi_rsdp_gpa",
+        "acpi_fadt_gpa",
+    ] {
+        assert!(
+            !svm.contains(needle),
+            "svm.rs must not restamp or re-derive builder output: {needle}"
+        );
+    }
+    // Both backend launch entries reach the single builder body
+    // with the real payload; the prepare-only mock entry is the
+    // third and last caller.
+    assert_eq!(
+        vmx.matches("build_prepared_linux_guest(caps").count(),
+        3,
+        "builder callers must stay mock-prepare, backend-prepare, launch"
+    );
+    let backend_prepare = wave27_slice(
+        &vmx,
+        "pub fn prepare_real_linux_guest_for_backend()",
+        "fn build_prepared_linux_guest(",
+    );
+    assert!(
+        backend_prepare.contains("LinuxPayload::real()"),
+        "backend prepare must select the real payload"
+    );
+    assert!(
+        backend_prepare.contains("build_prepared_linux_guest(caps, payload)"),
+        "backend prepare must hand the real payload to the shared builder"
+    );
+    let launch = wave27_slice(&vmx, "pub fn launch_linux_guest_smoke()", "fn prepare_bsp_for_vmxon()");
+    assert!(
+        launch.contains("let Some(payload) = LinuxPayload::real()"),
+        "vmx launch must select the real payload"
+    );
+    assert!(
+        launch.contains("build_prepared_linux_guest(caps, payload)?;"),
+        "vmx launch must hand the real payload to the shared builder"
+    );
+    // The builder stamps the layout once, from the fixed GPA
+    // constants, and writes the boot-params page exactly once.
+    let builder = wave27_slice(&vmx, "fn build_prepared_linux_guest(", "fn reset_linux_progress()");
+    for needle in [
+        "boot_params_gpa: LINUX_BOOT_PARAMS_GPA,",
+        "cmdline_gpa: LINUX_CMDLINE_GPA,",
+        "let code32_entry = kernel_gpa;",
+        "stack_top_gpa: LINUX_STACK_TOP_GPA,",
+        "write_linux_boot_params(&memory, payload.bz_image, &header, &layout)?;",
+    ] {
+        assert!(builder.contains(needle), "builder must keep stamp: {needle}");
+    }
+    assert_eq!(
+        vmx.matches("write_linux_boot_params(&memory").count(),
+        1,
+        "exactly one boot-params write site may exist"
+    );
+    // The SVM constructor consumes the stamped layout fields for
+    // its payload-ready log; the guest-visible initrd and cmdline
+    // ranges behind those fields were loaded by the builder.
+    let guest_new = wave27_slice(&svm, "impl SvmLinuxGuest {", "fn layout(&self)");
+    for needle in [
+        "layout.boot_params_gpa",
+        "layout.cmdline_gpa",
+        "layout.cmdline_len",
+        "layout.kernel_gpa",
+        "layout.kernel_size",
+        "layout.initramfs_gpa",
+        "layout.initramfs_size",
+    ] {
+        assert!(
+            guest_new.contains(needle),
+            "svm constructor must log the shared layout field: {needle}"
+        );
+    }
+}
+
+#[test]
+fn wave37_entry_registers_and_rip_rsp_rflags_literals_match() {
+    let svm = wave27_source("svm.rs");
+    let vmx = wave27_source("vmx.rs");
+    // VMX launch stub: every general register zeroed except ESI
+    // and EDI, which both receive the boot params GPA (zero
+    // extended by the 32-bit movs).
+    for needle in ["xor eax, eax", "xor ebx, ebx", "mov esi, r12d", "mov edi, r12d"] {
+        assert!(vmx.contains(needle), "vmx launch stub must keep: {needle}");
+    }
+    assert!(
+        vmx.contains("vmlaunch_linux_entry(layout.boot_params_gpa)"),
+        "vmx launch must pass the layout boot params GPA to the stub"
+    );
+    // SVM launch: a zeroed frame with RSI and RDI both set to the
+    // same layout GPA, RAX zeroed in the VMCB, and the stub loads
+    // RSI from frame offset 32 and RDI from frame offset 40, so
+    // re-entry keeps the guest values the stub stored back.
+    let run = wave27_slice(&svm, "fn run_svm_linux_guest(", "fn handle_svm_linux_cpuid_exit(");
+    for needle in [
+        "SvmExitFrame::zeroed()",
+        "frame.rsi = layout.boot_params_gpa;",
+        "frame.rdi = layout.boot_params_gpa;",
+    ] {
+        assert!(run.contains(needle), "svm run must keep: {needle}");
+    }
+    for needle in ["mov rdi, [rsi + 40]", "mov rsi, [rsi + 32]"] {
+        assert!(svm.contains(needle), "svm vmrun stub must keep: {needle}");
+    }
+    // RIP, RSP, and RFLAGS come from the same layout fields on
+    // both backends; the SVM reserved-bit constant is the same
+    // 0x2 literal the VMCS path writes.
+    let vmcb = wave27_slice(&svm, "fn prepare_vmcb_linux_guest(", "fn run_svm_linux_guest(");
+    for needle in [
+        "vmcb.set_guest_rip(layout.code32_entry)?;",
+        "vmcb.set_guest_rsp(layout.stack_top_gpa)?;",
+        "vmcb.set_guest_rax(0)?;",
+        "vmcb.set_guest_rflags(GUEST_RFLAGS_RESERVED)?;",
+    ] {
+        assert!(vmcb.contains(needle), "svm vmcb setup must keep: {needle}");
+    }
+    assert!(
+        svm.contains("const GUEST_RFLAGS_RESERVED: u64 = 1 << 1;"),
+        "svm rflags stamp must stay the single reserved bit"
+    );
+    let vmcs = wave27_slice(
+        &vmx,
+        "fn configure_vmcs_linux_guest_state(",
+        "fn configure_vmcs_execution_controls(",
+    );
+    for needle in [
+        "VMCS_GUEST_RIP, layout.code32_entry",
+        "VMCS_GUEST_RSP, layout.stack_top_gpa",
+        "VMCS_GUEST_RFLAGS, 0x2",
+    ] {
+        assert!(vmcs.contains(needle), "vmcs linux setup must keep: {needle}");
+    }
+}
+
+#[test]
+fn wave37_flat_segment_literals_match_idtr_ldtr_pinned_as_is() {
+    let svm = wave27_source("svm.rs");
+    let vmx = wave27_source("vmx.rs");
+    // Flat protected segments agree field for field: selectors
+    // 0x08 code, 0x10 data, 0x18 TSS; attribs 0x0c9b and 0x0c93
+    // (VMCS stores them without the SVM-reserved top nibble);
+    // limit 0xffffffff and base 0.
+    let flat = wave27_slice(
+        &svm,
+        "pub fn set_guest_segments_protected_flat32(",
+        "pub fn set_guest_segments_real_mode(",
+    );
+    for needle in [
+        "selector: 0x08",
+        "attrib: 0x0c9b",
+        "selector: 0x10",
+        "attrib: 0x0c93",
+        "selector: 0x18",
+        "attrib: 0x008b",
+        "limit: 0xffff_ffff",
+        "limit: 0x67",
+    ] {
+        assert!(flat.contains(needle), "svm flat segments must keep: {needle}");
+    }
+    let vmcs = wave27_slice(
+        &vmx,
+        "fn configure_vmcs_linux_guest_state(",
+        "fn configure_vmcs_execution_controls(",
+    );
+    for needle in [
+        "const GUEST_CS_SEL: u64 = 0x08;",
+        "const GUEST_DS_SEL: u64 = 0x10;",
+        "const GUEST_TR_SEL: u64 = 0x18;",
+        "const FLAT_LIMIT: u64 = 0xffff_ffff;",
+        "const FLAT_CODE_AR: u64 = 0x00c0_9b;",
+        "const FLAT_DATA_AR: u64 = 0x00c0_93;",
+        "const TR_AR: u64 = 0x008b;",
+    ] {
+        assert!(vmcs.contains(needle), "vmcs flat segments must keep: {needle}");
+    }
+    // Pinned as-is, backend entry state outside the boot params
+    // page: the SVM IDTR limit is 0x03ff where the VMCS limit is
+    // 0, and the SVM LDTR is the null segment (limit 0, attrib 0)
+    // where the VMCS LDTR access rights carry the unusable bit.
+    // Both entries start with IF clear (RFLAGS 0x2) and selector
+    // zero for LDTR, so neither literal reaches the guest before
+    // it installs its own descriptors.
+    assert!(
+        flat.contains("limit: 0x03ff"),
+        "svm idtr limit must stay pinned as-is"
+    );
+    assert!(
+        vmcs.contains("VMCS_GUEST_IDTR_LIMIT, 0,"),
+        "vmcs idtr limit must stay pinned as-is"
+    );
+    assert!(
+        vmcs.contains("const UNUSABLE_AR: u64 = 1 << 16;"),
+        "vmcs ldtr unusable stamp must stay pinned as-is"
+    );
+}
+
+#[test]
+fn wave37_mock_prepare_only_entry_divergence_pinned_as_is() {
+    let svm = wave27_source("svm.rs");
+    let vmx = wave27_source("vmx.rs");
+    // The VMX side keeps a prepare-only entry that builds the
+    // mock payload (no initramfs, ramdisk fields stamped zero);
+    // the SVM side has no mock entry and always prepares the
+    // real payload for launch. This is an entry-point shape
+    // divergence, not a stamp divergence: whichever entry runs,
+    // the stamps come from the one builder body.
+    let prepare = wave27_slice(&vmx, "pub fn prepare_linux_guest()", "pub fn prepare_real_linux_guest_for_backend()");
+    assert!(
+        prepare.contains("build_prepared_linux_guest(caps, LinuxPayload::mock())"),
+        "vmx prepare-only entry must keep selecting the mock payload"
+    );
+    assert!(
+        !svm.contains("LinuxPayload::mock()"),
+        "svm must not grow a mock prepare entry"
+    );
+    assert!(
+        svm.contains("prepare_real_linux_guest_for_backend()"),
+        "svm launch must prepare through the backend entry"
+    );
+}
+

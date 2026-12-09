@@ -2109,4 +2109,27 @@ hypervisor-linux-smoke,linux-guest-embedded-payload feature
 combos. Ceiling TESTED (host pins only); no guest boot was
 attempted and guest consumption stays unobserved (B10).
 
+Wave-37 SVM parity note: the SVM launch path stamps nothing of
+its own. SvmLinuxGuest::new calls the shared backend preparation,
+which hands the real payload to the one builder body; that body
+loads the kernel and cmdline, stamps ramdisk_image, ramdisk_size,
+cmd_line_ptr, cmdline_size, and init_size through the shared
+population helper inside the single boot-params write, and records
+the fixed GPAs (boot params 0x0009_0000, cmdline 0x0009_8000,
+stack top 0x0008_0000) in the layout both backends consume. SVM
+defines none of those GPA constants and reads no EPTP or ACPI
+layout field. Entry state matches on the boot-protocol fields:
+ESI and EDI both carry the boot params GPA (VMX stub movs, SVM
+zeroed frame RSI and RDI), RAX zero, RFLAGS 0x2, RIP at
+code32_entry, RSP at stack_top_gpa, and identical flat segment
+selectors, attribs, and limits. Pinned as-is: the SVM IDTR limit
+0x03ff against the VMCS limit 0, the SVM null LDTR against the
+VMCS unusable LDTR rights, and the VMX-only mock prepare entry.
+No stamp differs between backends, so production code is
+unchanged (pins only, wave37 tests). Gates (host, from /tmp with
+the shared target dir): filtered wave37 4 passed, the
+linux_boot_payload_tests module 150 passed; cargo check finished
+for both hypervisor-linux-smoke feature combos. Ceiling TESTED
+(host pins only); no guest boot was attempted (QEMU absent, B10).
+
 
