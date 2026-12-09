@@ -249,6 +249,21 @@ WRITE_ERROR_NOTICES = (
 )
 
 
+# Lane 6 (wave47) pre-write-door baseline pin: there is no `write`
+# shell verb today -- no parse_write/usage_write/run_write and no
+# HELP_WRITE in shell_filecmds.rs, and no b"write" dispatch or help
+# entry in execute_command (init/src/main.rs). The denied-error line
+# below is the composition write_error's generic branch would emit
+# for cmd b"write" + path /secret + the Denied reason suffix
+# (": Permission denied", pinned in ShellWriteErrorNoticeTests):
+# "<cmd>: <path>: <reason>" with the cmd token swapped from cat to
+# write. No source caller composes it today; it is pinned so the
+# write door's landing flips this baseline deliberately. Like the
+# notices above, it has no BOOT_STEP_PATTERNS entry.
+# Synthetic fixtures only.
+WRITE_DENIED_NOTICE = "write: /secret: Permission denied\n"
+
+
 def verdict_of(log, sidecar_text):
     parsed = slm.parse_serial_log(log)
     sidecar = slm.parse_sidecar(sidecar_text) if sidecar_text is not None else None
@@ -2024,6 +2039,126 @@ class ShellWriteErrorNoticeTests(unittest.TestCase):
         )
         self.assertEqual(sidecar["exit_status"], 1)
         self.assertEqual(verdict, "RED")
+
+
+class PreWriteDoorBaselineTests(unittest.TestCase):
+    def test_write_verb_and_help_census_absent_from_shell_filecmds(self):
+        # Enumerated by grep of init/src/shell_filecmds.rs (read-only
+        # here) at the wave47 baseline: the HELP_ census is exactly
+        # HELP_LS + HELP_CAT, and no write-verb token, parser, usage,
+        # or runner exists. write_conditional/write_error/write_ls_entry
+        # are writer helper names, not a `write` shell verb, so the
+        # absence pins target the verb spellings specifically. Every
+        # absence here flips when the write door lands.
+        root = Path(__file__).resolve().parent.parent
+        cmds_text = (root / "init/src/shell_filecmds.rs").read_text(
+            encoding="utf-8"
+        )
+        for literal in (
+            'pub const HELP_LS: &[u8] = b"  ls [path]     List directory entries (VFS conditional)\\r\\n";',
+            'pub const HELP_CAT: &[u8] = b"  cat <path>    Show file contents (VFS conditional)\\r\\n";',
+        ):
+            self.assertIn(literal, cmds_text, f"{literal!r} not in shell_filecmds")
+        self.assertEqual(cmds_text.count("HELP_"), 2)
+        for absent in (
+            "HELP_WRITE",
+            'b"write"',
+            'b"write "',
+            "parse_write",
+            "usage_write",
+            "run_write",
+        ):
+            self.assertNotIn(
+                absent,
+                cmds_text,
+                f"pre-write-door baseline: {absent!r} in shell_filecmds",
+            )
+
+    def test_write_verb_absent_from_execute_command_help_text(self):
+        # execute_command slice in init/src/main.rs (read-only here):
+        # the help branch prints HELP_LS/HELP_CAT and no other
+        # file-command help entry, and no b"write" verb dispatch
+        # exists anywhere in the function. Absences flip when the
+        # write door lands.
+        root = Path(__file__).resolve().parent.parent
+        main_text = (root / "init/src/main.rs").read_text(encoding="utf-8")
+        exec_at = main_text.index("fn execute_command(")
+        exec_end = main_text.index("fn shell_main()", exec_at)
+        exec_slice = main_text[exec_at:exec_end]
+        self.assertEqual(exec_slice.count("HELP_LS"), 2)
+        self.assertEqual(exec_slice.count("HELP_CAT"), 2)
+        self.assertEqual(exec_slice.count("HELP_"), 4)
+        for absent in ("HELP_WRITE", 'b"write"', 'b"write "'):
+            self.assertNotIn(
+                absent,
+                exec_slice,
+                f"pre-write-door baseline: {absent!r} in execute_command",
+            )
+        self.assertNotIn("HELP_WRITE", main_text)
+        # Help branch slice: from the b"help" match through the
+        # HELP_CAT emit; the write verb must not appear even as
+        # help text.
+        help_at = exec_slice.index('&raw const *b"help" as *const u8, 4')
+        help_end = exec_slice.index("shell_filecmds::HELP_CAT.len(),")
+        help_slice = exec_slice[help_at:help_end]
+        self.assertIn("HELP_LS", help_slice)
+        self.assertIn("HELP_CAT", help_slice)
+        for absent in ("HELP_WRITE", 'b"write"', 'b"write "'):
+            self.assertNotIn(
+                absent,
+                help_slice,
+                f"pre-write-door baseline: {absent!r} in help text",
+            )
+
+    def test_denied_write_line_matches_zero_boot_patterns(self):
+        # Fixture shape: write_error generic-branch composition for
+        # the Denied suffix (pinned in ShellWriteErrorNoticeTests)
+        # with the cmd token swapped from cat to write. No source
+        # caller composes this line today (there is no write verb);
+        # it is the denied-write shape the door will compose.
+        root = Path(__file__).resolve().parent.parent
+        cmds_text = (root / "init/src/shell_filecmds.rs").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            'FileCmdError::Denied => b": Permission denied\\r\\n".as_slice(),',
+            cmds_text,
+            "Denied suffix not in shell_filecmds",
+        )
+        self.assertIn(
+            "write: /secret: Permission denied\n", WRITE_DENIED_NOTICE
+        )
+        # Parser body census: no pattern matches the composed line,
+        # anchored or unanchored (probed wave47: zero of 22).
+        for line in WRITE_DENIED_NOTICE.splitlines():
+            for name, pat in slm.BOOT_STEP_PATTERNS.items():
+                self.assertFalse(
+                    pat.match(line),
+                    f"{name} must not match denied-write line: {line!r}",
+                )
+                self.assertFalse(
+                    pat.match("note: " + line),
+                    f"{name} must not match unanchored line: {line!r}",
+                )
+            for name, pat in slm.MARKER_PATTERNS.items():
+                self.assertFalse(
+                    pat.match(line),
+                    f"{name} must not match denied-write line: {line!r}",
+                )
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG + WRITE_DENIED_NOTICE, GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(parsed["boot_status"], "absent")
+        self.assertEqual(verdict, "GREEN")
+        # Beside the full advisory census the line adds nothing.
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG + BOOT_LOG + WRITE_DENIED_NOTICE, GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["boot_markers_found"], 22)
+        self.assertEqual(parsed["boot_status"], "complete")
+        self.assertEqual(verdict, "GREEN")
 
 
 class MalformedMarkerTests(unittest.TestCase):
