@@ -22,7 +22,7 @@ GREEN_LOG = """\
 """
 GREEN_SIDECAR = "iter1_exit_status=124\niter1_timeout_status=timed_out\n"
 
-# Advisory boot-step lines (waves 10-13 literals; see
+# Advisory boot-step lines (waves 10-14 literals; see
 # serial_log_markers.BOOT_STEP_PATTERNS). Synthetic fixtures only.
 BOOT_LOG = """\
 [KERN] VeridianOS boot
@@ -38,6 +38,7 @@ BOOT_LOG = """\
 Run /init as init process
 VeridianOS Linux guest init reached
 [SVM DEBUG] build_prepared_linux_guest entry
+[HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 kernel=0x1000000+12345 initramfs=None+0 acpi_rsdp=0xe0000
 """
 
 
@@ -151,7 +152,7 @@ class WxAuditTests(unittest.TestCase):
 class BootStepMarkerTests(unittest.TestCase):
     def test_all_boot_step_markers_detected(self):
         verdict, parsed, _ = verdict_of(GREEN_LOG + BOOT_LOG, GREEN_SIDECAR)
-        self.assertEqual(parsed["boot_markers_found"], 13)
+        self.assertEqual(parsed["boot_markers_found"], 14)
         self.assertTrue(all(parsed["boot_markers"].values()))
         self.assertEqual(parsed["boot_status"], "complete")
         self.assertEqual(verdict, "GREEN")
@@ -254,13 +255,78 @@ class BootStepMarkerTests(unittest.TestCase):
                 "VeridianOS Linux guest init reached",
             ],
             "kernel/src/arch/x86_64/vmx.rs": [
-                "[SVM DEBUG] build_prepared_linux_guest entry"
+                "[SVM DEBUG] build_prepared_linux_guest entry",
+                "[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} "
+                "kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x}",
             ],
         }
         for rel, literals in expectations.items():
             text = (root / rel).read_text(encoding="utf-8")
             for literal in literals:
                 self.assertIn(literal, text, f"{literal!r} not in {rel}")
+
+    def test_wave14_hyp_layout_requires_acpi_rsdp_suffix(self):
+        # Wave-14 (e197965ca..2b097304f) changed only the suffix of the
+        # pre-existing [HYP-LINUX] layout serial_println! in vmx.rs.
+        # The pre-wave-14 line (no acpi_rsdp field) must not count.
+        old_line = (
+            "[HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 "
+            "kernel=0x1000000+12345 initramfs=None+0\n"
+        )
+        _, parsed, _ = verdict_of(GREEN_LOG + old_line, GREEN_SIDECAR)
+        self.assertFalse(parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"])
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        # Some(...) initramfs arm ({:?} of Option<u64>) also matches.
+        new_line = (
+            "[HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 "
+            "kernel=0x1000000+12345 initramfs=Some(4194304)+999 "
+            "acpi_rsdp=0xe0000\n"
+        )
+        _, parsed, _ = verdict_of(GREEN_LOG + new_line, GREEN_SIDECAR)
+        self.assertTrue(parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"])
+        # Unanchored mention is not evidence.
+        _, parsed, _ = verdict_of(
+            GREEN_LOG + "note: " + new_line, GREEN_SIDECAR
+        )
+        self.assertFalse(parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"])
+
+    def test_wave14_nonserial_new_literals_deliberately_excluded(self):
+        # Vocabulary completeness for the wave-14 non-test kernel/init
+        # diff: the [HYP-LINUX] layout format string above is the only
+        # new serial format literal. Deliberately excluded, with reason:
+        #   linux_boot.rs "acpi RSDP placement exceeds guest RAM" and
+        #     "acpi RSDP placement collides with guest payload": typed
+        #     InvalidLinuxPayload error payloads, not bracket serial
+        #     lines.
+        #   vmx.rs "acpi rsdp": LinuxPayloadRange label flowing into
+        #     VmxError::InvalidLinuxPayload, never printed.
+        #   loader.rs VIRTIO_BLK_ARGV b"virtio-blk\0": argv payload
+        #     bytes copied at CONFIGURE time, never printed (the loader
+        #     print! lines are unchanged in wave-14).
+        #   linux_boot.rs b"RSD PTR " / b"VERIDN": binary ACPI RSDP
+        #     fields, not serial output.
+        root = Path(__file__).resolve().parent.parent
+        expectations = {
+            "kernel/src/arch/x86_64/linux_boot.rs": [
+                "acpi RSDP placement exceeds guest RAM",
+                "acpi RSDP placement collides with guest payload",
+                'b"RSD PTR "',
+                'b"VERIDN"',
+            ],
+            "kernel/src/arch/x86_64/vmx.rs": ['LinuxPayloadRange::new("acpi rsdp"'],
+            "init/src/loader.rs": ['b"virtio-blk\\0"'],
+        }
+        for rel, literals in expectations.items():
+            text = (root / rel).read_text(encoding="utf-8")
+            for literal in literals:
+                self.assertIn(literal, text, f"{literal!r} not in {rel}")
+        log = GREEN_LOG + (
+            "acpi RSDP placement exceeds guest RAM\n"
+            "acpi RSDP placement collides with guest payload\n"
+            "acpi rsdp\n"
+        )
+        _, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["boot_markers_found"], 0)
 
 
 class CliTests(unittest.TestCase):
@@ -292,7 +358,7 @@ class CliTests(unittest.TestCase):
         proc = self.run_cli(GREEN_LOG + BOOT_LOG, GREEN_SIDECAR)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("markers_found=3/3", proc.stdout)
-        self.assertIn("boot_markers_found=13/13", proc.stdout)
+        self.assertIn("boot_markers_found=14/14", proc.stdout)
         self.assertIn("boot_status=complete", proc.stdout)
         self.assertIn("boot_kern_boot=found", proc.stdout)
         self.assertIn("boot_linux_init_guest_marker=found", proc.stdout)
