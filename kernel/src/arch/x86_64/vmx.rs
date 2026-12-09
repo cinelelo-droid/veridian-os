@@ -15,9 +15,9 @@
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr};
 use crate::mm::pmm::PMM;
 use super::linux_boot::{
-    BzImageHeader, LinuxBootError, LinuxPayload, LinuxPayloadSource, validate_linux_payload,
-    BZ_BOOT_FLAG_OFF, BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF, BZ_LOADFLAGS_OFF,
-    BZ_SETUP_SECTS_OFF,
+    BzImageHeader, LinuxBootError, LinuxPayload, LinuxPayloadSource, linux_line_is_init_reached,
+    validate_linux_payload, BZ_BOOT_FLAG_OFF, BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF,
+    BZ_LOADFLAGS_OFF, BZ_SETUP_SECTS_OFF,
 };
 use core::arch::asm;
 use core::cmp::min;
@@ -255,7 +255,6 @@ const LINUX_FAIL_EXIT_LIMIT: u64 = 0x104;
 const LINUX_MAX_EXITS: u64 = 100_000;
 const LINUX_GUEST_DEBUG: bool = cfg!(feature = "linux-guest-debug");
 const LINUX_FIRST_UNSUPPORTED_NONE: u64 = 0;
-const LINUX_INIT_MARKER: &[u8] = b"Run /init as init process";
 const LINUX_VERSION_MARKER: &[u8] = b"Linux version";
 const LINUX_PANIC_MARKER: &[u8] = b"Kernel panic";
 const LINUX_OOPS_MARKER: &[u8] = b"Oops";
@@ -710,7 +709,7 @@ impl VirtualUart16550 {
             byte_emitted: false,
             line_flushed: true,
             linux_version_seen: self.line_contains(LINUX_VERSION_MARKER),
-            init_reached: self.line_contains(LINUX_INIT_MARKER),
+            init_reached: linux_line_is_init_reached(&self.line_buffer[..self.line_len]),
             panic_seen: self.line_contains(LINUX_PANIC_MARKER)
                 || self.line_contains(LINUX_OOPS_MARKER),
         };

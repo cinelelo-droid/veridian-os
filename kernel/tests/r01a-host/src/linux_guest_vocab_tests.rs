@@ -14,6 +14,9 @@
 //!    backends' result-mapping match (`linux_result` in `vmx.rs`,
 //!    `SvmLinuxRunState::result` in `svm.rs`).
 //! 3. The shared outcome enum carries every documented variant.
+//! 4. (Lane 4 Wave-4, B9) The `InitReached` marker vocabulary is defined
+//!    once in `linux_boot.rs`, used by both backends via the shared
+//!    predicate, and required by the phase payload doc.
 //!
 //! Guest behavior is unchanged by construction: only names/comments plus
 //! these gates.
@@ -27,6 +30,14 @@ const VMX: &str = concat!(
 const SVM: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../src/arch/x86_64/svm.rs"
+);
+const LINUX_BOOT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../src/arch/x86_64/linux_boot.rs"
+);
+const PHASE_DOC: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../../docs/phase-11_5-linux-guest-payload.md"
 );
 
 /// Documented vocabulary: (reason-code name, numeric value, outcome variant).
@@ -170,5 +181,56 @@ fn shared_result_enum_carries_every_documented_variant() {
     assert!(
         !source(SVM).contains("enum LinuxGuestResult"),
         "outcome enum stays defined once (vmx.rs) and is reused by svm.rs"
+    );
+}
+
+// Lane 4 (Wave-4, blocker B9): InitReached has one marker definition in
+// linux_boot.rs; neither backend redefines it, both classify through the
+// shared predicate, and the phase doc requires the guest marker from the
+// same vocabulary.
+
+#[test]
+fn init_marker_defined_once_in_linux_boot() {
+    let boot = source(LINUX_BOOT);
+    for needle in [
+        "pub const LINUX_INIT_KERNEL_MARKER: &[u8] = b\"Run /init as init process\";",
+        "pub const LINUX_INIT_GUEST_MARKER: &[u8] = b\"VeridianOS Linux guest init reached\";",
+        "pub const LINUX_INIT_MARKERS",
+        "pub fn linux_line_is_init_reached(",
+    ] {
+        assert!(boot.contains(needle), "linux_boot.rs defines: {needle}");
+    }
+}
+
+#[test]
+fn backends_use_shared_init_marker_predicate() {
+    for path in [VMX, SVM] {
+        let text = source(path);
+        assert!(
+            text.contains("linux_line_is_init_reached("),
+            "backend classifies init lines via the shared predicate: {path}"
+        );
+        assert!(
+            !text.contains("const LINUX_INIT_MARKER"),
+            "backend must not redefine the init marker: {path}"
+        );
+        assert!(
+            !text.contains("b\"Run /init as init process\"")
+                && !text.contains("b\"VeridianOS Linux guest init reached\""),
+            "marker bytes live only in linux_boot.rs, not in {path}"
+        );
+    }
+}
+
+#[test]
+fn phase_doc_requires_the_guest_marker() {
+    let doc = source(PHASE_DOC);
+    assert!(
+        doc.contains("VeridianOS Linux guest init reached"),
+        "phase doc still requires the guest /init echo"
+    );
+    assert!(
+        doc.contains("linux_boot"),
+        "phase doc names linux_boot.rs as the marker source of truth"
     );
 }

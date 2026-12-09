@@ -4,6 +4,9 @@
 //! path (`vmx.rs`) — reused verbatim by the SVM guest path (`svm.rs`) via
 //! `prepare_real_linux_guest_for_backend`, with errors wrapped transparently
 //! as `SvmError::LinuxPrep` — and the r01a-host harness (included by `#[path]`).
+//! Also owns the single `InitReached` serial-marker vocabulary (see
+//! `LINUX_INIT_MARKERS`): both backends classify a flushed UART line through
+//! `linux_line_is_init_reached` instead of defining their own marker bytes.
 //! No hardware access: safe to unit-test on the host.
 
 /// Validation failures. Mirrors the `VmxError::{InvalidBzImage,
@@ -45,6 +48,29 @@ pub const MOCK_BZIMAGE: [u8; 4096] = {
     image[MOCK_BZIMAGE_PROTECTED_OFFSET] = 0xf4;
     image
 };
+
+/// Kernel-emitted marker: the Linux kernel prints this line immediately
+/// before exec'ing `/init` as PID 1.
+pub const LINUX_INIT_KERNEL_MARKER: &[u8] = b"Run /init as init process";
+
+/// Guest-emitted marker: the payload contract
+/// (`docs/phase-11_5-linux-guest-payload.md`) requires the initramfs
+/// `/init` to echo this exact string to the serial console.
+pub const LINUX_INIT_GUEST_MARKER: &[u8] = b"VeridianOS Linux guest init reached";
+
+/// The complete `InitReached` serial-marker vocabulary — the single
+/// definition both backends (VMX, SVM) and docs agree on (blocker B9).
+/// Either marker on a flushed UART line sets `LinuxGuestResult::InitReached`.
+pub const LINUX_INIT_MARKERS: &[&[u8]] = &[LINUX_INIT_KERNEL_MARKER, LINUX_INIT_GUEST_MARKER];
+
+/// True when a flushed UART line contains any `InitReached` marker.
+/// Line-based like the backend detectors: a marker split across flushes
+/// or longer than the UART line buffer is still missed (blocker B6).
+pub fn linux_line_is_init_reached(line: &[u8]) -> bool {
+    LINUX_INIT_MARKERS
+        .iter()
+        .any(|marker| slice_contains(line, marker))
+}
 
 fn read_u16(bytes: &[u8], offset: usize) -> u16 {
     u16::from_le_bytes([bytes[offset], bytes[offset + 1]])

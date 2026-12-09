@@ -10,7 +10,8 @@
 use super::linux_boot::{
     BzImageHeader, LinuxBootError, LinuxPayload, MOCK_BZIMAGE, BZ_BOOT_FLAG_OFF,
     BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF, BZ_SETUP_SECTS_OFF, BZ_VERSION_OFF,
-    INITRAMFS_NEWC_MAGIC, INITRAMFS_TRAILER,
+    INITRAMFS_NEWC_MAGIC, INITRAMFS_TRAILER, LINUX_INIT_GUEST_MARKER, LINUX_INIT_KERNEL_MARKER,
+    LINUX_INIT_MARKERS, linux_line_is_init_reached,
 };
 
 fn good_image() -> [u8; 4096] {
@@ -288,5 +289,82 @@ fn mock_payload_bypasses_initramfs_by_design() {
         payload.bz_image[super::linux_boot::MOCK_BZIMAGE_PROTECTED_OFFSET],
         0xf4,
         "mock protected-mode payload is a single HLT (0xf4) plus zeroes"
+    );
+}
+
+// Lane 4 (Wave-4, blocker B9): the InitReached marker vocabulary has one
+// definition in linux_boot.rs. Either the kernel-emitted line or the
+// phase-doc guest echo sets InitReached on both backends.
+
+#[test]
+fn init_marker_vocabulary_is_pinned() {
+    assert_eq!(LINUX_INIT_KERNEL_MARKER, b"Run /init as init process");
+    assert_eq!(
+        LINUX_INIT_GUEST_MARKER,
+        b"VeridianOS Linux guest init reached"
+    );
+    assert_eq!(
+        LINUX_INIT_MARKERS,
+        &[LINUX_INIT_KERNEL_MARKER, LINUX_INIT_GUEST_MARKER],
+        "exactly the kernel line and the guest echo, in one vocabulary"
+    );
+    // Both markers fit the 160-byte backend UART line buffers, so a marker
+    // emitted as its own line is never truncated by the buffer itself.
+    for marker in LINUX_INIT_MARKERS {
+        assert!(marker.len() <= 160, "marker fits the UART line buffer");
+    }
+}
+
+#[test]
+fn kernel_init_line_counts_as_init_reached() {
+    assert!(linux_line_is_init_reached(b"Run /init as init process"));
+    assert!(linux_line_is_init_reached(
+        b"[    2.345678] Run /init as init process"
+    ));
+}
+
+#[test]
+fn guest_init_echo_counts_as_init_reached() {
+    assert!(linux_line_is_init_reached(
+        b"VeridianOS Linux guest init reached"
+    ));
+    assert!(linux_line_is_init_reached(
+        b"prefix VeridianOS Linux guest init reached suffix"
+    ));
+}
+
+#[test]
+fn init_marker_near_misses_do_not_count() {
+    for line in [
+        &b""[..],
+        b"Linux version 6.6.14",
+        b"Run /init as init proces",
+        b"VeridianOS Linux guest init reache",
+        b"veridianOS Linux guest init reached",
+        b"Run /sbin/init as init process",
+    ] {
+        assert!(
+            !linux_line_is_init_reached(line),
+            "near-miss line must not count: {:?}",
+            String::from_utf8_lossy(line)
+        );
+    }
+}
+
+#[test]
+fn repo_payload_init_emits_the_guest_marker() {
+    // The committed payload's /init must be able to produce the guest
+    // marker the detectors now accept; otherwise code and payload drift.
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/initramfs.cpio"
+    );
+    let initramfs = std::fs::read(path)
+        .unwrap_or_else(|e| panic!("cannot read repo initramfs {path}: {e}"));
+    assert!(
+        initramfs
+            .windows(LINUX_INIT_GUEST_MARKER.len())
+            .any(|w| w == LINUX_INIT_GUEST_MARKER),
+        "repo payload /init contains the guest init marker"
     );
 }

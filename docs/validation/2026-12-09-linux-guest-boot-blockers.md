@@ -257,6 +257,30 @@ initramfs GPA `0x0400_0000`; the initramfs ends at `0x040c7a00`, inside the
   doc: Linux boot `Unknown`, Linux init `Unknown`
   (`docs/ring0/HYPERVISOR_STATE.md:50-51`).
 
+**Disposition (Wave-4 follow-up, branch `orch2/lane4-linuxboot2`):
+fixed at source level; runtime proof still pending (B10).** The
+`InitReached` vocabulary now lives in exactly one place,
+`kernel/src/arch/x86_64/linux_boot.rs` (`LINUX_INIT_KERNEL_MARKER` =
+`Run /init as init process`, `LINUX_INIT_GUEST_MARKER` =
+`VeridianOS Linux guest init reached`, combined as
+`LINUX_INIT_MARKERS` and matched by `linux_line_is_init_reached`).
+Both deleted per-backend `LINUX_INIT_MARKER` constants are gone:
+VMX (`vmx.rs` `flush_line`) and SVM (`svm.rs` `flush_line`) now
+classify through the shared predicate, so either line sets
+`LinuxGuestResult::InitReached` on both backends, and a guest doing
+exactly what `docs/phase-11_5-linux-guest-payload.md` requires (the
+`/init` echo, which the committed payload `kernel/payloads/linux/`
+also emits) is detected. The phase doc now names `linux_boot.rs` as
+the source of truth and keeps the `/init` echo required. Host pins:
+`linux_boot_payload_tests.rs` (exact marker bytes, kernel/guest
+accept paths, near-miss rejections, repo-payload marker presence)
+and `linux_guest_vocab_tests.rs` (single definition, both backends
+via the predicate, phase-doc requirement). Detection stays
+line-based over the 160-byte UART buffer, so a marker split across
+flushes can still be missed (B6) — unchanged. No boot is claimed:
+with no QEMU binary (B10) there is still no observed serial run
+showing `InitReached` on either backend.
+
 ### B10 — Environment blocker (this lane)
 
 - No `qemu-system-x86_64` binary on this host (observed this lane),
@@ -309,6 +333,25 @@ Linux-filtered); this lane adds 96 (83 production guest-control
 in-file + 7 vocabulary + 6 payload boundary) with no production
 code change.
 
+**Wave-4 follow-up (B9, branch `orch2/lane4-linuxboot2`):** production
+marker change (see B9 disposition) plus 8 host tests (5 payload +
+3 vocabulary). Gates, run from `/tmp` with
+`CARGO_BUILD_JOBS=3 CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  → 33 passed (25 baseline + 8 new)
+RUST_MIN_STACK=67108864 cargo test … -- --test-threads=1
+  → 1215 passed, 19 ignored (integrated baseline 1207 + 8 new);
+    19 doctests passed
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke
+  → Finished (no init-marker warnings)
+```
+
+No Linux boot was attempted (B10: no QEMU binary); B9 is fixed at
+source level only.
+
 ## Suggested unblock order
 
 1. **VMX parity with SVM:** resume on HLT with timer injection
@@ -326,9 +369,12 @@ code change.
 4. **Machine description:** minimal ACPI RSDP (or DT) in the zero
    page, and an MMIO window for LAPIC/HPET in EPT/NPT, or a
    documented kernel config that needs neither.
-5. **Marker alignment:** teach the UART detectors the phase-doc
-   init string (or fix the doc to the kernel string) so
-   `InitReached` means one thing on both backends.
+5. **Marker alignment (done at source level, Wave-4):** the UART
+   detectors now accept both the kernel line and the phase-doc init
+   string through the single `linux_boot.rs` vocabulary
+   (`LINUX_INIT_MARKERS`), host-pinned; `InitReached` means one thing
+   on both backends (see B9 disposition). Runtime proof awaits the
+   campaign in item 7.
 6. **Lifecycle:** a driver-domain owner that starts/stops the
    guest (wire `StartComponent` → `launch_linux_guest_smoke`),
    handles guest poweroff/reboot, and forwards console input.
