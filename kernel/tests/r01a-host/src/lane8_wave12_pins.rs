@@ -185,7 +185,7 @@ fn lane8_wave12_argv_init_runtime_r12_exposure_pin() {
         "init runtime wrapper must use syscall7 with an explicit arg pair (wave-13 fix)"
     );
     assert!(
-        wrapper.contains(", 0, 0)"),
+        normalized(&wrapper.to_string()).contains(", 0, 0,)"),
         "init runtime wrapper passes the exact legacy 0/0 arg pair (wave-13 fix)"
     );
     // The exposed call sites are the init payload's: main and
