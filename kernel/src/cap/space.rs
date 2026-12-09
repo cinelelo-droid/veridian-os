@@ -384,6 +384,15 @@ impl CapabilitySpace {
         (cptr >> bit_offset) != 0
     }
 
+    // Lane 7 sec13 (wave 15): this walk is quiet — no serial output on
+    // any failure path, so it stays safe under the prospective EDIT
+    // hold in `try_fastpath_lookup` (sec12 audit, condition 2). The
+    // six debug prints formerly here were removed outright, matching
+    // the sec11 validator-print removal: no gated-print mechanism
+    // exists in this tree (the only `cfg!(debug_assertions)` prints
+    // are commented out in the scheduler), and even a debug-gated
+    // print could run under EDIT in a debug build. Return values and
+    // callers are unchanged; only logging was removed.
     pub(crate) fn lookup_slot_cap(&self, root_cnode_id: u64, cptr: u64) -> Option<Capability> {
         let mut cnode_id = root_cnode_id;
         let mut bit_offset = 0u8;
@@ -392,10 +401,6 @@ impl CapabilitySpace {
             let cnode = match self.cnode(cnode_id) {
                 Some(c) => c,
                 None => {
-                    crate::serial_println!(
-                        "[DEBUG] lookup_slot_cap: cnode_id={} does not exist",
-                        cnode_id
-                    );
                     return None;
                 }
             };
@@ -403,20 +408,10 @@ impl CapabilitySpace {
             let guard = match Self::cptr_extract(cptr, bit_offset, cnode.guard_bits()) {
                 Some(g) => g,
                 None => {
-                    crate::serial_println!(
-                        "[DEBUG] lookup_slot_cap: cptr_extract for guard failed. bit_offset={}, cnode.guard_bits()={}",
-                        bit_offset,
-                        cnode.guard_bits()
-                    );
                     return None;
                 }
             };
             if guard != cnode.guard() {
-                crate::serial_println!(
-                    "[DEBUG] lookup_slot_cap: guard mismatch. Expected {}, got {}",
-                    cnode.guard(),
-                    guard
-                );
                 return None;
             }
             bit_offset = bit_offset.checked_add(cnode.guard_bits())?;
@@ -424,17 +419,12 @@ impl CapabilitySpace {
             let slot_val = match Self::cptr_extract(cptr, bit_offset, cnode.radix_bits()) {
                 Some(v) => v,
                 None => {
-                    crate::serial_println!("[DEBUG] lookup_slot_cap: cptr_extract for slot failed");
                     return None;
                 }
             };
             let slot = match usize::try_from(slot_val) {
                 Ok(s) => s,
                 Err(_) => {
-                    crate::serial_println!(
-                        "[DEBUG] lookup_slot_cap: slot value {} is not valid usize",
-                        slot_val
-                    );
                     return None;
                 }
             };
@@ -452,7 +442,6 @@ impl CapabilitySpace {
 
             cnode_id = cap.object_ref;
         }
-        crate::serial_println!("[DEBUG] lookup_slot_cap: MAX_CSPACE_WALK_DEPTH exceeded");
         None
     }
 

@@ -1232,9 +1232,11 @@ fn sec12_arch_fastpath_no_edit_and_copy_threads_held_pin() {
 /// would nest it over the reap/delete funnel path; taking it
 /// before `:324` would make the queue temporary a blocking
 /// EDIT -> CORE_QUEUES edge. Also pins the two serial-under-EDIT
-/// blockers that keep sec12 audit-only (live reply-chain print
-/// in this file; `lookup_slot_cap` prints are in `cap/space.rs`)
-/// and re-asserts the copy core itself is still lock-free.
+/// blockers sec12 recorded (live reply-chain print in this file;
+/// `lookup_slot_cap` prints in `cap/space.rs`): both were quieted
+/// in sec13 (wave 15, plain removal; see the sec13 pin below), so
+/// the reply-chain print must now stay absent. Re-asserts the
+/// copy core itself is still lock-free.
 #[test]
 fn sec12_fastpath_entry_maintenance_precedes_threads_lock_pin() {
     let arch = source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
@@ -1260,8 +1262,8 @@ fn sec12_fastpath_entry_maintenance_precedes_threads_lock_pin() {
         "exactly one blocking .lock() may exist in try_fastpath_lookup (all other takes are try_lock)"
     );
     assert!(
-        n.contains("reply chain: old client changed before enqueue"),
-        "live reply-chain serial must still exist (sec12: serial-under-EDIT blocker for option (a))"
+        !n.contains("reply chain: old client changed before enqueue"),
+        "reply-chain serial must stay removed (sec13: quieted for prospective EDIT; was sec12 blocker)"
     );
     // Copy core leg: still lock-free (caller-held EDIT posture;
     // internalizing EDIT would invert at the fastpath site).
@@ -1277,5 +1279,123 @@ fn sec12_fastpath_entry_maintenance_precedes_threads_lock_pin() {
     assert!(
         !core.contains(".lock()") && !core.contains("with_page_table_edit_locked"),
         "copy_to_user core must take no lock (sec12: fastpath THREADS->EDIT inversion)"
+    );
+}
+
+/// Lane 7 sec13 (wave 15; sec12 audit condition 2 progress):
+/// `try_fastpath_lookup` is NOT restructured and takes EDIT zero
+/// times still — only logging changed. The six
+/// `lookup_slot_cap` debug prints in `cap/space.rs` and the
+/// reply-chain print at the former arch `syscall.rs:780` site
+/// were removed outright (plain removal, sec11 precedent; the
+/// only in-tree `cfg!(debug_assertions)` prints are commented
+/// out in the scheduler, and a debug-gated print could still run
+/// under EDIT in a debug build). Resolved `:780` shape: the
+/// `push_ready_checked_inner` call remains, its bool result is
+/// discarded via `let _ =`, and no serial output remains in that
+/// window — the callee's own stale-event accounting is unchanged.
+/// The sec12 fastpath shape pins above must still hold: entry
+/// maintenance precedes the sole blocking THREADS lock, both
+/// THREADS guards precede and are held across the copy, CAP_SPACE
+/// try-locks bracket the copy, and there are exactly three
+/// CORE_QUEUES try-locks.
+#[test]
+fn sec13_fastpath_and_lookup_slot_cap_quiet_no_edit_pin() {
+    // lookup_slot_cap body window: zero serial output. Window is
+    // the function signature through the next method signature.
+    let space = source_pins::read_anchor("kernel/src/cap/space.rs");
+    let start = space
+        .find("pub(crate) fn lookup_slot_cap(&self, root_cnode_id: u64, cptr: u64)")
+        .expect("lookup_slot_cap definition");
+    let end = space[start..]
+        .find("pub(crate) fn resolve_ipc_send_caps(")
+        .expect("lookup_slot_cap end anchor")
+        + start;
+    let body = &space[start..end];
+    assert!(
+        !body.contains("serial_println"),
+        "lookup_slot_cap must stay quiet (sec13: no serial under prospective EDIT)"
+    );
+    assert!(
+        !body.contains("[DEBUG] lookup_slot_cap"),
+        "all six lookup_slot_cap debug prints must stay removed (sec13)"
+    );
+
+    // Arch leg: EDIT still zero takes; :780 site quiet in its
+    // resolved discard-result shape.
+    let arch = source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
+    let n: String = arch.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        !n.contains("with_page_table_edit_locked") && !n.contains("PAGE_TABLE_EDIT_LOCK"),
+        "arch file must still take EDIT zero times (sec13: quieting only, no EDIT take)"
+    );
+    assert!(
+        !n.contains("reply chain: old client changed before enqueue"),
+        "former :780 reply-chain serial must stay removed (sec13)"
+    );
+    let push_at = n
+        .find("push_ready_checked_inner(")
+        .expect("push_ready_checked_inner call in arch fastpath");
+    let discard_at = n[..push_at]
+        .rfind("let _ =")
+        .expect("push_ready result must be discarded via let _ = (sec13 resolved shape)");
+    assert!(
+        push_at - discard_at < 80,
+        "discard must immediately precede the push_ready call (sec13 resolved shape)"
+    );
+    let after = &n[push_at..(push_at + 220).min(n.len())];
+    assert!(
+        !after.contains("serial_println"),
+        "no serial output may remain at the former :780 site (sec13)"
+    );
+
+    // Sec12 shape legs still hold (re-asserted here so sec13
+    // quieting cannot silently drift the fastpath shape).
+    let body_at = n.find("fn try_fastpath_lookup").expect("fastpath definition");
+    let fbody = &n[body_at..];
+    let clear_at = fbody
+        .find("clear_last_switched_out()")
+        .expect("entry maintenance before THREADS lock");
+    let idx_at = fbody
+        .find("current_thread_idx()")
+        .expect("current-thread lookup before THREADS lock");
+    let lock_at = fbody
+        .find("THREADS[current_idx].lock()")
+        .expect("sole blocking THREADS lock in arch file");
+    assert!(
+        clear_at < idx_at && idx_at < lock_at,
+        "entry maintenance must still precede THREADS[current] (sec12 insertion point)"
+    );
+    assert_eq!(
+        fbody.matches(".lock()").count(),
+        1,
+        "exactly one blocking .lock() in try_fastpath_lookup (sec12)"
+    );
+    let current_at = n
+        .find("THREADS[current_idx].lock()")
+        .expect("current THREADS blocking lock at fastpath entry");
+    let client_at = n
+        .find("THREADS[reply_idx].try_lock()")
+        .expect("peer THREADS try-lock in fastpath");
+    let copy_at = n
+        .find("write_recv_output(tx_out_ptr, 0, &msg, &slots, 0)")
+        .expect("fastpath active-space peer copy site");
+    assert!(
+        current_at < client_at && client_at < copy_at,
+        "both THREADS guards must still precede the fastpath copy (sec12)"
+    );
+    let cap_tries: Vec<usize> = n
+        .match_indices("CAP_SPACE.try_lock()")
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(cap_tries.len(), 2, "exactly two CAP_SPACE try-locks in arch file (sec12)");
+    assert!(
+        cap_tries[0] < copy_at && copy_at < cap_tries[1],
+        "REPLY_RECV CAP_SPACE try-lock must still follow the copy (sec12)"
+    );
+    assert_eq!(
+        n.matches("CORE_QUEUES[cpu as usize].try_lock()").count(),
+        3,
+        "exactly three CORE_QUEUES try-locks in arch file (sec12)"
     );
 }

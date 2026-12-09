@@ -771,16 +771,20 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         client_entry.tcb.active_on_cpu = None;
         let client_identity = TcbIdentity::new(reply_idx, reply_identity.generation);
         drop(client_lock);
-        if !crate::sched::scheduler::push_ready_checked_inner(
+        // Lane 7 sec13 (wave 15): quiet site — plain removal of the
+        // former reply-chain serial print (sec12 audit, condition 2),
+        // matching the sec11 validator-print removal. The enqueue
+        // attempt and its internal stale-event accounting are
+        // unchanged; only the result discard and logging changed, so
+        // no serial output can run under a prospective EDIT hold
+        // here. Shape: the `push_ready_checked_inner` result is
+        // discarded via `let _ =`.
+        let _ = crate::sched::scheduler::push_ready_checked_inner(
             &mut q,
             cpu as usize,
             reply_idx,
             client_identity,
-        ) {
-            crate::serial_println!(
-                "[FASTPATH] reply chain: old client changed before enqueue"
-            );
-        }
+        );
 
         // Next client becomes BlockedOnReceive (waiting for server reply)
         next_client_entry.tcb.state = ThreadState::BlockedOnReceive;
