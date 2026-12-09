@@ -3,17 +3,19 @@
 # run-phase4-virtio.sh (Lane 6 Wave-5), run-qemu-linux-kvm.sh
 # (Lane 6 boot6, second site), run-iommu-kvm.sh (Lane 6 boot7,
 # third site), run-r02b-ilc-kvm.sh (Lane 6 boot8, fourth site),
-# run-r02bi3a-kvm.sh (Lane 6 boot9, fifth site), and
-# run-r02bi3af-kvm.sh (Lane 6 boot10, sixth site).
+# run-r02bi3a-kvm.sh (Lane 6 boot9, fifth site),
+# run-r02bi3af-kvm.sh (Lane 6 boot10, sixth site), and
+# run-r02bi3ar2-kvm.sh (Lane 6 boot11, seventh and last site).
 #
 # Pins: the bare-tar call is gone from each migrated runner and replaced
 # by exactly one build-esp.sh call preserving the stage dir and the
 # member list (tar_entries where the runner already had one, the inline
-# member names where it did not); the other remaining bare-tar site stays
-# untouched;
+# member names where it did not); no bare-tar site remains in any
+# tools/run-*.sh (the section-3 check asserts zero, closing the
+# ESP-doc section-6 migration list);
 # for each member set the runners build (phase4: base,
 # +virtio_blk_driver.elf; run-qemu: multiprocess on/off; iommu: base; ilc: base;
-# i3a: base; i3af: base)
+# i3a: base; i3af: base; i3ar2: base)
 # the payload member SHA-256s extracted from the old bare-tar archive and from the
 # new build-esp.sh archive are identical, the member sets match, and
 # the ustar magic is present at offset 257. No QEMU is invoked.
@@ -30,6 +32,7 @@ RUNNER3="$ROOT/tools/run-iommu-kvm.sh"
 RUNNER4="$ROOT/tools/run-r02b-ilc-kvm.sh"
 RUNNER5="$ROOT/tools/run-r02bi3a-kvm.sh"
 RUNNER6="$ROOT/tools/run-r02bi3af-kvm.sh"
+RUNNER7="$ROOT/tools/run-r02bi3ar2-kvm.sh"
 BUILD_ESP="$ROOT/tools/build-esp.sh"
 TMP=$(mktemp -d /tmp/run-phase4-esp-tests.XXXXXX)
 trap 'rm -rf "$TMP"' EXIT
@@ -40,8 +43,8 @@ ok() { echo "OK  $1"; pass=$((pass + 1)); }
 bad() { echo "FAIL $1" >&2; fail=$((fail + 1)); }
 
 # 1. All scripts parse.
-if bash -n "$RUNNER" && bash -n "$RUNNER2" && bash -n "$RUNNER3" && bash -n "$RUNNER4" && bash -n "$RUNNER5" && bash -n "$RUNNER6" && bash -n "$BUILD_ESP"; then
-    ok "bash -n clean (run-phase4-virtio.sh, run-qemu-linux-kvm.sh, run-iommu-kvm.sh, run-r02b-ilc-kvm.sh, run-r02bi3a-kvm.sh, run-r02bi3af-kvm.sh, build-esp.sh)"
+if bash -n "$RUNNER" && bash -n "$RUNNER2" && bash -n "$RUNNER3" && bash -n "$RUNNER4" && bash -n "$RUNNER5" && bash -n "$RUNNER6" && bash -n "$RUNNER7" && bash -n "$BUILD_ESP"; then
+    ok "bash -n clean (run-phase4-virtio.sh, run-qemu-linux-kvm.sh, run-iommu-kvm.sh, run-r02b-ilc-kvm.sh, run-r02bi3a-kvm.sh, run-r02bi3af-kvm.sh, run-r02bi3ar2-kvm.sh, build-esp.sh)"
 else
     bad "bash -n failed"
 fi
@@ -107,18 +110,26 @@ else
     bad "run-r02bi3af-kvm.sh ESP call site (build-esp count=$n_call6)"
 fi
 
-# 3. The other bare-tar site is untouched and unmigrated.
-others=(tools/run-r02bi3ar2-kvm.sh)
-n_bare=0
-n_migrated=0
-for f in "${others[@]}"; do
-    n_bare=$((n_bare + $(grep -cF 'tar --format=ustar -cf initramfs.tar' "$ROOT/$f" || true)))
-    n_migrated=$((n_migrated + $(grep -cF 'tools/build-esp.sh' "$ROOT/$f" || true)))
-done
-if [[ "$n_bare" -eq 1 && "$n_migrated" -eq 0 ]]; then
-    ok "other 1 bare-tar site untouched (no migration creep)"
+# 2g. run-r02bi3ar2-kvm.sh: bare tar replaced by one build-esp.sh call;
+# stage ($stage) and the inline member list preserved exactly.
+call7='tools/build-esp.sh "$stage/initramfs.tar" "$stage" registry.elf llm_agent.elf vision_agent.elf dummy.safetensors'
+n_call7=$(grep -cF "$call7" "$RUNNER7" || true)
+if ! grep -qF 'tar --format=ustar -cf initramfs.tar' "$RUNNER7" && [[ "$n_call7" -eq 1 ]]; then
+    ok "run-r02bi3ar2-kvm.sh: bare tar replaced by one build-esp.sh call (stage + inline member list preserved)"
 else
-    bad "other bare-tar sites (bare=$n_bare want 1, migrated=$n_migrated want 0)"
+    bad "run-r02bi3ar2-kvm.sh ESP call site (build-esp count=$n_call7)"
+fi
+
+# 3. No bare-tar site remains in any tools/run-*.sh: the ESP-doc
+# section-6 migration list is closed (was 1 remaining site before boot11).
+n_bare=0
+for f in "$ROOT"/tools/run-*.sh; do
+    n_bare=$((n_bare + $(grep -cF 'tar --format=ustar -cf initramfs.tar' "$f" || true)))
+done
+if [[ "$n_bare" -eq 0 ]]; then
+    ok "zero bare-tar sites remain in tools/run-*.sh (migration list closed)"
+else
+    bad "remaining bare-tar sites in tools/run-*.sh (bare=$n_bare want 0)"
 fi
 
 # 4. Functional digest identity, for each member set the runner builds.
@@ -185,6 +196,8 @@ run_case ilc "${trap_entries_base[@]}"
 run_case i3a "${trap_entries_base[@]}"
 # run-r02bi3af-kvm.sh member set: the base set, inline in the call.
 run_case i3af "${trap_entries_base[@]}"
+# run-r02bi3ar2-kvm.sh member set: the base set, inline in the call.
+run_case i3ar2 "${trap_entries_base[@]}"
 
 # 5. Missing member fails closed (inherited from build-esp.sh validation).
 mkdir -p "$TMP/missing/stage"
