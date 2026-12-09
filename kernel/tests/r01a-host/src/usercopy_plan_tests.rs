@@ -2051,3 +2051,158 @@ fn sec21_syscall_err_arm_drop_receiver_before_push_recv_pin() {
         "exactly one receiver requeue site, call/args unchanged (sec21)"
     );
 }
+
+/// sec22 (Lane 7 wave-24): `push_recv` guard census completeness
+/// after sec21. The arch fastpath has exactly three
+/// `ep.push_recv` sites; at each site the pushed thread's own
+/// THREADS guard is dropped before the call, because
+/// `Endpoint::push_recv` (`ipc/endpoint.rs:138-171`) blocking-locks
+/// that same slot first (`endpoint.rs:142`) and then the queue
+/// tail's slot (`:155`) — holding any of them across the call
+/// self-deadlocks on the non-reentrant spin mutex
+/// (`sched/scheduler.rs:10,202`). Site A (SYS_CALL Err arm,
+/// `push_recv(receiver_idx)`) drops `receiver_lock` (sec21) and
+/// still holds EDIT + `CAP_SPACE` + `CORE_QUEUES` +
+/// `THREADS[current]`; sites B/C (`SYS_REPLY_RECV`,
+/// `push_recv(current_idx)`) drop `client_lock` +
+/// `current_thread_lock` and EDIT (sec19) before the call,
+/// holding only `CAP_SPACE` + `CORE_QUEUES`. The `push_recv`
+/// body itself never nests THREADS locks (four sequential
+/// scoped takes), and the internal `receive()` requeue
+/// (`endpoint.rs:482`) pushes only after its scoped
+/// `THREADS[receiver_idx]` lock has closed (`:479-481`). No
+/// further self-deadlock or inversion shape is demonstrated at
+/// this base (see the sec22 audit note); this pin freezes the
+/// drop-before-push order at all three arch sites plus the
+/// endpoint body shapes.
+#[test]
+fn sec22_push_recv_census_guard_table_pin() {
+    let arch = source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
+    let body_at = arch.find("fn try_fastpath_lookup").expect("fastpath def");
+    let body = &arch[body_at..];
+    assert_eq!(
+        body.matches("ep.push_recv(").count(),
+        3,
+        "arch push_recv census stays 3 (sec22)"
+    );
+    assert_eq!(
+        body.matches("ep.push_recv(current_idx);").count(),
+        2,
+        "both REPLY_RECV sites push the current thread (sec22)"
+    );
+
+    // Site A: Err arm drops receiver_lock before the requeue
+    // (sec21), and EDIT is still held there — the first
+    // drop(_edit_guard) in the body belongs to the REPLY_RECV
+    // arm, after site A.
+    let begin_a = body
+        .find("begin_switch_out_locked(")
+        .expect("first begin-switch (SYS_CALL)");
+    let push_a_rel = body[begin_a..]
+        .find("ep.push_recv(receiver_idx);")
+        .expect("site A push");
+    let arm_a = &body[begin_a..begin_a + push_a_rel];
+    assert!(
+        arm_a.contains("drop(receiver_lock);"),
+        "site A must drop receiver_lock before push_recv (sec22)"
+    );
+    assert!(
+        !arm_a.contains("drop(_edit_guard)"),
+        "site A still holds EDIT at push_recv (sec22 table)"
+    );
+    let edit_drop_at = body.find("drop(_edit_guard);").expect("EDIT drop (sec19)");
+    assert!(
+        begin_a + push_a_rel < edit_drop_at,
+        "the only EDIT drop follows site A (REPLY_RECV arm, sec22)"
+    );
+
+    // Sites B/C: EDIT drops before the REPLY_RECV push sites,
+    // and each Err/success window drops client_lock +
+    // current_thread_lock before push_recv(current_idx).
+    let reply_at = body.find("frame.rax == 34").expect("SYS_REPLY_RECV arm");
+    assert!(
+        reply_at < edit_drop_at,
+        "EDIT drop sits inside the REPLY_RECV arm (sec22)"
+    );
+    let mut switches = body.match_indices("begin_switch_out_locked(");
+    let _ = switches.next();
+    let begin_b = switches.next().expect("second begin-switch (REPLY_RECV)").0;
+    let push_b_rel = body[begin_b..]
+        .find("ep.push_recv(current_idx);")
+        .expect("site B push");
+    let arm_b = &body[begin_b..begin_b + push_b_rel];
+    for guard in ["drop(client_lock);", "drop(current_thread_lock);"] {
+        assert!(
+            arm_b.contains(guard),
+            "site B Err arm must drop {guard} before push_recv (sec22)"
+        );
+    }
+    let push_b_at = begin_b + push_b_rel;
+    let push_c_at = body[push_b_at + 1..]
+        .find("ep.push_recv(current_idx);")
+        .expect("site C push")
+        + push_b_at
+        + 1;
+    let window_c = &body[push_b_at..push_c_at];
+    for guard in ["drop(client_lock);", "drop(current_thread_lock);"] {
+        assert!(
+            window_c.contains(guard),
+            "site C success path must drop {guard} before push_recv (sec22)"
+        );
+    }
+    assert_eq!(
+        body.matches("try_page_table_edit_locked()").count(),
+        1,
+        "exactly one EDIT try-take in the fastpath body (sec22)"
+    );
+
+    // Endpoint body: push_recv takes its four THREADS locks
+    // sequentially (pushed thread, tail, pushed thread) with no
+    // try_lock, and receive()'s internal requeue runs only
+    // after its scoped receiver lock closes.
+    let ep = source_pins::read_anchor("kernel/src/ipc/endpoint.rs");
+    let push_at = ep.find("pub fn push_recv(").expect("push_recv def");
+    let pop_at = ep[push_at..]
+        .find("pub fn pop_recv(")
+        .expect("pop_recv def")
+        + push_at;
+    let push_body = &ep[push_at..pop_at];
+    assert_eq!(
+        push_body.matches(".lock()").count(),
+        4,
+        "push_recv keeps four blocking THREADS takes (sec22)"
+    );
+    assert_eq!(
+        push_body.matches("try_lock").count(),
+        0,
+        "push_recv takes are blocking, never try (sec22)"
+    );
+    let first_thread = push_body.find("THREADS[thread_idx].lock()").expect("first take");
+    let tail_take = push_body.find("THREADS[tail_idx].lock()").expect("tail take");
+    let last_thread = push_body
+        .rfind("THREADS[thread_idx].lock()")
+        .expect("last take");
+    assert!(
+        first_thread < tail_take && tail_take < last_thread,
+        "push_recv order stays thread/tail/thread, never nested (sec22)"
+    );
+    assert_eq!(
+        ep.matches("self.push_recv(receiver_idx);").count(),
+        1,
+        "exactly one internal receive() requeue (sec22)"
+    );
+    let recv_at = ep.find("pub fn receive(").expect("receive def");
+    let scoped_at = ep[recv_at..]
+        .find("THREADS[receiver_idx].lock()")
+        .expect("receive() scoped receiver lock")
+        + recv_at;
+    let internal_at = ep[recv_at..]
+        .find("self.push_recv(receiver_idx);")
+        .expect("internal requeue")
+        + recv_at;
+    let between = &ep[scoped_at..internal_at];
+    assert!(
+        between.contains("entry.tcb.state = ThreadState::BlockedOnReceive;"),
+        "receive() internal push stays after the scoped lock body (sec22)"
+    );
+}

@@ -1029,3 +1029,100 @@ veridian-kernel`) exit 0; filtered `usercopy_plan` host
 tests 36/36 pass (run from `/tmp` via `--manifest-path`).
 Evidence grade: TESTED (host pins + kernel check), never
 booted; QEMU absent.
+
+## Lane 7 sec22 append: push_recv guard census completeness (pins only)
+
+Branch `orch2/lane7-sec22` from `c80d67fe9` (includes the sec21
+merge `d4e208c30`). This wave re-enumerates every
+`ep.push_recv` call site in `kernel/src/arch/x86_64/syscall.rs`
+(census was 3, still 3) and tables the guards held at each call
+against the blocking `THREADS` locks inside
+`Endpoint::push_recv` (`kernel/src/ipc/endpoint.rs:138-171`:
+four sequential scoped `.lock()` takes at `:142` pushed slot,
+`:155` tail slot, `:158`/`:164` pushed slot; no nesting, no
+`try_lock`). `THREADS` is `[spin::Mutex<Option<ThreadEntry>>]`
+(`sched/scheduler.rs:10,202`), non-reentrant, so a caller
+holding the pushed slot (or the tail slot) across the call
+self-deadlocks. **Verdict: no further self-deadlock or
+inversion shape is demonstrated at `syscall.rs` sites;
+`syscall.rs` is untouched. Pins only** (`sec22` pin below;
+the sec21 pin and the lane8 wave21
+`lane8_wave21_fastpath_push_recv_blocking_exception_pin`
+already freeze census 3, the site-A drop, and the endpoint
+four-lock window).
+
+| Site | Pushed | EDIT | CAP_SPACE | CORE_QUEUES | THREADS[current] | THREADS[receiver] | THREADS[client] |
+|---|---|---|---|---|---|---|---|
+| A `syscall.rs:458` SYS_CALL Err arm | `receiver_idx` | held (`:334-337`, no drop in arm) | held (`:360`) | held `q` (`:427`) | held (`:339`) | **dropped `:457` (sec21)** | n/a |
+| B `syscall.rs:656` REPLY_RECV Err arm | `current_idx` | dropped (`:588`) | held (`:600`) | held `q` (`:634`) | **dropped `:655`** | n/a | **dropped `:654`** |
+| C `syscall.rs:703` REPLY_RECV no-next success | `current_idx` | dropped (`:588`) | held (`:600`) | held `q` (`:634`) | **dropped `:701`** | n/a | **dropped `:700`** |
+
+Per-site reading, quoted from the bodies at this base:
+
+- **Site A** (`:453-459`): the Err arm now reads
+  `drop(receiver_lock); ep.push_recv(receiver_idx);` — the
+  pushed slot's first blocking take (`endpoint.rs:142`) is
+  free. The remaining holds create only documented-direction
+  edges: `EDIT -> THREADS[receiver/tail]` (blocking here) is
+  the sanctioned sec7/sec12 direction (sweep
+  `EDIT -> THREADS[*]`, cycle table `:177`; no
+  `THREADS -> EDIT` blocking edge in the fresh sec19
+  inventory `:790-829`, unchanged by this wave);
+  `CAP_SPACE -> THREADS` blocking is pre-existing sanctioned
+  (`space.rs:1252` `with_tcb_mut`, cycle table `:181`, reverse
+  try-broken); `CORE_QUEUES -> THREADS` blocking is sanctioned
+  (`push_ready_checked_inner`, cycle table `:180`);
+  `THREADS[current] -> THREADS[receiver/tail]` blocking is
+  the one new edge type. Its reverse would need a holder of
+  `THREADS[receiver/tail]` blocking-waiting on
+  `THREADS[current]` (or on EDIT/CAP_SPACE/CORE_QUEUES):
+  peer fastpath takes are try+bail, `with_tcb_mut`
+  (`scheduler.rs:1875-1882`) is single-slot, `pop_recv`/
+  `pop_send`/`pop_*_already_locked` are sequential-scoped,
+  and the one genuinely nested multi-slot locker
+  (`push_ready_back_inner`, `scheduler.rs:1019-1026`, tail
+  guard alive across the second `.lock()`) can only cycle
+  against site A if the running current thread were
+  simultaneously a queued receiver/ready target — excluded
+  by the queued-implies-blocked scheduler invariant. The
+  same invariant excludes site A's abstract tail shape
+  (`THREADS[tail]` take at `endpoint.rs:155` with
+  `THREADS[current]` held): after
+  `pop_recv_already_locked` (`:432`, body
+  `endpoint.rs:228-269`) the tail is a `BlockedOnReceive`
+  peer, never the executing sender that passed `:345`.
+  Not demonstrated; same textual-inventory standard and
+  SMP-boot residual as `:824-829`.
+- **Sites B/C**: the pushed slot is `current_idx`, whose
+  guard drops immediately before each call (`:654-656`,
+  `:700-703`); EDIT already dropped at `:588` ("drop it
+  before CAP_SPACE / push_ready below"). Held set is only
+  `CAP_SPACE` + `CORE_QUEUES`, both sanctioned
+  `-> THREADS` directions above with try-broken reverses.
+  No self-conflict shape remains.
+- **Endpoint-internal site** (`endpoint.rs:482`, via
+  `receive()`): the `THREADS[receiver_idx]` take at `:479`
+  is an `if let` temporary that closes before
+  `self.push_recv(receiver_idx)` at `:482`; slowpath callers
+  reach it under `with_endpoint_mut` (`CAP_SPACE`) only
+  (`syscall/mod.rs:390-394,4038-4040,4192-4194`), with
+  `with_tcb_mut` calls sequential and closed. The eight
+  direct slowpath `ep.push_recv` sites (`mod.rs:253,3314,3348,3415,3516,3583,3611,4029`)
+  spot-checked this wave share that shape (inside
+  `with_endpoint_mut`, preceding `with_tcb_mut` closed);
+  they are outside Lane 7 owned files and no exception was
+  exhibited there either. Census note only; no change.
+
+Pins: `sec22_push_recv_census_guard_table_pin` new
+(census 3 = 1 receiver + 2 current; site-A receiver drop
+with EDIT still held and the sole EDIT drop after it;
+sites B/C client+current drops inside their windows;
+single EDIT try-take; endpoint four blocking sequential
+takes thread/tail/thread, zero `try_lock`, one internal
+`receive()` requeue after its scoped lock). Gates observed:
+kernel check from repo root (`cargo check -p
+veridian-kernel`) exit 0; filtered `push_recv` +
+`usercopy_plan` + `lane8_wave21` host tests pass (run from
+`/tmp` via `--manifest-path`). Evidence grade: TESTED
+(host pins + kernel check), never booted; QEMU absent.
+SMP boot validation (sec12 step 7) remains owed.
