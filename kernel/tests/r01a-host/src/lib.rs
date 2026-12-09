@@ -5728,3 +5728,9 @@ mod lane8_sysarg_refusals;
 // L7 BOUND_INTERRUPTS whole-tree source pins (see the module header).
 #[cfg(test)]
 mod lane8_wave3_pins;
+
+// Lane 8 Wave-4 (fresh verification of dc9c8f4b7): spawn-door rollback
+// enumeration, editor fallback brute-force matrix, and ControlInPath
+// (-48) exhaustiveness pins (see the module header).
+#[cfg(test)]
+mod lane8_wave4_pins;
