@@ -142,6 +142,21 @@ pub enum VfsError {
     Busy = -42,
     /// The handle's security epoch has been revoked.
     Revoked = -43,
+    /// A path-resolution fault: the path is empty or normalises to empty
+    /// (e.g. `""`, `"."`, `"a/.."`). Additive (Lane 2 Wave-7).
+    EmptyPath = -44,
+    /// A path-resolution fault: the path exceeds a length limit — total
+    /// bytes over `VFS_MAX_PATH_LEN`, a component over
+    /// `VFS_MAX_COMPONENT_LEN`, or more than `VFS_MAX_PATH_COMPONENTS`
+    /// components. Additive (Lane 2 Wave-7).
+    PathTooLong = -45,
+    /// A path-resolution fault: the path contains an embedded NUL byte.
+    /// Additive (Lane 2 Wave-7).
+    NulInPath = -46,
+    /// A path-resolution fault: a relative path climbs above its base
+    /// with `..` (absolute paths clamp at `/` instead and never escape).
+    /// Additive (Lane 2 Wave-7).
+    PathEscapesRoot = -47,
     /// An internal or unexpected error occurred.
     InternalError = -99,
 }
@@ -192,6 +207,10 @@ impl VfsError {
             -41 => Some(Self::DirectoryNotEmpty),
             -42 => Some(Self::Busy),
             -43 => Some(Self::Revoked),
+            -44 => Some(Self::EmptyPath),
+            -45 => Some(Self::PathTooLong),
+            -46 => Some(Self::NulInPath),
+            -47 => Some(Self::PathEscapesRoot),
             -99 => Some(Self::InternalError),
             _ => None,
         }
@@ -238,6 +257,10 @@ impl VfsError {
             Self::DirectoryNotEmpty => "directory is not empty",
             Self::Busy => "resource is busy",
             Self::Revoked => "security epoch revoked",
+            Self::EmptyPath => "empty path",
+            Self::PathTooLong => "path too long",
+            Self::NulInPath => "NUL byte in path",
+            Self::PathEscapesRoot => "path escapes root",
             Self::InternalError => "internal error",
         }
     }
@@ -354,6 +377,10 @@ mod tests {
             VfsError::DirectoryNotEmpty,
             VfsError::Busy,
             VfsError::Revoked,
+            VfsError::EmptyPath,
+            VfsError::PathTooLong,
+            VfsError::NulInPath,
+            VfsError::PathEscapesRoot,
             VfsError::InternalError,
         ];
         for err in &variants {
@@ -421,6 +448,13 @@ mod tests {
         );
         assert_eq!(VfsError::Busy.description(), "resource is busy");
         assert_eq!(VfsError::Revoked.description(), "security epoch revoked");
+        assert_eq!(VfsError::EmptyPath.description(), "empty path");
+        assert_eq!(VfsError::PathTooLong.description(), "path too long");
+        assert_eq!(VfsError::NulInPath.description(), "NUL byte in path");
+        assert_eq!(
+            VfsError::PathEscapesRoot.description(),
+            "path escapes root"
+        );
     }
 
     #[test]

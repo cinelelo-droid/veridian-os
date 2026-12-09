@@ -30,10 +30,13 @@
 //! | `mount`            | `MountTable`, `MountRegistry`, `MountId`, `FsDriverId`   |
 //! | `namespace`        | `NamespaceTable`, `NamespaceView`, `NamespaceId`         |
 //! | `path`             | `NormalizedPath`, `normalize_path_bytes`, path validation|
+//! | `resolve`          | `resolve_path_bytes`, distinct-error path gate for `open` |
 //! | `server`           | `VfsServer`, `ProcessNamespaceMap`, `DriverRegistry`,    |
 //! |                    | `MockFsDriver`, `OpenFileTable` (Fase 3D skeleton)       |
 //! | `memory`           | `MockUserMemory` (mock process memory, Fase 3F)          |
 //! | `inprocess_transport`| `InProcessVfsTransport` (in-process transport, Fase 3F)  |
+//! | `walk`             | `d1_walk` — host-testable D1 storage walk with distinct  |
+//! |                    | `vfs-walk-*` fail markers shared with the blk driver      |
 //!
 //! ## Status
 //!
@@ -102,6 +105,7 @@ pub mod mock_transport;
 pub mod mount;
 pub mod namespace;
 pub mod path;
+pub mod resolve;
 pub mod security;
 pub use security::{
     DelegationId, HandleDeliveryId, SecurityContextId, SecurityEpoch, VfsRights,
@@ -109,6 +113,7 @@ pub use security::{
 };
 pub mod server;
 pub mod types;
+pub mod walk;
 
 // ---------------------------------------------------------------------------
 // Re-exports for convenience
@@ -143,6 +148,7 @@ pub use namespace::{
     VFS_MAX_NAMESPACES, VFS_MAX_NAMESPACE_MOUNTS,
 };
 pub use path::{normalize_path_bytes, validate_path_ref_meta, NormalizedPath};
+pub use resolve::resolve_path_bytes;
 pub use server::{
     CleanupReport, DelegatedHandleInfo, DelegationRecord, DelegationState, DelegationTable,
     DriverHandle, DriverRegistry, MockFsDriver, OpenFileEntry, OpenFileTable, ProcessNamespaceMap,
@@ -153,3 +159,4 @@ pub use types::{
     BufferRef, FileDescriptor, FileMode, FileStat, FileType, OpenFlags, PathRef, ProcessId,
     SeekWhence, VfsHandle,
 };
+pub use walk::{d1_walk, walk_fail_line, WalkFail, D1_WALK_CHUNK, WALK_FAIL_LINE_MAX};

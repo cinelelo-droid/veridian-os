@@ -148,6 +148,26 @@ impl<T: VfsTransport> VfsClient<T> {
         }
     }
 
+    /// Open a path given as a byte slice, resolving it before any IPC.
+    ///
+    /// Runs [`resolve_path_bytes`](crate::resolve::resolve_path_bytes)
+    /// first under the Lane 2 Wave-7 contract (lexical resolution, `..`
+    /// above the root clamps at `/`, one distinct error per fault
+    /// class).  Any fault is returned **before** an FD is allocated and
+    /// **before** any transport request is sent, so client FD counts
+    /// and transport op counts are unchanged.  On success the call
+    /// proceeds exactly like [`open`], with the `PathRef` pointing at
+    /// this slice.
+    pub fn open_bytes(&mut self, path: &[u8], flags: OpenFlags, mode: FileMode) -> VfsResult<FileDescriptor> {
+        let _resolved = crate::resolve::resolve_path_bytes(path)?;
+        let path_ref = PathRef {
+            ptr: path.as_ptr() as u64,
+            len: path.len() as u32,
+            flags: 0,
+        };
+        self.open(path_ref, flags, mode)
+    }
+
     // -- close --------------------------------------------------------------
 
     pub fn close(&mut self, fd: FileDescriptor) -> VfsResult<()> {

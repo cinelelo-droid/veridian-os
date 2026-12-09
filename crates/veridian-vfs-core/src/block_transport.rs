@@ -419,6 +419,21 @@ where
         };
         let open = self.handles[index].unwrap();
         if open.is_dir {
+            // rewinddir: Seek(Set, 0) resets the enumeration cursor to the
+            // first entry. Any other seek on a directory stays unpositionable
+            // and fails IsDirectory, keeping the read-only dir guard.
+            if req.whence == SeekWhence::Set && req.offset == 0 {
+                self.handles[index].as_mut().unwrap().offset = 0;
+                return SeekResponse {
+                    header: VfsReplyHeader::ok(
+                        VfsOpcode::Seek,
+                        req.header.request_id,
+                        req.header.pid,
+                        SeekResponse::payload_size(),
+                    ),
+                    offset: 0,
+                };
+            }
             return fail(VfsError::IsDirectory, 0);
         }
         let entry = self.entries[open.entry as usize];
@@ -1066,14 +1081,36 @@ mod tests {
             error(read(&mut transport, dir, &mut output).header),
             Some(VfsError::IsDirectory)
         );
-        let seek = transport.send_seek(&SeekRequest {
+        // Seek(Set, 0) on a directory rewinds the enumeration cursor.
+        let rewind = transport.send_seek(&SeekRequest {
             header: VfsMessageHeader::new(VfsOpcode::Seek, 14, PID, SeekRequest::payload_size()),
             handle: dir,
             offset: 0,
             whence: SeekWhence::Set,
             _pad: [0; 7],
         });
-        assert_eq!(error(seek.header), Some(VfsError::IsDirectory));
+        assert!(rewind.header.result.is_ok());
+        assert_eq!(rewind.offset, 0);
+        // Any other positioning on a directory stays IsDirectory.
+        for (whence, offset) in [
+            (SeekWhence::Set, 1),
+            (SeekWhence::Cur, 0),
+            (SeekWhence::End, 0),
+        ] {
+            let seek = transport.send_seek(&SeekRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::Seek,
+                    15,
+                    PID,
+                    SeekRequest::payload_size(),
+                ),
+                handle: dir,
+                offset,
+                whence,
+                _pad: [0; 7],
+            });
+            assert_eq!(error(seek.header), Some(VfsError::IsDirectory));
+        }
         let stat = transport.send_stat(&StatRequest {
             header: VfsMessageHeader::new(VfsOpcode::Stat, 15, PID, StatRequest::payload_size()),
             handle: dir,
@@ -1091,5 +1128,335 @@ mod tests {
             error(readdir(&mut transport, dir).header),
             Some(VfsError::BadHandle)
         );
+    }
+
+    #[test]
+    fn seek_set_zero_rewinds_dir_cursor() {
+        let mut transport = transport(image(&[
+            (b"hello.txt", 1, b"hi"),
+            (b"second", 2, b"xy"),
+        ]));
+        let dir = open_dir(&mut transport, b"/").handle;
+        assert_eq!(dir_name(&readdir(&mut transport, dir)), b"hello.txt");
+        assert_eq!(dir_name(&readdir(&mut transport, dir)), b"second");
+        let eof = readdir(&mut transport, dir);
+        assert_eq!((eof.has_entry, eof.end_of_dir), (0, 1));
+
+        // Rewind from EOF back to the first entry.
+        let rewind = transport.send_seek(&SeekRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Seek, 20, PID, SeekRequest::payload_size()),
+            handle: dir,
+            offset: 0,
+            whence: SeekWhence::Set,
+            _pad: [0; 7],
+        });
+        assert!(rewind.header.result.is_ok());
+        assert_eq!(rewind.offset, 0);
+        assert_eq!(dir_name(&readdir(&mut transport, dir)), b"hello.txt");
+
+        // Rewind is idempotent mid-enumeration.
+        let again = transport.send_seek(&SeekRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Seek, 21, PID, SeekRequest::payload_size()),
+            handle: dir,
+            offset: 0,
+            whence: SeekWhence::Set,
+            _pad: [0; 7],
+        });
+        assert!(again.header.result.is_ok());
+        assert_eq!(dir_name(&readdir(&mut transport, dir)), b"hello.txt");
+    }
+
+    #[test]
+    fn driver_enumerate_then_open_reads_hello_txt() {
+        // Host mirror of `virtio-blk-driver` run() with `storage-d1`:
+        // enumerate the root through VfsClient, then open the listed
+        // hello.txt and verify its content. hello.txt is deliberately not
+        // the first entry so the walk must advance past other names.
+        use crate::client::VfsClient;
+
+        let expected = b"VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk\n";
+        let sectors = image(&[(b"other", 1, b"zz"), (b"hello.txt", 2, expected)]);
+        let mut client = VfsClient::new(PID, transport(sectors));
+
+        let root = b"/";
+        let root_fd = client
+            .open(
+                PathRef::new(root.as_ptr() as u64, root.len() as u32),
+                OpenFlags::READ | OpenFlags::DIRECTORY,
+                FileMode::empty(),
+            )
+            .unwrap();
+        let mut listed = false;
+        while let Some(entry) = client.readdir(root_fd).unwrap() {
+            let len = entry.name_len as usize;
+            if len == expected_name().len() && &entry.name[..len] == &expected_name()[..] {
+                listed = true;
+                break;
+            }
+        }
+        assert!(listed);
+        client.close(root_fd).unwrap();
+
+        let path = expected_name();
+        let fd = client
+            .open(
+                PathRef::new(path.as_ptr() as u64, path.len() as u32),
+                OpenFlags::READ,
+                FileMode::empty(),
+            )
+            .unwrap();
+        let mut content = [0u8; 128];
+        let bytes = client
+            .read(
+                fd,
+                BufferRef::new(content.as_mut_ptr() as u64, content.len() as u32),
+            )
+            .unwrap() as usize;
+        client.close(fd).unwrap();
+        assert_eq!(&content[..bytes], &expected[..]);
+    }
+
+    fn expected_name() -> &'static [u8] {
+        b"hello.txt"
+    }
+
+    #[test]
+    fn enumerate_without_hello_txt_lists_nothing_matching() {
+        // The driver parks with `hello-not-listed` here; on host the same
+        // walk ends at EOF with no match.
+        use crate::client::VfsClient;
+
+        let sectors = image(&[(b"other", 1, b"zz")]);
+        let mut client = VfsClient::new(PID, transport(sectors));
+
+        let root = b"/";
+        let root_fd = client
+            .open(
+                PathRef::new(root.as_ptr() as u64, root.len() as u32),
+                OpenFlags::READ | OpenFlags::DIRECTORY,
+                FileMode::empty(),
+            )
+            .unwrap();
+        let mut listed = false;
+        while let Some(entry) = client.readdir(root_fd).unwrap() {
+            let len = entry.name_len as usize;
+            if len == expected_name().len() && &entry.name[..len] == &expected_name()[..] {
+                listed = true;
+                break;
+            }
+        }
+        assert!(!listed);
+        client.close(root_fd).unwrap();
+    }
+
+    #[test]
+    fn multi_file_stat_walk_matches_dirent_sizes() {
+        let big: Vec<u8> = (0..700).map(|index| (index % 251) as u8).collect();
+        let expectations: &[(&[u8], &[u8])] = &[
+            (b"empty", b""),
+            (b"hello.txt", b"D1 filesystem"),
+            (b"large", &big),
+        ];
+        let mut transport = transport(image(&[
+            (b"empty", 1, b""),
+            (b"hello.txt", 2, b"D1 filesystem"),
+            (b"large", 3, &big),
+        ]));
+
+        // Enumerate the root directory exactly as the D1 driver does.
+        let dir = open_dir(&mut transport, b"/");
+        assert!(dir.header.result.is_ok());
+
+        let mut seen = 0usize;
+        let mut at_eof = false;
+        for _ in 0..D1_MAX_ENTRIES + 1 {
+            let response = readdir(&mut transport, dir.handle);
+            assert!(response.header.result.is_ok());
+            if response.has_entry == 0 {
+                assert_eq!(response.end_of_dir, 1);
+                at_eof = true;
+                break;
+            }
+            let (want_name, want_data) = expectations[seen];
+            assert_eq!(&dir_name(&response), want_name);
+            assert_eq!(response.entry.file_type, FileType::File);
+            assert_eq!(response.entry.size, want_data.len() as u64);
+            response.entry.validate().unwrap();
+
+            // Open each listed entry and verify stat length, then content.
+            let opened = open(&mut transport, want_name);
+            assert!(opened.header.result.is_ok());
+            let stat = transport.send_stat(&StatRequest {
+                header: VfsMessageHeader::new(VfsOpcode::Stat, 20, PID, StatRequest::payload_size()),
+                handle: opened.handle,
+            });
+            assert!(stat.header.result.is_ok());
+            assert_eq!(stat.stat.file_type, FileType::File);
+            assert_eq!(stat.stat.size, want_data.len() as u64);
+            assert_eq!(stat.stat.size, response.entry.size);
+
+            let mut output = vec![0u8; want_data.len()];
+            let bytes = read(&mut transport, opened.handle, &mut output).bytes as usize;
+            assert_eq!(bytes, want_data.len());
+            assert_eq!(&output, want_data);
+
+            let close = transport.send_close(&CloseRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::Close,
+                    21,
+                    PID,
+                    CloseRequest::payload_size(),
+                ),
+                handle: opened.handle,
+            });
+            assert!(close.header.result.is_ok());
+            seen += 1;
+        }
+        assert!(at_eof);
+        assert_eq!(seen, expectations.len());
+
+        let close = transport.send_close(&CloseRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Close, 22, PID, CloseRequest::payload_size()),
+            handle: dir.handle,
+        });
+        assert!(close.header.result.is_ok());
+    }
+
+    #[test]
+    fn write_path_refusal_matrix_is_read_only() {
+        use crate::client::VfsClient;
+
+        let mut transport = transport(image(&[(b"file", 1, b"data")]));
+
+        // Transport level: every mutating op on the D1 path refuses ReadOnly.
+        let write = transport.send_write(&WriteRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Write, 30, PID, WriteRequest::payload_size()),
+            handle: VfsHandle::INVALID,
+            buf: BufferRef::EMPTY,
+        });
+        assert_eq!(error(write.header), Some(VfsError::ReadOnly));
+
+        let path = b"/newfile";
+        let create = transport.send_create(&CreateRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Create, 31, PID, CreateRequest::payload_size()),
+            path: PathRef::new(path.as_ptr() as u64, path.len() as u32),
+            flags: OpenFlags::RDONLY,
+            mode: FileMode::empty(),
+            reserved: 0,
+        });
+        assert_eq!(error(create.header), Some(VfsError::ReadOnly));
+
+        let mkdir = transport.send_mkdir(&MkdirRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Mkdir, 32, PID, MkdirRequest::payload_size()),
+            path: PathRef::new(path.as_ptr() as u64, path.len() as u32),
+            mode: FileMode::empty(),
+            reserved: 0,
+            _pad: [0; 4],
+        });
+        assert_eq!(error(mkdir.header), Some(VfsError::ReadOnly));
+
+        let unlink = transport.send_unlink(&UnlinkRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Unlink, 33, PID, UnlinkRequest::payload_size()),
+            path: PathRef::new(path.as_ptr() as u64, path.len() as u32),
+            flags: 0,
+            _pad: [0; 4],
+        });
+        assert_eq!(error(unlink.header), Some(VfsError::ReadOnly));
+
+        let rmdir = transport.send_rmdir(&RmdirRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Rmdir, 34, PID, RmdirRequest::payload_size()),
+            path: PathRef::new(path.as_ptr() as u64, path.len() as u32),
+            flags: 0,
+            _pad: [0; 4],
+        });
+        assert_eq!(error(rmdir.header), Some(VfsError::ReadOnly));
+
+        let new_path = b"/other";
+        let rename = transport.send_rename(&RenameRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Rename, 35, PID, RenameRequest::payload_size()),
+            old_path: PathRef::new(path.as_ptr() as u64, path.len() as u32),
+            new_path: PathRef::new(new_path.as_ptr() as u64, new_path.len() as u32),
+            flags: 0,
+            _pad: [0; 4],
+        });
+        assert_eq!(error(rename.header), Some(VfsError::ReadOnly));
+
+        // Open variants that imply mutation refuse with ReadOnly as well.
+        for flags in [
+            OpenFlags::WRITE,
+            OpenFlags::RDWR,
+            OpenFlags::CREATE,
+            OpenFlags::TRUNC,
+            OpenFlags::APPEND,
+        ] {
+            let existing = b"file";
+            let response = transport.send_open(&OpenRequest {
+                header: VfsMessageHeader::new(VfsOpcode::Open, 36, PID, OpenRequest::payload_size()),
+                path: PathRef::new(existing.as_ptr() as u64, existing.len() as u32),
+                flags,
+                mode: FileMode::empty(),
+                _pad: [0; 2],
+            });
+            assert_eq!(error(response.header), Some(VfsError::ReadOnly));
+        }
+
+        // Client level over the D1 transport: mutating calls surface ReadOnly
+        // and allocate no FD. Client `write` on a read-only FD is refused
+        // locally with PermissionDenied before reaching the transport.
+        let mut client = VfsClient::new(PID, transport);
+        assert!(matches!(
+            client.create(
+                PathRef::new(path.as_ptr() as u64, path.len() as u32),
+                OpenFlags::RDONLY,
+                FileMode::empty(),
+            ),
+            Err(VfsError::ReadOnly)
+        ));
+        assert_eq!(client.open_fd_count(), 0);
+        assert!(matches!(
+            client.mkdir(
+                PathRef::new(path.as_ptr() as u64, path.len() as u32),
+                FileMode::empty(),
+            ),
+            Err(VfsError::ReadOnly)
+        ));
+        assert!(matches!(
+            client.unlink(PathRef::new(path.as_ptr() as u64, path.len() as u32)),
+            Err(VfsError::ReadOnly)
+        ));
+        assert!(matches!(
+            client.rmdir(PathRef::new(path.as_ptr() as u64, path.len() as u32)),
+            Err(VfsError::ReadOnly)
+        ));
+        assert!(matches!(
+            client.rename(
+                PathRef::new(path.as_ptr() as u64, path.len() as u32),
+                PathRef::new(new_path.as_ptr() as u64, new_path.len() as u32),
+            ),
+            Err(VfsError::ReadOnly)
+        ));
+        assert_eq!(client.open_fd_count(), 0);
+
+        let existing = b"file";
+        let fd = client
+            .open(
+                PathRef::new(existing.as_ptr() as u64, existing.len() as u32),
+                OpenFlags::RDONLY,
+                FileMode::empty(),
+            )
+            .unwrap();
+        let mut scratch = [0u8; 4];
+        assert!(matches!(
+            client.write(
+                fd,
+                BufferRef::new(scratch.as_mut_ptr() as u64, scratch.len() as u32),
+            ),
+            Err(VfsError::PermissionDenied)
+        ));
+        // The refused matrix changed nothing: the file still reads intact.
+        let stat = client.stat(fd).unwrap();
+        assert_eq!(stat.size, 4);
+        client.close(fd).unwrap();
+        assert_eq!(client.open_fd_count(), 0);
     }
 }
