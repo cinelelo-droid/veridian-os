@@ -7867,3 +7867,11 @@ mod lane8_wave46_sec_pins;
 // TESTED only.
 #[cfg(test)]
 mod lane8_wave46_census_pins;
+// Lane 8 Wave-47 PRE-write-door baseline census (base b7e0cbf0c):
+// execute_command arm order in main.rs (help/echo-prefix/echo/
+// mem/ps/cap/ls/cat/else by index), HELP_LS/HELP_CAT x2 ptr+len
+// census across main.rs + shell_filecmds.rs, write verb absent
+// (see header). Baselines flip when the write arm lands.
+// Test-only; TESTED only.
+#[cfg(test)]
+mod lane8_wave47_census_pins;
