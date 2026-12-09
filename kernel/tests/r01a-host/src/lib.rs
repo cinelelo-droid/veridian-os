@@ -7851,3 +7851,11 @@ mod lane8_wave46_shell_pins;
 // on F1 landing.
 #[cfg(test)]
 mod lane8_wave46_boot_pins;
+// Lane 8 Wave-46 (sec46): SYS_TCB_CONFIGURE census at base
+// e9891baf3 — 20 sites (18 main + 2 loader), arg4/arg5
+// zero-vs-explicit per site; single-zero-root claim DENIED
+// (11 cspace-zero sites, 8 TCBs; VFS is the only zero-root
+// configure in boot_vfs_server SpawnTask); serve-path
+// 2101/2102 CPTR baseline (see header). Test-only; TESTED.
+#[cfg(test)]
+mod lane8_wave46_sec_pins;
