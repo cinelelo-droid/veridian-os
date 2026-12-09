@@ -508,3 +508,41 @@ host-side from /tmp with the shared target dir: cargo check
 clean (host harness); sec35, sec34, sec33 each pass;
 reply_recv and usercopy filtered suites pass. Nothing
 booted; QEMU absent. Ceiling: TESTED (host pins only).
+
+## sec36 (Lane 7 wave-38): serve_one refusal census and buffer bounds
+
+Base: 6931e434b. Branch: orch2/lane7-sec36. Whole-body read
+of vfs_server_serve_one in init/src/main.rs (the wave-37
+server task body), its two static buffers and frame cap, the
+RecvOutput word array in libveridian, and the serve-side
+reply encode path in wire_transport.rs. Verdict: pins only,
+no main.rs change demonstrated; no unchecked slice or panic
+path exists in the window. The refusal census holds at ten:
+first recv failure or short length, frame count zero or
+above the cap, first words_to_frame error, loop recv
+failure, loop words_to_frame error, decode error, retained
+server absent, serve error, reply frame_to_words error, and
+reply send failure each yield and return with no dispatch
+and no mutation before the refusal; the window holds no
+panic, unwrap, expect, unreachable, or todo token. The sole
+raw index is words[7] into the fixed eight-word array, read
+only after the length check passes. Buffer arithmetic holds
+on both sides: the frame cap is the 8320-byte request buffer
+in whole 64-byte frames (130) and its zero-or-above check
+precedes every request slice, so the loop offset plus one
+frame and the decode slice stay inside the buffer and the
+count multiplication cannot overflow after the cap; an Ok
+reply length comes from encode_reply, which errors unless
+the 320-byte reply buffer holds the whole reply, so the
+send loop offset plus one frame stays within that length.
+The data shape is frame-only: a zero-length staging array
+with None write data, so Read stages zero bytes through the
+data_out length minimum and Write shapes carrying data are
+refused before dispatch by serve.
+
+Pins: sec36_serve_one_refusal_census_buffer_bounds_pin
+passes at base by design (no fix to fail first). Gates, all
+host-side from /tmp with the shared target dir: cargo check
+init clean; sec36 and sec35 each 1 pass; shell_filecmd
+59 pass. Nothing booted; QEMU absent. Ceiling: TESTED
+(host pins only).

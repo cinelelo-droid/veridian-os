@@ -4450,3 +4450,189 @@ fn sec35_reply_recv_new_writes_validation_parity_pin() {
     let recv = between(&sys, "SYS_RECV => {", "SYS_RETYPE => {");
     assert_eq!(recv.matches("validate_optional_user_output").count(), 1);
 }
+
+/// sec36 (Lane 7 wave-38): vfs_server_serve_one refusal census and
+/// buffer bounds audit (init/src/main.rs, wave-37 body). Every
+/// refusal arm in the serve window yields and returns without
+/// dispatch or mutation: first recv failure or short length, frame
+/// count zero or above the cap, first words_to_frame error, loop
+/// recv failure, loop words_to_frame error, decode error, retained
+/// server absent, serve error, reply frame_to_words error, and
+/// reply send failure. That is ten yield-plus-return arms, and the
+/// window holds no panic, unwrap, expect, unreachable, or todo
+/// token. The only raw index is words[7] into the fixed
+/// eight-word RecvOutput array, read only after the length check.
+/// The frame-count cap precedes every request slice: the cap is
+/// the request buffer size in whole frames (8320 over 64, so 130),
+/// the loop offset plus one frame stays within the checked frame
+/// count times the frame size, and the decode slice is the checked
+/// count times the frame size, so no request slice can pass the
+/// buffer end and the count multiplication cannot overflow after
+/// the cap. On the reply side an Ok outcome reply length comes
+/// from encode_reply, which errors unless the reply buffer holds
+/// the whole encoded reply, so the length never exceeds the
+/// 320-byte reply buffer; the send loop offset plus one frame
+/// stays within that length. The data shape is frame-only: a
+/// zero-length staging array passed with a None write payload, so
+/// a Read stages zero bytes through the data_out length minimum
+/// and a Write data shape is refused before dispatch by serve.
+/// Pins only, no main.rs change demonstrated. Textual pin only:
+/// no boot claim.
+#[test]
+fn sec36_serve_one_refusal_census_buffer_bounds_pin() {
+    let main = source_pins::read_anchor("init/src/main.rs");
+    let types = source_pins::read_anchor("libveridian/src/types.rs");
+    let transport =
+        source_pins::read_anchor("crates/veridian-vfs-core/src/wire_transport.rs");
+    let codec = source_pins::read_anchor("crates/veridian-vfs-core/src/wire_codec.rs");
+
+    fn between<'a>(s: &'a str, start: &str, end: &str) -> &'a str {
+        let at = s.find(start).expect("slice start (sec36)");
+        let rest = &s[at..];
+        let stop = rest.find(end).expect("slice end (sec36)");
+        &rest[..stop]
+    }
+    fn ord(s: &str, first: &str, second: &str, label: &str) {
+        let first_at = s.find(first).expect(label);
+        let second_at = s.find(second).expect("second needle (sec36)");
+        assert!(first_at < second_at, "order holds: {label} (sec36)");
+    }
+
+    let win = between(
+        &main,
+        "fn vfs_server_serve_one() {",
+        "extern \"C\" fn vfs_server_thread_entry",
+    );
+
+    // Refusal census: ten arms, each yield immediately followed by
+    // return, and no panic-class token anywhere in the window.
+    assert_eq!(win.matches("yield_now();").count(), 10, "yield census (sec36)");
+    assert_eq!(win.matches("return;").count(), 10, "return census (sec36)");
+    for (pos, _) in win.match_indices("yield_now();") {
+        let tail_end = (pos + 40).min(win.len());
+        assert!(
+            win[pos..tail_end].contains("return;"),
+            "every yield pairs with a return (sec36)"
+        );
+    }
+    for tok in ["panic!", ".unwrap()", ".expect(", "unreachable!", "todo!"] {
+        assert!(!win.contains(tok), "no panic token {tok} (sec36)");
+    }
+
+    // The ten refusal sites, one needle each.
+    for needle in [
+        "out.length != 8",
+        "frames == 0 || frames > VFS_SERVER_MAX_FRAMES",
+        "words_to_frame(&out.words, &mut req_buf[..WIRE_FRAME_BYTES])",
+        "next.length != 8",
+        "let off = got * WIRE_FRAME_BYTES;",
+        "decode_request(&req_buf[..frames * WIRE_FRAME_BYTES])",
+        "serve_wire_request(",
+        "let reply_frames = outcome.reply_len / WIRE_FRAME_BYTES;",
+        "frame_to_words(",
+        "send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT, dec.request_id, &words) == u64::MAX",
+    ] {
+        assert!(win.contains(needle), "refusal site shape: {needle} (sec36)");
+    }
+
+    // Sole raw index, into the fixed eight-word array, read only
+    // after the recv length check passes.
+    assert_eq!(win.matches(".words[").count(), 1, "sole words index (sec36)");
+    assert!(win.contains("out.words[7]"), "words[7] frame count (sec36)");
+    assert!(
+        types.contains("pub words: [u64; 8]"),
+        "RecvOutput words stay eight wide (sec36)"
+    );
+    ord(&win, "out.length != 8", "out.words[7]", "length before count read");
+
+    // Frame-count cap precedes every request slice; decode precedes
+    // serve; serve precedes the reply-length read and reply slice.
+    ord(
+        &win,
+        "frames > VFS_SERVER_MAX_FRAMES",
+        "req_buf[..WIRE_FRAME_BYTES]",
+        "cap before first req slice",
+    );
+    ord(
+        &win,
+        "frames > VFS_SERVER_MAX_FRAMES",
+        "frames * WIRE_FRAME_BYTES",
+        "cap before decode slice",
+    );
+    ord(
+        &win,
+        "while got < frames",
+        "req_buf[off..off + WIRE_FRAME_BYTES]",
+        "loop count before req offset slice",
+    );
+    ord(&win, "decode_request", "serve_wire_request(", "decode before serve");
+    ord(
+        &win,
+        "serve_wire_request(",
+        "outcome.reply_len",
+        "serve before reply length read",
+    );
+    ord(
+        &win,
+        "outcome.reply_len",
+        "reply_buf[off..off + WIRE_FRAME_BYTES]",
+        "reply length before reply slice",
+    );
+    assert!(
+        win.contains("while sent < reply_frames"),
+        "reply send loop bound (sec36)"
+    );
+
+    // Zero-length data shape: empty staging array, None write data,
+    // reply buffer last, in that order at the serve call.
+    assert!(
+        win.contains("let mut no_data: [u8; 0] = [];"),
+        "zero-length staging array (sec36)"
+    );
+    ord(&win, "let mut no_data: [u8; 0] = [];", "serve_wire_request(", "staging before serve");
+    ord(&win, "None,", "&mut no_data[..]", "None write data before staging");
+    ord(&win, "&mut no_data[..]", "reply_buf,", "staging before reply buffer");
+
+    // Buffer sizes tie the cap to the arrays it bounds: the cap is
+    // the request buffer size in whole frames, and the wire
+    // constants stay 8320, 320, eight words, and 64-byte frames.
+    assert!(
+        main.contains(
+            "static mut VFS_SERVER_REQ_BUF: [u8; veridian_vfs_proto::wire_transport::WIRE_REQUEST_BUF_BYTES]"
+        ),
+        "request buffer sized by wire constant (sec36)"
+    );
+    assert!(
+        main.contains(
+            "static mut VFS_SERVER_REPLY_BUF: [u8; veridian_vfs_proto::wire_transport::WIRE_REPLY_BUF_BYTES]"
+        ),
+        "reply buffer sized by wire constant (sec36)"
+    );
+    assert!(
+        main.contains(
+            "const VFS_SERVER_MAX_FRAMES: usize = veridian_vfs_proto::wire_transport::WIRE_REQUEST_BUF_BYTES\n    / veridian_vfs_proto::wire_codec::WIRE_FRAME_BYTES;"
+        ),
+        "frame cap is request buffer in whole frames (sec36)"
+    );
+    assert!(
+        transport.contains("pub const WIRE_REQUEST_BUF_BYTES: usize = 8320;")
+            && transport.contains("pub const WIRE_REPLY_BUF_BYTES: usize = 320;")
+            && codec.contains("pub const WIRE_FRAME_WORDS: usize = 8;")
+            && codec.contains("pub const WIRE_FRAME_BYTES: usize = WIRE_FRAME_WORDS * 8;"),
+        "wire buffer constants hold (sec36)"
+    );
+
+    // Reply bound support: serve_finish takes its reply length from
+    // encode_reply, which refuses when the output buffer is short,
+    // so an Ok length never exceeds the reply buffer. Read staging
+    // is capped by the data_out length, zero for the empty array.
+    assert!(
+        transport.contains("let reply_len = encode_reply(")
+            && transport.contains("if out.len() < total"),
+        "Ok reply length bounded by reply buffer (sec36)"
+    );
+    assert!(
+        transport.contains(".min(data_out.len())"),
+        "read staging capped by data_out length (sec36)"
+    );
+}
