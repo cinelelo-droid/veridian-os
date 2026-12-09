@@ -15,9 +15,10 @@
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr};
 use crate::mm::pmm::PMM;
 use super::linux_boot::{
-    BzImageHeader, LinuxBootError, LinuxPayload, LinuxPayloadSource, linux_guest_kernel_load_gpa,
-    linux_line_is_init_reached, validate_linux_payload, BZ_BOOT_FLAG_OFF, BZ_CODE32_START_OFF,
-    BZ_HEADER_MAGIC_OFF, BZ_LOADFLAGS_OFF, BZ_SETUP_SECTS_OFF,
+    BzImageHeader, LinuxBootError, LinuxBootParamsFields, LinuxPayload, LinuxPayloadSource,
+    linux_guest_kernel_load_gpa, linux_line_is_init_reached, populate_linux_boot_params_fields,
+    validate_linux_payload, BZ_BOOT_FLAG_OFF, BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF,
+    BZ_LOADFLAGS_OFF, BZ_SETUP_SECTS_OFF,
 };
 use core::arch::asm;
 use core::cmp::min;
@@ -278,10 +279,7 @@ const LINUX_CMDLINE: &[u8] =
     b"console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp\0";
 
 const BZ_TYPE_OF_LOADER_OFF: usize = 0x0210;
-const BZ_RAMDISK_IMAGE_OFF: usize = 0x0218;
-const BZ_RAMDISK_SIZE_OFF: usize = 0x021c;
 const BZ_HEAP_END_PTR_OFF: usize = 0x0224;
-const BZ_CMD_LINE_PTR_OFF: usize = 0x0228;
 const BZ_SETUP_HEADER_END: usize = 0x0290;
 const BOOT_PARAMS_E820_ENTRIES_OFF: usize = 0x01e8;
 const BOOT_PARAMS_E820_TABLE_OFF: usize = 0x02d0;
@@ -1263,7 +1261,7 @@ pub fn linux_guest_payload_present() -> bool {
 fn write_linux_boot_params(
     memory: &GuestMemory,
     image: &[u8],
-    _header: &BzImageHeader,
+    header: &BzImageHeader,
     layout: &LinuxGuestLayout,
 ) -> Result<(), VmxError> {
     let mut page = [0u8; PAGE_SIZE as usize];
@@ -1281,11 +1279,22 @@ fn write_linux_boot_params(
     page[BZ_LOADFLAGS_OFF] |= 0x80;
     write_u32(&mut page, BZ_CODE32_START_OFF, layout.code32_entry as u32);
     write_u16(&mut page, BZ_HEAP_END_PTR_OFF, 0xe000);
-    write_u32(&mut page, BZ_CMD_LINE_PTR_OFF, layout.cmdline_gpa as u32);
-    if let Some(initramfs_gpa) = layout.initramfs_gpa {
-        write_u32(&mut page, BZ_RAMDISK_IMAGE_OFF, initramfs_gpa as u32);
-        write_u32(&mut page, BZ_RAMDISK_SIZE_OFF, layout.initramfs_size as u32);
-    }
+    // Initrd, cmdline pointer/size, and header init_size are
+    // published through the shared linux_boot population helper
+    // (blocker B3): it gates each field on the boot protocol that
+    // carries it and refuses typed — before this page is loaded
+    // into guest RAM — when the protocol is too old or a value
+    // does not fit the 32-bit field.
+    populate_linux_boot_params_fields(
+        &mut page,
+        header,
+        &LinuxBootParamsFields {
+            cmdline_gpa: layout.cmdline_gpa,
+            cmdline_len: layout.cmdline_len,
+            initramfs_gpa: layout.initramfs_gpa,
+            initramfs_len: layout.initramfs_size,
+        },
+    )?;
 
     let e820 = [
         (0x0000_0000u64, LINUX_BOOT_PARAMS_GPA, E820_TYPE_RAM),

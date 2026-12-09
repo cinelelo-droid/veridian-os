@@ -13,8 +13,10 @@ use super::linux_boot::{
     MOCK_BZIMAGE_INIT_SIZE, MOCK_BZIMAGE_KERNEL_ALIGNMENT, MOCK_BZIMAGE_PAYLOAD_LENGTH,
     MOCK_BZIMAGE_PAYLOAD_OFFSET, MOCK_BZIMAGE_PREF_ADDRESS, BZ_BOOT_FLAG_OFF,
     BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF, BZ_INIT_SIZE_OFF, BZ_KERNEL_ALIGNMENT_OFF,
-    BZ_PAYLOAD_LENGTH_OFF, BZ_PAYLOAD_OFFSET_OFF, BZ_PREF_ADDRESS_OFF, BZ_SETUP_SECTS_OFF,
+    BZ_CMD_LINE_PTR_OFF, BZ_CMDLINE_SIZE_OFF, BZ_PAYLOAD_LENGTH_OFF, BZ_PAYLOAD_OFFSET_OFF,
+    BZ_PREF_ADDRESS_OFF, BZ_RAMDISK_IMAGE_OFF, BZ_RAMDISK_SIZE_OFF, BZ_SETUP_SECTS_OFF,
     BZ_VERSION_OFF, INITRAMFS_NEWC_MAGIC, INITRAMFS_TRAILER, LINUX_GUEST_INITRAMFS_GPA,
+    LinuxBootParamsFields, populate_linux_boot_params_fields,
     LINUX_GUEST_KERNEL_GPA, LINUX_GUEST_RAM_END, LINUX_GUEST_RAM_SIZE, LINUX_INIT_GUEST_MARKER,
     LINUX_INIT_KERNEL_MARKER, LINUX_INIT_MARKERS, LINUX_PAYLOAD_BZIMAGE_ENV,
     LINUX_PAYLOAD_DEFAULT_BZIMAGE_REL, LINUX_PAYLOAD_DEFAULT_INITRAMFS_REL,
@@ -1549,4 +1551,264 @@ fn payload_selection_vocabulary_is_single_sourced() {
         vmx.contains("const LINUX_INITRAMFS_GPA: u64 = 0x0400_0000;"),
         "vmx initramfs GPA must stay 0x0400_0000 to match the payload caps"
     );
+}
+
+// Lane 4 (Wave-10, blocker B3): boot-params population. The VMX writer
+// delegates the initrd / cmdline / init_size fields to the shared
+// linux_boot helper over its synthetic zero page; these pins assert
+// the written field values and the fail-closed protocol gating
+// (cmdline_size since 2.06, init_size since 2.10; refusals leave the
+// page untouched instead of writing reserved space).
+
+const BOOT_PARAMS_CMDLINE: &[u8] =
+    b"console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp\0";
+const BOOT_PARAMS_CMDLINE_GPA: u64 = 0x0009_8000;
+
+fn read_u32_le(bytes: &[u8], offset: usize) -> u32 {
+    u32::from_le_bytes([
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3],
+    ])
+}
+
+fn boot_params_fields_with_initramfs() -> LinuxBootParamsFields {
+    LinuxBootParamsFields {
+        cmdline_gpa: BOOT_PARAMS_CMDLINE_GPA,
+        cmdline_len: BOOT_PARAMS_CMDLINE.len() as u64,
+        initramfs_gpa: Some(LINUX_GUEST_INITRAMFS_GPA),
+        initramfs_len: 817_664,
+    }
+}
+
+#[test]
+fn boot_params_population_writes_initrd_cmdline_and_init_size() {
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+    // Sentinel fill proves every published field is overwritten and
+    // nothing outside the five fields is touched.
+    let mut page = [0xaau8; 4096];
+    populate_linux_boot_params_fields(
+        &mut page,
+        &header,
+        &boot_params_fields_with_initramfs(),
+    )
+    .expect("mock protocol 0x020f must carry every populated field");
+    assert_eq!(
+        read_u32_le(&page, BZ_RAMDISK_IMAGE_OFF),
+        LINUX_GUEST_INITRAMFS_GPA as u32
+    );
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_SIZE_OFF), 817_664);
+    assert_eq!(
+        read_u32_le(&page, BZ_CMD_LINE_PTR_OFF),
+        BOOT_PARAMS_CMDLINE_GPA as u32
+    );
+    assert_eq!(
+        read_u32_le(&page, BZ_CMDLINE_SIZE_OFF),
+        BOOT_PARAMS_CMDLINE.len() as u32
+    );
+    assert_eq!(
+        read_u32_le(&page, BZ_INIT_SIZE_OFF),
+        MOCK_BZIMAGE_INIT_SIZE
+    );
+    assert_eq!(page[0], 0xaa, "helper must not write outside its fields");
+}
+
+#[test]
+fn boot_params_population_zeroes_ramdisk_without_initramfs() {
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+    let mut fields = boot_params_fields_with_initramfs();
+    fields.initramfs_gpa = None;
+    fields.initramfs_len = 0;
+    let mut page = [0xaau8; 4096];
+    populate_linux_boot_params_fields(&mut page, &header, &fields)
+        .expect("no-initramfs population must succeed on a current protocol");
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_IMAGE_OFF), 0);
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_SIZE_OFF), 0);
+    assert_eq!(
+        read_u32_le(&page, BZ_CMDLINE_SIZE_OFF),
+        BOOT_PARAMS_CMDLINE.len() as u32
+    );
+    assert_eq!(
+        read_u32_le(&page, BZ_INIT_SIZE_OFF),
+        MOCK_BZIMAGE_INIT_SIZE
+    );
+}
+
+#[test]
+fn boot_params_population_refuses_protocols_too_old_for_new_fields() {
+    // Protocol mutations that still parse (the mock carries valid
+    // alignment/payload/pref values for the newer fields).
+    let cases: &[(u16, Result<(), LinuxBootError>)] = &[
+        (
+            0x0205,
+            Err(LinuxBootError::InvalidBzImage(
+                "boot protocol too old for cmdline_size",
+            )),
+        ),
+        (
+            0x0206,
+            Err(LinuxBootError::InvalidBzImage(
+                "boot protocol too old for init_size",
+            )),
+        ),
+        (
+            0x0209,
+            Err(LinuxBootError::InvalidBzImage(
+                "boot protocol too old for init_size",
+            )),
+        ),
+        (0x020a, Ok(())),
+    ];
+    for &(protocol, ref expected) in cases {
+        let mut img = good_image();
+        img[BZ_VERSION_OFF..BZ_VERSION_OFF + 2].copy_from_slice(&protocol.to_le_bytes());
+        let header = BzImageHeader::parse(&img)
+            .unwrap_or_else(|e| panic!("protocol {protocol:#x} mutation must parse: {e:?}"));
+        let mut page = [0xaau8; 4096];
+        let result = populate_linux_boot_params_fields(
+            &mut page,
+            &header,
+            &boot_params_fields_with_initramfs(),
+        );
+        assert_eq!(&result, expected, "protocol {protocol:#x}");
+        if expected.is_err() {
+            assert!(
+                page.iter().all(|&byte| byte == 0xaa),
+                "protocol {protocol:#x} refusal must leave the page untouched"
+            );
+        }
+    }
+}
+
+#[test]
+fn boot_params_population_refuses_fields_that_do_not_fit_the_protocol() {
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+
+    let mut fields = boot_params_fields_with_initramfs();
+    fields.cmdline_gpa = u64::from(u32::MAX) + 1;
+    let mut page = [0xaau8; 4096];
+    assert_eq!(
+        populate_linux_boot_params_fields(&mut page, &header, &fields),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "cmdline GPA exceeds boot protocol"
+        ))
+    );
+    assert!(page.iter().all(|&byte| byte == 0xaa));
+
+    let mut fields = boot_params_fields_with_initramfs();
+    fields.initramfs_gpa = Some(u64::from(u32::MAX) + 1);
+    let mut page = [0xaau8; 4096];
+    assert_eq!(
+        populate_linux_boot_params_fields(&mut page, &header, &fields),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs GPA exceeds boot protocol"
+        ))
+    );
+    assert!(page.iter().all(|&byte| byte == 0xaa));
+
+    let mut small_page = [0xaau8; 0x100];
+    assert_eq!(
+        populate_linux_boot_params_fields(
+            &mut small_page,
+            &header,
+            &boot_params_fields_with_initramfs()
+        ),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "boot params page too small"
+        ))
+    );
+    assert!(small_page.iter().all(|&byte| byte == 0xaa));
+}
+
+#[test]
+fn repo_payload_boot_params_population_matches_the_guest_layout() {
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    let header = BzImageHeader::parse(&bz_image).expect("repo bzImage must parse");
+    assert_eq!(header.protocol_version, 0x020f);
+    let initramfs_len = std::fs::metadata(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/initramfs.cpio"
+    ))
+    .expect("repo initramfs must stat")
+    .len();
+    let mut page = [0u8; 4096];
+    populate_linux_boot_params_fields(
+        &mut page,
+        &header,
+        &LinuxBootParamsFields {
+            cmdline_gpa: BOOT_PARAMS_CMDLINE_GPA,
+            cmdline_len: BOOT_PARAMS_CMDLINE.len() as u64,
+            initramfs_gpa: Some(LINUX_GUEST_INITRAMFS_GPA),
+            initramfs_len,
+        },
+    )
+    .expect("repo payload must populate boot params");
+    assert_eq!(
+        read_u32_le(&page, BZ_RAMDISK_IMAGE_OFF),
+        LINUX_GUEST_INITRAMFS_GPA as u32
+    );
+    assert_eq!(u64::from(read_u32_le(&page, BZ_RAMDISK_SIZE_OFF)), initramfs_len);
+    assert_eq!(
+        read_u32_le(&page, BZ_CMD_LINE_PTR_OFF),
+        BOOT_PARAMS_CMDLINE_GPA as u32
+    );
+    assert_eq!(
+        read_u32_le(&page, BZ_CMDLINE_SIZE_OFF),
+        BOOT_PARAMS_CMDLINE.len() as u32
+    );
+    assert_eq!(read_u32_le(&page, BZ_INIT_SIZE_OFF), 34_410_496);
+}
+
+#[test]
+fn boot_params_population_is_single_sourced_in_linux_boot() {
+    let linux_boot = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/linux_boot.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read linux_boot.rs: {e}"));
+    for needle in [
+        "pub const BZ_RAMDISK_IMAGE_OFF: usize = 0x0218;",
+        "pub const BZ_RAMDISK_SIZE_OFF: usize = 0x021c;",
+        "pub const BZ_CMD_LINE_PTR_OFF: usize = 0x0228;",
+        "pub const BZ_CMDLINE_SIZE_OFF: usize = 0x0238;",
+        "pub const BZ_MIN_PROTOCOL_WITH_CMDLINE_SIZE: u16 = 0x0206;",
+        "pub fn populate_linux_boot_params_fields(",
+    ] {
+        assert!(
+            linux_boot.contains(needle),
+            "linux_boot.rs must own {needle}"
+        );
+    }
+
+    let vmx = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/vmx.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read vmx.rs: {e}"));
+    assert!(
+        vmx.contains("populate_linux_boot_params_fields("),
+        "vmx writer must publish boot-params fields through the shared helper"
+    );
+    assert!(
+        vmx.contains("LinuxBootParamsFields"),
+        "vmx writer must build the shared LinuxBootParamsFields"
+    );
+    for needle in [
+        "const BZ_RAMDISK_IMAGE_OFF",
+        "const BZ_RAMDISK_SIZE_OFF",
+        "const BZ_CMD_LINE_PTR_OFF",
+        "const BZ_CMDLINE_SIZE_OFF",
+        "0x0238",
+    ] {
+        assert!(
+            !vmx.contains(needle),
+            "vmx.rs must not redefine {needle}; linux_boot.rs owns it"
+        );
+    }
 }

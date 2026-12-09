@@ -452,6 +452,60 @@ build-time size caps (still the conservative base-window caps,
 unchanged). No boot is claimed: with no QEMU binary (B10) there
 is still no observed serial run.
 
+**Disposition (Lane 4 Wave-10 follow-up, branch
+`orch2/lane4-linuxboot9`): B3 boot-params population fixed at
+source level; supersedes the Wave-9 remaining-items sentence
+above insofar as it lists `init_size` / cmdline-size; runtime
+proof still pending (B10).** `populate_linux_boot_params_fields`
+in `kernel/src/arch/x86_64/linux_boot.rs` now publishes the
+zero-page fields guest preparation owns — `ramdisk_image` /
+`ramdisk_size` from the actual initramfs GPA + length
+(`LINUX_INITRAMFS_GPA` today; zeroed when the payload carries no
+initramfs, so no stale image bytes survive as a phantom
+initrd), `cmd_line_ptr` / `cmdline_size` consistent with the
+loaded `LINUX_CMDLINE` (the size includes the terminating NUL),
+and the header `init_size` from the parsed bzImage header — and
+`vmx.rs` `write_linux_boot_params` delegates those fields to it
+(the setup-header copy, loader/loadflags/`code32_start`/heap
+fields, and the e820 table are unchanged; the Wave-9
+`kernel_alignment` GPA relocation is untouched, and the SVM
+path inherits the population through the shared preparation).
+Gating mirrors `parse`: the legacy ramdisk fields and
+`cmd_line_ptr` exist since boot protocol 2.00 (the parse
+floor), `cmdline_size` since 2.06
+(`BZ_MIN_PROTOCOL_WITH_CMDLINE_SIZE`), and `init_size` since
+2.10; a protocol too old to carry a field the writer publishes,
+a value that does not fit its 32-bit protocol field, or a
+too-small page is refused fail-closed with a typed error before
+any byte is written, instead of writing reserved space. Host
+pins: 6 new tests in `linux_boot_payload_tests.rs` asserting
+the written field values on a synthetic sentinel-filled page
+(initrd/cmdline/`init_size`, no-initramfs zeroing), the
+protocol-boundary refusals with untouched-page proof (0x0205,
+0x0206, and 0x0209 refused; 0x020a accepted), u32-overflow and
+small-page refusals, repo-payload population against the guest
+layout (`init_size` 34,410,496), and single-source pins over
+`linux_boot.rs`/`vmx.rs`. Gates, run from `/tmp` for host tests
+with `CARGO_BUILD_JOBS=3
+CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  (RUST_MIN_STACK=67108864) → 69 passed; 0 failed (63 baseline + 6 new)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload (no env vars)
+  → Finished
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke
+  → Finished
+```
+
+Remaining B3 items after this slice: the ACPI RSDP/XSDP pointer
+(still unwritten), the fixed cmdline content, and the
+build-time size caps (still the conservative base-window caps,
+unchanged). No boot is claimed: with no QEMU binary (B10) there
+is still no observed serial run.
+
 ### B4 — VMX exit handling stops at the first unsupported event
 
 - **HLT stops the run** (`vmx.rs:2938-2950`: `VmExitAction::Stop`,
