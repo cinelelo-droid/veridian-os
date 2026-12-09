@@ -1,4 +1,4 @@
-//! Host-side loopback VFS transport over the pure wire codec (B2 step 2).
+//! Host-side loopback VFS transport over the pure wire codec (B2 step 3).
 //!
 //! [`WireLoopbackTransport`] implements [`VfsTransport`] by composing
 //! [`crate::wire_codec`] with the existing typed surface: each typed
@@ -19,10 +19,13 @@
 //!
 //! # Scope and limitations (codec v1)
 //!
-//! * Buffer *contents* never cross the wire.  Following the codec's
-//!   `aux0` convention, only the byte count travels for `Read`/`Write`;
-//!   the data itself stays in the inner transport's mock memory.  The
-//!   loopback therefore proves header/path framing, not a data plane.
+//! * Buffer *contents* cross the wire on the step-3 data plane: a
+//!   transport-local chunked trailer ([`WIRE_DATA_MAGIC`]) appended
+//!   after the codec message (request direction for `Write`, reply
+//!   direction for `Read`), still sliced into 8-word frames.  The
+//!   codec itself is unchanged (its `aux0` still carries only the
+//!   `Read`/`Write` byte count); the trailer carries the bytes.  See
+//!   [`encode_data`] for the format and checksum/length discipline.
 //! * `PathRef`/`BufferRef` pointers are address-space tokens, not
 //!   data.  Path *bytes* cross the wire inline (staged from mock
 //!   memory exactly as `InProcessVfsTransport` stages them); the
@@ -38,6 +41,29 @@
 //!   that typed error instead of being dispatched.  For every request
 //!   that passes the typed `validate()`s, the reply through this
 //!   transport is identical to direct dispatch.
+//!
+//! # Data plane (step 3)
+//!
+//! `Write`: the loopback snapshots the source bytes from mock memory
+//! (after the same `validate_buffer_access` gate the inner transport
+//! applies) and round-trips them through the chunked trailer; the
+//! decoded bytes are proven byte-identical to the snapshot, and
+//! only then is the request dispatched.  A data-plane decode
+//! failure (truncation, hostile length/offset, checksum mismatch
+//! from a mutated byte) is *refused*: the typed error reply is
+//! returned and nothing is dispatched.
+//!
+//! `Read`: mock memory offers no readback of a writable region, so
+//! the loopback sources the reply bytes by *peeking* — after the
+//! same lookup/rights checks the inner read applies, it reads via
+//! the driver at the current offset and immediately seeks back by
+//! the peeked count, restoring the offset exactly.  The peeked bytes
+//! round-trip through the chunked trailer (a decode failure is
+//! refused the same way: typed error, offset untouched, nothing
+//! dispatched) and the inner dispatch then delivers the identical
+//! byte range.  Peek failures of any kind fall through to plain
+//! dispatch, so canonical inner errors (bad handle, directory,
+//! rights) stay byte-identical to direct dispatch.
 //!
 //! # Reply framing
 //!
@@ -68,8 +94,11 @@ use crate::ipc::{
     StatRequest, StatResponse, UnlinkRequest, UnlinkResponse, VfsDirEntry, VfsMessageHeader,
     VfsOpcode, VfsReplyHeader, WriteRequest, WriteResponse, VFS_ABI_VERSION, VFS_MAX_PAYLOAD_SIZE,
 };
+use crate::fs_mock::VFS_MOCK_MAX_FILE_SIZE;
+use crate::memory::VFS_MAX_MOCK_REGION_SIZE;
 use crate::mock_transport::VfsTransport;
 use crate::path::VFS_MAX_PATH_LEN;
+use crate::security::VfsRights;
 use crate::types::{
     BufferRef, FileMode, FileStat, FileType, OpenFlags, PathRef, ProcessId, SeekWhence, VfsHandle,
 };
@@ -113,6 +142,176 @@ pub const WIRE_REPLY_BUF_BYTES: usize = 320;
 const _: () = assert!(WIRE_REQUEST_BUF_BYTES
     >= encoded_len(WIRE_MAX_PATH_LEN).unwrap() + rename_ext_encoded_len(WIRE_MAX_PATH_LEN).unwrap());
 const _: () = assert!(WIRE_REPLY_BUF_BYTES >= reply_encoded_len(WIRE_REPLY_MAX_PAYLOAD).unwrap());
+
+/// Trailer/chunk-header magic for data-plane messages: the ASCII
+/// bytes `VFS4` read little-endian.
+pub const WIRE_DATA_MAGIC: u32 = 0x3453_4656;
+/// Payload bytes carried by one data chunk (one payload frame).
+pub const WIRE_DATA_CHUNK_PAYLOAD_MAX: usize = WIRE_FRAME_BYTES;
+/// Maximum data-plane payload, in bytes.  Mirrors the mock-memory
+/// region cap: a loopback buffer can never validly exceed one
+/// region, so this bounds every staging buffer on the data plane.
+pub const WIRE_DATA_MAX_LEN: usize = VFS_MAX_MOCK_REGION_SIZE;
+/// Largest encoded data message the loopback stages: one trailer
+/// header frame plus, per chunk, a header frame and a payload frame
+/// (129 frames for a maximal payload).
+pub const WIRE_DATA_BUF_BYTES: usize = 8256;
+
+const _: () = assert!(WIRE_DATA_BUF_BYTES == data_encoded_len(WIRE_DATA_MAX_LEN).unwrap());
+
+/// Exact encoded length of a data message carrying `payload_len`
+/// bytes: one trailer header frame plus two frames (chunk header +
+/// payload) per chunk, or `None` on overflow.
+pub const fn data_encoded_len(payload_len: usize) -> Option<usize> {
+    let chunks = match payload_len.checked_add(WIRE_DATA_CHUNK_PAYLOAD_MAX - 1) {
+        Some(v) => v / WIRE_DATA_CHUNK_PAYLOAD_MAX,
+        None => return None,
+    };
+    let frames = match chunks.checked_mul(2) {
+        Some(v) => match v.checked_add(1) {
+            Some(f) => f,
+            None => return None,
+        },
+        None => return None,
+    };
+    frames.checked_mul(WIRE_FRAME_BYTES)
+}
+
+/// FNV-1a 32-bit checksum over `bytes`.  Corruption detection for
+/// the loopback data plane only — not a security MAC.
+fn fnv1a32(bytes: &[u8]) -> u32 {
+    let mut hash: u32 = 0x811C_9DC5;
+    for &b in bytes {
+        hash ^= u32::from(b);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    hash
+}
+
+/// Encode one data-plane message into `out` and return the number
+/// of bytes written (always a whole number of frames).  Format (all
+/// integers little-endian, every unit one 64-byte word frame):
+///
+/// * Trailer header frame: magic [`WIRE_DATA_MAGIC`], `total_len`
+///   (`u32`), `chunk_count` (`u32`, `ceil(total_len / 64)`, zero for
+///   an empty payload), `total_checksum` (FNV-1a 32 over all payload
+///   bytes), then 48 reserved zero bytes.
+/// * Per chunk `i`: a chunk header frame (magic, `offset` =
+///   `i * 64`, `chunk_len` = payload bytes in this chunk,
+///   `chunk_checksum` = FNV-1a 32 over those bytes, 48 reserved
+///   zero bytes) followed by one payload frame holding the chunk
+///   bytes, zero-padded to the frame boundary.
+///
+/// All validation (payload cap, output capacity) happens before any
+/// byte is written, so a failed call leaves `out` unmodified.
+/// Errors: `InvalidMessageSize` if `payload` exceeds
+/// [`WIRE_DATA_MAX_LEN`] or `out` is too small.
+pub fn encode_data(out: &mut [u8], payload: &[u8]) -> VfsResult<usize> {
+    if payload.len() > WIRE_DATA_MAX_LEN {
+        return Err(VfsError::InvalidMessageSize);
+    }
+    let total = data_encoded_len(payload.len()).ok_or(VfsError::InvalidMessageSize)?;
+    if out.len() < total {
+        return Err(VfsError::InvalidMessageSize);
+    }
+    let chunks = payload.len().div_ceil(WIRE_DATA_CHUNK_PAYLOAD_MAX);
+    for b in &mut out[..total] {
+        *b = 0;
+    }
+    put_u32(out, 0, WIRE_DATA_MAGIC);
+    put_u32(out, 4, payload.len() as u32);
+    put_u32(out, 8, chunks as u32);
+    put_u32(out, 12, fnv1a32(payload));
+    for i in 0..chunks {
+        let base = WIRE_FRAME_BYTES + i * 2 * WIRE_FRAME_BYTES;
+        let start = i * WIRE_DATA_CHUNK_PAYLOAD_MAX;
+        let end = (start + WIRE_DATA_CHUNK_PAYLOAD_MAX).min(payload.len());
+        put_u32(out, base, WIRE_DATA_MAGIC);
+        put_u32(out, base + 4, start as u32);
+        put_u32(out, base + 8, (end - start) as u32);
+        put_u32(out, base + 12, fnv1a32(&payload[start..end]));
+        out[base + WIRE_FRAME_BYTES..base + WIRE_FRAME_BYTES + (end - start)]
+            .copy_from_slice(&payload[start..end]);
+    }
+    Ok(total)
+}
+
+/// Decode one data-plane message from `input` (which must contain
+/// exactly one encoded message) into `out`, returning the payload
+/// length written.  Every length/offset from the wire is
+/// bounds-checked with checked arithmetic before any slicing, chunk
+/// offsets/lengths must match their sequential positions, padding
+/// and reserved bytes must be zero, and both the per-chunk and
+/// whole-payload FNV-1a checksums must match — a byte mutated
+/// mid-stream is therefore detected, never silently delivered.
+/// Truncation, trailing garbage, and hostile lengths/offsets are
+/// typed errors, never panics.  On error `out` may be partially
+/// written and its contents are unspecified.
+///
+/// Errors: `InvalidMessageSize` for bad total length/frame or chunk
+/// counts (including a wire `total_len` past [`WIRE_DATA_MAX_LEN`]
+/// and an undersized `out`); `InvalidInput` for bad magic, wrong
+/// chunk offset, non-zero padding, or checksum mismatch;
+/// `InvalidReservedField` for non-zero reserved bytes.
+pub fn decode_data(input: &[u8], out: &mut [u8]) -> VfsResult<usize> {
+    if input.len() < WIRE_FRAME_BYTES || !input.len().is_multiple_of(WIRE_FRAME_BYTES) {
+        return Err(VfsError::InvalidMessageSize);
+    }
+    if get_u32(input, 0) != WIRE_DATA_MAGIC {
+        return Err(VfsError::InvalidInput);
+    }
+    let total_len = get_u32(input, 4) as usize;
+    if total_len > WIRE_DATA_MAX_LEN {
+        return Err(VfsError::InvalidMessageSize);
+    }
+    let expected_bytes = data_encoded_len(total_len).ok_or(VfsError::InvalidMessageSize)?;
+    let expected_chunks = total_len.div_ceil(WIRE_DATA_CHUNK_PAYLOAD_MAX);
+    if get_u32(input, 8) as usize != expected_chunks || input.len() != expected_bytes {
+        return Err(VfsError::InvalidMessageSize);
+    }
+    if out.len() < total_len {
+        return Err(VfsError::InvalidMessageSize);
+    }
+    if input[16..64].iter().any(|&b| b != 0) {
+        return Err(VfsError::InvalidReservedField);
+    }
+    let total_checksum = get_u32(input, 12);
+    for i in 0..expected_chunks {
+        let base = WIRE_FRAME_BYTES + i * 2 * WIRE_FRAME_BYTES;
+        if get_u32(input, base) != WIRE_DATA_MAGIC {
+            return Err(VfsError::InvalidInput);
+        }
+        if input[base + 16..base + 64].iter().any(|&b| b != 0) {
+            return Err(VfsError::InvalidReservedField);
+        }
+        let offset = i * WIRE_DATA_CHUNK_PAYLOAD_MAX;
+        if get_u32(input, base + 4) as usize != offset {
+            return Err(VfsError::InvalidInput);
+        }
+        let chunk_len = get_u32(input, base + 8) as usize;
+        let expected_len = (total_len - offset).min(WIRE_DATA_CHUNK_PAYLOAD_MAX);
+        if chunk_len != expected_len {
+            return Err(VfsError::InvalidMessageSize);
+        }
+        let payload_start = base + WIRE_FRAME_BYTES;
+        let payload_end = payload_start + chunk_len;
+        if input[payload_end..payload_start + WIRE_FRAME_BYTES]
+            .iter()
+            .any(|&b| b != 0)
+        {
+            return Err(VfsError::InvalidInput);
+        }
+        let chunk = &input[payload_start..payload_end];
+        if fnv1a32(chunk) != get_u32(input, base + 12) {
+            return Err(VfsError::InvalidInput);
+        }
+        out[offset..offset + chunk_len].copy_from_slice(chunk);
+    }
+    if fnv1a32(&out[..total_len]) != total_checksum {
+        return Err(VfsError::InvalidInput);
+    }
+    Ok(total_len)
+}
 
 fn put_u16(out: &mut [u8], off: usize, v: u16) {
     out[off..off + 2].copy_from_slice(&v.to_le_bytes());
@@ -264,6 +463,22 @@ pub enum WireFault {
     GarbageReply,
     /// Increment the encoded reply's `request_id` by one.
     WrongReplyRequestId,
+}
+
+/// One-shot corruption applied to the next data-plane message in
+/// either direction (a `Write` request's data trailer or a `Read`
+/// reply's data trailer) — a test-only fault injector proving that
+/// mutated payload bytes are detected by the framing checksums and
+/// refused with typed errors, never delivered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WireDataFault {
+    /// Deliver only the first `n` bytes of the encoded data message.
+    TruncateData(usize),
+    /// XOR the byte at `offset` (from the data message start) with
+    /// `xor` — e.g. a payload byte mid-stream.
+    CorruptDataByte { offset: usize, xor: u8 },
+    /// Replace the whole encoded data message with `0xFF` bytes.
+    GarbageData,
 }
 
 /// Push every frame in `buf` through `frame_to_words` + `words_to_frame`
@@ -497,7 +712,10 @@ pub struct WireLoopbackTransport {
     inner: InProcessVfsTransport,
     req_buf: Box<[u8]>,
     reply_buf: Box<[u8]>,
+    data_wire: Box<[u8]>,
+    data_decoded: Box<[u8]>,
     next_reply_fault: Option<WireFault>,
+    next_data_fault: Option<WireDataFault>,
 }
 
 impl WireLoopbackTransport {
@@ -507,7 +725,10 @@ impl WireLoopbackTransport {
             inner,
             req_buf: alloc::boxed::Box::new([0u8; WIRE_REQUEST_BUF_BYTES]),
             reply_buf: alloc::boxed::Box::new([0u8; WIRE_REPLY_BUF_BYTES]),
+            data_wire: alloc::boxed::Box::new([0u8; WIRE_DATA_BUF_BYTES]),
+            data_decoded: alloc::boxed::Box::new([0u8; WIRE_DATA_MAX_LEN]),
             next_reply_fault: None,
+            next_data_fault: None,
         }
     }
 
@@ -526,6 +747,13 @@ impl WireLoopbackTransport {
     /// a fault.
     pub fn inject_reply_fault(&mut self, fault: WireFault) {
         self.next_reply_fault = Some(fault);
+    }
+
+    /// Schedule a one-shot corruption of the next data-plane
+    /// message (either direction).  Test-only fault injection;
+    /// production loopback use never sets a fault.
+    pub fn inject_data_fault(&mut self, fault: WireDataFault) {
+        self.next_data_fault = Some(fault);
     }
 
     /// Stage path bytes exactly as the inner transport does (mock
@@ -701,6 +929,118 @@ impl WireLoopbackTransport {
                 len
             }
         }
+    }
+
+    /// Encode `payload` as a chunked data message, round-trip every
+    /// frame through the word stage, apply any injected data fault,
+    /// decode, and verify the decoded bytes are exactly `payload`
+    /// (the framing checksums already guarantee this; a mismatch is
+    /// `InvalidInput`).  The decoded bytes are left in
+    /// `data_decoded[..len]`.  Any error means the transfer must be
+    /// refused — callers return it before dispatching.
+    fn data_round_trip(&mut self, payload: &[u8]) -> VfsResult<usize> {
+        let n = encode_data(&mut self.data_wire, payload)?;
+        words_round_trip(&mut self.data_wire[..n]);
+        let effective = self.apply_data_fault(n);
+        let m = decode_data(&self.data_wire[..effective], &mut self.data_decoded)?;
+        if m != payload.len() || self.data_decoded[..m] != payload[..] {
+            return Err(VfsError::InvalidInput);
+        }
+        Ok(m)
+    }
+
+    /// Apply (and consume) the pending one-shot data fault to the
+    /// encoded data message in `data_wire[..len]`; returns the
+    /// effective delivered length.
+    fn apply_data_fault(&mut self, len: usize) -> usize {
+        let Some(fault) = self.next_data_fault.take() else {
+            return len;
+        };
+        match fault {
+            WireDataFault::TruncateData(n) => n.min(len),
+            WireDataFault::CorruptDataByte { offset, xor } => {
+                if offset < len {
+                    self.data_wire[offset] ^= xor;
+                }
+                len
+            }
+            WireDataFault::GarbageData => {
+                for b in &mut self.data_wire[..len] {
+                    *b = 0xFF;
+                }
+                len
+            }
+        }
+    }
+
+    /// Best-effort source bytes for a `Read` data plane: mock
+    /// memory has no writable-region readback, so peek through the
+    /// driver at the handle's current offset and immediately seek
+    /// back by the peeked count, restoring the offset exactly.
+    /// Mirrors the inner read's gates (buffer validity, handle
+    /// lookup, `READ_DATA` right, readable flags); any failure
+    /// returns `Ok(None)` and the caller falls through to plain
+    /// dispatch, which reproduces the canonical inner error.  The
+    /// only hard error is a failed offset restore after a
+    /// successful peek (`InternalError`) — unreachable for a valid
+    /// handle, since seeking back by a non-negative count lands at
+    /// a non-negative offset.  On `Some((n, bytes))` the offset is
+    /// exactly as found and `bytes[..n]` is what the following
+    /// dispatch will deliver.
+    fn peek_read_bytes(
+        &mut self,
+        req: &ReadRequest,
+    ) -> VfsResult<Option<(usize, [u8; VFS_MOCK_MAX_FILE_SIZE])>> {
+        let cap = (req.buf.len as usize).min(VFS_MOCK_MAX_FILE_SIZE);
+        if cap == 0 {
+            return Ok(Some((0, [0u8; VFS_MOCK_MAX_FILE_SIZE])));
+        }
+        if self
+            .inner
+            .memory()
+            .validate_buffer_access(req.buf, true)
+            .is_err()
+        {
+            return Ok(None);
+        }
+        let entry = match self.inner.server().lookup_handle(req.handle, req.header.pid) {
+            Ok(e) => e,
+            Err(_) => return Ok(None),
+        };
+        if !entry.granted_rights.contains(VfsRights::READ_DATA) || !entry.flags.can_read() {
+            return Ok(None);
+        }
+        let mut temp = [0u8; VFS_MOCK_MAX_FILE_SIZE];
+        let n = {
+            let (driver, fs) =
+                match self.inner.server_mut().get_driver_and_fs_mut(entry.driver_id) {
+                    Ok(pair) => pair,
+                    Err(_) => return Ok(None),
+                };
+            match driver.read(entry.driver_handle, &mut temp[..cap], fs) {
+                Ok(c) if (c as usize) <= cap => c as usize,
+                _ => return Ok(None),
+            }
+        };
+        if n > 0 {
+            let restore = SeekRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::Seek,
+                    req.header.request_id,
+                    req.header.pid,
+                    SeekRequest::payload_size(),
+                ),
+                handle: req.handle,
+                offset: -(n as i64),
+                whence: SeekWhence::Cur,
+                _pad: [0; 7],
+            };
+            let rsp = self.inner.send_seek(&restore);
+            if rsp.header.result.is_err() {
+                return Err(VfsError::InternalError);
+            }
+        }
+        Ok(Some((n, temp)))
     }
 }
 
@@ -1319,6 +1659,21 @@ impl VfsTransport for WireLoopbackTransport {
             Ok(d) => d,
             Err(e) => return err_read(req, e),
         };
+        // Data plane (reply direction): source the bytes by peek
+        // (see `peek_read_bytes`), round-trip them through the
+        // chunked trailer, and refuse on any decode failure —
+        // nothing is dispatched and the offset is untouched.  Peek
+        // failures fall through to plain dispatch below, which
+        // reproduces the canonical inner error reply.
+        match self.peek_read_bytes(req) {
+            Ok(Some((n, temp))) => {
+                if let Err(e) = self.data_round_trip(&temp[..n]) {
+                    return err_read(req, e);
+                }
+            }
+            Ok(None) => {}
+            Err(e) => return err_read(req, e),
+        }
         let recon = ReadRequest {
             header: recon_header(&dec, VfsOpcode::Read, ReadRequest::payload_size()),
             handle: dec.handle,
@@ -1339,6 +1694,29 @@ impl VfsTransport for WireLoopbackTransport {
         if req.buf.flags != 0 {
             return err_write(req, VfsError::InvalidReservedField);
         }
+        // Data plane (request direction): snapshot the source bytes
+        // behind the same gates the inner transport applies first
+        // (buffer validity, then the region read), so invalid-buffer
+        // identity is preserved.  The length cap is unreachable
+        // after validation passes (no region exceeds it) and is
+        // kept as a defensive bound for the staging buffer.
+        let len = req.buf.len as usize;
+        let mut snap = alloc::boxed::Box::new([0u8; WIRE_DATA_MAX_LEN]);
+        if len > 0 {
+            if let Err(e) = self.inner.memory().validate_buffer_access(req.buf, false) {
+                return err_write(req, e);
+            }
+            if len > WIRE_DATA_MAX_LEN {
+                return err_write(req, VfsError::InvalidMessageSize);
+            }
+            if let Err(e) = self
+                .inner
+                .memory()
+                .read_bytes(req.buf.ptr, req.buf.len, &mut snap[..len])
+            {
+                return err_write(req, e);
+            }
+        }
         let wire = WireRequest {
             opcode: VfsOpcode::Write,
             request_id: req.header.request_id,
@@ -1352,6 +1730,17 @@ impl VfsTransport for WireLoopbackTransport {
             Ok(d) => d,
             Err(e) => return err_write(req, e),
         };
+        // Round-trip the payload through the chunked trailer and
+        // refuse on any decode failure: nothing is dispatched and
+        // the file is untouched.  On success the decoded bytes are
+        // proven byte-identical to the snapshot (checksums plus
+        // equality in `data_round_trip`), so the inner dispatch
+        // reading the source region consumes exactly what crossed
+        // the wire — the source region is read-only, so there is
+        // no separate server-side copy to install the bytes into.
+        if let Err(e) = self.data_round_trip(&snap[..len]) {
+            return err_write(req, e);
+        }
         let recon = WriteRequest {
             header: recon_header(&dec, VfsOpcode::Write, WriteRequest::payload_size()),
             handle: dec.handle,
@@ -1852,6 +2241,7 @@ mod tests {
     use crate::security::{VfsCredentials, VfsRights, SYSTEM_GROUP_ID, SYSTEM_PRINCIPAL_ID};
     use crate::server::{MockFsDriver, VfsServer};
     use std::string::String;
+    use std::vec;
     use std::vec::Vec;
 
     fn np(path: &str) -> crate::path::NormalizedPath {
@@ -2573,5 +2963,413 @@ mod tests {
         assert_eq!(st.size, 5);
         client.close(fd).unwrap();
         assert_eq!(client.open_fd_count(), 0);
+    }
+
+    // -- step-3 data plane ---------------------------------------------------
+
+    /// Arbitrary binary payload (including zero bytes).
+    fn data_pattern(n: usize) -> Vec<u8> {
+        (0..n).map(|i| ((i * 37 + 11) % 256) as u8).collect()
+    }
+
+    /// Path-shaped payload (`/aaaa…`): mock memory has no
+    /// writable-region readback, but `read_path` returns the bytes
+    /// of any region, so a valid path string lets tests read back
+    /// exactly what a `Read` delivered into the writable buffer.
+    fn path_pattern(n: usize) -> Vec<u8> {
+        if n == 0 {
+            return Vec::new();
+        }
+        let mut v = Vec::with_capacity(n);
+        v.push(b'/');
+        while v.len() < n {
+            let idx = v.len() - 1;
+            v.push(b'a' + (idx % 26) as u8);
+        }
+        v
+    }
+
+    fn encode_data_ok(payload: &[u8]) -> Vec<u8> {
+        let mut buf = vec![0xEEu8; data_encoded_len(payload.len()).unwrap()];
+        let n = encode_data(&mut buf, payload).unwrap();
+        assert_eq!(n, buf.len());
+        buf
+    }
+
+    #[test]
+    fn wire_data_round_trip_sizes_and_frame_counts() {
+        assert_eq!(data_encoded_len(0), Some(64));
+        assert_eq!(data_encoded_len(64), Some(192));
+        assert_eq!(data_encoded_len(65), Some(320));
+        assert_eq!(data_encoded_len(WIRE_DATA_MAX_LEN), Some(8256));
+        assert_eq!(data_encoded_len(usize::MAX), None);
+        for n in [0usize, 1, 63, 64, 65, 127, 128, 129, 200, 256, 4096] {
+            let payload = data_pattern(n);
+            let encoded = encode_data_ok(&payload);
+            assert_eq!(encoded.len() % WIRE_FRAME_BYTES, 0, "size {n}");
+            // Every frame survives the word stage byte-identically.
+            let mut rebuilt = Vec::new();
+            for frame in encoded.chunks(WIRE_FRAME_BYTES) {
+                let words = frame_to_words(frame).unwrap();
+                let mut back = [0u8; WIRE_FRAME_BYTES];
+                words_to_frame(&words, &mut back).unwrap();
+                assert_eq!(&back, frame, "size {n}");
+                rebuilt.extend_from_slice(&back);
+            }
+            assert_eq!(rebuilt, encoded, "size {n}");
+            let mut out = vec![0xEEu8; n];
+            let m = decode_data(&rebuilt, &mut out).unwrap();
+            assert_eq!(m, n, "size {n}");
+            assert_eq!(out, payload, "size {n}");
+        }
+    }
+
+    #[test]
+    fn wire_data_decode_rejects_truncation_and_hostile_fields() {
+        let payload = data_pattern(200);
+        let good = encode_data_ok(&payload);
+        assert_eq!(good.len(), 576); // trailer + 4 chunks x 2 frames
+        let mut out = [0u8; 200];
+        assert_eq!(decode_data(&good, &mut out).unwrap(), 200);
+        assert_eq!(out, payload[..]);
+
+        // Every truncation is a typed size error, never a panic.
+        for cut in 0..good.len() {
+            assert_eq!(
+                decode_data(&good[..cut], &mut out),
+                Err(VfsError::InvalidMessageSize),
+                "prefix of {cut} bytes"
+            );
+        }
+        // Trailing garbage likewise.
+        let mut extra = good.clone();
+        extra.extend_from_slice(&[0u8; WIRE_FRAME_BYTES]);
+        assert_eq!(decode_data(&extra, &mut out), Err(VfsError::InvalidMessageSize));
+
+        // Hostile trailer fields map to their typed errors.
+        let mut m = good.clone();
+        m[0] ^= 0xFF;
+        assert_eq!(decode_data(&m, &mut out), Err(VfsError::InvalidInput), "magic");
+        for hostile in [4097u32, 1_000_000, u32::MAX] {
+            let mut m = good.clone();
+            m[4..8].copy_from_slice(&hostile.to_le_bytes());
+            assert_eq!(
+                decode_data(&m, &mut out),
+                Err(VfsError::InvalidMessageSize),
+                "total_len {hostile}"
+            );
+        }
+        // total_len shrunk by one: last chunk_len no longer matches.
+        let mut m = good.clone();
+        m[4..8].copy_from_slice(&199u32.to_le_bytes());
+        assert_eq!(decode_data(&m, &mut out), Err(VfsError::InvalidMessageSize));
+        let mut m = good.clone();
+        m[8..12].copy_from_slice(&99u32.to_le_bytes());
+        assert_eq!(decode_data(&m, &mut out), Err(VfsError::InvalidMessageSize), "chunk_count");
+        let mut m = good.clone();
+        m[12] ^= 0xFF;
+        assert_eq!(decode_data(&m, &mut out), Err(VfsError::InvalidInput), "total checksum");
+        let mut m = good.clone();
+        m[16] = 1;
+        assert_eq!(
+            decode_data(&m, &mut out),
+            Err(VfsError::InvalidReservedField),
+            "trailer reserved"
+        );
+
+        // Hostile chunk fields: chunk 1 header frame starts at 192,
+        // chunk 0 header at 64, its payload at 128.
+        let mut m = good.clone();
+        m[192..196].copy_from_slice(&999u32.to_le_bytes());
+        assert_eq!(decode_data(&m, &mut out), Err(VfsError::InvalidInput), "chunk offset");
+        let mut m = good.clone();
+        m[72..76].copy_from_slice(&63u32.to_le_bytes());
+        assert_eq!(
+            decode_data(&m, &mut out),
+            Err(VfsError::InvalidMessageSize),
+            "chunk_len"
+        );
+        let mut m = good.clone();
+        m[64 + 20] = 1;
+        assert_eq!(
+            decode_data(&m, &mut out),
+            Err(VfsError::InvalidReservedField),
+            "chunk reserved"
+        );
+
+        // Mid-stream mutations: payload byte, chunk checksum field,
+        // and last-chunk padding byte are all detected.
+        let mut m = good.clone();
+        m[128 + 5] ^= 0xFF;
+        assert_eq!(decode_data(&m, &mut out), Err(VfsError::InvalidInput), "payload byte");
+        let mut m = good.clone();
+        m[64 + 12] ^= 0xFF;
+        assert_eq!(decode_data(&m, &mut out), Err(VfsError::InvalidInput), "chunk checksum");
+        let mut m = good.clone();
+        m[512 + 8] = 0xAA; // padding in chunk 3's payload frame
+        assert_eq!(decode_data(&m, &mut out), Err(VfsError::InvalidInput), "padding");
+
+        // Undersized output buffer is a typed size error.
+        assert_eq!(
+            decode_data(&good, &mut [0u8; 199]),
+            Err(VfsError::InvalidMessageSize)
+        );
+
+        // Single-byte corruption anywhere never panics.
+        for i in 0..good.len() {
+            let mut m = good.clone();
+            m[i] ^= 0xFF;
+            let _ = decode_data(&m, &mut out);
+        }
+    }
+
+    #[test]
+    fn wire_data_encode_failures_write_nothing() {
+        let hostile = vec![7u8; WIRE_DATA_MAX_LEN + 1];
+        let mut out = vec![0xEEu8; WIRE_DATA_BUF_BYTES];
+        assert_eq!(encode_data(&mut out, &hostile), Err(VfsError::InvalidMessageSize));
+        assert!(out.iter().all(|&b| b == 0xEE));
+        let mut small = [0xEEu8; 575];
+        assert_eq!(
+            encode_data(&mut small, &data_pattern(200)),
+            Err(VfsError::InvalidMessageSize)
+        );
+        assert!(small.iter().all(|&b| b == 0xEE));
+    }
+
+    fn make_data_memory() -> MockUserMemory {
+        let mut mem = MockUserMemory::new();
+        mem.register_readonly(0x1000, b"/file").unwrap();
+        mem.register_readonly(0x3000, &path_pattern(256)).unwrap();
+        mem.register_writable(0x2000, 512).unwrap();
+        mem
+    }
+
+    /// Write each size (ascending, so the file content is always
+    /// the pattern prefix), stat, then read back; returns reply
+    /// renderings plus the delivered bytes per size.
+    fn run_write_read_sizes<T: VfsTransport>(
+        t: &mut T,
+        pid: ProcessId,
+        readback: &dyn Fn(&T, u32) -> Vec<u8>,
+    ) -> Vec<(String, Vec<u8>)> {
+        let mut out: Vec<(String, Vec<u8>)> = Vec::new();
+        let mut rid = 100u64;
+        let next = |rid: &mut u64| {
+            *rid += 1;
+            *rid
+        };
+        let opened = t.send_open(&OpenRequest {
+            header: hdr(VfsOpcode::Open, next(&mut rid), pid, OpenRequest::payload_size()),
+            path: PathRef::new(0x1000, 5),
+            flags: OpenFlags::RDWR | OpenFlags::CREATE,
+            mode: FileMode::new_regular(0o644),
+            _pad: [0; 2],
+        });
+        out.push((std::format!("{:?}", opened), Vec::new()));
+        let h = opened.handle;
+        for size in [0usize, 5, 63, 64, 65, 200, 256] {
+            let rsp = t.send_seek(&SeekRequest {
+                header: hdr(VfsOpcode::Seek, next(&mut rid), pid, SeekRequest::payload_size()),
+                handle: h,
+                offset: 0,
+                whence: SeekWhence::Set,
+                _pad: [0; 7],
+            });
+            out.push((std::format!("{:?}", rsp), Vec::new()));
+            let rsp = t.send_write(&WriteRequest {
+                header: hdr(VfsOpcode::Write, next(&mut rid), pid, WriteRequest::payload_size()),
+                handle: h,
+                buf: BufferRef::new(0x3000, size as u32),
+            });
+            out.push((std::format!("{:?}", rsp), Vec::new()));
+            let rsp = t.send_stat(&StatRequest {
+                header: hdr(VfsOpcode::Stat, next(&mut rid), pid, StatRequest::payload_size()),
+                handle: h,
+            });
+            out.push((std::format!("size={}", rsp.stat.size), Vec::new()));
+            let rsp = t.send_seek(&SeekRequest {
+                header: hdr(VfsOpcode::Seek, next(&mut rid), pid, SeekRequest::payload_size()),
+                handle: h,
+                offset: 0,
+                whence: SeekWhence::Set,
+                _pad: [0; 7],
+            });
+            out.push((std::format!("{:?}", rsp), Vec::new()));
+            let rsp = t.send_read(&ReadRequest {
+                header: hdr(VfsOpcode::Read, next(&mut rid), pid, ReadRequest::payload_size()),
+                handle: h,
+                buf: BufferRef::new(0x2000, 512),
+            });
+            let delivered = if rsp.bytes > 0 {
+                readback(t, rsp.bytes as u32)
+            } else {
+                Vec::new()
+            };
+            out.push((std::format!("{:?}", rsp), delivered));
+        }
+        let rsp = t.send_close(&CloseRequest {
+            header: hdr(VfsOpcode::Close, next(&mut rid), pid, CloseRequest::payload_size()),
+            handle: h,
+        });
+        out.push((std::format!("{:?}", rsp), Vec::new()));
+        out
+    }
+
+    #[test]
+    fn wire_data_plane_write_read_identical_to_direct() {
+        let pattern256 = path_pattern(256);
+        let (srv_direct, pid_d) = make_server();
+        let mut direct = InProcessVfsTransport::new(srv_direct, make_data_memory());
+        let direct_records = run_write_read_sizes(&mut direct, pid_d, &|t, n| {
+            t.memory()
+                .read_path(PathRef::new(0x2000, n))
+                .unwrap()
+                .as_bytes()
+                .to_vec()
+        });
+
+        let (srv_wire, pid_w) = make_server();
+        let mut wire = WireLoopbackTransport::new(InProcessVfsTransport::new(
+            srv_wire,
+            make_data_memory(),
+        ));
+        let wire_records = run_write_read_sizes(&mut wire, pid_w, &|t, n| {
+            t.inner()
+                .memory()
+                .read_path(PathRef::new(0x2000, n))
+                .unwrap()
+                .as_bytes()
+                .to_vec()
+        });
+
+        assert_eq!(wire_records, direct_records);
+        // The delivered bytes are the pattern prefix itself, at
+        // every size — empty, partial-chunk (63), chunk-exact (64),
+        // spill (65), and multi-chunk (200, 256).
+        for size in [5usize, 63, 64, 65, 200, 256] {
+            assert!(
+                wire_records.iter().any(|(_, bytes)| bytes == &pattern256[..size]),
+                "delivered bytes for size {size} must equal the pattern prefix"
+            );
+        }
+        assert!(wire_records.iter().any(|(render, _)| render.contains("size=256")));
+    }
+
+    fn data_plane_fixture() -> (WireLoopbackTransport, ProcessId) {
+        let (srv, pid) = make_server();
+        let t = WireLoopbackTransport::new(InProcessVfsTransport::new(srv, make_data_memory()));
+        (t, pid)
+    }
+
+    fn open_data_file(t: &mut WireLoopbackTransport, pid: ProcessId) -> VfsHandle {
+        let rsp = t.send_open(&open_file_req(1, pid));
+        assert!(rsp.header.result.is_ok(), "open: {:?}", rsp.header.result);
+        rsp.handle
+    }
+
+    fn stat_size(t: &mut WireLoopbackTransport, pid: ProcessId, rid: u64, h: VfsHandle) -> u64 {
+        let rsp = t.send_stat(&StatRequest {
+            header: hdr(VfsOpcode::Stat, rid, pid, StatRequest::payload_size()),
+            handle: h,
+        });
+        assert!(rsp.header.result.is_ok(), "stat: {:?}", rsp.header.result);
+        rsp.stat.size
+    }
+
+    #[test]
+    fn wire_data_plane_write_mutation_refused_before_dispatch() {
+        let (mut t, pid) = data_plane_fixture();
+        let h = open_data_file(&mut t, pid);
+        // Mid-stream mutation: trailer frame (64) + chunk header
+        // frame (64) + payload byte 10.
+        t.inject_data_fault(WireDataFault::CorruptDataByte {
+            offset: 128 + 10,
+            xor: 0xFF,
+        });
+        let rsp = t.send_write(&WriteRequest {
+            header: hdr(VfsOpcode::Write, 2, pid, WriteRequest::payload_size()),
+            handle: h,
+            buf: BufferRef::new(0x3000, 200),
+        });
+        assert_eq!(rsp.header.result, VfsError::InvalidInput.to_result_code());
+        assert_eq!(rsp.bytes, 0);
+        assert_eq!(stat_size(&mut t, pid, 3, h), 0, "refused write must not dispatch");
+
+        t.inject_data_fault(WireDataFault::TruncateData(100));
+        let rsp = t.send_write(&WriteRequest {
+            header: hdr(VfsOpcode::Write, 4, pid, WriteRequest::payload_size()),
+            handle: h,
+            buf: BufferRef::new(0x3000, 200),
+        });
+        assert_eq!(rsp.header.result, VfsError::InvalidMessageSize.to_result_code());
+        assert_eq!(stat_size(&mut t, pid, 5, h), 0);
+
+        // Faults are one-shot: the clean write lands in full.
+        let rsp = t.send_write(&WriteRequest {
+            header: hdr(VfsOpcode::Write, 6, pid, WriteRequest::payload_size()),
+            handle: h,
+            buf: BufferRef::new(0x3000, 200),
+        });
+        assert!(rsp.header.result.is_ok());
+        assert_eq!(rsp.bytes, 200);
+        assert_eq!(stat_size(&mut t, pid, 7, h), 200);
+    }
+
+    #[test]
+    fn wire_data_plane_read_mutation_refused_offset_untouched() {
+        let (mut t, pid) = data_plane_fixture();
+        let h = open_data_file(&mut t, pid);
+        let rsp = t.send_write(&WriteRequest {
+            header: hdr(VfsOpcode::Write, 2, pid, WriteRequest::payload_size()),
+            handle: h,
+            buf: BufferRef::new(0x3000, 200),
+        });
+        assert!(rsp.header.result.is_ok() && rsp.bytes == 200);
+        let rsp = t.send_seek(&SeekRequest {
+            header: hdr(VfsOpcode::Seek, 3, pid, SeekRequest::payload_size()),
+            handle: h,
+            offset: 0,
+            whence: SeekWhence::Set,
+            _pad: [0; 7],
+        });
+        assert!(rsp.header.result.is_ok() && rsp.offset == 0);
+
+        t.inject_data_fault(WireDataFault::CorruptDataByte {
+            offset: 128 + 10,
+            xor: 0xFF,
+        });
+        let rsp = t.send_read(&ReadRequest {
+            header: hdr(VfsOpcode::Read, 4, pid, ReadRequest::payload_size()),
+            handle: h,
+            buf: BufferRef::new(0x2000, 512),
+        });
+        assert_eq!(rsp.header.result, VfsError::InvalidInput.to_result_code());
+        assert_eq!(rsp.bytes, 0);
+        // Refused before dispatch: the file offset never moved.
+        let rsp = t.send_seek(&SeekRequest {
+            header: hdr(VfsOpcode::Seek, 5, pid, SeekRequest::payload_size()),
+            handle: h,
+            offset: 0,
+            whence: SeekWhence::Cur,
+            _pad: [0; 7],
+        });
+        assert_eq!(rsp.offset, 0);
+
+        // Clean read delivers the exact pattern prefix.
+        let rsp = t.send_read(&ReadRequest {
+            header: hdr(VfsOpcode::Read, 6, pid, ReadRequest::payload_size()),
+            handle: h,
+            buf: BufferRef::new(0x2000, 512),
+        });
+        assert!(rsp.header.result.is_ok() && rsp.bytes == 200);
+        let delivered = t
+            .inner()
+            .memory()
+            .read_path(PathRef::new(0x2000, 200))
+            .unwrap()
+            .as_bytes()
+            .to_vec();
+        assert_eq!(delivered, path_pattern(200));
     }
 }
