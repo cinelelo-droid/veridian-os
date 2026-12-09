@@ -496,8 +496,11 @@ fn lane8_wave31_seam_census_pin() {
     assert!(idx(&shell, "shell_syscall(SYS_PRINT") < idx(&shell, "shell_syscall(SYS_WAIT"), "shell door order print before wait");
     assert!(idx(&shell, "shell_syscall(SYS_WAIT") < idx(&shell, "shell_syscall(SYS_SIGNAL"), "shell door order wait before signal");
     assert!(idx(&shell, "shell_syscall(SYS_SIGNAL") < idx(&shell, "shell_syscall(SYS_YIELD"), "shell door order signal before yield");
-    for absent in ["SYS_SEND", "SYS_CALL", "SYS_RECV", "SYS_REPLY_RECV"] {
-        assert_eq!(count(&shell, absent), 0, "shell section holds no IPC door");
+    // Wave35 flip: the send-only door landed (shell_syscall7 issues
+    // SYS_SEND once); reply doors stay absent until the receive wave.
+    assert_eq!(count(&shell, "SYS_SEND"), 1, "shell section holds the wave35 send door only");
+    for absent in ["SYS_CALL", "SYS_RECV", "SYS_REPLY_RECV"] {
+        assert_eq!(count(&shell, absent), 0, "shell section holds no reply IPC door");
     }
     let wrapper = window(&main, "fn shell_syscall", "fn shell_print");
     assert_eq!(count(&wrapper, "\"syscall\""), 1, "single asm syscall site in the shell wrapper");
@@ -554,7 +557,7 @@ fn lane8_wave31_harness_recount_pin() {
             ok_sites += 1;
         }
     }
-    assert_eq!(ok_sites, 24, "textual ok site census (wave33)");
+    assert_eq!(ok_sites, 25, "textual ok site census (wave35: inline FOO-KVM mirror-rejection ok)");
     assert_eq!(count(&harness, "ok() {"), 1, "ok helper definition census");
     assert_eq!(count(&harness, "bad() {"), 1, "bad helper definition census");
     assert_eq!(count(&harness, "first-boot harness self-tests: $pass passed, $fail failed"), 1, "summary line census");
@@ -565,7 +568,7 @@ fn lane8_wave31_harness_recount_pin() {
     let vals: Vec<&str> = harness[list_start..list_end].split_whitespace().collect();
     assert_eq!(vals, vec!["0", "1", "77", "124", "126", "127", "2"], "runner rc list literal");
     assert_eq!(vals.len(), 7, "loop iteration census");
-    assert_eq!(ok_sites - 3 + vals.len() + 24 + 10, 62, "derived harness execution census: 21 singles plus 7 rc-loop runs plus 24 grid cases plus 10 sidecar cases (wave33)");
+    assert_eq!(ok_sites - 3 + vals.len() + 24 + 9, 62, "derived harness execution census: 22 singles plus 7 rc-loop runs plus 24 grid cases plus 9 sidecar-function cases (wave35: FOO-KVM case is an inline single)");
     assert_eq!(count(&harness, "runner rc $want_rc -> harness rc $want_rc via exec (no collapse)"), 1, "loop ok site census");
     assert_eq!(count(&harness, "check_backend \"backend fn:"), 24, "derivation grid case census (wave32 section 24)");
     assert_eq!(count(&harness, "STUB_RUNNER_RC=\"$want_rc\""), 1, "stub rc wiring census");

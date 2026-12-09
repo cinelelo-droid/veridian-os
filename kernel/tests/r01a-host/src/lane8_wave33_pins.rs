@@ -846,8 +846,8 @@ fn lane8_wave33_harness_derivation_pin() {
             grid_calls += 1;
         }
     }
-    assert_eq!(ok_sites, 24, "textual ok site census");
-    assert_eq!(count(&harness, "check_sidecar_case \"append_sidecar:"), 10, "sidecar writer case census");
+    assert_eq!(ok_sites, 25, "textual ok site census (wave35: inline FOO-KVM mirror-rejection ok)");
+    assert_eq!(count(&harness, "check_sidecar_case \"append_sidecar:"), 9, "sidecar writer case census (wave35: FOO-KVM case inlined)");
     assert_eq!(sidecar_site, 1, "sidecar loop ok site census");
     assert_eq!(rc_site, 1, "rc loop ok site census");
     assert_eq!(grid_site, 1, "grid ok site census inside check_backend");
@@ -870,6 +870,6 @@ fn lane8_wave33_harness_derivation_pin() {
     assert_eq!(count(&harness, "runner not executable"), 1, "missing-runner guard census");
 
     let singles = ok_sites - rc_site - grid_site - sidecar_site;
-    assert_eq!(singles, 21, "single-run ok site census");
-    assert_eq!(singles + vals.len() + grid_calls + 10, 62, "derived harness execution census: 21 singles + 7 rc-loop + 24 grid + 10 sidecar cases");
+    assert_eq!(singles, 22, "single-run ok site census (wave35: inline FOO-KVM ok is a single)");
+    assert_eq!(singles + vals.len() + grid_calls + 9, 62, "derived harness execution census: 22 singles + 7 rc-loop + 24 grid + 9 sidecar-function cases (wave35)");
 }

@@ -407,7 +407,13 @@ fn wave8_wire_identity_scope_directory_and_error_skip_pin() {
         "reply truncation fault injector must exist"
     );
     let finisher_count = src.matches("fn finish_").count();
-    let skip_count = src.matches("Err(_) if out.header.result.is_err()").count();
+    // Wave35: the queue-composed serve test mirror duplicates the
+    // skip-validate idiom 18 times in the test region; the census
+    // stays production-scoped (finishers live before #[cfg(test)]).
+    let prod_end = src.find("#[cfg(test)]").expect("test region marker");
+    let skip_count = src[..prod_end]
+        .matches("Err(_) if out.header.result.is_err()")
+        .count();
     assert_eq!(finisher_count, 18, "eighteen reply finishers expected");
     assert_eq!(
         skip_count, finisher_count,

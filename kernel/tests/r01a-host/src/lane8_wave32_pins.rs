@@ -143,9 +143,9 @@ fn lane8_wave32_retained_shape_pin() {
         "grant/ready seam arm census in boot window"
     );
 
-    // HANDOFF recount: the shell section still holds exactly
-    // four doors in order and no IPC door token at all, so the
-    // retained spawn added no SYS_SEND path to the shell.
+    // HANDOFF recount: the shell section holds exactly four
+    // legacy doors in order (wave35 flip: plus the send-only
+    // SYS_SEND door via shell_syscall7; still no reply door).
     let shell = window(&main, "fn shell_syscall", "fn shell_entry");
     assert_eq!(count(&shell, "shell_syscall(SYS_"), 4, "shell syscall door census");
     for door in ["shell_syscall(SYS_PRINT", "shell_syscall(SYS_WAIT", "shell_syscall(SYS_SIGNAL", "shell_syscall(SYS_YIELD"] {
@@ -154,8 +154,9 @@ fn lane8_wave32_retained_shape_pin() {
     assert!(idx(&shell, "shell_syscall(SYS_PRINT") < idx(&shell, "shell_syscall(SYS_WAIT"), "shell door order print before wait");
     assert!(idx(&shell, "shell_syscall(SYS_WAIT") < idx(&shell, "shell_syscall(SYS_SIGNAL"), "shell door order wait before signal");
     assert!(idx(&shell, "shell_syscall(SYS_SIGNAL") < idx(&shell, "shell_syscall(SYS_YIELD"), "shell door order signal before yield");
-    for absent in ["SYS_SEND", "SYS_CALL", "SYS_RECV", "SYS_REPLY_RECV"] {
-        assert_eq!(count(&shell, absent), 0, "shell section holds no IPC door");
+    assert_eq!(count(&shell, "SYS_SEND"), 1, "shell section holds the wave35 send door only");
+    for absent in ["SYS_CALL", "SYS_RECV", "SYS_REPLY_RECV"] {
+        assert_eq!(count(&shell, absent), 0, "shell section holds no reply IPC door");
     }
 }
 
@@ -499,8 +500,8 @@ fn lane8_wave32_harness_derivation_pin() {
             grid_calls += 1;
         }
     }
-    assert_eq!(ok_sites, 24, "textual ok site census (wave33)");
-    assert_eq!(count(&harness, "check_sidecar_case \"append_sidecar:"), 10, "sidecar writer case census (wave33 section 25)");
+    assert_eq!(ok_sites, 25, "textual ok site census (wave35: inline FOO-KVM mirror-rejection ok)");
+    assert_eq!(count(&harness, "check_sidecar_case \"append_sidecar:"), 9, "sidecar writer case census (wave35: FOO-KVM case inlined)");
     assert_eq!(sidecar_site, 1, "sidecar loop ok site census (wave33)");
     assert_eq!(rc_site, 1, "rc loop ok site census");
     assert_eq!(grid_site, 1, "grid ok site census inside check_backend");
@@ -522,6 +523,6 @@ fn lane8_wave32_harness_derivation_pin() {
     assert_eq!(count(&harness, "runner not executable"), 1, "missing-runner guard census");
 
     let singles = ok_sites - rc_site - grid_site - sidecar_site;
-    assert_eq!(singles, 21, "single-run ok site census (wave33)");
-    assert_eq!(singles + vals.len() + grid_calls + 10, 62, "derived harness execution census: 21 singles + 7 rc-loop + 24 grid + 10 sidecar cases (wave33)");
+    assert_eq!(singles, 22, "single-run ok site census (wave35: inline FOO-KVM ok is a single)");
+    assert_eq!(singles + vals.len() + grid_calls + 9, 62, "derived harness execution census: 22 singles + 7 rc-loop + 24 grid + 9 sidecar-function cases (wave35)");
 }
