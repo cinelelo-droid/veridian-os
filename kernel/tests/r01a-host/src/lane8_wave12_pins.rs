@@ -196,7 +196,9 @@ fn lane8_wave12_argv_init_runtime_r12_exposure_pin() {
     assert!(main_rs.matches("tcb_configure(").count() >= 10);
     let loader = source_pins::read_anchor("init/src/loader.rs");
     assert!(loader.contains("use crate::runtime::*;"));
-    assert!(loader.matches("tcb_configure(").count() >= 2);
+    // Wave-14: loader virtio-blk site migrated to
+    // tcb_configure_with_args (shell12); one legacy site remains.
+    assert!(loader.matches("tcb_configure(").count() >= 1);
     // Kernel side of the exposure: entry pushes user R12 verbatim
     // into the frame the guard reads.
     let entry = source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");

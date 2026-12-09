@@ -643,6 +643,10 @@ fn lane8_wave11_func_precedence_reserved_duplicate_full_pin() {
         features: 0,
     };
     let mut session = ready_session();
+    // Wave-14 integrator fix: FuncReq now demands an acknowledged
+    // attach (bridge13); prefix Export + AttachAck.
+    assert!(dispatch(&mut session, VbDispatchOp::Export).is_ok());
+    assert!(dispatch(&mut session, VbDispatchOp::AttachAck).is_ok());
     for id in 11..=18u32 {
         assert!(dispatch(&mut session, VbDispatchOp::FuncReq { request_id: id }).is_ok());
     }
@@ -741,6 +745,9 @@ fn lane8_wave11_func_bye_close_clear_state_first_pin() {
 
     // BYE clears into AwaitingByeAck; correlation codes stay shut out.
     let mut session = ready_session();
+    // Wave-14 integrator fix: prefix Export + AttachAck (bridge13 gate).
+    assert!(dispatch(&mut session, VbDispatchOp::Export).is_ok());
+    assert!(dispatch(&mut session, VbDispatchOp::AttachAck).is_ok());
     assert!(dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }).is_ok());
     assert!(dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 8 }).is_ok());
     assert!(dispatch(&mut session, VbDispatchOp::Bye).is_ok());
@@ -768,6 +775,9 @@ fn lane8_wave11_func_bye_close_clear_state_first_pin() {
 
     // close() from Ready clears the table with the state.
     let mut session = ready_session();
+    // Wave-14 integrator fix: prefix Export + AttachAck (bridge13 gate).
+    assert!(dispatch(&mut session, VbDispatchOp::Export).is_ok());
+    assert!(dispatch(&mut session, VbDispatchOp::AttachAck).is_ok());
     let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 3 });
     assert!(session.is_func_request_outstanding(3));
     session.close();
