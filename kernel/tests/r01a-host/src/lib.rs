@@ -7824,3 +7824,11 @@ mod lane8_wave45_census_pins;
 // (see header). Test-only; TESTED only.
 #[cfg(test)]
 mod lane8_wave45_sec_pins;
+// Lane 8 Wave-46 (PRE-F1 baseline census, base e9891baf3):
+// VFS slot definitions in vfs_boot (2100/2101/2102 x1 each;
+// 2103 and CPTR_VFS_SERVER_CSPACE_ROOT absent), serve-one
+// recv/send census, boot_vfs_server retype_cnode_into zero
+// (see header). Baselines flip when F1 lands. Test-only;
+// TESTED only.
+#[cfg(test)]
+mod lane8_wave46_census_pins;
