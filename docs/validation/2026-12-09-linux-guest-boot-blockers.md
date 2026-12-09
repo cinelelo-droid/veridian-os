@@ -2019,4 +2019,44 @@ caps in the backend entry point (wave-28) and the per-backend
 launcher gates (wave-27). Guest consumption of the prepared
 bytes stays unobserved (B10).
 
+## Wave-35 note: initramfs GPA selection rule
+
+Whole-body audit of the selector (linux_boot.rs
+linux_guest_initramfs_load_gpa), the VMX layout validator
+(vmx.rs validate_linux_layout with validate_guest_range and
+validate_no_overlap), and the initramfs load site in
+build_prepared_linux_guest. The rule: refuse an empty initramfs;
+take the kernel runtime span end (kernel GPA plus the larger of
+protected-mode bytes and init_size, checked arithmetic); round
+that end up to the next 1 MiB boundary, with an exact boundary
+unchanged; take the maximum of the rounded value and the fixed
+floor GPA 0x0400_0000; refuse typed when the chosen GPA plus the
+initramfs length exceeds the 128 MiB guest RAM end, with an end
+exactly at RAM end fitting. No selector-versus-validator
+contradiction was demonstrated: the span the selector clears is
+at least the protected-bytes kernel range the validator checks,
+every low fixed range the validator checks the initramfs against
+(boot params, cmdline, stack page, seven ACPI tables in the BIOS
+window) ends at or below 0x0010_0000 while the chosen GPA is at
+or above the 0x0400_0000 floor, and both sides use checked end
+arithmetic against the same RAM end. Production code is unchanged
+(pins only in linux_boot_payload_tests.rs, wave35 tests). The new
+pins cover the floor and alignment boundaries: span end just
+below the floor, exactly at the floor (touching), one byte past
+the floor, exactly on a 1 MiB boundary past the floor, and one
+byte past that boundary; exact-fit lengths at the floor and past
+the span ending exactly at RAM end, with one-byte-over and
+wrapping lengths refusing typed; alignment, floor, and RAM-end
+bounds on every chosen GPA; disjointness of every chosen range
+from every fixed validator range; and builder source order, where
+the single selector call (propagated through transpose) and the
+layout gate both precede the first load, so an oversize refusal
+returns before any partial load. Gates (host, from /tmp with the
+shared target dir): filtered wave35 3 passed, initramfs 27
+passed, wave34 5 passed, linux 148 passed; cargo check finished
+for both hypervisor-linux-smoke and
+hypervisor-linux-smoke,linux-guest-embedded-payload feature
+combos. Ceiling TESTED (host pins only); no guest boot was
+attempted and guest consumption stays unobserved (B10).
+
 
