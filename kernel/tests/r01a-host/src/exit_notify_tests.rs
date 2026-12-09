@@ -528,6 +528,69 @@ fn sweep_frees_only_records_naming_the_swept_waiter() {
     );
 }
 
+/// Sweep-then-re-wait recovery (Lane 3, combined Wave 4+6+8): freeing an
+/// abandoned park does not lose the death — the death stages `Unclaimed`
+/// and the same waiter's re-register still delivers and claims once.
+#[test]
+fn swept_park_recovers_via_rewait_then_claims_once() {
+    let mut table = ExitNoticeTable::new();
+    assert_eq!(
+        table.register_waiter(deceased(), waiter()),
+        Ok(ExitDelivery::Parked)
+    );
+    // Waiter deleted: its abandoned park is swept.
+    assert_eq!(table.sweep_abandoned_waiter(waiter()), 1);
+    // The death is recorded with no waiter parked: it stages `Unclaimed`.
+    assert_eq!(
+        table.record_exit(deceased(), word()),
+        Ok(ExitDelivery::Pending)
+    );
+    // Re-wait by the same identity meets the staged death...
+    assert_eq!(
+        table.register_waiter(deceased(), waiter()),
+        Ok(ExitDelivery::Delivered(waiter()))
+    );
+    // ...and claims exactly once.
+    assert_eq!(table.claim_status(deceased(), waiter()), Ok(word()));
+    assert_eq!(
+        table.claim_status(deceased(), waiter()),
+        Err(ExitNoticeError::AlreadyClaimed)
+    );
+}
+
+/// Sweeping a met death loses THAT death (Wave 8 caller contract): the
+/// same waiter's re-wait only parks on the NEXT death, never redelivers
+/// the swept one.
+#[test]
+fn swept_met_death_rewait_parks_on_next_death_only() {
+    let mut table = ExitNoticeTable::new();
+    assert_eq!(
+        table.register_waiter(deceased(), waiter()),
+        Ok(ExitDelivery::Parked)
+    );
+    assert_eq!(
+        table.record_exit(deceased(), word()),
+        Ok(ExitDelivery::Delivered(waiter()))
+    );
+    // Delete-after-notify sweep frees the met record...
+    assert_eq!(table.sweep_abandoned_waiter(waiter()), 1);
+    // ...so re-waiting the same identity finds no record and parks fresh.
+    assert_eq!(
+        table.register_waiter(deceased(), waiter()),
+        Ok(ExitDelivery::Parked)
+    );
+    assert_eq!(
+        table.claim_status(deceased(), waiter()),
+        Err(ExitNoticeError::NotNotified)
+    );
+    // The next death of the identity delivers and claims exactly once.
+    assert_eq!(
+        table.record_exit(deceased(), word()),
+        Ok(ExitDelivery::Delivered(waiter()))
+    );
+    assert_eq!(table.claim_status(deceased(), waiter()), Ok(word()));
+}
+
 /// Status-word encoding round-trips class and code; the code keeps only the
 /// low 32 bits while the class rides above them.
 #[test]
