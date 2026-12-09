@@ -7804,3 +7804,9 @@ mod lane8_wave44_census_pins;
 // paths, notice byte-identity (see header). Test-only.
 #[cfg(test)]
 mod lane8_wave44_sec_pins;
+// Lane 1 Wave-45 (shell43): shell command-surface audit --
+// execute_command arm inventory, door-op census (ReadDir/Open/
+// Read/Close), conditional-notice honesty, next-door write spec
+// (see header). Pins only; TESTED only.
+#[cfg(test)]
+mod lane8_wave45_shell_pins;
