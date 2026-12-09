@@ -564,3 +564,129 @@ fn usercopy_residual_window_exact_and_edit_lock_private_pin() {
         "map_page and unmap_page must both funnel through the edit lock"
     );
 }
+
+/// Wave-9 (Lane 7 sec7) edit-lock ordering audit pins. The audit
+/// (`docs/validation/2026-12-09-page-table-edit-lock-audit.md`) found
+/// exactly two edit-lock takes, both inside the funnels, each held
+/// across its shootdown — plus a `THREADS` sweep under the edit lock
+/// that makes the naive copy hold (`THREADS -> EDIT`) an AB-BA
+/// deadlock. These pins hold the factual basis exact; the wave-8 pin
+/// above already covers privacy, so it is not duplicated here.
+#[test]
+fn edit_lock_taken_exactly_twice_inside_both_funnels_pin() {
+    let vmm = source_pins::read_anchor("kernel/src/mm/vmm.rs");
+    let n: String = vmm.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert_eq!(
+        n.matches("PAGE_TABLE_EDIT_LOCK.lock()").count(),
+        2,
+        "exactly two edit-lock takes may exist (map_page, unmap_page)"
+    );
+    assert!(
+        !n.contains("PAGE_TABLE_EDIT_LOCK.try_lock"),
+        "no try-lock path may appear beside the two funnel takes"
+    );
+    let map_sig = n
+        .find("pub fn map_page(&mut self")
+        .expect("map_page funnel signature");
+    let unmap_sig = n
+        .find("pub fn unmap_page(&mut self")
+        .expect("unmap_page funnel signature");
+    let locks: Vec<usize> = n
+        .match_indices("PAGE_TABLE_EDIT_LOCK.lock()")
+        .map(|(i, _)| i)
+        .collect();
+    let flushes: Vec<usize> = n
+        .match_indices("flush_vspace_invalidations_batched(")
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(flushes.len(), 2, "exactly two production shootdown call sites");
+    // Each take sits inside its funnel, before that funnel's flush:
+    // the guard provably spans PTE edit + acknowledged shootdown.
+    assert!(
+        map_sig < locks[0] && locks[0] < flushes[0] && flushes[0] < unmap_sig,
+        "map_page must take the edit lock before its shootdown"
+    );
+    assert!(
+        unmap_sig < locks[1] && locks[1] < flushes[1],
+        "unmap_page must take the edit lock before its shootdown"
+    );
+}
+
+/// The B1 edge: on shootdown success the coordinator drops first,
+/// then the sweep takes every `THREADS` slot — while the caller's
+/// edit guard is still live. Any `THREADS`-first edit-lock hold
+/// (naive copy hold, CONFIGURE funnel proposal) cycles against this.
+#[test]
+fn shootdown_sweep_takes_threads_after_coordinator_drop_pin() {
+    let tlb = source_pins::read_anchor("kernel/src/mm/tlb.rs");
+    let n: String = tlb.split_whitespace().collect::<Vec<_>>().join(" ");
+    let drop_at = n.find("drop(_serial);").expect("coordinator drop");
+    let sweep_at = n
+        .find("mark_inactive_threads_stale(pml4)")
+        .expect("stale sweep call");
+    assert!(
+        drop_at < sweep_at,
+        "coordinator must drop before the THREADS sweep"
+    );
+    let start = n
+        .find("fn mark_inactive_threads_stale")
+        .expect("sweep definition");
+    let end = n.find("fn cpu_bit").expect("sweep end anchor");
+    assert!(
+        n[start..end].contains("THREADS[idx].lock()"),
+        "sweep must lock THREADS slots (EDIT -> THREADS edge)"
+    );
+}
+
+/// The handler fact the audit relies on: an IPI handler never waits
+/// on a lock held by the interruptee (copier included).
+#[test]
+fn tlb_ipi_handler_takes_no_lock_pin() {
+    let tlb = source_pins::read_anchor("kernel/src/mm/tlb.rs");
+    let n: String = tlb.split_whitespace().collect::<Vec<_>>().join(" ");
+    let start = n
+        .find("pub fn handle_tlb_shootdown_ipi()")
+        .expect("IPI handler definition");
+    let end = n.find("fn local_invalidate").expect("handler end anchor");
+    assert!(
+        !n[start..end].contains(".lock()"),
+        "TLB IPI handler must stay lock-free"
+    );
+}
+
+/// Bypass shape: `map_page_no_flush` remains the pub kernel-VA
+/// bypass (its six audited callers map direct-map addresses only,
+/// never peer user pages); `unmap_page_no_flush` remains
+/// funnel-only (definition + sole funnel call = 2 occurrences).
+#[test]
+fn funnel_bypass_shape_pin() {
+    let vmm = source_pins::read_anchor("kernel/src/mm/vmm.rs");
+    let n: String = vmm.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        n.contains("pub fn map_page_no_flush("),
+        "map_page_no_flush bypass must remain (kernel-VA callers)"
+    );
+    assert_eq!(
+        n.matches("unmap_page_no_flush").count(),
+        2,
+        "unmap_page_no_flush must stay funnel-only (def + one call)"
+    );
+}
+
+/// Caller half of `CAP_SPACE -> EDIT`: frame syscalls run their
+/// funnel edits inside `with_frame_mut`, which holds `CAP_SPACE`
+/// across the closure. If this changes, the audit's ordering
+/// graph must be re-derived.
+#[test]
+fn with_frame_mut_holds_cap_space_across_closure_pin() {
+    let space = source_pins::read_anchor("kernel/src/cap/space.rs");
+    let n: String = space.split_whitespace().collect::<Vec<_>>().join(" ");
+    let start = n.find("pub fn with_frame_mut").expect("with_frame_mut");
+    let end = n
+        .find("pub(crate) fn with_tcb_object_mut")
+        .expect("with_frame_mut end anchor");
+    assert!(
+        n[start..end].contains("let mut space = CAP_SPACE.lock();"),
+        "with_frame_mut must hold CAP_SPACE across the frame closure"
+    );
+}
