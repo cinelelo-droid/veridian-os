@@ -204,6 +204,41 @@ TESTED only — still nothing BOOTED (QEMU absent; install still needs
 user password). Disk 12G free (86% used), RAM 4.1 GiB used / 11 GiB
 available — NORMAL.
 
+## Wave-6 (orch6) outcomes — integrated 2026-12-09
+
+New integration tip: `9923f06fb` (incl. integrator pin fixes). All nine
+lanes merged APPROVED, zero merge conflicts; integrated gate caught 2
+stale Lane 8 source pins (wave-5 usercopy shape, VfsError sweep scope),
+fixed by integrator preserving intent: stored-plan pin now asserts
+build+revalidate before writes and verbatim execution; VfsError sweep is
+production-only (test-module matches with panic arms are not silent
+folds). Highlights: lane1-shell4 clears VFS blocker B1 — init links
+veridian-vfs-core, heap initialized once (static .bss 2 MiB window,
+architect ACCEPTED deviation from frame-backed agent parity: init owns
+its vspace, .bss already RW-mapped, zero caps consumed; ELF 301176 B,
+.bss 2097272 B, >10x headroom over measured 198440 B construction),
+VfsServer constructs+configures for real then drops (transport B2 still
+seam; guest ls/cat notice unchanged, honest); lane3-proc5
+SYS_TCB_CONFIGURE entry-window admission wired fail-closed via
+read-only inspect_page walk under teardown guard (TOCTOU remap residual
+documented); lane7-sec4 stored-plan usercopy (bounded 8-chunk plan,
+execution never translates; capacity reuses BufferOverrun by design);
+lane4-linuxboot5 bzImage header parity (protocol/code32/alignment);
+lane5-bridge5 alpha inventory closed (negotiate_features ported, 5
+codec items deferred pinned by name); lane6-boot5 run-phase4 ESP
+migrated to build-esp.sh (payload digests identical); lane2-vfs4 D1
+persistence equivalence (tests only); lane8-verify5 wave-5 APPROVE x3;
+lane9-ci4 matrix on 9ee3371b7 + both pins re-verified fresh.
+
+Architect gates on integrated tip (independent): r01a-host 1451 passed /
+0 failed / 19 ignored + 19 doctests (1419 + 32); abi-freeze, slots,
+inv-sym PASS; kernel build exit 0; init LINK exit 0 with new dep
+(release ELF 301176 B, matches lane evidence); veridian-vfs-core 1234
+passed; lane6 fixtures 16 harness + 10 phase4-esp + 16 python PASS.
+TESTED only — still nothing BOOTED (QEMU absent). Disk 8.3G free after
+gate builds (90% used), RAM 3.9 GiB used / 11 GiB available — NORMAL,
+disk watch continues.
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
