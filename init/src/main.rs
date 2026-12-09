@@ -4863,6 +4863,23 @@ fn raw_starts_with(a_ptr: *const u8, a_len: usize, b_ptr: *const u8, b_len: usiz
     true
 }
 
+/// Write one byte of a submitted line back to the terminal on a
+/// submit-path echo (the `echo` payload, the Unknown-command line):
+/// printable bytes pass, every other byte renders as '?' — the same
+/// display sanitize `shell_repaint_line` applies (wave-24), so the
+/// fallback-stored Tab/other C0/high bytes a submitted line may hold
+/// never emit raw controls here either. Display only: dispatch and
+/// the stored line are untouched.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_write_display_byte(shell_shmem: *mut SharedBuffer, c: u8) {
+    if c >= 0x20 && c <= 0x7E {
+        shell_write_char(shell_shmem, c);
+    } else {
+        shell_write_char(shell_shmem, b'?');
+    }
+}
+
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
 fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: usize) {
@@ -4913,7 +4930,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         let mut i = 0usize;
         while i < msg_len {
             let p = (msg_ptr as usize + i) as *const u8;
-            shell_write_char(shell_shmem, unsafe { asm_read_u8(p) });
+            shell_write_display_byte(shell_shmem, unsafe { asm_read_u8(p) });
             i += 1;
         }
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
@@ -5074,7 +5091,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         let mut i = 0usize;
         while i < cmd_len {
             let p = (cmd_ptr as usize + i) as *const u8;
-            shell_write_char(shell_shmem, unsafe { asm_read_u8(p) });
+            shell_write_display_byte(shell_shmem, unsafe { asm_read_u8(p) });
             i += 1;
         }
         shell_write_str(
