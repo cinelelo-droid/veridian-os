@@ -2505,6 +2505,212 @@ fn guest_cmdline_selection_refuses_invalid_payload_bytes_typed() {
     );
 }
 
+// Lane 4 (Wave-21, blocker B3): guest cmdline carriage end-to-end.
+// The layout line prints `cmdline=<gpa>+<len>` (vmx.rs). Audit
+// verdict: the bytes are real and the length is truthful for every
+// payload this loader accepts — the repo bzImage and the mock both
+// carry no command line (`cmd_line_ptr == 0`; the repo header's
+// 2047 is a capacity, not a string), so the selector falls back to
+// the fixed vmx `LINUX_CMDLINE` (86 bytes including the terminating
+// NUL, hence `cmdline=0x98000+86`, not a payload-carried string),
+// `build_prepared_linux_guest` loads exactly that slice at
+// `LINUX_CMDLINE_GPA`, and `layout.cmdline_len` — the same slice's
+// length — is what the boot-params writer publishes as
+// `cmdline_size`. These pins prove the carriage in a simulated
+// guest RAM page pair (the vmx builder itself is kernel-only and
+// cannot run on the host), bind the vmx fallback literal and the
+// load/validate/len wiring by source pin so drift refuses here
+// first, and require the vmx shape validator to refuse an interior
+// NUL exactly like the linux_boot selector does (the fallback is
+// returned unvalidated by the selector, so the vmx validator is
+// its only gate).
+
+#[test]
+fn cmdline_carriage_end_to_end_repo_and_mock_bytes_len_and_gpa() {
+    // The expected string is the vmx fallback byte for byte; the
+    // source pin in the companion test binds the literal, this pin
+    // binds its length and shape.
+    let expected: &[u8] =
+        b"console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp\0";
+    assert_eq!(expected.len(), 86, "fallback incl. terminating NUL");
+    assert_eq!(expected[expected.len() - 1], 0);
+    assert!(
+        !expected[..expected.len() - 1].contains(&0),
+        "fallback carries no interior NUL"
+    );
+    assert!(core::str::from_utf8(&expected[..expected.len() - 1]).is_ok());
+
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    let headers: [(&str, BzImageHeader); 2] = [
+        (
+            "repo",
+            BzImageHeader::parse(&bz_image).expect("repo bzImage must parse"),
+        ),
+        (
+            "mock",
+            BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse"),
+        ),
+    ];
+    for (label, header) in &headers {
+        assert_eq!(
+            linux_payload_cmdline(header),
+            Ok(None),
+            "{label} payload carries no cmdline bytes"
+        );
+        let selected = linux_guest_cmdline(
+            linux_payload_cmdline(header).expect("accessor must not refuse"),
+            expected,
+        )
+        .expect("fallback selection must succeed");
+        assert_eq!(selected, expected, "{label} selects the fixed fallback");
+
+        // Simulated guest RAM: zero-filled, as GuestMemory allocates
+        // it. Copy the selected bytes at the cmdline GPA exactly as
+        // the vmx `load_at_gpa` does (exact copy, source-pinned in
+        // the companion test), then publish the boot-params page at
+        // its GPA with the fields built the vmx way.
+        const BOOT_PARAMS_GPA: usize = 0x0009_0000;
+        let mut ram = vec![0u8; 0x10_0000];
+        let gpa = BOOT_PARAMS_CMDLINE_GPA as usize;
+        ram[gpa..gpa + selected.len()].copy_from_slice(selected);
+        let mut page = [0u8; 4096];
+        populate_linux_boot_params_fields(
+            &mut page,
+            header,
+            &LinuxBootParamsFields {
+                cmdline_gpa: BOOT_PARAMS_CMDLINE_GPA,
+                cmdline_len: selected.len() as u64,
+                initramfs_gpa: None,
+                initramfs_len: 0,
+            },
+        )
+        .expect("current protocols must populate");
+        ram[BOOT_PARAMS_GPA..BOOT_PARAMS_GPA + page.len()].copy_from_slice(&page);
+
+        // Read back through the published pointer only: the bytes
+        // at cmd_line_ptr for cmdline_size bytes are the selected
+        // string, the size equals its byte count, and zero-filled
+        // RAM follows the terminating NUL.
+        let zero_page = &ram[BOOT_PARAMS_GPA..];
+        let ptr = read_u32_le(zero_page, BZ_CMD_LINE_PTR_OFF) as usize;
+        let size = read_u32_le(zero_page, BZ_CMDLINE_SIZE_OFF) as usize;
+        assert_eq!(ptr, BOOT_PARAMS_CMDLINE_GPA as usize, "{label} ptr");
+        assert_eq!(size, selected.len(), "{label} size == byte count");
+        assert_eq!(size, 86, "{label} layout-line length");
+        assert_eq!(&ram[ptr..ptr + size], selected, "{label} bytes at GPA");
+        assert_eq!(ram[ptr + size], 0, "{label} zero fill past the NUL");
+        assert_eq!(
+            format!("cmdline={:#x}+{}", ptr, size),
+            "cmdline=0x98000+86",
+            "{label} layout fragment"
+        );
+    }
+}
+
+#[test]
+fn cmdline_carriage_vmx_wiring_loads_selected_bytes_and_validator_refuses_interior_nul() {
+    let vmx = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/vmx.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read vmx.rs: {e}"));
+
+    // The fallback literal itself: any edit to the content refuses
+    // here first (the 86-byte expectation above is bound to it).
+    assert!(
+        vmx.contains(
+            "const LINUX_CMDLINE: &[u8] =\n    b\"console=ttyS0,115200 \
+             earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp\\0\";"
+        ),
+        "vmx fallback literal must stay byte-identical"
+    );
+
+    // Builder wiring, in order: select through the shared pair,
+    // validate the layout, load the selected slice at the cmdline
+    // GPA, then publish its length into the layout — one slice is
+    // the source for the bytes, the range check, and the length.
+    let prepare_at = vmx
+        .find("fn build_prepared_linux_guest(")
+        .expect("vmx builder must exist");
+    let prepare = &vmx[prepare_at..];
+    let select_at = prepare
+        .find("linux_guest_cmdline(linux_payload_cmdline(&header)?, LINUX_CMDLINE)?")
+        .expect("builder must select via the shared pair");
+    let validate_at = prepare
+        .find("validate_linux_layout(")
+        .expect("builder must validate the layout");
+    let load_at = prepare
+        .find("memory.load_at_gpa(LINUX_CMDLINE_GPA, cmdline)?;")
+        .expect("builder must load the selected slice");
+    let len_at = prepare
+        .find("cmdline_len: cmdline.len() as u64,")
+        .expect("layout len must come from the loaded slice");
+    assert!(
+        select_at < validate_at && validate_at < load_at && load_at < len_at,
+        "select -> validate -> load -> len ordering must not drift"
+    );
+    assert!(
+        prepare.contains("cmdline_gpa: LINUX_CMDLINE_GPA,"),
+        "layout GPA must be the load GPA"
+    );
+    assert!(
+        !prepare.contains("memory.load_at_gpa(LINUX_CMDLINE_GPA, LINUX_CMDLINE)?;"),
+        "the constant must not bypass selection"
+    );
+    assert!(
+        vmx.contains("LinuxPayloadRange::new(\"cmdline\", LINUX_CMDLINE_GPA, cmdline.len())"),
+        "placement range must be checked with the loaded length"
+    );
+
+    // Boot-params threading: the writer publishes the layout fields
+    // it was handed, never a recomputed length.
+    let writer_at = vmx
+        .find("fn write_linux_boot_params(")
+        .expect("boot-params writer must exist");
+    let writer_end = writer_at
+        + vmx[writer_at..]
+            .find("fn validate_linux_cmdline(")
+            .expect("shape validator must follow the writer");
+    let writer = &vmx[writer_at..writer_end];
+    assert!(
+        writer.contains("cmdline_gpa: layout.cmdline_gpa,")
+            && writer.contains("cmdline_len: layout.cmdline_len,"),
+        "writer must publish layout.cmdline_gpa/len verbatim"
+    );
+
+    // Shape validation: the fallback reaches guest RAM through
+    // this kernel-only validator alone (the selector returns the
+    // fallback unvalidated), so it must refuse the same shapes the
+    // selector refuses for payload bytes — including an interior
+    // NUL, after which the kernel-visible string would end while
+    // cmdline_size still published the full length.
+    let validator_at = vmx
+        .find("fn validate_linux_cmdline(")
+        .expect("shape validator must exist");
+    let validator_end = validator_at
+        + vmx[validator_at..]
+            .find("fn validate_guest_range(")
+            .expect("next helper must follow the validator");
+    let validator = &vmx[validator_at..validator_end];
+    for needle in [
+        "\"cmdline is empty\"",
+        "\"cmdline is not NUL terminated\"",
+        "\"cmdline exceeds one page\"",
+        "\"cmdline is not UTF-8\"",
+    ] {
+        assert!(validator.contains(needle), "validator must keep {needle}");
+    }
+    assert!(
+        validator.contains("\"cmdline has interior NUL\"") && validator.contains("contains(&0)"),
+        "validator must refuse an interior NUL like linux_guest_cmdline"
+    );
+}
+
 // Lane 4 (Wave-14/15, blocker B3): minimal ACPI RSDP in the legacy BIOS
 // scan window, with (Wave-15) an empty RSDT behind it. The VMX boot path
 // has no EFI firmware and publishes no boot-params RSDP pointer, so the

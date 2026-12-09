@@ -1213,6 +1213,98 @@ fails its `assertNotIn("acpi_madt={:#x}")`. No boot is claimed:
 with no QEMU binary (B10) there is still no observed serial run,
 so the printed GPAs are source-level only.
 
+**Wave-21 (`orch2/lane4-linuxboot21`): guest cmdline carriage
+end-to-end audit — carriage truthful (TESTED only); one
+validation-consistency defect fixed; runtime proof still pending
+(B10).** What sits at the cmdline GPA: `build_prepared_linux_guest`
+(`vmx.rs`, shared by the SVM path via
+`prepare_real_linux_guest_for_backend`) loads the single selected
+slice with `memory.load_at_gpa(LINUX_CMDLINE_GPA, cmdline)` — an
+exact copy into zero-filled guest RAM at `0x0009_8000`; no other
+writer names that GPA (`LINUX_CMDLINE_GPA` occurs only at the
+constant, the layout range check, the load, and the layout field),
+and `validate_linux_layout` runs before the load proving the
+`cmdline.len()` range inside RAM and clear of boot params, stack,
+kernel, initramfs, and the ACPI ranges. No repo payload carries a
+command line (wave-13 STOP stands, re-verified on the bodies):
+the repo bzImage header has `cmd_line_ptr == 0` and
+`cmdline_size == 2047` (the `COMMAND_LINE_SIZE - 1` capacity, not
+a string length; the `console=ttyS0` token occurs nowhere in the
+file), and the mock header zeroes both fields, so
+`linux_payload_cmdline` returns `Ok(None)` for every payload this
+loader accepts and `linux_guest_cmdline` selects the fixed vmx
+fallback `LINUX_CMDLINE` = `console=ttyS0,115200
+earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp`
+plus terminating NUL — 86 bytes. The layout line therefore prints
+`cmdline=0x98000+86`: the hypervisor-supplied fallback length,
+not payload-carried bytes, which is exactly how the wave-13
+finding and the printed length reconcile (the `+42` form in the
+tasking was illustrative; observed is `+86`). The length is
+truthful by construction: `layout.cmdline_len` is
+`cmdline.len()` of the same slice that was loaded, and
+`write_linux_boot_params` publishes `layout.cmdline_gpa` /
+`layout.cmdline_len` verbatim through
+`populate_linux_boot_params_fields`, which writes
+`cmd_line_ptr = 0x98000` and `cmdline_size = 86` (the loaded
+length including the NUL, by the populate helper's documented
+convention — not the header capacity 2047, and the zero page
+carries no cmdline checksum to validate; assurance is the
+placement/shape validation). The payload-carried branch of the
+selector remains unreachable in production today
+(`linux_payload_cmdline` returns `Ok(None)` or a typed refusal,
+never `Some`); no cmdline content was invented to change that.
+Defect found and fixed (validation-consistency only): the
+selector returns the fallback unvalidated, leaving
+`vmx.rs::validate_linux_cmdline` as the fallback's only gate, and
+that validator lacked the interior-NUL refusal the selector
+applies to payload bytes — an interior NUL in the fallback would
+have passed the layout gate, ended the kernel-visible string
+early, and still published the full length as `cmdline_size`.
+The current fallback contains no interior NUL (pinned below), so
+no loaded byte changes. Failing pin first:
+`cmdline_carriage_vmx_wiring_loads_selected_bytes_and_validator_refuses_interior_nul`
+failed pre-fix with `validator must refuse an interior NUL like
+linux_guest_cmdline`; `validate_linux_cmdline` now refuses typed
+`InvalidLinuxPayload("cmdline has interior NUL")`. Pins (2 new,
+`linux_boot_payload_tests.rs`): an end-to-end carriage pin over
+both the repo and mock headers — accessor absence, fallback
+selection, simulated zero-filled guest RAM with the selected
+bytes copied at the GPA and the populated zero page at
+`0x0009_0000`, readback strictly through the published pointer
+(`cmd_line_ptr`/`cmdline_size` fields) asserting bytes at the GPA
+equal the expected 86-byte string, size equals byte count, zero
+fill past the NUL, and the `cmdline=0x98000+86` fragment — and a
+vmx wiring pin binding the fallback literal byte-for-byte, the
+select → validate → load → len ordering, the GPA/length threading
+into the layout and the boot-params writer, the placement range
+built from `cmdline.len()`, and every shape-validator refusal
+including the new interior-NUL one. `linux_boot.rs` needed no
+production change. Gates, run from `/tmp` for host tests with
+`RUST_MIN_STACK=67108864 CARGO_BUILD_JOBS=3
+CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml cmdline_carriage
+  (pre-fix) → 1 passed; 1 failed (validator interior-NUL pin)
+  (post-fix) → 2 passed; 0 failed
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  → 107 passed; 0 failed (105 baseline + 2 new)
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml cmdline
+  → 11 passed; 0 failed
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload (no env vars)
+  → Finished
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke
+  → Finished
+```
+
+No boot is claimed: with no QEMU binary (B10) there is still no
+observed serial run, so kernel consumption of the published
+`cmdline_size` remains unobserved; what is proven is that the
+bytes, the GPA, and the published length are one and the same
+slice in the prepared guest image.
+
 ### B4 — VMX exit handling stops at the first unsupported event
 
 - **HLT stops the run** (`vmx.rs:2938-2950`: `VmExitAction::Stop`,
