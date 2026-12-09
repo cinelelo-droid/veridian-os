@@ -8731,3 +8731,224 @@ fn arg_block_cspace_destroy_report_tcbs_accounting_pin() {
     let ok_at = destroy.find("Ok(report)").expect("Ok return must exist");
     assert!(first_at < second_at && second_at < init_at && init_at < phase3_at && phase3_at < ok_at, "both TCB refusals precede tcbs init, Phase-3 frees, and the Ok return");
 }
+
+// ---------------------------------------------------------------------
+// Wave-34 Lane 3 (proc33): destroy root-cnode accounting trace.
+// Body read whole in destroy_cspace: Phase-1 tree collection seeds
+// the root once and pushes a CNode cap target only when it is
+// nonzero, differs from the scanning cnode, and is not already in
+// the tree, so the root self-cap (target equals the scanning root)
+// and a root alias inside a child (target already seeded) never
+// duplicate the tree entry. Candidate pre-collection then walks
+// every tree slot and dedupes on the distinct (type, id) pair,
+// skipping zero refs, so the root appears at most once among
+// candidates however many slots name it. Phase 3 frees each
+// distinct non-root CNode candidate once and explicitly continues
+// past the root candidate (comment: root freed below). Phase 4
+// alone frees the root registry slot and increments report.cnodes
+// for it, exactly once, and only when no surviving reference
+// outside the cleared tree names it; otherwise Phase 4 refuses
+// after the Phase-3 frees. So report.cnodes is k plus 1 for a
+// root with k distinct nested cnodes: k counted in Phase 3, the
+// root counted in Phase 4 only, never via candidates and never
+// both. No double-count and no double-free shape is reachable:
+// the Phase-3 root skip precedes its cnode free, dedupe collapses
+// root aliases to one skipped candidate, and Phase 4 is a single
+// guarded free whose slot assignment cannot run twice in one
+// call. A second destroy finds no root cnode and refuses at
+// entry. Pins only, no space.rs change.
+// ---------------------------------------------------------------------
+
+/// Mirror grids plus production source pins for root-cnode
+/// accounting in destroy_cspace: Phase-3 skip, Phase-4 single
+/// count, tree and candidate dedupe of root aliases.
+#[test]
+fn arg_block_cspace_destroy_root_cnode_accounting_pin() {
+    // Type tags: 1 endpoint, 4 cnode. Root id 10, children 11-13.
+    type Cand = (u8, u64);
+    const ROOT: u64 = 10;
+    // Body-order mirror over slots in tree-scan order. outside
+    // names candidates still referenced after Phase-2 clearing
+    // (references outside the tree). Returns verdict, reported
+    // cnodes (0 unless Ok), endpoints reported, freed cnode ids.
+    let run = |slots: &[Cand], outside: &[Cand], root_present: bool| -> (&'static str, usize, usize, Vec<u64>) {
+        if !root_present {
+            return ("unknown-root", 0, 0, Vec::new());
+        }
+        let mut cands: Vec<Cand> = Vec::new();
+        for &s in slots {
+            if s.1 != 0 && !cands.contains(&s) {
+                cands.push(s);
+            }
+        }
+        let mut cnodes = 0usize;
+        let mut endpoints = 0usize;
+        let mut freed: Vec<u64> = Vec::new();
+        for &(t, id) in cands.iter() {
+            if outside.contains(&(t, id)) {
+                continue;
+            }
+            match t {
+                4 => {
+                    if id == ROOT {
+                        continue;
+                    }
+                    freed.push(id);
+                    cnodes += 1;
+                }
+                1 => endpoints += 1,
+                _ => {}
+            }
+        }
+        if outside.contains(&(4, ROOT)) {
+            return ("err-root-ref", 0, endpoints, freed);
+        }
+        freed.push(ROOT);
+        cnodes += 1;
+        ("ok", cnodes, endpoints, freed)
+    };
+    let none: &[Cand] = &[];
+
+    // Root-only tree, k nested flat children for k = 0..3: the
+    // root self slot is a candidate each time, Phase 3 counts
+    // only the children, Phase 4 counts the root, total k + 1.
+    for k in 0..3u64 {
+        let mut slots: Vec<Cand> = vec![(4, ROOT)];
+        for i in 0..k {
+            slots.push((4, ROOT + 1 + i));
+        }
+        let mut want: Vec<u64> = (0..k).map(|i| ROOT + 1 + i).collect();
+        want.push(ROOT);
+        assert_eq!(run(&slots, none, true), ("ok", (k + 1) as usize, 0, want), "mirror: root plus k nested cnodes reports k plus 1");
+    }
+
+    // Root slot object_ref patterns. Self-cap absent and only a
+    // zero-ref cnode slot present: no root candidate at all, yet
+    // Phase 4 still counts the root once. k = 0 and k = 2 cells.
+    assert_eq!(run(&[(4, 0)], none, true), ("ok", 1, 0, vec![ROOT]), "mirror: zero-ref root slot pattern still counts root once via Phase 4");
+    assert_eq!(run(&[(4, 11), (4, 12)], none, true), ("ok", 3, 0, vec![11, 12, ROOT]), "mirror: absent self-cap with two nested cnodes reports 3");
+    // Self-cap present beside a zero-ref cnode slot changes nothing.
+    assert_eq!(run(&[(4, ROOT), (4, 0), (4, 11)], none, true), ("ok", 2, 0, vec![11, ROOT]), "mirror: zero-ref slot beside self-cap is skipped by candidates");
+
+    // Chain root to child to grandchild: BFS order slots give
+    // candidates root, child, grandchild; report is 3.
+    assert_eq!(
+        run(&[(4, ROOT), (4, 11), (4, 12)], none, true),
+        ("ok", 3, 0, vec![11, 12, ROOT]),
+        "mirror: nested chain reports root plus two nested cnodes"
+    );
+
+    // Root aliased in a child slot via mint, plus repeated root
+    // aliases in root and child slots: dedupe leaves one root
+    // candidate, Phase 3 skips it, Phase 4 counts it once.
+    assert_eq!(
+        run(&[(4, ROOT), (4, 11), (4, ROOT)], none, true),
+        ("ok", 2, 0, vec![11, ROOT]),
+        "mirror: root alias in child slot does not double-count or double-free the root"
+    );
+    assert_eq!(
+        run(&[(4, ROOT), (4, ROOT), (4, 11), (4, ROOT), (4, 11)], none, true),
+        ("ok", 2, 0, vec![11, ROOT]),
+        "mirror: repeated root and child aliases still report 2 with each cnode freed once"
+    );
+    // Self-cap absent but the child alias present: the single
+    // root candidate still comes from the alias and is skipped.
+    assert_eq!(
+        run(&[(4, 11), (4, ROOT)], none, true),
+        ("ok", 2, 0, vec![11, ROOT]),
+        "mirror: child-only root alias pattern reports 2"
+    );
+    // Child self-cap plus alias of the child in the root: the
+    // child is one deduped candidate, freed and counted once.
+    assert_eq!(
+        run(&[(4, ROOT), (4, 11), (4, 11)], none, true),
+        ("ok", 2, 0, vec![11, ROOT]),
+        "mirror: aliased child cnode freed and counted once beside the root"
+    );
+
+    // Outside-referenced root: Phase 3 frees the nested cnode
+    // once, Phase 4 refuses, no report is returned, and the root
+    // slot is not freed (freed list holds only the child).
+    assert_eq!(
+        run(&[(4, ROOT), (4, 11), (4, ROOT)], &[(4, ROOT)], true),
+        ("err-root-ref", 0, 0, vec![11]),
+        "mirror: outside-referenced root refuses in Phase 4 with root unfreed"
+    );
+    // Outside-referenced nested cnode: Phase 3 skips it, Phase 4
+    // still frees and counts only the root.
+    assert_eq!(
+        run(&[(4, ROOT), (4, 11)], &[(4, 11)], true),
+        ("ok", 1, 0, vec![ROOT]),
+        "mirror: outside-referenced child retained while root counts once"
+    );
+    // Cross-type numeric collision: endpoint id 10 lives in a
+    // different registry table; it counts as an endpoint and
+    // never touches the root cnode count.
+    assert_eq!(
+        run(&[(4, ROOT), (1, ROOT)], none, true),
+        ("ok", 1, 1, vec![ROOT]),
+        "mirror: same numeric id under endpoint type counts separately from the root cnode"
+    );
+    // Second destroy after a successful one: the root cnode is
+    // gone, entry refuses, and nothing is freed or counted again.
+    assert_eq!(
+        run(&[(4, ROOT)], none, false),
+        ("unknown-root", 0, 0, Vec::new()),
+        "mirror: repeat destroy refuses at entry with no recount"
+    );
+
+    // Production binding: tree seeding and push guards, the
+    // candidate dedupe guard, the Phase-3 root skip ahead of the
+    // non-root free, and the single Phase-4 root free and count.
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    let destroy = window_from(&space, "pub fn destroy_cspace(", "impl CapabilitySpace {");
+    let phase1 = window_from(&destroy, "// Phase 1: collect the CNode tree", "// Preflight BEFORE any mutation");
+    assert!(phase1.contains("tree.push(root_cnode_id)"), "Phase 1 must seed the root exactly once");
+    assert_eq!(phase1.matches("tree.push(cap.object_ref)").count(), 1, "Phase 1 has exactly one tree push for discovered cnodes");
+    assert!(phase1.contains("cap.object_ref != id") && phase1.contains("!tree.contains(&cap.object_ref)"), "Phase 1 must skip the scanning cnode itself and already-seen targets, so self-caps and root aliases never re-push");
+    let guard = "if cap.object_ref != 0 && !candidates.contains(&(cap.cap_type, cap.object_ref)) {";
+    assert!(destroy.contains(guard), "candidate pre-collection must skip zero refs and dedupe (type, id) pairs, collapsing every root alias to one candidate");
+    let arm = window_from(&destroy, "CapType::CNode => {", "CapType::Untyped => {}");
+    assert!(arm.contains("if obj_id == root_cnode_id {"), "Phase-3 CNode arm must special-case the root candidate");
+    let skip_at = arm.find("if obj_id == root_cnode_id {").expect("root skip must exist");
+    let free_at = arm.find("space.cnodes[(obj_id - 1) as usize] = None;").expect("non-root cnode free must exist");
+    let incr_at = arm.find("report.cnodes += 1;").expect("non-root cnode count must exist");
+    assert!(skip_at < free_at && free_at < incr_at, "root skip must precede the non-root cnode free and count");
+    assert!(arm.contains("Root freed below"), "Phase-3 root skip must defer the root free to Phase 4");
+    assert!(!arm.contains("root_cnode_id - 1"), "Phase-3 arm must never clear the root registry slot");
+    let phase4 = window_from(&destroy, "// Phase 4: free the root CNode", "Ok(report)");
+    assert_eq!(phase4.matches("space.cnodes[(root_cnode_id - 1) as usize] = None;").count(), 1, "Phase 4 clears the root registry slot exactly once");
+    assert_eq!(phase4.matches("report.cnodes += 1;").count(), 1, "Phase 4 increments the cnode report exactly once, for the root");
+    assert!(phase4.contains("root CNode still referenced after teardown"), "Phase 4 must refuse when a surviving reference still names the root");
+    assert_eq!(destroy.matches("report.cnodes += 1;").count(), 2, "cnode counter sites stay non-root Phase-3 plus Phase-4 root only");
+    let phase3_at = destroy.find("Phase 3: free unreferenced objects").expect("Phase 3 must exist");
+    let phase4_at = destroy.find("// Phase 4: free the root CNode").expect("Phase 4 must exist");
+    let ok_at = destroy.find("Ok(report)").expect("Ok return must exist");
+    let clear_at = destroy.find(".remove(i)").expect("Phase 2 must clear slots via cnode.remove");
+    assert!(clear_at < phase3_at && phase3_at < phase4_at && phase4_at < ok_at, "order must be slot clearing, Phase-3 frees, Phase-4 root free, Ok return");
+
+    // Root creation census: every created root carries its
+    // self-cap at slot 0 naming itself, in both profiles, since
+    // Minimal returns from the same create_root_cspace body.
+    assert!(space.contains("const ROOT_SELF_SLOT: usize = 0;"), "root self-cap slot constant must stay 0");
+    let create = window_from(&space, "fn create_root_cspace(", "fn retype_into_slot(");
+    assert!(create.contains("let root_cap = Capability::new(CapType::CNode, CapRights::ALL, root_cnode_id);"), "created root cap must name the new root cnode id");
+    assert!(create.contains("self.insert_cap_slot(root_cnode_id, ROOT_SELF_SLOT, root_cap.clone())?;"), "created root must install its self-cap at the self slot");
+
+    // Alias reachability: mint into a child cnode slot preserves
+    // CapType::CNode and the root object_ref, so a child slot
+    // naming the root is reachable through the public mint path.
+    let mint_slot = window_from(&space, "fn mint_cap_to_cnode_slot(", "/// Broker-mediated VirtIO capability delivery");
+    assert!(mint_slot.contains(".mint(new_rights, badge)") && mint_slot.contains("insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, child)"), "mint must insert the derived cap into the destination cnode slot");
+    let cap_src = crate::source_pins::read_anchor("kernel/src/cap/capability.rs");
+    let mint = window_from(&cap_src, "pub fn mint(", "pub fn has_right");
+    assert!(mint.contains("cap_type: self.cap_type,") && mint.contains("object_ref,"), "mint must preserve cap_type and object_ref for CNode aliases");
+
+    // Bringup evidence census: the A2 root-only destroy expects
+    // exactly one reported cnode, matching the k = 0 grid cell.
+    let a2_at = space.find("pub fn a2_cspace_destroy_self_test()").expect("A2 self-test must exist");
+    let a2 = &space[a2_at..];
+    assert!(a2.contains("report.cnodes == 1"), "A2 self-test must expect exactly one reported cnode for a root-only tree");
+}
+
+
