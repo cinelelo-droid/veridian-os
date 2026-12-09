@@ -462,3 +462,49 @@ cargo check clean (host harness); sec34, sec33, sec32
 each 1 pass; claim 25 pass; switch 9 pass;
 usercopy_plan 50 pass. Nothing booted; QEMU absent.
 Ceiling: TESTED (host pins only).
+
+## sec35 (Lane 7 wave-37): REPLY_RECV new-write validation audit
+
+Base: 9f2fa3c3f. Branch: orch2/lane7-sec35. Whole-body
+read of the wave-36 SYS_REPLY_RECV badge-unification writes
+(the no-tx-frame immediate completion and the no-reply-target
+pending resume completion in kernel/src/syscall/mod.rs),
+their sibling completion writes (chained, pending under a
+reply target, immediate under no reply target, and the peer
+frame writes), write_recv_output in helpers.rs, and the
+usercopy validation core (copy_to_user,
+validate_user_window, validate_user_bounds). Verdict: pins
+only, no kernel change demonstrated; neither new write skips
+a validation its REPLY_RECV siblings perform. The r14 out
+pointer shape is identical on all five frame writes: taken
+from the frame register, zero skips the copy, non-zero goes
+through write_recv_output, which re-guards zero and calls
+copy_to_user, whose validate_user_window runs bounds plus a
+mapped-page walk before any byte moves. No path checks
+alignment: validate_user_bounds rejects only addition
+overflow and addresses above USER_CANONICAL_TOP, and the
+byte copy needs no alignment; SYS_RECV shares that core and
+also has no alignment leg. EDIT hold spans match: the new
+writes use the closure accessor and the three older siblings
+use the guard variable, both spanning the copy alone with
+the failure serial after the hold drops and the sender tid
+read before it. Failure behavior matches every REPLY_RECV
+sibling: serial log only, result registers still set, word0
+still returned, and no typed copyout error; only SYS_RECV
+returns SYS_ERR_IPC_COPYOUT, and only SYS_RECV validates its
+output pointer upfront before dequeue. That upfront call is
+the single arm-level difference and it predates the new
+writes: no REPLY_RECV completion performs it, so the new
+writes are at parity with their siblings and the difference
+is pinned as-is rather than fixed here. Sender unblock
+precedes the copy in both new writes, as in the immediate
+and pending siblings; only the chained sibling copies first
+and unblocks its next client after, a partition difference
+the new writes do not introduce.
+
+Pins: sec35_reply_recv_new_writes_validation_parity_pin
+passes at base by design (no fix to fail first). Gates, all
+host-side from /tmp with the shared target dir: cargo check
+clean (host harness); sec35, sec34, sec33 each pass;
+reply_recv and usercopy filtered suites pass. Nothing
+booted; QEMU absent. Ceiling: TESTED (host pins only).
