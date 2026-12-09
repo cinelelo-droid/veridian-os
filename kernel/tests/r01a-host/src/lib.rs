@@ -7754,3 +7754,9 @@ mod lane8_wave43_linux_pins;
 // notice fallback (see header). Test-only; TESTED only.
 #[cfg(test)]
 mod lane8_wave43_sec_pins;
+// Lane 8 Wave-43 census pins (base c2a9dd337): try_send
+// definition+call census, cat-arm Open send census,
+// Decoded construction census, shell_write_char cat/ls
+// census in execute_command (see header).
+#[cfg(test)]
+mod lane8_wave43_census_pins;
