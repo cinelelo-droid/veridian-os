@@ -552,6 +552,13 @@ impl LifecycleModel {
 // table refuses fail-closed (`TableFull`, mirroring `record_pending_exit`);
 // the waiter retries, exactly like the reaper's claim retry.
 //
+// Re-wait (Lane 3, Wave 6): a waiter stolen away by a racing IPC wake
+// (parked, woken by a message, claim refused) re-registers on the SAME
+// deceased — idempotent re-park while `AwaitingExit`, idempotent
+// re-delivery while `Notified`. A different waiter is still refused, so the
+// rendezvous keeps exactly one waiter; first-terminal-wins, reap-once and
+// the generation barrier are untouched (see `register_waiter`).
+//
 // Hardware-free on purpose: the host harness (`r01a-host`) exercises these
 // transitions directly. NO ABI change here: the kernel door that would drive
 // this model is architect-gated (see the Wave-2 report for the exact delta).
@@ -605,7 +612,9 @@ pub enum ExitNoticeError {
     /// A terminal record already exists for this incarnation
     /// (first-terminal-wins: never overwritten).
     AlreadyRecorded,
-    /// A waiter is already parked on this record.
+    /// A different waiter is already parked on (or met by) this record.
+    /// The same waiter re-parks/re-delivers idempotently (see
+    /// `register_waiter`); only strangers are refused here.
     AlreadyRegistered,
     /// The death has not happened yet, or no waiter has met it.
     NotNotified,
@@ -700,6 +709,15 @@ impl ExitNoticeTable {
 
     /// Park a waiter on the deceased. A staged death delivers immediately
     /// (exit-before-register); otherwise the waiter parks (register-before-exit).
+    ///
+    /// Re-wait (Lane 3, Wave 6): a waiter abandoned via a racing IPC wake —
+    /// parked, woken by a message, claim refused — may re-register on the
+    /// SAME deceased. On a still-live park (`AwaitingExit`) that is an
+    /// idempotent re-park (`Parked`, no state change, no new slot); on a met
+    /// rendezvous (`Notified`) it re-owes the notice (`Delivered`, so the
+    /// kernel re-issues the reply-target wake the waiter missed). A DIFFERENT
+    /// waiter is still refused (`AlreadyRegistered`), so the single-waiter
+    /// rendezvous and the generation barrier are unchanged.
     pub fn register_waiter(
         &mut self,
         deceased: TcbIdentity,
@@ -713,8 +731,19 @@ impl ExitNoticeTable {
                     record.state = ExitNoticeState::Notified;
                     Ok(ExitDelivery::Delivered(waiter))
                 }
-                ExitNoticeState::AwaitingExit | ExitNoticeState::Notified => {
-                    Err(ExitNoticeError::AlreadyRegistered)
+                ExitNoticeState::AwaitingExit => {
+                    if record.waiter == Some(waiter) {
+                        Ok(ExitDelivery::Parked)
+                    } else {
+                        Err(ExitNoticeError::AlreadyRegistered)
+                    }
+                }
+                ExitNoticeState::Notified => {
+                    if record.waiter == Some(waiter) {
+                        Ok(ExitDelivery::Delivered(waiter))
+                    } else {
+                        Err(ExitNoticeError::AlreadyRegistered)
+                    }
                 }
                 // The status is gone; a late waiter must observe the
                 // recycled incarnation, never this death.
