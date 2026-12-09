@@ -53,10 +53,12 @@
 //!   READ-only into slot 13, occupied slots refuse, children hold
 //!   no GRANT). `GrantShellCap` now retypes the reply endpoint,
 //!   mints both shell caps, and reports `SeamBlocked` on any
-//!   refusal (partial grant included; no body-proven foreign
-//!   revoke exists for cleanup, so a partial state stays pinned
-//!   honestly in the fallback). [`GUEST_TRANSPORT_PRESENT`] flips
-//!   to `true` in the same commit, and `MarkReady` succeeds only
+//!   refusal (partial grant included; a partial grant whose
+//!   slot 12 landed cleans up by revoking the request parent
+//!   in the init cspace, whose CDT cascade sweeps the minted
+//!   child — there is no direct foreign-slot revoke, wave41).
+//!   [`GUEST_TRANSPORT_PRESENT`] flips to `true` in the same
+//!   commit, and `MarkReady` succeeds only
 //!   after the grant.
 //! * **B3 — shell cannot observe init readiness.** The shell payload runs
 //!   in its own vspace/cspace with only its shmem frame, code, and rodata
