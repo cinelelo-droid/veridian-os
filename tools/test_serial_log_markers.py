@@ -1764,18 +1764,18 @@ class ShellDoorNoticeTests(unittest.TestCase):
     def test_cat_ls_door_notice_literals_exist_in_source(self):
         # Enumerated by grep of the ls/cat arms in execute_command
         # (init/src/main.rs, read-only here) and the notice writers
-        # in init/src/shell_filecmds.rs. The cat conditional notice
-        # is unconditional on a successful parse (the door attempt
-        # result is discarded); the ls conditional notice fires
-        # only when no decoded entry was printed. Parse failures
+        # in init/src/shell_filecmds.rs. Since wave43 both cat and
+        # ls conditional notices fire only when nothing was printed
+        # (cat prints drained Read bytes verbatim on success); the
+        # send door takes handle+aux0 params. Parse failures
         # route to write_error in both arms.
         root = Path(__file__).resolve().parent.parent
         main_text = (root / "init/src/main.rs").read_text(encoding="utf-8")
         for literal in (
-            "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::ReadDir, path)",
+            "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::ReadDir, path, veridian_vfs_proto::types::VfsHandle::new(0), 0)",
             'shell_filecmds::write_conditional(&mut emit, b"ls")',
             'shell_filecmds::write_error(&mut emit, b"ls", shown, e)',
-            "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Open, path)",
+            "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Open, path, veridian_vfs_proto::types::VfsHandle::new(0), veridian_vfs_proto::types::OpenFlags::RDONLY.raw() as u64)",
             'shell_filecmds::write_conditional(&mut emit, b"cat")',
             'shell_filecmds::write_error(&mut emit, b"cat", shown, e)',
         ):
