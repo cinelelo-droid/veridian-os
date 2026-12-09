@@ -5843,3 +5843,10 @@ mod lane8_wave7_pins;
 // module header).
 #[cfg(test)]
 mod lane8_wave8_pins;
+
+// Lane 8 Wave-9 (fresh verification of feece76d7): wire data-plane
+// checksum/cap/peek-snapshot order, client plain-op parity +
+// walker-owns-names readdir, GPA relocation align_up/RAM-end/shared
+// prepare, edit-lock AB-BA re-derivation (see the module header).
+#[cfg(test)]
+mod lane8_wave9_pins;
