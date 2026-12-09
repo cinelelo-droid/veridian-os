@@ -13,12 +13,12 @@
 //!
 //! | Constant                     | Value  |
 //! |------------------------------|--------|
-//! | `VFS_MOCK_MAX_NODES`         | 64     |
-//! | `VFS_MOCK_MAX_FILE_DATA`     | 16     |
+//! | `VFS_MOCK_MAX_NODES`         | 16     |
+//! | `VFS_MOCK_MAX_FILE_DATA`     | 8      |
 //! | `VFS_MOCK_MAX_OPEN_FILES`    | 128    |
 //! | `VFS_MOCK_MAX_FILE_SIZE`     | 4096   |
 //! | `VFS_MOCK_MAX_NAME_LEN`      | 64     |
-//! | `VFS_MOCK_MAX_DIR_ENTRIES`   | 16     |
+//! | `VFS_MOCK_MAX_DIR_ENTRIES`   | 8      |
 
 use crate::error::{VfsError, VfsResult};
 use crate::path::NormalizedPath;
@@ -1283,6 +1283,57 @@ mod tests {
         // No slot was allocated for the rejected write.
         assert_eq!(fs.get_node(id).unwrap().data_idx, NO_DATA_SLOT);
         assert_eq!(fs.file_size(id).unwrap(), 0);
+        // A refused write past the cap offset consumes no slot either.
+        assert_eq!(fs.write_data(id, 5000, b"x"), Err(VfsError::FileTooLarge));
+        assert_eq!(fs.get_node(id).unwrap().data_idx, NO_DATA_SLOT);
+        assert_eq!(fs.file_size(id).unwrap(), 0);
+    }
+
+    #[test]
+    fn test_cap_boundary_crossing_write_refused_unchanged() {
+        let mut fs = InMemoryMockFs::new();
+        fs.create_file(
+            &np("/full"),
+            FileMode::new_regular(0o644),
+            b"",
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+        )
+        .unwrap();
+        let id = fs.lookup(&np("/full")).unwrap();
+        // Exactly at the cap: accepted, byte-identical.
+        let pattern: std::vec::Vec<u8> = (0..4096).map(|i| (i % 251) as u8).collect();
+        assert_eq!(fs.write_data(id, 0, &pattern).unwrap(), 4096);
+        let mut readback = std::vec![0u8; 4096];
+        assert_eq!(fs.read_data(id, 0, &mut readback).unwrap(), 4096);
+        assert_eq!(readback, pattern);
+
+        // Crossing by one (offset 4095, len 2): typed refusal, no
+        // partial write and no truncate-copy; bytes unchanged.
+        assert_eq!(fs.write_data(id, 4095, b"XY"), Err(VfsError::FileTooLarge));
+        assert_eq!(fs.file_size(id).unwrap(), 4096);
+        let mut readback = std::vec![0u8; 4096];
+        assert_eq!(fs.read_data(id, 0, &mut readback).unwrap(), 4096);
+        assert_eq!(readback, pattern);
+
+        // One byte over the cap from offset 0: same refusal.
+        assert_eq!(
+            fs.write_data(id, 0, &std::vec![0u8; 4097]),
+            Err(VfsError::FileTooLarge)
+        );
+        assert_eq!(fs.file_size(id).unwrap(), 4096);
+
+        // An offset beyond the cap refuses any write.
+        assert_eq!(fs.write_data(id, 5000, b"x"), Err(VfsError::FileTooLarge));
+        assert_eq!(fs.file_size(id).unwrap(), 4096);
+        let mut readback = std::vec![0u8; 4096];
+        assert_eq!(fs.read_data(id, 0, &mut readback).unwrap(), 4096);
+        assert_eq!(readback, pattern);
+
+        // Reads at and past EOF return zero bytes.
+        let mut buf = [0u8; 16];
+        assert_eq!(fs.read_data(id, 4096, &mut buf).unwrap(), 0);
+        assert_eq!(fs.read_data(id, 9999, &mut buf).unwrap(), 0);
     }
 
     // -- read / write / truncate -------------------------------------------
