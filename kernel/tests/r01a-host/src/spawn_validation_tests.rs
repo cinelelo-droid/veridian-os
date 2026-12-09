@@ -5128,3 +5128,1015 @@ fn census_dummy_is_weights_data_pin() {
         "safetensors channel must keep its fixed weights mapping base"
     );
 }
+
+// ---------------------------------------------------------------------
+// Lane 3 proc20: exhaustive `validate_request` oracle. Prior waves
+// pin one fault class at a time (wave-7 matrix), door-form legs
+// (proc10), the delivery-layout grid (proc16), the length leg
+// (proc18) and ledger accounting (proc19). This section pins the
+// WHOLE request validator against an independent oracle derived
+// from the `spawn.rs` bodies: shape (1) before coverage (2)
+// before args (3) before caps (4) before capacity (5, `spawn`).
+//
+// Field mapping, stated plainly because the request carries no
+// other numeric inputs: `entry: u64`, each window `(base, len)`
+// plus the window count, `args.len()`, `caps.len()`, and per-cap
+// `(cap_type, rights)`. There is no alignment field, no stack-top
+// field and no root-handle field in `SpawnRequest`: alignment
+// independence is pinned directly (odd entries admit when
+// covered), stack-top edges supplement the proc16
+// `arg_delivery_layout` grid, and the cap predicate is pinned as
+// type-category plus rights with badge/object/CDT shown
+// irrelevant. The oracle uses its own formulations (canonical
+// check as `entry >> 47 == 0`, coverage in `u128` plus the
+// documented overflow-never-hits rule) so agreement is evidence,
+// not transcription. Oracle literals are pinned to the compiled
+// production constants before any grid result is trusted.
+// ---------------------------------------------------------------------
+
+const P20_MAX_CAPS: usize = 8;
+const P20_MAX_WINDOWS: usize = 4;
+
+/// Independent shape oracle: nonzero, low canonical half
+/// (`entry >> 47 == 0` is `entry <= 2^47 - 1`, restated without
+/// the production `USER_CANONICAL_TOP` comparison), and below
+/// the kernel direct map.
+fn oracle20_entry_shape(entry: u64) -> bool {
+    entry != 0 && (entry >> 47) == 0 && entry < ORACLE_DIRECT_MAP
+}
+
+/// Independent coverage oracle: half-open `[base, base + len)`
+/// in `u128`, with the documented rule that an overflowing end
+/// can never report a hit and a zero-length window covers
+/// nothing.
+fn oracle20_covers(base: u64, len: u64, entry: u64) -> bool {
+    if len == 0 {
+        return false;
+    }
+    let end = base as u128 + len as u128;
+    if end > u64::MAX as u128 {
+        return false;
+    }
+    (entry as u128) >= (base as u128) && (entry as u128) < end
+}
+
+/// Independent whole-request oracle in production precedence:
+/// shape, coverage over at most the first four windows, arg
+/// length, then cap count and per-cap validity. `cap_valids`
+/// are the oracle-side validity of each constructed cap.
+fn oracle20_validate(
+    entry: u64,
+    args_len: usize,
+    cap_valids: &[bool],
+    wins: &[(u64, u64)],
+) -> Result<(), SpawnError> {
+    if !oracle20_entry_shape(entry) {
+        return Err(SpawnError::InvalidEntryPoint);
+    }
+    let mut mapped = false;
+    let mut i = 0usize;
+    while i < wins.len() && i < P20_MAX_WINDOWS {
+        if oracle20_covers(wins[i].0, wins[i].1, entry) {
+            mapped = true;
+            break;
+        }
+        i += 1;
+    }
+    if !mapped {
+        return Err(SpawnError::EntryPointUnmapped);
+    }
+    if args_len == 0 {
+        return Err(SpawnError::EmptyArgBlock);
+    }
+    if args_len > ORACLE_MAX_ARG_BLOCK {
+        return Err(SpawnError::ArgBlockTooLarge);
+    }
+    if cap_valids.is_empty() {
+        return Err(SpawnError::EmptyCapSet);
+    }
+    if cap_valids.len() > P20_MAX_CAPS {
+        return Err(SpawnError::TooManyCaps);
+    }
+    for valid in cap_valids {
+        if !*valid {
+            return Err(SpawnError::InvalidCap);
+        }
+    }
+    Ok(())
+}
+
+fn p20_good_caps(n: usize) -> Vec<Capability> {
+    vec![good_cap(); n]
+}
+
+/// Entry grid: 18 boundary entries (0, 1, 2, align-1/align/align+1
+/// at 15/16/17, text-base trio, canonical top-1/top/top+1, the
+/// half, direct-map-1/map/map+1, MAX-1/MAX) against a wide window
+/// covering every shape-valid entry, against no window, plus 9
+/// hand-pinned text-window cells. Hand counts per arm: wide =
+/// 10 Ok + 8 InvalidEntryPoint (shape-valid entries are exactly
+/// 1, 2, 15, 16, 17, TEXT_BASE-1, TEXT_BASE, TEXT_BASE+1,
+/// TOP-1, TOP); no-window = 10 EntryPointUnmapped + same 8
+/// Invalid (shape is decided before coverage, even with zero
+/// windows).
+#[test]
+fn validate_request_oracle_entry_shape_and_coverage_grid() {
+    assert_eq!(P20_MAX_CAPS, MAX_INIT_CAPS, "oracle cap limit drifted");
+    assert_eq!(
+        P20_MAX_WINDOWS, MAX_EXEC_WINDOWS,
+        "oracle window limit drifted"
+    );
+    assert_eq!(ORACLE_MAX_ARG_BLOCK, MAX_ARG_BLOCK, "oracle arg limit drifted");
+    assert_eq!(
+        ORACLE_USER_TOP,
+        crate::spawn::USER_CANONICAL_TOP,
+        "oracle user top drifted"
+    );
+    assert_eq!(
+        ORACLE_DIRECT_MAP,
+        crate::spawn::DIRECT_MAP_OFFSET,
+        "oracle direct map drifted"
+    );
+    assert_eq!(
+        crate::spawn::USER_CANONICAL_TOP,
+        0x0000_7FFF_FFFF_FFFF,
+        "spawn user top value"
+    );
+    assert_eq!(
+        crate::spawn::DIRECT_MAP_OFFSET,
+        0xFFFF_8000_0000_0000,
+        "spawn direct map value"
+    );
+
+    let top = ORACLE_USER_TOP;
+    let direct = ORACLE_DIRECT_MAP;
+    let entries: [(&str, u64); 18] = [
+        ("zero", 0),
+        ("one", 1),
+        ("two", 2),
+        ("align-1", 15),
+        ("align", 16),
+        ("align+1", 17),
+        ("text-base-1", TEXT_BASE - 1),
+        ("text-base", TEXT_BASE),
+        ("text-base+1", TEXT_BASE + 1),
+        ("top-1", top - 1),
+        ("top", top),
+        ("top+1", top + 1),
+        ("half", 0x0000_8000_0000_0000),
+        ("direct-1", direct - 1),
+        ("direct", direct),
+        ("direct+1", direct + 1),
+        ("max-1", u64::MAX - 1),
+        ("max", u64::MAX),
+    ];
+    let args = [0xA5u8; 8];
+    let caps = [good_cap()];
+    let cap_valids = [true];
+
+    // Wide-window arm: [1, 1 + TOP) covers every shape-valid entry.
+    let wide = ExecWindow { base: 1, len: top };
+    let wide_t = [(1u64, top)];
+    let (mut ok, mut invalid, mut unmapped) = (0usize, 0usize, 0usize);
+    for (name, entry) in entries {
+        assert_eq!(
+            crate::spawn::entry_shape_valid(entry),
+            oracle20_entry_shape(entry),
+            "shape oracle mismatch at {name}"
+        );
+        let expected = oracle20_validate(entry, args.len(), &cap_valids, &wide_t);
+        let actual = crate::spawn::validate_request(&request(entry, &args, &caps, &[wide]));
+        assert_eq!(actual, expected, "wide-window cell {name} ({entry:#x})");
+        match actual {
+            Ok(()) => ok += 1,
+            Err(SpawnError::InvalidEntryPoint) => invalid += 1,
+            Err(SpawnError::EntryPointUnmapped) => unmapped += 1,
+            Err(e) => panic!("unexpected {e:?} at {name}"),
+        }
+    }
+    assert_eq!((ok, invalid, unmapped), (10, 8, 0), "wide-arm hand counts");
+    // No alignment gate exists: odd and unaligned covered entries admit.
+    assert_eq!(
+        crate::spawn::validate_request(&request(1, &args, &caps, &[wide])),
+        Ok(()),
+        "entry 1 must admit when covered"
+    );
+    assert_eq!(
+        crate::spawn::validate_request(&request(17, &args, &caps, &[wide])),
+        Ok(()),
+        "entry 17 must admit when covered"
+    );
+    assert_eq!(
+        crate::spawn::validate_request(&request(TEXT_BASE + 1, &args, &caps, &windows())),
+        Ok(()),
+        "text-base + 1 must admit when covered"
+    );
+
+    // No-window arm: with good args/caps the whole-request outcome
+    // is exactly the checks 1-2 outcome.
+    let (mut ok_n, mut inv_n, mut unm_n) = (0usize, 0usize, 0usize);
+    for (name, entry) in entries {
+        let expected = oracle20_validate(entry, args.len(), &cap_valids, &[]);
+        assert_eq!(
+            crate::spawn::validate_request(&request(entry, &args, &caps, &[])),
+            expected,
+            "no-window request cell {name} ({entry:#x})"
+        );
+        assert_eq!(
+            validate_entry_mapped(entry, &[]),
+            expected,
+            "no-window mapped-leg cell {name} ({entry:#x})"
+        );
+        match expected {
+            Ok(()) => ok_n += 1,
+            Err(SpawnError::InvalidEntryPoint) => inv_n += 1,
+            Err(SpawnError::EntryPointUnmapped) => unm_n += 1,
+            Err(e) => panic!("unexpected {e:?} at {name}"),
+        }
+    }
+    assert_eq!((ok_n, inv_n, unm_n), (0, 8, 10), "no-window hand counts");
+
+    // Text-window hand pins: half-open edges decide coverage.
+    let wins = windows();
+    let text_cases: [(u64, Result<(), SpawnError>); 9] = [
+        (1, Err(SpawnError::EntryPointUnmapped)),
+        (TEXT_BASE - 1, Err(SpawnError::EntryPointUnmapped)),
+        (TEXT_BASE, Ok(())),
+        (TEXT_BASE + 1, Ok(())),
+        (TEXT_BASE + TEXT_LEN - 1, Ok(())),
+        (TEXT_BASE + TEXT_LEN, Err(SpawnError::EntryPointUnmapped)),
+        (top, Err(SpawnError::EntryPointUnmapped)),
+        (0, Err(SpawnError::InvalidEntryPoint)),
+        (top + 1, Err(SpawnError::InvalidEntryPoint)),
+    ];
+    for (entry, expected) in text_cases {
+        assert_eq!(
+            validate_entry_mapped(entry, &wins),
+            expected,
+            "text-window cell ({entry:#x})"
+        );
+        assert_eq!(
+            oracle20_validate(entry, args.len(), &cap_valids, &[(TEXT_BASE, TEXT_LEN)]),
+            expected,
+            "text-window oracle cell ({entry:#x})"
+        );
+    }
+}
+
+/// Coverage grid: 7 windows x 16 probes = 112 `covers` cells.
+/// Windows: text, zero-length at text, overflowing end
+/// (`MAX-0xFFF + 0x2000`), end exactly at MAX
+/// (`MAX-0xFFF + 0xFFF`), `[0, MAX)`, overflow from one
+/// (`1 + MAX`), zero at zero. Hand-derived hits: text 3
+/// (base, base+1, end-1), zero-len 0, overflow-end 0,
+/// end-at-max 2 (MAX-2, MAX-1; MAX itself excluded),
+/// from-zero 15 (every probe but MAX), overflow-from-one 0,
+/// zero-at-zero 0 — total 20.
+#[test]
+fn validate_request_oracle_exec_window_covers_grid() {
+    let top = ORACLE_USER_TOP;
+    let max = u64::MAX;
+    let wins: [(&str, u64, u64); 7] = [
+        ("text", TEXT_BASE, TEXT_LEN),
+        ("zero-len-at-text", TEXT_BASE, 0),
+        ("overflow-end", max - 0xFFF, 0x2000),
+        ("end-at-max", max - 0xFFF, 0xFFF),
+        ("from-zero", 0, max),
+        ("overflow-from-one", 1, max),
+        ("zero-at-zero", 0, 0),
+    ];
+    let probes: [u64; 16] = [
+        0,
+        1,
+        2,
+        TEXT_BASE - 1,
+        TEXT_BASE,
+        TEXT_BASE + 1,
+        TEXT_BASE + TEXT_LEN - 1,
+        TEXT_BASE + TEXT_LEN,
+        TEXT_BASE + TEXT_LEN + 1,
+        top,
+        top + 1,
+        ORACLE_DIRECT_MAP - 1,
+        ORACLE_DIRECT_MAP,
+        max - 2,
+        max - 1,
+        max,
+    ];
+    let (mut cells, mut hits) = (0usize, 0usize);
+    for (name, base, len) in wins {
+        let w = ExecWindow { base, len };
+        for entry in probes {
+            cells += 1;
+            let expected = oracle20_covers(base, len, entry);
+            if expected {
+                hits += 1;
+            }
+            assert_eq!(
+                w.covers(entry),
+                expected,
+                "window {name} [{base:#x}, +{len:#x}) entry {entry:#x}"
+            );
+        }
+    }
+    assert_eq!(cells, 112, "grid must cover 7 windows x 16 probes");
+    assert_eq!(hits, 20, "hand-derived coverage hits must hold");
+    // Hand spot pins, including the overflow-never-hits rule.
+    assert!(ExecWindow {
+        base: TEXT_BASE,
+        len: TEXT_LEN
+    }
+    .covers(TEXT_BASE));
+    assert!(!ExecWindow {
+        base: TEXT_BASE,
+        len: TEXT_LEN
+    }
+    .covers(TEXT_BASE + TEXT_LEN));
+    assert!(!ExecWindow {
+        base: TEXT_BASE,
+        len: 0
+    }
+    .covers(TEXT_BASE));
+    assert!(
+        !ExecWindow {
+            base: max - 0xFFF,
+            len: 0x2000
+        }
+        .covers(max - 1),
+        "overflowing end must never hit"
+    );
+    assert!(ExecWindow {
+        base: max - 0xFFF,
+        len: 0xFFF
+    }
+    .covers(max - 1));
+    assert!(
+        !ExecWindow {
+            base: max - 0xFFF,
+            len: 0xFFF
+        }
+        .covers(max),
+        "end is exclusive even at MAX"
+    );
+    assert!(ExecWindow { base: 0, len: max }.covers(0));
+    assert!(!ExecWindow { base: 0, len: max }.covers(max));
+    assert!(
+        !ExecWindow { base: 1, len: max }.covers(1),
+        "1 + MAX overflows: no hit"
+    );
+    assert!(!ExecWindow { base: 0, len: 0 }.covers(0));
+    // Shape beats coverage at the validator: covered but
+    // non-canonical still refuses as malformed, never admits.
+    assert_eq!(
+        validate_entry_mapped(
+            max - 1,
+            &[ExecWindow {
+                base: max - 0xFFF,
+                len: 0xFFF
+            }]
+        ),
+        Err(SpawnError::InvalidEntryPoint),
+        "shape must beat a covering window"
+    );
+}
+
+/// Window-count cap: at most the first `MAX_EXEC_WINDOWS`
+/// (4) windows are consulted, so a covering window at index
+/// 0..=3 admits and one at index 4+ is ignored entirely.
+/// Hand counts: positions 0..8 give 4 Ok + 4 Unmapped;
+/// all-filler counts 0..=8 (9 cells) never map.
+#[test]
+fn validate_request_oracle_window_count_cap_grid() {
+    let args = [0xA5u8; 8];
+    let caps = [good_cap()];
+    let entry = TEXT_BASE + 0x10;
+    let cover = ExecWindow {
+        base: TEXT_BASE,
+        len: TEXT_LEN,
+    };
+    let filler = ExecWindow {
+        base: 0x800_000,
+        len: 0x1000,
+    };
+    let (mut ok, mut unmapped) = (0usize, 0usize);
+    for pos in 0..8usize {
+        let mut wins = vec![filler; pos];
+        wins.push(cover);
+        let tuples: Vec<(u64, u64)> = wins.iter().map(|w| (w.base, w.len)).collect();
+        let expected = oracle20_validate(entry, args.len(), &[true], &tuples);
+        assert_eq!(
+            expected,
+            if pos < P20_MAX_WINDOWS {
+                Ok(())
+            } else {
+                Err(SpawnError::EntryPointUnmapped)
+            },
+            "index {pos} consultation hand rule"
+        );
+        assert_eq!(
+            validate_entry_mapped(entry, &wins),
+            expected,
+            "covering window at index {pos}"
+        );
+        assert_eq!(
+            crate::spawn::validate_request(&request(entry, &args, &caps, &wins)),
+            expected,
+            "covering window at index {pos} (whole request)"
+        );
+        match expected {
+            Ok(()) => ok += 1,
+            Err(SpawnError::EntryPointUnmapped) => unmapped += 1,
+            Err(e) => panic!("unexpected {e:?} at index {pos}"),
+        }
+    }
+    assert_eq!((ok, unmapped), (4, 4), "position hand counts");
+    for n in 0..=8usize {
+        let wins = vec![filler; n];
+        assert_eq!(
+            validate_entry_mapped(entry, &wins),
+            Err(SpawnError::EntryPointUnmapped),
+            "{n} filler windows must never map"
+        );
+    }
+    // Shape beats the cap in both directions.
+    assert_eq!(
+        validate_entry_mapped(0, &[cover]),
+        Err(SpawnError::InvalidEntryPoint)
+    );
+    let five = [filler, filler, filler, filler, cover];
+    assert_eq!(
+        validate_entry_mapped(0, &five),
+        Err(SpawnError::InvalidEntryPoint),
+        "zero entry stays malformed with the cover fifth"
+    );
+    assert_eq!(
+        validate_entry_mapped(entry, &five),
+        Err(SpawnError::EntryPointUnmapped),
+        "fifth window must be ignored"
+    );
+}
+
+/// Length grids through the whole request (not only the length
+/// leg): allocatable arg lengths {0,1,2,15,16,17,255,256,257,
+/// 258,511,512,4096} and all-good cap counts {0,1,2,7,8,9,10,16},
+/// each cell also driven through a fresh one-slot ledger.
+/// Hand counts: args = 7 Ok (1,2,15,16,17,255,256) + 1 Empty +
+/// 5 TooLarge; caps = 4 Ok (1,2,7,8) + 1 Empty + 3 TooMany.
+/// The `usize` extremes stay on the length leg (proc18): no
+/// slice of that length is allocatable here.
+#[test]
+fn validate_request_oracle_args_and_caps_length_grids() {
+    let entry = TEXT_BASE + 0x10;
+    let wins = windows();
+    let wins_t = [(TEXT_BASE, TEXT_LEN)];
+    let arg_lens = [0usize, 1, 2, 15, 16, 17, 255, 256, 257, 258, 511, 512, 4096];
+    let (mut ok, mut empty, mut large) = (0usize, 0usize, 0usize);
+    for len in arg_lens {
+        let args = vec![0xA5u8; len];
+        let caps = [good_cap()];
+        let expected = oracle20_validate(entry, len, &[true], &wins_t);
+        assert_eq!(
+            crate::spawn::validate_request(&request(entry, &args, &caps, &wins)),
+            expected,
+            "args len {len}"
+        );
+        let mut table = SpawnTable::<1>::new();
+        assert_eq!(
+            table.spawn(&request(entry, &args, &caps, &wins)),
+            expected.map(|()| 0),
+            "ledger spawn at args len {len}"
+        );
+        assert_eq!(
+            table.used(),
+            usize::from(expected.is_ok()),
+            "ledger drift at args len {len}"
+        );
+        match expected {
+            Ok(()) => ok += 1,
+            Err(SpawnError::EmptyArgBlock) => empty += 1,
+            Err(SpawnError::ArgBlockTooLarge) => large += 1,
+            Err(e) => panic!("unexpected {e:?} at args len {len}"),
+        }
+    }
+    assert_eq!((ok, empty, large), (7, 1, 5), "args hand counts");
+
+    let args = [0xA5u8; 8];
+    let cap_lens = [0usize, 1, 2, 7, 8, 9, 10, 16];
+    let (mut ok, mut empty, mut many) = (0usize, 0usize, 0usize);
+    for n in cap_lens {
+        let caps = p20_good_caps(n);
+        let valids = vec![true; n];
+        let expected = oracle20_validate(entry, args.len(), &valids, &wins_t);
+        assert_eq!(
+            crate::spawn::validate_request(&request(entry, &args, &caps, &wins)),
+            expected,
+            "caps len {n}"
+        );
+        let mut table = SpawnTable::<1>::new();
+        assert_eq!(
+            table.spawn(&request(entry, &args, &caps, &wins)),
+            expected.map(|()| 0),
+            "ledger spawn at caps len {n}"
+        );
+        assert_eq!(
+            table.used(),
+            usize::from(expected.is_ok()),
+            "ledger drift at caps len {n}"
+        );
+        match expected {
+            Ok(()) => ok += 1,
+            Err(SpawnError::EmptyCapSet) => empty += 1,
+            Err(SpawnError::TooManyCaps) => many += 1,
+            Err(e) => panic!("unexpected {e:?} at caps len {n}"),
+        }
+    }
+    assert_eq!((ok, empty, many), (4, 1, 3), "caps hand counts");
+    // Count beats per-cap validity: an invalid tail still reports
+    // TooManyCaps at nine entries, InvalidCap at eight.
+    let mut nine = p20_good_caps(9);
+    nine[8] = Capability::null();
+    assert_eq!(
+        crate::spawn::validate_request(&request(entry, &args, &nine, &wins)),
+        Err(SpawnError::TooManyCaps),
+        "over-count must beat the invalid tail"
+    );
+    let mut eight = p20_good_caps(8);
+    eight[7] = Capability::null();
+    assert_eq!(
+        crate::spawn::validate_request(&request(entry, &args, &eight, &wins)),
+        Err(SpawnError::InvalidCap),
+        "at-count invalid tail must report InvalidCap"
+    );
+}
+
+/// Cap predicate grid: type-category x rights. The predicate
+/// reads exactly those two fields (`init_cap_valid`): every
+/// non-Null type with any right admits, Null with any rights
+/// refuses, rightless refuses for every type, and
+/// badge/object/CDT fields never decide. Hand counts: rights
+/// sweep `0..32` = 31 valid + 1 invalid (0); type sweep with
+/// READ over all 14 variants = 13 valid + 1 invalid (Null);
+/// with NONE all 14 refuse.
+#[test]
+fn validate_request_oracle_cap_predicate_grid() {
+    let entry = TEXT_BASE + 0x10;
+    let wins = windows();
+    let args = [0xA5u8; 8];
+    // Rights sweep over every reachable subset of ALL (0..32).
+    let (mut valid, mut invalid) = (0usize, 0usize);
+    for bits in 0..32u32 {
+        let cap = Capability::new(CapType::Endpoint, CapRights::from_bits(bits), 0x42);
+        let expected = bits != 0;
+        assert_eq!(
+            crate::spawn::init_cap_valid(&cap),
+            expected,
+            "rights bits {bits:#07b}"
+        );
+        assert_eq!(
+            validate_caps(&[cap]),
+            if expected {
+                Ok(())
+            } else {
+                Err(SpawnError::InvalidCap)
+            },
+            "validate_caps at rights bits {bits:#07b}"
+        );
+        if expected { valid += 1 } else { invalid += 1 }
+    }
+    assert_eq!((valid, invalid), (31, 1), "rights sweep hand counts");
+    for rights in [
+        CapRights::READ,
+        CapRights::WRITE,
+        CapRights::EXECUTE,
+        CapRights::GRANT,
+        CapRights::REVOKE,
+        CapRights::ALL,
+        CapRights::RW,
+    ] {
+        assert!(
+            crate::spawn::init_cap_valid(&Capability::new(
+                CapType::Endpoint,
+                rights,
+                0x42
+            )),
+            "named rights {rights:?} must admit"
+        );
+    }
+    assert!(!crate::spawn::init_cap_valid(&Capability::new(
+        CapType::Endpoint,
+        CapRights::NONE,
+        0x42
+    )));
+    // Bits outside ALL mask away: 0x20 is rightless, 0xFF is ALL.
+    assert_eq!(CapRights::from_bits(0x20), CapRights::NONE);
+    assert_eq!(CapRights::from_bits(0xFF), CapRights::ALL);
+    assert!(!crate::spawn::init_cap_valid(&Capability::new(
+        CapType::Endpoint,
+        CapRights::from_bits(0x20),
+        0x42
+    )));
+    assert!(crate::spawn::init_cap_valid(&Capability::new(
+        CapType::Endpoint,
+        CapRights::from_bits(0xFF),
+        0x42
+    )));
+
+    // Type sweep: all 14 variants with READ, then with NONE.
+    let types = [
+        CapType::Null,
+        CapType::Untyped,
+        CapType::Tcb,
+        CapType::CNode,
+        CapType::Endpoint,
+        CapType::Notification,
+        CapType::VSpace,
+        CapType::Frame,
+        CapType::IoPort,
+        CapType::Interrupt,
+        CapType::Policy,
+        CapType::IoMem,
+        CapType::SharedFrame,
+        CapType::VirtioDevice,
+    ];
+    let (mut valid, mut invalid) = (0usize, 0usize);
+    for t in types {
+        let cap = Capability::new(t, CapRights::READ, 0x42);
+        let expected = t != CapType::Null;
+        assert_eq!(
+            crate::spawn::init_cap_valid(&cap),
+            expected,
+            "type {t:?} with READ"
+        );
+        assert_eq!(
+            crate::spawn::validate_request(&request(entry, &args, &[cap], &wins)),
+            if expected {
+                Ok(())
+            } else {
+                Err(SpawnError::InvalidCap)
+            },
+            "whole-request type {t:?}"
+        );
+        if expected { valid += 1 } else { invalid += 1 }
+        assert!(
+            !crate::spawn::init_cap_valid(&Capability::new(t, CapRights::NONE, 0x42)),
+            "type {t:?} with NONE must refuse"
+        );
+    }
+    assert_eq!((valid, invalid), (13, 1), "type sweep hand counts");
+    // The type leg is independent of rights.
+    assert!(!crate::spawn::init_cap_valid(&Capability::new(
+        CapType::Null,
+        CapRights::ALL,
+        7
+    )));
+    assert!(!crate::spawn::init_cap_valid(&Capability::null()));
+
+    // Handle fields never decide: badge, object_ref and
+    // cdt_node are unread by the predicate.
+    for (badge, obj, cdt) in [(0u64, 0u64, 0u32), (u64::MAX, u64::MAX, u32::MAX), (1, 0xDEAD, 42)] {
+        let mut cap = good_cap();
+        cap.badge = badge;
+        cap.object_ref = obj;
+        cap.cdt_node = cdt;
+        assert!(
+            crate::spawn::init_cap_valid(&cap),
+            "good cap badge={badge} obj={obj:#x} cdt={cdt} must stay valid"
+        );
+        let mut bare = Capability::new(CapType::Endpoint, CapRights::NONE, 0);
+        bare.badge = badge;
+        bare.object_ref = obj;
+        bare.cdt_node = cdt;
+        assert!(
+            !crate::spawn::init_cap_valid(&bare),
+            "rightless cap stays invalid regardless of handle fields"
+        );
+    }
+    // Position: an invalid entry refuses at head, middle, tail.
+    for pos in 0..3 {
+        let mut caps = p20_good_caps(3);
+        caps[pos] = Capability::null();
+        assert_eq!(
+            validate_caps(&caps),
+            Err(SpawnError::InvalidCap),
+            "invalid cap at index {pos}"
+        );
+    }
+    assert_eq!(validate_caps(&p20_good_caps(3)), Ok(()));
+}
+
+/// Precedence matrix: entry {covered, invalid, unmapped} x
+/// args {good, empty, over} x caps {good, empty, over,
+/// invalid} = 36 cells; the earliest fault in body order
+/// (shape, coverage, args, caps-empty, caps-count, caps-valid)
+/// must win, sub-validators must agree per cell, and a full
+/// table must still report the validation fault (only the
+/// all-valid cell reports TableFull). Hand counts: Invalid
+/// 1*3*4=12, Unmapped 12, EmptyArg 1*1*4=4, TooLarge 4,
+/// EmptyCap 1, TooMany 1, InvalidCap 1, Ok 1.
+#[test]
+fn validate_request_oracle_precedence_matrix() {
+    let wins = windows();
+    let wins_t = [(TEXT_BASE, TEXT_LEN)];
+    let entries = [TEXT_BASE + 0x10, 0, 0x500_000];
+    let good_args = vec![0xA5u8; 8];
+    let empty_args: Vec<u8> = vec![];
+    let big_args = vec![0xA5u8; 257];
+    let arg_sets: [&Vec<u8>; 3] = [&good_args, &empty_args, &big_args];
+    let good_caps = p20_good_caps(1);
+    let empty_caps: Vec<Capability> = vec![];
+    let over_caps = p20_good_caps(9);
+    let invalid_caps = vec![Capability::null()];
+    let cap_sets: [&Vec<Capability>; 4] = [&good_caps, &empty_caps, &over_caps, &invalid_caps];
+    let valid_sets: [&[bool]; 4] = [&[true], &[], &[true, true, true, true, true, true, true, true, true], &[false]];
+    let (mut c_invalid, mut c_unmapped, mut c_empty_args, mut c_large) = (0, 0, 0, 0);
+    let (mut c_empty_caps, mut c_many, mut c_inv_cap, mut c_ok) = (0, 0, 0, 0);
+    let mut cells: Vec<(usize, usize, usize)> = vec![];
+    for ei in 0..3 {
+        for ai in 0..3 {
+            for ci in 0..4 {
+                cells.push((ei, ai, ci));
+                let entry = entries[ei];
+                let args = arg_sets[ai];
+                let caps = cap_sets[ci];
+                let expected = oracle20_validate(entry, args.len(), valid_sets[ci], &wins_t);
+                let label = format!("entry-state {ei} args-state {ai} caps-state {ci}");
+                assert_eq!(
+                    crate::spawn::validate_request(&request(entry, args, caps, &wins)),
+                    expected,
+                    "{label}"
+                );
+                assert_eq!(
+                    validate_entry_args_and_caps(entry, args, caps, &wins),
+                    expected,
+                    "{label} (door-form twin)"
+                );
+                assert_eq!(
+                    validate_entry_and_caps(entry, caps, &wins),
+                    oracle20_validate(entry, 8, valid_sets[ci], &wins_t),
+                    "{label} (no-args twin)"
+                );
+                match expected {
+                    Ok(()) => c_ok += 1,
+                    Err(SpawnError::InvalidEntryPoint) => c_invalid += 1,
+                    Err(SpawnError::EntryPointUnmapped) => c_unmapped += 1,
+                    Err(SpawnError::EmptyArgBlock) => c_empty_args += 1,
+                    Err(SpawnError::ArgBlockTooLarge) => c_large += 1,
+                    Err(SpawnError::EmptyCapSet) => c_empty_caps += 1,
+                    Err(SpawnError::TooManyCaps) => c_many += 1,
+                    Err(SpawnError::InvalidCap) => c_inv_cap += 1,
+                    Err(SpawnError::TableFull) => panic!("validate_request must never report TableFull"),
+                }
+            }
+        }
+    }
+    assert_eq!(cells.len(), 36, "matrix must cover 3 x 3 x 4 cells");
+    assert_eq!(
+        (c_invalid, c_unmapped, c_empty_args, c_large, c_empty_caps, c_many, c_inv_cap, c_ok),
+        (12, 12, 4, 4, 1, 1, 1, 1),
+        "precedence hand counts"
+    );
+    // Full table: validation still wins; only all-valid reports TableFull.
+    let mut table = SpawnTable::<1>::new();
+    table
+        .spawn(&request(TEXT_BASE + 0x10, &good_args, &good_caps, &wins))
+        .expect("setup spawn must succeed");
+    let (mut c_full, mut c_fault) = (0usize, 0usize);
+    for &(ei, ai, ci) in &cells {
+        let entry = entries[ei];
+        let args = arg_sets[ai];
+        let caps = cap_sets[ci];
+        let expected = oracle20_validate(entry, args.len(), valid_sets[ci], &wins_t);
+        let expected_spawn: Result<usize, SpawnError> = match expected {
+            Ok(()) => Err(SpawnError::TableFull),
+            Err(e) => Err(e),
+        };
+        if expected_spawn == Err(SpawnError::TableFull) { c_full += 1 } else { c_fault += 1 }
+        assert_eq!(
+            table.spawn(&request(entry, args, caps, &wins)),
+            expected_spawn,
+            "full-table cell entry-state {ei} args-state {ai} caps-state {ci}"
+        );
+        assert_eq!((table.used(), table.free()), (1, 0), "full ledger must not drift");
+    }
+    assert_eq!((c_full, c_fault), (1, 35), "full-table hand counts");
+    // Pairwise hand pins, independent of the oracle function.
+    let good_entry = TEXT_BASE + 0x10;
+    assert_eq!(
+        crate::spawn::validate_request(&request(0, &empty_args, &invalid_caps, &wins)),
+        Err(SpawnError::InvalidEntryPoint)
+    );
+    assert_eq!(
+        crate::spawn::validate_request(&request(0x500_000, &big_args, &empty_caps, &wins)),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+    assert_eq!(
+        crate::spawn::validate_request(&request(good_entry, &empty_args, &over_caps, &wins)),
+        Err(SpawnError::EmptyArgBlock)
+    );
+    assert_eq!(
+        crate::spawn::validate_request(&request(good_entry, &big_args, &invalid_caps, &wins)),
+        Err(SpawnError::ArgBlockTooLarge)
+    );
+    let mut nine_bad_first = p20_good_caps(9);
+    nine_bad_first[0] = Capability::null();
+    assert_eq!(
+        crate::spawn::validate_request(&request(good_entry, &good_args, &nine_bad_first, &wins)),
+        Err(SpawnError::TooManyCaps),
+        "count beats per-cap validity even at the head"
+    );
+    assert_eq!(
+        crate::spawn::validate_request(&request(good_entry, &good_args, &empty_caps, &wins)),
+        Err(SpawnError::EmptyCapSet)
+    );
+}
+
+/// Stack-top supplement: `SpawnRequest` carries no stack top —
+/// the stack-top gate in this module is `arg_delivery_layout`,
+/// whose 100-cell grid is proc16. This supplement pins the
+/// canonical-edge and tiny-top cells that grid does not reach
+/// (`DIRECT_MAP - 1`, `MAX-1`, `MAX`, tops 1/15/16/17/31/32/33)
+/// against the same proc16 oracle. 14 tops x 7 lens = 98 cells;
+/// hand-derived deliveries: top 17 -> 1 (len 1 at base 16),
+/// 31 -> 1, 32 -> 2, 33 -> 3, canonical-max -> 5 (lens
+/// 1/16/17/255/256); every other top delivers none; lens 0 and
+/// 257 refuse everywhere. Total 12 Some, 86 None.
+#[test]
+fn validate_request_oracle_stack_top_supplement() {
+    let top_max = ORACLE_USER_TOP;
+    let direct = ORACLE_DIRECT_MAP;
+    let max = u64::MAX;
+    // Hand spots, independent of the oracle function.
+    let spot = arg_delivery_layout(17, 1).expect("top 17 len 1 delivers at 16");
+    assert_eq!((spot.block_ptr, spot.new_rsp), (16, 16));
+    assert!(
+        arg_delivery_layout(16, 1).is_none(),
+        "raw base 15 aligns down to zero"
+    );
+    assert!(
+        arg_delivery_layout(1, 1).is_none(),
+        "raw base 0 aligns down to zero"
+    );
+    let spot = arg_delivery_layout(33, 17).expect("top 33 len 17 delivers at 16");
+    assert_eq!((spot.block_ptr, spot.new_rsp), (16, 16));
+    let spot = arg_delivery_layout(top_max, 1).expect("canonical max delivers");
+    assert_eq!(spot.block_ptr, 0x0000_7FFF_FFFF_FFF0);
+    assert!(
+        arg_delivery_layout(direct - 1, 1).is_none(),
+        "direct-1 is above the user top: non-canonical"
+    );
+    assert!(
+        arg_delivery_layout(max, 1).is_none(),
+        "MAX is in the kernel half"
+    );
+
+    let tops: [(&str, u64); 14] = [
+        ("zero", 0),
+        ("one", 1),
+        ("top-15", 15),
+        ("top-16", 16),
+        ("top-17", 17),
+        ("top-31", 31),
+        ("top-32", 32),
+        ("top-33", 33),
+        ("canonical-max", top_max),
+        ("canonical-max+1", top_max + 1),
+        ("direct-1", direct - 1),
+        ("direct", direct),
+        ("max-1", max - 1),
+        ("max", max),
+    ];
+    let lens = [0usize, 1, 16, 17, 255, 256, 257];
+    let (mut cells, mut deliveries) = (0usize, 0usize);
+    let (mut saw_noncanon, mut saw_kernel) = (false, false);
+    let (mut saw_underflow, mut saw_alignzero) = (false, false);
+    for (top_name, top) in tops {
+        for len in lens {
+            cells += 1;
+            let (class, expected) = oracle_arg_delivery(top, len);
+            match class {
+                OracleClass::NonCanonical => saw_noncanon = true,
+                OracleClass::KernelHalf => saw_kernel = true,
+                OracleClass::Underflow => saw_underflow = true,
+                OracleClass::AlignedZero => saw_alignzero = true,
+                _ => {}
+            }
+            let actual = arg_delivery_layout(top, len);
+            match expected {
+                None => assert!(
+                    actual.is_none(),
+                    "top {top_name} ({top:#x}) len {len} must refuse"
+                ),
+                Some((want_ptr, want_rsp)) => {
+                    deliveries += 1;
+                    let layout = actual.unwrap_or_else(|| {
+                        panic!("top {top_name} ({top:#x}) len {len} must deliver")
+                    });
+                    assert_eq!(
+                        (layout.block_ptr, layout.new_rsp),
+                        (want_ptr, want_rsp),
+                        "top {top_name} len {len} layout"
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(cells, 98, "grid must cover 14 tops x 7 lens");
+    assert_eq!(deliveries, 12, "hand-derived delivery count must hold");
+    assert!(
+        saw_noncanon && saw_kernel && saw_underflow && saw_alignzero,
+        "supplement edge classes must all occur"
+    );
+}
+
+/// Source pin: the body order the oracle was derived from, so a
+/// production reorder breaks here even where outcomes coincide
+/// today — shape spelling in `entry_shape_valid`, zero-length
+/// then overflow legs in `covers`, shape before the window cap
+/// in `validate_entry_mapped`, empty/count/per-cap order in
+/// `validate_caps`, entry/args/caps order in the door-form,
+/// one-definition delegation in `validate_request`, and
+/// validate-before-claim in `SpawnTable::spawn`.
+#[test]
+fn validate_request_oracle_body_order_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/spawn.rs");
+    let shape = window_from(
+        &src,
+        "pub const fn entry_shape_valid(",
+        "pub const fn init_cap_valid(",
+    );
+    assert!(
+        shape.contains("entry != 0 && entry <= USER_CANONICAL_TOP && entry < DIRECT_MAP_OFFSET"),
+        "shape body must keep its exact three-leg spelling: {shape}"
+    );
+    let covers = window_from(&src, "pub const fn covers(", "/// Spawn-time inputs");
+    let zero_at = covers.find("self.len == 0").expect("zero-length leg must exist");
+    let add_at = covers.find("checked_add").expect("overflow leg must exist");
+    let none_at = covers.find("None => false").expect("overflow refusal must exist");
+    assert!(
+        zero_at < add_at && add_at < none_at,
+        "covers order must be zero-length, then overflow refusal"
+    );
+    let mapped = window_from(
+        &src,
+        "pub fn validate_entry_mapped(",
+        "pub fn validate_caps(",
+    );
+    let shape_at = mapped.find("entry_shape_valid").expect("shape leg must exist");
+    let cap_at = mapped.find("MAX_EXEC_WINDOWS").expect("window cap must exist");
+    let unmapped_at = mapped
+        .find("SpawnError::EntryPointUnmapped")
+        .expect("unmapped refusal must exist");
+    assert!(
+        shape_at < cap_at && cap_at < unmapped_at,
+        "mapped order must be shape, then capped coverage scan"
+    );
+    let caps = window_from(
+        &src,
+        "pub fn validate_caps(",
+        "pub const fn validate_arg_block_len(",
+    );
+    let empty_at = caps.find("caps.is_empty()").expect("empty leg must exist");
+    let count_at = caps
+        .find("caps.len() > MAX_INIT_CAPS")
+        .expect("count leg must exist");
+    let valid_at = caps.find("init_cap_valid(cap)").expect("per-cap leg must exist");
+    assert!(
+        empty_at < count_at && count_at < valid_at,
+        "caps order must be empty, then count, then per-cap validity"
+    );
+    let door = window_from(
+        &src,
+        "pub fn validate_entry_args_and_caps(",
+        "pub fn validate_request(",
+    );
+    let entry_at = door
+        .find("validate_entry_mapped(entry, exec_windows)?;")
+        .expect("entry leg must exist");
+    let args_at = door.find("validate_args(args)?;").expect("args leg must exist");
+    let caps_at = door.find("validate_caps(caps)").expect("caps leg must exist");
+    assert!(
+        entry_at < args_at && args_at < caps_at,
+        "door-form order must be entry, then args, then caps"
+    );
+    let req = window_from(
+        &src,
+        "pub fn validate_request(",
+        "// ELF64 admission evidence",
+    );
+    assert!(
+        req.contains("validate_entry_args_and_caps(req.entry, req.args, req.caps, req.exec_windows)"),
+        "validate_request must delegate to the one door-form definition: {req}"
+    );
+    let spawn = window_from(&src, "pub fn spawn(&mut self", "/// Return a slot");
+    let validate_at = spawn
+        .find("validate_request(req)?;")
+        .expect("spawn must validate first");
+    let claim_at = spawn
+        .find("self.occupied[slot] = true")
+        .expect("slot claim must exist");
+    let full_at = spawn.find("SpawnError::TableFull").expect("full refusal must exist");
+    assert!(
+        validate_at < claim_at && claim_at < full_at,
+        "spawn order must be validate, then claim, then TableFull"
+    );
+}
