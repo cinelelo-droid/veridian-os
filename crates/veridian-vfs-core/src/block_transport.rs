@@ -2104,4 +2104,302 @@ mod tests {
         assert_eq!(wclient.open_fd_count(), 0);
         assert_eq!(*writable_sectors.borrow(), writable_snapshot);
     }
+
+    // -- Persistence equivalence across simulated reboots (Wave-7 Lane 2) --
+    //
+    // The D1 transport is read-only and stateless beyond the bytes it
+    // parses at construction, so a snapshot of the sector bytes taken
+    // after one instance has been driven (enumerated, read, rewound)
+    // must replay identically on a fresh transport/client built over a
+    // copy of those bytes. `reboot_probe` captures everything a reboot
+    // could observe: the root listing (names, sizes, types), the
+    // listing again after a directory rewind, each file's stat size
+    // and full contents read in small chunks plus a re-read after a
+    // file rewind, and the typed refusal for an absent name.
+
+    #[derive(Debug, PartialEq, Eq)]
+    struct RebootProbe {
+        listing: Vec<(Vec<u8>, u64, FileType)>,
+        rewound_listing: Vec<Vec<u8>>,
+        files: Vec<(Vec<u8>, u64, Vec<u8>)>,
+        missing_is_not_found: bool,
+    }
+
+    fn read_all_chunked<F>(
+        client: &mut crate::client::VfsClient<BlockVfsTransport<F>>,
+        fd: crate::types::FileDescriptor,
+    ) -> Vec<u8>
+    where
+        F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+    {
+        let mut out = Vec::new();
+        loop {
+            let mut buf = [0u8; 7];
+            let n = client
+                .read(
+                    fd,
+                    BufferRef::new(buf.as_mut_ptr() as u64, buf.len() as u32),
+                )
+                .unwrap() as usize;
+            if n == 0 {
+                break;
+            }
+            out.extend_from_slice(&buf[..n]);
+            assert!(out.len() < 1_000_000, "read loop never reached EOF");
+        }
+        out
+    }
+
+    fn reboot_probe<F>(client: &mut crate::client::VfsClient<BlockVfsTransport<F>>) -> RebootProbe
+    where
+        F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+    {
+        let dir = client
+            .open_bytes(
+                b"/",
+                OpenFlags::READ | OpenFlags::DIRECTORY,
+                FileMode::empty(),
+            )
+            .unwrap();
+        let mut listing = Vec::new();
+        while let Some(entry) = client.readdir(dir).unwrap() {
+            entry.validate().unwrap();
+            listing.push((
+                entry.name[..entry.name_len as usize].to_vec(),
+                entry.size,
+                entry.file_type,
+            ));
+            assert!(listing.len() <= D1_MAX_ENTRIES);
+        }
+        // Directory rewind (Seek(Set, 0)) restarts enumeration.
+        assert_eq!(client.seek(dir, 0, SeekWhence::Set).unwrap(), 0);
+        let mut rewound_listing = Vec::new();
+        while let Some(entry) = client.readdir(dir).unwrap() {
+            rewound_listing.push(entry.name[..entry.name_len as usize].to_vec());
+            assert!(rewound_listing.len() <= D1_MAX_ENTRIES);
+        }
+        client.close(dir).unwrap();
+
+        let mut files = Vec::new();
+        for (name, size, file_type) in &listing {
+            assert_eq!(*file_type, FileType::File);
+            let fd = client
+                .open_bytes(name, OpenFlags::READ, FileMode::empty())
+                .unwrap();
+            let stat = client.stat(fd).unwrap();
+            assert_eq!(stat.file_type, FileType::File);
+            assert_eq!(stat.size, *size);
+            let content = read_all_chunked(client, fd);
+            assert_eq!(content.len() as u64, *size);
+            // File rewind replays the same bytes from offset 0.
+            assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+            assert_eq!(read_all_chunked(client, fd), content);
+            client.close(fd).unwrap();
+            files.push((name.clone(), stat.size, content));
+        }
+
+        let missing_is_not_found =
+            client.open_bytes(b"__absent__", OpenFlags::READ, FileMode::empty())
+                == Err(VfsError::NotFound);
+        assert!(missing_is_not_found);
+        assert_eq!(client.open_fd_count(), 0);
+        RebootProbe {
+            listing,
+            rewound_listing,
+            files,
+            missing_is_not_found,
+        }
+    }
+
+    fn expected_probe(files: &[(&[u8], &[u8])]) -> RebootProbe {
+        RebootProbe {
+            listing: files
+                .iter()
+                .map(|(name, data)| (name.to_vec(), data.len() as u64, FileType::File))
+                .collect(),
+            rewound_listing: files.iter().map(|(name, _)| name.to_vec()).collect(),
+            files: files
+                .iter()
+                .map(|(name, data)| (name.to_vec(), data.len() as u64, data.to_vec()))
+                .collect(),
+            missing_is_not_found: true,
+        }
+    }
+
+    fn probe_fresh_instance(
+        sectors: Vec<[u8; D1_SECTOR_SIZE]>,
+    ) -> (RebootProbe, Vec<[u8; D1_SECTOR_SIZE]>) {
+        let (transport, media, _reads) = shared_transport(sectors);
+        let mut client = crate::client::VfsClient::new(PID, transport);
+        let probe = reboot_probe(&mut client);
+        assert_eq!(client.open_fd_count(), 0);
+        drop(client);
+        let after = media.borrow().clone();
+        (probe, after)
+    }
+
+    #[test]
+    fn reboot_over_snapshot_bytes_replays_enumeration_and_reads_identically() {
+        let big: Vec<u8> = (0..700).map(|index| (index % 251) as u8).collect();
+        let tail: Vec<u8> = (0..600).map(|index| ((index * 7) % 256) as u8).collect();
+        let want: &[(&[u8], &[u8])] = &[
+            (b"empty", b""),
+            (b"hello.txt", b"D1 filesystem"),
+            (b"large", &big),
+            (b"tail", &tail),
+            (b"last", b"end"),
+        ];
+        let sectors = image(&[
+            (b"empty", 1, b""),
+            (b"hello.txt", 2, b"D1 filesystem"),
+            (b"large", 3, &big),
+            (b"tail", 5, &tail),
+            (b"last", 7, b"end"),
+        ]);
+
+        // Instance A: driven through enumeration, chunked reads, and
+        // both rewinds. Its sector bytes must be untouched afterwards.
+        let (probe_a, after_a) = probe_fresh_instance(sectors.clone());
+        assert_eq!(after_a, sectors);
+
+        // Simulated reboot: snapshot A's bytes, then build fresh
+        // transport/client pairs over independent copies of the
+        // snapshot. B and C must replay A exactly.
+        let snapshot = after_a;
+        let (probe_b, after_b) = probe_fresh_instance(snapshot.clone());
+        let (probe_c, after_c) = probe_fresh_instance(snapshot.clone());
+        assert_eq!(probe_a, expected_probe(want));
+        assert_eq!(probe_b, probe_a);
+        assert_eq!(probe_c, probe_a);
+        assert_eq!(after_b, snapshot);
+        assert_eq!(after_c, snapshot);
+    }
+
+    #[test]
+    fn reboot_over_empty_image_snapshot_enumerates_nothing_on_every_instance() {
+        let sectors = image(&[]);
+        let (probe_a, after_a) = probe_fresh_instance(sectors.clone());
+        assert_eq!(after_a, sectors);
+        assert_eq!(probe_a, expected_probe(&[]));
+        assert!(probe_a.listing.is_empty());
+        assert!(probe_a.rewound_listing.is_empty());
+        assert!(probe_a.files.is_empty());
+
+        let snapshot = after_a;
+        let (probe_b, after_b) = probe_fresh_instance(snapshot.clone());
+        assert_eq!(probe_b, probe_a);
+        assert_eq!(after_b, snapshot);
+    }
+
+    #[test]
+    fn reboot_at_max_entries_boundary_replays_all_six_and_refuses_seven() {
+        let big: Vec<u8> = (0..700).map(|index| (index % 251) as u8).collect();
+        let tail: Vec<u8> = (0..600).map(|index| ((index * 7) % 256) as u8).collect();
+        let want: &[(&[u8], &[u8])] = &[
+            (b"file0", b""),
+            (b"file1", b"a"),
+            (b"file2", &big),
+            (b"file3", b"gamma"),
+            (b"file4", b"delta-delta"),
+            (b"file5", &tail),
+        ];
+        assert_eq!(want.len(), D1_MAX_ENTRIES);
+        let sectors = image(&[
+            (b"file0", 1, b""),
+            (b"file1", 2, b"a"),
+            (b"file2", 3, &big),
+            (b"file3", 5, b"gamma"),
+            (b"file4", 6, b"delta-delta"),
+            (b"file5", 7, &tail),
+        ]);
+
+        // Exactly D1_MAX_ENTRIES entries persist and replay identically.
+        let (probe_a, after_a) = probe_fresh_instance(sectors.clone());
+        assert_eq!(after_a, sectors);
+        assert_eq!(probe_a.listing.len(), D1_MAX_ENTRIES);
+        let (probe_b, after_b) = probe_fresh_instance(after_a.clone());
+        assert_eq!(probe_a, expected_probe(want));
+        assert_eq!(probe_b, probe_a);
+        assert_eq!(after_b, after_a);
+
+        // One entry past the boundary is a typed refusal at
+        // construction: sector 0 is read once, the count check fires
+        // before any entry is parsed, and no transport exists to
+        // enumerate a partial listing from. Six 80-byte entries
+        // already fill sector 0, so the over-boundary image is the
+        // valid six-entry image with its count field bumped to seven.
+        let mut seven = sectors.clone();
+        seven[0][8..12].copy_from_slice(&7u32.to_le_bytes());
+        let reads = std::rc::Rc::new(std::cell::Cell::new(0u64));
+        let reads_in = reads.clone();
+        let result = BlockVfsTransport::new(move |lba, output| {
+            reads_in.set(reads_in.get() + 1);
+            let source = seven.get(lba as usize).ok_or(VfsError::IoError)?;
+            output.copy_from_slice(source);
+            Ok(())
+        });
+        assert!(matches!(result, Err(VfsError::InvalidInput)));
+        assert_eq!(reads.get(), 1);
+    }
+
+    #[test]
+    fn corrupted_magic_snapshot_is_typed_refusal_with_no_enumeration() {
+        let base = image(&[(b"hello.txt", 1, b"hi"), (b"second", 2, b"xy")]);
+        let (control_probe, control_after) = probe_fresh_instance(base.clone());
+        assert_eq!(control_after, base);
+        assert_eq!(
+            control_probe,
+            expected_probe(&[(b"hello.txt", b"hi"), (b"second", b"xy")])
+        );
+
+        // Corrupting any one magic byte must refuse construction with
+        // InvalidInput after exactly one sector read: the superblock
+        // check fires before a transport (and therefore any
+        // enumeration) can exist. No panic, no partial listing, and
+        // the corrupted bytes themselves are unchanged.
+        let mut successes = 0usize;
+        for magic_index in 0..D1_MAGIC.len() {
+            let mut corrupted = base.clone();
+            corrupted[0][magic_index] ^= 0xFF;
+            let media = std::rc::Rc::new(std::cell::RefCell::new(corrupted.clone()));
+            let reads = std::rc::Rc::new(std::cell::Cell::new(0u64));
+            let media_in = media.clone();
+            let reads_in = reads.clone();
+            let result = BlockVfsTransport::new(move |lba, output| {
+                reads_in.set(reads_in.get() + 1);
+                let borrowed = media_in.borrow();
+                let source = borrowed.get(lba as usize).ok_or(VfsError::IoError)?;
+                output.copy_from_slice(source);
+                Ok(())
+            });
+            match result {
+                Err(VfsError::InvalidInput) => {}
+                Err(other) => panic!("magic byte {magic_index}: wrong error {other:?}"),
+                Ok(_) => successes += 1,
+            }
+            assert_eq!(reads.get(), 1, "magic byte {magic_index}");
+            assert_eq!(*media.borrow(), corrupted, "magic byte {magic_index}");
+        }
+        assert_eq!(successes, 0);
+
+        // A fully zeroed sector 0 (blanked snapshot) refuses the same way.
+        let mut zeroed = base.clone();
+        zeroed[0] = [0u8; D1_SECTOR_SIZE];
+        let reads = std::rc::Rc::new(std::cell::Cell::new(0u64));
+        let reads_in = reads.clone();
+        let result = BlockVfsTransport::new(move |lba, output| {
+            reads_in.set(reads_in.get() + 1);
+            let source = zeroed.get(lba as usize).ok_or(VfsError::IoError)?;
+            output.copy_from_slice(source);
+            Ok(())
+        });
+        assert!(matches!(result, Err(VfsError::InvalidInput)));
+        assert_eq!(reads.get(), 1);
+
+        // The uncorrupted snapshot still boots on a fresh instance
+        // after every corruption attempt, replaying the control probe.
+        let (after_probe, after_bytes) = probe_fresh_instance(base.clone());
+        assert_eq!(after_probe, control_probe);
+        assert_eq!(after_bytes, base);
+    }
 }
