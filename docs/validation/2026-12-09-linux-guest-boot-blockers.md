@@ -1957,4 +1957,21 @@ source/build level only.
    script against the repo payload and record the
    `LinuxGuestSmokeReport` verbatim before claiming any boot.
 
+## Wave-32 note: load ranges versus E820 classification
+
+Whole-body audit of `build_prepared_linux_guest` load sites, the
+`GuestMemory` region table, `validate_linux_layout` pairwise
+overlap validation, and the E820 writer in
+`write_linux_boot_params`. Every builder load lies wholly inside
+one written E820 entry: the boot-params page, the cmdline (at most
+one page), and the seven ACPI tables (RSDP through FACS, chain end
+0xE022C) lie in the RESERVED entry [0x90000, 0x100000) by body
+intent, while the protected kernel payload, its runtime span, and
+the initramfs lie in the high RAM entry [0x100000, 128 MiB). The
+validated-only stack page lies in the low RAM entry. No load
+straddles the 0x90000 or 0x100000 boundary, no two ranges overlap,
+and production code is unchanged (pins only in
+`linux_boot_payload_tests.rs`, wave32 tests). Guest consumption of
+the map stays unobserved (B10).
+
 
