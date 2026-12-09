@@ -5598,3 +5598,12 @@ mod init_shell_verify;
 // Lane 4 Wave-2 (PATH B): host coverage for Linux payload validation.
 #[cfg(test)]
 mod linux_boot_payload_tests;
+
+// Lane 3 (Wave 5): restart-safe service registry table, shared by path so
+// the service binary and the host regression tests exercise the same code.
+#[cfg(test)]
+#[path = "../../../../registry/src/table.rs"]
+mod service_table;
+
+#[cfg(test)]
+mod service_registry_tests;
