@@ -723,8 +723,8 @@ fn usercopy_edit_held_before_peer_threads_at_both_copy_sites_pin() {
     let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
     assert_eq!(
         sys.matches("with_page_table_edit_locked").count(),
-        2,
-        "exactly the two copy sites may take EDIT in syscall/mod.rs"
+        8,
+        "exactly eight EDIT takes in syscall/mod.rs (2 sec9 in-vspace + 6 sec11 active)"
     );
     // Each copy call sits after its site's EDIT acquisition, which
     // precedes that site's peer with_tcb_mut in source order.
@@ -793,14 +793,16 @@ fn usercopy_edit_held_before_peer_threads_at_both_copy_sites_pin() {
     );
 }
 
-/// Lane 7 sec10 (active-space audit,
-/// `docs/validation/2026-12-09-active-copy-usercopy-audit.md`): the
-/// active-space `copy_to_user` hold is DEFERRED, not landed. This
-/// pin holds the deferred state exact: the copy body still takes
-/// no lock internally (an internal EDIT take would invert at the
-/// arch fastpath site, pinned next), and the validator's serial
-/// debug print — which would run under EDIT on the fault path —
-/// is still present for the future wave to remove or defer first.
+/// Lane 7 sec11 (architect-directed split posture; sec10 audit
+/// `docs/validation/2026-12-09-active-copy-usercopy-audit.md`):
+/// the active-space `copy_to_user` core still takes no lock
+/// internally — EDIT is caller-held at the six `syscall/mod.rs`
+/// sites (pinned below), and an internal take would still invert
+/// at the arch fastpath site (pinned next). The validator's
+/// serial debug print is REMOVED entirely (no gated-print
+/// mechanism exists in this tree, and even a debug-gated print
+/// could run under EDIT in a debug build), so serial-under-EDIT
+/// is impossible on this path: `validate_user_window` is quiet.
 #[test]
 fn active_copy_to_user_has_no_internal_edit_hold_pin() {
     let uc = source_pins::read_anchor("kernel/src/mm/usercopy.rs");
@@ -814,11 +816,23 @@ fn active_copy_to_user_has_no_internal_edit_hold_pin() {
     let body = &uc[start..end];
     assert!(
         !body.contains("with_page_table_edit_locked") && !body.contains(".lock()"),
-        "active copy_to_user must take no internal lock while the hold is deferred"
+        "active copy_to_user must take no internal lock (caller holds EDIT; fastpath exception)"
     );
     assert!(
-        uc.contains("[DEBUG USERCOPY] Translation failed"),
-        "validator serial debug print must be accounted for before any EDIT hold"
+        !uc.contains("[DEBUG USERCOPY]"),
+        "validator serial debug print must stay removed (sec11)"
+    );
+    let vstart = uc
+        .find("pub fn validate_user_window")
+        .expect("validate_user_window definition");
+    let vend = uc[vstart..]
+        .find("pub fn validate_optional_user_output")
+        .expect("validate_user_window end anchor")
+        + vstart;
+    let vbody = &uc[vstart..vend];
+    assert!(
+        !vbody.contains("serial_println"),
+        "validate_user_window must stay print-free (safe under caller-held EDIT)"
     );
 }
 
@@ -864,13 +878,17 @@ fn arch_fastpath_holds_both_threads_across_active_copy_pin() {
     );
 }
 
-/// Sec10: the six `syscall/mod.rs` active-copy sites hold no lock
-/// at the copy (audit inventory A1–A6) and are EDIT-wrappable in
-/// isolation, but no wrap is landed while the hold is deferred
-/// whole-entry. This pin counts the sites exact and asserts none
-/// is EDIT-wrapped yet, and that neither helper re-takes EDIT.
+/// Sec11 (architect override of the sec10 split-posture objection):
+/// the six `syscall/mod.rs` active-copy sites (audit inventory
+/// A1–A6; SYS_RECV x2, fault snapshot, SYS_REPLY_RECV x3) each wrap
+/// the copy in `with_page_table_edit_locked`, hold no lock at the
+/// copy, and log/return only after the guard drops — no serial
+/// between the EDIT take and the copy. Six self-copies held; the
+/// arch fastpath peer copy stays open (pinned above) until its
+/// owning wave restructures `try_fastpath_lookup`. Neither helper
+/// re-takes EDIT.
 #[test]
-fn syscall_active_copy_sites_have_no_edit_wrap_yet_pin() {
+fn syscall_active_copy_sites_edit_wrapped_pin() {
     let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
     assert_eq!(
         sys.matches("write_recv_output(").count(),
@@ -882,12 +900,22 @@ fn syscall_active_copy_sites_have_no_edit_wrap_yet_pin() {
         1,
         "exactly one fault-snapshot active-copy site in syscall/mod.rs"
     );
+    assert_eq!(
+        sys.matches("with_page_table_edit_locked").count(),
+        8,
+        "exactly eight EDIT takes (2 sec9 in-vspace + 6 sec11 active)"
+    );
     for needle in ["write_recv_output(", "write_fault_snapshot_output("] {
         for (at, _) in sys.match_indices(needle) {
-            let back = &sys[at.saturating_sub(600)..at];
+            let back_start = at.saturating_sub(600);
+            let back = &sys[back_start..at];
+            let edit_rel = back
+                .rfind("with_page_table_edit_locked")
+                .expect("each active-copy site must be EDIT-wrapped (sec11)");
+            let window = &sys[back_start + edit_rel..at];
             assert!(
-                !back.contains("with_page_table_edit_locked"),
-                "active-copy site must not be EDIT-wrapped while the hold is deferred: {needle}"
+                !window.contains("serial_println"),
+                "no serial may run under EDIT between take and copy: {needle}"
             );
         }
     }
@@ -898,6 +926,6 @@ fn syscall_active_copy_sites_have_no_edit_wrap_yet_pin() {
     );
     assert!(
         !helpers.contains("with_page_table_edit_locked"),
-        "helpers must not take EDIT (deferred hold; non-re-entrant)"
+        "helpers must not take EDIT (caller-held; non-re-entrant)"
     );
 }

@@ -119,15 +119,28 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
 
 /// Copy bytes from a kernel buffer into a user pointer.
 ///
-/// This entry point takes no lock itself and must not be assumed
-/// to run under the page-table edit lock: the active-space EDIT
-/// hold is deferred (Lane 7 sec10 audit in
-/// `docs/validation/2026-12-09-active-copy-usercopy-audit.md`)
-/// because the arch fastpath caller reaches this copy holding
-/// `THREADS[current]` and `THREADS[peer]`, where an internal EDIT
-/// take would invert against the shootdown sweep (sec7 B1). The
-/// in-vspace entry below is caller-held under EDIT; this one is
-/// not, pending the fastpath restructure recorded there.
+/// This entry point takes no lock itself: the page-table edit
+/// lock is caller-held. The `syscall/mod.rs` active-space sites
+/// (Lane 7 sec11, architect-directed split posture) wrap this
+/// copy in `mm::vmm::with_page_table_edit_locked`, capturing the
+/// result and logging or returning only after the guard drops,
+/// so no funnel editor (unmap, remap, protect) can land between
+/// validation and the copy, and no serial output runs under EDIT
+/// (`validate_user_window` is print-free; Lane 7 sec11 removed
+/// its debug print entirely — no gated-print mechanism exists
+/// in this tree, and even a debug-gated print could run under
+/// EDIT in a debug build). The arch fastpath caller is the
+/// documented exception: it reaches `write_recv_output` holding
+/// `THREADS[current]` and `THREADS[peer]`, where an EDIT take
+/// would invert against the shootdown sweep (sec7 B1; sec10
+/// audit in
+/// `docs/validation/2026-12-09-active-copy-usercopy-audit.md`).
+/// That site stays open until its owning wave restructures
+/// `try_fastpath_lookup` to take EDIT before
+/// `THREADS[current]`; do not internalize EDIT here until then.
+/// All-or-nothing is preserved: the caller-held EDIT guard spans
+/// the existing validate-then-copy window, and the copy core
+/// itself still takes no lock.
 pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
     validate_user_window(user_ptr, src.len())?;
     if src.is_empty() {
@@ -528,11 +541,10 @@ pub fn validate_user_window(user_ptr: u64, len: usize) -> Result<(), UserCopyErr
 
     loop {
         if vmm.translate(VirtAddr::new(page)).is_none() {
-            crate::serial_println!(
-                "[DEBUG USERCOPY] Translation failed for page {:#x} in PML4 {}",
-                page,
-                active_pml4()
-            );
+            // Lane 7 sec11: quiet validator — no serial output here,
+            // so this walk is safe to run under the caller-held EDIT
+            // guard (the removed debug print would have taken SERIAL
+            // under EDIT on exactly this fault path).
             // Lane 7 Wave-8: an unmapped head is an unmapped buffer; a
             // mapped head with an unmapped tail is a length overrun.
             return Err(if page == first_page {
