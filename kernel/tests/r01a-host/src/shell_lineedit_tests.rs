@@ -586,3 +586,262 @@ fn routed_ctrl_c_mid_csi_aborts_through_wiring() {
     assert_eq!(ed.history_len(), 0);
     assert!(ed.check_invariant());
 }
+
+// --- Wave-23 input-handling audit pins (Lane 1, shell21). ---
+
+#[test]
+fn routed_empty_line_backspace_and_del_are_editor_noops_wave23() {
+    let mut ed = LineEditor::new();
+    // Both erase keys on an empty line are editor-owned no-ops; the legacy
+    // fallback must not append the control byte itself to the line.
+    for b in [0x08u8, 0x7F] {
+        assert_eq!(
+            ed.route_byte(b),
+            KeyRoute::Editor(KeyEvent {
+                line_changed: false,
+                submitted: false,
+                aborted: false,
+                clear_screen: false,
+            })
+        );
+        assert!(ed.line().is_empty());
+        assert_eq!(ed.cursor(), 0);
+    }
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn feed_backspace_at_cursor_zero_nonempty_line_is_noop_wave23() {
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"ab");
+    ed.feed_byte(0x01); // Ctrl-A: cursor 0, line intact.
+    assert_eq!(ed.cursor(), 0);
+    for b in [0x08u8, 0x7F] {
+        let ev = ed.feed_byte(b);
+        assert!(!ev.line_changed && !ev.submitted && !ev.aborted && !ev.clear_screen);
+        assert_eq!(ed.line(), b"ab");
+        assert_eq!(ed.cursor(), 0);
+    }
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn feed_slice_boundary_split_escape_dispatches_once_wave23() {
+    let mut ed = LineEditor::new();
+    // ESC at the end of one feed() slice, the rest in later slices: held,
+    // never leaked, dispatched exactly once by the final byte. (feed()
+    // ORs per-byte flags, so this first slice reports the 'a'/'b' inserts;
+    // the held ESC itself contributes nothing.)
+    let ev = ed.feed(b"ab\x1b");
+    assert!(ev.line_changed && !ev.submitted && !ev.aborted);
+    assert!(ed.has_pending_escape());
+    assert_eq!(ed.line(), b"ab");
+    let ev = ed.feed(b"[");
+    assert!(!ev.line_changed && !ev.submitted);
+    assert!(ed.has_pending_escape());
+    assert_eq!(ed.line(), b"ab");
+    let ev = ed.feed(b"D");
+    assert!(ev.line_changed);
+    assert!(!ed.has_pending_escape());
+    assert_eq!(ed.line(), b"ab");
+    assert_eq!(ed.cursor(), 1);
+    assert!(!ed.line().contains(&0x1B) && !ed.line().contains(&0x5B));
+    // A numeric parameter split across slices still belongs to the CSI.
+    let ev = ed.feed(b"\x1b[1");
+    assert!(!ev.line_changed);
+    assert!(ed.has_pending_escape());
+    assert_eq!(ed.line(), b"ab");
+    let ev = ed.feed(b"C");
+    assert!(ev.line_changed);
+    assert_eq!(ed.cursor(), 2);
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn ss3_arrows_move_and_recall_wave23() {
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"ab");
+    // SS3 forms (ESC O C/D/A/B) dispatch like their CSI aliases.
+    let ev = ed.feed(b"\x1bOD");
+    assert!(ev.line_changed);
+    assert_eq!(ed.cursor(), 1);
+    assert_eq!(ed.line(), b"ab");
+    assert!(!ed.has_pending_escape());
+    let ev = ed.feed(b"\x1bOC");
+    assert!(ev.line_changed);
+    assert_eq!(ed.cursor(), 2);
+    assert_eq!(submit(&mut ed), b"ab");
+    let ev = ed.feed(b"\x1bOA");
+    assert!(ev.line_changed);
+    assert_eq!(ed.line(), b"ab");
+    let ev = ed.feed(b"\x1bOB");
+    assert!(ev.line_changed);
+    assert_eq!(ed.line(), b""); // past newest: empty draft restored.
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn routed_ss3_split_across_bytes_wave23() {
+    let mut ed = LineEditor::new();
+    routed_typed(&mut ed, b"ab");
+    // ESC and 'O' are held editor traffic; only the final dispatch moves.
+    for &b in b"\x1bO" {
+        match ed.route_byte(b) {
+            KeyRoute::Editor(ev) => assert!(!ev.line_changed && !ev.submitted),
+            other => panic!("partial SS3 byte 0x{b:02x} routed to {other:?}"),
+        }
+        assert!(ed.has_pending_escape());
+        assert_eq!(ed.line(), b"ab");
+        assert_eq!(ed.cursor(), 2);
+    }
+    assert!(matches!(
+        ed.route_byte(b'D'),
+        KeyRoute::Editor(KeyEvent {
+            line_changed: true,
+            ..
+        })
+    ));
+    assert_eq!(ed.cursor(), 1);
+    assert_eq!(ed.line(), b"ab");
+    assert!(!ed.has_pending_escape());
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn incomplete_escape_held_at_buffer_end_then_discard_wave23() {
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"ab");
+    // A lone ESC at buffer end reports nothing and changes nothing.
+    let ev = ed.feed_byte(0x1B);
+    assert!(!ev.line_changed && !ev.submitted && !ev.aborted && !ev.clear_screen);
+    assert!(ed.has_pending_escape());
+    assert_eq!(ed.line(), b"ab");
+    assert_eq!(ed.cursor(), 2);
+    // Discarding restores ground: the next byte is ordinary input.
+    ed.discard_pending_escape();
+    assert!(!ed.has_pending_escape());
+    ed.feed_byte(b'X');
+    assert_eq!(ed.line(), b"abX");
+    // Same for an unterminated CSI carrying a parameter byte.
+    let ev = ed.feed(b"\x1b[1");
+    assert!(!ev.line_changed);
+    assert!(ed.has_pending_escape());
+    assert_eq!(ed.line(), b"abX");
+    ed.discard_pending_escape();
+    assert!(!ed.has_pending_escape());
+    ed.feed_byte(b'D'); // ground printable now, not a CSI final.
+    assert_eq!(ed.line(), b"abXD");
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn double_escape_restarts_sequence_wave23() {
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"ab");
+    // ESC ESC [ D: the second ESC restarts framing, Left still dispatches.
+    let ev = ed.feed(b"\x1b\x1b[D");
+    assert!(ev.line_changed);
+    assert_eq!(ed.cursor(), 1);
+    assert_eq!(ed.line(), b"ab");
+    assert!(!ed.has_pending_escape());
+    // ESC [ ESC [ C: ESC inside a CSI restarts framing the same way.
+    let ev = ed.feed(b"\x1b[\x1b[C");
+    assert!(ev.line_changed);
+    assert_eq!(ed.cursor(), 2);
+    assert_eq!(ed.line(), b"ab");
+    assert!(!ed.has_pending_escape());
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn csi_del_byte_aborts_without_deleting_or_polluting_wave23() {
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"old");
+    assert_eq!(submit(&mut ed), b"old");
+    typed(&mut ed, b"ab");
+    // ESC [ DEL 'A': DEL aborts and is swallowed (not reprocessed as
+    // backspace), so 'A' inserts literally instead of recalling "old".
+    let ev = ed.feed(b"\x1b[\x7fA");
+    assert!(ev.line_changed);
+    assert!(!ev.aborted && !ev.submitted);
+    assert_eq!(ed.line(), b"abA");
+    assert!(!ed.line().contains(&0x7F));
+    assert!(!ed.has_pending_escape());
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn ss3_unknown_final_dropped_without_leak_wave23() {
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"ab");
+    // ESC O P (F1-style final) and ESC O <high>: sequence and byte dropped.
+    let ev = ed.feed(b"\x1bOP");
+    assert!(!ev.line_changed && !ev.submitted && !ev.aborted);
+    assert_eq!(ed.line(), b"ab");
+    assert!(!ed.has_pending_escape());
+    let ev = ed.feed(b"\x1bO\x80");
+    assert!(!ev.line_changed && !ev.submitted && !ev.aborted);
+    assert_eq!(ed.line(), b"ab");
+    assert!(!ed.has_pending_escape());
+    typed(&mut ed, b"X");
+    assert_eq!(ed.line(), b"abX");
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn routed_esc_high_and_esc_tab_never_fall_back_wave23() {
+    let mut ed = LineEditor::new();
+    routed_typed(&mut ed, b"ab");
+    // ESC then a high byte: escape traffic is editor-owned and swallowed.
+    assert!(matches!(ed.route_byte(0x1B), KeyRoute::Editor(_)));
+    assert!(ed.has_pending_escape());
+    match ed.route_byte(0x80) {
+        KeyRoute::Editor(ev) => assert!(!ev.line_changed && !ev.submitted && !ev.aborted),
+        other => panic!("ESC+high byte routed to {other:?}, want Editor"),
+    }
+    assert!(!ed.has_pending_escape());
+    assert_eq!(ed.line(), b"ab");
+    // ESC then Tab: likewise editor-owned, not a legacy fallback append.
+    assert!(matches!(ed.route_byte(0x1B), KeyRoute::Editor(_)));
+    match ed.route_byte(0x09) {
+        KeyRoute::Editor(ev) => assert!(!ev.line_changed && !ev.submitted && !ev.aborted),
+        other => panic!("ESC+Tab routed to {other:?}, want Editor"),
+    }
+    assert!(!ed.has_pending_escape());
+    assert_eq!(ed.line(), b"ab");
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn ground_ignored_controls_and_high_bytes_never_enter_line_wave23() {
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"ab");
+    // Model level (feed_byte): C0 controls outside the handled set and
+    // every high byte are ignored — never stored, so a repaint of the
+    // line can never echo them raw. (route_byte fallback storage of
+    // ground-declined bytes is the separate documented legacy path,
+    // pinned by routed_fallback_appends_ground_declined_bytes_like_legacy.)
+    for b in [
+        0x00u8, 0x02, 0x04, 0x06, 0x07, 0x09, 0x0B, 0x0E, 0x0F, 0x10, 0x15, 0x1A, 0x1C, 0x1F,
+    ] {
+        let ev = ed.feed_byte(b);
+        assert_eq!(
+            ev,
+            KeyEvent {
+                line_changed: false,
+                submitted: false,
+                aborted: false,
+                clear_screen: false,
+            },
+            "byte 0x{b:02x} must be ignored at ground"
+        );
+        assert_eq!(ed.line(), b"ab");
+        assert_eq!(ed.cursor(), 2);
+    }
+    for b in 0x80u8..=0xFF {
+        let ev = ed.feed_byte(b);
+        assert!(!ev.line_changed && !ev.submitted && !ev.aborted && !ev.clear_screen);
+        assert_eq!(ed.line(), b"ab");
+    }
+    assert!(ed.check_invariant());
+}
