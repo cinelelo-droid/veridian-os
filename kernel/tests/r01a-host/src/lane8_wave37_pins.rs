@@ -134,7 +134,7 @@ fn lane8_wave37_reply_endpoint_const_pin() {
 #[test]
 fn lane8_wave37_serial_suite_recount_pin() {
     let suite = source_pins::read_anchor("tools/test_serial_log_markers.py");
-    assert_eq!(count(&suite, "def test_"), 55, "serial suite test definition census (wave40: +5 grant-success spawned)");
+    assert_eq!(count(&suite, "def test_"), 59, "serial suite test definition census (wave41: +4 success-sequence)");
     assert_eq!(count(&suite, "def test_wave37_vfs_shell_literals_exist_in_init_source"), 1, "wave37 serial literals test census");
 }
 

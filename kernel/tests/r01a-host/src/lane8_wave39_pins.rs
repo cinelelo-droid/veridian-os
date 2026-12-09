@@ -119,7 +119,7 @@ fn lane8_wave39_transport_true_ready_route_pin() {
 #[test]
 fn lane8_wave39_serial_suite_recount_pin() {
     let suite = source_pins::read_anchor("tools/test_serial_log_markers.py");
-    assert_eq!(count(&suite, "def test_"), 55, "serial suite test definition census (wave40: +5 grant-success)");
+    assert_eq!(count(&suite, "def test_"), 59, "serial suite test definition census (wave41: +4 success-sequence)");
     assert_eq!(count(&suite, "def test_wave39_grant_ready_step_literals_exist_in_source"), 1, "wave39 grant ready literals test census");
 }
 
