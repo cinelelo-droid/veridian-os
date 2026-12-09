@@ -92,6 +92,47 @@ Resources at merge time (measured): 12 vCPU host, 15 GiB RAM total,
 4.9 G free (94% used). Per-agent attribution unavailable (shared cargo
 target); lanes serialize through the cargo lock on the shared target dir.
 
+## Wave-3 (orch3) outcomes — integrated 2026-12-09
+
+New integration tip: `0e637e19d`. All nine lanes merged APPROVED, zero
+conflicts: lane9-ci `b1c038409` (gate matrix + reproducible D1 builder),
+lane6-boot2 `3dd13efe4` (first-boot harness + serial marker parser),
+lane8-verify2 `5bd23ff7c` (wave-2 verification + sysarg pins),
+lane5-bridge2 `1d26ffc4f` (VB1 S2 constants verbatim), lane4-linuxboot2
+`b5dc867a6` (B9 InitReached marker unified single-source), lane1-shell
+`e058254b6` (ls/cat + line editing + CSI high-byte fix; tokenizer draft
+REJECTED with reasons, preserved on orch/lane1-tokenize), lane2-vfs
+`ef8fb9464` (resolve engine; sequential rewind/multi/d1robust landing;
+documented semantics change: absolute `..` now clamps at root instead of
+rejecting — escape still impossible, two legacy tests updated), lane3-proc2
+`d14ad2698` (guarded abandoned-waiter sweep wired into the sole
+thread-delete funnel; closes Lane 8 wave-2 REQUEST-CHANGES item 3),
+lane7-sec `0e637e19d` (sysarg matrix APPROVE-landed; F-GC-2 remote
+protocol with vector-250 correction, 254 reserved-unwired, remote leg
+still OPEN by design; BOUND_INTERRUPTS irqsave adapted to all 3
+thread-context sites incl. abi.rs release holder).
+
+Architect gates on integrated tip (independent): r01a-host 1310 passed /
+0 failed / 19 ignored + 19 doctests (exactly baseline 1207 + 103 lane
+tests); check-abi-freeze PASS; check-cspace-slots PASS; inv-sym PASS;
+kernel build links; init check PASS; veridian-vfs-core 1213 passed;
+lane6 fixtures 16 python + 5 shell PASS, harness reports BLOCKED without
+QEMU; build-image.sh double-build byte-identical, sha256 matches pin
+`e4af856c...` (8 MiB, verified by architect, temp images removed).
+TESTED only. Honest residuals: guest ls/cat still hits explicit
+VFS-unavailable notice (no VFS server task in boot yet); LineEditor not
+yet wired into guest reader; spawn admission still has no production
+caller (Lane 8 item 4, wave-4 lane 3); virtio-blk-driver host tests
+structurally blocked (E0152 bin-only); microtensor-kv-cache has zero
+tests (recorded, not a pass).
+
+Resources (measured at wave-3 integration): RAM 3.8 GiB used / 11 GiB
+available of 15 GiB — NORMAL. Disk is now CRITICAL-adjacent: 4.3 G free
+(95% used, was 5.7 G at session start; shared cargo target + 56 worktrees
+grow ~0.5 G/wave). Lanes must not build images >100 MB or add target
+dirs. User action advised soon: prune stale worktree targets or free
+space before QEMU install (~0.5-1 G) becomes impossible.
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
