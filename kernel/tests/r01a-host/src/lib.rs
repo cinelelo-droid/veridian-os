@@ -5472,3 +5472,9 @@ mod init_grant_sources;
 
 #[cfg(test)]
 mod init_grant_budget_tests;
+
+// Lane 1 (shell): init Phase 6 shell-output matcher, shared by path so the
+// guest gate and the host regression test exercise the same function.
+#[cfg(test)]
+#[path = "../../../../init/src/shell_verify.rs"]
+mod init_shell_verify;
