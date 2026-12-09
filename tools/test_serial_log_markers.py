@@ -22,7 +22,7 @@ GREEN_LOG = """\
 """
 GREEN_SIDECAR = "iter1_exit_status=124\niter1_timeout_status=timed_out\n"
 
-# Advisory boot-step lines (waves 10-16 literals; see
+# Advisory boot-step lines (waves 10-17 literals; see
 # serial_log_markers.BOOT_STEP_PATTERNS). Synthetic fixtures only.
 BOOT_LOG = """\
 [KERN] VeridianOS boot
@@ -41,6 +41,8 @@ VeridianOS Linux guest init reached
 [HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 kernel=0x1000000+12345 initramfs=None+0 acpi_rsdp=0xe0000 acpi_rsdt=0xe0030 acpi_fadt=0xe0060
 [virtio-blk] argv=virtio-blk
 [virtio-blk] invalid argv pair
+[registry] argv=agent
+[registry] invalid argv pair
 """
 
 
@@ -154,7 +156,7 @@ class WxAuditTests(unittest.TestCase):
 class BootStepMarkerTests(unittest.TestCase):
     def test_all_boot_step_markers_detected(self):
         verdict, parsed, _ = verdict_of(GREEN_LOG + BOOT_LOG, GREEN_SIDECAR)
-        self.assertEqual(parsed["boot_markers_found"], 16)
+        self.assertEqual(parsed["boot_markers_found"], 18)
         self.assertTrue(all(parsed["boot_markers"].values()))
         self.assertEqual(parsed["boot_status"], "complete")
         self.assertEqual(verdict, "GREEN")
@@ -217,6 +219,69 @@ class BootStepMarkerTests(unittest.TestCase):
             GREEN_SIDECAR,
         )
         self.assertEqual(parsed["boot_markers_found"], 0)
+
+    def test_wave17_registry_argv_lines_matched(self):
+        # Wave-17 (3565bb746..4654a6f7f, shell15) added the registry
+        # as the shared helper's second consumer: registry/src/main.rs:23
+        # calls log_delivered_argv("[registry]", arg_ptr, arg_len), and
+        # the helper body in libveridian/src/syscalls.rs:420 prints
+        # tag + suffix (" invalid argv pair\n" at :426, " argv=" +
+        # name at :437-440, " argv=<non-utf8>\n" at :443-444). The
+        # composed lines mirror the virtio-blk pair under the
+        # "[registry]" tag and are advisory (legacy zero pair prints
+        # nothing). Inventory of the wave-17 range in kernel/init/
+        # registry/libveridian/virtio-driver source found no other
+        # new serial literal besides the helper prints, this
+        # delegation, the virtio-blk delegation, and the vmx.rs
+        # layout acpi_fadt suffix.
+        root = Path(__file__).resolve().parent.parent
+        text = (root / "libveridian/src/syscalls.rs").read_text(
+            encoding="utf-8"
+        )
+        for literal in (
+            'print(" invalid argv pair\\n");',
+            'print(" argv=");',
+            'print(" argv=<non-utf8>\\n");',
+        ):
+            self.assertIn(literal, text, f"{literal!r} not in libveridian syscalls.rs")
+        reg = (root / "registry/src/main.rs").read_text(encoding="utf-8")
+        self.assertIn(
+            'log_delivered_argv("[registry]", arg_ptr, arg_len);',
+            reg,
+            "registry must delegate to the shared helper under its tag",
+        )
+        log = GREEN_LOG + (
+            "[registry] argv=agent\n"
+            "[registry] invalid argv pair\n"
+        )
+        verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertTrue(parsed["boot_markers"]["boot_registry_argv"])
+        self.assertTrue(
+            parsed["boot_markers"]["boot_registry_invalid_argv_pair"]
+        )
+        self.assertEqual(verdict, "GREEN")
+        # The <non-utf8> arm shares the argv= prefix and counts too.
+        _, parsed, _ = verdict_of(
+            GREEN_LOG + "[registry] argv=<non-utf8>\n", GREEN_SIDECAR
+        )
+        self.assertTrue(parsed["boot_markers"]["boot_registry_argv"])
+        self.assertFalse(
+            parsed["boot_markers"]["boot_registry_invalid_argv_pair"]
+        )
+        # Unanchored mentions and the pre-existing registry IPC
+        # print (registry/src/main.rs:48) are not evidence.
+        _, parsed, _ = verdict_of(
+            GREEN_LOG
+            + "note: [registry] argv=agent\n"
+            + "note: [registry] invalid argv pair\n"
+            + "[registry] Received IPC! op=OP_REGISTER\n",
+            GREEN_SIDECAR,
+        )
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        # Advisory: absence leaves the verdict GREEN.
+        verdict, parsed, _ = verdict_of(GREEN_LOG, GREEN_SIDECAR)
+        self.assertFalse(parsed["boot_markers"]["boot_registry_argv"])
+        self.assertEqual(verdict, "GREEN")
 
     def test_boot_steps_advisory_absent_verdict_unchanged(self):
         # Healthy native smp=1 log: no boot-step lines, still GREEN.
@@ -319,6 +384,9 @@ class BootStepMarkerTests(unittest.TestCase):
             "crates/virtio-blk-driver/src/main.rs": [
                 'log_delivered_argv("[virtio-blk]", arg_ptr, arg_len);',
             ],
+            "registry/src/main.rs": [
+                'log_delivered_argv("[registry]", arg_ptr, arg_len);',
+            ],
             "kernel/src/arch/x86_64/linux_boot.rs": [
                 "Run /init as init process",
                 "VeridianOS Linux guest init reached",
@@ -327,7 +395,7 @@ class BootStepMarkerTests(unittest.TestCase):
                 "[SVM DEBUG] build_prepared_linux_guest entry",
                 "[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} "
                 "kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} "
-                "acpi_rsdt={:#x}",
+                "acpi_rsdt={:#x} acpi_fadt={:#x}",
             ],
         }
         for rel, literals in expectations.items():
@@ -367,6 +435,47 @@ class BootStepMarkerTests(unittest.TestCase):
         # Unanchored mention is not evidence.
         _, parsed, _ = verdict_of(
             GREEN_LOG + "note: " + new_line, GREEN_SIDECAR
+        )
+        self.assertFalse(parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"])
+
+    def test_wave17_hyp_layout_both_shapes_match(self):
+        # Wave-17 (3565bb746..4654a6f7f, linuxboot16) added the
+        # " acpi_fadt={:#x}" suffix to the [HYP-LINUX] layout line
+        # (kernel/src/arch/x86_64/vmx.rs:1697 at the wave-17 pin).
+        # The advisory pattern admits that suffix optionally, so
+        # BOTH the current fadt shape and the pre-wave-17 rsdt-only
+        # shape must match boot_vmx_linux_layout_acpi_rsdp; the
+        # stale shapes without acpi_rsdt stay rejected by
+        # test_wave15_hyp_layout_requires_acpi_rsdt_suffix.
+        prefix = (
+            "[HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 "
+            "kernel=0x1000000+12345 initramfs=None+0"
+        )
+        current_fadt_line = (
+            prefix
+            + " acpi_rsdp=0xe0000 acpi_rsdt=0xe0030 acpi_fadt=0xe0060\n"
+        )
+        pre_wave17_rsdt_only_line = (
+            prefix + " acpi_rsdp=0xe0000 acpi_rsdt=0xe0030\n"
+        )
+        for shape_line in (current_fadt_line, pre_wave17_rsdt_only_line):
+            _, parsed, _ = verdict_of(GREEN_LOG + shape_line, GREEN_SIDECAR)
+            self.assertTrue(
+                parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"],
+                f"layout shape must match: {shape_line!r}",
+            )
+        # The Some(...) initramfs arm matches with the fadt suffix too.
+        _, parsed, _ = verdict_of(
+            GREEN_LOG
+            + "[HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 "
+            "kernel=0x1000000+12345 initramfs=Some(4194304)+999 "
+            "acpi_rsdp=0xe0000 acpi_rsdt=0xe0030 acpi_fadt=0xe0060\n",
+            GREEN_SIDECAR,
+        )
+        self.assertTrue(parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"])
+        # Unanchored mention of the current shape is not evidence.
+        _, parsed, _ = verdict_of(
+            GREEN_LOG + "note: " + current_fadt_line, GREEN_SIDECAR
         )
         self.assertFalse(parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"])
 
@@ -516,13 +625,17 @@ class CliTests(unittest.TestCase):
         proc = self.run_cli(GREEN_LOG + BOOT_LOG, GREEN_SIDECAR)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("markers_found=3/3", proc.stdout)
-        self.assertIn("boot_markers_found=16/16", proc.stdout)
+        self.assertIn("boot_markers_found=18/18", proc.stdout)
         self.assertIn("boot_status=complete", proc.stdout)
         self.assertIn("boot_kern_boot=found", proc.stdout)
         self.assertIn("boot_linux_init_guest_marker=found", proc.stdout)
         self.assertIn("boot_virtio_blk_argv=found", proc.stdout)
         self.assertIn(
             "boot_virtio_blk_invalid_argv_pair=found", proc.stdout
+        )
+        self.assertIn("boot_registry_argv=found", proc.stdout)
+        self.assertIn(
+            "boot_registry_invalid_argv_pair=found", proc.stdout
         )
 
     def test_cli_red_exit_1_on_missing_marker(self):

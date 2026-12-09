@@ -17,7 +17,7 @@ and the audit has no guest call site at the pin (runbook sec.4/5).
 Boot-step lines (BOOT_STEP_PATTERNS, boot_status) are likewise advisory:
 they cover kernel/init, Linux-guest, and virtio-blk driver guest steps
 whose serial literals landed
-or changed in waves 10-16 (SYS_TCB_CONFIGURE argv carriage, its wave-13
+or changed in waves 10-17 (SYS_TCB_CONFIGURE argv carriage, its wave-13
 proc12 caller-space copy-in failure lines, the SYS_TCB_START error
 surfacing, and the SYS_CALL/SYS_REPLY_RECV copy_to_user reports in
 kernel/src/syscall/mod.rs; the InitReached vocabulary and guest-prep
@@ -25,7 +25,9 @@ entry on the relocated-GPA Linux path; the wave-14 `[HYP-LINUX] layout`
 line's `acpi_rsdp=` suffix in kernel/src/arch/x86_64/vmx.rs, which
 reports the guest RSDP load GPA from the shared Linux-guest
 preparation; and that line's wave-15 `acpi_rsdt=` suffix reporting the
-guest RSDT GPA). Wave-15 also added the init `AGENT_ARGV` block (never
+guest RSDT GPA, and that line's wave-17 `acpi_fadt=` suffix reporting
+the guest FADT GPA, admitted optionally so the pre-wave-17 rsdt-only
+shape still counts). Wave-15 also added the init `AGENT_ARGV` block (never
 printed) and removed the sec13 `[FASTPATH]` reply-chain and
 `lookup_slot_cap` debug prints; neither is patterned. Wave-16 added the
 virtio-blk driver's START argv consumer (`log_delivered_argv` in
@@ -33,6 +35,10 @@ crates/virtio-blk-driver/src/main.rs), which logs the delivered
 program name and the invalid-pair refusal through the libveridian
 SYS_PRINT path to serial; both lines are patterned advisory (the
 legacy zero pair logs nothing, so a healthy boot may carry neither).
+Wave-17 moved that consumer's body into the shared libveridian helper
+(`log_delivered_argv(tag, ...)` in libveridian/src/syscalls.rs) and
+added the registry as a second consumer under its `[registry]` tag
+(registry/src/main.rs); both lines are patterned advisory there too.
 They are profile-dependent --
 a native smp=1 log never carries the Linux-guest lines and a healthy
 boot never carries the
@@ -78,15 +84,25 @@ MARKER_PATTERNS = {
 #   boot_syscall_*_copy_*   kernel/src/syscall/mod.rs copy_to_user failed
 #   boot_linux_init_*       kernel/src/arch/x86_64/linux_boot.rs markers
 #   boot_vmx_guest_prep     kernel/src/arch/x86_64/vmx.rs guest-prep entry
-#   boot_vmx_linux_layout_acpi_rsdp  kernel/src/arch/x86_64/vmx.rs
+#   boot_vmx_linux_layout_acpi_rsdp  kernel/src/arch/x86_64/vmx.rs:1697
 #                                 "[HYP-LINUX] layout ... acpi_rsdp={:#x}"
-#                                 " acpi_rsdt={:#x}" (wave-14 RSDP GPA
-#                                 suffix, wave-15 RSDT GPA suffix)
-#   boot_virtio_blk_argv      crates/virtio-blk-driver/src/main.rs
-#                                 "[virtio-blk] argv=" (wave-16 START
-#                                 argv consumer; name or <non-utf8>)
-#   boot_virtio_blk_invalid_argv_pair  same file
+#                                 " acpi_rsdt={:#x} acpi_fadt={:#x}"
+#                                 (wave-14 RSDP, wave-15 RSDT, wave-17
+#                                 FADT suffixes; FADT admitted optionally)
+#   boot_virtio_blk_argv      crates/virtio-blk-driver/src/main.rs:574
+#                                 delegates to the shared helper under
+#                                 "[virtio-blk]" (wave-16 START argv
+#                                 consumer; name or <non-utf8>)
+#   boot_virtio_blk_invalid_argv_pair  same delegation site
 #                                 "[virtio-blk] invalid argv pair"
+#   boot_registry_argv        registry/src/main.rs:23 delegates to
+#                                 libveridian/src/syscalls.rs:420
+#                                 log_delivered_argv under "[registry]"
+#                                 (wave-17 second consumer; helper
+#                                 prints tag + " argv=" at :437-438)
+#   boot_registry_invalid_argv_pair  same delegation site
+#                                 "[registry] invalid argv pair"
+#                                 (helper print(tag) + suffix at :425-426)
 BOOT_STEP_PATTERNS = {
     "boot_kern_boot": re.compile(r"^\[KERN\] VeridianOS boot[ \t]*$"),
     "boot_init_loader_virtio_spawned": re.compile(
@@ -136,26 +152,46 @@ BOOT_STEP_PATTERNS = {
     # wave-15 pin). Both suffixes are required so the pre-wave-14
     # line (no acpi_rsdp field) and the wave-14 line (no acpi_rsdt
     # field) do not count. The wave-14 key name is retained.
+    # Wave-17: the same line gained " acpi_fadt={:#x}" reporting
+    # LINUX_GUEST_FADT_GPA (vmx.rs:1697 at the wave-17 pin); that
+    # suffix is admitted optionally below so both the current
+    # fadt shape and the pre-wave-17 rsdt-only shape count.
     "boot_vmx_linux_layout_acpi_rsdp": re.compile(
         r"^\[HYP-LINUX\] layout boot_params=0x[0-9a-fA-F]+ "
         r"cmdline=0x[0-9a-fA-F]+\+\d+ kernel=0x[0-9a-fA-F]+\+\d+ "
         r"initramfs=.+\+\d+ acpi_rsdp=0x[0-9a-fA-F]+ "
         r"acpi_rsdt=0x[0-9a-fA-F]+( acpi_fadt=0x[0-9a-fA-F]+)?[ \t]*$"
     ),
-    # Wave-16: the virtio-blk driver's START argv consumer
-    # (log_delivered_argv, crates/virtio-blk-driver/src/main.rs:578)
-    # logs through libveridian print (SYS_PRINT to kernel serial):
-    # "[virtio-blk] argv=" + name (line 594) or the "<non-utf8>"
-    # variant (line 598) -- one pattern covers both suffixes. The
-    # invalid-pair refusal (line 583) is the diagnosed-failure
-    # counterpart, mirroring the SYS_TCB_CONFIGURE failure lines.
-    # The legacy zero pair returns silently, so healthy boots may
+    # Wave-16: the virtio-blk driver's START argv consumer logs
+    # through libveridian print (SYS_PRINT to kernel serial).
+    # Wave-17: the body moved into the shared helper
+    # (log_delivered_argv(tag, ...) at libveridian/src/syscalls.rs:420,
+    # print(tag) + suffix prints at :425-426, :437-438 and :443-444);
+    # the driver delegates under its tag at
+    # crates/virtio-blk-driver/src/main.rs:574. Composed lines:
+    # "[virtio-blk] argv=" + name or "[virtio-blk] argv=<non-utf8>"
+    # -- one pattern covers both suffixes -- plus the invalid-pair
+    # refusal, mirroring the SYS_TCB_CONFIGURE failure lines. The
+    # legacy zero pair returns silently, so healthy boots may
     # carry neither line; advisory only, never required.
     "boot_virtio_blk_argv": re.compile(
         r"^\[virtio-blk\] argv=.*[ \t]*$"
     ),
     "boot_virtio_blk_invalid_argv_pair": re.compile(
         r"^\[virtio-blk\] invalid argv pair[ \t]*$"
+    ),
+    # Wave-17: the registry is the shared helper's second consumer
+    # (log_delivered_argv("[registry]", ...) at
+    # registry/src/main.rs:23; helper body as above). Composed
+    # lines mirror the virtio-blk pair under the "[registry]" tag:
+    # "[registry] argv=" + name / "<non-utf8>" variant, and the
+    # invalid-pair refusal. The legacy zero pair returns silently,
+    # so a healthy boot may carry neither; advisory only.
+    "boot_registry_argv": re.compile(
+        r"^\[registry\] argv=.*[ \t]*$"
+    ),
+    "boot_registry_invalid_argv_pair": re.compile(
+        r"^\[registry\] invalid argv pair[ \t]*$"
     ),
 }
 
