@@ -4021,3 +4021,268 @@ fn sec33_steal_claim_assignment_pin() {
         "drain flip and handoff flip only (sec33)"
     );
 }
+
+/// sec34 (Lane 7 wave-36): do_switch_inner claim-release
+/// mask coherence, the sec24 locked-release follow-through.
+/// Serial trace: all five do_switch_inner call sites run
+/// under a held CORE_QUEUES lock for the same cpu (timer
+/// try-lock through timer_tick_inner and reschedule, yield
+/// lock through reschedule, block lock, suspend lock, and
+/// fastpath lock), so the three locked release sites inside
+/// do_switch_inner inherit the lock and never relock. The
+/// locked variant shares unclaim_to_ready with the unlocked
+/// variant: only a thread still Running on cpu with no
+/// switch-out fence is returned to Ready, and every other
+/// shape is left untouched. The checked linker then
+/// revalidates identity, Ready, not dying, inactive, and
+/// assignment equals cpu at both checks before linking, so
+/// an arm-A assignment mismatch refuses instead of linking
+/// elsewhere. Mask safety at release is exactly that
+/// assignment guard, with no affinity bit read anywhere in
+/// the release chain: the same cpu value binds the active
+/// cpu in the unclaim guard, both assignment checks in the
+/// linker, and the queue being held, so the release
+/// restores the claimed placement and creates no new
+/// placement. That matches the sec31 to sec33 design where
+/// resume, the linker, and claim key on the maintained
+/// assignment and read no mask; a pre-existing assignment
+/// outside its mask (sec31 stale shape) is restored to its
+/// assigned queue exactly as resume would enqueue it, and
+/// no release site picks a destination cpu. Arms B and C
+/// reachability stays as sec24 left it (fence installed by
+/// the same caller, cancel needs the queue lock), so no
+/// scheduler change is demonstrated. Textual pin only: no
+/// boot claim.
+#[test]
+fn sec34_do_switch_release_mask_coherence_pin() {
+    fn between<'a>(s: &'a str, start: &str, end: &str) -> &'a str {
+        let at = s.find(start).expect("slice start");
+        let rest = &s[at..];
+        let stop = rest.find(end).expect("slice end");
+        &rest[..stop]
+    }
+    fn ordered(s: &str, first: &str, second: &str, label: &str) {
+        let first_at = s.find(first).expect(label);
+        let second_at = s.find(second).expect(label);
+        assert!(
+            first_at < second_at,
+            "lock acquisition precedes the switch call: {label} (sec34)"
+        );
+    }
+    let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+
+    // Census: three locked sites, all inside do_switch_inner,
+    // and five switch call sites (two through the queue
+    // parameter inside reschedule, three direct with the
+    // held queue reference).
+    let do_switch = between(&sched, "fn do_switch_inner(", "pub fn timer_tick(");
+    assert_eq!(
+        do_switch
+            .matches("release_unentered_claim_locked(q, new_idx, cpu);")
+            .count(),
+        3,
+        "three locked release sites inside do_switch_inner (sec34)"
+    );
+    assert_eq!(
+        sched
+            .matches("release_unentered_claim_locked(q, new_idx, cpu);")
+            .count(),
+        3,
+        "no locked release site outside do_switch_inner (sec34)"
+    );
+    assert_eq!(
+        do_switch.matches("release_unentered_claim(new_idx, cpu);").count(),
+        0,
+        "no unlocked release under the held queue lock (sec34)"
+    );
+    assert_eq!(
+        sched.matches("do_switch_inner(q, cpu,").count(),
+        2,
+        "two reschedule sites pass the held queue through (sec34)"
+    );
+    assert_eq!(
+        sched.matches("do_switch_inner(&mut q, cpu,").count(),
+        3,
+        "three direct sites pass the held queue reference (sec34)"
+    );
+    assert!(
+        do_switch.starts_with("fn do_switch_inner(\n    q: &mut CoreQueue,"),
+        "switch body receives the caller-held queue (sec34)"
+    );
+
+    // Lock order: each caller takes CORE_QUEUES for its cpu
+    // before the call, or passes its held queue down one
+    // level with the identical cpu.
+    let tick = between(&sched, "pub fn timer_tick(", "pub fn yield_now()");
+    ordered(
+        &tick,
+        "CORE_QUEUES[cpu].try_lock()",
+        "timer_tick_inner(&mut q, cpu, elapsed)",
+        "timer try-lock (sec34)",
+    );
+    let inner = between(&sched, "fn timer_tick_inner(", "fn do_switch_inner(");
+    assert!(
+        inner.contains("fn timer_tick_inner(q: &mut CoreQueue, cpu: usize")
+            && inner.contains("fn reschedule_current_inner(q: &mut CoreQueue, cpu: usize")
+            && inner.matches("reschedule_current_inner(q, cpu)").count() == 2
+            && inner.matches("do_switch_inner(q, cpu,").count() == 2,
+        "tick and reschedule pass the held queue and cpu unchanged (sec34)"
+    );
+    let yield_now = between(&sched, "pub fn yield_now()", "pub fn block_current(");
+    ordered(
+        &yield_now,
+        "let mut q = CORE_QUEUES[cpu].lock();",
+        "reschedule_current_inner(&mut q, cpu)",
+        "yield lock (sec34)",
+    );
+    let block = between(&sched, "pub fn block_current(", "pub fn arm_ipc_timeout(");
+    ordered(
+        &block,
+        "let mut q = CORE_QUEUES[cpu].lock();",
+        "do_switch_inner(&mut q, cpu, cur_idx, next_idx)",
+        "block lock (sec34)",
+    );
+    let suspend = between(
+        &sched,
+        "pub fn suspend_thread_identity(",
+        "pub fn resume_thread(",
+    );
+    ordered(
+        &suspend,
+        "let mut q = CORE_QUEUES[cpu].lock();",
+        "pending = do_switch_inner(&mut q, cpu, thread_idx, next_idx);",
+        "suspend lock (sec34)",
+    );
+    let fastpath = between(
+        &sched,
+        "pub fn fastpath_switch(",
+        "pub fn ap_idle_loop(",
+    );
+    ordered(
+        &fastpath,
+        "let mut q = CORE_QUEUES[cpu].lock();",
+        "do_switch_inner(&mut q, cpu, cur_idx, new_idx)",
+        "fastpath lock (sec34)",
+    );
+    ordered(
+        &fastpath,
+        "claim_blocked_handoff(new_idx, cpu)",
+        "do_switch_inner(&mut q, cpu, cur_idx, new_idx)",
+        "fastpath claim gate (sec34)",
+    );
+
+    // Unentered only: the locked variant delegates to the
+    // shared guard, and the three sites sit behind the
+    // revalidation and fence checks. The guard reads no
+    // assignment, dying flag, or mask; those refusals belong
+    // to the linker below.
+    let locked = between(
+        &sched,
+        "fn release_unentered_claim_locked(",
+        "fn unclaim_to_ready(",
+    );
+    assert!(
+        locked.contains("unclaim_to_ready(idx, cpu)")
+            && locked.contains("push_ready_checked_inner(q, cpu, idx, identity)")
+            && !locked.contains("CORE_QUEUES")
+            && !locked.contains("enqueue_ready_identity")
+            && !locked.contains("assigned_cpu = ")
+            && !locked.contains("affinity_mask"),
+        "locked release binds one cpu through guard and linker, never relocks (sec34)"
+    );
+    let unclaim = between(
+        &sched,
+        "fn unclaim_to_ready(",
+        "fn cancel_switch_out_locked(",
+    );
+    for needle in [
+        "entry.tcb.state != ThreadState::Running",
+        "entry.tcb.active_on_cpu != Some(cpu as u8)",
+        "entry.tcb.switch_out.is_some()",
+        "entry.tcb.active_on_cpu = None;",
+        "entry.tcb.state = ThreadState::Ready;",
+    ] {
+        assert!(
+            unclaim.contains(needle),
+            "unclaim guard and mutation stay: {needle} (sec34)"
+        );
+    }
+    assert!(
+        !unclaim.contains("affinity_mask") && !unclaim.contains("dying"),
+        "unclaim reads no mask and no dying flag (sec34)"
+    );
+    assert!(
+        do_switch.contains("if new_idx != idle_idx {")
+            && do_switch.contains("entry.tcb.state == ThreadState::Running")
+            && do_switch.contains("entry.tcb.active_on_cpu == Some(cpu as u8)")
+            && do_switch.contains("entry.tcb.assigned_cpu as usize == cpu")
+            && do_switch.contains("!entry.tcb.dying")
+            && do_switch.contains("entry.tcb.switch_out.is_none()")
+            && do_switch.contains("entry.tcb.state != ThreadState::SwitchingOut")
+            && do_switch.contains("let Some(switch) = entry.tcb.switch_out else"),
+        "all three sites sit behind revalidation or fence checks (sec34)"
+    );
+    assert!(
+        !do_switch.contains("affinity_mask") && !do_switch.contains("assigned_cpu = "),
+        "switch body reads no mask and writes no assignment (sec34)"
+    );
+
+    // Exact mask-safety guard: the linker requires the
+    // assignment to equal the release cpu at both checks,
+    // alongside identity, Ready, not dying, and inactive.
+    // It writes no assignment and reads no mask, so the
+    // enqueue target is the claimed assignment queue only.
+    let push_at = sched
+        .find("pub(crate) fn push_ready_checked_inner(")
+        .expect("linker fn (sec34)");
+    let push_rest = &sched[push_at..];
+    let push_stop = push_rest
+        .find("pub(crate) fn enqueue_ready_identity(")
+        .expect("linker end (sec34)");
+    let push_fn = &push_rest[..push_stop];
+    assert_eq!(
+        push_fn.matches("entry.tcb.assigned_cpu as usize == cpu").count(),
+        2,
+        "linker requires assignment equals release cpu twice (sec34)"
+    );
+    assert_eq!(
+        push_fn.matches("identity.matches(idx, entry.tcb.generation)").count(),
+        2,
+        "linker requires the captured identity twice (sec34)"
+    );
+    assert!(
+        !push_fn.contains("assigned_cpu = ") && !push_fn.contains("affinity_mask"),
+        "linker writes no assignment and reads no mask (sec34)"
+    );
+
+    // Claim side of the same binding: both claim doors pass
+    // the maintained assignment to their lifetime gate and
+    // write only Running and the active cpu.
+    let claim_at = sched.find("fn claim_next_inner(").expect("claim fn (sec34)");
+    let claim_rest = &sched[claim_at..];
+    let claim_stop = claim_rest
+        .find("pub(crate) fn claim_blocked_handoff(")
+        .expect("claim end (sec34)");
+    let claim = &claim_rest[..claim_stop];
+    assert_eq!(
+        claim.matches("entry.tcb.assigned_cpu,").count(),
+        2,
+        "queue claim passes the assignment twice (sec34)"
+    );
+    let handoff_at = sched
+        .find("pub(crate) fn claim_blocked_handoff(idx: usize, cpu: usize)")
+        .expect("handoff claim fn (sec34)");
+    let handoff_rest = &sched[handoff_at..];
+    let handoff_stop = handoff_rest
+        .find("pub(crate) fn complete_switch_out_record(")
+        .expect("handoff claim end (sec34)");
+    let handoff = &handoff_rest[..handoff_stop];
+    assert!(
+        handoff.contains("entry.tcb.assigned_cpu,")
+            && handoff.contains("entry.tcb.state = ThreadState::Running;")
+            && handoff.contains("entry.tcb.active_on_cpu = Some(cpu as u8);")
+            && !handoff.contains("assigned_cpu = ")
+            && !handoff.contains("affinity_mask"),
+        "handoff claim binds the assignment and writes no placement (sec34)"
+    );
+}

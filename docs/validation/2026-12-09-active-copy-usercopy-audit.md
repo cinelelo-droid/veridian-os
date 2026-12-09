@@ -406,3 +406,59 @@ harness); sec33, sec32, sec31, sec30 each pass;
 set_affinity 5 pass; steal 1 pass; claim 25 pass;
 usercopy_plan 49 pass. Nothing booted; QEMU absent.
 Ceiling: TESTED (host pins only).
+
+## sec34 (Lane 7 wave-36): claim-release mask coherence
+
+Base: df9e12a78. Branch: orch2/lane7-sec34. Whole-body
+read of do_switch_inner, release_unentered_claim_locked,
+unclaim_to_ready, and push_ready_checked_inner, plus
+every do_switch_inner caller. Verdict: pins only, no
+scheduler change demonstrated. Census of locked release
+sites in kernel/src/sched/scheduler.rs: definition at
+line 1325, and three call sites inside do_switch_inner
+at lines 2052 (arm A revalidation failure), 2093 (old
+thread not SwitchingOut), and 2098 (old switch_out
+absent). No locked site exists outside do_switch_inner,
+and no unlocked release remains under it (sec24).
+Lock order: do_switch_inner takes the caller-held queue
+parameter at line 2013, and all five call sites run
+under CORE_QUEUES for the same cpu: reschedule sites at
+lines 1974 and 2010 inherit the timer try-lock at line
+2145 through timer_tick_inner (line 2259) or the yield
+lock at line 2331; the block site at line 2402 inherits
+the lock at line 2346; the suspend site at line 2855
+inherits the lock at line 2808; and the fastpath site
+at line 3939 inherits the lock at line 3923, behind its
+claim_blocked_handoff gate. Unentered only: the shared
+guard at line 1335 returns a thread to Ready only when
+it is still Running on cpu with no switch-out fence
+(lines 1338-1345), and the linker at line 1361
+revalidates identity, Ready, not dying, inactive, and
+assignment equals cpu at both checks (lines 1371-1375
+and 1390-1394) before linking. Mask safety at release
+is exactly that assignment guard, with no affinity bit
+read in the locked variant, the guard, the switch body,
+or the linker: one cpu value binds the active cpu, both
+assignment checks, and the held queue, so a release
+restores the claimed placement and never enqueues to a
+non-assigned cpu, and an assignment mismatch refuses
+instead of linking elsewhere. That is the sec31 to
+sec33 assignment-keyed design restated for the release
+path: claim passes the maintained assignment to its
+gate at both doors and writes only Running and the
+active cpu, so a pre-existing assignment outside its
+mask (the sec31 stale shape) is restored to its
+assigned queue exactly as resume enqueues it, while no
+release site picks a destination. Arms B and C stay as
+sec24 left them (the fence is installed by the same
+caller just before the call and cancel needs the same
+queue lock), so no site demonstrably releases without
+the lock or onto a wrong queue.
+
+Pins: sec34_do_switch_release_mask_coherence_pin
+passes at base by design (no fix to fail first). Gates,
+all host-side from /tmp with the shared target dir:
+cargo check clean (host harness); sec34, sec33, sec32
+each 1 pass; claim 25 pass; switch 9 pass;
+usercopy_plan 50 pass. Nothing booted; QEMU absent.
+Ceiling: TESTED (host pins only).
