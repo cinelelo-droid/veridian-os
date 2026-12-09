@@ -169,14 +169,14 @@ pub use types::{
 };
 pub use walk::{d1_walk, walk_fail_line, WalkFail, D1_WALK_CHUNK, WALK_FAIL_LINE_MAX};
 pub use wire_codec::{
-    decode_request, encode_request, encoded_len, frame_count_for_path_len, frame_to_words,
-    words_to_frame, DecodedWireRequest, WireRequest, WIRE_FRAME_BYTES, WIRE_FRAME_WORDS,
-    WIRE_MAGIC, WIRE_MAX_PATH_LEN,
+    decode_request, encode_request, encode_request_two_path, encoded_len,
+    encoded_len_two_path, frame_count_for_path_len, frame_count_for_two_path, frame_to_words,
+    second_path_encoded_len, words_to_frame, DecodedWireRequest, WireRequest,
+    WIRE_FRAME_BYTES, WIRE_FRAME_WORDS, WIRE_MAGIC, WIRE_MAX_PATH_LEN, WIRE_SECOND_PATH_MAGIC,
 };
 pub use wire_transport::{
-    data_encoded_len, decode_data, decode_reply, encode_data, encode_reply,
-    rename_ext_encoded_len, reply_encoded_len, DecodedWireReply, WireDataFault, WireFault,
-    WireLoopbackTransport, WIRE_DATA_BUF_BYTES, WIRE_DATA_CHUNK_PAYLOAD_MAX, WIRE_DATA_MAGIC,
-    WIRE_DATA_MAX_LEN, WIRE_RENAME_EXT_MAGIC, WIRE_REPLY_BUF_BYTES, WIRE_REPLY_MAGIC,
-    WIRE_REPLY_MAX_PAYLOAD, WIRE_REQUEST_BUF_BYTES,
+    data_encoded_len, decode_data, decode_reply, encode_data, encode_reply, reply_encoded_len,
+    DecodedWireReply, WireDataFault, WireFault, WireLoopbackTransport, WIRE_DATA_BUF_BYTES,
+    WIRE_DATA_CHUNK_PAYLOAD_MAX, WIRE_DATA_MAGIC, WIRE_DATA_MAX_LEN, WIRE_REPLY_BUF_BYTES,
+    WIRE_REPLY_MAGIC, WIRE_REPLY_MAX_PAYLOAD, WIRE_REQUEST_BUF_BYTES,
 };
