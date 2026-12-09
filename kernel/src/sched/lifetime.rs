@@ -769,4 +769,30 @@ impl ExitNoticeTable {
             None => false,
         }
     }
+
+    /// Recycle rendezvous slots abandoned by a deleted waiter (Lane 3,
+    /// Wave 4): when a thread parked as a waiter (an `AwaitingExit` record
+    /// names it) is deleted, the park can never meet its death, so the
+    /// slot is freed for reuse. Only abandoned parks are swept: a staged
+    /// (`Unclaimed`) or met (`Notified`) death stays claimable, and a
+    /// consumed (`Claimed`) tombstone stays for the reaper sweep, so the
+    /// delete path never loses another incarnation's death notice here.
+    /// Returns the number of slots freed (a waiter may park on several
+    /// deceased identities at once).
+    pub fn sweep_abandoned_waiter(&mut self, waiter: TcbIdentity) -> usize {
+        let mut freed = 0;
+        for slot in self.slots.iter_mut() {
+            let abandoned = matches!(
+                slot,
+                Some(record)
+                    if record.state == ExitNoticeState::AwaitingExit
+                        && record.waiter == Some(waiter)
+            );
+            if abandoned {
+                *slot = None;
+                freed += 1;
+            }
+        }
+        freed
+    }
 }
