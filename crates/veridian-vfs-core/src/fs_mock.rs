@@ -253,7 +253,7 @@ impl MockFsNode {
         Ok(node)
     }
 
-    // Stored-length sweep (wave-24): every `.name[` slice and
+    // Stored-length sweep (wave-24/25): every `.name[` slice and
     // `name_len` use in this file, with its bounding guard:
     // - `make_root`: literal index/`1`. `- `make_dir`/`make_file`:
     //   caller length refused when `> VFS_MOCK_MAX_NAME_LEN`.
@@ -261,8 +261,38 @@ impl MockFsNode {
     //   compares `Some(name)` only. `- `read_dir_entry`: refuses
     //   `> VFS_DIRENT_NAME_MAX` typed before the copy (both 64).
     // - `rename` copy: `find_parent_and_name` refused `> 64` first.
-    // An undersized stored length is indistinguishable from a rename
-    // through the same public `get_node_mut`, so it is not refused.
+    //
+    // Threat model for a stored `name_len` corrupted through the
+    // public `get_node_mut` (wave-25 residuum, pinned below):
+    // - Upward corruption (`name_len` past the 64-byte storage) is
+    //   refused/no-match: `.get(..)` yields `None`, so `find_child`
+    //   misses (wave-23) and `read_dir_entry` refuses typed
+    //   `InvalidInput` before copying (wave-22). Never a panic,
+    //   never a truncate-compare alias.
+    // - Downward corruption (`name_len` shrunk below the true name)
+    //   aliases: `.get(..)` yields the stored prefix, so the true
+    //   full name misses, the shrunk prefix matches this node, and
+    //   `read_dir_entry` returns the shortened name, while stat/open
+    //   by id are unaffected. This is inside the trusted-holder
+    //   model, not a production-writer defect: node fields are
+    //   `pub` and `get_node_mut` is public precisely so trusted
+    //   holders — notably the server corruption-simulation tests
+    //   (`server.rs` sets `name_len` to 65 and to 0 via
+    //   `get_node_mut`) — can forge adversarial internal state.
+    //   Any such holder can rewrite name bytes and every other
+    //   field too; a shrunk length is indistinguishable from a
+    //   legitimately shorter name because the node carries no
+    //   second authoritative length to compare against. The alias
+    //   is a consequence of that model.
+    // - Non-holder production writers of `name_len` in this file
+    //   (grep census: `Default`, `make_root`, `make_dir`,
+    //   `make_file`, `rename`): none can shrink a stored length
+    //   incoherently. Constructors copy the name bytes and then set
+    //   `name_len = name.len()` (refusing `> 64` typed); `rename`
+    //   is the only shrink-capable writer, and it rewrites the
+    //   name bytes before setting `name_len = new_name.len()`, so
+    //   `(name, name_len)` stays coherent. See the wave-25 census
+    //   comment on the downward-alias pin tests.
     fn name_as_bytes(&self) -> Option<&[u8]> {
         // Fields are reachable via public `get_node_mut`, so a stored
         // `name_len` past the 64-byte storage must not panic on slice
@@ -3306,5 +3336,115 @@ mod tests {
             ),
             Err(VfsError::NotFound)
         );
+    }
+
+    // -- downward stored name_len corruption alias pin (wave-25) -------
+    //
+    // Wave-24 noted the residuum unfixed: shrinking a stored
+    // `name_len` below the true name through the public
+    // `get_node_mut` is not refused. Characterization (see the
+    // threat-model block on `name_as_bytes`): the shrunk length is
+    // indistinguishable from a legitimately shorter name, so it
+    // aliases the stored prefix. This is inside the trusted
+    // `get_node_mut` holder model (the server corruption-
+    // simulation tests in `server.rs` depend on the `pub` fields
+    // to forge `name_len` = 65 / 0), so no production fix is made.
+    //
+    // Writer census pinning the boundary (grep `name_len =` /
+    // `name_len:` over production code in this file; test-only
+    // `get_node_mut` writes excluded): `Default` (`0`, zeroed fresh
+    // node), `make_root` (`1` after `name[0] = b'/'`), `make_dir`
+    // and `make_file` (copy name bytes, then `name_len =
+    // name.len()`, `> 64` refused `PathTooLong` — pinned by
+    // `test_make_constructors_refuse_65char_name_typed`), and
+    // `rename` (copy `new_name` bytes, then `name_len =
+    // new_name.len()`, `> 64` refused by `find_parent_and_name` —
+    // pinned by `test_rename_to_65char_name_refused_typed_unchanged`).
+    // `read_dir_entry`'s `name_len:` constructs a `VfsDirEntry`
+    // from the child; it does not write a node. No non-holder
+    // writer can shrink a stored length except `rename`, which
+    // rewrites the name bytes too (second pin below).
+
+    #[test]
+    fn test_lookup_shrunk_stored_name_len_misses_full_aliases_prefix() {
+        let mut fs = InMemoryMockFs::new();
+        let id = fs
+            .create_file(
+                &np("/abcdef"),
+                FileMode::new_regular(0o644),
+                b"data",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        let root = MockNodeId::new(1);
+        let stat_before = fs.stat_node(id).unwrap();
+        assert_eq!(fs.lookup(&np("/abcdef")), Ok(id));
+        let entry_before = fs.read_dir_entry(root, 0).unwrap().unwrap();
+        assert_eq!(entry_before.name_len, 6);
+        assert_eq!(&entry_before.name[..6], b"abcdef");
+
+        // Trusted-holder corruption: shrink length only, bytes stay.
+        fs.get_node_mut(id).unwrap().name_len = 3;
+        let node = fs.get_node(id).unwrap();
+        assert_eq!(node.name_len, 3);
+        assert_eq!(&node.name[..6], b"abcdef");
+        assert_eq!(node.name_as_bytes(), Some(&b"abc"[..]));
+
+        // (a) The true full name now misses on every lookup path.
+        assert_eq!(fs.find_child(root, b"abcdef"), None);
+        assert_eq!(fs.lookup(&np("/abcdef")), Err(VfsError::NotFound));
+        assert!(!fs.exists(&np("/abcdef")));
+
+        // (b) The shrunk prefix aliases the corrupted node: it
+        // matches even though no node was ever created as "/abc".
+        assert_eq!(fs.find_child(root, b"abc"), Some(id));
+        assert_eq!(fs.lookup(&np("/abc")), Ok(id));
+        assert!(fs.exists(&np("/abc")));
+
+        // (c) Directory enumeration returns the shortened name.
+        let entry = fs.read_dir_entry(root, 0).unwrap().unwrap();
+        assert_eq!(entry.name_len, 3);
+        assert_eq!(&entry.name[..3], b"abc");
+
+        // (d) By-id access is unaffected: stat is identical, and
+        // open/read by id work exactly as before the shrink.
+        assert_eq!(fs.stat_node(id).unwrap(), stat_before);
+        assert_eq!(fs.get_node(id).unwrap().open_count, 0);
+        fs.open_node(id).unwrap();
+        assert_eq!(fs.get_node(id).unwrap().open_count, 1);
+        let mut buf = [0u8; 4];
+        assert_eq!(fs.read_data(id, 0, &mut buf), Ok(4));
+        assert_eq!(&buf, b"data");
+    }
+
+    #[test]
+    fn test_rename_shorter_name_len_lookup_readdir_coherent() {
+        // The one legitimate shrink-capable production writer:
+        // rename to a shorter name rewrites the name bytes along
+        // with `name_len`, so the stored pair stays coherent —
+        // lookup/readdir show exactly the new name, never a
+        // stale-length alias of the old one.
+        let mut fs = InMemoryMockFs::new();
+        let id = fs
+            .create_file(
+                &np("/abcdef"),
+                FileMode::new_regular(0o644),
+                b"data",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        fs.rename(&np("/abcdef"), &np("/abc")).unwrap();
+        let node = fs.get_node(id).unwrap();
+        assert_eq!(node.name_len, 3);
+        assert_eq!(&node.name[..3], b"abc");
+        assert_eq!(node.name_as_bytes(), Some(&b"abc"[..]));
+        assert_eq!(fs.lookup(&np("/abc")), Ok(id));
+        assert_eq!(fs.lookup(&np("/abcdef")), Err(VfsError::NotFound));
+        let entry = fs.read_dir_entry(MockNodeId::new(1), 0).unwrap().unwrap();
+        assert_eq!(entry.name_len, 3);
+        assert_eq!(&entry.name[..3], b"abc");
+        assert_eq!(fs.stat_node(id).unwrap().size, 4);
     }
 }
