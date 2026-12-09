@@ -1282,6 +1282,49 @@ pin); D1 pin fresh `e4af856c...5f4a` 8388608 B; ESP --check-pin
 MATCH (15677440 B). TESTED only — still nothing BOOTED (QEMU
 absent). Disk 8.2G free (90%).
 
+## Wave 33 (base 90f415121, integrated tip 9057ede91)
+
+All 9 lanes reviewed APPROVE, merged low-to-high risk. Lane 2
+`orch2/lane2-vfs31` WordFrameQueue LANDED in wire_transport:
+FIFO 8-word frames with typed refusals (partial/empty/over-8
+sends queue nothing, empty recv WouldBlock), WireLoopback word
+stages rerouted through it with typed propagation instead of
+silent skip; client open/write/read/readdir over the queue to a
+real VfsServer byte-identical incl. 4096-byte data plane.
+Lane 1 `orch2/lane1-shell31` dispatch STOP honoured: no
+message-level server entry exists (reconstruction private to
+WireLoopback mock tokens) and kernel SYS_REPLY_RECV carries
+word0+label only; exact serve_wire_request signature + reply-
+door options speced in the seam doc — pins only, no guest change.
+Lane 3 `orch2/lane3-proc32` TCB preflight precedence +
+report.tcbs==0 invariant pinned (bare cap-type predicate,
+stricter than its docs; no missed shape) — pins only.
+Lane 4 `orch2/lane4-linuxboot32` ACPI checksum audit: every
+adjuster (RSDP x2, RSDT/FADT/MADT/XSDT/DSDT/FACS byte 9)
+zero-and-negate with sums 0 mod 256 incl. FADT FIRMWARE_CTRL
+patch re-solve 124->100 — pins only. Lane 5
+`orch2/lane5-bridge32` Export/ExportAck grid (unit variants:
+no id match/mismatch exists; mint-once semantics) — pins only.
+Lane 6 `orch2/lane6-boot32` phase2 append_sidecar writer
+fixture 50->62 checks; no legitimate shape rejected by s10 —
+fixture only (LC_ALL=C determinism noted). Lane 7
+`orch2/lane7-sec31` conformant setter stale shape proven
+benign (assignment honored over mask on resume/link/claim by
+pinned design) — pins only. Lane 8 `orch2/lane8-verify32`
+adversarial wave-32 verify PASS. Lane 9 `orch2/lane9-ci31`
+clean first-attempt matrix. Integrator flips: two harness
+recount pins to the 62-check census (21 singles + 7 + 24 + 10).
+
+Architect gates on integrated tip (independent): r01a-host
+2097 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1397 passed; shared vb_decide 122 passed;
+abi-freeze/slots/inv-sym PASS; fixtures 62 + 26 (s10) + 62
+(phase4-esp) + 33 PASS; kernel build exit 0 (ELF 12507496 B,
+unchanged); init LINK exit 0 (ELF 338216 B, sha256 868ca2ad...
+unchanged); D1 pin fresh `e4af856c...5f4a` 8388608 B;
+ESP --check-pin MATCH (15677440 B). TESTED only — still nothing
+BOOTED (QEMU absent). Disk 8.0G free (90%).
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
