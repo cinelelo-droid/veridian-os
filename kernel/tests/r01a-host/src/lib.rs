@@ -1716,6 +1716,162 @@ mod tests {
     }
 
     #[test]
+    fn grantpath38_boot_chain_mirror_slots12_13() {
+        // Lane 3 wave-38 (proc37): one sequential behavioral mirror of
+        // the exact future boot grant chain, using the wave-37 fixture.
+        // Order is the contract: ALL parents in the init cspace first,
+        // the WRITE-only slot 12 mint into the foreign radix-6 shell
+        // cspace, then the retyped reply endpoint READ-only mint into
+        // slot 13. Mint stamps the caller badge on each child (it does
+        // not copy the parent badge), neither child holds GRANT so
+        // neither can re-mint or copy, an occupied-slot retry refuses
+        // without disturbing the occupant, and a WRITE-only source
+        // (no GRANT) refuses the READ mint outright.
+        let _serial = TEST_LOCK.lock().expect("test lock");
+        CDT.lock().init(2048);
+        let (mut space, root, foreign) = grant_fixture37();
+
+        // Production single sources for the mirrored slots and rights.
+        let boot_src = super::source_pins::read_anchor("init/src/vfs_boot.rs");
+        for pin in [
+            "pub const CPTR_VFS_ENDPOINT: u64 = 2101;",
+            "pub const CPTR_VFS_REPLY_ENDPOINT: u64 = 2102;",
+            "pub const SHELL_VFS_ENDPOINT_SLOT: u64 = 12;",
+            "pub const SHELL_VFS_REPLY_SLOT: u64 = 13;",
+            "pub const VFS_SHELL_GRANT_RIGHTS: u32 = 1 << 1;",
+            "pub const VFS_SHELL_REPLY_RIGHTS: u32 = 1 << 0;",
+        ] {
+            assert!(boot_src.contains(pin), "boot chain pin missing: {pin}");
+        }
+
+        // Parents before any mint: request endpoint ALL (badged),
+        // reply endpoint ALL (the retype shape), shell dest cap ALL.
+        let req_parent = space.test_slot_cap(root, 2101).expect("request parent");
+        assert_eq!(req_parent.cap_type, CapType::Endpoint);
+        assert_eq!(req_parent.rights.bits(), CapRights::ALL.bits());
+        assert_eq!(req_parent.badge, 0xC11E);
+        assert_eq!(req_parent.object_ref, 77);
+        let reply_parent = space.test_slot_cap(root, 2102).expect("reply parent");
+        assert_eq!(reply_parent.cap_type, CapType::Endpoint);
+        assert_eq!(reply_parent.rights.bits(), CapRights::ALL.bits());
+        assert_eq!(reply_parent.object_ref, 88);
+        let dest_cap = space.test_slot_cap(root, 2001).expect("shell dest cap");
+        assert_eq!(dest_cap.cap_type, CapType::CNode);
+        assert_eq!(dest_cap.rights.bits(), CapRights::ALL.bits());
+        // Foreign shell cspace starts with only self and the 10/11 pair.
+        assert!(space.test_slot_cap(foreign, 12).is_none(), "slot 12 free before chain");
+        assert!(space.test_slot_cap(foreign, 13).is_none(), "slot 13 free before chain");
+        assert_eq!(space.test_slot_cap(foreign, 10).unwrap().object_ref, 0x10);
+        assert_eq!(space.test_slot_cap(foreign, 11).unwrap().object_ref, 0x11);
+
+        // Wrong parent first: the WRITE-only source at 2103 holds no
+        // GRANT, so it cannot mint the READ reply cap at all. The
+        // refusal is at the space layer, before any derivation.
+        let cdt_before = CDT.lock().count();
+        assert!(
+            space
+                .test_mint_cap(root, 2103, 2001, 20, CapRights::READ, 0)
+                .is_err(),
+            "write-only source refuses the read mint"
+        );
+        assert!(
+            space.test_copy_cap(root, 2103, 2001, 20).is_err(),
+            "write-only source refuses the read copy"
+        );
+        assert!(space.test_slot_cap(foreign, 20).is_none(), "no child from wrong parent");
+        assert_eq!(CDT.lock().count(), cdt_before, "wrong parent derives nothing");
+
+        // Leg 1: mint WRITE-only into shell slot 12 from the ALL parent.
+        space
+            .test_mint_cap(root, 2101, 2001, 12, CapRights::WRITE, 0xCAFE)
+            .expect("boot chain slot 12 mint");
+        let slot12 = space.test_slot_cap(foreign, 12).expect("slot 12 child");
+        assert_eq!(slot12.cap_type, CapType::Endpoint);
+        assert_eq!(slot12.object_ref, 77);
+        assert_eq!(slot12.rights.bits(), CapRights::WRITE.bits(), "slot 12 is WRITE-only");
+        assert_eq!(slot12.badge, 0xCAFE, "mint stamps the caller badge, not the parent badge");
+        assert_ne!(slot12.badge, req_parent.badge);
+        assert_ne!(slot12.cdt_node, CDT_NODE_NONE);
+        assert_ne!(slot12.cdt_node, req_parent.cdt_node);
+        assert!(!slot12.has_right(CapRights::GRANT), "slot 12 child holds no GRANT");
+        assert!(!slot12.has_right(CapRights::READ), "slot 12 child holds no READ");
+
+        // Occupied-slot retry on leg 1 refuses and leaves the child intact.
+        let cdt_before = CDT.lock().count();
+        assert!(
+            space
+                .test_mint_cap(root, 2101, 2001, 12, CapRights::WRITE, 0xBAD)
+                .is_err(),
+            "occupied slot 12 refuses a mint retry"
+        );
+        assert!(
+            space.test_copy_cap(root, 2101, 2001, 12).is_err(),
+            "occupied slot 12 refuses a copy retry"
+        );
+        let slot12_after = space.test_slot_cap(foreign, 12).expect("slot 12 survives retry");
+        assert_eq!(slot12_after.badge, 0xCAFE, "occupant badge survives refused retry");
+        assert_eq!(slot12_after.rights.bits(), CapRights::WRITE.bits());
+        assert_eq!(slot12_after.object_ref, 77);
+        assert_eq!(CDT.lock().count(), cdt_before, "refused retry derives nothing");
+
+        // Leg 2: the retyped reply endpoint (ALL parent at 2102) mints
+        // READ-only into shell slot 13.
+        space
+            .test_mint_cap(root, 2102, 2001, 13, CapRights::READ, 0x5E12)
+            .expect("boot chain slot 13 mint");
+        let slot13 = space.test_slot_cap(foreign, 13).expect("slot 13 child");
+        assert_eq!(slot13.cap_type, CapType::Endpoint);
+        assert_eq!(slot13.object_ref, 88);
+        assert_eq!(slot13.rights.bits(), CapRights::READ.bits(), "slot 13 is READ-only");
+        assert_eq!(slot13.badge, 0x5E12, "mint stamps the caller badge on the reply child");
+        assert_ne!(slot13.cdt_node, CDT_NODE_NONE);
+        assert_ne!(slot13.cdt_node, reply_parent.cdt_node);
+        assert_ne!(slot13.cdt_node, slot12.cdt_node, "children are distinct derivations");
+        assert!(!slot13.has_right(CapRights::GRANT), "slot 13 child holds no GRANT");
+        assert!(!slot13.has_right(CapRights::WRITE), "slot 13 child holds no WRITE");
+
+        // Occupied-slot retry on leg 2 refuses and leaves the child intact.
+        let cdt_before = CDT.lock().count();
+        assert!(
+            space
+                .test_mint_cap(root, 2102, 2001, 13, CapRights::READ, 0xBAD)
+                .is_err(),
+            "occupied slot 13 refuses a mint retry"
+        );
+        let slot13_after = space.test_slot_cap(foreign, 13).expect("slot 13 survives retry");
+        assert_eq!(slot13_after.badge, 0x5E12, "occupant badge survives refused retry");
+        assert_eq!(slot13_after.rights.bits(), CapRights::READ.bits());
+        assert_eq!(CDT.lock().count(), cdt_before, "refused retry derives nothing");
+
+        // Parents are not consumed or narrowed by minting.
+        assert_eq!(space.test_slot_cap(root, 2101).unwrap().rights.bits(), CapRights::ALL.bits());
+        assert_eq!(space.test_slot_cap(root, 2102).unwrap().rights.bits(), CapRights::ALL.bits());
+
+        // Neither child can re-mint or copy from the shell cspace:
+        // both lack GRANT, so a second generation refuses outright.
+        // Dest CPtr 0 in the foreign root is its ALL self CNode cap,
+        // so the refusal isolates the source GRANT check.
+        let cdt_before = CDT.lock().count();
+        for source_slot in [12u64, 13] {
+            assert!(
+                space
+                    .test_mint_cap(foreign, source_slot, 0, 20, CapRights::READ, 0)
+                    .is_err(),
+                "shell child at {source_slot} cannot re-mint without GRANT"
+            );
+            assert!(
+                space.test_copy_cap(foreign, source_slot, 0, 20).is_err(),
+                "shell child at {source_slot} cannot copy without GRANT"
+            );
+        }
+        assert!(space.test_slot_cap(foreign, 20).is_none(), "no second-generation child");
+        assert_eq!(CDT.lock().count(), cdt_before, "refused re-mints derive nothing");
+        // Shell occupants from before the chain are untouched.
+        assert_eq!(space.test_slot_cap(foreign, 10).unwrap().object_ref, 0x10);
+        assert_eq!(space.test_slot_cap(foreign, 11).unwrap().object_ref, 0x11);
+    }
+
+    #[test]
     fn ipc_cap_deposit_is_all_or_nothing_for_each_failure_position() {
         let _serial = TEST_LOCK.lock().expect("test lock");
         let (mut space, root, receiver) = fresh_cap_space();
