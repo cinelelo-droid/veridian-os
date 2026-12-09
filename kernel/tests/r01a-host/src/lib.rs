@@ -1872,6 +1872,157 @@ mod tests {
     }
 
     #[test]
+    fn grantpath39_mint_depth_slot_and_badge_mirrors() {
+        // Lane 3 wave-39 (proc38): three mirrors extending the wave-37
+        // and wave-38 grant-path pins. Depth derivation from the space
+        // walk body: lookup_slot_cap loops at most
+        // MAX_CSPACE_WALK_DEPTH (8) CNode levels, one level per helper
+        // link plus the caller root level, so a destination reached
+        // through 7 intermediate links resolves in exactly 8 walks
+        // while 8 links needs a 9th walk and refuses before any slot
+        // check or derivation. Mint occupancy is checked before
+        // derivation, so a refused mint into an occupied slot leaves
+        // the occupant and the CDT count unchanged. For an Endpoint
+        // parent, Capability mint stamps the caller badge argument
+        // verbatim (the IoPort and Interrupt range transform does not
+        // apply), even when the parent badge differs.
+        let _serial = TEST_LOCK.lock().expect("test lock");
+        CDT.lock().init(2048);
+        let (mut space, root, foreign) = grant_fixture37();
+
+        // (1) Slot 13 through a depth-9 destination CPtr refuses,
+        // leaving the slot empty and deriving nothing.
+        let too_deep = grant_chain37(&mut space, root, 2032, 8, foreign);
+        let cdt_before_deep = CDT.lock().count();
+        assert!(
+            space
+                .test_mint_cap(root, 2102, too_deep, 13, CapRights::READ, 0xD13E)
+                .is_err(),
+            "slot 13 at walk depth nine refuses mint"
+        );
+        assert!(
+            space.test_slot_cap(foreign, 13).is_none(),
+            "refused deep mint leaves slot 13 empty"
+        );
+        assert_eq!(
+            CDT.lock().count(),
+            cdt_before_deep,
+            "refused deep mint derives nothing"
+        );
+
+        // (1b) The same slot 13 through a depth-8 destination CPtr
+        // resolves in exactly the walk bound and mints.
+        let boundary = grant_chain37(&mut space, root, 2031, 7, foreign);
+        let reply_parent = space.test_slot_cap(root, 2102).expect("reply parent");
+        let cdt_before_bound = CDT.lock().count();
+        space
+            .test_mint_cap(root, 2102, boundary, 13, CapRights::READ, 0xD13E)
+            .expect("slot 13 at walk depth eight mints");
+        let slot13 = space.test_slot_cap(foreign, 13).expect("slot 13 child");
+        assert_eq!(slot13.cap_type, CapType::Endpoint);
+        assert_eq!(slot13.object_ref, 88);
+        assert_eq!(slot13.rights.bits(), CapRights::READ.bits());
+        assert_eq!(slot13.badge, 0xD13E);
+        assert_ne!(slot13.cdt_node, CDT_NODE_NONE);
+        assert_ne!(slot13.cdt_node, reply_parent.cdt_node);
+        assert_eq!(
+            CDT.lock().count(),
+            cdt_before_bound + 1,
+            "boundary mint derives exactly one node"
+        );
+
+        // (2) Occupied slot 12 snapshot: a refused re-mint leaves
+        // every occupant field and the CDT count unchanged.
+        space
+            .test_mint_cap(root, 2101, 2001, 12, CapRights::WRITE, 0x512A)
+            .expect("slot 12 write-only mint");
+        let occupant = space.test_slot_cap(foreign, 12).expect("slot 12 occupant");
+        assert_eq!(occupant.badge, 0x512A);
+        let cdt_before_occ = CDT.lock().count();
+        assert!(
+            space
+                .test_mint_cap(root, 2101, 2001, 12, CapRights::ALL, 0x512B)
+                .is_err(),
+            "occupied slot 12 refuses a second mint"
+        );
+        let after = space.test_slot_cap(foreign, 12).expect("slot 12 occupant survives");
+        assert_eq!(after.cap_type, occupant.cap_type, "occupant type unchanged");
+        assert_eq!(
+            after.rights.bits(),
+            occupant.rights.bits(),
+            "occupant rights unchanged"
+        );
+        assert_eq!(after.badge, occupant.badge, "occupant badge unchanged");
+        assert_eq!(
+            after.object_ref, occupant.object_ref,
+            "occupant object unchanged"
+        );
+        assert_eq!(
+            after.cdt_node, occupant.cdt_node,
+            "occupant derivation node unchanged"
+        );
+        assert_eq!(after.badge, 0x512A, "refused badge never lands");
+        assert_eq!(
+            CDT.lock().count(),
+            cdt_before_occ,
+            "refused occupied mint derives nothing"
+        );
+
+        // (3) Badge rule with fresh literals: a new Endpoint parent
+        // badged 0x39B1 mints children badged exactly by the mint
+        // argument, including a zero argument, and the parent itself
+        // is unchanged by either mint.
+        let custom_parent = Capability {
+            cap_type: CapType::Endpoint,
+            rights: CapRights::ALL,
+            badge: 0x39B1,
+            object_ref: 0x3901,
+            cdt_node: CDT_NODE_NONE,
+        };
+        space
+            .test_insert_cap(root, 2201, custom_parent)
+            .expect("custom badged parent");
+        let parent_before = space.test_slot_cap(root, 2201).expect("custom parent");
+        assert_eq!(parent_before.badge, 0x39B1);
+        assert_ne!(parent_before.cdt_node, CDT_NODE_NONE);
+
+        space
+            .test_mint_cap(root, 2201, 2001, 31, CapRights::WRITE, 0x39B7)
+            .expect("custom parent mint");
+        let child31 = space.test_slot_cap(foreign, 31).expect("slot 31 child");
+        assert_eq!(child31.cap_type, CapType::Endpoint);
+        assert_eq!(child31.object_ref, 0x3901);
+        assert_eq!(child31.rights.bits(), CapRights::WRITE.bits());
+        assert_eq!(child31.badge, 0x39B7, "child badge equals the mint argument");
+        assert_ne!(
+            child31.badge, parent_before.badge,
+            "child badge is not the parent badge"
+        );
+        assert_ne!(child31.cdt_node, parent_before.cdt_node);
+
+        space
+            .test_mint_cap(root, 2201, 2001, 32, CapRights::READ, 0)
+            .expect("custom parent zero-badge mint");
+        let child32 = space.test_slot_cap(foreign, 32).expect("slot 32 child");
+        assert_eq!(child32.badge, 0, "zero mint argument stamps a zero badge");
+        assert_ne!(child32.badge, parent_before.badge);
+        assert_eq!(child32.object_ref, 0x3901);
+        assert_eq!(child32.rights.bits(), CapRights::READ.bits());
+
+        let parent_after = space.test_slot_cap(root, 2201).expect("custom parent after mints");
+        assert_eq!(
+            parent_after.badge, parent_before.badge,
+            "parent badge unchanged by minting"
+        );
+        assert_eq!(parent_after.rights.bits(), parent_before.rights.bits());
+        assert_eq!(parent_after.object_ref, parent_before.object_ref);
+        assert_eq!(
+            parent_after.cdt_node, parent_before.cdt_node,
+            "parent derivation node unchanged"
+        );
+    }
+
+    #[test]
     fn ipc_cap_deposit_is_all_or_nothing_for_each_failure_position() {
         let _serial = TEST_LOCK.lock().expect("test lock");
         let (mut space, root, receiver) = fresh_cap_space();
