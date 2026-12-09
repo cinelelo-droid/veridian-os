@@ -1124,6 +1124,20 @@ fn payload_selection_vocabulary_is_single_sourced() {
         build_rs.contains("validate_linux_payload_sizes"),
         "build.rs must refuse oversize payloads through the shared caps"
     );
+    // Build-time bzImage parity (blocker B2): build.rs must validate
+    // through the shared header parse (protocol floor, in-image
+    // code32_start, kernel_alignment) and must not re-implement any
+    // header-field check of its own.
+    assert!(
+        build_rs.contains("BzImageHeader::parse"),
+        "build.rs must validate the bzImage through the shared BzImageHeader::parse"
+    );
+    for needle in ["0xaa55", "HdrS", "is_power_of_two", "BZ_BOOT_FLAG_OFF"] {
+        assert!(
+            !build_rs.contains(needle),
+            "build.rs must not re-implement header checks ({needle}); linux_boot.rs owns them"
+        );
+    }
     for name in [
         "LINUX_PAYLOAD_BZIMAGE_ENV",
         "LINUX_PAYLOAD_INITRAMFS_ENV",

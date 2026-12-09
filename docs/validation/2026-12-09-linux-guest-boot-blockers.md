@@ -257,6 +257,54 @@ or `init_size`, nor select the entry from `kernel_alignment`
 (B3). No boot is claimed: with no QEMU binary (B10) there is still
 no observed serial run.
 
+**Disposition (Lane 4 Wave-7 follow-up, branch
+`orch2/lane4-linuxboot6`): B2 closed-at-source.** `kernel/build.rs`
+no longer re-implements a subset of the bzImage header checks. Its
+`validate_bzimage` now calls the shared `BzImageHeader::parse`
+verbatim (the `#[path]` module already included there for B1; no
+change to `linux_boot.rs` was needed — `parse` and `LinuxBootError`
+were already public) and fails the build with the parse's typed
+reason unchanged (`cargo:error=bzImage <path>: <reason>`). Build-time
+checks are therefore exactly the runtime ones: header bounds, boot
+flag, `HdrS` magic, boot protocol `>= 0x0200`, protected-mode payload
+presence, `code32_start` nonzero and inside the supplied image, and
+`kernel_alignment` a nonzero power of two when the protocol carries
+the field (`>= 0x0205`; older protocols report it absent). A payload
+that would fail guest preparation now fails at build time instead of
+passing the build. Host pin: `payload_selection_vocabulary_is_single_sourced`
+now also asserts `build.rs` contains `BzImageHeader::parse` and none
+of the re-implemented header literals (`0xaa55`, `HdrS`,
+`is_power_of_two`, `BZ_BOOT_FLAG_OFF`). Gates, run from `/tmp` with
+`CARGO_BUILD_JOBS=3
+CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  (RUST_MIN_STACK=67108864) → 56 passed; 0 failed
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload (no env vars)
+  → Finished; warning: embedded Linux guest payload (default):
+    bzImage=10342208 bytes initramfs=817664 bytes
+cargo check … --features hypervisor-linux-smoke,linux-guest-embedded-payload \
+  VERIDIAN_LINUX_BZIMAGE=<mutated 4096-byte payload> \
+  VERIDIAN_LINUX_INITRAMFS=<repo payload> (one mutation per run)
+  → protocol 0x01ff: exit 101, "unsupported boot protocol"
+  → code32_start == image length: exit 101, "code32_start beyond image"
+    (a zero code32_start mutation likewise: "code32_start is zero")
+  → kernel_alignment 0x1001: exit 101, "invalid kernel_alignment"
+  → unmutated 4096-byte control payload: Finished
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke
+  → Finished
+```
+
+Remaining after this closure: the B3 fields (`payload_offset` /
+`payload_length`, `init_size`, and entry selection from
+`kernel_alignment` — `parse` validates the alignment value but the
+guest entry still ignores it) and the B10 runtime proof. No boot is
+claimed: with no QEMU binary (B10) there is still no observed serial
+run.
+
 ### B3 — Boot-params and entry assume one specific payload shape
 
 - Fixed GPAs: kernel `0x0100_0000`, initramfs `0x0400_0000`, RAM cap
@@ -549,11 +597,14 @@ source/build level only.
    budget sized from a measured boot, with the count reported.
    100k unconditional exits is a guess that early boot likely
    burns.
-3. **One payload validator:** make `linux_boot.rs` the single
-   vocabulary consumed by `build.rs` and the KVM script; `/init`
-   presence is now enforced by the strict newc parser in
-   `linux_boot.rs` (Wave-5, B2 disposition), but protocol/`code32_start`
-   parity in build.rs and alignment/payload-length checks remain.
+3. **One payload validator (closed at source, Wave-7):**
+   `linux_boot.rs` is the single vocabulary consumed by `build.rs`
+   (selection, size caps, and now the shared `BzImageHeader::parse`
+   for protocol/`code32_start`/`kernel_alignment` parity) and the
+   KVM script; `/init` presence is enforced by the strict newc
+   parser in `linux_boot.rs` (Wave-5). Payload-length/`init_size`
+   checks and alignment-based entry selection remain under B3;
+   runtime proof remains under B10.
 4. **Machine description:** minimal ACPI RSDP (or DT) in the zero
    page, and an MMIO window for LAPIC/HPET in EPT/NPT, or a
    documented kernel config that needs neither.
