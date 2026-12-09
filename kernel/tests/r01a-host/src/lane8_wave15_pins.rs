@@ -140,14 +140,20 @@ fn lane8_wave15_spawn_agent_argv_producer_wiring_pin() {
 /// `arg_ptr`/`arg_len` by name in order.
 #[test]
 fn lane8_wave15_agent_starts_ignore_pair_and_legacy_wrapper_pin() {
-    for (path, sig) in [
-        ("llm_agent/src/main.rs", "pub extern \"C\" fn _start() -> ! {"),
-        ("vision_agent/src/main.rs", "pub extern \"C\" fn _start() -> ! {"),
+    // Wave-18 flip: llm_agent and vision_agent are now CONSUMERS
+    // too (shell16) — every delivered agent consumes the pair.
+    for (path, tag) in [
+        ("llm_agent/src/main.rs", "[llm_agent]"),
+        ("vision_agent/src/main.rs", "[vision_agent]"),
     ] {
         let src = source_pins::read_anchor(path);
         assert!(
-            src.contains(sig),
-            "{path} _start must take no arguments (delivered pair ignored)"
+            src.contains("pub extern \"C\" fn _start(arg_ptr: u64, arg_len: u64) -> ! {"),
+            "{path} _start must name the delivered pair (wave-18 consumer)"
+        );
+        assert!(
+            src.contains(&format!("log_delivered_argv(\"{tag}\", arg_ptr, arg_len)")),
+            "{path} must consume via the shared helper under its tag (wave-18)"
         );
     }
     // Wave-17 flip: registry is now the second CONSUMER (shell15)
@@ -912,8 +918,8 @@ fn lane8_wave15_markers14_layout_literal_drift_pin() {
     let boot_pats = window(&markers, "BOOT_STEP_PATTERNS = {", "\n}\n");
     assert_eq!(
         count(&boot_pats, ": re.compile("),
-        16,
-        "BOOT_STEP_PATTERNS must carry exactly 16 patterns (markers14 name retained; +2 wave-17 virtio argv)"
+        18,
+        "BOOT_STEP_PATTERNS must carry exactly 18 patterns (markers14 name retained; +2 wave-17 virtio argv, +2 wave-18 registry argv)"
     );
 
     let vmx = source_pins::read_anchor("kernel/src/arch/x86_64/vmx.rs");
@@ -935,8 +941,8 @@ kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} acpi_rsdt={:#x} acpi_fadt={:#x
 
     let test_py = source_pins::read_anchor("tools/test_serial_log_markers.py");
     assert!(
-        test_py.contains("boot_markers_found=16/16"),
-        "python fixture must still count 16/16 (wave-17)"
+        test_py.contains("boot_markers_found=18/18"),
+        "python fixture must still count 18/18 (wave-18)"
     );
 }
 

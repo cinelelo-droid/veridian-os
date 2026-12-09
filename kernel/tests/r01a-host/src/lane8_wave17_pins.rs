@@ -298,7 +298,7 @@ fn lane8_wave17_fadt_builder_parser_agreement_pin() {
     assert_eq!(LINUX_GUEST_ACPI_PM_TIMER_PORT_LAST, 0xc10b);
     assert_eq!(LINUX_GUEST_FADT_LEN, 220);
     assert_eq!(LINUX_GUEST_FADT_LEN, FADT_MIN_LEN_X_PM);
-    assert_eq!(LINUX_GUEST_RSDT_LEN, 40);
+    assert_eq!(LINUX_GUEST_RSDT_LEN, 44, "wave-18: RSDT carries FADT + MADT entries");
     assert_eq!(LINUX_GUEST_RSDP_GPA, 0xe0000);
     assert_eq!(LINUX_GUEST_RSDT_GPA, 0xe0030);
     assert_eq!(LINUX_GUEST_FADT_GPA, 0xe0060);
@@ -325,10 +325,11 @@ fn lane8_wave17_fadt_builder_parser_agreement_pin() {
     assert_eq!(d.pm_tmr_len, 4);
 
     let rsdt = build_linux_guest_rsdt();
-    assert_eq!(rsdt.len(), 40);
+    assert_eq!(rsdt.len(), 44, "wave-18: RSDT grew by the MADT entry");
     assert_eq!(&rsdt[0..4], b"RSDT");
-    assert_eq!(u32::from_le_bytes(rsdt[4..8].try_into().unwrap()), 40, "RSDT declared length");
+    assert_eq!(u32::from_le_bytes(rsdt[4..8].try_into().unwrap()), 44, "RSDT declared length");
     assert_eq!(u32::from_le_bytes(rsdt[36..40].try_into().unwrap()), 0xe0060, "RSDT entry[0] = FADT GPA");
+    assert_eq!(u32::from_le_bytes(rsdt[40..44].try_into().unwrap()), 0xe0140, "RSDT entry[1] = MADT GPA (wave-18)");
     let rsum: u8 = rsdt.iter().fold(0u8, |a, &b| a.wrapping_add(b));
     assert_eq!(rsum, 0, "RSDT whole-table checksum");
     assert!(LINUX_GUEST_RSDT_GPA + LINUX_GUEST_RSDT_LEN as u64 <= LINUX_GUEST_FADT_GPA, "FADT clear of RSDT");
@@ -421,7 +422,7 @@ fn lane8_wave17_export_id_accessor_ready_gate_pin() {
 fn lane8_wave17_markers_virtio_layout_registry_pin() {
     let markers = source_pins::read_anchor("tools/serial_log_markers.py");
     let pats = window(&markers, "BOOT_STEP_PATTERNS = {", "\nWX_HEADER");
-    assert_eq!(count(&pats, ": re.compile("), 16, "exactly 16 boot-step patterns (wave-17)");
+    assert_eq!(count(&pats, ": re.compile("), 18, "exactly 18 boot-step patterns (wave-18: +2 registry argv)");
     assert!(pats.contains("\"boot_virtio_blk_argv\": re.compile("), "virtio argv pattern name");
     assert!(pats.contains(r"^\[virtio-blk\] argv=.*[ \t]*$"), "virtio argv pattern covers name and <non-utf8>");
     assert!(pats.contains(r"^\[virtio-blk\] invalid argv pair[ \t]*$"), "virtio invalid-pair pattern");
@@ -429,7 +430,8 @@ fn lane8_wave17_markers_virtio_layout_registry_pin() {
         pats.contains("acpi_rsdt=0x[0-9a-fA-F]+( acpi_fadt=0x[0-9a-fA-F]+)?[ \\t]*$"),
         "layout anchor admits the optional acpi_fadt suffix (wave-17)"
     );
-    assert!(!markers.contains("[registry]"), "registry argv lines are unpatterned (pinned gap)");
+    assert!(markers.contains("\"boot_registry_argv\": re.compile("), "registry argv pattern present (wave-18, closes wave-17 pinned gap)");
+    assert!(markers.contains("\"boot_registry_invalid_argv_pair\": re.compile("), "registry invalid-pair pattern present (wave-18)");
 
     let vmx = source_pins::read_anchor("kernel/src/arch/x86_64/vmx.rs");
     let lit = "[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} acpi_rsdt={:#x} acpi_fadt={:#x}";
@@ -471,8 +473,8 @@ fn lane8_wave17_guard_first_use_span_equivalence_pin() {
     assert!(!span.contains("with_page_table_edit_locked"), "former closure wrap gone from the span");
     assert!(site.contains("let copy_result = write_fault_snapshot_output(frame.rsi, snapshot);"), "direct copy under the guard");
 
-    assert_eq!(count(&sys, "with_page_table_edit_locked"), 8, "syscall accessor takes (fault site guard-held)");
-    assert_eq!(count(&sys, "lock_page_table_edit()"), 1, "exactly one guard take in syscall/mod.rs");
+    assert_eq!(count(&sys, "with_page_table_edit_locked"), 7, "syscall accessor takes (fault + chained sites guard-held, wave-18)");
+    assert_eq!(count(&sys, "lock_page_table_edit()"), 2, "exactly two guard takes in syscall/mod.rs (wave-18)");
     assert!(!sys.contains("PageTableEditGuard"), "syscall must not name the guard type");
 
     let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
