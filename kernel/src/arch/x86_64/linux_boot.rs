@@ -903,6 +903,29 @@ pub const LINUX_DSDT_SIGNATURE: &[u8; 4] = b"DSDT";
 /// (the value the in-tree root-table builders stamp; the in-tree
 /// SDT/catalogue parsers record it unchecked).
 pub const LINUX_DSDT_REVISION: u8 = 1;
+/// GPA the guest FACS is loaded at: the first 8-byte-aligned slot
+/// after the DSDT range (`0xE01C0` + 65 = `0xE0201`, rounded up to
+/// `0xE0208`, i.e. `LINUX_GUEST_DSDT_GPA` + 72), still inside the
+/// BIOS scan window — see [`validate_linux_guest_facs_placement`].
+/// The FACS is not an RSDT/XSDT entry: the guest FADT stamps this
+/// GPA in its FIRMWARE_CTRL field (offset 36; see
+/// [`build_linux_guest_fadt`]), the only channel by which a guest
+/// reaches it (blocker B3).
+pub const LINUX_GUEST_FACS_GPA: u64 = LINUX_GUEST_DSDT_GPA + 72;
+/// Byte length of the FACS built by [`build_linux_guest_facs`]:
+/// signature, length, Hardware Signature, firmware waking vector,
+/// global lock / reserved / flags, and the 64-bit waking vector.
+pub const LINUX_GUEST_FACS_LEN: usize = 36;
+/// FACS signature field: the 4 bytes `FACS`.
+pub const LINUX_FACS_SIGNATURE: &[u8; 4] = b"FACS";
+/// Hardware Signature stamped in the guest FACS (offset 8): low
+/// byte `0x56` (`'V'`, naming this builder), byte at offset 9
+/// solved by [`build_linux_guest_facs`] as the checksum adjuster
+/// (`0x69`), upper bytes zero. The FACS layout has no dedicated
+/// checksum field (offset 9 is byte 1 of Hardware Signature), so
+/// the adjuster lives inside the signature and the resulting
+/// constant keeps the whole 36-byte sum at 0 mod 256.
+pub const LINUX_FACS_HARDWARE_SIGNATURE: u32 = 0x0000_6956;
 
 /// Build the minimal guest RSDP (blocker B3): signature, checksum,
 /// OEMID, revision 2, RSDT address pointing at the RSDT from
@@ -995,16 +1018,16 @@ pub fn build_linux_guest_rsdt() -> [u8; LINUX_GUEST_RSDT_LEN] {
 /// access, zero bit offset, dword access size, timer register
 /// port) stamped with the same port, so the parser's legacy/extended
 /// compatibility check passes and it reports the extended block.
-/// The DSDT field (offset 40) stamps [`LINUX_GUEST_DSDT_GPA`], the
-/// GPA [`build_linux_guest_dsdt`] is loaded at, before the checksum
-/// is solved, so the whole-table checksum still validates; the
-/// PM-timer parser never reads offset 40, so its checks are
-/// unaffected (blocker B3). Every other hardware-address field
-/// (FIRMWARE_CTRL/FACS at offset 36, PM1/GPE blocks) stays zero —
-/// "not implemented", never a fabricated pointer: a zero FACS
-/// pointer is the legal "absent" encoding, and no in-tree body
-/// demands FACS pairing with the DSDT. The catalogue does not
-/// follow FADT-internal pointers; the DSDT stamp is for the guest.
+/// The FIRMWARE_CTRL field (offset 36) stamps
+/// [`LINUX_GUEST_FACS_GPA`] and the DSDT field (offset 40) stamps
+/// [`LINUX_GUEST_DSDT_GPA`] — the GPAs [`build_linux_guest_facs`]
+/// and [`build_linux_guest_dsdt`] are loaded at — before the
+/// checksum is solved, so the whole-table checksum still
+/// validates; the PM-timer parser never reads offsets 36/40, so
+/// its checks are unaffected (blocker B3). Every other
+/// hardware-address field (PM1/GPE blocks) stays zero — "not
+/// implemented", never a fabricated pointer. The catalogue does
+/// not follow FADT-internal pointers; the stamps are for the guest.
 pub fn build_linux_guest_fadt() -> [u8; LINUX_GUEST_FADT_LEN] {
     let mut fadt = [0u8; LINUX_GUEST_FADT_LEN];
     fadt[0..4].copy_from_slice(LINUX_FADT_SIGNATURE);
@@ -1015,10 +1038,11 @@ pub fn build_linux_guest_fadt() -> [u8; LINUX_GUEST_FADT_LEN] {
     fadt[24..28].copy_from_slice(&1u32.to_le_bytes());
     fadt[28..32].copy_from_slice(LINUX_RSDT_CREATOR_ID.as_slice());
     fadt[32..36].copy_from_slice(&1u32.to_le_bytes());
-    // DSDT address (offset 40, the ACPI FADT field order: 36
-    // FIRMWARE_CTRL stays zero — no FACS — then 40 DSDT): the DSDT
-    // GPA below. Stamped before the checksum solve so the
+    // FIRMWARE_CTRL/FACS address (offset 36) then DSDT address
+    // (offset 40), the ACPI FADT field order: the FACS and DSDT
+    // GPAs below. Stamped before the checksum solve so the
     // whole-table checksum still validates.
+    fadt[36..40].copy_from_slice(&(LINUX_GUEST_FACS_GPA as u32).to_le_bytes());
     fadt[40..44].copy_from_slice(&(LINUX_GUEST_DSDT_GPA as u32).to_le_bytes());
     // Legacy PM_TMR_BLK (offset 76): the timer register port.
     fadt[76..80].copy_from_slice(&(LINUX_GUEST_ACPI_PM_TIMER_PORT as u32).to_le_bytes());
@@ -1144,7 +1168,8 @@ pub fn build_linux_guest_xsdt() -> [u8; LINUX_GUEST_XSDT_LEN] {
 /// AML and not following FADT-internal pointers — so no in-tree
 /// body demands AML content beyond this shape, and none demands
 /// a FACS table beside the DSDT (the FADT FIRMWARE_CTRL field
-/// stays zero; see [`build_linux_guest_fadt`]). The DSDT is
+/// stamps the FACS GPA since Wave-23; see
+/// [`build_linux_guest_facs`]). The DSDT is
 /// reached only through that FADT field, never as an RSDT/XSDT
 /// entry. Guest AML consumption stays unobserved (B10).
 pub fn build_linux_guest_dsdt() -> [u8; LINUX_GUEST_DSDT_LEN] {
@@ -1172,6 +1197,42 @@ pub fn build_linux_guest_dsdt() -> [u8; LINUX_GUEST_DSDT_LEN] {
         .fold(0u8, |acc, &byte| acc.wrapping_add(byte));
     dsdt[9] = 0u8.wrapping_sub(sum);
     dsdt
+}
+
+/// Build the guest FACS (blocker B3): a 36-byte `FACS` table —
+/// signature, `Length` 36, Hardware Signature (offset 8; see
+/// [`LINUX_FACS_HARDWARE_SIGNATURE`]), and every platform field
+/// zero: firmware waking vector (offset 12) and its 64-bit form
+/// (offset 28), global lock (offset 16), reserved (offset 17),
+/// flags (offset 20). No wake is advertised and no S3 resume path
+/// exists in either backend (single-vCPU launch, no suspend), so
+/// zero waking vectors fabricate no machine behaviour; no in-tree
+/// body consumes a FACS at all (repo search: only comments/docs
+/// named FACS before this slice). The FACS layout has no dedicated
+/// checksum field — offset 9 is byte 1 of Hardware Signature — so
+/// the builder stamps the signature low byte and solves offset 9
+/// as the checksum adjuster, keeping the whole 36-byte sum at
+/// 0 mod 256 exactly like the sibling builders. The FACS is
+/// reached only through the FADT FIRMWARE_CTRL field (offset 36;
+/// see [`build_linux_guest_fadt`]), never as an RSDT/XSDT entry.
+/// Guest firmware-waking consumption stays unobserved (B10).
+pub fn build_linux_guest_facs() -> [u8; LINUX_GUEST_FACS_LEN] {
+    let mut facs = [0u8; LINUX_GUEST_FACS_LEN];
+    facs[0..4].copy_from_slice(LINUX_FACS_SIGNATURE);
+    facs[4..8].copy_from_slice(&(LINUX_GUEST_FACS_LEN as u32).to_le_bytes());
+    // Hardware Signature (offset 8): low byte from the documented
+    // constant; the byte at offset 9 is solved below as the
+    // checksum adjuster (result `0x69`, completing
+    // `LINUX_FACS_HARDWARE_SIGNATURE`); upper bytes stay zero.
+    facs[8] = LINUX_FACS_HARDWARE_SIGNATURE as u8;
+    // Everything else stays zero: firmware waking vector (offset
+    // 12), global lock (16), reserved (17), flags (20), and the
+    // 64-bit waking vector (28) — no wake advertised.
+    let sum = facs
+        .iter()
+        .fold(0u8, |acc, &byte| acc.wrapping_add(byte));
+    facs[9] = 0u8.wrapping_sub(sum);
+    facs
 }
 
 fn guest_range_overlaps(
@@ -1573,6 +1634,71 @@ pub fn validate_linux_guest_dsdt_placement(
     Ok(())
 }
 
+/// Refuse a FACS placement colliding with the composed payload
+/// ranges (blocker B3).
+///
+/// Guest preparation loads the FACS at [`LINUX_GUEST_FACS_GPA`]
+/// immediately after the DSDT inside the BIOS scan window; this
+/// gate proves that range clear of the kernel range
+/// ([`linux_guest_kernel_load_gpa`] plus the runtime span) and the
+/// initramfs range ([`linux_guest_initramfs_load_gpa`]) the same
+/// preparation composes, exactly like
+/// [`validate_linux_guest_dsdt_placement`]: the kernel GPA only
+/// relocates upward from [`LINUX_GUEST_KERNEL_GPA`] and the
+/// initramfs GPA only upward from [`LINUX_GUEST_INITRAMFS_GPA`],
+/// both already above the window end, and their spans extend
+/// upward away from it. The fixed low ranges (boot params,
+/// cmdline, stack) are checked by the VMX layout gate, which
+/// carries the FACS range alongside them. A colliding or
+/// overflowing range refuses typed (`InvalidLinuxPayload`) before
+/// VM-entry on both backends, instead of loading the FACS over
+/// (or under) payload bytes.
+pub fn validate_linux_guest_facs_placement(
+    kernel_gpa: u64,
+    kernel_span: u64,
+    initramfs: Option<(u64, u64)>,
+) -> Result<(), LinuxBootError> {
+    let facs_start = LINUX_GUEST_FACS_GPA;
+    let facs_end = facs_start
+        .checked_add(LINUX_GUEST_FACS_LEN as u64)
+        .ok_or(LinuxBootError::InvalidLinuxPayload(
+            "acpi FACS placement exceeds guest RAM",
+        ))?;
+    if facs_start < LINUX_GUEST_BIOS_WINDOW_START
+        || facs_end > LINUX_GUEST_BIOS_WINDOW_END
+        || facs_end > LINUX_GUEST_RAM_END
+    {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "acpi FACS placement exceeds guest RAM",
+        ));
+    }
+    if guest_range_overlaps(
+        facs_start,
+        facs_end,
+        kernel_gpa,
+        kernel_span,
+        "acpi FACS placement exceeds guest RAM",
+    )? {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "acpi FACS placement collides with guest payload",
+        ));
+    }
+    if let Some((initramfs_gpa, initramfs_len)) = initramfs {
+        if guest_range_overlaps(
+            facs_start,
+            facs_end,
+            initramfs_gpa,
+            initramfs_len,
+            "acpi FACS placement exceeds guest RAM",
+        )? {
+            return Err(LinuxBootError::InvalidLinuxPayload(
+                "acpi FACS placement collides with guest payload",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Full payload validation (blockers B2/B3): the bzImage boot header is
 /// parsed here — bounds-checked, with typed `InvalidBzImage` refusals
 /// for truncated headers, boot protocol below 0x0200, a missing
@@ -1591,9 +1717,10 @@ pub fn validate_linux_guest_dsdt_placement(
 /// guest FADT placement (see [`validate_linux_guest_fadt_placement`]),
 /// the guest MADT placement (see
 /// [`validate_linux_guest_madt_placement`]), the guest XSDT
-/// placement (see [`validate_linux_guest_xsdt_placement`]), and
-/// the guest DSDT placement (see
-/// [`validate_linux_guest_dsdt_placement`]) — and the
+/// placement (see [`validate_linux_guest_xsdt_placement`]), the
+/// guest DSDT placement (see
+/// [`validate_linux_guest_dsdt_placement`]), and the guest FACS
+/// placement (see [`validate_linux_guest_facs_placement`]) — and the
 /// Embedded source additionally requires a strict
 /// uncompressed-newc initramfs (see [`validate_linux_initramfs`]). The
 /// Mock source still skips only the initramfs check; its header is
@@ -1622,13 +1749,14 @@ pub fn validate_linux_payload(payload: LinuxPayload) -> Result<(), LinuxBootErro
     // [`linux_guest_payload_load_gpas`] that the build-time caps
     // also compose, so build and preparation cannot drift apart.
     // The composed ranges must also clear the guest RSDP, RSDT,
-    // FADT, MADT, XSDT, and DSDT load ranges in the BIOS scan
+    // FADT, MADT, XSDT, DSDT, and FACS load ranges in the BIOS scan
     // window (see [`validate_linux_guest_rsdp_placement`],
     // [`validate_linux_guest_rsdt_placement`],
     // [`validate_linux_guest_fadt_placement`],
     // [`validate_linux_guest_madt_placement`],
-    // [`validate_linux_guest_xsdt_placement`], and
-    // [`validate_linux_guest_dsdt_placement`]).
+    // [`validate_linux_guest_xsdt_placement`],
+    // [`validate_linux_guest_dsdt_placement`], and
+    // [`validate_linux_guest_facs_placement`]).
     let (kernel_gpa, initramfs_range) = match payload.initramfs {
         Some(initramfs) => {
             let (kernel_gpa, initramfs_gpa) =
@@ -1663,6 +1791,11 @@ pub fn validate_linux_payload(payload: LinuxPayload) -> Result<(), LinuxBootErro
         initramfs_range,
     )?;
     validate_linux_guest_dsdt_placement(
+        kernel_gpa,
+        linux_guest_kernel_span(&header),
+        initramfs_range,
+    )?;
+    validate_linux_guest_facs_placement(
         kernel_gpa,
         linux_guest_kernel_span(&header),
         initramfs_range,

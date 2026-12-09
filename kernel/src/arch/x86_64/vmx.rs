@@ -16,11 +16,13 @@ use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr};
 use crate::mm::pmm::PMM;
 use super::linux_boot::{
     BzImageHeader, LINUX_GUEST_ACPI_PM_TIMER_PORT, LINUX_GUEST_ACPI_PM_TIMER_PORT_LAST,
-    LINUX_GUEST_DSDT_GPA, LINUX_GUEST_DSDT_LEN, LINUX_GUEST_FADT_GPA, LINUX_GUEST_FADT_LEN,
+    LINUX_GUEST_DSDT_GPA, LINUX_GUEST_DSDT_LEN, LINUX_GUEST_FACS_GPA, LINUX_GUEST_FACS_LEN,
+    LINUX_GUEST_FADT_GPA, LINUX_GUEST_FADT_LEN,
     LINUX_GUEST_MADT_GPA, LINUX_GUEST_MADT_LEN, LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN,
     LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN, LINUX_GUEST_XSDT_GPA, LINUX_GUEST_XSDT_LEN,
     LinuxBootError, LinuxBootParamsFields, LinuxPayload, LinuxPayloadSource,
-    build_linux_guest_dsdt, build_linux_guest_fadt, build_linux_guest_madt,
+    build_linux_guest_dsdt, build_linux_guest_facs, build_linux_guest_fadt,
+    build_linux_guest_madt,
     build_linux_guest_rsdp, build_linux_guest_rsdt, build_linux_guest_xsdt,
     linux_guest_cmdline, linux_guest_initramfs_load_gpa, linux_guest_kernel_load_gpa,
     linux_line_is_init_reached, linux_payload_cmdline, populate_linux_boot_params_fields,
@@ -1442,6 +1444,7 @@ fn validate_linux_layout(
         LinuxPayloadRange::new("acpi madt", LINUX_GUEST_MADT_GPA, LINUX_GUEST_MADT_LEN),
         LinuxPayloadRange::new("acpi xsdt", LINUX_GUEST_XSDT_GPA, LINUX_GUEST_XSDT_LEN),
         LinuxPayloadRange::new("acpi dsdt", LINUX_GUEST_DSDT_GPA, LINUX_GUEST_DSDT_LEN),
+        LinuxPayloadRange::new("acpi facs", LINUX_GUEST_FACS_GPA, LINUX_GUEST_FACS_LEN),
     ];
 
     for range in fixed {
@@ -1496,6 +1499,7 @@ pub struct LinuxGuestLayout {
     pub acpi_madt_gpa: u64,
     pub acpi_xsdt_gpa: u64,
     pub acpi_dsdt_gpa: u64,
+    pub acpi_facs_gpa: u64,
     pub code32_entry: u64,
     pub stack_top_gpa: u64,
     pub validated_eptp: u64,
@@ -1636,7 +1640,7 @@ fn build_prepared_linux_guest(
     let code32_entry = kernel_gpa;
     memory.load_at_gpa(kernel_gpa, protected_payload)?;
     memory.load_at_gpa(LINUX_CMDLINE_GPA, cmdline)?;
-    // ACPI RSDP + RSDT + FADT + MADT + XSDT + DSDT (blocker B3): a
+    // ACPI RSDP + RSDT + FADT + MADT + XSDT + DSDT + FACS (blocker B3): a
     // minimal revision-2 RSDP whose RSDT address points at an RSDT
     // carrying the FADT as entry[0] and the MADT as entry[1] and
     // whose XSDT address points at an XSDT carrying the identical
@@ -1646,19 +1650,21 @@ fn build_prepared_linux_guest(
     // pointer. Placement was proven clear of every composed range
     // above (`validate_linux_payload` against the kernel/initramfs
     // GPAs, `validate_linux_layout` against the fixed low ranges),
-    // and no ACPI table beyond the DSDT is loaded; the SVM path
+    // and no ACPI table beyond the FACS is loaded; the SVM path
     // inherits the loads through this shared preparation. The FADT
     // stamps the shared PM timer register both backends service
-    // (`emulate_linux_pio`, `svm.rs` PM stub) and the DSDT GPA in
-    // its DSDT field; the MADT advertises the single vCPU both
-    // backends launch (see `build_linux_guest_madt`). The DSDT is
-    // reached only via that FADT field, never as a root entry.
+    // (`emulate_linux_pio`, `svm.rs` PM stub), the FACS GPA in its
+    // FIRMWARE_CTRL field, and the DSDT GPA in its DSDT field; the
+    // MADT advertises the single vCPU both backends launch (see
+    // `build_linux_guest_madt`). The DSDT and FACS are reached only
+    // via those FADT fields, never as root entries.
     memory.load_at_gpa(LINUX_GUEST_RSDP_GPA, &build_linux_guest_rsdp())?;
     memory.load_at_gpa(LINUX_GUEST_RSDT_GPA, &build_linux_guest_rsdt())?;
     memory.load_at_gpa(LINUX_GUEST_FADT_GPA, &build_linux_guest_fadt())?;
     memory.load_at_gpa(LINUX_GUEST_MADT_GPA, &build_linux_guest_madt())?;
     memory.load_at_gpa(LINUX_GUEST_XSDT_GPA, &build_linux_guest_xsdt())?;
     memory.load_at_gpa(LINUX_GUEST_DSDT_GPA, &build_linux_guest_dsdt())?;
+    memory.load_at_gpa(LINUX_GUEST_FACS_GPA, &build_linux_guest_facs())?;
 
     let (initramfs_gpa, initramfs_size) = if let Some(initramfs) = payload.initramfs {
         let gpa = initramfs_gpa.ok_or(VmxError::InvalidLinuxPayload(
@@ -1685,6 +1691,7 @@ fn build_prepared_linux_guest(
         acpi_madt_gpa: LINUX_GUEST_MADT_GPA,
         acpi_xsdt_gpa: LINUX_GUEST_XSDT_GPA,
         acpi_dsdt_gpa: LINUX_GUEST_DSDT_GPA,
+        acpi_facs_gpa: LINUX_GUEST_FACS_GPA,
         code32_entry,
         stack_top_gpa: LINUX_STACK_TOP_GPA,
         validated_eptp: ept.eptp(),

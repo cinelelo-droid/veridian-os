@@ -1305,6 +1305,80 @@ observed serial run, so kernel consumption of the published
 bytes, the GPA, and the published length are one and the same
 slice in the prepared guest image.
 
+**Wave-23 (`orch2/lane4-linuxboot22`): B3 remainder FACS behind
+the FADT landed at source level (TESTED only); runtime proof
+still pending (B10).** No defect was demonstrated; this is new
+wiring with pins written first (the new pins failed against the
+pre-FACS sources, then pass). Verify-first inventory, read
+before any edit: (1) the in-tree FADT PM-timer parser
+(`acpi/fadt.rs`) reads only offsets 76/91/112/208, so stamping
+FIRMWARE_CTRL (offset 36) cannot disturb it — pinned by parsing
+stamped and both-fields-zeroed (checksum fixed) bytes to the
+identical descriptor; (2) no in-tree body consumes a FACS
+(repo search: only comments/docs named FACS), so zero waking
+fields fabricate no machine behaviour; (3) the FACS layout has
+no dedicated checksum field (offset 9 is byte 1 of Hardware
+Signature), so the builder solves that byte as the checksum
+adjuster. Landed: `build_linux_guest_facs` builds a 36-byte
+`FACS` (signature, length 36, Hardware Signature `0x0000_6956`
+— low byte `0x56`, adjuster byte `0x69` — firmware waking
+vectors (32-bit offset 12, 64-bit offset 28), global lock,
+flags and reserved all zero; 36-byte sum 0 mod 256); it loads
+at `LINUX_GUEST_FACS_GPA` `0xE0208`, the first 8-byte-aligned
+GPA after the DSDT range (`0xE01C0` + 65 → `0xE0208`); the FADT
+stamps it at offset 36 before solving its checksum (byte
+124 → 100); guest preparation loads it after the DSDT on the
+shared path both backends reuse, threaded through
+`validate_linux_guest_facs_placement`, the VMX `acpi facs`
+layout range, and `acpi_facs_gpa` in the layout struct. The
+FACS is never an RSDT/XSDT entry — the RSDT is unchanged and
+the FADT field is the only channel. The serial layout literal
+deliberately does not print the new field and
+`tools/serial_log_markers.py` is unchanged this wave
+(unprinted-field pattern, like the DSDT pre-wave-21). Host
+pins: 4 new tests (built FACS bytes independently recomputed;
+full ACPI GPA chain arithmetic incl. the FACS slot with
+pairwise no-overlap inside the BIOS window; FACS placement
+clear as composed GPAs drift upward; synthetic
+collisions/overflow refused typed), the FADT↔DSDT linkage pin
+flipped/extended (offset 36 now stamps `0xE0208`, checksum
+byte 100, FACS absent from both roots), the FADT zero-field
+pin flipped, and the single-source/threading pin extended
+(load, layout range, carried field, unprinted-literal pin).
+Lane 8 pins outside this lane's ownership, observed failing
+and listed for the integrator: `lane8_wave20_pins.rs:126`
+(FIRMWARE_CTRL-zero assertion) and the layout line-cite pin
+(`lane8_wave20_markers_layout_line_unprinted_suffix_pin` —
+the vmx wiring above the print moved the format string from
+line 1721 to 1728, so the `vmx.rs:1721` cite in
+`tools/serial_log_markers.py:94` is likewise stale; the
+printed literal itself is byte-identical). Gates, run from
+`/tmp` for host tests with `RUST_MIN_STACK=67108864
+CARGO_BUILD_JOBS=3 CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml facs
+  (pre-implementation) → compile failure (pins first)
+  (post-implementation) → 5 passed; 0 failed
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  → 111 passed; 0 failed (107 baseline + 4 new)
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml cmdline
+  → 11 passed; 0 failed
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload
+  → Finished
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke
+  → Finished
+```
+
+Filtered runs only (the full matrix stays Lane 9's). No boot
+is claimed: with no QEMU binary (B10) there is still no
+observed serial run, and guest firmware-waking consumption
+of the FACS is unobserved. Remaining B3 items after this
+slice: a payload that actually carries a command line
+(wave-21 audit stands: no repo payload carries one).
+
 ### B4 — VMX exit handling stops at the first unsupported event
 
 - **HLT stops the run** (`vmx.rs:2938-2950`: `VmExitAction::Stop`,
