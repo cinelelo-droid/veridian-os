@@ -561,7 +561,23 @@ impl InMemoryMockFs {
         if (index as usize) >= node.children_len as usize {
             return Ok(None);
         }
-        let child_id = node.children[index as usize].ok_or(VfsError::NotFound)?;
+        // `index` counts present children, not slots: unlink/rmdir leave
+        // holes in `children` (slot cleared, `children_len` decremented),
+        // so slot-indexing would surface a hole as `NotFound` mid-enumeration.
+        let mut seen = 0u32;
+        let mut found = None;
+        for slot in &node.children {
+            if let Some(child_id) = *slot {
+                if seen == index {
+                    found = Some(child_id);
+                    break;
+                }
+                seen += 1;
+            }
+        }
+        let Some(child_id) = found else {
+            return Ok(None);
+        };
         let child = self.get_node(child_id)?;
         let mut name = [0u8; crate::ipc::VFS_DIRENT_NAME_MAX];
         let copy_len = (child.name_len as usize).min(crate::ipc::VFS_DIRENT_NAME_MAX);
