@@ -9904,7 +9904,8 @@ mod tests {
         assert_eq!(r.request_id, rid);
         assert_eq!(r.pid, pid);
         assert_eq!(r.result.raw(), VfsError::BadHandle.to_result_code().raw());
-        assert_eq!(r.payload_size, 8);
+        assert_eq!(r.payload_size, 0);
+        assert_eq!(r.payload.len(), 8);
         assert_eq!(get_u64(&r.payload, 0), 0);
         queue_raw_assert_drained(&t);
         rid += 1;
@@ -9928,7 +9929,8 @@ mod tests {
         assert_eq!(r.request_id, rid);
         assert_eq!(r.pid, pid);
         assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
-        assert_eq!(r.payload_size, 8);
+        assert_eq!(r.payload_size, 0);
+        assert_eq!(r.payload.len(), 8);
         assert_eq!(VfsHandle::new(get_u64(&r.payload, 0)), VfsHandle::INVALID);
         assert_eq!(get_u64(&r.payload, 0), VfsHandle::INVALID.raw());
         queue_raw_assert_drained(&t);
