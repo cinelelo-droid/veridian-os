@@ -8038,3 +8038,276 @@ fn arg_block_cspace_destroy_untyped_range_cap_preflight_pin() {
         "IPC deposit type rules pass Untyped caps, so distinct untypeds can accumulate past 64"
     );
 }
+
+// ---------------------------------------------------------------------
+// Wave-31 Lane 3 (proc30): duplicate-candidate report accuracy in
+// destroy_cspace (documented LOW residual). Pre-collection pushed
+// one candidate per occupied slot with no dedupe, so a minted alias
+// (same type and object id in several slots of the tree) entered
+// candidates multiple times. Phase 3 then freed each distinct
+// object once, but the report counters disagreed per type: the
+// Untyped arm copies the extent out of the registry slot before
+// counting, and the Frame arm does the same, so a second visit
+// finds the extent gone and skips the count (exact). The Endpoint,
+// Notification, and non-root CNode arms set the registry slot to
+// None and increment unconditionally, so a duplicate candidate
+// inflated report.endpoints, report.notifications, and
+// report.cnodes per alias while the object was freed once
+// (report fields verified in DestroyCspaceReport: cnodes,
+// untypeds, endpoints, notifications, tcbs, frames,
+// phys_bytes_freed; phys stayed exact because both phys arms are
+// extent-gated). Fix: dedupe candidates at pre-collection on the
+// distinct (type, id) pair, order-preserving (first occurrence
+// wins). Slot clearing in Phase 2 still walks every tree slot, so
+// every alias CDT node is revoked; the mapped-frame refusal and
+// the wave-30 range-cap preflight read the candidate set through
+// any/count queries whose verdicts are unchanged by dedupe (the
+// range-cap count was already distinct). Aliases are reachable:
+// copy and mint insert a derived cap preserving cap_type and
+// object_ref for every type except the IoPort and Interrupt
+// badge-subrange mint, so two slots of one tree can name the same
+// endpoint, notification, cnode, frame, or untyped.
+// ---------------------------------------------------------------------
+
+/// Mirror demonstration plus production source pin for the
+/// duplicate-candidate dedupe in destroy_cspace pre-collection.
+#[test]
+fn arg_block_cspace_destroy_duplicate_candidate_report_pin() {
+    // Type tags for the mirror: 0 untyped, 1 endpoint,
+    // 2 notification, 3 frame, 4 non-root cnode.
+    type Cand = (u8, u64);
+    // Old Phase-3 mirror over the raw per-slot candidate list:
+    // untyped and frame counts gate on the registry extent still
+    // being present (first visit frees and clears it), endpoint,
+    // notification, and cnode counts increment per candidate.
+    // Frames are uncovered here, so frame phys is returned once.
+    let old_run = |cands: &[Cand]| -> (usize, usize, usize, usize, usize, u64) {
+        let mut ut_present: Vec<u64> = Vec::new();
+        let mut fr_present: Vec<u64> = Vec::new();
+        for &(t, id) in cands {
+            if t == 0 && !ut_present.contains(&id) {
+                ut_present.push(id);
+            }
+            if t == 3 && !fr_present.contains(&id) {
+                fr_present.push(id);
+            }
+        }
+        let (mut cnodes, mut untypeds, mut endpoints, mut notifs, mut frames, mut phys) =
+            (0usize, 0usize, 0usize, 0usize, 0usize, 0u64);
+        for &(t, id) in cands {
+            if t != 0 {
+                continue;
+            }
+            if let Some(at) = ut_present.iter().position(|&x| x == id) {
+                ut_present.remove(at);
+                untypeds += 1;
+                phys += 4096;
+            }
+        }
+        for &(t, id) in cands {
+            match t {
+                4 => cnodes += 1,
+                1 => endpoints += 1,
+                2 => notifs += 1,
+                3 => {
+                    if let Some(at) = fr_present.iter().position(|&x| x == id) {
+                        fr_present.remove(at);
+                        frames += 1;
+                        phys += 4096;
+                    }
+                }
+                _ => {}
+            }
+        }
+        (cnodes, untypeds, endpoints, notifs, frames, phys)
+    };
+    let dedupe = |cands: &[Cand]| -> Vec<Cand> {
+        let mut out: Vec<Cand> = Vec::new();
+        for &c in cands {
+            if !out.contains(&c) {
+                out.push(c);
+            }
+        }
+        out
+    };
+    let new_run = |cands: &[Cand]| old_run(&dedupe(cands));
+
+    // Grid cell: minted aliases in several slots, interleaved so
+    // first-occurrence order differs from sorted order. Endpoint 7
+    // in three slots, notification 9 in two, non-root cnode 4 in
+    // two, frame 5 in two, untyped 3 in two, endpoint 8 once.
+    let slots: Vec<Cand> = vec![
+        (2, 9),
+        (1, 7),
+        (0, 3),
+        (1, 7),
+        (3, 5),
+        (2, 9),
+        (4, 4),
+        (1, 8),
+        (0, 3),
+        (3, 5),
+        (1, 7),
+        (4, 4),
+    ];
+    let (o_cn, o_ut, o_ep, o_nt, o_fr, o_phys) = old_run(&slots);
+    assert_eq!(
+        (o_cn, o_ut, o_ep, o_nt, o_fr, o_phys),
+        (2, 1, 4, 2, 1, 8192),
+        "mirror: pre-fix report inflates endpoints, notifications, and cnodes per alias while untypeds, frames, and phys stay exact"
+    );
+    let (n_cn, n_ut, n_ep, n_nt, n_fr, n_phys) = new_run(&slots);
+    assert_eq!(
+        (n_cn, n_ut, n_ep, n_nt, n_fr, n_phys),
+        (1, 1, 2, 1, 1, 8192),
+        "mirror: post-fix report counts each distinct object once, phys unchanged"
+    );
+    assert_eq!(
+        dedupe(&slots),
+        vec![(2, 9), (1, 7), (0, 3), (3, 5), (4, 4), (1, 8)],
+        "mirror: dedupe is order-preserving, first occurrence wins"
+    );
+
+    // Grid cell: no duplicates, single-alias trees are unchanged.
+    let single: Vec<Cand> = vec![(1, 7), (2, 9), (0, 3), (3, 5)];
+    assert_eq!(
+        old_run(&single),
+        new_run(&single),
+        "mirror: distinct candidates report identically pre- and post-fix"
+    );
+    assert_eq!(
+        old_run(&[]),
+        new_run(&[]),
+        "mirror: empty candidate set reports zero both ways"
+    );
+
+    // Grid cell: the dedupe key is the (type, id) pair, so the same
+    // id under different types stays distinct and counts per type.
+    let cross: Vec<Cand> = vec![(1, 7), (2, 7), (1, 7), (3, 7)];
+    assert_eq!(
+        new_run(&cross),
+        (0, 0, 1, 1, 1, 4096),
+        "mirror: same id under different types is not collapsed"
+    );
+    assert_eq!(
+        old_run(&cross),
+        (0, 0, 2, 1, 1, 4096),
+        "mirror: pre-fix cross-type cell inflates only the duplicated endpoint"
+    );
+
+    // Grid cell: mapped-refusal verdict (any-match over candidates)
+    // is unchanged by dedupe, mapped or unmapped, duplicated or not.
+    let mapped_verdict = |cands: &[Cand]| cands.iter().any(|&(t, id)| t == 3 && id == 5);
+    let dup_mapped: Vec<Cand> = vec![(3, 5), (1, 7), (3, 5)];
+    assert!(
+        mapped_verdict(&dup_mapped) && mapped_verdict(&dedupe(&dup_mapped)),
+        "mirror: duplicated mapped frame refuses both ways"
+    );
+    let dup_clear: Vec<Cand> = vec![(3, 6), (3, 6), (1, 7)];
+    assert!(
+        !mapped_verdict(&dup_clear) && !mapped_verdict(&dedupe(&dup_clear)),
+        "mirror: duplicated unmapped frame passes both ways"
+    );
+
+    // Production binding: the dedupe guard sits in pre-collection,
+    // ahead of the mapped refusal and Phase-2 slot clearing, and
+    // the candidate overflow refusal is unchanged.
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    let destroy = window_from(&space, "pub fn destroy_cspace(", "impl CapabilitySpace {");
+    let guard = "!candidates.contains(&(cap.cap_type, cap.object_ref))";
+    assert!(
+        destroy.contains(guard),
+        "pre-collection must skip already-seen (type, id) candidates"
+    );
+    let precollect = window_from(&destroy, "let mut candidates:", "let mapped_frame =");
+    assert!(
+        precollect.contains(guard),
+        "the dedupe guard must live in pre-collection"
+    );
+    assert_eq!(
+        precollect
+            .matches(".push((cap.cap_type, cap.object_ref))")
+            .count(),
+        1,
+        "exactly one candidate push, guarded by the dedupe check"
+    );
+    let guard_at = destroy.find(guard).expect("dedupe guard must exist");
+    let refusal_at = destroy
+        .find("frame still mapped (unmap before cspace destroy)")
+        .expect("mapped refusal must exist");
+    let remove_at = destroy
+        .find(".remove(i)")
+        .expect("Phase 2 must clear slots via cnode.remove");
+    assert!(
+        guard_at < refusal_at && refusal_at < remove_at,
+        "dedupe at pre-collection precedes the mapped refusal and slot clearing"
+    );
+    assert!(
+        destroy.contains("heapless::Vec<(CapType, u64), 256>"),
+        "the candidate cap stays 256 distinct pairs"
+    );
+    assert_eq!(
+        destroy.matches("cspace object overflow").count(),
+        1,
+        "the candidate overflow refusal stays single"
+    );
+
+    // Counter census: each report counter has exactly one increment
+    // site in the object-free loops (cnodes has a second, the
+    // Phase-4 root free), and the extent-gated untyped and frame
+    // arms still copy the extent out before clearing the slot.
+    assert_eq!(
+        destroy.matches("report.untypeds += 1").count(),
+        1,
+        "one untyped counter site"
+    );
+    assert_eq!(
+        destroy.matches("report.endpoints += 1").count(),
+        1,
+        "one endpoint counter site"
+    );
+    assert_eq!(
+        destroy.matches("report.notifications += 1").count(),
+        1,
+        "one notification counter site"
+    );
+    assert_eq!(
+        destroy.matches("report.frames += 1").count(),
+        1,
+        "one frame counter site"
+    );
+    assert_eq!(
+        destroy.matches("report.cnodes += 1").count(),
+        2,
+        "cnode counter sites: non-root free plus Phase-4 root free"
+    );
+    assert!(
+        destroy.contains("space.untypeds[(obj_id - 1) as usize] = None;"),
+        "the untyped free clears its registry slot"
+    );
+    assert!(
+        destroy.contains("space.frames[(obj_id - 1) as usize] = None;"),
+        "the frame free clears its registry slot"
+    );
+
+    // Census links: aliases within one tree are reachable because
+    // copy mints a derived cap into a same-root destination slot,
+    // and mint preserves cap_type and object_ref (the IoPort and
+    // Interrupt badge-subrange case aside).
+    let copy = window_from(
+        &space,
+        "fn copy_cap_to_cnode_slot(",
+        "fn mint_cap_to_cnode_slot(",
+    );
+    assert!(
+        copy.contains(".mint(source_cap.rights")
+            && copy.contains("insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, child)"),
+        "copy inserts a minted alias naming the same object into another slot"
+    );
+    let cap_src = crate::source_pins::read_anchor("kernel/src/cap/capability.rs");
+    let mint = window_from(&cap_src, "pub fn mint(", "pub fn has_right");
+    assert!(
+        mint.contains("cap_type: self.cap_type,") && mint.contains("object_ref,"),
+        "mint preserves cap_type and object_ref for alias-forming copies"
+    );
+}
