@@ -1638,6 +1638,440 @@ mod tests {
     }
 
     #[test]
+    fn ipc_two_endpoint_reply_round_trip_preserves_badge_sender_length_and_words() {
+        // Lane 3 wave-35 (proc34): the two-endpoint reply design needs no
+        // SYS_CALL pairing. Client sends a multi-word request on the
+        // request endpoint (the 2101 pattern), server receives it with
+        // sender, badge and length intact, then plain-sends a multi-word
+        // reply on a second endpoint and the client receives that.
+        // The badge argument mirrors endpoint_cap.badge at the SYS_SEND
+        // site; the staged sender copy must carry the same badge.
+        let _serial = TEST_LOCK.lock().expect("test lock");
+        reset_threads();
+        install_thread(0);
+        install_thread(1);
+        let mut request_endpoint = IpcEndpoint::new();
+        let mut reply_endpoint = IpcEndpoint::new();
+
+        let mut request = MessageRegisters::one_word(0x2101, 0x11);
+        request.info.length = 8;
+        for index in 1..8 {
+            request.words[index] = 0x100 + index as u64;
+        }
+        assert!(matches!(
+            request_endpoint.send(0, request, 0xC11E),
+            SendResult::Blocked
+        ));
+        assert_eq!(request_endpoint.queue_lengths(), (1, 0));
+
+        match request_endpoint.receive(1) {
+            ReceiveResult::Received {
+                sender_idx,
+                sender_generation: _,
+                message,
+            } => {
+                assert_eq!(sender_idx, 0);
+                assert_eq!(message.badge, 0xC11E);
+                assert_eq!(message.info.label, 0x2101);
+                assert_eq!(message.info.length, 8);
+                assert_eq!(message.words[0], 0x11);
+                assert_eq!(message.words[7], 0x107);
+            }
+            ReceiveResult::Blocked => panic!("server should receive the queued request"),
+        }
+
+        let mut reply = MessageRegisters::one_word(0x2101, 0x22);
+        reply.info.length = 3;
+        reply.words[1] = 0x222;
+        reply.words[2] = 0x333;
+        assert!(matches!(
+            reply_endpoint.send(1, reply, 0x5E12),
+            SendResult::Blocked
+        ));
+        assert_eq!(reply_endpoint.queue_lengths(), (1, 0));
+
+        match reply_endpoint.receive(0) {
+            ReceiveResult::Received {
+                sender_idx,
+                sender_generation: _,
+                message,
+            } => {
+                assert_eq!(sender_idx, 1);
+                assert_eq!(message.badge, 0x5E12);
+                assert_eq!(message.info.label, 0x2101);
+                assert_eq!(message.info.length, 3);
+                assert_eq!(message.words[0], 0x22);
+                assert_eq!(message.words[1], 0x222);
+                assert_eq!(message.words[2], 0x333);
+            }
+            ReceiveResult::Blocked => panic!("client should receive the queued reply"),
+        }
+        assert_eq!(request_endpoint.queue_lengths(), (0, 0));
+        assert_eq!(reply_endpoint.queue_lengths(), (0, 0));
+        assert_eq!(request_endpoint.send_head(), None);
+        assert_eq!(reply_endpoint.send_head(), None);
+    }
+
+    #[test]
+    fn ipc_send_queue_blocks_fifo_when_full_of_waiting_senders() {
+        // Lane 3 wave-35 (proc34): an endpoint queue has no per-endpoint
+        // capacity constant and never drops or refuses a sender. With no
+        // receiver waiting, every sender stages its message in its own
+        // TCB and blocks on the intrusive FIFO; the only bound is the
+        // thread table itself (harness facade MAX_THREADS is 8, so seven
+        // senders plus the receiver fill it). Receives drain in send
+        // order with badge, label, length and word0 intact.
+        let _serial = TEST_LOCK.lock().expect("test lock");
+        reset_threads();
+        let max_threads = super::sched::scheduler::MAX_THREADS;
+        assert_eq!(max_threads, 8);
+        for index in 0..max_threads {
+            install_thread(index);
+        }
+        let mut endpoint = IpcEndpoint::new();
+        let sender_count = max_threads - 1;
+
+        for index in 0..sender_count {
+            let label = 0xA0 + index as u64;
+            let word0 = 0xB0 + index as u64;
+            let badge = 0xC0 + index as u64;
+            assert!(matches!(
+                endpoint.send(index, MessageRegisters::one_word(label, word0), badge),
+                SendResult::Blocked
+            ));
+            let staged = THREADS[index].lock();
+            let tcb = &staged.as_ref().expect("sender staged").tcb;
+            assert_eq!(tcb.state, ThreadState::BlockedOnSend);
+            assert_eq!(tcb.ipc_badge, badge);
+            assert_eq!(tcb.ipc_message.badge, badge);
+            assert_eq!(tcb.ipc_message.info.length, 1);
+        }
+        assert_eq!(endpoint.queue_lengths(), (sender_count, 0));
+        assert_eq!(endpoint.send_head(), Some(0));
+
+        for expected in 0..sender_count {
+            match endpoint.receive(7) {
+                ReceiveResult::Received {
+                    sender_idx,
+                    sender_generation: _,
+                    message,
+                } => {
+                    assert_eq!(sender_idx, expected);
+                    assert_eq!(message.badge, 0xC0 + expected as u64);
+                    assert_eq!(message.info.label, 0xA0 + expected as u64);
+                    assert_eq!(message.info.length, 1);
+                    assert_eq!(message.words[0], 0xB0 + expected as u64);
+                }
+                ReceiveResult::Blocked => panic!("every queued sender must be delivered"),
+            }
+        }
+        assert_eq!(endpoint.queue_lengths(), (0, 0));
+        assert_eq!(endpoint.send_head(), None);
+    }
+
+    #[test]
+    fn ipc_minted_send_only_endpoint_cap_write_leg_boundaries() {
+        // Lane 3 wave-35 (proc34): a second reply endpoint reached only
+        // through a send-only cap minted to the client. SYS_SEND and
+        // SYS_CALL demand WRITE on the endpoint cap; SYS_RECV and
+        // SYS_REPLY_RECV demand READ (source-pinned below). Mint is the
+        // mask intersection, so a WRITE-only child passes the send leg
+        // and fails the receive leg, and it can never gain rights the
+        // parent did not hold. A parent without GRANT cannot mint.
+        let parent = Capability::new(CapType::Endpoint, CapRights::ALL, 42);
+        let child = parent
+            .mint(CapRights::WRITE, 0xC11E)
+            .expect("grant-holding parent mints a send-only child");
+        assert_eq!(child.cap_type, CapType::Endpoint);
+        assert_eq!(child.badge, 0xC11E);
+        assert_eq!(child.rights.bits(), CapRights::WRITE.bits());
+        assert!(child.has_right(CapRights::WRITE));
+        assert!(!child.has_right(CapRights::READ));
+        assert!(!child.has_right(CapRights::GRANT));
+
+        let no_grant = Capability::new(CapType::Endpoint, CapRights::RW, 43);
+        assert!(no_grant.mint(CapRights::WRITE, 1).is_none());
+
+        let grant_parent = Capability::new(CapType::Endpoint, CapRights::from_bits(0b1011), 44);
+        let widened = grant_parent
+            .mint(CapRights::ALL, 9)
+            .expect("grant-holding parent mints");
+        assert_eq!(widened.rights.bits(), 0b1011);
+        assert_eq!(widened.badge, 9);
+    }
+
+    #[test]
+    fn ipc_syscall_recv_output_and_reply_limit_source_pins() {
+        // Lane 3 wave-35 (proc34): kernel-semantics pins for the
+        // two-endpoint reply design, read whole-body at the named sites.
+        // No kernel fix follows: the guest helpers in init runtime send
+        // one to eight words (word0 in a register, the rest by pointer)
+        // and read a RecvOutput buffer on receive, which is exactly the
+        // SYS_SEND and SYS_RECV contract pinned here. The SYS_CALL and
+        // SYS_REPLY_RECV pairing is the constrained path: a blocked
+        // caller is handed back word0 plus label only, so multi-word
+        // replies must ride a second endpoint with plain send and recv.
+        use super::source_pins::read_anchor;
+
+        fn seg<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
+            let at = src
+                .find(start)
+                .unwrap_or_else(|| panic!("segment start missing: {start}"));
+            let rest = &src[at..];
+            match rest[start.len()..].find(end) {
+                Some(off) => &rest[..start.len() + off],
+                None => rest,
+            }
+        }
+
+        let endpoint = read_anchor("kernel/src/ipc/endpoint.rs");
+        let send_seg = seg(
+            &endpoint,
+            "pub fn send(&mut self",
+            "pub fn receive(&mut self",
+        );
+        assert!(
+            send_seg.contains("delivered_msg.badge = badge;"),
+            "rendezvous badge stamp"
+        );
+        assert!(
+            send_seg.contains("queued.badge = badge;"),
+            "queued badge stamp"
+        );
+        assert!(
+            send_seg.contains("entry.tcb.ipc_badge = badge;"),
+            "queued ipc_badge stamp"
+        );
+        assert!(
+            send_seg.contains("self.push_send(sender_idx);"),
+            "queued sender pushed"
+        );
+        assert!(
+            send_seg.contains("SendResult::Blocked"),
+            "no-receiver send blocks"
+        );
+        let recv_seg = seg(
+            &endpoint,
+            "pub fn receive(&mut self",
+            "/// Result of a send operation.",
+        );
+        assert!(
+            recv_seg.contains("msg.badge = badge;"),
+            "received badge stamp"
+        );
+        assert!(
+            recv_seg.contains("self.push_recv(receiver_idx);"),
+            "queued receiver pushed"
+        );
+        assert!(
+            endpoint.contains("pub fn queue_lengths"),
+            "queue length diagnostic exists"
+        );
+        assert!(
+            !endpoint.contains("QUEUE_CAP"),
+            "no per-endpoint capacity constant"
+        );
+        assert!(
+            !endpoint.contains("SendResult::Full"),
+            "send never refuses as full"
+        );
+
+        let syscall = read_anchor("kernel/src/syscall/mod.rs");
+        let sys_send = seg(&syscall, "SYS_SEND => {", "SYS_RECV => {");
+        assert!(
+            sys_send.contains("lookup_typed_cptr(frame.rdi, CapType::Endpoint, CapRights::WRITE)"),
+            "SYS_SEND demands WRITE"
+        );
+        assert!(
+            sys_send.contains("extra_words must be <= 7"),
+            "SYS_SEND extra word ceiling"
+        );
+        assert!(
+            sys_send.contains("msg.info.length = 1 + extra_words;"),
+            "SYS_SEND length is 1 plus extra"
+        );
+        assert!(
+            sys_send.contains("ep.send(sender_idx, msg, endpoint_cap.badge)"),
+            "SYS_SEND stamps the sender cap badge"
+        );
+
+        let sys_recv = seg(&syscall, "SYS_RECV => {", "SYS_RETYPE => {");
+        assert!(
+            sys_recv.contains("lookup_typed_cptr(frame.rdi, CapType::Endpoint, CapRights::READ)"),
+            "SYS_RECV demands READ"
+        );
+        assert!(
+            sys_recv.contains(
+                "write_recv_output(out_ptr, sender_tid, &message, &cap_slots, cap_count)"
+            ),
+            "SYS_RECV immediate path writes RecvOutput with sender tid"
+        );
+
+        let sys_call = seg(&syscall, "SYS_CALL => {", "SYS_REPLY_RECV => {");
+        assert!(
+            sys_call.contains("msg.badge = endpoint_cap.badge;"),
+            "SYS_CALL stages caller badge"
+        );
+        assert!(
+            sys_call.contains("block_current(ThreadState::BlockedOnReceive)"),
+            "SYS_CALL caller blocks for the reply"
+        );
+
+        let sys_reply = seg(&syscall, "SYS_REPLY_RECV => {", "\n        SYS_");
+        assert!(
+            sys_reply.contains("lookup_typed_cptr(frame.rdi, CapType::Endpoint, CapRights::READ)"),
+            "SYS_REPLY_RECV demands READ"
+        );
+        let refuse_at = sys_reply
+            .find("reply extra words unsupported")
+            .expect("reply extra refusal");
+        let stage_at = sys_reply
+            .find("let mut msg = MessageRegisters::one_word(frame.rdx, frame.rsi);")
+            .expect("reply staged as one word");
+        assert!(
+            refuse_at < stage_at,
+            "extra-word reply refused before the one-word stage"
+        );
+        assert!(
+            sys_reply.contains("tx_frame.rdx = frame.rdx;"),
+            "blocked caller handed reply label"
+        );
+        assert!(
+            sys_reply.contains("tx_frame.rax = frame.rsi;"),
+            "blocked caller handed reply word0"
+        );
+        assert!(
+            sys_reply.contains("frame.rdi = endpoint_cap.badge;"),
+            "reply-recv register badge on pending paths is the receiver cap badge"
+        );
+        assert!(
+            sys_reply.contains("frame.rdi = msg.badge;"),
+            "chained reply-recv register badge is the staged sender badge"
+        );
+
+        let sys_mint = seg(&syscall, "SYS_CNODE_MINT => {", "SYS_CNODE_MOVE => {");
+        assert!(
+            sys_mint.contains("let new_rights = CapRights::from_bits(frame.r10 as u32);"),
+            "mint rights arrive as raw bits"
+        );
+
+        let helpers = read_anchor("kernel/src/syscall/helpers.rs");
+        let wro = seg(
+            &helpers,
+            "pub(crate) fn write_recv_output(",
+            "pub(crate) fn write_recv_output_to_vspace",
+        );
+        assert!(wro.contains("sender_tid,"), "RecvOutput sender tid field");
+        assert!(
+            wro.contains("label: message.info.label,"),
+            "RecvOutput label field"
+        );
+        assert!(
+            wro.contains("length: message.info.length as u64,"),
+            "RecvOutput length field"
+        );
+        assert!(
+            wro.contains("badge: message.badge,"),
+            "RecvOutput badge field"
+        );
+        assert!(
+            wro.contains("words: message.words,"),
+            "RecvOutput words field"
+        );
+
+        let capability = read_anchor("kernel/src/cap/capability.rs");
+        let mint_seg = seg(
+            &capability,
+            "pub fn mint(&self, new_rights: CapRights, badge: u64)",
+            "pub fn has_right",
+        );
+        assert!(
+            mint_seg.contains("if !self.rights.contains(CapRights::GRANT) {"),
+            "mint requires GRANT on the parent"
+        );
+        assert!(
+            mint_seg.contains("rights: self.rights.mask(new_rights),"),
+            "mint rights are the parent intersection"
+        );
+        let space = read_anchor("kernel/src/cap/space.rs");
+        assert!(
+            space.contains("source capability missing GRANT right"),
+            "space-layer grant leg"
+        );
+
+        let runtime = read_anchor("init/src/runtime.rs");
+        let send_words = seg(
+            &runtime,
+            "pub(crate) fn send_words(",
+            "pub(crate) fn send_words_with_caps",
+        );
+        assert!(
+            send_words.contains("if words.is_empty() || words.len() > 8 {"),
+            "guest helper sends one to eight words"
+        );
+        assert!(
+            send_words.contains("let extra = words.len() - 1;"),
+            "guest helper extra count"
+        );
+        assert!(
+            runtime.contains("pub(crate) fn recv_word"),
+            "guest recv_word helper exists"
+        );
+        assert!(
+            runtime.contains("libveridian::syscalls::ipc_receive(endpoint_cptr, out)"),
+            "guest recv goes through ipc_receive"
+        );
+
+        let vfs_boot = read_anchor("init/src/vfs_boot.rs");
+        assert!(
+            vfs_boot.contains("pub const CPTR_VFS_ENDPOINT: u64 = 2101;"),
+            "2101 request endpoint slot"
+        );
+        assert!(
+            vfs_boot.contains("pub const VFS_SHELL_GRANT_RIGHTS: u32 = 1 << 1;"),
+            "2101 shell grant is send-only WRITE"
+        );
+
+        let lib_syscalls = read_anchor("libveridian/src/syscalls.rs");
+        let ipc_receive = seg(
+            &lib_syscalls,
+            "pub fn ipc_receive(endpoint: u64",
+            "pub fn ipc_call(",
+        );
+        assert!(
+            ipc_receive.contains("out.words[0] = word0;"),
+            "ipc_receive word0 return mirrors buffer"
+        );
+        let ipc_reply_recv = seg(
+            &lib_syscalls,
+            "pub fn ipc_reply_recv(",
+            "pub fn thread_id()",
+        );
+        assert!(
+            ipc_reply_recv.contains("if msg.info.length > 1 {"),
+            "libveridian reply refuses multi-word replies"
+        );
+
+        let types = read_anchor("libveridian/src/types.rs");
+        assert!(
+            types.contains("pub sender_tid: u64,"),
+            "RecvOutput sender_tid field exists"
+        );
+        assert!(
+            types.contains("pub label: u64,"),
+            "RecvOutput label field exists"
+        );
+        assert!(
+            types.contains("pub length: u64,"),
+            "RecvOutput length field exists"
+        );
+        assert!(
+            types.contains("pub badge: u64,"),
+            "RecvOutput badge field exists"
+        );
+    }
+
+    #[test]
     fn scheduler_placement_rejects_duplicate_or_invalid_cpu_locations() {
         assert!(placement::placement_is_valid(None, None));
         assert!(placement::placement_is_valid(Some(0), None));
