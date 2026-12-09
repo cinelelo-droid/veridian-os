@@ -493,6 +493,9 @@ pub mod placement;
 #[path = "../../../src/sched/spawn.rs"]
 pub mod spawn;
 
+#[path = "../../../src/sched/remote_disarm.rs"]
+pub mod remote_disarm;
+
 #[path = "../../../src/mm/tlb_targets.rs"]
 pub mod tlb_targets;
 
@@ -504,6 +507,11 @@ pub mod user_range;
 
 #[path = "../../../src/mm/address.rs"]
 pub mod address;
+
+// Lane 7 Wave-8: syscall argument-validation matrix (production code,
+// mounted by path like the other host-tested kernel modules).
+#[path = "../../../src/syscall/sysarg.rs"]
+pub mod sysarg;
 
 #[cfg(test)]
 mod tests {
@@ -5649,6 +5657,17 @@ mod sec01_ioport_local;
 
 #[cfg(test)]
 mod sec01_irq_lifecycle_local;
+
+// Lane 7 Wave-8: syscall argument-validation matrix (fail-closed pins).
+#[cfg(test)]
+mod sysarg_matrix_tests;
+
+#[cfg(test)]
+mod sec01_ioport_remote;
+
+// Lane 7 Wave-9: IRQ-vs-thread spinlock discipline for BOUND_INTERRUPTS.
+#[cfg(test)]
+mod sec01_irq_lock;
 
 // Lane 1 (shell): init Phase 6 shell-output matcher, shared by path so the
 // guest gate and the host regression test exercise the same function.

@@ -11,6 +11,7 @@
 
 pub mod lifetime;
 pub mod placement;
+pub mod remote_disarm;
 pub mod sc;
 pub mod scheduler;
 pub mod spawn;

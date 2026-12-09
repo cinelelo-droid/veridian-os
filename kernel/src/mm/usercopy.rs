@@ -15,6 +15,9 @@ pub enum UserCopyError {
     NotUserRange,
     /// One or more pages in the range are not mapped in the active user VSpace.
     Unmapped,
+    /// Lane 7 Wave-8 (additive): the head of the range is mapped but the
+    /// tail extends past the mapped window (length overflows the mapping).
+    BufferOverrun,
     /// Physical address plus `DIRECT_MAP_OFFSET` overflows the canonical range.
     DirectMapOverflow,
 }
@@ -25,6 +28,10 @@ impl core::fmt::Display for UserCopyError {
             Self::RangeOverflow => write!(f, "user pointer range overflow"),
             Self::NotUserRange => write!(f, "pointer is outside canonical user range"),
             Self::Unmapped => write!(f, "user pointer range is not fully mapped"),
+            Self::BufferOverrun => write!(
+                f,
+                "user pointer range extends past the mapped window"
+            ),
             Self::DirectMapOverflow => write!(f, "physical address outside direct map"),
         }
     }
@@ -177,9 +184,11 @@ pub fn copy_to_user_in_vspace(
         let vaddr = user_ptr
             .checked_add(copied as u64)
             .ok_or(UserCopyError::RangeOverflow)?;
-        let phys = vmm
-            .translate(VirtAddr::new(vaddr))
-            .ok_or(UserCopyError::Unmapped)?;
+        let phys = vmm.translate(VirtAddr::new(vaddr)).ok_or(if copied == 0 {
+            UserCopyError::Unmapped
+        } else {
+            UserCopyError::BufferOverrun
+        })?;
         let page_remaining = PAGE_SIZE as usize - (vaddr as usize & (PAGE_SIZE as usize - 1));
         let chunk_len = core::cmp::min(page_remaining, src.len() - copied);
         let dst = phys
@@ -210,7 +219,8 @@ pub fn validate_user_window(user_ptr: u64, len: usize) -> Result<(), UserCopyErr
     let end = user_ptr
         .checked_add((len - 1) as u64)
         .ok_or(UserCopyError::RangeOverflow)?;
-    let mut page = VirtAddr::new(user_ptr).align_down().as_u64();
+    let first_page = VirtAddr::new(user_ptr).align_down().as_u64();
+    let mut page = first_page;
     let last_page = VirtAddr::new(end).align_down().as_u64();
 
     loop {
@@ -220,7 +230,13 @@ pub fn validate_user_window(user_ptr: u64, len: usize) -> Result<(), UserCopyErr
                 page,
                 active_pml4()
             );
-            return Err(UserCopyError::Unmapped);
+            // Lane 7 Wave-8: an unmapped head is an unmapped buffer; a
+            // mapped head with an unmapped tail is a length overrun.
+            return Err(if page == first_page {
+                UserCopyError::Unmapped
+            } else {
+                UserCopyError::BufferOverrun
+            });
         }
         if page == last_page {
             break;
