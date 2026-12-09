@@ -6001,3 +6001,10 @@ mod lane8_wave28_pins;
 // dispatch FuncReq state-first recount (see header).
 #[cfg(test)]
 mod lane8_wave29_pins;
+
+// Lane 8 Wave-30 (fresh verification of 912014c44): OFT
+// check_admission versus allocate mirror, shown-token versus
+// split_args mirror, range-cap preflight versus Phase-3 mirror,
+// boot-params offset recount, detach clear census (see header).
+#[cfg(test)]
+mod lane8_wave30_pins;
