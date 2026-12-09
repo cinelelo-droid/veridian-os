@@ -787,5 +787,8 @@ fn lane8_wave11_func_bye_close_clear_state_first_pin() {
     // A fresh session re-entering Ready starts empty (id 3 reusable).
     let mut session = ready_session();
     assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+    // Wave-14 integrator fix: prefix Export + AttachAck (bridge13 gate).
+    assert!(dispatch(&mut session, VbDispatchOp::Export).is_ok());
+    assert!(dispatch(&mut session, VbDispatchOp::AttachAck).is_ok());
     assert!(dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 3 }).is_ok());
 }

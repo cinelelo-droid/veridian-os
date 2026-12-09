@@ -891,7 +891,7 @@ fn lane8_wave13_bridge_attach_ordering_detach_matrix_pin() {
             VbReadySubState {
                 attached: false,
                 exported: false,
-                tagged: true,
+                tagged: false,
                 attach_acknowledged: false,
             }
         );
@@ -1044,8 +1044,10 @@ fn lane8_wave13_bridge_gate_source_shape_pin() {
     let vb = source_pins::read_anchor("shared/src/vb_decide.rs");
     let dispatch_at = vb.find("pub const fn dispatch(").expect("dispatch fn");
     let body = &vb[dispatch_at..];
+    // Wave-14 integrator update: bridge13 split the attach pair
+    // into separate arms (AttachAck additionally sets the ack flag).
     let attach_arm = body
-        .find("VbDispatchOp::Attach | VbDispatchOp::AttachAck => {")
+        .find("VbDispatchOp::Attach => {")
         .expect("attach arm in dispatch");
     let gate = find_after(body, attach_arm, "if session.sub_state.exported {");
     let set = find_after(body, gate, "session.sub_state.attached = true;");
@@ -1054,11 +1056,19 @@ fn lane8_wave13_bridge_gate_source_shape_pin() {
         attach_arm < gate && gate < set && set < refuse,
         "gate reads exported before setting attached; refusal is the else cell"
     );
-    let detach_arm = find_after(body, refuse, "VbDispatchOp::Detach | VbDispatchOp::DetachAck => {");
+    let ack_arm = find_after(body, refuse, "VbDispatchOp::AttachAck => {");
+    let ack_set = find_after(
+        body,
+        ack_arm,
+        "session.sub_state.attach_acknowledged = true;",
+    );
+    assert!(ack_arm < ack_set, "AttachAck arm sets the ack flag (bridge13)");
+    let detach_arm = find_after(body, ack_set, "VbDispatchOp::Detach | VbDispatchOp::DetachAck => {");
     let clear = find_after(body, detach_arm, "session.sub_state.attached = false;");
-    let arm_slice = &body[detach_arm..clear];
+    let ack_clear = find_after(body, clear, "session.sub_state.attach_acknowledged = false;");
+    let arm_slice = &body[detach_arm..ack_clear];
     assert!(
         !arm_slice.contains("exported = false") && !arm_slice.contains("tagged = false"),
-        "detach arm clears attached only"
+        "detach arm clears attached + ack only"
     );
 }
