@@ -7508,7 +7508,7 @@ fn arg_block_cspace_destroy_untyped_overlap_hardening_pin() {
         "fn frame_has_live_mappings(&self, frame_id: u64) -> bool",
     );
     assert!(
-        helper.contains("phys < base + len") && helper.contains("base < phys + flen"),
+        helper.contains("phys < base.saturating_add(len)") && helper.contains("base < phys.saturating_add(flen)"),
         "production predicate must use overlap form"
     );
     assert!(
@@ -7677,8 +7677,8 @@ fn arg_block_cspace_destroy_covered_overlap_hardening_pin() {
         "Phase 4: free the root CNode",
     );
     assert!(
-        covered_window.contains("phys.as_u64() < base + ulen")
-            && covered_window.contains("base < phys.as_u64() + len"),
+        covered_window.contains("phys.as_u64() < base.saturating_add(ulen)")
+            && covered_window.contains("base < phys.as_u64().saturating_add(len)"),
         "covered-check must use overlap form"
     );
     assert!(
@@ -7708,5 +7708,163 @@ fn arg_block_cspace_destroy_covered_overlap_hardening_pin() {
         space.contains("create_minimal_root_cspace()")
             && space.contains("RootCspaceProfile::Minimal"),
         "each minimal root mints its own framebuffer untyped"
+    );
+}
+
+// ---------------------------------------------------------------------
+// Wave-29 Lane 3 (proc28): overflow-safe overlap arithmetic at
+// both destroy predicates (wave-28 Lane 8 graded latent LOW,
+// unreachable: plain end adds wrap near u64::MAX and invert the
+// overlap verdict). untyped_has_mapped_frame compared phys
+// against a plain base-end sum and base against a plain phys-end
+// sum; the Phase-3 covered-check did the same with ulen. Near
+// MAX a wrapped end is a small number, so a contained or
+// straddling frame reads as disjoint: the preflight misses a
+// mapped frame (its phys returns under a live PTE) and the
+// covered-check frees covered pages a second time. Both sites
+// now saturate the end at MAX. Why saturation preserves every
+// reachable verdict: reachable bases are PMM, boot-region or
+// framebuffer extents and lens are small powers of two, so no
+// reachable end exceeds MAX; saturating_add agrees with plain
+// addition whenever plain addition does not overflow; and the
+// preservation grid below proves saturating, plain-wrap and
+// exact math agree on every reachable shape, zero lens
+// included. Why it fixes the near-MAX inversion for any start
+// below MAX: a wrapped end collapses below the other start and
+// flips its conjunct false, while the saturated end stays at
+// MAX, above every start below MAX, so each conjunct keeps its
+// exact-math sign (near-MAX grid below against u128 math, both
+// starts below MAX). The sole divergence from exact math is a
+// start exactly at MAX against an end past MAX, where
+// saturation reads the range as empty at the top byte; no
+// reachable phys or base sits at MAX (not a page base, no
+// allocation there), and the scope here is any start below
+// MAX. Debug builds gain too: plain overflow panics there,
+// saturation does not. Plain mirror uses wrapping_add because
+// host debug plain addition would panic instead of wrapping.
+// ---------------------------------------------------------------------
+
+/// Mirror demonstration plus production source pin for saturating
+/// overlap ends at both destroy sites. Both sites share the one
+/// predicate shape (a start against the other end); the helper
+/// names it phys/flen/base/len and the covered-check
+/// phys/len/base/ulen.
+#[test]
+fn arg_block_cspace_destroy_overlap_saturating_hardening_pin() {
+    let plain_hit = |phys: u64, flen: u64, base: u64, len: u64| {
+        phys < base.wrapping_add(len) && base < phys.wrapping_add(flen)
+    };
+    let sat_hit = |phys: u64, flen: u64, base: u64, len: u64| {
+        phys < base.saturating_add(len) && base < phys.saturating_add(flen)
+    };
+    let math_hit = |phys: u64, flen: u64, base: u64, len: u64| {
+        (phys as u128) < (base as u128) + (len as u128)
+            && (base as u128) < (phys as u128) + (flen as u128)
+    };
+    let max = u64::MAX;
+    // Named near-MAX rows: a base-end crossing with the frame at
+    // the base, a phys-end crossing (4 KiB frame at MAX-0x800)
+    // against a range ending exactly at MAX, and a row where
+    // both ends cross.
+    let rows: [(u64, u64, u64, u64); 3] = [
+        (max - 0xF_FFFF, 0x1000, max - 0xF_FFFF, 0x20_0000),
+        (max - 0x800, 0x1000, max - 0x10_0000, 0x10_0000),
+        (max - 0x800, 0x10_0000, max - 0x20_0000, 0x40_0000),
+    ];
+    for (phys, flen, base, len) in rows {
+        assert!(math_hit(phys, flen, base, len), "near-MAX row must overlap in exact math");
+        assert!(!plain_hit(phys, flen, base, len), "plain wrapping end must invert the near-MAX row");
+        assert!(sat_hit(phys, flen, base, len), "saturating end must keep the near-MAX hit");
+    }
+    // Near-MAX grid: saturating equals exact math whenever both
+    // starts sit below MAX, and plain wrapping disagrees at
+    // least once (the inversion this hardening removes).
+    let mut plain_misses = 0u32;
+    for &base in &[max - 0x20_0000, max - 0x10_0000, max - 0x1_0000, max - 0x1000] {
+        for &len in &[0u64, 0x1000, 0x1_0000, 0x10_0000, 0x20_0000, 0x40_0000] {
+            for &phys in &[max - 0x20_0000, max - 0x10_0000, max - 0x8000, max - 0x1000, max - 0x800] {
+                for &flen in &[0u64, 0x1000, 0x8000, 0x20_0000] {
+                    let math = math_hit(phys, flen, base, len);
+                    assert_eq!(
+                        sat_hit(phys, flen, base, len),
+                        math,
+                        "saturating must equal exact math below MAX (phys {phys:#x} flen {flen:#x} base {base:#x} len {len:#x})"
+                    );
+                    if plain_hit(phys, flen, base, len) != math {
+                        plain_misses += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(plain_misses > 0, "near-MAX grid must contain a plain-wrap inversion");
+
+    // Preservation on reachable ranges: contained, disjoint,
+    // adjacent and zero-len verdicts match the pre-fix plain
+    // mirror exactly (saturating, plain and math all agree).
+    let (base, len) = (0x10_0000u64, 0x10_0000u64);
+    assert!(sat_hit(0x18_0000, 0x1000, base, len), "contained frame still hits");
+    assert!(sat_hit(base, len, base, len), "exact-fit frame still hits");
+    assert!(!sat_hit(0x20_0000, 0x1000, base, len), "adjacent-after frame still clears");
+    assert!(!sat_hit(0x0F_F000, 0x1000, base, len), "adjacent-before frame still clears");
+    assert!(!sat_hit(0x30_0000, 0x1000, base, len), "far disjoint frame still clears");
+    assert!(!sat_hit(base, 0x1000, base, 0), "zero-len range clears a frame at base");
+    assert!(!sat_hit(base, 0, base, 0), "zero-len range and frame clear");
+    assert!(sat_hit(base - 0x800, 0x1000, base, 0), "zero-len straddler keeps its pre-fix verdict");
+    for &glen in &[0u64, 0x1000, 0x1_0000, 0x10_0000] {
+        for &gflen in &[0u64, 0x1000, 0x8000, 0x20_0000] {
+            let mut off: i128 = -(0x20_0000) - 0x1000;
+            while off <= 0x20_0000 + 0x1000 {
+                let phys128 = base as i128 + off;
+                off += 0x800;
+                if phys128 < 0 {
+                    continue;
+                }
+                let phys = phys128 as u64;
+                assert_eq!(
+                    sat_hit(phys, gflen, base, glen),
+                    plain_hit(phys, gflen, base, glen),
+                    "reachable verdict must match pre-fix plain (phys {phys:#x} flen {gflen:#x} len {glen:#x})"
+                );
+                assert_eq!(
+                    sat_hit(phys, gflen, base, glen),
+                    math_hit(phys, gflen, base, glen),
+                    "reachable verdict must match exact math (phys {phys:#x} flen {gflen:#x} len {glen:#x})"
+                );
+            }
+        }
+    }
+
+    // Production binding: both sites saturate both ends, and
+    // neither site still carries a plain-add overlap end.
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    let helper = window_from(
+        &space,
+        "fn untyped_has_mapped_frame(&self, untyped_id: u64) -> bool",
+        "fn frame_has_live_mappings(&self, frame_id: u64) -> bool",
+    );
+    assert!(
+        helper.contains("phys < base.saturating_add(len)")
+            && helper.contains("base < phys.saturating_add(flen)"),
+        "helper must saturate both overlap ends"
+    );
+    assert!(
+        !helper.contains("phys < base + len") && !helper.contains("base < phys + flen"),
+        "helper must carry no plain-add overlap end"
+    );
+    let covered = window_from(
+        &space,
+        "let covered = untyped_ranges",
+        "Phase 4: free the root CNode",
+    );
+    assert!(
+        covered.contains("phys.as_u64() < base.saturating_add(ulen)")
+            && covered.contains("base < phys.as_u64().saturating_add(len)"),
+        "covered-check must saturate both overlap ends"
+    );
+    assert!(
+        !covered.contains("phys.as_u64() < base + ulen")
+            && !covered.contains("base < phys.as_u64() + len"),
+        "covered-check must carry no plain-add overlap end"
     );
 }
