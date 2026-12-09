@@ -16,7 +16,14 @@ extern crate alloc;
 use alloc::{string::String, vec::Vec};
 
 #[unsafe(no_mangle)]
-pub extern "C" fn _start() -> ! {
+pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
+    // Consume the START argv pair delivered by `spawn_agent`
+    // (`b"agent\0"`) via the shared helper, under this agent's
+    // `[vision_agent]` print tag (see `print` prefixes below);
+    // the legacy zero pair returns untouched. Mirrors registry
+    // placement: before heap setup and any IPC/main loop.
+    libveridian::syscalls::log_delivered_argv("[vision_agent]", arg_ptr, arg_len);
+
     print("[vision_agent] Booting...\n");
 
     // ADR-0005: the loader pre-provisions this heap (zeroed, RW) from the

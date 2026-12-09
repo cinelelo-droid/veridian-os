@@ -3724,10 +3724,11 @@ fn arg_block_delivery_layout_oracle_grid() {
 // The virtio-blk driver delegates through a tag-binding wrapper
 // (byte-identical output); the registry `_start` is the second
 // consumer, logging the `b"agent\0"` block `spawn_agent` delivers.
-// llm_agent / vision_agent stay no-arg this wave (named scope).
+// Wave-18 (shell16): llm_agent / vision_agent become the third
+// and fourth consumers, each under its own existing print tag.
 // Host execution of the guests is structurally blocked, so
 // consumption is pinned at source level; build gates are the
-// libveridian / registry / driver cargo checks.
+// libveridian / registry / driver / agent cargo checks.
 // ---------------------------------------------------------------------
 
 /// Helper-shape pin: the shared helper exists in
@@ -3834,22 +3835,66 @@ fn virtio_blk_driver_delegates_shared_argv_helper_pin() {
     );
 }
 
-/// Named unchanged scope pin: llm_agent and vision_agent stay
-/// no-arg this wave — `spawn_agent` still delivers `b"agent\0"`
-/// to them, but only the registry consumes it for now.
+/// Consumers pin (wave-18 flip of the wave-17 stays-no-arg pin):
+/// llm_agent and vision_agent now name the delivered pair and
+/// consume it via the shared helper under their own existing
+/// print tags (`[llm_agent]` / `[vision_agent]`, the prefixes
+/// every `print` in each `_start` already used), placed before
+/// the first IPC call/receive of the main flow — mirroring the
+/// registry placement before its initial receive. The driver
+/// and registry delegations must still hold.
 #[test]
-fn llm_vision_starts_stay_no_arg_pin() {
-    for path in ["llm_agent/src/main.rs", "vision_agent/src/main.rs"] {
+fn llm_vision_starts_consume_delivered_argv_pin() {
+    for (path, tag) in [
+        ("llm_agent/src/main.rs", "[llm_agent]"),
+        ("vision_agent/src/main.rs", "[vision_agent]"),
+    ] {
         let src = crate::source_pins::read_anchor(path);
         assert!(
-            src.contains("pub extern \"C\" fn _start() -> ! {"),
-            "{path} _start must stay no-arg this wave"
+            src.contains("pub extern \"C\" fn _start(arg_ptr: u64, arg_len: u64) -> ! {"),
+            "{path} _start must name the delivered RDI/RSI pair"
         );
         assert!(
-            !src.contains("log_delivered_argv"),
-            "{path} must not consume the pair this wave"
+            !src.contains("pub extern \"C\" fn _start() -> ! {"),
+            "{path} _start must no longer ignore the delivered pair"
+        );
+        let call_at = src
+            .find(&format!(
+                "libveridian::syscalls::log_delivered_argv(\"{tag}\", arg_ptr, arg_len);"
+            ))
+            .expect("agent must consume the pair via the shared helper under its print tag");
+        let start_at = src
+            .find("pub extern \"C\" fn _start(arg_ptr: u64, arg_len: u64) -> ! {")
+            .expect("agent _start with the delivered pair must exist");
+        assert!(
+            call_at > start_at,
+            "{path} argv consumption must be inside _start"
+        );
+        let after_start = &src[start_at..];
+        let first_ipc_at = ["ipc_receive(", "ipc_call("]
+            .iter()
+            .filter_map(|needle| after_start.find(needle))
+            .min()
+            .expect("agent main flow must keep an IPC call/receive");
+        assert!(
+            call_at - start_at < first_ipc_at,
+            "{path} argv consumption must precede the first IPC call/receive"
+        );
+        assert!(
+            !src.contains("const MAX_ARG_BLOCK"),
+            "{path} must use the libveridian bound, not a local mirror"
         );
     }
+    let reg = crate::source_pins::read_anchor("registry/src/main.rs");
+    assert!(
+        reg.contains("log_delivered_argv(\"[registry]\", arg_ptr, arg_len);"),
+        "registry must still delegate to the shared helper"
+    );
+    let drv = crate::source_pins::read_anchor("crates/virtio-blk-driver/src/main.rs");
+    assert!(
+        drv.contains("libveridian::syscalls::log_delivered_argv(\"[virtio-blk]\", arg_ptr, arg_len);"),
+        "driver must still delegate to the shared helper"
+    );
 }
 
 // ---------------------------------------------------------------------

@@ -60,7 +60,14 @@ static JOB_AVX_COUNT: AtomicUsize = AtomicUsize::new(0);
 static JOB_DONE_BITS: AtomicU64 = AtomicU64::new(0);
 
 #[unsafe(no_mangle)]
-pub extern "C" fn _start() -> ! {
+pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
+    // Consume the START argv pair delivered by `spawn_agent`
+    // (`b"agent\0"`) via the shared helper, under this agent's
+    // `[llm_agent]` print tag (see `print` prefixes below); the
+    // legacy zero pair returns untouched. Mirrors registry
+    // placement: before heap setup and any IPC/main loop.
+    libveridian::syscalls::log_delivered_argv("[llm_agent]", arg_ptr, arg_len);
+
     print("[llm_agent] Booting...\n");
 
     // ADR-0005: the loader pre-provisions this heap (zeroed, RW) from the
