@@ -755,6 +755,57 @@ fresh `e4af856c...5f4a` 8388608 B; ESP --check-pin MATCH
 (15677440 B). TESTED only — still nothing BOOTED (QEMU
 absent). Disk 9.1G free (89%).
 
+## Wave 22 (base 320fff5a0, integrated tip cb23df1b1)
+
+All 9 lanes reviewed APPROVE (Lane 6 zero-edit audit APPROVED
+with no commit; Lane 8 REQUEST-CHANGES narrow on a pre-existing
+fastpath callee, deferred to owning-lane fix in wave 23), merged
+low-to-high risk. Lane 1 `orch2/lane1-shell20` ESP reproducibility
+doc refreshed to the current pin (canonical main-checkout path,
+path-binding caveat preserved). Lane 2 `orch2/lane2-vfs20`
+remaining name-copy min-site audit: demonstrated silent
+truncation via public `get_node_mut` corruption fixed — oversized
+stored `name_len` now refuses typed `InvalidInput` and the dirent
+copy is exact; create-data copy exact after the FileTooLarge
+guard; test-only min helpers in wire_transport slice exact.
+Lane 3 `orch2/lane3-proc21` TCB arg-block lifecycle source pins
+(store pair exactly once in Ok arm, frame seed before clear,
+Inactive guards precede copy, zero-len no-op). Lane 4
+`orch2/lane4-linuxboot21` guest cmdline carriage audit: printed
++86 bytes are the hypervisor fallback `LINUX_CMDLINE` (payload
+accessor returns None for repo and mock; wave-13 STOP reconciled),
+plus a validation-consistency fix — vmx validator now refuses
+interior NUL typed, matching `linux_guest_cmdline`. Lane 5
+`orch2/lane5-bridge21` func-correlation lifecycle pins (slot
+reuse, stale-resp unknown codes, full-table single-slot frees,
+ping independence). Lane 6 `orch2/lane6-boot21` zero-edit audit:
+all current markers cites exact at base; historical pin cites
+kept per wave-21 precedent. Lane 7 `orch2/lane7-sec20` peer-site
+restructure feasibility STOP (no site meets the hoist bar;
+census stays 5 accessor + 4 guard) plus the `copy_to_user` doc
+fix to EDIT-holds-or-bails. Lane 8 `orch2/lane8-verify21`
+adversarial verify of wave 21: items 1b/1c/1d, ESP, fs_mock and
+layout PASS; item 1a REQUEST-CHANGES — `ep.push_recv` on the
+SYS_CALL begin-switch Err arm takes blocking THREADS locks
+while EDIT+receiver are held (latent self-deadlock shape,
+practically unreachable; no live cycle shown). Lane 9
+`orch2/lane9-ci20` clean first-attempt matrix on base.
+Integrator pin fixes: layout cite 1716->1721 (+5 vmx cmdline
+validator lines; markers cite + wave20/wave21 pins), fs_mock
+exact-copy recounts (wave13 mock-cap, wave20 flush, wave21
+recount), usercopy holds-or-bails doc pins (wave13 sec11
+renamed, wave14).
+
+Architect gates on integrated tip (independent): r01a-host
+1857 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1367 passed; shared vb_decide 78 passed;
+abi-freeze/slots/inv-sym PASS; kernel build exit 0 (ELF
+12439968 B); init LINK exit 0 (ELF 336120 B, sha256 9a7c1334...
+byte-identical); lane6 fixtures 16 + 42 + 33 PASS; D1 pin
+fresh `e4af856c...5f4a` 8388608 B (tools/build-image.sh rc0);
+ESP --check-pin MATCH (15677440 B). TESTED only — still nothing
+BOOTED (QEMU absent). Disk 9.0G free (89%).
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
