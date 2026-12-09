@@ -5815,3 +5815,9 @@ mod lane8_wave3_pins;
 // (-48) exhaustiveness pins (see the module header).
 #[cfg(test)]
 mod lane8_wave4_pins;
+
+// Lane 8 Wave-5 (fresh verification of 9ee3371b7): VFS boot seam safety,
+// SYS_TCB_CREATE cap-only admission, and usercopy two-pass caller-lock
+// pins (see the module header).
+#[cfg(test)]
+mod lane8_wave5_pins;
