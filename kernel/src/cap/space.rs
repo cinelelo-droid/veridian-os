@@ -1553,9 +1553,45 @@ pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'stati
         }
     }
 
-    // Phase 2: revoke CDT nodes + clear slots + collect object candidates.
-    // (type, object_ref) pairs; the root cnode itself is freed last.
+    // Pre-collect object candidates read-only, then refuse a mapped
+    // candidate BEFORE any slot is cleared (wave-26 proc25): a refused
+    // destroy leaves every slot intact, so the caller can unmap the
+    // frames and retry. Clearing first (the previous order) destroyed
+    // the caps needed to unmap, and a retry then found an empty
+    // candidate set, passed vacuously, and leaked every object while
+    // the reaper freed leaf phys under any still-live peer mapping.
+    // A mapped Frame's phys must never return to the PMM while a PTE
+    // still names it (arg-block delivery copies through live PTEs).
+    // Covers directly-owned Frame candidates and frames inside
+    // candidate untyped ranges (freed wholesale below).
     let mut candidates: heapless::Vec<(CapType, u64), 256> = heapless::Vec::new();
+    for &id in tree.iter() {
+        let Some(cnode) = space.cnode(id) else { continue };
+        let slots = cnode.num_slots();
+        for i in 0..slots {
+            if let Some(cap) = cnode.get(i) {
+                if cap.object_ref != 0 {
+                    candidates
+                        .push((cap.cap_type, cap.object_ref))
+                        .map_err(|_| "cspace object overflow")?;
+                }
+            }
+        }
+    }
+    let mapped_frame =
+        candidates
+            .iter()
+            .any(|(cap_type, obj_id)| match cap_type {
+                CapType::Frame => space.frame_has_live_mappings(*obj_id),
+                CapType::Untyped => space.untyped_has_mapped_frame(*obj_id),
+                _ => false,
+            });
+    if mapped_frame {
+        return Err("frame still mapped (unmap before cspace destroy)");
+    }
+
+    // Phase 2: revoke CDT nodes + clear slots (candidates pre-collected
+    // above; the root cnode itself is freed last).
     {
         let mut cdt = CDT.lock();
         for &id in tree.iter() {
@@ -1565,11 +1601,6 @@ pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'stati
                 if let Some(cap) = cnode.remove(i) {
                     if cap.cdt_node != CDT_NODE_NONE {
                         cdt.revoke(cap.cdt_node);
-                    }
-                    if cap.object_ref != 0 {
-                        candidates
-                            .push((cap.cap_type, cap.object_ref))
-                            .map_err(|_| "cspace object overflow")?;
                     }
                 }
             }
@@ -1586,23 +1617,6 @@ pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'stati
         .any(|(cap_type, _)| *cap_type == CapType::Tcb)
     {
         return Err("cspace still owns a TCB object (A3 ordering)");
-    }
-
-    // A mapped Frame's phys must never return to the PMM while a PTE
-    // still names it (arg-block delivery copies through live PTEs):
-    // refuse before any free, mirroring the TCB preflight above.
-    // Covers directly-owned Frame candidates and frames inside
-    // candidate untyped ranges (freed wholesale below).
-    let mapped_frame =
-        candidates
-            .iter()
-            .any(|(cap_type, obj_id)| match cap_type {
-                CapType::Frame => space.frame_has_live_mappings(*obj_id),
-                CapType::Untyped => space.untyped_has_mapped_frame(*obj_id),
-                _ => false,
-            });
-    if mapped_frame {
-        return Err("frame still mapped (unmap before cspace destroy)");
     }
 
     let mut report = DestroyCspaceReport {
