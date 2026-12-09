@@ -2660,3 +2660,86 @@ fn sec25_set_affinity_setter_state_recheck_pin() {
         "state/active recheck precedes both writes: refusal leaves assignment unchanged (sec25)"
     );
 }
+
+/// sec26 (Lane 7 wave-28): set_affinity missing-TCB at the
+/// setter, the sec25 residual. set_affinity_identity
+/// snapshots the entry under the TCB lock, drops it, and the
+/// current-CPU-invalid non-Ready setter re-locked the slot
+/// with if-let-Some: a thread deleted between snapshot and
+/// setter (or a forged absent entry) found no entry, wrote
+/// nothing, and fell through to Ok(()) -- success without
+/// effect, surfaced by SYS_SET_AFFINITY as return 0. The
+/// Ready migration branch already refuses a missing entry
+/// at its identity recheck (ok_or thread not found), and the
+/// generation/dying rechecks refuse with stale thread
+/// identity. The fix makes a missing entry at either direct
+/// setter (non-Ready migration setter and the
+/// current-CPU-valid mask setter) return Err stale thread
+/// identity before any write, leaving mask and assignment
+/// untouched (nothing to touch). No caller depends on
+/// Ok-on-missing: the only caller, SYS_SET_AFFINITY, maps Err
+/// to u64::MAX for retry with a fresh snapshot. Failing-pin-
+/// first: pre-fix the setter windows carry if-let-Some
+/// fallthroughs and no let-else missing refusal. Textual pin
+/// only: no boot claim.
+#[test]
+fn sec26_set_affinity_missing_tcb_setter_pin() {
+    let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let at = sched.find("pub fn set_affinity_identity(").expect("affinity fn");
+    let rest = &sched[at..];
+    let stop = rest.find("pub fn migrate_thread_core(").expect("affinity end");
+    let affinity = &rest[..stop];
+
+    // Ready contrast anchor: the migration identity recheck
+    // already refuses a missing entry instead of falling
+    // through.
+    assert!(
+        affinity.contains("thread.as_ref().ok_or(\"thread not found\")?"),
+        "Ready branch refuses a missing entry at its recheck (sec26)"
+    );
+
+    // Non-Ready setter window: last THREADS lock before the
+    // assignment write, through the mask write.
+    let setter_at = affinity
+        .find("entry.tcb.assigned_cpu = valid_cpu as u8;")
+        .expect("affinity assignment setter");
+    let lock_at = affinity[..setter_at]
+        .rfind("THREADS[thread_idx].lock()")
+        .expect("setter THREADS lock");
+    let window = &affinity[lock_at..setter_at];
+    assert!(
+        !window.contains("if let Some(entry) = thread.as_mut()"),
+        "non-Ready setter no longer falls through on a missing entry (sec26)"
+    );
+    let missing_at = window
+        .find("let Some(entry) = thread.as_mut() else")
+        .expect("non-Ready setter refuses a missing entry (sec26)");
+    let mask_at = window
+        .find("entry.tcb.affinity_mask = affinity_mask;")
+        .expect("setter affinity write after missing refusal (sec26)");
+    assert!(
+        missing_at < mask_at && window[missing_at..mask_at].contains("stale thread identity"),
+        "missing-entry refusal precedes both writes: mask/assignment untouched (sec26)"
+    );
+
+    // Current-CPU-valid mask setter: the last mask write in
+    // the function, with its lock window.
+    let last_mask_at = affinity
+        .rfind("entry.tcb.affinity_mask = affinity_mask;")
+        .expect("mask-only setter write");
+    let mask_lock_at = affinity[..last_mask_at]
+        .rfind("THREADS[thread_idx].lock()")
+        .expect("mask-only setter lock");
+    let mask_window = &affinity[mask_lock_at..last_mask_at];
+    assert!(
+        !affinity.contains("else if let Some(ref mut entry)"),
+        "mask-only setter no longer falls through on a missing entry (sec26)"
+    );
+    let mask_missing_at = mask_window
+        .find("let Some(ref mut entry) = *thread else")
+        .expect("mask-only setter refuses a missing entry (sec26)");
+    assert!(
+        mask_window[mask_missing_at..].contains("stale thread identity"),
+        "mask-only missing refusal names stale identity (sec26)"
+    );
+}

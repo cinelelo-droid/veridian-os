@@ -1419,3 +1419,72 @@ host tests pass
 (`CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`,
 `RUST_MIN_STACK=67108864`). Evidence grade: TESTED only;
 no QEMU on host, never booted.
+
+## Lane 7 sec26 append: set_affinity missing-TCB setter fallthrough (sec25 residual closed)
+
+Branch "orch2/lane7-sec26" from "c45dcbd61". Closes the
+sec25 residual above. Line numbers are post-fix at this
+base unless marked pre-fix. **Verdict: reachable in code
+shape; fixed minimally in "scheduler.rs" only (plus pin).**
+
+**Trace.** "set_affinity_identity" ("scheduler.rs:2914")
+snapshots the entry under the TCB lock (":2938-2945"),
+drops the lock, and in the current-CPU-invalid non-Ready
+branch re-locked the slot with an if-let-Some setter
+(pre-fix ":3024-3046") guarding only generation+dying and
+(sec25) state+active rechecks inside the Some arm. A
+missing entry then wrote nothing and fell through to the
+trailing Ok: success without effect, which the sole
+caller SYS_SET_AFFINITY ("syscall/mod.rs:4447") surfaces
+as return 0. Reachable when the thread is deleted between
+the snapshot lock drop and the setter lock (slot now
+None), or for a forged absent entry at the setter; by
+construction a missing entry at the setter is always a
+post-snapshot deletion, since the snapshot itself refuses
+missing ("thread not found", ":2938") and stale
+generation (":2940"). Contrast the Ready migration
+branch, whose identity recheck already refuses a missing
+entry via ok_or ("thread not found", ":2967") before any
+write, and the generation/dying rechecks, which refuse
+with "stale thread identity".
+
+**Fix.** The non-Ready setter now binds the entry with a
+let-else ("scheduler.rs:3025-3027" post-fix) that returns
+Err("stale thread identity") before either write (mask
+":3034", assignment ":3035"), consistent with the
+generation/dying refusal in the same block; on refusal
+mask and assignment are untouched (nothing to touch,
+the entry is absent). The current-CPU-valid mask-only
+setter carried the same fallthrough (pre-fix an
+else-if-let-Some at ":3052" falling to Ok); it now binds
+with a let-else Err("stale thread identity")
+(":3055-3057") before its mask write (":3061"). No
+legitimate caller depends on Ok-on-missing: grep shows
+the only caller is SYS_SET_AFFINITY ("syscall/mod.rs:4447",
+Err maps to u64::MAX for retry with a fresh snapshot) plus
+the uncalled "set_affinity" wrapper (":2906").
+Failing-pin-first: the sec26 pin failed pre-fix
+("non-Ready setter no longer falls through on a missing
+entry (sec26)"), passes post-fix.
+
+**Residual (documented, not fixed here).** The Ready
+migration internal mask writes (":2979-2981" and rollback
+writes ":2985-2987", ":3004-3006") remain if-let-Some; a
+missing entry there does not fall through to a plain Ok
+(the migration proceeds through "begin_remote_migration"
+or refuses there), so it is outside the sec26 setter
+fallthrough. The sec25 two-concurrent-non-Ready-setters
+last-writer-wins placement also remains.
+
+Pins: "sec26_set_affinity_missing_tcb_setter_pin" new
+(non-Ready setter window carries the let-else missing
+refusal before the mask write and no if-let-Some
+fallthrough; mask-only setter likewise; Ready ok_or
+contrast anchor kept). Gates observed: kernel check from
+"/tmp" ("cargo check -p veridian-kernel" via
+"--manifest-path") exit 0; filtered "sec26" 1/1, "sec25"
+1/1, "sec24" 1/1, "set_affinity" 2/2, "usercopy_plan"
+42/42 host tests pass
+("CARGO_TARGET_DIR=/home/leonardo/veridian-os/target",
+"RUST_MIN_STACK=67108864"). Evidence grade: TESTED only;
+no QEMU on host, never booted.

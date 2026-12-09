@@ -3022,25 +3022,26 @@ pub fn set_affinity_identity(
                 return Err("cannot migrate a running thread through affinity");
             }
             let mut thread = THREADS[thread_idx].lock();
-            if let Some(entry) = thread.as_mut() {
-                if entry.tcb.generation != generation || entry.tcb.dying {
-                    return Err("stale thread identity");
-                }
-                if entry.tcb.state != state || entry.tcb.active_on_cpu.is_some() {
-                    return Err("thread state changed during affinity migration");
-                }
-                entry.tcb.affinity_mask = affinity_mask;
-                entry.tcb.assigned_cpu = valid_cpu as u8;
-                if entry.tcb.state == ThreadState::Running || entry.tcb.active_on_cpu.is_some() {
-                    if current_cpu != my_cpu {
-                        unsafe {
-                            crate::arch::x86_64::smp::send_preemption_ipi(
-                                crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
-                                    current_cpu as u8,
-                                )
-                                .expect("running scheduler target must be a logical CPU"),
-                            );
-                        }
+            let Some(entry) = thread.as_mut() else {
+                return Err("stale thread identity");
+            };
+            if entry.tcb.generation != generation || entry.tcb.dying {
+                return Err("stale thread identity");
+            }
+            if entry.tcb.state != state || entry.tcb.active_on_cpu.is_some() {
+                return Err("thread state changed during affinity migration");
+            }
+            entry.tcb.affinity_mask = affinity_mask;
+            entry.tcb.assigned_cpu = valid_cpu as u8;
+            if entry.tcb.state == ThreadState::Running || entry.tcb.active_on_cpu.is_some() {
+                if current_cpu != my_cpu {
+                    unsafe {
+                        crate::arch::x86_64::smp::send_preemption_ipi(
+                            crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
+                                current_cpu as u8,
+                            )
+                            .expect("running scheduler target must be a logical CPU"),
+                        );
                     }
                 }
             }
@@ -3049,7 +3050,11 @@ pub fn set_affinity_identity(
         if (state == ThreadState::Running || is_active) && current_cpu == my_cpu {
             yield_now();
         }
-    } else if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
+    } else {
+        let mut thread = THREADS[thread_idx].lock();
+        let Some(ref mut entry) = *thread else {
+            return Err("stale thread identity");
+        };
         if entry.tcb.generation != generation {
             return Err("stale thread identity");
         }
