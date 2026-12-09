@@ -484,4 +484,54 @@ mod tests {
             let _ = decode_request(&m);
         }
     }
+
+    #[test]
+    fn hostile_consistent_length_pair_short_input_rejected() {
+        // `path_len` and `frame_count` agree with each other (max path,
+        // 65 frames) but the buffer holds far fewer bytes: the
+        // exact-length check must refuse it. This pair never reaches
+        // the `PathTooLong` cap check, unlike the mismatched mutations
+        // in `hostile_lengths_are_bounds_checked`.
+        let mut short = encode_ok(&sample(b"/f"));
+        short[56..60].copy_from_slice(&(WIRE_MAX_PATH_LEN as u32).to_le_bytes());
+        short[60..64].copy_from_slice(&65u32.to_le_bytes());
+        assert_eq!(decode_request(&short), Err(VfsError::InvalidMessageSize));
+        // One frame short of a maximal message is likewise rejected.
+        let max = encode_ok(&sample(&[b'x'; WIRE_MAX_PATH_LEN]));
+        assert_eq!(max.len(), 4160);
+        assert_eq!(
+            decode_request(&max[..max.len() - WIRE_FRAME_BYTES]),
+            Err(VfsError::InvalidMessageSize)
+        );
+        // Cap+1 with a consistent frame_count is PathTooLong (cap
+        // check fires before any size derivation from the length).
+        let mut over = short.clone();
+        over[56..60].copy_from_slice(&((WIRE_MAX_PATH_LEN + 1) as u32).to_le_bytes());
+        over[60..64].copy_from_slice(&66u32.to_le_bytes());
+        assert_eq!(decode_request(&over), Err(VfsError::PathTooLong));
+    }
+
+    #[test]
+    fn padding_last_byte_and_length_helper_boundaries() {
+        // Nonzero final padding byte: a 65-byte path pads the message
+        // to 192 bytes, so the last byte is padding, not path.
+        let mut buf = encode_ok(&sample(&[b'b'; 65]));
+        assert_eq!(buf.len(), 192);
+        let last = buf.len() - 1;
+        buf[last] = 0xFF;
+        assert_eq!(decode_request(&buf), Err(VfsError::InvalidInput));
+        // Length helpers are exact at zero and overflow to `None`
+        // (never a wrap) at and just below the `usize` ceiling.
+        assert_eq!(encoded_len(0), Some(64));
+        assert_eq!(frame_count_for_path_len(0), Some(1));
+        assert_eq!(encoded_len(usize::MAX - 63), None);
+        assert_eq!(frame_count_for_path_len(usize::MAX - 64), None);
+        // Wrong-sized word frames: empty and oversize inputs refuse
+        // instead of slicing out of bounds.
+        assert_eq!(frame_to_words(&[]), Err(VfsError::InvalidMessageSize));
+        assert_eq!(
+            frame_to_words(&[0u8; 65]),
+            Err(VfsError::InvalidMessageSize)
+        );
+    }
 }
