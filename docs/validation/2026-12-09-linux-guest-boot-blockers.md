@@ -1598,6 +1598,35 @@ showing `InitReached` on either backend.
   requires a nested-SVM probe log confirming `nrips=true`
   (`tools/run-qemu-linux-kvm.sh:553-559`), which needs QEMU.
 
+**Wave-25 field audit (`orch2/lane4-linuxboot24`): pins only, no
+production change.** The single writer is `vmx.rs`
+`write_linux_boot_params` (the SVM path inherits it through
+`prepare_real_linux_guest_for_backend`; no second writer exists).
+Field map, from the in-tree `BZ_*_OFF` constants in `linux_boot.rs`
+and the `BZ_*`/`BOOT_PARAMS_*` constants and stamp lines in
+`vmx.rs`: the page starts zeroed, setup bytes `0x01f1..0x0290` are
+copied verbatim from the bzImage file, boot_flag/magic/
+type_of_loader (`0xff` at `0x0210`)/`loadflags |= 0x80`/
+`code32_start` (relocated kernel GPA)/`heap_end_ptr` (`0xe000` at
+`0x0224`) are stamped by the VMX writer, ramdisk/cmdline/
+`init_size` are stamped by `populate_linux_boot_params_fields`,
+and the e820 count (`0x01e8` = 3) and table (`0x02d0`, 20-byte
+stride: RAM `[0,0x90000)`, RESERVED `[0x90000,0x100000)`, RAM
+`[0x100000,128MiB)`) close the page. Verbatim fields include
+setup_sects, protocol version, `kernel_alignment`,
+`payload_offset`/`payload_length`, and `pref_address`; every
+unnamed byte inside the copy window is the file byte. Regions
+this tree never names and no writer touches stay zero (the
+pre-`0x01f1` area, the `0x0290..0x02d0` gap, the tail past the
+e820 entries); no in-tree consumer requirement is stated for
+them, so none is claimed. No size/offset mismatch against the
+in-tree constants was demonstrated, so `linux_boot.rs` is
+unchanged; the full map is pinned (mock + repo payloads, values
+computed from the builders) in `linux_boot_payload_tests.rs`.
+Gates: `linux` 114 passed, `cmdline` 13 passed, `facs` 6 passed;
+`cargo check` finished for both `hypervisor-linux-smoke` feature
+combinations. TESTED only; no boot is claimed (B10 unchanged).
+
 ## Host verification added this lane (Wave-6)
 
 Production code unchanged. Tests only:

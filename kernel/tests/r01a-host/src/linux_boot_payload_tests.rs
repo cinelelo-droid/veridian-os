@@ -13,7 +13,7 @@ use super::linux_boot::{
     MOCK_BZIMAGE_INIT_SIZE, MOCK_BZIMAGE_KERNEL_ALIGNMENT, MOCK_BZIMAGE_PAYLOAD_LENGTH,
     MOCK_BZIMAGE_PAYLOAD_OFFSET, MOCK_BZIMAGE_PREF_ADDRESS, BZ_BOOT_FLAG_OFF,
     BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF, BZ_INIT_SIZE_OFF, BZ_KERNEL_ALIGNMENT_OFF,
-    BZ_CMD_LINE_PTR_OFF, BZ_CMDLINE_SIZE_OFF, BZ_PAYLOAD_LENGTH_OFF, BZ_PAYLOAD_OFFSET_OFF,
+    BZ_CMD_LINE_PTR_OFF, BZ_CMDLINE_SIZE_OFF, BZ_LOADFLAGS_OFF, BZ_PAYLOAD_LENGTH_OFF, BZ_PAYLOAD_OFFSET_OFF,
     BZ_PREF_ADDRESS_OFF, BZ_RAMDISK_IMAGE_OFF, BZ_RAMDISK_SIZE_OFF, BZ_SETUP_SECTS_OFF,
     BZ_VERSION_OFF, INITRAMFS_NEWC_MAGIC, INITRAMFS_TRAILER, LINUX_GUEST_INITRAMFS_ALIGN,
     LINUX_GUEST_INITRAMFS_GPA, LINUX_GUEST_BIOS_WINDOW_END, LINUX_GUEST_BIOS_WINDOW_START,
@@ -4883,4 +4883,285 @@ fn guest_facs_placement_refuses_collisions_typed() {
         ),
         exceeds
     );
+}
+
+// Lane 4 (Wave-25, blocker B10 field audit): full zero-page field
+// map of the single boot-params writer. In-tree source of the map:
+// the `BZ_*_OFF` constants in `linux_boot.rs` (setup-header fields
+// it parses and populates) plus the `BZ_*`/`BOOT_PARAMS_*` constants
+// and stamp lines in `vmx.rs` `write_linux_boot_params` (the only
+// writer; the SVM path inherits it through the shared preparation).
+// The writer starts from a zero page, copies setup bytes
+// `0x01f1..0x0290` verbatim from the bzImage file, stamps
+// boot_flag/magic/type_of_loader/loadflags/code32_start/
+// heap_end_ptr, delegates ramdisk/cmdline/init_size to
+// `populate_linux_boot_params_fields`, then writes the e820 count
+// and table. Fields this tree never names (the pre-`0x01f1` area,
+// unnamed bytes inside the copy window, the `0x0290..0x02d0` gap)
+// therefore read zero or file bytes respectively; no in-tree
+// consumer requirement is stated for them, so none is claimed.
+// Guest consumption of every field stays unobserved (B10).
+
+fn wave25_read_u16_le(bytes: &[u8], offset: usize) -> u16 {
+    u16::from_le_bytes([bytes[offset], bytes[offset + 1]])
+}
+
+fn wave25_read_u64_le(bytes: &[u8], offset: usize) -> u64 {
+    u64::from_le_bytes([
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3],
+        bytes[offset + 4],
+        bytes[offset + 5],
+        bytes[offset + 6],
+        bytes[offset + 7],
+    ])
+}
+
+// Byte-for-byte simulation of `vmx.rs` `write_linux_boot_params`
+// (source-pinned by `boot_params_page_vmx_writer_source_pins_wave25`
+// below, so the simulation cannot drift silently from production).
+fn wave25_boot_params_page(
+    image: &[u8],
+    header: &BzImageHeader,
+    initramfs_len: u64,
+) -> ([u8; 4096], u64, u64) {
+    let kernel_gpa = linux_guest_kernel_load_gpa(header).expect("kernel must fit RAM");
+    let initramfs_gpa =
+        linux_guest_initramfs_load_gpa(header, kernel_gpa, initramfs_len)
+            .expect("initramfs must fit RAM");
+    let mut page = [0u8; 4096];
+    let setup_end = core::cmp::min(0x0290usize, image.len());
+    page[0x01f1..setup_end].copy_from_slice(&image[0x01f1..setup_end]);
+    page[BZ_BOOT_FLAG_OFF] = 0x55;
+    page[BZ_BOOT_FLAG_OFF + 1] = 0xaa;
+    page[BZ_HEADER_MAGIC_OFF..BZ_HEADER_MAGIC_OFF + 4].copy_from_slice(b"HdrS");
+    page[0x0210] = 0xff; // BZ_TYPE_OF_LOADER_OFF (vmx-owned stamp)
+    page[BZ_LOADFLAGS_OFF] |= 0x80;
+    page[BZ_CODE32_START_OFF..BZ_CODE32_START_OFF + 4]
+        .copy_from_slice(&(kernel_gpa as u32).to_le_bytes());
+    page[0x0224..0x0226].copy_from_slice(&0xe000u16.to_le_bytes()); // heap_end_ptr
+    populate_linux_boot_params_fields(
+        &mut page,
+        header,
+        &LinuxBootParamsFields {
+            cmdline_gpa: BOOT_PARAMS_CMDLINE_GPA,
+            cmdline_len: BOOT_PARAMS_CMDLINE.len() as u64,
+            initramfs_gpa: Some(initramfs_gpa),
+            initramfs_len,
+        },
+    )
+    .expect("current protocol must populate");
+    let e820: [(u64, u64, u32); 3] = [
+        (0x0000_0000, 0x0009_0000, 1),
+        (0x0009_0000, 0x0010_0000 - 0x0009_0000, 2),
+        (0x0010_0000, LINUX_GUEST_RAM_SIZE - 0x0010_0000, 1),
+    ];
+    page[0x01e8] = e820.len() as u8;
+    for (index, (addr, len, kind)) in e820.iter().enumerate() {
+        let off = 0x02d0 + index * 20;
+        page[off..off + 8].copy_from_slice(&addr.to_le_bytes());
+        page[off + 8..off + 16].copy_from_slice(&len.to_le_bytes());
+        page[off + 16..off + 20].copy_from_slice(&kind.to_le_bytes());
+    }
+    (page, kernel_gpa, initramfs_gpa)
+}
+
+fn wave25_assert_field_map(
+    page: &[u8; 4096],
+    image: &[u8],
+    header: &BzImageHeader,
+    kernel_gpa: u64,
+    initramfs_gpa: u64,
+    initramfs_len: u64,
+) {
+    // Stamped header fields (vmx writer + populate helper).
+    assert_eq!(wave25_read_u16_le(page, BZ_BOOT_FLAG_OFF), 0xaa55);
+    assert_eq!(&page[BZ_HEADER_MAGIC_OFF..BZ_HEADER_MAGIC_OFF + 4], b"HdrS");
+    assert_eq!(page[0x0210], 0xff, "type_of_loader stamp");
+    assert_eq!(
+        page[BZ_LOADFLAGS_OFF],
+        header.loadflags | 0x80,
+        "loadflags stamp sets bit 7 over the file byte"
+    );
+    assert_eq!(
+        read_u32_le(page, BZ_CODE32_START_OFF),
+        kernel_gpa as u32,
+        "code32_start stamps the relocated kernel GPA"
+    );
+    assert_eq!(wave25_read_u16_le(page, 0x0224), 0xe000, "heap_end_ptr stamp");
+    assert_eq!(read_u32_le(page, BZ_RAMDISK_IMAGE_OFF), initramfs_gpa as u32);
+    assert_eq!(read_u32_le(page, BZ_RAMDISK_SIZE_OFF), initramfs_len as u32);
+    assert_eq!(read_u32_le(page, BZ_CMD_LINE_PTR_OFF), BOOT_PARAMS_CMDLINE_GPA as u32);
+    assert_eq!(
+        read_u32_le(page, BZ_CMDLINE_SIZE_OFF),
+        BOOT_PARAMS_CMDLINE.len() as u32
+    );
+    assert_eq!(read_u32_le(page, BZ_INIT_SIZE_OFF), header.init_size);
+    // Verbatim setup-copy fields: page byte equals file byte, and
+    // equals the parsed header value where `parse` reads it.
+    assert_eq!(page[BZ_SETUP_SECTS_OFF], image[BZ_SETUP_SECTS_OFF]);
+    assert_eq!(
+        wave25_read_u16_le(page, BZ_VERSION_OFF),
+        header.protocol_version
+    );
+    assert_eq!(
+        read_u32_le(page, BZ_KERNEL_ALIGNMENT_OFF),
+        header.kernel_alignment
+    );
+    assert_eq!(
+        read_u32_le(page, BZ_PAYLOAD_OFFSET_OFF),
+        header.payload_offset
+    );
+    assert_eq!(
+        read_u32_le(page, BZ_PAYLOAD_LENGTH_OFF),
+        header.payload_length
+    );
+    assert_eq!(wave25_read_u64_le(page, BZ_PREF_ADDRESS_OFF), header.pref_address);
+    // Every unnamed byte inside the copy window is the file byte
+    // verbatim; only the stamped ranges above differ.
+    let stamped: [(usize, usize); 10] = [
+        (BZ_BOOT_FLAG_OFF, 2),
+        (BZ_HEADER_MAGIC_OFF, 4),
+        (0x0210, 1),
+        (BZ_LOADFLAGS_OFF, 1),
+        (BZ_CODE32_START_OFF, 4),
+        (BZ_RAMDISK_IMAGE_OFF, 8),
+        (0x0224, 2),
+        (BZ_CMD_LINE_PTR_OFF, 4),
+        (BZ_CMDLINE_SIZE_OFF, 4),
+        (BZ_INIT_SIZE_OFF, 4),
+    ];
+    for off in 0x01f1..0x0290 {
+        if stamped.iter().any(|&(start, len)| off >= start && off < start + len) {
+            continue;
+        }
+        assert_eq!(page[off], image[off], "copy-window byte {off:#x} verbatim");
+    }
+    // Untouched zero regions: before the e820 count, between the
+    // count and the copy window, the post-copy gap, and the tail
+    // past the three e820 entries.
+    assert!(page[0x0000..0x01e8].iter().all(|&b| b == 0));
+    assert!(page[0x01e9..0x01f1].iter().all(|&b| b == 0));
+    assert!(page[0x0290..0x02d0].iter().all(|&b| b == 0));
+    assert!(page[0x030c..].iter().all(|&b| b == 0));
+    // e820 count and entries (addr/len/type at 20-byte stride).
+    assert_eq!(page[0x01e8], 3);
+    let expected: [(u64, u64, u32); 3] = [
+        (0x0000_0000, 0x0009_0000, 1),
+        (0x0009_0000, 0x0010_0000 - 0x0009_0000, 2),
+        (0x0010_0000, LINUX_GUEST_RAM_SIZE - 0x0010_0000, 1),
+    ];
+    for (index, &(addr, len, kind)) in expected.iter().enumerate() {
+        let off = 0x02d0 + index * 20;
+        assert_eq!(wave25_read_u64_le(page, off), addr, "e820[{index}] addr");
+        assert_eq!(wave25_read_u64_le(page, off + 8), len, "e820[{index}] len");
+        assert_eq!(read_u32_le(page, off + 16), kind, "e820[{index}] type");
+    }
+}
+
+#[test]
+fn boot_params_page_field_map_mock_wave25() {
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+    let (page, kernel_gpa, initramfs_gpa) = wave25_boot_params_page(&MOCK_BZIMAGE, &header, 817_664);
+    // Mock alignment 0x1000 divides the base GPA; the kernel span
+    // fits under the fixed initramfs floor.
+    assert_eq!(kernel_gpa, LINUX_GUEST_KERNEL_GPA);
+    assert_eq!(initramfs_gpa, LINUX_GUEST_INITRAMFS_GPA);
+    wave25_assert_field_map(&page, &MOCK_BZIMAGE, &header, kernel_gpa, initramfs_gpa, 817_664);
+    // Mock file bytes at the stamped offsets differ from the stamps
+    // (file loadflags 0x01, heap zero), proving the stamps landed.
+    assert_eq!(page[BZ_LOADFLAGS_OFF], 0x81);
+    assert_eq!(read_u32_le(&page, BZ_CODE32_START_OFF), LINUX_GUEST_KERNEL_GPA as u32);
+    assert_ne!(read_u32_le(&page, BZ_CODE32_START_OFF), MOCK_BZIMAGE_CODE32_START);
+}
+
+#[test]
+fn boot_params_page_field_map_repo_wave25() {
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    let header = BzImageHeader::parse(&bz_image).expect("repo bzImage must parse");
+    let initramfs_len = std::fs::metadata(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/initramfs.cpio"
+    ))
+    .expect("repo initramfs must stat")
+    .len();
+    let (page, kernel_gpa, initramfs_gpa) = wave25_boot_params_page(&bz_image, &header, initramfs_len);
+    assert_eq!(kernel_gpa, LINUX_GUEST_KERNEL_GPA);
+    assert_eq!(initramfs_gpa, LINUX_GUEST_INITRAMFS_GPA);
+    wave25_assert_field_map(&page, &bz_image, &header, kernel_gpa, initramfs_gpa, initramfs_len);
+    // Repo literals: file type 0x00, loadflags 0x01, heap 0x50e0,
+    // code32_start 0x100000 in the file; the page carries stamps.
+    assert_eq!(page[0x0210], 0xff);
+    assert_eq!(page[BZ_LOADFLAGS_OFF], 0x81);
+    assert_eq!(header.init_size, 34_410_496);
+    assert_eq!(read_u32_le(&page, BZ_INIT_SIZE_OFF), 34_410_496);
+    assert_eq!(page[BZ_SETUP_SECTS_OFF], 29);
+}
+
+#[test]
+fn boot_params_page_vmx_writer_source_pins_wave25() {
+    let vmx = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/vmx.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read vmx.rs: {e}"));
+    for needle in [
+        "const BZ_TYPE_OF_LOADER_OFF: usize = 0x0210;",
+        "const BZ_HEAP_END_PTR_OFF: usize = 0x0224;",
+        "const BZ_SETUP_HEADER_END: usize = 0x0290;",
+        "const BOOT_PARAMS_E820_ENTRIES_OFF: usize = 0x01e8;",
+        "const BOOT_PARAMS_E820_TABLE_OFF: usize = 0x02d0;",
+        "const BOOT_PARAMS_E820_ENTRY_SIZE: usize = 20;",
+        "const E820_TYPE_RAM: u32 = 1;",
+        "const E820_TYPE_RESERVED: u32 = 2;",
+        "const LINUX_BOOT_PARAMS_GPA: u64 = 0x0009_0000;",
+        "const LINUX_CMDLINE_GPA: u64 = 0x0009_8000;",
+        "let mut page = [0u8; PAGE_SIZE as usize];",
+        "let setup_end = min(BZ_SETUP_HEADER_END, image.len());",
+        "page[BZ_TYPE_OF_LOADER_OFF] = 0xff;",
+        "page[BZ_LOADFLAGS_OFF] |= 0x80;",
+        "write_u32(&mut page, BZ_CODE32_START_OFF, layout.code32_entry as u32);",
+        "write_u16(&mut page, BZ_HEAP_END_PTR_OFF, 0xe000);",
+        "(0x0000_0000u64, LINUX_BOOT_PARAMS_GPA, E820_TYPE_RAM)",
+        "0x0010_0000u64 - LINUX_BOOT_PARAMS_GPA",
+        "LINUX_GUEST_RAM_SIZE - 0x0010_0000u64",
+        "page[BOOT_PARAMS_E820_ENTRIES_OFF] = e820.len() as u8;",
+    ] {
+        assert!(vmx.contains(needle), "vmx writer must keep {needle}");
+    }
+    // The SVM path inherits this writer through shared preparation;
+    // it must not grow a second boot-params writer.
+    let svm = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/svm.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read svm.rs: {e}"));
+    assert!(
+        svm.contains("prepare_real_linux_guest_for_backend()"),
+        "svm must reuse the shared VMX preparation"
+    );
+    assert!(
+        !svm.contains("fn write_linux_boot_params("),
+        "svm must not redefine the boot-params writer"
+    );
+    // Ownership split stated in linux_boot.rs: the loader/loadflags/
+    // code32_start/heap stamps stay with the VMX writer.
+    let linux_boot = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/linux_boot.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read linux_boot.rs: {e}"));
+    for needle in ["BZ_HEAP_END_PTR_OFF", "BZ_TYPE_OF_LOADER_OFF"] {
+        assert!(
+            !linux_boot.contains(needle),
+            "linux_boot.rs must not define {needle}; vmx.rs owns that stamp"
+        );
+    }
 }
