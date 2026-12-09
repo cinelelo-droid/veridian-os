@@ -7760,3 +7760,9 @@ mod lane8_wave43_sec_pins;
 // census in execute_command (see header).
 #[cfg(test)]
 mod lane8_wave43_census_pins;
+// Lane 8 Wave-44 (sec42): adversarial post-hoc review of
+// the Wave-43 Lane1 cat wiring — handle forgery, Read
+// framing on invalid handle, data_len overrun, strand
+// paths, notice byte-identity (see header). Test-only.
+#[cfg(test)]
+mod lane8_wave44_sec_pins;
