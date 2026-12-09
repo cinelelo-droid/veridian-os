@@ -1510,6 +1510,14 @@ pub fn cspace_has_tcb_caps(root_cnode_id: u64) -> bool {
 /// ≤ tree slots; the no-reference scan is registry-wide but read-only).
 /// Fail-closed: unknown root, or a TCB object still installed in the
 /// scheduler, refuses the destroy (A3 owns thread teardown ordering).
+/// Releasable untyped ranges past the collector capacity likewise
+/// refuse in the read-only preflight, before any slot is cleared
+/// (wave-30 proc29).
+/// Capacity of the Phase-3 freed-untyped-range collector in
+/// destroy_cspace. The read-only preflight refuses before any
+/// slot clearing when the releasable range count exceeds this.
+const MAX_DESTROY_UNTYPED_RANGES: usize = 64;
+
 pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'static str> {
     let mut space = CAP_SPACE.lock();
     if space.cnode(root_cnode_id).is_none() {
@@ -1590,6 +1598,38 @@ pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'stati
         return Err("frame still mapped (unmap before cspace destroy)");
     }
 
+    // Preflight BEFORE any mutation (wave-30 proc29): count the
+    // distinct untyped ranges Phase 3 would collect (registry
+    // extent present and no reference outside this tree, so the
+    // Phase-3 releasability check passes after clearing). More
+    // than the collector holds must refuse here with slots
+    // intact: post-clear the same overflow aborted mid-free
+    // after up to 64 wholesale range frees, stranding every
+    // later object. Recovery: drop excess untyped caps from the
+    // tree or tear down holder cspaces first, then retry.
+    let mut range_count = 0usize;
+    for (index, &(cap_type, obj_id)) in candidates.iter().enumerate() {
+        if cap_type != CapType::Untyped {
+            continue;
+        }
+        if candidates[..index]
+            .iter()
+            .any(|&(seen_type, seen_id)| seen_type == CapType::Untyped && seen_id == obj_id)
+        {
+            continue;
+        }
+        if space.untyped(obj_id).is_none() {
+            continue;
+        }
+        if space.referenced_outside_tree(&tree, cap_type, obj_id) {
+            continue;
+        }
+        range_count += 1;
+    }
+    if range_count > MAX_DESTROY_UNTYPED_RANGES {
+        return Err("untyped range overflow");
+    }
+
     // Phase 2: revoke CDT nodes + clear slots (candidates pre-collected
     // above; the root cnode itself is freed last).
     {
@@ -1630,7 +1670,8 @@ pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'stati
     };
 
     // Freed untyped ranges: retyped frames inside them are covered.
-    let mut untyped_ranges: heapless::Vec<(u64, u64), 64> = heapless::Vec::new();
+    let mut untyped_ranges: heapless::Vec<(u64, u64), MAX_DESTROY_UNTYPED_RANGES> =
+        heapless::Vec::new();
 
     // Phase 3: free unreferenced objects, untypeds first (so their ranges
     // are known before frame phys handling).
@@ -1789,6 +1830,30 @@ impl CapabilitySpace {
     /// given type referencing `obj_id` (read-only registry scan).
     fn object_referenced(&self, cap_type: CapType, obj_id: u64) -> bool {
         for cnode in self.cnodes.iter().flatten() {
+            let slots = cnode.num_slots();
+            for i in 0..slots {
+                if let Some(cap) = cnode.get(i) {
+                    if cap.cap_type == cap_type && cap.object_ref == obj_id {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// True when any cnode OUTSIDE `tree` still holds a capability
+    /// of the given type referencing `obj_id` (read-only scan).
+    /// Pre-clear counterpart of object_referenced for the
+    /// destroy range-cap preflight: tree slots still hold their
+    /// caps at preflight time, so only outside references survive
+    /// Phase-2 clearing and skip the Phase-3 range collection.
+    fn referenced_outside_tree(&self, tree: &[u64], cap_type: CapType, obj_id: u64) -> bool {
+        for (index, cnode) in self.cnodes.iter().enumerate() {
+            if tree.contains(&((index + 1) as u64)) {
+                continue;
+            }
+            let Some(cnode) = cnode else { continue };
             let slots = cnode.num_slots();
             for i in 0..slots {
                 if let Some(cap) = cnode.get(i) {
