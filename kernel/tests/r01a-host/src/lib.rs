@@ -7466,3 +7466,9 @@ mod lane8_wave37_pins;
 // vb_decide recount 132, data-leg recount (see header).
 #[cfg(test)]
 mod lane8_wave38_pins;
+
+// Lane 8 Wave-39 (fresh verification of 9d8933df8): grant-arm
+// census recount, transport-true ready route, serial recount 50,
+// vb_decide recount 135, partial-grant honesty (see header).
+#[cfg(test)]
+mod lane8_wave39_pins;
