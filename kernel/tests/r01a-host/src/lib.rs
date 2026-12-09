@@ -1282,6 +1282,27 @@ mod tests {
     }
 
     #[test]
+    fn ipc_queued_sender_copy_carries_the_endpoint_badge() {
+        // Chained SYS_REPLY_RECV readers re-read the staged sender copy
+        // (tcb.ipc_message) instead of tcb.ipc_badge. The staged copy must
+        // name the same badge the rendezvous path delivers.
+        let _serial = TEST_LOCK.lock().expect("test lock");
+        reset_threads();
+        install_thread(0);
+        let mut endpoint = IpcEndpoint::new();
+        assert!(matches!(
+            endpoint.send(0, MessageRegisters::one_word(7, 10), 0xA0),
+            SendResult::Blocked
+        ));
+        let staged = THREADS[0].lock();
+        let tcb = &staged.as_ref().expect("sender staged").tcb;
+        assert_eq!(tcb.ipc_badge, 0xA0);
+        assert_eq!(tcb.ipc_message.badge, 0xA0);
+        assert_eq!(tcb.ipc_message.info.label, 7);
+        assert_eq!(tcb.ipc_message.words[0], 10);
+    }
+
+    #[test]
     fn ipc_receiver_queue_delivers_without_leaving_a_stale_link() {
         let _serial = TEST_LOCK.lock().expect("test lock");
         reset_threads();
