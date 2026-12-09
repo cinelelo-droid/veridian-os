@@ -402,4 +402,145 @@ mod tests {
             assert_eq!(client.transport_mut().open_calls, 1);
         }
     }
+    // -- Lane 8 Wave-3 escape-attempt matrix (fresh verification of ------
+    // -- the root-clamp contract on the integrated tip) -------------------
+    //
+    // Threat model: an attacker-controlled path must never resolve to a
+    // location above its base. Absolute inputs clamp at `/`; relative
+    // inputs that climb above their base are rejected. Encoded forms
+    // (`%2e%2e`, `%2f`, backslash, overlong UTF-8 slash bytes) are NOT
+    // separators or dots to this engine — there is no decoding layer in
+    // the crate — so they survive as literal component bytes. Each
+    // accepted output is additionally pinned to the invariant that no
+    // emitted component is `.` or `..`.
+
+    fn assert_no_dot_components(p: &NormalizedPath) {
+        for comp in p.components() {
+            assert_ne!(comp.as_bytes(), b".");
+            assert_ne!(comp.as_bytes(), b"..");
+        }
+    }
+
+    #[test]
+    fn test_escape_absolute_dotdot_clamps_at_root() {
+        for (input, expect) in [
+            (b"/.." as &[u8], b"/" as &[u8]),
+            (b"/../../..", b"/"),
+            (b"/../a", b"/a"),
+            (b"/a/b/../../..", b"/"),
+            (b"//..//a", b"/a"),
+            (b"/./../../a", b"/a"),
+            (b"/a/./b/../../c", b"/c"),
+            (b"/a/../../../b", b"/b"),
+        ] {
+            let p = r(input);
+            assert_eq!(p.as_bytes(), expect, "input {input:?}");
+            assert_no_dot_components(&p);
+        }
+        assert!(r(b"/..").is_root());
+        assert!(r(b"/a/b/../../..").is_root());
+    }
+
+    #[test]
+    fn test_escape_relative_dotdot_above_base_rejected() {
+        for input in [
+            b".." as &[u8],
+            b"../a",
+            b"../",
+            b"..//a",
+            b"../../etc/passwd",
+            b"a/../../b",
+            b"a/../..",
+            b"./../a",
+            b"a/b/../../../c",
+            b"a/./../../b",
+        ] {
+            assert_eq!(
+                fault(input),
+                VfsError::PathEscapesRoot,
+                "input {input:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_escape_relative_within_base_accepted_or_empty() {
+        let p = r(b"a/../b");
+        assert_eq!(p.as_bytes(), b"b");
+        assert_no_dot_components(&p);
+        // Climbing exactly to the base (not above it) normalises empty:
+        // EmptyPath, never an escape and never a clamped absolute root.
+        assert_eq!(fault(b"a/.."), VfsError::EmptyPath);
+        assert_eq!(fault(b"a/b/../.."), VfsError::EmptyPath);
+        assert_eq!(fault(b"./a/.."), VfsError::EmptyPath);
+    }
+
+    #[test]
+    fn test_escape_dot_lookalike_components_are_plain_names() {
+        for (input, expect) in [
+            (b"/.../a" as &[u8], b"/.../a" as &[u8]),
+            (b"/..a/b", b"/..a/b"),
+            (b"/a../b", b"/a../b"),
+            (b"/.a/b", b"/.a/b"),
+            (b"/.. /a", b"/.. /a"),
+            (b".../a", b".../a"),
+        ] {
+            let p = r(input);
+            assert_eq!(p.as_bytes(), expect, "input {input:?}");
+            assert_no_dot_components(&p);
+        }
+        // `..a` is a plain name a later `..` legitimately pops.
+        assert_eq!(r(b"/..a/../b").as_bytes(), b"/b");
+    }
+
+    #[test]
+    fn test_escape_encoded_separators_stay_literal() {
+        // No percent-decoding exists in this crate: `%2e`/`%2f` bytes are
+        // ordinary component bytes, so encoded traversal cannot form a
+        // `..` component or a `/` separator here. Safe iff no downstream
+        // consumer decodes — the server re-runs this same engine on the
+        // raw bytes (see server.rs handlers), so the contract holds
+        // end to end as long as decoding is never added downstream.
+        for (input, expect) in [
+            (b"/%2e%2e/a" as &[u8], b"/%2e%2e/a" as &[u8]),
+            (b"/..%2fetc", b"/..%2fetc"),
+            (b"/%2e%2e%2fetc", b"/%2e%2e%2fetc"),
+            (b"%2e%2e/%2e%2e/etc", b"%2e%2e/%2e%2e/etc"),
+            (b"..%2f..%2fetc", b"..%2f..%2fetc"),
+            (b"%2fetc%2fpasswd", b"%2fetc%2fpasswd"),
+        ] {
+            let p = r(input);
+            assert_eq!(p.as_bytes(), expect, "input {input:?}");
+            assert_no_dot_components(&p);
+        }
+    }
+
+    #[test]
+    fn test_escape_backslash_and_overlong_slash_stay_literal() {
+        // Backslash is not a separator byte to this engine, and the
+        // overlong UTF-8 slash bytes 0xC0 0xAF are not `/` (0x2F): both
+        // stay inside a single literal component. A real `/` still
+        // splits, and a real `..` still pops exactly its own component.
+        for (input, expect) in [
+            (b"..\\..\\etc" as &[u8], b"..\\..\\etc" as &[u8]),
+            (b"a\\..\\b", b"a\\..\\b"),
+            (b"/a\\../b", b"/a\\../b"),
+            (b"/a\xc0\xaf../b", b"/a\xc0\xaf../b"),
+        ] {
+            let p = r(input);
+            assert_eq!(p.as_bytes(), expect, "input {input:?}");
+            assert_no_dot_components(&p);
+        }
+        assert_eq!(r(b"/a\xc0\xafb/../c").as_bytes(), b"/c");
+    }
+
+    #[test]
+    fn test_escape_control_bytes_rejected_before_climb() {
+        // The control scan runs before component walking, so a control
+        // byte anywhere rejects as InvalidPath even in a path that
+        // would otherwise clamp or escape.
+        assert_eq!(fault(b"/a\t/../b"), VfsError::InvalidPath);
+        assert_eq!(fault(b"/a\x01/b"), VfsError::InvalidPath);
+        assert_eq!(fault(b"../a\x01"), VfsError::InvalidPath);
+    }
 }
