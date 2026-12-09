@@ -13098,4 +13098,327 @@ mod tests {
         assert!(edges.is_ready());
         assert_eq!(edges.negotiated(), Some(granted));
     }
+
+    // -- Fresh-epoch re-entry grid from Closed (wave 36) --
+    //
+    // Hand oracle from the bodies, stated before running.
+    // VbSession on_hello matches state first: the Closed arm
+    // answers VbSessionEvent Closed and touches nothing, so no
+    // negotiation runs there for any window or feature offer.
+    // The only mint-counter re-arm sits in the AwaitingHello
+    // success arm, unreachable from Closed: after one mint the
+    // counter stands at 2 through BYE, the ByeAck confirm and
+    // every later HELLO (monotonic, never reset), and at 1 when
+    // nothing minted. dispatch matches Closed first too: every
+    // kind, Bye and ByeAck included, refuses TerminalClosed
+    // with code 5 untouched. Feature offers mask through
+    // VB_FEATURES_V1 = 0, so even in AwaitingHello every offer
+    // negotiates to features 0; in Closed the offer is never
+    // consulted at all. Closed therefore never re-enters Ready
+    // and no fresh epoch starts from it.
+
+    #[test]
+    fn closed_hello_after_dirty_bye_cycle_pure_counter_stays_two() {
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        assert_eq!(VB_FEATURES_V1, 0);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        // Dirty epoch: export minted (id 1, counter 2), FUNC ids
+        // 7 and 8 outstanding, ping {3,4} outstanding.
+        let mut session = dirty_ready_session();
+        assert_dirty_beside_states(&session);
+        assert_eq!(session.export_id(), 1, "held id before BYE");
+        assert_eq!(session.next_export_id, 2, "one mint consumed id 1");
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Bye),
+            Ok(VbDispatchEvent::ByeAccepted {
+                negotiated: granted,
+            }),
+            "BYE from dirty Ready"
+        );
+        assert_eq!(
+            session.state(),
+            VbSessionState::AwaitingByeAck {
+                version: 1,
+                features: 0,
+            }
+        );
+        assert_beside_states_empty(&session);
+        assert!(!session.is_func_request_outstanding(7), "FUNC 7 erased at BYE");
+        assert!(!session.is_func_request_outstanding(8), "FUNC 8 erased at BYE");
+        assert_eq!(session.outstanding_ping(), None, "ping erased at BYE");
+        assert_eq!(session.export_id(), 0, "BYE erased the held id");
+        assert_eq!(session.next_export_id, 2, "BYE never re-arms the counter");
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            }),
+            "confirm closes the dirty epoch"
+        );
+        assert_eq!(session.state(), VbSessionState::Closed);
+        assert!(session.is_closed());
+        assert_eq!(session.negotiated(), None);
+        assert_beside_states_empty(&session);
+        assert_eq!(session.export_id(), 0);
+        assert_eq!(session.next_export_id, 2, "confirm never re-arms");
+
+        // Pin (1): a good HELLO from Closed answers Closed and
+        // mutates nothing. The counter stays monotonic at 2:
+        // the re-arm to 1 happens only on AwaitingHello entry
+        // to Ready, which Closed cannot reach.
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::Closed,
+            "good HELLO in Closed after dirty BYE cycle"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("dirty-closed good HELLO"),
+        );
+        assert_eq!(session.state(), VbSessionState::Closed);
+        assert_eq!(session.negotiated(), None);
+        assert_beside_states_empty(&session);
+        assert_eq!(session.export_id(), 0);
+        assert_eq!(
+            session.next_export_id, 2,
+            "counter monotonic at 2, never reset from Closed"
+        );
+
+        // Pin (3): wrong-version HELLOs in Closed stay Closed
+        // and pure. The negotiate oracle proves each window
+        // would refuse in AwaitingHello; in Closed negotiation
+        // never runs, so the answer is Closed, not HelloRefused.
+        assert_eq!(
+            negotiate_hello(2, 2, 0),
+            Err(VbVersionError::PeerAboveMax)
+        );
+        assert_eq!(
+            negotiate_hello(0, 0, u32::MAX),
+            Err(VbVersionError::PeerBelowMin)
+        );
+        assert_eq!(
+            negotiate_hello(5, 3, 0),
+            Err(VbVersionError::InvertedWindow)
+        );
+        for (peer_min, peer_max, offered, label) in [
+            (2u16, 2u16, 0u32, "above-max"),
+            (0, 0, u32::MAX, "below-min"),
+            (5, 3, 0, "inverted"),
+        ] {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                session.on_hello(VbHello::new(peer_min, peer_max, offered)),
+                VbSessionEvent::Closed,
+                "wrong-version HELLO {label} in Closed answers Closed"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("dirty-closed wrong-version HELLO {label}"),
+            );
+            assert_eq!(session.next_export_id, 2, "{label}: counter untouched");
+        }
+
+        // Pin (6): feature-offer variants in Closed. At v1 the
+        // mask is empty, so every offer negotiates to granted
+        // features 0 in AwaitingHello; in Closed no variant
+        // reopens or alters anything.
+        assert_eq!(negotiate_features(u32::MAX), 0);
+        assert_eq!(
+            negotiate_hello(1, 1, u32::MAX),
+            Ok(granted),
+            "v1 masks every feature offer to 0"
+        );
+        for offered in [0u32, 1, u32::MAX, 0xDEAD_BEEF] {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                session.on_hello(VbHello::new(1, 1, offered)),
+                VbSessionEvent::Closed,
+                "feature offer {offered:#x} in Closed answers Closed"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("dirty-closed HELLO offer {offered:#x}"),
+            );
+            assert_eq!(session.negotiated(), None, "offer {offered:#x} grants nothing");
+            assert_eq!(session.next_export_id, 2, "offer {offered:#x} re-arms nothing");
+        }
+    }
+
+    #[test]
+    fn closed_hello_after_clean_cycle_and_second_cycle_repeat_identical() {
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+
+        // Pin (2): clean cycle. Nothing minted, so the counter
+        // stands at 1 in Closed and a good HELLO there answers
+        // Closed pure, leaving it at 1.
+        let mut clean = ready_session();
+        assert_eq!(clean.next_export_id, 1, "no mint on a clean Ready");
+        assert_eq!(clean.ready_sub_state(), VbReadySubState::EMPTY);
+        assert_eq!(
+            dispatch(&mut clean, VbDispatchOp::Bye),
+            Ok(VbDispatchEvent::ByeAccepted {
+                negotiated: granted,
+            }),
+            "BYE from clean Ready"
+        );
+        assert_eq!(
+            clean.state(),
+            VbSessionState::AwaitingByeAck {
+                version: 1,
+                features: 0,
+            }
+        );
+        assert_eq!(clean.next_export_id, 1, "clean BYE keeps counter 1");
+        assert_eq!(
+            dispatch(&mut clean, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            }),
+            "confirm closes the clean epoch"
+        );
+        assert_eq!(clean.state(), VbSessionState::Closed);
+        assert_eq!(clean.negotiated(), None);
+        assert_beside_states_empty(&clean);
+        assert_eq!(clean.export_id(), 0);
+        assert_eq!(clean.next_export_id, 1, "clean confirm keeps counter 1");
+        let clean_before = refusal_snapshot(&clean);
+        assert_eq!(
+            clean.on_hello(VbHello::new(1, 1, u32::MAX)),
+            VbSessionEvent::Closed,
+            "good HELLO in Closed after clean cycle"
+        );
+        assert_refusal_mutated_nothing(
+            &clean_before,
+            &clean,
+            format_args!("clean-closed good HELLO"),
+        );
+        assert_eq!(clean.state(), VbSessionState::Closed);
+        assert_eq!(clean.next_export_id, 1, "clean-closed HELLO re-arms nothing");
+        let clean_before = refusal_snapshot(&clean);
+        assert_eq!(
+            clean.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::Closed,
+            "zero-offer HELLO in clean Closed answers Closed"
+        );
+        assert_refusal_mutated_nothing(
+            &clean_before,
+            &clean,
+            format_args!("clean-closed zero-offer HELLO"),
+        );
+
+        // Pins (4) and (5): a second Closed to HELLO to BYE to
+        // ByeAck attempt on the dirty origin repeats the exact
+        // post-confirm literals. Between attempts, spot
+        // non-HELLO arrivals that would act in Ready (mint an
+        // export, record the formerly outstanding FUNC id 7,
+        // record the formerly outstanding ping) refuse
+        // TerminalClosed pure and revive nothing.
+        let mut session = dirty_ready_session();
+        let _ = dispatch(&mut session, VbDispatchOp::Bye);
+        let _ = dispatch(&mut session, VbDispatchOp::ByeAck);
+        assert_eq!(session.state(), VbSessionState::Closed);
+        assert_eq!(session.next_export_id, 2, "one mint consumed id 1");
+        let epoch_snapshot = refusal_snapshot(&session);
+
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::Closed,
+            "second-cycle HELLO in Closed"
+        );
+        assert_refusal_mutated_nothing(
+            &epoch_snapshot,
+            &session,
+            format_args!("second-cycle HELLO"),
+        );
+
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            session.on_non_hello(),
+            VbSessionEvent::Closed,
+            "unclassified non-HELLO in Closed between cycles"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("non-HELLO in Closed between cycles"),
+        );
+
+        for op in [
+            VbDispatchOp::Export,
+            VbDispatchOp::FuncReq { request_id: 7 },
+            VbDispatchOp::Ping { tag: 3, nonce: 4 },
+        ] {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, op),
+                Err(VbDispatchError::TerminalClosed {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "spot op {op:?} in Closed between cycles"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("spot {op:?} in Closed between cycles"),
+            );
+        }
+        assert_eq!(
+            session.next_export_id, 2,
+            "spot Export in Closed minted nothing"
+        );
+        assert!(
+            !session.is_func_request_outstanding(7),
+            "erased FUNC id 7 does not revive"
+        );
+        assert_eq!(
+            session.outstanding_ping(), None,
+            "erased ping 3/4 does not revive"
+        );
+
+        for op in [VbDispatchOp::Bye, VbDispatchOp::ByeAck] {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, op),
+                Err(VbDispatchError::TerminalClosed {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "second-cycle {op:?} in Closed refuses terminally"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("second-cycle {op:?} in Closed"),
+            );
+        }
+
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::Closed,
+            "repeated HELLO attempt answers Closed again"
+        );
+        assert_refusal_mutated_nothing(
+            &epoch_snapshot,
+            &session,
+            format_args!("second cycle repeats first-cycle literals"),
+        );
+        assert_eq!(session.state(), VbSessionState::Closed);
+        assert_eq!(session.negotiated(), None);
+        assert_beside_states_empty(&session);
+        assert_eq!(session.export_id(), 0);
+        assert_eq!(
+            session.next_export_id, 2,
+            "second cycle identical: counter still monotonic at 2"
+        );
+    }
 }
