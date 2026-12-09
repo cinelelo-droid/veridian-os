@@ -450,3 +450,64 @@ pass: `lane8_wave9_edit_lock_private_accessor_three_takes_pin`
 funnel-order legs still hold unchanged.
 Evidence grade unchanged: TESTED (host pins + kernel check),
 never booted; QEMU absent.
+
+## Wave-17 append (Lane 7 sec15): first guard-held EDIT use site
+
+Branch `orch2/lane7-sec15` from `3565bb746`. This wave migrates
+exactly one existing closure take in `kernel/src/syscall/mod.rs`
+— the fault-snapshot active copy (`SYS_TCB_FAULT_GET_SNAPSHOT`,
+formerly the `with_page_table_edit_locked` wrap around
+`write_fault_snapshot_output(frame.rsi, snapshot)`) — to the
+guard-held form landed in sec14, with an identical hold span:
+take, copy, explicit drop, then the result match. The result is
+still captured and matched only after the drop, so no serial
+runs under EDIT; no other take site (scheduler or arch) is
+touched, and the arch fastpath restructure is still not taken.
+The fault-snapshot site was chosen over the SYS_RECV
+blocked-resume site because its span is a single copy call with
+no early return, trace event, or second lock between take and
+drop, so the guard form expresses the former span byte-for-byte
+in structure.
+
+Census after the change: `with_page_table_edit_locked` in
+`syscall/mod.rs` drops 9 -> 8 (2 sec9 in-vspace + 1 proc12
+copy-in + 5 sec11 active), and guard blocking takes
+(`crate::mm::vmm::lock_page_table_edit()`) in `syscall/mod.rs`
+are exactly 1 (the fault-snapshot site). The `vmm.rs` census is
+unchanged (3 blocking takes: guard ctor, `map_page`,
+`unmap_page`; 1 try-take: try ctor), and `scheduler.rs` keeps
+its two accessor takes and names no guard.
+
+Disposition of the sec12 conditions after sec15:
+
+- Blocker 3 (closure-only API): **first use landed** — one
+  syscall site now holds the guard directly, proving the
+  take/copy/drop shape the fastpath restructure needs. The
+  restructure half (staging the REPLY_RECV fastpath branch
+  across the take/copy/drop, boot validation) remains for the
+  implementing wave.
+- Blocker 1 (blocking THREADS re-locks in
+  `push_ready_checked_inner`): unchanged; still open,
+  scheduler ownership.
+- Blocker 2 (quiet under EDIT): done in sec13; unchanged.
+- Options (a)/(b) verdicts unchanged: (b) still provably
+  deadlocks; (a) still not taken in the arch fastpath.
+
+Pins: the sec15 legs live in the owned
+`usercopy_plan_tests.rs` — the four EDIT-count legs drop 9 -> 8
+with a one-guard-take census added, the sec11 six-site pin
+accepts either take nearest each copy, and
+`sec14_page_table_edit_guard_api_and_unchanged_takes_pin` now
+asserts the 8+1 syscall census, the fault-snapshot
+take/copy/drop order with no serial between take and drop and
+logging after the drop, and a still guard-free scheduler file.
+Two pre-existing pins outside this wave's owned files encode
+the nine-accessor-take posture and need the integrator's usual
+pin-fix pass: `lane8_wave11_usercopy_edit_span_both_sites_pin`
+(exactly-nine count leg) and
+`lane8_wave13_sec11_six_edit_wrapped_sites_pin` (expects a
+`with_page_table_edit_locked(|| {` wrap at every `Lane 7 sec11:`
+site; the fault-snapshot site is now guard-held). Their
+peer-copy span and funnel-order legs still hold unchanged.
+Evidence grade unchanged: TESTED (host pins + kernel check),
+never booted; QEMU absent.
