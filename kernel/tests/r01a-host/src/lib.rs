@@ -7716,3 +7716,8 @@ mod lane8_wave41_proc_pins;
 // unaligned sub-slice stamps, cmdline gate precedence (see header).
 #[cfg(test)]
 mod lane8_wave42_linux_pins;
+// Lane 1 Wave-42 (shell cat): STOP derivation -- cat sends
+// Open not Read, the send door hardcodes handle zero, and
+// Decoded carries no handle (see header).
+#[cfg(test)]
+mod lane8_wave42_cat_pins;
