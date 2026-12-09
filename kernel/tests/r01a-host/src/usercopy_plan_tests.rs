@@ -3406,3 +3406,199 @@ fn sec30_mask_only_setter_inflight_refusal_pin() {
         "SYS_SET_AFFINITY already maps setter Err to failure (sec30)"
     );
 }
+
+/// sec31 (Lane 7 wave-33): mask-only setter stale snapshot,
+/// the sec30 residual. Serial trace: the setter snapshots
+/// the assignment, state, and active flag, takes the
+/// current-CPU-valid branch, and a migration completes
+/// serially before the mask-only re-lock: the drain flips
+/// the assignment and clears is_migrating under the TCB
+/// lock, so the recheck sees generation match and flag
+/// clear and writes the caller mask verbatim. The written
+/// value is placement independent: SYS_SET_AFFINITY passes
+/// the absolute frame rsi mask, and the branch never writes
+/// the assignment, so requested mask and assignment are the
+/// same either way. The outcome can leave assignment
+/// outside the written mask, but it does not exclude the
+/// thread from every CPU: resume, the checked linker, and
+/// the claim path all key on the assignment and read no
+/// mask, so a Ready thread on its assigned CPU still runs
+/// there. The only scheduler mask reads gate new placement
+/// (migration targets and the steal thief), and a same-CPU
+/// migration request returns Ok before its mask check.
+/// Pins only, no fix demonstrated. Textual pin only: no
+/// boot claim.
+#[test]
+fn sec31_mask_only_setter_stale_snapshot_pin() {
+    let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+
+    // Caller intent is an absolute mask: SYS_SET_AFFINITY
+    // takes frame rsi verbatim and passes it to the setter.
+    let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let arm_at = sys.find("SYS_SET_AFFINITY => {").expect("affinity arm (sec31)");
+    let arm = &sys[arm_at..arm_at + 2200];
+    let rsi_at = arm
+        .find("let affinity_mask = frame.rsi;")
+        .expect("absolute caller mask from rsi (sec31)");
+    let call_at = arm
+        .find("scheduler::set_affinity_identity(")
+        .expect("setter call (sec31)");
+    assert!(
+        rsi_at < call_at,
+        "caller mask is the absolute rsi value (sec31)"
+    );
+
+    // Snapshot versus mask-only recheck: the snapshot reads
+    // the assignment, the branch keys on it, and the
+    // mask-only window rechecks generation and the flag
+    // but reads no assignment. The stale shape is real
+    // and pinned as such, not hidden.
+    let at = sched.find("pub fn set_affinity_identity(").expect("affinity fn (sec31)");
+    let rest = &sched[at..];
+    let stop = rest.find("pub fn migrate_thread_core(").expect("affinity end (sec31)");
+    let affinity = &rest[..stop];
+    assert!(
+        affinity.contains("current_cpu = entry.tcb.assigned_cpu as usize;")
+            && affinity.contains("if (affinity_mask & (1 << current_cpu)) == 0"),
+        "branch keys on the snapshot assignment (sec31)"
+    );
+    let last_mask_at = affinity
+        .rfind("entry.tcb.affinity_mask = affinity_mask;")
+        .expect("mask-only setter write (sec31)");
+    let mask_lock_at = affinity[..last_mask_at]
+        .rfind("THREADS[thread_idx].lock()")
+        .expect("mask-only setter lock (sec31)");
+    let mask_window = &affinity[mask_lock_at..last_mask_at];
+    assert!(
+        mask_window.contains("entry.tcb.generation != generation")
+            && mask_window.contains("entry.tcb.is_migrating"),
+        "mask-only recheck keeps generation and flag gates (sec31)"
+    );
+    assert!(
+        !mask_window.contains("assigned_cpu"),
+        "mask-only window reads no assignment: stale shape pinned (sec31)"
+    );
+    let tail = &affinity[mask_lock_at..];
+    assert!(
+        !tail.contains("assigned_cpu ="),
+        "mask-only branch never writes the assignment (sec31)"
+    );
+
+    // Serial completion reachability: the drain validates
+    // the in-flight record, flips the assignment, and
+    // clears the flag in that order under the TCB lock,
+    // reading no mask. After it, the setter flag gate
+    // passes while the assignment has moved.
+    let drain_at = sched.find("fn drain_push_mailbox(").expect("drain fn (sec31)");
+    let drain_rest = &sched[drain_at..];
+    let drain_stop = drain_rest
+        .find("fn remove_from_ready_queues_inner(")
+        .expect("drain end (sec31)");
+    let drain = &drain_rest[..drain_stop];
+    let flip_at = drain
+        .find("entry.tcb.assigned_cpu = cpu as u8;")
+        .expect("drain assignment flip (sec31)");
+    let clear_at = drain[flip_at..]
+        .find("entry.tcb.is_migrating = false;")
+        .expect("drain flag clear (sec31)")
+        + flip_at;
+    assert!(
+        flip_at < clear_at && !drain.contains("affinity_mask"),
+        "drain flips then clears with no mask read (sec31)"
+    );
+
+    // Resume honors the assignment over the mask: it
+    // re-reads the assignment, loops while it moves, and
+    // enqueues Ready there through the checked linker,
+    // which validates placement and reads no mask either.
+    let resume_at = sched
+        .find("pub fn resume_thread_identity(")
+        .expect("resume fn (sec31)");
+    let resume_rest = &sched[resume_at..];
+    let resume_stop = resume_rest
+        .find("pub fn set_affinity(")
+        .expect("resume end (sec31)");
+    let resume = &resume_rest[..resume_stop];
+    assert!(
+        resume.contains("entry.tcb.assigned_cpu as usize != cpu")
+            && resume.contains("push_ready_checked_inner(&mut q, cpu, thread_idx, identity)"),
+        "resume revalidates assignment and enqueues there (sec31)"
+    );
+    assert!(
+        !resume.contains("affinity_mask"),
+        "resume reads no mask (sec31)"
+    );
+    let link_at = sched
+        .find("pub(crate) fn push_ready_checked_inner(")
+        .expect("linker fn (sec31)");
+    let link_rest = &sched[link_at..];
+    let link_stop = link_rest
+        .find("pub(crate) fn enqueue_ready_identity(")
+        .expect("linker end (sec31)");
+    let link = &link_rest[..link_stop];
+    assert!(
+        link.contains("entry.tcb.assigned_cpu as usize == cpu")
+            && !link.contains("affinity_mask"),
+        "checked linker keys on assignment, not mask (sec31)"
+    );
+
+    // Claim honors the assignment: lifetime claim_ready
+    // refuses wrong CPU and reads no mask, so a Ready
+    // thread on its assigned queue is claimable there.
+    let claim_at = sched
+        .find("fn claim_next_inner(")
+        .expect("claim fn (sec31)");
+    let claim_rest = &sched[claim_at..];
+    let claim_stop = claim_rest
+        .find("pub(crate) fn claim_blocked_handoff(")
+        .expect("claim end (sec31)");
+    assert!(
+        claim_rest[..claim_stop].contains("entry.tcb.assigned_cpu,"),
+        "claim passes the assignment to the gate (sec31)"
+    );
+    let lifetime = source_pins::read_anchor("kernel/src/sched/lifetime.rs");
+    let ready_at = lifetime.find("pub fn claim_ready(").expect("claim_ready fn (sec31)");
+    let ready_rest = &lifetime[ready_at..];
+    let ready_stop = ready_rest
+        .find("pub fn claim_blocked_handoff(")
+        .expect("claim_ready end (sec31)");
+    let claim_ready = &ready_rest[..ready_stop];
+    assert!(
+        claim_ready.contains("assigned_cpu != cpu") && !claim_ready.contains("affinity_mask"),
+        "claim_ready gates on assignment only (sec31)"
+    );
+
+    // Census: mask reads gate only new placement. Three
+    // consults total (other-thread migration, self
+    // migration, steal thief); the same-CPU migration
+    // no-op returns before its mask check, so even an
+    // excluded assignment is an accepted placement.
+    assert_eq!(
+        sched.matches("entry.tcb.affinity_mask &").count(),
+        3,
+        "three mask consults, all new placement (sec31)"
+    );
+    assert_eq!(
+        sched.matches("outside affinity mask").count(),
+        2,
+        "both migration doors refuse outside-mask targets (sec31)"
+    );
+    let mig_at = sched
+        .find("pub fn migrate_thread_core_identity(")
+        .expect("migrate fn (sec31)");
+    let mig_rest = &sched[mig_at..];
+    let mig_stop = mig_rest
+        .find("pub fn request_current_thread_migration(")
+        .expect("migrate end (sec31)");
+    let mig = &mig_rest[..mig_stop];
+    let same_at = mig
+        .find("entry.tcb.assigned_cpu as usize == target_cpu")
+        .expect("same-CPU no-op (sec31)");
+    let refuse_at = mig
+        .find("entry.tcb.affinity_mask & (1u64 << target_cpu) == 0")
+        .expect("migrate mask refusal (sec31)");
+    assert!(
+        same_at < refuse_at,
+        "same-CPU no-op precedes the mask check (sec31)"
+    );
+}
