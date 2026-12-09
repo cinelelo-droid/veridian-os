@@ -43,6 +43,13 @@ pub mod r_l5_exit_duty;
 #[path = "../../../../shared/src/vb_frame_bounds.rs"]
 pub mod vb_frame_bounds;
 
+// Lane 5 (linux-bridge, Wave-6): the pure version-negotiation +
+// class-routing decision core over the `vbridge_contract` constants
+// mounted above, so the host suite exercises the production code.
+// No session machine, no codec, no wire.
+#[path = "../../../../shared/src/vb_decide.rs"]
+pub mod vb_decide;
+
 // Lane 5 (linux-bridge, Wave-2 port): source-anchor helper for the
 // source-pinning tests below. Resolves repo-root-relative anchors
 // without a build.rs stamp (manifest-relative default).
