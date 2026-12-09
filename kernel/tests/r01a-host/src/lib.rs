@@ -5850,3 +5850,11 @@ mod lane8_wave8_pins;
 // prepare, edit-lock AB-BA re-derivation (see the module header).
 #[cfg(test)]
 mod lane8_wave9_pins;
+
+// Lane 8 Wave-10 (fresh verification of 57765c2ca): EDIT-before-
+// THREADS funnel + hoisted admission end, kv-cache overflow/fork
+// fixes (78-test suite), server reply-validate parity incl. block
+// observe zeroing, codec-native second path + v1 golden (see the
+// module header).
+#[cfg(test)]
+mod lane8_wave10_pins;
