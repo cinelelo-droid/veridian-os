@@ -560,7 +560,7 @@ fn wave7_build_rs_delegates_header_validation_to_shared_parse_pin() {
     }
     let validate = arm_window(
         &build,
-        "fn validate_bzimage(path: &Path) -> (u64, u64) {",
+        "fn validate_bzimage(path: &Path) -> (u64, BzImageHeader) {",
         "fn rust_string_path(path: &Path) -> String {",
     );
     assert_eq!(

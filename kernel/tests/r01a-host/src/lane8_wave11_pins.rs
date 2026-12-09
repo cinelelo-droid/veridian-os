@@ -555,9 +555,19 @@ fn lane8_wave11_initramfs_boot_params_carry_chosen_gpa_pin() {
         .expect("payload validator");
     assert!(
         boot[vstart..].contains(
-            "linux_guest_initramfs_load_gpa(&header, kernel_gpa, initramfs.len() as u64)?;"
+            "linux_guest_payload_load_gpas(&header, initramfs.len() as u64)?;"
         ),
-        "payload validation must run the placement fit"
+        "payload validation must run the placement fit (wave-12 composed helper)"
+    );
+    let helper_at = boot
+        .find("pub fn linux_guest_payload_load_gpas(")
+        .expect("composed GPA+initramfs bound helper (wave-12)");
+    let helper = &boot[helper_at..];
+    assert!(
+        helper.contains("linux_guest_kernel_load_gpa(header)?;")
+            && helper
+                .contains("linux_guest_initramfs_load_gpa(header, kernel_gpa, initramfs_bytes)?;"),
+        "composed helper must run both relocation legs in order"
     );
 }
 
