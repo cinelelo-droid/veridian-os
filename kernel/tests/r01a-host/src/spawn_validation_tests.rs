@@ -3851,3 +3851,239 @@ fn llm_vision_starts_stay_no_arg_pin() {
         );
     }
 }
+
+// ---------------------------------------------------------------------
+// Lane 3 proc17: cross-module bound-constant agreement pins. The
+// spawn admission bounds are declared once in
+// `kernel/src/sched/spawn.rs` (`USER_CANONICAL_TOP`,
+// `DIRECT_MAP_OFFSET`, `MAX_ARG_BLOCK`) and mirrored by spelling in
+// the mm canonical sources, the syscall abi/sysarg mirrors, and the
+// single libveridian userspace mirror. These pins assert every
+// production spelling agrees with the spawn definitions, that the
+// arch syscall entry and the virtio-blk driver declare none of them,
+// and that no second independent 256/top literal disputes the bound
+// in the START path (CONFIGURE carriage, START arm, scheduler
+// delivery, TCB storage). Unrelated 256s (PML4 half indices in
+// `mm/vmm.rs`, the SYS_PRINT chunk buffer) are outside those windows
+// and stay unpinned here.
+// ---------------------------------------------------------------------
+
+/// Every production spelling of the three spawn bounds agrees with
+/// the `spawn.rs` definitions, at both the compiled-constant level
+/// and the source-spelling level (one declaration per site).
+#[test]
+fn bound_constants_agree_with_spawn_definitions_pin() {
+    assert_eq!(
+        crate::spawn::USER_CANONICAL_TOP,
+        0x0000_7FFF_FFFF_FFFF,
+        "spawn USER_CANONICAL_TOP value"
+    );
+    assert_eq!(
+        crate::spawn::DIRECT_MAP_OFFSET,
+        0xFFFF_8000_0000_0000,
+        "spawn DIRECT_MAP_OFFSET value"
+    );
+    assert_eq!(crate::spawn::MAX_ARG_BLOCK, 256, "spawn MAX_ARG_BLOCK value");
+    assert!(
+        crate::spawn::USER_CANONICAL_TOP < crate::spawn::DIRECT_MAP_OFFSET,
+        "user top must stay below the direct map"
+    );
+
+    let spawn = crate::source_pins::read_anchor("kernel/src/sched/spawn.rs");
+    assert_eq!(
+        spawn
+            .matches("pub const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;")
+            .count(),
+        1,
+        "spawn.rs must declare USER_CANONICAL_TOP exactly once"
+    );
+    assert_eq!(
+        spawn
+            .matches("pub const DIRECT_MAP_OFFSET: u64 = 0xFFFF_8000_0000_0000;")
+            .count(),
+        1,
+        "spawn.rs must declare DIRECT_MAP_OFFSET exactly once"
+    );
+    assert_eq!(
+        spawn.matches("pub const MAX_ARG_BLOCK: usize = 256;").count(),
+        1,
+        "spawn.rs must declare MAX_ARG_BLOCK exactly once"
+    );
+    assert!(
+        spawn.contains("entry <= USER_CANONICAL_TOP && entry < DIRECT_MAP_OFFSET"),
+        "spawn entry shape must gate on its own two bound names"
+    );
+
+    let user_range = crate::source_pins::read_anchor("kernel/src/mm/user_range.rs");
+    assert_eq!(
+        user_range
+            .matches("pub const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;")
+            .count(),
+        1,
+        "mm user_range must mirror the spawn top exactly once"
+    );
+    let address = crate::source_pins::read_anchor("kernel/src/mm/address.rs");
+    assert_eq!(
+        address
+            .matches("pub const DIRECT_MAP_OFFSET: u64 = 0xFFFF_8000_0000_0000;")
+            .count(),
+        1,
+        "mm address must mirror the spawn direct-map offset exactly once"
+    );
+    let vmm = crate::source_pins::read_anchor("kernel/src/mm/vmm.rs");
+    assert!(
+        vmm.contains("use super::address::{DIRECT_MAP_OFFSET"),
+        "vmm must consume the mm address DIRECT_MAP_OFFSET, not a local spelling"
+    );
+
+    let abi = crate::source_pins::read_anchor("kernel/src/syscall/abi.rs");
+    assert_eq!(
+        abi.matches("const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;")
+            .count(),
+        1,
+        "syscall abi must mirror the spawn top exactly once"
+    );
+    let sysarg = crate::source_pins::read_anchor("kernel/src/syscall/sysarg.rs");
+    assert_eq!(
+        sysarg
+            .matches("pub const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;")
+            .count(),
+        1,
+        "syscall sysarg must mirror the spawn top exactly once"
+    );
+    let dispatch = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    assert!(
+        dispatch.contains("sysarg::USER_CANONICAL_TOP == abi::USER_CANONICAL_TOP"),
+        "dispatch const asserts must keep the sysarg/abi tops equal"
+    );
+    assert!(
+        dispatch.contains("sysarg::USER_CANONICAL_TOP == crate::mm::user_range::USER_CANONICAL_TOP"),
+        "dispatch const asserts must keep sysarg tied to the mm top"
+    );
+
+    let lib = crate::source_pins::read_anchor("libveridian/src/syscalls.rs");
+    assert_eq!(
+        lib.matches("pub const MAX_ARG_BLOCK: usize = 256;").count(),
+        1,
+        "libveridian must declare the single userspace MAX_ARG_BLOCK mirror"
+    );
+}
+
+/// The arch syscall entry declares none of the three bounds (it is a
+/// trampoline/dispatcher tail with no bound literal), and the
+/// virtio-blk driver declares no local bound mirror — it delegates
+/// to the single libveridian mirror through the shared helper.
+#[test]
+fn arch_entry_and_virtio_declare_no_bound_spelling_pin() {
+    let entry = crate::source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
+    for needle in [
+        "USER_CANONICAL_TOP",
+        "DIRECT_MAP_OFFSET",
+        "MAX_ARG_BLOCK",
+        "0x0000_7FFF",
+        "0xFFFF_8000",
+    ] {
+        assert!(
+            !entry.contains(needle),
+            "arch syscall entry must not spell the spawn bound {needle:?}"
+        );
+    }
+
+    let drv = crate::source_pins::read_anchor("crates/virtio-blk-driver/src/main.rs");
+    for needle in [
+        "const MAX_ARG_BLOCK",
+        "USER_CANONICAL_TOP",
+        "DIRECT_MAP_OFFSET",
+        "0x0000_7FFF",
+        "0xFFFF_8000",
+    ] {
+        assert!(
+            !drv.contains(needle),
+            "virtio-blk driver must not declare the spawn bound {needle:?}"
+        );
+    }
+    assert!(
+        drv.contains("libveridian::syscalls::log_delivered_argv(\"[virtio-blk]\", arg_ptr, arg_len);"),
+        "driver must delegate argv validation to the libveridian mirror"
+    );
+}
+
+/// No second independent bound literal in the START path: the
+/// CONFIGURE carriage arm sizes and gates through
+/// `spawn::MAX_ARG_BLOCK` / `validate_arg_block_len`, the START arm
+/// only funnels into `start_thread_identity`, scheduler delivery
+/// lays out and clears through the spawn helpers, and TCB storage
+/// is sized by `super::spawn::MAX_ARG_BLOCK`. None of those windows
+/// may spell `256` or either bound hex literal.
+#[test]
+fn start_path_delegates_to_spawn_bound_no_second_literal_pin() {
+    let dispatch = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let cfg_at = dispatch
+        .find("SYS_TCB_CONFIGURE =>")
+        .expect("SYS_TCB_CONFIGURE arm must exist");
+    let cfg_rest = &dispatch[cfg_at..];
+    let cfg_end = cfg_rest
+        .find("SYS_TCB_START =>")
+        .expect("SYS_TCB_START arm must follow SYS_TCB_CONFIGURE");
+    let cfg_arm = &cfg_rest[..cfg_end];
+    assert!(
+        cfg_arm.contains("crate::sched::spawn::MAX_ARG_BLOCK"),
+        "CONFIGURE carriage must size its block from the spawn bound"
+    );
+    assert!(
+        cfg_arm.contains("crate::sched::spawn::validate_arg_block_len("),
+        "CONFIGURE carriage must gate length through the spawn helper"
+    );
+    for needle in ["256", "0x0000_7FFF", "0xFFFF_8000"] {
+        assert!(
+            !cfg_arm.contains(needle),
+            "CONFIGURE arm must not spell a second bound literal {needle:?}"
+        );
+    }
+
+    let start_at = dispatch
+        .find("SYS_TCB_START =>")
+        .expect("SYS_TCB_START arm must exist");
+    let start_rest = &dispatch[start_at..];
+    let start_end = start_rest
+        .find("SYS_THREAD_ID =>")
+        .expect("SYS_THREAD_ID arm must follow SYS_TCB_START");
+    let start_arm = &start_rest[..start_end];
+    assert!(
+        start_arm.contains("scheduler::start_thread_identity("),
+        "START arm must funnel into the scheduler start identity path"
+    );
+    for needle in ["256", "0x0000_7FFF", "0xFFFF_8000"] {
+        assert!(
+            !start_arm.contains(needle),
+            "START arm must not spell a second bound literal {needle:?}"
+        );
+    }
+
+    let sched = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let delivery = deliver_fn_window(&sched);
+    assert!(
+        delivery.contains("crate::sched::spawn::arg_delivery_layout("),
+        "delivery must lay out through the spawn helper"
+    );
+    assert!(
+        delivery.contains("crate::sched::spawn::MAX_ARG_BLOCK"),
+        "delivery clear must size from the spawn bound"
+    );
+    for needle in ["256", "0x0000_7FFF", "0xFFFF_8000"] {
+        assert!(
+            !delivery.contains(needle),
+            "delivery window must not spell a second bound literal {needle:?}"
+        );
+    }
+
+    let tcb = crate::source_pins::read_anchor("kernel/src/sched/tcb.rs");
+    assert!(
+        tcb.contains("[u8; super::spawn::MAX_ARG_BLOCK]"),
+        "TCB arg storage must size from the spawn bound"
+    );
+    assert!(
+        !tcb.contains("256"),
+        "TCB storage must not spell a second 256 literal"
+    );
+}
