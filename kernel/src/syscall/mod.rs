@@ -2862,41 +2862,53 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     .map(|owner_gen| (idx, owner_gen))
             });
 
-            let mut registry = BOUND_INTERRUPTS.lock();
-            match irq_registry::bind_slot(
-                &mut registry,
-                irq,
-                notification_id,
-                badge,
-                owner.map(|(idx, _)| idx),
-                owner.map(|(_, owner_gen)| owner_gen).unwrap_or(0),
-            ) {
-                Err(BindError::AlreadyBound) => {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} is already bound",
-                        irq
-                    );
-                    u64::MAX
-                }
-                Err(BindError::Full) => {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_INTERRUPT_BIND: BOUND_INTERRUPTS registry full"
-                    );
-                    u64::MAX
-                }
-                Ok(()) => {
-                    let vector = crate::arch::x86_64::pic::IRQ_BASE + irq;
-                    crate::arch::x86_64::ioapic::configure_irq(irq, vector, 0, true);
+            // Lane 7 Wave-9 (adapted from preserved WIP beed3cce3):
+            // BOUND_INTERRUPTS is also locked in IRQ context
+            // (trigger_hardware_interrupt via IDT vectors 33-47 and the
+            // timer tick). Mask interrupts around this thread-context
+            // critical section so a timer IRQ cannot land inside it and
+            // wedge uniprocessor on the spinlock. configure_irq stays
+            // under the registry lock exactly as before; the IRQ-context
+            // trigger path is intentionally left lock-only (it must
+            // never mask). The teardown release in abi.rs takes the
+            // same discipline.
+            crate::arch::x86_64::interrupts::without_interrupts(|| {
+                let mut registry = BOUND_INTERRUPTS.lock();
+                match irq_registry::bind_slot(
+                    &mut registry,
+                    irq,
+                    notification_id,
+                    badge,
+                    owner.map(|(idx, _)| idx),
+                    owner.map(|(_, owner_gen)| owner_gen).unwrap_or(0),
+                ) {
+                    Err(BindError::AlreadyBound) => {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} is already bound",
+                            irq
+                        );
+                        u64::MAX
+                    }
+                    Err(BindError::Full) => {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_INTERRUPT_BIND: BOUND_INTERRUPTS registry full"
+                        );
+                        u64::MAX
+                    }
+                    Ok(()) => {
+                        let vector = crate::arch::x86_64::pic::IRQ_BASE + irq;
+                        crate::arch::x86_64::ioapic::configure_irq(irq, vector, 0, true);
 
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x}",
-                        irq,
-                        notification_id,
-                        badge
-                    );
-                    0
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x}",
+                            irq,
+                            notification_id,
+                            badge
+                        );
+                        0
+                    }
                 }
-            }
+            })
         }
         SYS_CALL => {
             let endpoint_cap =

@@ -129,8 +129,15 @@ pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; IRQ_REGISTRY_SLOTS]>
 /// caller is the thread-death funnel (`delete_thread_identified_inner`),
 /// which invokes it after the TCB slot is erased. There is no unbind
 /// syscall and no rebind path. Returns the number of slots freed.
+///
+/// Lane 7 Wave-9: this thread-context lock takes the same IRQ-mask
+/// discipline as the SYS_INTERRUPT_BIND arm; the registry is also locked
+/// in IRQ context by `trigger_hardware_interrupt`, so holding it with
+/// interrupts enabled can wedge uniprocessor if a timer IRQ lands inside.
 pub fn release_interrupts_for_thread(thread_idx: usize, generation: u64) -> usize {
-    release_registry_for_thread(&mut BOUND_INTERRUPTS.lock(), thread_idx, generation)
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        release_registry_for_thread(&mut BOUND_INTERRUPTS.lock(), thread_idx, generation)
+    })
 }
 
 /// Dispatches a system call.
