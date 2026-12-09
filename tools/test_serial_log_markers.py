@@ -22,7 +22,7 @@ GREEN_LOG = """\
 """
 GREEN_SIDECAR = "iter1_exit_status=124\niter1_timeout_status=timed_out\n"
 
-# Advisory boot-step lines (waves 10-18 literals; see
+# Advisory boot-step lines (waves 10-21 literals; see
 # serial_log_markers.BOOT_STEP_PATTERNS). Synthetic fixtures only.
 BOOT_LOG = """\
 [KERN] VeridianOS boot
@@ -38,7 +38,7 @@ BOOT_LOG = """\
 Run /init as init process
 VeridianOS Linux guest init reached
 [SVM DEBUG] build_prepared_linux_guest entry
-[HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 kernel=0x1000000+12345 initramfs=None+0 acpi_rsdp=0xe0000 acpi_rsdt=0xe0030 acpi_fadt=0xe0060
+[HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 kernel=0x1000000+12345 initramfs=None+0 acpi_rsdp=0xe0000 acpi_rsdt=0xe0030 acpi_fadt=0xe0060 acpi_madt=0xe0140 acpi_xsdt=0xe0180 acpi_dsdt=0xe01c0
 [virtio-blk] argv=virtio-blk
 [virtio-blk] invalid argv pair
 [registry] argv=agent
@@ -480,15 +480,41 @@ class BootStepMarkerTests(unittest.TestCase):
             ],
             "kernel/src/arch/x86_64/vmx.rs": [
                 "[SVM DEBUG] build_prepared_linux_guest entry",
-                "[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} "
-                "kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} "
-                "acpi_rsdt={:#x} acpi_fadt={:#x}",
             ],
         }
         for rel, literals in expectations.items():
             text = (root / rel).read_text(encoding="utf-8")
             for literal in literals:
                 self.assertIn(literal, text, f"{literal!r} not in {rel}")
+        # Layout literal (either/or until the Lane 4 flip lands): this
+        # branch is based on the pre-Lane4 tip, where the vmx.rs layout
+        # format still ends at acpi_fadt={:#x} (madt/xsdt/dsdt carried
+        # in LinuxGuestLayout but unprinted). Lane 4 appends
+        # " acpi_madt={:#x} acpi_xsdt={:#x} acpi_dsdt={:#x}". Accept
+        # either exact end-of-format shape (the trailing '",' pins the
+        # end) so the suite passes standalone pre-merge and pins the
+        # full new literal post-merge; the integrator tightens this to
+        # the new shape only when flipping the r01a literal pins.
+        vmx = (root / "kernel/src/arch/x86_64/vmx.rs").read_text(
+            encoding="utf-8"
+        )
+        layout_prefix = (
+            "[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} "
+            "kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} "
+            "acpi_rsdt={:#x} acpi_fadt={:#x}"
+        )
+        pre_lane4_shape = layout_prefix + '",\n'
+        wave21_shape = (
+            layout_prefix
+            + " acpi_madt={:#x} acpi_xsdt={:#x} acpi_dsdt={:#x}"
+            + '",\n'
+        )
+        self.assertTrue(
+            pre_lane4_shape in vmx or wave21_shape in vmx,
+            "vmx layout literal must be either the pre-Lane4 "
+            "fadt-ending shape or the full wave-21 "
+            "madt/xsdt/dsdt shape",
+        )
 
     def test_wave15_hyp_layout_requires_acpi_rsdt_suffix(self):
         # Wave-14 (e197965ca..2b097304f) added the " acpi_rsdp={:#x}"
@@ -511,11 +537,15 @@ class BootStepMarkerTests(unittest.TestCase):
                 parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"]
             )
             self.assertEqual(parsed["boot_markers_found"], 0)
-        # Some(...) initramfs arm ({:?} of Option<u64>) also matches.
+        # Some(...) initramfs arm ({:?} of Option<u64>) also matches
+        # (with the full current suffix chain; the suffix-by-suffix
+        # requirement is pinned in
+        # test_wave21_hyp_layout_requires_madt_xsdt_dsdt_suffixes).
         new_line = (
             "[HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 "
             "kernel=0x1000000+12345 initramfs=Some(4194304)+999 "
-            "acpi_rsdp=0xe0000 acpi_rsdt=0xe0030\n"
+            "acpi_rsdp=0xe0000 acpi_rsdt=0xe0030 acpi_fadt=0xe0060 "
+            "acpi_madt=0xe0140 acpi_xsdt=0xe0180 acpi_dsdt=0xe01c0\n"
         )
         _, parsed, _ = verdict_of(GREEN_LOG + new_line, GREEN_SIDECAR)
         self.assertTrue(parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"])
@@ -525,95 +555,146 @@ class BootStepMarkerTests(unittest.TestCase):
         )
         self.assertFalse(parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"])
 
-    def test_wave17_hyp_layout_both_shapes_match(self):
+    def test_wave17_and_pre_wave21_layout_shapes_no_longer_match(self):
         # Wave-17 (3565bb746..4654a6f7f, linuxboot16) added the
         # " acpi_fadt={:#x}" suffix to the [HYP-LINUX] layout line
-        # (kernel/src/arch/x86_64/vmx.rs:1697 at the wave-17 pin).
-        # The advisory pattern admits that suffix optionally, so
-        # BOTH the current fadt shape and the pre-wave-17 rsdt-only
-        # shape must match boot_vmx_linux_layout_acpi_rsdp; the
-        # stale shapes without acpi_rsdt stay rejected by
+        # (kernel/src/arch/x86_64/vmx.rs:1697 at the wave-17 pin) and
+        # the advisory pattern then admitted it optionally, so both
+        # the fadt shape and the pre-wave-17 rsdt-only shape matched.
+        # Wave-21 (Lane 4) appended the acpi_madt=/acpi_xsdt=/
+        # acpi_dsdt= suffixes and the pattern now requires the full
+        # chain, so BOTH pre-wave-21 shapes (rsdt-only and
+        # fadt-ending) no longer match
+        # boot_vmx_linux_layout_acpi_rsdp; the stale shapes without
+        # acpi_rsdt stay rejected by
         # test_wave15_hyp_layout_requires_acpi_rsdt_suffix.
         prefix = (
             "[HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 "
             "kernel=0x1000000+12345 initramfs=None+0"
         )
-        current_fadt_line = (
+        fadt_line = (
             prefix
             + " acpi_rsdp=0xe0000 acpi_rsdt=0xe0030 acpi_fadt=0xe0060\n"
         )
         pre_wave17_rsdt_only_line = (
             prefix + " acpi_rsdp=0xe0000 acpi_rsdt=0xe0030\n"
         )
-        for shape_line in (current_fadt_line, pre_wave17_rsdt_only_line):
+        for shape_line in (fadt_line, pre_wave17_rsdt_only_line):
             _, parsed, _ = verdict_of(GREEN_LOG + shape_line, GREEN_SIDECAR)
-            self.assertTrue(
+            self.assertFalse(
                 parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"],
-                f"layout shape must match: {shape_line!r}",
+                f"pre-wave-21 layout shape must not match: {shape_line!r}",
             )
-        # The Some(...) initramfs arm matches with the fadt suffix too.
+            self.assertEqual(parsed["boot_markers_found"], 0)
+        full_line = (
+            prefix
+            + " acpi_rsdp=0xe0000 acpi_rsdt=0xe0030 acpi_fadt=0xe0060 "
+            "acpi_madt=0xe0140 acpi_xsdt=0xe0180 acpi_dsdt=0xe01c0\n"
+        )
+        _, parsed, _ = verdict_of(GREEN_LOG + full_line, GREEN_SIDECAR)
+        self.assertTrue(parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"])
+        # The Some(...) initramfs arm matches with the full suffix
+        # chain too.
         _, parsed, _ = verdict_of(
             GREEN_LOG
             + "[HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 "
             "kernel=0x1000000+12345 initramfs=Some(4194304)+999 "
-            "acpi_rsdp=0xe0000 acpi_rsdt=0xe0030 acpi_fadt=0xe0060\n",
+            "acpi_rsdp=0xe0000 acpi_rsdt=0xe0030 acpi_fadt=0xe0060 "
+            "acpi_madt=0xe0140 acpi_xsdt=0xe0180 acpi_dsdt=0xe01c0\n",
             GREEN_SIDECAR,
         )
         self.assertTrue(parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"])
-        # Unanchored mention of the current shape is not evidence.
+        # Unanchored mention of the full shape is not evidence.
         _, parsed, _ = verdict_of(
-            GREEN_LOG + "note: " + current_fadt_line, GREEN_SIDECAR
+            GREEN_LOG + "note: " + full_line, GREEN_SIDECAR
         )
         self.assertFalse(parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"])
 
-    def test_carried_but_unprinted_madt_xsdt_layout_suffixes_not_matched(self):
-        # Carried-but-unprinted layout fields: LinuxGuestLayout
-        # carries acpi_madt_gpa / acpi_xsdt_gpa (vmx.rs struct,
-        # populated from LINUX_GUEST_MADT_GPA / LINUX_GUEST_XSDT_GPA
-        # in linux_boot.rs; MADT landed wave-18, XSDT wave-19), but
-        # the [HYP-LINUX] layout serial_println! format ends at
-        # acpi_fadt={:#x} -- madt/xsdt are never printed. Pin the
-        # current blind spot truthfully: the current fadt shape
-        # matches, while a synthetic line also carrying
-        # acpi_madt=/acpi_xsdt= suffixes does NOT count. If the
-        # integrator later prints those fields, this test must be
-        # updated together with the pattern (advisory only).
+    def test_wave21_hyp_layout_requires_madt_xsdt_dsdt_suffixes(self):
+        # Wave-21 (Lane 4): LinuxGuestLayout already carried
+        # acpi_madt_gpa / acpi_xsdt_gpa / acpi_dsdt_gpa (vmx.rs struct,
+        # populated from LINUX_GUEST_MADT_GPA / LINUX_GUEST_XSDT_GPA /
+        # LINUX_GUEST_DSDT_GPA in linux_boot.rs; MADT landed wave-18,
+        # XSDT wave-19, DSDT by wave-20), but through wave-20 the
+        # [HYP-LINUX] layout serial_println! format ended at
+        # acpi_fadt={:#x} and madt/xsdt suffixes deliberately did not
+        # count (the wave-20 carried-but-unprinted pin, retired here).
+        # Lane 4 appends " acpi_madt={:#x} acpi_xsdt={:#x}
+        # acpi_dsdt={:#x}" to that format string; the pattern now
+        # requires all three in order after acpi_fadt=, anchored
+        # end-of-line. A line carrying the full suffix chain matches
+        # (madt, xsdt and dsdt likewise); a line missing any of them
+        # -- including the wave-20 fadt-ending shape -- no longer
+        # counts. Advisory only: the verdict stays GREEN either way.
         root = Path(__file__).resolve().parent.parent
         vmx = (root / "kernel/src/arch/x86_64/vmx.rs").read_text(
             encoding="utf-8"
         )
         self.assertIn("pub acpi_madt_gpa: u64,", vmx)
         self.assertIn("pub acpi_xsdt_gpa: u64,", vmx)
-        self.assertIn(
+        self.assertIn("pub acpi_dsdt_gpa: u64,", vmx)
+        # Source shape either/or on this pre-Lane4 basis (same
+        # rationale as test_boot_step_literals_exist_in_kernel_init_
+        # source): the fadt-ending shape now, the full wave-21 shape
+        # after the Lane 4 merge flips the literal pins.
+        layout_prefix = (
             "[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} "
             "kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} "
-            "acpi_rsdt={:#x} acpi_fadt={:#x}",
-            vmx,
+            "acpi_rsdt={:#x} acpi_fadt={:#x}"
         )
-        self.assertNotIn("acpi_madt={:#x}", vmx)
-        self.assertNotIn("acpi_xsdt={:#x}", vmx)
+        self.assertTrue(
+            layout_prefix + '",\n' in vmx
+            or layout_prefix
+            + " acpi_madt={:#x} acpi_xsdt={:#x} acpi_dsdt={:#x}"
+            + '",\n'
+            in vmx,
+            "vmx layout literal must be either the pre-Lane4 "
+            "fadt-ending shape or the full wave-21 "
+            "madt/xsdt/dsdt shape",
+        )
         prefix = (
             "[HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 "
             "kernel=0x1000000+12345 initramfs=None+0"
         )
-        current_fadt_line = (
+        fadt_end = (
             prefix
-            + " acpi_rsdp=0xe0000 acpi_rsdt=0xe0030 acpi_fadt=0xe0060\n"
+            + " acpi_rsdp=0xe0000 acpi_rsdt=0xe0030 acpi_fadt=0xe0060"
         )
-        _, parsed, _ = verdict_of(GREEN_LOG + current_fadt_line, GREEN_SIDECAR)
+        full_line = (
+            fadt_end
+            + " acpi_madt=0xe0140 acpi_xsdt=0xe0180 acpi_dsdt=0xe01c0\n"
+        )
+        _, parsed, _ = verdict_of(GREEN_LOG + full_line, GREEN_SIDECAR)
         self.assertTrue(parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"])
-        for suffixed_line in (
-            current_fadt_line.rstrip("\n") + " acpi_madt=0xe0140\n",
-            current_fadt_line.rstrip("\n") + " acpi_xsdt=0xe0180\n",
-            current_fadt_line.rstrip("\n")
-            + " acpi_madt=0xe0140 acpi_xsdt=0xe0180\n",
+        for missing_line in (
+            # Wave-20 fadt-ending shape: none of the three suffixes.
+            fadt_end + "\n",
+            # Each single suffix alone, and each proper prefix.
+            fadt_end + " acpi_madt=0xe0140\n",
+            fadt_end + " acpi_xsdt=0xe0180\n",
+            fadt_end + " acpi_dsdt=0xe01c0\n",
+            fadt_end + " acpi_madt=0xe0140 acpi_xsdt=0xe0180\n",
+            # dsdt present but xsdt missing.
+            fadt_end + " acpi_madt=0xe0140 acpi_dsdt=0xe01c0\n",
+            # Full chain but acpi_fadt= missing.
+            prefix
+            + " acpi_rsdp=0xe0000 acpi_rsdt=0xe0030 "
+            "acpi_madt=0xe0140 acpi_xsdt=0xe0180 acpi_dsdt=0xe01c0\n",
+            # Suffixes out of order.
+            fadt_end
+            + " acpi_xsdt=0xe0180 acpi_madt=0xe0140 acpi_dsdt=0xe01c0\n",
+            fadt_end
+            + " acpi_madt=0xe0140 acpi_dsdt=0xe01c0 acpi_xsdt=0xe0180\n",
+            # Trailing token after acpi_dsdt= (end-of-line anchor).
+            full_line.rstrip("\n") + " extra\n",
         ):
             verdict, parsed, _ = verdict_of(
-                GREEN_LOG + suffixed_line, GREEN_SIDECAR
+                GREEN_LOG + missing_line, GREEN_SIDECAR
             )
             self.assertFalse(
                 parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"],
-                f"madt/xsdt-suffixed layout must not count: {suffixed_line!r}",
+                f"layout missing a required suffix must not count: "
+                f"{missing_line!r}",
             )
             self.assertEqual(parsed["boot_markers_found"], 0)
             self.assertEqual(verdict, "GREEN")
