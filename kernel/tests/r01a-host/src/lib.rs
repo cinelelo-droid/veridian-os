@@ -5881,3 +5881,10 @@ mod lane8_wave12_pins;
 // bridge ordering/detach matrix (see the module header).
 #[cfg(test)]
 mod lane8_wave13_pins;
+
+// Lane 8 Wave-14 (fresh verification of 2b097304f): argv producer,
+// 4096 boundary matrix + wire InvalidBuffer, delivery lifecycle,
+// guest RSDP, FuncReq ack gate, markers13, fastpath audit
+// spot-checks (see the module header).
+#[cfg(test)]
+mod lane8_wave14_pins;
