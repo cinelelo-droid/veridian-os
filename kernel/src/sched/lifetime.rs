@@ -647,6 +647,26 @@ pub struct ExitNoticeRecord {
     pub state: ExitNoticeState,
 }
 
+/// Whether evidence captured under the TCB lock proves the named waiter
+/// is a deleted thread (Lane 3, Wave 9): the slot is still present, still
+/// holds the waiter's generation, and the phase-1 publication has set
+/// `dying`. The shape is intentionally narrow and fail-closed — it
+/// certifies exactly the evidence the thread-delete path holds at its
+/// linearization point and refuses every other shape (live waiter,
+/// recycled slot, absent slot), where the guarded sweep leaks the slot
+/// rather than risking a live waiter's met death. Absence or mismatch
+/// cannot strand garbage on the production path: the only erase site
+/// runs inside the delete path after its own sweep, so a capture that
+/// observes the slot gone or recycled implies a concurrent deleter
+/// already swept this identity in its phase-1 window.
+pub const fn deleted_waiter_sweep_admissible(
+    slot_present: bool,
+    generation_matches: bool,
+    dying: bool,
+) -> bool {
+    slot_present && generation_matches && dying
+}
+
 /// Fixed-size rendezvous table keyed by deceased `TcbIdentity`.
 /// Index reuse is safe: identity equality includes the generation, and a
 /// consumed record stays a `Claimed` tombstone until `release`.
@@ -863,6 +883,26 @@ impl ExitNoticeTable {
             }
         }
         freed
+    }
+
+    /// Guarded form of [`Self::sweep_abandoned_waiter`]: the raw sweep's
+    /// caller contract (the waiter MUST be deleted) is checked against
+    /// evidence captured under the TCB lock at the deletion
+    /// linearization point. A live waiter, a recycled slot or an absent
+    /// slot refuses fail-closed (`0` freed, table untouched), so a
+    /// mistaken caller can never lose a live waiter's met death through
+    /// this entry point. Returns the number of slots freed.
+    pub fn sweep_abandoned_waiter_guarded(
+        &mut self,
+        waiter: TcbIdentity,
+        slot_present: bool,
+        generation_matches: bool,
+        dying: bool,
+    ) -> usize {
+        if !deleted_waiter_sweep_admissible(slot_present, generation_matches, dying) {
+            return 0;
+        }
+        self.sweep_abandoned_waiter(waiter)
     }
 }
 

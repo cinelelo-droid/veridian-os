@@ -6,9 +6,9 @@
 //! TCB-cap/reply-target identity machinery.
 
 use crate::lifetime::{
-    exit_status_class, exit_status_code, exit_status_word, ExitDelivery, ExitNoticeError,
-    ExitNoticeTable, TcbIdentity, EXIT_CLASS_EXITED, EXIT_CLASS_FAULTED, EXIT_CLASS_KILLED,
-    EXIT_NOTICE_SLOTS,
+    deleted_waiter_sweep_admissible, exit_status_class, exit_status_code, exit_status_word,
+    ExitDelivery, ExitNoticeError, ExitNoticeTable, LifecycleModel, TcbIdentity,
+    EXIT_CLASS_EXITED, EXIT_CLASS_FAULTED, EXIT_CLASS_KILLED, EXIT_NOTICE_SLOTS,
 };
 
 fn deceased() -> TcbIdentity {
@@ -589,6 +589,280 @@ fn swept_met_death_rewait_parks_on_next_death_only() {
         Ok(ExitDelivery::Delivered(waiter()))
     );
     assert_eq!(table.claim_status(deceased(), waiter()), Ok(word()));
+}
+
+/// Guarded sweep refuses a LIVE waiter in every non-deleted evidence
+/// shape (Lane 3, Wave 9): not dying, generation mismatch (recycled
+/// slot), and absent slot all free nothing, and a live waiter's parked
+/// and met rendezvous both survive to claim exactly once.
+#[test]
+fn guarded_sweep_never_frees_live_waiter_records() {
+    let mut table = ExitNoticeTable::new();
+    let live_waiter = TcbIdentity::new(41, 1);
+    let met_dead = TcbIdentity::new(40, 1);
+    let parked_dead = TcbIdentity::new(42, 1);
+    // Met death owed to the live waiter.
+    assert_eq!(
+        table.register_waiter(met_dead, live_waiter),
+        Ok(ExitDelivery::Parked)
+    );
+    assert_eq!(
+        table.record_exit(met_dead, word()),
+        Ok(ExitDelivery::Delivered(live_waiter))
+    );
+    // Parked rendezvous of the same live waiter.
+    assert_eq!(
+        table.register_waiter(parked_dead, live_waiter),
+        Ok(ExitDelivery::Parked)
+    );
+
+    for (slot_present, generation_matches, dying) in [
+        (true, true, false),
+        (true, false, true),
+        (false, false, false),
+        (false, true, true),
+    ] {
+        assert!(!deleted_waiter_sweep_admissible(
+            slot_present,
+            generation_matches,
+            dying
+        ));
+        assert_eq!(
+            table.sweep_abandoned_waiter_guarded(
+                live_waiter,
+                slot_present,
+                generation_matches,
+                dying
+            ),
+            0
+        );
+    }
+
+    // Both rendezvous survive: the met death claims, the park still
+    // meets its death, and each claim is exactly-once.
+    assert_eq!(table.claim_status(met_dead, live_waiter), Ok(word()));
+    assert_eq!(
+        table.record_exit(parked_dead, word()),
+        Ok(ExitDelivery::Delivered(live_waiter))
+    );
+    assert_eq!(table.claim_status(parked_dead, live_waiter), Ok(word()));
+    assert_eq!(
+        table.claim_status(met_dead, live_waiter),
+        Err(ExitNoticeError::AlreadyClaimed)
+    );
+}
+
+/// Guarded sweep admits exactly the phase-1 deletion evidence
+/// (Lane 3, Wave 9): a `LifecycleModel` waiter is refused before
+/// `begin_delete` (the same linearization the production delete path
+/// publishes under the TCB lock) and admitted after it.
+#[test]
+fn guarded_sweep_admits_exactly_the_phase1_deleted_evidence() {
+    let mut table = ExitNoticeTable::new();
+    let mut model = LifecycleModel::new(60, 1, 0);
+    let gone_waiter = model.current_identity();
+    let dead = TcbIdentity::new(61, 1);
+    assert_eq!(
+        table.register_waiter(dead, gone_waiter),
+        Ok(ExitDelivery::Parked)
+    );
+    assert_eq!(
+        table.record_exit(dead, word()),
+        Ok(ExitDelivery::Delivered(gone_waiter))
+    );
+
+    // Pre-deletion evidence: live slot, generation matches, not dying.
+    assert!(!deleted_waiter_sweep_admissible(
+        model.live,
+        gone_waiter.matches(model.identity.index, model.reused_generation),
+        model.dying,
+    ));
+    assert_eq!(
+        table.sweep_abandoned_waiter_guarded(
+            gone_waiter,
+            model.live,
+            gone_waiter.matches(model.identity.index, model.reused_generation),
+            model.dying,
+        ),
+        0
+    );
+
+    // Phase-1 publication: dying is set, the identity is no longer
+    // current, and the guarded sweep now frees the met death.
+    model.begin_delete().expect("phase-1 delete publishes");
+    assert!(model.dying);
+    assert!(deleted_waiter_sweep_admissible(
+        model.live,
+        gone_waiter.matches(model.identity.index, model.reused_generation),
+        model.dying,
+    ));
+    assert_eq!(
+        table.sweep_abandoned_waiter_guarded(
+            gone_waiter,
+            model.live,
+            gone_waiter.matches(model.identity.index, model.reused_generation),
+            model.dying,
+        ),
+        1
+    );
+    assert_eq!(
+        table.claim_status(dead, gone_waiter),
+        Err(ExitNoticeError::NoRecord)
+    );
+}
+
+/// Deleted-waiter sweep frees BOTH abandoned shapes (Lane 3, Wave 9):
+/// one `AwaitingExit` park and one `Notified` met death naming the
+/// deleted waiter are freed (2 slots), while a live waiter's park and
+/// met death on other records survive untouched.
+#[test]
+fn guarded_sweep_frees_awaiting_and_notified_of_deleted_waiter_only() {
+    let mut table = ExitNoticeTable::new();
+    let gone_waiter = TcbIdentity::new(43, 1);
+    let live_waiter = TcbIdentity::new(41, 1);
+    let gone_parked_dead = TcbIdentity::new(44, 1);
+    let gone_met_dead = TcbIdentity::new(42, 1);
+    let live_met_dead = TcbIdentity::new(40, 1);
+    let live_parked_dead = TcbIdentity::new(45, 1);
+
+    assert_eq!(
+        table.register_waiter(gone_parked_dead, gone_waiter),
+        Ok(ExitDelivery::Parked)
+    );
+    assert_eq!(
+        table.register_waiter(gone_met_dead, gone_waiter),
+        Ok(ExitDelivery::Parked)
+    );
+    assert_eq!(
+        table.record_exit(gone_met_dead, word()),
+        Ok(ExitDelivery::Delivered(gone_waiter))
+    );
+    assert_eq!(
+        table.register_waiter(live_met_dead, live_waiter),
+        Ok(ExitDelivery::Parked)
+    );
+    assert_eq!(
+        table.record_exit(live_met_dead, word()),
+        Ok(ExitDelivery::Delivered(live_waiter))
+    );
+    assert_eq!(
+        table.register_waiter(live_parked_dead, live_waiter),
+        Ok(ExitDelivery::Parked)
+    );
+
+    // Phase-1 evidence for the deleted waiter frees exactly its two
+    // abandoned records.
+    assert_eq!(
+        table.sweep_abandoned_waiter_guarded(gone_waiter, true, true, true),
+        2
+    );
+    // The met death is gone with its record...
+    assert_eq!(
+        table.claim_status(gone_met_dead, gone_waiter),
+        Err(ExitNoticeError::NoRecord)
+    );
+    // ...and the abandoned park stages a fresh `Unclaimed` death.
+    assert_eq!(
+        table.record_exit(gone_parked_dead, word()),
+        Ok(ExitDelivery::Pending)
+    );
+
+    // The live waiter's rendezvous are untouched end to end.
+    assert_eq!(table.claim_status(live_met_dead, live_waiter), Ok(word()));
+    assert_eq!(
+        table.record_exit(live_parked_dead, word()),
+        Ok(ExitDelivery::Delivered(live_waiter))
+    );
+    assert_eq!(table.claim_status(live_parked_dead, live_waiter), Ok(word()));
+}
+
+/// The guarded sweep is idempotent across delete retries (Lane 3,
+/// Wave 9) and preserves the records it must never touch: a staged
+/// `Unclaimed` death stays claimable by a future waiter and a
+/// `Claimed` tombstone stays for the reaper sweep.
+#[test]
+fn guarded_sweep_is_idempotent_and_preserves_staged_and_claimed() {
+    let mut table = ExitNoticeTable::new();
+    let gone_waiter = TcbIdentity::new(71, 1);
+    let met_dead = TcbIdentity::new(70, 1);
+    let staged_dead = TcbIdentity::new(72, 1);
+    let claimed_dead = TcbIdentity::new(73, 1);
+    let claimed_waiter = TcbIdentity::new(74, 1);
+    assert_eq!(
+        table.register_waiter(met_dead, gone_waiter),
+        Ok(ExitDelivery::Parked)
+    );
+    assert_eq!(
+        table.record_exit(met_dead, word()),
+        Ok(ExitDelivery::Delivered(gone_waiter))
+    );
+    assert_eq!(
+        table.record_exit(staged_dead, word()),
+        Ok(ExitDelivery::Pending)
+    );
+    assert_eq!(
+        table.register_waiter(claimed_dead, claimed_waiter),
+        Ok(ExitDelivery::Parked)
+    );
+    assert_eq!(
+        table.record_exit(claimed_dead, word()),
+        Ok(ExitDelivery::Delivered(claimed_waiter))
+    );
+    assert_eq!(table.claim_status(claimed_dead, claimed_waiter), Ok(word()));
+
+    assert_eq!(
+        table.sweep_abandoned_waiter_guarded(gone_waiter, true, true, true),
+        1
+    );
+    // Delete-retry replay: nothing left naming the deleted waiter.
+    assert_eq!(
+        table.sweep_abandoned_waiter_guarded(gone_waiter, true, true, true),
+        0
+    );
+
+    // Staged death still delivers to a future waiter; tombstone stays.
+    assert_eq!(
+        table.register_waiter(staged_dead, waiter()),
+        Ok(ExitDelivery::Delivered(waiter()))
+    );
+    assert_eq!(table.claim_status(staged_dead, waiter()), Ok(word()));
+    assert_eq!(
+        table.claim_status(claimed_dead, claimed_waiter),
+        Err(ExitNoticeError::AlreadyClaimed)
+    );
+}
+
+/// Production ordering pin (Lane 3, Wave 9): the delete path sweeps
+/// the deleted waiter BEFORE its kill stamp records the death. A
+/// self-waited thread therefore loses only its park; the kill stamp
+/// stages `Unclaimed` and a future waiter still claims the death.
+#[test]
+fn guarded_sweep_before_kill_stamp_stages_self_waited_death() {
+    let mut table = ExitNoticeTable::new();
+    let self_waiter = TcbIdentity::new(50, 1);
+    assert_eq!(
+        table.register_waiter(self_waiter, self_waiter),
+        Ok(ExitDelivery::Parked)
+    );
+
+    // Delete-path order: guarded sweep of the deleted identity first...
+    assert_eq!(
+        table.sweep_abandoned_waiter_guarded(self_waiter, true, true, true),
+        1
+    );
+    // ...then the kill stamp stages the death with no waiter.
+    let killed = exit_status_word(EXIT_CLASS_KILLED, 0);
+    assert_eq!(
+        table.record_exit(self_waiter, killed),
+        Ok(ExitDelivery::Pending)
+    );
+
+    let future_waiter = TcbIdentity::new(51, 1);
+    assert_eq!(
+        table.register_waiter(self_waiter, future_waiter),
+        Ok(ExitDelivery::Delivered(future_waiter))
+    );
+    assert_eq!(table.claim_status(self_waiter, future_waiter), Ok(killed));
 }
 
 /// Status-word encoding round-trips class and code; the code keeps only the
