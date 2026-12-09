@@ -7868,3 +7868,173 @@ fn arg_block_cspace_destroy_overlap_saturating_hardening_pin() {
         "covered-check must carry no plain-add overlap end"
     );
 }
+
+// ---------------------------------------------------------------------
+// Wave-30 Lane 3 (proc29): destroy Phase-3 untyped-range collection
+// cap trace. The collector is a heapless Vec of capacity 64 and the
+// Phase-3 untyped loop pushes each freed range with a mapping to
+// the string "untyped range overflow". Pre-fix order: Phase 2
+// clears every slot first, then Phase 3 frees each untyped range
+// wholesale as it pushes. The 65th distinct releasable untyped
+// therefore fails the push AFTER the slots are gone and after up
+// to 64 wholesale range frees already returned phys to the PMM.
+// Trace: no second PMM free happens (the frame loop sits behind
+// the failing push and is never reached, and ranges past the cap
+// are never wholesale-freed), but the destroy aborts mid-free:
+// the first 64 untypeds are freed and registry-cleared, every
+// later object (untypeds past the cap, all frames, endpoints,
+// notifications, non-root cnodes) is stranded with its caps
+// already cleared, and a retry finds an empty candidate set,
+// passes vacuously, and frees only the root. So the overflow
+// asymmetry is partial-free plus leak, not double-free.
+// Reachability census (links pinned below): distinct untypeds are
+// minted only in create_root_cspace (six UntypedMemory::new sites;
+// Minimal mints 1, SystemManager at most 9), retype cannot mint an
+// Untyped (validate_retype_request has no Untyped arm), and
+// copy/mint only duplicate an existing cap. But duplication plus
+// IPC extra-cap deposit (at most 3 per message, type rules cover
+// Null, SharedFrame and cross-owner Frame only, Untyped passes)
+// can accumulate distinct untypeds from many Minimal roots into
+// one tree with no per-tree bound in the body below the 256
+// candidate cap and the 256-entry untyped registry. The 64 cap is
+// therefore reachable by construction-absence, so the fix is a
+// fail-closed preflight: count distinct untypeds Phase 3 would
+// free (registry extent present, no reference outside the tree),
+// refuse with the existing overflow string before any slot is
+// cleared when the count exceeds collector capacity, and keep the
+// Phase-3 push refusal as unreachable defense. Recovery: drop
+// excess untyped caps from the tree (revoke the slots) or tear
+// down holder cspaces first, then retry with slots intact.
+// ---------------------------------------------------------------------
+
+/// Mirror demonstration plus production source pin for the
+/// Phase-3 range-cap preflight in destroy_cspace.
+#[test]
+fn arg_block_cspace_destroy_untyped_range_cap_preflight_pin() {
+    const CAP: usize = 64;
+    // Pre-fix mirror: Phase 2 clears slots first, then Phase 3
+    // pushes and wholesale-frees in order. The 65th distinct
+    // releasable untyped errors after 64 frees, slots already gone.
+    let old_run = |distinct: usize| -> (usize, bool, bool) {
+        let mut pushed = 0usize;
+        let mut freed = 0usize;
+        let slots_cleared = true; // Phase 2 precedes every push
+        for _ in 0..distinct {
+            if pushed == CAP {
+                return (freed, true, slots_cleared);
+            }
+            pushed += 1;
+            freed += 1;
+        }
+        (freed, false, slots_cleared)
+    };
+    let (freed65, err65, cleared65) = old_run(65);
+    assert!(err65 && freed65 == CAP && cleared65, "mirror: 65 ranges abort post-clear after 64 wholesale frees");
+    let (freed64, err64, _) = old_run(64);
+    assert!(!err64 && freed64 == 64, "mirror: 64 ranges still pass pre-fix");
+
+    // Post-fix mirror: preflight counts distinct releasable ranges
+    // (duplicates collapse, references outside the tree excluded).
+    // Refusal fires before any clear or free; 64 passes, 65 refuses.
+    let new_verdict = |slots: &[(u64, bool)]| -> bool {
+        // (object id, referenced outside tree)
+        let mut seen: Vec<u64> = Vec::new();
+        let mut count = 0usize;
+        for &(id, outside) in slots {
+            if seen.contains(&id) {
+                continue;
+            }
+            seen.push(id);
+            if !outside {
+                count += 1;
+            }
+        }
+        count <= CAP
+    };
+    let distinct = |n: u64, outside_from: u64| -> Vec<(u64, bool)> {
+        (1..=n).map(|id| (id, id >= outside_from)).collect()
+    };
+    assert!(new_verdict(&distinct(64, u64::MAX)), "mirror: 64 releasable ranges pass preflight");
+    assert!(!new_verdict(&distinct(65, u64::MAX)), "mirror: 65 releasable ranges refuse preflight");
+    assert!(new_verdict(&distinct(66, 65)), "mirror: 64 releasable plus 2 shared pass (66 slots)");
+    assert!(!new_verdict(&distinct(66, 66)), "mirror: 65 releasable plus 1 shared refuse (66 slots)");
+    let dup65: Vec<(u64, bool)> = (1..=40u64).flat_map(|id| [(id, false), (id, false)]).take(65).collect();
+    assert!(dup65.len() == 65 && new_verdict(&dup65), "mirror: 65 slots over 33 distinct ranges pass (dedup)");
+
+    // Production binding: one named capacity shared by the
+    // collector and the preflight, the overflow string carried
+    // exactly twice (preflight refusal plus Phase-3 defense), the
+    // preflight refusal ahead of Phase-2 slot clearing, and the
+    // releasable count consulting outside-tree references.
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    assert!(
+        space.contains("const MAX_DESTROY_UNTYPED_RANGES: usize = 64;"),
+        "collector capacity must be one named constant"
+    );
+    let destroy = window_from(&space, "pub fn destroy_cspace(", "impl CapabilitySpace {");
+    assert!(
+        destroy.contains("heapless::Vec<(u64, u64), MAX_DESTROY_UNTYPED_RANGES>"),
+        "range collector must use the named capacity"
+    );
+    assert_eq!(
+        destroy.matches("untyped range overflow").count(),
+        2,
+        "destroy must carry the preflight refusal plus the Phase-3 defense"
+    );
+    let refusal_at = destroy
+        .find("untyped range overflow")
+        .expect("the range-cap preflight refusal must exist");
+    let remove_at = destroy.find(".remove(i)").expect("Phase 2 must clear slots via cnode.remove");
+    let phase3_at = destroy
+        .find("Phase 3: free unreferenced objects")
+        .expect("object frees must be Phase 3");
+    assert!(
+        refusal_at < remove_at && remove_at < phase3_at,
+        "range-cap refusal must precede slot clearing and every free"
+    );
+    assert!(
+        destroy.contains("referenced_outside_tree("),
+        "preflight must count only ranges with no reference outside the tree"
+    );
+    assert!(
+        space.contains("fn referenced_outside_tree(&self, tree: &[u64], cap_type: CapType, obj_id: u64) -> bool"),
+        "the outside-tree reference scan must exist beside object_referenced"
+    );
+
+    // Census links: the cap is reachable, so this is a fix pin and
+    // not a pins-only proof. Mint sites, registry and candidate
+    // bounds, no Untyped retype, copy duplicates only, IPC deposit
+    // passes Untyped caps three at a time with no type refusal.
+    assert_eq!(
+        space.matches("UntypedMemory::new(").count(),
+        6,
+        "distinct untypeds are minted only at the six create_root_cspace sites"
+    );
+    assert!(
+        space.contains("const MAX_REGISTRY_UNTYPEDS: usize = 256;"),
+        "the untyped registry bound sits far above the 64 range cap"
+    );
+    assert!(
+        destroy.contains("heapless::Vec<(CapType, u64), 256>"),
+        "the candidate cap admits up to 256 caps per tree, above the 64 range cap"
+    );
+    let validate = window_from(&space, "fn validate_retype_request(", "fn create_root_cspace(");
+    assert!(
+        !validate.contains("CapType::Untyped =>") && validate.contains("object type not supported by SYS_RETYPE"),
+        "retype cannot mint a nested Untyped"
+    );
+    let copy = window_from(&space, "fn copy_cap_to_cnode_slot(", "fn mint_cap_to_cnode_slot(");
+    assert!(
+        copy.contains(".mint(source_cap.rights") && !copy.contains("alloc_untyped"),
+        "copy duplicates the source cap object and mints no new untyped"
+    );
+    let deposit = window_from(
+        &space,
+        "pub(crate) fn deposit_ipc_caps_transactional(",
+        "pub(crate) fn test_create_cnode(",
+    );
+    assert!(
+        deposit.contains("cap.cap_type == CapType::SharedFrame") && !deposit.contains("Untyped"),
+        "IPC deposit type rules pass Untyped caps, so distinct untypeds can accumulate past 64"
+    );
+}
