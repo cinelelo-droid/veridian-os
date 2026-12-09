@@ -39,6 +39,20 @@
 # validates a newc cpio payload read-only). The bare-tar replica in
 # run_case below is the intentional before/after oracle, not a
 # production construction.
+#
+# Backend derivation (section 7): run-phase4-virtio.sh writes a
+# backend= sidecar label derived inline (mirroring detect_boot_backend
+# in tools/boot_backend.sh): WSL2 when the kernel release carries the
+# WSL2 token or microsoft-standard, else LINUX, suffixed with the
+# validated --accel value uppercased; an empty release yields UNKNOWN
+# (fail-closed, never a guessed LINUX/WSL2 label). Verified from the
+# runner body: the only inputs are BOOT_BACKEND_KERNEL_RELEASE (else
+# uname -r) and --accel. WSL_DISTRO_NAME and WSL_INTEROP are not read,
+# so they are pinned as decoys: setting them must not flip the label,
+# and clearing them must not veto a WSL2 release. Section 7 extracts
+# the derivation block verbatim from the runner and evaluates it per
+# env combo, so a logic mutation in the runner fails here, and no
+# QEMU run is needed.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RUNNER="$ROOT/tools/run-phase4-virtio.sh"
@@ -284,6 +298,107 @@ if [[ "$(grep -c 'python3 tools/build_d1_disk.py' "$ROOT/tools/build-image.sh" |
 else
     bad "D1 image pin drift"
 fi
+
+# 7. Backend derivation mutation coverage (Lane 6 wave30).
+# 7a. Static shape: the derivation block, the accel validation feeding
+# its suffix, and the sidecar echo are pinned verbatim.
+if grep -qF '*WSL2*|*microsoft-standard*' "$RUNNER" \
+    && grep -qF 'backend_label="${env_label}-${accel^^}"' "$RUNNER" \
+    && grep -qF 'backend_label="UNKNOWN"' "$RUNNER" \
+    && grep -qF 'echo "backend=$backend_label"' "$RUNNER" \
+    && grep -qF 'case "$accel" in kvm|tcg)' "$RUNNER"; then
+    ok "run-phase4-virtio.sh: backend derivation shape pinned (WSL2/microsoft-standard glob, accel suffix, UNKNOWN branch, sidecar echo)"
+else
+    bad "run-phase4-virtio.sh backend derivation shape drift"
+fi
+
+# 7b. No hardcoded backend label: the historical fixed WSL2-KVM guess
+# must not return in any literal form.
+if ! grep -qE 'backend_label="(WSL2|LINUX)' "$RUNNER" \
+    && ! grep -qF 'backend=WSL2' "$RUNNER" \
+    && ! grep -qF 'backend=LINUX' "$RUNNER"; then
+    ok "run-phase4-virtio.sh: no hardcoded backend label literal"
+else
+    bad "run-phase4-virtio.sh hardcoded backend label literal found"
+fi
+
+# 7c. Decoy env vars are unread: verified from the runner body, the
+# derivation reads only BOOT_BACKEND_KERNEL_RELEASE (else uname -r)
+# and --accel; WSL_DISTRO_NAME and WSL_INTEROP appear nowhere.
+if [[ "$(grep -c 'WSL_DISTRO_NAME' "$RUNNER" || true)" -eq 0 ]] \
+    && [[ "$(grep -c 'WSL_INTEROP' "$RUNNER" || true)" -eq 0 ]] \
+    && grep -qF 'BOOT_BACKEND_KERNEL_RELEASE-$(uname -r' "$RUNNER"; then
+    ok "run-phase4-virtio.sh: WSL_DISTRO_NAME/WSL_INTEROP unread (kernel release + uname only)"
+else
+    bad "run-phase4-virtio.sh backend input drift (decoy env read or release override gone)"
+fi
+
+# 7d. Behavioral mutation cases: extract the derivation block verbatim
+# (kernel_release assignment through its closing fi) and evaluate it
+# under each env combo. The guard keeps extraction honest: a refactor
+# that moves or reshapes the block fails loudly instead of passing on
+# a stale copy.
+BACKEND_SNIPPET="$TMP/backend_snippet.sh"
+sed -n '/^kernel_release=/,/^fi$/p' "$RUNNER" >"$BACKEND_SNIPPET"
+if grep -qF 'kernel_release=' "$BACKEND_SNIPPET" \
+    && grep -qF 'microsoft-standard' "$BACKEND_SNIPPET" \
+    && grep -qF 'accel^^' "$BACKEND_SNIPPET" \
+    && grep -qF 'UNKNOWN' "$BACKEND_SNIPPET"; then
+    ok "backend derivation block extractable verbatim from runner"
+else
+    bad "backend derivation block extraction failed (block moved or reshaped)"
+fi
+
+derive_backend() {
+    # $1 release mode (set|empty|unset), $2 release value,
+    # $3 accel (kvm|tcg), $4 stub uname -r value, $5 decoys (set|unset)
+    local mode="$1" release="$2" accel_v="$3" stub_rel="$4" decoys="$5"
+    (
+        accel="$accel_v"
+        STUB_REL="$stub_rel"
+        uname() { printf '%s\n' "$STUB_REL"; }
+        case "$mode" in
+            set) BOOT_BACKEND_KERNEL_RELEASE="$release" ;;
+            empty) BOOT_BACKEND_KERNEL_RELEASE="" ;;
+            unset) unset BOOT_BACKEND_KERNEL_RELEASE ;;
+        esac
+        case "$decoys" in
+            set) WSL_DISTRO_NAME="Ubuntu"; WSL_INTEROP="/run/WSL/1_interop" ;;
+            unset) unset WSL_DISTRO_NAME WSL_INTEROP ;;
+        esac
+        eval "$(cat "$BACKEND_SNIPPET")"
+        printf '%s' "$backend_label"
+    )
+}
+
+check_backend() {
+    # $1 label, $2 expected backend, rest passed to derive_backend
+    local label="$1" want="$2"; shift 2
+    local got
+    got=$(derive_backend "$@")
+    if [[ "$got" == "$want" ]]; then
+        ok "$label (backend=$got)"
+    else
+        bad "$label (got=$got want=$want)"
+    fi
+}
+
+check_backend "backend: canonical microsoft-standard-WSL2 + kvm" "WSL2-KVM" set "6.18.33.2-microsoft-standard-WSL2" kvm "" unset
+check_backend "backend: microsoft-standard without WSL2 token + kvm" "WSL2-KVM" set "6.8.0-microsoft-standard" kvm "" unset
+check_backend "backend: WSL2 token without microsoft-standard + tcg" "WSL2-TCG" set "6.8.0-customWSL2build" tcg "" unset
+check_backend "backend: generic kernel + kvm" "LINUX-KVM" set "6.8.0-31-generic" kvm "" unset
+check_backend "backend: generic kernel + tcg" "LINUX-TCG" set "6.8.0-31-generic" tcg "" unset
+check_backend "backend: WSL2 kernel + tcg (accel suffix follows --accel)" "WSL2-TCG" set "5.15.167.1-microsoft-standard-WSL2" tcg "" unset
+check_backend "backend: set-but-empty release + kvm fails closed" "UNKNOWN" empty "" kvm "" unset
+check_backend "backend: set-but-empty release + tcg fails closed" "UNKNOWN" empty "" tcg "" unset
+check_backend "backend: unset override reads uname -r (generic) + kvm" "LINUX-KVM" unset "" kvm "6.8.0-31-generic" unset
+check_backend "backend: unset override reads uname -r (WSL2) + tcg" "WSL2-TCG" unset "" tcg "6.18.33.2-microsoft-standard-WSL2" unset
+check_backend "backend: unset override, empty uname + kvm fails closed" "UNKNOWN" unset "" kvm "" unset
+check_backend "backend: decoy WSL env set + generic kernel stays LINUX" "LINUX-KVM" set "6.8.0-31-generic" kvm "" set
+check_backend "backend: decoy WSL env set + WSL2 kernel stays WSL2" "WSL2-KVM" set "6.18.33.2-microsoft-standard-WSL2" kvm "" set
+check_backend "backend: lowercase wsl2 only + kvm stays LINUX (case-sensitive glob)" "LINUX-KVM" set "6.8.0-wsl2" kvm "" unset
+check_backend "backend: near-miss WSL (no 2) + kvm stays LINUX" "LINUX-KVM" set "6.8.0-WSL" kvm "" unset
+check_backend "backend: WSL2 release with trailing space + kvm" "WSL2-KVM" set "6.8.0-microsoft-standard-WSL2 " kvm "" unset
 
 echo "RESULT pass=$pass fail=$fail"
 [[ "$fail" -eq 0 ]]
