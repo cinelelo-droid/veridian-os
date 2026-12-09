@@ -522,6 +522,42 @@ PASS; D1 pin fresh `e4af856c...5f4a` 8388608 B. TESTED only —
 still nothing BOOTED (QEMU absent). Disk 10G free (87%), watch
 continues.
 
+## Wave 16 (base 760849380) — integrated, tip c13204d44
+
+Lane 1 `orch2/lane1-shell14` first argv CONSUMER: virtio-blk
+driver `_start(arg_ptr, arg_len)` validates (zero pair untouched;
+invalid pair never derefed) then logs delivered program name;
+lane 2 `orch2/lane2-vfs14` REAL silent-truncation defect found
+and fixed: direct inprocess `send_write` capped at 4096 and
+reported success — now refuses `FileTooLarge` pre-staging (+5
+pins); lane 3 `orch2/lane3-proc15` admission-balance +
+CONFIGURE-store/frame-rewrite atomicity pins (4, no imbalance);
+lane 4 `orch2/lane4-linuxboot15` FADT verify-first STOP fallback
+(parser demands nonzero PM timer block; VMX has no PM device,
+SVM stub is backend-local — no truthful fill; doc+3 pins);
+lane 5 `orch2/lane5-bridge15` `export_id` skeleton value
+(mint-once at first Export/ExportAck, stable through detach,
+cleared on Ready exit; documented non-wire); lane 6
+`orch2/lane6-boot15` vmx marker regex extended to `acpi_rsdt`
+suffix (closes lane8 wave-15 verify REQUEST-CHANGES) +
+removed-prints absence pins; lane 7 `orch2/lane7-sec14`
+`PageTableEditGuard` RAII API (blocking + try ctors) with closure
+accessor reimplemented on guard, zero new take sites — sec12
+blocker 3 API half landed, usage deferred; lane 8
+`orch2/lane8-verify15` wave-15 verification 6x APPROVE + markers
+REQUEST-CHANGES (closed same wave by lane 6), 13 pins; lane 9
+`orch2/lane9-ci14` matrix on base (first r01a attempt 1688/20
+cleared by sanctioned clean). Integrator pin fixes: export_id
+literals x5, driver-consumer flips x2, guard-API legs in
+wave9/wave10/wave14 pins, markers drift flip.
+
+Architect gates on integrated tip (independent): r01a-host 1735
+passed / 0 failed / 19 ignored + 19 doctests; veridian-vfs-core
+1344 passed; abi-freeze/slots/inv-sym PASS; kernel build exit 0;
+init LINK exit 0 (ELF 336120 B); lane6 fixtures 16 + 42 + 28
+PASS; D1 pin fresh `e4af856c...5f4a` 8388608 B. TESTED only —
+still nothing BOOTED (QEMU absent). Disk 11G free (86%).
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
