@@ -7690,6 +7690,14 @@ mod lane8_wave41_f1_pins;
 // production change (see header).
 #[cfg(test)]
 mod lane8_wave42_f1_pins;
+// Lane 3 Wave-43 (proc42): F1 step S2 capacity closure. Derives
+// the 2-slot server-local need (2101 READ + 2102 WRITE renumber)
+// against kernel creation caps (radix [4..12], pool 65536,
+// registry 256, 4 MiB bootstrap untyped); capacity PROVEN for
+// the renumbered shape, fail-closed MAX mapping pinned; spec
+// only, no production change (see header).
+#[cfg(test)]
+mod lane8_wave43_f1_pins;
 // Lane 8 Wave-41 (shell Read-trailer drain): trailer derivation,
 // bounded drain census, cat not wired (see header).
 #[cfg(test)]
