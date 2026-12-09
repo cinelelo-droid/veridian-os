@@ -15635,4 +15635,355 @@ mod tests {
             );
         }
     }
+
+    // -- HELLO duplicate cells across states (wave 47) --
+    //
+    // Hand oracle from the `on_hello` body, stated before
+    // running. State is matched first, before any negotiation
+    // runs: in `AwaitingHello` the offer is decided atomically
+    // (acceptance enters `Ready` fresh, refusal closes
+    // erased); in `Ready` and in `AwaitingByeAck` every HELLO
+    // — same offer, different negotiating offer, or an offer
+    // whose window would itself refuse — answers
+    // `RefusedBadState` (code 5) with no arm mutating
+    // anything: no renegotiation, no close, no beside-state
+    // reset, no mint-counter re-arm. A HELLO carries no
+    // request id (pinned in the first cell): its identity is
+    // exactly the offer triple, so "same id" below is the
+    // identical triple replayed and "different id" is a
+    // changed window or mask. Refusal cells snapshot-compare
+    // for zero mutation, then prove the follow-on state the
+    // body promises still works on the same session.
+
+    #[test]
+    fn hello_duplicate_from_clean_fresh_awaiting_hello_same_and_different_offer_pure() {
+        // Identity pin first: a HELLO is its triple alone,
+        // which is why same- and different-offer duplicates
+        // are the only identity cells that can exist.
+        let first = VbHello::new(1, 1, u32::MAX);
+        assert_eq!(first.peer_min, 1);
+        assert_eq!(first.peer_max, 1);
+        assert_eq!(first.offered_features, u32::MAX);
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let ready_state = VbSessionState::Ready {
+            version: 1,
+            features: 0,
+        };
+        let bad_state = VbSessionEvent::RefusedBadState {
+            code: VB_ERR_BAD_STATE,
+        };
+        // Clean fresh origin: AwaitingHello, nothing held,
+        // mint counter armed at 1.
+        let mut session = VbSession::new();
+        assert_eq!(session.state(), VbSessionState::AwaitingHello);
+        assert_eq!(session.negotiated(), None);
+        assert_beside_states_empty(&session);
+        assert_eq!(session.export_id(), 0);
+        assert_eq!(session.next_export_id, 1);
+        // The first HELLO decides atomically in AwaitingHello.
+        assert_eq!(
+            session.on_hello(first),
+            VbSessionEvent::HelloAccepted(granted),
+            "first HELLO from clean fresh AwaitingHello"
+        );
+        assert_eq!(session.state(), ready_state);
+        assert_eq!(session.negotiated(), Some(granted));
+        assert_beside_states_empty(&session);
+        assert_eq!(session.next_export_id, 1, "Ready entry re-arms the mint");
+        // Same-offer duplicate, twice running: refused
+        // bad-state, snapshot-pure against the post-accept
+        // session — the replay neither renegotiates nor
+        // re-arms.
+        for repeat in 1..=2 {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                session.on_hello(first),
+                bad_state,
+                "same-offer duplicate HELLO #{repeat}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("same-offer duplicate HELLO #{repeat}"),
+            );
+            assert_eq!(session.state(), ready_state);
+            assert_eq!(session.negotiated(), Some(granted));
+        }
+        // Different-offer duplicates: a negotiating window,
+        // a below-min refusing window, an above-max refusing
+        // window and an inverted window. State is checked
+        // first, so even the refusing windows answer
+        // bad-state — never HelloRefused, never Closed.
+        let different = [
+            VbHello::new(0, 255, u32::MAX),
+            VbHello::new(0, 0, 0),
+            VbHello::new(2, 2, 0),
+            VbHello::new(255, 0, u32::MAX),
+        ];
+        assert_eq!(different.len(), 4);
+        for hello in different {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                session.on_hello(hello),
+                bad_state,
+                "different-offer duplicate HELLO {hello:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("different-offer duplicate HELLO {hello:?}"),
+            );
+            assert_eq!(session.state(), ready_state, "{hello:?}");
+            assert_eq!(session.negotiated(), Some(granted), "{hello:?}");
+            assert_eq!(session.next_export_id, 1, "{hello:?}: never re-armed");
+        }
+        // Follow-on per the body: the session is still the
+        // accepted Ready epoch — non-HELLO traffic accepts
+        // and the first export dispatch mints id 1, proving
+        // no duplicate consumed or re-armed the counter.
+        assert_eq!(session.on_non_hello(), VbSessionEvent::NonHelloAccepted);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Export),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Export,
+                negotiated: granted,
+            }),
+            "export after duplicate HELLOs mints the fresh epoch id"
+        );
+        assert_eq!(session.state(), ready_state);
+        assert_eq!(session.export_id(), 1);
+        assert_eq!(session.next_export_id, 2);
+    }
+
+    #[test]
+    fn hello_in_ready_clean_and_dirty_refuses_bad_state_snapshot_pure() {
+        // The Ready arm per the body: state first, so the
+        // entry offer replayed, a different negotiating
+        // offer, and refusing windows all refuse bad-state
+        // snapshot-pure — clean and dirty alike. The dirty
+        // leg additionally proves the follow-on state
+        // functionally: the outstanding FUNC ids and ping
+        // still complete after every refused HELLO.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let ready_state = VbSessionState::Ready {
+            version: 1,
+            features: 0,
+        };
+        let bad_state = VbSessionEvent::RefusedBadState {
+            code: VB_ERR_BAD_STATE,
+        };
+        let offers = [
+            VbHello::new(1, 1, u32::MAX),
+            VbHello::new(0, 255, u32::MAX),
+            VbHello::new(0, 0, 0),
+            VbHello::new(2, 2, u32::MAX),
+        ];
+        assert_eq!(offers.len(), 4);
+        // Clean Ready: nothing minted, nothing outstanding.
+        let mut clean = ready_session();
+        assert_eq!(clean.state(), ready_state);
+        assert_eq!(clean.negotiated(), Some(granted));
+        assert_beside_states_empty(&clean);
+        assert_eq!(clean.export_id(), 0);
+        assert_eq!(clean.next_export_id, 1);
+        for hello in offers {
+            let before = refusal_snapshot(&clean);
+            assert_eq!(clean.on_hello(hello), bad_state, "clean Ready {hello:?}");
+            assert_refusal_mutated_nothing(
+                &before,
+                &clean,
+                format_args!("clean Ready HELLO {hello:?}"),
+            );
+            assert_eq!(clean.state(), ready_state, "{hello:?}");
+            assert_eq!(clean.negotiated(), Some(granted), "{hello:?}");
+        }
+        assert_eq!(clean.on_non_hello(), VbSessionEvent::NonHelloAccepted);
+        assert_eq!(
+            dispatch(&mut clean, VbDispatchOp::Export),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Export,
+                negotiated: granted,
+            }),
+            "clean Ready still mints after refused HELLOs"
+        );
+        assert_eq!(clean.export_id(), 1);
+        assert_eq!(clean.next_export_id, 2);
+        // Dirty Ready: every flag set, FUNC 7/8 and ping
+        // {3, 4} outstanding, minted id 1 held, counter 2.
+        let mut dirty = dirty_ready_session();
+        assert_eq!(dirty.state(), ready_state);
+        assert_eq!(dirty.negotiated(), Some(granted));
+        assert_dirty_beside_states(&dirty);
+        assert_eq!(dirty.export_id(), 1);
+        assert_eq!(dirty.next_export_id, 2);
+        for hello in offers {
+            let before = refusal_snapshot(&dirty);
+            assert_eq!(dirty.on_hello(hello), bad_state, "dirty Ready {hello:?}");
+            assert_refusal_mutated_nothing(
+                &before,
+                &dirty,
+                format_args!("dirty Ready HELLO {hello:?}"),
+            );
+            assert_eq!(dirty.state(), ready_state, "{hello:?}");
+            assert_eq!(dirty.negotiated(), Some(granted), "{hello:?}");
+            assert_dirty_beside_states(&dirty);
+            assert_eq!(dirty.export_id(), 1, "{hello:?}: minted id stands");
+            assert_eq!(dirty.next_export_id, 2, "{hello:?}: never re-armed");
+        }
+        // Follow-on: nothing was renegotiated away — the
+        // outstanding FUNC id and ping pair still complete
+        // on this same session, in the accepted Ready epoch.
+        let before = refusal_snapshot(&dirty);
+        assert_eq!(dirty.on_non_hello(), VbSessionEvent::NonHelloAccepted);
+        assert_refusal_mutated_nothing(
+            &before,
+            &dirty,
+            format_args!("dirty Ready non-HELLO after refused HELLOs"),
+        );
+        assert_eq!(
+            dispatch(&mut dirty, VbDispatchOp::FuncResp { request_id: 7 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 7,
+                negotiated: granted,
+            }),
+            "FUNC 7 survived every refused HELLO"
+        );
+        assert_eq!(
+            dispatch(&mut dirty, VbDispatchOp::Pong { tag: 3, nonce: 4 }),
+            Ok(VbDispatchEvent::PongCompleted {
+                tag: 3,
+                nonce: 4,
+                negotiated: granted,
+            }),
+            "ping {{3, 4}} survived every refused HELLO"
+        );
+        assert_eq!(dirty.state(), ready_state);
+        assert_eq!(dirty.negotiated(), Some(granted));
+        assert_eq!(dirty.export_id(), 1);
+        assert_eq!(dirty.next_export_id, 2);
+    }
+
+    #[test]
+    fn hello_in_awaiting_bye_ack_origins_refuses_bad_state_snapshot_pure_then_confirm() {
+        // The AwaitingByeAck arm per the body: a teardown is
+        // already in flight, so every HELLO — the entry
+        // offer replayed, a different negotiating offer, or
+        // a refusing window — refuses bad-state
+        // snapshot-pure from every origin, twice per offer.
+        // The refusals consume nothing: the ByeAck confirm
+        // still closes the same session (erasing even the
+        // forged dirty triple, per the dispatch body), and
+        // HELLO there answers Closed, purely.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let awaiting = VbSessionState::AwaitingByeAck {
+            version: 1,
+            features: 0,
+        };
+        let bad_state = VbSessionEvent::RefusedBadState {
+            code: VB_ERR_BAD_STATE,
+        };
+        let offers = [
+            VbHello::new(1, 1, u32::MAX),
+            VbHello::new(0, 255, u32::MAX),
+            VbHello::new(0, 0, 0),
+            VbHello::new(2, 2, u32::MAX),
+        ];
+        assert_eq!(offers.len(), 4);
+        let origins: [(&str, VbSession, bool, u64); 3] = [
+            ("clean public", awaiting_bye_ack_session(), false, 1),
+            ("dirty-origin public", subgrid_awaiting_bye_ack(), false, 2),
+            (
+                "forged dirty",
+                forged_dirty_awaiting_bye_ack_session(),
+                true,
+                2,
+            ),
+        ];
+        assert_eq!(origins.len(), 3);
+        for (label, mut session, dirty, counter) in origins {
+            assert_eq!(session.state(), awaiting, "{label} origin");
+            assert_eq!(session.negotiated(), Some(granted), "{label} origin");
+            assert_eq!(session.next_export_id, counter, "{label} origin");
+            assert_eq!(session.export_id(), 0, "{label}: masked outside Ready");
+            if dirty {
+                assert_dirty_beside_states(&session);
+                assert_eq!(session.ready_sub_state().export_id, 1, "{label}");
+            } else {
+                assert_beside_states_empty(&session);
+            }
+            for hello in offers {
+                for repeat in 1..=2 {
+                    let before = refusal_snapshot(&session);
+                    assert_eq!(
+                        session.on_hello(hello),
+                        bad_state,
+                        "HELLO #{repeat} in AwaitingByeAck {label} {hello:?}"
+                    );
+                    assert_refusal_mutated_nothing(
+                        &before,
+                        &session,
+                        format_args!("HELLO #{repeat} AwaitingByeAck {label} {hello:?}"),
+                    );
+                    assert_eq!(session.state(), awaiting, "{label} {hello:?}");
+                    assert_eq!(session.negotiated(), Some(granted), "{label} {hello:?}");
+                    assert_eq!(session.next_export_id, counter, "{label}");
+                    if dirty {
+                        assert_dirty_beside_states(&session);
+                    }
+                }
+            }
+            // Follow-on per the bodies: an unclassified
+            // non-HELLO refuses bad-state purely here too,
+            // and the op-aware confirm still lands.
+            let before = refusal_snapshot(&session);
+            assert_eq!(session.on_non_hello(), bad_state, "{label}");
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("non-HELLO AwaitingByeAck {label}"),
+            );
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::ByeAck),
+                Ok(VbDispatchEvent::ByeAckAccepted {
+                    negotiated: granted,
+                }),
+                "confirm after refused HELLOs {label}"
+            );
+            assert_eq!(session.state(), VbSessionState::Closed, "{label}");
+            assert!(session.is_closed(), "{label}");
+            assert_eq!(session.negotiated(), None, "{label}");
+            assert_beside_states_empty(&session);
+            assert_eq!(session.export_id(), 0, "{label}");
+            assert_eq!(
+                session.next_export_id, counter,
+                "{label}: confirm erases, never re-arms"
+            );
+            // Terminal follow-on: HELLO in the just-closed
+            // session answers Closed and mutates nothing.
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                session.on_hello(VbHello::new(1, 1, u32::MAX)),
+                VbSessionEvent::Closed,
+                "HELLO never reopens Closed {label}"
+            );
+            assert_eq!(session.on_non_hello(), VbSessionEvent::Closed, "{label}");
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("Closed arrivals after confirm {label}"),
+            );
+        }
+    }
 }
