@@ -3026,6 +3026,9 @@ pub fn set_affinity_identity(
                 if entry.tcb.generation != generation || entry.tcb.dying {
                     return Err("stale thread identity");
                 }
+                if entry.tcb.state != state || entry.tcb.active_on_cpu.is_some() {
+                    return Err("thread state changed during affinity migration");
+                }
                 entry.tcb.affinity_mask = affinity_mask;
                 entry.tcb.assigned_cpu = valid_cpu as u8;
                 if entry.tcb.state == ThreadState::Running || entry.tcb.active_on_cpu.is_some() {

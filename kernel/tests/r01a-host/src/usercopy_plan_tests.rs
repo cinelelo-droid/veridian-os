@@ -2607,3 +2607,56 @@ fn sec24_release_unentered_claim_locked_variant_pin() {
         "completion epoch-guards stale records, restoring the fence (sec24)"
     );
 }
+
+/// sec25 (Lane 7 wave-27): set_affinity snapshot-to-setter
+/// recheck, the sec24 residual. set_affinity_identity
+/// snapshots state/is_active under the TCB lock, drops it,
+/// and its non-Ready setter wrote assigned_cpu under only a
+/// generation+dying recheck. A Suspended thread (snapshot
+/// passes the guards) resumed and claimed between snapshot
+/// and setter then had its assignment moved under the claim:
+/// post-sec24 the checked linker refuses the mismatch instead
+/// of deadlocking, leaving the thread Ready+assigned-elsewhere
+/// queued nowhere (lost wakeup). The fix rechecks, under the
+/// same THREADS lock and before either write, that the state
+/// is still the snapshotted non-Ready shape and still
+/// inactive; refusal returns before the writes, leaving the
+/// assignment unchanged. Failing-pin-first: pre-fix the
+/// setter window carries no state/active recheck. Textual
+/// pin only: no boot claim.
+#[test]
+fn sec25_set_affinity_setter_state_recheck_pin() {
+    let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let at = sched.find("pub fn set_affinity_identity(").expect("affinity fn");
+    let rest = &sched[at..];
+    let stop = rest.find("pub fn migrate_thread_core(").expect("affinity end");
+    let affinity = &rest[..stop];
+
+    // Setter window: last THREADS lock before the assignment
+    // write, through the write itself.
+    let setter_at = affinity
+        .find("entry.tcb.assigned_cpu = valid_cpu as u8;")
+        .expect("affinity assignment setter");
+    let lock_at = affinity[..setter_at]
+        .rfind("THREADS[thread_idx].lock()")
+        .expect("setter THREADS lock");
+    let window = &affinity[lock_at..setter_at];
+
+    let state_at = window
+        .find("entry.tcb.state != state")
+        .expect("setter rechecks snapshotted state (sec25)");
+    let active_at = window
+        .find("entry.tcb.active_on_cpu.is_some()")
+        .expect("setter rechecks inactive under the lock (sec25)");
+    assert!(
+        window.contains("thread state changed during affinity migration"),
+        "setter refusal names the changed-state race (sec25)"
+    );
+    let mask_at = window
+        .find("entry.tcb.affinity_mask = affinity_mask;")
+        .expect("setter affinity write after recheck (sec25)");
+    assert!(
+        state_at < mask_at && active_at < mask_at,
+        "state/active recheck precedes both writes: refusal leaves assignment unchanged (sec25)"
+    );
+}

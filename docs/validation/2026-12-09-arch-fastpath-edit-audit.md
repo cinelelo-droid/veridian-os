@@ -1357,3 +1357,65 @@ check from `/tmp` (`cargo check -p veridian-kernel` via
 (`CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`,
 `RUST_MIN_STACK=67108864`). Evidence grade: TESTED only;
 no QEMU on host, never booted.
+
+## Lane 7 sec25 append: set_affinity snapshot-to-setter recheck (sec24 residual closed)
+
+Branch `orch2/lane7-sec25` from `08077b1f6` (wave-26 tip).
+Closes the sec24 residual above. Line numbers are post-fix
+at this base unless marked pre-fix. **Verdict: reachable;
+fixed minimally in `scheduler.rs` only.**
+
+**Trace.** `set_affinity_identity` (`scheduler.rs:2914`)
+snapshots `assigned_cpu`/`state`/`active_on_cpu`/`affinity`
+under the TCB lock (`:2942-2945` pre-fix numbering), drops
+the lock, and in the current-CPU-invalid non-Ready branch
+guards only on that snapshot (blocked `:3012`, Running/active
+`:3021`) before writing `affinity_mask` + `assigned_cpu`
+under a generation+dying-only recheck (pre-fix `:3026-3030`).
+A Suspended snapshot passes every guard; a concurrent
+`resume_thread_identity` publishes Ready (`:2895`) and enqueues
+on the old CPU between snapshot and setter, and a claim there
+publishes Running+active (`claim_next_inner` `:1492-1493`).
+The setter then moves `assigned_cpu` under the claim. Post-
+sec24 the locked release requeues through the checked linker,
+which refuses the assignment mismatch, so the thread ends
+Ready+assigned-elsewhere queued nowhere: a lost wakeup
+instead of the pre-sec24 self-relock deadlock. The Ready
+branch already rechecks state under the queue lock (`:2970`),
+and the current-CPU-valid branch writes only the mask (no
+assignment move), so only the non-Ready setter needed the
+recheck.
+
+**Fix.** Under the same TCB lock at the setter
+(`scheduler.rs:3029-3031` post-fix), refuse with
+"thread state changed during affinity migration" when
+`entry.tcb.state != state` (the snapshotted non-Ready shape)
+or `entry.tcb.active_on_cpu.is_some()`, before either write;
+the refusal leaves mask and assignment unchanged and the
+caller (SYS_SET_AFFINITY, `syscall/mod.rs:4447`) surfaces the
+error for retry with a fresh snapshot. The post-write IPI
+arm (`:3034`) is now unreachable in this branch and is kept
+as defense in depth. Failing-pin-first: the sec25 pin failed
+pre-fix ("setter rechecks snapshotted state (sec25)"), passes
+post-fix.
+
+**Residual (documented, not fixed here).** Two concurrent
+non-Ready setters can still interleave: both snapshots see
+the same unqueued state, so state+active still match and the
+later writer overwrites the earlier `valid_cpu` (each in its
+own mask; the thread is unqueued, so no lost wakeup, only
+last-writer-wins placement). A missing TCB at the setter
+still falls through to `Ok(())` with no write. Neither is the
+sec24 interleaving; recorded here for the integrator.
+
+Pins: `sec25_set_affinity_setter_state_recheck_pin` new
+(setter window from last THREADS lock to the assignment
+write carries both rechecks and the refusal string before
+the mask write). Gates observed: kernel check from `/tmp`
+(`cargo check -p veridian-kernel` via `--manifest-path`)
+exit 0; filtered `sec25` 1/1, `sec24` 1/1, `sec23` 1/1,
+`push_recv` 6/6, `usercopy_plan` 41/41, `set_affinity` 1/1
+host tests pass
+(`CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`,
+`RUST_MIN_STACK=67108864`). Evidence grade: TESTED only;
+no QEMU on host, never booted.
