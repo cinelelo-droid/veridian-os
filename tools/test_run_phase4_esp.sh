@@ -1,17 +1,25 @@
 #!/usr/bin/env bash
-# Fixture tests for the run-phase4-virtio.sh ESP archive migration to
-# tools/build-esp.sh (Lane 6 Wave-5).
+# Fixture tests for ESP archive migrations to tools/build-esp.sh:
+# run-phase4-virtio.sh (Lane 6 Wave-5) and run-qemu-linux-kvm.sh
+# (Lane 6 boot6, second site).
 #
-# Pins: the bare-tar call is gone from run-phase4-virtio.sh and replaced
+# Pins: the bare-tar call is gone from each migrated runner and replaced
 # by exactly one build-esp.sh call preserving the stage dir and the
-# tar_entries member list; the other seven bare-tar sites stay untouched;
-# for both member sets (base, +virtio_blk_driver.elf) the payload member
-# SHA-256s extracted from the old bare-tar archive and from the new
-# build-esp.sh archive are identical, the member sets match, and the
-# ustar magic is present at offset 257. No QEMU is invoked.
+# tar_entries member list; the other five bare-tar sites stay untouched;
+# for each member set the runners build (phase4: base,
+# +virtio_blk_driver.elf; run-qemu: multiprocess on/off) the payload
+# member SHA-256s extracted from the old bare-tar archive and from the
+# new build-esp.sh archive are identical, the member sets match, and
+# the ustar magic is present at offset 257. No QEMU is invoked.
+#
+# run-qemu-linux-kvm.sh had two grep hits for the bare tar, but they
+# were branches of one initramfs.tar construction (multiprocess on/off
+# member sets in build_disk()), not differently-shaped tar uses, so
+# the unified tar_entries call above migrates both.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RUNNER="$ROOT/tools/run-phase4-virtio.sh"
+RUNNER2="$ROOT/tools/run-qemu-linux-kvm.sh"
 BUILD_ESP="$ROOT/tools/build-esp.sh"
 TMP=$(mktemp -d /tmp/run-phase4-esp-tests.XXXXXX)
 trap 'rm -rf "$TMP"' EXIT
@@ -21,9 +29,9 @@ fail=0
 ok() { echo "OK  $1"; pass=$((pass + 1)); }
 bad() { echo "FAIL $1" >&2; fail=$((fail + 1)); }
 
-# 1. Both scripts parse.
-if bash -n "$RUNNER" && bash -n "$BUILD_ESP"; then
-    ok "bash -n clean (run-phase4-virtio.sh, build-esp.sh)"
+# 1. All scripts parse.
+if bash -n "$RUNNER" && bash -n "$RUNNER2" && bash -n "$BUILD_ESP"; then
+    ok "bash -n clean (run-phase4-virtio.sh, run-qemu-linux-kvm.sh, build-esp.sh)"
 else
     bad "bash -n failed"
 fi
@@ -37,8 +45,20 @@ else
     bad "run-phase4-virtio.sh ESP call site (build-esp count=$n_call)"
 fi
 
-# 3. The other seven bare-tar sites are untouched and unmigrated.
-others=(tools/run-iommu-kvm.sh tools/run-qemu-linux-kvm.sh
+# 2b. run-qemu-linux-kvm.sh: both bare-tar branches replaced by one
+# build-esp.sh call; stage (target) and both member sets preserved.
+call2='tools/build-esp.sh target/initramfs.tar target "${tar_entries[@]}"'
+n_call2=$(grep -cF "$call2" "$RUNNER2" || true)
+if ! grep -qF 'tar --format=ustar -cf initramfs.tar' "$RUNNER2" && [[ "$n_call2" -eq 1 ]] \
+    && grep -qF 'tar_entries=(registry.elf llm_agent.elf vision_agent.elf dummy.safetensors)' "$RUNNER2" \
+    && grep -qF 'tar_entries=(llm_agent.elf dummy.safetensors)' "$RUNNER2"; then
+    ok "run-qemu-linux-kvm.sh: bare tar replaced by one build-esp.sh call (stage + both member sets preserved)"
+else
+    bad "run-qemu-linux-kvm.sh ESP call site (build-esp count=$n_call2)"
+fi
+
+# 3. The other five bare-tar sites are untouched and unmigrated.
+others=(tools/run-iommu-kvm.sh
         tools/run-r02b-ilc-kvm.sh tools/run-r02bi3a-kvm.sh
         tools/run-r02bi3af-kvm.sh tools/run-r02bi3ar2-kvm.sh)
 n_bare=0
@@ -47,10 +67,10 @@ for f in "${others[@]}"; do
     n_bare=$((n_bare + $(grep -cF 'tar --format=ustar -cf initramfs.tar' "$ROOT/$f" || true)))
     n_migrated=$((n_migrated + $(grep -cF 'tools/build-esp.sh' "$ROOT/$f" || true)))
 done
-if [[ "$n_bare" -eq 7 && "$n_migrated" -eq 0 ]]; then
-    ok "other 7 bare-tar sites untouched (no migration creep)"
+if [[ "$n_bare" -eq 5 && "$n_migrated" -eq 0 ]]; then
+    ok "other 5 bare-tar sites untouched (no migration creep)"
 else
-    bad "other bare-tar sites (bare=$n_bare want 7, migrated=$n_migrated want 0)"
+    bad "other bare-tar sites (bare=$n_bare want 5, migrated=$n_migrated want 0)"
 fi
 
 # 4. Functional digest identity, for each member set the runner builds.
@@ -105,6 +125,10 @@ run_case() {
 trap_entries_base=(registry.elf llm_agent.elf vision_agent.elf dummy.safetensors)
 run_case base "${trap_entries_base[@]}"
 run_case virtio "${trap_entries_base[@]}" virtio_blk_driver.elf
+# run-qemu-linux-kvm.sh member sets: multiprocess on (base set) and
+# multiprocess off (llm_agent.elf + dummy.safetensors only).
+run_case qemu-multi "${trap_entries_base[@]}"
+run_case qemu-single llm_agent.elf dummy.safetensors
 
 # 5. Missing member fails closed (inherited from build-esp.sh validation).
 mkdir -p "$TMP/missing/stage"
