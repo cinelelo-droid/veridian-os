@@ -22,7 +22,7 @@ GREEN_LOG = """\
 """
 GREEN_SIDECAR = "iter1_exit_status=124\niter1_timeout_status=timed_out\n"
 
-# Advisory boot-step lines (waves 10-17 literals; see
+# Advisory boot-step lines (waves 10-18 literals; see
 # serial_log_markers.BOOT_STEP_PATTERNS). Synthetic fixtures only.
 BOOT_LOG = """\
 [KERN] VeridianOS boot
@@ -43,6 +43,10 @@ VeridianOS Linux guest init reached
 [virtio-blk] invalid argv pair
 [registry] argv=agent
 [registry] invalid argv pair
+[llm_agent] argv=agent
+[llm_agent] invalid argv pair
+[vision_agent] argv=agent
+[vision_agent] invalid argv pair
 """
 
 
@@ -156,7 +160,7 @@ class WxAuditTests(unittest.TestCase):
 class BootStepMarkerTests(unittest.TestCase):
     def test_all_boot_step_markers_detected(self):
         verdict, parsed, _ = verdict_of(GREEN_LOG + BOOT_LOG, GREEN_SIDECAR)
-        self.assertEqual(parsed["boot_markers_found"], 18)
+        self.assertEqual(parsed["boot_markers_found"], 22)
         self.assertTrue(all(parsed["boot_markers"].values()))
         self.assertEqual(parsed["boot_status"], "complete")
         self.assertEqual(verdict, "GREEN")
@@ -283,6 +287,83 @@ class BootStepMarkerTests(unittest.TestCase):
         self.assertFalse(parsed["boot_markers"]["boot_registry_argv"])
         self.assertEqual(verdict, "GREEN")
 
+    def test_wave18_llm_and_vision_agent_argv_lines_matched(self):
+        # Wave-18 (4654a6f7f..5cfb4d1f3, shell16) added llm_agent and
+        # vision_agent as the shared helper's third and fourth
+        # consumers: llm_agent/src/main.rs:69 calls
+        # libveridian::syscalls::log_delivered_argv("[llm_agent]",
+        # arg_ptr, arg_len) and vision_agent/src/main.rs:25 calls it
+        # under "[vision_agent]"; the helper body in
+        # libveridian/src/syscalls.rs:420 prints tag + suffix
+        # (" invalid argv pair\n" at :426, " argv=" + name at
+        # :437-440, " argv=<non-utf8>\n" at :443-444). The composed
+        # lines mirror the registry pair under each agent's tag and
+        # are advisory (legacy zero pair prints nothing). Inventory
+        # of the wave-18 range's non-test source found no other new
+        # serial literal besides these two delegations (the helper
+        # suffix prints are the pre-existing wave-17 body).
+        root = Path(__file__).resolve().parent.parent
+        text = (root / "libveridian/src/syscalls.rs").read_text(
+            encoding="utf-8"
+        )
+        for literal in (
+            'print(" invalid argv pair\\n");',
+            'print(" argv=");',
+            'print(" argv=<non-utf8>\\n");',
+        ):
+            self.assertIn(literal, text, f"{literal!r} not in libveridian syscalls.rs")
+        consumers = (
+            (
+                "[llm_agent]",
+                "llm_agent/src/main.rs",
+                'libveridian::syscalls::log_delivered_argv("[llm_agent]", arg_ptr, arg_len);',
+                "boot_llm_agent_argv",
+                "boot_llm_agent_invalid_argv_pair",
+            ),
+            (
+                "[vision_agent]",
+                "vision_agent/src/main.rs",
+                'libveridian::syscalls::log_delivered_argv("[vision_agent]", arg_ptr, arg_len);',
+                "boot_vision_agent_argv",
+                "boot_vision_agent_invalid_argv_pair",
+            ),
+        )
+        for tag, rel, delegation, argv_key, invalid_key in consumers:
+            with self.subTest(tag=tag):
+                agent = (root / rel).read_text(encoding="utf-8")
+                self.assertIn(
+                    delegation,
+                    agent,
+                    "agent must delegate to the shared helper under its tag",
+                )
+                log = GREEN_LOG + (
+                    f"{tag} argv=agent\n"
+                    f"{tag} invalid argv pair\n"
+                )
+                verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+                self.assertTrue(parsed["boot_markers"][argv_key])
+                self.assertTrue(parsed["boot_markers"][invalid_key])
+                self.assertEqual(verdict, "GREEN")
+                # The <non-utf8> arm shares the argv= prefix and counts too.
+                _, parsed, _ = verdict_of(
+                    GREEN_LOG + f"{tag} argv=<non-utf8>\n", GREEN_SIDECAR
+                )
+                self.assertTrue(parsed["boot_markers"][argv_key])
+                self.assertFalse(parsed["boot_markers"][invalid_key])
+                # Unanchored mentions are not evidence.
+                _, parsed, _ = verdict_of(
+                    GREEN_LOG
+                    + f"note: {tag} argv=agent\n"
+                    + f"note: {tag} invalid argv pair\n",
+                    GREEN_SIDECAR,
+                )
+                self.assertEqual(parsed["boot_markers_found"], 0)
+                # Advisory: absence leaves the verdict GREEN.
+                verdict, parsed, _ = verdict_of(GREEN_LOG, GREEN_SIDECAR)
+                self.assertFalse(parsed["boot_markers"][argv_key])
+                self.assertFalse(parsed["boot_markers"][invalid_key])
+                self.assertEqual(verdict, "GREEN")
+
     def test_boot_steps_advisory_absent_verdict_unchanged(self):
         # Healthy native smp=1 log: no boot-step lines, still GREEN.
         verdict, parsed, _ = verdict_of(GREEN_LOG, GREEN_SIDECAR)
@@ -386,6 +467,12 @@ class BootStepMarkerTests(unittest.TestCase):
             ],
             "registry/src/main.rs": [
                 'log_delivered_argv("[registry]", arg_ptr, arg_len);',
+            ],
+            "llm_agent/src/main.rs": [
+                'libveridian::syscalls::log_delivered_argv("[llm_agent]", arg_ptr, arg_len);',
+            ],
+            "vision_agent/src/main.rs": [
+                'libveridian::syscalls::log_delivered_argv("[vision_agent]", arg_ptr, arg_len);',
             ],
             "kernel/src/arch/x86_64/linux_boot.rs": [
                 "Run /init as init process",
@@ -625,7 +712,7 @@ class CliTests(unittest.TestCase):
         proc = self.run_cli(GREEN_LOG + BOOT_LOG, GREEN_SIDECAR)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("markers_found=3/3", proc.stdout)
-        self.assertIn("boot_markers_found=18/18", proc.stdout)
+        self.assertIn("boot_markers_found=22/22", proc.stdout)
         self.assertIn("boot_status=complete", proc.stdout)
         self.assertIn("boot_kern_boot=found", proc.stdout)
         self.assertIn("boot_linux_init_guest_marker=found", proc.stdout)
@@ -636,6 +723,14 @@ class CliTests(unittest.TestCase):
         self.assertIn("boot_registry_argv=found", proc.stdout)
         self.assertIn(
             "boot_registry_invalid_argv_pair=found", proc.stdout
+        )
+        self.assertIn("boot_llm_agent_argv=found", proc.stdout)
+        self.assertIn(
+            "boot_llm_agent_invalid_argv_pair=found", proc.stdout
+        )
+        self.assertIn("boot_vision_agent_argv=found", proc.stdout)
+        self.assertIn(
+            "boot_vision_agent_invalid_argv_pair=found", proc.stdout
         )
 
     def test_cli_red_exit_1_on_missing_marker(self):

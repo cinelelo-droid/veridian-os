@@ -17,7 +17,7 @@ and the audit has no guest call site at the pin (runbook sec.4/5).
 Boot-step lines (BOOT_STEP_PATTERNS, boot_status) are likewise advisory:
 they cover kernel/init, Linux-guest, and virtio-blk driver guest steps
 whose serial literals landed
-or changed in waves 10-17 (SYS_TCB_CONFIGURE argv carriage, its wave-13
+or changed in waves 10-18 (SYS_TCB_CONFIGURE argv carriage, its wave-13
 proc12 caller-space copy-in failure lines, the SYS_TCB_START error
 surfacing, and the SYS_CALL/SYS_REPLY_RECV copy_to_user reports in
 kernel/src/syscall/mod.rs; the InitReached vocabulary and guest-prep
@@ -39,6 +39,10 @@ Wave-17 moved that consumer's body into the shared libveridian helper
 (`log_delivered_argv(tag, ...)` in libveridian/src/syscalls.rs) and
 added the registry as a second consumer under its `[registry]` tag
 (registry/src/main.rs); both lines are patterned advisory there too.
+Wave-18 added llm_agent and vision_agent as third and fourth
+consumers under their `[llm_agent]` / `[vision_agent]` tags
+(llm_agent/src/main.rs, vision_agent/src/main.rs); both lines are
+patterned advisory there too.
 They are profile-dependent --
 a native smp=1 log never carries the Linux-guest lines and a healthy
 boot never carries the
@@ -102,6 +106,21 @@ MARKER_PATTERNS = {
 #                                 prints tag + " argv=" at :437-438)
 #   boot_registry_invalid_argv_pair  same delegation site
 #                                 "[registry] invalid argv pair"
+#                                 (helper print(tag) + suffix at :425-426)
+#   boot_llm_agent_argv       llm_agent/src/main.rs:69 delegates to
+#                                 libveridian/src/syscalls.rs:420
+#                                 log_delivered_argv under "[llm_agent]"
+#                                 (wave-18 third consumer; helper
+#                                 prints tag + " argv=" at :437-438)
+#   boot_llm_agent_invalid_argv_pair  same delegation site
+#                                 "[llm_agent] invalid argv pair"
+#                                 (helper print(tag) + suffix at :425-426)
+#   boot_vision_agent_argv    vision_agent/src/main.rs:25 delegates
+#                                 to the same helper under
+#                                 "[vision_agent]" (wave-18 fourth
+#                                 consumer; helper prints as above)
+#   boot_vision_agent_invalid_argv_pair  same delegation site
+#                                 "[vision_agent] invalid argv pair"
 #                                 (helper print(tag) + suffix at :425-426)
 BOOT_STEP_PATTERNS = {
     "boot_kern_boot": re.compile(r"^\[KERN\] VeridianOS boot[ \t]*$"),
@@ -192,6 +211,27 @@ BOOT_STEP_PATTERNS = {
     ),
     "boot_registry_invalid_argv_pair": re.compile(
         r"^\[registry\] invalid argv pair[ \t]*$"
+    ),
+    # Wave-18: llm_agent and vision_agent are the shared helper's
+    # third and fourth consumers
+    # (libveridian::syscalls::log_delivered_argv("[llm_agent]", ...)
+    # at llm_agent/src/main.rs:69 and "[vision_agent]" at
+    # vision_agent/src/main.rs:25; helper body as above). Composed
+    # lines mirror the registry pair under each agent's tag:
+    # "[llm_agent] argv=" + name / "<non-utf8>" variant, and the
+    # invalid-pair refusal. The legacy zero pair returns silently,
+    # so a healthy boot may carry neither; advisory only.
+    "boot_llm_agent_argv": re.compile(
+        r"^\[llm_agent\] argv=.*[ \t]*$"
+    ),
+    "boot_llm_agent_invalid_argv_pair": re.compile(
+        r"^\[llm_agent\] invalid argv pair[ \t]*$"
+    ),
+    "boot_vision_agent_argv": re.compile(
+        r"^\[vision_agent\] argv=.*[ \t]*$"
+    ),
+    "boot_vision_agent_invalid_argv_pair": re.compile(
+        r"^\[vision_agent\] invalid argv pair[ \t]*$"
     ),
 }
 
