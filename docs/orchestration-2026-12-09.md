@@ -1475,6 +1475,58 @@ BOOTED (QEMU absent). Disk 7.3G free (91%). Next: server entry
 loop in vfs_boot driving serve_wire_request + GrantShellCap
 unblock attempt (send+reply caps), reply decoding in shell.
 
+## Wave 37 (base 9f2fa3c3f, integrated tip 4374abd95)
+
+All 9 lanes reviewed APPROVE, merged low-to-high risk, zero
+conflicts. Lane 1 `orch2/lane1-shell35` server ENTRY LOOP
+LANDED frame-only: vfs_server_thread_entry loops over
+vfs_server_serve_one — reassemble one frame batch from the
+request endpoint (frame-count bound 130), decode_request,
+serve_wire_request on the retained server with zero data
+buffer (data-carrying shapes refuse typed before dispatch),
+reply frames sent to CPTR_VFS_REPLY_ENDPOINT labelled by
+request_id; every refusal yields and returns, task never
+exits. GrantShellCap INTENTIONALLY NOT landed (STOP gate):
+replies are rendezvous multi-frame while the shell door
+recvs once — granting now would wedge the server on the
+second reply frame. Blocker spec recorded in vfs_boot.rs;
+mint links proven by Lane 3 pins. Init pin now 404328 B
+sha256 7b16d800... Lane 3 `orch2/lane3-proc36` grant-path
+kernel pins: foreign-cspace dest validation (radix bound,
+occupied refusal, depth-8 walk), mint rights intersection
+shapes for slots 12/13, reply GRANT-holder semantics —
+tests only, no defect. Lane 2 `orch2/lane2-vfs35` queue
+batch-boundary pins (partial frame, label=rid demux,
+interleaved pids order, 4097 refusal, trailer checksum
+refusal) — tests only (vfs 1412). Lane 4
+`orch2/lane4-linuxboot36` SVM/VMX boot-params parity pins:
+SVM stamps nothing itself, same shared builder both
+backends; entry registers/segments match; IDTR/LDTR
+literals pinned as-is. Lane 5 `orch2/lane5-bridge36`
+entry-point agreement grid (14 op kinds, dispatch vs
+on_non_hello divergences named, no defect; shared 130).
+Lane 6 `orch2/lane6-boot36` serial marker depth (33->42):
+VFS/shell notices earn no boot credit, malformed variants
+pinned. Lane 7 `orch2/lane7-sec35` REPLY_RECV new-write
+validation parity pins only (no defect). Lane 8
+`orch2/lane8-verify36` adversarial wave-36 verify PASS.
+Lane 9 `orch2/lane9-ci35` clean matrix on base. Integrator
+flips: entry-loop delegation shape (wave32 retained pin),
+SeamBlocked/reply-slot doc census (wave31/36), vb_decide
+130 (wave35 pin).
+
+Architect gates on integrated tip (independent): r01a-host
+2165 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1412 passed; shared vb_decide 130 passed;
+abi-freeze/slots/inv-sym PASS; fixtures 62 + 29 (s10) + 76
+(phase4-esp) + 42 (serial) PASS; kernel build exit 0 (ELF
+12520864 B, unchanged); init LINK exit 0 (ELF 404328 B,
+sha256 7b16d800... NEW pin); D1 pin `e4af856c...5f4a`
+8388608 B MATCH; ESP --check-pin MATCH (15677440 B).
+TESTED only — still nothing BOOTED (QEMU absent). Disk 6.9G
+free (91%). Next: shell recv-all-frames + reply decode, then
+GrantShellCap lands.
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
