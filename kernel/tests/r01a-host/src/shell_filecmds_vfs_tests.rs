@@ -860,9 +860,12 @@ fn wave31_boot_starts_agents_and_retained_vfs_task() {
     assert!(boot.contains("tcb_start(vfs_boot::CPTR_VFS_TCB)"), "VFS boot must start the server task");
     assert!(boot.contains("CPTR_VFS_TCB"), "VFS TCB slot must be used by the spawn step");
     assert!(src.contains("CPTR_VFS_TCB"), "main.rs must reference the VFS TCB slot for the spawn step");
+    // Wave35 delta: the shell send door now references the grant slot
+    // symbolically (vfs_boot::SHELL_VFS_ENDPOINT_SLOT); the grant step
+    // itself stays seam-blocked in boot (asserted above on the slice).
     assert!(
-        !src.contains("SHELL_VFS_ENDPOINT_SLOT"),
-        "shell VFS grant slot must stay unreferenced until the grant step lands"
+        src.contains("vfs_boot::SHELL_VFS_ENDPOINT_SLOT"),
+        "shell send door must name the grant slot via vfs_boot (wave35)"
     );
 }
 
@@ -871,8 +874,10 @@ fn wave31_shell_doors_are_print_wait_signal_yield_only() {
     let src = wave31_main_src();
     // The whole shell payload section (syscall wrapper through the
     // payload entry) holds exactly four shell_syscall call sites:
-    // print, wait, signal, yield. No send/call/recv door exists for
-    // the shell to reach any server, VFS or otherwise.
+    // print, wait, signal, yield. Wave35 delta: one send door joins
+    // them through the separate seven-arg wrapper (SYS_SEND to the
+    // VFS grant slot, typed fail-closed outcome). No call or receive
+    // door exists yet: the reply door is undecided (Lane 3 audit).
     let shell = wave31_slice(&src, "fn shell_syscall", "fn shell_entry");
     assert_eq!(shell.matches("shell_syscall(SYS_").count(), 4);
     for door in [
@@ -883,7 +888,10 @@ fn wave31_shell_doors_are_print_wait_signal_yield_only() {
     ] {
         assert!(shell.contains(door), "shell door missing: {door}");
     }
-    for absent in ["SYS_SEND", "SYS_CALL", "SYS_RECV", "SYS_REPLY_RECV"] {
+    assert!(shell.contains("fn shell_syscall7("), "seven-arg shell syscall wrapper missing (wave35)");
+    assert!(shell.contains("shell_syscall7(SYS_SEND"), "shell send door missing (wave35)");
+    assert!(shell.contains("enum ShellVfsSendOutcome"), "typed send outcome missing (wave35)");
+    for absent in ["SYS_CALL", "SYS_RECV", "SYS_REPLY_RECV"] {
         assert!(!shell.contains(absent), "shell section must not hold {absent}");
     }
 }
@@ -999,7 +1007,9 @@ fn wave32_retained_server_task_spawns_before_ready_block() {
         .expect("grant/ready seam arm missing in boot");
     assert!(start_pos < seam_pos, "task start must precede the blocked ready step");
     assert!(!boot.contains("SHELL_VFS_ENDPOINT_SLOT"), "grant step must stay out of boot wiring");
-    assert!(!src.contains("SHELL_VFS_ENDPOINT_SLOT"), "shell grant slot must stay unreferenced until the grant step lands");
+    // Wave35 delta: the slot is referenced by the shell send door
+    // (symbolically, via vfs_boot); boot wiring above stays grant-free.
+    assert!(src.contains("vfs_boot::SHELL_VFS_ENDPOINT_SLOT"), "shell send door must name the grant slot (wave35)");
 }
 
 #[test]
@@ -1200,11 +1210,96 @@ fn wave34_grant_stays_blocked_retention_only() {
     // into the shell cspace is wired yet.
     assert!(boot.contains("Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"), "grant step must stay seam-blocked until the shell send door lands");
     assert!(!boot.contains("cnode_mint("), "boot must not mint any cap until the grant step lands");
-    assert!(!src.contains("SHELL_VFS_ENDPOINT_SLOT"), "shell grant slot must stay unreferenced until the grant step lands");
+    // Wave35 delta: the shell-side send door landed and references the
+    // grant slot symbolically; the grant (mint) step itself stays
+    // seam-blocked above until that door is wired to a live grant.
+    assert!(src.contains("vfs_boot::SHELL_VFS_ENDPOINT_SLOT"), "shell send door must name the grant slot (wave35)");
     // Implementability census: the existing cnode_mint helper already
     // mints send-only endpoint caps into child cspaces in main.rs, so
     // the future grant needs no new kernel door, only the shell-side
     // SYS_SEND door (out of scope this wave).
     assert!(src.contains("echo mint send-only ep failed"), "send-only endpoint mint precedent must stay in main.rs");
     assert!(src.contains("fn cnode_mint(") || src.contains("cnode_mint("), "cnode_mint helper must stay available");
+}
+
+// Wave35: guest shell client send-door prototype (Lane 1). The shell
+// payload gains a confined send side: ls frames a ReadDir wire
+// request and cat frames an Open wire request through the existing
+// veridian-vfs-proto codec, then issues SYS_SEND frame by frame to
+// the endpoint cap slot single-sourced in vfs_boot. The kernel
+// refuses a send to an empty slot synchronously (typed lookup
+// failure returns u64::MAX), so with GrantShellCap still
+// seam-blocked the attempt fails closed into the typed Unavailable
+// outcome and dispatch keeps the identical conditional notice. No
+// reply receive door is claimed: the kernel reply door design is
+// pending the Lane 3 audit, so even a successful send still ends in
+// the conditional notice this wave. Pins fix the door shape, the
+// fallback preservation, and the no-receive boundary.
+
+#[test]
+fn wave35_shell_send_door_present_typed_and_send_only() {
+    let src = wave31_main_src();
+    let shell = wave31_slice(&src, "fn shell_syscall", "fn shell_entry");
+    // Door present in the shell section, through the seven-arg
+    // wrapper (the six-arg shell_syscall has no slot for the caps
+    // pointer register and stays untouched).
+    assert!(shell.contains("fn shell_syscall7("), "shell_syscall7 wrapper missing in shell section");
+    assert!(shell.contains("shell_syscall7(SYS_SEND"), "SYS_SEND must issue through shell_syscall7");
+    assert!(shell.contains("vfs_boot::SHELL_VFS_ENDPOINT_SLOT"), "send door must target the vfs_boot grant slot");
+    // Typed fail-closed outcome: sent frames, unavailable (cap
+    // absent or send refused), encode failure. No other handling.
+    assert!(shell.contains("enum ShellVfsSendOutcome"), "typed send outcome enum missing");
+    for variant in ["Sent { frames_sent: u64 }", "Unavailable", "EncodeFailed"] {
+        assert!(shell.contains(variant), "send outcome variant missing: {variant}");
+    }
+    // No receive door claimed this wave.
+    for absent in ["SYS_RECV", "SYS_CALL", "SYS_REPLY_RECV", "decode_reply", "words_to_frame"] {
+        assert!(!shell.contains(absent), "shell section must not hold {absent} before the reply-door wave");
+    }
+    // The send helper frames through the real codec, not a local copy.
+    let helper = wave31_slice(&src, "fn shell_vfs_try_send(", "fn execute_command");
+    assert!(helper.contains("veridian_vfs_proto::wire_codec::encode_request"), "send helper must reuse encode_request");
+    assert!(helper.contains("veridian_vfs_proto::wire_codec::frame_to_words"), "send helper must reuse frame_to_words");
+    assert!(helper.contains("u64::MAX"), "send helper must map the kernel refusal sentinel");
+    assert!(helper.contains("ShellVfsSendOutcome::Unavailable"), "send helper must fail closed to Unavailable");
+    assert!(helper.contains("ShellVfsSendOutcome::EncodeFailed"), "send helper must fail closed to EncodeFailed");
+    assert!(helper.contains("ShellVfsSendOutcome::Sent"), "send helper must report Sent frames");
+}
+
+#[test]
+fn wave35_ls_cat_dispatch_attempts_send_then_keeps_conditional() {
+    let src = wave31_main_src();
+    let exec = wave31_slice(&src, "fn execute_command", "fn shell_main");
+    // Both branches route parse success through the client attempt
+    // BEFORE the conditional notice, so today's output is preserved
+    // exactly while the slot cap is absent (Unavailable falls back).
+    let ls = wave31_slice(&exec, "shell_filecmds::parse_ls(line)", "shell_filecmds::write_error(&mut emit, b\"ls\"");
+    let ls_send = ls.find("shell_vfs_try_send(").expect("ls branch must attempt the client send");
+    let ls_cond = ls.find("write_conditional(&mut emit, b\"ls\")").expect("ls conditional notice missing");
+    assert!(ls_send < ls_cond, "ls send attempt must precede the conditional notice");
+    assert!(ls.contains("VfsOpcode::ReadDir"), "ls must frame a ReadDir request");
+    let cat = wave31_slice(&exec, "shell_filecmds::parse_cat(line)", "shell_filecmds::write_error(&mut emit, b\"cat\"");
+    let cat_send = cat.find("shell_vfs_try_send(").expect("cat branch must attempt the client send");
+    let cat_cond = cat.find("write_conditional(&mut emit, b\"cat\")").expect("cat conditional notice missing");
+    assert!(cat_send < cat_cond, "cat send attempt must precede the conditional notice");
+    assert!(cat.contains("VfsOpcode::Open"), "cat must frame an Open request");
+    // Parse failures never reach the send door: the error writer
+    // arms stay exactly as before.
+    assert!(exec.contains("shell_filecmds::write_error(&mut emit, b\"ls\", shown, e)"));
+    assert!(exec.contains("shell_filecmds::write_error(&mut emit, b\"cat\", shown, e)"));
+    // Dispatch itself issues no raw IPC syscall and runs no backend:
+    // the attempt goes through the typed helper only.
+    assert!(!exec.contains("SYS_SEND"), "dispatch must not issue SYS_SEND directly");
+    assert!(!exec.contains("run_ls"), "guest dispatch must not run the ls backend yet");
+    assert!(!exec.contains("run_cat"), "guest dispatch must not run the cat backend yet");
+}
+
+#[test]
+fn wave35_guest_transport_flag_stays_false_until_reply_door() {
+    // The boot-side seam flag is untouched by the send-side door: a
+    // guest transport only exists once replies can return.
+    let boot = crate::source_pins::read_anchor("init/src/vfs_boot.rs");
+    assert!(boot.contains("pub const GUEST_TRANSPORT_PRESENT: bool = false;"), "transport flag must stay false until the reply door lands");
+    assert!(boot.contains("pub const SHELL_VFS_ENDPOINT_SLOT: u64 = 12;"), "grant slot single-source must stay 12");
+    assert!(boot.contains("pub const VFS_CLIENT_PID: u64 = 1;"), "client pid single-source must stay 1");
 }
