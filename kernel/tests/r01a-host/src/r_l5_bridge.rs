@@ -2128,4 +2128,288 @@ mod tests {
             "re-acknowledged on the standing export"
         );
     }
+
+    // ── 17. Sub-state clearing completeness (wave 15 audit) ──
+
+    /// Clearing completeness host-side (wave-15 audit, public
+    /// API only): a Ready session carrying all four flags, two
+    /// outstanding FUNC ids and an outstanding ping holds all
+    /// three beside-states erased after BYE, after the BYE_ACK
+    /// confirm, and after close() from Ready or awaiting;
+    /// `Closed` never re-enters Ready (perfect HELLO included,
+    /// so session reuse after BYE_ACK/close revives nothing);
+    /// a first HELLO always enters erased; and the non-exit
+    /// arrivals in Ready (refused second HELLO, non-HELLO
+    /// traffic, stray BYE_ACK) preserve the dirty triple
+    /// exactly. The detach pair's ack clearing is wave 14
+    /// (§16); direction/handle values stay deferred by name
+    /// and the five banned codec names stay banned (§11).
+    #[test]
+    fn vb1_sub_state_clearing_bye_close_rehello_host_side() {
+        use crate::vb_decide::{
+            VbDispatchError, VbDispatchEvent, VbDispatchOp, VbFuncCorrelation,
+            VbHello, VbHelloNegotiated, VbPingOutstanding, VbReadySubState,
+            VbSession, VbSessionEvent, VbSessionState, VbVersionError, dispatch,
+        };
+
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let all = VbReadySubState {
+            attached: true,
+            attach_acknowledged: true,
+            exported: true,
+            tagged: true,
+        };
+        let awaiting = VbSessionState::AwaitingByeAck {
+            version: 1,
+            features: 0,
+        };
+        let dirty_ready = || {
+            let mut session = VbSession::new();
+            assert_eq!(
+                session.on_hello(VbHello::new(1, 1, u32::MAX)),
+                VbSessionEvent::HelloAccepted(granted)
+            );
+            let _ = dispatch(&mut session, VbDispatchOp::Export);
+            let _ = dispatch(&mut session, VbDispatchOp::AttachAck);
+            let _ = dispatch(
+                &mut session,
+                VbDispatchOp::FuncReq { request_id: 7 },
+            );
+            let _ = dispatch(
+                &mut session,
+                VbDispatchOp::FuncReq { request_id: 8 },
+            );
+            let _ = dispatch(
+                &mut session,
+                VbDispatchOp::Ping { tag: 3, nonce: 4 },
+            );
+            assert_eq!(session.ready_sub_state(), all);
+            assert_eq!(session.func_correlation().len(), 2);
+            assert_eq!(
+                session.outstanding_ping(),
+                Some(VbPingOutstanding { tag: 3, nonce: 4 })
+            );
+            session
+        };
+        let assert_empty = |session: &VbSession| {
+            assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
+            assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+            assert_eq!(session.outstanding_ping(), None);
+        };
+        let assert_dirty = |session: &VbSession| {
+            assert_eq!(session.ready_sub_state(), all);
+            assert!(session.is_func_request_outstanding(7));
+            assert!(session.is_func_request_outstanding(8));
+            assert_eq!(session.func_correlation().len(), 2);
+            assert_eq!(
+                session.outstanding_ping(),
+                Some(VbPingOutstanding { tag: 3, nonce: 4 })
+            );
+        };
+
+        // BYE exit: erased into AwaitingByeAck, refused
+        // re-entry there keeps the erasure, BYE_ACK closes
+        // erased, and Closed then refuses every re-entry.
+        let mut session = dirty_ready();
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Bye),
+            Ok(VbDispatchEvent::ByeAccepted {
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.state(), awaiting);
+        assert_eq!(session.negotiated(), Some(granted));
+        assert_empty(&session);
+        for hello in [VbHello::new(1, 1, 0), VbHello::new(0, 0, 0)] {
+            assert_eq!(
+                session.on_hello(hello),
+                VbSessionEvent::RefusedBadState {
+                    code: vb::VB_ERR_BAD_STATE,
+                }
+            );
+            assert_eq!(session.state(), awaiting);
+            assert_empty(&session);
+        }
+        assert_eq!(
+            session.on_non_hello(),
+            VbSessionEvent::RefusedBadState {
+                code: vb::VB_ERR_BAD_STATE,
+            }
+        );
+        assert_empty(&session);
+        for op in VbDispatchOp::ALL {
+            if op == VbDispatchOp::ByeAck {
+                continue;
+            }
+            assert_eq!(
+                dispatch(&mut session, op),
+                Err(VbDispatchError::BadState {
+                    code: vb::VB_ERR_BAD_STATE,
+                }),
+                "{op:?} while awaiting BYE_ACK"
+            );
+            assert_eq!(session.state(), awaiting);
+            assert_empty(&session);
+        }
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.state(), VbSessionState::Closed);
+        assert_eq!(session.negotiated(), None);
+        assert_empty(&session);
+        // BYE_ACK -> Closed -> new HELLO: reuse revives
+        // neither Ready nor any beside-state.
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::Closed
+        );
+        assert_eq!(session.on_non_hello(), VbSessionEvent::Closed);
+        for op in VbDispatchOp::ALL {
+            assert_eq!(
+                dispatch(&mut session, op),
+                Err(VbDispatchError::TerminalClosed {
+                    code: vb::VB_ERR_BAD_STATE,
+                }),
+                "{op:?} in Closed after BYE_ACK"
+            );
+            assert_empty(&session);
+        }
+        assert_eq!(session.close(), VbSessionEvent::Closed);
+        assert_empty(&session);
+
+        // close() exit from Ready: same erasure, same
+        // terminal reuse refusal.
+        let mut closed = dirty_ready();
+        assert_eq!(closed.close(), VbSessionEvent::Closed);
+        assert_eq!(closed.state(), VbSessionState::Closed);
+        assert_eq!(closed.negotiated(), None);
+        assert_empty(&closed);
+        assert_eq!(
+            closed.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::Closed
+        );
+        assert_eq!(closed.on_non_hello(), VbSessionEvent::Closed);
+        assert_empty(&closed);
+        for op in VbDispatchOp::ALL {
+            assert_eq!(
+                dispatch(&mut closed, op),
+                Err(VbDispatchError::TerminalClosed {
+                    code: vb::VB_ERR_BAD_STATE,
+                }),
+                "{op:?} in Closed after close() from Ready"
+            );
+            assert_empty(&closed);
+        }
+        assert_eq!(closed.close(), VbSessionEvent::Closed);
+        assert_empty(&closed);
+
+        // close() exit from AwaitingByeAck: BYE already
+        // erased; the late confirm refuses terminally.
+        let mut awaiting_close = dirty_ready();
+        let _ = dispatch(&mut awaiting_close, VbDispatchOp::Bye);
+        assert_eq!(awaiting_close.state(), awaiting);
+        assert_empty(&awaiting_close);
+        assert_eq!(awaiting_close.close(), VbSessionEvent::Closed);
+        assert_eq!(awaiting_close.state(), VbSessionState::Closed);
+        assert_empty(&awaiting_close);
+        assert_eq!(
+            dispatch(&mut awaiting_close, VbDispatchOp::ByeAck),
+            Err(VbDispatchError::TerminalClosed {
+                code: vb::VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(
+            awaiting_close.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::Closed
+        );
+        assert_empty(&awaiting_close);
+
+        // Fresh entry: pre-HELLO attempts dirty nothing and
+        // the first accepted HELLO enters erased.
+        let mut fresh = VbSession::new();
+        assert_empty(&fresh);
+        for op in VbDispatchOp::ALL {
+            assert_eq!(
+                dispatch(&mut fresh, op),
+                Err(VbDispatchError::BadState {
+                    code: vb::VB_ERR_BAD_STATE,
+                }),
+                "{op:?} pre-HELLO"
+            );
+            assert_eq!(fresh.state(), VbSessionState::AwaitingHello);
+            assert_empty(&fresh);
+        }
+        assert_eq!(
+            fresh.on_non_hello(),
+            VbSessionEvent::RefusedBadState {
+                code: vb::VB_ERR_BAD_STATE,
+            }
+        );
+        assert_empty(&fresh);
+        assert_eq!(
+            fresh.on_hello(VbHello::new(1, 1, u32::MAX)),
+            VbSessionEvent::HelloAccepted(granted)
+        );
+        assert!(fresh.is_ready());
+        assert_empty(&fresh);
+
+        // Contrast — non-exits preserve a dirty Ready
+        // exactly: refused second HELLO (either window),
+        // non-HELLO traffic, stray BYE_ACK, Err, HELLO_ACK.
+        let mut ready = dirty_ready();
+        for hello in [VbHello::new(1, 1, u32::MAX), VbHello::new(0, 0, 0)] {
+            assert_eq!(
+                ready.on_hello(hello),
+                VbSessionEvent::RefusedBadState {
+                    code: vb::VB_ERR_BAD_STATE,
+                }
+            );
+            assert!(ready.is_ready());
+            assert_eq!(ready.negotiated(), Some(granted));
+            assert_dirty(&ready);
+        }
+        assert_eq!(ready.on_non_hello(), VbSessionEvent::NonHelloAccepted);
+        assert_dirty(&ready);
+        for op in [
+            VbDispatchOp::ByeAck,
+            VbDispatchOp::Err,
+            VbDispatchOp::HelloAck,
+        ] {
+            assert_eq!(
+                dispatch(&mut ready, op),
+                Ok(VbDispatchEvent::Accepted {
+                    op,
+                    negotiated: granted,
+                }),
+                "{op:?} stray in Ready is no exit"
+            );
+            assert!(ready.is_ready());
+            assert_dirty(&ready);
+        }
+
+        // Version-refused entry holds nothing and a perfect
+        // HELLO cannot reopen it.
+        let mut refused = VbSession::new();
+        assert_eq!(
+            refused.on_hello(VbHello::new(2, 2, 0)),
+            VbSessionEvent::HelloRefused {
+                error: VbVersionError::PeerAboveMax,
+                code: vb::VB_ERR_UNSUPPORTED_VERSION,
+            }
+        );
+        assert!(refused.is_closed());
+        assert_eq!(refused.negotiated(), None);
+        assert_empty(&refused);
+        assert_eq!(
+            refused.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::Closed
+        );
+        assert_empty(&refused);
+    }
 }
