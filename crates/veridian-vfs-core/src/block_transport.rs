@@ -4798,16 +4798,14 @@ mod tests {
     //
     // Observed: no mutating op ever acks.  Create/write/mkdir/open
     // all surface the typed flush or cap error to the client and
-    // allocate no client handle.  The residual divergence is the
-    // documented server rule (server.rs flush_block_backing: the
-    // in-memory mutation stays applied after a typed refusal):
-    // handles opened BEFORE the refusal keep serving the
-    // filesystem view on read/readdir, and a later successful
-    // flush (after the unrepresentable state is removed) persists
-    // the earlier refused bytes collaterally.  Rollback of the
-    // in-memory mutation lives in the server driver ops, outside
-    // this file, so these pins fix the observable contract and
-    // change no production code.  An atomic-seed variant was
+    // allocate no client handle.  Wave-28 replaced the old
+    // mutation-stays rule with rollback in the server driver ops:
+    // a refused flush restores the pre-mutation snapshot, so
+    // handles opened BEFORE the refusal keep serving the seeded
+    // filesystem view and no later collateral flush can persist
+    // refused bytes.  These pins assert that rollback contract;
+    // the rollback itself lives in the server driver ops, outside
+    // this file.  An atomic-seed variant was
     // tried and reverted: the wave-20 partial-seed pins
     // (block_flush_partial_seed_records_actual_length_no_phantom,
     // block_longfile_seed_refuses_5000b_and_8192b_entries) depend
