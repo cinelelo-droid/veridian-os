@@ -1157,3 +1157,125 @@ fn syscall_active_copy_sites_edit_wrapped_pin() {
         "helpers must not take EDIT (caller-held; non-re-entrant)"
     );
 }
+
+/// Lane 7 sec12 (`docs/validation/2026-12-09-arch-fastpath-edit-audit.md`):
+/// the arch fastpath peer copy is still the one active-copy site
+/// not EDIT-held. The arch file takes EDIT zero times, and the
+/// copy at `write_recv_output(tx_out_ptr, …)` still runs under
+/// `THREADS[current]` (blocking, entry) + `THREADS[peer]` (try),
+/// with `CAP_SPACE` not yet taken (its two try-locks bracket the
+/// copy: SYS_CALL `:350` before, SYS_REPLY_RECV `:583` after) and
+/// exactly three `CORE_QUEUES` try-locks in the file. Taking EDIT
+/// at the copy would invert against the shootdown sweep (sec12
+/// cycle (b)); the sec12 audit defers implementation to a wave
+/// owning `vmm.rs`/`space.rs`/scheduler proofs.
+#[test]
+fn sec12_arch_fastpath_no_edit_and_copy_threads_held_pin() {
+    let arch = source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
+    let n: String = arch.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        !n.contains("with_page_table_edit_locked") && !n.contains("PAGE_TABLE_EDIT_LOCK"),
+        "arch file must still take EDIT zero times (sec12 audit-only posture)"
+    );
+    let current_at = n
+        .find("THREADS[current_idx].lock()")
+        .expect("current THREADS blocking lock at fastpath entry");
+    let client_at = n
+        .find("THREADS[reply_idx].try_lock()")
+        .expect("peer THREADS try-lock in fastpath");
+    let copy_at = n
+        .find("write_recv_output(tx_out_ptr, 0, &msg, &slots, 0)")
+        .expect("fastpath active-space peer copy site");
+    assert!(
+        current_at < client_at && client_at < copy_at,
+        "both THREADS guards must still precede the fastpath copy"
+    );
+    let frame_at = n[..copy_at]
+        .rfind("let tx_frame = unsafe")
+        .expect("final client frame read before the copy");
+    let window = &n[frame_at..copy_at];
+    assert!(
+        !window.contains("drop(client_lock)") && !window.contains("drop(current_thread_lock)"),
+        "no THREADS guard may drop between the client frame read and the copy"
+    );
+    let first_current_drop = n
+        .find("drop(current_thread_lock)")
+        .expect("current THREADS guard is eventually dropped");
+    assert!(
+        first_current_drop > copy_at,
+        "THREADS[current] must still be held at the fastpath copy"
+    );
+    // CAP_SPACE is not held at the copy: exactly two try-locks in
+    // the file (SYS_CALL arm, then SYS_REPLY_RECV arm after copy).
+    let cap_tries: Vec<usize> = n
+        .match_indices("CAP_SPACE.try_lock()")
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(cap_tries.len(), 2, "exactly two CAP_SPACE try-locks in arch file");
+    assert!(
+        cap_tries[0] < copy_at && copy_at < cap_tries[1],
+        "REPLY_RECV CAP_SPACE try-lock must follow the copy (not held at it)"
+    );
+    assert_eq!(
+        n.matches("CORE_QUEUES[cpu as usize].try_lock()").count(),
+        3,
+        "exactly three CORE_QUEUES try-locks in arch file (:417/:617/:735)"
+    );
+}
+
+/// Lane 7 sec12: the only future EDIT insertion point in
+/// `try_fastpath_lookup` is after the entry maintenance
+/// (`clear_last_switched_out` `:316`, `current_thread_idx`
+/// `:324`, whose CORE_QUEUES temporary is already dropped) and
+/// before the sole blocking `.lock()` in the arch file
+/// (`THREADS[current_idx].lock()` `:329`). Taking EDIT at entry
+/// would nest it over the reap/delete funnel path; taking it
+/// before `:324` would make the queue temporary a blocking
+/// EDIT -> CORE_QUEUES edge. Also pins the two serial-under-EDIT
+/// blockers that keep sec12 audit-only (live reply-chain print
+/// in this file; `lookup_slot_cap` prints are in `cap/space.rs`)
+/// and re-asserts the copy core itself is still lock-free.
+#[test]
+fn sec12_fastpath_entry_maintenance_precedes_threads_lock_pin() {
+    let arch = source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
+    let n: String = arch.split_whitespace().collect::<Vec<_>>().join(" ");
+    let body_at = n.find("fn try_fastpath_lookup").expect("fastpath definition");
+    let body = &n[body_at..];
+    let clear_at = body
+        .find("clear_last_switched_out()")
+        .expect("entry maintenance call before THREADS lock");
+    let idx_at = body
+        .find("current_thread_idx()")
+        .expect("current-thread lookup before THREADS lock");
+    let lock_at = body
+        .find("THREADS[current_idx].lock()")
+        .expect("sole blocking THREADS lock in arch file");
+    assert!(
+        clear_at < idx_at && idx_at < lock_at,
+        "entry maintenance must complete before THREADS[current] (EDIT insertion point)"
+    );
+    assert_eq!(
+        body.matches(".lock()").count(),
+        1,
+        "exactly one blocking .lock() may exist in try_fastpath_lookup (all other takes are try_lock)"
+    );
+    assert!(
+        n.contains("reply chain: old client changed before enqueue"),
+        "live reply-chain serial must still exist (sec12: serial-under-EDIT blocker for option (a))"
+    );
+    // Copy core leg: still lock-free (caller-held EDIT posture;
+    // internalizing EDIT would invert at the fastpath site).
+    let uc = source_pins::read_anchor("kernel/src/mm/usercopy.rs");
+    let start = uc
+        .find("pub fn copy_to_user(user_ptr")
+        .expect("copy_to_user definition");
+    let end = uc[start..]
+        .find("pub fn next_vspace_chunk")
+        .expect("copy_to_user end anchor")
+        + start;
+    let core = &uc[start..end];
+    assert!(
+        !core.contains(".lock()") && !core.contains("with_page_table_edit_locked"),
+        "copy_to_user core must take no lock (sec12: fastpath THREADS->EDIT inversion)"
+    );
+}
