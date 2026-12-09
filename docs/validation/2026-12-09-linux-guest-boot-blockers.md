@@ -2133,3 +2133,32 @@ for both hypervisor-linux-smoke feature combos. Ceiling TESTED
 (host pins only); no guest boot was attempted (QEMU absent, B10).
 
 
+Wave-38 IDTR and LDTR reachability note: wave37 pinned the SVM
+IDTR limit 0x03ff against the VMCS limit 0 and the SVM null LDTR
+against the VMCS unusable LDTR rights as-is. The wave38 census of
+every IDTR, LDTR, and GDTR write per backend shows the Linux
+entry writes are SVM system_null GDTR and LDTR with IDTR limit
+0x03ff at base 0 (set_guest_segments_protected_flat32) against
+VMCS GDTR and IDTR limit 0 at base 0 with LDTR selector 0, limit
+0, and unusable rights at base 0
+(configure_vmcs_linux_guest_state); the minimal-flat, real-mode,
+and VMX smoke setters are non-Linux shapes pinned for
+completeness. Neither literal can reach guest code before the
+guest installs its own tables. RFLAGS IF starts clear on both
+entries (SVM reserved bit 0x2, VMCS literal 0x2), VMX writes
+VM_ENTRY_INTR_INFO 0 exactly once with a zero exception bitmap,
+SVM zeroes the VMCB and sets INT_CTL 0 with its sole EVENTINJ
+write gated in the HLT handler on the guest IF bit, PIC unmask,
+and PIT programming, VMX pin-based controls request desired 0
+with no external-interrupt or NMI exiting bit named, VMX
+secondary controls request EPT plus unrestricted guest only,
+and SVM basic intercepts arm no exception or interrupt-window
+intercept. Paging is off at entry on both backends, so first
+guest instructions run flat without consulting the descriptor
+registers. Both wave37 literals are benign-dead, no
+guest-visible divergence is demonstrated, and production code
+is unchanged (pins only, wave38 tests). A hypothetical event
+delivered in the pre-install window would fetch an SVM gate
+from base 0 within limit 0x03ff where VMCS limit 0 admits no
+gate, but no entry-path body arms such an event. Ceiling TESTED
+(host pins only); no guest boot was attempted (QEMU absent).
