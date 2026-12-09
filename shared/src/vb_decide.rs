@@ -9431,4 +9431,666 @@ mod tests {
         assert_eq!(closed_session.negotiated(), None);
         assert_beside_states_empty(&closed_session);
     }
+
+    // -- Op-by-state dispatch purity grid (wave 29) --
+    //
+    // Bodies first. dispatch matches session.state before the op
+    // kind: AwaitingHello refuses BadState for every kind, Closed
+    // refuses TerminalClosed for every kind, and AwaitingByeAck
+    // accepts only ByeAck and refuses every other kind BadState.
+    // The correlation identities (reserved tag 0, duplicate tag,
+    // unmatched pair) are consulted only inside Ready, so a
+    // specialized payload outside Ready still refuses on state
+    // alone and records nothing. on_hello and on_non_hello match
+    // state first too: Ready and AwaitingByeAck refuse HELLO
+    // bad-state (the window never runs), AwaitingHello refuses
+    // non-HELLO bad-state, Closed answers Closed to both, and
+    // every such refusal mutates nothing, counter included. A
+    // version refusal in AwaitingHello is the sole mutating
+    // refusal: HelloRefused with the unsupported-version code
+    // into erased Closed, the mint counter untouched (only a
+    // Ready entry re-arms it). close from any state lands in
+    // erased Closed and likewise never touches the counter.
+    // Inside Ready only the reserved tag 0x0 refuses identity
+    // checks: the type-max FUNC id and ping pair issue, refuse
+    // duplicate, and complete exactly like small identities.
+    // The grids below pin the cells the representative-ALL grids
+    // cannot reach: specialized payloads in the three
+    // non-Ready states, type-max identities in Ready, and
+    // two-step chains where refusals leave the following valid
+    // handler behaving exactly as from the refused state.
+
+    #[test]
+    fn dispatch_specialized_payloads_state_first_outside_ready_pure() {
+        // Cell class (1): reserved-tag and type-max correlation
+        // payloads dispatched outside Ready. Hand oracle from
+        // the state-first match: AwaitingHello and both
+        // AwaitingByeAck origins refuse BadState code 5, Closed
+        // refuses TerminalClosed code 5, and no cell refuses
+        // Invalid, Duplicate, Unknown or Full, because the op
+        // kind is never examined there. Every cell is
+        // snapshot-pure: state, held negotiation, sub-state,
+        // export accessor, FUNC table probes, ping slot and
+        // mint counter all stand.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        assert_eq!(VB_TAG_NONE, 0);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let awaiting = VbSessionState::AwaitingByeAck {
+            version: 1,
+            features: 0,
+        };
+        let ops = [
+            VbDispatchOp::FuncReq { request_id: 0 },
+            VbDispatchOp::FuncReq { request_id: u32::MAX },
+            VbDispatchOp::FuncResp { request_id: 0 },
+            VbDispatchOp::FuncResp { request_id: u32::MAX },
+            VbDispatchOp::Ping { tag: 0, nonce: 0 },
+            VbDispatchOp::Ping { tag: 0, nonce: u64::MAX },
+            VbDispatchOp::Ping { tag: u32::MAX, nonce: u64::MAX },
+            VbDispatchOp::Pong { tag: 0, nonce: 0 },
+            VbDispatchOp::Pong { tag: u32::MAX, nonce: u64::MAX },
+        ];
+        assert_eq!(ops.len(), 9);
+        let builders: [(&str, fn() -> VbSession); 4] = [
+            ("AwaitingHello", grid_awaiting_hello),
+            ("AwaitingByeAckPublic", subgrid_awaiting_bye_ack),
+            (
+                "AwaitingByeAckForgedDirty",
+                forged_dirty_awaiting_bye_ack_session,
+            ),
+            ("Closed", subgrid_closed),
+        ];
+        let mut cells = 0u32;
+        for (label, build) in builders {
+            let want: Result<VbDispatchEvent, VbDispatchError> = if label == "Closed" {
+                Err(VbDispatchError::TerminalClosed {
+                    code: VB_ERR_BAD_STATE,
+                })
+            } else {
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                })
+            };
+            let want_state = match label {
+                "AwaitingHello" => VbSessionState::AwaitingHello,
+                "Closed" => VbSessionState::Closed,
+                _ => awaiting,
+            };
+            let want_negotiated = match label {
+                "AwaitingHello" | "Closed" => None,
+                _ => Some(granted),
+            };
+            for op in ops {
+                let mut session = build();
+                assert_eq!(session.state(), want_state, "{label} builder state");
+                assert_eq!(
+                    session.negotiated(), want_negotiated,
+                    "{label} builder negotiation"
+                );
+                let before = refusal_snapshot(&session);
+                assert_eq!(dispatch(&mut session, op), want, "{label} x {op:?}");
+                assert_refusal_mutated_nothing(
+                    &before,
+                    &session,
+                    format_args!("{label} x {op:?}"),
+                );
+                assert_eq!(session.state(), want_state, "{label} x {op:?} entered");
+                assert_eq!(
+                    session.negotiated(), want_negotiated,
+                    "{label} x {op:?} negotiation"
+                );
+                cells += 1;
+            }
+        }
+        assert_eq!(cells, 36, "4 state origins x 9 specialized payloads");
+    }
+
+    #[test]
+    fn dispatch_ready_type_max_correlation_identities_literal() {
+        // Cell class (2): type-max correlation identities in
+        // Ready. Hand oracle from the Ready arms: only tag 0
+        // refuses identity checks, so FuncReq at u32::MAX issues
+        // on an acknowledged session and records the max id,
+        // its repeat refuses Duplicate, its response completes
+        // it, and a second response refuses Unknown. The ping
+        // pair at (u32::MAX, u64::MAX) records on an empty slot,
+        // a wrong-nonce pong refuses Unknown, the same tag under
+        // any nonce refuses Duplicate, the exact pair completes,
+        // and a repeated pong refuses Unknown.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        assert_eq!(VB_ERR_REQ_UNKNOWN, 9);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = acked_ready_session();
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: u32::MAX }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: u32::MAX },
+                negotiated: granted,
+            }),
+            "acked FuncReq at type max issues"
+        );
+        assert!(session.is_func_request_outstanding(u32::MAX));
+        assert_eq!(session.func_correlation().len(), 1);
+        assert_eq!(
+            session.ready_sub_state(),
+            VbReadySubState {
+                attached: true,
+                attach_acknowledged: true,
+                exported: true,
+                tagged: true,
+                export_id: 1,
+            }
+        );
+        assert_eq!(session.export_id(), 1);
+        assert_eq!(session.next_export_id, 2);
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: u32::MAX }),
+            Err(VbDispatchError::DuplicateRequest {
+                request_id: u32::MAX,
+                code: VB_ERR_BAD_STATE,
+            }),
+            "FuncReq at type max repeats duplicate"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("duplicate FuncReq at type max"),
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: u32::MAX }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: u32::MAX,
+                negotiated: granted,
+            }),
+            "FuncResp at type max completes"
+        );
+        assert!(!session.is_func_request_outstanding(u32::MAX));
+        assert_eq!(session.func_correlation().len(), 0);
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: u32::MAX }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: u32::MAX,
+                code: VB_ERR_REQ_UNKNOWN,
+            }),
+            "second FuncResp at type max unknown"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("second FuncResp at type max"),
+        );
+
+        let mut session = ready_session();
+        assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
+        assert_eq!(
+            dispatch(
+                &mut session,
+                VbDispatchOp::Ping { tag: u32::MAX, nonce: u64::MAX }
+            ),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Ping { tag: u32::MAX, nonce: u64::MAX },
+                negotiated: granted,
+            }),
+            "Ping at type max records"
+        );
+        assert_eq!(
+            session.outstanding_ping(),
+            Some(VbPingOutstanding { tag: u32::MAX, nonce: u64::MAX })
+        );
+        assert_eq!(
+            session.ready_sub_state(),
+            VbReadySubState::EMPTY,
+            "the liveness pair sets no presence flag"
+        );
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(
+                &mut session,
+                VbDispatchOp::Pong { tag: u32::MAX, nonce: u64::MAX - 1 }
+            ),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: u32::MAX,
+                code: VB_ERR_REQ_UNKNOWN,
+            }),
+            "Pong at type max with wrong nonce unknown"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("wrong-nonce Pong at type max"),
+        );
+        assert_eq!(
+            dispatch(
+                &mut session,
+                VbDispatchOp::Ping { tag: u32::MAX, nonce: 0 }
+            ),
+            Err(VbDispatchError::DuplicateRequest {
+                request_id: u32::MAX,
+                code: VB_ERR_BAD_STATE,
+            }),
+            "Ping tag at type max repeats duplicate whatever the nonce"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("duplicate Ping at type max"),
+        );
+        assert_eq!(
+            dispatch(
+                &mut session,
+                VbDispatchOp::Pong { tag: u32::MAX, nonce: u64::MAX }
+            ),
+            Ok(VbDispatchEvent::PongCompleted {
+                tag: u32::MAX,
+                nonce: u64::MAX,
+                negotiated: granted,
+            }),
+            "exact Pong at type max completes"
+        );
+        assert_eq!(session.outstanding_ping(), None);
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(
+                &mut session,
+                VbDispatchOp::Pong { tag: u32::MAX, nonce: u64::MAX }
+            ),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: u32::MAX,
+                code: VB_ERR_REQ_UNKNOWN,
+            }),
+            "repeated Pong at type max unknown"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("repeated Pong at type max"),
+        );
+        assert!(session.is_ready());
+        assert_eq!(session.negotiated(), Some(granted));
+    }
+
+    #[test]
+    fn awaiting_hello_refusal_chain_then_refused_hello_closes_terminal() {
+        // Two-step chain in AwaitingHello: refusals are not
+        // sticky and do not consume the state. Hand oracle: the
+        // unclassified non-HELLO and both specialized dispatches
+        // refuse BadState code 5 snapshot-untouched (state
+        // first, so the reserved tag never reaches the Invalid
+        // arm), and the following version-refusing HELLO still
+        // closes terminally with HelloRefused carrying
+        // PeerAboveMax and code 2 into erased Closed, the fresh
+        // mint counter standing at 1 because only a Ready entry
+        // re-arms it. The terminal sweep on the same session
+        // then answers Closed or TerminalClosed, pure throughout.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        assert_eq!(VB_ERR_UNSUPPORTED_VERSION, 2);
+        let mut session = VbSession::new();
+        assert_eq!(session.next_export_id, 1);
+        let bad = VbSessionEvent::RefusedBadState {
+            code: VB_ERR_BAD_STATE,
+        };
+        let before = refusal_snapshot(&session);
+        assert_eq!(session.on_non_hello(), bad, "pre-HELLO non-HELLO");
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("pre-HELLO non-HELLO"),
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 0 }),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "pre-HELLO FuncReq reserved tag refuses on state alone"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("pre-HELLO FuncReq reserved tag"),
+        );
+        assert_eq!(
+            dispatch(
+                &mut session,
+                VbDispatchOp::Ping { tag: 0, nonce: u64::MAX }
+            ),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "pre-HELLO Ping reserved tag refuses on state alone"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("pre-HELLO Ping reserved tag"),
+        );
+        assert_eq!(session.state(), VbSessionState::AwaitingHello);
+        assert_eq!(session.negotiated(), None);
+        assert_eq!(
+            session.on_hello(VbHello::new(2, 2, u32::MAX)),
+            VbSessionEvent::HelloRefused {
+                error: VbVersionError::PeerAboveMax,
+                code: VB_ERR_UNSUPPORTED_VERSION,
+            },
+            "refusals consumed nothing: the refusing HELLO still closes"
+        );
+        assert_eq!(session.state(), VbSessionState::Closed);
+        assert_eq!(session.negotiated(), None);
+        assert_beside_states_empty(&session);
+        assert_eq!(session.export_id(), 0);
+        assert_eq!(session.next_export_id, 1, "entry into Closed never re-arms");
+        let erased = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Err(VbDispatchError::TerminalClosed {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "BYE_ACK in Closed after refusal chain"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 0 }),
+            Err(VbDispatchError::TerminalClosed {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "reserved FuncReq in Closed after refusal chain"
+        );
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::Closed,
+            "good HELLO in Closed never reopens"
+        );
+        assert_eq!(session.on_non_hello(), VbSessionEvent::Closed);
+        assert_eq!(session.close(), VbSessionEvent::Closed);
+        assert_refusal_mutated_nothing(
+            &erased,
+            &session,
+            format_args!("terminal sweep after refusal chain"),
+        );
+        assert_eq!(session.next_export_id, 1);
+    }
+
+    #[test]
+    fn ready_dirty_session_refusals_then_completions_land() {
+        // Two-step chain in a dirty Ready (attached and acked
+        // and exported and tagged, FUNC ids 7 and 8 out, ping
+        // 3/4 out, export_id 1, counter 2). Hand oracle: second
+        // HELLOs refuse BadState (state first, negotiating and
+        // refusing windows alike), the unclassified non-HELLO
+        // accepts in place, and the unknown response, the
+        // wrong-nonce pong and the duplicate request refuse
+        // typed -- every step snapshot-untouched. The refusals
+        // consume nothing, so the original FuncResp and Pong
+        // still complete on the same session afterwards, with
+        // id 8, the flags and the counter standing.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        assert_eq!(VB_ERR_REQ_UNKNOWN, 9);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = dirty_ready_session();
+        assert_eq!(session.next_export_id, 2, "one mint consumed id 1");
+        for hello in [VbHello::new(1, 1, u32::MAX), VbHello::new(0, 0, 0)] {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                session.on_hello(hello),
+                VbSessionEvent::RefusedBadState {
+                    code: VB_ERR_BAD_STATE,
+                },
+                "second HELLO {hello:?} in dirty Ready"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("second HELLO {hello:?} in dirty Ready"),
+            );
+        }
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            session.on_non_hello(),
+            VbSessionEvent::NonHelloAccepted,
+            "unclassified non-HELLO in dirty Ready"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("unclassified non-HELLO in dirty Ready"),
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 99 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 99,
+                code: VB_ERR_REQ_UNKNOWN,
+            }),
+            "unknown FuncResp in dirty Ready"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("unknown FuncResp in dirty Ready"),
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 3, nonce: 99 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 3,
+                code: VB_ERR_REQ_UNKNOWN,
+            }),
+            "wrong-nonce Pong in dirty Ready"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("wrong-nonce Pong in dirty Ready"),
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Err(VbDispatchError::DuplicateRequest {
+                request_id: 7,
+                code: VB_ERR_BAD_STATE,
+            }),
+            "duplicate FuncReq in dirty Ready"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("duplicate FuncReq in dirty Ready"),
+        );
+        assert_dirty_beside_states(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 7,
+                negotiated: granted,
+            }),
+            "refusals consumed nothing: the original response completes"
+        );
+        assert!(!session.is_func_request_outstanding(7));
+        assert!(session.is_func_request_outstanding(8));
+        assert_eq!(session.func_correlation().len(), 1);
+        assert_eq!(
+            session.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 3, nonce: 4 })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 3, nonce: 4 }),
+            Ok(VbDispatchEvent::PongCompleted {
+                tag: 3,
+                nonce: 4,
+                negotiated: granted,
+            }),
+            "refusals consumed nothing: the original pong completes"
+        );
+        assert_eq!(session.state(), VbSessionState::Ready { version: 1, features: 0 });
+        assert_eq!(session.negotiated(), Some(granted));
+        assert_eq!(
+            session.ready_sub_state(),
+            VbReadySubState {
+                attached: true,
+                attach_acknowledged: true,
+                exported: true,
+                tagged: true,
+                export_id: 1,
+            }
+        );
+        assert!(session.is_func_request_outstanding(8));
+        assert_eq!(session.outstanding_ping(), None);
+        assert_eq!(session.export_id(), 1);
+        assert_eq!(session.next_export_id, 2);
+    }
+
+    #[test]
+    fn awaiting_bye_ack_specialized_refusals_then_confirm_lands() {
+        // Two-step chain in the public AwaitingByeAck (BYE
+        // dispatched from a dirty Ready, so the beside-states
+        // are erased and the mint counter stands at 2). Hand
+        // oracle: specialized payloads refuse BadState code 5
+        // on state alone -- the reserved FUNC tag never reaches
+        // Invalid, the type-max pong never reaches Unknown --
+        // each step snapshot-untouched, sequentially on one
+        // session, duplicate BYE included. The refusals consume
+        // nothing: the ByeAck confirm still lands in erased
+        // Closed with the counter standing at 2.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let awaiting = VbSessionState::AwaitingByeAck {
+            version: 1,
+            features: 0,
+        };
+        let mut session = subgrid_awaiting_bye_ack();
+        assert_eq!(session.state(), awaiting);
+        assert_eq!(session.negotiated(), Some(granted));
+        assert_beside_states_empty(&session);
+        assert_eq!(session.next_export_id, 2, "one mint consumed id 1");
+        for op in [
+            VbDispatchOp::FuncReq { request_id: 0 },
+            VbDispatchOp::Ping { tag: 0, nonce: 0 },
+            VbDispatchOp::Pong { tag: u32::MAX, nonce: u64::MAX },
+            VbDispatchOp::FuncResp { request_id: 0 },
+            VbDispatchOp::Bye,
+        ] {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "awaiting-confirm {op:?} refuses on state alone"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("awaiting-confirm {op:?}"),
+            );
+            assert_eq!(session.state(), awaiting, "{op:?}");
+            assert_eq!(session.negotiated(), Some(granted), "{op:?}");
+        }
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            }),
+            "refusals consumed nothing: the confirm still lands"
+        );
+        assert_eq!(session.state(), VbSessionState::Closed);
+        assert_eq!(session.negotiated(), None);
+        assert_beside_states_empty(&session);
+        assert_eq!(session.export_id(), 0);
+        assert_eq!(session.next_export_id, 2, "the confirm never re-arms");
+    }
+
+    #[test]
+    fn close_row_counter_literal_from_every_state() {
+        // The close handler across every state, with the mint
+        // counter asserted literally per origin. Hand oracle
+        // from the close body: event Closed, state Closed,
+        // beside-states erased, held negotiation dropped -- and
+        // the counter is never re-armed and never reset (only
+        // entering Ready re-arms it), so a fresh session closes
+        // at counter 1, a session that minted closes at 2, and
+        // a second close from Closed preserves whichever stands.
+        let mut fresh = VbSession::new();
+        assert_eq!(fresh.next_export_id, 1);
+        assert_eq!(fresh.close(), VbSessionEvent::Closed, "close from AwaitingHello");
+        assert_eq!(fresh.state(), VbSessionState::Closed);
+        assert_eq!(fresh.negotiated(), None);
+        assert_beside_states_empty(&fresh);
+        assert_eq!(fresh.export_id(), 0);
+        assert_eq!(fresh.next_export_id, 1, "close from AwaitingHello keeps counter 1");
+        let erased = refusal_snapshot(&fresh);
+        assert_eq!(fresh.close(), VbSessionEvent::Closed, "second close from Closed");
+        assert_refusal_mutated_nothing(
+            &erased,
+            &fresh,
+            format_args!("second close from Closed"),
+        );
+
+        let mut ready = ready_session();
+        assert_eq!(ready.next_export_id, 1);
+        assert_eq!(ready.close(), VbSessionEvent::Closed, "close from Ready empty");
+        assert_eq!(ready.state(), VbSessionState::Closed);
+        assert_eq!(ready.negotiated(), None);
+        assert_beside_states_empty(&ready);
+        assert_eq!(ready.next_export_id, 1, "close from Ready empty keeps counter 1");
+
+        let mut dirty = dirty_ready_session();
+        assert_eq!(dirty.next_export_id, 2, "one mint consumed id 1");
+        assert_eq!(dirty.close(), VbSessionEvent::Closed, "close from Ready dirty");
+        assert_eq!(dirty.state(), VbSessionState::Closed);
+        assert_eq!(dirty.negotiated(), None);
+        assert_beside_states_empty(&dirty);
+        assert_eq!(dirty.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert!(!dirty.is_func_request_outstanding(7));
+        assert_eq!(dirty.outstanding_ping(), None);
+        assert_eq!(dirty.export_id(), 0);
+        assert_eq!(dirty.next_export_id, 2, "close from dirty Ready keeps counter 2");
+        let erased = refusal_snapshot(&dirty);
+        assert_eq!(
+            dispatch(&mut dirty, VbDispatchOp::Ping { tag: 0, nonce: 0 }),
+            Err(VbDispatchError::TerminalClosed {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "reserved Ping after close from dirty Ready refuses terminally"
+        );
+        assert_refusal_mutated_nothing(
+            &erased,
+            &dirty,
+            format_args!("reserved Ping after dirty close"),
+        );
+
+        let mut awaiting = subgrid_awaiting_bye_ack();
+        assert_eq!(awaiting.next_export_id, 2, "one mint consumed id 1");
+        assert_eq!(
+            awaiting.close(),
+            VbSessionEvent::Closed,
+            "close from AwaitingByeAck"
+        );
+        assert_eq!(awaiting.state(), VbSessionState::Closed);
+        assert_eq!(awaiting.negotiated(), None);
+        assert_beside_states_empty(&awaiting);
+        assert_eq!(
+            awaiting.next_export_id, 2,
+            "close from AwaitingByeAck keeps counter 2"
+        );
+        let erased = refusal_snapshot(&awaiting);
+        assert_eq!(
+            awaiting.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::Closed,
+            "HELLO after close from AwaitingByeAck never reopens"
+        );
+        assert_refusal_mutated_nothing(
+            &erased,
+            &awaiting,
+            format_args!("HELLO after awaiting close"),
+        );
+    }
 }
