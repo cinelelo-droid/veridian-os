@@ -10986,4 +10986,624 @@ mod tests {
         assert_beside_states_empty(&session);
         assert_eq!(session.next_export_id, 2, "the confirm never re-arms");
     }
+
+    // -- Attach and AttachAck lifecycle grid (wave 32) --
+    //
+    // Hand oracle from the dispatch body, stated before running:
+    // the state match runs first, so in AwaitingHello both attach
+    // kinds refuse BadState code 5, in AwaitingByeAck both refuse
+    // BadState code 5 (only ByeAck leaves that state), and in
+    // Closed both refuse TerminalClosed code 5, with no assignment
+    // on any of those arms. In Ready, Attach accepts only when
+    // exported stands and then sets attached alone, never the ack;
+    // AttachAck accepts only when exported stands and then sets
+    // attached and attach_acknowledged. Neither arm touches
+    // exported, tagged, export_id, the mint counter, the FUNC
+    // table or the ping slot. The first Export or ExportAck mints
+    // export_id 1 and advances the counter to 2; a re-export while
+    // exported stands does not remint. The detach pair clears
+    // attached and the ack and forgets FUNC and ping, while
+    // exported, export_id 1, tagged and counter 2 all stand, so a
+    // re-AttachAck needs no new export and mints nothing.
+
+    #[test]
+    fn attach_pair_state_first_outside_ready_pure_incl_counter() {
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let awaiting = VbSessionState::AwaitingByeAck {
+            version: 1,
+            features: 0,
+        };
+        for op in [VbDispatchOp::Attach, VbDispatchOp::AttachAck] {
+            let mut fresh = VbSession::new();
+            let before = refusal_snapshot(&fresh);
+            assert_eq!(
+                dispatch(&mut fresh, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "AwaitingHello {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &fresh,
+                format_args!("AwaitingHello {op:?}"),
+            );
+            assert_eq!(fresh.state(), VbSessionState::AwaitingHello);
+            assert_eq!(fresh.negotiated(), None);
+            assert_beside_states_empty(&fresh);
+            assert_eq!(fresh.export_id(), 0);
+            assert_eq!(fresh.next_export_id, 1, "no mint pre-HELLO");
+
+            let mut public_awaiting = subgrid_awaiting_bye_ack();
+            let before = refusal_snapshot(&public_awaiting);
+            assert_eq!(
+                dispatch(&mut public_awaiting, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "public AwaitingByeAck {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &public_awaiting,
+                format_args!("public AwaitingByeAck {op:?}"),
+            );
+            assert_eq!(public_awaiting.state(), awaiting);
+            assert_eq!(public_awaiting.negotiated(), Some(granted));
+            assert_beside_states_empty(&public_awaiting);
+            assert_eq!(public_awaiting.export_id(), 0);
+            assert_eq!(public_awaiting.next_export_id, 2, "one mint consumed id 1");
+
+            let mut forged_awaiting = forged_dirty_awaiting_bye_ack_session();
+            let before = refusal_snapshot(&forged_awaiting);
+            assert_eq!(
+                dispatch(&mut forged_awaiting, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "forged dirty AwaitingByeAck {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &forged_awaiting,
+                format_args!("forged dirty AwaitingByeAck {op:?}"),
+            );
+            assert_eq!(forged_awaiting.state(), awaiting);
+            assert_dirty_beside_states(&forged_awaiting);
+            assert_eq!(forged_awaiting.export_id(), 0, "accessor masks outside Ready");
+            assert_eq!(forged_awaiting.ready_sub_state().export_id, 1);
+            assert_eq!(forged_awaiting.next_export_id, 2);
+
+            let mut closed = subgrid_closed();
+            let before = refusal_snapshot(&closed);
+            assert_eq!(
+                dispatch(&mut closed, op),
+                Err(VbDispatchError::TerminalClosed {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "public Closed {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &closed,
+                format_args!("public Closed {op:?}"),
+            );
+            assert_eq!(closed.state(), VbSessionState::Closed);
+            assert_eq!(closed.negotiated(), None);
+            assert_beside_states_empty(&closed);
+            assert_eq!(closed.next_export_id, 2);
+
+            let mut forged_closed = dirty_ready_session();
+            forged_closed.state = VbSessionState::Closed;
+            let before = refusal_snapshot(&forged_closed);
+            assert_eq!(
+                dispatch(&mut forged_closed, op),
+                Err(VbDispatchError::TerminalClosed {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "forged dirty Closed {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &forged_closed,
+                format_args!("forged dirty Closed {op:?}"),
+            );
+            assert_dirty_beside_states(&forged_closed);
+            assert_eq!(forged_closed.next_export_id, 2);
+        }
+        let mut admitted = VbSession::new();
+        for op in [VbDispatchOp::Attach, VbDispatchOp::AttachAck] {
+            assert_eq!(
+                dispatch(&mut admitted, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                })
+            );
+        }
+        assert_eq!(
+            admitted.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::HelloAccepted(granted),
+            "refused attach pair pre-HELLO still admits a later HELLO"
+        );
+        assert!(admitted.is_ready());
+        assert_eq!(admitted.ready_sub_state(), VbReadySubState::EMPTY);
+        assert_eq!(admitted.next_export_id, 1);
+        let mut confirm = subgrid_awaiting_bye_ack();
+        for op in [VbDispatchOp::Attach, VbDispatchOp::AttachAck] {
+            assert_eq!(
+                dispatch(&mut confirm, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                })
+            );
+        }
+        assert_eq!(
+            dispatch(&mut confirm, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            }),
+            "refused attach pair still admits the BYE confirm"
+        );
+        assert!(confirm.is_closed());
+        assert_eq!(confirm.next_export_id, 2, "the confirm never re-arms");
+    }
+
+    #[test]
+    fn attach_ack_cells_unattached_attached_unacked_acked_and_double() {
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        // Ready, not exported: both kinds refuse BadState pure,
+        // counter 1, ping stands; Export then mints id 1.
+        let mut unexported = ready_session();
+        let _ = dispatch(&mut unexported, VbDispatchOp::Ping { tag: 3, nonce: 4 });
+        for op in [VbDispatchOp::Attach, VbDispatchOp::AttachAck] {
+            let before = refusal_snapshot(&unexported);
+            assert_eq!(
+                dispatch(&mut unexported, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "Ready unexported {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &unexported,
+                format_args!("Ready unexported {op:?}"),
+            );
+            assert_eq!(unexported.ready_sub_state(), VbReadySubState::EMPTY);
+            assert_eq!(unexported.export_id(), 0);
+            assert_eq!(unexported.next_export_id, 1);
+            assert_eq!(
+                unexported.outstanding_ping(),
+                Some(VbPingOutstanding { tag: 3, nonce: 4 })
+            );
+        }
+        assert_eq!(
+            dispatch(&mut unexported, VbDispatchOp::Export),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Export,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(unexported.export_id(), 1, "refusals consumed no mint");
+        assert_eq!(unexported.next_export_id, 2);
+
+        // Ready, exported but unattached: AttachAck with no prior
+        // Attach send accepts, sets attached and ack, leaves
+        // exported and tagged standing as they were, and records
+        // nothing in FUNC or ping. A second and third AttachAck
+        // accept again with the identical sub-state and counter.
+        let acked_literal = VbReadySubState {
+            attached: true,
+            attach_acknowledged: true,
+            exported: true,
+            tagged: false,
+            export_id: 1,
+        };
+        let mut unattached = ready_session();
+        let _ = dispatch(&mut unattached, VbDispatchOp::Export);
+        let _ = dispatch(&mut unattached, VbDispatchOp::Ping { tag: 3, nonce: 4 });
+        assert_eq!(
+            unattached.ready_sub_state(),
+            VbReadySubState {
+                attached: false,
+                attach_acknowledged: false,
+                exported: true,
+                tagged: false,
+                export_id: 1,
+            },
+            "exported unattached cell"
+        );
+        assert_eq!(unattached.next_export_id, 2);
+        for repeat in 1..=3u32 {
+            assert_eq!(
+                dispatch(&mut unattached, VbDispatchOp::AttachAck),
+                Ok(VbDispatchEvent::Accepted {
+                    op: VbDispatchOp::AttachAck,
+                    negotiated: granted,
+                }),
+                "AttachAck repeat {repeat} from unattached then acked"
+            );
+            assert_eq!(unattached.ready_sub_state(), acked_literal, "repeat {repeat}");
+            assert_eq!(unattached.export_id(), 1, "repeat {repeat}");
+            assert_eq!(unattached.next_export_id, 2, "repeat {repeat}: no remint");
+            assert_eq!(unattached.func_correlation(), VbFuncCorrelation::EMPTY);
+            assert_eq!(
+                unattached.outstanding_ping(),
+                Some(VbPingOutstanding { tag: 3, nonce: 4 }),
+                "repeat {repeat}: ping untouched"
+            );
+            assert!(unattached.is_ready());
+            assert_eq!(unattached.negotiated(), Some(granted));
+        }
+
+        // Ready, attached-unacked: Attach sets attached alone,
+        // a repeat Attach accepts with the ack still clear, then
+        // AttachAck supplies the ack. Counter 2 at every step.
+        let mut send_first = ready_session();
+        let _ = dispatch(&mut send_first, VbDispatchOp::Export);
+        for repeat in 1..=2u32 {
+            assert_eq!(
+                dispatch(&mut send_first, VbDispatchOp::Attach),
+                Ok(VbDispatchEvent::Accepted {
+                    op: VbDispatchOp::Attach,
+                    negotiated: granted,
+                }),
+                "Attach repeat {repeat}"
+            );
+            assert_eq!(
+                send_first.ready_sub_state(),
+                VbReadySubState {
+                    attached: true,
+                    attach_acknowledged: false,
+                    exported: true,
+                    tagged: false,
+                    export_id: 1,
+                },
+                "Attach repeat {repeat} never sets the ack"
+            );
+            assert_eq!(send_first.next_export_id, 2, "Attach repeat {repeat}");
+        }
+        assert_eq!(
+            dispatch(&mut send_first, VbDispatchOp::AttachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::AttachAck,
+                negotiated: granted,
+            }),
+            "AttachAck after Attach send"
+        );
+        assert_eq!(send_first.ready_sub_state(), acked_literal);
+        assert_eq!(send_first.next_export_id, 2);
+        // Ready, already acked: a redundant Attach send accepts
+        // and sets attached alone in its arm, so the ack stands.
+        assert_eq!(
+            dispatch(&mut send_first, VbDispatchOp::Attach),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Attach,
+                negotiated: granted,
+            }),
+            "Attach after AttachAck"
+        );
+        assert_eq!(
+            send_first.ready_sub_state(),
+            acked_literal,
+            "Attach send never clears the ack"
+        );
+        assert_eq!(send_first.export_id(), 1);
+        assert_eq!(send_first.next_export_id, 2);
+    }
+
+    #[test]
+    fn attach_ack_after_detach_cycles_counter_exported_tagged_literals() {
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let detached_tagged = VbReadySubState {
+            attached: false,
+            attach_acknowledged: false,
+            exported: true,
+            tagged: true,
+            export_id: 1,
+        };
+        let acked_tagged = VbReadySubState {
+            attached: true,
+            attach_acknowledged: true,
+            exported: true,
+            tagged: true,
+            export_id: 1,
+        };
+        let mut session = ready_session();
+        assert_eq!(session.next_export_id, 1, "cycle 0 entry counter 1");
+        assert_eq!(session.export_id(), 0);
+        let _ = dispatch(&mut session, VbDispatchOp::Export);
+        assert_eq!(session.export_id(), 1, "cycle 0 mint literal 1");
+        assert_eq!(session.next_export_id, 2, "cycle 0 counter after mint 2");
+        let _ = dispatch(&mut session, VbDispatchOp::AttachAck);
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 });
+        let _ = dispatch(&mut session, VbDispatchOp::Ping { tag: 3, nonce: 4 });
+        assert_eq!(session.ready_sub_state(), acked_tagged, "cycle 0 acked tagged");
+        assert_eq!(session.next_export_id, 2, "cycle 0 counter 2");
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Detach),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Detach,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.ready_sub_state(), detached_tagged, "after Detach cycle 0");
+        assert_eq!(session.export_id(), 1, "exported standing keeps id 1");
+        assert_eq!(session.next_export_id, 2, "detach moves no counter");
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(session.outstanding_ping(), None);
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "FuncReq gated again until re-AttachAck"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("gated FuncReq after Detach"),
+        );
+
+        // Cycle 1: send first, then ack, then a re-export while
+        // exported stands. No step remints: id 1, counter 2.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Attach),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Attach,
+                negotiated: granted,
+            }),
+            "cycle 1 Attach on standing export"
+        );
+        assert_eq!(
+            session.ready_sub_state(),
+            VbReadySubState {
+                attached: true,
+                attach_acknowledged: false,
+                exported: true,
+                tagged: true,
+                export_id: 1,
+            },
+            "cycle 1 send alone"
+        );
+        assert_eq!(session.export_id(), 1, "cycle 1 id literal 1");
+        assert_eq!(session.next_export_id, 2, "cycle 1 counter literal 2");
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::AttachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::AttachAck,
+                negotiated: granted,
+            }),
+            "cycle 1 AttachAck after Detach"
+        );
+        assert_eq!(session.ready_sub_state(), acked_tagged, "cycle 1 acked");
+        assert_eq!(session.next_export_id, 2, "cycle 1 ack mints nothing");
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Export),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Export,
+                negotiated: granted,
+            }),
+            "cycle 1 re-export while exported stands"
+        );
+        assert_eq!(session.ready_sub_state(), acked_tagged, "re-export changes nothing");
+        assert_eq!(session.export_id(), 1, "re-export does not remint");
+        assert_eq!(session.next_export_id, 2, "re-export moves no counter");
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 7 },
+                negotiated: granted,
+            }),
+            "cycle 1 forgotten id 7 is fresh"
+        );
+        assert!(session.is_func_request_outstanding(7));
+
+        // Cycle 2: DetachAck, then AttachAck with no prior send.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::DetachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::DetachAck,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.ready_sub_state(), detached_tagged, "after DetachAck cycle 1");
+        assert_eq!(session.export_id(), 1, "cycle 2 entry id 1");
+        assert_eq!(session.next_export_id, 2, "cycle 2 entry counter 2");
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::AttachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::AttachAck,
+                negotiated: granted,
+            }),
+            "cycle 2 AttachAck first after DetachAck"
+        );
+        assert_eq!(session.ready_sub_state(), acked_tagged, "cycle 2 acked tagged");
+        assert_eq!(session.export_id(), 1, "cycle 2 id literal 1");
+        assert_eq!(session.next_export_id, 2, "cycle 2 counter literal 2");
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 3, nonce: 4 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Ping { tag: 3, nonce: 4 },
+                negotiated: granted,
+            }),
+            "cycle 2 ping after DetachAck forget"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 7 },
+                negotiated: granted,
+            }),
+            "cycle 2 id 7 fresh again"
+        );
+
+        // Cycle 3: Detach forgets FUNC and ping once more, then
+        // AttachAck re-acks on the same standing export.
+        let _ = dispatch(&mut session, VbDispatchOp::Detach);
+        assert_eq!(session.ready_sub_state(), detached_tagged, "after Detach cycle 2");
+        assert_eq!(session.outstanding_ping(), None, "cycle 3 entry ping forgotten");
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(session.next_export_id, 2, "cycle 3 entry counter 2");
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::AttachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::AttachAck,
+                negotiated: granted,
+            }),
+            "cycle 3 AttachAck after second Detach"
+        );
+        assert_eq!(session.ready_sub_state(), acked_tagged, "cycle 3 acked tagged");
+        assert_eq!(session.export_id(), 1, "cycle 3 id literal 1");
+        assert_eq!(session.next_export_id, 2, "cycle 3 counter literal 2");
+        assert!(session.is_ready());
+        assert_eq!(session.negotiated(), Some(granted));
+    }
+
+    #[test]
+    fn attach_while_exported_standing_leaves_exported_and_tagged() {
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        // Untagged leg: export, detach with nothing attached,
+        // then Attach and AttachAck on the standing export.
+        // AttachAck sets attached and ack only, so tagged stays
+        // false and exported stays true at id 1, counter 2.
+        let mut untagged = ready_session();
+        let _ = dispatch(&mut untagged, VbDispatchOp::Export);
+        assert_eq!(
+            dispatch(&mut untagged, VbDispatchOp::Detach),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Detach,
+                negotiated: granted,
+            }),
+            "detach with nothing attached is an accepted clear"
+        );
+        assert_eq!(
+            untagged.ready_sub_state(),
+            VbReadySubState {
+                attached: false,
+                attach_acknowledged: false,
+                exported: true,
+                tagged: false,
+                export_id: 1,
+            },
+            "exported stands after detach, untagged"
+        );
+        assert_eq!(untagged.next_export_id, 2);
+        assert_eq!(
+            dispatch(&mut untagged, VbDispatchOp::Attach),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Attach,
+                negotiated: granted,
+            }),
+            "Attach while exported stands, never attached yet"
+        );
+        assert_eq!(
+            untagged.ready_sub_state(),
+            VbReadySubState {
+                attached: true,
+                attach_acknowledged: false,
+                exported: true,
+                tagged: false,
+                export_id: 1,
+            },
+            "send alone leaves exported and tagged"
+        );
+        assert_eq!(
+            dispatch(&mut untagged, VbDispatchOp::AttachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::AttachAck,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            untagged.ready_sub_state(),
+            VbReadySubState {
+                attached: true,
+                attach_acknowledged: true,
+                exported: true,
+                tagged: false,
+                export_id: 1,
+            },
+            "AttachAck does not set tagged"
+        );
+        assert_eq!(untagged.export_id(), 1);
+        assert_eq!(untagged.next_export_id, 2);
+        assert_eq!(untagged.func_correlation(), VbFuncCorrelation::EMPTY);
+
+        // Tagged leg via ExportAck: ack, FuncReq sets tagged,
+        // DetachAck leaves tagged and exported standing, then
+        // AttachAck restores attached and ack while tagged
+        // stands true and no FUNC entry is recorded by the ack.
+        let mut tagged = ready_session();
+        let _ = dispatch(&mut tagged, VbDispatchOp::ExportAck);
+        assert_eq!(tagged.export_id(), 1, "ExportAck mints the same literal 1");
+        assert_eq!(tagged.next_export_id, 2);
+        let _ = dispatch(&mut tagged, VbDispatchOp::AttachAck);
+        let _ = dispatch(&mut tagged, VbDispatchOp::FuncReq { request_id: 7 });
+        assert!(tagged.ready_sub_state().tagged);
+        assert_eq!(
+            dispatch(&mut tagged, VbDispatchOp::DetachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::DetachAck,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            tagged.ready_sub_state(),
+            VbReadySubState {
+                attached: false,
+                attach_acknowledged: false,
+                exported: true,
+                tagged: true,
+                export_id: 1,
+            },
+            "exported and tagged stand after DetachAck"
+        );
+        assert_eq!(tagged.next_export_id, 2);
+        assert_eq!(
+            dispatch(&mut tagged, VbDispatchOp::AttachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::AttachAck,
+                negotiated: granted,
+            }),
+            "AttachAck while exported stands post-detach"
+        );
+        assert_eq!(
+            tagged.ready_sub_state(),
+            VbReadySubState {
+                attached: true,
+                attach_acknowledged: true,
+                exported: true,
+                tagged: true,
+                export_id: 1,
+            },
+            "AttachAck leaves exported true and tagged true"
+        );
+        assert_eq!(tagged.export_id(), 1);
+        assert_eq!(tagged.next_export_id, 2, "AttachAck mints nothing");
+        assert_eq!(
+            tagged.func_correlation(),
+            VbFuncCorrelation::EMPTY,
+            "AttachAck records no FUNC entry"
+        );
+        assert!(!tagged.is_func_request_outstanding(7));
+        assert_eq!(tagged.outstanding_ping(), None);
+    }
 }
