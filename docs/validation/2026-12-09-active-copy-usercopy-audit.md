@@ -546,3 +546,66 @@ host-side from /tmp with the shared target dir: cargo check
 init clean; sec36 and sec35 each 1 pass; shell_filecmd
 59 pass. Nothing booted; QEMU absent. Ceiling: TESTED
 (host pins only).
+
+## sec37 (Lane 7 wave-39): ALL-rights blast radius in boot shapes
+
+Base: b63778288. Branch: orch2/lane7-sec37. Whole-body read of
+init/src/vfs_boot.rs, the boot_vfs_server and vfs_server_serve_one
+bodies and the shell validation shape in init/src/main.rs, the
+retype and mint helpers in init/src/runtime.rs, the kernel retype
+and mint rules in kernel cap space and capability code, and the
+TCB configure zero-root rule in the kernel syscall arm. Verdict:
+pins only, no vfs_boot const fix demonstrated; main.rs and
+vfs_boot.rs untouched (Lane 1 owns).
+
+Census of ALL-rights parents init holds in these shapes. Every
+kernel retype assigns CapRights::ALL, so each parent below is
+full-rights in init hands: the bootstrap untyped cap at root slot
+1 that sources every retype, the VFS endpoint retyped at root
+slot 2101, the VFS server TCB retyped at root slot 2100, and the
+shell cspace root cap retyped at root slot 2001 with radix 6,
+which is the mint destination parent the future grant writes
+through. The reply endpoint parent at root slot 2102 is reserved
+but not yet retyped, because the grant step stays seam-blocked.
+Mint in the kernel is an intersection of parent and requested
+rights gated on the parent GRANT right, while copy preserves the
+full source rights; both rules are pinned.
+
+Who else reaches the init cspace. The server task is configured
+with entry plus three zero arguments, and the kernel reads a zero
+vspace root and a zero cspace root as keep the target current
+roots, so the server runs on the init vspace and cspace
+(keyboard-driver pattern) and reaches every init root cap,
+bootstrap untyped included, directly by root slot: its serve loop
+receives on slot 2101 and sends toward slot 2102. That scope is
+full-trust and far wider than VFS serving needs. Flag F1: a
+future own-cspace server spawn would shrink this; the change
+belongs in main.rs, not in any vfs_boot constant. The shell holds
+the contrast shape: it runs on its own cspace root with only
+slot 0 (self copy), slot 10, and slot 11 written today. Flag F2:
+those copies preserve full parent rights (the self copy carries
+ALL on the shell root cnode, and the notification copies carry
+ALL on their notifications), so least-privilege tightening there
+is also a main.rs decision; shell escalation stays bounded
+because no untyped cap sits in the shell cspace and slots 12 and
+13 will carry no GRANT.
+
+Exact child rights at slots 12 and 13 (wave37/38 mint rules).
+Children receive nothing yet: GrantShellCap and MarkReady are
+SeamBlocked, the boot body holds no cnode_mint, and no shell slot
+write for 12 or 13 exists in guest boot. The reserved plan is
+narrow by construction: slot 12 takes write-only rights (value
+1 shifted by 1, mirroring CAP_RIGHT_WRITE) and slot 13 takes
+read-only rights (value 1 shifted by 0, mirroring CAP_RIGHT_READ),
+both strict subsets of ALL (0x1F) with no GRANT and no REVOKE, so
+the mints can only attenuate and neither child cap can re-mint
+or revoke its parent. No ALL cap is reachable from shell scope
+beyond the flagged F2 copies, and the only beyond-need ALL scope
+is the F1 server inheritance. No demonstrated over-grant exists
+in the vfs_boot constants, so no fix was made.
+
+Pins: sec37_all_rights_blast_radius_census_pin passes at base by
+design (no fix to fail first). Gates, all host-side from /tmp
+with the shared target dir: cargo check init clean; sec37 and
+sec36 each pass. Nothing booted; QEMU absent. Ceiling: TESTED
+(host pins only).

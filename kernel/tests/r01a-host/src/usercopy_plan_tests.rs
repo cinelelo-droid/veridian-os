@@ -4636,3 +4636,177 @@ fn sec36_serve_one_refusal_census_buffer_bounds_pin() {
         "read staging capped by data_out length (sec36)"
     );
 }
+
+/// sec37 (Lane 7 wave-39): ALL-rights blast-radius census for the
+/// VFS boot shapes. Init holds ALL-rights parents: the bootstrap
+/// untyped cap that sources every retype, the retyped endpoint at
+/// root slot 2101, the retyped server TCB at root slot 2100, and
+/// the shell cspace root cap at root slot 2001 (radix 6, the mint
+/// destination parent for the future grant); the reply endpoint
+/// parent at root slot 2102 is not yet retyped (seam B2). The
+/// kernel assigns CapRights::ALL on every retype (endpoint,
+/// notification, cnode, tcb, frame), and mint is an intersection
+/// gated on the source GRANT right, while copy preserves the full
+/// source rights. The server task is configured with zero vspace
+/// and cspace roots, which the kernel reads as keep the target
+/// current roots (init roots, keyboard-driver pattern), so the
+/// server reaches the whole init root cspace, bootstrap untyped
+/// included; the shell instead runs on its own cspace root with
+/// only slots 0, 10, and 11 written today. Children receive
+/// nothing yet: GrantShellCap and MarkReady stay SeamBlocked, the
+/// boot body holds no cnode_mint and no reply retype, and the plan
+/// consts reserve slot 12 with write-only rights and slot 13 with
+/// read-only rights, both strict subsets of ALL with no GRANT, so
+/// neither child cap can re-mint or revoke its parent. Flags
+/// documented, no const fix: the inherited-init-cspace server
+/// scope and the full-rights copy shapes (shell self copy and the
+/// slot 10 and 11 notification copies) exceed VFS need but sit in
+/// main.rs (Lane 1 owns), while the vfs_boot grant consts
+/// themselves hold no ALL and no over-grant. Pins only: no boot
+/// claim.
+#[test]
+fn sec37_all_rights_blast_radius_census_pin() {
+    let boot = source_pins::read_anchor("init/src/vfs_boot.rs");
+    let main = source_pins::read_anchor("init/src/main.rs");
+    let runtime = source_pins::read_anchor("init/src/runtime.rs");
+    let abi = source_pins::read_anchor("shared/src/syscall_abi.rs");
+    let space = source_pins::read_anchor("kernel/src/cap/space.rs");
+    let cap = source_pins::read_anchor("kernel/src/cap/capability.rs");
+    let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
+
+    fn between<'a>(s: &'a str, start: &str, end: &str) -> &'a str {
+        let at = s.find(start).expect("slice start (sec37)");
+        let rest = &s[at..];
+        let stop = rest.find(end).expect("slice end (sec37)");
+        &rest[..stop]
+    }
+    fn flat(s: &str) -> String {
+        s.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    // Root slot census and child grant consts (wave37/38 rules):
+    // slot 12 write-only, slot 13 read-only, neither is ALL.
+    for needle in [
+        "pub const CPTR_VFS_TCB: u64 = 2100;",
+        "pub const CPTR_VFS_ENDPOINT: u64 = 2101;",
+        "pub const CPTR_VFS_REPLY_ENDPOINT: u64 = 2102;",
+        "pub const SHELL_VFS_ENDPOINT_SLOT: u64 = 12;",
+        "pub const SHELL_VFS_REPLY_SLOT: u64 = 13;",
+        "pub const VFS_SHELL_GRANT_RIGHTS: u32 = 1 << 1;",
+        "pub const VFS_SHELL_REPLY_RIGHTS: u32 = 1 << 0;",
+    ] {
+        assert!(boot.contains(needle), "boot const shape: {needle} (sec37)");
+    }
+    assert!(!boot.contains("0x1F"), "no ALL mask in vfs_boot (sec37)");
+    assert!(
+        !boot.contains("CAP_RIGHT_ALL"),
+        "no ALL name in vfs_boot (sec37)"
+    );
+    for needle in [
+        "pub const CAP_RIGHT_READ: u32 = 1 << 0;",
+        "pub const CAP_RIGHT_WRITE: u32 = 1 << 1;",
+        "pub const CAP_RIGHT_ALL: u32 = 0x1F;",
+    ] {
+        assert!(abi.contains(needle), "abi rights shape: {needle} (sec37)");
+    }
+
+    // Kernel mint rules: intersection, GRANT-gated mint, and copy
+    // preserving full source rights.
+    for needle in [
+        "pub fn mint(&self, new_rights: CapRights, badge: u64) -> Option<Self>",
+        "rights: self.rights.mask(new_rights),",
+        "if !self.rights.contains(CapRights::GRANT)",
+        "source capability missing GRANT right",
+        ".mint(source_cap.rights, source_cap.badge)",
+    ] {
+        assert!(
+            cap.contains(needle) || space.contains(needle),
+            "mint rule shape: {needle} (sec37)"
+        );
+    }
+
+    // Every retype parent init receives carries ALL, bootstrap
+    // untyped included; the endpoint helper sources the bootstrap
+    // untyped cap.
+    for needle in [
+        "Capability::new(CapType::Endpoint, CapRights::ALL, endpoint_id)",
+        "Capability::new(CapType::Notification, CapRights::ALL, id)",
+        "Capability::new(CapType::CNode, CapRights::ALL, cnode_id)",
+        "Capability::new(CapType::Tcb, CapRights::ALL, tcb_id)",
+        "Capability::new(CapType::Untyped, CapRights::ALL, ut_id)",
+    ] {
+        assert!(space.contains(needle), "ALL parent shape: {needle} (sec37)");
+    }
+    let retype_ep = flat(between(
+        &runtime,
+        "pub(crate) fn retype_endpoint(dest_cptr: u64) -> u64 {",
+        "pub(crate) fn retype_cnode_into",
+    ));
+    assert!(
+        retype_ep.contains("CPTR_BOOTSTRAP_UNTYPED") && retype_ep.contains("CAP_TYPE_ENDPOINT"),
+        "endpoint retype sources bootstrap untyped (sec37)"
+    );
+
+    // Boot body whole window: endpoint and TCB parents retyped,
+    // server configured with zero roots (keep current init
+    // roots), grant seam-blocked, no mint and no reply retype yet.
+    let win = between(&main, "fn boot_vfs_server() {", "fn sender_loop(");
+    for needle in [
+        "retype_endpoint(vfs_boot::CPTR_VFS_ENDPOINT)",
+        "retype_tcb(vfs_boot::CPTR_VFS_TCB)",
+        "tcb_create(vfs_boot::CPTR_VFS_TCB, 7)",
+        "Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked",
+    ] {
+        assert!(win.contains(needle), "boot body shape: {needle} (sec37)");
+    }
+    assert!(!win.contains("cnode_mint("), "no mint in boot body (sec37)");
+    assert!(
+        !win.contains("retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)"),
+        "reply parent not yet retyped (sec37)"
+    );
+    let cfg_at = win.find("tcb_configure(").expect("server configure (sec37)");
+    let cfg_flat = flat(&win[cfg_at..(cfg_at + 400).min(win.len())]);
+    assert!(
+        cfg_flat.contains("vfs_server_thread_entryas*const()asu64,0,0,0"),
+        "server configure zero roots (sec37)"
+    );
+    for needle in [
+        "(0 => keep target current vspace)",
+        "(0 => keep target current cspace root)",
+    ] {
+        assert!(sys.contains(needle), "zero-root rule: {needle} (sec37)");
+    }
+
+    // Serve window reaches the init root endpoint parents directly
+    // by root slot, confirming the shared-cspace scope.
+    let serve = between(
+        &main,
+        "fn vfs_server_serve_one() {",
+        "extern \"C\" fn vfs_server_thread_entry",
+    );
+    assert!(
+        serve.contains("recv_word(vfs_boot::CPTR_VFS_ENDPOINT")
+            && serve.contains("send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT"),
+        "server uses init root endpoint slots (sec37)"
+    );
+
+    // Shell contrast: own radix-6 cspace root cap (ALL parent held
+    // by init at slot 2001), self copy plus the slot 10 and 11
+    // notification copies only, and a configure on its own root.
+    for needle in [
+        "const CPTR_SHELL_CSPACE_ROOT: u64 = 2001;",
+        "retype_cnode_into(CPTR_SHELL_CSPACE_ROOT, 6)",
+        "cnode_copy(CPTR_SHELL_NOTIF, CPTR_SHELL_CSPACE_ROOT, CHILD_SRV_WAIT_NOTIF_SLOT)",
+        "cnode_copy(CPTR_CON_NOTIF, CPTR_SHELL_CSPACE_ROOT, CHILD_SRV_SIGNAL_NOTIF_SLOT)",
+    ] {
+        assert!(main.contains(needle), "shell shape: {needle} (sec37)");
+    }
+    let shell_cfg = main
+        .find("let shell_stack = tcb_configure(")
+        .expect("shell configure (sec37)");
+    let shell_slice = &main[shell_cfg..(shell_cfg + 300).min(main.len())];
+    assert!(
+        shell_slice.contains("CPTR_SHELL_CSPACE_ROOT") && shell_slice.contains("shell_vspace"),
+        "shell runs on own cspace root (sec37)"
+    );
+}
