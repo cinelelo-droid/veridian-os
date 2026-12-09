@@ -243,6 +243,10 @@ const SMOKE_FAIL_UNKNOWN_EXIT: u64 = 1;
 const SMOKE_FAIL_BAD_EPT_LEN: u64 = 2;
 const SMOKE_FAIL_BAD_IO: u64 = 3;
 const SMOKE_FAIL_NOT_BSP: u64 = 4;
+// Shared Linux-guest failure vocabulary with svm.rs: identical names and
+// values on both backends. 0x102 covers nested-paging faults on either
+// backend (EPT violation on VMX, NPT fault on SVM) and maps to the shared
+// LinuxGuestResult::EptViolation outcome.
 const LINUX_FAIL_UNKNOWN_EXIT: u64 = 0x100;
 const LINUX_FAIL_BAD_IO: u64 = 0x101;
 const LINUX_FAIL_BAD_EPT: u64 = 0x102;
