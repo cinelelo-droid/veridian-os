@@ -7,12 +7,12 @@
 # Re-verify with:
 #   tools/build-esp.sh --check-pin OUTPUT.tar STAGE_DIR
 # and compare the printed sha256 + payload.* digests against this file.
-sha256=7c8f6dc001e7ef4ef665d211873e3b0a6431e0700eca3bba4241b02723f98827
-bytes=15656960
+sha256=fbf0f0486647888943bedf7fe33186fe439382a5885785bb9d6c71a4ece95ff8
+bytes=15677440
 payload.dummy.safetensors=155b2f7b4f186beeb552c793d4006a14e58ed5c2ff479895c65898074fdd2526
-payload.llm_agent.elf=c1baec480a7e8db8b04bce12fdc50565da75007fbd8e3f3131a053dcc6cdf873
-payload.registry.elf=2c74a35264c411dee628c81587a5e95a8b2eb066dda65dad936416afe1676407
-payload.vision_agent.elf=7b5eea237aa74ad6232530eef8714e3c0ff3f466c059fb06effc1cc2f862ef47
+payload.llm_agent.elf=78e4d0607de50f1cfe0fdad864204d7f9f3c71e617b99010b301c50db68e2771
+payload.registry.elf=4b0e95e1df5653d343a8b81b29e0e3c3a712af53aa89f05fe05f5dd7939ac8ca
+payload.vision_agent.elf=d09cfc8118b12a7598f9f5b4c752251a4278a61404aee5ee17ff7df6bbeef7ec
 source_date_epoch=0
 tar=tar (GNU tar) 1.35
 rustc=rustc 1.100.0-nightly (5db7f4be8 2026-09-01)
