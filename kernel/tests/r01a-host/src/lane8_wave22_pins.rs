@@ -448,7 +448,7 @@ const GUARD: &str = "crate::mm::vmm::lock_page_table_edit()";
 #[test]
 fn lane8_wave22_sec20_s1_s2_window_shape_pin() {
     let md = source_pins::read_anchor("kernel/src/syscall/mod.rs");
-    assert_eq!(count(&md, ACCESSOR), 5, "five accessor sites (S1-S5)");
+    assert_eq!(count(&md, ACCESSOR), 7, "seven accessor sites (S1-S5 + wave36 REPLY_RECV completions)");
     assert_eq!(count(&md, GUARD), 4, "four guard sites (sec15/17/18/19 shapes)");
     assert_eq!(
         count(&md, "return SYS_ERR_IPC_COPYOUT;"),

@@ -499,8 +499,11 @@ fn lane8_wave31_seam_census_pin() {
     // Wave35 flip: the send-only door landed (shell_syscall7 issues
     // SYS_SEND once); reply doors stay absent until the receive wave.
     assert_eq!(count(&shell, "SYS_SEND"), 1, "shell section holds the wave35 send door only");
-    for absent in ["SYS_CALL", "SYS_RECV", "SYS_REPLY_RECV"] {
-        assert_eq!(count(&shell, absent), 0, "shell section holds no reply IPC door");
+    // Wave36 flip: the reply door landed too (Sent-gated SYS_RECV
+    // attempt; token census 3 = one asm use + two doc mentions).
+    assert_eq!(count(&shell, "SYS_RECV"), 3, "shell section holds the wave36 recv door (asm + doc mentions)");
+    for absent in ["SYS_CALL", "SYS_REPLY_RECV"] {
+        assert_eq!(count(&shell, absent), 0, "shell section holds no call/reply-recv IPC door");
     }
     let wrapper = window(&main, "fn shell_syscall", "fn shell_print");
     assert_eq!(count(&wrapper, "\"syscall\""), 1, "single asm syscall site in the shell wrapper");
@@ -530,7 +533,7 @@ fn lane8_wave31_seam_census_pin() {
     assert_eq!(count(&main, "Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"), 1, "seam arm census covering grant/ready (wave32)");
     assert_eq!(count(&boot, "StepOutcome::SeamBlocked"), 1, "seam arm lives in boot_vfs_server");
     let vfs_boot = source_pins::read_anchor("init/src/vfs_boot.rs");
-    assert_eq!(count(&vfs_boot, "SeamBlocked"), 1, "vfs_boot SeamBlocked variant census");
+    assert_eq!(count(&vfs_boot, "SeamBlocked"), 2, "vfs_boot SeamBlocked variant + wave36 reply-slot doc mention census");
     let advance = window(&vfs_boot, "pub fn advance(", "pub fn route(");
     assert_eq!(count(&advance, "outcome != StepOutcome::Ok"), 1, "advance treats non-Ok generically");
     assert_eq!(count(&advance, "SeamBlocked"), 0, "advance holds no seam literal");

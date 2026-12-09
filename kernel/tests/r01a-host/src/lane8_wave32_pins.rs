@@ -155,8 +155,11 @@ fn lane8_wave32_retained_shape_pin() {
     assert!(idx(&shell, "shell_syscall(SYS_WAIT") < idx(&shell, "shell_syscall(SYS_SIGNAL"), "shell door order wait before signal");
     assert!(idx(&shell, "shell_syscall(SYS_SIGNAL") < idx(&shell, "shell_syscall(SYS_YIELD"), "shell door order signal before yield");
     assert_eq!(count(&shell, "SYS_SEND"), 1, "shell section holds the wave35 send door only");
-    for absent in ["SYS_CALL", "SYS_RECV", "SYS_REPLY_RECV"] {
-        assert_eq!(count(&shell, absent), 0, "shell section holds no reply IPC door");
+    // Wave36 flip: the reply door landed too (Sent-gated SYS_RECV
+    // attempt; token census 3 = one asm use + two doc mentions).
+    assert_eq!(count(&shell, "SYS_RECV"), 3, "shell section holds the wave36 recv door (asm + doc mentions)");
+    for absent in ["SYS_CALL", "SYS_REPLY_RECV"] {
+        assert_eq!(count(&shell, absent), 0, "shell section holds no call/reply-recv IPC door");
     }
 }
 

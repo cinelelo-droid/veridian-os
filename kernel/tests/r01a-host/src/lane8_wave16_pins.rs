@@ -603,7 +603,7 @@ fn lane8_wave16_edit_guard_api_same_lock_no_new_takes_pin() {
     // Wave-17 flip: the fault-snapshot site migrated to the guard
     // (sec15 first use): 8 accessor takes + exactly 1 blocking
     // guard take in syscall/mod.rs; scheduler stays guard-free.
-    assert_eq!(count(&sys, "with_page_table_edit_locked"), 5, "syscall accessor takes (fault + chained + pending + received sites guard-held, wave-17..20)");
+    assert_eq!(count(&sys, "with_page_table_edit_locked"), 7, "syscall accessor takes (fault + chained + pending + received + wave36 REPLY_RECV completion sites, wave-17..20+36)");
     assert_eq!(count(&sys, "lock_page_table_edit()"), 4, "syscall guard takes: fault-snapshot + chained + pending + received REPLY_RECV sites (wave-20)");
     assert!(!sys.contains("try_page_table_edit_locked"), "syscall must not use the try guard ctor");
     let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");

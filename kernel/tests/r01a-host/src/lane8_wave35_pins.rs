@@ -59,7 +59,8 @@ fn chain(src: &str, anchors: &[&str], label: &str) {
 // shell_syscall wrapper to shell_entry. The wave35 send door is
 // the single SYS_SEND token, issued through shell_syscall7; the
 // legacy six-arg shell_syscall keeps exactly four doors in
-// order. No reply door token appears in the window at all.
+// order. (Wave36 flip: the Sent-gated reply door landed; this
+// pin is updated integrator-side, see census asserts below.)
 // In execute_command the ls and cat Ok arms attempt the send
 // before falling through to the conditional notice, in that
 // order for both commands.
@@ -77,8 +78,8 @@ fn lane8_wave35_send_door_census_pin() {
     );
     assert_eq!(
         count(&shell, "shell_syscall7"),
-        2,
-        "shell_syscall7 definition plus call census"
+        3,
+        "shell_syscall7 definition plus call plus wave36 try_recv doc mention census"
     );
     assert_eq!(
         count(&shell, "shell_syscall(SYS_"),
@@ -103,7 +104,9 @@ fn lane8_wave35_send_door_census_pin() {
         ],
         "legacy door order",
     );
-    for absent in ["SYS_RECV", "SYS_CALL", "SYS_REPLY_RECV"] {
+    // Wave36 flip: SYS_RECV landed (asm + two doc mentions = 3).
+    assert_eq!(count(&shell, "SYS_RECV"), 3, "shell window holds the wave36 recv door token census");
+    for absent in ["SYS_CALL", "SYS_REPLY_RECV"] {
         assert_eq!(
             count(&shell, absent),
             0,
@@ -698,7 +701,7 @@ fn lane8_wave35_steal_trace_recount_pin() {
 #[test]
 fn lane8_wave35_vb_decide_recount_pin() {
     let vb = source_pins::read_anchor("shared/src/vb_decide.rs");
-    assert_eq!(count(&vb, "#[test]"), 127, "vb_decide source test census");
+    assert_eq!(count(&vb, "#[test]"), 129, "vb_decide source test census (wave36: +2 Closed re-entry tests)");
     for name in [
         "fn wave35_pong_mismatch_cells_and_double_pong_after_reissue()",
         "fn wave35_ping_while_single_func_outstanding_independent_slot_counters()",
@@ -706,5 +709,5 @@ fn lane8_wave35_vb_decide_recount_pin() {
     ] {
         assert_eq!(count(&vb, name), 1, "lane5 wave35 test census {name}");
     }
-    assert_eq!(127 - 3, 124, "pre-wave35 baseline derivation");
+    assert_eq!(129 - 5, 124, "pre-wave35 baseline derivation (3 wave35 + 2 wave36 lane5 tests)");
 }

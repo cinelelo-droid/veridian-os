@@ -584,7 +584,8 @@ fn lane8_wave20_markers_layout_line_unprinted_suffix_pin() {
 // ---------------------------------------------------------------------
 
 /// Fresh recount of the sec18 flip the integrator pinned in the
-/// wave11/16/17/18 files: syscall holds exactly five
+/// wave11/16/17/18 files (wave36: seven with the REPLY_RECV
+/// completion writes): syscall holds exactly seven
 /// `with_page_table_edit_locked` accessor takes and four
 /// `lock_page_table_edit()` guard takes (each spelled as a
 /// `let _edit =` take), names the guard type zero times, and
@@ -592,7 +593,7 @@ fn lane8_wave20_markers_layout_line_unprinted_suffix_pin() {
 #[test]
 fn lane8_wave20_edit_census_recount_pin() {
     let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
-    assert_eq!(count(&sys, "with_page_table_edit_locked"), 5, "syscall accessor takes");
+    assert_eq!(count(&sys, "with_page_table_edit_locked"), 7, "syscall accessor takes (wave36: +2 REPLY_RECV completion writes)");
     assert_eq!(count(&sys, "lock_page_table_edit()"), 4, "syscall guard takes");
     assert_eq!(
         count(&sys, "let _edit = crate::mm::vmm::lock_page_table_edit();"),
