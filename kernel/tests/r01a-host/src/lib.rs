@@ -7733,3 +7733,9 @@ mod lane8_wave42_sec_pins;
 // try_recv decode_data call, Decoded data_len construction.
 #[cfg(test)]
 mod lane8_wave42_census_pins;
+// Lane 8 Wave-43 (after wave42 boot-params pins): ACPI builder
+// checksum-field census (six whole-table solves + RSDP pair),
+// length-field census (declared == LEN const == slice), and
+// reserved/unstamped zeroing (FADT/FACS/MADT) (see header).
+#[cfg(test)]
+mod lane8_wave43_linux_pins;
