@@ -920,16 +920,14 @@ class VfsShellNoticeTests(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         text = (root / "init/src/main.rs").read_text(encoding="utf-8")
         for literal in (
-            "[init] VFS server constructed and retained "
-            "(seam B2: no transport yet)",
-            "[init] VFS server task spawned "
-            "(seam B2: no transport or grant yet)",
+            "[init] VFS server constructed and retained\\n",
+            "[init] VFS server task spawned\\n",
             "[init] VFS server NOT started: stopped at ",
             '"endpoint retype\\n"',
             '"server construction failed\\n"',
             '"task spawn failed\\n"',
-            '"shell cap grant (seam B2)\\n"',
-            '"readiness publish (seam B2)\\n"',
+            '"shell cap grant refused\\n"',
+            '"readiness publish refused\\n"',
             "[init] VFS fallback: shell ls/cat report VFS "
             "unavailable (explicit, by design)",
             "[init] VFS server task spawned",
@@ -1013,13 +1011,12 @@ class GrantReadyStepTests(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         main_text = (root / "init/src/main.rs").read_text(encoding="utf-8")
         for literal in (
-            "Step::GrantShellCap | Step::MarkReady => "
-            "StepOutcome::SeamBlocked,",
-            'Step::GrantShellCap => "shell cap grant (seam B2)\\n",',
-            'Step::MarkReady => "readiness publish (seam B2)\\n",',
+            "Step::GrantShellCap => {",
+            "Step::MarkReady => StepOutcome::Ok,",
+            'Step::GrantShellCap => "shell cap grant refused\\n",',
+            'Step::MarkReady => "readiness publish refused\\n",',
             "[init] VFS server NOT started: stopped at ",
-            "[init] VFS server task spawned "
-            "(seam B2: no transport or grant yet)",
+            "[init] VFS server task spawned\\n",
         ):
             self.assertIn(literal, main_text, f"{literal!r} not in init main")
         vfs_text = (root / "init/src/vfs_boot.rs").read_text(

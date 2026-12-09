@@ -122,13 +122,13 @@ fn lane8_wave35_send_door_census_pin() {
     let boot = source_pins::read_anchor("init/src/vfs_boot.rs");
     assert_eq!(
         count(&boot, "pub const GUEST_TRANSPORT_PRESENT: bool = false;"),
-        1,
-        "guest transport flag stays false census"
+        0,
+        "guest transport flag stays false census (wave39: flipped true on grant landing)"
     );
     assert_eq!(
         count(&boot, "pub const GUEST_TRANSPORT_PRESENT: bool = true;"),
-        0,
-        "guest transport flag never true census"
+        1,
+        "guest transport flag never true census (wave39: now exactly one true)"
     );
 
     let exec = window(&main, "fn execute_command", "fn shell_main");
@@ -701,7 +701,7 @@ fn lane8_wave35_steal_trace_recount_pin() {
 #[test]
 fn lane8_wave35_vb_decide_recount_pin() {
     let vb = source_pins::read_anchor("shared/src/vb_decide.rs");
-    assert_eq!(count(&vb, "#[test]"), 132, "vb_decide source test census (wave36: +2, wave37: +1, wave38: +2 ByeAck cells)");
+    assert_eq!(count(&vb, "#[test]"), 135, "vb_decide source test census (wave36: +2, wave37: +1, wave38: +2, wave39: +3 HelloAck)");
     for name in [
         "fn wave35_pong_mismatch_cells_and_double_pong_after_reissue()",
         "fn wave35_ping_while_single_func_outstanding_independent_slot_counters()",
@@ -709,5 +709,5 @@ fn lane8_wave35_vb_decide_recount_pin() {
     ] {
         assert_eq!(count(&vb, name), 1, "lane5 wave35 test census {name}");
     }
-    assert_eq!(132 - 8, 124, "pre-wave35 baseline derivation (3 wave35 + 2 wave36 + 1 wave37 + 2 wave38 lane5 tests)");
+    assert_eq!(135 - 11, 124, "pre-wave35 baseline derivation (3 wave35 + 2 wave36 + 1 wave37 + 2 wave38 + 3 wave39 lane5 tests)");
 }

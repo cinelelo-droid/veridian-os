@@ -436,8 +436,8 @@ fn wave8_wire_identity_scope_directory_and_error_skip_pin() {
     );
     let boot = source_pins::read_anchor("init/src/vfs_boot.rs");
     assert!(
-        boot.contains("pub const GUEST_TRANSPORT_PRESENT: bool = false;"),
-        "guest transport flag must stay false (host-side only)"
+        boot.contains("pub const GUEST_TRANSPORT_PRESENT: bool = true;"),
+        "guest transport flag flipped true on grant landing (wave39)"
     );
 }
 

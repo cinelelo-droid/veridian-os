@@ -530,10 +530,10 @@ fn lane8_wave31_seam_census_pin() {
     // executor covering the two remaining steps (grant/ready), one
     // enum variant in vfs_boot.rs, no literal in advance.
     assert_eq!(count(&main, "StepOutcome::SeamBlocked"), 1, "executor SeamBlocked census");
-    assert_eq!(count(&main, "Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"), 1, "seam arm census covering grant/ready (wave32)");
+    assert_eq!(count(&main, "Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"), 0, "seam arm census covering grant/ready (wave39: grant landed, combined arm gone)");
     assert_eq!(count(&boot, "StepOutcome::SeamBlocked"), 1, "seam arm lives in boot_vfs_server");
     let vfs_boot = source_pins::read_anchor("init/src/vfs_boot.rs");
-    assert_eq!(count(&vfs_boot, "SeamBlocked"), 3, "vfs_boot SeamBlocked variant + wave36/37 doc mention census");
+    assert_eq!(count(&vfs_boot, "SeamBlocked"), 2, "vfs_boot SeamBlocked variant + doc mention census (wave39)");
     let advance = window(&vfs_boot, "pub fn advance(", "pub fn route(");
     assert_eq!(count(&advance, "outcome != StepOutcome::Ok"), 1, "advance treats non-Ok generically");
     assert_eq!(count(&advance, "SeamBlocked"), 0, "advance holds no seam literal");

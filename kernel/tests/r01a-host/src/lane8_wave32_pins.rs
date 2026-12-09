@@ -64,7 +64,7 @@ fn lane8_wave32_retained_shape_pin() {
     let spawn = window(
         &boot,
         "Step::SpawnTask => match retained_server.take() {",
-        "Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked",
+        "Step::GrantShellCap => {",
     );
 
     // Retained static census: one declaration, one entry read,
@@ -114,7 +114,7 @@ fn lane8_wave32_retained_shape_pin() {
     assert!(idx(&spawn, "tcb_create(vfs_boot::CPTR_VFS_TCB, 7)") < idx(&spawn, "tcb_configure("), "order: create before configure");
     assert!(idx(&spawn, "tcb_configure(") < idx(&spawn, "vfs_server_thread_entry as *const () as u64"), "order: entry pointer inside configure");
     assert!(idx(&spawn, "vfs_server_thread_entry as *const () as u64") < idx(&spawn, "tcb_start(vfs_boot::CPTR_VFS_TCB)"), "order: configure before start");
-    assert_eq!(count(&spawn, "SeamBlocked"), 0, "spawn arm is not seam-blocked");
+    assert_eq!(count(&spawn, "SeamBlocked"), 1, "spawn window holds only the grant-arm doc mention (wave39)");
 
     // Entry loop shape (wave37 flip): entry is a thin never-return
     // loop delegating to vfs_server_serve_one, which owns the
@@ -134,17 +134,18 @@ fn lane8_wave32_retained_shape_pin() {
     assert_eq!(count(&serve, "yield_now();"), 10, "serve_one refusal yield census (wave37)");
     assert!(idx(&entry, "loop {") < idx(&entry, "vfs_server_serve_one()") && idx(&entry, "vfs_server_serve_one()") < idx(&entry, "yield_now();"), "entry loop order: serve then yield");
 
-    // Grant and MarkReady stay seam-blocked behind one arm.
-    assert_eq!(count(&main, "StepOutcome::SeamBlocked"), 1, "executor SeamBlocked census");
+    // Grant landed wave39: combined seam arm gone; the single
+    // SeamBlocked outcome is now the grant-refusal fallback.
+    assert_eq!(count(&main, "StepOutcome::SeamBlocked"), 1, "executor SeamBlocked census (grant fallback, wave39)");
     assert_eq!(
         count(&main, "Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"),
-        1,
-        "grant/ready seam arm census in main"
+        0,
+        "grant/ready seam arm census in main (wave39: landed)"
     );
     assert_eq!(
         count(&boot, "Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"),
-        1,
-        "grant/ready seam arm census in boot window"
+        0,
+        "grant/ready seam arm census in boot window (wave39: landed)"
     );
 
     // HANDOFF recount: the shell section holds exactly four

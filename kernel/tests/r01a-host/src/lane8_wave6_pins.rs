@@ -235,13 +235,12 @@ fn wave6_vfs_construction_failure_stays_conditional_pin() {
         "configure failure must map to Failed, never Ok"
     );
     assert!(
-        body.contains(
-            "Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"
-        ),
-        "post-seam grant/ready steps must stay SeamBlocked in the guest executor (wave32)"
+        body.contains("Step::GrantShellCap => {")
+            && body.contains("Step::MarkReady => StepOutcome::Ok"),
+        "grant/ready steps landed in the guest executor (wave39; refusal falls back to SeamBlocked)"
     );
     // Pure state-machine consequence (production vfs_boot logic).
-    assert!(!GUEST_TRANSPORT_PRESENT, "transport seam B2 must stand");
+    assert!(GUEST_TRANSPORT_PRESENT, "transport seam B2 cleared wave39");
     let failed = advance(
         BootState::EndpointReady,
         Step::ConstructServer,
@@ -254,7 +253,7 @@ fn wave6_vfs_construction_failure_stays_conditional_pin() {
         advance(failed, Step::SpawnTask, StepOutcome::Ok),
         BootState::Fallback(Step::ConstructServer)
     );
-    assert_eq!(guest_route(BootState::Ready), Route::Conditional);
+    assert_eq!(guest_route(BootState::Ready), Route::Server, "ready route flips to Server once grant lands (wave39)");
 }
 
 // ---------------------------------------------------------------------

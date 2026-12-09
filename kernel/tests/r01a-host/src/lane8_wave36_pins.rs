@@ -114,7 +114,7 @@ fn lane8_wave36_shell_recv_door_pin() {
     let boot = source_pins::read_anchor("init/src/vfs_boot.rs");
     assert_eq!(count(&boot, "pub const SHELL_VFS_REPLY_SLOT: u64 = 13;"), 1, "reply slot definition literal census");
     assert_eq!(count(&boot, "SHELL_VFS_REPLY_SLOT"), 3, "reply slot vfs_boot census (wave37: const + two doc links)");
-    assert_eq!(count(&main, "SHELL_VFS_REPLY_SLOT"), 1, "reply slot main census");
+    assert_eq!(count(&main, "SHELL_VFS_REPLY_SLOT"), 2, "reply slot main census (wave39: recv use + grant mint dest)");
 
     let exec = window(&main, "fn execute_command", "fn shell_main");
     assert_eq!(count(&exec, "shell_vfs_try_send("), 2, "send attempt census both arms");

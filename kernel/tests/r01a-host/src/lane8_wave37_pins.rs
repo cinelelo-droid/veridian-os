@@ -94,12 +94,12 @@ fn lane8_wave37_frame_only_contract_pin() {
     let reply_arg = find_after(&serve, call_start, "reply_buf,");
     assert!(call_start + idx(&call, "&mut no_data[..],") < reply_arg, "empty buffer before reply buffer argument");
 
-    assert_eq!(count(&main, "Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"), 1, "seam arm census in main");
+    assert_eq!(count(&main, "Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"), 0, "seam arm census in main (wave39: grant landed)");
     assert_eq!(count(&main, "StepOutcome::SeamBlocked"), 1, "SeamBlocked outcome census in main");
 
     let boot = source_pins::read_anchor("init/src/vfs_boot.rs");
-    assert_eq!(count(&boot, "pub const GUEST_TRANSPORT_PRESENT: bool = false;"), 1, "guest transport false declaration census");
-    assert_eq!(count(&boot, "pub const GUEST_TRANSPORT_PRESENT: bool = true;"), 0, "guest transport true declaration census");
+    assert_eq!(count(&boot, "pub const GUEST_TRANSPORT_PRESENT: bool = false;"), 0, "guest transport false declaration census (wave39: flipped)");
+    assert_eq!(count(&boot, "pub const GUEST_TRANSPORT_PRESENT: bool = true;"), 1, "guest transport true declaration census (wave39: grant landed)");
     assert_eq!(count(&boot, "GUEST_TRANSPORT_PRESENT"), 3, "guest transport naming census (doc, declaration, route use)");
 }
 
@@ -118,7 +118,7 @@ fn lane8_wave37_reply_endpoint_const_pin() {
     assert_eq!(count(&boot, "CPTR_VFS_REPLY_ENDPOINT"), 4, "reply endpoint vfs_boot naming census");
 
     let main = source_pins::read_anchor("init/src/main.rs");
-    assert_eq!(count(&main, "CPTR_VFS_REPLY_ENDPOINT"), 1, "reply endpoint main naming census");
+    assert_eq!(count(&main, "CPTR_VFS_REPLY_ENDPOINT"), 3, "reply endpoint main naming census (wave39: serve send + grant retype + grant mint)");
     let serve = window(&main, "fn vfs_server_serve_one()", "fn vfs_server_thread_entry()");
     assert_eq!(count(&serve, "vfs_boot::CPTR_VFS_REPLY_ENDPOINT"), 1, "reply endpoint serve use census");
 }
@@ -134,7 +134,7 @@ fn lane8_wave37_reply_endpoint_const_pin() {
 #[test]
 fn lane8_wave37_serial_suite_recount_pin() {
     let suite = source_pins::read_anchor("tools/test_serial_log_markers.py");
-    assert_eq!(count(&suite, "def test_"), 45, "serial suite test definition census (wave38: +3 census-ordering tests)");
+    assert_eq!(count(&suite, "def test_"), 50, "serial suite test definition census (wave38: +3, wave39: +5 grant/ready)");
     assert_eq!(count(&suite, "def test_wave37_vfs_shell_literals_exist_in_init_source"), 1, "wave37 serial literals test census");
 }
 

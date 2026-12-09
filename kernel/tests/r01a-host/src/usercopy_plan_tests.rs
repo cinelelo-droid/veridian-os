@@ -4747,23 +4747,21 @@ fn sec37_all_rights_blast_radius_census_pin() {
         "endpoint retype sources bootstrap untyped (sec37)"
     );
 
-    // Boot body whole window: endpoint and TCB parents retyped,
-    // server configured with zero roots (keep current init
-    // roots), grant seam-blocked, no mint and no reply retype yet.
+    // Boot body whole window (wave39 flip): endpoint, reply and
+    // TCB parents retyped, server configured with zero roots
+    // (keep current init roots), grant mints slots 12/13.
     let win = between(&main, "fn boot_vfs_server() {", "fn sender_loop(");
     for needle in [
         "retype_endpoint(vfs_boot::CPTR_VFS_ENDPOINT)",
+        "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)",
         "retype_tcb(vfs_boot::CPTR_VFS_TCB)",
         "tcb_create(vfs_boot::CPTR_VFS_TCB, 7)",
-        "Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked",
+        "Step::GrantShellCap => {",
+        "Step::MarkReady => StepOutcome::Ok",
     ] {
-        assert!(win.contains(needle), "boot body shape: {needle} (sec37)");
+        assert!(win.contains(needle), "boot body shape: {needle} (sec37, wave39 grant)");
     }
-    assert!(!win.contains("cnode_mint("), "no mint in boot body (sec37)");
-    assert!(
-        !win.contains("retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)"),
-        "reply parent not yet retyped (sec37)"
-    );
+    assert_eq!(win.matches("cnode_mint(").count(), 2, "grant mint census in boot body (sec37, wave39)");
     let cfg_at = win.find("tcb_configure(").expect("server configure (sec37)");
     let cfg_flat = flat(&win[cfg_at..(cfg_at + 400).min(win.len())]);
     assert!(
