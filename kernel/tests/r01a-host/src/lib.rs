@@ -5896,3 +5896,10 @@ mod lane8_wave14_pins;
 // quieting (see the module header).
 #[cfg(test)]
 mod lane8_wave15_pins;
+
+// Lane 8 Wave-16 (fresh verification of 3565bb746): virtio argv
+// consumer, inprocess truncation guard order, admission/store
+// atomicity truthfulness, FADT STOP honesty, export_id mint,
+// markers rsdt suffix, EDIT guard API (see the module header).
+#[cfg(test)]
+mod lane8_wave16_pins;
