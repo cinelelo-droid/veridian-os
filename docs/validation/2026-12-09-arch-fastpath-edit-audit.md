@@ -1585,3 +1585,99 @@ assignment flip). Gates observed: kernel check from
 ("CARGO_TARGET_DIR=/home/leonardo/veridian-os/target",
 "RUST_MIN_STACK=67108864"). Evidence grade: TESTED only;
 no QEMU on host, never booted.
+
+## Lane 7 sec28 append: is_migrating write order vs the set_affinity snapshot (sec27 residual)
+
+Branch "orch2/lane7-sec28" from "dc9482e2b" (wave-29 tip,
+which already carries the sec27 fix as "c1e5c5d3f"). Line
+numbers at this base. **Verdict: the write order is safe
+at all three sites; no source fix. Pins and this append
+only, "scheduler.rs" untouched, sec27 pin unchanged and
+passing.**
+
+**Flag write census.** "scheduler.rs" carries exactly one
+"is_migrating = true" (begin, ":1108") and three
+"is_migrating = false" writes (both rollbacks and the
+drain). Every write runs under the "THREADS[thread_idx]"
+lock, so no lock-obeying reader can observe a torn
+assignment/flag pair.
+
+**Site 1, begin sets.** "begin_remote_migration"
+(":1076") locks the slot (":1087"), refuses an in-flight
+migration (":1096-1098"), then sets the flag (":1108").
+It never writes "assigned_cpu", so flag-true always pairs
+with the source assignment.
+
+**Site 2, drain clears.** "drain_push_mailbox" (":1598")
+revalidates generation, source assignment, Ready, not
+dying, inactive, migrating, sequence, and destination
+under one lock hold (":1624-1633"), then writes the
+target assignment (":1639") BEFORE clearing the flag
+(":1640"); the two writes are adjacent under the same
+hold. The reverse-window premise (clear before flip)
+does not occur. The rollback clears never flip either:
+"rollback_remote_migration" (":1141-1144") is guarded to
+source assignment and migrating, and
+"rollback_timed_out_migration" (":1169-1177") adds Ready
+and sequence equality, assignment still source, so
+not-migrating at the source after a rollback is truthful
+(the checked linker requeues it there, ":1368-1372").
+
+**Site 3, setter recheck.** The snapshot in
+"set_affinity_identity" (":2936-2946") reads assignment,
+state, active, and affinity but never reads
+"is_migrating": the Ready recheck is the only flag gate.
+Forward interleaving (snapshot Ready, begin sets the
+flag, recheck runs) is refused: the recheck
+(":2966-2972"), under the held source queue lock
+(":2964"), pins snapshot assignment (":2969") then
+not-migrating (":2972") before refusing. Flag set
+refuses; drain completed refuses on assignment; drain in
+progress blocks the recheck on the slot lock, then
+refuses on assignment. This is the sec27 wording and it
+holds.
+
+**No stale-assignment write on any setter branch.**
+Ready writes mask only (":2981"), then its own begin
+revalidates (":2983") and failure restores the snapshot
+mask (":2987"); assignment moves only through
+begin-mailbox-drain revalidation. The non-Ready setter
+writes mask and "valid_cpu" (":3035-3036") under the slot
+lock after generation, dying, state-equality, and
+inactive rechecks (":3029-3034"); "valid_cpu" is a set
+bit of the new mask and the branch condition excludes
+the snapshot current, so it never writes the snapshot
+source back, and migrating implies Ready (begin gate
+":1091"; "lifetime.rs:237" refuses migrating claims), so
+an in-flight migration cannot pass the state-equality
+recheck. The mask-only branch (":3055-3062") writes no
+assignment at all.
+
+**Residual (documented, not fixed).** A mask-only setter
+racing a drain can leave the new mask excluding the
+drain target: the mask write serializes either side of
+the drain lock, and the assignment ends at the target
+either way. That end state is reachable without any race
+("migrate_thread_core_identity" checks no mask,
+":3077-3105"), so it is placement semantics, not the
+flag-order window named here; changing it would alter
+the sec25-27 contracts. The pull-task begin after queue
+release (":4657") was also traced: its requeue is fenced
+by the checked linker's assignment equality and claims
+by the not-migrating fence, so no setter window depends
+on it.
+
+Pins: "sec28_is_migrating_write_order_pin" new (flag
+write census 1 set / 3 clears; begin lock-refuse-set with
+no assignment write; drain predicate-flip-clear adjacency;
+both rollback guards before their clears with no
+assignment write; snapshot reads no flag; recheck orders
+assignment, flag, refusal; migrate snapshot refusal
+before begin). Gates observed: kernel check from "/tmp"
+("cargo check -p veridian-kernel" via "--manifest-path")
+exit 0; filtered "sec28" 1/1, "sec27" 1/1 (pin unchanged),
+"sec26" 1/1, "sec25" 1/1, "set_affinity" 5/5,
+"usercopy_plan" 44/44 host tests pass
+("CARGO_TARGET_DIR=/home/leonardo/veridian-os/target",
+"RUST_MIN_STACK=67108864"). Evidence grade: TESTED only;
+no QEMU on host, never booted.

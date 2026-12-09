@@ -2927,3 +2927,201 @@ fn sec27_set_affinity_ready_migration_atomicity_pin() {
         "assignment flips only after drain revalidation (sec27)"
     );
 }
+
+/// sec28 (Lane 7 wave-30): is_migrating write order against
+/// the set_affinity snapshot, the sec27 residual. Two
+/// interleavings were traced in the bodies. Forward: the
+/// snapshot reads assignment, state, active, and affinity
+/// under the THREADS lock but never reads is_migrating, so
+/// a begin landing between snapshot and the Ready recheck
+/// is caught only at the recheck, which pins assignment
+/// equal to the snapshot, Ready, not dying, and not
+/// migrating under the lock (plus the held source queue):
+/// flag set refuses, drain completed refuses on assignment,
+/// drain in progress blocks on the lock then refuses on
+/// assignment. Reverse: the drain does not clear before
+/// flipping. Under one THREADS hold it revalidates, writes
+/// the target assignment, then clears is_migrating, so no
+/// lock-obeying reader can see not-migrating at the source
+/// mid-flip; the two rollback clears never flip the
+/// assignment (guarded to source), so not-migrating at the
+/// source is truthful there. No setter branch writes a
+/// stale source assignment: Ready writes mask only, then
+/// its own begin revalidates and failure restores the
+/// snapshot mask; the non-Ready setter writes mask and a
+/// mask-derived valid_cpu (never the excluded snapshot
+/// current) after a state-equality refusal, and migrating
+/// implies Ready, so an in-flight migration cannot pass;
+/// the mask-only branch writes no assignment. Verdict:
+/// order safe at base, pins only, no source fix; the sec27
+/// pin is unchanged. Textual pin only: no boot claim.
+#[test]
+fn sec28_is_migrating_write_order_pin() {
+    let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+
+    // Census: exactly one set (begin) and three clears (two
+    // rollbacks, drain); no other flag write exists.
+    assert_eq!(
+        sched.matches("entry.tcb.is_migrating = true;").count(),
+        1,
+        "only begin sets is_migrating (sec28)"
+    );
+    assert_eq!(
+        sched.matches("entry.tcb.is_migrating = false;").count(),
+        3,
+        "three clears: both rollbacks and drain (sec28)"
+    );
+
+    // Begin: one lock, refusal, then set; assignment never
+    // written, so flag-true always pairs with the source.
+    let begin_at = sched
+        .find("fn begin_remote_migration(")
+        .expect("begin fn (sec28)");
+    let begin_rest = &sched[begin_at..];
+    let begin_stop = begin_rest
+        .find("fn rollback_remote_migration(")
+        .expect("begin end (sec28)");
+    let begin_fn = &begin_rest[..begin_stop];
+    let begin_lock = begin_fn
+        .find("THREADS[thread_idx].lock()")
+        .expect("begin lock (sec28)");
+    let begin_refuse = begin_fn
+        .find("if entry.tcb.is_migrating {")
+        .expect("begin refusal (sec28)");
+    let begin_set = begin_fn
+        .find("entry.tcb.is_migrating = true;")
+        .expect("begin set (sec28)");
+    assert!(
+        begin_lock < begin_refuse && begin_refuse < begin_set,
+        "begin refuses an in-flight migration, then sets the flag under one lock (sec28)"
+    );
+    assert!(
+        !begin_fn.contains("assigned_cpu ="),
+        "begin never writes the assignment (sec28)"
+    );
+
+    // Drain: predicate, assignment flip, flag clear, in
+    // that order with flip and clear adjacent writes.
+    let drain_at = sched.find("fn drain_push_mailbox(").expect("drain fn (sec28)");
+    let drain_rest = &sched[drain_at..];
+    let drain_stop = drain_rest
+        .find("fn remove_from_ready_queues_inner(")
+        .expect("drain end (sec28)");
+    let drain = &drain_rest[..drain_stop];
+    let drain_pred = drain
+        .find("&& entry.tcb.is_migrating")
+        .expect("drain predicate (sec28)");
+    let flip_at = drain
+        .find("entry.tcb.assigned_cpu = cpu as u8;")
+        .expect("drain assignment flip (sec28)");
+    let clear_at = drain
+        .find("entry.tcb.is_migrating = false;")
+        .expect("drain flag clear (sec28)");
+    assert!(
+        drain_pred < flip_at && flip_at < clear_at,
+        "drain flips the assignment before clearing is_migrating (sec28)"
+    );
+    assert_eq!(
+        drain[flip_at..clear_at].matches("entry.tcb.").count(),
+        1,
+        "flip and clear are adjacent writes under the drain lock (sec28)"
+    );
+
+    // Rollback clears keep the source assignment: guarded
+    // to source (and sequence), never flipping assignment.
+    let rb_at = sched
+        .find("fn rollback_remote_migration(")
+        .expect("rollback fn (sec28)");
+    let rb_rest = &sched[rb_at..];
+    let rb_stop = rb_rest
+        .find("fn rollback_timed_out_migration(")
+        .expect("rollback end (sec28)");
+    let rb = &rb_rest[..rb_stop];
+    assert!(
+        rb.find("entry.tcb.assigned_cpu as usize == source_cpu && entry.tcb.is_migrating")
+            .expect("rollback guard (sec28)")
+            < rb.find("entry.tcb.is_migrating = false;")
+                .expect("rollback clear (sec28)"),
+        "rollback clears only at the source assignment (sec28)"
+    );
+    assert!(
+        !rb.contains("assigned_cpu ="),
+        "rollback never writes the assignment (sec28)"
+    );
+    let to_at = sched
+        .find("fn rollback_timed_out_migration(")
+        .expect("timed-out rollback fn (sec28)");
+    let to_rest = &sched[to_at..];
+    let to_stop = to_rest
+        .find("fn migration_deadline_expired(")
+        .expect("timed-out rollback end (sec28)");
+    let to_fn = &to_rest[..to_stop];
+    assert!(
+        to_fn
+            .find("entry.tcb.migration_sequence != sequence")
+            .expect("timed-out guard (sec28)")
+            < to_fn
+                .find("entry.tcb.is_migrating = false;")
+                .expect("timed-out clear (sec28)"),
+        "timed-out clear follows its sequence guard (sec28)"
+    );
+
+    // Setter: snapshot reads no flag; the Ready recheck
+    // pins snapshot assignment, then the flag, then refuses.
+    let at = sched.find("pub fn set_affinity_identity(").expect("affinity fn (sec28)");
+    let rest = &sched[at..];
+    let stop = rest.find("pub fn migrate_thread_core(").expect("affinity end (sec28)");
+    let affinity = &rest[..stop];
+    let snap_lock = affinity
+        .find("let mut thread = THREADS[thread_idx].lock();")
+        .expect("snapshot lock (sec28)");
+    let snap_end = affinity
+        .find("previous_affinity = entry.tcb.affinity_mask;")
+        .expect("snapshot end (sec28)");
+    assert!(
+        !affinity[snap_lock..snap_end].contains("is_migrating"),
+        "snapshot reads no flag: the recheck is the only gate (sec28)"
+    );
+    let ready_at = affinity
+        .find("if state == ThreadState::Ready {")
+        .expect("Ready branch (sec28)");
+    let ready_rest = &affinity[ready_at..];
+    let ready = &ready_rest[..ready_rest.find("} else {").expect("Ready branch end (sec28)")];
+    let queue_at = ready
+        .find("CORE_QUEUES[current_cpu].lock()")
+        .expect("Ready queue lock (sec28)");
+    let remove_at = ready
+        .find("remove_from_ready_queues_inner(&mut q_current, thread_idx);")
+        .expect("Ready removal (sec28)");
+    let recheck = &ready[queue_at..remove_at];
+    let assigned_at = recheck
+        .find("entry.tcb.assigned_cpu as usize != current_cpu")
+        .expect("recheck pins snapshot assignment (sec28)");
+    let migrating_at = recheck
+        .find("entry.tcb.is_migrating")
+        .expect("recheck pins not-migrating (sec28)");
+    let refusal_at = recheck
+        .find("thread state changed during affinity migration")
+        .expect("recheck refusal (sec28)");
+    assert!(
+        assigned_at < migrating_at && migrating_at < refusal_at,
+        "recheck pins assignment then flag before refusal (sec28)"
+    );
+
+    // Migrate snapshot mirrors the refusal before begin.
+    let mig_at = sched
+        .find("pub fn migrate_thread_core_identity(")
+        .expect("migrate fn (sec28)");
+    let mig_rest = &sched[mig_at..];
+    let mig_stop = mig_rest
+        .find("pub fn request_current_thread_migration(")
+        .expect("migrate end (sec28)");
+    let mig = &mig_rest[..mig_stop];
+    assert!(
+        mig.find("entry.tcb.is_migrating || entry.tcb.dying")
+            .expect("migrate refusal (sec28)")
+            < mig.find("begin_remote_migration(thread_idx, source_cpu, target_cpu)")
+                .expect("migrate begin (sec28)"),
+        "migrate snapshot refuses in-flight before begin (sec28)"
+    );
+}
