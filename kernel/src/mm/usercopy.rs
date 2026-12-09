@@ -272,12 +272,13 @@ where
 
 /// Maximum number of page chunks in a stored [`VSpaceCopyPlan`].
 ///
-/// The sole production caller copies a 128-byte `RecvOutput`, which
-/// straddles at most two 4 KiB pages, so capacity 8 covers that worst
-/// case with headroom (seven full pages plus a straddle, roughly
-/// 28 KiB) while keeping the plan a 192-byte stack value — the kernel
-/// has no allocator. A copy spanning more chunks fails closed in
-/// [`build_vspace_plan`] before any byte is written.
+/// The production callers copy a 128-byte `RecvOutput` (at most two
+/// 4 KiB page chunks) and, in the copy-from direction, an arg block of
+/// at most 256 bytes (likewise at most two chunks), so capacity 8 covers
+/// those worst cases with headroom (seven full pages plus a straddle,
+/// roughly 28 KiB) while keeping the plan a 192-byte stack value — the
+/// kernel has no allocator. A copy spanning more chunks fails closed
+/// in [`build_vspace_plan`] before any byte is written or copied.
 pub const MAX_VSPACE_PLAN_CHUNKS: usize = 8;
 
 /// Bounded stored plan for one in-VSpace copy: the chunk geometry and
@@ -501,6 +502,91 @@ pub fn copy_to_user_in_vspace(
             core::ptr::copy_nonoverlapping(
                 src.as_ptr().add(chunk.src_offset),
                 chunk.dst_direct as *mut u8,
+                chunk.len,
+            );
+        }
+    }
+
+    Ok(())
+}
+
+/// Copy bytes from a user pointer in an explicit VSpace into a kernel
+/// buffer, mirroring [`copy_to_user_in_vspace`] with the direction
+/// reversed (Lane 3 proc12).
+///
+/// Stored-plan execution is identical to the copy-to direction: pass 1
+/// freezes chunk geometry and direct-map destinations into a bounded
+/// [`VSpaceCopyPlan`] (a copy spanning more than
+/// [`MAX_VSPACE_PLAN_CHUNKS`] page chunks fails closed with
+/// [`UserCopyError::PlanOverflow`] before any byte is copied), pass 2a
+/// re-validates the stored plan against the live mapping
+/// ([`validate_vspace_plan`]), and pass 2b executes the stored chunks
+/// verbatim without consulting the translator again. Only the pointer
+/// roles swap: in this direction each chunk's `dst_direct` field is the
+/// direct-mapped source page and its `src_offset` field is the offset
+/// into the kernel destination buffer. The plan builders are
+/// direction-agnostic, so the same frozen geometry and fault labeling
+/// (first chunk `Unmapped`, later chunks `BufferOverrun`) apply.
+///
+/// All-or-nothing semantics match the copy-to direction: a validation
+/// fault leaves the kernel destination completely untouched, so the
+/// caller never observes a torn prefix of the copied block.
+///
+/// Edit-lock hold (sec7 fix (a), the sec9 caller pattern): the syscall
+/// caller acquires the page-table edit lock BEFORE the source-owner
+/// THREADS lock and holds it across the whole `with_tcb_mut` section,
+/// mirroring the `SYS_CALL`/`SYS_REPLY_RECV` wrapper shape, so EDIT is
+/// held across pass 2a re-validation and the pass-2b copy loop. Every
+/// user-space funnel edit (unmap, remap, protect) takes that same lock,
+/// so no funnel mutation can land between re-validation and execution;
+/// owner mutation, destruction, and reuse of the source space remain
+/// excluded by the owner THREADS lock held across the copy.
+///
+/// Precondition (sec7 B1): callers MUST hold the edit lock, acquired
+/// BEFORE the source-owner THREADS lock. Taking EDIT while holding
+/// THREADS would close an AB-BA cycle against the shootdown sweep
+/// (`EDIT -> THREADS` in `mark_inactive_threads_stale`). The sole
+/// production caller (`SYS_TCB_CONFIGURE` arg copy-in, from the
+/// caller's own address space) wraps accordingly; the copy path itself
+/// takes no lock, allocates nothing, sleeps never, and issues no
+/// shootdown.
+pub fn copy_from_user_in_vspace(
+    vspace_root: PhysAddr,
+    user_ptr: u64,
+    dst: &mut [u8],
+) -> Result<(), UserCopyError> {
+    validate_user_bounds(user_ptr, dst.len())?;
+    if dst.is_empty() {
+        return Ok(());
+    }
+
+    let vmm = PageTableManager::new_for_process(vspace_root);
+    let translate = |vaddr: u64| vmm.translate(VirtAddr::new(vaddr)).map(|phys| phys.as_u64());
+
+    // Pass 1: freeze chunk geometry + destinations into the bounded
+    // stored plan (one translation per chunk; no byte copied on fault).
+    let plan = build_vspace_plan(
+        user_ptr,
+        dst.len(),
+        PAGE_SIZE,
+        DIRECT_MAP_OFFSET,
+        &translate,
+    )?;
+
+    // Pass 2a: re-check the stored plan against live mappings. Any
+    // unmap/remap since pass 1 aborts here, before the first byte is
+    // copied. The caller-held EDIT guard spans this re-check and the
+    // copy loop, so no funnel edit can land between them.
+    validate_vspace_plan(&plan, DIRECT_MAP_OFFSET, &translate)?;
+
+    // Pass 2b: execute the stored plan verbatim; the translator is
+    // not consulted again, so execution cannot be redirected. Roles
+    // swap versus the copy-to direction: `dst_direct` is the source.
+    for chunk in plan.chunks() {
+        unsafe {
+            core::ptr::copy_nonoverlapping(
+                chunk.dst_direct as *const u8,
+                dst.as_mut_ptr().add(chunk.src_offset),
                 chunk.len,
             );
         }

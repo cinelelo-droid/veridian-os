@@ -31,7 +31,11 @@ fn find_after(src: &str, from: usize, needle: &str) -> usize {
 /// copy runs inside that span, its error is captured inside the span
 /// and logged only after the guard drops (no serial under EDIT, and
 /// the no-VSpace arm is likewise deferred). Exactly two EDIT takes
-/// and two in-vspace copy calls exist in `syscall/mod.rs`.
+/// and two in-vspace copy calls exist in `syscall/mod.rs` for the
+/// peer-copy direction. Lane 3 proc12 adds a third EDIT take earlier
+/// in file order (the CONFIGURE arg copy-in, same EDIT -> THREADS
+/// edge with the caller as source-owner); the peer-copy legs below
+/// therefore index the last two EDIT takes.
 #[test]
 fn lane8_wave11_usercopy_edit_span_both_sites_pin() {
     let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
@@ -39,7 +43,11 @@ fn lane8_wave11_usercopy_edit_span_both_sites_pin() {
         .match_indices("with_page_table_edit_locked")
         .map(|(i, _)| i)
         .collect();
-    assert_eq!(edits.len(), 2, "exactly the two copy sites take EDIT");
+    assert_eq!(
+        edits.len(),
+        3,
+        "exactly the CONFIGURE copy-in (proc12) plus the two peer-copy sites take EDIT"
+    );
     assert_eq!(
         sys.matches("write_recv_output_to_vspace(").count(),
         2,
@@ -52,7 +60,9 @@ fn lane8_wave11_usercopy_edit_span_both_sites_pin() {
     .iter()
     .enumerate()
     {
-        let edit = edits[i];
+        // edits[0] is the proc12 CONFIGURE copy-in take (earlier in
+        // file order); the peer-copy sites are the last two takes.
+        let edit = edits[i + 1];
         let threads = find_after(&sys, edit, peer);
         let copy = find_after(&sys, threads, "write_recv_output_to_vspace(");
         let capture = find_after(&sys, copy, "copy_err = Some(err)");
