@@ -450,6 +450,43 @@ grew from 305384); lane6 fixtures 16 + 42 + 23 PASS; D1 pin fresh
 `e4af856c...5f4a` 8388608 B. TESTED only — still nothing BOOTED
 (QEMU absent). Disk 11G free (87%), watch continues.
 
+## Wave 14 (base e197965ca) — integrated, tip 47b095204
+
+First launch died on all 9 lanes (missing sandbox-escalation
+instruction in lane briefing; no work done, trees clean);
+relaunched with the fix, all lanes delivered. Lane 1
+`orch2/lane1-shell12` init argv producer: runtime
+`tcb_configure_with_args` + loader virtio-blk caller carrying
+static `virtio-blk\0` (first real CONFIGURE->START producer);
+lane 2 `orch2/lane2-vfs12` 4096 cap-boundary matrix at
+fs_mock/driver/wire layers + stale doc-table fix, no production
+defect found; lane 3 `orch2/lane3-proc13` delivery lifecycle
+pins (zero-pair clear, copy-then-clear, Suspended, refuse-START)
++ doc tightening; lane 4 `orch2/lane4-linuxboot13` guest RSDP
+at BIOS window 0xE0000 (rev2, checksums valid, typed placement
+refusal; RSDT/XSDT deliberately zero — no tables fabricated);
+lane 5 `orch2/lane5-bridge13` FUNC_REQ-before-ATTACH_ACK gate
+(`attach_acknowledged` set only by AttachAck; FuncResp ungated
+by contract design); lane 6 `orch2/lane6-boot13` 5 advisory
+CONFIGURE/START failure markers (vocabulary 13); lane 7
+`orch2/lane7-sec12` arch-fastpath EDIT audit: (b) EDIT-at-copy
+provably deadlocks, (a) EDIT-after-:327 blocked on serials under
+EDIT + closure-only accessor API — audit+plan+pins, fastpath
+stays OPEN; lane 8 `orch2/lane8-verify13` wave-13 verification
+7x APPROVE, 21 pins; lane 9 `orch2/lane9-ci12` matrix on base
+(first r01a attempt 1639/1 cleared by sanctioned clean; init
+growth 305384->336104 section-attributed inconclusively).
+Integrator pin fixes: FuncReq ack prefixes in lane8_wave11,
+lane8_wave13 substate literals/tally/split attach arms, loader
+legacy count.
+
+Architect gates on integrated tip (independent): r01a-host 1677
+passed / 0 failed / 19 ignored + 19 doctests; veridian-vfs-core
+1335 passed; abi-freeze/slots/inv-sym PASS; kernel build exit 0;
+init LINK exit 0 (ELF 336112 B); lane6 fixtures 16 + 42 + 24
+PASS; D1 pin fresh `e4af856c...5f4a` 8388608 B. TESTED only —
+still nothing BOOTED (QEMU absent). Disk 12G free (86%).
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
