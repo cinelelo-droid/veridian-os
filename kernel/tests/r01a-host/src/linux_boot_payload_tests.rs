@@ -21,8 +21,8 @@ use super::linux_boot::{
     LINUX_GUEST_KERNEL_GPA, LINUX_GUEST_RAM_END, LINUX_GUEST_RAM_SIZE, LINUX_INIT_GUEST_MARKER,
     LINUX_INIT_KERNEL_MARKER, LINUX_INIT_MARKERS, LINUX_PAYLOAD_BZIMAGE_ENV,
     LINUX_PAYLOAD_DEFAULT_BZIMAGE_REL, LINUX_PAYLOAD_DEFAULT_INITRAMFS_REL,
-    LINUX_PAYLOAD_INITRAMFS_ENV, LINUX_PAYLOAD_MAX_INITRAMFS_BYTES,
-    LINUX_PAYLOAD_MAX_PROTECTED_BYTES, linux_guest_initramfs_load_gpa, linux_guest_kernel_load_gpa,
+    LINUX_PAYLOAD_INITRAMFS_ENV, linux_guest_initramfs_load_gpa, linux_guest_kernel_load_gpa,
+    linux_guest_payload_load_gpas,
     linux_line_is_init_reached,
     resolve_linux_payload_selection, validate_linux_guest_entry_alignment,
     validate_linux_payload_sizes,
@@ -1598,34 +1598,312 @@ fn selection_empty_env_value_counts_as_unset() {
     );
 }
 
+// Lane 4 (Wave-12, blockers B1/B3): build-time caps aligned with
+// the Wave-9/11 relocation ranges. The pre-Wave-12 independent caps
+// (48 MiB protected before the fixed initramfs GPA, 64 MiB initramfs
+// after it) disagreed with preparation in both directions: a kernel
+// relocated by `kernel_alignment` (or stretched by `init_size`)
+// pushed the initramfs GPA up so a caps-accepted 64 MiB initramfs
+// refused typed at preparation, while a protected payload over
+// 48 MiB that preparation accepts (small initramfs after its span)
+// was refused at build time. The caps now compose the same shared
+// fit bound as preparation (`linux_guest_payload_load_gpas`), so
+// they accept exactly the shapes preparation accepts.
+const MIB: u64 = 1024 * 1024;
+
+fn fit_header(kernel_alignment: u32, protected_mode_size: u64, init_size: u32) -> BzImageHeader {
+    let mut header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+    header.kernel_alignment = kernel_alignment;
+    header.protected_mode_size = protected_mode_size as usize;
+    header.init_size = init_size;
+    header
+}
+
 #[test]
-fn payload_size_caps_accept_at_limit_and_refuse_over() {
-    // The caps are the fixed-layout windows in bytes: 48 MiB between the
-    // kernel and initramfs GPAs, 64 MiB from the initramfs GPA to the
-    // top of the 128 MiB guest RAM.
+fn payload_fit_caps_follow_the_relocated_ram_end() {
     assert_eq!(LINUX_GUEST_KERNEL_GPA, 0x0100_0000);
     assert_eq!(LINUX_GUEST_INITRAMFS_GPA, 0x0400_0000);
-    assert_eq!(LINUX_GUEST_RAM_SIZE, 128 * 1024 * 1024);
-    assert_eq!(LINUX_PAYLOAD_MAX_PROTECTED_BYTES, 48 * 1024 * 1024);
-    assert_eq!(LINUX_PAYLOAD_MAX_INITRAMFS_BYTES, 64 * 1024 * 1024);
+    assert_eq!(LINUX_GUEST_RAM_SIZE, 128 * MIB);
+    assert_eq!(LINUX_GUEST_RAM_END, 0x0800_0000);
 
-    validate_linux_payload_sizes(
-        LINUX_PAYLOAD_MAX_PROTECTED_BYTES,
-        LINUX_PAYLOAD_MAX_INITRAMFS_BYTES,
-    )
-    .expect("payloads exactly at the caps must be accepted");
+    // Base-window exact fit: kernel span 4096 at the base GPA ends
+    // far below the fixed base, so the initramfs sits at
+    // 0x0400_0000 and the maximum fitting initramfs is 64 MiB.
+    let header = fit_header(0x1000, 0x1000, 0x1000);
+    validate_linux_payload_sizes(&header, 64 * MIB)
+        .expect("initramfs exactly to RAM end at the base GPA must be accepted");
     assert_eq!(
-        validate_linux_payload_sizes(LINUX_PAYLOAD_MAX_PROTECTED_BYTES + 1, 0),
-        Err(LinuxPayloadSelectionError::OversizeBzImage {
-            protected_bytes: LINUX_PAYLOAD_MAX_PROTECTED_BYTES + 1
-        })
-    );
-    assert_eq!(
-        validate_linux_payload_sizes(0, LINUX_PAYLOAD_MAX_INITRAMFS_BYTES + 1),
+        validate_linux_payload_sizes(&header, 64 * MIB + 1),
         Err(LinuxPayloadSelectionError::OversizeInitramfs {
-            initramfs_bytes: LINUX_PAYLOAD_MAX_INITRAMFS_BYTES + 1
+            initramfs_bytes: 64 * MIB + 1,
+            max_initramfs_bytes: 64 * MIB,
         })
     );
+
+    // Relocated past the base (the accepted-here/refused-there gap):
+    // a 64 MiB alignment puts the kernel at 0x0400_0000 with a
+    // 16 MiB span, so the initramfs GPA is 0x0500_0000 and only
+    // 48 MiB fits after it. The old independent caps accepted a
+    // 64 MiB initramfs here (and this small protected payload);
+    // preparation refuses it, and so must the caps now.
+    let header = fit_header(0x0400_0000, 0x1000, 0x0100_0000);
+    assert_eq!(
+        linux_guest_payload_load_gpas(&header, 48 * MIB),
+        Ok((0x0400_0000, 0x0500_0000))
+    );
+    validate_linux_payload_sizes(&header, 48 * MIB)
+        .expect("initramfs exactly to RAM end after relocation must be accepted");
+    for too_big in [48 * MIB + 1, 64 * MIB] {
+        assert_eq!(
+            validate_linux_payload_sizes(&header, too_big),
+            Err(LinuxPayloadSelectionError::OversizeInitramfs {
+                initramfs_bytes: too_big,
+                max_initramfs_bytes: 48 * MIB,
+            }),
+            "initramfs {too_big} must refuse against the relocated bound"
+        );
+        assert_eq!(
+            linux_guest_payload_load_gpas(&header, too_big),
+            Err(LinuxBootError::InvalidLinuxPayload(
+                "initramfs load address exceeds guest RAM"
+            )),
+            "preparation refuses the same shape the caps refuse"
+        );
+    }
+
+    // Refused-here/accepted-there gap, closed: a 60 MiB protected
+    // payload exceeds the old 48 MiB cap, but at the base GPA its
+    // span ends at 76 MiB, the initramfs places at 76 MiB, and a
+    // 52 MiB initramfs ends exactly at RAM end — preparation
+    // accepts, so the caps must too.
+    let header = fit_header(0x1000, 60 * MIB, 0);
+    validate_linux_payload_sizes(&header, 52 * MIB)
+        .expect("over-old-cap protected payload fitting RAM after its span must be accepted");
+    assert_eq!(
+        validate_linux_payload_sizes(&header, 52 * MIB + 1),
+        Err(LinuxPayloadSelectionError::OversizeInitramfs {
+            initramfs_bytes: 52 * MIB + 1,
+            max_initramfs_bytes: 52 * MIB,
+        })
+    );
+
+    // 1 MiB alignment rounding of the relocated initramfs GPA is
+    // part of the bound: span 4096 past 0x0400_0000 aligns the
+    // initramfs up to 0x0410_0000, leaving 63 MiB, not 64 MiB.
+    let header = fit_header(0x0400_0000, 0x1000, 0);
+    validate_linux_payload_sizes(&header, 63 * MIB)
+        .expect("exactly the aligned window must be accepted");
+    assert_eq!(
+        validate_linux_payload_sizes(&header, 63 * MIB + 1),
+        Err(LinuxPayloadSelectionError::OversizeInitramfs {
+            initramfs_bytes: 63 * MIB + 1,
+            max_initramfs_bytes: 63 * MIB,
+        })
+    );
+
+    // `init_size` dominates the span when it exceeds the loaded
+    // protected bytes: 48 MiB + 4096 of runtime span past the base
+    // GPA aligns the initramfs to 65 MiB, leaving 63 MiB.
+    let header = fit_header(0x1000, 0x1000, 0x0300_1000);
+    validate_linux_payload_sizes(&header, 63 * MIB)
+        .expect("init_size-span exact fit must be accepted");
+    assert_eq!(
+        validate_linux_payload_sizes(&header, 64 * MIB),
+        Err(LinuxPayloadSelectionError::OversizeInitramfs {
+            initramfs_bytes: 64 * MIB,
+            max_initramfs_bytes: 63 * MIB,
+        })
+    );
+
+    // Kernel-stage refusal: the span at the relocated GPA ends one
+    // byte past RAM end. Both caps and preparation refuse, each in
+    // its own vocabulary, and no initramfs size rescues it.
+    let header = fit_header(0x0400_0000, 0x1000, 0x0400_0001);
+    assert_eq!(
+        validate_linux_payload_sizes(&header, 1),
+        Err(LinuxPayloadSelectionError::OversizeBzImage {
+            protected_bytes: 0x1000,
+            span_bytes: 0x0400_0001,
+        })
+    );
+    assert_eq!(
+        linux_guest_payload_load_gpas(&header, 1),
+        Err(LinuxBootError::InvalidBzImage(
+            "kernel_alignment load address exceeds guest RAM"
+        ))
+    );
+    // A huge alignment relocates the GPA itself past RAM end; the
+    // span reported is max(protected, init_size) for this header.
+    let header = fit_header(0x4000_0000, 0x1000, 0x1000);
+    assert_eq!(
+        validate_linux_payload_sizes(&header, 1),
+        Err(LinuxPayloadSelectionError::OversizeBzImage {
+            protected_bytes: 0x1000,
+            span_bytes: 0x1000,
+        })
+    );
+
+    // Kernel span ending exactly at RAM end fits the kernel stage
+    // but leaves max_initramfs_bytes == 0: any initramfs (and the
+    // empty initramfs) refuses at the initramfs stage.
+    let header = fit_header(0x0400_0000, 0x1000, 0x0400_0000);
+    assert_eq!(
+        validate_linux_payload_sizes(&header, 1),
+        Err(LinuxPayloadSelectionError::OversizeInitramfs {
+            initramfs_bytes: 1,
+            max_initramfs_bytes: 0,
+        })
+    );
+    assert_eq!(
+        validate_linux_payload_sizes(&header, 0),
+        Err(LinuxPayloadSelectionError::OversizeInitramfs {
+            initramfs_bytes: 0,
+            max_initramfs_bytes: 0,
+        }),
+        "empty initramfs refuses through the same placement helper as preparation"
+    );
+
+    // Parse-derived shape (the build-gate geometry): alignment
+    // 0x0400_0000 and init_size 63 MiB place the kernel span end at
+    // 127 MiB, leaving exactly 1 MiB for the initramfs.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0400_0000);
+    set_u32(&mut img, BZ_INIT_SIZE_OFF, 0x03F0_0000);
+    let header = BzImageHeader::parse(&img).expect("relocated mock must parse");
+    validate_linux_payload_sizes(&header, MIB)
+        .expect("1 MiB initramfs to RAM end after relocation must be accepted");
+    assert_eq!(
+        validate_linux_payload_sizes(&header, MIB + 1),
+        Err(LinuxPayloadSelectionError::OversizeInitramfs {
+            initramfs_bytes: MIB + 1,
+            max_initramfs_bytes: MIB,
+        })
+    );
+}
+
+#[test]
+fn payload_fit_caps_match_prep_on_every_shape() {
+    // Equivalence sweep: for every row the build-time caps and the
+    // shared preparation bound (kernel_load_gpa +
+    // initramfs_load_gpa) accept or refuse together, refuse in the
+    // matching stage vocabulary, and the hardcoded expectation
+    // (computed from the layout arithmetic, not from either
+    // function) agrees with both.
+    // (kernel_alignment, protected_mode_size, init_size,
+    //  initramfs_bytes, expected_ok)
+    let rows: &[(u32, u64, u32, u64, bool)] = &[
+        (0x1000, 0x1000, 0x1000, 1, true),
+        (0x1000, 0x1000, 0x1000, 64 * MIB, true),
+        (0x1000, 0x1000, 0x1000, 64 * MIB + 1, false),
+        (0x0200_0000, 0x1000, 0x1000, 64 * MIB, true),
+        (0x0400_0000, 0x1000, 0, 63 * MIB, true),
+        (0x0400_0000, 0x1000, 0, 63 * MIB + 1, false),
+        (0x0400_0000, 60 * MIB, 0, 1, true),
+        (0x0400_0000, 60 * MIB, 0, 4 * MIB, true),
+        (0x0400_0000, 60 * MIB, 0, 4 * MIB + 1, false),
+        (0x1000, 112 * MIB, 0, 1, false),
+        (0x1000, 112 * MIB + 1, 0, 1, false),
+        (0x8000_0000, 0x1000, 0x1000, 1, false),
+        (0, 0x1000, 0x1000, 64 * MIB, true),
+        (0x0400_0000, 0x1000, 0x0400_0000, 1, false),
+        (0x1000, 60 * MIB, 0, 52 * MIB, true),
+        (0x1000, 60 * MIB, 0, 52 * MIB + 1, false),
+    ];
+    for &(alignment, protected, init_size, initramfs_bytes, expected_ok) in rows {
+        let header = fit_header(alignment, protected, init_size);
+        let context = format!(
+            "alignment {alignment:#x} protected {protected} init_size {init_size:#x} initramfs {initramfs_bytes}"
+        );
+        let prep = linux_guest_payload_load_gpas(&header, initramfs_bytes);
+        let caps = validate_linux_payload_sizes(&header, initramfs_bytes);
+        assert_eq!(prep.is_ok(), expected_ok, "prep expectation: {context}");
+        assert_eq!(caps.is_ok(), expected_ok, "caps expectation: {context}");
+        assert_eq!(prep.is_ok(), caps.is_ok(), "caps and prep agree: {context}");
+        match caps {
+            Err(LinuxPayloadSelectionError::OversizeBzImage { .. }) => assert_eq!(
+                prep,
+                Err(LinuxBootError::InvalidBzImage(
+                    "kernel_alignment load address exceeds guest RAM"
+                )),
+                "kernel-stage refusal vocabulary: {context}"
+            ),
+            Err(LinuxPayloadSelectionError::OversizeInitramfs {
+                max_initramfs_bytes,
+                ..
+            }) => {
+                assert_eq!(
+                    prep,
+                    Err(LinuxBootError::InvalidLinuxPayload(
+                        "initramfs load address exceeds guest RAM"
+                    )),
+                    "initramfs-stage refusal vocabulary: {context}"
+                );
+                // The reported maximum is exactly the window the
+                // same helpers leave at the chosen GPA.
+                let kernel_gpa = linux_guest_kernel_load_gpa(&header)
+                    .unwrap_or_else(|e| panic!("kernel stage must fit here: {context}: {e:?}"));
+                let expected_max = match linux_guest_initramfs_load_gpa(&header, kernel_gpa, 1) {
+                    Ok(gpa) => LINUX_GUEST_RAM_END - gpa,
+                    Err(_) => 0,
+                };
+                assert_eq!(
+                    max_initramfs_bytes, expected_max,
+                    "reported maximum: {context}"
+                );
+            }
+            Err(other) => panic!("size-fit must refuse only as oversize, got {other:?}: {context}"),
+            Ok(()) => {}
+        }
+    }
+}
+
+#[test]
+fn payload_fit_bound_is_single_sourced_for_build_and_prep() {
+    let linux_boot = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/linux_boot.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read linux_boot.rs: {e}"));
+    // The one shared bound expression exists once and both the
+    // preparation validator and the build-time caps compose it.
+    assert!(
+        linux_boot.contains("pub fn linux_guest_payload_load_gpas("),
+        "linux_boot.rs must own the shared fit bound"
+    );
+    assert!(
+        linux_boot.contains("linux_guest_payload_load_gpas(&header, initramfs.len() as u64)?"),
+        "validate_linux_payload must fit through the shared bound"
+    );
+    assert!(
+        linux_boot.contains("linux_guest_payload_load_gpas(header, initramfs_bytes)"),
+        "validate_linux_payload_sizes must fit through the shared bound"
+    );
+    // The pre-Wave-12 fixed-window cap constants are gone from the
+    // vocabulary, not merely unused.
+    for stale in [
+        "LINUX_PAYLOAD_MAX_PROTECTED_BYTES",
+        "LINUX_PAYLOAD_MAX_INITRAMFS_BYTES",
+    ] {
+        assert!(
+            !linux_boot.contains(stale),
+            "linux_boot.rs must not keep the stale fixed-window cap {stale}"
+        );
+    }
+    let build_rs = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../build.rs"))
+        .unwrap_or_else(|e| panic!("cannot read kernel/build.rs: {e}"));
+    assert!(
+        build_rs.contains("validate_linux_payload_sizes(&header, initramfs_size)"),
+        "build.rs must refuse through the shared fit bound with the parsed header"
+    );
+    for stale in [
+        "LINUX_PAYLOAD_MAX_PROTECTED_BYTES",
+        "LINUX_PAYLOAD_MAX_INITRAMFS_BYTES",
+    ] {
+        assert!(
+            !build_rs.contains(stale),
+            "build.rs must not resurrect the stale fixed-window cap {stale}"
+        );
+    }
 }
 
 #[test]
@@ -1638,7 +1916,7 @@ fn repo_payload_fits_the_size_caps() {
         .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
     let header = BzImageHeader::parse(&bz_image).expect("repo bzImage must parse");
     validate_linux_payload_sizes(
-        header.protected_mode_size as u64,
+        &header,
         std::fs::metadata(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../payloads/linux/initramfs.cpio"
@@ -1646,7 +1924,7 @@ fn repo_payload_fits_the_size_caps() {
         .expect("repo initramfs must stat")
         .len(),
     )
-    .expect("repo payload must fit the guest layout caps");
+    .expect("repo payload must fit the shared relocated RAM-fit bound");
 }
 
 #[test]
@@ -1677,7 +1955,7 @@ fn payload_selection_vocabulary_is_single_sourced() {
     );
     assert!(
         build_rs.contains("validate_linux_payload_sizes"),
-        "build.rs must refuse oversize payloads through the shared caps"
+        "build.rs must refuse oversize payloads through the shared fit bound"
     );
     // Build-time bzImage parity (blocker B2): build.rs must validate
     // through the shared header parse (protocol floor, in-image
@@ -1752,11 +2030,11 @@ fn payload_selection_vocabulary_is_single_sourced() {
     );
     assert!(
         vmx.contains("const LINUX_KERNEL_GPA: u64 = 0x0100_0000;"),
-        "vmx kernel GPA must stay 0x0100_0000 to match the payload caps"
+        "vmx kernel GPA must stay 0x0100_0000 to match the fit-bound layout mirrors"
     );
     assert!(
         vmx.contains("const LINUX_INITRAMFS_GPA: u64 = 0x0400_0000;"),
-        "vmx initramfs GPA must stay 0x0400_0000 to match the payload caps"
+        "vmx initramfs GPA must stay 0x0400_0000 to match the fit-bound layout mirrors"
     );
 }
 
