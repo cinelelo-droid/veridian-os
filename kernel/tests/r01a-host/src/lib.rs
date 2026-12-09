@@ -7678,3 +7678,9 @@ mod lane8_wave38_pins;
 // vb_decide recount 135, partial-grant honesty (see header).
 #[cfg(test)]
 mod lane8_wave39_pins;
+
+// Lane 8 Wave-41 (shell Read-trailer drain): trailer frame
+// derivation, bounded shell drain census, cat not wired (see
+// header).
+#[cfg(test)]
+mod lane8_wave41_pins;

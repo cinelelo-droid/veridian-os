@@ -2180,11 +2180,11 @@ const VFS_SERVER_MAX_FRAMES: usize = veridian_vfs_proto::wire_transport::WIRE_RE
 /// frame before this task receives again (blocker B2 in
 /// vfs_boot.rs, cleared wave39). The shell is the only holder of
 /// the request write cap, so frame batches arrive in order from a
-/// single sender. Known limit (wave40): the shell reply door
-/// drains reply frames only and does not drain the Read trailer
-/// yet, so a guest Read trailer strands until the shell-side
-/// trailer drain lands in a later wave; shell cat behavior is
-/// unchanged this wave.
+/// single sender. Wave41: the shell reply door drains the Read
+/// trailer after a successful Read reply (see the trailer leg in
+/// the shell reply attempt below); shell cat behavior is
+/// unchanged this wave because the drained bytes are validated
+/// into a bounded buffer but not yet printed.
 fn vfs_server_serve_one() {
     use veridian_vfs_proto::wire_codec::WIRE_FRAME_BYTES;
     let req_buf = unsafe { &mut *core::ptr::addr_of_mut!(VFS_SERVER_REQ_BUF) };
@@ -5192,6 +5192,35 @@ const SHELL_VFS_REPLY_BUF_BYTES: usize =
 const SHELL_VFS_REPLY_MAX_FRAMES: usize = SHELL_VFS_REPLY_BUF_BYTES
     / veridian_vfs_proto::wire_codec::WIRE_FRAME_BYTES;
 
+/// Largest encoded Read trailer the shell reply door can
+/// reassemble: the wire data staging cap, derived from the codec
+/// constants so it can never drift from the wire format (8256
+/// bytes today, the same cap VFS_SERVER_TRAILER_BUF uses on the
+/// server side).
+const SHELL_VFS_TRAILER_BUF_BYTES: usize =
+    veridian_vfs_proto::wire_transport::WIRE_DATA_BUF_BYTES;
+
+/// Trailer frames at the staging cap, derived like the reply cap
+/// above (129 for the data cap: one header frame plus header and
+/// payload frames per 64-byte chunk of a maximal payload).
+const SHELL_VFS_TRAILER_MAX_FRAMES: usize = SHELL_VFS_TRAILER_BUF_BYTES
+    / veridian_vfs_proto::wire_codec::WIRE_FRAME_BYTES;
+
+/// Decoded Read payload cap for the shell reply door: the data
+/// plane maximum, mirroring the server read staging buffer.
+const SHELL_VFS_DATA_BUF_BYTES: usize = veridian_vfs_proto::wire_transport::WIRE_DATA_MAX_LEN;
+
+/// Trailer reassembly buffer for the shell task (wave41): one
+/// encoded data message at the staging cap. Touched only by the
+/// shell task, and only on a successful Read reply.
+static mut SHELL_VFS_TRAILER_BUF: [u8; SHELL_VFS_TRAILER_BUF_BYTES] =
+    [0; SHELL_VFS_TRAILER_BUF_BYTES];
+
+/// Decoded Read data buffer for the shell task (wave41): the
+/// data-plane maximum. Touched only by the shell task, and only
+/// on a successful Read reply. Not yet wired to cat content.
+static mut SHELL_VFS_DATA_BUF: [u8; SHELL_VFS_DATA_BUF_BYTES] = [0; SHELL_VFS_DATA_BUF_BYTES];
+
 /// Typed outcome of one shell VFS client reply attempt. Fail-closed:
 /// anything other than Decoded leaves dispatch on the conditional
 /// notice, byte-identical to the pre-door behavior.
@@ -5202,11 +5231,16 @@ enum ShellVfsRecvOutcome {
     /// for a ReadDir-shaped payload, the first entry name copied out
     /// of the reassembly buffer (empty when the payload holds no
     /// entry). The name copy is bounds-checked against the decoded
-    /// payload length before any byte is taken.
+    /// payload length before any byte is taken. For a successful
+    /// Read reply, `data_len` is the staged byte count drained from
+    /// the encode_data trailer and validated into the bounded data
+    /// buffer (zero for every other opcode or a failed Read); the
+    /// bytes themselves are not yet wired to any caller this wave.
     Decoded {
         result_code: veridian_vfs_proto::VfsResultCode,
         entry_name_len: usize,
         entry_name: [u8; 64],
+        data_len: usize,
     },
     /// A receive was refused (reply slot cap absent, bad endpoint,
     /// a frame-count header outside the staging cap, or a refusal
@@ -5265,7 +5299,11 @@ fn shell_vfs_recv_frame(out: &mut ShellVfsRecvOutput) -> u64 {
 /// the reply slot cap is never granted (GrantShellCap stays
 /// seam-blocked, untouched this wave), so this is only reached
 /// after a Sent send, which itself cannot happen until the send
-/// grant lands.
+/// grant lands. Wave41 adds the Read trailer drain after the
+/// reply decode: a successful Read reply is followed by one
+/// encode_data trailer from the server task, drained here into
+/// bounded shell buffers so no trailer frame strands; the bytes
+/// are validated but not yet wired to cat content.
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
 fn shell_vfs_try_recv() -> ShellVfsRecvOutcome {
@@ -5306,6 +5344,93 @@ fn shell_vfs_try_recv() -> ShellVfsRecvOutcome {
         Ok(d) => d,
         Err(_) => return ShellVfsRecvOutcome::DecodeFailed,
     };
+    // Wave41 Read-trailer drain: the server task sends one
+    // encode_data trailer after the reply frames when the request
+    // opcode is Read and the reply result is Ok (the queue
+    // transport pump shape in wire_transport.rs, mirrored in
+    // vfs_server_serve_one). The trailer frame count derives from
+    // its header frame exactly as the queue transport exchange
+    // derives it: total_len at byte offset 4 (the high half of
+    // word 0, per encode_data) gives data_encoded_len frames.
+    // Every cap is checked before another frame is received; a
+    // hostile header fails closed to DecodeFailed and a refused
+    // receive to Unavailable, leaving dispatch unchanged. The
+    // drained bytes are decoded into the bounded data buffer and
+    // only their length is reported this wave; cat content is not
+    // wired yet.
+    let mut data_len = 0usize;
+    if dec.opcode == veridian_vfs_proto::ipc::VfsOpcode::Read && dec.result.is_ok() {
+        let trailer_buf = unsafe { &mut *core::ptr::addr_of_mut!(SHELL_VFS_TRAILER_BUF) };
+        let data_buf = unsafe { &mut *core::ptr::addr_of_mut!(SHELL_VFS_DATA_BUF) };
+        let mut tfirst = ShellVfsRecvOutput::new();
+        if shell_vfs_recv_frame(&mut tfirst) == u64::MAX || tfirst.length != 8 {
+            return ShellVfsRecvOutcome::Unavailable;
+        }
+        let total_len = (tfirst.words[0] >> 32) as u32 as usize;
+        let chunk_count = tfirst.words[1] as u32 as usize;
+        if (tfirst.words[0] as u32) != veridian_vfs_proto::wire_transport::WIRE_DATA_MAGIC
+            || total_len > veridian_vfs_proto::wire_transport::WIRE_DATA_MAX_LEN
+            || chunk_count
+                != total_len.div_ceil(
+                    veridian_vfs_proto::wire_transport::WIRE_DATA_CHUNK_PAYLOAD_MAX,
+                )
+        {
+            return ShellVfsRecvOutcome::DecodeFailed;
+        }
+        let trailer_bytes =
+            match veridian_vfs_proto::wire_transport::data_encoded_len(total_len) {
+                Some(n) if n <= SHELL_VFS_TRAILER_BUF_BYTES => n,
+                _ => return ShellVfsRecvOutcome::DecodeFailed,
+            };
+        let trailer_frames = trailer_bytes / WIRE_FRAME_BYTES;
+        if trailer_frames == 0 || trailer_frames > SHELL_VFS_TRAILER_MAX_FRAMES {
+            return ShellVfsRecvOutcome::DecodeFailed;
+        }
+        // serve_wire_request encodes a successful Read reply payload
+        // as u64_payload(rsp.bytes) and reports data_len equal to
+        // rsp.bytes on Ok, so the trailer total must equal the
+        // reply payload count before any further frame is taken.
+        if dec.payload.len() != 8 {
+            return ShellVfsRecvOutcome::DecodeFailed;
+        }
+        let mut payload_bytes = [0u8; 8];
+        payload_bytes.copy_from_slice(&dec.payload[..8]);
+        if u64::from_le_bytes(payload_bytes) != total_len as u64 {
+            return ShellVfsRecvOutcome::DecodeFailed;
+        }
+        if veridian_vfs_proto::wire_codec::words_to_frame(
+            &tfirst.words,
+            &mut trailer_buf[..WIRE_FRAME_BYTES],
+        )
+        .is_err()
+        {
+            return ShellVfsRecvOutcome::DecodeFailed;
+        }
+        let mut tsent = 1usize;
+        while tsent < trailer_frames {
+            let mut tnext = ShellVfsRecvOutput::new();
+            if shell_vfs_recv_frame(&mut tnext) == u64::MAX || tnext.length != 8 {
+                return ShellVfsRecvOutcome::Unavailable;
+            }
+            let off = tsent * WIRE_FRAME_BYTES;
+            if veridian_vfs_proto::wire_codec::words_to_frame(
+                &tnext.words,
+                &mut trailer_buf[off..off + WIRE_FRAME_BYTES],
+            )
+            .is_err()
+            {
+                return ShellVfsRecvOutcome::DecodeFailed;
+            }
+            tsent += 1;
+        }
+        match veridian_vfs_proto::wire_transport::decode_data(
+            &trailer_buf[..trailer_bytes],
+            &mut data_buf[..],
+        ) {
+            Ok(n) if n == total_len => data_len = n,
+            _ => return ShellVfsRecvOutcome::DecodeFailed,
+        }
+    }
     // First ReadDir entry name, when the payload has that shape:
     // name_len at payload offset 2, name bytes at 16..80, has_entry
     // at 80 (the readdir_payload layout). Every length is checked
@@ -5325,6 +5450,7 @@ fn shell_vfs_try_recv() -> ShellVfsRecvOutcome {
         result_code: dec.result,
         entry_name_len,
         entry_name,
+        data_len,
     }
 }
 
@@ -5720,6 +5846,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                         result_code,
                         entry_name_len,
                         entry_name,
+                        data_len: _,
                     } = shell_vfs_try_recv()
                     {
                         if result_code.raw() == 0 && entry_name_len > 0 && entry_name_len <= 64 {
