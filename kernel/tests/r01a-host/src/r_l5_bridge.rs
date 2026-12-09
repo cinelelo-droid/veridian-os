@@ -324,4 +324,85 @@ mod tests {
             "ldd module spells its own alias path"
         );
     }
+
+    // ── 6. §5/§5.1 ops + BYE reasons (orch2/lane5-bridge3) ───────────
+
+    /// The §5 CTL/FUNC op codes and §5.1 BYE reasons ported from
+    /// alpha are literal host-side: CTL is the contiguous block
+    /// `0x0001..=0x000D`, FUNC is the per-class two-op space that
+    /// numerically overlaps CTL, and the BYE reasons are the reserved
+    /// pair. Constants only — no codec or op table is pinned here.
+    #[test]
+    fn vb1_s5_ops_and_bye_reasons_are_literal() {
+        let ctl_ops = [
+            vb::VB_OP_HELLO,
+            vb::VB_OP_HELLO_ACK,
+            vb::VB_OP_EXPORT,
+            vb::VB_OP_EXPORT_ACK,
+            vb::VB_OP_ATTACH,
+            vb::VB_OP_ATTACH_ACK,
+            vb::VB_OP_DETACH,
+            vb::VB_OP_DETACH_ACK,
+            vb::VB_OP_BYE,
+            vb::VB_OP_BYE_ACK,
+            vb::VB_OP_ERR,
+            vb::VB_OP_PING,
+            vb::VB_OP_PONG,
+        ];
+        assert_eq!(ctl_ops.len(), 13);
+        for (i, op) in ctl_ops.iter().enumerate() {
+            assert_eq!(*op, i as u16 + 1, "CTL op index {i}");
+        }
+        assert_eq!(vb::VB_OP_FUNC_REQ, 0x0001);
+        assert_eq!(vb::VB_OP_FUNC_RESP, 0x0002);
+        // Per-class op spaces: the FUNC numerics overlap CTL by design.
+        assert_eq!(vb::VB_OP_FUNC_REQ, vb::VB_OP_HELLO);
+        assert_eq!(vb::VB_OP_FUNC_RESP, vb::VB_OP_HELLO_ACK);
+        assert_ne!(vb::VB_OP_FUNC_REQ, vb::VB_OP_FUNC_RESP);
+        assert_eq!(vb::VB_BYE_SHUTDOWN, 0);
+        assert_eq!(vb::VB_BYE_RESET, 1);
+        assert_ne!(vb::VB_BYE_SHUTDOWN, vb::VB_BYE_RESET);
+        // Source anchors: every ported definition, verbatim.
+        let contract_src = read_anchor(VB_CONTRACT_RS);
+        for anchor in [
+            "pub const VB_OP_HELLO: u16 = 0x0001;",
+            "pub const VB_OP_HELLO_ACK: u16 = 0x0002;",
+            "pub const VB_OP_EXPORT: u16 = 0x0003;",
+            "pub const VB_OP_EXPORT_ACK: u16 = 0x0004;",
+            "pub const VB_OP_ATTACH: u16 = 0x0005;",
+            "pub const VB_OP_ATTACH_ACK: u16 = 0x0006;",
+            "pub const VB_OP_DETACH: u16 = 0x0007;",
+            "pub const VB_OP_DETACH_ACK: u16 = 0x0008;",
+            "pub const VB_OP_BYE: u16 = 0x0009;",
+            "pub const VB_OP_BYE_ACK: u16 = 0x000A;",
+            "pub const VB_OP_ERR: u16 = 0x000B;",
+            "pub const VB_OP_PING: u16 = 0x000C;",
+            "pub const VB_OP_PONG: u16 = 0x000D;",
+            "pub const VB_OP_FUNC_REQ: u16 = 0x0001;",
+            "pub const VB_OP_FUNC_RESP: u16 = 0x0002;",
+            "pub const VB_BYE_SHUTDOWN: u32 = 0;",
+            "pub const VB_BYE_RESET: u32 = 1;",
+        ] {
+            assert!(contract_src.contains(anchor), "missing §5 anchor: {anchor}");
+        }
+    }
+
+    /// Constants-only proof for the §5 tranche: the alpha codec op
+    /// table and header decoder stay absent from the contract surface
+    /// (ADR-0016). Needles are fragment-assembled, matching the
+    /// dropped-symbol pin above.
+    #[test]
+    fn s5_codec_op_table_stays_absent() {
+        let contract_src = read_anchor(VB_CONTRACT_RS);
+        let op_table = concat!("VB_OPS", "_V1");
+        assert!(
+            !contract_src.contains(op_table),
+            "codec op table ported ahead of the ADR-0016 wire decision"
+        );
+        let decoder = concat!("decode", "_header");
+        assert!(
+            !contract_src.contains(decoder),
+            "header decoder ported ahead of the ADR-0016 wire decision"
+        );
+    }
 }

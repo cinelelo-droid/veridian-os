@@ -41,6 +41,15 @@
 //! alpha file's bare single-value version constant is intentionally
 //! NOT ported: the canonical window below is [`VB_VERSION_MIN`] /
 //! [`VB_VERSION_MAX`], and no bare name may be reintroduced.
+//!
+//! PORT (`orch2/lane5-bridge3`, from `origin/alpha/l5-linux-bridge`
+//! tip `efd2a227491ef6bcb11a641bd5a8dd2efc2147fe`): the next
+//! constants-only tranche named as still missing above — §5 CTL/FUNC
+//! op codes and §5.1 BYE reasons, values and docs verbatim from
+//! alpha. Constants only: the alpha codec section (header type,
+//! header encode/decode, the closed op table and its membership
+//! validators, negotiation functions) stays deferred per ADR-0016,
+//! exactly as the bridge2 note records.
 
 // ── Binding (§2) — AF_VSOCK-over-virtio-vsock ────────────────────────
 
@@ -72,12 +81,66 @@ pub const VB_CLASS_CTL: u16 = 0;
 /// Function class: the fh-routed request/response envelope.
 pub const VB_CLASS_FUNC: u16 = 1;
 
+// ── CTL ops (§5) ─────────────────────────────────────────────────────
+
+/// C→A `{version_min:u16, version_max:u16, features:u32}` — opens the
+/// session; the only legal pre-OPEN op. Answered by HELLO_ACK or
+/// ERR(`VB_ERR_UNSUPPORTED_VERSION`) + close.
+pub const VB_OP_HELLO: u16 = 0x0001;
+/// A→C `{version:u16, reserved:u16=0, features:u32, epoch:u32}` — the
+/// negotiated version, granted features, and A's session epoch.
+pub const VB_OP_HELLO_ACK: u16 = 0x0002;
+/// C→A `{func_class:u16, name_len:u16, name[name_len]}` — announce a
+/// served function. Answered by EXPORT_ACK / ERR.
+pub const VB_OP_EXPORT: u16 = 0x0003;
+/// A→C `{export_id:u32}` (nonzero) — the epoch-scoped export id.
+pub const VB_OP_EXPORT_ACK: u16 = 0x0004;
+/// A→C `{export_id:u32}` — request an attachment. Answered by
+/// ATTACH_ACK / ERR(`VB_ERR_FUNCTION_UNKNOWN` | `VB_ERR_FUNCTION_BUSY`).
+pub const VB_OP_ATTACH: u16 = 0x0005;
+/// C→A `{fh:u32}` (nonzero) — the epoch-scoped function handle.
+pub const VB_OP_ATTACH_ACK: u16 = 0x0006;
+/// Either direction `{fh:u32}` — close one attachment. Answered by
+/// DETACH_ACK / ERR.
+pub const VB_OP_DETACH: u16 = 0x0007;
+/// Either direction `{}` — detach confirm; the tag confirms.
+pub const VB_OP_DETACH_ACK: u16 = 0x0008;
+/// Either direction `{reason:u32}` — orderly teardown; peer replies
+/// BYE_ACK and both close.
+pub const VB_OP_BYE: u16 = 0x0009;
+/// Either direction `{}` — teardown confirm.
+pub const VB_OP_BYE_ACK: u16 = 0x000A;
+/// Either direction `{code:u32, orig_class:u16, orig_op:u16,
+/// detail[≤VB_ERR_DETAIL_MAX]}` — the typed-error surface; header tag
+/// echoes the offending frame's tag or `VB_TAG_NONE`.
+pub const VB_OP_ERR: u16 = 0x000B;
+/// Either direction `{nonce:u64}` — liveness. Answered by PONG.
+pub const VB_OP_PING: u16 = 0x000C;
+/// Either direction `{nonce:u64}` — echoes the PING tag + nonce.
+pub const VB_OP_PONG: u16 = 0x000D;
+
+// ── FUNC ops (§5) ────────────────────────────────────────────────────
+
+/// A→C `{fh:u32, func_op:u32, args…}` — `func_op`/`args` are owned by
+/// the function family's spec, opaque to this contract.
+pub const VB_OP_FUNC_REQ: u16 = 0x0001;
+/// C→A `{fh:u32, status:u32, body…}` — echoes the REQ tag; `status` is
+/// family-owned but mandatory (no silent success inside a RESP).
+pub const VB_OP_FUNC_RESP: u16 = 0x0002;
+
 // ── Function classes (§4) — reserved allocations ─────────────────────
 
 /// Block-function family — payload spec lands Phase 33.
 pub const VB_FUNC_CLASS_BLK: u16 = 1;
 /// Net-function family — payload spec lands Phase 34.
 pub const VB_FUNC_CLASS_NET: u16 = 2;
+
+// ── BYE reasons (§5.1) — reserved set; unknowns are not errors ───────
+
+/// Orderly shutdown.
+pub const VB_BYE_SHUTDOWN: u32 = 0;
+/// Peer-initiated reset.
+pub const VB_BYE_RESET: u32 = 1;
 
 // ── Frame layout (§2): 16-byte LE header + len payload bytes ─────────
 
@@ -188,5 +251,39 @@ mod tests {
         assert_eq!(u32::MAX & VB_FEATURES_V1, 0);
         // The unattributable tag is reserved zero; request tags differ.
         assert_eq!(VB_TAG_NONE, 0);
+    }
+
+    #[test]
+    fn s5_ctl_func_ops_and_bye_reasons_are_literal() {
+        // CTL ops (§5): the closed contiguous block 0x0001..=0x000D.
+        let ctl_ops = [
+            VB_OP_HELLO,
+            VB_OP_HELLO_ACK,
+            VB_OP_EXPORT,
+            VB_OP_EXPORT_ACK,
+            VB_OP_ATTACH,
+            VB_OP_ATTACH_ACK,
+            VB_OP_DETACH,
+            VB_OP_DETACH_ACK,
+            VB_OP_BYE,
+            VB_OP_BYE_ACK,
+            VB_OP_ERR,
+            VB_OP_PING,
+            VB_OP_PONG,
+        ];
+        assert_eq!(ctl_ops.len(), 13);
+        for (i, op) in ctl_ops.iter().enumerate() {
+            assert_eq!(*op, i as u16 + 1);
+        }
+        // FUNC ops (§5): per-class space, numerically overlapping CTL.
+        assert_eq!(VB_OP_FUNC_REQ, 0x0001);
+        assert_eq!(VB_OP_FUNC_RESP, 0x0002);
+        assert_eq!(VB_OP_FUNC_REQ, VB_OP_HELLO);
+        assert_eq!(VB_OP_FUNC_RESP, VB_OP_HELLO_ACK);
+        assert_ne!(VB_OP_FUNC_REQ, VB_OP_FUNC_RESP);
+        // BYE reasons (§5.1): the reserved two-value set.
+        assert_eq!(VB_BYE_SHUTDOWN, 0);
+        assert_eq!(VB_BYE_RESET, 1);
+        assert_ne!(VB_BYE_SHUTDOWN, VB_BYE_RESET);
     }
 }
