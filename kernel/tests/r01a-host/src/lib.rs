@@ -6022,3 +6022,10 @@ mod lane8_wave31_pins;
 // (see header).
 #[cfg(test)]
 mod lane8_wave32_pins;
+
+// Lane 8 Wave-33 (fresh verification of 75d735801): WordFrameQueue
+// mirror over generated sequences, TCB precedence recount,
+// ACPI checksum spot recount from literals, export mint
+// recount, harness derivation recount to 62 (see header).
+#[cfg(test)]
+mod lane8_wave33_pins;
