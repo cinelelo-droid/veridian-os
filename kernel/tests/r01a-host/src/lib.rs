@@ -7692,3 +7692,8 @@ mod lane8_wave41_pins;
 // and reply-endpoint naming census, data_out/no_data presence.
 #[cfg(test)]
 mod lane8_wave41_census_pins;
+// Lane 8 Wave-41 (fresh verification of 5acb463df): boot-params
+// minimum-page length edge, population gate precedence, zero-GPA
+// accepts (see header).
+#[cfg(test)]
+mod lane8_wave41_linux_pins;
