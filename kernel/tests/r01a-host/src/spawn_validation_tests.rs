@@ -3327,3 +3327,142 @@ fn arg_block_delivery_frame_rewrite_atomic_same_hold_pin() {
         "no drop or admission release may sit inside the EDIT+THREAD hold"
     );
 }
+
+// Lane 1 Wave-16 (shell14): first argv CONSUMER. The wave-14/15
+// producers carry a program-name block (init loader `b"virtio-blk\0"`
+// for this driver) delivered at START as RDI=ptr / RSI=len, but the
+// virtio-blk driver's `_start` previously underscore-ignored both
+// scalars. These pins prove the entry now reads the pair, validates
+// it (legacy zero pair returns untouched; any other pair must be
+// non-null with length within the kernel MAX_ARG_BLOCK bound)
+// before any dereference, and logs the delivered bytes through the
+// driver's existing libveridian serial print path. Host execution
+// of the driver is structurally blocked, so consumption is pinned
+// at source level; the build gate is the driver cargo check.
+// ---------------------------------------------------------------------
+
+fn virtio_blk_argv_window() -> String {
+    let drv = crate::source_pins::read_anchor("crates/virtio-blk-driver/src/main.rs");
+    window_from(&drv, "fn log_delivered_argv(", "pub extern \"C\" fn _start").to_owned()
+}
+
+/// Consumer pin: `_start` names both delivered scalars (no leading
+/// underscores) and passes them to the argv logger; the bound it
+/// validates against is the kernel MAX_ARG_BLOCK value, 256.
+#[test]
+fn virtio_blk_driver_start_reads_arg_pair_pin() {
+    let drv = crate::source_pins::read_anchor("crates/virtio-blk-driver/src/main.rs");
+    assert!(
+        drv.contains("pub extern \"C\" fn _start(arg_ptr: u64, arg_len: u64)"),
+        "driver _start must name the delivered RDI/RSI pair"
+    );
+    assert!(
+        !drv.contains("pub extern \"C\" fn _start(_arg0: u64, _arg1: u64)"),
+        "driver _start must not underscore-ignore the delivered pair"
+    );
+    assert!(
+        drv.contains("log_delivered_argv(arg_ptr, arg_len);"),
+        "_start must pass the pair to the argv consumer"
+    );
+    assert_eq!(MAX_ARG_BLOCK, 256, "kernel delivered-block bound");
+    assert!(
+        drv.contains("const MAX_ARG_BLOCK: usize = 256;"),
+        "driver must mirror the kernel MAX_ARG_BLOCK bound"
+    );
+}
+
+/// Validation-before-deref pin: legacy zero-pair check first, then
+/// the non-null/length-bound check (with only its invalid marker
+/// logged), and only then the byte slice and the program-name log.
+#[test]
+fn virtio_blk_driver_argv_validates_before_deref_pin() {
+    let window = virtio_blk_argv_window();
+    let zero_at = window
+        .find("if arg_ptr == 0 && arg_len == 0 {")
+        .expect("legacy zero-pair check must exist");
+    let invalid_at = window
+        .find("if arg_ptr == 0 || arg_len == 0 || arg_len > MAX_ARG_BLOCK as u64 {")
+        .expect("ptr/length validation must exist");
+    let invalid_log_at = window
+        .find("print(\"[virtio-blk] invalid argv pair\\n\");")
+        .expect("invalid pair must log only the invalid marker");
+    let deref_at = window
+        .find("core::slice::from_raw_parts(arg_ptr as *const u8, len)")
+        .expect("validated bytes must be read as a slice");
+    let name_log_at = window
+        .find("print(name);")
+        .expect("delivered program name must be logged");
+    assert!(
+        zero_at < invalid_at
+            && invalid_at < invalid_log_at
+            && invalid_log_at < deref_at
+            && deref_at < name_log_at,
+        "validation must precede any dereference and the name log"
+    );
+}
+
+/// Zero-pair pin: between the zero-pair check and the validation
+/// leg there is a bare return — no print, no dereference — so the
+/// legacy (0, 0) entry behaves exactly as before. Consumption in
+/// `_start` also sits after the provisioned-device probe prints,
+/// leaving the silent non-provisioned shape untouched.
+#[test]
+fn virtio_blk_driver_zero_pair_untouched_pin() {
+    let window = virtio_blk_argv_window();
+    let zero_at = window
+        .find("if arg_ptr == 0 && arg_len == 0 {")
+        .expect("legacy zero-pair check must exist");
+    let invalid_at = window
+        .find("if arg_ptr == 0 || arg_len == 0 || arg_len > MAX_ARG_BLOCK as u64 {")
+        .expect("ptr/length validation must exist");
+    let zero_slice = &window[zero_at..invalid_at];
+    assert!(
+        zero_slice.contains("return;"),
+        "zero pair must return immediately"
+    );
+    assert!(
+        !zero_slice.contains("print(") && !zero_slice.contains("from_raw_parts"),
+        "zero pair must not log or dereference"
+    );
+
+    let drv = crate::source_pins::read_anchor("crates/virtio-blk-driver/src/main.rs");
+    let start_at = drv
+        .find("pub extern \"C\" fn _start(arg_ptr: u64, arg_len: u64)")
+        .expect("_start must name the delivered pair");
+    let start = &drv[start_at..];
+    let active_at = start
+        .find("ring-3 driver active")
+        .expect("_start must keep its existing active print");
+    let call_at = start
+        .find("log_delivered_argv(arg_ptr, arg_len);")
+        .expect("_start must consume the delivered pair");
+    assert!(
+        active_at < call_at,
+        "argv consumption must follow the existing probe/active prints"
+    );
+}
+
+/// Log pin: the delivered name goes out through the driver's
+/// existing libveridian serial print import, with a non-UTF-8
+/// fallback that still logs without touching the bytes again.
+#[test]
+fn virtio_blk_driver_argv_log_call_present_pin() {
+    let drv = crate::source_pins::read_anchor("crates/virtio-blk-driver/src/main.rs");
+    assert!(
+        drv.contains("print, virtio_dma_map"),
+        "driver must use its existing libveridian print import"
+    );
+    let window = virtio_blk_argv_window();
+    assert!(
+        window.contains("print(\"[virtio-blk] argv=\");"),
+        "argv log must carry the argv prefix"
+    );
+    assert!(
+        window.contains("print(name);"),
+        "argv log must print the delivered program-name bytes"
+    );
+    assert!(
+        window.contains("print(\"[virtio-blk] argv=<non-utf8>\\n\"),"),
+        "non-UTF-8 argv must log the fallback marker"
+    );
+}
