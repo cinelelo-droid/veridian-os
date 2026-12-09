@@ -92,11 +92,11 @@ fn lane8_wave14_init_runtime_wrapper_passthrough_pin() {
     );
 }
 
-/// Loader wiring + legacy scope: exactly one `tcb_configure_with_args`
-/// call in `loader.rs`, bound to the static `VIRTIO_BLK_ARGV` buffer
-/// (11 bytes, inside the kernel 256-byte gate), inside
+/// Loader wiring + legacy scope: exactly two `tcb_configure_with_args`
+/// calls in `loader.rs` (wave-15), bound to the static `VIRTIO_BLK_ARGV`
+/// buffer (11 bytes, inside the kernel 256-byte gate), inside
 /// `spawn_virtio_driver` before `tcb_start`; the generic
-/// `spawn_agent` site keeps the legacy call, and the libveridian
+/// `spawn_agent` site carries `AGENT_ARGV` (wave-15), and the libveridian
 /// plain wrapper still delegates with `(0, 0)`.
 #[test]
 fn lane8_wave14_loader_argv_wiring_and_legacy_sites_pin() {
@@ -107,8 +107,8 @@ fn lane8_wave14_loader_argv_wiring_and_legacy_sites_pin() {
     );
     assert_eq!(
         loader.matches("tcb_configure_with_args(").count(),
-        1,
-        "loader.rs must hold exactly one with-args call site"
+        2,
+        "loader.rs must hold exactly two with-args call sites (wave-15: virtio + agent)"
     );
     let spawn = window(&loader, "pub fn spawn_virtio_driver(", "fn provision_zeroed_region(");
     let ptr_at = spawn
@@ -128,22 +128,27 @@ fn lane8_wave14_loader_argv_wiring_and_legacy_sites_pin() {
         "virtio-blk spawn must not keep the legacy zero-pair call"
     );
 
-    // Legacy scope: spawn_agent stays legacy; exactly one legacy
+    // Wave-15: spawn_agent migrated too (shell13); no legacy
     // `tcb_configure(tcb_slot` call remains in loader.rs.
     let agent_at = loader.find("pub fn spawn_agent(").expect("spawn_agent must exist");
     let agent_window = &loader[agent_at..];
     assert!(
-        agent_window.contains("tcb_configure(tcb_slot"),
-        "spawn_agent must keep the legacy CONFIGURE"
+        agent_window.contains("tcb_configure_with_args("),
+        "spawn_agent must carry the agent arg block (wave-15)"
     );
     assert!(
-        !agent_window.contains("tcb_configure_with_args("),
-        "spawn_agent must not carry an arg block"
+        agent_window.contains("AGENT_ARGV.as_ptr() as u64")
+            && agent_window.contains("AGENT_ARGV.len() as u64"),
+        "spawn_agent must bind ptr/len from the static AGENT_ARGV"
+    );
+    assert!(
+        !agent_window.contains("tcb_configure(tcb_slot"),
+        "spawn_agent must not keep the legacy CONFIGURE"
     );
     assert_eq!(
         loader.matches("tcb_configure(tcb_slot").count(),
-        1,
-        "exactly one legacy call site remains in loader.rs"
+        0,
+        "no legacy call site remains in loader.rs (wave-15)"
     );
 
     // Kernel gate the buffer must fit, and the libveridian legacy delegate.
@@ -268,8 +273,10 @@ fn lane8_wave14_wire_4097_invalid_buffer_vs_memory_pin() {
         "mock region bound must be exactly 4096"
     );
     assert!(
-        memory.contains("bytes.len() > VFS_MAX_MOCK_REGION_SIZE"),
-        "register_readonly must refuse oversize regions"
+        memory.contains("bytes.len() > MOCK_REGION_STORAGE_SIZE")
+            && memory.contains("const MOCK_REGION_STORAGE_SIZE: usize = VFS_MAX_MOCK_REGION_SIZE;")
+            && memory.contains("const MOCK_REGION_STORAGE_SIZE: usize = 8192;"),
+        "register_readonly must refuse oversize regions (production storage 4096; cfg(test) 8192 wave-15)"
     );
     assert!(
         memory.contains("end <= region_end"),
@@ -308,7 +315,12 @@ fn lane8_wave14_wire_4097_invalid_buffer_vs_memory_pin() {
     assert!(
         matrix.contains("client.write(fd, BufferRef::new(0x3000, 4097))")
             && matrix.contains("Err(VfsError::InvalidBuffer)"),
-        "wire matrix must pin 4097 -> InvalidBuffer"
+        "wire matrix must pin uncontained 4097 -> InvalidBuffer"
+    );
+    assert!(
+        matrix.contains("client.write(fd, BufferRef::new(0x8000, 4097))")
+            && matrix.contains("Err(VfsError::FileTooLarge)"),
+        "wave-15: contained oversize 4097 -> FileTooLarge at wire staging"
     );
     assert!(
         matrix.contains("Err(VfsError::FileTooLarge)"),
@@ -445,27 +457,28 @@ fn lane8_wave14_delivery_copy_clear_and_suspended_legs_pin() {
 
 /// Behavioral: the built RSDP equals bytes constructed here from
 /// the field spec alone (signature, OEMID at 9..15, revision 2,
-/// zero RSDT/XSDT, Length 36 at 0x14, reserved tail zero), with the
-/// two checksum bytes solved independently — byte 8 = 23 and byte
-/// 0x20 = 220 are the values that recomputation yields, so the
-/// equality pin locks the exact wire bytes, not just sum-to-zero.
+/// RSDT address stamped at 0x10 (wave-15: empty RSDT), zero XSDT,
+/// Length 36 at 0x14, reserved tail zero), with the two checksum
+/// bytes solved independently, so the equality pin locks the
+/// exact wire bytes, not just sum-to-zero.
 #[test]
 fn lane8_wave14_rsdp_bytes_independent_recompute_pin() {
     use crate::linux_boot::{
-        build_linux_guest_rsdp, LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN,
+        build_linux_guest_rsdp, LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN, LINUX_GUEST_RSDT_GPA,
     };
     let rsdp = build_linux_guest_rsdp();
     let mut expected = [0u8; LINUX_GUEST_RSDP_LEN];
     expected[0..8].copy_from_slice(b"RSD PTR ");
     expected[9..15].copy_from_slice(b"VERIDN");
     expected[15] = 2;
+    expected[0x10..0x14].copy_from_slice(&LINUX_GUEST_RSDT_GPA.to_le_bytes());
     expected[0x14..0x18].copy_from_slice(&36u32.to_le_bytes());
     let sum20: u8 = expected[..20].iter().fold(0u8, |a, &b| a.wrapping_add(b));
     expected[8] = 0u8.wrapping_sub(sum20);
     let sum36: u8 = expected.iter().fold(0u8, |a, &b| a.wrapping_add(b));
     expected[0x20] = 0u8.wrapping_sub(sum36);
     assert_eq!(rsdp, expected, "built RSDP must equal the field-spec construction");
-    assert_eq!(rsdp[8], 23, "independent recompute: first-20 checksum byte");
+    assert_eq!(rsdp[8], 217, "independent recompute: first-20 checksum byte (wave-15 RSDT stamp)");
     assert_eq!(rsdp[0x20], 220, "independent recompute: extended checksum byte");
     assert_eq!(
         rsdp[..20].iter().fold(0u8, |a, &b| a.wrapping_add(b)),
@@ -477,7 +490,12 @@ fn lane8_wave14_rsdp_bytes_independent_recompute_pin() {
         0,
         "all 36 bytes sum to 0 mod 256"
     );
-    assert_eq!(&rsdp[0x10..0x14], &[0, 0, 0, 0], "RSDT address zero: no root table");
+    assert_eq!(
+        &rsdp[0x10..0x14],
+        &LINUX_GUEST_RSDT_GPA.to_le_bytes(),
+        "RSDT address stamped (wave-15: empty RSDT)"
+    );
+    assert_eq!(LINUX_GUEST_RSDT_GPA, 0x000E_0030);
     assert_eq!(&rsdp[0x18..0x20], &[0; 8], "XSDT address zero: no root table");
     assert_eq!(&rsdp[0x21..0x24], &[0, 0, 0], "reserved tail zero");
     assert_eq!(LINUX_GUEST_RSDP_GPA, 0x000E_0000);
@@ -562,9 +580,9 @@ fn lane8_wave14_rsdp_threading_and_honesty_pin() {
         "validate_linux_payload must thread the placement gate over composed ranges"
     );
     assert!(
-        linux_boot.contains("no root system table")
-            && linux_boot.contains("instead of"),
-        "builder doc must state no root table is fabricated"
+        linux_boot.contains("no XSDT (or any other ACPI")
+            && linux_boot.contains("beyond the empty RSDT) is fabricated"),
+        "builder doc must state nothing beyond the empty RSDT is fabricated (wave-15)"
     );
     let blockers =
         source_pins::read_anchor("docs/validation/2026-12-09-linux-guest-boot-blockers.md");
@@ -772,8 +790,12 @@ fn lane8_wave14_markers13_literals_exist_pin() {
     );
     let test_py = source_pins::read_anchor("tools/test_serial_log_markers.py");
     assert!(
-        test_py.contains("boot_markers_found=13/13"),
-        "fixture expectation must count all 13 boot-step patterns"
+        test_py.contains("boot_markers_found=14/14"),
+        "fixture expectation must count all 14 boot-step patterns (wave-15)"
+    );
+    assert!(
+        markers.contains("boot_vmx_linux_layout_acpi_rsdp"),
+        "BOOT_STEP_PATTERNS must carry the wave-15 vmx layout marker"
     );
     assert!(
         test_py.contains("[SYSCALL] SYS_TCB_CONFIGURE: no current thread")
@@ -879,8 +901,8 @@ fn lane8_wave14_fastpath_deadlock_cycle_edges_pin() {
 fn lane8_wave14_fastpath_serial_and_closure_accessor_pin() {
     let arch = source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
     assert!(
-        arch.contains("[FASTPATH] reply chain: old client changed before enqueue"),
-        "live fastpath failure serial must still exist (would run under a whole-function EDIT hold)"
+        !arch.contains("[FASTPATH] reply chain: old client changed before enqueue"),
+        "wave-15: fastpath failure serial quieted (sec13)"
     );
 
     let space = source_pins::read_anchor("kernel/src/cap/space.rs");
@@ -891,8 +913,8 @@ fn lane8_wave14_fastpath_serial_and_closure_accessor_pin() {
     );
     assert_eq!(
         lookup.matches("serial_println!").count(),
-        6,
-        "lookup_slot_cap must carry exactly the six audited serial prints"
+        0,
+        "wave-15: lookup_slot_cap serials quieted (sec13)"
     );
 
     let usercopy = source_pins::read_anchor("kernel/src/mm/usercopy.rs");
