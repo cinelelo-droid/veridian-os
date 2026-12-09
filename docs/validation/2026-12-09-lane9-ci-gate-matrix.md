@@ -2239,3 +2239,306 @@ This lane's own temp artifacts, all deleted after capture:
 20MB was built, no new target directory was created, and nothing under
 `/home/leonardo/wt` was deleted by this lane (the init and kernel
 `touch`es in §W28-1/§W28-4 changed source mtimes only).
+
+## Wave 29 addendum (base 694fe2c95)
+
+Base `694fe2c95` ("Dashboard: wave-28 section (tip 30c3bb6af, TESTED
+only)"). This addendum is append-only on `orch2/lane9-ci27`; nothing
+above was edited. Evidence ceiling is TESTED only (no QEMU on this
+host).
+
+## W29-1. Gate matrix (exact commands and results)
+
+| Gate | Command | Result |
+|---|---|---|
+| r01a-host full | `RUST_MIN_STACK=67108864 CARGO_BUILD_JOBS=3 CARGO_TARGET_DIR=/home/leonardo/veridian-os/target cargo test --manifest-path /home/leonardo/wt/lane9w10/kernel/tests/r01a-host/Cargo.toml` (from `/tmp`) | rc 0 FIRST attempt — `2006 passed; 0 failed; 19 ignored` (2025 run); doc-tests `19 passed` plus `0 passed; 0 failed; 1 ignored` harness. Matches expected 2006/0/19 plus 19 doctests; delta +19 passed vs the wave-28 baseline of 1987 |
+| veridian-vfs-core | `CARGO_BUILD_JOBS=3 CARGO_TARGET_DIR=/home/leonardo/veridian-os/target cargo test --manifest-path /home/leonardo/wt/lane9w10/crates/veridian-vfs-core/Cargo.toml --lib` (from `/tmp`) | rc 0 FIRST attempt — lib `1383 passed; 0 failed; 0 ignored`. Matches expected 1383 and the 1383 `#[test]` in `crates/veridian-vfs-core/src/`; delta +1 vs wave-28 baseline of 1382 |
+| shared vb_decide (filtered) | `CARGO_BUILD_JOBS=3 CARGO_TARGET_DIR=/home/leonardo/veridian-os/target cargo test --manifest-path /home/leonardo/wt/lane9w10/shared/Cargo.toml vb_decide` (from `/tmp`) | rc 0 FIRST attempt — `99 passed; 0 failed; 0 ignored; 45 filtered out`. Matches expected 99 and the 99 `#[test]` functions in `shared/src/vb_decide.rs`; delta +3 vs wave-28 baseline of 96 (144 `#[test]` in whole `shared/src/` tree) |
+| ABI freeze | `bash tools/check-abi-freeze.sh` (repo root) | rc 0 — `PASS: ABI twin in sync (53 SYS_* rows, numbering dense 0..50, INV-POSIX clean; 26 wrapper SYS_* refs resolve in twin)` |
+| CPtr slots | `bash tools/check-cspace-slots.sh` (repo root) | rc 0 — `PASS: CPtr slot convention in sync (5 CSPACE + pool[24, 25, 26, 27, 28] mirrored in kernel; 8 CHILD_CSPACE pinned; 34 CHILD refs resolve; worker ranges disjoint; S3 wait/signal x6/x6 symbolic, no raw 10/11 in slot positions)` |
+| INV-SYM parity | `CARGO_BUILD_JOBS=3 CARGO_TARGET_DIR=/home/leonardo/veridian-os/target bash tools/check-inv-sym-parity.sh` (repo root) | rc 0 — checker tests `21 passed`; `blk IDENTICAL cases=28 excluded=0`; `PASS: INV-SYM parity identical across 1 function(s) (blk; timing rows exempt-and-counted)` |
+| veridian-kernel build | `CARGO_BUILD_JOBS=3 CARGO_TARGET_DIR=/home/leonardo/veridian-os/target cargo build -p veridian-kernel --target x86_64-unknown-none` (from worktree root; see note below) | rc 0 — `Compiling veridian-kernel`, `Finished dev profile`, 556 warnings (kernel bin); ELF 12,487,088 bytes. Matches expected 12487088; warnings delta 0 vs wave-28, size +232 vs wave-28 (12,486,856) |
+| microtensor-core | `CARGO_BUILD_JOBS=3 CARGO_TARGET_DIR=/home/leonardo/veridian-os/target cargo test --manifest-path /home/leonardo/wt/lane9w10/crates/microtensor-core/Cargo.toml` (from `/tmp`) | rc 0 FIRST attempt — `45 passed; 0 failed; 0 ignored`; doc-tests `0 passed`. Delta 0 |
+| microtensor-kv-cache | `CARGO_BUILD_JOBS=3 CARGO_TARGET_DIR=/home/leonardo/veridian-os/target cargo test --manifest-path /home/leonardo/wt/lane9w10/crates/microtensor-kv-cache/Cargo.toml` (from `/tmp`) | rc 0 FIRST attempt — `78 passed; 0 failed; 0 ignored`; doc-tests `0 passed`. Delta 0 |
+| virtio-blk-driver | `CARGO_BUILD_JOBS=3 CARGO_TARGET_DIR=/home/leonardo/veridian-os/target cargo test --manifest-path /home/leonardo/wt/lane9w10/crates/virtio-blk-driver/Cargo.toml` (from `/tmp`) | rc 101 — structural E0152, 0 tests run (see §W29-2) |
+| lane6 first-boot fixtures | `bash tools/test_first_boot_harness.sh` | rc 0 — `first-boot harness self-tests: 16 passed, 0 failed` (16 OK lines) |
+| lane6 phase4-esp fixtures | `bash tools/test_run_phase4_esp.sh` | rc 0 — `RESULT pass=42 fail=0` (42 OK lines) |
+| lane6 serial markers | `python3 tools/test_serial_log_markers.py` | rc 0 — `Ran 33 tests`, `OK` (33 this wave and 33 on wave-28; see §W29-5) |
+| s10 matrix self-tests | `bash tools/test_s10_matrix.sh` | rc 0 — `s10 matrix self-tests: 5 passed, 0 failed` (5 OK lines; new this wave, see §W29-5) |
+
+All shell gates are host-only (bash + python3, plus the parity
+checker's own cargo tests) and pass verbatim on `694fe2c95`. The lane6
+fixtures are fake-QEMU / synthetic-log fixtures: no real QEMU is invoked
+and no boot evidence is claimed by any of them (§W29-5, §W29-6).
+
+Attempt record (honest): r01a-host, veridian-vfs-core, shared
+`vb_decide`, microtensor-core, and microtensor-kv-cache each passed on
+their FIRST attempts this wave (rc 0, exactly one attempt each), with
+counts exactly matching the source `#[test]` totals in this worktree
+(vfs-core 1383 run vs 1383 `#[test]`; `vb_decide` 99 run vs 99
+`#[test]` in `shared/src/vb_decide.rs`). NO stale-binary phantom first
+attempt occurred, so NO sanctioned per-package clean was spent this
+wave (phantom protocol allows at most one clean per package; none was
+needed, so none of the manifest package names — `r01a-host-invariants`,
+`veridian-shared`, `veridian-vfs-proto`, `microtensor-core`,
+`microtensor-kv-cache`, `virtio-blk-driver` — was cleaned). Both
+first-attempt counts above are the confirmed values on this base.
+virtio-blk-driver failed its single attempt with the structural E0152
+in §W29-2, as expected; no clean was spent there, since a clean cannot
+change a duplicate-lang-item error.
+`git diff --stat c45dcbd61..694fe2c95` shows
+`shared/src/vb_decide.rs` +297 lines, `crates/veridian-vfs-core/src/server.rs`
+and `block_transport.rs` changes, `kernel/src/cap/space.rs` and
+`kernel/src/sched/scheduler.rs` changes, the r01a-host test files
+(lane8 wave27 pins plus linux-boot-payload, shell-lineedit,
+spawn-validation suites, with usercopy-plan expanded across the
+wave-28 line), and `tools/s10_matrix.sh` / `tools/test_s10_matrix.sh`;
+the `#[test]` counts in this worktree (vfs-core 1383, `vb_decide.rs`
+99) match the first-attempt runs.
+
+Kernel-build note: the kernel command was run from the worktree root,
+as in `tools/run-phase4-virtio.sh` `build_disk`. Running it from `/tmp`
+with `--manifest-path` misses the worktree `.cargo/config.toml`
+rustflags (kernel linker script); the from-root invocation above is
+rc 0. `touch kernel/src/main.rs` (mtime only; `git status` stayed
+clean) forced a genuine recompile (`Compiling veridian-kernel
+v0.1.0 (/home/leonardo/wt/lane9w10/kernel)`, `Finished dev profile` in
+2.68s) which reported `generated 556 warnings` for the
+`veridian-kernel` bin — identical to wave-28; the ELF is 12,487,088
+bytes. `file` reports `ELF 64-bit LSB executable, x86-64, version 1
+(SYSV), statically linked, with debug_info, not stripped`.
+
+## W29-2. Honest limits (E0152), rechecked verbatim; kv-cache covered
+
+- **virtio-blk-driver — structural host-test block, not a test failure
+  (unchanged BLOCKED-STRUCTURAL):** `cargo test` still fails with rc
+  101: `error[E0152]: found duplicate lang item panic_impl` at
+  `crates/virtio-blk-driver/src/main.rs:619` (the `fn panic` under the
+  `#[panic_handler]` at line 618), plus
+  "the #[alloc_error_handler] in libveridian conflicts with allocation
+  error handler in: std"; `could not compile virtio-blk-driver
+  (bin "virtio-blk-driver" test) due to 2 previous errors`. Verbatim
+  head of the error block: "error: the #[alloc_error_handler] in
+  libveridian conflicts with allocation error handler in: std", then
+  `error[E0152]: found duplicate lang item panic_impl`, then
+  `--> crates/virtio-blk-driver/src/main.rs:619:1`. Zero tests ran. The
+  crate is bin-only (`src/main.rs` only), so there is no host-testable
+  target at all. Do not read this as a pass.
+- **microtensor-kv-cache — covered (unchanged on this base):** the
+  suite is nonzero — 78 passed, 0 failed, 0 ignored, doc-tests 0 passed
+  (table above). Delta 0.
+- **microtensor-core** remains with real host tests: 45 passed,
+  doc-tests 0 passed.
+- **shared `vb_decide`** remains with real host tests, filtered this
+  wave: 99 passed, 45 filtered out (the rest of `veridian-shared`),
+  confirmed on first attempt with no clean spent (§W29-1 attempt
+  record).
+
+## W29-3. Reproducible-image disposition — D1 matches fresh; ESP pin MATCHES
+
+The D1 pin was re-executed from scratch on `694fe2c95` this wave and
+matches. The ESP pin was re-checked from the payloads already staged in
+the shared target (no payload rebuilt, per task) and MATCHES the pin on
+this base: the `--check-pin` run returns rc 0 with
+`pin=match (tools/esp-sha256.pin)` (§W29-3 below, verbatim). No agent
+payload was rebuilt for either check.
+
+**D1 disk image (`tools/build-image.sh`): pin match, fresh double-build.**
+`bash tools/build-image.sh /tmp/lane9ci27-d1.img` from this worktree:
+rc 0, `bytes=8388608`,
+`sha256=e4af856c7bfdc38f81c8b18be8187db9888c33d1199a84aa0f07fadc668a5f4a`,
+`reproducible=twice-byte-identical`, `python=Python 3.12.3`,
+`rustc=rustc 1.100.0-nightly (5db7f4be8 2026-09-01)`,
+`host=x86_64-unknown-linux-gnu`, `source_date_epoch=0`. The digest and
+byte count match `tools/image-sha256.pin` exactly, and an independent
+`sha256sum /tmp/lane9ci27-d1.img` agreed (8388608 bytes). The temporary
+image was deleted after capture.
+
+**ESP `initramfs.tar` (`tools/build-esp.sh --check-pin`): pin MATCH
+from staged payloads, canonical MAIN-checkout path only.** The pin on
+this base (`tools/esp-sha256.pin`) records `bytes=15677440` and
+`sha256=fbf0f0486647888943bedf7fe33186fe439382a5885785bb9d6c71a4ece95ff8`,
+with payload digests registry
+`4b0e95e1df5653d343a8b81b29e0e3c3a712af53aa89f05fe05f5dd7939ac8ca`,
+llm_agent `78e4d0607de50f1cfe0fdad864204d7f9f3c71e617b99010b301c50db68e2771`,
+vision_agent `d09cfc8118b12a7598f9f5b4c752251a4278a61404aee5ee17ff7df6bbeef7ec`,
+dummy `155b2f7b4f186beeb552c793d4006a14e58ed5c2ff479895c65898074fdd2526`.
+The four payloads present in `/home/leonardo/veridian-os/target`
+(`x86_64-unknown-none/debug/registry`, `llm_agent`, `vision_agent`, plus
+`dummy.safetensors` at the target root) hash exactly to those pinned
+digests (all four match). The staged files were copied (not rebuilt) to
+`/tmp/lane9ci27-espstage` under their `.elf` names (`registry.elf`,
+`llm_agent.elf`, `vision_agent.elf`) with `dummy.safetensors` copied
+from `target/dummy.safetensors`, re-hashed there with the same four
+matching digests, and checked from the MAIN checkout
+`/home/leonardo/veridian-os` (canonical path only) with
+`bash tools/build-esp.sh --check-pin /tmp/lane9ci27-initramfs.tar
+/tmp/lane9ci27-espstage`: rc 0, `bytes=15677440`,
+`sha256=fbf0f0486647888943bedf7fe33186fe439382a5885785bb9d6c71a4ece95ff8`,
+`sha256_build2` identical, `reproducible=twice-byte-identical`, then
+verbatim: `pin=match (tools/esp-sha256.pin)`, with all four
+`payload.*` lines equal to the pin. The temporary tar and stage
+directory were deleted after capture. This proves archive construction
+from these staged bytes is twice-byte-identical and matches the pin on
+this base. Generation reproducibility (byte-identical payload rebuild)
+remains as proven in wave 4 and stated in
+`docs/validation/reproducible-esp-lane9w10.md` §3, with the same
+ceiling: this checkout path, host, and pinned toolchain only; cross-path
+rustc path embedding is not claimed, and the pin detects such drift.
+The optional release/feature-dependent virtio driver payload and the
+non-tar ESP files (`BOOTX64.EFI`, `kernel.bin`, `init.elf`) remain
+unpinned by design.
+
+## W29-4. Init link with FORCED relink on 694fe2c95
+
+`touch init/src/main.rs` (mtime only; `git status` stayed clean, no
+content change), then the canonical release link verbatim from
+`tools/run-phase4-virtio.sh` `build_disk` (init build with the
+`-Tinit/linker.ld` rustflags):
+
+`CARGO_BUILD_JOBS=3 CARGO_TARGET_DIR=/home/leonardo/veridian-os/target
+RUSTFLAGS="-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start
+-C link-arg=-z -C link-arg=max-page-size=4096
+-C relocation-model=static -C code-model=small -C link-arg=-static
+-C link-arg=--no-dynamic-linker" cargo build -p init
+--target x86_64-unknown-none --release
+--manifest-path /home/leonardo/wt/lane9w10/Cargo.toml`
+(run from the worktree root so `-Tinit/linker.ld` resolves)
+
+Honest note on this wave's starting state: the shared-target release
+ELF was absent before the first link (`stat` failed on
+`/home/leonardo/veridian-os/target/x86_64-unknown-none/release/init`),
+unlike wave-28 where it stood present. Determinism was therefore
+proven by two consecutive forced relinks this wave: the first returned
+rc 0 with `Compiling init v0.1.0` and `Finished release` profile in
+0.65s (11 warnings in the init bin), and the second `touch` + relink
+returned rc 0 identically (`Compiling init v0.1.0`, `Finished
+release` profile in 0.69s). Both links produced a **336192-byte ELF
+with sha256
+`edde5e0f01c4883d4dc1de57d5e83211fb76f7518da6a11c6992ff6364f1b16e`**,
+byte-identical to each other and to the wave-27/wave-28 artifact, so
+the release link is byte-deterministic on this host within this base.
+`file` reports `ELF 64-bit LSB executable, x86-64, version 1 (SYSV),
+statically linked, not stripped`. `size` reports text 269608, data
+408, bss 2097272, dec 2367288. Compile/link evidence only: guest
+execution remains unverified without QEMU (§W29-6).
+
+### Init ELF sections: wave-29 baseline table for the next wave
+
+Section sizes of the freshly linked wave-29 ELF (`readelf -S`, sizes in
+bytes; hex sizes from the headers converted): `.text` 181516
+(`0x2c50c`), `.echo_srv.text` 780 (`0x30c`), `.registry_srv.text` 1005
+(`0x3ed`), `.shmem_srv.text` 386 (`0x182`), `.console_srv.text` 3291
+(`0xcdb`), `.shell.text` 5374 (`0x14fe`) (executable text total 192352),
+`.rodata` 77256 (`0x12dc8`), `.data` 408 (`0x198`), `.bss` 2097272
+(`0x200078`, NOBITS, no file bytes), `.symtab` 16512 (`0x4080`),
+`.shstrtab` 132 (`0x84`), `.strtab` 28056 (`0x6d98`) (the ELF is not
+stripped, so symbol/string tables are part of the 336192 file bytes).
+This table is the baseline the next wave diffs against; the wave-28
+section above recorded its table for comparison.
+
+Against wave-28 (336192 bytes): **delta 0 in total size and in every
+section** — `.text`, all five service/shell text sections, `.rodata`,
+`.data`, `.bss`, `.symtab`, `.shstrtab`, and `.strtab` are byte-size
+identical to the wave-28 table, and the total SHA-256 is identical
+across both wave-29 forced relinks and to the wave-27/wave-28
+artifact. No further attribution is claimed.
+
+## W29-5. Lane6 fixtures (fake-QEMU / synthetic logs, no boot evidence)
+
+- **first-boot harness (`tools/test_first_boot_harness.sh`):** rc 0 —
+  `first-boot harness self-tests: 16 passed, 0 failed` (16 OK lines;
+  unchanged from wave-28).
+- **phase4 ESP migration (`tools/test_run_phase4_esp.sh`):** rc 0 —
+  `RESULT pass=42 fail=0` (42 OK lines, including the bash -n, tar-site,
+  member-set, and tail checks enumerated in §5 above) — 42 this wave
+  and 42 on wave-28.
+- **serial log markers (`python3 tools/test_serial_log_markers.py`):**
+  rc 0 — `Ran 33 tests`, `OK` (33 this wave and 33 on wave-28).
+- **s10 matrix self-tests (`bash tools/test_s10_matrix.sh`):** rc 0 —
+  `s10 matrix self-tests: 5 passed, 0 failed` (5 OK lines; new this
+  wave — the `c45dcbd61..694fe2c95` diff adds `tools/s10_matrix.sh`
+  and `tools/test_s10_matrix.sh`, and the self-test stub matrix reports
+  `GREEN 23/23` internally on the all-good case).
+
+All four use fake binaries or synthetic logs; none invokes real QEMU
+and none is boot evidence for `694fe2c95`.
+
+## W29-6. QEMU-blocked E2E state (precise)
+
+- **No QEMU on this host:** `qemu-system-x86_64`, `qemu-system-i386`,
+  and `qemu-system-aarch64` are all absent (`not found`, rc 127 each;
+  freshly checked this run, at start (via the fixture block) and again
+  after cleanup). No boot, TCG, or KVM campaign was run by this lane;
+  no serial evidence exists for this base from this lane. **BOOTED:
+  not validated anywhere in this addendum.**
+- Consequence: every E2E/boot-dependent item stays exactly as open as
+  it was at `694fe2c95`'s parent line — including AGENTS.md RUN-01 items
+  (`F-E2E-SOAK-2`, `F-E2E-SVC-4`, `F-E2E-VFS-5`), the D1 boot gate
+  described in `docs/validation/reproducible-image-lane9w9.md` §5
+  (command line verified by reading `tools/run-phase4-virtio.sh`,
+  UNVALIDATED BY BOOT), and the init guest step (§W29-4,
+  compile/link evidence only).
+- Evidence ceiling of this lane: **TESTED only** — host unit/invariant
+  suites + shell gates + lane6 fake fixtures (§W29-5) + host-side pin
+  re-verification (§W29-3; D1 fresh double-build match, ESP
+  `--check-pin` match from staged payloads against the pin with no
+  payload rebuild) + the kernel build (§W29-1) + the forced init
+  release links (§W29-4). Anything requiring a booted guest remains
+  environment-conditioned until a host with QEMU runs it. BOOTED and
+  INTERACTIVELY-VALIDATED are not claimed.
+
+## W29-7. Status
+
+- IMPLEMENTED: doc-only this wave — this addendum on
+  `orch2/lane9-ci27`. The ESP/D1 builders, pins, and
+  reproducible-image docs stand as merged in earlier waves; no code
+  changed (the init and kernel `touch`es changed mtimes only). No
+  mismatch against the expected wave-29 values was found; nothing was
+  fixed.
+- TESTED: yes — full gate matrix in §W29-1 plus lane6 fixtures in
+  §W29-5, executed on `694fe2c95` this run. r01a (2006), vfs-core
+  (1383), shared `vb_decide` (99), microtensor-core (45), and
+  microtensor-kv-cache (78) each passed on their FIRST attempts; no
+  phantom first attempt occurred and no clean was spent (§W29-1
+  attempt record).
+- vb_decide spot: **99 passed** filtered (§W29-1, §W29-2) — delta +3
+  vs wave-28 baseline of 96, matching source.
+- D1 pin: **match, re-verified fresh this wave** (§W29-3) by fresh
+  double-build (8388608 bytes,
+  `e4af856c7bfdc38f81c8b18be8187db9888c33d1199a84aa0f07fadc668a5f4a`).
+  ESP pin: **MATCH this wave** (§W29-3) — `--check-pin` rc 0 from
+  staged payloads against the pin on this base (15677440 bytes,
+  `fbf0f0486647888943bedf7fe33186fe439382a5885785bb9d6c71a4ece95ff8`,
+  all four payload digests match); no payload was rebuilt.
+- Init link: **two forced relinks** rc 0, ELF 336192 bytes, sha256
+  `edde5e0f01c4883d4dc1de57d5e83211fb76f7518da6a11c6992ff6364f1b16e`
+  identical across both relinks (§W29-4; the pre-link shared-target
+  artifact was absent this wave, so determinism rests on the
+  relink-to-relink identity); delta 0 against the wave-28 baseline in
+  total size and in every section, with the wave-29 section table
+  recorded as the next wave's baseline (§W29-4 section subsection).
+- Kernel build: rc 0 from the worktree root (§W29-1 note); ELF
+  12,487,088 bytes, 556 warnings (warnings delta 0 vs wave-28; size
+  +232 vs wave-28; both match the expected wave-29 values).
+- virtio-blk-driver host tests: BLOCKED-STRUCTURAL (E0152, §W29-2,
+  unchanged; panic site recorded at `main.rs:619`).
+- BOOTED: **unvalidated** (no QEMU on this machine; no boot attempted).
+  Evidence ceiling is TESTED only.
+
+## W29-8. Disk state and temp cleanup (694fe2c95)
+
+`df -B1 /` before: 80G filesystem, 73,060,769,792 bytes used,
+**8,226,189,312 bytes free (90%)**. No per-package clean was spent
+this wave (§W29-1 attempt record); gate rebuilds consumed shared-target
+space. `df -B1 /` after temp cleanup: 73,212,022,784 bytes used,
+**8,074,936,320 bytes free (91%)**.
+
+This lane's own temp artifacts, all deleted after capture:
+`/tmp/lane9ci27-d1.img` (8,388,608 bytes),
+`/tmp/lane9ci27-espstage/` and `/tmp/lane9ci27-initramfs.tar`
+(15,677,440 bytes), and the gate logs `/tmp/lane9ci27-*.log` (absence of
+`/tmp/lane9ci27-*` verified after deletion, `ls` rc 2). No image over
+20MB was built, no new target directory was created, and nothing under
+`/home/leonardo/wt` was deleted by this lane (the init and kernel
+`touch`es in §W29-1/§W29-4 changed source mtimes only).
