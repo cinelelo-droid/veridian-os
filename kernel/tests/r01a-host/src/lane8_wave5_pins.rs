@@ -249,8 +249,10 @@ fn wave5_managed_creation_first_commit_is_slot_claim_pin() {
 // (3) copy_to_user_in_vspace two-pass copy
 // ---------------------------------------------------------------------
 
-/// Production order: full-window validation (pass 1) precedes the first
-/// byte write (pass 2) in `copy_to_user_in_vspace`.
+/// Production order (wave-6 stored-plan shape, integrator-updated):
+/// pass 1 builds the bounded plan and pass 2a re-validates it, both
+/// before the first byte write; execution consumes the stored plan
+/// verbatim and never re-walks/re-translates.
 #[test]
 fn wave5_usercopy_validate_pass_precedes_any_write_pin() {
     let src = source_pins::read_anchor("kernel/src/mm/usercopy.rs");
@@ -259,19 +261,23 @@ fn wave5_usercopy_validate_pass_precedes_any_write_pin() {
         "pub fn copy_to_user_in_vspace(",
         "pub fn validate_user_window",
     );
-    let validate_at = body
-        .find("validate_vspace_copy(")
-        .expect("pass-1 validation must exist");
+    let build_at = body
+        .find("build_vspace_plan(")
+        .expect("pass-1 stored-plan build must exist");
     let write_at = body
         .find("copy_nonoverlapping")
         .expect("pass-2 write must exist");
     assert!(
-        validate_at < write_at,
-        "the whole window must validate before any byte is written"
+        build_at < write_at,
+        "the stored plan must be built before any byte is written"
     );
     assert!(
-        body.contains("next_vspace_chunk("),
-        "pass 2 must re-walk with the same pure chunk helper"
+        body.contains("validate_vspace_plan(&plan"),
+        "pass 2a must re-validate the stored plan before execution"
+    );
+    assert!(
+        !body.contains("next_vspace_chunk("),
+        "execution must consume the stored plan verbatim, not re-walk"
     );
 }
 

@@ -518,8 +518,22 @@ fn wave4_no_vfs_error_match_arms_outside_error_rs_pin() {
         }
         let text = std::fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("lane8w4 pin: cannot read {}: {e}", path.display()));
+        // Integrator update (wave-6): scan is production-only. A
+        // `#[cfg(test)] mod tests` region is terminal in these files;
+        // test matches (e.g. `Err(VfsError::InvalidInput) => {}` with a
+        // panic arm) do not silently fold new variants. Production code
+        // after a test module would escape this scan — Lane 8 to verify.
+        let mut in_test_mod = false;
+        let mut pending_test_mod = false;
         for (lineno, line) in text.lines().enumerate() {
             let trimmed = line.trim_start();
+            if pending_test_mod && trimmed.starts_with("mod ") {
+                in_test_mod = true;
+            }
+            pending_test_mod = trimmed.starts_with("#[cfg(test)]");
+            if in_test_mod {
+                break;
+            }
             if trimmed.starts_with("//") {
                 continue;
             }
