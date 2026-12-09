@@ -2094,3 +2094,308 @@ fn arg_block_start_delivery_pin() {
         "admission must balance exactly once on every delivery path"
     );
 }
+
+// ---------------------------------------------------------------------
+// Lane 3 proc13: delivery lifecycle edges, pinned at source level.
+// (1) A zero-pair reconfigure clears any previously stored block:
+//     the CONFIGURE locals are zero-initialized, filled only on
+//     the carried path, and stored unconditionally on the commit
+//     Ok branch. (2) Delivery clears the stored block/length only
+//     after the stored-plan copy succeeds; every failure return
+//     precedes any clear. (3) Delivery pends only on Inactive
+//     threads (probe and recheck), so a Suspended thread never
+//     re-delivers. (4) Delivery runs first in the start funnel
+//     with `?` propagation, so a delivery failure refuses START
+//     before the legacy enqueue loop can run.
+// ---------------------------------------------------------------------
+
+/// The `deliver_arg_block_at_start` body window (signature to the
+/// next rustdoc block), so pins cannot drift onto doc text above
+/// the function.
+fn deliver_fn_window(src: &str) -> &str {
+    let start = src
+        .find("fn deliver_arg_block_at_start(")
+        .expect("delivery funnel must exist");
+    let rest = &src[start..];
+    let end = rest
+        .find("/// Resume thread from faulted state.")
+        .expect("delivery funnel must precede fault-reply docs");
+    &rest[..end]
+}
+
+/// The `start_thread_identity` body window (signature to the
+/// delivery funnel's rustdoc block).
+fn start_fn_window(src: &str) -> &str {
+    let start = src
+        .find("pub fn start_thread_identity(")
+        .expect("start funnel must exist");
+    let rest = &src[start..];
+    let end = rest
+        .find("/// Lane 1 wave-13: START delivery")
+        .expect("start funnel must precede delivery docs");
+    &rest[..end]
+}
+
+/// Pin (1): zero-pair reconfigure clears the stored block. The
+/// CONFIGURE arm zero-initializes its locals, assigns them only
+/// inside the single carried block (behind the pre-copy length
+/// gate), and on the commit Ok branch stores both locals into
+/// the target TCB unconditionally — so a zero-pair reconfigure
+/// stores `[0; MAX_ARG_BLOCK]` / `0`, clearing any prior block.
+#[test]
+fn arg_block_zero_pair_reconfigure_clears_stored_block_pin() {
+    let arm_src = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let arm_at = arm_src
+        .find("SYS_TCB_CONFIGURE =>")
+        .expect("SYS_TCB_CONFIGURE arm must exist");
+    let rest = &arm_src[arm_at..];
+    let arm_end = rest
+        .find("SYS_TCB_START =>")
+        .expect("next arm after SYS_TCB_CONFIGURE must remain SYS_TCB_START");
+    let arm = &rest[..arm_end];
+
+    let zero_block_at = arm
+        .find("let mut arg_block = [0u8; crate::sched::spawn::MAX_ARG_BLOCK];")
+        .expect("carriage locals must start zero-initialized (block)");
+    let zero_len_at = arm
+        .find("let mut arg_block_len = 0usize;")
+        .expect("carriage locals must start zero-initialized (len)");
+    let carried_at = arm
+        .find("if arg_block_carried {")
+        .expect("carried path must be the only fill path");
+    let gate_at = arm[carried_at..]
+        .find("spawn::validate_arg_block_len(frame.r12 as usize)")
+        .expect("length gate must run inside the carried block")
+        + carried_at;
+    let fill_at = arm
+        .find("arg_block_len = frame.r12 as usize;")
+        .expect("carried path must fill the local length");
+    assert!(
+        zero_block_at < zero_len_at
+            && zero_len_at < carried_at
+            && carried_at < gate_at
+            && gate_at < fill_at,
+        "order must be zero-init locals, carried guard, pre-copy length gate, fill"
+    );
+    assert_eq!(
+        arm.matches("if arg_block_carried").count(),
+        1,
+        "the carried guard must be the single place locals are filled"
+    );
+
+    // Commit Ok branch: identity commit first, then the guarded
+    // TCB store of both locals with no carried re-check — the
+    // store runs for zero-pair reconfigures too, clearing the
+    // previously stored block.
+    let commit_at = arm
+        .find("configure_user_thread_identity_checked(")
+        .expect("CONFIGURE identity commit must exist");
+    let ok_at = arm[commit_at..]
+        .find("Ok(()) => {")
+        .expect("commit Ok branch must exist")
+        + commit_at;
+    let store_at = arm
+        .find("tcb.arg_block = arg_block;")
+        .expect("Ok branch must store the block local in the TCB");
+    let len_store_at = arm
+        .find("tcb.arg_block_len = arg_block_len;")
+        .expect("Ok branch must store the length local in the TCB");
+    assert!(
+        commit_at < ok_at && ok_at < store_at && store_at < len_store_at,
+        "the TCB store must land on the commit Ok branch, block then length"
+    );
+    assert!(
+        !arm[ok_at..store_at].contains("arg_block_carried"),
+        "the Ok-branch store must be unconditional (no carried re-check), \
+         so a zero-pair reconfigure stores the zeroed locals and clears"
+    );
+    assert!(
+        len_store_at - store_at < 80,
+        "block and length stores must be adjacent on the Ok branch"
+    );
+
+    // Field shapes the store targets (`tcb.rs`): a bounded block
+    // plus a valid-byte count where 0 means no carriage.
+    let tcb = crate::source_pins::read_anchor("kernel/src/sched/tcb.rs");
+    assert!(
+        tcb.contains("pub arg_block: [u8; super::spawn::MAX_ARG_BLOCK],")
+            && tcb.contains("pub arg_block_len: usize,"),
+        "TCB must carry the bounded arg_block / arg_block_len pair"
+    );
+}
+
+/// Pin (2): delivery clears the stored len ONLY after a
+/// successful copy. In the delivery body the stored-plan copy
+/// propagates failure with `?`, the block zeroing and the length
+/// clear are its strict successors (exactly one each, never
+/// before the copy), and every `return Err(` in the body —
+/// admission refusal, changed-target recheck, layout refusal —
+/// precedes any clear, so a failed delivery leaves the stored
+/// block untouched for a later retry.
+#[test]
+fn arg_block_delivery_clears_len_only_after_copy_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let window = deliver_fn_window(&src);
+
+    let copy_at = window
+        .find("copy_to_user_in_vspace(vspace, layout.block_ptr, &block[..len])")
+        .expect("delivery must copy via the stored-plan in-VSpace helper");
+    let copy_q_at = window
+        .find(".map_err(|_| \"arg block delivery copy failed\")?;")
+        .expect("copy failure must propagate with ? before any clear");
+    let zero_block_at = window
+        .find("entry_slot.tcb.arg_block = [0; crate::sched::spawn::MAX_ARG_BLOCK];")
+        .expect("delivery must zero the stored block after the copy");
+    let clear_at = window
+        .find("entry_slot.tcb.arg_block_len = 0;")
+        .expect("delivery must clear the stored length after the copy");
+    assert!(
+        copy_at < copy_q_at && copy_q_at < zero_block_at && zero_block_at < clear_at,
+        "order must be copy-with-?, then block zero, then length clear"
+    );
+    assert_eq!(
+        window.matches("entry_slot.tcb.arg_block_len = 0;").count(),
+        1,
+        "the stored length must be cleared at exactly one site"
+    );
+    assert_eq!(
+        window
+            .matches("entry_slot.tcb.arg_block = [0; crate::sched::spawn::MAX_ARG_BLOCK];")
+            .count(),
+        1,
+        "the stored block must be zeroed at exactly one site"
+    );
+    let pre_copy = &window[..copy_at];
+    assert!(
+        !pre_copy.contains("arg_block_len = 0;")
+            && !pre_copy.contains("arg_block = [0;"),
+        "no clear may precede the copy in the delivery body"
+    );
+    // Every failure return in the body precedes the clear: the
+    // copy-not-fit, admission, and changed-target refusals all
+    // bail before the stored state is touched.
+    let failure_returns: Vec<usize> = window
+        .match_indices("return Err(")
+        .map(|(at, _)| at)
+        .collect();
+    assert!(
+        !failure_returns.is_empty(),
+        "delivery body must carry explicit failure returns"
+    );
+    assert!(
+        failure_returns.iter().all(|&at| at < clear_at),
+        "every delivery failure return must precede the length clear"
+    );
+    for needle in [
+        "return Err(\"VSpace is being destroyed\");",
+        "return Err(\"thread changed while starting\");",
+        "return Err(\"arg block does not fit user stack\")",
+    ] {
+        assert!(
+            window.contains(needle),
+            "delivery failure path must exist: {needle}"
+        );
+    }
+
+    // The spawn residual doc states the same edge (proc13
+    // tightening): clearing is sequenced only after the copy.
+    let spawn = crate::source_pins::read_anchor("kernel/src/sched/spawn.rs");
+    let spawn_norm: String = spawn
+        .replace("//!", " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        spawn_norm.contains("only after that copy succeeds"),
+        "spawn doc must state the clear happens only after the copy succeeds"
+    );
+}
+
+/// Pin (3): a Suspended thread never re-delivers. The delivery
+/// probe pends only on `Inactive` with a pending block, and the
+/// under-EDIT recheck demands `Inactive` again — so a thread
+/// that has started (and since suspended) falls through the
+/// probe as the legacy no-op even though the legacy start path
+/// itself accepts Suspended.
+#[test]
+fn arg_block_suspended_never_redelivers_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let window = deliver_fn_window(&src);
+
+    let probe_state_at = window
+        .find("entry.tcb.state == ThreadState::Inactive")
+        .expect("delivery probe must pend only on Inactive");
+    let probe_len_at = window
+        .find("entry.tcb.arg_block_len > 0")
+        .expect("delivery probe must pend only on a stored block");
+    assert!(
+        probe_state_at < probe_len_at,
+        "probe must gate on Inactive and a pending block together"
+    );
+    let begin_at = window
+        .find("vspace_thread_admission_begin(vspace)")
+        .expect("delivery must take the admission guard after the probe");
+    let recheck_at = window
+        .find("entry_slot.tcb.state != ThreadState::Inactive")
+        .expect("delivery recheck must demand Inactive again under EDIT");
+    let recheck_len_at = window
+        .find("entry_slot.tcb.arg_block_len == 0")
+        .expect("delivery recheck must demand a still-pending block");
+    assert!(
+        probe_state_at < begin_at && begin_at < recheck_at && recheck_at < recheck_len_at,
+        "Inactive gating must appear in both probe and recheck, probe first"
+    );
+    assert!(
+        !window.contains("Suspended"),
+        "delivery body must never pend on Suspended (no re-delivery)"
+    );
+
+    // Contrast: the legacy enqueue path DOES accept Suspended,
+    // which is exactly why the Inactive-only probe above is the
+    // no-re-delivery edge.
+    let start = start_fn_window(&src);
+    assert!(
+        start.contains("entry.tcb.state != ThreadState::Suspended"),
+        "legacy start must accept Suspended (delivery must not)"
+    );
+}
+
+/// Pin (4): a delivery failure refuses START. The start funnel
+/// calls delivery as its very first statement with `?`
+/// propagation, before the legacy enqueue loop, the Ready flip,
+/// and the ready-queue push — so any `Err` from delivery
+/// returns from START having enqueued nothing.
+#[test]
+fn arg_block_delivery_failure_refuses_start_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let start = start_fn_window(&src);
+
+    let call_at = start
+        .find("deliver_arg_block_at_start(thread_idx, generation)?;")
+        .expect("start funnel must deliver first with ? propagation");
+    assert_eq!(
+        start
+            .matches("deliver_arg_block_at_start(thread_idx, generation)?;")
+            .count(),
+        1,
+        "start funnel must call delivery exactly once, with ?"
+    );
+    // First statement: nothing but whitespace between the
+    // funnel's opening brace and the delivery call.
+    let brace_at = start.find('{').expect("start funnel body must exist");
+    assert!(
+        start[brace_at + 1..call_at].trim().is_empty(),
+        "delivery must be the first statement of start_thread_identity"
+    );
+    let loop_at = start.find("    loop {").expect("legacy enqueue loop must exist");
+    let ready_at = start
+        .find("entry.tcb.state = ThreadState::Ready;")
+        .expect("legacy Ready flip must exist");
+    let push_at = start
+        .find("push_ready_checked_inner")
+        .expect("legacy ready-queue push must exist");
+    assert!(
+        call_at < loop_at && loop_at < ready_at && ready_at < push_at,
+        "delivery with ? must precede the enqueue loop, Ready flip, and push"
+    );
+}

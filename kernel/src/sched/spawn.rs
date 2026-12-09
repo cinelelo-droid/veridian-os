@@ -85,8 +85,9 @@
 //!   with RDI/RSI = 0/0) — placing the block immediately below
 //!   the configured user stack top ([`arg_delivery_layout`]:
 //!   new stack top 16-byte aligned at the block base, RDI =
-//!   block pointer, RSI = block length), then clearing the
-//!   stored length. The user-memory write is the stored-plan
+//!   block pointer, RSI = block length), then — only after
+//!   that copy succeeds — clearing the stored length. The
+//!   user-memory write is the stored-plan
 //!   copy (`mm::usercopy::copy_to_user_in_vspace`) held under
 //!   the page-table edit lock across validate+execute (wave-11
 //!   sec9 discipline: edit before the target THREAD lock,
