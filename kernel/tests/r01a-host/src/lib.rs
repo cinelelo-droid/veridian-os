@@ -6015,3 +6015,10 @@ mod lane8_wave30_pins;
 // erasure spot recount (see header).
 #[cfg(test)]
 mod lane8_wave31_pins;
+
+// Lane 8 Wave-32 (fresh verification of 90f415121): retained-task
+// shape census, wire ceiling recount, overflow order recount,
+// attach counter spot recount, harness derivation recount
+// (see header).
+#[cfg(test)]
+mod lane8_wave32_pins;
