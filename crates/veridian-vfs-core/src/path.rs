@@ -335,7 +335,7 @@ impl PathFault {
             PathFault::Empty => VfsError::EmptyPath,
             PathFault::TooLong => VfsError::PathTooLong,
             PathFault::Nul => VfsError::NulInPath,
-            PathFault::Control => VfsError::InvalidPath,
+            PathFault::Control => VfsError::ControlInPath,
             PathFault::EscapesRoot => VfsError::PathEscapesRoot,
         }
     }
