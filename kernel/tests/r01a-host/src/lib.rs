@@ -5959,3 +5959,11 @@ mod lane8_wave22_pins;
 // detach-forgets wedge-vs-fresh stress (see module header).
 #[cfg(test)]
 mod lane8_wave23_pins;
+
+// Lane 8 Wave-24 (fresh verification of e64619a43): repaint sanitize
+// column math + write-path equivalence + branch-structure binding
+// attack on the Lane 1 mirror pin, FACS print source shape + markers
+// census 22, Frame-mint census recount 1/0/2 (+ self-test dummy),
+// push_recv census recount 3 + site B guard spot-check (see header).
+#[cfg(test)]
+mod lane8_wave24_pins;
