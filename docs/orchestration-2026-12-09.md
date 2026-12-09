@@ -1029,6 +1029,50 @@ fixtures 16 + 42 + 33 PASS; D1 pin fresh `e4af856c...5f4a`
 8388608 B; ESP --check-pin MATCH (15677440 B). TESTED only —
 still nothing BOOTED (QEMU absent). Disk 8.2G free (90%).
 
+## Wave 27 (base 08077b1f6, integrated tip 0b7e58832)
+
+All 9 lanes reviewed APPROVE, merged low-to-high risk. Lane 7
+`orch2/lane7-sec25` set_affinity lost-wakeup race FIXED: the
+setter now rechecks snapshotted state + active_on_cpu under
+the THREADS lock before writing mask/assignment (refusal
+leaves both unchanged); the missing-TCB fallthrough remains
+a documented residual. Lane 3 `orch2/lane3-proc26`
+untyped_has_mapped_frame hardened to overlap-form predicate
+(defense in depth; retype confinement makes straddles
+unreachable today, sibling free-arm covered-check flagged).
+Lane 1 `orch2/lane1-shell25` LINE_MAX boundary exact at
+126/127/128/129 incl. fallback multibyte fill and repaint
+accounting — pins only. Lane 2 `orch2/lane2-vfs25`
+transport/driver divergence pinned end-to-end: every
+mutating client op surfaces the typed error (no silent ack);
+residual is the documented server mutation-stays rule with
+rollback owned by server.rs (future lane flagged). Lane 4
+`orch2/lane4-linuxboot26` SVM parity: SVM has no own guest
+prep (shared VMX builder incl. cmdline interior-NUL refusal,
+boot-params/E820, 7 ACPI loads) — pins only; launcher-gate
+and synthetic-caps divergences documented as-is. Lane 5
+`orch2/lane5-bridge26` Err/HelloAck purity across every
+state (Ready catch-all accepts both snapshot-pure; refusals
+BadState/TerminalClosed zero-mutation). Lane 6
+`orch2/lane6-boot26` follow-up drifts FIXED (r02 svm|vmx
+predicate; phase4 sidecar backend prefix now derived
+LINUX/WSL2 with UNKNOWN fail-closed). Lane 8
+`orch2/lane8-verify26` adversarial verify of wave 26: all
+PASS with LOW residuals (duplicate-candidate report
+overcount, distinct Phase-3 overflow cap). Lane 9
+`orch2/lane9-ci25` clean first-attempt matrix. Integrator
+pin flip: wave25 partial-overlap pin to overlap form.
+
+Architect gates on integrated tip (independent): r01a-host
+1987 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1382 passed; shared vb_decide 96 passed;
+abi-freeze/slots/inv-sym PASS; kernel build exit 0 (ELF
+12486856 B); init LINK exit 0 (ELF 336192 B, sha256
+edde5e0f... unchanged); lane6 fixtures 16 + 42 + 33 PASS;
+D1 pin fresh `e4af856c...5f4a` 8388608 B; ESP --check-pin
+MATCH (15677440 B). TESTED only — still nothing BOOTED (QEMU
+absent). Disk 7.9G free (90%).
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
