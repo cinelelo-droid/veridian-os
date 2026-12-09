@@ -1764,6 +1764,37 @@ Gates: `e820` 5 passed, `linux` 119 passed, `cmdline` 14 passed,
 `hypervisor-linux-smoke` feature combinations. TESTED only; no
 boot is claimed (B10 unchanged).
 
+**Wave-30 field-map consistency audit (`orch2/lane4-linuxboot29`):
+pins only, no production change.** The written map derived from
+`write_linux_boot_params` plus `populate_linux_boot_params_fields`
+was checked field by field against the rules of its in-tree
+validator readers (`BzImageHeader::parse` over the setup-header
+fields, the population gates, and `validate_linux_cmdline` over
+the loaded line): the boot_flag/magic stamps (`0xaa55`, `HdrS`)
+satisfy parse; the copied version/`kernel_alignment`/`payload`
+range/`pref_address` satisfy the parse rules at every protocol the
+population helper accepts; the stamped `init_size` preserves the
+parsed pair under the parse overflow rule; the ramdisk pair is
+nonzero together or both zero; `cmdline_size` carries the exact
+validated loaded length including the NUL (never the refused zero
+shape, and overwriting the file capacity placeholder). The e820
+map ends exactly at the `GuestMemory` RAM end (128 MiB mirror in
+both owners). No handover or e820-table pointer field is named in
+`linux_boot.rs` or `vmx.rs`. Two divergences are documented in the
+body words and pinned as intentional, not fixed: the written
+`code32_start` is the relocated kernel GPA (parse range-checks the
+file value and the entry is the kernel GPA regardless), and
+protocols below `0x020a` pass parse/`validate_linux_payload` but
+the population helper refuses typed before any byte is written, so
+no half-populated page reaches guest memory. No demonstrated
+contradiction (a written value its validator refuses, or a
+validator-read field left zero) was found, so `linux_boot.rs` and
+`vmx.rs` are unchanged; 5 new tests pin the audit. Gates:
+`linux` 132 passed, `cmdline` 16 passed, `boot_params` 17 passed,
+`e820` 8 passed, `wave29` 5 passed; `cargo check` finished for
+both `hypervisor-linux-smoke` feature combinations. TESTED only;
+no boot is claimed (B10 unchanged).
+
 ## Host verification added this lane (Wave-6)
 
 Production code unchanged. Tests only:

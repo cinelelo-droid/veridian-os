@@ -6405,3 +6405,467 @@ fn launcher_capability_gate_grid_wave29() {
     );
 }
 
+// Lane 4 (Wave-30, branch orch2/lane4-linuxboot30): boot-params
+// field-map consistency audit. Each field the in-tree validators
+// read or refuse is decoded back out of a simulated writer page
+// (wave25 simulation, source-pinned there and below) and checked
+// against the rule its validator applies: BzImageHeader::parse
+// rules for the setup-header fields, populate_linux_boot_params_fields
+// gates for the five published fields, and the vmx
+// validate_linux_cmdline rules for the loaded command line. The
+// mirror values are computed from the writer rules (parsed header,
+// builder load GPAs, fixed cmdline), never copied from the page.
+// Result: no written value was demonstrated that its validator
+// refuses, and no validator-read field is left zero where the body
+// semantics require nonzero, so production code is unchanged.
+// Two documented divergences are pinned as intentional, not fixed:
+// the written code32_start is the kernel load GPA (physical entry
+// address in the zero page), not the file-relative value parse
+// range-checks against the input image; and protocols below 0x020a
+// pass parse/validate but are refused typed by the population
+// helper before any byte is written. No handover or e820-table
+// pointer field exists in linux_boot.rs or vmx.rs (source-pinned
+// absence below); the e820 map itself is wave26 territory, rechecked
+// here only against the GuestMemory RAM end. Guest consumption
+// stays unobserved (B10).
+
+fn wave30_check_written_page(
+    page: &[u8; 4096],
+    image: &[u8],
+    header: &BzImageHeader,
+    kernel_gpa: u64,
+    initramfs_gpa: u64,
+    initramfs_len: u64,
+) {
+    // Parse rules over the written setup-header fields.
+    assert_eq!(wave25_read_u16_le(page, BZ_BOOT_FLAG_OFF), 0xaa55);
+    assert_eq!(&page[BZ_HEADER_MAGIC_OFF..BZ_HEADER_MAGIC_OFF + 4], b"HdrS");
+    let protocol = wave25_read_u16_le(page, BZ_VERSION_OFF);
+    assert_eq!(protocol, header.protocol_version);
+    assert!(protocol >= 0x0200, "parse floor");
+    assert_eq!(super::linux_boot::BZ_MIN_PROTOCOL_WITH_CMDLINE_SIZE, 0x0206);
+    assert_eq!(super::linux_boot::BZ_MIN_PROTOCOL_WITH_PREF_INIT, 0x020a);
+    assert!(
+        protocol >= super::linux_boot::BZ_MIN_PROTOCOL_WITH_PREF_INIT,
+        "written page exists only at a protocol carrying cmdline_size and init_size"
+    );
+    // setup_sects byte copied verbatim; the parse mapping (zero
+    // falls back to the default) reproduces the parsed value.
+    assert_eq!(page[BZ_SETUP_SECTS_OFF], image[BZ_SETUP_SECTS_OFF]);
+    let sects = match page[BZ_SETUP_SECTS_OFF] as usize {
+        0 => super::linux_boot::BZ_DEFAULT_SETUP_SECTS,
+        value => value,
+    };
+    assert_eq!(sects, header.setup_sects);
+    assert_eq!(
+        (sects + 1) * 512,
+        header.protected_mode_offset,
+        "written setup_sects names the parsed protected-mode offset"
+    );
+    // kernel_alignment: present at this protocol, nonzero power of two.
+    assert_eq!(
+        read_u32_le(page, BZ_KERNEL_ALIGNMENT_OFF),
+        header.kernel_alignment
+    );
+    assert!(header.kernel_alignment.is_power_of_two());
+    // Payload range: nonzero and wholly inside the protected payload.
+    let payload_offset = read_u32_le(page, BZ_PAYLOAD_OFFSET_OFF);
+    let payload_length = read_u32_le(page, BZ_PAYLOAD_LENGTH_OFF);
+    assert_eq!(payload_offset, header.payload_offset);
+    assert_eq!(payload_length, header.payload_length);
+    assert!(payload_offset != 0 && payload_length != 0);
+    assert!(
+        u64::from(payload_offset) + u64::from(payload_length)
+            <= header.protected_mode_size as u64
+    );
+    // pref_address copied verbatim; init_size stamped from the parsed
+    // header. The parse overflow rule (zero means unspecified) holds
+    // for the written pair exactly as for the file pair.
+    let pref_address = wave25_read_u64_le(page, BZ_PREF_ADDRESS_OFF);
+    assert_eq!(pref_address, header.pref_address);
+    let init_size = read_u32_le(page, BZ_INIT_SIZE_OFF);
+    assert_eq!(init_size, header.init_size);
+    if init_size != 0 {
+        assert!(pref_address.checked_add(u64::from(init_size)).is_some());
+    }
+    // code32_start stamps the relocated kernel GPA: nonzero, equal
+    // to the builder GPA, and inside guest RAM (the GuestMemory
+    // bound). It is not the file-relative parse value; see the
+    // source pins in wave30 test below.
+    let code32 = read_u32_le(page, BZ_CODE32_START_OFF);
+    assert_eq!(u64::from(code32), kernel_gpa);
+    assert!(code32 != 0 && kernel_gpa <= LINUX_GUEST_RAM_END);
+    // loadflags bit from the stamp, type_of_loader and heap stamps:
+    // no parse value rule exists for these bytes.
+    assert_eq!(page[BZ_LOADFLAGS_OFF], header.loadflags | 0x80);
+    assert_eq!(page[0x0210], 0xff);
+    assert_eq!(wave25_read_u16_le(page, 0x0224), 0xe000);
+    // Published fields (populate helper): both ramdisk words nonzero
+    // together, cmdline pointer/size naming the loaded bytes.
+    assert_eq!(read_u32_le(page, BZ_RAMDISK_IMAGE_OFF), initramfs_gpa as u32);
+    assert_eq!(read_u32_le(page, BZ_RAMDISK_SIZE_OFF), initramfs_len as u32);
+    assert!(initramfs_len != 0);
+    assert_eq!(
+        read_u32_le(page, BZ_CMD_LINE_PTR_OFF),
+        BOOT_PARAMS_CMDLINE_GPA as u32
+    );
+    let cmdline_size = read_u32_le(page, BZ_CMDLINE_SIZE_OFF);
+    assert_eq!(cmdline_size as usize, BOOT_PARAMS_CMDLINE.len());
+    assert!(cmdline_size != 0);
+    assert!(cmdline_size as usize <= LINUX_GUEST_CMDLINE_WINDOW_LEN);
+    assert!(
+        BOOT_PARAMS_CMDLINE_GPA + u64::from(cmdline_size) <= LINUX_GUEST_RAM_END
+    );
+}
+
+#[test]
+fn boot_params_written_fields_satisfy_validator_rules_wave30() {
+    // Mock payload through the full writer simulation.
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse");
+    let (page, kernel_gpa, initramfs_gpa) =
+        wave25_boot_params_page(&MOCK_BZIMAGE, &header, 817_664);
+    wave30_check_written_page(&page, &MOCK_BZIMAGE, &header, kernel_gpa, initramfs_gpa, 817_664);
+    // Repo payload, same rules, real initramfs length.
+    let bz_path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../payloads/linux/bzImage");
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    let repo_header = BzImageHeader::parse(&bz_image).expect("repo must parse");
+    let initramfs_len = std::fs::metadata(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/initramfs.cpio"
+    ))
+    .expect("repo initramfs must stat")
+    .len();
+    let (page, kernel_gpa, initramfs_gpa) =
+        wave25_boot_params_page(&bz_image, &repo_header, initramfs_len);
+    wave30_check_written_page(
+        &page,
+        &bz_image,
+        &repo_header,
+        kernel_gpa,
+        initramfs_gpa,
+        initramfs_len,
+    );
+    // Synthetic minimum-shape file: protocol exactly 0x020a, zero
+    // setup_sects byte (parse default), zero file cmdline_size and
+    // zero init_size (unspecified). Parse accepts all three; the
+    // written page must still carry the actual cmdline length.
+    let mut img = good_image();
+    img[BZ_VERSION_OFF..BZ_VERSION_OFF + 2].copy_from_slice(&0x020au16.to_le_bytes());
+    img[BZ_SETUP_SECTS_OFF] = 0;
+    set_u32(&mut img, BZ_CMDLINE_SIZE_OFF, 0);
+    set_u32(&mut img, BZ_INIT_SIZE_OFF, 0);
+    let synth = BzImageHeader::parse(&img).expect("synthetic minimum must parse");
+    assert_eq!(synth.setup_sects, super::linux_boot::BZ_DEFAULT_SETUP_SECTS);
+    assert_eq!(synth.cmdline_size, 0, "file declares no cmdline capacity");
+    let (page, kernel_gpa, initramfs_gpa) = wave25_boot_params_page(&img, &synth, 4096);
+    wave30_check_written_page(&page, &img, &synth, kernel_gpa, initramfs_gpa, 4096);
+    assert_eq!(
+        read_u32_le(&page, BZ_CMDLINE_SIZE_OFF) as usize,
+        BOOT_PARAMS_CMDLINE.len(),
+        "writer overwrites the file capacity placeholder with the loaded length"
+    );
+}
+
+#[test]
+fn boot_params_cmdline_size_fields_refuse_zero_and_overflow_wave30() {
+    // The vmx validate_linux_cmdline rules, re-applied as the oracle
+    // to the fixed line the builder loads: nonempty, NUL-terminated,
+    // no interior NUL, one page or less, UTF-8 before the NUL. The
+    // written cmdline_size is exactly this validated length, so it
+    // can never be the refused zero shape.
+    let cmdline = BOOT_PARAMS_CMDLINE;
+    assert!(!cmdline.is_empty());
+    assert_eq!(cmdline[cmdline.len() - 1], 0);
+    assert!(!cmdline[..cmdline.len() - 1].contains(&0));
+    assert!(cmdline.len() <= 4096);
+    assert!(core::str::from_utf8(&cmdline[..cmdline.len() - 1]).is_ok());
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse");
+    // The four size-refusal branches of the population helper that
+    // the guest-layout pipeline makes unreachable (validated
+    // cmdline length, real initramfs slice length) still refuse
+    // typed and leave the page untouched.
+    let cases: &[(LinuxBootParamsFields, &str); 4] = &[
+        (
+            LinuxBootParamsFields {
+                cmdline_len: 0,
+                ..boot_params_fields_with_initramfs()
+            },
+            "cmdline is empty",
+        ),
+        (
+            LinuxBootParamsFields {
+                cmdline_len: u64::from(u32::MAX) + 1,
+                ..boot_params_fields_with_initramfs()
+            },
+            "cmdline size exceeds boot protocol",
+        ),
+        (
+            LinuxBootParamsFields {
+                initramfs_len: 0,
+                ..boot_params_fields_with_initramfs()
+            },
+            "initramfs is empty",
+        ),
+        (
+            LinuxBootParamsFields {
+                initramfs_len: u64::from(u32::MAX) + 1,
+                ..boot_params_fields_with_initramfs()
+            },
+            "initramfs size exceeds boot protocol",
+        ),
+    ];
+    for (fields, message) in cases {
+        let mut page = [0xaau8; 4096];
+        assert_eq!(
+            populate_linux_boot_params_fields(&mut page, &header, fields),
+            Err(LinuxBootError::InvalidLinuxPayload(message)),
+            "{message}"
+        );
+        assert!(
+            page.iter().all(|&byte| byte == 0xaa),
+            "{message} refusal must leave the page untouched"
+        );
+    }
+    // Boundary accepts: a full-window cmdline and a 1-byte initramfs
+    // publish exact sizes.
+    let mut fields = boot_params_fields_with_initramfs();
+    fields.cmdline_len = LINUX_GUEST_CMDLINE_WINDOW_LEN as u64;
+    fields.initramfs_len = 1;
+    let mut page = [0u8; 4096];
+    populate_linux_boot_params_fields(&mut page, &header, &fields)
+        .expect("window-boundary sizes must publish");
+    assert_eq!(
+        read_u32_le(&page, BZ_CMDLINE_SIZE_OFF) as usize,
+        LINUX_GUEST_CMDLINE_WINDOW_LEN
+    );
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_SIZE_OFF), 1);
+    // Ramdisk pairing: the no-initramfs encoding is both words zero;
+    // a present initramfs never publishes a zero size word.
+    let mut fields = boot_params_fields_with_initramfs();
+    fields.initramfs_gpa = None;
+    fields.initramfs_len = 0;
+    let mut page = [0xaa_u8; 4096];
+    populate_linux_boot_params_fields(&mut page, &header, &fields)
+        .expect("no-initramfs population must succeed");
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_IMAGE_OFF), 0);
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_SIZE_OFF), 0);
+}
+
+#[test]
+fn boot_params_old_protocols_validate_but_refuse_at_writer_wave30() {
+    // Gate asymmetry, fail-closed side: parse and
+    // validate_linux_payload accept protocols below 0x020a (the
+    // fields they gate on are simply absent), but the population
+    // helper refuses before writing any byte, so no page carrying
+    // a zero cmdline_size or init_size field for an old protocol
+    // can reach guest memory. The builder propagates the typed
+    // error instead of loading a half-populated page.
+    let cases: &[(u16, &str); 3] = &[
+        (0x0205, "boot protocol too old for cmdline_size"),
+        (0x0206, "boot protocol too old for init_size"),
+        (0x0209, "boot protocol too old for init_size"),
+    ];
+    for &(protocol, message) in cases {
+        let mut img = good_image();
+        img[BZ_VERSION_OFF..BZ_VERSION_OFF + 2].copy_from_slice(&protocol.to_le_bytes());
+        let payload = LinuxPayload {
+            source: super::linux_boot::LinuxPayloadSource::Mock,
+            bz_image: leak_bytes(img.to_vec()),
+            initramfs: None,
+        };
+        super::linux_boot::validate_linux_payload(payload)
+            .unwrap_or_else(|e| panic!("protocol {protocol:#x} must validate: {e:?}"));
+        let header = BzImageHeader::parse(&img)
+            .unwrap_or_else(|e| panic!("protocol {protocol:#x} must parse: {e:?}"));
+        let mut page = [0xaau8; 4096];
+        assert_eq!(
+            populate_linux_boot_params_fields(
+                &mut page,
+                &header,
+                &boot_params_fields_with_initramfs()
+            ),
+            Err(LinuxBootError::InvalidBzImage(message)),
+            "protocol {protocol:#x}"
+        );
+        assert!(
+            page.iter().all(|&byte| byte == 0xaa),
+            "protocol {protocol:#x} refusal must leave the page untouched"
+        );
+    }
+}
+
+#[test]
+fn boot_params_validator_and_writer_source_pins_wave30() {
+    let linux_boot = wave27_source("linux_boot.rs");
+    let vmx = wave27_source("vmx.rs");
+    // Reader side: parse reads each setup-header field at its named
+    // offset, in protocol-field order, with the refusal vocabulary
+    // the written values were checked against above.
+    let parse = wave27_slice(
+        &linux_boot,
+        "pub fn parse(image: &[u8])",
+        "pub fn linux_guest_kernel_load_gpa",
+    );
+    wave27_ordered(
+        parse,
+        &[
+            "read_u16(image, BZ_BOOT_FLAG_OFF)",
+            "BZ_HEADER_MAGIC_OFF",
+            "read_u16(image, BZ_VERSION_OFF)",
+            "read_u32(image, BZ_KERNEL_ALIGNMENT_OFF)",
+            "read_u32(image, BZ_CMDLINE_SIZE_OFF)",
+            "read_u32(image, BZ_CMD_LINE_PTR_OFF)",
+            "read_u32(image, BZ_PAYLOAD_OFFSET_OFF)",
+            "read_u64(image, BZ_PREF_ADDRESS_OFF)",
+            "read_u32(image, BZ_CODE32_START_OFF)",
+        ],
+        "parse reader offsets",
+    );
+    for needle in [
+        "missing boot flag",
+        "missing setup header magic",
+        "unsupported boot protocol",
+        "invalid kernel_alignment",
+        "payload_offset is zero",
+        "init_size overflows pref_address",
+        "code32_start is zero",
+        "code32_start beyond image",
+    ] {
+        assert!(parse.contains(needle), "parse must keep refusal {needle}");
+    }
+    // The two documented code32 divergences, in the body words:
+    // the VMX writer overwrites the field with the kernel GPA, and
+    // parse range-checks the input file without selecting the entry.
+    assert!(
+        linux_boot.contains("overwrites the boot-params field with the kernel GPA"),
+        "mock comment must keep documenting the code32 overwrite"
+    );
+    assert!(
+        parse.contains("does not select the entry point"),
+        "parse must keep documenting that code32 does not select entry"
+    );
+    // Population gates precede the five writes, in write order.
+    let populate = wave27_slice(
+        &linux_boot,
+        "pub fn populate_linux_boot_params_fields(",
+        "pub const LINUX_GUEST_CMDLINE_WINDOW_LEN",
+    );
+    wave27_ordered(
+        populate,
+        &[
+            "boot protocol too old for cmdline_size",
+            "boot protocol too old for init_size",
+            "cmdline is empty",
+            "cmdline GPA exceeds boot protocol",
+            "cmdline size exceeds boot protocol",
+            "initramfs GPA exceeds boot protocol",
+            "initramfs is empty",
+            "initramfs size exceeds boot protocol",
+            "fields.initramfs_gpa.unwrap_or(0) as u32",
+            "fields.cmdline_gpa as u32",
+            "fields.cmdline_len as u32",
+            "header.init_size",
+        ],
+        "populate gate and write order",
+    );
+    // No handover or e820-table pointer field is named by either
+    // owner of the page; the e820 table is inline at its count byte.
+    assert!(!linux_boot.contains("handover"), "linux_boot names no handover field");
+    assert!(!vmx.contains("handover"), "vmx names no handover field");
+    // Writer side: stamps in order, then the shared population,
+    // then the e820 count; builder threads validated lengths in.
+    let writer = wave27_slice(&vmx, "fn write_linux_boot_params(", "struct LinuxPayloadRange {");
+    wave27_ordered(
+        writer,
+        &[
+            "page[BZ_BOOT_FLAG_OFF] = 0x55;",
+            "copy_from_slice(b\"HdrS\")",
+            "page[BZ_TYPE_OF_LOADER_OFF] = 0xff;",
+            "page[BZ_LOADFLAGS_OFF] |= 0x80;",
+            "write_u32(&mut page, BZ_CODE32_START_OFF, layout.code32_entry as u32);",
+            "write_u16(&mut page, BZ_HEAP_END_PTR_OFF, 0xe000);",
+            "populate_linux_boot_params_fields(",
+            "cmdline_gpa: layout.cmdline_gpa,",
+            "cmdline_len: layout.cmdline_len,",
+            "initramfs_gpa: layout.initramfs_gpa,",
+            "initramfs_len: layout.initramfs_size,",
+            "page[BOOT_PARAMS_E820_ENTRIES_OFF] = e820.len() as u8;",
+            "memory.load_at_gpa(LINUX_BOOT_PARAMS_GPA, &page)?;",
+        ],
+        "vmx writer stamp order",
+    );
+    let builder = wave27_slice(
+        &vmx,
+        "fn build_prepared_linux_guest(",
+        "fn reset_linux_progress()",
+    );
+    for needle in [
+        "cmdline_len: cmdline.len() as u64,",
+        "(Some(gpa), initramfs.len() as u64)",
+        "write_linux_boot_params(&memory, payload.bz_image, &header, &layout)?;",
+    ] {
+        assert!(builder.contains(needle), "builder must keep {needle}");
+    }
+    // Cmdline validator vocabulary the size mirror was checked
+    // against, in check order.
+    let validator = wave27_slice(&vmx, "fn validate_linux_cmdline(", "fn validate_guest_range(");
+    wave27_ordered(
+        validator,
+        &[
+            "cmdline is empty",
+            "cmdline is not NUL terminated",
+            "cmdline has interior NUL",
+            "cmdline exceeds one page",
+            "cmdline is not UTF-8",
+        ],
+        "validate_linux_cmdline rule order",
+    );
+    // GuestMemory RAM end and the linux_boot mirror are one size:
+    // the e820 end and every GPA gate above bound against it.
+    assert_eq!(LINUX_GUEST_RAM_SIZE, 128 * 1024 * 1024);
+    for needle in [
+        "const LINUX_GUEST_RAM_MIB: usize = 128;",
+        "total_size: LINUX_GUEST_RAM_SIZE,",
+        "end <= self.total_size",
+    ] {
+        assert!(vmx.contains(needle), "vmx GuestMemory must keep {needle}");
+    }
+    assert!(
+        linux_boot.contains("pub const LINUX_GUEST_RAM_SIZE: u64 = 128 * 1024 * 1024;"),
+        "linux_boot RAM mirror must stay 128 MiB"
+    );
+}
+
+#[test]
+fn e820_map_ends_at_guestmemory_ram_end_wave30() {
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse");
+    let (page, _, _) = wave25_boot_params_page(&MOCK_BZIMAGE, &header, 817_664);
+    assert_eq!(page[0x01e8], 3, "e820 entry count byte");
+    let entries = wave26_e820_entries(&page);
+    let expected: [(u64, u64, u32); 3] = [
+        (0x0000_0000, 0x0009_0000, 1),
+        (0x0009_0000, 0x0010_0000 - 0x0009_0000, 2),
+        (0x0010_0000, LINUX_GUEST_RAM_SIZE - 0x0010_0000, 1),
+    ];
+    assert_eq!(entries, expected);
+    // Contiguous cover of exactly guest RAM: first entry at zero,
+    // each entry hands off where the next begins, last end at the
+    // GuestMemory total the loader bounds by.
+    assert_eq!(entries[0].0, 0);
+    for pair in entries.windows(2) {
+        assert_eq!(pair[0].0 + pair[0].1, pair[1].0, "entries must be contiguous");
+        assert!(pair[0].1 != 0 && pair[1].1 != 0);
+    }
+    assert_eq!(entries[2].0 + entries[2].1, LINUX_GUEST_RAM_SIZE);
+    // The page holding the writer output and the loaded cmdline sit
+    // inside the single RESERVED entry, never in usable RAM.
+    assert!(wave26_range_inside(&entries, 0x0009_0000, 4096, 2));
+    assert!(wave26_range_inside(
+        &entries,
+        BOOT_PARAMS_CMDLINE_GPA,
+        BOOT_PARAMS_CMDLINE.len() as u64,
+        2
+    ));
+}
+
