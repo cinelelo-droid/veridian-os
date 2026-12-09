@@ -487,6 +487,41 @@ init LINK exit 0 (ELF 336112 B); lane6 fixtures 16 + 42 + 24
 PASS; D1 pin fresh `e4af856c...5f4a` 8388608 B. TESTED only —
 still nothing BOOTED (QEMU absent). Disk 12G free (86%).
 
+## Wave 15 (base 2b097304f) — integrated, tip 715954d4c
+
+Lane 1 `orch2/lane1-shell13` second argv producer: `spawn_agent`
+carries static `agent\0` via `tcb_configure_with_args` (both
+loader sites now arg-carrying); lane 2 `orch2/lane2-vfs13` 4097
+layering coherence: cfg(test) mock storage 8192 (production
+4096 unchanged) + wire staging oversize refusal corrected
+`InvalidMessageSize`->`FileTooLarge`; lane 3
+`orch2/lane3-proc14` delivery race-contract per-leg recheck pins
+(8, source-level; scheduler not host-mountable, named);
+lane 4 `orch2/lane4-linuxboot14` empty RSDT at 0xE0030 behind
+RSDP (header-only, checksums valid; justified by the in-tree
+parser; FADT/MADT/XSDT later slices); lane 5
+`orch2/lane5-bridge14` substate-clearing completeness audit: no
+stale-flag leak on any Ready exit/entry (pins+docs, +3 tests);
+lane 6 `orch2/lane6-boot14` advisory vmx `acpi_rsdp` layout
+marker (vocabulary 14) + deliberately-excluded non-serial
+literals pinned; lane 7 `orch2/lane7-sec13` fastpath unblock
+step: 7 serial prints quieted (`lookup_slot_cap` x6 + fastpath
+:780) with no EDIT taken and no restructure — sec12 condition 2
+closed, blockers 1/3 remain; lane 8 `orch2/lane8-verify14`
+wave-14 verification 7 items APPROVE (caveats pinned), 16 pins;
+lane 9 `orch2/lane9-ci13` matrix on base first-attempt green +
+init section baseline recorded. Integrator pin fixes: wave-14
+pins updated for two argv sites / RSDT stamp / staging layer /
+quieted serials / markers-14; wave-12 loader legacy count to 0.
+
+Architect gates on integrated tip (independent): r01a-host 1708
+passed / 0 failed / 19 ignored + 19 doctests; veridian-vfs-core
+1339 passed; abi-freeze/slots/inv-sym PASS; kernel build exit 0;
+init LINK exit 0 (ELF 336120 B); lane6 fixtures 16 + 42 + 26
+PASS; D1 pin fresh `e4af856c...5f4a` 8388608 B. TESTED only —
+still nothing BOOTED (QEMU absent). Disk 10G free (87%), watch
+continues.
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
