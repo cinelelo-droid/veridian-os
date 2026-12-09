@@ -2198,3 +2198,29 @@ wave38 3 passed, the linux_boot_payload_tests module 155
 passed; cargo check finished for hypervisor-linux-smoke.
 Ceiling TESTED (host pins only); no guest boot was attempted
 (QEMU absent).
+
+Wave-40 E820 boundary note: wave26 and wave30 pinned exact RAM
+coverage and reserved containment in general form. This pass pins
+the literal boundaries on the mock fixture. The entry count byte
+is the literal 3, the decoded entries are RAM type 1 over
+[0, 0x90000), RESERVED type 2 over [0x90000, 0x100000), and RAM
+type 1 over [0x100000, 0x8000000); the source census counts one
+E820 builder array in vmx.rs write_linux_boot_params (two RAM
+uses and one RESERVED use inside it) and no E820 builder in
+linux_boot.rs, which owns only the RAM-size mirror. The last
+entry end is exactly 0x0800_0000, which fits the validator bound
+(GuestMemory contains_range checked end at or below total_size,
+mirrored by the linux_boot RAM-end gates), while one byte past
+refuses under that bound and through the real kernel-span gate
+with the typed RAM-end error; a wrapping end also refuses
+through the checked add. The reserved entry [0x90000, 0x100000)
+contains the boot-params page at its start GPA 0x90000 and the
+cmdline at GPA 0x98000 (bytes and full page), with the byte
+before the reserved start and the byte at the reserved end
+pinned as RAM on both sides. No builder or validator
+disagreement was demonstrated, so production code is unchanged
+(pins only, wave40 tests). Gates (host, from /tmp with the
+shared target dir): filtered wave40 3 passed, wave39 4 passed,
+e820 12 passed, the linux_boot_payload_tests module 158 passed;
+cargo check finished for hypervisor-linux-smoke. Ceiling TESTED
+(host pins only); no guest boot was attempted (QEMU absent).
