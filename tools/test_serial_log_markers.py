@@ -109,6 +109,32 @@ GRANT_READY_STOPS = (
 )
 
 
+# Wave-40 grant-success pin (Lane 6): on the success path the
+# boot_vfs_server plan completes (GrantShellCap mints both shell
+# caps, MarkReady publishes Ready), guest_route returns
+# Route::Server, and the closing match in init/src/main.rs prints
+# the plain spawned notice below. The SpawnTask step prints the
+# same text earlier in the plan, so a successful boot log can
+# carry the line twice. Neither print has a BOOT_STEP_PATTERNS
+# entry, so the composed line earns zero boot-step credit and the
+# verdict stays governed by the three core markers plus the
+# sidecar exit status, per the parser contract in
+# serial_log_markers.py (classify ignores boot markers entirely).
+# The NOT-started prefix is the first of two prints on the
+# fallback path (prefix plus per-step suffix); the prefix alone,
+# as a complete serial line, earns nothing either. Composed
+# current stop lines use the refused suffixes from the same body.
+# Synthetic fixtures only.
+ROUTE_SERVER_SPAWNED = "[init] VFS server task spawned\n"
+NOT_STARTED_PREFIX_LINE = "[init] VFS server NOT started: stopped at \n"
+GRANT_READY_STOPS_CURRENT = (
+    "[init] VFS server NOT started: stopped at "
+    "shell cap grant refused\n"
+    "[init] VFS server NOT started: stopped at "
+    "readiness publish refused\n"
+)
+
+
 def verdict_of(log, sidecar_text):
     parsed = slm.parse_serial_log(log)
     sidecar = slm.parse_sidecar(sidecar_text) if sidecar_text is not None else None
@@ -1145,6 +1171,162 @@ class GrantReadyStepTests(unittest.TestCase):
         self.assertEqual(verdict, "RED")
 
 
+class GrantSuccessSpawnedTests(unittest.TestCase):
+    def test_wave40_route_server_spawned_literals_exist_in_source(self):
+        # Enumerated by grep of the current main body: the closing
+        # guest_route match and the fallback stop prints in
+        # init/src/main.rs, plus the routing decision in
+        # init/src/vfs_boot.rs (both read-only here). The grant
+        # arm runs inside the plan loop; the route match runs
+        # after the loop, so its index must follow the grant arm.
+        # Route::Server requires Ready with transport present;
+        # Ready requires CapGranted plus MarkReady in advance().
+        root = Path(__file__).resolve().parent.parent
+        main_text = (root / "init/src/main.rs").read_text(encoding="utf-8")
+        for literal in (
+            "match vfs_boot::guest_route(state) {",
+            'vfs_boot::Route::Server => print("[init] VFS server '
+            'task spawned\\n"),',
+            "[init] VFS shell caps granted (slots 12/13)\\n",
+            "[init] VFS server NOT started: stopped at ",
+            'Step::GrantShellCap => "shell cap grant refused\\n",',
+            'Step::MarkReady => "readiness publish refused\\n",',
+        ):
+            self.assertIn(literal, main_text, f"{literal!r} not in init main")
+        self.assertLess(
+            main_text.index("Step::GrantShellCap => {"),
+            main_text.index("vfs_boot::Route::Server => print("),
+        )
+        self.assertLess(
+            main_text.index("[init] VFS server NOT started: stopped at "),
+            main_text.index("vfs_boot::Route::Server => print("),
+        )
+        vfs_text = (root / "init/src/vfs_boot.rs").read_text(
+            encoding="utf-8"
+        )
+        for literal in (
+            "pub const GUEST_TRANSPORT_PRESENT: bool = true;",
+            "pub fn route(state: BootState, transport_present: bool) -> Route {",
+            "if state == BootState::Ready && transport_present {",
+            "pub fn guest_route(state: BootState) -> Route {",
+            "route(state, GUEST_TRANSPORT_PRESENT)",
+            "(BootState::TaskRunning, Step::GrantShellCap) => "
+            "BootState::CapGranted,",
+            "(BootState::CapGranted, Step::MarkReady) => "
+            "BootState::Ready,",
+        ):
+            self.assertIn(literal, vfs_text, f"{literal!r} not in vfs_boot")
+        # Parser body census: no boot-step key names a VFS notice,
+        # and no pattern matches the composed spawned line, the
+        # NOT-started prefix alone, or either current stop line.
+        # The loader virtio spawned pattern is anchored to its own
+        # prefix and must not claim the init spawned line.
+        for name in slm.BOOT_STEP_PATTERNS:
+            self.assertNotIn("vfs", name)
+        for fixture in (
+            ROUTE_SERVER_SPAWNED,
+            NOT_STARTED_PREFIX_LINE,
+            GRANT_READY_STOPS_CURRENT,
+        ):
+            for line in fixture.splitlines():
+                for name, pat in slm.BOOT_STEP_PATTERNS.items():
+                    self.assertFalse(
+                        pat.match(line),
+                        f"{name} must not match grant-success line: {line!r}",
+                    )
+                    self.assertFalse(
+                        pat.match("note: " + line),
+                        f"{name} must not match unanchored line: {line!r}",
+                    )
+
+    def test_route_server_spawned_no_boot_credit_verdict_green(self):
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG + ROUTE_SERVER_SPAWNED, GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(parsed["boot_status"], "absent")
+        self.assertEqual(verdict, "GREEN")
+        # Beside the full advisory census the line adds nothing:
+        # the SpawnTask print and the route print carry the same
+        # text, so twice in one log still earns nothing.
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG + BOOT_LOG + ROUTE_SERVER_SPAWNED * 2, GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["boot_markers_found"], 22)
+        self.assertEqual(parsed["boot_status"], "complete")
+        self.assertEqual(verdict, "GREEN")
+
+    def test_route_server_spawned_cannot_rescue_and_sidecar_gates(self):
+        log = GREEN_LOG.replace(
+            "[R02BI3AF0] BSP-only before INIT\n", ""
+        ) + ROUTE_SERVER_SPAWNED
+        verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 2)
+        self.assertFalse(parsed["markers"]["marker_r02bi3af0"])
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(verdict, "RED")
+        verdict, _, _ = verdict_of(GREEN_LOG + ROUTE_SERVER_SPAWNED, None)
+        self.assertEqual(verdict, "INCOMPLETE")
+        verdict, _, sidecar = verdict_of(
+            GREEN_LOG + ROUTE_SERVER_SPAWNED,
+            "iter1_exit_status=1\niter1_timeout_status=not_timed_out\n",
+        )
+        self.assertEqual(sidecar["exit_status"], 1)
+        self.assertEqual(verdict, "RED")
+
+    def test_truncated_spawned_and_prefix_alone_per_contract(self):
+        # Truncated spawned variants earn zero boot credit and
+        # the log stays GREEN on core markers plus sidecar alone.
+        for variant in (
+            "[init] VFS server task spawne\n",
+            "[init] VFS server task spawned \n",
+            "[init] VFS server task\n",
+            "[init] VFS server\n",
+        ):
+            with self.subTest(variant=variant):
+                verdict, parsed, _ = verdict_of(
+                    GREEN_LOG + variant, GREEN_SIDECAR
+                )
+                self.assertEqual(parsed["markers_found"], 3)
+                self.assertEqual(parsed["boot_markers_found"], 0)
+                self.assertEqual(parsed["boot_status"], "absent")
+                self.assertEqual(verdict, "GREEN")
+        # Split across lines the spawned text earns nothing.
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG + "[init] VFS server task\nspawned\n", GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(verdict, "GREEN")
+        # The NOT-started prefix alone, as a complete line, earns
+        # nothing; beside the full census it adds nothing, and
+        # the composed current refused stops earn nothing either.
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG + NOT_STARTED_PREFIX_LINE, GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(parsed["boot_status"], "absent")
+        self.assertEqual(verdict, "GREEN")
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG
+            + BOOT_LOG
+            + NOT_STARTED_PREFIX_LINE
+            + GRANT_READY_STOPS_CURRENT,
+            GREEN_SIDECAR,
+        )
+        self.assertEqual(parsed["boot_markers_found"], 22)
+        self.assertEqual(parsed["boot_status"], "complete")
+        self.assertEqual(verdict, "GREEN")
+        # Truncated core marker plus the full spawned line: RED.
+        log = GREEN_LOG.replace(
+            "[R02BI3AF0] BSP-only before INIT\n",
+            "[R02BI3AF0] BSP-only before INI\n",
+        ) + ROUTE_SERVER_SPAWNED
+        verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 2)
+        self.assertEqual(verdict, "RED")
+
+
 class MalformedMarkerTests(unittest.TestCase):
     def test_truncated_core_marker_is_red(self):
         for whole, truncated in (
@@ -1500,6 +1682,25 @@ class CliTests(unittest.TestCase):
         log = GREEN_LOG.replace(
             "[R02BI3AF0] BSP-only before INIT\n", ""
         ) + GRANT_READY_STOPS
+        proc = self.run_cli(log, GREEN_SIDECAR)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("verdict=RED", proc.stdout)
+
+    def test_cli_route_server_spawned_no_boot_credit(self):
+        log = (
+            GREEN_LOG
+            + ROUTE_SERVER_SPAWNED
+            + NOT_STARTED_PREFIX_LINE
+        )
+        proc = self.run_cli(log, GREEN_SIDECAR)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("verdict=GREEN", proc.stdout)
+        self.assertIn("markers_found=3/3", proc.stdout)
+        self.assertIn("boot_markers_found=0/22", proc.stdout)
+        self.assertIn("boot_status=absent", proc.stdout)
+        log = GREEN_LOG.replace(
+            "[R02BI3AF0] BSP-only before INIT\n", ""
+        ) + ROUTE_SERVER_SPAWNED
         proc = self.run_cli(log, GREEN_SIDECAR)
         self.assertEqual(proc.returncode, 1)
         self.assertIn("verdict=RED", proc.stdout)
