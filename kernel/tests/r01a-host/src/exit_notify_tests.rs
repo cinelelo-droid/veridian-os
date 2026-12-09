@@ -204,6 +204,136 @@ fn table_full_refuses_and_release_recycles() {
     assert_eq!(table.claim_status(next, waiter()), Ok(word()));
 }
 
+/// Waiter-abandon sweep (Lane 3, Wave 4): killing a parked waiter frees its
+/// rendezvous slot for reuse; the other parks still meet their deaths.
+#[test]
+fn abandoned_park_is_swept_and_slot_reused() {
+    let mut table = ExitNoticeTable::new();
+    for i in 0..EXIT_NOTICE_SLOTS {
+        let dead = TcbIdentity::new(200 + i, 1);
+        let parked = TcbIdentity::new(300 + i, 1);
+        assert_eq!(
+            table.register_waiter(dead, parked),
+            Ok(ExitDelivery::Parked)
+        );
+    }
+    // Full of abandoned parks: one more park is refused.
+    assert_eq!(
+        table.register_waiter(TcbIdentity::new(999, 1), waiter()),
+        Err(ExitNoticeError::TableFull)
+    );
+
+    // Delete the thread parked on deceased 200: exactly its slot is freed.
+    assert_eq!(table.sweep_abandoned_waiter(TcbIdentity::new(300, 1)), 1);
+
+    // The swept park is gone: the old deceased stages a fresh death now.
+    assert_eq!(
+        table.record_exit(TcbIdentity::new(200, 1), word()),
+        Ok(ExitDelivery::Pending)
+    );
+    // Recycle that staged death, and the freed slot serves a fresh park.
+    assert!(table.release(TcbIdentity::new(200, 1)));
+    let fresh_dead = TcbIdentity::new(999, 1);
+    assert_eq!(
+        table.register_waiter(fresh_dead, waiter()),
+        Ok(ExitDelivery::Parked)
+    );
+    // Every surviving park still meets its death.
+    assert_eq!(
+        table.record_exit(TcbIdentity::new(201, 1), word()),
+        Ok(ExitDelivery::Delivered(TcbIdentity::new(301, 1)))
+    );
+    assert_eq!(
+        table.claim_status(TcbIdentity::new(201, 1), TcbIdentity::new(301, 1)),
+        Ok(word())
+    );
+}
+
+/// The sweep never touches a live rendezvous: a death notice owed to a
+/// living waiter still delivers and claims after an unrelated sweep.
+#[test]
+fn sweep_leaves_live_death_notice_claimable() {
+    let mut table = ExitNoticeTable::new();
+    let live_dead = TcbIdentity::new(10, 1);
+    let live_waiter = TcbIdentity::new(11, 1);
+    let other_dead = TcbIdentity::new(12, 1);
+    let other_waiter = TcbIdentity::new(13, 1);
+    assert_eq!(
+        table.register_waiter(live_dead, live_waiter),
+        Ok(ExitDelivery::Parked)
+    );
+    assert_eq!(
+        table.register_waiter(other_dead, other_waiter),
+        Ok(ExitDelivery::Parked)
+    );
+
+    // Sweeping a stranger frees nothing.
+    assert_eq!(table.sweep_abandoned_waiter(TcbIdentity::new(99, 1)), 0);
+    // Deleting the *other* waiter frees only its own park.
+    assert_eq!(table.sweep_abandoned_waiter(other_waiter), 1);
+
+    // The live waiter's death notice is unaffected end to end.
+    assert_eq!(
+        table.record_exit(live_dead, word()),
+        Ok(ExitDelivery::Delivered(live_waiter))
+    );
+    assert_eq!(table.claim_status(live_dead, live_waiter), Ok(word()));
+}
+
+/// The sweep is a no-op without abandoned parks: staged (`Unclaimed`),
+/// met (`Notified`) and consumed (`Claimed`) records all survive, so a
+/// deleted *deceased* never loses its notice here.
+#[test]
+fn sweep_touches_nothing_without_abandoned_parks() {
+    let mut table = ExitNoticeTable::new();
+    // Staged death, no waiter.
+    let staged = TcbIdentity::new(20, 1);
+    assert_eq!(
+        table.record_exit(staged, word()),
+        Ok(ExitDelivery::Pending)
+    );
+    // Met death: park then exit.
+    let met = TcbIdentity::new(21, 1);
+    let met_waiter = TcbIdentity::new(22, 1);
+    assert_eq!(
+        table.register_waiter(met, met_waiter),
+        Ok(ExitDelivery::Parked)
+    );
+    assert_eq!(
+        table.record_exit(met, word()),
+        Ok(ExitDelivery::Delivered(met_waiter))
+    );
+    // Consumed death: park, exit, claim.
+    let consumed = TcbIdentity::new(23, 1);
+    let consumed_waiter = TcbIdentity::new(24, 1);
+    assert_eq!(
+        table.register_waiter(consumed, consumed_waiter),
+        Ok(ExitDelivery::Parked)
+    );
+    assert_eq!(
+        table.record_exit(consumed, word()),
+        Ok(ExitDelivery::Delivered(consumed_waiter))
+    );
+    assert_eq!(table.claim_status(consumed, consumed_waiter), Ok(word()));
+
+    // Even naming a real waiter changes nothing: no record is AwaitingExit.
+    assert_eq!(table.sweep_abandoned_waiter(met_waiter), 0);
+    assert_eq!(table.sweep_abandoned_waiter(consumed_waiter), 0);
+    assert_eq!(table.sweep_abandoned_waiter(TcbIdentity::new(99, 9)), 0);
+
+    // All three deaths are still exactly where they were.
+    assert_eq!(
+        table.register_waiter(staged, waiter()),
+        Ok(ExitDelivery::Delivered(waiter()))
+    );
+    assert_eq!(table.claim_status(staged, waiter()), Ok(word()));
+    assert_eq!(table.claim_status(met, met_waiter), Ok(word()));
+    assert_eq!(
+        table.claim_status(consumed, consumed_waiter),
+        Err(ExitNoticeError::AlreadyClaimed)
+    );
+}
+
 /// Status-word encoding round-trips class and code; the code keeps only the
 /// low 32 bits while the class rides above them.
 #[test]
