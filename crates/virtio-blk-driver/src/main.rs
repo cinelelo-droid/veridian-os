@@ -561,8 +561,46 @@ fn run(mut driver: VirtioBlkDriver) -> ! {
     }
 }
 
+/// Kernel delivered-block bound, mirrored from the spawn
+/// admission limit in `kernel/src/sched/spawn.rs`: START carries
+/// at most this many argv bytes to a guest entry point.
+const MAX_ARG_BLOCK: usize = 256;
+
+/// Consume the START argv pair (RDI pointer, RSI length) and log
+/// the delivered program-name bytes through the serial print
+/// path. The legacy zero pair returns before any validation,
+/// dereference, or log, so existing spawn paths behave exactly
+/// as before. Any other pair must be non-null with a length in
+/// the delivered-block bound before the bytes are read; an
+/// invalid pair logs only the invalid marker and is never
+/// dereferenced. Logging is the only effect: driver startup
+/// continues identically afterwards.
+fn log_delivered_argv(arg_ptr: u64, arg_len: u64) {
+    if arg_ptr == 0 && arg_len == 0 {
+        return;
+    }
+    if arg_ptr == 0 || arg_len == 0 || arg_len > MAX_ARG_BLOCK as u64 {
+        print("[virtio-blk] invalid argv pair\n");
+        return;
+    }
+    let len = arg_len as usize;
+    // SAFETY: validation above guarantees a non-null pointer and
+    // a length within the delivered-block bound; the producer
+    // copies the block into this address space before START.
+    let bytes = unsafe { core::slice::from_raw_parts(arg_ptr as *const u8, len) };
+    let name_len = if bytes[len - 1] == 0 { len - 1 } else { len };
+    match core::str::from_utf8(&bytes[..name_len]) {
+        Ok(name) => {
+            print("[virtio-blk] argv=");
+            print(name);
+            print("\n");
+        }
+        Err(_) => print("[virtio-blk] argv=<non-utf8>\n"),
+    }
+}
+
 #[unsafe(no_mangle)]
-pub extern "C" fn _start(_arg0: u64, _arg1: u64) -> ! {
+pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
     let cap_cptr = CHILD_CSPACE_VIRTIO_DEVICE_SLOT;
     let window = drv_ptr();
     if window.is_null() {
@@ -586,6 +624,7 @@ pub extern "C" fn _start(_arg0: u64, _arg1: u64) -> ! {
     print("[PHASE4] ring-3 driver active\n");
     #[cfg(feature = "storage-d1")]
     print("[D1] driver alive\n");
+    log_delivered_argv(arg_ptr, arg_len);
 
     let driver = match VirtioBlkDriver::new(cap_cptr, window) {
         Ok(driver) => driver,
