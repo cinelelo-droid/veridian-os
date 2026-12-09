@@ -118,6 +118,16 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
 }
 
 /// Copy bytes from a kernel buffer into a user pointer.
+///
+/// This entry point takes no lock itself and must not be assumed
+/// to run under the page-table edit lock: the active-space EDIT
+/// hold is deferred (Lane 7 sec10 audit in
+/// `docs/validation/2026-12-09-active-copy-usercopy-audit.md`)
+/// because the arch fastpath caller reaches this copy holding
+/// `THREADS[current]` and `THREADS[peer]`, where an internal EDIT
+/// take would invert against the shootdown sweep (sec7 B1). The
+/// in-vspace entry below is caller-held under EDIT; this one is
+/// not, pending the fastpath restructure recorded there.
 pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
     validate_user_window(user_ptr, src.len())?;
     if src.is_empty() {

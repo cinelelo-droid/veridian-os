@@ -1,0 +1,185 @@
+# Active-space `copy_to_user` EDIT-hold audit (Lane 7, Wave 12)
+
+Base: `4315da3a5` (wave-11 integrated). Branch: `orch2/lane7-sec10`.
+Scope: the active-space `copy_to_user` (`kernel/src/mm/usercopy.rs:121`),
+its two wrappers in `kernel/src/syscall/helpers.rs`, and every caller of
+those wrappers. The wave-9 audit
+(`2026-12-09-page-table-edit-lock-audit.md`, scope limits) explicitly
+did not audit these callers' lock sets. Method: exhaustive symbol
+search for `copy_to_user(`, `write_recv_output`, and
+`write_fault_snapshot_output` over `kernel/src`, then a full read of
+every call site's enclosing context. No production code changes.
+
+## Verdict
+
+**DEFERRED — no sound whole-entry EDIT hold exists within the owned
+scope.** One caller (the arch fastpath, below) holds
+`THREADS[current]` and `THREADS[peer]` across the copy, so taking
+EDIT inside `copy_to_user` there creates the same
+`THREADS -> EDIT` vs `EDIT -> THREADS` AB-BA cycle as sec7 blocker
+B1. The six `syscall/mod.rs` sites hold no lock at the copy and
+could be wrapped per-site, but landing those wraps now would split
+the posture (the sole peer-destination site stays open), would run
+the validator's serial debug print under EDIT on the fault path,
+and cannot be completed without restructuring the arch fastpath —
+a file this wave does not own. The hold is therefore deferred
+whole, with the exact conditions a future wave must meet (below).
+Nothing here changes the wave-11 in-vspace hold.
+
+## Mechanism being held
+
+`copy_to_user` (`mm/usercopy.rs:121-177`) first runs
+`validate_user_window` (`:502-543`), which walks every page of the
+range through `PageTableManager::translate` on the **active** PML4
+(`active_pml4()`, `:511`) — lock-free direct table reads
+(`mm/vmm.rs:586` ff.) — and only then copies with a fault-recovering
+`rep movsb`. The window this audit would close is the same class as
+the pre-sec9 in-vspace residual: a funnel editor (unmap/remap/
+protect, e.g. `SYS_FRAME_UNMAP`) landing between validation and the
+copy can unmap the destination mid-window; the recovery arm then
+returns `Unmapped` behind a possibly torn prefix. Holding EDIT
+across validate+copy excludes funnel editors, because both funnels
+take the same lock before touching any PTE (`mm/vmm.rs:506`, `:566`;
+accessor `with_page_table_edit_locked` at `:229-232`).
+
+Two facts shape every option below:
+
+- The accessor must be taken **before** any `THREADS` slot lock:
+  funnel shootdowns sweep every `THREADS` slot under the edit guard
+  (`mm/tlb.rs:493-502`; the slot `.lock()` at `:495` precedes the
+  vspace check, so it blocks even for unrelated vspaces). This is
+  sec7 fix (a), already landed for both in-vspace sites in sec9.
+- `validate_user_window` prints on translation failure
+  (`mm/usercopy.rs:521-525`, `[DEBUG USERCOPY] ...`), taking the
+  `SERIAL` mutex (`serial.rs:29`) via `serial_println!`. A naive
+  hold would put serial output under EDIT on exactly the fault
+  path, violating the sec9 discipline (no serial/sleep/alloc/IPI
+  under EDIT; sec9 defers caller logging until after the guards
+  drop). Removing or deferring that print is a precondition for
+  any future hold; it also serves `copy_from_user`, so it is not a
+  copy-site-local tweak.
+
+## Caller inventory (complete)
+
+`copy_to_user` has exactly two call sites in production code, both
+wrappers in `syscall/helpers.rs`: `write_recv_output` (`:328`) and
+`write_fault_snapshot_output` (`:386`). Their callers:
+
+| # | Site | Destination ownership | Locks held at the copy |
+|---|---|---|---|
+| A1 | `syscall/mod.rs:528` (`SYS_RECV`, received arm) | Self: `out_ptr = frame.r14` (`:346`), receiver is current | **None.** The endpoint receive (`:390-394`), cap deposit (`:436`, its `CAP_SPACE` guard drops inside `try_deposit_received_caps`), and every `with_tcb_mut` (revalidate `:422`, deposit-error store `:443`, syscall checks `:467/:485/:497`) and `thread_tid` (`:515`) complete before the copy. Error serial + `return SYS_ERR_IPC_COPYOUT` follow the copy (`:530-535`). |
+| A2 | `syscall/mod.rs:665` (`SYS_RECV`, blocked-resume arm) | Self: `out_ptr = frame.r14`, resumed thread is current | **None.** `take_pending_ipc` (`:580`) and all `with_tcb_mut` checks (`:595/:613/:625/:628`) and `thread_tid` (`:649`) complete before the copy. The `COPYOUT_BEGIN`/`COPYOUT_END` trace events bracket it outside any guard (`:656-684`); on error it logs and returns before `COPYOUT_END`. |
+| A3 | `syscall/mod.rs:2539` (`SYS_TCB_FAULT_GET_SNAPSHOT`, via `write_fault_snapshot_output`) | Self (caller): `frame.rsi` | **None.** `lookup_typed_cptr`, `current_cspace_root`, `bound_tcb_identity`, `thread_cspace_root_id`, isolation check, and the snapshot read (`with_tcb_mut` at `:2517-2523`) all complete before the copy; the `match` logs only after it returns (`:2540-2545`). The wrapper's null-pointer guard (`helpers.rs:366-368`) runs before the copy core. |
+| A4 | `syscall/mod.rs:3845` (`SYS_REPLY_RECV`, chained arm) | Self: `frame.r14` of the server (current) | **None.** Next-client snapshot (`with_tcb_mut :3796-3822`) and `try_deposit_received_caps` (`:3827`) complete before the copy; error serial follows it (`:3847-3852`). |
+| A5 | `syscall/mod.rs:4010` (`SYS_REPLY_RECV`, blocked-resume arm) | Self: `frame.r14`, resumed thread is current | **None.** Pending take (`:3973`) and all `with_tcb_mut` checks complete before; `sender_tid`'s `with_tcb_mut` (`:4008`) completes immediately before the copy. Error serial follows it (`:4017-4021`). |
+| A6 | `syscall/mod.rs:4115` (`SYS_REPLY_RECV`, received arm) | Self: `frame.r14` of the server (current) | **None.** Endpoint receive (`with_endpoint_mut :4050-4052`), deposit (`:4060`), and all `with_tcb_mut` checks (`:4074/:4091/:4103/:4114`) complete before the copy. Error serial follows it (`:4118-4122`). |
+| A7 | `arch/x86_64/syscall.rs:569` (fastpath `SYS_REPLY_RECV`, via `write_recv_output`) | **Peer**: `tx_out_ptr` read from the client's syscall frame (`:558-565`) | **`THREADS[current]` + `THREADS[peer]`.** `current_thread_lock = THREADS[current_idx].lock()` (`:329`) guards the whole `try_fastpath_lookup`; no `drop(current_thread_lock)` occurs before `:638`. `client_lock = THREADS[reply_idx].try_lock()` (`:509`) is held at `:569`: every `drop(client_lock)` between `:509` and the copy (`:519/:529/:535/:541/:547/:554`) sits in a branch that returns immediately, so the fallthrough path keeps both guards. `CAP_SPACE` is **not** held here (its `try_lock` at `:583` comes after the copy). |
+
+Contrast A7 with the held in-vspace sites: those copy to a peer
+but take EDIT *before* the peer `THREADS` lock
+(`syscall/mod.rs:3306`, `:3689`, sec9). A7 is the only
+active-space copy whose destination is a peer, and it reaches the
+copy already holding both slot locks.
+
+## Why the hold is unsafe as a whole-entry change
+
+**Internal hold (inside `copy_to_user`) inverts at A7.** With
+`THREADS[peer]` (and `THREADS[current]`) held, taking EDIT adds
+`THREADS -> EDIT`. A concurrent funnel editor on another CPU holds
+EDIT, finishes its shootdown, then spins for `THREADS[peer]` in the
+sweep (`mm/tlb.rs:495`) — the sec7 B1 cycle verbatim, now on the
+fastpath. This is a hard SMP deadlock, not a convoy.
+
+**Fix (a) cannot be applied at A7 within owned scope.** Taking
+EDIT before `THREADS[current]` means taking it at
+`try_fastpath_lookup` entry, before `:329`, and holding it across
+the entire fastpath: both `CAP_SPACE` try-locks (`:350`, `:583`),
+the receiver/client `try_lock`s, both `CORE_QUEUES` try-locks
+(`:417`, `:617`), the blocked-handoff claim, and
+`publish_pending_vspace`/switch completion. Those are new,
+unaudited `EDIT -> {CAP_SPACE, CORE_QUEUES, THREADS}` edges held
+across a context-switch publication — a redesign of a file this
+wave does not own, not a wrapper.
+
+**Dropping the locks around A7's copy is also a redesign.**
+`client_lock` protects the client frame read (`tx_frame.rsi` at
+`:565`), the generation/dying/state checks (`:525-550`), and the
+reply-target bookkeeping woven through the branch. Releasing it
+across the copy reopens peer mutation/reaping/reuse unless the
+copy is revalidated under a re-acquired lock — the in-vspace
+shape, which is a different entry point (A7's validation runs
+against the *active* PML4, so even its semantics differ from
+`copy_to_user_in_vspace`).
+
+**Per-site wraps at A1–A6 are lock-sound but are not landed.**
+Each of those sites holds nothing at the copy, so
+`EDIT -> (copy)` with error capture and deferred logging (the
+sec9 shape) closes its window without inverting anything. They are
+deferred, whole-entry, because: (1) the validator's serial print
+would run under EDIT on fault paths until the print is removed or
+deferred (above); (2) a split posture — six self-copies held, the
+one peer copy open, with pins asserting exactly that split —
+would enshrine an accident of file ownership as the security
+boundary; and (3) the A7 redesign will likely change which entry
+point these sites should use. A future wave owning the arch file
+should land A1–A7 together. This deferral is a scope decision,
+not a claim that A1–A6 wraps are unsound.
+
+## What the next wave must do (conditions to unblock)
+
+1. Own `arch/x86_64/syscall.rs`. Either restructure
+   `try_fastpath_lookup` to take EDIT before
+   `THREADS[current_idx]` (with a fresh audit of the fastpath's
+   `CAP_SPACE`/`CORE_QUEUES` try-lock edges under EDIT), or move
+   A7 to a revalidate-under-lock copy shape. Do not internalize
+   EDIT in `copy_to_user` until A7's lock set changes.
+2. Remove or defer the `[DEBUG USERCOPY]` print in
+   `validate_user_window` (quiet internal validator, or print
+   after the guard drops), so no serial runs under EDIT. Note the
+   shared use by `copy_from_user`.
+3. Wrap A1–A6 (and A7 per step 1) with
+   `with_page_table_edit_locked`, capturing the result and
+   logging/returning only after the guard drops — preserving
+   A2's early-return-before-`COPYOUT_END` behavior and A1's
+   `SYS_ERR_IPC_COPYOUT` return. All-or-nothing is preserved: the
+   hold spans the existing validate-then-`rep movsb`, and the
+   copy core itself still takes no lock.
+4. Update the pins below (active-site EDIT count, internal-hold
+   absence, serial-print presence) in the same change.
+
+## Pins added with this audit
+
+`kernel/tests/r01a-host/src/usercopy_plan_tests.rs` gains:
+
+- `active_copy_to_user_has_no_internal_edit_hold_pin` — the
+  `copy_to_user` body takes no EDIT/lock (deferred state), and the
+  validator's serial debug print is still present (the
+  serial-under-EDIT hazard a future hold must remove first).
+- `arch_fastpath_holds_both_threads_across_active_copy_pin` — in
+  `try_fastpath_lookup`, `THREADS[current_idx].lock()` and
+  `THREADS[reply_idx].try_lock()` both precede the
+  `write_recv_output` copy, with no drop of either guard between
+  the final client-frame read and the copy (the B1 inversion
+  site).
+- `syscall_active_copy_sites_have_no_edit_wrap_yet_pin` — exactly
+  five active `write_recv_output(` sites plus one
+  `write_fault_snapshot_output(` site in `syscall/mod.rs`, none
+  EDIT-wrapped yet, and neither helper re-takes EDIT.
+
+## Scope limits
+
+- Active-space `copy_from_user` was not audited: it shares
+  `validate_user_window` and the same validate-then-copy shape,
+  but its callers (`helpers.rs:416` `resolve_send_caps`;
+  `syscall/mod.rs:144`, `:2186`, `:3122`, `:5445`) were not
+  inventoried in this wave. Any wave removing the validator's
+  serial print (condition 2) touches its observability too.
+- `validate_optional_user_output` (e.g. the `SYS_RECV` pre-check
+  at `syscall/mod.rs:349`) uses the same validator but performs
+  no copy; it is not a hold site.
+- Whether A7's active-PML4 validation of a peer pointer is
+  correct when current and client have different vspaces was not
+  assessed; only its lock set was. That question belongs to the
+  fastpath redesign in condition 1.
+- QEMU is absent in this environment; nothing here was booted.
+  Lock-order claims rest on code inspection plus the source pins.
