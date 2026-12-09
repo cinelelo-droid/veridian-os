@@ -7867,3 +7867,12 @@ mod lane8_wave46_sec_pins;
 // TESTED only.
 #[cfg(test)]
 mod lane8_wave46_census_pins;
+// Lane 8 Wave-47 (sec47): Write-path admission pinning before
+// the single-trailer implementation -- serve Write aux0 cap +
+// Some length-equality census and order, decode_data length-
+// word bounds before its single copy, cap constants (4096 /
+// 8256), vfs_server_serve_one write_data=None call-window
+// census; verdict: no unbounded copy path if the receive leg
+// reuses these contracts (see header). Test-only; TESTED.
+#[cfg(test)]
+mod lane8_wave47_sec_pins;
