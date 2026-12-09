@@ -4131,6 +4131,184 @@ mod tests {
         block_client.close(fd).unwrap();
     }
 
+    /// Lifted-cap end-to-end chain: 300 B, 1000 B, and 4096 B files
+    /// seed from D1 sectors, read and write through
+    /// `client -> wire -> server -> D1BlockDriver` byte-identically,
+    /// flush into the sectors, and survive a reopen on a fresh
+    /// stack over the same sectors. Payloads are valid paths
+    /// (63-byte components) so the writable-region readback via
+    /// `read_path` works at every size; each size is a prefix of
+    /// the 4096-byte pattern.
+    #[test]
+    fn wire_server_block_driver_large_files_300_1000_4096_reopen() {
+        fn chain_pattern(n: usize) -> Vec<u8> {
+            (0..n)
+                .map(|i| {
+                    if i % 64 == 0 {
+                        b'/'
+                    } else {
+                        b'a' + ((i / 64 + i % 64) % 26) as u8
+                    }
+                })
+                .collect()
+        }
+        assert_eq!(VFS_MOCK_MAX_FILE_SIZE, 4096);
+        assert_eq!(VFS_MOCK_MAX_FILE_SIZE, WIRE_DATA_MAX_LEN);
+        assert_eq!(WIRE_DATA_MAX_LEN, crate::memory::VFS_MAX_MOCK_REGION_SIZE);
+        assert_eq!(WIRE_DATA_BUF_BYTES, 8256);
+
+        let d300 = chain_pattern(300);
+        let d1000 = chain_pattern(1000);
+        let d4096 = chain_pattern(4096);
+        let image = e2e_d1_image(&[
+            (b"f300", 1, &d300),
+            (b"f1000", 2, &d1000),
+            (b"f4096", 4, &d4096),
+        ]);
+
+        let chain_memory = || {
+            let mut mem = MockUserMemory::new();
+            mem.register_readonly(0x1000, b"/f300").unwrap();
+            mem.register_readonly(0x1100, b"/f1000").unwrap();
+            mem.register_readonly(0x1700, b"/f4096").unwrap();
+            mem.register_readonly(0x1300, b"/w300").unwrap();
+            mem.register_readonly(0x1400, b"/w1000").unwrap();
+            mem.register_readonly(0x1500, b"/w4096").unwrap();
+            mem.register_readonly(0x1200, b"/").unwrap();
+            mem.register_writable(0x2000, 4096).unwrap();
+            mem.register_readonly(0x3000, &chain_pattern(4096)).unwrap();
+            mem
+        };
+
+        let (srv, pid) = e2e_block_server(image);
+        let mut client = VfsClient::new(
+            pid,
+            WireLoopbackTransport::new(InProcessVfsTransport::new(srv, chain_memory())),
+        );
+        let readback = |client: &mut VfsClient<WireLoopbackTransport>, n: u32| {
+            client
+                .transport_mut()
+                .inner()
+                .memory()
+                .read_path(PathRef::new(0x2000, n))
+                .unwrap()
+                .as_bytes()
+                .to_vec()
+        };
+
+        // Seeded large files read back through the whole chain.
+        for (path_ptr, path_len, size) in [
+            (0x1000u64, 5u32, 300usize),
+            (0x1100, 6, 1000),
+            (0x1700, 6, 4096),
+        ] {
+            let fd = client
+                .open(PathRef::new(path_ptr, path_len), OpenFlags::RDONLY, FileMode::empty())
+                .unwrap();
+            assert_eq!(client.stat(fd).unwrap().size, size as u64);
+            let n = client.read(fd, BufferRef::new(0x2000, size as u32)).unwrap();
+            assert_eq!(n, size as u32);
+            assert_eq!(readback(&mut client, n), chain_pattern(size));
+            client.close(fd).unwrap();
+        }
+
+        // Create + write at each size through the wire data plane.
+        for (path_ptr, path_len, size) in [
+            (0x1300u64, 5u32, 300usize),
+            (0x1400, 6, 1000),
+            (0x1500, 6, 4096),
+        ] {
+            let fd = client
+                .create(
+                    PathRef::new(path_ptr, path_len),
+                    OpenFlags::RDWR | OpenFlags::CREATE,
+                    FileMode::new_regular(0o644),
+                )
+                .unwrap();
+            assert_eq!(client.write(fd, BufferRef::new(0x3000, size as u32)).unwrap(), size as u32);
+            assert_eq!(client.stat(fd).unwrap().size, size as u64);
+            if size == 4096 {
+                // A write crossing the lifted cap fails typed and
+                // leaves the file untouched.
+                client.seek(fd, 1, SeekWhence::Set).unwrap();
+                assert_eq!(
+                    client.write(fd, BufferRef::new(0x3000, 4096)),
+                    Err(VfsError::FileTooLarge)
+                );
+                assert_eq!(client.stat(fd).unwrap().size, 4096);
+            }
+            assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+            let n = client.read(fd, BufferRef::new(0x2000, size as u32)).unwrap();
+            assert_eq!(n, size as u32);
+            assert_eq!(readback(&mut client, n), chain_pattern(size));
+            client.close(fd).unwrap();
+        }
+
+        // The flushed sectors carry all six files (3 seeded + 3 written).
+        {
+            let sectors = client
+                .transport_mut()
+                .inner()
+                .server()
+                .block_driver_image(FsDriverId(10))
+                .unwrap();
+            for (name, size) in [
+                (b"f300" as &[u8], 300usize),
+                (b"f1000", 1000),
+                (b"f4096", 4096),
+                (b"w300", 300),
+                (b"w1000", 1000),
+                (b"w4096", 4096),
+            ] {
+                let (lba, len) = e2e_sector_entry(sectors, name).unwrap();
+                assert_eq!(len, size as u64);
+                let want = chain_pattern(size);
+                for (off, byte) in want.iter().enumerate() {
+                    assert_eq!(
+                        sectors[lba as usize + off / D1_SECTOR_SIZE][off % D1_SECTOR_SIZE],
+                        *byte
+                    );
+                }
+            }
+        }
+        assert_eq!(client.open_fd_count(), 0);
+
+        // Reopen the same sectors on a fresh wire stack: every
+        // large file reads back byte-identically.
+        let image = client
+            .transport_mut()
+            .inner_mut()
+            .server_mut()
+            .take_block_driver_image(FsDriverId(10))
+            .unwrap();
+        drop(client);
+        let (srv2, pid2) = e2e_block_server(image);
+        let mut client2 = VfsClient::new(
+            pid2,
+            WireLoopbackTransport::new(InProcessVfsTransport::new(srv2, chain_memory())),
+        );
+        for (path_ptr, path_len, size) in [
+            (0x1000u64, 5u32, 300usize),
+            (0x1100, 6, 1000),
+            (0x1700, 6, 4096),
+            (0x1300, 5, 300),
+            (0x1400, 6, 1000),
+            (0x1500, 6, 4096),
+        ] {
+            let fd = client2
+                .open(PathRef::new(path_ptr, path_len), OpenFlags::RDONLY, FileMode::empty())
+                .unwrap();
+            assert_eq!(client2.stat(fd).unwrap().size, size as u64);
+            let n = client2.read(fd, BufferRef::new(0x2000, size as u32)).unwrap();
+            assert_eq!(n, size as u32);
+            assert_eq!(readback(&mut client2, n), chain_pattern(size));
+            client2.close(fd).unwrap();
+        }
+        let (_listing, count) = e2e_collect_root(&mut client2);
+        assert_eq!(count, 6);
+        assert_eq!(client2.open_fd_count(), 0);
+    }
+
     /// Registration pins: bad images and oversize seeds refuse
     /// without leaking the driver id or pool slot, and plain mock
     /// registration on a formerly block-backed slot carries no
@@ -4160,10 +4338,10 @@ mod tests {
             .unwrap();
         assert_eq!(srv.flush_block_driver(FsDriverId(10)).err(), None);
 
-        // An entry past the server filesystem's 256-byte file cap
-        // refuses seeding (the standalone block transport would
-        // still serve it) and rolls the registration back.
-        let big = vec![b'x'; 257];
+        // An entry past the server filesystem's lifted 4096-byte
+        // file cap refuses seeding (the standalone block transport
+        // would still serve it) and rolls the registration back.
+        let big = vec![b'x'; VFS_MOCK_MAX_FILE_SIZE + 1];
         let mut srv2 = VfsServer::new();
         assert_eq!(
             srv2.register_block_driver(

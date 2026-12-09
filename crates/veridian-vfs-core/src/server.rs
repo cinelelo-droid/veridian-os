@@ -9868,7 +9868,7 @@ mod tests {
 
     #[test]
     fn test_boxed_tables_stay_pointer_sized() {
-        // FsPool (~34 KB), MountRegistry (~258 KB) and MockUserMemory
+        // FsPool (~280 KB), MountRegistry (~258 KB) and MockUserMemory
         // (~132 KB) keep their fixed-size arrays on the heap.  Each
         // wrapper must stay pointer-sized so that moving one by value
         // copies a pointer, not the whole table.
@@ -9908,10 +9908,13 @@ mod tests {
     #[test]
     fn test_in_memory_mock_fs_not_excessive() {
         let s = core::mem::size_of::<InMemoryMockFs>();
-        // Each InMemoryMockFs instance should stay under 32 KB.
+        // Each InMemoryMockFs instance should stay under 40 KB: the
+        // data pool is 8 slots x 4096-byte files (32 KB) plus the
+        // node table. FsPool heap-boxes the instances, so this does
+        // not grow VfsServer itself.
         assert!(
-            s <= 32 * 1024,
-            "InMemoryMockFs size = {} bytes ({:.1} KB); exceeds 32 KB",
+            s <= 40 * 1024,
+            "InMemoryMockFs size = {} bytes ({:.1} KB); exceeds 40 KB",
             s,
             s as f64 / 1024.0
         );
