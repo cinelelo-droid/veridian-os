@@ -266,6 +266,36 @@ pin fresh `e4af856c...5f4a` 8388608 B. TESTED only — still nothing
 BOOTED (QEMU absent; user `sudo apt install qemu-system-x86 ovmf`
 pending). Disk 7.0G free (91%), watch continues.
 
+## Wave 8 integrated (all 9 lanes APPROVED, merged + pin fix `1393f8dd3`)
+
+Base `560f9bec9`; tip after lanes +pin fix `1393f8dd3`. Lane 1
+`orch2/lane1-shell6` host-side WireLoopbackTransport composing
+wire_codec end-to-end (2577 lines, 7 tests; data plane + codec-native
+Rename frame-kind remain v1 limits; guest flags stay false); lane 2
+`orch2/lane2-vfs6` IPC client malformed-reply matrix (tests only, 30
+new; plain-path leniencies pinned, decision deferred to wave 9);
+lane 3 `orch2/lane3-proc7` CONFIGURE funnel-level re-walk closes the
+arm-to-funnel window (shared `spawn::walk_levels_unchanged`; last
+micro-window needs the edit-lock accessor, designed); lane 4
+`orch2/lane4-linuxboot7` bzImage payload range validation +
+kernel_alignment fail-closed entry gate (B3 parse side closed;
+negative build gates exit 101); lane 5 `orch2/lane5-bridge7` pure
+VB1 HELLO session state machine (no codec); lane 6
+`orch2/lane6-boot7` run-iommu-kvm tar migrated (fixture 21 pass, 4
+bare sites remain); lane 7 `orch2/lane7-sec6` usercopy residual
+exact-window doc + pin (sound edit-lock design deferred with audit
+conditions); lane 8 `orch2/lane8-verify7` wave-7 APPROVE x4, 8 pins;
+lane 9 `orch2/lane9-ci6` matrix on base (ESP pin + forced init
+relink gaps closed).
+
+Architect gates on integrated tip (independent): r01a-host 1501
+passed / 0 failed / 19 ignored + 19 doctests; abi-freeze, slots,
+inv-sym PASS; kernel build exit 0; init LINK exit 0 (ELF 301176 B);
+veridian-vfs-core 1285 passed; lane6 fixtures 16 + 21 + 16 PASS; D1
+pin fresh `e4af856c...5f4a` 8388608 B. TESTED only — still nothing
+BOOTED (QEMU absent; user `sudo apt install qemu-system-x86 ovmf`
+pending). Disk 16G free (80%) after cache reclaim; watch continues.
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
