@@ -3970,12 +3970,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 if rx_out_ptr != 0 {
                                     // Lane 7 sec11: EDIT-before-copy (no lock
                                     // held here; logged after the guard drops).
-                                    let copy_result =
-                                        crate::mm::vmm::with_page_table_edit_locked(|| {
-                                            write_recv_output(
-                                                rx_out_ptr, next_tid, &msg, &cap_slots, cap_count,
-                                            )
-                                        });
+                                    // Lane 7 sec16: second guard-held take
+                                    // (same span as the former closure wrap:
+                                    // take, copy, drop, then match).
+                                    let _edit = crate::mm::vmm::lock_page_table_edit();
+                                    let copy_result = write_recv_output(
+                                        rx_out_ptr, next_tid, &msg, &cap_slots, cap_count,
+                                    );
+                                    drop(_edit);
                                     if let Err(err) = copy_result {
                                         crate::serial_println!(
                                             "[SYSCALL] SYS_REPLY_RECV chained copy_to_user failed: {}",

@@ -682,19 +682,20 @@ fn copy_from_core_mirrors_stored_plan_and_configure_edit_shape_pin() {
         "no logging may run under EDIT before the CONFIGURE copy"
     );
     // Every accessor EDIT take in syscall/mod.rs is one of the
-    // eight remaining copy wrappers (CONFIGURE + the two
-    // peer-copy sites + five sec11 active-copy sites); the
-    // sixth sec11 site (fault snapshot) is guard-held since
-    // sec15, pinned in the sec14/sec15 guard pin below.
+    // seven remaining copy wrappers (CONFIGURE + the two
+    // peer-copy sites + four sec11 active-copy sites); the two
+    // guard-held sec11 sites (fault snapshot since sec15,
+    // chained SYS_REPLY_RECV since sec16) are pinned in the
+    // sec14/sec15/sec16 guard pin below.
     assert_eq!(
         sys.matches("with_page_table_edit_locked").count(),
-        8,
-        "exactly eight accessor EDIT wrappers in syscall/mod.rs (CONFIGURE copy-in + both peer copies + five sec11 active; fault snapshot is guard-held)"
+        7,
+        "exactly seven accessor EDIT wrappers in syscall/mod.rs (CONFIGURE copy-in + both peer copies + four sec11 active; fault snapshot + chained REPLY_RECV are guard-held)"
     );
     assert_eq!(
         sys.matches("crate::mm::vmm::lock_page_table_edit()").count(),
-        1,
-        "exactly one guard-held EDIT take in syscall/mod.rs (sec15 fault snapshot)"
+        2,
+        "exactly two guard-held EDIT takes in syscall/mod.rs (sec15 fault snapshot + sec16 chained REPLY_RECV)"
     );
 }
 
@@ -959,8 +960,8 @@ fn usercopy_edit_held_before_peer_threads_at_both_copy_sites_pin() {
     let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
     assert_eq!(
         sys.matches("with_page_table_edit_locked").count(),
-        8,
-        "exactly eight accessor EDIT takes in syscall/mod.rs (2 sec9 in-vspace + 1 proc12 copy-in + 5 sec11 active; fault snapshot guard-held since sec15)"
+        7,
+        "exactly seven accessor EDIT takes in syscall/mod.rs (2 sec9 in-vspace + 1 proc12 copy-in + 4 sec11 active; fault snapshot + chained REPLY_RECV guard-held since sec15/sec16)"
     );
     // Each copy call sits after its site's EDIT acquisition, which
     // precedes that site's peer with_tcb_mut in source order.
@@ -1119,10 +1120,11 @@ fn arch_fastpath_holds_both_threads_across_active_copy_pin() {
 /// A1–A6; SYS_RECV x2, fault snapshot, SYS_REPLY_RECV x3) each hold
 /// EDIT across the copy, hold no lock at the copy, and log/return
 /// only after the guard drops — no serial between the EDIT take
-/// and the copy. Five sites still wrap the copy in
+/// and the copy. Four sites still wrap the copy in
 /// `with_page_table_edit_locked`; the fault-snapshot site is
-/// guard-held since sec15 (same take/copy/drop span, pinned in
-/// the sec14/sec15 guard pin). Six self-copies held; the arch
+/// guard-held since sec15 and the chained SYS_REPLY_RECV site
+/// since sec16 (same take/copy/drop span, pinned in the
+/// sec14/sec15/sec16 guard pin). Six self-copies held; the arch
 /// fastpath peer copy stays open (pinned above) until its owning
 /// wave restructures `try_fastpath_lookup`. Neither helper
 /// re-takes EDIT.
@@ -1141,16 +1143,17 @@ fn syscall_active_copy_sites_edit_wrapped_pin() {
     );
     assert_eq!(
         sys.matches("with_page_table_edit_locked").count(),
-        8,
-        "exactly eight accessor EDIT takes (2 sec9 in-vspace + 1 proc12 copy-in + 5 sec11 active; fault snapshot guard-held since sec15)"
+        7,
+        "exactly seven accessor EDIT takes (2 sec9 in-vspace + 1 proc12 copy-in + 4 sec11 active; fault snapshot + chained REPLY_RECV guard-held since sec15/sec16)"
     );
     for needle in ["write_recv_output(", "write_fault_snapshot_output("] {
         for (at, _) in sys.match_indices(needle) {
             let back_start = at.saturating_sub(600);
             let back = &sys[back_start..at];
-            // Sec15: the fault-snapshot site takes the guard
-            // directly instead of the closure accessor; accept
-            // either take nearest the copy.
+            // Sec15/sec16: the fault-snapshot and chained
+            // SYS_REPLY_RECV sites take the guard directly
+            // instead of the closure accessor; accept either
+            // take nearest the copy.
             let edit_rel = match (
                 back.rfind("with_page_table_edit_locked"),
                 back.rfind("crate::mm::vmm::lock_page_table_edit()"),
@@ -1158,7 +1161,7 @@ fn syscall_active_copy_sites_edit_wrapped_pin() {
                 (Some(acc), Some(guard)) => acc.max(guard),
                 (Some(acc), None) => acc,
                 (None, Some(guard)) => guard,
-                (None, None) => panic!("each active-copy site must be EDIT-held (sec11/sec15)"),
+                (None, None) => panic!("each active-copy site must be EDIT-held (sec11/sec15/sec16)"),
             };
             let window = &sys[back_start + edit_rel..at];
             assert!(
@@ -1431,10 +1434,12 @@ fn sec13_fastpath_and_lookup_slot_cap_quiet_no_edit_pin() {
 /// the existing takes keep their semantics. Sec15 (wave 17)
 /// lands the first guard use: the fault-snapshot site in
 /// `syscall/mod.rs` holds the guard directly across the same
-/// take/copy/drop span the closure wrap held, so
-/// `syscall/mod.rs` keeps exactly eight accessor takes plus
-/// exactly one blocking guard take, while `scheduler.rs`
-/// keeps exactly two accessor takes and names no guard.
+/// take/copy/drop span the closure wrap held. Sec16 lands the
+/// second guard use at the chained SYS_REPLY_RECV site (same
+/// single-copy span), so `syscall/mod.rs` keeps exactly seven
+/// accessor takes plus exactly two blocking guard takes, while
+/// `scheduler.rs` keeps exactly two accessor takes and names
+/// no guard.
 /// Blocking takes in `vmm.rs` stay at three (guard ctor,
 /// `map_page`, `unmap_page` — the accessor no longer takes
 /// directly); the only try-take is the try ctor's one.
@@ -1533,19 +1538,20 @@ fn sec14_page_table_edit_guard_api_and_unchanged_takes_pin() {
         lock_at < locks[0] && locks[0] < map_sig,
         "first blocking take is the guard ctor, before map_page (sec14)"
     );
-    // Take-site census after sec15: syscall accessor takes drop
-    // nine to eight and the fault-snapshot site is the sole
-    // guard-held take; scheduler takes are untouched.
+    // Take-site census after sec16: syscall accessor takes drop
+    // eight to seven and the fault-snapshot + chained
+    // SYS_REPLY_RECV sites are the two guard-held takes;
+    // scheduler takes are untouched.
     let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
     assert_eq!(
         sys.matches("with_page_table_edit_locked").count(),
-        8,
-        "syscall/mod.rs accessor takes at eight after sec15 (fault snapshot migrated to the guard)"
+        7,
+        "syscall/mod.rs accessor takes at seven after sec16 (fault snapshot + chained REPLY_RECV migrated to the guard)"
     );
     assert_eq!(
         sys.matches("crate::mm::vmm::lock_page_table_edit()").count(),
-        1,
-        "exactly one guard blocking take in syscall/mod.rs (sec15 fault snapshot)"
+        2,
+        "exactly two guard blocking takes in syscall/mod.rs (sec15 fault snapshot + sec16 chained REPLY_RECV)"
     );
     assert!(
         !sys.contains("PageTableEditGuard") && !sys.contains("try_page_table_edit_locked"),
@@ -1581,6 +1587,53 @@ fn sec14_page_table_edit_guard_api_and_unchanged_takes_pin() {
         logged_at < 400,
         "fault-snapshot logging must follow the drop in the same arm (sec15)"
     );
+    // Sec16 site shape: the second guard take is the chained
+    // SYS_REPLY_RECV site — take, single copy, explicit drop,
+    // then the result match; no serial and no second lock
+    // acquisition between take and drop (its qualifying span).
+    let guard_takes: Vec<usize> = sys
+        .match_indices("let _edit = crate::mm::vmm::lock_page_table_edit();")
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(
+        guard_takes.len(),
+        2,
+        "exactly two guard-held take statements in syscall/mod.rs (sec15 + sec16)"
+    );
+    let chained_take_at = guard_takes[1];
+    assert!(
+        take_at < chained_take_at,
+        "sec15 fault-snapshot take must precede the sec16 chained take"
+    );
+    let chained_copy_at = sys[chained_take_at..]
+        .find("rx_out_ptr, next_tid, &msg, &cap_slots, cap_count,")
+        .expect("chained REPLY_RECV copy under the guard (sec16)")
+        + chained_take_at;
+    let chained_drop_at = sys[chained_copy_at..]
+        .find("drop(_edit);")
+        .expect("explicit guard drop after the chained copy (sec16)")
+        + chained_copy_at;
+    assert!(
+        chained_take_at < chained_copy_at && chained_copy_at < chained_drop_at,
+        "guard take must span exactly the chained copy (sec16)"
+    );
+    let chained_span = &sys[chained_take_at..chained_drop_at];
+    assert!(
+        !chained_span.contains("serial_println"),
+        "no serial may run under the guard between take and drop (sec16)"
+    );
+    assert!(
+        !chained_span.contains("with_tcb_mut") && !chained_span.contains(".lock()"),
+        "no second lock may be taken under the guard between take and drop (sec16)"
+    );
+    let chained_after_drop = &sys[chained_drop_at..];
+    let chained_logged_at = chained_after_drop
+        .find("chained copy_to_user failed")
+        .expect("chained result still logged after the guard drops (sec16)");
+    assert!(
+        chained_logged_at < 400,
+        "chained-copy logging must follow the drop in the same arm (sec16)"
+    );
     let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
     assert_eq!(
         sched.matches("with_page_table_edit_locked").count(),
@@ -1591,6 +1644,6 @@ fn sec14_page_table_edit_guard_api_and_unchanged_takes_pin() {
         !sched.contains("PageTableEditGuard")
             && !sched.contains("lock_page_table_edit")
             && !sched.contains("try_page_table_edit_locked"),
-        "scheduler.rs must not use the guard (sec14/sec15: usage is syscall-only so far)"
+        "scheduler.rs must not use the guard (sec14/sec15/sec16: usage is syscall-only so far)"
     );
 }
