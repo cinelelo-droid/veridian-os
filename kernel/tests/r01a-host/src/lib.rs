@@ -5484,6 +5484,10 @@ pub static __kernel_end: u8 = 0;
 // std-only — runs here, never on target).
 pub mod abi_gates;
 
+// Lane 4 (Wave 3): Linux-guest failure vocabulary gates (source-scanning,
+// std-only — hypervisor sources never compile on host).
+pub mod linux_guest_vocab_tests;
+
 #[cfg(test)]
 mod aud055_tests;
 
