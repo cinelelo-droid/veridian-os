@@ -22,7 +22,8 @@
 //!   sends or receives.
 //! * [`dispatch`] — the pure Ready-state op skeleton (wave-9),
 //!   extended in wave 10 with the BYE confirm ordering and the
-//!   attach/export/tag sub-state: one non-HELLO op kind in, a per-op
+//!   attach/export/tag sub-state, and in wave 11 with FUNC
+//!   correlation pairing: one non-HELLO op kind in, a per-op
 //!   accepted event carrying the negotiated version/features
 //!   context out, or a typed state refusal (`VB_ERR_BAD_STATE`)
 //!   when awaiting HELLO, when awaiting the BYE confirm, or when
@@ -30,6 +31,11 @@
 //!   state and only `BYE_ACK` closes terminally; attach/export/tag
 //!   presence is tracked as typed flags on `Ready` (see
 //!   [`VbReadySubState`]), set only by dispatching their ops.
+//!   Wave 11 records each accepted `FuncReq` request id in a
+//!   bounded outstanding table beside `Ready` (see
+//!   [`VbFuncCorrelation`]): a matching `FuncResp` completes it,
+//!   an unknown or duplicate response id and a full table refuse
+//!   typed and fail-closed, and `BYE` clears the table.
 //!   No wire behaviour is decided (see the dispatch section).
 //! * [`route_class_family`] — class + function-family routing to a
 //!   handler id with one error variant per failure mode.
@@ -61,10 +67,11 @@
 
 use crate::vbridge_contract::{
     VB_BYE_RESET, VB_BYE_SHUTDOWN, VB_CLASS_CTL, VB_CLASS_FUNC, VB_ERR_BAD_STATE,
-    VB_ERR_UNSUPPORTED_VERSION, VB_FEATURES_V1, VB_FUNC_CLASS_BLK,
-    VB_FUNC_CLASS_NET, VB_OP_ATTACH, VB_OP_ATTACH_ACK, VB_OP_BYE, VB_OP_BYE_ACK, VB_OP_DETACH,
-    VB_OP_DETACH_ACK, VB_OP_ERR, VB_OP_EXPORT, VB_OP_EXPORT_ACK, VB_OP_FUNC_REQ, VB_OP_FUNC_RESP,
-    VB_OP_HELLO, VB_OP_HELLO_ACK, VB_OP_PING, VB_OP_PONG, VB_VERSION_MAX, VB_VERSION_MIN,
+    VB_ERR_INFLIGHT_FULL, VB_ERR_REQ_UNKNOWN, VB_ERR_UNSUPPORTED_VERSION, VB_FEATURES_V1,
+    VB_FUNC_CLASS_BLK, VB_FUNC_CLASS_NET, VB_OP_ATTACH, VB_OP_ATTACH_ACK, VB_OP_BYE,
+    VB_OP_BYE_ACK, VB_OP_DETACH, VB_OP_DETACH_ACK, VB_OP_ERR, VB_OP_EXPORT, VB_OP_EXPORT_ACK,
+    VB_OP_FUNC_REQ, VB_OP_FUNC_RESP, VB_OP_HELLO, VB_OP_HELLO_ACK, VB_OP_PING, VB_OP_PONG,
+    VB_TAG_NONE, VB_VERSION_MAX, VB_VERSION_MIN,
 };
 
 // ── Version negotiation ──────────────────────────────────────────────
@@ -273,10 +280,12 @@ pub enum VbSessionState {
     /// Negotiated. Carries [`negotiate_hello`]'s atomic result —
     /// the granted version and features together, never one
     /// without the other. The attach/export/tag presence flags
-    /// live beside this state on the session (see
-    /// [`VbReadySubState`]); they are set only by dispatching
-    /// their ops in `Ready` and are cleared when the session
-    /// leaves `Ready`.
+    /// and the FUNC outstanding-request table live beside this
+    /// state on the session (see [`VbReadySubState`] and
+    /// [`VbFuncCorrelation`]); the flags are set only by
+    /// dispatching their ops in `Ready`, and both are cleared
+    /// when the session leaves `Ready`. This variant's shape is
+    /// unchanged by either beside-state (waves 10–11).
     Ready {
         /// Granted version (the negotiated result's `version`).
         version: u16,
@@ -354,27 +363,29 @@ pub enum VbSessionEvent {
 ///   in `Ready`.
 /// * `exported` — an `EXPORT` or `EXPORT_ACK` dispatch was accepted
 ///   in `Ready`.
-/// * `tagged` — a `FUNC_REQ` or `FUNC_RESP` dispatch was accepted
-///   in `Ready` (FUNC traffic carries the in-flight tag).
+/// * `tagged` — a `FUNC_REQ` dispatch was accepted in `Ready`,
+///   or a `FuncResp` dispatch completed an outstanding request
+///   there (wave 11; a refused FUNC dispatch sets nothing).
 ///
-/// Flags are set only by [`dispatch`] of their ops while `Ready`:
-/// they cannot be set pre-HELLO (every pre-HELLO dispatch refuses),
-/// they start clear on entering `Ready`, and they are cleared when
-/// the session leaves `Ready` — on a dispatched `BYE`, on the
-/// confirming `BYE_ACK`, and on [`VbSession::close`] alike. No
-/// other dispatch clears a flag: `DETACH`/`DETACH_ACK` and
-/// `FUNC_RESP` set their family's flag like their request
-/// counterparts and clear nothing (clearing is close-only in this
-/// minimal model). Outside `Ready` the held value is always
-/// [`VbReadySubState::EMPTY`], so reading it in any other state
-/// reports no presence.
+/// Flags are set only by an accepted [`dispatch`] of their ops
+/// while `Ready`: they cannot be set pre-HELLO (every pre-HELLO
+/// dispatch refuses), they start clear on entering `Ready`, and
+/// they are cleared when the session leaves `Ready` — on a
+/// dispatched `BYE`, on the confirming `BYE_ACK`, and on
+/// [`VbSession::close`] alike. No other dispatch clears a flag:
+/// `DETACH`/`DETACH_ACK` clear nothing (clearing is close-only in
+/// this minimal model), and a completed `FuncResp` sets `tagged`
+/// like its request counterpart. Outside `Ready` the held value
+/// is always [`VbReadySubState::EMPTY`], so reading it in any
+/// other state reports no presence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VbReadySubState {
     /// An attach request or its ACK was dispatched in `Ready`.
     pub attached: bool,
     /// An export announcement or its ACK was dispatched in `Ready`.
     pub exported: bool,
-    /// FUNC traffic (REQ or RESP) was dispatched in `Ready`.
+    /// A FUNC request was accepted, or a FUNC response completed
+    /// an outstanding request, in `Ready`.
     pub tagged: bool,
 }
 
@@ -390,6 +401,119 @@ impl VbReadySubState {
     /// Whether every presence flag is clear.
     pub const fn is_clear(self) -> bool {
         !self.attached && !self.exported && !self.tagged
+    }
+}
+
+/// Cap on simultaneously outstanding FUNC requests recorded by
+/// [`dispatch`] (wave 11): at most this many request ids may be
+/// in flight in `Ready` at once. This is this implementation's
+/// deliberately small bound, stricter than the contract's
+/// `VB_MAX_INFLIGHT` sender ceiling — a `FuncReq` arriving while
+/// the table holds the cap is refused `VB_ERR_INFLIGHT_FULL`
+/// (see [`VbDispatchError::InflightFull`]); the oldest entry is
+/// never evicted silently to make room.
+pub const VB_FUNC_OUTSTANDING_CAP: usize = 8;
+
+/// Bounded outstanding-FUNC-request table for a
+/// [`VbSessionState::Ready`] session (wave 11): the request ids
+/// recorded by accepted `FuncReq` dispatches and not yet
+/// completed by a matching `FuncResp`.
+///
+/// Lives beside the `Ready` variant on the session, exactly as
+/// the wave-10 [`VbReadySubState`] flags do — the variant's shape
+/// is unchanged. A slot holding [`VB_TAG_NONE`] is empty: the
+/// contract reserves that tag value as unattributable, and
+/// request ops never carry it, so it can never be an outstanding
+/// id. The table is mutated only by [`dispatch`] in `Ready`
+/// (record on `FuncReq`, remove on a completing `FuncResp`) and
+/// is cleared when the session leaves `Ready` — on a dispatched
+/// `BYE` into [`VbSessionState::AwaitingByeAck`], on the
+/// confirming `BYE_ACK`, and on [`VbSession::close`] alike.
+/// Outside `Ready` the held value is always
+/// [`VbFuncCorrelation::EMPTY`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VbFuncCorrelation {
+    slots: [u32; VB_FUNC_OUTSTANDING_CAP],
+}
+
+impl VbFuncCorrelation {
+    /// No outstanding requests: the value held in every
+    /// non-`Ready` state and on entering `Ready`.
+    pub const EMPTY: Self = Self {
+        slots: [VB_TAG_NONE; VB_FUNC_OUTSTANDING_CAP],
+    };
+
+    /// Number of outstanding request ids currently recorded.
+    pub const fn len(self) -> usize {
+        let mut count = 0usize;
+        let mut i = 0usize;
+        while i < VB_FUNC_OUTSTANDING_CAP {
+            if self.slots[i] != VB_TAG_NONE {
+                count += 1;
+            }
+            i += 1;
+        }
+        count
+    }
+
+    /// Whether no request is outstanding.
+    pub const fn is_empty(self) -> bool {
+        self.len() == 0
+    }
+
+    /// Whether `request_id` is currently outstanding. The
+    /// reserved [`VB_TAG_NONE`] is never outstanding.
+    pub const fn contains(self, request_id: u32) -> bool {
+        if request_id == VB_TAG_NONE {
+            return false;
+        }
+        let mut i = 0usize;
+        while i < VB_FUNC_OUTSTANDING_CAP {
+            if self.slots[i] == request_id {
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
+
+    /// Record `request_id` in the first empty slot. Callers
+    /// ([`dispatch`]) have already refused the reserved tag, a
+    /// duplicate id and a full table, so this fails only if the
+    /// table is full.
+    const fn insert(&mut self, request_id: u32) -> bool {
+        let mut i = 0usize;
+        while i < VB_FUNC_OUTSTANDING_CAP {
+            if self.slots[i] == VB_TAG_NONE {
+                self.slots[i] = request_id;
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
+
+    /// Drop `request_id` from its slot, leaving it empty for
+    /// reuse. Returns whether the id was present.
+    const fn remove(&mut self, request_id: u32) -> bool {
+        let mut i = 0usize;
+        while i < VB_FUNC_OUTSTANDING_CAP {
+            if self.slots[i] == request_id && request_id != VB_TAG_NONE {
+                self.slots[i] = VB_TAG_NONE;
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
+
+    /// Forget every outstanding request.
+    const fn clear(&mut self) {
+        let mut i = 0usize;
+        while i < VB_FUNC_OUTSTANDING_CAP {
+            self.slots[i] = VB_TAG_NONE;
+            i += 1;
+        }
     }
 }
 
@@ -416,7 +540,7 @@ impl VbReadySubState {
 /// unchanged) rather than being accepted into a teardown already
 /// in flight. Leaving `Ready` by any path — close, or the
 /// dispatch BYE/BYE_ACK pair — clears the [`VbReadySubState`]
-/// flags with the state.
+/// flags and the [`VbFuncCorrelation`] table with the state.
 ///
 /// The current state is checked before any negotiation runs, so a
 /// second HELLO reports bad-state even when its window would also
@@ -431,6 +555,11 @@ pub struct VbSession {
     /// state (cleared on leaving `Ready`, never settable outside
     /// it — see [`VbReadySubState`]).
     sub_state: VbReadySubState,
+    /// Outstanding FUNC request ids. Meaningful only while
+    /// `Ready`; held at [`VbFuncCorrelation::EMPTY`] in every
+    /// other state (cleared on leaving `Ready`, never recordable
+    /// outside it — see [`VbFuncCorrelation`]).
+    func_correlation: VbFuncCorrelation,
 }
 
 impl VbSession {
@@ -440,6 +569,7 @@ impl VbSession {
         Self {
             state: VbSessionState::AwaitingHello,
             sub_state: VbReadySubState::EMPTY,
+            func_correlation: VbFuncCorrelation::EMPTY,
         }
     }
 
@@ -455,6 +585,20 @@ impl VbSession {
     /// partial presence to read back).
     pub const fn ready_sub_state(self) -> VbReadySubState {
         self.sub_state
+    }
+
+    /// The outstanding FUNC request table. Meaningful only in
+    /// [`VbSessionState::Ready`], where [`dispatch`] of `FuncReq`
+    /// records ids and a matching `FuncResp` removes them;
+    /// [`VbFuncCorrelation::EMPTY`] in every other state.
+    pub const fn func_correlation(self) -> VbFuncCorrelation {
+        self.func_correlation
+    }
+
+    /// Whether `request_id` is currently outstanding in
+    /// [`VbSessionState::Ready`] (see [`VbFuncCorrelation::contains`]).
+    pub const fn is_func_request_outstanding(self, request_id: u32) -> bool {
+        self.func_correlation.contains(request_id)
     }
 
     /// The negotiated result while [`VbSessionState::Ready`] or
@@ -518,11 +662,13 @@ impl VbSession {
                             features: negotiated.features,
                         };
                         self.sub_state = VbReadySubState::EMPTY;
+                        self.func_correlation = VbFuncCorrelation::EMPTY;
                         VbSessionEvent::HelloAccepted(negotiated)
                     }
                     Err(error) => {
                         self.state = VbSessionState::Closed;
                         self.sub_state = VbReadySubState::EMPTY;
+                        self.func_correlation = VbFuncCorrelation::EMPTY;
                         VbSessionEvent::HelloRefused {
                             error,
                             code: VB_ERR_UNSUPPORTED_VERSION,
@@ -560,11 +706,13 @@ impl VbSession {
     /// Close the session from any state. Terminal and idempotent:
     /// closing a `Closed` session stays `Closed`, and no later
     /// arrival of either kind reopens it. Closing also clears the
-    /// [`VbReadySubState`] flags with the state, from whichever
-    /// state it runs — `Ready` flags never survive a close.
+    /// [`VbReadySubState`] flags and the [`VbFuncCorrelation`]
+    /// table with the state, from whichever state it runs —
+    /// `Ready` flags and outstanding ids never survive a close.
     pub const fn close(&mut self) -> VbSessionEvent {
         self.state = VbSessionState::Closed;
         self.sub_state = VbReadySubState::EMPTY;
+        self.func_correlation = VbFuncCorrelation::EMPTY;
         VbSessionEvent::Closed
     }
 }
@@ -596,13 +744,27 @@ impl Default for VbSession {
 // terminally — plus attach/export/tag presence as the typed
 // [`VbReadySubState`] flags on Ready, set only by dispatching
 // their ops (Attach/AttachAck, Export/ExportAck, FuncReq/FuncResp)
-// and cleared on leaving Ready. Deliberately still NOT modeled:
-// the §6 "FUNC_REQ before ATTACH_ACK" gate is not enforced at
-// skeleton level (a Ready session still accepts every kind below;
-// the flags record presence, they do not gate), no handle, export
-// id or tag *value* is held, and direction is not enforced. HELLO
-// itself is not a dispatch op: it stays on the
-// [`VbSession::on_hello`] path, negotiation included.
+// and cleared on leaving Ready.
+//
+// Wave-11 FUNC correlation (modeled here): the FUNC pair now
+// carries its request id (the frame tag, `u32`). An accepted
+// `FuncReq` in Ready records the id in the bounded
+// [`VbFuncCorrelation`] table beside `Ready`; a `FuncResp` whose
+// id matches an outstanding entry completes it (the event
+// carries the id) and frees the slot; a `FuncResp` with no
+// matching entry — unknown, or a duplicate of an already
+// completed id — refuses typed `VB_ERR_REQ_UNKNOWN`; a
+// `FuncReq` reusing an outstanding id refuses typed
+// `VB_ERR_BAD_STATE` (the contract's tag-reuse case), the
+// reserved tag value refuses likewise, and a `FuncReq` arriving
+// at a full table refuses typed `VB_ERR_INFLIGHT_FULL` without
+// evicting the oldest entry. `BYE` clears the table as it leaves
+// Ready. Deliberately still NOT modeled: the §6 "FUNC_REQ before
+// ATTACH_ACK" gate is not enforced at skeleton level (the flags
+// record presence, they do not gate), no handle or export id is
+// held, and direction is not enforced. HELLO itself is not a
+// dispatch op: it stays on the [`VbSession::on_hello`] path,
+// negotiation included.
 
 /// One non-HELLO op kind a session can dispatch: every `(class, op)`
 /// pair the contract defines beyond HELLO — the twelve CTL kinds
@@ -643,16 +805,33 @@ pub enum VbDispatchOp {
     Pong,
     /// FUNC `FUNC_REQ` (A→C): function request, fh-routed; the
     /// payload beyond the handle is family-owned and opaque here.
-    FuncReq,
+    /// Carries the request id (the frame tag) [`dispatch`]
+    /// records as outstanding when the dispatch is accepted in
+    /// `Ready`.
+    FuncReq {
+        /// Correlation id of this request (the frame tag). The
+        /// reserved tag value is refused (see
+        /// [`VbDispatchError::InvalidRequestId`]).
+        request_id: u32,
+    },
     /// FUNC `FUNC_RESP` (C→A): function response echoing the REQ
     /// tag; `status` is family-owned but mandatory there.
-    FuncResp,
+    /// Carries the request id it answers; [`dispatch`] completes
+    /// the outstanding entry only when the id matches one.
+    FuncResp {
+        /// Correlation id of the request this response completes
+        /// (the echoed frame tag).
+        request_id: u32,
+    },
 }
 
 impl VbDispatchOp {
     /// Every dispatchable kind, in contract order: the CTL block
     /// `HELLO_ACK..=PONG`, then the FUNC pair. HELLO is absent by
     /// construction (it owns the [`VbSession::on_hello`] path).
+    /// The FUNC kinds carry the representative request id `1` —
+    /// enumeration only; callers dispatching real traffic
+    /// construct the variant with the id they mean.
     pub const ALL: [Self; 14] = [
         Self::HelloAck,
         Self::Export,
@@ -666,8 +845,8 @@ impl VbDispatchOp {
         Self::Err,
         Self::Ping,
         Self::Pong,
-        Self::FuncReq,
-        Self::FuncResp,
+        Self::FuncReq { request_id: 1 },
+        Self::FuncResp { request_id: 1 },
     ];
 
     /// The contract class carrying this kind ([`VB_CLASS_CTL`] for
@@ -687,7 +866,16 @@ impl VbDispatchOp {
             | Self::Err
             | Self::Ping
             | Self::Pong => VB_CLASS_CTL,
-            Self::FuncReq | Self::FuncResp => VB_CLASS_FUNC,
+            Self::FuncReq { .. } | Self::FuncResp { .. } => VB_CLASS_FUNC,
+        }
+    }
+
+    /// The correlation request id carried by the FUNC kinds;
+    /// `None` for every CTL kind.
+    pub const fn request_id(self) -> Option<u32> {
+        match self {
+            Self::FuncReq { request_id } | Self::FuncResp { request_id } => Some(request_id),
+            _ => None,
         }
     }
 
@@ -708,8 +896,8 @@ impl VbDispatchOp {
             Self::Err => VB_OP_ERR,
             Self::Ping => VB_OP_PING,
             Self::Pong => VB_OP_PONG,
-            Self::FuncReq => VB_OP_FUNC_REQ,
-            Self::FuncResp => VB_OP_FUNC_RESP,
+            Self::FuncReq { .. } => VB_OP_FUNC_REQ,
+            Self::FuncResp { .. } => VB_OP_FUNC_RESP,
         }
     }
 }
@@ -725,7 +913,9 @@ pub enum VbDispatchEvent {
     /// One non-BYE kind accepted in `Ready`. The session stays
     /// `Ready` holding the same negotiation; the attach/export/tag
     /// ops among the kinds additionally set their
-    /// [`VbReadySubState`] flag (see [`dispatch`]).
+    /// [`VbReadySubState`] flag (see [`dispatch`]). An accepted
+    /// `FuncReq` additionally records its request id as
+    /// outstanding (see [`VbFuncCorrelation`]).
     Accepted {
         /// The dispatched kind, echoed so the handler matches on
         /// the op itself.
@@ -761,15 +951,33 @@ pub enum VbDispatchEvent {
         /// `features`), verbatim.
         negotiated: VbHelloNegotiated,
     },
+    /// `FuncResp` accepted in `Ready` with a request id matching
+    /// an outstanding entry (wave 11): the entry is completed —
+    /// removed from the table, freeing its slot — `tagged` is
+    /// set, and the session stays `Ready`. The completed id is
+    /// carried here so the handler pairs response to request
+    /// without re-deriving it from the op.
+    FuncRespCompleted {
+        /// The completed request's correlation id, echoed from
+        /// the dispatched `FuncResp`.
+        request_id: u32,
+        /// The held negotiation (`version` + `features`), verbatim.
+        negotiated: VbHelloNegotiated,
+    },
 }
 
-/// Dispatch refusal. One variant per refusal kind; both carry
-/// the §6 code, which is `VB_ERR_BAD_STATE` in each case (the
+/// Dispatch refusal. One variant per refusal kind; each carries
+/// its §6 code. The state refusals ([`Self::BadState`],
+/// [`Self::TerminalClosed`]) carry `VB_ERR_BAD_STATE` (the
 /// contract's name for legal-op/illegal-state, pre-HELLO traffic
-/// and post-BYE ops alike). A refusal grants and holds nothing
-/// new: state is unchanged, so an `AwaitingHello` refusal still
-/// admits a later HELLO and an `AwaitingByeAck` refusal still
-/// admits the later `BYE_ACK` confirm.
+/// and post-BYE ops alike); the wave-11 FUNC-correlation refusals
+/// carry the id they refused and the code named on each variant.
+/// A refusal grants and holds nothing new — state, flags and the
+/// outstanding table are all unchanged — so an `AwaitingHello`
+/// refusal still admits a later HELLO, an `AwaitingByeAck`
+/// refusal still admits the later `BYE_ACK` confirm, and a
+/// refused `FuncResp` leaves the entries it did not match (and
+/// the one it duplicated) exactly as they were.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VbDispatchError {
     /// Dispatched while [`VbSessionState::AwaitingHello`] (HELLO is
@@ -789,6 +997,49 @@ pub enum VbDispatchError {
         /// §6 refusal code: `VB_ERR_BAD_STATE`.
         code: u32,
     },
+    /// `FuncResp` dispatched in `Ready` whose request id matches
+    /// no outstanding entry — never recorded, already completed
+    /// (a duplicate response), or the reserved tag value, which
+    /// is never outstanding. `code` is always
+    /// `VB_ERR_REQ_UNKNOWN` (the contract's response-with-no-
+    /// in-flight-request case). The table is unchanged.
+    UnknownRequest {
+        /// The unmatched response id.
+        request_id: u32,
+        /// §6 refusal code: `VB_ERR_REQ_UNKNOWN`.
+        code: u32,
+    },
+    /// `FuncReq` dispatched in `Ready` reusing a request id that
+    /// is already outstanding (wave 11): the contract's
+    /// tag-reuse case. `code` is always `VB_ERR_BAD_STATE`. The
+    /// original entry stays outstanding; nothing is recorded.
+    DuplicateRequest {
+        /// The reused request id.
+        request_id: u32,
+        /// §6 refusal code: `VB_ERR_BAD_STATE`.
+        code: u32,
+    },
+    /// `FuncReq` dispatched in `Ready` carrying the reserved
+    /// tag value ([`VB_TAG_NONE`]), which request ops never
+    /// carry. `code` is always `VB_ERR_BAD_STATE`. Nothing is
+    /// recorded.
+    InvalidRequestId {
+        /// The refused request id (always `VB_TAG_NONE`).
+        request_id: u32,
+        /// §6 refusal code: `VB_ERR_BAD_STATE`.
+        code: u32,
+    },
+    /// `FuncReq` dispatched in `Ready` while the outstanding
+    /// table already holds [`VB_FUNC_OUTSTANDING_CAP`] entries
+    /// (wave 11). Fail-closed: the request is refused and the
+    /// oldest entry is never evicted silently to make room.
+    /// `code` is always `VB_ERR_INFLIGHT_FULL`.
+    InflightFull {
+        /// The refused request id (not recorded).
+        request_id: u32,
+        /// §6 refusal code: `VB_ERR_INFLIGHT_FULL`.
+        code: u32,
+    },
 }
 
 /// Dispatch one non-HELLO op kind against a session. Pure state
@@ -800,7 +1051,12 @@ pub enum VbDispatchError {
 /// | `Ready` | `Bye` | `Ok(ByeAccepted)` | `AwaitingByeAck` |
 /// | `Ready` | `Export`/`ExportAck` | `Ok(Accepted)` | `Ready`, `exported` set |
 /// | `Ready` | `Attach`/`AttachAck` | `Ok(Accepted)` | `Ready`, `attached` set |
-/// | `Ready` | `FuncReq`/`FuncResp` | `Ok(Accepted)` | `Ready`, `tagged` set |
+/// | `Ready` | `FuncReq{id}`, fresh id, not full | `Ok(Accepted)` | `Ready`, `tagged`, `id` recorded |
+/// | `Ready` | `FuncReq{id}`, `id` outstanding | `Err(DuplicateRequest)` | `Ready`, unchanged |
+/// | `Ready` | `FuncReq{0}` (reserved tag) | `Err(InvalidRequestId)` | `Ready`, unchanged |
+/// | `Ready` | `FuncReq{id}`, table full | `Err(InflightFull)` | `Ready`, unchanged (no eviction) |
+/// | `Ready` | `FuncResp{id}`, `id` outstanding | `Ok(FuncRespCompleted)` | `Ready`, `tagged`, `id` removed |
+/// | `Ready` | `FuncResp{id}`, no matching `id` | `Err(UnknownRequest)` | `Ready`, unchanged |
 /// | `Ready` | any other kind | `Ok(Accepted)` | `Ready` |
 /// | `AwaitingByeAck` | `ByeAck` | `Ok(ByeAckAccepted)` | `Closed` |
 /// | `AwaitingByeAck` | any other kind (dup. `Bye` incl.) | `Err(BadState)` | `AwaitingByeAck` |
@@ -818,9 +1074,16 @@ pub enum VbDispatchError {
 /// when the session leaves `Ready` (the BYE row, or a close);
 /// no refusal ever sets a flag, so flags are never settable
 /// pre-HELLO. Beyond the flag rows and the BYE pair no state
-/// changes: gating on the flags, direction and tag/handle/export
-/// *values* are deferred with the transport (dispatch section
-/// note).
+/// changes, except the wave-11 correlation rows: state is still
+/// checked first (a pre-HELLO, awaiting-confirm or closed
+/// `FuncReq`/`FuncResp` refuses on state alone and records
+/// nothing), and within `Ready` the `FuncReq` precedence is
+/// reserved-tag, then duplicate-id, then table-full — a duplicate
+/// id on a full table therefore refuses duplicate, not full.
+/// `BYE` clears the outstanding table as it lands in
+/// `AwaitingByeAck`. Gating on the flags, direction and
+/// handle/export *values* are deferred with the transport
+/// (dispatch section note); the request-id *pairing* is not.
 pub const fn dispatch(
     session: &mut VbSession,
     op: VbDispatchOp,
@@ -838,6 +1101,7 @@ pub const fn dispatch(
                 VbDispatchOp::Bye => {
                     session.state = VbSessionState::AwaitingByeAck { version, features };
                     session.sub_state = VbReadySubState::EMPTY;
+                    session.func_correlation.clear();
                     Ok(VbDispatchEvent::ByeAccepted { negotiated })
                 }
                 VbDispatchOp::Export | VbDispatchOp::ExportAck => {
@@ -848,9 +1112,41 @@ pub const fn dispatch(
                     session.sub_state.attached = true;
                     Ok(VbDispatchEvent::Accepted { op, negotiated })
                 }
-                VbDispatchOp::FuncReq | VbDispatchOp::FuncResp => {
-                    session.sub_state.tagged = true;
-                    Ok(VbDispatchEvent::Accepted { op, negotiated })
+                VbDispatchOp::FuncReq { request_id } => {
+                    if request_id == VB_TAG_NONE {
+                        Err(VbDispatchError::InvalidRequestId {
+                            request_id,
+                            code: VB_ERR_BAD_STATE,
+                        })
+                    } else if session.func_correlation.contains(request_id) {
+                        Err(VbDispatchError::DuplicateRequest {
+                            request_id,
+                            code: VB_ERR_BAD_STATE,
+                        })
+                    } else if session.func_correlation.len() >= VB_FUNC_OUTSTANDING_CAP {
+                        Err(VbDispatchError::InflightFull {
+                            request_id,
+                            code: VB_ERR_INFLIGHT_FULL,
+                        })
+                    } else {
+                        session.func_correlation.insert(request_id);
+                        session.sub_state.tagged = true;
+                        Ok(VbDispatchEvent::Accepted { op, negotiated })
+                    }
+                }
+                VbDispatchOp::FuncResp { request_id } => {
+                    if session.func_correlation.remove(request_id) {
+                        session.sub_state.tagged = true;
+                        Ok(VbDispatchEvent::FuncRespCompleted {
+                            request_id,
+                            negotiated,
+                        })
+                    } else {
+                        Err(VbDispatchError::UnknownRequest {
+                            request_id,
+                            code: VB_ERR_REQ_UNKNOWN,
+                        })
+                    }
                 }
                 _ => Ok(VbDispatchEvent::Accepted { op, negotiated }),
             }
@@ -860,6 +1156,7 @@ pub const fn dispatch(
                 let negotiated = VbHelloNegotiated { version, features };
                 session.state = VbSessionState::Closed;
                 session.sub_state = VbReadySubState::EMPTY;
+                session.func_correlation.clear();
                 Ok(VbDispatchEvent::ByeAckAccepted { negotiated })
             }
             _ => Err(VbDispatchError::BadState {
@@ -1884,8 +2181,16 @@ mod tests {
             (VbDispatchOp::Err, VB_CLASS_CTL, VB_OP_ERR),
             (VbDispatchOp::Ping, VB_CLASS_CTL, VB_OP_PING),
             (VbDispatchOp::Pong, VB_CLASS_CTL, VB_OP_PONG),
-            (VbDispatchOp::FuncReq, VB_CLASS_FUNC, VB_OP_FUNC_REQ),
-            (VbDispatchOp::FuncResp, VB_CLASS_FUNC, VB_OP_FUNC_RESP),
+            (
+                VbDispatchOp::FuncReq { request_id: 1 },
+                VB_CLASS_FUNC,
+                VB_OP_FUNC_REQ,
+            ),
+            (
+                VbDispatchOp::FuncResp { request_id: 1 },
+                VB_CLASS_FUNC,
+                VB_OP_FUNC_RESP,
+            ),
         ];
         assert_eq!(VbDispatchOp::ALL.len(), 14);
         assert_eq!(VbDispatchOp::ALL.len(), expected.len());
@@ -1913,8 +2218,16 @@ mod tests {
                 "CTL {code:#06x} must be dispatchable"
             );
         }
-        assert_eq!(VbDispatchOp::FuncReq.op(), VB_OP_HELLO);
-        assert_eq!(VbDispatchOp::FuncReq.class(), VB_CLASS_FUNC);
+        assert_eq!(VbDispatchOp::FuncReq { request_id: 1 }.op(), VB_OP_HELLO);
+        assert_eq!(VbDispatchOp::FuncReq { request_id: 1 }.class(), VB_CLASS_FUNC);
+        // Wave 11: the FUNC kinds carry their correlation id;
+        // every CTL kind carries none. ALL's FUNC rows carry the
+        // representative id 1 (enumeration only).
+        assert_eq!(VbDispatchOp::FuncReq { request_id: 7 }.request_id(), Some(7));
+        assert_eq!(VbDispatchOp::FuncResp { request_id: 9 }.request_id(), Some(9));
+        assert_eq!(VbDispatchOp::Ping.request_id(), None);
+        assert_eq!(VbDispatchOp::FuncReq { request_id: 1 }.request_id(), Some(1));
+        assert_eq!(VbDispatchOp::FuncResp { request_id: 1 }.request_id(), Some(1));
     }
 
     #[test]
@@ -1951,6 +2264,10 @@ mod tests {
         // verbatim; only BYE moves state (to AwaitingByeAck, pinned
         // in the BYE test below) — here each kind gets a fresh
         // Ready session so the move cannot mask the other rows.
+        // Wave-11 exception: the ALL representative `FuncResp{id:1}`
+        // on a fresh session matches no outstanding entry, so it
+        // refuses `UnknownRequest` (correlation lifecycle pinned
+        // below); `FuncReq{id:1}` accepts and records id 1.
         let granted = VbHelloNegotiated {
             version: 1,
             features: 0,
@@ -1979,6 +2296,21 @@ mod tests {
                 assert!(!session.is_ready());
                 assert!(session.is_awaiting_bye_ack());
                 assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
+                assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+            } else if matches!(op, VbDispatchOp::FuncResp { .. }) {
+                assert_eq!(
+                    result,
+                    Err(VbDispatchError::UnknownRequest {
+                        request_id: 1,
+                        code: VB_ERR_REQ_UNKNOWN,
+                    }),
+                    "{op:?} in fresh Ready"
+                );
+                assert_eq!(VB_ERR_REQ_UNKNOWN, 9);
+                assert!(session.is_ready());
+                assert_eq!(session.negotiated(), Some(granted));
+                assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+                assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
             } else {
                 assert_eq!(
                     result,
@@ -1996,6 +2328,10 @@ mod tests {
                     }
                 );
                 assert_eq!(session.negotiated(), Some(granted));
+                if matches!(op, VbDispatchOp::FuncReq { .. }) {
+                    assert!(session.is_func_request_outstanding(1));
+                    assert_eq!(session.func_correlation().len(), 1);
+                }
             }
         }
     }
@@ -2015,6 +2351,7 @@ mod tests {
                 features: held.features,
             },
             sub_state: VbReadySubState::EMPTY,
+            func_correlation: VbFuncCorrelation::EMPTY,
         };
         assert_eq!(
             dispatch(&mut session, VbDispatchOp::Ping),
@@ -2210,13 +2547,19 @@ mod tests {
         // so a silently-misrouted cell cannot hide in the loops.
         // Wave 10 adds the AwaitingByeAck row: BYE_ACK accepts into
         // Closed (1), the other 13 kinds refuse bad-state.
+        // Wave 11 correlation cell: in fresh Ready the ALL
+        // representative `FuncResp{id:1}` matches no outstanding
+        // entry, so that one Ready cell refuses `UnknownRequest`
+        // instead of accepting (the completing cell, after a
+        // recorded `FuncReq`, is pinned in the correlation tests).
         let granted = VbHelloNegotiated {
             version: 1,
             features: 0,
         };
         let (mut bad_state, mut accepted, mut bye_accepted, mut terminal) =
             (0u32, 0u32, 0u32, 0u32);
-        let (mut awaiting_bad_state, mut bye_ack_accepted) = (0u32, 0u32);
+        let (mut awaiting_bad_state, mut bye_ack_accepted, mut unknown_request) =
+            (0u32, 0u32, 0u32);
         for op in VbDispatchOp::ALL {
             let mut awaiting = VbSession::new();
             match dispatch(&mut awaiting, op) {
@@ -2253,6 +2596,23 @@ mod tests {
                 }
                 Ok(VbDispatchEvent::ByeAckAccepted { .. }) => {
                     panic!("ready {op:?}: BYE_ACK confirm with no BYE outstanding")
+                }
+                Ok(VbDispatchEvent::FuncRespCompleted { .. }) => {
+                    panic!("ready {op:?}: completion with nothing outstanding")
+                }
+                Err(VbDispatchError::UnknownRequest {
+                    request_id,
+                    code,
+                }) => {
+                    // The one wave-11 correlation cell in this
+                    // fresh-session matrix: FuncResp{id:1} with
+                    // nothing outstanding.
+                    assert_eq!(op, VbDispatchOp::FuncResp { request_id: 1 });
+                    assert_eq!(request_id, 1);
+                    assert_eq!(code, VB_ERR_REQ_UNKNOWN);
+                    assert!(ready.is_ready());
+                    assert_eq!(ready.func_correlation(), VbFuncCorrelation::EMPTY);
+                    unknown_request += 1;
                 }
                 Err(err) => panic!("ready {op:?}: unexpected refusal {err:?}"),
             }
@@ -2297,13 +2657,19 @@ mod tests {
             assert_eq!(closed.state(), VbSessionState::Closed);
         }
         assert_eq!(bad_state, 14);
-        assert_eq!(accepted, 13);
+        assert_eq!(accepted, 12);
         assert_eq!(bye_accepted, 1);
+        assert_eq!(unknown_request, 1);
         assert_eq!(awaiting_bad_state, 13);
         assert_eq!(bye_ack_accepted, 1);
         assert_eq!(terminal, 14);
         assert_eq!(
-            bad_state + accepted + bye_accepted + awaiting_bad_state + bye_ack_accepted
+            bad_state
+                + accepted
+                + bye_accepted
+                + unknown_request
+                + awaiting_bad_state
+                + bye_ack_accepted
                 + terminal,
             56
         );
@@ -2339,6 +2705,19 @@ mod tests {
             let _ = dispatch(&mut session, VbDispatchOp::Attach);
             session.ready_sub_state()
         };
+        const FUNC_RESP_COMPLETED: Result<VbDispatchEvent, VbDispatchError> = {
+            let mut session = VbSession::new();
+            let _ = session.on_hello(VbHello::new(1, 1, 0));
+            let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 });
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 })
+        };
+        const OUTSTANDING_AFTER_BYE: usize = {
+            let mut session = VbSession::new();
+            let _ = session.on_hello(VbHello::new(1, 1, 0));
+            let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 });
+            let _ = dispatch(&mut session, VbDispatchOp::Bye);
+            session.func_correlation().len()
+        };
         assert_eq!(
             ACCEPTED,
             Ok(VbDispatchEvent::Accepted {
@@ -2371,6 +2750,17 @@ mod tests {
                 tagged: false,
             }
         );
+        assert_eq!(
+            FUNC_RESP_COMPLETED,
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 7,
+                negotiated: VbHelloNegotiated {
+                    version: 1,
+                    features: 0,
+                },
+            })
+        );
+        assert_eq!(OUTSTANDING_AFTER_BYE, 0);
     }
 
     // ── Attach/export/tag sub-state flags (wave 10) ──
@@ -2379,10 +2769,13 @@ mod tests {
     fn dispatch_sub_state_flags_set_only_by_their_ops_in_ready() {
         // Oracle table stated by hand: each Ready dispatch on a
         // fresh session leaves exactly its family's flag set (the
-        // six attach/export/tag ops), leaves every flag clear for
-        // the seven flag-free kinds, and clears flags on BYE. The
-        // tally pins the partition: 6 setting ops, 7 neutral ops,
-        // 1 BYE.
+        // five attach/export/tag ops that accept on a fresh
+        // session), leaves every flag clear for the seven
+        // flag-free kinds, clears flags on BYE, and — wave 11 —
+        // the fresh-session `FuncResp` refuses unknown-request,
+        // so it sets nothing. The tally pins the partition:
+        // 5 setting ops, 8 neutral rows (7 flag-free + the refused
+        // `FuncResp`), 1 BYE.
         let granted = VbHelloNegotiated {
             version: 1,
             features: 0,
@@ -2409,13 +2802,19 @@ mod tests {
                         tagged: false,
                     }
                 }
-                VbDispatchOp::FuncReq | VbDispatchOp::FuncResp => {
+                VbDispatchOp::FuncReq { .. } => {
                     setting += 1;
                     VbReadySubState {
                         attached: false,
                         exported: false,
                         tagged: true,
                     }
+                }
+                VbDispatchOp::FuncResp { .. } => {
+                    // Fresh session: nothing outstanding, so the
+                    // response refuses and sets no flag.
+                    neutral += 1;
+                    VbReadySubState::EMPTY
                 }
                 VbDispatchOp::Bye => {
                     bye_rows += 1;
@@ -2434,6 +2833,16 @@ mod tests {
                         negotiated: granted,
                     })
                 );
+            } else if matches!(op, VbDispatchOp::FuncResp { .. }) {
+                assert_eq!(
+                    result,
+                    Err(VbDispatchError::UnknownRequest {
+                        request_id: 1,
+                        code: VB_ERR_REQ_UNKNOWN,
+                    }),
+                    "{op:?} in fresh Ready"
+                );
+                assert!(session.is_ready(), "{op:?} stays Ready");
             } else {
                 assert_eq!(
                     result,
@@ -2446,8 +2855,8 @@ mod tests {
                 assert!(session.is_ready(), "{op:?} stays Ready");
             }
         }
-        assert_eq!(setting, 6);
-        assert_eq!(neutral, 7);
+        assert_eq!(setting, 5);
+        assert_eq!(neutral, 8);
         assert_eq!(bye_rows, 1);
         assert_eq!(setting + neutral + bye_rows, 14);
     }
@@ -2471,7 +2880,7 @@ mod tests {
             }
         );
         let _ = dispatch(&mut session, VbDispatchOp::Export);
-        let _ = dispatch(&mut session, VbDispatchOp::FuncReq);
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 3 });
         let all = VbReadySubState {
             attached: true,
             exported: true,
@@ -2511,8 +2920,8 @@ mod tests {
             VbDispatchOp::AttachAck,
             VbDispatchOp::Export,
             VbDispatchOp::ExportAck,
-            VbDispatchOp::FuncReq,
-            VbDispatchOp::FuncResp,
+            VbDispatchOp::FuncReq { request_id: 1 },
+            VbDispatchOp::FuncResp { request_id: 1 },
         ];
         let mut session = VbSession::new();
         for op in flag_ops {
@@ -2534,7 +2943,7 @@ mod tests {
         // dispatch can set anything again.
         let _ = dispatch(&mut session, VbDispatchOp::Attach);
         let _ = dispatch(&mut session, VbDispatchOp::Export);
-        let _ = dispatch(&mut session, VbDispatchOp::FuncReq);
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 1 });
         assert!(!session.ready_sub_state().is_clear());
         assert_eq!(session.close(), VbSessionEvent::Closed);
         for op in flag_ops {
@@ -2565,7 +2974,7 @@ mod tests {
         for op in [
             VbDispatchOp::AttachAck,
             VbDispatchOp::ExportAck,
-            VbDispatchOp::FuncResp,
+            VbDispatchOp::FuncReq { request_id: 9 },
         ] {
             let _ = dispatch(&mut session, op);
         }
@@ -2580,7 +2989,7 @@ mod tests {
         let mut closed = ready_session();
         let _ = dispatch(&mut closed, VbDispatchOp::Attach);
         let _ = dispatch(&mut closed, VbDispatchOp::Export);
-        let _ = dispatch(&mut closed, VbDispatchOp::FuncReq);
+        let _ = dispatch(&mut closed, VbDispatchOp::FuncReq { request_id: 9 });
         assert_eq!(closed.ready_sub_state(), all);
         assert_eq!(closed.close(), VbSessionEvent::Closed);
         assert_eq!(closed.ready_sub_state(), VbReadySubState::EMPTY);
@@ -2589,5 +2998,234 @@ mod tests {
         let _ = refused.on_hello(VbHello::new(0, 0, u32::MAX));
         assert!(refused.is_closed());
         assert_eq!(refused.ready_sub_state(), VbReadySubState::EMPTY);
+    }
+
+    // ── FUNC correlation pairing (wave 11) ──
+
+    #[test]
+    fn dispatch_func_correlation_req_resp_completes_and_clears_slot() {
+        // Accepted FuncReq records its id; the matching FuncResp
+        // completes it (event carries the id) and frees the slot.
+        // A second FuncResp for the same id is a duplicate and
+        // refuses unknown-request, as does a never-recorded id;
+        // neither refusal disturbs the table or the flags.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = ready_session();
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert!(!session.is_func_request_outstanding(7));
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 7 },
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_func_request_outstanding(7));
+        assert_eq!(session.func_correlation().len(), 1);
+        assert!(!session.func_correlation().is_empty());
+        assert_eq!(
+            session.state(),
+            VbSessionState::Ready {
+                version: 1,
+                features: 0,
+            }
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 99 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 99,
+                code: VB_ERR_REQ_UNKNOWN,
+            })
+        );
+        assert!(session.is_func_request_outstanding(7));
+        assert_eq!(session.func_correlation().len(), 1);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 7,
+                negotiated: granted,
+            })
+        );
+        assert!(!session.is_func_request_outstanding(7));
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert!(session.is_ready());
+        assert!(session.ready_sub_state().tagged);
+        // Duplicate response: the completed id matches nothing now.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 7,
+                code: VB_ERR_REQ_UNKNOWN,
+            })
+        );
+        assert_eq!(VB_ERR_REQ_UNKNOWN, 9);
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        // The freed slot is reusable under the same id.
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 });
+        assert!(session.is_func_request_outstanding(7));
+    }
+
+    #[test]
+    fn dispatch_func_correlation_duplicate_and_invalid_ids_refused() {
+        // Reusing an outstanding id on FuncReq is the contract's
+        // tag-reuse case: refused bad-state, original entry intact.
+        // The reserved tag value on FuncReq refuses bad-state too;
+        // on FuncResp it matches nothing and refuses
+        // unknown-request. Refusals record nothing.
+        let mut session = ready_session();
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 });
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Err(VbDispatchError::DuplicateRequest {
+                request_id: 7,
+                code: VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(session.func_correlation().len(), 1);
+        assert!(session.is_func_request_outstanding(7));
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 0 }),
+            Err(VbDispatchError::InvalidRequestId {
+                request_id: VB_TAG_NONE,
+                code: VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(VB_TAG_NONE, 0);
+        assert_eq!(session.func_correlation().len(), 1);
+        assert!(!session.is_func_request_outstanding(0));
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 0 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 0,
+                code: VB_ERR_REQ_UNKNOWN,
+            })
+        );
+        assert!(session.is_func_request_outstanding(7));
+        assert!(session.is_ready());
+    }
+
+    #[test]
+    fn dispatch_func_correlation_table_full_fails_closed_without_eviction() {
+        // The cap is 8: the ninth distinct id refuses
+        // inflight-full and the oldest entry is still there —
+        // fail-closed, never a silent eviction. Precedence on a
+        // full table: a duplicate id refuses duplicate (checked
+        // before fullness). Completing one entry frees room for
+        // the previously refused id.
+        assert_eq!(VB_FUNC_OUTSTANDING_CAP, 8);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = ready_session();
+        for id in 1..=8u32 {
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::FuncReq { request_id: id }),
+                Ok(VbDispatchEvent::Accepted {
+                    op: VbDispatchOp::FuncReq { request_id: id },
+                    negotiated: granted,
+                }),
+                "fill id {id}"
+            );
+        }
+        assert_eq!(session.func_correlation().len(), VB_FUNC_OUTSTANDING_CAP);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 9 }),
+            Err(VbDispatchError::InflightFull {
+                request_id: 9,
+                code: VB_ERR_INFLIGHT_FULL,
+            })
+        );
+        assert_eq!(VB_ERR_INFLIGHT_FULL, 10);
+        assert_eq!(session.func_correlation().len(), 8);
+        for id in 1..=8u32 {
+            assert!(session.is_func_request_outstanding(id), "id {id} survived");
+        }
+        assert!(!session.is_func_request_outstanding(9));
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 1 }),
+            Err(VbDispatchError::DuplicateRequest {
+                request_id: 1,
+                code: VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 1 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 1,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 9 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 9 },
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_func_request_outstanding(9));
+        assert_eq!(session.func_correlation().len(), 8);
+    }
+
+    #[test]
+    fn dispatch_func_correlation_cleared_on_bye_and_close() {
+        // Pre-HELLO FuncReq records nothing (state checked
+        // first). BYE clears the table as it lands in
+        // AwaitingByeAck; there a FuncResp refuses bad-state on
+        // state alone, not unknown-request. The BYE_ACK confirm
+        // and close() alike leave the table empty in Closed.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut pre = VbSession::new();
+        assert_eq!(
+            dispatch(&mut pre, VbDispatchOp::FuncReq { request_id: 5 }),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(pre.func_correlation(), VbFuncCorrelation::EMPTY);
+        let _ = pre.on_hello(VbHello::new(1, 1, 0));
+        assert!(pre.is_ready());
+        assert_eq!(pre.func_correlation(), VbFuncCorrelation::EMPTY);
+
+        let mut session = ready_session();
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 1 });
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 2 });
+        assert_eq!(session.func_correlation().len(), 2);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Bye),
+            Ok(VbDispatchEvent::ByeAccepted {
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_awaiting_bye_ack());
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert!(!session.is_func_request_outstanding(1));
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 1 }),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_closed());
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+
+        let mut closed = ready_session();
+        let _ = dispatch(&mut closed, VbDispatchOp::FuncReq { request_id: 3 });
+        assert_eq!(closed.func_correlation().len(), 1);
+        assert_eq!(closed.close(), VbSessionEvent::Closed);
+        assert_eq!(closed.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert!(!closed.is_func_request_outstanding(3));
     }
 }
