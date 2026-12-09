@@ -41,8 +41,8 @@
 //! |                    | (chunked path bytes, handle/opcode scalars); no syscall, |
 //! |                    | no transport — B2 guest-transport groundwork             |
 //! | `wire_transport`   | Host-side loopback `VfsTransport`: codec+word frames   |
-//! |                    | around typed dispatch, reply framing defined here;       |
-//! |                    | no syscall, no guest path — B2 step 2                   |
+//! |                    | around typed dispatch, reply framing + chunked data    |
+//! |                    | plane defined here; no syscall, no guest path — B2 s3  |
 //!
 //! ## Status
 //!
@@ -174,7 +174,9 @@ pub use wire_codec::{
     WIRE_MAGIC, WIRE_MAX_PATH_LEN,
 };
 pub use wire_transport::{
-    decode_reply, encode_reply, rename_ext_encoded_len, reply_encoded_len, DecodedWireReply,
-    WireFault, WireLoopbackTransport, WIRE_RENAME_EXT_MAGIC, WIRE_REPLY_BUF_BYTES,
-    WIRE_REPLY_MAGIC, WIRE_REPLY_MAX_PAYLOAD, WIRE_REQUEST_BUF_BYTES,
+    data_encoded_len, decode_data, decode_reply, encode_data, encode_reply,
+    rename_ext_encoded_len, reply_encoded_len, DecodedWireReply, WireDataFault, WireFault,
+    WireLoopbackTransport, WIRE_DATA_BUF_BYTES, WIRE_DATA_CHUNK_PAYLOAD_MAX, WIRE_DATA_MAGIC,
+    WIRE_DATA_MAX_LEN, WIRE_RENAME_EXT_MAGIC, WIRE_REPLY_BUF_BYTES, WIRE_REPLY_MAGIC,
+    WIRE_REPLY_MAX_PAYLOAD, WIRE_REQUEST_BUF_BYTES,
 };
