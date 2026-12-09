@@ -5973,3 +5973,10 @@ mod lane8_wave24_pins;
 // name_len writer recount, boot_params field recompute (see header).
 #[cfg(test)]
 mod lane8_wave25_pins;
+
+// Lane 8 Wave-26 (fresh verification of 08077b1f6): pre-collect
+// overflow-before-clear + lock-scope re-verify + duplicate
+// candidates, locked-release queue provenance + wrong-cpu refusal,
+// emit_display census, E820 recompute (see header).
+#[cfg(test)]
+mod lane8_wave26_pins;
