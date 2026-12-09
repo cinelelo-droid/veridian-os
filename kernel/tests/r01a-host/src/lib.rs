@@ -6463,3 +6463,10 @@ mod lane8_wave32_pins;
 // recount, harness derivation recount to 62 (see header).
 #[cfg(test)]
 mod lane8_wave33_pins;
+
+// Lane 8 Wave-34 (fresh verification of 1ecaa5a73): serve seek
+// parity on twin servers plus dispatch census, B4 retention
+// census, s10 tightened regex census over 23 sealed sidecars,
+// begin mask recheck order recount, FUNC cap recount (see header).
+#[cfg(test)]
+mod lane8_wave34_pins;
