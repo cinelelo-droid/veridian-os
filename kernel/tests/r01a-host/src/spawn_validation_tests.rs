@@ -4539,3 +4539,294 @@ fn arg_block_configure_funnel_refusal_exits_pin() {
         "commit Err branch must store no arg block (refusal stores no plan)"
     );
 }
+
+// ---------------------------------------------------------------------
+// Lane 1 shell18 (wave-20): userland entry-contract CENSUS. The
+// per-consumer pins above (waves 16-18) each prove one `_start`
+// reads its delivered pair; these pins prove the COMPLETE census
+// against every spawn door, so a new entry or a new door cannot
+// silently change class:
+//
+// * Pair-taking `_start` (5): `init` (boot-door initramfs scalars
+//   in RDI/RSI, consumed as the tar archive) plus the four
+//   CONFIGURE arg-block consumers (virtio-blk driver via
+//   `spawn_virtio_driver`, registry/llm_agent/vision_agent via
+//   generic `spawn_agent`), each consuming through the shared
+//   `log_delivered_argv` helper under its own print tag.
+// * No-arg `_start` (4): the manifest components (roottask,
+//   provider_svc, roottask_exit, ipc_timeout), whose only door is
+//   the kernel manifest spawn passing rdi=rsi=0.
+// * Init-internal thread entries (shell/echo/console/shmem, plus
+//   ai_daemon/keyboard in the same shape): no-arg `extern "C"`
+//   entries inside the init binary, all entered through the
+//   legacy `tcb_configure` wrapper's exact (0, 0) pair. The init
+//   binary never calls `tcb_configure_with_args`; the loader's
+//   exactly two bytes doors are the only producers in userland.
+// * `dummy` is weights DATA (`dummy.safetensors`, mapped by
+//   `spawn_agent`'s safetensors channel), never an entry.
+// ---------------------------------------------------------------------
+
+/// Pair-taking census: the five pair signatures, each tied to
+/// its delivery door spelling. `init` is the boot-door exception:
+/// kernel scalars, not a CONFIGURE block — and its body genuinely
+/// consumes the pair as the initramfs tar.
+#[test]
+fn census_pair_taking_start_list_pin() {
+    let init = crate::source_pins::read_anchor("init/src/main.rs");
+    assert!(
+        init.contains(
+            "pub extern \"C\" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {"
+        ),
+        "init _start must name the initramfs pair"
+    );
+    assert!(
+        !init.contains("pub extern \"C\" fn _start() -> ! {"),
+        "init _start must not be no-arg"
+    );
+    assert!(
+        init.contains("tar::TarArchive::new(initramfs_ptr, initramfs_size)"),
+        "init must consume the pair as the initramfs archive"
+    );
+    let kloader = crate::source_pins::read_anchor("kernel/src/loader/mod.rs");
+    let boot_door = window_from(
+        &kloader,
+        "pub fn spawn_user_process(",
+        "Process spawned and scheduled",
+    );
+    assert!(
+        boot_door.contains("initramfs_user_va, // RDI") && boot_door.contains("initramfs_size,"),
+        "kernel boot door must deliver initramfs scalars in RDI/RSI"
+    );
+
+    for (path, tag) in [
+        ("crates/virtio-blk-driver/src/main.rs", "[virtio-blk]"),
+        ("registry/src/main.rs", "[registry]"),
+        ("llm_agent/src/main.rs", "[llm_agent]"),
+        ("vision_agent/src/main.rs", "[vision_agent]"),
+    ] {
+        let src = crate::source_pins::read_anchor(path);
+        assert!(
+            src.contains("pub extern \"C\" fn _start(arg_ptr: u64, arg_len: u64) -> ! {"),
+            "{path} _start must name the delivered pair"
+        );
+        assert!(
+            !src.contains("pub extern \"C\" fn _start() -> ! {"),
+            "{path} _start must not be no-arg"
+        );
+        assert!(
+            src.contains(&format!("\"{tag}\", arg_ptr, arg_len")),
+            "{path} must consume the pair under its {tag} tag"
+        );
+    }
+}
+
+/// No-arg census: exactly the four manifest components, each
+/// tied to the kernel manifest door's rdi=rsi=0 spelling. None
+/// may grow a pair signature without breaking this pin.
+#[test]
+fn census_no_arg_start_list_pin() {
+    for path in [
+        "provider_svc/src/main.rs",
+        "roottask/src/main.rs",
+        "roottask_exit/src/main.rs",
+        "ipc_timeout/src/main.rs",
+    ] {
+        let src = crate::source_pins::read_anchor(path);
+        assert!(
+            src.contains("pub extern \"C\" fn _start() -> ! {"),
+            "{path} _start must stay no-arg (legacy zero-pair class)"
+        );
+        assert!(
+            !src.contains("fn _start(arg_ptr"),
+            "{path} must not name a delivered pair it never receives"
+        );
+    }
+    let consumer = crate::source_pins::read_anchor("kernel/src/component/consumer.rs");
+    for name in [
+        "\"roottask\",",
+        "\"provider_svc\",",
+        "\"roottask_exit\",",
+        "\"ipc_timeout\",",
+    ] {
+        assert!(
+            consumer.contains(name),
+            "manifest pin table must list {name} (the complete no-arg set)"
+        );
+    }
+    let door = window_from(
+        &consumer,
+        "pub(crate) fn spawn_component(",
+        "pub fn consume_and_spawn(",
+    );
+    assert!(
+        door.contains("Arg-block evidence does not exist at this door (rdi/rsi = 0/0);"),
+        "manifest door must document its zero-pair delivery"
+    );
+    assert!(
+        door.contains("crate::sched::scheduler::create_user_thread("),
+        "manifest door must spawn through create_user_thread with 0/0"
+    );
+    let sched = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    assert!(
+        sched.contains("    rdi: u64,\n    rsi: u64,\n    user_arg0: u64,"),
+        "create_user_thread must seed RDI/RSI before user_arg0 (door passes 0, 0, 0)"
+    );
+}
+
+/// Bytes-door census: delivery actually carries bytes to the
+/// four consumers, through exactly two producer sites in the
+/// whole userland (driver + generic agent). A third producer —
+/// or init itself growing one for its internal threads — breaks
+/// this pin instead of silently dropping a pair.
+#[test]
+fn census_loader_delivery_carries_bytes_pin() {
+    let loader = crate::source_pins::read_anchor("init/src/loader.rs");
+    assert!(
+        loader.contains("const VIRTIO_BLK_ARGV: &[u8] = b\"virtio-blk\\0\";"),
+        "driver argv block must stay the named virtio-blk program name"
+    );
+    assert!(
+        loader.contains("const AGENT_ARGV: &[u8] = b\"agent\\0\";"),
+        "agent argv block must stay the named generic agent program name"
+    );
+    assert_eq!(
+        loader.matches("tcb_configure_with_args(").count(),
+        2,
+        "exactly two bytes-carrying configure sites may exist in the loader"
+    );
+    let virtio = window_from(
+        &loader,
+        "pub fn spawn_virtio_driver(",
+        "pub fn spawn_agent(",
+    );
+    assert!(
+        virtio.contains("tcb_configure_with_args(") && virtio.contains("VIRTIO_BLK_ARGV.as_ptr()"),
+        "driver spawn must deliver VIRTIO_BLK_ARGV through the with-args door"
+    );
+    let agent_at = loader
+        .find("pub fn spawn_agent(")
+        .expect("spawn_agent must exist");
+    let agent = &loader[agent_at..];
+    assert!(
+        agent.contains("tcb_configure_with_args(") && agent.contains("AGENT_ARGV.as_ptr()"),
+        "agent spawn must deliver AGENT_ARGV through the with-args door"
+    );
+    assert!(
+        agent.contains("safetensors_data: Option<&[u8]>,"),
+        "spawn_agent's second channel is safetensors weights data, never the argv pair"
+    );
+
+    let init = crate::source_pins::read_anchor("init/src/main.rs");
+    for call in [
+        "spawn_agent(registry_data, None, 0, true)",
+        "spawn_agent(agent_data, safetensors_data, 1, false)",
+        "spawn_agent(agent_data, None, 2, false)",
+        "spawn_virtio_driver(driver_data)",
+    ] {
+        assert!(
+            init.contains(call),
+            "init spawn call site must keep its exact door spelling: {call}"
+        );
+    }
+}
+
+/// Init-internal census: shell/echo/console/shmem (and the
+/// same-shape ai_daemon/keyboard) are no-arg thread entries
+/// entered ONLY through the legacy zero-pair wrapper. Init must
+/// never deliver bytes to them (no silent drop), and the legacy
+/// wrapper must keep its pair-free signature.
+#[test]
+fn census_init_internal_entries_legacy_door_pin() {
+    let init = crate::source_pins::read_anchor("init/src/main.rs");
+    for sig in [
+        "extern \"C\" fn shell_entry() -> ! {",
+        "extern \"C\" fn echo_server_entry() -> ! {",
+        "extern \"C\" fn console_server_entry() -> ! {",
+        "extern \"C\" fn shmem_server_entry() -> ! {",
+        "extern \"C\" fn ai_daemon_entry() -> ! {",
+        "extern \"C\" fn keyboard_driver_thread_entry() -> ! {",
+    ] {
+        assert_eq!(
+            init.matches(sig).count(),
+            1,
+            "internal entry must exist exactly once: {sig}"
+        );
+    }
+    assert!(
+        init.contains("tcb_configure(\n        CPTR_SHELL_TCB,\n        shell_entry_addr(),"),
+        "shell must enter through the legacy zero-pair door"
+    );
+    assert!(
+        init.contains(
+            "tcb_configure(\n        CPTR_CON_TCB,\n        console_server_entry_addr(),"
+        ),
+        "console must enter through the legacy zero-pair door"
+    );
+    assert_eq!(
+        init.matches("tcb_configure(\n        CPTR_ECHO_TCB,\n        echo_server_entry_addr(),")
+            .count(),
+        1,
+        "first echo spawn site must use the legacy zero-pair door"
+    );
+    assert_eq!(
+        init.matches(
+            "tcb_configure(\n            CPTR_ECHO_TCB,\n            echo_server_entry_addr(),"
+        )
+        .count(),
+        1,
+        "second echo spawn site must use the legacy zero-pair door"
+    );
+    assert!(
+        init.contains("let entry_addr = shmem_server_entry_addr();")
+            && init.contains("tcb_configure(\n        CPTR_SHMEM_TCB,\n        entry_addr,"),
+        "shmem must enter through the legacy zero-pair door"
+    );
+    assert!(
+        init.contains("tcb_configure(CPTR_AI_TCB, ai_daemon_entry as *const () as u64, 0, 0, 0)"),
+        "ai_daemon must enter through the legacy zero-pair door"
+    );
+    assert!(
+        init.contains(
+            "tcb_configure(\n        CPTR_KB_TCB,\n        keyboard_driver_thread_entry as *const () as u64,"
+        ),
+        "keyboard thread must enter through the legacy zero-pair door"
+    );
+    assert_eq!(
+        init.matches("tcb_configure_with_args(").count(),
+        0,
+        "init internal threads must never receive a delivered pair"
+    );
+
+    let runtime = crate::source_pins::read_anchor("init/src/runtime.rs");
+    let legacy = window_from(
+        &runtime,
+        "pub(crate) fn tcb_configure(",
+        "pub(crate) fn tcb_start(",
+    );
+    assert!(
+        legacy.contains("SYS_TCB_CONFIGURE") && !legacy.contains("arg_ptr"),
+        "legacy wrapper must stay pair-free (exact 0/0 inside)"
+    );
+}
+
+/// Dummy census: `dummy` names weights data on the safetensors
+/// channel, never a program entry. The generator emits the blob;
+/// no dummy `_start` exists in any class above.
+#[test]
+fn census_dummy_is_weights_data_pin() {
+    let init = crate::source_pins::read_anchor("init/src/main.rs");
+    assert!(
+        init.contains("find_file(\"dummy.safetensors\")"),
+        "dummy must be resolved as initramfs weights data"
+    );
+    let gen_src = crate::source_pins::read_anchor("tools/generate_dummy.py");
+    assert!(
+        gen_src.contains("dummy.safetensors") && !gen_src.contains("fn _start"),
+        "dummy generator must emit data only, never an entry contract"
+    );
+    let loader = crate::source_pins::read_anchor("init/src/loader.rs");
+    assert!(
+        loader.contains("let st_base = 0x6000_0000_0000u64;"),
+        "safetensors channel must keep its fixed weights mapping base"
+    );
+}
