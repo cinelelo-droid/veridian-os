@@ -1196,6 +1196,50 @@ shown-token wiring); D1 pin fresh `e4af856c...5f4a` 8388608 B;
 ESP --check-pin MATCH (15677440 B). TESTED only — still nothing
 BOOTED (QEMU absent). Disk 7.6G free (91%).
 
+## Wave 31 (base 912014c44, integrated tip 3d1306339)
+
+All 9 lanes reviewed APPROVE, merged low-to-high risk. Lane 7
+`orch2/lane7-sec29` migration mask coherence FIXED:
+migrate_thread_core_identity never read affinity_mask, so the
+same SYS_TCB_MIGRATE refused self-migration outside mask but
+allowed other-thread migration outside it; target outside mask
+now refuses under snapshot lock, and complete_switch_out_record
+falls through to source enqueue on pre-handoff refusal guarded
+by identity + not-migrating. Lane 3 `orch2/lane3-proc30`
+destroy candidates DEDUPED on distinct (type,id): endpoint/
+notification/cnode report counters were inflated per alias
+while freeing once; Phase 2 still clears every slot. Lane 1
+`orch2/lane1-shell29` boot VFS seam audit OUTCOME B (no door):
+boot_vfs_server constructs then drops the server (SpawnTask
+hard SeamBlocked), shell doors are exactly PRINT/WAIT/SIGNAL/
+YIELD with no SEND/CALL/RECV, shell TCB is deleted before
+boot_vfs_server runs; seam spec written (retained task on
+CPTR_VFS_TCB 2100, endpoint 2101, chunked <=8-word transport,
+slot-12 grant, long-lived shell) — no transport invented.
+Lane 2 `orch2/lane2-vfs29` open post-mutation legs proven
+unreachable for just-resolved ids — pins only, residual closed.
+Lane 4 `orch2/lane4-linuxboot30` populate refusal atomicity +
+cmdline 4095/4096/4097 boundary: no refusal writes first —
+pins only. Lane 5 `orch2/lane5-bridge30` BYE/ByeAck lifecycle
+grid incl. documented stray-confirm Accepted row in Ready —
+pins only. Lane 6 `orch2/lane6-boot30` harness rc propagation
+fixture 16->24 (exec verbatim; runner-77 distinct from
+BLOCKED-77) — fixture only. Lane 8 `orch2/lane8-verify30`
+adversarial wave-30 verify PASS. Lane 9 `orch2/lane9-ci29`
+matrix with phantoms handled per protocol (one sanctioned
+clean -p r01a-host-invariants; disk freed to 9.6G).
+Integrator flips: two Lane-8 pins to dedupe contract.
+
+Architect gates on integrated tip (independent): r01a-host
+2063 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1391 passed; shared vb_decide 115 passed;
+abi-freeze/slots/inv-sym PASS; fixtures 24 + 26 (s10) + 62
+(phase4-esp) + 33 PASS; kernel build exit 0 (ELF 12507472 B);
+init LINK exit 0 (ELF 336192 B, sha256 c12c151b... unchanged);
+D1 pin fresh `e4af856c...5f4a` 8388608 B; ESP --check-pin
+MATCH (15677440 B). TESTED only — still nothing BOOTED (QEMU
+absent). Disk 9.6G free (88%).
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
