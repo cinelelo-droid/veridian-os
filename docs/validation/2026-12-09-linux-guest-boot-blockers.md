@@ -1,0 +1,339 @@
+# Linux Guest Boot Blockers — Lane 4 Inventory (Wave-6)
+
+Status: inventory only. **Linux reaching `/init` is not demonstrated on this
+base, and no boot claim is made.** Runtime validation is BLOCKED in this
+environment: `command -v qemu-system-x86_64` returned nothing (no QEMU
+binary), so no KVM/QEMU guest run was attempted. `/dev/kvm` exists on this
+host, but without QEMU it proves nothing about the guest path.
+
+- Base: `4531a4be9` (solo-integration pinned; dashboard commit on top per
+  the lane brief, not re-verified here beyond the pinned SHA).
+- Branch: `orch2/lane4-linuxboot`, worktree `/home/leonardo/wt/lane4w4`.
+- Scope read: `kernel/src/guest_control/` (`wire.rs`, `state.rs`),
+  `kernel/src/arch/x86_64/linux_boot.rs`, the Linux paths in `vmx.rs` and
+  `svm.rs`, `kernel/build.rs`, `kernel/src/main.rs`, `kernel/Cargo.toml`,
+  `tools/run-qemu-linux-kvm.sh`, `docs/phase-11_5-linux-guest-payload.md`,
+  `docs/ring0/HYPERVISOR_STATE.md`.
+
+Historical evidence, for context only: `docs/ring0/HYPERVISOR_STATE.md:21-27`
+records an SVM/NPT run that printed `Linux version` but ended with
+`init=false`, in logs (`output.log`, `linux-run2.log`) that are not present
+in this tree. That record does not show `/init` on any backend, and its
+line citations are stale against current code (for example it cites the SVM
+Linux launch at `svm.rs:1523-1555`; the launch is now at
+`kernel/src/arch/x86_64/svm.rs:1584`).
+
+## What exists
+
+| Piece | Location |
+|---|---|
+| Pure bzImage/initramfs validation, shared by VMX, SVM (via VMX prepare) and the host harness | `kernel/src/arch/x86_64/linux_boot.rs:105-173` |
+| Embedded payload linkage (build-time `include_bytes!` of env-named files) | `kernel/build.rs:15-73`, `kernel/src/arch/x86_64/vmx.rs:1236-1259` |
+| Guest RAM layout: 128 MiB, boot params / cmdline / kernel / initramfs / stack GPAs, fixed cmdline | `kernel/src/arch/x86_64/vmx.rs:264-276` |
+| Boot-params (zero page) construction incl. 3-entry e820 | `kernel/src/arch/x86_64/vmx.rs:1261-1311` |
+| Layout validation (ranges fit RAM, no overlap, cmdline shape) | `kernel/src/arch/x86_64/vmx.rs:1332-1426` |
+| Guest preparation: load protected payload + cmdline + initramfs, validate EPT | `kernel/src/arch/x86_64/vmx.rs:1516-1617` |
+| VMX entry: flat protected-mode guest state, `esi = boot_params`, `vmlaunch` | `kernel/src/arch/x86_64/vmx.rs:2657-2739`, `:3238-3270` |
+| SVM entry: reuses VMX preparation, protected-32 VMCB, `rsi = rdi = boot_params` | `kernel/src/arch/x86_64/svm.rs:2071-2100`, `:2726-2744` |
+| VMX exit loop: CPUID / IO / MSR emulation with fail-stop vocabulary | `kernel/src/arch/x86_64/vmx.rs:2809-3127` |
+| SVM exit loop: CPUID / IOIO / MSR, PIT IRQ0 injection on HLT | `kernel/src/arch/x86_64/svm.rs:2733-2860` |
+| Shared outcome vocabulary (`LinuxGuestResult`, `LINUX_FAIL_*` 0x100–0x104) | `kernel/src/arch/x86_64/vmx.rs:250-255`, `:482-523`; pinned by `kernel/tests/r01a-host/src/linux_guest_vocab_tests.rs` |
+| In-kernel launch wiring behind `hypervisor-linux-smoke` | `kernel/src/main.rs:877-911`, `kernel/src/arch/x86_64/hypervisor/mod.rs:43-64` |
+| Guest Control Protocol: wire codec + deterministic state machines | `kernel/src/guest_control/wire.rs`, `kernel/src/guest_control/state.rs` (see B8: not wired to boot) |
+| Repo payload: Alpine `bzImage` 6.6.14-virt (10,342,208 bytes) + uncompressed newc initramfs (817,664 bytes, first entry `init`) | `kernel/payloads/linux/` (host-measured this lane) |
+
+Boot sequence when everything is enabled: build with
+`linux-guest-embedded-payload` + `VERIDIAN_LINUX_BZIMAGE` /
+`VERIDIAN_LINUX_INITRAMFS` → `prepare_real_linux_guest_for_backend`
+(`vmx.rs:1500-1514`) validates and loads the guest → VMX `vmlaunch` or SVM
+`VMRUN` → exit loop emulates until a terminal marker/failure → report →
+VMXOFF / host boot continues (`vmx.rs:2456`, `main.rs:913`). It is a
+one-shot smoke, not a resident driver domain (B7).
+
+The in-repo payload fits the fixed layout on paper: protected payload
+10,326,848 bytes at GPA `0x0100_0000` ends at `0x019d9340`, before the
+initramfs GPA `0x0400_0000`; the initramfs ends at `0x040c7a00`, inside the
+128 MiB window. Fit is necessary, not sufficient (B3–B6).
+
+## Blockers
+
+### B1 — Payload linkage is opt-in, env-driven, and easy to miss
+
+- The feature is off by default (`kernel/Cargo.toml:105-107`:
+  `hypervisor-linux-smoke` and `linux-guest-embedded-payload` are opt-in;
+  package `default = []`). Without it, `LinuxPayload::real()` is `None`
+  (`vmx.rs:1241-1255`) and both backends report `PayloadMissing` before
+  VM-entry (`vmx.rs:2363-2368`, `svm.rs:1589-1594`).
+- With the feature, the build fails unless both env vars name readable
+  files (`kernel/build.rs:19-23`, `:76-92`).
+- Path defaults disagree: the KVM script defaults to
+  `target/linux-guest/bzImage` + `initramfs.cpio`
+  (`tools/run-qemu-linux-kvm.sh:11-12`, wired at `:538-546`), while the
+  repo payload lives at `kernel/payloads/linux/` (the Windows runner
+  defaults there; `docs/phase-11_5-linux-guest-payload.md:19-24`).
+  Using the repo payload on Linux requires explicit script flags.
+
+### B2 — Three payload validators, three vocabularies (drift risk)
+
+- `validate_linux_payload` (`linux_boot.rs:146-158`) checks only
+  non-empty bzImage plus initramfs shape. It does **not** parse the
+  bzImage header. Production is saved by a separate parse call
+  (`vmx.rs:1544-1545`), pinned as characterization this lane
+  (`payload_validation_does_not_parse_the_bzimage_header`).
+- `kernel/build.rs:109-144` re-implements a subset: size, `0xaa55`,
+  `HdrS`, protected-area presence — but **not** protocol ≥ 0x0200 and
+  **not** `code32_start != 0`, both of which `linux_boot.rs:116-133`
+  and the script's Python validator
+  (`tools/run-qemu-linux-kvm.sh:205-249`) do check. A payload can pass
+  the build and fail at guest preparation.
+- Initramfs validation (`linux_boot.rs:160-173`) is shallow: leading
+  `070701` plus `TRAILER!!!` anywhere. It never checks that an `/init`
+  entry exists or is executable, so an initramfs that panics with
+  "No working init found" passes validation. A gzip-compressed cpio
+  (the common distro form) is rejected as "not newc" (pinned this
+  lane); only uncompressed newc is accepted.
+- `BzImageHeader::parse` (`linux_boot.rs:105-143`) never checks
+  `kernel_alignment`, `payload_offset`/`payload_length`, or
+  `init_size`; the protected payload after the header is trusted
+  wholesale (B3).
+- The Mock source skips initramfs validation entirely
+  (`linux_boot.rs:155`) and its protected payload is one `0xf4` (HLT)
+  byte plus zeroes (`linux_boot.rs:45`). The mock prepare path
+  (`vmx.rs:1497`) can validate EPT layout but can never reach `/init`
+  by construction (pinned this lane).
+
+### B3 — Boot-params and entry assume one specific payload shape
+
+- Fixed GPAs: kernel `0x0100_0000`, initramfs `0x0400_0000`, RAM cap
+  128 MiB (`vmx.rs:264-274`). `code32_entry` is hard-set to the kernel
+  GPA (`vmx.rs:1549-1550`), ignoring the bzImage `kernel_alignment`
+  (the Alpine payload's alignment happens to equal the GPA).
+- `write_linux_boot_params` (`vmx.rs:1261-1311`) copies only setup
+  bytes `0x01f1..0x0290`, then overwrites a handful of fields
+  (loader type `0xff`, `loadflags |= 0x80`, `code32_start`, heap end
+  hardcoded `0xe000`, cmdline pointer, ramdisk pointer/size) and a
+  3-entry e820. It sets **no ACPI RSDP/XSDP pointer** (the zero page
+  field stays 0), no `init_size`, and no cmdline-size field. A kernel
+  that requires ACPI tables to enumerate a usable machine gets none;
+  whether the Alpine `virt` kernel boots far enough without ACPI is
+  unverified (no QEMU run, B10).
+- The cmdline is fixed (`vmx.rs:275-276`):
+  `console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr
+  init=/init panic=1 nosmp`. No `root=`, no disk: the initramfs is the
+  only rootfs, and `panic=1` turns any early panic into a reboot →
+  triple-fault/unknown-exit stop (B4).
+
+### B4 — VMX exit handling stops at the first unsupported event
+
+- **HLT stops the run** (`vmx.rs:2938-2950`: `VmExitAction::Stop`,
+  result `Halted`). Linux halts whenever it idles waiting for a timer
+  tick; the first such HLT ends the guest.
+- **No interrupt is ever injected.** VM-entry interrupt info is
+  written as 0 (`vmx.rs:2784`); there is no interrupt-window exiting,
+  no virtual APIC/PIC delivery. Without a timer IRQ the kernel cannot
+  advance time-dependent boot work.
+- **Exit budget:** unconditional IO exiting + CPUID exiting + HLT
+  exiting (`vmx.rs:2750-2753`) against `LINUX_MAX_EXITS = 100_000`
+  (`vmx.rs:255`, enforced `:2830-2838`). Every serial poll and
+  `cpuid` burns the budget; 100k exits is plausibly exhausted during
+  early boot, before `/init`.
+- **MSR whitelist:** ~15 MSRs plus an MTRR sink
+  (`vmx.rs:1905-1929`, `:1931-2013`); anything else stores
+  `LINUX_FAIL_MSR` and stops (`vmx.rs:1886-1895` →
+  `UnsupportedMsr`).
+- **PIO whitelist:** UART, port `0x80`, and a stub set (PIC masks,
+  PIT latches, CMOS fixed values, PS/2 returning 0, PCI config read
+  as absent `0xff…`) in `vmx.rs:2017-2108`. Any other port, or
+  string/REP IO, stops with `UnsupportedPort`
+  (`vmx.rs:3114-3120` via `record_bad_io`).
+- **EPT faults stop:** outside-RAM GPA (including the LAPIC/IOAPIC
+  MMIO hole at `0xfee0_0000` and HPET — EPT maps only the 128 MiB RAM
+  window, `vmx.rs:1531-1542`) stores `LINUX_FAIL_BAD_EPT`
+  (`vmx.rs:2929`) → `EptViolation`.
+- **Unknown exits stop** (`vmx.rs:2978` → `UnknownExit`): CR/DR
+  accesses, triple-fault related reasons, etc. all end the run.
+- CPUID is heavily filtered: leaf 7 returns all-zeroes
+  (`vmx.rs:1797-1802`), leaf 1 advertises a narrow feature subset
+  (`vmx.rs:1772-1796`), and leaf 0 reports max leaf 7
+  (`vmx.rs:1763-1770`), so the guest sees a much older CPU than the
+  host.
+
+### B5 — SVM path: stricter gates, same stop-on-error shape, divergent CPUID
+
+- Hard capability gates before any VMRUN: nested paging
+  (`svm.rs:1596-1599`, `MissingCapability("np")`) and NRIPS
+  (`svm.rs:1600-1606`, `MissingCapability("nrips")`, with an explicit
+  "no TCG byte-advance fallback" note). The KVM script enforces the
+  same gate from a probe log (`tools/run-qemu-linux-kvm.sh:553-559`).
+- NPF faults stop the run as `EptViolation`
+  (`svm.rs:3071-3083`); shutdown (`svm.rs:2789`), invalid
+  (`svm.rs:2800`), and unknown exits stop as `UnknownExit` (run loop
+  `svm.rs:2755-2828`). Same 100k exit budget (`svm.rs:154`, enforced
+  `svm.rs:2830-2838`).
+- SVM *does* inject one interrupt: on a HLT exit with interrupts
+  enabled, PIC IRQ0 unmasked, and PIT channel 0 programmed, it writes
+  EVENTINJ with the PIC base vector (`svm.rs:2771-2785`). VMX has no
+  equivalent (B4) — the backends are not at parity.
+- CPUID diverges from VMX: SVM leaf 0 claims `GenuineIntel` with max
+  leaf `0x16` (`svm.rs:3119-3128`) and leaf `0x15` fabricates a 1 GHz
+  TSC (`svm.rs:3153-3162`), while VMX reports `VeridianVM` / max leaf
+  7 and zeroes leaf 7 on both (`svm.rs:3146-3151`,
+  `vmx.rs:1797-1802`). The same guest sees different machines per
+  backend; the shared `LINUX_FAIL_*` vocabulary is pinned, the CPUID
+  vocabulary is not.
+- SVM panic markers deliberately do not stop the run (the stack
+  trace keeps printing, `svm.rs:2951`), unlike VMX
+  (`vmx.rs:3065-3069`). Result classification still records
+  `GuestPanic` on both.
+
+### B6 — No guest devices beyond a stub serial console
+
+- PCI config space reads as absent (`0xff…`, `vmx.rs:2098-2105`,
+  `:2128-2135`); there is no virtio-blk/net, no disk, no network.
+  The phase contract says so explicitly
+  (`docs/phase-11_5-linux-guest-payload.md:114-116`). Anything the
+  guest needs must already be inside the initramfs.
+- No MMIO devices: EPT/NPT map RAM only (B4/B5), so LAPIC/IOAPIC,
+  HPET, and any BAR access faults as `EptViolation`.
+- The virtual UART is output-only in practice: guest reads of the
+  16550 return the stored `rbr` (`vmx.rs:592-612`), which nothing
+  ever fills. There is no host→guest input path, so an interactive
+  `/init` shell cannot receive keystrokes even if reached.
+- Output detection is line-based over a 160-byte buffer
+  (`vmx.rs:225`, flush at `:713`); markers split across flushes or
+  longer than the buffer can be missed (B9).
+
+### B7 — Lifecycle is a one-shot smoke, not a driver domain
+
+- The run stops at the first terminal condition: `/init` marker,
+  panic marker, HLT (VMX), exit limit, or any fail-stop above. On
+  the `/init` marker the host-side loop stops
+  (`vmx.rs:3060-3064`); the kernel then VMXOFFs and continues its own
+  boot (`vmx.rs:2456`, `main.rs:913`). There is no resume, no
+  second-entry, no guest reboot/poweroff handling: the example
+  `/init` poweroff loops forever in-guest
+  (`docs/phase-11_5-linux-guest-payload.md:35-40`), and a real
+  poweroff/reboot would surface as an unknown/shutdown exit.
+- Single BSP vCPU only ("Uma vCPU, sem guest SMP…",
+  `docs/ring0/HYPERVISOR_STATE.md:19`); `nosmp` in the cmdline
+  matches. No AP INIT/SIPI, no vCPU lifecycle.
+- After the smoke, nothing keeps the guest alive across the host
+  boot: no driver-domain component owns it (B8), so "Linux boots"
+  even if later demonstrated would still be a transient smoke, not
+  the LDD/VMM production configuration AGENTS.md HW-01/LDD-01
+  requires (`AGENTS.md:258-263`).
+
+### B8 — The Guest Control plane is not on the boot path
+
+- `guest_control` is declared only under `feature = "guest-control"`
+  (`kernel/src/main.rs:37-38`) and the module is
+  `#![allow(dead_code)]` (`kernel/src/guest_control/mod.rs:13`).
+  The feature comment states the design: "transport + inprocess
+  remain userland" (`kernel/Cargo.toml:98-100`).
+- `GuestControlPlane` (`kernel/src/guest_control/state.rs:6311`)
+  has **no production caller**: every instantiation is inside
+  `state.rs` unit tests. `StartComponent` never reaches
+  `launch_linux_guest_smoke`; component lifecycle, grants, and
+  health/shutdown messages are validated protocol machinery with no
+  actuator in the kernel.
+- Consequence for this lane's tests: the wire/state validation
+  vocabulary is real and now host-exercised in r01a-host (below),
+  but green vocabulary tests say nothing about reaching `/init`.
+
+### B9 — Success markers and recorded evidence do not line up
+
+- `InitReached` fires only on the kernel's own
+  `Run /init as init process` line (`vmx.rs:258`, detected at
+  `:713`; SVM twin `svm.rs:167`, `:1840`). The phase doc instead
+  requires the initramfs `/init` to echo
+  `VeridianOS Linux guest init reached`
+  (`docs/phase-11_5-linux-guest-payload.md:26-31`) — a string
+  **neither backend searches for**. A guest doing exactly what the
+  doc says would never set `init_reached`.
+- The only other recorded Linux evidence is the historical SVM
+  `Linux version`-only run in `docs/ring0/HYPERVISOR_STATE.md:21-27`
+  (logs absent from this tree), i.e. `LinuxVersionSeen`, never
+  `InitReached`, on either backend. Current-tree status per that
+  doc: Linux boot `Unknown`, Linux init `Unknown`
+  (`docs/ring0/HYPERVISOR_STATE.md:50-51`).
+
+### B10 — Environment blocker (this lane)
+
+- No `qemu-system-x86_64` binary on this host (observed this lane),
+  so neither a QEMU/KVM guest boot nor the
+  `tools/run-qemu-linux-kvm.sh` NRIPS-gated campaign could run.
+  All runtime statements above are code-read, not observed runs.
+  `/dev/kvm` presence alone does not unblock this: the script also
+  requires a nested-SVM probe log confirming `nrips=true`
+  (`tools/run-qemu-linux-kvm.sh:553-559`), which needs QEMU.
+
+## Host verification added this lane (Wave-6)
+
+Production code unchanged. Tests only:
+
+- `kernel/tests/r01a-host/src/guest_control/` (new shim) +
+  `guest_control_vocab_tests.rs` (new, 7 tests): flag admission
+  (unknown bits / RESPONSE+EVENT), per-kind flag rules, closed
+  `MessageType` (1–14) and `Role` (1–2) vocabularies, the feature
+  dependency matrix, `validate_feature_set` version gating,
+  `VersionRange` ordering/major rules, and each `HelloPayload`
+  rejection field. Mounting `state.rs` also runs its 63 in-file
+  tests and `wire.rs`'s 20 in-file tests in the host harness for
+  the first time (they previously only ran via the kernel target's
+  own test cfg, which the host cannot build).
+- `linux_boot_payload_tests.rs` (+6 tests): protocol boundary
+  exactly `0x0200`, `protected_offset == len` rejection vs.
+  one-sector acceptance, header-at-minimum-size, initramfs
+  magic/trailer vocabulary incl. gzip rejection, and the two
+  characterization pins from B2 (validator/parse separation, mock
+  bypass).
+
+Gate command (run from `/tmp`; the repo `.cargo/config.toml`
+build-std breaks host builds by CWD — see
+`tools/run-r01a-host.sh:9-16`):
+
+```text
+cd /tmp && CARGO_BUILD_JOBS=3 \
+  CARGO_TARGET_DIR=/home/leonardo/veridian-os/target \
+  RUST_MIN_STACK=67108864 \
+  cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  → 25 passed (19 baseline + 6 new)
+… cargo test … guest_control
+  → 90 passed (83 production in-file + 7 new vocabulary)
+```
+
+Full suite (same invocation without the filter, `-- --test-threads=1`):
+1157 unit tests — 1138 passed, 19 ignored, 0 failed; 19 doctests
+passed. Baseline at `4531a4be9` was 1061 unit tests (19 of them
+Linux-filtered); this lane adds 96 (83 production guest-control
+in-file + 7 vocabulary + 6 payload boundary) with no production
+code change.
+
+## Suggested unblock order
+
+1. **VMX parity with SVM:** resume on HLT with timer injection
+   (interrupt-window or entry-intr-info), or stop claiming VMX
+   parity. Until then VMX `InitReached` is unreachable in
+   principle whenever the kernel idles before `/init`.
+2. **Exit budget:** selective IO exiting (UART window) and/or a
+   budget sized from a measured boot, with the count reported.
+   100k unconditional exits is a guess that early boot likely
+   burns.
+3. **One payload validator:** make `linux_boot.rs` the single
+   vocabulary consumed by `build.rs` and the KVM script; add
+   protocol/`code32_start` parity to build.rs now, `/init`
+   presence + alignment/payload-length checks next.
+4. **Machine description:** minimal ACPI RSDP (or DT) in the zero
+   page, and an MMIO window for LAPIC/HPET in EPT/NPT, or a
+   documented kernel config that needs neither.
+5. **Marker alignment:** teach the UART detectors the phase-doc
+   init string (or fix the doc to the kernel string) so
+   `InitReached` means one thing on both backends.
+6. **Lifecycle:** a driver-domain owner that starts/stops the
+   guest (wire `StartComponent` → `launch_linux_guest_smoke`),
+   handles guest poweroff/reboot, and forwards console input.
+7. **Campaign:** with QEMU present, run the NRIPS-gated KVM
+   script against the repo payload and record the
+   `LinuxGuestSmokeReport` verbatim before claiming any boot.
+
+
