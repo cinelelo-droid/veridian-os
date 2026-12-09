@@ -6384,3 +6384,420 @@ fn arg_block_zero_len_legacy_path_stores_and_clears_nothing_pin() {
         "the carriage window must hold no TCB store (store stays post-commit)"
     );
 }
+
+// ---------------------------------------------------------------------
+// Lane 3 proc22: destroy/reuse window audit for
+// `deliver_arg_block_at_start` (wave-22 Lane 7 noted `destroy_vspace`
+// takes no EDIT lock, which blocked peer-site hoisting). Question:
+// while delivery holds `THREADS[peer]` and copies the arg block into
+// the peer frame, can `destroy_vspace` (or a cspace-free path) free
+// or re-mint the destination between the Inactive recheck and the
+// copy?
+//
+// Verdict (TESTED only, source level): no race demonstrated. The
+// exclusion chain has three independent legs, none of them EDIT
+// against destroy (destroy takes no EDIT at all — pin 2):
+// (1) the CREATED_VSPACES admission interlock: delivery's
+// `thread_admissions` increment and destroy's claim check-and-set
+// serialise on the same registry lock, so either delivery is refused
+// (`destroying`) before any copy, or destroy is refused
+// (`thread_admissions != 0`) for the whole bracketed copy;
+// (2) `THREADS[peer]` held across recheck+copy blocks the delete
+// phase-1 publish and the slot erase, and blocks the destroy scan
+// on that slot — the scan then observes the peer and refuses unless
+// the peer is the dying quiescent owner, a shape the recheck's
+// `dying` leg refuses;
+// (3) the under-EDIT recheck (generation, dying, vspace_root) closes
+// the probe-to-admission gap, including the unregistered-root
+// admission arm: a freed-then-reminted PML4 can only be reached by a
+// new generation, which the recheck refuses. Slot reuse always
+// mints a fresh monotonic generation (pin 4).
+//
+// Cspace legs: `destroy_cspace`, `revoke_cap_in_slot`, and
+// `unbind_tcb_objects_for` take CAP_SPACE (+ CDT/PMM) only — delivery's
+// locks do not exclude them. They cannot erase the peer TCB
+// (TCB-bearing cspaces are refused before any free; unbind runs only
+// after the slot erase) and cannot destroy the VSpace (no such call);
+// revoke frees no PMM frame at all. Their PMM frees (untyped ranges,
+// directly-owned frames) are cap-reference guarded.
+//
+// Residual, precisely: a destination frame backed by a Frame/untyped
+// cap whose last cap reference disappears via `destroy_cspace` while
+// its mapping persists, in a cspace holding no TCB cap, would be
+// PMM-freed without EDIT/THREADS/admission exclusion — delivery's
+// locks do not cover CAP_SPACE holders. No in-tree path constructs
+// that shape for this destination: the auto-provisioned stack is a
+// PMM-direct frame with no Frame cap (pin 5), released only through
+// the EDIT-taking unmap funnel (pin 6); the peer cspace is
+// TCB-refused; any other cspace's free is reference-guarded. A fix
+// for that theoretical shape would live in `cap/space.rs` (not
+// scheduler-owned), so per the lane rule this lands pins + this
+// comment only — no production change, no lock-order change.
+// ---------------------------------------------------------------------
+
+/// Pin (1): delivery brackets EDIT+THREADS+copy inside one admission:
+/// probe lock, admission begin, EDIT wrapper, peer THREADS lock,
+/// vspace_root recheck, copy, admission end — in that order.
+#[test]
+fn arg_block_delivery_admission_brackets_edit_thread_copy_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let window = deliver_fn_window(&src);
+    let probe_at = window
+        .find("let thread = THREADS[thread_idx].lock();")
+        .expect("probe must take the peer THREADS lock first");
+    let begin_at = window
+        .find("crate::mm::vmm::vspace_thread_admission_begin(vspace)")
+        .expect("admission must begin after the probe");
+    let edit_at = window
+        .find("crate::mm::vmm::with_page_table_edit_locked(|| {")
+        .expect("the copy section must run under the EDIT wrapper");
+    let inner_at = window
+        .find("let mut thread = THREADS[thread_idx].lock();")
+        .expect("the copy section must re-take the peer THREADS lock");
+    let root_at = window
+        .find("entry_slot.tcb.vspace_root != vspace")
+        .expect("the recheck must pin the probed vspace root");
+    let copy_at = window
+        .find("copy_to_user_in_vspace(vspace, layout.block_ptr")
+        .expect("the copy must follow the recheck under the same hold");
+    let end_at = window
+        .find("crate::mm::vmm::vspace_thread_admission_end(vspace);")
+        .expect("admission must end after the EDIT section");
+    assert!(
+        probe_at < begin_at
+            && begin_at < edit_at
+            && edit_at < inner_at
+            && inner_at < root_at
+            && root_at < copy_at
+            && copy_at < end_at,
+        "admission must bracket EDIT + THREADS + recheck + copy (probe < begin < EDIT < THREADS < root recheck < copy < end)"
+    );
+}
+
+/// Pin (2): the CREATED_VSPACES interlock is atomic on one registry
+/// lock in both directions — admission increments only under
+/// `!destroying` (unregistered roots admitted), destroy's claim
+/// refuses on a live admission and sets `destroying` before any
+/// scan/free — and destroy takes no EDIT lock at all, so EDIT is
+/// never the destroy exclusion.
+#[test]
+fn vspace_destroy_claim_admission_interlock_pin() {
+    let vmm = crate::source_pins::read_anchor("kernel/src/mm/vmm.rs");
+    let begin = window_from(
+        &vmm,
+        "pub fn vspace_thread_admission_begin(",
+        "pub fn vspace_thread_admission_end(",
+    );
+    let destroying_at = begin
+        .find("Some(entry) if !entry.destroying => {")
+        .expect("admission must refuse a destroying-claimed root");
+    let incr_at = begin
+        .find("entry.thread_admissions = entry.thread_admissions.saturating_add(1);")
+        .expect("admission must increment under the registry lock");
+    assert!(
+        destroying_at < incr_at && begin.contains("None => true,"),
+        "admission must increment only when !destroying; unregistered (kernel) roots pass"
+    );
+
+    let inner = window_from(
+        &vmm,
+        "fn destroy_vspace_inner(",
+        "/// A1 bringup evidence",
+    );
+    let registry_at = inner
+        .find("CREATED_VSPACES.lock()")
+        .expect("destroy must claim under the registry lock first");
+    let admissions_at = inner
+        .find("entry.thread_admissions != 0")
+        .expect("the claim must refuse a live admission");
+    let refusal_at = inner
+        .find("VSpace has a thread admission in progress")
+        .expect("the claim refusal must name the live admission");
+    let set_at = inner
+        .find("entry.destroying = true;")
+        .expect("the claim must set destroying before scanning");
+    let scan_at = inner
+        .find("vspace_has_no_cpu_or_thread_users(root, owner)?;")
+        .expect("the claim must precede the thread-user scan");
+    let free_at = inner
+        .find("pmm.free(root, 0);")
+        .expect("the PML4 must be freed only after the scan");
+    let clear_at = inner[free_at..]
+        .find("*slot = None;")
+        .expect("the registry record must be released after the free")
+        + free_at;
+    assert!(
+        registry_at < admissions_at
+            && admissions_at < refusal_at
+            && refusal_at < set_at
+            && set_at < scan_at
+            && scan_at < free_at
+            && free_at < clear_at,
+        "claim order must be registry lock, admission refusal, destroying set, scan, free, record release"
+    );
+    assert!(
+        !inner.contains("lock_page_table_edit")
+            && !inner.contains("with_page_table_edit_locked")
+            && !inner.contains("PAGE_TABLE_EDIT_LOCK"),
+        "destroy_vspace_inner must take no EDIT lock (admission + scan are its exclusion, not EDIT)"
+    );
+}
+
+/// Pin (3): the destroy scan takes every THREADS slot in turn; any
+/// entry still naming the root refuses unless it is the recorded
+/// owner in the exact quiescent shape (identity, Inactive, dying,
+/// no CPU, no switch-out). Plain destroy (owner `None`) refuses on
+/// any root user whatsoever.
+#[test]
+fn vspace_destroy_scan_locks_every_thread_pin() {
+    let vmm = crate::source_pins::read_anchor("kernel/src/mm/vmm.rs");
+    let scan = window_from(
+        &vmm,
+        "fn vspace_has_no_cpu_or_thread_users(",
+        "fn validate_user_half(",
+    );
+    let active_at = scan
+        .find("cannot destroy the active VSpace")
+        .expect("the active-vspace leg must exist");
+    let loop_at = scan
+        .find("for idx in 0..crate::sched::scheduler::MAX_THREADS {")
+        .expect("the scan must sweep every thread slot");
+    let lock_at = scan
+        .find("crate::sched::scheduler::THREADS[idx].lock()")
+        .expect("the scan must lock each slot in turn");
+    let root_at = scan
+        .find("if entry.tcb.vspace_root != root {")
+        .expect("the scan must match on the vspace root");
+    let identity_at = scan
+        .find("identity.matches(idx, entry.tcb.generation)")
+        .expect("owner quiescence must pin the full identity");
+    let inactive_at = scan
+        .find("entry.tcb.state == crate::sched::lifetime::ThreadState::Inactive")
+        .expect("owner quiescence must demand Inactive");
+    let dying_at = scan
+        .find("entry.tcb.dying")
+        .expect("owner quiescence must demand dying");
+    let cpu_at = scan
+        .find("entry.tcb.active_on_cpu.is_none()")
+        .expect("owner quiescence must demand no CPU");
+    let switch_at = scan
+        .find("entry.tcb.switch_out.is_none()")
+        .expect("owner quiescence must demand no switch-out");
+    let refusal_at = scan
+        .find("return Err(\"VSpace has live thread users\");")
+        .expect("a live root user must refuse the destroy");
+    assert!(
+        active_at < loop_at
+            && loop_at < lock_at
+            && lock_at < root_at
+            && identity_at < inactive_at
+            && inactive_at < dying_at
+            && dying_at < cpu_at
+            && cpu_at < switch_at
+            && switch_at < refusal_at,
+        "scan order must be active leg, per-slot lock, root match, quiescence legs, refusal"
+    );
+    assert!(
+        scan.contains(".unwrap_or(false)"),
+        "plain destroy (no owner) must refuse on any root user (quiescence defaults false)"
+    );
+}
+
+/// Pin (4): the reaper destroys only a proven-quiescent owner, the
+/// delete erase (`*thread = None`) sits between the phase-1 dying
+/// publish and the cspace unbind, and slot reuse always mints a
+/// fresh monotonic generation — so a re-minted destination is
+/// unreachable for a stale delivery identity.
+#[test]
+fn reaper_quiescence_before_destroy_and_erase_before_unbind_pin() {
+    let sched = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let quiescent = window_from(
+        &sched,
+        "fn pending_exit_is_quiescent(",
+        "fn retryable_destroy_error(",
+    );
+    let lock_at = quiescent
+        .find("let thread = THREADS[identity.index].lock();")
+        .expect("quiescence must take the owner THREADS lock");
+    let gen_at = quiescent
+        .find("entry.tcb.generation == identity.generation")
+        .expect("quiescence must pin the generation");
+    let dying_at = quiescent
+        .find("entry.tcb.dying")
+        .expect("quiescence must demand dying");
+    let inactive_at = quiescent
+        .find("entry.tcb.state == ThreadState::Inactive")
+        .expect("quiescence must demand Inactive");
+    let cpu_at = quiescent
+        .find("entry.tcb.active_on_cpu.is_none()")
+        .expect("quiescence must demand no CPU");
+    let switch_at = quiescent
+        .find("entry.tcb.switch_out.is_none()")
+        .expect("quiescence must demand no switch-out");
+    assert!(
+        lock_at < gen_at
+            && gen_at < dying_at
+            && dying_at < inactive_at
+            && inactive_at < cpu_at
+            && cpu_at < switch_at,
+        "quiescence order must be lock, generation, dying, Inactive, no CPU, no switch-out"
+    );
+
+    let reap = window_from(&sched, "fn reap_exited_thread(", "#[unsafe(no_mangle)]");
+    let quiet_at = reap
+        .find("pending_exit_is_quiescent(identity)")
+        .expect("the reaper must prove quiescence first");
+    let destroy_at = reap
+        .find("destroy_vspace_for_owner(record.vspace, identity)")
+        .expect("the reaper must destroy for the proven owner");
+    let erase_call_at = reap
+        .find("delete_thread_identified_after_vspace_destroy(identity)")
+        .expect("the reaper must erase the TCB only after the destroy");
+    assert!(
+        quiet_at < destroy_at && destroy_at < erase_call_at,
+        "reaper order must be quiescence, owner destroy, TCB erase"
+    );
+
+    let delete = window_from(
+        &sched,
+        "fn delete_thread_identified_inner(",
+        "/// Fastpath context switch",
+    );
+    let publish_at = delete
+        .find("entry.tcb.dying = true;")
+        .expect("phase 1 must publish dying under the TCB lock");
+    let erase_at = delete[publish_at..]
+        .find("*thread = None;")
+        .expect("phase 3 must erase the slot under the same lock")
+        + publish_at;
+    let unbind_at = delete
+        .find("crate::cap::space::unbind_tcb_objects_for(identity);")
+        .expect("cspace unbind must follow the slot erase");
+    assert!(
+        publish_at < erase_at && erase_at < unbind_at,
+        "delete order must be dying publish, slot erase, cspace unbind"
+    );
+
+    let tcb = crate::source_pins::read_anchor("kernel/src/sched/tcb.rs");
+    assert_eq!(
+        tcb.matches("NEXT_GENERATION.fetch_add(1, core::sync::atomic::Ordering::Relaxed)")
+            .count(),
+        1,
+        "the sole generation mint must be the monotonic fetch_add in Tcb::new"
+    );
+}
+
+/// Pin (5): `destroy_cspace` frees no TCB and touches no VSpace or
+/// THREADS — TCB-bearing cspaces are refused (twice: preflight and
+/// post-clear) before any object free, every free is cap-reference
+/// guarded, and the SYS_PROCESS_EXIT site deletes siblings before
+/// destroying the cspace. The auto-provisioned destination frame is
+/// PMM-direct (no Frame cap, no retype), funnel-mapped at CONFIGURE.
+#[test]
+fn cspace_destroy_refuses_tcb_and_never_touches_vspace_or_threads_pin() {
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    let win = window_from(&space, "pub fn destroy_cspace(", "impl CapabilitySpace {");
+    assert!(
+        win.contains("let mut space = CAP_SPACE.lock();"),
+        "destroy_cspace must run under the CAP_SPACE lock"
+    );
+    let refusal = "return Err(\"cspace still owns a TCB object (A3 ordering)\");";
+    assert_eq!(
+        win.matches(refusal).count(),
+        2,
+        "both TCB preflights (pre-mutation and post-clear) must refuse"
+    );
+    let refusal_at = win.find(refusal).expect("the preflight refusal must exist");
+    let phase3_at = win
+        .find("Phase 3: free unreferenced objects")
+        .expect("object frees must be Phase 3");
+    assert!(
+        refusal_at < phase3_at,
+        "the TCB refusal must precede every object free"
+    );
+    assert_eq!(
+        win.matches("space.object_referenced(cap_type, obj_id)").count(),
+        2,
+        "untyped and main-loop frees must both be cap-reference guarded"
+    );
+    assert!(
+        win.contains("Unreachable: the preflight above refuses TCB-bearing"),
+        "the Tcb free arm must stay unreachable-continue behind the preflight"
+    );
+    assert!(
+        !win.contains("destroy_vspace")
+            && !win.contains("CREATED_VSPACES")
+            && !win.contains("THREADS[")
+            && !win.contains("lock_page_table_edit")
+            && !win.contains("with_page_table_edit_locked"),
+        "destroy_cspace must never destroy a VSpace, erase a thread, or take EDIT/registry locks"
+    );
+
+    let arm = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let exit = window_from(&arm, "SYS_PROCESS_EXIT =>", "Mark dying + block permanently");
+    let sibling_at = exit
+        .find("scheduler::delete_thread_identified(*identity)")
+        .expect("the exit door must delete siblings first");
+    let cspace_at = exit
+        .find("crate::cap::space::destroy_cspace(own_cspace)")
+        .expect("the exit door must destroy the cspace after sibling deletes");
+    assert!(
+        sibling_at < cspace_at,
+        "SYS_PROCESS_EXIT order must be sibling TCB deletes, then cspace destroy"
+    );
+
+    let prov = window_from(
+        &arm,
+        "Auto-provision user stack when stack_top == 0",
+        "let previous_provisioned",
+    );
+    let alloc_at = prov
+        .find("match pmm.allocate(0) {")
+        .expect("the auto-provisioned stack must be a PMM-direct frame");
+    let map_at = prov
+        .find(".map_page(")
+        .expect("the auto-provisioned stack must be funnel-mapped");
+    assert!(
+        alloc_at < map_at
+            && !prov.contains("CapType::Frame")
+            && !prov.contains("retype"),
+        "auto-provision must allocate PMM-direct and funnel-map, with no Frame cap or retype"
+    );
+}
+
+/// Pin (6): the provisioned-stack release path is EDIT-excluded
+/// during a delivery copy — the unmap funnel takes the page-table
+/// edit lock before touching the PTE, and the releaser frees the
+/// frame only after that funnel unmap returns.
+#[test]
+fn provisioned_stack_release_is_edit_funnel_pin() {
+    let vmm = crate::source_pins::read_anchor("kernel/src/mm/vmm.rs");
+    let unmap = window_from(&vmm, "pub fn unmap_page(&mut self", "pub fn translate");
+    let edit_at = unmap
+        .find("let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();")
+        .expect("the unmap funnel must take the EDIT lock");
+    let pte_at = unmap
+        .find("self.unmap_page_no_flush(virt)")
+        .expect("the funnel must clear the PTE only under EDIT");
+    assert!(
+        edit_at < pte_at,
+        "unmap funnel order must be EDIT take before PTE clear"
+    );
+
+    let helpers = crate::source_pins::read_anchor("kernel/src/syscall/helpers.rs");
+    let release = window_from(
+        &helpers,
+        "pub(super) fn release_provisioned_user_stack(",
+        "pub(super) fn bound_tcb_identity(",
+    );
+    let unmap_at = release
+        .find("vmm.unmap_page(VirtAddr::new(stack_va))")
+        .expect("release must unmap through the funnel");
+    let free_at = release
+        .find("crate::mm::pmm::PMM.lock().free(stack_phys, 0);")
+        .expect("release must free the frame after the funnel unmap");
+    assert!(
+        unmap_at < free_at,
+        "release order must be funnel unmap before PMM free"
+    );
+}
