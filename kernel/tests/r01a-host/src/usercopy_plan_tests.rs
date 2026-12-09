@@ -4288,3 +4288,165 @@ fn sec34_do_switch_release_mask_coherence_pin() {
         "handoff claim binds the assignment and writes no placement (sec34)"
     );
 }
+
+/// sec35 (Lane 7 wave-37): wave-36 REPLY_RECV RecvOutput-write audit.
+/// The two wave-36 completion writes added by the badge-unification
+/// fix (the no-tx-frame immediate arm and the no-reply-target pending
+/// resume arm) are pinned against their sibling REPLY_RECV completion
+/// writes: chained, pending-under-reply-target, and immediate-under-
+/// no-reply-target. All five writes share one validation shape: the
+/// r14 out pointer is taken from the frame register, a zero pointer
+/// skips the copy entirely, and a non-zero pointer goes through
+/// write_recv_output, whose own zero guard returns Ok and whose
+/// copy_to_user entry runs validate_user_window (bounds via
+/// validate_user_bounds plus a mapped-page walk) before any byte is
+/// copied. No sibling checks alignment: validate_user_bounds rejects
+/// only overflow and addresses above canonical top, with no page or
+/// structure alignment test, and the byte copy needs none. The new
+/// writes hold EDIT in closure form across the copy alone with the
+/// failure serial after the guard drops, while the three older
+/// siblings hold the guard variable across the same span; the hold
+/// span is identical, only the spelling differs. On copy failure
+/// every REPLY_RECV completion only logs serially, then still sets
+/// the result registers and returns the message word; neither new
+/// write returns the typed copyout error the SYS_RECV arm returns,
+/// matching every REPLY_RECV sibling. Sender unblock precedes the
+/// copy in both new writes, exactly as in the immediate and pending
+/// siblings; only the chained sibling copies before it unblocks its
+/// next client. The one upfront-validation difference is arm-level
+/// and pre-existing: SYS_RECV validates its output pointer before
+/// dequeue, while no REPLY_RECV completion does; the new writes skip
+/// nothing their siblings perform. Pins only, no kernel change
+/// demonstrated. Textual pin only: no boot claim.
+#[test]
+fn sec35_reply_recv_new_writes_validation_parity_pin() {
+    let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let helpers = source_pins::read_anchor("kernel/src/syscall/helpers.rs");
+    let usercopy = source_pins::read_anchor("kernel/src/mm/usercopy.rs");
+    let range = source_pins::read_anchor("kernel/src/mm/user_range.rs");
+
+    fn between<'a>(s: &'a str, start: &str, end: &str) -> &'a str {
+        let at = s.find(start).expect("slice start");
+        let rest = &s[at..];
+        let stop = rest.find(end).expect("slice end");
+        &rest[..stop]
+    }
+    fn ordered_after(s: &str, start: usize, first: &str, second: &str, label: &str) {
+        let rest = &s[start..];
+        let first_at = rest.find(first).expect(label);
+        let second_at = rest
+            .find(second)
+            .expect("second needle (sec35)");
+        assert!(first_at < second_at, "order holds: {label} (sec35)");
+    }
+
+    let reply = between(&sys, "SYS_REPLY_RECV => {", "SYS_POLICY_INJECT => {");
+    // Five frame-r14 writes in the arm: chained, the new no-tx-frame
+    // immediate, pending, immediate, and the new no-reply pending
+    // resume. Each is zero-guarded, and the arm holds EDIT three
+    // times as a closure (peer frame write plus the two new writes)
+    // and three times as a guard variable (chained, pending,
+    // immediate).
+    assert_eq!(reply.matches("let rx_out_ptr = frame.r14;").count(), 5);
+    assert_eq!(reply.matches("if rx_out_ptr != 0 {").count(), 5);
+    assert_eq!(reply.matches("write_recv_output(").count(), 5);
+    assert_eq!(reply.matches("with_page_table_edit_locked(|| {").count(), 3);
+    assert_eq!(
+        reply.matches("let _edit = crate::mm::vmm::lock_page_table_edit();").count(),
+        3
+    );
+    assert_eq!(reply.matches("validate_optional_user_output").count(), 0);
+    assert_eq!(reply.matches("SYS_ERR_IPC_COPYOUT").count(), 0);
+
+    // New no-tx-frame immediate: sender tid read before the EDIT
+    // closure, copy inside it, and the non-syscall sender unblock
+    // immediately before the guarded copy block.
+    let new_imm = "let rx_out_ptr = frame.r14;\n                            if rx_out_ptr != 0 {\n                                let sender_tid =\n                                    scheduler::with_tcb_mut(sender_idx, |tcb| tcb.tid).unwrap_or(0);\n                                let copy_result =\n                                    crate::mm::vmm::with_page_table_edit_locked(|| {\n                                        write_recv_output(";
+    assert!(reply.contains(new_imm), "new immediate write shape (sec35)");
+    let imm_at = reply.find(new_imm).expect("new immediate (sec35)");
+    ordered_after(
+        reply,
+        imm_at,
+        "with_page_table_edit_locked(|| {",
+        "SYS_REPLY_RECV copy_to_user failed",
+        "new immediate serial after EDIT closure",
+    );
+    ordered_after(
+        reply,
+        imm_at,
+        "SYS_REPLY_RECV copy_to_user failed",
+        "frame.rdi = message.badge;",
+        "new immediate registers still set after serial",
+    );
+    assert!(
+        reply.contains(
+            "scheduler::unblock_thread_exact(sender_idx, sender_generation);\n                            }\n\n                            let rx_out_ptr = frame.r14;"
+        ),
+        "new immediate unblocks sender before the copy (sec35)"
+    );
+
+    // New no-reply-target pending resume: same shape on the pending
+    // message, unblock before copy, registers after the serial.
+    let new_pend = "let rx_out_ptr = frame.r14;\n                            if rx_out_ptr != 0 {\n                                let sender_tid = scheduler::with_tcb_mut(pending.sender_idx, |tcb| tcb.tid)\n                                    .unwrap_or(0);\n                                let copy_result =\n                                    crate::mm::vmm::with_page_table_edit_locked(|| {\n                                        write_recv_output(";
+    assert!(reply.contains(new_pend), "new pending write shape (sec35)");
+    let pend_at = reply.find(new_pend).expect("new pending (sec35)");
+    ordered_after(
+        reply,
+        pend_at,
+        "SYS_REPLY_RECV copy_to_user failed",
+        "frame.rdi = pending.message.badge;",
+        "new pending registers still set after serial",
+    );
+    assert!(
+        reply.contains(
+            "scheduler::unblock_thread_exact(pending.sender_idx, pending.sender_generation);\n                            }\n\n                            let rx_out_ptr = frame.r14;"
+        ),
+        "new pending unblocks sender before the copy (sec35)"
+    );
+
+    // Chained sibling contrast: guard-held EDIT, copy before the
+    // next-client unblock. The new writes follow the immediate and
+    // pending partition (unblock first), not the chained one.
+    let chained = "let _edit = crate::mm::vmm::lock_page_table_edit();\n                                    let copy_result = write_recv_output(";
+    assert!(reply.contains(chained), "chained guard-held copy (sec35)");
+    let chained_at = reply.find(chained).expect("chained (sec35)");
+    ordered_after(
+        reply,
+        chained_at,
+        "write_recv_output(",
+        "scheduler::unblock_thread_exact(next_idx, next_gen)",
+        "chained copies before unblocking next client",
+    );
+
+    // Shared validation core: write_recv_output owns the zero guard
+    // and delegates to copy_to_user, which validates the window
+    // (bounds plus mapped pages) before copying. The bounds check
+    // has no alignment leg on any path.
+    let write_out = between(
+        &helpers,
+        "pub(crate) fn write_recv_output(",
+        "pub(crate) fn write_recv_output_to_vspace",
+    );
+    assert!(
+        write_out.contains("if user_ptr == 0")
+            && write_out.contains("copy_to_user(user_ptr, bytes)"),
+        "write_recv_output zero guard plus copy_to_user (sec35)"
+    );
+    let copy = between(&usercopy, "pub fn copy_to_user(", "pub fn next_vspace_chunk");
+    assert!(
+        copy.contains("validate_user_window(user_ptr, src.len())?;"),
+        "copy_to_user validates window before bytes (sec35)"
+    );
+    let bounds = between(&range, "pub const fn validate_user_bounds", "Ok(())\n}");
+    assert!(
+        bounds.contains("USER_CANONICAL_TOP")
+            && !bounds.contains("PAGE_SIZE")
+            && !bounds.contains("align"),
+        "bounds check is overflow and canonical range only (sec35)"
+    );
+
+    // Arm-level pre-existing difference, pinned as-is: SYS_RECV is
+    // the only arm that validates its output pointer upfront.
+    let recv = between(&sys, "SYS_RECV => {", "SYS_RETYPE => {");
+    assert_eq!(recv.matches("validate_optional_user_output").count(), 1);
+}
