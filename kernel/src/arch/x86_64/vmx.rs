@@ -1362,6 +1362,11 @@ fn validate_linux_cmdline(cmdline: &[u8]) -> Result<(), VmxError> {
             "cmdline is not NUL terminated",
         ));
     }
+    if cmdline[..cmdline.len() - 1].contains(&0) {
+        return Err(VmxError::InvalidLinuxPayload(
+            "cmdline has interior NUL",
+        ));
+    }
     if cmdline.len() > PAGE_SIZE as usize {
         return Err(VmxError::InvalidLinuxPayload("cmdline exceeds one page"));
     }
