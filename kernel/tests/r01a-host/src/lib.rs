@@ -5903,3 +5903,11 @@ mod lane8_wave15_pins;
 // markers rsdt suffix, EDIT guard API (see the module header).
 #[cfg(test)]
 mod lane8_wave16_pins;
+
+// Lane 8 Wave-17 (fresh verification of 4654a6f7f): shared argv
+// helper + delegation, truncation sweep re-audit (block/client),
+// oracle-grid independence, guest FADT + VMX/SVM PM-timer mirror,
+// export_id accessor Ready gate, markers virtio/layout/registry,
+// first guard-held EDIT span (see the module header).
+#[cfg(test)]
+mod lane8_wave17_pins;
