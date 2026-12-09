@@ -17,11 +17,13 @@ use super::linux_boot::{
     BZ_PREF_ADDRESS_OFF, BZ_RAMDISK_IMAGE_OFF, BZ_RAMDISK_SIZE_OFF, BZ_SETUP_SECTS_OFF,
     BZ_VERSION_OFF, INITRAMFS_NEWC_MAGIC, INITRAMFS_TRAILER, LINUX_GUEST_INITRAMFS_ALIGN,
     LINUX_GUEST_INITRAMFS_GPA, LINUX_GUEST_BIOS_WINDOW_END, LINUX_GUEST_BIOS_WINDOW_START,
-    LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN, LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN,
+    LINUX_GUEST_ACPI_PM_TIMER_BLOCK_BASE_PORT, LINUX_GUEST_ACPI_PM_TIMER_PORT,
+    LINUX_GUEST_FADT_GPA, LINUX_GUEST_FADT_LEN, LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN,
+    LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN, LINUX_FADT_REVISION, LINUX_FADT_SIGNATURE,
     LINUX_RSDP_OEMID, LINUX_RSDP_REVISION, LINUX_RSDP_SIGNATURE, LINUX_RSDT_CREATOR_ID,
-    LINUX_RSDT_OEM_TABLE_ID, LINUX_RSDT_REVISION, LINUX_RSDT_SIGNATURE, build_linux_guest_rsdp,
-    build_linux_guest_rsdt, validate_linux_guest_rsdp_placement,
-    validate_linux_guest_rsdt_placement,
+    LINUX_RSDT_OEM_TABLE_ID, LINUX_RSDT_REVISION, LINUX_RSDT_SIGNATURE, build_linux_guest_fadt,
+    build_linux_guest_rsdp, build_linux_guest_rsdt, validate_linux_guest_fadt_placement,
+    validate_linux_guest_rsdp_placement, validate_linux_guest_rsdt_placement,
     LinuxBootParamsFields, populate_linux_boot_params_fields,
     LINUX_GUEST_KERNEL_GPA, LINUX_GUEST_RAM_END, LINUX_GUEST_RAM_SIZE, LINUX_INIT_GUEST_MARKER,
     LINUX_INIT_KERNEL_MARKER, LINUX_INIT_MARKERS, LINUX_PAYLOAD_BZIMAGE_ENV,
@@ -2705,9 +2707,15 @@ fn guest_rsdp_is_single_sourced_and_threaded_through_vmx() {
         "pub fn build_linux_guest_rsdp()",
         "pub fn validate_linux_guest_rsdp_placement(",
         "pub const LINUX_GUEST_RSDT_GPA: u64 = LINUX_GUEST_RSDP_GPA + 48;",
-        "pub const LINUX_GUEST_RSDT_LEN: usize = 36;",
+        "pub const LINUX_GUEST_RSDT_LEN: usize = 40;",
         "pub fn build_linux_guest_rsdt()",
         "pub fn validate_linux_guest_rsdt_placement(",
+        "pub const LINUX_GUEST_ACPI_PM_TIMER_BLOCK_BASE_PORT: u16 = 0xc100;",
+        "pub const LINUX_GUEST_ACPI_PM_TIMER_PORT: u16 = LINUX_GUEST_ACPI_PM_TIMER_BLOCK_BASE_PORT + 8;",
+        "pub const LINUX_GUEST_FADT_GPA: u64 = LINUX_GUEST_RSDT_GPA + 48;",
+        "pub const LINUX_GUEST_FADT_LEN: usize = 220;",
+        "pub fn build_linux_guest_fadt()",
+        "pub fn validate_linux_guest_fadt_placement(",
     ] {
         assert!(linux_boot.contains(needle), "linux_boot.rs must own {needle}");
     }
@@ -2737,6 +2745,16 @@ fn guest_rsdp_is_single_sourced_and_threaded_through_vmx() {
         "vmx layout gate must carry the RSDT range against the fixed low ranges"
     );
     assert!(
+        vmx.contains("memory.load_at_gpa(LINUX_GUEST_FADT_GPA, &build_linux_guest_fadt())?;"),
+        "vmx prepare must load the shared FADT bytes at the shared GPA"
+    );
+    assert!(
+        vmx.contains(
+            "LinuxPayloadRange::new(\"acpi fadt\", LINUX_GUEST_FADT_GPA, LINUX_GUEST_FADT_LEN)"
+        ),
+        "vmx layout gate must carry the FADT range against the fixed low ranges"
+    );
+    assert!(
         !vmx.contains("const LINUX_GUEST_RSDP_GPA"),
         "vmx.rs must not redefine the RSDP GPA; linux_boot.rs owns it"
     );
@@ -2762,23 +2780,24 @@ fn guest_rsdp_is_single_sourced_and_threaded_through_vmx() {
     }
 }
 
-// Lane 4 (Wave-15, blocker B3): empty RSDT behind the RSDP. The RSDT is
-// a header-only ACPI table (36 bytes, zero entries) placed in the BIOS
-// scan window immediately after the RSDP, with the RSDP RSDT-address
-// field pointing exactly at it. Empty means no FADT/MADT/XSDT or any
-// other table is fabricated; guest consumption stays unobserved (B10).
+// Lane 4 (Wave-15, blocker B3): RSDT behind the RSDP. The RSDT is a
+// 36-byte ACPI header plus one entry (Wave-17: the FADT as entry[0])
+// placed in the BIOS scan window immediately after the RSDP, with
+// the RSDP RSDT-address field pointing exactly at it. No MADT/XSDT
+// or any other table is fabricated; guest consumption stays
+// unobserved (B10).
 
 #[test]
-fn guest_rsdt_bytes_are_a_valid_empty_rsdt() {
+fn guest_rsdt_bytes_carry_the_fadt_as_entry0() {
     let rsdt = build_linux_guest_rsdt();
-    assert_eq!(LINUX_GUEST_RSDT_LEN, 36);
-    assert_eq!(rsdt.len(), 36);
+    assert_eq!(LINUX_GUEST_RSDT_LEN, 40);
+    assert_eq!(rsdt.len(), 40);
     assert_eq!(&rsdt[0..4], b"RSDT", "signature field");
     assert_eq!(&rsdt[0..4], LINUX_RSDT_SIGNATURE.as_slice());
     assert_eq!(
         u32::from_le_bytes(rsdt[4..8].try_into().unwrap()),
-        36,
-        "Length must be the header alone (zero entries)"
+        40,
+        "Length must be header plus one entry"
     );
     assert_eq!(rsdt[8], 1, "header revision 1");
     assert_eq!(rsdt[8], LINUX_RSDT_REVISION);
@@ -2798,13 +2817,18 @@ fn guest_rsdt_bytes_are_a_valid_empty_rsdt() {
         1,
         "creator revision"
     );
-    // Zero entries: payload past the 36-byte header is empty, so the
-    // u32 entry count is 0 and 0 % 4 == 0 (the in-tree SDT parser
-    // enumerates this shape to an empty table list).
+    // One entry: payload past the 36-byte header is exactly one
+    // 4-byte address (entry[0] = FADT GPA; 4 % 4 == 0 for the
+    // in-tree SDT parser, and the catalogue's FADT-first rule).
     let payload_len = rsdt.len() - 36;
-    assert_eq!(payload_len, 0);
+    assert_eq!(payload_len, 4);
     assert_eq!(payload_len % 4, 0);
-    // Checksum recomputed independently of the builder: all 36 bytes
+    assert_eq!(
+        u32::from_le_bytes(rsdt[36..40].try_into().unwrap()) as u64,
+        LINUX_GUEST_FADT_GPA,
+        "RSDT entry[0] must point exactly at the FADT GPA"
+    );
+    // Checksum recomputed independently of the builder: all 40 bytes
     // sum to 0 mod 256 (checksum byte at offset 9).
     let sum: u8 = rsdt.iter().fold(0u8, |acc, &b| acc.wrapping_add(b));
     assert_eq!(sum, 0, "whole-table checksum");
@@ -2946,20 +2970,21 @@ fn guest_rsdt_placement_refuses_collisions_typed() {
     );
 }
 
-// Lane 4 (Wave-16, blocker B3): FADT slice verify-first STOP. The honest
-// zero candidate (FACP, declared length and checksum valid, revision
-// nonzero, every hardware-address field zero) passes the generic SDT
-// shape, but the in-tree FADT parser (`kernel/src/acpi/fadt.rs`) returns
-// `NoPmTimerBlock`: the one body field it exists to extract must be a
-// nonzero PM timer block (legacy `PM_TMR_BLK` at offset 76, or the
-// `X_PM_TMR_BLK` GAS at offset 208), and the shared guest has no such
-// device to point at truthfully. The VMX PIO whitelist has no ACPI PM
-// port at all (any other port stops the run, B4); the SVM stub is
-// backend-local (default base 0xc100, timer at +8, increment-per-read)
-// and is not part of the shared preparation the FADT would ride on.
-// Inventing either port fabricates hardware. No FADT is built, loaded,
-// or referenced as RSDT entry[0]; the RSDT stays empty. These pins
-// freeze that parser-requirements inventory.
+// Lane 4 (Wave-16/17, blocker B3): FADT parser inventory, now landed.
+// The honest zero candidate (FACP, declared length and checksum
+// valid, revision nonzero, every hardware-address field zero) passes
+// the generic SDT shape, but the in-tree FADT parser
+// (`kernel/src/acpi/fadt.rs`) returns `NoPmTimerBlock`: the one body
+// field it exists to extract must be a nonzero PM timer block
+// (legacy `PM_TMR_BLK` at offset 76, or the `X_PM_TMR_BLK` GAS at
+// offset 208). Wave-17 verified both backends can service one shared
+// register truthfully — VMX unconditional IO exiting intercepts the
+// stamped ports (string/rep refused pre-dispatch, as on SVM) and its
+// `emulate_linux_pio` now mirrors the SVM stub's increment-per-read
+// semantics exactly; SVM initializes its stub base from the same
+// shared const — so the FADT is built, loaded after the RSDT, and
+// referenced as RSDT entry[0]. These pins freeze the parser demand
+// (zero candidate still refused) plus the landed bytes and linkage.
 
 fn fadt_candidate(len: usize, revision: u8, legacy_pm_port: u32, pm_tmr_len: u8) -> Vec<u8> {
     let mut bytes = vec![0u8; len];
@@ -3001,7 +3026,7 @@ fn guest_fadt_zero_candidate_is_refused_no_pm_timer_block() {
     assert_eq!(
         u32::from_le_bytes(zero[76..80].try_into().unwrap()),
         0,
-        "PM_TMR_BLK honestly zero: the shared guest has no PM timer device"
+        "PM_TMR_BLK zero in the honest candidate: no shared device stamped"
     );
     assert_eq!(
         parse_fadt_pm_timer(&zero),
@@ -3012,18 +3037,19 @@ fn guest_fadt_zero_candidate_is_refused_no_pm_timer_block() {
     let zero80 = fadt_candidate(FADT_MIN_LEN_LEGACY_PM, 1, 0, 0);
     assert_eq!(parse_fadt_pm_timer(&zero80), Err(FadtError::NoPmTimerBlock));
     // Controls: the demand is exactly the nonzero block. A fixture port
-    // parses as a legacy SystemIo timer, and so does the SVM stub's
-    // timer port (0xc100 base + 8) — but neither is backed by a shared
-    // guest device (the VMX source pin below has no ACPI PM port), so
-    // stamping either would fabricate hardware for the VMX backend.
+    // parses as a legacy SystemIo timer, and so does the shared timer
+    // register port (0xc100 block base + 8 = 0xc108) the landed FADT
+    // stamps — backed on both backends (see the divergence pin below).
     let invented = fadt_candidate(FADT_MIN_LEN_FLAGS, 3, 0x408, 4);
     let d = parse_fadt_pm_timer(&invented).expect("nonzero legacy block parses (control)");
     assert_eq!(d.address_space, PmTimerAddressSpace::SystemIo);
     assert_eq!(d.address, 0x408);
     assert_eq!(d.width, PmTimerWidth::Bits24);
     assert_eq!(d.source, PmTimerSourceKind::LegacyBlock);
+    assert_eq!(LINUX_GUEST_ACPI_PM_TIMER_BLOCK_BASE_PORT, 0xc100);
+    assert_eq!(LINUX_GUEST_ACPI_PM_TIMER_PORT, 0xc108);
     let svm_port = fadt_candidate(FADT_MIN_LEN_FLAGS, 3, 0xc108, 4);
-    let d = parse_fadt_pm_timer(&svm_port).expect("SVM stub port parses (control)");
+    let d = parse_fadt_pm_timer(&svm_port).expect("shared timer port parses (control)");
     assert_eq!(d.address, 0xc108);
     // Parser floors around the candidate: revision zero and a
     // below-minimum length are typed refusals, never panics.
@@ -3037,35 +3063,40 @@ fn guest_fadt_zero_candidate_is_refused_no_pm_timer_block() {
 }
 
 #[test]
-fn guest_rsdt_stays_empty_and_no_fadt_is_built_or_loaded() {
+fn guest_rsdt_carries_fadt_entry0_and_fadt_is_built_and_loaded() {
     let rsdt = build_linux_guest_rsdt();
     assert_eq!(rsdt.len(), LINUX_GUEST_RSDT_LEN);
-    assert_eq!(rsdt.len(), 36);
+    assert_eq!(rsdt.len(), 40);
     assert_eq!(
         rsdt.len() - 36,
-        0,
-        "zero RSDT entries: no FADT entry[0], no fabricated table pointer"
+        4,
+        "one RSDT entry: the FADT, and no other fabricated table pointer"
+    );
+    assert_eq!(
+        u32::from_le_bytes(rsdt[36..40].try_into().unwrap()) as u64,
+        LINUX_GUEST_FADT_GPA,
+        "RSDT entry[0] points exactly at the FADT GPA"
     );
     let rsdp = build_linux_guest_rsdp();
     assert_eq!(
         u32::from_le_bytes(rsdp[0x10..0x14].try_into().unwrap()) as u64,
         LINUX_GUEST_RSDT_GPA,
-        "RSDP still points at the (empty) RSDT, unchanged"
+        "RSDP still points at the RSDT, unchanged"
     );
     let linux_boot = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../src/arch/x86_64/linux_boot.rs"
     ))
     .unwrap_or_else(|e| panic!("cannot read linux_boot.rs: {e}"));
-    for absent in [
-        "build_linux_guest_fadt",
-        "LINUX_GUEST_FADT_GPA",
-        "LINUX_GUEST_FADT_LEN",
+    for present in [
+        "pub fn build_linux_guest_fadt()",
+        "pub const LINUX_GUEST_FADT_GPA: u64 = LINUX_GUEST_RSDT_GPA + 48;",
+        "pub const LINUX_GUEST_FADT_LEN: usize = 220;",
         "FACP",
     ] {
         assert!(
-            !linux_boot.contains(absent),
-            "linux_boot.rs must not build or place a FADT ({absent} present)"
+            linux_boot.contains(present),
+            "linux_boot.rs must build and place the FADT ({present} missing)"
         );
     }
     let vmx = std::fs::read_to_string(concat!(
@@ -3073,15 +3104,200 @@ fn guest_rsdt_stays_empty_and_no_fadt_is_built_or_loaded() {
         "/../../src/arch/x86_64/vmx.rs"
     ))
     .unwrap_or_else(|e| panic!("cannot read vmx.rs: {e}"));
-    for absent in ["LINUX_GUEST_FADT", "build_linux_guest_fadt", "acpi_fadt", "FADT"] {
+    for present in [
+        "LINUX_GUEST_FADT_GPA",
+        "build_linux_guest_fadt",
+        "acpi_fadt_gpa",
+        "memory.load_at_gpa(LINUX_GUEST_FADT_GPA, &build_linux_guest_fadt())?;",
+    ] {
         assert!(
-            !vmx.contains(absent),
-            "vmx.rs must not load or thread a FADT ({absent} present)"
+            vmx.contains(present),
+            "vmx.rs must load and thread the FADT ({present} missing)"
         );
     }
     assert!(
-        vmx.contains("memory.load_at_gpa(LINUX_GUEST_RSDT_GPA, &build_linux_guest_rsdt())?;"),
-        "vmx prepare still loads only the empty RSDT behind the RSDP"
+        !vmx.contains("const LINUX_GUEST_FADT_GPA"),
+        "vmx.rs must not redefine the FADT GPA; linux_boot.rs owns it"
+    );
+}
+
+#[test]
+fn guest_fadt_bytes_parse_to_the_shared_pm_timer() {
+    use super::fadt::{
+        FADT_MIN_LEN_X_PM, PmTimerAddressSpace, PmTimerSourceKind, PmTimerWidth,
+        parse_fadt_pm_timer,
+    };
+    let fadt = build_linux_guest_fadt();
+    assert_eq!(LINUX_GUEST_FADT_LEN, 220);
+    assert_eq!(LINUX_GUEST_FADT_LEN, FADT_MIN_LEN_X_PM);
+    assert_eq!(fadt.len(), 220);
+    // Independently recomputed bytes (parser offsets): signature,
+    // declared length, revision, PM_TMR_BLK, PM_TMR_LEN, Flags, GAS.
+    assert_eq!(&fadt[0..4], b"FACP");
+    assert_eq!(&fadt[0..4], LINUX_FADT_SIGNATURE.as_slice());
+    assert_eq!(
+        u32::from_le_bytes(fadt[4..8].try_into().unwrap()),
+        220,
+        "declared length equals the slice length (parser demand)"
+    );
+    assert_eq!(fadt[8], 2, "nonzero revision");
+    assert_eq!(fadt[8], LINUX_FADT_REVISION);
+    assert_eq!(
+        u32::from_le_bytes(fadt[76..80].try_into().unwrap()),
+        LINUX_GUEST_ACPI_PM_TIMER_PORT as u32,
+        "legacy PM_TMR_BLK stamps the shared timer register port"
+    );
+    assert_eq!(fadt[91], 4, "PM_TMR_LEN architectural 4");
+    assert_eq!(
+        u32::from_le_bytes(fadt[112..116].try_into().unwrap()),
+        0,
+        "Flags zero: TMR_VAL_EXT clear, 24-bit timer on both backends"
+    );
+    assert_eq!(fadt[208], 1, "X_PM_TMR_BLK GAS: System I/O");
+    assert_eq!(fadt[209], 32, "X_PM_TMR_BLK GAS: 32-bit access");
+    assert_eq!(fadt[210], 0, "X_PM_TMR_BLK GAS: zero bit offset");
+    assert_eq!(fadt[211], 3, "X_PM_TMR_BLK GAS: dword access size");
+    assert_eq!(
+        u64::from_le_bytes(fadt[212..220].try_into().unwrap()),
+        LINUX_GUEST_ACPI_PM_TIMER_PORT as u64,
+        "X_PM_TMR_BLK GAS address stamps the same register port"
+    );
+    // No fabricated internal pointers: DSDT (36) and FIRMWARE_CTRL
+    // (40) stay zero ("not implemented").
+    assert_eq!(u32::from_le_bytes(fadt[36..40].try_into().unwrap()), 0);
+    assert_eq!(u32::from_le_bytes(fadt[40..44].try_into().unwrap()), 0);
+    let sum: u8 = fadt.iter().fold(0u8, |acc, &b| acc.wrapping_add(b));
+    assert_eq!(sum, 0, "whole-table checksum");
+    // The real parser accepts the built bytes and reports the shared
+    // register as a 24-bit SystemIo timer via the extended GAS.
+    let d = parse_fadt_pm_timer(&fadt).expect("built FADT must parse");
+    assert_eq!(d.address_space, PmTimerAddressSpace::SystemIo);
+    assert_eq!(d.address, LINUX_GUEST_ACPI_PM_TIMER_PORT as u64);
+    assert_eq!(d.width, PmTimerWidth::Bits24);
+    assert_eq!(d.access_size, 3);
+    assert_eq!(d.source, PmTimerSourceKind::ExtendedGas);
+    assert_eq!(d.fadt_revision, LINUX_FADT_REVISION);
+    assert_eq!(d.pm_tmr_len, 4);
+    // Placement constants: first 16-byte slot after the RSDT, wholly
+    // inside the BIOS scan window and guest RAM, clear of the RSDT.
+    assert_eq!(LINUX_GUEST_FADT_GPA, 0x000E_0060);
+    assert_eq!(LINUX_GUEST_FADT_GPA % 16, 0, "16-byte aligned slot");
+    assert!(LINUX_GUEST_RSDT_GPA + LINUX_GUEST_RSDT_LEN as u64 <= LINUX_GUEST_FADT_GPA);
+    assert!(LINUX_GUEST_FADT_GPA + LINUX_GUEST_FADT_LEN as u64 <= LINUX_GUEST_BIOS_WINDOW_END);
+    assert!(LINUX_GUEST_FADT_GPA + LINUX_GUEST_FADT_LEN as u64 <= LINUX_GUEST_RAM_END);
+}
+
+#[test]
+fn guest_fadt_placement_clears_composed_gpas_as_they_drift_upward() {
+    let initramfs_len = good_initramfs_bytes().len() as u64;
+    let mut headers = vec![BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse")];
+    for alignment in [1u32, 0x1000, 0x0100_0000, 0x0200_0000, 0x0400_0000] {
+        let mut img = good_image();
+        set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, alignment);
+        headers.push(
+            BzImageHeader::parse(&img)
+                .unwrap_or_else(|e| panic!("alignment {alignment:#x} must parse: {e:?}")),
+        );
+    }
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    headers.push(BzImageHeader::parse(&bz_image).expect("repo bzImage must parse"));
+    for header in &headers {
+        let (kernel_gpa, initramfs_gpa) =
+            linux_guest_payload_load_gpas(header, initramfs_len)
+                .expect("composed GPAs must fit guest RAM");
+        let span = core::cmp::max(
+            header.protected_mode_size as u64,
+            u64::from(header.init_size),
+        );
+        assert_eq!(
+            validate_linux_guest_fadt_placement(
+                kernel_gpa,
+                span,
+                Some((initramfs_gpa, initramfs_len)),
+            ),
+            Ok(()),
+            "composed ranges must clear the FADT range"
+        );
+        assert_eq!(
+            validate_linux_guest_fadt_placement(kernel_gpa, span, None),
+            Ok(())
+        );
+    }
+    super::linux_boot::validate_linux_payload(LinuxPayload::mock())
+        .expect("mock payload must validate with FADT placement gate");
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0400_0000);
+    let relocated: &'static [u8] = Box::leak(Box::new(img));
+    super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+        relocated,
+        Some(leak_bytes(good_initramfs_bytes())),
+    ))
+    .expect("relocated embedded payload must validate with FADT placement gate");
+}
+
+#[test]
+fn guest_fadt_placement_refuses_collisions_typed() {
+    let collides = Err(LinuxBootError::InvalidLinuxPayload(
+        "acpi FADT placement collides with guest payload",
+    ));
+    let exceeds = Err(LinuxBootError::InvalidLinuxPayload(
+        "acpi FADT placement exceeds guest RAM",
+    ));
+    // Kernel range inside the FADT, and straddling the FADT start.
+    assert_eq!(
+        validate_linux_guest_fadt_placement(LINUX_GUEST_FADT_GPA, 4096, None),
+        collides
+    );
+    assert_eq!(
+        validate_linux_guest_fadt_placement(LINUX_GUEST_FADT_GPA - 0x100, 0x200, None),
+        collides
+    );
+    // Initramfs range straddling the FADT end.
+    assert_eq!(
+        validate_linux_guest_fadt_placement(
+            LINUX_GUEST_KERNEL_GPA,
+            4096,
+            Some((LINUX_GUEST_FADT_GPA + 16, 4096)),
+        ),
+        collides
+    );
+    // Ranges ending exactly at the FADT start (the RSDT tail slot) or
+    // starting exactly at its end are disjoint, not collisions.
+    let fadt_end = LINUX_GUEST_FADT_GPA + LINUX_GUEST_FADT_LEN as u64;
+    assert_eq!(
+        validate_linux_guest_fadt_placement(LINUX_GUEST_FADT_GPA - 0x1000, 0x1000, None),
+        Ok(())
+    );
+    assert_eq!(
+        validate_linux_guest_fadt_placement(
+            LINUX_GUEST_KERNEL_GPA,
+            4096,
+            Some((fadt_end, 4096)),
+        ),
+        Ok(())
+    );
+    // An empty range collides with nothing.
+    assert_eq!(
+        validate_linux_guest_fadt_placement(LINUX_GUEST_FADT_GPA, 0, Some((LINUX_GUEST_FADT_GPA, 0))),
+        Ok(())
+    );
+    // Overflowing range ends refuse typed, never wrap into a pass.
+    assert_eq!(
+        validate_linux_guest_fadt_placement(u64::MAX - 8, 16, None),
+        exceeds
+    );
+    assert_eq!(
+        validate_linux_guest_fadt_placement(
+            LINUX_GUEST_KERNEL_GPA,
+            4096,
+            Some((u64::MAX - 8, 16)),
+        ),
+        exceeds
     );
 }
 
@@ -3137,9 +3353,10 @@ fn fadt_parser_requirements_and_backend_pm_divergence_are_pinned() {
             "platform catalogue FADT handling must stay: {needle}"
         );
     }
-    // VMX guest PIO: PIC/PIT/CMOS-class stubs only, no ACPI PM port.
-    // A FADT PM address stamped from the SVM stub would stop on the
-    // first VMX IO exit to that port (B4).
+    // VMX guest PIO: PIC/PIT/CMOS-class stubs plus, since Wave-17,
+    // exactly the stamped PM timer register. Unconditional IO
+    // exiting intercepts it and string/rep IO is refused before
+    // dispatch, so reads mirror the SVM stub bit-for-bit.
     let vmx = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../src/arch/x86_64/vmx.rs"
@@ -3149,16 +3366,21 @@ fn fadt_parser_requirements_and_backend_pm_divergence_are_pinned() {
         "fn emulate_linux_pio(io: &PortIoExit, frame: &mut VmExitFrame) -> bool {",
         "PIC1_CMD | PIC2_CMD if io.size == 1 => {",
         "PIT_CH0..=PIT_CH2 if io.size == 1 => {",
+        "LINUX_GUEST_ACPI_PM_TIMER_PORT..=LINUX_GUEST_ACPI_PM_TIMER_PORT_LAST",
+        "state.linux_pio.acpi_pm_timer =",
+        "state.linux_pio.acpi_pm_timer.wrapping_add(1) & 0x00ffffff;",
+        "CPU_BASED_UNCOND_IO_EXITING",
     ] {
         assert!(vmx.contains(needle), "vmx PIO whitelist must stay: {needle}");
     }
     assert!(
-        !vmx.contains("acpi_pm") && !vmx.contains("ACPI_PM"),
-        "vmx.rs has no ACPI PM timer device to point a FADT at"
+        !vmx.contains("const LINUX_GUEST_ACPI_PM_TIMER_PORT"),
+        "vmx.rs must not redefine the PM timer port; linux_boot.rs owns it"
     );
-    // SVM diverges backend-locally: a default PM base of 0xc100 with
-    // an increment-per-read timer at +8. That stub exists only in the
-    // SVM backend, not in the shared preparation a FADT would ride on.
+    // SVM stub: base now initialized from the shared const, with the
+    // same increment-per-read timer at +8. Its wider acceptance
+    // (0xc000 page fallback, PCI BAR relocation) is pre-existing
+    // SVM-local behavior the stamped port does not depend on.
     let svm = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../src/arch/x86_64/svm.rs"
@@ -3166,7 +3388,7 @@ fn fadt_parser_requirements_and_backend_pm_divergence_are_pinned() {
     .unwrap_or_else(|e| panic!("cannot read svm.rs: {e}"));
     for needle in [
         "const ACPI_PM_BASE: u16 = 0xc000;",
-        "acpi_pm_base: 0xc100,",
+        "acpi_pm_base: super::linux_boot::LINUX_GUEST_ACPI_PM_TIMER_BLOCK_BASE_PORT,",
         "fn is_acpi_pm_port(&self, port: u16) -> Option<(u16, u16)> {",
         "self.acpi_pm_timer = self.acpi_pm_timer.wrapping_add(1) & 0x00ffffff;",
     ] {

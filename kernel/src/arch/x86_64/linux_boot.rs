@@ -796,10 +796,10 @@ pub const LINUX_RSDP_REVISION: u8 = 2;
 /// range and below the kernel load floor, exactly like the RSDP —
 /// see [`validate_linux_guest_rsdt_placement`].
 pub const LINUX_GUEST_RSDT_GPA: u64 = LINUX_GUEST_RSDP_GPA + 48;
-/// Byte length of the empty RSDT built by
-/// [`build_linux_guest_rsdt`]: the 36-byte ACPI table header alone,
-/// zero entry addresses behind it.
-pub const LINUX_GUEST_RSDT_LEN: usize = 36;
+/// Byte length of the RSDT built by [`build_linux_guest_rsdt`]: the
+/// 36-byte ACPI table header plus one 4-byte entry address (the FADT,
+/// entry[0]).
+pub const LINUX_GUEST_RSDT_LEN: usize = 40;
 /// RSDT signature field: the 4 bytes `RSDT`.
 pub const LINUX_RSDT_SIGNATURE: &[u8; 4] = b"RSDT";
 /// RSDT header revision: 1 (the value the in-tree ACPI table
@@ -810,29 +810,59 @@ pub const LINUX_RSDT_REVISION: u8 = 1;
 pub const LINUX_RSDT_OEM_TABLE_ID: &[u8; 8] = b"VERIDN  ";
 /// Creator ID stamped in the RSDT header, naming this builder.
 pub const LINUX_RSDT_CREATOR_ID: &[u8; 4] = b"VERD";
+/// Shared ACPI PM timer block base I/O port (blocker B3). Both guest
+/// backends service this block: SVM initializes its PM stub base from
+/// it, VMX admits the stamped timer register below, and the guest
+/// FADT ([`build_linux_guest_fadt`]) stamps it. One source, so the
+/// advertised address and the serviced ports cannot drift apart per
+/// backend.
+pub const LINUX_GUEST_ACPI_PM_TIMER_BLOCK_BASE_PORT: u16 = 0xc100;
+/// I/O port of the PM timer register itself: block base + 8, the
+/// offset the SVM stub has always used for its increment-per-read
+/// timer (`svm.rs` `handle_acpi_pm_io`, offsets 8..=11). The FADT
+/// stamps this register port; both backends service the 4-byte
+/// register at `TIMER_PORT..=TIMER_PORT + 3` with identical read
+/// semantics (24-bit counter, incremented by one per read, byte,
+/// word, and dword extracts).
+pub const LINUX_GUEST_ACPI_PM_TIMER_PORT: u16 = LINUX_GUEST_ACPI_PM_TIMER_BLOCK_BASE_PORT + 8;
+/// Last port of the shared PM timer register (`TIMER_PORT + 3`), so
+/// backend match arms can name the inclusive range without an
+/// expression pattern bound.
+pub const LINUX_GUEST_ACPI_PM_TIMER_PORT_LAST: u16 = LINUX_GUEST_ACPI_PM_TIMER_PORT + 3;
+/// GPA the guest FADT is loaded at: the first 16-byte-aligned slot
+/// after the RSDT (`0xE0030` + 40 rounded up to 16, i.e. `0xE0060`),
+/// still inside the BIOS scan window — see
+/// [`validate_linux_guest_fadt_placement`].
+pub const LINUX_GUEST_FADT_GPA: u64 = LINUX_GUEST_RSDT_GPA + 48;
+/// Byte length of the FADT built by [`build_linux_guest_fadt`]:
+/// exactly the parser's `X_PM_TMR_BLK` floor (`fadt.rs`
+/// `FADT_MIN_LEN_X_PM`, GAS at offset 208 + 12).
+pub const LINUX_GUEST_FADT_LEN: usize = 220;
+/// FADT signature field: the 4 bytes `FACP`.
+pub const LINUX_FADT_SIGNATURE: &[u8; 4] = b"FACP";
+/// FADT header revision stamped by [`build_linux_guest_fadt`]: 2
+/// (the GAS extension fields are present). The in-tree parser
+/// refuses only revision 0.
+pub const LINUX_FADT_REVISION: u8 = 2;
 
 /// Build the minimal guest RSDP (blocker B3): signature, checksum,
-/// OEMID, revision 2, RSDT address pointing at the empty RSDT from
+/// OEMID, revision 2, RSDT address pointing at the RSDT from
 /// [`build_linux_guest_rsdt`], zero XSDT address, `Length` 36,
 /// extended checksum, zero reserved tail. Both checksums are
 /// computed so the first 20 bytes and the full 36 bytes each sum to
 /// 0 mod 256.
 ///
-/// The XSDT address is deliberately 0: no XSDT (or any other ACPI
-/// table beyond the empty RSDT) is fabricated behind this RSDP, so
-/// a guest that finds it by BIOS scan validates the checksums,
-/// enumerates the empty root table (zero entries), and continues
-/// without ACPI table enumeration instead of consuming an invented
-/// machine description. Publishing usable ACPI tables is a
-/// separate, larger slice; this one only makes the RSDP and its
-/// empty RSDT discoverable and checksum-valid where the legacy
-/// scan looks.
+/// The XSDT address is deliberately 0: no XSDT is fabricated behind
+/// this RSDP, so a guest that finds it by BIOS scan validates the
+/// checksums and enumerates the RSDT (currently the FADT alone, see
+/// [`build_linux_guest_rsdt`]) instead of consuming an invented
+/// 64-bit root table.
 pub fn build_linux_guest_rsdp() -> [u8; LINUX_GUEST_RSDP_LEN] {
     let mut rsdp = [0u8; LINUX_GUEST_RSDP_LEN];
     rsdp[0..8].copy_from_slice(LINUX_RSDP_SIGNATURE);
     rsdp[9..15].copy_from_slice(LINUX_RSDP_OEMID);
     rsdp[15] = LINUX_RSDP_REVISION;
-    // RSDT address (offset 0x10, 4 bytes): the empty RSDT below.
+    // RSDT address (offset 0x10, 4 bytes): the RSDT below.
     rsdp[0x10..0x14].copy_from_slice(&(LINUX_GUEST_RSDT_GPA as u32).to_le_bytes());
     rsdp[0x14..0x18].copy_from_slice(&(LINUX_GUEST_RSDP_LEN as u32).to_le_bytes());
     // XSDT address (offset 0x18, 8 bytes) stays 0: no XSDT.
@@ -848,22 +878,18 @@ pub fn build_linux_guest_rsdp() -> [u8; LINUX_GUEST_RSDP_LEN] {
     rsdp
 }
 
-/// Build the empty guest RSDT (blocker B3): the 36-byte ACPI table
-/// header only — signature `RSDT`, `Length` 36, revision 1, checksum,
-/// placeholder OEM/creator fields naming this builder — with zero
-/// entry addresses behind it. The header layout and the whole-table
-/// checksum (all bytes sum to 0 mod 256, checksum byte at offset 9)
-/// mirror the in-tree ACPI builders and parser
-/// (`kernel/src/acpi/sdt.rs`: a 36-byte root table has a zero-length
-/// payload, `% 4 == 0` entries, and enumerates to an empty list).
-///
-/// The table is deliberately empty: no FADT, MADT, XSDT, or any other
-/// table is fabricated behind it, so a guest that follows the RSDP
-/// RSDT address validates the header and checksum, enumerates zero
-/// entries, and continues without ACPI machine description instead
-/// of consuming invented entries. Appending real entries is a later
-/// slice; this one only places a checksum-valid root table where
-/// the RSDP points.
+/// Build the guest RSDT (blocker B3): the 36-byte ACPI table
+/// header — signature `RSDT`, `Length` 40, revision 1, checksum,
+/// placeholder OEM/creator fields naming this builder — plus one
+/// entry address at offset 36: the guest FADT
+/// ([`LINUX_GUEST_FADT_GPA`], entry[0]). The header layout and the
+/// whole-table checksum (all bytes sum to 0 mod 256, checksum byte
+/// at offset 9) mirror the in-tree ACPI builders and parser
+/// (`kernel/src/acpi/sdt.rs`: a 40-byte root table has a 4-byte
+/// payload, `% 4 == 0`, one entry). The platform catalogue
+/// (`kernel/src/platform/adapters/acpi.rs`) requires a FADT as
+/// entry[0], which this satisfies; no MADT, XSDT, or any other
+/// table entry is fabricated behind it.
 pub fn build_linux_guest_rsdt() -> [u8; LINUX_GUEST_RSDT_LEN] {
     let mut rsdt = [0u8; LINUX_GUEST_RSDT_LEN];
     rsdt[0..4].copy_from_slice(LINUX_RSDT_SIGNATURE);
@@ -874,11 +900,60 @@ pub fn build_linux_guest_rsdt() -> [u8; LINUX_GUEST_RSDT_LEN] {
     rsdt[24..28].copy_from_slice(&1u32.to_le_bytes());
     rsdt[28..32].copy_from_slice(LINUX_RSDT_CREATOR_ID.as_slice());
     rsdt[32..36].copy_from_slice(&1u32.to_le_bytes());
+    // Entry[0] (offset 36, 4 bytes): the FADT, per the catalogue's
+    // FADT-first rule.
+    rsdt[36..40].copy_from_slice(&(LINUX_GUEST_FADT_GPA as u32).to_le_bytes());
     let sum = rsdt
         .iter()
         .fold(0u8, |acc, &byte| acc.wrapping_add(byte));
     rsdt[9] = 0u8.wrapping_sub(sum);
     rsdt
+}
+
+/// Build the guest FADT (blocker B3): a 220-byte `FACP` table whose
+/// only stamped hardware block is the shared ACPI PM timer both
+/// backends service (see [`LINUX_GUEST_ACPI_PM_TIMER_PORT`]). Field
+/// offsets and floors are the in-tree parser's
+/// (`kernel/src/acpi/fadt.rs` `parse_fadt_pm_timer`): declared
+/// length equals the slice length, whole-table checksum valid,
+/// nonzero revision, `PM_TMR_LEN` (offset 91) 4, `Flags` (offset
+/// 112) zero so the timer width is 24-bit — matching both backends'
+/// `& 0x00ffffff` counter mask — legacy `PM_TMR_BLK` (offset 76)
+/// and the `X_PM_TMR_BLK` GAS (offset 208: System I/O, 32-bit
+/// access, zero bit offset, dword access size, timer register
+/// port) stamped with the same port, so the parser's legacy/extended
+/// compatibility check passes and it reports the extended block.
+/// Every other hardware-address field (DSDT, FACS, PM1/GPE blocks)
+/// stays zero — "not implemented", never a fabricated pointer. No
+/// other table is implied: the catalogue does not follow
+/// FADT-internal pointers, and none are stamped here.
+pub fn build_linux_guest_fadt() -> [u8; LINUX_GUEST_FADT_LEN] {
+    let mut fadt = [0u8; LINUX_GUEST_FADT_LEN];
+    fadt[0..4].copy_from_slice(LINUX_FADT_SIGNATURE);
+    fadt[4..8].copy_from_slice(&(LINUX_GUEST_FADT_LEN as u32).to_le_bytes());
+    fadt[8] = LINUX_FADT_REVISION;
+    fadt[10..16].copy_from_slice(LINUX_RSDP_OEMID.as_slice());
+    fadt[16..24].copy_from_slice(LINUX_RSDT_OEM_TABLE_ID.as_slice());
+    fadt[24..28].copy_from_slice(&1u32.to_le_bytes());
+    fadt[28..32].copy_from_slice(LINUX_RSDT_CREATOR_ID.as_slice());
+    fadt[32..36].copy_from_slice(&1u32.to_le_bytes());
+    // Legacy PM_TMR_BLK (offset 76): the timer register port.
+    fadt[76..80].copy_from_slice(&(LINUX_GUEST_ACPI_PM_TIMER_PORT as u32).to_le_bytes());
+    // PM_TMR_LEN (offset 91): the architectural 4-byte block.
+    fadt[91] = 4;
+    // Flags (offset 112) stays zero: TMR_VAL_EXT clear, 24-bit timer.
+    // X_PM_TMR_BLK GAS (offset 208): System I/O (1), 32-bit access,
+    // zero bit offset, dword access size (3), register port address.
+    fadt[208] = 1;
+    fadt[209] = 32;
+    fadt[210] = 0;
+    fadt[211] = 3;
+    fadt[212..220].copy_from_slice(&(LINUX_GUEST_ACPI_PM_TIMER_PORT as u64).to_le_bytes());
+    let sum = fadt
+        .iter()
+        .fold(0u8, |acc, &byte| acc.wrapping_add(byte));
+    fadt[9] = 0u8.wrapping_sub(sum);
+    fadt
 }
 
 fn guest_range_overlaps(
@@ -960,7 +1035,7 @@ pub fn validate_linux_guest_rsdp_placement(
 /// Refuse an RSDT placement colliding with the composed payload
 /// ranges (blocker B3).
 ///
-/// Guest preparation loads the empty RSDT at [`LINUX_GUEST_RSDT_GPA`]
+/// Guest preparation loads the RSDT at [`LINUX_GUEST_RSDT_GPA`]
 /// immediately after the RSDP inside the BIOS scan window; this gate
 /// proves that range clear of the kernel range
 /// ([`linux_guest_kernel_load_gpa`] plus the runtime span) and the
@@ -1021,6 +1096,70 @@ pub fn validate_linux_guest_rsdt_placement(
     Ok(())
 }
 
+/// Refuse a FADT placement colliding with the composed payload
+/// ranges (blocker B3).
+///
+/// Guest preparation loads the FADT at [`LINUX_GUEST_FADT_GPA`]
+/// immediately after the RSDT inside the BIOS scan window; this gate
+/// proves that range clear of the kernel range
+/// ([`linux_guest_kernel_load_gpa`] plus the runtime span) and the
+/// initramfs range ([`linux_guest_initramfs_load_gpa`]) the same
+/// preparation composes, exactly like
+/// [`validate_linux_guest_rsdt_placement`]: the kernel GPA only
+/// relocates upward from [`LINUX_GUEST_KERNEL_GPA`] and the
+/// initramfs GPA only upward from [`LINUX_GUEST_INITRAMFS_GPA`],
+/// both already above the window end, and their spans extend upward
+/// away from it. The fixed low ranges (boot params, cmdline, stack)
+/// are checked by the VMX layout gate, which carries the FADT range
+/// alongside them. A colliding or overflowing range refuses typed
+/// (`InvalidLinuxPayload`) before VM-entry on both backends, instead
+/// of loading the FADT over (or under) payload bytes.
+pub fn validate_linux_guest_fadt_placement(
+    kernel_gpa: u64,
+    kernel_span: u64,
+    initramfs: Option<(u64, u64)>,
+) -> Result<(), LinuxBootError> {
+    let fadt_start = LINUX_GUEST_FADT_GPA;
+    let fadt_end = fadt_start
+        .checked_add(LINUX_GUEST_FADT_LEN as u64)
+        .ok_or(LinuxBootError::InvalidLinuxPayload(
+            "acpi FADT placement exceeds guest RAM",
+        ))?;
+    if fadt_start < LINUX_GUEST_BIOS_WINDOW_START
+        || fadt_end > LINUX_GUEST_BIOS_WINDOW_END
+        || fadt_end > LINUX_GUEST_RAM_END
+    {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "acpi FADT placement exceeds guest RAM",
+        ));
+    }
+    if guest_range_overlaps(
+        fadt_start,
+        fadt_end,
+        kernel_gpa,
+        kernel_span,
+        "acpi FADT placement exceeds guest RAM",
+    )? {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "acpi FADT placement collides with guest payload",
+        ));
+    }
+    if let Some((initramfs_gpa, initramfs_len)) = initramfs {
+        if guest_range_overlaps(
+            fadt_start,
+            fadt_end,
+            initramfs_gpa,
+            initramfs_len,
+            "acpi FADT placement exceeds guest RAM",
+        )? {
+            return Err(LinuxBootError::InvalidLinuxPayload(
+                "acpi FADT placement collides with guest payload",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Full payload validation (blockers B2/B3): the bzImage boot header is
 /// parsed here — bounds-checked, with typed `InvalidBzImage` refusals
 /// for truncated headers, boot protocol below 0x0200, a missing
@@ -1034,8 +1173,9 @@ pub fn validate_linux_guest_rsdt_placement(
 /// would not fit guest RAM at the load GPA computed after the
 /// kernel span (see [`linux_guest_initramfs_load_gpa`]), and
 /// composed payload ranges colliding with the guest RSDP placement
-/// (see [`validate_linux_guest_rsdp_placement`]) and the guest RSDT
-/// placement (see [`validate_linux_guest_rsdt_placement`]) — and the
+/// (see [`validate_linux_guest_rsdp_placement`]), the guest RSDT
+/// placement (see [`validate_linux_guest_rsdt_placement`]), and the
+/// guest FADT placement (see [`validate_linux_guest_fadt_placement`]) — and the
 /// Embedded source additionally requires a strict
 /// uncompressed-newc initramfs (see [`validate_linux_initramfs`]). The
 /// Mock source still skips only the initramfs check; its header is
@@ -1063,10 +1203,11 @@ pub fn validate_linux_payload(payload: LinuxPayload) -> Result<(), LinuxBootErro
     // The bound is the single shared expression
     // [`linux_guest_payload_load_gpas`] that the build-time caps
     // also compose, so build and preparation cannot drift apart.
-    // The composed ranges must also clear the guest RSDP and RSDT
-    // load ranges in the BIOS scan window (see
-    // [`validate_linux_guest_rsdp_placement`] and
-    // [`validate_linux_guest_rsdt_placement`]).
+    // The composed ranges must also clear the guest RSDP, RSDT, and
+    // FADT load ranges in the BIOS scan window (see
+    // [`validate_linux_guest_rsdp_placement`],
+    // [`validate_linux_guest_rsdt_placement`], and
+    // [`validate_linux_guest_fadt_placement`]).
     let (kernel_gpa, initramfs_range) = match payload.initramfs {
         Some(initramfs) => {
             let (kernel_gpa, initramfs_gpa) =
@@ -1081,6 +1222,11 @@ pub fn validate_linux_payload(payload: LinuxPayload) -> Result<(), LinuxBootErro
         initramfs_range,
     )?;
     validate_linux_guest_rsdt_placement(
+        kernel_gpa,
+        linux_guest_kernel_span(&header),
+        initramfs_range,
+    )?;
+    validate_linux_guest_fadt_placement(
         kernel_gpa,
         linux_guest_kernel_span(&header),
         initramfs_range,

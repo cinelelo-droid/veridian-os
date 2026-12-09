@@ -1919,7 +1919,15 @@ impl SvmLinuxPioState {
             ps2_command: 0,
             pc_speaker: 0x20,
             acpi_pm_timer: 0,
-            acpi_pm_base: 0xc100,
+            // Shared block base (blocker B3): the guest FADT stamps
+            // the timer register at this base + 8, and the VMX
+            // backend services the same register. This stub's
+            // wider acceptance below (any 0xcxx0 page, PCI BAR
+            // relocation of `acpi_pm_base`) is pre-existing SVM-local
+            // behavior, left untouched; the stamped port stays
+            // serviced here via the fallback match even if the base
+            // field moves.
+            acpi_pm_base: super::linux_boot::LINUX_GUEST_ACPI_PM_TIMER_BLOCK_BASE_PORT,
         }
     }
 

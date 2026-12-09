@@ -886,6 +886,75 @@ slices, and a payload that actually carries a command line. No
 boot is claimed: with no QEMU binary (B10) there is still no
 observed serial run.
 
+**Disposition (Lane 4 Wave-17 follow-up, branch
+`orch2/lane4-linuxboot16`): B3 shared PM timer + FADT landed at
+source level; runtime proof still pending (B10).** Verify-first
+semantics inventory, read before any edit: the SVM stub
+(`svm.rs` `SvmLinuxPioState`, default base previously hard-coded
+`0xc100`) services block offsets `0..=0x0b` plus any `0xcxx0`-page
+port at offset `<= 0x0b`; reads at offsets `8..=11` increment a
+24-bit counter by one per read and extract the addressed byte lane
+at sizes 1/2/4, other offsets read 0, writes are accepted and
+ignored, and a PCI config write to register `0x40` can relocate
+the base field (the stamped port stays serviced via the fallback
+match). The FADT parser (`fadt.rs`) demands length `>= 220` for
+the `X_PM_TMR_BLK` GAS (offset 208) or a nonzero legacy
+`PM_TMR_BLK` (offset 76), declared length equal to the slice,
+valid checksum, nonzero revision, `PM_TMR_LEN` 0 or 4; with both
+blocks stamped it requires them to agree. The VMX hook can
+intercept the stamped range safely: Linux VM-entry sets
+`CPU_BASED_UNCOND_IO_EXITING` (every PIO exits; no I/O bitmap is
+programmed), and `handle_port_io_exit` refuses string/rep IO
+before dispatch exactly as SVM does, so a scalar arm in
+`emulate_linux_pio` is the only handler for the range and never
+touches host hardware. Landed, with all four preconditions held:
+one shared const pair in `linux_boot.rs`
+(`LINUX_GUEST_ACPI_PM_TIMER_BLOCK_BASE_PORT = 0xc100`,
+`LINUX_GUEST_ACPI_PM_TIMER_PORT = base + 8 = 0xc108`) used by the
+SVM stub initialization, the VMX arm (exactly
+`TIMER_PORT..=TIMER_PORT_LAST`, increment-per-read 24-bit
+semantics mirrored bit-for-bit, writes ignored), and the FADT
+stamp; `build_linux_guest_fadt` builds a 220-byte `FACP` (checksum
+valid, revision 2, `PM_TMR_LEN` 4, `Flags` zero so width is 24-bit
+matching both counters, legacy port and X GAS both `0xc108` so the
+parser reports the extended SystemIo block at access size 3, every
+other hardware-address field zero — no DSDT/FACS pointers
+fabricated); the RSDT carries it as entry[0] (length 36 → 40);
+typed `validate_linux_guest_fadt_placement` gates composed
+kernel/initramfs collisions alongside the RSDP/RSDT gates in
+`validate_linux_payload`, and the VMX layout gate carries the
+`acpi fadt` range (`0xE0060` + 220) against the fixed low ranges.
+Known residual divergence, deliberately untouched: SVM keeps its
+wider legacy acceptance (page fallback, PCI BAR relocation); the
+FADT-stamped register is serviced identically on both backends
+regardless. Host pins: 3 new tests (built FADT bytes independently
+recomputed and accepted by the real `parse_fadt_pm_timer`; FADT
+placement clear as composed GPAs drift upward; synthetic
+collisions/overflow refused typed), the Wave-15/16 RSDT/FADT pins
+flipped to the one-entry landed shape, and the Wave-15 lane8
+independent-recompute pin updated (length 40, entry `0xE0060`,
+checksum byte 41). Gates, run from `/tmp` for host tests with
+`CARGO_BUILD_JOBS=3
+CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  (RUST_MIN_STACK=67108864) → 93 passed; 0 failed (90 baseline + 3 new)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload
+  → Finished
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke
+  → Finished
+```
+
+Remaining B3 items after this slice: MADT/XSDT as later slices, a
+truthful DSDT/FACS if the guest ever demands them (both honestly
+zero today), and a payload that actually carries a command line.
+No boot is claimed: with no QEMU binary (B10) there is still no
+observed serial run, and guest consumption of the FADT/PM timer
+is unobserved.
+
 ### B4 — VMX exit handling stops at the first unsupported event
 
 - **HLT stops the run** (`vmx.rs:2938-2950`: `VmExitAction::Stop`,

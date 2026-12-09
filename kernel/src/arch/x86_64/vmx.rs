@@ -15,9 +15,11 @@
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr};
 use crate::mm::pmm::PMM;
 use super::linux_boot::{
-    BzImageHeader, LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN, LINUX_GUEST_RSDT_GPA,
-    LINUX_GUEST_RSDT_LEN, LinuxBootError, LinuxBootParamsFields, LinuxPayload,
-    LinuxPayloadSource, build_linux_guest_rsdp, build_linux_guest_rsdt,
+    BzImageHeader, LINUX_GUEST_ACPI_PM_TIMER_PORT, LINUX_GUEST_ACPI_PM_TIMER_PORT_LAST,
+    LINUX_GUEST_FADT_GPA, LINUX_GUEST_FADT_LEN,
+    LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN, LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN,
+    LinuxBootError, LinuxBootParamsFields, LinuxPayload, LinuxPayloadSource,
+    build_linux_guest_fadt, build_linux_guest_rsdp, build_linux_guest_rsdt,
     linux_guest_cmdline, linux_guest_initramfs_load_gpa, linux_guest_kernel_load_gpa,
     linux_line_is_init_reached, linux_payload_cmdline, populate_linux_boot_params_fields,
     validate_linux_payload, BZ_BOOT_FLAG_OFF, BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF,
@@ -849,6 +851,7 @@ struct LinuxPioState {
     cmos_index: u8,
     pci_config_address: u32,
     ps2_command: u8,
+    acpi_pm_timer: u32,
 }
 
 impl LinuxPioState {
@@ -861,6 +864,7 @@ impl LinuxPioState {
             cmos_index: 0,
             pci_config_address: 0,
             ps2_command: 0,
+            acpi_pm_timer: 0,
         }
     }
 
@@ -1427,6 +1431,7 @@ fn validate_linux_layout(
         LinuxPayloadRange::new("stack", stack_base, PAGE_SIZE as usize),
         LinuxPayloadRange::new("acpi rsdp", LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN),
         LinuxPayloadRange::new("acpi rsdt", LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN),
+        LinuxPayloadRange::new("acpi fadt", LINUX_GUEST_FADT_GPA, LINUX_GUEST_FADT_LEN),
     ];
 
     for range in fixed {
@@ -1477,6 +1482,7 @@ pub struct LinuxGuestLayout {
     pub initramfs_size: u64,
     pub acpi_rsdp_gpa: u64,
     pub acpi_rsdt_gpa: u64,
+    pub acpi_fadt_gpa: u64,
     pub code32_entry: u64,
     pub stack_top_gpa: u64,
     pub validated_eptp: u64,
@@ -1617,18 +1623,21 @@ fn build_prepared_linux_guest(
     let code32_entry = kernel_gpa;
     memory.load_at_gpa(kernel_gpa, protected_payload)?;
     memory.load_at_gpa(LINUX_CMDLINE_GPA, cmdline)?;
-    // ACPI RSDP + empty RSDT (blocker B3): a minimal revision-2 RSDP
-    // whose RSDT address points at an empty (header-only) RSDT,
-    // loaded at the start of the legacy BIOS scan window — the only
-    // channel a non-EFI guest can consume, since the boot-params
-    // writer publishes no RSDP pointer. Placement was proven clear
-    // of every composed range above (`validate_linux_payload`
-    // against the kernel/initramfs GPAs, `validate_linux_layout`
-    // against the fixed low ranges), and no ACPI table beyond the
-    // empty RSDT exists behind it; the SVM path inherits the load
-    // through this shared preparation.
+    // ACPI RSDP + RSDT + FADT (blocker B3): a minimal revision-2 RSDP
+    // whose RSDT address points at an RSDT carrying the FADT as
+    // entry[0], loaded at the start of the legacy BIOS scan window —
+    // the only channel a non-EFI guest can consume, since the
+    // boot-params writer publishes no RSDP pointer. Placement was
+    // proven clear of every composed range above
+    // (`validate_linux_payload` against the kernel/initramfs GPAs,
+    // `validate_linux_layout` against the fixed low ranges), and no
+    // ACPI table beyond the FADT exists behind it; the SVM path
+    // inherits the loads through this shared preparation. The FADT
+    // stamps the shared PM timer register both backends service
+    // (`emulate_linux_pio`, `svm.rs` PM stub).
     memory.load_at_gpa(LINUX_GUEST_RSDP_GPA, &build_linux_guest_rsdp())?;
     memory.load_at_gpa(LINUX_GUEST_RSDT_GPA, &build_linux_guest_rsdt())?;
+    memory.load_at_gpa(LINUX_GUEST_FADT_GPA, &build_linux_guest_fadt())?;
 
     let (initramfs_gpa, initramfs_size) = if let Some(initramfs) = payload.initramfs {
         let gpa = initramfs_gpa.ok_or(VmxError::InvalidLinuxPayload(
@@ -1651,6 +1660,7 @@ fn build_prepared_linux_guest(
         initramfs_size,
         acpi_rsdp_gpa: LINUX_GUEST_RSDP_GPA,
         acpi_rsdt_gpa: LINUX_GUEST_RSDT_GPA,
+        acpi_fadt_gpa: LINUX_GUEST_FADT_GPA,
         code32_entry,
         stack_top_gpa: LINUX_STACK_TOP_GPA,
         validated_eptp: ept.eptp(),
@@ -1684,7 +1694,7 @@ fn build_prepared_linux_guest(
         linux_cmdline_text(cmdline)
     );
     crate::serial_println!(
-        "[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} acpi_rsdt={:#x}",
+        "[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} acpi_rsdt={:#x} acpi_fadt={:#x}",
         layout.boot_params_gpa,
         layout.cmdline_gpa,
         layout.cmdline_len,
@@ -1693,7 +1703,8 @@ fn build_prepared_linux_guest(
         layout.initramfs_gpa,
         layout.initramfs_size,
         layout.acpi_rsdp_gpa,
-        layout.acpi_rsdt_gpa
+        layout.acpi_rsdt_gpa,
+        layout.acpi_fadt_gpa
     );
 
     Ok(PreparedLinuxGuest {
@@ -2171,6 +2182,34 @@ fn emulate_linux_pio(io: &PortIoExit, frame: &mut VmExitFrame) -> bool {
                 io.write_rax(&mut frame.rax, 0);
             } else {
                 state.linux_pio.ps2_command = io.value_from_rax(frame.rax) as u8;
+            }
+            true
+        }
+        // Shared ACPI PM timer register (blocker B3): exactly the
+        // 4-byte register the guest FADT stamps
+        // (`LINUX_GUEST_ACPI_PM_TIMER_PORT..=+3`). Unconditional IO
+        // exiting intercepts every port here, and string/rep IO is
+        // refused before dispatch (see `handle_port_io_exit`), so
+        // this arm is the only handler for the range and never
+        // touches host hardware. Read semantics mirror the SVM stub
+        // (`svm.rs` `handle_acpi_pm_io`) bit-for-bit: increment the
+        // 24-bit counter by one per read, then extract the addressed
+        // byte lane at the access size. Writes are accepted and
+        // ignored, as on SVM.
+        LINUX_GUEST_ACPI_PM_TIMER_PORT..=LINUX_GUEST_ACPI_PM_TIMER_PORT_LAST
+            if io.size == 1 || io.size == 2 || io.size == 4 =>
+        {
+            if io.is_input {
+                state.linux_pio.acpi_pm_timer =
+                    state.linux_pio.acpi_pm_timer.wrapping_add(1) & 0x00ffffff;
+                let val_shift = (io.port - LINUX_GUEST_ACPI_PM_TIMER_PORT) * 8;
+                let mask = if io.size == 4 {
+                    0xffffffffu32
+                } else {
+                    (1u32 << (io.size * 8)) - 1
+                };
+                let val = (state.linux_pio.acpi_pm_timer >> val_shift) & mask;
+                io.write_rax(&mut frame.rax, val);
             }
             true
         }
