@@ -54,13 +54,15 @@ run_tier() {
         # writes must be present with its value domain intact, plus the
         # closure iter1_exit_status=124 invariant (closure_boot_matrix.sh).
         # Missing or drifted keys are RED, never silently green.
+        # ws4_recorded_at fields are range-checked (month/day/hour/min/sec),
+        # not digits-only: 2026-13-45T99:99:99Z must be RED.
         local SC="$T/$NN.cmd.txt"
         grep -q '^iter1_exit_status=124$' "$SC" 2>/dev/null || WRC=1
         grep -q "^ws4_run_id=smp$S-m$" "$SC" 2>/dev/null || WRC=1
         grep -qE '^ws4_runner_exit=[0-9]+$' "$SC" 2>/dev/null || WRC=1
         grep -qE '^ws4_wall_time_ns=[0-9]+$' "$SC" 2>/dev/null || WRC=1
         grep -qE '^ws4_wall_time_ms=[0-9]+$' "$SC" 2>/dev/null || WRC=1
-        grep -qE '^ws4_recorded_at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' "$SC" 2>/dev/null || WRC=1
+        grep -qE '^ws4_recorded_at=[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$' "$SC" 2>/dev/null || WRC=1
         grep -qE '^backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)$' "$SC" 2>/dev/null || WRC=1
         grep -qE "^ws4_env_string=WS4-CANON-1|qemu=[^|]+|accel=(kvm|tcg|UNKNOWN)|cpu=host,migratable=off|machine=q35|mem=256M|smp=$S|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)|host=[^|]+$" "$SC" 2>/dev/null || WRC=1
         local env_accel env_backend
