@@ -693,6 +693,66 @@ decompressed kernel is not implemented and the repo kernel
 carries none). No boot is claimed: with no QEMU binary (B10)
 there is still no observed serial run.
 
+**Disposition (Lane 4 Wave-14 follow-up, branch
+`orch2/lane4-linuxboot13`): B3 ACPI RSDP presence fixed at source
+level; usable ACPI tables still absent; runtime proof still pending
+(B10).** Verify-first: this VMX boot path has no EFI firmware and
+`write_linux_boot_params` publishes no RSDP pointer in the zero page,
+so the legacy BIOS-area RSDP scan (`0xE0000`–`0xFFFFF`, 16-byte steps)
+is the only channel by which the guest can consume an RSDP. Placement
+there is provably collision-free against the composed GPAs, with
+margin in both drift directions: the kernel load GPA only relocates
+upward from its 16 MiB floor (`linux_guest_kernel_load_gpa`) and the
+initramfs GPA only upward from its 64 MiB floor
+(`linux_guest_initramfs_load_gpa`), while every fixed low range ends
+below the window (boot-params page `0x0009_1000`, maximum-length
+cmdline `0x0009_9000`, stack top `0x0008_0000`); the window sits inside
+the e820 reserved region the writer already publishes, and
+`GuestMemory` zero-fills and EPT/NPT-maps the full 128 MiB including
+the first chunk, so the scan window is mapped, reserved, and
+otherwise unwritten. Landed: `build_linux_guest_rsdp` in
+`linux_boot.rs` builds a minimal revision-2 RSDP (signature
+`RSD PTR `, placeholder OEMID `VERIDN`, `Length` 36, byte checksum
+over the first 20 bytes and extended checksum over all 36 bytes both
+valid, RSDT/XSDT addresses zero); `validate_linux_guest_rsdp_placement`
+refuses typed (`InvalidLinuxPayload`) any composed kernel/initramfs
+range colliding with or overflowing the RSDP range, threaded through
+`validate_linux_payload`; `vmx.rs` carries the RSDP range in
+`validate_linux_layout` against the fixed low ranges, loads the bytes
+at `0x000E_0000` in `build_prepared_linux_guest` (shared by the SVM
+path), and records `acpi_rsdp_gpa` in the layout/log. No RSDT, XSDT,
+FADT, or any other ACPI table is fabricated behind the RSDP: a guest
+that finds it validates the checksums, reads no root table, and
+continues without ACPI enumeration (inferred from the kernel/ACPICA
+handling of a missing root table, not observed — B10). A usable
+machine description remains a separate slice. Host pins: 4 new tests
+in `linux_boot_payload_tests.rs` (built bytes independently
+recomputed: signature, OEMID, revision, zero root addresses, length,
+both checksum sums; placement clear for mock/repo/alignment-relocated
+headers in both drift directions through the composed-GPA helpers and
+`validate_linux_payload`; synthetic collisions and range-end overflow
+refused typed with exact-adjacency accepted; single-source pins over
+`linux_boot.rs`/`vmx.rs` including the fixed low-GPA mirrors). Gates,
+run from `/tmp` for host tests with `CARGO_BUILD_JOBS=3
+CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  (RUST_MIN_STACK=67108864) → 84 passed; 0 failed (80 baseline + 4 new)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload (no env vars)
+  → Finished
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke
+  → Finished
+```
+
+Remaining B3 items after this slice: ACPI tables behind the RSDP
+(RSDT/XSDT/FADT/MADT and friends — presence without them does not
+make ACPI usable), and a payload that actually carries a command
+line. No boot is claimed: with no QEMU binary (B10) there is still
+no observed serial run.
+
 ### B4 — VMX exit handling stops at the first unsupported event
 
 - **HLT stops the run** (`vmx.rs:2938-2950`: `VmExitAction::Stop`,
