@@ -5046,35 +5046,60 @@ impl ShellVfsRecvOutput {
     }
 }
 
+/// Largest encoded reply the shell reply door can reassemble: the
+/// wire reply staging cap, derived from the codec constants so the
+/// buffer can never drift from the wire format (320 bytes today,
+/// the same derivation SHELL_VFS_ENCODED_MAX uses on the send side).
+const SHELL_VFS_REPLY_BUF_BYTES: usize =
+    match veridian_vfs_proto::wire_transport::reply_encoded_len(
+        veridian_vfs_proto::wire_transport::WIRE_REPLY_MAX_PAYLOAD,
+    ) {
+        Some(n) => n,
+        None => 0,
+    };
+
+/// Reply frames at the staging cap, derived exactly like
+/// VFS_SERVER_MAX_FRAMES on the request side (5 for the reply cap;
+/// the request cap derives 130 for its larger staging buffer).
+const SHELL_VFS_REPLY_MAX_FRAMES: usize = SHELL_VFS_REPLY_BUF_BYTES
+    / veridian_vfs_proto::wire_codec::WIRE_FRAME_BYTES;
+
 /// Typed outcome of one shell VFS client reply attempt. Fail-closed:
-/// anything other than Received leaves dispatch on the conditional
+/// anything other than Decoded leaves dispatch on the conditional
 /// notice, byte-identical to the pre-door behavior.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ShellVfsRecvOutcome {
-    /// The kernel delivered a reply message into the output buffer.
-    /// Decoding it into a wire reply is a later wave; dispatch still
-    /// prints the conditional notice today.
-    Received,
-    /// The receive was refused (reply slot cap absent, bad endpoint,
-    /// or invalid out buffer). No reply was read.
+    /// Every reply frame was drained and the reassembled bytes
+    /// decoded as one wire reply. Carries the reply result code and,
+    /// for a ReadDir-shaped payload, the first entry name copied out
+    /// of the reassembly buffer (empty when the payload holds no
+    /// entry). The name copy is bounds-checked against the decoded
+    /// payload length before any byte is taken.
+    Decoded {
+        result_code: veridian_vfs_proto::VfsResultCode,
+        entry_name_len: usize,
+        entry_name: [u8; 64],
+    },
+    /// A receive was refused (reply slot cap absent, bad endpoint,
+    /// a frame-count header outside the staging cap, or a refusal
+    /// mid-batch). No complete reply was read.
     Unavailable,
+    /// Every frame arrived but the reassembled bytes did not decode
+    /// as one wire reply.
+    DecodeFailed,
 }
 
-/// Attempt one reply receive on the shell reply slot. The register
-/// shape mirrors libveridian `ipc_receive` exactly: the kernel
-/// reads the out-buffer pointer from r14 (`frame.r14` in its
-/// SYS_RECV handler), a slot `shell_syscall7` cannot reach (its
-/// seventh argument lands in r12), so this wrapper sets r14
-/// directly. Returns the raw word0; the caller maps the u64::MAX
-/// sentinel to Unavailable. Today the reply slot cap is never
-/// granted (`GrantShellCap` stays seam-blocked), so this is only
-/// reached after a Sent send, which itself cannot happen until the
-/// send grant lands; when both grants exist the server entry loop
-/// owns what a blocking rendezvous receive can wait on.
+/// Receive one reply frame on the shell reply slot into the out
+/// mirror. The register shape mirrors libveridian ipc_receive
+/// exactly: the kernel reads the out-buffer pointer from r14
+/// (frame.r14 in its SYS_RECV handler), a slot shell_syscall7
+/// cannot reach (its seventh argument lands in r12), so this
+/// wrapper sets r14 directly. Returns the raw word0 (the kernel
+/// returns message word 0 in rax and also writes it into the out
+/// words); the caller maps the u64::MAX sentinel to Unavailable.
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
-fn shell_vfs_try_recv() -> ShellVfsRecvOutcome {
-    let mut out = ShellVfsRecvOutput::new();
+fn shell_vfs_recv_frame(out: &mut ShellVfsRecvOutput) -> u64 {
     let mut word0: u64;
     let mut badge: u64;
     let mut sender_tid: u64;
@@ -5086,17 +5111,92 @@ fn shell_vfs_try_recv() -> ShellVfsRecvOutcome {
             inout("rdi") vfs_boot::SHELL_VFS_REPLY_SLOT => badge,
             inout("rsi") 0u64 => sender_tid,
             inout("rdx") 0u64 => label,
-            inout("r14") &mut out as *mut ShellVfsRecvOutput as u64 => _,
+            inout("r14") &mut *out as *mut ShellVfsRecvOutput as u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
         );
     }
     out.words[0] = word0;
-    if word0 == u64::MAX {
-        ShellVfsRecvOutcome::Unavailable
-    } else {
-        ShellVfsRecvOutcome::Received
+    word0
+}
+
+/// Drain one whole wire reply from the shell reply slot and decode
+/// it (wave38). The server entry loop sends replies as several
+/// rendezvous frames (label carries the request id), so a single
+/// receive would strand the tail of every multi-frame reply and
+/// wedge the next exchange: this attempt therefore reads the first
+/// frame, takes the whole-message frame count from its header
+/// (reply header offset 44, the high half of word 5, per
+/// encode_reply; the request side reads its count from word 7 in
+/// vfs_server_serve_one), refuses counts outside the staging cap,
+/// then receives each remaining frame into the mirror and
+/// reassembles all of them into a bounded stack buffer before
+/// decoding with the wire transport reply decoder. Any refusal
+/// mid-batch yields Unavailable and dispatch is unchanged. Today
+/// the reply slot cap is never granted (GrantShellCap stays
+/// seam-blocked, untouched this wave), so this is only reached
+/// after a Sent send, which itself cannot happen until the send
+/// grant lands.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_vfs_try_recv() -> ShellVfsRecvOutcome {
+    use veridian_vfs_proto::wire_codec::WIRE_FRAME_BYTES;
+    let mut buf = [0u8; SHELL_VFS_REPLY_BUF_BYTES];
+    let mut first = ShellVfsRecvOutput::new();
+    if shell_vfs_recv_frame(&mut first) == u64::MAX || first.length != 8 {
+        return ShellVfsRecvOutcome::Unavailable;
+    }
+    let frames = (first.words[5] >> 32) as usize;
+    if frames == 0 || frames > SHELL_VFS_REPLY_MAX_FRAMES {
+        return ShellVfsRecvOutcome::Unavailable;
+    }
+    if veridian_vfs_proto::wire_codec::words_to_frame(&first.words, &mut buf[..WIRE_FRAME_BYTES])
+        .is_err()
+    {
+        return ShellVfsRecvOutcome::DecodeFailed;
+    }
+    let mut got = 1usize;
+    while got < frames {
+        let mut next = ShellVfsRecvOutput::new();
+        if shell_vfs_recv_frame(&mut next) == u64::MAX || next.length != 8 {
+            return ShellVfsRecvOutcome::Unavailable;
+        }
+        let off = got * WIRE_FRAME_BYTES;
+        if veridian_vfs_proto::wire_codec::words_to_frame(
+            &next.words,
+            &mut buf[off..off + WIRE_FRAME_BYTES],
+        )
+        .is_err()
+        {
+            return ShellVfsRecvOutcome::DecodeFailed;
+        }
+        got += 1;
+    }
+    let dec = match veridian_vfs_proto::wire_transport::decode_reply(&buf[..frames * WIRE_FRAME_BYTES])
+    {
+        Ok(d) => d,
+        Err(_) => return ShellVfsRecvOutcome::DecodeFailed,
+    };
+    // First ReadDir entry name, when the payload has that shape:
+    // name_len at payload offset 2, name bytes at 16..80, has_entry
+    // at 80 (the readdir_payload layout). Every length is checked
+    // against the decoded payload before any byte is copied; any
+    // other shape yields an empty name and dispatch falls back.
+    let mut entry_name = [0u8; 64];
+    let mut entry_name_len = 0usize;
+    let payload = dec.payload;
+    if payload.len() >= 81 && payload[80] == 1 {
+        let name_len = payload[2] as usize + (payload[3] as usize) * 256;
+        if name_len <= 64 && 16 + name_len <= payload.len() {
+            entry_name[..name_len].copy_from_slice(&payload[16..16 + name_len]);
+            entry_name_len = name_len;
+        }
+    }
+    ShellVfsRecvOutcome::Decoded {
+        result_code: dec.result,
+        entry_name_len,
+        entry_name,
     }
 }
 
@@ -5483,10 +5583,31 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                 // Unavailable outcome falls through to the identical
                 // conditional notice below.
                 let outcome = shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::ReadDir, path);
+                // Wave38: a decoded successful reply prints its entry
+                // name through the wave24 sanitized display writer;
+                // every other outcome keeps the conditional notice.
+                let mut printed = false;
                 if matches!(outcome, ShellVfsSendOutcome::Sent { .. }) {
-                    let _ = shell_vfs_try_recv();
+                    if let ShellVfsRecvOutcome::Decoded {
+                        result_code,
+                        entry_name_len,
+                        entry_name,
+                    } = shell_vfs_try_recv()
+                    {
+                        if result_code.raw() == 0 && entry_name_len > 0 && entry_name_len <= 64 {
+                            let mut i = 0usize;
+                            while i < entry_name_len {
+                                shell_write_display_byte(shell_shmem, entry_name[i]);
+                                i += 1;
+                            }
+                            shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+                            printed = true;
+                        }
+                    }
                 }
-                shell_filecmds::write_conditional(&mut emit, b"ls")
+                if !printed {
+                    shell_filecmds::write_conditional(&mut emit, b"ls");
+                }
             }
             Err(e) => shell_filecmds::write_error(&mut emit, b"ls", shown, e),
         }
