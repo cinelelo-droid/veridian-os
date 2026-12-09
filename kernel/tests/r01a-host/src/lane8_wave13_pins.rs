@@ -872,10 +872,16 @@ fn lane8_wave13_bridge_attach_ordering_detach_matrix_pin() {
     });
     assert_eq!(crate::vbridge_contract::VB_ERR_BAD_STATE, 5);
 
-    // Refused attaches disturb nothing (func + ping outstanding).
+    // Refused attaches disturb nothing. Wave-14 integrator update:
+    // FuncReq on a fresh Ready now itself refuses BadState (bridge13
+    // attach-ack gate) and records nothing; the ping still lands.
     for blocked in [VbDispatchOp::Attach, VbDispatchOp::AttachAck] {
         let mut s = vb_ready13();
-        let _ = dispatch(&mut s, VbDispatchOp::FuncReq { request_id: 11 });
+        assert_eq!(
+            dispatch(&mut s, VbDispatchOp::FuncReq { request_id: 11 }),
+            bad_state,
+            "FuncReq pre-AttachAck refuses (bridge13)"
+        );
         let _ = dispatch(&mut s, VbDispatchOp::Ping { tag: 2, nonce: 3 });
         assert_eq!(dispatch(&mut s, blocked), bad_state, "{blocked:?} pre-export");
         assert!(s.is_ready());
@@ -886,9 +892,10 @@ fn lane8_wave13_bridge_attach_ordering_detach_matrix_pin() {
                 attached: false,
                 exported: false,
                 tagged: true,
+                attach_acknowledged: false,
             }
         );
-        assert!(s.is_func_request_outstanding(11), "func table untouched");
+        assert!(!s.is_func_request_outstanding(11), "gate refusal records nothing");
         assert!(s.outstanding_ping().is_some(), "ping slot untouched");
         // The same kind accepts once Export lands.
         let _ = dispatch(&mut s, VbDispatchOp::Export);
@@ -919,11 +926,19 @@ fn lane8_wave13_bridge_attach_ordering_detach_matrix_pin() {
         attached: false,
         exported: true,
         tagged: true,
+        attach_acknowledged: false,
     };
     let all = VbReadySubState {
         attached: true,
         exported: true,
         tagged: true,
+        attach_acknowledged: true,
+    };
+    let reattached = VbReadySubState {
+        attached: true,
+        exported: true,
+        tagged: true,
+        attach_acknowledged: false,
     };
     let mut s = vb_ready13();
     let _ = dispatch(&mut s, VbDispatchOp::ExportAck);
@@ -947,7 +962,7 @@ fn lane8_wave13_bridge_attach_ordering_detach_matrix_pin() {
         }),
         "re-attach needs no new export"
     );
-    assert_eq!(s.ready_sub_state(), all);
+    assert_eq!(s.ready_sub_state(), reattached, "Attach alone does not re-ack");
     assert_eq!(
         dispatch(&mut s, VbDispatchOp::DetachAck),
         Ok(VbDispatchEvent::Accepted {
@@ -973,10 +988,10 @@ fn lane8_wave13_bridge_attach_ordering_detach_matrix_pin() {
     assert_eq!(dispatch(&mut fresh, VbDispatchOp::Attach), bad_state);
 }
 
-/// Fresh-Ready dispatch tally over `VbDispatchOp::ALL`: the
-/// wave-13 ordering moves exactly the two attach kinds from
-/// accepted to bad-state — 9 accepted, 1 ByeAccepted,
-/// 2 ready-BadState (Attach/AttachAck), 2 unknown-request
+/// Fresh-Ready dispatch tally over `VbDispatchOp::ALL`: wave-13
+/// ordering moved the attach pair to bad-state; wave-14 (bridge13)
+/// adds FuncReq pre-AttachAck — 8 accepted, 1 ByeAccepted,
+/// 3 ready-BadState (Attach/AttachAck/FuncReq), 2 unknown-request
 /// (FuncResp/Pong) over 14 ops, each fresh refusal setting
 /// no flag.
 #[test]
@@ -994,8 +1009,11 @@ fn lane8_wave13_bridge_fresh_ready_tally_matrix_pin() {
             Ok(VbDispatchEvent::ByeAccepted { .. }) => bye_accepted += 1,
             Err(VbDispatchError::BadState { code }) => {
                 assert!(
-                    matches!(op, VbDispatchOp::Attach | VbDispatchOp::AttachAck),
-                    "fresh {op:?}: only the attach pair may refuse bad-state"
+                    matches!(
+                        op,
+                        VbDispatchOp::Attach | VbDispatchOp::AttachAck | VbDispatchOp::FuncReq { .. }
+                    ),
+                    "fresh {op:?}: only attach pair + FuncReq may refuse bad-state"
                 );
                 assert_eq!(code, crate::vbridge_contract::VB_ERR_BAD_STATE);
                 assert!(s.is_ready());
@@ -1007,9 +1025,9 @@ fn lane8_wave13_bridge_fresh_ready_tally_matrix_pin() {
             Err(other) => panic!("fresh {op:?}: unexpected refusal {other:?}"),
         }
     }
-    assert_eq!(accepted, 9, "wave-11/12 accepted set minus the attach pair");
+    assert_eq!(accepted, 8, "accepted set minus attach pair (w13) minus FuncReq (w14)");
     assert_eq!(bye_accepted, 1);
-    assert_eq!(ready_bad_state, 2, "Attach + AttachAck pre-export");
+    assert_eq!(ready_bad_state, 3, "Attach + AttachAck pre-export, FuncReq pre-ack");
     assert_eq!(unknown_request, 2, "FuncResp + Pong on a fresh session");
     assert_eq!(
         accepted + bye_accepted + ready_bad_state + unknown_request,
