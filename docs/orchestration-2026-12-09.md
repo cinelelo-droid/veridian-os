@@ -1,0 +1,69 @@
+# Orchestration dashboard — 2026-12-09 (Chief Architect session)
+
+## Pinned integration state
+
+- Integration branch: `solo-integration` (origin/HEAD; canonical baseline per
+  AGENTS.md BASE-01 and docs/branches/status-2026-11-18.md).
+- Pinned starting SHA: `4531a4be9` (Merge orch/lane7-irqlife). Local equals
+  `origin/solo-integration` at pin time.
+- `wave1/integration` and `wave1-integration` both point at `c1c46da60`
+  (frozen Wave-1 ledger line, 2026-10-12). Diverged from solo: merge-base
+  `e34950b1f`; wave1 has 5092 commits solo lacks, solo has 86 wave1 lacks.
+  Not the integration target; do not merge it wholesale.
+- `integration/native-alpha` at `be9d07cb6` (Hark F-10 line) and
+  `alpha/integration` at `a87a1028a` (alpha lanes incl. vfs-server-core,
+  tmpfs-core, tools/check-all.sh, run-userland-tcg.sh) are reference lines.
+  Their boot evidence does not transfer to solo-integration.
+- Baseline gate evidence (architect, this host, 2026-12-09):
+  `RUST_MIN_STACK=67108864 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml`
+  from /tmp exits 0 on `4531a4be9` (PASS; doctest tail observed).
+
+## Environment facts (measured, not assumed)
+
+- Host: 12 vCPU, 15 GiB RAM total (3.8 GiB used at start), load ~0.7-1.9.
+  This exceeds the nominal 8 vCPU / 16 GiB sandbox spec on CPU.
+- Disk: 80 G total, 5.7 G free (93% used). `/home/leonardo/wt` holds 56 prior
+  worktrees (28 G). New lanes reuse existing worktrees; no fresh clones.
+- QEMU: `qemu-system-x86_64` not installed; apt candidate 8.2.2 exists but
+  `sudo` requires a password interactively. `/dev/kvm` exists (root:kvm).
+  Boot validation is therefore BLOCKED on this host until QEMU is installed
+  by the user or via an approved escalation. Host gates remain runnable.
+- Shell sandbox (bwrap) is broken on this host; all lane bash calls must use
+  `sandbox_permissions=require_escalated`.
+- Devin CLI present at ~/.local/bin/devin. Lane concurrency is provided by
+  native subagents in this session.
+
+## Lane map (wave orch2, base 4531a4be9)
+
+| Lane | Worktree | Branch | Task |
+|---|---|---|---|
+| 1 Shell/UX | /home/leonardo/wt/lane1w5 | orch2/lane1-shell | Review lane1-filecmds/lane1-lineedit pending commits; rebase-ready; interactive-input robustness, host-tested |
+| 2 VFS | /home/leonardo/wt/lane2w7 | orch2/lane2-vfs | Review lane2-rewind/multi/d1robust; D1 walk/write-refusal host matrix |
+| 3 Proc/IPC | /home/leonardo/wt/lane3w9 | orch2/lane3-proc | Review lane3-sweepnotif/rewait/spawnval/registry; spawn-exit lifecycle host matrix |
+| 4 Linux boot | /home/leonardo/wt/lane4w4 | orch2/lane4-linuxboot | Solo guest-control blocker inventory to /init; host coverage; KVM validation marked BLOCKED (no QEMU) |
+| 5 Bridge | /home/leonardo/wt/lane5w6 | orch2/lane5-bridge | Review vbdecide/vbframe/vbver/vbcontract; VB contract host tests |
+| 6 Boot/QEMU | /home/leonardo/wt/lane6w8 | orch2/lane6-boot | TCG boot-path prep on solo + PTE-audit follow-through; QEMU install blocker documented |
+| 7 Security fix | /home/leonardo/wt/lane7w9 | orch2/lane7-sec | Review lane7-sysarg/remote; F-GC-2 remote-disarm host state machine |
+| 8 Sec verify | /home/leonardo/wt/lane8w3 | orch2/lane8-verify | Independent verification of L7 pending work + F-IRQ-11/F-GC-2 disposition on solo |
+| 9 CI/E2E | /home/leonardo/wt/lane9w10 | orch2/lane9-ci | Full host-gate matrix on pinned SHA; gate scripts inventory; reproducible-image assessment |
+
+Resource rules for all lanes: `CARGO_BUILD_JOBS<=4` (default 3),
+`CARGO_TARGET_DIR=/home/leonardo/veridian-os/target` (shared, lock-serialized),
+no QEMU runs, no pushes, commits only on the lane branch.
+
+## Review queue at launch (unmerged orch commits vs solo-integration)
+
+lane1-filecmds(1) lane1-lineedit(1) lane2-rewind(2) lane2-multi(1)
+lane2-d1robust(1) lane3-registry(1) lane3-rewait(1) lane3-spawnval(1)
+lane3-sweepnotif(1) lane5-vbcontract(1) lane5-vbver(1) lane5-vbframe(1)
+lane5-vbdecide(1) lane7-remote(1) lane7-sysarg(1) lane9-adhoc(2, partly
+cherry-picked as 5c84aa81c) lane9-console(1) lane9-iomem(1) lane9-repro(1)
+lane9-scratch(1). Architect reviews diffs + gates before any merge.
+
+## Native Alpha criteria status (solo-integration line)
+
+Not yet re-demonstrated on this line/host. Alpha-line evidence
+(docs/ALPHA-ACCEPTANCE.md on alpha/integration) records BOOTED shell/VFS/IPC
+on the alpha lineage only. Criteria 1-10 from the milestone brief are tracked
+in lane reports; none is claimed INTERACTIVELY-VALIDATED until a human-driven
+session is observed. QEMU absence blocks boot criteria on this host.
