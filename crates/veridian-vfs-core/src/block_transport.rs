@@ -1184,6 +1184,566 @@ mod tests {
         assert!(ack_claim.header.result.is_err() && ack_claim.validate().is_ok());
     }
 
+    // -- Wave-11 cross-layer validate-clean invariant (block layer) -------
+    //
+    // Per the wave-9/10 split: a plain-op SUCCESS reply must pass its
+    // full typed `validate()`; a plain-op ERROR reply must pass
+    // `header.validate()` (payload_size == 0, zeroed body). Delivery
+    // replies must pass the full typed `validate()` in both shapes.
+    // The helpers below encode exactly that split so every reply the
+    // battery elicits is checked the way the client checks it.
+
+    fn wave11_check_plain(header: VfsReplyHeader, typed: VfsResult<()>, ctx: &str) {
+        if header.result.is_ok() {
+            assert_eq!(
+                header.result,
+                crate::error::VfsResultCode::SUCCESS,
+                "{ctx}"
+            );
+            assert!(
+                typed.is_ok(),
+                "{ctx}: plain success reply failed typed validate: {typed:?}"
+            );
+        } else {
+            assert!(
+                header.validate().is_ok(),
+                "{ctx}: plain error reply failed header validate"
+            );
+            assert_eq!(header.payload_size, 0, "{ctx}: error payload_size");
+        }
+    }
+
+    fn wave11_check_delivery(header: VfsReplyHeader, typed: VfsResult<()>, ctx: &str) {
+        assert!(
+            typed.is_ok(),
+            "{ctx}: delivery reply failed typed validate: {typed:?}"
+        );
+        if header.result.is_err() {
+            assert_eq!(header.payload_size, 0, "{ctx}: delivery error payload");
+        }
+    }
+
+    fn wave11_block_battery<F>(transport: &mut BlockVfsTransport<F>, file: Option<&[u8]>)
+    where
+        F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+    {
+        // Delivery ops: unsupported by construction on the D1 transport,
+        // so every reply is the typed error shape (zeroed body).
+        let rsp = transport.send_offer_handle(&OfferHandleRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::OfferHandle,
+                900,
+                PID,
+                OfferHandleRequest::payload_size(),
+            ),
+            source_handle: VfsHandle::new(5),
+            target_pid: PID,
+            requested_rights: 0,
+            delivery_mode: 1,
+            reserved: 0,
+        });
+        wave11_check_delivery(rsp.header, rsp.validate(), "block offer");
+        let rsp = transport.send_claim_handle(&ClaimHandleRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::ClaimHandle,
+                901,
+                PID,
+                ClaimHandleRequest::payload_size(),
+            ),
+            delivery_id: 9,
+        });
+        wave11_check_delivery(rsp.header, rsp.validate(), "block claim");
+        let rsp = transport.send_cancel_handle(&CancelHandleRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::CancelHandle,
+                902,
+                PID,
+                CancelHandleRequest::payload_size(),
+            ),
+            delivery_id: 9,
+        });
+        wave11_check_delivery(rsp.header, rsp.validate(), "block cancel");
+        let rsp = transport.send_observe_handle_move(&ObserveHandleMoveRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::ObserveHandleMove,
+                903,
+                PID,
+                ObserveHandleMoveRequest::payload_size(),
+            ),
+            delivery_id: 9,
+            source_handle: 77,
+        });
+        wave11_check_delivery(rsp.header, rsp.validate(), "block observe");
+        let rsp = transport.send_acknowledge_handle_move(&AcknowledgeHandleMoveRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::AcknowledgeHandleMove,
+                904,
+                PID,
+                AcknowledgeHandleMoveRequest::payload_size(),
+            ),
+            delivery_id: 9,
+            source_handle: 77,
+            status: 2,
+            reserved0: 0,
+            reserved1: 0,
+        });
+        wave11_check_delivery(rsp.header, rsp.validate(), "block ack-move");
+        let rsp =
+            transport.send_acknowledge_handle_claim(&AcknowledgeHandleClaimRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::AcknowledgeHandleClaim,
+                    905,
+                    PID,
+                    AcknowledgeHandleClaimRequest::payload_size(),
+                ),
+                delivery_id: 9,
+                target_handle: 78,
+            });
+        wave11_check_delivery(rsp.header, rsp.validate(), "block ack-claim");
+
+        // Read-only plain errors: write/create/mkdir/unlink/rmdir/rename.
+        let dummy = b"x";
+        let dummy_ref = PathRef::new(dummy.as_ptr() as u64, 1);
+        let rsp = transport.send_write(&WriteRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Write,
+                910,
+                PID,
+                WriteRequest::payload_size(),
+            ),
+            handle: VfsHandle::INVALID,
+            buf: BufferRef::EMPTY,
+        });
+        wave11_check_plain(rsp.header, rsp.validate(), "block write readonly");
+        assert_eq!(rsp.bytes, 0);
+        let rsp = transport.send_create(&CreateRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Create,
+                911,
+                PID,
+                CreateRequest::payload_size(),
+            ),
+            path: dummy_ref,
+            flags: OpenFlags::RDONLY,
+            mode: FileMode::empty(),
+            reserved: 0,
+        });
+        wave11_check_plain(rsp.header, rsp.validate(), "block create readonly");
+        assert_eq!(rsp.handle, VfsHandle::INVALID);
+        let rsp = transport.send_mkdir(&MkdirRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Mkdir,
+                912,
+                PID,
+                MkdirRequest::payload_size(),
+            ),
+            path: dummy_ref,
+            mode: FileMode::empty(),
+            reserved: 0,
+            _pad: [0; 4],
+        });
+        wave11_check_plain(rsp.header, rsp.validate(), "block mkdir readonly");
+        let rsp = transport.send_unlink(&UnlinkRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Unlink,
+                913,
+                PID,
+                UnlinkRequest::payload_size(),
+            ),
+            path: dummy_ref,
+            flags: 0,
+            _pad: [0; 4],
+        });
+        wave11_check_plain(rsp.header, rsp.validate(), "block unlink readonly");
+        let rsp = transport.send_rmdir(&RmdirRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Rmdir,
+                914,
+                PID,
+                RmdirRequest::payload_size(),
+            ),
+            path: dummy_ref,
+            flags: 0,
+            _pad: [0; 4],
+        });
+        wave11_check_plain(rsp.header, rsp.validate(), "block rmdir readonly");
+        let rsp = transport.send_rename(&RenameRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Rename,
+                915,
+                PID,
+                RenameRequest::payload_size(),
+            ),
+            old_path: dummy_ref,
+            new_path: dummy_ref,
+            flags: 0,
+            _pad: [0; 4],
+        });
+        wave11_check_plain(rsp.header, rsp.validate(), "block rename readonly");
+
+        // Missing-name open is a plain error shape on every state.
+        let rsp = open(transport, b"__wave11_absent__");
+        wave11_check_plain(rsp.header, rsp.validate(), "block open missing");
+        assert_eq!(rsp.handle, VfsHandle::INVALID);
+
+        // Directory open + full enumeration: every entry reply (and the
+        // final EOF reply) must pass the full typed validate, and the
+        // emitted name_len must respect the construction bound. The D1
+        // constructor derives name_len from the first NUL in a 64-byte
+        // field, so `1..=64` holds by construction ("walker owns
+        // names" does not excuse a >64 emission at this layer).
+        let dir_rsp = open_dir(transport, b"/");
+        wave11_check_plain(dir_rsp.header, dir_rsp.validate(), "block open dir");
+        assert!(dir_rsp.header.result.is_ok());
+        let dir = dir_rsp.handle;
+        let mut saw_eof = false;
+        for _ in 0..=D1_MAX_ENTRIES {
+            let rsp = readdir(transport, dir);
+            wave11_check_plain(rsp.header, rsp.validate(), "block readdir");
+            assert!(rsp.header.result.is_ok());
+            if rsp.has_entry == 1 {
+                assert_eq!(rsp.end_of_dir, 0);
+                assert!(
+                    (1..=VFS_DIRENT_NAME_MAX as u16).contains(&rsp.entry.name_len),
+                    "block readdir name_len {} past construction bound",
+                    rsp.entry.name_len
+                );
+                assert!(
+                    rsp.entry.validate().is_ok(),
+                    "block readdir entry failed entry validate"
+                );
+            } else {
+                assert_eq!(rsp.has_entry, 0);
+                assert_eq!(rsp.end_of_dir, 1);
+                assert!(rsp.entry.validate_eof().is_ok());
+                saw_eof = true;
+                break;
+            }
+        }
+        assert!(saw_eof, "block readdir must reach EOF within MAX+1 reads");
+
+        let rsp = transport.send_stat(&StatRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Stat, 920, PID, StatRequest::payload_size()),
+            handle: dir,
+        });
+        wave11_check_plain(rsp.header, rsp.validate(), "block stat dir");
+        assert!(rsp.header.result.is_ok());
+
+        // Seek on a directory: rewind (Set 0) succeeds; anything else is
+        // a plain error shape.
+        let rsp = transport.send_seek(&SeekRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Seek, 921, PID, SeekRequest::payload_size()),
+            handle: dir,
+            offset: 0,
+            whence: SeekWhence::Set,
+            _pad: [0; 7],
+        });
+        wave11_check_plain(rsp.header, rsp.validate(), "block seek dir rewind");
+        assert!(rsp.header.result.is_ok());
+        let rsp = transport.send_seek(&SeekRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Seek, 922, PID, SeekRequest::payload_size()),
+            handle: dir,
+            offset: 1,
+            whence: SeekWhence::Set,
+            _pad: [0; 7],
+        });
+        wave11_check_plain(rsp.header, rsp.validate(), "block seek dir nonzero");
+
+        let mut one = [0u8; 1];
+        let rsp = read(transport, dir, &mut one);
+        wave11_check_plain(rsp.header, rsp.validate(), "block read dir");
+        assert_eq!(rsp.bytes, 0);
+
+        let rsp = readdir(transport, VfsHandle::INVALID);
+        wave11_check_plain(rsp.header, rsp.validate(), "block readdir bad handle");
+
+        if let Some(name) = file {
+            let opened = open(transport, name);
+            wave11_check_plain(opened.header, opened.validate(), "block open file");
+            assert!(opened.header.result.is_ok() && opened.handle.is_valid());
+            let fh = opened.handle;
+
+            let rsp = transport.send_stat(&StatRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::Stat,
+                    930,
+                    PID,
+                    StatRequest::payload_size(),
+                ),
+                handle: fh,
+            });
+            wave11_check_plain(rsp.header, rsp.validate(), "block stat file");
+            assert!(rsp.header.result.is_ok());
+
+            // Seek End is adaptive: a corrupt huge byte_len makes the
+            // target exceed i64::MAX and the error shape must validate
+            // at header level; ordinary files succeed typed-clean.
+            let rsp = transport.send_seek(&SeekRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::Seek,
+                    931,
+                    PID,
+                    SeekRequest::payload_size(),
+                ),
+                handle: fh,
+                offset: 0,
+                whence: SeekWhence::End,
+                _pad: [0; 7],
+            });
+            wave11_check_plain(rsp.header, rsp.validate(), "block seek end");
+            let rsp = transport.send_seek(&SeekRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::Seek,
+                    932,
+                    PID,
+                    SeekRequest::payload_size(),
+                ),
+                handle: fh,
+                offset: 0,
+                whence: SeekWhence::Set,
+                _pad: [0; 7],
+            });
+            wave11_check_plain(rsp.header, rsp.validate(), "block seek set0");
+            assert!(rsp.header.result.is_ok());
+            let rsp = transport.send_seek(&SeekRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::Seek,
+                    933,
+                    PID,
+                    SeekRequest::payload_size(),
+                ),
+                handle: fh,
+                offset: -1,
+                whence: SeekWhence::Set,
+                _pad: [0; 7],
+            });
+            wave11_check_plain(rsp.header, rsp.validate(), "block seek negative");
+
+            let mut buf = [0u8; 4];
+            let rsp = read(transport, fh, &mut buf);
+            wave11_check_plain(rsp.header, rsp.validate(), "block read file");
+            if rsp.header.result.is_ok() {
+                assert!(rsp.bytes <= 4);
+            } else {
+                assert_eq!(rsp.bytes, 0);
+            }
+
+            let rsp = transport.send_write(&WriteRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::Write,
+                    934,
+                    PID,
+                    WriteRequest::payload_size(),
+                ),
+                handle: fh,
+                buf: BufferRef::new(buf.as_ptr() as u64, 1),
+            });
+            wave11_check_plain(rsp.header, rsp.validate(), "block write file");
+            assert_eq!(rsp.bytes, 0);
+
+            let rsp = readdir(transport, fh);
+            wave11_check_plain(rsp.header, rsp.validate(), "block readdir file");
+
+            // Bad-handle plain errors on the handle-bound ops.
+            let rsp = transport.send_stat(&StatRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::Stat,
+                    935,
+                    PID,
+                    StatRequest::payload_size(),
+                ),
+                handle: VfsHandle::INVALID,
+            });
+            wave11_check_plain(rsp.header, rsp.validate(), "block stat bad handle");
+            let rsp = transport.send_seek(&SeekRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::Seek,
+                    936,
+                    PID,
+                    SeekRequest::payload_size(),
+                ),
+                handle: VfsHandle::INVALID,
+                offset: 0,
+                whence: SeekWhence::Set,
+                _pad: [0; 7],
+            });
+            wave11_check_plain(rsp.header, rsp.validate(), "block seek bad handle");
+            let mut probe = [0u8; 1];
+            let rsp = read(transport, VfsHandle::INVALID, &mut probe);
+            wave11_check_plain(rsp.header, rsp.validate(), "block read bad handle");
+
+            let rsp = transport.send_close(&CloseRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::Close,
+                    937,
+                    PID,
+                    CloseRequest::payload_size(),
+                ),
+                handle: fh,
+            });
+            wave11_check_plain(rsp.header, rsp.validate(), "block close file");
+            assert!(rsp.header.result.is_ok());
+            let rsp = transport.send_close(&CloseRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::Close,
+                    938,
+                    PID,
+                    CloseRequest::payload_size(),
+                ),
+                handle: fh,
+            });
+            wave11_check_plain(rsp.header, rsp.validate(), "block close closed file");
+        } else {
+            // Empty image: the bad-handle battery stands in for file ops.
+            let mut probe = [0u8; 1];
+            let rsp = read(transport, VfsHandle::INVALID, &mut probe);
+            wave11_check_plain(rsp.header, rsp.validate(), "block read bad handle empty");
+            let rsp = transport.send_close(&CloseRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::Close,
+                    940,
+                    PID,
+                    CloseRequest::payload_size(),
+                ),
+                handle: VfsHandle::INVALID,
+            });
+            wave11_check_plain(rsp.header, rsp.validate(), "block close bad handle empty");
+        }
+
+        let rsp = transport.send_close(&CloseRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Close,
+                941,
+                PID,
+                CloseRequest::payload_size(),
+            ),
+            handle: dir,
+        });
+        wave11_check_plain(rsp.header, rsp.validate(), "block close dir");
+        assert!(rsp.header.result.is_ok());
+        let rsp = readdir(transport, dir);
+        wave11_check_plain(rsp.header, rsp.validate(), "block readdir closed dir");
+    }
+
+    #[test]
+    fn wave11_block_every_reply_validates_across_driver_states() {
+        // Empty image: immediate EOF, no file to open.
+        wave11_block_battery(&mut transport(image(&[])), None);
+        // Single zero-length file.
+        wave11_block_battery(
+            &mut transport(image(&[(b"empty", 1, b"")])),
+            Some(b"empty"),
+        );
+        // Full image: D1_MAX_ENTRIES entries, one with a 64-byte name.
+        let long_name: &[u8] = b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        assert_eq!(long_name.len(), D1_NAME_LEN);
+        wave11_block_battery(
+            &mut transport(image(&[
+                (b"f0", 1, b"zero"),
+                (b"f1", 2, b""),
+                (b"f2", 3, b"abc"),
+                (long_name, 4, b"z"),
+                (b"f4", 5, b"hello"),
+                (b"f5", 6, b"xy"),
+            ])),
+            Some(b"f0"),
+        );
+    }
+
+    #[test]
+    fn wave11_block_corrupt_extents_still_validate_clean() {
+        // Wave-7 boundary byte_len (largest length whose sector rounding
+        // does not overflow) constructs; seek-to-end then overflows
+        // i64 and must degrade to the header-valid error shape.
+        let mut sectors = image(&[(b"alpha", 1, b"aa")]);
+        let base0 = D1_ENTRIES_OFFSET;
+        sectors[0][base0 + 72..base0 + 80].copy_from_slice(&(u64::MAX - 511).to_le_bytes());
+        wave11_block_battery(&mut transport(sectors), Some(b"alpha"));
+
+        // lba_start == u64::MAX with byte_len == 0 constructs (wave-7
+        // matrix): reads are zero-length successes, stat is typed-clean.
+        let mut sectors = image(&[(b"alpha", 1, b"aa"), (b"beta", 2, b"bb")]);
+        let base1 = D1_ENTRIES_OFFSET + D1_ENTRY_SIZE;
+        sectors[0][base1 + 64..base1 + 72].copy_from_slice(&u64::MAX.to_le_bytes());
+        sectors[0][base1 + 72..base1 + 80].copy_from_slice(&0u64.to_le_bytes());
+        wave11_block_battery(&mut transport(sectors.clone()), Some(b"alpha"));
+        wave11_block_battery(&mut transport(sectors), Some(b"beta"));
+    }
+
+    #[test]
+    fn wave11_block_corrupt_count_images_refuse_construction() {
+        // Corrupt counts (wave-7 header matrix) refuse in the
+        // constructor, so the transport emits no replies at all rather
+        // than a malformed one: counts past D1_MAX_ENTRIES trip the
+        // count check; counts below/above the two live entries trip
+        // the nonzero-tail / zero-name checks.
+        let base = image(&[(b"alpha", 1, b"aa"), (b"beta", 2, b"bbb")]);
+        for count in [0u32, 1, 3, 6, 7, 8, 100, u32::MAX] {
+            let mut mutated = base.clone();
+            mutated[0][8..12].copy_from_slice(&count.to_le_bytes());
+            assert_constructor_refuses(
+                mutated,
+                &std::format!("wave11 corrupt count={count}"),
+            );
+        }
+        assert!(assert_constructor_mutation(
+            base.clone(),
+            "wave11 control count=2"
+        ));
+    }
+
+    #[test]
+    fn wave11_block_full_handle_table_replies_validate() {
+        let mut transport = transport(image(&[(b"file", 1, b"x")]));
+        let mut handles = Vec::new();
+        for _ in 0..D1_MAX_OPEN_HANDLES {
+            let rsp = open(&mut transport, b"file");
+            wave11_check_plain(rsp.header, rsp.validate(), "block open to full");
+            assert!(rsp.header.result.is_ok());
+            handles.push(rsp.handle);
+        }
+        // The (MAX+1)-th open is a header-valid plain error, and the
+        // live handles keep answering typed-clean.
+        let extra = open(&mut transport, b"file");
+        wave11_check_plain(extra.header, extra.validate(), "block open past full");
+        assert!(extra.header.result.is_err());
+        assert_eq!(extra.handle, VfsHandle::INVALID);
+        let rsp = transport.send_stat(&StatRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Stat, 950, PID, StatRequest::payload_size()),
+            handle: handles[0],
+        });
+        wave11_check_plain(rsp.header, rsp.validate(), "block stat at full");
+        assert!(rsp.header.result.is_ok());
+        let rsp = transport.send_close(&CloseRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Close,
+                951,
+                PID,
+                CloseRequest::payload_size(),
+            ),
+            handle: handles[0],
+        });
+        wave11_check_plain(rsp.header, rsp.validate(), "block close at full");
+        assert!(rsp.header.result.is_ok());
+        let rsp = open(&mut transport, b"file");
+        wave11_check_plain(rsp.header, rsp.validate(), "block reopen after close");
+        assert!(rsp.header.result.is_ok());
+        let reopened = rsp.handle;
+        for handle in handles.into_iter().skip(1).chain(core::iter::once(reopened)) {
+            let rsp = transport.send_close(&CloseRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::Close,
+                    952,
+                    PID,
+                    CloseRequest::payload_size(),
+                ),
+                handle,
+            });
+            wave11_check_plain(rsp.header, rsp.validate(), "block drain close");
+            assert!(rsp.header.result.is_ok());
+        }
+    }
+
     #[test]
     fn readdir_refuses_invalid_and_file_handles() {
         let mut transport = transport(image(&[(b"hello.txt", 1, b"hi")]));

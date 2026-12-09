@@ -7502,6 +7502,652 @@ mod tests {
         );
     }
 
+    // -- Wave-11 cross-layer validate-clean invariant (server) ------------
+    //
+    // `wave11_check_plain_server` encodes the wave-9/10 split exactly:
+    // SUCCESS (result == SUCCESS, not merely non-negative) requires the
+    // full typed `validate()`; any error result requires only
+    // `header.validate()` with payload_size == 0. Delivery replies are
+    // checked with the full typed `validate()` in both shapes.
+
+    fn wave11_check_plain_server(header: &VfsReplyHeader, typed: VfsResult<()>, ctx: &str) {
+        if header.result.is_ok() {
+            assert_eq!(
+                header.result,
+                crate::error::VfsResultCode::SUCCESS,
+                "{ctx}"
+            );
+            assert!(
+                typed.is_ok(),
+                "{ctx}: plain success reply failed typed validate: {typed:?}"
+            );
+        } else {
+            assert!(
+                header.validate().is_ok(),
+                "{ctx}: plain error reply failed header validate"
+            );
+            assert_eq!(header.payload_size, 0, "{ctx}: error payload_size");
+        }
+    }
+
+    fn wave11_check_delivery_server(header: &VfsReplyHeader, typed: VfsResult<()>, ctx: &str) {
+        assert!(
+            typed.is_ok(),
+            "{ctx}: delivery reply failed typed validate: {typed:?}"
+        );
+        if header.result.is_err() {
+            assert_eq!(header.payload_size, 0, "{ctx}: delivery error payload");
+        }
+    }
+
+    #[test]
+    fn test_server_wave11_every_plain_reply_validates_per_split() {
+        let (mut srv, pid, _) = setup_server();
+
+        // Open of a missing path without CREATE: plain error shape.
+        let req = make_open_req(pid, 1, 0x1000, 8, OpenFlags::RDONLY, FileMode::empty());
+        let rsp = srv.handle_open(&req, b"/missing");
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 open missing");
+        assert!(rsp.header.result.is_err());
+        assert_eq!(rsp.handle, VfsHandle::INVALID);
+
+        // Create-by-open, then write/seek/read/stat successes.
+        let req = make_open_req(
+            pid,
+            2,
+            0x1000,
+            2,
+            OpenFlags::RDWR | OpenFlags::CREATE,
+            FileMode::new_regular(0o644),
+        );
+        let rsp = srv.handle_open(&req, b"/f");
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 open create");
+        assert!(rsp.header.result.is_ok() && rsp.handle.is_valid());
+        let fh = rsp.handle;
+
+        let rsp = srv.handle_write(&make_write_req(pid, 3, fh, 0x3000, 3), b"abc");
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 write");
+        assert!(rsp.header.result.is_ok() && rsp.bytes == 3);
+
+        let rsp = srv.handle_seek(&make_seek_req(pid, 4, fh, 0, SeekWhence::Set));
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 seek set0");
+        assert!(rsp.header.result.is_ok() && rsp.offset == 0);
+
+        let mut buf = [0u8; 3];
+        let rsp = srv.handle_read(&make_read_req(pid, 5, fh, 0x2000, 3), &mut buf);
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 read");
+        assert!(rsp.header.result.is_ok() && rsp.bytes == 3 && &buf == b"abc");
+
+        // Read at EOF: zero-byte success shape.
+        let rsp = srv.handle_read(&make_read_req(pid, 6, fh, 0x2000, 3), &mut buf);
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 read eof");
+        assert!(rsp.header.result.is_ok() && rsp.bytes == 0);
+
+        let rsp = srv.handle_stat(&make_stat_req(pid, 7, fh));
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 stat");
+        assert!(rsp.header.result.is_ok() && rsp.stat.size == 3);
+
+        // handle_create success, then close it so unlink sees a closed file.
+        let create_req = crate::ipc::CreateRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Create,
+                8,
+                pid,
+                crate::ipc::CreateRequest::payload_size(),
+            ),
+            path: PathRef::new(0x1000, 2),
+            flags: OpenFlags::WRONLY,
+            mode: FileMode::new_regular(0o644),
+            reserved: 0,
+        };
+        let rsp = srv.handle_create(&create_req, b"/g");
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 create");
+        assert!(rsp.header.result.is_ok() && rsp.handle.is_valid());
+        let gh = rsp.handle;
+        let rsp = srv.handle_close(&make_close_req(pid, 9, gh));
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 close created");
+        assert!(rsp.header.result.is_ok());
+
+        // mkdir / unlink / rmdir / rename successes.
+        let mkdir_req = crate::ipc::MkdirRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Mkdir,
+                10,
+                pid,
+                crate::ipc::MkdirRequest::payload_size(),
+            ),
+            path: PathRef::new(0x1000, 7),
+            mode: FileMode::new_directory(0o755),
+            reserved: 0,
+            _pad: [0u8; 4],
+        };
+        let rsp = srv.handle_mkdir(&mkdir_req, b"/newdir");
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 mkdir");
+        assert!(rsp.header.result.is_ok());
+
+        let unlink_req = crate::ipc::UnlinkRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Unlink,
+                11,
+                pid,
+                crate::ipc::UnlinkRequest::payload_size(),
+            ),
+            path: PathRef::new(0x1000, 2),
+            flags: 0,
+            _pad: [0; 4],
+        };
+        let rsp = srv.handle_unlink(&unlink_req, b"/g");
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 unlink");
+        assert!(rsp.header.result.is_ok());
+
+        let rsp = srv.handle_rmdir(&make_rmdir_req(pid, 12, 0x1000, 7, 0), b"/newdir");
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 rmdir");
+        assert!(rsp.header.result.is_ok());
+
+        let rename_req = crate::ipc::RenameRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Rename,
+                13,
+                pid,
+                crate::ipc::RenameRequest::payload_size(),
+            ),
+            old_path: PathRef::new(0x1000, 2),
+            new_path: PathRef::new(0x1100, 3),
+            flags: 0,
+            _pad: [0; 4],
+        };
+        let rsp = srv.handle_rename(&rename_req, b"/f", b"/f2");
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 rename");
+        assert!(rsp.header.result.is_ok());
+
+        // Directory open, EOF readdir, one entry, EOF again.
+        {
+            let (_, fs) = srv.get_driver_and_fs_mut(FsDriverId(10)).unwrap();
+            fs.create_dir(
+                &np("/d"),
+                FileMode::new_directory(0o755),
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        }
+        let req = make_open_req(
+            pid,
+            14,
+            0x1000,
+            2,
+            OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+            FileMode::new_directory(0o755),
+        );
+        let rsp = srv.handle_open(&req, b"/d");
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 open dir");
+        assert!(rsp.header.result.is_ok() && rsp.handle.is_valid());
+        let dh = rsp.handle;
+
+        let rsp = srv.handle_readdir(&make_readdir_req(pid, 15, dh));
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 readdir eof empty");
+        assert!(rsp.header.result.is_ok());
+        assert_eq!(rsp.has_entry, 0);
+        assert_eq!(rsp.end_of_dir, 1);
+        assert!(rsp.entry.validate_eof().is_ok());
+        assert!(rsp.entry.name_len <= VFS_DIRENT_NAME_MAX as u16);
+
+        {
+            let (_, fs) = srv.get_driver_and_fs_mut(FsDriverId(10)).unwrap();
+            fs.create_file(
+                &np("/d/child"),
+                FileMode::new_regular(0o644),
+                b"",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        }
+        let rsp = srv.handle_readdir(&make_readdir_req(pid, 16, dh));
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 readdir entry");
+        assert!(rsp.header.result.is_ok());
+        assert_eq!(rsp.has_entry, 1);
+        assert_eq!(rsp.entry.name_len, 5);
+        assert!(rsp.entry.name_len <= VFS_DIRENT_NAME_MAX as u16);
+        assert!(rsp.entry.validate().is_ok());
+
+        let rsp = srv.handle_readdir(&make_readdir_req(pid, 17, dh));
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 readdir eof after entry");
+        assert!(rsp.header.result.is_ok() && rsp.has_entry == 0 && rsp.end_of_dir == 1);
+        assert!(rsp.entry.validate_eof().is_ok());
+
+        // Wrong-kind handles: plain error shapes.
+        let rsp = srv.handle_readdir(&make_readdir_req(pid, 18, fh));
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 readdir on file");
+        assert!(rsp.header.result.is_err());
+        let mut dbuf = [0u8; 3];
+        let rsp = srv.handle_read(&make_read_req(pid, 19, dh, 0x2000, 3), &mut dbuf);
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 read on dir");
+        assert!(rsp.header.result.is_err() && rsp.bytes == 0);
+        let rsp = srv.handle_write(&make_write_req(pid, 20, dh, 0x3000, 3), b"abc");
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 write on dir");
+        assert!(rsp.header.result.is_err() && rsp.bytes == 0);
+
+        // Plain error shapes: bad handles on every handle-bound op.
+        let bad = VfsHandle::new(9999);
+        let rsp = srv.handle_close(&make_close_req(pid, 21, bad));
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 close bad handle");
+        assert!(rsp.header.result.is_err());
+        let mut bbuf = [0u8; 3];
+        let rsp = srv.handle_read(&make_read_req(pid, 22, bad, 0x2000, 3), &mut bbuf);
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 read bad handle");
+        assert!(rsp.header.result.is_err() && rsp.bytes == 0);
+        let rsp = srv.handle_write(&make_write_req(pid, 23, bad, 0x3000, 3), b"abc");
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 write bad handle");
+        assert!(rsp.header.result.is_err() && rsp.bytes == 0);
+        let rsp = srv.handle_seek(&make_seek_req(pid, 24, bad, 0, SeekWhence::Set));
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 seek bad handle");
+        assert!(rsp.header.result.is_err() && rsp.offset == 0);
+        let rsp = srv.handle_stat(&make_stat_req(pid, 25, bad));
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 stat bad handle");
+        assert!(rsp.header.result.is_err() && rsp.stat.reserved == 0);
+        let rsp = srv.handle_readdir(&make_readdir_req(pid, 26, bad));
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 readdir bad handle");
+        assert!(rsp.header.result.is_err() && rsp.has_entry == 0);
+
+        // Negative seek target on a live file: plain error shape.
+        let rsp = srv.handle_seek(&make_seek_req(pid, 27, fh, -1, SeekWhence::Set));
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 seek negative");
+        assert!(rsp.header.result.is_err() && rsp.offset == 0);
+
+        // Plain error shapes: path ops against existing/missing paths.
+        // (Open with CREATE|EXCL on an existing path is not an error
+        // shape here: the exists-branch of handle_open does not consult
+        // EXCL. A missing parent is the open error shape instead.)
+        let req = make_open_req(pid, 28, 0x1000, 7, OpenFlags::RDONLY, FileMode::empty());
+        let rsp = srv.handle_open(&req, b"/nope/x");
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 open missing parent");
+        assert!(rsp.header.result.is_err() && rsp.handle == VfsHandle::INVALID);
+
+        let create_req = crate::ipc::CreateRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Create,
+                29,
+                pid,
+                crate::ipc::CreateRequest::payload_size(),
+            ),
+            path: PathRef::new(0x1000, 3),
+            flags: OpenFlags::WRONLY,
+            mode: FileMode::new_regular(0o644),
+            reserved: 0,
+        };
+        let rsp = srv.handle_create(&create_req, b"/f2");
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 create existing");
+        assert!(rsp.header.result.is_err() && rsp.handle == VfsHandle::INVALID);
+
+        let mkdir_req = crate::ipc::MkdirRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Mkdir,
+                30,
+                pid,
+                crate::ipc::MkdirRequest::payload_size(),
+            ),
+            path: PathRef::new(0x1000, 2),
+            mode: FileMode::new_directory(0o755),
+            reserved: 0,
+            _pad: [0u8; 4],
+        };
+        let rsp = srv.handle_mkdir(&mkdir_req, b"/d");
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 mkdir existing");
+        assert!(rsp.header.result.is_err());
+
+        let unlink_req = crate::ipc::UnlinkRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Unlink,
+                31,
+                pid,
+                crate::ipc::UnlinkRequest::payload_size(),
+            ),
+            path: PathRef::new(0x1000, 5),
+            flags: 0,
+            _pad: [0; 4],
+        };
+        let rsp = srv.handle_unlink(&unlink_req, b"/nope");
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 unlink missing");
+        assert!(rsp.header.result.is_err());
+
+        let rsp = srv.handle_rmdir(&make_rmdir_req(pid, 32, 0x1000, 6, 0), b"/nope2");
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 rmdir missing");
+        assert!(rsp.header.result.is_err());
+
+        let rename_req = crate::ipc::RenameRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Rename,
+                33,
+                pid,
+                crate::ipc::RenameRequest::payload_size(),
+            ),
+            old_path: PathRef::new(0x1000, 5),
+            new_path: PathRef::new(0x1100, 2),
+            flags: 0,
+            _pad: [0; 4],
+        };
+        let rsp = srv.handle_rename(&rename_req, b"/nope", b"/x");
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 rename missing");
+        assert!(rsp.header.result.is_err());
+
+        // Corrupt driver states (wave-10 one-shot flags): the malformed
+        // success body must downgrade to the header-valid error shape.
+        corrupt_driver(&mut srv).corrupt_next_write_overrun.set(true);
+        let rsp = srv.handle_write(&make_write_req(pid, 34, fh, 0x3000, 3), b"abc");
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 write overrun");
+        assert!(rsp.header.result.is_err() && rsp.bytes == 0);
+
+        corrupt_driver(&mut srv).corrupt_next_seek_wrap.set(true);
+        let rsp = srv.handle_seek(&make_seek_req(pid, 35, fh, 0, SeekWhence::Set));
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 seek wrap");
+        assert!(rsp.header.result.is_err() && rsp.offset == 0);
+
+        corrupt_driver(&mut srv).corrupt_next_read_overrun.set(true);
+        let mut cbuf = [0u8; 3];
+        let rsp = srv.handle_read(&make_read_req(pid, 36, fh, 0x2000, 3), &mut cbuf);
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 read overrun");
+        assert!(rsp.header.result.is_err() && rsp.bytes == 0);
+
+        corrupt_driver(&mut srv).corrupt_next_stat_reserved.set(true);
+        let rsp = srv.handle_stat(&make_stat_req(pid, 37, fh));
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 stat reserved");
+        assert!(rsp.header.result.is_err() && rsp.stat.reserved == 0);
+
+        // Readdir corruptions need a fresh unconsumed entry each time.
+        {
+            let (_, fs) = srv.get_driver_and_fs_mut(FsDriverId(10)).unwrap();
+            fs.create_file(
+                &np("/d/child2"),
+                FileMode::new_regular(0o644),
+                b"",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        }
+        corrupt_driver(&mut srv).corrupt_next_readdir_reserved.set(true);
+        let rsp = srv.handle_readdir(&make_readdir_req(pid, 38, dh));
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 readdir reserved");
+        assert!(rsp.header.result.is_err() && rsp.has_entry == 0 && rsp.entry.reserved == 0);
+
+        {
+            let (_, fs) = srv.get_driver_and_fs_mut(FsDriverId(10)).unwrap();
+            let child = fs
+                .create_file(
+                    &np("/d/child3"),
+                    FileMode::new_regular(0o644),
+                    b"",
+                    SYSTEM_PRINCIPAL_ID,
+                    SYSTEM_GROUP_ID,
+                )
+                .unwrap();
+            fs.get_node_mut(child).unwrap().name_len = (VFS_DIRENT_NAME_MAX + 1) as u16;
+        }
+        let rsp = srv.handle_readdir(&make_readdir_req(pid, 39, dh));
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 readdir oversized name");
+        assert!(rsp.header.result.is_err() && rsp.has_entry == 0 && rsp.entry.name_len == 0);
+
+        // Final closes: success typed-clean, then the closed-handle error.
+        let rsp = srv.handle_close(&make_close_req(pid, 40, dh));
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 close dir");
+        assert!(rsp.header.result.is_ok());
+        let rsp = srv.handle_close(&make_close_req(pid, 41, fh));
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 close file");
+        assert!(rsp.header.result.is_ok());
+        let rsp = srv.handle_close(&make_close_req(pid, 42, fh));
+        wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 close closed file");
+        assert!(rsp.header.result.is_err());
+    }
+
+    #[test]
+    fn test_server_wave11_every_delivery_reply_validates_typed() {
+        // MOVE-offer chain: every success reply typed-clean.
+        let (mut srv, src_pid, tgt_pid) = setup_offer_server();
+        let source = open_file(
+            &mut srv,
+            src_pid,
+            1,
+            b"/phase4ic1",
+            OpenFlags::RDWR | OpenFlags::CREATE,
+        );
+
+        let offer = srv.handle_offer_handle(&phase4ic1_wire_offer(src_pid, source, tgt_pid));
+        wave11_check_delivery_server(&offer.header, offer.validate(), "wave11 offer move");
+        assert!(offer.header.result.is_ok() && offer.delivery_id != 0);
+        let delivery_id = offer.delivery_id;
+
+        let observe_req = crate::ipc::ObserveHandleMoveRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::ObserveHandleMove,
+                11,
+                src_pid,
+                crate::ipc::ObserveHandleMoveRequest::payload_size(),
+            ),
+            delivery_id,
+            source_handle: source.raw(),
+        };
+        let observed = srv.handle_observe_handle_move(&observe_req);
+        wave11_check_delivery_server(&observed.header, observed.validate(), "wave11 observe pending");
+        assert!(observed.header.result.is_ok());
+
+        let claim_req = crate::ipc::ClaimHandleRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::ClaimHandle,
+                12,
+                tgt_pid,
+                crate::ipc::ClaimHandleRequest::payload_size(),
+            ),
+            delivery_id,
+        };
+        let claim = srv.handle_claim_handle(&claim_req);
+        wave11_check_delivery_server(&claim.header, claim.validate(), "wave11 claim");
+        assert!(claim.header.result.is_ok() && claim.handle.is_valid());
+
+        let ack_claim_req = crate::ipc::AcknowledgeHandleClaimRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::AcknowledgeHandleClaim,
+                13,
+                tgt_pid,
+                crate::ipc::AcknowledgeHandleClaimRequest::payload_size(),
+            ),
+            delivery_id,
+            target_handle: claim.handle.raw(),
+        };
+        let ack_claim = srv.handle_acknowledge_handle_claim(&ack_claim_req);
+        wave11_check_delivery_server(&ack_claim.header, ack_claim.validate(), "wave11 ack claim");
+        assert!(ack_claim.header.result.is_ok());
+
+        let ack_move_req = crate::ipc::AcknowledgeHandleMoveRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::AcknowledgeHandleMove,
+                14,
+                src_pid,
+                crate::ipc::AcknowledgeHandleMoveRequest::payload_size(),
+            ),
+            delivery_id,
+            source_handle: source.raw(),
+            status: crate::ipc::VFS_HANDLE_MOVE_STATUS_CLAIMED,
+            reserved0: 0,
+            reserved1: 0,
+        };
+        let ack_move = srv.handle_acknowledge_handle_move(&ack_move_req);
+        wave11_check_delivery_server(&ack_move.header, ack_move.validate(), "wave11 ack move");
+        assert!(ack_move.header.result.is_ok());
+
+        // Delivery error shapes: full typed validate with zeroed bodies.
+        let bad_offer_req = crate::ipc::OfferHandleRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::OfferHandle,
+                15,
+                src_pid,
+                crate::ipc::OfferHandleRequest::payload_size(),
+            ),
+            source_handle: VfsHandle::new(9999),
+            target_pid: tgt_pid,
+            requested_rights: VfsRights::READ_DATA.to_raw(),
+            delivery_mode: crate::ipc::VFS_HANDLE_DELIVERY_MODE_COPY,
+            reserved: 0,
+        };
+        let bad_offer = srv.handle_offer_handle(&bad_offer_req);
+        wave11_check_delivery_server(&bad_offer.header, bad_offer.validate(), "wave11 offer bad source");
+        assert!(bad_offer.header.result.is_err() && bad_offer.delivery_id == 0);
+
+        let mut bad_mode_req = phase4ic1_wire_offer(src_pid, source, tgt_pid);
+        bad_mode_req.delivery_mode = 99;
+        bad_mode_req.header.request_id = 16;
+        let bad_mode = srv.handle_offer_handle(&bad_mode_req);
+        wave11_check_delivery_server(&bad_mode.header, bad_mode.validate(), "wave11 offer bad mode");
+        assert!(bad_mode.header.result.is_err() && bad_mode.delivery_id == 0);
+
+        let bad_claim_req = crate::ipc::ClaimHandleRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::ClaimHandle,
+                17,
+                tgt_pid,
+                crate::ipc::ClaimHandleRequest::payload_size(),
+            ),
+            delivery_id: 4242,
+        };
+        let bad_claim = srv.handle_claim_handle(&bad_claim_req);
+        wave11_check_delivery_server(&bad_claim.header, bad_claim.validate(), "wave11 claim unknown");
+        assert!(bad_claim.header.result.is_err() && bad_claim.handle == VfsHandle::INVALID);
+
+        let bad_cancel_req = crate::ipc::CancelHandleRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::CancelHandle,
+                18,
+                src_pid,
+                crate::ipc::CancelHandleRequest::payload_size(),
+            ),
+            delivery_id: 4242,
+        };
+        let bad_cancel = srv.handle_cancel_handle(&bad_cancel_req);
+        wave11_check_delivery_server(&bad_cancel.header, bad_cancel.validate(), "wave11 cancel unknown");
+        assert!(bad_cancel.header.result.is_err());
+
+        let bad_observe_req = crate::ipc::ObserveHandleMoveRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::ObserveHandleMove,
+                19,
+                src_pid,
+                crate::ipc::ObserveHandleMoveRequest::payload_size(),
+            ),
+            delivery_id: 4242,
+            source_handle: source.raw(),
+        };
+        let bad_observed = srv.handle_observe_handle_move(&bad_observe_req);
+        wave11_check_delivery_server(&bad_observed.header, bad_observed.validate(), "wave11 observe unknown");
+        assert!(bad_observed.header.result.is_err() && bad_observed.delivery_id == 0 && bad_observed.status == 0);
+
+        // Unknown-delivery acks are idempotent successes by design
+        // (acknowledge_* returns Ok when the record is gone), so they
+        // take the success typed shape; the ack ERROR shapes are
+        // reached via invalid requests instead.
+        let ack_unknown_move_req = crate::ipc::AcknowledgeHandleMoveRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::AcknowledgeHandleMove,
+                20,
+                src_pid,
+                crate::ipc::AcknowledgeHandleMoveRequest::payload_size(),
+            ),
+            delivery_id: 4242,
+            source_handle: source.raw(),
+            status: crate::ipc::VFS_HANDLE_MOVE_STATUS_CLAIMED,
+            reserved0: 0,
+            reserved1: 0,
+        };
+        let ack_unknown_move = srv.handle_acknowledge_handle_move(&ack_unknown_move_req);
+        wave11_check_delivery_server(&ack_unknown_move.header, ack_unknown_move.validate(), "wave11 ack move unknown idempotent");
+        assert!(ack_unknown_move.header.result.is_ok());
+
+        let bad_ack_move_req = crate::ipc::AcknowledgeHandleMoveRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::AcknowledgeHandleMove,
+                200,
+                src_pid,
+                crate::ipc::AcknowledgeHandleMoveRequest::payload_size(),
+            ),
+            delivery_id: delivery_id,
+            source_handle: source.raw(),
+            status: crate::ipc::VFS_HANDLE_MOVE_STATUS_PENDING,
+            reserved0: 0,
+            reserved1: 0,
+        };
+        let bad_ack_move = srv.handle_acknowledge_handle_move(&bad_ack_move_req);
+        wave11_check_delivery_server(&bad_ack_move.header, bad_ack_move.validate(), "wave11 ack move pending status");
+        assert!(bad_ack_move.header.result.is_err());
+
+        let ack_unknown_claim_req = crate::ipc::AcknowledgeHandleClaimRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::AcknowledgeHandleClaim,
+                21,
+                tgt_pid,
+                crate::ipc::AcknowledgeHandleClaimRequest::payload_size(),
+            ),
+            delivery_id: 4242,
+            target_handle: claim.handle.raw(),
+        };
+        let ack_unknown_claim = srv.handle_acknowledge_handle_claim(&ack_unknown_claim_req);
+        wave11_check_delivery_server(&ack_unknown_claim.header, ack_unknown_claim.validate(), "wave11 ack claim unknown idempotent");
+        assert!(ack_unknown_claim.header.result.is_ok());
+
+        let bad_ack_claim_req = crate::ipc::AcknowledgeHandleClaimRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::AcknowledgeHandleClaim,
+                210,
+                tgt_pid,
+                crate::ipc::AcknowledgeHandleClaimRequest::payload_size(),
+            ),
+            delivery_id: delivery_id,
+            target_handle: 0,
+        };
+        let bad_ack_claim = srv.handle_acknowledge_handle_claim(&bad_ack_claim_req);
+        wave11_check_delivery_server(&bad_ack_claim.header, bad_ack_claim.validate(), "wave11 ack claim zero handle");
+        assert!(bad_ack_claim.header.result.is_err());
+
+        // Cancel chain on a fresh server: offer + cancel + observe(cancelled).
+        let (mut srv, src_pid, tgt_pid) = setup_offer_server();
+        let source = open_file(
+            &mut srv,
+            src_pid,
+            1,
+            b"/phase4ic1",
+            OpenFlags::RDWR | OpenFlags::CREATE,
+        );
+        let offer = srv.handle_offer_handle(&phase4ic1_wire_offer(src_pid, source, tgt_pid));
+        wave11_check_delivery_server(&offer.header, offer.validate(), "wave11 offer for cancel");
+        assert!(offer.header.result.is_ok());
+
+        let cancel_req = crate::ipc::CancelHandleRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::CancelHandle,
+                12,
+                src_pid,
+                crate::ipc::CancelHandleRequest::payload_size(),
+            ),
+            delivery_id: offer.delivery_id,
+        };
+        let cancelled = srv.handle_cancel_handle(&cancel_req);
+        wave11_check_delivery_server(&cancelled.header, cancelled.validate(), "wave11 cancel");
+        assert!(cancelled.header.result.is_ok());
+
+        let observe_req = crate::ipc::ObserveHandleMoveRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::ObserveHandleMove,
+                13,
+                src_pid,
+                crate::ipc::ObserveHandleMoveRequest::payload_size(),
+            ),
+            delivery_id: offer.delivery_id,
+            source_handle: source.raw(),
+        };
+        let observed = srv.handle_observe_handle_move(&observe_req);
+        wave11_check_delivery_server(&observed.header, observed.validate(), "wave11 observe cancelled");
+        assert!(observed.header.result.is_ok());
+        assert_eq!(observed.status, crate::ipc::VFS_HANDLE_MOVE_STATUS_CANCELLED);
+    }
+
     #[test]
     fn test_server_rmdir_not_empty_fails() {
         let (mut srv, pid) = setup_rmdir_server();
