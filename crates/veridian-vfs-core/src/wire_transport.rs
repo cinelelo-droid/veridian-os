@@ -2986,6 +2986,7 @@ extern crate std;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::FileDescriptor;
     use crate::client::VfsClient;
     use crate::memory::MockUserMemory;
     use crate::mount::{FsDriverId, MountFlags};
@@ -6960,6 +6961,12 @@ mod tests {
         queue: WordFrameQueue,
         mem: MockUserMemory,
         server: VfsServer,
+        // Wave39 lane2 fault hooks (tests only): count of pump
+        // reply-leg send attempts, the attempt number to refuse,
+        // and a one-shot reply request-id tamper delta.
+        reply_send_attempts: u64,
+        refuse_reply_send_at: Option<u64>,
+        tamper_reply_rid_delta: Option<u64>,
     }
 
     impl QueueServeTransport {
@@ -6968,7 +6975,28 @@ mod tests {
                 queue: WordFrameQueue::new(),
                 mem,
                 server,
+                reply_send_attempts: 0,
+                refuse_reply_send_at: None,
+                tamper_reply_rid_delta: None,
             }
+        }
+
+        // Refuse the n-th reply-leg frame send from now (1-based):
+        // the pump returns WouldBlock before queueing that frame,
+        // mirroring a guest serve_one reply send that fails and is
+        // abandoned with yield+return while the entry loop lives.
+        fn refuse_reply_send_in(&mut self, n: u64) {
+            self.refuse_reply_send_at = Some(self.reply_send_attempts + n);
+        }
+
+        fn clear_reply_send_refusal(&mut self) {
+            self.refuse_reply_send_at = None;
+        }
+
+        // One-shot: add delta to the request_id field of the next
+        // reply batch the pump queues (client label-mismatch pin).
+        fn tamper_next_reply_rid(&mut self, delta: u64) {
+            self.tamper_reply_rid_delta = Some(delta);
         }
 
         fn queue(&self) -> &WordFrameQueue {
@@ -7016,7 +7044,15 @@ mod tests {
                 &mut data_out,
                 &mut reply,
             )?;
+            if let Some(delta) = self.tamper_reply_rid_delta.take() {
+                let rid = get_u64(&reply, 16);
+                put_u64(&mut reply, 16, rid.wrapping_add(delta));
+            }
             for chunk in reply[..outcome.reply_len].chunks(WIRE_FRAME_BYTES) {
+                self.reply_send_attempts += 1;
+                if self.refuse_reply_send_at == Some(self.reply_send_attempts) {
+                    return Err(VfsError::WouldBlock);
+                }
                 self.queue.send_frame(chunk)?;
             }
             if dec.opcode == VfsOpcode::Read {
@@ -9162,5 +9198,165 @@ mod tests {
         let r = serve_call(&mut srv, &frame, None, &mut no_data);
         assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
         assert_eq!(get_u64(&r.payload, 8), 5);
+    }
+
+    // -- reply-send refusal session (wave39 lane2) ---------------------
+    //
+    // Guest analogue: vfs_server_serve_one dispatches via
+    // serve_wire_request, then send_words on the reply endpoint
+    // either queues the reply batch or fails, in which case the
+    // refusal arm yields and returns and the entry loop calls
+    // serve_one again. The pump here is that server leg: dispatch
+    // has already run when the reply send is refused, the batch
+    // is abandoned, and the next pump serves normally. There is
+    // no Unavailable variant in VfsError; the typed refusal this
+    // harness surfaces is WouldBlock (the queue not-ready error),
+    // propagated unchanged through exchange into the typed
+    // response header, so the client observes WouldBlock.
+
+    fn queue_session_mem() -> MockUserMemory {
+        let mut mem = MockUserMemory::new();
+        mem.register_readonly(0x1000, b"/replyrefuse").unwrap();
+        mem.register_readonly(0x1100, b"/").unwrap();
+        mem.register_writable(0x2000, 128).unwrap();
+        mem.register_readonly(0x3000, b"HELLO").unwrap();
+        mem
+    }
+
+    fn queue_session_create_write(client: &mut VfsClient<QueueServeTransport>) -> FileDescriptor {
+        let fd = client
+            .create(
+                PathRef::new(0x1000, 12),
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+            )
+            .unwrap();
+        assert_eq!(client.write(fd, BufferRef::new(0x3000, 5)).unwrap(), 5);
+        assert_eq!(client.transport_mut().queue().queued_frames(), 0);
+        assert_eq!(
+            client.transport_mut().queue().sent_frames(),
+            client.transport_mut().queue().received_frames()
+        );
+        assert_eq!(client.stat(fd).unwrap().size, 5);
+        fd
+    }
+
+    fn queue_session_open_root(client: &mut VfsClient<QueueServeTransport>) -> FileDescriptor {
+        client
+            .open(
+                PathRef::new(0x1100, 1),
+                OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+                FileMode::new_directory(0o755),
+            )
+            .unwrap()
+    }
+
+    fn queue_session_list_root(
+        client: &mut VfsClient<QueueServeTransport>,
+        dir_fd: FileDescriptor,
+    ) -> Vec<Vec<u8>> {
+        let mut names: Vec<Vec<u8>> = Vec::new();
+        while let Some(entry) = client.readdir(dir_fd).unwrap() {
+            let name_len = entry.name_len as usize;
+            names.push(entry.name[..name_len].to_vec());
+        }
+        names
+    }
+
+    #[test]
+    fn serve_queue_reply_send_refusal_abandons_reply_loop_survives() {
+        let (srv, pid) = make_server();
+        let mut client = VfsClient::new(pid, QueueServeTransport::new(srv, queue_session_mem()));
+        let fd = queue_session_create_write(&mut client);
+        let dir_fd = queue_session_open_root(&mut client);
+
+        // Refuse the first reply frame of the readdir reply. The
+        // pump has dispatched the readdir, then the reply send is
+        // refused before any frame is queued; exchange propagates
+        // the typed WouldBlock into the ReadDirResponse header.
+        client.transport_mut().refuse_reply_send_in(1);
+        match client.readdir(dir_fd) {
+            Err(e) => assert_eq!(e, VfsError::WouldBlock),
+            Ok(_) => panic!("refused reply send must surface as WouldBlock"),
+        }
+        assert_eq!(client.transport_mut().queue().queued_frames(), 0);
+        assert_eq!(
+            client.transport_mut().queue().sent_frames(),
+            client.transport_mut().queue().received_frames()
+        );
+
+        // Filesystem state is unchanged by the abandoned reply:
+        // same size, same contents, offset untouched by readdir.
+        assert_eq!(client.stat(fd).unwrap().size, 5);
+        assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+        assert_eq!(client.read(fd, BufferRef::new(0x2000, 5)).unwrap(), 5);
+        let delivered = client
+            .transport_mut()
+            .memory()
+            .read_path(PathRef::new(0x2000, 5))
+            .unwrap()
+            .as_bytes()
+            .to_vec();
+        assert_eq!(delivered, b"HELLO".to_vec());
+
+        // The server loop survives: clear the refusal, and the
+        // next requests serve. The abandoned readdir dispatch
+        // advanced the old dir handle offset, so list through a
+        // fresh dir handle, which must see the session file.
+        client.transport_mut().clear_reply_send_refusal();
+        client.close(dir_fd).unwrap();
+        let dir_fd = queue_session_open_root(&mut client);
+        let names = queue_session_list_root(&mut client, dir_fd);
+        assert!(names.iter().any(|n| n.as_slice() == b"replyrefuse"));
+        client.close(dir_fd).unwrap();
+        client.close(fd).unwrap();
+        assert_eq!(client.open_fd_count(), 0);
+        assert_eq!(client.transport_mut().queue().queued_frames(), 0);
+        assert_eq!(
+            client.transport_mut().queue().sent_frames(),
+            client.transport_mut().queue().received_frames()
+        );
+    }
+
+    #[test]
+    fn serve_queue_reply_label_mismatch_refused_client_side() {
+        let (srv, pid) = make_server();
+        let mut client = VfsClient::new(pid, QueueServeTransport::new(srv, queue_session_mem()));
+        let fd = queue_session_create_write(&mut client);
+        let dir_fd = queue_session_open_root(&mut client);
+
+        // Queue a reply batch whose request_id label is wrong by
+        // one. The client leg of exchange decodes the whole batch,
+        // then refuses on the label check (request_id or pid
+        // mismatch is InvalidInput), before any payload is used.
+        client.transport_mut().tamper_next_reply_rid(1);
+        match client.readdir(dir_fd) {
+            Err(e) => assert_eq!(e, VfsError::InvalidInput),
+            Ok(_) => panic!("wrong reply label must be refused client-side"),
+        }
+        // The tampered batch was fully consumed before refusal, so
+        // the queue is drained and balanced.
+        assert_eq!(client.transport_mut().queue().queued_frames(), 0);
+        assert_eq!(
+            client.transport_mut().queue().sent_frames(),
+            client.transport_mut().queue().received_frames()
+        );
+
+        // Filesystem state unchanged and the next requests serve:
+        // stat still reports the written file, and a fresh dir
+        // handle lists it (the tamper was one-shot).
+        assert_eq!(client.stat(fd).unwrap().size, 5);
+        client.close(dir_fd).unwrap();
+        let dir_fd = queue_session_open_root(&mut client);
+        let names = queue_session_list_root(&mut client, dir_fd);
+        assert!(names.iter().any(|n| n.as_slice() == b"replyrefuse"));
+        client.close(dir_fd).unwrap();
+        client.close(fd).unwrap();
+        assert_eq!(client.open_fd_count(), 0);
+        assert_eq!(client.transport_mut().queue().queued_frames(), 0);
+        assert_eq!(
+            client.transport_mut().queue().sent_frames(),
+            client.transport_mut().queue().received_frames()
+        );
     }
 }
