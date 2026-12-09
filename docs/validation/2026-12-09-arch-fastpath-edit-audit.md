@@ -878,3 +878,148 @@ root exit 0; filtered `usercopy_plan` host tests 35/35 pass
 (run from `/tmp` via `--manifest-path`). Evidence grade:
 TESTED (host pins + kernel check), never booted; QEMU
 absent.
+
+## Lane 7 sec20 append: accessor peer-site hoist feasibility (audit-only)
+
+Branch `orch2/lane7-sec20` from `320fff5a0`. This wave
+re-reads the five remaining `with_page_table_edit_locked`
+sites in `kernel/src/syscall/mod.rs` in full and tests each
+against the hoist bar: guard-shaped **only** if the peer
+lookup can complete (THREADS released) before the EDIT take
+with the same snapshot used, a single copy, the result
+captured, and no early return in the span (sec17 pending
+template: `sender_tid` lookup at `mod.rs:4141-4143`
+completes before the take at `:4149`, single
+`write_recv_output` at `:4150-4156`, `drop(_edit)` at
+`:4157`, log-only arm after). **Verdict: no site qualifies.
+No migration was attempted; `syscall/mod.rs` is untouched.**
+The only production-adjacent change is the stale
+`copy_to_user` doc paragraph in `kernel/src/mm/usercopy.rs`
+(comment-only, wave-21 fix, below). Census unchanged:
+5 accessor + 4 guard in `syscall/mod.rs`.
+
+Fresh per-site disqualifiers, quoted from the bodies at
+this base (line numbers at `320fff5a0`):
+
+- **S1 `SYS_RECV` fastpath (`:529`) — post-drop early
+  return.** The take..drop window itself is already
+  sec17-shaped: `thread_tid` (`helpers.rs:9-11`, a scoped
+  `with_tcb_mut`) completes at `:515` before the take, the
+  closure holds exactly one self-copy
+  (`write_recv_output(out_ptr, sender_tid, &message,
+  &cap_slots, cap_count)`, `out_ptr = frame.r14` at
+  `:346`), and the result is captured. The disqualifier is
+  the post-drop arm, fresh quote: `if let Err(err) =
+  copy_result { serial_println!(...); return
+  SYS_ERR_IPC_COPYOUT; }` (`:532-538`, return at `:537`).
+  Hoisting cannot cure a control-flow qualifier (there is
+  no lookup left to hoist), so the site fails the stated
+  no-early-return bar. Honest scope note: the take..drop
+  window is single-copy clean; this is the sec16
+  inventory's qualifier applied as written, not a claim
+  that a guard swap would change behavior.
+- **S2 `SYS_RECV` blocked-resume (`:671`) — same early
+  return, plus trace coupling.** `sender_tid` lookup
+  completes at `:652` before the take; the closure is one
+  captured self-copy (`:671-679`). The error arm returns
+  before `COPYOUT_END`: quote `:680-686` (`return
+  SYS_ERR_IPC_COPYOUT;` at `:685`), with `COPYOUT_BEGIN`
+  at `:660-665` and `COPYOUT_END` only on the success path
+  at `:688-693`; the site comment states the coupling
+  (`:668-670`: "the early return still precedes
+  `COPYOUT_END`"). Fails the same bar as S1.
+- **S3 `SYS_TCB_CONFIGURE` copy-in (`:1960`) — lookup
+  inside, conditional copy, out-var result, triple
+  post-drop returns.** Fresh quotes: the EDIT closure
+  opens `scheduler::with_tcb_mut(caller_idx, |tcb| {`
+  (`:1961`); inside it the root is read (`let
+  caller_vspace = tcb.vspace_root;` `:1963`), the copy is
+  conditional (`if caller_vspace == PhysAddr::ZERO {
+  caller_no_vspace = true; return; }` `:1964-1967`, copy
+  at `:1968-1974`); the result is three out-vars
+  (`copy_err` / `caller_no_vspace` /
+  `caller_thread_found`, `:1957-1959`), not one captured
+  `copy_result`; after the drop, three serial+return arms
+  follow (`:1977-1992`). The proc12 design comment
+  (`:1940-1945`) pins this exact EDIT->caller-THREADS span.
+  A pre-take root snapshot would change that pinned span
+  and still leave conditionality, out-vars, and the early
+  returns — fails "single copy; result captured; no early
+  return" on three counts.
+- **S4 `SYS_CALL` peer copy (`:3432`) — peer THREADS lock,
+  frame writes, and Ready publish inside the span;
+  conditional copy.** Fresh quotes: the closure opens
+  `scheduler::with_tcb_mut(rx_idx, |tcb| {` (`:3433`)
+  after generation/frame/`rax` checks that bail **before
+  any copy** (`return None` `:3435`, `return Some(false)`
+  `:3439`, `:3445`); the copy runs only under
+  `if rx_out_ptr != 0 { if rx_vspace != PhysAddr::ZERO {
+  ... write_recv_output_to_vspace(...` (`:3449-3464`);
+  the same lock then writes the whole reply frame
+  (`rx_frame.rdx = frame.rdx;` … `:3466-3480`) and
+  publishes (`tcb.state = ThreadState::Ready;` `:3486`).
+  The T5 comment (`:3421-3428`, `:3400-3401`) requires the
+  frame write and Ready publish to commit atomically
+  under the peer lock. Hoisting a snapshot (generation,
+  frame address, root, `r14`) before the taker and
+  releasing `THREADS[rx_idx]` across the copy breaks all
+  three: stale-peer arms could no longer skip the copy
+  (copy-first/decide-later delivers on a stale frame),
+  atomic publish becomes two-phase, and EDIT alone does
+  not exclude `destroy_vspace` (the sec7 bypass editor
+  that takes no EDIT; the THREADS-held-across-copy hold
+  is what blocks its scan/reuse — `copy_to_user_in_vspace`
+  doc). Lock semantics changed; fails the bar.
+- **S5 `SYS_REPLY_RECV` peer copy (`:3815`) — same shape.**
+  Fresh quotes: `scheduler::with_tcb_mut(tx_idx, |tcb| {`
+  (`:3816`) with pre-copy bails (`return None` `:3821`,
+  `return Some(false)` `:3824`); the copy exists only in
+  the `tx_frame.rax != SYS_CALL` sub-branch under
+  `if tx_out_ptr != 0` (`:3829-3846`, copy at `:3833`);
+  frame writes follow in both sub-branches (`:3847-3863`)
+  and the publish commits under the same lock
+  (`tcb.state = ThreadState::Ready;` `:3867`), per the T5
+  comment at `:3802-3811`. Post-drop, a failed
+  `frame_result` restores the reply target and returns
+  `u64::MAX` (`:3885-3894`). Same hoist objections as S4,
+  plus the copy is conditional on a frame field read
+  under the peer lock. Fails the bar.
+
+Why sec17 hoisted cleanly but these do not: the sec17
+pending copy writes to **self** (`rx_out_ptr = frame.r14`
+of the current server, `:4139`, active-space
+`write_recv_output`), so the pre-take lookup snapshots
+only a `tid` integer and no THREADS guard is needed
+across the copy. S4/S5 copy into **peer** address spaces
+and interleave peer-frame mutation + publication in the
+same critical section; S3 copies conditionally through
+out-vars; S1/S2 are self-copies whose only blocker is the
+early-return qualifier hoisting cannot address.
+
+`copy_to_user` doc fix (comment-only, flagged wave-21):
+the exception paragraph at `mm/usercopy.rs:132-140` still
+described the arch fastpath as open. It now states the
+fastpath EDIT-holds-or-bails since sec19 (try-take at
+`arch/x86_64/syscall.rs:334-337`, `None => return 0`
+slowpath bail holding nothing, peer copy at `:579`, drop
+at `:584`) and keeps the no-internal-EDIT prohibition for
+any THREADS-holding caller. No code changed.
+
+Out-of-owned follow-ups for the integrator: lane8 pins
+encoding the open-exception posture now need their usual
+fix pass (`lane8_wave13_pins`
+`lane8_wave13_sec11_arch_fastpath_open_documented_pin`
+legs "stays open" / "documented exception", and
+`lane8_wave14_pins` "documented exception" leg). They
+were not run under this wave's filtered gate.
+
+Pins: `sec20_accessor_sites_unhoistable_and_doc_holds_or_bails_pin`
+new (doc holds-or-bails wording with stale phrases absent;
+5+4 census unchanged; CONFIGURE caller lock and both peer
+locks inside their EDIT spans; exactly two
+`return SYS_ERR_IPC_COPYOUT;` arms). Gates observed:
+kernel check from repo root (`cargo check -p
+veridian-kernel`) exit 0; filtered `usercopy_plan` host
+tests 36/36 pass (run from `/tmp` via `--manifest-path`).
+Evidence grade: TESTED (host pins + kernel check), never
+booted; QEMU absent.
