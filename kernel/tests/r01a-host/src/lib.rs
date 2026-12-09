@@ -7704,3 +7704,8 @@ mod lane8_wave41_linux_pins;
 // grant-arm census (see header).
 #[cfg(test)]
 mod lane8_wave41_proc_pins;
+// Lane 8 Wave-42 (after wave41 page-length edge): boot-params
+// exact-protocol accept, only-five-fields sentinel census,
+// unaligned sub-slice stamps, cmdline gate precedence (see header).
+#[cfg(test)]
+mod lane8_wave42_linux_pins;
