@@ -144,16 +144,18 @@ fn lane8_wave26_destroy_lock_scope_reverify_pin() {
 }
 
 // ---------------------------------------------------------------------
-// (1c) Duplicate candidates: no dedup in pre-collect, so the same
-//      object in two slots enters candidates twice (unchanged from
-//      pre-fix). Double PMM free is still impossible: the untyped
+// (1c) Duplicate candidates (wave-31 flip): pre-collect now dedupes
+//      on the distinct (type, id) pair, so an aliased object enters
+//      candidates once and report counters stay exact. The Phase-3
+//      extent guards below are retained defense in depth. Double
+//      PMM free remains impossible: the untyped
 //      arm re-reads the extent through space.untyped() and only
 //      frees inside if-let-Some, and the frame arm re-reads through
 //      .get().and_then(as_ref) under the same guard; the first pass
-//      clears the registry slot, so a duplicate reads None. The
-//      Endpoint arm has no extent guard: slot clear plus report
-//      increment run unconditionally, so a duplicate inflates the
-//      report count (LOW, recorded; no phys effect).
+//      clears the registry slot, so any residual duplicate reads
+//      None. The Endpoint arm has no extent guard: slot clear plus
+//      report increment run unconditionally per candidate, exact
+//      now that pre-collect dedupes (wave-26 LOW overcount closed).
 // ---------------------------------------------------------------------
 
 #[test]
@@ -161,8 +163,8 @@ fn lane8_wave26_duplicate_candidates_no_double_pmm_free_pin() {
     let space = source_pins::read_anchor("kernel/src/cap/space.rs");
     let destroy = destroy_window(&space);
     let precollect = window(&destroy, "let mut candidates:", "let mapped_frame =");
-    assert!(!precollect.contains("contains("), "pre-collect dedups nothing");
-    assert!(!destroy.contains("dedup"), "destroy dedups nothing anywhere");
+    assert!(precollect.contains("!candidates.contains(&(cap.cap_type, cap.object_ref))"), "pre-collect dedupes aliases (wave-31 proc30)");
+    assert!(destroy.contains("Dedupe on the distinct"), "destroy dedupe documented at pre-collect (wave-31 proc30)");
     assert_eq!(
         count(destroy, "if space.object_referenced(cap_type, obj_id) {"),
         2,
@@ -180,11 +182,11 @@ fn lane8_wave26_duplicate_candidates_no_double_pmm_free_pin() {
     let fr_clear = destroy.find("space.frames[(obj_id - 1) as usize] = None;").expect("frame clear");
     let fr_free = destroy.find("free(phys, order)").expect("frame free");
     assert!(fr_extent < fr_guard && fr_guard < fr_clear && fr_clear < fr_free, "frame free is extent-guarded (duplicate reads None)");
-    // Endpoint arm: unguarded clear plus count (report overcount).
+    // Endpoint arm: unguarded clear plus count, exact post-dedupe.
     let ep = window(&destroy, "CapType::Endpoint => {", "CapType::Notification => {");
     assert!(ep.contains("space.endpoints[(obj_id - 1) as usize] = None;"), "endpoint arm clears the slot");
     assert!(ep.contains("report.endpoints += 1;"), "endpoint arm counts the clear");
-    assert!(!ep.contains("if let"), "endpoint arm carries no extent guard (duplicate overcounts)");
+    assert!(!ep.contains("if let"), "endpoint arm carries no extent guard (dedupe makes count exact)");
 }
 
 // ---------------------------------------------------------------------

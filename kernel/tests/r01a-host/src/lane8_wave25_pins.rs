@@ -216,7 +216,7 @@ fn lane8_wave25_frame_id_indexing_pin() {
     assert!(helper.contains(".get((frame_id - 1) as usize)"), "frame helper uses the same 1-based indexing");
     assert!(helper.contains(".unwrap_or(false)"), "sparse hole or stale id reads as unmapped");
     let destroy = window(&space, "pub fn destroy_cspace(", "impl CapabilitySpace {");
-    assert!(destroy.contains("if cap.object_ref != 0 {"), "candidates exclude id 0 before the helper runs");
+    assert!(destroy.contains("if cap.object_ref != 0 && !candidates.contains(&(cap.cap_type, cap.object_ref)) {"), "candidates exclude id 0 and dedupe aliases before the helper runs (wave-31 proc30)");
     // Free arm tolerates a missing extent the same way.
     assert!(destroy.contains(".get((obj_id - 1) as usize)"), "free arm extent lookup is bounds-checked");
 }
