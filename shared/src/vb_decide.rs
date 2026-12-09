@@ -11606,4 +11606,621 @@ mod tests {
         assert!(!tagged.is_func_request_outstanding(7));
         assert_eq!(tagged.outstanding_ping(), None);
     }
+
+    // -- Export and ExportAck lifecycle grid (wave 33) --
+    //
+    // Hand oracle from the dispatch body, stated before running:
+    // Export and ExportAck share one Ready arm. Neither variant
+    // carries an id, and the arm never reads a held id except to
+    // leave it standing, so there is no matching or mismatching
+    // comparison to refuse on. In Ready the arm requires nothing
+    // beyond the state gate (wave 13): when exported is clear it
+    // sets exported, mints the counter value into export_id (1 on
+    // a fresh epoch) and advances the counter (to 2); when
+    // exported already stands it changes nothing, so a re-export
+    // never remints. It always returns Accepted carrying the op
+    // kind as dispatched and the held negotiation, and it never
+    // sets attached, attach_acknowledged or tagged, and never
+    // touches the FUNC table or the ping slot. Outside Ready the
+    // state match runs first: AwaitingHello and AwaitingByeAck
+    // refuse BadState code 5 and Closed refuses TerminalClosed
+    // code 5, with no assignment on those arms, so the mint
+    // counter stands at its per-origin literal (1 fresh, 2 once
+    // one mint has consumed id 1). The detach pair leaves
+    // exported, export_id, tagged and the counter standing, so
+    // an export dispatch after a detach and re-AttachAck cycle
+    // is a standing re-export, never a fresh mint.
+
+    #[test]
+    fn export_pair_state_first_outside_ready_pure_incl_counter() {
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let awaiting = VbSessionState::AwaitingByeAck {
+            version: 1,
+            features: 0,
+        };
+        for op in [VbDispatchOp::Export, VbDispatchOp::ExportAck] {
+            let mut fresh = VbSession::new();
+            let before = refusal_snapshot(&fresh);
+            assert_eq!(
+                dispatch(&mut fresh, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "AwaitingHello {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &fresh,
+                format_args!("AwaitingHello {op:?}"),
+            );
+            assert_eq!(fresh.state(), VbSessionState::AwaitingHello);
+            assert_eq!(fresh.negotiated(), None);
+            assert_beside_states_empty(&fresh);
+            assert_eq!(fresh.export_id(), 0);
+            assert_eq!(fresh.next_export_id, 1, "no mint pre-HELLO");
+
+            let mut public_awaiting = subgrid_awaiting_bye_ack();
+            let before = refusal_snapshot(&public_awaiting);
+            assert_eq!(
+                dispatch(&mut public_awaiting, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "public AwaitingByeAck {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &public_awaiting,
+                format_args!("public AwaitingByeAck {op:?}"),
+            );
+            assert_eq!(public_awaiting.state(), awaiting);
+            assert_eq!(public_awaiting.negotiated(), Some(granted));
+            assert_beside_states_empty(&public_awaiting);
+            assert_eq!(public_awaiting.export_id(), 0);
+            assert_eq!(public_awaiting.next_export_id, 2, "one mint consumed id 1");
+
+            let mut forged_awaiting = forged_dirty_awaiting_bye_ack_session();
+            let before = refusal_snapshot(&forged_awaiting);
+            assert_eq!(
+                dispatch(&mut forged_awaiting, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "forged dirty AwaitingByeAck {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &forged_awaiting,
+                format_args!("forged dirty AwaitingByeAck {op:?}"),
+            );
+            assert_eq!(forged_awaiting.state(), awaiting);
+            assert_dirty_beside_states(&forged_awaiting);
+            assert_eq!(forged_awaiting.export_id(), 0, "accessor masks outside Ready");
+            assert_eq!(forged_awaiting.ready_sub_state().export_id, 1);
+            assert_eq!(forged_awaiting.next_export_id, 2);
+
+            let mut closed = subgrid_closed();
+            let before = refusal_snapshot(&closed);
+            assert_eq!(
+                dispatch(&mut closed, op),
+                Err(VbDispatchError::TerminalClosed {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "public Closed {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &closed,
+                format_args!("public Closed {op:?}"),
+            );
+            assert_eq!(closed.state(), VbSessionState::Closed);
+            assert_eq!(closed.negotiated(), None);
+            assert_beside_states_empty(&closed);
+            assert_eq!(closed.next_export_id, 2);
+
+            let mut forged_closed = dirty_ready_session();
+            forged_closed.state = VbSessionState::Closed;
+            let before = refusal_snapshot(&forged_closed);
+            assert_eq!(
+                dispatch(&mut forged_closed, op),
+                Err(VbDispatchError::TerminalClosed {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "forged dirty Closed {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &forged_closed,
+                format_args!("forged dirty Closed {op:?}"),
+            );
+            assert_dirty_beside_states(&forged_closed);
+            assert_eq!(forged_closed.next_export_id, 2);
+
+            let mut fresh_closed = VbSession::new();
+            let _ = fresh_closed.close();
+            assert_eq!(fresh_closed.next_export_id, 1, "fresh Closed: no mint ever");
+            let before = refusal_snapshot(&fresh_closed);
+            assert_eq!(
+                dispatch(&mut fresh_closed, op),
+                Err(VbDispatchError::TerminalClosed {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "fresh Closed {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &fresh_closed,
+                format_args!("fresh Closed {op:?}"),
+            );
+            assert_eq!(fresh_closed.state(), VbSessionState::Closed);
+            assert_beside_states_empty(&fresh_closed);
+            assert_eq!(fresh_closed.export_id(), 0);
+            assert_eq!(fresh_closed.next_export_id, 1, "fresh Closed counter literal 1");
+        }
+        let mut admitted = VbSession::new();
+        for op in [VbDispatchOp::Export, VbDispatchOp::ExportAck] {
+            assert_eq!(
+                dispatch(&mut admitted, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                })
+            );
+        }
+        assert_eq!(
+            admitted.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::HelloAccepted(granted),
+            "refused export pair pre-HELLO still admits a later HELLO"
+        );
+        assert!(admitted.is_ready());
+        assert_eq!(admitted.ready_sub_state(), VbReadySubState::EMPTY);
+        assert_eq!(admitted.next_export_id, 1);
+        let mut confirm = subgrid_awaiting_bye_ack();
+        for op in [VbDispatchOp::Export, VbDispatchOp::ExportAck] {
+            assert_eq!(
+                dispatch(&mut confirm, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                })
+            );
+        }
+        assert_eq!(
+            dispatch(&mut confirm, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            }),
+            "refused export pair still admits the BYE confirm"
+        );
+        assert!(confirm.is_closed());
+        assert_eq!(confirm.next_export_id, 2, "the confirm never re-arms");
+    }
+
+    #[test]
+    fn export_exportack_first_repeat_and_without_prior_export_cells() {
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let exported_only = VbReadySubState {
+            attached: false,
+            attach_acknowledged: false,
+            exported: true,
+            tagged: false,
+            export_id: 1,
+        };
+
+        // First mint per kind, each on a fresh Ready session that
+        // is unattached and never exported: the Export leg is the
+        // gate-opening dispatch the wave-13 Attach and AttachAck
+        // arms require (both refused pure with counter 1 before
+        // it, ping standing), and the ExportAck leg is the same
+        // cell with no prior Export at all. Both kinds accept,
+        // set exported alone, mint id 1, advance the counter to
+        // 2, set no tagged flag and leave the ping standing.
+        let mut by_export = ready_session();
+        let _ = dispatch(&mut by_export, VbDispatchOp::Ping { tag: 3, nonce: 4 });
+        assert_eq!(by_export.next_export_id, 1, "fresh Ready counter 1");
+        assert_eq!(by_export.export_id(), 0);
+        for op in [VbDispatchOp::Attach, VbDispatchOp::AttachAck] {
+            let before = refusal_snapshot(&by_export);
+            assert_eq!(
+                dispatch(&mut by_export, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "Ready unexported gate {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &by_export,
+                format_args!("Ready unexported gate {op:?}"),
+            );
+            assert_eq!(by_export.ready_sub_state(), VbReadySubState::EMPTY);
+            assert_eq!(by_export.next_export_id, 1, "gate refusal mints nothing");
+            assert_eq!(
+                by_export.outstanding_ping(),
+                Some(VbPingOutstanding { tag: 3, nonce: 4 })
+            );
+        }
+        assert_eq!(
+            dispatch(&mut by_export, VbDispatchOp::Export),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Export,
+                negotiated: granted,
+            }),
+            "Export from Ready unattached, never exported"
+        );
+        assert_eq!(by_export.ready_sub_state(), exported_only, "Export sets exported alone");
+        assert_eq!(by_export.export_id(), 1, "Export mint literal 1");
+        assert_eq!(by_export.next_export_id, 2, "Export advances counter to 2");
+        assert_eq!(by_export.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(
+            by_export.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 3, nonce: 4 }),
+            "Export leaves the ping standing"
+        );
+        assert!(by_export.is_ready());
+        assert_eq!(by_export.negotiated(), Some(granted));
+        assert_eq!(
+            dispatch(&mut by_export, VbDispatchOp::AttachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::AttachAck,
+                negotiated: granted,
+            }),
+            "the mint opens the AttachAck gate"
+        );
+        assert_eq!(by_export.next_export_id, 2, "AttachAck mints nothing");
+
+        let mut by_ack_alone = ready_session();
+        let _ = dispatch(&mut by_ack_alone, VbDispatchOp::Ping { tag: 3, nonce: 4 });
+        assert_eq!(
+            dispatch(&mut by_ack_alone, VbDispatchOp::ExportAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::ExportAck,
+                negotiated: granted,
+            }),
+            "ExportAck without any prior Export mints exactly as Export"
+        );
+        assert_eq!(by_ack_alone.ready_sub_state(), exported_only, "ExportAck sets exported alone");
+        assert_eq!(by_ack_alone.export_id(), 1, "ExportAck mint literal 1");
+        assert_eq!(by_ack_alone.next_export_id, 2);
+        assert!(!by_ack_alone.ready_sub_state().tagged, "neither export kind sets tagged");
+        assert_eq!(
+            by_ack_alone.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 3, nonce: 4 })
+        );
+
+        // Matching-id cell and cross-kind repeats: after Export
+        // minted id 1, an ExportAck has no id payload to match
+        // against the held 1, and the shared arm accepts it as a
+        // standing re-export. Alternating both kinds three times
+        // leaves the sub-state, the id and the counter untouched.
+        let mut repeats = ready_session();
+        let _ = dispatch(&mut repeats, VbDispatchOp::Export);
+        for (repeat, op) in [
+            VbDispatchOp::ExportAck,
+            VbDispatchOp::Export,
+            VbDispatchOp::ExportAck,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert_eq!(
+                dispatch(&mut repeats, op),
+                Ok(VbDispatchEvent::Accepted {
+                    op,
+                    negotiated: granted,
+                }),
+                "re-export repeat {repeat} {op:?} while exported stands"
+            );
+            assert_eq!(repeats.ready_sub_state(), exported_only, "repeat {repeat}");
+            assert_eq!(repeats.export_id(), 1, "repeat {repeat}: no remint");
+            assert_eq!(repeats.next_export_id, 2, "repeat {repeat}: counter unmoved");
+        }
+
+        // Tagged leg: with attached, ack, tagged, one outstanding
+        // FUNC id and a ping all standing, both export kinds
+        // accept as standing re-exports and leave every one of
+        // those cells exactly as they were. The body does not
+        // distinguish the kinds, and neither kind reads or
+        // writes tagged.
+        let acked_tagged = VbReadySubState {
+            attached: true,
+            attach_acknowledged: true,
+            exported: true,
+            tagged: true,
+            export_id: 1,
+        };
+        let mut tagged = ready_session();
+        let _ = dispatch(&mut tagged, VbDispatchOp::ExportAck);
+        let _ = dispatch(&mut tagged, VbDispatchOp::AttachAck);
+        let _ = dispatch(&mut tagged, VbDispatchOp::FuncReq { request_id: 7 });
+        let _ = dispatch(&mut tagged, VbDispatchOp::Ping { tag: 3, nonce: 4 });
+        assert_eq!(tagged.ready_sub_state(), acked_tagged, "tagged leg entry");
+        assert_eq!(tagged.next_export_id, 2);
+        for op in [VbDispatchOp::Export, VbDispatchOp::ExportAck] {
+            assert_eq!(
+                dispatch(&mut tagged, op),
+                Ok(VbDispatchEvent::Accepted {
+                    op,
+                    negotiated: granted,
+                }),
+                "re-export {op:?} on tagged acked session"
+            );
+            assert_eq!(tagged.ready_sub_state(), acked_tagged, "{op:?} leaves tagged standing");
+            assert_eq!(tagged.export_id(), 1);
+            assert_eq!(tagged.next_export_id, 2, "{op:?} moves no counter");
+            assert!(tagged.is_func_request_outstanding(7), "{op:?} leaves FUNC entry");
+            assert_eq!(tagged.func_correlation().len(), 1);
+            assert_eq!(
+                tagged.outstanding_ping(),
+                Some(VbPingOutstanding { tag: 3, nonce: 4 }),
+                "{op:?} leaves ping standing"
+            );
+        }
+
+        // Mismatched-id cell, forged only (no public path can
+        // present one): exported stands with a held id of 99 and
+        // counter 2. The arm never compares a payload id (there
+        // is none) and never reads the held id on the re-export
+        // path, so both kinds accept leaving 99 standing. The
+        // companion forged cell (exported clear, held 99,
+        // counter 2) shows the mint source is the counter: the
+        // first accepted Export overwrites the held value with
+        // counter literal 2 and advances the counter to 3.
+        let mut forged_mismatch = ready_session();
+        forged_mismatch.sub_state.exported = true;
+        forged_mismatch.sub_state.export_id = 99;
+        forged_mismatch.next_export_id = 2;
+        for op in [VbDispatchOp::ExportAck, VbDispatchOp::Export] {
+            assert_eq!(
+                dispatch(&mut forged_mismatch, op),
+                Ok(VbDispatchEvent::Accepted {
+                    op,
+                    negotiated: granted,
+                }),
+                "forged mismatched held id, {op:?} cannot refuse on mismatch"
+            );
+            assert_eq!(forged_mismatch.export_id(), 99, "{op:?} leaves forged id standing");
+            assert_eq!(forged_mismatch.ready_sub_state().export_id, 99);
+            assert_eq!(forged_mismatch.next_export_id, 2, "{op:?} moves no counter");
+            assert!(forged_mismatch.ready_sub_state().exported);
+            assert!(!forged_mismatch.ready_sub_state().tagged);
+        }
+        let mut forged_unexported = ready_session();
+        forged_unexported.sub_state.export_id = 99;
+        forged_unexported.next_export_id = 2;
+        assert_eq!(
+            dispatch(&mut forged_unexported, VbDispatchOp::Export),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Export,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(forged_unexported.export_id(), 2, "mint reads the counter, not the held value");
+        assert_eq!(forged_unexported.next_export_id, 3, "counter literal 3 after second mint");
+        assert_eq!(
+            forged_unexported.ready_sub_state(),
+            VbReadySubState {
+                attached: false,
+                attach_acknowledged: false,
+                exported: true,
+                tagged: false,
+                export_id: 2,
+            }
+        );
+    }
+
+    #[test]
+    fn export_exportack_after_detach_reattach_cycles_literals() {
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let detached_tagged = VbReadySubState {
+            attached: false,
+            attach_acknowledged: false,
+            exported: true,
+            tagged: true,
+            export_id: 1,
+        };
+        let acked_tagged = VbReadySubState {
+            attached: true,
+            attach_acknowledged: true,
+            exported: true,
+            tagged: true,
+            export_id: 1,
+        };
+        let mut session = ready_session();
+        assert_eq!(session.next_export_id, 1, "cycle 0 entry counter 1");
+        assert_eq!(session.export_id(), 0);
+        let _ = dispatch(&mut session, VbDispatchOp::Export);
+        assert_eq!(session.export_id(), 1, "cycle 0 mint literal 1");
+        assert_eq!(session.next_export_id, 2, "cycle 0 counter after mint 2");
+        let _ = dispatch(&mut session, VbDispatchOp::AttachAck);
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 });
+        let _ = dispatch(&mut session, VbDispatchOp::Ping { tag: 3, nonce: 4 });
+        assert_eq!(session.ready_sub_state(), acked_tagged, "cycle 0 acked tagged");
+        assert_eq!(session.next_export_id, 2, "cycle 0 counter 2");
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Detach),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Detach,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.ready_sub_state(), detached_tagged, "after Detach cycle 0");
+        assert_eq!(session.export_id(), 1, "standing export keeps pre-detach id 1");
+        assert_eq!(session.next_export_id, 2, "detach moves no counter");
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(session.outstanding_ping(), None);
+
+        // Cycle 1: the stale-id cell in public form. An
+        // ExportAck dispatched now conceptually names the
+        // pre-detach export (id 1), but the variant carries no
+        // id and the detach left that same 1 standing, so the
+        // arm accepts it as a standing re-export: id 1 and
+        // counter 2, never a fresh mint.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Attach),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Attach,
+                negotiated: granted,
+            }),
+            "cycle 1 Attach on standing export, no new Export needed"
+        );
+        assert_eq!(
+            session.ready_sub_state(),
+            VbReadySubState {
+                attached: true,
+                attach_acknowledged: false,
+                exported: true,
+                tagged: true,
+                export_id: 1,
+            },
+            "cycle 1 send alone"
+        );
+        assert_eq!(session.next_export_id, 2, "cycle 1 counter literal 2");
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ExportAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::ExportAck,
+                negotiated: granted,
+            }),
+            "cycle 1 ExportAck naming the pre-detach export"
+        );
+        assert_eq!(
+            session.ready_sub_state(),
+            VbReadySubState {
+                attached: true,
+                attach_acknowledged: false,
+                exported: true,
+                tagged: true,
+                export_id: 1,
+            },
+            "cycle 1 re-export changes nothing"
+        );
+        assert_eq!(session.export_id(), 1, "cycle 1 re-export does not remint");
+        assert_eq!(session.next_export_id, 2, "cycle 1 re-export moves no counter");
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::AttachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::AttachAck,
+                negotiated: granted,
+            }),
+            "cycle 1 AttachAck after Detach"
+        );
+        assert_eq!(session.ready_sub_state(), acked_tagged, "cycle 1 acked");
+        assert_eq!(session.next_export_id, 2, "cycle 1 ack mints nothing");
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 7 },
+                negotiated: granted,
+            }),
+            "cycle 1 forgotten id 7 is fresh"
+        );
+        assert!(session.is_func_request_outstanding(7));
+
+        // Cycle 2: DetachAck, then Export before any re-attach.
+        // Exported still stands, so Export is again a standing
+        // re-export at id 1, counter 2, tagged standing.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::DetachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::DetachAck,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.ready_sub_state(), detached_tagged, "after DetachAck cycle 1");
+        assert_eq!(session.export_id(), 1, "cycle 2 entry id 1");
+        assert_eq!(session.next_export_id, 2, "cycle 2 entry counter 2");
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Export),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Export,
+                negotiated: granted,
+            }),
+            "cycle 2 Export while detached on standing export"
+        );
+        assert_eq!(session.ready_sub_state(), detached_tagged, "cycle 2 re-export changes nothing");
+        assert_eq!(session.export_id(), 1, "cycle 2 id literal 1");
+        assert_eq!(session.next_export_id, 2, "cycle 2 counter literal 2");
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::AttachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::AttachAck,
+                negotiated: granted,
+            }),
+            "cycle 2 AttachAck first after DetachAck"
+        );
+        assert_eq!(session.ready_sub_state(), acked_tagged, "cycle 2 acked tagged");
+        assert_eq!(session.export_id(), 1, "cycle 2 acked id literal 1");
+        assert_eq!(session.next_export_id, 2, "cycle 2 acked counter literal 2");
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 3, nonce: 4 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Ping { tag: 3, nonce: 4 },
+                negotiated: granted,
+            }),
+            "cycle 2 ping after DetachAck forget"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 7 },
+                negotiated: granted,
+            }),
+            "cycle 2 id 7 fresh again"
+        );
+
+        // Cycle 3: Detach once more, ExportAck on the standing
+        // export, then AttachAck. Still id 1 and counter 2 at
+        // every step: the counter has advanced exactly once in
+        // this Ready epoch, at the cycle 0 mint.
+        let _ = dispatch(&mut session, VbDispatchOp::Detach);
+        assert_eq!(session.ready_sub_state(), detached_tagged, "after Detach cycle 2");
+        assert_eq!(session.outstanding_ping(), None, "cycle 3 entry ping forgotten");
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(session.next_export_id, 2, "cycle 3 entry counter 2");
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ExportAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::ExportAck,
+                negotiated: granted,
+            }),
+            "cycle 3 ExportAck after second Detach"
+        );
+        assert_eq!(session.ready_sub_state(), detached_tagged, "cycle 3 re-export changes nothing");
+        assert_eq!(session.export_id(), 1, "cycle 3 id literal 1");
+        assert_eq!(session.next_export_id, 2, "cycle 3 counter literal 2");
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::AttachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::AttachAck,
+                negotiated: granted,
+            }),
+            "cycle 3 AttachAck after second Detach"
+        );
+        assert_eq!(session.ready_sub_state(), acked_tagged, "cycle 3 acked tagged");
+        assert_eq!(session.export_id(), 1, "cycle 3 acked id literal 1");
+        assert_eq!(session.next_export_id, 2, "cycle 3 acked counter literal 2");
+        assert!(session.is_ready());
+        assert_eq!(session.negotiated(), Some(granted));
+
+        // A fresh session is a fresh epoch: the counter re-arms
+        // at 1 on Ready entry, so its first ExportAck mints id 1
+        // again rather than continuing the old numbering.
+        let mut fresh_epoch = ready_session();
+        assert_eq!(fresh_epoch.next_export_id, 1, "fresh epoch counter re-armed at 1");
+        let _ = dispatch(&mut fresh_epoch, VbDispatchOp::ExportAck);
+        assert_eq!(fresh_epoch.export_id(), 1, "fresh epoch mint literal 1");
+        assert_eq!(fresh_epoch.next_export_id, 2, "fresh epoch counter 2");
+    }
 }
