@@ -1993,4 +1993,30 @@ No defect demonstrated and production code is unchanged (pins only
 in `linux_boot_payload_tests.rs`, wave33 tests). Guest consumption
 of the tables stays unobserved (B10).
 
+## Wave-34 note: prepared-guest inventory parity (SVM vs VMX)
+
+Whole-body audit of both launch paths (`vmx.rs`
+`launch_linux_guest_smoke` and `build_prepared_linux_guest`;
+`svm.rs` `launch_linux_guest_smoke`, `SvmLinuxGuest::new`, and
+`prepare_vmcb_linux_guest`). The VMX launcher calls the shared
+builder directly; the SVM guest constructor reaches the same
+builder through `prepare_real_linux_guest_for_backend` (errors
+wrapped as `SvmError::LinuxPrep`), and VMCB preparation only
+programs the VMCB over the prepared memory (no loads). All five
+inventory items are therefore present on both backends through
+the one builder, in this order: payload validation and header
+parse, cmdline selection, kernel and initramfs GPA choice, layout
+gate, kernel load, cmdline load, the seven ACPI loads (RSDP,
+RSDT, FADT, MADT, XSDT, DSDT, FACS), the initramfs load, then the
+boot-params write (which stamps the E820 table into the page
+before loading it). The builder comment that the SVM path
+inherits the loads through the shared preparation matches the
+bodies; no builder is skipped on the SVM path, so no production
+fix is demonstrated and production code is unchanged (pins only
+in `linux_boot_payload_tests.rs`, wave34 tests). Documented
+divergences around the preparation stay as pinned: synthetic
+caps in the backend entry point (wave-28) and the per-backend
+launcher gates (wave-27). Guest consumption of the prepared
+bytes stays unobserved (B10).
+
 

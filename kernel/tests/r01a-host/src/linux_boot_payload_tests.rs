@@ -7732,3 +7732,229 @@ fn wave33_acpi_writer_adjuster_sites_in_source() {
     }
 }
 
+// Lane 4 (Wave-34, branch orch2/lane4-linuxboot33, base 75d735801):
+// prepared-guest inventory parity. Whole-body read of both launch
+// paths: the VMX launcher calls the shared builder directly, and SVM
+// SvmLinuxGuest::new reaches the same builder through
+// prepare_real_linux_guest_for_backend (errors wrapped as
+// SvmError::LinuxPrep); prepare_vmcb_linux_guest then only programs
+// the VMCB over already-prepared memory and loads nothing. So all
+// five inventory items (the seven ACPI loads, the boot-params write,
+// cmdline validation and load, the E820 write, the initramfs load)
+// are present on both backends by construction, matching the builder
+// comment that the SVM path inherits the loads through the shared
+// preparation. No builder is skipped on the SVM path, so production
+// code is unchanged (pins only). The documented divergences around
+// the shared preparation stay pinned as-is: synthetic caps in the
+// backend entry point (wave-28) and the per-backend launcher gates
+// (wave-27).
+
+#[test]
+fn wave34_prepared_guest_inventory_parity() {
+    let svm = wave27_source("svm.rs");
+    let vmx = wave27_source("vmx.rs");
+    // VMX funnel: real payload, probed caps gates, then the shared
+    // builder directly. No SVM vocabulary in the VMX launcher body.
+    let vmx_launch = wave27_slice(
+        &vmx,
+        "pub fn launch_linux_guest_smoke()",
+        "fn prepare_bsp_for_vmxon()",
+    );
+    wave27_ordered(
+        vmx_launch,
+        &[
+            "let Some(payload) = LinuxPayload::real() else {",
+            "init_bsp_probe()?;",
+            "build_prepared_linux_guest(caps, payload)?;",
+            "configure_vmcs_linux_guest_state(&layout)?;",
+        ],
+        "vmx launch funnel",
+    );
+    for needle in ["nrips", "SvmLinuxGuest", "prepare_vmcb"] {
+        assert!(
+            !vmx_launch.contains(needle),
+            "vmx launcher must not grow SVM preparation: {needle}"
+        );
+    }
+    // SVM funnel: probe, payload presence, np and nrips gates, guest
+    // construction, VMCB preparation, then the run loop.
+    let svm_launch = wave27_slice(
+        &svm,
+        "pub fn launch_linux_guest_smoke()",
+        "fn log_linux_svm_capability_gate",
+    );
+    wave27_ordered(
+        svm_launch,
+        &[
+            "init_bsp_probe()?;",
+            "linux_guest_payload_present()",
+            "MissingCapability(\"np\")",
+            "MissingCapability(\"nrips\")",
+            "SvmLinuxGuest::new(report.capabilities)?;",
+            "prepare_vmcb_linux_guest(&mut vmcb, report.capabilities, &guest)",
+            "run_svm_linux_guest(&mut vmcb, report.capabilities, report.hsave_pa, &mut guest)",
+        ],
+        "svm launch funnel",
+    );
+    // SVM guest construction: np and ASID gates, then the shared
+    // backend entry point, then the NPT mapping of the prepared
+    // regions. Preparation strictly precedes the NPT walk.
+    let guest_new = wave27_slice(&svm, "impl SvmLinuxGuest {", "fn layout(&self)");
+    wave27_ordered(
+        guest_new,
+        &[
+            "MissingCapability(\"np\")",
+            "caps.asid_count < LINUX_ASID",
+            "prepare_real_linux_guest_for_backend()",
+            "map_err(SvmError::LinuxPrep)?",
+            "prepared.map_all_svm_npt(&mut npt)?;",
+        ],
+        "svm guest construction funnel",
+    );
+    // The backend entry point feeds the real payload into the same
+    // shared builder the VMX launcher calls directly.
+    let prepare_real = wave27_slice(
+        &vmx,
+        "pub fn prepare_real_linux_guest_for_backend()",
+        "fn build_prepared_linux_guest(",
+    );
+    wave27_ordered(
+        prepare_real,
+        &[
+            "LinuxPayload::real().ok_or(VmxError::InvalidLinuxPayload(\"payload missing\"))?;",
+            "build_prepared_linux_guest(caps, payload)",
+        ],
+        "backend entry point funnel",
+    );
+    // The shared inventory, in source order: payload validation,
+    // header parse, cmdline selection, kernel and initramfs GPA
+    // choice, layout gate, kernel load, cmdline load, the seven
+    // ACPI loads, the initramfs load, the boot-params write.
+    let builder = wave27_slice(
+        &vmx,
+        "fn build_prepared_linux_guest(",
+        "fn reset_linux_progress()",
+    );
+    wave27_ordered(
+        builder,
+        &[
+            "validate_linux_payload(payload)?;",
+            "BzImageHeader::parse(payload.bz_image)?;",
+            "linux_guest_cmdline(linux_payload_cmdline(&header)?, LINUX_CMDLINE)?;",
+            "linux_guest_kernel_load_gpa(&header)?;",
+            "linux_guest_initramfs_load_gpa(&header, kernel_gpa",
+            "validate_linux_layout(",
+            "memory.load_at_gpa(kernel_gpa, protected_payload)?;",
+            "memory.load_at_gpa(LINUX_CMDLINE_GPA, cmdline)?;",
+            "memory.load_at_gpa(LINUX_GUEST_RSDP_GPA, &build_linux_guest_rsdp())?;",
+            "memory.load_at_gpa(LINUX_GUEST_RSDT_GPA, &build_linux_guest_rsdt())?;",
+            "memory.load_at_gpa(LINUX_GUEST_FADT_GPA, &build_linux_guest_fadt())?;",
+            "memory.load_at_gpa(LINUX_GUEST_MADT_GPA, &build_linux_guest_madt())?;",
+            "memory.load_at_gpa(LINUX_GUEST_XSDT_GPA, &build_linux_guest_xsdt())?;",
+            "memory.load_at_gpa(LINUX_GUEST_DSDT_GPA, &build_linux_guest_dsdt())?;",
+            "memory.load_at_gpa(LINUX_GUEST_FACS_GPA, &build_linux_guest_facs())?;",
+            "memory.load_at_gpa(gpa, initramfs)?;",
+            "write_linux_boot_params(&memory, payload.bz_image, &header, &layout)?;",
+            "Ok(PreparedLinuxGuest {",
+        ],
+        "shared builder inventory order",
+    );
+    // Exactly ten loads in the builder body: kernel, cmdline, seven
+    // ACPI tables, and the conditional initramfs. Each ACPI load
+    // site appears exactly once.
+    assert_eq!(
+        builder.matches("memory.load_at_gpa(").count(),
+        10,
+        "builder must load kernel, cmdline, seven ACPI tables, and initramfs"
+    );
+    for needle in [
+        "memory.load_at_gpa(LINUX_GUEST_RSDP_GPA, &build_linux_guest_rsdp())?;",
+        "memory.load_at_gpa(LINUX_GUEST_RSDT_GPA, &build_linux_guest_rsdt())?;",
+        "memory.load_at_gpa(LINUX_GUEST_FADT_GPA, &build_linux_guest_fadt())?;",
+        "memory.load_at_gpa(LINUX_GUEST_MADT_GPA, &build_linux_guest_madt())?;",
+        "memory.load_at_gpa(LINUX_GUEST_XSDT_GPA, &build_linux_guest_xsdt())?;",
+        "memory.load_at_gpa(LINUX_GUEST_DSDT_GPA, &build_linux_guest_dsdt())?;",
+        "memory.load_at_gpa(LINUX_GUEST_FACS_GPA, &build_linux_guest_facs())?;",
+    ] {
+        assert_eq!(
+            builder.matches(needle).count(),
+            1,
+            "builder must keep exactly one ACPI load site: {needle}"
+        );
+    }
+    // Inside the boot-params writer: shared field population, the
+    // E820 count and table stamps, then the single page load. The
+    // E820 write therefore reaches both backends through the builder.
+    let writer = wave27_slice(&vmx, "fn write_linux_boot_params(", "struct LinuxPayloadRange {");
+    wave27_ordered(
+        writer,
+        &[
+            "populate_linux_boot_params_fields(",
+            "page[BOOT_PARAMS_E820_ENTRIES_OFF] = e820.len() as u8;",
+            "write_u64(&mut page, off, *addr);",
+            "memory.load_at_gpa(LINUX_BOOT_PARAMS_GPA, &page)?;",
+        ],
+        "boot-params writer order",
+    );
+    // Functional anchor: each builder output length matches the
+    // range length the layout gate validates before loading.
+    assert_eq!(build_linux_guest_rsdp().len(), LINUX_GUEST_RSDP_LEN);
+    assert_eq!(build_linux_guest_rsdt().len(), LINUX_GUEST_RSDT_LEN);
+    assert_eq!(build_linux_guest_fadt().len(), LINUX_GUEST_FADT_LEN);
+    assert_eq!(build_linux_guest_madt().len(), LINUX_GUEST_MADT_LEN);
+    assert_eq!(build_linux_guest_xsdt().len(), LINUX_GUEST_XSDT_LEN);
+    assert_eq!(build_linux_guest_dsdt().len(), LINUX_GUEST_DSDT_LEN);
+    assert_eq!(build_linux_guest_facs().len(), LINUX_GUEST_FACS_LEN);
+    // No second inventory on the SVM side: svm.rs carries no payload
+    // load, ACPI builder, GPA constant, or E820 vocabulary at all.
+    for needle in [
+        "load_at_gpa",
+        "build_linux_guest_",
+        "LINUX_CMDLINE_GPA",
+        "LINUX_BOOT_PARAMS_GPA",
+        "LINUX_GUEST_RSDP_GPA",
+        "BOOT_PARAMS_E820",
+        "write_linux_boot_params",
+    ] {
+        assert!(
+            !svm.contains(needle),
+            "svm.rs must not grow its own prepared-guest inventory: {needle}"
+        );
+    }
+}
+
+#[test]
+fn wave34_svm_vmcb_preparation_loads_nothing() {
+    let svm = wave27_source("svm.rs");
+    // VMCB preparation gates on nested paging and bitmap sizes,
+    // zeroes the VMCB, then stamps NPT, RIP, and RSP from the
+    // prepared layout. It performs no payload load of any kind:
+    // every byte it runs on was loaded by the shared builder.
+    let vmcb_prep = wave27_slice(&svm, "fn prepare_vmcb_linux_guest(", "fn run_svm_linux_guest(");
+    wave27_ordered(
+        vmcb_prep,
+        &[
+            "MissingCapability(\"np\")",
+            "BadBitmap(\"svm-linux-iopm\")",
+            "BadBitmap(\"svm-linux-msrpm\")",
+            "vmcb.zero();",
+            "vmcb.set_nested_paging(true, guest.npt.ncr3())?;",
+            "vmcb.set_guest_rip(layout.code32_entry)?;",
+            "vmcb.set_guest_rsp(layout.stack_top_gpa)?;",
+        ],
+        "svm vmcb preparation order",
+    );
+    for needle in [
+        "load_at_gpa",
+        "build_linux_guest_",
+        "write_linux_boot_params",
+        "validate_linux",
+        "LinuxPayload",
+    ] {
+        assert!(
+            !vmcb_prep.contains(needle),
+            "vmcb preparation must not load guest bytes: {needle}"
+        );
+    }
+}
+
