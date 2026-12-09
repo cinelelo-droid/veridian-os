@@ -1015,6 +1015,10 @@ mod tests {
     /// the correlation cell: the representative `FuncResp{id:1}` in
     /// fresh Ready matches nothing outstanding, so it refuses
     /// unknown-request there (its completing cell is pinned in §13).
+    /// Wave 12 adds the liveness twin: the representative
+    /// `Pong{1,1}` refuses unknown-request in fresh Ready likewise
+    /// (its completing cell is pinned in §14), and the
+    /// representative `Ping{1,1}` accepts and records the pair.
     #[test]
     fn vb1_dispatch_every_op_every_state_host_side() {
         use crate::vb_decide::{
@@ -1037,8 +1041,16 @@ mod tests {
             (VbDispatchOp::Bye, vb::VB_CLASS_CTL, vb::VB_OP_BYE),
             (VbDispatchOp::ByeAck, vb::VB_CLASS_CTL, vb::VB_OP_BYE_ACK),
             (VbDispatchOp::Err, vb::VB_CLASS_CTL, vb::VB_OP_ERR),
-            (VbDispatchOp::Ping, vb::VB_CLASS_CTL, vb::VB_OP_PING),
-            (VbDispatchOp::Pong, vb::VB_CLASS_CTL, vb::VB_OP_PONG),
+            (
+                VbDispatchOp::Ping { tag: 1, nonce: 1 },
+                vb::VB_CLASS_CTL,
+                vb::VB_OP_PING,
+            ),
+            (
+                VbDispatchOp::Pong { tag: 1, nonce: 1 },
+                vb::VB_CLASS_CTL,
+                vb::VB_OP_PONG,
+            ),
             (
                 VbDispatchOp::FuncReq { request_id: 1 },
                 vb::VB_CLASS_FUNC,
@@ -1095,10 +1107,10 @@ mod tests {
                 );
                 assert_eq!(session.negotiated(), Some(granted));
                 assert!(session.is_awaiting_bye_ack());
-            } else if matches!(op, VbDispatchOp::FuncResp { .. }) {
-                // Wave-11 correlation cell: nothing outstanding
-                // on a fresh session, so the response refuses
-                // unknown-request and records nothing.
+            } else if matches!(op, VbDispatchOp::FuncResp { .. } | VbDispatchOp::Pong { .. }) {
+                // Wave-11/12 correlation cells: nothing
+                // outstanding on a fresh session, so the response
+                // refuses unknown-request and records nothing.
                 assert_eq!(
                     dispatch(&mut session, op),
                     Err(VbDispatchError::UnknownRequest {
@@ -1110,6 +1122,7 @@ mod tests {
                 assert!(session.is_ready());
                 assert_eq!(session.negotiated(), Some(granted));
                 assert!(session.func_correlation().is_empty());
+                assert_eq!(session.outstanding_ping(), None);
             } else {
                 assert_eq!(
                     dispatch(&mut session, op),
@@ -1123,6 +1136,12 @@ mod tests {
                 if matches!(op, VbDispatchOp::FuncReq { .. }) {
                     assert!(session.is_func_request_outstanding(1));
                     assert_eq!(session.func_correlation().len(), 1);
+                }
+                if matches!(op, VbDispatchOp::Ping { .. }) {
+                    assert_eq!(
+                        session.outstanding_ping(),
+                        Some(crate::vb_decide::VbPingOutstanding { tag: 1, nonce: 1 })
+                    );
                 }
             }
 
@@ -1224,6 +1243,10 @@ mod tests {
             "FuncRespCompleted",
             "UnknownRequest",
             "InflightFull",
+            "pub struct VbPingOutstanding",
+            "pub const fn outstanding_ping(",
+            "pub const fn ping_correlation(",
+            "PongCompleted",
         ] {
             assert!(
                 surface.contains(anchor),
@@ -1329,8 +1352,9 @@ mod tests {
     /// clear on entering Ready, are set only by dispatching their
     /// ops in Ready (Attach/AttachAck, Export/ExportAck, FuncReq —
     /// five setting ops on a fresh session; the fresh-session
-    /// FuncResp refuses unknown-request in wave 11 and sets
-    /// nothing, joining the seven neutral kinds; BYE clears), can
+    /// FuncResp and Pong refuse unknown-request in waves 11–12
+    /// and set nothing, joining the six flag-free neutral kinds —
+    /// the accepted Ping among them; BYE clears), can
     /// never be set pre-HELLO, and are cleared on leaving Ready by
     /// close or by the BYE pair.
     #[test]
@@ -1386,7 +1410,7 @@ mod tests {
                         tagged: true,
                     }
                 }
-                VbDispatchOp::FuncResp { .. } => {
+                VbDispatchOp::FuncResp { .. } | VbDispatchOp::Pong { .. } => {
                     neutral += 1;
                     VbReadySubState::EMPTY
                 }
@@ -1401,7 +1425,8 @@ mod tests {
         assert_eq!(setting, 5);
         assert_eq!(
             neutral, 8,
-            "seven neutral kinds plus the refused fresh-session FuncResp, BYE aside"
+            "six flag-free kinds (accepted Ping among them) plus the refused \
+             fresh-session FuncResp and Pong, BYE aside"
         );
 
         // Never settable pre-HELLO: refusals set nothing, and the
@@ -1585,5 +1610,167 @@ mod tests {
             }),
             "state-first in AwaitingByeAck, not unknown-request"
         );
+    }
+
+    // ── 14. PING/PONG liveness pairing (wave 12) ──
+
+    /// Liveness pairing host-side: an accepted Ping records its
+    /// tag + nonce in the single outstanding slot beside Ready
+    /// (the Ready variant still carries only version+features);
+    /// a Pong echoing both halves — the contract's "echoes the
+    /// PING tag + nonce" — completes it with the pair on the
+    /// event; either half mismatched, and a duplicate Pong,
+    /// refuse `VB_ERR_REQ_UNKNOWN`; a second Ping reusing the
+    /// outstanding tag refuses `VB_ERR_BAD_STATE` (the contract's
+    /// tag-reuse case), a fresh tag on the filled slot refuses
+    /// `VB_ERR_INFLIGHT_FULL`, and the reserved tag refuses
+    /// invalid-id `VB_ERR_BAD_STATE` — the FUNC codes mirrored
+    /// (§13); BYE with a ping outstanding still lands in
+    /// AwaitingByeAck, slot cleared.
+    #[test]
+    fn vb1_dispatch_ping_pong_liveness_host_side() {
+        use crate::vb_decide::{
+            VbDispatchError, VbDispatchEvent, VbDispatchOp, VbHello, VbHelloNegotiated,
+            VbPingOutstanding, VbSession, VbSessionEvent, VbSessionState, dispatch,
+        };
+
+        assert_eq!(vb::VB_OP_PING, 0x000C);
+        assert_eq!(vb::VB_OP_PONG, 0x000D);
+        assert_eq!(vb::VB_ERR_BAD_STATE, 5);
+        assert_eq!(vb::VB_ERR_REQ_UNKNOWN, 9);
+        assert_eq!(vb::VB_ERR_INFLIGHT_FULL, 10);
+        assert_eq!(vb::VB_TAG_NONE, 0);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let ready = || {
+            let mut session = VbSession::new();
+            assert_eq!(
+                session.on_hello(VbHello::new(1, 1, u32::MAX)),
+                VbSessionEvent::HelloAccepted(granted)
+            );
+            session
+        };
+
+        // Record, mismatch each half, complete, duplicate refused.
+        let mut session = ready();
+        assert_eq!(session.outstanding_ping(), None);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 7, nonce: 42 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Ping { tag: 7, nonce: 42 },
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            session.state(),
+            VbSessionState::Ready {
+                version: 1,
+                features: 0,
+            },
+            "Ready shape unchanged: version+features only"
+        );
+        assert_eq!(
+            session.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 7, nonce: 42 })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 7, nonce: 43 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 7,
+                code: vb::VB_ERR_REQ_UNKNOWN,
+            }),
+            "nonce mismatch"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 8, nonce: 42 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 8,
+                code: vb::VB_ERR_REQ_UNKNOWN,
+            }),
+            "tag mismatch carries the Pong's tag"
+        );
+        assert_eq!(
+            session.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 7, nonce: 42 }),
+            "mismatched Pongs leave the slot untouched"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 7, nonce: 42 }),
+            Ok(VbDispatchEvent::PongCompleted {
+                tag: 7,
+                nonce: 42,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.outstanding_ping(), None);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 7, nonce: 42 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 7,
+                code: vb::VB_ERR_REQ_UNKNOWN,
+            }),
+            "duplicate response after completion"
+        );
+
+        // Second Ping before Pong: typed refusals, no replacement.
+        let mut session = ready();
+        let _ = dispatch(&mut session, VbDispatchOp::Ping { tag: 7, nonce: 1 });
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 7, nonce: 2 }),
+            Err(VbDispatchError::DuplicateRequest {
+                request_id: 7,
+                code: vb::VB_ERR_BAD_STATE,
+            }),
+            "outstanding tag reused: contract tag-reuse case"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 8, nonce: 1 }),
+            Err(VbDispatchError::InflightFull {
+                request_id: 8,
+                code: vb::VB_ERR_INFLIGHT_FULL,
+            }),
+            "fresh tag on the filled single slot"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 0, nonce: 1 }),
+            Err(VbDispatchError::InvalidRequestId {
+                request_id: vb::VB_TAG_NONE,
+                code: vb::VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(
+            session.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 7, nonce: 1 }),
+            "the original ping was never replaced"
+        );
+        assert!(session.is_ready());
+        assert!(session.ready_sub_state().is_clear(), "liveness sets no flag");
+
+        // BYE clears the slot into AwaitingByeAck; state-first there.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Bye),
+            Ok(VbDispatchEvent::ByeAccepted {
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_awaiting_bye_ack());
+        assert_eq!(session.outstanding_ping(), None);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 7, nonce: 1 }),
+            Err(VbDispatchError::BadState {
+                code: vb::VB_ERR_BAD_STATE,
+            }),
+            "state-first in AwaitingByeAck, not unknown-request"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_closed());
+        assert_eq!(session.outstanding_ping(), None);
     }
 }
