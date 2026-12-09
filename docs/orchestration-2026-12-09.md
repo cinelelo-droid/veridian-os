@@ -1785,3 +1785,55 @@ Status remains TESTED only. Nothing BOOTED on solo-integration;
 QEMU absent on this host. Disk critical: 1.6G free (99%).
 Next: cat Open-handle plumbing (Lane1 spec), F1 bundled
 implementation (Lane3 table), QEMU install + first real boot.
+
+## Wave 43 (final deadline run, integrated + pushed)
+
+Base c2a9dd337 (wave42 pushed). All 9 lanes delivered. Disk
+reclaimed before launch (cargo incremental cache removed, ~11G free).
+
+- Lane1 shell41 (4bae1b198 prod + f3762563f pins): cat content
+  wiring LANDED. Decoded gains open_handle (Open+Ok payload parse,
+  INVALID zero rejects fail-closed); send door takes handle+aux0
+  (ls unchanged zero/zero; cat Open keeps RDONLY aux0, Read frames
+  handle+4096 count, Close drains its reply); cat loops Read until
+  short/zero data_len and prints bytes verbatim via shell_write_char;
+  any pre-print failure keeps the conditional notice byte-identical.
+  Residual (Lane7): no numeric loop bound is body-derivable; a
+  dishonest always-full server would loop (in-kernel server task).
+- Lane2 vfs41 (b93b497dd): handle payload roundtrip + multi-Read EOF
+  queue tests. vfs 1424->1426.
+- Lane3 proc42 (b37a66f55): F1 S2 capacity PROVEN for renumbered
+  shape (serve needs 2 local slots; radix 4..12, min node 16 slots;
+  unrenumbered 2102 would force radix 12 = kernel max, zero headroom).
+  Fail-closed refusal mapping pinned. Implementation still future.
+- Lane4 linuxboot42 (281ee47bc): ACPI checksum/length/reserved-zero
+  whole-table censuses pinned. No defect.
+- Lane5 bridge42 (cd8811fcc): vb_decide counter MAX-1 exact-advance
+  cells +2. Shared 144->146. Ack-site delta zero (verified).
+- Lane6 boot42 (b85c76a26): serial +3 shell-door notice tests. 63->66.
+- Lane7 sec41 (6dfa8ce65): cat spec steps verified pre-implementation
+  (a CONFIRMED, b CONFIRMED-CONDITIONAL RDONLY, c PARTIAL bound
+  refuted, d CONFIRMED verbatim sink, e CONFIRMED-CONDITIONAL).
+- Lane8 verify42 (145b63194): pre-implementation census pins at base.
+- Lane9 ci41: no commit by design; fixtures green at base.
+- Integrator flips: vb 144->146, serial 63->66, wave43 census/sec
+  pins flipped to landed cat shape (try_send 5, Decoded{ 5,
+  qualified 4, naming 9, shell_write_char 14, open_handle 7,
+  cat printed gate 3), serial door literals to 4-arg sends.
+
+Architect gates on integrated tip (all green):
+- r01a full: 2270 passed, 0 failed, 19 ignored
+- veridian-vfs-proto --lib: 1426 passed, 0 failed
+- shared vb_decide: 146 passed, 0 failed
+- check-abi-freeze rc0, check-cspace-slots rc0, check-inv-sym-parity rc0
+- fixtures: first-boot 62, s10 29, phase4-esp 76, serial markers OK (66)
+- kernel ELF: 12520864 B unchanged (zero kernel/src changes wave43)
+- init: 413184 B sha256 bd3a159e... (wave42: 73b1f907...)
+- D1 pin MATCH e4af856c...; ESP pin match
+
+Status remains TESTED only. Nothing BOOTED or INTERACTIVELY
+VALIDATED on solo-integration; QEMU absent on this host. The guest
+cat path is now wired end-to-end at source level (Open handle,
+Read loop, trailer drain, verbatim print) but has never executed
+in a guest. Next: install QEMU (user sudo), first real boot, then
+F1 bundled implementation.
