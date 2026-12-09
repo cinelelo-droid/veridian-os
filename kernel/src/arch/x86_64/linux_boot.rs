@@ -757,6 +757,136 @@ pub fn linux_guest_cmdline<'a>(
     Ok(bytes)
 }
 
+/// Start of the legacy BIOS ROM scan window a non-EFI kernel searches
+/// for the ACPI RSDP (`0xE0000`–`0xFFFFF`, 16-byte steps). This VMX
+/// boot path has no EFI firmware and the boot-params writer publishes
+/// no RSDP pointer, so the BIOS-area scan is the only channel by
+/// which the guest can consume an RSDP at all (blocker B3).
+pub const LINUX_GUEST_BIOS_WINDOW_START: u64 = 0x000E_0000;
+/// End (exclusive) of the BIOS ROM scan window; also the end of the
+/// e820 reserved region the VMX writer publishes over the
+/// boot-params/cmdline area (`vmx.rs` `write_linux_boot_params`).
+pub const LINUX_GUEST_BIOS_WINDOW_END: u64 = 0x0010_0000;
+/// GPA the guest RSDP is loaded at: the first 16-byte-aligned address
+/// of the BIOS scan window. It sits above every fixed low range (the
+/// boot-params page ends at `0x0009_1000`, a maximum-length cmdline
+/// at `0x0009_8000` ends at `0x0009_9000`, the stack page ends at its
+/// top `0x0008_0000`) and below the kernel load floor
+/// [`LINUX_GUEST_KERNEL_GPA`] (16 MiB), with the initramfs floor
+/// [`LINUX_GUEST_INITRAMFS_GPA`] (64 MiB) higher still — see
+/// [`validate_linux_guest_rsdp_placement`].
+pub const LINUX_GUEST_RSDP_GPA: u64 = LINUX_GUEST_BIOS_WINDOW_START;
+/// Byte length of the revision-2 RSDP built by
+/// [`build_linux_guest_rsdp`]: 20 bytes of ACPI 1.0 fields plus the
+/// 2.0 extension (`Length`, XSDT address, extended checksum,
+/// reserved), 36 bytes total.
+pub const LINUX_GUEST_RSDP_LEN: usize = 36;
+/// RSDP signature field: the 8 bytes `RSD PTR `, trailing space
+/// included.
+pub const LINUX_RSDP_SIGNATURE: &[u8; 8] = b"RSD PTR ";
+/// Placeholder OEMID in the 6-byte RSDP field, naming this builder.
+/// A machine-description identity only; no OEM tables exist behind
+/// the RSDP (blocker B3).
+pub const LINUX_RSDP_OEMID: &[u8; 6] = b"VERIDN";
+/// RSDP revision: 2 (ACPI 2.0 layout, extended fields present).
+pub const LINUX_RSDP_REVISION: u8 = 2;
+
+/// Build the minimal guest RSDP (blocker B3): signature, checksum,
+/// OEMID, revision 2, zero RSDT/XSDT addresses, `Length` 36, extended
+/// checksum, zero reserved tail. Both checksums are computed so the
+/// first 20 bytes and the full 36 bytes each sum to 0 mod 256.
+///
+/// The RSDT/XSDT addresses are deliberately 0: no root system table
+/// (or any other ACPI table) is fabricated behind this RSDP, so a
+/// guest that finds it by BIOS scan validates the checksums, reads
+/// no root table, and continues without ACPI enumeration instead of
+/// consuming an invented machine description. Publishing usable ACPI
+/// tables is a separate, larger slice; this one only makes the RSDP
+/// discoverable and checksum-valid where the legacy scan looks.
+pub fn build_linux_guest_rsdp() -> [u8; LINUX_GUEST_RSDP_LEN] {
+    let mut rsdp = [0u8; LINUX_GUEST_RSDP_LEN];
+    rsdp[0..8].copy_from_slice(LINUX_RSDP_SIGNATURE);
+    rsdp[9..15].copy_from_slice(LINUX_RSDP_OEMID);
+    rsdp[15] = LINUX_RSDP_REVISION;
+    // RSDT address (offset 0x10, 4 bytes) stays 0: valid in the 1.0
+    // field only, unused by revision-2 readers.
+    rsdp[0x14..0x18].copy_from_slice(&(LINUX_GUEST_RSDP_LEN as u32).to_le_bytes());
+    // XSDT address (offset 0x18, 8 bytes) stays 0: no root table.
+    // Reserved bytes (offset 0x21..0x24) stay 0.
+    let first20 = rsdp[..20]
+        .iter()
+        .fold(0u8, |acc, &byte| acc.wrapping_add(byte));
+    rsdp[8] = 0u8.wrapping_sub(first20);
+    let extended = rsdp
+        .iter()
+        .fold(0u8, |acc, &byte| acc.wrapping_add(byte));
+    rsdp[0x20] = 0u8.wrapping_sub(extended);
+    rsdp
+}
+
+fn guest_range_overlaps(
+    start: u64,
+    end: u64,
+    other_start: u64,
+    other_len: u64,
+) -> Result<bool, LinuxBootError> {
+    let other_end = other_start.checked_add(other_len).ok_or(
+        LinuxBootError::InvalidLinuxPayload("acpi RSDP placement exceeds guest RAM"),
+    )?;
+    Ok(other_len != 0 && start < other_end && other_start < end)
+}
+
+/// Refuse an RSDP placement colliding with the composed payload
+/// ranges (blocker B3).
+///
+/// Guest preparation loads the RSDP at [`LINUX_GUEST_RSDP_GPA`] inside
+/// the BIOS scan window; this gate proves that range clear of the
+/// kernel range ([`linux_guest_kernel_load_gpa`] plus the runtime
+/// span) and the initramfs range ([`linux_guest_initramfs_load_gpa`])
+/// the same preparation composes, so neither payload can drift onto
+/// it: the kernel GPA only relocates upward from
+/// [`LINUX_GUEST_KERNEL_GPA`] and the initramfs GPA only upward from
+/// [`LINUX_GUEST_INITRAMFS_GPA`], both already above the window end,
+/// and their spans extend upward away from it. The fixed low ranges
+/// (boot params, cmdline, stack) are checked by the VMX layout gate,
+/// which carries the RSDP range alongside them. A colliding or
+/// overflowing range refuses typed (`InvalidLinuxPayload`) before
+/// VM-entry on both backends, instead of loading the RSDP over (or
+/// under) payload bytes.
+pub fn validate_linux_guest_rsdp_placement(
+    kernel_gpa: u64,
+    kernel_span: u64,
+    initramfs: Option<(u64, u64)>,
+) -> Result<(), LinuxBootError> {
+    let rsdp_start = LINUX_GUEST_RSDP_GPA;
+    let rsdp_end = rsdp_start
+        .checked_add(LINUX_GUEST_RSDP_LEN as u64)
+        .ok_or(LinuxBootError::InvalidLinuxPayload(
+            "acpi RSDP placement exceeds guest RAM",
+        ))?;
+    if rsdp_start < LINUX_GUEST_BIOS_WINDOW_START
+        || rsdp_end > LINUX_GUEST_BIOS_WINDOW_END
+        || rsdp_end > LINUX_GUEST_RAM_END
+    {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "acpi RSDP placement exceeds guest RAM",
+        ));
+    }
+    if guest_range_overlaps(rsdp_start, rsdp_end, kernel_gpa, kernel_span)? {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "acpi RSDP placement collides with guest payload",
+        ));
+    }
+    if let Some((initramfs_gpa, initramfs_len)) = initramfs {
+        if guest_range_overlaps(rsdp_start, rsdp_end, initramfs_gpa, initramfs_len)? {
+            return Err(LinuxBootError::InvalidLinuxPayload(
+                "acpi RSDP placement collides with guest payload",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Full payload validation (blockers B2/B3): the bzImage boot header is
 /// parsed here — bounds-checked, with typed `InvalidBzImage` refusals
 /// for truncated headers, boot protocol below 0x0200, a missing
@@ -768,7 +898,9 @@ pub fn linux_guest_cmdline<'a>(
 /// kernel load address past the end of guest RAM
 /// (see [`linux_guest_kernel_load_gpa`]), and an initramfs that
 /// would not fit guest RAM at the load GPA computed after the
-/// kernel span (see [`linux_guest_initramfs_load_gpa`]) — and the
+/// kernel span (see [`linux_guest_initramfs_load_gpa`]), and
+/// composed payload ranges colliding with the guest RSDP placement
+/// (see [`validate_linux_guest_rsdp_placement`]) — and the
 /// Embedded source additionally requires a strict
 /// uncompressed-newc initramfs (see [`validate_linux_initramfs`]). The
 /// Mock source still skips only the initramfs check; its header is
@@ -796,9 +928,22 @@ pub fn validate_linux_payload(payload: LinuxPayload) -> Result<(), LinuxBootErro
     // The bound is the single shared expression
     // [`linux_guest_payload_load_gpas`] that the build-time caps
     // also compose, so build and preparation cannot drift apart.
-    if let Some(initramfs) = payload.initramfs {
-        linux_guest_payload_load_gpas(&header, initramfs.len() as u64)?;
-    }
+    // The composed ranges must also clear the guest RSDP load range
+    // in the BIOS scan window (see
+    // [`validate_linux_guest_rsdp_placement`]).
+    let (kernel_gpa, initramfs_range) = match payload.initramfs {
+        Some(initramfs) => {
+            let (kernel_gpa, initramfs_gpa) =
+                linux_guest_payload_load_gpas(&header, initramfs.len() as u64)?;
+            (kernel_gpa, Some((initramfs_gpa, initramfs.len() as u64)))
+        }
+        None => (linux_guest_kernel_load_gpa(&header)?, None),
+    };
+    validate_linux_guest_rsdp_placement(
+        kernel_gpa,
+        linux_guest_kernel_span(&header),
+        initramfs_range,
+    )?;
     Ok(())
 }
 
