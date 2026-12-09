@@ -677,8 +677,10 @@ where
                 req.header.request_id,
                 req.header.pid,
             ),
-            delivery_id: req.delivery_id,
-            source_handle: req.source_handle,
+            // Zeroed error body, matching the typed error shape
+            // `ObserveHandleMoveResponse::validate` requires (wave-10).
+            delivery_id: 0,
+            source_handle: 0,
             status: 0,
             reserved0: 0,
             reserved1: 0,
@@ -1036,6 +1038,150 @@ mod tests {
         assert_eq!(response.has_entry, 0);
         assert_eq!(response.end_of_dir, 1);
         response.entry.validate_eof().unwrap();
+    }
+
+    #[test]
+    fn block_replies_pass_typed_validate() {
+        // Wave-10 parity: every success reply leaving the D1 transport
+        // passes its typed validate(), including the EOF readdir shape
+        // (validate_eof dispatch) and a maximum-length D1 name.
+        let long_name: &[u8] = b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        assert_eq!(long_name.len(), D1_NAME_LEN);
+        let mut transport = transport(image(&[(b"hello.txt", 1, b"hi"), (long_name, 2, b"z")]));
+
+        let file = open(&mut transport, b"hello.txt");
+        assert!(file.header.result.is_ok() && file.validate().is_ok());
+        assert!(file.handle.is_valid());
+
+        let stat = transport.send_stat(&StatRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Stat, 20, PID, StatRequest::payload_size()),
+            handle: file.handle,
+        });
+        assert!(stat.header.result.is_ok() && stat.validate().is_ok());
+
+        let seek = transport.send_seek(&SeekRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Seek, 21, PID, SeekRequest::payload_size()),
+            handle: file.handle,
+            offset: 0,
+            whence: SeekWhence::Set,
+            _pad: [0; 7],
+        });
+        assert!(seek.header.result.is_ok() && seek.validate().is_ok());
+
+        let mut out = [0u8; 2];
+        let read = read(&mut transport, file.handle, &mut out);
+        assert!(read.header.result.is_ok() && read.validate().is_ok());
+
+        let close = transport.send_close(&CloseRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Close,
+                22,
+                PID,
+                CloseRequest::payload_size(),
+            ),
+            handle: file.handle,
+        });
+        assert!(close.header.result.is_ok() && close.validate().is_ok());
+
+        let dir = open_dir(&mut transport, b"/");
+        assert!(dir.header.result.is_ok() && dir.validate().is_ok());
+        let first = readdir(&mut transport, dir.handle);
+        assert!(first.header.result.is_ok() && first.validate().is_ok());
+        let second = readdir(&mut transport, dir.handle);
+        assert!(second.header.result.is_ok() && second.validate().is_ok());
+        assert_eq!(second.entry.name_len as usize, D1_NAME_LEN);
+        let eof = readdir(&mut transport, dir.handle);
+        assert!(eof.header.result.is_ok() && eof.validate().is_ok());
+        assert!(eof.entry.validate_eof().is_ok());
+    }
+
+    #[test]
+    fn block_observe_and_delivery_error_replies_pass_typed_validate() {
+        // Wave-10: delivery error replies carry zeroed bodies so the
+        // full typed validate() accepts them (observe previously
+        // echoed request ids into its error reply).
+        let mut transport = transport(image(&[]));
+
+        let observed = transport.send_observe_handle_move(&ObserveHandleMoveRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::ObserveHandleMove,
+                30,
+                PID,
+                ObserveHandleMoveRequest::payload_size(),
+            ),
+            delivery_id: 9,
+            source_handle: 77,
+        });
+        assert_eq!(error(observed.header), Some(VfsError::Unsupported));
+        assert_eq!(observed.delivery_id, 0);
+        assert_eq!(observed.source_handle, 0);
+        assert_eq!(observed.status, 0);
+        assert!(observed.validate().is_ok());
+
+        let offered = transport.send_offer_handle(&OfferHandleRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::OfferHandle,
+                31,
+                PID,
+                OfferHandleRequest::payload_size(),
+            ),
+            source_handle: VfsHandle::new(5),
+            target_pid: PID,
+            requested_rights: 0,
+            delivery_mode: 1,
+            reserved: 0,
+        });
+        assert!(offered.header.result.is_err() && offered.validate().is_ok());
+
+        let claimed = transport.send_claim_handle(&ClaimHandleRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::ClaimHandle,
+                32,
+                PID,
+                ClaimHandleRequest::payload_size(),
+            ),
+            delivery_id: 9,
+        });
+        assert!(claimed.header.result.is_err() && claimed.validate().is_ok());
+
+        let cancelled = transport.send_cancel_handle(&CancelHandleRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::CancelHandle,
+                33,
+                PID,
+                CancelHandleRequest::payload_size(),
+            ),
+            delivery_id: 9,
+        });
+        assert!(cancelled.header.result.is_err() && cancelled.validate().is_ok());
+
+        let ack_move = transport.send_acknowledge_handle_move(&AcknowledgeHandleMoveRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::AcknowledgeHandleMove,
+                34,
+                PID,
+                AcknowledgeHandleMoveRequest::payload_size(),
+            ),
+            delivery_id: 9,
+            source_handle: 77,
+            status: 2,
+            reserved0: 0,
+            reserved1: 0,
+        });
+        assert!(ack_move.header.result.is_err() && ack_move.validate().is_ok());
+
+        let ack_claim =
+            transport.send_acknowledge_handle_claim(&AcknowledgeHandleClaimRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::AcknowledgeHandleClaim,
+                    35,
+                    PID,
+                    AcknowledgeHandleClaimRequest::payload_size(),
+                ),
+                delivery_id: 9,
+                target_handle: 78,
+            });
+        assert!(ack_claim.header.result.is_err() && ack_claim.validate().is_ok());
     }
 
     #[test]

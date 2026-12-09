@@ -300,6 +300,21 @@ pub struct MockFsDriver {
     pub(crate) duplicate_count: std::cell::Cell<usize>,
     #[cfg(test)]
     pub(crate) fail_next_duplicate: std::cell::Cell<bool>,
+    /// Wave-10: next `read` reports one byte more than the dest buffer.
+    #[cfg(test)]
+    pub(crate) corrupt_next_read_overrun: std::cell::Cell<bool>,
+    /// Wave-10: next `write` reports one byte more than the src buffer.
+    #[cfg(test)]
+    pub(crate) corrupt_next_write_overrun: std::cell::Cell<bool>,
+    /// Wave-10: next `seek` returns `u64::MAX` (wraps negative as `i64`).
+    #[cfg(test)]
+    pub(crate) corrupt_next_seek_wrap: std::cell::Cell<bool>,
+    /// Wave-10: next `stat` carries a nonzero `reserved` field.
+    #[cfg(test)]
+    pub(crate) corrupt_next_stat_reserved: std::cell::Cell<bool>,
+    /// Wave-10: next `readdir` entry carries a nonzero `reserved` field.
+    #[cfg(test)]
+    pub(crate) corrupt_next_readdir_reserved: std::cell::Cell<bool>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -428,6 +443,16 @@ impl MockFsDriver {
             duplicate_count: std::cell::Cell::new(0),
             #[cfg(test)]
             fail_next_duplicate: std::cell::Cell::new(false),
+            #[cfg(test)]
+            corrupt_next_read_overrun: std::cell::Cell::new(false),
+            #[cfg(test)]
+            corrupt_next_write_overrun: std::cell::Cell::new(false),
+            #[cfg(test)]
+            corrupt_next_seek_wrap: std::cell::Cell::new(false),
+            #[cfg(test)]
+            corrupt_next_stat_reserved: std::cell::Cell::new(false),
+            #[cfg(test)]
+            corrupt_next_readdir_reserved: std::cell::Cell::new(false),
         }
     }
 
@@ -568,6 +593,11 @@ impl MockFsDriver {
     ) -> VfsResult<u64> {
         #[cfg(test)]
         self.read_count.set(self.read_count.get() + 1);
+        #[cfg(test)]
+        if self.corrupt_next_read_overrun.get() {
+            self.corrupt_next_read_overrun.set(false);
+            return Ok(dest.len() as u64 + 1);
+        }
         let state = self.state(handle).ok_or(VfsError::BadHandle)?;
         if state.kind == HandleKind::Directory {
             return Err(VfsError::IsDirectory);
@@ -594,6 +624,11 @@ impl MockFsDriver {
     ) -> VfsResult<u64> {
         #[cfg(test)]
         self.write_count.set(self.write_count.get() + 1);
+        #[cfg(test)]
+        if self.corrupt_next_write_overrun.get() {
+            self.corrupt_next_write_overrun.set(false);
+            return Ok(src.len() as u64 + 1);
+        }
         let state = self.state(handle).ok_or(VfsError::BadHandle)?;
         if state.kind == HandleKind::Directory {
             return Err(VfsError::IsDirectory);
@@ -617,6 +652,11 @@ impl MockFsDriver {
     ) -> VfsResult<u64> {
         #[cfg(test)]
         self.seek_count.set(self.seek_count.get() + 1);
+        #[cfg(test)]
+        if self.corrupt_next_seek_wrap.get() {
+            self.corrupt_next_seek_wrap.set(false);
+            return Ok(u64::MAX);
+        }
         let (node_id, current_offset) = {
             let state = self.state(handle).ok_or(VfsError::BadHandle)?;
             (state.node_id, state.offset)
@@ -644,7 +684,13 @@ impl MockFsDriver {
         self.stat_count.set(self.stat_count.get() + 1);
 
         let state = self.state(handle).ok_or(VfsError::BadHandle)?;
-        fs.stat_node(state.node_id)
+        let mut stat = fs.stat_node(state.node_id)?;
+        #[cfg(test)]
+        if self.corrupt_next_stat_reserved.get() {
+            self.corrupt_next_stat_reserved.set(false);
+            stat.reserved = 1;
+        }
+        Ok(stat)
     }
 
     /// Read the next directory entry.
@@ -665,7 +711,14 @@ impl MockFsDriver {
         }
         let node_id = state.node_id;
         let index = state.offset as u32;
-        let entry = fs.read_dir_entry(node_id, index)?;
+        let mut entry = fs.read_dir_entry(node_id, index)?;
+        #[cfg(test)]
+        if self.corrupt_next_readdir_reserved.get() {
+            self.corrupt_next_readdir_reserved.set(false);
+            if let Some(e) = entry.as_mut() {
+                e.reserved = 1;
+            }
+        }
         if entry.is_some() {
             if let Some(s) = self.state_mut(handle) {
                 s.offset = (index as i64).wrapping_add(1);
@@ -4006,7 +4059,15 @@ impl VfsServer {
             }
         };
 
-        OpenResponse {
+        if handle == VfsHandle::INVALID {
+            // Wave-10 parity: never emit a success reply carrying
+            // INVALID (the client refuses it too). Unreachable today
+            // because allocation rejects a zero counter.
+            let _ = driver.close(driver_handle, fs);
+            return self.mk_err_open(req, VfsError::InvalidInput);
+        }
+
+        let rsp = OpenResponse {
             header: VfsReplyHeader::ok(
                 VfsOpcode::Open,
                 req.header.request_id,
@@ -4014,7 +4075,11 @@ impl VfsServer {
                 OpenResponse::payload_size(),
             ),
             handle,
+        };
+        if let Err(e) = rsp.validate() {
+            return self.mk_err_open(req, e);
         }
+        rsp
     }
 
     /// Handle an `OP_CLOSE` request.
@@ -4053,14 +4118,18 @@ impl VfsServer {
             }
         }
 
-        CloseResponse {
+        let rsp = CloseResponse {
             header: VfsReplyHeader::ok(
                 VfsOpcode::Close,
                 req.header.request_id,
                 req.header.pid,
                 CloseResponse::payload_size(),
             ),
+        };
+        if let Err(e) = rsp.validate() {
+            return self.mk_err_close(req, e);
         }
+        rsp
     }
 
     /// Handle an `OP_READ` request.
@@ -4099,8 +4168,13 @@ impl VfsServer {
             Ok(n) => n,
             Err(e) => return self.mk_err_read(req, e),
         };
+        if bytes > dest.len() as u64 {
+            // Wave-10 parity: an overrun count is a malformed success
+            // body (the client refuses it); downgrade to a typed error.
+            return self.mk_err_read(req, VfsError::InvalidInput);
+        }
 
-        ReadResponse {
+        let rsp = ReadResponse {
             header: VfsReplyHeader::ok(
                 VfsOpcode::Read,
                 req.header.request_id,
@@ -4108,7 +4182,11 @@ impl VfsServer {
                 ReadResponse::payload_size(),
             ),
             bytes,
+        };
+        if let Err(e) = rsp.validate() {
+            return self.mk_err_read(req, e);
         }
+        rsp
     }
 
     /// Handle an `OP_WRITE` request.
@@ -4145,8 +4223,11 @@ impl VfsServer {
             Ok(n) => n,
             Err(e) => return self.mk_err_write(req, e),
         };
+        if bytes > src.len() as u64 {
+            return self.mk_err_write(req, VfsError::InvalidInput);
+        }
 
-        WriteResponse {
+        let rsp = WriteResponse {
             header: VfsReplyHeader::ok(
                 VfsOpcode::Write,
                 req.header.request_id,
@@ -4154,7 +4235,11 @@ impl VfsServer {
                 WriteResponse::payload_size(),
             ),
             bytes,
+        };
+        if let Err(e) = rsp.validate() {
+            return self.mk_err_write(req, e);
         }
+        rsp
     }
 
     /// Handle an `OP_SEEK` request.
@@ -4180,16 +4265,25 @@ impl VfsServer {
             Ok(o) => o,
             Err(e) => return self.mk_err_seek(req, e),
         };
+        let offset = offset as i64;
+        if offset < 0 {
+            // Includes a wrapped `u64` offset above `i64::MAX`.
+            return self.mk_err_seek(req, VfsError::InvalidInput);
+        }
 
-        SeekResponse {
+        let rsp = SeekResponse {
             header: VfsReplyHeader::ok(
                 VfsOpcode::Seek,
                 req.header.request_id,
                 req.header.pid,
                 SeekResponse::payload_size(),
             ),
-            offset: offset as i64,
+            offset,
+        };
+        if let Err(e) = rsp.validate() {
+            return self.mk_err_seek(req, e);
         }
+        rsp
     }
 
     /// Handle an `OP_STAT` request.
@@ -4221,7 +4315,7 @@ impl VfsServer {
             Err(e) => return self.mk_err_stat(req, e),
         };
 
-        StatResponse {
+        let rsp = StatResponse {
             header: VfsReplyHeader::ok(
                 VfsOpcode::Stat,
                 req.header.request_id,
@@ -4229,7 +4323,11 @@ impl VfsServer {
                 StatResponse::payload_size(),
             ),
             stat,
+        };
+        if let Err(e) = rsp.validate() {
+            return self.mk_err_stat(req, e);
         }
+        rsp
     }
 
     /// Handle a `ReadDir` request.
@@ -4273,36 +4371,53 @@ impl VfsServer {
         }
 
         match driver.readdir(open_entry.driver_handle, fs) {
-            Ok(Some(dir_entry)) => ReadDirResponse {
-                header: VfsReplyHeader::ok(
-                    VfsOpcode::ReadDir,
-                    req.header.request_id,
-                    req.header.pid,
-                    ReadDirResponse::payload_size(),
-                ),
-                entry: dir_entry,
-                has_entry: 1,
-                end_of_dir: 0,
-                reserved: 0,
-            },
-            Ok(None) => ReadDirResponse {
-                header: VfsReplyHeader::ok(
-                    VfsOpcode::ReadDir,
-                    req.header.request_id,
-                    req.header.pid,
-                    ReadDirResponse::payload_size(),
-                ),
-                entry: VfsDirEntry {
-                    file_type: FileType::Unknown,
-                    name_len: 0,
+            Ok(Some(dir_entry)) => {
+                let rsp = ReadDirResponse {
+                    header: VfsReplyHeader::ok(
+                        VfsOpcode::ReadDir,
+                        req.header.request_id,
+                        req.header.pid,
+                        ReadDirResponse::payload_size(),
+                    ),
+                    entry: dir_entry,
+                    has_entry: 1,
+                    end_of_dir: 0,
                     reserved: 0,
-                    size: 0,
-                    name: [0u8; VFS_DIRENT_NAME_MAX],
-                },
-                has_entry: 0,
-                end_of_dir: 1,
-                reserved: 0,
-            },
+                };
+                // `validate()` bounds the entry (name_len, reserved,
+                // trailing bytes) but does not judge the name itself:
+                // the walker owns name semantics (wave-9 decision).
+                if let Err(e) = rsp.validate() {
+                    return self.mk_err_readdir(req, e);
+                }
+                rsp
+            }
+            Ok(None) => {
+                let rsp = ReadDirResponse {
+                    header: VfsReplyHeader::ok(
+                        VfsOpcode::ReadDir,
+                        req.header.request_id,
+                        req.header.pid,
+                        ReadDirResponse::payload_size(),
+                    ),
+                    entry: VfsDirEntry {
+                        file_type: FileType::Unknown,
+                        name_len: 0,
+                        reserved: 0,
+                        size: 0,
+                        name: [0u8; VFS_DIRENT_NAME_MAX],
+                    },
+                    has_entry: 0,
+                    end_of_dir: 1,
+                    reserved: 0,
+                };
+                // EOF shape: `validate()` dispatches the empty entry
+                // through `VfsDirEntry::validate_eof`.
+                if let Err(e) = rsp.validate() {
+                    return self.mk_err_readdir(req, e);
+                }
+                rsp
+            }
             Err(e) => self.mk_err_readdir(req, e),
         }
     }
@@ -4403,7 +4518,12 @@ impl VfsServer {
             }
         };
 
-        crate::ipc::CreateResponse {
+        if handle == VfsHandle::INVALID {
+            let _ = driver.close(driver_handle, fs);
+            return self.mk_err_create(req, VfsError::InvalidInput);
+        }
+
+        let rsp = crate::ipc::CreateResponse {
             header: VfsReplyHeader::ok(
                 VfsOpcode::Create,
                 req.header.request_id,
@@ -4411,7 +4531,11 @@ impl VfsServer {
                 crate::ipc::CreateResponse::payload_size(),
             ),
             handle,
+        };
+        if let Err(e) = rsp.validate() {
+            return self.mk_err_create(req, e);
         }
+        rsp
     }
 
     /// Handle an `OP_MKDIR` request.
@@ -4477,14 +4601,18 @@ impl VfsServer {
             return self.mk_err_mkdir(req, e);
         }
 
-        crate::ipc::MkdirResponse {
+        let rsp = crate::ipc::MkdirResponse {
             header: VfsReplyHeader::ok(
                 VfsOpcode::Mkdir,
                 req.header.request_id,
                 req.header.pid,
                 crate::ipc::MkdirResponse::payload_size(),
             ),
+        };
+        if let Err(e) = rsp.validate() {
+            return self.mk_err_mkdir(req, e);
         }
+        rsp
     }
 
     /// Handle an `OP_UNLINK` request.
@@ -4563,14 +4691,18 @@ impl VfsServer {
             return self.mk_err_unlink(req, e);
         }
 
-        crate::ipc::UnlinkResponse {
+        let rsp = crate::ipc::UnlinkResponse {
             header: VfsReplyHeader::ok(
                 VfsOpcode::Unlink,
                 req.header.request_id,
                 req.header.pid,
                 crate::ipc::UnlinkResponse::payload_size(),
             ),
+        };
+        if let Err(e) = rsp.validate() {
+            return self.mk_err_unlink(req, e);
         }
+        rsp
     }
 
     /// Handle an `OP_RMDIR` request.
@@ -4642,14 +4774,18 @@ impl VfsServer {
             return self.mk_err_rmdir(req, e);
         }
 
-        crate::ipc::RmdirResponse {
+        let rsp = crate::ipc::RmdirResponse {
             header: VfsReplyHeader::ok(
                 VfsOpcode::Rmdir,
                 req.header.request_id,
                 req.header.pid,
                 crate::ipc::RmdirResponse::payload_size(),
             ),
+        };
+        if let Err(e) = rsp.validate() {
+            return self.mk_err_rmdir(req, e);
         }
+        rsp
     }
 
     /// Handle an `OP_RENAME` request.
@@ -4754,21 +4890,50 @@ impl VfsServer {
             return self.mk_err_rename(req, e);
         }
 
-        crate::ipc::RenameResponse {
+        let rsp = crate::ipc::RenameResponse {
             header: VfsReplyHeader::ok(
                 VfsOpcode::Rename,
                 req.header.request_id,
                 req.header.pid,
                 crate::ipc::RenameResponse::payload_size(),
             ),
+        };
+        if let Err(e) = rsp.validate() {
+            return self.mk_err_rename(req, e);
         }
+        rsp
     }
 
     // -- error response helpers ---------------------------------------------
 
+    /// Build an error reply header and confirm it passes
+    /// `VfsReplyHeader::validate`, falling back to `InternalError`.
+    ///
+    /// Wave-10 parity: error replies use the header-only gate, not the
+    /// full typed `validate()`, because the plain-op typed validators
+    /// encode the success payload shape (`payload_size` must equal the
+    /// full payload) while the wire error shape is `payload_size == 0`
+    /// with a zeroed body — the same split the wave-9 client applies
+    /// (typed `validate()` on success bodies only). Bodies are zeroed
+    /// by construction in each `mk_err_*` helper; this gate covers the
+    /// header fields (ABI, opcode, result code, flags, reserved).
+    fn checked_err_header(
+        opcode: VfsOpcode,
+        request_id: u64,
+        pid: ProcessId,
+        error: VfsError,
+    ) -> VfsReplyHeader {
+        let header = VfsReplyHeader::err(opcode, request_id, pid, error);
+        if header.validate().is_ok() {
+            header
+        } else {
+            VfsReplyHeader::err(opcode, request_id, pid, VfsError::InternalError)
+        }
+    }
+
     fn mk_err_open(&self, req: &OpenRequest, err: VfsError) -> OpenResponse {
         OpenResponse {
-            header: VfsReplyHeader::err(
+            header: Self::checked_err_header(
                 VfsOpcode::Open,
                 req.header.request_id,
                 req.header.pid,
@@ -4780,7 +4945,7 @@ impl VfsServer {
 
     fn mk_err_close(&self, req: &CloseRequest, err: VfsError) -> CloseResponse {
         CloseResponse {
-            header: VfsReplyHeader::err(
+            header: Self::checked_err_header(
                 VfsOpcode::Close,
                 req.header.request_id,
                 req.header.pid,
@@ -4791,7 +4956,7 @@ impl VfsServer {
 
     fn mk_err_read(&self, req: &ReadRequest, err: VfsError) -> ReadResponse {
         ReadResponse {
-            header: VfsReplyHeader::err(
+            header: Self::checked_err_header(
                 VfsOpcode::Read,
                 req.header.request_id,
                 req.header.pid,
@@ -4803,7 +4968,7 @@ impl VfsServer {
 
     fn mk_err_write(&self, req: &WriteRequest, err: VfsError) -> WriteResponse {
         WriteResponse {
-            header: VfsReplyHeader::err(
+            header: Self::checked_err_header(
                 VfsOpcode::Write,
                 req.header.request_id,
                 req.header.pid,
@@ -4815,7 +4980,7 @@ impl VfsServer {
 
     fn mk_err_seek(&self, req: &SeekRequest, err: VfsError) -> SeekResponse {
         SeekResponse {
-            header: VfsReplyHeader::err(
+            header: Self::checked_err_header(
                 VfsOpcode::Seek,
                 req.header.request_id,
                 req.header.pid,
@@ -4827,7 +4992,7 @@ impl VfsServer {
 
     fn mk_err_stat(&self, req: &StatRequest, err: VfsError) -> StatResponse {
         StatResponse {
-            header: VfsReplyHeader::err(
+            header: Self::checked_err_header(
                 VfsOpcode::Stat,
                 req.header.request_id,
                 req.header.pid,
@@ -4839,7 +5004,7 @@ impl VfsServer {
 
     fn mk_err_readdir(&self, req: &ReadDirRequest, err: VfsError) -> ReadDirResponse {
         ReadDirResponse {
-            header: VfsReplyHeader::err(
+            header: Self::checked_err_header(
                 VfsOpcode::ReadDir,
                 req.header.request_id,
                 req.header.pid,
@@ -4864,7 +5029,7 @@ impl VfsServer {
         err: VfsError,
     ) -> crate::ipc::CreateResponse {
         crate::ipc::CreateResponse {
-            header: VfsReplyHeader::err(
+            header: Self::checked_err_header(
                 VfsOpcode::Create,
                 req.header.request_id,
                 req.header.pid,
@@ -4880,7 +5045,7 @@ impl VfsServer {
         err: VfsError,
     ) -> crate::ipc::MkdirResponse {
         crate::ipc::MkdirResponse {
-            header: VfsReplyHeader::err(
+            header: Self::checked_err_header(
                 VfsOpcode::Mkdir,
                 req.header.request_id,
                 req.header.pid,
@@ -4895,7 +5060,7 @@ impl VfsServer {
         err: VfsError,
     ) -> crate::ipc::UnlinkResponse {
         crate::ipc::UnlinkResponse {
-            header: VfsReplyHeader::err(
+            header: Self::checked_err_header(
                 VfsOpcode::Unlink,
                 req.header.request_id,
                 req.header.pid,
@@ -4910,7 +5075,7 @@ impl VfsServer {
         err: VfsError,
     ) -> crate::ipc::RmdirResponse {
         crate::ipc::RmdirResponse {
-            header: VfsReplyHeader::err(
+            header: Self::checked_err_header(
                 VfsOpcode::Rmdir,
                 req.header.request_id,
                 req.header.pid,
@@ -4925,7 +5090,7 @@ impl VfsServer {
         err: VfsError,
     ) -> crate::ipc::RenameResponse {
         crate::ipc::RenameResponse {
-            header: VfsReplyHeader::err(
+            header: Self::checked_err_header(
                 VfsOpcode::Rename,
                 req.header.request_id,
                 req.header.pid,
@@ -4964,15 +5129,21 @@ impl VfsServer {
             _ => Err(VfsError::Unsupported),
         };
         match offer_result {
-            Ok(delivery_id) => crate::ipc::OfferHandleResponse {
-                header: crate::ipc::VfsReplyHeader::ok(
-                    crate::ipc::VfsOpcode::OfferHandle,
-                    req.header.request_id,
-                    req.header.pid,
-                    crate::ipc::OfferHandleResponse::payload_size(),
-                ),
-                delivery_id: delivery_id.to_raw(),
-            },
+            Ok(delivery_id) => {
+                let rsp = crate::ipc::OfferHandleResponse {
+                    header: crate::ipc::VfsReplyHeader::ok(
+                        crate::ipc::VfsOpcode::OfferHandle,
+                        req.header.request_id,
+                        req.header.pid,
+                        crate::ipc::OfferHandleResponse::payload_size(),
+                    ),
+                    delivery_id: delivery_id.to_raw(),
+                };
+                if let Err(e) = rsp.validate() {
+                    return self.mk_err_offer_handle(req, e);
+                }
+                rsp
+            }
             Err(error) => self.mk_err_offer_handle(req, error),
         }
     }
@@ -4986,19 +5157,25 @@ impl VfsServer {
         }
         let delivery_id = crate::security::HandleDeliveryId::new(req.delivery_id);
         match self.claim_handle_delivery(req.header.pid, delivery_id) {
-            Ok(info) => crate::ipc::ClaimHandleResponse {
-                header: crate::ipc::VfsReplyHeader::ok(
-                    crate::ipc::VfsOpcode::ClaimHandle,
-                    req.header.request_id,
-                    req.header.pid,
-                    crate::ipc::ClaimHandleResponse::payload_size(),
-                ),
-                handle: info.handle,
-                flags: info.flags.raw(),
-                granted_rights: info.granted_rights.to_raw(),
-                mode: info.mode.raw(),
-                reserved: [0; 6],
-            },
+            Ok(info) => {
+                let rsp = crate::ipc::ClaimHandleResponse {
+                    header: crate::ipc::VfsReplyHeader::ok(
+                        crate::ipc::VfsOpcode::ClaimHandle,
+                        req.header.request_id,
+                        req.header.pid,
+                        crate::ipc::ClaimHandleResponse::payload_size(),
+                    ),
+                    handle: info.handle,
+                    flags: info.flags.raw(),
+                    granted_rights: info.granted_rights.to_raw(),
+                    mode: info.mode.raw(),
+                    reserved: [0; 6],
+                };
+                if let Err(e) = rsp.validate() {
+                    return self.mk_err_claim_handle(req, e);
+                }
+                rsp
+            }
             Err(error) => self.mk_err_claim_handle(req, error),
         }
     }
@@ -5014,14 +5191,20 @@ impl VfsServer {
             req.header.pid,
             crate::security::HandleDeliveryId::new(req.delivery_id),
         ) {
-            Ok(_) => crate::ipc::CancelHandleResponse {
-                header: crate::ipc::VfsReplyHeader::ok(
-                    crate::ipc::VfsOpcode::CancelHandle,
-                    req.header.request_id,
-                    req.header.pid,
-                    crate::ipc::CancelHandleResponse::payload_size(),
-                ),
-            },
+            Ok(_) => {
+                let rsp = crate::ipc::CancelHandleResponse {
+                    header: crate::ipc::VfsReplyHeader::ok(
+                        crate::ipc::VfsOpcode::CancelHandle,
+                        req.header.request_id,
+                        req.header.pid,
+                        crate::ipc::CancelHandleResponse::payload_size(),
+                    ),
+                };
+                if let Err(e) = rsp.validate() {
+                    return self.mk_err_cancel_handle(req, e);
+                }
+                rsp
+            }
             Err(error) => self.mk_err_cancel_handle(req, error),
         }
     }
@@ -5044,7 +5227,7 @@ impl VfsServer {
                         crate::ipc::VFS_HANDLE_MOVE_STATUS_CANCELLED
                     }
                 };
-                crate::ipc::ObserveHandleMoveResponse {
+                let rsp = crate::ipc::ObserveHandleMoveResponse {
                     header: crate::ipc::VfsReplyHeader::ok(
                         crate::ipc::VfsOpcode::ObserveHandleMove,
                         req.header.request_id,
@@ -5056,7 +5239,11 @@ impl VfsServer {
                     status,
                     reserved0: 0,
                     reserved1: 0,
+                };
+                if let Err(e) = rsp.validate() {
+                    return self.mk_err_observe_handle_move(req, e);
                 }
+                rsp
             }
             Err(error) => self.mk_err_observe_handle_move(req, error),
         }
@@ -5075,14 +5262,20 @@ impl VfsServer {
             VfsHandle::new(req.source_handle),
             req.status,
         ) {
-            Ok(()) => crate::ipc::AcknowledgeHandleMoveResponse {
-                header: crate::ipc::VfsReplyHeader::ok(
-                    crate::ipc::VfsOpcode::AcknowledgeHandleMove,
-                    req.header.request_id,
-                    req.header.pid,
-                    crate::ipc::AcknowledgeHandleMoveResponse::payload_size(),
-                ),
-            },
+            Ok(()) => {
+                let rsp = crate::ipc::AcknowledgeHandleMoveResponse {
+                    header: crate::ipc::VfsReplyHeader::ok(
+                        crate::ipc::VfsOpcode::AcknowledgeHandleMove,
+                        req.header.request_id,
+                        req.header.pid,
+                        crate::ipc::AcknowledgeHandleMoveResponse::payload_size(),
+                    ),
+                };
+                if let Err(e) = rsp.validate() {
+                    return self.mk_err_acknowledge_handle_move(req, e);
+                }
+                rsp
+            }
             Err(error) => self.mk_err_acknowledge_handle_move(req, error),
         }
     }
@@ -5099,14 +5292,20 @@ impl VfsServer {
             crate::security::HandleDeliveryId::new(req.delivery_id),
             VfsHandle::new(req.target_handle),
         ) {
-            Ok(()) => crate::ipc::AcknowledgeHandleClaimResponse {
-                header: crate::ipc::VfsReplyHeader::ok(
-                    crate::ipc::VfsOpcode::AcknowledgeHandleClaim,
-                    req.header.request_id,
-                    req.header.pid,
-                    crate::ipc::AcknowledgeHandleClaimResponse::payload_size(),
-                ),
-            },
+            Ok(()) => {
+                let rsp = crate::ipc::AcknowledgeHandleClaimResponse {
+                    header: crate::ipc::VfsReplyHeader::ok(
+                        crate::ipc::VfsOpcode::AcknowledgeHandleClaim,
+                        req.header.request_id,
+                        req.header.pid,
+                        crate::ipc::AcknowledgeHandleClaimResponse::payload_size(),
+                    ),
+                };
+                if let Err(e) = rsp.validate() {
+                    return self.mk_err_acknowledge_handle_claim(req, e);
+                }
+                rsp
+            }
             Err(error) => self.mk_err_acknowledge_handle_claim(req, error),
         }
     }
@@ -5117,7 +5316,7 @@ impl VfsServer {
         error: crate::error::VfsError,
     ) -> crate::ipc::OfferHandleResponse {
         crate::ipc::OfferHandleResponse {
-            header: crate::ipc::VfsReplyHeader::err(
+            header: Self::checked_err_header(
                 crate::ipc::VfsOpcode::OfferHandle,
                 req.header.request_id,
                 req.header.pid,
@@ -5133,7 +5332,7 @@ impl VfsServer {
         error: crate::error::VfsError,
     ) -> crate::ipc::ClaimHandleResponse {
         crate::ipc::ClaimHandleResponse {
-            header: crate::ipc::VfsReplyHeader::err(
+            header: Self::checked_err_header(
                 crate::ipc::VfsOpcode::ClaimHandle,
                 req.header.request_id,
                 req.header.pid,
@@ -5153,7 +5352,7 @@ impl VfsServer {
         error: crate::error::VfsError,
     ) -> crate::ipc::CancelHandleResponse {
         crate::ipc::CancelHandleResponse {
-            header: crate::ipc::VfsReplyHeader::err(
+            header: Self::checked_err_header(
                 crate::ipc::VfsOpcode::CancelHandle,
                 req.header.request_id,
                 req.header.pid,
@@ -5168,7 +5367,7 @@ impl VfsServer {
         error: crate::error::VfsError,
     ) -> crate::ipc::ObserveHandleMoveResponse {
         crate::ipc::ObserveHandleMoveResponse {
-            header: crate::ipc::VfsReplyHeader::err(
+            header: Self::checked_err_header(
                 crate::ipc::VfsOpcode::ObserveHandleMove,
                 req.header.request_id,
                 req.header.pid,
@@ -5188,7 +5387,7 @@ impl VfsServer {
         error: crate::error::VfsError,
     ) -> crate::ipc::AcknowledgeHandleMoveResponse {
         crate::ipc::AcknowledgeHandleMoveResponse {
-            header: crate::ipc::VfsReplyHeader::err(
+            header: Self::checked_err_header(
                 crate::ipc::VfsOpcode::AcknowledgeHandleMove,
                 req.header.request_id,
                 req.header.pid,
@@ -5203,7 +5402,7 @@ impl VfsServer {
         error: crate::error::VfsError,
     ) -> crate::ipc::AcknowledgeHandleClaimResponse {
         crate::ipc::AcknowledgeHandleClaimResponse {
-            header: crate::ipc::VfsReplyHeader::err(
+            header: Self::checked_err_header(
                 crate::ipc::VfsOpcode::AcknowledgeHandleClaim,
                 req.header.request_id,
                 req.header.pid,
@@ -6957,6 +7156,350 @@ mod tests {
         let req = make_rmdir_req(pid, 1, 0x1000, 2, 0);
         let rsp = srv.handle_rmdir(&req, b"/d");
         assert!(rsp.validate().is_ok());
+    }
+
+    // -----------------------------------------------------------------------
+    // Wave-10 — server reply-validate parity
+    //
+    // Success replies must pass their typed `validate()` before leaving
+    // the handler; adversarial internal state (driver/fs layer) must
+    // downgrade to a typed error reply, never a malformed success body.
+    // Error replies keep the wire error shape (payload 0, zeroed body)
+    // and pass the header gate.
+    // -----------------------------------------------------------------------
+
+    fn make_readdir_req(pid: ProcessId, rid: u64, handle: VfsHandle) -> crate::ipc::ReadDirRequest {
+        crate::ipc::ReadDirRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::ReadDir,
+                rid,
+                pid,
+                crate::ipc::ReadDirRequest::payload_size(),
+            ),
+            handle,
+        }
+    }
+
+    fn corrupt_driver(srv: &mut VfsServer) -> &mut MockFsDriver {
+        srv.get_driver_and_fs_mut(FsDriverId(10)).unwrap().0
+    }
+
+    #[test]
+    fn test_server_read_overrun_from_driver_yields_typed_error() {
+        let (mut srv, pid, _) = setup_server();
+        let handle = open_scratch_file(&mut srv, pid, 1);
+        srv.handle_write(&make_write_req(pid, 2, handle, 0x3000, 3), b"abc");
+        corrupt_driver(&mut srv).corrupt_next_read_overrun.set(true);
+        let mut buf = [0u8; 3];
+        let rsp = srv.handle_read(&make_read_req(pid, 3, handle, 0x2000, 3), &mut buf);
+        assert_eq!(rsp.header.result, VfsError::InvalidInput.to_result_code());
+        assert_eq!(rsp.bytes, 0);
+        assert!(rsp.header.validate().is_ok());
+        assert_eq!(rsp.header.payload_size, 0);
+    }
+
+    #[test]
+    fn test_server_write_overrun_from_driver_yields_typed_error() {
+        let (mut srv, pid, _) = setup_server();
+        let handle = open_scratch_file(&mut srv, pid, 1);
+        corrupt_driver(&mut srv)
+            .corrupt_next_write_overrun
+            .set(true);
+        let rsp = srv.handle_write(&make_write_req(pid, 2, handle, 0x3000, 3), b"abc");
+        assert_eq!(rsp.header.result, VfsError::InvalidInput.to_result_code());
+        assert_eq!(rsp.bytes, 0);
+        assert!(rsp.header.validate().is_ok());
+    }
+
+    #[test]
+    fn test_server_seek_wrapped_offset_from_driver_yields_typed_error() {
+        let (mut srv, pid, _) = setup_server();
+        let handle = open_scratch_file(&mut srv, pid, 1);
+        corrupt_driver(&mut srv).corrupt_next_seek_wrap.set(true);
+        let rsp = srv.handle_seek(&make_seek_req(pid, 2, handle, 0, SeekWhence::Set));
+        assert_eq!(rsp.header.result, VfsError::InvalidInput.to_result_code());
+        assert_eq!(rsp.offset, 0);
+        assert!(rsp.header.validate().is_ok());
+    }
+
+    #[test]
+    fn test_server_stat_reserved_from_driver_yields_typed_error() {
+        let (mut srv, pid, _) = setup_server();
+        let handle = open_scratch_file(&mut srv, pid, 1);
+        corrupt_driver(&mut srv)
+            .corrupt_next_stat_reserved
+            .set(true);
+        let rsp = srv.handle_stat(&make_stat_req(pid, 2, handle));
+        assert_eq!(
+            rsp.header.result,
+            VfsError::InvalidReservedField.to_result_code()
+        );
+        assert_eq!(rsp.stat.reserved, 0);
+        assert!(rsp.header.validate().is_ok());
+        assert_eq!(rsp.header.payload_size, 0);
+    }
+
+    #[test]
+    fn test_server_readdir_reserved_from_driver_yields_typed_error() {
+        let (mut srv, pid, _) = setup_server();
+        let handle = open_scratch_dir(&mut srv, pid, 1);
+        {
+            let (_, fs) = srv.get_driver_and_fs_mut(FsDriverId(10)).unwrap();
+            fs.create_file(
+                &np("/d/child"),
+                FileMode::new_regular(0o644),
+                b"",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        }
+        corrupt_driver(&mut srv)
+            .corrupt_next_readdir_reserved
+            .set(true);
+        let rsp = srv.handle_readdir(&make_readdir_req(pid, 2, handle));
+        assert_eq!(
+            rsp.header.result,
+            VfsError::InvalidReservedField.to_result_code()
+        );
+        assert_eq!(rsp.has_entry, 0);
+        assert_eq!(rsp.entry.reserved, 0);
+        assert!(rsp.header.validate().is_ok());
+    }
+
+    #[test]
+    fn test_server_readdir_oversized_name_len_from_fs_yields_typed_error() {
+        let (mut srv, pid, _) = setup_server();
+        let handle = open_scratch_dir(&mut srv, pid, 1);
+        {
+            let (_, fs) = srv.get_driver_and_fs_mut(FsDriverId(10)).unwrap();
+            let child = fs
+                .create_file(
+                    &np("/d/child"),
+                    FileMode::new_regular(0o644),
+                    b"",
+                    SYSTEM_PRINCIPAL_ID,
+                    SYSTEM_GROUP_ID,
+                )
+                .unwrap();
+            // Adversarial internal state: name_len beyond the wire bound.
+            fs.get_node_mut(child).unwrap().name_len = (VFS_DIRENT_NAME_MAX + 1) as u16;
+        }
+        let rsp = srv.handle_readdir(&make_readdir_req(pid, 2, handle));
+        assert_eq!(rsp.header.result, VfsError::InvalidInput.to_result_code());
+        assert_eq!(rsp.has_entry, 0);
+        assert_eq!(rsp.entry.name_len, 0);
+        assert!(rsp.header.validate().is_ok());
+    }
+
+    #[test]
+    fn test_server_readdir_zero_name_len_is_not_server_rejected() {
+        // Wave-9 decision: name semantics belong to the walker, so the
+        // server bounds-checks via typed `validate()` only and must not
+        // reject a zero-length name on an entry reply.
+        let (mut srv, pid, _) = setup_server();
+        let handle = open_scratch_dir(&mut srv, pid, 1);
+        {
+            let (_, fs) = srv.get_driver_and_fs_mut(FsDriverId(10)).unwrap();
+            let child = fs
+                .create_file(
+                    &np("/d/child"),
+                    FileMode::new_regular(0o644),
+                    b"",
+                    SYSTEM_PRINCIPAL_ID,
+                    SYSTEM_GROUP_ID,
+                )
+                .unwrap();
+            fs.get_node_mut(child).unwrap().name_len = 0;
+        }
+        let rsp = srv.handle_readdir(&make_readdir_req(pid, 2, handle));
+        assert!(rsp.header.result.is_ok());
+        assert_eq!(rsp.has_entry, 1);
+        assert_eq!(rsp.entry.name_len, 0);
+        assert!(rsp.validate().is_ok());
+    }
+
+    #[test]
+    fn test_server_readdir_eof_shape_validates_via_validate_eof() {
+        let (mut srv, pid, _) = setup_server();
+        let handle = open_scratch_dir(&mut srv, pid, 1);
+        let rsp = srv.handle_readdir(&make_readdir_req(pid, 2, handle));
+        assert!(rsp.header.result.is_ok());
+        assert_eq!(rsp.has_entry, 0);
+        assert_eq!(rsp.end_of_dir, 1);
+        assert!(rsp.entry.validate_eof().is_ok());
+        assert!(rsp.validate().is_ok());
+    }
+
+    #[test]
+    fn test_server_reply_validate_sweep_plain_ops() {
+        let (mut srv, pid, _) = setup_server();
+        let handle = open_scratch_file(&mut srv, pid, 1);
+
+        let rsp = srv.handle_write(&make_write_req(pid, 2, handle, 0x3000, 3), b"abc");
+        assert!(rsp.header.result.is_ok() && rsp.validate().is_ok());
+
+        let rsp = srv.handle_seek(&make_seek_req(pid, 3, handle, 0, SeekWhence::Set));
+        assert!(rsp.header.result.is_ok() && rsp.validate().is_ok());
+
+        let mut buf = [0u8; 3];
+        let rsp = srv.handle_read(&make_read_req(pid, 4, handle, 0x2000, 3), &mut buf);
+        assert!(rsp.header.result.is_ok() && rsp.validate().is_ok());
+        assert_eq!(&buf, b"abc");
+
+        let rsp = srv.handle_stat(&make_stat_req(pid, 5, handle));
+        assert!(rsp.header.result.is_ok() && rsp.validate().is_ok());
+
+        // Error shape: header gate passes, payload stays zero, body zeroed.
+        let rsp = srv.handle_stat(&make_stat_req(pid, 6, VfsHandle::new(9999)));
+        assert!(rsp.header.result.is_err());
+        assert!(rsp.header.validate().is_ok());
+        assert_eq!(rsp.header.payload_size, 0);
+        assert_eq!(rsp.stat.reserved, 0);
+
+        let rsp = srv.handle_close(&make_close_req(pid, 7, handle));
+        assert!(rsp.header.result.is_ok() && rsp.validate().is_ok());
+    }
+
+    #[test]
+    fn test_server_reply_validate_sweep_delivery_ops() {
+        let (mut srv, src_pid, tgt_pid) = setup_offer_server();
+        let source = open_file(
+            &mut srv,
+            src_pid,
+            1,
+            b"/phase4ic1",
+            OpenFlags::RDWR | OpenFlags::CREATE,
+        );
+
+        let offer_req = phase4ic1_wire_offer(src_pid, source, tgt_pid);
+        let offer = srv.handle_offer_handle(&offer_req);
+        assert!(offer.header.result.is_ok() && offer.validate().is_ok());
+        assert_ne!(offer.delivery_id, 0);
+        let delivery_id = offer.delivery_id;
+
+        let observe_req = crate::ipc::ObserveHandleMoveRequest {
+            header: crate::ipc::VfsMessageHeader::new(
+                crate::ipc::VfsOpcode::ObserveHandleMove,
+                11,
+                src_pid,
+                crate::ipc::ObserveHandleMoveRequest::payload_size(),
+            ),
+            delivery_id,
+            source_handle: source.raw(),
+        };
+        let observed = srv.handle_observe_handle_move(&observe_req);
+        assert!(observed.header.result.is_ok() && observed.validate().is_ok());
+
+        let claim_req = crate::ipc::ClaimHandleRequest {
+            header: crate::ipc::VfsMessageHeader::new(
+                crate::ipc::VfsOpcode::ClaimHandle,
+                12,
+                tgt_pid,
+                crate::ipc::ClaimHandleRequest::payload_size(),
+            ),
+            delivery_id,
+        };
+        let claim = srv.handle_claim_handle(&claim_req);
+        assert!(claim.header.result.is_ok() && claim.validate().is_ok());
+
+        let ack_claim_req = crate::ipc::AcknowledgeHandleClaimRequest {
+            header: crate::ipc::VfsMessageHeader::new(
+                crate::ipc::VfsOpcode::AcknowledgeHandleClaim,
+                13,
+                tgt_pid,
+                crate::ipc::AcknowledgeHandleClaimRequest::payload_size(),
+            ),
+            delivery_id,
+            target_handle: claim.handle.raw(),
+        };
+        let ack_claim = srv.handle_acknowledge_handle_claim(&ack_claim_req);
+        assert!(ack_claim.header.result.is_ok() && ack_claim.validate().is_ok());
+
+        let ack_move_req = crate::ipc::AcknowledgeHandleMoveRequest {
+            header: crate::ipc::VfsMessageHeader::new(
+                crate::ipc::VfsOpcode::AcknowledgeHandleMove,
+                14,
+                src_pid,
+                crate::ipc::AcknowledgeHandleMoveRequest::payload_size(),
+            ),
+            delivery_id,
+            source_handle: source.raw(),
+            status: crate::ipc::VFS_HANDLE_MOVE_STATUS_CLAIMED,
+            reserved0: 0,
+            reserved1: 0,
+        };
+        let ack_move = srv.handle_acknowledge_handle_move(&ack_move_req);
+        assert!(ack_move.header.result.is_ok() && ack_move.validate().is_ok());
+
+        // Delivery error shapes pass the full typed validate (zeroed body).
+        let bad_claim_req = crate::ipc::ClaimHandleRequest {
+            header: crate::ipc::VfsMessageHeader::new(
+                crate::ipc::VfsOpcode::ClaimHandle,
+                15,
+                tgt_pid,
+                crate::ipc::ClaimHandleRequest::payload_size(),
+            ),
+            delivery_id: 4242,
+        };
+        let bad_claim = srv.handle_claim_handle(&bad_claim_req);
+        assert!(bad_claim.header.result.is_err() && bad_claim.validate().is_ok());
+
+        let bad_observe_req = crate::ipc::ObserveHandleMoveRequest {
+            header: crate::ipc::VfsMessageHeader::new(
+                crate::ipc::VfsOpcode::ObserveHandleMove,
+                16,
+                src_pid,
+                crate::ipc::ObserveHandleMoveRequest::payload_size(),
+            ),
+            delivery_id: 4242,
+            source_handle: source.raw(),
+        };
+        let bad_observed = srv.handle_observe_handle_move(&bad_observe_req);
+        assert!(bad_observed.header.result.is_err() && bad_observed.validate().is_ok());
+    }
+
+    #[test]
+    fn test_server_reply_validate_sweep_delivery_cancel() {
+        let (mut srv, src_pid, tgt_pid) = setup_offer_server();
+        let source = open_file(
+            &mut srv,
+            src_pid,
+            1,
+            b"/phase4ic1",
+            OpenFlags::RDWR | OpenFlags::CREATE,
+        );
+        let offer = srv.handle_offer_handle(&phase4ic1_wire_offer(src_pid, source, tgt_pid));
+        assert!(offer.header.result.is_ok() && offer.validate().is_ok());
+
+        let cancel_req = crate::ipc::CancelHandleRequest {
+            header: crate::ipc::VfsMessageHeader::new(
+                crate::ipc::VfsOpcode::CancelHandle,
+                12,
+                src_pid,
+                crate::ipc::CancelHandleRequest::payload_size(),
+            ),
+            delivery_id: offer.delivery_id,
+        };
+        let cancelled = srv.handle_cancel_handle(&cancel_req);
+        assert!(cancelled.header.result.is_ok() && cancelled.validate().is_ok());
+
+        let observe_req = crate::ipc::ObserveHandleMoveRequest {
+            header: crate::ipc::VfsMessageHeader::new(
+                crate::ipc::VfsOpcode::ObserveHandleMove,
+                13,
+                src_pid,
+                crate::ipc::ObserveHandleMoveRequest::payload_size(),
+            ),
+            delivery_id: offer.delivery_id,
+            source_handle: source.raw(),
+        };
+        let observed = srv.handle_observe_handle_move(&observe_req);
+        assert!(observed.header.result.is_ok() && observed.validate().is_ok());
+        assert_eq!(
+            observed.status,
+            crate::ipc::VFS_HANDLE_MOVE_STATUS_CANCELLED
+        );
     }
 
     #[test]
