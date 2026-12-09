@@ -19,9 +19,16 @@
 //! byte-exactness with zero translator calls during execution, and
 //! fault injection *between* build and re-validation via a mutating
 //! translator stub (unmap/remap), proving no torn write and no write
-//! to a remapped frame.
+//! to a remapped frame. Capacity overflow is the distinct
+//! `PlanOverflow` variant (every page mapped, so no window fault can
+//! produce it); the `resolve_send_caps` exhaustive-match arm in
+//! `helpers.rs` and the exact lock-guarantee doc wording are pinned
+//! by source below (`helpers.rs` is not host-mounted, so its mapping
+//! is a source pin, not a behavioral one).
 
 use std::cell::Cell;
+
+use crate::source_pins;
 
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE};
 use crate::mm::usercopy::{
@@ -309,17 +316,19 @@ fn plan_capacity_exact_fit_copies_and_one_chunk_over_fails_closed() {
     assert_eq!(&mem[0x9000 - PAGE_SIZE as usize..0x9000], &src[exact_len - PAGE_SIZE as usize..]);
 
     // One chunk over capacity, every page mapped: fails closed with
-    // BufferOverrun (the capacity cause — no page is unmapped, so no
-    // other fault can produce it) and writes nothing.
+    // the distinct PlanOverflow (the capacity cause — no page is
+    // unmapped, so no window fault can produce it) and writes nothing.
     let mut mem = vec![SENTINEL; MEM_LEN];
     let before = mem.clone();
     let over_len = exact_len + PAGE_SIZE as usize;
     let src_over = pattern(over_len);
     let err = build_vspace_plan(0x1000, over_len, PAGE_SIZE, DIRECT_MAP_OFFSET, &translate)
         .unwrap_err();
-    assert_eq!(err, UserCopyError::BufferOverrun);
+    assert_eq!(err, UserCopyError::PlanOverflow);
+    assert_ne!(err, UserCopyError::BufferOverrun);
+    assert_ne!(err, UserCopyError::Unmapped);
     let err = model_copy_to_vspace(&mut mem, 0x1000, &src_over, &translate).unwrap_err();
-    assert_eq!(err, UserCopyError::BufferOverrun);
+    assert_eq!(err, UserCopyError::PlanOverflow);
     assert_eq!(mem, before, "capacity overflow must not write");
 }
 
@@ -455,4 +464,52 @@ fn remap_between_build_and_validate_writes_nothing_anywhere() {
     let err = validate_vspace_plan(&plan_first, DIRECT_MAP_OFFSET, &translate_first).unwrap_err();
     assert_eq!(err, UserCopyError::Unmapped, "first-chunk remap after build");
     assert_eq!(mem, before, "first-chunk remap must not write");
+}
+
+/// `helpers.rs` is not host-mounted (only `sysarg.rs`/`usercopy.rs`
+/// are), so the exhaustive `resolve_send_caps` mapping is pinned at
+/// source: `PlanOverflow` has its own arm and message, distinct from
+/// the `BufferOverrun` arm, and no arm was replaced to make room.
+#[test]
+fn plan_overflow_has_own_helpers_match_arm_pin() {
+    let src = source_pins::read_anchor("kernel/src/syscall/helpers.rs");
+    assert!(
+        src.contains(
+            "CopyError::PlanOverflow => \"cap CPtrs span too many pages for the copy plan\""
+        ),
+        "resolve_send_caps must map PlanOverflow to its own message"
+    );
+    assert!(
+        src.contains("CopyError::BufferOverrun => \"cap CPtrs extend past the mapped window\""),
+        "the BufferOverrun arm must survive the PlanOverflow addition"
+    );
+}
+
+/// The `copy_to_user_in_vspace` residual doc must state the exact
+/// lock guarantee (Lane 8 Wave-5 observation 3): peer mutation,
+/// destruction, and reuse are excluded by the THREADS lock; an
+/// independent unmap by a capability holder is not excluded and
+/// remains residual, same class as the active-space copy.
+#[test]
+fn usercopy_doc_states_exact_lock_guarantee_pin() {
+    let src = source_pins::read_anchor("kernel/src/mm/usercopy.rs");
+    // Join lines before searching so wrapped doc sentences match;
+    // drop the per-line `///` markers that would otherwise split them.
+    let normalized: String = src
+        .split_whitespace()
+        .filter(|tok| *tok != "///" && *tok != "//!")
+        .collect::<Vec<_>>()
+        .join(" ");
+    for needle in [
+        "peer mutation, destruction, and reuse",
+        "independent unmap of the peer frame by a capability holder",
+        "SYS_FRAME_UNMAP",
+        "same class as the active-space `copy_to_user`",
+    ] {
+        assert!(normalized.contains(needle), "usercopy doc must state: {needle}");
+    }
+    assert!(
+        !normalized.contains("which production excludes"),
+        "the overstated exclusion sentence must not return"
+    );
 }

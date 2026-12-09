@@ -17,12 +17,13 @@ pub enum UserCopyError {
     Unmapped,
     /// Lane 7 Wave-8 (additive): the head of the range is mapped but the
     /// tail extends past the mapped window (length overflows the mapping).
-    /// Also returned when an in-VSpace copy spans more page chunks than
-    /// the bounded stored plan can hold (see `MAX_VSPACE_PLAN_CHUNKS`):
-    /// both causes mean "length exceeds the validated window", both fail
-    /// before any byte is written, and reusing this variant keeps the
-    /// exhaustive downstream matches on this enum valid.
     BufferOverrun,
+    /// The copy spans more page chunks than the bounded stored plan can
+    /// hold (see `MAX_VSPACE_PLAN_CHUNKS`). Distinct from `BufferOverrun`:
+    /// every page may be mapped, so this fault names the plan-capacity
+    /// bound itself, not a mapped-window overrun. Fails before any byte
+    /// is written.
+    PlanOverflow,
     /// Physical address plus `DIRECT_MAP_OFFSET` overflows the canonical range.
     DirectMapOverflow,
 }
@@ -36,6 +37,10 @@ impl core::fmt::Display for UserCopyError {
             Self::BufferOverrun => write!(
                 f,
                 "user pointer range extends past the mapped window"
+            ),
+            Self::PlanOverflow => write!(
+                f,
+                "user pointer range spans too many pages for the bounded copy plan"
             ),
             Self::DirectMapOverflow => write!(f, "physical address outside direct map"),
         }
@@ -299,7 +304,7 @@ impl VSpaceCopyPlan {
 /// chunk `Unmapped`, later chunks `BufferOverrun`, plus
 /// `RangeOverflow`/`DirectMapOverflow`), with one addition: a copy
 /// spanning more than [`MAX_VSPACE_PLAN_CHUNKS`] chunks fails closed
-/// with `BufferOverrun` as soon as the plan fills — before any byte
+/// with `PlanOverflow` as soon as the plan fills — before any byte
 /// is written and before the over-capacity chunk is translated.
 pub fn build_vspace_plan<F>(
     user_ptr: u64,
@@ -323,7 +328,7 @@ where
     let mut copied = 0usize;
     while copied < total_len {
         if plan.chunk_count >= MAX_VSPACE_PLAN_CHUNKS {
-            return Err(UserCopyError::BufferOverrun);
+            return Err(UserCopyError::PlanOverflow);
         }
         let chunk = next_vspace_chunk(
             user_ptr,
@@ -402,7 +407,7 @@ where
 /// pass-to-pass TOCTOU residual: pass 1 freezes chunk geometry and
 /// direct-map destinations into a bounded [`VSpaceCopyPlan`] (no
 /// allocation; a copy spanning more than [`MAX_VSPACE_PLAN_CHUNKS`]
-/// page chunks fails closed with [`UserCopyError::BufferOverrun`]
+/// page chunks fails closed with [`UserCopyError::PlanOverflow`]
 /// before any write — the sole caller copies 128 bytes, at most two
 /// chunks). Pass 2 re-validates the stored plan against the live
 /// mapping ([`validate_vspace_plan`]) and only then executes the
@@ -420,10 +425,16 @@ where
 /// Documented residual: a mutation after the pass-2 re-check, during
 /// the write loop itself, cannot redirect writes (execution uses the
 /// frozen destinations), but could in principle mean writing to a
-/// frame concurrently unmapped or repurposed. That requires a
-/// concurrent mutation of the target VSpace, which production
-/// excludes: both callers hold the peer's THREADS lock across the
-/// copy (`with_tcb_mut` at the `SYS_CALL`/`SYS_REPLY_RECV` sites).
+/// frame concurrently unmapped or repurposed. Production excludes
+/// peer mutation, destruction, and reuse: both callers hold the
+/// peer's THREADS lock across the copy (`with_tcb_mut` at the
+/// `SYS_CALL`/`SYS_REPLY_RECV` sites), so the peer cannot run, be
+/// reaped, or be reused mid-copy. An independent unmap of the peer
+/// frame by a capability holder (e.g. `SYS_FRAME_UNMAP`, which does
+/// not take the peer's THREADS lock) remains a residual, in the same
+/// class as the active-space `copy_to_user` validate-then-copy
+/// window; the stored plan still bounds its effect to the frozen
+/// destinations.
 pub fn copy_to_user_in_vspace(
     vspace_root: PhysAddr,
     user_ptr: u64,

@@ -420,6 +420,7 @@ pub(super) fn resolve_send_caps(
             CopyError::NotUserRange => "cap CPtrs outside canonical user range",
             CopyError::Unmapped => "cap CPtrs start in unmapped memory",
             CopyError::BufferOverrun => "cap CPtrs extend past the mapped window",
+            CopyError::PlanOverflow => "cap CPtrs span too many pages for the copy plan",
             CopyError::DirectMapOverflow => "cap CPtrs hit direct-map overflow",
         }
     })?;
