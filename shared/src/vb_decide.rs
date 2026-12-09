@@ -12565,4 +12565,537 @@ mod tests {
         assert!(session.is_ready());
         assert_eq!(session.negotiated(), Some(granted));
     }
+
+    #[test]
+    fn wave35_pong_mismatch_cells_and_double_pong_after_reissue() {
+        // Wave-35 cells (1), (2) and (6). Hand oracle from the
+        // dispatch bodies (Ready arms): a Pong matches only when
+        // tag AND nonce both equal the recorded pair; every
+        // other Pong — no slot filled, wrong tag alone, wrong
+        // nonce alone, both halves wrong, reserved tag — refuses
+        // UnknownRequest{code VB_ERR_REQ_UNKNOWN=9} carrying the
+        // Pong's own tag, mutating nothing. After a completion
+        // frees the slot the same tag reissues under a fresh
+        // nonce; the completed pair's replay (immediate
+        // double-Pong, and the old nonce against the reissued
+        // ping) refuses UnknownRequest likewise and never
+        // disturbs the standing ping.
+        assert_eq!(VB_ERR_REQ_UNKNOWN, 9);
+        assert_eq!(VB_TAG_NONE, 0);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        // Cell (1a): no outstanding ping — an unmatched Pong
+        // refuses UnknownRequest on an empty slot, pure.
+        let mut session = ready_session();
+        assert_eq!(session.outstanding_ping(), None);
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 9, nonce: 42 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 9,
+                code: VB_ERR_REQ_UNKNOWN,
+            }),
+            "empty-slot Pong{{9,42}}"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("empty-slot Pong{{9,42}}"),
+        );
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 0, nonce: 0 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 0,
+                code: VB_ERR_REQ_UNKNOWN,
+            }),
+            "empty-slot reserved-tag Pong{{0,0}}"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("empty-slot Pong{{0,0}}"),
+        );
+        // Cell (1b): one outstanding pair (7,42); each mismatch
+        // flavour refuses separately carrying its own tag, and
+        // the recorded pair stands through all four.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 7, nonce: 42 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Ping { tag: 7, nonce: 42 },
+                negotiated: granted,
+            })
+        );
+        let standing = Some(VbPingOutstanding { tag: 7, nonce: 42 });
+        assert_eq!(session.outstanding_ping(), standing);
+        for (tag, nonce, label) in [
+            (8u32, 42u64, "wrong tag, right nonce Pong{8,42}"),
+            (7u32, 99u64, "right tag, wrong nonce Pong{7,99}"),
+            (8u32, 99u64, "both halves wrong Pong{8,99}"),
+            (0u32, 42u64, "reserved tag Pong{0,42}"),
+        ] {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::Pong { tag, nonce }),
+                Err(VbDispatchError::UnknownRequest {
+                    request_id: tag,
+                    code: VB_ERR_REQ_UNKNOWN,
+                }),
+                "{label}"
+            );
+            assert_refusal_mutated_nothing(&before, &session, format_args!("{label}"));
+            assert_eq!(session.outstanding_ping(), standing, "{label}: pair stands");
+        }
+        // The exact pair still completes after the mismatch run.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 7, nonce: 42 }),
+            Ok(VbDispatchEvent::PongCompleted {
+                tag: 7,
+                nonce: 42,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.outstanding_ping(), None);
+        // Cells (6) then (2): the immediate double-Pong refuses
+        // UnknownRequest pure; the freed slot then reissues
+        // under the same tag with a fresh nonce, against which
+        // the completed pair's replay refuses pure while the
+        // new pair stands and completes.
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 7, nonce: 42 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 7,
+                code: VB_ERR_REQ_UNKNOWN,
+            }),
+            "double-Pong second arrival Pong{{7,42}}"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("double-Pong second Pong{{7,42}}"),
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 7, nonce: 999 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Ping { tag: 7, nonce: 999 },
+                negotiated: granted,
+            }),
+            "same tag reissues fresh after completion"
+        );
+        let reissued = Some(VbPingOutstanding { tag: 7, nonce: 999 });
+        assert_eq!(session.outstanding_ping(), reissued);
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 7, nonce: 42 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 7,
+                code: VB_ERR_REQ_UNKNOWN,
+            }),
+            "completed pair replayed against reissued ping"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("old-pair Pong{{7,42}} after reissue"),
+        );
+        assert_eq!(session.outstanding_ping(), reissued);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 7, nonce: 999 }),
+            Ok(VbDispatchEvent::PongCompleted {
+                tag: 7,
+                nonce: 999,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.outstanding_ping(), None);
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 7, nonce: 999 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 7,
+                code: VB_ERR_REQ_UNKNOWN,
+            }),
+            "replayed Pong{{7,999}} after its completion"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("replayed Pong{{7,999}}"),
+        );
+        // Neither refusal wedged the slot: a fresh tag issues.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 8, nonce: 42 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Ping { tag: 8, nonce: 42 },
+                negotiated: granted,
+            }),
+            "fresh ping after double-Pong refusals"
+        );
+        assert_eq!(
+            session.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 8, nonce: 42 })
+        );
+        assert!(session.is_ready());
+        assert_eq!(session.negotiated(), Some(granted));
+    }
+
+    #[test]
+    fn wave35_ping_while_single_func_outstanding_independent_slot_counters() {
+        // Wave-35 cell (3), extending the wave-34 full-table
+        // evidence down to a single outstanding FUNC entry.
+        // Hand oracle from the bodies: the Ping arm reads only
+        // the reserved tag, the ping slot's tag and occupancy —
+        // never the FUNC table — so with FuncReq 41 outstanding
+        // (table length 1, far below the cap of 8) a Ping still
+        // records Accepted, sets no Ready flag, consumes no
+        // FUNC slot and touches no mint counter (export literal
+        // 1, next literal 2 throughout). The ping slot's own
+        // cap-one refuses a second fresh tag InflightFull code
+        // 10 even at FUNC length 1. The matching Pong completes
+        // leaving FUNC 41 outstanding, and the FUNC completion
+        // then lands on its own.
+        assert_eq!(VB_ERR_INFLIGHT_FULL, 10);
+        assert_eq!(VB_FUNC_OUTSTANDING_CAP, 8);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = acked_ready_session();
+        assert_eq!(session.export_id(), 1, "acked prefix mint literal 1");
+        assert_eq!(session.next_export_id, 2, "acked prefix counter literal 2");
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 41 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 41 },
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_func_request_outstanding(41));
+        assert_eq!(session.func_correlation().len(), 1);
+        let sub_before = session.ready_sub_state();
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 42, nonce: 4242 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Ping { tag: 42, nonce: 4242 },
+                negotiated: granted,
+            }),
+            "ping issues while one FUNC id is outstanding"
+        );
+        assert_eq!(
+            session.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 42, nonce: 4242 })
+        );
+        assert!(session.is_func_request_outstanding(41), "FUNC id stands");
+        assert_eq!(session.func_correlation().len(), 1, "ping consumes no FUNC slot");
+        assert_eq!(session.ready_sub_state(), sub_before, "ping sets no flag");
+        assert_eq!(session.export_id(), 1, "ping leaves mint literal 1");
+        assert_eq!(session.next_export_id, 2, "ping leaves counter literal 2");
+        // The ping cap is its own one slot, not the FUNC cap.
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 43, nonce: 4343 }),
+            Err(VbDispatchError::InflightFull {
+                request_id: 43,
+                code: VB_ERR_INFLIGHT_FULL,
+            }),
+            "second ping at FUNC length 1 refuses slot-full"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("second ping{{43,4343}} at FUNC length 1"),
+        );
+        // Pong completion leaves the FUNC entry exactly standing.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 42, nonce: 4242 }),
+            Ok(VbDispatchEvent::PongCompleted {
+                tag: 42,
+                nonce: 4242,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.outstanding_ping(), None);
+        assert!(session.is_func_request_outstanding(41), "Pong frees no FUNC id");
+        assert_eq!(session.func_correlation().len(), 1);
+        assert_eq!(session.ready_sub_state(), sub_before, "pong sets no flag");
+        assert_eq!(session.export_id(), 1, "pong leaves mint literal 1");
+        assert_eq!(session.next_export_id, 2, "pong leaves counter literal 2");
+        // And the FUNC completion lands independently.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 41 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 41,
+                negotiated: granted,
+            })
+        );
+        assert!(!session.is_func_request_outstanding(41));
+        assert_eq!(session.func_correlation().len(), 0);
+        assert_eq!(session.outstanding_ping(), None);
+        assert_eq!(session.export_id(), 1, "completion leaves mint literal 1");
+        assert_eq!(session.next_export_id, 2, "completion leaves counter literal 2");
+        assert!(session.is_ready());
+    }
+
+    #[test]
+    fn wave35_ping_across_bye_erasure_state_refusals_and_tag_edges() {
+        // Wave-35 cells (5) and (4), then (7). Hand oracle from
+        // the bodies: state is matched before the op kind, so
+        // after BYE erases the ping slot (and the FUNC table)
+        // the late exact Pong meets AwaitingByeAck's any-other
+        // arm and refuses BadState{code VB_ERR_BAD_STATE=5} —
+        // state-first, NOT UnknownRequest, because no path
+        // re-enters Ready from AwaitingByeAck or Closed for an
+        // UnknownRequest cell to arise in. In Closed the same
+        // late pair refuses TerminalClosed code 5. Every such
+        // refusal is snapshot-pure. Cell (7) then pins the Ready
+        // tag edges from the Ping body order (reserved tag
+        // first): tag 0 refuses InvalidRequestId code 5 on an
+        // empty slot at any nonce, and the type-max tag with
+        // nonce 0 records, duplicates under any other nonce,
+        // completes exactly, and reissues fresh at nonce
+        // u64::MAX after completion.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        assert_eq!(VB_ERR_REQ_UNKNOWN, 9);
+        assert_eq!(VB_TAG_NONE, 0);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        // Cell (5): FUNC 7 and ping (7,42) both outstanding —
+        // the same number in the two independent slots — then
+        // BYE erases both beside-states as it awaits the
+        // confirm.
+        let mut session = acked_ready_session();
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 7 },
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 7, nonce: 42 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Ping { tag: 7, nonce: 42 },
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_func_request_outstanding(7));
+        assert_eq!(
+            session.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 7, nonce: 42 })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Bye),
+            Ok(VbDispatchEvent::ByeAccepted {
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_awaiting_bye_ack());
+        assert_eq!(session.outstanding_ping(), None, "BYE erases the ping slot");
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert!(!session.is_func_request_outstanding(7), "BYE erases FUNC 7");
+        assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
+        // Cell (4) in AwaitingByeAck: the late exact Pong and a
+        // fresh Ping refuse on state alone, BadState code 5,
+        // snapshot-pure — never UnknownRequest.
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 7, nonce: 42 }),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "late Pong{{7,42}} in AwaitingByeAck refuses on state alone"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("late Pong{{7,42}} in AwaitingByeAck"),
+        );
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 7, nonce: 42 }),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "Ping{{7,42}} in AwaitingByeAck refuses on state alone"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("Ping{{7,42}} in AwaitingByeAck"),
+        );
+        // The confirm lands in Closed; the same late pair now
+        // refuses TerminalClosed code 5, pure both kinds.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_closed());
+        assert_eq!(session.outstanding_ping(), None);
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 7, nonce: 42 }),
+            Err(VbDispatchError::TerminalClosed {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "late Pong{{7,42}} in Closed refuses terminally, not unknown"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("late Pong{{7,42}} in Closed"),
+        );
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 7, nonce: 42 }),
+            Err(VbDispatchError::TerminalClosed {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "Ping{{7,42}} in Closed refuses terminally"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("Ping{{7,42}} in Closed"),
+        );
+        // Cell (4) in AwaitingHello with valid-looking small
+        // payloads (the earlier grids used reserved, type-max
+        // and representative payloads): state first, BadState
+        // code 5, pure, and nothing recorded.
+        let mut pre = VbSession::new();
+        assert_eq!(pre.state(), VbSessionState::AwaitingHello);
+        for op in [
+            VbDispatchOp::Ping { tag: 7, nonce: 42 },
+            VbDispatchOp::Pong { tag: 7, nonce: 42 },
+            VbDispatchOp::Ping { tag: 7, nonce: u64::MAX },
+        ] {
+            let before = refusal_snapshot(&pre);
+            assert_eq!(
+                dispatch(&mut pre, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "pre-HELLO {op:?}"
+            );
+            assert_refusal_mutated_nothing(&before, &pre, format_args!("pre-HELLO {op:?}"));
+            assert_eq!(pre.outstanding_ping(), None, "pre-HELLO {op:?} records nothing");
+        }
+        // Cell (7) in Ready: reserved tag on an empty slot at
+        // ordinary and type-max nonces refuses InvalidRequestId
+        // code 5, pure, recording nothing.
+        let mut edges = ready_session();
+        for nonce in [42u64, u64::MAX] {
+            let before = refusal_snapshot(&edges);
+            assert_eq!(
+                dispatch(&mut edges, VbDispatchOp::Ping { tag: 0, nonce }),
+                Err(VbDispatchError::InvalidRequestId {
+                    request_id: VB_TAG_NONE,
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "empty-slot reserved Ping{{0,{nonce}}}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &edges,
+                format_args!("empty-slot reserved Ping{{0,{nonce}}}"),
+            );
+            assert_eq!(edges.outstanding_ping(), None);
+        }
+        // Type-max tag under nonce 0 records like any identity.
+        assert_eq!(
+            dispatch(
+                &mut edges,
+                VbDispatchOp::Ping { tag: u32::MAX, nonce: 0 }
+            ),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Ping { tag: u32::MAX, nonce: 0 },
+                negotiated: granted,
+            }),
+            "Ping at type-max tag, nonce 0 records"
+        );
+        assert_eq!(
+            edges.outstanding_ping(),
+            Some(VbPingOutstanding { tag: u32::MAX, nonce: 0 })
+        );
+        assert_eq!(edges.ready_sub_state(), VbReadySubState::EMPTY);
+        let before = refusal_snapshot(&edges);
+        assert_eq!(
+            dispatch(
+                &mut edges,
+                VbDispatchOp::Pong { tag: u32::MAX, nonce: u64::MAX }
+            ),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: u32::MAX,
+                code: VB_ERR_REQ_UNKNOWN,
+            }),
+            "type-max Pong with maximally wrong nonce"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &edges,
+            format_args!("type-max wrong-nonce Pong"),
+        );
+        let before = refusal_snapshot(&edges);
+        assert_eq!(
+            dispatch(
+                &mut edges,
+                VbDispatchOp::Ping { tag: u32::MAX, nonce: 42 }
+            ),
+            Err(VbDispatchError::DuplicateRequest {
+                request_id: u32::MAX,
+                code: VB_ERR_BAD_STATE,
+            }),
+            "type-max tag repeats duplicate whatever the nonce"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &edges,
+            format_args!("type-max duplicate Ping"),
+        );
+        assert_eq!(
+            dispatch(
+                &mut edges,
+                VbDispatchOp::Pong { tag: u32::MAX, nonce: 0 }
+            ),
+            Ok(VbDispatchEvent::PongCompleted {
+                tag: u32::MAX,
+                nonce: 0,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(edges.outstanding_ping(), None);
+        // Fresh reuse at the type-max tag after completion,
+        // under the maximal nonce, completing exactly.
+        assert_eq!(
+            dispatch(
+                &mut edges,
+                VbDispatchOp::Ping { tag: u32::MAX, nonce: u64::MAX }
+            ),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Ping { tag: u32::MAX, nonce: u64::MAX },
+                negotiated: granted,
+            }),
+            "type-max tag reissues fresh after completion"
+        );
+        assert_eq!(
+            dispatch(
+                &mut edges,
+                VbDispatchOp::Pong { tag: u32::MAX, nonce: u64::MAX }
+            ),
+            Ok(VbDispatchEvent::PongCompleted {
+                tag: u32::MAX,
+                nonce: u64::MAX,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(edges.outstanding_ping(), None);
+        assert!(edges.is_ready());
+        assert_eq!(edges.negotiated(), Some(granted));
+    }
 }
