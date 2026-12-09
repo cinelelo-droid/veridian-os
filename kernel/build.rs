@@ -4,6 +4,11 @@
 //! offsets and size caps used here cannot drift from the kernel/host
 //! vocabulary. This script only supplies the real env values and a
 //! filesystem existence probe to `resolve_linux_payload_selection`.
+//! BzImage header validation (blocker B2) likewise reuses the shared
+//! `BzImageHeader::parse` below — protocol floor, in-image
+//! `code32_start`, and `kernel_alignment` when the protocol carries
+//! it — so a payload that would fail guest preparation fails this
+//! build with the same typed reason instead of being embedded.
 
 #[allow(dead_code)]
 #[path = "src/arch/x86_64/linux_boot.rs"]
@@ -201,33 +206,18 @@ fn validate_bzimage(path: &Path) -> (u64, u64) {
             err
         ))
     });
-    if bytes.len() < BZ_MIN_HEADER_SIZE {
-        fail(&format!("bzImage header too small: {}", path.display()));
-    }
-    if read_u16(&bytes, BZ_BOOT_FLAG_OFF) != 0xaa55 {
-        fail(&format!(
-            "bzImage missing boot flag 0xaa55: {}",
-            path.display()
-        ));
-    }
-    if &bytes[BZ_HEADER_MAGIC_OFF..BZ_HEADER_MAGIC_OFF + 4] != b"HdrS" {
-        fail(&format!(
-            "bzImage missing HdrS setup header: {}",
-            path.display()
-        ));
-    }
-    let setup_sects = match bytes[BZ_SETUP_SECTS_OFF] as usize {
-        0 => BZ_DEFAULT_SETUP_SECTS,
-        value => value,
-    };
-    let protected_offset = (setup_sects + 1) * 512;
-    if protected_offset >= bytes.len() {
-        fail(&format!(
-            "bzImage protected-mode payload is missing: {}",
-            path.display()
-        ));
-    }
-    (bytes.len() as u64, protected_offset as u64)
+    // Build-time parity with the runtime validator (blocker B2): reuse
+    // the shared header parse verbatim instead of re-checking a subset
+    // of its fields here. The typed reason from `linux_boot.rs` is
+    // carried into the build failure unchanged.
+    let header = BzImageHeader::parse(&bytes).unwrap_or_else(|error| {
+        let reason = match error {
+            LinuxBootError::InvalidBzImage(reason)
+            | LinuxBootError::InvalidLinuxPayload(reason) => reason,
+        };
+        fail(&format!("bzImage {}: {}", path.display(), reason))
+    });
+    (bytes.len() as u64, header.protected_mode_offset as u64)
 }
 
 fn rust_string_path(path: &Path) -> String {
