@@ -32,6 +32,13 @@ pub const SYS_TCB_SET_PRIORITY: u64 = 13;
 pub const SYS_TCB_BIND_THREAD: u64 = 14;
 pub const SYS_TCB_SUSPEND: u64 = 15;
 pub const SYS_TCB_RESUME: u64 = 16;
+/// RDI = tcb_cptr, RSI = entry, RDX = stack, R10 = vspace, R8 = cspace.
+/// Lane 3 proc11 carriage extension: R9 = user arg-block ptr,
+/// R12 = arg-block len. `(0, 0)` = no args (exact pre-extension
+/// behavior); a non-zero pair is length-gated (1..=256) before
+/// copy-in from the caller's address space, admitted by the full
+/// spawn door-form, and stored in the target TCB at commit for
+/// START delivery. Twin register map: `shared/src/syscall_abi.rs`.
 pub const SYS_TCB_CONFIGURE: u64 = 17;
 pub const SYS_TCB_START: u64 = 18;
 pub const SYS_TCB_CREATE: u64 = 19;

@@ -51,7 +51,7 @@
 //! | `SYS_TCB_BIND_THREAD` | tcb_cptr | tid | — | — | — | — | — | 0 / MAX |
 //! | `SYS_TCB_SUSPEND` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
 //! | `SYS_TCB_RESUME` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
-//! | `SYS_TCB_CONFIGURE` | tcb_cptr | entry | stack† | vspace‡ | cspace§ | — | — | stack¶ / 0 / MAX |
+//! | `SYS_TCB_CONFIGURE` | tcb_cptr | entry | stack† | vspace‡ | cspace§ | arg_ptr‖ | arg_len‖ | stack¶ / 0 / MAX |
 //! | `SYS_TCB_START` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
 //! | `SYS_TCB_CREATE` | tcb_cptr | arg0 | — | — | — | — | — | tid / MAX |
 //! | `SYS_TCB_DELETE` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
@@ -74,6 +74,16 @@
 //! - **‡** `vspace_root=0`: keep the target's current VSpace root.
 //! - **§** `cspace_cptr=0`: keep the target's current CSpace root.
 //! - **¶** When auto-provisioning, RAX = provisioned stack top. When manual, RAX = 0.
+//! - **‖** `arg_ptr` (R9) / `arg_len` (R12): argv carriage (Lane 3 proc11
+//!   extension; no renumbering). `(0, 0)` = no args — the exact
+//!   pre-extension behavior all existing callers keep. A non-zero pair
+//!   carries a user arg block: `arg_len` must pass the spawn length gate
+//!   (1..=256 bytes) BEFORE any copy, the kernel copies exactly
+//!   `arg_len` bytes from `arg_ptr` in the caller's address space, runs
+//!   full entry/args/caps admission, and stores the block in the target
+//!   TCB at commit for START delivery. Null ptr with non-zero length,
+//!   empty length, or length over 256 refuses with `u64::MAX` before any
+//!   allocation or commit.
 //!
 //! ### `SYS_TCB_FAULT_REPLY` Extended Args by Action
 //!

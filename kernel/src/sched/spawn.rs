@@ -53,32 +53,34 @@
 //!
 //! Honest residual gaps:
 //!
-//! - Checks 3 (argument block) are landed as door-form plumbing
-//!   ([`validate_arg_block_len`] / [`validate_args`] /
-//!   [`validate_entry_args_and_caps`], the last also backing
-//!   [`validate_request`]), but no production door carries real argv
-//!   bytes yet, because carriage needs an ABI decision this lane must
-//!   not invent: there is no spawn/process-create syscall row (boot
-//!   doors are kernel-internal and pass scalars — the loader passes
-//!   initramfs address/size in rdi/rsi, the consumer passes 0/0 — and
-//!   neither the manifest nor `create_user_thread` has an argument
-//!   block). Fabricating a block at those doors (scalar encoding, the
-//!   component name, a sentinel byte) would make check 3 vacuous, so
-//!   the doors still run checks 1, 2 and 4 only. A future door that
-//!   carries a block (a new process-create row, or a
-//!   `SYS_TCB_CONFIGURE` extension using its unused R9/R12 slots) must,
-//!   in the CONFIGURE validate-then-commit discipline: (1) run
+//! - Checks 3 (argument block): carriage LANDED (Lane 3 proc11) as a
+//!   `SYS_TCB_CONFIGURE` extension (architect decision; there is
+//!   still no spawn/process-create syscall row, and the boot doors
+//!   pass scalars — loader initramfs address/size in rdi/rsi,
+//!   consumer 0/0 — so they carry no block and run checks 1, 2 and
+//!   4 only; fabricating one there would make check 3 vacuous).
+//!   The extension uses the CONFIGURE arm's previously unused
+//!   R9/R12 slots (R9 = user arg-block ptr, R12 = arg-block len;
+//!   zero pair = no args, the exact pre-extension behavior for all
+//!   existing callers, including the boot doors and the
+//!   `tcb_configure` wrapper, which passes 0/0). In the CONFIGURE
+//!   validate-then-commit discipline the arm: (1) runs
 //!   [`validate_arg_block_len`] on the supplied length BEFORE any
 //!   copy, refusing empty/oversized with nothing allocated and never
-//!   truncate-copying an oversized block; (2) copy exactly that many
-//!   bytes from the caller's address space (`mm::usercopy`); then
-//!   (3) run [`validate_entry_args_and_caps`] before any
-//!   allocation/commit; and (4) store/deliver the bytes to the new
-//!   process — validation without delivery is not carriage. The
-//!   register/storage contract belongs to the ABI owner (both kernel
-//!   and shared ABI twins plus the user wrapper); until it lands, the
-//!   host matrix pins the door-form legs and the still-blocked
-//!   carriage.
+//!   truncate-copying an oversized block; (2) copies exactly that
+//!   many bytes from the caller's address space (`mm::usercopy`
+//!   copy-in); then (3) runs [`validate_entry_args_and_caps`]
+//!   before any allocation/commit; and (4) stores the admitted
+//!   block in the target TCB (`arg_block`/`arg_block_len`) at
+//!   commit, for START delivery (a zero-pair reconfigure clears
+//!   it). Both ABI twins document the register extension (no
+//!   renumbering; the abi-freeze gate stays green). Remaining gap:
+//!   consumption at START (placing the block on the target stack /
+//!   register handoff in the start path) is not yet wired — the
+//!   block is retained in the TCB, not yet delivered to user
+//!   memory; that step must ship under the start-path lock
+//!   discipline (stored-plan copy under the edit lock) rather than
+//!   being claimed here.
 //! - `SYS_TCB_CREATE` managed threads (Lane 3 Wave-5 of the orch2
 //!   series): cap-only admission is wired at the syscall door
 //!   (`kernel/src/syscall/mod.rs`, single arm). The door carries two
@@ -402,8 +404,8 @@ pub fn validate_args(args: &[u8]) -> Result<(), SpawnError> {
 }
 
 /// Door-form admission: checks 1, 2 and 4 in [`validate_request`]
-/// precedence, without the argument-block check (no production door
-/// supplies argv bytes today; see the module residual-gap note).
+/// precedence, without the argument-block check (the boot doors,
+/// which carry no block; see the module residual-gap note).
 pub fn validate_entry_and_caps(
     entry: u64,
     caps: &[Capability],
@@ -418,8 +420,8 @@ pub fn validate_entry_and_caps(
 /// capabilities). A door carrying real argv bytes runs this BEFORE any
 /// allocation/commit, so every refusal leaves zero partial state — the
 /// same validate-only-then-commit discipline as `SYS_TCB_CONFIGURE`
-/// entry admission. No production door calls this yet (carriage needs
-/// an ABI row; see the module residual-gap note).
+/// entry admission. The `SYS_TCB_CONFIGURE` arm calls this on the
+/// carried case (proc11; see the module residual-gap note).
 pub fn validate_entry_args_and_caps(
     entry: u64,
     args: &[u8],
