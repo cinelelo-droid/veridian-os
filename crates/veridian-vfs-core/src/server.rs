@@ -16,8 +16,13 @@
 //!
 //! * Path bytes are passed as `&[u8]` to `handle_open` — a real server
 //!   would copy them from the caller's address space via the IPC channel.
-//! * No real filesystem, no block I/O, no persistence.
+//! * No real filesystem, no block I/O, no persistence, except for
+//!   block-backed drivers registered through
+//!   [`VfsServer::register_block_driver`], which seed from and flush
+//!   back to an owned D1 sector image (see
+//!   [`crate::block_transport::D1BlockDriver`]).
 
+use crate::block_transport::{D1BlockDriver, D1SectorImage};
 use crate::error::{VfsError, VfsResult};
 use crate::fs_mock::{InMemoryMockFs, MockNodeId};
 use crate::ipc::{
@@ -284,6 +289,13 @@ impl fmt::Debug for FsPool {
 pub struct MockFsDriver {
     handles: [Option<DriverHandleState>; VFS_MAX_DRIVER_HANDLES],
     next_handle: u64,
+    /// Block backing attached by
+    /// [`VfsServer::register_block_driver`]; `None` for plain mock
+    /// drivers. When present, every mutating driver operation
+    /// flushes the filesystem to the D1 sectors before returning,
+    /// whether the caller is a `VfsServer` handler or the
+    /// in-process transport's direct driver path.
+    block_backing: Option<D1BlockDriver>,
     #[cfg(test)]
     pub(crate) read_count: std::cell::Cell<usize>,
     #[cfg(test)]
@@ -427,6 +439,7 @@ impl MockFsDriver {
         Self {
             handles: [NONE; VFS_MAX_DRIVER_HANDLES],
             next_handle: 1,
+            block_backing: None,
             #[cfg(test)]
             read_count: std::cell::Cell::new(0),
             #[cfg(test)]
@@ -459,6 +472,37 @@ impl MockFsDriver {
     /// Return the number of currently open handles.
     pub fn open_count(&self) -> usize {
         self.handles.iter().filter(|h| h.is_some()).count()
+    }
+
+    /// Attach (or clear) the block backing flushed to after every
+    /// mutating operation. Crate-private: only
+    /// [`VfsServer::register_block_driver`] installs one.
+    pub(crate) fn set_block_backing(&mut self, backing: Option<D1BlockDriver>) {
+        self.block_backing = backing;
+    }
+
+    /// The attached block backing, if any. This is the live copy:
+    /// mutating driver operations flush into it.
+    pub(crate) fn block_backing(&self) -> Option<&D1BlockDriver> {
+        self.block_backing.as_ref()
+    }
+
+    /// Detach and return the block backing, if any.
+    pub(crate) fn take_block_backing(&mut self) -> Option<D1BlockDriver> {
+        self.block_backing.take()
+    }
+
+    /// Flush `fs` to the attached block backing, if any.
+    ///
+    /// A flush failure (state the D1 format cannot represent)
+    /// surfaces as the operation's error; the in-memory mutation
+    /// stays applied, so the driver reports failure rather than
+    /// silently diverging from the sectors.
+    fn flush_block_backing(&mut self, fs: &InMemoryMockFs) -> VfsResult<()> {
+        match &mut self.block_backing {
+            Some(backing) => backing.flush(fs),
+            None => Ok(()),
+        }
     }
 
     /// Open a file or directory, returning a new [`DriverHandle`].
@@ -573,6 +617,7 @@ impl MockFsDriver {
             kind,
             granted_rights,
         });
+        self.flush_block_backing(fs)?;
         Ok(handle)
     }
 
@@ -651,6 +696,7 @@ impl MockFsDriver {
         let node_id = state.node_id;
         let offset = state.offset;
         let n = fs.write_data(node_id, offset as u64, src)?;
+        self.flush_block_backing(fs)?;
         if let Some(state) = self.state_mut(handle) {
             state.offset = offset.wrapping_add(n as i64);
         }
@@ -836,6 +882,7 @@ impl MockFsDriver {
             kind: HandleKind::File,
             granted_rights,
         });
+        self.flush_block_backing(fs)?;
         Ok(handle)
     }
 
@@ -849,17 +896,19 @@ impl MockFsDriver {
         group: GroupId,
     ) -> VfsResult<()> {
         fs.create_dir(path, mode, owner, group)?;
-        Ok(())
+        self.flush_block_backing(fs)
     }
 
     /// Unlink (remove) a file.
     pub fn unlink(&mut self, path: &NormalizedPath, fs: &mut InMemoryMockFs) -> VfsResult<()> {
-        fs.unlink(path)
+        fs.unlink(path)?;
+        self.flush_block_backing(fs)
     }
 
     /// Remove an empty directory.
     pub fn rmdir(&mut self, path: &NormalizedPath, fs: &mut InMemoryMockFs) -> VfsResult<()> {
-        fs.rmdir(path)
+        fs.rmdir(path)?;
+        self.flush_block_backing(fs)
     }
 
     /// Rename (move) a file or directory within the same filesystem.
@@ -869,7 +918,8 @@ impl MockFsDriver {
         new_path: &NormalizedPath,
         fs: &mut InMemoryMockFs,
     ) -> VfsResult<()> {
-        fs.rename(old_path, new_path)
+        fs.rename(old_path, new_path)?;
+        self.flush_block_backing(fs)
     }
 
     // -- internal helpers ---------------------------------------------------
@@ -2221,6 +2271,13 @@ pub struct VfsServer {
     driver_registry: alloc::boxed::Box<DriverRegistry>,
     open_files: alloc::boxed::Box<OpenFileTable>,
     fs_pool: FsPool,
+    /// Block-backed registration flags per registry slot, parallel
+    /// to `FsPool`, indexed by the same slot
+    /// `DriverRegistry::find_slot` returns. The sectors themselves
+    /// live inside the registered `MockFsDriver` (attached at
+    /// registration); this flag only records which slots took the
+    /// block registration path, for cleanup symmetry.
+    block_slots: alloc::boxed::Box<[bool; VFS_MAX_DRIVERS]>,
     /// Security credentials per process.
     process_security: alloc::boxed::Box<ProcessSecurityMap>,
     delegation_table: alloc::boxed::Box<DelegationTable>,
@@ -2251,6 +2308,7 @@ impl VfsServer {
             driver_registry: alloc::boxed::Box::new(DriverRegistry::new()),
             open_files: alloc::boxed::Box::new(OpenFileTable::new()),
             fs_pool: FsPool::new(),
+            block_slots: alloc::boxed::Box::new([false; VFS_MAX_DRIVERS]),
             process_security: alloc::boxed::Box::new(ProcessSecurityMap::new()),
             delegation_table: alloc::boxed::Box::new(DelegationTable::new()),
             delivery_table: alloc::boxed::Box::new(HandleDeliveryTable::new()),
@@ -3907,7 +3965,133 @@ impl VfsServer {
         driver: MockFsDriver,
     ) -> VfsResult<()> {
         self.driver_registry
-            .register_mock_driver(driver_id, driver, &mut self.fs_pool)
+            .register_mock_driver(driver_id, driver, &mut self.fs_pool)?;
+        // A reused slot must not inherit a previous block registration.
+        if let Some(idx) = self.driver_registry.find_slot(driver_id) {
+            self.block_slots[idx] = false;
+        }
+        Ok(())
+    }
+
+    /// Register a block-backed driver over an owned D1 sector image.
+    ///
+    /// Allocates a mock driver and filesystem from the pool exactly
+    /// like [`VfsServer::register_driver`], seeds the filesystem
+    /// from the image sectors via [`D1BlockDriver::seed`], and
+    /// attaches the backing to the driver so every mutating driver
+    /// operation flushes back to the sectors before returning (see
+    /// [`D1BlockDriver`]). Mount and namespace setup afterwards
+    /// is the caller's, identical to a mock driver.
+    ///
+    /// The driver owns the image while registered. Extract it with
+    /// [`VfsServer::take_block_driver_image`] (or inspect it through
+    /// [`VfsServer::block_driver_image`]) and register it on a fresh
+    /// server to reopen the persisted state.
+    ///
+    /// # Errors
+    ///
+    /// Propagates registration errors (`AlreadyExists`,
+    /// `TooManyDrivers`) and seed errors (`InvalidInput`, `IoError`,
+    /// `FileTooLarge`). On any error the half-registered driver is
+    /// rolled back, so the id and slot stay reusable.
+    pub fn register_block_driver(
+        &mut self,
+        driver_id: FsDriverId,
+        image: D1SectorImage,
+    ) -> VfsResult<()> {
+        let backing = D1BlockDriver::new(image)?;
+        if let Err(e) = self.register_driver(driver_id, MockFsDriver::new()) {
+            return Err(e);
+        }
+        let idx = match self.driver_registry.find_slot(driver_id) {
+            Some(idx) => idx,
+            None => return Err(VfsError::DriverNotFound),
+        };
+        let seeded = match self.fs_pool.get_mut(idx) {
+            Ok(fs) => backing.seed(fs),
+            Err(e) => Err(e),
+        };
+        if let Err(e) = seeded {
+            let _ = self
+                .driver_registry
+                .unregister_driver(driver_id, &mut self.fs_pool);
+            self.block_slots[idx] = false;
+            return Err(e);
+        }
+        // Attach the backing to the driver itself: the in-process
+        // transport calls driver read/write directly (bypassing the
+        // `handle_*` methods), so write-through must live in the
+        // driver's mutating operations, not only in handler tails.
+        // The driver holds the one live copy of the sectors; the
+        // slot flag is only the registration record.
+        match self.driver_registry.get_driver_mut(driver_id) {
+            Ok(driver) => driver.set_block_backing(Some(backing)),
+            Err(e) => {
+                let _ = self
+                    .driver_registry
+                    .unregister_driver(driver_id, &mut self.fs_pool);
+                return Err(e);
+            }
+        }
+        self.block_slots[idx] = true;
+        Ok(())
+    }
+
+    /// Unregister a driver and drop any block backing for its slot.
+    ///
+    /// The sector image leaves with the driver and is not modified;
+    /// unmounting does not flush. Prefer this over
+    /// `driver_registry_mut().unregister_driver`, which cannot clear
+    /// the registration flag parallel to the pool. Extract the
+    /// image first with [`VfsServer::take_block_driver_image`] if
+    /// it must survive.
+    pub fn unregister_block_driver(&mut self, driver_id: FsDriverId) -> VfsResult<()> {
+        let idx = self
+            .driver_registry
+            .find_slot(driver_id)
+            .ok_or(VfsError::DriverNotFound)?;
+        self.driver_registry
+            .unregister_driver(driver_id, &mut self.fs_pool)?;
+        self.block_slots[idx] = false;
+        Ok(())
+    }
+
+    /// Return the sector image backing `driver_id`, if the driver
+    /// was registered as block-backed and is still registered.
+    pub fn block_driver_image(&self, driver_id: FsDriverId) -> Option<&D1SectorImage> {
+        let driver = self.driver_registry.get_driver(driver_id).ok()?;
+        driver.block_backing().map(|b| b.sectors())
+    }
+
+    /// Detach `driver_id`'s block backing and return its sector
+    /// image, for reopening on a fresh server or serving through
+    /// the standalone read-only transport. The driver stays
+    /// registered as a plain mock driver (further mutations are
+    /// not persisted); returns `None` if the driver has no backing.
+    pub fn take_block_driver_image(
+        &mut self,
+        driver_id: FsDriverId,
+    ) -> Option<D1SectorImage> {
+        let idx = self.driver_registry.find_slot(driver_id)?;
+        let driver = self.driver_registry.get_driver_mut(driver_id).ok()?;
+        let backing = driver.take_block_backing()?;
+        self.block_slots[idx] = false;
+        Some(backing.into_sectors())
+    }
+
+    /// Flush `driver_id`'s filesystem back to its sector image.
+    ///
+    /// No-op (`Ok(())`) for drivers without a block backing. The
+    /// block-backed driver's mutating operations already flush
+    /// internally; this explicit form is the recovery point for
+    /// changes made by directly borrowing the filesystem through
+    /// [`VfsServer::get_driver_and_fs_mut`], which bypasses the
+    /// driver operations.
+    pub fn flush_block_driver(&mut self, driver_id: FsDriverId) -> VfsResult<()> {
+        let (driver, fs) = self
+            .driver_registry
+            .get_driver_mut_and_fs_mut(driver_id, &mut self.fs_pool)?;
+        driver.flush_block_backing(fs)
     }
 
     /// Convenience: get a driver and its filesystem by driver id (both mutable).

@@ -4,7 +4,9 @@
 //! does not depend on a particular disk driver. Sector zero contains the D1
 //! superblock and up to [`D1_MAX_ENTRIES`] flat, regular-file entries.
 
+use alloc::vec::Vec;
 use crate::error::{VfsError, VfsResult};
+use crate::fs_mock::{InMemoryMockFs, MockNodeId, VFS_MOCK_MAX_FILE_SIZE};
 use crate::ipc::{
     AcknowledgeHandleClaimRequest, AcknowledgeHandleClaimResponse, AcknowledgeHandleMoveRequest,
     AcknowledgeHandleMoveResponse, CancelHandleRequest, CancelHandleResponse, ClaimHandleRequest,
@@ -16,6 +18,8 @@ use crate::ipc::{
     VfsReplyHeader, WriteRequest, WriteResponse, VFS_DIRENT_NAME_MAX,
 };
 use crate::mock_transport::VfsTransport;
+use crate::path::normalize_path_bytes;
+use crate::security::{SYSTEM_GROUP_ID, SYSTEM_PRINCIPAL_ID};
 use crate::types::{FileMode, FileStat, FileType, ProcessId, SeekWhence, VfsHandle};
 
 /// Size of every sector in a D1 filesystem image.
@@ -69,6 +73,94 @@ where
     next_handle: u64,
 }
 
+/// Parse and validate a D1 superblock sector.
+///
+/// Shared by the read-only [`BlockVfsTransport`] constructor and by
+/// [`D1BlockDriver`], so both stacks accept exactly the same images.
+/// Returns the entry table and the live entry count.
+fn parse_d1_superblock(
+    sector: &[u8; D1_SECTOR_SIZE],
+) -> VfsResult<([D1Entry; D1_MAX_ENTRIES], usize)> {
+    if &sector[0..8] != D1_MAGIC || sector[12..16] != [0; 4] {
+        return Err(VfsError::InvalidInput);
+    }
+    let entry_count = u32::from_le_bytes(sector[8..12].try_into().unwrap()) as usize;
+    if entry_count > D1_MAX_ENTRIES {
+        return Err(VfsError::InvalidInput);
+    }
+
+    let mut entries = [EMPTY_ENTRY; D1_MAX_ENTRIES];
+    for index in 0..entry_count {
+        let base = D1_ENTRIES_OFFSET + index * D1_ENTRY_SIZE;
+        let raw_name = &sector[base..base + D1_NAME_LEN];
+        let name_len = raw_name.iter().position(|&byte| byte == 0).unwrap_or(D1_NAME_LEN);
+        if name_len == 0
+            || raw_name[..name_len]
+                .iter()
+                .any(|&byte| !byte.is_ascii() || byte == b'/')
+            || raw_name[name_len..].iter().any(|&byte| byte != 0)
+        {
+            return Err(VfsError::InvalidInput);
+        }
+        if entries[..index]
+            .iter()
+            .any(|entry| entry.name_len as usize == name_len && entry.name[..name_len] == raw_name[..name_len])
+        {
+            return Err(VfsError::InvalidInput);
+        }
+
+        let lba_start = u64::from_le_bytes(
+            sector[base + D1_NAME_LEN..base + D1_NAME_LEN + 8]
+                .try_into()
+                .unwrap(),
+        );
+        let byte_len = u64::from_le_bytes(
+            sector[base + D1_NAME_LEN + 8..base + D1_ENTRY_SIZE]
+                .try_into()
+                .unwrap(),
+        );
+        let sector_count = byte_len
+            .checked_add((D1_SECTOR_SIZE - 1) as u64)
+            .ok_or(VfsError::InvalidInput)?
+            / D1_SECTOR_SIZE as u64;
+        let lba_end = lba_start
+            .checked_add(sector_count)
+            .ok_or(VfsError::InvalidInput)?;
+        if lba_start == 0 {
+            return Err(VfsError::InvalidInput);
+        }
+        for previous in &entries[..index] {
+            let previous_sectors = previous
+                .byte_len
+                .checked_add((D1_SECTOR_SIZE - 1) as u64)
+                .ok_or(VfsError::InvalidInput)?
+                / D1_SECTOR_SIZE as u64;
+            let previous_end = previous
+                .lba_start
+                .checked_add(previous_sectors)
+                .ok_or(VfsError::InvalidInput)?;
+            if sector_count != 0
+                && previous_sectors != 0
+                && lba_start < previous_end
+                && previous.lba_start < lba_end
+            {
+                return Err(VfsError::InvalidInput);
+            }
+        }
+
+        entries[index].name.copy_from_slice(raw_name);
+        entries[index].name_len = name_len as u8;
+        entries[index].lba_start = lba_start;
+        entries[index].byte_len = byte_len;
+    }
+    let unused_offset = D1_ENTRIES_OFFSET + entry_count * D1_ENTRY_SIZE;
+    if sector[unused_offset..].iter().any(|&byte| byte != 0) {
+        return Err(VfsError::InvalidInput);
+    }
+
+    Ok((entries, entry_count))
+}
+
 impl<F> BlockVfsTransport<F>
 where
     F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
@@ -78,82 +170,7 @@ where
         let mut sector = [0u8; D1_SECTOR_SIZE];
         read_sector(0, &mut sector)?;
 
-        if &sector[0..8] != D1_MAGIC || sector[12..16] != [0; 4] {
-            return Err(VfsError::InvalidInput);
-        }
-        let entry_count = u32::from_le_bytes(sector[8..12].try_into().unwrap()) as usize;
-        if entry_count > D1_MAX_ENTRIES {
-            return Err(VfsError::InvalidInput);
-        }
-
-        let mut entries = [EMPTY_ENTRY; D1_MAX_ENTRIES];
-        for index in 0..entry_count {
-            let base = D1_ENTRIES_OFFSET + index * D1_ENTRY_SIZE;
-            let raw_name = &sector[base..base + D1_NAME_LEN];
-            let name_len = raw_name.iter().position(|&byte| byte == 0).unwrap_or(D1_NAME_LEN);
-            if name_len == 0
-                || raw_name[..name_len]
-                    .iter()
-                    .any(|&byte| !byte.is_ascii() || byte == b'/')
-                || raw_name[name_len..].iter().any(|&byte| byte != 0)
-            {
-                return Err(VfsError::InvalidInput);
-            }
-            if entries[..index]
-                .iter()
-                .any(|entry| entry.name_len as usize == name_len && entry.name[..name_len] == raw_name[..name_len])
-            {
-                return Err(VfsError::InvalidInput);
-            }
-
-            let lba_start = u64::from_le_bytes(
-                sector[base + D1_NAME_LEN..base + D1_NAME_LEN + 8]
-                    .try_into()
-                    .unwrap(),
-            );
-            let byte_len = u64::from_le_bytes(
-                sector[base + D1_NAME_LEN + 8..base + D1_ENTRY_SIZE]
-                    .try_into()
-                    .unwrap(),
-            );
-            let sector_count = byte_len
-                .checked_add((D1_SECTOR_SIZE - 1) as u64)
-                .ok_or(VfsError::InvalidInput)?
-                / D1_SECTOR_SIZE as u64;
-            let lba_end = lba_start
-                .checked_add(sector_count)
-                .ok_or(VfsError::InvalidInput)?;
-            if lba_start == 0 {
-                return Err(VfsError::InvalidInput);
-            }
-            for previous in &entries[..index] {
-                let previous_sectors = previous
-                    .byte_len
-                    .checked_add((D1_SECTOR_SIZE - 1) as u64)
-                    .ok_or(VfsError::InvalidInput)?
-                    / D1_SECTOR_SIZE as u64;
-                let previous_end = previous
-                    .lba_start
-                    .checked_add(previous_sectors)
-                    .ok_or(VfsError::InvalidInput)?;
-                if sector_count != 0
-                    && previous_sectors != 0
-                    && lba_start < previous_end
-                    && previous.lba_start < lba_end
-                {
-                    return Err(VfsError::InvalidInput);
-                }
-            }
-
-            entries[index].name.copy_from_slice(raw_name);
-            entries[index].name_len = name_len as u8;
-            entries[index].lba_start = lba_start;
-            entries[index].byte_len = byte_len;
-        }
-        let unused_offset = D1_ENTRIES_OFFSET + entry_count * D1_ENTRY_SIZE;
-        if sector[unused_offset..].iter().any(|&byte| byte != 0) {
-            return Err(VfsError::InvalidInput);
-        }
+        let (entries, entry_count) = parse_d1_superblock(&sector)?;
 
         Ok(Self {
             read_sector,
@@ -711,6 +728,205 @@ where
                 req.header.pid,
             ),
         }
+    }
+}
+
+/// In-memory D1 sector image owned by a [`D1BlockDriver`]: the
+/// same `Vec<[u8; D1_SECTOR_SIZE]>` shape the host tests use for
+/// [`BlockVfsTransport`] sector readers. Owned (not `Rc`-shared)
+/// so `VfsServer` stays `Send` and its `Clone` keeps the existing
+/// deep-copy semantics of the filesystem pool.
+pub type D1SectorImage = Vec<[u8; D1_SECTOR_SIZE]>;
+
+/// Writable block driver composing a D1 sector image with the
+/// [`VfsServer`](crate::server::VfsServer) driver registry.
+///
+/// The server has no `FsDriver` trait: `DriverRegistry` holds the
+/// concrete `MockFsDriver` and `FsPool` holds one `InMemoryMockFs`
+/// per driver, and every dispatch handler is written against that
+/// pair. This driver therefore composes at the registration seam
+/// instead of replacing the dispatch seam:
+///
+/// * [`D1BlockDriver::seed`] parses the sector image with the same
+///   validation as the read-only transport and populates the
+///   driver's `InMemoryMockFs` from the sectors.
+/// * [`D1BlockDriver::flush`] writes the filesystem's root regular
+///   files back into the sector image (superblock sector plus data
+///   sectors, in place). The block-backed `MockFsDriver` calls it
+///   after every successful mutating driver operation (open with
+///   create/truncate, create, write, mkdir, unlink, rmdir, rename),
+///   so accepted mutations are sector-backed before the operation
+///   returns — on both the `VfsServer` handler path and the
+///   in-process transport's direct driver path. Reads are served
+///   from the seeded filesystem, which is coherent because the
+///   image has a single writer (this driver) while mounted.
+///
+/// Limits inherited from the server filesystem seam: at most
+/// [`D1_MAX_ENTRIES`] flat regular files, names up to
+/// [`D1_NAME_LEN`] bytes with no `/`, and file contents up to
+/// `VFS_MOCK_MAX_FILE_SIZE` (256) bytes. State the D1 format cannot
+/// represent (subdirectories, a seventh file) fails `flush` with
+/// [`VfsError::Unsupported`] before any sector is touched; larger
+/// D1 files remain available through the standalone read-only
+/// [`BlockVfsTransport`].
+#[derive(Clone)]
+pub struct D1BlockDriver {
+    sectors: D1SectorImage,
+}
+
+impl D1BlockDriver {
+    /// Validate the image superblock, retaining the sectors for
+    /// seeding and flushing.
+    pub fn new(sectors: D1SectorImage) -> VfsResult<Self> {
+        let sector0 = sectors.first().ok_or(VfsError::InvalidInput)?;
+        parse_d1_superblock(sector0)?;
+        Ok(Self { sectors })
+    }
+
+    /// The sector image backing this driver.
+    pub fn sectors(&self) -> &D1SectorImage {
+        &self.sectors
+    }
+
+    /// Consume the driver, returning its sector image (the reopen
+    /// or standalone-transport handle).
+    pub fn into_sectors(self) -> D1SectorImage {
+        self.sectors
+    }
+
+    /// Populate `fs` (expected fresh from the pool) with the image
+    /// entries, in superblock order, owned by the system principal
+    /// with mode `0644` (the D1 format stores no owner or mode).
+    ///
+    /// # Errors
+    ///
+    /// * `InvalidInput` if the superblock no longer validates.
+    /// * `IoError` if an entry extent falls outside the image.
+    /// * `FileTooLarge` if an entry exceeds the server filesystem
+    ///   file-size limit; seeding stops at that entry.
+    pub fn seed(&self, fs: &mut InMemoryMockFs) -> VfsResult<()> {
+        let borrowed = &self.sectors;
+        let sector0 = borrowed.first().ok_or(VfsError::InvalidInput)?;
+        let (entries, entry_count) = parse_d1_superblock(sector0)?;
+        for entry in &entries[..entry_count] {
+            if entry.byte_len > VFS_MOCK_MAX_FILE_SIZE as u64 {
+                return Err(VfsError::FileTooLarge);
+            }
+            let name = &entry.name[..entry.name_len as usize];
+            let mut data = Vec::with_capacity(entry.byte_len as usize);
+            let sector_count =
+                entry.byte_len.div_ceil(D1_SECTOR_SIZE as u64);
+            for delta in 0..sector_count {
+                let lba = entry.lba_start + delta;
+                let sector = borrowed
+                    .get(lba as usize)
+                    .ok_or(VfsError::IoError)?;
+                let wanted = core::cmp::min(
+                    D1_SECTOR_SIZE as u64,
+                    entry.byte_len - data.len() as u64,
+                ) as usize;
+                data.extend_from_slice(&sector[..wanted]);
+            }
+            let mut path: Vec<u8> = Vec::with_capacity(name.len() + 1);
+            path.push(b'/');
+            path.extend_from_slice(name);
+            let normalized = normalize_path_bytes(&path)?;
+            fs.create_file(
+                &normalized,
+                FileMode::new_regular(0o644),
+                &data,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Write the filesystem's root regular files back into the
+    /// sector image, in directory order.
+    ///
+    /// Data sectors are laid out from LBA 1 in that order and the
+    /// superblock sector is rewritten last, so the image validates
+    /// under [`parse_d1_superblock`] (and therefore under
+    /// [`BlockVfsTransport`]) at every observable point. The image
+    /// vector is resized in place to the laid-out length.
+    ///
+    /// # Errors
+    ///
+    /// * `Unsupported` if the root holds a subdirectory or more
+    ///   than [`D1_MAX_ENTRIES`] files, or a name the D1 format
+    ///   cannot represent. No sector is modified in this case: the
+    ///   whole filesystem is validated and collected first.
+    pub fn flush(&mut self, fs: &InMemoryMockFs) -> VfsResult<()> {
+        let root = MockNodeId::new(1);
+        let mut files: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+        let mut index = 0u32;
+        while let Some(entry) = fs.read_dir_entry(root, index)? {
+            index += 1;
+            if entry.file_type != FileType::File {
+                return Err(VfsError::Unsupported);
+            }
+            if entry.name_len == 0 || entry.name_len as usize > D1_NAME_LEN {
+                return Err(VfsError::Unsupported);
+            }
+            let name_len = entry.name_len as usize;
+            let name = &entry.name[..name_len];
+            if name
+                .iter()
+                .any(|&byte| !byte.is_ascii() || byte == b'/' || byte == 0)
+            {
+                return Err(VfsError::Unsupported);
+            }
+            if files.len() >= D1_MAX_ENTRIES {
+                return Err(VfsError::Unsupported);
+            }
+            let mut path: Vec<u8> = Vec::with_capacity(name_len + 1);
+            path.push(b'/');
+            path.extend_from_slice(name);
+            let normalized = normalize_path_bytes(&path)?;
+            let id = fs.lookup(&normalized)?;
+            let mut data = alloc::vec![0u8; entry.size as usize];
+            let got = fs.read_data(id, 0, &mut data)?;
+            data.truncate(got as usize);
+            files.push((name.to_vec(), data));
+        }
+
+        // Assign contiguous extents from LBA 1 in directory order.
+        // A zero-length file keeps the next LBA (which parses fine:
+        // the transport only rejects LBA 0 and zero-sector extents
+        // never overlap).
+        let mut lbas: Vec<u64> = Vec::with_capacity(files.len());
+        let mut next_lba = 1u64;
+        for (_, data) in &files {
+            lbas.push(next_lba);
+            next_lba += (data.len() as u64).div_ceil(D1_SECTOR_SIZE as u64);
+        }
+        let needed = (next_lba as usize).max(1);
+
+        let sectors = &mut self.sectors;
+        sectors.resize(needed, [0u8; D1_SECTOR_SIZE]);
+        for (file_index, (_, data)) in files.iter().enumerate() {
+            let lba = lbas[file_index] as usize;
+            for (chunk_index, chunk) in data.chunks(D1_SECTOR_SIZE).enumerate() {
+                let sector = &mut sectors[lba + chunk_index];
+                sector.fill(0);
+                sector[..chunk.len()].copy_from_slice(chunk);
+            }
+        }
+        let mut sector0 = [0u8; D1_SECTOR_SIZE];
+        sector0[0..8].copy_from_slice(D1_MAGIC);
+        sector0[8..12].copy_from_slice(&(files.len() as u32).to_le_bytes());
+        for (file_index, ((name, data), lba)) in files.iter().zip(lbas.iter()).enumerate() {
+            let base = D1_ENTRIES_OFFSET + file_index * D1_ENTRY_SIZE;
+            sector0[base..base + name.len()].copy_from_slice(name);
+            sector0[base + D1_NAME_LEN..base + D1_NAME_LEN + 8]
+                .copy_from_slice(&lba.to_le_bytes());
+            sector0[base + D1_NAME_LEN + 8..base + D1_ENTRY_SIZE]
+                .copy_from_slice(&(data.len() as u64).to_le_bytes());
+        }
+        sectors[0] = sector0;
+        sectors.truncate(needed);
+        Ok(())
     }
 }
 
@@ -3562,5 +3778,121 @@ mod tests {
         }
         set_count(&mut mutated, 0);
         assert!(assert_constructor_mutation(mutated, "empty fs"));
+    }
+
+    // -- D1BlockDriver (Lane 1 Wave-12) -------------------------------------
+    //
+    // The writable driver behind `VfsServer::register_block_driver`:
+    // seeding reads the shared sectors, flushing writes them back.
+
+    fn npb(path: &str) -> crate::path::NormalizedPath {
+        normalize_path_bytes(path.as_bytes()).unwrap()
+    }
+
+    fn fs_read(fs: &InMemoryMockFs, path: &str) -> Vec<u8> {
+        let id = fs.lookup(&npb(path)).unwrap();
+        let mut buf = vec![0u8; fs.file_size(id).unwrap() as usize];
+        let got = fs.read_data(id, 0, &mut buf).unwrap();
+        buf.truncate(got as usize);
+        buf
+    }
+
+    #[test]
+    fn block_driver_seed_flush_roundtrip_through_shared_sectors() {
+        let mut driver = D1BlockDriver::new(image(&[(b"hello", 1, b"hello-bytes")])).unwrap();
+
+        let mut fs = InMemoryMockFs::new();
+        driver.seed(&mut fs).unwrap();
+        assert_eq!(fs_read(&fs, "/hello"), b"hello-bytes");
+
+        fs.create_file(
+            &npb("/created"),
+            FileMode::new_regular(0o644),
+            b"created-bytes",
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+        )
+        .unwrap();
+        driver.flush(&fs).unwrap();
+
+        // The flushed sectors validate under the read-only transport
+        // and carry both files byte-exactly.
+        let mut transport = transport(driver.sectors().clone());
+        let mut buf = [0u8; 32];
+        let created = open(&mut transport, b"/created");
+        assert!(created.header.result.is_ok());
+        let rsp = read(&mut transport, created.handle, &mut buf);
+        assert_eq!(&buf[..rsp.bytes as usize], b"created-bytes");
+        let hello = open(&mut transport, b"/hello");
+        let rsp = read(&mut transport, hello.handle, &mut buf);
+        assert_eq!(&buf[..rsp.bytes as usize], b"hello-bytes");
+
+        // Reseeding a fresh filesystem from the same sectors (the
+        // reopen path) recovers the created file.
+        let mut reopened = InMemoryMockFs::new();
+        driver.seed(&mut reopened).unwrap();
+        assert_eq!(fs_read(&reopened, "/created"), b"created-bytes");
+        assert_eq!(fs_read(&reopened, "/hello"), b"hello-bytes");
+    }
+
+    #[test]
+    fn block_driver_new_rejects_bad_magic_and_empty_image() {
+        let mut bad = image(&[(b"a", 1, b"x")]);
+        bad[0][0] = b'X';
+        assert_eq!(
+            D1BlockDriver::new(bad).err(),
+            Some(VfsError::InvalidInput)
+        );
+        assert_eq!(
+            D1BlockDriver::new(vec![]).err(),
+            Some(VfsError::InvalidInput)
+        );
+    }
+
+    #[test]
+    fn block_driver_seed_rejects_entry_over_mock_file_limit() {
+        // The image itself is a valid D1 image (the read-only
+        // transport accepts it), but the server filesystem seam caps
+        // file contents at VFS_MOCK_MAX_FILE_SIZE, so seeding must
+        // refuse rather than truncate.
+        let big = vec![b'x'; VFS_MOCK_MAX_FILE_SIZE + 1];
+        let driver = D1BlockDriver::new(image(&[(b"big", 1, &big)])).unwrap();
+        let mut fs = InMemoryMockFs::new();
+        assert_eq!(driver.seed(&mut fs).err(), Some(VfsError::FileTooLarge));
+    }
+
+    #[test]
+    fn block_driver_flush_rejects_unrepresentable_state_without_touching_sectors() {
+        let mut driver = D1BlockDriver::new(image(&[(b"hello", 1, b"hi")])).unwrap();
+        let before = driver.sectors().clone();
+
+        // A subdirectory has no D1 representation.
+        let mut fs = InMemoryMockFs::new();
+        driver.seed(&mut fs).unwrap();
+        fs.create_dir(
+            &npb("/sub"),
+            FileMode::new_directory(0o755),
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+        )
+        .unwrap();
+        assert_eq!(driver.flush(&fs).err(), Some(VfsError::Unsupported));
+        assert_eq!(driver.sectors().as_slice(), before.as_slice());
+
+        // Seven files exceed the six-entry superblock.
+        let mut fs7 = InMemoryMockFs::new();
+        for index in 0..7 {
+            let path = npb(&std::format!("/f{index}"));
+            fs7.create_file(
+                &path,
+                FileMode::new_regular(0o644),
+                b"x",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        }
+        assert_eq!(driver.flush(&fs7).err(), Some(VfsError::Unsupported));
+        assert_eq!(driver.sectors().as_slice(), before.as_slice());
     }
 }
