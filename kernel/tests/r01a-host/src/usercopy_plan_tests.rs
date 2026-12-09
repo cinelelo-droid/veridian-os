@@ -4530,7 +4530,7 @@ fn sec36_serve_one_refusal_census_buffer_bounds_pin() {
         "serve_wire_request(",
         "let reply_frames = outcome.reply_len / WIRE_FRAME_BYTES;",
         "frame_to_words(",
-        "send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT, dec.request_id, &words) == u64::MAX",
+        "send_words(vfs_boot::VFS_SERVER_SEND_SLOT, dec.request_id, &words) == u64::MAX",
     ] {
         assert!(win.contains(needle), "refusal site shape: {needle} (sec36)");
     }
@@ -4748,9 +4748,11 @@ fn sec37_all_rights_blast_radius_census_pin() {
         "endpoint retype sources bootstrap untyped (sec37)"
     );
 
-    // Boot body whole window (wave39 flip): endpoint, reply and
-    // TCB parents retyped, server configured with zero roots
-    // (keep current init roots), grant mints slots 12/13.
+    // Boot body whole window (wave39 flip; wave46 flip): endpoint
+    // and reply parents retyped (reply in SpawnTask), server
+    // root retyped and locals minted, server configured with
+    // zero vspace and the dedicated cspace root, grant mints
+    // slots 12/13.
     let win = between(&main, "fn boot_vfs_server() {", "fn sender_loop(");
     for needle in [
         "retype_endpoint(vfs_boot::CPTR_VFS_ENDPOINT)",
@@ -4762,12 +4764,12 @@ fn sec37_all_rights_blast_radius_census_pin() {
     ] {
         assert!(win.contains(needle), "boot body shape: {needle} (sec37, wave39 grant)");
     }
-    assert_eq!(win.matches("cnode_mint(").count(), 2, "grant mint census in boot body (sec37, wave39)");
+    assert_eq!(win.matches("cnode_mint(").count(), 4, "mint census in boot body (sec37: wave39 grant mints 2 + wave46 server-local mints 2)");
     let cfg_at = win.find("tcb_configure(").expect("server configure (sec37)");
     let cfg_flat = flat(&win[cfg_at..(cfg_at + 400).min(win.len())]);
     assert!(
-        cfg_flat.contains("vfs_server_thread_entryas*const()asu64,0,0,0"),
-        "server configure zero roots (sec37)"
+        cfg_flat.contains("vfs_server_thread_entryas*const()asu64,0,0,vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT"),
+        "server configure zero vspace + dedicated cspace root (sec37, wave46 flip)"
     );
     for needle in [
         "(0 => keep target current vspace)",
@@ -4776,17 +4778,18 @@ fn sec37_all_rights_blast_radius_census_pin() {
         assert!(sys.contains(needle), "zero-root rule: {needle} (sec37)");
     }
 
-    // Serve window reaches the init root endpoint parents directly
-    // by root slot, confirming the shared-cspace scope.
+    // Serve window reaches only the minted server-local slots
+    // in its dedicated root (wave46 flip of the shared-cspace
+    // scope): the init root parents stay mint sources in init.
     let serve = between(
         &main,
         "fn vfs_server_serve_one() {",
         "extern \"C\" fn vfs_server_thread_entry",
     );
     assert!(
-        serve.contains("recv_word(vfs_boot::CPTR_VFS_ENDPOINT")
-            && serve.contains("send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT"),
-        "server uses init root endpoint slots (sec37)"
+        serve.contains("recv_word(vfs_boot::VFS_SERVER_RECV_SLOT")
+            && serve.contains("send_words(vfs_boot::VFS_SERVER_SEND_SLOT"),
+        "server uses its server-local endpoint slots (sec37, wave46 flip)"
     );
 
     // Shell contrast: own radix-6 cspace root cap (ALL parent held
@@ -4952,20 +4955,20 @@ fn sec38_server_task_inherited_cspace_slot_census_pin() {
     let cfg_at = win.find("tcb_configure(").expect("server configure (sec38)");
     let cfg_flat = flat(&win[cfg_at..(cfg_at + 400).min(win.len())]);
     assert!(
-        cfg_flat.contains("vfs_server_thread_entryas*const()asu64,0,0,0"),
-        "server configure passes zero vspace and cspace roots (sec38)"
+        cfg_flat.contains("vfs_server_thread_entryas*const()asu64,0,0,vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT"),
+        "server configure passes zero vspace and the dedicated cspace root (sec38, wave46 flip)"
     );
     assert!(
-        !cfg_flat.contains("CSPACE") && !cfg_flat.contains("2001"),
-        "server configure names no cspace root (sec38)"
+        cfg_flat.contains("CPTR_VFS_SERVER_CSPACE_ROOT") && !cfg_flat.contains("2001"),
+        "server configure names its own cspace root, not the shell root 2001 (sec38, wave46)"
     );
     assert!(
-        main.contains("keyboard-driver pattern: init vspace/cspace inherited"),
-        "documented inheritance pattern at spawn (sec38)"
+        main.contains("keyboard-driver pattern for the vspace"),
+        "documented spawn pattern at spawn (sec38, wave46 wording)"
     );
     assert!(
-        !main.contains("SERVER_CSPACE"),
-        "no dedicated server cspace root today (sec38)"
+        main.contains("CPTR_VFS_SERVER_CSPACE_ROOT"),
+        "dedicated server cspace root exists in main (sec38, wave46 flip)"
     );
 
     // Slot census on the shared init root: consts for 2100, 2101,
@@ -4974,8 +4977,9 @@ fn sec38_server_task_inherited_cspace_slot_census_pin() {
         "pub const CPTR_VFS_TCB: u64 = 2100;",
         "pub const CPTR_VFS_ENDPOINT: u64 = 2101;",
         "pub const CPTR_VFS_REPLY_ENDPOINT: u64 = 2102;",
+        "pub const CPTR_VFS_SERVER_CSPACE_ROOT: u64 = 2103;",
     ] {
-        assert!(boot.contains(needle), "boot slot const: {needle} (sec38)");
+        assert!(boot.contains(needle), "boot slot const: {needle} (sec38; wave46 root)");
     }
     assert!(
         runtime.contains("const CPTR_BOOTSTRAP_UNTYPED: u64 = 1;"),
@@ -4990,18 +4994,21 @@ fn sec38_server_task_inherited_cspace_slot_census_pin() {
         "extern \"C\" fn vfs_server_thread_entry",
     );
     assert_eq!(
-        serve.matches("recv_word(vfs_boot::CPTR_VFS_ENDPOINT").count(),
+        serve.matches("recv_word(vfs_boot::VFS_SERVER_RECV_SLOT").count(),
         2,
-        "serve receives on root slot 2101 twice (sec38)"
+        "serve receives on server-local slot 1 twice (sec38, wave46 flip)"
     );
     assert_eq!(
-        serve.matches("send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT").count(),
+        serve.matches("send_words(vfs_boot::VFS_SERVER_SEND_SLOT").count(),
         2,
-        "serve sends on root slot 2102 twice (sec38; wave40: reply + trailer)"
+        "serve sends on server-local slot 2 twice (sec38; wave40: reply + trailer; wave46: local)"
     );
     assert!(
-        !serve.contains("CPTR_VFS_TCB") && !serve.contains("CPTR_BOOTSTRAP_UNTYPED"),
-        "serve window unused slots 2100 and 1 stay untouched (sec38)"
+        !serve.contains("CPTR_VFS_TCB")
+            && !serve.contains("CPTR_VFS_ENDPOINT")
+            && !serve.contains("CPTR_VFS_REPLY_ENDPOINT")
+            && !serve.contains("CPTR_BOOTSTRAP_UNTYPED"),
+        "serve window touches neither init slot 2100, the 2101/2102 parents, nor bootstrap slot 1 (sec38, wave46)"
     );
 
     // Plan order: the task spawns before the grant step retypes
@@ -5010,9 +5017,9 @@ fn sec38_server_task_inherited_cspace_slot_census_pin() {
     // the attenuated rights a dedicated server cspace would mint.
     ord(
         &win,
-        "tcb_create(vfs_boot::CPTR_VFS_TCB, 7)",
         "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)",
-        "spawn before reply endpoint retype",
+        "tcb_create(vfs_boot::CPTR_VFS_TCB, 7)",
+        "reply endpoint retype in spawn before create (sec38, wave46 flip)",
     );
     assert!(
         sys.contains("lookup_typed_cptr(frame.rdi, CapType::Endpoint, CapRights::READ)")

@@ -51,8 +51,12 @@
 //!   and the grantpath37/38 host pins proved the mint chain into the
 //!   shell cspace (ALL parents in init, WRITE-only into slot 12,
 //!   READ-only into slot 13, occupied slots refuse, children hold
-//!   no GRANT). `GrantShellCap` now retypes the reply endpoint,
-//!   mints both shell caps, and reports `SeamBlocked` on any
+//!   no GRANT). The reply endpoint is retyped by the spawn step
+//!   (wave46: the server task runs under its own dedicated
+//!   cspace root, so the reply parent must exist before the
+//!   server-local mints and the configure that installs that
+//!   root); `GrantShellCap` mints both shell caps from the
+//!   retained parents and reports `SeamBlocked` on any
 //!   refusal (partial grant included; a partial grant whose
 //!   slot 12 landed cleans up by revoking the request parent
 //!   in the init cspace, whose CDT cascade sweeps the minted
@@ -85,8 +89,11 @@
 #![allow(dead_code)]
 
 /// Init root-cspace slot for the VFS server thread TCB. Server thread
-/// follows the keyboard-driver pattern: same vspace/cspace as init, so no
-/// code-frame payload copy is needed. 2100 sits clear of the shell block
+/// follows the keyboard-driver pattern for its vspace (the init vspace
+/// is kept, so no code-frame payload copy is needed and init statics
+/// stay reachable), but it runs under its own dedicated cspace root
+/// ([`CPTR_VFS_SERVER_CSPACE_ROOT`], configured at spawn) instead of
+/// inheriting this root. 2100 sits clear of the shell block
 /// (2000..=2093: TCB/cspace/notif/shmem-frame + code/rodata bases in
 /// `main.rs`) and of every other root slot in `runtime.rs`.
 pub const CPTR_VFS_TCB: u64 = 2100;
@@ -96,12 +103,46 @@ pub const CPTR_VFS_ENDPOINT: u64 = 2101;
 /// Init root-cspace slot for the reply endpoint: the server task
 /// sends reply frames here and the shell receives them. Sits clear
 /// of the 2100 block like the slots above and is unused in the init
-/// root cspace today. Retyped by the grant step (wave39), mirroring
-/// the request-endpoint retype shape. The server task inherits the
-/// init cspace, so it reaches this slot directly once retyped; the
-/// shell receives a minted read-only copy at
-/// [`SHELL_VFS_REPLY_SLOT`].
+/// root cspace today. Retyped by the spawn step, before the server
+/// locals are minted and the server task is configured (the reply
+/// object must exist before it can be minted into the server root),
+/// mirroring the request-endpoint retype shape. The server task
+/// reaches it through its WRITE-only minted copy at server-local
+/// [`VFS_SERVER_SEND_SLOT`]; the shell receives a minted read-only
+/// copy at [`SHELL_VFS_REPLY_SLOT`].
 pub const CPTR_VFS_REPLY_ENDPOINT: u64 = 2102;
+/// Init root-cspace slot for the VFS server task's own dedicated
+/// cspace root (wave46 F1). Next free slot after the contiguous
+/// 2100/2101/2102 block, same next-free class the shell slots
+/// below use; clear of the shell block (2000..=2093) and inside
+/// the radix-12 init root. Retyped as a CNode by the spawn step
+/// at radix 6 (64 slots: the kernel-bounded [4..12] range, the
+/// shell/echo/shmem dedicated-root precedent; radix 4 would be
+/// the 16-slot minimum for the two locals below, radix 6 buys
+/// headroom for the same negligible cost). The spawn step mints
+/// exactly two attenuated locals into it — the request parent
+/// READ-only at [`VFS_SERVER_RECV_SLOT`] and the reply parent
+/// WRITE-only at [`VFS_SERVER_SEND_SLOT`], badge 0 — then
+/// configures the server task with this cap as its cspace root
+/// (R8) before starting it. The parents stay at 2101/2102 in
+/// this root as mint sources (including for the shell grant).
+pub const CPTR_VFS_SERVER_CSPACE_ROOT: u64 = 2103;
+
+/// Server-cspace local slot holding the minted request-endpoint
+/// cap (READ-only: the server task receives wire frames here).
+/// Single-sourced here like the shell slots below so the spawn
+/// mint destination and the serve-loop receive cannot drift.
+/// Local slot 1 follows the aux dedicated-root convention
+/// (`AUX_CNODE_ENDPOINT_SLOT` in `runtime.rs`); slot 0 is the
+/// self slot, which the server path never touches (the kernel
+/// reads the stored `tcb.cspace_root`).
+pub const VFS_SERVER_RECV_SLOT: u64 = 1;
+/// Server-cspace local slot holding the minted reply-endpoint
+/// cap (WRITE-only: the server task sends reply frames here).
+/// Local slot 2 follows the aux convention
+/// (`AUX_CNODE_CROSS_ENDPOINT_SLOT` in `runtime.rs`), next after
+/// the receive local [`VFS_SERVER_RECV_SLOT`].
+pub const VFS_SERVER_SEND_SLOT: u64 = 2;
 
 /// Shell-cspace slot receiving the minted VFS endpoint cap. The shell
 /// cspace is radix 6 (slots 0..=63); in use today: 0 = self copy,
@@ -149,8 +190,10 @@ pub const VFS_SHELL_GRANT_RIGHTS: u32 = 1 << 1;
 /// and never sends on the reply endpoint). Value mirrors
 /// `CAP_RIGHT_READ` in `shared/src/syscall_abi.rs`, under the same
 /// pinning arrangement as [`VFS_SHELL_GRANT_RIGHTS`] above. The
-/// server sends with the retained root cap at
-/// [`CPTR_VFS_REPLY_ENDPOINT`].
+/// server sends with its WRITE-only local mint at
+/// [`VFS_SERVER_SEND_SLOT`] of its dedicated cspace root; the
+/// retained parent at [`CPTR_VFS_REPLY_ENDPOINT`] stays in the
+/// init root as the grant step's mint source.
 pub const VFS_SHELL_REPLY_RIGHTS: u32 = 1 << 0;
 
 /// B1 seam flag: the init link constructs and configures a `VfsServer`
@@ -174,8 +217,10 @@ pub enum Step {
     /// registration, mount, shell credentials). Runs for real since
     /// B1 cleared; the server drops after this step until B2.
     ConstructServer,
-    /// Spawn the server thread (keyboard-driver pattern: inherits init
-    /// vspace/cspace, blocks receiving on `CPTR_VFS_ENDPOINT`).
+    /// Spawn the server thread (keyboard-driver pattern for the
+    /// vspace; dedicated cspace root at
+    /// `CPTR_VFS_SERVER_CSPACE_ROOT`, blocks receiving on the
+    /// server-local `VFS_SERVER_RECV_SLOT`).
     SpawnTask,
     /// Mint a send-only endpoint cap into the shell cspace at
     /// `SHELL_VFS_ENDPOINT_SLOT` with `VFS_SHELL_GRANT_RIGHTS`.

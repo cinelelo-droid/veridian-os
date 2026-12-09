@@ -73,7 +73,7 @@ fn lane8_wave42_census_cnode_revoke_vfs_endpoint_grant_arm_pin() {
     assert_eq!(count(&grant, "CPTR_VFS_ENDPOINT"), 2, "grant-arm endpoint naming census (mint plus revoke)");
     assert_eq!(count(&main, "cnode_revoke(vfs_boot::CPTR_VFS_ENDPOINT)"), 1, "qualified VFS endpoint revoke census file-wide in main");
     assert_eq!(count(&main, "cnode_revoke(CPTR_VFS_ENDPOINT)"), 0, "bare VFS endpoint revoke census file-wide in main");
-    assert_eq!(count(&main, "CPTR_VFS_ENDPOINT"), 5, "CPTR_VFS_ENDPOINT naming census file-wide in main");
+    assert_eq!(count(&main, "CPTR_VFS_ENDPOINT"), 4, "CPTR_VFS_ENDPOINT naming census file-wide in main (wave46: request retype + spawn mint source + grant mint source + partial-cleanup revoke; serve recvs moved to the server-local slot)");
     assert!(idx(&grant, "CPTR_VFS_ENDPOINT") < idx(&grant, "cnode_revoke(vfs_boot::CPTR_VFS_ENDPOINT)"), "order: endpoint mint before partial-cleanup revoke");
 }
 

@@ -209,8 +209,9 @@ fn lane8_wave43_f1_serve_need_two_slots_pin() {
         assert!(boot.contains(needle), "boot slot const: {needle} (wave43 need)");
     }
     assert!(
-        !boot.contains("2103") && !main.contains("2103"),
-        "slot 2103 still free pre-implementation (wave43 need)"
+        boot.contains("pub const CPTR_VFS_SERVER_CSPACE_ROOT: u64 = 2103;")
+            && main.contains("CPTR_VFS_SERVER_CSPACE_ROOT"),
+        "slot 2103 taken by the dedicated server root (wave46 flip)"
     );
 
     let serve = window(
@@ -219,14 +220,14 @@ fn lane8_wave43_f1_serve_need_two_slots_pin() {
         "extern \"C\" fn vfs_server_thread_entry",
     );
     assert_eq!(
-        count(&serve, "recv_word(vfs_boot::CPTR_VFS_ENDPOINT"),
+        count(&serve, "recv_word(vfs_boot::VFS_SERVER_RECV_SLOT"),
         2,
-        "serve receives on 2101 at two sites = one READ cap needed (wave43 need)"
+        "serve receives on server-local slot 1 at two sites = one READ cap needed (wave46 flip)"
     );
     assert_eq!(
-        count(&serve, "send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT"),
+        count(&serve, "send_words(vfs_boot::VFS_SERVER_SEND_SLOT"),
         2,
-        "serve sends on 2102 at two sites = one WRITE cap needed (wave43 need)"
+        "serve sends on server-local slot 2 at two sites = one WRITE cap needed (wave46 flip)"
     );
     assert!(
         serve.contains("yield_now()"),
@@ -234,6 +235,8 @@ fn lane8_wave43_f1_serve_need_two_slots_pin() {
     );
     assert!(
         !serve.contains("CPTR_VFS_TCB")
+            && !serve.contains("CPTR_VFS_ENDPOINT")
+            && !serve.contains("CPTR_VFS_REPLY_ENDPOINT")
             && !serve.contains("CPTR_BOOTSTRAP_UNTYPED")
             && !serve.contains("tcb_configure")
             && !serve.contains("tcb_create")

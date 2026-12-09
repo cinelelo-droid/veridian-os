@@ -2172,10 +2172,15 @@ const VFS_SERVER_MAX_FRAMES: usize = veridian_vfs_proto::wire_transport::WIRE_RE
 /// refuses a data-carrying Write typed before dispatch (proven
 /// host-side), and non-Read staging stays zero-length. Every
 /// refusal path yields and returns; the task never exits and
-/// never panics. The grant step retypes the reply endpoint in the
-/// init cspace this task shares, so reply sends target slot 2102
-/// directly; before the grant they refuse synchronously on the
-/// missing cap and the rest of that reply is abandoned. Reply
+/// never panics. This task runs under its own dedicated cspace
+/// root (wave46), so receives target server-local slot 1
+/// (`VFS_SERVER_RECV_SLOT`, the READ-only mint of the request
+/// parent) and reply sends target server-local slot 2
+/// (`VFS_SERVER_SEND_SLOT`, the WRITE-only mint of the reply
+/// parent); neither parent slot in the init root nor the
+/// bootstrap untyped slot is reachable from here. Before the
+/// shell grant they refuse synchronously on the missing peer
+/// and the rest of that reply is abandoned. Reply
 /// sends are rendezvous: the shell reply door drains every reply
 /// frame before this task receives again (blocker B2 in
 /// vfs_boot.rs, cleared wave39). The shell is the only holder of
@@ -2189,7 +2194,7 @@ fn vfs_server_serve_one() {
     use veridian_vfs_proto::wire_codec::WIRE_FRAME_BYTES;
     let req_buf = unsafe { &mut *core::ptr::addr_of_mut!(VFS_SERVER_REQ_BUF) };
     let mut out = RecvOutput::new();
-    if recv_word(vfs_boot::CPTR_VFS_ENDPOINT, &mut out) == u64::MAX || out.length != 8 {
+    if recv_word(vfs_boot::VFS_SERVER_RECV_SLOT, &mut out) == u64::MAX || out.length != 8 {
         yield_now();
         return;
     }
@@ -2209,7 +2214,7 @@ fn vfs_server_serve_one() {
     let mut got = 1usize;
     while got < frames {
         let mut next = RecvOutput::new();
-        if recv_word(vfs_boot::CPTR_VFS_ENDPOINT, &mut next) == u64::MAX || next.length != 8 {
+        if recv_word(vfs_boot::VFS_SERVER_RECV_SLOT, &mut next) == u64::MAX || next.length != 8 {
             yield_now();
             return;
         }
@@ -2282,7 +2287,7 @@ fn vfs_server_serve_one() {
                 return;
             }
         };
-        if send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT, dec.request_id, &words) == u64::MAX {
+        if send_words(vfs_boot::VFS_SERVER_SEND_SLOT, dec.request_id, &words) == u64::MAX {
             yield_now();
             return;
         }
@@ -2334,7 +2339,7 @@ fn vfs_server_serve_one() {
                         return;
                     }
                 };
-                if send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT, dec.request_id, &words)
+                if send_words(vfs_boot::VFS_SERVER_SEND_SLOT, dec.request_id, &words)
                     == u64::MAX
                 {
                     yield_now();
@@ -2347,8 +2352,9 @@ fn vfs_server_serve_one() {
 }
 
 /// VFS server task entry (wave32, serving since wave37): same
-/// vspace/cspace as init (keyboard-driver pattern), serving wire
-/// frames on the VFS endpoint for as long as the task runs.
+/// vspace as init (keyboard-driver pattern), own dedicated
+/// cspace root (wave46), serving wire frames on the VFS
+/// endpoint for as long as the task runs.
 extern "C" fn vfs_server_thread_entry() -> ! {
     loop {
         vfs_server_serve_one();
@@ -2430,25 +2436,63 @@ fn boot_vfs_server() {
                 }
             }
             // Spawn the retained server on its own task
-            // (keyboard-driver pattern: init vspace/cspace inherited,
-            // no payload copy). The entry serves wire frames on the
-            // VFS endpoint; no client can send until the grant step
-            // below mints the shell caps.
+            // (keyboard-driver pattern for the vspace: init vspace
+            // kept, no payload copy) under its own dedicated
+            // cspace root (wave46 F1). Order is load-bearing:
+            // retype the reply endpoint parent AND the server
+            // root CNode first, then mint the two attenuated
+            // server locals (request parent READ-only into local
+            // slot 1, reply parent WRITE-only into local slot 2,
+            // badge 0 — the mirror image of the shell grant
+            // below), then configure the task with the server
+            // root as its cspace (R8, vspace kept zero), then
+            // start. The root is retyped at radix 6 (64 slots:
+            // kernel-bounded [4..12], the shell/echo/shmem
+            // dedicated-root precedent; radix 4 is the 16-slot
+            // minimum for the two locals). Fail closed: any
+            // retype or mint refusal (occupied slot, pool or
+            // untyped exhaustion) fails this step exactly like
+            // every other spawn failure — the task is never
+            // configured with a half-built root and never
+            // started under the inherited init cspace. The
+            // entry serves wire frames on the VFS endpoint; no
+            // client can send until the grant step below mints
+            // the shell caps.
             Step::SpawnTask => match retained_server.take() {
                 Some(server) => {
                     unsafe {
                         *core::ptr::addr_of_mut!(VFS_SERVER_RETAINED) = Some(server);
                     }
-                    let spawned = retype_tcb(vfs_boot::CPTR_VFS_TCB) != u64::MAX
-                        && tcb_create(vfs_boot::CPTR_VFS_TCB, 7) != u64::MAX
-                        && tcb_configure(
-                            vfs_boot::CPTR_VFS_TCB,
-                            vfs_server_thread_entry as *const () as u64,
-                            0,
-                            0,
-                            0,
-                        ) != u64::MAX
-                        && tcb_start(vfs_boot::CPTR_VFS_TCB) != u64::MAX;
+                    let spawned =
+                        retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT) != u64::MAX
+                            && retype_cnode_into(
+                                vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT,
+                                6,
+                            ) != u64::MAX
+                            && cnode_mint(
+                                vfs_boot::CPTR_VFS_ENDPOINT,
+                                vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT,
+                                vfs_boot::VFS_SERVER_RECV_SLOT,
+                                CAP_RIGHT_READ,
+                                0,
+                            ) != u64::MAX
+                            && cnode_mint(
+                                vfs_boot::CPTR_VFS_REPLY_ENDPOINT,
+                                vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT,
+                                vfs_boot::VFS_SERVER_SEND_SLOT,
+                                CAP_RIGHT_WRITE,
+                                0,
+                            ) != u64::MAX
+                            && retype_tcb(vfs_boot::CPTR_VFS_TCB) != u64::MAX
+                            && tcb_create(vfs_boot::CPTR_VFS_TCB, 7) != u64::MAX
+                            && tcb_configure(
+                                vfs_boot::CPTR_VFS_TCB,
+                                vfs_server_thread_entry as *const () as u64,
+                                0,
+                                0,
+                                vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT,
+                            ) != u64::MAX
+                            && tcb_start(vfs_boot::CPTR_VFS_TCB) != u64::MAX;
                     if spawned {
                         print("[init] VFS server task spawned\n");
                         StepOutcome::Ok
@@ -2466,15 +2510,18 @@ fn boot_vfs_server() {
             // rights is the echo setup shape; the shell cspace
             // root (slot 2001, ALL rights from its retype) stays
             // live after validation with slots 12/13 free. Order:
-            // retype the reply endpoint in the init cspace first
-            // (the server task shares that cspace, so its reply
-            // send to slot 2102 keeps working), then mint
-            // WRITE-only into shell slot 12, then READ-only into
-            // slot 13. Mint stamps the caller badge (0 here, the
+            // the reply parent was retyped by the spawn step
+            // above (wave46: it had to exist before the server
+            // locals were minted and the server task configured
+            // with its dedicated root; the server sends through
+            // its WRITE-only local mint, so no shared-cspace
+            // slot is involved), then mint WRITE-only into shell
+            // slot 12, then READ-only into slot 13. Mint stamps
+            // the caller badge (0 here, the
             // echo precedent); the parents keep ALL rights and
             // GRANT, the children hold no GRANT and cannot
-            // re-mint. Every refusal (retype, either mint,
-            // occupied slot) falls back to SeamBlocked for this
+            // re-mint. Every refusal (either mint, occupied
+            // slot) falls back to SeamBlocked for this
             // step: a partial grant (slot 12 landed, slot 13
             // refused) is a refusal, reported honestly the same
             // way. Partial-grant cleanup (wave41): when the
@@ -2491,16 +2538,13 @@ fn boot_vfs_server() {
             // the server task already yields on any receive refusal
             // from its missing slot.
             Step::GrantShellCap => {
-                let reply_ready =
-                    retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT) != u64::MAX;
-                let endpoint_granted = reply_ready
-                    && cnode_mint(
-                        vfs_boot::CPTR_VFS_ENDPOINT,
-                        CPTR_SHELL_CSPACE_ROOT,
-                        vfs_boot::SHELL_VFS_ENDPOINT_SLOT,
-                        vfs_boot::VFS_SHELL_GRANT_RIGHTS,
-                        0,
-                    ) != u64::MAX;
+                let endpoint_granted = cnode_mint(
+                    vfs_boot::CPTR_VFS_ENDPOINT,
+                    CPTR_SHELL_CSPACE_ROOT,
+                    vfs_boot::SHELL_VFS_ENDPOINT_SLOT,
+                    vfs_boot::VFS_SHELL_GRANT_RIGHTS,
+                    0,
+                ) != u64::MAX;
                 let granted = endpoint_granted
                     && cnode_mint(
                         vfs_boot::CPTR_VFS_REPLY_ENDPOINT,

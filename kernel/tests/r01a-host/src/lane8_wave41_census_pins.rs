@@ -51,12 +51,12 @@ fn idx(src: &str, needle: &str) -> usize {
 fn lane8_wave41_census_serve_send_yield_return_pin() {
     let main = source_pins::read_anchor("init/src/main.rs");
     let serve = window(&main, "fn vfs_server_serve_one() {", "fn vfs_server_thread_entry()");
-    assert_eq!(count(&serve, "send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT"), 2, "serve_one reply send census (reply + Read trailer)");
+    assert_eq!(count(&serve, "send_words(vfs_boot::VFS_SERVER_SEND_SLOT"), 2, "serve_one reply send census (reply + Read trailer; wave46: server-local slot)");
     assert_eq!(count(&serve, "yield_now();"), 15, "serve_one refusal yield census");
     assert_eq!(count(&serve, "yield_now"), 15, "serve_one yield_now naming census in window");
     assert_eq!(count(&serve, "return;"), 15, "serve_one code return census");
     assert_eq!(count(&serve, "return"), 16, "serve_one raw return substring census (15 code + comment word returns)");
-    assert_eq!(count(&main, "send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT"), 2, "reply send census file-wide in main");
+    assert_eq!(count(&main, "send_words(vfs_boot::VFS_SERVER_SEND_SLOT"), 2, "reply send census file-wide in main (wave46)");
 }
 
 // ---------------------------------------------------------------------
@@ -74,8 +74,9 @@ fn lane8_wave41_census_decode_reply_and_reply_endpoint_naming_pin() {
     let serve = window(&main, "fn vfs_server_serve_one() {", "fn vfs_server_thread_entry()");
     assert_eq!(count(&main, "decode_reply"), 2, "decode_reply naming census in main");
     assert_eq!(count(&serve, "decode_reply"), 1, "decode_reply naming census in serve_one window (trailer gate)");
-    assert_eq!(count(&main, "CPTR_VFS_REPLY_ENDPOINT"), 4, "CPTR_VFS_REPLY_ENDPOINT naming census in main");
-    assert_eq!(count(&serve, "CPTR_VFS_REPLY_ENDPOINT"), 2, "CPTR_VFS_REPLY_ENDPOINT naming census in serve_one window (two sends)");
+    assert_eq!(count(&main, "CPTR_VFS_REPLY_ENDPOINT"), 3, "CPTR_VFS_REPLY_ENDPOINT naming census in main (wave46: spawn retype + spawn mint + grant mint)");
+    assert_eq!(count(&serve, "CPTR_VFS_REPLY_ENDPOINT"), 0, "CPTR_VFS_REPLY_ENDPOINT naming census in serve_one window (wave46: serve sends on the minted local)");
+    assert_eq!(count(&serve, "vfs_boot::VFS_SERVER_SEND_SLOT"), 2, "server-local reply slot naming census in serve_one window (wave46: two sends)");
 }
 
 // ---------------------------------------------------------------------

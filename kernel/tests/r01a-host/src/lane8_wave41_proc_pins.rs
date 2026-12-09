@@ -236,11 +236,11 @@ fn lane8_wave41_grant_arm_cleanup_pin() {
     let main = source_pins::read_anchor("init/src/main.rs");
     let win = window(&main, "fn boot_vfs_server() {", "fn sender_loop(");
     let arm = window(&win, "Step::GrantShellCap => {", "Step::MarkReady => StepOutcome::Ok");
-    assert_eq!(count(&arm, "let reply_ready ="), 1, "reply-ready flag census in arm");
+    assert_eq!(count(&arm, "let reply_ready ="), 0, "reply-ready flag census in arm (wave46: retype moved to SpawnTask)");
     assert_eq!(count(&arm, "let endpoint_granted ="), 1, "endpoint-granted flag census in arm");
     assert_eq!(count(&arm, "let granted ="), 1, "granted flag census in arm");
-    assert_eq!(count(&arm, "&&"), 2, "short-circuit join census in arm");
-    assert_eq!(count(&arm, "!= u64::MAX"), 3, "not-MAX check census in arm");
+    assert_eq!(count(&arm, "&&"), 1, "short-circuit join census in arm (wave46)");
+    assert_eq!(count(&arm, "!= u64::MAX"), 2, "not-MAX check census in arm (wave46)");
     assert_eq!(count(&arm, "cnode_mint("), 2, "mint census in arm");
     assert_eq!(count(&arm, "cnode_revoke(vfs_boot::CPTR_VFS_ENDPOINT)"), 1, "parent-revoke cleanup census in arm");
     assert_eq!(count(&arm, "if endpoint_granted {"), 1, "cleanup gate census in arm");
@@ -248,11 +248,11 @@ fn lane8_wave41_grant_arm_cleanup_pin() {
     assert_eq!(count(&arm, "vfs_boot::SHELL_VFS_ENDPOINT_SLOT"), 1, "endpoint slot literal only in slot 12 mint");
     assert_eq!(count(&arm, "cnode_revoke(12"), 0, "no direct slot-12 revoke addressing in arm");
 
-    let retype_at = idx(&arm, "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)");
+    let retype_at = idx(&win, "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)");
+    assert!(retype_at < idx(&win, "Step::GrantShellCap => {"), "order: reply retype in SpawnTask before the grant arm (wave46)");
     let mint12_at = idx(&arm, "cnode_mint(");
     let mint13_at = find_after(&arm, mint12_at + 1, "cnode_mint(");
     let revoke_at = idx(&arm, "cnode_revoke(vfs_boot::CPTR_VFS_ENDPOINT)");
-    assert!(retype_at < mint12_at, "order: reply retype before first mint");
     assert!(mint12_at < mint13_at, "order: first mint before second mint");
     assert!(mint13_at < revoke_at, "order: cleanup revoke after both mints");
     assert!(idx(&arm, "if endpoint_granted {") < revoke_at, "order: cleanup gate before revoke");

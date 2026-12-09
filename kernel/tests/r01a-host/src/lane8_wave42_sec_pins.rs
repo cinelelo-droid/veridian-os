@@ -268,15 +268,15 @@ fn lane8_wave42_sec_grant_revoke_gating_pin() {
     let main = source_pins::read_anchor("init/src/main.rs");
     let arm = window(&main, "Step::GrantShellCap => {", "Step::MarkReady");
     assert_eq!(
-        count(arm, "let endpoint_granted = reply_ready"),
+        count(arm, "let endpoint_granted = cnode_mint("),
         1,
-        "endpoint_granted definition census"
+        "endpoint_granted definition census (wave46: reply retype moved to SpawnTask)"
     );
-    let def_at = idx(arm, "let endpoint_granted = reply_ready");
+    let def_at = idx(arm, "let endpoint_granted = cnode_mint(");
     assert_eq!(
         count(&arm[def_at..], "&& cnode_mint("),
-        2,
-        "both mints short-circuit behind their readiness flags"
+        1,
+        "reply mint short-circuits behind endpoint_granted (wave46)"
     );
     assert_eq!(
         count(arm, "cnode_revoke(vfs_boot::CPTR_VFS_ENDPOINT)"),
@@ -407,7 +407,7 @@ fn lane8_wave42_sec_revoke_cascade_chain_pin() {
 fn lane8_wave42_sec_revoke_collateral_bound_pin() {
     let main = source_pins::read_anchor("init/src/main.rs");
     let srv = window(&main, "fn vfs_server_serve_one()", "fn boot_vfs_server()");
-    let recv_at = idx(srv, "recv_word(vfs_boot::CPTR_VFS_ENDPOINT");
+    let recv_at = idx(srv, "recv_word(vfs_boot::VFS_SERVER_RECV_SLOT");
     assert!(
         recv_at < idx(srv, "yield_now();"),
         "server yields on first receive refusal (revoked parent included)"

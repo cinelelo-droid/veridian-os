@@ -56,9 +56,9 @@ fn idx(src: &str, needle: &str) -> usize {
 fn lane8_wave37_entry_loop_census_pin() {
     let main = source_pins::read_anchor("init/src/main.rs");
     let serve = window(&main, "fn vfs_server_serve_one()", "fn vfs_server_thread_entry()");
-    assert_eq!(count(&serve, "recv_word(vfs_boot::CPTR_VFS_ENDPOINT"), 2, "serve_one request recv census");
+    assert_eq!(count(&serve, "recv_word(vfs_boot::VFS_SERVER_RECV_SLOT"), 2, "serve_one request recv census (wave46: server-local slot)");
     assert_eq!(count(&serve, "serve_wire_request("), 1, "serve_one dispatch census");
-    assert_eq!(count(&serve, "send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT"), 2, "serve_one reply send census (wave40: + trailer send)");
+    assert_eq!(count(&serve, "send_words(vfs_boot::VFS_SERVER_SEND_SLOT"), 2, "serve_one reply send census (wave40: + trailer send; wave46: server-local slot)");
     assert_eq!(count(&serve, "yield_now();"), 15, "serve_one refusal yield census (wave40: +5 trailer-leg)");
     assert_eq!(count(&serve, "addr_of_mut!(VFS_SERVER_RETAINED)"), 1, "serve_one retained read census");
 
@@ -118,9 +118,10 @@ fn lane8_wave37_reply_endpoint_const_pin() {
     assert_eq!(count(&boot, "CPTR_VFS_REPLY_ENDPOINT"), 4, "reply endpoint vfs_boot naming census");
 
     let main = source_pins::read_anchor("init/src/main.rs");
-    assert_eq!(count(&main, "CPTR_VFS_REPLY_ENDPOINT"), 4, "reply endpoint main naming census (wave40: + trailer send)");
+    assert_eq!(count(&main, "CPTR_VFS_REPLY_ENDPOINT"), 3, "reply endpoint main naming census (wave46: spawn retype + spawn mint source + grant mint source; serve sends moved to the server-local slot)");
     let serve = window(&main, "fn vfs_server_serve_one()", "fn vfs_server_thread_entry()");
-    assert_eq!(count(&serve, "vfs_boot::CPTR_VFS_REPLY_ENDPOINT"), 2, "reply endpoint serve use census (wave40: reply + trailer sends)");
+    assert_eq!(count(&serve, "vfs_boot::CPTR_VFS_REPLY_ENDPOINT"), 0, "reply endpoint serve use census (wave46: serve uses the minted local)");
+    assert_eq!(count(&serve, "vfs_boot::VFS_SERVER_SEND_SLOT"), 2, "server-local reply slot serve census (wave46: reply + trailer sends)");
 }
 
 // ---------------------------------------------------------------------

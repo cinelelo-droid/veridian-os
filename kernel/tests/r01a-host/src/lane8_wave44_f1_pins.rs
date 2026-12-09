@@ -163,14 +163,18 @@ fn lane8_wave44_f1_current_order_must_flip_pin() {
         "order: request retype before server create today (wave44 S4)"
     );
     assert!(
-        idx(&win, "tcb_configure(")
-            < idx(&win, "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)"),
-        "order: zero-root configure PRECEDES reply retype today; bundled wave flips this (wave44 S4)"
+        idx(&win, "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)")
+            < idx(&win, "tcb_configure("),
+        "order: reply retype PRECEDES dedicated-root configure (wave46 flip of wave44 census)"
     );
     assert!(
         idx(&win, "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)")
             < idx(&win, "cnode_mint("),
-        "order: reply retype before shell mints in GrantShellCap (wave44 S4)"
+        "order: reply retype before server-local mints in SpawnTask (wave46)"
+    );
+    assert!(
+        idx(&win, "cnode_mint(") < idx(&win, "tcb_configure("),
+        "order: server-local mints before configure (wave46)"
     );
 }
 
