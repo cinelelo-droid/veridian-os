@@ -22,6 +22,19 @@ GREEN_LOG = """\
 """
 GREEN_SIDECAR = "iter1_exit_status=124\niter1_timeout_status=timed_out\n"
 
+# Advisory boot-step lines (waves 10-12 literals; see
+# serial_log_markers.BOOT_STEP_PATTERNS). Synthetic fixtures only.
+BOOT_LOG = """\
+[KERN] VeridianOS boot
+[loader] virtio-blk driver spawned successfully!
+[SYSCALL] SYS_TCB_CONFIGURE: arg-block ptr is null with non-zero length
+[SYSCALL] SYS_CALL copy_to_user failed: receiver has no VSpace
+[SYSCALL] SYS_REPLY_RECV copy_to_user failed: target has no VSpace
+Run /init as init process
+VeridianOS Linux guest init reached
+[SVM DEBUG] build_prepared_linux_guest entry
+"""
+
 
 def verdict_of(log, sidecar_text):
     parsed = slm.parse_serial_log(log)
@@ -130,6 +143,88 @@ class WxAuditTests(unittest.TestCase):
         self.assertEqual(parsed["wx_status"], "unreadable")
 
 
+class BootStepMarkerTests(unittest.TestCase):
+    def test_all_boot_step_markers_detected(self):
+        verdict, parsed, _ = verdict_of(GREEN_LOG + BOOT_LOG, GREEN_SIDECAR)
+        self.assertEqual(parsed["boot_markers_found"], 8)
+        self.assertTrue(all(parsed["boot_markers"].values()))
+        self.assertEqual(parsed["boot_status"], "complete")
+        self.assertEqual(verdict, "GREEN")
+
+    def test_boot_steps_advisory_absent_verdict_unchanged(self):
+        # Healthy native smp=1 log: no boot-step lines, still GREEN.
+        verdict, parsed, _ = verdict_of(GREEN_LOG, GREEN_SIDECAR)
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(parsed["boot_status"], "absent")
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(verdict, "GREEN")
+
+    def test_boot_step_partial_status(self):
+        _, parsed, _ = verdict_of(
+            GREEN_LOG + "[KERN] VeridianOS boot\n", GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["boot_markers_found"], 1)
+        self.assertEqual(parsed["boot_status"], "partial")
+        self.assertTrue(parsed["boot_markers"]["boot_kern_boot"])
+        self.assertFalse(parsed["boot_markers"]["boot_vmx_guest_prep_entry"])
+
+    def test_unanchored_kern_and_loader_mentions_not_counted(self):
+        log = (
+            GREEN_LOG
+            + "note: [KERN] VeridianOS boot\n"
+            + "prefix [loader] virtio-blk driver spawned successfully!\n"
+        )
+        _, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["boot_markers_found"], 0)
+
+    def test_copy_to_user_reason_suffixes_matched(self):
+        log = GREEN_LOG + (
+            "[SYSCALL] SYS_CALL copy_to_user failed: some typed reason\n"
+            "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: other\n"
+        )
+        _, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertTrue(
+            parsed["boot_markers"]["boot_syscall_call_copy_to_user_failed"]
+        )
+        self.assertTrue(
+            parsed["boot_markers"][
+                "boot_syscall_reply_recv_copy_to_user_failed"
+            ]
+        )
+
+    def test_boot_step_literals_exist_in_kernel_init_source(self):
+        # No invented markers: every advisory pattern's literal must
+        # appear verbatim in kernel/init source at the pinned path.
+        root = Path(__file__).resolve().parent.parent
+        expectations = {
+            "kernel/src/main.rs": ["[KERN] VeridianOS boot"],
+            "init/src/loader.rs": [
+                "[loader] virtio-blk driver spawned successfully!"
+            ],
+            "kernel/src/syscall/mod.rs": [
+                "[SYSCALL] SYS_TCB_CONFIGURE: arg-block ptr is null "
+                "with non-zero length",
+                "[SYSCALL] SYS_CALL copy_to_user failed:",
+                "[SYSCALL] SYS_CALL copy_to_user failed: "
+                "receiver has no VSpace",
+                "[SYSCALL] SYS_REPLY_RECV copy_to_user failed:",
+                "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: "
+                "target has no VSpace",
+            ],
+            "kernel/src/arch/x86_64/linux_boot.rs": [
+                "Run /init as init process",
+                "VeridianOS Linux guest init reached",
+            ],
+            "kernel/src/arch/x86_64/vmx.rs": [
+                "[SVM DEBUG] build_prepared_linux_guest entry"
+            ],
+        }
+        for rel, literals in expectations.items():
+            text = (root / rel).read_text(encoding="utf-8")
+            for literal in literals:
+                self.assertIn(literal, text, f"{literal!r} not in {rel}")
+
+
 class CliTests(unittest.TestCase):
     def run_cli(self, log_text, sidecar_text=None):
         tmp = tempfile.TemporaryDirectory()
@@ -154,6 +249,15 @@ class CliTests(unittest.TestCase):
         self.assertIn("markers_found=3/3", proc.stdout)
         self.assertIn("sidecar_exit_status=124", proc.stdout)
         self.assertIn("wx_status=absent", proc.stdout)
+
+    def test_cli_boot_step_lines(self):
+        proc = self.run_cli(GREEN_LOG + BOOT_LOG, GREEN_SIDECAR)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("markers_found=3/3", proc.stdout)
+        self.assertIn("boot_markers_found=8/8", proc.stdout)
+        self.assertIn("boot_status=complete", proc.stdout)
+        self.assertIn("boot_kern_boot=found", proc.stdout)
+        self.assertIn("boot_linux_init_guest_marker=found", proc.stdout)
 
     def test_cli_red_exit_1_on_missing_marker(self):
         proc = self.run_cli(GREEN_LOG.replace("BSP-only before INIT\n", ""), GREEN_SIDECAR)

@@ -14,6 +14,21 @@ W+X lines are the `[PTE-AUDIT]` serial report of shared/src/pte_audit.rs
 change the smp=1 verdict, because phase2_boot_run.sh does not check them
 and the audit has no guest call site at the pin (runbook sec.4/5).
 
+Boot-step lines (BOOT_STEP_PATTERNS, boot_status) are likewise advisory:
+they cover kernel/init and Linux-guest steps whose serial literals landed
+or changed in waves 10-12 (SYS_TCB_CONFIGURE argv carriage and the
+SYS_CALL/SYS_REPLY_RECV copy_to_user reports in kernel/src/syscall/mod.rs;
+the InitReached vocabulary and guest-prep entry on the relocated-GPA
+Linux path). They are profile-dependent -- a native smp=1 log never
+carries the Linux-guest lines and a healthy boot never carries the
+failure-path syscall lines -- so requiring them would false-RED healthy
+boots. They are surfaced found/missing and never change the verdict,
+exactly like the W+X lines. Every pattern is anchored to a literal that
+exists in kernel/init source (pinned by test_serial_log_markers.py);
+none is invented. The Linux InitReached lines use end-of-line
+contains-semantics, mirroring linux_line_is_init_reached in
+kernel/src/arch/x86_64/linux_boot.rs (UART lines may carry prefixes).
+
 Verdicts: GREEN (markers + exit 124), RED (marker missing or exit != 124),
 INCOMPLETE (no sidecar supplied -- fail closed, never guess timeout state).
 
@@ -37,6 +52,40 @@ MARKER_PATTERNS = {
     ),
 }
 
+# Advisory boot-step markers (never required for GREEN; see docstring).
+# Literals verified in source by test_serial_log_markers.py:
+#   boot_kern_boot          kernel/src/main.rs "[KERN] VeridianOS boot"
+#   boot_init_loader_*      init/src/loader.rs "[loader] virtio-blk ..."
+#   boot_syscall_tcb_*      kernel/src/syscall/mod.rs SYS_TCB_CONFIGURE
+#   boot_syscall_*_copy_*   kernel/src/syscall/mod.rs copy_to_user failed
+#   boot_linux_init_*       kernel/src/arch/x86_64/linux_boot.rs markers
+#   boot_vmx_guest_prep     kernel/src/arch/x86_64/vmx.rs guest-prep entry
+BOOT_STEP_PATTERNS = {
+    "boot_kern_boot": re.compile(r"^\[KERN\] VeridianOS boot[ \t]*$"),
+    "boot_init_loader_virtio_spawned": re.compile(
+        r"^\[loader\] virtio-blk driver spawned successfully![ \t]*$"
+    ),
+    "boot_syscall_tcb_configure_argblock_null": re.compile(
+        r"^\[SYSCALL\] SYS_TCB_CONFIGURE: arg-block ptr is null "
+        r"with non-zero length[ \t]*$"
+    ),
+    "boot_syscall_call_copy_to_user_failed": re.compile(
+        r"^\[SYSCALL\] SYS_CALL copy_to_user failed: .+[ \t]*$"
+    ),
+    "boot_syscall_reply_recv_copy_to_user_failed": re.compile(
+        r"^\[SYSCALL\] SYS_REPLY_RECV copy_to_user failed: .+[ \t]*$"
+    ),
+    "boot_linux_init_kernel_marker": re.compile(
+        r"^.*Run /init as init process[ \t]*$"
+    ),
+    "boot_linux_init_guest_marker": re.compile(
+        r"^.*VeridianOS Linux guest init reached[ \t]*$"
+    ),
+    "boot_vmx_guest_prep_entry": re.compile(
+        r"^\[SVM DEBUG\] build_prepared_linux_guest entry[ \t]*$"
+    ),
+}
+
 WX_HEADER = re.compile(
     r"^\[PTE-AUDIT\] (\S+) (0x[0-9a-fA-F]+)-(0x[0-9a-fA-F]+): "
     r"(\d+) W\+X violation\(s\), (\d+) unreadable table\(s\)[ \t]*$"
@@ -52,12 +101,23 @@ SIDECAR_TIMEOUT_KEYS = ("iter1_timeout_status", "timeout_status")
 
 
 def parse_serial_log(text):
-    """Return marker presence and [PTE-AUDIT] findings for serial log text."""
+    """Return marker/boot-step presence and [PTE-AUDIT] findings."""
     lines = text.splitlines()
     markers = {
         name: any(pat.match(line) for line in lines)
         for name, pat in MARKER_PATTERNS.items()
     }
+    boot_markers = {
+        name: any(pat.match(line) for line in lines)
+        for name, pat in BOOT_STEP_PATTERNS.items()
+    }
+    boot_found = sum(boot_markers.values())
+    if boot_found == 0:
+        boot_status = "absent"
+    elif boot_found == len(BOOT_STEP_PATTERNS):
+        boot_status = "complete"
+    else:
+        boot_status = "partial"
     wx_headers = []
     wx_viol_lines = 0
     wx_verdicts = {}
@@ -93,6 +153,9 @@ def parse_serial_log(text):
     return {
         "markers": markers,
         "markers_found": sum(markers.values()),
+        "boot_markers": boot_markers,
+        "boot_markers_found": boot_found,
+        "boot_status": boot_status,
         "wx_headers": wx_headers,
         "wx_viol_lines": wx_viol_lines,
         "wx_verdicts": wx_verdicts,
@@ -141,6 +204,14 @@ def render(parsed, sidecar, verdict):
     for name in MARKER_PATTERNS:
         lines.append(f"{name}={'found' if parsed['markers'][name] else 'missing'}")
     lines.append(f"markers_found={parsed['markers_found']}/{len(MARKER_PATTERNS)}")
+    for name in BOOT_STEP_PATTERNS:
+        lines.append(
+            f"{name}={'found' if parsed['boot_markers'][name] else 'missing'}"
+        )
+    lines.append(
+        f"boot_markers_found={parsed['boot_markers_found']}/{len(BOOT_STEP_PATTERNS)}"
+    )
+    lines.append(f"boot_status={parsed['boot_status']}")
     if sidecar is None:
         lines.append("sidecar_exit_status=none")
         lines.append("sidecar_timeout=unknown")
