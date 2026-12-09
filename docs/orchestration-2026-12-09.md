@@ -1073,6 +1073,45 @@ D1 pin fresh `e4af856c...5f4a` 8388608 B; ESP --check-pin
 MATCH (15677440 B). TESTED only — still nothing BOOTED (QEMU
 absent). Disk 7.9G free (90%).
 
+## Wave 28 (base c45dcbd61, integrated tip 30c3bb6af)
+
+All 9 lanes reviewed APPROVE, merged low-to-high risk. Lane 2
+`orch2/lane2-vfs26` server flush rollback LANDED: MockFsDriver
+snapshots fs+handles before mutating ops (open/write/create/mkdir/
+unlink/rmdir/rename) when block backing attached and restores on
+flush refusal, so refused flush leaves fs view == sector view and
+no collateral persistence; wave-20 seed pins preserved. Integrator
+flipped the two wave-27 divergence pins to the post-fix contract.
+Lane 7 `orch2/lane7-sec26` set_affinity missing-TCB fallthrough
+FIXED: both direct setters now let-else Err(stale thread identity)
+before any write (Ready internal writes + dual-setter last-wins
+remain documented residuals). Lane 3 `orch2/lane3-proc27` sibling
+covered-check hardened to overlap form (defense in depth).
+Lane 1 `orch2/lane1-shell26` exhaustive 256-byte two-layer
+classification (104 handled / 152 declined consistently across
+route_byte and feed in all editor states) — pins only.
+Lane 4 `orch2/lane4-linuxboot27` synthetic VmxCapabilities audit:
+builder reads no caps field except Ept::new gates intentionally
+satisfied synthetically on SVM; probed-caps threading would refuse
+valid SVM guests — pins only. Lane 5 `orch2/lane5-bridge27`
+HELLO exhaustive 27-cell grid + type-max boundary + second-HELLO
+purity — pins only, no deviation. Lane 6 `orch2/lane6-boot27`
+s10_matrix sidecar FAIL-SAFE FIXED: propagates wrapper rc every
+iteration, validates all six ws4_* keys + accel/backend pairs
+(pre-fix silently GREEN 23/23 on bad inputs). Lane 8
+`orch2/lane8-verify27` adversarial wave-27 verify all PASS
+(overflow latent LOW unreachable). Lane 9 `orch2/lane9-ci26`
+clean first-attempt matrix on base.
+
+Architect gates on integrated tip (independent): r01a-host
+2006 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1383 passed; shared vb_decide 99 passed;
+abi-freeze/slots/inv-sym PASS; lane6 fixtures 16 + 42 + 33 +
+s10 5 PASS; kernel build exit 0 (ELF 12487088 B); init LINK
+exit 0 (ELF 336192 B, sha256 edde5e0f... unchanged); D1 pin fresh
+`e4af856c...5f4a` 8388608 B; ESP --check-pin MATCH (15677440 B).
+TESTED only — still nothing BOOTED (QEMU absent). Disk 7.7G free (90%).
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
