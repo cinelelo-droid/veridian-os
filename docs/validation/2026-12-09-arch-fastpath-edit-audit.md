@@ -894,8 +894,11 @@ captured, and no early return in the span (sec17 pending
 template: `sender_tid` lookup at `mod.rs:4141-4143`
 completes before the take at `:4149`, single
 `write_recv_output` at `:4150-4156`, `drop(_edit)` at
-`:4157`, log-only arm after). **Verdict: no site qualifies.
-No migration was attempted; `syscall/mod.rs` is untouched.**
+`:4157`, log-only arm after). **Verdict (corrected wave-23 per Lane 8
+verify22): S1/S2 qualify formally but are not migrated — the
+guard swap is behavior-identical with zero benefit; S3/S4/S5
+do not qualify. No migration was attempted;
+`syscall/mod.rs` is untouched.**
 The only production-adjacent change is the stale
 `copy_to_user` doc paragraph in `kernel/src/mm/usercopy.rs`
 (comment-only, wave-21 fix, below). Census unchanged:

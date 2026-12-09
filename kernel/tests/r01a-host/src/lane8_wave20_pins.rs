@@ -57,8 +57,8 @@ fn le_u32(b: &[u8]) -> u32 {
 /// the table end (empty TermList), the same OEM identity repeated
 /// in the AML identity fields, DSDT checksum byte 211 recomputed
 /// by zero-and-negate, FADT offset 40 == 0xE01C0 with offset 36
-/// still zero and FADT checksum byte 124 recomputed (75 with the
-/// stamp zeroed). Cross-checked by an independent Python
+/// FACS GPA (wave-23) and FADT checksum byte 100 recomputed
+/// (51 with only the DSDT stamp zeroed). Cross-checked by an independent Python
 /// recomputation of the same layout spec (see the verify doc).
 #[test]
 fn lane8_wave20_dsdt_aml_decode_recomputed_pin() {
@@ -116,27 +116,29 @@ fn lane8_wave20_dsdt_aml_decode_recomputed_pin() {
     assert_eq!(le_u32(&dsdt[61..65]), 1, "AML Creator revision");
 
     // FADT linkage: offset 40 stamps the DSDT GPA, offset 36
-    // (FIRMWARE_CTRL/FACS) stays zero, checksum 124 recomputed;
-    // zeroing the stamp and re-solving gives the pre-stamp 75.
+    // (FIRMWARE_CTRL) stamps the FACS GPA (wave-23), checksum
+    // 100 recomputed; zeroing only the DSDT stamp and
+    // re-solving gives 51 (FACS stamp stands).
     let fadt = build_linux_guest_fadt();
     assert_eq!(LINUX_GUEST_FADT_LEN, 220, "compiled FADT length literal");
     assert_eq!(fadt.len(), 220);
     assert_eq!(&fadt[0..4], b"FACP", "FADT signature");
     assert_eq!(le_u32(&fadt[4..8]), 220, "FADT declared length");
-    assert_eq!(le_u32(&fadt[36..40]), 0, "FIRMWARE_CTRL (offset 36) still zero: no FACS");
+    assert_eq!(le_u32(&fadt[36..40]) as u64, 0x000E_0208, "FIRMWARE_CTRL (offset 36) stamps the FACS GPA (wave-23)");
+    assert_eq!(le_u32(&fadt[36..40]) as u64, crate::linux_boot::LINUX_GUEST_FACS_GPA);
     assert_eq!(le_u32(&fadt[40..44]) as u64, 0x000E_01C0, "FADT DSDT field (offset 40) literal");
     assert_eq!(le_u32(&fadt[40..44]) as u64, LINUX_GUEST_DSDT_GPA);
     let mut fzero = fadt;
     fzero[9] = 0;
     let fwant = 0u8.wrapping_sub(fzero.iter().fold(0u8, |a: u8, &b| a.wrapping_add(b)));
-    assert_eq!(fwant, 124, "recomputed FADT checksum byte with the DSDT stamp");
+    assert_eq!(fwant, 100, "recomputed FADT checksum byte with DSDT+FACS stamps (wave-23)");
     assert_eq!(fadt[9], fwant, "builder stamps the recomputed checksum");
     assert_eq!(fadt.iter().fold(0u8, |a: u8, &b| a.wrapping_add(b)), 0);
     let mut unstamped = fadt;
     unstamped[40..44].copy_from_slice(&[0u8; 4]);
     unstamped[9] = 0;
     let pre = 0u8.wrapping_sub(unstamped.iter().fold(0u8, |a: u8, &b| a.wrapping_add(b)));
-    assert_eq!(pre, 75, "recomputed pre-stamp FADT checksum byte");
+    assert_eq!(pre, 51, "recomputed FADT checksum byte with only the DSDT stamp zeroed (wave-23)");
     // The DSDT is reached only via that field: neither root entry
     // carries its GPA (RSDT/XSDT carry FADT then MADT).
     let rsdt = crate::linux_boot::build_linux_guest_rsdt();
@@ -540,10 +542,10 @@ fn lane8_wave20_markers_layout_line_unprinted_suffix_pin() {
         .iter()
         .position(|l| l.contains("[HYP-LINUX] layout"))
         .expect("layout print must exist");
-    assert_eq!(layout_idx + 1, 1721, "layout format string line at the wave-22 tip (+5 vmx cmdline validation)");
-    assert_eq!(lines[1715].trim(), "crate::serial_println!(", "line 1716 opens the prior print");
+    assert_eq!(layout_idx + 1, 1728, "layout format string line at the wave-23 tip (+7 vmx FACS wiring)");
+    assert_eq!(lines[1722].trim(), "crate::serial_println!(", "line 1723 opens the prior print");
     assert!(
-        lines[1716].contains("payload validated before VM-entry"),
+        lines[1723].contains("payload validated before VM-entry"),
         "the payload-validated format follows the opening line, not layout"
     );
     // Carried but unprinted: struct fields exist, format has none.
@@ -572,7 +574,7 @@ fn lane8_wave20_markers_layout_line_unprinted_suffix_pin() {
         "layout pattern must require the full acpi chain at EOL (wave-21)"
     );
     assert!(
-        markers.contains("vmx.rs:1721"),
+        markers.contains("vmx.rs:1728"),
         "markers cite refreshed to the layout literal line (wave-21 hygiene)"
     );
 }

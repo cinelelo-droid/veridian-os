@@ -91,7 +91,7 @@ MARKER_PATTERNS = {
 #   boot_syscall_*_copy_*   kernel/src/syscall/mod.rs copy_to_user failed
 #   boot_linux_init_*       kernel/src/arch/x86_64/linux_boot.rs markers
 #   boot_vmx_guest_prep     kernel/src/arch/x86_64/vmx.rs guest-prep entry
-#   boot_vmx_linux_layout_acpi_rsdp  kernel/src/arch/x86_64/vmx.rs:1721
+#   boot_vmx_linux_layout_acpi_rsdp  kernel/src/arch/x86_64/vmx.rs:1728
 #                                 "[HYP-LINUX] layout ... acpi_rsdp={:#x}"
 #                                 " acpi_rsdt={:#x} acpi_fadt={:#x}"
 #                                 " acpi_madt={:#x} acpi_xsdt={:#x}"

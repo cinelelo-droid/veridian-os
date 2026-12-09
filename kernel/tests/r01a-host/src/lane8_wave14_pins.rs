@@ -714,16 +714,18 @@ fn lane8_wave14_funcreq_ack_lifecycle_and_ungated_funcresp_pin() {
     let sub = session.ready_sub_state();
     assert!(!sub.attached && !sub.attach_acknowledged, "detach pair clears attached + ack");
     assert!(sub.exported && sub.tagged, "exported/tagged stand across detach");
-    assert!(session.is_func_request_outstanding(7), "outstanding entry stands across detach");
+    assert!(!session.is_func_request_outstanding(7), "detach forgets outstanding entry (wave-23)");
 
-    // FuncResp is ungated: it completes the pre-detach request
-    // even though the ack is now cleared.
-    assert!(
-        matches!(
-            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 }),
-            Ok(crate::vb_decide::VbDispatchEvent::FuncRespCompleted { request_id: 7, .. })
-        ),
-        "FuncResp must complete an outstanding request without the ack"
+    // FuncResp after detach refuses: the correlation was
+    // forgotten with the attachment (wave-23 supersedes the
+    // wave-14 ungated-completion semantics).
+    assert_eq!(
+        dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 }),
+        Err(VbDispatchError::UnknownRequest {
+            request_id: 7,
+            code: crate::vbridge_contract::VB_ERR_REQ_UNKNOWN,
+        }),
+        "post-detach FuncResp refuses UnknownRequest (wave-23)"
     );
     assert_eq!(
         dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 8 }),

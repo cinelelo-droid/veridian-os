@@ -1949,7 +1949,7 @@ mod tests {
             })
         );
         assert_eq!(session.ready_sub_state(), detached);
-        assert!(session.is_func_request_outstanding(7), "detach touches no table");
+        assert!(!session.is_func_request_outstanding(7), "detach forgets FUNC table (wave-23)");
         assert_eq!(
             dispatch(&mut session, VbDispatchOp::Attach),
             Ok(VbDispatchEvent::Accepted {
@@ -2098,9 +2098,10 @@ mod tests {
             })
         );
         assert!(session.is_func_request_outstanding(7));
-        // Detach clears the ack: new requests refuse again
-        // (table and ping untouched), the in-flight response
-        // still completes, and a fresh AttachAck re-opens.
+        // Detach clears the ack and forgets FUNC/ping
+        // (wave-23): new requests refuse again, the late
+        // response refuses UnknownRequest, and a fresh
+        // AttachAck re-opens.
         let _ = dispatch(&mut session, VbDispatchOp::Detach);
         assert!(!session.ready_sub_state().attach_acknowledged);
         assert!(!session.ready_sub_state().attached);
@@ -2111,18 +2112,15 @@ mod tests {
             refused,
             "FuncReq after Detach"
         );
-        assert!(session.is_func_request_outstanding(7), "table untouched");
-        assert_eq!(
-            session.outstanding_ping(),
-            Some(VbPingOutstanding { tag: 3, nonce: 4 })
-        );
+        assert!(!session.is_func_request_outstanding(7), "table forgotten (wave-23)");
+        assert_eq!(session.outstanding_ping(), None, "ping forgotten (wave-23)");
         assert_eq!(
             dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 }),
-            Ok(VbDispatchEvent::FuncRespCompleted {
+            Err(VbDispatchError::UnknownRequest {
                 request_id: 7,
-                negotiated: granted,
+                code: vb::VB_ERR_REQ_UNKNOWN,
             }),
-            "completion of a request recorded while acked"
+            "late FuncResp after Detach refuses UnknownRequest (wave-23)"
         );
         let _ = dispatch(&mut session, VbDispatchOp::AttachAck);
         assert_eq!(

@@ -522,10 +522,12 @@ fn lane8_wave16_export_id_guard_rearm_skeleton_doc_pin() {
     assert!(src.contains("Skeleton-local semantics"), "skeleton-local doc present");
     assert!(src.contains("NOT a wire value yet"), "no-wire-value doc present");
     assert!(src.contains("pub export_id: u64,"), "held value is the u64 field");
-    // Detach arms clear attach flags only (exported/id stand).
+    // Detach arms clear attach flags + FUNC/ping (wave-23);
+    // exported/id stand.
     let detach_at = w.find("VbDispatchOp::Detach | VbDispatchOp::DetachAck").expect("detach arm");
-    let detach = &w[detach_at..detach_at + 600];
+    let detach = &w[detach_at..detach_at + 1100];
     assert!(detach.contains("session.sub_state.attached = false;"), "detach clears attached");
+    assert!(detach.contains("session.func_correlation.clear();"), "detach forgets FUNC table (wave-23)");
     assert!(!detach.contains("exported = false") && !detach.contains("export_id ="), "detach leaves export standing");
 }
 

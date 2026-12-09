@@ -193,19 +193,21 @@ fn lane8_wave22_fs_mock_corrupt_name_len_read_surface_pin() {
     );
 }
 
-/// The remaining panic surface, pinned truthfully at base: `lookup`
-/// walks `find_child`, which compares `child.name_as_bytes()`
-/// (`&self.name[..self.name_len as usize]`, `fs_mock.rs:257`) — a
-/// stored `name_len` of 65 slices past the `[u8; 64]` array and
-/// panics. Precondition is trusted-code corruption via the public
-/// `get_node_mut` (no wire path sets a `MockFsNode` name length);
-/// Lane 2 wave-23 owns the fix, which must flip this pin.
+/// Wave-23 flip (Lane 2 fix landed): `lookup` walks
+/// `find_child`, which compares `child.name_as_bytes()` — now
+/// `Option<&[u8]>` via `self.name.get(..name_len)`, so a stored
+/// `name_len` of 65 is a no-match (`NotFound`), never a panic
+/// and never a truncate-compare alias.
 #[test]
-#[should_panic]
-fn lane8_wave22_fs_mock_corrupt_lookup_still_panics_pin() {
+fn lane8_wave22_fs_mock_corrupt_lookup_no_match_pin() {
+    use veridian_vfs_proto::VfsError;
     let (mut fs, id) = fs22_with_child();
     fs.get_node_mut(id).unwrap().name_len = 65;
-    let _ = fs.lookup(&np22("/child"));
+    assert_eq!(
+        fs.lookup(&np22("/child")),
+        Err(VfsError::NotFound),
+        "corrupt oversized name_len is a typed no-match, never a panic (wave-23)"
+    );
 }
 
 /// Mutators cannot store >64 through their own paths: create
@@ -258,7 +260,7 @@ fn lane8_wave22_fs_mock_mutator_refusals_pin() {
 /// guarded slices are the constructors (guard precedes copy) and
 /// rename (refusal in `find_parent_and_name` precedes removal and
 /// the exact copy); `read_dir_entry`'s refusal precedes its slice;
-/// `name_as_bytes` remains the one unguarded stored-length slice.
+/// `name_as_bytes` was the one unguarded stored-length slice (guarded wave-23).
 #[test]
 fn lane8_wave22_fs_mock_name_store_recount_pin() {
     let fm = source_pins::read_anchor("crates/veridian-vfs-core/src/fs_mock.rs");
@@ -296,12 +298,13 @@ fn lane8_wave22_fs_mock_name_store_recount_pin() {
         .expect("dirent slice");
     assert!(refuse_at < slice_at, "dirent refusal precedes the slice");
     assert!(
-        fm.contains("fn name_as_bytes(&self) -> &[u8] {\n        &self.name[..self.name_len as usize]\n    }"),
-        "name_as_bytes is the unguarded stored-length slice (Lane 2 wave-23 fix site)"
+        fm.contains("fn name_as_bytes(&self) -> Option<&[u8]>")
+            && fm.contains("self.name.get(..self.name_len as usize)"),
+        "name_as_bytes is the guarded Option slice (Lane 2 wave-23 fix)"
     );
     assert!(
-        fm.contains("if child.name_as_bytes() == name"),
-        "find_child reaches name_as_bytes on every lookup component"
+        fm.contains("if child.name_as_bytes() == Some(name)"),
+        "find_child compares Option: oversized stored name_len is no-match"
     );
 }
 

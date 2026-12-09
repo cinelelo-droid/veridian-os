@@ -977,8 +977,8 @@ fn lane8_wave13_bridge_attach_ordering_detach_matrix_pin() {
             negotiated: granted,
         })
     );
-    assert_eq!(s.ready_sub_state(), detached, "Detach clears attached only");
-    assert!(s.is_func_request_outstanding(11), "detach touches no table");
+    assert_eq!(s.ready_sub_state(), detached, "Detach clears attached (wave-23: FUNC/ping also forgotten)");
+    assert!(!s.is_func_request_outstanding(11), "detach forgets the FUNC table (wave-23)");
     assert_eq!(
         dispatch(&mut s, VbDispatchOp::Attach),
         Ok(VbDispatchEvent::Accepted {
@@ -995,7 +995,7 @@ fn lane8_wave13_bridge_attach_ordering_detach_matrix_pin() {
             negotiated: granted,
         })
     );
-    assert_eq!(s.ready_sub_state(), detached, "DetachAck clears attached only");
+    assert_eq!(s.ready_sub_state(), detached, "DetachAck clears attached (wave-23)");
 
     // Idempotent detach on a fresh session fabricates no export:
     // the attach gate still refuses afterwards.

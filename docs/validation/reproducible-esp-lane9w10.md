@@ -58,8 +58,8 @@ cargo build --bin vision_agent --manifest-path vision_agent/Cargo.toml --target 
 python3 tools/generate_dummy.py   # writes target/dummy.safetensors
 ```
 
-At tip, `tools/run-phase4-virtio.sh:build_disk` (lines 143–150)
-performs exactly these four payload builds wrapped as
+At tip, `tools/run-phase4-virtio.sh:build_disk` (lines 143–150,
+plus `generate_dummy.py` at line 165) performs exactly these four payload builds wrapped as
 `with_rustflags "-C link-arg=-Tagent.ld …" cargo build … "${release_args[@]}"`;
 in the default mode (`build_mode="debug"`, line 8) `release_args`
 is empty, so the exported form above is equivalent. The runner
