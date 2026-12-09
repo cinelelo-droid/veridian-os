@@ -456,6 +456,17 @@ impl MockFsDriver {
         group: GroupId,
         granted_rights: VfsRights,
     ) -> VfsResult<DriverHandle> {
+        // Admission before mutation: a failed open must never truncate,
+        // create, or bump open counts. Verify a free handle slot (and a
+        // usable handle counter) before touching the filesystem, mirroring
+        // the capacity pre-checks in `duplicate_handle`, `OpenFileTable`
+        // and `DelegationTable`.
+        if self.next_handle == 0 {
+            return Err(VfsError::InternalError);
+        }
+        if !self.handles.iter().any(|h| h.is_none()) {
+            return Err(VfsError::TooManyOpenFilesGlobal);
+        }
         let node_id = if fs.exists(path) {
             let id = fs.lookup(path)?;
             let node = fs.get_node(id)?;
@@ -5721,6 +5732,87 @@ mod tests {
         assert_eq!(h1, DriverHandle::new(1));
         assert_eq!(h2, DriverHandle::new(2));
         assert_eq!(drv.open_count(), 2);
+    }
+
+    #[test]
+    fn test_driver_open_full_table_truncate_is_refused_without_data_loss() {
+        let (mut drv, mut fs) = make_drv_and_fs();
+        let victim = np("/victim");
+        fs.create_file(
+            &victim,
+            FileMode::new_regular(0o644),
+            b"precious",
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+        )
+        .unwrap();
+        for _ in 0..VFS_MAX_DRIVER_HANDLES {
+            drv.open(
+                &victim,
+                OpenFlags::RDONLY,
+                FileMode::empty(),
+                &mut fs,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+                VfsRights::ALL,
+            )
+            .unwrap();
+        }
+        assert_eq!(drv.open_count(), VFS_MAX_DRIVER_HANDLES);
+
+        // Admission fails before mutation: no truncate, no new handle.
+        let result = drv.open(
+            &victim,
+            OpenFlags::RDWR | OpenFlags::TRUNC,
+            FileMode::empty(),
+            &mut fs,
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+            VfsRights::ALL,
+        );
+        assert_eq!(result, Err(VfsError::TooManyOpenFilesGlobal));
+        let id = fs.lookup(&victim).unwrap();
+        assert_eq!(fs.file_size(id).unwrap(), 8);
+        assert_eq!(drv.open_count(), VFS_MAX_DRIVER_HANDLES);
+    }
+
+    #[test]
+    fn test_driver_open_full_table_create_is_refused_without_phantom_file() {
+        let (mut drv, mut fs) = make_drv_and_fs();
+        let filler = np("/f");
+        fs.create_file(
+            &filler,
+            FileMode::new_regular(0o644),
+            b"x",
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+        )
+        .unwrap();
+        for _ in 0..VFS_MAX_DRIVER_HANDLES {
+            drv.open(
+                &filler,
+                OpenFlags::RDONLY,
+                FileMode::empty(),
+                &mut fs,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+                VfsRights::ALL,
+            )
+            .unwrap();
+        }
+
+        let fresh = np("/brand-new");
+        let result = drv.open(
+            &fresh,
+            OpenFlags::RDWR | OpenFlags::CREATE,
+            FileMode::new_regular(0o644),
+            &mut fs,
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+            VfsRights::ALL,
+        );
+        assert_eq!(result, Err(VfsError::TooManyOpenFilesGlobal));
+        assert!(!fs.exists(&fresh));
     }
 
     #[test]
