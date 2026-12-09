@@ -600,3 +600,79 @@ expected to hold unchanged; that, and the two count legs
 above, were not run under this wave's filtered gate.
 Evidence grade unchanged: TESTED (host pins + kernel check),
 never booted; QEMU absent.
+
+## Lane 7 sec17 append: third guard-held EDIT use site
+
+Branch `orch2/lane7-sec17` from `5cfb4d1f3`. This wave migrates
+exactly one more existing closure take in
+`kernel/src/syscall/mod.rs` — the SYS_REPLY_RECV pending copy
+(Blocked-arm resume copy, formerly the
+`with_page_table_edit_locked` wrap around
+`write_recv_output(rx_out_ptr, sender_tid, &pending.message,
+&cap_slots, cap_count)`) — to the guard-held form landed in
+sec14, with an identical hold span: take, copy, explicit drop,
+then the existing result match. The result is still captured
+and matched only after the drop, so no serial runs under EDIT;
+no other take site (scheduler or arch) is touched, and the
+arch fastpath restructure is still not taken.
+
+Qualification of the two span-clean candidates left by the
+sec16 inventory, re-read at the base (single copy call, result
+captured, no early return, no serial/trace in the span, no
+second lock between take and drop):
+
+- `SYS_REPLY_RECV` pending copy (**chosen**): the
+  `sender_tid` lookup (`with_tcb_mut(pending.sender_idx, ...)`)
+  completes before the take; the closure held exactly one
+  `write_recv_output` call with the result captured in
+  `copy_result`; the post-drop arm only logs
+  (`SYS_REPLY_RECV copy_to_user failed`) and falls through to
+  the register writes — no early return, no trace event, no
+  second lock in the span.
+- `SYS_REPLY_RECV` received copy: also qualifies under the
+  same five criteria (pre-take `sender_tid` lookup, single
+  captured copy, log-only post-drop arm), verified at the
+  base; left as a closure take for a future wave — this wave
+  migrates exactly one site.
+
+Census after the change: `with_page_table_edit_locked` in
+`syscall/mod.rs` drops 7 -> 6 (2 sec9 in-vspace + 1 proc12
+copy-in + 3 sec11 active), and guard blocking takes
+(`crate::mm::vmm::lock_page_table_edit()`) in `syscall/mod.rs`
+are exactly 3 (sec15 fault-snapshot + sec16 chained + this
+pending site). The `vmm.rs` census is unchanged (3 blocking
+takes: guard ctor, `map_page`, `unmap_page`; 1 try-take: try
+ctor), and `scheduler.rs` keeps its two accessor takes and
+names no guard.
+
+Disposition of the sec12 conditions after sec17:
+
+- Blocker 3 (closure-only API): **third use landed** — three
+  syscall sites now hold the guard directly, proving the
+  take/copy/drop shape the fastpath restructure needs. The
+  restructure half (staging the REPLY_RECV fastpath branch
+  across the take/copy/drop, boot validation) remains for the
+  implementing wave.
+- Blocker 1 (blocking THREADS re-locks in
+  `push_ready_checked_inner`): unchanged; still open,
+  scheduler ownership.
+- Blocker 2 (quiet under EDIT): done in sec13; unchanged.
+- Options (a)/(b) verdicts unchanged: (b) still provably
+  deadlocks; (a) still not taken in the arch fastpath.
+
+Pins: the sec17 legs live in the owned `usercopy_plan_tests.rs`
+— the four EDIT-count legs drop 7 -> 6 with a three-guard-take
+census, the sec11 six-site pin accepts either take nearest
+each copy, and `sec14_page_table_edit_guard_api_and_unchanged_takes_pin`
+now asserts the 6+3 syscall census plus the pending site's
+take/copy/drop order with no serial and no second lock between
+take and drop and logging after the drop. Pre-existing pins
+outside this wave's owned files encode the seven-accessor
+posture and need the integrator's usual pin-fix pass:
+`lane8_wave11_usercopy_edit_span_both_sites_pin` (exactly-seven
+count leg) and the `lane8_wave16` guard-census legs (7 accessor
++ 2 guard); the wave-13 sec11 pin already accepts either the
+closure wrap or the guard take/drop per site. Those legs were
+not run under this wave's filtered gate.
+Evidence grade unchanged: TESTED (host pins + kernel check),
+never booted; QEMU absent.

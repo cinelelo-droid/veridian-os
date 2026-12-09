@@ -4143,16 +4143,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             .unwrap_or(0);
                                     // Lane 7 sec11: EDIT-before-copy (sender_tid
                                     // lookup completed above; logged after drop).
-                                    let copy_result =
-                                        crate::mm::vmm::with_page_table_edit_locked(|| {
-                                            write_recv_output(
-                                                rx_out_ptr,
-                                                sender_tid,
-                                                &pending.message,
-                                                &cap_slots,
-                                                cap_count,
-                                            )
-                                        });
+                                    // Lane 7 sec17: third guard-held take
+                                    // (same span as the former closure wrap:
+                                    // take, copy, drop, then match).
+                                    let _edit = crate::mm::vmm::lock_page_table_edit();
+                                    let copy_result = write_recv_output(
+                                        rx_out_ptr,
+                                        sender_tid,
+                                        &pending.message,
+                                        &cap_slots,
+                                        cap_count,
+                                    );
+                                    drop(_edit);
                                     if let Err(err) = copy_result {
                                         crate::serial_println!(
                                             "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
