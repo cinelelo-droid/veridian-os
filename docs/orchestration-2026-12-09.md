@@ -638,6 +638,45 @@ byte-identical); lane6 fixtures 16 + 42 + 31 PASS; D1 pin fresh
 `e4af856c...5f4a` 8388608 B. TESTED only — still nothing BOOTED
 (QEMU absent). Disk 9.6G free (88%).
 
+## Wave 19 (base 5cfb4d1f3, integrated tip c892f217c)
+
+All 9 lanes APPROVE (Lane 8 item1 REQUEST-CHANGES, narrow —
+fixed by integrator, see below), merged low-to-high risk.
+Lane 1 `orch2/lane1-shell17` loader stale ignore-pair comments
+removed (comment-only; post-fix grep has zero 'ignore' in
+loader.rs) + pin. Lane 2 `orch2/lane2-vfs17` block long-file
+pins: standalone >4096 reads proven unclamped (5000B/8192B
+full-count identity), seed refusal at 5000/8192 pinned;
+tests-only. Lane 3 `orch2/lane3-proc18`
+`validate_arg_block_len` exhaustive sweep (310 lengths vs
+oracle, no disagreement) + CONFIGURE funnel refusal-exit
+enumeration (7 exits, stores only in commit Ok). Lane 4
+`orch2/lane4-linuxboot18` XSDT IMPLEMENTED (verify-first all
+3 preconditions; RSDP XSDT stamp 0xE0180, same entry set as
+RSDT, catalogue prefers XSDT). Lane 5 `orch2/lane5-bridge18`
+substate accessor agreement grid (714 cells; tests-only).
+Lane 6 `orch2/lane6-boot18` llm/vision argv markers (+4 = 22).
+Lane 7 `orch2/lane7-sec17` THIRD guard-held site (pending
+SYS_REPLY_RECV; census 6 accessor + 3 guard). Lane 8
+`orch2/lane8-verify18` wave-18 verification: MADT/CPUID item
+REQUEST-CHANGES — SVM CPUID leaf1 preserved host EBX bits
+15:8 (logical-processor byte), leaking host topology into the
+single-LAPIC guest; integrator fixed to EBX 0 matching VMX.
+Lane 9 `orch2/lane9-ci17` matrix on base (one sanctioned
+veridian-shared phantom clean, recorded). Integrator pin
+fixes: EDIT census 6+3 (wave11/16/17/18), markers 22
+(wave14/15/17/18), wave13 six-site window 900->1500, SVM
+EBX-0 legs (wave18 pin + payload pin).
+
+Architect gates on integrated tip (independent): r01a-host
+1793 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1358 passed; shared vb_decide 68 passed;
+abi-freeze/slots/inv-sym PASS; kernel build exit 0 (ELF
+12436856 B); init LINK exit 0 (ELF 336120 B, sha256 9a7c1334...
+byte-identical); lane6 fixtures 16 + 42 + 32 PASS; D1 pin
+fresh `e4af856c...5f4a` 8388608 B. TESTED only — still nothing
+BOOTED (QEMU absent). Disk 9.4G free (88%).
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
