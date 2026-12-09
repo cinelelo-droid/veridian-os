@@ -1018,6 +1018,71 @@ No boot is claimed: with no QEMU binary (B10) there is still no
 observed serial run, and guest consumption of the MADT is
 unobserved.
 
+**Wave-18 (`orch2/lane4-linuxboot18`): B3 XSDT behind the RSDP
+landed at source level (TESTED only); runtime proof still pending
+(B10).** Verify-first inventory, read before any edit — all three
+preconditions held. (1) The RSDP builder is revision 2 (`Length`
+36) with the XSDT address field at offset 24 (8 bytes) previously
+zero, stamped before both checksums are solved, so both checksums
+stay valid (first-20 checksum byte 217 unchanged; extended
+checksum byte 220 → 77). (2) Both in-tree parsers prefer a nonzero
+XSDT for a revision-2 RSDP — the platform catalogue
+(`platform/adapters/acpi.rs` `selected_root`, 8-byte entries, same
+FADT-first rule) and the SDT enumerator (`acpi/sdt.rs`
+`discover_tables`/`enumerate_root`, 8-byte entries, RSDT fallback
+only on error), with `acpi/rsdp.rs` mapping a zero XSDT address to
+`None` — so a guest preferring the XSDT sees the identical entry
+set (FADT, MADT) as 64-bit pointers. (3) The first 16-byte slot
+after the 52-byte MADT (`0xE0140` + 64 = `0xE0180`, +52 bytes)
+sits inside the BIOS scan window, clear of the kernel/initramfs
+floors gated by `validate_linux_payload` and the VMX layout
+ranges. Landed: `build_linux_guest_xsdt` builds a 52-byte `XSDT`
+(revision 1, checksum byte 200, entry[0] FADT and entry[1] MADT
+as u64 pointers); the RSDP stamps its address at offset 0x18;
+guest preparation loads it after the MADT on the shared path both
+backends reuse, threaded through
+`validate_linux_guest_xsdt_placement`, the VMX `acpi xsdt` layout
+range, and `acpi_xsdt_gpa` in the layout struct. The serial
+layout literal deliberately does not print the new field, so the
+markers vocabulary is unchanged; printing `acpi_xsdt=` is
+integrator-owned markers work if ever wanted (`acpi_xsdt_gpa` is
+carried silently until then, exactly like `acpi_madt_gpa`). Host
+pins: 4 new tests (built XSDT bytes independently recomputed —
+checksum byte 200 — and accepted by the real SDT
+`read_descriptor`, entry set proven identical to the RSDT's
+against both parsers' production source; XSDT placement clear as
+composed GPAs drift upward; synthetic collisions/overflow refused
+typed), the Wave-14 RSDP bytes pin flipped (XSDT field `0xE0180`,
+extended checksum byte 77) and its threading pin flipped ("no
+other table entry is fabricated" — the XSDT is a sibling root,
+not an RSDT entry), and the sanctioned flip of the lane8 wave-15
+independent-recompute pin (XSDT field `0xE0180`, extended
+checksum byte 77). Gates, run from `/tmp` for host tests with
+`RUST_MIN_STACK=67108864 CARGO_BUILD_JOBS=3
+CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  → 101 passed; 0 failed (97 baseline + 4 new)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload
+  → Finished
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke
+  → Finished
+```
+
+Filtered runs only (the full matrix stays Lane 9's): `xsdt` →
+4 passed, `madt` → 52 passed, `rsdt` → 7 passed (including the
+flipped lane8 pin), `lane8_wave14` → 16 passed, `lane8_wave15` →
+13 passed.
+
+Remaining B3 items after this slice: a truthful DSDT/FACS if the
+guest ever demands them (both honestly zero today), and a payload
+that actually carries a command line. No boot is claimed: with no
+QEMU binary (B10) there is still no observed serial run, and
+guest consumption of the XSDT is unobserved.
+
 ### B4 — VMX exit handling stops at the first unsupported event
 
 - **HLT stops the run** (`vmx.rs:2938-2950`: `VmExitAction::Stop`,

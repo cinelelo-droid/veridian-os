@@ -18,9 +18,10 @@ use super::linux_boot::{
     BzImageHeader, LINUX_GUEST_ACPI_PM_TIMER_PORT, LINUX_GUEST_ACPI_PM_TIMER_PORT_LAST,
     LINUX_GUEST_FADT_GPA, LINUX_GUEST_FADT_LEN, LINUX_GUEST_MADT_GPA, LINUX_GUEST_MADT_LEN,
     LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN, LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN,
+    LINUX_GUEST_XSDT_GPA, LINUX_GUEST_XSDT_LEN,
     LinuxBootError, LinuxBootParamsFields, LinuxPayload, LinuxPayloadSource,
     build_linux_guest_fadt, build_linux_guest_madt, build_linux_guest_rsdp,
-    build_linux_guest_rsdt,
+    build_linux_guest_rsdt, build_linux_guest_xsdt,
     linux_guest_cmdline, linux_guest_initramfs_load_gpa, linux_guest_kernel_load_gpa,
     linux_line_is_init_reached, linux_payload_cmdline, populate_linux_boot_params_fields,
     validate_linux_payload, BZ_BOOT_FLAG_OFF, BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF,
@@ -1434,6 +1435,7 @@ fn validate_linux_layout(
         LinuxPayloadRange::new("acpi rsdt", LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN),
         LinuxPayloadRange::new("acpi fadt", LINUX_GUEST_FADT_GPA, LINUX_GUEST_FADT_LEN),
         LinuxPayloadRange::new("acpi madt", LINUX_GUEST_MADT_GPA, LINUX_GUEST_MADT_LEN),
+        LinuxPayloadRange::new("acpi xsdt", LINUX_GUEST_XSDT_GPA, LINUX_GUEST_XSDT_LEN),
     ];
 
     for range in fixed {
@@ -1486,6 +1488,7 @@ pub struct LinuxGuestLayout {
     pub acpi_rsdt_gpa: u64,
     pub acpi_fadt_gpa: u64,
     pub acpi_madt_gpa: u64,
+    pub acpi_xsdt_gpa: u64,
     pub code32_entry: u64,
     pub stack_top_gpa: u64,
     pub validated_eptp: u64,
@@ -1626,24 +1629,27 @@ fn build_prepared_linux_guest(
     let code32_entry = kernel_gpa;
     memory.load_at_gpa(kernel_gpa, protected_payload)?;
     memory.load_at_gpa(LINUX_CMDLINE_GPA, cmdline)?;
-    // ACPI RSDP + RSDT + FADT + MADT (blocker B3): a minimal
+    // ACPI RSDP + RSDT + FADT + MADT + XSDT (blocker B3): a minimal
     // revision-2 RSDP whose RSDT address points at an RSDT carrying
-    // the FADT as entry[0] and the MADT as entry[1], loaded at the
-    // start of the legacy BIOS scan window — the only channel a
-    // non-EFI guest can consume, since the boot-params writer
-    // publishes no RSDP pointer. Placement was proven clear of
-    // every composed range above (`validate_linux_payload` against
-    // the kernel/initramfs GPAs, `validate_linux_layout` against
-    // the fixed low ranges), and no ACPI table beyond the MADT
-    // exists behind it; the SVM path inherits the loads through
-    // this shared preparation. The FADT stamps the shared PM timer
-    // register both backends service (`emulate_linux_pio`, `svm.rs`
-    // PM stub); the MADT advertises the single vCPU both backends
-    // launch (see `build_linux_guest_madt`).
+    // the FADT as entry[0] and the MADT as entry[1] and whose XSDT
+    // address points at an XSDT carrying the identical entry set
+    // as 64-bit pointers, loaded at the start of the legacy BIOS
+    // scan window — the only channel a non-EFI guest can consume,
+    // since the boot-params writer publishes no RSDP pointer.
+    // Placement was proven clear of every composed range above
+    // (`validate_linux_payload` against the kernel/initramfs GPAs,
+    // `validate_linux_layout` against the fixed low ranges), and
+    // no ACPI table beyond the MADT exists behind either root; the
+    // SVM path inherits the loads through this shared preparation.
+    // The FADT stamps the shared PM timer register both backends
+    // service (`emulate_linux_pio`, `svm.rs` PM stub); the MADT
+    // advertises the single vCPU both backends launch (see
+    // `build_linux_guest_madt`).
     memory.load_at_gpa(LINUX_GUEST_RSDP_GPA, &build_linux_guest_rsdp())?;
     memory.load_at_gpa(LINUX_GUEST_RSDT_GPA, &build_linux_guest_rsdt())?;
     memory.load_at_gpa(LINUX_GUEST_FADT_GPA, &build_linux_guest_fadt())?;
     memory.load_at_gpa(LINUX_GUEST_MADT_GPA, &build_linux_guest_madt())?;
+    memory.load_at_gpa(LINUX_GUEST_XSDT_GPA, &build_linux_guest_xsdt())?;
 
     let (initramfs_gpa, initramfs_size) = if let Some(initramfs) = payload.initramfs {
         let gpa = initramfs_gpa.ok_or(VmxError::InvalidLinuxPayload(
@@ -1668,6 +1674,7 @@ fn build_prepared_linux_guest(
         acpi_rsdt_gpa: LINUX_GUEST_RSDT_GPA,
         acpi_fadt_gpa: LINUX_GUEST_FADT_GPA,
         acpi_madt_gpa: LINUX_GUEST_MADT_GPA,
+        acpi_xsdt_gpa: LINUX_GUEST_XSDT_GPA,
         code32_entry,
         stack_top_gpa: LINUX_STACK_TOP_GPA,
         validated_eptp: ept.eptp(),

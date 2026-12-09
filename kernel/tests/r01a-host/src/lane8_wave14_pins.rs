@@ -458,7 +458,8 @@ fn lane8_wave14_delivery_copy_clear_and_suspended_legs_pin() {
 
 /// Behavioral: the built RSDP equals bytes constructed here from
 /// the field spec alone (signature, OEMID at 9..15, revision 2,
-/// RSDT address stamped at 0x10 (wave-15: empty RSDT), zero XSDT,
+/// RSDT address stamped at 0x10 (wave-15: empty RSDT), XSDT
+/// address stamped at 0x18 (wave-18 linuxboot18: 0xE0180),
 /// Length 36 at 0x14, reserved tail zero), with the two checksum
 /// bytes solved independently, so the equality pin locks the
 /// exact wire bytes, not just sum-to-zero.
@@ -474,13 +475,14 @@ fn lane8_wave14_rsdp_bytes_independent_recompute_pin() {
     expected[15] = 2;
     expected[0x10..0x14].copy_from_slice(&(LINUX_GUEST_RSDT_GPA as u32).to_le_bytes());
     expected[0x14..0x18].copy_from_slice(&36u32.to_le_bytes());
+    expected[0x18..0x20].copy_from_slice(&0x000E_0180u64.to_le_bytes());
     let sum20: u8 = expected[..20].iter().fold(0u8, |a, &b| a.wrapping_add(b));
     expected[8] = 0u8.wrapping_sub(sum20);
     let sum36: u8 = expected.iter().fold(0u8, |a, &b| a.wrapping_add(b));
     expected[0x20] = 0u8.wrapping_sub(sum36);
     assert_eq!(rsdp, expected, "built RSDP must equal the field-spec construction");
     assert_eq!(rsdp[8], 217, "independent recompute: first-20 checksum byte (wave-15 RSDT stamp)");
-    assert_eq!(rsdp[0x20], 220, "independent recompute: extended checksum byte");
+    assert_eq!(rsdp[0x20], 77, "independent recompute: extended checksum byte (wave-18 XSDT stamp)");
     assert_eq!(
         rsdp[..20].iter().fold(0u8, |a, &b| a.wrapping_add(b)),
         0,
@@ -497,7 +499,7 @@ fn lane8_wave14_rsdp_bytes_independent_recompute_pin() {
         "RSDT address stamped (wave-15: empty RSDT)"
     );
     assert_eq!(LINUX_GUEST_RSDT_GPA, 0x000E_0030);
-    assert_eq!(&rsdp[0x18..0x20], &[0; 8], "XSDT address zero: no root table");
+    assert_eq!(&rsdp[0x18..0x20], &0x000E_0180u64.to_le_bytes(), "XSDT address stamped at the XSDT GPA (wave-18)");
     assert_eq!(&rsdp[0x21..0x24], &[0, 0, 0], "reserved tail zero");
     assert_eq!(LINUX_GUEST_RSDP_GPA, 0x000E_0000);
     assert_eq!(LINUX_GUEST_RSDP_GPA % 16, 0, "BIOS scan steps are 16-byte aligned");
@@ -581,9 +583,9 @@ fn lane8_wave14_rsdp_threading_and_honesty_pin() {
         "validate_linux_payload must thread the placement gate over composed ranges"
     );
     assert!(
-        linux_boot.contains("no XSDT or any other table entry is")
+        linux_boot.contains("no other table entry is fabricated")
             && linux_boot.contains("fabricated behind it"),
-        "builder doc must state nothing beyond the FADT+MADT entries is fabricated (wave-18)"
+        "builder doc must state nothing beyond the FADT+MADT entries is fabricated (wave-18 XSDT is a sibling root, not an RSDT entry)"
     );
     let blockers =
         source_pins::read_anchor("docs/validation/2026-12-09-linux-guest-boot-blockers.md");
