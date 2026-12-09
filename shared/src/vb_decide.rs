@@ -7779,4 +7779,288 @@ mod tests {
         );
         assert_eq!(session.outstanding_ping(), None);
     }
+
+    // ── VB1 purity corners around re-entry (wave 24) ──
+
+    #[test]
+    fn second_hello_in_ready_preserves_dirty_triple_snapshot() {
+        // Pin (1): a refused second HELLO in `Ready` (negotiating
+        // and refusing windows alike — state checked first, no
+        // renegotiation) preserves the dirty triple exactly: the
+        // FUNC table, the outstanding ping and the sub-state,
+        // counter included, are snapshot-untouched (code 5).
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = dirty_ready_session();
+        assert_eq!(session.next_export_id, 2, "one mint consumed id 1");
+        for hello in [
+            VbHello::new(1, 1, u32::MAX),
+            VbHello::new(0, 0, 0),
+            VbHello::new(2, 2, 0),
+        ] {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                session.on_hello(hello),
+                VbSessionEvent::RefusedBadState {
+                    code: VB_ERR_BAD_STATE,
+                },
+                "second HELLO {hello:?} in Ready"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("second HELLO {hello:?} in Ready"),
+            );
+            assert_eq!(session.negotiated(), Some(granted));
+            assert_dirty_beside_states(&session);
+            assert_eq!(session.export_id(), 1);
+            assert_eq!(session.next_export_id, 2, "second HELLO never re-arms");
+        }
+    }
+
+    #[test]
+    fn bye_then_hello_reentry_starts_erased_and_reexport_mints_one_again() {
+        // Pin (2): BYE erases every beside-state on the way into
+        // `AwaitingByeAck` (func table empty, ping `None`, held
+        // `export_id` cleared to `0`) but does NOT re-arm the
+        // mint counter — only entering `Ready` does. The public
+        // HELLO after BYE refuses bad-state there and, after the
+        // `BYE_ACK` confirm, `Closed` answers `Closed`: neither
+        // re-enters `Ready` nor revives a dirty table. The one
+        // Ready entry (white-box forged `AwaitingHello`, as in
+        // wave 15 — the public API's `AwaitingHello` is only
+        // `new()`) starts erased with the counter re-armed at
+        // `1`, so a re-`Export` mints `1` again, never `2`.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let awaiting = VbSessionState::AwaitingByeAck {
+            version: 1,
+            features: 0,
+        };
+
+        // Public leg: dirty -> BYE -> refused HELLO -> confirm.
+        let mut session = dirty_ready_session();
+        assert_eq!(session.next_export_id, 2, "one mint consumed id 1");
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Bye),
+            Ok(VbDispatchEvent::ByeAccepted {
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.state(), awaiting);
+        assert_eq!(session.negotiated(), Some(granted));
+        assert_beside_states_empty(&session);
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(session.outstanding_ping(), None);
+        assert_eq!(session.export_id(), 0, "BYE clears the held id");
+        assert_eq!(
+            session.next_export_id, 2,
+            "BYE erases beside-states but never re-arms the counter"
+        );
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::RefusedBadState {
+                code: VB_ERR_BAD_STATE,
+            },
+            "HELLO after BYE, confirm still outstanding"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("HELLO after BYE in AwaitingByeAck"),
+        );
+        assert_eq!(session.state(), awaiting);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_closed());
+        assert_beside_states_empty(&session);
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::Closed,
+            "Closed never re-enters Ready"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("HELLO in Closed after BYE/BYE_ACK"),
+        );
+        assert_beside_states_empty(&session);
+
+        // Entry leg: the erased post-BYE session, forged back to
+        // `AwaitingHello`, re-enters `Ready` erased and re-armed;
+        // the re-Export mints `1` again (actual counter behavior).
+        let mut reentry = dirty_ready_session();
+        assert_eq!(
+            dispatch(&mut reentry, VbDispatchOp::Bye),
+            Ok(VbDispatchEvent::ByeAccepted {
+                negotiated: granted,
+            })
+        );
+        assert_eq!(reentry.next_export_id, 2, "BYE alone leaves the counter at 2");
+        reentry.state = VbSessionState::AwaitingHello;
+        assert_eq!(
+            reentry.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::HelloAccepted(granted)
+        );
+        assert!(reentry.is_ready());
+        assert_beside_states_empty(&reentry);
+        assert_eq!(reentry.export_id(), 0, "Ready entry clears the held id");
+        assert_eq!(reentry.next_export_id, 1, "Ready entry re-arms the counter at 1");
+        assert_eq!(
+            dispatch(&mut reentry, VbDispatchOp::Export),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Export,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            reentry.export_id(),
+            1,
+            "re-Export after re-entry mints 1 again, not 2"
+        );
+        assert_eq!(reentry.next_export_id, 2);
+        assert_eq!(
+            dispatch(&mut reentry, VbDispatchOp::ExportAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::ExportAck,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(reentry.export_id(), 1, "re-export while exported never remints");
+        assert_eq!(
+            reentry.ready_sub_state(),
+            VbReadySubState {
+                attached: false,
+                attach_acknowledged: false,
+                exported: true,
+                tagged: false,
+                export_id: 1,
+            }
+        );
+        assert_eq!(reentry.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(reentry.outstanding_ping(), None);
+    }
+
+    #[test]
+    fn stray_bye_ack_in_ready_preserves_outstanding_func_and_ping_snapshot() {
+        // Pin (3): a stray `BYE_ACK` in `Ready` (no BYE
+        // outstanding) is the skeleton `Accepted` row, not the
+        // confirm: with a FUNC table and a ping outstanding it
+        // preserves both — and the whole dirty triple — exactly,
+        // snapshot-untouched, on the first and the second stray.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = dirty_ready_session();
+        for stray in 1..=2 {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::ByeAck),
+                Ok(VbDispatchEvent::Accepted {
+                    op: VbDispatchOp::ByeAck,
+                    negotiated: granted,
+                }),
+                "stray BYE_ACK #{stray} in Ready"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("stray BYE_ACK #{stray} in Ready"),
+            );
+            assert!(session.is_ready());
+            assert_dirty_beside_states(&session);
+            assert!(session.is_func_request_outstanding(7));
+            assert!(session.is_func_request_outstanding(8));
+            assert_eq!(
+                session.outstanding_ping(),
+                Some(VbPingOutstanding { tag: 3, nonce: 4 })
+            );
+            assert_eq!(session.export_id(), 1);
+        }
+    }
+
+    #[test]
+    fn detach_ack_twice_after_detach_is_idempotent_accepted_snapshot() {
+        // Pin (4): `DetachAck` twice in a row after an accepted
+        // `Detach` (which already forgot the FUNC table and the
+        // ping): each is an idempotent `Accepted` and mutates
+        // nothing further — the post-detach snapshot stands
+        // exact through both confirms.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = acked_ready_session();
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 });
+        let _ = dispatch(&mut session, VbDispatchOp::Ping { tag: 3, nonce: 4 });
+        assert!(session.is_func_request_outstanding(7));
+        assert_eq!(
+            session.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 3, nonce: 4 })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Detach),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Detach,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(session.outstanding_ping(), None);
+        assert_eq!(
+            session.ready_sub_state(),
+            VbReadySubState {
+                attached: false,
+                attach_acknowledged: false,
+                exported: true,
+                tagged: true,
+                export_id: 1,
+            }
+        );
+        for confirm in 1..=2 {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::DetachAck),
+                Ok(VbDispatchEvent::Accepted {
+                    op: VbDispatchOp::DetachAck,
+                    negotiated: granted,
+                }),
+                "DetachAck confirm #{confirm} after Detach"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("DetachAck confirm #{confirm} after Detach"),
+            );
+            assert!(session.is_ready());
+            assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+            assert!(!session.is_func_request_outstanding(7));
+            assert_eq!(session.outstanding_ping(), None);
+            assert_eq!(
+                session.ready_sub_state(),
+                VbReadySubState {
+                    attached: false,
+                    attach_acknowledged: false,
+                    exported: true,
+                    tagged: true,
+                    export_id: 1,
+                },
+                "DetachAck #{confirm} leaves exported/tagged/export_id standing"
+            );
+            assert_eq!(session.export_id(), 1);
+        }
+    }
 }
