@@ -8526,3 +8526,208 @@ fn arg_block_cspace_destroy_candidate_overflow_ordering_pin() {
         "TCB preflight scan must precede candidate pre-collection"
     );
 }
+
+// ---------------------------------------------------------------------
+// Wave-33 Lane 3 (proc32): destroy_cspace TCB-preflight precedence
+// and report tcbs accounting. Body order in destroy_cspace:
+// (1) bare slot scan over the tree refusing on any cap whose type
+// is Tcb, with no object_ref condition and no scheduler-install
+// consult (the doc lines say installed in the scheduler; the body
+// refuses on mere presence, the stricter fail-closed reading);
+// (2) deduped candidate pre-collection under the 256 cap, skipping
+// zero refs; (3) mapped-frame refusal; (4) releasable-range
+// preflight over the 64 cap; (5) Phase-2 slot clearing; (6) a
+// second TCB refusal over the candidate set, unreachable after
+// (1) because a candidate Tcb implies a tree-slot Tcb; (7) Phase-3
+// frees whose Tcb arm continues without freeing or counting.
+// Predicates nest strictly: preflight covers every tree-slot Tcb
+// cap, candidates cover only nonzero-ref Tcb caps, freeable Tcb
+// objects are empty. No TCB shape escapes (1) into a Phase-3 free,
+// so no production defect is demonstrated; pins only.
+// ---------------------------------------------------------------------
+
+/// Mirror grids pinning TCB preflight precedence over candidate
+/// overflow, the mapped refusal, and the range refusal, plus the
+/// present-vs-installed distinction: presence alone refuses.
+#[test]
+fn arg_block_cspace_destroy_tcb_preflight_precedence_pin() {
+    const CAND_CAP: usize = 256;
+    const RANGE_CAP: usize = 64;
+    // Type tags: 0 untyped, 1 endpoint, 3 frame, 9 tcb.
+    type Cand = (u8, u64);
+    let none: &[(u8, u64)] = &[];
+    let no_ranges: &[u64] = &[];
+
+    // Body-order mirror. The installed set is accepted only to
+    // show the body never consults it: verdicts are identical
+    // with the TCB id installed or absent everywhere.
+    let verdict =
+        |slots: &[Cand], installed: &[u64], mapped: &[Cand], releasable: &[u64]| -> &'static str {
+            let _ = installed;
+            if slots.iter().any(|&(t, _)| t == 9) {
+                return "tcb";
+            }
+            let mut cands: Vec<Cand> = Vec::new();
+            for &s in slots {
+                if s.1 != 0 && !cands.contains(&s) {
+                    if cands.len() == CAND_CAP {
+                        return "overflow";
+                    }
+                    cands.push(s);
+                }
+            }
+            if cands.iter().any(|c| mapped.contains(c)) {
+                return "mapped";
+            }
+            let mut counted: Vec<u64> = Vec::new();
+            for &(t, id) in cands.iter() {
+                if t == 0 && releasable.contains(&id) && !counted.contains(&id) {
+                    counted.push(id);
+                }
+            }
+            if counted.len() > RANGE_CAP {
+                return "range";
+            }
+            "ok"
+        };
+    let endpoints = |n: u64| -> Vec<Cand> { (1..=n).map(|id| (1u8, id)).collect() };
+    let untypeds = |n: u64| -> Vec<Cand> { (1..=n).map(|id| (0u8, id)).collect() };
+    let rel65: Vec<u64> = (1..=65).collect();
+    let installed900: [u64; 1] = [900];
+
+    // Controls without any TCB slot keep their wave-32 verdicts.
+    assert_eq!(verdict(&endpoints(257), &[], none, no_ranges), "overflow", "mirror control: overflow without TCB");
+    let mut mapped_clear = vec![(3u8, 5u64)];
+    mapped_clear.extend(endpoints(255));
+    assert_eq!(verdict(&mapped_clear, &[], &[(3u8, 5u64)], no_ranges), "mapped", "mirror control: mapped without TCB");
+    let mut range_only = untypeds(65);
+    range_only.extend(endpoints(191));
+    assert_eq!(verdict(&range_only, &[], none, &rel65), "range", "mirror control: range without TCB");
+    assert_eq!(verdict(&endpoints(256), &[], none, no_ranges), "ok", "mirror control: 256 distinct pass without TCB");
+
+    // TCB plus overflow: the preflight wins at any position, even
+    // when the TCB pair would be the 257th distinct candidate.
+    let mut tcb_first_257 = vec![(9u8, 900u64)];
+    tcb_first_257.extend(endpoints(257));
+    assert_eq!(verdict(&tcb_first_257, &installed900, none, no_ranges), "tcb", "mirror: TCB present plus 257 distinct refuses as TCB");
+    let mut tcb_last_257 = endpoints(256);
+    tcb_last_257.push((9, 900));
+    assert_eq!(verdict(&tcb_last_257, &[], none, no_ranges), "tcb", "mirror: TCB as 257th distinct still refuses as TCB, not overflow");
+
+    // TCB plus mapped: the TCB refusal wins inside the caps and
+    // at exactly 256 distinct pairs including mapped and TCB.
+    assert_eq!(verdict(&[(9, 900), (3, 5)], &[], &[(3, 5)], no_ranges), "tcb", "mirror: TCB plus mapped refuses as TCB");
+    let mut tcb_mapped_256 = vec![(3u8, 5u64), (9, 900)];
+    tcb_mapped_256.extend(endpoints(254));
+    assert_eq!(verdict(&tcb_mapped_256, &[], &[(3, 5)], no_ranges), "tcb", "mirror: TCB plus mapped at 256 distinct refuses as TCB");
+
+    // TCB plus range, and the triple shape: every later refusal
+    // loses to the preflight scan.
+    let mut tcb_range = untypeds(65);
+    tcb_range.push((9, 900));
+    assert_eq!(verdict(&tcb_range, &[], none, &rel65), "tcb", "mirror: TCB plus 65 releasable ranges refuses as TCB");
+    let mut triple = vec![(9u8, 900u64), (3, 5)];
+    triple.extend(endpoints(256));
+    assert_eq!(verdict(&triple, &installed900, &[(3, 5)], no_ranges), "tcb", "mirror: TCB plus overflow plus mapped refuses as TCB");
+
+    // Zero-ref and duplicate TCB slots: the bare type predicate
+    // fires even though collection would skip or dedupe them.
+    let mut zero_ref = endpoints(256);
+    zero_ref.push((9, 0));
+    assert_eq!(verdict(&zero_ref, &[], none, no_ranges), "tcb", "mirror: zero-ref TCB slot refuses as TCB at 256 distinct");
+    assert_eq!(verdict(&[(9, 900), (9, 900), (1, 7)], &[], none, no_ranges), "tcb", "mirror: duplicate TCB aliases refuse as TCB");
+
+    // Present vs installed: a present TCB cap refuses whether or
+    // not its object is installed, and an installed TCB with no
+    // cap in this tree does not block on the TCB dimension.
+    assert_eq!(verdict(&[(9, 900), (1, 7)], &installed900, none, no_ranges), "tcb", "mirror: present and installed TCB refuses");
+    assert_eq!(verdict(&[(9, 900), (1, 7)], &[], none, no_ranges), "tcb", "mirror: present but uninstalled TCB still refuses");
+    assert_eq!(verdict(&[(1, 7)], &installed900, none, no_ranges), "ok", "mirror: installed elsewhere with no TCB cap here passes");
+
+    // Production binding: refusal order in the body, the bare
+    // preflight predicate, and the narrower candidate guard.
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    let destroy = window_from(&space, "pub fn destroy_cspace(", "impl CapabilitySpace {");
+    let refusal = "return Err(\"cspace still owns a TCB object (A3 ordering)\");";
+    assert_eq!(destroy.matches(refusal).count(), 2, "TCB refusal stays preflight plus post-clear defense");
+    let tcb_at = destroy.find(refusal).expect("TCB preflight refusal must exist");
+    let overflow_at = destroy.find("cspace object overflow").expect("candidate overflow refusal must exist");
+    let mapped_at = destroy.find("frame still mapped (unmap before cspace destroy)").expect("mapped refusal must exist");
+    let range_at = destroy.find("untyped range overflow").expect("range preflight refusal must exist");
+    let remove_at = destroy.find(".remove(i)").expect("Phase 2 must clear slots via cnode.remove");
+    assert!(tcb_at < overflow_at && overflow_at < mapped_at && mapped_at < range_at && range_at < remove_at, "order must be TCB preflight, overflow, mapped, range, slot clearing");
+    let preflight = window_from(&destroy, "Preflight BEFORE any mutation: a CSpace that still owns a TCB object", "Pre-collect object candidates");
+    assert_eq!(preflight.matches("if cap.cap_type == CapType::Tcb {").count(), 1, "preflight predicate is the bare TCB type test");
+    assert!(!preflight.contains("object_ref") && !preflight.contains("installed") && !preflight.contains("scheduler"), "preflight must not condition on ref, install state, or the scheduler");
+    assert!(!destroy.contains("THREADS"), "destroy must never consult scheduler thread installation");
+    let guard = "if cap.object_ref != 0 && !candidates.contains(&(cap.cap_type, cap.object_ref)) {";
+    assert!(destroy.contains(guard), "candidate guard must skip zero refs and dedupe");
+    assert!(tcb_at < destroy.find(guard).expect("candidate guard must exist"), "TCB preflight must precede the narrower candidate guard");
+}
+
+/// Report accounting: report.tcbs is initialized to 0 and never
+/// incremented or used to clear a registry slot, so every Ok
+/// return carries tcbs 0. The Phase-3 Tcb arm continues even in
+/// the bypass mirror, giving a second line behind the preflight.
+#[test]
+fn arg_block_cspace_destroy_report_tcbs_accounting_pin() {
+    // Type tags: 0 untyped, 1 endpoint, 2 notification, 3 frame,
+    // 4 cnode, 9 tcb. Returns verdict, tcbs counted, tcbs freed,
+    // and other objects freed. Bypass models a hypothetical
+    // preflight miss reaching Phase 3.
+    type Cand = (u8, u64);
+    let phase3 = |slots: &[Cand], bypass_preflight: bool| -> (&'static str, usize, usize, usize) {
+        if !bypass_preflight && slots.iter().any(|&(t, _)| t == 9) {
+            return ("tcb", 0, 0, 0);
+        }
+        let mut cands: Vec<Cand> = Vec::new();
+        for &s in slots {
+            if s.1 != 0 && !cands.contains(&s) {
+                cands.push(s);
+            }
+        }
+        let mut tcbs_counted = 0usize;
+        let mut tcbs_freed = 0usize;
+        let mut others_freed = 0usize;
+        for &(t, _) in cands.iter() {
+            if t == 9 {
+                continue;
+            }
+            others_freed += 1;
+        }
+        let _ = (&mut tcbs_counted, &mut tcbs_freed);
+        ("ok", 0, 0, others_freed)
+    };
+    let mixed: [Cand; 6] = [(0, 11), (1, 12), (2, 13), (3, 14), (4, 15), (1, 12)];
+    assert_eq!(phase3(&mixed, false), ("ok", 0, 0, 5), "mirror: mixed Ok grid counts tcbs 0 with aliases deduped");
+    assert_eq!(phase3(&[(9, 900), (1, 7), (3, 5)], false), ("tcb", 0, 0, 0), "mirror: real path refuses TCB grids before accounting");
+    assert_eq!(phase3(&[(9, 900), (1, 7), (3, 5)], true), ("ok", 0, 0, 2), "mirror: bypassed TCB candidate still frees and counts no TCB");
+    assert_eq!(phase3(&[(9, 900), (9, 900), (9, 0)], true), ("ok", 0, 0, 0), "mirror: duplicate and zero-ref TCB shapes count no TCB");
+    assert_eq!(phase3(&[], false), ("ok", 0, 0, 0), "mirror: empty tree returns tcbs 0");
+
+    // Production census. The report variable is destroy-local,
+    // so the file-wide census covers every increment site; the
+    // RegistryCounts tcbs line is a snapshot count, never copied
+    // into the report.
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    let destroy = window_from(&space, "pub fn destroy_cspace(", "impl CapabilitySpace {");
+    assert_eq!(space.matches("report.tcbs").count(), 0, "no report.tcbs increment or read exists in space.rs");
+    assert_eq!(destroy.matches("tcbs: 0,").count(), 1, "report tcbs initializes to 0 exactly once");
+    assert_eq!(destroy.matches("space.tcbs").count(), 0, "destroy never clears a TCB registry slot");
+    assert!(space.contains("tcbs: space.tcbs.iter().flatten().count(),"), "the only other tcbs count is the RegistryCounts snapshot");
+    let report_decl = window_from(&space, "pub struct DestroyCspaceReport {", "pub fn cspace_has_tcb_caps");
+    assert_eq!(report_decl.matches("pub tcbs: usize,").count(), 1, "DestroyCspaceReport carries exactly one tcbs field");
+    let init = window_from(&destroy, "let mut report = DestroyCspaceReport {", "let mut untyped_ranges");
+    assert!(init.contains("tcbs: 0,") && !init.contains("report.tcbs"), "report init seeds tcbs at 0 with no later touch in the init window");
+    let arm = window_from(&destroy, "CapType::Tcb => {", "CapType::Frame => {");
+    assert!(arm.contains("Unreachable: the preflight above refuses TCB-bearing") && arm.contains("continue;"), "Phase-3 Tcb arm must stay unreachable-continue");
+    assert!(!arm.contains("report.") && !arm.contains("space.tcbs") && !arm.contains("= None"), "Phase-3 Tcb arm must neither count nor clear any TCB");
+    let refusal = "return Err(\"cspace still owns a TCB object (A3 ordering)\");";
+    let mut refusals = destroy.match_indices(refusal).map(|(at, _)| at);
+    let first_at = refusals.next().expect("first TCB refusal must exist");
+    let second_at = refusals.next().expect("second TCB refusal must exist");
+    let init_at = destroy.find("tcbs: 0,").expect("tcbs init must exist");
+    let phase3_at = destroy.find("Phase 3: free unreferenced objects").expect("Phase 3 must exist");
+    let ok_at = destroy.find("Ok(report)").expect("Ok return must exist");
+    assert!(first_at < second_at && second_at < init_at && init_at < phase3_at && phase3_at < ok_at, "both TCB refusals precede tcbs init, Phase-3 frees, and the Ok return");
+}
