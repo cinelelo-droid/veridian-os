@@ -17,7 +17,7 @@ and the audit has no guest call site at the pin (runbook sec.4/5).
 Boot-step lines (BOOT_STEP_PATTERNS, boot_status) are likewise advisory:
 they cover kernel/init, Linux-guest, and virtio-blk driver guest steps
 whose serial literals landed
-or changed in waves 10-18 (SYS_TCB_CONFIGURE argv carriage, its wave-13
+or changed in waves 10-21 (SYS_TCB_CONFIGURE argv carriage, its wave-13
 proc12 caller-space copy-in failure lines, the SYS_TCB_START error
 surfacing, and the SYS_CALL/SYS_REPLY_RECV copy_to_user reports in
 kernel/src/syscall/mod.rs; the InitReached vocabulary and guest-prep
@@ -25,9 +25,12 @@ entry on the relocated-GPA Linux path; the wave-14 `[HYP-LINUX] layout`
 line's `acpi_rsdp=` suffix in kernel/src/arch/x86_64/vmx.rs, which
 reports the guest RSDP load GPA from the shared Linux-guest
 preparation; and that line's wave-15 `acpi_rsdt=` suffix reporting the
-guest RSDT GPA, and that line's wave-17 `acpi_fadt=` suffix reporting
-the guest FADT GPA, admitted optionally so the pre-wave-17 rsdt-only
-shape still counts). Wave-15 also added the init `AGENT_ARGV` block (never
+guest RSDT GPA, that line's wave-17 `acpi_fadt=` suffix reporting
+the guest FADT GPA, and that line's wave-21 `acpi_madt=`, `acpi_xsdt=`
+and `acpi_dsdt=` suffixes reporting the guest MADT, XSDT and DSDT GPAs;
+all suffixes from `acpi_rsdp=` onward are now required in order, so
+every pre-wave-21 shape (rsdt-only and fadt-ending) no longer counts).
+Wave-15 also added the init `AGENT_ARGV` block (never
 printed) and removed the sec13 `[FASTPATH]` reply-chain and
 `lookup_slot_cap` debug prints; neither is patterned. Wave-16 added the
 virtio-blk driver's START argv consumer (`log_delivered_argv` in
@@ -88,11 +91,14 @@ MARKER_PATTERNS = {
 #   boot_syscall_*_copy_*   kernel/src/syscall/mod.rs copy_to_user failed
 #   boot_linux_init_*       kernel/src/arch/x86_64/linux_boot.rs markers
 #   boot_vmx_guest_prep     kernel/src/arch/x86_64/vmx.rs guest-prep entry
-#   boot_vmx_linux_layout_acpi_rsdp  kernel/src/arch/x86_64/vmx.rs:1711
+#   boot_vmx_linux_layout_acpi_rsdp  kernel/src/arch/x86_64/vmx.rs:1716
 #                                 "[HYP-LINUX] layout ... acpi_rsdp={:#x}"
 #                                 " acpi_rsdt={:#x} acpi_fadt={:#x}"
+#                                 " acpi_madt={:#x} acpi_xsdt={:#x}"
+#                                 " acpi_dsdt={:#x}"
 #                                 (wave-14 RSDP, wave-15 RSDT, wave-17
-#                                 FADT suffixes; FADT admitted optionally)
+#                                 FADT, wave-21 MADT/XSDT/DSDT suffixes;
+#                                 all required in order, end-of-line)
 #   boot_virtio_blk_argv      crates/virtio-blk-driver/src/main.rs:574
 #                                 delegates to the shared helper under
 #                                 "[virtio-blk]" (wave-16 START argv
@@ -172,14 +178,22 @@ BOOT_STEP_PATTERNS = {
     # line (no acpi_rsdp field) and the wave-14 line (no acpi_rsdt
     # field) do not count. The wave-14 key name is retained.
     # Wave-17: the same line gained " acpi_fadt={:#x}" reporting
-    # LINUX_GUEST_FADT_GPA (vmx.rs:1697 at the wave-17 pin); that
-    # suffix is admitted optionally below so both the current
-    # fadt shape and the pre-wave-17 rsdt-only shape count.
+    # LINUX_GUEST_FADT_GPA (vmx.rs:1697 at the wave-17 pin); it was
+    # admitted optionally then so the pre-wave-17 rsdt-only shape
+    # still counted.
+    # Wave-21 (Lane 4): the same line gained " acpi_madt={:#x}
+    # acpi_xsdt={:#x} acpi_dsdt={:#x}" reporting LINUX_GUEST_MADT_GPA,
+    # LINUX_GUEST_XSDT_GPA and LINUX_GUEST_DSDT_GPA. All suffixes
+    # from acpi_rsdp= onward are now required in order after
+    # acpi_fadt=, still anchored end-of-line, so every pre-wave-21
+    # shape (rsdt-only and fadt-ending) no longer counts.
     "boot_vmx_linux_layout_acpi_rsdp": re.compile(
         r"^\[HYP-LINUX\] layout boot_params=0x[0-9a-fA-F]+ "
         r"cmdline=0x[0-9a-fA-F]+\+\d+ kernel=0x[0-9a-fA-F]+\+\d+ "
         r"initramfs=.+\+\d+ acpi_rsdp=0x[0-9a-fA-F]+ "
-        r"acpi_rsdt=0x[0-9a-fA-F]+( acpi_fadt=0x[0-9a-fA-F]+)?[ \t]*$"
+        r"acpi_rsdt=0x[0-9a-fA-F]+ acpi_fadt=0x[0-9a-fA-F]+ "
+        r"acpi_madt=0x[0-9a-fA-F]+ acpi_xsdt=0x[0-9a-fA-F]+ "
+        r"acpi_dsdt=0x[0-9a-fA-F]+[ \t]*$"
     ),
     # Wave-16: the virtio-blk driver's START argv consumer logs
     # through libveridian print (SYS_PRINT to kernel serial).
