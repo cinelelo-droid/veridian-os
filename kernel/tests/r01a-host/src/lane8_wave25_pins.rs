@@ -97,33 +97,34 @@ fn lane8_wave25_destroy_lock_scope_pin() {
 }
 
 // ---------------------------------------------------------------------
-// (1b) Partial overlap: the production predicate is strict containment
-//      (phys >= base and phys + flen <= base + len). A frame that
-//      starts inside a candidate untyped range and extends past its
-//      end is mirror-demonstrated to miss the refusal. Reachability
-//      is blocked by retype (child extent provably inside parent,
-//      parents disjoint), so this grades LOW defense-in-depth.
+// (1b) Partial overlap, FLIPPED wave-27 proc26: the production
+//      predicate is now overlap-form (phys < base + len &&
+//      base < phys + flen), so head/tail-straddling mapped frames
+//      are detected. Reachability was already blocked by retype
+//      (child extent provably inside parent, parents disjoint);
+//      the change is defense in depth with contained/disjoint
+//      verdicts unchanged.
 // ---------------------------------------------------------------------
 
-fn prod_containment_mirror(frame_phys: u64, frame_len: u64, base: u64, len: u64, mapped: bool) -> bool {
+fn prod_overlap_mirror(frame_phys: u64, frame_len: u64, base: u64, len: u64, mapped: bool) -> bool {
     // Textually bound to untyped_has_mapped_frame by the pin below.
-    frame_phys >= base && frame_phys + frame_len <= base + len && mapped
+    frame_phys < base + len && base < frame_phys + frame_len && mapped
 }
 
 #[test]
-fn lane8_wave25_partial_overlap_miss_pin() {
+fn lane8_wave25_partial_overlap_now_detected_pin() {
     let (base, len) = (0x10_0000u64, 0x10_0000u64); // [1MiB, 2MiB)
-    assert!(prod_containment_mirror(0x18_0000, 0x1000, base, len, true), "contained mapped frame is caught");
-    assert!(!prod_containment_mirror(0x1F_F800, 0x1000, base, len, true), "tail-straddling mapped frame misses (extends past end)");
-    assert!(!prod_containment_mirror(0x0F_F800, 0x1000, base, len, true), "head-straddling mapped frame misses (starts before base)");
-    assert!(!prod_containment_mirror(0x20_0000, 0x1000, base, len, true), "adjacent-after frame correctly ignored");
-    assert!(!prod_containment_mirror(0x18_0000, 0x1000, base, len, false), "unmapped contained frame correctly ignored");
-    // Production expression binding: containment form present, true
-    // overlap form (either endpoint inside) absent.
+    assert!(prod_overlap_mirror(0x18_0000, 0x1000, base, len, true), "contained mapped frame is caught");
+    assert!(prod_overlap_mirror(0x1F_F800, 0x1000, base, len, true), "tail-straddling mapped frame detected (wave-27 overlap form)");
+    assert!(prod_overlap_mirror(0x0F_F800, 0x1000, base, len, true), "head-straddling mapped frame detected (wave-27 overlap form)");
+    assert!(!prod_overlap_mirror(0x20_0000, 0x1000, base, len, true), "adjacent-after frame correctly ignored");
+    assert!(!prod_overlap_mirror(0x18_0000, 0x1000, base, len, false), "unmapped contained frame correctly ignored");
+    // Production expression binding: overlap form present (wave-27),
+    // strict-containment form absent.
     let space = source_pins::read_anchor("kernel/src/cap/space.rs");
     let helper = window(&space, "fn untyped_has_mapped_frame(", "fn frame_has_live_mappings(");
-    assert!(helper.contains("phys >= base") && helper.contains("phys + flen <= base + len"), "production containment expression");
-    assert!(!helper.contains("phys < base + len"), "no overlap-form predicate in production");
+    assert!(helper.contains("phys < base + len") && helper.contains("base < phys + flen"), "production overlap expression (wave-27)");
+    assert!(!helper.contains("phys >= base"), "no strict-containment predicate remains");
     // Why reachable shapes cannot straddle: retype places the child
     // at base + aligned watermark and refuses end past parent size.
     let untyped = source_pins::read_anchor("kernel/src/cap/untyped.rs");
