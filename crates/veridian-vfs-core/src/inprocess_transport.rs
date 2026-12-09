@@ -4828,4 +4828,210 @@ mod tests {
         assert_eq!(client.stat(fd).unwrap().size, 4096);
         client.close(fd).unwrap();
     }
+
+    // -- cap boundary: direct transport pins (wave 17 sweep) ---------------
+    //
+    // Transport-level counterparts of the client-level pins above:
+    // typed `send_write`/`send_read` calls with no client layer, so the
+    // staging refusal (result code + zero bytes, file and offset
+    // unchanged) and the honest short-read counts are pinned at the
+    // staging site itself.  The wave-17 sweep of every remaining
+    // `min(buf.len, CAP)` / temp copy in this file found `send_read`'s
+    // clamp honest (count returned) and `send_write` already guarded
+    // (wave 16); these pins lock both in, plus the small-file
+    // remainder leg the cap-sized-file pins cannot distinguish from
+    // a blind cap clamp.
+
+    fn cap_hdr(
+        opcode: crate::ipc::VfsOpcode,
+        rid: u64,
+        pid: ProcessId,
+        payload_size: u32,
+    ) -> crate::ipc::VfsMessageHeader {
+        crate::ipc::VfsMessageHeader::new(opcode, rid, pid, payload_size)
+    }
+
+    fn cap_boundary_direct_transport() -> (InProcessVfsTransport, ProcessId, VfsHandle) {
+        let (server, pid) = make_server();
+        let mut memory = MockUserMemory::new();
+        memory.register_readonly(0x1000, b"/cap").unwrap();
+        memory.register_writable(0x2000, 4096).unwrap();
+        memory
+            .register_readonly(0x3000, &cap_boundary_pattern::<4096>())
+            .unwrap();
+        memory
+            .register_readonly(0x8000, &cap_boundary_pattern::<4097>())
+            .unwrap();
+        memory.register_writable(0x9000, 8192).unwrap();
+        let mut transport = InProcessVfsTransport::new(server, memory);
+        let opened = transport.send_open(&crate::ipc::OpenRequest {
+            header: cap_hdr(
+                crate::ipc::VfsOpcode::Open,
+                100,
+                pid,
+                crate::ipc::OpenRequest::payload_size(),
+            ),
+            path: PathRef::new(0x1000, 4),
+            flags: OpenFlags::RDWR | OpenFlags::CREATE,
+            mode: FileMode::new_regular(0o644),
+            _pad: [0; 2],
+        });
+        assert!(opened.header.result.is_ok());
+        (transport, pid, opened.handle)
+    }
+
+    fn cap_seek(
+        t: &mut InProcessVfsTransport,
+        pid: ProcessId,
+        h: VfsHandle,
+        rid: u64,
+        offset: i64,
+        whence: SeekWhence,
+    ) -> i64 {
+        let rsp = t.send_seek(&crate::ipc::SeekRequest {
+            header: cap_hdr(
+                crate::ipc::VfsOpcode::Seek,
+                rid,
+                pid,
+                crate::ipc::SeekRequest::payload_size(),
+            ),
+            handle: h,
+            offset,
+            whence,
+            _pad: [0; 7],
+        });
+        assert!(rsp.header.result.is_ok());
+        rsp.offset
+    }
+
+    #[test]
+    fn inprocess_cap_boundary_direct_oversize_write_refuses_typed_zero_bytes() {
+        let (mut t, pid, h) = cap_boundary_direct_transport();
+        // Well-formed contained oversize write (4097 B inside the
+        // oversize test region): refused typed at staging, zero
+        // bytes, nothing dispatched or truncated.
+        let rsp = t.send_write(&crate::ipc::WriteRequest {
+            header: cap_hdr(
+                crate::ipc::VfsOpcode::Write,
+                200,
+                pid,
+                crate::ipc::WriteRequest::payload_size(),
+            ),
+            handle: h,
+            buf: BufferRef::new(0x8000, 4097),
+        });
+        assert_eq!(
+            rsp.header.result,
+            crate::error::VfsError::FileTooLarge.to_result_code()
+        );
+        assert_eq!(rsp.bytes, 0);
+        let stat = t.send_stat(&crate::ipc::StatRequest {
+            header: cap_hdr(
+                crate::ipc::VfsOpcode::Stat,
+                201,
+                pid,
+                crate::ipc::StatRequest::payload_size(),
+            ),
+            handle: h,
+        });
+        assert!(stat.header.result.is_ok());
+        assert_eq!(stat.stat.size, 0);
+        assert_eq!(cap_seek(&mut t, pid, h, 202, 0, SeekWhence::Cur), 0);
+    }
+
+    #[test]
+    fn inprocess_cap_boundary_direct_oversize_read_short_reads_4096() {
+        let (mut t, pid, h) = cap_boundary_direct_transport();
+        // Exact-cap write is accepted byte-identical.
+        let w = t.send_write(&crate::ipc::WriteRequest {
+            header: cap_hdr(
+                crate::ipc::VfsOpcode::Write,
+                210,
+                pid,
+                crate::ipc::WriteRequest::payload_size(),
+            ),
+            handle: h,
+            buf: BufferRef::new(0x3000, 4096),
+        });
+        assert!(w.header.result.is_ok());
+        assert_eq!(w.bytes, 4096);
+        assert_eq!(cap_seek(&mut t, pid, h, 211, 0, SeekWhence::Set), 0);
+        // Oversize read buffer short-reads at the cap with the count
+        // returned; the offset advances by exactly the count.
+        let r = t.send_read(&crate::ipc::ReadRequest {
+            header: cap_hdr(
+                crate::ipc::VfsOpcode::Read,
+                212,
+                pid,
+                crate::ipc::ReadRequest::payload_size(),
+            ),
+            handle: h,
+            buf: BufferRef::new(0x9000, 4097),
+        });
+        assert!(r.header.result.is_ok());
+        assert_eq!(r.bytes, 4096);
+        let np = t.memory().read_path(PathRef::new(0x9000, 4096)).unwrap();
+        assert_eq!(np.as_bytes(), &cap_boundary_pattern::<4096>()[..]);
+        assert_eq!(cap_seek(&mut t, pid, h, 213, 0, SeekWhence::Cur), 4096);
+        // At EOF the next oversize read returns zero, not a refusal.
+        let r2 = t.send_read(&crate::ipc::ReadRequest {
+            header: cap_hdr(
+                crate::ipc::VfsOpcode::Read,
+                214,
+                pid,
+                crate::ipc::ReadRequest::payload_size(),
+            ),
+            handle: h,
+            buf: BufferRef::new(0x9000, 4097),
+        });
+        assert!(r2.header.result.is_ok());
+        assert_eq!(r2.bytes, 0);
+    }
+
+    #[test]
+    fn inprocess_cap_boundary_direct_oversize_read_small_file_returns_remainder() {
+        let (mut t, pid, h) = cap_boundary_direct_transport();
+        let w = t.send_write(&crate::ipc::WriteRequest {
+            header: cap_hdr(
+                crate::ipc::VfsOpcode::Write,
+                220,
+                pid,
+                crate::ipc::WriteRequest::payload_size(),
+            ),
+            handle: h,
+            buf: BufferRef::new(0x3000, 300),
+        });
+        assert!(w.header.result.is_ok());
+        assert_eq!(w.bytes, 300);
+        assert_eq!(cap_seek(&mut t, pid, h, 221, 0, SeekWhence::Set), 0);
+        // Oversize buffer over a small file: the honest count is the
+        // file remainder (300), never a blind cap clamp (4096).
+        let r = t.send_read(&crate::ipc::ReadRequest {
+            header: cap_hdr(
+                crate::ipc::VfsOpcode::Read,
+                222,
+                pid,
+                crate::ipc::ReadRequest::payload_size(),
+            ),
+            handle: h,
+            buf: BufferRef::new(0x9000, 4097),
+        });
+        assert!(r.header.result.is_ok());
+        assert_eq!(r.bytes, 300);
+        let np = t.memory().read_path(PathRef::new(0x9000, 300)).unwrap();
+        assert_eq!(np.as_bytes(), &cap_boundary_pattern::<4096>()[..300]);
+        assert_eq!(cap_seek(&mut t, pid, h, 223, 0, SeekWhence::Cur), 300);
+        let r2 = t.send_read(&crate::ipc::ReadRequest {
+            header: cap_hdr(
+                crate::ipc::VfsOpcode::Read,
+                224,
+                pid,
+                crate::ipc::ReadRequest::payload_size(),
+            ),
+            handle: h,
+            buf: BufferRef::new(0x9000, 4097),
+        });
+        assert!(r2.header.result.is_ok());
+        assert_eq!(r2.bytes, 0);
+    }
 }
