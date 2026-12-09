@@ -976,6 +976,59 @@ edde5e0f...); lane6 fixtures 16 + 42 + 33 PASS; D1 pin fresh
 (15677440 B). TESTED only — still nothing BOOTED (QEMU
 absent). Disk 8.4G free (89%).
 
+## Wave 26 (base 8d7163eff, integrated tip 18459eced)
+
+All 9 lanes reviewed APPROVE, merged low-to-high risk. Lane 3
+`orch2/lane3-proc25` EXIT WEDGE FIXED: the wave-25 mapped-frame
+refusal sat after Phase-2 slot clearing, so a refused
+SYS_PROCESS_EXIT left the process alive but capless (unmap
+impossible) and a vacuous retry leaked objects while the
+reaper could free phys under a live peer PTE (dual-mapped
+frame) — refusal + overflow now precede clearing via a
+read-only pre-collect preflight; slots survive refusals
+intact, unmap-then-retry is the recovery. Lane 7
+`orch2/lane7-sec24` release_unentered_claim self-relock
+DEMONSTRATED reachable (set_affinity snapshot-to-setter gap
+fires arm A) and FIXED: locked variant requeues via
+push_ready_checked_inner on the held CORE_QUEUES at all 3
+do_switch_inner sites; setter-gap residual (Ready-but-
+unlinked) documented for a follow-up. Lane 1
+`orch2/lane1-shell24` data/message emission split pinned and
+fixed: cat file data stays byte-verbatim by design;
+ls-entry/error/conditional message writers now sanitize
+variable bytes via emit_display. Lane 2 `orch2/lane2-vfs24`
+D1BlockDriver limit behavior pinned exhaustively (7th file,
+count-7 superblock, 4095/4096/4097 boundaries): every limit
+is typed refusal or honest actual-length, no silent loss.
+Lane 4 `orch2/lane4-linuxboot25` E820 map pinned: 3 entries
+sorted/contiguous covering 128 MiB, RESERVED holds
+boot-params/cmdline/ACPI chain, no overlap demonstrated.
+Lane 5 `orch2/lane5-bridge25` Export-family purity pins
+(second Export no-remint, ExportAck-first-mint semantics
+corrected per bodies, Attach gate is the exported flag).
+Lane 6 `orch2/lane6-boot25` two boot-script drifts FIXED
+(phase2 header --repeat removed, run-iommu svm|vmx predicate
+aligned); two same-shape drifts in non-owned scripts left
+for follow-up lanes. Lane 8 `orch2/lane8-verify25`
+adversarial verify of wave 25: destroy lock scope PASS,
+partial-overlap predicate LOW (unreachable via retype
+containment; hardening recommended), IoMem PASS, submit
+census PASS + latent LOW (now closed by Lane 1 wave-26).
+Lane 9 `orch2/lane9-ci24` clean first-attempt matrix.
+Integrator pin flips: wave25 lock-scope/overbroad pins to
+pre-clear preflight ordering, submit census emit(path) gone.
+
+Architect gates on integrated tip (independent): r01a-host
+1963 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1378 passed; shared vb_decide 93 passed;
+abi-freeze/slots/inv-sym PASS; kernel build exit 0 (ELF
+12486808 B); init LINK exit 0 (ELF 336192 B, sha256
+edde5e0f... byte-identical — wave-26 writers are not wired
+into guest submit, so release code is unchanged); lane6
+fixtures 16 + 42 + 33 PASS; D1 pin fresh `e4af856c...5f4a`
+8388608 B; ESP --check-pin MATCH (15677440 B). TESTED only —
+still nothing BOOTED (QEMU absent). Disk 8.2G free (90%).
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
