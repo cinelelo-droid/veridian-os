@@ -8063,4 +8063,283 @@ mod tests {
             assert_eq!(session.export_id(), 1);
         }
     }
+
+    // ── VB1 AwaitingByeAck op grid from a dirty state (wave 25) ──
+    //
+    // The `AwaitingByeAck` dispatch arm is state-first: it matches
+    // only `ByeAck` (the confirm into `Closed`, erasing every
+    // beside-state) and refuses every other kind `BadState` with
+    // `VB_ERR_BAD_STATE`, whatever the op would have meant in
+    // `Ready`. The public `Bye` entry already erases the
+    // beside-states (pinned in the wave-15/24 legs above), so a
+    // dirty `AwaitingByeAck` is not reachable through the public
+    // API; the fixture below forges it white-box (the wave-15/24
+    // forged-state technique) to prove refusal purity — dirty
+    // triple, counter included, snapshot-untouched — and the
+    // confirm's erasure on dirty input. There is no `Close`
+    // dispatch variant (`ALL` is the 14 non-HELLO kinds, pinned by
+    // the enumeration test): `close()` is the close row, pinned
+    // in the confirm test.
+
+    fn forged_dirty_awaiting_bye_ack_session() -> VbSession {
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = dirty_ready_session();
+        assert_eq!(session.negotiated(), Some(granted));
+        session.state = VbSessionState::AwaitingByeAck {
+            version: granted.version,
+            features: granted.features,
+        };
+        assert_eq!(
+            session.state(),
+            VbSessionState::AwaitingByeAck {
+                version: 1,
+                features: 0,
+            }
+        );
+        assert_eq!(session.negotiated(), Some(granted));
+        assert_dirty_beside_states(&session);
+        assert_eq!(session.next_export_id, 2, "one mint consumed id 1");
+        // The wave-17 accessor masks outside `Ready` (0) even
+        // though the held field still reads the minted 1.
+        assert_eq!(session.export_id(), 0);
+        assert_eq!(session.ready_sub_state().export_id, 1);
+        session
+    }
+
+    #[test]
+    fn awaiting_bye_ack_dirty_grid_refuses_every_op_except_bye_ack_zero_mutation() {
+        // Every `VbDispatchOp::ALL` kind except `ByeAck`, driven
+        // from a dirty `AwaitingByeAck` (attached + acked +
+        // exported + tagged, FUNC ids 7/8 outstanding, ping
+        // {3, 4} outstanding), each on a fresh fixture: exact
+        // `Err(BadState)` + §6 code 5, and a zero-mutation
+        // snapshot — state, negotiation, dirty triple and mint
+        // counter all stand. Identities are chosen against the
+        // fixture so a `Ready` reading would accept or complete:
+        // fresh `FuncReq` 9, outstanding `FuncResp` 7, fresh
+        // `Ping` (5, 6), matching `Pong` (3, 4). `ByeAck` — the
+        // sole transitioning op — is pinned in the next test.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let awaiting = VbSessionState::AwaitingByeAck {
+            version: 1,
+            features: 0,
+        };
+        let grid = [
+            VbDispatchOp::HelloAck,
+            VbDispatchOp::Export,
+            VbDispatchOp::ExportAck,
+            VbDispatchOp::Attach,
+            VbDispatchOp::AttachAck,
+            VbDispatchOp::Detach,
+            VbDispatchOp::DetachAck,
+            VbDispatchOp::Bye,
+            VbDispatchOp::Err,
+            VbDispatchOp::Ping { tag: 5, nonce: 6 },
+            VbDispatchOp::Pong { tag: 3, nonce: 4 },
+            VbDispatchOp::FuncReq { request_id: 9 },
+            VbDispatchOp::FuncResp { request_id: 7 },
+        ];
+        assert_eq!(grid.len(), 13, "ALL minus the ByeAck confirm");
+        let mut refused = 0u32;
+        for op in grid {
+            let mut session = forged_dirty_awaiting_bye_ack_session();
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "AwaitingByeAck dirty {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("AwaitingByeAck dirty {op:?}"),
+            );
+            assert_eq!(session.state(), awaiting, "{op:?}");
+            assert_eq!(session.negotiated(), Some(granted), "{op:?}");
+            assert_dirty_beside_states(&session);
+            assert_eq!(session.next_export_id, 2, "{op:?}");
+            // State is checked before the op kind, so no `Ready`
+            // semantics fire: detach forgetfulness (wave 23) does
+            // not forget, a fresh FuncReq records nothing, an
+            // outstanding FuncResp completes nothing, a fresh Ping
+            // replaces nothing, a matching Pong completes nothing.
+            match op {
+                VbDispatchOp::Detach | VbDispatchOp::DetachAck => {
+                    assert!(
+                        session.is_func_request_outstanding(7),
+                        "{op:?}: refused detach must not forget FUNC ids"
+                    );
+                    assert_eq!(
+                        session.outstanding_ping(),
+                        Some(VbPingOutstanding { tag: 3, nonce: 4 }),
+                        "{op:?}: refused detach must not forget the ping"
+                    );
+                }
+                VbDispatchOp::FuncReq { .. } => {
+                    assert!(!session.is_func_request_outstanding(9), "{op:?}");
+                }
+                VbDispatchOp::FuncResp { .. } => {
+                    assert!(session.is_func_request_outstanding(7), "{op:?}");
+                }
+                VbDispatchOp::Ping { .. } | VbDispatchOp::Pong { .. } => {
+                    assert_eq!(
+                        session.outstanding_ping(),
+                        Some(VbPingOutstanding { tag: 3, nonce: 4 }),
+                        "{op:?}"
+                    );
+                }
+                _ => {}
+            }
+            refused += 1;
+        }
+        assert_eq!(refused, 13);
+    }
+
+    #[test]
+    fn awaiting_bye_ack_dirty_hello_windows_preserve_snapshot_then_confirm_lands() {
+        // HELLO is not a dispatch op, but it is a legal arrival
+        // shape to drive here: negotiating and refusing windows
+        // alike refuse bad-state in `AwaitingByeAck` (state first,
+        // the window never runs), as does the unclassified
+        // non-HELLO twin — each snapshot-untouched on the dirty
+        // fixture, sequentially on one session, and the refusals
+        // consume nothing: the `ByeAck` confirm still lands.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let awaiting = VbSessionState::AwaitingByeAck {
+            version: 1,
+            features: 0,
+        };
+        let mut session = forged_dirty_awaiting_bye_ack_session();
+        for hello in [
+            VbHello::new(1, 1, u32::MAX),
+            VbHello::new(1, 1, 0),
+            VbHello::new(0, 0, 0),
+            VbHello::new(2, 2, 0),
+        ] {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                session.on_hello(hello),
+                VbSessionEvent::RefusedBadState {
+                    code: VB_ERR_BAD_STATE,
+                },
+                "HELLO {hello:?} in dirty AwaitingByeAck"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("HELLO {hello:?} in dirty AwaitingByeAck"),
+            );
+            assert_eq!(session.state(), awaiting, "HELLO {hello:?}");
+            assert_eq!(session.negotiated(), Some(granted), "HELLO {hello:?}");
+            assert_dirty_beside_states(&session);
+        }
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            session.on_non_hello(),
+            VbSessionEvent::RefusedBadState {
+                code: VB_ERR_BAD_STATE,
+            },
+            "unclassified non-HELLO in dirty AwaitingByeAck"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("unclassified non-HELLO in dirty AwaitingByeAck"),
+        );
+        assert_eq!(session.state(), awaiting);
+        assert_dirty_beside_states(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            }),
+            "refusals consumed nothing: the confirm still lands"
+        );
+        assert!(session.is_closed());
+        assert_beside_states_empty(&session);
+    }
+
+    #[test]
+    fn awaiting_bye_ack_bye_ack_confirm_erases_dirty_state_and_close_row() {
+        // The sole transitioning op: `ByeAck` in dirty
+        // `AwaitingByeAck` accepts with the held negotiation
+        // verbatim and erases every beside-state into `Closed`
+        // (FUNC table forgotten, ping slot cleared, held
+        // `export_id` 0) — but never re-arms the mint counter,
+        // which only entering `Ready` does. Terminal afterwards.
+        // The `close()` row (no `Close` dispatch variant exists)
+        // erases identically from the same dirty fixture.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        assert_eq!(VbDispatchOp::ALL.len(), 14);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = forged_dirty_awaiting_bye_ack_session();
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.state(), VbSessionState::Closed);
+        assert!(session.is_closed());
+        assert!(!session.is_awaiting_bye_ack());
+        assert_eq!(session.negotiated(), None);
+        assert_beside_states_empty(&session);
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert!(!session.is_func_request_outstanding(7));
+        assert!(!session.is_func_request_outstanding(8));
+        assert_eq!(session.outstanding_ping(), None);
+        assert_eq!(session.export_id(), 0);
+        assert_eq!(
+            session.next_export_id, 2,
+            "the confirm never re-arms the mint counter"
+        );
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Err(VbDispatchError::TerminalClosed {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "second BYE_ACK after the confirm"
+        );
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::Closed,
+            "HELLO after the confirm never reopens"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("post-confirm terminal refusals"),
+        );
+
+        let mut direct = forged_dirty_awaiting_bye_ack_session();
+        assert_eq!(direct.close(), VbSessionEvent::Closed);
+        assert_eq!(direct.state(), VbSessionState::Closed);
+        assert_eq!(direct.negotiated(), None);
+        assert_beside_states_empty(&direct);
+        assert_eq!(direct.next_export_id, 2, "close() never re-arms either");
+        assert_eq!(
+            dispatch(&mut direct, VbDispatchOp::ByeAck),
+            Err(VbDispatchError::TerminalClosed {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "BYE_ACK after close() from AwaitingByeAck"
+        );
+    }
 }
