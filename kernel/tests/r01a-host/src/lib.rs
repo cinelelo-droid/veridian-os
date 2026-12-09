@@ -5994,3 +5994,10 @@ mod lane8_wave27_pins;
 // recount, HELLO 12/15 mirror recount (see header).
 #[cfg(test)]
 mod lane8_wave28_pins;
+
+// Lane 8 Wave-29 (fresh verification of dc9482e2b): saturating
+// overlap MAX-start mirror, MockFsDriver admission ordering,
+// is_migrating setter census, s10 recorded_at sealed census,
+// dispatch FuncReq state-first recount (see header).
+#[cfg(test)]
+mod lane8_wave29_pins;
