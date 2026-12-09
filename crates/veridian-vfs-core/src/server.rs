@@ -6391,6 +6391,59 @@ mod tests {
     }
 
     #[test]
+    fn test_driver_cap_boundary_matrix() {
+        let (mut drv, mut fs) = make_drv_and_fs();
+        let h = drv
+            .open(
+                &np("/full"),
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+                &mut fs,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+                VfsRights::ALL,
+            )
+            .unwrap();
+        // Exactly 4096 bytes: accepted, byte-identical on readback.
+        let pattern: std::vec::Vec<u8> = (0..4096).map(|i| (i % 251) as u8).collect();
+        assert_eq!(drv.write(h, &pattern, &mut fs).unwrap(), 4096);
+        drv.seek(h, 0, SeekWhence::Set, &fs).unwrap();
+        let mut readback = std::vec![0u8; 4096];
+        assert_eq!(drv.read(h, &mut readback, &fs).unwrap(), 4096);
+        assert_eq!(readback, pattern);
+
+        // Crossing by one (seek 4095, len 2): typed refusal, the
+        // handle offset stays put, and file bytes are unchanged.
+        drv.seek(h, 4095, SeekWhence::Set, &fs).unwrap();
+        assert_eq!(drv.write(h, b"XY", &mut fs), Err(VfsError::FileTooLarge));
+        assert_eq!(drv.seek(h, 0, SeekWhence::Cur, &fs).unwrap(), 4095);
+        drv.seek(h, 0, SeekWhence::Set, &fs).unwrap();
+        let mut readback = std::vec![0u8; 4096];
+        assert_eq!(drv.read(h, &mut readback, &fs).unwrap(), 4096);
+        assert_eq!(readback, pattern);
+
+        // 4097 bytes from offset 0: typed refusal, unchanged.
+        drv.seek(h, 0, SeekWhence::Set, &fs).unwrap();
+        assert_eq!(
+            drv.write(h, &std::vec![0u8; 4097], &mut fs),
+            Err(VfsError::FileTooLarge)
+        );
+        let id = fs.lookup(&np("/full")).unwrap();
+        assert_eq!(fs.file_size(id).unwrap(), 4096);
+
+        // Seek beyond the cap, then write: typed refusal.
+        drv.seek(h, 5000, SeekWhence::Set, &fs).unwrap();
+        assert_eq!(drv.write(h, b"x", &mut fs), Err(VfsError::FileTooLarge));
+        assert_eq!(fs.file_size(id).unwrap(), 4096);
+
+        // Read at EOF returns zero bytes.
+        drv.seek(h, 4096, SeekWhence::Set, &fs).unwrap();
+        let mut buf = [0u8; 16];
+        assert_eq!(drv.read(h, &mut buf, &fs).unwrap(), 0);
+        drv.close(h, &mut fs).unwrap();
+    }
+
+    #[test]
     fn test_driver_seek_set() {
         let (mut drv, mut fs) = make_drv_and_fs();
         let h = drv

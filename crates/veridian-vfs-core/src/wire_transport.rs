@@ -4309,6 +4309,99 @@ mod tests {
         assert_eq!(client2.open_fd_count(), 0);
     }
 
+    /// 4096 boundary matrix through client -> wire -> server:
+    /// exactly-cap write round-trips, crossing and past-cap writes
+    /// refuse typed with bytes and offset unchanged, EOF reads empty.
+    #[test]
+    fn wire_client_cap_boundary_matrix() {
+        fn matrix_pattern(n: usize) -> Vec<u8> {
+            (0..n)
+                .map(|i| {
+                    if i % 64 == 0 {
+                        b'/'
+                    } else {
+                        b'a' + ((i / 64 + i % 64) % 26) as u8
+                    }
+                })
+                .collect()
+        }
+
+        let mut mem = MockUserMemory::new();
+        mem.register_readonly(0x1000, b"/cap").unwrap();
+        mem.register_writable(0x2000, 4096).unwrap();
+        mem.register_readonly(0x3000, &matrix_pattern(4096)).unwrap();
+        mem.register_readonly(0x3100, b"XY").unwrap();
+        let (srv, pid) = make_server();
+        let mut client = VfsClient::new(
+            pid,
+            WireLoopbackTransport::new(InProcessVfsTransport::new(srv, mem)),
+        );
+        let readback = |client: &mut VfsClient<WireLoopbackTransport>, n: u32| {
+            client
+                .transport_mut()
+                .inner()
+                .memory()
+                .read_path(PathRef::new(0x2000, n))
+                .unwrap()
+                .as_bytes()
+                .to_vec()
+        };
+
+        // Exactly at the cap: accepted, byte-identical.
+        let fd = client
+            .create(
+                PathRef::new(0x1000, 4),
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+            )
+            .unwrap();
+        assert_eq!(
+            client.write(fd, BufferRef::new(0x3000, 4096)).unwrap(),
+            4096
+        );
+        assert_eq!(client.stat(fd).unwrap().size, 4096);
+
+        // Crossing by one (seek 4095, len 2): FileTooLarge, and the
+        // server-side offset does not advance.
+        assert_eq!(client.seek(fd, 4095, SeekWhence::Set).unwrap(), 4095);
+        assert_eq!(
+            client.write(fd, BufferRef::new(0x3100, 2)),
+            Err(VfsError::FileTooLarge)
+        );
+        assert_eq!(client.seek(fd, 0, SeekWhence::Cur).unwrap(), 4095);
+        assert_eq!(client.stat(fd).unwrap().size, 4096);
+
+        // 4097 bytes cannot be staged in mock memory (no region
+        // exceeds the cap), so the wire refuses at buffer
+        // validation before dispatch; the file is untouched.
+        assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+        assert_eq!(
+            client.write(fd, BufferRef::new(0x3000, 4097)),
+            Err(VfsError::InvalidBuffer)
+        );
+        assert_eq!(client.stat(fd).unwrap().size, 4096);
+
+        // Seek beyond the cap, then write: FileTooLarge.
+        assert_eq!(client.seek(fd, 5000, SeekWhence::Set).unwrap(), 5000);
+        assert_eq!(
+            client.write(fd, BufferRef::new(0x3100, 1)),
+            Err(VfsError::FileTooLarge)
+        );
+        assert_eq!(client.stat(fd).unwrap().size, 4096);
+
+        // Read at EOF returns zero bytes.
+        assert_eq!(client.seek(fd, 4096, SeekWhence::Set).unwrap(), 4096);
+        assert_eq!(client.read(fd, BufferRef::new(0x2000, 16)).unwrap(), 0);
+
+        // Every refusal above left the file byte-identical.
+        assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+        let n = client.read(fd, BufferRef::new(0x2000, 4096)).unwrap();
+        assert_eq!(n, 4096);
+        assert_eq!(readback(&mut client, n), matrix_pattern(4096));
+        client.close(fd).unwrap();
+        assert_eq!(client.open_fd_count(), 0);
+    }
+
     /// Registration pins: bad images and oversize seeds refuse
     /// without leaking the driver id or pool slot, and plain mock
     /// registration on a formerly block-backed slot carries no
