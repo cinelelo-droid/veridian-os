@@ -3172,8 +3172,9 @@ pub fn configure_user_thread_identity(
 
 /// Lane 3 proc7: identity commit with a funnel-level re-walk. The
 /// syscall door passes the levels of its first walk as
-/// `expected_levels`; under this funnel's own admission guard and
-/// the target THREAD lock, immediately before the first commit
+/// `expected_levels`; under this funnel's own admission guard,
+/// the page-table edit lock (taken before the target THREAD
+/// lock, proc9), immediately before the first commit
 /// assignment, the entry page is re-walked and the fresh levels
 /// must re-validate and match the baseline (accessed/dirty bits
 /// masked, via `sched::spawn::walk_levels_unchanged`). Any
@@ -3212,101 +3213,111 @@ fn configure_user_thread_identity_inner(
     if !crate::mm::vmm::vspace_thread_admission_begin(vspace) {
         return Err("VSpace is being destroyed");
     }
-    let mut thread = THREADS[thread_idx].lock();
-    let entry_slot = match thread.as_mut() {
-        Some(entry) if entry.tcb.generation == generation => entry,
-        Some(_) => {
+    // Lane 3 proc9: take the page-table edit lock BEFORE the
+    // target THREAD lock (order: admission, edit, THREAD), held
+    // across the re-walk and commit below. Funnel shootdowns
+    // sweep THREAD locks under their edit guard, so
+    // edit-before-THREAD matches that edge; the reverse order
+    // would close an AB-BA cycle (sec7 fix (a)). Admission end
+    // and tracing run after the closure, i.e. after the edit
+    // guard drops. The closure body takes no other lock,
+    // allocates nothing, and calls no map/unmap funnel, so the
+    // edit lock is never re-entered.
+    let result: Result<(), &'static str> =
+        crate::mm::vmm::with_page_table_edit_locked(|| {
+            let mut thread = THREADS[thread_idx].lock();
+            let entry_slot = match thread.as_mut() {
+                Some(entry) if entry.tcb.generation == generation => entry,
+                Some(_) => return Err("stale thread identity"),
+                None => return Err("thread not found"),
+            };
+
+            if entry_slot.tcb.state.is_active() || entry_slot.tcb.dying {
+                return Err("cannot configure an active or dying thread");
+            }
+
+            // Lane 3 proc7 funnel re-walk, now also under the
+            // edit lock: still under this funnel's admission
+            // guard above and the target THREAD lock held here,
+            // and before any identity field is touched, re-walk
+            // the entry page in the commit VSpace. Holding EDIT
+            // across the walk and commit excludes funnel editors
+            // between them, closing the inspect-to-commit window
+            // for that class. The fresh window must re-pass spawn
+            // admission, and when the door supplied a baseline
+            // the fresh levels must match it (accessed/dirty
+            // masked). Divergence or failed validation refuses
+            // here, with zero identity change.
+            let inspection =
+                PageTableManager::new_for_process(vspace).inspect_page(VirtAddr::new(entry));
+            let mut fresh_levels = [0u64; 4];
+            let mut fresh_level_count = 0usize;
+            fresh_levels[fresh_level_count] = inspection.pml4e;
+            fresh_level_count += 1;
+            if let Some(pdpte) = inspection.pdpte {
+                fresh_levels[fresh_level_count] = pdpte;
+                fresh_level_count += 1;
+            }
+            if let Some(pde) = inspection.pde {
+                fresh_levels[fresh_level_count] = pde;
+                fresh_level_count += 1;
+            }
+            if let Some(pte) = inspection.pte {
+                fresh_levels[fresh_level_count] = pte;
+                fresh_level_count += 1;
+            }
+            let fresh_window = crate::sched::spawn::exec_window_for_pte_walk(
+                entry,
+                &fresh_levels[..fresh_level_count],
+            );
+            let mut fresh_windows = [crate::sched::spawn::ExecWindow { base: 0, len: 0 }; 1];
+            let fresh_window_count = match fresh_window {
+                Some(window) => {
+                    fresh_windows[0] = window;
+                    1
+                }
+                None => 0,
+            };
+            let validation = crate::sched::spawn::validate_entry_mapped(
+                entry,
+                &fresh_windows[..fresh_window_count],
+            );
+            let unchanged = match expected_levels {
+                None => true,
+                Some(expected) => crate::sched::spawn::walk_levels_unchanged(
+                    expected,
+                    &fresh_levels[..fresh_level_count],
+                ),
+            };
+            if validation.is_err() || !unchanged {
+                let reason = match validation {
+                    Err(err) => err.reason(),
+                    Ok(()) => crate::sched::spawn::SpawnError::EntryPointUnmapped.reason(),
+                };
+                return Err(reason);
+            }
+
+            entry_slot.switch_ctx = crate::arch::Context::new_user_thread(
+                entry_slot.tcb.kernel_stack_top,
+                entry,
+                user_stack_top,
+                0,
+                0,
+            );
+            entry_slot.tcb.context = super::tcb::CpuContext::new_user(entry, user_stack_top);
+            entry_slot.tcb.vspace_root = vspace;
+            if let Some(root_cap) = cspace_root {
+                entry_slot.tcb.set_cspace(root_cap);
+            }
+            entry_slot.tcb.state = ThreadState::Inactive;
             drop(thread);
-            crate::mm::vmm::vspace_thread_admission_end(vspace);
-            return Err("stale thread identity");
-        }
-        None => {
-            drop(thread);
-            crate::mm::vmm::vspace_thread_admission_end(vspace);
-            return Err("thread not found");
-        }
-    };
-
-    if entry_slot.tcb.state.is_active() || entry_slot.tcb.dying {
-        drop(thread);
-        crate::mm::vmm::vspace_thread_admission_end(vspace);
-        return Err("cannot configure an active or dying thread");
-    }
-
-    // Lane 3 proc7 funnel re-walk: still under this funnel's
-    // admission guard above and the target THREAD lock held here,
-    // and before any identity field is touched, re-walk the entry
-    // page in the commit VSpace. `inspect_page` takes no lock and
-    // allocates nothing, so holding the THREAD lock across it
-    // introduces no new lock ordering; the admission guard keeps
-    // the walked tables allocated (teardown is serialised, owner
-    // map/unmap is not — see sched::spawn residual note). The
-    // fresh window must re-pass spawn admission, and when the
-    // door supplied a baseline the fresh levels must match it
-    // (accessed/dirty masked). Divergence or failed validation
-    // refuses here, with zero identity change.
-    let inspection = PageTableManager::new_for_process(vspace).inspect_page(VirtAddr::new(entry));
-    let mut fresh_levels = [0u64; 4];
-    let mut fresh_level_count = 0usize;
-    fresh_levels[fresh_level_count] = inspection.pml4e;
-    fresh_level_count += 1;
-    if let Some(pdpte) = inspection.pdpte {
-        fresh_levels[fresh_level_count] = pdpte;
-        fresh_level_count += 1;
-    }
-    if let Some(pde) = inspection.pde {
-        fresh_levels[fresh_level_count] = pde;
-        fresh_level_count += 1;
-    }
-    if let Some(pte) = inspection.pte {
-        fresh_levels[fresh_level_count] = pte;
-        fresh_level_count += 1;
-    }
-    let fresh_window =
-        crate::sched::spawn::exec_window_for_pte_walk(entry, &fresh_levels[..fresh_level_count]);
-    let mut fresh_windows = [crate::sched::spawn::ExecWindow { base: 0, len: 0 }; 1];
-    let fresh_window_count = match fresh_window {
-        Some(window) => {
-            fresh_windows[0] = window;
-            1
-        }
-        None => 0,
-    };
-    let validation =
-        crate::sched::spawn::validate_entry_mapped(entry, &fresh_windows[..fresh_window_count]);
-    let unchanged = match expected_levels {
-        None => true,
-        Some(expected) => {
-            crate::sched::spawn::walk_levels_unchanged(expected, &fresh_levels[..fresh_level_count])
-        }
-    };
-    if validation.is_err() || !unchanged {
-        let reason = match validation {
-            Err(err) => err.reason(),
-            Ok(()) => crate::sched::spawn::SpawnError::EntryPointUnmapped.reason(),
-        };
-        drop(thread);
-        crate::mm::vmm::vspace_thread_admission_end(vspace);
-        return Err(reason);
-    }
-
-    entry_slot.switch_ctx = crate::arch::Context::new_user_thread(
-        entry_slot.tcb.kernel_stack_top,
-        entry,
-        user_stack_top,
-        0,
-        0,
-    );
-    entry_slot.tcb.context = super::tcb::CpuContext::new_user(entry, user_stack_top);
-    entry_slot.tcb.vspace_root = vspace;
-    if let Some(root_cap) = cspace_root {
-        entry_slot.tcb.set_cspace(root_cap);
-    }
-    entry_slot.tcb.state = ThreadState::Inactive;
-    drop(thread);
+            Ok(())
+        });
     crate::mm::vmm::vspace_thread_admission_end(vspace);
-    r01e_trace_tcb("TCB_CONTEXT_INIT", thread_idx);
-    Ok(())
+    if result.is_ok() {
+        r01e_trace_tcb("TCB_CONTEXT_INIT", thread_idx);
+    }
+    result
 }
 
 /// Start thread execution.
