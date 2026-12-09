@@ -1605,9 +1605,11 @@ class BootVfsSuccessSequenceTests(unittest.TestCase):
 class GrantRefusalSequenceTests(unittest.TestCase):
     def test_wave41_grant_refusal_and_cleanup_literals_exist_in_source(self):
         # Enumerated by grep of the Step::GrantShellCap arm in
-        # boot_vfs_server (init/src/main.rs, read-only here). The arm
-        # retypes the reply endpoint first, mints WRITE-only into
-        # shell slot 12, then READ-only into slot 13; the caps-granted
+        # boot_vfs_server (init/src/main.rs, read-only here). Since
+        # wave46 F1 the reply parent is retyped by the spawn arm
+        # (before the server locals and configure); the grant arm
+        # mints WRITE-only into shell slot 12, then READ-only into
+        # slot 13; the caps-granted
         # print fires only when both mints landed (if granted), and
         # the wave-41 partial-grant cleanup (slot 12 landed, slot 13
         # refused) revokes the request parent before reporting
@@ -1616,8 +1618,9 @@ class GrantRefusalSequenceTests(unittest.TestCase):
         main_text = (root / "init/src/main.rs").read_text(encoding="utf-8")
         for literal in (
             "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT) "
-            "!= u64::MAX;",
-            "let endpoint_granted = reply_ready",
+            "!= u64::MAX",
+            "CPTR_VFS_SERVER_CSPACE_ROOT",
+            "let endpoint_granted = cnode_mint(",
             "vfs_boot::SHELL_VFS_ENDPOINT_SLOT,",
             "vfs_boot::VFS_SHELL_GRANT_RIGHTS,",
             "vfs_boot::SHELL_VFS_REPLY_SLOT,",
@@ -1633,9 +1636,18 @@ class GrantRefusalSequenceTests(unittest.TestCase):
                 "Step::MarkReady =>", main_text.index("Step::GrantShellCap => {")
             )
         ]
+        spawn = main_text[
+            main_text.index("Step::SpawnTask =>"):main_text.index(
+                "Step::GrantShellCap =>", main_text.index("Step::SpawnTask =>")
+            )
+        ]
         self.assertLess(
-            arm.index("CPTR_VFS_REPLY_ENDPOINT) != u64::MAX"),
-            arm.index("let endpoint_granted = reply_ready"),
+            spawn.index("retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)"),
+            spawn.index("tcb_configure("),
+        )
+        self.assertLess(
+            main_text.index("Step::SpawnTask =>"),
+            main_text.index("let endpoint_granted = cnode_mint("),
         )
         self.assertLess(
             arm.index("vfs_boot::SHELL_VFS_ENDPOINT_SLOT,"),
