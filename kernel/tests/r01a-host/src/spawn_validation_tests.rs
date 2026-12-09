@@ -7210,3 +7210,208 @@ fn arg_block_cspace_destroy_refuses_mapped_frame_pin() {
         "the untyped helper must consult mappings of frames inside the range"
     );
 }
+
+// ---------------------------------------------------------------------
+// Wave-26 Lane 3 (proc25): exit-door recovery after the wave-25
+// mapped-frame refusal. Link by link:
+// (1) SYS_PROCESS_EXIT records the pending exit, deletes same-VSpace
+//     siblings, then destroys the own CSpace. Nothing unmaps the own
+//     frames in between: sibling delete unmaps only the sibling
+//     provisioned stack page, and VSpace teardown runs later in the
+//     post-switch reaper (destroy_vspace_for_owner, then delete the
+//     exited thread), never before destroy_cspace.
+// (2) Pre-fix, destroy_cspace cleared every slot and revoked CDT
+//     nodes (Phase 2) before the mapped-frame refusal fired, so a
+//     refused exit left the process alive but capless: SYS_FRAME_UNMAP
+//     could no longer resolve the frame cap, and a second
+//     SYS_PROCESS_EXIT found an empty candidate set, passed the
+//     mapped check vacuously, freed only the root CNode, and relied
+//     on the reaper leaf walk for phys. Non-root CNodes, untypeds
+//     (plus their unmapped range pages), Frame registry entries
+//     (plus unmapped frame phys), endpoints and notifications leaked.
+// (3) Worse, the same Frame can be mapped in two VSpaces (both map
+//     doors refuse only a duplicate in the same VSpace at the same
+//     VA; FrameObject holds up to MAX_MAPPINGS slots). On the
+//     vacuous retry the reaper frees the leaf phys under the still
+//     live peer PTE: success frees wrong phys, the wave-25 hazard
+//     reintroduced through the retry. That is the demonstrated wedge.
+// (4) Fix pin: the mapped-frame refusal (and candidate overflow)
+//     must precede Phase 2 slot clearing, mirroring the TCB slot
+//     preflight, so a refused exit leaves slots intact: the owner
+//     unmaps every mapping (SYS_FRAME_UNMAP owner arm) and retries
+//     cleanly; a retry without unmapping refuses again intact.
+// ---------------------------------------------------------------------
+
+/// Shape links (1) and (2): exit order with no unmap before destroy,
+/// cancel-on-refusal, sibling stack-only unmap, reaper order, and
+/// the guarded reaper leaf free.
+#[test]
+fn process_exit_no_unmap_before_destroy_shape_pin() {
+    let arm = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let exit = window_from(&arm, "SYS_PROCESS_EXIT =>", "SYS_EXIT_WAIT =>");
+    let record_at = exit
+        .find("record_pending_exit(self_identity, own_vspace)")
+        .expect("the exit door must record the pending exit first");
+    let sibling_at = exit
+        .find("scheduler::delete_thread_identified(*identity)")
+        .expect("the exit door must delete siblings before the cspace destroy");
+    let destroy_at = exit
+        .find("crate::cap::space::destroy_cspace(own_cspace)")
+        .expect("the exit door must destroy the own cspace after sibling deletes");
+    assert!(
+        record_at < sibling_at && sibling_at < destroy_at,
+        "exit order must be record intent, sibling deletes, own-cspace destroy"
+    );
+    let pre_destroy = &exit[..destroy_at];
+    assert!(
+        !pre_destroy.contains("destroy_vspace") && !pre_destroy.contains("unmap_page"),
+        "nothing may unmap or destroy the own VSpace before destroy_cspace"
+    );
+    assert!(
+        exit[destroy_at..].contains("scheduler::cancel_pending_exit(self_identity);"),
+        "a refused cspace destroy must cancel the pending exit so the caller may retry"
+    );
+
+    let sched = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let delete = window_from(
+        &sched,
+        "fn delete_thread_identified_inner(",
+        "/// Fastpath context switch bypassing ready queues",
+    );
+    assert!(
+        delete.contains("provisioned_stack")
+            && delete.contains("unmap_page(VirtAddr::new(stack_va))")
+            && !delete.contains("destroy_vspace_for_owner"),
+        "sibling delete must unmap only the provisioned stack page, never the whole VSpace"
+    );
+    let reap = window_from(
+        &sched,
+        "fn reap_exited_thread(",
+        "#[unsafe(no_mangle)]",
+    );
+    let vspace_at = reap
+        .find("destroy_vspace_for_owner(record.vspace, identity)")
+        .expect("the reaper must destroy the exited VSpace");
+    let self_delete_at = reap
+        .find("delete_thread_identified_after_vspace_destroy(identity)")
+        .expect("the reaper must delete the exited thread after VSpace destroy");
+    assert!(
+        vspace_at < self_delete_at,
+        "VSpace teardown must run in the reaper, after the exit-door cspace destroy"
+    );
+
+    let vmm = crate::source_pins::read_anchor("kernel/src/mm/vmm.rs");
+    let inner = window_from(
+        &vmm,
+        "fn destroy_vspace_inner(",
+        "/// A1 bringup evidence",
+    );
+    let guard_at = inner
+        .find("if !pmm.is_free_frame(leaf_phys)")
+        .expect("the reaper leaf free must be PMM-free guarded");
+    let free_at = inner
+        .find("pmm.free(leaf_phys, 0);")
+        .expect("the reaper must free leaf phys");
+    assert!(
+        guard_at < free_at,
+        "a leaf already returned by the cspace destroy must be skipped, never double-freed"
+    );
+}
+
+/// Shape link (3): one Frame may hold mappings in two VSpaces, Phase 2
+/// clearing precedes Phase 3 frees, and the root CNode frees last.
+#[test]
+fn process_exit_dual_map_retry_shape_pin() {
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    assert!(
+        space.contains("const MAX_MAPPINGS: usize = 4;"),
+        "FrameObject must hold a small multi-mapping slot array"
+    );
+    let add = window_from(
+        &space,
+        "pub(crate) fn add_mapping(",
+        "pub(crate) fn remove_mapping_exact(",
+    );
+    assert!(
+        add.contains("if slot.is_none()"),
+        "add_mapping must fill any empty mapping slot without dedup across VSpaces"
+    );
+
+    let arm = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let frame_map = window_from(&arm, "SYS_FRAME_MAP => {", "SYS_FRAME_UNMAP => {");
+    assert!(
+        frame_map.contains("m.vspace_root == vspace_root && m.user_vaddr == user_vaddr.as_u64()"),
+        "SYS_FRAME_MAP must refuse only a duplicate in the same VSpace at the same VA"
+    );
+    let vspace_map = window_from(
+        &arm,
+        "SYS_VSPACE_MAP_FRAME => {",
+        "SYS_IOPORT_ENABLE => {",
+    );
+    assert!(
+        vspace_map.contains("m.vspace_root == target_vspace && m.user_vaddr == user_vaddr")
+            && vspace_map.contains("add_mapping(target_vspace, user_vaddr, map_flags, caller_root)"),
+        "SYS_VSPACE_MAP_FRAME must refuse only a duplicate in the target VSpace at the same VA"
+    );
+    let unmap_at = arm.find("SYS_FRAME_UNMAP => {").expect("the unmap door must exist");
+    let unmap_win = &arm[unmap_at..(unmap_at + 4000).min(arm.len())];
+    assert!(
+        unmap_win.contains("caller_root == owner_root")
+            && unmap_win.contains("for opt_m in frame_obj.mappings().iter().copied()"),
+        "the owner arm of SYS_FRAME_UNMAP must select every mapping across VSpaces"
+    );
+
+    let destroy = window_from(&space, "pub fn destroy_cspace(", "impl CapabilitySpace {");
+    let remove_at = destroy
+        .find(".remove(i)")
+        .expect("Phase 2 must clear slots via cnode.remove");
+    let phase3_at = destroy
+        .find("Phase 3: free unreferenced objects")
+        .expect("object frees must be Phase 3");
+    let phase4_at = destroy
+        .find("Phase 4: free the root CNode")
+        .expect("the root CNode must free last");
+    assert!(
+        remove_at < phase3_at && phase3_at < phase4_at,
+        "slot clearing must precede object frees, with the root CNode freed last"
+    );
+}
+
+/// Fix pin (link 4): the mapped-frame refusal and the candidate
+/// overflow must precede any slot clearing, so a refused exit leaves
+/// the CSpace intact for unmap-then-retry instead of the vacuous
+/// second-attempt pass that leaks objects and frees leaf phys under
+/// a live peer mapping.
+#[test]
+fn process_exit_mapped_refusal_preflight_pin() {
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    let destroy = window_from(&space, "pub fn destroy_cspace(", "impl CapabilitySpace {");
+    let refusal = "return Err(\"frame still mapped (unmap before cspace destroy)\");";
+    assert_eq!(
+        destroy.matches(refusal).count(),
+        1,
+        "destroy must carry exactly one mapped-frame refusal"
+    );
+    let refusal_at = destroy.find(refusal).expect("the mapped-frame refusal must exist");
+    let remove_at = destroy
+        .find(".remove(i)")
+        .expect("Phase 2 must clear slots via cnode.remove");
+    assert!(
+        refusal_at < remove_at,
+        "the mapped-frame refusal must precede Phase 2 slot clearing (slots stay intact on refusal)"
+    );
+    let overflow_at = destroy
+        .find("cspace object overflow")
+        .expect("candidate overflow must refuse");
+    assert!(
+        overflow_at < remove_at,
+        "candidate collection overflow must refuse before any slot clearing"
+    );
+    let phase3_at = destroy
+        .find("Phase 3: free unreferenced objects")
+        .expect("object frees must be Phase 3");
+    assert!(
+        refusal_at < phase3_at,
+        "the mapped-frame refusal must precede every object free"
+    );
+}
