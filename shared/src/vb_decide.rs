@@ -15101,4 +15101,148 @@ mod tests {
             assert_eq!(session.outstanding_ping(), None, "{op:?} forgets ping");
         }
     }
+
+    #[test]
+    fn correlation_ops_in_forged_dirty_awaiting_hello_refuse_then_hello_fresh() {
+        // Wave-45 forged leg: the correlation kinds
+        // (FuncReq/FuncResp/Ping/Pong) were grid-pinned clean
+        // pre-HELLO and dirty in AwaitingByeAck, but not on a
+        // forged dirty AwaitingHello. State is checked first,
+        // so every kind refuses BadState before its correlation
+        // identity is examined — identities below are chosen so
+        // a Ready reading would accept, complete, or refuse
+        // with a different typed code — and the held dirty
+        // fields, counter included, stand untouched. The HELLO
+        // after each refusal still accepts and enters Ready
+        // fresh, proving nothing was consumed or recorded.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let grid = [
+            VbDispatchOp::FuncReq { request_id: 9 },
+            VbDispatchOp::FuncReq { request_id: VB_TAG_NONE },
+            VbDispatchOp::FuncReq { request_id: 7 },
+            VbDispatchOp::FuncResp { request_id: 7 },
+            VbDispatchOp::FuncResp { request_id: 99 },
+            VbDispatchOp::Ping { tag: 5, nonce: 6 },
+            VbDispatchOp::Ping {
+                tag: VB_TAG_NONE,
+                nonce: 6,
+            },
+            VbDispatchOp::Ping { tag: 3, nonce: 999 },
+            VbDispatchOp::Pong { tag: 3, nonce: 4 },
+            VbDispatchOp::Pong { tag: 3, nonce: 999 },
+        ];
+        assert_eq!(grid.len(), 10, "floor FUNC pair plus liveness twin");
+        for op in grid {
+            let mut session = dirty_ready_session();
+            session.state = VbSessionState::AwaitingHello;
+            assert_eq!(session.state(), VbSessionState::AwaitingHello);
+            assert_eq!(session.negotiated(), None);
+            assert_dirty_beside_states(&session);
+            assert!(session.ready_sub_state().attach_acknowledged);
+            assert_eq!(session.export_id(), 0, "masked outside Ready");
+            assert_eq!(session.ready_sub_state().export_id, 1);
+            assert_eq!(session.next_export_id, 2);
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "forged dirty AwaitingHello {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("forged dirty AwaitingHello {op:?}"),
+            );
+            assert_dirty_beside_states(&session);
+            assert_eq!(
+                session.on_hello(VbHello::new(1, 1, u32::MAX)),
+                VbSessionEvent::HelloAccepted(granted),
+                "{op:?} refusal consumed nothing: HELLO still accepts"
+            );
+            assert!(session.is_ready());
+            assert_eq!(session.negotiated(), Some(granted));
+            assert_beside_states_empty(&session);
+            assert_eq!(session.export_id(), 0);
+            assert_eq!(session.next_export_id, 1, "Ready entry re-arms mint");
+        }
+    }
+
+    #[test]
+    fn correlation_ops_in_forged_dirty_closed_refuse_terminal_then_close_erases() {
+        // The Closed twin of the forged AwaitingHello leg:
+        // state is checked first, so every correlation kind
+        // refuses TerminalClosed (not its Ready
+        // accept/complete/different-code outcome) and the
+        // held dirty fields, counter included, stand
+        // untouched. HELLO and non-HELLO arrivals in Closed
+        // also answer Closed purely; only close() erases the
+        // dirty triple, and it never re-arms the counter.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let grid = [
+            VbDispatchOp::FuncReq { request_id: 9 },
+            VbDispatchOp::FuncReq { request_id: VB_TAG_NONE },
+            VbDispatchOp::FuncReq { request_id: 7 },
+            VbDispatchOp::FuncResp { request_id: 7 },
+            VbDispatchOp::FuncResp { request_id: 99 },
+            VbDispatchOp::Ping { tag: 5, nonce: 6 },
+            VbDispatchOp::Ping {
+                tag: VB_TAG_NONE,
+                nonce: 6,
+            },
+            VbDispatchOp::Ping { tag: 3, nonce: 999 },
+            VbDispatchOp::Pong { tag: 3, nonce: 4 },
+            VbDispatchOp::Pong { tag: 3, nonce: 999 },
+        ];
+        assert_eq!(grid.len(), 10, "floor FUNC pair plus liveness twin");
+        for op in grid {
+            let mut session = dirty_ready_session();
+            session.state = VbSessionState::Closed;
+            assert!(session.is_closed());
+            assert_eq!(session.negotiated(), None);
+            assert_dirty_beside_states(&session);
+            assert!(session.ready_sub_state().attach_acknowledged);
+            assert_eq!(session.export_id(), 0, "masked outside Ready");
+            assert_eq!(session.ready_sub_state().export_id, 1);
+            assert_eq!(session.next_export_id, 2);
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, op),
+                Err(VbDispatchError::TerminalClosed {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "forged dirty Closed {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("forged dirty Closed {op:?}"),
+            );
+            assert_dirty_beside_states(&session);
+            assert_eq!(
+                session.on_hello(VbHello::new(1, 1, u32::MAX)),
+                VbSessionEvent::Closed,
+                "{op:?} refusal consumed nothing: HELLO still Closed"
+            );
+            assert_eq!(session.on_non_hello(), VbSessionEvent::Closed);
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("forged dirty Closed arrivals after {op:?}"),
+            );
+            assert_eq!(session.close(), VbSessionEvent::Closed);
+            assert!(session.is_closed());
+            assert_beside_states_empty(&session);
+            assert_eq!(session.export_id(), 0, "close clears held id");
+            assert_eq!(
+                session.next_export_id, 2,
+                "close erases beside-states, never re-arms counter"
+            );
+        }
+    }
 }
