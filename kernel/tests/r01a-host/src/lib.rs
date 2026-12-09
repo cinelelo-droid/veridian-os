@@ -7824,3 +7824,12 @@ mod lane8_wave45_census_pins;
 // (see header). Test-only; TESTED only.
 #[cfg(test)]
 mod lane8_wave45_sec_pins;
+// Lane 8 Wave-46 PRE-F1 baseline pins (base e9891baf3):
+// boot step-name census (SpawnTask 3, GrantShellCap 4,
+// MarkReady 4 in vfs_boot.rs), tcb_configure-vs-reply-retype
+// order in boot_vfs_server, Fallback census (11 in
+// vfs_boot.rs), GUEST_TRANSPORT_PRESENT assignment site
+// (see header). Test-only; TESTED only; integrator flips
+// on F1 landing.
+#[cfg(test)]
+mod lane8_wave46_boot_pins;
