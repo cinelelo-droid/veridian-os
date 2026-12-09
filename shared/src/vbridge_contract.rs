@@ -42,6 +42,24 @@ pub const VB_FUNC_CLASS_BLK: u16 = 1;
 /// Net-function family — payload spec lands Phase 34.
 pub const VB_FUNC_CLASS_NET: u16 = 2;
 
+// ── Frame layout (§2): 16-byte LE header + len payload bytes ─────────
+
+/// Header size in bytes: {magic:u32, len:u32, class:u16, op:u16,
+/// tag:u32}.
+pub const VB_HDR_LEN: usize = 16;
+/// `len` counts payload bytes only; anything larger is
+/// `VB_ERR_OVERSIZE` then close (no stream resync is defined).
+pub const VB_MAX_PAYLOAD: u32 = 64 * 1024;
+/// Largest accepted frame on the wire.
+pub const VB_MAX_FRAME: usize = VB_HDR_LEN + VB_MAX_PAYLOAD as usize;
+/// EXPORT name ceiling.
+pub const VB_NAME_MAX: u32 = 32;
+/// ERR optional-detail ceiling.
+pub const VB_ERR_DETAIL_MAX: u32 = 256;
+/// Outstanding request-tags a sender may hold; past this a request is
+/// `VB_ERR_INFLIGHT_FULL`, never a drop.
+pub const VB_MAX_INFLIGHT: u32 = 64;
+
 // ── ERR taxonomy (§6) — closed space, contiguous 1..=VB_ERR_COUNT ────
 
 /// Frame/payload fails to parse: bad magic, `len` below the op's

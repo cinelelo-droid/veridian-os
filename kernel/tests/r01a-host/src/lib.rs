@@ -35,6 +35,14 @@ pub mod vbridge_contract;
 pub mod r_l5_bridge;
 pub mod r_l5_exit_duty;
 
+// Lane 5 (linux-bridge, Wave-5 port from `alpha/l5-linux-bridge`): VB1 §2
+// frame/size/count bounds (constants only, in `vbridge_contract` above)
+// and the pure static bound validators over lengths. No codec, no
+// wire/session machine, no guest (all deferred per ADR-0016). Port
+// scope notes live on the modules.
+#[path = "../../../../shared/src/vb_frame_bounds.rs"]
+pub mod vb_frame_bounds;
+
 // Lane 5 (linux-bridge, Wave-2 port): source-anchor helper for the
 // source-pinning tests below. Resolves repo-root-relative anchors
 // without a build.rs stamp (manifest-relative default).
