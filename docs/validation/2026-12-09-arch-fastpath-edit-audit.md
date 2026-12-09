@@ -828,8 +828,11 @@ Why this shape is provable from bodies (fresh sec19 attempt):
   type-level proof; SMP boot validation (sec12 step 7) is
   still owed and was not run (QEMU absent).
 - Under-guard progress otherwise: every other take in the
-  span is try+bail (`CAP_SPACE`, peer `THREADS`,
-  `CORE_QUEUES` — arch census above), every bail restores
+  span holds-or-bails (`CAP_SPACE`, peer `THREADS`,
+  `CORE_QUEUES` — arch census above; the one SYS_CALL
+  Err-arm exception is fixed in sec21: the receiver guard
+  drops before the blocking `push_recv` requeue), every
+  bail restores
   the reply target by the pre-existing patterns and drops
   the guard by RAII, and the copy span is lock-free and
   quiet (`MessageRegisters::one_word` pure field writes;

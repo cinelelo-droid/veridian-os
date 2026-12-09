@@ -102,16 +102,15 @@ fn lane8_wave21_fastpath_edit_scope_and_asm_order_pin() {
     assert!(call_at < cmp_at && cmp_at < done_at, "asm: lookup, cmp, completion");
 }
 
-/// The narrow (1a) finding, pinned truthfully: `ep.push_recv` occurs
-/// three times in the fastpath body and the FIRST occurrence (the
-/// SYS_CALL `begin_switch_out_locked` Err arm) sits before the guard
-/// drop, while `push_recv` in `ipc/endpoint.rs` blocking-locks
-/// THREADS slots (4 `.lock()` sites in its window) — so the sec19
-/// "every other take in the span is try+bail" census, true of the
-/// arch file text, misses callee blocking locks under EDIT on that
-/// (practically unreachable) Err arm. The other two sites run after
-/// their THREADS guards are dropped. This pin encodes the exception
-/// so the owning lane's fix is forced to update it deliberately.
+/// The narrow (1a) finding, fixed in sec21: `ep.push_recv` occurs
+/// three times in the fastpath body and `push_recv` in
+/// `ipc/endpoint.rs` blocking-locks THREADS slots (4 `.lock()` sites
+/// in its window, first lock on the pushed thread's own slot) — so
+/// the SYS_CALL `begin_switch_out_locked` Err arm (first push site)
+/// must drop the receiver THREADS guard before the requeue,
+/// mirroring the other two sites. This pin asserts that
+/// drop-before-push ordering inside the Err arm so a regression to
+/// the latent self-deadlock shape fails here.
 #[test]
 fn lane8_wave21_fastpath_push_recv_blocking_exception_pin() {
     let arch = source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
@@ -123,16 +122,25 @@ fn lane8_wave21_fastpath_push_recv_blocking_exception_pin() {
         2,
         "begin-switch sites (SYS_CALL + no-next arms)"
     );
-    let drop_at = body.find("drop(_edit_guard);").expect("guard drop");
     let first_push = body.find("ep.push_recv(").expect("first push_recv");
-    assert!(
-        first_push < drop_at,
-        "SYS_CALL Err-arm push_recv runs before the guard drop (under EDIT)"
-    );
     // The Err arm is the begin_switch_out_locked Err arm: the first
-    // push_recv follows the first begin_switch_out_locked call.
+    // push_recv follows the first begin_switch_out_locked call, and
+    // sec21 drops the receiver + current THREADS guards inside that
+    // arm before the blocking requeue (push_recv locks the pushed
+    // receiver's own slot first; the current guard is not locked by
+    // this call and stays held, as the sec10/sec12 pins require).
     let begin_at = body.find("begin_switch_out_locked(").expect("first begin-switch");
     assert!(begin_at < first_push, "first push_recv is in the begin-switch Err arm");
+    let arm = &body[begin_at..first_push];
+    for guard in ["drop(receiver_lock);"] {
+        let drop_at = arm
+            .find(guard)
+            .unwrap_or_else(|| panic!("{guard} must appear in the Err arm before push_recv"));
+        assert!(
+            begin_at + drop_at < first_push,
+            "Err-arm {guard} precedes the blocking push_recv (sec21)"
+        );
+    }
 
     let ep = source_pins::read_anchor("kernel/src/ipc/endpoint.rs");
     let push = window(&ep, "pub fn push_recv(", "pub fn pop_recv(");

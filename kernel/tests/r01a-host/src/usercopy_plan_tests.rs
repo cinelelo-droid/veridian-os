@@ -2017,3 +2017,37 @@ fn sec20_accessor_sites_unhoistable_and_doc_holds_or_bails_pin() {
         "both SYS_RECV spans keep their post-drop early return (sec20)"
     );
 }
+
+/// sec21 (Lane 8 wave-22 item 1a): the SYS_CALL
+/// `begin_switch_out_locked` Err arm in the arch fastpath must drop
+/// the receiver THREADS guard before
+/// `ep.push_recv(receiver_idx)`, because `push_recv`
+/// blocking-locks the pushed receiver's own THREADS slot —
+/// holding `receiver_lock` across it self-deadlocks. The current
+/// guard is not locked by this call and stays held (sec10/sec12
+/// pins). The requeue call and its argument are unchanged; only
+/// the receiver guard's lifetime shortens.
+#[test]
+fn sec21_syscall_err_arm_drop_receiver_before_push_recv_pin() {
+    let arch = source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
+    let body_at = arch.find("fn try_fastpath_lookup").expect("fastpath def");
+    let body = &arch[body_at..];
+    let begin_at = body
+        .find("begin_switch_out_locked(")
+        .expect("first begin-switch (SYS_CALL)");
+    let push_rel = body[begin_at..]
+        .find("ep.push_recv(receiver_idx);")
+        .expect("Err-arm requeue push_recv");
+    let arm = &body[begin_at..begin_at + push_rel];
+    for guard in ["drop(receiver_lock);"] {
+        assert!(
+            arm.contains(guard),
+            "Err arm must drop the guard before push_recv (sec21): {guard}"
+        );
+    }
+    assert_eq!(
+        body.matches("ep.push_recv(receiver_idx);").count(),
+        1,
+        "exactly one receiver requeue site, call/args unchanged (sec21)"
+    );
+}
