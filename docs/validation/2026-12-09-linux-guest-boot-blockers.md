@@ -1531,6 +1531,43 @@ and for `hypervisor-linux-smoke` alone (both imply
 `hypervisor`, so the SVM cfg is compiled in each). TESTED only;
 no boot is claimed (B10 unchanged).
 
+**Wave-28 synthetic caps audit (`orch2/lane4-linuxboot27`): pins
+only, no production change.** Per-field audit of the divergence
+above: `prepare_real_linux_guest_for_backend` (`vmx.rs:1562`)
+passes synthetic `VmxCapabilities` (vmx false, revision_id 0,
+true_controls false, ept true, unrestricted_guest false,
+ept_4_level true, ept_write_back true, ept_ad_bits false —
+identical to the prepare-only fallback in `prepare_linux_guest`)
+while the VMX launcher passes probed caps from `init_bsp_probe`
+(`vmx.rs:2361`). Whole-body read of the shared builder:
+`build_prepared_linux_guest` (`vmx.rs:1577`) reads no caps field;
+its only caps use is `Ept::new(caps)`, which reads ept,
+ept_4_level, and ept_write_back as refusal gates and ept_ad_bits
+for the EPTP AD bit, and never reads vmx, revision_id,
+true_controls, or unrestricted_guest. Every layout decision
+delegates to caps-free helpers (`validate_linux_payload`, the
+GPA choice helpers, `validate_linux_layout` over `GuestMemory`
+totals, `write_linux_boot_params`), so synthetic caps cannot
+accept a layout probed caps would refuse. The three EPT refusal
+gates are VMX hardware gates the synthetic values intentionally
+satisfy on the SVM path; SVM honesty runs on `SvmCapabilities`
+instead (np and NRIPS in the launcher, np and ASID count
+rechecked in `SvmLinuxGuest::new`, all before preparation), and
+the SVM path never consumes the stamped `validated_eptp` (it
+programs the NPT nCR3 from its own `Npt`). The four builder-
+unread fields are launch-time only on the VMX path (EPT and
+unrestricted-guest pre-checks before the builder; revision_id at
+VMXON/VMCS construction; true_controls in `control_msr` during
+VMCS configuration after it; vmx has no reader). Threading
+probed VMX caps into the SVM builder would refuse valid SVM
+guests lacking VMX EPT, so no production change is made. Pinned
+by 2 new tests (`synthetic_vmxcaps_unused_for_layout_wave28`,
+`vmxcaps_launch_time_readers_outside_builder_wave28`). Gates:
+`linux` 126 passed, `cmdline` 15 passed, `facs` 8 passed, `e820`
+7 passed; `cargo check` finished for both
+`hypervisor-linux-smoke` feature combinations. TESTED only; no
+boot is claimed (B10 unchanged).
+
 ### B6 — No guest devices beyond a stub serial console
 
 - PCI config space reads as absent (`0xff…`, `vmx.rs:2098-2105`,
