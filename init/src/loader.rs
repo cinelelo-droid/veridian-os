@@ -58,6 +58,19 @@ const VIRTIO_DRIVER_FRAME_BASE: u64 = 2820;
 /// carrying the program name gives the delivery path its first
 /// real init-side producer without changing driver behavior.
 const VIRTIO_BLK_ARGV: &[u8] = b"virtio-blk\0";
+/// Argv block carried to every `spawn_agent` child at CONFIGURE
+/// time, mirroring `VIRTIO_BLK_ARGV` (wave-14): the kernel copies
+/// it during CONFIGURE and delivers it at START below the stack
+/// top (RDI = block pointer, RSI = block length).
+/// `spawn_agent` is generic over the registry / llm_agent /
+/// vision_agent ELFs (selected by `agent_idx` in `main`), so the
+/// block carries the generic program name `agent`; all three
+/// `_start()` entry points take no arguments and ignore the
+/// RDI/RSI pair, exactly as the virtio-blk driver does. The
+/// buffer is static init memory, so its address is stable and
+/// non-null for the synchronous CONFIGURE copy, and 6 bytes fit
+/// the kernel 1..=256 length gate.
+const AGENT_ARGV: &[u8] = b"agent\0";
 
 pub fn spawn_virtio_driver(elf_data: &[u8]) {
     print("[loader] Spawning virtio-blk driver agent...\n");
@@ -656,8 +669,23 @@ pub fn spawn_agent(
         return;
     }
 
-    // Configure and start TCB
-    if tcb_configure(tcb_slot, ehdr.e_entry, stack_top, vspace_phys, cnode_slot) == u64::MAX {
+    // Configure and start TCB. Second argv producer (wave-15),
+    // mirroring the virtio-blk site (wave-14): `AGENT_ARGV` is
+    // static init memory, so its address is stable and non-null
+    // for the CONFIGURE copy, which completes synchronously
+    // before the call returns.
+    let arg_ptr = AGENT_ARGV.as_ptr() as u64;
+    let arg_len = AGENT_ARGV.len() as u64;
+    if tcb_configure_with_args(
+        tcb_slot,
+        ehdr.e_entry,
+        stack_top,
+        vspace_phys,
+        cnode_slot,
+        arg_ptr,
+        arg_len,
+    ) == u64::MAX
+    {
         print("[loader] failed to configure TCB\n");
         return;
     }

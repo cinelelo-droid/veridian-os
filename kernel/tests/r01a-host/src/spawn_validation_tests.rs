@@ -2410,7 +2410,10 @@ fn arg_block_delivery_failure_refuses_start_pin() {
 // passes the exact 0/0 pair, and the loader's virtio-blk driver
 // spawn is the one real caller: a static `b"virtio-blk\0"` buffer
 // in init memory, passed as non-null ptr variable + len variable.
-// The second loader spawn site (`spawn_agent`) stays legacy.
+// Wave-15 (shell13) adds the second producer: the generic
+// `spawn_agent` site now carries a static `b"agent\0"` block the
+// same way, flipping the wave-14 stays-legacy scope pin. The
+// legacy zero-pair wrapper itself is unchanged (pinned below).
 // ---------------------------------------------------------------------
 
 fn window_from<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
@@ -2523,22 +2526,53 @@ fn loader_virtio_blk_spawn_produces_argv_pin() {
     );
 }
 
-/// Scope pin: exactly one loader caller is wired. The generic
-/// `spawn_agent` site keeps the legacy zero-pair wrapper, so the
-/// delivery path gains a producer without widening every spawn.
+/// Caller pin (wave-15, flipped from the wave-14 stays-legacy
+/// scope pin): the generic `spawn_agent` site is now the second
+/// argv producer. It passes a non-null ptr variable and a len
+/// variable bound to the static `b"agent\0"` buffer through
+/// `tcb_configure_with_args`, and no longer calls the legacy
+/// zero-pair wrapper. Rationale: `AGENT_ARGV` is static init
+/// memory and the kernel copies the block synchronously during
+/// CONFIGURE (the wave-14 safety proof for the virtio-blk site),
+/// so the buffer need not outlive the call; `spawn_agent` is
+/// generic over registry/llm_agent/vision_agent, hence the
+/// generic program name, and every agent `_start()` ignores the
+/// delivered RDI/RSI pair. The block fits the kernel
+/// MAX_ARG_BLOCK gate (6 bytes incl. NUL).
 #[test]
-fn loader_spawn_agent_stays_legacy_pin() {
+fn loader_spawn_agent_produces_argv_pin() {
     let loader = crate::source_pins::read_anchor("init/src/loader.rs");
     let agent_at = loader
         .find("pub fn spawn_agent(")
         .expect("spawn_agent must exist");
     let agent = &loader[agent_at..];
     assert!(
-        agent.contains("tcb_configure(tcb_slot"),
-        "spawn_agent must keep the legacy zero-pair CONFIGURE"
+        loader.contains("const AGENT_ARGV: &[u8] = b\"agent\\0\";"),
+        "argv buffer must be the static agent program-name block"
     );
     assert!(
-        !agent.contains("tcb_configure_with_args("),
-        "spawn_agent must not carry an arg block yet"
+        agent.contains("let arg_ptr = AGENT_ARGV.as_ptr() as u64;"),
+        "arg pointer must come from the static buffer address"
+    );
+    assert!(
+        agent.contains("let arg_len = AGENT_ARGV.len() as u64;"),
+        "arg length must come from the static buffer length"
+    );
+    assert!(
+        agent.contains("tcb_configure_with_args("),
+        "spawn_agent must configure through the with-args wrapper"
+    );
+    let call = window_from(agent, "tcb_configure_with_args(", "== u64::MAX");
+    assert!(
+        call.contains("arg_ptr") && call.contains("arg_len"),
+        "spawn_agent CONFIGURE must pass the ptr/len variables"
+    );
+    assert!(
+        !agent.contains("tcb_configure(tcb_slot"),
+        "spawn_agent must not fall back to the legacy zero-pair call"
+    );
+    assert!(
+        b"agent\0".len() <= MAX_ARG_BLOCK && !b"agent\0".is_empty(),
+        "argv block must fit the kernel length gate (1..=MAX_ARG_BLOCK)"
     );
 }
