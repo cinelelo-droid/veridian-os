@@ -626,6 +626,73 @@ Remaining B3 items after this slice: the ACPI RSDP/XSDP pointer
 claimed: with no QEMU binary (B10) there is still no observed
 serial run.
 
+**Disposition (Lane 4 Wave-13 follow-up, branch
+`orch2/lane4-linuxboot12`): B3 fixed-cmdline investigation —
+the repo payload carries no command line to populate from, so
+the fixed content stays operative by fallback; supersedes the
+Wave-12 remaining-items sentence above insofar as it lists the
+fixed cmdline content as simply outstanding; runtime proof
+still pending (B10).** Reading the header fields and payload
+layout on the repo bzImage (protocol 0x020f) settles where
+command-line bytes could live: `cmd_line_ptr` (offset 0x228) is
+0, `cmdline_size` (offset 0x238) is 2047 — the
+`COMMAND_LINE_SIZE - 1` capacity a 2.06+ header declares, not
+the length of a string in the file — the setup header has no
+inline string field, and `payload_offset`/`payload_length` name
+the compressed kernel (the bytes at that range start with the
+gzip magic `1f 8b 08`), not a command-line blob. No
+`console=ttyS0` token appears anywhere in the file bytes, and
+the decompressed payload contains no configured command line
+either. `cmd_line_ptr` is a physical address a bootloader
+fills in at load time, not a file offset, so a nonzero value in
+an embedded file cannot be dereferenced against the image
+without inventing a load-address convention. Landed instead of
+invented bytes: `BzImageHeader` now parses `cmd_line_ptr` and
+`cmdline_size` (the size gated on protocol 2.06 like the other
+fields, typed refusal when a claiming header is truncated
+inside it); `linux_payload_cmdline` is the typed accessor
+(absent when `cmd_line_ptr` is 0, typed
+`InvalidBzImage("payload cmd_line_ptr is not a file offset")`
+when it is not); and `linux_guest_cmdline` selects
+payload-carried bytes over the caller's fallback with bounded
+validation (one-page window including the terminating NUL,
+NUL-terminated, no interior NUL, UTF-8; a present-but-invalid
+string refuses typed, an absent or empty one falls back). The
+VMX writer threads the selection through
+`build_prepared_linux_guest` (shared by the SVM path): the
+selected bytes are what `validate_linux_layout` range-checks,
+what loads at the cmdline GPA, and what `cmdline_len` publishes
+— for the repo and mock payloads that is still the fixed
+`LINUX_CMDLINE`, byte for byte. Host pins: 5 new tests assert
+the repo header fields and accessor absence (including the
+gzip magic at `payload_offset` and the missing
+`console=ttyS0` token), the 2.06 gating and truncated-size
+refusal, the typed nonzero-pointer refusal, selection of valid
+and exactly-window-sized payload bytes with absent/empty
+fallback, and typed refusals for oversize, unterminated,
+interior-NUL, and non-UTF-8 payload bytes. Gates, run from
+`/tmp` for host tests with `CARGO_BUILD_JOBS=3
+CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  (RUST_MIN_STACK=67108864) → 80 passed; 0 failed (75 baseline + 5 new)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload (no env vars)
+  → Finished
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke
+  → Finished
+```
+
+Remaining B3 items after this slice: the ACPI RSDP/XSDP pointer
+(still unwritten), and a payload that actually carries a
+command line (the fixed content remains the operative line
+until one does; extracting a built-in `CONFIG_CMDLINE` from the
+decompressed kernel is not implemented and the repo kernel
+carries none). No boot is claimed: with no QEMU binary (B10)
+there is still no observed serial run.
+
 ### B4 — VMX exit handling stops at the first unsupported event
 
 - **HLT stops the run** (`vmx.rs:2938-2950`: `VmExitAction::Stop`,

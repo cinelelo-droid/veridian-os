@@ -246,6 +246,22 @@ pub struct BzImageHeader {
     /// when the field is absent (< 0x020a). A present zero means
     /// "unspecified" and is accepted.
     pub init_size: u32,
+    /// `cmd_line_ptr` field value (offset [`BZ_CMD_LINE_PTR_OFF`],
+    /// present since boot protocol 2.00): a physical address in
+    /// loaded memory naming an external command-line string a
+    /// bootloader places there at load time — not a file offset
+    /// into this image (see [`linux_payload_cmdline`]). Zero when
+    /// the header slice does not contain the field (only reachable
+    /// for pre-0x0205 protocols at the minimum header size, where
+    /// `parse` reads no field past the alignment gate either).
+    pub cmd_line_ptr: u32,
+    /// `cmdline_size` field value (offset [`BZ_CMDLINE_SIZE_OFF`],
+    /// present since boot protocol 2.06): the declared command-line
+    /// buffer capacity, or 0 when the field is absent (< 2.06). A
+    /// capacity is not a string carried in the image: the repo
+    /// payload declares 2047 (`COMMAND_LINE_SIZE - 1`) with
+    /// `cmd_line_ptr == 0` and no command-line bytes in the file.
+    pub cmdline_size: u32,
     pub protected_mode_offset: usize,
     pub protected_mode_size: usize,
 }
@@ -281,6 +297,28 @@ impl BzImageHeader {
                 return Err(LinuxBootError::InvalidBzImage("invalid kernel_alignment"));
             }
             alignment
+        } else {
+            0
+        };
+
+        // `cmdline_size` exists only from protocol 0x0206 on: a
+        // header claiming that protocol must contain the field
+        // (bounds-checked, typed refusal, never a panic); older
+        // protocols report 0 (absent). `cmd_line_ptr` exists since
+        // 2.00 (the parse floor): read it when the slice actually
+        // contains it, and report 0 (absent) for a minimum-size
+        // pre-0x0205 header that legitimately ends before it —
+        // the same slice shape the alignment gate above skips.
+        let cmdline_size = if protocol_version >= BZ_MIN_PROTOCOL_WITH_CMDLINE_SIZE {
+            if image.len() < BZ_CMDLINE_SIZE_OFF + 4 {
+                return Err(LinuxBootError::InvalidBzImage("header too small"));
+            }
+            read_u32(image, BZ_CMDLINE_SIZE_OFF)
+        } else {
+            0
+        };
+        let cmd_line_ptr = if image.len() >= BZ_CMD_LINE_PTR_OFF + 4 {
+            read_u32(image, BZ_CMD_LINE_PTR_OFF)
         } else {
             0
         };
@@ -384,6 +422,8 @@ impl BzImageHeader {
             payload_length,
             pref_address,
             init_size,
+            cmd_line_ptr,
+            cmdline_size,
             protected_mode_offset,
             protected_mode_size,
         })
@@ -630,6 +670,91 @@ pub fn populate_linux_boot_params_fields(
     write_u32_le(page, BZ_CMDLINE_SIZE_OFF, fields.cmdline_len as u32);
     write_u32_le(page, BZ_INIT_SIZE_OFF, header.init_size);
     Ok(())
+}
+
+/// Byte length of the guest command-line window: the VMX layout
+/// loads the selected command line at its fixed cmdline GPA inside
+/// a single page (`vmx.rs` `LINUX_CMDLINE_GPA`), so the selected
+/// bytes — terminating NUL included — must fit one page.
+pub const LINUX_GUEST_CMDLINE_WINDOW_LEN: usize = 4096;
+
+/// Command-line bytes carried by a bzImage header: none that a
+/// loader can read out of the image file (Wave-13 investigation).
+///
+/// The setup header has no inline command-line string field: it
+/// carries only `cmd_line_ptr` (since protocol 2.00) and
+/// `cmdline_size` (since 2.06, a declared buffer capacity — the
+/// repo payload's 2047 is `COMMAND_LINE_SIZE - 1`, not the length
+/// of a string in the file). `cmd_line_ptr` is a physical address
+/// in loaded memory at which a bootloader places the string at
+/// load time, not a file offset, and `payload_offset` /
+/// `payload_length` name the compressed kernel payload (a gzip
+/// stream in the repo payload), not a command-line blob. So:
+///
+/// - `cmd_line_ptr == 0` (the repo payload and the mock): the
+///   image carries no command-line bytes — `Ok(None)`, and the
+///   caller falls back to its fixed command line.
+/// - `cmd_line_ptr != 0` in an embedded file: a physical address
+///   this loader never loads the setup segment at, so there are
+///   no file bytes it could name without inventing a load-address
+///   convention. Refused fail-closed with a typed error instead
+///   of dereferencing the address against the image or silently
+///   substituting a different command line.
+pub fn linux_payload_cmdline<'a>(
+    header: &BzImageHeader,
+) -> Result<Option<&'a [u8]>, LinuxBootError> {
+    if header.cmd_line_ptr == 0 {
+        return Ok(None);
+    }
+    Err(LinuxBootError::InvalidBzImage(
+        "payload cmd_line_ptr is not a file offset",
+    ))
+}
+
+/// Select the command line guest preparation loads into guest RAM
+/// (Wave-13): payload-carried bytes when the payload provides
+/// them, otherwise the caller's fixed fallback. Payload bytes are
+/// validated before the bounded copy into guest RAM the caller
+/// performs: a present but empty string (`""` or a lone NUL)
+/// counts as absent and selects the fallback, while a present
+/// string that exceeds the cmdline window
+/// ([`LINUX_GUEST_CMDLINE_WINDOW_LEN`], terminating NUL included),
+/// is not NUL-terminated, carries an interior NUL, or is not
+/// UTF-8 is refused typed — never silently replaced by the
+/// fallback. The fallback itself is returned unvalidated; its
+/// owner validates it (the VMX writer keeps its fixed-cmdline
+/// shape check).
+pub fn linux_guest_cmdline<'a>(
+    payload_cmdline: Option<&'a [u8]>,
+    fallback: &'a [u8],
+) -> Result<&'a [u8], LinuxBootError> {
+    let Some(bytes) = payload_cmdline else {
+        return Ok(fallback);
+    };
+    if bytes.is_empty() || bytes == b"\0" {
+        return Ok(fallback);
+    }
+    if bytes.len() > LINUX_GUEST_CMDLINE_WINDOW_LEN {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "payload cmdline exceeds cmdline window",
+        ));
+    }
+    if bytes[bytes.len() - 1] != 0 {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "payload cmdline is not NUL terminated",
+        ));
+    }
+    if bytes[..bytes.len() - 1].contains(&0) {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "payload cmdline has interior NUL",
+        ));
+    }
+    if core::str::from_utf8(&bytes[..bytes.len() - 1]).is_err() {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "payload cmdline is not UTF-8",
+        ));
+    }
+    Ok(bytes)
 }
 
 /// Full payload validation (blockers B2/B3): the bzImage boot header is
