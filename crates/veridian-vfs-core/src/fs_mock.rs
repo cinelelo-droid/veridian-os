@@ -513,9 +513,10 @@ impl InMemoryMockFs {
             let slot_idx = self.alloc_data_slot(id)?;
             node.data_idx = slot_idx;
             if let Some(slot) = self.data_slots[slot_idx as usize].as_mut() {
-                let copy_len = initial_data.len().min(VFS_MOCK_MAX_FILE_SIZE);
-                slot.data[..copy_len].copy_from_slice(&initial_data[..copy_len]);
-                slot.size = copy_len as u32;
+                // Exact copy: the `FileTooLarge` guard above has
+                // already refused `initial_data` over the cap.
+                slot.data[..initial_data.len()].copy_from_slice(initial_data);
+                slot.size = initial_data.len() as u32;
             }
             node.size = initial_data.len() as u32;
         }
@@ -618,9 +619,19 @@ impl InMemoryMockFs {
             return Ok(None);
         };
         let child = self.get_node(child_id)?;
+        // The storage constructors and `rename` refuse names over
+        // `VFS_MOCK_MAX_NAME_LEN`, so a stored `name_len` normally
+        // fits the dirent bound. Node fields are reachable through
+        // the public `get_node_mut`, though, so refuse an oversized
+        // stored length typed here (matching `VfsDirEntry::validate`)
+        // instead of silently truncating the copy while keeping the
+        // oversized `name_len` in the returned entry.
+        let name_len = child.name_len as usize;
+        if name_len > crate::ipc::VFS_DIRENT_NAME_MAX {
+            return Err(VfsError::InvalidInput);
+        }
         let mut name = [0u8; crate::ipc::VFS_DIRENT_NAME_MAX];
-        let copy_len = (child.name_len as usize).min(crate::ipc::VFS_DIRENT_NAME_MAX);
-        name[..copy_len].copy_from_slice(&child.name[..copy_len]);
+        name[..name_len].copy_from_slice(&child.name[..name_len]);
         Ok(Some(crate::ipc::VfsDirEntry {
             file_type: child.file_type,
             name_len: child.name_len,
@@ -3100,5 +3111,35 @@ mod tests {
         let entry = fs.read_dir_entry(MockNodeId::new(1), 0).unwrap().unwrap();
         assert_eq!(entry.name_len, 64);
         assert_eq!(&entry.name[..64], name64.as_bytes());
+    }
+
+    // -- corrupt stored name_len refusal pin (wave-22 audit) -------------
+    //
+    // Storage constructors refuse >64-byte names and `rename` is
+    // guarded, but `MockFsNode` fields are reachable through the
+    // public `get_node_mut` (the server tests corrupt `name_len`
+    // this way), so a stored `name_len` over `VFS_DIRENT_NAME_MAX`
+    // must refuse typed at the copy site — never a silently
+    // truncated 64-byte copy carrying the oversized `name_len`.
+    // `InvalidInput` matches `VfsDirEntry::validate` and the server
+    // `handle_readdir` contract for this corruption.
+
+    #[test]
+    fn test_read_dir_entry_oversized_stored_name_len_refused_typed() {
+        let mut fs = InMemoryMockFs::new();
+        let id = fs
+            .create_file(
+                &np("/child"),
+                FileMode::new_regular(0o644),
+                b"",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        fs.get_node_mut(id).unwrap().name_len = (crate::ipc::VFS_DIRENT_NAME_MAX + 1) as u16;
+        assert_eq!(
+            fs.read_dir_entry(MockNodeId::new(1), 0),
+            Err(VfsError::InvalidInput)
+        );
     }
 }

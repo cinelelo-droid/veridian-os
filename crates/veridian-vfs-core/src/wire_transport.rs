@@ -3443,7 +3443,14 @@ mod tests {
         let mut encoded: Vec<u8> = Vec::new();
         let mut count = 0usize;
         while let Some(entry) = client.readdir(fd).unwrap() {
-            let name_len = core::cmp::min(entry.name_len as usize, VFS_DIRENT_NAME_MAX);
+            // Exact, never min-truncated: `client.readdir` does not
+            // bounds-check `name_len` (the walker owns that), so a
+            // corrupt oversized length must fail here loudly.
+            let name_len = entry.name_len as usize;
+            assert!(
+                name_len <= VFS_DIRENT_NAME_MAX,
+                "readdir entry name_len {name_len} exceeds dirent max"
+            );
             encoded.extend_from_slice(&entry.name[..name_len]);
             encoded.push(0);
             encoded.extend_from_slice(&entry.size.to_le_bytes());
@@ -3595,7 +3602,11 @@ mod tests {
             if entry.file_type != FileType::File {
                 continue;
             }
-            let name_len = core::cmp::min(entry.name_len as usize, VFS_DIRENT_NAME_MAX);
+            let name_len = entry.name_len as usize;
+            assert!(
+                name_len <= VFS_DIRENT_NAME_MAX,
+                "fs entry name_len {name_len} exceeds dirent max"
+            );
             let name = entry.name[..name_len].to_vec();
             let path = np(&std::format!("/{}", std::str::from_utf8(&name).unwrap()));
             let id = fs.lookup(&path).unwrap();
@@ -3775,7 +3786,11 @@ mod tests {
             .unwrap();
         let mut listing: Vec<(Vec<u8>, u64)> = Vec::new();
         while let Some(entry) = block_client.readdir(root_fd).unwrap() {
-            let name_len = core::cmp::min(entry.name_len as usize, VFS_DIRENT_NAME_MAX);
+            let name_len = entry.name_len as usize;
+            assert!(
+                name_len <= VFS_DIRENT_NAME_MAX,
+                "block readdir entry name_len {name_len} exceeds dirent max"
+            );
             listing.push((entry.name[..name_len].to_vec(), entry.size));
         }
         block_client.close(root_fd).unwrap();
