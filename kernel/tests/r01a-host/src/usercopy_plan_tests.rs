@@ -682,16 +682,17 @@ fn copy_from_core_mirrors_stored_plan_and_configure_edit_shape_pin() {
         "no logging may run under EDIT before the CONFIGURE copy"
     );
     // Every accessor EDIT take in syscall/mod.rs is one of the
-    // five remaining copy wrappers (CONFIGURE + the two
-    // peer-copy sites + two sec11 active-copy sites); the four
+    // seven remaining copy wrappers (CONFIGURE + the two
+    // peer-copy sites + two sec11 active-copy sites + two wave36
+    // REPLY_RECV completions); the four
     // guard-held sec11 sites (fault snapshot since sec15,
     // chained SYS_REPLY_RECV since sec16, pending SYS_REPLY_RECV
     // since sec17, received SYS_REPLY_RECV since sec18) are
     // pinned in the sec14/sec15/sec16/sec17/sec18 guard pin below.
     assert_eq!(
         sys.matches("with_page_table_edit_locked").count(),
-        5,
-        "exactly five accessor EDIT wrappers in syscall/mod.rs (CONFIGURE copy-in + both peer copies + two sec11 active; fault snapshot + chained + pending + received REPLY_RECV are guard-held)"
+        7,
+        "exactly seven accessor EDIT wrappers in syscall/mod.rs (CONFIGURE copy-in + both peer copies + two sec11 active + two wave36 REPLY_RECV completions; fault snapshot + chained + pending + received REPLY_RECV are guard-held)"
     );
     assert_eq!(
         sys.matches("crate::mm::vmm::lock_page_table_edit()").count(),
@@ -961,8 +962,8 @@ fn usercopy_edit_held_before_peer_threads_at_both_copy_sites_pin() {
     let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
     assert_eq!(
         sys.matches("with_page_table_edit_locked").count(),
-        5,
-        "exactly five accessor EDIT takes in syscall/mod.rs (2 sec9 in-vspace + 1 proc12 copy-in + 2 sec11 active; fault snapshot + chained + pending + received REPLY_RECV guard-held since sec15/sec16/sec17/sec18)"
+        7,
+        "exactly seven accessor EDIT takes in syscall/mod.rs (2 sec9 in-vspace + 1 proc12 copy-in + 2 sec11 active + 2 wave36 REPLY_RECV completions; fault snapshot + chained + pending + received REPLY_RECV guard-held since sec15/sec16/sec17/sec18)"
     );
     // Each copy call sits after its site's EDIT acquisition, which
     // precedes that site's peer with_tcb_mut in source order.
@@ -1136,8 +1137,8 @@ fn syscall_active_copy_sites_edit_wrapped_pin() {
     let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
     assert_eq!(
         sys.matches("write_recv_output(").count(),
-        5,
-        "exactly five active-space write_recv_output sites in syscall/mod.rs"
+        7,
+        "exactly seven active-space write_recv_output sites in syscall/mod.rs (wave36 added the no-tx-frame immediate and no-reply-target pending REPLY_RECV completions)"
     );
     assert_eq!(
         sys.matches("write_fault_snapshot_output(").count(),
@@ -1146,8 +1147,8 @@ fn syscall_active_copy_sites_edit_wrapped_pin() {
     );
     assert_eq!(
         sys.matches("with_page_table_edit_locked").count(),
-        5,
-        "exactly five accessor EDIT takes (2 sec9 in-vspace + 1 proc12 copy-in + 2 sec11 active; fault snapshot + chained + pending + received REPLY_RECV guard-held since sec15/sec16/sec17/sec18)"
+        7,
+        "exactly seven accessor EDIT takes (2 sec9 in-vspace + 1 proc12 copy-in + 2 sec11 active + 2 wave36 REPLY_RECV completions; fault snapshot + chained + pending + received REPLY_RECV guard-held since sec15/sec16/sec17/sec18)"
     );
     for needle in ["write_recv_output(", "write_fault_snapshot_output("] {
         for (at, _) in sys.match_indices(needle) {
@@ -1601,8 +1602,8 @@ fn sec14_page_table_edit_guard_api_and_unchanged_takes_pin() {
     let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
     assert_eq!(
         sys.matches("with_page_table_edit_locked").count(),
-        5,
-        "syscall/mod.rs accessor takes at five after sec18 (fault snapshot + chained + pending + received REPLY_RECV migrated to the guard)"
+        7,
+        "syscall/mod.rs accessor takes at seven after sec18 plus wave36 (fault snapshot + chained + pending + received REPLY_RECV guard-held; wave36 two REPLY_RECV completions accessor-wrapped)"
     );
     assert_eq!(
         sys.matches("crate::mm::vmm::lock_page_table_edit()").count(),
@@ -1810,7 +1811,7 @@ fn sec14_page_table_edit_guard_api_and_unchanged_takes_pin() {
 /// blocking THREADS re-locks (sec12 blocker 1 bypassed by scope,
 /// not by proof). Every serial in the take-to-drop span is a
 /// commented-out print; the copy span itself takes no lock. The
-/// five remaining `syscall/mod.rs` accessor sites and the
+/// accessor sites in `syscall/mod.rs` (seven since wave36) and the
 /// `vmm.rs` 3-blocking/1-try census are unchanged.
 #[test]
 fn sec19_fastpath_try_edit_bail_and_copy_scoped_drop_pin() {
@@ -1906,8 +1907,8 @@ fn sec19_fastpath_try_edit_bail_and_copy_scoped_drop_pin() {
     let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
     assert_eq!(
         sys.matches("with_page_table_edit_locked").count(),
-        5,
-        "syscall/mod.rs accessor takes unchanged at five (sec19)"
+        7,
+        "syscall/mod.rs accessor takes at seven (sec19 five + wave36 two REPLY_RECV completions)"
     );
     assert_eq!(
         sys.matches("crate::mm::vmm::lock_page_table_edit()").count(),
@@ -1929,11 +1930,12 @@ fn sec19_fastpath_try_edit_bail_and_copy_scoped_drop_pin() {
 }
 
 /// Lane 7 sec20 (accessor peer-site restructure feasibility,
-/// audit-only outcome): none of the five remaining accessor
-/// sites in `syscall/mod.rs` can be made guard-shaped by
+/// audit-only outcome): none of the accessor sites in
+/// `syscall/mod.rs` at sec20 could be made guard-shaped by
 /// hoisting a peer lookup before the EDIT take without
-/// changing lock-order semantics, so production code is
-/// untouched and the census stays 5 accessor + 4 guard. The
+/// changing lock-order semantics, so production code was
+/// untouched then; the census is 7 accessor (wave36 added two
+/// REPLY_RECV completion writes) + 4 guard. The
 /// peer/CONFIGURE spans still take `with_tcb_mut` inside the
 /// EDIT closure (frame writes and the Ready publish commit
 /// atomically under the peer THREADS lock; releasing it
@@ -1969,8 +1971,8 @@ fn sec20_accessor_sites_unhoistable_and_doc_holds_or_bails_pin() {
     // Census leg: audit-only outcome, census unchanged.
     assert_eq!(
         sys.matches("with_page_table_edit_locked").count(),
-        5,
-        "syscall/mod.rs accessor takes unchanged at five (sec20)"
+        7,
+        "syscall/mod.rs accessor takes at seven (sec20 five + wave36 two REPLY_RECV completions)"
     );
     assert_eq!(
         sys.matches("crate::mm::vmm::lock_page_table_edit()").count(),

@@ -46,8 +46,8 @@ fn lane8_wave11_usercopy_edit_span_both_sites_pin() {
         .collect();
     assert_eq!(
         edits.len(),
-        5,
-        "exactly five accessor EDIT takes (2 sec9 peer + 1 proc12 copy-in + 2 sec11 active; fault-snapshot + chained + pending + received REPLY_RECV sites are PageTableEditGuard-held since wave-17/18/19/20)"
+        7,
+        "exactly seven accessor EDIT takes (2 sec9 peer + 1 proc12 copy-in + 2 sec11 active + 2 wave36 REPLY_RECV completions; fault-snapshot + chained + pending + received REPLY_RECV sites are PageTableEditGuard-held since wave-17/18/19/20)"
     );
     assert_eq!(
         sys.matches("write_recv_output_to_vspace(").count(),
