@@ -1901,7 +1901,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // the supplied length before any byte is copied (empty
             // or oversized refuses typed; never truncate-copied);
             // (2) exactly that many bytes copy in from the caller's
-            // address space via `mm::usercopy`; (3) the full
+            // address space via the stored-plan in-vspace copy-in
+            // (proc12, under the caller-held EDIT guard below);
+            // (3) the full
             // door-form admission (entry, args, caps — the caps leg
             // over the already WRITE-checked TCB authority cap)
             // re-validates before commit; (4) on commit the Ok
@@ -1923,10 +1925,59 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
                 arg_block_len = frame.r12 as usize;
-                if let Err(err) = crate::mm::usercopy::copy_from_user(
-                    frame.r9,
-                    &mut arg_block[..arg_block_len],
-                ) {
+                // Lane 3 proc12: stored-plan copy-in from the CALLER
+                // space (the proc11 active-space copy could only read
+                // the caller's mapping). Mirror the SYS_CALL wrapper
+                // shape (sec7 fix (a)): take the page-table edit lock
+                // BEFORE the source-owner (caller) THREADS lock and
+                // hold it across the whole with_tcb_mut section, so
+                // EDIT spans the copy core's pass-2a re-validation
+                // and pass-2b execution. The caller vspace root is
+                // read from the caller's own TCB inside that span.
+                // Outcomes are captured and handled after both guards
+                // drop: no logging under EDIT.
+                let caller_idx = match scheduler::current_thread_idx() {
+                    Some(idx) => idx,
+                    None => {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_TCB_CONFIGURE: no current thread"
+                        );
+                        return u64::MAX;
+                    }
+                };
+                let mut copy_err: Option<crate::mm::usercopy::UserCopyError> = None;
+                let mut caller_no_vspace = false;
+                let mut caller_thread_found = false;
+                crate::mm::vmm::with_page_table_edit_locked(|| {
+                    scheduler::with_tcb_mut(caller_idx, |tcb| {
+                        caller_thread_found = true;
+                        let caller_vspace = tcb.vspace_root;
+                        if caller_vspace == PhysAddr::ZERO {
+                            caller_no_vspace = true;
+                            return;
+                        }
+                        if let Err(err) = crate::mm::usercopy::copy_from_user_in_vspace(
+                            caller_vspace,
+                            frame.r9,
+                            &mut arg_block[..arg_block_len],
+                        ) {
+                            copy_err = Some(err);
+                        }
+                    });
+                });
+                if !caller_thread_found {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_CONFIGURE: caller thread not found"
+                    );
+                    return u64::MAX;
+                }
+                if caller_no_vspace {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_CONFIGURE: caller has no VSpace root"
+                    );
+                    return u64::MAX;
+                }
+                if let Some(err) = copy_err {
                     crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
                     return u64::MAX;
                 }

@@ -1794,7 +1794,12 @@ fn arg_block_door_form_plumbing_pin() {
 /// length gate runs BEFORE the copy-in, the full door-form runs
 /// before allocation/commit, and the admitted block is stored in
 /// the target TCB on the commit Ok branch (see the spawn.rs
-/// residual-gap note).
+/// residual-gap note). Proc12 migrates the copy-in to the stored-plan
+/// in-vspace helper from the caller's space: EDIT is taken before the
+/// caller (source-owner) THREADS lock, spans the copy, and its
+/// outcome is captured inside the span and handled only after the
+/// guards drop (no logging under EDIT); the active-space copy is gone
+/// from this arm.
 #[test]
 fn arg_block_carriage_via_tcb_configure_pin() {
     let loader = crate::source_pins::read_anchor("kernel/src/loader/mod.rs");
@@ -1855,8 +1860,34 @@ fn arg_block_carriage_via_tcb_configure_pin() {
             .find("spawn::validate_arg_block_len(")
             .expect("CONFIGURE arm must run the pre-copy length gate");
         let copy_at = arm
-            .find("usercopy::copy_from_user(")
-            .expect("CONFIGURE arm must copy the block in via usercopy");
+            .find("usercopy::copy_from_user_in_vspace(")
+            .expect("CONFIGURE arm must copy the block in via the stored-plan in-vspace helper");
+        assert!(
+            !arm.contains("usercopy::copy_from_user("),
+            "CONFIGURE copy-in must not fall back to the active-space copy (proc12)"
+        );
+        // Proc12 wrapper shape: EDIT before the caller (source-owner)
+        // THREADS lock, copy inside both guards, error captured
+        // inside the span, no logging under EDIT.
+        let edit_at = arm
+            .find("with_page_table_edit_locked")
+            .expect("CONFIGURE copy-in must take the page-table edit lock");
+        let threads_at = arm[edit_at..]
+            .find("with_tcb_mut(caller_idx")
+            .expect("caller THREADS lock must sit inside the EDIT span")
+            + edit_at;
+        let capture_at = arm[copy_at..]
+            .find("copy_err = Some(err)")
+            .expect("copy error must be captured inside the EDIT span")
+            + copy_at;
+        assert!(
+            len_at < edit_at && edit_at < threads_at && threads_at < copy_at && copy_at < capture_at,
+            "proc12 order must be len gate, then EDIT -> caller THREADS -> stored-plan copy -> capture"
+        );
+        assert!(
+            !arm[edit_at..copy_at].contains("serial_println"),
+            "no logging may run under EDIT before the CONFIGURE copy"
+        );
         let door_at = arm
             .find("spawn::validate_entry_args_and_caps(")
             .expect("CONFIGURE arm must run the full door-form admission");
