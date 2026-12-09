@@ -6534,3 +6534,10 @@ mod lane8_wave34_pins;
 // recount, vb_decide shared recount (see header).
 #[cfg(test)]
 mod lane8_wave35_pins;
+
+// Lane 8 Wave-36 (fresh verification of 9f2fa3c3f): REPLY_RECV
+// badge recount, accessor census recount, shell recv door
+// recount, closed-terminal recount, derivation recount with
+// harness 62 cross-check (see header).
+#[cfg(test)]
+mod lane8_wave36_pins;
