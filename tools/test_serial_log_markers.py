@@ -229,6 +229,26 @@ SHELL_DOOR_NOTICES = (
 )
 
 
+# Lane 6 (boot44) write_error pin: shell_filecmds::write_error's
+# generic branch composes "<cmd>: <path>: <reason>" (cmd/path
+# display-sanitized, reason suffix byte-exact) for every
+# FileCmdError outside Usage/MissingPath. The six reason
+# suffixes below are pinned verbatim in
+# ShellWriteErrorNoticeTests; guest parse failures compose the
+# InvalidPath line today, the rest compose through the same
+# writer via the run_ls/run_cat host binding. Like the door
+# notices above, no line here has a BOOT_STEP_PATTERNS entry.
+# Synthetic fixtures only.
+WRITE_ERROR_NOTICES = (
+    "ls: /nope: No such file or directory\n"
+    "ls: /file: Not a directory\n"
+    "cat: /d: Is a directory\n"
+    "cat: /secret: Permission denied\n"
+    "ls: /bad: Invalid path\n"
+    "cat: /f: I/O error\n"
+)
+
+
 def verdict_of(log, sidecar_text):
     parsed = slm.parse_serial_log(log)
     sidecar = slm.parse_sidecar(sidecar_text) if sidecar_text is not None else None
@@ -1899,6 +1919,95 @@ class ShellDoorNoticeTests(unittest.TestCase):
         self.assertEqual(verdict, "INCOMPLETE")
         verdict, _, sidecar = verdict_of(
             GREEN_LOG + SHELL_DOOR_NOTICES,
+            "iter1_exit_status=1\niter1_timeout_status=not_timed_out\n",
+        )
+        self.assertEqual(sidecar["exit_status"], 1)
+        self.assertEqual(verdict, "RED")
+
+
+class ShellWriteErrorNoticeTests(unittest.TestCase):
+    def test_write_error_reason_literals_exist_in_source(self):
+        # Enumerated by grep of shell_filecmds::write_error in
+        # init/src/shell_filecmds.rs (read-only here): the Usage
+        # dispatch on the cmd token, the generic-branch ": "
+        # separator, and the six byte-exact reason suffixes. The
+        # write_error call sites in main.rs and the usage lines
+        # themselves are already pinned in ShellDoorNoticeTests;
+        # the composed "<cmd>: <path>: <reason>" lines were not.
+        root = Path(__file__).resolve().parent.parent
+        cmds_text = (root / "init/src/shell_filecmds.rs").read_text(
+            encoding="utf-8"
+        )
+        for literal in (
+            'if cmd == b"cat" {',
+            "emit(usage_cat());",
+            "emit(usage_ls());",
+            'emit(b": ");',
+            'FileCmdError::NotFound => b": No such file or directory\\r\\n".as_slice(),',
+            'FileCmdError::NotDirectory => b": Not a directory\\r\\n".as_slice(),',
+            'FileCmdError::IsDirectory => b": Is a directory\\r\\n".as_slice(),',
+            'FileCmdError::Denied => b": Permission denied\\r\\n".as_slice(),',
+            'FileCmdError::InvalidPath => b": Invalid path\\r\\n".as_slice(),',
+            '_ => b": I/O error\\r\\n".as_slice(),',
+        ):
+            self.assertIn(literal, cmds_text, f"{literal!r} not in shell_filecmds")
+        # Fixture shape: one composed line per reason suffix.
+        for line in (
+            "ls: /nope: No such file or directory\n",
+            "ls: /file: Not a directory\n",
+            "cat: /d: Is a directory\n",
+            "cat: /secret: Permission denied\n",
+            "ls: /bad: Invalid path\n",
+            "cat: /f: I/O error\n",
+        ):
+            self.assertIn(line, WRITE_ERROR_NOTICES)
+        # Parser body census: no pattern matches any composed
+        # write_error line, anchored or unanchored.
+        for line in WRITE_ERROR_NOTICES.splitlines():
+            for name, pat in slm.BOOT_STEP_PATTERNS.items():
+                self.assertFalse(
+                    pat.match(line),
+                    f"{name} must not match write_error line: {line!r}",
+                )
+                self.assertFalse(
+                    pat.match("note: " + line),
+                    f"{name} must not match unanchored line: {line!r}",
+                )
+            for name, pat in slm.MARKER_PATTERNS.items():
+                self.assertFalse(
+                    pat.match(line),
+                    f"{name} must not match write_error line: {line!r}",
+                )
+
+    def test_write_error_notices_no_boot_credit_verdict_green(self):
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG + WRITE_ERROR_NOTICES, GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(parsed["boot_status"], "absent")
+        self.assertEqual(verdict, "GREEN")
+        # Beside the full advisory census the notices add nothing.
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG + BOOT_LOG + WRITE_ERROR_NOTICES, GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["boot_markers_found"], 22)
+        self.assertEqual(parsed["boot_status"], "complete")
+        self.assertEqual(verdict, "GREEN")
+
+    def test_write_error_notices_cannot_rescue_and_sidecar_gates(self):
+        log = GREEN_LOG.replace(
+            "[R02BI3AF0] BSP-only before INIT\n", ""
+        ) + WRITE_ERROR_NOTICES
+        verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 2)
+        self.assertFalse(parsed["markers"]["marker_r02bi3af0"])
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(verdict, "RED")
+        verdict, _, _ = verdict_of(GREEN_LOG + WRITE_ERROR_NOTICES, None)
+        self.assertEqual(verdict, "INCOMPLETE")
+        verdict, _, sidecar = verdict_of(
+            GREEN_LOG + WRITE_ERROR_NOTICES,
             "iter1_exit_status=1\niter1_timeout_status=not_timed_out\n",
         )
         self.assertEqual(sidecar["exit_status"], 1)
