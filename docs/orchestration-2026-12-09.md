@@ -1423,6 +1423,58 @@ TESTED only — still nothing BOOTED (QEMU absent). Disk 7.6G
 free (91%). Next: reply door (two-endpoint), guest entry loop
 driving serve_wire_request, GrantShellCap unblock.
 
+## Wave 36 (base df9e12a78, integrated tip 56ba88691)
+
+All 9 lanes reviewed APPROVE, merged low-to-high risk, zero
+conflicts. Lane 1 `orch2/lane1-shell34` shell REPLY door
+LANDED: SHELL_VFS_REPLY_SLOT=13 single-sourced in vfs_boot
+(next free shell slot after 12; slot checker untouched PASS),
+ShellVfsRecvOutput mirror verified field-for-field vs kernel
+abi.rs RecvOutput by architect, Sent-gated SYS_RECV attempt
+mirroring ipc_receive register shape (r14 out pointer — a real
+ABI correction vs the shell_syscall7 plan, since arg7 lands in
+r12). GrantShellCap stays SeamBlocked; reply decoding is a
+later wave. Init pin now 338488 B sha256 46b2a93c... (canonical
+repo-root build; lane-measured 339776 used an absolute linker
+path). Lane 3 `orch2/lane3-proc35` REPLY_RECV badge fix LANDED:
+all completion paths now return the sender badge
+(message.badge) in rdi, and the two registers-only omission
+paths (no-tx-frame immediate + no-reply-target pending resume)
+now write RecvOutput via the EDIT accessor and set result
+registers. Failing-pin-first; guard census stays 4, accessor
+takes 5->7. Kernel ELF grows to 12520864 B. Lane 2
+`orch2/lane2-vfs34` delegation six-arm serve twins + queue
+session pin, tests only (vfs 1407). Lane 4
+`orch2/lane4-linuxboot35` boot-params setup-header interplay
+pins (initrd/cmdline/setup_sects/alignment; validator-unchecked
+stamped fields named) — no defect. Lane 5
+`orch2/lane5-bridge35` Closed re-entry grid: Closed is
+terminal per body (HELLO from Closed pure forever, export
+counter monotonic, never reset) — task premise corrected by
+pins (shared 129). Lane 6 `orch2/lane6-boot35` phase4 ESP
+fixture 62->76 mutation-pinned cases. Lane 7
+`orch2/lane7-sec34` claim-release mask coherence pins only
+(assignment-keyed guard, census 3 sites). Lane 8
+`orch2/lane8-verify35` adversarial wave-35 verify PASS. Lane 9
+`orch2/lane9-ci34` clean first-attempt matrix on base.
+Integrator flips: EDIT accessor census 5->7 (wave16/17/20/22),
+shell recv-door token census (wave31/32/35), vfs_boot
+SeamBlocked textual 1->2 (wave31), vb_decide recount 127->129
+(wave35 pin).
+
+Architect gates on integrated tip (independent): r01a-host
+2148 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1407 passed; shared vb_decide 129 passed;
+abi-freeze/slots/inv-sym PASS; fixtures 62 + 29 (s10) + 76
+(phase4-esp) + 33 PASS; kernel build exit 0 (ELF 12520864 B,
+new pin — REPLY_RECV fix); init LINK exit 0 (ELF 338488 B,
+sha256 46b2a93c... NEW pin, two invocations byte-identical);
+D1 pin fresh `e4af856c...5f4a` 8388608 B MATCH; ESP
+--check-pin MATCH (15677440 B). TESTED only — still nothing
+BOOTED (QEMU absent). Disk 7.3G free (91%). Next: server entry
+loop in vfs_boot driving serve_wire_request + GrantShellCap
+unblock attempt (send+reply caps), reply decoding in shell.
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
