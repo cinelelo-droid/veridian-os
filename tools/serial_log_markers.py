@@ -16,11 +16,13 @@ and the audit has no guest call site at the pin (runbook sec.4/5).
 
 Boot-step lines (BOOT_STEP_PATTERNS, boot_status) are likewise advisory:
 they cover kernel/init and Linux-guest steps whose serial literals landed
-or changed in waves 10-12 (SYS_TCB_CONFIGURE argv carriage and the
-SYS_CALL/SYS_REPLY_RECV copy_to_user reports in kernel/src/syscall/mod.rs;
-the InitReached vocabulary and guest-prep entry on the relocated-GPA
-Linux path). They are profile-dependent -- a native smp=1 log never
-carries the Linux-guest lines and a healthy boot never carries the
+or changed in waves 10-13 (SYS_TCB_CONFIGURE argv carriage, its wave-13
+proc12 caller-space copy-in failure lines, the SYS_TCB_START error
+surfacing, and the SYS_CALL/SYS_REPLY_RECV copy_to_user reports in
+kernel/src/syscall/mod.rs; the InitReached vocabulary and guest-prep
+entry on the relocated-GPA Linux path). They are profile-dependent --
+a native smp=1 log never carries the Linux-guest lines and a healthy
+boot never carries the
 failure-path syscall lines -- so requiring them would false-RED healthy
 boots. They are surfaced found/missing and never change the verdict,
 exactly like the W+X lines. Every pattern is anchored to a literal that
@@ -56,7 +58,10 @@ MARKER_PATTERNS = {
 # Literals verified in source by test_serial_log_markers.py:
 #   boot_kern_boot          kernel/src/main.rs "[KERN] VeridianOS boot"
 #   boot_init_loader_*      init/src/loader.rs "[loader] virtio-blk ..."
-#   boot_syscall_tcb_*      kernel/src/syscall/mod.rs SYS_TCB_CONFIGURE
+#   boot_syscall_tcb_configure_*  kernel/src/syscall/mod.rs
+#                                 SYS_TCB_CONFIGURE failure lines
+#                                 (arg-block, caller copy-in, err surfacing)
+#   boot_syscall_tcb_start_*      kernel/src/syscall/mod.rs SYS_TCB_START err
 #   boot_syscall_*_copy_*   kernel/src/syscall/mod.rs copy_to_user failed
 #   boot_linux_init_*       kernel/src/arch/x86_64/linux_boot.rs markers
 #   boot_vmx_guest_prep     kernel/src/arch/x86_64/vmx.rs guest-prep entry
@@ -68,6 +73,24 @@ BOOT_STEP_PATTERNS = {
     "boot_syscall_tcb_configure_argblock_null": re.compile(
         r"^\[SYSCALL\] SYS_TCB_CONFIGURE: arg-block ptr is null "
         r"with non-zero length[ \t]*$"
+    ),
+    "boot_syscall_tcb_configure_no_current_thread": re.compile(
+        r"^\[SYSCALL\] SYS_TCB_CONFIGURE: no current thread[ \t]*$"
+    ),
+    "boot_syscall_tcb_configure_caller_thread_not_found": re.compile(
+        r"^\[SYSCALL\] SYS_TCB_CONFIGURE: caller thread not found[ \t]*$"
+    ),
+    "boot_syscall_tcb_configure_caller_has_no_vspace_root": re.compile(
+        r"^\[SYSCALL\] SYS_TCB_CONFIGURE: caller has no VSpace root[ \t]*$"
+    ),
+    # Generic err-surfacing line (wave-13 proc12 copy-failure err at
+    # kernel/src/syscall/mod.rs:1990 shares this prefix format with the
+    # other SYS_TCB_CONFIGURE err/reason reports).
+    "boot_syscall_tcb_configure_failed": re.compile(
+        r"^\[SYSCALL\] SYS_TCB_CONFIGURE: .+[ \t]*$"
+    ),
+    "boot_syscall_tcb_start_failed": re.compile(
+        r"^\[SYSCALL\] SYS_TCB_START: .+[ \t]*$"
     ),
     "boot_syscall_call_copy_to_user_failed": re.compile(
         r"^\[SYSCALL\] SYS_CALL copy_to_user failed: .+[ \t]*$"

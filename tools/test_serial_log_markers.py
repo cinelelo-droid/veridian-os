@@ -22,12 +22,17 @@ GREEN_LOG = """\
 """
 GREEN_SIDECAR = "iter1_exit_status=124\niter1_timeout_status=timed_out\n"
 
-# Advisory boot-step lines (waves 10-12 literals; see
+# Advisory boot-step lines (waves 10-13 literals; see
 # serial_log_markers.BOOT_STEP_PATTERNS). Synthetic fixtures only.
 BOOT_LOG = """\
 [KERN] VeridianOS boot
 [loader] virtio-blk driver spawned successfully!
 [SYSCALL] SYS_TCB_CONFIGURE: arg-block ptr is null with non-zero length
+[SYSCALL] SYS_TCB_CONFIGURE: no current thread
+[SYSCALL] SYS_TCB_CONFIGURE: caller thread not found
+[SYSCALL] SYS_TCB_CONFIGURE: caller has no VSpace root
+[SYSCALL] SYS_TCB_CONFIGURE: arg-block copy failed in caller VSpace
+[SYSCALL] SYS_TCB_START: target thread is not configured
 [SYSCALL] SYS_CALL copy_to_user failed: receiver has no VSpace
 [SYSCALL] SYS_REPLY_RECV copy_to_user failed: target has no VSpace
 Run /init as init process
@@ -146,7 +151,7 @@ class WxAuditTests(unittest.TestCase):
 class BootStepMarkerTests(unittest.TestCase):
     def test_all_boot_step_markers_detected(self):
         verdict, parsed, _ = verdict_of(GREEN_LOG + BOOT_LOG, GREEN_SIDECAR)
-        self.assertEqual(parsed["boot_markers_found"], 8)
+        self.assertEqual(parsed["boot_markers_found"], 13)
         self.assertTrue(all(parsed["boot_markers"].values()))
         self.assertEqual(parsed["boot_status"], "complete")
         self.assertEqual(verdict, "GREEN")
@@ -192,6 +197,34 @@ class BootStepMarkerTests(unittest.TestCase):
             ]
         )
 
+    def test_tcb_configure_and_start_error_suffixes_matched(self):
+        log = GREEN_LOG + (
+            "[SYSCALL] SYS_TCB_CONFIGURE: caller thread not found\n"
+            "[SYSCALL] SYS_TCB_CONFIGURE: caller has no VSpace root\n"
+            "[SYSCALL] SYS_TCB_CONFIGURE: some typed copy-failure reason\n"
+            "[SYSCALL] SYS_TCB_START: some typed start failure\n"
+        )
+        _, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertTrue(
+            parsed["boot_markers"][
+                "boot_syscall_tcb_configure_caller_thread_not_found"
+            ]
+        )
+        self.assertTrue(
+            parsed["boot_markers"][
+                "boot_syscall_tcb_configure_caller_has_no_vspace_root"
+            ]
+        )
+        self.assertTrue(
+            parsed["boot_markers"]["boot_syscall_tcb_configure_failed"]
+        )
+        self.assertTrue(
+            parsed["boot_markers"]["boot_syscall_tcb_start_failed"]
+        )
+        self.assertFalse(
+            parsed["boot_markers"]["boot_syscall_tcb_configure_no_current_thread"]
+        )
+
     def test_boot_step_literals_exist_in_kernel_init_source(self):
         # No invented markers: every advisory pattern's literal must
         # appear verbatim in kernel/init source at the pinned path.
@@ -204,6 +237,11 @@ class BootStepMarkerTests(unittest.TestCase):
             "kernel/src/syscall/mod.rs": [
                 "[SYSCALL] SYS_TCB_CONFIGURE: arg-block ptr is null "
                 "with non-zero length",
+                "[SYSCALL] SYS_TCB_CONFIGURE: no current thread",
+                "[SYSCALL] SYS_TCB_CONFIGURE: caller thread not found",
+                "[SYSCALL] SYS_TCB_CONFIGURE: caller has no VSpace root",
+                "[SYSCALL] SYS_TCB_CONFIGURE: {}",
+                "[SYSCALL] SYS_TCB_START: {}",
                 "[SYSCALL] SYS_CALL copy_to_user failed:",
                 "[SYSCALL] SYS_CALL copy_to_user failed: "
                 "receiver has no VSpace",
@@ -254,7 +292,7 @@ class CliTests(unittest.TestCase):
         proc = self.run_cli(GREEN_LOG + BOOT_LOG, GREEN_SIDECAR)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("markers_found=3/3", proc.stdout)
-        self.assertIn("boot_markers_found=8/8", proc.stdout)
+        self.assertIn("boot_markers_found=13/13", proc.stdout)
         self.assertIn("boot_status=complete", proc.stdout)
         self.assertIn("boot_kern_boot=found", proc.stdout)
         self.assertIn("boot_linux_init_guest_marker=found", proc.stdout)
