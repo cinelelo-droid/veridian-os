@@ -7678,3 +7678,9 @@ mod lane8_wave38_pins;
 // vb_decide recount 135, partial-grant honesty (see header).
 #[cfg(test)]
 mod lane8_wave39_pins;
+
+// Lane 8 Wave-41 (fresh verification of 5acb463df): boot-params
+// minimum-page length edge, population gate precedence, zero-GPA
+// accepts (see header).
+#[cfg(test)]
+mod lane8_wave41_linux_pins;
