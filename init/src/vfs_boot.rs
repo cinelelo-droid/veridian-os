@@ -11,22 +11,25 @@
 //!
 //! Audit at `dc9c8f4b7` found no wireable guest server path. The blockers
 //! below are the exact seam: the boot executor runs every step that can run
-//! today and stops at `ConstructServer`, where the state machine drops to
+//! today and stops at `SpawnTask`, where the state machine drops to
 //! `Fallback` and [`route`] stays `Conditional` — the guest shell keeps
 //! printing today's explicit "VFS unavailable" notice through
 //! `shell_filecmds::write_conditional`. Never silent fake success.
+//! (B1 cleared: the server is now constructed and configured in guest
+//! boot; only the transport-backed steps past it remain blocked.)
 //!
-//! * **B1 — server construction unavailable in the init link.**
-//!   `init/Cargo.toml` depends only on `veridian-shared` + `libveridian`;
-//!   `veridian-vfs-core` is not a dependency, so guest code cannot name
-//!   `VfsServer` at all. Even with the dep added, `VfsServer::new()`
-//!   heap-boxes six tables (`crates/veridian-vfs-core/src/server.rs`,
-//!   `VfsServer::new`) and `FsPool::new()` boxes its pool, while the init
-//!   binary never initializes the libveridian heap: `init_heap`
-//!   (`libveridian/src/allocator.rs`) is called by `llm_agent` and
-//!   `vision_agent` only. First allocation would hit the alloc-error
-//!   handler and panic. Fix: add the dep (Cargo.toml, outside this lane's
-//!   owned files) and carve/init a heap window in init boot.
+//! * **B1 — CLEARED: server construction in the init link.**
+//!   `init/Cargo.toml` now depends on `veridian-vfs-proto` (the
+//!   `crates/veridian-vfs-core` crate, in the form the workspace uses
+//!   everywhere), and init boot initializes the libveridian heap before
+//!   construction (`init_heap_once` in `main.rs`, same call shape as
+//!   `llm_agent` / `vision_agent`; backing is init's own static `.bss`
+//!   window, `INIT_HEAP_SIZE` in `runtime.rs`, instead of a loader
+//!   grant). `VfsServer::new()` heap-boxes six tables (measured 198440 B
+//!   of boxed pointees) — construction plus the host-stack configure
+//!   sequence (namespace, driver, mount, shell credentials) compiles
+//!   and links for `x86_64-unknown-none`. The server drops at the end
+//!   of the construction step until B2 gives it a task to serve on.
 //! * **B2 — no guest IPC transport.** The only `VfsTransport` impls are
 //!   `InProcessVfsTransport` (same address space; `PathRef`/`BufferRef`
 //!   pointers interpreted by `MockUserMemory`), `BlockVfsTransport`
@@ -91,9 +94,11 @@ pub const VFS_MOUNT_PATH: &[u8] = b"/";
 /// the shared constant itself.
 pub const VFS_SHELL_GRANT_RIGHTS: u32 = 1 << 1;
 
-/// B1 seam flag: the init link cannot construct a `VfsServer` today
-/// (no `veridian-vfs-core` dependency; heap never initialized).
-pub const GUEST_SERVER_CONSTRUCTIBLE: bool = false;
+/// B1 seam flag: the init link constructs and configures a `VfsServer`
+/// in boot (dependency linked; heap initialized before construction).
+/// Flipped only after `cargo check` and a linked release build for
+/// `x86_64-unknown-none` both passed with the construction call site.
+pub const GUEST_SERVER_CONSTRUCTIBLE: bool = true;
 /// B2 seam flag: no guest IPC `VfsTransport` exists today.
 pub const GUEST_TRANSPORT_PRESENT: bool = false;
 
@@ -103,7 +108,8 @@ pub enum Step {
     /// Retype `CPTR_VFS_ENDPOINT` in the init root cspace.
     RetypeEndpoint,
     /// Construct and configure the server (namespace bind, driver
-    /// registration, mount, shell credentials). **Seam B1.**
+    /// registration, mount, shell credentials). Runs for real since
+    /// B1 cleared; the server drops after this step until B2.
     ConstructServer,
     /// Spawn the server thread (keyboard-driver pattern: inherits init
     /// vspace/cspace, blocks receiving on `CPTR_VFS_ENDPOINT`).

@@ -11,3 +11,4 @@ r01c2-runtime = []
 [dependencies]
 veridian-shared = { path = "../shared" }
 libveridian = { path = "../libveridian" }
+veridian-vfs-proto = { path = "../crates/veridian-vfs-core" }
