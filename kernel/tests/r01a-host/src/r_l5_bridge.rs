@@ -10,14 +10,17 @@
 //! ADAPTATIONS (forced by the freeze constraints, not weakened):
 //! * the origin `v1_accepter_refuses_the_proc_family_export` pin drove
 //!   the **real** v1 accepter (`vmm_smoke/src/vb1/session.rs`). The
-//!   session machine stays deferred per ADR-0016 (Wave-2 ruling: LDD
-//!   guest daemon + vbridge wire stay deferred), so there is no
-//!   `Session` on this line. The same refusal is pinned here through
-//!   the static gate the accepter implements: a v1 session asking for
-//!   `PROC` is `VB_ERR_UNSUPPORTED_VERSION` from `export_permitted`,
-//!   and an unknown class is `VB_ERR_UNKNOWN_OP`. Re-attach the
-//!   session-driven pin verbatim from the origin branch when a
-//!   `vbridge` session machine lands on this line.
+//!   transport accepter stays deferred per ADR-0016 (Wave-2 ruling:
+//!   LDD guest daemon + vbridge wire stay deferred), so there is no
+//!   transport session on this line. The same refusal is pinned here
+//!   through the static gate the accepter implements: a v1 session
+//!   asking for `PROC` is `VB_ERR_UNSUPPORTED_VERSION` from
+//!   `export_permitted`, and an unknown class is
+//!   `VB_ERR_UNKNOWN_OP`. A pure transition machine (`VbSession`
+//!   over `negotiate_hello`, state only — no transport) landed in
+//!   wave 8 and is pinned in §10 below; re-attach the
+//!   session-driven pin verbatim from the origin branch when the
+//!   transport lands on this line.
 //! * the origin `frozen_v1_window_and_refusal_anchor_unchanged` pin
 //!   also asserted `negotiate_version` and the `vmm_smoke` accepter
 //!   source. Neither exists on this line yet (codec + session machine
@@ -816,11 +819,15 @@ mod tests {
     }
 
     /// Boundary proof for the ADR-0016 line: the combined decision
-    /// landed as a pure function over the two existing negotiations —
-    /// no codec, wire or session surface rides along in `vb_decide`.
-    /// Needles are fragment-assembled, matching the pins above.
+    /// and the pure session transitions landed over the two existing
+    /// negotiations — no codec or wire surface rides along in
+    /// `vb_decide`. The five deferred codec items stay pinned absent
+    /// by name from the non-test surface (fragment-assembled needles,
+    /// matching the pins above); the session surface is pinned
+    /// present by its landed anchors instead (wave 8 replaced the
+    /// wave-6 no-session needles).
     #[test]
-    fn vb1_hello_combined_lands_without_codec_or_session() {
+    fn vb1_hello_and_session_land_without_the_codec() {
         let decide_src = read_anchor("shared/src/vb_decide.rs");
         let (surface, tests) = match decide_src.split_once("#[cfg(test)]") {
             Some((head, tail)) => (head, tail),
@@ -828,28 +835,170 @@ mod tests {
         };
         assert!(!tests.is_empty(), "the unit-test module must survive");
         for banned in [
-            concat!("pub struct Vb", "Header"),
-            concat!("pub fn encode", "_header"),
-            concat!("pub fn decode", "_header"),
+            concat!("Vb", "Header"),
+            concat!("encode", "_header"),
+            concat!("decode", "_header"),
             concat!("VB_OPS", "_V1"),
-            concat!("pub const fn validate", "_frame"),
-            concat!("pub struct ", "Session"),
-            concat!("pub enum A", "State"),
+            concat!("validate", "_frame"),
         ] {
             assert!(
                 !surface.contains(banned),
-                "`{banned}` in the vb_decide surface ports codec/wire/session ahead of ADR-0016"
+                "`{banned}` in the vb_decide surface ports a deferred codec item ahead of ADR-0016"
             );
         }
         for anchor in [
             "pub struct VbHelloNegotiated",
             "pub const fn negotiate_hello(",
             "pub const fn negotiate_hello_in(",
+            "pub struct VbHello",
+            "pub enum VbSessionState",
+            "pub enum VbSessionEvent",
+            "pub struct VbSession",
+            "pub const fn on_hello(",
+            "pub const fn on_non_hello(",
+            "pub const fn close(",
         ] {
             assert!(
                 surface.contains(anchor),
-                "missing combined-HELLO anchor in the non-test surface: {anchor}"
+                "missing combined-HELLO/session anchor in the non-test surface: {anchor}"
             );
         }
+    }
+
+    // ── 10. Pure HELLO session transitions (orch2/lane5-bridge7) ────
+
+    /// Accepted HELLO, host-side: a fresh session is awaiting, the
+    /// transition returns `HelloAccepted` carrying
+    /// `negotiate_hello`'s atomic result, and the held state is
+    /// `Ready` with exactly that version + features (oracle: the
+    /// pure negotiation composed by hand).
+    #[test]
+    fn vb1_session_accepted_hello_ready_carries_atomic_result() {
+        use crate::vb_decide::{
+            VbHello, VbSession, VbSessionEvent, VbSessionState, negotiate_hello,
+        };
+
+        let granted = crate::vb_decide::VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        for (peer_min, peer_max, offered) in [
+            (1u16, 1u16, 0u32),
+            (1, 1, u32::MAX),
+            (0, 65535, 0xDEAD_BEEF),
+            (0, 1, 1),
+        ] {
+            let mut session = VbSession::new();
+            assert_eq!(session.state(), VbSessionState::AwaitingHello);
+            assert_eq!(session.negotiated(), None);
+            let expected = negotiate_hello(peer_min, peer_max, offered).unwrap();
+            assert_eq!(expected, granted);
+            let event = session.on_hello(VbHello::new(peer_min, peer_max, offered));
+            assert_eq!(event, VbSessionEvent::HelloAccepted(expected));
+            assert_eq!(
+                session.state(),
+                VbSessionState::Ready {
+                    version: expected.version,
+                    features: expected.features,
+                }
+            );
+            assert_eq!(session.negotiated(), Some(expected));
+            assert!(session.is_ready());
+            assert!(!session.is_closed());
+        }
+    }
+
+    /// Version refusal, host-side (alpha precedence: version
+    /// dominates features): every refusing window under every mask
+    /// answers `HelloRefused` with `VB_ERR_UNSUPPORTED_VERSION`,
+    /// lands in terminal `Closed` granting nothing, and cannot be
+    /// reopened by a perfect HELLO, a non-HELLO arrival, or close.
+    #[test]
+    fn vb1_session_version_refusal_terminal_closed_dominates_features() {
+        use crate::vb_decide::{
+            VbHello, VbSession, VbSessionEvent, VbSessionState, VbVersionError,
+        };
+
+        let refusals = [
+            ((0u16, 0u16), VbVersionError::PeerBelowMin),
+            ((2, 2), VbVersionError::PeerAboveMax),
+            ((65535, 65535), VbVersionError::PeerAboveMax),
+            ((2, 1), VbVersionError::InvertedWindow),
+            ((1, 0), VbVersionError::InvertedWindow),
+        ];
+        for ((peer_min, peer_max), error) in refusals {
+            for offered in [0u32, vb::VB_FEATURES_V1, 1, u32::MAX] {
+                let mut session = VbSession::new();
+                assert_eq!(
+                    session.on_hello(VbHello::new(peer_min, peer_max, offered)),
+                    VbSessionEvent::HelloRefused {
+                        error,
+                        code: vb::VB_ERR_UNSUPPORTED_VERSION,
+                    },
+                    "window ({peer_min}, {peer_max}), offered {offered:#010x}"
+                );
+                assert_eq!(session.state(), VbSessionState::Closed);
+                assert_eq!(session.negotiated(), None);
+                assert!(session.is_closed());
+                assert_eq!(
+                    session.on_hello(VbHello::new(1, 1, 0)),
+                    VbSessionEvent::Closed
+                );
+                assert_eq!(session.on_non_hello(), VbSessionEvent::Closed);
+                assert_eq!(session.close(), VbSessionEvent::Closed);
+                assert_eq!(session.state(), VbSessionState::Closed);
+            }
+        }
+    }
+
+    /// Bad-state and close transitions, host-side: pre-HELLO
+    /// non-HELLO traffic is refused bad-state without consuming the
+    /// session; a second HELLO (valid or refusing window alike) is
+    /// refused bad-state leaving `Ready` intact; close is terminal
+    /// and idempotent from every state.
+    #[test]
+    fn vb1_session_pre_hello_double_hello_and_close_transitions() {
+        use crate::vb_decide::{
+            VbHello, VbHelloNegotiated, VbSession, VbSessionEvent, VbSessionState,
+        };
+
+        let bad_state = VbSessionEvent::RefusedBadState {
+            code: vb::VB_ERR_BAD_STATE,
+        };
+        // Pre-HELLO: everything else rejected, HELLO still admitted.
+        let mut session = VbSession::new();
+        assert_eq!(session.on_non_hello(), bad_state);
+        assert_eq!(session.state(), VbSessionState::AwaitingHello);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, u32::MAX)),
+            VbSessionEvent::HelloAccepted(granted)
+        );
+        // Double-HELLO refused; the grant survives untouched.
+        assert_eq!(session.on_hello(VbHello::new(1, 1, 0)), bad_state);
+        assert_eq!(session.on_hello(VbHello::new(0, 0, 0)), bad_state);
+        assert_eq!(
+            session.state(),
+            VbSessionState::Ready {
+                version: 1,
+                features: 0,
+            }
+        );
+        assert_eq!(session.negotiated(), Some(granted));
+        // Non-HELLO in Ready stays Ready; close then terminates.
+        assert_eq!(session.on_non_hello(), VbSessionEvent::NonHelloAccepted);
+        assert_eq!(session.close(), VbSessionEvent::Closed);
+        assert_eq!(session.state(), VbSessionState::Closed);
+        assert_eq!(session.negotiated(), None);
+        assert_eq!(session.on_hello(VbHello::new(1, 1, 0)), VbSessionEvent::Closed);
+        assert_eq!(session.close(), VbSessionEvent::Closed);
+        // Close from AwaitingHello on a fresh session.
+        let mut fresh = VbSession::new();
+        assert_eq!(fresh.close(), VbSessionEvent::Closed);
+        assert_eq!(fresh.on_non_hello(), VbSessionEvent::Closed);
+        assert!(fresh.is_closed());
     }
 }
