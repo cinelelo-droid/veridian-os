@@ -13715,4 +13715,160 @@ mod tests {
         assert_beside_states_empty(&via_bye);
         assert_eq!(via_bye.next_export_id, 2);
     }
+
+    // -- AwaitingByeAck correlation cells with confirm leg (wave 38) --
+    //
+    // Bodies first: the AwaitingByeAck dispatch arm matches state
+    // before the op kind, accepts only ByeAck, and refuses every
+    // other kind BadState with VB_ERR_BAD_STATE, recording
+    // nothing. That matches the dispatch table row for
+    // AwaitingByeAck, so these are pins only, no fix.
+    // Already pinned and skipped here: the wave-25 dirty grid
+    // (fresh Ping, matching Pong, fresh FuncReq, outstanding
+    // FuncResp, snapshot pure, no confirm leg), the wave-29
+    // specialized reserved and type-max payloads on both origins
+    // (snapshot pure, no confirm leg) and its sequential public
+    // chain at reserved and type-max identities with one confirm
+    // at the end, and the wave-31 Bye and ByeAck lifecycle rows.
+    // The cells below pin the correlation identities whose Ready
+    // outcome differs from BadState (duplicate tag, wrong-nonce
+    // pong, duplicate FuncReq, completing FuncResp) on the forged
+    // dirty origin, and the representative identities on the
+    // clean public origin, each on a fresh session with a
+    // snapshot check and a ByeAck confirmation leg on the same
+    // session, so every refused cell proves the session still
+    // confirms clean into erased Closed.
+
+    #[test]
+    fn awaiting_bye_ack_forged_dirty_correlation_cells_pure_then_confirm_each() {
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let awaiting = VbSessionState::AwaitingByeAck {
+            version: 1,
+            features: 0,
+        };
+        // Identities against the dirty fixture (FUNC 7 and 8
+        // outstanding, ping tag 3 nonce 4 outstanding): a Ping
+        // repeating the outstanding tag under a fresh nonce, a
+        // Pong for the outstanding tag under a wrong nonce, a
+        // FuncReq repeating outstanding id 7, and a FuncResp for
+        // outstanding id 8. In Ready these refuse Duplicate,
+        // refuse Unknown, refuse Duplicate and complete
+        // respectively; here state first refuses all four
+        // BadState and records or completes nothing.
+        let ops = [
+            VbDispatchOp::Ping { tag: 3, nonce: 99 },
+            VbDispatchOp::Pong { tag: 3, nonce: 99 },
+            VbDispatchOp::FuncReq { request_id: 7 },
+            VbDispatchOp::FuncResp { request_id: 8 },
+        ];
+        assert_eq!(ops.len(), 4);
+        for op in ops {
+            let mut session = forged_dirty_awaiting_bye_ack_session();
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "forged dirty AwaitingByeAck {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("forged dirty AwaitingByeAck {op:?}"),
+            );
+            assert_eq!(session.state(), awaiting, "{op:?}");
+            assert_eq!(session.negotiated(), Some(granted), "{op:?}");
+            assert_dirty_beside_states(&session);
+            assert_eq!(session.next_export_id, 2, "{op:?}");
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::ByeAck),
+                Ok(VbDispatchEvent::ByeAckAccepted {
+                    negotiated: granted,
+                }),
+                "refused {op:?} still admits the confirm"
+            );
+            assert_eq!(session.state(), VbSessionState::Closed, "{op:?}");
+            assert!(session.is_closed(), "{op:?}");
+            assert!(!session.is_awaiting_bye_ack(), "{op:?}");
+            assert_eq!(session.negotiated(), None, "{op:?}");
+            assert_beside_states_empty(&session);
+            assert_eq!(session.export_id(), 0, "{op:?}");
+            assert_eq!(
+                session.next_export_id, 2,
+                "confirm never re-arms after refused {op:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn awaiting_bye_ack_public_correlation_cells_pure_then_confirm_each() {
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let awaiting = VbSessionState::AwaitingByeAck {
+            version: 1,
+            features: 0,
+        };
+        // Clean public origin: BYE dispatched from a fresh Ready,
+        // so the beside-states are erased and no mint was ever
+        // consumed (counter stands at 1). Representative
+        // identities: a fresh Ping and a fresh FuncReq (both
+        // accept on an acknowledged Ready), an unmatched Pong
+        // and an unmatched FuncResp (both refuse Unknown on
+        // Ready). State first refuses all four BadState here.
+        let ops = [
+            VbDispatchOp::Ping { tag: 1, nonce: 1 },
+            VbDispatchOp::Pong { tag: 1, nonce: 1 },
+            VbDispatchOp::FuncReq { request_id: 1 },
+            VbDispatchOp::FuncResp { request_id: 1 },
+        ];
+        assert_eq!(ops.len(), 4);
+        for op in ops {
+            let mut session = awaiting_bye_ack_session();
+            assert_eq!(session.state(), awaiting, "{op:?} origin");
+            assert_eq!(session.negotiated(), Some(granted), "{op:?} origin");
+            assert_beside_states_empty(&session);
+            assert_eq!(session.next_export_id, 1, "{op:?} origin");
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "public AwaitingByeAck {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("public AwaitingByeAck {op:?}"),
+            );
+            assert_eq!(session.state(), awaiting, "{op:?}");
+            assert_eq!(session.negotiated(), Some(granted), "{op:?}");
+            assert_beside_states_empty(&session);
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::ByeAck),
+                Ok(VbDispatchEvent::ByeAckAccepted {
+                    negotiated: granted,
+                }),
+                "refused {op:?} still admits the confirm"
+            );
+            assert_eq!(session.state(), VbSessionState::Closed, "{op:?}");
+            assert!(session.is_closed(), "{op:?}");
+            assert!(!session.is_awaiting_bye_ack(), "{op:?}");
+            assert_eq!(session.negotiated(), None, "{op:?}");
+            assert_beside_states_empty(&session);
+            assert_eq!(session.export_id(), 0, "{op:?}");
+            assert_eq!(
+                session.next_export_id, 1,
+                "confirm never re-arms after refused {op:?}"
+            );
+        }
+    }
 }
