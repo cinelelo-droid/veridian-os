@@ -1,7 +1,9 @@
 //! Pure driver-domain Linux boot payload validation (Lane 4).
 //!
 //! Dependency-free bzImage/initramfs header checks shared by the VMX guest
-//! path (`vmx.rs`) and the r01a-host harness (included by `#[path]`).
+//! path (`vmx.rs`) — reused verbatim by the SVM guest path (`svm.rs`) via
+//! `prepare_real_linux_guest_for_backend`, with errors wrapped transparently
+//! as `SvmError::LinuxPrep` — and the r01a-host harness (included by `#[path]`).
 //! No hardware access: safe to unit-test on the host.
 
 /// Validation failures. Mirrors the `VmxError::{InvalidBzImage,
