@@ -1154,6 +1154,48 @@ PASS; kernel build exit 0 (ELF 12487416 B); init LINK exit 0
 `e4af856c...5f4a` 8388608 B; ESP --check-pin MATCH (15677440 B).
 TESTED only — still nothing BOOTED (QEMU absent). Disk 7.6G free (91%).
 
+## Wave 30 (base dc9482e2b, integrated tip 778b20e07)
+
+All 9 lanes reviewed APPROVE, merged low-to-high risk. Lane 3
+`orch2/lane3-proc29` destroy range-cap FIXED: Phase-3 collector
+(cap 64) overflow aborted post-clear after partial wholesale
+frees, stranding later objects; now a read-only preflight after
+the mapped refusal and before clearing counts distinct
+releasable untyped ranges (extent present, no outside-tree
+reference) and refuses with slots intact (MAX_DESTROY_UNTYPED_RANGES
+shared with collector; Phase-3 refusal retained unreachable).
+Lane 2 `orch2/lane2-vfs28` handler OFT admission FIXED:
+check_admission (slot, zero counter, checked advance) runs in
+handle_open/handle_create before driver mutation, closing the
+created/truncated-node residual; stale mutation-stays doc
+corrected. Lane 1 `orch2/lane1-shell28` guest error lines now
+carry the parsed arg token through the sanitizing writer (was
+empty slot); init ELF changed to new pin c12c151b... (336192 B).
+Lane 4 `orch2/lane4-linuxboot29` boot-params field map audit:
+writer/validator consistent, two intentional divergences pinned
+(code32_start GPA semantics; old-protocol validate-but-populate-
+refuses) — pins only. Lane 5 `orch2/lane5-bridge29` detach
+forget matrix: tables forgotten, late responses UnknownRequest
+9 pure, reattach ids fresh — pins only. Lane 6
+`orch2/lane6-boot29` phase4 backend-derivation fixture 42->62
+checks (decoy WSL env unread pinned; UNKNOWN label fail-closed,
+no die semantics in runner) — fixture only. Lane 7
+`orch2/lane7-sec28` is_migrating write-order trace SAFE: drain
+flips assignment before clearing flag under one hold; no fix.
+Lane 8 `orch2/lane8-verify29` adversarial wave-29 verify PASS.
+Lane 9 `orch2/lane9-ci28` clean first-attempt matrix.
+Integrator flip: wave25 submit census pin to shown-token form.
+
+Architect gates on integrated tip (independent): r01a-host
+2040 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1388 passed; shared vb_decide 108 passed;
+abi-freeze/slots/inv-sym PASS; fixtures 16 + 26 (s10) + 62
+(phase4-esp) + 33 PASS; kernel build exit 0 (ELF 12502456 B);
+init LINK exit 0 (ELF 336192 B, sha256 c12c151b... NEW pin from
+shown-token wiring); D1 pin fresh `e4af856c...5f4a` 8388608 B;
+ESP --check-pin MATCH (15677440 B). TESTED only — still nothing
+BOOTED (QEMU absent). Disk 7.6G free (91%).
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
