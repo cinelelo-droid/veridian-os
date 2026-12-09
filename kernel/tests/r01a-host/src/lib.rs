@@ -245,9 +245,9 @@ pub mod acpi {
 
     // Phase 3: DMAR/IVRS golden + negative tests exercise the PRODUCTION
     // sdt/dmar/ivrs parsers (included by #[path]); only the physical-memory
-    // accessor phys_slice is shimmed to a process-local byte pool. The sealed
-    // harness invocation runs with --test-threads=1, so the static mut pool is
-    // never concurrently accessed.
+    // accessor phys_slice is shimmed to a thread-local byte pool, so the
+    // tests are safe under parallel test threads (the sealed harness may
+    // additionally run with --test-threads=1).
     pub mod rsdp {
         #[derive(Debug, Clone, Copy)]
         pub struct RsdpInfo {
@@ -306,20 +306,28 @@ pub mod acpi {
     pub const TEST_TABLE_PHYS: u64 = 0xBEEF_0000;
 
     // The pool holds a leaked `&'static [u8]` (same leak pattern as the
-    // harness `Once` facade); tests run single-threaded (--test-threads=1).
-    static TABLE_POOL: std::sync::Mutex<Option<&'static [u8]>> = std::sync::Mutex::new(None);
+    // harness `Once` facade). The pool is thread-local so parallel test
+    // threads never observe each other's installed table: every phase3 test
+    // installs its table via `set_table` and parses it on the same thread,
+    // and the production parsers are synchronous, so a per-thread slot
+    // removes the shared-state/order dependence without serializing tests.
+    std::thread_local! {
+        static TABLE_POOL: std::cell::RefCell<Option<&'static [u8]>> =
+            const { std::cell::RefCell::new(None) };
+    }
 
     pub fn phys_to_virt(phys: u64) -> Result<usize, AcpiError> {
         Ok(phys as usize)
     }
 
     pub fn phys_slice<'a>(phys: u64, len: usize) -> Result<&'a [u8], AcpiError> {
-        let guard = TABLE_POOL.lock().expect("host pool poisoned");
-        let pool: &'static [u8] = *guard.as_ref().ok_or(AcpiError::InvalidSdt)?;
-        if phys != TEST_TABLE_PHYS || len > pool.len() {
-            return Err(AcpiError::InvalidSdt);
-        }
-        Ok(&pool[..len])
+        TABLE_POOL.with(|pool| {
+            let pool: &'static [u8] = *pool.borrow().as_ref().ok_or(AcpiError::InvalidSdt)?;
+            if phys != TEST_TABLE_PHYS || len > pool.len() {
+                return Err(AcpiError::InvalidSdt);
+            }
+            Ok(&pool[..len])
+        })
     }
 
     /// Install a test table into the host pool and return its descriptor.
@@ -329,7 +337,7 @@ pub mod acpi {
             "phase3 test table exceeds pool sanity cap"
         );
         let leaked: &'static [u8] = Box::leak(bytes.to_vec().into_boxed_slice());
-        *TABLE_POOL.lock().expect("host pool poisoned") = Some(leaked);
+        TABLE_POOL.with(|pool| *pool.borrow_mut() = Some(leaked));
         sdt::SdtDescriptor {
             signature,
             phys: TEST_TABLE_PHYS,
