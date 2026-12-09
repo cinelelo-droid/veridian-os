@@ -239,6 +239,33 @@ TESTED only — still nothing BOOTED (QEMU absent). Disk 8.3G free after
 gate builds (90% used), RAM 3.9 GiB used / 11 GiB available — NORMAL,
 disk watch continues.
 
+## Wave 7 integrated (all 9 lanes APPROVED, merged + pin fix `0054a665f`)
+
+Base `7635120f6`; tip after lanes +pin fix `0054a665f`. Lane 1
+`orch2/lane1-shell5` VFS wire_codec pure framing core (487 lines, 9
+tests; NOT connected to any transport/syscall; GUEST flags stay
+false); lane 2 `orch2/lane2-vfs5` D1 constructor mutation matrix
+(tests only, no defect found); lane 3 `orch2/lane3-proc6` CONFIGURE
+pre-commit re-walk narrows walk-to-commit TOCTOU (residual between
+re-walk and funnel commit remains, scheduler-owner); lane 4
+`orch2/lane4-linuxboot6` build.rs reuses shared
+`BzImageHeader::parse`, duplicate subset checks deleted (negative
+build gates exit 101 observed); lane 5 `orch2/lane5-bridge6`
+`negotiate_hello` atomic composition (version refusal dominates);
+lane 6 `orch2/lane6-boot6` run-qemu initramfs tar migrated to
+build-esp.sh (fixture 17 pass); lane 7 `orch2/lane7-sec5`
+`UserCopyError::PlanOverflow` distinct variant + exact lock-guarantee
+doc; lane 8 `orch2/lane8-verify6` wave-6 APPROVE x3, 6 pins; lane 9
+`orch2/lane9-ci5` matrix on base.
+
+Architect gates on integrated tip (independent): r01a-host 1471
+passed / 0 failed / 19 ignored + 19 doctests; abi-freeze, slots,
+inv-sym PASS; kernel build exit 0; init LINK exit 0 (ELF 301176 B);
+veridian-vfs-core 1246 passed; lane6 fixtures 16 + 17 + 16 PASS; D1
+pin fresh `e4af856c...5f4a` 8388608 B. TESTED only — still nothing
+BOOTED (QEMU absent; user `sudo apt install qemu-system-x86 ovmf`
+pending). Disk 7.0G free (91%), watch continues.
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
