@@ -1163,6 +1163,56 @@ No boot is claimed: with no QEMU binary (B10) there is still no
 observed serial run, and guest AML consumption of the DSDT is
 unobserved.
 
+**Wave-20 (`orch2/lane4-linuxboot20`): carried ACPI GPAs printed
+(TESTED only); runtime proof still pending (B10).** The deferred
+wave-18 question is settled: the `[HYP-LINUX] layout` serial line
+in `build_prepared_linux_guest` (`vmx.rs`) now appends
+` acpi_madt={:#x} acpi_xsdt={:#x} acpi_dsdt={:#x}` after
+`acpi_fadt={:#x}`, with `layout.acpi_madt_gpa`,
+`layout.acpi_xsdt_gpa`, and `layout.acpi_dsdt_gpa` as the final
+three arguments in that order. No other behavior changes: the
+fields were already carried and populated (wave-18 MADT, wave-18
+XSDT, wave-19 DSDT); this slice only prints them. The owned
+`linux_boot_payload_tests.rs` carries no `[HYP-LINUX] layout`
+literal pin (repo search: no `HYP-LINUX` hit in that file), so no
+owned test flip was needed. Lane 8 / tools pins that assert the
+old literal are listed for the integrator to flip, not edited
+here: `lane8_wave15_pins.rs:927-931`
+(`lane8_wave15_markers14_layout_literal_drift_pin`, literal pin
+carrying the closing quote — observed FAILING against the new
+line); `lane8_wave16_pins.rs:547`
+(`lane8_wave16_markers_pattern_requires_both_suffixes_pin`,
+prefix-string pin — observed still passing as a substring match,
+but stale in intent); `lane8_wave17_pins.rs:437-440`
+(`lane8_wave17_markers_virtio_layout_registry_pin`, same
+prefix-substring situation — observed still passing);
+`lane8_wave18_pins.rs` carries no layout-literal pin (verified by
+search); `tools/test_serial_log_markers.py:483-485` and `:587-594`
+(the carried-but-unprinted test now fails its `assertNotIn` — the
+expected flip site), plus the `tools/serial_log_markers.py:182`
+end-anchored pattern which the integrator must extend to admit
+the three new fields. Gates, run from `/tmp` for host tests with
+`RUST_MIN_STACK=67108864 CARGO_BUILD_JOBS=3
+CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  → 105 passed; 0 failed (unchanged count; no owned flip needed)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload
+  → Finished
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke
+  → Finished
+```
+
+Filtered probes beyond the `linux` gate (observed): the wave-15
+drift pin fails as listed above, the wave-16 and wave-17 layout
+pins pass as prefix substrings, and `test_carried_but_unprinted`
+fails its `assertNotIn("acpi_madt={:#x}")`. No boot is claimed:
+with no QEMU binary (B10) there is still no observed serial run,
+so the printed GPAs are source-level only.
+
 ### B4 — VMX exit handling stops at the first unsupported event
 
 - **HLT stops the run** (`vmx.rs:2938-2950`: `VmExitAction::Stop`,
