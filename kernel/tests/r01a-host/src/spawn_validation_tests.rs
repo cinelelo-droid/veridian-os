@@ -21,9 +21,9 @@
 
 use crate::cap::capability::{CapRights, CapType, Capability};
 use crate::spawn::{
-    elf_entry_and_exec_windows, validate_caps, validate_entry_and_caps, validate_entry_mapped,
-    ExecWindow, SpawnError, SpawnRequest, SpawnTable, MAX_ARG_BLOCK, MAX_EXEC_WINDOWS,
-    MAX_INIT_CAPS,
+    elf_entry_and_exec_windows, exec_window_for_pte_walk, validate_caps, validate_entry_and_caps,
+    validate_entry_mapped, ExecWindow, SpawnError, SpawnRequest, SpawnTable, ENTRY_PAGE_SIZE,
+    MAX_ARG_BLOCK, MAX_EXEC_WINDOWS, MAX_INIT_CAPS, PTE_NO_EXECUTE, PTE_PRESENT, PTE_USER,
 };
 
 const TEXT_BASE: u64 = 0x400_000;
@@ -820,5 +820,220 @@ fn tcb_create_door_validates_caps_before_creation_pin() {
     assert!(
         arm[..val_at + fail_at].contains("err.reason()"),
         "cap refusal must report the spn- reason"
+    );
+}
+
+// ---------------------------------------------------------------------
+// Lane 3 proc5: SYS_TCB_CONFIGURE entry-window admission. The door
+// (`kernel/src/syscall/mod.rs`, SYS_TCB_CONFIGURE arm) cannot run on
+// the host, so these tests mirror its exact admission step — derive
+// the entry page's exec window from the walked PTE levels, validate
+// it fail-closed, and only then claim/commit — over a `SpawnTable`
+// ledger, plus a source pin proving the call precedes stack
+// allocation and `configure_user_thread_identity` in production
+// code. Door evidence, as found in the arm: the target VSpace root
+// is resolved before this step (target's own root, or a
+// caller-owned explicit root), and `inspect_page` walks it
+// allocation-free under `vspace_thread_admission_begin`.
+// ---------------------------------------------------------------------
+
+/// Present + user + executable level (the shape every level of a
+/// legitimately ELF-mapped entry page carries).
+const LVL_USER_EXEC: u64 = PTE_PRESENT | PTE_USER;
+/// Present + user + NX level (a data mapping).
+const LVL_USER_NX: u64 = PTE_PRESENT | PTE_USER | PTE_NO_EXECUTE;
+/// Present + supervisor + executable level (a kernel mapping).
+const LVL_SUP_EXEC: u64 = PTE_PRESENT;
+/// Absent level.
+const LVL_ABSENT: u64 = 0;
+
+/// Door sequence mirror: derive the window from the walk, validate
+/// against zero-or-one windows exactly as production, then claim a
+/// ledger slot. The sentinel args/caps exist only so the host ledger
+/// can claim through `SpawnTable::spawn`; production commits thread
+/// identity, not a ledger slot.
+fn tcb_configure_door_spawn<const N: usize>(
+    table: &mut SpawnTable<N>,
+    entry: u64,
+    levels: &[u64],
+) -> Result<usize, SpawnError> {
+    let window = exec_window_for_pte_walk(entry, levels);
+    let mut windows = [ExecWindow { base: 0, len: 0 }; 1];
+    let n = match window {
+        Some(w) => {
+            windows[0] = w;
+            1
+        }
+        None => 0,
+    };
+    validate_entry_mapped(entry, &windows[..n])?;
+    table.spawn(&SpawnRequest {
+        entry,
+        args: &[1u8],
+        caps: &[good_cap()],
+        exec_windows: &windows[..n],
+    })
+}
+
+/// Admitted path: a four-level user+executable walk derives exactly
+/// the entry page window and claims exactly one slot.
+#[test]
+fn tcb_configure_door_admitted_walk_claims_one_slot() {
+    let entry = TEXT_BASE + 0x10;
+    let levels = [LVL_USER_EXEC; 4];
+    let window = exec_window_for_pte_walk(entry, &levels).expect("user+exec walk must admit");
+    assert_eq!(window.base, TEXT_BASE);
+    assert_eq!(window.len, ENTRY_PAGE_SIZE);
+    let mut table = SpawnTable::<4>::new();
+    let slot = tcb_configure_door_spawn(&mut table, entry, &levels)
+        .expect("door-shaped admitted walk must claim a slot");
+    assert_eq!(slot, 0);
+    assert_eq!((table.used(), table.free()), (1, 3));
+}
+
+/// Admitted path: a huge-page leaf (two walked levels, leaf at PDPTE)
+/// still admits via its entry-page sub-window.
+#[test]
+fn tcb_configure_door_huge_leaf_walk_admitted() {
+    let entry = TEXT_BASE + 0x10;
+    let levels = [LVL_USER_EXEC; 2];
+    let window = exec_window_for_pte_walk(entry, &levels).expect("huge leaf must admit");
+    assert!(
+        window.covers(entry),
+        "entry-page window must cover the entry"
+    );
+    let mut table = SpawnTable::<4>::new();
+    assert_eq!(tcb_configure_door_spawn(&mut table, entry, &levels), Ok(0));
+}
+
+/// Refused: an NX leaf is a data page, not an entry window — refused
+/// before any slot is claimed.
+#[test]
+fn tcb_configure_door_nx_leaf_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let levels = [LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_NX];
+    assert_eq!(
+        tcb_configure_door_spawn(&mut table, TEXT_BASE + 0x10, &levels),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+    assert_eq!(counts(&table), before);
+}
+
+/// Refused: an absent leaf (entry page not mapped in the target
+/// VSpace) — including the truncated-walk shape where only the
+/// present parents were collected.
+#[test]
+fn tcb_configure_door_absent_leaf_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let absent_leaf = [LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_ABSENT];
+    assert_eq!(
+        tcb_configure_door_spawn(&mut table, TEXT_BASE + 0x10, &absent_leaf),
+        Err(SpawnError::EntryPointUnmapped),
+        "absent leaf must refuse, not admit on its parents"
+    );
+    let parents_only = [LVL_USER_EXEC, LVL_ABSENT];
+    assert_eq!(
+        tcb_configure_door_spawn(&mut table, TEXT_BASE + 0x10, &parents_only),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+    let no_walk: [u64; 0] = [];
+    assert_eq!(
+        tcb_configure_door_spawn(&mut table, TEXT_BASE + 0x10, &no_walk),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+    assert_eq!(counts(&table), before);
+}
+
+/// Refused: effective permissions are per-level — a supervisor or NX
+/// intermediate level refuses exactly like a supervisor/NX leaf.
+#[test]
+fn tcb_configure_door_supervisor_or_nx_intermediate_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    for levels in [
+        [LVL_SUP_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC],
+        [LVL_USER_EXEC, LVL_SUP_EXEC, LVL_USER_EXEC, LVL_USER_EXEC],
+        [LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_NX, LVL_USER_EXEC],
+        [LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_SUP_EXEC],
+    ] {
+        assert_eq!(
+            tcb_configure_door_spawn(&mut table, TEXT_BASE + 0x10, &levels),
+            Err(SpawnError::EntryPointUnmapped),
+            "non-user or NX level {levels:?} must refuse"
+        );
+    }
+    assert_eq!(counts(&table), before);
+}
+
+/// Refused: a malformed entry keeps its distinct error even over a
+/// good walk (shape is checked before coverage, as at every door).
+#[test]
+fn tcb_configure_door_malformed_entry_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let levels = [LVL_USER_EXEC; 4];
+    for entry in [0, 0xFFFF_8000_0000_1000, 0x0000_C000_0000_0000] {
+        assert_eq!(
+            tcb_configure_door_spawn(&mut table, entry, &levels),
+            Err(SpawnError::InvalidEntryPoint),
+            "malformed entry {entry:#x} must report InvalidEntryPoint"
+        );
+    }
+    assert_eq!(counts(&table), before);
+}
+
+/// Source pin: the SYS_TCB_CONFIGURE arm walks the resolved target
+/// VSpace under the teardown admission guard and validates the entry
+/// window (fail-closed, `u64::MAX`) before the auto-provisioned-stack
+/// allocation and before `configure_user_thread_identity` commits.
+#[test]
+fn tcb_configure_door_validates_entry_before_alloc_and_commit_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let arm_at = src
+        .find("SYS_TCB_CONFIGURE =>")
+        .expect("SYS_TCB_CONFIGURE arm must exist");
+    let rest = &src[arm_at..];
+    let arm_end = rest
+        .find("SYS_TCB_START =>")
+        .expect("next arm after SYS_TCB_CONFIGURE must remain SYS_TCB_START");
+    let arm = &rest[..arm_end];
+    let begin_at = arm
+        .find("vspace_thread_admission_begin(vspace_root)")
+        .expect("CONFIGURE door must take the VSpace admission guard");
+    let walk_at = arm
+        .find("inspect_page(VirtAddr::new(entry_point))")
+        .expect("CONFIGURE door must walk the target VSpace for the entry");
+    let end_at = arm
+        .find("vspace_thread_admission_end(vspace_root)")
+        .expect("CONFIGURE door must release the admission guard");
+    assert!(
+        begin_at < walk_at && walk_at < end_at,
+        "the walk must sit inside the admission guard"
+    );
+    let val_at = arm
+        .find("spawn::validate_entry_mapped(")
+        .expect("CONFIGURE door must call spawn entry admission");
+    let alloc_at = arm
+        .find("pmm.allocate(0)")
+        .expect("CONFIGURE auto-provisioned stack allocation must exist");
+    let commit_at = arm
+        .find("configure_user_thread_identity(")
+        .expect("CONFIGURE identity commit must exist");
+    assert!(
+        val_at < alloc_at,
+        "entry admission must precede any stack allocation (allocation-free refusal)"
+    );
+    assert!(
+        val_at < commit_at,
+        "entry admission must precede the identity commit"
+    );
+    let fail_at = arm[val_at..]
+        .find("return u64::MAX")
+        .expect("entry refusal must fail closed with u64::MAX");
+    assert!(
+        arm[..val_at + fail_at].contains("err.reason()"),
+        "entry refusal must report the spn- reason"
     );
 }

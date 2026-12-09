@@ -1827,6 +1827,65 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
+            // Lane 3 proc5: entry-window admission, fail-closed BEFORE
+            // any allocation (auto-provisioned stack below) and before
+            // `configure_user_thread_identity` commits the entry. The
+            // target VSpace root resolved above is walkable
+            // allocation-free: hold the teardown admission guard while
+            // `inspect_page` walks read-only, derive the entry page's
+            // exec window from the walked levels (every level present,
+            // user, executable), and run spawn admission over it.
+            // A destroyed/destroying VSpace, an unmapped entry, or a
+            // supervisor/NX level refuses with nothing allocated and
+            // no identity committed. Residual gap (see sched::spawn
+            // module docs): a concurrent owner unmap/remap between
+            // this walk and the identity commit is not serialised.
+            if !crate::mm::vmm::vspace_thread_admission_begin(vspace_root) {
+                crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: VSpace is being destroyed");
+                return u64::MAX;
+            }
+            let inspection = PageTableManager::new_for_process(vspace_root)
+                .inspect_page(VirtAddr::new(entry_point));
+            crate::mm::vmm::vspace_thread_admission_end(vspace_root);
+            let mut walk_levels = [0u64; 4];
+            let mut walk_level_count = 0usize;
+            walk_levels[walk_level_count] = inspection.pml4e;
+            walk_level_count += 1;
+            if let Some(pdpte) = inspection.pdpte {
+                walk_levels[walk_level_count] = pdpte;
+                walk_level_count += 1;
+            }
+            if let Some(pde) = inspection.pde {
+                walk_levels[walk_level_count] = pde;
+                walk_level_count += 1;
+            }
+            // `pte` is `Some` only at the 4 KiB depth, present or not;
+            // appending it unconditionally lets the helper refuse an
+            // absent leaf instead of admitting the parent levels.
+            if let Some(pte) = inspection.pte {
+                walk_levels[walk_level_count] = pte;
+                walk_level_count += 1;
+            }
+            let entry_window = crate::sched::spawn::exec_window_for_pte_walk(
+                entry_point,
+                &walk_levels[..walk_level_count],
+            );
+            let mut entry_windows = [crate::sched::spawn::ExecWindow { base: 0, len: 0 }; 1];
+            let entry_window_count = match entry_window {
+                Some(window) => {
+                    entry_windows[0] = window;
+                    1
+                }
+                None => 0,
+            };
+            if let Err(err) = crate::sched::spawn::validate_entry_mapped(
+                entry_point,
+                &entry_windows[..entry_window_count],
+            ) {
+                crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err.reason());
+                return u64::MAX;
+            }
+
             let cspace_root_override = if frame.r8 == 0 {
                 None
             } else {
