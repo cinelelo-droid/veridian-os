@@ -7309,3 +7309,9 @@ mod lane8_wave36_pins;
 // census, serial suite recount, grantpath37 recount (see header).
 #[cfg(test)]
 mod lane8_wave37_pins;
+
+// Lane 8 Wave-38 (fresh verification of b63778288): recv-all
+// census recount, frame-count source, serial recount 45,
+// vb_decide recount 132, data-leg recount (see header).
+#[cfg(test)]
+mod lane8_wave38_pins;
