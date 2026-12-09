@@ -90,6 +90,25 @@ VFS_SHELL_NOTICES = "".join((
 ))
 
 
+# Wave-39 grant/ready step pin (Lane 6): the boot_vfs_server plan
+# stops at the GrantShellCap and MarkReady steps (Step::GrantShellCap
+# and Step::MarkReady both map to StepOutcome::SeamBlocked in
+# init/src/main.rs), and each stop prints the shared NOT-started
+# prefix plus that step's suffix. The variant names themselves are
+# Rust identifiers and are never printed; neither suffix has a
+# BOOT_STEP_PATTERNS entry, so both lines earn zero boot-step credit
+# and the verdict stays governed by the three core markers plus the
+# sidecar exit status, per the parser contract in
+# serial_log_markers.py (classify ignores boot markers entirely).
+# Synthetic fixtures only.
+GRANT_READY_STOPS = (
+    "[init] VFS server NOT started: stopped at "
+    "shell cap grant (seam B2)\n"
+    "[init] VFS server NOT started: stopped at "
+    "readiness publish (seam B2)\n"
+)
+
+
 def verdict_of(log, sidecar_text):
     parsed = slm.parse_serial_log(log)
     sidecar = slm.parse_sidecar(sidecar_text) if sidecar_text is not None else None
@@ -982,6 +1001,153 @@ class VfsShellNoticeTests(unittest.TestCase):
         self.assertEqual(verdict, "RED")
 
 
+class GrantReadyStepTests(unittest.TestCase):
+    def test_wave39_grant_ready_step_literals_exist_in_source(self):
+        # Enumerated by grep of boot_vfs_server in init/src/main.rs
+        # and of the Step plan in init/src/vfs_boot.rs (both read-only
+        # here). The executor maps both grant steps to SeamBlocked
+        # and the stop print selects the suffix per stopped step;
+        # the plan order in vfs_boot.rs is RetypeEndpoint,
+        # ConstructServer, SpawnTask, GrantShellCap, MarkReady with
+        # BootState TaskRunning -> CapGranted -> Ready.
+        root = Path(__file__).resolve().parent.parent
+        main_text = (root / "init/src/main.rs").read_text(encoding="utf-8")
+        for literal in (
+            "Step::GrantShellCap | Step::MarkReady => "
+            "StepOutcome::SeamBlocked,",
+            'Step::GrantShellCap => "shell cap grant (seam B2)\\n",',
+            'Step::MarkReady => "readiness publish (seam B2)\\n",',
+            "[init] VFS server NOT started: stopped at ",
+            "[init] VFS server task spawned "
+            "(seam B2: no transport or grant yet)",
+        ):
+            self.assertIn(literal, main_text, f"{literal!r} not in init main")
+        vfs_text = (root / "init/src/vfs_boot.rs").read_text(
+            encoding="utf-8"
+        )
+        for literal in (
+            "GrantShellCap,",
+            "MarkReady,",
+            "(BootState::TaskRunning, Step::GrantShellCap) => "
+            "BootState::CapGranted,",
+            "(BootState::CapGranted, Step::MarkReady) => "
+            "BootState::Ready,",
+        ):
+            self.assertIn(literal, vfs_text, f"{literal!r} not in vfs_boot")
+        plan = vfs_text[
+            vfs_text.index("pub const PLAN"):vfs_text.index("];", vfs_text.index("pub const PLAN"))
+        ]
+        self.assertLess(
+            plan.index("Step::GrantShellCap"), plan.index("Step::MarkReady")
+        )
+        # Parser body census: derive the credit expectation from the
+        # pattern table itself -- no key names a grant, readiness,
+        # mark-ready, or VFS step, and no pattern matches either
+        # composed stop line.
+        for name in slm.BOOT_STEP_PATTERNS:
+            self.assertNotIn("grant", name)
+            self.assertNotIn("ready", name)
+            self.assertNotIn("mark_ready", name)
+        for line in GRANT_READY_STOPS.splitlines():
+            for name, pat in slm.BOOT_STEP_PATTERNS.items():
+                self.assertFalse(
+                    pat.match(line),
+                    f"{name} must not match grant/ready stop: {line!r}",
+                )
+                self.assertFalse(
+                    pat.match("note: " + line),
+                    f"{name} must not match unanchored stop: {line!r}",
+                )
+
+    def test_grant_ready_stops_no_boot_credit_verdict_green(self):
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG + GRANT_READY_STOPS, GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(parsed["boot_status"], "absent")
+        self.assertEqual(verdict, "GREEN")
+        # Beside the full advisory census the stops add nothing.
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG + BOOT_LOG + GRANT_READY_STOPS, GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["boot_markers_found"], 22)
+        self.assertEqual(parsed["boot_status"], "complete")
+        self.assertEqual(verdict, "GREEN")
+        # The Step variant names are never printed: a line carrying
+        # the raw identifier in place of the suffix earns nothing
+        # either.
+        raw_names = (
+            "[init] VFS server NOT started: stopped at "
+            "GrantShellCap\n"
+            "[init] VFS server NOT started: stopped at "
+            "MarkReady\n"
+        )
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG + raw_names, GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(verdict, "GREEN")
+
+    def test_grant_ready_stops_cannot_rescue_and_sidecar_gates(self):
+        log = GREEN_LOG.replace(
+            "[R02BI3AF0] BSP-only before INIT\n", ""
+        ) + GRANT_READY_STOPS
+        verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 2)
+        self.assertFalse(parsed["markers"]["marker_r02bi3af0"])
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(verdict, "RED")
+        verdict, _, _ = verdict_of(GREEN_LOG + GRANT_READY_STOPS, None)
+        self.assertEqual(verdict, "INCOMPLETE")
+        verdict, _, sidecar = verdict_of(
+            GREEN_LOG + GRANT_READY_STOPS,
+            "iter1_exit_status=1\niter1_timeout_status=not_timed_out\n",
+        )
+        self.assertEqual(sidecar["exit_status"], 1)
+        self.assertEqual(verdict, "RED")
+
+    def test_truncated_grant_ready_variants_per_contract(self):
+        # Advisory truncations never move the verdict: truncated
+        # grant/ready suffixes earn zero boot credit and the log
+        # stays GREEN on core markers plus sidecar alone. A
+        # truncated core marker beside them is still RED.
+        log = GREEN_LOG + (
+            "[init] VFS server NOT started: stopped at "
+            "shell cap gran\n"
+            "[init] VFS server NOT started: stopped at "
+            "shell cap grant (seam B2\n"
+            "[init] VFS server NOT started: stopped at "
+            "readiness publis\n"
+            "[init] VFS server NOT started: stopped at "
+            "readiness publish (seam B\n"
+            "[init] VFS server task spawned "
+            "(seam B2: no transport or gran\n"
+        )
+        verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(parsed["boot_status"], "absent")
+        self.assertEqual(verdict, "GREEN")
+        # Split across lines the suffix earns nothing either.
+        log = GREEN_LOG + (
+            "[init] VFS server NOT started: stopped at "
+            "shell cap\n"
+            "grant (seam B2)\n"
+        )
+        verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(verdict, "GREEN")
+        # Truncated core marker plus full grant/ready stops: RED.
+        log = GREEN_LOG.replace(
+            "[R02BI3AF0] BSP-only before INIT\n",
+            "[R02BI3AF0] BSP-only before INI\n",
+        ) + GRANT_READY_STOPS
+        verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 2)
+        self.assertEqual(verdict, "RED")
+
+
 class MalformedMarkerTests(unittest.TestCase):
     def test_truncated_core_marker_is_red(self):
         for whole, truncated in (
@@ -1326,6 +1492,20 @@ class CliTests(unittest.TestCase):
         self.assertIn("markers_found=3/3", proc.stdout)
         self.assertIn("boot_markers_found=0/22", proc.stdout)
         self.assertIn("boot_status=absent", proc.stdout)
+
+    def test_cli_grant_ready_stops_no_boot_credit(self):
+        proc = self.run_cli(GREEN_LOG + GRANT_READY_STOPS, GREEN_SIDECAR)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("verdict=GREEN", proc.stdout)
+        self.assertIn("markers_found=3/3", proc.stdout)
+        self.assertIn("boot_markers_found=0/22", proc.stdout)
+        self.assertIn("boot_status=absent", proc.stdout)
+        log = GREEN_LOG.replace(
+            "[R02BI3AF0] BSP-only before INIT\n", ""
+        ) + GRANT_READY_STOPS
+        proc = self.run_cli(log, GREEN_SIDECAR)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("verdict=RED", proc.stdout)
 
     def test_cli_red_exit_1_on_missing_marker(self):
         proc = self.run_cli(GREEN_LOG.replace("BSP-only before INIT\n", ""), GREEN_SIDECAR)
