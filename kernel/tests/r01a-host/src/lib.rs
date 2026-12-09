@@ -7687,3 +7687,8 @@ mod lane8_wave41_f1_pins;
 // bounded drain census, cat not wired (see header).
 #[cfg(test)]
 mod lane8_wave41_pins;
+// Lane 8 Wave-41 census reconciliation (post-wave40, base
+// 5acb463df): serve_one send/yield/return census, decode_reply
+// and reply-endpoint naming census, data_out/no_data presence.
+#[cfg(test)]
+mod lane8_wave41_census_pins;
