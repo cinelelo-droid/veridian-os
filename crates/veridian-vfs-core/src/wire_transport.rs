@@ -3891,6 +3891,64 @@ mod tests {
         assert!(small.iter().all(|&b| b == 0xEE));
     }
 
+    #[test]
+    fn wire_data_decode_client_trailer_round_trip() {
+        let payload = data_pattern(200);
+        let encoded = encode_data_ok(&payload);
+        assert_eq!(encoded.len(), 576); // trailer + 4 chunks x 2 frames
+        assert_eq!(&encoded[0..4], &WIRE_DATA_MAGIC.to_le_bytes());
+        let mut out = vec![0xEEu8; payload.len()];
+        assert_eq!(decode_data(&encoded, &mut out).unwrap(), payload.len());
+        assert_eq!(out, payload);
+    }
+
+    #[test]
+    fn wire_data_decode_client_trailer_empty_payload() {
+        let encoded = encode_data_ok(&[]);
+        assert_eq!(encoded.len(), WIRE_FRAME_BYTES);
+        assert_eq!(&encoded[4..8], &0u32.to_le_bytes()); // total_len
+        assert_eq!(&encoded[8..12], &0u32.to_le_bytes()); // chunk_count
+        let mut empty: [u8; 0] = [];
+        assert_eq!(decode_data(&encoded, &mut empty).unwrap(), 0);
+        let mut scratch = [0xEEu8; 4];
+        assert_eq!(decode_data(&encoded, &mut scratch).unwrap(), 0);
+        assert!(scratch.iter().all(|&b| b == 0xEE));
+    }
+
+    #[test]
+    fn wire_data_decode_client_trailer_partial_frame_refused() {
+        let good = encode_data_ok(&data_pattern(200));
+        let mut out = [0u8; 200];
+        for cut in [0usize, 1, 63, 65, 100, good.len() - 1] {
+            assert_eq!(
+                decode_data(&good[..cut], &mut out),
+                Err(VfsError::InvalidMessageSize),
+                "prefix of {cut} bytes"
+            );
+        }
+    }
+
+    #[test]
+    fn wire_data_decode_client_trailer_oversize_refused() {
+        let good = encode_data_ok(&data_pattern(200));
+        let mut out = [0u8; 200];
+        for hostile in [WIRE_DATA_MAX_LEN as u32 + 1, u32::MAX] {
+            let mut m = good.clone();
+            m[4..8].copy_from_slice(&hostile.to_le_bytes());
+            assert_eq!(
+                decode_data(&m, &mut out),
+                Err(VfsError::InvalidMessageSize),
+                "total_len {hostile}"
+            );
+        }
+        // A valid trailer that exceeds the caller's output buffer
+        // is likewise a typed size refusal, never a truncation.
+        assert_eq!(
+            decode_data(&good, &mut [0u8; 199]),
+            Err(VfsError::InvalidMessageSize)
+        );
+    }
+
     fn make_data_memory() -> MockUserMemory {
         let mut mem = MockUserMemory::new();
         mem.register_readonly(0x1000, b"/file").unwrap();
