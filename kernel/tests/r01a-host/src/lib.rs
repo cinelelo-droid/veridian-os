@@ -378,6 +378,13 @@ pub mod r02bi3af_calib;
 #[path = "../../../src/arch/x86_64/linux_boot.rs"]
 pub mod linux_boot;
 
+// Lane 4 (Wave-6): Guest Control Protocol wire/state validation vocabulary
+// (production code by #[path], host-tested). Mounting state.rs also runs its
+// in-file unit tests in this harness; the kernel binary target cannot run
+// them on the host. Production wiring is unchanged: guest_control/mod.rs
+// stays the kernel-side declaration.
+pub mod guest_control;
+
 pub mod sched {
     pub use crate::lifetime;
 
@@ -5612,3 +5619,7 @@ mod init_shell_verify;
 // Lane 4 Wave-2 (PATH B): host coverage for Linux payload validation.
 #[cfg(test)]
 mod linux_boot_payload_tests;
+
+// Lane 4 (Wave-6): host coverage for the Guest Control validation vocabulary.
+#[cfg(test)]
+mod guest_control_vocab_tests;
