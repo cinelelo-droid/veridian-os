@@ -9607,3 +9607,254 @@ fn wave39_code32_start_align_up_oracle_agrees_on_wave36_fixtures() {
     }
 }
 
+// Lane 4 (Wave-40, branch orch2/lane4-linuxboot39, blocker B10
+// e820 boundary pins): pins-only pass over the mock E820 fixture.
+// Builder ownership, read from source: linux_boot.rs owns no E820
+// builder (its populate helper writes only the five boot-params
+// fields; the e820 table stays with the VMX writer). The single
+// builder is vmx.rs write_linux_boot_params, which publishes a
+// three-entry array: RAM below the boot-params GPA, RESERVED over
+// the boot-params and cmdline area up to 1 MiB, and RAM from 1 MiB
+// to the guest RAM end. Validator ownership: there is no dedicated
+// E820 validator; the RAM-end bound the table must respect is the
+// one guest preparation already enforces, GuestMemory
+// contains_range in vmx.rs (checked end at or below total_size)
+// and its linux_boot mirror gates (end past LINUX_GUEST_RAM_END
+// refuses, end exactly at the RAM end fits). Wave26 and wave30
+// pinned exact coverage and containment in general form; this
+// pass adds the literal boundary form: the last entry end pinned
+// at exactly 0x0800_0000 versus one byte past under the validator
+// bound, the reserved entry edges pinned against the boot-params
+// and cmdline GPAs on both sides, and a literal census of the
+// entry count, types, and single builder site. Builder and
+// validator agree (last end equals the bound both accept), so
+// production code is unchanged.
+
+// Mirror of the vmx.rs GuestMemory contains_range body
+// (source-pinned below): checked end, at or below total size.
+fn wave40_contains_range(total_size: u64, gpa: u64, len: usize) -> bool {
+    let Some(end) = gpa.checked_add(len as u64) else {
+        return false;
+    };
+    end <= total_size
+}
+
+#[test]
+fn wave40_e820_entry_count_literal_census() {
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+    let (page, _, _) = wave25_boot_params_page(&MOCK_BZIMAGE, &header, 817_664);
+    assert_eq!(page[0x01e8], 3, "e820 entry count byte literal census");
+    let entries = wave26_e820_entries(&page);
+    assert_eq!(entries.len(), 3, "decoded entry array census");
+    assert_eq!(
+        entries,
+        [
+            (0x0000_0000u64, 0x0009_0000u64, 1u32),
+            (0x0009_0000u64, 0x0007_0000u64, 2u32),
+            (0x0010_0000u64, 0x07f0_0000u64, 1u32),
+        ],
+        "e820 literal census entries"
+    );
+    let vmx = wave27_source("vmx.rs");
+    let linux_boot = wave27_source("linux_boot.rs");
+    assert_eq!(vmx.matches("let e820 = [").count(), 1, "single e820 builder array in vmx");
+    assert_eq!(
+        vmx.matches("E820_TYPE_RAM").count(),
+        3,
+        "RAM type census: one definition and two builder uses"
+    );
+    assert_eq!(
+        vmx.matches("E820_TYPE_RESERVED").count(),
+        2,
+        "RESERVED type census: one definition and one builder use"
+    );
+    assert!(!linux_boot.contains("let e820"), "linux_boot must own no e820 builder");
+    let builder = wave27_slice(&vmx, "fn write_linux_boot_params(", "struct LinuxPayloadRange {");
+    assert_eq!(builder.matches("E820_TYPE_RAM").count(), 2, "builder RAM entries census");
+    assert_eq!(
+        builder.matches("E820_TYPE_RESERVED").count(),
+        1,
+        "builder RESERVED entries census"
+    );
+    for needle in [
+        "const BOOT_PARAMS_E820_ENTRIES_OFF: usize = 0x01e8;",
+        "const LINUX_GUEST_RAM_SIZE: u64 = (LINUX_GUEST_RAM_MIB as u64) * 1024 * 1024;",
+        "page[BOOT_PARAMS_E820_ENTRIES_OFF] = e820.len() as u8;",
+    ] {
+        assert!(vmx.contains(needle), "vmx e820 census must keep {needle}");
+    }
+    assert!(
+        linux_boot.contains("pub const LINUX_GUEST_RAM_SIZE: u64 = 128 * 1024 * 1024;"),
+        "linux_boot RAM mirror census"
+    );
+}
+
+#[test]
+fn wave40_e820_last_entry_end_at_ram_end_boundary() {
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+    let (page, _, _) = wave25_boot_params_page(&MOCK_BZIMAGE, &header, 817_664);
+    let entries = wave26_e820_entries(&page);
+    let (last_addr, last_len, last_kind) = entries[2];
+    assert_eq!(
+        (last_addr, last_len, last_kind),
+        (0x0010_0000u64, 0x07f0_0000u64, 1u32),
+        "last entry literal"
+    );
+    assert_eq!(LINUX_GUEST_RAM_END, 0x0800_0000, "guest RAM end literal");
+    assert_eq!(LINUX_GUEST_RAM_SIZE, 0x0800_0000, "guest RAM size literal");
+    assert_eq!(LINUX_GUEST_RAM_END, LINUX_GUEST_RAM_SIZE);
+    assert_eq!(last_addr + last_len, 0x0800_0000, "last entry end exactly at RAM end");
+    // Validator bound, mirrored from the vmx.rs contains_range
+    // body pinned below: exact end fits, one byte past refuses,
+    // and a wrapping end refuses through the checked add.
+    assert!(
+        wave40_contains_range(LINUX_GUEST_RAM_SIZE, last_addr, last_len as usize),
+        "last entry end exactly at RAM end must fit validator bound"
+    );
+    assert!(
+        !wave40_contains_range(LINUX_GUEST_RAM_SIZE, last_addr, (last_len + 1) as usize),
+        "one byte past RAM end must refuse validator bound"
+    );
+    assert!(
+        !wave40_contains_range(LINUX_GUEST_RAM_SIZE, u64::MAX - 8, 16),
+        "overflowing end must refuse validator bound"
+    );
+    assert!(
+        wave26_range_inside(&entries, last_addr, last_len, 1),
+        "last entry range inside itself as RAM"
+    );
+    assert!(
+        !wave26_range_inside(&entries, last_addr, last_len + 1, 1),
+        "last entry plus one byte not inside any single RAM entry"
+    );
+    // The real linux_boot RAM-end gate at the same boundary: a
+    // kernel span ending exactly at RAM end fits, one byte past
+    // refuses typed through both the selector and its gate wrapper.
+    let mut exact = header;
+    exact.init_size = (LINUX_GUEST_RAM_END - LINUX_GUEST_KERNEL_GPA) as u32;
+    assert_eq!(
+        linux_guest_kernel_load_gpa(&exact),
+        Ok(LINUX_GUEST_KERNEL_GPA),
+        "kernel span ending exactly at RAM end must fit"
+    );
+    assert_eq!(
+        validate_linux_guest_entry_alignment(&exact),
+        Ok(()),
+        "entry gate must accept span ending exactly at RAM end"
+    );
+    let mut over = exact;
+    over.init_size += 1;
+    assert_eq!(
+        linux_guest_kernel_load_gpa(&over),
+        Err(LinuxBootError::InvalidBzImage(
+            "kernel_alignment load address exceeds guest RAM"
+        )),
+        "kernel span one byte past RAM end must refuse"
+    );
+    assert_eq!(
+        validate_linux_guest_entry_alignment(&over),
+        Err(LinuxBootError::InvalidBzImage(
+            "kernel_alignment load address exceeds guest RAM"
+        )),
+        "entry gate must refuse span one byte past RAM end"
+    );
+    let vmx = wave27_source("vmx.rs");
+    let validator = wave27_slice(&vmx, "fn contains_range(", "fn load_at_gpa(");
+    for needle in ["gpa.checked_add(len as u64)", "end <= self.total_size"] {
+        assert!(validator.contains(needle), "vmx validator body must keep {needle}");
+    }
+    assert!(
+        vmx.contains("total_size: LINUX_GUEST_RAM_SIZE,"),
+        "vmx GuestMemory total must stay the RAM size"
+    );
+    let linux_boot = wave27_source("linux_boot.rs");
+    assert!(
+        linux_boot.contains("if end > LINUX_GUEST_RAM_END {"),
+        "linux_boot RAM-end gate must stay strict past end"
+    );
+    assert!(
+        linux_boot.contains("pub const LINUX_GUEST_RAM_END: u64 = LINUX_GUEST_RAM_SIZE;"),
+        "linux_boot RAM end mirror must stay the RAM size"
+    );
+}
+
+#[test]
+fn wave40_e820_reserved_entry_contains_boot_params_and_cmdline() {
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+    let (page, _, _) = wave25_boot_params_page(&MOCK_BZIMAGE, &header, 817_664);
+    let entries = wave26_e820_entries(&page);
+    assert_eq!(
+        entries[1],
+        (0x0009_0000u64, 0x0007_0000u64, 2u32),
+        "reserved entry literal"
+    );
+    let reserved_start = entries[1].0;
+    let reserved_end = entries[1].0 + entries[1].1;
+    assert_eq!(reserved_start, 0x0009_0000, "reserved entry start literal");
+    assert_eq!(reserved_end, 0x0010_0000, "reserved entry end exclusive literal");
+    assert_eq!(BOOT_PARAMS_CMDLINE_GPA, 0x0009_8000, "cmdline GPA literal");
+    assert!(
+        wave26_range_inside(&entries, 0x0009_0000, 4096, 2),
+        "boot params page inside reserved"
+    );
+    assert!(
+        !wave26_range_inside(&entries, 0x0009_0000, 4096, 1),
+        "boot params page not usable RAM"
+    );
+    assert!(
+        wave26_range_inside(&entries, BOOT_PARAMS_CMDLINE_GPA, BOOT_PARAMS_CMDLINE.len() as u64, 2),
+        "cmdline bytes inside reserved"
+    );
+    assert!(
+        wave26_range_inside(&entries, BOOT_PARAMS_CMDLINE_GPA, 4096, 2),
+        "full cmdline page inside reserved"
+    );
+    assert!(
+        !wave26_range_inside(&entries, BOOT_PARAMS_CMDLINE_GPA, BOOT_PARAMS_CMDLINE.len() as u64, 1),
+        "cmdline bytes not usable RAM"
+    );
+    assert_eq!(
+        u64::from(read_u32_le(&page, BZ_CMD_LINE_PTR_OFF)),
+        BOOT_PARAMS_CMDLINE_GPA,
+        "page cmdline pointer stamp"
+    );
+    assert!(
+        0x0009_0000u64 >= reserved_start && 0x0009_0000u64 + 4096 <= reserved_end,
+        "boot params page contained in reserved interval"
+    );
+    assert!(
+        BOOT_PARAMS_CMDLINE_GPA >= reserved_start
+            && BOOT_PARAMS_CMDLINE_GPA + BOOT_PARAMS_CMDLINE.len() as u64 <= reserved_end,
+        "cmdline range contained in reserved interval"
+    );
+    assert!(
+        wave26_range_inside(&entries, 0x0008_ffff, 1, 1),
+        "one byte before reserved start is low RAM"
+    );
+    assert!(
+        !wave26_range_inside(&entries, 0x0008_ffff, 1, 2),
+        "one byte before reserved start is not reserved"
+    );
+    assert!(
+        wave26_range_inside(&entries, 0x0010_0000, 1, 1),
+        "reserved end byte is high RAM"
+    );
+    assert!(
+        !wave26_range_inside(&entries, 0x0010_0000, 1, 2),
+        "reserved end byte is not reserved"
+    );
+    let vmx = wave27_source("vmx.rs");
+    for needle in [
+        "const LINUX_BOOT_PARAMS_GPA: u64 = 0x0009_0000;",
+        "const LINUX_CMDLINE_GPA: u64 = 0x0009_8000;",
+        "0x0010_0000u64 - LINUX_BOOT_PARAMS_GPA",
+    ] {
+        assert!(vmx.contains(needle), "vmx reserved builder must keep {needle}");
+    }
+    let linux_boot = wave27_source("linux_boot.rs");
+    assert!(
+        linux_boot.contains("pub const LINUX_GUEST_BIOS_WINDOW_END: u64 = 0x0010_0000;"),
+        "linux_boot reserved end mirror must stay 1 MiB"
+    );
+}
+
