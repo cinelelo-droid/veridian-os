@@ -116,7 +116,7 @@ fn wave7_configure_pair2_guard_balanced_no_leak_pin() {
         .find("if !walk_unchanged || revalidation.is_err()")
         .expect("re-walk refusal must gate on divergence/revalidation");
     let commit_at = arm
-        .find("configure_user_thread_identity(")
+        .find("configure_user_thread_identity_checked(")
         .expect("identity commit must follow the re-walk refusal");
     let refusal_seg = &arm[refusal_at..commit_at];
     let rel_at = refusal_seg
@@ -173,10 +173,12 @@ fn wave7_configure_pair2_guard_balanced_no_leak_pin() {
 /// refused by the divergence check. Accessed/dirty-only drift admits.
 #[test]
 fn wave7_configure_masked_equality_cannot_admit_supervisor_nx_pin() {
-    let src = source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    // Wave-8 Lane 3 moved the mask to the shared spawn::WALK_AD_MASK
+    // (single divergence definition for arm + funnel re-walks).
+    let src = source_pins::read_anchor("kernel/src/sched/spawn.rs");
     assert!(
-        src.contains("const AD_MASK: u64 = (1 << 5) | (1 << 6);"),
-        "proc6 mask must stay accessed/dirty only"
+        src.contains("pub const WALK_AD_MASK: u64 = (1 << 5) | (1 << 6);"),
+        "shared walk mask must stay accessed/dirty only"
     );
     const AD_MASK: u64 = (1 << 5) | (1 << 6);
     assert_eq!(
@@ -235,15 +237,22 @@ fn wave7_configure_masked_equality_cannot_admit_supervisor_nx_pin() {
         "AD-only drift must not diverge"
     );
     // The divergence expression itself must gate the commit together
-    // with re-validation (production shape, pinned at source).
-    let arm = arm_window(&src, "SYS_TCB_CONFIGURE =>", "SYS_TCB_START =>");
+    // with re-validation (production shape, pinned at source). Wave-8
+    // Lane 3 shared the definition: the arm delegates to
+    // spawn::walk_levels_unchanged (masked compare inside spawn.rs).
+    let syscall_src = source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let arm = arm_window(&syscall_src, "SYS_TCB_CONFIGURE =>", "SYS_TCB_START =>");
     assert!(
         arm.contains("let walk_unchanged = reinspection.is_some()"),
         "destroying re-walk (None) must count as divergence"
     );
     assert!(
-        arm.contains("re_walk_levels[i] & !AD_MASK == walk_levels[i] & !AD_MASK"),
-        "masked equality must compare every walked level"
+        arm.contains("crate::sched::spawn::walk_levels_unchanged("),
+        "arm re-walk must use the shared masked-equality definition"
+    );
+    assert!(
+        src.contains("baseline[seen] & !WALK_AD_MASK != fresh[seen] & !WALK_AD_MASK"),
+        "shared definition must compare every walked level masked"
     );
 }
 
