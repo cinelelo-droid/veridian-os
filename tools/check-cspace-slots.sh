@@ -31,6 +31,23 @@
 #   Alias L2 — init/src/registry_srv.rs keeps ONE pinned local alias
 #     (CHILD_CSPACE_REGISTRY_SLOT) because the registry payload link section
 #     (.registry_srv.text) cannot link libveridian; its value must equal S2.
+#   Exclusion X2 (Wave-7 audit, EXCLUDE verdict) — the root-cnode IoMem-test
+#     scratch in init/src/main.rs validate_iomem: negative retypes
+#     `syscall(SYS_RETYPE, CPTR_BOOTSTRAP_UNTYPED, 21, CAP_TYPE_IOMEM, ...)`
+#     (RAM->IoMem, rejected: usable RAM) and
+#     `syscall(SYS_RETYPE, 20, 21, CAP_TYPE_FRAME, ...)` (MMIO->Frame,
+#     rejected: non-RAM source) expect failure driven purely by the source and
+#     target type (kernel retype_into_slot), so the dest 21 value cannot flip
+#     the verdict and nothing consumes root slot 21 downstream; and the
+#     positive trio `syscall(SYS_RETYPE, 20, 22, CAP_TYPE_IOMEM, ...)` +
+#     `vspace_map_frame(22, ...)` + `cnode_revoke(22)` is test-local
+#     load-bearing (the three 22s must agree) but still root-namespace
+#     scratch — root 22 hosts no convention (kernel deposits only MMIO at 20
+#     and the framebuffer untyped at 21). All dests stay raw: a CHILD_*/CSPACE_*
+#     symbol here would falsely imply child-cspace routing. (Sibling X1, the
+#     mint/move raw-11 scratch, lives on orch/lane9-scratch pending merge.)
+#     `let mut idx = 20` in print_u64/shell_print_u64 is NOT a slot (byte
+#     buffer cursor), so it takes no registry entry.
 #
 # What the gate enforces:
 #   1. all canon sources exist (fail-closed);
@@ -43,7 +60,10 @@
 #   6. every CHILD_CSPACE_* reference in init/agents resolves to an S2 name;
 #   7. child worker ranges (base + LLM_WORKER_COUNT) are pairwise disjoint
 #      and disjoint from base slots 0..3; the AGENT_MEM pool is disjoint from
-#      the root-cnode bootstrap slots.
+#      the root-cnode bootstrap slots;
+#   8. (X2 enforced exclusion) validate_iomem keeps its exact raw shapes —
+#      both negative retypes and the positive retype/map/revoke 22-trio —
+#      and takes no canon-slot (CSPACE_*/CHILD_CSPACE_*/AGENT_MEM*) symbols.
 #
 # Standalone: run from anywhere, no arguments (optional argv[1] = repo root,
 # used by negative-probe fixtures). Exit 0 = pass, 1 = violation.
@@ -254,10 +274,37 @@ for ai, (an, a) in enumerate(fams):
         if a & b:
             bad(f"child-cspace overlap: {an} {sorted(a)} vs {bn} {sorted(b)}")
 
+# --- 8. X2 iomem-test scratch exclusion (root-cnode, stays raw) ------------
+iomem_lines = read(main_p).splitlines()
+def iomem_fn_body(name):
+    start = next((i for i, l in enumerate(iomem_lines) if re.match(rf"\s*fn\s+{name}\s*\(", l)), None)
+    if start is None:
+        return None
+    end = next((i for i in range(start + 1, len(iomem_lines)) if re.match(r"\s*fn\s+\w+", iomem_lines[i])), len(iomem_lines))
+    return "\n".join(iomem_lines[start:end])
+iomem_body = iomem_fn_body("validate_iomem")
+if iomem_body is None:
+    bad("validate_iomem missing from init main — X2 exclusion site lost")
+else:
+    x2code = "\n".join(l.split("//")[0] for l in iomem_body.splitlines())
+    if len(re.findall(r"syscall\(\s*SYS_RETYPE,\s*CPTR_BOOTSTRAP_UNTYPED,\s*21,\s*CAP_TYPE_IOMEM,\s*12,\s*1\s*,?\s*\)", x2code)) != 1:
+        bad("X2 negative RAM->IoMem shape syscall(SYS_RETYPE, CPTR_BOOTSTRAP_UNTYPED, 21, CAP_TYPE_IOMEM, 12, 1) != 1x in validate_iomem")
+    if len(re.findall(r"syscall\(\s*SYS_RETYPE,\s*20,\s*21,\s*CAP_TYPE_FRAME,\s*12,\s*1\s*,?\s*\)", x2code)) != 1:
+        bad("X2 negative MMIO->Frame shape syscall(SYS_RETYPE, 20, 21, CAP_TYPE_FRAME, 12, 1) != 1x in validate_iomem")
+    if len(re.findall(r"syscall\(\s*SYS_RETYPE,\s*20,\s*22,\s*CAP_TYPE_IOMEM,\s*12,\s*1\s*,?\s*\)", x2code)) != 1:
+        bad("X2 positive MMIO->IoMem shape syscall(SYS_RETYPE, 20, 22, CAP_TYPE_IOMEM, 12, 1) != 1x in validate_iomem")
+    if len(re.findall(r"vspace_map_frame\(\s*22\s*,", x2code)) != 1:
+        bad("X2 positive trio: vspace_map_frame(22, ...) != 1x in validate_iomem — trio dests must agree on 22")
+    if len(re.findall(r"cnode_revoke\(\s*22\s*\)", x2code)) != 1:
+        bad("X2 positive trio: cnode_revoke(22) != 1x in validate_iomem — trio dests must agree on 22")
+    for tok in re.findall(r"(?:CSPACE|CHILD_CSPACE|AGENT_MEM)[A-Za-z0-9_]*", x2code):
+        bad(f"canon slot symbol {tok} inside validate_iomem — root-cnode scratch fn takes no canon symbols (X2)")
+
 if errors:
     sys.exit(1)
 print(f"PASS: CPtr slot convention in sync "
       f"({len(PIN_S1)} CSPACE + pool{POOL_WANT} mirrored in kernel; "
       f"{len(PIN_S2)} CHILD_CSPACE pinned; "
-      f"{nrefs} CHILD refs resolve; worker ranges disjoint)")
+      f"{nrefs} CHILD refs resolve; worker ranges disjoint; "
+      f"X2 iomem scratch raw)")
 EOF
