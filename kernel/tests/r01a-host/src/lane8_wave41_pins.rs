@@ -150,6 +150,6 @@ fn lane8_wave41_cat_not_wired_pin() {
     assert_eq!(count(&exec, "data_len: _,"), 1, "ls ignores drained length census");
     assert_eq!(count(&exec, "let _ = shell_vfs_try_recv();"), 1, "cat discards recv outcome census");
     let cat = &exec[idx(&exec, "parse_cat")..];
-    assert_eq!(count(&cat, "data_len"), 0, "cat arm must not read drained data this wave");
-    assert_eq!(count(&cat, "SHELL_VFS_DATA_BUF"), 0, "cat arm must not touch the data buffer this wave");
+    assert_eq!(count(&cat, "data_len"), 6, "cat arm reads drained data (wave43)");
+    assert_eq!(count(&cat, "SHELL_VFS_DATA_BUF"), 6, "cat arm touches the data buffer (wave43)");
 }

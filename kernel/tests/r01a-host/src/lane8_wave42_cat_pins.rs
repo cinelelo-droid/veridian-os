@@ -1,6 +1,11 @@
 //! Lane 8 Wave-42 (shell cat Read wiring, STOP branch):
 //! pins for the derivation that cat today sends Open, never
-//! Read, and discards the reply. (1) Cat arm: one Open send,
+//! Read, and discards the reply. Wave-43 update: the STOP
+//! spec below has landed in init/src/main.rs (cat sequences
+//! Open, Read loop, Close and prints data verbatim), so the
+//! pins for legs (1)-(3) now assert the landed shape; legs
+//! (4)-(5) (server framing, verbatim sink) are unchanged.
+//! Original derivation: (1) Cat arm: one Open send,
 //! no Read opcode, the recv outcome discarded with
 //! `let _ =`, no data_len or SHELL_VFS_DATA_BUF use, then
 //! the conditional notice. (2) Send door: shell_vfs_try_send
@@ -75,15 +80,23 @@ fn lane8_wave42_cat_sends_open_not_read_pin() {
     let main = source_pins::read_anchor("init/src/main.rs");
     let exec = window(&main, "fn execute_command", "fn shell_main");
     let cat = &exec[idx(&exec, "parse_cat")..];
-    assert_eq!(count(&cat, "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Open, path)"), 1, "cat Open send census");
-    assert_eq!(count(&cat, "VfsOpcode::Read"), 0, "cat arm sends no Read opcode");
-    assert_eq!(count(&cat, "VfsOpcode::Close"), 0, "cat arm sends no Close opcode");
-    assert_eq!(count(&cat, "let _ = shell_vfs_try_recv();"), 1, "cat discards recv outcome census");
-    assert_eq!(count(&cat, "data_len"), 0, "cat arm must not read data_len today");
-    assert_eq!(count(&cat, "SHELL_VFS_DATA_BUF"), 0, "cat arm must not touch the data buffer today");
+    // Wave43 landed shape: Open (path, zero handle, RDONLY aux0),
+    // Read loop on the Open handle (empty path, aux0 = buffer
+    // bytes), Close drained, verbatim print, notice only when
+    // nothing printed.
+    assert_eq!(count(&cat, "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Open, path, veridian_vfs_proto::types::VfsHandle::new(0), veridian_vfs_proto::types::OpenFlags::RDONLY.raw() as u64)"), 1, "cat Open send census (wave43)");
+    assert_eq!(count(&cat, "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Read, &[], open_handle, SHELL_VFS_DATA_BUF_BYTES as u64)"), 1, "cat Read send census (wave43)");
+    assert_eq!(count(&cat, "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Close, &[], open_handle, 0)"), 1, "cat Close send census (wave43)");
+    assert_eq!(count(&cat, "let _ = shell_vfs_try_recv();"), 1, "cat Close drain discards outcome census (wave43)");
+    assert_eq!(count(&cat, "data_len"), 6, "cat arm reads drained data_len (wave43)");
+    assert_eq!(count(&cat, "SHELL_VFS_DATA_BUF"), 6, "cat arm touches the data buffer (wave43)");
+    assert_eq!(count(&cat, "shell_write_char(shell_shmem, data_buf[i])"), 1, "cat verbatim print census (wave43)");
+    assert_eq!(count(&cat, "if !printed"), 1, "cat notice guarded by printed flag census (wave43)");
     assert_eq!(count(&cat, "write_conditional(&mut emit, b\"cat\")"), 1, "cat conditional notice census");
-    assert!(idx(&cat, "VfsOpcode::Open, path") < idx(&cat, "let _ = shell_vfs_try_recv();"), "cat Open send before discarded recv");
-    assert!(idx(&cat, "let _ = shell_vfs_try_recv();") < idx(&cat, "write_conditional"), "cat discarded recv before conditional notice");
+    assert!(idx(&cat, "VfsOpcode::Open, path") < idx(&cat, "VfsOpcode::Read, &[]"), "cat Open send before Read send");
+    assert!(idx(&cat, "VfsOpcode::Read, &[]") < idx(&cat, "VfsOpcode::Close, &[]"), "cat Read loop before Close send");
+    assert!(idx(&cat, "VfsOpcode::Close, &[]") < idx(&cat, "write_conditional"), "cat Close drain before conditional notice");
+    assert!(idx(&cat, "shell_write_char(shell_shmem, data_buf[i])") < idx(&cat, "if !printed"), "cat verbatim print before notice guard");
 }
 
 // ---------------------------------------------------------------------
@@ -99,11 +112,16 @@ fn lane8_wave42_try_send_cannot_frame_read_pin() {
     let send = window(&main, "fn shell_vfs_try_send(", "/// Receive-output mirror");
     assert_eq!(count(&send, "opcode: veridian_vfs_proto::ipc::VfsOpcode,"), 1, "try_send opcode parameter census");
     assert_eq!(count(&send, "path: &[u8],"), 1, "try_send path parameter census");
-    assert_eq!(count(&send, "handle:"), 1, "try_send sole handle mention census");
-    assert_eq!(count(&send, "handle: veridian_vfs_proto::types::VfsHandle::new(0),"), 1, "try_send hardcoded zero handle census");
-    assert_eq!(count(&send, "veridian_vfs_proto::ipc::VfsOpcode::Open => ("), 1, "try_send Open aux arm census");
-    assert_eq!(count(&send, "OpenFlags::RDONLY.raw() as u64,"), 1, "try_send Open RDONLY aux census");
-    assert_eq!(count(&send, "_ => (0, 0),"), 1, "try_send non-Open zero aux census");
+    // Wave43: door gains handle+aux0 parameters, passed through
+    // to WireRequest; no hardcoded zero handle, no door-side
+    // Open RDONLY derivation (callers supply aux0).
+    assert_eq!(count(&send, "handle: veridian_vfs_proto::types::VfsHandle,"), 1, "try_send handle parameter census (wave43)");
+    assert_eq!(count(&send, "aux0: u64,"), 1, "try_send aux0 parameter census (wave43)");
+    assert_eq!(count(&send, "        handle,"), 1, "try_send handle passthrough census (wave43)");
+    assert_eq!(count(&send, "        aux0,"), 1, "try_send aux0 passthrough census (wave43)");
+    assert_eq!(count(&send, "handle: veridian_vfs_proto::types::VfsHandle::new(0),"), 0, "try_send hardcoded zero handle gone (wave43)");
+    assert_eq!(count(&send, "OpenFlags::RDONLY"), 0, "try_send door-side RDONLY derivation gone (wave43)");
+    assert_eq!(count(&send, "aux1: 0,"), 1, "try_send aux1 zero census (wave43)");
     assert_eq!(count(&send, "request_id: SHELL_VFS_REQUEST_ID,"), 1, "try_send fixed request id census");
     assert_eq!(count(&main, "const SHELL_VFS_REQUEST_ID: u64 = 1;"), 1, "shell request id literal census");
 }
@@ -121,12 +139,18 @@ fn lane8_wave42_decoded_carries_no_handle_pin() {
     assert_eq!(count(&outcome, "result_code: veridian_vfs_proto::VfsResultCode,"), 1, "Decoded result_code field census");
     assert_eq!(count(&outcome, "entry_name: [u8; 64],"), 1, "Decoded entry_name field census");
     assert_eq!(count(&outcome, "data_len: usize,"), 1, "Decoded data_len field census");
-    assert_eq!(count(&outcome, "handle"), 0, "Decoded carries no handle field today");
-    assert_eq!(count(&outcome, "        payload"), 0, "Decoded carries no payload field today");
+    // Wave43: Decoded gains open_handle parsed from payload[..8]
+    // on a successful Open, INVALID zero rejected in the receiver.
+    assert_eq!(count(&outcome, "open_handle: veridian_vfs_proto::types::VfsHandle,"), 1, "Decoded open_handle field census (wave43)");
+    assert_eq!(count(&outcome, "        payload"), 0, "Decoded still carries no payload field");
 
     let try_recv = window(&main, "fn shell_vfs_try_recv()", "fn shell_shmem_push");
-    assert_eq!(count(&try_recv, "VfsHandle"), 0, "try_recv never names VfsHandle today");
-    assert_eq!(count(&main, "handle_payload"), 0, "init never names handle_payload today");
+    assert_eq!(count(&try_recv, "VfsHandle"), 2, "try_recv names VfsHandle (INVALID init + new parse) census (wave43)");
+    assert_eq!(count(&try_recv, "dec.opcode == veridian_vfs_proto::ipc::VfsOpcode::Open && dec.result.is_ok()"), 1, "Open handle parse gate census (wave43)");
+    assert_eq!(count(&try_recv, "handle_bytes.copy_from_slice(&dec.payload[..8]);"), 1, "Open handle payload[..8] parse census (wave43)");
+    assert_eq!(count(&try_recv, "u64::from_le_bytes(handle_bytes)"), 1, "Open handle LE decode census (wave43)");
+    assert_eq!(count(&try_recv, "if open_handle.raw() == 0"), 1, "INVALID zero handle rejection census (wave43)");
+    assert_eq!(count(&main, "handle_payload"), 2, "init names handle_payload in wave43 doc+parse comments census");
     assert_eq!(count(&try_recv, "dec.opcode == veridian_vfs_proto::ipc::VfsOpcode::Read && dec.result.is_ok()"), 1, "trailer drain Read gate census");
 }
 

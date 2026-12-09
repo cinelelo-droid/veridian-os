@@ -132,10 +132,11 @@ fn lane8_wave42_sec_trailer_hostile_paths_pin() {
     // length and payload value are separate guards).
     assert_eq!(
         count(w, "ShellVfsRecvOutcome::DecodeFailed"),
-        11,
+        13,
         "DecodeFailed census: reply words_to_frame x2, reply decode, \
          header guard, encoded len, frame cap, payload len, payload value, \
-         trailer words_to_frame x2, decode_data mismatch"
+         trailer words_to_frame x2, decode_data mismatch, \
+         Open short payload + INVALID zero handle (wave43)"
     );
 }
 
