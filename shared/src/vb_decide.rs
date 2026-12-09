@@ -14439,4 +14439,185 @@ mod tests {
         assert_eq!(session.export_id(), 0);
         assert_eq!(session.next_export_id, 2);
     }
+
+    #[test]
+    fn export_mint_at_counter_ceiling_saturates_without_wrapping() {
+        // Forged white-box: no public leg raises the mint
+        // counter past 2 in an epoch (the first export mints
+        // once, Ready entry re-arms at 1), so the saturation
+        // arm of the mint's `saturating_add` advance is only
+        // reachable with the counter forged to its ceiling.
+        // The first accepted Export there mints the ceiling
+        // value itself and leaves the counter at the ceiling:
+        // it never wraps to 0, which would read back as "none
+        // minted" while `exported` stands.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = ready_session();
+        assert_eq!(session.next_export_id, 1, "Ready entry armed the mint");
+        assert_eq!(session.export_id(), 0);
+        session.next_export_id = u64::MAX;
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Export),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Export,
+                negotiated: granted,
+            }),
+            "first Export mints at the ceiling"
+        );
+        assert_eq!(
+            session.ready_sub_state(),
+            VbReadySubState {
+                attached: false,
+                attach_acknowledged: false,
+                exported: true,
+                tagged: false,
+                export_id: u64::MAX,
+            }
+        );
+        assert_eq!(session.export_id(), u64::MAX, "ceiling mint never wraps");
+        assert_eq!(
+            session.next_export_id, u64::MAX,
+            "advance saturates at the ceiling"
+        );
+        // Re-export while exported stands accepts without
+        // reminting: the held ceiling id and the saturated
+        // counter both hold, on either export kind.
+        for op in [VbDispatchOp::ExportAck, VbDispatchOp::Export] {
+            assert_eq!(
+                dispatch(&mut session, op),
+                Ok(VbDispatchEvent::Accepted {
+                    op,
+                    negotiated: granted,
+                }),
+                "{op:?} while exported at the ceiling"
+            );
+            assert_eq!(session.export_id(), u64::MAX, "{op:?} does not remint");
+            assert_eq!(
+                session.next_export_id, u64::MAX,
+                "{op:?} leaves the counter saturated"
+            );
+        }
+        // Non-exit arrivals preserve the ceiling mint exactly.
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::RefusedBadState {
+                code: VB_ERR_BAD_STATE,
+            },
+            "second HELLO at the ceiling"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("second HELLO at the ceiling"),
+        );
+        assert_eq!(session.on_non_hello(), VbSessionEvent::NonHelloAccepted);
+        assert_eq!(session.export_id(), u64::MAX, "non-HELLO preserves");
+        assert_eq!(session.next_export_id, u64::MAX);
+    }
+
+    #[test]
+    fn export_mint_ceiling_survives_detach_and_clears_on_ready_exits() {
+        // The ceiling mint through the ordinary detach and
+        // Ready-exit legs: an ExportAck-first ceiling mint
+        // (either kind mints), the detach pair leaves the
+        // held ceiling id standing with `exported` while
+        // forgetting attachment and correlation, and every
+        // Ready exit clears the held id to 0 with EMPTY —
+        // the counter itself rides at the ceiling untouched,
+        // because no exit re-arms it (only Ready entry does).
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = ready_session();
+        session.next_export_id = u64::MAX;
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ExportAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::ExportAck,
+                negotiated: granted,
+            }),
+            "first ExportAck mints at the ceiling"
+        );
+        assert_eq!(session.export_id(), u64::MAX);
+        assert_eq!(session.next_export_id, u64::MAX);
+        let _ = dispatch(&mut session, VbDispatchOp::AttachAck);
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 9 });
+        assert!(session.is_func_request_outstanding(9));
+        for op in [VbDispatchOp::Detach, VbDispatchOp::DetachAck] {
+            assert_eq!(
+                dispatch(&mut session, op),
+                Ok(VbDispatchEvent::Accepted {
+                    op,
+                    negotiated: granted,
+                }),
+                "{op:?} at the ceiling"
+            );
+            assert_eq!(
+                session.ready_sub_state(),
+                VbReadySubState {
+                    attached: false,
+                    attach_acknowledged: false,
+                    exported: true,
+                    tagged: true,
+                    export_id: u64::MAX,
+                },
+                "{op:?} leaves the ceiling id standing with exported"
+            );
+            assert_eq!(session.export_id(), u64::MAX);
+            assert_eq!(session.next_export_id, u64::MAX);
+            assert!(!session.is_func_request_outstanding(9), "{op:?} forgets FUNC");
+            assert_eq!(session.func_correlation().len(), 0);
+        }
+        // BYE exit clears the held ceiling id with EMPTY; the
+        // confirming BYE_ACK keeps it cleared; neither exit
+        // re-arms or advances the saturated counter.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Bye),
+            Ok(VbDispatchEvent::ByeAccepted {
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            session.state(),
+            VbSessionState::AwaitingByeAck {
+                version: 1,
+                features: 0,
+            }
+        );
+        assert_eq!(session.negotiated(), Some(granted));
+        assert_beside_states_empty(&session);
+        assert_eq!(session.export_id(), 0, "BYE clears the ceiling id");
+        assert_eq!(
+            session.next_export_id, u64::MAX,
+            "BYE never re-arms the counter"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_closed());
+        assert_beside_states_empty(&session);
+        assert_eq!(session.export_id(), 0, "BYE_ACK keeps 0");
+        assert_eq!(session.next_export_id, u64::MAX);
+        // The close() exit from Ready clears the same way.
+        let mut closed = ready_session();
+        closed.next_export_id = u64::MAX;
+        let _ = dispatch(&mut closed, VbDispatchOp::Export);
+        assert_eq!(closed.export_id(), u64::MAX);
+        assert_eq!(closed.close(), VbSessionEvent::Closed);
+        assert!(closed.is_closed());
+        assert_beside_states_empty(&closed);
+        assert_eq!(closed.export_id(), 0, "close clears the ceiling id");
+        assert_eq!(
+            closed.next_export_id, u64::MAX,
+            "close never re-arms the counter"
+        );
+    }
 }
