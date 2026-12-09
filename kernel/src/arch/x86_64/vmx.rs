@@ -14,6 +14,11 @@
 
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr};
 use crate::mm::pmm::PMM;
+use super::linux_boot::{
+    BzImageHeader, LinuxBootError, LinuxPayload, LinuxPayloadSource, validate_linux_payload,
+    BZ_BOOT_FLAG_OFF, BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF, BZ_LOADFLAGS_OFF,
+    BZ_SETUP_SECTS_OFF,
+};
 use core::arch::asm;
 use core::cmp::min;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -266,48 +271,17 @@ const LINUX_STACK_TOP_GPA: u64 = 0x0008_0000;
 const LINUX_CMDLINE: &[u8] =
     b"console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp\0";
 
-const BZ_SETUP_SECTS_OFF: usize = 0x01f1;
-const BZ_BOOT_FLAG_OFF: usize = 0x01fe;
-const BZ_HEADER_MAGIC_OFF: usize = 0x0202;
-const BZ_VERSION_OFF: usize = 0x0206;
 const BZ_TYPE_OF_LOADER_OFF: usize = 0x0210;
-const BZ_LOADFLAGS_OFF: usize = 0x0211;
 const BZ_RAMDISK_IMAGE_OFF: usize = 0x0218;
 const BZ_RAMDISK_SIZE_OFF: usize = 0x021c;
 const BZ_HEAP_END_PTR_OFF: usize = 0x0224;
 const BZ_CMD_LINE_PTR_OFF: usize = 0x0228;
-const BZ_CODE32_START_OFF: usize = 0x0214;
 const BZ_SETUP_HEADER_END: usize = 0x0290;
-const BZ_MIN_HEADER_SIZE: usize = 0x0218;
-const BZ_DEFAULT_SETUP_SECTS: usize = 4;
 const BOOT_PARAMS_E820_ENTRIES_OFF: usize = 0x01e8;
 const BOOT_PARAMS_E820_TABLE_OFF: usize = 0x02d0;
 const BOOT_PARAMS_E820_ENTRY_SIZE: usize = 20;
 const E820_TYPE_RAM: u32 = 1;
 const E820_TYPE_RESERVED: u32 = 2;
-const INITRAMFS_NEWC_MAGIC: &[u8] = b"070701";
-const INITRAMFS_TRAILER: &[u8] = b"TRAILER!!!";
-const MOCK_BZIMAGE_SETUP_SECTS: usize = 4;
-const MOCK_BZIMAGE_PROTECTED_OFFSET: usize = (MOCK_BZIMAGE_SETUP_SECTS + 1) * 512;
-const MOCK_BZIMAGE: [u8; 4096] = {
-    let mut image = [0u8; 4096];
-    image[BZ_SETUP_SECTS_OFF] = MOCK_BZIMAGE_SETUP_SECTS as u8;
-    image[BZ_BOOT_FLAG_OFF] = 0x55;
-    image[BZ_BOOT_FLAG_OFF + 1] = 0xaa;
-    image[BZ_HEADER_MAGIC_OFF] = b'H';
-    image[BZ_HEADER_MAGIC_OFF + 1] = b'd';
-    image[BZ_HEADER_MAGIC_OFF + 2] = b'r';
-    image[BZ_HEADER_MAGIC_OFF + 3] = b'S';
-    image[BZ_VERSION_OFF] = 0x0f;
-    image[BZ_VERSION_OFF + 1] = 0x02;
-    image[BZ_LOADFLAGS_OFF] = 0x01;
-    image[BZ_CODE32_START_OFF] = 0x00;
-    image[BZ_CODE32_START_OFF + 1] = 0x00;
-    image[BZ_CODE32_START_OFF + 2] = 0x00;
-    image[BZ_CODE32_START_OFF + 3] = 0x01;
-    image[MOCK_BZIMAGE_PROTECTED_OFFSET] = 0xf4;
-    image
-};
 
 static BSP_HOST: Mutex<VmxHost> = Mutex::new(VmxHost::new());
 static SMOKE_CPUID_SEEN: AtomicBool = AtomicBool::new(false);
@@ -367,6 +341,15 @@ pub enum VmxError {
     InvalidBzImage(&'static str),
     InvalidLinuxPayload(&'static str),
     SmokeFailed(u64),
+}
+
+impl From<LinuxBootError> for VmxError {
+    fn from(err: LinuxBootError) -> Self {
+        match err {
+            LinuxBootError::InvalidBzImage(msg) => VmxError::InvalidBzImage(msg),
+            LinuxBootError::InvalidLinuxPayload(msg) => VmxError::InvalidLinuxPayload(msg),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1246,19 +1229,6 @@ impl Drop for GuestMemory {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub enum LinuxPayloadSource {
-    Mock,
-    Embedded,
-}
-
-#[derive(Debug, Clone, Copy)]
-struct LinuxPayload {
-    source: LinuxPayloadSource,
-    bz_image: &'static [u8],
-    initramfs: Option<&'static [u8]>,
-}
-
 #[cfg(feature = "linux-guest-embedded-payload")]
 mod embedded_linux_payload {
     include!(concat!(env!("OUT_DIR"), "/linux_guest_payload.rs"));
@@ -1278,79 +1248,10 @@ impl LinuxPayload {
             None
         }
     }
-
-    fn mock() -> Self {
-        Self {
-            source: LinuxPayloadSource::Mock,
-            bz_image: &MOCK_BZIMAGE,
-            initramfs: None,
-        }
-    }
-
-    #[allow(dead_code)]
-    fn embedded(bz_image: &'static [u8], initramfs: Option<&'static [u8]>) -> Self {
-        Self {
-            source: LinuxPayloadSource::Embedded,
-            bz_image,
-            initramfs,
-        }
-    }
 }
 
 pub fn linux_guest_payload_present() -> bool {
     LinuxPayload::real().is_some()
-}
-
-#[derive(Debug, Clone, Copy)]
-struct BzImageHeader {
-    setup_sects: usize,
-    protocol_version: u16,
-    loadflags: u8,
-    code32_start: u32,
-    protected_mode_offset: usize,
-    protected_mode_size: usize,
-}
-
-impl BzImageHeader {
-    fn parse(image: &[u8]) -> Result<Self, VmxError> {
-        if image.len() < BZ_MIN_HEADER_SIZE {
-            return Err(VmxError::InvalidBzImage("header too small"));
-        }
-        if read_u16(image, BZ_BOOT_FLAG_OFF) != 0xaa55 {
-            return Err(VmxError::InvalidBzImage("missing boot flag"));
-        }
-        if &image[BZ_HEADER_MAGIC_OFF..BZ_HEADER_MAGIC_OFF + 4] != b"HdrS" {
-            return Err(VmxError::InvalidBzImage("missing setup header magic"));
-        }
-
-        let protocol_version = read_u16(image, BZ_VERSION_OFF);
-        if protocol_version < 0x0200 {
-            return Err(VmxError::InvalidBzImage("unsupported boot protocol"));
-        }
-
-        let setup_sects = match image[BZ_SETUP_SECTS_OFF] as usize {
-            0 => BZ_DEFAULT_SETUP_SECTS,
-            value => value,
-        };
-        let protected_mode_offset = (setup_sects + 1) * 512;
-        if protected_mode_offset >= image.len() {
-            return Err(VmxError::InvalidBzImage("missing protected-mode payload"));
-        }
-
-        let code32_start = read_u32(image, BZ_CODE32_START_OFF);
-        if code32_start == 0 {
-            return Err(VmxError::InvalidBzImage("code32_start is zero"));
-        }
-
-        Ok(Self {
-            setup_sects,
-            protocol_version,
-            loadflags: image[BZ_LOADFLAGS_OFF],
-            code32_start,
-            protected_mode_offset,
-            protected_mode_size: image.len() - protected_mode_offset,
-        })
-    }
 }
 
 fn write_linux_boot_params(
@@ -1422,53 +1323,6 @@ impl LinuxPayloadRange {
             .checked_add(self.len as u64)
             .ok_or(VmxError::InvalidLinuxPayload(self.label))
     }
-}
-
-fn validate_linux_payload(payload: LinuxPayload) -> Result<(), VmxError> {
-    if payload.bz_image.is_empty() {
-        return Err(VmxError::InvalidLinuxPayload("bzImage is empty"));
-    }
-    match payload.source {
-        LinuxPayloadSource::Embedded => match payload.initramfs {
-            Some(initramfs) => validate_linux_initramfs(initramfs)?,
-            None => return Err(VmxError::InvalidLinuxPayload("initramfs missing")),
-        },
-        LinuxPayloadSource::Mock => {}
-    }
-    Ok(())
-}
-
-fn validate_linux_initramfs(initramfs: &[u8]) -> Result<(), VmxError> {
-    if initramfs.is_empty() {
-        return Err(VmxError::InvalidLinuxPayload("initramfs is empty"));
-    }
-    if !initramfs.starts_with(INITRAMFS_NEWC_MAGIC) {
-        return Err(VmxError::InvalidLinuxPayload("initramfs is not newc"));
-    }
-    if !slice_contains(initramfs, INITRAMFS_TRAILER) {
-        return Err(VmxError::InvalidLinuxPayload(
-            "initramfs missing TRAILER!!!",
-        ));
-    }
-    Ok(())
-}
-
-fn slice_contains(haystack: &[u8], needle: &[u8]) -> bool {
-    if needle.is_empty() {
-        return true;
-    }
-    if haystack.len() < needle.len() {
-        return false;
-    }
-    let last = haystack.len() - needle.len();
-    let mut index = 0;
-    while index <= last {
-        if &haystack[index..index + needle.len()] == needle {
-            return true;
-        }
-        index += 1;
-    }
-    false
 }
 
 fn validate_linux_cmdline() -> Result<(), VmxError> {
@@ -3530,19 +3384,6 @@ unsafe fn table_mut(phys: PhysAddr) -> &'static mut [u64; 512] {
         .checked_add(DIRECT_MAP_OFFSET)
         .expect("table_mut: phys + DIRECT_MAP_OFFSET overflow");
     unsafe { &mut *(virt as *mut [u64; 512]) }
-}
-
-fn read_u16(bytes: &[u8], offset: usize) -> u16 {
-    u16::from_le_bytes([bytes[offset], bytes[offset + 1]])
-}
-
-fn read_u32(bytes: &[u8], offset: usize) -> u32 {
-    u32::from_le_bytes([
-        bytes[offset],
-        bytes[offset + 1],
-        bytes[offset + 2],
-        bytes[offset + 3],
-    ])
 }
 
 fn write_u16(bytes: &mut [u8], offset: usize, value: u16) {
