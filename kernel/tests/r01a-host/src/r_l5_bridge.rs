@@ -681,12 +681,175 @@ mod tests {
         for anchor in [
             "pub const fn negotiate_version",
             "pub const fn negotiate_features",
+            "pub const fn negotiate_hello(",
+            "pub const fn negotiate_hello_in(",
             "pub const fn class_known",
             "pub const fn op_known",
             "pub const fn op_min_payload",
             "pub const fn check_op_payload",
         ] {
             assert!(decide_src.contains(anchor), "missing landed anchor: {anchor}");
+        }
+    }
+
+    // ── 9. Combined HELLO decision (orch2/lane5-bridge6) ────────────
+
+    /// Combined HELLO decision, full boundary matrix host-side:
+    /// every peer window from {0,1,2,65535}² (16 windows — exact,
+    /// straddling, disjoint, inverted) × every mask shape (none,
+    /// `VB_FEATURES_V1`, unknown bit, unknown bits, all-ones). The
+    /// combined outcome must equal the parts composed by hand:
+    /// version refusal verbatim, else (negotiated version, offered ∩
+    /// v1 set). 6 windows admit v1, so 30 accepts / 50 refusals.
+    #[test]
+    fn vb1_hello_combined_boundary_matrix_agrees_with_parts() {
+        use crate::vb_decide::{
+            VbHelloNegotiated, VbVersionError, negotiate_features, negotiate_hello,
+            negotiate_version,
+        };
+
+        // Named corners first, so a failure reads by intent.
+        let granted_v1 = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        assert_eq!(negotiate_hello(1, 1, u32::MAX), Ok(granted_v1));
+        assert_eq!(negotiate_hello(1, 1, 0), Ok(granted_v1));
+        assert_eq!(
+            negotiate_hello(0, 65535, 0xDEAD_BEEF),
+            Ok(granted_v1),
+            "wide/straddling window clamps to v1"
+        );
+        assert_eq!(
+            negotiate_hello(0, 0, u32::MAX),
+            Err(VbVersionError::PeerBelowMin)
+        );
+        assert_eq!(
+            negotiate_hello(2, 65535, 0),
+            Err(VbVersionError::PeerAboveMax)
+        );
+        assert_eq!(
+            negotiate_hello(65535, 65535, u32::MAX),
+            Err(VbVersionError::PeerAboveMax)
+        );
+        assert_eq!(
+            negotiate_hello(65535, 0, 1),
+            Err(VbVersionError::InvertedWindow),
+            "inverted boundary window"
+        );
+
+        let bounds = [0u16, 1, 2, 65535];
+        let masks = [0u32, vb::VB_FEATURES_V1, 1, 0xDEAD_BEEF, u32::MAX];
+        let mut accepted = 0u32;
+        let mut refused = 0u32;
+        for peer_min in bounds {
+            for peer_max in bounds {
+                for offered in masks {
+                    let expected = match negotiate_version(peer_min, peer_max) {
+                        Ok(version) => Ok(VbHelloNegotiated {
+                            version,
+                            features: negotiate_features(offered),
+                        }),
+                        Err(err) => Err(err),
+                    };
+                    assert_eq!(
+                        negotiate_hello(peer_min, peer_max, offered),
+                        expected,
+                        "window ({peer_min}, {peer_max}), offered {offered:#010x}"
+                    );
+                    match expected {
+                        Ok(_) => accepted += 1,
+                        Err(_) => refused += 1,
+                    }
+                }
+            }
+        }
+        assert_eq!(accepted, 30, "6 admitting windows × 5 masks");
+        assert_eq!(refused, 50, "10 refusing windows × 5 masks");
+    }
+
+    /// Fail-closed precedence, pinned host-side (alpha session
+    /// `on_hello` order, grep-verified on
+    /// `origin/alpha/l5-linux-bridge`): a version refusal is the
+    /// identical typed `Err` under every mask — features are never
+    /// consulted on refusal and no partial grant escapes (the `Err`
+    /// carries only the version error). On success the granted mask
+    /// is exactly the v1 intersection (empty at v1, for any offer).
+    #[test]
+    fn vb1_hello_combined_version_refusal_dominates_features() {
+        use crate::vb_decide::{
+            VbHelloNegotiated, VbVersionError, negotiate_hello,
+        };
+
+        let masks = [0u32, vb::VB_FEATURES_V1, 1, 0xDEAD_BEEF, u32::MAX];
+        let refusals = [
+            ((0u16, 0u16), VbVersionError::PeerBelowMin),
+            ((2, 2), VbVersionError::PeerAboveMax),
+            ((2, 65535), VbVersionError::PeerAboveMax),
+            ((65535, 65535), VbVersionError::PeerAboveMax),
+            ((2, 1), VbVersionError::InvertedWindow),
+            ((65535, 0), VbVersionError::InvertedWindow),
+            ((1, 0), VbVersionError::InvertedWindow),
+        ];
+        for ((peer_min, peer_max), err) in refusals {
+            for offered in masks {
+                assert_eq!(
+                    negotiate_hello(peer_min, peer_max, offered),
+                    Err(err),
+                    "window ({peer_min}, {peer_max}), offered {offered:#010x}"
+                );
+            }
+        }
+        let admitting = [(1u16, 1u16), (0, 1), (0, 2), (1, 65535), (0, 65535)];
+        for (peer_min, peer_max) in admitting {
+            for offered in masks {
+                assert_eq!(
+                    negotiate_hello(peer_min, peer_max, offered),
+                    Ok(VbHelloNegotiated {
+                        version: 1,
+                        features: offered & vb::VB_FEATURES_V1,
+                    }),
+                    "window ({peer_min}, {peer_max}), offered {offered:#010x}"
+                );
+            }
+        }
+    }
+
+    /// Boundary proof for the ADR-0016 line: the combined decision
+    /// landed as a pure function over the two existing negotiations —
+    /// no codec, wire or session surface rides along in `vb_decide`.
+    /// Needles are fragment-assembled, matching the pins above.
+    #[test]
+    fn vb1_hello_combined_lands_without_codec_or_session() {
+        let decide_src = read_anchor("shared/src/vb_decide.rs");
+        let (surface, tests) = match decide_src.split_once("#[cfg(test)]") {
+            Some((head, tail)) => (head, tail),
+            None => panic!("vb_decide keeps its unit tests under one `#[cfg(test)]`"),
+        };
+        assert!(!tests.is_empty(), "the unit-test module must survive");
+        for banned in [
+            concat!("pub struct Vb", "Header"),
+            concat!("pub fn encode", "_header"),
+            concat!("pub fn decode", "_header"),
+            concat!("VB_OPS", "_V1"),
+            concat!("pub const fn validate", "_frame"),
+            concat!("pub struct ", "Session"),
+            concat!("pub enum A", "State"),
+        ] {
+            assert!(
+                !surface.contains(banned),
+                "`{banned}` in the vb_decide surface ports codec/wire/session ahead of ADR-0016"
+            );
+        }
+        for anchor in [
+            "pub struct VbHelloNegotiated",
+            "pub const fn negotiate_hello(",
+            "pub const fn negotiate_hello_in(",
+        ] {
+            assert!(
+                surface.contains(anchor),
+                "missing combined-HELLO anchor in the non-test surface: {anchor}"
+            );
         }
     }
 }
