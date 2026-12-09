@@ -425,6 +425,44 @@ fn run(mut driver: VirtioBlkDriver) -> ! {
     print("[D1] VFS mount ok\n");
 
     let mut client = VfsClient::new(ProcessId::new(1), transport);
+    // Enumerate-then-open: list the root directory first and only open
+    // hello.txt once readdir has shown it is actually present, instead of
+    // assuming the exact name resolves. Still read-only: no write path.
+    let root_path = b"/";
+    let root_fd = match client.open(
+        PathRef::new(root_path.as_ptr() as u64, root_path.len() as u32),
+        OpenFlags::READ | OpenFlags::DIRECTORY,
+        FileMode::empty(),
+    ) {
+        Ok(fd) => fd,
+        Err(_) => fail_and_park("[D1] FAIL reason=vfs-open-dir\n"),
+    };
+    let want: &[u8] = b"hello.txt";
+    let mut listed = false;
+    loop {
+        match client.readdir(root_fd) {
+            Err(_) => fail_and_park("[D1] FAIL reason=vfs-readdir\n"),
+            Ok(None) => break,
+            Ok(Some(entry)) => {
+                let len = entry.name_len as usize;
+                if len == want.len()
+                    && len <= entry.name.len()
+                    && &entry.name[..len] == want
+                {
+                    listed = true;
+                    break;
+                }
+            }
+        }
+    }
+    if client.close(root_fd).is_err() {
+        fail_and_park("[D1] FAIL reason=vfs-close-dir\n");
+    }
+    if !listed {
+        fail_and_park("[D1] FAIL reason=hello-not-listed\n");
+    }
+    print("[D1] readdir found \"hello.txt\"\n");
+
     let path = b"hello.txt";
     let fd = match client.open(
         PathRef::new(path.as_ptr() as u64, path.len() as u32),
