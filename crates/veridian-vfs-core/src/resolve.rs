@@ -537,10 +537,12 @@ mod tests {
     #[test]
     fn test_escape_control_bytes_rejected_before_climb() {
         // The control scan runs before component walking, so a control
-        // byte anywhere rejects as InvalidPath even in a path that
-        // would otherwise clamp or escape.
-        assert_eq!(fault(b"/a\t/../b"), VfsError::InvalidPath);
-        assert_eq!(fault(b"/a\x01/b"), VfsError::InvalidPath);
-        assert_eq!(fault(b"../a\x01"), VfsError::InvalidPath);
+        // byte anywhere rejects even in a path that would otherwise
+        // clamp or escape. Resolve view maps Control to the distinct
+        // ControlInPath code (Lane 2 Wave-4, -48); the legacy
+        // normalize_path_bytes view still maps it to InvalidPath.
+        assert_eq!(fault(b"/a\t/../b"), VfsError::ControlInPath);
+        assert_eq!(fault(b"/a\x01/b"), VfsError::ControlInPath);
+        assert_eq!(fault(b"../a\x01"), VfsError::ControlInPath);
     }
 }
