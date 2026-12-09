@@ -1186,6 +1186,15 @@ mod tests {
     /// PENDING_AFTER_SET trace pair (SYS_SEND path and the SYS_RECV
     /// delivery inside SYS_CALL), with identical endpoint/sender/receiver
     /// arguments. The event sink is serial-only, so this is structural.
+    ///
+    /// Exemption (intentional — do not "fix" by adding markers): the
+    /// SYS_CALL-to-SYS_REPLY_RECV direct-frame fastpath stages no
+    /// `pending_ipc` (the Blocked resume takes None and returns the frame
+    /// written there), so there is no staged state for the pair to bracket
+    /// and no TRANSFER_COMMIT to emit (that marker brackets the
+    /// deposit-then-stage commit of the pending path; a lone COMMIT would
+    /// break its 1:1 pairing). Frame write + Ready publish commit
+    /// atomically under the peer TCB lock.
     #[test]
     fn pending_trace_pair_brackets_every_set_pending_ipc_site() {
         let src = include_str!("../../../src/syscall/mod.rs");
