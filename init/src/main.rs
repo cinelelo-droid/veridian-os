@@ -21,6 +21,7 @@ use veridian_shared::syscall_abi::*;
 
 mod grant_sources;
 mod shell_verify;
+mod shell_filecmds;
 mod kbd_map;
 mod loader;
 mod registry_srv;
@@ -4730,6 +4731,16 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             &raw const *b"  cap           Show capability slots layout\r\n" as *const u8,
             46,
         );
+        shell_write_str(
+            shell_shmem,
+            shell_filecmds::HELP_LS.as_ptr(),
+            shell_filecmds::HELP_LS.len(),
+        );
+        shell_write_str(
+            shell_shmem,
+            shell_filecmds::HELP_CAT.as_ptr(),
+            shell_filecmds::HELP_CAT.len(),
+        );
     } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"echo " as *const u8, 5) {
         let msg_ptr = (cmd_ptr as usize + 5) as *const u8;
         let msg_len = if cmd_len >= 5 { cmd_len - 5 } else { 0 };
@@ -4856,6 +4867,38 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             &raw const *b"  Slot 11: Console Signal Endpoint\r\n" as *const u8,
             36,
         );
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"ls" as *const u8, 2)
+        || raw_starts_with(cmd_ptr, cmd_len, &raw const *b"ls " as *const u8, 3)
+    {
+        // Guest E2E stays CONDITIONAL: parse for real, report status.
+        let line = unsafe { core::slice::from_raw_parts(cmd_ptr, cmd_len) };
+        let mut emit = |chunk: &[u8]| {
+            let mut i = 0usize;
+            while i < chunk.len() {
+                shell_write_char(shell_shmem, chunk[i]);
+                i += 1;
+            }
+        };
+        match shell_filecmds::parse_ls(line) {
+            Ok(_) => shell_filecmds::write_conditional(&mut emit, b"ls"),
+            Err(e) => shell_filecmds::write_error(&mut emit, b"ls", b"", e),
+        }
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"cat" as *const u8, 3)
+        || raw_starts_with(cmd_ptr, cmd_len, &raw const *b"cat " as *const u8, 4)
+    {
+        // Guest E2E stays CONDITIONAL: parse for real, report status.
+        let line = unsafe { core::slice::from_raw_parts(cmd_ptr, cmd_len) };
+        let mut emit = |chunk: &[u8]| {
+            let mut i = 0usize;
+            while i < chunk.len() {
+                shell_write_char(shell_shmem, chunk[i]);
+                i += 1;
+            }
+        };
+        match shell_filecmds::parse_cat(line) {
+            Ok(_) => shell_filecmds::write_conditional(&mut emit, b"cat"),
+            Err(e) => shell_filecmds::write_error(&mut emit, b"cat", b"", e),
+        }
     } else {
         shell_write_str(
             shell_shmem,
