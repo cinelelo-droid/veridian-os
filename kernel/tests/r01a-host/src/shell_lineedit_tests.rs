@@ -6,7 +6,7 @@
 //! split and partial CSI), cursor invariants after every byte, history
 //! boundaries (exact capacity + overflow), and one scripted session.
 
-use super::init_shell_lineedit::{HISTORY_CAP, LINE_MAX, LineEditor};
+use super::init_shell_lineedit::{HISTORY_CAP, KeyEvent, KeyRoute, LINE_MAX, LineEditor};
 
 const UP: &[u8] = b"\x1b[A";
 const DOWN: &[u8] = b"\x1b[B";
@@ -418,4 +418,171 @@ fn scripted_session_type_edit_recall_submit_yields_exact_bytes() {
     assert_eq!(ed.history_len(), 2);
     assert_eq!(ed.history_entry(0).unwrap(), b"helo world");
     assert_eq!(ed.history_entry(1).unwrap(), b"hello world");
+}
+
+// --- Guest wiring: `route_byte` is the exact code `shell_main` calls. ---
+
+fn routed_typed(ed: &mut LineEditor, s: &[u8]) {
+    for &b in s {
+        match ed.route_byte(b) {
+            KeyRoute::Editor(ev) => {
+                assert!(!ev.submitted && !ev.aborted && !ev.clear_screen);
+            }
+            other => panic!("byte 0x{b:02x} routed to {other:?}, want Editor"),
+        }
+        assert!(ed.check_invariant());
+    }
+}
+
+fn routed_submit(ed: &mut LineEditor) -> Vec<u8> {
+    match ed.route_byte(b'\n') {
+        KeyRoute::Editor(KeyEvent {
+            submitted: true, ..
+        }) => {}
+        other => panic!("Enter routed to {other:?}, want Editor(submitted)"),
+    }
+    assert!(ed.check_invariant());
+    ed.submitted().unwrap_or(&[]).to_vec()
+}
+
+#[test]
+fn routed_keys_recall_history_and_resubmit() {
+    let mut ed = LineEditor::new();
+    routed_typed(&mut ed, b"first");
+    assert_eq!(routed_submit(&mut ed), b"first");
+    routed_typed(&mut ed, b"second");
+    assert_eq!(routed_submit(&mut ed), b"second");
+    // Up arrow through the wiring recalls the newest entry.
+    for &b in UP {
+        assert!(matches!(ed.route_byte(b), KeyRoute::Editor(_)));
+    }
+    assert_eq!(ed.line(), b"second");
+    assert!(ed.is_browsing());
+    // Down past newest restores the (empty) draft, still editor-owned.
+    for &b in DOWN {
+        assert!(matches!(ed.route_byte(b), KeyRoute::Editor(_)));
+    }
+    assert_eq!(ed.line(), b"");
+    assert_eq!(routed_submit(&mut ed), b"");
+    assert_eq!(ed.history_len(), 2);
+}
+
+#[test]
+fn routed_fallback_appends_ground_declined_bytes_like_legacy() {
+    let mut ed = LineEditor::new();
+    routed_typed(&mut ed, b"ab");
+    // Tab (0x09) and a ground high byte are declined by the model; the
+    // pre-editor guest stored and echoed them. Cursor does not move.
+    assert_eq!(ed.route_byte(0x09), KeyRoute::FallbackAppended);
+    assert_eq!(ed.line(), b"ab\t");
+    assert_eq!(ed.cursor(), 2);
+    assert_eq!(ed.route_byte(0x80), KeyRoute::FallbackAppended);
+    assert_eq!(ed.line(), b"ab\t\x80");
+    assert_eq!(ed.cursor(), 2);
+    // Fallback bytes are part of the submitted line, as legacy stored them.
+    assert_eq!(routed_submit(&mut ed), b"ab\t\x80");
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn routed_fallback_full_line_drops_declined_byte() {
+    let mut ed = LineEditor::new();
+    for _ in 0..LINE_MAX {
+        ed.feed_byte(b'a');
+    }
+    assert_eq!(ed.len(), LINE_MAX);
+    // Declined byte at full line: legacy dropped it (no store, no echo).
+    assert_eq!(ed.route_byte(0x09), KeyRoute::FallbackFull);
+    assert_eq!(ed.len(), LINE_MAX);
+    // A printable at full line is editor-owned (handled), not fallback.
+    assert!(matches!(ed.route_byte(b'b'), KeyRoute::Editor(_)));
+    assert_eq!(ed.len(), LINE_MAX);
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn routed_csi_high_byte_abort_never_falls_back_wave3() {
+    let mut ed = LineEditor::new();
+    routed_typed(&mut ed, b"old");
+    assert_eq!(routed_submit(&mut ed), b"old");
+    routed_typed(&mut ed, b"ab");
+    // ESC [ 0xFF 'A' through the wiring: every byte is editor-owned, the
+    // high byte aborts the CSI, and 'A' inserts literally instead of
+    // dispatching Up (which would recall "old").
+    for &b in b"\x1b[\xffA" {
+        assert!(
+            matches!(ed.route_byte(b), KeyRoute::Editor(_)),
+            "byte 0x{b:02x} must not fall back"
+        );
+    }
+    assert_eq!(ed.line(), b"abA");
+    assert!(!ed.line().contains(&0xFF));
+    assert!(!ed.has_pending_escape());
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn routed_partial_csi_bytes_are_editor_owned_not_fallback() {
+    let mut ed = LineEditor::new();
+    routed_typed(&mut ed, b"abcd");
+    // ESC, '[', and a numeric parameter byte: no flags, no fallback, no
+    // bytes leaked into the line; the final 'D' moves the cursor.
+    for &b in b"\x1b[1" {
+        match ed.route_byte(b) {
+            KeyRoute::Editor(ev) => assert!(!ev.line_changed && !ev.submitted),
+            other => panic!("partial CSI byte 0x{b:02x} routed to {other:?}"),
+        }
+        assert!(ed.has_pending_escape());
+        assert_eq!(ed.line(), b"abcd");
+    }
+    assert!(matches!(ed.route_byte(b'D'), KeyRoute::Editor(_)));
+    assert_eq!(ed.cursor(), 3);
+    assert_eq!(ed.line(), b"abcd");
+}
+
+#[test]
+fn routed_boundary_noops_are_editor_owned_not_legacy_fallback() {
+    let mut ed = LineEditor::new();
+    routed_typed(&mut ed, b"ab");
+    // Ctrl-A home, then backspace at cursor 0: editor no-op. The legacy
+    // reader would have popped the tail byte; the wiring must not.
+    assert!(matches!(
+        ed.route_byte(0x01),
+        KeyRoute::Editor(KeyEvent {
+            line_changed: true,
+            ..
+        })
+    ));
+    assert_eq!(
+        ed.route_byte(0x08),
+        KeyRoute::Editor(KeyEvent {
+            line_changed: false,
+            submitted: false,
+            aborted: false,
+            clear_screen: false,
+        })
+    );
+    assert_eq!(ed.line(), b"ab");
+    // Ctrl-E at end is likewise editor-owned with no event.
+    ed.route_byte(0x05);
+    assert!(matches!(ed.route_byte(0x05), KeyRoute::Editor(_)));
+    assert_eq!(ed.line(), b"ab");
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn routed_ctrl_c_mid_csi_aborts_through_wiring() {
+    let mut ed = LineEditor::new();
+    routed_typed(&mut ed, b"abc");
+    assert!(matches!(ed.route_byte(0x1B), KeyRoute::Editor(_)));
+    assert!(matches!(ed.route_byte(b'['), KeyRoute::Editor(_)));
+    assert!(ed.has_pending_escape());
+    match ed.route_byte(0x03) {
+        KeyRoute::Editor(KeyEvent { aborted: true, .. }) => {}
+        other => panic!("Ctrl-C mid-CSI routed to {other:?}, want aborted"),
+    }
+    assert!(!ed.has_pending_escape());
+    assert_eq!(ed.line(), b"");
+    assert_eq!(ed.history_len(), 0);
+    assert!(ed.check_invariant());
 }
