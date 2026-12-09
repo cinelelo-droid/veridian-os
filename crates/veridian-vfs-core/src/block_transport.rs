@@ -51,6 +51,7 @@ struct OpenFile {
     owner: ProcessId,
     entry: u8,
     offset: u64,
+    is_dir: bool,
 }
 
 /// A `no_std`, read-only [`VfsTransport`] over a caller-provided sector reader.
@@ -209,15 +210,14 @@ where
         {
             return fail(VfsError::ReadOnly);
         }
-        if req.flags.is_directory() {
-            return fail(VfsError::NotDirectory);
-        }
         if req.path.validate().is_err() || !req.path.is_valid() {
             return fail(VfsError::InvalidPath);
         }
 
         let path_len = req.path.len as usize;
         if path_len > D1_NAME_LEN + 1 {
+            // The only directory path ("/") is short; anything longer can
+            // never name a D1 object.
             return fail(VfsError::NotFound);
         }
         // PathRef explicitly names memory in the caller address space. This
@@ -225,7 +225,45 @@ where
         // null, length, and integer-width checks above.
         let path = unsafe { core::slice::from_raw_parts(req.path.ptr as *const u8, path_len) };
         let name = path.strip_prefix(b"/").unwrap_or(path);
-        if name.is_empty() || name.len() > D1_NAME_LEN {
+        // D1 has a single flat root directory containing regular files.
+        // `O_DIRECTORY` on "/" (or the empty path after the strip) opens the
+        // root for enumeration; any other directory open is NotDirectory and
+        // opening the root without `O_DIRECTORY` is IsDirectory.
+        if name.is_empty() {
+            if req.flags.is_directory() {
+                let slot = match self.handles.iter().position(Option::is_none) {
+                    Some(slot) => slot,
+                    None => return fail(VfsError::TooManyOpenFiles),
+                };
+                let raw_handle = self.next_handle;
+                self.next_handle = match self.next_handle.checked_add(1) {
+                    Some(next) => next,
+                    None => return fail(VfsError::InternalError),
+                };
+                let handle = VfsHandle::new(raw_handle);
+                self.handles[slot] = Some(OpenFile {
+                    handle,
+                    owner: req.header.pid,
+                    entry: 0,
+                    offset: 0,
+                    is_dir: true,
+                });
+                return OpenResponse {
+                    header: VfsReplyHeader::ok(
+                        VfsOpcode::Open,
+                        req.header.request_id,
+                        req.header.pid,
+                        OpenResponse::payload_size(),
+                    ),
+                    handle,
+                };
+            }
+            return fail(VfsError::IsDirectory);
+        }
+        if req.flags.is_directory() {
+            return fail(VfsError::NotDirectory);
+        }
+        if name.len() > D1_NAME_LEN {
             return fail(VfsError::NotFound);
         }
         let entry_index = match self.entries[..self.entry_count].iter().position(|entry| {
@@ -249,6 +287,7 @@ where
             owner: req.header.pid,
             entry: entry_index as u8,
             offset: 0,
+            is_dir: false,
         });
 
         OpenResponse {
@@ -301,6 +340,9 @@ where
             None => return fail(VfsError::BadHandle),
         };
         let open = self.handles[handle_index].unwrap();
+        if open.is_dir {
+            return fail(VfsError::IsDirectory);
+        }
         let entry = self.entries[open.entry as usize];
         let available = entry.byte_len.saturating_sub(open.offset);
         let count = core::cmp::min(available, u64::from(req.buf.len)) as usize;
@@ -376,6 +418,9 @@ where
             None => return fail(VfsError::BadHandle, 0),
         };
         let open = self.handles[index].unwrap();
+        if open.is_dir {
+            return fail(VfsError::IsDirectory, 0);
+        }
         let entry = self.entries[open.entry as usize];
         let base = match req.whence {
             SeekWhence::Set => 0i128,
@@ -414,6 +459,22 @@ where
             }
         };
         let open = self.handles[index].unwrap();
+        if open.is_dir {
+            return StatResponse {
+                header: VfsReplyHeader::ok(
+                    VfsOpcode::Stat,
+                    req.header.request_id,
+                    req.header.pid,
+                    StatResponse::payload_size(),
+                ),
+                stat: FileStat::new(
+                    FileType::Dir,
+                    0,
+                    FileMode::new_directory(0o555),
+                    2,
+                ),
+            };
+        }
         let entry = self.entries[open.entry as usize];
         StatResponse {
             header: VfsReplyHeader::ok(
@@ -432,11 +493,12 @@ where
     }
 
     fn send_readdir(&mut self, req: &ReadDirRequest) -> ReadDirResponse {
-        ReadDirResponse {
-            header: Self::unsupported_header(
+        let fail = |error| ReadDirResponse {
+            header: Self::error_header(
                 VfsOpcode::ReadDir,
                 req.header.request_id,
                 req.header.pid,
+                error,
             ),
             entry: VfsDirEntry {
                 file_type: FileType::Unknown,
@@ -446,6 +508,58 @@ where
                 name: [0; VFS_DIRENT_NAME_MAX],
             },
             has_entry: 0,
+            end_of_dir: 0,
+            reserved: 0,
+        };
+        let index = match self.handle_index(req.handle, req.header.pid) {
+            Some(index) => index,
+            None => return fail(VfsError::BadHandle),
+        };
+        let open = self.handles[index].unwrap();
+        if !open.is_dir {
+            return fail(VfsError::NotDirectory);
+        }
+        let cursor = open.offset as usize;
+        if cursor >= self.entry_count {
+            return ReadDirResponse {
+                header: VfsReplyHeader::ok(
+                    VfsOpcode::ReadDir,
+                    req.header.request_id,
+                    req.header.pid,
+                    ReadDirResponse::payload_size(),
+                ),
+                entry: VfsDirEntry {
+                    file_type: FileType::Unknown,
+                    name_len: 0,
+                    reserved: 0,
+                    size: 0,
+                    name: [0; VFS_DIRENT_NAME_MAX],
+                },
+                has_entry: 0,
+                end_of_dir: 1,
+                reserved: 0,
+            };
+        }
+        let entry = self.entries[cursor];
+        let mut name = [0u8; VFS_DIRENT_NAME_MAX];
+        let name_len = entry.name_len as usize;
+        name[..name_len].copy_from_slice(&entry.name[..name_len]);
+        self.handles[index].as_mut().unwrap().offset += 1;
+        ReadDirResponse {
+            header: VfsReplyHeader::ok(
+                VfsOpcode::ReadDir,
+                req.header.request_id,
+                req.header.pid,
+                ReadDirResponse::payload_size(),
+            ),
+            entry: VfsDirEntry {
+                file_type: FileType::File,
+                name_len: name_len as u16,
+                reserved: 0,
+                size: entry.byte_len,
+                name,
+            },
+            has_entry: 1,
             end_of_dir: 0,
             reserved: 0,
         }
@@ -829,6 +943,153 @@ mod tests {
             ),
             handle: VfsHandle::INVALID,
         });
-        assert_eq!(error(response.header), Some(VfsError::Unsupported));
+        assert_eq!(error(response.header), Some(VfsError::BadHandle));
+    }
+
+    fn open_dir<F>(transport: &mut BlockVfsTransport<F>, path: &[u8]) -> OpenResponse
+    where
+        F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+    {
+        transport.send_open(&OpenRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Open, 10, PID, OpenRequest::payload_size()),
+            path: PathRef::new(path.as_ptr() as u64, path.len() as u32),
+            flags: OpenFlags::READ | OpenFlags::DIRECTORY,
+            mode: FileMode::empty(),
+            _pad: [0; 2],
+        })
+    }
+
+    fn readdir<F>(transport: &mut BlockVfsTransport<F>, handle: VfsHandle) -> ReadDirResponse
+    where
+        F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+    {
+        transport.send_readdir(&ReadDirRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::ReadDir,
+                11,
+                PID,
+                ReadDirRequest::payload_size(),
+            ),
+            handle,
+        })
+    }
+
+    fn dir_name(response: &ReadDirResponse) -> Vec<u8> {
+        response.entry.name[..response.entry.name_len as usize].to_vec()
+    }
+
+    #[test]
+    fn readdir_lists_entries_including_hello_txt() {
+        let mut transport = transport(image(&[
+            (b"hello.txt", 1, b"hi"),
+            (b"second", 2, b"xy"),
+        ]));
+        let dir = open_dir(&mut transport, b"/");
+        assert!(dir.header.result.is_ok());
+
+        let first = readdir(&mut transport, dir.handle);
+        assert!(first.header.result.is_ok());
+        assert_eq!(first.has_entry, 1);
+        assert_eq!(first.end_of_dir, 0);
+        assert_eq!(dir_name(&first), b"hello.txt");
+        assert_eq!(first.entry.file_type, FileType::File);
+        assert_eq!(first.entry.size, 2);
+        first.entry.validate().unwrap();
+
+        let second = readdir(&mut transport, dir.handle);
+        assert!(second.header.result.is_ok());
+        assert_eq!(second.has_entry, 1);
+        assert_eq!(dir_name(&second), b"second");
+
+        let eof = readdir(&mut transport, dir.handle);
+        assert!(eof.header.result.is_ok());
+        assert_eq!(eof.has_entry, 0);
+        assert_eq!(eof.end_of_dir, 1);
+        // Repeated reads at EOF stay at EOF.
+        let eof_again = readdir(&mut transport, dir.handle);
+        assert_eq!(eof_again.has_entry, 0);
+        assert_eq!(eof_again.end_of_dir, 1);
+    }
+
+    #[test]
+    fn readdir_on_empty_image_reports_eof_immediately() {
+        let mut transport = transport(image(&[]));
+        let dir = open_dir(&mut transport, b"/");
+        assert!(dir.header.result.is_ok());
+        let response = readdir(&mut transport, dir.handle);
+        assert!(response.header.result.is_ok());
+        assert_eq!(response.has_entry, 0);
+        assert_eq!(response.end_of_dir, 1);
+        response.entry.validate_eof().unwrap();
+    }
+
+    #[test]
+    fn readdir_refuses_invalid_and_file_handles() {
+        let mut transport = transport(image(&[(b"hello.txt", 1, b"hi")]));
+        let invalid = readdir(&mut transport, VfsHandle::INVALID);
+        assert_eq!(error(invalid.header), Some(VfsError::BadHandle));
+
+        let file = open(&mut transport, b"hello.txt").handle;
+        let not_dir = readdir(&mut transport, file);
+        assert_eq!(error(not_dir.header), Some(VfsError::NotDirectory));
+    }
+
+    #[test]
+    fn directory_open_rules_and_dir_guards_hold() {
+        let mut transport = transport(image(&[(b"hello.txt", 1, b"hi")]));
+        // Root without O_DIRECTORY is a directory, not a missing file.
+        let path = b"/";
+        let without_flag = transport.send_open(&OpenRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Open, 12, PID, OpenRequest::payload_size()),
+            path: PathRef::new(path.as_ptr() as u64, path.len() as u32),
+            flags: OpenFlags::RDONLY,
+            mode: FileMode::empty(),
+            _pad: [0; 2],
+        });
+        assert_eq!(error(without_flag.header), Some(VfsError::IsDirectory));
+
+        // O_DIRECTORY on a regular file is refused.
+        let file_path = b"hello.txt";
+        let file_as_dir = transport.send_open(&OpenRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Open, 13, PID, OpenRequest::payload_size()),
+            path: PathRef::new(file_path.as_ptr() as u64, file_path.len() as u32),
+            flags: OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+            mode: FileMode::empty(),
+            _pad: [0; 2],
+        });
+        assert_eq!(error(file_as_dir.header), Some(VfsError::NotDirectory));
+
+        // Byte and stat operations on a directory handle are typed.
+        let dir = open_dir(&mut transport, b"/").handle;
+        let mut output = [0u8; 4];
+        assert_eq!(
+            error(read(&mut transport, dir, &mut output).header),
+            Some(VfsError::IsDirectory)
+        );
+        let seek = transport.send_seek(&SeekRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Seek, 14, PID, SeekRequest::payload_size()),
+            handle: dir,
+            offset: 0,
+            whence: SeekWhence::Set,
+            _pad: [0; 7],
+        });
+        assert_eq!(error(seek.header), Some(VfsError::IsDirectory));
+        let stat = transport.send_stat(&StatRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Stat, 15, PID, StatRequest::payload_size()),
+            handle: dir,
+        });
+        assert!(stat.header.result.is_ok());
+        assert_eq!(stat.stat.file_type, FileType::Dir);
+
+        // The directory handle closes like any other handle.
+        let close = transport.send_close(&CloseRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Close, 16, PID, CloseRequest::payload_size()),
+            handle: dir,
+        });
+        assert!(close.header.result.is_ok());
+        assert_eq!(
+            error(readdir(&mut transport, dir).header),
+            Some(VfsError::BadHandle)
+        );
     }
 }
