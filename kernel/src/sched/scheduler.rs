@@ -3513,6 +3513,25 @@ fn delete_thread_identified_inner(
         entry.tcb.notification_bits = 0;
     }
 
+    // Abandoned-waiter sweep (Lane 3, Wave 9): phase 1 above is the
+    // deletion linearization point — the identity matched under the TCB
+    // lock and is now Inactive+dying, so it can never claim again.
+    // Sweeping here, rather than after the phase-3 erase, also frees the
+    // slots when the erase later returns busy (active users) and the
+    // reaper retries; the sweep is idempotent across those retries.
+    // It runs before the kill stamp below so a self-waited death stages
+    // `Unclaimed` for a future waiter instead of being freed as a met
+    // record nobody can claim.
+    let swept_waiter_records = sweep_abandoned_exit_waiter(identity);
+    if swept_waiter_records > 0 {
+        crate::serial_println!(
+            "[SCHED] delete_thread: swept {} abandoned exit-wait rendezvous of thread {} gen {}",
+            swept_waiter_records,
+            identity.index,
+            identity.generation
+        );
+    }
+
     // D-door kill stamp (Lane 3, Wave 3): the phase-1 publication above is
     // the death of this incarnation. First-terminal-wins keeps an earlier
     // orderly/fault record; a TableFull refusal never blocks the teardown.
@@ -3958,6 +3977,39 @@ pub fn unpublish_exit_wait(waiter: TcbIdentity, deceased: TcbIdentity) {
 /// `Claimed` tombstone is recycled; live rendezvous survive the sweep.
 pub fn release_claimed_exit_notice(identity: TcbIdentity) -> bool {
     EXIT_NOTICES.lock().release_if_claimed(identity)
+}
+
+/// Sweep rendezvous abandoned by a deleted waiter (Lane 3, Wave 9).
+/// The only production caller is `delete_thread_identified_inner`,
+/// immediately after its phase-1 publication (Inactive+dying under the
+/// TCB lock): from that linearization point the identity can never
+/// wake, claim or re-register — `dying` is sticky for the occupant and
+/// slot reuse bumps the generation — so freeing its `AwaitingExit` and
+/// `Notified` records cannot lose a claimable death. Evidence is
+/// re-captured under the TCB lock and released before the table lock
+/// is taken (the `note_thread_exit` pattern, no nested holding); the
+/// capture-to-sweep window is safe because reuse only ever replaces
+/// the occupant with a different generation, which the sweep's
+/// full-identity match cannot touch. Any other evidence shape refuses
+/// fail-closed in the guarded sweep.
+pub fn sweep_abandoned_exit_waiter(identity: TcbIdentity) -> usize {
+    let (slot_present, generation_matches, dying) = match THREADS.get(identity.index) {
+        Some(slot) => match slot.lock().as_ref() {
+            Some(entry) => (
+                true,
+                identity.matches(identity.index, entry.tcb.generation),
+                entry.tcb.dying,
+            ),
+            None => (false, false, false),
+        },
+        None => (false, false, false),
+    };
+    EXIT_NOTICES.lock().sweep_abandoned_waiter_guarded(
+        identity,
+        slot_present,
+        generation_matches,
+        dying,
+    )
 }
 
 /// Stamp the FAULTED terminal transition for the current thread. Called by
