@@ -845,3 +845,173 @@ fn ground_ignored_controls_and_high_bytes_never_enter_line_wave23() {
     }
     assert!(ed.check_invariant());
 }
+
+// --- Wave-24 guest repaint terminal-injection audit (Lane 1, shell22). ---
+//
+// `route_byte` fallback-appends ground-declined bytes (other C0 controls
+// such as Tab, and 0x80..=0xFF) into the stored line per the legacy
+// contract pinned above, and guest `shell_repaint_line`
+// (init/src/main.rs) reprints the stored line. The pins below first
+// classify exactly which bytes can reach the stored line, then pin the
+// repaint emission contract: non-printable stored bytes must render as
+// the visible placeholder '?' (the refused-byte form already used by
+// `console_draw_glyph` in init/src/main.rs), never raw. The fix is
+// display-only: stored line and routing stay byte-identical.
+
+/// Mirror of the stored-line emission segment of guest
+/// `shell_repaint_line` (init/src/main.rs): the bytes written for
+/// `editor.line()` between the two prompt writes. Guest code is not
+/// host-importable, so this mirror tracks that function by hand; the
+/// source pin below binds the mirror to the production text.
+fn repaint_emitted_line(line: &[u8]) -> Vec<u8> {
+    // Fixed guest behavior: per-byte display sanitize in
+    // `shell_repaint_line` (printable 0x20..=0x7E passes, else '?').
+    // Before the fix this mirror was the raw bulk write and the
+    // wave24 pins failed, demonstrating the injection.
+    line.iter()
+        .map(|&c| if c >= 0x20 && c <= 0x7E { c } else { b'?' })
+        .collect()
+}
+
+#[test]
+fn wave24_fallback_storage_classification_exhaustive() {
+    // Every byte value, routed into a fresh editor: ground-declined
+    // bytes (other C0 controls + 0x80..=0xFF) fall back and are stored;
+    // handled controls, ESC, Enter and printables are editor-owned.
+    for b in 0u8..=0xFF {
+        let mut ed = LineEditor::new();
+        let declined = !matches!(
+            b,
+            0x01 | 0x03 | 0x05 | 0x08 | 0x0C | 0x7F | b'\n' | b'\r' | 0x1B
+        ) && !(0x20..=0x7E).contains(&b);
+        match ed.route_byte(b) {
+            KeyRoute::FallbackAppended => {
+                assert!(declined, "byte 0x{b:02x} fell back but is handled/printable/ESC");
+                assert_eq!(ed.line(), &[b], "fallback byte 0x{b:02x} stored verbatim");
+                assert_eq!(ed.cursor(), 0, "fallback leaves cursor unchanged");
+            }
+            KeyRoute::Editor(_) => {
+                assert!(!declined, "byte 0x{b:02x} declined at ground but editor-routed");
+            }
+            KeyRoute::FallbackFull => {
+                panic!("byte 0x{b:02x} on an empty line cannot be FallbackFull");
+            }
+        }
+        assert!(ed.check_invariant(), "invariant after routing 0x{b:02x}");
+        assert!(!ed.line().contains(&0x1B), "ESC stored after routing 0x{b:02x}");
+    }
+    // Fallback appends at END of line even with the cursor mid-line,
+    // cursor unmoved (legacy storage contract; display fix must not
+    // disturb it).
+    let mut ed = LineEditor::new();
+    routed_typed(&mut ed, b"ab");
+    ed.feed(LEFT);
+    assert_eq!(ed.cursor(), 1);
+    assert_eq!(ed.route_byte(0x09), KeyRoute::FallbackAppended);
+    assert_eq!(ed.line(), b"ab\t");
+    assert_eq!(ed.cursor(), 1);
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn wave24_stored_line_never_contains_esc() {
+    // ESC itself can never be stored (handled at ground; escape framing
+    // is consumed by the parser), through any feed/route/recall path.
+    // The repaint sanitize still maps ESC defensively (see mirror pin).
+    let mut ed = LineEditor::new();
+    routed_typed(&mut ed, b"ab");
+    for seq in [
+        UP, DOWN, LEFT, RIGHT, b"\x1bOD" as &[u8], b"\x1bOC", b"\x1b\x1b[D",
+        b"\x1b[\x80A", b"\x1b[2J", b"\x1bx",
+    ] {
+        for &b in seq {
+            ed.route_byte(b);
+            assert!(!ed.line().contains(&0x1B), "ESC stored via {seq:02x?}");
+            assert!(ed.check_invariant());
+        }
+    }
+    // Fallback bytes survive submit + recall verbatim (storage), still
+    // with no ESC; only the display layer may change how they render.
+    let mut ed = LineEditor::new();
+    routed_typed(&mut ed, b"a");
+    assert_eq!(ed.route_byte(0x09), KeyRoute::FallbackAppended);
+    assert_eq!(ed.route_byte(0x80), KeyRoute::FallbackAppended);
+    assert_eq!(routed_submit(&mut ed), b"a\t\x80");
+    for &b in UP {
+        assert!(matches!(ed.route_byte(b), KeyRoute::Editor(_)));
+    }
+    assert_eq!(ed.line(), b"a\t\x80");
+    assert!(!ed.line().contains(&0x1B));
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn wave24_repaint_emits_no_raw_controls() {
+    // Stored line built through the real guest wiring, holding Tab, a
+    // NUL-class C0 byte and high bytes from the fallback path.
+    let mut ed = LineEditor::new();
+    routed_typed(&mut ed, b"ab");
+    for b in [0x09u8, 0x00, 0x80, 0xFF] {
+        assert_eq!(ed.route_byte(b), KeyRoute::FallbackAppended);
+    }
+    assert_eq!(ed.line(), b"ab\t\x00\x80\xff");
+    // Repaint contract: printables pass through, every other stored
+    // byte renders as '?' (console_draw_glyph's refused-byte form),
+    // 1 byte : 1 column so repaint cursor math stays exact.
+    let emitted = repaint_emitted_line(ed.line());
+    assert_eq!(emitted, b"ab????");
+    assert_eq!(emitted.len(), ed.line().len());
+    assert!(
+        emitted.iter().all(|&c| (0x20..=0x7E).contains(&c)),
+        "repaint emitted a raw control/high byte: {emitted:02x?}"
+    );
+    // Display-only: the stored line is byte-identical after repaint.
+    assert_eq!(ed.line(), b"ab\t\x00\x80\xff");
+    assert!(ed.check_invariant());
+    // Recalled history (same stored bytes) sanitizes identically.
+    assert_eq!(routed_submit(&mut ed), b"ab\t\x00\x80\xff");
+    for &b in UP {
+        ed.route_byte(b);
+    }
+    assert_eq!(repaint_emitted_line(ed.line()), b"ab????");
+    // ESC cannot be stored (pinned above), but the display layer maps
+    // it too, so no stored byte can ever inject a sequence.
+    let emitted = repaint_emitted_line(b"a\x1b[2Jb");
+    assert_eq!(emitted, b"a?[2Jb");
+    assert!(!emitted.contains(&0x1B));
+    // A pure printable line repaints byte-identically (no overreach).
+    assert_eq!(repaint_emitted_line(b"echo hi ~!"), b"echo hi ~!");
+}
+
+#[test]
+fn wave24_repaint_source_sanitizes_stored_line() {
+    // Bind the mirror to production: guest `shell_repaint_line` must
+    // sanitize per byte instead of bulk-writing the stored line raw.
+    let src = crate::source_pins::read_anchor("init/src/main.rs");
+    let start = src
+        .find("fn shell_repaint_line")
+        .expect("shell_repaint_line present in init/src/main.rs");
+    let body = &src[start..];
+    let body = match body.find("\nfn ") {
+        Some(end) => &body[..end],
+        None => body,
+    };
+    assert!(
+        body.contains("b'?'"),
+        "shell_repaint_line must render refused bytes as '?' placeholder"
+    );
+    assert!(
+        body.contains("0x20") && body.contains("0x7E"),
+        "shell_repaint_line must gate emission on the printable range 0x20..=0x7E"
+    );
+    assert!(
+        !body.contains("shell_write_str(shell_shmem, line.as_ptr(), line.len())"),
+        "shell_repaint_line must not bulk-write the stored line raw"
+    );
+    // Rationale anchor: '?' is the form the surrounding console echo
+    // path (console_draw_glyph) already uses for refused bytes.
+    assert!(
+        src.contains("(b'?' - 32)"),
+        "console_draw_glyph '?' refused-byte form anchor missing"
+    );
+}
