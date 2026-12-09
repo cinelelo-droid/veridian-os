@@ -7733,3 +7733,10 @@ mod lane8_wave42_sec_pins;
 // try_recv decode_data call, Decoded data_len construction.
 #[cfg(test)]
 mod lane8_wave42_census_pins;
+// Lane 8 Wave-43 (sec41): verification of the Wave-42 Lane1
+// cat spec steps (a)-(e) against production bodies — handle
+// parse shape, send-door blast radius, EOF chain with the
+// iteration bound STOPPED as not derivable, verbatim sink,
+// notice fallback (see header). Test-only; TESTED only.
+#[cfg(test)]
+mod lane8_wave43_sec_pins;
