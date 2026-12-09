@@ -1488,3 +1488,100 @@ contrast anchor kept). Gates observed: kernel check from
 ("CARGO_TARGET_DIR=/home/leonardo/veridian-os/target",
 "RUST_MIN_STACK=67108864"). Evidence grade: TESTED only;
 no QEMU on host, never booted.
+
+## Lane 7 sec27 append: Ready-migration internal write atomicity (sec26 residual)
+
+Branch "orch2/lane7-sec27" from "694fe2c95" (wave-28 tip).
+Closes the sec26 residual above. Line numbers are post-fix
+at this base unless marked pre-fix. **Verdict: the named
+vanish/recycle race is not reachable; an adjacent
+in-flight-migration gap in the same recheck is reachable
+in code shape and fixed minimally in "scheduler.rs" only
+(plus pin).**
+
+**Lock discipline trace.** The Ready branch of
+"set_affinity_identity" ("scheduler.rs:2914") holds the
+source core queue lock ("CORE_QUEUES[current_cpu].lock()",
+":2964") across the whole migration, but the per-slot
+THREADS lock (spin mutex, ":10", ":202") is dropped and
+reacquired at every internal step: identity recheck
+(":2966-2976", dropped at scope end), queue removal
+("remove_from_ready_queues_inner" re-locks per neighbor),
+the mask write (":2980", a temporary guard), begin
+("begin_remote_migration" ":1087"), both rollbacks, and
+the checked requeue. Holding THREADS across the branch
+instead would self-deadlock those helpers, so the queue
+lock plus per-step revalidation is the discipline to pin.
+
+**Vanish/recycle: not reachable.** The only slot erase is
+delete phase 3 ("*thread = None", ":3842"), which runs
+under the assigned CPU queue lock after an identity match
+(":3810-3818"); the Ready branch never changes the
+assignment (still source until the destination drain
+flips it), so a concurrent deleter blocks on the held
+source queue until both rollbacks finish. Recycling
+needs a None slot ("alloc_slot" ":889") and installs a
+fresh monotonic generation ("tcb.rs:336"; the reserved
+placeholder is Inactive generation 0), so no mask write
+or rollback can land on a recycled occupant: the occupant
+is frozen while the queue is held. A delete phase-1 flip
+to Inactive+dying ("delete_thread_identified_inner"
+":3724", admissible for Ready with no users and no active
+CPU, "lifetime.rs:268-285") uses only the THREADS lock
+and can land in a dropped window, but begin revalidates
+dying/state/assigned/active under the THREADS lock
+(":1089-1096") and refuses, the rollback requeue
+revalidates generation/Ready/dying/assigned in the
+checked linker (":1368-1372") and refuses, and the
+destination drain revalidates generation/state/dying/
+migrating/sequence before flipping the assignment
+(":1626-1644"). The flip costs a refused migration on a
+dying entry that the deleter then erases; no lost wakeup
+and no recycled-slot write.
+
+**Demonstrated gap and fix.** The Ready identity recheck
+(pre-fix ":2968-2971") pinned generation, assignment,
+Ready, and dying, but not "is_migrating". A second setter
+(or a TCB-migrate caller) queued behind an in-flight
+migration on the source queue sees assignment still
+source and state still Ready, passes the recheck, removes
+(nothing queued), writes its mask with no assignment
+following, fails begin at the "is_migrating" refusal
+(":1096"), and its rollback restores its own snapshot
+mask (clobbering the first setter mask when the snapshot
+predates that write) and requeues the in-transit thread
+on the source queue: double placement, source queue plus
+target mailbox, with the drain later accepting it onto
+the target. The fix adds "entry.tcb.is_migrating" to the
+recheck ("scheduler.rs:2972" post-fix), mirroring the
+"migrate_thread_core_identity" snapshot (":3097") and
+begin; refusal returns before removal and before the
+mask write, leaving the in-flight migration untouched
+for the caller to retry after the drain. Failing-pin-
+first: the sec27 pin failed pre-fix ("Ready recheck
+refuses an in-flight migration (sec27)"), passes
+post-fix.
+
+**Residual (documented, not fixed here).** The Ready
+internal mask writes stay if-let-Some without a
+generation recheck, safe under the frozen-occupant
+invariant pinned above (queue held, assignment still
+source, erase needs the queue lock). The sec25
+two-concurrent-non-Ready-setters last-writer-wins
+placement also remains.
+
+Pins: "sec27_set_affinity_ready_migration_atomicity_pin"
+new (recheck window carries generation/dying/is_migrating
+under the held queue before removal; step order queue,
+removal, mask, begin, enqueue with both rollbacks
+restoring the snapshot mask on the held queue; erase
+under queue lock after identity match; alloc requires
+None; begin and drain revalidation predicates before any
+assignment flip). Gates observed: kernel check from
+"/tmp" ("cargo check -p veridian-kernel" via
+"--manifest-path") exit 0; filtered "sec27" 1/1, "sec26"
+1/1 (pin unchanged), "sec25" 1/1, "sec24" 1/1,
+"set_affinity" 4/4, "usercopy_plan" 43/43 host tests pass
+("CARGO_TARGET_DIR=/home/leonardo/veridian-os/target",
+"RUST_MIN_STACK=67108864"). Evidence grade: TESTED only;
+no QEMU on host, never booted.

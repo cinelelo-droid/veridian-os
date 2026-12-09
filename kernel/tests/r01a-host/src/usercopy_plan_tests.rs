@@ -2743,3 +2743,187 @@ fn sec26_set_affinity_missing_tcb_setter_pin() {
         "mask-only missing refusal names stale identity (sec26)"
     );
 }
+
+/// sec27 (Lane 7 wave-29): Ready-migration internal write
+/// atomicity, the sec26 residual. The Ready branch of
+/// set_affinity_identity holds the source core queue lock
+/// across the whole migration but drops the per-slot THREADS
+/// lock between the internal steps (identity recheck, queue
+/// removal, mask write, begin, enqueue, and both rollbacks),
+/// so the named question is whether the entry can vanish or
+/// be recycled between steps. It cannot: the only slot erase
+/// (delete phase 3) runs under the assigned CPU queue lock
+/// after an identity match, and recycling needs a None slot
+/// (alloc_slot) plus a fresh monotonic generation, both
+/// excluded while the source queue is held and the assignment
+/// still names the source. A delete phase-1 flip to
+/// Inactive+dying uses only the THREADS lock and can land in
+/// a dropped window, but begin_remote_migration revalidates
+/// dying/state/assigned/active under the THREADS lock, the
+/// rollback requeue revalidates generation/Ready/dying/
+/// assigned in the checked linker, and the destination drain
+/// revalidates generation/state/dying/migrating/sequence
+/// before flipping the assignment, so the flip costs only a
+/// refused migration on a dying entry, never a write to a
+/// recycled slot. The demonstrated gap is adjacent: the
+/// Ready identity recheck omitted the is_migrating conjunct,
+/// so a second setter queued behind an in-flight migration
+/// (assignment still source, state still Ready) passed the
+/// recheck, wrote its mask, failed begin_remote_migration,
+/// and its rollback requeued the in-transit thread on the
+/// source queue (double placement: source queue plus target
+/// mailbox) while restoring its own stale snapshot mask. The
+/// fix adds the is_migrating conjunct to the recheck,
+/// mirroring migrate_thread_core_identity and begin. The
+/// THREADS lock cannot be held across the branch instead:
+/// the queue helpers re-lock the same spin mutex. Failing-
+/// pin-first: pre-fix the recheck window carries no
+/// is_migrating conjunct. Textual pin only: no boot claim.
+#[test]
+fn sec27_set_affinity_ready_migration_atomicity_pin() {
+    let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let at = sched.find("pub fn set_affinity_identity(").expect("affinity fn");
+    let rest = &sched[at..];
+    let stop = rest.find("pub fn migrate_thread_core(").expect("affinity end");
+    let affinity = &rest[..stop];
+
+    // Ready branch window: from the Ready test to the non-Ready
+    // guard, under the held source queue lock.
+    let ready_at = affinity
+        .find("if state == ThreadState::Ready {")
+        .expect("Ready branch");
+    let ready_rest = &affinity[ready_at..];
+    let else_at = ready_rest.find("} else {").expect("Ready branch end");
+    let ready = &ready_rest[..else_at];
+
+    let queue_at = ready
+        .find("CORE_QUEUES[current_cpu].lock()")
+        .expect("Ready branch source queue lock");
+    let remove_at = ready
+        .find("remove_from_ready_queues_inner(&mut q_current, thread_idx);")
+        .expect("Ready branch queue removal");
+    let recheck = &ready[queue_at..remove_at];
+    assert!(
+        recheck.contains("entry.tcb.generation != generation"),
+        "Ready recheck pins generation under the queue lock (sec27)"
+    );
+    assert!(
+        recheck.contains("entry.tcb.dying"),
+        "Ready recheck pins not-dying under the queue lock (sec27)"
+    );
+    let migrating_at = recheck
+        .find("entry.tcb.is_migrating")
+        .expect("Ready recheck refuses an in-flight migration (sec27)");
+    let refusal_at = recheck
+        .find("thread state changed during affinity migration")
+        .expect("Ready recheck refusal string (sec27)");
+    assert!(
+        migrating_at < refusal_at,
+        "is_migrating refusal precedes removal and the mask write (sec27)"
+    );
+
+    // Internal step order on the held queue: removal, mask
+    // write, begin, enqueue; both rollbacks restore the
+    // snapshot mask and requeue on the held queue.
+    let mask_at = ready
+        .find("entry.tcb.affinity_mask = affinity_mask;")
+        .expect("Ready branch mask write");
+    let begin_at = ready
+        .find("begin_remote_migration(thread_idx, current_cpu, valid_cpu)")
+        .expect("Ready branch migration begin");
+    let enqueue_at = ready
+        .find("enqueue_remote_ready(message)")
+        .expect("Ready branch mailbox enqueue");
+    assert!(
+        queue_at < remove_at && remove_at < mask_at && mask_at < begin_at && begin_at < enqueue_at,
+        "Ready steps stay ordered under the held queue lock (sec27)"
+    );
+    assert_eq!(
+        ready.matches("entry.tcb.affinity_mask = previous_affinity;").count(),
+        2,
+        "both Ready rollbacks restore the snapshot mask (sec27)"
+    );
+    assert!(
+        ready.contains("push_ready_checked_inner(") && ready.contains("&mut q_current"),
+        "Ready rollbacks requeue on the held source queue (sec27)"
+    );
+
+    // Frozen occupant: the only slot erase runs under the
+    // assigned CPU queue lock after an identity match, and
+    // recycling requires a None slot.
+    let del_at = sched
+        .find("fn delete_thread_identified_inner(")
+        .expect("delete inner");
+    let del_rest = &sched[del_at..];
+    let del_stop = del_rest
+        .find("unbind_tcb_objects_for(identity)")
+        .expect("delete phase 3 end");
+    let del = &del_rest[..del_stop];
+    let del_queue_at = del
+        .find("CORE_QUEUES[cpu].lock()")
+        .expect("delete erase under the queue lock (sec27)");
+    let del_match_at = del
+        .find("identity.matches(thread_idx, entry.tcb.generation)")
+        .expect("delete erase identity match (sec27)");
+    let erase_at = del.find("*thread = None;").expect("slot erase (sec27)");
+    assert!(
+        del_queue_at < erase_at && del_match_at < erase_at,
+        "erase needs the queue lock and identity: no vanish under a held queue (sec27)"
+    );
+    let alloc_at = sched.find("pub fn alloc_slot()").expect("alloc slot");
+    let alloc_rest = &sched[alloc_at..];
+    let alloc_stop = alloc_rest.find("mod alloc_storm").expect("alloc end");
+    assert!(
+        alloc_rest[..alloc_stop].contains("slot.is_none()"),
+        "recycling requires a None slot from alloc_slot (sec27)"
+    );
+
+    // Begin and drain revalidate the candidate shape under
+    // the THREADS lock before any assignment flip.
+    let begin_fn_at = sched
+        .find("fn begin_remote_migration(")
+        .expect("begin migration fn");
+    let begin_rest = &sched[begin_fn_at..];
+    let begin_stop = begin_rest
+        .find("fn rollback_remote_migration(")
+        .expect("begin migration end");
+    let begin_fn = &begin_rest[..begin_stop];
+    for needle in [
+        "entry.tcb.dying",
+        "entry.tcb.state != ThreadState::Ready",
+        "entry.tcb.active_on_cpu.is_some()",
+        "entry.tcb.is_migrating",
+    ] {
+        assert!(
+            begin_fn.contains(needle),
+            "begin revalidates candidate shape: {needle} (sec27)"
+        );
+    }
+    let drain_at = sched.find("fn drain_push_mailbox(").expect("drain fn");
+    let drain_rest = &sched[drain_at..];
+    let drain_stop = drain_rest
+        .find("fn remove_from_ready_queues_inner(")
+        .expect("drain end");
+    let drain = &drain_rest[..drain_stop];
+    for needle in [
+        "entry.tcb.generation == message.tcb_generation",
+        "!entry.tcb.dying",
+        "entry.tcb.is_migrating",
+        "entry.tcb.migration_sequence == message.sequence",
+    ] {
+        assert!(
+            drain.contains(needle),
+            "drain revalidates before acceptance: {needle} (sec27)"
+        );
+    }
+    let drain_pred_at = drain
+        .find("entry.tcb.generation == message.tcb_generation")
+        .expect("drain predicate (sec27)");
+    let drain_flip_at = drain
+        .find("entry.tcb.assigned_cpu = cpu as u8;")
+        .expect("drain assignment flip (sec27)");
+    assert!(
+        drain_pred_at < drain_flip_at,
+        "assignment flips only after drain revalidation (sec27)"
+    );
+}
