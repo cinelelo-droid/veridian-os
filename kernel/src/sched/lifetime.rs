@@ -525,3 +525,248 @@ impl LifecycleModel {
         self.live && (self.state == ThreadState::SwitchingOut || self.context_saved)
     }
 }
+
+// ── Exit-notification channel: death notice + status word (Lane 3, Wave 2) ──
+//
+// Minimal host-testable transition model for the missing half of process
+// exit: today `SYS_PROCESS_EXIT` plus the pending-exit claim flow tear the
+// process down, but no waiter can learn of the death or read a status word.
+// This model is the transition contract the future kernel wiring follows:
+//
+// * `record_exit` — the terminal transition publishes `(deceased, status)`.
+//   First-terminal-wins: a second record for the same incarnation is
+//   refused, never overwritten (ADR-0013 ordering on `origin/alpha/l3-proc`).
+// * `register_waiter` — a waiter parks on the deceased through the existing
+//   TCB-cap/reply-target machinery: the waiter is named by `TcbIdentity`
+//   (index + generation, the same ABA barrier `take_reply_target` enforces),
+//   so a recycled slot can never steal another incarnation's death notice.
+// * `Delivered(waiter)` — the death-notice handoff: the kernel wakes exactly
+//   this waiter (the reply-target wake) and the record becomes `Notified`.
+// * `claim_status` — reap-once status read (ADR-0013 take semantics): the
+//   matching waiter consumes the word exactly once; every later claim is
+//   refused (`AlreadyClaimed`).
+//
+// Both arrival orders linearize to `Notified`: register-before-exit parks
+// (`AwaitingExit`) and the exit delivers; exit-before-register stages the
+// death (`Unclaimed`) and the late registration delivers immediately. A full
+// table refuses fail-closed (`TableFull`, mirroring `record_pending_exit`);
+// the waiter retries, exactly like the reaper's claim retry.
+//
+// Hardware-free on purpose: the host harness (`r01a-host`) exercises these
+// transitions directly. NO ABI change here: the kernel door that would drive
+// this model is architect-gated (see the Wave-2 report for the exact delta).
+
+/// Bound discipline shared with the pending-exit claim flow
+/// (`PENDING_EXIT_VSPACES`): a rendezvous table, not a census.
+pub const EXIT_NOTICE_SLOTS: usize = 8;
+
+/// Status-word classes, reused from the ADR-0013 encoding
+/// (`class << 32 | code`): 1 = orderly exit, 2 = killed, 3 = faulted.
+pub const EXIT_CLASS_EXITED: u64 = 1;
+pub const EXIT_CLASS_KILLED: u64 = 2;
+pub const EXIT_CLASS_FAULTED: u64 = 3;
+
+/// Build a status word. The class field is kernel-assigned at each terminal
+/// transition; the code keeps the caller's low 32 bits verbatim.
+#[inline]
+pub const fn exit_status_word(class: u64, code: u64) -> u64 {
+    (class << 32) | (code & 0xFFFF_FFFF)
+}
+
+/// Class field of a status word.
+#[inline]
+pub const fn exit_status_class(word: u64) -> u64 {
+    word >> 32
+}
+
+/// Code field of a status word.
+#[inline]
+pub const fn exit_status_code(word: u64) -> u64 {
+    word & 0xFFFF_FFFF
+}
+
+/// Per-record stage of the exit-notification rendezvous.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExitNoticeState {
+    /// Waiter parked, death not yet recorded (register-before-exit).
+    AwaitingExit,
+    /// Death recorded, no waiter yet (exit-before-register).
+    Unclaimed,
+    /// Death + waiter met; the death notice is owed to the waiter.
+    Notified,
+    /// Status word consumed; tombstone until `release` recycles the slot.
+    Claimed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExitNoticeError {
+    /// No record for this deceased identity (never existed or recycled).
+    NoRecord,
+    /// A terminal record already exists for this incarnation
+    /// (first-terminal-wins: never overwritten).
+    AlreadyRecorded,
+    /// A waiter is already parked on this record.
+    AlreadyRegistered,
+    /// The death has not happened yet, or no waiter has met it.
+    NotNotified,
+    /// The status word was already consumed exactly once.
+    AlreadyClaimed,
+    /// The claimant is not the waiter the death was notified to
+    /// (includes stale-generation waiters after slot recycle).
+    WrongWaiter,
+    /// All rendezvous slots are occupied; waiter/reaper retries.
+    TableFull,
+}
+
+/// Outcome of the transition that completes the rendezvous half.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExitDelivery {
+    /// Exit staged; no waiter yet (exit-before-register).
+    Pending,
+    /// Waiter parked; death not yet recorded (register-before-exit).
+    Parked,
+    /// Death notice owed to this waiter: the kernel performs the
+    /// reply-target wake for exactly this identity.
+    Delivered(TcbIdentity),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExitNoticeRecord {
+    pub deceased: TcbIdentity,
+    pub status: u64,
+    pub waiter: Option<TcbIdentity>,
+    pub state: ExitNoticeState,
+}
+
+/// Fixed-size rendezvous table keyed by deceased `TcbIdentity`.
+/// Index reuse is safe: identity equality includes the generation, and a
+/// consumed record stays a `Claimed` tombstone until `release`.
+#[derive(Debug, Clone, Copy)]
+pub struct ExitNoticeTable {
+    slots: [Option<ExitNoticeRecord>; EXIT_NOTICE_SLOTS],
+}
+
+impl ExitNoticeTable {
+    pub const fn new() -> Self {
+        Self {
+            slots: [None; EXIT_NOTICE_SLOTS],
+        }
+    }
+
+    fn find(&self, deceased: TcbIdentity) -> Option<usize> {
+        self.slots.iter().position(|slot| {
+            slot.map(|record| record.deceased == deceased)
+                .unwrap_or(false)
+        })
+    }
+
+    fn free_slot(&mut self) -> Option<usize> {
+        self.slots.iter().position(|slot| slot.is_none())
+    }
+
+    /// Publish the terminal `(deceased, status)` transition.
+    pub fn record_exit(
+        &mut self,
+        deceased: TcbIdentity,
+        status: u64,
+    ) -> Result<ExitDelivery, ExitNoticeError> {
+        if let Some(pos) = self.find(deceased) {
+            let record = self.slots[pos].as_mut().expect("found slot is occupied");
+            match record.state {
+                ExitNoticeState::AwaitingExit => {
+                    record.status = status;
+                    record.state = ExitNoticeState::Notified;
+                    Ok(ExitDelivery::Delivered(
+                        record.waiter.expect("parked waiter is present"),
+                    ))
+                }
+                // First-terminal-wins: a second death record for the same
+                // incarnation — including after the claim — is refused.
+                ExitNoticeState::Unclaimed
+                | ExitNoticeState::Notified
+                | ExitNoticeState::Claimed => Err(ExitNoticeError::AlreadyRecorded),
+            }
+        } else {
+            let pos = self.free_slot().ok_or(ExitNoticeError::TableFull)?;
+            self.slots[pos] = Some(ExitNoticeRecord {
+                deceased,
+                status,
+                waiter: None,
+                state: ExitNoticeState::Unclaimed,
+            });
+            Ok(ExitDelivery::Pending)
+        }
+    }
+
+    /// Park a waiter on the deceased. A staged death delivers immediately
+    /// (exit-before-register); otherwise the waiter parks (register-before-exit).
+    pub fn register_waiter(
+        &mut self,
+        deceased: TcbIdentity,
+        waiter: TcbIdentity,
+    ) -> Result<ExitDelivery, ExitNoticeError> {
+        if let Some(pos) = self.find(deceased) {
+            let record = self.slots[pos].as_mut().expect("found slot is occupied");
+            match record.state {
+                ExitNoticeState::Unclaimed => {
+                    record.waiter = Some(waiter);
+                    record.state = ExitNoticeState::Notified;
+                    Ok(ExitDelivery::Delivered(waiter))
+                }
+                ExitNoticeState::AwaitingExit | ExitNoticeState::Notified => {
+                    Err(ExitNoticeError::AlreadyRegistered)
+                }
+                // The status is gone; a late waiter must observe the
+                // recycled incarnation, never this death.
+                ExitNoticeState::Claimed => Err(ExitNoticeError::AlreadyClaimed),
+            }
+        } else {
+            let pos = self.free_slot().ok_or(ExitNoticeError::TableFull)?;
+            self.slots[pos] = Some(ExitNoticeRecord {
+                deceased,
+                status: 0,
+                waiter: Some(waiter),
+                state: ExitNoticeState::AwaitingExit,
+            });
+            Ok(ExitDelivery::Parked)
+        }
+    }
+
+    /// Reap-once status read. Only the notified waiter, once.
+    pub fn claim_status(
+        &mut self,
+        deceased: TcbIdentity,
+        waiter: TcbIdentity,
+    ) -> Result<u64, ExitNoticeError> {
+        let pos = self.find(deceased).ok_or(ExitNoticeError::NoRecord)?;
+        let record = self.slots[pos].as_mut().expect("found slot is occupied");
+        match record.state {
+            ExitNoticeState::AwaitingExit | ExitNoticeState::Unclaimed => {
+                Err(ExitNoticeError::NotNotified)
+            }
+            ExitNoticeState::Notified => {
+                if record.waiter != Some(waiter) {
+                    // Covers stale-generation claimants: identity equality
+                    // includes the generation, so a recycled slot's waiter
+                    // can never consume this death.
+                    return Err(ExitNoticeError::WrongWaiter);
+                }
+                record.state = ExitNoticeState::Claimed;
+                Ok(record.status)
+            }
+            ExitNoticeState::Claimed => Err(ExitNoticeError::AlreadyClaimed),
+        }
+    }
+
+    /// Recycle a record's slot (post-claim teardown / slot reuse).
+    /// Returns true when a record was present.
+    pub fn release(&mut self, deceased: TcbIdentity) -> bool {
+        match self.find(deceased) {
+            Some(pos) => {
+                self.slots[pos] = None;
+                true
+            }
+            None => false,
+        }
+    }
+}
