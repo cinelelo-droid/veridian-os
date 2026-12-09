@@ -474,6 +474,21 @@ impl VfsTransport for InProcessVfsTransport {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn test_inprocess_transport_footprint() {
+        // The transport moves by value together with its server
+        // (InProcessVfsTransport::new + VfsClient::new, plus Clone in
+        // delegation tests).  It once measured ~596 KB, overflowing
+        // default test-thread stacks; with the server heap-boxed it is
+        // ~1.6 KB.  The 8 KiB cap fails if the server bloats again.
+        let s = core::mem::size_of::<InProcessVfsTransport>();
+        assert!(
+            s <= 8 * 1024,
+            "InProcessVfsTransport size = {} bytes; exceeds 8 KiB",
+            s
+        );
+    }
+
+    #[test]
     fn test_phase4ib2_inprocess_offer_then_claim_returns_exact_metadata() {
         let (srv, src_pid, tgt_pid) = setup_delegation_server();
         let mut mem = crate::memory::MockUserMemory::new();
