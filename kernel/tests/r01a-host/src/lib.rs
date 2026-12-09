@@ -5835,3 +5835,11 @@ mod lane8_wave6_pins;
 // module header).
 #[cfg(test)]
 mod lane8_wave7_pins;
+
+// Lane 8 Wave-8 (fresh verification of d605ef963): CONFIGURE funnel
+// re-walk guard balance + checked/plain threading, WireLoopbackTransport
+// identity scope + hostile reply decode, B3 payload range + alignment
+// gate reachability, VbSession terminal/bad-state semantics (see the
+// module header).
+#[cfg(test)]
+mod lane8_wave8_pins;
