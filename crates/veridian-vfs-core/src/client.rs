@@ -17,6 +17,10 @@
 //!   validação do servidor.
 //! - Cada request tem `request_id` incremental — o cliente rejeita
 //!   respostas com `request_id` ou `opcode` incompatível.
+//! - Wave-9 plain-op parity: sucesso de ops plain exige header typed
+//!   `validate()` + limites de campo (handle válido, contagem limitada
+//!   ao buffer, offset não negativo, `readdir` delimitado); resultado
+//!   de erro continua vencendo payload ruim. Delivery inalterado.
 
 use crate::error::{VfsError, VfsResult, VfsResultCode};
 use crate::fd_table::{FdEntry, FileDescriptorTable};
@@ -35,6 +39,7 @@ use crate::mock_transport::VfsTransport;
 use crate::security::{HandleDeliveryId, VfsRights};
 use crate::types::{
     BufferRef, FileDescriptor, FileMode, FileStat, OpenFlags, PathRef, ProcessId, SeekWhence,
+    VfsHandle,
 };
 
 #[cfg(test)]
@@ -136,9 +141,13 @@ impl<T: VfsTransport> VfsClient<T> {
         };
         let rsp = self.transport.send_open(&req);
 
-        self.check_reply(rid, VfsOpcode::Open, &rsp.header)?;
+        self.check_reply_plain(rid, VfsOpcode::Open, &rsp.header)?;
         if rsp.header.payload_size != OpenResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
+        }
+        rsp.validate()?;
+        if rsp.handle == VfsHandle::INVALID {
+            return Err(VfsError::InvalidInput);
         }
 
         let handle = rsp.handle;
@@ -197,10 +206,11 @@ impl<T: VfsTransport> VfsClient<T> {
         };
         let rsp = self.transport.send_close(&req);
 
-        self.check_reply(rid, VfsOpcode::Close, &rsp.header)?;
+        self.check_reply_plain(rid, VfsOpcode::Close, &rsp.header)?;
         if rsp.header.payload_size != CloseResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
+        rsp.validate()?;
 
         self.fd_table.close(fd);
         Ok(())
@@ -238,12 +248,16 @@ impl<T: VfsTransport> VfsClient<T> {
         };
         let rsp = self.transport.send_read(&req);
 
-        self.check_reply(rid, VfsOpcode::Read, &rsp.header)?;
+        self.check_reply_plain(rid, VfsOpcode::Read, &rsp.header)?;
         if rsp.header.payload_size != ReadResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
+        rsp.validate()?;
+        if rsp.bytes > u64::from(buffer.len) {
+            return Err(VfsError::InvalidInput);
+        }
 
-        Ok(rsp.bytes as u32)
+        u32::try_from(rsp.bytes).map_err(|_| VfsError::InvalidInput)
     }
 
     // -- write --------------------------------------------------------------
@@ -277,12 +291,16 @@ impl<T: VfsTransport> VfsClient<T> {
         };
         let rsp = self.transport.send_write(&req);
 
-        self.check_reply(rid, VfsOpcode::Write, &rsp.header)?;
+        self.check_reply_plain(rid, VfsOpcode::Write, &rsp.header)?;
         if rsp.header.payload_size != WriteResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
+        rsp.validate()?;
+        if rsp.bytes > u64::from(buffer.len) {
+            return Err(VfsError::InvalidInput);
+        }
 
-        Ok(rsp.bytes as u32)
+        u32::try_from(rsp.bytes).map_err(|_| VfsError::InvalidInput)
     }
 
     // -- seek ---------------------------------------------------------------
@@ -315,9 +333,16 @@ impl<T: VfsTransport> VfsClient<T> {
         };
         let rsp = self.transport.send_seek(&req);
 
-        self.check_reply(rid, VfsOpcode::Seek, &rsp.header)?;
+        self.check_reply_plain(rid, VfsOpcode::Seek, &rsp.header)?;
         if rsp.header.payload_size != SeekResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
+        }
+        rsp.validate()?;
+        // Absolute position: the server rejects a negative result with
+        // InvalidInput before replying, so a negative success offset is
+        // a malformed body — refuse it instead of wrapping `as u64`.
+        if rsp.offset < 0 {
+            return Err(VfsError::InvalidInput);
         }
 
         Ok(rsp.offset as u64)
@@ -340,10 +365,12 @@ impl<T: VfsTransport> VfsClient<T> {
         };
         let rsp = self.transport.send_stat(&req);
 
-        self.check_reply(rid, VfsOpcode::Stat, &rsp.header)?;
+        self.check_reply_plain(rid, VfsOpcode::Stat, &rsp.header)?;
         if rsp.header.payload_size != StatResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
+        // StatResponse::validate also runs FileStat::validate (reserved==0).
+        rsp.validate()?;
 
         Ok(rsp.stat)
     }
@@ -755,12 +782,20 @@ impl<T: VfsTransport> VfsClient<T> {
         };
         let rsp = self.transport.send_readdir(&req);
 
-        self.check_reply(rid, VfsOpcode::ReadDir, &rsp.header)?;
+        self.check_reply_plain(rid, VfsOpcode::ReadDir, &rsp.header)?;
         if rsp.header.payload_size != ReadDirResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
+        // ReadDirResponse::validate bounds has_entry to {0,1}, response
+        // reserved, and the entry (name_len, reserved, trailing bytes).
+        // `end_of_dir` is advisory and ignored here, mirroring validate:
+        // entry selection depends solely on the bounded `has_entry`.
+        rsp.validate()?;
+        if rsp.has_entry == 1 && rsp.entry.name_len == 0 {
+            return Err(VfsError::InvalidInput);
+        }
 
-        if rsp.has_entry != 0 {
+        if rsp.has_entry == 1 {
             Ok(Some(rsp.entry))
         } else {
             Ok(None)
@@ -802,9 +837,13 @@ impl<T: VfsTransport> VfsClient<T> {
         };
         let rsp = self.transport.send_create(&req);
 
-        self.check_reply(rid, VfsOpcode::Create, &rsp.header)?;
+        self.check_reply_plain(rid, VfsOpcode::Create, &rsp.header)?;
         if rsp.header.payload_size != CreateResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
+        }
+        rsp.validate()?;
+        if rsp.handle == VfsHandle::INVALID {
+            return Err(VfsError::InvalidInput);
         }
 
         let handle = rsp.handle;
@@ -839,10 +878,11 @@ impl<T: VfsTransport> VfsClient<T> {
         };
         let rsp = self.transport.send_mkdir(&req);
 
-        self.check_reply(rid, VfsOpcode::Mkdir, &rsp.header)?;
+        self.check_reply_plain(rid, VfsOpcode::Mkdir, &rsp.header)?;
         if rsp.header.payload_size != MkdirResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
+        rsp.validate()?;
 
         Ok(())
     }
@@ -871,10 +911,11 @@ impl<T: VfsTransport> VfsClient<T> {
         };
         let rsp = self.transport.send_unlink(&req);
 
-        self.check_reply(rid, VfsOpcode::Unlink, &rsp.header)?;
+        self.check_reply_plain(rid, VfsOpcode::Unlink, &rsp.header)?;
         if rsp.header.payload_size != UnlinkResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
+        rsp.validate()?;
 
         Ok(())
     }
@@ -899,10 +940,11 @@ impl<T: VfsTransport> VfsClient<T> {
         };
         let rsp = self.transport.send_rmdir(&req);
 
-        self.check_reply(rid, VfsOpcode::Rmdir, &rsp.header)?;
+        self.check_reply_plain(rid, VfsOpcode::Rmdir, &rsp.header)?;
         if rsp.header.payload_size != RmdirResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
+        rsp.validate()?;
 
         Ok(())
     }
@@ -930,10 +972,11 @@ impl<T: VfsTransport> VfsClient<T> {
         };
         let rsp = self.transport.send_rename(&req);
 
-        self.check_reply(rid, VfsOpcode::Rename, &rsp.header)?;
+        self.check_reply_plain(rid, VfsOpcode::Rename, &rsp.header)?;
         if rsp.header.payload_size != RenameResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
+        rsp.validate()?;
 
         Ok(())
     }
@@ -1009,6 +1052,30 @@ impl<T: VfsTransport> VfsClient<T> {
         self.check_reply_identity(expected_rid, expected_opcode, reply)?;
         if reply.result.is_err() {
             return Err(error_from_result_code(reply.result));
+        }
+        Ok(())
+    }
+
+    /// Plain-op reply gate (wave-9 parity). Delivery ops keep using
+    /// `check_reply` unchanged (validate-first precedence is pinned).
+    ///
+    /// On top of `check_reply`, a non-negative result is accepted only
+    /// when it is exactly `SUCCESS`: a positive nonzero code is unknown
+    /// (`InvalidResultCode`), never a successful body. A negative
+    /// result keeps the legacy `check_reply` conversion (known code →
+    /// mapped error, unknown code → `InternalError`), so an error
+    /// result still wins over a bad payload on the plain path.
+    /// Callers run the exact-payload check and the typed
+    /// `validate()` only after this gate passes (success bodies).
+    fn check_reply_plain(
+        &self,
+        expected_rid: u64,
+        expected_opcode: VfsOpcode,
+        reply: &VfsReplyHeader,
+    ) -> VfsResult<()> {
+        self.check_reply(expected_rid, expected_opcode, reply)?;
+        if reply.result != VfsResultCode::SUCCESS {
+            return Err(VfsError::InvalidResultCode);
         }
         Ok(())
     }
@@ -3351,15 +3418,17 @@ mod tests {
     }
 
     // =====================================================================
-    //  Wave-8 IPC client malformed-reply robustness matrix
+    //  Wave-8 IPC client malformed-reply robustness matrix (wave-9 update)
     //
-    //  Plain ops decode via `check_reply` (identity, then result code,
-    //  then exact `payload_size`) and never call `validate()`. Delivery
-    //  ops call `validate()` first, then identity. The tests below pin
-    //  the exact typed error (or accepted value) for each fault class
-    //  through the real `VfsClient` decode paths. Where current client
-    //  behaviour accepts a malformed body field, the test asserts the
-    //  observed pass-through and says so in a comment.
+    //  Plain ops now decode via `check_reply_plain` (identity, then
+    //  result code: negative → mapped error, positive nonzero →
+    //  InvalidResultCode), then exact `payload_size`, then the typed
+    //  `validate()` and op-specific field bounds — success bodies only,
+    //  so an error result still wins over a bad payload. Delivery ops
+    //  are unchanged: `validate()` first, then identity. The tests
+    //  below pin the exact typed error (or accepted value) for each
+    //  fault class through the real `VfsClient` decode paths. Leniencies
+    //  pinned in wave-8 are now refuse-tests under the wave-9 contract.
     // =====================================================================
 
     #[derive(Debug, Clone, Copy)]
@@ -3901,104 +3970,164 @@ mod tests {
     }
 
     #[test]
-    fn client_malformed_positive_result_code_treated_as_success() {
-        // Observed: is_err() is false for positive codes, so the plain
-        // path accepts result=42 as success (ipc header validate has
-        // the same leniency). Pinned as current behaviour.
+    fn client_malformed_positive_result_code_rejected() {
+        // Wave-9: SUCCESS (0) is the only known non-negative code, so
+        // result=42 is refused before any success body is accepted.
         let mut client = malformed_client();
         client.transport_mut().mutation = Some(PlainReplyMutation::PositiveResult);
-        let fd = client
-            .open(valid_path(), OpenFlags::RDONLY, FileMode::empty())
-            .unwrap();
-        assert_eq!(fd, FileDescriptor::new(0));
-        assert_eq!(client.open_fd_count(), 1);
+        assert_eq!(
+            client.open(valid_path(), OpenFlags::RDONLY, FileMode::empty()),
+            Err(VfsError::InvalidResultCode)
+        );
+        assert_eq!(client.open_fd_count(), 0);
     }
 
     #[test]
-    fn client_malformed_nonzero_header_padding_accepted_on_plain_ops() {
-        // Observed leniency: plain ops never call VfsReplyHeader::validate,
-        // so header_size/flags/reserved corruption passes when identity,
-        // result, and payload_size are right. Delivery ops reject the
-        // same faults (see client_malformed_offer_* tests).
-        for mutation in [
-            PlainReplyMutation::WrongHeaderSize,
-            PlainReplyMutation::NonzeroHeaderFlags,
-            PlainReplyMutation::NonzeroHeaderReserved,
+    fn client_malformed_nonzero_header_padding_rejected_on_plain_ops() {
+        // Wave-9: plain ops run the typed reply validate() on success
+        // bodies, so header_size/flags/reserved corruption is refused
+        // with the validate() error — same faults delivery ops reject
+        // (see client_malformed_offer_* tests). Exercised on open,
+        // stat, close, and mkdir to pin the per-op validate() wiring.
+        for (mutation, expected) in [
+            (PlainReplyMutation::WrongHeaderSize, VfsError::InvalidInput),
+            (
+                PlainReplyMutation::NonzeroHeaderFlags,
+                VfsError::InvalidFlags,
+            ),
+            (
+                PlainReplyMutation::NonzeroHeaderReserved,
+                VfsError::InvalidReservedField,
+            ),
         ] {
+            let mut client = malformed_client();
+            client.transport_mut().mutation = Some(mutation);
+            assert_eq!(
+                client.open(valid_path(), OpenFlags::RDONLY, FileMode::empty()),
+                Err(expected),
+                "open mutation={mutation:?}"
+            );
+            assert_eq!(client.open_fd_count(), 0, "open mutation={mutation:?}");
+
             let mut client = malformed_client();
             let fd = malformed_open_fd(&mut client);
             client.transport_mut().mutation = Some(mutation);
-            assert!(client.stat(fd).is_ok(), "mutation={mutation:?}");
-            assert!(client.contains_fd(fd));
+            assert_eq!(client.stat(fd), Err(expected), "stat mutation={mutation:?}");
+            assert!(client.contains_fd(fd), "stat mutation={mutation:?}");
+
+            let mut client = malformed_client();
+            let fd = malformed_open_fd(&mut client);
+            client.transport_mut().mutation = Some(mutation);
+            assert_eq!(
+                client.close(fd),
+                Err(expected),
+                "close mutation={mutation:?}"
+            );
+            assert!(client.contains_fd(fd), "close mutation={mutation:?}");
+
+            let mut client = malformed_client();
+            client.transport_mut().mutation = Some(mutation);
+            assert_eq!(
+                client.mkdir(valid_path(), FileMode::empty()),
+                Err(expected),
+                "mkdir mutation={mutation:?}"
+            );
         }
     }
     #[test]
-    fn client_malformed_read_write_bytes_counts_pass_through() {
-        // Observed: no bound check against buffer.len; the u64 count is
-        // truncated with `as u32`. Pinned as current behaviour.
-        for (n, expected) in [
-            (257u64, 257u32),
-            (u64::MAX, u32::MAX),
-            (0x1_0000_0000u64, 0u32),
-        ] {
+    fn client_malformed_read_write_bytes_over_buffer_rejected() {
+        // Wave-9: the u64 count is bounded by buffer.len (256 here)
+        // before conversion, so over-large counts are refused instead
+        // of truncating with `as u32`. Boundary counts still pass.
+        for n in [257u64, u64::MAX, 0x1_0000_0000] {
             let mut client = malformed_client();
             let fd = malformed_open_fd(&mut client);
             client.transport_mut().mutation = Some(PlainReplyMutation::ReadBytes(n));
-            assert_eq!(client.read(fd, valid_buf()), Ok(expected), "read bytes={n}");
+            assert_eq!(
+                client.read(fd, valid_buf()),
+                Err(VfsError::InvalidInput),
+                "read bytes={n}"
+            );
+            assert!(client.contains_fd(fd), "read bytes={n}");
         }
-        for (n, expected) in [(0x1_0000_0001u64, 1u32), (u64::MAX, u32::MAX)] {
+        for n in [0x1_0000_0001u64, u64::MAX, 257] {
             let mut client = malformed_client();
             let fd = malformed_open_fd(&mut client);
             client.transport_mut().mutation = Some(PlainReplyMutation::WriteBytes(n));
-            assert_eq!(client.write(fd, valid_buf()), Ok(expected), "write bytes={n}");
+            assert_eq!(
+                client.write(fd, valid_buf()),
+                Err(VfsError::InvalidInput),
+                "write bytes={n}"
+            );
         }
-    }
-
-    #[test]
-    fn client_malformed_seek_negative_offset_wraps() {
-        // Observed: SeekResponse.offset (i64) is cast `as u64` unchecked.
-        for (off, expected) in [(-1i64, u64::MAX), (i64::MIN, 0x8000_0000_0000_0000u64)] {
+        for n in [0u64, 256] {
             let mut client = malformed_client();
             let fd = malformed_open_fd(&mut client);
-            client.transport_mut().mutation = Some(PlainReplyMutation::SeekOffset(off));
+            client.transport_mut().mutation = Some(PlainReplyMutation::ReadBytes(n));
+            assert_eq!(client.read(fd, valid_buf()), Ok(n as u32), "read bytes={n}");
+            let mut client = malformed_client();
+            let fd = malformed_open_fd(&mut client);
+            client.transport_mut().mutation = Some(PlainReplyMutation::WriteBytes(n));
             assert_eq!(
-                client.seek(fd, 0, SeekWhence::Set),
-                Ok(expected),
-                "seek offset={off}"
+                client.write(fd, valid_buf()),
+                Ok(n as u32),
+                "write bytes={n}"
             );
         }
     }
 
     #[test]
-    fn client_malformed_open_create_invalid_handle_allocates_fd() {
-        // Observed: plain open/create accept handle==INVALID (0) and
-        // allocate an FD for it; only the claim path rejects INVALID
-        // (via ClaimHandleResponse::validate). Pinned as current behaviour.
+    fn client_malformed_seek_negative_offset_rejected() {
+        // Wave-9: a negative absolute offset is refused instead of
+        // wrapping with `as u64` (the server itself rejects a negative
+        // seek result before replying). Non-negative offsets pass.
+        for off in [-1i64, i64::MIN] {
+            let mut client = malformed_client();
+            let fd = malformed_open_fd(&mut client);
+            client.transport_mut().mutation = Some(PlainReplyMutation::SeekOffset(off));
+            assert_eq!(
+                client.seek(fd, 0, SeekWhence::Set),
+                Err(VfsError::InvalidInput),
+                "seek offset={off}"
+            );
+            assert!(client.contains_fd(fd), "seek offset={off}");
+        }
         let mut client = malformed_client();
-        client.transport_mut().mutation = Some(PlainReplyMutation::OpenInvalidHandle);
-        let fd = client
-            .open(valid_path(), OpenFlags::RDONLY, FileMode::empty())
-            .unwrap();
-        assert_eq!(fd, FileDescriptor::new(0));
-        assert_eq!(client.open_fd_count(), 1);
-
-        let mut client = malformed_client();
-        client.transport_mut().mutation = Some(PlainReplyMutation::CreateInvalidHandle);
-        let fd = client
-            .create(valid_path(), OpenFlags::RDONLY, FileMode::empty())
-            .unwrap();
-        assert_eq!(fd, FileDescriptor::new(0));
-        assert_eq!(client.open_fd_count(), 1);
+        let fd = malformed_open_fd(&mut client);
+        client.transport_mut().mutation = Some(PlainReplyMutation::SeekOffset(5));
+        assert_eq!(client.seek(fd, 0, SeekWhence::Set), Ok(5));
     }
 
     #[test]
-    fn client_malformed_readdir_body_counts_pass_through() {
-        // Observed: readdir returns the entry unvalidated whenever
-        // has_entry != 0; has_entry/end_of_dir/reserved/name_len are
-        // not checked on the plain path (ipc validate() would reject
-        // several of these). Pinned as current behaviour.
+    fn client_malformed_open_create_invalid_handle_rejected() {
+        // Wave-9: plain open/create refuse handle==INVALID on success
+        // (same InvalidInput the claim path reports via
+        // ClaimHandleResponse::validate) and allocate no FD.
+        let mut client = malformed_client();
+        client.transport_mut().mutation = Some(PlainReplyMutation::OpenInvalidHandle);
+        assert_eq!(
+            client.open(valid_path(), OpenFlags::RDONLY, FileMode::empty()),
+            Err(VfsError::InvalidInput)
+        );
+        assert_eq!(client.open_fd_count(), 0);
 
-        // Clean EOF sanity: has_entry=0 gives None, end_of_dir ignored.
+        let mut client = malformed_client();
+        client.transport_mut().mutation = Some(PlainReplyMutation::CreateInvalidHandle);
+        assert_eq!(
+            client.create(valid_path(), OpenFlags::RDONLY, FileMode::empty()),
+            Err(VfsError::InvalidInput)
+        );
+        assert_eq!(client.open_fd_count(), 0);
+    }
+
+    #[test]
+    fn client_malformed_readdir_body_counts_rejected() {
+        // Wave-9: readdir runs ReadDirResponse::validate() on success
+        // bodies (has_entry bound, response/entry reserved, name_len
+        // bound, trailing name bytes) and refuses a zero name_len on a
+        // present entry. Clean EOF (has_entry=0) still gives None.
+
+        // Clean EOF sanity: has_entry=0 gives None.
         let mut client = malformed_client();
         let fd = malformed_open_fd(&mut client);
         client.transport_mut().mutation = Some(PlainReplyMutation::ReaddirHasEntry(0));
@@ -4008,35 +4137,59 @@ mod tests {
             let mut client = malformed_client();
             let fd = malformed_open_fd(&mut client);
             client.transport_mut().mutation = Some(PlainReplyMutation::ReaddirHasEntry(has));
-            let entry = client.readdir(fd).unwrap().unwrap();
-            assert_eq!(entry.name_len, 5, "has_entry={has}");
+            assert_eq!(
+                client.readdir(fd),
+                Err(VfsError::InvalidInput),
+                "has_entry={has}"
+            );
         }
 
-        for len in [65u16, u16::MAX] {
+        for len in [0u16, 65, u16::MAX] {
             let mut client = malformed_client();
             let fd = malformed_open_fd(&mut client);
             client.transport_mut().mutation = Some(PlainReplyMutation::ReaddirNameLen(len));
-            let entry = client.readdir(fd).unwrap().unwrap();
-            assert_eq!(entry.name_len, len);
+            assert_eq!(
+                client.readdir(fd),
+                Err(VfsError::InvalidInput),
+                "name_len={len}"
+            );
         }
 
-        for mutation in [
-            PlainReplyMutation::ReaddirReserved(7),
-            PlainReplyMutation::ReaddirEntryReserved(9),
-            PlainReplyMutation::ReaddirNameGarbage,
-            PlainReplyMutation::ReaddirEndOfDir(1),
+        for (mutation, expected) in [
+            (
+                PlainReplyMutation::ReaddirReserved(7),
+                VfsError::InvalidReservedField,
+            ),
+            (
+                PlainReplyMutation::ReaddirEntryReserved(9),
+                VfsError::InvalidReservedField,
+            ),
+            (
+                PlainReplyMutation::ReaddirNameGarbage,
+                VfsError::InvalidInput,
+            ),
         ] {
             let mut client = malformed_client();
             let fd = malformed_open_fd(&mut client);
             client.transport_mut().mutation = Some(mutation);
-            assert!(client.readdir(fd).unwrap().is_some(), "{mutation:?}");
+            assert_eq!(client.readdir(fd), Err(expected), "{mutation:?}");
+            assert!(client.contains_fd(fd), "{mutation:?}");
         }
+
+        // `end_of_dir` is advisory: a valid flag value inconsistent
+        // with has_entry does not affect entry selection, which
+        // depends solely on the bounded has_entry (validate parity).
+        let mut client = malformed_client();
+        let fd = malformed_open_fd(&mut client);
+        client.transport_mut().mutation = Some(PlainReplyMutation::ReaddirEndOfDir(1));
+        assert!(client.readdir(fd).unwrap().is_some());
     }
 
     #[test]
-    fn client_malformed_stat_body_passes_through() {
-        // Observed: stat body is returned unvalidated on the plain
-        // path, including reserved!=0 which FileStat::validate rejects.
+    fn client_malformed_stat_reserved_rejected() {
+        // Wave-9: StatResponse::validate runs FileStat::validate, so
+        // reserved!=0 is refused. `size` has no bound in the typed
+        // validate, so u64::MAX remains an accepted stat value.
         let mut client = malformed_client();
         let fd = malformed_open_fd(&mut client);
         client.transport_mut().mutation = Some(PlainReplyMutation::StatSize(u64::MAX));
@@ -4045,7 +4198,8 @@ mod tests {
         let mut client = malformed_client();
         let fd = malformed_open_fd(&mut client);
         client.transport_mut().mutation = Some(PlainReplyMutation::StatReserved(1));
-        assert_eq!(client.stat(fd).unwrap().reserved, 1);
+        assert_eq!(client.stat(fd), Err(VfsError::InvalidReservedField));
+        assert!(client.contains_fd(fd));
     }
 
     #[test]
