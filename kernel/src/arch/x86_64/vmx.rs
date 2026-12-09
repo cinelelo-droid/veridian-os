@@ -1713,7 +1713,7 @@ fn build_prepared_linux_guest(
         linux_cmdline_text(cmdline)
     );
     crate::serial_println!(
-        "[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} acpi_rsdt={:#x} acpi_fadt={:#x}",
+        "[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} acpi_rsdt={:#x} acpi_fadt={:#x} acpi_madt={:#x} acpi_xsdt={:#x} acpi_dsdt={:#x}",
         layout.boot_params_gpa,
         layout.cmdline_gpa,
         layout.cmdline_len,
@@ -1723,7 +1723,10 @@ fn build_prepared_linux_guest(
         layout.initramfs_size,
         layout.acpi_rsdp_gpa,
         layout.acpi_rsdt_gpa,
-        layout.acpi_fadt_gpa
+        layout.acpi_fadt_gpa,
+        layout.acpi_madt_gpa,
+        layout.acpi_xsdt_gpa,
+        layout.acpi_dsdt_gpa
     );
 
     Ok(PreparedLinuxGuest {
