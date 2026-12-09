@@ -51,6 +51,29 @@ pub const VFS_MOCK_MAX_OPEN_FILES: usize = 128;
 /// so D1 seeding, the write path, and wire chunking all lift to
 /// this value together. Larger inputs fail with
 /// [`VfsError::FileTooLarge`] — never truncated.
+///
+/// # Layering at the cap (wave 15)
+///
+/// The three 4096 bounds refuse at different layers, by design:
+///
+/// * Mock-memory region validation refuses buffers no single
+///   region contains with [`VfsError::InvalidBuffer`] (and
+///   registration refuses oversize regions with
+///   [`VfsError::InvalidInput`]).  Under `cfg(test)` only, region
+///   backing storage is enlarged so tests can stage a well-formed
+///   oversize buffer; production registration is unchanged.
+/// * Wire staging refuses a well-formed write buffer over
+///   `WIRE_DATA_MAX_LEN` with [`VfsError::FileTooLarge`] before
+///   dispatch — the typed public refusal for oversize writes
+///   through client -> wire.  Codec framing refusals stay
+///   `InvalidMessageSize`.
+/// * This filesystem refuses any write whose end offset passes
+///   the cap with [`VfsError::FileTooLarge`], leaving bytes and
+///   offsets unchanged — including in-region crossing writes
+///   (offset + length over the cap, each side within it).
+///
+/// Reads never refuse oversize buffers that validate: they
+/// short-read at the cap.
 pub const VFS_MOCK_MAX_FILE_SIZE: usize = crate::memory::VFS_MAX_MOCK_REGION_SIZE;
 
 /// Maximum length of a file or directory name.

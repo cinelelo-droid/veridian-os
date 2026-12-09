@@ -32,8 +32,42 @@ extern crate std;
 /// Maximum number of mock memory regions.
 pub const VFS_MAX_MOCK_MEMORY_REGIONS: usize = 32;
 
-/// Maximum size of a single mock memory region.
+/// Maximum size of a single mock memory region (production bound).
+///
+/// This is the production semantics of the mock address space:
+/// registration refuses larger regions and buffer validation
+/// refuses buffers no single region contains.  It is also the
+/// value the file cap
+/// ([`crate::fs_mock::VFS_MOCK_MAX_FILE_SIZE`]) and the wire
+/// data-plane cap (`WIRE_DATA_MAX_LEN`) alias, so all three
+/// production bounds stay at 4096 together.
+///
+/// Layering note (wave 15): the region cap is a storage bound of
+/// this host-test harness, not a property of real caller address
+/// spaces (pointers are never dereferenced; see the module doc).
+/// Only the backing storage is enlarged under `cfg(test)` (see
+/// `MOCK_REGION_STORAGE_SIZE`), so tests can stage a well-formed
+/// oversize buffer and pin the production refusals downstream of
+/// region validation: wire staging refuses it with
+/// `FileTooLarge`, and the server filesystem refuses cap-crossing
+/// writes with `FileTooLarge`.  Production registration and
+/// validation behaviour is unchanged.
 pub const VFS_MAX_MOCK_REGION_SIZE: usize = 4096;
+
+/// Backing storage size of one mock region.
+///
+/// Production (`not(test)`): equal to
+/// [`VFS_MAX_MOCK_REGION_SIZE`].  Unit tests: 8192, so a test can
+/// register a single region larger than the 4096 production data
+/// plane and prove the literal client -> wire -> server chain
+/// refuses the oversize write at wire staging with `FileTooLarge`
+/// (never `InvalidBuffer`, never a silently truncated write).
+/// The public caps that alias
+/// [`VFS_MAX_MOCK_REGION_SIZE`] are untouched in both builds.
+#[cfg(test)]
+const MOCK_REGION_STORAGE_SIZE: usize = 8192;
+#[cfg(not(test))]
+const MOCK_REGION_STORAGE_SIZE: usize = VFS_MAX_MOCK_REGION_SIZE;
 
 // ---------------------------------------------------------------------------
 // RegionKind
@@ -57,13 +91,13 @@ struct Region {
     ptr: u64,
     kind: RegionKind,
     len: u32,
-    data: [u8; VFS_MAX_MOCK_REGION_SIZE],
+    data: [u8; MOCK_REGION_STORAGE_SIZE],
 }
 
 impl Region {
     fn new_from_slice(ptr: u64, bytes: &[u8]) -> Self {
-        let mut data = [0u8; VFS_MAX_MOCK_REGION_SIZE];
-        let copy_len = bytes.len().min(VFS_MAX_MOCK_REGION_SIZE);
+        let mut data = [0u8; MOCK_REGION_STORAGE_SIZE];
+        let copy_len = bytes.len().min(MOCK_REGION_STORAGE_SIZE);
         data[..copy_len].copy_from_slice(&bytes[..copy_len]);
         Self {
             ptr,
@@ -78,7 +112,7 @@ impl Region {
             ptr,
             kind: RegionKind::Writable,
             len: size,
-            data: [0u8; VFS_MAX_MOCK_REGION_SIZE],
+            data: [0u8; MOCK_REGION_STORAGE_SIZE],
         }
     }
 
@@ -101,9 +135,11 @@ impl Region {
 /// Regions are registered by `ptr` (a mock address).  The pointer value is
 /// never dereferenced — it serves as a lookup key for tests.
 ///
-/// The region array (~128 KiB) lives on the heap so that moving a
-/// [`MockUserMemory`] by value copies a pointer, not the whole table.
-/// All accessors behave exactly as before.
+/// The region array (128 KiB production, 256 KiB under
+/// `cfg(test)` storage; see `MOCK_REGION_STORAGE_SIZE`) lives on
+/// the heap so that moving a [`MockUserMemory`] by value copies a
+/// pointer, not the whole table.  All accessors behave exactly as
+/// before.
 #[derive(Debug, Clone)]
 pub struct MockUserMemory {
     regions: alloc::boxed::Box<[Option<Region>; VFS_MAX_MOCK_MEMORY_REGIONS]>,
@@ -139,7 +175,7 @@ impl MockUserMemory {
     /// The region can be used as a source for write operations (the server
     /// reads from it).
     pub fn register_readonly(&mut self, ptr: u64, bytes: &[u8]) -> VfsResult<()> {
-        if bytes.is_empty() || bytes.len() > VFS_MAX_MOCK_REGION_SIZE {
+        if bytes.is_empty() || bytes.len() > MOCK_REGION_STORAGE_SIZE {
             return Err(VfsError::InvalidInput);
         }
         let slot = self
@@ -156,7 +192,7 @@ impl MockUserMemory {
     /// The region can be used as a destination for read operations (the
     /// server writes to it).
     pub fn register_writable(&mut self, ptr: u64, size: u32) -> VfsResult<()> {
-        if size == 0 || size as usize > VFS_MAX_MOCK_REGION_SIZE {
+        if size == 0 || size as usize > MOCK_REGION_STORAGE_SIZE {
             return Err(VfsError::InvalidInput);
         }
         let slot = self
@@ -518,6 +554,70 @@ mod tests {
         assert_eq!(
             mem.register_writable(0x2000, 0),
             Err(VfsError::InvalidInput)
+        );
+    }
+
+    // -- test-storage oversize staging (wave 15) ----------------------------
+    //
+    // Under `cfg(test)` the backing storage (8192) exceeds the
+    // production region/data-plane cap (4096), so a well-formed
+    // oversize buffer can be staged and the downstream production
+    // refusals pinned through the literal chain.  The production
+    // registration bound is the same code path with
+    // `MOCK_REGION_STORAGE_SIZE == VFS_MAX_MOCK_REGION_SIZE`.
+    // These tests live in this module, so they always run with the
+    // enlarged test storage.
+
+    #[test]
+    fn test_register_oversize_readonly_ok_and_validates() {
+        assert_eq!(VFS_MAX_MOCK_REGION_SIZE, 4096);
+        assert_eq!(MOCK_REGION_STORAGE_SIZE, 8192);
+        let mut mem = MockUserMemory::new();
+        let big = [b'x'; 4097];
+        mem.register_readonly(0x8000, &big).unwrap();
+        assert!(mem
+            .validate_buffer_access(BufferRef::new(0x8000, 4097), false)
+            .is_ok());
+        // One byte past the staged region is still uncontained.
+        assert_eq!(
+            mem.validate_buffer_access(BufferRef::new(0x8000, 4098), false),
+            Err(VfsError::InvalidBuffer)
+        );
+    }
+
+    #[test]
+    fn test_register_oversize_writable_ok() {
+        let mut mem = MockUserMemory::new();
+        mem.register_writable(0x9000, 8192).unwrap();
+        assert!(mem
+            .validate_buffer_access(BufferRef::new(0x9000, 4097), true)
+            .is_ok());
+    }
+
+    #[test]
+    fn test_register_beyond_test_storage_fails() {
+        let mut mem = MockUserMemory::new();
+        let too_big = [b'x'; 8193];
+        assert_eq!(
+            mem.register_readonly(0x8000, &too_big),
+            Err(VfsError::InvalidInput)
+        );
+        assert_eq!(
+            mem.register_writable(0x9000, 8193),
+            Err(VfsError::InvalidInput)
+        );
+    }
+
+    #[test]
+    fn test_validate_oversize_against_cap_sized_region_fails() {
+        // A 4096-byte region does not contain a 4097-byte buffer:
+        // region validation keeps reporting InvalidBuffer for
+        // genuinely uncontained buffers.
+        let mut mem = MockUserMemory::new();
+        mem.register_readonly(0x3000, &[b'x'; 4096]).unwrap();
+        assert_eq!(
+            mem.validate_buffer_access(BufferRef::new(0x3000, 4097), false),
+            Err(VfsError::InvalidBuffer)
         );
     }
 }
