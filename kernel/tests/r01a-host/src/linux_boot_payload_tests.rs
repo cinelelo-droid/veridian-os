@@ -6207,3 +6207,201 @@ fn vmxcaps_launch_time_readers_outside_builder_wave28() {
     );
 }
 
+// Lane 4 (Wave-29, branch orch2/lane4-linuxboot28): launcher
+// capability-gate parity grid, VMX versus SVM. Whole-body read of
+// both Linux launch entries and every caps reader on the way to
+// guest preparation. VMX (vmx.rs launch_linux_guest_smoke): payload
+// presence, then init_bsp_probe (which refuses a clear VMX CPUID
+// bit before returning caps), then the ept and unrestricted_guest
+// gates, then init_bsp_vmxon, then the shared builder. The builder
+// allocates GuestMemory before Ept::new (order pinned in wave-28),
+// and Ept::new gates ept, ept_4_level, and ept_write_back before
+// its first page allocation; ept_ad_bits is an optional EPTP bit
+// and true_controls only selects true versus legacy control MSRs
+// in control_msr, so neither is a gate. SVM
+// (svm.rs launch_linux_guest_smoke): init_bsp_probe (refuses
+// non-AMD, missing SVM, missing capability leaf, zero revision,
+// and zero ASID count before returning caps), then payload
+// presence, then the nested_paging and nrips gates, then
+// init_bsp_svm (which re-probes through the same function), then
+// SvmLinuxGuest::new, which rechecks nested_paging and the ASID
+// count (at least LINUX_ASID) before its IOPM and MSRPM
+// allocations and before the shared builder, and
+// prepare_vmcb_linux_guest rechecks nested_paging before zeroing
+// the VMCB. decode_assists and flush_by_asid are probed and
+// logged only; vmcb_clean is an optional conditional write. No
+// backend was found to proceed to VM-entry with a capability its
+// own launcher gates absent: the VMX ept_4_level and
+// ept_write_back refusals fire inside Ept::new before any EPT
+// mapping, payload load, or launch (only the GuestMemory
+// allocation precedes them, and the launcher VMXOFFs and returns
+// the error), and every SVM gate fires before guest preparation
+// allocations. Pins only; no production change is demonstrated
+// correct. There is no host behavioral seam for these launchers
+// (CPUID, MSR, and VM-entry instructions), so source order is the
+// pin, as in wave-27 and wave-28.
+
+#[test]
+fn launcher_capability_gate_grid_wave29() {
+    let svm = wave27_source("svm.rs");
+    let vmx = wave27_source("vmx.rs");
+    // VMX Linux launcher: probe, then the ept and unrestricted
+    // gates, then VMXON, then the shared builder. A refusal at
+    // either gate therefore attempts neither VMXON nor guest
+    // preparation. The ept_4_level and ept_write_back gates do
+    // not sit in the launcher at all; they live in Ept::new (see
+    // below), and true_controls is never read as a gate here.
+    let vmx_launch = wave27_slice(
+        &vmx,
+        "pub fn launch_linux_guest_smoke()",
+        "fn prepare_bsp_for_vmxon()",
+    );
+    wave27_ordered(
+        vmx_launch,
+        &[
+            "let Some(payload) = LinuxPayload::real() else {",
+            "let caps = init_bsp_probe()?;",
+            "if !caps.ept {",
+            "MissingEptCapability(\"EPT\")",
+            "if !caps.unrestricted_guest {",
+            "MissingEptCapability(\"unrestricted guest\")",
+            "init_bsp_vmxon()?;",
+            "build_prepared_linux_guest(caps, payload)?;",
+        ],
+        "vmx linux launcher gate grid",
+    );
+    for needle in ["ept_4_level", "ept_write_back", "caps.true_controls"] {
+        assert!(
+            !vmx_launch.contains(needle),
+            "vmx linux launcher must not gate on {needle}"
+        );
+    }
+    // VMX smoke launcher mirrors the Linux gate order: probed
+    // caps, ept and unrestricted gates, then VMXON.
+    let vmx_smoke = wave27_slice(
+        &vmx,
+        "pub fn launch_smoke_guest() -> Result<(), VmxError> {",
+        "pub fn launch_linux_guest_smoke()",
+    );
+    wave27_ordered(
+        vmx_smoke,
+        &[
+            "let caps = init_bsp_probe()?;",
+            "if !caps.ept {",
+            "if !caps.unrestricted_guest {",
+            "init_bsp_vmxon()?;",
+        ],
+        "vmx smoke launcher gate grid",
+    );
+    // VMX probe: a clear VMX CPUID bit refuses before any caps
+    // value is constructed or returned to a launcher.
+    let vmx_probe = wave27_slice(&vmx, "pub fn init_bsp_probe()", "pub fn init_bsp_vmxon()");
+    wave27_ordered(
+        vmx_probe,
+        &[
+            "if !vmx {",
+            "return Err(VmxError::UnsupportedCpu);",
+            "let caps = VmxCapabilities {",
+        ],
+        "vmx probe gate grid",
+    );
+    // Ept::new internal order: all three EPT refusal gates fire
+    // before the first table page allocation, and the optional
+    // AD-bits conditional follows the allocation.
+    let ept_new = wave27_slice(
+        &vmx,
+        "fn new(caps: VmxCapabilities) -> Result<Self, VmxError> {",
+        "fn map_4k(",
+    );
+    wave27_ordered(
+        ept_new,
+        &[
+            "if !caps.ept {",
+            "if !caps.ept_4_level {",
+            "if !caps.ept_write_back {",
+            "alloc_zeroed_page(\"ept-pml4\")?",
+            "if caps.ept_ad_bits {",
+        ],
+        "vmx ept constructor gate grid",
+    );
+    // SVM Linux launcher: probe, payload presence, then the
+    // nested paging and NRIPS gates, then SVM init, then guest
+    // construction. A refusal at either gate therefore attempts
+    // neither SVME enablement nor guest preparation.
+    let svm_launch = wave27_slice(
+        &svm,
+        "pub fn launch_linux_guest_smoke()",
+        "fn log_linux_svm_capability_gate",
+    );
+    wave27_ordered(
+        svm_launch,
+        &[
+            "let caps = init_bsp_probe()?;",
+            "linux_guest_payload_present()",
+            "if !caps.features.nested_paging {",
+            "MissingCapability(\"np\")",
+            "if !caps.features.nrips {",
+            "MissingCapability(\"nrips\")",
+            "init_bsp_svm()?;",
+            "SvmLinuxGuest::new(report.capabilities)?",
+        ],
+        "svm linux launcher gate grid",
+    );
+    // SVM probe: a zero ASID count refuses before any caps value
+    // is constructed or returned to a launcher.
+    let svm_probe = wave27_slice(
+        &svm,
+        "pub fn init_bsp_probe() -> Result<SvmCapabilities, SvmError> {",
+        "pub fn validate_vm_cr()",
+    );
+    wave27_ordered(
+        svm_probe,
+        &[
+            "if asid_count == 0 {",
+            "MissingCapability(\"svm asid\")",
+            "Ok(SvmCapabilities {",
+        ],
+        "svm probe gate grid",
+    );
+    // SvmLinuxGuest::new: the nested paging and ASID gates fire
+    // before the IOPM and MSRPM allocations and before the shared
+    // builder call, so a refusal attempts no guest preparation.
+    // NRIPS has no recheck here; its only pre-preparation gate is
+    // the launcher gate pinned above.
+    let guest_new = wave27_slice(&svm, "impl SvmLinuxGuest {", "fn layout(&self)");
+    wave27_ordered(
+        guest_new,
+        &[
+            "if !caps.features.nested_paging {",
+            "if caps.asid_count < LINUX_ASID {",
+            "MissingCapability(\"svm linux asid\")",
+            "SvmPage::new_zeroed_order(\"svm-linux-iopm\", IOPM_ORDER)?",
+            "SvmPage::new_zeroed_order(\"svm-linux-msrpm\", MSRPM_ORDER)?",
+            "prepare_real_linux_guest_for_backend()",
+        ],
+        "svm guest constructor gate grid",
+    );
+    assert!(
+        !guest_new.contains("nrips"),
+        "svm guest constructor must not recheck nrips"
+    );
+    // The VMCB preparation rechecks nested paging before zeroing
+    // the VMCB, and vmcb_clean stays an optional conditional
+    // write rather than a gate.
+    let prepare_vmcb = wave27_slice(
+        &svm,
+        "fn prepare_vmcb_linux_guest(",
+        "fn run_svm_linux_guest(",
+    );
+    wave27_ordered(
+        prepare_vmcb,
+        &[
+            "if !caps.features.nested_paging {",
+            "MissingCapability(\"np\")",
+            "vmcb.zero();",
+            "if caps.features.vmcb_clean {",
+        ],
+        "svm vmcb preparation gate grid",
+    );
+}
+
