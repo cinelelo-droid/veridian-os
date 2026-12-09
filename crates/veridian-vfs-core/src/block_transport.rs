@@ -419,6 +419,21 @@ where
         };
         let open = self.handles[index].unwrap();
         if open.is_dir {
+            // rewinddir: Seek(Set, 0) resets the enumeration cursor to the
+            // first entry. Any other seek on a directory stays unpositionable
+            // and fails IsDirectory, keeping the read-only dir guard.
+            if req.whence == SeekWhence::Set && req.offset == 0 {
+                self.handles[index].as_mut().unwrap().offset = 0;
+                return SeekResponse {
+                    header: VfsReplyHeader::ok(
+                        VfsOpcode::Seek,
+                        req.header.request_id,
+                        req.header.pid,
+                        SeekResponse::payload_size(),
+                    ),
+                    offset: 0,
+                };
+            }
             return fail(VfsError::IsDirectory, 0);
         }
         let entry = self.entries[open.entry as usize];
@@ -1066,14 +1081,36 @@ mod tests {
             error(read(&mut transport, dir, &mut output).header),
             Some(VfsError::IsDirectory)
         );
-        let seek = transport.send_seek(&SeekRequest {
+        // Seek(Set, 0) on a directory rewinds the enumeration cursor.
+        let rewind = transport.send_seek(&SeekRequest {
             header: VfsMessageHeader::new(VfsOpcode::Seek, 14, PID, SeekRequest::payload_size()),
             handle: dir,
             offset: 0,
             whence: SeekWhence::Set,
             _pad: [0; 7],
         });
-        assert_eq!(error(seek.header), Some(VfsError::IsDirectory));
+        assert!(rewind.header.result.is_ok());
+        assert_eq!(rewind.offset, 0);
+        // Any other positioning on a directory stays IsDirectory.
+        for (whence, offset) in [
+            (SeekWhence::Set, 1),
+            (SeekWhence::Cur, 0),
+            (SeekWhence::End, 0),
+        ] {
+            let seek = transport.send_seek(&SeekRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::Seek,
+                    15,
+                    PID,
+                    SeekRequest::payload_size(),
+                ),
+                handle: dir,
+                offset,
+                whence,
+                _pad: [0; 7],
+            });
+            assert_eq!(error(seek.header), Some(VfsError::IsDirectory));
+        }
         let stat = transport.send_stat(&StatRequest {
             header: VfsMessageHeader::new(VfsOpcode::Stat, 15, PID, StatRequest::payload_size()),
             handle: dir,
@@ -1091,5 +1128,124 @@ mod tests {
             error(readdir(&mut transport, dir).header),
             Some(VfsError::BadHandle)
         );
+    }
+
+    #[test]
+    fn seek_set_zero_rewinds_dir_cursor() {
+        let mut transport = transport(image(&[
+            (b"hello.txt", 1, b"hi"),
+            (b"second", 2, b"xy"),
+        ]));
+        let dir = open_dir(&mut transport, b"/").handle;
+        assert_eq!(dir_name(&readdir(&mut transport, dir)), b"hello.txt");
+        assert_eq!(dir_name(&readdir(&mut transport, dir)), b"second");
+        let eof = readdir(&mut transport, dir);
+        assert_eq!((eof.has_entry, eof.end_of_dir), (0, 1));
+
+        // Rewind from EOF back to the first entry.
+        let rewind = transport.send_seek(&SeekRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Seek, 20, PID, SeekRequest::payload_size()),
+            handle: dir,
+            offset: 0,
+            whence: SeekWhence::Set,
+            _pad: [0; 7],
+        });
+        assert!(rewind.header.result.is_ok());
+        assert_eq!(rewind.offset, 0);
+        assert_eq!(dir_name(&readdir(&mut transport, dir)), b"hello.txt");
+
+        // Rewind is idempotent mid-enumeration.
+        let again = transport.send_seek(&SeekRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Seek, 21, PID, SeekRequest::payload_size()),
+            handle: dir,
+            offset: 0,
+            whence: SeekWhence::Set,
+            _pad: [0; 7],
+        });
+        assert!(again.header.result.is_ok());
+        assert_eq!(dir_name(&readdir(&mut transport, dir)), b"hello.txt");
+    }
+
+    #[test]
+    fn driver_enumerate_then_open_reads_hello_txt() {
+        // Host mirror of `virtio-blk-driver` run() with `storage-d1`:
+        // enumerate the root through VfsClient, then open the listed
+        // hello.txt and verify its content. hello.txt is deliberately not
+        // the first entry so the walk must advance past other names.
+        use crate::client::VfsClient;
+
+        let expected = b"VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk\n";
+        let sectors = image(&[(b"other", 1, b"zz"), (b"hello.txt", 2, expected)]);
+        let mut client = VfsClient::new(PID, transport(sectors));
+
+        let root = b"/";
+        let root_fd = client
+            .open(
+                PathRef::new(root.as_ptr() as u64, root.len() as u32),
+                OpenFlags::READ | OpenFlags::DIRECTORY,
+                FileMode::empty(),
+            )
+            .unwrap();
+        let mut listed = false;
+        while let Some(entry) = client.readdir(root_fd).unwrap() {
+            let len = entry.name_len as usize;
+            if len == expected_name().len() && &entry.name[..len] == &expected_name()[..] {
+                listed = true;
+                break;
+            }
+        }
+        assert!(listed);
+        client.close(root_fd).unwrap();
+
+        let path = expected_name();
+        let fd = client
+            .open(
+                PathRef::new(path.as_ptr() as u64, path.len() as u32),
+                OpenFlags::READ,
+                FileMode::empty(),
+            )
+            .unwrap();
+        let mut content = [0u8; 128];
+        let bytes = client
+            .read(
+                fd,
+                BufferRef::new(content.as_mut_ptr() as u64, content.len() as u32),
+            )
+            .unwrap() as usize;
+        client.close(fd).unwrap();
+        assert_eq!(&content[..bytes], &expected[..]);
+    }
+
+    fn expected_name() -> &'static [u8] {
+        b"hello.txt"
+    }
+
+    #[test]
+    fn enumerate_without_hello_txt_lists_nothing_matching() {
+        // The driver parks with `hello-not-listed` here; on host the same
+        // walk ends at EOF with no match.
+        use crate::client::VfsClient;
+
+        let sectors = image(&[(b"other", 1, b"zz")]);
+        let mut client = VfsClient::new(PID, transport(sectors));
+
+        let root = b"/";
+        let root_fd = client
+            .open(
+                PathRef::new(root.as_ptr() as u64, root.len() as u32),
+                OpenFlags::READ | OpenFlags::DIRECTORY,
+                FileMode::empty(),
+            )
+            .unwrap();
+        let mut listed = false;
+        while let Some(entry) = client.readdir(root_fd).unwrap() {
+            let len = entry.name_len as usize;
+            if len == expected_name().len() && &entry.name[..len] == &expected_name()[..] {
+                listed = true;
+                break;
+            }
+        }
+        assert!(!listed);
+        client.close(root_fd).unwrap();
     }
 }
