@@ -3073,6 +3073,9 @@ pub fn set_affinity_identity(
         if entry.tcb.generation != generation {
             return Err("stale thread identity");
         }
+        if entry.tcb.is_migrating {
+            return Err("thread state changed during affinity migration");
+        }
         entry.tcb.affinity_mask = affinity_mask;
     }
 

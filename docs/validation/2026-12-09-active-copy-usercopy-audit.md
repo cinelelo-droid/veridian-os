@@ -234,3 +234,46 @@ fix. Gates, all host-side from /tmp with the shared target dir:
 cargo check clean; sec29, sec28, sec27, sec26 each pass;
 set_affinity 5 pass; migrat 8 pass; usercopy_plan 45 pass.
 Nothing booted; QEMU absent. Ceiling: TESTED (host pins only).
+
+## sec30 (Lane 7 wave-32): mask-only setter versus in-flight migration
+
+Base: 1b2cc7566. Branch: orch2/lane7-sec30. Question from the
+wave-31 residual: the concurrent setter-versus-drain shape
+sec29 left as placement semantics. Serial trace at base: migrate
+checks the target is in the mask (sec29), begin sets
+is_migrating with the assignment still at the source and state
+still Ready with no active CPU, and the drain later flips the
+assignment with no mask read (sec29 pinned absence). Between
+begin and drain, the current-CPU-valid branch of
+set_affinity_identity (new mask keeps the snapshot current CPU)
+re-locked the TCB, checked generation only, and wrote the mask:
+narrowing to the source excluded the drain destination, and the
+drain then placed the thread outside its mask.
+
+Snapshot versus recheck: the snapshot reads assignment, state,
+active, and affinity under the lock and never reads is_migrating
+(sec28 pinned). The Ready-branch recheck refuses in-flight
+migration under the held source queue (sec27). The mask-only
+branch had no flag conjunct and no state guard covering it:
+migrating implies Ready and inactive, so no Running or active
+refusal can fire there. The non-Ready setter cannot pass either,
+since in-flight implies Ready and its recheck pins the snapshot
+state.
+
+Fix (kernel/src/sched/scheduler.rs only): the mask-only branch
+refuses while is_migrating, before the mask write, mirroring the
+sec27 refusal string "thread state changed during affinity
+migration". The branch writes no assignment, so mask and
+assignment stay untouched and the drain still owns the flip. The
+only caller, SYS_SET_AFFINITY, already maps Err to u64::MAX, so
+the refusal needs no caller change. Residual, distinct from the
+in-flight window: the branch still does not pin the snapshot
+assignment after the flag clears; that stale-snapshot shape
+stays open.
+
+Pins: sec30_mask_only_setter_inflight_refusal_pin went in first
+and failed at base on the missing flag read, then passed after
+the fix. Gates, all host-side from /tmp with the shared target
+dir: cargo check clean; sec30, sec29, sec28, sec27, sec26 each
+pass; set_affinity 5 pass; usercopy_plan 46 pass. Nothing
+booted; QEMU absent. Ceiling: TESTED (host pins only).
