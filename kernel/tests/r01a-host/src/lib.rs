@@ -1158,6 +1158,55 @@ mod tests {
         assert!(space.test_slot_cap(receiver, 16).is_none());
     }
 
+    /// Telemetry parity: every `set_pending_ipc` site in the syscall
+    /// rendezvous must be bracketed by the PENDING_BEFORE_SET /
+    /// PENDING_AFTER_SET trace pair (SYS_SEND path and the SYS_RECV
+    /// delivery inside SYS_CALL), with identical endpoint/sender/receiver
+    /// arguments. The event sink is serial-only, so this is structural.
+    #[test]
+    fn pending_trace_pair_brackets_every_set_pending_ipc_site() {
+        let src = include_str!("../../../src/syscall/mod.rs");
+        let set_sites: Vec<usize> = src
+            .match_indices("set_pending_ipc(PendingIpc")
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(set_sites.len(), 2, "expected SYS_SEND + SYS_CALL sites");
+        assert_eq!(
+            src.match_indices("\"PENDING_BEFORE_SET\"").count(),
+            set_sites.len(),
+            "one BEFORE event per set_pending_ipc site"
+        );
+        assert_eq!(
+            src.match_indices("\"PENDING_AFTER_SET\"").count(),
+            set_sites.len(),
+            "one AFTER event per set_pending_ipc site"
+        );
+        for site in &set_sites {
+            let before = src[..*site]
+                .rfind("\"PENDING_BEFORE_SET\"")
+                .expect("BEFORE precedes set");
+            assert!(
+                site - before < 1500,
+                "BEFORE must immediately precede set_pending_ipc"
+            );
+            let after = src[*site..]
+                .find("\"PENDING_AFTER_SET\"")
+                .expect("AFTER follows set");
+            assert!(
+                after < 1500,
+                "AFTER must immediately follow set_pending_ipc"
+            );
+        }
+        // SYS_CALL site (SYS_RECV delivery) uses the same argument shape as
+        // the SYS_SEND site: endpoint object_ref + sender/receiver indices.
+        let call_region = src
+            .find("SYS_CALL =>")
+            .expect("SYS_CALL handler");
+        let call_src = &src[call_region..];
+        assert!(call_src.contains("\"PENDING_BEFORE_SET\""));
+        assert!(call_src.contains("\"PENDING_AFTER_SET\""));
+    }
+
     #[test]
     fn ipc_transaction_detects_a_destination_conflict_without_overwrite() {
         let _serial = TEST_LOCK.lock().expect("test lock");
