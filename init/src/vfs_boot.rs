@@ -39,6 +39,12 @@
 //!   request structs carrying raw pointers cannot cross from the shell
 //!   thread's address space to a server thread. Fix: a wire transport
 //!   (chunked words or a shared VFS frame) plus its server-side loop.
+//!   Landed core (Lane 1, wave-7): `veridian_vfs_proto::wire_codec`
+//!   pure encode/decode of requests as <=8-word frames with chunked
+//!   inline path bytes and scalar handle/opcode fields — no syscall,
+//!   no guest wiring, no transport impl yet, so
+//!   `GUEST_TRANSPORT_PRESENT` stays `false` until that transport and
+//!   the server-side loop land.
 //! * **B3 — shell cannot observe init readiness.** The shell payload runs
 //!   in its own vspace/cspace with only its shmem frame, code, and rodata
 //!   mapped (`validate_console_and_shell` in `main.rs`); init statics are
