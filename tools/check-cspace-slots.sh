@@ -69,6 +69,25 @@
 #     main.rs:5264 retype_cnode_into radix-bits 11 (not a slot);
 #     main.rs:4907/:4939 shell_write_str length 10; main.rs:5283
 #     framebuffer untyped slot 21.
+#   Exclusion X3 (Wave-8 audit, EXCLUDE verdict) — the raw 1000-wide console
+#     framebuffer range `dest_slot = 100 + page_idx` (slots 100..1099) in
+#     init/src/main.rs console_server_main is payload-local scratch in the
+#     CONSOLE-child cspace, NOT root and NOT the S2 child map: the retype
+#     dest, the vspace-map cap, and the vaddr stride (`0x9000_0000 +
+#     page_idx * 4096`) are load-bearing as one page_idx trio (single
+#     `dest_slot` variable by construction). Numeric overlaps are
+#     namespace-disjoint: S2 worker slots 256-258/272-274/288/320 govern
+#     LLM-worker children (consumed only by llm_agent + the loader worker
+#     path; the console child has a bespoke layout with zero CHILD_CSPACE_*
+#     refs), S3 notif slots 10/11 are owned by item 8 above, root-cnode
+#     CPTR_CON_* 1000..1030 and loader frame windows from 500 live in init's
+#     own cnode, and kernel deposits (20/21/MMIO/fb) plus the X1 raw-11 /
+#     X2 slot-22 scratch all sit below slot 100 in the root cnode. The range
+#     stays raw: the payload link section (.console_srv.text) cannot link
+#     libveridian (same reason as L2), and a canon symbol on the base would
+#     obscure the page_idx agreement. The source `ut_slot = 21` line is
+#     S4-owned (pending Wave-6 promotion) and outside X3 scope, so the X3
+#     scan skips that one line.
 #
 # What the gate enforces:
 #   1. all canon sources exist (fail-closed);
@@ -86,7 +105,13 @@
 #      the S3 symbols at all 12 wait/signal sites (6 each) and keeps no raw
 #      10/11 in cnode_copy dest position or *_wait/*_signal arg position;
 #   9. (documents E1) no check: ECHO_* slots stay single-sourced symbols in
-#      init/src/runtime.rs by construction (see carve-out above).
+#      init/src/runtime.rs by construction (see carve-out above);
+#   10. (X3 enforced exclusion) console_server_main keeps its exact raw fb
+#      range shape (`fb_pages = 1000`, `dest_slot = 100 + page_idx`, retype
+#      + map + vaddr-stride trio agreeing via page_idx) and takes no
+#      canon-slot (CSPACE_*/CHILD_CSPACE_*/AGENT_MEM*) symbols except on the
+#      S4-owned `ut_slot` source line — the dest range stays raw (S3 notif
+#      symbols on the wait/signal lines are owned by item 8, not X3).
 #
 # Standalone: run from anywhere, no arguments (optional argv[1] = repo root,
 # used by negative-probe fixtures). Exit 0 = pass, 1 = violation.
@@ -335,11 +360,41 @@ s3vals = {num(runtime[n]) for n in PIN_S3 if num(runtime.get(n, "")) is not None
 if s3vals & base:
     bad(f"S3 server-child slots {sorted(s3vals)} overlap loader-agent base slots {sorted(base)}")
 
+# --- 9. X3 console fb range exclusion (payload-local, stays raw) ---------------
+con_lines = read(main_p).splitlines()
+def con_fn_body(name):
+    start = next((i for i, l in enumerate(con_lines) if re.match(rf"\s*fn\s+{name}\s*\(", l)), None)
+    if start is None:
+        return None
+    end = next((i for i in range(start + 1, len(con_lines)) if re.match(r"\s*fn\s+\w+", con_lines[i])), len(con_lines))
+    return "\n".join(con_lines[start:end])
+con_body = con_fn_body("console_server_main")
+if con_body is None:
+    bad("console_server_main missing from init main — X3 exclusion site lost")
+else:
+    x3code = "\n".join(l.split("//")[0] for l in con_body.splitlines())
+    if len(re.findall(r"let\s+fb_pages\s*=\s*1000\s*usize\s*;", x3code)) != 1:
+        bad("X3 width: `let fb_pages = 1000usize;` != 1x in console_server_main — range width moved?")
+    if len(re.findall(r"let\s+dest_slot\s*=\s*100\s*\+\s*page_idx\s*;", x3code)) != 1:
+        bad("X3 base: `let dest_slot = 100 + page_idx;` != 1x in console_server_main — range base moved?")
+    if len(re.findall(r"console_srv_syscall\(\s*SYS_RETYPE,\s*ut_slot,\s*dest_slot\s+as\s+u64,\s*CAP_TYPE_IOMEM,\s*12,\s*1\s*,?\s*\)", x3code)) != 1:
+        bad("X3 retype leg: console_srv_syscall(SYS_RETYPE, ut_slot, dest_slot as u64, CAP_TYPE_IOMEM, 12, 1) != 1x — trio dests must agree")
+    if len(re.findall(r"SYS_VSPACE_MAP_FRAME,\s*dest_slot\s+as\s+u64,", x3code)) != 1:
+        bad("X3 map leg: SYS_VSPACE_MAP_FRAME with dest_slot as u64 cap != 1x — trio dests must agree")
+    if len(re.findall(r"0x9000_0000\s*\+\s*page_idx\s+as\s+u64\s*\*\s*4096", x3code)) != 1:
+        bad("X3 vaddr leg: 0x9000_0000 + page_idx as u64 * 4096 != 1x — vaddr stride must agree with dest")
+    # the `let ut_slot = ...` source line is S4-owned (pending promotion);
+    # skip it so this gate passes with or without the S4 symbol there
+    x3scan = "\n".join(l for l in x3code.splitlines() if not re.match(r"\s*let\s+ut_slot\s*=", l))
+    for tok in re.findall(r"(?:CSPACE|CHILD_CSPACE|AGENT_MEM)[A-Za-z0-9_]*", x3scan):
+        bad(f"canon slot symbol {tok} inside console_server_main — payload-local fb range takes no canon symbols (X3)")
+
 if errors:
     sys.exit(1)
 print(f"PASS: CPtr slot convention in sync "
       f"({len(PIN_S1)} CSPACE + pool{POOL_WANT} mirrored in kernel; "
       f"{len(PIN_S2)} CHILD_CSPACE pinned; "
       f"{nrefs} CHILD refs resolve; worker ranges disjoint; "
-      f"S3 wait/signal x{nwait}/x{nsig} symbolic, no raw 10/11 in slot positions)")
+      f"S3 wait/signal x{nwait}/x{nsig} symbolic, no raw 10/11 in slot positions; "
+      f"X3 console fb range raw)")
 EOF
