@@ -567,11 +567,11 @@ fn lane8_wave20_markers_layout_line_unprinted_suffix_pin() {
         madt_arg < xsdt_arg && xsdt_arg < dsdt_arg,
         "layout print must pass madt/xsdt/dsdt GPAs in order (wave-21)"
     );
-    // Pattern tail: optional fadt suffix only, then end-of-line.
+    // Pattern tail: full chain incl facs suffix (wave-24), then EOL.
     let markers = source_pins::read_anchor("tools/serial_log_markers.py");
     assert!(
-        markers.contains("acpi_rsdt=0x[0-9a-fA-F]+ acpi_fadt=0x[0-9a-fA-F]+ ") && markers.contains("acpi_madt=0x[0-9a-fA-F]+ acpi_xsdt=0x[0-9a-fA-F]+ ") && markers.contains("acpi_dsdt=0x[0-9a-fA-F]+[ \\t]*$"),
-        "layout pattern must require the full acpi chain at EOL (wave-21)"
+        markers.contains("acpi_rsdt=0x[0-9a-fA-F]+ acpi_fadt=0x[0-9a-fA-F]+ ") && markers.contains("acpi_madt=0x[0-9a-fA-F]+ acpi_xsdt=0x[0-9a-fA-F]+ ") && markers.contains("acpi_dsdt=0x[0-9a-fA-F]+ ") && markers.contains("acpi_facs=0x[0-9a-fA-F]+[ \\t]*$"),
+        "layout pattern must require the full acpi chain incl facs at EOL (wave-24)"
     );
     assert!(
         markers.contains("vmx.rs:1728"),

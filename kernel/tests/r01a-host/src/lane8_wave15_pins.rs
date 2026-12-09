@@ -909,8 +909,8 @@ fn lane8_wave15_markers14_layout_literal_drift_pin() {
     // ` acpi_fadt=0x...` suffix (linuxboot16 FADT), so the anchor
     // admits it as an optional trailing group.
     assert!(
-        markers.contains("acpi_rsdt=0x[0-9a-fA-F]+ acpi_fadt=0x[0-9a-fA-F]+ ") && markers.contains("acpi_madt=0x[0-9a-fA-F]+ acpi_xsdt=0x[0-9a-fA-F]+ ") && markers.contains("acpi_dsdt=0x[0-9a-fA-F]+[ \\t]*$"),
-        "markers14 pattern must anchor end-of-line after the full acpi chain (wave-21)"
+        markers.contains("acpi_rsdt=0x[0-9a-fA-F]+ acpi_fadt=0x[0-9a-fA-F]+ ") && markers.contains("acpi_madt=0x[0-9a-fA-F]+ acpi_xsdt=0x[0-9a-fA-F]+ ") && markers.contains("acpi_dsdt=0x[0-9a-fA-F]+ ") && markers.contains("acpi_facs=0x[0-9a-fA-F]+[ \\t]*$"),
+        "markers14 pattern must anchor end-of-line after the full acpi chain incl facs (wave-24)"
     );
     assert!(
         markers.contains("acpi_rsdp=0x[0-9a-fA-F]+ "),
@@ -925,10 +925,10 @@ fn lane8_wave15_markers14_layout_literal_drift_pin() {
 
     let vmx = source_pins::read_anchor("kernel/src/arch/x86_64/vmx.rs");
     let literal = "\"[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} \
-kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} acpi_rsdt={:#x} acpi_fadt={:#x} acpi_madt={:#x} acpi_xsdt={:#x} acpi_dsdt={:#x}\"";
+kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} acpi_rsdt={:#x} acpi_fadt={:#x} acpi_madt={:#x} acpi_xsdt={:#x} acpi_dsdt={:#x} acpi_facs={:#x}\"";
     assert!(
         vmx.contains(literal),
-        "vmx layout literal must carry the full wave-21 acpi chain"
+        "vmx layout literal must carry the full wave-24 acpi chain incl facs"
     );
     // The literal continues past the pattern's anchor point: the
     // rsdt field follows the rsdp field in the same format string.
@@ -938,9 +938,10 @@ kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} acpi_rsdt={:#x} acpi_fadt={:#x
     let madt_at = find_after(&vmx, fadt_at, "acpi_madt={:#x}");
     let xsdt_at = find_after(&vmx, madt_at, "acpi_xsdt={:#x}");
     let dsdt_at = find_after(&vmx, xsdt_at, "acpi_dsdt={:#x}");
+    let facs_at = find_after(&vmx, dsdt_at, "acpi_facs={:#x}");
     assert!(
-        rsdp_at < rsdt_at && rsdt_at < fadt_at && fadt_at < madt_at && madt_at < xsdt_at && xsdt_at < dsdt_at,
-        "full acpi chain must follow acpi_rsdp in order in the literal (wave-21)"
+        rsdp_at < rsdt_at && rsdt_at < fadt_at && fadt_at < madt_at && madt_at < xsdt_at && xsdt_at < dsdt_at && dsdt_at < facs_at,
+        "full acpi chain incl facs must follow acpi_rsdp in order in the literal (wave-24)"
     );
 
     let test_py = source_pins::read_anchor("tools/test_serial_log_markers.py");

@@ -319,19 +319,19 @@ fn lane8_wave21_layout_chain_literal_and_gpa_pin() {
     );
     assert!(
         lit.contains(
-            "acpi_rsdp={:#x} acpi_rsdt={:#x} acpi_fadt={:#x} acpi_madt={:#x} acpi_xsdt={:#x} acpi_dsdt={:#x}"
+            "acpi_rsdp={:#x} acpi_rsdt={:#x} acpi_fadt={:#x} acpi_madt={:#x} acpi_xsdt={:#x} acpi_dsdt={:#x} acpi_facs={:#x}"
         ),
-        "full ordered acpi suffix chain ends the format"
+        "full ordered acpi suffix chain incl facs ends the format (wave-24)"
     );
 
     let mk = source_pins::read_anchor("tools/serial_log_markers.py");
     assert_eq!(count(&mk, "vmx.rs:1728"), 1, "markers cite refreshed to 1728");
-    for piece in ["acpi_madt=0x", "acpi_xsdt=0x", "acpi_dsdt=0x"] {
+    for piece in ["acpi_madt=0x", "acpi_xsdt=0x", "acpi_dsdt=0x", "acpi_facs=0x"] {
         assert_eq!(count(&mk, piece), 1, "one pattern piece for {piece}");
     }
     assert!(
-        mk.contains("acpi_dsdt=0x[0-9a-fA-F]+[ \\t]*$"),
-        "pattern anchored end-of-line after dsdt"
+        mk.contains("acpi_facs=0x[0-9a-fA-F]+[ \\t]*$"),
+        "pattern anchored end-of-line after facs (wave-24)"
     );
 }
 
