@@ -4785,4 +4785,396 @@ mod tests {
         shrunk_driver.seed(&mut shrunk_reopened).unwrap();
         assert_eq!(fs_read(&shrunk_reopened, "/victim"), b"12");
     }
+
+    // -- Transport-vs-driver divergence pins (wave-27): ------------
+    //
+    // End-to-end through VfsClient -> InProcessVfsTransport ->
+    // VfsServer -> block-backed MockFsDriver -> D1BlockDriver,
+    // compared against the raw driver sectors served through the
+    // standalone read-only BlockVfsTransport.  Question: when the
+    // filesystem state is unrepresentable (a seventh file) or a
+    // write crosses the 4096 cap, does any op ack at the transport
+    // while driver flush refuses?
+    //
+    // Observed: no mutating op ever acks.  Create/write/mkdir/open
+    // all surface the typed flush or cap error to the client and
+    // allocate no client handle.  The residual divergence is the
+    // documented server rule (server.rs flush_block_backing: the
+    // in-memory mutation stays applied after a typed refusal):
+    // handles opened BEFORE the refusal keep serving the
+    // filesystem view on read/readdir, and a later successful
+    // flush (after the unrepresentable state is removed) persists
+    // the earlier refused bytes collaterally.  Rollback of the
+    // in-memory mutation lives in the server driver ops, outside
+    // this file, so these pins fix the observable contract and
+    // change no production code.  An atomic-seed variant was
+    // tried and reverted: the wave-20 partial-seed pins
+    // (block_flush_partial_seed_records_actual_length_no_phantom,
+    // block_longfile_seed_refuses_5000b_and_8192b_entries) depend
+    // on seeding stopping at the refused entry with the prefix
+    // already populated, and register_block_driver rolls a
+    // failed seed back at registration in any case.
+
+    fn wave27_block_client(
+        files: &[(&[u8], u64, &[u8])],
+    ) -> crate::client::VfsClient<crate::inprocess_transport::InProcessVfsTransport> {
+        use crate::mount::{FsDriverId, MountFlags};
+        use crate::namespace::NamespaceFlags;
+        use crate::security::{VfsCredentials, VfsRights};
+        use crate::server::VfsServer;
+        let mut srv = VfsServer::new();
+        let pid = ProcessId::new(1);
+        let ns_id = srv
+            .create_namespace(npb("/"), NamespaceFlags::NONE)
+            .unwrap();
+        srv.bind_process_to_namespace(pid, ns_id).unwrap();
+        srv.register_block_driver(FsDriverId(10), image(files))
+            .unwrap();
+        srv.mount_in_namespace(ns_id, npb("/"), FsDriverId(10), MountFlags::empty())
+            .unwrap();
+        srv.bind_process_credentials(
+            pid,
+            VfsCredentials::new(SYSTEM_PRINCIPAL_ID, SYSTEM_GROUP_ID, VfsRights::ALL),
+        )
+        .unwrap();
+        let mut mem = crate::memory::MockUserMemory::new();
+        mem.register_readonly(0x1000, b"/f0").unwrap();
+        mem.register_readonly(0x1010, b"/f6").unwrap();
+        mem.register_readonly(0x1020, b"/").unwrap();
+        mem.register_readonly(0x1030, b"/sub").unwrap();
+        mem.register_writable(0x2000, 512).unwrap();
+        mem.register_readonly(0x3000, b"XXYYYYYY").unwrap();
+        crate::client::VfsClient::new(
+            pid,
+            crate::inprocess_transport::InProcessVfsTransport::new(srv, mem),
+        )
+    }
+
+    fn wave27_readback(
+        client: &mut crate::client::VfsClient<crate::inprocess_transport::InProcessVfsTransport>,
+        n: u32,
+    ) -> Vec<u8> {
+        client
+            .transport_mut()
+            .memory()
+            .read_path(PathRef::new(0x2000, n))
+            .unwrap()
+            .as_bytes()
+            .to_vec()
+    }
+
+    fn wave27_six_files() -> Vec<(&'static [u8], u64, &'static [u8])> {
+        vec![
+            (b"f0", 1, b"body-0"),
+            (b"f1", 2, b"body-1"),
+            (b"f2", 3, b"body-2"),
+            (b"f3", 4, b"body-3"),
+            (b"f4", 5, b"body-4"),
+            (b"f5", 6, b"body-5"),
+        ]
+    }
+
+    fn wave27_sector_image(
+        client: &mut crate::client::VfsClient<crate::inprocess_transport::InProcessVfsTransport>,
+    ) -> D1SectorImage {
+        use crate::mount::FsDriverId;
+        client
+            .transport_mut()
+            .server()
+            .block_driver_image(FsDriverId(10))
+            .unwrap()
+            .clone()
+    }
+
+    #[test]
+    fn block_transport_seventh_create_refuses_typed_new_opens_refuse_sectors_driver_view() {
+        use crate::types::{OpenFlags, PathRef};
+        let six = wave27_six_files();
+        let mut client = wave27_block_client(&six);
+
+        // The seventh create is never acked: typed Unsupported
+        // from the driver flush, and no client handle allocated.
+        assert_eq!(
+            client.create(
+                PathRef::new(0x1010, 3),
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+            ),
+            Err(VfsError::Unsupported)
+        );
+        assert_eq!(client.open_fd_count(), 0);
+
+        // The unrepresentable filesystem state poisons every NEW
+        // open too (driver open flushes unconditionally), so the
+        // client cannot observe the seventh file through a fresh
+        // handle: dir open, seeded-file open, and seventh-file
+        // open all refuse typed Unsupported.
+        assert_eq!(
+            client.open(
+                PathRef::new(0x1020, 1),
+                OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+                FileMode::empty(),
+            ),
+            Err(VfsError::Unsupported)
+        );
+        assert_eq!(
+            client.open(PathRef::new(0x1000, 3), OpenFlags::RDONLY, FileMode::empty()),
+            Err(VfsError::Unsupported)
+        );
+        assert_eq!(
+            client.open(PathRef::new(0x1010, 3), OpenFlags::RDONLY, FileMode::empty()),
+            Err(VfsError::Unsupported)
+        );
+
+        // Raw driver sectors are byte-identical to the seeded
+        // image: the refused flush touched nothing.
+        let sectors = wave27_sector_image(&mut client);
+        assert_eq!(sectors.as_slice(), image(&six).as_slice());
+        assert_eq!(recorded_count(&sectors), 6);
+
+        // The standalone transport over those sectors reports the
+        // driver-state view: six readdir entries, seventh file
+        // NotFound, seeded content exact, write ReadOnly.
+        let mut standalone = transport(sectors);
+        let dir = open_dir(&mut standalone, b"/");
+        assert!(dir.header.result.is_ok());
+        let mut names: Vec<Vec<u8>> = Vec::new();
+        loop {
+            let rsp = readdir(&mut standalone, dir.handle);
+            assert!(rsp.header.result.is_ok());
+            if rsp.has_entry == 0 {
+                assert_eq!(rsp.end_of_dir, 1);
+                break;
+            }
+            names.push(dir_name(&rsp));
+        }
+        assert_eq!(
+            names,
+            vec![
+                b"f0".to_vec(),
+                b"f1".to_vec(),
+                b"f2".to_vec(),
+                b"f3".to_vec(),
+                b"f4".to_vec(),
+                b"f5".to_vec()
+            ]
+        );
+        assert_eq!(
+            error(open(&mut standalone, b"/f6").header),
+            Some(VfsError::NotFound)
+        );
+        let handle = open(&mut standalone, b"/f0").handle;
+        let mut buf = [0u8; 16];
+        let rsp = read(&mut standalone, handle, &mut buf);
+        assert_eq!(&buf[..rsp.bytes as usize], b"body-0");
+        let wrsp = standalone.send_write(&WriteRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Write, 99, PID, WriteRequest::payload_size()),
+            handle,
+            buf: BufferRef::new(0x3000, 2),
+        });
+        assert_eq!(error(wrsp.header), Some(VfsError::ReadOnly));
+        assert_eq!(wrsp.bytes, 0);
+    }
+
+    #[test]
+    fn block_transport_preopened_handles_expose_fs_view_after_typed_flush_refusals() {
+        use crate::types::{BufferRef, OpenFlags, PathRef, SeekWhence};
+        let six = wave27_six_files();
+        // Image bytes are the independently constructed fixture;
+        // the live sector image must stay byte-identical to it
+        // until the successful unlink flush below.
+        let seeded_image = image(&six);
+        let mut client = wave27_block_client(&six);
+        let fd = client
+            .open(PathRef::new(0x1000, 3), OpenFlags::RDWR, FileMode::empty())
+            .unwrap();
+        let dirfd = client
+            .open(
+                PathRef::new(0x1020, 1),
+                OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+                FileMode::empty(),
+            )
+            .unwrap();
+
+        // Typed refusal, no ack, no new client handle.
+        assert_eq!(
+            client.create(
+                PathRef::new(0x1010, 3),
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+            ),
+            Err(VfsError::Unsupported)
+        );
+        assert_eq!(client.open_fd_count(), 2);
+
+        // Residual divergence, filesystem view: the dir handle
+        // opened before the refusal enumerates all seven files,
+        // including the never-acked seventh.
+        let mut names: Vec<Vec<u8>> = Vec::new();
+        while let Some(entry) = client.readdir(dirfd).unwrap() {
+            names.push(entry.name[..entry.name_len as usize].to_vec());
+        }
+        assert_eq!(
+            names,
+            vec![
+                b"f0".to_vec(),
+                b"f1".to_vec(),
+                b"f2".to_vec(),
+                b"f3".to_vec(),
+                b"f4".to_vec(),
+                b"f5".to_vec(),
+                b"f6".to_vec()
+            ]
+        );
+
+        // Write to the seeded file refuses typed Unsupported at
+        // flush, yet the in-memory bytes changed: readback
+        // through the pre-opened handle shows the refused write
+        // (XX replaces bo).  The driver-state view (sectors)
+        // still holds the original body-0.
+        assert_eq!(
+            client.write(fd, BufferRef::new(0x3000, 2)),
+            Err(VfsError::Unsupported)
+        );
+        assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+        let n = client.read(fd, BufferRef::new(0x2000, 512)).unwrap();
+        assert_eq!(wave27_readback(&mut client, n), b"XXdy-0");
+        let sectors = wave27_sector_image(&mut client);
+        assert_eq!(sectors.as_slice(), seeded_image.as_slice());
+        assert_eq!(recorded_count(&sectors), 6);
+        assert_eq!(recorded_len(&sectors, 0), 6);
+
+        // Collateral flush: unlinking the seventh file succeeds
+        // and persists the whole filesystem, so the previously
+        // refused XX write becomes durable in the sectors
+        // without any retry.  Standalone view now agrees with
+        // the filesystem view (six files, XXdy-0, no f6).
+        assert_eq!(client.unlink(PathRef::new(0x1010, 3)), Ok(()));
+        let sectors = wave27_sector_image(&mut client);
+        assert_eq!(recorded_count(&sectors), 6);
+        let mut standalone = transport(sectors);
+        let handle = open(&mut standalone, b"/f0").handle;
+        let mut buf = [0u8; 16];
+        let rsp = read(&mut standalone, handle, &mut buf);
+        assert_eq!(&buf[..rsp.bytes as usize], b"XXdy-0");
+        assert_eq!(
+            error(open(&mut standalone, b"/f6").header),
+            Some(VfsError::NotFound)
+        );
+        // mkdir on the recovered stack refuses the same typed way
+        // (subdirectory unrepresentable) and touches no sector.
+        assert_eq!(
+            client.mkdir(
+                PathRef::new(0x1030, 4),
+                FileMode::new_directory(0o755)
+            ),
+            Err(VfsError::Unsupported)
+        );
+        assert_eq!(recorded_count(&wave27_sector_image(&mut client)), 6);
+        client.close(fd).unwrap();
+        client.close(dirfd).unwrap();
+    }
+
+    #[test]
+    fn block_transport_cap_crossing_write_refuses_typed_sector_len_honest() {
+        use crate::types::{BufferRef, OpenFlags, PathRef, SeekWhence};
+        let mut client = wave27_block_client(&[(b"f0", 1, b"body-0")]);
+        let fd = client
+            .open(PathRef::new(0x1000, 3), OpenFlags::RDWR, FileMode::empty())
+            .unwrap();
+
+        // Write ending at 4097 refuses FileTooLarge at the
+        // filesystem pre-copy: content and stat size unchanged,
+        // and the sectors still record the seeded length.
+        assert_eq!(client.seek(fd, 4090, SeekWhence::Set).unwrap(), 4090);
+        assert_eq!(
+            client.write(fd, BufferRef::new(0x3000, 7)),
+            Err(VfsError::FileTooLarge)
+        );
+        assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+        let n = client.read(fd, BufferRef::new(0x2000, 512)).unwrap();
+        assert_eq!(wave27_readback(&mut client, n), b"body-0");
+        assert_eq!(client.stat(fd).unwrap().size, 6);
+        let sectors = wave27_sector_image(&mut client);
+        assert_eq!(recorded_len(&sectors, 0), 6);
+
+        // Exact-cap write lands and flushes honestly: stat 4096,
+        // recorded length 4096, nine-sector image (superblock
+        // plus eight data sectors), zero gap preserved.
+        assert_eq!(client.seek(fd, 4095, SeekWhence::Set).unwrap(), 4095);
+        assert_eq!(client.write(fd, BufferRef::new(0x3000, 1)), Ok(1));
+        assert_eq!(client.stat(fd).unwrap().size, 4096);
+        let sectors = wave27_sector_image(&mut client);
+        assert_eq!(recorded_len(&sectors, 0), 4096);
+        assert_eq!(sectors.len(), 9);
+        assert_eq!(sectors[8][511], b'X');
+        assert_eq!(sectors[1][6], 0);
+
+        // One byte past the cap refuses typed again, sectors
+        // unchanged at the honest exact-cap length.
+        assert_eq!(client.seek(fd, 4096, SeekWhence::Set).unwrap(), 4096);
+        assert_eq!(
+            client.write(fd, BufferRef::new(0x3000, 1)),
+            Err(VfsError::FileTooLarge)
+        );
+        let sectors_after = wave27_sector_image(&mut client);
+        assert_eq!(sectors_after.as_slice(), sectors.as_slice());
+
+        // Standalone transport over the flushed sectors reads
+        // the exact-cap file whole (the 4096 seam is shared).
+        let mut standalone = transport(sectors);
+        let handle = open(&mut standalone, b"/f0").handle;
+        assert_eq!(cap_stat_size(&mut standalone, handle), 4096);
+        client.close(fd).unwrap();
+    }
+
+    #[test]
+    fn block_driver_seed_partial_prefix_typed_standalone_reads_oversize_entry() {
+        // Partial-seed contract (documented on seed, pinned since
+        // wave-20): a middle entry over the cap (4097) refuses
+        // seed typed FileTooLarge and seeding stops there, so
+        // the prefix entry before it is populated and entries
+        // from the refused one onward are absent.  The refusal
+        // is typed either way; register_block_driver rolls a
+        // failed seed back at registration.  The same sectors
+        // serve the full 4097-byte entry through the standalone
+        // transport: the cap is a driver-seam limit, never a
+        // silent truncation at either seam.
+        let big = vec![0x61u8; 4097];
+        let sectors = image(&[(b"aaa", 1, b"small"), (b"big", 2, &big), (b"ccc", 11, b"tail")]);
+        let driver = D1BlockDriver::new(sectors.clone()).unwrap();
+        let mut fs = InMemoryMockFs::new();
+        assert_eq!(driver.seed(&mut fs).err(), Some(VfsError::FileTooLarge));
+        assert_eq!(fs_read(&fs, "/aaa"), b"small");
+        assert!(fs.lookup(&npb("/big")).is_err());
+        assert!(fs.lookup(&npb("/ccc")).is_err());
+
+        // An out-of-image extent likewise stops seeding typed
+        // IoError with only the valid prefix populated: second
+        // entry claims sectors past the truncated image end.
+        let mut far = image(&[(b"aaa", 1, b"small"), (b"far", 40, b"tail")]);
+        far.truncate(3);
+        let far_driver = D1BlockDriver::new(far).unwrap();
+        let mut far_fs = InMemoryMockFs::new();
+        assert_eq!(far_driver.seed(&mut far_fs).err(), Some(VfsError::IoError));
+        assert_eq!(fs_read(&far_fs, "/aaa"), b"small");
+        assert!(far_fs.lookup(&npb("/far")).is_err());
+
+        // Standalone view of the first image remains whole:
+        // 4097-byte entry stat and tail entry both readable.
+        let mut standalone = transport(sectors);
+        let big_handle = open(&mut standalone, b"/big").handle;
+        assert_eq!(cap_stat_size(&mut standalone, big_handle), 4097);
+        let tail_handle = open(&mut standalone, b"/ccc").handle;
+        let mut buf = [0u8; 8];
+        let rsp = read(&mut standalone, tail_handle, &mut buf);
+        assert_eq!(&buf[..rsp.bytes as usize], b"tail");
+
+        // Clean image still seeds and reads identically after
+        // the fix (pre-validation refuses nothing representable).
+        let clean_driver = D1BlockDriver::new(image(&[(b"aaa", 1, b"small")])).unwrap();
+        let mut clean_fs = InMemoryMockFs::new();
+        clean_driver.seed(&mut clean_fs).unwrap();
+        assert_eq!(fs_read(&clean_fs, "/aaa"), b"small");
+    }
 }
