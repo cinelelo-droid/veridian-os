@@ -3466,3 +3466,226 @@ fn virtio_blk_driver_argv_log_call_present_pin() {
         "non-UTF-8 argv must log the fallback marker"
     );
 }
+
+// ---------------------------------------------------------------------
+// Lane 3 proc16 (wave-17): exhaustive `arg_delivery_layout`
+// oracle grid. The wave-13 geometry tests above pin admitted
+// lengths at one aligned top and refuse a handful of bad tops;
+// this grid pins EVERY cell of len x stack_top against an
+// independent oracle computed here from the documented rule in
+// `spawn::arg_delivery_layout` (block immediately below the
+// stack top, 16-byte-aligned base, `new_rsp == block_ptr`,
+// fail-closed `None` classes). The oracle uses its own literals
+// and its own check order (kernel-half before generic
+// non-canonical, underflow as `len > top` rather than
+// `checked_sub`), so agreement is evidence, not transcription;
+// a pin below ties the oracle literals to the production
+// constants so a typo on either side fails loudly. Production
+// checks `> USER_TOP` before `>= DIRECT_MAP_OFFSET`, so the
+// kernel-half arm is subsumed there; the oracle checks
+// kernel-half first purely so the documented refusal classes
+// stay distinguishable — the union, hence the `Option`, is
+// identical for every input. Length is checked before stack
+// fit, so over-limit lengths classify as LenOverLimit even
+// under a too-small top.
+// ---------------------------------------------------------------------
+
+/// Oracle literals, restated from the documented constants in
+/// `kernel/src/sched/spawn.rs` (pinned equal to production by
+/// the grid test, so they cannot silently drift apart).
+const ORACLE_MAX_ARG_BLOCK: usize = 256;
+const ORACLE_USER_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;
+const ORACLE_DIRECT_MAP: u64 = 0xFFFF_8000_0000_0000;
+
+/// Documented refusal/delivery classes of the layout rule, in
+/// oracle check order. Every class must be exercised by the
+/// grid at least once (asserted in the test).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OracleClass {
+    LenZero,
+    LenOverLimit,
+    TopZero,
+    KernelHalf,
+    NonCanonical,
+    Underflow,
+    AlignedZero,
+    Deliver,
+}
+
+impl OracleClass {
+    fn name(self) -> &'static str {
+        match self {
+            OracleClass::LenZero => "len-zero",
+            OracleClass::LenOverLimit => "len-over-limit",
+            OracleClass::TopZero => "top-zero",
+            OracleClass::KernelHalf => "kernel-half",
+            OracleClass::NonCanonical => "non-canonical",
+            OracleClass::Underflow => "underflow",
+            OracleClass::AlignedZero => "aligned-zero",
+            OracleClass::Deliver => "deliver",
+        }
+    }
+
+    fn slot(self) -> usize {
+        match self {
+            OracleClass::LenZero => 0,
+            OracleClass::LenOverLimit => 1,
+            OracleClass::TopZero => 2,
+            OracleClass::KernelHalf => 3,
+            OracleClass::NonCanonical => 4,
+            OracleClass::Underflow => 5,
+            OracleClass::AlignedZero => 6,
+            OracleClass::Deliver => 7,
+        }
+    }
+}
+
+/// Independent oracle: returns the documented class plus the
+/// expected `(block_ptr, new_rsp)` pair on delivery.
+fn oracle_arg_delivery(stack_top: u64, len: usize) -> (OracleClass, Option<(u64, u64)>) {
+    if len == 0 {
+        return (OracleClass::LenZero, None);
+    }
+    if len > ORACLE_MAX_ARG_BLOCK {
+        return (OracleClass::LenOverLimit, None);
+    }
+    if stack_top == 0 {
+        return (OracleClass::TopZero, None);
+    }
+    if stack_top >= ORACLE_DIRECT_MAP {
+        return (OracleClass::KernelHalf, None);
+    }
+    if stack_top > ORACLE_USER_TOP {
+        return (OracleClass::NonCanonical, None);
+    }
+    if len as u64 > stack_top {
+        return (OracleClass::Underflow, None);
+    }
+    let base = (stack_top - len as u64) & !15u64;
+    if base == 0 {
+        return (OracleClass::AlignedZero, None);
+    }
+    (OracleClass::Deliver, Some((base, base)))
+}
+
+/// Exhaustive grid: lens {0,1,2,15,16,17,255,256,257,4096} x
+/// tops {page-aligned top and top-1/-8/-16, kernel-half, 0,
+/// canonical-max and canonical-max+1, plus two small tops
+/// derived from the fit arms — 0x10 underflows for len >= 17
+/// and aligns to zero below that, 0x100 aligns to zero at
+/// len 255/256}. 100 cells; hand-derived delivery count is
+/// 7 admitted lens x 4 page tops (28) + 7 at canonical-max
+/// (7) + 5 at 0x100 (lens 1,2,15,16,17) = 40 `Some`, 60 `None`.
+#[test]
+fn arg_block_delivery_layout_oracle_grid() {
+    // Oracle literals must be the production constants.
+    assert_eq!(ORACLE_MAX_ARG_BLOCK, MAX_ARG_BLOCK, "oracle MAX drifted");
+    assert_eq!(
+        ORACLE_USER_TOP,
+        crate::spawn::USER_CANONICAL_TOP,
+        "oracle user-top drifted"
+    );
+    assert_eq!(
+        ORACLE_DIRECT_MAP,
+        crate::spawn::DIRECT_MAP_OFFSET,
+        "oracle direct-map drifted"
+    );
+
+    // Hand-computed spot pins, independent of the oracle fn.
+    let spot = arg_delivery_layout(0x1000, 1).expect("page top len 1 delivers");
+    assert_eq!((spot.block_ptr, spot.new_rsp), (0xFF0, 0xFF0));
+    let spot = arg_delivery_layout(0x1000, 16).expect("page top len 16 delivers");
+    assert_eq!((spot.block_ptr, spot.new_rsp), (0xFF0, 0xFF0));
+    let spot = arg_delivery_layout(ORACLE_USER_TOP, 1).expect("canonical-max delivers");
+    assert_eq!(
+        (spot.block_ptr, spot.new_rsp),
+        (0x0000_7FFF_FFFF_FFF0, 0x0000_7FFF_FFFF_FFF0)
+    );
+    assert!(
+        arg_delivery_layout(ORACLE_USER_TOP + 1, 1).is_none(),
+        "canonical-max + 1 must refuse"
+    );
+    let spot = arg_delivery_layout(0x100, 16).expect("small top len 16 delivers");
+    assert_eq!((spot.block_ptr, spot.new_rsp), (0xF0, 0xF0));
+    assert!(
+        arg_delivery_layout(0x100, 255).is_none(),
+        "aligned base of zero must refuse"
+    );
+
+    let lens: [usize; 10] = [0, 1, 2, 15, 16, 17, 255, 256, 257, 4096];
+    let tops: [(&str, u64); 10] = [
+        ("page-top", 0x1000),
+        ("page-top-1", 0xFFF),
+        ("page-top-8", 0xFF8),
+        ("page-top-16", 0xFF0),
+        ("kernel-half", 0xFFFF_8000_0000_1000),
+        ("zero", 0),
+        ("canonical-max", ORACLE_USER_TOP),
+        ("canonical-max+1", ORACLE_USER_TOP + 1),
+        ("small-underflow-top", 0x10),
+        ("small-align-zero-top", 0x100),
+    ];
+
+    let mut seen = [false; 8];
+    let mut cells = 0usize;
+    let mut deliveries = 0usize;
+    for len in lens {
+        for (top_name, top) in tops {
+            cells += 1;
+            let (class, expected) = oracle_arg_delivery(top, len);
+            seen[class.slot()] = true;
+            let actual = arg_delivery_layout(top, len);
+            match expected {
+                None => assert!(
+                    actual.is_none(),
+                    "len={len} top={top_name} ({top:#x}): oracle class {} must refuse, got Some",
+                    class.name()
+                ),
+                Some((want_ptr, want_rsp)) => {
+                    deliveries += 1;
+                    let layout = actual.unwrap_or_else(|| {
+                        panic!(
+                            "len={len} top={top_name} ({top:#x}): oracle class {} must deliver",
+                            class.name()
+                        )
+                    });
+                    assert_eq!(
+                        (layout.block_ptr, layout.new_rsp),
+                        (want_ptr, want_rsp),
+                        "len={len} top={top_name} ({top:#x}): layout must equal oracle"
+                    );
+                    assert_eq!(layout.block_ptr & 15, 0, "base must be 16-aligned");
+                    assert_eq!(layout.new_rsp, layout.block_ptr, "RSP must be block base");
+                    assert!(layout.block_ptr > 0, "base must be nonzero");
+                    assert!(
+                        layout.block_ptr + len as u64 <= top,
+                        "block must fit below the top"
+                    );
+                    assert!(
+                        top - (layout.block_ptr + len as u64) < 16,
+                        "padding below the top must stay under 16 bytes"
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(cells, 100, "grid must cover 10 lens x 10 tops");
+    assert_eq!(deliveries, 40, "hand-derived delivery count must hold (see doc)");
+    for (slot, hit) in seen.iter().enumerate() {
+        let class = match slot {
+            0 => OracleClass::LenZero,
+            1 => OracleClass::LenOverLimit,
+            2 => OracleClass::TopZero,
+            3 => OracleClass::KernelHalf,
+            4 => OracleClass::NonCanonical,
+            5 => OracleClass::Underflow,
+            6 => OracleClass::AlignedZero,
+            _ => OracleClass::Deliver,
+        };
+        assert!(
+            hit,
+            "grid must exercise oracle arm {} at least once",
+            class.name()
+        );
+    }
+}
