@@ -8311,3 +8311,218 @@ fn arg_block_cspace_destroy_duplicate_candidate_report_pin() {
         "mint preserves cap_type and object_ref for alias-forming copies"
     );
 }
+
+// ---------------------------------------------------------------------
+// Wave-32 Lane 3 (proc31): destroy candidate-cap (256 distinct)
+// overflow ordering pins. Verified whole-body order in destroy_cspace
+// post wave-31 dedupe: TCB preflight scan, then dedupe pre-collection
+// under the 256 distinct-pair cap, then the mapped-frame refusal,
+// then the wave-30 range-cap preflight, then Phase-2 slot clearing.
+// Pins: (a) the 257th distinct pair refuses inside pre-collection,
+// before any slot is cleared, so slots stay intact and the destroy
+// is retryable after caps are dropped from the tree; (b) the mapped
+// refusal sits after collection, so candidate overflow fires first
+// even when a mapped frame is present; (c) the range-cap preflight
+// sits after collection too, so candidate overflow fires first when
+// both caps are exceeded, while exactly 256 distinct candidates
+// with 65 releasable ranges reach the range refusal; (d) dedupe
+// means the cap counts distinct pairs only, so alias-heavy trees
+// pass or refuse by distinct count, not slot count. No defect: the
+// overflow refusal demonstrably precedes clearing, so this is
+// pins-only with no space.rs change.
+// ---------------------------------------------------------------------
+
+/// Mirror demonstration plus production source pin for the
+/// candidate-cap overflow ordering in destroy_cspace.
+#[test]
+fn arg_block_cspace_destroy_candidate_overflow_ordering_pin() {
+    const CAND_CAP: usize = 256;
+    const RANGE_CAP: usize = 64;
+    // Type tags for the mirror: 0 untyped, 1 endpoint, 3 frame.
+    type Cand = (u8, u64);
+    let none: &[(u8, u64)] = &[];
+    let no_ranges: &[u64] = &[];
+
+    // Body-order mirror: dedupe pre-collection under the candidate
+    // cap, then the mapped any-check, then the releasable-range
+    // count, then slot clearing. Returns the verdict and whether
+    // any slot was cleared.
+    let verdict =
+        |slots: &[Cand], mapped: &[(u8, u64)], releasable: &[u64]| -> (&'static str, bool) {
+            let mut cands: Vec<Cand> = Vec::new();
+            for &s in slots {
+                if !cands.contains(&s) {
+                    if cands.len() == CAND_CAP {
+                        return ("overflow", false);
+                    }
+                    cands.push(s);
+                }
+            }
+            if cands.iter().any(|c| mapped.contains(c)) {
+                return ("mapped", false);
+            }
+            let mut counted: Vec<u64> = Vec::new();
+            for &(t, id) in cands.iter() {
+                if t == 0 && releasable.contains(&id) && !counted.contains(&id) {
+                    counted.push(id);
+                }
+            }
+            if counted.len() > RANGE_CAP {
+                return ("range", false);
+            }
+            ("ok", true)
+        };
+    let endpoints = |n: u64| -> Vec<Cand> { (1..=n).map(|id| (1u8, id)).collect() };
+    let untypeds = |n: u64| -> Vec<Cand> { (1..=n).map(|id| (0u8, id)).collect() };
+
+    // (a) 257th distinct pair: overflow with no slot cleared, and
+    // retryable once the tree drops back to 256 distinct pairs.
+    assert_eq!(
+        verdict(&endpoints(257), none, no_ranges),
+        ("overflow", false),
+        "mirror: 257 distinct pairs overflow before any slot clearing"
+    );
+    assert_eq!(
+        verdict(&endpoints(256), none, no_ranges),
+        ("ok", true),
+        "mirror: 256 distinct pairs pass and clear"
+    );
+
+    // (b) Mapped frame in the very first slot: overflow still wins
+    // at 257 distinct pairs because collection precedes the mapped
+    // check; at 256 distinct pairs the mapped refusal fires.
+    let mut mapped_first = vec![(3u8, 5u64)];
+    mapped_first.extend(endpoints(256));
+    assert_eq!(
+        verdict(&mapped_first, &[(3u8, 5u64)], no_ranges),
+        ("overflow", false),
+        "mirror: candidate overflow precedes the mapped refusal even with the mapped frame first"
+    );
+    let mut mapped_clear = vec![(3u8, 5u64)];
+    mapped_clear.extend(endpoints(255));
+    assert_eq!(
+        verdict(&mapped_clear, &[(3u8, 5u64)], no_ranges),
+        ("mapped", false),
+        "mirror: 256 distinct pairs reach the mapped refusal with slots intact"
+    );
+
+    // (c) Both caps exceeded (257 distinct pairs including 65
+    // releasable untypeds): candidate overflow fires first. At
+    // exactly 256 distinct pairs the range refusal fires instead,
+    // and 257 pairs with only 64 releasable ranges still overflow.
+    let rel65: Vec<u64> = (1..=65).collect();
+    let rel64: Vec<u64> = (1..=64).collect();
+    let mut both = untypeds(65);
+    both.extend(endpoints(192));
+    assert_eq!(
+        verdict(&both, none, &rel65),
+        ("overflow", false),
+        "mirror: candidate overflow precedes the range refusal when both caps are exceeded"
+    );
+    let mut range_only = untypeds(65);
+    range_only.extend(endpoints(191));
+    assert_eq!(
+        verdict(&range_only, none, &rel65),
+        ("range", false),
+        "mirror: exactly 256 distinct pairs reach the range refusal with slots intact"
+    );
+    let mut overflow_only = untypeds(64);
+    overflow_only.extend(endpoints(193));
+    assert_eq!(
+        verdict(&overflow_only, none, &rel64),
+        ("overflow", false),
+        "mirror: 257 distinct pairs overflow even when the range count fits"
+    );
+
+    // (d) Alias-heavy trees count distinct pairs only: 600 slots
+    // over 100 distinct endpoints pass, 512 slots over 256 distinct
+    // pairs pass, 514 slots over 257 distinct pairs overflow, and
+    // 325 slots over 65 distinct releasable untypeds reach the
+    // range refusal rather than the candidate cap.
+    let mut aliases: Vec<Cand> = Vec::new();
+    for _ in 0..6 {
+        aliases.extend(endpoints(100));
+    }
+    assert_eq!(aliases.len(), 600, "mirror: alias tree holds 600 slots");
+    assert_eq!(
+        verdict(&aliases, none, no_ranges),
+        ("ok", true),
+        "mirror: 600 slots over 100 distinct pairs pass the candidate cap"
+    );
+    let mut aliases256: Vec<Cand> = Vec::new();
+    for _ in 0..2 {
+        aliases256.extend(endpoints(256));
+    }
+    assert_eq!(
+        verdict(&aliases256, none, no_ranges),
+        ("ok", true),
+        "mirror: 512 slots over 256 distinct pairs pass the candidate cap"
+    );
+    let mut aliases257: Vec<Cand> = Vec::new();
+    for _ in 0..2 {
+        aliases257.extend(endpoints(257));
+    }
+    assert_eq!(
+        verdict(&aliases257, none, no_ranges),
+        ("overflow", false),
+        "mirror: 514 slots over 257 distinct pairs overflow on distinct count"
+    );
+    let mut alias_ranges: Vec<Cand> = Vec::new();
+    for _ in 0..5 {
+        alias_ranges.extend(untypeds(65));
+    }
+    assert_eq!(
+        verdict(&alias_ranges, none, &rel65),
+        ("range", false),
+        "mirror: 325 slots over 65 distinct releasable untypeds reach the range refusal"
+    );
+
+    // Production binding: the single candidate-overflow refusal
+    // sits inside pre-collection, ahead of the mapped refusal, the
+    // range preflight, and Phase-2 slot clearing; the TCB preflight
+    // scan sits ahead of collection itself.
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    let destroy = window_from(&space, "pub fn destroy_cspace(", "impl CapabilitySpace {");
+    assert_eq!(
+        destroy.matches("cspace object overflow").count(),
+        1,
+        "exactly one candidate-overflow refusal"
+    );
+    let precollect = window_from(&destroy, "let mut candidates:", "let mapped_frame =");
+    assert!(
+        precollect.contains("heapless::Vec<(CapType, u64), 256>")
+            && precollect.contains("cspace object overflow"),
+        "candidate cap and overflow refusal live inside pre-collection"
+    );
+    let overflow_at = destroy
+        .find("cspace object overflow")
+        .expect("candidate overflow refusal must exist");
+    let mapped_at = destroy
+        .find("frame still mapped (unmap before cspace destroy)")
+        .expect("mapped refusal must exist");
+    let range_at = destroy
+        .find("untyped range overflow")
+        .expect("range preflight refusal must exist");
+    let remove_at = destroy
+        .find(".remove(i)")
+        .expect("Phase 2 must clear slots via cnode.remove");
+    assert!(
+        overflow_at < mapped_at && mapped_at < range_at && range_at < remove_at,
+        "order must be candidate overflow, mapped refusal, range refusal, slot clearing"
+    );
+    assert_eq!(
+        destroy.matches("untyped range overflow").count(),
+        2,
+        "range string stays preflight refusal plus Phase-3 defense"
+    );
+    let tcb_at = destroy
+        .find("cspace still owns a TCB object (A3 ordering)")
+        .expect("TCB preflight must exist");
+    let cands_at = destroy
+        .find("let mut candidates:")
+        .expect("candidate pre-collection must exist");
+    assert!(
+        tcb_at < cands_at,
+        "TCB preflight scan must precede candidate pre-collection"
+    );
+}
