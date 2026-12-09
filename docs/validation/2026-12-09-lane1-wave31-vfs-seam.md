@@ -158,3 +158,134 @@ retained-task shape (retention on the success path, spawn call
 shape, task start before the blocked ready step, entry receiving
 on the endpoint), and the wave-31 boot census pin was updated
 deliberately in the same commit.
+
+## Wave33 delta: dispatch census, API gap spec (pins only, no wiring)
+
+Question for this wave: can the retained task entry assemble
+8-word frames, decode them, dispatch through an existing
+message-level server entry, and send encoded replies to the
+requesting sender? Answer from bodies: no. No message-level
+server entry exists, and the kernel reply door cannot carry a
+multi-word frame. This wave lands pins and this spec only; no
+guest code changes, because wiring dispatch in init would invent
+the missing protocol glue.
+
+Entry census (init/src/main.rs, whole body): the entry probes
+retention into a discarded binding (let _retained ... is_some()),
+then loops on recv_word(CPTR_VFS_ENDPOINT) into a fresh
+RecvOutput, discards the recv result, and yields. It reads no
+RecvOutput field (words, badge, sender_tid, label, length all
+unused), reaches no send door, no codec, and no server handler.
+So a message sent today would be silently dropped by the server
+task, but no client can send (no grant, seam B4), and there is
+no acknowledgement either: the discard is total, never a fake
+success. RecvOutput itself already carries the reply inputs
+(sender_tid, label, length, badge, words[8]; libveridian
+types.rs). The retained slot holds a bare VfsServer: no
+transport, no mock memory.
+
+API census (crates/veridian-vfs-core):
+
+- server.rs: 18 per-op typed handlers only
+  (handle_open/handle_read take byte slices; the rest take typed
+  request structs and return typed responses). Zero mentions of
+  DecodedWireRequest; no opcode dispatch, no reply serialization.
+- inprocess_transport.rs: InProcessVfsTransport
+  send_* typed-entry surface over a MockUserMemory; paths and
+  buffers are staged through mock address tokens. The retained
+  guest server owns no MockUserMemory, so this entry cannot run
+  in the server task as-is.
+- wire_transport.rs: WireLoopbackTransport is
+  typed-entry too (VfsTransport send_*). Its codec round trip
+  (wire_round_trip), reply finishing (reply_round_trip and the
+  per-op finish_* helpers), and the expected_reply_payload_len
+  table are private, and reconstruction from DecodedWireRequest
+  to typed requests happens inside each send_* using the
+  original typed request mock tokens. Module contract says
+  host-side only, no syscall, no guest endpoint.
+- wire_codec.rs plus reply framing: the pure pieces
+  are public and re-exported at the crate root: decode_request,
+  frame_to_words, words_to_frame, encode_reply/decode_reply, and
+  the data trailer encode_data/decode_data. init already depends
+  on this crate (init/Cargo.toml), so framing is visible to the
+  guest entry. Only the decode-to-reply glue is missing.
+
+Reply-routing census (kernel ABI): SYS_REPLY_RECV replies carry
+word0 plus label only. libveridian ipc_reply_recv fails closed
+for length greater than 1, and the kernel handler returns an
+error for reply extra words. An 8-word reply frame therefore has
+no targeted reply door today. runtime send_words is a plain
+SYS_SEND to an endpoint: untargeted, delivered to the next
+receiver on that endpoint, which today is the server task
+itself. The client half exists (SYS_CALL via ipc_call blocks on
+a reply target), but no server-side multi-word reply path does.
+
+Exact API gap (future lane adds in veridian-vfs-core, beside
+encode_reply in wire_transport.rs; no init-side invention):
+
+    pub struct WireServeOutcome {
+        pub reply_len: usize,
+        pub data_len: usize,
+    }
+
+    pub fn serve_wire_request(
+        server: &mut VfsServer,
+        dec: &DecodedWireRequest<'_>,
+        write_data: Option<&[u8]>,
+        data_out: &mut [u8],
+        reply_out: &mut [u8],
+    ) -> VfsResult<WireServeOutcome>
+
+Obligations of that entry:
+
+1. Match every VfsOpcode (including the six handle-move ops).
+   Unknown or malformed combinations return a typed error reply
+   encoded with the existing encode_reply framing, never a
+   panic, never a dropped dispatch with a success header.
+2. Rebuild each typed request header from dec (opcode,
+   request_id, pid) and take path bytes from dec.path and
+   dec.second_path directly. No PathRef or BufferRef token is
+   dereferenced; mock memory never enters the server path.
+3. Use aux semantics exactly as the loopback send_* rebuilds
+   define them today (Open flags and mode, Seek offset bits and
+   whence, Read and Write byte counts, Rename second path).
+   Those rebuilds are the normative wire contract; the new entry
+   must share, not copy-diverge from, that mapping.
+4. Dispatch to the existing handle_* methods unchanged. Write
+   source bytes come from write_data (decoded data trailer);
+   Read destination is data_out staging, returned via data_len
+   so the caller frames it with encode_data.
+5. Serialize each typed response with the same payload layouts
+   and payload_size table the loopback finish_* helpers use
+   (expected_reply_payload_len must become shared), then encode
+   with encode_reply into reply_out.
+
+Entry-loop obligations once the API and a reply door exist:
+assemble frames until frame 0 frame_count is satisfied (all
+frames of one message must carry the same badge and sender_tid,
+else abort the message), bound reassembly by
+WIRE_REQUEST_BUF_BYTES, decode with decode_request, run the
+data-trailer stage for Write (its length comes from the trailer
+chunk headers; the loopback path knows it from the typed
+request, the server path must parse it), call serve_wire_request
+on the retained server, then send reply frames (plus the Read
+data trailer) with frame_to_words. Undecodable frames get no
+reply: without a trustworthy header there is no request_id to
+answer to, matching the current no-ack discard.
+
+Blocking decision before that loop can complete a round trip:
+pick the multi-word reply door. Options: (a) kernel widens
+SYS_REPLY_RECV with an extra-words channel, (b) a client-owned
+reply endpoint whose cap the server holds (needs a field or
+registration step the wire format does not have yet), or
+(c) a shared reply frame. Until one lands, even a correct
+serve entry cannot deliver a frame to a SYS_CALL client.
+
+Wave-33 pins appended to shell_filecmds_vfs_tests.rs fix the
+discard shape (recv result and retained probe dropped, no send,
+no codec, no handler, no RecvOutput field read), the absence of
+any message-level entry in server.rs and wire_transport.rs
+beside the public framing pieces, and the RecvOutput fields plus
+the ipc_reply_recv single-word constraint. A change that lands
+serve_wire_request or the dispatch loop must update these pins
+deliberately in the same commit.

@@ -1010,3 +1010,105 @@ fn wave32_vfs_server_entry_receives_on_vfs_endpoint() {
     assert!(entry.contains("VFS_SERVER_RETAINED"), "server entry must own the retained server");
     assert!(src.contains("static mut VFS_SERVER_RETAINED"), "retained server storage must be a static slot");
 }
+
+// Wave33: VFS server task dispatch census (Lane 1). Question: can the
+// retained task entry dispatch decoded wire requests through an existing
+// message-level server entry today? Answer pinned below: no. The entry
+// receives and discards (no word is read, no reply is sent, so there is
+// also no silent ack), the retained-server probe is discarded, and the
+// vfs core exposes only per-op typed handlers plus typed-entry
+// transports. The exact missing API is specified in the wave31 seam doc
+// (wave33 delta). A change that lands wire dispatch must update these
+// pins deliberately in the same commit.
+
+#[test]
+fn wave33_vfs_server_entry_discards_received_words_without_reply() {
+    let src = wave31_main_src();
+    let entry = wave31_slice(&src, "fn vfs_server_thread_entry", "fn boot_vfs_server()");
+    // Discard shape: the recv result is dropped, the retained probe is
+    // dropped, and the loop yields. Nothing reads the received words.
+    assert!(entry.contains("let _ = recv_word(vfs_boot::CPTR_VFS_ENDPOINT, &mut out);"), "entry must recv on the VFS endpoint and discard the result");
+    assert!(entry.contains("let _retained"), "retained-server probe must stay discarded until dispatch lands");
+    assert!(entry.contains("is_some()"), "entry must only probe retained storage, not take the server");
+    assert!(entry.contains("yield_now();"), "entry loop must yield after each discarded receive");
+    // No silent ack and no dispatch: no send door, no codec, no server
+    // handler, and no RecvOutput field is read on the receive path.
+    for absent in [
+        "send_words",
+        "SYS_SEND",
+        "SYS_CALL",
+        "SYS_REPLY_RECV",
+        "decode_request",
+        "words_to_frame",
+        "frame_to_words",
+        "encode_reply",
+        "handle_open",
+        "handle_read",
+        "out.words",
+        "out.badge",
+        "out.sender_tid",
+        "out.label",
+        "out.length",
+    ] {
+        assert!(!entry.contains(absent), "server entry must not reach {absent} until wire dispatch lands");
+    }
+}
+
+#[test]
+fn wave33_no_message_level_server_entry_in_vfs_core() {
+    let server = crate::source_pins::read_anchor("crates/veridian-vfs-core/src/server.rs");
+    // Per-op typed surface only: dispatch enters through one handle
+    // method per opcode, each taking a typed request struct.
+    assert!(server.contains("pub fn handle_open(&mut self, req: &OpenRequest, path_bytes: &[u8])"), "server dispatch surface must stay per-op typed handlers");
+    assert!(server.contains("pub fn handle_read(&mut self, req: &ReadRequest, dest: &mut [u8])"), "server read handler must stay typed");
+    // No message-level entry consumes a decoded wire request.
+    assert!(!server.contains("DecodedWireRequest"), "VfsServer must not consume decoded wire requests until the wire entry lands");
+    for absent in [
+        "pub fn handle_wire_request",
+        "pub fn dispatch_wire",
+        "pub fn serve_wire",
+        "pub fn handle_message",
+    ] {
+        assert!(!server.contains(absent), "server must not expose {absent} until the wire entry lands");
+    }
+    let transport = crate::source_pins::read_anchor("crates/veridian-vfs-core/src/wire_transport.rs");
+    // The loopback entry is the typed VfsTransport surface; its codec
+    // round-trip and reply finishing stay private helpers.
+    assert!(transport.contains("impl VfsTransport for WireLoopbackTransport"), "wire transport entry must stay the typed VfsTransport surface");
+    assert!(transport.contains("fn send_open(&mut self, req: &OpenRequest)"), "wire transport must enter through typed requests, not wire words");
+    assert!(transport.contains("    fn wire_round_trip("), "wire round-trip helper must stay private");
+    assert!(!transport.contains("pub fn wire_round_trip"), "wire round-trip helper must not become a public server entry implicitly");
+    for absent in ["pub fn handle_wire_request", "pub fn dispatch_wire", "pub fn serve_wire"] {
+        assert!(!transport.contains(absent), "wire transport must not expose {absent} until the server entry lands");
+    }
+    // Framing pieces exist and are public; only the server-side glue
+    // (decode to typed dispatch to encoded reply) is missing.
+    let codec = crate::source_pins::read_anchor("crates/veridian-vfs-core/src/wire_codec.rs");
+    assert!(codec.contains("pub fn decode_request"), "request decode must stay public for the future guest transport");
+    assert!(codec.contains("pub fn frame_to_words"), "frame slicing must stay public for the future guest transport");
+    assert!(codec.contains("pub fn words_to_frame"), "frame assembly must stay public for the future guest transport");
+    assert!(transport.contains("pub fn encode_reply"), "reply framing must stay public for the future guest transport");
+}
+
+#[test]
+fn wave33_recv_output_carries_reply_inputs_entry_ignores() {
+    // RecvOutput already carries everything a future reply router
+    // needs (sender identity, badge, length, 8 words); the entry
+    // discards all of it (pinned above). The kernel reply direction
+    // is the second constraint: SYS_REPLY_RECV carries word0 plus
+    // label only, so multi-word reply frames have no targeted reply
+    // door today.
+    let types = crate::source_pins::read_anchor("libveridian/src/types.rs");
+    let recv_out = wave31_slice(&types, "pub struct RecvOutput {", "impl RecvOutput");
+    for field in [
+        "pub sender_tid: u64",
+        "pub badge: u64",
+        "pub length: u64",
+        "pub words: [u64; 8]",
+    ] {
+        assert!(recv_out.contains(field), "RecvOutput must carry {field} for the future reply router");
+    }
+    let syscalls = crate::source_pins::read_anchor("libveridian/src/syscalls.rs");
+    let reply_recv = wave31_slice(&syscalls, "pub fn ipc_reply_recv", "pub fn thread_id()");
+    assert!(reply_recv.contains("msg.info.length > 1"), "ipc_reply_recv must keep refusing multi-word replies until the kernel reply door widens");
+}
