@@ -662,8 +662,8 @@ fn lane8_wave14_funcreq_ack_gate_and_precedence_pin() {
     let decide = source_pins::read_anchor("shared/src/vb_decide.rs");
     assert_eq!(
         decide.matches("attach_acknowledged = true").count(),
-        1,
-        "exactly one site may set the ack (the accepted AttachAck arm)"
+        2,
+        "ack set sites: prod AttachAck arm + wave42 forged-table test only"
     );
     assert_eq!(
         decide.matches("attach_acknowledged = false").count(),
