@@ -1885,3 +1885,11 @@ Status remains TESTED only. Nothing on solo-integration is BOOTED
 or INTERACTIVELY VALIDATED; QEMU is absent on this host. Next steps
 after this session: install QEMU/OVMF with user sudo, perform the
 first real boot, then implement F1 as one bundled change.
+
+### Wave 45 (final short run, merged+pushed)
+
+All 9 lanes delivered, tests/pins/spec only (ZERO production files changed vs wave44: init/kernel/libveridian diff empty). Lane 1 (7 shell-door pins + write-door spec (a)-(f)), Lane 2 (1 queue write roundtrip), Lane 3 (F1 S3 landing pins: root slot 2103 `CPTR_VFS_SERVER_CSPACE_ROOT`, locals 1 recv READ / 2 send WRITE badge 0, serve renumber target), Lane 4 (4 Linux GPA-ordering pins, no defect), Lane 5 (2 vb forged-dirty correlation grids), Lane 6 (serial 66->69 write-error notices), Lane 7 (4 door-census pins, NO DEFECT: shell read-only by construction), Lane 8 (3 census pins), Lane 9 (clean no-commit, fixtures green at base). Integrator flips: vb 148->150 (derivations 150-26=124), serial 66->69.
+
+Architect-verified gates on integrated tip: r01a 2314 passed / 0 failed / 19 ignored; vfs-core 1428; shared vb_decide 150; abi-freeze/slots/inv-sym PASS; fixtures 62+29+76+serial69 PASS. Kernel/init/D1/ESP pins carry over unchanged (no production diff). 2 lib.rs unions.
+
+Status remains TESTED at most; nothing BOOTED (QEMU still absent, user sudo install pending).
