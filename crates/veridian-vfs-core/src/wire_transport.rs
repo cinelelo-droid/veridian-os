@@ -3316,4 +3316,579 @@ mod tests {
             .to_vec();
         assert_eq!(delivered, path_pattern(200));
     }
+
+    // -- full-stack host E2E (Lane 1 Wave-11) --------------------------------
+    //
+    // One scenario composing every host layer over a synthetic D1 image:
+    // `VfsClient -> WireLoopbackTransport -> InProcessVfsTransport ->
+    // VfsServer` (MockFsDriver/InMemoryMockFs, the only driver the server
+    // registers) seeded *from* the D1 image, plus a direct
+    // `VfsClient -> BlockVfsTransport` stack over the same image sectors.
+    // Production has no server->block driver adapter (`BlockVfsTransport`
+    // is a standalone read-only `VfsTransport`), so the D1 image is the
+    // shared persistence medium: the server stack is seeded from it and
+    // the final server state is serialized back to a fresh image (test
+    // code only, no production writer exists) for the reopen legs.
+    // File payloads are single-component path-shaped bytes because mock
+    // memory has no writable-region readback; `read_path` is the readback
+    // (same trick as the data-plane tests above).
+
+    use crate::block_transport::{BlockVfsTransport, D1_SECTOR_SIZE};
+    use crate::ipc::VFS_DIRENT_NAME_MAX;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    const E2E_HELLO: &[u8] = b"/seeded-hello-from-d1";
+    const E2E_DATA: &[u8] = b"/seeded-data-from-d1";
+    const E2E_D1_MAGIC: &[u8; 8] = b"VRD1FS\0\0";
+    const E2E_D1_ENTRY_SIZE: usize = 80;
+    const E2E_D1_ENTRIES_OFFSET: usize = 16;
+
+    /// Synthetic D1 image, byte-compatible with the `image()` fixtures in
+    /// `block_transport` tests and `walk` tests.
+    fn e2e_d1_image(files: &[(&[u8], u64, &[u8])]) -> Vec<[u8; D1_SECTOR_SIZE]> {
+        let max_sector = files
+            .iter()
+            .map(|(_, lba, data)| *lba as usize + data.len().div_ceil(D1_SECTOR_SIZE))
+            .max()
+            .unwrap_or(0);
+        let mut sectors = vec![[0u8; D1_SECTOR_SIZE]; core::cmp::max(1, max_sector)];
+        sectors[0][0..8].copy_from_slice(E2E_D1_MAGIC);
+        sectors[0][8..12].copy_from_slice(&(files.len() as u32).to_le_bytes());
+        for (index, (name, lba, data)) in files.iter().enumerate() {
+            let base = E2E_D1_ENTRIES_OFFSET + index * E2E_D1_ENTRY_SIZE;
+            sectors[0][base..base + name.len()].copy_from_slice(name);
+            sectors[0][base + 64..base + 72].copy_from_slice(&lba.to_le_bytes());
+            sectors[0][base + 72..base + 80].copy_from_slice(&(data.len() as u64).to_le_bytes());
+            for (offset, byte) in data.iter().copied().enumerate() {
+                sectors[*lba as usize + offset / D1_SECTOR_SIZE][offset % D1_SECTOR_SIZE] = byte;
+            }
+        }
+        sectors
+    }
+
+    /// Mock memory shared by the direct and wire stacks (identical
+    /// addresses, so client requests are byte-identical on both).
+    fn e2e_memory() -> MockUserMemory {
+        let mut mem = MockUserMemory::new();
+        mem.register_readonly(0x1000, b"/hello").unwrap();
+        mem.register_readonly(0x1100, b"/data.txt").unwrap();
+        mem.register_readonly(0x1200, b"/").unwrap();
+        mem.register_readonly(0x1300, b"/created").unwrap();
+        mem.register_readonly(0x1400, b"/renamed").unwrap();
+        mem.register_writable(0x2000, 512).unwrap();
+        mem.register_readonly(0x3000, &path_pattern(200)).unwrap();
+        mem.register_readonly(0x3100, b"/PATCHPATCHPATCH").unwrap();
+        mem
+    }
+
+    /// Server seeded from D1 `(name, data)` pairs, exactly as a reopened
+    /// image would populate the mock filesystem.
+    fn e2e_seeded_server(files: &[(&[u8], &[u8])]) -> (VfsServer, ProcessId) {
+        let (mut srv, pid) = make_server();
+        {
+            let (_, fs) = srv.get_driver_and_fs_mut(FsDriverId(10)).unwrap();
+            for (name, data) in files {
+                let path = np(&std::format!("/{}", std::str::from_utf8(name).unwrap()));
+                fs.create_file(
+                    &path,
+                    FileMode::new_regular(0o644),
+                    data,
+                    SYSTEM_PRINCIPAL_ID,
+                    SYSTEM_GROUP_ID,
+                )
+                .unwrap();
+            }
+        }
+        (srv, pid)
+    }
+
+    /// Read back the last read delivered into the writable region at
+    /// `0x2000` (path-shaped payloads only; see module comment above).
+    fn e2e_readback(memory: &MockUserMemory, n: u32) -> Vec<u8> {
+        if n == 0 {
+            return Vec::new();
+        }
+        memory
+            .read_path(PathRef::new(0x2000, n))
+            .unwrap()
+            .as_bytes()
+            .to_vec()
+    }
+
+    /// Open the mock-memory root, drain `readdir`, and encode every entry
+    /// as `name \0 size:u64le type:u8` for byte-level comparison.
+    fn e2e_collect_root<T: VfsTransport>(client: &mut VfsClient<T>) -> (Vec<u8>, usize) {
+        let fd = client
+            .open(
+                PathRef::new(0x1200, 1),
+                OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+                FileMode::new_directory(0o755),
+            )
+            .unwrap();
+        let mut encoded: Vec<u8> = Vec::new();
+        let mut count = 0usize;
+        while let Some(entry) = client.readdir(fd).unwrap() {
+            let name_len = core::cmp::min(entry.name_len as usize, VFS_DIRENT_NAME_MAX);
+            encoded.extend_from_slice(&entry.name[..name_len]);
+            encoded.push(0);
+            encoded.extend_from_slice(&entry.size.to_le_bytes());
+            encoded.push(entry.file_type.raw());
+            count += 1;
+        }
+        client.close(fd).unwrap();
+        (encoded, count)
+    }
+
+    /// The shared scenario: seeded open/read/seek/stat, create + write +
+    /// patch, readdir, rename, unlink, and gone-file error identity.
+    /// Returns `(label=outcome, delivered_bytes)` records in order.
+    fn e2e_run_scenario<T: VfsTransport>(
+        client: &mut VfsClient<T>,
+        readback: &dyn Fn(&T, u32) -> Vec<u8>,
+    ) -> Vec<(String, Vec<u8>)> {
+        let mut records: Vec<(String, Vec<u8>)> = Vec::new();
+        macro_rules! rec {
+            ($label:expr, $value:expr) => {
+                records.push((std::format!("{}={:?}", $label, $value), Vec::new()))
+            };
+        }
+        macro_rules! rec_read {
+            ($label:expr, $fd:expr, $len:expr) => {{
+                let n = client
+                    .read($fd, BufferRef::new(0x2000, $len as u32))
+                    .unwrap();
+                let bytes = readback(client.transport_mut(), n);
+                records.push((std::format!("{}={}", $label, n), bytes));
+            }};
+        }
+
+        // Seeded file: open RDWR, stat, seek/read windows, close.
+        let opened = client.open(
+            PathRef::new(0x1000, 6),
+            OpenFlags::RDWR,
+            FileMode::new_regular(0o644),
+        );
+        rec!("open_hello", opened);
+        let fd = opened.unwrap();
+        rec!("stat_hello", client.stat(fd).unwrap());
+        rec!(
+            "seek_hello_set0",
+            client.seek(fd, 0, SeekWhence::Set).unwrap()
+        );
+        rec_read!("read_hello", fd, 512);
+        rec!(
+            "seek_hello_set3",
+            client.seek(fd, 3, SeekWhence::Set).unwrap()
+        );
+        rec_read!("read_hello_mid", fd, 10);
+        rec!(
+            "seek_hello_endm4",
+            client.seek(fd, -4, SeekWhence::End).unwrap()
+        );
+        rec_read!("read_hello_tail", fd, 4);
+        rec!("close_hello", client.close(fd));
+
+        // Create, write 200 pattern bytes (3 data chunks), patch at 10.
+        let created = client.create(
+            PathRef::new(0x1300, 8),
+            OpenFlags::RDWR | OpenFlags::CREATE,
+            FileMode::new_regular(0o644),
+        );
+        rec!("create_created", created);
+        let fd = created.unwrap();
+        let written = client.write(fd, BufferRef::new(0x3000, 200));
+        rec!("write_created_200", written);
+        written.unwrap();
+        rec!("stat_created", client.stat(fd).unwrap());
+        rec!(
+            "seek_created_set0",
+            client.seek(fd, 0, SeekWhence::Set).unwrap()
+        );
+        rec_read!("read_created", fd, 512);
+        rec!(
+            "seek_created_set10",
+            client.seek(fd, 10, SeekWhence::Set).unwrap()
+        );
+        let patched = client.write(fd, BufferRef::new(0x3100, 16));
+        rec!("write_created_patch", patched);
+        patched.unwrap();
+        rec!(
+            "seek_created_set0b",
+            client.seek(fd, 0, SeekWhence::Set).unwrap()
+        );
+        rec_read!("read_created_patched", fd, 512);
+        rec!("close_created", client.close(fd));
+
+        // Readdir must list seeded files plus the created file.
+        let (listing, count) = e2e_collect_root(client);
+        records.push((std::format!("readdir1_count={count}"), listing));
+
+        // Rename created -> renamed, verify content, old name is gone.
+        rec!(
+            "rename_created",
+            client.rename(PathRef::new(0x1300, 8), PathRef::new(0x1400, 8))
+        );
+        let renamed = client.open(
+            PathRef::new(0x1400, 8),
+            OpenFlags::RDWR,
+            FileMode::new_regular(0o644),
+        );
+        rec!("open_renamed", renamed);
+        let fd = renamed.unwrap();
+        rec!("stat_renamed", client.stat(fd).unwrap());
+        rec!(
+            "seek_renamed_set0",
+            client.seek(fd, 0, SeekWhence::Set).unwrap()
+        );
+        rec_read!("read_renamed", fd, 512);
+        rec!("close_renamed", client.close(fd));
+        rec!(
+            "open_created_gone",
+            client.open(
+                PathRef::new(0x1300, 8),
+                OpenFlags::RDONLY,
+                FileMode::empty()
+            )
+        );
+
+        // Unlink a seeded file; it must be gone from open and readdir.
+        rec!("unlink_data", client.unlink(PathRef::new(0x1100, 9)));
+        rec!(
+            "open_data_gone",
+            client.open(
+                PathRef::new(0x1100, 9),
+                OpenFlags::RDONLY,
+                FileMode::empty()
+            )
+        );
+        let (listing, count) = e2e_collect_root(client);
+        records.push((std::format!("readdir2_count={count}"), listing));
+        rec!("fd_count_end", client.open_fd_count());
+        records
+    }
+
+    /// Snapshot the wire server's live root files as `(name, bytes)` in
+    /// directory order, read straight from its mock filesystem.
+    fn e2e_snapshot(client: &mut VfsClient<WireLoopbackTransport>) -> Vec<(Vec<u8>, Vec<u8>)> {
+        let server = client.transport_mut().inner().server();
+        let (_, fs) = server.get_driver_and_fs(FsDriverId(10)).unwrap();
+        let root = fs.lookup(&np("/")).unwrap();
+        let mut out: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+        let mut index = 0u32;
+        while let Some(entry) = fs.read_dir_entry(root, index).unwrap() {
+            index += 1;
+            if entry.file_type != FileType::File {
+                continue;
+            }
+            let name_len = core::cmp::min(entry.name_len as usize, VFS_DIRENT_NAME_MAX);
+            let name = entry.name[..name_len].to_vec();
+            let path = np(&std::format!("/{}", std::str::from_utf8(&name).unwrap()));
+            let id = fs.lookup(&path).unwrap();
+            let mut buf = vec![0u8; entry.size as usize];
+            let got = fs.read_data(id, 0, &mut buf).unwrap();
+            buf.truncate(got as usize);
+            out.push((name, buf));
+        }
+        out
+    }
+
+    fn e2e_record<'a>(records: &'a [(String, Vec<u8>)], label: &str) -> (&'a str, &'a [u8]) {
+        let (render, bytes) = records
+            .iter()
+            .find(|(render, _)| render.starts_with(label))
+            .unwrap_or_else(|| panic!("missing record {label}"));
+        (render.as_str(), bytes.as_slice())
+    }
+
+    #[test]
+    fn wire_full_stack_d1_image_scenario() {
+        let seed_files: Vec<(&[u8], &[u8])> = vec![(b"hello", E2E_HELLO), (b"data.txt", E2E_DATA)];
+        let sectors = e2e_d1_image(&[(b"hello", 1, E2E_HELLO), (b"data.txt", 2, E2E_DATA)]);
+
+        // Direct in-process dispatch over the seeded server.
+        let (srv_direct, pid_direct) = e2e_seeded_server(&seed_files);
+        let mut direct_client = VfsClient::new(
+            pid_direct,
+            InProcessVfsTransport::new(srv_direct, e2e_memory()),
+        );
+        let direct_records =
+            e2e_run_scenario(&mut direct_client, &|t, n| e2e_readback(t.memory(), n));
+        drop(direct_client);
+
+        // The same scenario through the wire loopback, over a server
+        // seeded from the same D1 image.
+        let (srv_wire, pid_wire) = e2e_seeded_server(&seed_files);
+        let mut wire_client = VfsClient::new(
+            pid_wire,
+            WireLoopbackTransport::new(InProcessVfsTransport::new(srv_wire, e2e_memory())),
+        );
+        let wire_records = e2e_run_scenario(&mut wire_client, &|t: &WireLoopbackTransport, n| {
+            e2e_readback(t.inner().memory(), n)
+        });
+
+        assert_eq!(
+            wire_records, direct_records,
+            "wire stack must be byte-identical to direct dispatch"
+        );
+        // Non-vacuous expectations on the wire records themselves.
+        let mut patched_expected = path_pattern(200);
+        patched_expected[10..26].copy_from_slice(b"/PATCHPATCHPATCH");
+        assert_eq!(e2e_record(&wire_records, "read_hello=").1, E2E_HELLO);
+        assert_eq!(
+            e2e_record(&wire_records, "read_hello_mid=").1,
+            &E2E_HELLO[3..13]
+        );
+        assert_eq!(
+            e2e_record(&wire_records, "read_hello_tail=").1,
+            &E2E_HELLO[E2E_HELLO.len() - 4..]
+        );
+        assert_eq!(
+            e2e_record(&wire_records, "read_created=").1,
+            path_pattern(200).as_slice()
+        );
+        assert_eq!(
+            e2e_record(&wire_records, "read_created_patched=").1,
+            patched_expected.as_slice()
+        );
+        assert_eq!(
+            e2e_record(&wire_records, "read_renamed=").1,
+            patched_expected.as_slice()
+        );
+        assert!(e2e_record(&wire_records, "stat_created=")
+            .0
+            .contains("size: 200"));
+        assert!(e2e_record(&wire_records, "readdir1_count=")
+            .0
+            .contains("=3"));
+        assert!(e2e_record(&wire_records, "readdir2_count=")
+            .0
+            .contains("=2"));
+        assert!(e2e_record(&wire_records, "open_created_gone=")
+            .0
+            .contains("NotFound"));
+        assert!(e2e_record(&wire_records, "open_data_gone=")
+            .0
+            .contains("NotFound"));
+        assert!(e2e_record(&wire_records, "rename_created=")
+            .0
+            .contains("Ok(())"));
+        assert!(e2e_record(&wire_records, "unlink_data=")
+            .0
+            .contains("Ok(())"));
+        assert!(e2e_record(&wire_records, "fd_count_end=").0.contains("=0"));
+        // Direct block stack over the same D1 sectors: seeded reads must
+        // match the image bytes, and every mutating op must refuse
+        // ReadOnly (the production D1 transport has no writer).
+        let shared = Rc::new(RefCell::new(sectors.clone()));
+        let block_transport = {
+            let shared = shared.clone();
+            BlockVfsTransport::new(move |lba, output| {
+                let sectors = shared.borrow();
+                let source = sectors.get(lba as usize).ok_or(VfsError::IoError)?;
+                output.copy_from_slice(source);
+                Ok(())
+            })
+            .unwrap()
+        };
+        let mut block_client = VfsClient::new(ProcessId::new(7), block_transport);
+        let hello_path = b"/hello";
+        let data_path = b"/data.txt";
+        let root_path = b"/";
+        let created_path = b"/created";
+        let renamed_path = b"/renamed";
+        let hello_ref = PathRef::new(hello_path.as_ptr() as u64, hello_path.len() as u32);
+        let fd = block_client
+            .open(hello_ref, OpenFlags::RDONLY, FileMode::empty())
+            .unwrap();
+        let st = block_client.stat(fd).unwrap();
+        assert_eq!(st.size, E2E_HELLO.len() as u64);
+        assert_eq!(st.file_type, FileType::File);
+        let mut buf = [0u8; 64];
+        assert_eq!(block_client.seek(fd, 3, SeekWhence::Set).unwrap(), 3);
+        let n = block_client
+            .read(fd, BufferRef::new(buf.as_mut_ptr() as u64, 10))
+            .unwrap();
+        assert_eq!(&buf[..n as usize], &E2E_HELLO[3..13]);
+        assert_eq!(
+            block_client.seek(fd, -4, SeekWhence::End).unwrap(),
+            (E2E_HELLO.len() - 4) as u64
+        );
+        let n = block_client
+            .read(fd, BufferRef::new(buf.as_mut_ptr() as u64, 4))
+            .unwrap();
+        assert_eq!(&buf[..n as usize], &E2E_HELLO[E2E_HELLO.len() - 4..]);
+        assert_eq!(
+            block_client.open(hello_ref, OpenFlags::RDWR, FileMode::empty()),
+            Err(VfsError::ReadOnly)
+        );
+        assert_eq!(
+            block_client.create(
+                PathRef::new(created_path.as_ptr() as u64, created_path.len() as u32),
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+            ),
+            Err(VfsError::ReadOnly)
+        );
+        assert_eq!(
+            block_client.mkdir(
+                PathRef::new(created_path.as_ptr() as u64, created_path.len() as u32),
+                FileMode::new_directory(0o755),
+            ),
+            Err(VfsError::ReadOnly)
+        );
+        assert_eq!(
+            block_client.rename(
+                hello_ref,
+                PathRef::new(renamed_path.as_ptr() as u64, renamed_path.len() as u32),
+            ),
+            Err(VfsError::ReadOnly)
+        );
+        assert_eq!(
+            block_client.unlink(PathRef::new(
+                data_path.as_ptr() as u64,
+                data_path.len() as u32
+            )),
+            Err(VfsError::ReadOnly)
+        );
+        block_client.close(fd).unwrap();
+        let root_fd = block_client
+            .open(
+                PathRef::new(root_path.as_ptr() as u64, root_path.len() as u32),
+                OpenFlags::READ | OpenFlags::DIRECTORY,
+                FileMode::empty(),
+            )
+            .unwrap();
+        let mut listing: Vec<(Vec<u8>, u64)> = Vec::new();
+        while let Some(entry) = block_client.readdir(root_fd).unwrap() {
+            let name_len = core::cmp::min(entry.name_len as usize, VFS_DIRENT_NAME_MAX);
+            listing.push((entry.name[..name_len].to_vec(), entry.size));
+        }
+        block_client.close(root_fd).unwrap();
+        assert_eq!(
+            listing,
+            vec![
+                (b"hello".to_vec(), E2E_HELLO.len() as u64),
+                (b"data.txt".to_vec(), E2E_DATA.len() as u64),
+            ]
+        );
+        drop(block_client);
+
+        // Persistence: snapshot the wire server's final state, serialize
+        // it to a fresh D1 image (test-only writer; production D1 is
+        // read-only), drop the whole wire stack, and reopen the image.
+        let snapshot = e2e_snapshot(&mut wire_client);
+        assert_eq!(
+            snapshot,
+            vec![
+                (b"hello".to_vec(), E2E_HELLO.to_vec()),
+                (b"renamed".to_vec(), patched_expected.clone()),
+            ]
+        );
+        let mut owned_files: Vec<(Vec<u8>, u64, Vec<u8>)> = Vec::new();
+        let mut next_lba = 1u64;
+        for (name, data) in &snapshot {
+            owned_files.push((name.clone(), next_lba, data.clone()));
+            let advance = (data.len() as u64).div_ceil(D1_SECTOR_SIZE as u64);
+            next_lba += if advance == 0 { 1 } else { advance };
+        }
+        let image_refs: Vec<(&[u8], u64, &[u8])> = owned_files
+            .iter()
+            .map(|(name, lba, data)| (name.as_slice(), *lba, data.as_slice()))
+            .collect();
+        let image2 = e2e_d1_image(&image_refs);
+        drop(wire_client);
+
+        // Reopen over image2 through the block stack: bytes survive.
+        let shared2 = Rc::new(RefCell::new(image2.clone()));
+        let block2 = {
+            let shared2 = shared2.clone();
+            BlockVfsTransport::new(move |lba, output| {
+                let sectors = shared2.borrow();
+                let source = sectors.get(lba as usize).ok_or(VfsError::IoError)?;
+                output.copy_from_slice(source);
+                Ok(())
+            })
+            .unwrap()
+        };
+        let mut block2_client = VfsClient::new(ProcessId::new(7), block2);
+        let mut buf2 = [0u8; 256];
+        let fd = block2_client
+            .open(hello_ref, OpenFlags::RDONLY, FileMode::empty())
+            .unwrap();
+        let n = block2_client
+            .read(fd, BufferRef::new(buf2.as_mut_ptr() as u64, 256))
+            .unwrap();
+        assert_eq!(&buf2[..n as usize], E2E_HELLO);
+        block2_client.close(fd).unwrap();
+        let fd = block2_client
+            .open(
+                PathRef::new(renamed_path.as_ptr() as u64, renamed_path.len() as u32),
+                OpenFlags::RDONLY,
+                FileMode::empty(),
+            )
+            .unwrap();
+        assert_eq!(block2_client.stat(fd).unwrap().size, 200);
+        let n = block2_client
+            .read(fd, BufferRef::new(buf2.as_mut_ptr() as u64, 256))
+            .unwrap();
+        assert_eq!(&buf2[..n as usize], patched_expected.as_slice());
+        block2_client.close(fd).unwrap();
+        drop(block2_client);
+
+        // Reopen over image2 through a fresh wire stack, then hostile
+        // mid-stack corruption at the data-plane layer: the write must
+        // be refused before server application (size and offset and
+        // existing bytes all unchanged).
+        let seed2: Vec<(&[u8], &[u8])> = snapshot
+            .iter()
+            .map(|(name, data)| (name.as_slice(), data.as_slice()))
+            .collect();
+        let (srv2, pid2) = e2e_seeded_server(&seed2);
+        let mut client2 = VfsClient::new(
+            pid2,
+            WireLoopbackTransport::new(InProcessVfsTransport::new(srv2, e2e_memory())),
+        );
+        let fd = client2
+            .open(
+                PathRef::new(0x1400, 8),
+                OpenFlags::RDWR,
+                FileMode::new_regular(0o644),
+            )
+            .unwrap();
+        assert_eq!(client2.stat(fd).unwrap().size, 200);
+        assert_eq!(client2.seek(fd, 200, SeekWhence::Set).unwrap(), 200);
+        client2
+            .transport_mut()
+            .inject_data_fault(WireDataFault::CorruptDataByte {
+                offset: 128 + 10,
+                xor: 0xFF,
+            });
+        assert_eq!(
+            client2.write(fd, BufferRef::new(0x3000, 50)),
+            Err(VfsError::InvalidInput)
+        );
+        assert_eq!(client2.stat(fd).unwrap().size, 200);
+        assert_eq!(client2.seek(fd, 0, SeekWhence::Cur).unwrap(), 200);
+        assert_eq!(client2.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+        let n = client2.read(fd, BufferRef::new(0x2000, 512)).unwrap();
+        assert_eq!(
+            e2e_readback(client2.transport_mut().inner().memory(), n),
+            patched_expected
+        );
+        // The fault is one-shot: a clean append lands in full.
+        assert_eq!(client2.seek(fd, 200, SeekWhence::Set).unwrap(), 200);
+        assert_eq!(client2.write(fd, BufferRef::new(0x3100, 5)).unwrap(), 5);
+        assert_eq!(client2.stat(fd).unwrap().size, 205);
+        assert_eq!(client2.seek(fd, 195, SeekWhence::Set).unwrap(), 195);
+        let n = client2.read(fd, BufferRef::new(0x2000, 10)).unwrap();
+        let mut tail_expected = patched_expected[195..].to_vec();
+        tail_expected.extend_from_slice(b"/PATC");
+        assert_eq!(
+            e2e_readback(client2.transport_mut().inner().memory(), n),
+            tail_expected
+        );
+        client2.close(fd).unwrap();
+        assert_eq!(client2.open_fd_count(), 0);
+    }
 }
