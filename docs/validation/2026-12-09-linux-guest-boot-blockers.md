@@ -73,6 +73,53 @@ initramfs GPA `0x0400_0000`; the initramfs ends at `0x040c7a00`, inside the
   defaults there; `docs/phase-11_5-linux-guest-payload.md:19-24`).
   Using the repo payload on Linux requires explicit script flags.
 
+**Disposition (Lane 4 follow-up, branch `orch2/lane4-linuxboot3`):
+fixed at source level; runtime proof still pending (B10).** Payload
+selection now has one definition in
+`kernel/src/arch/x86_64/linux_boot.rs`: the env names
+(`LINUX_PAYLOAD_BZIMAGE_ENV` / `LINUX_PAYLOAD_INITRAMFS_ENV`), the
+default repo paths relative to the kernel crate
+(`LINUX_PAYLOAD_DEFAULT_BZIMAGE_REL` = `payloads/linux/bzImage`,
+`LINUX_PAYLOAD_DEFAULT_INITRAMFS_REL` =
+`payloads/linux/initramfs.cpio`), the pure resolver
+`resolve_linux_payload_selection`, and the layout-derived size caps
+(`LINUX_PAYLOAD_MAX_PROTECTED_BYTES` = 48 MiB before the initramfs
+GPA, `LINUX_PAYLOAD_MAX_INITRAMFS_BYTES` = 64 MiB inside the 128 MiB
+guest RAM; the GPA/RAM mirrors are source-pin tested against the
+authoritative `vmx.rs` layout constants, which stay B3-owned).
+`kernel/build.rs` loads that module verbatim (`#[path] mod
+linux_boot`) and supplies only the real env values and a filesystem
+existence probe, so build-time selection cannot drift from the
+kernel/host vocabulary; its local copy of the bzImage offsets and
+the env-required `required_path` are gone. Resolution precedence:
+both env vars set and naming existing files wins; exactly one set is
+a build error naming the missing var (env and default halves are
+never mixed); both unset (an empty value counts as unset) falls back
+to the default repo payload; neither present fails the build naming
+both env vars and both default paths instead of the old bare
+"required" error. Oversize payloads are now refused at build time by
+`validate_linux_payload_sizes`, before anything is copied into the
+kernel image. The KVM runner defaults changed from
+`target/linux-guest/…` to `kernel/payloads/linux/…` (usage text
+included), matching the Windows runner and the build-side default,
+so the repo payload needs no flags or env vars on either path.
+The feature itself stays opt-in by design (an ~11 MiB payload must
+not enter every kernel build), but missing it is no longer silent:
+the feature-on build either finds the payload or fails saying where
+it looked. Host pins: the resolution matrix in
+`linux_boot_payload_tests.rs` (env set/unset/empty, single-var
+incompleteness, default present/partial/absent, env-path-missing by
+name, cap boundaries at and over the limit, repo payload fits,
+single-source pins over `build.rs`/runner/`vmx.rs` text).
+Build-level proof on this host: with no env vars set,
+`cargo check -p veridian-kernel --target x86_64-unknown-none
+--features hypervisor-linux-smoke,linux-guest-embedded-payload`
+finishes and the build script copies the repo payload
+(10,342,208 + 817,664 bytes); a one-byte-over-cap bzImage and a
+single-env-var invocation each fail the build with the messages
+above. No boot is claimed: with no QEMU binary (B10) there is still
+no observed serial run.
+
 ### B2 — Three payload validators, three vocabularies (drift risk)
 
 - `validate_linux_payload` (`linux_boot.rs:146-158`) checks only
@@ -351,6 +398,38 @@ cargo check -p veridian-kernel --target x86_64-unknown-none \
 
 No Linux boot was attempted (B10: no QEMU binary); B9 is fixed at
 source level only.
+
+**Lane 4 follow-up (B1, branch `orch2/lane4-linuxboot3`):** payload
+selection single-sourced in `linux_boot.rs` (see B1 disposition) plus
+9 host tests (resolution matrix + caps + single-source pins). Gates,
+run from `/tmp` for host tests with
+`CARGO_BUILD_JOBS=3 CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  → 42 passed (33 baseline + 9 new)
+RUST_MIN_STACK=67108864 cargo test … -- --test-threads=1
+  → 1319 passed, 19 ignored (integrated baseline 1310 + 9 new);
+    19 doctests passed
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload
+  (no VERIDIAN_LINUX_* env vars)
+  → Finished; build script copied the default repo payload
+    (bzImage 10,342,208 bytes, initramfs 817,664 bytes)
+cargo check … (same features, VERIDIAN_LINUX_INITRAMFS unset)
+  → FAILS (exit 101): "VERIDIAN_LINUX_INITRAMFS must be set together
+    with the other Linux payload env var; … or unset both to use the
+    default payload at …/kernel/payloads/linux/bzImage and …"
+cargo check … (same features, bzImage one byte over the 48 MiB cap)
+  → FAILS (exit 101): "bzImage protected-mode payload is 50331649
+    bytes, exceeding the 50331648-byte maximum …"
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke
+  → Finished (feature-off regression: no payload embedded)
+```
+
+No Linux boot was attempted (B10: no QEMU binary); B1 is fixed at
+source/build level only.
 
 ## Suggested unblock order
 
