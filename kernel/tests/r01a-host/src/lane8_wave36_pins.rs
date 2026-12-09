@@ -119,7 +119,9 @@ fn lane8_wave36_shell_recv_door_pin() {
     let exec = window(&main, "fn execute_command", "fn shell_main");
     assert_eq!(count(&exec, "shell_vfs_try_send("), 2, "send attempt census both arms");
     assert_eq!(count(&exec, "if matches!(outcome, ShellVfsSendOutcome::Sent { .. }) {"), 2, "Sent gate census both arms");
-    assert_eq!(count(&exec, "let _ = shell_vfs_try_recv();"), 2, "recv attempt census both arms");
+    assert_eq!(count(&exec, "let _ = shell_vfs_try_recv();"), 1, "discarded recv census (cat arm only; wave38 ls consumes the decoded outcome)");
+    assert_eq!(count(&exec, "ShellVfsRecvOutcome::Decoded"), 1, "ls decode-consumed census (wave38)");
+    assert_eq!(count(&shell, "wire_transport::decode_reply"), 1, "shell reply decoder census (wave38)");
     assert_eq!(count(&exec, "write_conditional(&mut emit,"), 2, "conditional notice census both arms");
 
     let ls = window(&exec, "parse_ls", "parse_cat");

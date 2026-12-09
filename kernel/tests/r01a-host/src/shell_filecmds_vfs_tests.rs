@@ -1249,10 +1249,13 @@ fn wave35_shell_send_door_present_typed_and_send_only() {
         assert!(shell.contains(variant), "send outcome variant missing: {variant}");
     }
     // No receive door was claimed in wave35. Wave36 delta: the reply
-    // door lands (typed SYS_RECV after Sent only, wave36 pins below);
-    // call/reply-recv and reply decoding stay absent.
-    for absent in ["SYS_CALL", "SYS_REPLY_RECV", "decode_reply", "words_to_frame"] {
-        assert!(!shell.contains(absent), "shell section must not hold {absent} before the reply-decoding wave");
+    // door lands (typed SYS_RECV after Sent only, wave36 pins below).
+    // Wave38 delta: the reply door drains every frame and decodes
+    // (decode_reply and words_to_frame now live in the shell
+    // section, pinned by the wave36 door test below); call and
+    // reply-recv stay absent.
+    for absent in ["SYS_CALL", "SYS_REPLY_RECV"] {
+        assert!(!shell.contains(absent), "shell section must not hold {absent} before a call wave");
     }
     // The send helper frames through the real codec, not a local copy.
     let helper = wave31_slice(&src, "fn shell_vfs_try_send(", "fn execute_command");
@@ -1326,19 +1329,32 @@ fn wave36_shell_reply_door_typed_recv_mirroring_ipc_receive() {
         assert!(shell.contains(field), "recv output mirror field missing: {field}");
     }
     assert!(shell.contains("enum ShellVfsRecvOutcome"), "typed recv outcome enum missing");
-    for variant in ["Received", "Unavailable"] {
+    for variant in ["Decoded {", "result_code: veridian_vfs_proto::VfsResultCode", "Unavailable", "DecodeFailed"] {
         assert!(shell.contains(variant), "recv outcome variant missing: {variant}");
     }
     // The attempt issues SYS_RECV on the reply slot with the out
     // pointer in r14 exactly as libveridian ipc_receive does (the
     // kernel reads frame.r14; shell_syscall7 has no r14 slot).
-    let helper = wave31_slice(&src, "fn shell_vfs_try_recv(", "fn execute_command");
+    // Wave38: the raw receive lives in shell_vfs_recv_frame (called
+    // once per drained frame); the slice covers it plus try_recv.
+    let helper = wave31_slice(&src, "fn shell_vfs_recv_frame(", "fn execute_command");
     assert!(helper.contains("SYS_RECV"), "recv helper must issue SYS_RECV");
     assert!(helper.contains("vfs_boot::SHELL_VFS_REPLY_SLOT"), "recv helper must target the reply slot");
     assert!(helper.contains("r14"), "recv helper must pass the out pointer in r14 (kernel frame.r14)");
     assert!(helper.contains("u64::MAX"), "recv helper must map the kernel refusal sentinel");
     assert!(helper.contains("ShellVfsRecvOutcome::Unavailable"), "recv helper must fail closed to Unavailable");
-    assert!(helper.contains("ShellVfsRecvOutcome::Received"), "recv helper must report Received");
+    assert!(helper.contains("ShellVfsRecvOutcome::Decoded"), "recv helper must report Decoded");
+    assert!(helper.contains("ShellVfsRecvOutcome::DecodeFailed"), "recv helper must report DecodeFailed");
+    // Wave38 drain-all: the first frame header count (high half of
+    // word 5, the reply header offset 44) bounds the batch at the
+    // staging-cap frame derivation, each frame lands through the
+    // mirror, and the reassembled bytes decode in one call.
+    assert!(helper.contains("first.words[5] >> 32"), "recv helper must read the reply frame count from word 5 high half");
+    assert!(helper.contains("frames > SHELL_VFS_REPLY_MAX_FRAMES"), "recv helper must cap the batch at the staging derivation");
+    assert!(helper.contains("while got < frames"), "recv helper must drain every remaining frame");
+    assert!(helper.contains("veridian_vfs_proto::wire_codec::words_to_frame"), "recv helper must reassemble through words_to_frame");
+    assert!(helper.contains("veridian_vfs_proto::wire_transport::decode_reply"), "recv helper must decode through the wire reply decoder");
+    assert!(shell.contains("const SHELL_VFS_REPLY_MAX_FRAMES: usize = SHELL_VFS_REPLY_BUF_BYTES"), "reply frame cap must derive from the reply staging buffer");
 }
 
 #[test]
@@ -1346,14 +1362,20 @@ fn wave36_ls_cat_recv_only_after_sent_then_conditional() {
     let src = wave31_main_src();
     let exec = wave31_slice(&src, "fn execute_command", "fn shell_main");
     // Both branches: send attempt, Sent-gated reply attempt, then the
-    // identical conditional notice. Any non-Sent send or any recv
-    // refusal keeps the notice byte-identical (no reply decoding yet).
+    // conditional notice fallback. Any non-Sent send, any recv
+    // refusal, or any undecodable reply keeps the notice
+    // byte-identical. Wave38: the ls arm consumes a Decoded outcome
+    // (success prints the sanitized entry name; anything else falls
+    // back), while cat still discards the outcome.
     let ls = wave31_slice(&exec, "shell_filecmds::parse_ls(line)", "shell_filecmds::write_error(&mut emit, b\"ls\"");
     let ls_send = ls.find("shell_vfs_try_send(").expect("ls branch must attempt the client send");
     let ls_sent = ls.find("ShellVfsSendOutcome::Sent").expect("ls recv must gate on the Sent outcome");
     let ls_recv = ls.find("shell_vfs_try_recv(").expect("ls branch must attempt the reply recv");
     let ls_cond = ls.find("write_conditional(&mut emit, b\"ls\")").expect("ls conditional notice missing");
     assert!(ls_send < ls_sent && ls_sent < ls_recv && ls_recv < ls_cond, "ls order must be send, Sent-gated recv, conditional");
+    assert!(ls.contains("ShellVfsRecvOutcome::Decoded"), "ls must consume the decoded reply outcome");
+    assert!(ls.contains("shell_write_display_byte(shell_shmem, entry_name[i])"), "ls must print the entry name through the sanitized display writer");
+    assert!(ls.contains("result_code.raw() == 0"), "ls must gate name printing on the success result code");
     let cat = wave31_slice(&exec, "shell_filecmds::parse_cat(line)", "shell_filecmds::write_error(&mut emit, b\"cat\"");
     let cat_send = cat.find("shell_vfs_try_send(").expect("cat branch must attempt the client send");
     let cat_sent = cat.find("ShellVfsSendOutcome::Sent").expect("cat recv must gate on the Sent outcome");
