@@ -325,6 +325,34 @@ pin fresh `e4af856c...5f4a` 8388608 B. TESTED only — still nothing
 BOOTED (QEMU absent; user `sudo apt install qemu-system-x86 ovmf`
 pending). Disk 14G free (83%), watch continues.
 
+## Wave 10 integrated (all 9 lanes APPROVED, merged + pin fix `9af82df72`)
+
+Base `feece76d7`; tip after lanes +pin fix `9af82df72`. Lane 1
+`orch2/lane1-shell8` codec-native second-path frame-kind (VFS5);
+v1 bytes pinned golden-identical, extension trailer deleted; lane 2
+`orch2/lane2-vfs8` server reply-validate parity (18 success sites +
+checked error headers; D1 block observe error zeroed); lane 3
+`orch2/lane3-proc9` B1 fix (a) LANDED: crate-private
+`with_page_table_edit_locked` accessor + funnel order
+admission->EDIT->THREADS closes the CONFIGURE funnel-editor window;
+lane 4 `orch2/lane4-linuxboot9` boot-params population
+(ramdisk/cmdline_size/init_size, protocol-gated fail-closed); lane 5
+`orch2/lane5-bridge9` BYE-ack ordering (AwaitingByeAck) +
+attach/export/tag sub-state flags; lane 6 `orch2/lane6-boot9`
+run-r02bi3a-kvm tar migrated (fixture 29 pass, 2 bare sites remain);
+lane 7 `orch2/lane7-sec8` microtensor-kv-cache FIRST test suite
+(0->78 tests) + 4 production fixes (3 overflow panics, 1 fork
+wrong-token corruption); lane 8 `orch2/lane8-verify9` wave-9
+APPROVE x4, 12 pins; lane 9 `orch2/lane9-ci8` matrix on base.
+
+Architect gates on integrated tip (independent): r01a-host 1556
+passed / 0 failed / 19 ignored + 19 doctests; abi-freeze, slots,
+inv-sym PASS; kernel build exit 0; init LINK exit 0 (ELF 301176 B);
+veridian-vfs-core 1311 passed; kv-cache 78 passed; lane6 fixtures
+16 + 29 + 16 PASS; D1 pin fresh `e4af856c...5f4a` 8388608 B. TESTED
+only — still nothing BOOTED (QEMU absent; user `sudo apt install
+qemu-system-x86 ovmf` pending). Disk 13G free (84%), watch continues.
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
