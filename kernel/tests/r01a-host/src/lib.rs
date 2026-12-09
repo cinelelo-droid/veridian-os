@@ -6470,3 +6470,10 @@ mod lane8_wave33_pins;
 // begin mask recheck order recount, FUNC cap recount (see header).
 #[cfg(test)]
 mod lane8_wave34_pins;
+
+// Lane 8 Wave-35 (fresh verification of df9e12a78): send-door
+// census recount, recon full-width guard recount with serve
+// behavioral mirror, harness mirror sync recount, steal trace
+// recount, vb_decide shared recount (see header).
+#[cfg(test)]
+mod lane8_wave35_pins;
