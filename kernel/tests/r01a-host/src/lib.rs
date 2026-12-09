@@ -462,6 +462,11 @@ pub mod user_range;
 #[path = "../../../src/mm/address.rs"]
 pub mod address;
 
+// Lane 7 Wave-8: syscall argument-validation matrix (production code,
+// mounted by path like the other host-tested kernel modules).
+#[path = "../../../src/syscall/sysarg.rs"]
+pub mod sysarg;
+
 #[cfg(test)]
 mod tests {
     use super::cap::capability::{CapRights, CapType, Capability, CDT_NODE_NONE};
@@ -5599,6 +5604,10 @@ mod init_grant_budget_tests;
 
 #[cfg(test)]
 mod sec01_ioport_local;
+
+// Lane 7 Wave-8: syscall argument-validation matrix (fail-closed pins).
+#[cfg(test)]
+mod sysarg_matrix_tests;
 
 // Lane 1 (shell): init Phase 6 shell-output matcher, shared by path so the
 // guest gate and the host regression test exercise the same function.

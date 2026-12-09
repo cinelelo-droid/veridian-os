@@ -6,11 +6,23 @@ mod abi;
 mod helpers;
 #[cfg(feature = "r01b-runtime-ipc")]
 pub(crate) mod r01b3_trace;
+/// Lane 7 Wave-8 matrix. The buffer half is exercised by the r01a-host
+/// harness (freestanding page tables are the kernel-side oracle), so the
+/// freestanding build sees it as dead code; the cap half is wired below.
+#[allow(dead_code)]
+pub(crate) mod sysarg;
 mod telemetry;
 
 pub use abi::*;
 pub(crate) use helpers::write_recv_output;
 use helpers::*;
+
+// Lane 7 Wave-8: the matrix's canonical-top must stay identical to the two
+// existing sources of truth (additive pins, no ABI change).
+const _: () = assert!(sysarg::USER_CANONICAL_TOP == abi::USER_CANONICAL_TOP);
+const _: () = assert!(
+    sysarg::USER_CANONICAL_TOP == crate::mm::user_range::USER_CANONICAL_TOP
+);
 pub use telemetry::*;
 
 use veridian_shared::syscall_abi::PolicyRules;
