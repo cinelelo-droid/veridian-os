@@ -280,9 +280,13 @@ fn sweep_leaves_live_death_notice_claimable() {
     assert_eq!(table.claim_status(live_dead, live_waiter), Ok(word()));
 }
 
-/// The sweep is a no-op without abandoned parks: staged (`Unclaimed`),
-/// met (`Notified`) and consumed (`Claimed`) records all survive, so a
-/// deleted *deceased* never loses its notice here.
+/// The sweep is a no-op without abandoned waiter records: a staged
+/// (`Unclaimed`) death has no waiter to name, and a consumed (`Claimed`)
+/// tombstone stays for the reaper sweep even when the sweep names its own
+/// waiter — so a deleted *deceased* never loses its notice here. (A met
+/// (`Notified`) record naming the swept waiter IS freed since Wave 8; that
+/// case is pinned by `notified_death_of_deleted_waiter_is_swept` below, so
+/// this test sweeps only strangers and the consumed waiter.)
 #[test]
 fn sweep_touches_nothing_without_abandoned_parks() {
     let mut table = ExitNoticeTable::new();
@@ -316,10 +320,12 @@ fn sweep_touches_nothing_without_abandoned_parks() {
     );
     assert_eq!(table.claim_status(consumed, consumed_waiter), Ok(word()));
 
-    // Even naming a real waiter changes nothing: no record is AwaitingExit.
-    assert_eq!(table.sweep_abandoned_waiter(met_waiter), 0);
-    assert_eq!(table.sweep_abandoned_waiter(consumed_waiter), 0);
+    // Naming a stranger frees nothing (no record names it); naming the
+    // consumed waiter frees nothing either (Claimed stays for the reaper).
+    // NOTE (Wave 8): sweeping `met_waiter` would now free its Notified
+    // record, so this test deliberately does not sweep it.
     assert_eq!(table.sweep_abandoned_waiter(TcbIdentity::new(99, 9)), 0);
+    assert_eq!(table.sweep_abandoned_waiter(consumed_waiter), 0);
 
     // All three deaths are still exactly where they were.
     assert_eq!(
@@ -330,6 +336,84 @@ fn sweep_touches_nothing_without_abandoned_parks() {
     assert_eq!(table.claim_status(met, met_waiter), Ok(word()));
     assert_eq!(
         table.claim_status(consumed, consumed_waiter),
+        Err(ExitNoticeError::AlreadyClaimed)
+    );
+}
+
+/// Notify-then-kill sweep (Lane 3, Wave 8): a met (`Notified`) death whose
+/// waiter is deleted is unreachable garbage — `claim_status` demands
+/// full-identity waiter equality, so no live thread can ever claim it and
+/// the Claimed-only reaper never recycles it. The sweep frees it and the
+/// slot serves a fresh park afterward instead of leaking toward TableFull.
+#[test]
+fn notified_death_of_deleted_waiter_is_swept_and_slot_reused() {
+    let mut table = ExitNoticeTable::new();
+    let dead = TcbIdentity::new(30, 1);
+    let gone_waiter = TcbIdentity::new(31, 1);
+    assert_eq!(
+        table.register_waiter(dead, gone_waiter),
+        Ok(ExitDelivery::Parked)
+    );
+    assert_eq!(
+        table.record_exit(dead, word()),
+        Ok(ExitDelivery::Delivered(gone_waiter))
+    );
+
+    // Kill-after-notify: the sweep frees exactly the abandoned met death.
+    assert_eq!(table.sweep_abandoned_waiter(gone_waiter), 1);
+    // The death notice is gone with the record: nothing left to claim.
+    assert_eq!(
+        table.claim_status(dead, gone_waiter),
+        Err(ExitNoticeError::NoRecord)
+    );
+
+    // The freed slot serves a fresh park afterward.
+    let fresh_dead = TcbIdentity::new(32, 1);
+    let fresh_waiter = TcbIdentity::new(33, 1);
+    assert_eq!(
+        table.register_waiter(fresh_dead, fresh_waiter),
+        Ok(ExitDelivery::Parked)
+    );
+    assert_eq!(
+        table.record_exit(fresh_dead, word()),
+        Ok(ExitDelivery::Delivered(fresh_waiter))
+    );
+    assert_eq!(table.claim_status(fresh_dead, fresh_waiter), Ok(word()));
+}
+
+/// A live waiter's met (`Notified`) death survives a sweep that names a
+/// DIFFERENT (deleted) waiter: only records naming the swept waiter are
+/// freed. Sweeping a live waiter would lose its death unrecoverably, so the
+/// caller contract forbids it — this test pins the scoped blast radius.
+#[test]
+fn sweep_frees_only_records_naming_the_swept_waiter() {
+    let mut table = ExitNoticeTable::new();
+    let live_dead = TcbIdentity::new(40, 1);
+    let live_waiter = TcbIdentity::new(41, 1);
+    let gone_dead = TcbIdentity::new(42, 1);
+    let gone_waiter = TcbIdentity::new(43, 1);
+    for (dead, waiter) in [(live_dead, live_waiter), (gone_dead, gone_waiter)] {
+        assert_eq!(
+            table.register_waiter(dead, waiter),
+            Ok(ExitDelivery::Parked)
+        );
+        assert_eq!(
+            table.record_exit(dead, word()),
+            Ok(ExitDelivery::Delivered(waiter))
+        );
+    }
+
+    // Deleting the *other* waiter frees only its own met death.
+    assert_eq!(table.sweep_abandoned_waiter(gone_waiter), 1);
+    assert_eq!(
+        table.claim_status(gone_dead, gone_waiter),
+        Err(ExitNoticeError::NoRecord)
+    );
+
+    // The live waiter's met death is untouched and still claims exactly once.
+    assert_eq!(table.claim_status(live_dead, live_waiter), Ok(word()));
+    assert_eq!(
+        table.claim_status(live_dead, live_waiter),
         Err(ExitNoticeError::AlreadyClaimed)
     );
 }
