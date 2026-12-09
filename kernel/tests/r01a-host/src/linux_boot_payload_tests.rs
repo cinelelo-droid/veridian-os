@@ -9037,3 +9037,281 @@ fn wave37_mock_prepare_only_entry_divergence_pinned_as_is() {
     );
 }
 
+// Wave38 census of every IDTR, LDTR, and GDTR write per backend,
+// with the reachability verdict for the two wave37 pinned-as-is
+// literals (SVM IDTR limit 0x03ff vs VMCS limit 0; SVM null LDTR
+// vs VMCS unusable LDTR). Linux-entry writes: SVM
+// set_guest_segments_protected_flat32 (svm.rs:1187 GDTR
+// system_null, :1188 LDTR system_null, :1189 IDTR idtr with limit
+// 0x03ff at :1171), reached only from prepare_vmcb_linux_guest
+// (:2715) and the synthetic smoke (:1540). VMX
+// configure_vmcs_linux_guest_state (vmx.rs:2852 GDTR limit 0,
+// :2853 IDTR limit 0, :2842 LDTR selector 0, :2850 LDTR limit 0,
+// :2860 LDTR UNUSABLE_AR, bases 0 at :2879-:2882), reached from
+// launch_linux_guest_smoke (:2562). Non-Linux setters pinned for
+// census completeness: SVM minimal_flat nulls all three limits
+// (:1143-:1145, dry-run only :1481), SVM real_mode stamps GDTR and
+// IDTR limit 0xffff and LDTR attrib 0x0082 limit 0xffff (no Linux
+// caller), VMX smoke configure_vmcs_guest_state stamps GDTR and
+// IDTR limit 0xffff with the same unusable LDTR shape (:2760,
+// :2768, :2770, :2771, :2778). Verdict: both wave37 literals are
+// benign-dead. Selector 0 and limit 0 base 0 on both sides mean
+// no usable LDT or GDT exists at entry on either backend, and no
+// interrupt or exception source in either entry path can deliver
+// through the entry IDTR before guest code installs its own
+// tables (pinned by the two tests below). A hypothetical event
+// in that window would fetch an SVM gate from base 0 within
+// limit 0x03ff where VMX limit 0 admits no gate, but no entry
+// path body arms such an event, so no guest-visible divergence
+// is demonstrated and production code is unchanged.
+
+#[test]
+fn wave38_linux_entry_descriptor_census_per_backend() {
+    let svm = wave27_source("svm.rs");
+    let vmx = wave27_source("vmx.rs");
+    // SVM Linux entry: GDTR and LDTR take the shared system_null
+    // segment (selector 0, attrib 0, limit 0, base 0) and IDTR
+    // takes the idtr literal with limit 0x03ff at base 0.
+    let flat = wave27_slice(
+        &svm,
+        "pub fn set_guest_segments_protected_flat32(",
+        "pub fn set_guest_segments_real_mode(",
+    );
+    let system_null = wave27_slice(&flat, "let system_null = VmcbSegment {", "let idtr = VmcbSegment {");
+    for needle in ["selector: 0,", "attrib: 0,", "limit: 0,", "base: 0,"] {
+        assert!(system_null.contains(needle), "svm system_null must keep: {needle}");
+    }
+    for needle in [
+        "self.write_segment(VMCB_SAVE_GDTR, system_null)?;",
+        "self.write_segment(VMCB_SAVE_LDTR, system_null)?;",
+        "self.write_segment(VMCB_SAVE_IDTR, idtr)?;",
+        "limit: 0x03ff,",
+    ] {
+        assert!(flat.contains(needle), "svm flat32 descriptor writes must keep: {needle}");
+    }
+    // Only the Linux prepare and the synthetic smoke reach the
+    // flat32 setter; the Linux prepare is the sole Linux caller
+    // and reaches neither of the other two setters.
+    let prepare = wave27_slice(&svm, "fn prepare_vmcb_linux_guest(", "fn run_svm_linux_guest(");
+    assert!(
+        prepare.contains("vmcb.set_guest_segments_protected_flat32()?;"),
+        "svm linux prepare must stamp flat32 descriptors"
+    );
+    for needle in ["set_guest_segments_minimal_flat", "set_guest_segments_real_mode"] {
+        assert!(!prepare.contains(needle), "svm linux prepare must not reach: {needle}");
+    }
+    assert_eq!(
+        svm.matches("set_guest_segments_protected_flat32()").count(),
+        2,
+        "flat32 setter callers must stay synthetic smoke and linux prepare"
+    );
+    // VMX Linux entry: GDTR and IDTR limit 0 at base 0, LDTR
+    // selector 0 limit 0 with UNUSABLE_AR rights at base 0.
+    let vmcs = wave27_slice(
+        &vmx,
+        "fn configure_vmcs_linux_guest_state(",
+        "fn configure_vmcs_execution_controls(",
+    );
+    for needle in [
+        "VMCS_GUEST_GDTR_LIMIT, 0,",
+        "VMCS_GUEST_IDTR_LIMIT, 0,",
+        "VMCS_GUEST_LDTR_SELECTOR, 0,",
+        "VMCS_GUEST_LDTR_LIMIT, 0,",
+        "VMCS_GUEST_LDTR_AR, UNUSABLE_AR,",
+        "const UNUSABLE_AR: u64 = 1 << 16;",
+        "VMCS_GUEST_LDTR_BASE, 0,",
+        "VMCS_GUEST_GDTR_BASE, 0,",
+        "VMCS_GUEST_IDTR_BASE, 0,",
+    ] {
+        assert!(vmcs.contains(needle), "vmcs linux descriptor writes must keep: {needle}");
+    }
+    let launch = wave27_slice(&vmx, "pub fn launch_linux_guest_smoke()", "fn prepare_bsp_for_vmxon()");
+    assert!(
+        launch.contains("configure_vmcs_linux_guest_state(&layout)?;"),
+        "vmx linux launch must stamp the linux guest state"
+    );
+    // Non-Linux setters, pinned as-is for census completeness.
+    // SVM minimal_flat nulls all three descriptor limits and is
+    // reached only by the dry-run prepare.
+    let minimal = wave27_slice(
+        &svm,
+        "pub fn set_guest_segments_minimal_flat(",
+        "pub fn set_guest_segments_protected_flat32(",
+    );
+    for needle in [
+        "self.write_segment(VMCB_SAVE_GDTR, null)?;",
+        "self.write_segment(VMCB_SAVE_LDTR, null)?;",
+        "self.write_segment(VMCB_SAVE_IDTR, null)?;",
+    ] {
+        assert!(minimal.contains(needle), "svm minimal_flat must keep: {needle}");
+    }
+    // SVM real_mode is a dead setter for Linux: GDTR and IDTR
+    // limit 0xffff, LDTR attrib 0x0082, and no caller in either
+    // entry path beyond its own definition.
+    let realm = wave27_slice(&svm, "pub fn set_guest_segments_real_mode(", "pub fn read_exitcode(");
+    for needle in ["limit: 0xffff,", "attrib: 0x0082,"] {
+        assert!(realm.contains(needle), "svm real_mode must keep: {needle}");
+    }
+    assert_eq!(
+        svm.matches("set_guest_segments_real_mode()").count(),
+        0,
+        "real_mode setter must stay callerless"
+    );
+    // VMX smoke guest state: GDTR and IDTR limit 0xffff with the
+    // same selector-0 unusable LDTR shape; reached only by the
+    // smoke run, never by the Linux launch.
+    let smoke = wave27_slice(&vmx, "fn configure_vmcs_guest_state()", "fn configure_vmcs_linux_guest_state(");
+    for needle in [
+        "VMCS_GUEST_GDTR_LIMIT, 0xffff,",
+        "VMCS_GUEST_IDTR_LIMIT, 0xffff,",
+        "VMCS_GUEST_LDTR_AR, 1 << 16,",
+    ] {
+        assert!(smoke.contains(needle), "vmx smoke descriptor writes must keep: {needle}");
+    }
+    assert!(
+        !launch.contains("configure_vmcs_guest_state()?"),
+        "vmx linux launch must not stamp the smoke guest state"
+    );
+}
+
+#[test]
+fn wave38_entry_if_clear_and_no_injected_event_pending() {
+    let svm = wave27_source("svm.rs");
+    let vmx = wave27_source("vmx.rs");
+    // RFLAGS IF (bit 9) starts clear on both Linux entries, so no
+    // maskable hardware interrupt can be delivered to the guest
+    // before guest code runs: SVM stamps the single reserved bit
+    // 1 << 1, VMX stamps the literal 0x2.
+    assert!(
+        svm.contains("const GUEST_RFLAGS_RESERVED: u64 = 1 << 1;"),
+        "svm rflags stamp must stay the single reserved bit"
+    );
+    let prepare = wave27_slice(&svm, "fn prepare_vmcb_linux_guest(", "fn run_svm_linux_guest(");
+    for needle in [
+        "vmcb.zero();",
+        "vmcb.set_int_control(0)?;",
+        "vmcb.set_guest_rflags(GUEST_RFLAGS_RESERVED)?;",
+    ] {
+        assert!(prepare.contains(needle), "svm linux prepare must keep: {needle}");
+    }
+    let vmcs = wave27_slice(
+        &vmx,
+        "fn configure_vmcs_linux_guest_state(",
+        "fn configure_vmcs_execution_controls(",
+    );
+    for needle in ["VMCS_GUEST_RFLAGS, 0x2,", "VMCS_GUEST_INTERRUPTIBILITY, 0,"] {
+        assert!(vmcs.contains(needle), "vmcs linux entry must keep: {needle}");
+    }
+    // No hypervisor-injected event is pending at first entry.
+    // VMX writes VM_ENTRY_INTR_INFO exactly once, with 0, and a
+    // zero exception bitmap. SVM zeroes the whole VMCB and then
+    // sets INT_CTL to 0, so V_INTR carries no vector, priority,
+    // or masking bit; the dry-run-only V_INTR masking stamp must
+    // not leak into the Linux prepare.
+    let exec = wave27_slice(&vmx, "fn configure_vmcs_execution_controls(", "fn handle_port_io_exit(");
+    for needle in ["VMCS_CTRL_VM_ENTRY_INTR_INFO, 0,", "VMCS_CTRL_EXCEPTION_BITMAP, 0,"] {
+        assert!(exec.contains(needle), "vmcs execution controls must keep: {needle}");
+    }
+    assert_eq!(
+        vmx.matches("VMCS_CTRL_VM_ENTRY_INTR_INFO, 0,").count(),
+        1,
+        "exactly one vm-entry interrupt-info write may exist, stamped 0"
+    );
+    assert!(
+        svm.contains("const SVM_V_INTR_MASKING: u32 = 1 << 24;"),
+        "svm v_intr masking constant must stay defined"
+    );
+    let dry = wave27_slice(&svm, "pub fn prepare_vmcb_minimal_smoke(", "fn prepare_vmcb_synthetic_smoke(");
+    assert!(
+        dry.contains("vmcb.set_int_control(SVM_V_INTR_MASKING)?;"),
+        "dry-run prepare must keep the masking stamp"
+    );
+    assert!(
+        !prepare.contains("SVM_V_INTR_MASKING"),
+        "svm linux prepare must keep INT_CTL at 0"
+    );
+    // The sole SVM EVENTINJ write sits in the HLT exit handler,
+    // gated on the guest IF bit read back from the VMCB plus PIC
+    // unmask and PIT programming. It therefore cannot fire
+    // before the guest has run, halted, and enabled interrupts
+    // itself.
+    assert_eq!(
+        svm.matches("0x0a8, eventinj").count(),
+        1,
+        "exactly one EVENTINJ write may exist"
+    );
+    let run = wave27_slice(&svm, "fn run_svm_linux_guest(", "fn handle_svm_linux_cpuid_exit(");
+    for needle in ["& (1 << 9)", "irq0_unmasked", "pit_ch0_programmed", "0x0a8, eventinj"] {
+        assert!(run.contains(needle), "svm run loop must keep HLT gate: {needle}");
+    }
+    wave27_ordered(
+        &run,
+        &["SVM_EXIT_HLT =>", "interrupts_enabled && irq0_unmasked", "0x0a8, eventinj"],
+        "svm hlt injection gate",
+    );
+}
+
+#[test]
+fn wave38_no_interrupt_source_armed_in_entry_path() {
+    let svm = wave27_source("svm.rs");
+    let vmx = wave27_source("vmx.rs");
+    // VMX pin-based controls request a desired value of 0, so
+    // adjust_control admits only must-be-one bits; no
+    // external-interrupt-exiting or NMI-exiting bit is named or
+    // requested anywhere in the backend, and the secondary
+    // controls request EPT plus unrestricted guest only (no
+    // virtual APIC). Nothing in the VMX entry path arms a
+    // hardware interrupt source that consults the guest IDTR.
+    let exec = wave27_slice(&vmx, "fn configure_vmcs_execution_controls(", "fn handle_port_io_exit(");
+    for needle in [
+        "\"pinbased\"",
+        "IA32_VMX_TRUE_PINBASED_CTLS",
+        "control_msr(caps, IA32_VMX_TRUE_PINBASED_CTLS, IA32_VMX_PINBASED_CTLS),\n        0,",
+        "SECONDARY_ENABLE_EPT | SECONDARY_UNRESTRICTED_GUEST",
+    ] {
+        assert!(exec.contains(needle), "vmcs execution controls must keep: {needle}");
+    }
+    assert!(
+        !vmx.contains("EXTERNAL_INTERRUPT"),
+        "vmx backend must not name an external-interrupt exiting control"
+    );
+    assert!(
+        !vmx.contains("NMI_EXITING"),
+        "vmx backend must not name an NMI exiting control"
+    );
+    // SVM basic intercepts leave the exception intercept at 0
+    // and the misc1 set at CPUID, HLT, IOIO, MSR, SHUTDOWN, and
+    // VMRUN only: no interrupt-window or exception intercept is
+    // armed before first entry, and the idle loop writes no
+    // event injection (pinned above).
+    let intercepts = wave27_slice(&svm, "pub fn set_intercepts_basic(", "pub fn set_asid(");
+    for needle in [
+        "write_u32(VMCB_CONTROL_INTERCEPT_EXCEPTIONS, 0)?;",
+        "SVM_INTERCEPT_CPUID",
+        "SVM_INTERCEPT_HLT",
+        "SVM_INTERCEPT_IOIO",
+        "SVM_INTERCEPT_MSR",
+        "SVM_INTERCEPT_SHUTDOWN",
+        "SVM_INTERCEPT_VMRUN",
+    ] {
+        assert!(intercepts.contains(needle), "svm basic intercepts must keep: {needle}");
+    }
+    // Paging is off at entry on both backends (SVM CR0 PE|ET|NE
+    // with no PG; VMX guest CR0 with PG cleared), so the first
+    // guest instructions run flat on the cached segment state
+    // without consulting GDTR, IDTR, or LDTR. Combined with IF
+    // clear and no pending injected event, neither the SVM IDTR
+    // limit 0x03ff nor the VMCS limit 0, and neither LDTR shape,
+    // can reach guest code before the guest installs its own
+    // tables: both wave37 literals stay benign-dead.
+    let prepare = wave27_slice(&svm, "fn prepare_vmcb_linux_guest(", "fn run_svm_linux_guest(");
+    assert!(
+        prepare.contains("vmcb.set_guest_cr0(CR0_PE | CR0_ET | CR0_NE)?;"),
+        "svm linux CR0 must stay PE|ET|NE with paging off"
+    );
+    assert!(
+        vmx.contains("guest_cr0 = ((cr0_fixed0 | CR0_PE | CR0_NE) & cr0_fixed1) & !CR0_PG;"),
+        "vmx linux CR0 must keep PG cleared"
+    );
+}
+
