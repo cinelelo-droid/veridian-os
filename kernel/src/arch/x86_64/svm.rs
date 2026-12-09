@@ -153,14 +153,17 @@ const SMOKE_GUEST_CODE: [u8; 12] = [
 const LINUX_ASID: u32 = 2;
 const LINUX_MAX_EXITS: u64 = 100_000;
 const LINUX_GUEST_DEBUG: bool = cfg!(feature = "linux-guest-debug");
+// Shared Linux-guest failure vocabulary with vmx.rs: identical names and
+// values on both backends. 0x102 covers nested-paging faults on either
+// backend (EPT violation on VMX, NPT fault on SVM) and maps to the shared
+// LinuxGuestResult::EptViolation outcome.
 const LINUX_FAIL_UNKNOWN_EXIT: u64 = 0x100;
 const LINUX_FAIL_BAD_IO: u64 = 0x101;
-const LINUX_FAIL_BAD_NPT: u64 = 0x102;
+const LINUX_FAIL_BAD_EPT: u64 = 0x102;
 const LINUX_FAIL_MSR: u64 = 0x103;
 const LINUX_FAIL_EXIT_LIMIT: u64 = 0x104;
 const LINUX_FIRST_UNSUPPORTED_NONE: u64 = 0;
 const LINUX_VERSION_MARKER: &[u8] = b"Linux version";
-const LINUX_INIT_MARKER: &[u8] = b"Run /init as init process";
 const LINUX_PANIC_MARKER: &[u8] = b"Kernel panic";
 const LINUX_OOPS_MARKER: &[u8] = b"Oops";
 const UART_COM1_BASE: u16 = 0x03f8;
@@ -1833,7 +1836,9 @@ impl SvmLinuxUart {
             byte_emitted: false,
             line_flushed: true,
             linux_version_seen: self.line_contains(LINUX_VERSION_MARKER),
-            init_reached: self.line_contains(LINUX_INIT_MARKER),
+            init_reached: super::linux_boot::linux_line_is_init_reached(
+                &self.line_buffer[..self.line_len],
+            ),
             panic_seen: self.line_contains(LINUX_PANIC_MARKER)
                 || self.line_contains(LINUX_OOPS_MARKER),
         };
@@ -2633,7 +2638,7 @@ impl SvmLinuxRunState {
         }
         match self.failure_reason {
             LINUX_FAIL_EXIT_LIMIT => LinuxGuestResult::ExitLimitReached,
-            LINUX_FAIL_BAD_NPT => LinuxGuestResult::EptViolation,
+            LINUX_FAIL_BAD_EPT => LinuxGuestResult::EptViolation,
             LINUX_FAIL_MSR => LinuxGuestResult::UnsupportedMsr,
             LINUX_FAIL_BAD_IO => LinuxGuestResult::UnsupportedPort,
             LINUX_FAIL_UNKNOWN_EXIT => LinuxGuestResult::UnknownExit,
@@ -3071,7 +3076,7 @@ fn handle_svm_linux_npf_exit(
 ) {
     let gpa = snapshot.exitinfo2;
     let layout = guest.layout();
-    state.fail(LINUX_FAIL_BAD_NPT);
+    state.fail(LINUX_FAIL_BAD_EPT);
     crate::serial_println!(
         "[SVM][LINUX] nested page fault gpa={:#x} error={:#x} rip={:#x} nrip={:#x}",
         gpa,

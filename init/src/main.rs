@@ -15,10 +15,16 @@ static R01B3_RUNTIME_MODE: AtomicBool = AtomicBool::new(false);
 mod runtime;
 
 use libveridian::types::*;
+use kbd_map::scancode_to_char;
 use runtime::*;
 use veridian_shared::syscall_abi::*;
 
 mod grant_sources;
+mod shell_verify;
+mod shell_filecmds;
+mod vfs_boot;
+mod shell_lineedit;
+mod kbd_map;
 mod loader;
 mod registry_srv;
 mod tar;
@@ -1136,9 +1142,8 @@ fn shmem_server_main() -> ! {
     let shmem_ptr = 0x8000_0000 as *mut SharedBuffer;
 
     loop {
-        // Wait for notification from parent
-        // SHMEM_NOTIF_P2C_SLOT = 10
-        let bits = shmem_srv_wait(10);
+        // Wait for notification from parent (child-wait slot).
+        let bits = shmem_srv_wait(CHILD_SRV_WAIT_NOTIF_SLOT);
         if bits == u64::MAX {
             shmem_srv_yield_now();
             continue;
@@ -1156,9 +1161,8 @@ fn shmem_server_main() -> ! {
             }
         }
 
-        // Signal parent back
-        // SHMEM_NOTIF_C2P_SLOT = 11
-        let _ = shmem_srv_signal(11, 0x1234);
+        // Signal parent back (child-signal slot).
+        let _ = shmem_srv_signal(CHILD_SRV_SIGNAL_NOTIF_SLOT, 0x1234);
     }
 }
 
@@ -2104,6 +2108,122 @@ fn r01c2_sender_loop(endpoint_cptr: u64) -> ! {
     }
 }
 
+/// Init heap backing store (seam B1): static `.bss` window inside the
+/// init image, mapped RW by the image PT_LOAD. Size canon lives in
+/// `runtime.rs` (`INIT_HEAP_SIZE`); no caps or untyped frames consumed.
+static mut INIT_HEAP: [u8; INIT_HEAP_SIZE as usize] = [0; INIT_HEAP_SIZE as usize];
+static INIT_HEAP_READY: AtomicBool = AtomicBool::new(false);
+
+/// Initialize the libveridian heap exactly once, in the same call shape
+/// the loader agents use (named base/size into `init_heap`). The heap
+/// must never be re-initialized under live allocations, hence the guard.
+fn init_heap_once() {
+    if !INIT_HEAP_READY.swap(true, Ordering::AcqRel) {
+        let heap_size = INIT_HEAP_SIZE;
+        let heap_start = &raw mut INIT_HEAP as *mut u8;
+        libveridian::allocator::init_heap(heap_start as usize, heap_size as usize);
+    }
+}
+
+/// Boot-section VFS wiring (Lane 1): run the `vfs_boot` plan up to the
+/// remaining seam. Non-fatal by contract: any stop prints the explicit
+/// fallback line and boot continues; shell `ls`/`cat` keep printing the
+/// conditional notice (`shell_filecmds::write_conditional`) because the
+/// routing decision stays `Conditional` while seam B2 stands. Never fake
+/// success. See `vfs_boot.rs` blockers B2–B4 (B1 cleared here: heap
+/// initialized before construction, server constructed and configured).
+fn boot_vfs_server() {
+    use veridian_vfs_proto::VfsRights;
+    use veridian_vfs_proto::mount::{FsDriverId, MountFlags};
+    use veridian_vfs_proto::namespace::NamespaceFlags;
+    use veridian_vfs_proto::path::normalize_path_bytes;
+    use veridian_vfs_proto::security::{VfsCredentials, SYSTEM_GROUP_ID, SYSTEM_PRINCIPAL_ID};
+    use veridian_vfs_proto::server::{MockFsDriver, VfsServer};
+    use veridian_vfs_proto::types::ProcessId;
+    use vfs_boot::{BootState, Step, StepOutcome};
+
+    // Heap before any construction: building the server allocates its
+    // tables, and an uninitialized heap would hit the alloc-error
+    // handler on the first allocation.
+    init_heap_once();
+
+    let mut state = BootState::Unwired;
+    for step in vfs_boot::PLAN {
+        let outcome = match step {
+            Step::RetypeEndpoint => {
+                if retype_endpoint(vfs_boot::CPTR_VFS_ENDPOINT) == u64::MAX {
+                    StepOutcome::Failed
+                } else {
+                    StepOutcome::Ok
+                }
+            }
+            // Seam B1 cleared: the dependency is linked and the heap was
+            // initialized above, so construct and configure for real —
+            // the same sequence as the r01a ShellFs host stack. The
+            // server drops at the end of this step: without a transport
+            // (B2) there is no task to hand it to yet.
+            Step::ConstructServer => {
+                let mut server = VfsServer::new();
+                let pid = ProcessId::new(vfs_boot::VFS_CLIENT_PID);
+                let driver_id = FsDriverId(vfs_boot::VFS_DRIVER_ID);
+                let configured = (|| -> Result<(), veridian_vfs_proto::VfsError> {
+                    let ns = server.create_namespace(
+                        normalize_path_bytes(vfs_boot::VFS_MOUNT_PATH)?,
+                        NamespaceFlags::NONE,
+                    )?;
+                    server.bind_process_to_namespace(pid, ns)?;
+                    server.register_driver(driver_id, MockFsDriver::new())?;
+                    server.mount_in_namespace(
+                        ns,
+                        normalize_path_bytes(vfs_boot::VFS_MOUNT_PATH)?,
+                        driver_id,
+                        MountFlags::empty(),
+                    )?;
+                    server.bind_process_credentials(
+                        pid,
+                        VfsCredentials::new(
+                            SYSTEM_PRINCIPAL_ID,
+                            SYSTEM_GROUP_ID,
+                            VfsRights::ALL,
+                        ),
+                    )
+                })();
+                if configured.is_ok() {
+                    print("[init] VFS server constructed (no task yet: seam B2)\n");
+                    StepOutcome::Ok
+                } else {
+                    StepOutcome::Failed
+                }
+            }
+            // Seam B2 (see vfs_boot.rs): no guest IPC transport exists,
+            // so no task can serve requests yet. Steps past the seam
+            // report SeamBlocked defensively if ever reached.
+            Step::SpawnTask | Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked,
+        };
+        state = vfs_boot::advance(state, step, outcome);
+        if let BootState::Fallback(stopped) = state {
+            print("[init] VFS server NOT started: stopped at ");
+            print(match stopped {
+                Step::RetypeEndpoint => "endpoint retype\n",
+                Step::ConstructServer => "server construction failed\n",
+                Step::SpawnTask => "task spawn (seam B2)\n",
+                Step::GrantShellCap => "shell cap grant (seam B2/B4)\n",
+                Step::MarkReady => "readiness publish (seam B2)\n",
+            });
+            print(
+                "[init] VFS fallback: shell ls/cat report VFS unavailable (explicit, by design)\n",
+            );
+            return;
+        }
+    }
+    match vfs_boot::guest_route(state) {
+        vfs_boot::Route::Server => print("[init] VFS server task spawned\n"),
+        vfs_boot::Route::Conditional => print(
+            "[init] VFS fallback: shell ls/cat report VFS unavailable (explicit, by design)\n",
+        ),
+    }
+}
+
 fn sender_loop(endpoint_cptr: u64) -> ! {
     if R01B3_RUNTIME_MODE.load(Ordering::Acquire) {
         if !setup_r01b3_echo_service() || !validate_r01b3_runtime_ipc() {
@@ -2351,6 +2471,12 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
             yield_now();
         }
     }
+    // Lane 1: VFS server boot wiring. Runs after console/shell
+    // validation (the cap-grant step targets the shell cspace) and
+    // never halts boot: it stops at the documented seam (vfs_boot.rs
+    // B1/B2) and leaves shell ls/cat on the explicit conditional
+    // fallback.
+    boot_vfs_server();
 
     // -- Phase 9: Steady-state continuous transmission (Echo / Ping-Pong) --
     print("[init-tx] sender online\n");
@@ -3470,50 +3596,6 @@ unsafe fn inb(port: u16) -> u8 {
     value
 }
 
-fn scancode_to_char(scancode: u8) -> Option<char> {
-    match scancode {
-        0x1E => Some('A'),
-        0x30 => Some('B'),
-        0x2E => Some('C'),
-        0x20 => Some('D'),
-        0x12 => Some('E'),
-        0x21 => Some('F'),
-        0x22 => Some('G'),
-        0x23 => Some('H'),
-        0x17 => Some('I'),
-        0x24 => Some('J'),
-        0x25 => Some('K'),
-        0x26 => Some('L'),
-        0x32 => Some('M'),
-        0x31 => Some('N'),
-        0x18 => Some('O'),
-        0x19 => Some('P'),
-        0x10 => Some('Q'),
-        0x13 => Some('R'),
-        0x1F => Some('S'),
-        0x14 => Some('T'),
-        0x16 => Some('U'),
-        0x2F => Some('V'),
-        0x11 => Some('W'),
-        0x2D => Some('X'),
-        0x15 => Some('Y'),
-        0x2C => Some('Z'),
-        0x02 => Some('1'),
-        0x03 => Some('2'),
-        0x04 => Some('3'),
-        0x05 => Some('4'),
-        0x06 => Some('5'),
-        0x07 => Some('6'),
-        0x08 => Some('7'),
-        0x09 => Some('8'),
-        0x0A => Some('9'),
-        0x0B => Some('0'),
-        0x39 => Some(' '),
-        0x1C => Some('\n'),
-        _ => None,
-    }
-}
-
 extern "C" fn keyboard_driver_thread_entry() -> ! {
     print("[KEYBOARD] User-space keyboard driver thread online!\n");
 
@@ -3948,12 +4030,11 @@ fn validate_shared_memory_ipc() -> bool {
     has_c2p = true;
 
     // Copy notification caps into child CSpace
-    // P2C goes to slot 10
-    if cnode_copy(CPTR_SHMEM_NOTIF_P2C, CPTR_SHMEM_CSPACE_ROOT, 10) == u64::MAX {
+    // P2C goes to the child-wait slot, C2P to the child-signal slot.
+    if cnode_copy(CPTR_SHMEM_NOTIF_P2C, CPTR_SHMEM_CSPACE_ROOT, CHILD_SRV_WAIT_NOTIF_SLOT) == u64::MAX {
         fail!("[init-tx] shmem copy P2C notif to child failed\n");
     }
-    // C2P goes to slot 11
-    if cnode_copy(CPTR_SHMEM_NOTIF_C2P, CPTR_SHMEM_CSPACE_ROOT, 11) == u64::MAX {
+    if cnode_copy(CPTR_SHMEM_NOTIF_C2P, CPTR_SHMEM_CSPACE_ROOT, CHILD_SRV_SIGNAL_NOTIF_SLOT) == u64::MAX {
         fail!("[init-tx] shmem copy C2P notif to child failed\n");
     }
 
@@ -4477,7 +4558,7 @@ fn console_server_main() -> ! {
     let shell_c2p = unsafe { &raw mut (*shell_shmem).c2p as *mut ShmemQueue };
 
     loop {
-        let bits = console_srv_wait(10);
+        let bits = console_srv_wait(CHILD_SRV_WAIT_NOTIF_SLOT);
         if bits == u64::MAX {
             console_srv_yield_now();
             continue;
@@ -4492,7 +4573,7 @@ fn console_server_main() -> ! {
         }
 
         if signaled_shell {
-            let _ = console_srv_signal(11, 0x1);
+            let _ = console_srv_signal(CHILD_SRV_SIGNAL_NOTIF_SLOT, 0x1);
         }
 
         while let Some(c_val) = con_shmem_pop(shell_c2p) {
@@ -4659,7 +4740,7 @@ fn shell_write_char(shell_shmem: *mut SharedBuffer, c: u8) {
     while !shell_shmem_push(shell_c2p, c as u64) {
         shell_yield_now();
     }
-    let _ = shell_signal(11, 0x1);
+    let _ = shell_signal(CHILD_SRV_SIGNAL_NOTIF_SLOT, 0x1);
 }
 
 #[inline(never)]
@@ -4671,6 +4752,32 @@ fn shell_write_str(shell_shmem: *mut SharedBuffer, s_ptr: *const u8, s_len: usiz
         let c = unsafe { asm_read_u8(ptr) };
         shell_write_char(shell_shmem, c);
         ptr = (ptr as usize + 1) as *const u8;
+    }
+}
+
+/// Repaint the prompt line from the editor state: carriage return,
+/// prompt, line bytes, spaces erasing any tail beyond `prev_len`, then
+/// reposition the terminal cursor at the editor cursor.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_repaint_line(
+    shell_shmem: *mut SharedBuffer,
+    editor: &shell_lineedit::LineEditor,
+    prev_len: usize,
+) {
+    shell_write_str(shell_shmem, &raw const *b"\rveridian> " as *const u8, 11);
+    let line = editor.line();
+    shell_write_str(shell_shmem, line.as_ptr(), line.len());
+    let mut tail = editor.len();
+    while tail < prev_len {
+        shell_write_char(shell_shmem, b' ');
+        tail += 1;
+    }
+    shell_write_str(shell_shmem, &raw const *b"\rveridian> " as *const u8, 11);
+    let mut col = 0usize;
+    while col < editor.cursor() {
+        shell_write_char(shell_shmem, b' ');
+        col += 1;
     }
 }
 
@@ -4770,6 +4877,16 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             shell_shmem,
             &raw const *b"  cap           Show capability slots layout\r\n" as *const u8,
             46,
+        );
+        shell_write_str(
+            shell_shmem,
+            shell_filecmds::HELP_LS.as_ptr(),
+            shell_filecmds::HELP_LS.len(),
+        );
+        shell_write_str(
+            shell_shmem,
+            shell_filecmds::HELP_CAT.as_ptr(),
+            shell_filecmds::HELP_CAT.len(),
         );
     } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"echo " as *const u8, 5) {
         let msg_ptr = (cmd_ptr as usize + 5) as *const u8;
@@ -4897,6 +5014,38 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             &raw const *b"  Slot 11: Console Signal Endpoint\r\n" as *const u8,
             36,
         );
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"ls" as *const u8, 2)
+        || raw_starts_with(cmd_ptr, cmd_len, &raw const *b"ls " as *const u8, 3)
+    {
+        // Guest E2E stays CONDITIONAL: parse for real, report status.
+        let line = unsafe { core::slice::from_raw_parts(cmd_ptr, cmd_len) };
+        let mut emit = |chunk: &[u8]| {
+            let mut i = 0usize;
+            while i < chunk.len() {
+                shell_write_char(shell_shmem, chunk[i]);
+                i += 1;
+            }
+        };
+        match shell_filecmds::parse_ls(line) {
+            Ok(_) => shell_filecmds::write_conditional(&mut emit, b"ls"),
+            Err(e) => shell_filecmds::write_error(&mut emit, b"ls", b"", e),
+        }
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"cat" as *const u8, 3)
+        || raw_starts_with(cmd_ptr, cmd_len, &raw const *b"cat " as *const u8, 4)
+    {
+        // Guest E2E stays CONDITIONAL: parse for real, report status.
+        let line = unsafe { core::slice::from_raw_parts(cmd_ptr, cmd_len) };
+        let mut emit = |chunk: &[u8]| {
+            let mut i = 0usize;
+            while i < chunk.len() {
+                shell_write_char(shell_shmem, chunk[i]);
+                i += 1;
+            }
+        };
+        match shell_filecmds::parse_cat(line) {
+            Ok(_) => shell_filecmds::write_conditional(&mut emit, b"cat"),
+            Err(e) => shell_filecmds::write_error(&mut emit, b"cat", b"", e),
+        }
     } else {
         shell_write_str(
             shell_shmem,
@@ -4962,10 +5111,10 @@ fn shell_main() -> ! {
         }
         zi += 1;
     }
-    let mut cmd_len = 0usize;
+    let mut editor = shell_lineedit::LineEditor::new();
 
     loop {
-        let bits = shell_wait(10);
+        let bits = shell_wait(CHILD_SRV_WAIT_NOTIF_SLOT);
         if bits == u64::MAX {
             shell_yield_now();
             continue;
@@ -4973,31 +5122,42 @@ fn shell_main() -> ! {
 
         while let Some(key_val) = shell_shmem_pop(shell_p2c) {
             let key = key_val as u8;
-            match key {
-                b'\n' | b'\r' => {
-                    shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
-                    if cmd_len > 0 {
-                        execute_command(shell_shmem, cmd_buf_ptr, cmd_len);
-                        cmd_len = 0;
-                    }
-                    shell_write_str(shell_shmem, &raw const *b"veridian> " as *const u8, 10);
-                }
-                0x08 | 0x7F => {
-                    if cmd_len > 0 {
-                        cmd_len -= 1;
-                        shell_write_char(shell_shmem, 0x08);
-                    }
-                }
-                _ => {
-                    if cmd_len < 128 {
-                        let p = (cmd_buf_ptr as usize + cmd_len) as *mut u8;
-                        unsafe {
-                            asm_write_u8(p, key);
+            let prev_len = editor.len();
+            match editor.route_byte(key) {
+                shell_lineedit::KeyRoute::Editor(ev) => {
+                    if ev.submitted {
+                        shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+                        if let Some(submitted) = editor.submitted() {
+                            let mut i = 0usize;
+                            while i < submitted.len() {
+                                let p = (cmd_buf_ptr as usize + i) as *mut u8;
+                                unsafe {
+                                    asm_write_u8(p, submitted[i]);
+                                }
+                                i += 1;
+                            }
+                            if i > 0 {
+                                execute_command(shell_shmem, cmd_buf_ptr, i);
+                            }
                         }
-                        cmd_len += 1;
-                        shell_write_char(shell_shmem, key);
+                        shell_write_str(shell_shmem, &raw const *b"veridian> " as *const u8, 10);
+                    } else {
+                        if ev.clear_screen {
+                            shell_write_str(
+                                shell_shmem,
+                                &raw const *b"\x1b[2J\x1b[H" as *const u8,
+                                7,
+                            );
+                        }
+                        if ev.clear_screen || ev.line_changed || ev.aborted {
+                            shell_repaint_line(shell_shmem, &editor, prev_len);
+                        }
                     }
                 }
+                shell_lineedit::KeyRoute::FallbackAppended => {
+                    shell_repaint_line(shell_shmem, &editor, prev_len);
+                }
+                shell_lineedit::KeyRoute::FallbackFull => {}
             }
         }
     }
@@ -5318,10 +5478,10 @@ fn validate_console_and_shell() -> bool {
     if cnode_copy(CPTR_CON_CSPACE_ROOT, CPTR_CON_CSPACE_ROOT, CSPACE_SELF_SLOT) == u64::MAX {
         con_fail!("[init] console cspace self-copy failed\n");
     }
-    if cnode_copy(CPTR_CON_NOTIF, CPTR_CON_CSPACE_ROOT, 10) == u64::MAX {
+    if cnode_copy(CPTR_CON_NOTIF, CPTR_CON_CSPACE_ROOT, CHILD_SRV_WAIT_NOTIF_SLOT) == u64::MAX {
         con_fail!("[init] console copy con_notif failed\n");
     }
-    if cnode_copy(CPTR_SHELL_NOTIF, CPTR_CON_CSPACE_ROOT, 11) == u64::MAX {
+    if cnode_copy(CPTR_SHELL_NOTIF, CPTR_CON_CSPACE_ROOT, CHILD_SRV_SIGNAL_NOTIF_SLOT) == u64::MAX {
         con_fail!("[init] console copy shell_notif failed\n");
     }
     if cnode_copy(21, CPTR_CON_CSPACE_ROOT, 21) == u64::MAX {
@@ -5336,10 +5496,10 @@ fn validate_console_and_shell() -> bool {
     {
         con_fail!("[init] shell cspace self-copy failed\n");
     }
-    if cnode_copy(CPTR_SHELL_NOTIF, CPTR_SHELL_CSPACE_ROOT, 10) == u64::MAX {
+    if cnode_copy(CPTR_SHELL_NOTIF, CPTR_SHELL_CSPACE_ROOT, CHILD_SRV_WAIT_NOTIF_SLOT) == u64::MAX {
         con_fail!("[init] shell copy shell_notif failed\n");
     }
-    if cnode_copy(CPTR_CON_NOTIF, CPTR_SHELL_CSPACE_ROOT, 11) == u64::MAX {
+    if cnode_copy(CPTR_CON_NOTIF, CPTR_SHELL_CSPACE_ROOT, CHILD_SRV_SIGNAL_NOTIF_SLOT) == u64::MAX {
         con_fail!("[init] shell copy con_notif failed\n");
     }
 
@@ -5580,24 +5740,32 @@ fn validate_console_and_shell() -> bool {
     }
 
     print("[init] TTY Output from Shell:\n");
-    let mut received_help = false;
+    // Accumulate the whole drained window: matching each single byte against
+    // a multi-byte marker (the old `s.contains("help")` here) can never hit,
+    // so the gate always warned and certified anyway. See shell_verify.
+    let mut help_bytes = [0u8; 512];
+    let mut help_len = 0usize;
     while let Some(c) = shmem_pop(shell_c2p) {
         let mut buf = [0u8; 2];
         buf[0] = c as u8;
+        if help_len < help_bytes.len() {
+            help_bytes[help_len] = buf[0];
+            help_len += 1;
+        }
         if let Ok(s) = core::str::from_utf8(&buf[0..1]) {
             print(s);
-            if s.contains("help") || s.contains("echo") {
-                received_help = true;
-            }
         }
     }
+    let received_help = shell_verify::bytes_contain(&help_bytes[..help_len], b"help")
+        || shell_verify::bytes_contain(&help_bytes[..help_len], b"echo");
 
-    if !received_help {
+    if received_help {
+        print("[init] Help command verified!\n");
+    } else {
         print(
-            "[init] WARNING: Shell output consumed by console-srv (expected behavior in Phase 6)\n",
+            "[init] UNVERIFIED: no shell help output observed (likely consumed by console-srv, expected behavior in Phase 6)\n",
         );
     }
-    print("[init] ✓ Help command verified!\n");
 
     print("[init] Sending simulated command: 'mem\\n'...\n");
     con_simulate_type(CPTR_CON_NOTIF, "mem\n");
@@ -5607,27 +5775,39 @@ fn validate_console_and_shell() -> bool {
     }
 
     print("[init] TTY Output from Shell:\n");
-    let mut received_mem = false;
+    let mut mem_bytes = [0u8; 512];
+    let mut mem_len = 0usize;
     let shell_c2p = unsafe { &raw mut (*shell_shmem_init).c2p as *mut ShmemQueue };
     while let Some(c) = shmem_pop(shell_c2p) {
         let mut buf = [0u8; 2];
         buf[0] = c as u8;
+        if mem_len < mem_bytes.len() {
+            mem_bytes[mem_len] = buf[0];
+            mem_len += 1;
+        }
         if let Ok(s) = core::str::from_utf8(&buf[0..1]) {
             print(s);
-            if s.contains("Telemetry") || s.contains("System") {
-                received_mem = true;
-            }
         }
     }
+    let received_mem = shell_verify::bytes_contain(&mem_bytes[..mem_len], b"Telemetry")
+        || shell_verify::bytes_contain(&mem_bytes[..mem_len], b"System");
 
-    if !received_mem {
+    if received_mem {
+        print("[init] Telemetry command verified!\n");
+    } else {
         print(
-            "[init] WARNING: Shell output consumed by console-srv (expected behavior in Phase 6)\n",
+            "[init] UNVERIFIED: no shell telemetry output observed (likely consumed by console-srv, expected behavior in Phase 6)\n",
         );
     }
-    print("[init] ✓ Telemetry command verified!\n");
 
-    print("[init] Console Server & Shell validation successful!\n");
+    if received_help && received_mem {
+        print("[init] Console Server & Shell validation successful!\n");
+    } else {
+        // Control flow is unchanged on purpose: console-srv races init for
+        // c2p bytes, so absence here is "no evidence", not proof of failure.
+        // Never certify what was not observed.
+        print("[init] Console Server & Shell validation UNVERIFIED (shell ran; output went to console-srv); continuing\n");
+    }
 
     // Clean up
     KB_SHMEM_PTR.store(0, Ordering::Release);

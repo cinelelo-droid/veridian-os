@@ -2031,14 +2031,7 @@ fn do_switch_inner(
         if entry.tcb.tlb_stale.swap(false, Ordering::Acquire) {
             force_tlb_flush = true;
         }
-        crate::arch::x86_64::tss::reset_io_ports();
-        for &(start, end) in &entry.tcb.allowed_io_ranges {
-            if start <= end && end > 0 {
-                for port in start..=end {
-                    crate::arch::x86_64::tss::enable_io_port(port);
-                }
-            }
-        }
+        crate::arch::x86_64::tss::replace_io_ports(&entry.tcb.allowed_io_ranges);
         (entry.tcb.vspace_root, entry.tcb.kernel_stack_top)
     };
 
@@ -2596,6 +2589,24 @@ pub fn current_thread_idx() -> Option<usize> {
     CORE_QUEUES[cpu].lock().current
 }
 
+/// Commit the current TCB's cached I/O permissions to the local hardware TSS.
+/// Keep the TCB locked and exclude local scheduling until the bitmap is ready.
+/// A missing current TCB denies all ports. Remote active TSSs are not touched.
+pub fn refresh_current_io_ports() {
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        if let Some(idx) = current_thread_idx() {
+            if with_tcb_mut(idx, |tcb| {
+                crate::arch::x86_64::tss::replace_io_ports(&tcb.allowed_io_ranges);
+            })
+            .is_some()
+            {
+                return;
+            }
+        }
+        crate::arch::x86_64::tss::replace_io_ports(&[(0, 0); 4]);
+    });
+}
+
 /// Get the cache color of the current running thread.
 pub fn current_thread_cache_color() -> Option<usize> {
     current_thread_idx().and_then(|idx| {
@@ -3148,47 +3159,165 @@ pub fn configure_user_thread_identity(
     vspace: PhysAddr,
     cspace_root: Option<Capability>,
 ) -> Result<(), &'static str> {
+    configure_user_thread_identity_inner(
+        thread_idx,
+        generation,
+        entry,
+        user_stack_top,
+        vspace,
+        cspace_root,
+        None,
+    )
+}
+
+/// Lane 3 proc7: identity commit with a funnel-level re-walk. The
+/// syscall door passes the levels of its first walk as
+/// `expected_levels`; under this funnel's own admission guard,
+/// the page-table edit lock (taken before the target THREAD
+/// lock, proc9), immediately before the first commit
+/// assignment, the entry page is re-walked and the fresh levels
+/// must re-validate and match the baseline (accessed/dirty bits
+/// masked, via `sched::spawn::walk_levels_unchanged`). Any
+/// divergence or failed validation refuses before any identity
+/// field is touched, reporting the matching `SpawnError` reason
+/// (`spn-entry-unmapped` class for divergence).
+pub fn configure_user_thread_identity_checked(
+    thread_idx: usize,
+    generation: u64,
+    entry: u64,
+    user_stack_top: u64,
+    vspace: PhysAddr,
+    cspace_root: Option<Capability>,
+    expected_levels: &[u64],
+) -> Result<(), &'static str> {
+    configure_user_thread_identity_inner(
+        thread_idx,
+        generation,
+        entry,
+        user_stack_top,
+        vspace,
+        cspace_root,
+        Some(expected_levels),
+    )
+}
+
+fn configure_user_thread_identity_inner(
+    thread_idx: usize,
+    generation: u64,
+    entry: u64,
+    user_stack_top: u64,
+    vspace: PhysAddr,
+    cspace_root: Option<Capability>,
+    expected_levels: Option<&[u64]>,
+) -> Result<(), &'static str> {
     if !crate::mm::vmm::vspace_thread_admission_begin(vspace) {
         return Err("VSpace is being destroyed");
     }
-    let mut thread = THREADS[thread_idx].lock();
-    let entry_slot = match thread.as_mut() {
-        Some(entry) if entry.tcb.generation == generation => entry,
-        Some(_) => {
-            drop(thread);
-            crate::mm::vmm::vspace_thread_admission_end(vspace);
-            return Err("stale thread identity");
-        }
-        None => {
-            drop(thread);
-            crate::mm::vmm::vspace_thread_admission_end(vspace);
-            return Err("thread not found");
-        }
-    };
+    // Lane 3 proc9: take the page-table edit lock BEFORE the
+    // target THREAD lock (order: admission, edit, THREAD), held
+    // across the re-walk and commit below. Funnel shootdowns
+    // sweep THREAD locks under their edit guard, so
+    // edit-before-THREAD matches that edge; the reverse order
+    // would close an AB-BA cycle (sec7 fix (a)). Admission end
+    // and tracing run after the closure, i.e. after the edit
+    // guard drops. The closure body takes no other lock,
+    // allocates nothing, and calls no map/unmap funnel, so the
+    // edit lock is never re-entered.
+    let result: Result<(), &'static str> =
+        crate::mm::vmm::with_page_table_edit_locked(|| {
+            let mut thread = THREADS[thread_idx].lock();
+            let entry_slot = match thread.as_mut() {
+                Some(entry) if entry.tcb.generation == generation => entry,
+                Some(_) => return Err("stale thread identity"),
+                None => return Err("thread not found"),
+            };
 
-    if entry_slot.tcb.state.is_active() || entry_slot.tcb.dying {
-        drop(thread);
-        crate::mm::vmm::vspace_thread_admission_end(vspace);
-        return Err("cannot configure an active or dying thread");
-    }
+            if entry_slot.tcb.state.is_active() || entry_slot.tcb.dying {
+                return Err("cannot configure an active or dying thread");
+            }
 
-    entry_slot.switch_ctx = crate::arch::Context::new_user_thread(
-        entry_slot.tcb.kernel_stack_top,
-        entry,
-        user_stack_top,
-        0,
-        0,
-    );
-    entry_slot.tcb.context = super::tcb::CpuContext::new_user(entry, user_stack_top);
-    entry_slot.tcb.vspace_root = vspace;
-    if let Some(root_cap) = cspace_root {
-        entry_slot.tcb.set_cspace(root_cap);
-    }
-    entry_slot.tcb.state = ThreadState::Inactive;
-    drop(thread);
+            // Lane 3 proc7 funnel re-walk, now also under the
+            // edit lock: still under this funnel's admission
+            // guard above and the target THREAD lock held here,
+            // and before any identity field is touched, re-walk
+            // the entry page in the commit VSpace. Holding EDIT
+            // across the walk and commit excludes funnel editors
+            // between them, closing the inspect-to-commit window
+            // for that class. The fresh window must re-pass spawn
+            // admission, and when the door supplied a baseline
+            // the fresh levels must match it (accessed/dirty
+            // masked). Divergence or failed validation refuses
+            // here, with zero identity change.
+            let inspection =
+                PageTableManager::new_for_process(vspace).inspect_page(VirtAddr::new(entry));
+            let mut fresh_levels = [0u64; 4];
+            let mut fresh_level_count = 0usize;
+            fresh_levels[fresh_level_count] = inspection.pml4e;
+            fresh_level_count += 1;
+            if let Some(pdpte) = inspection.pdpte {
+                fresh_levels[fresh_level_count] = pdpte;
+                fresh_level_count += 1;
+            }
+            if let Some(pde) = inspection.pde {
+                fresh_levels[fresh_level_count] = pde;
+                fresh_level_count += 1;
+            }
+            if let Some(pte) = inspection.pte {
+                fresh_levels[fresh_level_count] = pte;
+                fresh_level_count += 1;
+            }
+            let fresh_window = crate::sched::spawn::exec_window_for_pte_walk(
+                entry,
+                &fresh_levels[..fresh_level_count],
+            );
+            let mut fresh_windows = [crate::sched::spawn::ExecWindow { base: 0, len: 0 }; 1];
+            let fresh_window_count = match fresh_window {
+                Some(window) => {
+                    fresh_windows[0] = window;
+                    1
+                }
+                None => 0,
+            };
+            let validation = crate::sched::spawn::validate_entry_mapped(
+                entry,
+                &fresh_windows[..fresh_window_count],
+            );
+            let unchanged = match expected_levels {
+                None => true,
+                Some(expected) => crate::sched::spawn::walk_levels_unchanged(
+                    expected,
+                    &fresh_levels[..fresh_level_count],
+                ),
+            };
+            if validation.is_err() || !unchanged {
+                let reason = match validation {
+                    Err(err) => err.reason(),
+                    Ok(()) => crate::sched::spawn::SpawnError::EntryPointUnmapped.reason(),
+                };
+                return Err(reason);
+            }
+
+            entry_slot.switch_ctx = crate::arch::Context::new_user_thread(
+                entry_slot.tcb.kernel_stack_top,
+                entry,
+                user_stack_top,
+                0,
+                0,
+            );
+            entry_slot.tcb.context = super::tcb::CpuContext::new_user(entry, user_stack_top);
+            entry_slot.tcb.vspace_root = vspace;
+            if let Some(root_cap) = cspace_root {
+                entry_slot.tcb.set_cspace(root_cap);
+            }
+            entry_slot.tcb.state = ThreadState::Inactive;
+            drop(thread);
+            Ok(())
+        });
     crate::mm::vmm::vspace_thread_admission_end(vspace);
-    r01e_trace_tcb("TCB_CONTEXT_INIT", thread_idx);
-    Ok(())
+    if result.is_ok() {
+        r01e_trace_tcb("TCB_CONTEXT_INIT", thread_idx);
+    }
+    result
 }
 
 /// Start thread execution.
@@ -3204,6 +3333,7 @@ pub fn start_thread_identity(
     thread_idx: usize,
     generation: u64,
 ) -> Result<(), &'static str> {
+    deliver_arg_block_at_start(thread_idx, generation)?;
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -3251,6 +3381,100 @@ pub fn start_thread_identity(
         r01e_trace_tcb("TCB_ENQUEUE", thread_idx);
         return Ok(());
     }
+}
+
+/// Lane 1 wave-13: START delivery of a CONFIGURE-carried arg
+/// block (`Tcb::arg_block`), consumed exactly once on the
+/// first START of an Inactive thread.
+///
+/// Delivery reuses the start path's existing initial-state
+/// mechanism: the switch frame frozen at CONFIGURE by
+/// `Context::new_user_thread` (RDI/RSI seed words 0/0, user
+/// RSP = configured stack top). The stored block is copied
+/// immediately below that stack top
+/// (`spawn::arg_delivery_layout`) and the frame is rewritten
+/// with RDI = block pointer, RSI = block length, RSP = block
+/// base — the same pointer/length scalar pair the boot doors
+/// pass in RDI/RSI (`create_user_thread`). The write is the
+/// stored-plan copy (`mm::usercopy::copy_to_user_in_vspace`),
+/// whose caller-held precondition is the page-table edit lock
+/// held across its validate+execute (wave-11 sec9): this
+/// funnel takes EDIT before the target THREAD lock (the
+/// proc9 funnel order), inside the VSpace thread-admission
+/// guard for the probed VSpace, and rewrites the frame and
+/// clears the stored length only after the copy succeeds.
+/// Any failure (layout, copy, or a target changed under us)
+/// refuses START with the frame and stored block untouched.
+///
+/// Zero-length stored blocks (every legacy caller) and every
+/// non-pending shape (stale identity, dying, unconfigured,
+/// already started, or Suspended mid-life) return `Ok(())`
+/// without touching admission, EDIT, or user memory, so the
+/// caller's legacy checks produce their exact errors and
+/// behavior. The stored length is cleared under the same
+/// EDIT+THREAD hold, so concurrent starters cannot deliver
+/// twice and a concurrent CONFIGURE cannot be clobbered.
+fn deliver_arg_block_at_start(thread_idx: usize, generation: u64) -> Result<(), &'static str> {
+    let vspace = {
+        let thread = THREADS[thread_idx].lock();
+        match thread.as_ref() {
+            Some(entry)
+                if entry.tcb.generation == generation
+                    && !entry.tcb.dying
+                    && entry.tcb.context.rip != 0
+                    && entry.tcb.state == ThreadState::Inactive
+                    && entry.tcb.arg_block_len > 0 =>
+            {
+                entry.tcb.vspace_root
+            }
+            _ => return Ok(()),
+        }
+    };
+    if !crate::mm::vmm::vspace_thread_admission_begin(vspace) {
+        return Err("VSpace is being destroyed");
+    }
+    let result: Result<(), &'static str> =
+        crate::mm::vmm::with_page_table_edit_locked(|| {
+            let mut thread = THREADS[thread_idx].lock();
+            let entry_slot = match thread.as_mut() {
+                Some(entry) if entry.tcb.generation == generation => entry,
+                _ => return Err("thread changed while starting"),
+            };
+            if entry_slot.tcb.dying
+                || entry_slot.tcb.context.rip == 0
+                || entry_slot.tcb.state != ThreadState::Inactive
+                || entry_slot.tcb.vspace_root != vspace
+                || entry_slot.tcb.arg_block_len == 0
+            {
+                return Err("thread changed while starting");
+            }
+            let len = entry_slot.tcb.arg_block_len;
+            let layout = match crate::sched::spawn::arg_delivery_layout(
+                entry_slot.tcb.context.rsp,
+                len,
+            ) {
+                Some(layout) => layout,
+                None => return Err("arg block does not fit user stack"),
+            };
+            let block = entry_slot.tcb.arg_block;
+            crate::mm::usercopy::copy_to_user_in_vspace(vspace, layout.block_ptr, &block[..len])
+                .map_err(|_| "arg block delivery copy failed")?;
+            entry_slot.switch_ctx = crate::arch::Context::new_user_thread(
+                entry_slot.tcb.kernel_stack_top,
+                entry_slot.tcb.context.rip,
+                layout.new_rsp,
+                layout.block_ptr,
+                len as u64,
+            );
+            entry_slot.tcb.context.rsp = layout.new_rsp;
+            entry_slot.tcb.context.rdi = layout.block_ptr;
+            entry_slot.tcb.context.rsi = len as u64;
+            entry_slot.tcb.arg_block = [0; crate::sched::spawn::MAX_ARG_BLOCK];
+            entry_slot.tcb.arg_block_len = 0;
+            Ok(())
+        });
+    crate::mm::vmm::vspace_thread_admission_end(vspace);
+    result
 }
 
 /// Resume thread from faulted state.
@@ -3462,6 +3686,10 @@ fn delete_thread_identified_inner(
         return Err("invalid thread index");
     }
 
+    // D-door class for the kill stamp below: a faulted death reports
+    // FAULTED, any other kill reports KILLED. Captured under the TCB lock
+    // before phase 1 overwrites the state.
+    let faulted_death: bool;
     {
         let mut thread = THREADS[thread_idx].lock();
         let entry = thread.as_mut().ok_or("thread not found")?;
@@ -3484,6 +3712,10 @@ fn delete_thread_identified_inner(
                 return Err("cannot delete an active thread");
             }
         }
+        faulted_death = matches!(
+            entry.tcb.state,
+            ThreadState::Faulted | ThreadState::BlockedOnException
+        );
         entry.tcb.dying = true;
         entry.tcb.deferred_wake = false;
         entry.tcb.state = ThreadState::Inactive;
@@ -3493,6 +3725,40 @@ fn delete_thread_identified_inner(
         entry.tcb.clear_reply_target();
         entry.tcb.notification_bits = 0;
     }
+
+    // Abandoned-waiter sweep (Lane 3, Wave 9): phase 1 above is the
+    // deletion linearization point — the identity matched under the TCB
+    // lock and is now Inactive+dying, so it can never claim again.
+    // Sweeping here, rather than after the phase-3 erase, also frees the
+    // slots when the erase later returns busy (active users) and the
+    // reaper retries; the sweep is idempotent across those retries.
+    // It runs before the kill stamp below so a self-waited death stages
+    // `Unclaimed` for a future waiter instead of being freed as a met
+    // record nobody can claim.
+    let swept_waiter_records = sweep_abandoned_exit_waiter(identity);
+    if swept_waiter_records > 0 {
+        crate::serial_println!(
+            "[SCHED] delete_thread: swept {} abandoned exit-wait rendezvous of thread {} gen {}",
+            swept_waiter_records,
+            identity.index,
+            identity.generation
+        );
+    }
+
+    // D-door kill stamp (Lane 3, Wave 3): the phase-1 publication above is
+    // the death of this incarnation. First-terminal-wins keeps an earlier
+    // orderly/fault record; a TableFull refusal never blocks the teardown.
+    note_thread_exit(
+        identity,
+        lifetime::exit_status_word(
+            if faulted_death {
+                lifetime::EXIT_CLASS_FAULTED
+            } else {
+                lifetime::EXIT_CLASS_KILLED
+            },
+            0,
+        ),
+    );
 
     crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
 
@@ -3548,6 +3814,21 @@ fn delete_thread_identified_inner(
     };
 
     crate::cap::space::unbind_tcb_objects_for(identity);
+
+    // Lane 7 Wave-6: free this dead thread's IRQ bindings so the registry
+    // cannot fill with stale entries. Success path only: this runs after the
+    // slot erase, never on the busy/active early-returns above. Teardown-only;
+    // there is no unbind syscall and mask/unmask semantics are untouched.
+    let freed_irqs =
+        crate::syscall::release_interrupts_for_thread(identity.index, identity.generation);
+    if freed_irqs > 0 {
+        crate::serial_println!(
+            "[SCHED] delete_thread: released {} IRQ binding(s) of thread {} gen {}",
+            freed_irqs,
+            identity.index,
+            identity.generation
+        );
+    }
 
     if !vspace_already_destroyed {
         if let Some((vspace_root, stack_phys, stack_va)) = provisioned_stack {
@@ -3844,6 +4125,124 @@ fn retryable_destroy_error(reason: &'static str) -> bool {
     )
 }
 
+/// Exit-notice rendezvous table (Lane 3, Wave 3): the death-notice half
+/// `SYS_PROCESS_EXIT` and the kill paths were missing. Bounded like
+/// `PENDING_EXIT_VSPACES` — a full table refuses fail-closed and the
+/// death itself is never blocked by a refusal.
+pub static EXIT_NOTICES: Mutex<lifetime::ExitNoticeTable> =
+    Mutex::new(lifetime::ExitNoticeTable::new());
+
+/// Publish the terminal `(deceased, status)` transition. First-terminal-wins
+/// (a second record for the same incarnation is refused, never overwritten).
+/// When the rendezvous completes (`Delivered`), exactly the parked waiter is
+/// woken. A refusal (duplicate or full table) is silently ignored: the
+/// notice is best-effort, the teardown is not.
+pub fn note_thread_exit(identity: TcbIdentity, status: u64) {
+    let waiter = {
+        let mut table = EXIT_NOTICES.lock();
+        match table.record_exit(identity, status) {
+            Ok(lifetime::ExitDelivery::Delivered(waiter)) => Some(waiter),
+            _ => None,
+        }
+    };
+    if let Some(waiter) = waiter {
+        unblock_thread_exact(waiter.index, waiter.generation);
+    }
+}
+
+/// Park the SYS_EXIT_WAIT caller on the deceased's notice
+/// (register-before-exit) or meet an already staged death
+/// (exit-before-register). The caller must have published its wait state
+/// first (see the door arm); the table only records the rendezvous.
+pub fn exit_wait_register(
+    deceased: TcbIdentity,
+    waiter: TcbIdentity,
+) -> Result<lifetime::ExitDelivery, lifetime::ExitNoticeError> {
+    EXIT_NOTICES.lock().register_waiter(deceased, waiter)
+}
+
+/// Reap-once status read for the SYS_EXIT_WAIT caller that just woke (or
+/// met a staged death inline). Only the notified waiter, exactly once.
+pub fn exit_wait_claim(
+    deceased: TcbIdentity,
+    waiter: TcbIdentity,
+) -> Result<u64, lifetime::ExitNoticeError> {
+    EXIT_NOTICES.lock().claim_status(deceased, waiter)
+}
+
+/// Undo an exit-wait wait-state publication without switching: restores
+/// Running when the fence was never installed (door refused, or death
+/// already staged so the claim runs inline) and consumes only this wait's
+/// reply-target edge (which names the deceased), never another rendezvous's.
+pub fn unpublish_exit_wait(waiter: TcbIdentity, deceased: TcbIdentity) {
+    with_tcb_mut(waiter.index, |tcb| {
+        if tcb.generation != waiter.generation {
+            return;
+        }
+        if tcb.state == ThreadState::BlockedOnReceive {
+            tcb.state = ThreadState::Running;
+        }
+        tcb.take_reply_target(deceased);
+    });
+}
+
+/// Recycle a consumed exit-notice slot (post-claim teardown). Only a
+/// `Claimed` tombstone is recycled; live rendezvous survive the sweep.
+pub fn release_claimed_exit_notice(identity: TcbIdentity) -> bool {
+    EXIT_NOTICES.lock().release_if_claimed(identity)
+}
+
+/// Sweep rendezvous abandoned by a deleted waiter (Lane 3, Wave 9).
+/// The only production caller is `delete_thread_identified_inner`,
+/// immediately after its phase-1 publication (Inactive+dying under the
+/// TCB lock): from that linearization point the identity can never
+/// wake, claim or re-register — `dying` is sticky for the occupant and
+/// slot reuse bumps the generation — so freeing its `AwaitingExit` and
+/// `Notified` records cannot lose a claimable death. Evidence is
+/// re-captured under the TCB lock and released before the table lock
+/// is taken (the `note_thread_exit` pattern, no nested holding); the
+/// capture-to-sweep window is safe because reuse only ever replaces
+/// the occupant with a different generation, which the sweep's
+/// full-identity match cannot touch. Any other evidence shape refuses
+/// fail-closed in the guarded sweep.
+pub fn sweep_abandoned_exit_waiter(identity: TcbIdentity) -> usize {
+    let (slot_present, generation_matches, dying) = match THREADS.get(identity.index) {
+        Some(slot) => match slot.lock().as_ref() {
+            Some(entry) => (
+                true,
+                identity.matches(identity.index, entry.tcb.generation),
+                entry.tcb.dying,
+            ),
+            None => (false, false, false),
+        },
+        None => (false, false, false),
+    };
+    EXIT_NOTICES.lock().sweep_abandoned_waiter_guarded(
+        identity,
+        slot_present,
+        generation_matches,
+        dying,
+    )
+}
+
+/// Stamp the FAULTED terminal transition for the current thread. Called by
+/// the fault-delivery path before it parks the thread. First-terminal-wins:
+/// a faulted incarnation reports FAULTED even if a handler later resumes it
+/// and it exits orderly afterwards.
+pub fn note_current_fault_exit() {
+    let Some(idx) = current_thread_idx() else {
+        return;
+    };
+    let identity = match with_tcb_mut(idx, |tcb| TcbIdentity::new(idx, tcb.generation)) {
+        Some(identity) => identity,
+        None => return,
+    };
+    note_thread_exit(
+        identity,
+        lifetime::exit_status_word(lifetime::EXIT_CLASS_FAULTED, 0),
+    );
+}
+
 /// Post-switch reaper: runs in the NEXT thread's context with no scheduler
 /// lock held. The record is claimed once, the VSpace is destroyed with the
 /// owner's quiescence proven, and only then is the TCB slot erased.
@@ -3898,6 +4297,11 @@ fn reap_exited_thread(identity: TcbIdentity) {
     }
 
     remove_pending_exit(identity);
+
+    // D-door sweep integration (Lane 3, Wave 3): recycle the consumed
+    // notice slot. Only a `Claimed` tombstone is recycled; a staged, parked
+    // or undelivered rendezvous survives the sweep for a late waiter.
+    release_claimed_exit_notice(identity);
 
     // Bringup evidence: when the last pending exit is reaped and a
     // baseline exists, assert full conservation (PMM + typed registries).

@@ -100,9 +100,13 @@ impl Region {
 ///
 /// Regions are registered by `ptr` (a mock address).  The pointer value is
 /// never dereferenced — it serves as a lookup key for tests.
+///
+/// The region array (~128 KiB) lives on the heap so that moving a
+/// [`MockUserMemory`] by value copies a pointer, not the whole table.
+/// All accessors behave exactly as before.
 #[derive(Debug, Clone)]
 pub struct MockUserMemory {
-    regions: [Option<Region>; VFS_MAX_MOCK_MEMORY_REGIONS],
+    regions: alloc::boxed::Box<[Option<Region>; VFS_MAX_MOCK_MEMORY_REGIONS]>,
 }
 
 impl Default for MockUserMemory {
@@ -113,10 +117,10 @@ impl Default for MockUserMemory {
 
 impl MockUserMemory {
     /// Create an empty memory space.
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         const NONE: Option<Region> = None;
         Self {
-            regions: [NONE; VFS_MAX_MOCK_MEMORY_REGIONS],
+            regions: alloc::boxed::Box::new([NONE; VFS_MAX_MOCK_MEMORY_REGIONS]),
         }
     }
 

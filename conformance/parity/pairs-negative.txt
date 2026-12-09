@@ -1,0 +1,29 @@
+# INV-SYM NEGATIVE-control pairs — tables that MUST diverge.
+#
+# The gate reads this file in `--self-test` only and requires each pair to come
+# back DIVERGENT (exit 1) with at least one finding. A comparator that cannot
+# be made to fail on a suite is not measuring that suite.
+#
+# Format: <function> <table-a> <table-b>   (paths relative to the repo root)
+#
+# WHY THESE TWO:
+#   Both are ASSIST-CONF v2 tables produced by the *same* case runner against
+#   two provider instances of `conformance/assist`:
+#     * `model.txt`                     — the reference contract model (pinned)
+#     * `model-mutant-sticky-pull.txt`  — the same model with the
+#       `Mutation::StickyPull` clause injected (regenerate with
+#       `cargo run --manifest-path conformance/assist/Cargo.toml --bin
+#       assist-conf -- --mutation sticky-pull`).
+#   The mutant must fail the three lapse legs. This is a *negative control*,
+#   never a parity claim: the pair is registered here, not in `pairs.txt`.
+#
+# WHAT THE DIFF CONTAINS TODAY (honest superset):
+#   4 findings, not 3. `abort-lapses-pull`, `err-lapses-pull` and
+#   `reset-clears-state` are the injected clause; `tool-tag-grammar` is a
+#   PRE-EXISTING divergence between `model.txt` (pins PASS) and the model at
+#   HEAD (returns FAIL) — the assist crate's own `model_matches_pinned_table`
+#   test is red on a clean tree for exactly this row. Do not regenerate
+#   `model.txt` to make it agree: that would launder a red this lane does not
+#   own. Clear it in the assist lane, then this control isolates one clause.
+
+assist conformance/assist/expected/model.txt conformance/assist/expected/model-mutant-sticky-pull.txt

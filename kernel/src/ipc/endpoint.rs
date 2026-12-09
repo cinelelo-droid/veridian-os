@@ -438,7 +438,12 @@ impl IpcEndpoint {
             // is fenced by block_current's SwitchingOut handoff; wakes that
             // arrive meanwhile are deferred until the context is saved.
             if let Some(ref mut entry) = *THREADS[sender_idx].lock() {
-                entry.tcb.ipc_message = msg;
+                // The queued copy must carry the same badge the rendezvous
+                // path stamps on delivery: chained readers (SYS_REPLY_RECV)
+                // re-read the staged copy instead of ipc_badge.
+                let mut queued = msg;
+                queued.badge = badge;
+                entry.tcb.ipc_message = queued;
                 entry.tcb.ipc_badge = badge;
                 entry.tcb.state = ThreadState::BlockedOnSend;
             }

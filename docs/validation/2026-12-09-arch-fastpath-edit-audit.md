@@ -1,0 +1,329 @@
+# Arch fastpath peer copy EDIT-hold audit (Lane 7, sec12)
+
+Base: `e197965ca` (solo-integration, waves <=13 integrated). Branch:
+`orch2/lane7-sec12`. Scope: the one remaining active-space
+`copy_to_user` site not EDIT-held — the arch fastpath peer copy in
+`kernel/src/arch/x86_64/syscall.rs:569` (`try_fastpath_lookup`,
+SYS_REPLY_RECV branch, via `syscall::write_recv_output` at
+`kernel/src/syscall/helpers.rs:301-328` into
+`mm::usercopy::copy_to_user`, `kernel/src/mm/usercopy.rs:144`).
+This wave audits whether the remaining site can be closed inside
+`arch/x86_64/syscall.rs` alone. Method: full read of
+`try_fastpath_lookup` (`syscall.rs:315-818`), the `copy_to_user` doc
+precondition (`usercopy.rs:122-143`), the sec10 audit
+(`2026-12-09-active-copy-usercopy-audit.md`, conditions 1-4), every
+callee the fastpath reaches, and the existing EDIT edges elsewhere.
+No production code changes.
+
+## Verdict
+
+**AUDIT-ONLY — do not implement in this wave.** Two options were
+considered:
+
+- **(b) Take EDIT at/inside the copy** (under the already-held
+  `THREADS[current]` + `THREADS[peer]`): **provably deadlocks** —
+  the sec7 B1 / sec10 inversion verbatim. Concrete interleaving in
+  "Cycle analysis (b)" below. Never implement this shape, and never
+  internalize EDIT in `copy_to_user` while this site exists.
+- **(a) Take EDIT before `THREADS[current]`** (inserted after
+  `syscall.rs:327`, held over the remainder): **no concrete
+  inversion was found** — every downstream lock except the current
+  slot and the `push_ready_checked_inner` re-locks is `try_lock` +
+  bail-to-slowpath, and the blocking takes run in the sanctioned
+  `EDIT -> THREADS` direction. But it is **not provably safe within
+  the arch file alone**, for the three concrete reasons in "Why (a)
+  is not provable here": blocking `THREADS` re-locks inside
+  `push_ready_checked_inner` whose safety needs a kernel-wide
+  no-`THREADS -> EDIT` proof; live serial prints that would run
+  under EDIT (one in this file, six inside `lookup_slot_cap` in a
+  file this wave does not own); and the closure-only EDIT API,
+  which forces a whole-function hold (including the copy-less
+  SYS_CALL branch and the switch publication) instead of the
+  sec9-style copy-scoped hold the other nine sites use. Conditions
+  2 of sec10 (quiet validator) is already done (sec11,
+  `usercopy.rs:630-633`); conditions 1, 3, 4 remain for the
+  implementing wave, whose precise steps are listed below.
+
+Current state at base (all pinned, see "Pins added"): the six
+`syscall/mod.rs` active sites are EDIT-wrapped (sec11; takes at
+`mod.rs:529, 671, 2660, 3972, 4143, 4254`, plus 2 sec9 in-vspace
+peer sites and 1 proc12 copy-in = 9 takes in that file); the arch
+file contains **zero** EDIT takes; `copy_to_user`'s core still
+takes no lock; the fastpath copy still runs under both THREADS
+guards. The `copy_to_user` doc (`usercopy.rs:132-140`) already
+names this site as the documented exception.
+
+## Complete ordered lock inventory of `try_fastpath_lookup`
+
+In source order at base. "Blocking" = `spin::Mutex::lock()`
+(vmm.rs/scheduler statics are `spin::Mutex`, e.g. `SERIAL` at
+`serial.rs:29`); "try" = `try_lock()` with bail `return 0` to the
+slowpath dispatcher (asm fallthrough, `syscall.rs:105-111`).
+Guards not explicitly dropped are held until the branch's return.
+
+### Entry maintenance (before any fastpath guard)
+
+| # | Site | Lock | Kind | Held until |
+|---|---|---|---|---|
+| 0a | `clear_last_switched_out()` `:316` → `complete_switch_out_record` `scheduler.rs:4358` | `THREADS[idx]` (`scheduler.rs:1518`, `:1553`); then `enqueue_ready_identity` → `CORE_QUEUES[cpu]` (`:1411`) + `push_ready_checked_inner` THREADS re-locks (`:1343` ff.) + possible `send_preemption_ipi` (`:1418`) | blocking, scoped | dropped inside callee |
+| 0b | same → `PENDING_EXIT_VSPACES.lock()` `scheduler.rs:4363` | temporary table guard | blocking | `:4365` block end |
+| 0c | same → `reap_exited_thread` per due identity (`:4375`) | `destroy_vspace_for_owner` → `CREATED_VSPACES` + THREADS scan (`vmm.rs:1080`) + `PMM` (`vmm.rs:1175`); `delete_thread_identified_after_vspace_destroy` THREADS scopes (`scheduler.rs:3692` ff.) | blocking, scoped | inside callee |
+| 0d | `synchronize_current_vspace(cpu)` `:323` | none (CR3 read + atomic stores, `tlb.rs:252-262`) | — | — |
+| 0e | `current_thread_idx()` `:324` | `CORE_QUEUES[cpu]` temporary (`scheduler.rs:2589`) | blocking | return at `:326` |
+
+All of 0a-0e complete (guards dropped) before the first fastpath
+guard. This ordering matters for any EDIT insertion (see (a)).
+
+### Main body — common prefix
+
+| # | Site | Lock | Kind | Held until |
+|---|---|---|---|---|
+| 1 | `:329` | `THREADS[current_idx]` (`current_thread_lock`) | **blocking** (the only blocking `.lock()` in the arch file) | branch return; explicit drops only at `:638` (err arm) and `:684` (no-next-client success, before `ep.push_recv`) |
+
+### SYS_CALL branch (`frame.rax == 33`, `:339-496`) — registers only, no copy
+
+| # | Site | Lock | Kind | Notes |
+|---|---|---|---|---|
+| 2 | `:350` | `CAP_SPACE` (`cap_space`) | try, bail `return 0` | held to `return 1` (`:496`) |
+| 3 | `:374` | `THREADS[receiver_idx]` (`receiver_lock`) | try, bail | held to `:496` |
+| 4 | `:417` | `CORE_QUEUES[cpu]` (`q`) | try, bail | held to `:496` |
+
+Callees under 1-4: `lookup_slot_cap` (`:354`, serial prints on
+error paths — §a blocker 2), `endpoint_mut` (plain field access,
+`space.rs:266`), `claim_blocked_handoff` (pure checks,
+`lifetime.rs:249`), `pop_recv_already_locked` (`:422` →
+`THREADS[next].try_lock()?` at `endpoint.rs:241,255`, bail-None),
+`begin_switch_out_locked` (`:436`, pure field writes,
+`scheduler.rs:1279`), `set_rsp0` (plain store, `tss.rs:202`),
+`publish_pending_vspace` (atomic store, `tlb.rs:224`),
+`FASTPATH_SWITCH[cpu]` plain store (`:467`).
+
+### SYS_REPLY_RECV branch (`frame.rax == 34`, `:497-814`)
+
+| # | Site | Lock | Kind | Notes |
+|---|---|---|---|---|
+| 5 | `:509` | `THREADS[reply_idx]` (`client_lock`) | try, bail (restores reply target) | explicit drops on every bail (`:519,529,535,541,547,554,577,586,599,608,620,637,699,707,720,728,738,748,758`), `:683` (no-next success), `:773` (chained, before `push_ready`). **Held at the copy `:569`.** |
+| 6 | `:569` | ★ `write_recv_output(tx_out_ptr, …)` → `copy_to_user` (`helpers.rs:328`, `usercopy.rs:144`) | **no lock taken; EDIT not held** | Locks held: #1 + #5. `tx_out_ptr = tx_frame.rsi` read at `:565` under #5; `tx_frame.rax != 33` guard `:563`. Validation runs on the active PML4 (`usercopy.rs:620`), quiet (`:630-633`). |
+| 7 | `:583` | `CAP_SPACE` (`cap_space`) | try, bail | **after** the copy; held to branch return (`:692` / `:814`). `ep.push_recv` at `:686` runs under it after #1/#5 drop. |
+| 8a | `:617` (no-next arm) | `CORE_QUEUES[cpu]` (`q`) | try, bail | `begin_switch_out_locked` `:629` pure; success drops #5/#1 (`:683-684`), `push_recv` `:686`, `publish` `:691`, `return 1` |
+| 8b | `:696` (chained arm) | `THREADS[next_client_idx]` (`next_client_lock`) | try, bail | held to `return 1` (`:814`); never explicitly dropped on success |
+| 9b | `:735` | `CORE_QUEUES[cpu]` (`q`) | try, bail | held to `:814` |
+| 10b | `:745` | `pop_send_already_locked` → `THREADS[next].try_lock()?` (`endpoint.rs` chained pop) | try, bail-None | under #1+#5+#7+#8b+#9b |
+| 11b | `:774` | `push_ready_checked_inner(&mut q, …)` → `THREADS[reply_idx].lock()` (`scheduler.rs:1343,1362`), `THREADS[tail_idx].lock()` (`:1385`), `THREADS[idx].lock()` (`:1388,1394`) | **blocking** | under #1+#7+#8b+#9b (#5 dropped at `:773`); failure serial at `:780` |
+
+Post-return (outside `try_fastpath_lookup`): the asm success path
+(`syscall.rs:134-180`) switches CR3/RSP and calls
+`complete_fastpath_switch` (`:201-215`, no lock itself) →
+`complete_switch_out_record` (`scheduler.rs:1514`: THREADS
+blocking `:1518,1553`, `CORE_QUEUES` blocking + IPI via
+`enqueue_ready_identity`). Any EDIT guard scoped to
+`try_fastpath_lookup` drops when the function returns `1`, before
+the asm switch — the implementing wave must keep it that way.
+
+## Cycle analysis (b): EDIT at/inside the copy — provably deadlocks
+
+Assume EDIT is taken around the `:569` copy (per-site wrap) or
+inside `copy_to_user`/`write_recv_output`. At that point CPU0
+holds #1 `THREADS[current]` (`syscall.rs:329`) and #5
+`THREADS[peer]` (`syscall.rs:509`); every `drop(client_lock)`
+between `:509` and `:569` is on a returning bail branch, and
+`drop(current_thread_lock)` first occurs at `:638`, after the
+copy (pinned by `arch_fastpath_holds_both_threads_across_active_copy_pin`).
+
+Concrete interleaving against a funnel editor on CPU1
+(`SYS_FRAME_UNMAP`: `with_frame_mut` holds `CAP_SPACE`,
+`space.rs:1391`, across `vmm.unmap_page` at `mod.rs:909`;
+`unmap_page` takes EDIT at `vmm.rs:566`):
+
+1. CPU1: EDIT held (`vmm.rs:566`), PTE cleared, enters
+   `flush_vspace_invalidations_batched`.
+2. CPU1: shootdown IPI acks complete (handler is lock-free,
+   pinned by `tlb_ipi_handler_takes_no_lock_pin`), coordinator
+   dropped (`tlb.rs:387`), `mark_inactive_threads_stale(pml4)`
+   called (`tlb.rs:390`) **while the EDIT guard is still live**.
+3. CPU1: sweep `THREADS[idx].lock()` (`tlb.rs:495`) blocks at
+   the current/peer slot held by CPU0. (The slot lock precedes
+   the vspace check, so it blocks for every slot, matching or not.)
+4. CPU0: reaches `:569`, spins on EDIT (`vmm.rs:230` shape).
+
+Neither CPU can progress: hard SMP deadlock, not a convoy. This
+is sec7 blocker B1 verbatim, already stated in the
+`copy_to_user` doc (`usercopy.rs:132-140`: "an EDIT take would
+invert against the shootdown sweep"). The same cycle closes via
+the CAP_SPACE-holding frame editor variant. **(b) is unsafe in
+all forms** — per-site wrap, helper wrap (`helpers.rs:301-328`
+takes no lock today), or internalizing EDIT in the copy core.
+
+## Cycle analysis (a): EDIT before `THREADS[current]`
+
+Insertion point is load-bearing: **after `syscall.rs:327`**
+(`current_thread_idx` returned, its `CORE_QUEUES` temporary at
+`scheduler.rs:2589` dropped) and **before `:329`**. Taking EDIT
+at function entry (before `:316`) would nest it over the entry
+maintenance — `complete_switch_out_record` (`scheduler.rs:4358`),
+`PENDING_EXIT_VSPACES` (`:4363`), and `reap_exited_thread`
+(`:4375`, whose delete path funnels through `unmap_page` →
+EDIT at `scheduler.rs:3837`, a self-deadlock on the
+non-re-entrant spin mutex if the reap runs under a held EDIT,
+in addition to its THREADS-blocking scans and serials). Taking
+it before `:324` would additionally make the
+`current_thread_idx` queue lock a blocking `EDIT ->
+CORE_QUEUES` edge instead of a plain temporary.
+
+With that insertion, the new edges are:
+
+| Edge via | Kind | Reverse edge elsewhere | Verdict |
+|---|---|---|---|
+| EDIT → `THREADS[current]` `:329` | blocking | sweep `EDIT -> THREADS[*]` (`tlb.rs:495` under funnel EDIT `vmm.rs:506,566`) — **same direction** | consistent with sec7 fix (a); progress argued below |
+| EDIT → `CAP_SPACE` `:350, :583` | try + bail | `CAP_SPACE -> EDIT` via `with_frame_mut` (`space.rs:1391` across `map_page`/`unmap_page` at `mod.rs:845,909,1002` → `vmm.rs:506,566`) | cycle broken by try+bail: EDIT-holder fails try, drops EDIT, frame editor proceeds |
+| EDIT → `THREADS[receiver/peer/next]` `:374,509,696` (+ pop-next tries, `endpoint.rs:241,255`) | try + bail | sweep `EDIT -> THREADS` (same dir.); plain `with_tcb_mut` holders (`scheduler.rs:1880`) | try fails → bail releases EDIT → holder/sweep progresses |
+| EDIT → `CORE_QUEUES[cpu]` `:417,617,735` | try + bail | `CORE_QUEUES -> THREADS` blocking (`push_ready_checked_inner` under `q`, `scheduler.rs:1343` ff.) | try fails → bail drops `THREADS[current]` → queue holder progresses |
+| pre-existing `THREADS[current] -> CAP_SPACE` `:350` (try) | try + bail | `CAP_SPACE -> THREADS` blocking (`space.rs:1252` `with_tcb_mut` inside a CAP_SPACE-held method) | unchanged by EDIT; already try-broken today |
+| EDIT → `THREADS[reply/tail/idx]` via `push_ready_checked_inner` `:774` (`scheduler.rs:1343,1362,1385,1388,1394`) | **blocking** | would need a `THREADS -> EDIT` blocking holder of those slots | **not exhibited, but not excluded arch-locally — blocker 1** |
+
+Progress for the blocking `THREADS[current]` take: while CPU0
+spins on EDIT at entry it holds nothing, so a funnel editor's
+sweep (which must hold EDIT first) can lock every slot including
+current and finish; while CPU0 holds EDIT and spins on
+`THREADS[current]`, the slot holder is a plain `with_tcb_mut`/
+scheduler user that — if it never waits on EDIT — finishes and
+releases. Both directions are deadlock-free **iff** no
+`THREADS -> EDIT` blocking edge exists anywhere. Spot inventory
+of funnel callers found none: frame funnels hold `CAP_SPACE`,
+not THREADS (`mod.rs:845,909,1002` inside `with_frame_mut`);
+`delete_thread_identified_inner` closes both THREADS scopes
+(`scheduler.rs:3692` ff. phase 1; provisioned-stack scope ending
+`:3814`) before `unbind_tcb_objects_for` and the funnel
+`unmap_page` at `:3837`; `destroy_vspace_inner` (`vmm.rs:1137`
+ff.) takes `CREATED_VSPACES`/`PMM` and a THREADS scan
+(`vmm.rs:1080`) but never EDIT (the only three
+`PAGE_TABLE_EDIT_LOCK.lock()` sites in `vmm.rs` are `:230,506,566`);
+`release_provisioned_user_stack` callers (`mod.rs:2153,2188,2221`)
+run sequentially after their `with_tcb_mut` closures. That is
+an inventory, not a proof over every `with_tcb_mut` closure in
+the kernel.
+
+### Why (a) is not provable inside the arch file alone
+
+1. **Blocking THREADS re-locks at `:774`.** `push_ready_checked_inner`
+   (`scheduler.rs:1336`) blocking-locks `THREADS[reply_idx]`,
+   `THREADS[tail_idx]`, `THREADS[idx]` (`:1343,1362,1385,1388,1394`)
+   while the fastpath holds EDIT (hypothetical) + `CAP_SPACE` +
+   `CORE_QUEUES` + `THREADS[current]` + `THREADS[next_client]`.
+   Safety needs the kernel-wide invariant above **plus** that no
+   holder of those slots blocks on `CAP_SPACE`/`CORE_QUEUES`
+   while this CPU blocks on the slot. The arch file cannot prove
+   either; both need scheduler/cap-file ownership.
+2. **Serial under EDIT.** The live `serial_println!` at
+   `syscall.rs:780` (push-ready failure) and the six inside
+   `lookup_slot_cap` (`space.rs:395,406,415,427,434,455`, reached
+   at `syscall.rs:354,591`) would run under EDIT. No
+   `SERIAL -> EDIT` edge exists (`SERIAL` is a plain spin mutex,
+   `serial.rs:29`; the writer takes no other lock), so this is
+   not a cycle — but it violates the accessor contract
+   (`vmm.rs:229-232`: hold "only across lock-free walks and plain
+   field writes") and the sec9 discipline every other site pins
+   (no serial between EDIT take and copy/return). Fixing the
+   `:780` print is arch-local; the `lookup_slot_cap` prints are
+   in `cap/space.rs`, outside this wave's owned files.
+3. **Closure-only API forces a whole-function hold.** The edit
+   lock is a private static (`vmm.rs:217`) exposed only as
+   `with_page_table_edit_locked` (`vmm.rs:229-232`); there is no
+   guard-returning take, and the arch file has zero EDIT takes
+   today. The only arch-local shape is wrapping `:328-818` in one
+   closure (all `return 0/1` become closure returns): EDIT then
+   spans the copy-less SYS_CALL branch, both switch publications
+   (`FASTPATH_SWITCH` `:467,657`, `publish_pending_vspace`
+   `:495,691,813`), the chained branch's blocking re-locks and
+   serial — far broader than the nine sec9/sec11 holds, which
+   span only their copy sections. A copy-scoped hold (take at
+   `:328`, drop after `:569`, before `CAP_SPACE` at `:583`)
+   needs either a new guard API in `vmm.rs` (not owned here) or
+   staging the REPLY_RECV branch across closure boundaries while
+   carrying borrowed guards (`ep` into `cap_space`, `tx_frame`
+   raw pointer, three THREADS guards) — a restructure whose
+   asm-coupled return contract (`syscall.rs:105` `cmp rax,1`)
+   cannot be boot-validated in this environment (no QEMU).
+
+Either (a) shape also leaves the sec10 semantic question open:
+`:569` validates/writes through the **active** PML4 for a peer
+pointer. Holding EDIT closes the funnel-editor window for that
+copy either way; switching the site to `copy_to_user_in_vspace`
+(peer root snapshot under `client_lock`) would change semantics
+and is a separate decision for the implementing wave, not a
+lock-order fix.
+
+## Precise restructure steps for the implementing wave
+
+1. Own `arch/x86_64/syscall.rs` **plus** `mm/vmm.rs` (guard API)
+   and `cap/space.rs` (`lookup_slot_cap` serials). Preferred
+   shape: add a crate-private guard-returning take in `vmm.rs`
+   (e.g. `fn page_table_edit_guard() -> MutexGuard<'_, ()>`)
+   beside `with_page_table_edit_locked`; in `try_fastpath_lookup`
+   take it after `:327`, drop it immediately after the `:569`
+   copy in the REPLY_RECV branch (capture the result first;
+   today's `let _ =` discard becomes a captured value, still
+   ignored) and at the SYS_CALL branch's `return 1`/`return 0`
+   exits. Every bail path must drop the guard before returning
+   (RAII does this) and must keep today's reply-target restore
+   (`:512` pattern) unchanged.
+2. Keep entry maintenance outside the hold: `clear_last_switched_out`
+   (`:316`) and `synchronize_current_vspace` (`:323`) stay before
+   the take; `complete_fastpath_switch` (`:201`) stays outside
+   (guard already dropped at `return 1`). Pin the insertion
+   point (sec12 pin already asserts `clear_last < current_idx <
+   THREADS[current].lock()` source order).
+3. Remove or defer every serial under the hold: capture the
+   `:780` failure as a bool and print after the guard drops
+   (or drop the print — `STALE_TCB_EVENTS` already counts it,
+   `scheduler.rs:1355`); quiet the six `lookup_slot_cap` prints
+   (`space.rs:395,406,415,427,434,455`) or add a quiet lookup
+   variant for the fastpath callers at `:354,591`.
+4. Discharge blocker 1 with scheduler ownership: prove no
+   `THREADS -> EDIT` blocking edge kernel-wide (all funnel
+   callers + all `with_tcb_mut` closures), or convert
+   `push_ready_checked_inner`'s locks at the `:774` call to
+   try+bail-to-slowpath (its caller already restores reply
+   state on the `false` arm — but the state mutation at
+   `:770-771` precedes the call, so a bail shape needs its own
+   audit). Do not land step 1 before this step is settled.
+5. Update the docs that state the exception in the same change:
+   `usercopy.rs:122-143` (copy_to_user precondition paragraph),
+   sec10 audit conditions, and this audit's verdict.
+6. Update pins in the same change: arch EDIT take count 0→1
+   (sec12 pins below), `syscall/mod.rs` EDIT count stays 9,
+   copy-core lock-free pin flips only if the core changes
+   (it should not).
+7. Boot-validate (QEMU, absent here): SYS_CALL handoff, both
+   SYS_REPLY_RECV arms (no-next `:614-693`, chained `:696-814`),
+   and a funnel unmap racing the fastpath copy; confirm
+   `complete_fastpath_switch` still runs exactly once per
+   successful switch (`syscall.rs:201-215`).
+
+## Pins added with this audit
+
+`kernel/tests/r01a-host/src/usercopy_plan_tests.rs` gains:
+
+- `sec12_arch_fastpath_no_edit_and_copy_threads_held_pin` — zero
+  EDIT takes in the arch file; `THREADS[current].lock()` <
+  `THREADS[reply_idx].try_lock()` < copy; no guard drop between
+  the client-frame read and the copy; the two `CAP_SPACE.try_lock()`
+  sites bracket the copy (not held at it); exactly three
+  `CORE_QUEUES` try-locks.
+- `sec12_fastpath_entry_maintenance_precedes_threads_lock_pin` —
+  `clear_last_switched_out()` and `current_thread_idx()` precede
+  the sole blocking `.lock()` (`:329`) in the arch file (the
+  only future EDIT insertion point, after `:327`); the live
+  `[FASTPATH] reply chain` serial is still present; the
+  `copy_to_user` core still takes no lock.
+
+## Scope limits
+
+- Active-space `copy_from_user` was not audited (sec10 scope
+  limit stands; it shares the now-quiet validator).
+- Whether active-PML4 validation of the peer pointer at `:569`
+  is correct when current and client vspaces differ was not
+  assessed (sec10 scope limit stands); only lock order was.
+- QEMU is absent in this environment; nothing here was booted.
+  Lock-order claims rest on code inspection plus source pins.
+  Evidence grade: TESTED (host pins + kernel check), never booted.

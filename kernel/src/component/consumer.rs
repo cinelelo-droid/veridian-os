@@ -458,6 +458,27 @@ mod spawn {
             return Err(ManifestError::InvalidComponentName);
         }
 
+        // 4d-pre (Lane 3 Wave-9 spawn admission, fail-closed): pure-parse
+        // the ELF entry + executable windows and validate entry
+        // shape/coverage BEFORE any VSpace/CSpace allocation, so a
+        // rejected component allocates nothing. Previously the entry was
+        // checked only as `< 2^63` inside load_elf, after mapping.
+        // Arg-block evidence does not exist at this door (rdi/rsi = 0/0);
+        // see the sched::spawn module docs for the residual gap.
+        let (admission_entry, exec_windows, exec_window_count) =
+            match crate::sched::spawn::elf_entry_and_exec_windows(elf) {
+                Some(parsed) => parsed,
+                None => {
+                    return Err(ManifestError::InternalInvariant);
+                }
+            };
+        if let Err(_err) = crate::sched::spawn::validate_entry_mapped(
+            admission_entry,
+            &exec_windows[..exec_window_count],
+        ) {
+            return Err(ManifestError::InternalInvariant);
+        }
+
         // 4d: fresh VSpace + minimal CSpace root. ADR-0005: components get
         // Minimal roots (self CNode + one bootstrap Untyped); authority
         // beyond that arrives only via explicit S6 broker delivery — never
@@ -471,6 +492,18 @@ mod spawn {
                 return Err(ManifestError::InternalInvariant);
             }
         };
+
+        // Lane 3 Wave-9: the Minimal root is the component's initial
+        // capability set (single entry). Validate before stack mapping,
+        // ELF load and thread creation; rejection rolls back both the
+        // CSpace and the VSpace, committing no thread.
+        if let Err(_err) =
+            crate::sched::spawn::validate_caps(core::slice::from_ref(&root_cap))
+        {
+            let _ = crate::cap::space::destroy_cspace(root_cap.object_ref);
+            let _ = crate::mm::vmm::destroy_vspace(vspace);
+            return Err(ManifestError::InternalInvariant);
+        }
 
         // Kernel-owned stack pages at the component stack top (same shape
         // as the loader's provisioned stacks; reclaimed by VSpace teardown).
@@ -529,6 +562,12 @@ mod spawn {
                 return Err(ManifestError::InternalInvariant);
             }
         };
+        // Lane 3 Wave-9: the mapped entry must be the admitted entry.
+        if entry != admission_entry {
+            let _ = crate::cap::space::destroy_cspace(root_cap.object_ref);
+            let _ = crate::mm::vmm::destroy_vspace(vspace);
+            return Err(ManifestError::InternalInvariant);
+        }
 
         // 4g: scheduler thread.
         let thread_idx = match crate::sched::scheduler::create_user_thread(

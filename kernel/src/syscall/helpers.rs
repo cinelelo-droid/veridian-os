@@ -45,10 +45,11 @@ pub(super) fn lookup_typed_cptr(
     if cap.cap_type != expected_type {
         return Err("capability has unexpected type");
     }
-    if !cap.has_right(required_right) {
-        return Err("capability rights check failed");
-    }
-    Ok(cap)
+    // Lane 7 Wave-8: the rights leg of the matrix; the `InsufficientRights`
+    // string is unchanged, so dispatch behavior is preserved.
+    super::sysarg::validate_cap_slot(Some(&cap), required_right)
+        .map(|()| cap)
+        .map_err(super::sysarg::SysArgError::as_str)
 }
 
 pub(super) fn parse_cap_type(raw: u64) -> Option<CapType> {
@@ -410,8 +411,19 @@ pub(super) fn resolve_send_caps(
             core::mem::size_of::<u64>() * num_caps,
         )
     };
-    crate::mm::usercopy::copy_from_user(cptrs_user_ptr, bytes)
-        .map_err(|_| "failed to copy cap CPtrs from user")?;
+    // Lane 7 Wave-8: was one generic string for every copy fault; each
+    // `UserCopyError` variant now maps to its own message.
+    crate::mm::usercopy::copy_from_user(cptrs_user_ptr, bytes).map_err(|err| {
+        use crate::mm::usercopy::UserCopyError as CopyError;
+        match err {
+            CopyError::RangeOverflow => "cap CPtr range overflows address space",
+            CopyError::NotUserRange => "cap CPtrs outside canonical user range",
+            CopyError::Unmapped => "cap CPtrs start in unmapped memory",
+            CopyError::BufferOverrun => "cap CPtrs extend past the mapped window",
+            CopyError::PlanOverflow => "cap CPtrs span too many pages for the copy plan",
+            CopyError::DirectMapOverflow => "cap CPtrs hit direct-map overflow",
+        }
+    })?;
 
     crate::cap::space::CAP_SPACE
         .lock()

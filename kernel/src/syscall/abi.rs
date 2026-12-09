@@ -10,6 +10,10 @@
 
 use spin::Mutex;
 
+use crate::syscall::irq_registry::{
+    BoundInterrupt, IRQ_REGISTRY_SLOTS, release_for_thread as release_registry_for_thread,
+};
+
 /// System Call Numbers
 pub const SYS_YIELD: u64 = 0;
 pub const SYS_SEND: u64 = 1;
@@ -28,6 +32,13 @@ pub const SYS_TCB_SET_PRIORITY: u64 = 13;
 pub const SYS_TCB_BIND_THREAD: u64 = 14;
 pub const SYS_TCB_SUSPEND: u64 = 15;
 pub const SYS_TCB_RESUME: u64 = 16;
+/// RDI = tcb_cptr, RSI = entry, RDX = stack, R10 = vspace, R8 = cspace.
+/// Lane 3 proc11 carriage extension: R9 = user arg-block ptr,
+/// R12 = arg-block len. `(0, 0)` = no args (exact pre-extension
+/// behavior); a non-zero pair is length-gated (1..=256) before
+/// copy-in from the caller's address space, admitted by the full
+/// spawn door-form, and stored in the target TCB at commit for
+/// START delivery. Twin register map: `shared/src/syscall_abi.rs`.
 pub const SYS_TCB_CONFIGURE: u64 = 17;
 pub const SYS_TCB_START: u64 = 18;
 pub const SYS_TCB_CREATE: u64 = 19;
@@ -65,6 +76,13 @@ pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
 /// (CSpace here, VSpace + TCB via the post-switch reaper) completes in
 /// another context. No POSIX semantics: this is capability-model exit.
 pub const SYS_PROCESS_EXIT: u64 = 49;
+/// D-door (Lane 3, Wave 3): wait for a deceased thread's exit notice.
+/// RDI = TCB CPtr naming the deceased (READ right required; the binding is
+/// read stale-tolerant so a reaped incarnation's staged death stays
+/// claimable). Parks the caller on the notice via the reply-target
+/// machinery; returns the status word in RAX, or u64::MAX when unresolvable
+/// (bad cap, unknown target, no rendezvous yet, already claimed).
+pub const SYS_EXIT_WAIT: u64 = 50;
 
 // ── C1/C3 (PLAN-PHASE7 7.4): typed IPC errors ──────────────────────────
 //
@@ -109,14 +127,25 @@ pub(crate) const USER_RFLAGS_REQUIRED_BITS: u64 = (1 << 1) | (1 << 9); // bit1=1
 pub(crate) const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;
 pub(crate) const FRAME_OBJECT_SIZE_BITS_4K: u8 = 12;
 
-#[derive(Clone, Copy)]
-pub struct BoundInterrupt {
-    pub irq: u8,
-    pub notification_id: u64,
-    pub badge: u64,
-}
+pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; IRQ_REGISTRY_SLOTS]> =
+    Mutex::new([None; IRQ_REGISTRY_SLOTS]);
 
-pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; 16]> = Mutex::new([None; 16]);
+/// Lane 7 Wave-6: release every IRQ binding owned by a dead thread.
+///
+/// Teardown-only entry point into the IRQ registry: the sole production
+/// caller is the thread-death funnel (`delete_thread_identified_inner`),
+/// which invokes it after the TCB slot is erased. There is no unbind
+/// syscall and no rebind path. Returns the number of slots freed.
+///
+/// Lane 7 Wave-9: this thread-context lock takes the same IRQ-mask
+/// discipline as the SYS_INTERRUPT_BIND arm; the registry is also locked
+/// in IRQ context by `trigger_hardware_interrupt`, so holding it with
+/// interrupts enabled can wedge uniprocessor if a timer IRQ lands inside.
+pub fn release_interrupts_for_thread(thread_idx: usize, generation: u64) -> usize {
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        release_registry_for_thread(&mut BOUND_INTERRUPTS.lock(), thread_idx, generation)
+    })
+}
 
 /// Dispatches a system call.
 ///

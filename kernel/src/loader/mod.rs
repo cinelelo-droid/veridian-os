@@ -64,6 +64,22 @@ pub fn spawn_user_process(
     #[cfg(feature = "r01c1-diagnose")]
     serial_println!("[R01C1] loader entered");
 
+    // Lane 3 Wave-9 spawn admission (fail-closed, before ANY allocation):
+    // pure-parse the ELF entry + executable PT_LOAD windows and validate
+    // entry shape/coverage. Previously the entry was only checked
+    // `< 2^63` after mapping. Arg-block evidence does not exist at this
+    // door (initramfs address/size scalars in rdi/rsi); see the
+    // sched::spawn module docs for the residual gap.
+    let (admission_entry, exec_windows, exec_window_count) =
+        crate::sched::spawn::elf_entry_and_exec_windows(elf_data)
+            .expect("[LOADER] malformed ELF; spawn admission refused");
+    if let Err(err) = crate::sched::spawn::validate_entry_mapped(
+        admission_entry,
+        &exec_windows[..exec_window_count],
+    ) {
+        panic!("[LOADER] spawn admission rejected: {}", err.reason());
+    }
+
     // Create a new PML4 for the VSpace
     let pml4_frame = crate::mm::pmm::PMM
         .lock()
@@ -104,6 +120,7 @@ pub fn spawn_user_process(
     serial_println!("[R01C1] elf load begin");
     let entry_point =
         elf::load_elf(elf_data, pml4_frame, cache_color).expect("Failed to load ELF binary");
+    assert_eq!(entry_point, admission_entry, "[LOADER] ELF entry changed between admission parse and load");
     #[cfg(feature = "r01c1-diagnose")]
     serial_println!("[R01C1] elf load passed");
 
@@ -185,6 +202,12 @@ pub fn spawn_user_process(
     let cspace_root =
         crate::cap::space::create_root_cspace(crate::cap::space::RootCspaceProfile::SystemManager)
             .expect("Failed to create process CSpace root");
+
+    // Lane 3 Wave-9: the SystemManager root is init's initial capability
+    // set (single entry). Validate before any thread is created from it.
+    if let Err(err) = crate::sched::spawn::validate_caps(core::slice::from_ref(&cspace_root)) {
+        panic!("[LOADER] spawn admission rejected: {}", err.reason());
+    }
 
     // Add threads to scheduler.
     #[cfg(feature = "r01c2-smp-migration")]

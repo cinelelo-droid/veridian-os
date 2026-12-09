@@ -13,7 +13,11 @@ pub mod hpet_temp_enable;
 pub mod hypervisor;
 pub mod idt;
 pub mod interrupts;
+pub mod io_bitmap;
 pub mod ioapic;
+/// Pure driver-domain Linux payload validation; intentionally hardware-free
+/// so the r01a-host harness can cover it on the host.
+pub mod linux_boot;
 pub mod pic;
 #[cfg(feature = "r02b-i3af0-hpet")]
 pub mod pre_if_hpet;

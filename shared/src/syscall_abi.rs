@@ -51,7 +51,7 @@
 //! | `SYS_TCB_BIND_THREAD` | tcb_cptr | tid | — | — | — | — | — | 0 / MAX |
 //! | `SYS_TCB_SUSPEND` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
 //! | `SYS_TCB_RESUME` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
-//! | `SYS_TCB_CONFIGURE` | tcb_cptr | entry | stack† | vspace‡ | cspace§ | — | — | stack¶ / 0 / MAX |
+//! | `SYS_TCB_CONFIGURE` | tcb_cptr | entry | stack† | vspace‡ | cspace§ | arg_ptr‖ | arg_len‖ | stack¶ / 0 / MAX |
 //! | `SYS_TCB_START` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
 //! | `SYS_TCB_CREATE` | tcb_cptr | arg0 | — | — | — | — | — | tid / MAX |
 //! | `SYS_TCB_DELETE` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
@@ -64,6 +64,8 @@
 //! | `SYS_TCB_FAULT_REPLY` | tcb_cptr | action | (varies) | (varies) | (varies) | (varies) | (varies) | 0 / MAX |
 //! | `SYS_TCB_FAULT_GET_SNAPSHOT` | tcb_cptr | out_ptr | — | — | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_BIND` | cnode_cptr | slot | rights | handle | — | — | — | 0 / MAX |
+//! | `SYS_PROCESS_EXIT` | — | — | — | — | — | — | — | never returns / MAX |
+//! | `SYS_EXIT_WAIT` | tcb_cptr | — | — | — | — | — | — | status / MAX |
 //! | `SYS_VIRTIO_ROUNDTRIP_RESULT` | cap_cptr | verdict | used_idx | checksum | — | — | — | 0 / MAX |
 //!
 //! ### `SYS_TCB_CONFIGURE` Notes
@@ -72,6 +74,16 @@
 //! - **‡** `vspace_root=0`: keep the target's current VSpace root.
 //! - **§** `cspace_cptr=0`: keep the target's current CSpace root.
 //! - **¶** When auto-provisioning, RAX = provisioned stack top. When manual, RAX = 0.
+//! - **‖** `arg_ptr` (R9) / `arg_len` (R12): argv carriage (Lane 3 proc11
+//!   extension; no renumbering). `(0, 0)` = no args — the exact
+//!   pre-extension behavior all existing callers keep. A non-zero pair
+//!   carries a user arg block: `arg_len` must pass the spawn length gate
+//!   (1..=256 bytes) BEFORE any copy, the kernel copies exactly
+//!   `arg_len` bytes from `arg_ptr` in the caller's address space, runs
+//!   full entry/args/caps admission, and stores the block in the target
+//!   TCB at commit for START delivery. Null ptr with non-zero length,
+//!   empty length, or length over 256 refuses with `u64::MAX` before any
+//!   allocation or commit.
 //!
 //! ### `SYS_TCB_FAULT_REPLY` Extended Args by Action
 //!
@@ -135,6 +147,10 @@ pub const SYS_VIRTIO_BIND: u64 = 47;
 pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
 /// A3 (PLAN-PHASE7 7.3): self process exit (never returns on success).
 pub const SYS_PROCESS_EXIT: u64 = 49;
+/// D-door (Lane 3, Wave 3): wait for a deceased thread's exit notice.
+/// RDI = TCB CPtr naming the deceased (READ required). Returns the status
+/// word, or `u64::MAX` when unresolvable.
+pub const SYS_EXIT_WAIT: u64 = 50;
 
 // ── C1/C3 (PLAN-PHASE7 7.4) — IPC timeout + copyout policy ─────────────
 //
@@ -292,3 +308,33 @@ pub const VISION_HEAP_SIZE: u64 = 2 * 1024 * 1024;
 pub const LLM_WORKER_STACK_BASE: u64 = 0x5200_0000_0000;
 pub const LLM_WORKER_STACK_STRIDE: u64 = 0x10000;
 pub const LLM_WORKER_STACK_SIZE: u64 = 0x4000;
+
+// ── Ported (`orch/lane5-parity`, from `alpha/l5-linux-bridge`): ──────
+// `SYS_VCPU_RUN` exit-class space, verbatim values `1..=16`. This line
+// has no exit-class ABI of its own yet; these constants exist so the
+// ported `shared/src/run_exit_duty.rs` decoder binds to the ABI rather
+// than to a private copy. No existing constant is renumbered (no
+// `VCPU_RUN_EXIT_*` name existed on this line) and nothing in the
+// kernel produces these codes yet — the producing call site is a
+// separate lane's seam (`vmx.rs`/`svm.rs`, untouched).
+// On success `RAX=0` and the VmExit is delivered in RDX/R8/R9:
+//   RDX = kind, R8 = payload0, R9 = payload1.
+pub const VCPU_RUN_EXIT_HALT: u64 = 1;
+pub const VCPU_RUN_EXIT_PAUSE: u64 = 2;
+pub const VCPU_RUN_EXIT_IO: u64 = 3;
+pub const VCPU_RUN_EXIT_MSR: u64 = 4;
+pub const VCPU_RUN_EXIT_CPUID: u64 = 5;
+pub const VCPU_RUN_EXIT_EXCEPTION: u64 = 6;
+pub const VCPU_RUN_EXIT_EPT_VIOLATION: u64 = 7;
+pub const VCPU_RUN_EXIT_NPF: u64 = 8;
+pub const VCPU_RUN_EXIT_SHUTDOWN: u64 = 9;
+pub const VCPU_RUN_EXIT_INVALID_INSTRUCTION: u64 = 10;
+pub const VCPU_RUN_EXIT_EXTERNAL_INTERRUPT: u64 = 11;
+pub const VCPU_RUN_EXIT_TIMER: u64 = 12;
+pub const VCPU_RUN_EXIT_NESTED_PAGING_FAILURE: u64 = 13;
+pub const VCPU_RUN_EXIT_DEBUG: u64 = 14;
+pub const VCPU_RUN_EXIT_UNKNOWN: u64 = 15;
+/// The consuming run observed a `SYS_VCPU_KICK` — either parked-consume
+/// at entry or the resident-IPI exit fold. No payload; a dispatch must
+/// never confuse it with a host-vector `VCPU_RUN_EXIT_EXTERNAL_INTERRUPT`.
+pub const VCPU_RUN_EXIT_KICK: u64 = 16;

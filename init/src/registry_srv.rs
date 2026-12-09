@@ -1,6 +1,9 @@
 use core::mem::MaybeUninit;
 use veridian_shared::syscall_abi::*;
 
+// Pinned alias of libveridian's CHILD_CSPACE_REGISTRY_SLOT (kept local: this
+// payload section cannot link libveridian). Value enforced by
+// tools/check-cspace-slots.sh — update the canon first, never this line alone.
 const CHILD_CSPACE_REGISTRY_SLOT: u64 = 1;
 const REGISTRY_SERVICE_CAPACITY: usize = 16;
 const RECV_WORDS_OFFSET: usize = 32;
@@ -240,15 +243,36 @@ fn registry_server_main() -> ! {
 
         if cmd == REGISTRY_CMD_REGISTER {
             let extra_caps_count = registry_srv_load_u64(out_ptr, RECV_EXTRA_CAPS_COUNT_OFFSET);
-            if extra_caps_count >= 1 && count < REGISTRY_SERVICE_CAPACITY {
-                let base = count * REGISTRY_MAX_NAME_WORDS;
-                registry_srv_store_u64(names_ptr, base, word1);
-                registry_srv_store_u64(names_ptr, base + 1, word2);
-                registry_srv_store_u64(names_ptr, base + 2, word3);
-                registry_srv_store_u64(names_ptr, base + 3, word4);
+            if extra_caps_count >= 1 {
+                // Restart-safe: a re-registered name REPLACES its endpoint in
+                // place so no stale endpoint is retained. Only a new name
+                // consumes a slot (wire protocol unchanged).
+                let mut existing = count;
+                let mut i = 0;
+                while i < count {
+                    let base = i * REGISTRY_MAX_NAME_WORDS;
+                    if registry_srv_load_indexed_u64(names_ptr, base) == word1
+                        && registry_srv_load_indexed_u64(names_ptr, base + 1) == word2
+                        && registry_srv_load_indexed_u64(names_ptr, base + 2) == word3
+                        && registry_srv_load_indexed_u64(names_ptr, base + 3) == word4
+                    {
+                        existing = i;
+                        break;
+                    }
+                    i += 1;
+                }
                 let cap_slot = registry_srv_load_u64(out_ptr, RECV_CAP_SLOTS_OFFSET);
-                registry_srv_store_u64(cptrs_ptr, count, cap_slot);
-                count += 1;
+                if existing < count {
+                    registry_srv_store_u64(cptrs_ptr, existing, cap_slot);
+                } else if count < REGISTRY_SERVICE_CAPACITY {
+                    let base = count * REGISTRY_MAX_NAME_WORDS;
+                    registry_srv_store_u64(names_ptr, base, word1);
+                    registry_srv_store_u64(names_ptr, base + 1, word2);
+                    registry_srv_store_u64(names_ptr, base + 2, word3);
+                    registry_srv_store_u64(names_ptr, base + 3, word4);
+                    registry_srv_store_u64(cptrs_ptr, count, cap_slot);
+                    count += 1;
+                }
             }
         } else if cmd == REGISTRY_CMD_LOOKUP {
             let mut found_cptr = u64::MAX;

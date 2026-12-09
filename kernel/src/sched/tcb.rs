@@ -202,6 +202,17 @@ pub struct Tcb {
     /// Generic user-thread argument slot (bootstrap role/config handoff).
     pub user_arg0: u64,
 
+    /// Lane 3 proc11: argv block carried by `SYS_TCB_CONFIGURE`
+    /// (R9 = user arg-block ptr, R12 = arg-block len; zero pair = no
+    /// args). Copied in behind the spawn length gate
+    /// (`sched::spawn::MAX_ARG_BLOCK`), admitted by the full
+    /// door-form check, and stored here at CONFIGURE commit for
+    /// START delivery. Cleared when a later CONFIGURE carries no
+    /// block. Only the first `arg_block_len` bytes are meaningful.
+    pub arg_block: [u8; super::spawn::MAX_ARG_BLOCK],
+    /// Valid byte count in `arg_block` (0 = no carriage).
+    pub arg_block_len: usize,
+
     /// Saved bits from a notification wakeup.
     pub notification_bits: u64,
 
@@ -357,6 +368,8 @@ impl Tcb {
             pending_ipc: None,
             pending_send_error: None,
             user_arg0: 0,
+            arg_block: [0; super::spawn::MAX_ARG_BLOCK],
+            arg_block_len: 0,
             notification_bits: 0,
             fault_snapshot: None,
             provisioned_user_stack: None,

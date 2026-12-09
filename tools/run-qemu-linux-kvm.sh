@@ -8,8 +8,8 @@ build_mode="debug"
 memory_mib=256
 mode=""
 linux_guest_debug=0
-linux_kernel_path="target/linux-guest/bzImage"
-linux_initramfs_path="target/linux-guest/initramfs.cpio"
+linux_kernel_path="kernel/payloads/linux/bzImage"
+linux_initramfs_path="kernel/payloads/linux/initramfs.cpio"
 disable_multiprocess=0
 enable_multiprocess=0
 probe_timeout_s=75
@@ -25,8 +25,8 @@ Usage:
   tools/run-qemu-linux-kvm.sh --userland-kv-smoke [--accel kvm|tcg]
 
 Options:
-  --linux-kernel-path PATH      bzImage path (default: target/linux-guest/bzImage)
-  --linux-initramfs-path PATH   initramfs.cpio path (default: target/linux-guest/initramfs.cpio)
+  --linux-kernel-path PATH      bzImage path (default: kernel/payloads/linux/bzImage)
+  --linux-initramfs-path PATH   initramfs.cpio path (default: kernel/payloads/linux/initramfs.cpio)
   --memory MiB                  QEMU RAM in MiB (default: 256)
   --release                     Build release artifacts
   --probe-timeout SECONDS       Probe timeout before LinuxGuestSmoke (default: 75)
@@ -293,13 +293,17 @@ build_disk() {
 
     local target_dir="target/x86_64-unknown-none/${build_mode}"
     cp "${target_dir}/llm_agent" target/llm_agent.elf
+    local -a tar_entries=(llm_agent.elf dummy.safetensors)
     if [[ "$disable_multiprocess" -eq 0 ]]; then
         cp "${target_dir}/registry" target/registry.elf
         cp "${target_dir}/vision_agent" target/vision_agent.elf
-        (cd target && tar --format=ustar -cf initramfs.tar registry.elf llm_agent.elf vision_agent.elf dummy.safetensors)
-    else
-        (cd target && tar --format=ustar -cf initramfs.tar llm_agent.elf dummy.safetensors)
+        tar_entries=(registry.elf llm_agent.elf vision_agent.elf dummy.safetensors)
     fi
+    # Normalised reproducible ESP archive via the shared builder (ustar
+    # magic, pinned mtime/owner/mode); stage dir (target) and the
+    # per-branch member list above are unchanged. Output stays
+    # target/initramfs.tar, copied into the ESP below.
+    tools/build-esp.sh target/initramfs.tar target "${tar_entries[@]}"
 
     local kernel_elf="${target_dir}/veridian-kernel"
     local kernel_bin="${target_dir}/veridian-kernel.bin"

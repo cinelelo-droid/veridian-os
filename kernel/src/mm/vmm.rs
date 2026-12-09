@@ -216,6 +216,21 @@ pub fn map_mmio_region(phys: u64, len: u64) {
 /// shootdown, so a second unmap cannot publish/reclaim around the first one.
 static PAGE_TABLE_EDIT_LOCK: Mutex<()> = Mutex::new(());
 
+/// Run `f` with page-table edits serialised against the map/unmap
+/// funnels (Lane 3 proc9; sec7 fix (a) in
+/// `docs/validation/2026-12-09-page-table-edit-lock-audit.md`).
+/// Take this lock BEFORE any scheduler THREADS slot lock: funnel
+/// shootdowns sweep THREADS under the edit guard, so
+/// edit-before-THREAD matches that edge, while THREAD-before-edit
+/// would close an AB-BA cycle. Never call while holding THREADS
+/// or the edit lock itself (the mutex is not re-entrant), and
+/// hold it only across lock-free walks and plain field writes:
+/// no funnel map/unmap, no allocation, no sleeping, no IPI wait.
+pub(crate) fn with_page_table_edit_locked<R>(f: impl FnOnce() -> R) -> R {
+    let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+    f()
+}
+
 /// Manages the kernel's page tables.
 pub struct PageTableManager {
     /// Physical address of the PML4 (CR3).

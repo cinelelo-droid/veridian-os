@@ -131,7 +131,14 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
     ) -> Result<Self, KvCacheError> {
         config.validate()?;
 
-        let per_token_len = config.shape.layers * config.shape.kv_heads * config.shape.head_dim;
+        // Checked: validate() only rejects zero fields, so a hostile shape
+        // (e.g. layers=usize::MAX) must refuse here instead of panicking.
+        let per_token_len = config
+            .shape
+            .layers
+            .checked_mul(config.shape.kv_heads)
+            .and_then(|x| x.checked_mul(config.shape.head_dim))
+            .ok_or(KvCacheError::MemoryPlanOverflow)?;
         let physical_capacity_tokens = config
             .total_physical_blocks
             .checked_mul(config.block_size)
@@ -344,6 +351,13 @@ impl<'a, T: Copy + Default> MultiSeqKvCache<'a, T> {
 
         let src_is_full = self.sequence_states[sid].len_tokens == self.config.shape.capacity_tokens;
         let src_head = self.sequence_states[sid].head_token;
+
+        // A full (wrapped) source whose head sits mid-block has its logical
+        // prefix starting mid-block; whole-block sharing would then expose
+        // the wrong tokens to the target. Refuse instead of corrupting.
+        if prefix_tokens > 0 && src_is_full && src_head % self.config.block_size != 0 {
+            return Err(KvCacheError::PrefixLengthNotBlockAligned);
+        }
 
         // Validation pass
         for i in 0..blocks_to_share {
