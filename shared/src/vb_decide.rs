@@ -5,6 +5,8 @@
 //!
 //! * [`negotiate_version`] — HELLO version negotiation with one error
 //!   variant per failure mode.
+//! * [`negotiate_features`] — HELLO feature negotiation as a pure
+//!   mask over the v1 feature set (wave-6 completeness audit).
 //! * [`route_class_family`] — class + function-family routing to a
 //!   handler id with one error variant per failure mode.
 //! * §5 op-space validators ([`class_known`], [`op_known`],
@@ -30,7 +32,7 @@
 //! [`crate::vbridge_contract`] constants, never magic numbers.
 
 use crate::vbridge_contract::{
-    VB_BYE_RESET, VB_BYE_SHUTDOWN, VB_CLASS_CTL, VB_CLASS_FUNC, VB_FUNC_CLASS_BLK,
+    VB_BYE_RESET, VB_BYE_SHUTDOWN, VB_CLASS_CTL, VB_CLASS_FUNC, VB_FEATURES_V1, VB_FUNC_CLASS_BLK,
     VB_FUNC_CLASS_NET, VB_OP_ATTACH, VB_OP_ATTACH_ACK, VB_OP_BYE, VB_OP_BYE_ACK, VB_OP_DETACH,
     VB_OP_DETACH_ACK, VB_OP_ERR, VB_OP_EXPORT, VB_OP_EXPORT_ACK, VB_OP_FUNC_REQ, VB_OP_FUNC_RESP,
     VB_OP_HELLO, VB_OP_HELLO_ACK, VB_OP_PING, VB_OP_PONG, VB_VERSION_MAX, VB_VERSION_MIN,
@@ -96,6 +98,22 @@ pub const fn negotiate_version_in(
 /// evaluation order.
 pub const fn negotiate_version(peer_min: u16, peer_max: u16) -> Result<u16, VbVersionError> {
     negotiate_version_in(peer_min, peer_max, VB_VERSION_MIN, VB_VERSION_MAX)
+}
+
+/// HELLO feature negotiation: the offered set intersected with what
+/// v1 defines ([`VB_FEATURES_V1`]). Unknown bits are masked — never
+/// granted, never fatal.
+///
+/// PORT (`orch2/lane5-bridge5` completeness audit): verbatim alpha
+/// semantics (`offered & VB_FEATURES_V1`). This was the last
+/// portable-pure item in the alpha contract with no solo equivalent:
+/// a pure `u32` predicate over an offered mask and the landed v1
+/// mask constant, so it sits safely inside the ADR-0016 boundary —
+/// no bytes are read, no wire behaviour is decided. At v1 the mask
+/// is empty, so every offer negotiates to zero today; the predicate
+/// stays correct if a later contract revision defines feature bits.
+pub const fn negotiate_features(offered: u32) -> u32 {
+    offered & VB_FEATURES_V1
 }
 
 // ── Class routing ────────────────────────────────────────────────────
@@ -409,6 +427,29 @@ mod tests {
     fn version_is_const_evaluable() {
         const NEGO: Result<u16, VbVersionError> = negotiate_version(1, 1);
         assert_eq!(NEGO, Ok(1));
+    }
+
+    // ── Feature negotiation (wave-6 audit port) ──
+
+    #[test]
+    fn features_mask_to_the_empty_v1_set() {
+        // Alpha pin verbatim: `negotiate_features(u32::MAX) == 0`.
+        // v1 defines no feature bits, so every offer masks to none —
+        // unknown bits are never granted and never fatal.
+        assert_eq!(negotiate_features(0), 0);
+        assert_eq!(negotiate_features(u32::MAX), 0);
+        assert_eq!(negotiate_features(1), 0);
+        assert_eq!(negotiate_features(VB_FEATURES_V1), 0);
+        // The predicate is exactly the mask intersection, for any offer.
+        for offered in [0u32, 1, 0xDEAD_BEEF, u32::MAX] {
+            assert_eq!(negotiate_features(offered), offered & VB_FEATURES_V1);
+        }
+    }
+
+    #[test]
+    fn features_are_const_evaluable() {
+        const GRANTED: u32 = negotiate_features(u32::MAX);
+        assert_eq!(GRANTED, 0);
     }
 
     // ── Class routing ──
