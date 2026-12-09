@@ -9134,4 +9134,301 @@ mod tests {
             assert_eq!(acked.outstanding_ping(), None);
         }
     }
+
+    // ── Wave-28 HELLO grid: literal cells, state and purity ──
+    //
+    // Fresh-session pin over (peer_min, peer_max, offered_features)
+    // with literal per-cell expectations derived by hand from the
+    // documented rule before running: first match wins in the
+    // order inverted window, peer below our floor, peer above our
+    // ceiling, else the greatest common version. The frozen our
+    // window is [1, 1] and the v1 feature set is empty, so every
+    // accepted cell grants version 1 with features 0 whatever the
+    // offer, and every refused cell grants nothing at all. The
+    // companion second-HELLO and Closed legs pin the state-first
+    // arms of on_hello (negotiation is never re-run there).
+
+    fn assert_fresh_hello_cell(
+        peer_min: u16,
+        peer_max: u16,
+        offered: u32,
+        expected: Result<VbHelloNegotiated, VbVersionError>,
+    ) {
+        assert_eq!(
+            negotiate_hello(peer_min, peer_max, offered),
+            expected,
+            "pure ({peer_min}, {peer_max}, {offered})"
+        );
+        let mut session = VbSession::new();
+        assert_eq!(session.state(), VbSessionState::AwaitingHello);
+        assert_eq!(session.negotiated(), None);
+        assert_beside_states_empty(&session);
+        assert_eq!(session.export_id(), 0);
+        assert_eq!(session.next_export_id, 1);
+        let event = session.on_hello(VbHello::new(peer_min, peer_max, offered));
+        match expected {
+            Ok(negotiated) => {
+                assert_eq!(
+                    event,
+                    VbSessionEvent::HelloAccepted(negotiated),
+                    "accept ({peer_min}, {peer_max}, {offered})"
+                );
+                assert_eq!(
+                    session.state(),
+                    VbSessionState::Ready {
+                        version: negotiated.version,
+                        features: negotiated.features,
+                    },
+                    "accept ({peer_min}, {peer_max}, {offered})"
+                );
+                assert_eq!(session.negotiated(), Some(negotiated));
+                assert!(session.is_ready());
+                assert!(!session.is_closed());
+                assert_beside_states_empty(&session);
+                assert_eq!(session.export_id(), 0);
+                assert_eq!(session.next_export_id, 1);
+            }
+            Err(error) => {
+                assert_eq!(
+                    event,
+                    VbSessionEvent::HelloRefused {
+                        error,
+                        code: VB_ERR_UNSUPPORTED_VERSION,
+                    },
+                    "refuse ({peer_min}, {peer_max}, {offered})"
+                );
+                assert_eq!(session.state(), VbSessionState::Closed);
+                assert!(session.is_closed());
+                // Snapshot purity: no grant escapes and every
+                // beside-state is erased on the refusal.
+                assert_eq!(session.negotiated(), None);
+                assert_beside_states_empty(&session);
+                assert_eq!(session.export_id(), 0);
+                assert_eq!(session.next_export_id, 1);
+                // Terminal purity: later arrivals answer Closed
+                // and mutate nothing at all.
+                let erased = refusal_snapshot(&session);
+                assert_eq!(
+                    session.on_hello(VbHello::new(1, 1, 0)),
+                    VbSessionEvent::Closed
+                );
+                assert_eq!(session.on_non_hello(), VbSessionEvent::Closed);
+                assert_refusal_mutated_nothing(
+                    &erased,
+                    &session,
+                    format_args!("refused ({peer_min}, {peer_max}, {offered})"),
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn hello_grid_27_cells_literal_outcomes_state_and_refusal_purity() {
+        // Constants the hand derivation rests on.
+        assert_eq!(VB_VERSION_MIN, 1);
+        assert_eq!(VB_VERSION_MAX, 1);
+        assert_eq!(VB_FEATURES_V1, 0);
+        assert_eq!(VB_ERR_UNSUPPORTED_VERSION, 2);
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let below = VbVersionError::PeerBelowMin;
+        let inverted = VbVersionError::InvertedWindow;
+        let above = VbVersionError::PeerAboveMax;
+        // All 27 cells of (peer_min, peer_max, offered) over
+        // {0, 1, 2}. Precedence cases worth naming: (2, 0) and
+        // (2, 1) report inverted, not above or below, because the
+        // inverted check runs first; (2, 2) is the only above cell
+        // and (0, 0) the only below cell. NoOverlap is unreachable
+        // here: the frozen our window is never inverted.
+        let cells: [(u16, u16, u32, Result<VbHelloNegotiated, VbVersionError>); 27] = [
+            (0, 0, 0, Err(below)),
+            (0, 0, 1, Err(below)),
+            (0, 0, 2, Err(below)),
+            (0, 1, 0, Ok(granted)),
+            (0, 1, 1, Ok(granted)),
+            (0, 1, 2, Ok(granted)),
+            (0, 2, 0, Ok(granted)),
+            (0, 2, 1, Ok(granted)),
+            (0, 2, 2, Ok(granted)),
+            (1, 0, 0, Err(inverted)),
+            (1, 0, 1, Err(inverted)),
+            (1, 0, 2, Err(inverted)),
+            (1, 1, 0, Ok(granted)),
+            (1, 1, 1, Ok(granted)),
+            (1, 1, 2, Ok(granted)),
+            (1, 2, 0, Ok(granted)),
+            (1, 2, 1, Ok(granted)),
+            (1, 2, 2, Ok(granted)),
+            (2, 0, 0, Err(inverted)),
+            (2, 0, 1, Err(inverted)),
+            (2, 0, 2, Err(inverted)),
+            (2, 1, 0, Err(inverted)),
+            (2, 1, 1, Err(inverted)),
+            (2, 1, 2, Err(inverted)),
+            (2, 2, 0, Err(above)),
+            (2, 2, 1, Err(above)),
+            (2, 2, 2, Err(above)),
+        ];
+        let mut accepted = 0u32;
+        let mut refused = 0u32;
+        for (peer_min, peer_max, offered, expected) in cells {
+            if expected.is_ok() {
+                accepted += 1;
+            } else {
+                refused += 1;
+            }
+            assert_fresh_hello_cell(peer_min, peer_max, offered, expected);
+        }
+        // Admitting windows are (0, 1), (0, 2), (1, 1), (1, 2).
+        assert_eq!(accepted, 12);
+        assert_eq!(refused, 15);
+    }
+
+    #[test]
+    fn hello_boundary_type_max_legs_literal_outcomes() {
+        // Boundary legs at each field's own type maximum: the peer
+        // version fields are u16, so their maximum is u16::MAX,
+        // and the offered-features field is u32, so its maximum is
+        // u32::MAX. Expectations are the same hand rule as the
+        // 27-cell grid: inverted first, then below floor 1, then
+        // above ceiling 1, else grant version 1 with features 0.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let below = VbVersionError::PeerBelowMin;
+        let inverted = VbVersionError::InvertedWindow;
+        let above = VbVersionError::PeerAboveMax;
+        let legs: [(u16, u16, u32, Result<VbHelloNegotiated, VbVersionError>); 11] = [
+            // Offered at u32 maximum: masked to the empty v1 set.
+            (1, 1, u32::MAX, Ok(granted)),
+            (0, 1, u32::MAX, Ok(granted)),
+            // Peer max at u16 maximum: still straddles [1, 1].
+            (0, u16::MAX, u32::MAX, Ok(granted)),
+            (1, u16::MAX, 2, Ok(granted)),
+            // Peer min at u16 maximum: entirely above our ceiling.
+            (u16::MAX, u16::MAX, u32::MAX, Err(above)),
+            (u16::MAX, u16::MAX, 0, Err(above)),
+            (2, u16::MAX, 1, Err(above)),
+            // Below floor: the u32 maximum offer is never consulted.
+            (0, 0, u32::MAX, Err(below)),
+            // Inverted beats above and below, even at the maxima.
+            (u16::MAX, 0, u32::MAX, Err(inverted)),
+            (u16::MAX, 1, 0, Err(inverted)),
+            (2, 1, u32::MAX, Err(inverted)),
+        ];
+        let mut accepted = 0u32;
+        let mut refused = 0u32;
+        for (peer_min, peer_max, offered, expected) in legs {
+            if expected.is_ok() {
+                accepted += 1;
+            } else {
+                refused += 1;
+            }
+            assert_fresh_hello_cell(peer_min, peer_max, offered, expected);
+        }
+        assert_eq!(accepted, 4);
+        assert_eq!(refused, 7);
+    }
+
+    #[test]
+    fn hello_second_hello_grid_bad_state_pure_and_closed_terminal() {
+        // State-first arms of on_hello: in Ready the state match
+        // runs before any negotiation, so every second HELLO over
+        // the grid (plus the type-max legs) refuses bad-state with
+        // zero mutation — windows that would negotiate fresh
+        // cannot renegotiate, and windows that would refuse fresh
+        // cannot close the Ready session. In Closed every arrival
+        // answers Closed, likewise untouched.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let ready_state = VbSessionState::Ready {
+            version: 1,
+            features: 0,
+        };
+        let bad_state = VbSessionEvent::RefusedBadState {
+            code: VB_ERR_BAD_STATE,
+        };
+        let mut second_checked = 0u32;
+        let mut check_second = |hello: VbHello, second_checked: &mut u32| {
+            let mut session = VbSession::new();
+            assert_eq!(
+                session.on_hello(VbHello::new(1, 1, 0)),
+                VbSessionEvent::HelloAccepted(granted),
+                "second {hello:?} setup"
+            );
+            let before = refusal_snapshot(&session);
+            assert_eq!(session.on_hello(hello), bad_state, "second {hello:?}");
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("second {hello:?}"),
+            );
+            assert_eq!(session.state(), ready_state, "second {hello:?}");
+            assert_eq!(session.negotiated(), Some(granted));
+            *second_checked += 1;
+        };
+        for peer_min in [0u16, 1, 2] {
+            for peer_max in [0u16, 1, 2] {
+                for offered in [0u32, 1, 2] {
+                    check_second(
+                        VbHello::new(peer_min, peer_max, offered),
+                        &mut second_checked,
+                    );
+                }
+            }
+        }
+        for hello in [
+            VbHello::new(u16::MAX, u16::MAX, u32::MAX),
+            VbHello::new(0, u16::MAX, u32::MAX),
+            VbHello::new(0, 0, u32::MAX),
+        ] {
+            check_second(hello, &mut second_checked);
+        }
+        assert_eq!(second_checked, 30);
+        // Closed leg: a version-refused session stays erased and
+        // terminal under further HELLO and non-HELLO arrivals.
+        let mut closed_session = VbSession::new();
+        assert_eq!(
+            closed_session.on_hello(VbHello::new(0, 0, 0)),
+            VbSessionEvent::HelloRefused {
+                error: VbVersionError::PeerBelowMin,
+                code: VB_ERR_UNSUPPORTED_VERSION,
+            }
+        );
+        assert_eq!(closed_session.negotiated(), None);
+        assert_beside_states_empty(&closed_session);
+        let erased = refusal_snapshot(&closed_session);
+        for hello in [
+            VbHello::new(1, 1, 0),
+            VbHello::new(0, 0, u32::MAX),
+            VbHello::new(2, 2, 1),
+            VbHello::new(u16::MAX, u16::MAX, u32::MAX),
+        ] {
+            assert_eq!(
+                closed_session.on_hello(hello),
+                VbSessionEvent::Closed,
+                "closed {hello:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &erased,
+                &closed_session,
+                format_args!("closed {hello:?}"),
+            );
+        }
+        assert_eq!(closed_session.on_non_hello(), VbSessionEvent::Closed);
+        assert_refusal_mutated_nothing(
+            &erased,
+            &closed_session,
+            format_args!("closed non-hello"),
+        );
+        assert_eq!(closed_session.negotiated(), None);
+        assert_beside_states_empty(&closed_session);
+    }
 }
