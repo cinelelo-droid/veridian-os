@@ -8,7 +8,8 @@
 //! `LINUX_INIT_MARKERS`): both backends classify a flushed UART line through
 //! `linux_line_is_init_reached` instead of defining their own marker bytes.
 //! Also owns the single embedded-payload selection (env names, default
-//! repo paths, size caps; blocker B1): `kernel/build.rs` includes this
+//! repo paths, and the relocation-aware RAM-fit bound shared with
+//! guest preparation; blockers B1/B3): `kernel/build.rs` includes this
 //! module verbatim, so build-time selection and the runtime vocabulary
 //! cannot drift. No hardware access: safe to unit-test on the host.
 
@@ -667,9 +668,11 @@ pub fn validate_linux_payload(payload: LinuxPayload) -> Result<(), LinuxBootErro
     // the kernel span, so a kernel relocated into the fixed
     // initramfs GPA validates here and guest preparation loads the
     // initramfs past the kernel (or refuses typed past RAM end).
+    // The bound is the single shared expression
+    // [`linux_guest_payload_load_gpas`] that the build-time caps
+    // also compose, so build and preparation cannot drift apart.
     if let Some(initramfs) = payload.initramfs {
-        let kernel_gpa = linux_guest_kernel_load_gpa(&header)?;
-        linux_guest_initramfs_load_gpa(&header, kernel_gpa, initramfs.len() as u64)?;
+        linux_guest_payload_load_gpas(&header, initramfs.len() as u64)?;
     }
     Ok(())
 }
@@ -891,12 +894,20 @@ pub const LINUX_PAYLOAD_INITRAMFS_ENV: &str = "VERIDIAN_LINUX_INITRAMFS";
 pub const LINUX_PAYLOAD_DEFAULT_BZIMAGE_REL: &str = "payloads/linux/bzImage";
 pub const LINUX_PAYLOAD_DEFAULT_INITRAMFS_REL: &str = "payloads/linux/initramfs.cpio";
 
-/// Guest RAM layout the payload sizes must fit (blocker B1 oversize
-/// refusal, derived ahead of guest preparation). The VMX layout owns
-/// the authoritative GPAs (`vmx.rs` `LINUX_KERNEL_GPA`,
+/// Guest RAM layout the payload must fit (blockers B1/B3). The VMX
+/// layout owns the authoritative GPAs (`vmx.rs` `LINUX_KERNEL_GPA`,
 /// `LINUX_INITRAMFS_GPA`, `LINUX_GUEST_RAM_MIB`); these mirrors exist so
-/// the build script can refuse an oversize payload before copying it,
-/// and a host source-pin test fails if the two definitions drift.
+/// the relocation-aware fit bound below (and the build script, which
+/// includes this module verbatim) can refuse a payload before it is
+/// copied into the kernel image, and a host source-pin test fails if
+/// the two definitions drift. There are deliberately no standalone
+/// per-payload size-cap constants: with `kernel_alignment`
+/// relocation and the `init_size` runtime span, the largest fitting
+/// protected payload or initramfs depends on the header, so any
+/// fixed window (the pre-Wave-12 48 MiB / 64 MiB base-window caps)
+/// accepts some payloads preparation refuses and refuses some it
+/// accepts. The one shared bound is
+/// [`linux_guest_payload_load_gpas`].
 pub const LINUX_GUEST_KERNEL_GPA: u64 = 0x0100_0000;
 /// Base (floor) initramfs GPA: the load GPA
 /// [`linux_guest_initramfs_load_gpa`] chooses is this value or the
@@ -915,17 +926,27 @@ pub const LINUX_GUEST_RAM_SIZE: u64 = 128 * 1024 * 1024;
 /// `total_size` / `contains_range`).
 pub const LINUX_GUEST_RAM_END: u64 = LINUX_GUEST_RAM_SIZE;
 
-/// Largest protected-mode payload that fits between the kernel GPA and
-/// the initramfs GPA (48 MiB on the current layout).
-pub const LINUX_PAYLOAD_MAX_PROTECTED_BYTES: u64 =
-    LINUX_GUEST_INITRAMFS_GPA - LINUX_GUEST_KERNEL_GPA;
-
-/// Largest initramfs that fits inside the guest RAM window after its
-/// GPA (64 MiB on the current layout). A relocated kernel can move
-/// the runtime initramfs GPA above this base, shrinking the window;
-/// guest preparation refuses that case typed (see
-/// [`linux_guest_initramfs_load_gpa`]).
-pub const LINUX_PAYLOAD_MAX_INITRAMFS_BYTES: u64 = LINUX_GUEST_RAM_SIZE - LINUX_GUEST_INITRAMFS_GPA;
+/// The single shared RAM-fit bound for a kernel + initramfs pair
+/// (blockers B1/B3): the relocated kernel load GPA
+/// ([`linux_guest_kernel_load_gpa`]) and the initramfs GPA chosen
+/// after the kernel runtime span
+/// ([`linux_guest_initramfs_load_gpa`]), accepting exactly the
+/// payload shapes whose kernel span at the relocated GPA and whose
+/// initramfs after that span both end at or before
+/// [`LINUX_GUEST_RAM_END`]. Guest preparation
+/// (`validate_linux_payload`, and the VMX/SVM load path through the
+/// same two helpers) and the build-time caps
+/// ([`validate_linux_payload_sizes`]) compose this one expression,
+/// so a payload the build accepts is exactly a payload preparation
+/// accepts — in neither direction can they disagree.
+pub fn linux_guest_payload_load_gpas(
+    header: &BzImageHeader,
+    initramfs_bytes: u64,
+) -> Result<(u64, u64), LinuxBootError> {
+    let kernel_gpa = linux_guest_kernel_load_gpa(header)?;
+    let initramfs_gpa = linux_guest_initramfs_load_gpa(header, kernel_gpa, initramfs_bytes)?;
+    Ok((kernel_gpa, initramfs_gpa))
+}
 
 /// How the embedded payload paths were selected (blocker B1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -973,10 +994,21 @@ pub enum LinuxPayloadSelectionError<'a> {
     },
     /// Env vars unset and the default payload is not (fully) present.
     NoPayload,
-    /// Protected-mode payload exceeds the space before the initramfs GPA.
-    OversizeBzImage { protected_bytes: u64 },
-    /// Initramfs exceeds the guest RAM window after its GPA.
-    OversizeInitramfs { initramfs_bytes: u64 },
+    /// The kernel runtime span at its relocated load GPA ends past
+    /// guest RAM end. `span_bytes` is `max(protected_bytes,
+    /// init_size)`, the span the shared fit bound placed at the
+    /// relocated GPA.
+    OversizeBzImage {
+        protected_bytes: u64,
+        span_bytes: u64,
+    },
+    /// The initramfs does not fit at the GPA chosen after the
+    /// relocated kernel span: `max_initramfs_bytes` is the largest
+    /// initramfs that fits at that GPA inside guest RAM.
+    OversizeInitramfs {
+        initramfs_bytes: u64,
+        max_initramfs_bytes: u64,
+    },
 }
 
 fn payload_env_value(value: Option<&str>) -> Option<&str> {
@@ -1037,22 +1069,51 @@ pub fn resolve_linux_payload_selection<'a>(
     }
 }
 
-/// Refuse payloads that cannot fit the fixed guest layout, before they
-/// are copied into the kernel image. `protected_bytes` is the bzImage
-/// size minus its protected-mode offset (the header fields are already
-/// validated by the caller). Guest preparation re-checks the same
-/// ranges against the authoritative layout (blocker B3).
+/// Refuse payloads that cannot fit guest RAM, before they are
+/// copied into the kernel image. The header (already validated by
+/// the caller, normally through [`BzImageHeader::parse`]) carries
+/// everything the bound needs — protected-mode size, `init_size`
+/// runtime span, and `kernel_alignment` — and the fit itself is the
+/// single shared expression [`linux_guest_payload_load_gpas`] that
+/// guest preparation composes, so this build-time check accepts
+/// exactly the payloads preparation accepts (blockers B1/B3). The
+/// kernel-stage refusal maps to [`LinuxPayloadSelectionError::OversizeBzImage`]
+/// carrying the protected bytes and the full runtime span; the
+/// initramfs-stage refusal maps to
+/// [`LinuxPayloadSelectionError::OversizeInitramfs`] carrying the
+/// largest initramfs that fits at the GPA chosen after the
+/// relocated kernel span. An empty initramfs is refused through the
+/// same placement helper preparation uses (the build script refuses
+/// empty files earlier with its own message).
 pub fn validate_linux_payload_sizes(
-    protected_bytes: u64,
+    header: &BzImageHeader,
     initramfs_bytes: u64,
 ) -> Result<(), LinuxPayloadSelectionError<'static>> {
-    if protected_bytes > LINUX_PAYLOAD_MAX_PROTECTED_BYTES {
-        return Err(LinuxPayloadSelectionError::OversizeBzImage { protected_bytes });
+    match linux_guest_payload_load_gpas(header, initramfs_bytes) {
+        Ok(_) => Ok(()),
+        Err(LinuxBootError::InvalidBzImage(_)) => {
+            Err(LinuxPayloadSelectionError::OversizeBzImage {
+                protected_bytes: header.protected_mode_size as u64,
+                span_bytes: linux_guest_kernel_span(header),
+            })
+        }
+        Err(LinuxBootError::InvalidLinuxPayload(_)) => {
+            // The kernel stage already fit, so the chosen initramfs
+            // GPA is the one a 1-byte probe of the same helper
+            // returns — unless even 1 byte overflows RAM end, in
+            // which case the GPA is RAM end itself and the maximum
+            // fitting initramfs is 0.
+            let max_initramfs_bytes = linux_guest_kernel_load_gpa(header)
+                .ok()
+                .and_then(|kernel_gpa| linux_guest_initramfs_load_gpa(header, kernel_gpa, 1).ok())
+                .map(|initramfs_gpa| LINUX_GUEST_RAM_END.saturating_sub(initramfs_gpa))
+                .unwrap_or(0);
+            Err(LinuxPayloadSelectionError::OversizeInitramfs {
+                initramfs_bytes,
+                max_initramfs_bytes,
+            })
+        }
     }
-    if initramfs_bytes > LINUX_PAYLOAD_MAX_INITRAMFS_BYTES {
-        return Err(LinuxPayloadSelectionError::OversizeInitramfs { initramfs_bytes });
-    }
-    Ok(())
 }
 
 fn slice_contains(haystack: &[u8], needle: &[u8]) -> bool {

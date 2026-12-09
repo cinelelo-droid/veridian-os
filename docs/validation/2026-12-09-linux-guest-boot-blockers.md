@@ -564,6 +564,68 @@ a relocated kernel pushes the initramfs past RAM end). No boot is
 claimed: with no QEMU binary (B10) there is still no observed
 serial run.
 
+**Disposition (Lane 4 Wave-12 follow-up, branch
+`orch2/lane4-linuxboot11`): B1/B3 build-time caps aligned with the
+relocation ranges at source level; supersedes the Wave-11
+remaining-items sentence above insofar as it lists the build-time
+size caps; runtime proof still pending (B10).** The independent
+base-window caps (`LINUX_PAYLOAD_MAX_PROTECTED_BYTES` = 48 MiB
+before the fixed initramfs GPA, `LINUX_PAYLOAD_MAX_INITRAMFS_BYTES`
+= 64 MiB after it) disagreed with preparation in both directions:
+a kernel relocated by `kernel_alignment` (Wave-9) or stretched by
+its `init_size` span moved the initramfs GPA up (Wave-11), so a
+caps-accepted 64 MiB initramfs could refuse typed at preparation
+past RAM end, while a protected payload over 48 MiB that
+preparation accepts (span ending inside RAM with a small initramfs
+after it) was refused at build time. Both constants are deleted.
+The one shared bound is now `linux_guest_payload_load_gpas` in
+`linux_boot.rs` — relocated kernel GPA plus initramfs GPA after
+the kernel span, each ending at or before guest RAM end —
+composed by `validate_linux_payload` at preparation and by
+`validate_linux_payload_sizes(&header, initramfs_bytes)` at build
+time (`kernel/build.rs` passes the header its shared parse already
+produced; the outcome vocabulary keeps the two oversize variants,
+now carrying the full kernel span resp. the maximum initramfs that
+fits at the chosen GPA, and the build messages cite the
+relocation-aware bound). The build therefore accepts exactly the
+payload shapes preparation accepts and refuses at build time what
+preparation would refuse, in neither direction. Host pins in
+`linux_boot_payload_tests.rs`: the caps test rewritten around the
+relocated bound (base-window exact fit; relocation to
+`0x0400_0000` shrinking the initramfs window to 48 MiB, plus the
+1 MiB alignment-rounding window of 63 MiB; `init_size`-dominated
+span; a 60 MiB protected payload the old cap refused now accepted
+to its exact 52 MiB initramfs window; kernel-stage refusals past
+RAM end including the reported span; zero-window and empty
+initramfs refusals), a 16-row equivalence sweep asserting caps and
+preparation agree on accept/refuse and stage vocabulary
+(including absent alignment, huge alignment, and exact RAM-end
+boundaries), and a single-source pin (shared bound composed by
+both call sites; stale cap constants absent from `linux_boot.rs`
+and `build.rs`). Gates, run from `/tmp` for host tests with
+`CARGO_BUILD_JOBS=3 CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  (RUST_MIN_STACK=67108864) → 75 passed; 0 failed (73 baseline + 2 net new)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload (no env vars)
+  → Finished
+cargo check … VERIDIAN_LINUX_BZIMAGE=<repo bzImage mutated:
+  kernel_alignment 0x0400_0000, init_size 0x03F0_0000 (span ends
+  127 MiB, initramfs GPA 127 MiB, 1 MiB window)>
+  VERIDIAN_LINUX_INITRAMFS=<1048576 bytes> → Finished
+  VERIDIAN_LINUX_INITRAMFS=<1048577 bytes> → exit 101,
+    "initramfs is 1048577 bytes, exceeding the 1048576-byte maximum
+    that fits at its load GPA after the relocated kernel span
+    inside the 134217728-byte guest RAM"
+```
+
+Remaining B3 items after this slice: the ACPI RSDP/XSDP pointer
+(still unwritten) and the fixed cmdline content. No boot is
+claimed: with no QEMU binary (B10) there is still no observed
+serial run.
+
 ### B4 — VMX exit handling stops at the first unsupported event
 
 - **HLT stops the run** (`vmx.rs:2938-2950`: `VmExitAction::Stop`,
