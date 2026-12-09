@@ -3827,3 +3827,197 @@ fn sec32_placement_census_begin_refusal_pin() {
         "one begin consult added (sec32)"
     );
 }
+
+/// sec33 (Lane 7 wave-35): steal-to-claim assignment trace.
+/// Serial trace: the victim-side pull handler selects a
+/// Ready candidate whose mask admits the thief, removes it
+/// from the victim queue, saves FPU state, then calls begin
+/// with victim and thief CPUs. Begin writes no assignment:
+/// it rechecks source ownership and the thief bit under the
+/// TCB lock (sec32) and only sets the in-flight record. The
+/// sole mailbox producer enqueues that message, and the
+/// thief drain flips the assignment under the sequence,
+/// source, and destination checks, then enqueues through the
+/// checked linker, which requires assignment equals the
+/// queue CPU. The thief claim then passes its assignment to
+/// claim_ready twice and sets only Running and active CPU:
+/// claim writes no assignment and calls no begin. Every
+/// steal failure before the mailbox (FPU, begin refusal,
+/// mailbox full with rollback) re-queues at the victim
+/// through the checked linker, which requires the unchanged
+/// victim assignment. Of the six-write census (sec32), the
+/// steal path executes only the drain flip; selection,
+/// begin, the linker, and claim write no assignment. Claim
+/// reads no mask by the sec31 design: it honors the
+/// assignment the checked migration maintained. Pins only,
+/// no scheduler change demonstrated. Textual pin only: no
+/// boot claim.
+#[test]
+fn sec33_steal_claim_assignment_pin() {
+    let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+
+    // Steal body: selection consults the thief bit, the
+    // victim removal precedes FPU save and begin, and all
+    // three failure arms restore at the victim CPU. The
+    // handler writes no assignment and never claims.
+    let steal_at = sched
+        .find("pub fn handle_pull_task_ipi()")
+        .expect("steal fn (sec33)");
+    let steal = &sched[steal_at..];
+    assert!(
+        steal.contains("(entry.tcb.affinity_mask & (1 << thief_cpu)) != 0")
+            && !steal.contains("assigned_cpu = ")
+            && !steal.contains("claim_next_inner"),
+        "steal selects on the thief bit and writes no assignment (sec33)"
+    );
+    let remove_at = steal
+        .find("remove_from_ready_queues_inner(&mut q, idx)")
+        .expect("steal victim removal (sec33)");
+    let fpu_at = steal
+        .find("ensure_fpu_saved(idx, my_cpu)")
+        .expect("steal FPU save (sec33)");
+    let begin_call_at = steal
+        .find("begin_remote_migration(idx, my_cpu, thief_cpu)")
+        .expect("steal begin call (sec33)");
+    assert!(
+        remove_at < fpu_at && fpu_at < begin_call_at,
+        "steal removes, saves FPU, then begins toward the thief (sec33)"
+    );
+    assert_eq!(
+        steal
+            .matches("push_ready_checked_inner(&mut source_queue, my_cpu, idx, identity)")
+            .count(),
+        3,
+        "FPU, begin-refusal, and mailbox-full arms restore at the victim (sec33)"
+    );
+
+    // Begin body: source-ownership gate plus the sec32 thief
+    // recheck, both before the in-flight flag, and still no
+    // assignment write.
+    let begin_at = sched
+        .find("fn begin_remote_migration(")
+        .expect("begin fn (sec33)");
+    let begin_rest = &sched[begin_at..];
+    let begin_stop = begin_rest
+        .find("fn rollback_remote_migration(")
+        .expect("begin end (sec33)");
+    let begin_fn = &begin_rest[..begin_stop];
+    let mask_at = begin_fn
+        .find("(entry.tcb.affinity_mask >> target_cpu) & 1 == 0")
+        .expect("begin thief recheck (sec33)");
+    let flag_at = begin_fn
+        .find("entry.tcb.is_migrating = true;")
+        .expect("begin flag set (sec33)");
+    assert!(
+        begin_fn.contains("entry.tcb.assigned_cpu as usize != source_cpu")
+            && mask_at < flag_at
+            && !begin_fn.contains("assigned_cpu = "),
+        "begin gates source and thief before the flag, assignment untouched (sec33)"
+    );
+
+    // The mailbox has exactly one producer, downstream of
+    // begin, so a drain flip is reachable only through a
+    // begun and mask-checked migration.
+    assert_eq!(
+        sched
+            .matches("PUSH_MAILBOXES[target_cpu].enqueue(message)")
+            .count(),
+        1,
+        "sole mailbox producer feeds the drain (sec33)"
+    );
+
+    // Drain: the destination binding precedes the sole steal
+    // assignment write, which is then linked onto the thief
+    // queue through the checked push.
+    let drain_at = sched.find("fn drain_push_mailbox(").expect("drain fn (sec33)");
+    let drain_rest = &sched[drain_at..];
+    let drain_stop = drain_rest
+        .find("fn remove_from_ready_queues_inner(")
+        .expect("drain end (sec33)");
+    let drain = &drain_rest[..drain_stop];
+    let flip_at = drain
+        .find("entry.tcb.assigned_cpu = cpu as u8;")
+        .expect("drain flip (sec33)");
+    assert!(
+        drain[..flip_at].contains("message.destination_cpu == cpu")
+            && drain[flip_at..]
+                .contains("push_ready_checked_inner(q, cpu, migrated_idx, identity)")
+            && !drain.contains("affinity_mask"),
+        "drain flips only for its own destination, then checked-links (sec33)"
+    );
+    assert_eq!(
+        drain.matches("entry.tcb.assigned_cpu = cpu as u8;").count(),
+        1,
+        "one drain flip serves every migration door (sec33)"
+    );
+
+    // Checked linker: twice requires assignment equals the
+    // queue CPU, writes no assignment, reads no mask, so a
+    // steal restore or thief insert is assignment-bound.
+    let push_at = sched
+        .find("pub(crate) fn push_ready_checked_inner(")
+        .expect("linker fn (sec33)");
+    let push_rest = &sched[push_at..];
+    let push_stop = push_rest
+        .find("pub(crate) fn enqueue_ready_identity(")
+        .expect("linker end (sec33)");
+    let push_fn = &push_rest[..push_stop];
+    assert_eq!(
+        push_fn.matches("entry.tcb.assigned_cpu as usize == cpu").count(),
+        2,
+        "linker revalidates assignment at both checks (sec33)"
+    );
+    assert!(
+        !push_fn.contains("assigned_cpu = ") && !push_fn.contains("affinity_mask"),
+        "linker writes no assignment and reads no mask (sec33)"
+    );
+
+    // Claim body: assignment passes to claim_ready at both
+    // the scan and the locked recheck, then only Running
+    // and the active CPU are written. No assignment write,
+    // no begin call, no mask read on the claiming CPU.
+    let claim_at = sched.find("fn claim_next_inner(").expect("claim fn (sec33)");
+    let claim_rest = &sched[claim_at..];
+    let claim_stop = claim_rest
+        .find("pub(crate) fn claim_blocked_handoff(")
+        .expect("claim end (sec33)");
+    let claim = &claim_rest[..claim_stop];
+    assert_eq!(
+        claim.matches("entry.tcb.assigned_cpu,").count(),
+        2,
+        "claim_ready receives the assignment twice (sec33)"
+    );
+    assert!(
+        claim.contains("entry.tcb.state = ThreadState::Running;")
+            && claim.contains("entry.tcb.active_on_cpu = Some(cpu as u8);")
+            && !claim.contains("assigned_cpu = ")
+            && !claim.contains("begin_remote_migration")
+            && !claim.contains("affinity_mask"),
+        "claim sets Running only, assignment and mask untouched (sec33)"
+    );
+    let lifetime = source_pins::read_anchor("kernel/src/sched/lifetime.rs");
+    let ready_at = lifetime.find("pub fn claim_ready(").expect("claim_ready fn (sec33)");
+    let ready_rest = &lifetime[ready_at..];
+    let ready_stop = ready_rest
+        .find("pub fn claim_blocked_handoff(")
+        .expect("claim_ready end (sec33)");
+    let claim_ready = &ready_rest[..ready_stop];
+    assert!(
+        claim_ready.contains("assigned_cpu != cpu") && !claim_ready.contains("affinity_mask"),
+        "claim_ready gates on assignment equality only (sec33)"
+    );
+
+    // Census restated for the steal path: six writes total,
+    // the drain flip among the two cpu writes, and no other
+    // write site lies on the steal-to-claim chain above.
+    assert_eq!(
+        sched.matches("assigned_cpu = ").count(),
+        6,
+        "six scheduler assignment writes retained (sec33)"
+    );
+    assert_eq!(
+        sched.matches("entry.tcb.assigned_cpu = cpu as u8;").count(),
+        2,
+        "drain flip and handoff flip only (sec33)"
+    );
+}

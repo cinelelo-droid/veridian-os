@@ -367,3 +367,42 @@ the shared target dir: cargo check clean (host harness);
 sec32, sec31, sec30, sec29 each pass; set_affinity 5 pass;
 migrat 8 pass; usercopy_plan 48 pass. Nothing booted;
 QEMU absent. Ceiling: TESTED (host pins only).
+
+## sec33 (Lane 7 wave-35): steal-to-claim assignment trace
+
+Base: 1ecaa5a73. Branch: orch2/lane7-sec33. Whole-body
+read of the pull handler, begin, the mailbox door, the
+drain, the checked linker, and claim_next_inner with
+lifetime claim_ready. Verdict: pins only, no scheduler
+change demonstrated. Steal does not flip the assignment
+itself: selection checks the thief bit under try_lock,
+removes the candidate from the victim queue, saves FPU
+state (which writes no assignment), and calls begin. Begin
+writes no assignment either; it rechecks source ownership
+and the thief bit under the TCB lock (sec32) before setting
+the in-flight record, and the mask stays frozen in transit
+because both setter branches refuse a migrating thread
+(sec30/sec32). The sole mailbox producer enqueues the begun
+message, and the thief drain performs the only assignment
+write on this path, bound to its own destination and the
+matching sequence under the TCB lock, then links the thread
+onto the thief queue through the checked linker, which
+requires assignment equals queue CPU at both checks. The
+thief claim passes that maintained assignment to
+claim_ready twice and writes only Running and active CPU:
+no assignment write, no begin call, no mask read, matching
+the sec31 assignment-honored design. Every pre-mailbox
+failure (FPU save, begin refusal, mailbox full with
+rollback) restores the thread on the victim queue through
+the same checked linker, which requires the unchanged
+victim assignment. Census unchanged at six writes (sec32);
+handoff, setter move, and the three inits are not on the
+steal path, and claim executes none of them.
+
+Pins: sec33_steal_claim_assignment_pin passes at base by
+design (no fix to fail first). Gates, all host-side from
+/tmp with the shared target dir: cargo check clean (host
+harness); sec33, sec32, sec31, sec30 each pass;
+set_affinity 5 pass; steal 1 pass; claim 25 pass;
+usercopy_plan 49 pass. Nothing booted; QEMU absent.
+Ceiling: TESTED (host pins only).
