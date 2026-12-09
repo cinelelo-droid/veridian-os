@@ -55,7 +55,7 @@ fn idx(src: &str, needle: &str) -> usize {
 fn lane8_wave38_recv_all_census_pin() {
     let main = source_pins::read_anchor("init/src/main.rs");
     assert_eq!(count(&main, "fn shell_vfs_recv_frame(out: &mut ShellVfsRecvOutput) -> u64 {"), 1, "recv_frame definition census");
-    assert_eq!(count(&main, "shell_vfs_recv_frame"), 3, "recv_frame naming census (definition plus first and loop calls)");
+    assert_eq!(count(&main, "shell_vfs_recv_frame"), 5, "recv_frame naming census (definition plus reply first and loop calls plus wave41 trailer first and loop calls)");
 
     let recv = window(&main, "fn shell_vfs_recv_frame(", "fn shell_vfs_try_recv()");
     assert_eq!(count(&recv, "inout(\"rax\") SYS_RECV => word0,"), 1, "recv_frame SYS_RECV asm shape census");

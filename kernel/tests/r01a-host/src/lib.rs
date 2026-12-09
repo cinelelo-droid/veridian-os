@@ -7680,7 +7680,10 @@ mod lane8_wave38_pins;
 mod lane8_wave39_pins;
 
 // Lane 8 Wave-41 (Lane 7 sec39, spec only): F1 dedicated server
-// cspace audit — current census, nonzero-cspace configure path,
-// zero-vspace precedent, dedicated-root build rights (see header).
+// cspace audit (see header).
 #[cfg(test)]
 mod lane8_wave41_f1_pins;
+// Lane 8 Wave-41 (shell Read-trailer drain): trailer derivation,
+// bounded drain census, cat not wired (see header).
+#[cfg(test)]
+mod lane8_wave41_pins;
