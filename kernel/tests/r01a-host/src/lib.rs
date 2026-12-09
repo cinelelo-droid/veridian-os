@@ -5980,3 +5980,10 @@ mod lane8_wave25_pins;
 // emit_display census, E820 recompute (see header).
 #[cfg(test)]
 mod lane8_wave26_pins;
+
+// Lane 8 Wave-27 (fresh verification of c45dcbd61): overlap predicate
+// edges (zero-length, adjacent-at-end, engulfing, overflow), affinity
+// recheck bypass grade, SVM absence recount, LINE_MAX 128+1 behavioral
+// fixture (see header).
+#[cfg(test)]
+mod lane8_wave27_pins;
