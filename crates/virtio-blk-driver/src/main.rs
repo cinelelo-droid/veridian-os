@@ -423,36 +423,6 @@ fn append_u64(mut value: u64, line: &mut [u8; 128], mut pos: usize) -> usize {
 }
 
 #[cfg(feature = "storage-d1")]
-fn print_walk_entry(name: &[u8], size: u64) {
-    let mut line = [0u8; 128];
-    let mut pos = 0usize;
-    for &byte in b"[D1] walk \"" {
-        line[pos] = byte;
-        pos += 1;
-    }
-    for &byte in name {
-        if pos < line.len() {
-            line[pos] = byte;
-            pos += 1;
-        }
-    }
-    for &byte in b"\" size=" {
-        if pos < line.len() {
-            line[pos] = byte;
-            pos += 1;
-        }
-    }
-    pos = append_u64(size, &mut line, pos);
-    if pos < line.len() {
-        line[pos] = b'\n';
-        pos += 1;
-    }
-    if let Ok(text) = core::str::from_utf8(&line[..pos]) {
-        print(text);
-    }
-}
-
-#[cfg(feature = "storage-d1")]
 fn print_walk_done(entries: u64) {
     let mut line = [0u8; 128];
     let mut pos = 0usize;
@@ -473,8 +443,8 @@ fn print_walk_done(entries: u64) {
 #[cfg(feature = "storage-d1")]
 fn run(mut driver: VirtioBlkDriver) -> ! {
     use veridian_vfs_proto::{
-        BlockVfsTransport, BufferRef, D1_MAX_ENTRIES, FileMode, OpenFlags, PathRef, ProcessId,
-        VfsClient, VfsError,
+        BlockVfsTransport, BufferRef, D1_WALK_CHUNK, FileMode, OpenFlags, PathRef, ProcessId,
+        VfsClient, VfsError, WALK_FAIL_LINE_MAX, d1_walk, walk_fail_line,
     };
 
     let mut superblock = [0u8; 512];
@@ -564,78 +534,27 @@ fn run(mut driver: VirtioBlkDriver) -> ! {
         "[D1] VFS read \"hello.txt\" = VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk\n",
     );
 
-    // Multi-file stat walk: enumerate the root directory, open each listed
-    // entry, and verify the stat length matches the directory entry size.
-    // Bounded by D1_MAX_ENTRIES + 1 iterations so a corrupt image cannot
-    // spin the driver. Read-only by design: no block write path exists.
-    let root_path = b"/";
-    let root_fd = match client.open(
-        PathRef::new(root_path.as_ptr() as u64, root_path.len() as u32),
-        OpenFlags::READ | OpenFlags::DIRECTORY,
-        FileMode::empty(),
-    ) {
-        Ok(fd) => fd,
-        Err(_) => fail_and_park("[D1] FAIL reason=vfs-walk-open-root\n"),
-    };
-    let mut entries = 0u64;
-    let mut walked_eof = false;
-    for _ in 0..D1_MAX_ENTRIES + 1 {
-        let entry = match client.readdir(root_fd) {
-            Ok(entry) => entry,
-            Err(_) => fail_and_park("[D1] FAIL reason=vfs-walk-readdir\n"),
-        };
-        let Some(entry) = entry else {
-            walked_eof = true;
-            break;
-        };
-        let name_len = entry.name_len as usize;
-        if name_len == 0 || name_len > entry.name.len() {
-            fail_and_park("[D1] FAIL reason=vfs-walk-bad-name\n");
+    // D1 walk (Lane 2 Wave-6 robustness): enumerate the root directory,
+    // stat-check every entry against its dirent size, and live-read the
+    // first chunk of each non-empty file. The walk logic lives in
+    // veridian-vfs-proto (`d1_walk`) where host tests prove each mid-walk
+    // fault parks with its distinct vfs-walk-* marker; here a fault parks
+    // with that exact marker line. Read-only by design: no block write
+    // path exists.
+    let mut chunk = [0u8; D1_WALK_CHUNK];
+    match d1_walk(&mut client, &mut chunk) {
+        Ok(entries) => print_walk_done(entries),
+        Err(fail) => {
+            let mut line = [0u8; WALK_FAIL_LINE_MAX];
+            let len = walk_fail_line(fail, &mut line);
+            // `walk_fail_line` emits pure ASCII by construction, so this
+            // conversion cannot fail; the fallback reuses an existing
+            // marker and is unreachable.
+            let text =
+                core::str::from_utf8(&line[..len]).unwrap_or("[D1] FAIL reason=driver-panic\n");
+            fail_and_park(text);
         }
-        let mut name = [0u8; 64];
-        name[..name_len].copy_from_slice(&entry.name[..name_len]);
-        let fd = match client.open(
-            PathRef::new(name.as_ptr() as u64, name_len as u32),
-            OpenFlags::READ,
-            FileMode::empty(),
-        ) {
-            Ok(fd) => fd,
-            Err(_) => fail_and_park("[D1] FAIL reason=vfs-walk-open\n"),
-        };
-        let stat = match client.stat(fd) {
-            Ok(stat) => stat,
-            Err(_) => fail_and_park("[D1] FAIL reason=vfs-walk-stat\n"),
-        };
-        if stat.size != entry.size {
-            fail_and_park("[D1] FAIL reason=vfs-walk-size-mismatch\n");
-        }
-        // Prove the data path is live for every file: the first chunk must
-        // return exactly min(size, chunk) bytes.
-        let mut chunk = [0u8; 128];
-        let expect = core::cmp::min(stat.size, chunk.len() as u64) as usize;
-        let got = match client.read(
-            fd,
-            BufferRef::new(chunk.as_mut_ptr() as u64, chunk.len() as u32),
-        ) {
-            Ok(bytes) => bytes as usize,
-            Err(_) => fail_and_park("[D1] FAIL reason=vfs-walk-read\n"),
-        };
-        if got != expect {
-            fail_and_park("[D1] FAIL reason=vfs-walk-short-read\n");
-        }
-        if client.close(fd).is_err() {
-            fail_and_park("[D1] FAIL reason=vfs-walk-close\n");
-        }
-        print_walk_entry(&name[..name_len], stat.size);
-        entries += 1;
     }
-    if !walked_eof {
-        fail_and_park("[D1] FAIL reason=vfs-walk-no-eof\n");
-    }
-    if client.close(root_fd).is_err() {
-        fail_and_park("[D1] FAIL reason=vfs-walk-close-root\n");
-    }
-    print_walk_done(entries);
 
     loop {
         yield_now();

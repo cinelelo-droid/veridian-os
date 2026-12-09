@@ -35,6 +35,8 @@
 //! |                    | `MockFsDriver`, `OpenFileTable` (Fase 3D skeleton)       |
 //! | `memory`           | `MockUserMemory` (mock process memory, Fase 3F)          |
 //! | `inprocess_transport`| `InProcessVfsTransport` (in-process transport, Fase 3F)  |
+//! | `walk`             | `d1_walk` — host-testable D1 storage walk with distinct  |
+//! |                    | `vfs-walk-*` fail markers shared with the blk driver      |
 //!
 //! ## Status
 //!
@@ -111,6 +113,7 @@ pub use security::{
 };
 pub mod server;
 pub mod types;
+pub mod walk;
 
 // ---------------------------------------------------------------------------
 // Re-exports for convenience
@@ -156,3 +159,4 @@ pub use types::{
     BufferRef, FileDescriptor, FileMode, FileStat, FileType, OpenFlags, PathRef, ProcessId,
     SeekWhence, VfsHandle,
 };
+pub use walk::{d1_walk, walk_fail_line, WalkFail, D1_WALK_CHUNK, WALK_FAIL_LINE_MAX};
