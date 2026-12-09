@@ -11,7 +11,7 @@
 //!
 //! Audit at `dc9c8f4b7` found no wireable guest server path. The blockers
 //! below are the exact seam: the boot executor runs every step that can run
-//! today and stops at `SpawnTask`, where the state machine drops to
+//! today and stops at `GrantShellCap`, where the state machine drops to
 //! `Fallback` and [`route`] stays `Conditional` — the guest shell keeps
 //! printing today's explicit "VFS unavailable" notice through
 //! `shell_filecmds::write_conditional`. Never silent fake success.
@@ -30,21 +30,33 @@
 //!   sequence (namespace, driver, mount, shell credentials) compiles
 //!   and links for `x86_64-unknown-none`. The server drops at the end
 //!   of the construction step until B2 gives it a task to serve on.
-//! * **B2 — no guest IPC transport.** The only `VfsTransport` impls are
-//!   `InProcessVfsTransport` (same address space; `PathRef`/`BufferRef`
-//!   pointers interpreted by `MockUserMemory`), `BlockVfsTransport`
-//!   (client-side sector reader), and the mock. Syscall IPC in init moves
-//!   at most 8 words per send (`runtime::send_words` rejects more) and
-//!   there is no remote-memory copy in the ABI init uses, so typed
-//!   request structs carrying raw pointers cannot cross from the shell
-//!   thread's address space to a server thread. Fix: a wire transport
-//!   (chunked words or a shared VFS frame) plus its server-side loop.
-//!   Landed core (Lane 1, wave-7): `veridian_vfs_proto::wire_codec`
-//!   pure encode/decode of requests as <=8-word frames with chunked
-//!   inline path bytes and scalar handle/opcode fields — no syscall,
-//!   no guest wiring, no transport impl yet, so
-//!   `GUEST_TRANSPORT_PRESENT` stays `false` until that transport and
-//!   the server-side loop land.
+//! * **B2 — entry loop landed (wave37), cap grant still blocked on
+//!   reply delivery.** The wire core landed earlier (Lane 1, wave-7:
+//!   `veridian_vfs_proto::wire_codec` pure encode/decode of requests
+//!   as <=8-word frames with chunked inline path bytes and scalar
+//!   handle/opcode fields), and the guest server task entry in
+//!   `main.rs` now reassembles one request frame batch per wakeup,
+//!   serves it through `serve_wire_request` in frame-only shape (no
+//!   data trailer for `Write`, zero-length staging for `Read`), and
+//!   sends the reply frames toward [`CPTR_VFS_REPLY_ENDPOINT`].
+//!   Data-carrying ops refuse serve-side without mutation in that
+//!   shape: a `Write` with a nonzero count and no trailer is a typed
+//!   `InvalidMessageSize` refusal before dispatch, and a frame-only
+//!   `Read` stages zero bytes and does not advance the file offset
+//!   (host pins in `shell_filecmds_vfs_tests.rs`). The data leg
+//!   (trailer framing both ways) is the next step after the grant.
+//!   What still blocks the grant is rendezvous reply delivery:
+//!   kernel endpoints are synchronous, so a sender with no waiting
+//!   receiver blocks; the shell reply door receives exactly one
+//!   message per command; and Open/ReadDir replies are multi-frame
+//!   (2 and 3 frames, pinned host-side). Granting the caps today
+//!   would wedge the shell console on its second file command: the
+//!   server would block sending reply frame 2 while the shell
+//!   blocks sending its next request frame, with no receiver left
+//!   on either side. The grant lands when the shell reply door
+//!   drains the full reply frame count. Until then
+//!   `GrantShellCap`/`MarkReady` stay `SeamBlocked` and
+//!   [`GUEST_TRANSPORT_PRESENT`] stays `false`.
 //! * **B3 — shell cannot observe init readiness.** The shell payload runs
 //!   in its own vspace/cspace with only its shmem frame, code, and rodata
 //!   mapped (`validate_console_and_shell` in `main.rs`); init statics are
@@ -52,10 +64,17 @@
 //!   [`SHELL_VFS_ENDPOINT_SLOT`] or a shared frame, and `execute_command`
 //!   must consult it — a shell-side change outside this lane's boot-only
 //!   scope. [`route`] is the pinned decision that change will call.
-//! * **B4 — shell lifetime.** `validate_console_and_shell` deletes the
-//!   shell TCB and revokes its cspace during cleanup, so granting the
-//!   endpoint into the shell cspace only becomes meaningful once the
-//!   shell is a long-lived production task (integrator decision).
+//! * **B4 — CLEARED (wave34).** On the validation success path the
+//!   shell TCB, cspace, notification, shmem frame, and code/rodata
+//!   frames stay live, and `boot_vfs_server` runs next against that
+//!   live shell cspace. The mint shapes the grant needs are proven
+//!   in-tree: `cnode_mint` into a child cspace with reduced rights
+//!   (echo service setup in `main.rs`), the shell cspace root slot
+//!   (`CPTR_SHELL_CSPACE_ROOT` in `main.rs`) with slots 12 and 13
+//!   still free (only 0, 10, and 11 are written), and the free root
+//!   slot [`CPTR_VFS_REPLY_ENDPOINT`] for the reply endpoint retype.
+//!   Only the B2 reply-delivery blocker keeps the grant
+//!   seam-blocked.
 //!
 //! The orchestration allowance below covers the pending guest bindings
 //! (spawn + grant executor steps past the seam), mirroring
@@ -71,6 +90,15 @@ pub const CPTR_VFS_TCB: u64 = 2100;
 /// Init root-cspace slot for the VFS service endpoint the server thread
 /// receives on.
 pub const CPTR_VFS_ENDPOINT: u64 = 2101;
+/// Init root-cspace slot for the reply endpoint: the server task
+/// sends reply frames here and the shell receives them. Sits clear
+/// of the 2100 block like the slots above and is unused in the init
+/// root cspace today. Not yet retyped: the retype lands with the
+/// grant step, which stays seam-blocked on the B2 reply-delivery
+/// blocker below. The server task inherits the init cspace, so it
+/// reaches this slot directly once retyped; the shell receives a
+/// minted read-only copy at [`SHELL_VFS_REPLY_SLOT`].
+pub const CPTR_VFS_REPLY_ENDPOINT: u64 = 2102;
 
 /// Shell-cspace slot receiving the minted VFS endpoint cap. The shell
 /// cspace is radix 6 (slots 0..=63); in use today: 0 = self copy,
@@ -91,8 +119,10 @@ pub const SHELL_VFS_ENDPOINT_SLOT: u64 = 12;
 /// above). The shell receives multi-word replies here via plain
 /// `SYS_RECV`: a `SYS_CALL` reply carries only word0 + label, which
 /// cannot return a full wire frame, so replies need their own
-/// endpoint. Granting this cap stays with the later wave that lands
-/// the server entry loop; `GrantShellCap` remains `SeamBlocked`.
+/// endpoint. The server entry loop has landed (wave37); granting
+/// this cap now waits on the B2 reply-delivery blocker in the
+/// module docs (the shell door must drain multi-frame replies), so
+/// `GrantShellCap` remains `SeamBlocked`.
 pub const SHELL_VFS_REPLY_SLOT: u64 = 13;
 
 /// ProcessId the shell presents as a VFS client once the transport lands
@@ -112,12 +142,25 @@ pub const VFS_MOUNT_PATH: &[u8] = b"/";
 /// the shared constant itself.
 pub const VFS_SHELL_GRANT_RIGHTS: u32 = 1 << 1;
 
+/// Rights on the reply cap minted into the shell cspace at
+/// [`SHELL_VFS_REPLY_SLOT`]: read-only (the shell receives replies
+/// and never sends on the reply endpoint). Value mirrors
+/// `CAP_RIGHT_READ` in `shared/src/syscall_abi.rs`, under the same
+/// pinning arrangement as [`VFS_SHELL_GRANT_RIGHTS`] above. The
+/// server sends with the retained root cap at
+/// [`CPTR_VFS_REPLY_ENDPOINT`].
+pub const VFS_SHELL_REPLY_RIGHTS: u32 = 1 << 0;
+
 /// B1 seam flag: the init link constructs and configures a `VfsServer`
 /// in boot (dependency linked; heap initialized before construction).
 /// Flipped only after `cargo check` and a linked release build for
 /// `x86_64-unknown-none` both passed with the construction call site.
 pub const GUEST_SERVER_CONSTRUCTIBLE: bool = true;
-/// B2 seam flag: no guest IPC `VfsTransport` exists today.
+/// B2 seam flag: the server entry loop serves wire frames
+/// (wave37), but the shell cap grant is still blocked on
+/// multi-frame reply delivery (see B2 in the module docs), so no
+/// guest transport is presented to dispatch yet. Flips only when
+/// the grant and readiness actually land.
 pub const GUEST_TRANSPORT_PRESENT: bool = false;
 
 /// One step of the VFS boot plan, in execution order ([`PLAN`]).

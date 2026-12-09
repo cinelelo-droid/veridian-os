@@ -2127,16 +2127,138 @@ fn init_heap_once() {
 
 static mut VFS_SERVER_RETAINED: Option<veridian_vfs_proto::server::VfsServer> = None;
 
-/// VFS server task entry (wave32): same vspace/cspace as init
-/// (keyboard-driver pattern), blocks receiving on the VFS endpoint.
-/// No client can send yet (seam B2 transport and B4 grant pending),
-/// so dispatch lands with the guest transport; until then the task
-/// retains the configured server and waits.
+/// Request assembly buffer for the server task (wave37): one full
+/// wire request message at the loopback staging cap (both paths at
+/// the cap). Touched only by the server task.
+static mut VFS_SERVER_REQ_BUF: [u8; veridian_vfs_proto::wire_transport::WIRE_REQUEST_BUF_BYTES] =
+    [0; veridian_vfs_proto::wire_transport::WIRE_REQUEST_BUF_BYTES];
+/// Reply buffer for the server task (wave37): one encoded reply at
+/// the loopback staging cap. Touched only by the server task.
+static mut VFS_SERVER_REPLY_BUF: [u8; veridian_vfs_proto::wire_transport::WIRE_REPLY_BUF_BYTES] =
+    [0; veridian_vfs_proto::wire_transport::WIRE_REPLY_BUF_BYTES];
+
+/// Hard bound on frames reassembled per wakeup: the staging cap in
+/// whole frames (130 for the two-path maximum).
+const VFS_SERVER_MAX_FRAMES: usize = veridian_vfs_proto::wire_transport::WIRE_REQUEST_BUF_BYTES
+    / veridian_vfs_proto::wire_codec::WIRE_FRAME_BYTES;
+
+/// Serve one request wakeup on the server task (wave37): reassemble
+/// one wire frame batch from the request endpoint (the first frame
+/// header carries the message frame count), decode it, serve it
+/// through serve_wire_request in frame-only shape, and send the
+/// reply frames toward the reply endpoint. Frame-only means no
+/// data trailer for Write and a zero-length staging buffer for
+/// Read: serve refuses data-carrying shapes typed before dispatch
+/// (proven host-side), so nothing here can mutate on a refusal.
+/// Every refusal path yields and returns; the task never exits and
+/// never panics. Until the grant step retypes the reply endpoint,
+/// the reply send refuses synchronously on the missing cap and the
+/// rest of that reply is abandoned. Once granted, reply sends are
+/// rendezvous: the shell reply door must drain every frame before
+/// this task receives again (blocker B2 in vfs_boot.rs). The shell
+/// is the only holder of the request write cap, so frame batches
+/// arrive in order from a single sender.
+fn vfs_server_serve_one() {
+    use veridian_vfs_proto::wire_codec::WIRE_FRAME_BYTES;
+    let req_buf = unsafe { &mut *core::ptr::addr_of_mut!(VFS_SERVER_REQ_BUF) };
+    let mut out = RecvOutput::new();
+    if recv_word(vfs_boot::CPTR_VFS_ENDPOINT, &mut out) == u64::MAX || out.length != 8 {
+        yield_now();
+        return;
+    }
+    // First frame header: frame count in the high half of word 7
+    // (bytes 60 to 64 of the frame, per wire_codec).
+    let frames = (out.words[7] >> 32) as usize;
+    if frames == 0 || frames > VFS_SERVER_MAX_FRAMES {
+        yield_now();
+        return;
+    }
+    if veridian_vfs_proto::wire_codec::words_to_frame(&out.words, &mut req_buf[..WIRE_FRAME_BYTES])
+        .is_err()
+    {
+        yield_now();
+        return;
+    }
+    let mut got = 1usize;
+    while got < frames {
+        let mut next = RecvOutput::new();
+        if recv_word(vfs_boot::CPTR_VFS_ENDPOINT, &mut next) == u64::MAX || next.length != 8 {
+            yield_now();
+            return;
+        }
+        let off = got * WIRE_FRAME_BYTES;
+        if veridian_vfs_proto::wire_codec::words_to_frame(
+            &next.words,
+            &mut req_buf[off..off + WIRE_FRAME_BYTES],
+        )
+        .is_err()
+        {
+            yield_now();
+            return;
+        }
+        got += 1;
+    }
+    let dec = match veridian_vfs_proto::wire_codec::decode_request(&req_buf[..frames * WIRE_FRAME_BYTES]) {
+        Ok(d) => d,
+        Err(_) => {
+            // Undecodable frames get no reply and no dispatch;
+            // decoding precedes any server mutation.
+            yield_now();
+            return;
+        }
+    };
+    let reply_buf = unsafe { &mut *core::ptr::addr_of_mut!(VFS_SERVER_REPLY_BUF) };
+    let mut no_data: [u8; 0] = [];
+    let outcome = {
+        let server = unsafe { &mut *core::ptr::addr_of_mut!(VFS_SERVER_RETAINED) };
+        match server {
+            Some(srv) => veridian_vfs_proto::wire_transport::serve_wire_request(
+                srv,
+                &dec,
+                None,
+                &mut no_data[..],
+                reply_buf,
+            ),
+            None => {
+                yield_now();
+                return;
+            }
+        }
+    };
+    let outcome = match outcome {
+        Ok(o) => o,
+        Err(_) => {
+            yield_now();
+            return;
+        }
+    };
+    let reply_frames = outcome.reply_len / WIRE_FRAME_BYTES;
+    let mut sent = 0usize;
+    while sent < reply_frames {
+        let off = sent * WIRE_FRAME_BYTES;
+        let words = match veridian_vfs_proto::wire_codec::frame_to_words(
+            &reply_buf[off..off + WIRE_FRAME_BYTES],
+        ) {
+            Ok(w) => w,
+            Err(_) => {
+                yield_now();
+                return;
+            }
+        };
+        if send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT, dec.request_id, &words) == u64::MAX {
+            yield_now();
+            return;
+        }
+        sent += 1;
+    }
+}
+
+/// VFS server task entry (wave32, serving since wave37): same
+/// vspace/cspace as init (keyboard-driver pattern), serving wire
+/// frames on the VFS endpoint for as long as the task runs.
 extern "C" fn vfs_server_thread_entry() -> ! {
-    let _retained = unsafe { (*core::ptr::addr_of!(VFS_SERVER_RETAINED)).is_some() };
     loop {
-        let mut out = RecvOutput::new();
-        let _ = recv_word(vfs_boot::CPTR_VFS_ENDPOINT, &mut out);
+        vfs_server_serve_one();
         yield_now();
     }
 }
@@ -2177,8 +2299,8 @@ fn boot_vfs_server() {
             // Seam B1 cleared: the dependency is linked and the heap was
             // initialized above, so construct and configure for real —
             // the same sequence as the r01a ShellFs host stack. The
-            // server is retained for the spawn step below: the task
-            // blocks receiving on the endpoint (dispatch lands with B2).
+            // server is retained for the spawn step below; the spawned
+            // entry serves wire frames as they arrive (wave37).
             Step::ConstructServer => {
                 let mut server = VfsServer::new();
                 let pid = ProcessId::new(vfs_boot::VFS_CLIENT_PID);
@@ -2215,8 +2337,9 @@ fn boot_vfs_server() {
             }
             // Spawn the retained server on its own task
             // (keyboard-driver pattern: init vspace/cspace inherited,
-            // no payload copy). The entry blocks receiving on the VFS
-            // endpoint; dispatch lands with the guest transport (B2).
+            // no payload copy). The entry serves wire frames on the
+            // VFS endpoint; no client can send until the grant step
+            // below lands (seam B2 reply delivery).
             Step::SpawnTask => match retained_server.take() {
                 Some(server) => {
                     unsafe {
@@ -2241,15 +2364,19 @@ fn boot_vfs_server() {
                 }
                 None => StepOutcome::Failed,
             },
-            // Seam B2 (see vfs_boot.rs): no guest transport exists and
-            // the shell payload holds no send door yet, so a minted
-            // cap would grant nothing usable. The shell task is now
-            // retained by validation on the success path (wave34, seam
-            // B4 cleared), and cnode_mint already mints send-only
-            // endpoint caps into child cspaces elsewhere in this file,
-            // so the grant step needs only the shell-side send door,
-            // not a new kernel door. Readiness is published last and
-            // stays blocked behind the grant.
+            // Seam B2 (see vfs_boot.rs): the entry loop serves wire
+            // frames and the mint shapes for this grant are proven
+            // (shell cspace retained live after validation with
+            // slots 12/13 free, cnode_mint into a child cspace in
+            // the echo setup), but granting today would wedge the
+            // shell console on its second file command: Open and
+            // ReadDir replies are multi-frame, the shell reply door
+            // receives exactly one message per command, and
+            // endpoints are rendezvous, so the server would block
+            // mid-reply while the shell blocks on its next send.
+            // The grant lands when the shell door drains full
+            // replies. Readiness is published last and stays
+            // blocked behind the grant.
             Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked,
         };
         state = vfs_boot::advance(state, step, outcome);
