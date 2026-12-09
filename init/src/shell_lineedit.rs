@@ -402,8 +402,11 @@ impl LineEditor {
             }
             _ => {
                 // Control byte aborts the CSI and is reprocessed; high or
-                // DEL bytes are swallowed without polluting the buffer.
-                if b < 0x20 || b == 0x7F {
+                // DEL bytes abort the CSI and are swallowed without
+                // polluting the buffer, so a stray 0x80..=0xFF byte cannot
+                // trap the editor in CSI state (where the next printable
+                // byte would dispatch as a spurious CSI final).
+                if b < 0x20 || b == 0x7F || b >= 0x80 {
                     self.esc = EscState::Ground;
                     if b < 0x20 {
                         return self.feed_ground(b);

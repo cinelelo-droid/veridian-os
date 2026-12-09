@@ -198,6 +198,37 @@ fn partial_csi_then_ctrl_c_aborts_sequence_and_clears() {
 }
 
 #[test]
+fn csi_high_byte_aborts_sequence_without_trapping_editor() {
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"ab");
+    // A stray high byte inside a CSI aborts the sequence (swallowed,
+    // like DEL) instead of leaving the editor stuck in CSI state.
+    let ev = ed.feed(b"\x1b[\x80");
+    assert!(!ev.line_changed);
+    assert!(!ed.has_pending_escape());
+    assert_eq!(ed.line(), b"ab");
+    // The next printable byte is ordinary input, not a CSI final byte.
+    typed(&mut ed, b"X");
+    assert_eq!(ed.line(), b"abX");
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn csi_high_byte_then_arrow_byte_is_not_spurious_history_recall() {
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"old");
+    assert_eq!(submit(&mut ed), b"old");
+    typed(&mut ed, b"ab");
+    // ESC [ 0xFF 'A': the high byte aborts, so 'A' inserts literally
+    // instead of dispatching Up and recalling "old".
+    let ev = ed.feed(b"\x1b[\xffA");
+    assert!(ev.line_changed);
+    assert_eq!(ed.line(), b"abA");
+    assert!(!ed.has_pending_escape());
+    assert!(ed.check_invariant());
+}
+
+#[test]
 fn cursor_invariant_holds_after_every_key_of_a_mixed_stream() {
     let mut ed = LineEditor::new();
     // Mixed stream: printables, controls, arrows, history, partial CSI.
