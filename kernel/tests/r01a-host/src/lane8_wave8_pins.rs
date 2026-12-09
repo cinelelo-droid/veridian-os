@@ -63,11 +63,12 @@ fn leak(img: [u8; 4096]) -> &'static [u8] {
 // ---------------------------------------------------------------------
 
 /// Guard balance inside `configure_user_thread_identity_inner`: one
-/// admission begin, an end on every exit after a successful begin
-/// (stale / not-found / active-or-dying / funnel-refusal / success),
-/// none on the begin-failure exit; the re-walk sits under that guard
-/// and the THREAD lock, before the first identity assignment; the
-/// refusal segment balances the guard and touches no identity field.
+/// admission begin and one admission end (wave-10 proc9 hoisted the
+/// end after the edit-lock closure, so every exit balances through
+/// it); none on the begin-failure exit before the closure. The
+/// re-walk sits under that guard and the THREAD lock, after the
+/// EDIT acquisition (B1 fix (a) order), before the first identity
+/// assignment; the refusal segment touches no identity field.
 #[test]
 fn wave8_funnel_inner_guard_balanced_commit_after_rewalk_pin() {
     let src = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
@@ -81,9 +82,12 @@ fn wave8_funnel_inner_guard_balanced_commit_after_rewalk_pin() {
     assert_eq!(inner.matches(begin).count(), 1, "one funnel admission begin");
     assert_eq!(
         inner.matches(end).count(),
-        5,
-        "one end per post-begin exit (stale, not-found, active, refusal, success)"
+        1,
+        "single hoisted end after the edit-lock closure balances every exit"
     );
+    let edit_at = inner
+        .find("with_page_table_edit_locked")
+        .expect("wave-10 EDIT acquisition anchor");
     assert_eq!(
         inner.matches("return Err").count(),
         5,
@@ -94,6 +98,10 @@ fn wave8_funnel_inner_guard_balanced_commit_after_rewalk_pin() {
         .find("THREADS[thread_idx].lock()")
         .expect("THREAD lock anchor");
     assert!(begin_at < lock_at, "admission begin precedes the THREAD lock");
+    assert!(
+        edit_at < lock_at,
+        "EDIT is acquired before the THREAD lock (B1 fix (a) order)"
+    );
     let begin_fail_seg = &inner[begin_at..lock_at];
     assert!(
         !begin_fail_seg.contains("vspace_thread_admission_end"),
@@ -111,7 +119,7 @@ fn wave8_funnel_inner_guard_balanced_commit_after_rewalk_pin() {
         "re-walk precedes the first identity commit assignment"
     );
     let validate_at = inner
-        .find("validate_entry_mapped(entry, &fresh_windows[..fresh_window_count])")
+        .find("crate::sched::spawn::validate_entry_mapped(")
         .expect("fresh-walk validation anchor");
     let unchanged_at = inner
         .find("match expected_levels")
@@ -135,8 +143,10 @@ fn wave8_funnel_inner_guard_balanced_commit_after_rewalk_pin() {
     );
     assert!(refusal.contains("err.reason()"), "validation refusal reports its reason");
     assert!(
-        refusal.contains("drop(thread);") && refusal.contains(end),
-        "refusal drops the THREAD lock and balances the admission guard"
+        refusal.contains("return Err(reason);") && !refusal.contains("drop(thread);"),
+        "refusal returns from the closure (THREAD guard drops at closure \
+         exit); the single post-closure admission end balances the guard \
+         on every exit"
     );
     for field in [
         "entry_slot.switch_ctx =",

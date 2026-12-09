@@ -469,11 +469,12 @@ fn lane8_wave9_gpa_shared_prepare_both_backends_pin() {
 // (4) Edit-lock audits (Lane 3 proc8 + Lane 7 sec7)
 // ---------------------------------------------------------------------
 
-/// The edit lock is still private with exactly two takes and no
-/// accessor at the Wave-9 tip: both audits' factual basis. Any new
-/// take, try-lock, or accessor would reopen lock-order review.
+/// The edit lock is still private at the Wave-9+10 tip: exactly
+/// three takes (map_page, unmap_page, and the wave-10
+/// `with_page_table_edit_locked` accessor proc9 landed for B1 fix
+/// (a)). Any further take or try-lock reopens lock-order review.
 #[test]
-fn lane8_wave9_edit_lock_private_exactly_two_takes_pin() {
+fn lane8_wave9_edit_lock_private_accessor_three_takes_pin() {
     let vmm = source_pins::read_anchor("kernel/src/mm/vmm.rs");
     let n: String = vmm.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
@@ -487,27 +488,28 @@ fn lane8_wave9_edit_lock_private_exactly_two_takes_pin() {
     );
     assert_eq!(
         n.matches("PAGE_TABLE_EDIT_LOCK.lock()").count(),
-        2,
-        "map_page and unmap_page must remain the only takes"
+        3,
+        "map_page, unmap_page, and the with_page_table_edit_locked accessor"
     );
     assert!(
         !n.contains("PAGE_TABLE_EDIT_LOCK.try_lock"),
         "no try-lock path may appear beside the funnel takes"
     );
     assert!(
-        !n.contains("with_page_table_edit_locked"),
-        "no edit-lock accessor may exist (both audits STOP)"
+        n.contains("pub(crate) fn with_page_table_edit_locked"),
+        "accessor must stay crate-private (B1 fix (a))"
     );
 }
 
-/// AB-BA re-derived independently at the tip: the funnels hold the
-/// edit lock across their shootdown; on success the flush drops the
-/// coordinator and then sweeps `THREADS` still under that guard
-/// (`EDIT -> THREADS`); the CONFIGURE funnel holds the target
-/// `THREADS` lock across its lock-free re-walk and holds no edit
-/// lock (`THREAD -> EDIT` would cycle). The IPI handler takes no lock.
+/// Lock order re-derived independently at the tip: the funnels hold
+/// the edit lock across their shootdown; on success the flush drops
+/// the coordinator and then sweeps `THREADS` still under that guard
+/// (`EDIT -> THREADS`); since wave-10 proc9 (B1 fix (a)) the
+/// CONFIGURE funnel acquires EDIT BEFORE the target `THREADS` lock
+/// and holds both across inspect+commit, matching the sweep edge
+/// instead of cycling against it. The IPI handler takes no lock.
 #[test]
-fn lane8_wave9_edit_lock_ab_ba_rederivation_pin() {
+fn lane8_wave9_edit_lock_ab_ba_corrected_order_pin() {
     // Funnel half: each take precedes its funnel's flush.
     let vmm = source_pins::read_anchor("kernel/src/mm/vmm.rs");
     let n: String = vmm.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -518,14 +520,14 @@ fn lane8_wave9_edit_lock_ab_ba_rederivation_pin() {
         .match_indices("flush_vspace_invalidations_batched(")
         .map(|(i, _)| i)
         .collect();
-    assert_eq!(locks.len(), 2);
+    assert_eq!(locks.len(), 3, "map, unmap, and accessor takes");
     assert_eq!(flushes.len(), 2, "exactly two production shootdown sites");
     assert!(
-        map_sig < locks[0] && locks[0] < flushes[0] && flushes[0] < unmap_sig,
+        map_sig < locks[1] && locks[1] < flushes[0] && flushes[0] < unmap_sig,
         "map_page must hold EDIT across its shootdown sweep"
     );
     assert!(
-        unmap_sig < locks[1] && locks[1] < flushes[1],
+        unmap_sig < locks[2] && locks[2] < flushes[1],
         "unmap_page must hold EDIT across its shootdown sweep"
     );
 
@@ -545,22 +547,26 @@ fn lane8_wave9_edit_lock_ab_ba_rederivation_pin() {
         "sweep must take THREADS slots (the EDIT -> THREADS edge)"
     );
 
-    // Funnel half: THREADS held across the re-walk, no edit lock held.
+    // Funnel half (wave-10): EDIT acquired before THREADS, both held
+    // across the re-walk — the same edge direction as the sweep.
     let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
     let inner = window(
         &sched,
         "fn configure_user_thread_identity_inner(",
         "/// Start thread execution.",
     );
+    let edit_at = inner
+        .find("with_page_table_edit_locked")
+        .expect("funnel EDIT acquisition");
     let lock_at = inner.find("THREADS[thread_idx].lock()").expect("funnel THREAD lock");
     let walk_at = inner
         .find("inspect_page(VirtAddr::new(entry))")
         .expect("funnel re-walk");
-    assert!(lock_at < walk_at, "re-walk runs under the THREAD lock");
     assert!(
-        !inner.contains("PAGE_TABLE_EDIT_LOCK"),
-        "funnel must not hold the edit lock (proc8 STOP)"
+        edit_at < lock_at,
+        "funnel must take EDIT before THREADS (B1 fix (a), no AB-BA)"
     );
+    assert!(lock_at < walk_at, "re-walk runs under both locks");
 
     // Handler half: lock-free, so a sender under EDIT never waits on
     // a THREAD holder through the handler path.

@@ -567,23 +567,29 @@ fn usercopy_residual_window_exact_and_edit_lock_private_pin() {
 
 /// Wave-9 (Lane 7 sec7) edit-lock ordering audit pins. The audit
 /// (`docs/validation/2026-12-09-page-table-edit-lock-audit.md`) found
-/// exactly two edit-lock takes, both inside the funnels, each held
-/// across its shootdown — plus a `THREADS` sweep under the edit lock
-/// that makes the naive copy hold (`THREADS -> EDIT`) an AB-BA
-/// deadlock. These pins hold the factual basis exact; the wave-8 pin
-/// above already covers privacy, so it is not duplicated here.
+/// two funnel edit-lock takes held across each shootdown — plus a
+/// `THREADS` sweep under the edit lock that makes the naive copy
+/// hold (`THREADS -> EDIT`) an AB-BA deadlock. Wave-10 proc9 added
+/// the crate-private `with_page_table_edit_locked` accessor (third
+/// take, B1 fix (a) EDIT-before-THREADS). These pins hold the
+/// factual basis exact; the wave-8 pin above already covers
+/// privacy, so it is not duplicated here.
 #[test]
 fn edit_lock_taken_exactly_twice_inside_both_funnels_pin() {
     let vmm = source_pins::read_anchor("kernel/src/mm/vmm.rs");
     let n: String = vmm.split_whitespace().collect::<Vec<_>>().join(" ");
     assert_eq!(
         n.matches("PAGE_TABLE_EDIT_LOCK.lock()").count(),
-        2,
-        "exactly two edit-lock takes may exist (map_page, unmap_page)"
+        3,
+        "exactly three edit-lock takes may exist (accessor, map_page, unmap_page)"
+    );
+    assert!(
+        n.contains("pub(crate) fn with_page_table_edit_locked"),
+        "accessor must stay crate-private"
     );
     assert!(
         !n.contains("PAGE_TABLE_EDIT_LOCK.try_lock"),
-        "no try-lock path may appear beside the two funnel takes"
+        "no try-lock path may appear beside the funnel takes"
     );
     let map_sig = n
         .find("pub fn map_page(&mut self")
@@ -603,11 +609,11 @@ fn edit_lock_taken_exactly_twice_inside_both_funnels_pin() {
     // Each take sits inside its funnel, before that funnel's flush:
     // the guard provably spans PTE edit + acknowledged shootdown.
     assert!(
-        map_sig < locks[0] && locks[0] < flushes[0] && flushes[0] < unmap_sig,
+        map_sig < locks[1] && locks[1] < flushes[0] && flushes[0] < unmap_sig,
         "map_page must take the edit lock before its shootdown"
     );
     assert!(
-        unmap_sig < locks[1] && locks[1] < flushes[1],
+        unmap_sig < locks[2] && locks[2] < flushes[1],
         "unmap_page must take the edit lock before its shootdown"
     );
 }
