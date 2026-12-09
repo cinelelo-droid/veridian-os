@@ -2542,3 +2542,357 @@ fn loader_spawn_agent_stays_legacy_pin() {
         "spawn_agent must not carry an arg block yet"
     );
 }
+
+// ---------------------------------------------------------------------
+// Lane 3 wave-15: delivery race contract between probe and EDIT
+// recheck. `deliver_arg_block_at_start` probes the target under
+// its THREAD lock, then revalidates under the page-table EDIT
+// lock. The production scheduler is not host-mountable here:
+// r01a mounts a stub `sched::scheduler` (`TestTcb` in lib.rs,
+// no arg block, no context) and the real funnel needs the arch
+// switch frame, the VSpace admission registry, the EDIT lock,
+// and the stored-plan in-VSpace copy walk. A behavioral race
+// (flipping a field between probe and recheck) therefore
+// cannot run without inventing harness machinery, so each leg
+// is pinned at source level in the delivery-fn window: probe
+// legs fall through to the untouched `Ok(())`; every recheck
+// leg returns the retryable `thread changed while starting`
+// refusal before layout, copy, frame rewrite, or any clear.
+// ---------------------------------------------------------------------
+
+/// Absolute position of `needle` at or after the EDIT lock, so
+/// recheck legs cannot drift onto the identically-worded probe
+/// guards above the admission guard.
+fn after_edit(window: &str, needle: &str) -> usize {
+    let edit_at = window
+        .find("with_page_table_edit_locked")
+        .expect("delivery must take the page-table EDIT lock");
+    window[edit_at..]
+        .find(needle)
+        .unwrap_or_else(|| panic!("delivery recheck leg must exist under EDIT: {needle}"))
+        + edit_at
+}
+
+/// Positions of layout, stored-plan copy, and length clear —
+/// the three effects every changed-target refusal must precede.
+fn layout_copy_clear(window: &str) -> (usize, usize, usize) {
+    let layout_at = window
+        .find("spawn::arg_delivery_layout(")
+        .expect("delivery geometry must come from the pure spawn helper");
+    let copy_at = window
+        .find("copy_to_user_in_vspace(vspace, layout.block_ptr, &block[..len])")
+        .expect("delivery must copy via the stored-plan in-VSpace helper");
+    let clear_at = window
+        .find("entry_slot.tcb.arg_block_len = 0;")
+        .expect("delivery must clear the stored length after the copy");
+    (layout_at, copy_at, clear_at)
+}
+
+/// Probe symmetry: every probe guard (generation, dying, rip,
+/// state, pending length) is a conjunct of the single match
+/// guard, in that order, and any failing leg takes the sole
+/// `_ => return Ok(())` fallback with the probed VSpace
+/// captured on success. The probe slice (before the admission
+/// guard) carries no `Err`, layout, copy, or clear, so a
+/// non-pending target reaches the legacy checks untouched.
+#[test]
+fn arg_block_probe_legs_ok_untouched_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let window = deliver_fn_window(&src);
+    let begin_at = window
+        .find("vspace_thread_admission_begin(vspace)")
+        .expect("delivery must take the admission guard after the probe");
+    let probe = &window[..begin_at];
+
+    let vspace_at = probe
+        .find("let vspace = {")
+        .expect("probe must bind the probed VSpace local");
+    let gen_at = probe
+        .find("entry.tcb.generation == generation")
+        .expect("probe must gate on the start generation");
+    let dying_at = probe
+        .find("!entry.tcb.dying")
+        .expect("probe must gate on not-dying");
+    let rip_at = probe
+        .find("entry.tcb.context.rip != 0")
+        .expect("probe must gate on a configured entry (rip != 0)");
+    let state_at = probe
+        .find("entry.tcb.state == ThreadState::Inactive")
+        .expect("probe must gate on Inactive");
+    let len_at = probe
+        .find("entry.tcb.arg_block_len > 0")
+        .expect("probe must gate on a pending stored block");
+    assert!(
+        vspace_at < gen_at
+            && gen_at < dying_at
+            && dying_at < rip_at
+            && rip_at < state_at
+            && state_at < len_at,
+        "probe guards must conjunct in order: generation, dying, rip, state, len"
+    );
+    assert_eq!(
+        probe.matches("entry.tcb.generation == generation").count(),
+        1,
+        "probe slice must carry the generation guard exactly once"
+    );
+
+    let capture_at = probe
+        .find("entry.tcb.vspace_root")
+        .expect("probe success arm must capture the probed VSpace");
+    let ok_at = probe
+        .find("_ => return Ok(()),")
+        .expect("probe fallback must yield Ok untouched");
+    assert!(
+        len_at < capture_at && capture_at < ok_at,
+        "probe must capture the VSpace on match and fall through Ok otherwise"
+    );
+    assert_eq!(
+        probe.matches("return Ok(())").count(),
+        1,
+        "probe must carry exactly one Ok fallback"
+    );
+    assert!(
+        !probe.contains("return Err(")
+            && !probe.contains("arg_delivery_layout(")
+            && !probe.contains("copy_to_user_in_vspace(")
+            && !probe.contains("arg_block_len = 0;")
+            && !probe.contains("arg_block = [0;"),
+        "probe legs must refuse nothing and touch nothing before admission"
+    );
+}
+
+/// Recheck leg (generation): a generation bump between probe
+/// and recheck (slot reused or reconfigured under a new
+/// identity) hits the match-arm refusal under EDIT, before
+/// layout, copy, or any clear — START refuses untouched.
+#[test]
+fn arg_block_recheck_generation_mismatch_refuses_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let window = deliver_fn_window(&src);
+    let edit_at = window
+        .find("with_page_table_edit_locked")
+        .expect("delivery must take the page-table EDIT lock");
+    let guard_at = after_edit(
+        window,
+        "Some(entry) if entry.tcb.generation == generation => entry,",
+    );
+    let refusal_at = after_edit(
+        window,
+        "_ => return Err(\"thread changed while starting\"),",
+    );
+    let (layout_at, copy_at, clear_at) = layout_copy_clear(window);
+    assert!(
+        edit_at < guard_at
+            && guard_at < refusal_at
+            && refusal_at < layout_at
+            && layout_at < copy_at
+            && copy_at < clear_at,
+        "generation recheck must refuse START before layout, copy, and clear"
+    );
+}
+
+/// Recheck leg (dying): a dying flip between probe and recheck
+/// is one disjunct of the combined under-EDIT recheck, whose
+/// single refusal precedes layout, copy, and clear.
+#[test]
+fn arg_block_recheck_dying_flip_refuses_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let window = deliver_fn_window(&src);
+    let edit_at = window
+        .find("with_page_table_edit_locked")
+        .expect("delivery must take the page-table EDIT lock");
+    let leg_at = after_edit(window, "entry_slot.tcb.dying");
+    let refusal_at = after_edit(window, "return Err(\"thread changed while starting\");");
+    let (layout_at, copy_at, clear_at) = layout_copy_clear(window);
+    assert!(
+        edit_at < leg_at
+            && leg_at < refusal_at
+            && refusal_at < layout_at
+            && layout_at < copy_at
+            && copy_at < clear_at,
+        "dying recheck must refuse START before layout, copy, and clear"
+    );
+}
+
+/// Recheck leg (rip): the entry being cleared to rip 0 between
+/// probe and recheck (unconfigured) refuses START under EDIT
+/// before layout, copy, and clear.
+#[test]
+fn arg_block_recheck_zero_rip_refuses_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let window = deliver_fn_window(&src);
+    let edit_at = window
+        .find("with_page_table_edit_locked")
+        .expect("delivery must take the page-table EDIT lock");
+    let leg_at = after_edit(window, "entry_slot.tcb.context.rip == 0");
+    let refusal_at = after_edit(window, "return Err(\"thread changed while starting\");");
+    let (layout_at, copy_at, clear_at) = layout_copy_clear(window);
+    assert!(
+        edit_at < leg_at
+            && leg_at < refusal_at
+            && refusal_at < layout_at
+            && layout_at < copy_at
+            && copy_at < clear_at,
+        "zero-rip recheck must refuse START before layout, copy, and clear"
+    );
+}
+
+/// Recheck leg (state): any state change away from Inactive
+/// between probe and recheck (a concurrent starter or
+/// suspender won the target) refuses START under EDIT before
+/// layout, copy, and clear, so delivery cannot run twice.
+#[test]
+fn arg_block_recheck_non_inactive_state_refuses_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let window = deliver_fn_window(&src);
+    let edit_at = window
+        .find("with_page_table_edit_locked")
+        .expect("delivery must take the page-table EDIT lock");
+    let leg_at = after_edit(window, "entry_slot.tcb.state != ThreadState::Inactive");
+    let refusal_at = after_edit(window, "return Err(\"thread changed while starting\");");
+    let (layout_at, copy_at, clear_at) = layout_copy_clear(window);
+    assert!(
+        edit_at < leg_at
+            && leg_at < refusal_at
+            && refusal_at < layout_at
+            && layout_at < copy_at
+            && copy_at < clear_at,
+        "non-Inactive recheck must refuse START before layout, copy, and clear"
+    );
+}
+
+/// Recheck leg (vspace): a VSpace switch between probe and
+/// recheck compares against the probed `vspace` local (never
+/// the entry's own new root) and refuses START under EDIT
+/// before layout, copy, and clear — the block cannot land in
+/// the wrong address space.
+#[test]
+fn arg_block_recheck_vspace_switch_refuses_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let window = deliver_fn_window(&src);
+    let edit_at = window
+        .find("with_page_table_edit_locked")
+        .expect("delivery must take the page-table EDIT lock");
+    let leg_at = after_edit(window, "entry_slot.tcb.vspace_root != vspace");
+    let refusal_at = after_edit(window, "return Err(\"thread changed while starting\");");
+    let (layout_at, copy_at, clear_at) = layout_copy_clear(window);
+    assert!(
+        edit_at < leg_at
+            && leg_at < refusal_at
+            && refusal_at < layout_at
+            && layout_at < copy_at
+            && copy_at < clear_at,
+        "VSpace-switch recheck must refuse START before layout, copy, and clear"
+    );
+}
+
+/// Recheck leg (len): the stored length being cleared to 0
+/// between probe and recheck (a concurrent zero-pair
+/// reconfigure, or a concurrent delivery that already
+/// consumed the block) refuses START under EDIT before
+/// layout, copy, and clear — the refusal itself clears
+/// nothing, so the winner's state stands.
+#[test]
+fn arg_block_recheck_len_cleared_refuses_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let window = deliver_fn_window(&src);
+    let edit_at = window
+        .find("with_page_table_edit_locked")
+        .expect("delivery must take the page-table EDIT lock");
+    let leg_at = after_edit(window, "entry_slot.tcb.arg_block_len == 0");
+    let refusal_at = after_edit(window, "return Err(\"thread changed while starting\");");
+    let (layout_at, copy_at, clear_at) = layout_copy_clear(window);
+    assert!(
+        edit_at < leg_at
+            && leg_at < refusal_at
+            && refusal_at < layout_at
+            && layout_at < copy_at
+            && copy_at < clear_at,
+        "len-cleared recheck must refuse START before layout, copy, and clear"
+    );
+}
+
+/// Full recheck chain: admission, EDIT, generation guard and
+/// refusal, then the combined dying/rip/state/vspace/len
+/// disjuncts and their refusal, then layout, copy, frame
+/// rewrite, block zero, and length clear — strictly ordered.
+/// The changed-target refusal appears at exactly the two
+/// recheck sites, and the under-EDIT slice before layout
+/// writes no frame, context, block byte, or length, so every
+/// refusal leaves the stored target untouched for a retry.
+#[test]
+fn arg_block_recheck_chain_before_layout_copy_clear_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let window = deliver_fn_window(&src);
+
+    let begin_at = window
+        .find("vspace_thread_admission_begin(vspace)")
+        .expect("delivery must take the admission guard before EDIT");
+    let edit_at = window
+        .find("with_page_table_edit_locked")
+        .expect("delivery must take the page-table EDIT lock");
+    let gen_guard_at = after_edit(
+        window,
+        "Some(entry) if entry.tcb.generation == generation => entry,",
+    );
+    let gen_refusal_at = after_edit(
+        window,
+        "_ => return Err(\"thread changed while starting\"),",
+    );
+    let dying_at = after_edit(window, "entry_slot.tcb.dying");
+    let rip_at = after_edit(window, "entry_slot.tcb.context.rip == 0");
+    let state_at = after_edit(window, "entry_slot.tcb.state != ThreadState::Inactive");
+    let vspace_at = after_edit(window, "entry_slot.tcb.vspace_root != vspace");
+    let len_at = after_edit(window, "entry_slot.tcb.arg_block_len == 0");
+    let refusal_at = after_edit(window, "return Err(\"thread changed while starting\");");
+    let layout_at = window
+        .find("spawn::arg_delivery_layout(")
+        .expect("delivery geometry must come from the pure spawn helper");
+    let copy_at = window
+        .find("copy_to_user_in_vspace(vspace, layout.block_ptr, &block[..len])")
+        .expect("delivery must copy via the stored-plan in-VSpace helper");
+    let frame_at = window
+        .find("entry_slot.switch_ctx = crate::arch::Context::new_user_thread(")
+        .expect("delivery must rewrite the frozen switch frame after the copy");
+    let zero_at = window
+        .find("entry_slot.tcb.arg_block = [0; crate::sched::spawn::MAX_ARG_BLOCK];")
+        .expect("delivery must zero the stored block after the copy");
+    let clear_at = window
+        .find("entry_slot.tcb.arg_block_len = 0;")
+        .expect("delivery must clear the stored length after the copy");
+    assert!(
+        begin_at < edit_at
+            && edit_at < gen_guard_at
+            && gen_guard_at < gen_refusal_at
+            && gen_refusal_at < dying_at
+            && dying_at < rip_at
+            && rip_at < state_at
+            && state_at < vspace_at
+            && vspace_at < len_at
+            && len_at < refusal_at
+            && refusal_at < layout_at
+            && layout_at < copy_at
+            && copy_at < frame_at
+            && frame_at < zero_at
+            && zero_at < clear_at,
+        "recheck chain must run admission, EDIT, generation, combined legs, \
+         refusal, then layout, copy, frame, zero, clear"
+    );
+    assert_eq!(
+        window
+            .matches("Err(\"thread changed while starting\")")
+            .count(),
+        2,
+        "changed-target refusal must exist at exactly the two recheck sites"
+    );
+    let pre_layout = &window[edit_at..layout_at];
+    assert!(
+        !pre_layout.contains("arg_block_len = 0;")
+            && !pre_layout.contains("arg_block = [0;")
+            && !pre_layout.contains("switch_ctx =")
+            && !pre_layout.contains(".context.rsp =")
+            && !pre_layout.contains(".context.rdi =")
+            && !pre_layout.contains(".context.rsi ="),
+        "no recheck refusal may touch frame, context, block, or length"
+    );
+}
