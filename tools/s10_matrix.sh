@@ -22,9 +22,15 @@ run_tier() {
         # fresh log/sidecar for this iteration
         rm -f "$RR/logs/r02bi3ar2-smp$S.log" "$RR/logs/r02bi3ar2-smp$S.cmd.txt" \
               "$RR/smp$S-m.run.classify.txt" "$RR/smp$S-m.run.verify.txt"
-        local MODE_ARGS=()
+        # Wrapper exit code is the per-run verdict (phase2 green_check:
+        # iter1_exit_status=124 + tier markers). It must propagate on every
+        # iteration -- never discarded -- or a RED finalize goes silently
+        # green whenever the verify/classify artifact alone looks PASS.
+        local WRC=0
         if [[ $i -eq 1 ]]; then
-            MODE_ARGS=(run)
+            tools/phase2_boot_run.sh run --smp "$S" --run-id "smp$S-m" \
+                --out "$RR" > "$RR/w-$NN.out" 2>&1
+            WRC=$?
         else
             # base runner with --skip-build; wrapper cannot pass it through,
             # so drive the base runner directly, then finalize via wrapper.
@@ -32,15 +38,11 @@ run_tier() {
                 > "$RR/w-$NN.out" 2>&1
             local rc=$?
             tools/phase2_boot_run.sh finalize --smp "$S" --run-id "smp$S-m" --out "$RR" \
-                --runner-rc "$rc" >> "$RR/w-$NN.out" 2>&1 || true
+                --runner-rc "$rc" >> "$RR/w-$NN.out" 2>&1
+            WRC=$?
         fi
-        if [[ $i -eq 1 ]]; then
-            tools/phase2_boot_run.sh "${MODE_ARGS[@]}" --smp "$S" --run-id "smp$S-m" \
-                --out "$RR" > "$RR/w-$NN.out" 2>&1
-        fi
-        local WRC=$?
-        cp "$RR/logs/r02bi3ar2-smp$S.log" "$T/$NN.log"
-        cp "$RR/logs/r02bi3ar2-smp$S.cmd.txt" "$T/$NN.cmd.txt"
+        cp "$RR/logs/r02bi3ar2-smp$S.log" "$T/$NN.log" || WRC=1
+        cp "$RR/logs/r02bi3ar2-smp$S.cmd.txt" "$T/$NN.cmd.txt" || WRC=1
         if [[ "$S" == 1 ]]; then
             cp "$RR/smp$S-m.classify.txt" "$T/smp1-$NN.classify.txt" 2>/dev/null
             grep -q "^CLASSIFICATION=BspOnly$" "$T/smp1-$NN.classify.txt" 2>/dev/null || WRC=1
@@ -48,6 +50,28 @@ run_tier() {
             cp "$RR/smp$S-m.verify.txt" "$T/smp$S-$NN.verify.txt" 2>/dev/null
             grep -q "^PASS: R2 Success" "$T/smp$S-$NN.verify.txt" 2>/dev/null || WRC=1
         fi
+        # WS4 sidecar contract: every key phase2_boot_run.sh append_sidecar
+        # writes must be present with its value domain intact, plus the
+        # closure iter1_exit_status=124 invariant (closure_boot_matrix.sh).
+        # Missing or drifted keys are RED, never silently green.
+        local SC="$T/$NN.cmd.txt"
+        grep -q '^iter1_exit_status=124$' "$SC" 2>/dev/null || WRC=1
+        grep -q "^ws4_run_id=smp$S-m$" "$SC" 2>/dev/null || WRC=1
+        grep -qE '^ws4_runner_exit=[0-9]+$' "$SC" 2>/dev/null || WRC=1
+        grep -qE '^ws4_wall_time_ns=[0-9]+$' "$SC" 2>/dev/null || WRC=1
+        grep -qE '^ws4_wall_time_ms=[0-9]+$' "$SC" 2>/dev/null || WRC=1
+        grep -qE '^ws4_recorded_at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' "$SC" 2>/dev/null || WRC=1
+        grep -qE '^backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)$' "$SC" 2>/dev/null || WRC=1
+        grep -qE "^ws4_env_string=WS4-CANON-1|qemu=[^|]+|accel=(kvm|tcg|UNKNOWN)|cpu=host,migratable=off|machine=q35|mem=256M|smp=$S|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)|host=[^|]+$" "$SC" 2>/dev/null || WRC=1
+        local env_accel env_backend
+        env_accel="$(grep -m1 '^ws4_env_string=' "$SC" 2>/dev/null | tr '|' '\n' | sed -n 's/^accel=//p' | head -n 1)"
+        env_backend="$(grep -m1 '^ws4_env_string=' "$SC" 2>/dev/null | tr '|' '\n' | sed -n 's/^backend=//p' | head -n 1)"
+        case "$env_accel/$env_backend" in
+            kvm/*-KVM) ;;
+            tcg/*-TCG) ;;
+            UNKNOWN/UNKNOWN) ;;
+            *) WRC=1 ;;
+        esac
         # hard invariants for every run
         grep -q "#PF DEBUG" "$T/$NN.log" && WRC=1
         grep -q "PHASE2. platform manifest frozen" "$T/$NN.log" || WRC=1
