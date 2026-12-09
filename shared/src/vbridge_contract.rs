@@ -58,6 +58,20 @@
 //! still holds). The codec itself — the header type, header
 //! encode/decode, the op-table constant and header-typed validation
 //! — remains deferred, exactly as recorded above.
+//!
+//! NOTE (`orch2/lane5-bridge5` completeness audit): every public
+//! item of the alpha file has now been classified against this line.
+//! Landed here and in `vb_decide`/`vb_frame_bounds`: all constants
+//! above (the bare single-value version name stays intentionally
+//! absent; the window pair is canonical), the §5 membership and
+//! minimum-payload validators, version negotiation (typed form),
+//! and — ported by this lane as the last portable-pure remainder —
+//! feature negotiation ([`crate::vb_decide::negotiate_features`],
+//! a pure mask over [`VB_FEATURES_V1`]). Still deferred by name,
+//! pinned host-side in `r_l5_bridge`: the header type, the header
+//! encode and decode entry points, the closed op-table constant,
+//! and the header-typed frame validator (its length-taking twin
+//! landed in wave 4). No portable-pure alpha item remains unlanded.
 
 // ── Binding (§2) — AF_VSOCK-over-virtio-vsock ────────────────────────
 

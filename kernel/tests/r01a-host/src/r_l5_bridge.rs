@@ -611,4 +611,82 @@ mod tests {
             );
         }
     }
+
+    // ── 8. Completeness audit (orch2/lane5-bridge5) ─────────────────
+
+    /// Feature negotiation (the last portable-pure remainder, ported
+    /// by this lane): the offered mask intersected with the v1 set —
+    /// at v1 the mask is empty, so every offer (incl. all-bits) masks
+    /// to zero, exactly the alpha pin. Pure `u32` predicate: no bytes,
+    /// no wire behaviour, ADR-0016-safe.
+    #[test]
+    fn vb1_feature_negotiation_masks_to_v1() {
+        use crate::vb_decide::negotiate_features;
+
+        assert_eq!(negotiate_features(0), 0);
+        assert_eq!(negotiate_features(u32::MAX), 0);
+        assert_eq!(negotiate_features(1), 0);
+        assert_eq!(negotiate_features(vb::VB_FEATURES_V1), 0);
+        for offered in [0u32, 1, 0xDEAD_BEEF, u32::MAX] {
+            assert_eq!(negotiate_features(offered), offered & vb::VB_FEATURES_V1);
+        }
+        let decide_src = read_anchor("shared/src/vb_decide.rs");
+        assert!(
+            decide_src.contains("pub const fn negotiate_features"),
+            "missing feature-negotiation anchor in vb_decide"
+        );
+    }
+
+    /// Completeness inventory, pinned by name so drift fails loudly:
+    /// every alpha public item is either landed (constants in
+    /// `vbridge_contract`; pure validators/negotiation in
+    /// `vb_decide`; length bounds in `vb_frame_bounds`) or in the
+    /// deferred codec/wire set below. The deferred five must stay
+    /// absent from both non-test surfaces until an ADR-0016 wire
+    /// decision lands them; landing any one must update this pin in
+    /// the same change. Needles are fragment-assembled, matching the
+    /// pins above. (Out-of-contract alpha session/codec types in
+    /// `vmm_smoke` were audited for this inventory and stay deferred
+    /// wholesale with the wire; they were never in this contract.)
+    #[test]
+    fn vb1_deferred_codec_inventory_is_pinned_by_name() {
+        // Definition-form needles: the bare header-type name appears
+        // in a legacy doc mention in the contract, which is prose,
+        // not a port. These forms fire only when the item lands.
+        let deferred = [
+            concat!("pub struct Vb", "Header"),
+            concat!("pub fn encode", "_header"),
+            concat!("pub fn decode", "_header"),
+            concat!("pub const VB_OPS", "_V1"),
+            concat!("pub const fn validate", "_frame"),
+        ];
+        assert_eq!(deferred.len(), 5);
+        for rel in [VB_CONTRACT_RS, "shared/src/vb_decide.rs"] {
+            let src = read_anchor(rel);
+            let (surface, tests) = match src.split_once("#[cfg(test)]") {
+                Some((head, tail)) => (head, tail),
+                None => panic!("{rel} keeps its unit tests under one `#[cfg(test)]`"),
+            };
+            assert!(!tests.is_empty(), "{rel}: the unit-test module must survive");
+            for banned in deferred {
+                assert!(
+                    !surface.contains(banned),
+                    "`{banned}` in {rel} ports a deferred codec/wire item ahead of ADR-0016"
+                );
+            }
+        }
+        // Landed counterparts stay present: the length-taking twin of
+        // the header validator, both negotiations, and membership.
+        let decide_src = read_anchor("shared/src/vb_decide.rs");
+        for anchor in [
+            "pub const fn negotiate_version",
+            "pub const fn negotiate_features",
+            "pub const fn class_known",
+            "pub const fn op_known",
+            "pub const fn op_min_payload",
+            "pub const fn check_op_payload",
+        ] {
+            assert!(decide_src.contains(anchor), "missing landed anchor: {anchor}");
+        }
+    }
 }
