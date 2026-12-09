@@ -8275,3 +8275,510 @@ fn wave35_initramfs_refusal_precedes_any_builder_load() {
     }
 }
 
+// Lane 4 (Wave-36, branch orch2/lane4-linuxboot35): boot-params
+// setup-header interplay. The builder (vmx.rs
+// build_prepared_linux_guest) chooses the kernel GPA, the initramfs
+// GPA, and the cmdline bytes, validates the layout, loads the
+// bytes, then write_linux_boot_params copies the setup header and
+// stamps fields over it. Wave-30 checked the written page against
+// the parse and population rules for the small mock; these pins
+// compose the three choices with the stamps on mock fixtures the
+// earlier waves did not drive through the page: relocated kernel
+// and initramfs GPAs past the floor, file ramdisk words carrying
+// sentinel bytes, file cmdline_size capacities the writer must
+// overwrite with the fallback length, and setup_sects /
+// kernel_alignment values other than the shipped mock pair. The
+// last test names every stamped field validate_linux_layout does
+// not check and pins its value as-is. No production change unless
+// a stamp is shown contradicting its validator or the protocol
+// constants in linux_boot.rs.
+
+fn wave36_image(
+    setup_sects_byte: u8,
+    kernel_alignment: u32,
+    init_size: u32,
+    file_cmdline_size: u32,
+    file_cmd_line_ptr: u32,
+    file_ramdisk_image: u32,
+    file_ramdisk_size: u32,
+    image_len: usize,
+) -> Vec<u8> {
+    let mut img = good_image().to_vec();
+    img.resize(image_len, 0);
+    img[BZ_SETUP_SECTS_OFF] = setup_sects_byte;
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, kernel_alignment);
+    set_u32(&mut img, BZ_INIT_SIZE_OFF, init_size);
+    set_u32(&mut img, BZ_CMDLINE_SIZE_OFF, file_cmdline_size);
+    set_u32(&mut img, BZ_CMD_LINE_PTR_OFF, file_cmd_line_ptr);
+    set_u32(&mut img, BZ_RAMDISK_IMAGE_OFF, file_ramdisk_image);
+    set_u32(&mut img, BZ_RAMDISK_SIZE_OFF, file_ramdisk_size);
+    img
+}
+
+// Byte-for-byte simulation of the builder threading plus the vmx
+// writer for one payload shape (production threading is
+// source-pinned in the wave36 source test below, and the writer
+// stamp order is pinned by wave25/wave30). Returns the page, the
+// kernel GPA chosen by the selector, the initramfs GPA when a
+// payload initramfs is present, and the selected cmdline length.
+fn wave36_boot_params_page(
+    image: &[u8],
+    header: &BzImageHeader,
+    initramfs: Option<&[u8]>,
+) -> ([u8; 4096], u64, Option<u64>, usize) {
+    let kernel_gpa = linux_guest_kernel_load_gpa(header).expect("wave36 kernel must fit RAM");
+    let cmdline = linux_guest_cmdline(
+        linux_payload_cmdline(header).expect("wave36 payload cmdline must resolve"),
+        BOOT_PARAMS_CMDLINE,
+    )
+    .expect("wave36 fallback cmdline must select");
+    let initramfs_gpa = initramfs.map(|bytes| {
+        linux_guest_initramfs_load_gpa(header, kernel_gpa, bytes.len() as u64)
+            .expect("wave36 initramfs must fit RAM")
+    });
+    let mut page = [0u8; 4096];
+    let setup_end = core::cmp::min(0x0290usize, image.len());
+    page[0x01f1..setup_end].copy_from_slice(&image[0x01f1..setup_end]);
+    page[BZ_BOOT_FLAG_OFF] = 0x55;
+    page[BZ_BOOT_FLAG_OFF + 1] = 0xaa;
+    page[BZ_HEADER_MAGIC_OFF..BZ_HEADER_MAGIC_OFF + 4].copy_from_slice(b"HdrS");
+    page[0x0210] = 0xff;
+    page[BZ_LOADFLAGS_OFF] |= 0x80;
+    page[BZ_CODE32_START_OFF..BZ_CODE32_START_OFF + 4]
+        .copy_from_slice(&(kernel_gpa as u32).to_le_bytes());
+    page[0x0224..0x0226].copy_from_slice(&0xe000u16.to_le_bytes());
+    populate_linux_boot_params_fields(
+        &mut page,
+        header,
+        &LinuxBootParamsFields {
+            cmdline_gpa: BOOT_PARAMS_CMDLINE_GPA,
+            cmdline_len: cmdline.len() as u64,
+            initramfs_gpa,
+            initramfs_len: initramfs.map_or(0, |bytes| bytes.len() as u64),
+        },
+    )
+    .expect("wave36 current protocol must populate");
+    let e820: [(u64, u64, u32); 3] = [
+        (0x0000_0000, 0x0009_0000, 1),
+        (0x0009_0000, 0x0010_0000 - 0x0009_0000, 2),
+        (0x0010_0000, LINUX_GUEST_RAM_SIZE - 0x0010_0000, 1),
+    ];
+    page[0x01e8] = e820.len() as u8;
+    for (index, (addr, len, kind)) in e820.iter().enumerate() {
+        let off = 0x02d0 + index * 20;
+        page[off..off + 8].copy_from_slice(&addr.to_le_bytes());
+        page[off + 8..off + 16].copy_from_slice(&len.to_le_bytes());
+        page[off + 16..off + 20].copy_from_slice(&kind.to_le_bytes());
+    }
+    (page, kernel_gpa, initramfs_gpa, cmdline.len())
+}
+
+#[test]
+fn wave36_initrd_fields_agree_with_selector_on_mock_fixtures() {
+    // Sentinel file ramdisk words: the writer copies the setup
+    // header verbatim first, so agreement here proves the
+    // population stamps overwrite the copied file bytes with the
+    // selector GPA and the real length, never the file words and
+    // never the fixed floor constant when relocation moved the GPA.
+    let file_image_word: u32 = 0x00c0_0010;
+    let file_size_word: u32 = 0x0001_2222;
+    let rows: [(&str, u32, u32, u64, u64, u64); 4] = [
+        ("small mock at floor", 0x1000, 0x1000, 4096, 0x0100_0000, 0x0400_0000),
+        (
+            "span end exactly at floor",
+            0x0200_0000,
+            0x0200_0000,
+            4096,
+            0x0200_0000,
+            0x0400_0000,
+        ),
+        (
+            "span end one past floor",
+            0x0200_0000,
+            0x0200_0001,
+            4096,
+            0x0200_0000,
+            0x0410_0000,
+        ),
+        (
+            "relocated past span boundary",
+            0x0400_0000,
+            0x0100_0000,
+            4096,
+            0x0400_0000,
+            0x0500_0000,
+        ),
+    ];
+    for (label, alignment, init_size, len, expected_kernel, expected_gpa) in rows {
+        let img = wave36_image(
+            4, // the shipped mock setup_sects byte
+            alignment,
+            init_size,
+            0,
+            0,
+            file_image_word,
+            file_size_word,
+            4096,
+        );
+        let header = BzImageHeader::parse(&img).expect("wave36 fixture must parse");
+        let initramfs = vec![0x5au8; len as usize];
+        let (page, kernel_gpa, chosen, _) = wave36_boot_params_page(&img, &header, Some(&initramfs));
+        assert_eq!(kernel_gpa, expected_kernel, "{label} kernel GPA");
+        assert_eq!(chosen, Some(expected_gpa), "{label} selector GPA");
+        assert_eq!(
+            read_u32_le(&page, BZ_RAMDISK_IMAGE_OFF),
+            expected_gpa as u32,
+            "{label} ramdisk_image must stamp the selector GPA"
+        );
+        assert_eq!(
+            read_u32_le(&page, BZ_RAMDISK_SIZE_OFF),
+            len as u32,
+            "{label} ramdisk_size must stamp the initramfs length"
+        );
+        assert_ne!(
+            read_u32_le(&page, BZ_RAMDISK_IMAGE_OFF),
+            file_image_word,
+            "{label} ramdisk_image must overwrite the file word"
+        );
+        assert_ne!(
+            read_u32_le(&page, BZ_RAMDISK_SIZE_OFF),
+            file_size_word,
+            "{label} ramdisk_size must overwrite the file word"
+        );
+        assert!(expected_gpa != 0, "{label} selector GPA must be nonzero");
+        assert!(
+            expected_gpa + len <= LINUX_GUEST_RAM_END,
+            "{label} stamped initramfs range must end inside guest RAM"
+        );
+        // The stamped range clears both ranges the composed path
+        // relies on: the protected bytes the layout validator
+        // checks and the full runtime span the selector clears.
+        let protected_end = kernel_gpa + header.protected_mode_size as u64;
+        let span = core::cmp::max(header.protected_mode_size as u64, u64::from(header.init_size));
+        assert!(
+            expected_gpa >= protected_end,
+            "{label} stamped GPA must clear the protected kernel range"
+        );
+        assert!(
+            expected_gpa >= kernel_gpa + span,
+            "{label} stamped GPA must clear the kernel runtime span"
+        );
+        assert!(
+            !wave35_overlaps(
+                expected_gpa,
+                len,
+                kernel_gpa,
+                header.protected_mode_size as u64
+            ),
+            "{label} stamped range must not overlap the validator kernel range"
+        );
+    }
+    // The shipped mock payload itself: file ramdisk words are zero,
+    // the selector keeps the floor, and the page stamps the floor.
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse");
+    assert_eq!(read_u32_le(&MOCK_BZIMAGE, BZ_RAMDISK_IMAGE_OFF), 0);
+    assert_eq!(read_u32_le(&MOCK_BZIMAGE, BZ_RAMDISK_SIZE_OFF), 0);
+    let initramfs = vec![0x5au8; 4096];
+    let (page, _, chosen, _) = wave36_boot_params_page(&MOCK_BZIMAGE, &header, Some(&initramfs));
+    assert_eq!(chosen, Some(LINUX_GUEST_INITRAMFS_GPA));
+    assert_eq!(
+        read_u32_le(&page, BZ_RAMDISK_IMAGE_OFF),
+        LINUX_GUEST_INITRAMFS_GPA as u32
+    );
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_SIZE_OFF), 4096);
+}
+
+#[test]
+fn wave36_initrd_fields_zero_without_initramfs_on_mock_payload() {
+    // Parse reads no ramdisk field: sentinel file words change
+    // nothing in the parsed header (BzImageHeader equality).
+    let clean = wave36_image(4, 0x1000, 0x1000, 0, 0, 0, 0, 4096);
+    let sentinel = wave36_image(4, 0x1000, 0x1000, 0, 0, 0x00c0_0010, 0x0001_2222, 4096);
+    let clean_header = BzImageHeader::parse(&clean).expect("clean fixture must parse");
+    let sentinel_header = BzImageHeader::parse(&sentinel).expect("sentinel fixture must parse");
+    assert_eq!(
+        sentinel_header, clean_header,
+        "parse must ignore the file ramdisk words"
+    );
+    // No initramfs (the mock payload shape): the copied sentinel
+    // words are overwritten with the both-zero encoding.
+    let (page, _, chosen, _) = wave36_boot_params_page(&sentinel, &sentinel_header, None);
+    assert_eq!(chosen, None);
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_IMAGE_OFF), 0);
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_SIZE_OFF), 0);
+    // The shipped mock payload pairs None with the mock image, and
+    // the builder entry used without a real payload selects it.
+    let mock_payload = LinuxPayload::mock();
+    assert!(matches!(
+        mock_payload.source,
+        super::linux_boot::LinuxPayloadSource::Mock
+    ));
+    assert!(mock_payload.initramfs.is_none());
+    assert_eq!(mock_payload.bz_image, &MOCK_BZIMAGE[..]);
+    let mock_header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse");
+    let (page, _, chosen, _) = wave36_boot_params_page(&MOCK_BZIMAGE, &mock_header, None);
+    assert_eq!(chosen, None);
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_IMAGE_OFF), 0);
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_SIZE_OFF), 0);
+    let vmx = wave27_source("vmx.rs");
+    assert!(
+        vmx.contains("build_prepared_linux_guest(caps, LinuxPayload::mock())"),
+        "prepare path must select the mock payload"
+    );
+}
+
+#[test]
+fn wave36_cmdline_fields_match_fallback_length_on_mock_fixtures() {
+    // The fallback the builder loads when the payload carries no
+    // command line: 86 bytes including the terminating NUL (the
+    // vmx LINUX_CMDLINE literal, pinned verbatim below).
+    assert_eq!(BOOT_PARAMS_CMDLINE.len(), 86);
+    assert_eq!(BOOT_PARAMS_CMDLINE[85], 0);
+    assert!(!BOOT_PARAMS_CMDLINE[..85].contains(&0));
+    let vmx = wave27_source("vmx.rs");
+    assert!(
+        vmx.contains("const LINUX_CMDLINE: &[u8] ="),
+        "vmx must keep the fallback cmdline constant"
+    );
+    assert!(
+        vmx.contains(
+            "b\"console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp\\0\""
+        ),
+        "vmx fallback literal must equal the test mirror"
+    );
+    // Parse reads the file cmdline_size capacity without validating
+    // it; the writer stamps the selected fallback length instead,
+    // whatever capacity the file declared.
+    for file_capacity in [0u32, 1, 2047, u32::MAX] {
+        let img = wave36_image(4, 0x1000, 0x1000, file_capacity, 0, 0, 0, 4096);
+        let header = BzImageHeader::parse(&img).expect("wave36 fixture must parse");
+        assert_eq!(header.cmdline_size, file_capacity);
+        assert_eq!(header.cmd_line_ptr, 0);
+        assert_eq!(linux_payload_cmdline(&header), Ok(None));
+        let selected = linux_guest_cmdline(linux_payload_cmdline(&header).expect("resolve"), BOOT_PARAMS_CMDLINE)
+            .expect("fallback must select");
+        assert_eq!(selected, BOOT_PARAMS_CMDLINE);
+        assert_eq!(selected.len(), 86);
+        let (page, _, _, cmdline_len) = wave36_boot_params_page(&img, &header, None);
+        assert_eq!(cmdline_len, 86);
+        assert_eq!(
+            read_u32_le(&page, BZ_CMD_LINE_PTR_OFF),
+            BOOT_PARAMS_CMDLINE_GPA as u32,
+            "capacity {file_capacity}: cmd_line_ptr must stamp the load GPA"
+        );
+        assert_eq!(
+            read_u32_le(&page, BZ_CMDLINE_SIZE_OFF),
+            86,
+            "capacity {file_capacity}: cmdline_size must stamp the fallback length"
+        );
+        assert!(
+            BOOT_PARAMS_CMDLINE_GPA + 86
+                <= BOOT_PARAMS_CMDLINE_GPA + LINUX_GUEST_CMDLINE_WINDOW_LEN as u64,
+            "capacity {file_capacity}: stamped cmdline must fit its window"
+        );
+        assert!(
+            BOOT_PARAMS_CMDLINE_GPA + 86 <= 0x0010_0000,
+            "capacity {file_capacity}: stamped cmdline must end inside the reserved low megabyte"
+        );
+    }
+    // The shipped mock declares no capacity and no pointer; the
+    // fallback selection and the stamped size still agree.
+    let mock_header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse");
+    assert_eq!(mock_header.cmdline_size, 0);
+    assert_eq!(mock_header.cmd_line_ptr, 0);
+    // A nonzero file cmd_line_ptr refuses typed even when the file
+    // cmdline_size happens to equal the fallback length: the
+    // builder never reaches the writer with an external pointer.
+    let img = wave36_image(4, 0x1000, 0x1000, 86, 0x0009_8000, 0, 0, 4096);
+    let header = BzImageHeader::parse(&img).expect("nonzero ptr fixture must parse");
+    assert_eq!(header.cmd_line_ptr, 0x0009_8000);
+    assert_eq!(header.cmdline_size, 86);
+    assert_eq!(
+        linux_payload_cmdline(&header),
+        Err(LinuxBootError::InvalidBzImage(
+            "payload cmd_line_ptr is not a file offset"
+        ))
+    );
+}
+
+#[test]
+fn wave36_setup_header_fields_match_payload_header_on_mock_fixtures() {
+    // Row: label, setup_sects byte, kernel_alignment, init_size,
+    // image length, expected parsed setup_sects, expected
+    // protected-mode offset. The builder slices the protected
+    // payload at the parsed offset and loads it at the relocated
+    // GPA; the page must carry the file setup_sects byte verbatim
+    // (zero included, re-derived through the same default rule
+    // parse applies) and the file kernel_alignment word verbatim,
+    // with code32_start naming the relocated load GPA.
+    let rows: [(&str, u8, u32, u32, usize, usize, usize); 5] = [
+        ("shipped mock pair", 4, 0x1000, 0x1000, 4096, 4, 2560),
+        ("zero sects byte defaults", 0, 0x1000, 0x1000, 4096, 4, 2560),
+        ("one sect", 1, 0x2000, 0x1000, 4096, 1, 1024),
+        ("two sects relocated", 2, 0x0200_0000, 0x1000, 4096, 2, 1536),
+        ("seven sects long image", 7, 0x1000, 0x1000, 8192, 7, 4096),
+    ];
+    for (label, sects_byte, alignment, init_size, image_len, expected_sects, expected_off) in rows
+    {
+        let img = wave36_image(sects_byte, alignment, init_size, 0, 0, 0, 0, image_len);
+        assert!(image_len > 0x0290, "{label} copy window must be complete");
+        let header = BzImageHeader::parse(&img).expect("wave36 fixture must parse");
+        assert_eq!(header.setup_sects, expected_sects, "{label} parsed setup_sects");
+        assert_eq!(header.protected_mode_offset, expected_off, "{label} offset");
+        assert_eq!(header.kernel_alignment, alignment, "{label} parsed alignment");
+        assert_eq!(
+            header.protected_mode_size,
+            image_len - expected_off,
+            "{label} builder protected slice length"
+        );
+        let initramfs = [0x5au8; 3];
+        let (page, kernel_gpa, _, _) = wave36_boot_params_page(&img, &header, Some(&initramfs));
+        // Independent align-up oracle over the fixed base GPA.
+        let mask = u64::from(alignment) - 1;
+        let expected_gpa = (LINUX_GUEST_KERNEL_GPA + mask) & !mask;
+        assert_eq!(kernel_gpa, expected_gpa, "{label} relocated kernel GPA");
+        assert_eq!(page[BZ_SETUP_SECTS_OFF], sects_byte, "{label} page sects byte");
+        let page_sects = match page[BZ_SETUP_SECTS_OFF] as usize {
+            0 => super::linux_boot::BZ_DEFAULT_SETUP_SECTS,
+            value => value,
+        };
+        assert_eq!(page_sects, header.setup_sects, "{label} page sects re-derived");
+        assert_eq!(
+            (page_sects + 1) * 512,
+            header.protected_mode_offset,
+            "{label} page sects must name the parsed protected offset"
+        );
+        assert_eq!(
+            read_u32_le(&page, BZ_KERNEL_ALIGNMENT_OFF),
+            alignment,
+            "{label} page kernel_alignment must copy the file word"
+        );
+        assert_eq!(
+            read_u32_le(&page, BZ_CODE32_START_OFF),
+            expected_gpa as u32,
+            "{label} code32_start must stamp the relocated GPA"
+        );
+        // Verbatim copy fields inside the setup window.
+        assert_eq!(
+            wave25_read_u16_le(&page, BZ_VERSION_OFF),
+            header.protocol_version,
+            "{label} page protocol word"
+        );
+        assert_eq!(
+            read_u32_le(&page, BZ_PAYLOAD_OFFSET_OFF),
+            header.payload_offset,
+            "{label} page payload_offset word"
+        );
+        assert_eq!(
+            read_u32_le(&page, BZ_PAYLOAD_LENGTH_OFF),
+            header.payload_length,
+            "{label} page payload_length word"
+        );
+        assert_eq!(
+            wave25_read_u64_le(&page, BZ_PREF_ADDRESS_OFF),
+            header.pref_address,
+            "{label} page pref_address word"
+        );
+    }
+}
+
+#[test]
+fn wave36_validator_unchecked_stamped_fields_pinned_as_is() {
+    let vmx = wave27_source("vmx.rs");
+    // What validate_linux_layout does check, in its own vocabulary:
+    // the cmdline shape rules, a nonempty protected payload, the
+    // three boot-protocol GPA fits, and the fixed range table
+    // (boot params, cmdline, kernel protected bytes, stack, ACPI)
+    // plus the initramfs range, all range-checked and
+    // overlap-checked by the helpers below it.
+    let validator = wave27_slice(&vmx, "fn validate_linux_layout(", "fn linux_cmdline_text(");
+    for needle in [
+        "validate_linux_cmdline(cmdline)?;",
+        "protected payload is empty",
+        "kernel GPA exceeds boot protocol",
+        "cmdline GPA exceeds boot protocol",
+        "initramfs GPA exceeds boot protocol",
+        "LinuxPayloadRange::new(\"boot params\"",
+        "LinuxPayloadRange::new(\"cmdline\"",
+        "LinuxPayloadRange::new(\"kernel\", kernel_gpa, protected_payload_len)",
+        "LinuxPayloadRange::new(\"stack\"",
+        "validate_guest_range(memory, range)?;",
+        "validate_no_overlap(fixed[i], fixed[j])?;",
+    ] {
+        assert!(validator.contains(needle), "validator must keep check: {needle}");
+    }
+    // Fields the builder stamps that this validator never reads,
+    // named one by one. Each is pinned as-is below; none is
+    // claimed checked here (parse, the population helper, the GPA
+    // selectors, or the source pins of wave25/wave30 own those).
+    for needle in [
+        "BZ_TYPE_OF_LOADER_OFF",
+        "BZ_HEAP_END_PTR_OFF",
+        "0xe000",
+        "BZ_LOADFLAGS_OFF",
+        "BZ_KERNEL_ALIGNMENT_OFF",
+        "BZ_SETUP_SECTS_OFF",
+        "BZ_RAMDISK_IMAGE_OFF",
+        "BZ_RAMDISK_SIZE_OFF",
+        "BZ_CMDLINE_SIZE_OFF",
+        "BZ_CMD_LINE_PTR_OFF",
+        "BZ_CODE32_START_OFF",
+        "BOOT_PARAMS_E820_ENTRIES_OFF",
+        "init_size",
+        "code32",
+        "e820",
+        "E820",
+        "type_of_loader",
+        "heap_end_ptr",
+        "loadflags",
+    ] {
+        assert!(
+            !validator.contains(needle),
+            "layout validator must not read stamped field: {needle}"
+        );
+    }
+    // The stamped values on the shipped mock page, as-is:
+    // type_of_loader, the loadflags high bit over the file byte,
+    // heap_end_ptr, the protocol word, and the e820 entry count.
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse");
+    let initramfs = [0x5au8; 3];
+    let (page, kernel_gpa, _, _) = wave36_boot_params_page(&MOCK_BZIMAGE, &header, Some(&initramfs));
+    assert_eq!(page[0x0210], 0xff, "type_of_loader stamp");
+    assert_eq!(header.loadflags, 0x01);
+    assert_eq!(page[BZ_LOADFLAGS_OFF], 0x81, "loadflags stamp sets bit 7");
+    assert_eq!(wave25_read_u16_le(&page, 0x0224), 0xe000, "heap_end_ptr stamp");
+    assert_eq!(wave25_read_u16_le(&page, BZ_VERSION_OFF), 0x020f, "protocol word copy");
+    assert_eq!(page[0x01e8], 3, "e820 entry count stamp");
+    // code32_start is stamped with a truncating cast in the writer;
+    // the composed path stays lossless only because the validator
+    // refused a kernel GPA past the 32-bit field first, and the
+    // builder entry point is the kernel GPA the validator checked.
+    assert_eq!(read_u32_le(&page, BZ_CODE32_START_OFF) as u64, kernel_gpa);
+    let builder = wave27_slice(&vmx, "fn build_prepared_linux_guest(", "fn reset_linux_progress()");
+    assert!(
+        builder.contains("let code32_entry = kernel_gpa;"),
+        "builder entry point must be the validated kernel GPA"
+    );
+    assert!(
+        builder.contains("(None, 0)"),
+        "builder no-initramfs layout size must be zero"
+    );
+    // init_size divergence, pinned as-is: the population helper
+    // stamps the header init_size word, but the validator kernel
+    // range length is the protected bytes only. The selector span
+    // (not the validator) is what keeps the initramfs clear of a
+    // larger init_size footprint.
+    let img = wave36_image(4, 0x1000, 0x0010_0000, 0, 0, 0, 0, 4096);
+    let big_header = BzImageHeader::parse(&img).expect("big init_size fixture must parse");
+    assert_eq!(big_header.init_size, 0x0010_0000);
+    assert_eq!(big_header.protected_mode_size, 1536);
+    assert!(big_header.init_size as usize > big_header.protected_mode_size);
+    let (page, kernel_gpa, chosen, _) = wave36_boot_params_page(&img, &big_header, Some(&initramfs));
+    assert_eq!(read_u32_le(&page, BZ_INIT_SIZE_OFF), 0x0010_0000);
+    assert_eq!(chosen, Some(LINUX_GUEST_INITRAMFS_GPA));
+    assert!(
+        chosen.expect("selector chose a GPA") >= kernel_gpa + u64::from(big_header.init_size),
+        "selector must clear the init_size span the validator range omits"
+    );
+}
+
