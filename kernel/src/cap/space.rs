@@ -1572,13 +1572,17 @@ pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'stati
     // still names it (arg-block delivery copies through live PTEs).
     // Covers directly-owned Frame candidates and frames inside
     // candidate untyped ranges (freed wholesale below).
+    // Dedupe on the distinct (type, id) pair, first occurrence wins:
+    // minted aliases in several slots name one object, freed once in
+    // Phase 3, so report counters must see it once. Phase 2 still
+    // clears every slot, revoking every alias CDT node.
     let mut candidates: heapless::Vec<(CapType, u64), 256> = heapless::Vec::new();
     for &id in tree.iter() {
         let Some(cnode) = space.cnode(id) else { continue };
         let slots = cnode.num_slots();
         for i in 0..slots {
             if let Some(cap) = cnode.get(i) {
-                if cap.object_ref != 0 {
+                if cap.object_ref != 0 && !candidates.contains(&(cap.cap_type, cap.object_ref)) {
                     candidates
                         .push((cap.cap_type, cap.object_ref))
                         .map_err(|_| "cspace object overflow")?;
