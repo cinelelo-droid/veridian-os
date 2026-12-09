@@ -955,6 +955,69 @@ No boot is claimed: with no QEMU binary (B10) there is still no
 observed serial run, and guest consumption of the FADT/PM timer
 is unobserved.
 
+**Wave-17 (`orch2/lane4-linuxboot17`): B3 MADT as RSDT entry[1]
+landed at source level (TESTED only); runtime proof still pending
+(B10).** Verify-first inventory, read before any edit — all three
+preconditions held. (1) Exactly one guest vCPU on both backends:
+VMX programs one VMCS and executes one `vmlaunch` on the BSP
+(`launch_linux_guest_smoke`), SVM programs one VMCB over the same
+shared preparation (`prepare_vmcb_linux_guest` via
+`prepare_real_linux_guest_for_backend`); both CPUID leaf-1
+emulations report APIC ID 0 with one logical CPU (VMX `ebx: 0`;
+SVM `ebx & 0xFF00` zeroing the APIC-ID/logical-ID fields). (2) The
+platform catalogue (`platform/adapters/acpi.rs`) requires only
+FADT-first and catalogues later checksum-valid signatures, the SDT
+enumerator lists `APIC`, and the in-tree MADT parser
+(`acpi/madt.rs` `parse`/`normalize`) consumes the 44-byte-header
+body shape. (3) The first 16-byte slot after the 220-byte FADT
+(`0xE0060` + 224 = `0xE0140`, +52 bytes) sits inside the BIOS scan
+window, clear of the kernel/initramfs floors gated by
+`validate_linux_payload` and the VMX layout ranges. Landed:
+`build_linux_guest_madt` builds a 52-byte `APIC` (LAPIC address
+`0xFEE00000`, PCAT_COMPAT flags, one Enabled local-APIC entry
+UID/APIC ID 0; no I/O APIC, override, or NMI entry fabricated);
+the RSDT grows 40 → 44 bytes carrying it as entry[1] (checksum
+byte 41 → 214); guest preparation loads it after the FADT on the
+shared path both backends reuse, threaded through
+`validate_linux_guest_madt_placement`, the VMX `acpi madt` layout
+range, and `acpi_madt_gpa` in the layout struct. The serial
+layout literal deliberately does not print the new field, so the
+markers vocabulary is unchanged; printing `acpi_madt=` is
+integrator-owned markers work if ever wanted (`acpi_madt_gpa` is
+carried silently until then). Host pins: 4 new tests (built MADT
+bytes independently recomputed — checksum byte 195 — and accepted
+by the real MADT `parse`/`normalize` as one selected Enabled BSP;
+MADT placement clear as composed GPAs drift upward; synthetic
+collisions/overflow refused typed; single-vCPU source shape on
+both backends), the Wave-15/17 RSDT pins updated to the two-entry
+44-byte shape, and the sanctioned flip of the lane8 wave-15
+independent-recompute pin (length 44, entry[1] `0xE0140`, checksum
+byte 214). Gates, run from `/tmp` for host tests with
+`RUST_MIN_STACK=67108864 CARGO_BUILD_JOBS=3
+CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  → 97 passed; 0 failed (93 baseline + 4 new)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload
+  → Finished
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke
+  → Finished
+```
+
+Filtered runs only (the full matrix stays Lane 9's): `madt` →
+51 passed, `rsdt` → 6 passed (including the flipped lane8 pin),
+`markers14` → 2 passed (serial literal unchanged).
+
+Remaining B3 items after this slice: XSDT as a later slice, a
+truthful DSDT/FACS if the guest ever demands them (both honestly
+zero today), and a payload that actually carries a command line.
+No boot is claimed: with no QEMU binary (B10) there is still no
+observed serial run, and guest consumption of the MADT is
+unobserved.
+
 ### B4 — VMX exit handling stops at the first unsupported event
 
 - **HLT stops the run** (`vmx.rs:2938-2950`: `VmExitAction::Stop`,
