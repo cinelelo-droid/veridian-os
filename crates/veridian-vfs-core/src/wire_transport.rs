@@ -9935,4 +9935,77 @@ mod tests {
         assert_eq!(get_u64(&r.payload, 0), VfsHandle::INVALID.raw());
         queue_raw_assert_drained(&t);
     }
+
+    // Wave12 lane2: queue-transport write roundtrip. Create a
+    // file, write known bytes through the queue write-trailer
+    // helper, close, reopen the same path, and read the bytes
+    // back, pinning byte equality and the seek position at each
+    // step (fresh handle at 0, advanced past the payload after
+    // the write and again after the readback).
+    #[test]
+    fn serve_queue_write_roundtrip_reopen_readback_seek() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let payload = data_pattern(200);
+        let path: &[u8] = b"/roundtrip";
+        let mut rid = 5001u64;
+
+        // Create, then write the known bytes via the trailer.
+        let h1 = queue_raw_create_file(&mut t, pid, rid, path);
+        rid += 1;
+        queue_raw_write_trailer(&mut t, pid, rid, h1, &payload);
+        rid += 1;
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, rid, h1), 200);
+        rid += 1;
+        assert_eq!(queue_raw_stat_size(&mut t, pid, rid, h1), 200);
+        rid += 1;
+
+        // Close the writer handle.
+        let frame = serve_frame(VfsOpcode::Close, rid, pid, h1, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Close);
+        assert_eq!(r.request_id, rid);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 0);
+        queue_raw_assert_drained(&t);
+        rid += 1;
+
+        // Reopen the same path read-write (no CREATE): the fresh
+        // handle starts at offset 0 and sees the written size.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            rid,
+            pid,
+            VfsHandle::INVALID,
+            u64::from(OpenFlags::RDWR.raw()),
+            0,
+            path,
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Open);
+        assert_eq!(r.request_id, rid);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let h2 = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_ne!(h2, VfsHandle::INVALID);
+        queue_raw_assert_drained(&t);
+        rid += 1;
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, rid, h2), 0);
+        rid += 1;
+        assert_eq!(queue_raw_stat_size(&mut t, pid, rid, h2), 200);
+        rid += 1;
+
+        // Read the payload back through the reply trailer and
+        // pin byte equality plus the advanced seek position.
+        let back = queue_raw_read_content(&mut t, pid, rid, h2, payload.len());
+        rid += 2;
+        assert_eq!(back, payload);
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, rid, h2), 200);
+    }
 }
