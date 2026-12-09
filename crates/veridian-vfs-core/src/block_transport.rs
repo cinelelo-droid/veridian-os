@@ -1577,4 +1577,531 @@ mod tests {
         client.close(reopened).unwrap();
         assert_eq!(client.open_fd_count(), 0);
     }
+
+    // -- Write-path refusal completeness (Wave-7 Lane 2) -------------------
+    //
+    // Every mutating operation reachable via `VfsClient` on the D1 block
+    // transport must refuse with a typed error and leave zero observable
+    // partial state: FD table, handle table (slots and handle ids), file
+    // and directory cursors, namespace, and block bytes byte-identical.
+    // (`truncate` has no standalone opcode; it is reachable only as
+    // `OpenFlags::TRUNC` on open, covered below.)
+
+    fn path_ref(path: &[u8]) -> PathRef {
+        PathRef::new(path.as_ptr() as u64, path.len() as u32)
+    }
+
+    fn shared_transport(
+        sectors: Vec<[u8; D1_SECTOR_SIZE]>,
+    ) -> (
+        BlockVfsTransport<impl FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>>,
+        std::rc::Rc<std::cell::RefCell<Vec<[u8; D1_SECTOR_SIZE]>>>,
+        std::rc::Rc<std::cell::Cell<u64>>,
+    ) {
+        let shared = std::rc::Rc::new(std::cell::RefCell::new(sectors));
+        let reads = std::rc::Rc::new(std::cell::Cell::new(0u64));
+        let sectors_in = shared.clone();
+        let reads_in = reads.clone();
+        let transport = BlockVfsTransport::new(move |lba, output| {
+            reads_in.set(reads_in.get() + 1);
+            let borrowed = sectors_in.borrow();
+            let source = borrowed.get(lba as usize).ok_or(VfsError::IoError)?;
+            output.copy_from_slice(source);
+            Ok(())
+        })
+        .unwrap();
+        (transport, shared, reads)
+    }
+
+    fn open_flags<F>(
+        transport: &mut BlockVfsTransport<F>,
+        path: &[u8],
+        flags: OpenFlags,
+    ) -> OpenResponse
+    where
+        F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+    {
+        transport.send_open(&OpenRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Open, 40, PID, OpenRequest::payload_size()),
+            path: PathRef::new(path.as_ptr() as u64, path.len() as u32),
+            flags,
+            mode: FileMode::empty(),
+            _pad: [0; 2],
+        })
+    }
+
+    fn seek<F>(
+        transport: &mut BlockVfsTransport<F>,
+        handle: VfsHandle,
+        offset: i64,
+        whence: SeekWhence,
+    ) -> SeekResponse
+    where
+        F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+    {
+        transport.send_seek(&SeekRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Seek, 41, PID, SeekRequest::payload_size()),
+            handle,
+            offset,
+            whence,
+            _pad: [0; 7],
+        })
+    }
+
+    fn write_attempt<F>(
+        transport: &mut BlockVfsTransport<F>,
+        handle: VfsHandle,
+        buf: &[u8],
+    ) -> WriteResponse
+    where
+        F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+    {
+        transport.send_write(&WriteRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Write, 42, PID, WriteRequest::payload_size()),
+            handle,
+            buf: BufferRef::new(buf.as_ptr() as u64, buf.len() as u32),
+        })
+    }
+
+    #[test]
+    fn refused_write_preserves_cursor_buffer_and_block_bytes() {
+        let data = b"0123456789ABCDEF";
+        let (mut transport, sectors, reads) =
+            shared_transport(image(&[(b"file", 1, data), (b"second", 2, b"xy")]));
+        let snapshot = sectors.borrow().clone();
+        let handle = open(&mut transport, b"file").handle;
+
+        // A refused write at a positioned cursor moves nothing, reads no
+        // sector, writes no sector, and leaves the caller buffer intact.
+        assert_eq!(seek(&mut transport, handle, 10, SeekWhence::Set).offset, 10);
+        let reads_before = reads.get();
+        let payload = *b"EVIL";
+        let response = write_attempt(&mut transport, handle, &payload);
+        assert_eq!(error(response.header), Some(VfsError::ReadOnly));
+        assert_eq!(response.bytes, 0);
+        assert_eq!(&payload, b"EVIL");
+        assert_eq!(reads.get(), reads_before);
+        assert_eq!(seek(&mut transport, handle, 0, SeekWhence::Cur).offset, 10);
+        let mut out = [0u8; 6];
+        assert_eq!(read(&mut transport, handle, &mut out).bytes, 6);
+        assert_eq!(&out, b"ABCDEF");
+        assert_eq!(*sectors.borrow(), snapshot);
+
+        // Seek-then-write combo: the seek lands, the write refuses, and
+        // the cursor stays exactly where the seek put it.
+        assert_eq!(seek(&mut transport, handle, -2, SeekWhence::End).offset, 14);
+        let response = write_attempt(&mut transport, handle, b"EVIL");
+        assert_eq!(error(response.header), Some(VfsError::ReadOnly));
+        assert_eq!(response.bytes, 0);
+        assert_eq!(seek(&mut transport, handle, 0, SeekWhence::Cur).offset, 14);
+        let mut tail = [0u8; 2];
+        assert_eq!(read(&mut transport, handle, &mut tail).bytes, 2);
+        assert_eq!(&tail, b"EF");
+
+        // A write positioned past EOF refuses the same way: no extension,
+        // no cursor movement, read still returns EOF.
+        assert_eq!(seek(&mut transport, handle, 100, SeekWhence::Set).offset, 100);
+        let response = write_attempt(&mut transport, handle, b"EVIL");
+        assert_eq!(error(response.header), Some(VfsError::ReadOnly));
+        assert_eq!(seek(&mut transport, handle, 0, SeekWhence::Cur).offset, 100);
+        let mut eof = [0u8; 1];
+        let eof_read = read(&mut transport, handle, &mut eof);
+        assert!(eof_read.header.result.is_ok());
+        assert_eq!(eof_read.bytes, 0);
+
+        // A write on a directory handle refuses ReadOnly and leaves both
+        // the enumeration cursor and the file cursor undisturbed.
+        let dir = open_dir(&mut transport, b"/").handle;
+        assert_eq!(dir_name(&readdir(&mut transport, dir)), b"file");
+        let response = write_attempt(&mut transport, dir, b"EVIL");
+        assert_eq!(error(response.header), Some(VfsError::ReadOnly));
+        assert_eq!(response.bytes, 0);
+        assert_eq!(dir_name(&readdir(&mut transport, dir)), b"second");
+        assert_eq!(seek(&mut transport, handle, 0, SeekWhence::Cur).offset, 100);
+        assert_eq!(*sectors.borrow(), snapshot);
+    }
+
+    #[test]
+    fn refused_mutating_opens_consume_no_handle_slot_id_or_fd() {
+        use crate::client::VfsClient;
+
+        let (mut transport, sectors, reads) =
+            shared_transport(image(&[(b"file", 1, b"data")]));
+        let snapshot = sectors.borrow().clone();
+        let first = open(&mut transport, b"file");
+        assert!(first.header.result.is_ok());
+        assert_eq!(first.handle.raw(), 1);
+
+        // Every mutating flag combination (write/create/truncate/append,
+        // alone and combined, on existing, missing, and root paths)
+        // refuses ReadOnly before any slot or handle id is consumed.
+        let reads_before = reads.get();
+        let combos: &[(OpenFlags, &[u8])] = &[
+            (OpenFlags::WRITE, b"file"),
+            (OpenFlags::WRONLY, b"file"),
+            (OpenFlags::RDWR, b"file"),
+            (OpenFlags::READ | OpenFlags::WRITE, b"file"),
+            (OpenFlags::CREATE, b"file"),
+            (OpenFlags::READ | OpenFlags::CREATE, b"file"),
+            (OpenFlags::READ | OpenFlags::CREATE | OpenFlags::EXCL, b"file"),
+            (OpenFlags::TRUNC, b"file"),
+            (OpenFlags::READ | OpenFlags::TRUNC, b"file"),
+            (OpenFlags::APPEND, b"file"),
+            (OpenFlags::READ | OpenFlags::APPEND, b"file"),
+            (
+                OpenFlags::RDWR
+                    | OpenFlags::CREATE
+                    | OpenFlags::EXCL
+                    | OpenFlags::TRUNC
+                    | OpenFlags::APPEND,
+                b"file",
+            ),
+            (OpenFlags::WRITE | OpenFlags::DIRECTORY, b"/"),
+            (OpenFlags::CREATE, b"/"),
+            (OpenFlags::RDWR | OpenFlags::CREATE, b"newfile"),
+            (OpenFlags::TRUNC, b"newfile"),
+            (OpenFlags::READ | OpenFlags::TRUNC, b"newfile"),
+        ];
+        for (flags, path) in combos {
+            let response = open_flags(&mut transport, path, *flags);
+            assert_eq!(
+                error(response.header),
+                Some(VfsError::ReadOnly),
+                "flags={flags:?} path={path:?}"
+            );
+            assert_eq!(response.handle, VfsHandle::INVALID);
+        }
+        assert_eq!(reads.get(), reads_before);
+
+        // The next successful open takes the very next handle id, and the
+        // full handle table is still available: no refusal leaked a slot.
+        let second = open(&mut transport, b"file");
+        assert_eq!(second.handle.raw(), 2);
+        let mut handles = vec![first.handle, second.handle];
+        for expected_raw in 3..=(D1_MAX_OPEN_HANDLES as u64) {
+            let response = open(&mut transport, b"file");
+            assert!(response.header.result.is_ok());
+            assert_eq!(response.handle.raw(), expected_raw);
+            handles.push(response.handle);
+        }
+        let overflow = open(&mut transport, b"file");
+        assert_eq!(error(overflow.header), Some(VfsError::TooManyOpenFiles));
+        for handle in handles {
+            let close = transport.send_close(&CloseRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::Close,
+                    43,
+                    PID,
+                    CloseRequest::payload_size(),
+                ),
+                handle,
+            });
+            assert!(close.header.result.is_ok());
+        }
+        assert_eq!(*sectors.borrow(), snapshot);
+
+        // Through VfsClient the same refusals allocate no FD.
+        let (client_transport, client_sectors, client_reads) =
+            shared_transport(image(&[(b"file", 1, b"data")]));
+        let client_snapshot = client_sectors.borrow().clone();
+        let mut client = VfsClient::new(PID, client_transport);
+        let client_reads_before = client_reads.get();
+        for flags in [
+            OpenFlags::WRITE,
+            OpenFlags::WRONLY,
+            OpenFlags::RDWR,
+            OpenFlags::READ | OpenFlags::CREATE,
+            OpenFlags::READ | OpenFlags::CREATE | OpenFlags::EXCL,
+            OpenFlags::READ | OpenFlags::TRUNC,
+            OpenFlags::READ | OpenFlags::APPEND,
+            OpenFlags::RDWR
+                | OpenFlags::CREATE
+                | OpenFlags::EXCL
+                | OpenFlags::TRUNC
+                | OpenFlags::APPEND,
+        ] {
+            assert_eq!(
+                client.open(path_ref(b"file"), flags, FileMode::empty()),
+                Err(VfsError::ReadOnly),
+                "flags={flags:?}"
+            );
+            assert_eq!(client.open_fd_count(), 0);
+        }
+        assert_eq!(
+            client.open(
+                path_ref(b"newfile"),
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                FileMode::empty(),
+            ),
+            Err(VfsError::ReadOnly)
+        );
+        assert_eq!(
+            client.open(
+                path_ref(b"/"),
+                OpenFlags::READ | OpenFlags::DIRECTORY | OpenFlags::WRITE,
+                FileMode::empty(),
+            ),
+            Err(VfsError::ReadOnly)
+        );
+        assert_eq!(
+            client.open_bytes(b"file", OpenFlags::RDWR, FileMode::empty()),
+            Err(VfsError::ReadOnly)
+        );
+        assert_eq!(client.open_fd_count(), 0);
+        assert_eq!(client_reads.get(), client_reads_before);
+        // Nothing was created: the missing name stays missing, the
+        // existing file still opens read-only.
+        assert_eq!(
+            client.open(path_ref(b"newfile"), OpenFlags::RDONLY, FileMode::empty()),
+            Err(VfsError::NotFound)
+        );
+        let fd = client
+            .open(path_ref(b"file"), OpenFlags::RDONLY, FileMode::empty())
+            .unwrap();
+        client.close(fd).unwrap();
+        assert_eq!(client.open_fd_count(), 0);
+        assert_eq!(*client_sectors.borrow(), client_snapshot);
+    }
+
+    #[test]
+    fn refused_namespace_ops_leave_names_dir_cursor_and_blocks_intact() {
+        use crate::client::VfsClient;
+
+        let (mut transport, sectors, reads) = shared_transport(image(&[
+            (b"hello.txt", 1, b"hi"),
+            (b"second", 2, b"xy"),
+        ]));
+        let snapshot = sectors.borrow().clone();
+
+        // Transport level: create/write refusals hand back no handle and
+        // no byte count, even with no live handle involved.
+        let create = transport.send_create(&CreateRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Create,
+                31,
+                PID,
+                CreateRequest::payload_size(),
+            ),
+            path: path_ref(b"/created"),
+            flags: OpenFlags::RDONLY,
+            mode: FileMode::empty(),
+            reserved: 0,
+        });
+        assert_eq!(error(create.header), Some(VfsError::ReadOnly));
+        assert_eq!(create.handle, VfsHandle::INVALID);
+        let write = write_attempt(&mut transport, VfsHandle::INVALID, b"x");
+        assert_eq!(error(write.header), Some(VfsError::ReadOnly));
+        assert_eq!(write.bytes, 0);
+
+        let mut client = VfsClient::new(PID, transport);
+        let dir = client
+            .open(
+                path_ref(b"/"),
+                OpenFlags::READ | OpenFlags::DIRECTORY,
+                FileMode::empty(),
+            )
+            .unwrap();
+        let first = client.readdir(dir).unwrap().unwrap();
+        assert_eq!(&first.name[..first.name_len as usize], b"hello.txt");
+
+        // create / mkdir / unlink / rmdir / rename all refuse ReadOnly,
+        // read no sector, and allocate no FD.
+        let reads_before = reads.get();
+        assert_eq!(
+            client.mkdir(path_ref(b"/newdir"), FileMode::empty()),
+            Err(VfsError::ReadOnly)
+        );
+        assert_eq!(
+            client.unlink(path_ref(b"/hello.txt")),
+            Err(VfsError::ReadOnly)
+        );
+        assert_eq!(client.rmdir(path_ref(b"/")), Err(VfsError::ReadOnly));
+        assert_eq!(
+            client.rename(path_ref(b"/hello.txt"), path_ref(b"/moved")),
+            Err(VfsError::ReadOnly)
+        );
+        assert_eq!(
+            client.create(
+                path_ref(b"/created"),
+                OpenFlags::RDONLY,
+                FileMode::empty(),
+            ),
+            Err(VfsError::ReadOnly)
+        );
+        assert_eq!(
+            client.create(
+                path_ref(b"/hello.txt"),
+                OpenFlags::RDWR,
+                FileMode::empty(),
+            ),
+            Err(VfsError::ReadOnly)
+        );
+        assert_eq!(reads.get(), reads_before);
+        assert_eq!(client.open_fd_count(), 1);
+
+        // The enumeration cursor did not move: the next entry is still
+        // `second`, followed by EOF.
+        let second = client.readdir(dir).unwrap().unwrap();
+        assert_eq!(&second.name[..second.name_len as usize], b"second");
+        assert!(client.readdir(dir).unwrap().is_none());
+
+        // The namespace is unchanged: the original name still reads its
+        // original bytes; every refused target name stays absent.
+        let fd = client
+            .open(path_ref(b"/hello.txt"), OpenFlags::RDONLY, FileMode::empty())
+            .unwrap();
+        assert_eq!(client.stat(fd).unwrap().size, 2);
+        let mut content = [0u8; 2];
+        let bytes = client
+            .read(
+                fd,
+                BufferRef::new(content.as_mut_ptr() as u64, content.len() as u32),
+            )
+            .unwrap() as usize;
+        assert_eq!(&content[..bytes], b"hi");
+        client.close(fd).unwrap();
+        for absent in [&b"/moved"[..], b"/created", b"/newdir"] {
+            assert_eq!(
+                client.open(path_ref(absent), OpenFlags::RDONLY, FileMode::empty()),
+                Err(VfsError::NotFound),
+                "path={absent:?}"
+            );
+        }
+        assert_eq!(client.open_fd_count(), 1);
+        client.close(dir).unwrap();
+        assert_eq!(client.open_fd_count(), 0);
+        assert_eq!(*sectors.borrow(), snapshot);
+    }
+
+    #[test]
+    fn failed_seeks_and_seek_write_combos_preserve_cursor() {
+        use crate::client::VfsClient;
+
+        let data = b"0123456789ABCDEF";
+
+        // Transport level: every failed seek reports the unchanged
+        // offset and leaves the cursor where it was.
+        let (mut transport, sectors, _reads) =
+            shared_transport(image(&[(b"file", 1, data), (b"second", 2, b"xy")]));
+        let snapshot = sectors.borrow().clone();
+        let handle = open(&mut transport, b"file").handle;
+        assert_eq!(seek(&mut transport, handle, 5, SeekWhence::Set).offset, 5);
+        for (whence, offset) in [
+            (SeekWhence::Set, -1),
+            (SeekWhence::Cur, -100),
+            (SeekWhence::End, -100),
+        ] {
+            let response = seek(&mut transport, handle, offset, whence);
+            assert_eq!(
+                error(response.header),
+                Some(VfsError::InvalidInput),
+                "whence={whence:?} offset={offset}"
+            );
+            assert_eq!(response.offset, 5);
+            assert_eq!(seek(&mut transport, handle, 0, SeekWhence::Cur).offset, 5);
+        }
+        // Failed seeks on a directory handle (anything but the
+        // rewinddir Set,0) refuse IsDirectory and keep the enumeration
+        // cursor mid-stream.
+        let dir = open_dir(&mut transport, b"/").handle;
+        assert_eq!(dir_name(&readdir(&mut transport, dir)), b"file");
+        for (whence, offset) in [
+            (SeekWhence::Set, 5),
+            (SeekWhence::Set, -1),
+            (SeekWhence::Cur, 0),
+            (SeekWhence::End, 0),
+        ] {
+            let response = seek(&mut transport, dir, offset, whence);
+            assert_eq!(
+                error(response.header),
+                Some(VfsError::IsDirectory),
+                "whence={whence:?} offset={offset}"
+            );
+            assert_eq!(response.offset, 0);
+        }
+        assert_eq!(dir_name(&readdir(&mut transport, dir)), b"second");
+        assert_eq!(*sectors.borrow(), snapshot);
+
+        // Client level: local and transport failed seeks alike preserve
+        // the cursor; a seek followed by a refused write leaves the
+        // cursor at the seek target with the original bytes ahead.
+        let (client_transport, client_sectors, _client_reads) =
+            shared_transport(image(&[(b"file", 1, data)]));
+        let client_snapshot = client_sectors.borrow().clone();
+        let mut client = VfsClient::new(PID, client_transport);
+        let fd = client
+            .open(path_ref(b"file"), OpenFlags::RDONLY, FileMode::empty())
+            .unwrap();
+        assert_eq!(client.seek(fd, 5, SeekWhence::Set).unwrap(), 5);
+        assert_eq!(client.seek(fd, -1, SeekWhence::Set), Err(VfsError::InvalidInput));
+        assert_eq!(client.seek(fd, 0, SeekWhence::Cur).unwrap(), 5);
+        assert_eq!(
+            client.seek(fd, -100, SeekWhence::Cur),
+            Err(VfsError::InvalidInput)
+        );
+        assert_eq!(
+            client.seek(fd, -100, SeekWhence::End),
+            Err(VfsError::InvalidInput)
+        );
+        assert_eq!(client.seek(fd, 0, SeekWhence::Cur).unwrap(), 5);
+
+        // Seek-write on a read-only FD: the local write refusal
+        // (PermissionDenied) does not move the cursor the seek set.
+        assert_eq!(client.seek(fd, 8, SeekWhence::Set).unwrap(), 8);
+        let mut payload = *b"EVIL";
+        assert_eq!(
+            client.write(
+                fd,
+                BufferRef::new(payload.as_mut_ptr() as u64, payload.len() as u32),
+            ),
+            Err(VfsError::PermissionDenied)
+        );
+        assert_eq!(&payload, b"EVIL");
+        assert_eq!(client.seek(fd, 0, SeekWhence::Cur).unwrap(), 8);
+        let mut window = [0u8; 4];
+        let bytes = client
+            .read(
+                fd,
+                BufferRef::new(window.as_mut_ptr() as u64, window.len() as u32),
+            )
+            .unwrap() as usize;
+        assert_eq!(&window[..bytes], b"89AB");
+        client.close(fd).unwrap();
+        assert_eq!(*client_sectors.borrow(), client_snapshot);
+
+        // Seek-write through a writable-registered FD reaches the D1
+        // transport: ReadOnly propagates typed, cursor and blocks intact.
+        let (writable_transport, writable_sectors, _writable_reads) =
+            shared_transport(image(&[(b"file", 1, data)]));
+        let writable_snapshot = writable_sectors.borrow().clone();
+        let mut writable_transport = writable_transport;
+        let raw_handle = open(&mut writable_transport, b"file").handle;
+        let mut wclient = VfsClient::new(PID, writable_transport);
+        let wfd = wclient
+            .register_handle_as_fd(raw_handle, OpenFlags::RDWR, FileMode::empty())
+            .unwrap();
+        assert_eq!(wclient.seek(wfd, 8, SeekWhence::Set).unwrap(), 8);
+        let mut wpayload = *b"EVIL";
+        assert_eq!(
+            wclient.write(
+                wfd,
+                BufferRef::new(wpayload.as_mut_ptr() as u64, wpayload.len() as u32),
+            ),
+            Err(VfsError::ReadOnly)
+        );
+        assert_eq!(&wpayload, b"EVIL");
+        assert_eq!(wclient.seek(wfd, 0, SeekWhence::Cur).unwrap(), 8);
+        let mut wwindow = [0u8; 4];
+        let wbytes = wclient
+            .read(
+                wfd,
+                BufferRef::new(wwindow.as_mut_ptr() as u64, wwindow.len() as u32),
+            )
+            .unwrap() as usize;
+        assert_eq!(&wwindow[..wbytes], b"89AB");
+        assert_eq!(wclient.stat(wfd).unwrap().size, 16);
+        wclient.close(wfd).unwrap();
+        assert_eq!(wclient.open_fd_count(), 0);
+        assert_eq!(*writable_sectors.borrow(), writable_snapshot);
+    }
 }
