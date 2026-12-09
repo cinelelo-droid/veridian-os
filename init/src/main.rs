@@ -4747,6 +4747,143 @@ fn shell_yield_now() {
     let _ = shell_syscall(SYS_YIELD, 0, 0, 0, 0, 0);
 }
 
+// Shell VFS client send door (wave35, send side only). The six-arg
+// shell_syscall above cannot carry a full IPC send: the kernel send
+// ABI takes seven arguments (endpoint, word0, label, extra count,
+// extra pointer, cap count, caps pointer in rdi, rsi, rdx, r10, r8,
+// r9, r12). This seven-arg sibling mirrors the echo payload wrapper
+// shape and stays inside the shell section; shell_syscall itself is
+// untouched. Requests are framed with the real veridian-vfs-proto
+// wire codec and sent one 8-word frame per send to the endpoint cap
+// slot single-sourced in vfs_boot. The kernel refuses a send to an
+// empty slot synchronously with the u64::MAX sentinel (typed lookup
+// failure), so while the grant step stays seam-blocked the first
+// frame fails closed as Unavailable and dispatch keeps the
+// conditional notice. No reply receive door exists yet: the kernel
+// reply door design is pending the Lane 3 audit, so even a Sent
+// outcome still ends in the conditional notice this wave.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_syscall7(
+    num: u64,
+    arg1: u64,
+    arg2: u64,
+    arg3: u64,
+    arg4: u64,
+    arg5: u64,
+    arg6: u64,
+    arg7: u64,
+) -> u64 {
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") num => ret,
+            inout("rdi") arg1 => _,
+            inout("rsi") arg2 => _,
+            inout("rdx") arg3 => _,
+            inout("r10") arg4 => _,
+            inout("r8") arg5 => _,
+            inout("r9") arg6 => _,
+            inout("r12") arg7 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
+/// Typed outcome of one shell VFS client send attempt. Fail-closed:
+/// anything other than Sent leaves dispatch on the conditional
+/// notice, byte-identical to the pre-door behavior.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ShellVfsSendOutcome {
+    /// Every frame of the encoded request was accepted by the kernel.
+    Sent { frames_sent: u64 },
+    /// The send was refused (slot cap absent, bad endpoint, or a
+    /// later frame failed). No reply is read in any case this wave.
+    Unavailable,
+    /// The request could not be framed (for example a path longer
+    /// than the wire cap). Nothing was sent.
+    EncodeFailed,
+}
+
+/// Largest encoded request the send door can frame: the wire cap
+/// path length encoded in whole frames, derived from the codec
+/// constants so the buffer can never drift from the wire format.
+const SHELL_VFS_ENCODED_MAX: usize =
+    match veridian_vfs_proto::wire_codec::encoded_len(
+        veridian_vfs_proto::wire_codec::WIRE_MAX_PATH_LEN,
+    ) {
+        Some(n) => n,
+        None => 0,
+    };
+
+/// Request id stamped on every frame of one attempt and reused as
+/// the IPC label demux key. Constant this wave: with no reply door
+/// there is no matching to do, and the receive wave owns uniqueness.
+const SHELL_VFS_REQUEST_ID: u64 = 1;
+
+/// Send one 8-word wire frame to the shell VFS endpoint slot with
+/// zero capability transfer. Returns the raw syscall result; the
+/// caller treats the u64::MAX sentinel as refusal.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_vfs_send_frame(words: [u64; 8], label: u64) -> u64 {
+    let extra_ptr = (&words[1] as *const u64) as u64;
+    shell_syscall7(SYS_SEND,
+        vfs_boot::SHELL_VFS_ENDPOINT_SLOT, words[0], label, 7, extra_ptr, 0, 0)
+}
+
+/// Frame one request (ls maps to ReadDir, cat maps to Open) and
+/// send it frame by frame. Open carries RDONLY in aux0 exactly as
+/// the wire transport reconstruction expects; ReadDir carries the
+/// path inline with handle zero. This is the send side only.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_vfs_try_send(
+    opcode: veridian_vfs_proto::ipc::VfsOpcode,
+    path: &[u8],
+) -> ShellVfsSendOutcome {
+    let (aux0, aux1) = match opcode {
+        veridian_vfs_proto::ipc::VfsOpcode::Open => (
+            veridian_vfs_proto::types::OpenFlags::RDONLY.raw() as u64,
+            0,
+        ),
+        _ => (0, 0),
+    };
+    let req = veridian_vfs_proto::wire_codec::WireRequest {
+        opcode,
+        request_id: SHELL_VFS_REQUEST_ID,
+        pid: veridian_vfs_proto::types::ProcessId::new(vfs_boot::VFS_CLIENT_PID),
+        handle: veridian_vfs_proto::types::VfsHandle::new(0),
+        aux0,
+        aux1,
+        path,
+    };
+    let mut buf = [0u8; SHELL_VFS_ENCODED_MAX];
+    let total = match veridian_vfs_proto::wire_codec::encode_request(&mut buf, &req) {
+        Ok(n) => n,
+        Err(_) => return ShellVfsSendOutcome::EncodeFailed,
+    };
+    let frames = total / veridian_vfs_proto::wire_codec::WIRE_FRAME_BYTES;
+    let mut sent: u64 = 0;
+    while (sent as usize) < frames {
+        let off = sent as usize * veridian_vfs_proto::wire_codec::WIRE_FRAME_BYTES;
+        let frame = &buf[off..off + veridian_vfs_proto::wire_codec::WIRE_FRAME_BYTES];
+        let words = match veridian_vfs_proto::wire_codec::frame_to_words(frame) {
+            Ok(w) => w,
+            Err(_) => return ShellVfsSendOutcome::EncodeFailed,
+        };
+        if shell_vfs_send_frame(words, SHELL_VFS_REQUEST_ID) == u64::MAX {
+            return ShellVfsSendOutcome::Unavailable;
+        }
+        sent += 1;
+    }
+    ShellVfsSendOutcome::Sent { frames_sent: sent }
+}
+
 #[inline(always)]
 #[unsafe(link_section = ".shell.text")]
 fn shell_shmem_push(q_ptr: *mut ShmemQueue, val: u64) -> bool {
@@ -5123,7 +5260,15 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             parts.next().unwrap_or(b"")
         };
         match shell_filecmds::parse_ls(line) {
-            Ok(_) => shell_filecmds::write_conditional(&mut emit, b"ls"),
+            Ok(path) => {
+                // Wave35 send door: frame and attempt the client
+                // send first. With the grant slot cap absent the
+                // kernel refuses synchronously and the typed
+                // Unavailable outcome falls through to the identical
+                // conditional notice below.
+                let _ = shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::ReadDir, path);
+                shell_filecmds::write_conditional(&mut emit, b"ls")
+            }
             Err(e) => shell_filecmds::write_error(&mut emit, b"ls", shown, e),
         }
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"cat" as *const u8, 3)
@@ -5147,7 +5292,14 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             parts.next().unwrap_or(b"")
         };
         match shell_filecmds::parse_cat(line) {
-            Ok(_) => shell_filecmds::write_conditional(&mut emit, b"cat"),
+            Ok(path) => {
+                // Wave35 send door: frame and attempt the client
+                // send first (Open; reading content needs the reply
+                // door). Absent slot cap fails closed to the
+                // identical conditional notice below.
+                let _ = shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Open, path);
+                shell_filecmds::write_conditional(&mut emit, b"cat")
+            }
             Err(e) => shell_filecmds::write_error(&mut emit, b"cat", shown, e),
         }
     } else {

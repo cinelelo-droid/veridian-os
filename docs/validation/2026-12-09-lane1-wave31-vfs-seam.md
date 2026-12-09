@@ -311,3 +311,42 @@ the shell-side SYS_SEND door in the shell section, out of scope
 for wave34. Wave34 pins fix the retained success shape, the
 unchanged failure-path deletion, the validate-then-boot call
 order, and the still-blocked grant.
+
+Wave-35 delta (shell client send door, send side only): the shell
+payload in the init shell section now holds a confined send door.
+execute_command routes ls parse success through a ReadDir wire
+request and cat parse success through an Open wire request
+(aux0 carries OpenFlags RDONLY, matching the wire transport
+reconstruction), framed with the real veridian-vfs-proto codec
+(encode_request, then frame_to_words per 64-byte frame) and sent
+one frame per SYS_SEND to the endpoint cap slot single-sourced as
+SHELL_VFS_ENDPOINT_SLOT in vfs_boot.rs, through a new seven-arg
+shell_syscall7 wrapper living in the shell section (the six-arg
+shell_syscall cannot carry the caps-pointer register and is
+untouched). The outcome is the typed ShellVfsSendOutcome: Sent
+with the frame count, Unavailable when the kernel refuses a send
+(the u64::MAX sentinel; an empty slot fails the typed endpoint
+lookup synchronously, so today, with GrantShellCap still
+SeamBlocked, the first frame fails closed), or EncodeFailed when
+framing rejects the path and nothing is sent. Dispatch discards
+the outcome and keeps the identical conditional notice in all
+cases this wave, because the reply door is still undecided: even
+a Sent request has nowhere to receive its reply yet, cat content
+needs the Open reply handle before any Read, and the server task
+entry still discards received words without dispatch (wave33).
+Request id is the constant 1 (no reply matching exists yet; the
+receive wave owns uniqueness). GUEST_TRANSPORT_PRESENT in
+vfs_boot.rs stays false. Wave35 pins fix the door shape, the
+send-then-conditional dispatch order in both branches, the
+unchanged parse-error arms, and the absence of any receive door
+in the shell section; the wave31/32/34 slot-census assertions
+flip deliberately to name the slot reference. Canonical build
+disassembly check (wave35): the shell section is 6334 bytes (2 of
+the 10 allowed pages) and both codec calls inline into
+shell_vfs_try_send inside the section, so the door adds no new
+call out of the payload; the pre-existing escapes from payload
+code (parse_ls, parse_cat, history navigation, bounds-check
+panics) predate this wave and are unchanged. Known limits for
+the follow-up waves: multi-frame partial sends if a later frame
+is refused, and blocking sends once a cap exists but the server
+task is not receiving.
