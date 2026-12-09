@@ -20,12 +20,17 @@
 //!   accepted HELLO atomically `Ready`, a second HELLO refused,
 //!   and close terminal from any state. State only: nothing here
 //!   sends or receives.
-//! * [`dispatch`] — the pure Ready-state op skeleton (wave-9): one
-//!   non-HELLO op kind in, a per-op accepted event carrying the
-//!   negotiated version/features context out, or a typed state
-//!   refusal (`VB_ERR_BAD_STATE`) when awaiting HELLO or closed.
-//!   No wire behaviour is decided and no transport sub-state is
-//!   modeled beyond the BYE close (see the dispatch section).
+//! * [`dispatch`] — the pure Ready-state op skeleton (wave-9),
+//!   extended in wave 10 with the BYE confirm ordering and the
+//!   attach/export/tag sub-state: one non-HELLO op kind in, a per-op
+//!   accepted event carrying the negotiated version/features
+//!   context out, or a typed state refusal (`VB_ERR_BAD_STATE`)
+//!   when awaiting HELLO, when awaiting the BYE confirm, or when
+//!   closed. `BYE` in `Ready` now lands in the awaiting-confirm
+//!   state and only `BYE_ACK` closes terminally; attach/export/tag
+//!   presence is tracked as typed flags on `Ready` (see
+//!   [`VbReadySubState`]), set only by dispatching their ops.
+//!   No wire behaviour is decided (see the dispatch section).
 //! * [`route_class_family`] — class + function-family routing to a
 //!   handler id with one error variant per failure mode.
 //! * §5 op-space validators ([`class_known`], [`op_known`],
@@ -267,14 +272,33 @@ pub enum VbSessionState {
     AwaitingHello,
     /// Negotiated. Carries [`negotiate_hello`]'s atomic result —
     /// the granted version and features together, never one
-    /// without the other.
+    /// without the other. The attach/export/tag presence flags
+    /// live beside this state on the session (see
+    /// [`VbReadySubState`]); they are set only by dispatching
+    /// their ops in `Ready` and are cleared when the session
+    /// leaves `Ready`.
     Ready {
         /// Granted version (the negotiated result's `version`).
         version: u16,
         /// Granted features (the negotiated result's `features`).
         features: u32,
     },
-    /// Terminal. Reached by a version refusal or by
+    /// BYE sent, confirm outstanding (wave 10): a dispatched
+    /// [`VbDispatchOp::Bye`] in [`VbSessionState::Ready`] landed
+    /// here instead of closing at once. Carries the held
+    /// negotiation verbatim until the confirm arrives. Only a
+    /// dispatched `BYE_ACK` (or [`VbSession::close`]) leaves this
+    /// state, for the terminal [`VbSessionState::Closed`]; every
+    /// other dispatch — a duplicate `BYE` included — is refused
+    /// bad-state and leaves the state unchanged.
+    AwaitingByeAck {
+        /// Granted version (the negotiated result's `version`).
+        version: u16,
+        /// Granted features (the negotiated result's `features`).
+        features: u32,
+    },
+    /// Terminal. Reached by a version refusal, by a confirmed
+    /// BYE (`BYE_ACK` while awaiting the confirm), or by
     /// [`VbSession::close`] from any state.
     Closed,
 }
@@ -299,11 +323,12 @@ pub enum VbSessionEvent {
         /// §6 refusal code: `VB_ERR_UNSUPPORTED_VERSION`.
         code: u32,
     },
-    /// Refused bad-state: non-HELLO traffic pre-HELLO, or a second
-    /// HELLO in [`VbSessionState::Ready`]. `code` is always
-    /// `VB_ERR_BAD_STATE`. The state is unchanged — a pre-HELLO
-    /// refusal still admits a later HELLO, and a second HELLO
-    /// leaves the negotiated `Ready` intact.
+    /// Refused bad-state: non-HELLO traffic pre-HELLO, a second
+    /// HELLO in [`VbSessionState::Ready`], or any unclassified
+    /// arrival in [`VbSessionState::AwaitingByeAck`]. `code` is
+    /// always `VB_ERR_BAD_STATE`. The state is unchanged — a
+    /// pre-HELLO refusal still admits a later HELLO, and a second
+    /// HELLO leaves the negotiated `Ready` intact.
     RefusedBadState {
         /// §6 refusal code: `VB_ERR_BAD_STATE`.
         code: u32,
@@ -319,6 +344,55 @@ pub enum VbSessionEvent {
     Closed,
 }
 
+/// Typed attach/export/tag presence flags for a
+/// [`VbSessionState::Ready`] session (wave 10). One flag per
+/// deferred wave-9 sub-state, modeled minimally as presence only —
+/// no attachment handle, export id or tag value is held here (those
+/// are transport/codec territory and stay absent):
+///
+/// * `attached` — an `ATTACH` or `ATTACH_ACK` dispatch was accepted
+///   in `Ready`.
+/// * `exported` — an `EXPORT` or `EXPORT_ACK` dispatch was accepted
+///   in `Ready`.
+/// * `tagged` — a `FUNC_REQ` or `FUNC_RESP` dispatch was accepted
+///   in `Ready` (FUNC traffic carries the in-flight tag).
+///
+/// Flags are set only by [`dispatch`] of their ops while `Ready`:
+/// they cannot be set pre-HELLO (every pre-HELLO dispatch refuses),
+/// they start clear on entering `Ready`, and they are cleared when
+/// the session leaves `Ready` — on a dispatched `BYE`, on the
+/// confirming `BYE_ACK`, and on [`VbSession::close`] alike. No
+/// other dispatch clears a flag: `DETACH`/`DETACH_ACK` and
+/// `FUNC_RESP` set their family's flag like their request
+/// counterparts and clear nothing (clearing is close-only in this
+/// minimal model). Outside `Ready` the held value is always
+/// [`VbReadySubState::EMPTY`], so reading it in any other state
+/// reports no presence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VbReadySubState {
+    /// An attach request or its ACK was dispatched in `Ready`.
+    pub attached: bool,
+    /// An export announcement or its ACK was dispatched in `Ready`.
+    pub exported: bool,
+    /// FUNC traffic (REQ or RESP) was dispatched in `Ready`.
+    pub tagged: bool,
+}
+
+impl VbReadySubState {
+    /// No presence flags set: the value held in every non-`Ready`
+    /// state and on entering `Ready`.
+    pub const EMPTY: Self = Self {
+        attached: false,
+        exported: false,
+        tagged: false,
+    };
+
+    /// Whether every presence flag is clear.
+    pub const fn is_clear(self) -> bool {
+        !self.attached && !self.exported && !self.tagged
+    }
+}
+
 /// Pure VB1 HELLO-session state machine over [`negotiate_hello`].
 ///
 /// Transition table (first matching row wins):
@@ -330,8 +404,19 @@ pub enum VbSessionEvent {
 /// | `AwaitingHello` | non-HELLO | `RefusedBadState` | `AwaitingHello` |
 /// | `Ready` | HELLO (any window) | `RefusedBadState` | `Ready` |
 /// | `Ready` | non-HELLO | `NonHelloAccepted` | `Ready` |
+/// | `AwaitingByeAck` | HELLO (any window) | `RefusedBadState` | `AwaitingByeAck` |
+/// | `AwaitingByeAck` | non-HELLO | `RefusedBadState` | `AwaitingByeAck` |
 /// | any | close | `Closed` | `Closed` |
 /// | `Closed` | HELLO or non-HELLO | `Closed` | `Closed` |
+///
+/// The `AwaitingByeAck` rows are the unclassified-arrival twins of
+/// the dispatch rows in [`dispatch`]: the op-aware confirm arrives
+/// only through `dispatch` of `BYE_ACK`, so an unclassified
+/// HELLO/non-HELLO arrival here refuses bad-state (state
+/// unchanged) rather than being accepted into a teardown already
+/// in flight. Leaving `Ready` by any path — close, or the
+/// dispatch BYE/BYE_ACK pair — clears the [`VbReadySubState`]
+/// flags with the state.
 ///
 /// The current state is checked before any negotiation runs, so a
 /// second HELLO reports bad-state even when its window would also
@@ -341,13 +426,20 @@ pub enum VbSessionEvent {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VbSession {
     state: VbSessionState,
+    /// Attach/export/tag presence flags. Meaningful only while
+    /// `Ready`; held at [`VbReadySubState::EMPTY`] in every other
+    /// state (cleared on leaving `Ready`, never settable outside
+    /// it — see [`VbReadySubState`]).
+    sub_state: VbReadySubState,
 }
 
 impl VbSession {
-    /// A fresh session in [`VbSessionState::AwaitingHello`].
+    /// A fresh session in [`VbSessionState::AwaitingHello`] with
+    /// clear sub-state flags.
     pub const fn new() -> Self {
         Self {
             state: VbSessionState::AwaitingHello,
+            sub_state: VbReadySubState::EMPTY,
         }
     }
 
@@ -356,15 +448,26 @@ impl VbSession {
         self.state
     }
 
-    /// The negotiated result while [`VbSessionState::Ready`];
-    /// `None` in every other state (a refusal grants nothing, so
-    /// there is never a partial grant to read back).
+    /// The attach/export/tag presence flags. Meaningful only in
+    /// [`VbSessionState::Ready`], where [`dispatch`] of the flag
+    /// ops sets them; [`VbReadySubState::EMPTY`] in every other
+    /// state (a refusal grants nothing, so there is never a
+    /// partial presence to read back).
+    pub const fn ready_sub_state(self) -> VbReadySubState {
+        self.sub_state
+    }
+
+    /// The negotiated result while [`VbSessionState::Ready`] or
+    /// [`VbSessionState::AwaitingByeAck`] (the grant is held until
+    /// the BYE confirm closes the session); `None` in every other
+    /// state (a refusal grants nothing, so there is never a
+    /// partial grant to read back).
     pub const fn negotiated(self) -> Option<VbHelloNegotiated> {
         match self.state {
-            VbSessionState::Ready { version, features } => Some(VbHelloNegotiated {
-                version,
-                features,
-            }),
+            VbSessionState::Ready { version, features }
+            | VbSessionState::AwaitingByeAck { version, features } => {
+                Some(VbHelloNegotiated { version, features })
+            }
             _ => None,
         }
     }
@@ -373,6 +476,12 @@ impl VbSession {
     /// [`VbSessionState::Ready`].
     pub const fn is_ready(self) -> bool {
         matches!(self.state, VbSessionState::Ready { .. })
+    }
+
+    /// Whether the session dispatched `BYE` and is awaiting the
+    /// `BYE_ACK` confirm ([`VbSessionState::AwaitingByeAck`]).
+    pub const fn is_awaiting_bye_ack(self) -> bool {
+        matches!(self.state, VbSessionState::AwaitingByeAck { .. })
     }
 
     /// Whether the session is terminally
@@ -389,14 +498,18 @@ impl VbSession {
     /// (features never consulted — version dominates). In
     /// [`VbSessionState::Ready`] any HELLO is a refused second
     /// HELLO (`VB_ERR_BAD_STATE`, state unchanged, negotiation not
-    /// re-run); in [`VbSessionState::Closed`] the answer is
-    /// [`VbSessionEvent::Closed`] and nothing reopens.
+    /// re-run) — and likewise in
+    /// [`VbSessionState::AwaitingByeAck`], where a teardown is
+    /// already in flight; in [`VbSessionState::Closed`] the answer
+    /// is [`VbSessionEvent::Closed`] and nothing reopens.
     pub const fn on_hello(&mut self, hello: VbHello) -> VbSessionEvent {
         match self.state {
             VbSessionState::Closed => VbSessionEvent::Closed,
-            VbSessionState::Ready { .. } => VbSessionEvent::RefusedBadState {
-                code: VB_ERR_BAD_STATE,
-            },
+            VbSessionState::Ready { .. } | VbSessionState::AwaitingByeAck { .. } => {
+                VbSessionEvent::RefusedBadState {
+                    code: VB_ERR_BAD_STATE,
+                }
+            }
             VbSessionState::AwaitingHello => {
                 match negotiate_hello(hello.peer_min, hello.peer_max, hello.offered_features) {
                     Ok(negotiated) => {
@@ -404,10 +517,12 @@ impl VbSession {
                             version: negotiated.version,
                             features: negotiated.features,
                         };
+                        self.sub_state = VbReadySubState::EMPTY;
                         VbSessionEvent::HelloAccepted(negotiated)
                     }
                     Err(error) => {
                         self.state = VbSessionState::Closed;
+                        self.sub_state = VbReadySubState::EMPTY;
                         VbSessionEvent::HelloRefused {
                             error,
                             code: VB_ERR_UNSUPPORTED_VERSION,
@@ -423,13 +538,20 @@ impl VbSession {
     /// only legal first arrival). In [`VbSessionState::Ready`] the
     /// session simply stays `Ready`: judging the arrival further
     /// belongs to the deferred transport/op handling, not here. In
+    /// [`VbSessionState::AwaitingByeAck`] an unclassified arrival
+    /// is likewise refused bad-state (state unchanged): the
+    /// op-aware `BYE_ACK` confirm belongs to [`dispatch`], and
+    /// accepting an unclassified arrival into an in-flight
+    /// teardown would lose the confirm ordering. In
     /// [`VbSessionState::Closed`] the answer is
     /// [`VbSessionEvent::Closed`].
     pub const fn on_non_hello(&mut self) -> VbSessionEvent {
         match self.state {
-            VbSessionState::AwaitingHello => VbSessionEvent::RefusedBadState {
-                code: VB_ERR_BAD_STATE,
-            },
+            VbSessionState::AwaitingHello | VbSessionState::AwaitingByeAck { .. } => {
+                VbSessionEvent::RefusedBadState {
+                    code: VB_ERR_BAD_STATE,
+                }
+            }
             VbSessionState::Ready { .. } => VbSessionEvent::NonHelloAccepted,
             VbSessionState::Closed => VbSessionEvent::Closed,
         }
@@ -437,9 +559,12 @@ impl VbSession {
 
     /// Close the session from any state. Terminal and idempotent:
     /// closing a `Closed` session stays `Closed`, and no later
-    /// arrival of either kind reopens it.
+    /// arrival of either kind reopens it. Closing also clears the
+    /// [`VbReadySubState`] flags with the state, from whichever
+    /// state it runs — `Ready` flags never survive a close.
     pub const fn close(&mut self) -> VbSessionEvent {
         self.state = VbSessionState::Closed;
+        self.sub_state = VbReadySubState::EMPTY;
         VbSessionEvent::Closed
     }
 }
@@ -464,14 +589,20 @@ impl Default for VbSession {
 // deferred codec/transport items stay absent by name (pinned
 // host-side in `r_l5_bridge`).
 //
-// Sub-state deliberately NOT modeled yet (deferred with the
-// transport decision, not speculated here): exports, attachments
-// and handles — so the §6 "FUNC_REQ before ATTACH_ACK" gate is not
-// enforced at skeleton level and a Ready session accepts every kind
-// below — the BYE→BYE_ACK confirm ordering ([`dispatch`] closes on
-// BYE at once; awaiting the confirm is transport sub-state), and
-// in-flight tag tracking. HELLO itself is not a dispatch op: it
-// stays on the [`VbSession::on_hello`] path, negotiation included.
+// Wave-10 sub-state (modeled here, minimally): the BYE→BYE_ACK
+// confirm ordering — BYE in Ready lands in
+// [`VbSessionState::AwaitingByeAck`], non-BYE_ACK dispatches there
+// (a duplicate BYE included) refuse bad-state, and BYE_ACK closes
+// terminally — plus attach/export/tag presence as the typed
+// [`VbReadySubState`] flags on Ready, set only by dispatching
+// their ops (Attach/AttachAck, Export/ExportAck, FuncReq/FuncResp)
+// and cleared on leaving Ready. Deliberately still NOT modeled:
+// the §6 "FUNC_REQ before ATTACH_ACK" gate is not enforced at
+// skeleton level (a Ready session still accepts every kind below;
+// the flags record presence, they do not gate), no handle, export
+// id or tag *value* is held, and direction is not enforced. HELLO
+// itself is not a dispatch op: it stays on the
+// [`VbSession::on_hello`] path, negotiation included.
 
 /// One non-HELLO op kind a session can dispatch: every `(class, op)`
 /// pair the contract defines beyond HELLO — the twelve CTL kinds
@@ -499,7 +630,8 @@ pub enum VbDispatchOp {
     /// CTL `DETACH_ACK` (either direction): detach confirm.
     DetachAck,
     /// CTL `BYE` (either direction): orderly teardown. Dispatching
-    /// it in `Ready` closes the session (see [`dispatch`]).
+    /// it in `Ready` moves the session to awaiting the confirm
+    /// (see [`dispatch`]).
     Bye,
     /// CTL `BYE_ACK` (either direction): teardown confirm.
     ByeAck,
@@ -590,8 +722,10 @@ impl VbDispatchOp {
 /// mistaken for acceptance.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VbDispatchEvent {
-    /// One non-BYE kind accepted in `Ready`. The session is
-    /// unchanged: still `Ready` holding the same negotiation.
+    /// One non-BYE kind accepted in `Ready`. The session stays
+    /// `Ready` holding the same negotiation; the attach/export/tag
+    /// ops among the kinds additionally set their
+    /// [`VbReadySubState`] flag (see [`dispatch`]).
     Accepted {
         /// The dispatched kind, echoed so the handler matches on
         /// the op itself.
@@ -600,38 +734,56 @@ pub enum VbDispatchEvent {
         negotiated: VbHelloNegotiated,
     },
     /// `BYE` accepted in `Ready`: orderly teardown begins and the
-    /// session is now [`VbSessionState::Closed`] — the one dispatch
-    /// that moves state. Per the contract the peer replies
-    /// `BYE_ACK` and both sides close; confirming that ordering is
-    /// transport sub-state deferred with the transport (see the
-    /// dispatch section note), so at skeleton level BYE closes at
-    /// once and every later dispatch refuses terminally. The
-    /// negotiated context is carried for the teardown path; it is
-    /// no longer held by the session afterwards.
+    /// session is now [`VbSessionState::AwaitingByeAck`] — the
+    /// dispatch that moves state out of `Ready` (wave 10; wave 9
+    /// closed at once). Per the contract the peer replies
+    /// `BYE_ACK` and both sides close: only that confirm, arriving
+    /// here as a later `BYE_ACK` dispatch, closes terminally; every
+    /// other dispatch meanwhile (a duplicate `BYE` included)
+    /// refuses bad-state. The negotiated context is carried for
+    /// the teardown path and is still held by the session while
+    /// the confirm is outstanding. The Ready sub-state flags are
+    /// cleared with the move out of `Ready`.
     ByeAccepted {
         /// The held negotiation at teardown (`version` +
         /// `features`), verbatim.
         negotiated: VbHelloNegotiated,
     },
+    /// `BYE_ACK` accepted in [`VbSessionState::AwaitingByeAck`]:
+    /// the confirm arrived, teardown completes and the session is
+    /// now terminally [`VbSessionState::Closed`] — the grant and
+    /// any sub-state flags are dropped with the state. (A `BYE_ACK`
+    /// dispatched in `Ready`, with no BYE outstanding, stays the
+    /// skeleton [`VbDispatchEvent::Accepted`] row: the confirm
+    /// ordering is modeled only after a dispatched BYE.)
+    ByeAckAccepted {
+        /// The held negotiation at the confirm (`version` +
+        /// `features`), verbatim.
+        negotiated: VbHelloNegotiated,
+    },
 }
 
-/// Dispatch refusal. One variant per state that refuses; both carry
+/// Dispatch refusal. One variant per refusal kind; both carry
 /// the §6 code, which is `VB_ERR_BAD_STATE` in each case (the
 /// contract's name for legal-op/illegal-state, pre-HELLO traffic
-/// and post-BYE ops alike). A refusal grants and holds nothing:
-/// state is unchanged, so an `AwaitingHello` refusal still admits a
-/// later HELLO.
+/// and post-BYE ops alike). A refusal grants and holds nothing
+/// new: state is unchanged, so an `AwaitingHello` refusal still
+/// admits a later HELLO and an `AwaitingByeAck` refusal still
+/// admits the later `BYE_ACK` confirm.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VbDispatchError {
-    /// Dispatched while [`VbSessionState::AwaitingHello`]: HELLO is
-    /// the only legal first arrival. `code` is always
+    /// Dispatched while [`VbSessionState::AwaitingHello`] (HELLO is
+    /// the only legal first arrival), or while
+    /// [`VbSessionState::AwaitingByeAck`] with any op other than
+    /// `BYE_ACK` — a duplicate `BYE` included: the confirm is the
+    /// only legal dispatch there. `code` is always
     /// `VB_ERR_BAD_STATE`.
     BadState {
         /// §6 refusal code: `VB_ERR_BAD_STATE`.
         code: u32,
     },
     /// Dispatched while [`VbSessionState::Closed`] (by close, a
-    /// version refusal, or a dispatched BYE): terminal, nothing
+    /// version refusal, or a confirmed BYE): terminal, nothing
     /// reopens. `code` is always `VB_ERR_BAD_STATE`.
     TerminalClosed {
         /// §6 refusal code: `VB_ERR_BAD_STATE`.
@@ -645,20 +797,30 @@ pub enum VbDispatchError {
 /// | state | op | result | next state |
 /// |---|---|---|---|
 /// | `AwaitingHello` | any of [`VbDispatchOp::ALL`] | `Err(BadState)` | `AwaitingHello` |
-/// | `Ready` | `Bye` | `Ok(ByeAccepted)` | `Closed` |
+/// | `Ready` | `Bye` | `Ok(ByeAccepted)` | `AwaitingByeAck` |
+/// | `Ready` | `Export`/`ExportAck` | `Ok(Accepted)` | `Ready`, `exported` set |
+/// | `Ready` | `Attach`/`AttachAck` | `Ok(Accepted)` | `Ready`, `attached` set |
+/// | `Ready` | `FuncReq`/`FuncResp` | `Ok(Accepted)` | `Ready`, `tagged` set |
 /// | `Ready` | any other kind | `Ok(Accepted)` | `Ready` |
+/// | `AwaitingByeAck` | `ByeAck` | `Ok(ByeAckAccepted)` | `Closed` |
+/// | `AwaitingByeAck` | any other kind (dup. `Bye` incl.) | `Err(BadState)` | `AwaitingByeAck` |
 /// | `Closed` | any of [`VbDispatchOp::ALL`] | `Err(TerminalClosed)` | `Closed` |
 ///
 /// State is checked before the op kind is examined, mirroring
 /// [`VbSession::on_hello`]'s state-first order: a pre-HELLO or
 /// closed dispatch refuses identically for every kind, including
-/// BYE (which therefore cannot close an awaiting session — only
+/// BYE (which therefore cannot move an awaiting session — only
 /// negotiation refusal and [`VbSession::close`] close from
 /// `AwaitingHello`). Accepted events carry the held negotiation
 /// verbatim ([`VbSession::negotiated`]); refusals carry only the
-/// §6 code. Beyond the BYE close no state changes: export/attach
-/// gating, direction and tag sub-state are deferred with the
-/// transport (dispatch section note).
+/// §6 code. In `Ready` the attach/export/tag flags
+/// ([`VbReadySubState`]) are set by their ops above and cleared
+/// when the session leaves `Ready` (the BYE row, or a close);
+/// no refusal ever sets a flag, so flags are never settable
+/// pre-HELLO. Beyond the flag rows and the BYE pair no state
+/// changes: gating on the flags, direction and tag/handle/export
+/// *values* are deferred with the transport (dispatch section
+/// note).
 pub const fn dispatch(
     session: &mut VbSession,
     op: VbDispatchOp,
@@ -674,12 +836,36 @@ pub const fn dispatch(
             let negotiated = VbHelloNegotiated { version, features };
             match op {
                 VbDispatchOp::Bye => {
-                    session.state = VbSessionState::Closed;
+                    session.state = VbSessionState::AwaitingByeAck { version, features };
+                    session.sub_state = VbReadySubState::EMPTY;
                     Ok(VbDispatchEvent::ByeAccepted { negotiated })
+                }
+                VbDispatchOp::Export | VbDispatchOp::ExportAck => {
+                    session.sub_state.exported = true;
+                    Ok(VbDispatchEvent::Accepted { op, negotiated })
+                }
+                VbDispatchOp::Attach | VbDispatchOp::AttachAck => {
+                    session.sub_state.attached = true;
+                    Ok(VbDispatchEvent::Accepted { op, negotiated })
+                }
+                VbDispatchOp::FuncReq | VbDispatchOp::FuncResp => {
+                    session.sub_state.tagged = true;
+                    Ok(VbDispatchEvent::Accepted { op, negotiated })
                 }
                 _ => Ok(VbDispatchEvent::Accepted { op, negotiated }),
             }
         }
+        VbSessionState::AwaitingByeAck { version, features } => match op {
+            VbDispatchOp::ByeAck => {
+                let negotiated = VbHelloNegotiated { version, features };
+                session.state = VbSessionState::Closed;
+                session.sub_state = VbReadySubState::EMPTY;
+                Ok(VbDispatchEvent::ByeAckAccepted { negotiated })
+            }
+            _ => Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            }),
+        },
     }
 }
 
@@ -1762,9 +1948,9 @@ mod tests {
     #[test]
     fn dispatch_ready_accepts_every_op_with_negotiated_context() {
         // Every kind accepts in Ready carrying the held negotiation
-        // verbatim; only BYE moves state (to Closed, pinned in the
-        // BYE test below) — here each kind gets a fresh Ready
-        // session so the close cannot mask the other rows.
+        // verbatim; only BYE moves state (to AwaitingByeAck, pinned
+        // in the BYE test below) — here each kind gets a fresh
+        // Ready session so the move cannot mask the other rows.
         let granted = VbHelloNegotiated {
             version: 1,
             features: 0,
@@ -1780,8 +1966,19 @@ mod tests {
                         negotiated: granted,
                     })
                 );
-                assert_eq!(session.state(), VbSessionState::Closed);
-                assert_eq!(session.negotiated(), None);
+                assert_eq!(
+                    session.state(),
+                    VbSessionState::AwaitingByeAck {
+                        version: 1,
+                        features: 0,
+                    }
+                );
+                // The grant is still held while the confirm is
+                // outstanding; the sub-state flags are cleared.
+                assert_eq!(session.negotiated(), Some(granted));
+                assert!(!session.is_ready());
+                assert!(session.is_awaiting_bye_ack());
+                assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
             } else {
                 assert_eq!(
                     result,
@@ -1817,6 +2014,7 @@ mod tests {
                 version: held.version,
                 features: held.features,
             },
+            sub_state: VbReadySubState::EMPTY,
         };
         assert_eq!(
             dispatch(&mut session, VbDispatchOp::Ping),
@@ -1829,17 +2027,47 @@ mod tests {
             dispatch(&mut session, VbDispatchOp::Bye),
             Ok(VbDispatchEvent::ByeAccepted { negotiated: held })
         );
+        assert_eq!(
+            session.state(),
+            VbSessionState::AwaitingByeAck {
+                version: held.version,
+                features: held.features,
+            }
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted { negotiated: held })
+        );
         assert_eq!(session.state(), VbSessionState::Closed);
     }
 
+    fn awaiting_bye_ack_session() -> VbSession {
+        let mut session = ready_session();
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Bye),
+            Ok(VbDispatchEvent::ByeAccepted {
+                negotiated: VbHelloNegotiated {
+                    version: 1,
+                    features: 0,
+                },
+            })
+        );
+        assert!(session.is_awaiting_bye_ack());
+        session
+    }
+
     #[test]
-    fn dispatch_bye_closes_and_post_bye_ops_refuse_terminally() {
-        // BYE is the one dispatch that moves state: accepted with
-        // the held context, then terminal — every later kind
-        // (BYE_ACK included at skeleton level; the confirm ordering
-        // is deferred transport sub-state) refuses Closed, and
-        // neither HELLO nor close reopens the session.
+    fn dispatch_bye_awaits_bye_ack_then_bye_ack_closes() {
+        // Wave-10 ordering: BYE in Ready lands in AwaitingByeAck
+        // holding the grant; every non-BYE_ACK dispatch there —
+        // a duplicate BYE included — refuses bad-state unchanged;
+        // BYE_ACK closes terminally, after which every kind
+        // refuses terminally and neither HELLO nor close reopens.
         let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let awaiting = VbSessionState::AwaitingByeAck {
             version: 1,
             features: 0,
         };
@@ -1850,6 +2078,35 @@ mod tests {
                 negotiated: granted,
             })
         );
+        assert_eq!(session.state(), awaiting);
+        assert!(!session.is_ready());
+        assert!(session.is_awaiting_bye_ack());
+        assert!(!session.is_closed());
+        assert_eq!(session.negotiated(), Some(granted));
+        let mut refused = 0u32;
+        for op in VbDispatchOp::ALL {
+            if op == VbDispatchOp::ByeAck {
+                continue;
+            }
+            assert_eq!(
+                dispatch(&mut session, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "awaiting-BYE_ACK {op:?} (duplicate BYE included)"
+            );
+            assert_eq!(session.state(), awaiting);
+            assert_eq!(session.negotiated(), Some(granted));
+            refused += 1;
+        }
+        assert_eq!(refused, 13);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.state(), VbSessionState::Closed);
         assert!(session.is_closed());
         assert_eq!(session.negotiated(), None);
         for op in VbDispatchOp::ALL {
@@ -1858,7 +2115,7 @@ mod tests {
                 Err(VbDispatchError::TerminalClosed {
                     code: VB_ERR_BAD_STATE,
                 }),
-                "post-BYE {op:?}"
+                "post-BYE_ACK {op:?}"
             );
             assert_eq!(session.state(), VbSessionState::Closed);
         }
@@ -1867,6 +2124,58 @@ mod tests {
             VbSessionEvent::Closed
         );
         assert_eq!(session.close(), VbSessionEvent::Closed);
+    }
+
+    #[test]
+    fn session_awaiting_bye_ack_unclassified_arrivals_refuse_bad_state() {
+        // The session-machine twins of the dispatch rows: in
+        // AwaitingByeAck an unclassified HELLO or non-HELLO arrival
+        // refuses bad-state leaving the await intact (the BYE_ACK
+        // confirm belongs to dispatch), and close() still closes
+        // terminally from the awaiting state.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let awaiting = VbSessionState::AwaitingByeAck {
+            version: 1,
+            features: 0,
+        };
+        let mut session = awaiting_bye_ack_session();
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::RefusedBadState {
+                code: VB_ERR_BAD_STATE,
+            }
+        );
+        assert_eq!(session.state(), awaiting);
+        assert_eq!(
+            session.on_non_hello(),
+            VbSessionEvent::RefusedBadState {
+                code: VB_ERR_BAD_STATE,
+            }
+        );
+        assert_eq!(session.state(), awaiting);
+        assert_eq!(session.negotiated(), Some(granted));
+        // The refusals consumed nothing: the confirm still lands.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_closed());
+        // And close() from the awaiting state terminates directly.
+        let mut direct = awaiting_bye_ack_session();
+        assert_eq!(direct.close(), VbSessionEvent::Closed);
+        assert_eq!(direct.state(), VbSessionState::Closed);
+        assert_eq!(direct.negotiated(), None);
+        assert_eq!(
+            dispatch(&mut direct, VbDispatchOp::ByeAck),
+            Err(VbDispatchError::TerminalClosed {
+                code: VB_ERR_BAD_STATE,
+            })
+        );
     }
 
     #[test]
@@ -1896,15 +2205,18 @@ mod tests {
 
     #[test]
     fn dispatch_matrix_every_op_every_state() {
-        // Full cross-product: 14 kinds × 3 states = 42 cells, each
+        // Full cross-product: 14 kinds × 4 states = 56 cells, each
         // against a fresh session in that state, tallied by outcome
         // so a silently-misrouted cell cannot hide in the loops.
+        // Wave 10 adds the AwaitingByeAck row: BYE_ACK accepts into
+        // Closed (1), the other 13 kinds refuse bad-state.
         let granted = VbHelloNegotiated {
             version: 1,
             features: 0,
         };
         let (mut bad_state, mut accepted, mut bye_accepted, mut terminal) =
             (0u32, 0u32, 0u32, 0u32);
+        let (mut awaiting_bad_state, mut bye_ack_accepted) = (0u32, 0u32);
         for op in VbDispatchOp::ALL {
             let mut awaiting = VbSession::new();
             match dispatch(&mut awaiting, op) {
@@ -1929,9 +2241,48 @@ mod tests {
                 Ok(VbDispatchEvent::ByeAccepted { negotiated }) => {
                     assert_eq!(op, VbDispatchOp::Bye);
                     assert_eq!(negotiated, granted);
+                    assert_eq!(
+                        ready.state(),
+                        VbSessionState::AwaitingByeAck {
+                            version: 1,
+                            features: 0,
+                        },
+                        "ready {op:?} after BYE"
+                    );
                     bye_accepted += 1;
                 }
+                Ok(VbDispatchEvent::ByeAckAccepted { .. }) => {
+                    panic!("ready {op:?}: BYE_ACK confirm with no BYE outstanding")
+                }
                 Err(err) => panic!("ready {op:?}: unexpected refusal {err:?}"),
+            }
+
+            let mut awaiting_bye_ack = awaiting_bye_ack_session();
+            match dispatch(&mut awaiting_bye_ack, op) {
+                Ok(VbDispatchEvent::ByeAckAccepted { negotiated }) => {
+                    assert_eq!(op, VbDispatchOp::ByeAck);
+                    assert_eq!(negotiated, granted);
+                    assert_eq!(
+                        awaiting_bye_ack.state(),
+                        VbSessionState::Closed,
+                        "awaiting {op:?} after BYE_ACK"
+                    );
+                    bye_ack_accepted += 1;
+                }
+                Err(VbDispatchError::BadState { code }) => {
+                    assert_eq!(code, VB_ERR_BAD_STATE);
+                    assert_ne!(op, VbDispatchOp::ByeAck);
+                    assert_eq!(
+                        awaiting_bye_ack.state(),
+                        VbSessionState::AwaitingByeAck {
+                            version: 1,
+                            features: 0,
+                        },
+                        "awaiting {op:?} after refusal"
+                    );
+                    awaiting_bad_state += 1;
+                }
+                other => panic!("awaiting-bye-ack {op:?}: unexpected {other:?}"),
             }
 
             let mut closed = ready_session();
@@ -1948,8 +2299,14 @@ mod tests {
         assert_eq!(bad_state, 14);
         assert_eq!(accepted, 13);
         assert_eq!(bye_accepted, 1);
+        assert_eq!(awaiting_bad_state, 13);
+        assert_eq!(bye_ack_accepted, 1);
         assert_eq!(terminal, 14);
-        assert_eq!(bad_state + accepted + bye_accepted + terminal, 42);
+        assert_eq!(
+            bad_state + accepted + bye_accepted + awaiting_bad_state + bye_ack_accepted
+                + terminal,
+            56
+        );
     }
 
     #[test]
@@ -1969,6 +2326,19 @@ mod tests {
             let _ = dispatch(&mut session, VbDispatchOp::Bye);
             session.state()
         };
+        const CONFIRMED_STATE: VbSessionState = {
+            let mut session = VbSession::new();
+            let _ = session.on_hello(VbHello::new(1, 1, 0));
+            let _ = dispatch(&mut session, VbDispatchOp::Bye);
+            let _ = dispatch(&mut session, VbDispatchOp::ByeAck);
+            session.state()
+        };
+        const SUB_STATE: VbReadySubState = {
+            let mut session = VbSession::new();
+            let _ = session.on_hello(VbHello::new(1, 1, 0));
+            let _ = dispatch(&mut session, VbDispatchOp::Attach);
+            session.ready_sub_state()
+        };
         assert_eq!(
             ACCEPTED,
             Ok(VbDispatchEvent::Accepted {
@@ -1985,6 +2355,239 @@ mod tests {
                 code: VB_ERR_BAD_STATE,
             })
         );
-        assert_eq!(BYE_STATE, VbSessionState::Closed);
+        assert_eq!(
+            BYE_STATE,
+            VbSessionState::AwaitingByeAck {
+                version: 1,
+                features: 0,
+            }
+        );
+        assert_eq!(CONFIRMED_STATE, VbSessionState::Closed);
+        assert_eq!(
+            SUB_STATE,
+            VbReadySubState {
+                attached: true,
+                exported: false,
+                tagged: false,
+            }
+        );
+    }
+
+    // ── Attach/export/tag sub-state flags (wave 10) ──
+
+    #[test]
+    fn dispatch_sub_state_flags_set_only_by_their_ops_in_ready() {
+        // Oracle table stated by hand: each Ready dispatch on a
+        // fresh session leaves exactly its family's flag set (the
+        // six attach/export/tag ops), leaves every flag clear for
+        // the seven flag-free kinds, and clears flags on BYE. The
+        // tally pins the partition: 6 setting ops, 7 neutral ops,
+        // 1 BYE.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let (mut setting, mut neutral, mut bye_rows) = (0u32, 0u32, 0u32);
+        for op in VbDispatchOp::ALL {
+            let mut session = ready_session();
+            assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY, "{op:?} fresh");
+            let result = dispatch(&mut session, op);
+            let want = match op {
+                VbDispatchOp::Attach | VbDispatchOp::AttachAck => {
+                    setting += 1;
+                    VbReadySubState {
+                        attached: true,
+                        exported: false,
+                        tagged: false,
+                    }
+                }
+                VbDispatchOp::Export | VbDispatchOp::ExportAck => {
+                    setting += 1;
+                    VbReadySubState {
+                        attached: false,
+                        exported: true,
+                        tagged: false,
+                    }
+                }
+                VbDispatchOp::FuncReq | VbDispatchOp::FuncResp => {
+                    setting += 1;
+                    VbReadySubState {
+                        attached: false,
+                        exported: false,
+                        tagged: true,
+                    }
+                }
+                VbDispatchOp::Bye => {
+                    bye_rows += 1;
+                    VbReadySubState::EMPTY
+                }
+                _ => {
+                    neutral += 1;
+                    VbReadySubState::EMPTY
+                }
+            };
+            assert_eq!(session.ready_sub_state(), want, "{op:?} flags after dispatch");
+            if op == VbDispatchOp::Bye {
+                assert_eq!(
+                    result,
+                    Ok(VbDispatchEvent::ByeAccepted {
+                        negotiated: granted,
+                    })
+                );
+            } else {
+                assert_eq!(
+                    result,
+                    Ok(VbDispatchEvent::Accepted {
+                        op,
+                        negotiated: granted,
+                    }),
+                    "{op:?} in Ready"
+                );
+                assert!(session.is_ready(), "{op:?} stays Ready");
+            }
+        }
+        assert_eq!(setting, 6);
+        assert_eq!(neutral, 7);
+        assert_eq!(bye_rows, 1);
+        assert_eq!(setting + neutral + bye_rows, 14);
+    }
+
+    #[test]
+    fn dispatch_sub_state_flags_accumulate_and_survive_refusals_in_ready() {
+        // Flags accumulate across dispatches on one session, are
+        // untouched by flag-free kinds and by a refused second
+        // HELLO, and DETACH does not clear the attach flag in this
+        // minimal model (clearing is close-only — see
+        // VbReadySubState).
+        let mut session = ready_session();
+        assert!(session.ready_sub_state().is_clear());
+        let _ = dispatch(&mut session, VbDispatchOp::Attach);
+        assert_eq!(
+            session.ready_sub_state(),
+            VbReadySubState {
+                attached: true,
+                exported: false,
+                tagged: false,
+            }
+        );
+        let _ = dispatch(&mut session, VbDispatchOp::Export);
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq);
+        let all = VbReadySubState {
+            attached: true,
+            exported: true,
+            tagged: true,
+        };
+        assert_eq!(session.ready_sub_state(), all);
+        // Flag-free kinds and the session-machine arrivals leave
+        // the flags exactly as they are.
+        for op in [
+            VbDispatchOp::Ping,
+            VbDispatchOp::Detach,
+            VbDispatchOp::DetachAck,
+            VbDispatchOp::ByeAck,
+        ] {
+            let _ = dispatch(&mut session, op);
+            assert_eq!(session.ready_sub_state(), all, "{op:?} leaves flags");
+        }
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::RefusedBadState {
+                code: VB_ERR_BAD_STATE,
+            }
+        );
+        assert_eq!(session.ready_sub_state(), all, "second HELLO leaves flags");
+        assert_eq!(session.on_non_hello(), VbSessionEvent::NonHelloAccepted);
+        assert_eq!(session.ready_sub_state(), all, "non-HELLO leaves flags");
+    }
+
+    #[test]
+    fn dispatch_sub_state_flags_never_settable_pre_hello_or_closed() {
+        // Every flag op dispatched pre-HELLO refuses bad-state and
+        // sets nothing; the later HELLO still enters Ready with
+        // clear flags. The same ops in Closed refuse terminally
+        // and set nothing either.
+        let flag_ops = [
+            VbDispatchOp::Attach,
+            VbDispatchOp::AttachAck,
+            VbDispatchOp::Export,
+            VbDispatchOp::ExportAck,
+            VbDispatchOp::FuncReq,
+            VbDispatchOp::FuncResp,
+        ];
+        let mut session = VbSession::new();
+        for op in flag_ops {
+            assert_eq!(
+                dispatch(&mut session, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "{op:?} pre-HELLO"
+            );
+            assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
+            assert_eq!(session.state(), VbSessionState::AwaitingHello);
+        }
+        let _ = session.on_hello(VbHello::new(1, 1, 0));
+        assert!(session.is_ready());
+        assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
+        assert!(session.ready_sub_state().is_clear());
+        // Closed the same way: set every flag, close, then no
+        // dispatch can set anything again.
+        let _ = dispatch(&mut session, VbDispatchOp::Attach);
+        let _ = dispatch(&mut session, VbDispatchOp::Export);
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq);
+        assert!(!session.ready_sub_state().is_clear());
+        assert_eq!(session.close(), VbSessionEvent::Closed);
+        for op in flag_ops {
+            assert_eq!(
+                dispatch(&mut session, op),
+                Err(VbDispatchError::TerminalClosed {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "{op:?} in Closed"
+            );
+            assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
+        }
+    }
+
+    #[test]
+    fn dispatch_sub_state_flags_cleared_on_bye_and_on_close() {
+        // Leaving Ready by either close path clears the flags:
+        // BYE clears them into AwaitingByeAck (and the confirm
+        // keeps them clear into Closed); close() from Ready with
+        // flags set clears them at once. A version-refused HELLO
+        // session likewise holds no flags.
+        let all = VbReadySubState {
+            attached: true,
+            exported: true,
+            tagged: true,
+        };
+        let mut session = ready_session();
+        for op in [
+            VbDispatchOp::AttachAck,
+            VbDispatchOp::ExportAck,
+            VbDispatchOp::FuncResp,
+        ] {
+            let _ = dispatch(&mut session, op);
+        }
+        assert_eq!(session.ready_sub_state(), all);
+        let _ = dispatch(&mut session, VbDispatchOp::Bye);
+        assert!(session.is_awaiting_bye_ack());
+        assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
+        let _ = dispatch(&mut session, VbDispatchOp::ByeAck);
+        assert!(session.is_closed());
+        assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
+
+        let mut closed = ready_session();
+        let _ = dispatch(&mut closed, VbDispatchOp::Attach);
+        let _ = dispatch(&mut closed, VbDispatchOp::Export);
+        let _ = dispatch(&mut closed, VbDispatchOp::FuncReq);
+        assert_eq!(closed.ready_sub_state(), all);
+        assert_eq!(closed.close(), VbSessionEvent::Closed);
+        assert_eq!(closed.ready_sub_state(), VbReadySubState::EMPTY);
+
+        let mut refused = VbSession::new();
+        let _ = refused.on_hello(VbHello::new(0, 0, u32::MAX));
+        assert!(refused.is_closed());
+        assert_eq!(refused.ready_sub_state(), VbReadySubState::EMPTY);
     }
 }
