@@ -7747,6 +7747,13 @@ mod lane8_wave42_census_pins;
 // reserved/unstamped zeroing (FADT/FACS/MADT) (see header).
 #[cfg(test)]
 mod lane8_wave43_linux_pins;
+// Lane 8 Wave-44 (after wave43 ACPI censuses): ACPI placement
+// one-byte edges (touch vs 1-byte overlap, exact-u64::MAX ends),
+// kernel-before-initramfs combined-fault precedence, and the
+// vmx E820 reserved window [0x90000, 0x100000) source census
+// (see header).
+#[cfg(test)]
+mod lane8_wave44_linux_pins;
 // Lane 8 Wave-43 (sec41): verification of the Wave-42 Lane1
 // cat spec steps (a)-(e) against production bodies — handle
 // parse shape, send-door blast radius, EOF chain with the
