@@ -5919,3 +5919,12 @@ mod lane8_wave17_pins;
 // export_id grid spots, registry markers (see module header).
 #[cfg(test)]
 mod lane8_wave18_pins;
+
+// Lane 8 Wave-19 (fresh verification of ce8c81aed): guest XSDT
+// builder/RSDP stamp recomputed + catalogue preference, SVM
+// CPUID EBX-0 completeness, CONFIGURE funnel recount,
+// validate_arg_block_len body-order spot-check, block seed
+// stops-at-oversize, substate grid arithmetic, llm/vision
+// marker shapes (see the module header).
+#[cfg(test)]
+mod lane8_wave19_pins;
