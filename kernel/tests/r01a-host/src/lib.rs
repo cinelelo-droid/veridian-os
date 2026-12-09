@@ -2023,6 +2023,212 @@ mod tests {
     }
 
     #[test]
+    fn grantpath40_two_mint_partial_grant_cnode_state() {
+        // Lane 3 wave-40 (proc39): partial-grant state across two
+        // mints, pinned against the space.rs mint bodies. The first
+        // mint into slot 12 succeeds and derives exactly one CDT
+        // node. The second mint targets pre-occupied slot 13 and
+        // refuses, leaving the first child and the slot 13 occupant
+        // field-for-field intact with the CDT count unchanged after
+        // the refusal. The refusal needs no cleanup because both
+        // mint bodies check the destination slot empty BEFORE
+        // minting the child or deriving its CDT node (source-order
+        // pin below), so a refused mint derives nothing. No rollback
+        // helper exists in the kernel mint path: the searched helper
+        // names are rollback, unwind, undo, revert, cleanup and
+        // compensating cleanup, plus revoke as the only
+        // cleanup-shaped primitive in space.rs (revoke_cap_in_slot
+        // and CDT revoke), none of which appears in either mint body.
+        let _serial = TEST_LOCK.lock().expect("test lock");
+        CDT.lock().init(2048);
+        let (mut space, root, foreign) = grant_fixture37();
+
+        // Pre-occupy slot 13 with a distinct occupant so the second
+        // mint meets the occupied-slot refusal.
+        let occupant = Capability {
+            cap_type: CapType::Notification,
+            rights: CapRights::READ,
+            badge: 0x40CC,
+            object_ref: 0x4013,
+            cdt_node: CDT_NODE_NONE,
+        };
+        space
+            .test_insert_cap(foreign, 13, occupant)
+            .expect("slot 13 occupant");
+        let occupant13 = space.test_slot_cap(foreign, 13).expect("slot 13 occupant");
+        assert_eq!(occupant13.cap_type, CapType::Notification);
+        assert_eq!(occupant13.badge, 0x40CC);
+        assert_eq!(occupant13.object_ref, 0x4013);
+        let req_parent = space.test_slot_cap(root, 2101).expect("request parent");
+        let cdt_baseline = CDT.lock().count();
+
+        // First mint: slot 12 succeeds deriving exactly one node.
+        space
+            .test_mint_cap(root, 2101, 2001, 12, CapRights::WRITE, 0x4012)
+            .expect("first mint into slot 12");
+        assert_eq!(
+            CDT.lock().count(),
+            cdt_baseline + 1,
+            "first mint derives exactly one CDT node"
+        );
+        let first12 = space.test_slot_cap(foreign, 12).expect("first child");
+        assert_eq!(first12.cap_type, CapType::Endpoint);
+        assert_eq!(first12.object_ref, 77);
+        assert_eq!(first12.rights.bits(), CapRights::WRITE.bits());
+        assert_eq!(first12.badge, 0x4012);
+        assert_ne!(first12.cdt_node, CDT_NODE_NONE);
+        assert_ne!(first12.cdt_node, req_parent.cdt_node);
+        assert!(
+            CDT.lock().is_valid(first12.cdt_node),
+            "first child derivation is live"
+        );
+
+        // Second mint: occupied slot 13 refuses before deriving.
+        // The copy variant refuses on the same precheck.
+        let cdt_after_first = CDT.lock().count();
+        assert!(
+            space
+                .test_mint_cap(root, 2102, 2001, 13, CapRights::READ, 0x40BAD)
+                .is_err(),
+            "second mint into occupied slot 13 refuses"
+        );
+        assert!(
+            space.test_copy_cap(root, 2102, 2001, 13).is_err(),
+            "copy into occupied slot 13 refuses"
+        );
+        assert_eq!(
+            CDT.lock().count(),
+            cdt_after_first,
+            "refused second mint and copy derive nothing"
+        );
+
+        // Partial-grant state: the first child survives the refused
+        // second mint field-for-field, still live in the CDT.
+        let first12_after = space
+            .test_slot_cap(foreign, 12)
+            .expect("first child survives refusal");
+        assert_eq!(first12_after.cap_type, first12.cap_type, "first child type intact");
+        assert_eq!(
+            first12_after.rights.bits(),
+            first12.rights.bits(),
+            "first child rights intact"
+        );
+        assert_eq!(first12_after.badge, first12.badge, "first child badge intact");
+        assert_eq!(first12_after.badge, 0x4012, "refused badge never lands");
+        assert_eq!(
+            first12_after.object_ref, first12.object_ref,
+            "first child object intact"
+        );
+        assert_eq!(
+            first12_after.cdt_node, first12.cdt_node,
+            "first child derivation node intact"
+        );
+        assert!(
+            CDT.lock().is_valid(first12_after.cdt_node),
+            "first child derivation still live"
+        );
+
+        // The slot 13 occupant is likewise intact field-for-field.
+        let occupant13_after = space
+            .test_slot_cap(foreign, 13)
+            .expect("slot 13 occupant survives refusal");
+        assert_eq!(
+            occupant13_after.cap_type, occupant13.cap_type,
+            "occupant type intact"
+        );
+        assert_eq!(
+            occupant13_after.rights.bits(),
+            occupant13.rights.bits(),
+            "occupant rights intact"
+        );
+        assert_eq!(
+            occupant13_after.badge, occupant13.badge,
+            "occupant badge intact"
+        );
+        assert_eq!(occupant13_after.badge, 0x40CC, "refused badge never lands on occupant");
+        assert_eq!(
+            occupant13_after.object_ref, occupant13.object_ref,
+            "occupant object intact"
+        );
+        assert_eq!(
+            occupant13_after.cdt_node, occupant13.cdt_node,
+            "occupant derivation node intact"
+        );
+        assert!(
+            CDT.lock().is_valid(occupant13_after.cdt_node),
+            "occupant derivation still live"
+        );
+
+        // Parents are untouched by the successful and refused mints.
+        let req_after = space.test_slot_cap(root, 2101).expect("request parent after");
+        assert_eq!(req_after.cdt_node, req_parent.cdt_node);
+        assert_eq!(req_after.rights.bits(), req_parent.rights.bits());
+
+        // Source-order pin: in both the copy and mint bodies of
+        // space.rs, the destination empty check precedes the child
+        // mint, the CDT derive and the insert, and neither body
+        // carries any rollback-style cleanup token.
+        let src = super::source_pins::read_anchor("kernel/src/cap/space.rs");
+        let region_start = src
+            .find("fn copy_cap_to_cnode_slot(")
+            .expect("copy body anchor");
+        let mint_start = src[region_start..]
+            .find("fn mint_cap_to_cnode_slot(")
+            .expect("mint body anchor")
+            + region_start;
+        let region_end = src[mint_start..]
+            .find("fn bind_virtio_to_cnode_slot(")
+            .expect("mint region end anchor")
+            + mint_start;
+        let region = &src[region_start..region_end];
+        let split = mint_start - region_start;
+        for body in [&region[..split], &region[split..]] {
+            let check = body
+                .find("destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)?")
+                .expect("destination empty precheck");
+            let mint = body.find(".mint(").expect("child mint call");
+            let derive = body
+                .find("derive_cdt_node(source_cap.cdt_node)?")
+                .expect("derive call");
+            let insert = body
+                .find("insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, child)")
+                .expect("insert call");
+            assert!(
+                check < mint && check < derive && check < insert,
+                "destination empty check precedes derive in mint body"
+            );
+            assert!(
+                mint < derive && derive < insert,
+                "derive precedes insert in mint body"
+            );
+            let lowered = body.to_lowercase();
+            for token in [
+                "rollback",
+                "unwind",
+                "undo",
+                "revert",
+                "cleanup",
+                "compensat",
+                "revoke",
+            ] {
+                assert!(
+                    !lowered.contains(token),
+                    "no rollback-style helper token in mint body: {token}"
+                );
+            }
+        }
+        // File-wide: space.rs defines no rollback-style helper at all.
+        let lowered_src = src.to_lowercase();
+        for token in ["rollback", "unwind", "undo", "revert", "cleanup", "compensat"] {
+            assert_eq!(
+                lowered_src.matches(token).count(),
+                0,
+                "no rollback-style helper in space.rs: {token}"
+            );
+        }
+    }
+
+    #[test]
     fn ipc_cap_deposit_is_all_or_nothing_for_each_failure_position() {
         let _serial = TEST_LOCK.lock().expect("test lock");
         let (mut space, root, receiver) = fresh_cap_space();
