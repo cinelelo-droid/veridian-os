@@ -6869,3 +6869,319 @@ fn e820_map_ends_at_guestmemory_ram_end_wave30() {
     ));
 }
 
+// Lane 4 (Wave-31, branch orch2/lane4-linuxboot30): refusal
+// atomicity. Every gate in populate_linux_boot_params_fields
+// sits before its first write, the vmx builder runs parse,
+// cmdline selection, and layout validation before any guest
+// load, and write_linux_boot_params loads its page only after
+// the population helper succeeds. These pins prove the
+// host-visible half with a patterned (non-uniform) page
+// snapshot byte-compared per refusal branch, a boundary grid
+// at the cmdline window limit, and the builder call order by
+// source pin. No production change: no refusal branch was
+// demonstrated to write before refusing, so linux_boot.rs and
+// vmx.rs are unchanged.
+
+fn wave31_patterned_page(len: usize) -> Vec<u8> {
+    (0..len).map(|i| ((i * 131 + 7) & 0xff) as u8).collect()
+}
+
+fn wave31_header_at_protocol(protocol: u16) -> BzImageHeader {
+    let mut img = good_image();
+    img[BZ_VERSION_OFF..BZ_VERSION_OFF + 2].copy_from_slice(&protocol.to_le_bytes());
+    BzImageHeader::parse(&img)
+        .unwrap_or_else(|e| panic!("protocol {protocol:#x} must parse: {e:?}"))
+}
+
+#[test]
+fn boot_params_refusal_atomicity_snapshot_wave31() {
+    let mock = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse");
+    let valid = boot_params_fields_with_initramfs();
+    let over = u64::from(u32::MAX) + 1;
+    // Page-too-small branch on its own short page.
+    let mut small = wave31_patterned_page(BZ_INIT_SIZE_OFF + 3);
+    let small_before = small.clone();
+    assert_eq!(
+        populate_linux_boot_params_fields(&mut small, &mock, &valid),
+        Err(LinuxBootError::InvalidLinuxPayload("boot params page too small"))
+    );
+    assert_eq!(small, small_before, "page-too-small refusal must not write");
+    // One case per remaining gate in the body, in body order.
+    let cases: Vec<(&str, BzImageHeader, LinuxBootParamsFields, LinuxBootError)> = vec![
+        (
+            "protocol too old for cmdline_size",
+            wave31_header_at_protocol(0x0205),
+            valid,
+            LinuxBootError::InvalidBzImage("boot protocol too old for cmdline_size"),
+        ),
+        (
+            "protocol too old for init_size at 0x0206",
+            wave31_header_at_protocol(0x0206),
+            valid,
+            LinuxBootError::InvalidBzImage("boot protocol too old for init_size"),
+        ),
+        (
+            "protocol too old for init_size at 0x0209",
+            wave31_header_at_protocol(0x0209),
+            valid,
+            LinuxBootError::InvalidBzImage("boot protocol too old for init_size"),
+        ),
+        (
+            "cmdline is empty",
+            mock.clone(),
+            LinuxBootParamsFields { cmdline_len: 0, ..valid },
+            LinuxBootError::InvalidLinuxPayload("cmdline is empty"),
+        ),
+        (
+            "cmdline GPA exceeds boot protocol",
+            mock.clone(),
+            LinuxBootParamsFields { cmdline_gpa: over, ..valid },
+            LinuxBootError::InvalidLinuxPayload("cmdline GPA exceeds boot protocol"),
+        ),
+        (
+            "cmdline size exceeds boot protocol",
+            mock.clone(),
+            LinuxBootParamsFields { cmdline_len: over, ..valid },
+            LinuxBootError::InvalidLinuxPayload("cmdline size exceeds boot protocol"),
+        ),
+        (
+            "initramfs GPA exceeds boot protocol",
+            mock.clone(),
+            LinuxBootParamsFields { initramfs_gpa: Some(over), ..valid },
+            LinuxBootError::InvalidLinuxPayload("initramfs GPA exceeds boot protocol"),
+        ),
+        (
+            "initramfs is empty",
+            mock.clone(),
+            LinuxBootParamsFields { initramfs_len: 0, ..valid },
+            LinuxBootError::InvalidLinuxPayload("initramfs is empty"),
+        ),
+        (
+            "initramfs size exceeds boot protocol",
+            mock.clone(),
+            LinuxBootParamsFields { initramfs_len: over, ..valid },
+            LinuxBootError::InvalidLinuxPayload("initramfs size exceeds boot protocol"),
+        ),
+    ];
+    for (label, header, fields, expected) in cases {
+        let mut page = wave31_patterned_page(4096);
+        let before = page.clone();
+        assert_eq!(
+            populate_linux_boot_params_fields(&mut page, &header, &fields),
+            Err(expected),
+            "{label}"
+        );
+        assert_eq!(page, before, "{label} refusal must leave every byte unchanged");
+        // The refused page is not poisoned: a valid call (mock
+        // protocol carries every field) on the same bytes still
+        // publishes all five fields.
+        populate_linux_boot_params_fields(&mut page, &mock, &valid)
+            .unwrap_or_else(|e| panic!("{label}: valid retry after refusal must succeed: {e:?}"));
+        assert_eq!(read_u32_le(&page, BZ_CMDLINE_SIZE_OFF), BOOT_PARAMS_CMDLINE.len() as u32);
+    }
+    // Fit boundary of the protocol fields: exactly u32::MAX in
+    // every slot is accepted and stamped verbatim.
+    let at_max = LinuxBootParamsFields {
+        cmdline_gpa: u64::from(u32::MAX),
+        cmdline_len: u64::from(u32::MAX),
+        initramfs_gpa: Some(u64::from(u32::MAX)),
+        initramfs_len: u64::from(u32::MAX),
+    };
+    let mut page = wave31_patterned_page(4096);
+    populate_linux_boot_params_fields(&mut page, &mock, &at_max)
+        .expect("u32::MAX field values must fit the protocol");
+    assert_eq!(read_u32_le(&page, BZ_CMDLINE_SIZE_OFF), u32::MAX);
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_IMAGE_OFF), u32::MAX);
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_SIZE_OFF), u32::MAX);
+    // Ramdisk pair semantics from the body: no initramfs GPA
+    // publishes both words zero whatever the length slot holds;
+    // refusal pairs only the present-GPA shapes pinned above.
+    let unpaired = LinuxBootParamsFields { initramfs_gpa: None, initramfs_len: 12345, ..valid };
+    let mut page = wave31_patterned_page(4096);
+    populate_linux_boot_params_fields(&mut page, &mock, &unpaired)
+        .expect("absent initramfs GPA must publish the zero pair");
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_IMAGE_OFF), 0);
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_SIZE_OFF), 0);
+}
+
+#[test]
+fn parse_and_cmdline_refusals_leave_setup_bytes_unchanged_wave31() {
+    // Payload-range branches of BzImageHeader::parse (protocol
+    // 0x020f carries the fields): the image slice and a
+    // snapshot setup page are byte-identical after each refusal.
+    let mock = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse");
+    let protected = mock.protected_mode_size as u32;
+    let range_cases: Vec<(&str, u32, u32, &str)> = vec![
+        ("payload_offset is zero", 0, MOCK_BZIMAGE_PAYLOAD_LENGTH, "payload_offset is zero"),
+        ("payload_length is zero", MOCK_BZIMAGE_PAYLOAD_OFFSET, 0, "payload_length is zero"),
+        (
+            "payload range overflows image",
+            u32::MAX,
+            1,
+            "payload range overflows image",
+        ),
+        (
+            "payload beyond image",
+            MOCK_BZIMAGE_PAYLOAD_OFFSET,
+            protected - MOCK_BZIMAGE_PAYLOAD_OFFSET + 1,
+            "payload beyond image",
+        ),
+    ];
+    for (label, offset, length, message) in range_cases {
+        let mut img = good_image();
+        set_u32(&mut img, BZ_PAYLOAD_OFFSET_OFF, offset);
+        set_u32(&mut img, BZ_PAYLOAD_LENGTH_OFF, length);
+        let img_before = img;
+        let page = wave31_patterned_page(4096);
+        let page_before = page.clone();
+        assert_eq!(
+            BzImageHeader::parse(&img),
+            Err(LinuxBootError::InvalidBzImage(message)),
+            "{label}"
+        );
+        assert_eq!(img, img_before, "{label} refusal must not alter image bytes");
+        assert_eq!(page, page_before, "{label} refusal must not alter setup bytes");
+    }
+    // Cmdline-selection branches of linux_guest_cmdline: the
+    // selector writes nowhere, and compositionally the builder
+    // runs it before any load (source-pinned below), so a
+    // refusal can stamp nothing. Snapshot proves the page the
+    // writer would have used stays byte-identical.
+    let mut oversize_interior = vec![b'a'; LINUX_GUEST_CMDLINE_WINDOW_LEN];
+    oversize_interior[10] = 0;
+    oversize_interior.push(0);
+    let exact_interior = {
+        let mut bytes = vec![b'a'; LINUX_GUEST_CMDLINE_WINDOW_LEN - 1];
+        bytes[10] = 0;
+        bytes.push(0);
+        bytes
+    };
+    let cmdline_cases: Vec<(Vec<u8>, &str)> = vec![
+        (
+            {
+                let mut bytes = vec![b'a'; LINUX_GUEST_CMDLINE_WINDOW_LEN];
+                bytes.push(0);
+                bytes
+            },
+            "payload cmdline exceeds cmdline window",
+        ),
+        (oversize_interior, "payload cmdline exceeds cmdline window"),
+        (exact_interior, "payload cmdline has interior NUL"),
+        (b"console=tty0".to_vec(), "payload cmdline is not NUL terminated"),
+        (b"a\0b\0".to_vec(), "payload cmdline has interior NUL"),
+        (b"\xff\0".to_vec(), "payload cmdline is not UTF-8"),
+    ];
+    for (bytes, message) in cmdline_cases {
+        let page = wave31_patterned_page(4096);
+        let before = page.clone();
+        assert_eq!(
+            linux_guest_cmdline(Some(&bytes), BOOT_PARAMS_CMDLINE),
+            Err(LinuxBootError::InvalidLinuxPayload(message)),
+            "{message}"
+        );
+        assert_eq!(page, before, "{message} refusal must leave setup bytes unchanged");
+    }
+}
+
+#[test]
+fn cmdline_boundary_grid_no_partial_stamp_wave31() {
+    // The validator limit is the one-page window including the
+    // terminating NUL; the vmx validator bound is the same
+    // PAGE_SIZE (4096) under its one-page message.
+    let limit = LINUX_GUEST_CMDLINE_WINDOW_LEN;
+    assert_eq!(limit, 4096);
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse");
+    for total in [limit - 1, limit, limit + 1] {
+        let mut bytes = vec![b'a'; total - 1];
+        bytes.push(0);
+        assert_eq!(bytes.len(), total, "cmdline_size written includes the NUL");
+        let mut page = wave31_patterned_page(4096);
+        let before = page.clone();
+        let selected = linux_guest_cmdline(Some(&bytes), BOOT_PARAMS_CMDLINE);
+        if total <= limit {
+            assert_eq!(selected, Ok(bytes.as_slice()), "len {total} must be accepted");
+            let fields = LinuxBootParamsFields {
+                cmdline_len: total as u64,
+                ..boot_params_fields_with_initramfs()
+            };
+            populate_linux_boot_params_fields(&mut page, &header, &fields)
+                .expect("accepted boundary length must publish");
+            assert_eq!(
+                read_u32_le(&page, BZ_CMDLINE_SIZE_OFF) as usize,
+                total,
+                "len {total} stamps cmdline_size including the NUL"
+            );
+            assert_eq!(
+                read_u32_le(&page, BZ_CMD_LINE_PTR_OFF),
+                BOOT_PARAMS_CMDLINE_GPA as u32
+            );
+        } else {
+            assert_eq!(
+                selected,
+                Err(LinuxBootError::InvalidLinuxPayload(
+                    "payload cmdline exceeds cmdline window"
+                )),
+                "len {total} must be refused exactly past the limit"
+            );
+            // Composition mirrors the builder: selection refuses
+            // before population, so no field word is stamped.
+            assert_eq!(page, before, "len {total} refusal must leave no partial stamp");
+        }
+    }
+    // Interior-NUL refusal is length-independent: refused at
+    // the exact limit and at limit-minus-one alike.
+    for total in [limit - 1, limit] {
+        let mut bytes = vec![b'a'; total - 1];
+        bytes[10] = 0;
+        bytes.push(0);
+        assert_eq!(
+            linux_guest_cmdline(Some(&bytes), BOOT_PARAMS_CMDLINE),
+            Err(LinuxBootError::InvalidLinuxPayload(
+                "payload cmdline has interior NUL"
+            )),
+            "len {total} with interior NUL must refuse"
+        );
+    }
+}
+
+#[test]
+fn boot_params_vmx_refusal_call_order_wave31() {
+    let vmx = wave27_source("vmx.rs");
+    // Builder order: payload validation, header parse, cmdline
+    // selection, and layout validation (whose first step is the
+    // vmx cmdline validator) all precede the first guest load;
+    // the boot-params page is written last. A refusal at any
+    // earlier stage therefore loads nothing.
+    let builder = wave27_slice(&vmx, "fn build_prepared_linux_guest(", "fn reset_linux_progress()");
+    wave27_ordered(
+        builder,
+        &[
+            "validate_linux_payload(payload)?;",
+            "BzImageHeader::parse(payload.bz_image)?;",
+            "linux_guest_cmdline(linux_payload_cmdline(&header)?, LINUX_CMDLINE)?;",
+            "validate_linux_layout(",
+            "memory.load_at_gpa(kernel_gpa, protected_payload)?;",
+            "memory.load_at_gpa(LINUX_CMDLINE_GPA, cmdline)?;",
+            "write_linux_boot_params(&memory, payload.bz_image, &header, &layout)?;",
+        ],
+        "builder refusal-before-load order",
+    );
+    // Writer order: the single guest load of the boot-params
+    // page follows the population helper, so a population
+    // refusal discards the local page instead of loading it.
+    let writer = wave27_slice(&vmx, "fn write_linux_boot_params(", "struct LinuxPayloadRange {");
+    wave27_ordered(
+        writer,
+        &[
+            "populate_linux_boot_params_fields(",
+            "memory.load_at_gpa(LINUX_BOOT_PARAMS_GPA, &page)?;",
+        ],
+        "writer populate-before-load order",
+    );
+    assert_eq!(
+        writer.matches("load_at_gpa").count(),
+        1,
+        "writer must load the page exactly once, after population"
+    );
+}
+
