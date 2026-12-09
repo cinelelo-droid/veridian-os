@@ -10,15 +10,18 @@
 use super::linux_boot::{
     BzImageHeader, LinuxBootError, LinuxPayload, LinuxPayloadSelection,
     LinuxPayloadSelectionError, MOCK_BZIMAGE, MOCK_BZIMAGE_CODE32_START,
-    MOCK_BZIMAGE_KERNEL_ALIGNMENT, BZ_BOOT_FLAG_OFF, BZ_CODE32_START_OFF,
-    BZ_HEADER_MAGIC_OFF, BZ_KERNEL_ALIGNMENT_OFF, BZ_SETUP_SECTS_OFF, BZ_VERSION_OFF,
-    INITRAMFS_NEWC_MAGIC,
-    INITRAMFS_TRAILER, LINUX_GUEST_INITRAMFS_GPA, LINUX_GUEST_KERNEL_GPA, LINUX_GUEST_RAM_SIZE,
-    LINUX_INIT_GUEST_MARKER, LINUX_INIT_KERNEL_MARKER, LINUX_INIT_MARKERS,
-    LINUX_PAYLOAD_BZIMAGE_ENV, LINUX_PAYLOAD_DEFAULT_BZIMAGE_REL,
-    LINUX_PAYLOAD_DEFAULT_INITRAMFS_REL, LINUX_PAYLOAD_INITRAMFS_ENV,
-    LINUX_PAYLOAD_MAX_INITRAMFS_BYTES, LINUX_PAYLOAD_MAX_PROTECTED_BYTES,
-    linux_line_is_init_reached, resolve_linux_payload_selection, validate_linux_payload_sizes,
+    MOCK_BZIMAGE_INIT_SIZE, MOCK_BZIMAGE_KERNEL_ALIGNMENT, MOCK_BZIMAGE_PAYLOAD_LENGTH,
+    MOCK_BZIMAGE_PAYLOAD_OFFSET, MOCK_BZIMAGE_PREF_ADDRESS, BZ_BOOT_FLAG_OFF,
+    BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF, BZ_INIT_SIZE_OFF, BZ_KERNEL_ALIGNMENT_OFF,
+    BZ_PAYLOAD_LENGTH_OFF, BZ_PAYLOAD_OFFSET_OFF, BZ_PREF_ADDRESS_OFF, BZ_SETUP_SECTS_OFF,
+    BZ_VERSION_OFF, INITRAMFS_NEWC_MAGIC, INITRAMFS_TRAILER, LINUX_GUEST_INITRAMFS_GPA,
+    LINUX_GUEST_KERNEL_GPA, LINUX_GUEST_RAM_SIZE, LINUX_INIT_GUEST_MARKER,
+    LINUX_INIT_KERNEL_MARKER, LINUX_INIT_MARKERS, LINUX_PAYLOAD_BZIMAGE_ENV,
+    LINUX_PAYLOAD_DEFAULT_BZIMAGE_REL, LINUX_PAYLOAD_DEFAULT_INITRAMFS_REL,
+    LINUX_PAYLOAD_INITRAMFS_ENV, LINUX_PAYLOAD_MAX_INITRAMFS_BYTES,
+    LINUX_PAYLOAD_MAX_PROTECTED_BYTES, linux_line_is_init_reached,
+    resolve_linux_payload_selection, validate_linux_guest_entry_alignment,
+    validate_linux_payload_sizes,
 };
 
 fn good_image() -> [u8; 4096] {
@@ -79,6 +82,10 @@ fn mock_image_parses_on_good_path() {
     assert_eq!(header.protocol_version, 0x020f);
     assert_eq!(header.code32_start, MOCK_BZIMAGE_CODE32_START);
     assert_eq!(header.kernel_alignment, MOCK_BZIMAGE_KERNEL_ALIGNMENT);
+    assert_eq!(header.payload_offset, MOCK_BZIMAGE_PAYLOAD_OFFSET);
+    assert_eq!(header.payload_length, MOCK_BZIMAGE_PAYLOAD_LENGTH);
+    assert_eq!(header.pref_address, MOCK_BZIMAGE_PREF_ADDRESS);
+    assert_eq!(header.init_size, MOCK_BZIMAGE_INIT_SIZE);
     assert_eq!(header.protected_mode_offset, 5 * 512);
     assert_eq!(header.protected_mode_size, 4096 - 5 * 512);
     assert_eq!(header.loadflags, 0x01);
@@ -272,7 +279,11 @@ fn protected_offset_equal_to_image_len_is_rejected() {
     );
 
     // (6 + 1) * 512 == 3584 leaves 512 protected bytes: accepted.
+    // The payload window shrinks to fit (256 + 256 == 512): with
+    // blocker-B3 range checks the mock window must stay in image.
     img[BZ_SETUP_SECTS_OFF] = 6;
+    set_u32(&mut img, BZ_PAYLOAD_OFFSET_OFF, 256);
+    set_u32(&mut img, BZ_PAYLOAD_LENGTH_OFF, 256);
     let header = BzImageHeader::parse(&img).expect("one protected sector must parse");
     assert_eq!(header.protected_mode_offset, 7 * 512);
     assert_eq!(header.protected_mode_size, 512);
@@ -548,6 +559,10 @@ fn repo_bzimage_passes_direct_header_parse_and_validation() {
     assert_eq!(header.setup_sects, 29);
     assert_eq!(header.code32_start, 0x0010_0000);
     assert_eq!(header.kernel_alignment, 0x0100_0000);
+    assert_eq!(header.payload_offset, 697);
+    assert_eq!(header.payload_length, 10_271_779);
+    assert_eq!(header.pref_address, 0x0100_0000);
+    assert_eq!(header.init_size, 34_410_496);
     assert_eq!(header.protected_mode_offset, 30 * 512);
     assert_eq!(
         header.protected_mode_size,
@@ -583,9 +598,247 @@ fn repo_bzimage_passes_direct_header_parse_and_validation() {
         BzImageHeader::parse(&bad_code32),
         Err(LinuxBootError::InvalidBzImage("code32_start beyond image"))
     );
+    // A payload range running past the protected-mode area refuses typed.
+    let mut bad_payload = bz_image.clone();
+    set_u32(&mut bad_payload, BZ_PAYLOAD_LENGTH_OFF, 20_000_000);
+    assert_eq!(
+        BzImageHeader::parse(&bad_payload),
+        Err(LinuxBootError::InvalidBzImage("payload beyond image"))
+    );
     assert_eq!(
         BzImageHeader::parse(&bz_image[..0x100]),
         Err(LinuxBootError::InvalidBzImage("header too small"))
+    );
+}
+
+// Lane 4 (Wave-8, blocker B3): payload range + pref/init bounds in
+// parse, and the fail-closed guest-entry alignment gate. Synthetic
+// mutations of the mock header (4096 bytes, 1536 protected bytes)
+// must refuse typed; the mock payload window is offset 256, length
+// 1024 (end 1280, inside the protected area).
+
+#[test]
+fn payload_range_zero_fields_and_overflow_are_refused_typed() {
+    // Zero offset names no stub prefix before the payload.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_PAYLOAD_OFFSET_OFF, 0);
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage("payload_offset is zero"))
+    );
+    // Zero length names no payload bytes.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_PAYLOAD_LENGTH_OFF, 0);
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage("payload_length is zero"))
+    );
+    // Offset + length wrapping past u32::MAX is refused as an
+    // overflow, never truncated back into range.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_PAYLOAD_OFFSET_OFF, u32::MAX - 3);
+    set_u32(&mut img, BZ_PAYLOAD_LENGTH_OFF, 16);
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage(
+            "payload range overflows image"
+        ))
+    );
+}
+
+#[test]
+fn payload_range_beyond_image_is_refused_typed() {
+    // End exactly at the protected-area size (1536) is in range.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_PAYLOAD_OFFSET_OFF, 512);
+    set_u32(&mut img, BZ_PAYLOAD_LENGTH_OFF, 1024);
+    let header = BzImageHeader::parse(&img).expect("in-range payload window must parse");
+    assert_eq!(header.payload_offset, 512);
+    assert_eq!(header.payload_length, 1024);
+    // One byte past the protected area is refused.
+    set_u32(&mut img, BZ_PAYLOAD_LENGTH_OFF, 1025);
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage("payload beyond image"))
+    );
+    // An offset past the protected area is refused the same way.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_PAYLOAD_OFFSET_OFF, 1536);
+    set_u32(&mut img, BZ_PAYLOAD_LENGTH_OFF, 1);
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage("payload beyond image"))
+    );
+    // validate_linux_payload agrees, through both sources.
+    let beyond: &'static [u8] = Box::leak(Box::new(img));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+            beyond,
+            Some(leak_bytes(good_initramfs_bytes()))
+        )),
+        Err(LinuxBootError::InvalidBzImage("payload beyond image"))
+    );
+    let mock_beyond = LinuxPayload {
+        source: super::linux_boot::LinuxPayloadSource::Mock,
+        bz_image: beyond,
+        initramfs: None,
+    };
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(mock_beyond),
+        Err(LinuxBootError::InvalidBzImage("payload beyond image"))
+    );
+}
+
+#[test]
+fn payload_fields_absent_before_protocol_0x0208() {
+    // Protocol 0x0207 predates the payload fields: zero words are
+    // reported absent (0), not refused, and pref/init are absent too
+    // even though the mock bytes carry values there.
+    let mut img = good_image();
+    img[BZ_VERSION_OFF] = 0x07;
+    img[BZ_VERSION_OFF + 1] = 0x02;
+    set_u32(&mut img, BZ_PAYLOAD_OFFSET_OFF, 0);
+    set_u32(&mut img, BZ_PAYLOAD_LENGTH_OFF, 0);
+    let header = BzImageHeader::parse(&img).expect("protocol 0x0207 must parse");
+    assert_eq!(header.protocol_version, 0x0207);
+    assert_eq!(header.payload_offset, 0);
+    assert_eq!(header.payload_length, 0);
+    assert_eq!(header.pref_address, 0);
+    assert_eq!(header.init_size, 0);
+    // Protocol 0x0208 is the first carrying the fields: a zero length
+    // refuses, while pref/init stay absent until 0x020a.
+    let mut img = good_image();
+    img[BZ_VERSION_OFF] = 0x08;
+    img[BZ_VERSION_OFF + 1] = 0x02;
+    let header = BzImageHeader::parse(&img).expect("protocol 0x0208 must parse");
+    assert_eq!(header.payload_offset, MOCK_BZIMAGE_PAYLOAD_OFFSET);
+    assert_eq!(header.payload_length, MOCK_BZIMAGE_PAYLOAD_LENGTH);
+    assert_eq!(header.pref_address, 0);
+    assert_eq!(header.init_size, 0);
+    set_u32(&mut img, BZ_PAYLOAD_LENGTH_OFF, 0);
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage("payload_length is zero"))
+    );
+}
+
+#[test]
+fn truncated_payload_and_pref_init_fields_are_refused_typed() {
+    // The mock claims protocol 0x020f: cutting the image inside the
+    // payload fields (0x248..0x250) or the pref/init fields
+    // (0x258..0x264) is a typed truncated refusal, never a panic.
+    let img = good_image();
+    for cut in [
+        BZ_PAYLOAD_OFFSET_OFF,
+        BZ_PAYLOAD_LENGTH_OFF + 2,
+        BZ_PREF_ADDRESS_OFF + 4,
+        BZ_INIT_SIZE_OFF + 2,
+    ] {
+        assert_eq!(
+            BzImageHeader::parse(&img[..cut]),
+            Err(LinuxBootError::InvalidBzImage("header too small")),
+            "cut at {cut:#x} must refuse typed"
+        );
+    }
+}
+
+#[test]
+fn init_size_span_overflow_is_refused_typed() {
+    // pref_address at the top of the address space plus a nonzero
+    // init_size wraps the runtime span: refused typed.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_PREF_ADDRESS_OFF, u32::MAX);
+    set_u32(&mut img, BZ_PREF_ADDRESS_OFF + 4, u32::MAX);
+    set_u32(&mut img, BZ_INIT_SIZE_OFF, 1);
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage(
+            "init_size overflows pref_address"
+        ))
+    );
+    // Zero init_size means "unspecified": accepted even at pref MAX.
+    set_u32(&mut img, BZ_INIT_SIZE_OFF, 0);
+    let header = BzImageHeader::parse(&img).expect("zero init_size must parse");
+    assert_eq!(header.pref_address, u64::MAX);
+    assert_eq!(header.init_size, 0);
+    // Protocol 0x0209 predates pref/init (reported absent); 0x020a
+    // is the first carrying them.
+    let mut img = good_image();
+    img[BZ_VERSION_OFF] = 0x09;
+    img[BZ_VERSION_OFF + 1] = 0x02;
+    let header = BzImageHeader::parse(&img).expect("protocol 0x0209 must parse");
+    assert_eq!(header.pref_address, 0);
+    assert_eq!(header.init_size, 0);
+    img[BZ_VERSION_OFF] = 0x0a;
+    let header = BzImageHeader::parse(&img).expect("protocol 0x020a must parse");
+    assert_eq!(header.pref_address, MOCK_BZIMAGE_PREF_ADDRESS);
+    assert_eq!(header.init_size, MOCK_BZIMAGE_INIT_SIZE);
+}
+
+#[test]
+fn guest_entry_alignment_fails_closed_when_gpa_unaligned() {
+    // A 32 MiB alignment is a valid power of two (parse accepts),
+    // but the fixed guest load GPA 0x0100_0000 is not a multiple of
+    // it: validation refuses fail-closed instead of silently
+    // entering at the unaligned GPA (blocker B3).
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0200_0000);
+    let header = BzImageHeader::parse(&img).expect("power-of-two alignment must parse");
+    assert_eq!(header.kernel_alignment, 0x0200_0000);
+    assert_eq!(
+        validate_linux_guest_entry_alignment(&header),
+        Err(LinuxBootError::InvalidBzImage(
+            "kernel_alignment not honored by guest load address"
+        ))
+    );
+    // validate_linux_payload refuses through the same gate, both sources.
+    let unaligned: &'static [u8] = Box::leak(Box::new(img));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+            unaligned,
+            Some(leak_bytes(good_initramfs_bytes()))
+        )),
+        Err(LinuxBootError::InvalidBzImage(
+            "kernel_alignment not honored by guest load address"
+        ))
+    );
+    let mock_unaligned = LinuxPayload {
+        source: super::linux_boot::LinuxPayloadSource::Mock,
+        bz_image: unaligned,
+        initramfs: None,
+    };
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(mock_unaligned),
+        Err(LinuxBootError::InvalidBzImage(
+            "kernel_alignment not honored by guest load address"
+        ))
+    );
+    // Alignments dividing the fixed GPA pass the gate.
+    for good_alignment in [1u32, 0x1000, 0x0100_0000] {
+        let mut img = good_image();
+        set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, good_alignment);
+        let header = BzImageHeader::parse(&img)
+            .unwrap_or_else(|e| panic!("alignment {good_alignment:#x} must parse: {e:?}"));
+        assert_eq!(
+            validate_linux_guest_entry_alignment(&header),
+            Ok(()),
+            "alignment {good_alignment:#x} must be honored by the guest GPA"
+        );
+    }
+    // Absent alignment (pre-0x0205 protocol) passes: nothing to honor.
+    let mut img = good_image();
+    img[BZ_VERSION_OFF] = 0x04;
+    img[BZ_VERSION_OFF + 1] = 0x02;
+    let header = BzImageHeader::parse(&img).expect("protocol 0x0204 must parse");
+    assert_eq!(header.kernel_alignment, 0);
+    assert_eq!(validate_linux_guest_entry_alignment(&header), Ok(()));
+    // A hand-built non-power-of-two header (parse bypassed) is
+    // refused with the same typed error parse uses.
+    let mut header = BzImageHeader::parse(&good_image()).expect("mock must parse");
+    header.kernel_alignment = 3;
+    assert_eq!(
+        validate_linux_guest_entry_alignment(&header),
+        Err(LinuxBootError::InvalidBzImage("invalid kernel_alignment"))
     );
 }
 
@@ -1131,6 +1384,10 @@ fn payload_selection_vocabulary_is_single_sourced() {
     assert!(
         build_rs.contains("BzImageHeader::parse"),
         "build.rs must validate the bzImage through the shared BzImageHeader::parse"
+    );
+    assert!(
+        build_rs.contains("validate_linux_guest_entry_alignment"),
+        "build.rs must refuse unhonored guest-entry alignment through the shared gate (B3)"
     );
     for needle in ["0xaa55", "HdrS", "is_power_of_two", "BZ_BOOT_FLAG_OFF"] {
         assert!(

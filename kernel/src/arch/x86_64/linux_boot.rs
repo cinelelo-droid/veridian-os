@@ -27,6 +27,10 @@ pub const BZ_VERSION_OFF: usize = 0x0206;
 pub const BZ_LOADFLAGS_OFF: usize = 0x0211;
 pub const BZ_CODE32_START_OFF: usize = 0x0214;
 pub const BZ_KERNEL_ALIGNMENT_OFF: usize = 0x0230;
+pub const BZ_PAYLOAD_OFFSET_OFF: usize = 0x0248;
+pub const BZ_PAYLOAD_LENGTH_OFF: usize = 0x024c;
+pub const BZ_PREF_ADDRESS_OFF: usize = 0x0258;
+pub const BZ_INIT_SIZE_OFF: usize = 0x0260;
 pub const BZ_MIN_HEADER_SIZE: usize = 0x0218;
 pub const BZ_DEFAULT_SETUP_SECTS: usize = 4;
 
@@ -34,6 +38,18 @@ pub const BZ_DEFAULT_SETUP_SECTS: usize = 4;
 /// field at [`BZ_KERNEL_ALIGNMENT_OFF`]. Older protocols have no such
 /// field; the parsed value is then reported as 0 (absent).
 pub const BZ_MIN_PROTOCOL_WITH_KERNEL_ALIGNMENT: u16 = 0x0205;
+
+/// Lowest boot protocol whose header carries the `payload_offset` /
+/// `payload_length` fields (offsets above; boot protocol 2.08).
+/// Older protocols have no such fields; the parsed values are then
+/// reported as 0 (absent) and the payload range is not checked
+/// (blocker B3).
+pub const BZ_MIN_PROTOCOL_WITH_PAYLOAD: u16 = 0x0208;
+
+/// Lowest boot protocol whose header carries the `pref_address` /
+/// `init_size` fields (offsets above; boot protocol 2.10). Older
+/// protocols report 0 for both (absent) (blocker B3).
+pub const BZ_MIN_PROTOCOL_WITH_PREF_INIT: u16 = 0x020a;
 pub const INITRAMFS_NEWC_MAGIC: &[u8] = b"070701";
 pub const INITRAMFS_TRAILER: &[u8] = b"TRAILER!!!";
 pub const MOCK_BZIMAGE_SETUP_SECTS: usize = 4;
@@ -46,6 +62,17 @@ pub const MOCK_BZIMAGE_CODE32_START: u32 = MOCK_BZIMAGE_PROTECTED_OFFSET as u32;
 /// Power-of-two load alignment carried by the mock header (protocol
 /// 0x020f, so the field is present and must validate).
 pub const MOCK_BZIMAGE_KERNEL_ALIGNMENT: u32 = 0x1000;
+/// In-range payload window carried by the mock header (protocol
+/// 0x020f, so the fields are present and must validate): a 256-byte
+/// stub prefix, then 1024 payload bytes, inside the mock's
+/// 1536-byte protected area (blocker B3).
+pub const MOCK_BZIMAGE_PAYLOAD_OFFSET: u32 = 256;
+pub const MOCK_BZIMAGE_PAYLOAD_LENGTH: u32 = 1024;
+/// Preferred load address / initial-memory footprint carried by the
+/// mock header (protocol >= 0x020a): the fixed guest kernel GPA and
+/// a one-page footprint. Fictional but in-range (blocker B3).
+pub const MOCK_BZIMAGE_PREF_ADDRESS: u64 = 0x0100_0000;
+pub const MOCK_BZIMAGE_INIT_SIZE: u32 = 0x1000;
 pub const MOCK_BZIMAGE: [u8; 4096] = {
     let mut image = [0u8; 4096];
     image[BZ_SETUP_SECTS_OFF] = MOCK_BZIMAGE_SETUP_SECTS as u8;
@@ -68,6 +95,30 @@ pub const MOCK_BZIMAGE: [u8; 4096] = {
     image[BZ_KERNEL_ALIGNMENT_OFF + 1] = alignment[1];
     image[BZ_KERNEL_ALIGNMENT_OFF + 2] = alignment[2];
     image[BZ_KERNEL_ALIGNMENT_OFF + 3] = alignment[3];
+    let payload_offset = MOCK_BZIMAGE_PAYLOAD_OFFSET.to_le_bytes();
+    image[BZ_PAYLOAD_OFFSET_OFF] = payload_offset[0];
+    image[BZ_PAYLOAD_OFFSET_OFF + 1] = payload_offset[1];
+    image[BZ_PAYLOAD_OFFSET_OFF + 2] = payload_offset[2];
+    image[BZ_PAYLOAD_OFFSET_OFF + 3] = payload_offset[3];
+    let payload_length = MOCK_BZIMAGE_PAYLOAD_LENGTH.to_le_bytes();
+    image[BZ_PAYLOAD_LENGTH_OFF] = payload_length[0];
+    image[BZ_PAYLOAD_LENGTH_OFF + 1] = payload_length[1];
+    image[BZ_PAYLOAD_LENGTH_OFF + 2] = payload_length[2];
+    image[BZ_PAYLOAD_LENGTH_OFF + 3] = payload_length[3];
+    let pref_address = MOCK_BZIMAGE_PREF_ADDRESS.to_le_bytes();
+    image[BZ_PREF_ADDRESS_OFF] = pref_address[0];
+    image[BZ_PREF_ADDRESS_OFF + 1] = pref_address[1];
+    image[BZ_PREF_ADDRESS_OFF + 2] = pref_address[2];
+    image[BZ_PREF_ADDRESS_OFF + 3] = pref_address[3];
+    image[BZ_PREF_ADDRESS_OFF + 4] = pref_address[4];
+    image[BZ_PREF_ADDRESS_OFF + 5] = pref_address[5];
+    image[BZ_PREF_ADDRESS_OFF + 6] = pref_address[6];
+    image[BZ_PREF_ADDRESS_OFF + 7] = pref_address[7];
+    let init_size = MOCK_BZIMAGE_INIT_SIZE.to_le_bytes();
+    image[BZ_INIT_SIZE_OFF] = init_size[0];
+    image[BZ_INIT_SIZE_OFF + 1] = init_size[1];
+    image[BZ_INIT_SIZE_OFF + 2] = init_size[2];
+    image[BZ_INIT_SIZE_OFF + 3] = init_size[3];
     image[MOCK_BZIMAGE_PROTECTED_OFFSET] = 0xf4;
     image
 };
@@ -105,6 +156,19 @@ fn read_u32(bytes: &[u8], offset: usize) -> u32 {
         bytes[offset + 1],
         bytes[offset + 2],
         bytes[offset + 3],
+    ])
+}
+
+fn read_u64(bytes: &[u8], offset: usize) -> u64 {
+    u64::from_le_bytes([
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3],
+        bytes[offset + 4],
+        bytes[offset + 5],
+        bytes[offset + 6],
+        bytes[offset + 7],
     ])
 }
 
@@ -149,6 +213,21 @@ pub struct BzImageHeader {
     /// `kernel_alignment` field value, or 0 when the boot protocol
     /// predates the field (< [`BZ_MIN_PROTOCOL_WITH_KERNEL_ALIGNMENT`]).
     pub kernel_alignment: u32,
+    /// `payload_offset` field value (offset from the start of the
+    /// protected-mode code to the compressed kernel payload), or 0
+    /// when the boot protocol predates the field (< 0x0208).
+    pub payload_offset: u32,
+    /// `payload_length` field value (length of the compressed kernel
+    /// payload), or 0 when the field is absent (< 0x0208).
+    pub payload_length: u32,
+    /// `pref_address` field value (preferred load address), or 0
+    /// when the boot protocol predates the field (< 0x020a).
+    pub pref_address: u64,
+    /// `init_size` field value (contiguous memory the kernel needs
+    /// from its runtime start address during initialization), or 0
+    /// when the field is absent (< 0x020a). A present zero means
+    /// "unspecified" and is accepted.
+    pub init_size: u32,
     pub protected_mode_offset: usize,
     pub protected_mode_size: usize,
 }
@@ -188,6 +267,45 @@ impl BzImageHeader {
             0
         };
 
+        // `payload_offset`/`payload_length` exist only from protocol
+        // 0x0208 on, `pref_address`/`init_size` only from 0x020a on.
+        // A header claiming those protocols must actually contain
+        // the fields (bounds-checked here, typed refusal, never a
+        // panic); older protocols report 0 (absent) and skip the
+        // range checks below. The range arithmetic itself runs after
+        // the protected-mode offset is known (blocker B3).
+        let (payload_offset, payload_length) = if protocol_version >= BZ_MIN_PROTOCOL_WITH_PAYLOAD
+        {
+            if image.len() < BZ_PAYLOAD_LENGTH_OFF + 4 {
+                return Err(LinuxBootError::InvalidBzImage("header too small"));
+            }
+            (
+                read_u32(image, BZ_PAYLOAD_OFFSET_OFF),
+                read_u32(image, BZ_PAYLOAD_LENGTH_OFF),
+            )
+        } else {
+            (0, 0)
+        };
+        let (pref_address, init_size) = if protocol_version >= BZ_MIN_PROTOCOL_WITH_PREF_INIT {
+            if image.len() < BZ_INIT_SIZE_OFF + 4 {
+                return Err(LinuxBootError::InvalidBzImage("header too small"));
+            }
+            (
+                read_u64(image, BZ_PREF_ADDRESS_OFF),
+                read_u32(image, BZ_INIT_SIZE_OFF),
+            )
+        } else {
+            (0, 0)
+        };
+        // A present nonzero `init_size` must not wrap the preferred
+        // runtime span past the top of the address space. Zero means
+        // "unspecified" and is accepted as-is.
+        if init_size != 0 && pref_address.checked_add(u64::from(init_size)).is_none() {
+            return Err(LinuxBootError::InvalidBzImage(
+                "init_size overflows pref_address",
+            ));
+        }
+
         let setup_sects = match image[BZ_SETUP_SECTS_OFF] as usize {
             0 => BZ_DEFAULT_SETUP_SECTS,
             value => value,
@@ -212,24 +330,93 @@ impl BzImageHeader {
             return Err(LinuxBootError::InvalidBzImage("code32_start beyond image"));
         }
 
+        let protected_mode_size = image.len() - protected_mode_offset;
+
+        // Payload range (blocker B3): when the protocol carries the
+        // fields, the compressed payload must name a nonempty range
+        // wholly inside the protected-mode payload actually
+        // supplied. Checked u32 arithmetic: a wrapping end is refused
+        // as an overflow, never silently truncated back into range.
+        // A zero offset would place the payload where the entry stub
+        // must live, and a zero length names no payload at all; both
+        // are refused fail-closed. Pre-0x0208 protocols have no
+        // fields to check (reported 0 above) and skip this gate.
+        if protocol_version >= BZ_MIN_PROTOCOL_WITH_PAYLOAD {
+            if payload_offset == 0 {
+                return Err(LinuxBootError::InvalidBzImage("payload_offset is zero"));
+            }
+            if payload_length == 0 {
+                return Err(LinuxBootError::InvalidBzImage("payload_length is zero"));
+            }
+            let payload_end = payload_offset.checked_add(payload_length).ok_or(
+                LinuxBootError::InvalidBzImage("payload range overflows image"),
+            )?;
+            if u64::from(payload_end) > protected_mode_size as u64 {
+                return Err(LinuxBootError::InvalidBzImage("payload beyond image"));
+            }
+        }
+
         Ok(Self {
             setup_sects,
             protocol_version,
             loadflags: image[BZ_LOADFLAGS_OFF],
             code32_start,
             kernel_alignment,
+            payload_offset,
+            payload_length,
+            pref_address,
+            init_size,
             protected_mode_offset,
-            protected_mode_size: image.len() - protected_mode_offset,
+            protected_mode_size,
         })
     }
 }
 
-/// Full payload validation (blocker B2): the bzImage boot header is
+/// Fail-closed guest-entry alignment check (blocker B3).
+///
+/// Guest preparation loads the protected payload at the fixed
+/// [`LINUX_GUEST_KERNEL_GPA`] and enters at that GPA (`vmx.rs`
+/// `build_prepared_linux_guest`); it does not relocate the load to
+/// satisfy the header's `kernel_alignment`. Silently entering
+/// anyway would ignore the alignment the decompressor computes its
+/// runtime start from, so a header whose alignment the fixed load
+/// address cannot honor is refused here with a typed
+/// `InvalidBzImage` error before VM-entry, on both backends (SVM
+/// reuses the same preparation and therefore the same
+/// `validate_linux_payload` gate). An absent alignment (0, boot
+/// protocol < 0x0205) names nothing to honor and passes, matching
+/// the pre-existing fixed-GPA contract for legacy protocols. A
+/// non-power-of-two value handed in directly (bypassing `parse`) is
+/// refused with the same typed error `parse` uses.
+pub fn validate_linux_guest_entry_alignment(
+    header: &BzImageHeader,
+) -> Result<(), LinuxBootError> {
+    let alignment = header.kernel_alignment;
+    if alignment == 0 {
+        return Ok(());
+    }
+    if !alignment.is_power_of_two() {
+        return Err(LinuxBootError::InvalidBzImage("invalid kernel_alignment"));
+    }
+    if LINUX_GUEST_KERNEL_GPA % u64::from(alignment) != 0 {
+        return Err(LinuxBootError::InvalidBzImage(
+            "kernel_alignment not honored by guest load address",
+        ));
+    }
+    Ok(())
+}
+
+/// Full payload validation (blockers B2/B3): the bzImage boot header is
 /// parsed here — bounds-checked, with typed `InvalidBzImage` refusals
 /// for truncated headers, boot protocol below 0x0200, a missing
-/// protected-mode payload, a zero or beyond-image `code32_start`, and
-/// a missing/invalid `kernel_alignment` when the protocol carries the
-/// field — and the Embedded source additionally requires a strict
+/// protected-mode payload, a zero or beyond-image `code32_start`, a
+/// missing/invalid `kernel_alignment` when the protocol carries the
+/// field, a zero/overflowing/out-of-image payload range when the
+/// protocol carries `payload_offset`/`payload_length`, an
+/// overflowing `pref_address` + `init_size` span, and a
+/// `kernel_alignment` the fixed guest load address cannot honor
+/// (see [`validate_linux_guest_entry_alignment`]) — and the Embedded
+/// source additionally requires a strict
 /// uncompressed-newc initramfs (see [`validate_linux_initramfs`]). The
 /// Mock source still skips only the initramfs check; its header is
 /// parsed like any other. Guest preparation may re-parse to recover
@@ -239,7 +426,8 @@ pub fn validate_linux_payload(payload: LinuxPayload) -> Result<(), LinuxBootErro
     if payload.bz_image.is_empty() {
         return Err(LinuxBootError::InvalidLinuxPayload("bzImage is empty"));
     }
-    BzImageHeader::parse(payload.bz_image)?;
+    let header = BzImageHeader::parse(payload.bz_image)?;
+    validate_linux_guest_entry_alignment(&header)?;
     match payload.source {
         LinuxPayloadSource::Embedded => match payload.initramfs {
             Some(initramfs) => validate_linux_initramfs(initramfs)?,

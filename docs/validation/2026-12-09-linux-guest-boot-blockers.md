@@ -326,6 +326,71 @@ run.
   only rootfs, and `panic=1` turns any early panic into a reboot →
   triple-fault/unknown-exit stop (B4).
 
+**Disposition (Lane 4 Wave-8 follow-up, branch
+`orch2/lane4-linuxboot7`): B3 parse/entry slice fixed at source
+level; runtime proof still pending (B10).** `BzImageHeader::parse`
+in `kernel/src/arch/x86_64/linux_boot.rs` now also parses and
+bounds-checks the remaining header fields, all with checked
+arithmetic and typed `InvalidBzImage` refusals (offsets per the
+boot protocol: `payload_offset` 0x0248 / `payload_length` 0x024c
+from protocol 0x0208, `pref_address` 0x0258 / `init_size` 0x0260
+from protocol 0x020a; older protocols report the fields absent as
+0 and skip the gates): truncated payload/pref/init fields
+("header too small"); zero `payload_offset` or `payload_length`;
+a payload range whose end wraps u32 ("payload range overflows
+image"); a payload end past the supplied protected-mode area
+("payload beyond image"); and a nonzero `init_size` whose
+`pref_address + init_size` span wraps ("init_size overflows
+pref_address"; a present zero `init_size` means unspecified and
+is accepted). The mock image now carries an in-range payload
+window (offset 256, length 1024) and pref/init values so the good
+mock path passes the same gates as a real image; the committed
+Alpine bzImage parses with `payload_offset` 697, `payload_length`
+10,271,779, `pref_address` 0x0100_0000, `init_size` 34,410,496
+(host-pinned). Guest entry no longer silently ignores
+`kernel_alignment`: `validate_linux_payload` (called by guest
+preparation on both backends before VM-entry) now also runs
+`validate_linux_guest_entry_alignment`, which refuses fail-closed
+("kernel_alignment not honored by guest load address") when the
+fixed kernel GPA 0x0100_0000 is not a multiple of the header
+alignment; absent alignment (protocol < 0x0205) passes as before.
+`kernel/build.rs` inherits both checks through the Wave-7 shared
+`BzImageHeader::parse` reuse plus the shared entry-alignment
+gate, so a payload failing guest preparation now fails the build
+with the same typed reason. Host pins: 6 new tests in
+`linux_boot_payload_tests.rs` (zero/overflow/beyond payload
+range, pre-0x0208 absence, truncated B3 fields, init_size span
+boundary, fail-closed entry alignment including both
+`validate_linux_payload` sources) plus pinned repo payload
+fields and an extended single-source build.rs pin. Gates, run
+from `/tmp` for host tests with `CARGO_BUILD_JOBS=3
+CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  (RUST_MIN_STACK=67108864) → 62 passed; 0 failed (56 baseline + 6 new)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload (no env vars)
+  → Finished
+cargo check … (same features, VERIDIAN_LINUX_INITRAMFS=<repo payload>) \
+  VERIDIAN_LINUX_BZIMAGE=<payload_length beyond image>
+  → exit 101, "payload beyond image"
+cargo check … VERIDIAN_LINUX_BZIMAGE=<kernel_alignment 0x0200_0000>
+  → exit 101, "kernel_alignment not honored by guest load address"
+cargo check … VERIDIAN_LINUX_BZIMAGE=<unmutated copy>
+  → Finished
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke
+  → Finished
+```
+
+Remaining B3 items, unchanged by this slice: `vmx.rs` boot-params
+population (no ACPI RSDP/XSDP pointer is written, and the entry
+still loads at the fixed GPA — now guarded fail-closed rather
+than relocated to honor a larger alignment), and the fixed
+cmdline. No boot is claimed: with no QEMU binary (B10) there is
+still no observed serial run.
+
 ### B4 — VMX exit handling stops at the first unsupported event
 
 - **HLT stops the run** (`vmx.rs:2938-2950`: `VmExitAction::Stop`,
@@ -602,9 +667,11 @@ source/build level only.
    (selection, size caps, and now the shared `BzImageHeader::parse`
    for protocol/`code32_start`/`kernel_alignment` parity) and the
    KVM script; `/init` presence is enforced by the strict newc
-   parser in `linux_boot.rs` (Wave-5). Payload-length/`init_size`
-   checks and alignment-based entry selection remain under B3;
-   runtime proof remains under B10.
+   parser in `linux_boot.rs` (Wave-5). Payload-range/`init_size`
+   bounds and fail-closed entry alignment are enforced by the
+   shared parse/validate vocabulary (Wave-8, B3 parse/entry
+   slice); boot-params population remains under B3, runtime proof
+   under B10.
 4. **Machine description:** minimal ACPI RSDP (or DT) in the zero
    page, and an MMIO window for LAPIC/HPET in EPT/NPT, or a
    documented kernel config that needs neither.
