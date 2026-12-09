@@ -15,10 +15,12 @@ static R01B3_RUNTIME_MODE: AtomicBool = AtomicBool::new(false);
 mod runtime;
 
 use libveridian::types::*;
+use kbd_map::scancode_to_char;
 use runtime::*;
 use veridian_shared::syscall_abi::*;
 
 mod grant_sources;
+mod kbd_map;
 mod loader;
 mod registry_srv;
 mod tar;
@@ -3468,50 +3470,6 @@ unsafe fn inb(port: u16) -> u8 {
         core::arch::asm!("in al, dx", out("al") value, in("dx") port, options(nomem, nostack, preserves_flags));
     }
     value
-}
-
-fn scancode_to_char(scancode: u8) -> Option<char> {
-    match scancode {
-        0x1E => Some('A'),
-        0x30 => Some('B'),
-        0x2E => Some('C'),
-        0x20 => Some('D'),
-        0x12 => Some('E'),
-        0x21 => Some('F'),
-        0x22 => Some('G'),
-        0x23 => Some('H'),
-        0x17 => Some('I'),
-        0x24 => Some('J'),
-        0x25 => Some('K'),
-        0x26 => Some('L'),
-        0x32 => Some('M'),
-        0x31 => Some('N'),
-        0x18 => Some('O'),
-        0x19 => Some('P'),
-        0x10 => Some('Q'),
-        0x13 => Some('R'),
-        0x1F => Some('S'),
-        0x14 => Some('T'),
-        0x16 => Some('U'),
-        0x2F => Some('V'),
-        0x11 => Some('W'),
-        0x2D => Some('X'),
-        0x15 => Some('Y'),
-        0x2C => Some('Z'),
-        0x02 => Some('1'),
-        0x03 => Some('2'),
-        0x04 => Some('3'),
-        0x05 => Some('4'),
-        0x06 => Some('5'),
-        0x07 => Some('6'),
-        0x08 => Some('7'),
-        0x09 => Some('8'),
-        0x0A => Some('9'),
-        0x0B => Some('0'),
-        0x39 => Some(' '),
-        0x1C => Some('\n'),
-        _ => None,
-    }
 }
 
 extern "C" fn keyboard_driver_thread_entry() -> ! {
