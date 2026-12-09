@@ -1718,3 +1718,18 @@ Architect gates on integrated tip (all green):
 Status remains TESTED only. Nothing BOOTED (QEMU absent). Lanes 3
 (partial-grant cleanup) and 4 (Linux boundary pins) in flight at this
 writing; merged only if complete with green gates before the deadline.
+- Lane3 proc40 retry (13404d8ac): partial-grant cleanup LANDED.
+  No direct foreign-slot revoke exists (revoke syscall resolves in
+  caller cspace; init slot 12 is its own notification cap), but the
+  kernel revoke body cascades over the CDT subtree: refusal branch
+  now revokes the init-local request parent, sweeping the minted
+  shell slot-12 child (parent cap swept too, plan terminally
+  Fallback, fail-closed direction only). Pinned in
+  lane8_wave41_proc_pins.rs (parent-revoke cascade host pins).
+- Lane4 linuxboot40 retry (024442261): boot-params minimum page
+  length (612 accept / 611 refuse), gate precedence, zero-GPA
+  accepts pinned in lane8_wave41_linux_pins.rs. No defect found.
+Final wave41 gates: r01a 2225 passed 0 failed 19 ignored; vfs 1423;
+shared 142; kernel 12520864 B unchanged; init 413184 B sha256
+73b1f907... (same size as pre-Lane3 build, new hash). All 9 lanes
+accounted: 8 merged, Lane9 green with no commit by design.
