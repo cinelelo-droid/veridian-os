@@ -1379,6 +1379,57 @@ of the FACS is unobserved. Remaining B3 items after this
 slice: a payload that actually carries a command line
 (wave-21 audit stands: no repo payload carries one).
 
+**Wave-24 (`orch2/lane4-linuxboot23`): FACS GPA printed in the
+layout serial line (TESTED only); runtime proof still pending
+(B10).** No defect was demonstrated; this is print-only wiring
+following the wave-20→21 DSDT pattern, with pins flipped first
+(the flipped r01a pin failed against the pre-change source, then
+passes). The `[HYP-LINUX] layout` format string in
+`build_prepared_linux_guest` (`vmx.rs:1728`, edited in place so
+the line number does not move) now appends ` acpi_facs={:#x}`
+after `acpi_dsdt={:#x}`, with `layout.acpi_facs_gpa` as the final
+argument. The field was already carried and populated (wave-23);
+no other behavior changes. `tools/serial_log_markers.py`: the
+layout pattern tail now requires `acpi_dsdt=` then `acpi_facs=`
+anchored end-of-line, the literal-fragment and pattern comments
+gained the wave-24 FACS suffix, and the `vmx.rs:1728` cite stays
+(verified by reading the line). So the wave-21 dsdt-ending shape
+no longer counts as the layout marker. Pins: the r01a
+single-source/threading pin's unprinted-FACS assertions flipped
+to printed-ending (`acpi_facs={:#x}"`,
+`acpi_dsdt={:#x} acpi_facs={:#x}"`) plus final-arg ordering
+(dsdt GPA arg before facs GPA arg in the print window);
+`tools/test_serial_log_markers.py` shape probes updated
+(`BOOT_LOG` line, layout literal pin tightened to the
+facs-ending shape, wave-15/17 positive lines carry the facs
+suffix, wave-21 test gains dsdt-ending-stale,
+facs-present-but-dsdt-missing and facs/dsdt-out-of-order probes).
+Outside this lane's ownership, observed failing and listed for
+the integrator: `lane8_wave20_pins.rs:572`
+(`lane8_wave20_markers_layout_line_unprinted_suffix_pin` — only
+its markers-tail assertion fails; the 1728 cite parts still
+pass). Gates, run from `/tmp` for host tests with
+`RUST_MIN_STACK=67108864 CARGO_BUILD_JOBS=3
+CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+python3 tools/test_serial_log_markers.py → Ran 33 tests, OK
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  → 111 passed; 0 failed
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml cmdline
+  → 13 passed; 0 failed
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml facs
+  → 5 passed; 0 failed
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload
+  → Finished
+```
+
+Filtered runs only (the full matrix stays Lane 9's). No boot is
+claimed: with no QEMU binary (B10) there is still no observed
+serial run, so the printed FACS GPA is source- and fixture-proven
+only.
+
 ### B4 — VMX exit handling stops at the first unsupported event
 
 - **HLT stops the run** (`vmx.rs:2938-2950`: `VmExitAction::Stop`,

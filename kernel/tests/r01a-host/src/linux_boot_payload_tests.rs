@@ -3045,12 +3045,31 @@ fn guest_rsdp_is_single_sourced_and_threaded_through_vmx() {
         "vmx layout must record the FACS GPA field"
     );
     assert!(
-        !vmx.contains("acpi_facs="),
-        "the layout serial line must not print the FACS GPA this wave (unprinted-field pattern)"
+        vmx.contains("acpi_facs={:#x}\""),
+        "the layout serial line must end at the FACS GPA field (wave-24)"
     );
     assert!(
-        vmx.contains("acpi_dsdt={:#x}\""),
-        "the layout serial line must still end at the DSDT GPA field"
+        vmx.contains("acpi_dsdt={:#x} acpi_facs={:#x}\""),
+        "the layout serial line must print the DSDT GPA then the FACS GPA (wave-24)"
+    );
+    // Final-arg ordering within the layout print window: the DSDT GPA
+    // arg precedes the FACS GPA arg, which is the final argument.
+    let vmx_lines: Vec<&str> = vmx.lines().collect();
+    let layout_idx = vmx_lines
+        .iter()
+        .position(|l| l.contains("[HYP-LINUX] layout"))
+        .expect("layout print must exist");
+    let window_end = (layout_idx + 30).min(vmx_lines.len());
+    let print_window = vmx_lines[layout_idx..window_end].join("\n");
+    let dsdt_arg = print_window
+        .find("layout.acpi_dsdt_gpa")
+        .expect("dsdt GPA arg in layout print window");
+    let facs_arg = print_window
+        .find("layout.acpi_facs_gpa")
+        .expect("facs GPA arg in layout print window");
+    assert!(
+        dsdt_arg < facs_arg,
+        "layout print must pass the DSDT GPA arg before the FACS GPA arg (wave-24)"
     );
     assert!(
         vmx.contains("acpi_dsdt_gpa"),
