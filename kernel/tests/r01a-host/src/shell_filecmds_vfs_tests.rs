@@ -891,7 +891,10 @@ fn wave31_shell_doors_are_print_wait_signal_yield_only() {
     assert!(shell.contains("fn shell_syscall7("), "seven-arg shell syscall wrapper missing (wave35)");
     assert!(shell.contains("shell_syscall7(SYS_SEND"), "shell send door missing (wave35)");
     assert!(shell.contains("enum ShellVfsSendOutcome"), "typed send outcome missing (wave35)");
-    for absent in ["SYS_CALL", "SYS_RECV", "SYS_REPLY_RECV"] {
+    // Wave36 delta: the reply door joins the shell section (typed
+    // SYS_RECV attempt after a Sent send; see wave36 pins below). No
+    // call or reply-recv door exists.
+    for absent in ["SYS_CALL", "SYS_REPLY_RECV"] {
         assert!(!shell.contains(absent), "shell section must not hold {absent}");
     }
 }
@@ -1252,9 +1255,11 @@ fn wave35_shell_send_door_present_typed_and_send_only() {
     for variant in ["Sent { frames_sent: u64 }", "Unavailable", "EncodeFailed"] {
         assert!(shell.contains(variant), "send outcome variant missing: {variant}");
     }
-    // No receive door claimed this wave.
-    for absent in ["SYS_RECV", "SYS_CALL", "SYS_REPLY_RECV", "decode_reply", "words_to_frame"] {
-        assert!(!shell.contains(absent), "shell section must not hold {absent} before the reply-door wave");
+    // No receive door was claimed in wave35. Wave36 delta: the reply
+    // door lands (typed SYS_RECV after Sent only, wave36 pins below);
+    // call/reply-recv and reply decoding stay absent.
+    for absent in ["SYS_CALL", "SYS_REPLY_RECV", "decode_reply", "words_to_frame"] {
+        assert!(!shell.contains(absent), "shell section must not hold {absent} before the reply-decoding wave");
     }
     // The send helper frames through the real codec, not a local copy.
     let helper = wave31_slice(&src, "fn shell_vfs_try_send(", "fn execute_command");
@@ -1292,6 +1297,77 @@ fn wave35_ls_cat_dispatch_attempts_send_then_keeps_conditional() {
     assert!(!exec.contains("SYS_SEND"), "dispatch must not issue SYS_SEND directly");
     assert!(!exec.contains("run_ls"), "guest dispatch must not run the ls backend yet");
     assert!(!exec.contains("run_cat"), "guest dispatch must not run the cat backend yet");
+}
+
+#[test]
+fn wave36_reply_slot_single_sourced_in_free_shell_slot() {
+    let boot = crate::source_pins::read_anchor("init/src/vfs_boot.rs");
+    let src = wave31_main_src();
+    // Slot map (shell cspace radix 6, slots 0..=63): 0 self, 10/11 the
+    // CHILD_SRV wait/signal pair, 12 the send endpoint. 13 is the next
+    // free slot; the reply cap lands there beside the endpoint const,
+    // single-sourced in vfs_boot under the same non-CHILD_CSPACE_
+    // carve-out the endpoint slot already uses (slot gate untouched).
+    assert!(boot.contains("pub const SHELL_VFS_ENDPOINT_SLOT: u64 = 12;"), "send slot single-source must stay 12");
+    assert!(boot.contains("pub const SHELL_VFS_REPLY_SLOT: u64 = 13;"), "reply slot single-source must be 13 (next free shell slot)");
+    assert!(src.contains("vfs_boot::SHELL_VFS_REPLY_SLOT"), "reply door must name the vfs_boot reply slot");
+    assert!(src.contains("retype_cnode_into(CPTR_SHELL_CSPACE_ROOT, 6)"), "shell cspace must stay radix 6 (slots 0..=63)");
+    let boot_slice = wave31_slice(&src, "fn boot_vfs_server()", "fn sender_loop");
+    assert!(
+        boot_slice.contains("Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"),
+        "GrantShellCap must stay seam-blocked until the server entry loop exists"
+    );
+    assert!(!boot_slice.contains("SHELL_VFS_REPLY_SLOT"), "reply grant must stay out of boot wiring");
+}
+
+#[test]
+fn wave36_shell_reply_door_typed_recv_mirroring_ipc_receive() {
+    let src = wave31_main_src();
+    let shell = wave31_slice(&src, "fn shell_syscall", "fn shell_entry");
+    // RecvOutput-style mirror of the kernel/libveridian layout (kernel
+    // validates the out buffer at its own RecvOutput size): 8-word
+    // payload plus sender/label/length/badge bookkeeping.
+    assert!(shell.contains("struct ShellVfsRecvOutput"), "recv output mirror struct missing");
+    assert!(shell.contains("#[repr(C)]"), "recv output mirror must be repr(C) like the kernel layout");
+    for field in ["sender_tid", "label", "length", "badge", "words: [u64; 8]", "extra_caps_count", "cap_slots: [u64; 3]"] {
+        assert!(shell.contains(field), "recv output mirror field missing: {field}");
+    }
+    assert!(shell.contains("enum ShellVfsRecvOutcome"), "typed recv outcome enum missing");
+    for variant in ["Received", "Unavailable"] {
+        assert!(shell.contains(variant), "recv outcome variant missing: {variant}");
+    }
+    // The attempt issues SYS_RECV on the reply slot with the out
+    // pointer in r14 exactly as libveridian ipc_receive does (the
+    // kernel reads frame.r14; shell_syscall7 has no r14 slot).
+    let helper = wave31_slice(&src, "fn shell_vfs_try_recv(", "fn execute_command");
+    assert!(helper.contains("SYS_RECV"), "recv helper must issue SYS_RECV");
+    assert!(helper.contains("vfs_boot::SHELL_VFS_REPLY_SLOT"), "recv helper must target the reply slot");
+    assert!(helper.contains("r14"), "recv helper must pass the out pointer in r14 (kernel frame.r14)");
+    assert!(helper.contains("u64::MAX"), "recv helper must map the kernel refusal sentinel");
+    assert!(helper.contains("ShellVfsRecvOutcome::Unavailable"), "recv helper must fail closed to Unavailable");
+    assert!(helper.contains("ShellVfsRecvOutcome::Received"), "recv helper must report Received");
+}
+
+#[test]
+fn wave36_ls_cat_recv_only_after_sent_then_conditional() {
+    let src = wave31_main_src();
+    let exec = wave31_slice(&src, "fn execute_command", "fn shell_main");
+    // Both branches: send attempt, Sent-gated reply attempt, then the
+    // identical conditional notice. Any non-Sent send or any recv
+    // refusal keeps the notice byte-identical (no reply decoding yet).
+    let ls = wave31_slice(&exec, "shell_filecmds::parse_ls(line)", "shell_filecmds::write_error(&mut emit, b\"ls\"");
+    let ls_send = ls.find("shell_vfs_try_send(").expect("ls branch must attempt the client send");
+    let ls_sent = ls.find("ShellVfsSendOutcome::Sent").expect("ls recv must gate on the Sent outcome");
+    let ls_recv = ls.find("shell_vfs_try_recv(").expect("ls branch must attempt the reply recv");
+    let ls_cond = ls.find("write_conditional(&mut emit, b\"ls\")").expect("ls conditional notice missing");
+    assert!(ls_send < ls_sent && ls_sent < ls_recv && ls_recv < ls_cond, "ls order must be send, Sent-gated recv, conditional");
+    let cat = wave31_slice(&exec, "shell_filecmds::parse_cat(line)", "shell_filecmds::write_error(&mut emit, b\"cat\"");
+    let cat_send = cat.find("shell_vfs_try_send(").expect("cat branch must attempt the client send");
+    let cat_sent = cat.find("ShellVfsSendOutcome::Sent").expect("cat recv must gate on the Sent outcome");
+    let cat_recv = cat.find("shell_vfs_try_recv(").expect("cat branch must attempt the reply recv");
+    let cat_cond = cat.find("write_conditional(&mut emit, b\"cat\")").expect("cat conditional notice missing");
+    assert!(cat_send < cat_sent && cat_sent < cat_recv && cat_recv < cat_cond, "cat order must be send, Sent-gated recv, conditional");
+    assert!(!exec.contains("SYS_RECV"), "dispatch must not issue SYS_RECV directly");
 }
 
 #[test]

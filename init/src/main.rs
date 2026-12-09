@@ -4759,9 +4759,11 @@ fn shell_yield_now() {
 // empty slot synchronously with the u64::MAX sentinel (typed lookup
 // failure), so while the grant step stays seam-blocked the first
 // frame fails closed as Unavailable and dispatch keeps the
-// conditional notice. No reply receive door exists yet: the kernel
-// reply door design is pending the Lane 3 audit, so even a Sent
-// outcome still ends in the conditional notice this wave.
+// conditional notice. Wave36 adds the reply side below: after a
+// Sent outcome only, dispatch makes one typed SYS_RECV attempt on
+// the reply slot; every other outcome (and any recv refusal) still
+// ends in the identical conditional notice. Reply decoding is a
+// later wave.
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
 fn shell_syscall7(
@@ -4882,6 +4884,93 @@ fn shell_vfs_try_send(
         sent += 1;
     }
     ShellVfsSendOutcome::Sent { frames_sent: sent }
+}
+
+/// Receive-output mirror for the shell reply door (wave36). Layout
+/// matches the kernel `RecvOutput` (`kernel/src/syscall/abi.rs`,
+/// `#[repr(C)]`) and libveridian `types::RecvOutput` field for
+/// field: the kernel validates the out buffer at its own struct
+/// size, so the mirror must not drift. The shell payload cannot
+/// link libveridian, hence the local copy (read-only mirror; the
+/// kernel and libveridian definitions are untouched).
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+struct ShellVfsRecvOutput {
+    sender_tid: u64,
+    label: u64,
+    length: u64,
+    badge: u64,
+    words: [u64; 8],
+    extra_caps_count: u64,
+    cap_slots: [u64; 3],
+}
+
+impl ShellVfsRecvOutput {
+    const fn new() -> Self {
+        Self {
+            sender_tid: 0,
+            label: 0,
+            length: 0,
+            badge: 0,
+            words: [0; 8],
+            extra_caps_count: 0,
+            cap_slots: [0; 3],
+        }
+    }
+}
+
+/// Typed outcome of one shell VFS client reply attempt. Fail-closed:
+/// anything other than Received leaves dispatch on the conditional
+/// notice, byte-identical to the pre-door behavior.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ShellVfsRecvOutcome {
+    /// The kernel delivered a reply message into the output buffer.
+    /// Decoding it into a wire reply is a later wave; dispatch still
+    /// prints the conditional notice today.
+    Received,
+    /// The receive was refused (reply slot cap absent, bad endpoint,
+    /// or invalid out buffer). No reply was read.
+    Unavailable,
+}
+
+/// Attempt one reply receive on the shell reply slot. The register
+/// shape mirrors libveridian `ipc_receive` exactly: the kernel
+/// reads the out-buffer pointer from r14 (`frame.r14` in its
+/// SYS_RECV handler), a slot `shell_syscall7` cannot reach (its
+/// seventh argument lands in r12), so this wrapper sets r14
+/// directly. Returns the raw word0; the caller maps the u64::MAX
+/// sentinel to Unavailable. Today the reply slot cap is never
+/// granted (`GrantShellCap` stays seam-blocked), so this is only
+/// reached after a Sent send, which itself cannot happen until the
+/// send grant lands; when both grants exist the server entry loop
+/// owns what a blocking rendezvous receive can wait on.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_vfs_try_recv() -> ShellVfsRecvOutcome {
+    let mut out = ShellVfsRecvOutput::new();
+    let mut word0: u64;
+    let mut badge: u64;
+    let mut sender_tid: u64;
+    let mut label: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_RECV => word0,
+            inout("rdi") vfs_boot::SHELL_VFS_REPLY_SLOT => badge,
+            inout("rsi") 0u64 => sender_tid,
+            inout("rdx") 0u64 => label,
+            inout("r14") &mut out as *mut ShellVfsRecvOutput as u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.words[0] = word0;
+    if word0 == u64::MAX {
+        ShellVfsRecvOutcome::Unavailable
+    } else {
+        ShellVfsRecvOutcome::Received
+    }
 }
 
 #[inline(always)]
@@ -5266,7 +5355,10 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                 // kernel refuses synchronously and the typed
                 // Unavailable outcome falls through to the identical
                 // conditional notice below.
-                let _ = shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::ReadDir, path);
+                let outcome = shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::ReadDir, path);
+                if matches!(outcome, ShellVfsSendOutcome::Sent { .. }) {
+                    let _ = shell_vfs_try_recv();
+                }
                 shell_filecmds::write_conditional(&mut emit, b"ls")
             }
             Err(e) => shell_filecmds::write_error(&mut emit, b"ls", shown, e),
@@ -5297,7 +5389,10 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                 // send first (Open; reading content needs the reply
                 // door). Absent slot cap fails closed to the
                 // identical conditional notice below.
-                let _ = shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Open, path);
+                let outcome = shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Open, path);
+                if matches!(outcome, ShellVfsSendOutcome::Sent { .. }) {
+                    let _ = shell_vfs_try_recv();
+                }
                 shell_filecmds::write_conditional(&mut emit, b"cat")
             }
             Err(e) => shell_filecmds::write_error(&mut emit, b"cat", shown, e),

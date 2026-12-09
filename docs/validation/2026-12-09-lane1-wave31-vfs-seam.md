@@ -350,3 +350,34 @@ panics) predate this wave and are unchanged. Known limits for
 the follow-up waves: multi-frame partial sends if a later frame
 is refused, and blocking sends once a cap exists but the server
 task is not receiving.
+
+Wave-36 delta (shell reply door, send/receive pair completion):
+the shell cspace is radix 6 (slots 0..=63, retyped in
+validate_console_and_shell); whole-body audit of that setup shows
+exactly three installed caps (0 self-copy, 10 wait, 11 signal, the
+CHILD_SRV pair) plus slot 12 reserved for the send endpoint, so
+slot 13 is the next free slot. It is single-sourced as
+SHELL_VFS_REPLY_SLOT in vfs_boot.rs beside SHELL_VFS_ENDPOINT_SLOT,
+under the same non-CHILD_CSPACE_ carve-out the endpoint slot
+already uses; tools/check-cspace-slots.sh needs no change and was
+not touched (its CHILD_CSPACE_/CSPACE_ censuses do not cover
+SHELL_* slots, and its S3 pair pins stay 10/11). Multi-word replies
+need this second endpoint because a SYS_CALL reply carries only
+word0 + label; the shell therefore receives with plain SYS_RECV
+on the reply slot, into a #[repr(C)] ShellVfsRecvOutput mirror
+matching the kernel RecvOutput layout field for field (the
+kernel validates the out buffer at its own struct size). One ABI
+correction versus a naive shell_syscall7 reuse: the kernel reads
+the out pointer from r14, which shell_syscall7 cannot set (its
+seventh argument lands in r12), so shell_vfs_try_recv mirrors the
+libveridian ipc_receive register shape directly (rdi endpoint,
+r14 out pointer). Dispatch calls it only after a Sent send
+outcome in both ls and cat; any non-Sent outcome, and any recv
+refusal (u64::MAX maps to the typed ShellVfsRecvOutcome::
+Unavailable), keeps the identical conditional notice. GrantShellCap
+stays SeamBlocked and GUEST_TRANSPORT_PRESENT stays false: no cap
+is granted this wave, the received words are not decoded yet, and
+the server entry loop that would answer on the reply endpoint
+does not exist. Known limit carried into the grant wave: a
+rendezvous SYS_RECV blocks, so the grant must land together with
+the server loop (and reply decoding) rather than ahead of it.

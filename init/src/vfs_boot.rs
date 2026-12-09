@@ -83,6 +83,18 @@ pub const CPTR_VFS_ENDPOINT: u64 = 2101;
 /// symbolically on both sides.
 pub const SHELL_VFS_ENDPOINT_SLOT: u64 = 12;
 
+/// Shell-cspace slot receiving the minted reply endpoint cap (wave36
+/// reply door). Same single-source carve-out as the endpoint slot
+/// above: no `CHILD_CSPACE_` prefix, and `tools/check-cspace-slots.sh`
+/// untouched. 13 is the next free shell slot after 12 (occupied in
+/// the radix-6 shell cspace: 0 self, 10/11 `CHILD_SRV_*` pair, 12
+/// above). The shell receives multi-word replies here via plain
+/// `SYS_RECV`: a `SYS_CALL` reply carries only word0 + label, which
+/// cannot return a full wire frame, so replies need their own
+/// endpoint. Granting this cap stays with the later wave that lands
+/// the server entry loop; `GrantShellCap` remains `SeamBlocked`.
+pub const SHELL_VFS_REPLY_SLOT: u64 = 13;
+
 /// ProcessId the shell presents as a VFS client once the transport lands
 /// (matches the client pid in the r01a `ShellFs` host stack).
 pub const VFS_CLIENT_PID: u64 = 1;
