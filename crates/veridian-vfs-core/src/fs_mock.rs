@@ -253,6 +253,16 @@ impl MockFsNode {
         Ok(node)
     }
 
+    // Stored-length sweep (wave-24): every `.name[` slice and
+    // `name_len` use in this file, with its bounding guard:
+    // - `make_root`: literal index/`1`. `- `make_dir`/`make_file`:
+    //   caller length refused when `> VFS_MOCK_MAX_NAME_LEN`.
+    // - `name_as_bytes` (here): `.get(..)` Option. `- `find_child`:
+    //   compares `Some(name)` only. `- `read_dir_entry`: refuses
+    //   `> VFS_DIRENT_NAME_MAX` typed before the copy (both 64).
+    // - `rename` copy: `find_parent_and_name` refused `> 64` first.
+    // An undersized stored length is indistinguishable from a rename
+    // through the same public `get_node_mut`, so it is not refused.
     fn name_as_bytes(&self) -> Option<&[u8]> {
         // Fields are reachable via public `get_node_mut`, so a stored
         // `name_len` past the 64-byte storage must not panic on slice
@@ -3133,18 +3143,33 @@ mod tests {
         let mut fs = InMemoryMockFs::new();
         let id = fs
             .create_file(
-                &np("/child"),
+                &np("/a"),
                 FileMode::new_regular(0o644),
                 b"",
                 SYSTEM_PRINCIPAL_ID,
                 SYSTEM_GROUP_ID,
             )
             .unwrap();
-        fs.get_node_mut(id).unwrap().name_len = (crate::ipc::VFS_DIRENT_NAME_MAX + 1) as u16;
-        assert_eq!(
-            fs.read_dir_entry(MockNodeId::new(1), 0),
-            Err(VfsError::InvalidInput)
-        );
+        fs.create_file(
+            &np("/b"),
+            FileMode::new_regular(0o644),
+            b"",
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+        )
+        .unwrap();
+        // One past the bound, then far past storage: both refuse typed.
+        for corrupt in [(crate::ipc::VFS_DIRENT_NAME_MAX + 1) as u16, u16::MAX] {
+            fs.get_node_mut(id).unwrap().name_len = corrupt;
+            assert_eq!(
+                fs.read_dir_entry(MockNodeId::new(1), 0),
+                Err(VfsError::InvalidInput)
+            );
+            // Refusal is per-entry: the valid sibling still enumerates.
+            let sibling = fs.read_dir_entry(MockNodeId::new(1), 1).unwrap().unwrap();
+            assert_eq!(sibling.name_len, 1);
+            assert_eq!(&sibling.name[..1], b"b");
+        }
     }
 
     // -- corrupt stored name_len lookup pin (wave-23 audit) --------------
@@ -3217,8 +3242,68 @@ mod tests {
         fs.get_node_mut(dir).unwrap().name_len = u16::MAX;
         // Intermediate-component miss (find_parent_and_name path too).
         assert_eq!(fs.lookup(&np("/dir/child")), Err(VfsError::NotFound));
+        assert!(!fs.exists(&np("/dir/child")));
+        assert_eq!(
+            fs.lookup_authorized(
+                &np("/dir/child"),
+                &crate::security::VfsCredentials::new(
+                    SYSTEM_PRINCIPAL_ID,
+                    SYSTEM_GROUP_ID,
+                    crate::security::VfsRights::ALL,
+                ),
+            ),
+            Err(VfsError::NotFound)
+        );
         assert_eq!(
             fs.rename(&np("/dir/child"), &np("/moved")),
+            Err(VfsError::NotFound)
+        );
+    }
+
+    #[test]
+    fn test_lookup_oversized_stored_name_len_rename_create_under_corrupt_parent_is_miss() {
+        let mut fs = InMemoryMockFs::new();
+        let target = fs
+            .create_dir(
+                &np("/target"),
+                FileMode::new_directory(0o755),
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        let src = fs
+            .create_file(
+                &np("/srcfile"),
+                FileMode::new_regular(0o644),
+                b"",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        fs.get_node_mut(target).unwrap().name_len = u16::MAX;
+        // New-parent intermediate misses via find_child, before mutation.
+        assert_eq!(
+            fs.rename(&np("/srcfile"), &np("/target/moved")),
+            Err(VfsError::NotFound)
+        );
+        assert_eq!(fs.lookup(&np("/srcfile")), Ok(src));
+        assert_eq!(
+            fs.create_file(
+                &np("/target/newfile"),
+                FileMode::new_regular(0o644),
+                b"",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            ),
+            Err(VfsError::NotFound)
+        );
+        assert_eq!(
+            fs.create_dir(
+                &np("/target/newdir"),
+                FileMode::new_directory(0o755),
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            ),
             Err(VfsError::NotFound)
         );
     }
