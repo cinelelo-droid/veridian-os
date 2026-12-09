@@ -160,6 +160,46 @@ VFS_SUCCESS_SEQUENCE = (
 )
 
 
+# Wave-41 grant-refusal sequence pin (Lane 6): the Step::GrantShellCap
+# arm in init/src/main.rs mints the shell endpoint cap into slot 12
+# and the reply cap into slot 13; when the slot-12 mint landed and
+# the slot-13 mint refused, the wave-41 cleanup revokes the request
+# parent (cnode_revoke on CPTR_VFS_ENDPOINT) so the minted shell
+# child is swept with it. The cleanup itself prints nothing, so the
+# partial-grant refusal is serially identical to an earlier refusal
+# (reply retype or first mint): constructed, spawned, then the
+# NOT-started prefix plus the grant-refused suffix, then the
+# fallback line -- and never a caps-granted line. The readiness
+# refusal instead follows a successful grant, so its composed
+# sequence carries the caps-granted line before the NOT-started
+# prefix plus the readiness-refused suffix and the fallback line.
+# Previously only the bare refused stop lines were fed to the
+# parser (GRANT_READY_STOPS_CURRENT), never these full sequences.
+# No line here has a BOOT_STEP_PATTERNS entry, so each sequence
+# earns zero boot-step credit and the verdict stays governed by
+# the three core markers plus the sidecar exit status, per the
+# parser contract in serial_log_markers.py (classify ignores boot
+# markers entirely; the pattern census stays at 22 keys).
+# Synthetic fixtures only.
+PARTIAL_GRANT_REFUSAL_SEQUENCE = (
+    "[init] VFS server constructed and retained\n"
+    "[init] VFS server task spawned\n"
+    "[init] VFS server NOT started: stopped at "
+    "shell cap grant refused\n"
+    "[init] VFS fallback: shell ls/cat report VFS unavailable "
+    "(explicit, by design)\n"
+)
+GRANT_THEN_READINESS_REFUSAL_SEQUENCE = (
+    "[init] VFS server constructed and retained\n"
+    "[init] VFS server task spawned\n"
+    "[init] VFS shell caps granted (slots 12/13)\n"
+    "[init] VFS server NOT started: stopped at "
+    "readiness publish refused\n"
+    "[init] VFS fallback: shell ls/cat report VFS unavailable "
+    "(explicit, by design)\n"
+)
+
+
 def verdict_of(log, sidecar_text):
     parsed = slm.parse_serial_log(log)
     sidecar = slm.parse_sidecar(sidecar_text) if sidecar_text is not None else None
@@ -1508,6 +1548,184 @@ class BootVfsSuccessSequenceTests(unittest.TestCase):
             "[R02BI3AF0] BSP-only before INIT\n",
             "[R02BI3AF0] BSP-only before INI\n",
         ) + VFS_SUCCESS_SEQUENCE
+        verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 2)
+        self.assertEqual(verdict, "RED")
+
+
+class GrantRefusalSequenceTests(unittest.TestCase):
+    def test_wave41_grant_refusal_and_cleanup_literals_exist_in_source(self):
+        # Enumerated by grep of the Step::GrantShellCap arm in
+        # boot_vfs_server (init/src/main.rs, read-only here). The arm
+        # retypes the reply endpoint first, mints WRITE-only into
+        # shell slot 12, then READ-only into slot 13; the caps-granted
+        # print fires only when both mints landed (if granted), and
+        # the wave-41 partial-grant cleanup (slot 12 landed, slot 13
+        # refused) revokes the request parent before reporting
+        # SeamBlocked. The cleanup prints nothing.
+        root = Path(__file__).resolve().parent.parent
+        main_text = (root / "init/src/main.rs").read_text(encoding="utf-8")
+        for literal in (
+            "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT) "
+            "!= u64::MAX;",
+            "let endpoint_granted = reply_ready",
+            "vfs_boot::SHELL_VFS_ENDPOINT_SLOT,",
+            "vfs_boot::VFS_SHELL_GRANT_RIGHTS,",
+            "vfs_boot::SHELL_VFS_REPLY_SLOT,",
+            "vfs_boot::VFS_SHELL_REPLY_RIGHTS,",
+            "if granted {",
+            'print("[init] VFS shell caps granted (slots 12/13)\\n");',
+            "if endpoint_granted {",
+            "let _ = cnode_revoke(vfs_boot::CPTR_VFS_ENDPOINT);",
+        ):
+            self.assertIn(literal, main_text, f"{literal!r} not in init main")
+        arm = main_text[
+            main_text.index("Step::GrantShellCap => {"):main_text.index(
+                "Step::MarkReady =>", main_text.index("Step::GrantShellCap => {")
+            )
+        ]
+        self.assertLess(
+            arm.index("CPTR_VFS_REPLY_ENDPOINT) != u64::MAX"),
+            arm.index("let endpoint_granted = reply_ready"),
+        )
+        self.assertLess(
+            arm.index("vfs_boot::SHELL_VFS_ENDPOINT_SLOT,"),
+            arm.index("vfs_boot::SHELL_VFS_REPLY_SLOT,"),
+        )
+        self.assertLess(
+            arm.index("vfs_boot::SHELL_VFS_REPLY_SLOT,"),
+            arm.index('print("[init] VFS shell caps granted'),
+        )
+        self.assertLess(
+            arm.index('print("[init] VFS shell caps granted'),
+            arm.index("let _ = cnode_revoke(vfs_boot::CPTR_VFS_ENDPOINT);"),
+        )
+        self.assertLess(
+            arm.index("let _ = cnode_revoke(vfs_boot::CPTR_VFS_ENDPOINT);"),
+            arm.index("StepOutcome::SeamBlocked"),
+        )
+        self.assertEqual(
+            arm.count('print("[init] VFS shell caps granted'), 1
+        )
+        # Fixture shape: the partial-grant refusal carries no
+        # caps-granted line; the readiness refusal follows one.
+        self.assertNotIn(
+            "caps granted", PARTIAL_GRANT_REFUSAL_SEQUENCE
+        )
+        self.assertIn(
+            "[init] VFS shell caps granted (slots 12/13)\n",
+            GRANT_THEN_READINESS_REFUSAL_SEQUENCE,
+        )
+        # Parser body census: no boot-step key names a grant,
+        # cleanup, revoke, granted, or refused notice, and no
+        # pattern matches any composed refusal-sequence line.
+        for name in slm.BOOT_STEP_PATTERNS:
+            self.assertNotIn("grant", name)
+            self.assertNotIn("revoke", name)
+            self.assertNotIn("cleanup", name)
+            self.assertNotIn("granted", name)
+            self.assertNotIn("refused", name)
+        for fixture in (
+            PARTIAL_GRANT_REFUSAL_SEQUENCE,
+            GRANT_THEN_READINESS_REFUSAL_SEQUENCE,
+        ):
+            for line in fixture.splitlines():
+                for name, pat in slm.BOOT_STEP_PATTERNS.items():
+                    self.assertFalse(
+                        pat.match(line),
+                        f"{name} must not match refusal line: {line!r}",
+                    )
+                    self.assertFalse(
+                        pat.match("note: " + line),
+                        f"{name} must not match unanchored line: {line!r}",
+                    )
+
+    def test_grant_refusal_sequences_no_boot_credit_verdict_green(self):
+        for fixture in (
+            PARTIAL_GRANT_REFUSAL_SEQUENCE,
+            GRANT_THEN_READINESS_REFUSAL_SEQUENCE,
+        ):
+            with self.subTest(fixture=fixture.splitlines()[2][:32]):
+                verdict, parsed, _ = verdict_of(
+                    GREEN_LOG + fixture, GREEN_SIDECAR
+                )
+                self.assertEqual(parsed["markers_found"], 3)
+                self.assertEqual(parsed["boot_markers_found"], 0)
+                self.assertEqual(parsed["boot_status"], "absent")
+                self.assertEqual(verdict, "GREEN")
+        # Beside the full advisory census neither sequence adds
+        # anything.
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG
+            + BOOT_LOG
+            + PARTIAL_GRANT_REFUSAL_SEQUENCE
+            + GRANT_THEN_READINESS_REFUSAL_SEQUENCE,
+            GREEN_SIDECAR,
+        )
+        self.assertEqual(parsed["boot_markers_found"], 22)
+        self.assertEqual(parsed["boot_status"], "complete")
+        self.assertEqual(verdict, "GREEN")
+
+    def test_grant_refusal_sequences_cannot_rescue_and_sidecar_gates(self):
+        for fixture in (
+            PARTIAL_GRANT_REFUSAL_SEQUENCE,
+            GRANT_THEN_READINESS_REFUSAL_SEQUENCE,
+        ):
+            with self.subTest(fixture=fixture.splitlines()[2][:32]):
+                log = GREEN_LOG.replace(
+                    "[R02BI3AF0] BSP-only before INIT\n", ""
+                ) + fixture
+                verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+                self.assertEqual(parsed["markers_found"], 2)
+                self.assertFalse(parsed["markers"]["marker_r02bi3af0"])
+                self.assertEqual(parsed["boot_markers_found"], 0)
+                self.assertEqual(verdict, "RED")
+                verdict, _, _ = verdict_of(GREEN_LOG + fixture, None)
+                self.assertEqual(verdict, "INCOMPLETE")
+                verdict, _, sidecar = verdict_of(
+                    GREEN_LOG + fixture,
+                    "iter1_exit_status=1\n"
+                    "iter1_timeout_status=not_timed_out\n",
+                )
+                self.assertEqual(sidecar["exit_status"], 1)
+                self.assertEqual(verdict, "RED")
+
+    def test_truncated_grant_refusal_tails_per_contract(self):
+        # Truncated refused suffixes and fallback tails earn zero
+        # boot credit and the log stays GREEN on core markers plus
+        # sidecar alone.
+        for variant in (
+            "[init] VFS server NOT started: stopped at "
+            "shell cap grant refuse\n",
+            "[init] VFS server NOT started: stopped at "
+            "readiness publish refuse\n",
+            "[init] VFS fallback: shell ls/cat report VFS "
+            "unavailable (explicit, by desig\n",
+            "[init] VFS fallback: shell ls/cat report VFS "
+            "unavailable\n",
+        ):
+            with self.subTest(variant=variant):
+                verdict, parsed, _ = verdict_of(
+                    GREEN_LOG + variant, GREEN_SIDECAR
+                )
+                self.assertEqual(parsed["markers_found"], 3)
+                self.assertEqual(parsed["boot_markers_found"], 0)
+                self.assertEqual(parsed["boot_status"], "absent")
+                self.assertEqual(verdict, "GREEN")
+        # Split across lines the fallback tail earns nothing either.
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG
+            + "[init] VFS fallback: shell ls/cat report VFS "
+            "unavailable (explicit,\nby design)\n",
+            GREEN_SIDECAR,
+        )
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(verdict, "GREEN")
+        # Truncated core marker plus the full refusal sequence: RED.
+        log = GREEN_LOG.replace(
+            "[R02BI3AF0] BSP-only before INIT\n",
+            "[R02BI3AF0] BSP-only before INI\n",
+        ) + PARTIAL_GRANT_REFUSAL_SEQUENCE
         verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
         self.assertEqual(parsed["markers_found"], 2)
         self.assertEqual(verdict, "RED")
