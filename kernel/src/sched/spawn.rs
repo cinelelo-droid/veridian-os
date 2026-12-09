@@ -29,6 +29,39 @@
 //! ABI enum and renumbers nothing. Each variant carries a `reason()` string
 //! in the `spn-…` namespace (mirroring the `ManifestError::reason()` and
 //! `HpetPrereqError::reason()` pattern).
+//!
+//! ## Production wiring (Lane 3 Wave-9) and residual gap
+//!
+//! Both process-creation doors now run this admission gate fail-closed
+//! BEFORE any thread commit:
+//!
+//! - `loader::spawn_user_process` (direct init load): the ELF entry and
+//!   executable windows are pure-parsed by [`elf_entry_and_exec_windows`]
+//!   and checked with [`validate_entry_mapped`] before the PML4 frame is
+//!   allocated; the SystemManager root cap is checked with
+//!   [`validate_caps`] before any `create_user_thread` call. Rejection
+//!   panics (the loader has no error return), committing zero threads.
+//! - `component::consumer::spawn_component` (manifest components): the
+//!   same entry check runs before any VSpace/CSpace allocation; the
+//!   Minimal root cap is checked before stack mapping/ELF load, with
+//!   CSpace+VSpace rollback on rejection. The `load_elf` entry must
+//!   equal the admission-parsed entry. The specific `SpawnError` folds
+//!   into `ManifestError::InternalInvariant` at this boundary (the
+//!   consumer module forbids unsafe code, so the serial macro cannot
+//!   print the `spn-` reason there).
+//!
+//! Honest residual gaps:
+//!
+//! - Checks 3 (argument block) exist only in [`validate_request`]: no
+//!   production door supplies argv bytes (the loader passes initramfs
+//!   address/size scalars in rdi/rsi; the consumer passes 0/0). A future
+//!   process-create syscall carrying an argument block must call
+//!   `validate_request` itself.
+//! - `SYS_TCB_CREATE` managed threads have no entry point at creation
+//!   time (configured later), so entry admission cannot apply there.
+//! - Direct `create_user_thread` callers bypass the doors; today the
+//!   two doors above are its only callers. Funnel-level hardening is
+//!   left to the scheduler owner.
 
 #![forbid(unsafe_code)]
 #![allow(dead_code)] // Full model is consumed by the isolated host harness.
@@ -142,17 +175,16 @@ pub const fn init_cap_valid(cap: &Capability) -> bool {
     cap.cap_type as u8 != CapType::Null as u8 && !cap.rights.is_empty()
 }
 
-/// Pure validation: checks every spawn-time input without mutating any
-/// table state. Safe to call on a full table — capacity is checked by
-/// [`SpawnTable::spawn`], never here.
-pub fn validate_request(req: &SpawnRequest<'_>) -> Result<(), SpawnError> {
-    if !entry_shape_valid(req.entry) {
+/// Checks 1–2: entry-point shape, then executable-window coverage.
+/// Shared by [`validate_request`] and the production doors.
+pub fn validate_entry_mapped(entry: u64, exec_windows: &[ExecWindow]) -> Result<(), SpawnError> {
+    if !entry_shape_valid(entry) {
         return Err(SpawnError::InvalidEntryPoint);
     }
     let mut mapped = false;
     let mut seen = 0usize;
-    while seen < req.exec_windows.len() && seen < MAX_EXEC_WINDOWS {
-        if req.exec_windows[seen].covers(req.entry) {
+    while seen < exec_windows.len() && seen < MAX_EXEC_WINDOWS {
+        if exec_windows[seen].covers(entry) {
             mapped = true;
             break;
         }
@@ -161,24 +193,176 @@ pub fn validate_request(req: &SpawnRequest<'_>) -> Result<(), SpawnError> {
     if !mapped {
         return Err(SpawnError::EntryPointUnmapped);
     }
+    Ok(())
+}
+
+/// Check 4: initial capability set non-empty, within [`MAX_INIT_CAPS`],
+/// every entry valid. Shared by [`validate_request`] and the doors.
+pub fn validate_caps(caps: &[Capability]) -> Result<(), SpawnError> {
+    if caps.is_empty() {
+        return Err(SpawnError::EmptyCapSet);
+    }
+    if caps.len() > MAX_INIT_CAPS {
+        return Err(SpawnError::TooManyCaps);
+    }
+    for cap in caps {
+        if !init_cap_valid(cap) {
+            return Err(SpawnError::InvalidCap);
+        }
+    }
+    Ok(())
+}
+
+/// Door-form admission: checks 1, 2 and 4 in [`validate_request`]
+/// precedence, without the argument-block check (no production door
+/// supplies argv bytes today; see the module residual-gap note).
+pub fn validate_entry_and_caps(
+    entry: u64,
+    caps: &[Capability],
+    exec_windows: &[ExecWindow],
+) -> Result<(), SpawnError> {
+    validate_entry_mapped(entry, exec_windows)?;
+    validate_caps(caps)
+}
+
+/// Pure validation: checks every spawn-time input without mutating any
+/// table state. Safe to call on a full table — capacity is checked by
+/// [`SpawnTable::spawn`], never here.
+pub fn validate_request(req: &SpawnRequest<'_>) -> Result<(), SpawnError> {
+    validate_entry_mapped(req.entry, req.exec_windows)?;
     if req.args.is_empty() {
         return Err(SpawnError::EmptyArgBlock);
     }
     if req.args.len() > MAX_ARG_BLOCK {
         return Err(SpawnError::ArgBlockTooLarge);
     }
-    if req.caps.is_empty() {
-        return Err(SpawnError::EmptyCapSet);
+    validate_caps(req.caps)
+}
+
+// ELF64 admission evidence: entry point + executable PT_LOAD windows,
+// pure-parsed from raw bytes (no page tables, no allocation) so doors
+// can validate BEFORE mapping anything. Bounds rules mirror the
+// loader's `load_elf` (magic, header/program-header table in-bounds,
+// entry size at least one Elf64Phdr); the loader still owns the
+// machine-type, segment-range and W^X checks at map time.
+
+const ELF64_EHDR_SIZE: usize = 64;
+const ELF64_PHDR_MIN_SIZE: usize = 56;
+const ELF_PT_LOAD: u32 = 1;
+const ELF_PF_X: u32 = 1;
+
+fn le_u16(bytes: &[u8], offset: usize) -> Option<u16> {
+    match bytes.get(offset..offset + 2) {
+        Some(s) => Some((s[0] as u16) | ((s[1] as u16) << 8)),
+        None => None,
     }
-    if req.caps.len() > MAX_INIT_CAPS {
-        return Err(SpawnError::TooManyCaps);
+}
+
+fn le_u32(bytes: &[u8], offset: usize) -> Option<u32> {
+    match bytes.get(offset..offset + 4) {
+        Some(s) => Some(
+            (s[0] as u32) | ((s[1] as u32) << 8) | ((s[2] as u32) << 16) | ((s[3] as u32) << 24),
+        ),
+        None => None,
     }
-    for cap in req.caps {
-        if !init_cap_valid(cap) {
-            return Err(SpawnError::InvalidCap);
+}
+
+fn le_u64(bytes: &[u8], offset: usize) -> Option<u64> {
+    match bytes.get(offset..offset + 8) {
+        Some(s) => Some(
+            (s[0] as u64)
+                | ((s[1] as u64) << 8)
+                | ((s[2] as u64) << 16)
+                | ((s[3] as u64) << 24)
+                | ((s[4] as u64) << 32)
+                | ((s[5] as u64) << 40)
+                | ((s[6] as u64) << 48)
+                | ((s[7] as u64) << 56),
+        ),
+        None => None,
+    }
+}
+
+/// Pure-parse an ELF64 image into `(entry, exec_windows, count)`:
+/// the header entry point plus the executable `PT_LOAD` segments as
+/// half-open windows. Returns `None` on any malformed input (short
+/// header, bad magic, out-of-bounds program-header table) so callers
+/// fail closed. At most [`MAX_EXEC_WINDOWS`] windows are returned; if
+/// the entry is covered by any executable segment, a covering window
+/// is placed first so [`validate_entry_mapped`] consults it within
+/// its cap. Non-executable segments never produce windows.
+pub fn elf_entry_and_exec_windows(
+    elf: &[u8],
+) -> Option<(u64, [ExecWindow; MAX_EXEC_WINDOWS], usize)> {
+    if elf.len() < ELF64_EHDR_SIZE {
+        return None;
+    }
+    if elf[0] != 0x7F || elf[1] != b'E' || elf[2] != b'L' || elf[3] != b'F' {
+        return None;
+    }
+    let entry = le_u64(elf, 24)?;
+    let phoff = le_u64(elf, 32)? as usize;
+    let phentsize = le_u16(elf, 54)? as usize;
+    let phnum = le_u16(elf, 56)? as usize;
+    if phentsize < ELF64_PHDR_MIN_SIZE {
+        return None;
+    }
+    let table_end = phoff.checked_add(phentsize.checked_mul(phnum)?)?;
+    if table_end > elf.len() {
+        return None;
+    }
+
+    let zero = ExecWindow { base: 0, len: 0 };
+    let mut first = [zero; MAX_EXEC_WINDOWS];
+    let mut first_n = 0usize;
+    let mut covering: Option<ExecWindow> = None;
+    for i in 0..phnum {
+        let base = phoff.checked_add(i.checked_mul(phentsize)?)?;
+        let entry_end = base.checked_add(ELF64_PHDR_MIN_SIZE)?;
+        if entry_end > elf.len() {
+            return None;
+        }
+        let p_type = le_u32(elf, base)?;
+        let p_flags = le_u32(elf, base + 4)?;
+        if p_type != ELF_PT_LOAD || (p_flags & ELF_PF_X) == 0 {
+            continue;
+        }
+        let p_vaddr = le_u64(elf, base + 16)?;
+        let p_memsz = le_u64(elf, base + 40)?;
+        if p_memsz == 0 {
+            continue;
+        }
+        let window = ExecWindow {
+            base: p_vaddr,
+            len: p_memsz,
+        };
+        if covering.is_none() && window.covers(entry) {
+            covering = Some(window);
+        }
+        if first_n < MAX_EXEC_WINDOWS {
+            first[first_n] = window;
+            first_n += 1;
         }
     }
-    Ok(())
+
+    let mut out = [zero; MAX_EXEC_WINDOWS];
+    let mut n = 0usize;
+    if let Some(c) = covering {
+        out[n] = c;
+        n += 1;
+    }
+    let mut skipped = false;
+    for w in first[..first_n].iter() {
+        if !skipped && covering == Some(*w) {
+            skipped = true;
+            continue;
+        }
+        if n < MAX_EXEC_WINDOWS {
+            out[n] = *w;
+            n += 1;
+        }
+    }
+    Some((entry, out, n))
 }
 
 /// Fixed-capacity process-slot ledger. `spawn` validates the whole request
