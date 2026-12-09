@@ -5944,3 +5944,11 @@ mod lane8_wave20_pins;
 // literal/GPA/markers (see module header).
 #[cfg(test)]
 mod lane8_wave21_pins;
+
+// Lane 8 Wave-22 (fresh verification of 468cfdbdf): vmx interior-NUL
+// ordering + selector malformed grid, fs_mock corrupt name_len read
+// surface (read_dir_entry refuses, lookup still panics for Lane 2
+// wave-23), arg-block store/clear recount, ESP pin/doc/runner
+// consistency, sec20 S1-S5 hoist falsification (see module header).
+#[cfg(test)]
+mod lane8_wave22_pins;
