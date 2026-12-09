@@ -301,28 +301,86 @@ pub fn validate_path_ref_meta(path: PathRef) -> VfsResult<()> {
     Ok(())
 }
 
+/// Fine-grained reason a path failed normalisation.
+///
+/// The legacy [`normalize_path_bytes`] maps every variant to
+/// [`VfsError::InvalidPath`]; [`crate::resolve::resolve_path_bytes`] maps
+/// each variant to its own distinct [`VfsError`] so host tests can pin
+/// one error per fault class (Lane 2 Wave-7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PathFault {
+    /// Input is empty or normalises to empty (`""`, `"."`, `"a/.."`).
+    Empty,
+    /// A length limit was exceeded: total bytes, one component, or the
+    /// component count.
+    TooLong,
+    /// The input contains an embedded NUL byte.
+    Nul,
+    /// The input contains an ASCII control character (`< 0x20`).
+    Control,
+    /// A relative path climbs above its base with `..`.
+    EscapesRoot,
+}
+
+impl PathFault {
+    /// Legacy mapping: every fault is a generic invalid path.
+    const fn to_legacy_error(self) -> VfsError {
+        let _ = self;
+        VfsError::InvalidPath
+    }
+
+    /// Wave-7 mapping: one distinct error per fault class.
+    pub(crate) const fn to_resolve_error(self) -> VfsError {
+        match self {
+            PathFault::Empty => VfsError::EmptyPath,
+            PathFault::TooLong => VfsError::PathTooLong,
+            PathFault::Nul => VfsError::NulInPath,
+            PathFault::Control => VfsError::ControlInPath,
+            PathFault::EscapesRoot => VfsError::PathEscapesRoot,
+        }
+    }
+}
+
 /// Normalise a raw path byte slice into a [`NormalizedPath`].
 ///
 /// This function is intended for testing and for the future VFS server;
 /// real IPC would copy bytes from the caller's address space first.
 ///
-/// # Rules
+/// # Rules (Lane 2 Wave-7 contract)
 ///
 /// - Consecutive slashes are collapsed (`/a//b` → `/a/b`).
-/// - `.` components are removed (`/a/./b` → `/a/b`).
+/// - `.` components are removed (`/a/./b` → `/a/b`); a trailing `/.`
+///   resolves to the parent (`/a/b/.` → `/a/b`, `/.` → `/`).
 /// - `..` removes the preceding component (`/a/b/../c` → `/a/c`).
-/// - `..` above the root (`/..`) is rejected.
-/// - Leading `..` in a relative path (`../a`) is rejected.
+/// - `..` above the root stays at the root and never escapes: absolute
+///   paths clamp (`/..` → `/`, `/../a` → `/a`, `/a/../../b` → `/b`).
+/// - Leading `..` in a relative path (`../a`) is rejected: with no root
+///   to clamp to, the path would escape its base.
 /// - Trailing slashes are removed (`/a/b/` → `/a/b`).
 /// - Root `/` is preserved.
-/// - Empty paths are rejected.
+/// - Empty paths (or paths normalising to empty) are rejected.
 /// - NUL bytes and ASCII control characters (`< 0x20`) are rejected.
 /// - Components longer than `VFS_MAX_COMPONENT_LEN` are rejected.
 /// - Total length exceeding `VFS_MAX_PATH_LEN` is rejected.
 /// - Component count exceeding `VFS_MAX_PATH_COMPONENTS` is rejected.
+///
+/// All failures report [`VfsError::InvalidPath`]; callers that need one
+/// distinct error per fault class must use
+/// [`crate::resolve::resolve_path_bytes`].
 pub fn normalize_path_bytes(input: &[u8]) -> VfsResult<NormalizedPath> {
+    normalize_inner(input).map_err(|fault| fault.to_legacy_error())
+}
+
+/// Shared normalisation engine behind [`normalize_path_bytes`] and
+/// [`crate::resolve::resolve_path_bytes`]: one algorithm, two error views.
+///
+/// Pure, panic-free, heap-free; returns [`PathFault`] on rejection.
+pub(crate) fn normalize_inner(input: &[u8]) -> Result<NormalizedPath, PathFault> {
+    if input.is_empty() {
+        return Err(PathFault::Empty);
+    }
     if input.len() > VFS_MAX_PATH_LEN {
-        return Err(VfsError::InvalidPath);
+        return Err(PathFault::TooLong);
     }
 
     // Reject NUL bytes and ASCII control characters.
@@ -330,10 +388,10 @@ pub fn normalize_path_bytes(input: &[u8]) -> VfsResult<NormalizedPath> {
     while i < input.len() {
         let b = input[i];
         if b == 0 {
-            return Err(VfsError::InvalidPath);
+            return Err(PathFault::Nul);
         }
         if b < 0x20 {
-            return Err(VfsError::InvalidPath);
+            return Err(PathFault::Control);
         }
         i += 1;
     }
@@ -375,7 +433,12 @@ pub fn normalize_path_bytes(input: &[u8]) -> VfsResult<NormalizedPath> {
 
         if component == b".." {
             if comp_count == 0 {
-                return Err(VfsError::InvalidPath);
+                if is_absolute {
+                    // Clamp at the root: `..` above `/` stays at `/`
+                    // and never escapes.
+                    continue;
+                }
+                return Err(PathFault::EscapesRoot);
             }
             comp_count -= 1;
             out_pos = comp_starts[comp_count as usize];
@@ -383,11 +446,11 @@ pub fn normalize_path_bytes(input: &[u8]) -> VfsResult<NormalizedPath> {
         }
 
         if component.len() > VFS_MAX_COMPONENT_LEN {
-            return Err(VfsError::InvalidPath);
+            return Err(PathFault::TooLong);
         }
 
         if comp_count >= VFS_MAX_PATH_COMPONENTS as u16 {
-            return Err(VfsError::InvalidPath);
+            return Err(PathFault::TooLong);
         }
 
         // Check available space in output buffer.
@@ -398,7 +461,7 @@ pub fn normalize_path_bytes(input: &[u8]) -> VfsResult<NormalizedPath> {
             component.len()
         };
         if (out_pos as usize) + needed > VFS_MAX_PATH_LEN {
-            return Err(VfsError::InvalidPath);
+            return Err(PathFault::TooLong);
         }
 
         comp_starts[comp_count as usize] = out_pos;
@@ -413,9 +476,11 @@ pub fn normalize_path_bytes(input: &[u8]) -> VfsResult<NormalizedPath> {
         comp_count += 1;
     }
 
-    // Empty path is invalid (e.g. `a/..`).
+    // Empty path is invalid (`.` with nothing else, or everything
+    // cancelled out, e.g. `a/..`).  Note an absolute input always leaves
+    // at least the leading `/`, so this only fires for relative inputs.
     if out_pos == 0 {
-        return Err(VfsError::InvalidPath);
+        return Err(PathFault::Empty);
     }
 
     Ok(NormalizedPath { len: out_pos, buf })
@@ -520,8 +585,10 @@ mod tests {
     }
 
     #[test]
-    fn test_dotdot_above_root_absolute_fails() {
-        assert_eq!(e(b"/../a"), VfsError::InvalidPath);
+    fn test_dotdot_above_root_absolute_clamps() {
+        // Wave-7 contract: `..` above the root stays at the root.
+        let p = n(b"/../a");
+        assert_eq!(p.as_bytes(), b"/a");
     }
 
     // =====================================================================
@@ -682,7 +749,8 @@ mod tests {
 
     #[test]
     fn test_dotdot_after_slash() {
-        // /.. is invalid
-        assert_eq!(e(b"/.."), VfsError::InvalidPath);
+        // /.. clamps to the root (Wave-7 contract: never escapes).
+        let p = n(b"/..");
+        assert!(p.is_root());
     }
 }

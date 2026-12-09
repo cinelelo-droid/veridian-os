@@ -15,6 +15,52 @@ pub mod g3_contract;
 #[path = "../../../../shared/src/syscall_abi.rs"]
 pub mod syscall_abi;
 
+// Lane 5 (linux-bridge, Wave-2 port from `alpha/l5-linux-bridge`): the
+// LDD application-execution contract types (no guest wiring) and the
+// typed `SYS_VCPU_RUN` exit -> host-duty decoder, mounted so the pins
+// exercise the production code. Port scope notes live on the modules.
+#[path = "../../../../shared/src/ldd_app_contract.rs"]
+pub mod ldd_app_contract;
+#[path = "../../../../shared/src/run_exit_duty.rs"]
+pub mod run_exit_duty;
+// Lane 5 (Wave-3/4 union): VB1 contract constants only (version window,
+// classes, §2 bounds, §6 error taxonomy) — the canonical home of the
+// codes `ldd_app_contract` reuses.
+#[path = "../../../../shared/src/vbridge_contract.rs"]
+pub mod vbridge_contract;
+
+// Lane 5 (linux-bridge, Wave-4 port): freeze-honouring pins for the VB1
+// frozen wire contract (host-runnable subset; the session machine stays
+// deferred per ADR-0016). Port scope notes live on the module.
+pub mod r_l5_bridge;
+pub mod r_l5_exit_duty;
+
+// Lane 5 (linux-bridge, Wave-5 port from `alpha/l5-linux-bridge`): VB1 §2
+// frame/size/count bounds (constants only, in `vbridge_contract` above)
+// and the pure static bound validators over lengths. No codec, no
+// wire/session machine, no guest (all deferred per ADR-0016). Port
+// scope notes live on the modules.
+#[path = "../../../../shared/src/vb_frame_bounds.rs"]
+pub mod vb_frame_bounds;
+
+// Lane 5 (linux-bridge, Wave-6): the pure version-negotiation +
+// class-routing decision core over the `vbridge_contract` constants
+// mounted above, so the host suite exercises the production code.
+// No session machine, no codec, no wire.
+#[path = "../../../../shared/src/vb_decide.rs"]
+pub mod vb_decide;
+
+// Lane 6 (Boot/QEMU reliability, orch2): production PTE W+X audit walk,
+// mounted by path so phase2_tests::pte_audit_boot exercises the same code
+// the QEMU-gated guest call site will use (no guest wiring yet).
+#[path = "../../../../shared/src/pte_audit.rs"]
+pub mod pte_audit;
+
+// Lane 5 (linux-bridge, Wave-2 port): source-anchor helper for the
+// source-pinning tests below. Resolves repo-root-relative anchors
+// without a build.rs stamp (manifest-relative default).
+pub mod source_pins;
+
 use core::ops::{Deref, DerefMut};
 
 #[macro_export]
@@ -28,6 +74,10 @@ pub mod boot_info {
         Usable,
         Reserved,
         AcpiReclaimable,
+        /// Boot services code/data: free after ExitBootServices, reclaimable
+        /// by the F-BH2-5 post-init pass (mirrors the production
+        /// `BootloaderReclaimable` kind in shared/src/boot_info.rs).
+        BootloaderReclaimable,
         LoaderData,
         BootServices,
         RuntimeServices,
@@ -183,7 +233,62 @@ pub mod mm {
                 self.0
             }
         }
+
+        /// Minimal mirror of the production `VirtAddr` surface used by
+        /// `mm::usercopy` (Lane 7 Wave-9 mount): construction, page
+        /// alignment, and raw-value access. Canonical sign-extension in
+        /// the production `new` is irrelevant to the pure chunk walk,
+        /// which tests through raw `u64` addresses.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct VirtAddr(u64);
+
+        impl VirtAddr {
+            pub const fn new(value: u64) -> Self {
+                Self(value)
+            }
+
+            pub const fn align_down(self) -> Self {
+                Self(self.0 & !(PAGE_SIZE - 1))
+            }
+
+            pub const fn as_u64(self) -> u64 {
+                self.0
+            }
+        }
     }
+
+    /// Stub boundary for the production page-table walk (Lane 7 Wave-9):
+    /// `mm::usercopy` mounts against this facade exactly as it does
+    /// against `mm::vmm` in the kernel. Translation always fails here;
+    /// host tests exercise the pure chunk helpers with their own
+    /// fault-injecting closures instead of this stub.
+    pub mod vmm {
+        use crate::mm::address::{PhysAddr, VirtAddr};
+
+        pub struct PageTableManager;
+
+        impl PageTableManager {
+            pub fn new_for_process(_root: PhysAddr) -> Self {
+                Self
+            }
+
+            pub fn translate(&self, _virt: VirtAddr) -> Option<PhysAddr> {
+                None
+            }
+        }
+
+        pub fn active_pml4() -> PhysAddr {
+            PhysAddr::ZERO
+        }
+    }
+
+    // The production modules themselves mount at crate top level (see
+    // `user_range` / `usercopy_prod` below); re-exporting them here puts
+    // them at the `crate::mm::…` paths `usercopy.rs` uses internally.
+    // (A `#[path]` mount directly inside this inline `mod mm` would
+    // resolve through a non-existent `src/mm/` directory.)
+    pub use crate::user_range;
+    pub use crate::usercopy_prod as usercopy;
 
     pub mod pmm {
         use crate::mm::address::PhysAddr;
@@ -232,9 +337,9 @@ pub mod acpi {
 
     // Phase 3: DMAR/IVRS golden + negative tests exercise the PRODUCTION
     // sdt/dmar/ivrs parsers (included by #[path]); only the physical-memory
-    // accessor phys_slice is shimmed to a process-local byte pool. The sealed
-    // harness invocation runs with --test-threads=1, so the static mut pool is
-    // never concurrently accessed.
+    // accessor phys_slice is shimmed to a thread-local byte pool, so the
+    // tests are safe under parallel test threads (the sealed harness may
+    // additionally run with --test-threads=1).
     pub mod rsdp {
         #[derive(Debug, Clone, Copy)]
         pub struct RsdpInfo {
@@ -293,20 +398,28 @@ pub mod acpi {
     pub const TEST_TABLE_PHYS: u64 = 0xBEEF_0000;
 
     // The pool holds a leaked `&'static [u8]` (same leak pattern as the
-    // harness `Once` facade); tests run single-threaded (--test-threads=1).
-    static TABLE_POOL: std::sync::Mutex<Option<&'static [u8]>> = std::sync::Mutex::new(None);
+    // harness `Once` facade). The pool is thread-local so parallel test
+    // threads never observe each other's installed table: every phase3 test
+    // installs its table via `set_table` and parses it on the same thread,
+    // and the production parsers are synchronous, so a per-thread slot
+    // removes the shared-state/order dependence without serializing tests.
+    std::thread_local! {
+        static TABLE_POOL: std::cell::RefCell<Option<&'static [u8]>> =
+            const { std::cell::RefCell::new(None) };
+    }
 
     pub fn phys_to_virt(phys: u64) -> Result<usize, AcpiError> {
         Ok(phys as usize)
     }
 
     pub fn phys_slice<'a>(phys: u64, len: usize) -> Result<&'a [u8], AcpiError> {
-        let guard = TABLE_POOL.lock().expect("host pool poisoned");
-        let pool: &'static [u8] = *guard.as_ref().ok_or(AcpiError::InvalidSdt)?;
-        if phys != TEST_TABLE_PHYS || len > pool.len() {
-            return Err(AcpiError::InvalidSdt);
-        }
-        Ok(&pool[..len])
+        TABLE_POOL.with(|pool| {
+            let pool: &'static [u8] = *pool.borrow().as_ref().ok_or(AcpiError::InvalidSdt)?;
+            if phys != TEST_TABLE_PHYS || len > pool.len() {
+                return Err(AcpiError::InvalidSdt);
+            }
+            Ok(&pool[..len])
+        })
     }
 
     /// Install a test table into the host pool and return its descriptor.
@@ -316,7 +429,7 @@ pub mod acpi {
             "phase3 test table exceeds pool sanity cap"
         );
         let leaked: &'static [u8] = Box::leak(bytes.to_vec().into_boxed_slice());
-        *TABLE_POOL.lock().expect("host pool poisoned") = Some(leaked);
+        TABLE_POOL.with(|pool| *pool.borrow_mut() = Some(leaked));
         sdt::SdtDescriptor {
             signature,
             phys: TEST_TABLE_PHYS,
@@ -352,6 +465,17 @@ pub mod r02bi3a_deadline;
 
 #[path = "../../../src/arch/x86_64/tsc_hpet_calibration.rs"]
 pub mod r02bi3af_calib;
+
+// Lane 4: driver-domain Linux payload validation (production code, host-tested).
+#[path = "../../../src/arch/x86_64/linux_boot.rs"]
+pub mod linux_boot;
+
+// Lane 4 (Wave-6): Guest Control Protocol wire/state validation vocabulary
+// (production code by #[path], host-tested). Mounting state.rs also runs its
+// in-file unit tests in this harness; the kernel binary target cannot run
+// them on the host. Production wiring is unchanged: guest_control/mod.rs
+// stays the kernel-side declaration.
+pub mod guest_control;
 
 pub mod sched {
     pub use crate::lifetime;
@@ -425,6 +549,14 @@ pub mod lifetime;
 #[path = "../../../src/sched/placement.rs"]
 pub mod placement;
 
+// Lane 3 (Wave 7): spawn-time admission validation (production code,
+// hardware-free and allocation-free, same pattern as placement).
+#[path = "../../../src/sched/spawn.rs"]
+pub mod spawn;
+
+#[path = "../../../src/sched/remote_disarm.rs"]
+pub mod remote_disarm;
+
 #[path = "../../../src/mm/tlb_targets.rs"]
 pub mod tlb_targets;
 
@@ -436,6 +568,18 @@ pub mod user_range;
 
 #[path = "../../../src/mm/address.rs"]
 pub mod address;
+
+// Lane 7 Wave-8: syscall argument-validation matrix (production code,
+// mounted by path like the other host-tested kernel modules).
+#[path = "../../../src/syscall/sysarg.rs"]
+pub mod sysarg;
+
+// Lane 7 Wave-9: production usercopy mounted by path so the pure
+// in-VSpace chunk-plan helpers (`next_vspace_chunk` /
+// `validate_vspace_copy`) are exercised by fault-position host tests.
+// Re-exported as `crate::mm::usercopy` above.
+#[path = "../../../src/mm/usercopy.rs"]
+pub mod usercopy_prod;
 
 #[cfg(test)]
 mod tests {
@@ -1164,6 +1308,64 @@ mod tests {
         assert!(space.test_slot_cap(receiver, 16).is_none());
     }
 
+    /// Telemetry parity: every `set_pending_ipc` site in the syscall
+    /// rendezvous must be bracketed by the PENDING_BEFORE_SET /
+    /// PENDING_AFTER_SET trace pair (SYS_SEND path and the SYS_RECV
+    /// delivery inside SYS_CALL), with identical endpoint/sender/receiver
+    /// arguments. The event sink is serial-only, so this is structural.
+    ///
+    /// Exemption (intentional — do not "fix" by adding markers): the
+    /// SYS_CALL-to-SYS_REPLY_RECV direct-frame fastpath stages no
+    /// `pending_ipc` (the Blocked resume takes None and returns the frame
+    /// written there), so there is no staged state for the pair to bracket
+    /// and no TRANSFER_COMMIT to emit (that marker brackets the
+    /// deposit-then-stage commit of the pending path; a lone COMMIT would
+    /// break its 1:1 pairing). Frame write + Ready publish commit
+    /// atomically under the peer TCB lock.
+    #[test]
+    fn pending_trace_pair_brackets_every_set_pending_ipc_site() {
+        let src = include_str!("../../../src/syscall/mod.rs");
+        let set_sites: Vec<usize> = src
+            .match_indices("set_pending_ipc(PendingIpc")
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(set_sites.len(), 2, "expected SYS_SEND + SYS_CALL sites");
+        assert_eq!(
+            src.match_indices("\"PENDING_BEFORE_SET\"").count(),
+            set_sites.len(),
+            "one BEFORE event per set_pending_ipc site"
+        );
+        assert_eq!(
+            src.match_indices("\"PENDING_AFTER_SET\"").count(),
+            set_sites.len(),
+            "one AFTER event per set_pending_ipc site"
+        );
+        for site in &set_sites {
+            let before = src[..*site]
+                .rfind("\"PENDING_BEFORE_SET\"")
+                .expect("BEFORE precedes set");
+            assert!(
+                site - before < 1500,
+                "BEFORE must immediately precede set_pending_ipc"
+            );
+            let after = src[*site..]
+                .find("\"PENDING_AFTER_SET\"")
+                .expect("AFTER follows set");
+            assert!(
+                after < 1500,
+                "AFTER must immediately follow set_pending_ipc"
+            );
+        }
+        // SYS_CALL site (SYS_RECV delivery) uses the same argument shape as
+        // the SYS_SEND site: endpoint object_ref + sender/receiver indices.
+        let call_region = src
+            .find("SYS_CALL =>")
+            .expect("SYS_CALL handler");
+        let call_src = &src[call_region..];
+        assert!(call_src.contains("\"PENDING_BEFORE_SET\""));
+        assert!(call_src.contains("\"PENDING_AFTER_SET\""));
+    }
+
     #[test]
     fn ipc_transaction_detects_a_destination_conflict_without_overwrite() {
         let _serial = TEST_LOCK.lock().expect("test lock");
@@ -1285,6 +1487,27 @@ mod tests {
         assert_eq!(endpoint.send_head(), None);
         assert_eq!(THREADS[1].lock().as_ref().unwrap().tcb.prev_blocked, None);
         assert_eq!(THREADS[1].lock().as_ref().unwrap().tcb.next_blocked, None);
+    }
+
+    #[test]
+    fn ipc_queued_sender_copy_carries_the_endpoint_badge() {
+        // Chained SYS_REPLY_RECV readers re-read the staged sender copy
+        // (tcb.ipc_message) instead of tcb.ipc_badge. The staged copy must
+        // name the same badge the rendezvous path delivers.
+        let _serial = TEST_LOCK.lock().expect("test lock");
+        reset_threads();
+        install_thread(0);
+        let mut endpoint = IpcEndpoint::new();
+        assert!(matches!(
+            endpoint.send(0, MessageRegisters::one_word(7, 10), 0xA0),
+            SendResult::Blocked
+        ));
+        let staged = THREADS[0].lock();
+        let tcb = &staged.as_ref().expect("sender staged").tcb;
+        assert_eq!(tcb.ipc_badge, 0xA0);
+        assert_eq!(tcb.ipc_message.badge, 0xA0);
+        assert_eq!(tcb.ipc_message.info.label, 7);
+        assert_eq!(tcb.ipc_message.words[0], 10);
     }
 
     #[test]
@@ -5469,14 +5692,200 @@ pub static __kernel_end: u8 = 0;
 // std-only — runs here, never on target).
 pub mod abi_gates;
 
+// Lane 4 (Wave 3): Linux-guest failure vocabulary gates (source-scanning,
+// std-only — hypervisor sources never compile on host).
+pub mod linux_guest_vocab_tests;
+
 #[cfg(test)]
 mod aud055_tests;
+
+#[cfg(test)]
+mod exit_notify_tests;
+
+#[cfg(test)]
+mod exit_wait_door_tests;
+
+// Lane 3 (Wave 7): spawn-time admission validation matrix.
+#[cfg(test)]
+mod spawn_validation_tests;
 
 #[cfg(test)]
 #[path = "../../../../init/src/grant_sources.rs"]
 mod init_grant_sources;
 
 #[cfg(test)]
+#[path = "../../../../init/src/kbd_map.rs"]
+mod kbd_map;
+
+#[cfg(test)]
 mod init_grant_budget_tests;
 
 mod ioport_revoke_tests;
+
+#[cfg(test)]
+mod sec01_ioport_local;
+
+#[cfg(test)]
+mod sec01_irq_lifecycle_local;
+
+// Lane 7 Wave-8: syscall argument-validation matrix (fail-closed pins).
+#[cfg(test)]
+mod sysarg_matrix_tests;
+
+// Lane 7 Wave-9: in-VSpace copy chunk-plan fault-position pins
+// (all-or-nothing: no prefix written behind a mid-copy fault).
+#[cfg(test)]
+mod usercopy_plan_tests;
+
+#[cfg(test)]
+mod sec01_ioport_remote;
+
+// Lane 7 Wave-9: IRQ-vs-thread spinlock discipline for BOUND_INTERRUPTS.
+#[cfg(test)]
+mod sec01_irq_lock;
+
+// Lane 1 (shell): init Phase 6 shell-output matcher, shared by path so the
+// guest gate and the host regression test exercise the same function.
+#[cfg(test)]
+#[path = "../../../../init/src/shell_verify.rs"]
+mod init_shell_verify;
+
+// Lane 1 Wave-3 (file commands): init `ls`/`cat` parsing, output shape and
+// orchestration, shared by path so the guest shell and the host regression
+// tests exercise the same code.
+#[cfg(test)]
+#[path = "../../../../init/src/shell_filecmds.rs"]
+mod init_shell_filecmds;
+
+// Lane 1 Wave-3 (file commands): host regression tests driving the shared
+// orchestration through the real VfsClient against the writable mock FS.
+#[cfg(test)]
+mod shell_filecmds_vfs_tests;
+
+// Lane 1 Wave-4 (line editing): init keystroke-to-line model with bounded
+// history, shared by path so the guest reader and the host regression
+// tests exercise the same code. The guest reader in `shell_main` routes
+// every key through `LineEditor::route_byte` (editor-owned keys, legacy
+// fallback for ground-declined bytes); routing semantics are pinned in
+// `shell_lineedit_tests` below.
+#[cfg(test)]
+#[path = "../../../../init/src/shell_lineedit.rs"]
+mod init_shell_lineedit;
+
+// Lane 1 Wave-4 (line editing): host regression tests for the shared model.
+#[cfg(test)]
+mod shell_lineedit_tests;
+
+// Lane 1 (Wave-5, file commands): init VFS boot wiring — task-table
+// entry, boot plan/state machine, fail-closed routing, and the
+// main.rs boot call site. The pure module is shared by path so the
+// guest executor (`boot_vfs_server` in main.rs) and these pins
+// exercise the same logic. Guest E2E stays CONDITIONAL: the executor
+// stops at seam B1/B2 (see init/src/vfs_boot.rs) and shell ls/cat keep
+// the explicit conditional notice.
+#[cfg(test)]
+#[path = "../../../../init/src/vfs_boot.rs"]
+mod init_vfs_boot;
+
+#[cfg(test)]
+mod vfs_boot_wiring_tests;
+
+// Lane 4 Wave-2 (PATH B): host coverage for Linux payload validation.
+#[cfg(test)]
+mod linux_boot_payload_tests;
+
+// Lane 4 (Wave-6): host coverage for the Guest Control validation vocabulary.
+#[cfg(test)]
+mod guest_control_vocab_tests;
+
+// Lane 3 (Wave 5): restart-safe service registry table, shared by path so
+// the service binary and the host regression tests exercise the same code.
+#[cfg(test)]
+#[path = "../../../../registry/src/table.rs"]
+mod service_table;
+
+#[cfg(test)]
+mod service_registry_tests;
+
+// Lane 8 (wave-3 verify): independent pins for the sysarg refusal
+// substrate contract (see the module header for the incoming Lane 7
+// merge relationship and the deliberate non-goals).
+#[cfg(test)]
+mod lane8_sysarg_refusals;
+
+// Lane 8 Wave-3 (fresh verification of d964dba47): L3 sweep-wiring and
+// L7 BOUND_INTERRUPTS whole-tree source pins (see the module header).
+#[cfg(test)]
+mod lane8_wave3_pins;
+
+// Lane 8 Wave-4 (fresh verification of dc9c8f4b7): spawn-door rollback
+// enumeration, editor fallback brute-force matrix, and ControlInPath
+// (-48) exhaustiveness pins (see the module header).
+#[cfg(test)]
+mod lane8_wave4_pins;
+
+// Lane 8 Wave-5 (fresh verification of 9ee3371b7): VFS boot seam safety,
+// SYS_TCB_CREATE cap-only admission, and usercopy two-pass caller-lock
+// pins (see the module header).
+#[cfg(test)]
+mod lane8_wave5_pins;
+
+// Lane 8 Wave-6 (fresh verification of 7635120f6): CONFIGURE admission
+// guard balance + 0x400000 admitted path, heap-once single call site,
+// and stored-plan capacity vs the sole production caller (see the
+// module header).
+#[cfg(test)]
+mod lane8_wave6_pins;
+
+// Lane 8 Wave-7 (fresh verification of 560f9bec9): CONFIGURE re-walk
+// pair-2 guard balance + masked equality, wire_codec hostile decode,
+// PlanOverflow exhaustiveness, build.rs shared-parse parity (see the
+// module header).
+#[cfg(test)]
+mod lane8_wave7_pins;
+
+// Lane 8 Wave-8 (fresh verification of d605ef963): CONFIGURE funnel
+// re-walk guard balance + checked/plain threading, WireLoopbackTransport
+// identity scope + hostile reply decode, B3 payload range + alignment
+// gate reachability, VbSession terminal/bad-state semantics (see the
+// module header).
+#[cfg(test)]
+mod lane8_wave8_pins;
+
+// Lane 8 Wave-9 (fresh verification of feece76d7): wire data-plane
+// checksum/cap/peek-snapshot order, client plain-op parity +
+// walker-owns-names readdir, GPA relocation align_up/RAM-end/shared
+// prepare, edit-lock AB-BA re-derivation (see the module header).
+#[cfg(test)]
+mod lane8_wave9_pins;
+
+// Lane 8 Wave-10 (fresh verification of 57765c2ca): EDIT-before-
+// THREADS funnel + hoisted admission end, kv-cache overflow/fork
+// fixes (78-test suite), server reply-validate parity incl. block
+// observe zeroing, codec-native second path + v1 golden (see the
+// module header).
+#[cfg(test)]
+mod lane8_wave10_pins;
+
+// Lane 8 Wave-11 (fresh verification of 4315da3a5): usercopy EDIT
+// hold at both copy sites, full-stack D1 scenario + fs_mock readdir
+// hole fix, initramfs GPA placement past the kernel span, VB1 FUNC
+// correlation precedence/codes (see the module header).
+#[cfg(test)]
+mod lane8_wave11_pins;
+
+// Lane 8 Wave-12 (fresh verification of cb3f1bc83): argv carriage
+// ordering + zero-pair wrappers (init-runtime R12 exposure),
+// D1BlockDriver flush/seed/rollback, CREATE|EXCL precedence at
+// driver/client/D1 layers, caps single-bound equivalence (see
+// the module header).
+#[cfg(test)]
+mod lane8_wave12_pins;
+
+// Lane 8 Wave-13 (fresh verification of e197965ca): START delivery
+// order/layout/frame, mock cap alias chain + no-slot oversize,
+// CONFIGURE peer migration + EDIT scope, sec11 wraps + print-free
+// validator, runtime R12 syscall7 fix, cmdline STOP honesty,
+// bridge ordering/detach matrix (see the module header).
+#[cfg(test)]
+mod lane8_wave13_pins;

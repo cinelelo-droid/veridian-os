@@ -1,0 +1,496 @@
+# Orchestration dashboard — 2026-12-09 (Chief Architect session)
+
+## Pinned integration state
+
+- Integration branch: `solo-integration` (origin/HEAD; canonical baseline per
+  AGENTS.md BASE-01 and docs/branches/status-2026-11-18.md).
+- Pinned starting SHA: `4531a4be9` (Merge orch/lane7-irqlife). Local equals
+  `origin/solo-integration` at pin time.
+- `wave1/integration` and `wave1-integration` both point at `c1c46da60`
+  (frozen Wave-1 ledger line, 2026-10-12). Diverged from solo: merge-base
+  `e34950b1f`; wave1 has 5092 commits solo lacks, solo has 86 wave1 lacks.
+  Not the integration target; do not merge it wholesale.
+- `integration/native-alpha` at `be9d07cb6` (Hark F-10 line) and
+  `alpha/integration` at `a87a1028a` (alpha lanes incl. vfs-server-core,
+  tmpfs-core, tools/check-all.sh, run-userland-tcg.sh) are reference lines.
+  Their boot evidence does not transfer to solo-integration.
+- Baseline gate evidence (architect, this host, 2026-12-09):
+  `RUST_MIN_STACK=67108864 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml`
+  from /tmp exits 0 on `4531a4be9` (PASS; doctest tail observed).
+
+## Environment facts (measured, not assumed)
+
+- Host: 12 vCPU, 15 GiB RAM total (3.8 GiB used at start), load ~0.7-1.9.
+  This exceeds the nominal 8 vCPU / 16 GiB sandbox spec on CPU.
+- Disk: 80 G total, 5.7 G free (93% used). `/home/leonardo/wt` holds 56 prior
+  worktrees (28 G). New lanes reuse existing worktrees; no fresh clones.
+- QEMU: `qemu-system-x86_64` not installed; apt candidate 8.2.2 exists but
+  `sudo` requires a password interactively. `/dev/kvm` exists (root:kvm).
+  Boot validation is therefore BLOCKED on this host until QEMU is installed
+  by the user or via an approved escalation. Host gates remain runnable.
+- Shell sandbox (bwrap) is broken on this host; all lane bash calls must use
+  `sandbox_permissions=require_escalated`.
+- Devin CLI present at ~/.local/bin/devin. Lane concurrency is provided by
+  native subagents in this session.
+
+## Lane map (wave orch2, base 4531a4be9)
+
+| Lane | Worktree | Branch | Task |
+|---|---|---|---|
+| 1 Shell/UX | /home/leonardo/wt/lane1w5 | orch2/lane1-shell | Review lane1-filecmds/lane1-lineedit pending commits; rebase-ready; interactive-input robustness, host-tested |
+| 2 VFS | /home/leonardo/wt/lane2w7 | orch2/lane2-vfs | Review lane2-rewind/multi/d1robust; D1 walk/write-refusal host matrix |
+| 3 Proc/IPC | /home/leonardo/wt/lane3w9 | orch2/lane3-proc | Review lane3-sweepnotif/rewait/spawnval/registry; spawn-exit lifecycle host matrix |
+| 4 Linux boot | /home/leonardo/wt/lane4w4 | orch2/lane4-linuxboot | Solo guest-control blocker inventory to /init; host coverage; KVM validation marked BLOCKED (no QEMU) |
+| 5 Bridge | /home/leonardo/wt/lane5w6 | orch2/lane5-bridge | Review vbdecide/vbframe/vbver/vbcontract; VB contract host tests |
+| 6 Boot/QEMU | /home/leonardo/wt/lane6w8 | orch2/lane6-boot | TCG boot-path prep on solo + PTE-audit follow-through; QEMU install blocker documented |
+| 7 Security fix | /home/leonardo/wt/lane7w9 | orch2/lane7-sec | Review lane7-sysarg/remote; F-GC-2 remote-disarm host state machine |
+| 8 Sec verify | /home/leonardo/wt/lane8w3 | orch2/lane8-verify | Independent verification of L7 pending work + F-IRQ-11/F-GC-2 disposition on solo |
+| 9 CI/E2E | /home/leonardo/wt/lane9w10 | orch2/lane9-ci | Full host-gate matrix on pinned SHA; gate scripts inventory; reproducible-image assessment |
+
+Resource rules for all lanes: `CARGO_BUILD_JOBS<=4` (default 3),
+`CARGO_TARGET_DIR=/home/leonardo/veridian-os/target` (shared, lock-serialized),
+no QEMU runs, no pushes, commits only on the lane branch.
+
+## Review queue at launch (unmerged orch commits vs solo-integration)
+
+lane1-filecmds(1) lane1-lineedit(1) lane2-rewind(2) lane2-multi(1)
+lane2-d1robust(1) lane3-registry(1) lane3-rewait(1) lane3-spawnval(1)
+lane3-sweepnotif(1) lane5-vbcontract(1) lane5-vbver(1) lane5-vbframe(1)
+lane5-vbdecide(1) lane7-remote(1) lane7-sysarg(1) lane9-adhoc(2, partly
+cherry-picked as 5c84aa81c) lane9-console(1) lane9-iomem(1) lane9-repro(1)
+lane9-scratch(1). Architect reviews diffs + gates before any merge.
+
+## Wave-2 (orch2) outcomes — integrated 2026-12-09
+
+New integration tip: `1dbbb0dff` (on top of pinned `4531a4be9` + dashboard
+`e99faceaa`). Merged APPROVED, in order: lane8-verify `ec61ec5e2` (doc),
+lane6-boot `ead539543` (runbook + PTE pins), lane4-linuxboot `7434df9c5`
+(B1-B10 inventory + vocab tests), lane3-proc `d63e66a37` (registry
+restart-safety, exit re-wait, spawn admission, sweep of met deaths; one
+lib.rs union conflict resolved keeping all registrations), lane5-bridge
+`1dbbb0dff` (VB1 contract union S1/S2/S4/S5/S6 + decision core).
+
+Architect gate on integrated tip (independent runs): r01a-host full suite
+1207 passed / 0 failed / 19 ignored + 19 doctests; check-abi-freeze PASS;
+check-cspace-slots PASS; check-inv-sym-parity PASS; shared check PASS;
+bare-metal checks PASS (kernel 446 pre-existing warnings, init 11).
+TESTED only — nothing here is BOOTED; QEMU still absent.
+
+Lanes 1/2/7/9 were blocked by pre-existing dirty worktrees (no lane edits
+made). Architect preserved that work on its own branches: lane1-tokenize
+`5265f872f` (shell_tokenize.rs), lane2-path `9b6271d2f` (staged resolve
+work), lane7-irqlock `beed3cce3` (IRQ-lock masking draft + tests),
+lane9-esp-repro `1affb6a8c` (build-esp.sh). All four worktrees clean after.
+
+Lane 8 verdicts carried into wave 3: sysarg APPROVE; remote
+REQUEST-CHANGES (doc-only: absent decision-doc citation, vector 254 vs
+real preemption IPI 250); F-IRQ-11 HEALED; F-GC-2 local HEALED / remote
+OPEN (protocol-only, no IPI wiring; SMP KVM gate blocked without QEMU).
+
+Resources at merge time (measured): 12 vCPU host, 15 GiB RAM total,
+3.9 GiB used / 11 GiB available, load <2. Disk is the binding constraint:
+4.9 G free (94% used). Per-agent attribution unavailable (shared cargo
+target); lanes serialize through the cargo lock on the shared target dir.
+
+## Wave-3 (orch3) outcomes — integrated 2026-12-09
+
+New integration tip: `0e637e19d`. All nine lanes merged APPROVED, zero
+conflicts: lane9-ci `b1c038409` (gate matrix + reproducible D1 builder),
+lane6-boot2 `3dd13efe4` (first-boot harness + serial marker parser),
+lane8-verify2 `5bd23ff7c` (wave-2 verification + sysarg pins),
+lane5-bridge2 `1d26ffc4f` (VB1 S2 constants verbatim), lane4-linuxboot2
+`b5dc867a6` (B9 InitReached marker unified single-source), lane1-shell
+`e058254b6` (ls/cat + line editing + CSI high-byte fix; tokenizer draft
+REJECTED with reasons, preserved on orch/lane1-tokenize), lane2-vfs
+`ef8fb9464` (resolve engine; sequential rewind/multi/d1robust landing;
+documented semantics change: absolute `..` now clamps at root instead of
+rejecting — escape still impossible, two legacy tests updated), lane3-proc2
+`d14ad2698` (guarded abandoned-waiter sweep wired into the sole
+thread-delete funnel; closes Lane 8 wave-2 REQUEST-CHANGES item 3),
+lane7-sec `0e637e19d` (sysarg matrix APPROVE-landed; F-GC-2 remote
+protocol with vector-250 correction, 254 reserved-unwired, remote leg
+still OPEN by design; BOUND_INTERRUPTS irqsave adapted to all 3
+thread-context sites incl. abi.rs release holder).
+
+Architect gates on integrated tip (independent): r01a-host 1310 passed /
+0 failed / 19 ignored + 19 doctests (exactly baseline 1207 + 103 lane
+tests); check-abi-freeze PASS; check-cspace-slots PASS; inv-sym PASS;
+kernel build links; init check PASS; veridian-vfs-core 1213 passed;
+lane6 fixtures 16 python + 5 shell PASS, harness reports BLOCKED without
+QEMU; build-image.sh double-build byte-identical, sha256 matches pin
+`e4af856c...` (8 MiB, verified by architect, temp images removed).
+TESTED only. Honest residuals: guest ls/cat still hits explicit
+VFS-unavailable notice (no VFS server task in boot yet); LineEditor not
+yet wired into guest reader; spawn admission still has no production
+caller (Lane 8 item 4, wave-4 lane 3); virtio-blk-driver host tests
+structurally blocked (E0152 bin-only); microtensor-kv-cache has zero
+tests (recorded, not a pass).
+
+Resources (measured at wave-3 integration): RAM 3.8 GiB used / 11 GiB
+available of 15 GiB — NORMAL. Disk is now CRITICAL-adjacent: 4.3 G free
+(95% used, was 5.7 G at session start; shared cargo target + 56 worktrees
+grow ~0.5 G/wave). Lanes must not build images >100 MB or add target
+dirs. User action advised soon: prune stale worktree targets or free
+space before QEMU install (~0.5-1 G) becomes impossible.
+
+## Wave-4 (orch4) outcomes — integrated 2026-12-09
+
+New integration tip: `bb6b1e65d`. All nine lanes merged APPROVED (one
+resolve.rs test-union conflict resolved keeping both suites; one
+integrator fix `bb6b1e65d` aligning Lane 8's escape test to Lane 2's
+ControlInPath -48 resolve mapping — cross-lane semantic collision caught
+by the integrated gate, 1 test). Highlights: lane1-shell2 LineEditor wired
+into guest shell reader behind exact legacy fallback; lane2-vfs2
+open_bytes sends resolved path + additive ControlInPath (-48);
+lane3-proc3 spawn admission wired fail-closed at BOTH production doors
+(loader before allocation, component consumer with CSpace/VSpace
+rollback; arg-block checks honestly remain validate_request-only —
+residual gaps documented in spawn.rs); lane4-linuxboot3 B1 payload
+selection single-sourced (both-env-or-defaults, caps enforced at build,
+previously-failing no-env build now works); lane5-bridge3 VB1 S5 ops +
+BYE reasons verbatim, magic-number nit fixed; lane6-boot3 derived backend
+labels (UNKNOWN fail-closed) replacing hardcoded WSL2-KVM; lane7-sec2
+remote-disarm ACK/timeout/supersede protocol (host-only, vector 250,
+remote leg still OPEN); lane8-verify3 wave-3 APPROVE x3 with pins;
+lane9-ci2 gate matrix + ESP builder completed (payload-pinned).
+
+Architect gates on integrated tip (independent): r01a-host 1357 passed /
+0 failed / 19 ignored + 19 doctests (1310 + 47 lane tests); abi-freeze,
+slots, inv-sym PASS; kernel build links (exit 0); init check exit 0;
+veridian-vfs-core 1226 passed (after integrator test alignment);
+lane6 fixtures 12 shell + 16 python PASS; ESP build-esp.sh --check-pin
+twice-byte-identical sha256 `7c8f6dc0...` pin=match (architect-staged
+payloads, temp artifacts removed); D1 pin unchanged from wave-3.
+TESTED only — still nothing BOOTED (QEMU absent).
+
+Disk incident + reclaim (architect, this wave): free space fell
+4.3 G -> 228 M (100%) during wave-4 shared-target builds, then recovered
+to 7.2 G by removing ONLY regenerable stale caches
+(`/home/leonardo/wt/*/target`, 7.0 G, 56 old worktrees; no source,
+worktree, or branch touched; shared target 6.3 G retained). Now 6.8 G
+free (92%). RAM 3.9 GiB used / 11 GiB available — NORMAL. Remaining user
+actions unchanged: interactive `sudo apt install qemu-system-x86 ovmf`
+plus further headroom for boot images (~15-30 MB each) before any BOOTED
+evidence is possible.
+
+## Wave-5 (orch5) outcomes — integrated 2026-12-09
+
+New integration tip: `54c1376cd`. All nine lanes merged APPROVED, zero
+conflicts. Highlights: lane1-shell3 VFS boot wiring completed to an
+explicit seam (init/src/vfs_boot.rs: endpoint retyped for real, boot
+prints NOT-started/fallback honestly; blockers B1 heap/dep, B2 guest IPC
+transport, B3 shell visibility, B4 shell lifetime documented; guest
+ls/cat still unavailable by design, never faked); lane2-vfs3 D1
+write-refusal completeness proven (tests only, no defect found);
+lane3-proc4 SYS_TCB_CREATE cap-only admission fail-closed single-arm
+(+17 lines, zero slots on refusal); lane4-linuxboot4 strict newc
+initramfs validation requiring regular-file /init (repo payload passes,
+gzip/truncated/missing-/init refused typed); lane5-bridge4 S5 op
+validators fail-closed in vb_decide (codec still ADR-deferred, pinned
+absent); lane6-boot4 last hardcoded backend label derived + harness
+--dry-run; lane7-sec3 copy_to_user_in_vspace validate-then-copy
+all-or-nothing (torn RecvOutput prefix bug class closed, documented
+pass-to-pass TOCTOU residual under caller THREADS lock); lane8-verify4
+wave-4 APPROVE x3 + pins (P3 nit: clear-screen writes 6 of 7 bytes,
+left for Lane 1); lane9-ci3 gate matrix + disk hygiene (deleted only
+regenerable cargo incremental caches, target 7.1G -> 1.5G, free space
+6.8G -> 12G; no cargo clean -p, deps preserved).
+
+Architect gates on integrated tip (independent): r01a-host 1419 passed /
+0 failed / 19 ignored + 19 doctests (1357 + 62 lane tests); abi-freeze,
+slot, inv-sym PASS; kernel build exit 0; init check exit 0;
+veridian-vfs-core 1230 passed; lane6 fixtures 16 shell + 16 python PASS.
+TESTED only — still nothing BOOTED (QEMU absent; install still needs
+user password). Disk 12G free (86% used), RAM 4.1 GiB used / 11 GiB
+available — NORMAL.
+
+## Wave-6 (orch6) outcomes — integrated 2026-12-09
+
+New integration tip: `9923f06fb` (incl. integrator pin fixes). All nine
+lanes merged APPROVED, zero merge conflicts; integrated gate caught 2
+stale Lane 8 source pins (wave-5 usercopy shape, VfsError sweep scope),
+fixed by integrator preserving intent: stored-plan pin now asserts
+build+revalidate before writes and verbatim execution; VfsError sweep is
+production-only (test-module matches with panic arms are not silent
+folds). Highlights: lane1-shell4 clears VFS blocker B1 — init links
+veridian-vfs-core, heap initialized once (static .bss 2 MiB window,
+architect ACCEPTED deviation from frame-backed agent parity: init owns
+its vspace, .bss already RW-mapped, zero caps consumed; ELF 301176 B,
+.bss 2097272 B, >10x headroom over measured 198440 B construction),
+VfsServer constructs+configures for real then drops (transport B2 still
+seam; guest ls/cat notice unchanged, honest); lane3-proc5
+SYS_TCB_CONFIGURE entry-window admission wired fail-closed via
+read-only inspect_page walk under teardown guard (TOCTOU remap residual
+documented); lane7-sec4 stored-plan usercopy (bounded 8-chunk plan,
+execution never translates; capacity reuses BufferOverrun by design);
+lane4-linuxboot5 bzImage header parity (protocol/code32/alignment);
+lane5-bridge5 alpha inventory closed (negotiate_features ported, 5
+codec items deferred pinned by name); lane6-boot5 run-phase4 ESP
+migrated to build-esp.sh (payload digests identical); lane2-vfs4 D1
+persistence equivalence (tests only); lane8-verify5 wave-5 APPROVE x3;
+lane9-ci4 matrix on 9ee3371b7 + both pins re-verified fresh.
+
+Architect gates on integrated tip (independent): r01a-host 1451 passed /
+0 failed / 19 ignored + 19 doctests (1419 + 32); abi-freeze, slots,
+inv-sym PASS; kernel build exit 0; init LINK exit 0 with new dep
+(release ELF 301176 B, matches lane evidence); veridian-vfs-core 1234
+passed; lane6 fixtures 16 harness + 10 phase4-esp + 16 python PASS.
+TESTED only — still nothing BOOTED (QEMU absent). Disk 8.3G free after
+gate builds (90% used), RAM 3.9 GiB used / 11 GiB available — NORMAL,
+disk watch continues.
+
+## Wave 7 integrated (all 9 lanes APPROVED, merged + pin fix `0054a665f`)
+
+Base `7635120f6`; tip after lanes +pin fix `0054a665f`. Lane 1
+`orch2/lane1-shell5` VFS wire_codec pure framing core (487 lines, 9
+tests; NOT connected to any transport/syscall; GUEST flags stay
+false); lane 2 `orch2/lane2-vfs5` D1 constructor mutation matrix
+(tests only, no defect found); lane 3 `orch2/lane3-proc6` CONFIGURE
+pre-commit re-walk narrows walk-to-commit TOCTOU (residual between
+re-walk and funnel commit remains, scheduler-owner); lane 4
+`orch2/lane4-linuxboot6` build.rs reuses shared
+`BzImageHeader::parse`, duplicate subset checks deleted (negative
+build gates exit 101 observed); lane 5 `orch2/lane5-bridge6`
+`negotiate_hello` atomic composition (version refusal dominates);
+lane 6 `orch2/lane6-boot6` run-qemu initramfs tar migrated to
+build-esp.sh (fixture 17 pass); lane 7 `orch2/lane7-sec5`
+`UserCopyError::PlanOverflow` distinct variant + exact lock-guarantee
+doc; lane 8 `orch2/lane8-verify6` wave-6 APPROVE x3, 6 pins; lane 9
+`orch2/lane9-ci5` matrix on base.
+
+Architect gates on integrated tip (independent): r01a-host 1471
+passed / 0 failed / 19 ignored + 19 doctests; abi-freeze, slots,
+inv-sym PASS; kernel build exit 0; init LINK exit 0 (ELF 301176 B);
+veridian-vfs-core 1246 passed; lane6 fixtures 16 + 17 + 16 PASS; D1
+pin fresh `e4af856c...5f4a` 8388608 B. TESTED only — still nothing
+BOOTED (QEMU absent; user `sudo apt install qemu-system-x86 ovmf`
+pending). Disk 7.0G free (91%), watch continues.
+
+## Wave 8 integrated (all 9 lanes APPROVED, merged + pin fix `1393f8dd3`)
+
+Base `560f9bec9`; tip after lanes +pin fix `1393f8dd3`. Lane 1
+`orch2/lane1-shell6` host-side WireLoopbackTransport composing
+wire_codec end-to-end (2577 lines, 7 tests; data plane + codec-native
+Rename frame-kind remain v1 limits; guest flags stay false); lane 2
+`orch2/lane2-vfs6` IPC client malformed-reply matrix (tests only, 30
+new; plain-path leniencies pinned, decision deferred to wave 9);
+lane 3 `orch2/lane3-proc7` CONFIGURE funnel-level re-walk closes the
+arm-to-funnel window (shared `spawn::walk_levels_unchanged`; last
+micro-window needs the edit-lock accessor, designed); lane 4
+`orch2/lane4-linuxboot7` bzImage payload range validation +
+kernel_alignment fail-closed entry gate (B3 parse side closed;
+negative build gates exit 101); lane 5 `orch2/lane5-bridge7` pure
+VB1 HELLO session state machine (no codec); lane 6
+`orch2/lane6-boot7` run-iommu-kvm tar migrated (fixture 21 pass, 4
+bare sites remain); lane 7 `orch2/lane7-sec6` usercopy residual
+exact-window doc + pin (sound edit-lock design deferred with audit
+conditions); lane 8 `orch2/lane8-verify7` wave-7 APPROVE x4, 8 pins;
+lane 9 `orch2/lane9-ci6` matrix on base (ESP pin + forced init
+relink gaps closed).
+
+Architect gates on integrated tip (independent): r01a-host 1501
+passed / 0 failed / 19 ignored + 19 doctests; abi-freeze, slots,
+inv-sym PASS; kernel build exit 0; init LINK exit 0 (ELF 301176 B);
+veridian-vfs-core 1285 passed; lane6 fixtures 16 + 21 + 16 PASS; D1
+pin fresh `e4af856c...5f4a` 8388608 B. TESTED only — still nothing
+BOOTED (QEMU absent; user `sudo apt install qemu-system-x86 ovmf`
+pending). Disk 16G free (80%) after cache reclaim; watch continues.
+
+## Wave 9 integrated (all 9 lanes APPROVED/fallback, merged + integration fixes `5e149669c`)
+
+Base `d605ef963`; tip after lanes +fixes `5e149669c`. Lane 1
+`orch2/lane1-shell7` wire data plane: chunked trailers with
+per-chunk + total FNV-1a checksums, mutation refused before dispatch
+(host loopback only); lane 2 `orch2/lane2-vfs7` plain-ops validate
+parity in client (integration-scoped: readdir name semantics stay
+with the walker, preserving the BadName parking contract); lane 3
+`orch2/lane3-proc8` edit-lock AB-BA audit STOP — docs+pins only,
+CONFIGURE micro-window stays open pending B1 fix; lane 4
+`orch2/lane4-linuxboot8` kernel_alignment honored by GPA relocation
+(fail-closed only past guest RAM end); lane 5 `orch2/lane5-bridge8`
+VB1 Ready-state dispatch skeleton (14 ops x 3 states matrix);
+lane 6 `orch2/lane6-boot8` run-r02b-ilc-kvm tar migrated (fixture
+25 pass, 3 bare sites remain); lane 7 `orch2/lane7-sec7` edit-lock
+ordering audit: BLOCKED verdict, THREAD->EDIT inverts vs the
+EDIT->THREADS stale sweep, unblock conditions (a)/(b)/(c) recorded;
+lane 8 `orch2/lane8-verify8` wave-8 APPROVE x4, 13 pins; lane 9
+`orch2/lane9-ci7` matrix on base (foreign-residue first attempts
+recorded honestly, reconciled by single cleans).
+
+Architect gates on integrated tip (independent): r01a-host 1531
+passed / 0 failed / 19 ignored + 19 doctests; abi-freeze, slots,
+inv-sym PASS; kernel build exit 0; init LINK exit 0 (ELF 301176 B);
+veridian-vfs-core 1291 passed; lane6 fixtures 16 + 25 + 16 PASS; D1
+pin fresh `e4af856c...5f4a` 8388608 B. TESTED only — still nothing
+BOOTED (QEMU absent; user `sudo apt install qemu-system-x86 ovmf`
+pending). Disk 14G free (83%), watch continues.
+
+## Wave 10 integrated (all 9 lanes APPROVED, merged + pin fix `9af82df72`)
+
+Base `feece76d7`; tip after lanes +pin fix `9af82df72`. Lane 1
+`orch2/lane1-shell8` codec-native second-path frame-kind (VFS5);
+v1 bytes pinned golden-identical, extension trailer deleted; lane 2
+`orch2/lane2-vfs8` server reply-validate parity (18 success sites +
+checked error headers; D1 block observe error zeroed); lane 3
+`orch2/lane3-proc9` B1 fix (a) LANDED: crate-private
+`with_page_table_edit_locked` accessor + funnel order
+admission->EDIT->THREADS closes the CONFIGURE funnel-editor window;
+lane 4 `orch2/lane4-linuxboot9` boot-params population
+(ramdisk/cmdline_size/init_size, protocol-gated fail-closed); lane 5
+`orch2/lane5-bridge9` BYE-ack ordering (AwaitingByeAck) +
+attach/export/tag sub-state flags; lane 6 `orch2/lane6-boot9`
+run-r02bi3a-kvm tar migrated (fixture 29 pass, 2 bare sites remain);
+lane 7 `orch2/lane7-sec8` microtensor-kv-cache FIRST test suite
+(0->78 tests) + 4 production fixes (3 overflow panics, 1 fork
+wrong-token corruption); lane 8 `orch2/lane8-verify9` wave-9
+APPROVE x4, 12 pins; lane 9 `orch2/lane9-ci8` matrix on base.
+
+Architect gates on integrated tip (independent): r01a-host 1556
+passed / 0 failed / 19 ignored + 19 doctests; abi-freeze, slots,
+inv-sym PASS; kernel build exit 0; init LINK exit 0 (ELF 301176 B);
+veridian-vfs-core 1311 passed; kv-cache 78 passed; lane6 fixtures
+16 + 29 + 16 PASS; D1 pin fresh `e4af856c...5f4a` 8388608 B. TESTED
+only — still nothing BOOTED (QEMU absent; user `sudo apt install
+qemu-system-x86 ovmf` pending). Disk 13G free (84%), watch continues.
+
+## Wave 11 integrated (all 9 lanes APPROVED/fallback, merged clean, no pin fixes needed)
+
+Base `57765c2ca`; tip after lanes `aed6c2015`. Lane 1
+`orch2/lane1-shell9` full-stack host D1 scenario (client->wire->
+server->image, persistence reopen, hostile-corruption refusal) +
+fs_mock readdir-hole production fix; lane 2 `orch2/lane2-vfs9`
+cross-layer validate-clean invariant sweeps (tests only, no defect);
+lane 3 `orch2/lane3-proc10` door-form arg-block checks 1-4 landed
+behind existing request shape; production carriage is ABI-blocked
+(design + residual pin, ABI row decision deferred); lane 4
+`orch2/lane4-linuxboot10` initramfs GPA relocation past the kernel
+span (typed refusal only past RAM end); lane 5
+`orch2/lane5-bridge10` VB1 FUNC correlation pairing (bounded
+8-slot table, unknown/duplicate/full typed refusals); lane 6
+`orch2/lane6-boot10` run-r02bi3af-kvm tar migrated (fixture 33
+pass, ONE bare site remains); lane 7 `orch2/lane7-sec9` usercopy
+EDIT-lock hold landed at both copy sites (B1 fix (a) complete on
+both deferred windows; all-or-nothing + PlanOverflow preserved);
+lane 8 `orch2/lane8-verify10` wave-10 APPROVE x4, 12 pins; lane 9
+`orch2/lane9-ci9` matrix on base, all first-attempt green.
+
+Architect gates on integrated tip (independent): r01a-host 1586
+passed / 0 failed / 19 ignored + 19 doctests; abi-freeze, slots,
+inv-sym PASS; kernel build exit 0; init LINK exit 0 (ELF 301176 B);
+veridian-vfs-core 1318 passed; lane6 fixtures 16 + 33 + 16 PASS; D1
+pin fresh `e4af856c...5f4a` 8388608 B. TESTED only — still nothing
+BOOTED (QEMU absent; user `sudo apt install qemu-system-x86 ovmf`
+pending). Disk 16G free (80%) after incremental prune.
+
+## Wave 12 integrated (all 9 lanes APPROVED/fallback, merged + pin fix `d12e1acd5`)
+
+Base `4315da3a5`; tip after lanes +pin fix `d12e1acd5`. Lane 1
+`orch2/lane1-shell10` literal VfsServer-over-D1BlockDriver
+composition (seed+flush-back at registration seam; inherited mock
+limits documented: 6 files, 256B/file); lane 2
+`orch2/lane2-vfs10` CREATE|EXCL AlreadyExists semantics
+(refuse-before-truncate, D1 ReadOnly precedence pinned); lane 3
+`orch2/lane3-proc11` argv carriage LANDED via CONFIGURE R9/R12
+extension (zero-pair legacy exact, len gate -> copy-in -> door-form
+-> TCB store; START consumption remains the documented gap;
+libveridian wrapper fixed to syscall7 0/0, init ELF now 305384 B);
+lane 4 `orch2/lane4-linuxboot11` build caps aligned to the
+relocated RAM-fit bound via one shared composed expression
+(both-direction gap closed); lane 5 `orch2/lane5-bridge11`
+PING/PONG liveness pairing (tag+nonce, FUNC-mirror precedence);
+lane 6 `orch2/lane6-boot11` LAST bare-tar site migrated (fixture
+37 pass, ZERO bare-tar sites remain in tools/run-*.sh); lane 7
+`orch2/lane7-sec10` active-space copy audit: hold DEFERRED
+whole-entry (fastpath THREADS->EDIT inversion + validator serial
+print), 3 pins + unblock conditions; lane 8
+`orch2/lane8-verify11` wave-11 APPROVE x4, 12 pins; lane 9
+`orch2/lane9-ci10` matrix on base, all first-attempt green.
+
+Architect gates on integrated tip (independent): r01a-host 1607
+passed / 0 failed / 19 ignored + 19 doctests; abi-freeze, slots,
+inv-sym PASS; kernel build exit 0; init LINK exit 0 (ELF 305384 B);
+veridian-vfs-core 1328 passed; lane6 fixtures 16 + 37 + 16 PASS; D1
+pin fresh `e4af856c...5f4a` 8388608 B. TESTED only — still nothing
+BOOTED (QEMU absent; user `sudo apt install qemu-system-x86 ovmf`
+pending). Disk 13G free (85%), watch continues.
+
+## Wave 13 (base cb3f1bc83) — integrated, tip 1f86c4a10
+
+All 9 lanes APPROVED (L4 APPROVED-fallback STOP; L8 verification
+with one REQUEST-CHANGES closed by integrator fix). Lane 1
+`orch2/lane1-shell11` START arg-block consumption: stored-plan
+copy below stack top under EDIT-before-THREAD, RDI/RSI/RSP frame
+rewrite, exactly-once; lane 2 `orch2/lane2-vfs11` mock cap
+256B->4096 coherent bound (file sizes 300/1000/4096 round-trip +
+reopen E2E); lane 3 `orch2/lane3-proc12` `copy_from_user_in_vspace`
+peer + CONFIGURE arg migration to EDIT-held stored-plan; lane 4
+`orch2/lane4-linuxboot12` payload cmdline accessor + selection
+helper, STOP branch (repo payload carries no cmdline bytes; fixed
+fallback operative, behavior unchanged); lane 5
+`orch2/lane5-bridge12` attach/export ordering (BadState) +
+detach-clears-only-attached; lane 6 `orch2/lane6-boot12`
+post-migration image sweep (create-disk.ps1 pinned deferred) +
+8 advisory boot-step serial markers; lane 7 `orch2/lane7-sec11`
+validator serial print REMOVED + 6 active-copy sites EDIT-wrapped
+(arch fastpath stays OPEN by design); lane 8
+`orch2/lane8-verify12` wave-12 verify APPROVE x3 + argv
+REQUEST-CHANGES (init runtime R12 unspecified) — closed by
+integrator fix: `init/src/runtime.rs` CONFIGURE now syscall7
+0/0; lane 9 `orch2/lane9-ci11` full matrix on base, first-attempt
+green. Integrator pin fixes: EDIT counts 9 (mod.rs) / 2
+(scheduler), CONFIGURE-arm scoping, D1 oversize 4097, ordering
+anchor to in-vspace copy.
+
+Architect gates on integrated tip (independent): r01a-host 1640
+passed / 0 failed / 19 ignored + 19 doctests (one stale-binary
+16-failure run cleared by rerun, sanctioned phenomenon);
+veridian-vfs-core 1332 passed; abi-freeze/slots/inv-sym PASS;
+kernel build exit 0 (ELF fresh); init LINK exit 0 (ELF 336104 B,
+grew from 305384); lane6 fixtures 16 + 42 + 23 PASS; D1 pin fresh
+`e4af856c...5f4a` 8388608 B. TESTED only — still nothing BOOTED
+(QEMU absent). Disk 11G free (87%), watch continues.
+
+## Wave 14 (base e197965ca) — integrated, tip 47b095204
+
+First launch died on all 9 lanes (missing sandbox-escalation
+instruction in lane briefing; no work done, trees clean);
+relaunched with the fix, all lanes delivered. Lane 1
+`orch2/lane1-shell12` init argv producer: runtime
+`tcb_configure_with_args` + loader virtio-blk caller carrying
+static `virtio-blk\0` (first real CONFIGURE->START producer);
+lane 2 `orch2/lane2-vfs12` 4096 cap-boundary matrix at
+fs_mock/driver/wire layers + stale doc-table fix, no production
+defect found; lane 3 `orch2/lane3-proc13` delivery lifecycle
+pins (zero-pair clear, copy-then-clear, Suspended, refuse-START)
++ doc tightening; lane 4 `orch2/lane4-linuxboot13` guest RSDP
+at BIOS window 0xE0000 (rev2, checksums valid, typed placement
+refusal; RSDT/XSDT deliberately zero — no tables fabricated);
+lane 5 `orch2/lane5-bridge13` FUNC_REQ-before-ATTACH_ACK gate
+(`attach_acknowledged` set only by AttachAck; FuncResp ungated
+by contract design); lane 6 `orch2/lane6-boot13` 5 advisory
+CONFIGURE/START failure markers (vocabulary 13); lane 7
+`orch2/lane7-sec12` arch-fastpath EDIT audit: (b) EDIT-at-copy
+provably deadlocks, (a) EDIT-after-:327 blocked on serials under
+EDIT + closure-only accessor API — audit+plan+pins, fastpath
+stays OPEN; lane 8 `orch2/lane8-verify13` wave-13 verification
+7x APPROVE, 21 pins; lane 9 `orch2/lane9-ci12` matrix on base
+(first r01a attempt 1639/1 cleared by sanctioned clean; init
+growth 305384->336104 section-attributed inconclusively).
+Integrator pin fixes: FuncReq ack prefixes in lane8_wave11,
+lane8_wave13 substate literals/tally/split attach arms, loader
+legacy count.
+
+Architect gates on integrated tip (independent): r01a-host 1677
+passed / 0 failed / 19 ignored + 19 doctests; veridian-vfs-core
+1335 passed; abi-freeze/slots/inv-sym PASS; kernel build exit 0;
+init LINK exit 0 (ELF 336112 B); lane6 fixtures 16 + 42 + 24
+PASS; D1 pin fresh `e4af856c...5f4a` 8388608 B. TESTED only —
+still nothing BOOTED (QEMU absent). Disk 12G free (86%).
+
+## Native Alpha criteria status (solo-integration line)
+
+Not yet re-demonstrated on this line/host. Alpha-line evidence
+(docs/ALPHA-ACCEPTANCE.md on alpha/integration) records BOOTED shell/VFS/IPC
+on the alpha lineage only. Criteria 1-10 from the milestone brief are tracked
+in lane reports; none is claimed INTERACTIVELY-VALIDATED until a human-driven
+session is observed. QEMU absence blocks boot criteria on this host.

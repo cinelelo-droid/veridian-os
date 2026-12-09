@@ -474,6 +474,21 @@ impl VfsTransport for InProcessVfsTransport {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn test_inprocess_transport_footprint() {
+        // The transport moves by value together with its server
+        // (InProcessVfsTransport::new + VfsClient::new, plus Clone in
+        // delegation tests).  It once measured ~596 KB, overflowing
+        // default test-thread stacks; with the server heap-boxed it is
+        // ~1.6 KB.  The 8 KiB cap fails if the server bloats again.
+        let s = core::mem::size_of::<InProcessVfsTransport>();
+        assert!(
+            s <= 8 * 1024,
+            "InProcessVfsTransport size = {} bytes; exceeds 8 KiB",
+            s
+        );
+    }
+
+    #[test]
     fn test_phase4ib2_inprocess_offer_then_claim_returns_exact_metadata() {
         let (srv, src_pid, tgt_pid) = setup_delegation_server();
         let mut mem = crate::memory::MockUserMemory::new();
@@ -1057,6 +1072,86 @@ mod tests {
         client.close(fd).unwrap();
         let result = client.read(fd, BufferRef::new(0x2000, 128));
         assert_eq!(result, Err(crate::error::VfsError::InvalidFd));
+    }
+
+    #[test]
+    fn test_client_create_excl_refuses_existing_and_creates_missing() {
+        let (server, pid) = make_server();
+        let mut memory = MockUserMemory::new();
+        memory.register_readonly(0x1000, b"/file").unwrap();
+        memory.register_readonly(0x1100, b"/newfile").unwrap();
+        memory.register_readonly(0x1200, b"/missing").unwrap();
+        memory.register_writable(0x2000, 128).unwrap();
+        let transport = InProcessVfsTransport::new(server, memory);
+        let mut client = VfsClient::new(pid, transport);
+
+        // CREATE creates /file; close it so the path exists with no FD.
+        let fd = client
+            .open(
+                PathRef::new(0x1000, 5),
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+            )
+            .unwrap();
+        client.close(fd).unwrap();
+        assert_eq!(client.open_fd_count(), 0);
+
+        // CREATE|EXCL on the existing path refuses typed AlreadyExists
+        // at the client and allocates no FD.
+        let result = client.open(
+            PathRef::new(0x1000, 5),
+            OpenFlags::RDWR | OpenFlags::CREATE | OpenFlags::EXCL,
+            FileMode::new_regular(0o644),
+        );
+        assert_eq!(result, Err(crate::error::VfsError::AlreadyExists));
+        assert_eq!(client.open_fd_count(), 0);
+
+        // Plain CREATE on the existing path still opens (unchanged).
+        let fd = client
+            .open(
+                PathRef::new(0x1000, 5),
+                OpenFlags::RDONLY | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+            )
+            .unwrap();
+        client.close(fd).unwrap();
+
+        // EXCL without CREATE is ignored on an existing path (pinned).
+        let fd = client
+            .open(
+                PathRef::new(0x1000, 5),
+                OpenFlags::RDONLY | OpenFlags::EXCL,
+                FileMode::empty(),
+            )
+            .unwrap();
+        client.close(fd).unwrap();
+
+        // EXCL without CREATE on a missing path stays NotFound.
+        let result = client.open(
+            PathRef::new(0x1200, 8),
+            OpenFlags::RDONLY | OpenFlags::EXCL,
+            FileMode::empty(),
+        );
+        assert_eq!(result, Err(crate::error::VfsError::NotFound));
+        assert_eq!(client.open_fd_count(), 0);
+
+        // CREATE|EXCL on a missing path creates it; repeating the same
+        // open now refuses AlreadyExists.
+        let fd = client
+            .open(
+                PathRef::new(0x1100, 8),
+                OpenFlags::RDWR | OpenFlags::CREATE | OpenFlags::EXCL,
+                FileMode::new_regular(0o644),
+            )
+            .unwrap();
+        client.close(fd).unwrap();
+        let result = client.open(
+            PathRef::new(0x1100, 8),
+            OpenFlags::RDWR | OpenFlags::CREATE | OpenFlags::EXCL,
+            FileMode::new_regular(0o644),
+        );
+        assert_eq!(result, Err(crate::error::VfsError::AlreadyExists));
+        assert_eq!(client.open_fd_count(), 0);
     }
 
     // -----------------------------------------------------------------------

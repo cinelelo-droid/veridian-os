@@ -14,6 +14,14 @@
 
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr};
 use crate::mm::pmm::PMM;
+use super::linux_boot::{
+    BzImageHeader, LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN, LinuxBootError,
+    LinuxBootParamsFields, LinuxPayload, LinuxPayloadSource, build_linux_guest_rsdp,
+    linux_guest_cmdline, linux_guest_initramfs_load_gpa, linux_guest_kernel_load_gpa,
+    linux_line_is_init_reached, linux_payload_cmdline, populate_linux_boot_params_fields,
+    validate_linux_payload, BZ_BOOT_FLAG_OFF, BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF,
+    BZ_LOADFLAGS_OFF, BZ_SETUP_SECTS_OFF,
+};
 use core::arch::asm;
 use core::cmp::min;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -238,6 +246,10 @@ const SMOKE_FAIL_UNKNOWN_EXIT: u64 = 1;
 const SMOKE_FAIL_BAD_EPT_LEN: u64 = 2;
 const SMOKE_FAIL_BAD_IO: u64 = 3;
 const SMOKE_FAIL_NOT_BSP: u64 = 4;
+// Shared Linux-guest failure vocabulary with svm.rs: identical names and
+// values on both backends. 0x102 covers nested-paging faults on either
+// backend (EPT violation on VMX, NPT fault on SVM) and maps to the shared
+// LinuxGuestResult::EptViolation outcome.
 const LINUX_FAIL_UNKNOWN_EXIT: u64 = 0x100;
 const LINUX_FAIL_BAD_IO: u64 = 0x101;
 const LINUX_FAIL_BAD_EPT: u64 = 0x102;
@@ -246,7 +258,6 @@ const LINUX_FAIL_EXIT_LIMIT: u64 = 0x104;
 const LINUX_MAX_EXITS: u64 = 100_000;
 const LINUX_GUEST_DEBUG: bool = cfg!(feature = "linux-guest-debug");
 const LINUX_FIRST_UNSUPPORTED_NONE: u64 = 0;
-const LINUX_INIT_MARKER: &[u8] = b"Run /init as init process";
 const LINUX_VERSION_MARKER: &[u8] = b"Linux version";
 const LINUX_PANIC_MARKER: &[u8] = b"Kernel panic";
 const LINUX_OOPS_MARKER: &[u8] = b"Oops";
@@ -260,54 +271,27 @@ const LINUX_GUEST_RAM_SIZE: u64 = (LINUX_GUEST_RAM_MIB as u64) * 1024 * 1024;
 const LINUX_GUEST_CHUNK_SIZE: u64 = (LINUX_GUEST_CHUNK_MIB as u64) * 1024 * 1024;
 const LINUX_BOOT_PARAMS_GPA: u64 = 0x0009_0000;
 const LINUX_CMDLINE_GPA: u64 = 0x0009_8000;
+/// Base kernel GPA before `kernel_alignment` relocation; the load
+/// GPA actually used is `linux_guest_kernel_load_gpa` (blocker B3),
+/// which aligns this base up and refuses past guest RAM end.
 const LINUX_KERNEL_GPA: u64 = 0x0100_0000;
+/// Base (floor) initramfs GPA; the load GPA actually used is
+/// `linux_guest_initramfs_load_gpa` (blocker B3), which keeps this
+/// base unless a relocated kernel span reaches past it, then
+/// places the initramfs at the next 1 MiB boundary after the span.
 const LINUX_INITRAMFS_GPA: u64 = 0x0400_0000;
 const LINUX_STACK_TOP_GPA: u64 = 0x0008_0000;
 const LINUX_CMDLINE: &[u8] =
     b"console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp\0";
 
-const BZ_SETUP_SECTS_OFF: usize = 0x01f1;
-const BZ_BOOT_FLAG_OFF: usize = 0x01fe;
-const BZ_HEADER_MAGIC_OFF: usize = 0x0202;
-const BZ_VERSION_OFF: usize = 0x0206;
 const BZ_TYPE_OF_LOADER_OFF: usize = 0x0210;
-const BZ_LOADFLAGS_OFF: usize = 0x0211;
-const BZ_RAMDISK_IMAGE_OFF: usize = 0x0218;
-const BZ_RAMDISK_SIZE_OFF: usize = 0x021c;
 const BZ_HEAP_END_PTR_OFF: usize = 0x0224;
-const BZ_CMD_LINE_PTR_OFF: usize = 0x0228;
-const BZ_CODE32_START_OFF: usize = 0x0214;
 const BZ_SETUP_HEADER_END: usize = 0x0290;
-const BZ_MIN_HEADER_SIZE: usize = 0x0218;
-const BZ_DEFAULT_SETUP_SECTS: usize = 4;
 const BOOT_PARAMS_E820_ENTRIES_OFF: usize = 0x01e8;
 const BOOT_PARAMS_E820_TABLE_OFF: usize = 0x02d0;
 const BOOT_PARAMS_E820_ENTRY_SIZE: usize = 20;
 const E820_TYPE_RAM: u32 = 1;
 const E820_TYPE_RESERVED: u32 = 2;
-const INITRAMFS_NEWC_MAGIC: &[u8] = b"070701";
-const INITRAMFS_TRAILER: &[u8] = b"TRAILER!!!";
-const MOCK_BZIMAGE_SETUP_SECTS: usize = 4;
-const MOCK_BZIMAGE_PROTECTED_OFFSET: usize = (MOCK_BZIMAGE_SETUP_SECTS + 1) * 512;
-const MOCK_BZIMAGE: [u8; 4096] = {
-    let mut image = [0u8; 4096];
-    image[BZ_SETUP_SECTS_OFF] = MOCK_BZIMAGE_SETUP_SECTS as u8;
-    image[BZ_BOOT_FLAG_OFF] = 0x55;
-    image[BZ_BOOT_FLAG_OFF + 1] = 0xaa;
-    image[BZ_HEADER_MAGIC_OFF] = b'H';
-    image[BZ_HEADER_MAGIC_OFF + 1] = b'd';
-    image[BZ_HEADER_MAGIC_OFF + 2] = b'r';
-    image[BZ_HEADER_MAGIC_OFF + 3] = b'S';
-    image[BZ_VERSION_OFF] = 0x0f;
-    image[BZ_VERSION_OFF + 1] = 0x02;
-    image[BZ_LOADFLAGS_OFF] = 0x01;
-    image[BZ_CODE32_START_OFF] = 0x00;
-    image[BZ_CODE32_START_OFF + 1] = 0x00;
-    image[BZ_CODE32_START_OFF + 2] = 0x00;
-    image[BZ_CODE32_START_OFF + 3] = 0x01;
-    image[MOCK_BZIMAGE_PROTECTED_OFFSET] = 0xf4;
-    image
-};
 
 static BSP_HOST: Mutex<VmxHost> = Mutex::new(VmxHost::new());
 static SMOKE_CPUID_SEEN: AtomicBool = AtomicBool::new(false);
@@ -367,6 +351,15 @@ pub enum VmxError {
     InvalidBzImage(&'static str),
     InvalidLinuxPayload(&'static str),
     SmokeFailed(u64),
+}
+
+impl From<LinuxBootError> for VmxError {
+    fn from(err: LinuxBootError) -> Self {
+        match err {
+            LinuxBootError::InvalidBzImage(msg) => VmxError::InvalidBzImage(msg),
+            LinuxBootError::InvalidLinuxPayload(msg) => VmxError::InvalidLinuxPayload(msg),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -723,7 +716,7 @@ impl VirtualUart16550 {
             byte_emitted: false,
             line_flushed: true,
             linux_version_seen: self.line_contains(LINUX_VERSION_MARKER),
-            init_reached: self.line_contains(LINUX_INIT_MARKER),
+            init_reached: linux_line_is_init_reached(&self.line_buffer[..self.line_len]),
             panic_seen: self.line_contains(LINUX_PANIC_MARKER)
                 || self.line_contains(LINUX_OOPS_MARKER),
         };
@@ -1246,19 +1239,6 @@ impl Drop for GuestMemory {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub enum LinuxPayloadSource {
-    Mock,
-    Embedded,
-}
-
-#[derive(Debug, Clone, Copy)]
-struct LinuxPayload {
-    source: LinuxPayloadSource,
-    bz_image: &'static [u8],
-    initramfs: Option<&'static [u8]>,
-}
-
 #[cfg(feature = "linux-guest-embedded-payload")]
 mod embedded_linux_payload {
     include!(concat!(env!("OUT_DIR"), "/linux_guest_payload.rs"));
@@ -1278,85 +1258,16 @@ impl LinuxPayload {
             None
         }
     }
-
-    fn mock() -> Self {
-        Self {
-            source: LinuxPayloadSource::Mock,
-            bz_image: &MOCK_BZIMAGE,
-            initramfs: None,
-        }
-    }
-
-    #[allow(dead_code)]
-    fn embedded(bz_image: &'static [u8], initramfs: Option<&'static [u8]>) -> Self {
-        Self {
-            source: LinuxPayloadSource::Embedded,
-            bz_image,
-            initramfs,
-        }
-    }
 }
 
 pub fn linux_guest_payload_present() -> bool {
     LinuxPayload::real().is_some()
 }
 
-#[derive(Debug, Clone, Copy)]
-struct BzImageHeader {
-    setup_sects: usize,
-    protocol_version: u16,
-    loadflags: u8,
-    code32_start: u32,
-    protected_mode_offset: usize,
-    protected_mode_size: usize,
-}
-
-impl BzImageHeader {
-    fn parse(image: &[u8]) -> Result<Self, VmxError> {
-        if image.len() < BZ_MIN_HEADER_SIZE {
-            return Err(VmxError::InvalidBzImage("header too small"));
-        }
-        if read_u16(image, BZ_BOOT_FLAG_OFF) != 0xaa55 {
-            return Err(VmxError::InvalidBzImage("missing boot flag"));
-        }
-        if &image[BZ_HEADER_MAGIC_OFF..BZ_HEADER_MAGIC_OFF + 4] != b"HdrS" {
-            return Err(VmxError::InvalidBzImage("missing setup header magic"));
-        }
-
-        let protocol_version = read_u16(image, BZ_VERSION_OFF);
-        if protocol_version < 0x0200 {
-            return Err(VmxError::InvalidBzImage("unsupported boot protocol"));
-        }
-
-        let setup_sects = match image[BZ_SETUP_SECTS_OFF] as usize {
-            0 => BZ_DEFAULT_SETUP_SECTS,
-            value => value,
-        };
-        let protected_mode_offset = (setup_sects + 1) * 512;
-        if protected_mode_offset >= image.len() {
-            return Err(VmxError::InvalidBzImage("missing protected-mode payload"));
-        }
-
-        let code32_start = read_u32(image, BZ_CODE32_START_OFF);
-        if code32_start == 0 {
-            return Err(VmxError::InvalidBzImage("code32_start is zero"));
-        }
-
-        Ok(Self {
-            setup_sects,
-            protocol_version,
-            loadflags: image[BZ_LOADFLAGS_OFF],
-            code32_start,
-            protected_mode_offset,
-            protected_mode_size: image.len() - protected_mode_offset,
-        })
-    }
-}
-
 fn write_linux_boot_params(
     memory: &GuestMemory,
     image: &[u8],
-    _header: &BzImageHeader,
+    header: &BzImageHeader,
     layout: &LinuxGuestLayout,
 ) -> Result<(), VmxError> {
     let mut page = [0u8; PAGE_SIZE as usize];
@@ -1374,11 +1285,22 @@ fn write_linux_boot_params(
     page[BZ_LOADFLAGS_OFF] |= 0x80;
     write_u32(&mut page, BZ_CODE32_START_OFF, layout.code32_entry as u32);
     write_u16(&mut page, BZ_HEAP_END_PTR_OFF, 0xe000);
-    write_u32(&mut page, BZ_CMD_LINE_PTR_OFF, layout.cmdline_gpa as u32);
-    if let Some(initramfs_gpa) = layout.initramfs_gpa {
-        write_u32(&mut page, BZ_RAMDISK_IMAGE_OFF, initramfs_gpa as u32);
-        write_u32(&mut page, BZ_RAMDISK_SIZE_OFF, layout.initramfs_size as u32);
-    }
+    // Initrd, cmdline pointer/size, and header init_size are
+    // published through the shared linux_boot population helper
+    // (blocker B3): it gates each field on the boot protocol that
+    // carries it and refuses typed — before this page is loaded
+    // into guest RAM — when the protocol is too old or a value
+    // does not fit the 32-bit field.
+    populate_linux_boot_params_fields(
+        &mut page,
+        header,
+        &LinuxBootParamsFields {
+            cmdline_gpa: layout.cmdline_gpa,
+            cmdline_len: layout.cmdline_len,
+            initramfs_gpa: layout.initramfs_gpa,
+            initramfs_len: layout.initramfs_size,
+        },
+    )?;
 
     let e820 = [
         (0x0000_0000u64, LINUX_BOOT_PARAMS_GPA, E820_TYPE_RAM),
@@ -1424,66 +1346,19 @@ impl LinuxPayloadRange {
     }
 }
 
-fn validate_linux_payload(payload: LinuxPayload) -> Result<(), VmxError> {
-    if payload.bz_image.is_empty() {
-        return Err(VmxError::InvalidLinuxPayload("bzImage is empty"));
-    }
-    match payload.source {
-        LinuxPayloadSource::Embedded => match payload.initramfs {
-            Some(initramfs) => validate_linux_initramfs(initramfs)?,
-            None => return Err(VmxError::InvalidLinuxPayload("initramfs missing")),
-        },
-        LinuxPayloadSource::Mock => {}
-    }
-    Ok(())
-}
-
-fn validate_linux_initramfs(initramfs: &[u8]) -> Result<(), VmxError> {
-    if initramfs.is_empty() {
-        return Err(VmxError::InvalidLinuxPayload("initramfs is empty"));
-    }
-    if !initramfs.starts_with(INITRAMFS_NEWC_MAGIC) {
-        return Err(VmxError::InvalidLinuxPayload("initramfs is not newc"));
-    }
-    if !slice_contains(initramfs, INITRAMFS_TRAILER) {
-        return Err(VmxError::InvalidLinuxPayload(
-            "initramfs missing TRAILER!!!",
-        ));
-    }
-    Ok(())
-}
-
-fn slice_contains(haystack: &[u8], needle: &[u8]) -> bool {
-    if needle.is_empty() {
-        return true;
-    }
-    if haystack.len() < needle.len() {
-        return false;
-    }
-    let last = haystack.len() - needle.len();
-    let mut index = 0;
-    while index <= last {
-        if &haystack[index..index + needle.len()] == needle {
-            return true;
-        }
-        index += 1;
-    }
-    false
-}
-
-fn validate_linux_cmdline() -> Result<(), VmxError> {
-    if LINUX_CMDLINE.is_empty() {
+fn validate_linux_cmdline(cmdline: &[u8]) -> Result<(), VmxError> {
+    if cmdline.is_empty() {
         return Err(VmxError::InvalidLinuxPayload("cmdline is empty"));
     }
-    if LINUX_CMDLINE[LINUX_CMDLINE.len() - 1] != 0 {
+    if cmdline[cmdline.len() - 1] != 0 {
         return Err(VmxError::InvalidLinuxPayload(
             "cmdline is not NUL terminated",
         ));
     }
-    if LINUX_CMDLINE.len() > PAGE_SIZE as usize {
+    if cmdline.len() > PAGE_SIZE as usize {
         return Err(VmxError::InvalidLinuxPayload("cmdline exceeds one page"));
     }
-    if core::str::from_utf8(&LINUX_CMDLINE[..LINUX_CMDLINE.len() - 1]).is_err() {
+    if core::str::from_utf8(&cmdline[..cmdline.len() - 1]).is_err() {
         return Err(VmxError::InvalidLinuxPayload("cmdline is not UTF-8"));
     }
     Ok(())
@@ -1513,14 +1388,17 @@ fn validate_no_overlap(a: LinuxPayloadRange, b: LinuxPayloadRange) -> Result<(),
 
 fn validate_linux_layout(
     memory: &GuestMemory,
+    kernel_gpa: u64,
     protected_payload_len: usize,
     initramfs: Option<&[u8]>,
+    initramfs_gpa: Option<u64>,
+    cmdline: &[u8],
 ) -> Result<(), VmxError> {
-    validate_linux_cmdline()?;
+    validate_linux_cmdline(cmdline)?;
     if protected_payload_len == 0 {
         return Err(VmxError::InvalidLinuxPayload("protected payload is empty"));
     }
-    if LINUX_KERNEL_GPA > u32::MAX as u64 {
+    if kernel_gpa > u32::MAX as u64 {
         return Err(VmxError::InvalidLinuxPayload(
             "kernel GPA exceeds boot protocol",
         ));
@@ -1530,10 +1408,12 @@ fn validate_linux_layout(
             "cmdline GPA exceeds boot protocol",
         ));
     }
-    if LINUX_INITRAMFS_GPA > u32::MAX as u64 {
-        return Err(VmxError::InvalidLinuxPayload(
-            "initramfs GPA exceeds boot protocol",
-        ));
+    if let Some(gpa) = initramfs_gpa {
+        if gpa > u32::MAX as u64 {
+            return Err(VmxError::InvalidLinuxPayload(
+                "initramfs GPA exceeds boot protocol",
+            ));
+        }
     }
 
     let stack_base = LINUX_STACK_TOP_GPA
@@ -1541,9 +1421,10 @@ fn validate_linux_layout(
         .ok_or(VmxError::InvalidLinuxPayload("stack GPA underflow"))?;
     let fixed = [
         LinuxPayloadRange::new("boot params", LINUX_BOOT_PARAMS_GPA, PAGE_SIZE as usize),
-        LinuxPayloadRange::new("cmdline", LINUX_CMDLINE_GPA, LINUX_CMDLINE.len()),
-        LinuxPayloadRange::new("kernel", LINUX_KERNEL_GPA, protected_payload_len),
+        LinuxPayloadRange::new("cmdline", LINUX_CMDLINE_GPA, cmdline.len()),
+        LinuxPayloadRange::new("kernel", kernel_gpa, protected_payload_len),
         LinuxPayloadRange::new("stack", stack_base, PAGE_SIZE as usize),
+        LinuxPayloadRange::new("acpi rsdp", LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN),
     ];
 
     for range in fixed {
@@ -1556,8 +1437,15 @@ fn validate_linux_layout(
     }
 
     if let Some(initramfs) = initramfs {
+        // The chosen GPA (after the kernel span; see
+        // `linux_guest_initramfs_load_gpa`) replaces the fixed base:
+        // overlap with the genuinely fixed ranges checked below
+        // (boot params, cmdline, stack, kernel) still refuses typed.
+        let initramfs_gpa = initramfs_gpa.ok_or(VmxError::InvalidLinuxPayload(
+            "initramfs GPA missing",
+        ))?;
         let initramfs_range =
-            LinuxPayloadRange::new("initramfs", LINUX_INITRAMFS_GPA, initramfs.len());
+            LinuxPayloadRange::new("initramfs", initramfs_gpa, initramfs.len());
         validate_guest_range(memory, initramfs_range)?;
         for range in fixed {
             validate_no_overlap(range, initramfs_range)?;
@@ -1567,8 +1455,12 @@ fn validate_linux_layout(
     Ok(())
 }
 
-fn linux_cmdline_text() -> &'static str {
-    core::str::from_utf8(&LINUX_CMDLINE[..LINUX_CMDLINE.len() - 1]).unwrap_or("<invalid cmdline>")
+fn linux_cmdline_text(cmdline: &[u8]) -> &str {
+    let text = match cmdline.last() {
+        Some(0) => &cmdline[..cmdline.len() - 1],
+        _ => cmdline,
+    };
+    core::str::from_utf8(text).unwrap_or("<invalid cmdline>")
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1581,6 +1473,7 @@ pub struct LinuxGuestLayout {
     pub kernel_size: u64,
     pub initramfs_gpa: Option<u64>,
     pub initramfs_size: u64,
+    pub acpi_rsdp_gpa: u64,
     pub code32_entry: u64,
     pub stack_top_gpa: u64,
     pub validated_eptp: u64,
@@ -1686,15 +1579,58 @@ fn build_prepared_linux_guest(
     validate_linux_payload(payload)?;
     let header = BzImageHeader::parse(payload.bz_image)?;
     let protected_payload = &payload.bz_image[header.protected_mode_offset..];
-    validate_linux_layout(&memory, protected_payload.len(), payload.initramfs)?;
+    // Command line (Wave-13): payload-carried bytes when the
+    // payload header provides them, else the fixed fallback. The
+    // bzImage header carries no in-file command-line string
+    // (`linux_payload_cmdline`), so the repo and mock payloads
+    // select the fixed line unchanged; a header claiming an
+    // external `cmd_line_ptr` this loader cannot honor refuses
+    // typed here, before any byte is loaded.
+    let cmdline = linux_guest_cmdline(linux_payload_cmdline(&header)?, LINUX_CMDLINE)?;
+    // Honor kernel_alignment by relocation (blocker B3): both the
+    // load and the entry point use the aligned GPA; validation has
+    // already refused a relocated span past guest RAM end.
+    let kernel_gpa = linux_guest_kernel_load_gpa(&header)?;
+    // Initramfs placement (blocker B3): the fixed base GPA unless
+    // the relocated kernel span reaches past it, then the next
+    // 1 MiB boundary after the span; typed refusal past guest RAM
+    // end. The chosen GPA threads through the layout check, the
+    // load below, and the boot-params ramdisk fields.
+    let initramfs_gpa = payload
+        .initramfs
+        .map(|initramfs| {
+            linux_guest_initramfs_load_gpa(&header, kernel_gpa, initramfs.len() as u64)
+        })
+        .transpose()?;
+    validate_linux_layout(
+        &memory,
+        kernel_gpa,
+        protected_payload.len(),
+        payload.initramfs,
+        initramfs_gpa,
+        cmdline,
+    )?;
 
-    let code32_entry = LINUX_KERNEL_GPA;
-    memory.load_at_gpa(LINUX_KERNEL_GPA, protected_payload)?;
-    memory.load_at_gpa(LINUX_CMDLINE_GPA, LINUX_CMDLINE)?;
+    let code32_entry = kernel_gpa;
+    memory.load_at_gpa(kernel_gpa, protected_payload)?;
+    memory.load_at_gpa(LINUX_CMDLINE_GPA, cmdline)?;
+    // ACPI RSDP (blocker B3): a minimal revision-2 RSDP with zero
+    // RSDT/XSDT addresses, loaded at the start of the legacy BIOS
+    // scan window — the only channel a non-EFI guest can consume,
+    // since the boot-params writer publishes no RSDP pointer.
+    // Placement was proven clear of every composed range above
+    // (`validate_linux_payload` against the kernel/initramfs GPAs,
+    // `validate_linux_layout` against the fixed low ranges), and no
+    // ACPI table exists behind it; the SVM path inherits the load
+    // through this shared preparation.
+    memory.load_at_gpa(LINUX_GUEST_RSDP_GPA, &build_linux_guest_rsdp())?;
 
     let (initramfs_gpa, initramfs_size) = if let Some(initramfs) = payload.initramfs {
-        memory.load_at_gpa(LINUX_INITRAMFS_GPA, initramfs)?;
-        (Some(LINUX_INITRAMFS_GPA), initramfs.len() as u64)
+        let gpa = initramfs_gpa.ok_or(VmxError::InvalidLinuxPayload(
+            "initramfs GPA missing",
+        ))?;
+        memory.load_at_gpa(gpa, initramfs)?;
+        (Some(gpa), initramfs.len() as u64)
     } else {
         (None, 0)
     };
@@ -1703,11 +1639,12 @@ fn build_prepared_linux_guest(
         ram_bytes: LINUX_GUEST_RAM_SIZE,
         boot_params_gpa: LINUX_BOOT_PARAMS_GPA,
         cmdline_gpa: LINUX_CMDLINE_GPA,
-        cmdline_len: LINUX_CMDLINE.len() as u64,
-        kernel_gpa: LINUX_KERNEL_GPA,
+        cmdline_len: cmdline.len() as u64,
+        kernel_gpa,
         kernel_size: protected_payload.len() as u64,
         initramfs_gpa,
         initramfs_size,
+        acpi_rsdp_gpa: LINUX_GUEST_RSDP_GPA,
         code32_entry,
         stack_top_gpa: LINUX_STACK_TOP_GPA,
         validated_eptp: ept.eptp(),
@@ -1738,17 +1675,18 @@ fn build_prepared_linux_guest(
     );
     crate::serial_println!(
         "[HYP-LINUX] payload validated before VM-entry: cmdline=\"{}\"",
-        linux_cmdline_text()
+        linux_cmdline_text(cmdline)
     );
     crate::serial_println!(
-        "[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} kernel={:#x}+{} initramfs={:?}+{}",
+        "[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x}",
         layout.boot_params_gpa,
         layout.cmdline_gpa,
         layout.cmdline_len,
         layout.kernel_gpa,
         layout.kernel_size,
         layout.initramfs_gpa,
-        layout.initramfs_size
+        layout.initramfs_size,
+        layout.acpi_rsdp_gpa
     );
 
     Ok(PreparedLinuxGuest {
@@ -3530,19 +3468,6 @@ unsafe fn table_mut(phys: PhysAddr) -> &'static mut [u64; 512] {
         .checked_add(DIRECT_MAP_OFFSET)
         .expect("table_mut: phys + DIRECT_MAP_OFFSET overflow");
     unsafe { &mut *(virt as *mut [u64; 512]) }
-}
-
-fn read_u16(bytes: &[u8], offset: usize) -> u16 {
-    u16::from_le_bytes([bytes[offset], bytes[offset + 1]])
-}
-
-fn read_u32(bytes: &[u8], offset: usize) -> u32 {
-    u32::from_le_bytes([
-        bytes[offset],
-        bytes[offset + 1],
-        bytes[offset + 2],
-        bytes[offset + 3],
-    ])
 }
 
 fn write_u16(bytes: &mut [u8], offset: usize, value: u16) {

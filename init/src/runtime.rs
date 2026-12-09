@@ -67,6 +67,40 @@ pub(crate) const CPTR_TEST_ECHO_RODATA_FRAME_BASE: u64 = 1300;
 pub(crate) const TEST_REGISTRY_PAGER_SLOT: u64 = 31;
 
 // Standardized Child Process CSpace Slots
+//
+// Legacy init-spawned server children (shmem, console, shell) share one
+// two-slot notification convention that predates the loader agent map in
+// libveridian: every such child waits on slot 10 and signals slot 11.
+// Which capability sits in each slot differs per child (shmem: P2C/C2P;
+// console: CON_NOTIF/SHELL_NOTIF; shell: SHELL_NOTIF/CON_NOTIF), but the
+// wait-10/signal-11 direction is uniform, so one symbol pair covers both
+// the spawn side (cnode_copy dest) and the payload side (*_wait/*_signal
+// arg). Values enforced by tools/check-cspace-slots.sh — update the gate
+// canon first, never these lines alone.
+pub(crate) const CHILD_SRV_WAIT_NOTIF_SLOT: u64 = 10;
+pub(crate) const CHILD_SRV_SIGNAL_NOTIF_SLOT: u64 = 11;
+
+// VFS server wiring carve-out (Lane 1): the VFS endpoint slots are NOT
+// defined here. `init/src/vfs_boot.rs` single-sources them
+// (`CPTR_VFS_TCB`/`CPTR_VFS_ENDPOINT` in the init root cspace,
+// `SHELL_VFS_ENDPOINT_SLOT` in the shell cspace) together with the boot
+// plan and routing decision, because that module is host-mounted by path
+// in r01a while this file is syscall-bound. Same single-source rule as
+// the echo slots above: one definition, symbolic use on both sides, no
+// `CHILD_CSPACE_` prefix (that namespace is the loader canon above).
+//
+// Init heap window (Lane 1, seam B1): server construction heap-boxes its
+// tables (measured 198440 B of boxed pointees at `VfsServer::new()` on
+// host x86_64), so init boot initializes the libveridian heap before the
+// construction step. Unlike the loader agents — whose heaps the loader
+// pre-provisions from the ADR-0005 agent-memory untypeds into child
+// vspaces at `AGENT_HEAP_BASE` — init runs in its own bootstrap vspace
+// and needs no caps or untyped frames for its heap: the window is the
+// static `.bss` array `INIT_HEAP` in the `main.rs` boot section, already
+// mapped RW inside the init image PT_LOAD. No root-cspace slots are
+// consumed. Size mirrors the smaller agent heap (`VISION_HEAP_SIZE`)
+// with over 10x headroom over the measured construction footprint.
+pub(crate) const INIT_HEAP_SIZE: u64 = 2 * 1024 * 1024;
 
 // Phase 7 dedicated slots (start from 48 to avoid conflicts)
 pub(crate) const CPTR_P7_FAULT_ENDPOINT: u64 = 80;
@@ -500,19 +534,61 @@ pub(crate) fn tcb_configure(
     cspace_root_cptr: u64,
 ) -> u64 {
     unsafe {
-        syscall(
+        // Wave-13 integrator fix (Lane 8 verify12 REQUEST-CHANGES):
+        // the six-argument syscall leaves R12 unspecified, and the
+        // kernel reads the (R9, R12) pair verbatim — garbage R12
+        // would be taken as an arg-block length. Pass the exact
+        // legacy zero pair explicitly via syscall7.
+        syscall7(
             SYS_TCB_CONFIGURE,
             tcb_cptr,
             entry,
             user_stack_top,
             vspace_root,
             cspace_root_cptr,
+            0,
+            0,
         )
     }
 }
 
 pub(crate) fn tcb_start(tcb_cptr: u64) -> u64 {
     unsafe { syscall(SYS_TCB_START, tcb_cptr, 0, 0, 0, 0) }
+}
+
+/// Configure a managed user thread carrying a user arg block:
+/// R9 = `arg_ptr`, R12 = `arg_len` through the seven-argument
+/// syscall (mirrors `libveridian::syscalls::tcb_configure_with_args`).
+/// The kernel length-gates `arg_len` (1..=256), copies the block
+/// from the caller's address space during CONFIGURE itself, and
+/// stores it in the target TCB; START then delivers it below the
+/// stack top with RDI = block pointer and RSI = block length
+/// (wave-13). `arg_ptr`/`arg_len` must name memory valid in the
+/// caller's address space at CONFIGURE time only — the kernel
+/// copy completes before this returns, so the buffer need not
+/// outlive the call. The legacy `tcb_configure` above keeps the
+/// exact (0, 0) no-args pair.
+pub(crate) fn tcb_configure_with_args(
+    tcb_cptr: u64,
+    entry: u64,
+    user_stack_top: u64,
+    vspace_root: u64,
+    cspace_root_cptr: u64,
+    arg_ptr: u64,
+    arg_len: u64,
+) -> u64 {
+    unsafe {
+        syscall7(
+            SYS_TCB_CONFIGURE,
+            tcb_cptr,
+            entry,
+            user_stack_top,
+            vspace_root,
+            cspace_root_cptr,
+            arg_ptr,
+            arg_len,
+        )
+    }
 }
 
 pub(crate) fn tcb_create(tcb_cptr: u64, user_arg0: u64) -> u64 {

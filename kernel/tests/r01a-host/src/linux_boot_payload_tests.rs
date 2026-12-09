@@ -1,0 +1,2727 @@
+//! Host coverage for driver-domain Linux payload validation (Lane 4, Wave-2
+//! PATH B: QEMU is absent on this machine, so no guest is booted).
+//!
+//! Exercises the real production logic in
+//! `kernel/src/arch/x86_64/linux_boot.rs` (the same `parse`/`validate`
+//! functions the VMX guest path calls): good-path accept, bad magic, old
+//! protocol, truncated setup, plus the `validate_linux_payload` cases.
+//! Guest boot execution stays CONDITIONAL — nothing here claims a boot.
+
+use super::linux_boot::{
+    BzImageHeader, LinuxBootError, LinuxPayload, LinuxPayloadSelection,
+    LinuxPayloadSelectionError, MOCK_BZIMAGE, MOCK_BZIMAGE_CODE32_START,
+    MOCK_BZIMAGE_INIT_SIZE, MOCK_BZIMAGE_KERNEL_ALIGNMENT, MOCK_BZIMAGE_PAYLOAD_LENGTH,
+    MOCK_BZIMAGE_PAYLOAD_OFFSET, MOCK_BZIMAGE_PREF_ADDRESS, BZ_BOOT_FLAG_OFF,
+    BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF, BZ_INIT_SIZE_OFF, BZ_KERNEL_ALIGNMENT_OFF,
+    BZ_CMD_LINE_PTR_OFF, BZ_CMDLINE_SIZE_OFF, BZ_PAYLOAD_LENGTH_OFF, BZ_PAYLOAD_OFFSET_OFF,
+    BZ_PREF_ADDRESS_OFF, BZ_RAMDISK_IMAGE_OFF, BZ_RAMDISK_SIZE_OFF, BZ_SETUP_SECTS_OFF,
+    BZ_VERSION_OFF, INITRAMFS_NEWC_MAGIC, INITRAMFS_TRAILER, LINUX_GUEST_INITRAMFS_ALIGN,
+    LINUX_GUEST_INITRAMFS_GPA, LINUX_GUEST_BIOS_WINDOW_END, LINUX_GUEST_BIOS_WINDOW_START,
+    LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN, LINUX_RSDP_OEMID, LINUX_RSDP_REVISION,
+    LINUX_RSDP_SIGNATURE, build_linux_guest_rsdp, validate_linux_guest_rsdp_placement,
+    LinuxBootParamsFields, populate_linux_boot_params_fields,
+    LINUX_GUEST_KERNEL_GPA, LINUX_GUEST_RAM_END, LINUX_GUEST_RAM_SIZE, LINUX_INIT_GUEST_MARKER,
+    LINUX_INIT_KERNEL_MARKER, LINUX_INIT_MARKERS, LINUX_PAYLOAD_BZIMAGE_ENV,
+    LINUX_PAYLOAD_DEFAULT_BZIMAGE_REL, LINUX_PAYLOAD_DEFAULT_INITRAMFS_REL,
+    LINUX_GUEST_CMDLINE_WINDOW_LEN, linux_guest_cmdline,
+    LINUX_PAYLOAD_INITRAMFS_ENV, linux_guest_initramfs_load_gpa, linux_guest_kernel_load_gpa,
+    linux_guest_payload_load_gpas, linux_payload_cmdline,
+    linux_line_is_init_reached,
+    resolve_linux_payload_selection, validate_linux_guest_entry_alignment,
+    validate_linux_payload_sizes,
+};
+
+fn good_image() -> [u8; 4096] {
+    MOCK_BZIMAGE
+}
+
+// Lane 4 (Wave-5, blocker B2): real newc archive builder for the strict
+// initramfs validator. Entries are `070701` headers (13 hex fields:
+// ino, mode, uid, gid, nlink, mtime, filesize, devmajor, devminor,
+// rdevmajor, rdevminor, namesize, check), a NUL-terminated name, and
+// file data, each padded to a 4-byte boundary.
+fn newc_entry(name: &str, mode: u32, data: &[u8]) -> Vec<u8> {
+    let namesize = name.len() + 1;
+    let header = format!(
+        "070701{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}{:08X}",
+        1u32, mode, 0u32, 0u32, 1u32, 0u32, data.len() as u32, 0u32, 0u32, 0u32, 0u32,
+        namesize as u32, 0u32
+    );
+    assert_eq!(header.len(), 110);
+    let mut entry = header.into_bytes();
+    entry.extend_from_slice(name.as_bytes());
+    entry.push(0);
+    while entry.len() % 4 != 0 {
+        entry.push(0);
+    }
+    entry.extend_from_slice(data);
+    while entry.len() % 4 != 0 {
+        entry.push(0);
+    }
+    entry
+}
+
+fn newc_trailer() -> Vec<u8> {
+    newc_entry("TRAILER!!!", 0, &[])
+}
+
+fn newc_archive(entries: &[(u32, &str, &[u8])]) -> Vec<u8> {
+    let mut archive = Vec::new();
+    for &(mode, name, data) in entries {
+        archive.extend_from_slice(&newc_entry(name, mode, data));
+    }
+    archive.extend_from_slice(&newc_trailer());
+    archive
+}
+
+fn good_initramfs_bytes() -> Vec<u8> {
+    newc_archive(&[(0o100_755, "init", b"#!/bin/sh\necho init\n")])
+}
+
+fn leak_bytes(bytes: Vec<u8>) -> &'static [u8] {
+    Box::leak(bytes.into_boxed_slice())
+}
+
+#[test]
+fn mock_image_parses_on_good_path() {
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+    assert_eq!(header.setup_sects, 4);
+    assert_eq!(header.protocol_version, 0x020f);
+    assert_eq!(header.code32_start, MOCK_BZIMAGE_CODE32_START);
+    assert_eq!(header.kernel_alignment, MOCK_BZIMAGE_KERNEL_ALIGNMENT);
+    assert_eq!(header.payload_offset, MOCK_BZIMAGE_PAYLOAD_OFFSET);
+    assert_eq!(header.payload_length, MOCK_BZIMAGE_PAYLOAD_LENGTH);
+    assert_eq!(header.pref_address, MOCK_BZIMAGE_PREF_ADDRESS);
+    assert_eq!(header.init_size, MOCK_BZIMAGE_INIT_SIZE);
+    assert_eq!(header.protected_mode_offset, 5 * 512);
+    assert_eq!(header.protected_mode_size, 4096 - 5 * 512);
+    assert_eq!(header.loadflags, 0x01);
+}
+
+#[test]
+fn rejects_missing_boot_flag() {
+    let mut img = good_image();
+    img[BZ_BOOT_FLAG_OFF] = 0x00;
+    img[BZ_BOOT_FLAG_OFF + 1] = 0x00;
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage("missing boot flag"))
+    );
+}
+
+#[test]
+fn rejects_bad_setup_header_magic() {
+    let mut img = good_image();
+    img[BZ_HEADER_MAGIC_OFF] = b'X';
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage("missing setup header magic"))
+    );
+}
+
+#[test]
+fn rejects_old_boot_protocol() {
+    let mut img = good_image();
+    img[BZ_VERSION_OFF] = 0x00;
+    img[BZ_VERSION_OFF + 1] = 0x01;
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage("unsupported boot protocol"))
+    );
+}
+
+#[test]
+fn rejects_truncated_header() {
+    let img = good_image();
+    assert_eq!(
+        BzImageHeader::parse(&img[..0x100]),
+        Err(LinuxBootError::InvalidBzImage("header too small"))
+    );
+    assert_eq!(
+        BzImageHeader::parse(&[]),
+        Err(LinuxBootError::InvalidBzImage("header too small"))
+    );
+}
+
+#[test]
+fn rejects_truncated_setup_area() {
+    let mut img = good_image();
+    img[BZ_SETUP_SECTS_OFF] = 0xff;
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage(
+            "missing protected-mode payload"
+        ))
+    );
+}
+
+#[test]
+fn rejects_zero_code32_start() {
+    let mut img = good_image();
+    img[BZ_CODE32_START_OFF..BZ_CODE32_START_OFF + 4].copy_from_slice(&[0, 0, 0, 0]);
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage("code32_start is zero"))
+    );
+}
+
+#[test]
+fn zero_setup_sects_falls_back_to_default() {
+    let mut img = good_image();
+    img[BZ_SETUP_SECTS_OFF] = 0;
+    let header = BzImageHeader::parse(&img).expect("zero setup_sects must default");
+    assert_eq!(header.setup_sects, 4);
+    assert_eq!(header.protected_mode_offset, 5 * 512);
+}
+
+#[test]
+fn validate_accepts_mock_payload() {
+    super::linux_boot::validate_linux_payload(LinuxPayload::mock())
+        .expect("mock payload must validate");
+    BzImageHeader::parse(LinuxPayload::mock().bz_image).expect("mock image must parse");
+}
+
+#[test]
+fn validate_rejects_empty_bzimage() {
+    let payload = LinuxPayload {
+        source: super::linux_boot::LinuxPayloadSource::Mock,
+        bz_image: &[],
+        initramfs: None,
+    };
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(payload),
+        Err(LinuxBootError::InvalidLinuxPayload("bzImage is empty"))
+    );
+}
+
+#[test]
+fn validate_rejects_embedded_payload_without_initramfs() {
+    let payload = LinuxPayload::embedded(&MOCK_BZIMAGE, None);
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(payload),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs missing"))
+    );
+}
+
+#[test]
+fn validate_rejects_empty_initramfs() {
+    let payload = LinuxPayload::embedded(&MOCK_BZIMAGE, Some(&[]));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(payload),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is empty"))
+    );
+}
+
+#[test]
+fn validate_rejects_non_newc_initramfs() {
+    static BAD: &[u8] = b"not-a-cpio-archive________________TRAILER!!!";
+    let payload = LinuxPayload::embedded(&MOCK_BZIMAGE, Some(BAD));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(payload),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is not newc"))
+    );
+}
+
+#[test]
+fn validate_rejects_initramfs_without_trailer() {
+    // A structurally complete init entry whose archive simply ends:
+    // no TRAILER!!! entry follows.
+    let no_trailer = newc_entry("init", 0o100_755, b"#!/bin/sh\n");
+    let payload = LinuxPayload::embedded(&MOCK_BZIMAGE, Some(leak_bytes(no_trailer.clone())));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(payload),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs missing TRAILER!!!"
+        ))
+    );
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&no_trailer),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs missing TRAILER!!!"
+        ))
+    );
+}
+
+#[test]
+fn validate_accepts_embedded_payload_with_good_initramfs() {
+    let good = good_initramfs_bytes();
+    assert!(good.starts_with(INITRAMFS_NEWC_MAGIC));
+    assert!(good.windows(INITRAMFS_TRAILER.len()).any(|w| w == INITRAMFS_TRAILER));
+    let payload = LinuxPayload::embedded(&MOCK_BZIMAGE, Some(leak_bytes(good.clone())));
+    super::linux_boot::validate_linux_payload(payload).expect("good embedded payload must pass");
+    super::linux_boot::validate_linux_initramfs(&good).expect("good initramfs must pass");
+}
+
+// Lane 4 (Wave-6): boundary and vocabulary-separation pins. These characterize
+// the production validators exactly as written; they do not tighten them.
+
+#[test]
+fn protocol_version_boundary_is_exactly_0x0200() {
+    let mut img = good_image();
+    // 0x0200 is the lowest accepted boot protocol.
+    img[BZ_VERSION_OFF] = 0x00;
+    img[BZ_VERSION_OFF + 1] = 0x02;
+    let header = BzImageHeader::parse(&img).expect("protocol 0x0200 must parse");
+    assert_eq!(header.protocol_version, 0x0200);
+
+    // One below the boundary is rejected.
+    img[BZ_VERSION_OFF] = 0xff;
+    img[BZ_VERSION_OFF + 1] = 0x01;
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage("unsupported boot protocol"))
+    );
+}
+
+#[test]
+fn protected_offset_equal_to_image_len_is_rejected() {
+    let mut img = good_image();
+    // (7 + 1) * 512 == 4096 == image length: no protected-mode byte remains.
+    img[BZ_SETUP_SECTS_OFF] = 7;
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage(
+            "missing protected-mode payload"
+        ))
+    );
+
+    // (6 + 1) * 512 == 3584 leaves 512 protected bytes: accepted.
+    // The payload window shrinks to fit (256 + 256 == 512): with
+    // blocker-B3 range checks the mock window must stay in image.
+    img[BZ_SETUP_SECTS_OFF] = 6;
+    set_u32(&mut img, BZ_PAYLOAD_OFFSET_OFF, 256);
+    set_u32(&mut img, BZ_PAYLOAD_LENGTH_OFF, 256);
+    let header = BzImageHeader::parse(&img).expect("one protected sector must parse");
+    assert_eq!(header.protected_mode_offset, 7 * 512);
+    assert_eq!(header.protected_mode_size, 512);
+}
+
+#[test]
+fn header_at_minimum_size_still_needs_protected_payload() {
+    let img = good_image();
+    // The mock claims protocol 0x020f, so its header must also contain
+    // the kernel_alignment field: at exactly BZ_MIN_HEADER_SIZE the
+    // typed truncated refusal fires before the protected-payload gate.
+    assert_eq!(
+        BzImageHeader::parse(&img[..super::linux_boot::BZ_MIN_HEADER_SIZE]),
+        Err(LinuxBootError::InvalidBzImage("header too small"))
+    );
+    // One byte below the minimum fails the size gate instead.
+    assert_eq!(
+        BzImageHeader::parse(&img[..super::linux_boot::BZ_MIN_HEADER_SIZE - 1]),
+        Err(LinuxBootError::InvalidBzImage("header too small"))
+    );
+    // With a pre-alignment protocol (0x0204) the same minimum-size
+    // slice passes the size gates, then fails because the
+    // protected-mode offset lies beyond it.
+    let mut old_protocol = good_image();
+    old_protocol[BZ_VERSION_OFF] = 0x04;
+    old_protocol[BZ_VERSION_OFF + 1] = 0x02;
+    assert_eq!(
+        BzImageHeader::parse(&old_protocol[..super::linux_boot::BZ_MIN_HEADER_SIZE]),
+        Err(LinuxBootError::InvalidBzImage(
+            "missing protected-mode payload"
+        ))
+    );
+}
+
+#[test]
+fn initramfs_vocabulary_is_structured_newc_with_init_entry() {
+    // The old shallow vocabulary (leading magic plus TRAILER!!! bytes
+    // anywhere) is gone: a bare magic+trailer byte string is now a
+    // truncated header, and a trailer-only archive has no /init.
+    static MINIMAL: &[u8] = b"070701TRAILER!!!";
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(MINIMAL),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is truncated"))
+    );
+    let trailer_only = newc_archive(&[]);
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&trailer_only),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs missing /init entry"
+        ))
+    );
+
+    // A gzip-compressed cpio (the common distro form) is refused with
+    // an explicit gzip message, not the generic bad-magic one.
+    static GZIP: &[u8] = b"\x1f\x8b\x08\x00fake-compressed-cpioTRAILER!!!";
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(GZIP),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs is gzip-compressed, expected uncompressed newc"
+        ))
+    );
+
+    // Trailer bytes alone do not rescue a wrong leading magic.
+    static BAD_MAGIC: &[u8] = b"070702TRAILER!!!";
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(BAD_MAGIC),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is not newc"))
+    );
+}
+
+#[test]
+fn payload_validation_parses_the_bzimage_header() {
+    // Blocker B2 parity (supersedes the Wave-6 characterization pin that
+    // recorded validate_linux_payload NOT parsing the header): the
+    // validator now parses the bzImage header itself, so a corrupt
+    // header with a good initramfs is refused here with the same typed
+    // error the separate guest-preparation parse produces.
+    let good_initramfs = leak_bytes(good_initramfs_bytes());
+    let mut corrupt = good_image();
+    corrupt[BZ_HEADER_MAGIC_OFF] = b'X';
+    let corrupt: &'static [u8] = Box::leak(Box::new(corrupt));
+    let payload = LinuxPayload::embedded(corrupt, Some(good_initramfs));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(payload),
+        Err(LinuxBootError::InvalidBzImage("missing setup header magic"))
+    );
+    assert_eq!(
+        BzImageHeader::parse(corrupt),
+        Err(LinuxBootError::InvalidBzImage("missing setup header magic")),
+        "validator and parse step agree"
+    );
+    // The Mock source parses its header too; only its initramfs check
+    // is still bypassed.
+    let mock_payload = LinuxPayload {
+        source: super::linux_boot::LinuxPayloadSource::Mock,
+        bz_image: corrupt,
+        initramfs: None,
+    };
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(mock_payload),
+        Err(LinuxBootError::InvalidBzImage("missing setup header magic"))
+    );
+}
+
+#[test]
+fn mock_payload_bypasses_initramfs_by_design() {
+    // Characterization pin: the Mock source skips initramfs validation
+    // entirely, so the prepare-only mock guest can never carry an /init.
+    let payload = LinuxPayload::mock();
+    assert!(payload.initramfs.is_none());
+    super::linux_boot::validate_linux_payload(payload)
+        .expect("mock payload validates with no initramfs");
+    assert_eq!(payload.bz_image.len(), 4096);
+    assert_eq!(
+        payload.bz_image[super::linux_boot::MOCK_BZIMAGE_PROTECTED_OFFSET],
+        0xf4,
+        "mock protected-mode payload is a single HLT (0xf4) plus zeroes"
+    );
+}
+
+// Lane 4 (blocker B2 header parity): BzImageHeader::parse bounds-checks
+// the boot header and validate_linux_payload refuses through the same
+// typed errors. Synthetic mutations (bad protocol, code32 beyond the
+// image, truncated header) must refuse; the repo payload must pass.
+
+fn set_u32(img: &mut [u8], off: usize, value: u32) {
+    img[off..off + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+#[test]
+fn rejects_code32_start_beyond_the_image() {
+    let mut img = good_image();
+    let image_len = img.len() as u32;
+    // Exactly at the end names no payload byte.
+    set_u32(&mut img, BZ_CODE32_START_OFF, image_len);
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage("code32_start beyond image"))
+    );
+    // Beyond the end is refused the same way.
+    set_u32(&mut img, BZ_CODE32_START_OFF, image_len + 1);
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage("code32_start beyond image"))
+    );
+    // The last in-image value is accepted.
+    set_u32(&mut img, BZ_CODE32_START_OFF, image_len - 1);
+    let header = BzImageHeader::parse(&img).expect("last in-image code32_start must parse");
+    assert_eq!(header.code32_start, image_len - 1);
+}
+
+#[test]
+fn kernel_alignment_must_be_a_nonzero_power_of_two_when_present() {
+    for bad in [0u32, 3, 0x1001, 0x0100_0001] {
+        let mut img = good_image();
+        set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, bad);
+        assert_eq!(
+            BzImageHeader::parse(&img),
+            Err(LinuxBootError::InvalidBzImage("invalid kernel_alignment")),
+            "kernel_alignment {bad:#x} must be refused"
+        );
+    }
+    for good in [1u32, 0x1000, 0x0100_0000] {
+        let mut img = good_image();
+        set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, good);
+        let header = BzImageHeader::parse(&img)
+            .unwrap_or_else(|e| panic!("kernel_alignment {good:#x} must parse: {e:?}"));
+        assert_eq!(header.kernel_alignment, good);
+    }
+}
+
+#[test]
+fn kernel_alignment_is_absent_before_protocol_0x0205() {
+    // Protocol 0x0204 predates the field: a zero alignment word is
+    // reported as absent (0), not refused, and a minimum-size header
+    // without the field is fine (setup bounds permitting).
+    let mut img = good_image();
+    img[BZ_VERSION_OFF] = 0x04;
+    img[BZ_VERSION_OFF + 1] = 0x02;
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0);
+    let header = BzImageHeader::parse(&img).expect("protocol 0x0204 must parse");
+    assert_eq!(header.protocol_version, 0x0204);
+    assert_eq!(header.kernel_alignment, 0);
+    // Protocol 0x0205 is the first carrying the field.
+    let mut img = good_image();
+    img[BZ_VERSION_OFF] = 0x05;
+    img[BZ_VERSION_OFF + 1] = 0x02;
+    let header = BzImageHeader::parse(&img).expect("protocol 0x0205 must parse");
+    assert_eq!(header.kernel_alignment, MOCK_BZIMAGE_KERNEL_ALIGNMENT);
+}
+
+#[test]
+fn truncated_kernel_alignment_field_is_refused_typed() {
+    // The mock claims protocol 0x020f (>= 0x0205): cutting the image
+    // inside the alignment field (but past BZ_MIN_HEADER_SIZE) is a
+    // typed truncated refusal, never a panic.
+    let img = good_image();
+    for cut in [BZ_KERNEL_ALIGNMENT_OFF, BZ_KERNEL_ALIGNMENT_OFF + 2] {
+        assert_eq!(
+            BzImageHeader::parse(&img[..cut]),
+            Err(LinuxBootError::InvalidBzImage("header too small")),
+            "cut at {cut:#x} must refuse typed"
+        );
+    }
+    // Cutting below the base minimum header refuses the same way.
+    assert_eq!(
+        BzImageHeader::parse(&img[..BZ_KERNEL_ALIGNMENT_OFF - 0x10]),
+        Err(LinuxBootError::InvalidBzImage("header too small"))
+    );
+}
+
+#[test]
+fn validate_refuses_header_mutations_with_typed_errors() {
+    let good_initramfs = || leak_bytes(good_initramfs_bytes());
+    // Bad protocol: one below the 0x0200 floor.
+    let mut bad_protocol = good_image();
+    bad_protocol[BZ_VERSION_OFF] = 0xff;
+    bad_protocol[BZ_VERSION_OFF + 1] = 0x01;
+    let bad_protocol: &'static [u8] = Box::leak(Box::new(bad_protocol));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+            bad_protocol,
+            Some(good_initramfs())
+        )),
+        Err(LinuxBootError::InvalidBzImage("unsupported boot protocol"))
+    );
+    // code32_start beyond the supplied image.
+    let mut bad_code32 = good_image();
+    set_u32(&mut bad_code32, BZ_CODE32_START_OFF, u32::MAX);
+    let bad_code32: &'static [u8] = Box::leak(Box::new(bad_code32));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+            bad_code32,
+            Some(good_initramfs())
+        )),
+        Err(LinuxBootError::InvalidBzImage("code32_start beyond image"))
+    );
+    // Truncated below the minimum header.
+    static TRUNCATED: &[u8] = &[0x55, 0xaa, b'H', b'd', b'r', b'S'];
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+            TRUNCATED,
+            Some(good_initramfs())
+        )),
+        Err(LinuxBootError::InvalidBzImage("header too small"))
+    );
+    // Invalid kernel_alignment under a field-carrying protocol.
+    let mut bad_alignment = good_image();
+    set_u32(&mut bad_alignment, BZ_KERNEL_ALIGNMENT_OFF, 0);
+    let bad_alignment: &'static [u8] = Box::leak(Box::new(bad_alignment));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+            bad_alignment,
+            Some(good_initramfs())
+        )),
+        Err(LinuxBootError::InvalidBzImage("invalid kernel_alignment"))
+    );
+}
+
+#[test]
+fn repo_bzimage_passes_direct_header_parse_and_validation() {
+    // The committed Alpine bzImage 6.6.14-virt is the ground truth for
+    // header parity: parse it directly and pin the measured fields,
+    // then validate the full repo payload pair.
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    let header = BzImageHeader::parse(&bz_image).expect("repo bzImage must parse");
+    assert_eq!(header.protocol_version, 0x020f);
+    assert_eq!(header.setup_sects, 29);
+    assert_eq!(header.code32_start, 0x0010_0000);
+    assert_eq!(header.kernel_alignment, 0x0100_0000);
+    assert_eq!(header.payload_offset, 697);
+    assert_eq!(header.payload_length, 10_271_779);
+    assert_eq!(header.pref_address, 0x0100_0000);
+    assert_eq!(header.init_size, 34_410_496);
+    assert_eq!(header.protected_mode_offset, 30 * 512);
+    assert_eq!(
+        header.protected_mode_size,
+        bz_image.len() - header.protected_mode_offset
+    );
+    assert!(header.protected_mode_size > 0);
+
+    let init_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/initramfs.cpio"
+    );
+    let initramfs = std::fs::read(init_path)
+        .unwrap_or_else(|e| panic!("cannot read repo initramfs {init_path}: {e}"));
+    let payload = LinuxPayload::embedded(
+        leak_bytes(bz_image.clone()),
+        Some(leak_bytes(initramfs)),
+    );
+    super::linux_boot::validate_linux_payload(payload)
+        .expect("repo payload pair must validate");
+
+    // Synthetic mutations of the real header refuse typed, too.
+    let mut bad_protocol = bz_image.clone();
+    bad_protocol[BZ_VERSION_OFF] = 0xff;
+    bad_protocol[BZ_VERSION_OFF + 1] = 0x01;
+    assert_eq!(
+        BzImageHeader::parse(&bad_protocol),
+        Err(LinuxBootError::InvalidBzImage("unsupported boot protocol"))
+    );
+    let mut bad_code32 = bz_image.clone();
+    let repo_len = bad_code32.len() as u32;
+    set_u32(&mut bad_code32, BZ_CODE32_START_OFF, repo_len);
+    assert_eq!(
+        BzImageHeader::parse(&bad_code32),
+        Err(LinuxBootError::InvalidBzImage("code32_start beyond image"))
+    );
+    // A payload range running past the protected-mode area refuses typed.
+    let mut bad_payload = bz_image.clone();
+    set_u32(&mut bad_payload, BZ_PAYLOAD_LENGTH_OFF, 20_000_000);
+    assert_eq!(
+        BzImageHeader::parse(&bad_payload),
+        Err(LinuxBootError::InvalidBzImage("payload beyond image"))
+    );
+    assert_eq!(
+        BzImageHeader::parse(&bz_image[..0x100]),
+        Err(LinuxBootError::InvalidBzImage("header too small"))
+    );
+}
+
+// Lane 4 (Wave-8, blocker B3): payload range + pref/init bounds in
+// parse, and the guest-entry alignment gate (fail-closed at the
+// fixed GPA in Wave-8; relocation by alignment in Wave-9, below).
+// Synthetic mutations of the mock header (4096 bytes, 1536 protected
+// bytes) must refuse typed; the mock payload window is offset 256,
+// length 1024 (end 1280, inside the protected area).
+
+#[test]
+fn payload_range_zero_fields_and_overflow_are_refused_typed() {
+    // Zero offset names no stub prefix before the payload.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_PAYLOAD_OFFSET_OFF, 0);
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage("payload_offset is zero"))
+    );
+    // Zero length names no payload bytes.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_PAYLOAD_LENGTH_OFF, 0);
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage("payload_length is zero"))
+    );
+    // Offset + length wrapping past u32::MAX is refused as an
+    // overflow, never truncated back into range.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_PAYLOAD_OFFSET_OFF, u32::MAX - 3);
+    set_u32(&mut img, BZ_PAYLOAD_LENGTH_OFF, 16);
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage(
+            "payload range overflows image"
+        ))
+    );
+}
+
+#[test]
+fn payload_range_beyond_image_is_refused_typed() {
+    // End exactly at the protected-area size (1536) is in range.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_PAYLOAD_OFFSET_OFF, 512);
+    set_u32(&mut img, BZ_PAYLOAD_LENGTH_OFF, 1024);
+    let header = BzImageHeader::parse(&img).expect("in-range payload window must parse");
+    assert_eq!(header.payload_offset, 512);
+    assert_eq!(header.payload_length, 1024);
+    // One byte past the protected area is refused.
+    set_u32(&mut img, BZ_PAYLOAD_LENGTH_OFF, 1025);
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage("payload beyond image"))
+    );
+    // An offset past the protected area is refused the same way.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_PAYLOAD_OFFSET_OFF, 1536);
+    set_u32(&mut img, BZ_PAYLOAD_LENGTH_OFF, 1);
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage("payload beyond image"))
+    );
+    // validate_linux_payload agrees, through both sources.
+    let beyond: &'static [u8] = Box::leak(Box::new(img));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+            beyond,
+            Some(leak_bytes(good_initramfs_bytes()))
+        )),
+        Err(LinuxBootError::InvalidBzImage("payload beyond image"))
+    );
+    let mock_beyond = LinuxPayload {
+        source: super::linux_boot::LinuxPayloadSource::Mock,
+        bz_image: beyond,
+        initramfs: None,
+    };
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(mock_beyond),
+        Err(LinuxBootError::InvalidBzImage("payload beyond image"))
+    );
+}
+
+#[test]
+fn payload_fields_absent_before_protocol_0x0208() {
+    // Protocol 0x0207 predates the payload fields: zero words are
+    // reported absent (0), not refused, and pref/init are absent too
+    // even though the mock bytes carry values there.
+    let mut img = good_image();
+    img[BZ_VERSION_OFF] = 0x07;
+    img[BZ_VERSION_OFF + 1] = 0x02;
+    set_u32(&mut img, BZ_PAYLOAD_OFFSET_OFF, 0);
+    set_u32(&mut img, BZ_PAYLOAD_LENGTH_OFF, 0);
+    let header = BzImageHeader::parse(&img).expect("protocol 0x0207 must parse");
+    assert_eq!(header.protocol_version, 0x0207);
+    assert_eq!(header.payload_offset, 0);
+    assert_eq!(header.payload_length, 0);
+    assert_eq!(header.pref_address, 0);
+    assert_eq!(header.init_size, 0);
+    // Protocol 0x0208 is the first carrying the fields: a zero length
+    // refuses, while pref/init stay absent until 0x020a.
+    let mut img = good_image();
+    img[BZ_VERSION_OFF] = 0x08;
+    img[BZ_VERSION_OFF + 1] = 0x02;
+    let header = BzImageHeader::parse(&img).expect("protocol 0x0208 must parse");
+    assert_eq!(header.payload_offset, MOCK_BZIMAGE_PAYLOAD_OFFSET);
+    assert_eq!(header.payload_length, MOCK_BZIMAGE_PAYLOAD_LENGTH);
+    assert_eq!(header.pref_address, 0);
+    assert_eq!(header.init_size, 0);
+    set_u32(&mut img, BZ_PAYLOAD_LENGTH_OFF, 0);
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage("payload_length is zero"))
+    );
+}
+
+#[test]
+fn truncated_payload_and_pref_init_fields_are_refused_typed() {
+    // The mock claims protocol 0x020f: cutting the image inside the
+    // payload fields (0x248..0x250) or the pref/init fields
+    // (0x258..0x264) is a typed truncated refusal, never a panic.
+    let img = good_image();
+    for cut in [
+        BZ_PAYLOAD_OFFSET_OFF,
+        BZ_PAYLOAD_LENGTH_OFF + 2,
+        BZ_PREF_ADDRESS_OFF + 4,
+        BZ_INIT_SIZE_OFF + 2,
+    ] {
+        assert_eq!(
+            BzImageHeader::parse(&img[..cut]),
+            Err(LinuxBootError::InvalidBzImage("header too small")),
+            "cut at {cut:#x} must refuse typed"
+        );
+    }
+}
+
+#[test]
+fn init_size_span_overflow_is_refused_typed() {
+    // pref_address at the top of the address space plus a nonzero
+    // init_size wraps the runtime span: refused typed.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_PREF_ADDRESS_OFF, u32::MAX);
+    set_u32(&mut img, BZ_PREF_ADDRESS_OFF + 4, u32::MAX);
+    set_u32(&mut img, BZ_INIT_SIZE_OFF, 1);
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage(
+            "init_size overflows pref_address"
+        ))
+    );
+    // Zero init_size means "unspecified": accepted even at pref MAX.
+    set_u32(&mut img, BZ_INIT_SIZE_OFF, 0);
+    let header = BzImageHeader::parse(&img).expect("zero init_size must parse");
+    assert_eq!(header.pref_address, u64::MAX);
+    assert_eq!(header.init_size, 0);
+    // Protocol 0x0209 predates pref/init (reported absent); 0x020a
+    // is the first carrying them.
+    let mut img = good_image();
+    img[BZ_VERSION_OFF] = 0x09;
+    img[BZ_VERSION_OFF + 1] = 0x02;
+    let header = BzImageHeader::parse(&img).expect("protocol 0x0209 must parse");
+    assert_eq!(header.pref_address, 0);
+    assert_eq!(header.init_size, 0);
+    img[BZ_VERSION_OFF] = 0x0a;
+    let header = BzImageHeader::parse(&img).expect("protocol 0x020a must parse");
+    assert_eq!(header.pref_address, MOCK_BZIMAGE_PREF_ADDRESS);
+    assert_eq!(header.init_size, MOCK_BZIMAGE_INIT_SIZE);
+}
+
+#[test]
+fn guest_entry_alignment_relocates_the_load_gpa() {
+    // Wave-9 (blocker B3): honor kernel_alignment by relocation
+    // instead of the Wave-8 fail-closed refusal. A 32 MiB alignment
+    // is a valid power of two (parse accepts); the base GPA
+    // 0x0100_0000 is not a multiple of it, so the load GPA relocates
+    // to align_up(base, alignment) == 0x0200_0000 and validation
+    // passes through both sources.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0200_0000);
+    let header = BzImageHeader::parse(&img).expect("power-of-two alignment must parse");
+    assert_eq!(header.kernel_alignment, 0x0200_0000);
+    assert_eq!(
+        linux_guest_kernel_load_gpa(&header),
+        Ok(0x0200_0000),
+        "load GPA must relocate to the next alignment boundary"
+    );
+    assert_eq!(validate_linux_guest_entry_alignment(&header), Ok(()));
+    let relocated: &'static [u8] = Box::leak(Box::new(img));
+    super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+        relocated,
+        Some(leak_bytes(good_initramfs_bytes())),
+    ))
+    .expect("relocated embedded payload must validate");
+    let mock_relocated = LinuxPayload {
+        source: super::linux_boot::LinuxPayloadSource::Mock,
+        bz_image: relocated,
+        initramfs: None,
+    };
+    super::linux_boot::validate_linux_payload(mock_relocated)
+        .expect("relocated mock payload must validate");
+    // Alignments dividing the base GPA keep the base load address.
+    for (alignment, expected_gpa) in [
+        (1u32, 0x0100_0000u64),
+        (0x1000, 0x0100_0000),
+        (0x0080_0000, 0x0100_0000),
+        (0x0100_0000, 0x0100_0000),
+        (0x0400_0000, 0x0400_0000),
+    ] {
+        let mut img = good_image();
+        set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, alignment);
+        let header = BzImageHeader::parse(&img)
+            .unwrap_or_else(|e| panic!("alignment {alignment:#x} must parse: {e:?}"));
+        let gpa = linux_guest_kernel_load_gpa(&header)
+            .unwrap_or_else(|e| panic!("alignment {alignment:#x} must fit RAM: {e:?}"));
+        assert_eq!(gpa, expected_gpa, "alignment {alignment:#x} load GPA");
+        assert_eq!(gpa % u64::from(alignment), 0, "load GPA must be aligned");
+        assert_eq!(validate_linux_guest_entry_alignment(&header), Ok(()));
+    }
+    // Absent alignment (pre-0x0205 protocol) loads at the base GPA.
+    let mut img = good_image();
+    img[BZ_VERSION_OFF] = 0x04;
+    img[BZ_VERSION_OFF + 1] = 0x02;
+    let header = BzImageHeader::parse(&img).expect("protocol 0x0204 must parse");
+    assert_eq!(header.kernel_alignment, 0);
+    assert_eq!(
+        linux_guest_kernel_load_gpa(&header),
+        Ok(LINUX_GUEST_KERNEL_GPA)
+    );
+    assert_eq!(validate_linux_guest_entry_alignment(&header), Ok(()));
+    // A hand-built non-power-of-two header (parse bypassed) is
+    // refused with the same typed error parse uses.
+    let mut header = BzImageHeader::parse(&good_image()).expect("mock must parse");
+    header.kernel_alignment = 3;
+    assert_eq!(
+        linux_guest_kernel_load_gpa(&header),
+        Err(LinuxBootError::InvalidBzImage("invalid kernel_alignment"))
+    );
+    assert_eq!(
+        validate_linux_guest_entry_alignment(&header),
+        Err(LinuxBootError::InvalidBzImage("invalid kernel_alignment"))
+    );
+    // The committed Alpine payload (alignment 0x0100_0000, dividing
+    // the base) keeps the base load GPA.
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    let header = BzImageHeader::parse(&bz_image).expect("repo bzImage must parse");
+    assert_eq!(
+        linux_guest_kernel_load_gpa(&header),
+        Ok(LINUX_GUEST_KERNEL_GPA)
+    );
+}
+
+#[test]
+fn relocated_load_refuses_only_past_guest_ram_end() {
+    // Wave-9 (blocker B3): the sole relocation refusal is the
+    // relocated span ending past guest RAM end. The mock span is
+    // max(protected 1536, init_size 0x1000) == 4096 bytes.
+    assert_eq!(LINUX_GUEST_RAM_END, LINUX_GUEST_RAM_SIZE);
+    assert_eq!(LINUX_GUEST_RAM_END, 0x0800_0000);
+    // Huge alignments relocate at/past RAM end itself: refused typed.
+    for huge in [0x0800_0000u32, 0x4000_0000, 0x8000_0000] {
+        let mut img = good_image();
+        set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, huge);
+        let header = BzImageHeader::parse(&img)
+            .unwrap_or_else(|e| panic!("alignment {huge:#x} must parse: {e:?}"));
+        assert_eq!(
+            linux_guest_kernel_load_gpa(&header),
+            Err(LinuxBootError::InvalidBzImage(
+                "kernel_alignment load address exceeds guest RAM"
+            )),
+            "alignment {huge:#x} must refuse typed"
+        );
+        assert_eq!(
+            validate_linux_guest_entry_alignment(&header),
+            Err(LinuxBootError::InvalidBzImage(
+                "kernel_alignment load address exceeds guest RAM"
+            ))
+        );
+    }
+    // validate_linux_payload refuses through the same gate, both sources.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x4000_0000);
+    let huge: &'static [u8] = Box::leak(Box::new(img));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+            huge,
+            Some(leak_bytes(good_initramfs_bytes()))
+        )),
+        Err(LinuxBootError::InvalidBzImage(
+            "kernel_alignment load address exceeds guest RAM"
+        ))
+    );
+    let mock_huge = LinuxPayload {
+        source: super::linux_boot::LinuxPayloadSource::Mock,
+        bz_image: huge,
+        initramfs: None,
+    };
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(mock_huge),
+        Err(LinuxBootError::InvalidBzImage(
+            "kernel_alignment load address exceeds guest RAM"
+        ))
+    );
+    // Boundary: aligned GPA 0x0400_0000 plus a 64 MiB init_size span
+    // ends exactly at RAM end (accepted); one byte more refuses. A
+    // zero init_size falls back to the protected-bytes span.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0400_0000);
+    set_u32(&mut img, BZ_INIT_SIZE_OFF, 0x0400_0000);
+    let header = BzImageHeader::parse(&img).expect("RAM-end-exact span must parse");
+    assert_eq!(linux_guest_kernel_load_gpa(&header), Ok(0x0400_0000));
+    set_u32(&mut img, BZ_INIT_SIZE_OFF, 0x0400_0001);
+    let header = BzImageHeader::parse(&img).expect("one-past-RAM-end span must parse");
+    assert_eq!(
+        linux_guest_kernel_load_gpa(&header),
+        Err(LinuxBootError::InvalidBzImage(
+            "kernel_alignment load address exceeds guest RAM"
+        ))
+    );
+    set_u32(&mut img, BZ_INIT_SIZE_OFF, 0);
+    let header = BzImageHeader::parse(&img).expect("zero init_size must parse");
+    assert_eq!(linux_guest_kernel_load_gpa(&header), Ok(0x0400_0000));
+}
+
+#[test]
+fn initramfs_gpa_keeps_fixed_base_when_kernel_fits_below_it() {
+    // Wave-11 (blocker B3): placement is max(fixed base, next 1 MiB
+    // boundary past the kernel runtime span). The mock kernel at
+    // the base GPA (span max(1536, 0x1000) == 4096), a kernel
+    // relocated to 0x0200_0000, and the repo payload all end well
+    // below the base, so all keep the historical fixed GPA.
+    assert_eq!(LINUX_GUEST_INITRAMFS_ALIGN, 1024 * 1024);
+    let good_len = good_initramfs_bytes().len() as u64;
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+    let kernel_gpa = linux_guest_kernel_load_gpa(&header).expect("mock kernel must fit RAM");
+    assert_eq!(kernel_gpa, LINUX_GUEST_KERNEL_GPA);
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&header, kernel_gpa, good_len),
+        Ok(LINUX_GUEST_INITRAMFS_GPA)
+    );
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0200_0000);
+    let header = BzImageHeader::parse(&img).expect("relocated mock must parse");
+    let kernel_gpa = linux_guest_kernel_load_gpa(&header).expect("relocated kernel must fit");
+    assert_eq!(kernel_gpa, 0x0200_0000);
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&header, kernel_gpa, good_len),
+        Ok(LINUX_GUEST_INITRAMFS_GPA)
+    );
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    let header = BzImageHeader::parse(&bz_image).expect("repo bzImage must parse");
+    let kernel_gpa = linux_guest_kernel_load_gpa(&header).expect("repo kernel must fit RAM");
+    let initramfs_len = std::fs::metadata(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/initramfs.cpio"
+    ))
+    .expect("repo initramfs must stat")
+    .len();
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&header, kernel_gpa, initramfs_len),
+        Ok(LINUX_GUEST_INITRAMFS_GPA)
+    );
+}
+
+#[test]
+fn relocated_kernel_over_fixed_initramfs_base_places_initramfs_after_span() {
+    // Wave-11 (blocker B3): a 64 MiB alignment relocates the mock
+    // kernel onto the fixed initramfs GPA 0x0400_0000 — the case the
+    // VMX layout check used to refuse as overlap. The initramfs now
+    // places at the next 1 MiB boundary past the kernel runtime
+    // span (0x0400_1000 -> 0x0410_0000), validation passes, and the
+    // boot-params population publishes the computed GPA.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0400_0000);
+    let header = BzImageHeader::parse(&img).expect("relocated mock must parse");
+    let kernel_gpa =
+        linux_guest_kernel_load_gpa(&header).expect("relocated kernel must fit RAM");
+    assert_eq!(
+        kernel_gpa, LINUX_GUEST_INITRAMFS_GPA,
+        "kernel sits on the old fixed initramfs GPA"
+    );
+    let good = leak_bytes(good_initramfs_bytes());
+    let gpa = linux_guest_initramfs_load_gpa(&header, kernel_gpa, good.len() as u64)
+        .expect("initramfs must fit after the kernel span");
+    assert_eq!(gpa, 0x0410_0000);
+    assert_eq!(
+        gpa % LINUX_GUEST_INITRAMFS_ALIGN,
+        0,
+        "relocated GPA must be 1 MiB aligned"
+    );
+    assert!(
+        gpa >= kernel_gpa + 4096,
+        "initramfs must start past the mock kernel span"
+    );
+    let relocated: &'static [u8] = Box::leak(Box::new(img));
+    super::linux_boot::validate_linux_payload(LinuxPayload::embedded(relocated, Some(good)))
+        .expect("relocated-over-base embedded payload must validate");
+    let mut page = [0u8; 4096];
+    populate_linux_boot_params_fields(
+        &mut page,
+        &header,
+        &LinuxBootParamsFields {
+            cmdline_gpa: BOOT_PARAMS_CMDLINE_GPA,
+            cmdline_len: BOOT_PARAMS_CMDLINE.len() as u64,
+            initramfs_gpa: Some(gpa),
+            initramfs_len: good.len() as u64,
+        },
+    )
+    .expect("relocated initramfs GPA must populate boot params");
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_IMAGE_OFF), 0x0410_0000);
+    // Placement honors the init_size runtime span, not just the
+    // loaded protected bytes: init_size 0x0100_1000 past the
+    // relocated kernel ends at 0x0500_1000 -> GPA 0x0510_0000.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0400_0000);
+    set_u32(&mut img, BZ_INIT_SIZE_OFF, 0x0100_1000);
+    let header = BzImageHeader::parse(&img).expect("init_size span mock must parse");
+    let kernel_gpa = linux_guest_kernel_load_gpa(&header).expect("kernel must fit RAM");
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&header, kernel_gpa, good.len() as u64),
+        Ok(0x0510_0000)
+    );
+}
+
+#[test]
+fn initramfs_gpa_refuses_typed_only_past_guest_ram_end() {
+    // Wave-11 (blocker B3): the sole placement refusal is the
+    // initramfs end past guest RAM end. A kernel span ending
+    // exactly at RAM end leaves no room: typed refusal through the
+    // helper and through full payload validation. An end exactly
+    // at RAM end fits; empty and overflowing placements refuse
+    // typed, never wrap.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0400_0000);
+    set_u32(&mut img, BZ_INIT_SIZE_OFF, 0x0400_0000);
+    let header = BzImageHeader::parse(&img).expect("RAM-end-exact kernel must parse");
+    let kernel_gpa =
+        linux_guest_kernel_load_gpa(&header).expect("kernel span ends exactly at RAM end");
+    assert_eq!(kernel_gpa, 0x0400_0000);
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&header, kernel_gpa, 1),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs load address exceeds guest RAM"
+        ))
+    );
+    let full: &'static [u8] = Box::leak(Box::new(img));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+            full,
+            Some(leak_bytes(good_initramfs_bytes()))
+        )),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs load address exceeds guest RAM"
+        ))
+    );
+    let mut relocated_img = good_image();
+    set_u32(&mut relocated_img, BZ_KERNEL_ALIGNMENT_OFF, 0x0400_0000);
+    let relocated = BzImageHeader::parse(&relocated_img).expect("relocated mock must parse");
+    let kernel_gpa =
+        linux_guest_kernel_load_gpa(&relocated).expect("relocated kernel must fit RAM");
+    let exact_len = LINUX_GUEST_RAM_END - 0x0410_0000;
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&relocated, kernel_gpa, exact_len),
+        Ok(0x0410_0000)
+    );
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&relocated, kernel_gpa, exact_len + 1),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs load address exceeds guest RAM"
+        ))
+    );
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse");
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&header, LINUX_GUEST_KERNEL_GPA, 0),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is empty"))
+    );
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&header, u64::MAX - 0x1000, 1),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs load address exceeds guest RAM"
+        ))
+    );
+}
+
+#[test]
+fn initramfs_gpa_choice_is_single_sourced_and_threaded_through_vmx() {
+    // Wave-11 (blocker B3): linux_boot.rs owns the placement helper
+    // and its alignment constant; VMX preparation chooses through
+    // the helper and loads at the chosen GPA, never at the fixed
+    // base directly (the base const stays as the floor mirror).
+    let linux_boot = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/linux_boot.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read linux_boot.rs: {e}"));
+    for needle in [
+        "pub const LINUX_GUEST_INITRAMFS_ALIGN: u64 = 1024 * 1024;",
+        "pub fn linux_guest_initramfs_load_gpa(",
+    ] {
+        assert!(linux_boot.contains(needle), "linux_boot.rs must own {needle}");
+    }
+    let vmx = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/vmx.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read vmx.rs: {e}"));
+    assert!(
+        vmx.contains("linux_guest_initramfs_load_gpa(&header, kernel_gpa"),
+        "vmx prepare must choose the initramfs GPA through the shared helper"
+    );
+    assert!(
+        vmx.contains("memory.load_at_gpa(gpa, initramfs)?;"),
+        "vmx prepare must load the initramfs at the chosen GPA"
+    );
+    assert!(
+        !vmx.contains("load_at_gpa(LINUX_INITRAMFS_GPA"),
+        "vmx must not load at the fixed base GPA directly"
+    );
+    assert!(
+        vmx.contains("const LINUX_INITRAMFS_GPA: u64 = 0x0400_0000;"),
+        "vmx base GPA must stay the floor mirror"
+    );
+}
+
+// Lane 4 (Wave-5, blocker B2): strict newc parsing. The validator walks
+// every entry bounds-checked, requires a regular-file init entry, and
+// refuses truncated/malformed/trailing-garbage archives fail-closed.
+
+#[test]
+fn repo_payload_initramfs_passes_strict_validation() {
+    // The committed payload is the ground truth: one regular-file
+    // entry named "init" (no ./ prefix), a TRAILER!!! entry, then
+    // zero block padding to a 512-byte boundary.
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/initramfs.cpio"
+    );
+    let initramfs = std::fs::read(path)
+        .unwrap_or_else(|e| panic!("cannot read repo initramfs {path}: {e}"));
+    super::linux_boot::validate_linux_initramfs(&initramfs)
+        .expect("repo initramfs must pass strict newc validation");
+    let payload = LinuxPayload::embedded(&MOCK_BZIMAGE, Some(leak_bytes(initramfs)));
+    super::linux_boot::validate_linux_payload(payload)
+        .expect("embedded payload with the repo initramfs must validate");
+}
+
+#[test]
+fn initramfs_accepts_init_and_dot_slash_init_names() {
+    // "init" is the repo payload form; "./init" is the find|cpio form.
+    // The kernel unpacks both to /init in the rootfs.
+    for name in ["init", "./init"] {
+        let archive = newc_archive(&[(0o100_755, name, b"#!/bin/sh\n")]);
+        assert_eq!(
+            super::linux_boot::validate_linux_initramfs(&archive),
+            Ok(()),
+            "regular-file entry {name:?} must count as /init"
+        );
+    }
+    // Near misses do not count: nested paths and suffixed names.
+    for name in ["foo/init", "./foo/init", "initx", "./initx", "sbin/init"] {
+        let archive = newc_archive(&[(0o100_755, name, b"#!/bin/sh\n")]);
+        assert_eq!(
+            super::linux_boot::validate_linux_initramfs(&archive),
+            Err(LinuxBootError::InvalidLinuxPayload(
+                "initramfs missing /init entry"
+            )),
+            "entry {name:?} must not count as /init"
+        );
+    }
+}
+
+#[test]
+fn initramfs_without_init_entry_is_refused() {
+    // A well-formed archive with no init entry at all (and the
+    // trailer-only archive) would panic "No working init found" in
+    // the guest; validation refuses it up front.
+    let no_init = newc_archive(&[
+        (0o040_755, "bin", b""),
+        (0o100_755, "bin/sh", b"#!/bin/sh\n"),
+    ]);
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&no_init),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs missing /init entry"
+        ))
+    );
+    let payload = LinuxPayload::embedded(&MOCK_BZIMAGE, Some(leak_bytes(no_init)));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(payload),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs missing /init entry"
+        ))
+    );
+}
+
+#[test]
+fn initramfs_init_must_be_a_regular_file() {
+    // A directory or symlink named init is not an executable PID 1
+    // payload; only a regular file counts.
+    for mode in [0o040_755u32, 0o120_777, 0o060_644] {
+        let archive = newc_archive(&[(mode, "init", b"#!/bin/sh\n")]);
+        assert_eq!(
+            super::linux_boot::validate_linux_initramfs(&archive),
+            Err(LinuxBootError::InvalidLinuxPayload(
+                "initramfs missing /init entry"
+            )),
+            "init with mode {mode:o} must not count as a regular file"
+        );
+    }
+    let regular = newc_archive(&[(0o100_644, "init", b"#!/bin/sh\n")]);
+    assert_eq!(super::linux_boot::validate_linux_initramfs(&regular), Ok(()));
+}
+
+#[test]
+fn initramfs_truncated_archive_is_refused() {
+    let good = good_initramfs_bytes();
+    // Cut mid-header of the first entry.
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&good[..50]),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is truncated"))
+    );
+    // Cut inside the init file data (header namesize/filesize intact,
+    // data bytes missing).
+    let data_start = 116usize; // 110-byte header + "init\0" padded to 4 bytes
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&good[..data_start + 2]),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is truncated"))
+    );
+    // Cut inside the trailer header: the init entry is complete but
+    // the TRAILER!!! header itself is incomplete.
+    let trailer_off = good.len() - newc_trailer().len();
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&good[..trailer_off + 40]),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is truncated"))
+    );
+    // Filesize field overruns the buffer.
+    let mut overrun = good.clone();
+    overrun[54..62].copy_from_slice(b"00010000");
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&overrun),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is truncated"))
+    );
+    // Namesize field overruns the buffer.
+    let mut name_overrun = good.clone();
+    name_overrun[94..102].copy_from_slice(b"00010000");
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&name_overrun),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is truncated"))
+    );
+}
+
+#[test]
+fn initramfs_malformed_header_is_refused() {
+    let good = good_initramfs_bytes();
+    // Non-hex digit in the mode field.
+    let mut non_hex = good.clone();
+    non_hex[14] = b'G';
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&non_hex),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is malformed"))
+    );
+    // Zero namesize.
+    let mut zero_namesize = good.clone();
+    zero_namesize[94..102].copy_from_slice(b"00000000");
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&zero_namesize),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is malformed"))
+    );
+    // Name not NUL-terminated (overwrite the NUL after "init").
+    let mut unterminated = good.clone();
+    unterminated[110 + 4] = b'X';
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&unterminated),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is malformed"))
+    );
+    // Bad magic at the second entry offset.
+    let mut bad_second_magic = good.clone();
+    let trailer_off = good.len() - newc_trailer().len();
+    bad_second_magic[trailer_off] = b'9';
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&bad_second_magic),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is not newc"))
+    );
+}
+
+#[test]
+fn initramfs_trailing_garbage_after_trailer_is_refused() {
+    let mut garbage = good_initramfs_bytes();
+    garbage.extend_from_slice(b"garbage!");
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&garbage),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs has trailing garbage after TRAILER!!!"
+        ))
+    );
+    // Zero block padding after the trailer (what cpio writers emit,
+    // and what the repo payload does) is accepted.
+    let mut zero_padded = good_initramfs_bytes();
+    zero_padded.extend_from_slice(&[0u8; 512]);
+    assert_eq!(
+        super::linux_boot::validate_linux_initramfs(&zero_padded),
+        Ok(())
+    );
+}
+
+#[test]
+fn validate_rejects_gzip_initramfs_explicitly() {
+    // Even a gzip stream whose bytes contain TRAILER!!! is refused
+    // by the leading gzip magic, before any newc parsing.
+    static GZIP: &[u8] = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03TRAILER!!!";
+    let payload = LinuxPayload::embedded(&MOCK_BZIMAGE, Some(GZIP));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(payload),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs is gzip-compressed, expected uncompressed newc"
+        ))
+    );
+}
+
+// Lane 4 (Wave-4, blocker B9): the InitReached marker vocabulary has one
+// definition in linux_boot.rs. Either the kernel-emitted line or the
+// phase-doc guest echo sets InitReached on both backends.
+
+#[test]
+fn init_marker_vocabulary_is_pinned() {
+    assert_eq!(LINUX_INIT_KERNEL_MARKER, b"Run /init as init process");
+    assert_eq!(
+        LINUX_INIT_GUEST_MARKER,
+        b"VeridianOS Linux guest init reached"
+    );
+    assert_eq!(
+        LINUX_INIT_MARKERS,
+        &[LINUX_INIT_KERNEL_MARKER, LINUX_INIT_GUEST_MARKER],
+        "exactly the kernel line and the guest echo, in one vocabulary"
+    );
+    // Both markers fit the 160-byte backend UART line buffers, so a marker
+    // emitted as its own line is never truncated by the buffer itself.
+    for marker in LINUX_INIT_MARKERS {
+        assert!(marker.len() <= 160, "marker fits the UART line buffer");
+    }
+}
+
+#[test]
+fn kernel_init_line_counts_as_init_reached() {
+    assert!(linux_line_is_init_reached(b"Run /init as init process"));
+    assert!(linux_line_is_init_reached(
+        b"[    2.345678] Run /init as init process"
+    ));
+}
+
+#[test]
+fn guest_init_echo_counts_as_init_reached() {
+    assert!(linux_line_is_init_reached(
+        b"VeridianOS Linux guest init reached"
+    ));
+    assert!(linux_line_is_init_reached(
+        b"prefix VeridianOS Linux guest init reached suffix"
+    ));
+}
+
+#[test]
+fn init_marker_near_misses_do_not_count() {
+    for line in [
+        &b""[..],
+        b"Linux version 6.6.14",
+        b"Run /init as init proces",
+        b"VeridianOS Linux guest init reache",
+        b"veridianOS Linux guest init reached",
+        b"Run /sbin/init as init process",
+    ] {
+        assert!(
+            !linux_line_is_init_reached(line),
+            "near-miss line must not count: {:?}",
+            String::from_utf8_lossy(line)
+        );
+    }
+}
+
+#[test]
+fn repo_payload_init_emits_the_guest_marker() {
+    // The committed payload's /init must be able to produce the guest
+    // marker the detectors now accept; otherwise code and payload drift.
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/initramfs.cpio"
+    );
+    let initramfs = std::fs::read(path)
+        .unwrap_or_else(|e| panic!("cannot read repo initramfs {path}: {e}"));
+    assert!(
+        initramfs
+            .windows(LINUX_INIT_GUEST_MARKER.len())
+            .any(|w| w == LINUX_INIT_GUEST_MARKER),
+        "repo payload /init contains the guest init marker"
+    );
+}
+
+// Lane 4 (blocker B1): payload selection has one definition in
+// linux_boot.rs, shared by kernel/build.rs via include!. The resolver is
+// pure (env values + existence probe are injected), so the full matrix
+// runs on the host: env set/unset, default present/absent, oversize.
+
+const ENV_BZ: &str = "/env/bzImage";
+const ENV_INIT: &str = "/env/initramfs.cpio";
+const DEFAULT_BZ: &str = "/kernel/payloads/linux/bzImage";
+const DEFAULT_INIT: &str = "/kernel/payloads/linux/initramfs.cpio";
+
+fn exists_among<'a>(present: &'a [&'a str]) -> impl Fn(&str) -> bool + 'a {
+    move |path| present.contains(&path)
+}
+
+#[test]
+fn selection_env_both_set_wins_over_defaults() {
+    let selection = resolve_linux_payload_selection(
+        Some(ENV_BZ),
+        Some(ENV_INIT),
+        DEFAULT_BZ,
+        DEFAULT_INIT,
+        exists_among(&[ENV_BZ, ENV_INIT, DEFAULT_BZ, DEFAULT_INIT]),
+    )
+    .expect("both env vars set and present must select env paths");
+    assert_eq!(
+        selection,
+        LinuxPayloadSelection::Env {
+            bzimage: ENV_BZ,
+            initramfs: ENV_INIT
+        }
+    );
+    assert!(selection.from_env());
+    assert_eq!(selection.bzimage(), ENV_BZ);
+    assert_eq!(selection.initramfs(), ENV_INIT);
+}
+
+#[test]
+fn selection_env_missing_file_is_refused_by_name() {
+    // bzImage env path missing (initramfs env path present).
+    assert_eq!(
+        resolve_linux_payload_selection(
+            Some(ENV_BZ),
+            Some(ENV_INIT),
+            DEFAULT_BZ,
+            DEFAULT_INIT,
+            exists_among(&[ENV_INIT]),
+        ),
+        Err(LinuxPayloadSelectionError::EnvPathMissing {
+            env_var: LINUX_PAYLOAD_BZIMAGE_ENV,
+            path: ENV_BZ
+        })
+    );
+    // Initramfs env path missing (bzImage env path present).
+    assert_eq!(
+        resolve_linux_payload_selection(
+            Some(ENV_BZ),
+            Some(ENV_INIT),
+            DEFAULT_BZ,
+            DEFAULT_INIT,
+            exists_among(&[ENV_BZ]),
+        ),
+        Err(LinuxPayloadSelectionError::EnvPathMissing {
+            env_var: LINUX_PAYLOAD_INITRAMFS_ENV,
+            path: ENV_INIT
+        })
+    );
+}
+
+#[test]
+fn selection_single_env_var_is_incomplete_never_mixed_with_default() {
+    // Even with both defaults present, one env var alone is an error
+    // naming the missing var; env and default halves are never mixed.
+    assert_eq!(
+        resolve_linux_payload_selection(
+            Some(ENV_BZ),
+            None,
+            DEFAULT_BZ,
+            DEFAULT_INIT,
+            exists_among(&[ENV_BZ, DEFAULT_BZ, DEFAULT_INIT]),
+        ),
+        Err(LinuxPayloadSelectionError::IncompleteEnv {
+            missing_env_var: LINUX_PAYLOAD_INITRAMFS_ENV
+        })
+    );
+    assert_eq!(
+        resolve_linux_payload_selection(
+            None,
+            Some(ENV_INIT),
+            DEFAULT_BZ,
+            DEFAULT_INIT,
+            exists_among(&[ENV_INIT, DEFAULT_BZ, DEFAULT_INIT]),
+        ),
+        Err(LinuxPayloadSelectionError::IncompleteEnv {
+            missing_env_var: LINUX_PAYLOAD_BZIMAGE_ENV
+        })
+    );
+}
+
+#[test]
+fn selection_defaults_used_when_env_unset_and_present() {
+    let selection = resolve_linux_payload_selection(
+        None,
+        None,
+        DEFAULT_BZ,
+        DEFAULT_INIT,
+        exists_among(&[DEFAULT_BZ, DEFAULT_INIT]),
+    )
+    .expect("unset env plus present defaults must select the defaults");
+    assert_eq!(
+        selection,
+        LinuxPayloadSelection::Default {
+            bzimage: DEFAULT_BZ,
+            initramfs: DEFAULT_INIT
+        }
+    );
+    assert!(!selection.from_env());
+}
+
+#[test]
+fn selection_no_payload_when_env_unset_and_defaults_absent() {
+    assert_eq!(
+        resolve_linux_payload_selection(
+            None,
+            None,
+            DEFAULT_BZ,
+            DEFAULT_INIT,
+            exists_among(&[]),
+        ),
+        Err(LinuxPayloadSelectionError::NoPayload)
+    );
+    // A half-present default payload is still NoPayload, never a mix.
+    for present in [&[DEFAULT_BZ][..], &[DEFAULT_INIT][..]] {
+        assert_eq!(
+            resolve_linux_payload_selection(
+                None,
+                None,
+                DEFAULT_BZ,
+                DEFAULT_INIT,
+                exists_among(present),
+            ),
+            Err(LinuxPayloadSelectionError::NoPayload)
+        );
+    }
+}
+
+#[test]
+fn selection_empty_env_value_counts_as_unset() {
+    // `VAR=` falls back to the defaults rather than naming "".
+    let selection = resolve_linux_payload_selection(
+        Some(""),
+        Some(""),
+        DEFAULT_BZ,
+        DEFAULT_INIT,
+        exists_among(&[DEFAULT_BZ, DEFAULT_INIT]),
+    )
+    .expect("empty env values must count as unset");
+    assert!(!selection.from_env());
+    // One empty plus one set is incomplete, naming the empty one.
+    assert_eq!(
+        resolve_linux_payload_selection(
+            Some(ENV_BZ),
+            Some(""),
+            DEFAULT_BZ,
+            DEFAULT_INIT,
+            exists_among(&[ENV_BZ, DEFAULT_BZ, DEFAULT_INIT]),
+        ),
+        Err(LinuxPayloadSelectionError::IncompleteEnv {
+            missing_env_var: LINUX_PAYLOAD_INITRAMFS_ENV
+        })
+    );
+    assert_eq!(
+        resolve_linux_payload_selection(
+            Some(""),
+            Some(""),
+            DEFAULT_BZ,
+            DEFAULT_INIT,
+            exists_among(&[]),
+        ),
+        Err(LinuxPayloadSelectionError::NoPayload)
+    );
+}
+
+// Lane 4 (Wave-12, blockers B1/B3): build-time caps aligned with
+// the Wave-9/11 relocation ranges. The pre-Wave-12 independent caps
+// (48 MiB protected before the fixed initramfs GPA, 64 MiB initramfs
+// after it) disagreed with preparation in both directions: a kernel
+// relocated by `kernel_alignment` (or stretched by `init_size`)
+// pushed the initramfs GPA up so a caps-accepted 64 MiB initramfs
+// refused typed at preparation, while a protected payload over
+// 48 MiB that preparation accepts (small initramfs after its span)
+// was refused at build time. The caps now compose the same shared
+// fit bound as preparation (`linux_guest_payload_load_gpas`), so
+// they accept exactly the shapes preparation accepts.
+const MIB: u64 = 1024 * 1024;
+
+fn fit_header(kernel_alignment: u32, protected_mode_size: u64, init_size: u32) -> BzImageHeader {
+    let mut header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+    header.kernel_alignment = kernel_alignment;
+    header.protected_mode_size = protected_mode_size as usize;
+    header.init_size = init_size;
+    header
+}
+
+#[test]
+fn payload_fit_caps_follow_the_relocated_ram_end() {
+    assert_eq!(LINUX_GUEST_KERNEL_GPA, 0x0100_0000);
+    assert_eq!(LINUX_GUEST_INITRAMFS_GPA, 0x0400_0000);
+    assert_eq!(LINUX_GUEST_RAM_SIZE, 128 * MIB);
+    assert_eq!(LINUX_GUEST_RAM_END, 0x0800_0000);
+
+    // Base-window exact fit: kernel span 4096 at the base GPA ends
+    // far below the fixed base, so the initramfs sits at
+    // 0x0400_0000 and the maximum fitting initramfs is 64 MiB.
+    let header = fit_header(0x1000, 0x1000, 0x1000);
+    validate_linux_payload_sizes(&header, 64 * MIB)
+        .expect("initramfs exactly to RAM end at the base GPA must be accepted");
+    assert_eq!(
+        validate_linux_payload_sizes(&header, 64 * MIB + 1),
+        Err(LinuxPayloadSelectionError::OversizeInitramfs {
+            initramfs_bytes: 64 * MIB + 1,
+            max_initramfs_bytes: 64 * MIB,
+        })
+    );
+
+    // Relocated past the base (the accepted-here/refused-there gap):
+    // a 64 MiB alignment puts the kernel at 0x0400_0000 with a
+    // 16 MiB span, so the initramfs GPA is 0x0500_0000 and only
+    // 48 MiB fits after it. The old independent caps accepted a
+    // 64 MiB initramfs here (and this small protected payload);
+    // preparation refuses it, and so must the caps now.
+    let header = fit_header(0x0400_0000, 0x1000, 0x0100_0000);
+    assert_eq!(
+        linux_guest_payload_load_gpas(&header, 48 * MIB),
+        Ok((0x0400_0000, 0x0500_0000))
+    );
+    validate_linux_payload_sizes(&header, 48 * MIB)
+        .expect("initramfs exactly to RAM end after relocation must be accepted");
+    for too_big in [48 * MIB + 1, 64 * MIB] {
+        assert_eq!(
+            validate_linux_payload_sizes(&header, too_big),
+            Err(LinuxPayloadSelectionError::OversizeInitramfs {
+                initramfs_bytes: too_big,
+                max_initramfs_bytes: 48 * MIB,
+            }),
+            "initramfs {too_big} must refuse against the relocated bound"
+        );
+        assert_eq!(
+            linux_guest_payload_load_gpas(&header, too_big),
+            Err(LinuxBootError::InvalidLinuxPayload(
+                "initramfs load address exceeds guest RAM"
+            )),
+            "preparation refuses the same shape the caps refuse"
+        );
+    }
+
+    // Refused-here/accepted-there gap, closed: a 60 MiB protected
+    // payload exceeds the old 48 MiB cap, but at the base GPA its
+    // span ends at 76 MiB, the initramfs places at 76 MiB, and a
+    // 52 MiB initramfs ends exactly at RAM end — preparation
+    // accepts, so the caps must too.
+    let header = fit_header(0x1000, 60 * MIB, 0);
+    validate_linux_payload_sizes(&header, 52 * MIB)
+        .expect("over-old-cap protected payload fitting RAM after its span must be accepted");
+    assert_eq!(
+        validate_linux_payload_sizes(&header, 52 * MIB + 1),
+        Err(LinuxPayloadSelectionError::OversizeInitramfs {
+            initramfs_bytes: 52 * MIB + 1,
+            max_initramfs_bytes: 52 * MIB,
+        })
+    );
+
+    // 1 MiB alignment rounding of the relocated initramfs GPA is
+    // part of the bound: span 4096 past 0x0400_0000 aligns the
+    // initramfs up to 0x0410_0000, leaving 63 MiB, not 64 MiB.
+    let header = fit_header(0x0400_0000, 0x1000, 0);
+    validate_linux_payload_sizes(&header, 63 * MIB)
+        .expect("exactly the aligned window must be accepted");
+    assert_eq!(
+        validate_linux_payload_sizes(&header, 63 * MIB + 1),
+        Err(LinuxPayloadSelectionError::OversizeInitramfs {
+            initramfs_bytes: 63 * MIB + 1,
+            max_initramfs_bytes: 63 * MIB,
+        })
+    );
+
+    // `init_size` dominates the span when it exceeds the loaded
+    // protected bytes: 48 MiB + 4096 of runtime span past the base
+    // GPA aligns the initramfs to 65 MiB, leaving 63 MiB.
+    let header = fit_header(0x1000, 0x1000, 0x0300_1000);
+    validate_linux_payload_sizes(&header, 63 * MIB)
+        .expect("init_size-span exact fit must be accepted");
+    assert_eq!(
+        validate_linux_payload_sizes(&header, 64 * MIB),
+        Err(LinuxPayloadSelectionError::OversizeInitramfs {
+            initramfs_bytes: 64 * MIB,
+            max_initramfs_bytes: 63 * MIB,
+        })
+    );
+
+    // Kernel-stage refusal: the span at the relocated GPA ends one
+    // byte past RAM end. Both caps and preparation refuse, each in
+    // its own vocabulary, and no initramfs size rescues it.
+    let header = fit_header(0x0400_0000, 0x1000, 0x0400_0001);
+    assert_eq!(
+        validate_linux_payload_sizes(&header, 1),
+        Err(LinuxPayloadSelectionError::OversizeBzImage {
+            protected_bytes: 0x1000,
+            span_bytes: 0x0400_0001,
+        })
+    );
+    assert_eq!(
+        linux_guest_payload_load_gpas(&header, 1),
+        Err(LinuxBootError::InvalidBzImage(
+            "kernel_alignment load address exceeds guest RAM"
+        ))
+    );
+    // A huge alignment relocates the GPA itself past RAM end; the
+    // span reported is max(protected, init_size) for this header.
+    let header = fit_header(0x4000_0000, 0x1000, 0x1000);
+    assert_eq!(
+        validate_linux_payload_sizes(&header, 1),
+        Err(LinuxPayloadSelectionError::OversizeBzImage {
+            protected_bytes: 0x1000,
+            span_bytes: 0x1000,
+        })
+    );
+
+    // Kernel span ending exactly at RAM end fits the kernel stage
+    // but leaves max_initramfs_bytes == 0: any initramfs (and the
+    // empty initramfs) refuses at the initramfs stage.
+    let header = fit_header(0x0400_0000, 0x1000, 0x0400_0000);
+    assert_eq!(
+        validate_linux_payload_sizes(&header, 1),
+        Err(LinuxPayloadSelectionError::OversizeInitramfs {
+            initramfs_bytes: 1,
+            max_initramfs_bytes: 0,
+        })
+    );
+    assert_eq!(
+        validate_linux_payload_sizes(&header, 0),
+        Err(LinuxPayloadSelectionError::OversizeInitramfs {
+            initramfs_bytes: 0,
+            max_initramfs_bytes: 0,
+        }),
+        "empty initramfs refuses through the same placement helper as preparation"
+    );
+
+    // Parse-derived shape (the build-gate geometry): alignment
+    // 0x0400_0000 and init_size 63 MiB place the kernel span end at
+    // 127 MiB, leaving exactly 1 MiB for the initramfs.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0400_0000);
+    set_u32(&mut img, BZ_INIT_SIZE_OFF, 0x03F0_0000);
+    let header = BzImageHeader::parse(&img).expect("relocated mock must parse");
+    validate_linux_payload_sizes(&header, MIB)
+        .expect("1 MiB initramfs to RAM end after relocation must be accepted");
+    assert_eq!(
+        validate_linux_payload_sizes(&header, MIB + 1),
+        Err(LinuxPayloadSelectionError::OversizeInitramfs {
+            initramfs_bytes: MIB + 1,
+            max_initramfs_bytes: MIB,
+        })
+    );
+}
+
+#[test]
+fn payload_fit_caps_match_prep_on_every_shape() {
+    // Equivalence sweep: for every row the build-time caps and the
+    // shared preparation bound (kernel_load_gpa +
+    // initramfs_load_gpa) accept or refuse together, refuse in the
+    // matching stage vocabulary, and the hardcoded expectation
+    // (computed from the layout arithmetic, not from either
+    // function) agrees with both.
+    // (kernel_alignment, protected_mode_size, init_size,
+    //  initramfs_bytes, expected_ok)
+    let rows: &[(u32, u64, u32, u64, bool)] = &[
+        (0x1000, 0x1000, 0x1000, 1, true),
+        (0x1000, 0x1000, 0x1000, 64 * MIB, true),
+        (0x1000, 0x1000, 0x1000, 64 * MIB + 1, false),
+        (0x0200_0000, 0x1000, 0x1000, 64 * MIB, true),
+        (0x0400_0000, 0x1000, 0, 63 * MIB, true),
+        (0x0400_0000, 0x1000, 0, 63 * MIB + 1, false),
+        (0x0400_0000, 60 * MIB, 0, 1, true),
+        (0x0400_0000, 60 * MIB, 0, 4 * MIB, true),
+        (0x0400_0000, 60 * MIB, 0, 4 * MIB + 1, false),
+        (0x1000, 112 * MIB, 0, 1, false),
+        (0x1000, 112 * MIB + 1, 0, 1, false),
+        (0x8000_0000, 0x1000, 0x1000, 1, false),
+        (0, 0x1000, 0x1000, 64 * MIB, true),
+        (0x0400_0000, 0x1000, 0x0400_0000, 1, false),
+        (0x1000, 60 * MIB, 0, 52 * MIB, true),
+        (0x1000, 60 * MIB, 0, 52 * MIB + 1, false),
+    ];
+    for &(alignment, protected, init_size, initramfs_bytes, expected_ok) in rows {
+        let header = fit_header(alignment, protected, init_size);
+        let context = format!(
+            "alignment {alignment:#x} protected {protected} init_size {init_size:#x} initramfs {initramfs_bytes}"
+        );
+        let prep = linux_guest_payload_load_gpas(&header, initramfs_bytes);
+        let caps = validate_linux_payload_sizes(&header, initramfs_bytes);
+        assert_eq!(prep.is_ok(), expected_ok, "prep expectation: {context}");
+        assert_eq!(caps.is_ok(), expected_ok, "caps expectation: {context}");
+        assert_eq!(prep.is_ok(), caps.is_ok(), "caps and prep agree: {context}");
+        match caps {
+            Err(LinuxPayloadSelectionError::OversizeBzImage { .. }) => assert_eq!(
+                prep,
+                Err(LinuxBootError::InvalidBzImage(
+                    "kernel_alignment load address exceeds guest RAM"
+                )),
+                "kernel-stage refusal vocabulary: {context}"
+            ),
+            Err(LinuxPayloadSelectionError::OversizeInitramfs {
+                max_initramfs_bytes,
+                ..
+            }) => {
+                assert_eq!(
+                    prep,
+                    Err(LinuxBootError::InvalidLinuxPayload(
+                        "initramfs load address exceeds guest RAM"
+                    )),
+                    "initramfs-stage refusal vocabulary: {context}"
+                );
+                // The reported maximum is exactly the window the
+                // same helpers leave at the chosen GPA.
+                let kernel_gpa = linux_guest_kernel_load_gpa(&header)
+                    .unwrap_or_else(|e| panic!("kernel stage must fit here: {context}: {e:?}"));
+                let expected_max = match linux_guest_initramfs_load_gpa(&header, kernel_gpa, 1) {
+                    Ok(gpa) => LINUX_GUEST_RAM_END - gpa,
+                    Err(_) => 0,
+                };
+                assert_eq!(
+                    max_initramfs_bytes, expected_max,
+                    "reported maximum: {context}"
+                );
+            }
+            Err(other) => panic!("size-fit must refuse only as oversize, got {other:?}: {context}"),
+            Ok(()) => {}
+        }
+    }
+}
+
+#[test]
+fn payload_fit_bound_is_single_sourced_for_build_and_prep() {
+    let linux_boot = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/linux_boot.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read linux_boot.rs: {e}"));
+    // The one shared bound expression exists once and both the
+    // preparation validator and the build-time caps compose it.
+    assert!(
+        linux_boot.contains("pub fn linux_guest_payload_load_gpas("),
+        "linux_boot.rs must own the shared fit bound"
+    );
+    assert!(
+        linux_boot.contains("linux_guest_payload_load_gpas(&header, initramfs.len() as u64)?"),
+        "validate_linux_payload must fit through the shared bound"
+    );
+    assert!(
+        linux_boot.contains("linux_guest_payload_load_gpas(header, initramfs_bytes)"),
+        "validate_linux_payload_sizes must fit through the shared bound"
+    );
+    // The pre-Wave-12 fixed-window cap constants are gone from the
+    // vocabulary, not merely unused.
+    for stale in [
+        "LINUX_PAYLOAD_MAX_PROTECTED_BYTES",
+        "LINUX_PAYLOAD_MAX_INITRAMFS_BYTES",
+    ] {
+        assert!(
+            !linux_boot.contains(stale),
+            "linux_boot.rs must not keep the stale fixed-window cap {stale}"
+        );
+    }
+    let build_rs = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../build.rs"))
+        .unwrap_or_else(|e| panic!("cannot read kernel/build.rs: {e}"));
+    assert!(
+        build_rs.contains("validate_linux_payload_sizes(&header, initramfs_size)"),
+        "build.rs must refuse through the shared fit bound with the parsed header"
+    );
+    for stale in [
+        "LINUX_PAYLOAD_MAX_PROTECTED_BYTES",
+        "LINUX_PAYLOAD_MAX_INITRAMFS_BYTES",
+    ] {
+        assert!(
+            !build_rs.contains(stale),
+            "build.rs must not resurrect the stale fixed-window cap {stale}"
+        );
+    }
+}
+
+#[test]
+fn repo_payload_fits_the_size_caps() {
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    let header = BzImageHeader::parse(&bz_image).expect("repo bzImage must parse");
+    validate_linux_payload_sizes(
+        &header,
+        std::fs::metadata(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../payloads/linux/initramfs.cpio"
+        ))
+        .expect("repo initramfs must stat")
+        .len(),
+    )
+    .expect("repo payload must fit the shared relocated RAM-fit bound");
+}
+
+#[test]
+fn payload_selection_vocabulary_is_single_sourced() {
+    // The shared constants carry the exact env names and default paths.
+    assert_eq!(LINUX_PAYLOAD_BZIMAGE_ENV, "VERIDIAN_LINUX_BZIMAGE");
+    assert_eq!(LINUX_PAYLOAD_INITRAMFS_ENV, "VERIDIAN_LINUX_INITRAMFS");
+    assert_eq!(LINUX_PAYLOAD_DEFAULT_BZIMAGE_REL, "payloads/linux/bzImage");
+    assert_eq!(
+        LINUX_PAYLOAD_DEFAULT_INITRAMFS_REL,
+        "payloads/linux/initramfs.cpio"
+    );
+
+    let build_rs = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../build.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read kernel/build.rs: {e}"));
+    // build.rs includes linux_boot.rs verbatim and resolves through the
+    // shared resolver; it defines none of the selection vocabulary.
+    assert!(
+        build_rs.contains("src/arch/x86_64/linux_boot.rs"),
+        "build.rs must include the shared linux_boot.rs module"
+    );
+    assert!(
+        build_rs.contains("resolve_linux_payload_selection"),
+        "build.rs must select through the shared resolver"
+    );
+    assert!(
+        build_rs.contains("validate_linux_payload_sizes"),
+        "build.rs must refuse oversize payloads through the shared fit bound"
+    );
+    // Build-time bzImage parity (blocker B2): build.rs must validate
+    // through the shared header parse (protocol floor, in-image
+    // code32_start, kernel_alignment) and must not re-implement any
+    // header-field check of its own.
+    assert!(
+        build_rs.contains("BzImageHeader::parse"),
+        "build.rs must validate the bzImage through the shared BzImageHeader::parse"
+    );
+    assert!(
+        build_rs.contains("validate_linux_guest_entry_alignment"),
+        "build.rs must refuse unhonored guest-entry alignment through the shared gate (B3)"
+    );
+    for needle in ["0xaa55", "HdrS", "is_power_of_two", "BZ_BOOT_FLAG_OFF"] {
+        assert!(
+            !build_rs.contains(needle),
+            "build.rs must not re-implement header checks ({needle}); linux_boot.rs owns them"
+        );
+    }
+    for name in [
+        "LINUX_PAYLOAD_BZIMAGE_ENV",
+        "LINUX_PAYLOAD_INITRAMFS_ENV",
+        "LINUX_PAYLOAD_DEFAULT_BZIMAGE_REL",
+        "LINUX_PAYLOAD_DEFAULT_INITRAMFS_REL",
+    ] {
+        assert!(
+            !build_rs.contains(&format!("const {name}")),
+            "build.rs must not redefine {name}; linux_boot.rs owns it"
+        );
+    }
+    // The failures the build script can emit carry the env names.
+    assert!(build_rs.contains("LINUX_PAYLOAD_BZIMAGE_ENV"));
+    assert!(build_rs.contains("LINUX_PAYLOAD_INITRAMFS_ENV"));
+
+    // The KVM runner (workspace-root relative) defaults to kernel/ + the
+    // shared relative paths, matching the build-side default.
+    let runner = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../tools/run-qemu-linux-kvm.sh"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read run-qemu-linux-kvm.sh: {e}"));
+    assert!(
+        runner.contains(&format!(
+            "kernel/{}",
+            LINUX_PAYLOAD_DEFAULT_BZIMAGE_REL
+        )),
+        "KVM runner bzImage default must be kernel/ + the shared default"
+    );
+    assert!(
+        runner.contains(&format!(
+            "kernel/{}",
+            LINUX_PAYLOAD_DEFAULT_INITRAMFS_REL
+        )),
+        "KVM runner initramfs default must be kernel/ + the shared default"
+    );
+    assert!(
+        !runner.contains("target/linux-guest/"),
+        "stale target/linux-guest/ defaults must be gone from the KVM runner"
+    );
+
+    // The layout mirrors in linux_boot.rs must match the authoritative
+    // VMX layout constants they are derived from (blocker B3 owns the
+    // layout; drift here would silently change the build-time caps).
+    let vmx = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/vmx.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read vmx.rs: {e}"));
+    assert!(
+        vmx.contains("const LINUX_GUEST_RAM_MIB: usize = 128;"),
+        "vmx guest RAM must stay 128 MiB to match LINUX_GUEST_RAM_SIZE"
+    );
+    assert!(
+        vmx.contains("const LINUX_KERNEL_GPA: u64 = 0x0100_0000;"),
+        "vmx kernel GPA must stay 0x0100_0000 to match the fit-bound layout mirrors"
+    );
+    assert!(
+        vmx.contains("const LINUX_INITRAMFS_GPA: u64 = 0x0400_0000;"),
+        "vmx initramfs GPA must stay 0x0400_0000 to match the fit-bound layout mirrors"
+    );
+}
+
+// Lane 4 (Wave-10, blocker B3): boot-params population. The VMX writer
+// delegates the initrd / cmdline / init_size fields to the shared
+// linux_boot helper over its synthetic zero page; these pins assert
+// the written field values and the fail-closed protocol gating
+// (cmdline_size since 2.06, init_size since 2.10; refusals leave the
+// page untouched instead of writing reserved space).
+
+const BOOT_PARAMS_CMDLINE: &[u8] =
+    b"console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp\0";
+const BOOT_PARAMS_CMDLINE_GPA: u64 = 0x0009_8000;
+
+fn read_u32_le(bytes: &[u8], offset: usize) -> u32 {
+    u32::from_le_bytes([
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3],
+    ])
+}
+
+fn boot_params_fields_with_initramfs() -> LinuxBootParamsFields {
+    LinuxBootParamsFields {
+        cmdline_gpa: BOOT_PARAMS_CMDLINE_GPA,
+        cmdline_len: BOOT_PARAMS_CMDLINE.len() as u64,
+        initramfs_gpa: Some(LINUX_GUEST_INITRAMFS_GPA),
+        initramfs_len: 817_664,
+    }
+}
+
+#[test]
+fn boot_params_population_writes_initrd_cmdline_and_init_size() {
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+    // Sentinel fill proves every published field is overwritten and
+    // nothing outside the five fields is touched.
+    let mut page = [0xaau8; 4096];
+    populate_linux_boot_params_fields(
+        &mut page,
+        &header,
+        &boot_params_fields_with_initramfs(),
+    )
+    .expect("mock protocol 0x020f must carry every populated field");
+    assert_eq!(
+        read_u32_le(&page, BZ_RAMDISK_IMAGE_OFF),
+        LINUX_GUEST_INITRAMFS_GPA as u32
+    );
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_SIZE_OFF), 817_664);
+    assert_eq!(
+        read_u32_le(&page, BZ_CMD_LINE_PTR_OFF),
+        BOOT_PARAMS_CMDLINE_GPA as u32
+    );
+    assert_eq!(
+        read_u32_le(&page, BZ_CMDLINE_SIZE_OFF),
+        BOOT_PARAMS_CMDLINE.len() as u32
+    );
+    assert_eq!(
+        read_u32_le(&page, BZ_INIT_SIZE_OFF),
+        MOCK_BZIMAGE_INIT_SIZE
+    );
+    assert_eq!(page[0], 0xaa, "helper must not write outside its fields");
+}
+
+#[test]
+fn boot_params_population_zeroes_ramdisk_without_initramfs() {
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+    let mut fields = boot_params_fields_with_initramfs();
+    fields.initramfs_gpa = None;
+    fields.initramfs_len = 0;
+    let mut page = [0xaau8; 4096];
+    populate_linux_boot_params_fields(&mut page, &header, &fields)
+        .expect("no-initramfs population must succeed on a current protocol");
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_IMAGE_OFF), 0);
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_SIZE_OFF), 0);
+    assert_eq!(
+        read_u32_le(&page, BZ_CMDLINE_SIZE_OFF),
+        BOOT_PARAMS_CMDLINE.len() as u32
+    );
+    assert_eq!(
+        read_u32_le(&page, BZ_INIT_SIZE_OFF),
+        MOCK_BZIMAGE_INIT_SIZE
+    );
+}
+
+#[test]
+fn boot_params_population_refuses_protocols_too_old_for_new_fields() {
+    // Protocol mutations that still parse (the mock carries valid
+    // alignment/payload/pref values for the newer fields).
+    let cases: &[(u16, Result<(), LinuxBootError>)] = &[
+        (
+            0x0205,
+            Err(LinuxBootError::InvalidBzImage(
+                "boot protocol too old for cmdline_size",
+            )),
+        ),
+        (
+            0x0206,
+            Err(LinuxBootError::InvalidBzImage(
+                "boot protocol too old for init_size",
+            )),
+        ),
+        (
+            0x0209,
+            Err(LinuxBootError::InvalidBzImage(
+                "boot protocol too old for init_size",
+            )),
+        ),
+        (0x020a, Ok(())),
+    ];
+    for &(protocol, ref expected) in cases {
+        let mut img = good_image();
+        img[BZ_VERSION_OFF..BZ_VERSION_OFF + 2].copy_from_slice(&protocol.to_le_bytes());
+        let header = BzImageHeader::parse(&img)
+            .unwrap_or_else(|e| panic!("protocol {protocol:#x} mutation must parse: {e:?}"));
+        let mut page = [0xaau8; 4096];
+        let result = populate_linux_boot_params_fields(
+            &mut page,
+            &header,
+            &boot_params_fields_with_initramfs(),
+        );
+        assert_eq!(&result, expected, "protocol {protocol:#x}");
+        if expected.is_err() {
+            assert!(
+                page.iter().all(|&byte| byte == 0xaa),
+                "protocol {protocol:#x} refusal must leave the page untouched"
+            );
+        }
+    }
+}
+
+#[test]
+fn boot_params_population_refuses_fields_that_do_not_fit_the_protocol() {
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+
+    let mut fields = boot_params_fields_with_initramfs();
+    fields.cmdline_gpa = u64::from(u32::MAX) + 1;
+    let mut page = [0xaau8; 4096];
+    assert_eq!(
+        populate_linux_boot_params_fields(&mut page, &header, &fields),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "cmdline GPA exceeds boot protocol"
+        ))
+    );
+    assert!(page.iter().all(|&byte| byte == 0xaa));
+
+    let mut fields = boot_params_fields_with_initramfs();
+    fields.initramfs_gpa = Some(u64::from(u32::MAX) + 1);
+    let mut page = [0xaau8; 4096];
+    assert_eq!(
+        populate_linux_boot_params_fields(&mut page, &header, &fields),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs GPA exceeds boot protocol"
+        ))
+    );
+    assert!(page.iter().all(|&byte| byte == 0xaa));
+
+    let mut small_page = [0xaau8; 0x100];
+    assert_eq!(
+        populate_linux_boot_params_fields(
+            &mut small_page,
+            &header,
+            &boot_params_fields_with_initramfs()
+        ),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "boot params page too small"
+        ))
+    );
+    assert!(small_page.iter().all(|&byte| byte == 0xaa));
+}
+
+#[test]
+fn repo_payload_boot_params_population_matches_the_guest_layout() {
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    let header = BzImageHeader::parse(&bz_image).expect("repo bzImage must parse");
+    assert_eq!(header.protocol_version, 0x020f);
+    let initramfs_len = std::fs::metadata(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/initramfs.cpio"
+    ))
+    .expect("repo initramfs must stat")
+    .len();
+    // Wave-11: the GPA going into boot params is the computed
+    // placement GPA; for the repo payload it is the fixed base.
+    let kernel_gpa = linux_guest_kernel_load_gpa(&header).expect("repo kernel must fit RAM");
+    let initramfs_gpa = linux_guest_initramfs_load_gpa(&header, kernel_gpa, initramfs_len)
+        .expect("repo initramfs must fit RAM at its computed GPA");
+    assert_eq!(
+        initramfs_gpa, LINUX_GUEST_INITRAMFS_GPA,
+        "repo payload keeps the fixed base GPA"
+    );
+    let mut page = [0u8; 4096];
+    populate_linux_boot_params_fields(
+        &mut page,
+        &header,
+        &LinuxBootParamsFields {
+            cmdline_gpa: BOOT_PARAMS_CMDLINE_GPA,
+            cmdline_len: BOOT_PARAMS_CMDLINE.len() as u64,
+            initramfs_gpa: Some(initramfs_gpa),
+            initramfs_len,
+        },
+    )
+    .expect("repo payload must populate boot params");
+    assert_eq!(
+        read_u32_le(&page, BZ_RAMDISK_IMAGE_OFF),
+        LINUX_GUEST_INITRAMFS_GPA as u32
+    );
+    assert_eq!(u64::from(read_u32_le(&page, BZ_RAMDISK_SIZE_OFF)), initramfs_len);
+    assert_eq!(
+        read_u32_le(&page, BZ_CMD_LINE_PTR_OFF),
+        BOOT_PARAMS_CMDLINE_GPA as u32
+    );
+    assert_eq!(
+        read_u32_le(&page, BZ_CMDLINE_SIZE_OFF),
+        BOOT_PARAMS_CMDLINE.len() as u32
+    );
+    assert_eq!(read_u32_le(&page, BZ_INIT_SIZE_OFF), 34_410_496);
+}
+
+#[test]
+fn boot_params_population_is_single_sourced_in_linux_boot() {
+    let linux_boot = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/linux_boot.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read linux_boot.rs: {e}"));
+    for needle in [
+        "pub const BZ_RAMDISK_IMAGE_OFF: usize = 0x0218;",
+        "pub const BZ_RAMDISK_SIZE_OFF: usize = 0x021c;",
+        "pub const BZ_CMD_LINE_PTR_OFF: usize = 0x0228;",
+        "pub const BZ_CMDLINE_SIZE_OFF: usize = 0x0238;",
+        "pub const BZ_MIN_PROTOCOL_WITH_CMDLINE_SIZE: u16 = 0x0206;",
+        "pub fn populate_linux_boot_params_fields(",
+        "pub fn linux_payload_cmdline<",
+        "pub fn linux_guest_cmdline<",
+        "pub const LINUX_GUEST_CMDLINE_WINDOW_LEN: usize = 4096;",
+    ] {
+        assert!(
+            linux_boot.contains(needle),
+            "linux_boot.rs must own {needle}"
+        );
+    }
+
+    let vmx = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/vmx.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read vmx.rs: {e}"));
+    assert!(
+        vmx.contains("populate_linux_boot_params_fields("),
+        "vmx writer must publish boot-params fields through the shared helper"
+    );
+    assert!(
+        vmx.contains("LinuxBootParamsFields"),
+        "vmx writer must build the shared LinuxBootParamsFields"
+    );
+    assert!(
+        vmx.contains("linux_payload_cmdline("),
+        "vmx writer must read payload-carried cmdline through the shared accessor"
+    );
+    assert!(
+        vmx.contains("linux_guest_cmdline("),
+        "vmx writer must select the loaded cmdline through the shared helper"
+    );
+    for needle in [
+        "const BZ_RAMDISK_IMAGE_OFF",
+        "const BZ_RAMDISK_SIZE_OFF",
+        "const BZ_CMD_LINE_PTR_OFF",
+        "const BZ_CMDLINE_SIZE_OFF",
+        "0x0238",
+    ] {
+        assert!(
+            !vmx.contains(needle),
+            "vmx.rs must not redefine {needle}; linux_boot.rs owns it"
+        );
+    }
+}
+
+// Lane 4 (Wave-13): payload-carried cmdline. The bzImage header
+// carries no in-file command-line string: `cmd_line_ptr` is a
+// load-time physical address (0 in the repo payload and the mock),
+// `cmdline_size` is a capacity (2047 in the repo payload), and
+// `payload_offset`/`payload_length` name the compressed kernel.
+// The typed accessor therefore reports absent on every payload
+// this loader accepts today, the selection helper falls back to
+// the fixed line, and a nonzero file `cmd_line_ptr` refuses typed
+// instead of inventing bytes. These pins prove the absence on
+// the repo payload; if a future payload carries a cmdline, the
+// repo pin fails first and the investigation reruns.
+
+#[test]
+fn repo_payload_header_carries_no_cmdline_bytes() {
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    let header = BzImageHeader::parse(&bz_image).expect("repo bzImage must parse");
+    assert_eq!(header.protocol_version, 0x020f);
+    assert_eq!(header.cmd_line_ptr, 0, "repo header names no external cmdline");
+    assert_eq!(
+        header.cmdline_size, 2047,
+        "repo cmdline_size is the COMMAND_LINE_SIZE-1 capacity, not a string length"
+    );
+    assert_eq!(
+        linux_payload_cmdline(&header),
+        Ok(None),
+        "repo payload carries no cmdline bytes"
+    );
+    // payload_offset names the compressed kernel (gzip), not a
+    // cmdline blob at the payload offset.
+    let payload_start = header.protected_mode_offset + header.payload_offset as usize;
+    assert_eq!(
+        &bz_image[payload_start..payload_start + 3],
+        &[0x1f, 0x8b, 0x08],
+        "payload_offset must name the gzip compressed kernel"
+    );
+    // No fixed-cmdline token survives anywhere in the file bytes
+    // (setup area or trailing stub included).
+    assert!(
+        !bz_image
+            .windows(b"console=ttyS0".len())
+            .any(|window| window == b"console=ttyS0"),
+        "repo bzImage must not carry a console=ttyS0 cmdline string"
+    );
+    // Selection therefore lands on the fixed fallback, unchanged.
+    assert_eq!(
+        linux_guest_cmdline(
+            linux_payload_cmdline(&header).expect("accessor must not refuse"),
+            BOOT_PARAMS_CMDLINE
+        ),
+        Ok(BOOT_PARAMS_CMDLINE)
+    );
+}
+
+#[test]
+fn payload_cmdline_header_fields_are_protocol_gated() {
+    // The mock (protocol 0x020f) zero-fills both fields: absent.
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+    assert_eq!(header.cmd_line_ptr, 0);
+    assert_eq!(header.cmdline_size, 0);
+    assert_eq!(linux_payload_cmdline(&header), Ok(None));
+
+    // cmd_line_ptr exists since 2.00; cmdline_size only since 2.06.
+    // A sentinel size word below 2.06 reads as absent (0); at 2.06
+    // it reads through, and the pointer reads at both protocols.
+    for (protocol, expected_size) in [(0x0205u16, 0u32), (0x0206, 0xdead_beef)] {
+        let mut img = good_image();
+        img[BZ_VERSION_OFF..BZ_VERSION_OFF + 2].copy_from_slice(&protocol.to_le_bytes());
+        set_u32(&mut img, BZ_CMD_LINE_PTR_OFF, 0x1234_0000);
+        set_u32(&mut img, BZ_CMDLINE_SIZE_OFF, 0xdead_beef);
+        let header = BzImageHeader::parse(&img)
+            .unwrap_or_else(|e| panic!("protocol {protocol:#x} mutation must parse: {e:?}"));
+        assert_eq!(header.cmdline_size, expected_size, "protocol {protocol:#x}");
+        assert_eq!(header.cmd_line_ptr, 0x1234_0000, "protocol {protocol:#x}");
+    }
+
+    // A header claiming 2.06+ but cut inside cmdline_size refuses
+    // typed, never panics (past the alignment field, short of size).
+    let img = good_image();
+    assert_eq!(
+        BzImageHeader::parse(&img[..BZ_CMDLINE_SIZE_OFF + 2]),
+        Err(LinuxBootError::InvalidBzImage("header too small"))
+    );
+}
+
+#[test]
+fn payload_cmdline_accessor_refuses_nonzero_cmd_line_ptr_typed() {
+    // A nonzero cmd_line_ptr in the embedded file is a load-time
+    // physical address, not a file offset: the accessor refuses
+    // typed for every such value instead of dereferencing it
+    // against the image bytes.
+    for ptr in [1u32, 0x0009_8000, u32::MAX] {
+        let mut img = good_image();
+        set_u32(&mut img, BZ_CMD_LINE_PTR_OFF, ptr);
+        let header = BzImageHeader::parse(&img).expect("nonzero ptr mutation must parse");
+        assert_eq!(header.cmd_line_ptr, ptr);
+        assert_eq!(
+            linux_payload_cmdline(&header),
+            Err(LinuxBootError::InvalidBzImage(
+                "payload cmd_line_ptr is not a file offset"
+            )),
+            "cmd_line_ptr {ptr:#x} must refuse typed"
+        );
+    }
+}
+
+#[test]
+fn guest_cmdline_selection_uses_payload_bytes_within_window() {
+    assert_eq!(LINUX_GUEST_CMDLINE_WINDOW_LEN, 4096);
+    let payload: &[u8] = b"console=tty0 panic=1\0";
+    assert_eq!(
+        linux_guest_cmdline(Some(payload), BOOT_PARAMS_CMDLINE),
+        Ok(payload),
+        "present payload bytes win over the fallback"
+    );
+    // Exactly one window including the terminating NUL fits.
+    let mut exact = vec![b'a'; LINUX_GUEST_CMDLINE_WINDOW_LEN - 1];
+    exact.push(0);
+    assert_eq!(exact.len(), LINUX_GUEST_CMDLINE_WINDOW_LEN);
+    assert_eq!(
+        linux_guest_cmdline(Some(&exact), BOOT_PARAMS_CMDLINE),
+        Ok(exact.as_slice())
+    );
+    // Absent or empty payload bytes select the fallback.
+    for absent in [None, Some(&b""[..]), Some(&b"\0"[..])] {
+        assert_eq!(
+            linux_guest_cmdline(absent, BOOT_PARAMS_CMDLINE),
+            Ok(BOOT_PARAMS_CMDLINE)
+        );
+    }
+}
+
+#[test]
+fn guest_cmdline_selection_refuses_invalid_payload_bytes_typed() {
+    // Present-but-invalid payload bytes refuse typed even though a
+    // valid fallback exists: substitution happens only when the
+    // payload cmdline is absent or empty.
+    let mut oversize = vec![b'a'; LINUX_GUEST_CMDLINE_WINDOW_LEN];
+    oversize.push(0);
+    assert_eq!(
+        linux_guest_cmdline(Some(&oversize), BOOT_PARAMS_CMDLINE),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "payload cmdline exceeds cmdline window"
+        ))
+    );
+    assert_eq!(
+        linux_guest_cmdline(Some(b"console=tty0"), BOOT_PARAMS_CMDLINE),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "payload cmdline is not NUL terminated"
+        ))
+    );
+    assert_eq!(
+        linux_guest_cmdline(Some(b"a\0b\0"), BOOT_PARAMS_CMDLINE),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "payload cmdline has interior NUL"
+        ))
+    );
+    assert_eq!(
+        linux_guest_cmdline(Some(b"\xff\0"), BOOT_PARAMS_CMDLINE),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "payload cmdline is not UTF-8"
+        ))
+    );
+}
+
+// Lane 4 (Wave-14, blocker B3): minimal ACPI RSDP in the legacy BIOS
+// scan window. The VMX boot path has no EFI firmware and publishes no
+// boot-params RSDP pointer, so the BIOS-area scan (0xE0000-0xFFFFF) is
+// the only channel the guest can consume. These pins assert the built
+// bytes independently (signature/OEMID/revision/zero root addresses/
+// both checksums recomputed here), prove the placement clear of the
+// composed payload GPAs as they drift upward in both directions
+// (kernel_alignment relocation, initramfs placement after the span),
+// and refuse synthetic collisions typed. No ACPI table exists behind
+// the RSDP; guest consumption stays unobserved (B10).
+
+#[test]
+fn guest_rsdp_bytes_are_a_valid_revision_2_rsdp() {
+    let rsdp = build_linux_guest_rsdp();
+    assert_eq!(LINUX_GUEST_RSDP_LEN, 36);
+    assert_eq!(rsdp.len(), 36);
+    assert_eq!(&rsdp[0..8], b"RSD PTR ", "signature field, trailing space included");
+    assert_eq!(&rsdp[0..8], LINUX_RSDP_SIGNATURE.as_slice());
+    assert_eq!(&rsdp[9..15], b"VERIDN");
+    assert_eq!(&rsdp[9..15], LINUX_RSDP_OEMID.as_slice());
+    assert_eq!(rsdp[15], 2, "revision 2 (ACPI 2.0 layout)");
+    assert_eq!(rsdp[15], LINUX_RSDP_REVISION);
+    // RSDT address (1.0 field) and XSDT address: zero, no root table.
+    assert_eq!(&rsdp[0x10..0x14], &[0, 0, 0, 0], "RSDT address must be zero");
+    assert_eq!(&rsdp[0x18..0x20], &[0; 8], "XSDT address must be zero");
+    // Length field covers the whole revision-2 structure.
+    assert_eq!(
+        u32::from_le_bytes(rsdp[0x14..0x18].try_into().unwrap()),
+        36,
+        "Length must be 36"
+    );
+    assert_eq!(&rsdp[0x21..0x24], &[0, 0, 0], "reserved tail must be zero");
+    // Checksums recomputed independently of the builder: the first
+    // 20 bytes and all 36 bytes each sum to 0 mod 256.
+    let sum20: u8 = rsdp[..20].iter().fold(0u8, |acc, &b| acc.wrapping_add(b));
+    assert_eq!(sum20, 0, "byte checksum over the first 20 bytes");
+    let sum36: u8 = rsdp.iter().fold(0u8, |acc, &b| acc.wrapping_add(b));
+    assert_eq!(sum36, 0, "extended checksum over all 36 bytes");
+    // Placement constants: window start, 16-byte aligned, wholly
+    // inside the BIOS scan window and guest RAM.
+    assert_eq!(LINUX_GUEST_BIOS_WINDOW_START, 0x000E_0000);
+    assert_eq!(LINUX_GUEST_BIOS_WINDOW_END, 0x0010_0000);
+    assert_eq!(LINUX_GUEST_RSDP_GPA, 0x000E_0000);
+    assert_eq!(LINUX_GUEST_RSDP_GPA % 16, 0, "scan steps are 16-byte aligned");
+    assert!(LINUX_GUEST_RSDP_GPA + LINUX_GUEST_RSDP_LEN as u64 <= LINUX_GUEST_BIOS_WINDOW_END);
+    assert!(LINUX_GUEST_RSDP_GPA + LINUX_GUEST_RSDP_LEN as u64 <= LINUX_GUEST_RAM_END);
+}
+
+#[test]
+fn guest_rsdp_placement_clears_composed_gpas_as_they_drift_upward() {
+    let initramfs_len = good_initramfs_bytes().len() as u64;
+    // Every composed shape: mock, kernel relocated by alignment in
+    // both senses (dividing the base, and onto/past the fixed
+    // initramfs base where the initramfs drifts up after the span),
+    // and the repo payload. Neither GPA can drift downward: kernel
+    // floor is the base load GPA, initramfs floor its fixed base.
+    let mut headers = vec![BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse")];
+    for alignment in [1u32, 0x1000, 0x0100_0000, 0x0200_0000, 0x0400_0000] {
+        let mut img = good_image();
+        set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, alignment);
+        headers.push(
+            BzImageHeader::parse(&img)
+                .unwrap_or_else(|e| panic!("alignment {alignment:#x} must parse: {e:?}")),
+        );
+    }
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    headers.push(BzImageHeader::parse(&bz_image).expect("repo bzImage must parse"));
+    for header in &headers {
+        let (kernel_gpa, initramfs_gpa) =
+            linux_guest_payload_load_gpas(header, initramfs_len)
+                .expect("composed GPAs must fit guest RAM");
+        assert!(
+            kernel_gpa >= LINUX_GUEST_KERNEL_GPA && kernel_gpa >= LINUX_GUEST_BIOS_WINDOW_END,
+            "kernel GPA {kernel_gpa:#x} must stay at/above its floor, past the BIOS window"
+        );
+        assert!(
+            initramfs_gpa >= LINUX_GUEST_INITRAMFS_GPA
+                && initramfs_gpa >= LINUX_GUEST_BIOS_WINDOW_END,
+            "initramfs GPA {initramfs_gpa:#x} must stay at/above its floor, past the BIOS window"
+        );
+        // Span used by the placement gate mirrors the helper's own:
+        // the larger of loaded protected bytes and init_size.
+        let span = core::cmp::max(
+            header.protected_mode_size as u64,
+            u64::from(header.init_size),
+        );
+        assert_eq!(
+            validate_linux_guest_rsdp_placement(
+                kernel_gpa,
+                span,
+                Some((initramfs_gpa, initramfs_len)),
+            ),
+            Ok(()),
+            "composed ranges must clear the RSDP range"
+        );
+        assert_eq!(
+            validate_linux_guest_rsdp_placement(kernel_gpa, span, None),
+            Ok(())
+        );
+    }
+    // End-to-end through payload validation, both sources, including
+    // a kernel relocated onto the fixed initramfs base.
+    super::linux_boot::validate_linux_payload(LinuxPayload::mock())
+        .expect("mock payload must validate with RSDP placement gate");
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0400_0000);
+    let relocated: &'static [u8] = Box::leak(Box::new(img));
+    super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+        relocated,
+        Some(leak_bytes(good_initramfs_bytes())),
+    ))
+    .expect("relocated embedded payload must validate with RSDP placement gate");
+    // Fixed low ranges keep their margin under a maximum-length
+    // cmdline: boot-params page and cmdline window both end below
+    // the RSDP GPA (VMX constants pinned in the source test below).
+    assert!(0x0009_0000u64 + 4096 <= LINUX_GUEST_RSDP_GPA);
+    assert!(
+        BOOT_PARAMS_CMDLINE_GPA + LINUX_GUEST_CMDLINE_WINDOW_LEN as u64
+            <= LINUX_GUEST_RSDP_GPA
+    );
+}
+
+#[test]
+fn guest_rsdp_placement_refuses_collisions_typed() {
+    let collides = Err(LinuxBootError::InvalidLinuxPayload(
+        "acpi RSDP placement collides with guest payload",
+    ));
+    let exceeds = Err(LinuxBootError::InvalidLinuxPayload(
+        "acpi RSDP placement exceeds guest RAM",
+    ));
+    // Kernel range inside the window, and straddling the RSDP start.
+    assert_eq!(
+        validate_linux_guest_rsdp_placement(LINUX_GUEST_RSDP_GPA, 4096, None),
+        collides
+    );
+    assert_eq!(
+        validate_linux_guest_rsdp_placement(LINUX_GUEST_RSDP_GPA - 0x100, 0x200, None),
+        collides
+    );
+    // Initramfs range straddling the RSDP end.
+    assert_eq!(
+        validate_linux_guest_rsdp_placement(
+            LINUX_GUEST_KERNEL_GPA,
+            4096,
+            Some((LINUX_GUEST_RSDP_GPA + 16, 4096)),
+        ),
+        collides
+    );
+    // Ranges ending exactly at the RSDP start or starting exactly at
+    // its end are disjoint, not collisions.
+    let rsdp_end = LINUX_GUEST_RSDP_GPA + LINUX_GUEST_RSDP_LEN as u64;
+    assert_eq!(
+        validate_linux_guest_rsdp_placement(LINUX_GUEST_RSDP_GPA - 0x1000, 0x1000, None),
+        Ok(())
+    );
+    assert_eq!(
+        validate_linux_guest_rsdp_placement(
+            LINUX_GUEST_KERNEL_GPA,
+            4096,
+            Some((rsdp_end, 4096)),
+        ),
+        Ok(())
+    );
+    // An empty range collides with nothing.
+    assert_eq!(
+        validate_linux_guest_rsdp_placement(LINUX_GUEST_RSDP_GPA, 0, Some((LINUX_GUEST_RSDP_GPA, 0))),
+        Ok(())
+    );
+    // Overflowing range ends refuse typed, never wrap into a pass.
+    assert_eq!(
+        validate_linux_guest_rsdp_placement(u64::MAX - 8, 16, None),
+        exceeds
+    );
+    assert_eq!(
+        validate_linux_guest_rsdp_placement(
+            LINUX_GUEST_KERNEL_GPA,
+            4096,
+            Some((u64::MAX - 8, 16)),
+        ),
+        exceeds
+    );
+}
+
+#[test]
+fn guest_rsdp_is_single_sourced_and_threaded_through_vmx() {
+    let linux_boot = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/linux_boot.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read linux_boot.rs: {e}"));
+    for needle in [
+        "pub const LINUX_GUEST_RSDP_GPA: u64 = LINUX_GUEST_BIOS_WINDOW_START;",
+        "pub const LINUX_GUEST_RSDP_LEN: usize = 36;",
+        "pub fn build_linux_guest_rsdp()",
+        "pub fn validate_linux_guest_rsdp_placement(",
+    ] {
+        assert!(linux_boot.contains(needle), "linux_boot.rs must own {needle}");
+    }
+    let vmx = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/vmx.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read vmx.rs: {e}"));
+    assert!(
+        vmx.contains("memory.load_at_gpa(LINUX_GUEST_RSDP_GPA, &build_linux_guest_rsdp())?;"),
+        "vmx prepare must load the shared RSDP bytes at the shared GPA"
+    );
+    assert!(
+        vmx.contains(
+            "LinuxPayloadRange::new(\"acpi rsdp\", LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN)"
+        ),
+        "vmx layout gate must carry the RSDP range against the fixed low ranges"
+    );
+    assert!(
+        !vmx.contains("const LINUX_GUEST_RSDP_GPA"),
+        "vmx.rs must not redefine the RSDP GPA; linux_boot.rs owns it"
+    );
+    assert!(
+        !vmx.contains("RSD PTR"),
+        "vmx.rs must not redefine the RSDP signature; linux_boot.rs owns it"
+    );
+    // Fixed low-range mirrors the placement margins rest on.
+    for needle in [
+        "const LINUX_BOOT_PARAMS_GPA: u64 = 0x0009_0000;",
+        "const LINUX_CMDLINE_GPA: u64 = 0x0009_8000;",
+        "const LINUX_STACK_TOP_GPA: u64 = 0x0008_0000;",
+    ] {
+        assert!(vmx.contains(needle), "vmx fixed GPA must stay pinned: {needle}");
+    }
+}

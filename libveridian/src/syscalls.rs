@@ -278,7 +278,8 @@ pub fn tcb_create(tcb_cptr: u64, user_arg0: u64) -> u64 {
     unsafe { syscall(SYS_TCB_CREATE, tcb_cptr, user_arg0, 0, 0, 0) }
 }
 
-/// Configure a managed user thread.
+/// Configure a managed user thread (no argv carriage: R9/R12 = 0/0,
+/// the exact pre-extension contract — Lane 3 proc11).
 #[inline(always)]
 pub fn tcb_configure(
     tcb_cptr: u64,
@@ -287,14 +288,34 @@ pub fn tcb_configure(
     vspace_root: u64,
     cspace_root_cptr: u64,
 ) -> u64 {
+    tcb_configure_with_args(tcb_cptr, entry, user_stack_top, vspace_root, cspace_root_cptr, 0, 0)
+}
+
+/// Configure a managed user thread carrying a user arg block
+/// (Lane 3 proc11: R9 = `arg_ptr`, R12 = `arg_len`; `(0, 0)` = no
+/// args). The kernel length-gates `arg_len` (1..=256) before
+/// copying, admits entry/args/caps, and stores the block in the
+/// target TCB for START delivery; refusal returns `u64::MAX`.
+#[inline(always)]
+pub fn tcb_configure_with_args(
+    tcb_cptr: u64,
+    entry: u64,
+    user_stack_top: u64,
+    vspace_root: u64,
+    cspace_root_cptr: u64,
+    arg_ptr: u64,
+    arg_len: u64,
+) -> u64 {
     unsafe {
-        syscall(
+        syscall7(
             SYS_TCB_CONFIGURE,
             tcb_cptr,
             entry,
             user_stack_top,
             vspace_root,
             cspace_root_cptr,
+            arg_ptr,
+            arg_len,
         )
     }
 }

@@ -1,0 +1,2544 @@
+//! Spawn-time admission validation matrix (Lane 3, Wave 7).
+//!
+//! Every test pins one DISTINCT [`SpawnError`] per fault class on the
+//! production admission path (`crate::spawn`, i.e.
+//! `kernel/src/sched/spawn.rs`):
+//!
+//! | # | fault class | expected error |
+//! |---|-------------|----------------|
+//! | 1 | zero / non-canonical / kernel-half entry | `InvalidEntryPoint` |
+//! | 2 | well-formed but unmapped entry | `EntryPointUnmapped` |
+//! | 3 | empty argument block | `EmptyArgBlock` |
+//! | 4 | oversized argument block (`MAX_ARG_BLOCK + 1`) | `ArgBlockTooLarge` |
+//! | 5 | empty initial capability set | `EmptyCapSet` |
+//! | 6 | null-typed or rightless initial capability | `InvalidCap` |
+//! | 7 | spawn into a full process table | `TableFull` |
+//!
+//! Boundary rule: an argument block (or cap set) of exactly the limit is
+//! admitted; limit + 1 is rejected. Every rejection test also asserts the
+//! table ledger is unchanged afterwards (no leaked slots, no half-built
+//! process).
+
+use crate::cap::capability::{CapRights, CapType, Capability};
+use crate::spawn::{
+    arg_delivery_layout, elf_entry_and_exec_windows, exec_window_for_pte_walk,
+    validate_arg_block_len, validate_args,
+    validate_caps, validate_entry_and_caps, validate_entry_args_and_caps, validate_entry_mapped,
+    walk_levels_unchanged, ExecWindow, SpawnError, SpawnRequest, SpawnTable, ENTRY_PAGE_SIZE,
+    MAX_ARG_BLOCK, MAX_EXEC_WINDOWS, MAX_INIT_CAPS, PTE_NO_EXECUTE, PTE_PRESENT, PTE_USER,
+};
+
+const TEXT_BASE: u64 = 0x400_000;
+const TEXT_LEN: u64 = 0x1000;
+
+fn windows() -> [ExecWindow; 1] {
+    [ExecWindow {
+        base: TEXT_BASE,
+        len: TEXT_LEN,
+    }]
+}
+
+fn good_cap() -> Capability {
+    Capability::new(CapType::Endpoint, CapRights::READ, 0x42)
+}
+
+fn request<'a>(
+    entry: u64,
+    args: &'a [u8],
+    caps: &'a [Capability],
+    windows: &'a [ExecWindow],
+) -> SpawnRequest<'a> {
+    SpawnRequest {
+        entry,
+        args,
+        caps,
+        exec_windows: windows,
+    }
+}
+
+fn valid_parts() -> ([u8; 64], [Capability; 1], [ExecWindow; 1]) {
+    ([0xA5; 64], [good_cap()], windows())
+}
+
+fn counts<const N: usize>(table: &SpawnTable<N>) -> (usize, usize) {
+    (table.used(), table.free())
+}
+
+/// 1a: zero entry point is malformed, not merely unmapped.
+#[test]
+fn zero_entry_rejected_as_invalid_entry() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let (args, caps, wins) = valid_parts();
+    let err = table
+        .spawn(&request(0, &args, &caps, &wins))
+        .expect_err("zero entry must be rejected");
+    assert_eq!(err, SpawnError::InvalidEntryPoint);
+    assert_eq!(counts(&table), before, "rejected spawn leaked table state");
+}
+
+/// 1b: kernel-half entry is malformed.
+#[test]
+fn kernel_half_entry_rejected_as_invalid_entry() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let (args, caps, wins) = valid_parts();
+    let err = table
+        .spawn(&request(0xFFFF_8000_0000_1000, &args, &caps, &wins))
+        .expect_err("kernel-half entry must be rejected");
+    assert_eq!(err, SpawnError::InvalidEntryPoint);
+    assert_eq!(counts(&table), before, "rejected spawn leaked table state");
+}
+
+/// 1c: non-canonical entry (above the user top, below the direct map).
+#[test]
+fn noncanonical_entry_rejected_as_invalid_entry() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let (args, caps, wins) = valid_parts();
+    let err = table
+        .spawn(&request(0x0000_C000_0000_0000, &args, &caps, &wins))
+        .expect_err("non-canonical entry must be rejected");
+    assert_eq!(err, SpawnError::InvalidEntryPoint);
+    assert_eq!(counts(&table), before, "rejected spawn leaked table state");
+}
+
+/// 2a: well-formed but uncovered entry gets its OWN error, not the
+/// malformed-entry error.
+#[test]
+fn wellformed_but_unmapped_entry_rejected() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let (args, caps, wins) = valid_parts();
+    let err = table
+        .spawn(&request(0x500_000, &args, &caps, &wins))
+        .expect_err("unmapped entry must be rejected");
+    assert_eq!(err, SpawnError::EntryPointUnmapped);
+    assert_ne!(
+        err,
+        SpawnError::InvalidEntryPoint,
+        "unmapped must stay distinct from malformed"
+    );
+    assert_eq!(counts(&table), before, "rejected spawn leaked table state");
+}
+
+/// 2b: executable windows are half-open — the first byte past the end is
+/// already unmapped.
+#[test]
+fn entry_at_window_end_is_unmapped() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let (args, caps, wins) = valid_parts();
+    let err = table
+        .spawn(&request(TEXT_BASE + TEXT_LEN, &args, &caps, &wins))
+        .expect_err("window-end entry must be rejected");
+    assert_eq!(err, SpawnError::EntryPointUnmapped);
+    assert_eq!(counts(&table), before, "rejected spawn leaked table state");
+    // The last covered byte still admits the spawn.
+    let slot = table
+        .spawn(&request(TEXT_BASE + TEXT_LEN - 1, &args, &caps, &wins))
+        .expect("window-last byte must be mapped");
+    assert_eq!(slot, 0);
+    assert_eq!(table.used(), 1);
+}
+
+/// 3: empty argument block.
+#[test]
+fn empty_arg_block_rejected() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let (_, caps, wins) = valid_parts();
+    let empty: [u8; 0] = [];
+    let err = table
+        .spawn(&request(TEXT_BASE + 0x10, &empty, &caps, &wins))
+        .expect_err("empty argument block must be rejected");
+    assert_eq!(err, SpawnError::EmptyArgBlock);
+    assert_eq!(counts(&table), before, "rejected spawn leaked table state");
+}
+
+/// 4a (boundary): exactly-at-limit argument block is admitted.
+#[test]
+fn args_exactly_at_limit_admitted() {
+    let mut table = SpawnTable::<4>::new();
+    let args = vec![0xA5u8; MAX_ARG_BLOCK];
+    let (_, caps, wins) = valid_parts();
+    let slot = table
+        .spawn(&request(TEXT_BASE + 0x10, &args, &caps, &wins))
+        .expect("exactly-at-limit args must be admitted");
+    assert_eq!(slot, 0);
+    assert_eq!((table.used(), table.free()), (1, 3));
+}
+
+/// 4b (boundary): limit + 1 is rejected with its own error.
+#[test]
+fn args_one_over_limit_rejected() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let args = vec![0xA5u8; MAX_ARG_BLOCK + 1];
+    let (_, caps, wins) = valid_parts();
+    let err = table
+        .spawn(&request(TEXT_BASE + 0x10, &args, &caps, &wins))
+        .expect_err("oversized argument block must be rejected");
+    assert_eq!(err, SpawnError::ArgBlockTooLarge);
+    assert_ne!(err, SpawnError::EmptyArgBlock);
+    assert_eq!(counts(&table), before, "rejected spawn leaked table state");
+}
+
+/// 5: empty initial capability set.
+#[test]
+fn empty_cap_set_rejected() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let (args, _, wins) = valid_parts();
+    let none: [Capability; 0] = [];
+    let err = table
+        .spawn(&request(TEXT_BASE + 0x10, &args, &none, &wins))
+        .expect_err("empty capability set must be rejected");
+    assert_eq!(err, SpawnError::EmptyCapSet);
+    assert_eq!(counts(&table), before, "rejected spawn leaked table state");
+}
+
+/// 6a: null-typed capability in the initial set.
+#[test]
+fn null_typed_cap_rejected() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let (args, _, wins) = valid_parts();
+    let caps = [Capability::null()];
+    let err = table
+        .spawn(&request(TEXT_BASE + 0x10, &args, &caps, &wins))
+        .expect_err("null-typed cap must be rejected");
+    assert_eq!(err, SpawnError::InvalidCap);
+    assert_eq!(counts(&table), before, "rejected spawn leaked table state");
+}
+
+/// 6b: rightless capability in the initial set (a grant that grants
+/// nothing is not a valid initial capability).
+#[test]
+fn rightless_cap_rejected() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let (args, _, wins) = valid_parts();
+    let caps = [Capability::new(CapType::Endpoint, CapRights::NONE, 0x42)];
+    let err = table
+        .spawn(&request(TEXT_BASE + 0x10, &args, &caps, &wins))
+        .expect_err("rightless cap must be rejected");
+    assert_eq!(err, SpawnError::InvalidCap);
+    assert_eq!(counts(&table), before, "rejected spawn leaked table state");
+}
+
+/// 6c (boundary): exactly-at-limit cap set is admitted.
+#[test]
+fn caps_exactly_at_limit_admitted() {
+    let mut table = SpawnTable::<4>::new();
+    let many = vec![good_cap(); MAX_INIT_CAPS];
+    let (args, _, wins) = valid_parts();
+    let slot = table
+        .spawn(&request(TEXT_BASE + 0x10, &args, &many, &wins))
+        .expect("exactly-at-limit cap set must be admitted");
+    assert_eq!(slot, 0);
+    assert_eq!(table.used(), 1);
+}
+
+/// 6d: one capability over the limit is rejected before per-cap checks.
+#[test]
+fn too_many_caps_rejected() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let many = vec![good_cap(); MAX_INIT_CAPS + 1];
+    let (args, _, wins) = valid_parts();
+    let err = table
+        .spawn(&request(TEXT_BASE + 0x10, &args, &many, &wins))
+        .expect_err("oversized capability set must be rejected");
+    assert_eq!(err, SpawnError::TooManyCaps);
+    assert_ne!(err, SpawnError::EmptyCapSet);
+    assert_eq!(counts(&table), before, "rejected spawn leaked table state");
+}
+
+/// 7: an otherwise-valid spawn into a full table fails WITHOUT touching
+/// the ledger.
+#[test]
+fn spawn_into_full_table_rejected() {
+    let mut table = SpawnTable::<4>::new();
+    let (args, caps, wins) = valid_parts();
+    for expect_slot in 0..4 {
+        let slot = table
+            .spawn(&request(TEXT_BASE + 0x10, &args, &caps, &wins))
+            .expect("fill spawn must succeed");
+        assert_eq!(slot, expect_slot, "slots must be claimed lowest-first");
+    }
+    assert!(table.is_full());
+    assert_eq!((table.used(), table.free()), (4, 0));
+    let err = table
+        .spawn(&request(TEXT_BASE + 0x20, &args, &caps, &wins))
+        .expect_err("spawn into a full table must be rejected");
+    assert_eq!(err, SpawnError::TableFull);
+    assert_eq!(
+        (table.used(), table.free()),
+        (4, 0),
+        "full-table rejection mutated the ledger"
+    );
+}
+
+/// Sweep: every fault class on a half-filled table leaves (used, free)
+/// bit-identical — no leaked slots, no half-built process.
+#[test]
+fn every_rejection_leaves_table_unchanged() {
+    let mut table = SpawnTable::<4>::new();
+    let (args, caps, wins) = valid_parts();
+    table
+        .spawn(&request(TEXT_BASE + 0x10, &args, &caps, &wins))
+        .expect("setup spawn must succeed");
+    let before = counts(&table);
+    assert_eq!(before, (1, 3));
+
+    let big_args = vec![0xA5u8; MAX_ARG_BLOCK + 1];
+    let many_caps = vec![good_cap(); MAX_INIT_CAPS + 1];
+    let null_caps = [Capability::null()];
+    let empty_args: [u8; 0] = [];
+    let empty_caps: [Capability; 0] = [];
+    let faults: [(&str, u64, &[u8], &[Capability]); 7] = [
+        ("zero-entry", 0, &args, &caps),
+        ("unmapped-entry", 0x600_000, &args, &caps),
+        ("empty-args", TEXT_BASE + 0x10, &empty_args, &caps),
+        ("huge-args", TEXT_BASE + 0x10, &big_args, &caps),
+        ("empty-caps", TEXT_BASE + 0x10, &args, &empty_caps),
+        ("null-cap", TEXT_BASE + 0x10, &args, &null_caps),
+        ("many-caps", TEXT_BASE + 0x10, &args, &many_caps),
+    ];
+    let mut seen = [false; 7];
+    for (i, (name, entry, fargs, fcaps)) in faults.iter().enumerate() {
+        let err = table
+            .spawn(&request(*entry, fargs, fcaps, &wins))
+            .unwrap_err();
+        let _ = name;
+        seen[i] = !matches!(err, SpawnError::TableFull);
+        assert_eq!(
+            counts(&table),
+            before,
+            "fault {name} mutated the table ledger"
+        );
+    }
+    assert!(
+        seen.iter().all(|s| *s),
+        "every fault must fail validation before capacity is consulted"
+    );
+}
+
+/// Validation precedes capacity: a malformed request against a FULL table
+/// reports the validation error, never `TableFull`.
+#[test]
+fn validation_precedes_capacity() {
+    let mut table = SpawnTable::<2>::new();
+    let (args, caps, wins) = valid_parts();
+    for _ in 0..2 {
+        table
+            .spawn(&request(TEXT_BASE + 0x10, &args, &caps, &wins))
+            .expect("fill spawn must succeed");
+    }
+    assert!(table.is_full());
+    let err = table
+        .spawn(&request(0, &args, &caps, &wins))
+        .expect_err("malformed request on a full table must still be validated");
+    assert_eq!(err, SpawnError::InvalidEntryPoint);
+    assert_ne!(err, SpawnError::TableFull);
+    assert_eq!((table.used(), table.free()), (2, 0));
+}
+
+/// Slot lifecycle: release returns exactly one slot, double-release and
+/// out-of-range release are refused without ledger drift.
+#[test]
+fn release_frees_slot_for_reuse() {
+    let mut table = SpawnTable::<2>::new();
+    let (args, caps, wins) = valid_parts();
+    table
+        .spawn(&request(TEXT_BASE + 0x10, &args, &caps, &wins))
+        .expect("fill 0");
+    table
+        .spawn(&request(TEXT_BASE + 0x20, &args, &caps, &wins))
+        .expect("fill 1");
+    assert!(table.is_full());
+    assert!(table.release(0), "release of a live slot must succeed");
+    assert_eq!((table.used(), table.free()), (1, 1));
+    assert!(!table.release(0), "double release must be refused");
+    assert!(!table.release(9), "out-of-range release must be refused");
+    assert_eq!((table.used(), table.free()), (1, 1));
+    let slot = table
+        .spawn(&request(TEXT_BASE + 0x30, &args, &caps, &wins))
+        .expect("spawn after release must succeed");
+    assert_eq!(slot, 0, "the freed slot must be reused lowest-first");
+    assert_eq!((table.used(), table.free()), (2, 0));
+}
+
+/// Contract pins: all eight `reason()` strings are pairwise distinct and
+/// share the additive-only `spn-` namespace (no reuse of an existing ABI
+/// code, no renumbering surface).
+#[test]
+fn reason_strings_are_distinct_and_namespaced() {
+    let reasons = [
+        SpawnError::InvalidEntryPoint.reason(),
+        SpawnError::EntryPointUnmapped.reason(),
+        SpawnError::EmptyArgBlock.reason(),
+        SpawnError::ArgBlockTooLarge.reason(),
+        SpawnError::EmptyCapSet.reason(),
+        SpawnError::TooManyCaps.reason(),
+        SpawnError::InvalidCap.reason(),
+        SpawnError::TableFull.reason(),
+    ];
+    for r in reasons {
+        assert!(
+            r.starts_with("spn-"),
+            "reason {r} must live in the spn- namespace"
+        );
+    }
+    for i in 0..reasons.len() {
+        for j in (i + 1)..reasons.len() {
+            assert_ne!(
+                reasons[i], reasons[j],
+                "reason strings must be pairwise distinct"
+            );
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// Lane 3 Wave-9: production-door wiring. The doors
+// (`loader::spawn_user_process`, `consumer::spawn_component`) cannot run
+// on the host, so these tests exercise the exact pure helpers they call
+// (`elf_entry_and_exec_windows`, `validate_entry_mapped`,
+// `validate_caps`) in door order over a `SpawnTable` ledger, plus
+// source pins proving the calls precede allocation in production code.
+// ---------------------------------------------------------------------
+
+const PT_LOAD: u32 = 1;
+const PF_X: u32 = 1;
+const PF_R: u32 = 4;
+
+/// Build a minimal ELF64 image: 64-byte header + `segs` program headers
+/// `(p_type, p_flags, p_vaddr, p_memsz)`, zero-filled payload.
+fn make_elf(entry: u64, segs: &[(u32, u32, u64, u64)]) -> Vec<u8> {
+    let mut elf = vec![0u8; 64 + 56 * segs.len()];
+    elf[0] = 0x7F;
+    elf[1] = b'E';
+    elf[2] = b'L';
+    elf[3] = b'F';
+    elf[18..20].copy_from_slice(&0x3Eu16.to_le_bytes());
+    elf[24..32].copy_from_slice(&entry.to_le_bytes());
+    elf[32..40].copy_from_slice(&64u64.to_le_bytes());
+    elf[54..56].copy_from_slice(&56u16.to_le_bytes());
+    elf[56..58].copy_from_slice(&(segs.len() as u16).to_le_bytes());
+    for (i, (p_type, p_flags, p_vaddr, p_memsz)) in segs.iter().enumerate() {
+        let base = 64 + 56 * i;
+        elf[base..base + 4].copy_from_slice(&p_type.to_le_bytes());
+        elf[base + 4..base + 8].copy_from_slice(&p_flags.to_le_bytes());
+        elf[base + 16..base + 24].copy_from_slice(&p_vaddr.to_le_bytes());
+        elf[base + 40..base + 48].copy_from_slice(&p_memsz.to_le_bytes());
+    }
+    elf
+}
+
+fn good_elf() -> Vec<u8> {
+    make_elf(
+        TEXT_BASE + 0x10,
+        &[
+            (PT_LOAD, PF_X | PF_R, TEXT_BASE, TEXT_LEN),
+            (PT_LOAD, 2, TEXT_BASE + 0x2_0000, 0x1000),
+        ],
+    )
+}
+
+/// Door sequence mirror: parse ELF evidence, validate entry, validate
+/// caps, then claim a ledger slot. The one-byte args sentinel exists
+/// only so the test harness can claim through `SpawnTable::spawn`
+/// (which re-runs the full `validate_request`); production doors claim
+/// scheduler slots, not `SpawnTable` slots, and pass no arg block.
+fn door_spawn<const N: usize>(
+    table: &mut SpawnTable<N>,
+    elf: &[u8],
+    caps: &[Capability],
+) -> Result<usize, SpawnError> {
+    let (entry, wins, n) = elf_entry_and_exec_windows(elf).ok_or(SpawnError::InvalidEntryPoint)?;
+    validate_entry_mapped(entry, &wins[..n])?;
+    validate_caps(caps)?;
+    table.spawn(&SpawnRequest {
+        entry,
+        args: &[1u8],
+        caps,
+        exec_windows: &wins[..n],
+    })
+}
+
+#[test]
+fn elf_parse_yields_entry_and_exec_windows_only() {
+    let elf = good_elf();
+    let (entry, wins, n) = elf_entry_and_exec_windows(&elf).expect("well-formed ELF must parse");
+    assert_eq!(entry, TEXT_BASE + 0x10);
+    assert_eq!(n, 1, "only the executable PT_LOAD yields a window");
+    assert_eq!(wins[0].base, TEXT_BASE);
+    assert_eq!(wins[0].len, TEXT_LEN);
+    assert_eq!(validate_entry_mapped(entry, &wins[..n]), Ok(()));
+}
+
+#[test]
+fn elf_entry_in_nonexec_segment_is_unmapped() {
+    let elf = make_elf(
+        TEXT_BASE + 0x2_0010,
+        &[
+            (PT_LOAD, PF_X | PF_R, TEXT_BASE, TEXT_LEN),
+            (PT_LOAD, 2, TEXT_BASE + 0x2_0000, 0x1000),
+        ],
+    );
+    let (entry, wins, n) = elf_entry_and_exec_windows(&elf).expect("must parse");
+    assert_eq!(
+        validate_entry_mapped(entry, &wins[..n]),
+        Err(SpawnError::EntryPointUnmapped),
+        "entry in a data segment must not be admitted by an exec window elsewhere"
+    );
+}
+
+#[test]
+fn elf_kernel_entry_rejected_as_invalid() {
+    let elf = make_elf(
+        0xFFFF_8000_0000_1000,
+        &[(PT_LOAD, PF_X, 0xFFFF_8000_0000_1000, 0x1000)],
+    );
+    let (entry, wins, n) = elf_entry_and_exec_windows(&elf).expect("must parse");
+    assert_eq!(
+        validate_entry_mapped(entry, &wins[..n]),
+        Err(SpawnError::InvalidEntryPoint),
+        "kernel-half entry is malformed even when a segment covers it"
+    );
+}
+
+#[test]
+fn malformed_elf_fails_closed() {
+    assert_eq!(elf_entry_and_exec_windows(&[0u8; 10]), None, "short header");
+    let mut bad_magic = good_elf();
+    bad_magic[1] = b'X';
+    assert_eq!(elf_entry_and_exec_windows(&bad_magic), None, "bad magic");
+    let mut truncated = good_elf();
+    truncated.truncate(64 + 20);
+    assert_eq!(
+        elf_entry_and_exec_windows(&truncated),
+        None,
+        "program-header table out of bounds"
+    );
+    let mut small_phdr = good_elf();
+    small_phdr[54..56].copy_from_slice(&40u16.to_le_bytes());
+    assert_eq!(
+        elf_entry_and_exec_windows(&small_phdr),
+        None,
+        "phentsize below one Elf64Phdr"
+    );
+}
+
+#[test]
+fn covering_window_first_when_entry_beyond_window_cap() {
+    let mut segs: Vec<(u32, u32, u64, u64)> = Vec::new();
+    for i in 0..6u64 {
+        segs.push((PT_LOAD, PF_X, 0x400_000 + i * 0x1_0000, 0x1000));
+    }
+    // Entry lives in the sixth executable segment, past the 4-window cap.
+    let elf = make_elf(0x400_000 + 5 * 0x1_0000 + 0x10, &segs);
+    let (entry, wins, n) = elf_entry_and_exec_windows(&elf).expect("must parse");
+    assert_eq!(n, MAX_EXEC_WINDOWS);
+    assert!(
+        wins[0].covers(entry),
+        "covering window must be consulted first"
+    );
+    assert_eq!(validate_entry_mapped(entry, &wins[..n]), Ok(()));
+    // An entry no segment covers still rejects against the capped set.
+    assert_eq!(
+        validate_entry_mapped(0x900_000, &wins[..n]),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+}
+
+#[test]
+fn validate_entry_and_caps_precedence() {
+    let caps = [good_cap()];
+    let null_caps = [Capability::null()];
+    // Entry faults beat cap faults (checks 1-2 before 4).
+    assert_eq!(
+        validate_entry_and_caps(0, &null_caps, &windows()),
+        Err(SpawnError::InvalidEntryPoint)
+    );
+    assert_eq!(
+        validate_entry_and_caps(0x500_000, &null_caps, &windows()),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+    // Valid entry: cap faults report with their own errors.
+    assert_eq!(
+        validate_entry_and_caps(TEXT_BASE + 0x10, &null_caps, &windows()),
+        Err(SpawnError::InvalidCap)
+    );
+    let none: [Capability; 0] = [];
+    assert_eq!(
+        validate_entry_and_caps(TEXT_BASE + 0x10, &none, &windows()),
+        Err(SpawnError::EmptyCapSet)
+    );
+    assert_eq!(
+        validate_entry_and_caps(TEXT_BASE + 0x10, &caps, &windows()),
+        Ok(())
+    );
+}
+
+/// Wave-9 door proof, admitted path: a well-formed ELF + valid root cap
+/// spawns exactly as before (slot claimed, ledger advances by one).
+#[test]
+fn door_admitted_path_claims_one_slot() {
+    let mut table = SpawnTable::<4>::new();
+    let caps = [Capability::new(CapType::CNode, CapRights::ALL, 0x42)];
+    let slot = door_spawn(&mut table, &good_elf(), &caps).expect("good ELF must be admitted");
+    assert_eq!(slot, 0);
+    assert_eq!((table.used(), table.free()), (1, 3));
+}
+
+/// Wave-9 door proof, refused entry: validation runs before the ledger
+/// claim, so a rejected ELF allocates nothing (ledger bit-identical).
+#[test]
+fn door_refused_entry_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let caps = [good_cap()];
+    let before = counts(&table);
+    let kernel_elf = make_elf(
+        0xFFFF_8000_0000_1000,
+        &[(PT_LOAD, PF_X, 0xFFFF_8000_0000_1000, 0x1000)],
+    );
+    assert_eq!(
+        door_spawn(&mut table, &kernel_elf, &caps),
+        Err(SpawnError::InvalidEntryPoint)
+    );
+    assert_eq!(counts(&table), before);
+    // Malformed ELF is refused at parse, likewise allocating nothing.
+    assert_eq!(
+        door_spawn(&mut table, &[0u8; 8], &caps),
+        Err(SpawnError::InvalidEntryPoint)
+    );
+    assert_eq!(counts(&table), before);
+}
+
+/// Wave-9 door proof, refused cap: a null root cap rejects after the
+/// entry check but still before any slot claim.
+#[test]
+fn door_refused_cap_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let caps = [Capability::null()];
+    assert_eq!(
+        door_spawn(&mut table, &good_elf(), &caps),
+        Err(SpawnError::InvalidCap)
+    );
+    assert_eq!(counts(&table), before, "refused cap must leak no slot");
+}
+
+/// Source pin: the loader door validates the ELF entry before its first
+/// (PML4) allocation, and validates the root cap before thread creation.
+#[test]
+fn loader_door_validates_before_allocation_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/loader/mod.rs");
+    let fn_at = src
+        .find("pub fn spawn_user_process")
+        .expect("loader door must exist");
+    let body = &src[fn_at..];
+    let val_at = body
+        .find("validate_entry_mapped")
+        .expect("loader door must call spawn admission");
+    let alloc_at = body
+        .find("allocate_with_color(0, cache_color)")
+        .expect("loader PML4 allocation must exist");
+    assert!(
+        val_at < alloc_at,
+        "loader admission must precede the PML4 allocation"
+    );
+    assert!(
+        body.contains("validate_caps"),
+        "loader door must validate the root cap"
+    );
+}
+
+/// Source pin: the consumer door validates the ELF entry before its
+/// first (VSpace) allocation, and validates the root cap afterwards.
+#[test]
+fn consumer_door_validates_before_allocation_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/component/consumer.rs");
+    let fn_at = src
+        .find("fn spawn_component")
+        .expect("consumer spawn door must exist");
+    let body = &src[fn_at..];
+    let val_at = body
+        .find("validate_entry_mapped")
+        .expect("consumer door must call spawn admission");
+    let alloc_at = body
+        .find("create_new_vspace")
+        .expect("consumer VSpace allocation must exist");
+    assert!(
+        val_at < alloc_at,
+        "consumer admission must precede the VSpace allocation"
+    );
+    assert!(
+        body.contains("validate_caps"),
+        "consumer door must validate the root cap"
+    );
+}
+
+// ---------------------------------------------------------------------
+// Lane 3 orch2 Wave-5: SYS_TCB_CREATE cap-only admission. The door
+// (`kernel/src/syscall/mod.rs`, SYS_TCB_CREATE arm) cannot run on the
+// host, so these tests mirror its exact admission step —
+// `validate_caps` over the two capabilities the door actually carries,
+// before `create_managed_user_thread` claims a slot — over a
+// `SpawnTable` ledger, plus a source pin proving the call precedes
+// creation in production code. Door evidence, as found in the arm:
+// `tcb_cap` is `lookup_typed_cptr(..., Tcb, WRITE)` (authority over the
+// unbound TCB object) and `cspace_root` is `current_cspace_root()`
+// (CNode type checked there, rights NOT checked there; the root that
+// `create_managed_user_thread` installs on the child). Entry admission
+// cannot apply at CREATE (managed threads are created Inactive with no
+// entry point; RSI is the user arg0).
+// ---------------------------------------------------------------------
+
+/// Mirror of the production root cap: `create_root_cspace` mints
+/// `Capability::new(CapType::CNode, CapRights::ALL, root_cnode_id)`.
+fn door_root_cap() -> Capability {
+    Capability::new(CapType::CNode, CapRights::ALL, 0x42)
+}
+
+/// Mirror of the door's TCB authority cap after the WRITE rights leg of
+/// `lookup_typed_cptr`.
+fn door_tcb_cap() -> Capability {
+    Capability::new(CapType::Tcb, CapRights::WRITE, 0x1001)
+}
+
+/// TCB_CREATE door sequence mirror: validate the door-carried caps,
+/// then claim a ledger slot. The sentinel entry/args exist only so the
+/// host ledger can claim through `SpawnTable::spawn` (which re-runs the
+/// full `validate_request`); production claims a scheduler slot and
+/// has no entry or arg block at this door.
+fn tcb_create_door_spawn<const N: usize>(
+    table: &mut SpawnTable<N>,
+    door_caps: &[Capability],
+) -> Result<usize, SpawnError> {
+    validate_caps(door_caps)?;
+    table.spawn(&SpawnRequest {
+        entry: TEXT_BASE + 0x10,
+        args: &[1u8],
+        caps: door_caps,
+        exec_windows: &windows(),
+    })
+}
+
+/// Admitted path: WRITE TCB authority + ALL-rights CNode root (the only
+/// shapes the production lookups and `create_root_cspace` produce)
+/// passes cap-only admission and claims exactly one slot.
+#[test]
+fn tcb_create_door_admitted_path_claims_one_slot() {
+    let mut table = SpawnTable::<4>::new();
+    let door_caps = [door_tcb_cap(), door_root_cap()];
+    let slot =
+        tcb_create_door_spawn(&mut table, &door_caps).expect("door-shaped caps must be admitted");
+    assert_eq!(slot, 0);
+    assert_eq!((table.used(), table.free()), (1, 3));
+}
+
+/// Refused root (the new guard): `current_cspace_root` checks only the
+/// CNode type, so a rightless CNode root reached the door unchecked
+/// before this wiring. The seam refuses it before any slot is claimed.
+#[test]
+fn tcb_create_door_rightless_root_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let rightless_root = Capability::new(CapType::CNode, CapRights::NONE, 0x42);
+    let door_caps = [door_tcb_cap(), rightless_root];
+    assert_eq!(
+        tcb_create_door_spawn(&mut table, &door_caps),
+        Err(SpawnError::InvalidCap),
+        "rightless CSpace root must be refused at the TCB_CREATE seam"
+    );
+    assert_eq!(counts(&table), before, "refused root must leak no slot");
+}
+
+/// Refused root: a null root cap is refused by the same seam leg
+/// (defense in depth behind the CNode type check).
+#[test]
+fn tcb_create_door_null_root_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let door_caps = [door_tcb_cap(), Capability::null()];
+    assert_eq!(
+        tcb_create_door_spawn(&mut table, &door_caps),
+        Err(SpawnError::InvalidCap)
+    );
+    assert_eq!(counts(&table), before, "null root must leak no slot");
+}
+
+/// Refused authority: re-checked at the seam even though
+/// `lookup_typed_cptr` already requires WRITE, so the door does not
+/// depend on lookup internals for its admission leg.
+#[test]
+fn tcb_create_door_rightless_tcb_authority_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let rightless_tcb = Capability::new(CapType::Tcb, CapRights::NONE, 0x1001);
+    let door_caps = [rightless_tcb, door_root_cap()];
+    assert_eq!(
+        tcb_create_door_spawn(&mut table, &door_caps),
+        Err(SpawnError::InvalidCap)
+    );
+    assert_eq!(
+        counts(&table),
+        before,
+        "refused authority must leak no slot"
+    );
+}
+
+/// Source pin: the SYS_TCB_CREATE arm validates caps (fail-closed,
+/// `u64::MAX` return) before `create_managed_user_thread` allocates
+/// the thread slot.
+#[test]
+fn tcb_create_door_validates_caps_before_creation_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let arm_at = src
+        .find("SYS_TCB_CREATE =>")
+        .expect("SYS_TCB_CREATE arm must exist");
+    let rest = &src[arm_at..];
+    let arm_end = rest
+        .find("SYS_PROCESS_EXIT =>")
+        .expect("next arm after SYS_TCB_CREATE must remain SYS_PROCESS_EXIT");
+    let arm = &rest[..arm_end];
+    let val_at = arm
+        .find("spawn::validate_caps(")
+        .expect("TCB_CREATE door must call spawn cap admission");
+    let create_at = arm
+        .find("create_managed_user_thread(")
+        .expect("TCB_CREATE door must create the managed thread");
+    assert!(
+        val_at < create_at,
+        "cap admission must precede managed-thread creation (allocation)"
+    );
+    let fail_at = arm[val_at..]
+        .find("return u64::MAX")
+        .expect("cap refusal must fail closed with u64::MAX");
+    assert!(
+        arm[..val_at + fail_at].contains("err.reason()"),
+        "cap refusal must report the spn- reason"
+    );
+}
+
+// ---------------------------------------------------------------------
+// Lane 3 proc5 + proc6: SYS_TCB_CONFIGURE entry-window admission
+// and TOCTOU re-walk. The door (`kernel/src/syscall/mod.rs`,
+// SYS_TCB_CONFIGURE arm) cannot run on the host, so these tests
+// mirror its exact admission steps — derive the entry page's exec
+// window from the walked PTE levels, validate it fail-closed, and
+// (proc6) immediately before committing, re-walk and diverge-check
+// a second time — over a `SpawnTable` ledger, plus a source pin
+// proving the calls precede stack allocation and
+// `configure_user_thread_identity` in production code, and that the
+// re-walk sits between the allocation and the commit. Door
+// evidence, as found in the arm: the target VSpace root is resolved
+// before this step (target's own root, or a caller-owned explicit
+// root), and `inspect_page` walks it allocation-free under
+// `vspace_thread_admission_begin`.
+// ---------------------------------------------------------------------
+
+/// Present + user + executable level (the shape every level of a
+/// legitimately ELF-mapped entry page carries).
+const LVL_USER_EXEC: u64 = PTE_PRESENT | PTE_USER;
+/// Present + user + NX level (a data mapping).
+const LVL_USER_NX: u64 = PTE_PRESENT | PTE_USER | PTE_NO_EXECUTE;
+/// Present + supervisor + executable level (a kernel mapping).
+const LVL_SUP_EXEC: u64 = PTE_PRESENT;
+/// Absent level.
+const LVL_ABSENT: u64 = 0;
+
+/// Accessed/dirty bits the CPU may set with no owner edit; the
+/// proc6 divergence check masks them out (every other bit is
+/// mapping identity), mirroring the production `AD_MASK`.
+const LVL_AD_MASK: u64 = (1 << 5) | (1 << 6);
+
+/// Door sequence mirror (proc6): first walk derives the window and
+/// validates exactly as production; then, immediately before the
+/// commit-equivalent claim, a fresh re-walk must match the first
+/// (accessed/dirty masked) and re-validate. Any divergence refuses
+/// with nothing claimed, as production refuses with no identity
+/// change. The sentinel args/caps exist only so the host ledger
+/// can claim through `SpawnTable::spawn`; production commits thread
+/// identity, not a ledger slot.
+fn tcb_configure_door_spawn_rewalk<const N: usize>(
+    table: &mut SpawnTable<N>,
+    entry: u64,
+    first_levels: &[u64],
+    second_levels: &[u64],
+) -> Result<usize, SpawnError> {
+    let first_window = exec_window_for_pte_walk(entry, first_levels);
+    let mut first_windows = [ExecWindow { base: 0, len: 0 }; 1];
+    let first_n = match first_window {
+        Some(w) => {
+            first_windows[0] = w;
+            1
+        }
+        None => 0,
+    };
+    validate_entry_mapped(entry, &first_windows[..first_n])?;
+    let second_window = exec_window_for_pte_walk(entry, second_levels);
+    let unchanged =
+        second_window == first_window && walk_levels_unchanged(first_levels, second_levels);
+    if !unchanged {
+        return Err(SpawnError::EntryPointUnmapped);
+    }
+    let mut second_windows = [ExecWindow { base: 0, len: 0 }; 1];
+    let second_n = match second_window {
+        Some(w) => {
+            second_windows[0] = w;
+            1
+        }
+        None => 0,
+    };
+    validate_entry_mapped(entry, &second_windows[..second_n])?;
+    table.spawn(&SpawnRequest {
+        entry,
+        args: &[1u8],
+        caps: &[good_cap()],
+        exec_windows: &second_windows[..second_n],
+    })
+}
+
+/// Single-walk door mirror for the pre-proc6 cases: both walks see
+/// the same levels (no concurrent owner edit in between).
+fn tcb_configure_door_spawn<const N: usize>(
+    table: &mut SpawnTable<N>,
+    entry: u64,
+    levels: &[u64],
+) -> Result<usize, SpawnError> {
+    tcb_configure_door_spawn_rewalk(table, entry, levels, levels)
+}
+
+/// Admitted path: a four-level user+executable walk derives exactly
+/// the entry page window and claims exactly one slot.
+#[test]
+fn tcb_configure_door_admitted_walk_claims_one_slot() {
+    let entry = TEXT_BASE + 0x10;
+    let levels = [LVL_USER_EXEC; 4];
+    let window = exec_window_for_pte_walk(entry, &levels).expect("user+exec walk must admit");
+    assert_eq!(window.base, TEXT_BASE);
+    assert_eq!(window.len, ENTRY_PAGE_SIZE);
+    let mut table = SpawnTable::<4>::new();
+    let slot = tcb_configure_door_spawn(&mut table, entry, &levels)
+        .expect("door-shaped admitted walk must claim a slot");
+    assert_eq!(slot, 0);
+    assert_eq!((table.used(), table.free()), (1, 3));
+}
+
+/// Admitted path: a huge-page leaf (two walked levels, leaf at PDPTE)
+/// still admits via its entry-page sub-window.
+#[test]
+fn tcb_configure_door_huge_leaf_walk_admitted() {
+    let entry = TEXT_BASE + 0x10;
+    let levels = [LVL_USER_EXEC; 2];
+    let window = exec_window_for_pte_walk(entry, &levels).expect("huge leaf must admit");
+    assert!(
+        window.covers(entry),
+        "entry-page window must cover the entry"
+    );
+    let mut table = SpawnTable::<4>::new();
+    assert_eq!(tcb_configure_door_spawn(&mut table, entry, &levels), Ok(0));
+}
+
+/// Refused: an NX leaf is a data page, not an entry window — refused
+/// before any slot is claimed.
+#[test]
+fn tcb_configure_door_nx_leaf_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let levels = [LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_NX];
+    assert_eq!(
+        tcb_configure_door_spawn(&mut table, TEXT_BASE + 0x10, &levels),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+    assert_eq!(counts(&table), before);
+}
+
+/// Refused: an absent leaf (entry page not mapped in the target
+/// VSpace) — including the truncated-walk shape where only the
+/// present parents were collected.
+#[test]
+fn tcb_configure_door_absent_leaf_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let absent_leaf = [LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_ABSENT];
+    assert_eq!(
+        tcb_configure_door_spawn(&mut table, TEXT_BASE + 0x10, &absent_leaf),
+        Err(SpawnError::EntryPointUnmapped),
+        "absent leaf must refuse, not admit on its parents"
+    );
+    let parents_only = [LVL_USER_EXEC, LVL_ABSENT];
+    assert_eq!(
+        tcb_configure_door_spawn(&mut table, TEXT_BASE + 0x10, &parents_only),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+    let no_walk: [u64; 0] = [];
+    assert_eq!(
+        tcb_configure_door_spawn(&mut table, TEXT_BASE + 0x10, &no_walk),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+    assert_eq!(counts(&table), before);
+}
+
+/// Refused: effective permissions are per-level — a supervisor or NX
+/// intermediate level refuses exactly like a supervisor/NX leaf.
+#[test]
+fn tcb_configure_door_supervisor_or_nx_intermediate_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    for levels in [
+        [LVL_SUP_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC],
+        [LVL_USER_EXEC, LVL_SUP_EXEC, LVL_USER_EXEC, LVL_USER_EXEC],
+        [LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_NX, LVL_USER_EXEC],
+        [LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_SUP_EXEC],
+    ] {
+        assert_eq!(
+            tcb_configure_door_spawn(&mut table, TEXT_BASE + 0x10, &levels),
+            Err(SpawnError::EntryPointUnmapped),
+            "non-user or NX level {levels:?} must refuse"
+        );
+    }
+    assert_eq!(counts(&table), before);
+}
+
+/// Refused: a malformed entry keeps its distinct error even over a
+/// good walk (shape is checked before coverage, as at every door).
+#[test]
+fn tcb_configure_door_malformed_entry_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let levels = [LVL_USER_EXEC; 4];
+    for entry in [0, 0xFFFF_8000_0000_1000, 0x0000_C000_0000_0000] {
+        assert_eq!(
+            tcb_configure_door_spawn(&mut table, entry, &levels),
+            Err(SpawnError::InvalidEntryPoint),
+            "malformed entry {entry:#x} must report InvalidEntryPoint"
+        );
+    }
+    assert_eq!(counts(&table), before);
+}
+
+/// Refused (proc6 mutation): the first walk admitted, but the
+/// re-walk's leaf went NX between provisioning and commit —
+/// refuse with nothing claimed, as production refuses with zero
+/// identity change.
+#[test]
+fn tcb_configure_door_rewalk_nx_mutation_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let first = [LVL_USER_EXEC; 4];
+    let second = [LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_NX];
+    assert_eq!(
+        tcb_configure_door_spawn_rewalk(&mut table, TEXT_BASE + 0x10, &first, &second),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+    assert_eq!(counts(&table), before);
+}
+
+/// Refused (proc6 mutation): the entry page was unmapped between
+/// the first walk and the re-walk.
+#[test]
+fn tcb_configure_door_rewalk_unmapped_mutation_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let first = [LVL_USER_EXEC; 4];
+    let second = [LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_ABSENT];
+    assert_eq!(
+        tcb_configure_door_spawn_rewalk(&mut table, TEXT_BASE + 0x10, &first, &second),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+    assert_eq!(counts(&table), before);
+}
+
+/// Refused (proc6 mutation): the entry page was remapped to a
+/// different frame with identical flags. Re-validation alone would
+/// pass (the premise assert proves it), so only the divergence
+/// check refuses — with nothing claimed.
+#[test]
+fn tcb_configure_door_rewalk_remap_mutation_allocates_nothing() {
+    let entry = TEXT_BASE + 0x10;
+    let first = [LVL_USER_EXEC; 4];
+    let second = [
+        LVL_USER_EXEC,
+        LVL_USER_EXEC,
+        LVL_USER_EXEC,
+        LVL_USER_EXEC | 0x0020_0000,
+    ];
+    assert_eq!(
+        exec_window_for_pte_walk(entry, &second),
+        exec_window_for_pte_walk(entry, &first),
+        "premise: remapped walk re-validates cleanly on its own"
+    );
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    assert_eq!(
+        tcb_configure_door_spawn_rewalk(&mut table, entry, &first, &second),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+    assert_eq!(counts(&table), before);
+}
+
+/// Admitted (proc6 precision): accessed/dirty bits set by the CPU
+/// between the walks are not an owner edit — the masked divergence
+/// check still admits and claims exactly one slot.
+#[test]
+fn tcb_configure_door_rewalk_ad_bits_only_admitted() {
+    let mut table = SpawnTable::<4>::new();
+    let first = [LVL_USER_EXEC; 4];
+    let second = [LVL_USER_EXEC | LVL_AD_MASK; 4];
+    assert_eq!(
+        tcb_configure_door_spawn_rewalk(&mut table, TEXT_BASE + 0x10, &first, &second),
+        Ok(0)
+    );
+    assert_eq!((table.used(), table.free()), (1, 3));
+}
+
+/// Source pin: the SYS_TCB_CONFIGURE arm walks the resolved target
+/// VSpace under the teardown admission guard and validates the entry
+/// window (fail-closed, `u64::MAX`) before the auto-provisioned-stack
+/// allocation and before `configure_user_thread_identity` commits.
+/// Proc6 shape: after that allocation, immediately before the
+/// commit, the arm re-walks under a fresh admission guard and
+/// re-validates; a re-walk refusal releases any provisioned stack
+/// before returning `u64::MAX`, so no identity commits on divergence.
+#[test]
+fn tcb_configure_door_validates_entry_before_alloc_and_commit_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let arm_at = src
+        .find("SYS_TCB_CONFIGURE =>")
+        .expect("SYS_TCB_CONFIGURE arm must exist");
+    let rest = &src[arm_at..];
+    let arm_end = rest
+        .find("SYS_TCB_START =>")
+        .expect("next arm after SYS_TCB_CONFIGURE must remain SYS_TCB_START");
+    let arm = &rest[..arm_end];
+    let begins: Vec<usize> = arm
+        .match_indices("vspace_thread_admission_begin(vspace_root)")
+        .map(|(i, _)| i)
+        .collect();
+    let walks: Vec<usize> = arm
+        .match_indices("inspect_page(VirtAddr::new(entry_point))")
+        .map(|(i, _)| i)
+        .collect();
+    let ends: Vec<usize> = arm
+        .match_indices("vspace_thread_admission_end(vspace_root)")
+        .map(|(i, _)| i)
+        .collect();
+    assert!(
+        begins.len() >= 2 && walks.len() >= 2 && ends.len() >= 2,
+        "CONFIGURE door must walk twice, each time under a fresh admission guard (proc6 re-walk)"
+    );
+    assert!(
+        begins[0] < walks[0] && walks[0] < ends[0],
+        "the first walk must sit inside its admission guard"
+    );
+    let vals: Vec<usize> = arm
+        .match_indices("spawn::validate_entry_mapped(")
+        .map(|(i, _)| i)
+        .collect();
+    assert!(
+        vals.len() >= 2,
+        "CONFIGURE door must validate the first walk and re-validate the re-walk"
+    );
+    let alloc_at = arm
+        .find("pmm.allocate(0)")
+        .expect("CONFIGURE auto-provisioned stack allocation must exist");
+    let commit_at = arm
+        .find("configure_user_thread_identity_checked(")
+        .expect("CONFIGURE identity commit must exist");
+    assert!(
+        vals[0] < alloc_at,
+        "entry admission must precede any stack allocation (allocation-free refusal)"
+    );
+    assert!(
+        vals[0] < commit_at,
+        "entry admission must precede the identity commit"
+    );
+    assert!(
+        alloc_at < begins[1]
+            && begins[1] < walks[1]
+            && walks[1] < ends[1]
+            && ends[1] < vals[1]
+            && vals[1] < commit_at,
+        "proc6 re-walk must sit after the allocation and immediately before the identity commit"
+    );
+    let fail_at = arm[vals[0]..]
+        .find("return u64::MAX")
+        .expect("entry refusal must fail closed with u64::MAX");
+    assert!(
+        arm[..vals[0] + fail_at].contains("err.reason()"),
+        "entry refusal must report the spn- reason"
+    );
+    let seg = &arm[vals[1]..commit_at];
+    let rel_at = seg
+        .find("release_provisioned_user_stack(vspace_root, phys, va)")
+        .expect("re-walk refusal must release any provisioned stack");
+    let ret_at = seg
+        .find("return u64::MAX")
+        .expect("re-walk refusal must fail closed with u64::MAX");
+    assert!(
+        rel_at < ret_at,
+        "provisioned stack must be released before the re-walk refusal returns"
+    );
+    assert!(
+        seg[..ret_at].contains("err.reason()"),
+        "re-walk refusal must report the spn- reason"
+    );
+}
+
+// ---------------------------------------------------------------------
+// Lane 3 proc7: funnel-level re-walk inside
+// `configure_user_thread_identity_inner` (kernel/src/sched/
+// scheduler.rs). The funnel re-walks under its own admission guard
+// and the target THREAD lock, immediately before the first commit
+// assignment: the fresh window must re-pass spawn admission and,
+// for the checked door entry, the fresh levels must match the
+// door's first-walk baseline (accessed/dirty masked). The plain
+// entry validates the fresh walk standalone. Production mirrors
+// below call the real `walk_levels_unchanged` /
+// `exec_window_for_pte_walk` / `validate_entry_mapped` helpers and
+// claim a ledger slot only when the funnel would commit, so a
+// refusal asserts zero state change exactly as production refuses
+// with zero identity change.
+// ---------------------------------------------------------------------
+
+/// Funnel mirror (proc7): `baseline = Some(first-walk levels)` is
+/// the checked door entry; `None` is the plain identity entry,
+/// which still requires the fresh walk to validate standalone.
+fn tcb_configure_funnel_spawn<const N: usize>(
+    table: &mut SpawnTable<N>,
+    entry: u64,
+    baseline: Option<&[u64]>,
+    fresh_levels: &[u64],
+) -> Result<usize, SpawnError> {
+    let fresh_window = exec_window_for_pte_walk(entry, fresh_levels);
+    let mut fresh_windows = [ExecWindow { base: 0, len: 0 }; 1];
+    let fresh_n = match fresh_window {
+        Some(w) => {
+            fresh_windows[0] = w;
+            1
+        }
+        None => 0,
+    };
+    let validation = validate_entry_mapped(entry, &fresh_windows[..fresh_n]);
+    let unchanged = match baseline {
+        None => true,
+        Some(expected) => walk_levels_unchanged(expected, fresh_levels),
+    };
+    if validation.is_err() || !unchanged {
+        return Err(match validation {
+            Err(err) => err,
+            Ok(()) => SpawnError::EntryPointUnmapped,
+        });
+    }
+    table.spawn(&SpawnRequest {
+        entry,
+        args: &[1u8],
+        caps: &[good_cap()],
+        exec_windows: &fresh_windows[..fresh_n],
+    })
+}
+
+/// Refused (proc7 mutation): the entry page was remapped to a
+/// different frame after the door's re-walk passed — only the
+/// funnel divergence check refuses. The premise assert proves
+/// re-validation alone would pass, so the refusal comes from the
+/// baseline comparison, with nothing claimed.
+#[test]
+fn tcb_configure_funnel_rewalk_remap_mutation_allocates_nothing() {
+    let entry = TEXT_BASE + 0x10;
+    let baseline = [LVL_USER_EXEC; 4];
+    let fresh = [
+        LVL_USER_EXEC,
+        LVL_USER_EXEC,
+        LVL_USER_EXEC,
+        LVL_USER_EXEC | 0x0020_0000,
+    ];
+    assert_eq!(
+        exec_window_for_pte_walk(entry, &fresh),
+        exec_window_for_pte_walk(entry, &baseline),
+        "premise: remapped walk re-validates cleanly on its own"
+    );
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    assert_eq!(
+        tcb_configure_funnel_spawn(&mut table, entry, Some(&baseline), &fresh),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+    assert_eq!(counts(&table), before);
+}
+
+/// Refused (proc7 mutation): the entry page was unmapped (or went
+/// NX) after the door's re-walk passed. Both classes refuse at the
+/// funnel with nothing claimed; unmapped keeps the
+/// EntryPointUnmapped class.
+#[test]
+fn tcb_configure_funnel_rewalk_unmapped_or_nx_mutation_allocates_nothing() {
+    let entry = TEXT_BASE + 0x10;
+    let baseline = [LVL_USER_EXEC; 4];
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let cases: &[&[u64]] = &[
+        &[LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_ABSENT],
+        &[LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_NX],
+        &[LVL_ABSENT],
+    ];
+    for fresh in cases.iter().copied() {
+        assert_eq!(
+            tcb_configure_funnel_spawn(&mut table, entry, Some(&baseline), &fresh),
+            Err(SpawnError::EntryPointUnmapped),
+            "diverged fresh walk {fresh:?} must refuse at the funnel"
+        );
+    }
+    assert_eq!(counts(&table), before);
+}
+
+/// Admitted (proc7 precision): accessed/dirty bits set by the CPU
+/// between the door walks and the funnel walk are not an owner
+/// edit — the masked divergence check admits and claims one slot.
+#[test]
+fn tcb_configure_funnel_rewalk_ad_bits_only_admitted() {
+    let entry = TEXT_BASE + 0x10;
+    let baseline = [LVL_USER_EXEC; 4];
+    let fresh = [LVL_USER_EXEC | LVL_AD_MASK; 4];
+    assert!(walk_levels_unchanged(&baseline, &fresh));
+    let mut table = SpawnTable::<4>::new();
+    assert_eq!(
+        tcb_configure_funnel_spawn(&mut table, entry, Some(&baseline), &fresh),
+        Ok(0)
+    );
+    assert_eq!((table.used(), table.free()), (1, 3));
+}
+
+/// Standalone funnel (plain identity entry, no baseline): a fresh
+/// user+executable walk admits; an NX or absent walk refuses with
+/// its validation class and nothing claimed — direct funnel
+/// callers are admission-checked at commit time.
+#[test]
+fn tcb_configure_funnel_standalone_validates_fresh_walk() {
+    let entry = TEXT_BASE + 0x10;
+    let good = [LVL_USER_EXEC; 4];
+    let mut table = SpawnTable::<4>::new();
+    assert_eq!(
+        tcb_configure_funnel_spawn(&mut table, entry, None, &good),
+        Ok(0)
+    );
+    let before = counts(&table);
+    for fresh in [
+        [LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_NX],
+        [LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_ABSENT],
+    ] {
+        assert_eq!(
+            tcb_configure_funnel_spawn(&mut table, entry, None, &fresh),
+            Err(SpawnError::EntryPointUnmapped)
+        );
+    }
+    assert_eq!(counts(&table), before);
+    // Malformed entry keeps its distinct class at the funnel.
+    assert_eq!(
+        tcb_configure_funnel_spawn(&mut table, 0, None, &good),
+        Err(SpawnError::InvalidEntryPoint)
+    );
+    assert_eq!(counts(&table), before);
+}
+
+/// Source pin (proc7 + proc9): the funnel inner re-walks the
+/// entry under its own admission guard, the edit lock (taken
+/// before the THREAD lock), and the THREAD lock, immediately
+/// before the first commit assignment; the refusal segment
+/// returns the SpawnError reason class touching no identity
+/// field, and the single admission end runs after the edit
+/// closure (all paths balanced). The CONFIGURE arm passes its
+/// first-walk levels as the checked baseline.
+#[test]
+fn tcb_configure_funnel_rewalk_before_commit_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let inner_at = src
+        .find("fn configure_user_thread_identity_inner(")
+        .expect("funnel inner must exist");
+    let rest = &src[inner_at..];
+    let inner_end = rest
+        .find("/// Start thread execution.")
+        .expect("funnel inner must precede start_thread docs");
+    let inner = &rest[..inner_end];
+    let begin_at = inner
+        .find("vspace_thread_admission_begin(vspace)")
+        .expect("funnel admission begin must exist");
+    let inspect_at = inner
+        .find("inspect_page(VirtAddr::new(entry))")
+        .expect("funnel re-walk inspect_page must exist");
+    assert!(
+        begin_at < inspect_at,
+        "funnel re-walk must sit under the funnel's own admission guard"
+    );
+    let edit_at = inner
+        .find("with_page_table_edit_locked")
+        .expect("funnel must take the edit lock (proc9)");
+    let thread_lock_at = inner
+        .find("THREADS[thread_idx].lock()")
+        .expect("funnel THREAD lock must exist");
+    assert!(
+        begin_at < edit_at && edit_at < thread_lock_at && thread_lock_at < inspect_at,
+        "funnel order must be admission, then edit, then THREAD, then inspect (proc9)"
+    );
+    let mutations = [
+        "entry_slot.switch_ctx =",
+        "entry_slot.tcb.context =",
+        "entry_slot.tcb.vspace_root =",
+        "entry_slot.tcb.state = ThreadState::Inactive;",
+    ];
+    let first_mutation = mutations
+        .iter()
+        .map(|m| {
+            inner
+                .find(m)
+                .unwrap_or_else(|| panic!("funnel commit assignment {m} must exist"))
+        })
+        .min()
+        .expect("at least one commit assignment");
+    assert!(
+        inspect_at < first_mutation,
+        "funnel re-walk must precede every identity commit assignment"
+    );
+    let refusal = &inner[inspect_at..first_mutation];
+    assert!(
+        refusal.contains("walk_levels_unchanged"),
+        "funnel divergence check must compare against the baseline"
+    );
+    assert!(
+        refusal.contains("SpawnError::EntryPointUnmapped.reason()"),
+        "funnel divergence must refuse EntryPointUnmapped-class"
+    );
+    assert!(
+        refusal.contains("err.reason()"),
+        "funnel validation refusal must report the SpawnError reason"
+    );
+    assert!(
+        refusal.contains("return Err(reason)"),
+        "funnel refusal must return the SpawnError reason from the edit closure"
+    );
+    assert!(
+        !refusal.contains("vspace_thread_admission_end(vspace)"),
+        "admission end must run after the edit guard drops, never inside the closure"
+    );
+    let end_at = inner
+        .find("vspace_thread_admission_end(vspace)")
+        .expect("funnel admission end must exist");
+    assert_eq!(
+        inner.matches("vspace_thread_admission_end(vspace)").count(),
+        1,
+        "every funnel path must balance admission at the single post-closure end"
+    );
+    assert!(
+        edit_at < end_at,
+        "admission end must follow the edit-lock section (no edit-to-admission nesting)"
+    );
+    let trace_at = inner
+        .find("r01e_trace_tcb")
+        .expect("funnel success trace must exist");
+    assert!(
+        end_at < trace_at,
+        "success tracing must run after admission end, outside the edit lock"
+    );
+    assert!(
+        !refusal.contains("entry_slot.switch_ctx")
+            && !refusal.contains("entry_slot.tcb.context")
+            && !refusal.contains("entry_slot.tcb.vspace_root")
+            && !refusal.contains("entry_slot.tcb.state ="),
+        "funnel refusal segment must touch no identity field"
+    );
+
+    let arm_src = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let arm_at = arm_src
+        .find("SYS_TCB_CONFIGURE =>")
+        .expect("SYS_TCB_CONFIGURE arm must exist");
+    let arm_rest = &arm_src[arm_at..];
+    let arm_end = arm_rest
+        .find("SYS_TCB_START =>")
+        .expect("next arm after SYS_TCB_CONFIGURE must remain SYS_TCB_START");
+    let arm = &arm_rest[..arm_end];
+    let call_at = arm
+        .find("scheduler::configure_user_thread_identity_checked(")
+        .expect("CONFIGURE arm must call the checked funnel entry");
+    let call_window = &arm[call_at..(call_at + 400).min(arm.len())];
+    assert!(
+        call_window.contains("&walk_levels[..walk_level_count]"),
+        "CONFIGURE arm must pass the first walk's levels as the funnel baseline"
+    );
+}
+
+// ---------------------------------------------------------------------
+// Lane 3 proc9: edit-before-THREAD closure (sec7 fix (a)). The
+// funnel takes the edit lock BEFORE the target THREAD lock and
+// holds it across inspect+commit (order: admission, edit,
+// THREAD), so no funnel edit can land between the re-walk and
+// the first commit assignment. The accessor lives in mm::vmm
+// (pub(crate) closure); map/unmap keep their direct takes
+// unchanged. See the proc9 note in kernel/src/sched/spawn.rs.
+// ---------------------------------------------------------------------
+
+/// Source pin (proc9): the accessor exists, the funnels keep
+/// their two direct takes, the sweep edge the order matches is
+/// intact, and the funnel orders admission -> edit -> THREAD ->
+/// inspect -> commit with admission end after the edit section.
+#[test]
+fn tcb_configure_edit_before_thread_closes_funnel_window_pin() {
+    let spawn = crate::source_pins::read_anchor("kernel/src/sched/spawn.rs");
+    let spawn_norm: String = spawn.split_whitespace().collect::<Vec<_>>().join(" ");
+    for needle in [
+        "closes the funnel inspect-to-commit window by holding the",
+        "BEFORE the target THREAD lock (order: admission, then",
+        "edit, then THREAD; sec7 fix (a))",
+        "closed for the funnel-editor class",
+        "refuses fail-closed with zero",
+        "identity change, so no bad commit can result",
+    ] {
+        assert!(spawn_norm.contains(needle), "proc9 doc must state: {needle}");
+    }
+
+    let vmm = crate::source_pins::read_anchor("kernel/src/mm/vmm.rs");
+    let vmm_norm: String = vmm.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        vmm_norm.contains("static PAGE_TABLE_EDIT_LOCK: Mutex<()> = Mutex::new(());"),
+        "the page-table edit lock must remain the private vmm static"
+    );
+    assert!(
+        vmm_norm.contains("pub(crate) fn with_page_table_edit_locked"),
+        "proc9 must land the pub(crate) edit-lock accessor"
+    );
+    assert_eq!(
+        vmm_norm.matches("PAGE_TABLE_EDIT_LOCK.lock()").count(),
+        3,
+        "exactly three edit-lock takes may exist (accessor, map_page, unmap_page)"
+    );
+    let accessor_at = vmm_norm
+        .find("pub(crate) fn with_page_table_edit_locked")
+        .expect("accessor definition");
+    let map_sig = vmm_norm
+        .find("pub fn map_page(&mut self")
+        .expect("map_page funnel signature");
+    let unmap_sig = vmm_norm
+        .find("pub fn unmap_page(&mut self")
+        .expect("unmap_page funnel signature");
+    let locks: Vec<usize> = vmm_norm
+        .match_indices("PAGE_TABLE_EDIT_LOCK.lock()")
+        .map(|(i, _)| i)
+        .collect();
+    let flushes: Vec<usize> = vmm_norm
+        .match_indices("flush_vspace_invalidations_batched(")
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(flushes.len(), 2, "exactly two production shootdown call sites");
+    assert!(
+        accessor_at < map_sig && locks[0] < map_sig,
+        "the accessor take must sit beside the static, before both funnels"
+    );
+    assert!(
+        map_sig < locks[1] && locks[1] < flushes[0] && flushes[0] < unmap_sig,
+        "map_page must still take the edit lock before its shootdown"
+    );
+    assert!(
+        unmap_sig < locks[2] && locks[2] < flushes[1],
+        "unmap_page must still take the edit lock before its shootdown"
+    );
+
+    let tlb = crate::source_pins::read_anchor("kernel/src/mm/tlb.rs");
+    let drop_at = tlb
+        .find("drop(_serial);")
+        .expect("flush success path must drop the TLB coordinator before the sweep");
+    let sweep_at = tlb
+        .find("mark_inactive_threads_stale(pml4);")
+        .expect("flush success path must call the stale sweep");
+    assert!(
+        drop_at < sweep_at,
+        "coordinator must drop before the THREADS stale sweep (edit-to-THREADS edge)"
+    );
+    assert!(
+        tlb.contains("THREADS[idx].lock()"),
+        "the stale sweep must lock THREADS under the caller-held edit lock"
+    );
+
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let inner_at = src
+        .find("fn configure_user_thread_identity_inner(")
+        .expect("funnel inner must exist");
+    let rest = &src[inner_at..];
+    let inner_end = rest
+        .find("/// Start thread execution.")
+        .expect("funnel inner must precede start_thread docs");
+    let inner = &rest[..inner_end];
+    let begin_at = inner
+        .find("vspace_thread_admission_begin(vspace)")
+        .expect("funnel admission begin must exist");
+    let edit_at = inner
+        .find("with_page_table_edit_locked")
+        .expect("funnel must take the edit lock via the accessor (proc9)");
+    let thread_lock_at = inner
+        .find("THREADS[thread_idx].lock()")
+        .expect("funnel THREAD lock must exist");
+    let inspect_at = inner
+        .find("inspect_page(VirtAddr::new(entry))")
+        .expect("funnel re-walk inspect_page must exist");
+    assert!(
+        begin_at < edit_at && edit_at < thread_lock_at && thread_lock_at < inspect_at,
+        "funnel order must be admission, then edit, then THREAD, then inspect"
+    );
+    assert!(
+        !inner.contains("PAGE_TABLE_EDIT_LOCK"),
+        "the funnel must go through the accessor, never the private static"
+    );
+    assert_eq!(
+        inner.matches("vspace_thread_admission_end(vspace)").count(),
+        1,
+        "admission must balance once, after the edit closure, on every path"
+    );
+}
+
+// ---------------------------------------------------------------------
+// Lane 3 proc10: spawn arg-block door-form plumbing. Check 3 was
+// validate_request-only (no door carried argv bytes). The door-form
+// legs (`validate_arg_block_len` — the pre-copy length gate a
+// pointer/length door runs first — `validate_args`, and
+// `validate_entry_args_and_caps` — checks 1,2,3,4 in precedence,
+// now also backing `validate_request`) land here with the full
+// admission matrix: empty refused fail-closed, oversized refused
+// typed, exactly-at-cap accepted, precedence entry > args > caps,
+// and zero ledger change on refusal. Lane 3 proc11 lands real
+// carriage as a SYS_TCB_CONFIGURE extension (R9/R12; zero pair =
+// no args, exact pre-extension behavior): the final pin flips to
+// carriage-present — the CONFIGURE arm runs len gate -> copy-in ->
+// full door-form before allocation/commit and stores the block in
+// the TCB, while the boot doors and SYS_TCB_CREATE still fabricate
+// no block.
+// ---------------------------------------------------------------------
+
+/// Length leg boundaries: 0 refuses EmptyArgBlock, 1 and exactly
+/// MAX_ARG_BLOCK admit, MAX_ARG_BLOCK + 1 refuses ArgBlockTooLarge —
+/// each class distinct, as the slice leg.
+#[test]
+fn door_form_arg_len_leg_boundaries() {
+    assert_eq!(validate_arg_block_len(0), Err(SpawnError::EmptyArgBlock));
+    assert_eq!(validate_arg_block_len(1), Ok(()));
+    assert_eq!(validate_arg_block_len(MAX_ARG_BLOCK), Ok(()));
+    let err =
+        validate_arg_block_len(MAX_ARG_BLOCK + 1).expect_err("over-limit length must refuse");
+    assert_eq!(err, SpawnError::ArgBlockTooLarge);
+    assert_ne!(err, SpawnError::EmptyArgBlock);
+}
+
+/// Slice leg boundaries mirror the length leg exactly (the slice leg
+/// is the length leg over `args.len()`).
+#[test]
+fn door_form_args_leg_boundaries() {
+    let empty: [u8; 0] = [];
+    assert_eq!(validate_args(&empty), Err(SpawnError::EmptyArgBlock));
+    assert_eq!(validate_args(&[0xA5]), Ok(()));
+    assert_eq!(validate_args(&vec![0xA5u8; MAX_ARG_BLOCK]), Ok(()));
+    assert_eq!(
+        validate_args(&vec![0xA5u8; MAX_ARG_BLOCK + 1]),
+        Err(SpawnError::ArgBlockTooLarge)
+    );
+}
+
+/// Full door-form precedence: entry faults beat arg faults, arg
+/// faults beat cap faults, and the all-valid request admits.
+#[test]
+fn door_form_full_admission_precedence() {
+    let caps = [good_cap()];
+    let null_caps = [Capability::null()];
+    let empty: [u8; 0] = [];
+    let good_args = [0xA5u8; 8];
+    let big_args = vec![0xA5u8; MAX_ARG_BLOCK + 1];
+    // Entry faults beat arg faults (checks 1-2 before 3).
+    assert_eq!(
+        validate_entry_args_and_caps(0, &empty, &null_caps, &windows()),
+        Err(SpawnError::InvalidEntryPoint)
+    );
+    assert_eq!(
+        validate_entry_args_and_caps(0x500_000, &empty, &null_caps, &windows()),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+    // Arg faults beat cap faults (check 3 before 4), each typed.
+    assert_eq!(
+        validate_entry_args_and_caps(TEXT_BASE + 0x10, &empty, &null_caps, &windows()),
+        Err(SpawnError::EmptyArgBlock)
+    );
+    assert_eq!(
+        validate_entry_args_and_caps(TEXT_BASE + 0x10, &big_args, &null_caps, &windows()),
+        Err(SpawnError::ArgBlockTooLarge)
+    );
+    // Valid entry + args: cap faults report with their own errors.
+    assert_eq!(
+        validate_entry_args_and_caps(TEXT_BASE + 0x10, &good_args, &null_caps, &windows()),
+        Err(SpawnError::InvalidCap)
+    );
+    assert_eq!(
+        validate_entry_args_and_caps(TEXT_BASE + 0x10, &good_args, &caps, &windows()),
+        Ok(())
+    );
+}
+
+/// Door mirror carrying REAL arg bytes: full door-form validation
+/// (with the caller's actual block, no sentinel) runs before the
+/// ledger claim, mirroring the production discipline a future
+/// ABI door must follow. Refusals allocate nothing; exactly-at-cap
+/// admits and claims exactly one slot.
+fn door_args_spawn<const N: usize>(
+    table: &mut SpawnTable<N>,
+    entry: u64,
+    args: &[u8],
+    caps: &[Capability],
+    wins: &[ExecWindow],
+) -> Result<usize, SpawnError> {
+    validate_entry_args_and_caps(entry, args, caps, wins)?;
+    table.spawn(&SpawnRequest {
+        entry,
+        args,
+        caps,
+        exec_windows: wins,
+    })
+}
+
+#[test]
+fn door_form_empty_args_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let caps = [good_cap()];
+    let empty: [u8; 0] = [];
+    assert_eq!(
+        door_args_spawn(&mut table, TEXT_BASE + 0x10, &empty, &caps, &windows()),
+        Err(SpawnError::EmptyArgBlock),
+        "empty block must refuse at the door, before any claim"
+    );
+    assert_eq!(
+        counts(&table),
+        before,
+        "refused empty block must leak no slot"
+    );
+}
+
+#[test]
+fn door_form_oversized_args_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let caps = [good_cap()];
+    let big = vec![0xA5u8; MAX_ARG_BLOCK + 1];
+    assert_eq!(
+        door_args_spawn(&mut table, TEXT_BASE + 0x10, &big, &caps, &windows()),
+        Err(SpawnError::ArgBlockTooLarge),
+        "oversized block must refuse typed, before any claim"
+    );
+    assert_eq!(
+        counts(&table),
+        before,
+        "refused oversized block must leak no slot"
+    );
+}
+
+#[test]
+fn door_form_exactly_at_cap_args_claims_one_slot() {
+    let mut table = SpawnTable::<4>::new();
+    let caps = [good_cap()];
+    let exact = vec![0xA5u8; MAX_ARG_BLOCK];
+    let slot = door_args_spawn(&mut table, TEXT_BASE + 0x10, &exact, &caps, &windows())
+        .expect("exactly-at-cap block must be admitted at the door");
+    assert_eq!(slot, 0);
+    assert_eq!((table.used(), table.free()), (1, 3));
+}
+
+/// Source pin: the door-form legs exist in production spawn code,
+/// run in entry -> args -> caps order, and `validate_request`
+/// delegates to the full door-form (one precedence definition).
+#[test]
+fn arg_block_door_form_plumbing_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/spawn.rs");
+    let len_fn_at = src
+        .find("pub const fn validate_arg_block_len(")
+        .expect("length-form arg leg must exist");
+    let args_fn_at = src
+        .find("pub fn validate_args(")
+        .expect("slice arg leg must exist");
+    assert!(
+        len_fn_at < args_fn_at,
+        "the slice leg must build on the length leg (pre-copy gate)"
+    );
+    let door_at = src
+        .find("pub fn validate_entry_args_and_caps(")
+        .expect("full door-form admission must exist");
+    let door_body = &src[door_at..];
+    let entry_at = door_body.find("validate_entry_mapped(").expect("entry leg");
+    let args_at = door_body.find("validate_args(").expect("args leg");
+    let caps_at = door_body.find("validate_caps(").expect("caps leg");
+    assert!(
+        entry_at < args_at && args_at < caps_at,
+        "door-form precedence must be entry, then args, then caps"
+    );
+    let req_at = src
+        .find("pub fn validate_request(")
+        .expect("validate_request must exist");
+    let req_body = &src[req_at..(req_at + 400).min(src.len())];
+    assert!(
+        req_body.contains("validate_entry_args_and_caps("),
+        "validate_request must delegate to the full door-form admission"
+    );
+}
+
+/// Carriage pin (proc11, flipped from the proc10 residual pin): the
+/// loader, consumer and SYS_TCB_CREATE doors still fabricate no arg
+/// block (scalars only), while the SYS_TCB_CONFIGURE arm carries one
+/// via its R9/R12 extension — zero pair = no args, otherwise the
+/// length gate runs BEFORE the copy-in, the full door-form runs
+/// before allocation/commit, and the admitted block is stored in
+/// the target TCB on the commit Ok branch (see the spawn.rs
+/// residual-gap note). Proc12 migrates the copy-in to the stored-plan
+/// in-vspace helper from the caller's space: EDIT is taken before the
+/// caller (source-owner) THREADS lock, spans the copy, and its
+/// outcome is captured inside the span and handled only after the
+/// guards drop (no logging under EDIT); the active-space copy is gone
+/// from this arm.
+#[test]
+fn arg_block_carriage_via_tcb_configure_pin() {
+    let loader = crate::source_pins::read_anchor("kernel/src/loader/mod.rs");
+    let loader_at = loader
+        .find("pub fn spawn_user_process")
+        .expect("loader door must exist");
+    let loader_body = &loader[loader_at..];
+    assert!(
+        !loader_body.contains("validate_args(")
+            && !loader_body.contains("validate_entry_args_and_caps("),
+        "loader door carries no arg block yet (initramfs scalars only)"
+    );
+    let consumer = crate::source_pins::read_anchor("kernel/src/component/consumer.rs");
+    let consumer_at = consumer
+        .find("fn spawn_component")
+        .expect("consumer door must exist");
+    let consumer_body = &consumer[consumer_at..];
+    assert!(
+        !consumer_body.contains("validate_args(")
+            && !consumer_body.contains("validate_entry_args_and_caps("),
+        "consumer door carries no arg block yet (rdi/rsi = 0/0)"
+    );
+    let syscall = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    // SYS_TCB_CREATE still carries no block (cap-only admission).
+    {
+        let arm_at = syscall
+            .find("SYS_TCB_CREATE =>")
+            .expect("SYS_TCB_CREATE arm must exist");
+        let rest = &syscall[arm_at..];
+        let arm_end = rest
+            .find("SYS_PROCESS_EXIT =>")
+            .expect("next arm after SYS_TCB_CREATE must exist");
+        let arm = &rest[..arm_end];
+        assert!(
+            !arm.contains("validate_args(")
+                && !arm.contains("validate_entry_args_and_caps(")
+                && !arm.contains("validate_arg_block_len("),
+            "SYS_TCB_CREATE still carries no arg block (cap-only door)"
+        );
+    }
+    // SYS_TCB_CONFIGURE carries via R9/R12 (proc11): zero-pair guard
+    // first, then len gate BEFORE copy-in, full door-form BEFORE
+    // the stack allocation and the identity commit, and the TCB
+    // store on the commit Ok branch only.
+    {
+        let arm_at = syscall
+            .find("SYS_TCB_CONFIGURE =>")
+            .expect("SYS_TCB_CONFIGURE arm must exist");
+        let rest = &syscall[arm_at..];
+        let arm_end = rest
+            .find("SYS_TCB_START =>")
+            .expect("next arm after SYS_TCB_CONFIGURE must remain SYS_TCB_START");
+        let arm = &rest[..arm_end];
+        let guard_at = arm
+            .find("frame.r9 == 0 && frame.r12 == 0")
+            .expect("CONFIGURE arm must treat the zero pair as no-args");
+        let len_at = arm
+            .find("spawn::validate_arg_block_len(")
+            .expect("CONFIGURE arm must run the pre-copy length gate");
+        let copy_at = arm
+            .find("usercopy::copy_from_user_in_vspace(")
+            .expect("CONFIGURE arm must copy the block in via the stored-plan in-vspace helper");
+        assert!(
+            !arm.contains("usercopy::copy_from_user("),
+            "CONFIGURE copy-in must not fall back to the active-space copy (proc12)"
+        );
+        // Proc12 wrapper shape: EDIT before the caller (source-owner)
+        // THREADS lock, copy inside both guards, error captured
+        // inside the span, no logging under EDIT.
+        let edit_at = arm
+            .find("with_page_table_edit_locked")
+            .expect("CONFIGURE copy-in must take the page-table edit lock");
+        let threads_at = arm[edit_at..]
+            .find("with_tcb_mut(caller_idx")
+            .expect("caller THREADS lock must sit inside the EDIT span")
+            + edit_at;
+        let capture_at = arm[copy_at..]
+            .find("copy_err = Some(err)")
+            .expect("copy error must be captured inside the EDIT span")
+            + copy_at;
+        assert!(
+            len_at < edit_at && edit_at < threads_at && threads_at < copy_at && copy_at < capture_at,
+            "proc12 order must be len gate, then EDIT -> caller THREADS -> stored-plan copy -> capture"
+        );
+        assert!(
+            !arm[edit_at..copy_at].contains("serial_println"),
+            "no logging may run under EDIT before the CONFIGURE copy"
+        );
+        let door_at = arm
+            .find("spawn::validate_entry_args_and_caps(")
+            .expect("CONFIGURE arm must run the full door-form admission");
+        let alloc_at = arm
+            .find("pmm.allocate(0)")
+            .expect("CONFIGURE auto-provisioned stack allocation must exist");
+        let commit_at = arm
+            .find("configure_user_thread_identity_checked(")
+            .expect("CONFIGURE identity commit must exist");
+        let store_at = arm
+            .find("tcb.arg_block = arg_block;")
+            .expect("CONFIGURE arm must store the admitted block in the TCB");
+        assert!(
+            guard_at < len_at && len_at < copy_at && copy_at < door_at,
+            "carriage sequence must be zero-pair guard, len gate before copy-in, then full door-form"
+        );
+        assert!(
+            door_at < alloc_at && door_at < commit_at,
+            "full door-form admission must precede allocation and commit (nothing allocated on refusal)"
+        );
+        assert!(
+            commit_at < store_at,
+            "the TCB store must land on the commit Ok branch, after the identity commit"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------
+// Lane 1 wave-13: START consumption of the stored arg block.
+// The start path (`scheduler::start_thread_identity`) formerly
+// only flipped Inactive -> Ready; the CONFIGURE-stored block
+// was retained, never delivered. Delivery now lands exactly
+// once on the first START of an Inactive thread, through the
+// start path's existing initial-state mechanism (the frozen
+// switch frame's RDI/RSI seed words + user stack top): the
+// block is copied immediately below the stack top, RDI =
+// block ptr, RSI = block len, RSP = block base, stored len
+// cleared — under the admission guard and the page-table edit
+// lock (stored-plan validate+execute, wave-11 sec9). Zero-len
+// is the exact legacy path. The pure layout leg is exercised
+// here directly; the production wiring is source-pinned.
+// ---------------------------------------------------------------------
+
+/// Zero means "no carriage": layout refuses it so the start
+/// path takes the exact legacy behavior. Over-limit refuses
+/// too (defense in depth behind the CONFIGURE length gate).
+#[test]
+fn arg_delivery_layout_zero_and_over_limit_are_none() {
+    let top = 0x7FFE_FFFF_0000u64;
+    assert!(arg_delivery_layout(top, 0).is_none(), "zero len must not deliver");
+    assert!(
+        arg_delivery_layout(top, MAX_ARG_BLOCK + 1).is_none(),
+        "over-limit len must refuse"
+    );
+    assert!(arg_delivery_layout(top, 1).is_some());
+    assert!(arg_delivery_layout(top, MAX_ARG_BLOCK).is_some());
+}
+
+/// Geometry for every admitted length: the block sits
+/// immediately below the configured top, the new stack top is
+/// the 16-byte-aligned block base, and RSP identity holds
+/// (`new_rsp == block_ptr`).
+#[test]
+fn arg_delivery_layout_geometry_and_alignment() {
+    let top = 0x7FFE_FFFF_0000u64; // 16-byte (page) aligned, canonical user
+    for len in 1..=MAX_ARG_BLOCK {
+        let layout = arg_delivery_layout(top, len).expect("admitted len must lay out");
+        assert_eq!(layout.block_ptr & 15, 0, "block base must be 16-aligned");
+        assert_eq!(layout.new_rsp, layout.block_ptr, "new RSP must be the block base");
+        assert_eq!(
+            layout.block_ptr,
+            (top - len as u64) & !15u64,
+            "block base must be align_down(top - len)"
+        );
+        assert!(
+            layout.block_ptr + len as u64 <= top,
+            "block must fit below the stack top"
+        );
+        assert!(
+            layout.block_ptr + len as u64 > top - 16,
+            "block must hug the stack top (padding under 16 bytes)"
+        );
+    }
+    // A non-page-aligned 16-byte top behaves identically.
+    let top = 0x7FFF_0000_0010u64;
+    let layout = arg_delivery_layout(top, 8).expect("small block must lay out");
+    assert_eq!(layout.block_ptr, top - 16);
+    assert_eq!(layout.new_rsp, top - 16);
+}
+
+/// Fail-closed tops: zero, kernel-half, non-canonical, and
+/// tops too small to hold the block (underflow, or an aligned
+/// base of zero) all refuse.
+#[test]
+fn arg_delivery_layout_refuses_bad_stack_tops() {
+    for top in [0u64, 0xFFFF_8000_0000_1000, 0x0000_C000_0000_0000] {
+        assert!(
+            arg_delivery_layout(top, 8).is_none(),
+            "stack top {top:#x} must refuse"
+        );
+    }
+    assert!(
+        arg_delivery_layout(0x80, MAX_ARG_BLOCK).is_none(),
+        "underflowing top must refuse"
+    );
+    assert!(
+        arg_delivery_layout(0x100, 255).is_none(),
+        "aligned base of zero must refuse"
+    );
+    assert!(
+        arg_delivery_layout(0x100, 256).is_none(),
+        "block ending exactly at zero must refuse"
+    );
+}
+
+/// Source pin (wave-13 delivery): the spawn residual doc
+/// records consumption as landed (no retained gap), and the
+/// scheduler start funnel delivers before the legacy enqueue
+/// loop — probe gate (`arg_block_len > 0`, Inactive only, so
+/// zero-len stays the exact legacy no-op), then admission ->
+/// EDIT -> stored-plan copy -> frame rewrite -> len clear,
+/// with admission balanced exactly once.
+#[test]
+fn arg_block_start_delivery_pin() {
+    let spawn = crate::source_pins::read_anchor("kernel/src/sched/spawn.rs");
+    let spawn_norm: String = spawn
+        .replace("//!", " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for needle in [
+        "Consumption at START landed (Lane 1 wave-13)",
+        "copy_to_user_in_vspace",
+        "exact pre-extension behavior, including the start path's error",
+    ] {
+        assert!(
+            spawn_norm.contains(needle),
+            "spawn START-delivery doc must state: {needle}"
+        );
+    }
+    assert!(
+        !spawn_norm.contains("not yet wired"),
+        "the START residual gap must be closed, not retained"
+    );
+    assert!(
+        spawn.contains("pub const fn arg_delivery_layout("),
+        "the pure delivery-layout helper must exist"
+    );
+
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let start_at = src
+        .find("pub fn start_thread_identity(")
+        .expect("start funnel must exist");
+    let rest = &src[start_at..];
+    let seg_end = rest
+        .find("/// Resume thread from faulted state.")
+        .expect("start segment must precede fault-reply docs");
+    let seg = &rest[..seg_end];
+    let call_at = seg
+        .find("deliver_arg_block_at_start(thread_idx, generation)?")
+        .expect("start funnel must run arg delivery first");
+    let loop_at = seg.find("    loop {").expect("legacy enqueue loop must exist");
+    assert!(
+        call_at < loop_at,
+        "delivery must run before the legacy enqueue loop"
+    );
+    let gate_at = seg
+        .find("entry.tcb.arg_block_len > 0")
+        .expect("delivery probe must gate on a pending stored block");
+    assert!(
+        seg.contains("entry.tcb.state == ThreadState::Inactive"),
+        "delivery must pend only on the first START (Inactive)"
+    );
+    let begin_at = seg
+        .find("vspace_thread_admission_begin(vspace)")
+        .expect("delivery must take the admission guard");
+    let edit_at = seg
+        .find("with_page_table_edit_locked")
+        .expect("delivery must hold the edit lock (sec9)");
+    let layout_at = seg
+        .find("spawn::arg_delivery_layout(")
+        .expect("delivery geometry must come from the pure spawn helper");
+    let copy_at = seg
+        .find("copy_to_user_in_vspace(")
+        .expect("delivery must use the stored-plan in-VSpace copy");
+    let frame_at = seg
+        .find("entry_slot.switch_ctx = crate::arch::Context::new_user_thread(")
+        .expect("delivery must rewrite the frozen switch frame");
+    let clear_at = seg
+        .find("entry_slot.tcb.arg_block_len = 0;")
+        .expect("delivery must clear the stored length after the copy");
+    assert!(
+        gate_at < begin_at && begin_at < edit_at && edit_at < layout_at && layout_at < copy_at,
+        "delivery order must be probe, admission, EDIT, layout, stored-plan copy"
+    );
+    assert!(
+        copy_at < frame_at && frame_at < clear_at,
+        "frame rewrite and length clear must land only after the copy succeeds"
+    );
+    assert_eq!(
+        seg.matches("vspace_thread_admission_end(vspace)").count(),
+        1,
+        "admission must balance exactly once on every delivery path"
+    );
+}
+
+// ---------------------------------------------------------------------
+// Lane 3 proc13: delivery lifecycle edges, pinned at source level.
+// (1) A zero-pair reconfigure clears any previously stored block:
+//     the CONFIGURE locals are zero-initialized, filled only on
+//     the carried path, and stored unconditionally on the commit
+//     Ok branch. (2) Delivery clears the stored block/length only
+//     after the stored-plan copy succeeds; every failure return
+//     precedes any clear. (3) Delivery pends only on Inactive
+//     threads (probe and recheck), so a Suspended thread never
+//     re-delivers. (4) Delivery runs first in the start funnel
+//     with `?` propagation, so a delivery failure refuses START
+//     before the legacy enqueue loop can run.
+// ---------------------------------------------------------------------
+
+/// The `deliver_arg_block_at_start` body window (signature to the
+/// next rustdoc block), so pins cannot drift onto doc text above
+/// the function.
+fn deliver_fn_window(src: &str) -> &str {
+    let start = src
+        .find("fn deliver_arg_block_at_start(")
+        .expect("delivery funnel must exist");
+    let rest = &src[start..];
+    let end = rest
+        .find("/// Resume thread from faulted state.")
+        .expect("delivery funnel must precede fault-reply docs");
+    &rest[..end]
+}
+
+/// The `start_thread_identity` body window (signature to the
+/// delivery funnel's rustdoc block).
+fn start_fn_window(src: &str) -> &str {
+    let start = src
+        .find("pub fn start_thread_identity(")
+        .expect("start funnel must exist");
+    let rest = &src[start..];
+    let end = rest
+        .find("/// Lane 1 wave-13: START delivery")
+        .expect("start funnel must precede delivery docs");
+    &rest[..end]
+}
+
+/// Pin (1): zero-pair reconfigure clears the stored block. The
+/// CONFIGURE arm zero-initializes its locals, assigns them only
+/// inside the single carried block (behind the pre-copy length
+/// gate), and on the commit Ok branch stores both locals into
+/// the target TCB unconditionally — so a zero-pair reconfigure
+/// stores `[0; MAX_ARG_BLOCK]` / `0`, clearing any prior block.
+#[test]
+fn arg_block_zero_pair_reconfigure_clears_stored_block_pin() {
+    let arm_src = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let arm_at = arm_src
+        .find("SYS_TCB_CONFIGURE =>")
+        .expect("SYS_TCB_CONFIGURE arm must exist");
+    let rest = &arm_src[arm_at..];
+    let arm_end = rest
+        .find("SYS_TCB_START =>")
+        .expect("next arm after SYS_TCB_CONFIGURE must remain SYS_TCB_START");
+    let arm = &rest[..arm_end];
+
+    let zero_block_at = arm
+        .find("let mut arg_block = [0u8; crate::sched::spawn::MAX_ARG_BLOCK];")
+        .expect("carriage locals must start zero-initialized (block)");
+    let zero_len_at = arm
+        .find("let mut arg_block_len = 0usize;")
+        .expect("carriage locals must start zero-initialized (len)");
+    let carried_at = arm
+        .find("if arg_block_carried {")
+        .expect("carried path must be the only fill path");
+    let gate_at = arm[carried_at..]
+        .find("spawn::validate_arg_block_len(frame.r12 as usize)")
+        .expect("length gate must run inside the carried block")
+        + carried_at;
+    let fill_at = arm
+        .find("arg_block_len = frame.r12 as usize;")
+        .expect("carried path must fill the local length");
+    assert!(
+        zero_block_at < zero_len_at
+            && zero_len_at < carried_at
+            && carried_at < gate_at
+            && gate_at < fill_at,
+        "order must be zero-init locals, carried guard, pre-copy length gate, fill"
+    );
+    assert_eq!(
+        arm.matches("if arg_block_carried").count(),
+        1,
+        "the carried guard must be the single place locals are filled"
+    );
+
+    // Commit Ok branch: identity commit first, then the guarded
+    // TCB store of both locals with no carried re-check — the
+    // store runs for zero-pair reconfigures too, clearing the
+    // previously stored block.
+    let commit_at = arm
+        .find("configure_user_thread_identity_checked(")
+        .expect("CONFIGURE identity commit must exist");
+    let ok_at = arm[commit_at..]
+        .find("Ok(()) => {")
+        .expect("commit Ok branch must exist")
+        + commit_at;
+    let store_at = arm
+        .find("tcb.arg_block = arg_block;")
+        .expect("Ok branch must store the block local in the TCB");
+    let len_store_at = arm
+        .find("tcb.arg_block_len = arg_block_len;")
+        .expect("Ok branch must store the length local in the TCB");
+    assert!(
+        commit_at < ok_at && ok_at < store_at && store_at < len_store_at,
+        "the TCB store must land on the commit Ok branch, block then length"
+    );
+    assert!(
+        !arm[ok_at..store_at].contains("arg_block_carried"),
+        "the Ok-branch store must be unconditional (no carried re-check), \
+         so a zero-pair reconfigure stores the zeroed locals and clears"
+    );
+    assert!(
+        len_store_at - store_at < 80,
+        "block and length stores must be adjacent on the Ok branch"
+    );
+
+    // Field shapes the store targets (`tcb.rs`): a bounded block
+    // plus a valid-byte count where 0 means no carriage.
+    let tcb = crate::source_pins::read_anchor("kernel/src/sched/tcb.rs");
+    assert!(
+        tcb.contains("pub arg_block: [u8; super::spawn::MAX_ARG_BLOCK],")
+            && tcb.contains("pub arg_block_len: usize,"),
+        "TCB must carry the bounded arg_block / arg_block_len pair"
+    );
+}
+
+/// Pin (2): delivery clears the stored len ONLY after a
+/// successful copy. In the delivery body the stored-plan copy
+/// propagates failure with `?`, the block zeroing and the length
+/// clear are its strict successors (exactly one each, never
+/// before the copy), and every `return Err(` in the body —
+/// admission refusal, changed-target recheck, layout refusal —
+/// precedes any clear, so a failed delivery leaves the stored
+/// block untouched for a later retry.
+#[test]
+fn arg_block_delivery_clears_len_only_after_copy_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let window = deliver_fn_window(&src);
+
+    let copy_at = window
+        .find("copy_to_user_in_vspace(vspace, layout.block_ptr, &block[..len])")
+        .expect("delivery must copy via the stored-plan in-VSpace helper");
+    let copy_q_at = window
+        .find(".map_err(|_| \"arg block delivery copy failed\")?;")
+        .expect("copy failure must propagate with ? before any clear");
+    let zero_block_at = window
+        .find("entry_slot.tcb.arg_block = [0; crate::sched::spawn::MAX_ARG_BLOCK];")
+        .expect("delivery must zero the stored block after the copy");
+    let clear_at = window
+        .find("entry_slot.tcb.arg_block_len = 0;")
+        .expect("delivery must clear the stored length after the copy");
+    assert!(
+        copy_at < copy_q_at && copy_q_at < zero_block_at && zero_block_at < clear_at,
+        "order must be copy-with-?, then block zero, then length clear"
+    );
+    assert_eq!(
+        window.matches("entry_slot.tcb.arg_block_len = 0;").count(),
+        1,
+        "the stored length must be cleared at exactly one site"
+    );
+    assert_eq!(
+        window
+            .matches("entry_slot.tcb.arg_block = [0; crate::sched::spawn::MAX_ARG_BLOCK];")
+            .count(),
+        1,
+        "the stored block must be zeroed at exactly one site"
+    );
+    let pre_copy = &window[..copy_at];
+    assert!(
+        !pre_copy.contains("arg_block_len = 0;")
+            && !pre_copy.contains("arg_block = [0;"),
+        "no clear may precede the copy in the delivery body"
+    );
+    // Every failure return in the body precedes the clear: the
+    // copy-not-fit, admission, and changed-target refusals all
+    // bail before the stored state is touched.
+    let failure_returns: Vec<usize> = window
+        .match_indices("return Err(")
+        .map(|(at, _)| at)
+        .collect();
+    assert!(
+        !failure_returns.is_empty(),
+        "delivery body must carry explicit failure returns"
+    );
+    assert!(
+        failure_returns.iter().all(|&at| at < clear_at),
+        "every delivery failure return must precede the length clear"
+    );
+    for needle in [
+        "return Err(\"VSpace is being destroyed\");",
+        "return Err(\"thread changed while starting\");",
+        "return Err(\"arg block does not fit user stack\")",
+    ] {
+        assert!(
+            window.contains(needle),
+            "delivery failure path must exist: {needle}"
+        );
+    }
+
+    // The spawn residual doc states the same edge (proc13
+    // tightening): clearing is sequenced only after the copy.
+    let spawn = crate::source_pins::read_anchor("kernel/src/sched/spawn.rs");
+    let spawn_norm: String = spawn
+        .replace("//!", " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        spawn_norm.contains("only after that copy succeeds"),
+        "spawn doc must state the clear happens only after the copy succeeds"
+    );
+}
+
+/// Pin (3): a Suspended thread never re-delivers. The delivery
+/// probe pends only on `Inactive` with a pending block, and the
+/// under-EDIT recheck demands `Inactive` again — so a thread
+/// that has started (and since suspended) falls through the
+/// probe as the legacy no-op even though the legacy start path
+/// itself accepts Suspended.
+#[test]
+fn arg_block_suspended_never_redelivers_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let window = deliver_fn_window(&src);
+
+    let probe_state_at = window
+        .find("entry.tcb.state == ThreadState::Inactive")
+        .expect("delivery probe must pend only on Inactive");
+    let probe_len_at = window
+        .find("entry.tcb.arg_block_len > 0")
+        .expect("delivery probe must pend only on a stored block");
+    assert!(
+        probe_state_at < probe_len_at,
+        "probe must gate on Inactive and a pending block together"
+    );
+    let begin_at = window
+        .find("vspace_thread_admission_begin(vspace)")
+        .expect("delivery must take the admission guard after the probe");
+    let recheck_at = window
+        .find("entry_slot.tcb.state != ThreadState::Inactive")
+        .expect("delivery recheck must demand Inactive again under EDIT");
+    let recheck_len_at = window
+        .find("entry_slot.tcb.arg_block_len == 0")
+        .expect("delivery recheck must demand a still-pending block");
+    assert!(
+        probe_state_at < begin_at && begin_at < recheck_at && recheck_at < recheck_len_at,
+        "Inactive gating must appear in both probe and recheck, probe first"
+    );
+    assert!(
+        !window.contains("Suspended"),
+        "delivery body must never pend on Suspended (no re-delivery)"
+    );
+
+    // Contrast: the legacy enqueue path DOES accept Suspended,
+    // which is exactly why the Inactive-only probe above is the
+    // no-re-delivery edge.
+    let start = start_fn_window(&src);
+    assert!(
+        start.contains("entry.tcb.state != ThreadState::Suspended"),
+        "legacy start must accept Suspended (delivery must not)"
+    );
+}
+
+/// Pin (4): a delivery failure refuses START. The start funnel
+/// calls delivery as its very first statement with `?`
+/// propagation, before the legacy enqueue loop, the Ready flip,
+/// and the ready-queue push — so any `Err` from delivery
+/// returns from START having enqueued nothing.
+#[test]
+fn arg_block_delivery_failure_refuses_start_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let start = start_fn_window(&src);
+
+    let call_at = start
+        .find("deliver_arg_block_at_start(thread_idx, generation)?;")
+        .expect("start funnel must deliver first with ? propagation");
+    assert_eq!(
+        start
+            .matches("deliver_arg_block_at_start(thread_idx, generation)?;")
+            .count(),
+        1,
+        "start funnel must call delivery exactly once, with ?"
+    );
+    // First statement: nothing but whitespace between the
+    // funnel's opening brace and the delivery call.
+    let brace_at = start.find('{').expect("start funnel body must exist");
+    assert!(
+        start[brace_at + 1..call_at].trim().is_empty(),
+        "delivery must be the first statement of start_thread_identity"
+    );
+    let loop_at = start.find("    loop {").expect("legacy enqueue loop must exist");
+    let ready_at = start
+        .find("entry.tcb.state = ThreadState::Ready;")
+        .expect("legacy Ready flip must exist");
+    let push_at = start
+        .find("push_ready_checked_inner")
+        .expect("legacy ready-queue push must exist");
+    assert!(
+        call_at < loop_at && loop_at < ready_at && ready_at < push_at,
+        "delivery with ? must precede the enqueue loop, Ready flip, and push"
+    );
+}
+
+// Lane 1 Wave-14 (shell12): init-side argv PRODUCER. The wave-13
+// START delivery (`deliver_arg_block_at_start`) previously had no
+// init-side caller carrying a block: `init/src/runtime.rs` only
+// offered the legacy zero-pair `tcb_configure` (wave-13 integrator
+// fix: syscall7 with explicit 0/0). These pins prove the new
+// `tcb_configure_with_args` wrapper passes `arg_ptr`/`arg_len`
+// through syscall7 (no 0/0 literals), the legacy wrapper still
+// passes the exact 0/0 pair, and the loader's virtio-blk driver
+// spawn is the one real caller: a static `b"virtio-blk\0"` buffer
+// in init memory, passed as non-null ptr variable + len variable.
+// The second loader spawn site (`spawn_agent`) stays legacy.
+// ---------------------------------------------------------------------
+
+fn window_from<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
+    let s = src.find(start).expect("window start anchor must exist");
+    let rest = &src[s..];
+    let e = rest.find(end).expect("window end anchor must exist");
+    &rest[..e]
+}
+
+fn normalized_ws(src: &str) -> String {
+    src.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Wrapper pin: `tcb_configure_with_args` issues SYS_TCB_CONFIGURE
+/// through syscall7 with the arg pair passed through by name —
+/// never the legacy 0/0 literals.
+#[test]
+fn init_tcb_configure_with_args_passes_arg_pair_pin() {
+    let runtime = crate::source_pins::read_anchor("init/src/runtime.rs");
+    let wrapper = window_from(
+        &runtime,
+        "pub(crate) fn tcb_configure_with_args(",
+        "pub(crate) fn tcb_create(",
+    );
+    assert!(
+        wrapper.contains("SYS_TCB_CONFIGURE"),
+        "with-args wrapper must configure the target TCB"
+    );
+    assert!(
+        wrapper.contains("syscall7("),
+        "with-args wrapper must use the seven-argument syscall (R9/R12)"
+    );
+    let norm = normalized_ws(wrapper);
+    assert!(
+        norm.contains("arg_ptr, arg_len, )"),
+        "with-args wrapper must pass arg_ptr/arg_len through verbatim"
+    );
+    assert!(
+        !norm.contains(", 0, 0,"),
+        "with-args wrapper must not carry the legacy 0/0 literals"
+    );
+}
+
+/// Legacy pin: `tcb_configure` still passes the exact explicit
+/// zero pair through syscall7 (the wave-13 integrator contract),
+/// unchanged by the with-args addition.
+#[test]
+fn init_legacy_tcb_configure_still_zero_pair_pin() {
+    let runtime = crate::source_pins::read_anchor("init/src/runtime.rs");
+    let wrapper = window_from(
+        &runtime,
+        "pub(crate) fn tcb_configure(",
+        "pub(crate) fn tcb_start(",
+    );
+    assert!(
+        wrapper.contains("syscall7("),
+        "legacy wrapper must keep the explicit syscall7 pair"
+    );
+    let norm = normalized_ws(wrapper);
+    assert!(
+        norm.contains(", 0, 0, )"),
+        "legacy wrapper must pass the exact 0/0 arg pair"
+    );
+    assert!(
+        !norm.contains("arg_ptr") && !norm.contains("arg_len"),
+        "legacy wrapper must not grow arg parameters"
+    );
+}
+
+/// Caller pin: the loader virtio-blk spawn passes a non-null ptr
+/// variable and a len variable bound to the static argv buffer,
+/// and no longer calls the legacy wrapper. The block fits the
+/// kernel MAX_ARG_BLOCK gate (10 bytes of program name + NUL).
+#[test]
+fn loader_virtio_blk_spawn_produces_argv_pin() {
+    let loader = crate::source_pins::read_anchor("init/src/loader.rs");
+    let spawn = window_from(
+        &loader,
+        "pub fn spawn_virtio_driver(",
+        "fn provision_zeroed_region(",
+    );
+    assert!(
+        loader.contains("const VIRTIO_BLK_ARGV: &[u8] = b\"virtio-blk\\0\";"),
+        "argv buffer must be the static virtio-blk program-name block"
+    );
+    assert!(
+        spawn.contains("let arg_ptr = VIRTIO_BLK_ARGV.as_ptr() as u64;"),
+        "arg pointer must come from the static buffer address"
+    );
+    assert!(
+        spawn.contains("let arg_len = VIRTIO_BLK_ARGV.len() as u64;"),
+        "arg length must come from the static buffer length"
+    );
+    assert!(
+        spawn.contains("tcb_configure_with_args("),
+        "virtio-blk spawn must configure through the with-args wrapper"
+    );
+    let call = window_from(spawn, "tcb_configure_with_args(", "== u64::MAX");
+    assert!(
+        call.contains("arg_ptr") && call.contains("arg_len"),
+        "virtio-blk CONFIGURE must pass the ptr/len variables"
+    );
+    assert!(
+        !spawn.contains("tcb_configure(tcb_slot"),
+        "virtio-blk spawn must not fall back to the legacy zero-pair call"
+    );
+    assert!(
+        b"virtio-blk\0".len() <= MAX_ARG_BLOCK,
+        "argv block must fit the kernel length gate"
+    );
+}
+
+/// Scope pin: exactly one loader caller is wired. The generic
+/// `spawn_agent` site keeps the legacy zero-pair wrapper, so the
+/// delivery path gains a producer without widening every spawn.
+#[test]
+fn loader_spawn_agent_stays_legacy_pin() {
+    let loader = crate::source_pins::read_anchor("init/src/loader.rs");
+    let agent_at = loader
+        .find("pub fn spawn_agent(")
+        .expect("spawn_agent must exist");
+    let agent = &loader[agent_at..];
+    assert!(
+        agent.contains("tcb_configure(tcb_slot"),
+        "spawn_agent must keep the legacy zero-pair CONFIGURE"
+    );
+    assert!(
+        !agent.contains("tcb_configure_with_args("),
+        "spawn_agent must not carry an arg block yet"
+    );
+}

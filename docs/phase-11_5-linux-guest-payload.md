@@ -39,6 +39,14 @@ echo "VeridianOS Linux guest init reached" >/dev/ttyS0
 poweroff -f 2>/dev/null || while true; do sleep 60; done
 ```
 
+The `InitReached` outcome is defined once, in
+`kernel/src/arch/x86_64/linux_boot.rs` (`LINUX_INIT_MARKERS`, matched by
+`linux_line_is_init_reached` on both the VMX and SVM backends): a flushed
+serial line counts as init-reached when it contains either the guest echo
+above or the kernel's own `Run /init as init process` line. The `/init`
+echo above remains required; do not redefine either marker string in a
+backend — the r01a-host suite pins this vocabulary.
+
 ## Kernel Config
 
 Keep the guest intentionally small. Required or strongly recommended Linux
@@ -120,5 +128,6 @@ payload layout instead of increasing memory for Phase 11.5.
 
 Unknown VM-exits, unsupported MSRs, unsupported PIO ports, guest panic/oops
 markers, and the exit limit stop the guest and are reported. A successful close
-requires serial output containing `Linux version` and ideally the `/init`
-marker above.
+requires serial output containing `Linux version` and an init marker from
+`linux_boot.rs` (`LINUX_INIT_MARKERS`): the guest echo above or the kernel's
+`Run /init as init process` line.

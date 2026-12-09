@@ -247,6 +247,93 @@ fn pmm_is_free_frame_prevents_a_second_teardown_free() {
     );
 }
 
+// ---- F-BH2-5: BootloaderReclaimable reclaim pass ----
+
+#[test]
+fn f_bh2_5_reclaim_imports_bootloader_reclaimable_minus_reserved() {
+    let (ptr, base, end) = aligned_span(1024); // 4 MiB
+    let _ = end;
+
+    // Lower half Usable; upper half BootloaderReclaimable (dead boot
+    // services pages). Live bootloader allocations inside the reclaimable
+    // half must stay reserved; so must a Reserved-labeled enclave carved
+    // out of the reclaimable span (other firmware labels keep their
+    // init-time meaning through the reclaim side door).
+    let rec_base = base + 512 * PAGE;
+    let live_pts = (rec_base + 64 * PAGE, rec_base + 96 * PAGE); // boot PTs + BootInfo
+    let live_exitmap = (rec_base + 400 * PAGE, rec_base + 404 * PAGE); // exit-map buffer
+    let enclave = (rec_base + 200 * PAGE, rec_base + 216 * PAGE); // Reserved label
+    let reserved: [(u64, u64); 2] = [live_pts, live_exitmap];
+
+    let mut map = MemoryMap::empty();
+    map.add_region(region(base, 512 * PAGE, MemoryRegionKind::Usable));
+    map.add_region(region(
+        rec_base,
+        512 * PAGE,
+        MemoryRegionKind::BootloaderReclaimable,
+    ));
+    map.add_region(region(
+        enclave.0,
+        enclave.1 - enclave.0,
+        MemoryRegionKind::Reserved,
+    ));
+
+    let mut pmm = BuddyAllocator::new();
+    pmm.init_with_reservations(&map, &reserved);
+    pmm.verify_reservations(&reserved)
+        .expect("pre-reclaim self-test");
+    // Reclaimable withheld before the pass: only the Usable half is free.
+    assert_eq!(
+        pmm.free_frames(),
+        512,
+        "reclaimable must be withheld pre-reclaim"
+    );
+
+    let reclaimed = pmm.reclaim_bootloader_regions(&map, &reserved);
+    // 512 reclaimable pages minus 32 + 4 live pages minus the 16-page enclave.
+    assert_eq!(reclaimed, 512 - 32 - 4 - 16, "reclaimed frame count");
+    pmm.verify_reservations(&reserved)
+        .expect("post-reclaim self-test");
+
+    // Reclaim is one-shot: a second call imports nothing (no double-add).
+    assert_eq!(pmm.reclaim_bootloader_regions(&map, &reserved), 0);
+    assert_eq!(pmm.free_frames(), 512 + 460);
+    pmm.verify_reservations(&reserved)
+        .expect("self-test after no-op reclaim");
+
+    // Exhaustive allocation: unique frames, none excluded, conservation.
+    let free_after_reclaim = pmm.free_frames() as u64;
+    let mut seen = std::collections::HashSet::new();
+    let mut allocated: u64 = 0;
+    while let Some(addr) = pmm.allocate_with_color(0, None) {
+        let a = addr.as_u64();
+        assert!(
+            a >= base && a < base + 1024 * PAGE,
+            "allocation outside span"
+        );
+        assert!(seen.insert(a), "DOUBLE ALLOCATION of frame {:#x}", a);
+        for (rs, re) in reserved.iter().chain(std::iter::once(&enclave)) {
+            assert!(
+                !(a < *re && a + PAGE > *rs),
+                "allocated excluded frame {:#x} in [{:#x},{:#x})",
+                a,
+                rs,
+                re
+            );
+        }
+        allocated += 1;
+    }
+    assert_eq!(allocated, free_after_reclaim, "conservation violated");
+    assert_eq!(allocated, 512 + 460, "pool must hold Usable + reclaimed");
+
+    unsafe {
+        std::alloc::dealloc(
+            ptr,
+            std::alloc::Layout::from_size_align(1024 * PAGE as usize, PAGE as usize).unwrap(),
+        )
+    };
+}
+
 #[test]
 fn relocated_kernel_tail_is_never_imported_as_free() {
     let pages = 64;

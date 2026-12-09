@@ -1,0 +1,1281 @@
+//! Lane 7 Wave-9/10: `copy_to_user_in_vspace` chunk-plan fault pins.
+//!
+//! The production entry point is all-or-nothing: pass 1 freezes the
+//! chunk plan into a bounded stored plan (`build_vspace_plan`, mounted
+//! from `kernel/src/mm/usercopy.rs`), pass 2 re-validates the stored
+//! plan against the live translator (`validate_vspace_plan`) and then
+//! executes the stored chunks verbatim. These tests drive those exact
+//! helpers through a fault-injecting translator and a byte-addressable
+//! physical-memory model, pinning every fault position: first chunk,
+//! middle chunk, last chunk, direct-map overflow, and address-range
+//! overflow. On every fault the destination memory must remain
+//! byte-for-byte untouched — the pre-fix loop wrote earlier page
+//! chunks before faulting, leaving a torn prefix the
+//! (log-and-wake-anyway) caller would expose.
+//!
+//! Wave-10 additions pin the stored-plan TOCTOU closure: the plan
+//! capacity boundary (exact fit vs fail-closed overflow, including
+//! the 128-byte `RecvOutput` page straddle), stored-plan execution
+//! byte-exactness with zero translator calls during execution, and
+//! fault injection *between* build and re-validation via a mutating
+//! translator stub (unmap/remap), proving no torn write and no write
+//! to a remapped frame. Capacity overflow is the distinct
+//! `PlanOverflow` variant (every page mapped, so no window fault can
+//! produce it); the `resolve_send_caps` exhaustive-match arm in
+//! `helpers.rs` and the exact lock-guarantee doc wording are pinned
+//! by source below (`helpers.rs` is not host-mounted, so its mapping
+//! is a source pin, not a behavioral one).
+
+use std::cell::Cell;
+
+use crate::source_pins;
+
+use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE};
+use crate::mm::usercopy::{
+    build_vspace_plan, next_vspace_chunk, validate_vspace_copy, validate_vspace_plan,
+    UserCopyError, VSpaceCopyPlan, MAX_VSPACE_PLAN_CHUNKS,
+};
+
+const MEM_LEN: usize = 0x10000;
+const SENTINEL: u8 = 0xA5;
+
+/// Translator over `(virtual page base, physical page base)` pairs.
+/// Mirrors the production `PageTableManager::translate` contract:
+/// returns the physical address including the in-page offset.
+fn translator(pages: &'static [(u64, u64)]) -> impl Fn(u64) -> Option<u64> {
+    move |vaddr: u64| {
+        let offset = vaddr & (PAGE_SIZE - 1);
+        let base = vaddr & !(PAGE_SIZE - 1);
+        pages
+            .iter()
+            .find(|(page_base, _)| *page_base == base)
+            .map(|(_, phys_base)| phys_base + offset)
+    }
+}
+
+/// Execute a stored plan verbatim against the physical-memory model.
+/// Mirrors production pass 2b: no translator is consulted here.
+fn execute_plan(mem: &mut [u8], src: &[u8], plan: &VSpaceCopyPlan) {
+    for chunk in plan.chunks() {
+        let off = (chunk.dst_direct - DIRECT_MAP_OFFSET) as usize;
+        mem[off..off + chunk.len]
+            .copy_from_slice(&src[chunk.src_offset..chunk.src_offset + chunk.len]);
+    }
+}
+
+/// Execute a stored plan in the copy-from direction against the
+/// physical-memory model. Mirrors production pass 2b for
+/// `copy_from_user_in_vspace`: chunk `dst_direct` is the source page,
+/// chunk `src_offset` indexes the kernel destination; no translator.
+fn execute_plan_from(mem: &[u8], dst: &mut [u8], plan: &VSpaceCopyPlan) {
+    for chunk in plan.chunks() {
+        let off = (chunk.dst_direct - DIRECT_MAP_OFFSET) as usize;
+        dst[chunk.src_offset..chunk.src_offset + chunk.len]
+            .copy_from_slice(&mem[off..off + chunk.len]);
+    }
+}
+
+/// Host model of the production stored-plan copy-from: build the
+/// bounded plan (pass 1), re-validate it against the live translator
+/// (pass 2a), then execute the stored chunks (pass 2b). No byte is
+/// copied into the kernel destination unless every pass succeeds.
+fn model_copy_from_vspace(
+    mem: &[u8],
+    user_ptr: u64,
+    dst: &mut [u8],
+    translate: &dyn Fn(u64) -> Option<u64>,
+) -> Result<(), UserCopyError> {
+    let plan = build_vspace_plan(user_ptr, dst.len(), PAGE_SIZE, DIRECT_MAP_OFFSET, translate)?;
+    validate_vspace_plan(&plan, DIRECT_MAP_OFFSET, translate)?;
+    execute_plan_from(mem, dst, &plan);
+    Ok(())
+}
+
+/// Host model of the production stored-plan copy: build the bounded
+/// plan (pass 1), re-validate it against the live translator (pass
+/// 2a), then execute the stored chunks (pass 2b). No byte is written
+/// unless every pass succeeds.
+fn model_copy_to_vspace(
+    mem: &mut [u8],
+    user_ptr: u64,
+    src: &[u8],
+    translate: &dyn Fn(u64) -> Option<u64>,
+) -> Result<(), UserCopyError> {
+    let plan = build_vspace_plan(user_ptr, src.len(), PAGE_SIZE, DIRECT_MAP_OFFSET, translate)?;
+    validate_vspace_plan(&plan, DIRECT_MAP_OFFSET, translate)?;
+    execute_plan(mem, src, &plan);
+    Ok(())
+}
+
+/// Translator stub whose mapping can be flipped mid-test (fault
+/// injection between plan build and re-validation) and which counts
+/// translations (to prove execution never re-translates). Uses the
+/// same `(virtual page base, physical page base)` table shape and
+/// in-page-offset contract as [`translator`].
+struct FlipTranslator {
+    before: &'static [(u64, u64)],
+    after: &'static [(u64, u64)],
+    flipped: Cell<bool>,
+    calls: Cell<usize>,
+}
+
+impl FlipTranslator {
+    fn new(before: &'static [(u64, u64)], after: &'static [(u64, u64)]) -> Self {
+        Self {
+            before,
+            after,
+            flipped: Cell::new(false),
+            calls: Cell::new(0),
+        }
+    }
+
+    fn flip(&self) {
+        self.flipped.set(true);
+    }
+
+    fn translate(&self, vaddr: u64) -> Option<u64> {
+        self.calls.set(self.calls.get() + 1);
+        let pages = if self.flipped.get() {
+            self.after
+        } else {
+            self.before
+        };
+        let offset = vaddr & (PAGE_SIZE - 1);
+        let base = vaddr & !(PAGE_SIZE - 1);
+        pages
+            .iter()
+            .find(|(page_base, _)| *page_base == base)
+            .map(|(_, phys_base)| phys_base + offset)
+    }
+}
+
+fn pattern(len: usize) -> Vec<u8> {
+    (0..len).map(|i| (i & 0xFF) as u8).collect()
+}
+
+#[test]
+fn first_chunk_fault_is_unmapped_and_writes_nothing() {
+    let mut mem = vec![SENTINEL; MEM_LEN];
+    let before = mem.clone();
+    let translate = translator(&[(0x2000, 0x2000)]);
+    // Range starts on an unmapped page and spans into a mapped one.
+    let src = pattern(0x1000);
+    let err = model_copy_to_vspace(&mut mem, 0x1800, &src, &translate).unwrap_err();
+    assert_eq!(err, UserCopyError::Unmapped);
+    assert_eq!(mem, before, "first-chunk fault must not write");
+}
+
+#[test]
+fn middle_chunk_fault_is_overrun_and_no_prefix_is_written() {
+    // Regression pin for the Wave-9 fix: the pre-fix loop copied the
+    // first page chunk, then faulted on the middle page. The validated
+    // copy must leave every byte untouched.
+    let mut mem = vec![SENTINEL; MEM_LEN];
+    let before = mem.clone();
+    // Pages 0x1000 and 0x3000 mapped; middle page 0x2000 missing.
+    let translate = translator(&[(0x1000, 0x1000), (0x3000, 0x3000)]);
+    let src = pattern(0x2800);
+    let err = model_copy_to_vspace(&mut mem, 0x1800, &src, &translate).unwrap_err();
+    assert_eq!(err, UserCopyError::BufferOverrun);
+    assert_ne!(err, UserCopyError::Unmapped);
+    assert_eq!(mem, before, "middle-chunk fault must not leave a prefix");
+}
+
+#[test]
+fn last_chunk_fault_is_overrun_and_writes_nothing() {
+    let mut mem = vec![SENTINEL; MEM_LEN];
+    let before = mem.clone();
+    let translate = translator(&[(0x1000, 0x1000), (0x2000, 0x2000)]);
+    // Third page (0x3000) unmapped; fault lands on the final chunk.
+    let src = pattern(0x2800);
+    let err = model_copy_to_vspace(&mut mem, 0x1800, &src, &translate).unwrap_err();
+    assert_eq!(err, UserCopyError::BufferOverrun);
+    assert_eq!(mem, before, "last-chunk fault must not write");
+}
+
+#[test]
+fn direct_map_overflow_at_any_position_writes_nothing() {
+    // phys + DIRECT_MAP_OFFSET overflows u64 for phys >= 2^47.
+    const BAD_PHYS: u64 = 0x0000_8000_0000_0000;
+    let mut mem = vec![SENTINEL; MEM_LEN];
+    let before = mem.clone();
+    // Middle page overflows the direct map.
+    let translate = translator(&[(0x1000, 0x1000), (0x2000, BAD_PHYS)]);
+    let src = pattern(0x1000);
+    let err = model_copy_to_vspace(&mut mem, 0x1800, &src, &translate).unwrap_err();
+    assert_eq!(err, UserCopyError::DirectMapOverflow);
+    assert_eq!(mem, before, "direct-map overflow must not leave a prefix");
+    // First chunk overflows: same error, still untouched.
+    let translate_first = translator(&[(0x1000, BAD_PHYS)]);
+    let err = model_copy_to_vspace(&mut mem, 0x1000, &src[..16], &translate_first).unwrap_err();
+    assert_eq!(err, UserCopyError::DirectMapOverflow);
+    assert_eq!(mem, before);
+}
+
+#[test]
+fn range_overflow_mid_walk_writes_nothing() {
+    let mut mem = vec![SENTINEL; MEM_LEN];
+    let before = mem.clone();
+    // Translator always succeeds; the walk itself overflows u64 when
+    // `user_ptr + copied` wraps. The pure helper must catch this with
+    // RangeOverflow before any byte is written.
+    let always: fn(u64) -> Option<u64> = |_| Some(0x1000);
+    let src = pattern(512);
+    let err = model_copy_to_vspace(&mut mem, u64::MAX - 100, &src, &always).unwrap_err();
+    assert_eq!(err, UserCopyError::RangeOverflow);
+    assert_eq!(mem, before, "range overflow must not write");
+    // Single-step pin: the overflowing step itself is RangeOverflow.
+    let err = next_vspace_chunk(u64::MAX - 10, 64, 32, PAGE_SIZE, DIRECT_MAP_OFFSET, always)
+        .unwrap_err();
+    assert_eq!(err, UserCopyError::RangeOverflow);
+}
+
+#[test]
+fn happy_path_multipage_unaligned_copy_is_byte_exact() {
+    let mut mem = vec![SENTINEL; MEM_LEN];
+    // Non-identity mapping: virtual pages land at shifted physical pages.
+    let translate = translator(&[(0x1000, 0x4000), (0x2000, 0x5000), (0x3000, 0x6000)]);
+    let src = pattern(0x2400);
+    model_copy_to_vspace(&mut mem, 0x1800, &src, &translate).expect("mapped range copies");
+    // Chunk 1: [0x4800, 0x5000) holds src[0..0x800]; chunk 2: phys page
+    // 0x5000 holds src[0x800..0x1800]; chunk 3: [0x6000, 0x6800) suffix.
+    assert_eq!(&mem[0x4800..0x5000], &src[0x0000..0x0800]);
+    assert_eq!(&mem[0x5000..0x6000], &src[0x0800..0x1800]);
+    assert_eq!(&mem[0x6000..0x6C00], &src[0x1800..0x2400]);
+    // Everything outside the written span keeps the sentinel.
+    assert!(mem[..0x4800].iter().all(|b| *b == SENTINEL));
+    assert!(mem[0x6C00..].iter().all(|b| *b == SENTINEL));
+}
+
+#[test]
+fn exact_page_end_boundary_copies_and_one_past_faults_cleanly() {
+    let mut mem = vec![SENTINEL; MEM_LEN];
+    let before = mem.clone();
+    let translate = translator(&[(0x1000, 0x1000)]);
+    // Ends exactly at the page end: covered.
+    let src = pattern(0x800);
+    model_copy_to_vspace(&mut mem, 0x1800, &src, &translate).expect("exact end passes");
+    assert_eq!(&mem[0x1800..0x2000], src.as_slice());
+    mem.clone_from(&before);
+    // One byte past the mapped page: BufferOverrun, nothing written.
+    let src_over = pattern(0x801);
+    let err = model_copy_to_vspace(&mut mem, 0x1800, &src_over, &translate).unwrap_err();
+    assert_eq!(err, UserCopyError::BufferOverrun);
+    assert_eq!(mem, before);
+}
+
+#[test]
+fn chunk_plan_shape_for_unaligned_multipage_range() {
+    let translate = translator(&[(0x1000, 0x4000), (0x2000, 0x5000), (0x3000, 0x6000)]);
+    let mut chunks = Vec::new();
+    let mut copied = 0usize;
+    while let Some(chunk) =
+        next_vspace_chunk(0x1800, 0x2000, copied, PAGE_SIZE, DIRECT_MAP_OFFSET, &translate)
+            .expect("mapped")
+    {
+        chunks.push(chunk);
+        copied += chunk.len;
+    }
+    assert_eq!(copied, 0x2000);
+    assert_eq!(
+        chunks
+            .iter()
+            .map(|c| (c.src_offset, c.dst_direct, c.len))
+            .collect::<Vec<_>>(),
+        vec![
+            (0x0000, 0x4000 + DIRECT_MAP_OFFSET + 0x800, 0x800),
+            (0x0800, 0x5000 + DIRECT_MAP_OFFSET, 0x1000),
+            (0x1800, 0x6000 + DIRECT_MAP_OFFSET, 0x800),
+        ]
+    );
+}
+
+#[test]
+fn zero_length_and_completed_walk_never_translate() {
+    let never: fn(u64) -> Option<u64> = |_| None;
+    // Zero-length validation passes with no mapping at all.
+    assert_eq!(
+        validate_vspace_copy(0xDEAD_0000, 0, PAGE_SIZE, DIRECT_MAP_OFFSET, &never),
+        Ok(())
+    );
+    // A completed walk reports done without touching the translator.
+    assert_eq!(
+        next_vspace_chunk(0x1000, 16, 16, PAGE_SIZE, DIRECT_MAP_OFFSET, never),
+        Ok(None)
+    );
+    assert_eq!(
+        next_vspace_chunk(0x1000, 16, 64, PAGE_SIZE, DIRECT_MAP_OFFSET, never),
+        Ok(None)
+    );
+}
+
+/// Nine identity-mapped pages, enough to exceed any plan capacity up
+/// to 8 while keeping every page mapped (so a failure can only be
+/// the capacity bound, never an unmapped tail).
+const NINE_PAGES: &[(u64, u64)] = &[
+    (0x1000, 0x1000),
+    (0x2000, 0x2000),
+    (0x3000, 0x3000),
+    (0x4000, 0x4000),
+    (0x5000, 0x5000),
+    (0x6000, 0x6000),
+    (0x7000, 0x7000),
+    (0x8000, 0x8000),
+    (0x9000, 0x9000),
+];
+
+#[test]
+fn plan_capacity_exact_fit_copies_and_one_chunk_over_fails_closed() {
+    let translate = translator(NINE_PAGES);
+    // Empty copy: empty plan, no translation needed.
+    let empty = build_vspace_plan(0x1000, 0, PAGE_SIZE, DIRECT_MAP_OFFSET, &translate)
+        .expect("zero length builds an empty plan");
+    assert!(empty.chunks().is_empty());
+
+    // Exact fit: MAX page-aligned pages need exactly MAX chunks.
+    let exact_len = MAX_VSPACE_PLAN_CHUNKS * PAGE_SIZE as usize;
+    let plan = build_vspace_plan(0x1000, exact_len, PAGE_SIZE, DIRECT_MAP_OFFSET, &translate)
+        .expect("exact-capacity copy fits the plan");
+    assert_eq!(plan.chunks().len(), MAX_VSPACE_PLAN_CHUNKS);
+    let mut mem = vec![SENTINEL; MEM_LEN];
+    let src = pattern(exact_len);
+    model_copy_to_vspace(&mut mem, 0x1000, &src, &translate).expect("exact fit copies");
+    assert_eq!(&mem[0x1000..0x1000 + PAGE_SIZE as usize], &src[..PAGE_SIZE as usize]);
+    assert_eq!(&mem[0x9000 - PAGE_SIZE as usize..0x9000], &src[exact_len - PAGE_SIZE as usize..]);
+
+    // One chunk over capacity, every page mapped: fails closed with
+    // the distinct PlanOverflow (the capacity cause — no page is
+    // unmapped, so no window fault can produce it) and writes nothing.
+    let mut mem = vec![SENTINEL; MEM_LEN];
+    let before = mem.clone();
+    let over_len = exact_len + PAGE_SIZE as usize;
+    let src_over = pattern(over_len);
+    let err = build_vspace_plan(0x1000, over_len, PAGE_SIZE, DIRECT_MAP_OFFSET, &translate)
+        .unwrap_err();
+    assert_eq!(err, UserCopyError::PlanOverflow);
+    assert_ne!(err, UserCopyError::BufferOverrun);
+    assert_ne!(err, UserCopyError::Unmapped);
+    let err = model_copy_to_vspace(&mut mem, 0x1000, &src_over, &translate).unwrap_err();
+    assert_eq!(err, UserCopyError::PlanOverflow);
+    assert_eq!(mem, before, "capacity overflow must not write");
+}
+
+#[test]
+fn recv_output_straddle_fits_plan_and_copies_byte_exact() {
+    // `RecvOutput` is 128 bytes; worst case starts 64 bytes before a
+    // page end and straddles into exactly two chunks.
+    const RECV_OUTPUT_LEN: usize = 128;
+    let translate = translator(&[(0x1000, 0x1000), (0x2000, 0x2000)]);
+    let plan = build_vspace_plan(
+        0x2000 - 64,
+        RECV_OUTPUT_LEN,
+        PAGE_SIZE,
+        DIRECT_MAP_OFFSET,
+        &translate,
+    )
+    .expect("128-byte straddle fits the plan");
+    assert_eq!(plan.chunks().len(), 2);
+    assert_eq!(plan.chunks()[0].len, 64);
+    assert_eq!(plan.chunks()[1].len, 64);
+
+    let mut mem = vec![SENTINEL; MEM_LEN];
+    let src = pattern(RECV_OUTPUT_LEN);
+    model_copy_to_vspace(&mut mem, 0x2000 - 64, &src, &translate).expect("straddle copies");
+    assert_eq!(&mem[0x2000 - 64..0x2000 + 64], src.as_slice());
+}
+
+#[test]
+fn stored_plan_execution_is_byte_exact_and_never_retranslates() {
+    // Non-identity mapping; the flip stub never flips, so it acts as
+    // a counting translator over a stable mapping.
+    const PAGES: &[(u64, u64)] = &[(0x1000, 0x4000), (0x2000, 0x5000), (0x3000, 0x6000)];
+    let stub = FlipTranslator::new(PAGES, PAGES);
+    let translate = |vaddr: u64| stub.translate(vaddr);
+
+    let src = pattern(0x2400);
+    let plan = build_vspace_plan(0x1800, src.len(), PAGE_SIZE, DIRECT_MAP_OFFSET, &translate)
+        .expect("mapped range builds a plan");
+    // Pass 1 translates exactly once per chunk (3 chunks).
+    assert_eq!(plan.chunks().len(), 3);
+    assert_eq!(stub.calls.get(), 3, "build translates once per chunk");
+
+    validate_vspace_plan(&plan, DIRECT_MAP_OFFSET, &translate).expect("stable mapping");
+    // Pass 2a re-translates exactly once per chunk.
+    assert_eq!(stub.calls.get(), 6, "re-validation translates once per chunk");
+
+    let mut mem = vec![SENTINEL; MEM_LEN];
+    execute_plan(&mut mem, &src, &plan);
+    // Pass 2b executes the stored plan: zero further translations.
+    assert_eq!(stub.calls.get(), 6, "execution must not consult the translator");
+    // Byte-exact against the shifted physical pages, sentinel elsewhere.
+    assert_eq!(&mem[0x4800..0x5000], &src[0x0000..0x0800]);
+    assert_eq!(&mem[0x5000..0x6000], &src[0x0800..0x1800]);
+    assert_eq!(&mem[0x6000..0x6C00], &src[0x1800..0x2400]);
+    assert!(mem[..0x4800].iter().all(|b| *b == SENTINEL));
+    assert!(mem[0x6C00..].iter().all(|b| *b == SENTINEL));
+}
+
+#[test]
+fn unmap_between_build_and_validate_writes_nothing() {
+    // Fault injection between pass 1 and pass 2a: the middle page is
+    // unmapped after the plan is built. The Wave-9 re-walking copy
+    // would have written the first chunk, then faulted — a torn
+    // prefix. The stored plan must abort with zero bytes written.
+    const BEFORE: &[(u64, u64)] = &[(0x1000, 0x1000), (0x2000, 0x2000), (0x3000, 0x3000)];
+    const AFTER: &[(u64, u64)] = &[(0x1000, 0x1000), (0x3000, 0x3000)];
+    let stub = FlipTranslator::new(BEFORE, AFTER);
+    let translate = |vaddr: u64| stub.translate(vaddr);
+
+    let src = pattern(0x2000);
+    let plan = build_vspace_plan(0x1800, src.len(), PAGE_SIZE, DIRECT_MAP_OFFSET, &translate)
+        .expect("range mapped at build time");
+    // Control: re-validation passes while the mapping is stable.
+    validate_vspace_plan(&plan, DIRECT_MAP_OFFSET, &translate).expect("stable mapping validates");
+
+    stub.flip();
+    let mem = vec![SENTINEL; MEM_LEN];
+    let before = mem.clone();
+    let err = validate_vspace_plan(&plan, DIRECT_MAP_OFFSET, &translate).unwrap_err();
+    assert_eq!(err, UserCopyError::BufferOverrun, "middle-chunk unmap after build");
+    assert_eq!(mem, before, "mutation between build and validate must not tear the copy");
+
+    // First-chunk unmap after build surfaces as Unmapped.
+    const AFTER_FIRST: &[(u64, u64)] = &[(0x2000, 0x2000), (0x3000, 0x3000)];
+    let stub_first = FlipTranslator::new(BEFORE, AFTER_FIRST);
+    let translate_first = |vaddr: u64| stub_first.translate(vaddr);
+    let plan_first =
+        build_vspace_plan(0x1800, src.len(), PAGE_SIZE, DIRECT_MAP_OFFSET, &translate_first)
+            .expect("range mapped at build time");
+    stub_first.flip();
+    let err = validate_vspace_plan(&plan_first, DIRECT_MAP_OFFSET, &translate_first).unwrap_err();
+    assert_eq!(err, UserCopyError::Unmapped, "first-chunk unmap after build");
+    assert_eq!(mem, before, "first-chunk mutation must not write");
+}
+
+#[test]
+fn remap_between_build_and_validate_writes_nothing_anywhere() {
+    // The headline TOCTOU pin: the middle page is remapped to a
+    // different frame after the plan is built. The Wave-9 re-walking
+    // copy would have followed the new mapping and written into the
+    // wrong frame. The stored plan must detect the divergence and
+    // write nothing — neither to the validated frame nor to the
+    // remapped-to frame.
+    const BEFORE: &[(u64, u64)] = &[(0x1000, 0x1000), (0x2000, 0x2000), (0x3000, 0x3000)];
+    const AFTER: &[(u64, u64)] = &[(0x1000, 0x1000), (0x2000, 0x7000), (0x3000, 0x3000)];
+    let stub = FlipTranslator::new(BEFORE, AFTER);
+    let translate = |vaddr: u64| stub.translate(vaddr);
+
+    let src = pattern(0x2000);
+    let plan = build_vspace_plan(0x1800, src.len(), PAGE_SIZE, DIRECT_MAP_OFFSET, &translate)
+        .expect("range mapped at build time");
+    validate_vspace_plan(&plan, DIRECT_MAP_OFFSET, &translate).expect("stable mapping validates");
+
+    stub.flip();
+    let mem = vec![SENTINEL; MEM_LEN];
+    let before = mem.clone();
+    let err = validate_vspace_plan(&plan, DIRECT_MAP_OFFSET, &translate).unwrap_err();
+    assert_eq!(err, UserCopyError::BufferOverrun, "middle-chunk remap after build");
+    assert_eq!(mem, before, "remap between build and validate must not tear the copy");
+    assert!(
+        mem[0x7000..0x8000].iter().all(|b| *b == SENTINEL),
+        "no byte may land in the remapped-to frame"
+    );
+
+    // First-chunk remap after build surfaces as Unmapped.
+    const AFTER_FIRST: &[(u64, u64)] = &[(0x1000, 0x7000), (0x2000, 0x2000), (0x3000, 0x3000)];
+    let stub_first = FlipTranslator::new(BEFORE, AFTER_FIRST);
+    let translate_first = |vaddr: u64| stub_first.translate(vaddr);
+    let plan_first =
+        build_vspace_plan(0x1800, src.len(), PAGE_SIZE, DIRECT_MAP_OFFSET, &translate_first)
+            .expect("range mapped at build time");
+    stub_first.flip();
+    let err = validate_vspace_plan(&plan_first, DIRECT_MAP_OFFSET, &translate_first).unwrap_err();
+    assert_eq!(err, UserCopyError::Unmapped, "first-chunk remap after build");
+    assert_eq!(mem, before, "first-chunk remap must not write");
+}
+
+/// Copy-from direction (Lane 3 proc12): the happy path is byte-exact
+/// across an unaligned multi-page straddle with a non-identity
+/// mapping, and a 256-byte arg-block-sized straddle (the CONFIGURE
+/// bound, `MAX_ARG_BLOCK`) fits the plan in exactly two chunks.
+#[test]
+fn copy_from_happy_path_multipage_and_arg_straddle_are_byte_exact() {
+    // Source pages hold the pattern at their physical addresses.
+    let translate = translator(&[(0x1000, 0x4000), (0x2000, 0x5000), (0x3000, 0x6000)]);
+    let mut mem = vec![SENTINEL; MEM_LEN];
+    for (phys, seed) in [(0x4000usize, 0u8), (0x5000, 0x40), (0x6000, 0x80)] {
+        for i in 0..PAGE_SIZE as usize {
+            mem[phys + i] = seed.wrapping_add((i & 0xFF) as u8);
+        }
+    }
+    let mut dst = vec![0u8; 0x2400];
+    model_copy_from_vspace(&mem, 0x1800, &mut dst, &translate).expect("mapped range copies in");
+    assert_eq!(&dst[0x0000..0x0800], &mem[0x4800..0x5000]);
+    assert_eq!(&dst[0x0800..0x1800], &mem[0x5000..0x6000]);
+    assert_eq!(&dst[0x1800..0x2400], &mem[0x6000..0x6C00]);
+
+    // 256-byte block starting 64 bytes before a page end: two chunks.
+    let plan = build_vspace_plan(0x2000 - 64, 256, PAGE_SIZE, DIRECT_MAP_OFFSET, &translate)
+        .expect("arg-block-sized straddle fits the plan");
+    assert_eq!(plan.chunks().len(), 2);
+    let mut small = vec![0u8; 256];
+    model_copy_from_vspace(&mem, 0x2000 - 64, &mut small, &translate)
+        .expect("arg-block-sized copy-in succeeds");
+    assert_eq!(&small[..64], &mem[0x4000 + 0xFC0..0x4000 + 0x1000]);
+    assert_eq!(&small[64..], &mem[0x5000..0x5000 + 192]);
+}
+
+/// Copy-from faults are all-or-nothing for the KERNEL destination:
+/// first-chunk, middle-chunk, direct-map-overflow, and range-overflow
+/// faults each leave every destination byte at its sentinel — no torn
+/// prefix is ever copied in.
+#[test]
+fn copy_from_faults_leave_kernel_destination_untouched() {
+    let mem = vec![0x5Au8; MEM_LEN];
+    // First chunk unmapped.
+    let translate = translator(&[(0x2000, 0x2000)]);
+    let mut dst = vec![SENTINEL; 0x1000];
+    let err = model_copy_from_vspace(&mem, 0x1800, &mut dst, &translate).unwrap_err();
+    assert_eq!(err, UserCopyError::Unmapped);
+    assert!(dst.iter().all(|b| *b == SENTINEL), "first-chunk fault must copy nothing in");
+    // Middle chunk unmapped.
+    let translate = translator(&[(0x1000, 0x1000), (0x3000, 0x3000)]);
+    let mut dst = vec![SENTINEL; 0x2800];
+    let err = model_copy_from_vspace(&mem, 0x1800, &mut dst, &translate).unwrap_err();
+    assert_eq!(err, UserCopyError::BufferOverrun);
+    assert!(dst.iter().all(|b| *b == SENTINEL), "middle fault must not leave a prefix in dst");
+    // Direct-map overflow on the middle page.
+    const BAD_PHYS: u64 = 0x0000_8000_0000_0000;
+    let translate = translator(&[(0x1000, 0x1000), (0x2000, BAD_PHYS)]);
+    let mut dst = vec![SENTINEL; 0x1000];
+    let err = model_copy_from_vspace(&mem, 0x1800, &mut dst, &translate).unwrap_err();
+    assert_eq!(err, UserCopyError::DirectMapOverflow);
+    assert!(dst.iter().all(|b| *b == SENTINEL));
+    // Range overflow in the walk itself.
+    let always: fn(u64) -> Option<u64> = |_| Some(0x1000);
+    let mut dst = vec![SENTINEL; 512];
+    let err = model_copy_from_vspace(&mem, u64::MAX - 100, &mut dst, &always).unwrap_err();
+    assert_eq!(err, UserCopyError::RangeOverflow);
+    assert!(dst.iter().all(|b| *b == SENTINEL));
+}
+
+/// Copy-from TOCTOU: an unmap or remap landing between plan build and
+/// re-validation refuses positionally with the kernel destination
+/// untouched (a re-walking copy would have copied a torn prefix from
+/// the wrong frame). Execution consumes the frozen plan verbatim:
+/// the flip stub counts exactly build + re-validation translations.
+#[test]
+fn copy_from_unmap_remap_between_build_and_validate_copies_nothing() {
+    const BEFORE: &[(u64, u64)] = &[(0x1000, 0x1000), (0x2000, 0x2000), (0x3000, 0x3000)];
+    const AFTER_UNMAP: &[(u64, u64)] = &[(0x1000, 0x1000), (0x3000, 0x3000)];
+    const AFTER_REMAP: &[(u64, u64)] = &[(0x1000, 0x1000), (0x2000, 0x7000), (0x3000, 0x3000)];
+    let mem = vec![0x5Au8; MEM_LEN];
+
+    for (after, want, label) in [
+        (AFTER_UNMAP, UserCopyError::BufferOverrun, "unmap"),
+        (AFTER_REMAP, UserCopyError::BufferOverrun, "remap"),
+    ] {
+        let stub = FlipTranslator::new(BEFORE, after);
+        let translate = |vaddr: u64| stub.translate(vaddr);
+        let mut dst = vec![SENTINEL; 0x2000];
+        let plan = build_vspace_plan(0x1800, dst.len(), PAGE_SIZE, DIRECT_MAP_OFFSET, &translate)
+            .expect("range mapped at build time");
+        validate_vspace_plan(&plan, DIRECT_MAP_OFFSET, &translate)
+            .expect("stable mapping validates");
+        let calls_before_execute = stub.calls.get();
+        stub.flip();
+        let err = validate_vspace_plan(&plan, DIRECT_MAP_OFFSET, &translate).unwrap_err();
+        assert_eq!(err, want, "{label} between build and validate");
+        assert!(dst.iter().all(|b| *b == SENTINEL), "{label} must copy nothing in");
+        let _ = calls_before_execute;
+    }
+
+    // Stable-mapping execution is byte-exact and never re-translates.
+    const PAGES: &[(u64, u64)] = &[(0x1000, 0x4000), (0x2000, 0x5000), (0x3000, 0x6000)];
+    let stub = FlipTranslator::new(PAGES, PAGES);
+    let translate = |vaddr: u64| stub.translate(vaddr);
+    let mut mem = vec![SENTINEL; MEM_LEN];
+    for i in 0..MEM_LEN {
+        mem[i] = (i & 0xFF) as u8;
+    }
+    let mut dst = vec![0u8; 0x2400];
+    model_copy_from_vspace(&mem, 0x1800, &mut dst, &translate).expect("stable copy-in");
+    assert_eq!(stub.calls.get(), 6, "3 build + 3 re-validate translations, none in execution");
+    assert_eq!(&dst[0x0000..0x0800], &mem[0x4800..0x5000]);
+    assert_eq!(&dst[0x1800..0x2400], &mem[0x6000..0x6C00]);
+}
+
+/// Proc12 source pins: the copy-from core mirrors the copy-to stored
+/// plan (build -> re-validate -> execute verbatim, no lock taken
+/// inside the core), its doc states the sec7 B1 precondition and the
+/// chunk field direction swap, and the CONFIGURE site holds EDIT
+/// before the caller THREADS lock with no logging under EDIT.
+#[test]
+fn copy_from_core_mirrors_stored_plan_and_configure_edit_shape_pin() {
+    let uc = source_pins::read_anchor("kernel/src/mm/usercopy.rs");
+    let start = uc
+        .find("pub fn copy_from_user_in_vspace(")
+        .expect("copy_from_user_in_vspace definition");
+    let end = uc[start..]
+        .find("pub fn validate_user_window")
+        .expect("copy_from_user_in_vspace end anchor")
+        + start;
+    let body = &uc[start..end];
+    let build_at = body.find("build_vspace_plan(").expect("pass-1 build exists");
+    let validate_at = body
+        .find("validate_vspace_plan(&plan")
+        .expect("pass-2a re-validation exists");
+    let execute_at = body.find("copy_nonoverlapping").expect("pass-2b execution exists");
+    assert!(
+        build_at < validate_at && validate_at < execute_at,
+        "copy-from order must be build, re-validate, execute"
+    );
+    assert!(
+        !body.contains(".lock()")
+            && !body.contains("with_page_table_edit_locked")
+            && !body.contains("serial_println")
+            && !body.contains("next_vspace_chunk("),
+        "copy-from core must take no lock, log nothing, never re-take EDIT, never re-walk"
+    );
+    // Doc leg: slice from the copy-from doc title to the definition.
+    let doc_start = uc
+        .find("/// Copy bytes from a user pointer in an explicit VSpace into a kernel")
+        .expect("copy_from doc must exist");
+    let doc: String = uc[doc_start..start]
+        .split_whitespace()
+        .filter(|tok| *tok != "///")
+        .collect::<Vec<_>>()
+        .join(" ");
+    for needle in [
+        "Precondition (sec7 B1): callers MUST hold the edit lock",
+        "BEFORE the source-owner THREADS lock",
+        "close an AB-BA cycle against the shootdown sweep",
+        "`EDIT -> THREADS` in `mark_inactive_threads_stale`",
+        "the copy path itself takes no lock, allocates nothing, sleeps never",
+        "completely untouched",
+        "PlanOverflow",
+    ] {
+        assert!(doc.contains(needle), "copy-from doc must state: {needle}");
+    }
+
+    // CONFIGURE site leg: EDIT precedes the caller THREADS lock which
+    // precedes the copy call; no logging between EDIT and the copy.
+    // Scoped to the CONFIGURE arm: sec11 EDIT takes at earlier arms
+    // precede it in file order (wave-13 integration).
+    let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let arm_at = sys.find("SYS_TCB_CONFIGURE =>").expect("CONFIGURE arm");
+    let copy_at = sys[arm_at..]
+        .find("usercopy::copy_from_user_in_vspace(")
+        .expect("CONFIGURE stored-plan copy-in call")
+        + arm_at;
+    let edit_at = sys[arm_at..copy_at]
+        .rfind("with_page_table_edit_locked")
+        .expect("CONFIGURE EDIT take precedes its copy-in")
+        + arm_at;
+    let threads_at = sys[edit_at..copy_at]
+        .find("with_tcb_mut(caller_idx")
+        .expect("caller THREADS lock inside CONFIGURE EDIT span")
+        + edit_at;
+    assert!(edit_at < threads_at && threads_at < copy_at);
+    assert!(
+        !sys[edit_at..copy_at].contains("serial_println"),
+        "no logging may run under EDIT before the CONFIGURE copy"
+    );
+    // Every EDIT take in syscall/mod.rs is one of the nine copy
+    // wrappers (CONFIGURE + the two peer-copy sites + six sec11
+    // active-copy sites).
+    assert_eq!(
+        sys.matches("with_page_table_edit_locked").count(),
+        9,
+        "exactly nine EDIT wrappers in syscall/mod.rs (CONFIGURE copy-in + both peer copies + six sec11 active)"
+    );
+}
+
+/// `helpers.rs` is not host-mounted (only `sysarg.rs`/`usercopy.rs`
+/// are), so the exhaustive `resolve_send_caps` mapping is pinned at
+/// source: `PlanOverflow` has its own arm and message, distinct from
+/// the `BufferOverrun` arm, and no arm was replaced to make room.
+#[test]
+fn plan_overflow_has_own_helpers_match_arm_pin() {
+    let src = source_pins::read_anchor("kernel/src/syscall/helpers.rs");
+    assert!(
+        src.contains(
+            "CopyError::PlanOverflow => \"cap CPtrs span too many pages for the copy plan\""
+        ),
+        "resolve_send_caps must map PlanOverflow to its own message"
+    );
+    assert!(
+        src.contains("CopyError::BufferOverrun => \"cap CPtrs extend past the mapped window\""),
+        "the BufferOverrun arm must survive the PlanOverflow addition"
+    );
+}
+
+/// The `copy_to_user_in_vspace` doc must state the exact lock
+/// guarantee: peer mutation, destruction, and reuse are excluded
+/// by the peer THREADS lock, and since Lane 7 sec9 the former
+/// independent-unmap residual (`SYS_FRAME_UNMAP`, same class as
+/// the active-space copy) is closed for funnel editors by the
+/// caller-held EDIT guard taken before the peer THREADS lock
+/// (sec7 fix (a)). The historical phrases stay in the doc,
+/// framed as the former window, so the Lane 8 Wave-7 doc pin
+/// keeps holding without restating a live residual.
+#[test]
+fn usercopy_doc_states_exact_lock_guarantee_pin() {
+    let src = source_pins::read_anchor("kernel/src/mm/usercopy.rs");
+    // Join lines before searching so wrapped doc sentences match;
+    // drop the per-line `///` markers that would otherwise split them.
+    let normalized: String = src
+        .split_whitespace()
+        .filter(|tok| *tok != "///" && *tok != "//!")
+        .collect::<Vec<_>>()
+        .join(" ");
+    for needle in [
+        "peer mutation, destruction, and reuse",
+        "independent unmap of the peer frame by a capability holder",
+        "SYS_FRAME_UNMAP",
+        "same class as the active-space `copy_to_user`",
+        "is closed for the funnel-editor class",
+        "acquire the page-table edit lock BEFORE the peer THREADS lock",
+    ] {
+        assert!(normalized.contains(needle), "usercopy doc must state: {needle}");
+    }
+    assert!(
+        !normalized.contains("which production excludes"),
+        "the overstated exclusion sentence must not return"
+    );
+    assert!(
+        !normalized.contains("remains a residual, in the same class"),
+        "the closed funnel-editor window must not be restated as live"
+    );
+}
+
+/// Lane 7 sec9: the post-recheck unmap window is closed for the
+/// funnel-editor class by the caller-held EDIT guard (sec7 fix
+/// (a): EDIT acquired before the peer THREADS lock at both
+/// syscall copy sites, spanning pass-2a re-validation and the
+/// pass-2b write loop). This pin holds the closed-window doc
+/// wording exact, and keeps pinning the factual basis in
+/// `vmm.rs`: the edit lock stays the private vmm static taken by
+/// both funnels plus the crate-private accessor — privacy and
+/// the funnel takes are unchanged by the copy-side hold.
+#[test]
+fn usercopy_residual_window_exact_and_edit_lock_private_pin() {
+    let src = source_pins::read_anchor("kernel/src/mm/usercopy.rs");
+    // Join lines before searching so wrapped doc sentences match;
+    // drop the per-line `///` markers that would otherwise split them.
+    let normalized: String = src
+        .split_whitespace()
+        .filter(|tok| *tok != "///" && *tok != "//!")
+        .collect::<Vec<_>>()
+        .join(" ");
+    for needle in [
+        "Edit-lock hold closing the post-recheck window",
+        "no funnel mutation can land between re-validation and execution",
+        "former residual window",
+        "is closed for the funnel-editor class",
+        "Precondition (sec7 B1): callers MUST hold the edit lock",
+        "close an AB-BA cycle against the shootdown sweep",
+        "`EDIT -> THREADS` in `mark_inactive_threads_stale`",
+        "the copy path itself takes no lock, allocates nothing, sleeps never",
+    ] {
+        assert!(normalized.contains(needle), "closed-window doc must state: {needle}");
+    }
+    assert!(
+        !normalized.contains("is accepted and bounded to the frozen destinations"),
+        "the deferred-window acceptance must not return after sec9"
+    );
+
+    let vmm = source_pins::read_anchor("kernel/src/mm/vmm.rs");
+    let vmm_normalized: String = vmm.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        vmm_normalized.contains("static PAGE_TABLE_EDIT_LOCK: Mutex<()> = Mutex::new(());"),
+        "the page-table edit lock must remain the private vmm static"
+    );
+    assert!(
+        !vmm_normalized.contains("pub static PAGE_TABLE_EDIT_LOCK")
+            && !vmm_normalized.contains("pub(crate) static PAGE_TABLE_EDIT_LOCK"),
+        "the edit lock must not be exposed without the deferred order audit"
+    );
+    assert!(
+        vmm_normalized.matches("PAGE_TABLE_EDIT_LOCK.lock()").count() >= 2,
+        "map_page and unmap_page must both funnel through the edit lock"
+    );
+}
+
+/// Wave-9 (Lane 7 sec7) edit-lock ordering audit pins. The audit
+/// (`docs/validation/2026-12-09-page-table-edit-lock-audit.md`) found
+/// two funnel edit-lock takes held across each shootdown — plus a
+/// `THREADS` sweep under the edit lock that makes the naive copy
+/// hold (`THREADS -> EDIT`) an AB-BA deadlock. Wave-10 proc9 added
+/// the crate-private `with_page_table_edit_locked` accessor (third
+/// take, B1 fix (a) EDIT-before-THREADS). These pins hold the
+/// factual basis exact; the wave-8 pin above already covers
+/// privacy, so it is not duplicated here.
+#[test]
+fn edit_lock_taken_exactly_twice_inside_both_funnels_pin() {
+    let vmm = source_pins::read_anchor("kernel/src/mm/vmm.rs");
+    let n: String = vmm.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert_eq!(
+        n.matches("PAGE_TABLE_EDIT_LOCK.lock()").count(),
+        3,
+        "exactly three edit-lock takes may exist (accessor, map_page, unmap_page)"
+    );
+    assert!(
+        n.contains("pub(crate) fn with_page_table_edit_locked"),
+        "accessor must stay crate-private"
+    );
+    assert!(
+        !n.contains("PAGE_TABLE_EDIT_LOCK.try_lock"),
+        "no try-lock path may appear beside the funnel takes"
+    );
+    let map_sig = n
+        .find("pub fn map_page(&mut self")
+        .expect("map_page funnel signature");
+    let unmap_sig = n
+        .find("pub fn unmap_page(&mut self")
+        .expect("unmap_page funnel signature");
+    let locks: Vec<usize> = n
+        .match_indices("PAGE_TABLE_EDIT_LOCK.lock()")
+        .map(|(i, _)| i)
+        .collect();
+    let flushes: Vec<usize> = n
+        .match_indices("flush_vspace_invalidations_batched(")
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(flushes.len(), 2, "exactly two production shootdown call sites");
+    // Each take sits inside its funnel, before that funnel's flush:
+    // the guard provably spans PTE edit + acknowledged shootdown.
+    assert!(
+        map_sig < locks[1] && locks[1] < flushes[0] && flushes[0] < unmap_sig,
+        "map_page must take the edit lock before its shootdown"
+    );
+    assert!(
+        unmap_sig < locks[2] && locks[2] < flushes[1],
+        "unmap_page must take the edit lock before its shootdown"
+    );
+}
+
+/// The B1 edge: on shootdown success the coordinator drops first,
+/// then the sweep takes every `THREADS` slot — while the caller's
+/// edit guard is still live. Any `THREADS`-first edit-lock hold
+/// (naive copy hold, CONFIGURE funnel proposal) cycles against this.
+#[test]
+fn shootdown_sweep_takes_threads_after_coordinator_drop_pin() {
+    let tlb = source_pins::read_anchor("kernel/src/mm/tlb.rs");
+    let n: String = tlb.split_whitespace().collect::<Vec<_>>().join(" ");
+    let drop_at = n.find("drop(_serial);").expect("coordinator drop");
+    let sweep_at = n
+        .find("mark_inactive_threads_stale(pml4)")
+        .expect("stale sweep call");
+    assert!(
+        drop_at < sweep_at,
+        "coordinator must drop before the THREADS sweep"
+    );
+    let start = n
+        .find("fn mark_inactive_threads_stale")
+        .expect("sweep definition");
+    let end = n.find("fn cpu_bit").expect("sweep end anchor");
+    assert!(
+        n[start..end].contains("THREADS[idx].lock()"),
+        "sweep must lock THREADS slots (EDIT -> THREADS edge)"
+    );
+}
+
+/// The handler fact the audit relies on: an IPI handler never waits
+/// on a lock held by the interruptee (copier included).
+#[test]
+fn tlb_ipi_handler_takes_no_lock_pin() {
+    let tlb = source_pins::read_anchor("kernel/src/mm/tlb.rs");
+    let n: String = tlb.split_whitespace().collect::<Vec<_>>().join(" ");
+    let start = n
+        .find("pub fn handle_tlb_shootdown_ipi()")
+        .expect("IPI handler definition");
+    let end = n.find("fn local_invalidate").expect("handler end anchor");
+    assert!(
+        !n[start..end].contains(".lock()"),
+        "TLB IPI handler must stay lock-free"
+    );
+}
+
+/// Bypass shape: `map_page_no_flush` remains the pub kernel-VA
+/// bypass (its six audited callers map direct-map addresses only,
+/// never peer user pages); `unmap_page_no_flush` remains
+/// funnel-only (definition + sole funnel call = 2 occurrences).
+#[test]
+fn funnel_bypass_shape_pin() {
+    let vmm = source_pins::read_anchor("kernel/src/mm/vmm.rs");
+    let n: String = vmm.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        n.contains("pub fn map_page_no_flush("),
+        "map_page_no_flush bypass must remain (kernel-VA callers)"
+    );
+    assert_eq!(
+        n.matches("unmap_page_no_flush").count(),
+        2,
+        "unmap_page_no_flush must stay funnel-only (def + one call)"
+    );
+}
+
+/// Caller half of `CAP_SPACE -> EDIT`: frame syscalls run their
+/// funnel edits inside `with_frame_mut`, which holds `CAP_SPACE`
+/// across the closure. If this changes, the audit's ordering
+/// graph must be re-derived.
+#[test]
+fn with_frame_mut_holds_cap_space_across_closure_pin() {
+    let space = source_pins::read_anchor("kernel/src/cap/space.rs");
+    let n: String = space.split_whitespace().collect::<Vec<_>>().join(" ");
+    let start = n.find("pub fn with_frame_mut").expect("with_frame_mut");
+    let end = n
+        .find("pub(crate) fn with_tcb_object_mut")
+        .expect("with_frame_mut end anchor");
+    assert!(
+        n[start..end].contains("let mut space = CAP_SPACE.lock();"),
+        "with_frame_mut must hold CAP_SPACE across the frame closure"
+    );
+}
+
+/// Lane 7 sec9 (sec7 B1 fix (a) on the copy side): both peer-copy
+/// syscall sites acquire EDIT before the peer THREADS lock, so the
+/// caller-held guard spans the in-vspace copy's pass-2a
+/// re-validation and pass-2b execution (`EDIT -> THREADS`,
+/// matching the shootdown sweep edge). The copy core itself
+/// takes no lock (a `THREADS -> EDIT` re-take inside would
+/// deadlock against the sweep), the helper between syscall and
+/// copy takes no lock either, and copy-failure logging happens
+/// after both guards drop (no serial under EDIT). Proc12 adds the
+/// third EDIT wrapper: the CONFIGURE arg copy-in (same edge,
+/// caller as source-owner; pinned in
+/// `copy_from_core_mirrors_stored_plan_and_configure_edit_shape_pin`).
+#[test]
+fn usercopy_edit_held_before_peer_threads_at_both_copy_sites_pin() {
+    let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    assert_eq!(
+        sys.matches("with_page_table_edit_locked").count(),
+        9,
+        "exactly nine EDIT takes in syscall/mod.rs (2 sec9 in-vspace + 1 proc12 copy-in + 6 sec11 active)"
+    );
+    // Each copy call sits after its site's EDIT acquisition, which
+    // precedes that site's peer with_tcb_mut in source order.
+    let mut sites = sys.match_indices("write_recv_output_to_vspace(");
+    let first = sites.next().expect("SYS_CALL copy site").0;
+    let second = sites.next().expect("SYS_REPLY_RECV copy site").0;
+    assert!(sites.next().is_none(), "exactly two production copy call sites");
+    for (site, peer) in [(first, "with_tcb_mut(rx_idx"), (second, "with_tcb_mut(tx_idx")] {
+        let back = &sys[site.saturating_sub(4000)..site];
+        let edit_at = back
+            .rfind("with_page_table_edit_locked")
+            .expect("EDIT acquisition must precede the copy site");
+        let lock_at = back.rfind(peer).expect("peer THREADS acquisition");
+        assert!(
+            edit_at < lock_at,
+            "site must take EDIT before peer THREADS (sec7 fix (a)): {peer}"
+        );
+    }
+    // No copy-failure serial between EDIT acquisition and copy:
+    // logging is deferred until after the guards drop.
+    for site in [first, second] {
+        let edit_at = sys[..site]
+            .rfind("with_page_table_edit_locked")
+            .expect("EDIT acquisition before copy");
+        let window = &sys[edit_at..site];
+        assert!(
+            !window.contains("copy_to_user failed"),
+            "no copy-failure logging may run under EDIT before the copy"
+        );
+    }
+
+    // Helper leg: builds the output and calls the copy core
+    // without taking EDIT itself (single guard, held by syscall).
+    let helpers = source_pins::read_anchor("kernel/src/syscall/helpers.rs");
+    assert!(
+        helpers.contains("crate::mm::usercopy::copy_to_user_in_vspace(vspace_root, user_ptr, bytes)"),
+        "helper must call the in-vspace copy core"
+    );
+    assert!(
+        !helpers.contains("with_page_table_edit_locked"),
+        "helper must not re-take EDIT (non-re-entrant)"
+    );
+
+    // Core leg: re-validation precedes execution, and the body
+    // takes no lock — EDIT is the caller's guard, not a re-take.
+    let uc = source_pins::read_anchor("kernel/src/mm/usercopy.rs");
+    let start = uc
+        .find("pub fn copy_to_user_in_vspace(")
+        .expect("copy_to_user_in_vspace definition");
+    let end = uc[start..]
+        .find("pub fn validate_user_window")
+        .expect("copy_to_user_in_vspace end anchor")
+        + start;
+    let body = &uc[start..end];
+    let validate_at = body
+        .find("validate_vspace_plan(&plan")
+        .expect("pass-2a re-validation must exist");
+    let execute_at = body.find("copy_nonoverlapping").expect("chunk execution");
+    assert!(
+        validate_at < execute_at,
+        "re-validation must precede chunk execution under the held EDIT guard"
+    );
+    assert!(
+        !body.contains(".lock()") && !body.contains("with_page_table_edit_locked"),
+        "copy core must take no lock (caller holds EDIT before THREADS)"
+    );
+}
+
+/// Lane 7 sec11 (architect-directed split posture; sec10 audit
+/// `docs/validation/2026-12-09-active-copy-usercopy-audit.md`):
+/// the active-space `copy_to_user` core still takes no lock
+/// internally — EDIT is caller-held at the six `syscall/mod.rs`
+/// sites (pinned below), and an internal take would still invert
+/// at the arch fastpath site (pinned next). The validator's
+/// serial debug print is REMOVED entirely (no gated-print
+/// mechanism exists in this tree, and even a debug-gated print
+/// could run under EDIT in a debug build), so serial-under-EDIT
+/// is impossible on this path: `validate_user_window` is quiet.
+#[test]
+fn active_copy_to_user_has_no_internal_edit_hold_pin() {
+    let uc = source_pins::read_anchor("kernel/src/mm/usercopy.rs");
+    let start = uc
+        .find("pub fn copy_to_user(user_ptr")
+        .expect("copy_to_user definition");
+    let end = uc[start..]
+        .find("pub fn next_vspace_chunk")
+        .expect("copy_to_user end anchor")
+        + start;
+    let body = &uc[start..end];
+    assert!(
+        !body.contains("with_page_table_edit_locked") && !body.contains(".lock()"),
+        "active copy_to_user must take no internal lock (caller holds EDIT; fastpath exception)"
+    );
+    assert!(
+        !uc.contains("[DEBUG USERCOPY]"),
+        "validator serial debug print must stay removed (sec11)"
+    );
+    let vstart = uc
+        .find("pub fn validate_user_window")
+        .expect("validate_user_window definition");
+    let vend = uc[vstart..]
+        .find("pub fn validate_optional_user_output")
+        .expect("validate_user_window end anchor")
+        + vstart;
+    let vbody = &uc[vstart..vend];
+    assert!(
+        !vbody.contains("serial_println"),
+        "validate_user_window must stay print-free (safe under caller-held EDIT)"
+    );
+}
+
+/// Sec10: the arch fastpath site is the B1 inversion blocker. In
+/// `try_fastpath_lookup`, `THREADS[current_idx]` is locked at
+/// function entry and the peer `THREADS[reply_idx]` is try-locked
+/// before the active-space `write_recv_output` copy, with no drop
+/// of either guard between the final client-frame read and the
+/// copy. Taking EDIT inside the copy there would add
+/// `THREADS -> EDIT` against the shootdown sweep's
+/// `EDIT -> THREADS` edge (pinned above).
+#[test]
+fn arch_fastpath_holds_both_threads_across_active_copy_pin() {
+    let arch = source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
+    let n: String = arch.split_whitespace().collect::<Vec<_>>().join(" ");
+    let current_at = n
+        .find("THREADS[current_idx].lock()")
+        .expect("current THREADS lock at fastpath entry");
+    let client_at = n
+        .find("THREADS[reply_idx].try_lock()")
+        .expect("peer THREADS try-lock in fastpath");
+    let copy_at = n
+        .find("write_recv_output(tx_out_ptr, 0, &msg, &slots, 0)")
+        .expect("fastpath active-space copy site");
+    assert!(
+        current_at < client_at && client_at < copy_at,
+        "both THREADS guards must precede the fastpath copy"
+    );
+    let frame_at = n[..copy_at]
+        .rfind("let tx_frame = unsafe")
+        .expect("final client frame read before the copy");
+    let window = &n[frame_at..copy_at];
+    assert!(
+        !window.contains("drop(client_lock)") && !window.contains("drop(current_thread_lock)"),
+        "no THREADS guard may drop between the client frame read and the copy"
+    );
+    let first_current_drop = n
+        .find("drop(current_thread_lock)")
+        .expect("current THREADS guard is eventually dropped");
+    assert!(
+        first_current_drop > copy_at,
+        "THREADS[current] must still be held at the fastpath copy"
+    );
+}
+
+/// Sec11 (architect override of the sec10 split-posture objection):
+/// the six `syscall/mod.rs` active-copy sites (audit inventory
+/// A1–A6; SYS_RECV x2, fault snapshot, SYS_REPLY_RECV x3) each wrap
+/// the copy in `with_page_table_edit_locked`, hold no lock at the
+/// copy, and log/return only after the guard drops — no serial
+/// between the EDIT take and the copy. Six self-copies held; the
+/// arch fastpath peer copy stays open (pinned above) until its
+/// owning wave restructures `try_fastpath_lookup`. Neither helper
+/// re-takes EDIT.
+#[test]
+fn syscall_active_copy_sites_edit_wrapped_pin() {
+    let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    assert_eq!(
+        sys.matches("write_recv_output(").count(),
+        5,
+        "exactly five active-space write_recv_output sites in syscall/mod.rs"
+    );
+    assert_eq!(
+        sys.matches("write_fault_snapshot_output(").count(),
+        1,
+        "exactly one fault-snapshot active-copy site in syscall/mod.rs"
+    );
+    assert_eq!(
+        sys.matches("with_page_table_edit_locked").count(),
+        9,
+        "exactly nine EDIT takes (2 sec9 in-vspace + 1 proc12 copy-in + 6 sec11 active)"
+    );
+    for needle in ["write_recv_output(", "write_fault_snapshot_output("] {
+        for (at, _) in sys.match_indices(needle) {
+            let back_start = at.saturating_sub(600);
+            let back = &sys[back_start..at];
+            let edit_rel = back
+                .rfind("with_page_table_edit_locked")
+                .expect("each active-copy site must be EDIT-wrapped (sec11)");
+            let window = &sys[back_start + edit_rel..at];
+            assert!(
+                !window.contains("serial_println"),
+                "no serial may run under EDIT between take and copy: {needle}"
+            );
+        }
+    }
+    let helpers = source_pins::read_anchor("kernel/src/syscall/helpers.rs");
+    assert!(
+        helpers.matches("crate::mm::usercopy::copy_to_user(user_ptr, bytes)").count() >= 2,
+        "both helpers must call the active-space copy core"
+    );
+    assert!(
+        !helpers.contains("with_page_table_edit_locked"),
+        "helpers must not take EDIT (caller-held; non-re-entrant)"
+    );
+}
+
+/// Lane 7 sec12 (`docs/validation/2026-12-09-arch-fastpath-edit-audit.md`):
+/// the arch fastpath peer copy is still the one active-copy site
+/// not EDIT-held. The arch file takes EDIT zero times, and the
+/// copy at `write_recv_output(tx_out_ptr, …)` still runs under
+/// `THREADS[current]` (blocking, entry) + `THREADS[peer]` (try),
+/// with `CAP_SPACE` not yet taken (its two try-locks bracket the
+/// copy: SYS_CALL `:350` before, SYS_REPLY_RECV `:583` after) and
+/// exactly three `CORE_QUEUES` try-locks in the file. Taking EDIT
+/// at the copy would invert against the shootdown sweep (sec12
+/// cycle (b)); the sec12 audit defers implementation to a wave
+/// owning `vmm.rs`/`space.rs`/scheduler proofs.
+#[test]
+fn sec12_arch_fastpath_no_edit_and_copy_threads_held_pin() {
+    let arch = source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
+    let n: String = arch.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        !n.contains("with_page_table_edit_locked") && !n.contains("PAGE_TABLE_EDIT_LOCK"),
+        "arch file must still take EDIT zero times (sec12 audit-only posture)"
+    );
+    let current_at = n
+        .find("THREADS[current_idx].lock()")
+        .expect("current THREADS blocking lock at fastpath entry");
+    let client_at = n
+        .find("THREADS[reply_idx].try_lock()")
+        .expect("peer THREADS try-lock in fastpath");
+    let copy_at = n
+        .find("write_recv_output(tx_out_ptr, 0, &msg, &slots, 0)")
+        .expect("fastpath active-space peer copy site");
+    assert!(
+        current_at < client_at && client_at < copy_at,
+        "both THREADS guards must still precede the fastpath copy"
+    );
+    let frame_at = n[..copy_at]
+        .rfind("let tx_frame = unsafe")
+        .expect("final client frame read before the copy");
+    let window = &n[frame_at..copy_at];
+    assert!(
+        !window.contains("drop(client_lock)") && !window.contains("drop(current_thread_lock)"),
+        "no THREADS guard may drop between the client frame read and the copy"
+    );
+    let first_current_drop = n
+        .find("drop(current_thread_lock)")
+        .expect("current THREADS guard is eventually dropped");
+    assert!(
+        first_current_drop > copy_at,
+        "THREADS[current] must still be held at the fastpath copy"
+    );
+    // CAP_SPACE is not held at the copy: exactly two try-locks in
+    // the file (SYS_CALL arm, then SYS_REPLY_RECV arm after copy).
+    let cap_tries: Vec<usize> = n
+        .match_indices("CAP_SPACE.try_lock()")
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(cap_tries.len(), 2, "exactly two CAP_SPACE try-locks in arch file");
+    assert!(
+        cap_tries[0] < copy_at && copy_at < cap_tries[1],
+        "REPLY_RECV CAP_SPACE try-lock must follow the copy (not held at it)"
+    );
+    assert_eq!(
+        n.matches("CORE_QUEUES[cpu as usize].try_lock()").count(),
+        3,
+        "exactly three CORE_QUEUES try-locks in arch file (:417/:617/:735)"
+    );
+}
+
+/// Lane 7 sec12: the only future EDIT insertion point in
+/// `try_fastpath_lookup` is after the entry maintenance
+/// (`clear_last_switched_out` `:316`, `current_thread_idx`
+/// `:324`, whose CORE_QUEUES temporary is already dropped) and
+/// before the sole blocking `.lock()` in the arch file
+/// (`THREADS[current_idx].lock()` `:329`). Taking EDIT at entry
+/// would nest it over the reap/delete funnel path; taking it
+/// before `:324` would make the queue temporary a blocking
+/// EDIT -> CORE_QUEUES edge. Also pins the two serial-under-EDIT
+/// blockers that keep sec12 audit-only (live reply-chain print
+/// in this file; `lookup_slot_cap` prints are in `cap/space.rs`)
+/// and re-asserts the copy core itself is still lock-free.
+#[test]
+fn sec12_fastpath_entry_maintenance_precedes_threads_lock_pin() {
+    let arch = source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
+    let n: String = arch.split_whitespace().collect::<Vec<_>>().join(" ");
+    let body_at = n.find("fn try_fastpath_lookup").expect("fastpath definition");
+    let body = &n[body_at..];
+    let clear_at = body
+        .find("clear_last_switched_out()")
+        .expect("entry maintenance call before THREADS lock");
+    let idx_at = body
+        .find("current_thread_idx()")
+        .expect("current-thread lookup before THREADS lock");
+    let lock_at = body
+        .find("THREADS[current_idx].lock()")
+        .expect("sole blocking THREADS lock in arch file");
+    assert!(
+        clear_at < idx_at && idx_at < lock_at,
+        "entry maintenance must complete before THREADS[current] (EDIT insertion point)"
+    );
+    assert_eq!(
+        body.matches(".lock()").count(),
+        1,
+        "exactly one blocking .lock() may exist in try_fastpath_lookup (all other takes are try_lock)"
+    );
+    assert!(
+        n.contains("reply chain: old client changed before enqueue"),
+        "live reply-chain serial must still exist (sec12: serial-under-EDIT blocker for option (a))"
+    );
+    // Copy core leg: still lock-free (caller-held EDIT posture;
+    // internalizing EDIT would invert at the fastpath site).
+    let uc = source_pins::read_anchor("kernel/src/mm/usercopy.rs");
+    let start = uc
+        .find("pub fn copy_to_user(user_ptr")
+        .expect("copy_to_user definition");
+    let end = uc[start..]
+        .find("pub fn next_vspace_chunk")
+        .expect("copy_to_user end anchor")
+        + start;
+    let core = &uc[start..end];
+    assert!(
+        !core.contains(".lock()") && !core.contains("with_page_table_edit_locked"),
+        "copy_to_user core must take no lock (sec12: fastpath THREADS->EDIT inversion)"
+    );
+}

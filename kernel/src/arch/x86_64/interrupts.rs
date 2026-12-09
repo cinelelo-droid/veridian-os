@@ -586,10 +586,16 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
             if stored {
                 crate::sched::scheduler::unblock_thread_exact(receiver_idx, receiver_generation);
             }
+            // D-door fault stamp (Lane 3, Wave 3): record the FAULTED
+            // terminal transition before parking the faulted thread.
+            crate::sched::scheduler::note_current_fault_exit();
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }
         Some(crate::ipc::endpoint::SendResult::Blocked) => {
+            // D-door fault stamp (Lane 3, Wave 3): record the FAULTED
+            // terminal transition before parking the faulted thread.
+            crate::sched::scheduler::note_current_fault_exit();
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }

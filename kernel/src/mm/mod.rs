@@ -63,63 +63,65 @@ pub fn init(boot_info: &'static BootInfo) {
     // Step 3: Initialize PMM (Buddy Allocator) from UEFI memory map
     // At this point, free list metadata is accessed via identity mapping
     // (first 4 GiB mapped by bootloader)
+    // S7a reservation set, shared by PMM init (Step 3) and the F-BH2-5
+    // reclaim pass (Step 4c): both must exclude exactly the same ranges —
+    // explicit BootInfo reserved ranges (boot PTs, BootInfo frame,
+    // exit-map buffer, stack, initrd, initramfs) plus the stack/initrd/
+    // initramfs fields. The PMM additionally subtracts all non-Usable map
+    // labels (defense in depth) and self-verifies its free lists against
+    // every reserved range.
+    let mut reserved: [(u64, u64); 32] = [(0, 0); 32];
+    let mut rc = 0usize;
+    let stack_top = boot_info.kernel_stack_top;
+    let stack_size = boot_info.kernel_stack_size;
+    let window = veridian_shared::kernel_window::KernelWindow::for_image(boot_info.kernel_size)
+        .expect("invalid kernel image size");
+    let kernel_range = window
+        .range_at(boot_info.kernel_phys_start)
+        .expect("invalid kernel physical window");
+    unsafe extern "C" {
+        static __kernel_end: u8;
+    }
+    let linked_size = (core::ptr::addr_of!(__kernel_end) as u64)
+        .checked_sub(boot_info.kernel_virt_start)
+        .expect("invalid kernel virtual base");
+    assert!(
+        linked_size <= window.byte_len(),
+        "kernel exceeds claimed boot window"
+    );
+    reserved[rc] = kernel_range;
+    rc += 1;
+    crate::serial_println!(
+        "[PMM init] kernel window: {:#x}..{:#x}",
+        kernel_range.0,
+        kernel_range.1
+    );
+    let stack_base = stack_top.saturating_sub(stack_size);
+    reserved[rc] = (stack_base, stack_top);
+    rc += 1;
+    if let (Some(s), Some(sz)) = (boot_info.initrd_start, boot_info.initrd_size) {
+        reserved[rc] = (s, s + sz);
+        rc += 1;
+    }
+    if let (Some(s), Some(sz)) = (boot_info.initramfs_start, boot_info.initramfs_size) {
+        reserved[rc] = (s, s + sz);
+        rc += 1;
+    }
+    for i in 0..boot_info.reserved_count as usize {
+        // Fail-closed tripwire: BootInfo caps reserved_ranges at 24 and
+        // this caller adds 4 fixed ranges, so the drop below is
+        // unreachable today — but it must never silently drop if either
+        // bound grows. (Indexing reserved_ranges[i] already panics
+        // fail-closed if reserved_count exceeds the struct array.)
+        assert!(
+            rc < reserved.len(),
+            "PMM caller reservation overflow (BootInfo reserved_ranges is capped at 24)"
+        );
+        reserved[rc] = boot_info.reserved_ranges[i];
+        rc += 1;
+    }
     {
         let mut pmm = pmm::PMM.lock();
-        // S7a: reserve EVERY bootloader allocation — explicit BootInfo
-        // reserved ranges (boot PTs, BootInfo frame, exit-map buffer, stack,
-        // initrd, initramfs) plus the stack/initrd/initramfs fields. The PMM
-        // additionally subtracts all non-Usable map labels (defense in depth)
-        // and self-verifies its free lists against every reserved range.
-        let stack_top = boot_info.kernel_stack_top;
-        let stack_size = boot_info.kernel_stack_size;
-        let mut reserved: [(u64, u64); 32] = [(0, 0); 32];
-        let mut rc = 0usize;
-        let window = veridian_shared::kernel_window::KernelWindow::for_image(boot_info.kernel_size)
-            .expect("invalid kernel image size");
-        let kernel_range = window
-            .range_at(boot_info.kernel_phys_start)
-            .expect("invalid kernel physical window");
-        unsafe extern "C" {
-            static __kernel_end: u8;
-        }
-        let linked_size = (core::ptr::addr_of!(__kernel_end) as u64)
-            .checked_sub(boot_info.kernel_virt_start)
-            .expect("invalid kernel virtual base");
-        assert!(
-            linked_size <= window.byte_len(),
-            "kernel exceeds claimed boot window"
-        );
-        reserved[rc] = kernel_range;
-        rc += 1;
-        crate::serial_println!(
-            "[PMM init] kernel window: {:#x}..{:#x}",
-            kernel_range.0,
-            kernel_range.1
-        );
-        let stack_base = stack_top.saturating_sub(stack_size);
-        reserved[rc] = (stack_base, stack_top);
-        rc += 1;
-        if let (Some(s), Some(sz)) = (boot_info.initrd_start, boot_info.initrd_size) {
-            reserved[rc] = (s, s + sz);
-            rc += 1;
-        }
-        if let (Some(s), Some(sz)) = (boot_info.initramfs_start, boot_info.initramfs_size) {
-            reserved[rc] = (s, s + sz);
-            rc += 1;
-        }
-        for i in 0..boot_info.reserved_count as usize {
-            // Fail-closed tripwire: BootInfo caps reserved_ranges at 24 and
-            // this caller adds 4 fixed ranges, so the drop below is
-            // unreachable today — but it must never silently drop if either
-            // bound grows. (Indexing reserved_ranges[i] already panics
-            // fail-closed if reserved_count exceeds the struct array.)
-            assert!(
-                rc < reserved.len(),
-                "PMM caller reservation overflow (BootInfo reserved_ranges is capped at 24)"
-            );
-            reserved[rc] = boot_info.reserved_ranges[i];
-            rc += 1;
-        }
         pmm.init_with_reservations(&boot_info.memory_map, &reserved[..rc]);
         match pmm.verify_reservations(&reserved[..rc]) {
             Ok(()) => crate::serial_println!("[PMM] reservation self-test passed ({} ranges)", rc),
@@ -210,6 +212,32 @@ pub fn init(boot_info: &'static BootInfo) {
     // From now on, free block metadata is accessed via DIRECT_MAP_OFFSET
     // instead of identity mapping.
     pmm::set_direct_map_ready();
+
+    // Step 4c: F-BH2-5 reclaim — import BootloaderReclaimable pages (boot
+    // services code/data, dead after ExitBootServices) minus the Step-3
+    // reservations. Runs here, not at Step 3, so free-block metadata for
+    // reclaimable spans above the bootloader identity window goes through
+    // the Direct Physical Map (which already sizes those spans in).
+    // verify_reservations must keep passing: a reclaimed frame touching a
+    // reserved range is a no-boot fault, reported fail-loud like Step 3.
+    {
+        let mut pmm = pmm::PMM.lock();
+        let reclaimed =
+            pmm.reclaim_bootloader_regions(&boot_info.memory_map, &reserved[..rc]);
+        crate::serial_println!(
+            "[PMM] reclaimed {} bootloader frames ({} KiB)",
+            reclaimed,
+            reclaimed as u64 * address::PAGE_SIZE / 1024
+        );
+        match pmm.verify_reservations(&reserved[..rc]) {
+            Ok(()) => {
+                crate::serial_println!("[PMM] post-reclaim reservation self-test passed")
+            }
+            Err(reason) => {
+                crate::serial_println!("[PMM] POST-RECLAIM RESERVATION SELF-TEST FAILED: {}", reason)
+            }
+        }
+    }
 
     // Step 5: Print PMM statistics
     {

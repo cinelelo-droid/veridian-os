@@ -71,6 +71,10 @@ pub struct BuddyAllocator {
 
     /// Whether the allocator has been initialized.
     initialized: bool,
+
+    /// Whether the one-shot F-BH2-5 bootloader-reclaim pass has run.
+    /// Guards against a second import of the same spans (double-add).
+    boot_reclaim_done: bool,
 }
 
 /// A free block header stored in the first 8 bytes of a free page.
@@ -89,6 +93,7 @@ impl BuddyAllocator {
             total_frames: 0,
             free_frames: 0,
             initialized: false,
+            boot_reclaim_done: false,
         }
     }
 
@@ -297,6 +302,143 @@ impl BuddyAllocator {
         }
 
         self.initialized = true;
+    }
+
+    /// Post-init reclaim pass (F-BH2-5): import `BootloaderReclaimable`
+    /// map regions into the free lists, minus every range the kernel must
+    /// never allocate from.
+    ///
+    /// The exclusion set is the caller `reserved` ranges PLUS every map
+    /// region whose label is neither `Usable` nor `BootloaderReclaimable`
+    /// (other firmware labels keep their init-time meaning: MMIO, NVS and
+    /// ACPI pages must never become allocatable through the reclaim side
+    /// door). `Usable` spans need no exclusion: init already clipped them
+    /// against these same reclaimable spans, so live Usable-imported frames
+    /// are disjoint from what this pass imports.
+    ///
+    /// Must run exactly once, after the Direct Physical Map is active
+    /// (free-block metadata is written through it for spans above the
+    /// bootloader identity window). A second call is a no-op returning 0.
+    /// Returns the number of 4 KiB frames reclaimed. Callers must keep
+    /// passing the same `reserved` set to `verify_reservations` afterwards.
+    pub fn reclaim_bootloader_regions(
+        &mut self,
+        memory_map: &veridian_shared::boot_info::MemoryMap,
+        reserved: &[(u64, u64)],
+    ) -> usize {
+        assert!(self.initialized, "PMM reclaim before init");
+        if self.boot_reclaim_done {
+            return 0;
+        }
+        self.boot_reclaim_done = true;
+
+        // G2-style exclusion set: caller reservations plus every map label
+        // that is neither Usable nor reclaimable-by-this-pass. Sorted by
+        // start so clipping is order-independent.
+        const RESERVATION_CAP: usize = 512;
+        let mut exclusions: [(u64, u64); RESERVATION_CAP] = [(0, 0); RESERVATION_CAP];
+        let mut ex_count = 0usize;
+        fn push_exclusion(
+            buf: &mut [(u64, u64); RESERVATION_CAP],
+            count: &mut usize,
+            raw: (u64, u64),
+        ) {
+            if raw.0 >= raw.1 {
+                return; // empty or inverted range: no-op
+            }
+            assert!(
+                *count < buf.len(),
+                "PMM reclaim exclusion overflow (memory map is capped at 256 entries)"
+            );
+            buf[*count] = raw;
+            *count += 1;
+        }
+        for raw in reserved.iter().copied() {
+            push_exclusion(&mut exclusions, &mut ex_count, raw);
+        }
+        let regions = memory_map.regions();
+        for r in regions.iter() {
+            if r.kind != veridian_shared::boot_info::MemoryRegionKind::Usable
+                && r.kind != veridian_shared::boot_info::MemoryRegionKind::BootloaderReclaimable
+            {
+                push_exclusion(
+                    &mut exclusions,
+                    &mut ex_count,
+                    (r.start, r.start + r.size),
+                );
+            }
+        }
+        // Insertion sort by start (bounded: <= 512 entries, boot-time only).
+        for i in 1..ex_count {
+            let key = exclusions[i];
+            let mut j = i;
+            while j > 0 && exclusions[j - 1].0 > key.0 {
+                exclusions[j] = exclusions[j - 1];
+                j -= 1;
+            }
+            exclusions[j] = key;
+        }
+
+        let mut reclaimed = 0usize;
+        for region in regions {
+            if region.kind
+                != veridian_shared::boot_info::MemoryRegionKind::BootloaderReclaimable
+            {
+                continue;
+            }
+
+            // Parity with init: never hand out the sub-1 MiB legacy area.
+            let region_start = if region.start < 0x10_0000 {
+                0x10_0000u64
+            } else {
+                region.start
+            };
+            let region_end = region.start + region.size;
+
+            if region_start >= region_end {
+                continue;
+            }
+
+            // Align start up and end down to page boundaries
+            let mut start = (region_start + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
+            let mut end = region_end & !(PAGE_SIZE - 1);
+
+            if start >= end {
+                continue;
+            }
+
+            // Clip against the sorted exclusion set (C-7: clamp every
+            // reservation to whole pages, reserve conservatively outward).
+            for &(raw_start, raw_end) in &exclusions[..ex_count] {
+                let res_start = raw_start & !(PAGE_SIZE - 1);
+                let res_end = (raw_end + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
+                if start < res_end && end > res_start {
+                    if start >= res_start && end <= res_end {
+                        start = end; // fully excluded; nothing to add
+                    } else if start < res_start && end > res_end {
+                        let num_frames = ((res_start - start) / PAGE_SIZE) as usize;
+                        self.total_frames += num_frames;
+                        self.add_region(start, res_start);
+                        reclaimed += num_frames;
+                        start = res_end;
+                    } else if end > res_end {
+                        start = res_end;
+                    } else {
+                        end = res_start;
+                    }
+                }
+            }
+            if start >= end {
+                continue;
+            }
+            let num_frames = ((end - start) / PAGE_SIZE) as usize;
+            self.total_frames += num_frames;
+
+            // Add blocks to free lists, using the largest order that fits
+            self.add_region(start, end);
+            reclaimed += num_frames;
+        }
+        reclaimed
     }
 
     /// Add a contiguous region to the free lists.

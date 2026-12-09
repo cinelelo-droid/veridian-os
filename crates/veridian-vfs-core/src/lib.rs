@@ -30,10 +30,22 @@
 //! | `mount`            | `MountTable`, `MountRegistry`, `MountId`, `FsDriverId`   |
 //! | `namespace`        | `NamespaceTable`, `NamespaceView`, `NamespaceId`         |
 //! | `path`             | `NormalizedPath`, `normalize_path_bytes`, path validation|
+//! | `resolve`          | `resolve_path_bytes`, distinct-error path gate for `open` |
 //! | `server`           | `VfsServer`, `ProcessNamespaceMap`, `DriverRegistry`,    |
 //! |                    | `MockFsDriver`, `OpenFileTable` (Fase 3D skeleton)       |
 //! | `memory`           | `MockUserMemory` (mock process memory, Fase 3F)          |
 //! | `inprocess_transport`| `InProcessVfsTransport` (in-process transport, Fase 3F)  |
+//! | `block_transport`  | `BlockVfsTransport` — read-only D1 transport;            |
+//! |                    | `D1BlockDriver` — writable D1 driver seeded/flushed       |
+//! |                    | through `VfsServer::register_block_driver`                |
+//! | `walk`             | `d1_walk` — host-testable D1 storage walk with distinct  |
+//! |                    | `vfs-walk-*` fail markers shared with the blk driver      |
+//! | `wire_codec`       | Pure encode/decode of VFS requests as <=8-word frames    |
+//! |                    | (chunked path bytes, handle/opcode scalars); no syscall, |
+//! |                    | no transport — B2 guest-transport groundwork             |
+//! | `wire_transport`   | Host-side loopback `VfsTransport`: codec+word frames   |
+//! |                    | around typed dispatch, reply framing + chunked data    |
+//! |                    | plane defined here; no syscall, no guest path — B2 s3  |
 //!
 //! ## Status
 //!
@@ -81,6 +93,15 @@
 
 #![no_std]
 
+// Heap fallback for the largest fixed-size tables only (the big arrays
+// inside `FsPool`, `MountRegistry`, `MockUserMemory` and the large
+// `VfsServer` member tables). The crate stays `no_std`: `alloc` is
+// provided by `build-std` for freestanding targets and by `std` for
+// host tests. Moves of these types then copy pointers instead of
+// hundreds of KiB, so construction and by-value transfer fit comfortably
+// on default test-thread stacks.
+extern crate alloc;
+
 pub mod block_transport;
 pub mod client;
 pub mod error;
@@ -93,6 +114,7 @@ pub mod mock_transport;
 pub mod mount;
 pub mod namespace;
 pub mod path;
+pub mod resolve;
 pub mod security;
 pub use security::{
     DelegationId, HandleDeliveryId, SecurityContextId, SecurityEpoch, VfsRights,
@@ -100,13 +122,17 @@ pub use security::{
 };
 pub mod server;
 pub mod types;
+pub mod walk;
+pub mod wire_codec;
+pub mod wire_transport;
 
 // ---------------------------------------------------------------------------
 // Re-exports for convenience
 // ---------------------------------------------------------------------------
 
 pub use block_transport::{
-    BlockVfsTransport, D1_MAX_ENTRIES, D1_MAX_OPEN_HANDLES, D1_SECTOR_SIZE,
+    BlockVfsTransport, D1BlockDriver, D1SectorImage, D1_MAX_ENTRIES, D1_MAX_OPEN_HANDLES,
+    D1_SECTOR_SIZE,
 };
 pub use client::{ClaimedFileDescriptor, HandleMoveStatus, PendingHandleMove, VfsClient};
 pub use error::{VfsError, VfsResult, VfsResultCode};
@@ -134,6 +160,7 @@ pub use namespace::{
     VFS_MAX_NAMESPACES, VFS_MAX_NAMESPACE_MOUNTS,
 };
 pub use path::{normalize_path_bytes, validate_path_ref_meta, NormalizedPath};
+pub use resolve::resolve_path_bytes;
 pub use server::{
     CleanupReport, DelegatedHandleInfo, DelegationRecord, DelegationState, DelegationTable,
     DriverHandle, DriverRegistry, MockFsDriver, OpenFileEntry, OpenFileTable, ProcessNamespaceMap,
@@ -143,4 +170,17 @@ pub use server::{
 pub use types::{
     BufferRef, FileDescriptor, FileMode, FileStat, FileType, OpenFlags, PathRef, ProcessId,
     SeekWhence, VfsHandle,
+};
+pub use walk::{d1_walk, walk_fail_line, WalkFail, D1_WALK_CHUNK, WALK_FAIL_LINE_MAX};
+pub use wire_codec::{
+    decode_request, encode_request, encode_request_two_path, encoded_len,
+    encoded_len_two_path, frame_count_for_path_len, frame_count_for_two_path, frame_to_words,
+    second_path_encoded_len, words_to_frame, DecodedWireRequest, WireRequest,
+    WIRE_FRAME_BYTES, WIRE_FRAME_WORDS, WIRE_MAGIC, WIRE_MAX_PATH_LEN, WIRE_SECOND_PATH_MAGIC,
+};
+pub use wire_transport::{
+    data_encoded_len, decode_data, decode_reply, encode_data, encode_reply, reply_encoded_len,
+    DecodedWireReply, WireDataFault, WireFault, WireLoopbackTransport, WIRE_DATA_BUF_BYTES,
+    WIRE_DATA_CHUNK_PAYLOAD_MAX, WIRE_DATA_MAGIC, WIRE_DATA_MAX_LEN, WIRE_REPLY_BUF_BYTES,
+    WIRE_REPLY_MAGIC, WIRE_REPLY_MAX_PAYLOAD, WIRE_REQUEST_BUF_BYTES,
 };

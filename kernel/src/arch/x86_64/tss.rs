@@ -74,16 +74,9 @@ impl TaskStateSegment {
         self.iopb = [0xFF; 8192];
     }
 
-    /// Replace the I/O bitmap with the supplied currently authorized ranges.
+    /// Compatibility entry for the acknowledged refresh path.
     pub fn replace_ioport_ranges(&mut self, ranges: &[(u16, u16); 4]) {
-        self.reset_iopb();
-        for &(start, end) in ranges {
-            if start <= end && end > 0 {
-                for port in start..=end {
-                    self.enable_port(port);
-                }
-            }
-        }
+        self.replace_io_ranges(ranges);
     }
 
     /// Whether this TSS currently grants the port in its I/O bitmap.
@@ -91,6 +84,12 @@ impl TaskStateSegment {
         let byte = (port / 8) as usize;
         let bit = (port % 8) as u8;
         byte < self.iopb.len() && self.iopb[byte] & (1 << bit) == 0
+    }
+
+    /// Replace all cached permissions, including removal of old grants.
+    pub fn replace_io_ranges(&mut self, ranges: &[(u16, u16); 4]) {
+        super::io_bitmap::replace(&mut self.iopb, ranges);
+        self.iopb_end = 0xff;
     }
 }
 
@@ -155,13 +154,64 @@ pub fn reset_io_ports() {
     }
 }
 
-/// Rebuild the current CPU's I/O bitmap from the running thread's ranges.
+/// Use the canonical local renderer for acknowledged refreshes too.
 pub fn set_current_ioport_ranges(ranges: &[(u16, u16); 4]) {
-    let cpu = crate::mm::tlb::current_cpu_index();
-    if cpu < 4 {
-        unsafe {
-            CORE_TSS[cpu].replace_ioport_ranges(ranges);
+    replace_io_ports(ranges);
+}
+
+/// Replace only the current CPU's bitmap. Local scheduling is excluded for the
+/// entire reset/rebuild; this function provides no remote-CPU synchronization.
+pub fn replace_io_ports(ranges: &[(u16, u16); 4]) {
+    super::interrupts::without_interrupts(|| {
+        let cpu = crate::mm::tlb::current_cpu_index();
+        assert!(cpu < 4, "IOPB update requires a supported local CPU");
+        unsafe { CORE_TSS[cpu].replace_io_ranges(ranges) };
+    });
+}
+
+/// Inspect the actual hardware-selected TSS in the native bringup test.
+/// This verifies memory state and descriptor identity, not a Ring 3 IN/OUT.
+#[cfg(feature = "bringup-self-tests")]
+pub fn assert_active_io_bitmap(allowed: bool) {
+    #[repr(C, packed)]
+    struct Gdtr {
+        limit: u16,
+        base: u64,
+    }
+    let mut gdtr = Gdtr { limit: 0, base: 0 };
+    let selector: u16;
+    unsafe {
+        core::arch::asm!("sgdt [{}]", in(reg) &mut gdtr, options(nostack, preserves_flags));
+        core::arch::asm!("str {0:x}", out(reg) selector, options(nomem, nostack, preserves_flags));
+        assert_eq!(selector, super::gdt::TSS_SEL);
+        assert!(gdtr.limit as usize >= selector as usize + 15);
+        let descriptor = gdtr.base + selector as u64;
+        let low = core::ptr::read_unaligned(descriptor as *const u64);
+        let high = core::ptr::read_unaligned((descriptor + 8) as *const u64);
+        let base = ((low >> 16) & 0xffff)
+            | (((low >> 32) & 0xff) << 16)
+            | (((low >> 56) & 0xff) << 24)
+            | ((high & 0xffff_ffff) << 32);
+        let cpu = crate::mm::tlb::current_cpu_index();
+        let tss = tss_ptr_core(cpu);
+        assert_eq!(base, tss as u64, "TR must select the tested core TSS");
+        let offset = core::mem::offset_of!(TaskStateSegment, iopb);
+        let limit = (low & 0xffff) | (((low >> 48) & 0xf) << 16);
+        assert_eq!((low >> 55) & 1, 0, "TSS limit must use byte granularity");
+        assert!(
+            limit as usize >= offset + 8192,
+            "TSS limit must include the sentinel"
+        );
+        let iomap_base = core::ptr::read_unaligned(&raw const (*tss).iomap_base);
+        assert_eq!(iomap_base as usize, offset);
+        let bitmap = (&raw const (*tss).iopb).cast::<u8>();
+        for byte in 0..8192 {
+            assert_eq!(
+                core::ptr::read_volatile(bitmap.add(byte)),
+                if allowed { 0 } else { 0xff }
+            );
         }
+        assert_eq!(core::ptr::read_volatile(&raw const (*tss).iopb_end), 0xff);
     }
 }
 

@@ -1,0 +1,321 @@
+#!/usr/bin/env python3
+"""Fixture-based unit tests for tools/serial_log_markers.py (stdlib only).
+
+Run: python3 tools/test_serial_log_markers.py
+Fixtures are synthetic serial logs in memory / temp files; no QEMU needed
+and no boot evidence is claimed -- they pin parser semantics only.
+"""
+
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import serial_log_markers as slm
+
+GREEN_LOG = """\
+[R02BI3B] smp=1 semantics BspOnly mask=0x1 zero AP targets
+[R02BI3AF0] BSP-only before INIT
+[R02BI1] topology frozen cpus=1 compatibility=BspOnly
+"""
+GREEN_SIDECAR = "iter1_exit_status=124\niter1_timeout_status=timed_out\n"
+
+# Advisory boot-step lines (waves 10-13 literals; see
+# serial_log_markers.BOOT_STEP_PATTERNS). Synthetic fixtures only.
+BOOT_LOG = """\
+[KERN] VeridianOS boot
+[loader] virtio-blk driver spawned successfully!
+[SYSCALL] SYS_TCB_CONFIGURE: arg-block ptr is null with non-zero length
+[SYSCALL] SYS_TCB_CONFIGURE: no current thread
+[SYSCALL] SYS_TCB_CONFIGURE: caller thread not found
+[SYSCALL] SYS_TCB_CONFIGURE: caller has no VSpace root
+[SYSCALL] SYS_TCB_CONFIGURE: arg-block copy failed in caller VSpace
+[SYSCALL] SYS_TCB_START: target thread is not configured
+[SYSCALL] SYS_CALL copy_to_user failed: receiver has no VSpace
+[SYSCALL] SYS_REPLY_RECV copy_to_user failed: target has no VSpace
+Run /init as init process
+VeridianOS Linux guest init reached
+[SVM DEBUG] build_prepared_linux_guest entry
+"""
+
+
+def verdict_of(log, sidecar_text):
+    parsed = slm.parse_serial_log(log)
+    sidecar = slm.parse_sidecar(sidecar_text) if sidecar_text is not None else None
+    return slm.classify(parsed, sidecar), parsed, sidecar
+
+
+class MarkerTests(unittest.TestCase):
+    def test_all_three_markers_detected(self):
+        verdict, parsed, _ = verdict_of(GREEN_LOG, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertTrue(all(parsed["markers"].values()))
+        self.assertEqual(verdict, "GREEN")
+
+    def test_missing_one_marker_is_red(self):
+        log = GREEN_LOG.replace("[R02BI3AF0] BSP-only before INIT\n", "")
+        verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 2)
+        self.assertFalse(parsed["markers"]["marker_r02bi3af0"])
+        self.assertEqual(verdict, "RED")
+
+    def test_unanchored_expectation_text_is_not_evidence(self):
+        log = (
+            "note: [R02BI3B] smp=1 semantics BspOnly mask=0x1 zero AP targets\n"
+            "BSP-only before INIT\n"
+            "[R02BI1] topology frozen cpus=1 compatibility=BspOnly extra\n"
+        )
+        _, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 0)
+
+    def test_topology_marker_requires_bsp_only_compatibility(self):
+        log = GREEN_LOG.replace("compatibility=BspOnly", "compatibility=Online")
+        _, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertFalse(parsed["markers"]["marker_r02bi1_topology"])
+
+
+class TimeoutSemanticsTests(unittest.TestCase):
+    def test_exit_124_is_timeout_idle_success(self):
+        verdict, _, sidecar = verdict_of(GREEN_LOG, GREEN_SIDECAR)
+        self.assertEqual(sidecar["exit_status"], 124)
+        self.assertEqual(sidecar["timeout_status"], "timed_out")
+        self.assertEqual(verdict, "GREEN")
+
+    def test_non_124_exit_is_red_even_with_markers(self):
+        verdict, _, sidecar = verdict_of(
+            GREEN_LOG, "iter1_exit_status=1\niter1_timeout_status=not_timed_out\n"
+        )
+        self.assertEqual(sidecar["timeout_status"], "not_timed_out")
+        self.assertEqual(verdict, "RED")
+
+    def test_missing_sidecar_is_incomplete_never_guessed(self):
+        verdict, _, sidecar = verdict_of(GREEN_LOG, None)
+        self.assertIsNone(sidecar)
+        self.assertEqual(verdict, "INCOMPLETE")
+
+    def test_overall_exit_status_used_when_iter1_absent(self):
+        verdict, _, sidecar = verdict_of(
+            GREEN_LOG, "exit_status=124\ntimeout_status=timed_out\n"
+        )
+        self.assertEqual(sidecar["exit_status"], 124)
+        self.assertEqual(verdict, "GREEN")
+
+    def test_timeout_status_derived_from_exit_124(self):
+        _, _, sidecar = verdict_of(GREEN_LOG, "iter1_exit_status=124\n")
+        self.assertEqual(sidecar["timeout_status"], "timed_out")
+
+
+class WxAuditTests(unittest.TestCase):
+    WX_FAIL_LOG = GREEN_LOG + (
+        "[PTE-AUDIT] identity 0x0-0x100000000: 2 W+X violation(s), 0 unreadable table(s)\n"
+        "[PTE-AUDIT] VIOL virt=0x0 phys=0x0 entry=0x83\n"
+        "[PTE-AUDIT] VIOL virt=0x200000 phys=0x200000 entry=0x200083\n"
+        "[PTE-AUDIT] identity: FAIL\n"
+    )
+    WX_PASS_LOG = GREEN_LOG + (
+        "[PTE-AUDIT] kernel 0xffffffffffff80000000-0xffffffff00000000: 0 W+X violation(s), 0 unreadable table(s)\n"
+        "[PTE-AUDIT] kernel: PASS\n"
+    )
+
+    def test_wx_violations_surfaced_and_verdict_stays_marker_based(self):
+        verdict, parsed, _ = verdict_of(self.WX_FAIL_LOG, GREEN_SIDECAR)
+        self.assertEqual(parsed["wx_violation_total"], 2)
+        self.assertEqual(parsed["wx_viol_lines"], 2)
+        self.assertEqual(parsed["wx_verdicts"], {"identity": "FAIL"})
+        self.assertEqual(parsed["wx_status"], "violations")
+        self.assertEqual(verdict, "GREEN")
+
+    def test_wx_clean_pass(self):
+        _, parsed, _ = verdict_of(self.WX_PASS_LOG, GREEN_SIDECAR)
+        self.assertEqual(parsed["wx_status"], "clean")
+        self.assertEqual(parsed["wx_violation_total"], 0)
+        self.assertEqual(parsed["wx_verdicts"], {"kernel": "PASS"})
+
+    def test_wx_absent_when_no_audit_lines(self):
+        _, parsed, _ = verdict_of(GREEN_LOG, GREEN_SIDECAR)
+        self.assertEqual(parsed["wx_status"], "absent")
+        self.assertEqual(parsed["wx_headers"], [])
+
+    def test_wx_unreadable_tables_fail_closed(self):
+        log = GREEN_LOG + (
+            "[PTE-AUDIT] identity 0x0-0x100000000: 0 W+X violation(s), 1 unreadable table(s)\n"
+            "[PTE-AUDIT] identity: FAIL\n"
+        )
+        _, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["wx_unreadable_total"], 1)
+        self.assertEqual(parsed["wx_status"], "unreadable")
+
+
+class BootStepMarkerTests(unittest.TestCase):
+    def test_all_boot_step_markers_detected(self):
+        verdict, parsed, _ = verdict_of(GREEN_LOG + BOOT_LOG, GREEN_SIDECAR)
+        self.assertEqual(parsed["boot_markers_found"], 13)
+        self.assertTrue(all(parsed["boot_markers"].values()))
+        self.assertEqual(parsed["boot_status"], "complete")
+        self.assertEqual(verdict, "GREEN")
+
+    def test_boot_steps_advisory_absent_verdict_unchanged(self):
+        # Healthy native smp=1 log: no boot-step lines, still GREEN.
+        verdict, parsed, _ = verdict_of(GREEN_LOG, GREEN_SIDECAR)
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(parsed["boot_status"], "absent")
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(verdict, "GREEN")
+
+    def test_boot_step_partial_status(self):
+        _, parsed, _ = verdict_of(
+            GREEN_LOG + "[KERN] VeridianOS boot\n", GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["boot_markers_found"], 1)
+        self.assertEqual(parsed["boot_status"], "partial")
+        self.assertTrue(parsed["boot_markers"]["boot_kern_boot"])
+        self.assertFalse(parsed["boot_markers"]["boot_vmx_guest_prep_entry"])
+
+    def test_unanchored_kern_and_loader_mentions_not_counted(self):
+        log = (
+            GREEN_LOG
+            + "note: [KERN] VeridianOS boot\n"
+            + "prefix [loader] virtio-blk driver spawned successfully!\n"
+        )
+        _, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["boot_markers_found"], 0)
+
+    def test_copy_to_user_reason_suffixes_matched(self):
+        log = GREEN_LOG + (
+            "[SYSCALL] SYS_CALL copy_to_user failed: some typed reason\n"
+            "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: other\n"
+        )
+        _, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertTrue(
+            parsed["boot_markers"]["boot_syscall_call_copy_to_user_failed"]
+        )
+        self.assertTrue(
+            parsed["boot_markers"][
+                "boot_syscall_reply_recv_copy_to_user_failed"
+            ]
+        )
+
+    def test_tcb_configure_and_start_error_suffixes_matched(self):
+        log = GREEN_LOG + (
+            "[SYSCALL] SYS_TCB_CONFIGURE: caller thread not found\n"
+            "[SYSCALL] SYS_TCB_CONFIGURE: caller has no VSpace root\n"
+            "[SYSCALL] SYS_TCB_CONFIGURE: some typed copy-failure reason\n"
+            "[SYSCALL] SYS_TCB_START: some typed start failure\n"
+        )
+        _, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertTrue(
+            parsed["boot_markers"][
+                "boot_syscall_tcb_configure_caller_thread_not_found"
+            ]
+        )
+        self.assertTrue(
+            parsed["boot_markers"][
+                "boot_syscall_tcb_configure_caller_has_no_vspace_root"
+            ]
+        )
+        self.assertTrue(
+            parsed["boot_markers"]["boot_syscall_tcb_configure_failed"]
+        )
+        self.assertTrue(
+            parsed["boot_markers"]["boot_syscall_tcb_start_failed"]
+        )
+        self.assertFalse(
+            parsed["boot_markers"]["boot_syscall_tcb_configure_no_current_thread"]
+        )
+
+    def test_boot_step_literals_exist_in_kernel_init_source(self):
+        # No invented markers: every advisory pattern's literal must
+        # appear verbatim in kernel/init source at the pinned path.
+        root = Path(__file__).resolve().parent.parent
+        expectations = {
+            "kernel/src/main.rs": ["[KERN] VeridianOS boot"],
+            "init/src/loader.rs": [
+                "[loader] virtio-blk driver spawned successfully!"
+            ],
+            "kernel/src/syscall/mod.rs": [
+                "[SYSCALL] SYS_TCB_CONFIGURE: arg-block ptr is null "
+                "with non-zero length",
+                "[SYSCALL] SYS_TCB_CONFIGURE: no current thread",
+                "[SYSCALL] SYS_TCB_CONFIGURE: caller thread not found",
+                "[SYSCALL] SYS_TCB_CONFIGURE: caller has no VSpace root",
+                "[SYSCALL] SYS_TCB_CONFIGURE: {}",
+                "[SYSCALL] SYS_TCB_START: {}",
+                "[SYSCALL] SYS_CALL copy_to_user failed:",
+                "[SYSCALL] SYS_CALL copy_to_user failed: "
+                "receiver has no VSpace",
+                "[SYSCALL] SYS_REPLY_RECV copy_to_user failed:",
+                "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: "
+                "target has no VSpace",
+            ],
+            "kernel/src/arch/x86_64/linux_boot.rs": [
+                "Run /init as init process",
+                "VeridianOS Linux guest init reached",
+            ],
+            "kernel/src/arch/x86_64/vmx.rs": [
+                "[SVM DEBUG] build_prepared_linux_guest entry"
+            ],
+        }
+        for rel, literals in expectations.items():
+            text = (root / rel).read_text(encoding="utf-8")
+            for literal in literals:
+                self.assertIn(literal, text, f"{literal!r} not in {rel}")
+
+
+class CliTests(unittest.TestCase):
+    def run_cli(self, log_text, sidecar_text=None):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "boot.log").write_text(log_text)
+        argv = [
+            sys.executable,
+            str(Path(__file__).with_name("serial_log_markers.py")),
+            "--log",
+            str(root / "boot.log"),
+        ]
+        if sidecar_text is not None:
+            (root / "boot.cmd.txt").write_text(sidecar_text)
+            argv += ["--sidecar", str(root / "boot.cmd.txt")]
+        return subprocess.run(argv, capture_output=True, text=True)
+
+    def test_cli_green_exit_0(self):
+        proc = self.run_cli(GREEN_LOG, GREEN_SIDECAR)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("verdict=GREEN", proc.stdout)
+        self.assertIn("markers_found=3/3", proc.stdout)
+        self.assertIn("sidecar_exit_status=124", proc.stdout)
+        self.assertIn("wx_status=absent", proc.stdout)
+
+    def test_cli_boot_step_lines(self):
+        proc = self.run_cli(GREEN_LOG + BOOT_LOG, GREEN_SIDECAR)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("markers_found=3/3", proc.stdout)
+        self.assertIn("boot_markers_found=13/13", proc.stdout)
+        self.assertIn("boot_status=complete", proc.stdout)
+        self.assertIn("boot_kern_boot=found", proc.stdout)
+        self.assertIn("boot_linux_init_guest_marker=found", proc.stdout)
+
+    def test_cli_red_exit_1_on_missing_marker(self):
+        proc = self.run_cli(GREEN_LOG.replace("BSP-only before INIT\n", ""), GREEN_SIDECAR)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("verdict=RED", proc.stdout)
+        self.assertIn("marker_r02bi3af0=missing", proc.stdout)
+
+    def test_cli_missing_log_exit_2(self):
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(Path(__file__).with_name("serial_log_markers.py")),
+                "--log",
+                "/nonexistent/boot.log",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

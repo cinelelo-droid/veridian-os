@@ -60,11 +60,33 @@ impl KvLayout {
             return Err(KvCacheError::DimensionMismatch);
         }
 
-        let token_stride = self.shape.head_dim;
-        let head_stride = self.shape.capacity_tokens * token_stride;
-        let layer_stride = self.shape.kv_heads * head_stride;
-
-        let offset = layer * layer_stride + head * head_stride + token_slot * token_stride + dim;
+        // Checked arithmetic: shape is pub and may bypass KvLayout::new, so a
+        // forged huge shape must refuse here instead of panicking/wrapping.
+        let head_stride = self
+            .shape
+            .capacity_tokens
+            .checked_mul(self.shape.head_dim)
+            .ok_or(KvCacheError::OffsetOverflow)?;
+        let layer_stride = self
+            .shape
+            .kv_heads
+            .checked_mul(head_stride)
+            .ok_or(KvCacheError::OffsetOverflow)?;
+        let head_part = head
+            .checked_mul(head_stride)
+            .ok_or(KvCacheError::OffsetOverflow)?;
+        let token_part = token_slot
+            .checked_mul(self.shape.head_dim)
+            .ok_or(KvCacheError::OffsetOverflow)?;
+        let offset = layer
+            .checked_mul(layer_stride)
+            .ok_or(KvCacheError::OffsetOverflow)?
+            .checked_add(head_part)
+            .ok_or(KvCacheError::OffsetOverflow)?
+            .checked_add(token_part)
+            .ok_or(KvCacheError::OffsetOverflow)?
+            .checked_add(dim)
+            .ok_or(KvCacheError::OffsetOverflow)?;
         Ok(offset)
     }
 
@@ -75,7 +97,9 @@ impl KvLayout {
         token_slot: usize,
     ) -> Result<core::ops::Range<usize>, KvCacheError> {
         let start = self.offset(layer, head, token_slot, 0)?;
-        let end = start + self.shape.head_dim;
+        let end = start
+            .checked_add(self.shape.head_dim)
+            .ok_or(KvCacheError::OffsetOverflow)?;
         Ok(start..end)
     }
 }

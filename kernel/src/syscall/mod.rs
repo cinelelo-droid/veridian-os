@@ -4,13 +4,27 @@
 
 mod abi;
 mod helpers;
+pub mod irq_registry;
 #[cfg(feature = "r01b-runtime-ipc")]
 pub(crate) mod r01b3_trace;
+/// Lane 7 Wave-8 matrix. The buffer half is exercised by the r01a-host
+/// harness (freestanding page tables are the kernel-side oracle), so the
+/// freestanding build sees it as dead code; the cap half is wired below.
+#[allow(dead_code)]
+pub(crate) mod sysarg;
 mod telemetry;
 
 pub use abi::*;
+pub use irq_registry::BindError;
 pub(crate) use helpers::write_recv_output;
 use helpers::*;
+
+// Lane 7 Wave-8: the matrix's canonical-top must stay identical to the two
+// existing sources of truth (additive pins, no ABI change).
+const _: () = assert!(sysarg::USER_CANONICAL_TOP == abi::USER_CANONICAL_TOP);
+const _: () = assert!(
+    sysarg::USER_CANONICAL_TOP == crate::mm::user_range::USER_CANONICAL_TOP
+);
 pub use telemetry::*;
 
 use veridian_shared::syscall_abi::PolicyRules;
@@ -532,9 +546,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // committed — the caps REMAIN in the receiver's
                     // CSpace; the message is lost; the receiver gets the
                     // typed error instead of a silent drop.
-                    if let Err(err) =
+                    // Lane 7 sec11: EDIT-before-copy (no lock held here;
+                    // result captured, logged/returned after drop).
+                    let copy_result = crate::mm::vmm::with_page_table_edit_locked(|| {
                         write_recv_output(out_ptr, sender_tid, &message, &cap_slots, cap_count)
-                    {
+                    });
+                    if let Err(err) = copy_result {
                         crate::serial_println!(
                             "[SYSCALL] SYS_RECV: copyout failed after commit: {}",
                             err
@@ -670,13 +687,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     );
                     // C3 (PLAN-PHASE7 7.4): typed copyout-after-commit
                     // error (contract documented in shared/src/syscall_abi.rs).
-                    if let Err(err) = write_recv_output(
-                        out_ptr,
-                        sender_tid,
-                        &pending.message,
-                        &pending.cap_slots,
-                        pending.cap_count,
-                    ) {
+                    // Lane 7 sec11: EDIT-before-copy (no lock held here;
+                    // COPYOUT_BEGIN/END stay outside the guard, and the
+                    // early return still precedes COPYOUT_END).
+                    let copy_result = crate::mm::vmm::with_page_table_edit_locked(|| {
+                        write_recv_output(
+                            out_ptr,
+                            sender_tid,
+                            &pending.message,
+                            &pending.cap_slots,
+                            pending.cap_count,
+                        )
+                    });
+                    if let Err(err) = copy_result {
                         crate::serial_println!(
                             "[SYSCALL] SYS_RECV: copyout failed after commit: {}",
                             err
@@ -1079,6 +1102,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
+            // Lane 3 Wave-4 residual gap 2: cap-only spawn admission. This
+            // door carries two capabilities: `tcb_cap` (creation authority,
+            // already WRITE-checked by `lookup_typed_cptr`) and
+            // `cspace_root` (the root installed on the child by
+            // `create_managed_user_thread`; `current_cspace_root` checks
+            // its CNode type but not its rights). `validate_caps` is the
+            // fail-closed rights leg for both, run before any thread slot
+            // is allocated. Entry admission cannot apply here: a managed
+            // thread is created Inactive with no entry point (RSI is the
+            // user arg0); entry evidence arrives at SYS_TCB_CONFIGURE.
+            if let Err(err) =
+                crate::sched::spawn::validate_caps(&[tcb_cap.clone(), cspace_root.clone()])
+            {
+                crate::serial_println!("[SYSCALL] SYS_TCB_CREATE: {}", err.reason());
+                return u64::MAX;
+            }
+
             let priority =
                 match crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| {
                     if tcb_obj.bound_thread().is_some() {
@@ -1253,10 +1293,116 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 scheduler::cancel_pending_exit(self_identity);
                 return u64::MAX;
             }
+            // D-door stamp (Lane 3, Wave 3): publish the orderly-exit
+            // transition before the permanent switch. The exit door carries
+            // no status argument, so the code is 0. First-terminal-wins; a
+            // TableFull refusal never blocks the teardown.
+            scheduler::note_thread_exit(
+                self_identity,
+                crate::sched::lifetime::exit_status_word(
+                    crate::sched::lifetime::EXIT_CLASS_EXITED,
+                    0,
+                ),
+            );
             crate::serial_println!("[A3] process exit: thread {} exiting", self_idx);
             scheduler::block_current(ThreadState::Inactive);
             // Unreachable in practice: an Inactive thread never resumes.
             u64::MAX
+        }
+        SYS_EXIT_WAIT => {
+            // D-door (Lane 3, Wave 3): wait for a deceased thread's exit
+            // notice. RDI = TCB CPtr naming the deceased (READ required).
+            // The binding is read stale-tolerant on purpose: a reaped
+            // incarnation's staged death stays claimable through its bound
+            // identity (the generation barrier rules out ABA confusion), so
+            // liveness is NOT required here — only the cap gate is enforced.
+            // Returns the status word, or u64::MAX when unresolvable.
+            let cap = match lookup_cptr(frame.rdi) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_EXIT_WAIT: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if let Err(deny) =
+                crate::sched::lifetime::admit_exit_wait_cap(
+                    cap.cap_type == CapType::Tcb,
+                    cap.has_right(CapRights::READ),
+                )
+            {
+                crate::serial_println!("[SYSCALL] SYS_EXIT_WAIT: {:?}", deny);
+                return u64::MAX;
+            }
+            let bound = crate::cap::space::with_tcb_object_mut(
+                cap.object_ref,
+                |tcb_obj| tcb_obj.bound_thread(),
+            )
+            .flatten();
+            let deceased =
+                match crate::sched::lifetime::resolve_exit_wait_target(bound) {
+                    Ok(identity) => identity,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_EXIT_WAIT: {:?}", err);
+                        return u64::MAX;
+                    }
+                };
+            let waiter = match scheduler::current_thread_idx().and_then(|idx| {
+                scheduler::with_tcb_mut(idx, |tcb| TcbIdentity::new(idx, tcb.generation))
+            }) {
+                Some(identity) => identity,
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_EXIT_WAIT: no current thread");
+                    return u64::MAX;
+                }
+            };
+            // Publish the wait state BEFORE registering (endpoint pattern):
+            // a death landing before the switch fence defers the wake
+            // instead of losing it.
+            let published = scheduler::with_tcb_mut(waiter.index, |tcb| {
+                if tcb.generation != waiter.generation
+                    || tcb.dying
+                    || tcb.state != ThreadState::Running
+                {
+                    return false;
+                }
+                tcb.state = ThreadState::BlockedOnReceive;
+                tcb.set_reply_target(deceased.index, deceased.generation);
+                true
+            })
+            .unwrap_or(false);
+            if !published {
+                return u64::MAX;
+            }
+            match scheduler::exit_wait_register(deceased, waiter) {
+                Ok(crate::sched::lifetime::ExitDelivery::Delivered(_)) => {
+                    // Death already staged: stay runnable, claim inline.
+                    scheduler::unpublish_exit_wait(waiter, deceased);
+                }
+                Ok(crate::sched::lifetime::ExitDelivery::Parked) => {
+                    scheduler::block_current(ThreadState::BlockedOnReceive);
+                    scheduler::unpublish_exit_wait(waiter, deceased);
+                    // A racing IPC delivery may have woken us instead of the
+                    // death notice; the claim below refuses with NotNotified
+                    // and the door returns u64::MAX. The message stays queued
+                    // for a later RECV.
+                }
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_EXIT_WAIT: {:?}", err);
+                    scheduler::unpublish_exit_wait(waiter, deceased);
+                    return u64::MAX;
+                }
+                Ok(crate::sched::lifetime::ExitDelivery::Pending) => {
+                    // Unreachable: registration never stages a death, it
+                    // parks or meets one. Fail closed.
+                    crate::serial_println!("[SYSCALL] SYS_EXIT_WAIT: unexpected Pending");
+                    scheduler::unpublish_exit_wait(waiter, deceased);
+                    return u64::MAX;
+                }
+            }
+            crate::sched::lifetime::ExitWaitResult::from(
+                scheduler::exit_wait_claim(deceased, waiter),
+            )
+            .rax()
         }
         SYS_TCB_DELETE => {
             // RDI = TCB CPtr (bound target)
@@ -1633,6 +1779,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // RDX = user stack top
             // R10 = vspace root phys (0 => keep target current vspace)
             // R8  = cspace root CPtr (0 => keep target current cspace root)
+            // R9  = user arg-block ptr, R12 = arg-block len (Lane 3
+            //       proc11 carriage extension; zero pair = no args,
+            //       the exact pre-extension behavior)
             let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
                 Ok(cap) => cap,
                 Err(err) => {
@@ -1712,6 +1861,168 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
+            // Lane 3 proc5: entry-window admission, fail-closed BEFORE
+            // any allocation (auto-provisioned stack below) and before
+            // `configure_user_thread_identity` commits the entry. The
+            // target VSpace root resolved above is walkable
+            // allocation-free: hold the teardown admission guard while
+            // `inspect_page` walks read-only, derive the entry page's
+            // exec window from the walked levels (every level present,
+            // user, executable), and run spawn admission over it.
+            // A destroyed/destroying VSpace, an unmapped entry, or a
+            // supervisor/NX level refuses with nothing allocated and
+            // no identity committed. The commit is separated from
+            // this walk by stack provisioning, so the arm re-walks
+            // immediately before the commit below (Lane 3 proc6);
+            // the narrowed residual gap is documented in
+            // sched::spawn module docs.
+            if !crate::mm::vmm::vspace_thread_admission_begin(vspace_root) {
+                crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: VSpace is being destroyed");
+                return u64::MAX;
+            }
+            let inspection = PageTableManager::new_for_process(vspace_root)
+                .inspect_page(VirtAddr::new(entry_point));
+            crate::mm::vmm::vspace_thread_admission_end(vspace_root);
+            let mut walk_levels = [0u64; 4];
+            let mut walk_level_count = 0usize;
+            walk_levels[walk_level_count] = inspection.pml4e;
+            walk_level_count += 1;
+            if let Some(pdpte) = inspection.pdpte {
+                walk_levels[walk_level_count] = pdpte;
+                walk_level_count += 1;
+            }
+            if let Some(pde) = inspection.pde {
+                walk_levels[walk_level_count] = pde;
+                walk_level_count += 1;
+            }
+            // `pte` is `Some` only at the 4 KiB depth, present or not;
+            // appending it unconditionally lets the helper refuse an
+            // absent leaf instead of admitting the parent levels.
+            if let Some(pte) = inspection.pte {
+                walk_levels[walk_level_count] = pte;
+                walk_level_count += 1;
+            }
+            let entry_window = crate::sched::spawn::exec_window_for_pte_walk(
+                entry_point,
+                &walk_levels[..walk_level_count],
+            );
+            let mut entry_windows = [crate::sched::spawn::ExecWindow { base: 0, len: 0 }; 1];
+            let entry_window_count = match entry_window {
+                Some(window) => {
+                    entry_windows[0] = window;
+                    1
+                }
+                None => 0,
+            };
+            if let Err(err) = crate::sched::spawn::validate_entry_mapped(
+                entry_point,
+                &entry_windows[..entry_window_count],
+            ) {
+                crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err.reason());
+                return u64::MAX;
+            }
+
+            // Lane 3 proc11: argv carriage (CONFIGURE extension,
+            // R9 = arg-block ptr, R12 = arg-block len). Zero pair =
+            // no args: skip carriage entirely, exactly the
+            // pre-extension behavior every existing caller relies
+            // on. A carried block runs the proc10 door sequence
+            // BEFORE any allocation (stack provisioning below) and
+            // before the identity commit: (1) the length leg gates
+            // the supplied length before any byte is copied (empty
+            // or oversized refuses typed; never truncate-copied);
+            // (2) exactly that many bytes copy in from the caller's
+            // address space via the stored-plan in-vspace copy-in
+            // (proc12, under the caller-held EDIT guard below);
+            // (3) the full
+            // door-form admission (entry, args, caps — the caps leg
+            // over the already WRITE-checked TCB authority cap)
+            // re-validates before commit; (4) on commit the Ok
+            // branch below stores the block in the target TCB for
+            // START delivery (a zero-pair reconfigure clears it).
+            let arg_block_carried = !(frame.r9 == 0 && frame.r12 == 0);
+            let mut arg_block = [0u8; crate::sched::spawn::MAX_ARG_BLOCK];
+            let mut arg_block_len = 0usize;
+            if arg_block_carried {
+                if let Err(err) = crate::sched::spawn::validate_arg_block_len(frame.r12 as usize)
+                {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err.reason());
+                    return u64::MAX;
+                }
+                if frame.r9 == 0 {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_CONFIGURE: arg-block ptr is null with non-zero length"
+                    );
+                    return u64::MAX;
+                }
+                arg_block_len = frame.r12 as usize;
+                // Lane 3 proc12: stored-plan copy-in from the CALLER
+                // space (the proc11 active-space copy could only read
+                // the caller's mapping). Mirror the SYS_CALL wrapper
+                // shape (sec7 fix (a)): take the page-table edit lock
+                // BEFORE the source-owner (caller) THREADS lock and
+                // hold it across the whole with_tcb_mut section, so
+                // EDIT spans the copy core's pass-2a re-validation
+                // and pass-2b execution. The caller vspace root is
+                // read from the caller's own TCB inside that span.
+                // Outcomes are captured and handled after both guards
+                // drop: no logging under EDIT.
+                let caller_idx = match scheduler::current_thread_idx() {
+                    Some(idx) => idx,
+                    None => {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_TCB_CONFIGURE: no current thread"
+                        );
+                        return u64::MAX;
+                    }
+                };
+                let mut copy_err: Option<crate::mm::usercopy::UserCopyError> = None;
+                let mut caller_no_vspace = false;
+                let mut caller_thread_found = false;
+                crate::mm::vmm::with_page_table_edit_locked(|| {
+                    scheduler::with_tcb_mut(caller_idx, |tcb| {
+                        caller_thread_found = true;
+                        let caller_vspace = tcb.vspace_root;
+                        if caller_vspace == PhysAddr::ZERO {
+                            caller_no_vspace = true;
+                            return;
+                        }
+                        if let Err(err) = crate::mm::usercopy::copy_from_user_in_vspace(
+                            caller_vspace,
+                            frame.r9,
+                            &mut arg_block[..arg_block_len],
+                        ) {
+                            copy_err = Some(err);
+                        }
+                    });
+                });
+                if !caller_thread_found {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_CONFIGURE: caller thread not found"
+                    );
+                    return u64::MAX;
+                }
+                if caller_no_vspace {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_CONFIGURE: caller has no VSpace root"
+                    );
+                    return u64::MAX;
+                }
+                if let Some(err) = copy_err {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
+                    return u64::MAX;
+                }
+                if let Err(err) = crate::sched::spawn::validate_entry_args_and_caps(
+                    entry_point,
+                    &arg_block[..arg_block_len],
+                    &[tcb_cap.clone()],
+                    &entry_windows[..entry_window_count],
+                ) {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err.reason());
+                    return u64::MAX;
+                }
+            }
+
             let cspace_root_override = if frame.r8 == 0 {
                 None
             } else {
@@ -1790,13 +2101,105 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             })
             .unwrap_or(None);
 
-            match scheduler::configure_user_thread_identity(
+            // Lane 3 proc6: TOCTOU narrowing (arm-only). The first
+            // walk above is separated from the identity commit by
+            // stack provisioning, so a concurrent owner
+            // unmap/remap of the entry page in between would race
+            // the commit. Immediately before the commit, re-walk
+            // the entry under a fresh admission guard and
+            // re-validate: the fresh walked levels must match the
+            // first walk (accessed/dirty bits masked out — the CPU
+            // may set them without any owner edit) and the fresh
+            // exec window must re-pass spawn admission. Any
+            // divergence (unmapped, remapped, supervisor, or NX)
+            // refuses fail-closed with zero identity change; a
+            // stack provisioned above is released, mirroring the
+            // commit-failure cleanup below. Proc7: the checked
+            // funnel call below re-walks a third time under its
+            // own admission guard immediately before committing
+            // (see sched::spawn module docs for the remaining
+            // funnel-internal residual).
+            let reinspection = if crate::mm::vmm::vspace_thread_admission_begin(vspace_root) {
+                let walked = PageTableManager::new_for_process(vspace_root)
+                    .inspect_page(VirtAddr::new(entry_point));
+                crate::mm::vmm::vspace_thread_admission_end(vspace_root);
+                Some(walked)
+            } else {
+                None
+            };
+            let mut re_walk_levels = [0u64; 4];
+            let mut re_walk_level_count = 0usize;
+            if let Some(re) = &reinspection {
+                re_walk_levels[re_walk_level_count] = re.pml4e;
+                re_walk_level_count += 1;
+                if let Some(pdpte) = re.pdpte {
+                    re_walk_levels[re_walk_level_count] = pdpte;
+                    re_walk_level_count += 1;
+                }
+                if let Some(pde) = re.pde {
+                    re_walk_levels[re_walk_level_count] = pde;
+                    re_walk_level_count += 1;
+                }
+                if let Some(pte) = re.pte {
+                    re_walk_levels[re_walk_level_count] = pte;
+                    re_walk_level_count += 1;
+                }
+            }
+            let re_entry_window = crate::sched::spawn::exec_window_for_pte_walk(
+                entry_point,
+                &re_walk_levels[..re_walk_level_count],
+            );
+            // Accessed/dirty masking is shared with the funnel
+            // check via `spawn::walk_levels_unchanged`.
+            let walk_unchanged = reinspection.is_some()
+                && re_entry_window == entry_window
+                && crate::sched::spawn::walk_levels_unchanged(
+                    &walk_levels[..walk_level_count],
+                    &re_walk_levels[..re_walk_level_count],
+                );
+            let mut re_entry_windows = [crate::sched::spawn::ExecWindow { base: 0, len: 0 }; 1];
+            let re_entry_window_count = match re_entry_window {
+                Some(window) => {
+                    re_entry_windows[0] = window;
+                    1
+                }
+                None => 0,
+            };
+            let revalidation = crate::sched::spawn::validate_entry_mapped(
+                entry_point,
+                &re_entry_windows[..re_entry_window_count],
+            );
+            if !walk_unchanged || revalidation.is_err() {
+                // Clean up provisioned stack, as on commit failure.
+                if let Some((phys, va)) = provisioned {
+                    release_provisioned_user_stack(vspace_root, phys, va);
+                }
+                let reason = if reinspection.is_none() {
+                    "VSpace is being destroyed"
+                } else {
+                    match revalidation {
+                        Err(err) => err.reason(),
+                        Ok(()) => crate::sched::spawn::SpawnError::EntryPointUnmapped.reason(),
+                    }
+                };
+                crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", reason);
+                return u64::MAX;
+            }
+
+            // Proc7: checked funnel entry — the funnel re-walks
+            // under its own admission guard against the first
+            // walk's levels as baseline before committing; a
+            // funnel refusal lands in the Err branch below and
+            // releases the provisioned stack exactly as any
+            // commit failure does.
+            match scheduler::configure_user_thread_identity_checked(
                 target_idx,
                 target_identity.generation,
                 entry_point,
                 final_stack_top,
                 vspace_root,
                 cspace_root_override,
+                &walk_levels[..walk_level_count],
             ) {
                 Ok(()) => {
                     if let Some((old_vspace, old_phys, old_va)) = previous_provisioned {
@@ -1819,6 +2222,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             tcb.provisioned_user_stack = None;
                             tcb.provisioned_user_stack_va = 0;
                         }
+                        // Proc11 carriage store (commit succeeded):
+                        // retain the admitted block for START
+                        // delivery; zero-pair reconfigures clear any
+                        // previously carried block.
+                        tcb.arg_block = arg_block;
+                        tcb.arg_block_len = arg_block_len;
                     });
 
                     // Return provisioned stack top (or 0 for manually-specified stacks).
@@ -2262,7 +2671,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
-            match write_fault_snapshot_output(frame.rsi, snapshot) {
+            // Lane 7 sec11: EDIT-before-copy (no lock held here;
+            // result captured, logged after the guard drops).
+            let copy_result = crate::mm::vmm::with_page_table_edit_locked(|| {
+                write_fault_snapshot_output(frame.rsi, snapshot)
+            });
+            match copy_result {
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: {}", err);
@@ -2754,49 +3168,63 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let notification_id = notification_cap.object_ref;
             let badge = frame.rdx;
 
-            let mut registry = BOUND_INTERRUPTS.lock();
-            for slot in registry.iter() {
-                if let Some(bound) = slot {
-                    if bound.irq == irq {
+            // Lane 7 Wave-6: record the binder as the binding's owner so
+            // thread teardown can release exactly this thread's bindings.
+            // `current_idx` is the dispatcher's already-resolved caller; no
+            // thread context (or a vanished TCB) binds unowned and is never
+            // auto-released, as before.
+            let owner = current_idx.and_then(|idx| {
+                scheduler::with_tcb_mut(idx, |tcb| tcb.generation)
+                    .map(|owner_gen| (idx, owner_gen))
+            });
+
+            // Lane 7 Wave-9 (adapted from preserved WIP beed3cce3):
+            // BOUND_INTERRUPTS is also locked in IRQ context
+            // (trigger_hardware_interrupt via IDT vectors 33-47 and the
+            // timer tick). Mask interrupts around this thread-context
+            // critical section so a timer IRQ cannot land inside it and
+            // wedge uniprocessor on the spinlock. configure_irq stays
+            // under the registry lock exactly as before; the IRQ-context
+            // trigger path is intentionally left lock-only (it must
+            // never mask). The teardown release in abi.rs takes the
+            // same discipline.
+            crate::arch::x86_64::interrupts::without_interrupts(|| {
+                let mut registry = BOUND_INTERRUPTS.lock();
+                match irq_registry::bind_slot(
+                    &mut registry,
+                    irq,
+                    notification_id,
+                    badge,
+                    owner.map(|(idx, _)| idx),
+                    owner.map(|(_, owner_gen)| owner_gen).unwrap_or(0),
+                ) {
+                    Err(BindError::AlreadyBound) => {
                         crate::serial_println!(
                             "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} is already bound",
                             irq
                         );
-                        return u64::MAX;
+                        u64::MAX
+                    }
+                    Err(BindError::Full) => {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_INTERRUPT_BIND: BOUND_INTERRUPTS registry full"
+                        );
+                        u64::MAX
+                    }
+                    Ok(()) => {
+                        let vector = crate::arch::x86_64::pic::IRQ_BASE + irq;
+                        crate::arch::x86_64::ioapic::configure_irq(irq, vector, 0, true);
+
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x}",
+                            irq,
+                            notification_id,
+                            badge
+                        );
+                        0
                     }
                 }
-            }
-
-            let mut bound_ok = false;
-            for slot in registry.iter_mut() {
-                if slot.is_none() {
-                    *slot = Some(BoundInterrupt {
-                        irq,
-                        notification_id,
-                        badge,
-                    });
-                    bound_ok = true;
-                    break;
-                }
-            }
-
-            if bound_ok {
-                let vector = crate::arch::x86_64::pic::IRQ_BASE + irq;
-                crate::arch::x86_64::ioapic::configure_irq(irq, vector, 0, true);
-
-                crate::serial_println!(
-                    "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x}",
-                    irq,
-                    notification_id,
-                    badge
-                );
-                0
-            } else {
-                crate::serial_println!(
-                    "[SYSCALL] SYS_INTERRUPT_BIND: BOUND_INTERRUPTS registry full"
-                );
-                u64::MAX
-            }
+            })
         }
         SYS_CALL => {
             let endpoint_cap =
@@ -2864,6 +3292,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 }
             }
+
+            // Stage the endpoint badge on the message itself: every queued
+            // copy (pending_ipc, requeued BlockedOnSend staging) and the
+            // fastpath RecvOutput must name the same badge the rendezvous
+            // path delivers. Chained SYS_REPLY_RECV readers re-read the
+            // staged copy instead of tcb.ipc_badge.
+            msg.badge = endpoint_cap.badge;
 
             let receiver =
                 crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| ep.pop_recv())
@@ -2935,6 +3370,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     return u64::MAX;
                                 }
                             };
+                        #[cfg(feature = "r01b-runtime-ipc")]
+                        r01b3_trace::event(
+                            "PENDING_BEFORE_SET",
+                            endpoint_cap.object_ref,
+                            Some(sender_idx),
+                            Some(rx_idx),
+                        );
                         let stored = scheduler::with_tcb_mut(rx_idx, |tcb| {
                             if tcb.generation != rx_gen
                                 || tcb.state != ThreadState::BlockedOnReceive
@@ -2955,11 +3397,28 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         if !stored {
                             return u64::MAX;
                         }
+                        #[cfg(feature = "r01b-runtime-ipc")]
+                        r01b3_trace::event(
+                            "PENDING_AFTER_SET",
+                            endpoint_cap.object_ref,
+                            Some(sender_idx),
+                            Some(rx_idx),
+                        );
                         scheduler::unblock_thread_exact(rx_idx, rx_gen);
                         arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                         unsafe { core::ptr::read_volatile(&frame.rax) }
                     } else if rx_frame.rax == SYS_REPLY_RECV {
-                        // Fastpath direct copy for SYS_REPLY_RECV
+                        // Fastpath direct copy for SYS_REPLY_RECV.
+                        // Frame-path scoped by design, so intentionally
+                        // untraced: this handoff stages no pending_ipc (the
+                        // Blocked resume takes None and returns the frame
+                        // written here), leaving no staged state for
+                        // PENDING_BEFORE/AFTER_SET to bracket and no
+                        // TRANSFER_COMMIT to emit (that marker brackets the
+                        // deposit-then-stage commit of the pending path; a
+                        // lone COMMIT here would break its 1:1 pairing).
+                        // The frame write and the Ready publish below commit
+                        // atomically under the peer TCB lock (T5).
                         let sender_tid =
                             scheduler::with_tcb_mut(sender_idx, |tcb| tcb.tid).unwrap_or(0);
                         let (cap_slots, cap_count) =
@@ -2979,72 +3438,88 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 }
                             };
 
-                        // T5: all peer SyscallFrame writes and the user copy must run
-                        // while we hold the peer's THREADS lock.
-                        let frame_result = scheduler::with_tcb_mut(rx_idx, |tcb| {
-                            if tcb.generation != rx_gen {
-                                return None;
-                            }
-                            if tcb.syscall_frame != rx_frame_addr || tcb.syscall_frame == 0 {
-                                tcb.clear_reply_target();
-                                return Some(false);
-                            }
-                            let rx_frame =
-                                unsafe { &mut *(tcb.syscall_frame as *mut SyscallFrame) };
-                            if rx_frame.rax != SYS_REPLY_RECV {
-                                tcb.clear_reply_target();
-                                return Some(false);
-                            }
-                            let rx_vspace = tcb.vspace_root;
-                            let rx_out_ptr = rx_frame.r14;
-                            if rx_out_ptr != 0 {
-                                if rx_vspace != PhysAddr::ZERO {
-                                    if let Err(err) = write_recv_output_to_vspace(
-                                        rx_vspace,
-                                        rx_out_ptr,
-                                        sender_tid,
-                                        &msg,
-                                        &cap_slots,
-                                        cap_count,
-                                    ) {
-                                        crate::serial_println!(
-                                            "[SYSCALL] SYS_CALL copy_to_user failed: {}",
-                                            err
-                                        );
+                        // T5 + Lane 7 sec9 (sec7 fix (a)): all peer
+                        // SyscallFrame writes and the user copy must run
+                        // while we hold the peer's THREADS lock, and the
+                        // page-table edit lock is taken BEFORE that peer
+                        // lock (EDIT -> THREADS, matching the shootdown
+                        // sweep edge) so EDIT spans the copy's re-validate
+                        // + execute. Copy errors are captured and logged
+                        // after both guards drop: no serial under EDIT.
+                        let mut copy_err: Option<crate::mm::usercopy::UserCopyError> = None;
+                        let mut no_vspace = false;
+                        let frame_result =
+                            crate::mm::vmm::with_page_table_edit_locked(|| {
+                                scheduler::with_tcb_mut(rx_idx, |tcb| {
+                                    if tcb.generation != rx_gen {
+                                        return None;
                                     }
-                                } else {
-                                    crate::serial_println!(
-                                        "[SYSCALL] SYS_CALL copy_to_user failed: receiver has no VSpace"
-                                    );
-                                }
-                            }
+                                    if tcb.syscall_frame != rx_frame_addr || tcb.syscall_frame == 0 {
+                                        tcb.clear_reply_target();
+                                        return Some(false);
+                                    }
+                                    let rx_frame =
+                                        unsafe { &mut *(tcb.syscall_frame as *mut SyscallFrame) };
+                                    if rx_frame.rax != SYS_REPLY_RECV {
+                                        tcb.clear_reply_target();
+                                        return Some(false);
+                                    }
+                                    let rx_vspace = tcb.vspace_root;
+                                    let rx_out_ptr = rx_frame.r14;
+                                    if rx_out_ptr != 0 {
+                                        if rx_vspace != PhysAddr::ZERO {
+                                            if let Err(err) = write_recv_output_to_vspace(
+                                                rx_vspace,
+                                                rx_out_ptr,
+                                                sender_tid,
+                                                &msg,
+                                                &cap_slots,
+                                                cap_count,
+                                            ) {
+                                                copy_err = Some(err);
+                                            }
+                                        } else {
+                                            no_vspace = true;
+                                        }
+                                    }
 
-                            rx_frame.rdx = frame.rdx;
-                            rx_frame.rsi = sender_tid;
-                            rx_frame.rdi = endpoint_cap.badge;
-                            rx_frame.rax = frame.rsi;
+                                    rx_frame.rdx = frame.rdx;
+                                    rx_frame.rsi = sender_tid;
+                                    rx_frame.rdi = endpoint_cap.badge;
+                                    rx_frame.rax = frame.rsi;
 
-                            rx_frame.r8 = frame.r8;
-                            rx_frame.r9 = cap_count as u64;
-                            rx_frame.r10 = frame.r10;
-                            if cap_count > 0 {
-                                rx_frame.r12 = cap_slots[0];
-                            } else {
-                                rx_frame.r12 = 0;
-                            }
-                            rx_frame.r13 = frame.r13;
-                            rx_frame.r14 = frame.r14;
+                                    rx_frame.r8 = frame.r8;
+                                    rx_frame.r9 = cap_count as u64;
+                                    rx_frame.r10 = frame.r10;
+                                    if cap_count > 0 {
+                                        rx_frame.r12 = cap_slots[0];
+                                    } else {
+                                        rx_frame.r12 = 0;
+                                    }
+                                    rx_frame.r13 = frame.r13;
+                                    rx_frame.r14 = frame.r14;
 
-                            // Publish Ready under the same TCB lock as the
-                            // reply write: a deadline that fires afterwards
-                            // observes the committed reply and cannot also
-                            // report a timeout.
-                            tcb.state = ThreadState::Ready;
-                            tcb.ipc_deadline = 0;
-                            tcb.ipc_timed_out = false;
-                            tcb.deferred_wake = false;
-                            Some(true)
-                        });
+                                    // Publish Ready under the same TCB lock as the
+                                    // reply write: a deadline that fires afterwards
+                                    // observes the committed reply and cannot also
+                                    // report a timeout.
+                                    tcb.state = ThreadState::Ready;
+                                    tcb.ipc_deadline = 0;
+                                    tcb.ipc_timed_out = false;
+                                    tcb.deferred_wake = false;
+                                    Some(true)
+                                })
+                            });
+                        if let Some(err) = copy_err {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_CALL copy_to_user failed: {}",
+                                err
+                            );
+                        } else if no_vspace {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_CALL copy_to_user failed: receiver has no VSpace"
+                            );
+                        }
 
                         match frame_result {
                             Some(Some(true)) => {
@@ -3344,71 +3819,88 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 }
                             };
 
-                        // T5: the peer SyscallFrame writes and user copy must run while
-                        // we hold the peer's THREADS lock. `try_deposit` is already done;
+                        // T5 + Lane 7 sec9 (sec7 fix (a)): the peer
+                        // SyscallFrame writes and user copy must run while
+                        // we hold the peer's THREADS lock, and the
+                        // page-table edit lock is taken BEFORE that peer
+                        // lock (EDIT -> THREADS, matching the shootdown
+                        // sweep edge) so EDIT spans the copy's re-validate
+                        // + execute. `try_deposit` is already done;
                         // re-verify the slot before touching the frame.
-                        let frame_result = scheduler::with_tcb_mut(tx_idx, |tcb| {
-                            if tcb.generation != tx_gen
-                                || tcb.state != ThreadState::BlockedOnReceive
-                                || tcb.dying
-                            {
-                                return None;
-                            }
-                            if tcb.syscall_frame != tx_frame_addr || tcb.syscall_frame == 0 {
-                                return Some(false);
-                            }
-                            let tx_frame =
-                                unsafe { &mut *(tcb.syscall_frame as *mut SyscallFrame) };
-                            let tx_vspace = tcb.vspace_root;
-                            if tx_frame.rax != SYS_CALL {
-                                let tx_out_ptr = tx_frame.rsi;
-                                if tx_out_ptr != 0 {
-                                    if tx_vspace != PhysAddr::ZERO {
-                                        if let Err(err) = write_recv_output_to_vspace(
-                                            tx_vspace,
-                                            tx_out_ptr,
-                                            0,
-                                            &msg,
-                                            &cap_slots,
-                                            cap_count,
-                                        ) {
-                                            crate::serial_println!(
-                                                "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
-                                                err
-                                            );
-                                        }
-                                    } else {
-                                        crate::serial_println!(
-                                            "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: target has no VSpace"
-                                        );
+                        // Copy errors are captured and logged after both
+                        // guards drop: no serial under EDIT.
+                        let mut copy_err: Option<crate::mm::usercopy::UserCopyError> = None;
+                        let mut no_vspace = false;
+                        let frame_result =
+                            crate::mm::vmm::with_page_table_edit_locked(|| {
+                                scheduler::with_tcb_mut(tx_idx, |tcb| {
+                                    if tcb.generation != tx_gen
+                                        || tcb.state != ThreadState::BlockedOnReceive
+                                        || tcb.dying
+                                    {
+                                        return None;
                                     }
-                                }
-                                tx_frame.r9 = frame.r9;
-                                tx_frame.r12 = frame.r12;
-                            } else {
-                                tx_frame.r9 = cap_count as u64;
-                                if cap_count > 0 {
-                                    tx_frame.r12 = cap_slots[0];
-                                } else {
-                                    tx_frame.r12 = 0;
-                                }
-                            }
+                                    if tcb.syscall_frame != tx_frame_addr || tcb.syscall_frame == 0 {
+                                        return Some(false);
+                                    }
+                                    let tx_frame =
+                                        unsafe { &mut *(tcb.syscall_frame as *mut SyscallFrame) };
+                                    let tx_vspace = tcb.vspace_root;
+                                    if tx_frame.rax != SYS_CALL {
+                                        let tx_out_ptr = tx_frame.rsi;
+                                        if tx_out_ptr != 0 {
+                                            if tx_vspace != PhysAddr::ZERO {
+                                                if let Err(err) = write_recv_output_to_vspace(
+                                                    tx_vspace,
+                                                    tx_out_ptr,
+                                                    0,
+                                                    &msg,
+                                                    &cap_slots,
+                                                    cap_count,
+                                                ) {
+                                                    copy_err = Some(err);
+                                                }
+                                            } else {
+                                                no_vspace = true;
+                                            }
+                                        }
+                                        tx_frame.r9 = frame.r9;
+                                        tx_frame.r12 = frame.r12;
+                                    } else {
+                                        tx_frame.r9 = cap_count as u64;
+                                        if cap_count > 0 {
+                                            tx_frame.r12 = cap_slots[0];
+                                        } else {
+                                            tx_frame.r12 = 0;
+                                        }
+                                    }
 
-                            tx_frame.rdx = frame.rdx;
-                            tx_frame.rax = frame.rsi;
-                            tx_frame.r8 = frame.r8;
-                            tx_frame.r10 = frame.r10;
-                            tx_frame.r13 = frame.r13;
-                            tx_frame.r14 = frame.r14;
+                                    tx_frame.rdx = frame.rdx;
+                                    tx_frame.rax = frame.rsi;
+                                    tx_frame.r8 = frame.r8;
+                                    tx_frame.r10 = frame.r10;
+                                    tx_frame.r13 = frame.r13;
+                                    tx_frame.r14 = frame.r14;
 
-                            // The reply is committed in the same critical
-                            // section as the Ready publication.
-                            tcb.state = ThreadState::Ready;
-                            tcb.ipc_deadline = 0;
-                            tcb.ipc_timed_out = false;
-                            tcb.deferred_wake = false;
-                            Some(true)
-                        });
+                                    // The reply is committed in the same critical
+                                    // section as the Ready publication.
+                                    tcb.state = ThreadState::Ready;
+                                    tcb.ipc_deadline = 0;
+                                    tcb.ipc_timed_out = false;
+                                    tcb.deferred_wake = false;
+                                    Some(true)
+                                })
+                            });
+                        if let Some(err) = copy_err {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
+                                err
+                            );
+                        } else if no_vspace {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: target has no VSpace"
+                            );
+                        }
 
                         if !frame_result.flatten().unwrap_or(false) {
                             crate::serial_println!(
@@ -3496,9 +3988,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                                 let rx_out_ptr = frame.r14;
                                 if rx_out_ptr != 0 {
-                                    if let Err(err) = write_recv_output(
-                                        rx_out_ptr, next_tid, &msg, &cap_slots, cap_count,
-                                    ) {
+                                    // Lane 7 sec11: EDIT-before-copy (no lock
+                                    // held here; logged after the guard drops).
+                                    let copy_result =
+                                        crate::mm::vmm::with_page_table_edit_locked(|| {
+                                            write_recv_output(
+                                                rx_out_ptr, next_tid, &msg, &cap_slots, cap_count,
+                                            )
+                                        });
+                                    if let Err(err) = copy_result {
                                         crate::serial_println!(
                                             "[SYSCALL] SYS_REPLY_RECV chained copy_to_user failed: {}",
                                             err
@@ -3661,13 +4159,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     let sender_tid =
                                         scheduler::with_tcb_mut(pending.sender_idx, |tcb| tcb.tid)
                                             .unwrap_or(0);
-                                    if let Err(err) = write_recv_output(
-                                        rx_out_ptr,
-                                        sender_tid,
-                                        &pending.message,
-                                        &cap_slots,
-                                        cap_count,
-                                    ) {
+                                    // Lane 7 sec11: EDIT-before-copy (sender_tid
+                                    // lookup completed above; logged after drop).
+                                    let copy_result =
+                                        crate::mm::vmm::with_page_table_edit_locked(|| {
+                                            write_recv_output(
+                                                rx_out_ptr,
+                                                sender_tid,
+                                                &pending.message,
+                                                &cap_slots,
+                                                cap_count,
+                                            )
+                                        });
+                                    if let Err(err) = copy_result {
                                         crate::serial_println!(
                                             "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
                                             err
@@ -3766,9 +4270,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         if rx_out_ptr != 0 {
                             let sender_tid =
                                 scheduler::with_tcb_mut(sender_idx, |tcb| tcb.tid).unwrap_or(0);
-                            if let Err(err) = write_recv_output(
-                                rx_out_ptr, sender_tid, &message, &cap_slots, cap_count,
-                            ) {
+                            // Lane 7 sec11: EDIT-before-copy (sender_tid
+                            // lookup completed above; logged after drop).
+                            let copy_result =
+                                crate::mm::vmm::with_page_table_edit_locked(|| {
+                                    write_recv_output(
+                                        rx_out_ptr, sender_tid, &message, &cap_slots, cap_count,
+                                    )
+                                });
+                            if let Err(err) = copy_result {
                                 crate::serial_println!(
                                     "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
                                     err
@@ -4406,6 +4916,7 @@ fn idx_of(handle: u64) -> u64 {
 /// T8b: after an IoPort capability is revoked, recompute the allowed I/O
 /// port ranges for every thread whose CSpace root was affected. The
 /// three-phase sweep keeps the lock order: THREADS -> CAP_SPACE -> THREADS.
+/// Commit local ranges immediately; the caller synchronizes other active CPUs.
 fn recompute_ioport_ranges() -> [bool; 4] {
     // Phase 1: under THREADS locks only, collect the cspace root of every
     // occupied thread slot, together with the TCB generation and root cap's
@@ -4429,10 +4940,6 @@ fn recompute_ioport_ranges() -> [bool; 4] {
             thread_count += 1;
         }
     }
-    if thread_count == 0 {
-        return [false; 4];
-    }
-
     // Phase 2: under CAP_SPACE only, compute the remaining IoPort ranges for
     // each distinct cspace root.
     let mut distinct = [(0u64, [(0u16, 0u16); 4]); scheduler::MAX_THREADS];
@@ -4500,6 +5007,9 @@ fn recompute_ioport_ranges() -> [bool; 4] {
             refresh_cpus[cpu] = true;
         }
     }
+    // Do not defer the local commit to a context switch: syscall return may
+    // resume this thread with its old hardware grant. No CAP_SPACE lock remains.
+    scheduler::refresh_current_io_ports();
     refresh_cpus
 }
 
@@ -4682,6 +5192,77 @@ fn test_dma_window_validation() {
 
 #[cfg(feature = "bringup-self-tests")]
 fn test_ioport_recompute() {
+    crate::arch::x86_64::interrupts::without_interrupts(test_ioport_recompute_local);
+    test_ioport_recompute_live();
+}
+
+#[cfg(feature = "bringup-self-tests")]
+fn test_ioport_recompute_local() {
+    // Bootstrap grants the fresh process root IoPort(0..65535) at slot 2.
+    let root_cap = crate::cap::space::create_process_root_cspace().expect("root cspace for T8b");
+    let child_idx = scheduler::create_managed_user_thread(
+        "ioport-recompute-test",
+        128,
+        root_cap.clone(),
+        crate::mm::vmm::active_pml4(),
+        0,
+    )
+    .expect("managed thread for T8b");
+
+    // Borrow the test root on the current TCB without scheduling or entering
+    // Ring 3; no device I/O is issued by this bitmap proof.
+    let current_idx = scheduler::current_thread_idx().expect("current TCB for local IOPB proof");
+    let (saved_root, saved_ranges) = scheduler::with_tcb_mut(current_idx, |tcb| {
+        let saved = (tcb.cspace_root.clone(), tcb.allowed_io_ranges);
+        tcb.cspace_root = Some(root_cap.clone());
+        saved
+    })
+    .expect("active TCB for local IOPB proof");
+    let switches_before = scheduler::lifetime_stats().switches_completed;
+
+    recompute_and_synchronize_ioport_iopb().expect("initial T8b IOPB sync");
+    let child_ranges = scheduler::with_tcb_mut(child_idx, |tcb| tcb.allowed_io_ranges)
+        .expect("child TCB for T8b");
+    assert_eq!(child_ranges[0], (0, 0xFFFF));
+    assert_eq!(child_ranges[1], (0, 0));
+    for port in 0..=u16::MAX {
+        crate::arch::x86_64::tss::enable_io_port(port);
+    }
+    crate::arch::x86_64::tss::assert_active_io_bitmap(true);
+    crate::serial_println!("[FGC2] local active TSS grant confirmed: 65536 ports; sentinel valid");
+
+    assert!(
+        revoke_cap_with_ioport_refresh(root_cap.object_ref, 2)
+            .expect("revoke bootstrap IoPort cap and synchronize IOPB"),
+        "T8b must remove the bootstrap IoPort cap"
+    );
+    let child_ranges = scheduler::with_tcb_mut(child_idx, |tcb| tcb.allowed_io_ranges)
+        .expect("child TCB after T8b revoke");
+    assert_eq!(child_ranges, [(0, 0); 4]);
+    crate::arch::x86_64::tss::assert_active_io_bitmap(false);
+    assert_eq!(scheduler::current_thread_idx(), Some(current_idx));
+    let switches_after = scheduler::lifetime_stats().switches_completed;
+    if crate::mm::tlb::ONLINE_TLB_CPUS.load(core::sync::atomic::Ordering::Acquire) == 1 {
+        assert_eq!(switches_before, switches_after, "local revoke must not depend on a switch");
+    }
+    crate::serial_println!(
+        "[FGC2] local revoke committed: PASS denied=65536 switches_before={} switches_after={}",
+        switches_before,
+        switches_after
+    );
+
+    scheduler::with_tcb_mut(current_idx, |tcb| {
+        tcb.cspace_root = saved_root;
+        tcb.allowed_io_ranges = saved_ranges;
+    })
+    .expect("restore active TCB after local IOPB proof");
+    scheduler::refresh_current_io_ports();
+    scheduler::delete_thread(child_idx).expect("delete T8b test thread");
+    crate::serial_println!("[T8b] IoPort revocation recompute: PASS (cap->range, revoke->empty)");
+}
+
+#[cfg(feature = "bringup-self-tests")]
+fn test_ioport_recompute_live() {
     const REVOKED_PORT: u16 = 0x2A0;
     const RETAINED_PORT: u16 = 0x2A1;
     const OTHER_RETAINED_PORT: u16 = 0x3F8;
@@ -4787,9 +5368,7 @@ fn install_t8b_ioport_cap(root_id: u64, port: u16) -> usize {
 
 #[cfg(feature = "bringup-self-tests")]
 fn t8b_current_port_enabled(cpu: usize, port: u16) -> bool {
-    unsafe {
-        (*crate::arch::x86_64::tss::tss_ptr_core(cpu)).io_port_is_enabled(port)
-    }
+    unsafe { (*crate::arch::x86_64::tss::tss_ptr_core(cpu)).io_port_is_enabled(port) }
 }
 
 /// G3 DMA map: strict error propagation + window recording for the brokered
