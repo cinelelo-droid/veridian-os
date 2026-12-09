@@ -20,14 +20,18 @@ use super::linux_boot::{
     LINUX_GUEST_ACPI_PM_TIMER_BLOCK_BASE_PORT, LINUX_GUEST_ACPI_PM_TIMER_PORT,
     LINUX_GUEST_FADT_GPA, LINUX_GUEST_FADT_LEN, LINUX_GUEST_MADT_GPA, LINUX_GUEST_MADT_LEN,
     LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN,
-    LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN, LINUX_FADT_REVISION, LINUX_FADT_SIGNATURE,
+    LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN, LINUX_GUEST_XSDT_GPA, LINUX_GUEST_XSDT_LEN,
+    LINUX_FADT_REVISION, LINUX_FADT_SIGNATURE,
     LINUX_MADT_FLAGS, LINUX_MADT_LAPIC_ADDRESS, LINUX_MADT_REVISION, LINUX_MADT_SIGNATURE,
     LINUX_RSDP_OEMID, LINUX_RSDP_REVISION, LINUX_RSDP_SIGNATURE, LINUX_RSDT_CREATOR_ID,
-    LINUX_RSDT_OEM_TABLE_ID, LINUX_RSDT_REVISION, LINUX_RSDT_SIGNATURE, build_linux_guest_fadt,
+    LINUX_RSDT_OEM_TABLE_ID, LINUX_RSDT_REVISION, LINUX_RSDT_SIGNATURE, LINUX_XSDT_REVISION,
+    LINUX_XSDT_SIGNATURE, build_linux_guest_fadt,
     build_linux_guest_madt,
-    build_linux_guest_rsdp, build_linux_guest_rsdt, validate_linux_guest_fadt_placement,
+    build_linux_guest_rsdp, build_linux_guest_rsdt, build_linux_guest_xsdt,
+    validate_linux_guest_fadt_placement,
     validate_linux_guest_madt_placement,
     validate_linux_guest_rsdp_placement, validate_linux_guest_rsdt_placement,
+    validate_linux_guest_xsdt_placement,
     LinuxBootParamsFields, populate_linux_boot_params_fields,
     LINUX_GUEST_KERNEL_GPA, LINUX_GUEST_RAM_END, LINUX_GUEST_RAM_SIZE, LINUX_INIT_GUEST_MARKER,
     LINUX_INIT_KERNEL_MARKER, LINUX_INIT_MARKERS, LINUX_PAYLOAD_BZIMAGE_ENV,
@@ -2522,8 +2526,8 @@ fn guest_rsdp_bytes_are_a_valid_revision_2_rsdp() {
     assert_eq!(&rsdp[9..15], LINUX_RSDP_OEMID.as_slice());
     assert_eq!(rsdp[15], 2, "revision 2 (ACPI 2.0 layout)");
     assert_eq!(rsdp[15], LINUX_RSDP_REVISION);
-    // RSDT address (1.0 field) points exactly at the empty RSDT;
-    // XSDT address stays zero, no XSDT.
+    // RSDT address (1.0 field) points exactly at the RSDT;
+    // XSDT address (2.0 field, offset 0x18) points exactly at the XSDT.
     assert_eq!(
         u32::from_le_bytes(rsdp[0x10..0x14].try_into().unwrap()),
         LINUX_GUEST_RSDT_GPA as u32,
@@ -2534,7 +2538,17 @@ fn guest_rsdp_bytes_are_a_valid_revision_2_rsdp() {
         0x000E_0030,
         "RSDT address must be the first 16-byte slot after the RSDP"
     );
-    assert_eq!(&rsdp[0x18..0x20], &[0; 8], "XSDT address must be zero");
+    assert_eq!(
+        u64::from_le_bytes(rsdp[0x18..0x20].try_into().unwrap()),
+        LINUX_GUEST_XSDT_GPA,
+        "XSDT address must point at the XSDT GPA"
+    );
+    assert_eq!(
+        u64::from_le_bytes(rsdp[0x18..0x20].try_into().unwrap()),
+        0x000E_0180,
+        "XSDT address must be the first 16-byte slot after the MADT"
+    );
+    assert_eq!(rsdp[0x20], 77, "independent recompute: extended checksum byte with XSDT stamp");
     // Length field covers the whole revision-2 structure.
     assert_eq!(
         u32::from_le_bytes(rsdp[0x14..0x18].try_into().unwrap()),
@@ -2724,6 +2738,10 @@ fn guest_rsdp_is_single_sourced_and_threaded_through_vmx() {
         "pub const LINUX_GUEST_MADT_LEN: usize = 52;",
         "pub fn build_linux_guest_madt()",
         "pub fn validate_linux_guest_madt_placement(",
+        "pub const LINUX_GUEST_XSDT_GPA: u64 = LINUX_GUEST_MADT_GPA + 64;",
+        "pub const LINUX_GUEST_XSDT_LEN: usize = 52;",
+        "pub fn build_linux_guest_xsdt()",
+        "pub fn validate_linux_guest_xsdt_placement(",
     ] {
         assert!(linux_boot.contains(needle), "linux_boot.rs must own {needle}");
     }
@@ -2771,6 +2789,28 @@ fn guest_rsdp_is_single_sourced_and_threaded_through_vmx() {
             "LinuxPayloadRange::new(\"acpi madt\", LINUX_GUEST_MADT_GPA, LINUX_GUEST_MADT_LEN)"
         ),
         "vmx layout gate must carry the MADT range against the fixed low ranges"
+    );
+    assert!(
+        vmx.contains("memory.load_at_gpa(LINUX_GUEST_XSDT_GPA, &build_linux_guest_xsdt())?;"),
+        "vmx prepare must load the shared XSDT bytes at the shared GPA"
+    );
+    assert!(
+        vmx.contains(
+            "LinuxPayloadRange::new(\"acpi xsdt\", LINUX_GUEST_XSDT_GPA, LINUX_GUEST_XSDT_LEN)"
+        ),
+        "vmx layout gate must carry the XSDT range against the fixed low ranges"
+    );
+    assert!(
+        vmx.contains("acpi_xsdt_gpa"),
+        "vmx layout must record the XSDT GPA field"
+    );
+    assert!(
+        !vmx.contains("const LINUX_GUEST_XSDT_GPA"),
+        "vmx.rs must not redefine the XSDT GPA; linux_boot.rs owns it"
+    );
+    assert!(
+        !vmx.contains("b\"XSDT\""),
+        "vmx.rs must not redefine the XSDT signature; linux_boot.rs owns it"
     );
     assert!(
         !vmx.contains("const LINUX_GUEST_MADT_GPA"),
@@ -3686,5 +3726,280 @@ fn guest_single_vcpu_shape_on_both_backends_is_pinned() {
     assert!(
         svm.contains("fn prepare_vmcb_linux_guest("),
         "SVM Linux guest must stay the single prepared VMCB path"
+    );
+}
+
+// Lane 4 (Wave-18 linuxboot18, blocker B3): XSDT as the preferred
+// 64-bit root behind the RSDP. Verify-first inventory (all held
+// before any edit): (1) the RSDP builder is revision 2 with the
+// XSDT address field at offset 24 (8 bytes) stamped before both
+// checksums are solved, so the extended checksum stays valid and
+// the first-20 checksum is untouched; (2) both in-tree parsers
+// prefer a nonzero XSDT for a revision-2 RSDP — the platform
+// catalogue (`selected_root`, 8-byte entries, same FADT-first
+// rule) and the SDT enumerator (`discover_tables`, 8-byte entries,
+// RSDT fallback only on error) — so a guest preferring the XSDT
+// sees the identical entry set (FADT, MADT) as 64-bit pointers;
+// (3) the first 16-byte slot after the 52-byte MADT (`0xE0140` +
+// 64 = `0xE0180`, +52 bytes) sits inside the BIOS window, clear of
+// the kernel/initramfs floors gated by `validate_linux_payload`
+// and the VMX layout ranges. These pins freeze the landed bytes,
+// the parser agreement, and the placement gate.
+
+#[test]
+fn guest_xsdt_bytes_carry_fadt_and_madt_as_64bit_entries() {
+    let xsdt = build_linux_guest_xsdt();
+    assert_eq!(LINUX_GUEST_XSDT_LEN, 52);
+    assert_eq!(xsdt.len(), 52);
+    // Independently recomputed bytes from the field spec alone.
+    let mut expected = [0u8; 52];
+    expected[0..4].copy_from_slice(b"XSDT");
+    expected[4..8].copy_from_slice(&52u32.to_le_bytes());
+    expected[8] = 1;
+    expected[10..16].copy_from_slice(b"VERIDN");
+    expected[16..24].copy_from_slice(b"VERIDN  ");
+    expected[24..28].copy_from_slice(&1u32.to_le_bytes());
+    expected[28..32].copy_from_slice(b"VERD");
+    expected[32..36].copy_from_slice(&1u32.to_le_bytes());
+    expected[36..44].copy_from_slice(&0x000E_0060u64.to_le_bytes());
+    expected[44..52].copy_from_slice(&0x000E_0140u64.to_le_bytes());
+    let sum: u8 = expected.iter().fold(0u8, |a, &b| a.wrapping_add(b));
+    expected[9] = 0u8.wrapping_sub(sum);
+    assert_eq!(xsdt, expected, "built XSDT must equal the field-spec construction");
+    assert_eq!(&xsdt[0..4], b"XSDT", "signature field");
+    assert_eq!(&xsdt[0..4], LINUX_XSDT_SIGNATURE.as_slice());
+    assert_eq!(
+        u32::from_le_bytes(xsdt[4..8].try_into().unwrap()),
+        52,
+        "declared length equals the slice length"
+    );
+    assert_eq!(xsdt[8], 1, "header revision 1");
+    assert_eq!(xsdt[8], LINUX_XSDT_REVISION);
+    assert_eq!(&xsdt[10..16], b"VERIDN");
+    assert_eq!(&xsdt[16..24], b"VERIDN  ");
+    assert_eq!(
+        u64::from_le_bytes(xsdt[36..44].try_into().unwrap()),
+        LINUX_GUEST_FADT_GPA,
+        "XSDT entry[0] must point exactly at the FADT GPA"
+    );
+    assert_eq!(
+        u64::from_le_bytes(xsdt[44..52].try_into().unwrap()),
+        LINUX_GUEST_MADT_GPA,
+        "XSDT entry[1] must point exactly at the MADT GPA"
+    );
+    assert_eq!(xsdt[9], 200, "independent recompute: XSDT checksum byte");
+    let whole: u8 = xsdt.iter().fold(0u8, |a, &b| a.wrapping_add(b));
+    assert_eq!(whole, 0, "whole-table checksum");
+    // Root shape the parsers consume: payload 16, % 8 == 0, 2 entries.
+    let len_field = u32::from_le_bytes(xsdt[4..8].try_into().unwrap()) as usize;
+    assert_eq!((len_field - 36) % 8, 0, "payload must be entry-aligned (8-byte XSDT entries)");
+    assert_eq!(len_field - 36, 16, "payload must hold exactly two entries (FADT, MADT)");
+    // Placement constants: first 16-byte slot after the MADT, wholly
+    // inside the BIOS scan window and guest RAM, clear of the MADT.
+    assert_eq!(LINUX_GUEST_XSDT_GPA, 0x000E_0180);
+    assert_eq!(LINUX_GUEST_XSDT_GPA % 16, 0, "16-byte aligned slot");
+    assert!(LINUX_GUEST_MADT_GPA + LINUX_GUEST_MADT_LEN as u64 <= LINUX_GUEST_XSDT_GPA);
+    assert!(
+        LINUX_GUEST_XSDT_GPA + LINUX_GUEST_XSDT_LEN as u64 <= LINUX_GUEST_BIOS_WINDOW_END
+    );
+    assert!(LINUX_GUEST_XSDT_GPA + LINUX_GUEST_XSDT_LEN as u64 <= LINUX_GUEST_RAM_END);
+    // RSDP -> XSDT linkage is exact, in both directions, with both
+    // RSDP checksums still valid over the stamped XSDT field.
+    let rsdp = build_linux_guest_rsdp();
+    assert_eq!(
+        u64::from_le_bytes(rsdp[0x18..0x20].try_into().unwrap()),
+        LINUX_GUEST_XSDT_GPA,
+        "RSDP XSDT-address field must point at the XSDT GPA"
+    );
+    assert_eq!(rsdp[8], 217, "first-20 checksum byte unchanged by the XSDT stamp");
+    assert_eq!(rsdp[0x20], 77, "extended checksum byte covers the XSDT stamp");
+    assert_eq!(
+        rsdp[..20].iter().fold(0u8, |a, &b| a.wrapping_add(b)),
+        0,
+        "first 20 RSDP bytes must sum to 0 mod 256"
+    );
+    assert_eq!(
+        rsdp.iter().fold(0u8, |a, &b| a.wrapping_add(b)),
+        0,
+        "all 36 RSDP bytes must sum to 0 mod 256"
+    );
+    // The real SDT parser accepts the built descriptor shape.
+    let _ = super::acpi::set_table(&xsdt, super::acpi::sdt::Signature::XSDT);
+    let desc = super::acpi::sdt::read_descriptor(super::acpi::TEST_TABLE_PHYS)
+        .expect("built XSDT must pass read_descriptor");
+    assert_eq!(desc.signature, super::acpi::sdt::Signature::XSDT);
+    assert_eq!(desc.length, 52);
+    assert_eq!(desc.revision, 1);
+}
+
+#[test]
+fn guest_xsdt_entry_set_matches_rsdt_entry_set() {
+    let xsdt = build_linux_guest_xsdt();
+    let rsdt = build_linux_guest_rsdt();
+    let xsdt_entries = [
+        u64::from_le_bytes(xsdt[36..44].try_into().unwrap()),
+        u64::from_le_bytes(xsdt[44..52].try_into().unwrap()),
+    ];
+    let rsdt_entries = [
+        u64::from(u32::from_le_bytes(rsdt[36..40].try_into().unwrap())),
+        u64::from(u32::from_le_bytes(rsdt[40..44].try_into().unwrap())),
+    ];
+    assert_eq!(
+        xsdt_entries, rsdt_entries,
+        "a guest preferring the XSDT must see the identical entry set as the RSDT"
+    );
+    assert_eq!(xsdt_entries, [LINUX_GUEST_FADT_GPA, LINUX_GUEST_MADT_GPA]);
+    // Both in-tree parsers prefer a nonzero revision-2 XSDT and
+    // read 8-byte entries (source pins on the production bodies).
+    let catalogue = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/platform/adapters/acpi.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read platform acpi.rs: {e}"));
+    for needle in [
+        "let Some(xsdt) = self.xsdt_address",
+        "return Ok((AcpiRootKind::Xsdt, xsdt));",
+        "AcpiRootKind::Xsdt => AcpiSignature::XSDT,",
+        "AcpiRootKind::Xsdt => 8,",
+        "if i == 0 && envelope.header().signature() != AcpiSignature::FADT {",
+    ] {
+        assert!(catalogue.contains(needle), "catalogue XSDT handling must stay: {needle}");
+    }
+    let sdt = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/acpi/sdt.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read sdt.rs: {e}"));
+    for needle in [
+        "match enumerate_root(xsdt, Signature::XSDT) {",
+        "let entry_size = if expected == Signature::XSDT { 8 } else { 4 };",
+        "if payload_len % entry_size != 0 {",
+    ] {
+        assert!(sdt.contains(needle), "SDT XSDT handling must stay: {needle}");
+    }
+    let rsdp_parser = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/acpi/rsdp.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read rsdp.rs: {e}"));
+    for needle in [
+        "let xsdt = read_u64(full, 24).ok_or(AcpiError::InvalidRsdp)?;",
+        "if xsdt == 0 { None } else { Some(xsdt) }",
+    ] {
+        assert!(rsdp_parser.contains(needle), "RSDP parser XSDT handling must stay: {needle}");
+    }
+}
+
+#[test]
+fn guest_xsdt_placement_clears_composed_gpas_as_they_drift_upward() {
+    let initramfs_len = good_initramfs_bytes().len() as u64;
+    let mut headers = vec![BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse")];
+    for alignment in [1u32, 0x1000, 0x0100_0000, 0x0200_0000, 0x0400_0000] {
+        let mut img = good_image();
+        set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, alignment);
+        headers.push(
+            BzImageHeader::parse(&img)
+                .unwrap_or_else(|e| panic!("alignment {alignment:#x} must parse: {e:?}")),
+        );
+    }
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    headers.push(BzImageHeader::parse(&bz_image).expect("repo bzImage must parse"));
+    for header in &headers {
+        let (kernel_gpa, initramfs_gpa) =
+            linux_guest_payload_load_gpas(header, initramfs_len)
+                .expect("composed GPAs must fit guest RAM");
+        let span = core::cmp::max(
+            header.protected_mode_size as u64,
+            u64::from(header.init_size),
+        );
+        assert_eq!(
+            validate_linux_guest_xsdt_placement(
+                kernel_gpa,
+                span,
+                Some((initramfs_gpa, initramfs_len)),
+            ),
+            Ok(()),
+            "composed ranges must clear the XSDT range"
+        );
+        assert_eq!(
+            validate_linux_guest_xsdt_placement(kernel_gpa, span, None),
+            Ok(())
+        );
+    }
+    super::linux_boot::validate_linux_payload(LinuxPayload::mock())
+        .expect("mock payload must validate with XSDT placement gate");
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0400_0000);
+    let relocated: &'static [u8] = Box::leak(Box::new(img));
+    super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+        relocated,
+        Some(leak_bytes(good_initramfs_bytes())),
+    ))
+    .expect("relocated embedded payload must validate with XSDT placement gate");
+}
+
+#[test]
+fn guest_xsdt_placement_refuses_collisions_typed() {
+    let collides = Err(LinuxBootError::InvalidLinuxPayload(
+        "acpi XSDT placement collides with guest payload",
+    ));
+    let exceeds = Err(LinuxBootError::InvalidLinuxPayload(
+        "acpi XSDT placement exceeds guest RAM",
+    ));
+    // Kernel range inside the XSDT, and straddling the XSDT start.
+    assert_eq!(
+        validate_linux_guest_xsdt_placement(LINUX_GUEST_XSDT_GPA, 4096, None),
+        collides
+    );
+    assert_eq!(
+        validate_linux_guest_xsdt_placement(LINUX_GUEST_XSDT_GPA - 0x100, 0x200, None),
+        collides
+    );
+    // Initramfs range straddling the XSDT end.
+    assert_eq!(
+        validate_linux_guest_xsdt_placement(
+            LINUX_GUEST_KERNEL_GPA,
+            4096,
+            Some((LINUX_GUEST_XSDT_GPA + 16, 4096)),
+        ),
+        collides
+    );
+    // Ranges ending exactly at the XSDT start (the MADT tail slot)
+    // or starting exactly at its end are disjoint, not collisions.
+    let xsdt_end = LINUX_GUEST_XSDT_GPA + LINUX_GUEST_XSDT_LEN as u64;
+    assert_eq!(
+        validate_linux_guest_xsdt_placement(LINUX_GUEST_XSDT_GPA - 0x1000, 0x1000, None),
+        Ok(())
+    );
+    assert_eq!(
+        validate_linux_guest_xsdt_placement(
+            LINUX_GUEST_KERNEL_GPA,
+            4096,
+            Some((xsdt_end, 4096)),
+        ),
+        Ok(())
+    );
+    // An empty range collides with nothing.
+    assert_eq!(
+        validate_linux_guest_xsdt_placement(LINUX_GUEST_XSDT_GPA, 0, Some((LINUX_GUEST_XSDT_GPA, 0))),
+        Ok(())
+    );
+    // Overflowing range ends refuse typed, never wrap into a pass.
+    assert_eq!(
+        validate_linux_guest_xsdt_placement(u64::MAX - 8, 16, None),
+        exceeds
+    );
+    assert_eq!(
+        validate_linux_guest_xsdt_placement(
+            LINUX_GUEST_KERNEL_GPA,
+            4096,
+            Some((u64::MAX - 8, 16)),
+        ),
+        exceeds
     );
 }

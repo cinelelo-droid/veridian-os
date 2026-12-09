@@ -489,7 +489,8 @@ fn lane8_wave15_race_contract_chain_truthful_pin() {
 /// byte independently recomputed.) The RSDP linkage is likewise
 /// recomputed:
 /// RSDT address field bytes are `0xE0030` little-endian, first-20
-/// checksum byte 217, extended checksum byte 220, XSDT zero.
+/// checksum byte 217, extended checksum byte 77, XSDT address
+/// `0xE0180` (wave-18 linuxboot18 flipped from zero/220).
 /// (Values verified by an independent Python recomputation during
 /// this verification; see the report.)
 #[test]
@@ -544,8 +545,8 @@ fn lane8_wave15_rsdt_bytes_independent_recompute_pin() {
         "RSDP RSDT-address field must point at 0xE0030"
     );
     assert_eq!(rsdp[8], 217, "independent recompute: RSDP first-20 checksum byte");
-    assert_eq!(rsdp[0x20], 220, "independent recompute: RSDP extended checksum byte");
-    assert_eq!(&rsdp[0x18..0x20], &[0; 8], "XSDT address must stay zero");
+    assert_eq!(rsdp[0x20], 77, "independent recompute: RSDP extended checksum byte (wave-18 XSDT stamp)");
+    assert_eq!(&rsdp[0x18..0x20], &0x000E_0180u64.to_le_bytes(), "XSDT address must point at the XSDT GPA (wave-18)");
     assert_eq!(
         rsdp[..20].iter().fold(0u8, |a, &b| a.wrapping_add(b)),
         0,
