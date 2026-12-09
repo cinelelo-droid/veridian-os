@@ -7,6 +7,10 @@
 //!   variant per failure mode.
 //! * [`negotiate_features`] — HELLO feature negotiation as a pure
 //!   mask over the v1 feature set (wave-6 completeness audit).
+//! * [`negotiate_hello`] — the combined HELLO decision: version
+//!   window × feature-mask intersection in one typed outcome,
+//!   composing the two above with version refusal dominating
+//!   (alpha session precedence, grep-verified).
 //! * [`route_class_family`] — class + function-family routing to a
 //!   handler id with one error variant per failure mode.
 //! * §5 op-space validators ([`class_known`], [`op_known`],
@@ -26,7 +30,11 @@
 //! below are therefore AUTHORED (typed-error refinements of the alpha
 //! semantics: greatest version inside both windows; families routable
 //! only inside their class). The error taxonomy, precedence rules and
-//! the routable set are documented on the items themselves.
+//! the routable set are documented on the items themselves. The
+//! combined [`negotiate_hello`] ordering is alpha-verified: the alpha
+//! session matches the version first and answers refusal + close
+//! without ever consulting features; only the typed struct wrapping
+//! that order is solo-defined.
 //!
 //! `no_std`-clean, dependency-free, `const`-evaluable; consumes the
 //! [`crate::vbridge_contract`] constants, never magic numbers.
@@ -114,6 +122,77 @@ pub const fn negotiate_version(peer_min: u16, peer_max: u16) -> Result<u16, VbVe
 /// stays correct if a later contract revision defines feature bits.
 pub const fn negotiate_features(offered: u32) -> u32 {
     offered & VB_FEATURES_V1
+}
+
+// ── Combined HELLO negotiation ───────────────────────────────────────
+
+/// The combined HELLO outcome when both negotiations succeed: the
+/// negotiated version and the granted feature mask, in one value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VbHelloNegotiated {
+    /// Greatest version inside both windows ([`negotiate_version_in`]).
+    pub version: u16,
+    /// Granted features: the offer intersected with the v1 set
+    /// ([`negotiate_features`]).
+    pub features: u32,
+}
+
+/// HELLO negotiation over explicit windows: version window × feature
+/// mask intersection in one typed outcome.
+///
+/// Precedence (fail-closed): the version negotiation runs first and
+/// its refusal dominates — on `Err` the offered features are never
+/// consulted and no granted mask escapes (the `Err` carries only the
+/// [`VbVersionError`]). There is no feature error to precedence
+/// against: feature negotiation is a total mask (unknown bits
+/// masked, never fatal), so the version error is the sole refusal
+/// source and no fallback version or partial grant is produced.
+///
+/// AUTHORED-IN-PLACE ordering, alpha-verified by grep on
+/// `origin/alpha/l5-linux-bridge`: the alpha session's `on_hello`
+/// (`vmm_smoke/src/vb1/session.rs`) matches `negotiate_version`
+/// first — `None` is answered `VB_ERR_UNSUPPORTED_VERSION` + close
+/// without consulting features — and runs `negotiate_features` only
+/// on the `Some` arm before composing `HELLO_ACK`. Alpha has no pure
+/// combined function (the grant lives in session state), so this
+/// typed composition is the solo-defined pure surface; its
+/// precedence is the alpha session's, not a new invention.
+pub const fn negotiate_hello_in(
+    peer_min: u16,
+    peer_max: u16,
+    our_min: u16,
+    our_max: u16,
+    offered_features: u32,
+) -> Result<VbHelloNegotiated, VbVersionError> {
+    let negotiated = negotiate_version_in(peer_min, peer_max, our_min, our_max);
+    let version = match negotiated {
+        Ok(version) => version,
+        Err(err) => return Err(err),
+    };
+    Ok(VbHelloNegotiated {
+        version,
+        features: negotiate_features(offered_features),
+    })
+}
+
+/// Combined HELLO negotiation against this implementation's window
+/// ([`VB_VERSION_MIN`], [`VB_VERSION_MAX`]): the greatest version
+/// inside both windows paired with the offered features intersected
+/// with the v1 set. See [`negotiate_hello_in`] for the fail-closed
+/// precedence (version refusal dominates; features are consulted
+/// only on success).
+pub const fn negotiate_hello(
+    peer_min: u16,
+    peer_max: u16,
+    offered_features: u32,
+) -> Result<VbHelloNegotiated, VbVersionError> {
+    negotiate_hello_in(
+        peer_min,
+        peer_max,
+        VB_VERSION_MIN,
+        VB_VERSION_MAX,
+        offered_features,
+    )
 }
 
 // ── Class routing ────────────────────────────────────────────────────
@@ -450,6 +529,137 @@ mod tests {
     fn features_are_const_evaluable() {
         const GRANTED: u32 = negotiate_features(u32::MAX);
         assert_eq!(GRANTED, 0);
+    }
+
+    // ── Combined HELLO negotiation ──
+
+    #[test]
+    fn hello_exact_and_wide_windows_negotiate_to_v1() {
+        let ok = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        assert_eq!(negotiate_hello(1, 1, 0), Ok(ok));
+        // Every mask shape grants the same empty v1 set on success.
+        assert_eq!(negotiate_hello(1, 1, VB_FEATURES_V1), Ok(ok));
+        assert_eq!(negotiate_hello(1, 1, u32::MAX), Ok(ok));
+        assert_eq!(negotiate_hello(0, u16::MAX, 0xDEAD_BEEF), Ok(ok));
+        assert_eq!(negotiate_hello(0, 2, 1), Ok(ok));
+        assert_eq!(negotiate_hello(1, 65535, u32::MAX), Ok(ok));
+    }
+
+    #[test]
+    fn hello_version_refusal_dominates_every_offer() {
+        // Fail-closed precedence: the same typed version refusal for
+        // every mask (none, v1, unknown bits, all-ones) — no granted
+        // mask escapes on the Err arm, whatever was offered.
+        for offered in [0u32, VB_FEATURES_V1, 1, 0xDEAD_BEEF, u32::MAX] {
+            assert_eq!(
+                negotiate_hello(0, 0, offered),
+                Err(VbVersionError::PeerBelowMin)
+            );
+            assert_eq!(
+                negotiate_hello(2, 2, offered),
+                Err(VbVersionError::PeerAboveMax)
+            );
+            assert_eq!(
+                negotiate_hello(65535, 65535, offered),
+                Err(VbVersionError::PeerAboveMax)
+            );
+            assert_eq!(
+                negotiate_hello(2, 1, offered),
+                Err(VbVersionError::InvertedWindow)
+            );
+            assert_eq!(
+                negotiate_hello(65535, 0, offered),
+                Err(VbVersionError::InvertedWindow)
+            );
+        }
+    }
+
+    #[test]
+    fn hello_full_boundary_matrix_agrees_with_its_parts() {
+        // Full cross-product: every (peer_min, peer_max) window drawn
+        // from the boundary set {0, 1, 2, 65535} (16 windows, inverted
+        // and straddling included) × every mask shape. The combined
+        // decision must equal the parts composed by hand: version
+        // refusal verbatim, else (version, offered & VB_FEATURES_V1).
+        let bounds = [0u16, 1, 2, 65535];
+        let masks = [0u32, VB_FEATURES_V1, 1, 0xDEAD_BEEF, u32::MAX];
+        let mut accepted = 0u32;
+        let mut refused = 0u32;
+        for peer_min in bounds {
+            for peer_max in bounds {
+                for offered in masks {
+                    let expected = match negotiate_version(peer_min, peer_max) {
+                        Ok(version) => Ok(VbHelloNegotiated {
+                            version,
+                            features: negotiate_features(offered),
+                        }),
+                        Err(err) => Err(err),
+                    };
+                    assert_eq!(
+                        negotiate_hello(peer_min, peer_max, offered),
+                        expected,
+                        "window ({peer_min}, {peer_max}), offered {offered:#010x}"
+                    );
+                    match expected {
+                        Ok(_) => accepted += 1,
+                        Err(_) => refused += 1,
+                    }
+                }
+            }
+        }
+        // 6 of the 16 windows admit v1 ((0|1, 1|2|65535)); × 5 masks.
+        assert_eq!(accepted, 30);
+        assert_eq!(refused, 50);
+    }
+
+    #[test]
+    fn hello_in_explicit_windows_composes_the_same_way() {
+        // Wider our-window: greatest common version, features still
+        // masked to the (empty) v1 set.
+        assert_eq!(
+            negotiate_hello_in(3, 9, 1, 5, u32::MAX),
+            Ok(VbHelloNegotiated {
+                version: 5,
+                features: 0,
+            })
+        );
+        // Every version error variant dominates through the twin,
+        // including NoOverlap (reachable only with an empty our-window).
+        assert_eq!(
+            negotiate_hello_in(1, 1, 2, 1, u32::MAX),
+            Err(VbVersionError::NoOverlap)
+        );
+        assert_eq!(
+            negotiate_hello_in(9, 2, 1, 1, 0),
+            Err(VbVersionError::InvertedWindow)
+        );
+        assert_eq!(
+            negotiate_hello_in(0, 0, 1, 1, u32::MAX),
+            Err(VbVersionError::PeerBelowMin)
+        );
+        assert_eq!(
+            negotiate_hello_in(2, 9, 1, 1, 0),
+            Err(VbVersionError::PeerAboveMax)
+        );
+    }
+
+    #[test]
+    fn hello_is_const_evaluable() {
+        const HELLO: Result<VbHelloNegotiated, VbVersionError> =
+            negotiate_hello(1, 1, u32::MAX);
+        const REFUSED: Result<VbHelloNegotiated, VbVersionError> =
+            negotiate_hello(0, 0, 0);
+        assert_eq!(
+            HELLO,
+            Ok(VbHelloNegotiated {
+                version: 1,
+                features: 0,
+            })
+        );
+        assert_eq!(REFUSED, Err(VbVersionError::PeerBelowMin));
     }
 
     // ── Class routing ──
