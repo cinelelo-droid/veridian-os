@@ -5928,3 +5928,11 @@ mod lane8_wave18_pins;
 // marker shapes (see the module header).
 #[cfg(test)]
 mod lane8_wave19_pins;
+
+// Lane 8 Wave-20 (fresh verification of 3d7840357): guest DSDT
+// AML decode + FADT stamp recomputed, entry census recount,
+// SpawnTable mutation sites, hello oracle contract spots,
+// flush truncate reachability + 64/65 boundary, markers layout
+// cite + unprinted suffixes, EDIT census 5+4 (see module header).
+#[cfg(test)]
+mod lane8_wave20_pins;
