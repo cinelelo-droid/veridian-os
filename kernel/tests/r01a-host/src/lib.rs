@@ -227,7 +227,62 @@ pub mod mm {
                 self.0
             }
         }
+
+        /// Minimal mirror of the production `VirtAddr` surface used by
+        /// `mm::usercopy` (Lane 7 Wave-9 mount): construction, page
+        /// alignment, and raw-value access. Canonical sign-extension in
+        /// the production `new` is irrelevant to the pure chunk walk,
+        /// which tests through raw `u64` addresses.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct VirtAddr(u64);
+
+        impl VirtAddr {
+            pub const fn new(value: u64) -> Self {
+                Self(value)
+            }
+
+            pub const fn align_down(self) -> Self {
+                Self(self.0 & !(PAGE_SIZE - 1))
+            }
+
+            pub const fn as_u64(self) -> u64 {
+                self.0
+            }
+        }
     }
+
+    /// Stub boundary for the production page-table walk (Lane 7 Wave-9):
+    /// `mm::usercopy` mounts against this facade exactly as it does
+    /// against `mm::vmm` in the kernel. Translation always fails here;
+    /// host tests exercise the pure chunk helpers with their own
+    /// fault-injecting closures instead of this stub.
+    pub mod vmm {
+        use crate::mm::address::{PhysAddr, VirtAddr};
+
+        pub struct PageTableManager;
+
+        impl PageTableManager {
+            pub fn new_for_process(_root: PhysAddr) -> Self {
+                Self
+            }
+
+            pub fn translate(&self, _virt: VirtAddr) -> Option<PhysAddr> {
+                None
+            }
+        }
+
+        pub fn active_pml4() -> PhysAddr {
+            PhysAddr::ZERO
+        }
+    }
+
+    // The production modules themselves mount at crate top level (see
+    // `user_range` / `usercopy_prod` below); re-exporting them here puts
+    // them at the `crate::mm::…` paths `usercopy.rs` uses internally.
+    // (A `#[path]` mount directly inside this inline `mod mm` would
+    // resolve through a non-existent `src/mm/` directory.)
+    pub use crate::user_range;
+    pub use crate::usercopy_prod as usercopy;
 
     pub mod pmm {
         use crate::mm::address::PhysAddr;
@@ -512,6 +567,13 @@ pub mod address;
 // mounted by path like the other host-tested kernel modules).
 #[path = "../../../src/syscall/sysarg.rs"]
 pub mod sysarg;
+
+// Lane 7 Wave-9: production usercopy mounted by path so the pure
+// in-VSpace chunk-plan helpers (`next_vspace_chunk` /
+// `validate_vspace_copy`) are exercised by fault-position host tests.
+// Re-exported as `crate::mm::usercopy` above.
+#[path = "../../../src/mm/usercopy.rs"]
+pub mod usercopy_prod;
 
 #[cfg(test)]
 mod tests {
@@ -5661,6 +5723,11 @@ mod sec01_irq_lifecycle_local;
 // Lane 7 Wave-8: syscall argument-validation matrix (fail-closed pins).
 #[cfg(test)]
 mod sysarg_matrix_tests;
+
+// Lane 7 Wave-9: in-VSpace copy chunk-plan fault-position pins
+// (all-or-nothing: no prefix written behind a mid-copy fault).
+#[cfg(test)]
+mod usercopy_plan_tests;
 
 #[cfg(test)]
 mod sec01_ioport_remote;
