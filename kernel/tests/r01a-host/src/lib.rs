@@ -7704,3 +7704,8 @@ mod lane8_wave41_linux_pins;
 // grant-arm census (see header).
 #[cfg(test)]
 mod lane8_wave41_proc_pins;
+// Lane 8 Wave-42 census pins (base 019465fad): shell VFS
+// staging const definitions, grant-arm endpoint revoke,
+// try_recv decode_data call, Decoded data_len construction.
+#[cfg(test)]
+mod lane8_wave42_census_pins;
