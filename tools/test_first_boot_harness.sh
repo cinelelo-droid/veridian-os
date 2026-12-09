@@ -11,6 +11,9 @@
 # --dry-run resolves backend/accel/command/profile and exits 0 without
 # executing qemu or the runner, in present-fake and absent-real modes.
 # run-iommu-kvm.sh's sidecar backend is pinned to the same derivation.
+# Run-mode delegation ends in exec of the runner, so runner exit codes
+# propagate verbatim (no translation or collapse); a missing configured
+# runner instead hits the pre-exec guard exit 2.
 # No real QEMU is invoked and no boot evidence is claimed.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -325,6 +328,43 @@ if grep -qF 'source "$project_root/tools/boot_backend.sh"' "$ROOT/tools/run-iomm
     ok "run-iommu-kvm.sh backend derived via detect_boot_backend, no hardcode"
 else
     bad "run-iommu backend derivation pin"
+fi
+
+# 16-22. Run-mode exit-code propagation: the harness ends with exec of
+#     the runner, so the runner status reaches the caller verbatim with
+#     no translation or collapse. Runner 77 stays 77 (set apart from the
+#     harness BLOCKED 77 by the READY line plus runner output), runner
+#     timeout 124 stays 124, and runner 126/127 stay distinct.
+for want_rc in 0 1 77 124 126 127 2; do
+    rm -f "$TMP/runner-args.txt"
+    out=$(FIRST_BOOT_QEMU_BIN="$TMP/bin/qemu-system-x86_64" \
+        FIRST_BOOT_OVMF_DIRS="$TMP/ovmf" \
+        FIRST_BOOT_RUNNER="$TMP/stub-runner.sh" \
+        STUB_RUNNER_RC="$want_rc" \
+        RUNNER_ARGS_FILE="$TMP/runner-args.txt" \
+        bash "$H" --run-id cell-run01 --out "$TMP/boot-out" 2>&1)
+    rc=$?
+    if [[ $rc -eq $want_rc ]] && grep -q '^STATUS=READY$' <<<"$out" \
+        && grep -q 'STUB_RUNNER_RAN' <<<"$out"; then
+        ok "runner rc $want_rc -> harness rc $want_rc via exec (no collapse)"
+    else
+        bad "runner rc propagation want=$want_rc got=$rc"; echo "$out" >&2
+    fi
+done
+
+# 23. Configured runner missing -> pre-exec guard exit 2, runner never
+#     runs (not 126/127 from a failed exec attempt).
+out=$(FIRST_BOOT_QEMU_BIN="$TMP/bin/qemu-system-x86_64" \
+    FIRST_BOOT_OVMF_DIRS="$TMP/ovmf" \
+    FIRST_BOOT_RUNNER="$TMP/no-such-runner.sh" \
+    RUNNER_ARGS_FILE="$TMP/runner-args.txt" \
+    bash "$H" --run-id cell-run01 --out "$TMP/boot-out" 2>&1)
+rc=$?
+if [[ $rc -eq 2 ]] && grep -qF 'runner not executable' <<<"$out" \
+    && ! grep -q 'STUB_RUNNER_RAN' <<<"$out"; then
+    ok "missing configured runner -> harness guard exit 2 (no exec)"
+else
+    bad "missing runner guard (rc=$rc)"; echo "$out" >&2
 fi
 
 echo
