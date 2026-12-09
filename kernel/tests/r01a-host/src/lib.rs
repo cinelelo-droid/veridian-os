@@ -1109,6 +1109,612 @@ mod tests {
         assert_eq!(CDT.lock().count(), cdt_before);
     }
 
+    // Lane 3 wave-37 (proc36): boot-shaped foreign-cspace fixture for the
+    // GrantShellCap kernel audit. Caller root mirrors init (radix 12, the
+    // VFS endpoint retyped ALL at slot 2101, the shell root CNode cap ALL
+    // at slot 2001); the foreign destination mirrors the shell cspace
+    // (radix 6, self at 0, notification pair at 10 and 11, grant slots
+    // 12 and 13 free). Extra caller slots stage the negative arms.
+    fn grant_fixture37() -> (Box<CapabilitySpace>, u64, u64) {
+        const EMPTY: CapabilitySpace = CapabilitySpace::new();
+        let mut space = Box::new(EMPTY);
+        let root = space.test_create_cnode(12).expect("caller root CNode");
+        let foreign = space.test_create_cnode(6).expect("foreign CNode");
+        space
+            .test_insert_cap(root, 0, Capability::new(CapType::CNode, CapRights::ALL, root))
+            .expect("caller self cap");
+        space
+            .test_insert_cap(
+                root,
+                2001,
+                Capability::new(CapType::CNode, CapRights::ALL, foreign),
+            )
+            .expect("foreign root cap, retype shape");
+        space
+            .test_insert_cap(
+                root,
+                2002,
+                Capability::new(CapType::CNode, CapRights::READ, foreign),
+            )
+            .expect("read-only foreign root cap");
+        space
+            .test_insert_cap(
+                root,
+                2003,
+                Capability::new(CapType::Endpoint, CapRights::WRITE, 999),
+            )
+            .expect("endpoint used as bogus destination");
+        let badged = Capability {
+            cap_type: CapType::Endpoint,
+            rights: CapRights::ALL,
+            badge: 0xC11E,
+            object_ref: 77,
+            cdt_node: CDT_NODE_NONE,
+        };
+        space.test_insert_cap(root, 2101, badged).expect("request endpoint");
+        space
+            .test_insert_cap(
+                root,
+                2102,
+                Capability::new(CapType::Endpoint, CapRights::ALL, 88),
+            )
+            .expect("reply endpoint, retype shape");
+        space
+            .test_insert_cap(
+                root,
+                2103,
+                Capability::new(CapType::Endpoint, CapRights::WRITE, 89),
+            )
+            .expect("write-only endpoint, no grant");
+        space
+            .test_insert_cap(
+                root,
+                2104,
+                Capability::new(
+                    CapType::Endpoint,
+                    CapRights::READ | CapRights::GRANT,
+                    90,
+                ),
+            )
+            .expect("read plus grant endpoint");
+        space
+            .test_insert_cap(
+                root,
+                2105,
+                Capability::new(CapType::Endpoint, CapRights::RWG, 78),
+            )
+            .expect("read write grant endpoint");
+        space
+            .test_insert_cap(
+                root,
+                2106,
+                Capability::new(
+                    CapType::Endpoint,
+                    CapRights::WRITE | CapRights::GRANT,
+                    91,
+                ),
+            )
+            .expect("write plus grant endpoint");
+        space
+            .test_insert_cap(
+                foreign,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, foreign),
+            )
+            .expect("foreign self cap");
+        space
+            .test_insert_cap(
+                foreign,
+                10,
+                Capability::new(CapType::Notification, CapRights::READ, 0x10),
+            )
+            .expect("foreign wait notification");
+        space
+            .test_insert_cap(
+                foreign,
+                11,
+                Capability::new(CapType::Notification, CapRights::READ, 0x11),
+            )
+            .expect("foreign signal notification");
+        (space, root, foreign)
+    }
+
+    // Build a chain of intermediate radix-4 CNodes under the caller root
+    // and return the CPtr that resolves to final_id through it. Root radix
+    // is 12 in this fixture; each intermediate contributes a slot-1 entry.
+    fn grant_chain37(
+        space: &mut CapabilitySpace,
+        root: u64,
+        root_slot: u64,
+        intermediates: usize,
+        final_id: u64,
+    ) -> u64 {
+        assert!(intermediates <= 8, "chain helper bound");
+        let mut ids = [0u64; 8];
+        for slot in ids.iter_mut().take(intermediates) {
+            *slot = space.test_create_cnode(4).expect("intermediate CNode");
+        }
+        let first = if intermediates > 0 { ids[0] } else { final_id };
+        space
+            .test_insert_cap(
+                root,
+                root_slot as usize,
+                Capability::new(CapType::CNode, CapRights::WRITE, first),
+            )
+            .expect("chain head cap");
+        for index in 0..intermediates {
+            let next = if index + 1 < intermediates {
+                ids[index + 1]
+            } else {
+                final_id
+            };
+            space
+                .test_insert_cap(
+                    ids[index],
+                    1,
+                    Capability::new(CapType::CNode, CapRights::WRITE, next),
+                )
+                .expect("chain link cap");
+        }
+        let mut cptr = root_slot;
+        let mut shift = 12u32;
+        for _ in 0..intermediates {
+            cptr |= 1u64 << shift;
+            shift += 4;
+        }
+        cptr
+    }
+
+    #[test]
+    fn grantpath37_foreign_cspace_dest_validation_and_badges() {
+        // Lane 3 wave-37 (proc36): mint and copy resolve the destination
+        // CNode cap from the caller root, require WRITE on it, and check
+        // the destination slot against the destination radix and its
+        // occupancy before any CDT derivation. Copy preserves the source
+        // badge; mint stamps the caller badge.
+        let _serial = TEST_LOCK.lock().expect("test lock");
+        CDT.lock().init(2048);
+        let (mut space, root, foreign) = grant_fixture37();
+        let source_before = space.test_slot_cap(root, 2101).expect("request source");
+        assert_eq!(source_before.badge, 0xC11E);
+
+        space
+            .test_mint_cap(root, 2101, 2001, 12, CapRights::WRITE, 0xCAFE)
+            .expect("boot slot 12 send-only mint");
+        let slot12 = space.test_slot_cap(foreign, 12).expect("slot 12 child");
+        assert_eq!(slot12.cap_type, CapType::Endpoint);
+        assert_eq!(slot12.object_ref, 77);
+        assert_eq!(slot12.rights.bits(), CapRights::WRITE.bits());
+        assert_eq!(slot12.badge, 0xCAFE);
+        assert_ne!(slot12.cdt_node, CDT_NODE_NONE);
+        assert_ne!(slot12.cdt_node, source_before.cdt_node);
+
+        space
+            .test_mint_cap(root, 2102, 2001, 13, CapRights::READ, 0)
+            .expect("boot slot 13 reply mint");
+        let slot13 = space.test_slot_cap(foreign, 13).expect("slot 13 child");
+        assert_eq!(slot13.rights.bits(), CapRights::READ.bits());
+        assert_eq!(slot13.badge, 0);
+        assert_eq!(slot13.object_ref, 88);
+
+        space.test_copy_cap(root, 2101, 2001, 14).expect("copy keeps badge");
+        let slot14 = space.test_slot_cap(foreign, 14).expect("copied child");
+        assert_eq!(slot14.badge, 0xC11E);
+        assert_eq!(slot14.rights.bits(), CapRights::ALL.bits());
+        assert_eq!(slot14.object_ref, 77);
+
+        let cdt_before = CDT.lock().count();
+        assert!(
+            space
+                .test_mint_cap(root, 2101, 2001, 10, CapRights::WRITE, 1)
+                .is_err(),
+            "occupied notification slot refuses mint"
+        );
+        assert!(
+            space.test_copy_cap(root, 2101, 2001, 12).is_err(),
+            "freshly granted slot refuses copy"
+        );
+        assert!(
+            space
+                .test_mint_cap(root, 2101, 2001, 64, CapRights::WRITE, 1)
+                .is_err(),
+            "slot at radix bound refuses mint"
+        );
+        assert!(
+            space.test_copy_cap(root, 2101, 2001, 64).is_err(),
+            "slot at radix bound refuses copy"
+        );
+        assert!(
+            space
+                .test_mint_cap(root, 2101, 2002, 20, CapRights::WRITE, 1)
+                .is_err(),
+            "read-only destination CNode cap refuses mint"
+        );
+        assert!(
+            space.test_copy_cap(root, 2101, 2002, 20).is_err(),
+            "read-only destination CNode cap refuses copy"
+        );
+        assert!(
+            space
+                .test_mint_cap(root, 2101, 2003, 20, CapRights::WRITE, 1)
+                .is_err(),
+            "endpoint cap as destination refuses mint"
+        );
+        assert!(
+            space
+                .test_mint_cap(root, 2101, 2099, 20, CapRights::WRITE, 1)
+                .is_err(),
+            "empty destination slot refuses mint"
+        );
+        assert!(
+            space
+                .test_mint_cap(root, 2099, 2001, 20, CapRights::WRITE, 1)
+                .is_err(),
+            "empty source slot refuses mint"
+        );
+        assert_eq!(CDT.lock().count(), cdt_before);
+        assert_eq!(
+            space.test_slot_cap(foreign, 10).unwrap().object_ref,
+            0x10,
+            "occupant survives refused mint"
+        );
+        assert_eq!(
+            space.test_slot_cap(foreign, 12).unwrap().badge,
+            0xCAFE,
+            "granted child survives refused copy"
+        );
+        assert!(space.test_slot_cap(foreign, 20).is_none());
+
+        space
+            .test_mint_cap(root, 2101, 2001, 63, CapRights::READ, 7)
+            .expect("last radix slot accepts mint");
+        assert_eq!(space.test_slot_cap(foreign, 63).unwrap().badge, 7);
+
+        let nested = grant_chain37(&mut space, root, 2004, 1, foreign);
+        space
+            .test_mint_cap(root, 2101, nested, 21, CapRights::READ, 0x99)
+            .expect("one-level nested destination resolves");
+        assert_eq!(space.test_slot_cap(foreign, 21).unwrap().badge, 0x99);
+
+        let boundary = grant_chain37(&mut space, root, 2006, 7, foreign);
+        space
+            .test_mint_cap(root, 2101, boundary, 22, CapRights::READ, 0x77)
+            .expect("destination reached at walk depth eight resolves");
+        assert_eq!(space.test_slot_cap(foreign, 22).unwrap().badge, 0x77);
+
+        let too_deep = grant_chain37(&mut space, root, 2005, 8, foreign);
+        let cdt_before_deep = CDT.lock().count();
+        assert!(
+            space
+                .test_mint_cap(root, 2101, too_deep, 23, CapRights::READ, 1)
+                .is_err(),
+            "destination past walk depth refuses mint"
+        );
+        assert_eq!(CDT.lock().count(), cdt_before_deep);
+        assert!(space.test_slot_cap(foreign, 23).is_none());
+
+        // Caller-root confinement: with the foreign cspace as caller, the
+        // boot dest CPtr numbers are meaningless there, the send-only
+        // slot 12 child holds no GRANT to delegate with, and insertion
+        // into the caller root needs a WRITE cap on that CNode object.
+        space
+            .test_insert_cap(
+                foreign,
+                5,
+                Capability::new(CapType::CNode, CapRights::READ, root),
+            )
+            .expect("foreign read-only ref to caller root");
+        space
+            .test_insert_cap(
+                foreign,
+                6,
+                Capability::new(
+                    CapType::Endpoint,
+                    CapRights::READ | CapRights::GRANT,
+                    55,
+                ),
+            )
+            .expect("foreign_owned grantable source");
+        space
+            .test_insert_cap(
+                foreign,
+                7,
+                Capability::new(CapType::CNode, CapRights::WRITE, root),
+            )
+            .expect("foreign write ref to caller root");
+        assert!(
+            space
+                .test_mint_cap(foreign, 12, 0, 20, CapRights::READ, 0)
+                .is_err(),
+            "send-only child cannot re-mint"
+        );
+        assert!(
+            space.test_copy_cap(foreign, 12, 0, 20).is_err(),
+            "send-only child cannot copy"
+        );
+        assert!(
+            space
+                .test_mint_cap(foreign, 6, 5, 30, CapRights::READ, 0)
+                .is_err(),
+            "read-only ref to caller root refuses insertion"
+        );
+        assert!(
+            space
+                .test_mint_cap(foreign, 6, 2001, 30, CapRights::READ, 0)
+                .is_err(),
+            "foreign caller cannot name the boot destination slot"
+        );
+        space
+            .test_mint_cap(foreign, 6, 7, 30, CapRights::READ, 0x51)
+            .expect("write cap on destination object is the authority");
+        let landed = space.test_slot_cap(root, 30).expect("inserted child");
+        assert_eq!(landed.object_ref, 55);
+        assert_eq!(landed.badge, 0x51);
+        assert_eq!(landed.rights.bits(), CapRights::READ.bits());
+    }
+
+    #[test]
+    fn grantpath37_boot_rights_intersection_shapes() {
+        // Lane 3 wave-37 (proc36): the exact boot shapes extend the
+        // wave-35 pure mint pins to real space operations. Retype gives
+        // the parent ALL; mint intersects the request with the parent,
+        // so slot 12 WRITE-only and slot 13 READ-only are exact, an
+        // ALL request from an ALL parent stays ALL (boot must request
+        // narrow rights), and no parent can fabricate a missing right.
+        // Copy is an exact duplicate and also needs GRANT on the
+        // source, so boot cannot copy-narrow a WRITE-only child.
+        let _serial = TEST_LOCK.lock().expect("test lock");
+        CDT.lock().init(2048);
+        let (mut space, root, foreign) = grant_fixture37();
+
+        space
+            .test_mint_cap(root, 2101, 2001, 12, CapRights::WRITE, 0)
+            .expect("slot 12 write-only mint");
+        let write_only = space.test_slot_cap(foreign, 12).expect("write-only child");
+        assert_eq!(write_only.rights.bits(), CapRights::WRITE.bits());
+        assert!(!write_only.has_right(CapRights::READ));
+        assert!(!write_only.has_right(CapRights::GRANT));
+        assert!(!write_only.has_right(CapRights::REVOKE));
+        assert!(!write_only.has_right(CapRights::EXECUTE));
+
+        space
+            .test_mint_cap(root, 2101, 2001, 13, CapRights::READ, 0xBEEF)
+            .expect("slot 13 read-only mint");
+        let read_only = space.test_slot_cap(foreign, 13).expect("read-only child");
+        assert_eq!(read_only.rights.bits(), CapRights::READ.bits());
+        assert_eq!(read_only.badge, 0xBEEF);
+        assert!(!read_only.has_right(CapRights::WRITE));
+        assert!(!read_only.has_right(CapRights::GRANT));
+
+        space
+            .test_mint_cap(root, 2101, 2001, 14, CapRights::ALL, 0)
+            .expect("all request from all parent");
+        assert_eq!(
+            space.test_slot_cap(foreign, 14).unwrap().rights.bits(),
+            CapRights::ALL.bits(),
+            "intersection ceiling is the parent, boot must request narrow"
+        );
+
+        space
+            .test_mint_cap(root, 2101, 2001, 15, CapRights::NONE, 0)
+            .expect("empty request still mints an inert child");
+        assert_eq!(
+            space.test_slot_cap(foreign, 15).unwrap().rights.bits(),
+            CapRights::NONE.bits()
+        );
+
+        space
+            .test_mint_cap(root, 2105, 2001, 16, CapRights::ALL, 3)
+            .expect("rwg parent mint");
+        let rwg_child = space.test_slot_cap(foreign, 16).expect("rwg child");
+        assert_eq!(rwg_child.rights.bits(), CapRights::RWG.bits());
+        assert_eq!(rwg_child.badge, 3);
+
+        space
+            .test_mint_cap(root, 2105, 2001, 17, CapRights::WRITE, 0)
+            .expect("rwg parent write mint");
+        assert_eq!(
+            space.test_slot_cap(foreign, 17).unwrap().rights.bits(),
+            CapRights::WRITE.bits()
+        );
+
+        space
+            .test_mint_cap(
+                root,
+                2105,
+                2001,
+                18,
+                CapRights::EXECUTE | CapRights::REVOKE,
+                0,
+            )
+            .expect("unheld rights intersect to empty");
+        assert_eq!(
+            space.test_slot_cap(foreign, 18).unwrap().rights.bits(),
+            CapRights::NONE.bits()
+        );
+
+        space
+            .test_mint_cap(root, 2104, 2001, 19, CapRights::WRITE, 0)
+            .expect("read-grant parent cannot fabricate write");
+        assert_eq!(
+            space.test_slot_cap(foreign, 19).unwrap().rights.bits(),
+            CapRights::NONE.bits()
+        );
+
+        assert!(
+            space
+                .test_mint_cap(root, 2103, 2001, 20, CapRights::READ, 0)
+                .is_err(),
+            "write-only parent holds no GRANT to mint with"
+        );
+        assert!(
+            space.test_copy_cap(root, 2103, 2001, 20).is_err(),
+            "write-only parent holds no GRANT to copy with"
+        );
+        assert!(space.test_slot_cap(foreign, 20).is_none());
+
+        space.test_copy_cap(root, 2101, 2001, 21).expect("exact copy");
+        let copied = space.test_slot_cap(foreign, 21).expect("copied child");
+        assert_eq!(copied.rights.bits(), CapRights::ALL.bits());
+        assert_eq!(copied.badge, 0xC11E);
+
+        space
+            .test_mint_cap(
+                root,
+                2105,
+                2001,
+                22,
+                CapRights::from_bits(u32::MAX),
+                0,
+            )
+            .expect("garbage request bits stay masked");
+        assert_eq!(
+            space.test_slot_cap(foreign, 22).unwrap().rights.bits(),
+            CapRights::RWG.bits()
+        );
+
+        assert!(
+            space
+                .test_mint_cap(foreign, 12, 0, 24, CapRights::READ, 0)
+                .is_err(),
+            "second generation from write-only child refuses"
+        );
+        assert!(
+            space
+                .test_mint_cap(foreign, 13, 0, 25, CapRights::ALL, 0)
+                .is_err(),
+            "second generation from read-only child refuses"
+        );
+        assert!(
+            space.test_copy_cap(foreign, 12, 0, 24).is_err(),
+            "second generation copy from write-only child refuses"
+        );
+    }
+
+    #[test]
+    fn grantpath37_reply_grant_holder_semantics() {
+        // Lane 3 wave-37 (proc36): the reply endpoint is retyped in the
+        // caller root with ALL rights, so the server task sharing that
+        // cspace holds the WRITE send leg and the GRANT mint authority
+        // on the same cap. The shell READ-only slot 13 child can be
+        // minted only by a GRANT holder; minting the shell READ cap
+        // needs GRANT plus READ in the parent, while minting a WRITE
+        // cap needs WRITE and GRANT together in the parent. A
+        // WRITE-only derivative can
+        // neither mint nor copy, and a READ-grant parent mints WRITE
+        // only as an empty-rights child.
+        let _serial = TEST_LOCK.lock().expect("test lock");
+        CDT.lock().init(2048);
+        let (mut space, root, foreign) = grant_fixture37();
+
+        let server_cap = space.test_slot_cap(root, 2102).expect("reply source");
+        assert!(server_cap.has_right(CapRights::WRITE), "server send leg");
+        assert!(server_cap.has_right(CapRights::GRANT), "server mint authority");
+        assert!(server_cap.has_right(CapRights::READ), "server receive leg");
+
+        space
+            .test_mint_cap(root, 2102, 2001, 13, CapRights::READ, 0x5E12)
+            .expect("shell reply read mint by grant holder");
+        let shell_reply = space.test_slot_cap(foreign, 13).expect("shell reply child");
+        assert_eq!(shell_reply.rights.bits(), CapRights::READ.bits());
+        assert_eq!(shell_reply.badge, 0x5E12);
+        assert_eq!(shell_reply.object_ref, 88);
+        assert!(!shell_reply.has_right(CapRights::WRITE));
+        assert!(!shell_reply.has_right(CapRights::GRANT));
+
+        assert!(
+            space
+                .test_mint_cap(root, 2103, 2001, 20, CapRights::READ, 0)
+                .is_err(),
+            "write-only holder cannot mint the shell reply cap"
+        );
+        assert!(
+            space.test_copy_cap(root, 2103, 2001, 20).is_err(),
+            "write-only holder cannot copy the shell reply cap"
+        );
+        assert!(space.test_slot_cap(foreign, 20).is_none());
+
+        space
+            .test_mint_cap(root, 2104, 2001, 21, CapRights::READ, 0)
+            .expect("grant alone mints the shell read cap");
+        assert_eq!(
+            space.test_slot_cap(foreign, 21).unwrap().rights.bits(),
+            CapRights::READ.bits()
+        );
+        space
+            .test_mint_cap(root, 2104, 2001, 22, CapRights::WRITE, 0)
+            .expect("read-grant parent write request intersects empty");
+        assert_eq!(
+            space.test_slot_cap(foreign, 22).unwrap().rights.bits(),
+            CapRights::NONE.bits(),
+            "server write cap cannot derive from a read-grant parent"
+        );
+
+        space
+            .test_mint_cap(root, 2106, 2001, 23, CapRights::READ, 0)
+            .expect("write-grant parent read request intersects empty");
+        assert_eq!(
+            space.test_slot_cap(foreign, 23).unwrap().rights.bits(),
+            CapRights::NONE.bits(),
+            "shell read cap needs the READ bit in the parent, not GRANT alone"
+        );
+        space
+            .test_mint_cap(root, 2106, 2001, 24, CapRights::WRITE, 0)
+            .expect("write-grant parent mints write cap");
+        assert_eq!(
+            space.test_slot_cap(foreign, 24).unwrap().rights.bits(),
+            CapRights::WRITE.bits()
+        );
+
+        use super::source_pins::read_anchor;
+        fn seg<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
+            let at = src
+                .find(start)
+                .unwrap_or_else(|| panic!("segment start missing: {start}"));
+            let rest = &src[at..];
+            match rest[start.len()..].find(end) {
+                Some(off) => &rest[..start.len() + off],
+                None => rest,
+            }
+        }
+        let space_src = read_anchor("kernel/src/cap/space.rs");
+        assert!(
+            space_src.contains("source capability missing GRANT right"),
+            "space layer demands GRANT on the mint source"
+        );
+        assert!(
+            space_src.contains("destination CNode capability missing WRITE right"),
+            "space layer demands WRITE on the destination CNode cap"
+        );
+        assert!(
+            space_src.contains("destination slot already occupied"),
+            "occupied destination refusal is named in space.rs"
+        );
+        assert!(
+            space_src.contains("destination slot out of range"),
+            "radix bound refusal is named in space.rs"
+        );
+        assert!(
+            space_src.contains("mint(source_cap.rights, source_cap.badge)"),
+            "copy derives with source rights and source badge"
+        );
+        let syscall_src = read_anchor("kernel/src/syscall/mod.rs");
+        let sys_mint = seg(&syscall_src, "SYS_CNODE_MINT => {", "SYS_CNODE_MOVE => {");
+        assert!(
+            sys_mint.contains("current_cspace_root()"),
+            "mint resolves source and destination from the caller root"
+        );
+        assert!(
+            sys_mint.contains("CapRights::from_bits(frame.r10 as u32)"),
+            "mint request rights arrive masked at the syscall layer"
+        );
+        let sys_copy = seg(&syscall_src, "SYS_CNODE_COPY => {", "SYS_FRAME_MAP => {");
+        assert!(
+            sys_copy.contains("current_cspace_root()"),
+            "copy resolves source and destination from the caller root"
+        );
+    }
+
     #[test]
     fn ipc_cap_deposit_is_all_or_nothing_for_each_failure_position() {
         let _serial = TEST_LOCK.lock().expect("test lock");
