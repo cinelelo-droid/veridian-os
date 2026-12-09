@@ -21,7 +21,9 @@
 
 use crate::cap::capability::{CapRights, CapType, Capability};
 use crate::spawn::{
-    ExecWindow, SpawnError, SpawnRequest, SpawnTable, MAX_ARG_BLOCK, MAX_INIT_CAPS,
+    elf_entry_and_exec_windows, validate_caps, validate_entry_and_caps, validate_entry_mapped,
+    ExecWindow, SpawnError, SpawnRequest, SpawnTable, MAX_ARG_BLOCK, MAX_EXEC_WINDOWS,
+    MAX_INIT_CAPS,
 };
 
 const TEXT_BASE: u64 = 0x400_000;
@@ -395,4 +397,285 @@ fn reason_strings_are_distinct_and_namespaced() {
             );
         }
     }
+}
+
+// ---------------------------------------------------------------------
+// Lane 3 Wave-9: production-door wiring. The doors
+// (`loader::spawn_user_process`, `consumer::spawn_component`) cannot run
+// on the host, so these tests exercise the exact pure helpers they call
+// (`elf_entry_and_exec_windows`, `validate_entry_mapped`,
+// `validate_caps`) in door order over a `SpawnTable` ledger, plus
+// source pins proving the calls precede allocation in production code.
+// ---------------------------------------------------------------------
+
+const PT_LOAD: u32 = 1;
+const PF_X: u32 = 1;
+const PF_R: u32 = 4;
+
+/// Build a minimal ELF64 image: 64-byte header + `segs` program headers
+/// `(p_type, p_flags, p_vaddr, p_memsz)`, zero-filled payload.
+fn make_elf(entry: u64, segs: &[(u32, u32, u64, u64)]) -> Vec<u8> {
+    let mut elf = vec![0u8; 64 + 56 * segs.len()];
+    elf[0] = 0x7F;
+    elf[1] = b'E';
+    elf[2] = b'L';
+    elf[3] = b'F';
+    elf[18..20].copy_from_slice(&0x3Eu16.to_le_bytes());
+    elf[24..32].copy_from_slice(&entry.to_le_bytes());
+    elf[32..40].copy_from_slice(&64u64.to_le_bytes());
+    elf[54..56].copy_from_slice(&56u16.to_le_bytes());
+    elf[56..58].copy_from_slice(&(segs.len() as u16).to_le_bytes());
+    for (i, (p_type, p_flags, p_vaddr, p_memsz)) in segs.iter().enumerate() {
+        let base = 64 + 56 * i;
+        elf[base..base + 4].copy_from_slice(&p_type.to_le_bytes());
+        elf[base + 4..base + 8].copy_from_slice(&p_flags.to_le_bytes());
+        elf[base + 16..base + 24].copy_from_slice(&p_vaddr.to_le_bytes());
+        elf[base + 40..base + 48].copy_from_slice(&p_memsz.to_le_bytes());
+    }
+    elf
+}
+
+fn good_elf() -> Vec<u8> {
+    make_elf(
+        TEXT_BASE + 0x10,
+        &[
+            (PT_LOAD, PF_X | PF_R, TEXT_BASE, TEXT_LEN),
+            (PT_LOAD, 2, TEXT_BASE + 0x2_0000, 0x1000),
+        ],
+    )
+}
+
+/// Door sequence mirror: parse ELF evidence, validate entry, validate
+/// caps, then claim a ledger slot. The one-byte args sentinel exists
+/// only so the test harness can claim through `SpawnTable::spawn`
+/// (which re-runs the full `validate_request`); production doors claim
+/// scheduler slots, not `SpawnTable` slots, and pass no arg block.
+fn door_spawn<const N: usize>(
+    table: &mut SpawnTable<N>,
+    elf: &[u8],
+    caps: &[Capability],
+) -> Result<usize, SpawnError> {
+    let (entry, wins, n) = elf_entry_and_exec_windows(elf).ok_or(SpawnError::InvalidEntryPoint)?;
+    validate_entry_mapped(entry, &wins[..n])?;
+    validate_caps(caps)?;
+    table.spawn(&SpawnRequest {
+        entry,
+        args: &[1u8],
+        caps,
+        exec_windows: &wins[..n],
+    })
+}
+
+#[test]
+fn elf_parse_yields_entry_and_exec_windows_only() {
+    let elf = good_elf();
+    let (entry, wins, n) = elf_entry_and_exec_windows(&elf).expect("well-formed ELF must parse");
+    assert_eq!(entry, TEXT_BASE + 0x10);
+    assert_eq!(n, 1, "only the executable PT_LOAD yields a window");
+    assert_eq!(wins[0].base, TEXT_BASE);
+    assert_eq!(wins[0].len, TEXT_LEN);
+    assert_eq!(validate_entry_mapped(entry, &wins[..n]), Ok(()));
+}
+
+#[test]
+fn elf_entry_in_nonexec_segment_is_unmapped() {
+    let elf = make_elf(
+        TEXT_BASE + 0x2_0010,
+        &[
+            (PT_LOAD, PF_X | PF_R, TEXT_BASE, TEXT_LEN),
+            (PT_LOAD, 2, TEXT_BASE + 0x2_0000, 0x1000),
+        ],
+    );
+    let (entry, wins, n) = elf_entry_and_exec_windows(&elf).expect("must parse");
+    assert_eq!(
+        validate_entry_mapped(entry, &wins[..n]),
+        Err(SpawnError::EntryPointUnmapped),
+        "entry in a data segment must not be admitted by an exec window elsewhere"
+    );
+}
+
+#[test]
+fn elf_kernel_entry_rejected_as_invalid() {
+    let elf = make_elf(
+        0xFFFF_8000_0000_1000,
+        &[(PT_LOAD, PF_X, 0xFFFF_8000_0000_1000, 0x1000)],
+    );
+    let (entry, wins, n) = elf_entry_and_exec_windows(&elf).expect("must parse");
+    assert_eq!(
+        validate_entry_mapped(entry, &wins[..n]),
+        Err(SpawnError::InvalidEntryPoint),
+        "kernel-half entry is malformed even when a segment covers it"
+    );
+}
+
+#[test]
+fn malformed_elf_fails_closed() {
+    assert_eq!(elf_entry_and_exec_windows(&[0u8; 10]), None, "short header");
+    let mut bad_magic = good_elf();
+    bad_magic[1] = b'X';
+    assert_eq!(elf_entry_and_exec_windows(&bad_magic), None, "bad magic");
+    let mut truncated = good_elf();
+    truncated.truncate(64 + 20);
+    assert_eq!(
+        elf_entry_and_exec_windows(&truncated),
+        None,
+        "program-header table out of bounds"
+    );
+    let mut small_phdr = good_elf();
+    small_phdr[54..56].copy_from_slice(&40u16.to_le_bytes());
+    assert_eq!(
+        elf_entry_and_exec_windows(&small_phdr),
+        None,
+        "phentsize below one Elf64Phdr"
+    );
+}
+
+#[test]
+fn covering_window_first_when_entry_beyond_window_cap() {
+    let mut segs: Vec<(u32, u32, u64, u64)> = Vec::new();
+    for i in 0..6u64 {
+        segs.push((PT_LOAD, PF_X, 0x400_000 + i * 0x1_0000, 0x1000));
+    }
+    // Entry lives in the sixth executable segment, past the 4-window cap.
+    let elf = make_elf(0x400_000 + 5 * 0x1_0000 + 0x10, &segs);
+    let (entry, wins, n) = elf_entry_and_exec_windows(&elf).expect("must parse");
+    assert_eq!(n, MAX_EXEC_WINDOWS);
+    assert!(
+        wins[0].covers(entry),
+        "covering window must be consulted first"
+    );
+    assert_eq!(validate_entry_mapped(entry, &wins[..n]), Ok(()));
+    // An entry no segment covers still rejects against the capped set.
+    assert_eq!(
+        validate_entry_mapped(0x900_000, &wins[..n]),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+}
+
+#[test]
+fn validate_entry_and_caps_precedence() {
+    let caps = [good_cap()];
+    let null_caps = [Capability::null()];
+    // Entry faults beat cap faults (checks 1-2 before 4).
+    assert_eq!(
+        validate_entry_and_caps(0, &null_caps, &windows()),
+        Err(SpawnError::InvalidEntryPoint)
+    );
+    assert_eq!(
+        validate_entry_and_caps(0x500_000, &null_caps, &windows()),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+    // Valid entry: cap faults report with their own errors.
+    assert_eq!(
+        validate_entry_and_caps(TEXT_BASE + 0x10, &null_caps, &windows()),
+        Err(SpawnError::InvalidCap)
+    );
+    let none: [Capability; 0] = [];
+    assert_eq!(
+        validate_entry_and_caps(TEXT_BASE + 0x10, &none, &windows()),
+        Err(SpawnError::EmptyCapSet)
+    );
+    assert_eq!(
+        validate_entry_and_caps(TEXT_BASE + 0x10, &caps, &windows()),
+        Ok(())
+    );
+}
+
+/// Wave-9 door proof, admitted path: a well-formed ELF + valid root cap
+/// spawns exactly as before (slot claimed, ledger advances by one).
+#[test]
+fn door_admitted_path_claims_one_slot() {
+    let mut table = SpawnTable::<4>::new();
+    let caps = [Capability::new(CapType::CNode, CapRights::ALL, 0x42)];
+    let slot = door_spawn(&mut table, &good_elf(), &caps).expect("good ELF must be admitted");
+    assert_eq!(slot, 0);
+    assert_eq!((table.used(), table.free()), (1, 3));
+}
+
+/// Wave-9 door proof, refused entry: validation runs before the ledger
+/// claim, so a rejected ELF allocates nothing (ledger bit-identical).
+#[test]
+fn door_refused_entry_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let caps = [good_cap()];
+    let before = counts(&table);
+    let kernel_elf = make_elf(
+        0xFFFF_8000_0000_1000,
+        &[(PT_LOAD, PF_X, 0xFFFF_8000_0000_1000, 0x1000)],
+    );
+    assert_eq!(
+        door_spawn(&mut table, &kernel_elf, &caps),
+        Err(SpawnError::InvalidEntryPoint)
+    );
+    assert_eq!(counts(&table), before);
+    // Malformed ELF is refused at parse, likewise allocating nothing.
+    assert_eq!(
+        door_spawn(&mut table, &[0u8; 8], &caps),
+        Err(SpawnError::InvalidEntryPoint)
+    );
+    assert_eq!(counts(&table), before);
+}
+
+/// Wave-9 door proof, refused cap: a null root cap rejects after the
+/// entry check but still before any slot claim.
+#[test]
+fn door_refused_cap_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let caps = [Capability::null()];
+    assert_eq!(
+        door_spawn(&mut table, &good_elf(), &caps),
+        Err(SpawnError::InvalidCap)
+    );
+    assert_eq!(counts(&table), before, "refused cap must leak no slot");
+}
+
+/// Source pin: the loader door validates the ELF entry before its first
+/// (PML4) allocation, and validates the root cap before thread creation.
+#[test]
+fn loader_door_validates_before_allocation_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/loader/mod.rs");
+    let fn_at = src
+        .find("pub fn spawn_user_process")
+        .expect("loader door must exist");
+    let body = &src[fn_at..];
+    let val_at = body
+        .find("validate_entry_mapped")
+        .expect("loader door must call spawn admission");
+    let alloc_at = body
+        .find("allocate_with_color(0, cache_color)")
+        .expect("loader PML4 allocation must exist");
+    assert!(
+        val_at < alloc_at,
+        "loader admission must precede the PML4 allocation"
+    );
+    assert!(
+        body.contains("validate_caps"),
+        "loader door must validate the root cap"
+    );
+}
+
+/// Source pin: the consumer door validates the ELF entry before its
+/// first (VSpace) allocation, and validates the root cap afterwards.
+#[test]
+fn consumer_door_validates_before_allocation_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/component/consumer.rs");
+    let fn_at = src
+        .find("fn spawn_component")
+        .expect("consumer spawn door must exist");
+    let body = &src[fn_at..];
+    let val_at = body
+        .find("validate_entry_mapped")
+        .expect("consumer door must call spawn admission");
+    let alloc_at = body
+        .find("create_new_vspace")
+        .expect("consumer VSpace allocation must exist");
+    assert!(
+        val_at < alloc_at,
+        "consumer admission must precede the VSpace allocation"
+    );
+    assert!(
+        body.contains("validate_caps"),
+        "consumer door must validate the root cap"
+    );
 }
