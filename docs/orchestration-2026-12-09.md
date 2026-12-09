@@ -1675,3 +1675,46 @@ absent on this host (user sudo install pending). Next: shell trailer
 drain + cat Read content (open handle + Read + trailer + verbatim
 print), partial-grant cleanup question, F1 dedicated server cspace,
 then QEMU install and first real boot.
+
+## Wave 41 (deadline run, integrated so far 551e441ff)
+
+Base 5acb463df (wave40 pushed). First workflow launch: lanes 1, 6, 7, 9
+delivered; lanes 2, 3, 4, 5, 8 died on a runtime event-log storage error
+with zero commits and clean worktrees, then were relaunched as native
+subagents. Lane 9 (ci) made no commit by design: all four fixture suites
+green at base (62+29+76+55).
+
+- Lane1 shell39 (b1ea97595): shell Read-trailer drain LANDED in
+  shell_vfs_try_recv. Gated on opcode Read && result.is_ok(); header
+  checks magic/total_len<=4096/chunk_count, encoded-length and frame
+  caps before the receive loop, reply-payload u64 cross-check equals
+  trailer total_len; decode_data into bounded SHELL_VFS_DATA_BUF,
+  Decoded carries data_len. cat content still NOT wired (by scope).
+- Lane2 vfs39 retry (ebd9ddbea): decode_data already existed mirroring
+  encode_data; tests-only +4 client trailer tests (vfs 1419->1423).
+- Lane5 bridge40 retry (e109fe9d6): vb_decide export-mint
+  counter-ceiling saturation cells +2 tests (shared 140->142).
+- Lane6 boot40 (cbfe2832b): serial suite +4 success-sequence tests
+  (55->59).
+- Lane7 sec39 (5f871c481): F1 dedicated server cspace spec-only (no
+  production change); pins lock current inheritance census in
+  lane8_wave41_f1_pins.rs.
+- Lane8 verify40 retry (450e57361): census reconciliation pins
+  (2,15,15,2,4 measured at base) in lane8_wave41_census_pins.rs.
+- Integrator: lane8_wave41_pins.rs name collision Lane1/Lane7 resolved
+  by renaming Lane7 file to lane8_wave41_f1_pins.rs; lib.rs unions
+  unioned; serial census flips 55->59; vb census flips 140->142.
+
+Architect gates on integrated tip (all green):
+- r01a full: 2219 passed, 0 failed, 19 ignored (+ doctests ok)
+- veridian-vfs-proto --lib: 1423 passed, 0 failed
+- shared vb_decide: 142 passed, 0 failed
+- check-abi-freeze rc0, check-cspace-slots rc0, check-inv-sym-parity rc0
+- fixtures: first-boot 62, s10 29, phase4-esp 76, serial markers OK (59)
+- kernel ELF: 12520864 B (unchanged)
+- init: 413184 B sha256 1f470fcf... (wave40: 408856 B 35a5f897...)
+- D1 pin: sha256 e4af856c...5f4a MATCH; ESP pin: match
+
+Status remains TESTED only. Nothing BOOTED (QEMU absent). Lanes 3
+(partial-grant cleanup) and 4 (Linux boundary pins) in flight at this
+writing; merged only if complete with green gates before the deadline.
