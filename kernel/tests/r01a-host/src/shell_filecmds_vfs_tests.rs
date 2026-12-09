@@ -1112,3 +1112,97 @@ fn wave33_recv_output_carries_reply_inputs_entry_ignores() {
     let reply_recv = wave31_slice(&syscalls, "pub fn ipc_reply_recv", "pub fn thread_id()");
     assert!(reply_recv.contains("msg.info.length > 1"), "ipc_reply_recv must keep refusing multi-word replies until the kernel reply door widens");
 }
+
+// Wave34: B4 shell-lifetime trace. Question: on the SUCCESS path of
+// validate_console_and_shell, does cleanup delete the shell and
+// console TCBs and revoke the shell cspace before boot_vfs_server
+// runs in sender_loop? Answer at base: yes. The success tail called
+// the shared cleanup helper with every shell flag set, so the grant
+// step had no live shell cspace even though boot_vfs_server runs
+// immediately after validation returns true.
+//
+// Fix pinned below (retention half only, confined to the success
+// tail): the success-path cleanup still tears down the console
+// scaffolding but passes every shell argument as retained (false
+// flags, zero frame counts), so the shell TCB, cspace, notification,
+// shmem frame, and code/rodata frames stay live. The con_fail macro
+// paths are unchanged and still delete the shell on failure. The
+// GrantShellCap step stays SeamBlocked: a send-only mint into shell
+// slot 12 is implementable today with the existing cnode_mint helper
+// (send-only endpoint mints into child cspaces already exist in
+// main.rs), but the shell payload holds no SYS_SEND door yet
+// (wave31 pin), so a grant alone would be unusable. Grant lands
+// with the shell-side send door, not in this wave.
+
+#[test]
+fn wave34_success_path_retains_shell_task() {
+    let src = wave31_main_src();
+    let validate = wave31_slice(&src, "fn validate_console_and_shell()", "#[panic_handler]");
+    // Retained shape on the success tail: every shell argument to the
+    // shared cleanup helper is passed as retained, in signature order.
+    for retained in [
+        "false, // shell_tcb retained",
+        "false, // shell_cspace retained",
+        "false, // shell_notif retained",
+        "false, // shell_shmem retained",
+        "0, // shell_code retained",
+        "0, // shell_rodata retained",
+    ] {
+        assert!(validate.contains(retained), "success path must retain shell: {retained}");
+    }
+    // Order: retention is decided after the shell start, inside the
+    // same validation call, before it returns true. The caller then
+    // runs boot_vfs_server, so the retained shell cspace is the one
+    // the future grant step would target.
+    let start_pos = validate
+        .find("tcb_start(CPTR_SHELL_TCB)")
+        .expect("shell start missing in validation");
+    let retained_pos = validate
+        .find("false, // shell_tcb retained")
+        .expect("retained shell_tcb missing in validation");
+    assert!(start_pos < retained_pos, "retention must follow the shell start");
+    let tail = &validate[retained_pos..];
+    assert!(tail.contains("\n    true\n}"), "retention must precede the success return");
+    // The console scaffolding is still cleaned up on the success
+    // path (console flags stay variable-driven, not retained).
+    assert!(validate.contains("con_tcb,\n        con_cspace,"), "success path must still clean up the console side");
+}
+
+#[test]
+fn wave34_failure_paths_still_delete_shell() {
+    let src = wave31_main_src();
+    let validate = wave31_slice(&src, "fn validate_console_and_shell()", "#[panic_handler]");
+    // The con_fail macro near the top still passes the live shell
+    // flags through to the shared helper and returns false, so every
+    // failure path deletes the shell exactly as before.
+    let macro_start = validate.find("macro_rules! con_fail").expect("con_fail macro missing");
+    let fail_macro = &validate[macro_start..macro_start + 700];
+    assert!(fail_macro.contains("shell_tcb,"), "failure path must still pass shell_tcb to cleanup");
+    assert!(fail_macro.contains("shell_cspace,"), "failure path must still pass shell_cspace to cleanup");
+    assert!(fail_macro.contains("return false;"), "failure path must still return false");
+    // The shared helper body is unchanged: it still deletes both
+    // TCBs and revokes the shell cspace when the flags are set.
+    let cleanup = wave31_slice(&src, "fn cleanup_console_and_shell_resources", "fn con_simulate_type");
+    assert!(cleanup.contains("tcb_delete(CPTR_SHELL_TCB)"), "helper must still delete the shell TCB when asked");
+    assert!(cleanup.contains("cnode_revoke(CPTR_SHELL_CSPACE_ROOT)"), "helper must still revoke the shell cspace when asked");
+    // Boot order at the call site: validation first, VFS boot second.
+    let caller = wave31_slice(&src, "if !validate_console_and_shell()", "Phase 9: Steady-state");
+    assert!(caller.contains("boot_vfs_server();"), "VFS boot must follow validation at the call site");
+}
+
+#[test]
+fn wave34_grant_stays_blocked_retention_only() {
+    let src = wave31_main_src();
+    let boot = wave31_slice(&src, "fn boot_vfs_server()", "fn sender_loop");
+    // Grant and readiness stay seam-blocked this wave, and no mint
+    // into the shell cspace is wired yet.
+    assert!(boot.contains("Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"), "grant step must stay seam-blocked until the shell send door lands");
+    assert!(!boot.contains("cnode_mint("), "boot must not mint any cap until the grant step lands");
+    assert!(!src.contains("SHELL_VFS_ENDPOINT_SLOT"), "shell grant slot must stay unreferenced until the grant step lands");
+    // Implementability census: the existing cnode_mint helper already
+    // mints send-only endpoint caps into child cspaces in main.rs, so
+    // the future grant needs no new kernel door, only the shell-side
+    // SYS_SEND door (out of scope this wave).
+    assert!(src.contains("echo mint send-only ep failed"), "send-only endpoint mint precedent must stay in main.rs");
+    assert!(src.contains("fn cnode_mint(") || src.contains("cnode_mint("), "cnode_mint helper must stay available");
+}
