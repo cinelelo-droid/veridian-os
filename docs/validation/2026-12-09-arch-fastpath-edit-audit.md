@@ -755,3 +755,126 @@ the guard take/drop per site. Those legs were not run under
 this wave's filtered gate.
 Evidence grade unchanged: TESTED (host pins + kernel check),
 never booted; QEMU absent.
+
+## Lane 7 sec19 append: arch fastpath try-acquire EDIT step (outcome A)
+
+Branch `orch2/lane7-sec19` from `3d7840357`. This wave lands
+the sec12 option-(a) step in try+bail form in
+`kernel/src/arch/x86_64/syscall.rs` only (plus pins and this
+append): `try_fastpath_lookup` try-takes EDIT via the sec14
+try ctor at the sec12 insertion point (`:334`, after
+`current_thread_idx()` returned and before the sole blocking
+`THREADS[current_idx].lock()` at `:339`), bails `return 0` to
+the slowpath holding nothing on contention, and drops the
+guard immediately after the REPLY_RECV peer copy (`:584`,
+copy at `:579`) — before the REPLY_RECV `CAP_SPACE` try-lock
+(`:596`) and before `push_ready_checked_inner` (`:795`). All
+other exits drop by RAII. `syscall/mod.rs` is untouched.
+
+Why this shape is provable from bodies (fresh sec19 attempt):
+
+- No lock is held across the try: `current_thread_idx`
+  (`scheduler.rs:2589`) drops its `CORE_QUEUES` temporary at
+  statement end, entry maintenance is scoped and dropped
+  (sec12 rows 0a-0e), and the try is the first lock action.
+  Contention therefore restores nothing — there is nothing
+  to restore — and the slowpath re-dispatches from the
+  original frame.
+- Blocker 1 (`push_ready_checked_inner` blocking `THREADS`
+  re-locks at `scheduler.rs:1343,1362,1385,1388,1394`) is
+  bypassed by scope, not by proof: the guard drops at `:584`,
+  strictly before the `:795` call, so no blocking lock runs
+  under EDIT on the chained arm. The post-copy bails after
+  the drop (reply-target restore, `return 0`) are the
+  pre-existing fastpath semantics, unchanged.
+- The only blocking take under the guard is
+  `THREADS[current]` at `:339` (arch `.lock()` census: this
+  one blocking site; all other arch takes are `try_lock`).
+  Its holder-progress argument needs the kernel-wide
+  no-`THREADS -> EDIT` blocking edge, re-attempted fresh
+  here by exhaustive take-site census. Every blocking EDIT
+  acquisition in `kernel/src` is one of: the three
+  `PAGE_TABLE_EDIT_LOCK.lock()` sites in `vmm.rs` (guard ctor
+  `:244`, `map_page` `:550`, `unmap_page` `:610`; the only
+  `try_lock` is the try ctor `:257`), the five
+  `syscall/mod.rs` accessor sites (`:529,671,1960,3432,3815`
+  — EDIT taken outside `with_tcb_mut`, or with no lock held),
+  the four `syscall/mod.rs` guard sites (`:2662,3976,4149,
+  4262` — lookups completed before the take), and the two
+  scheduler accessor sites (`scheduler.rs:3227,3437` — EDIT
+  outside the inside `THREADS` lock; the `:3436` pre-read
+  scope closes first). Funnel callers were re-read at every
+  production site: frame arms inside `with_frame_mut`
+  (`mod.rs:845,909,1002,1019,3005`; `CAP_SPACE`, not
+  `THREADS`), `mod.rs:2041,4510` (no `THREADS` guard in
+  window), `release_provisioned_user_stack`
+  (`helpers.rs:251-258`; callers `mod.rs:2153,2188,2221`
+  sequential after their `with_tcb_mut` calls), delete path
+  (`scheduler.rs:3837` after both `THREADS` scopes close —
+  phase-1 block and provisioned-stack block ending `};`
+  before `unbind_tcb_objects_for`), `consumer.rs:541`
+  (resolve fn; the file's only `with_tcb_mut` is `:758` in a
+  later boot fn), `loader/elf.rs`, `loader/mod.rs`,
+  `mm/mod.rs` (zero `THREADS` mentions in file), `vmm.rs:851`
+  (boot create fn; `vmm.rs` `THREADS` scan is `:1123` in
+  `destroy_vspace_inner` only). Two textual scans back the
+  census: a `with_tcb_mut` closure-body scan (only false
+  positives on single-expression closures, each verified by
+  eye) and a per-function co-occurrence scan (six flags, all
+  verified scope-separated or doc-comment-only). Residual:
+  this is a textual inventory of every EDIT acquisition
+  path, the same standard the shipped sec9/sec11/sec15-18
+  EDIT-before-THREADS sites already rely on — not a
+  type-level proof; SMP boot validation (sec12 step 7) is
+  still owed and was not run (QEMU absent).
+- Under-guard progress otherwise: every other take in the
+  span is try+bail (`CAP_SPACE`, peer `THREADS`,
+  `CORE_QUEUES` — arch census above), every bail restores
+  the reply target by the pre-existing patterns and drops
+  the guard by RAII, and the copy span is lock-free and
+  quiet (`MessageRegisters::one_word` pure field writes;
+  `write_recv_output` -> `copy_to_user` takes no lock;
+  validator print-free since sec11). No live serial sits
+  between take and drop (sec13; pinned in sec19).
+
+Census after the change: arch EDIT takes 0 -> 1 (try ctor,
+first caller); `syscall/mod.rs` unchanged at 5 accessor + 4
+guard; `scheduler.rs` unchanged at 2 accessor, guard-free;
+`vmm.rs` unchanged at 3 blocking + 1 try; `copy_to_user`
+core still lock-free, no internal EDIT.
+
+Disposition of the sec12 conditions after sec19:
+
+- Blocker 1: bypassed by scope (drop before `:795`); the
+  kernel-wide inventory above covers the remaining `:339`
+  blocking take.
+- Blocker 2 (quiet under EDIT): done in sec13; unchanged.
+- Blocker 3 (guard API + restructure): API done in sec14;
+  restructure-half landed here in try+bail form (no
+  whole-function closure wrap needed; entry maintenance
+  and `complete_fastpath_switch` stay outside the hold).
+- Options (a)/(b) verdicts unchanged: (b) still provably
+  deadlocks; (a) now taken in try+bail form. The
+  active-vs-peer vspace semantic question at the copy is
+  unchanged (sec12 scope limit stands).
+
+Out-of-owned follow-ups for the integrator: the
+`copy_to_user` doc exception paragraph (`usercopy.rs:122-143`)
+is now stale (this wave does not own `usercopy.rs`), and
+lane8 pins encoding the arch-zero-EDIT posture need the
+usual pin-fix pass; neither was run under this wave's
+filtered gate. Boot validation (sec12 step 7: both
+SYS_REPLY_RECV arms, SYS_CALL handoff, funnel race) remains
+owed.
+
+Pins: `sec19_fastpath_try_edit_bail_and_copy_scoped_drop_pin`
+new (one try-take between lookup and blocking lock with
+nothing held across the try, `None => return 0` bail, drop
+after copy and before `CAP_SPACE`/`push_ready`, no live
+serial and no lock in the copy span, 5+4 / 3+1 censuses
+unchanged); sec12/sec13/sec14 pins updated from arch-zero
+to exactly-one-try. Gates observed: kernel check from repo
+root exit 0; filtered `usercopy_plan` host tests 35/35 pass
+(run from `/tmp` via `--manifest-path`). Evidence grade:
+TESTED (host pins + kernel check), never booted; QEMU
+absent.
