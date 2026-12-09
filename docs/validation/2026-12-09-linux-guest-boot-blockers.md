@@ -2059,4 +2059,54 @@ hypervisor-linux-smoke,linux-guest-embedded-payload feature
 combos. Ceiling TESTED (host pins only); no guest boot was
 attempted and guest consumption stays unobserved (B10).
 
+## Wave-36 note: boot-params setup-header interplay
+
+Whole-body audit of the builder threading
+(vmx.rs build_prepared_linux_guest into write_linux_boot_params
+and the shared populate_linux_boot_params_fields), the layout
+validator (vmx.rs validate_linux_layout), and the protocol
+constants and header vocabulary in linux_boot.rs. The stamps
+agree with their validators on every mock fixture driven: the
+ramdisk_image and ramdisk_size words stamp the selector GPA
+(linux_guest_initramfs_load_gpa) and the real initramfs length,
+including past the floor when a relocated kernel span passes it,
+and stamp both zero when the payload carries no initramfs (the
+mock payload shape), overwriting any file ramdisk words the
+verbatim setup copy carried (parse reads no ramdisk field at
+all); cmd_line_ptr and cmdline_size stamp the cmdline load GPA
+and the selected fallback length (86 bytes including the NUL,
+the vmx LINUX_CMDLINE literal) regardless of the file
+cmdline_size capacity parse reads unvalidated, and a nonzero
+file cmd_line_ptr still refuses typed before the writer;
+setup_sects and kernel_alignment copy the file values verbatim
+(zero sects byte included, re-derived through the same default
+rule parse applies, naming the protected-mode offset the
+builder slices at), with code32_start stamping the relocated
+kernel GPA (align-up of the base by the header alignment), not
+the file-relative value parse range-checks. No stamp was shown
+contradicting its validator or the linux_boot.rs protocol
+constants, so production code is unchanged (pins only in
+linux_boot_payload_tests.rs, wave36 tests).
+
+Fields the builder stamps that validate_linux_layout does not
+check, named and pinned as-is: type_of_loader (0xff), the
+loadflags bit-7 stamp over the file byte, heap_end_ptr (0xe000),
+the setup_sects byte and kernel_alignment word copies, the
+protocol, payload_offset, payload_length, and pref_address copy
+words, init_size (stamped from the header while the validator
+kernel range covers protected bytes only; the selector span,
+not the validator, clears a larger init_size footprint),
+ramdisk_image, ramdisk_size, cmd_line_ptr, and cmdline_size
+(gated by the population helper, not the layout validator),
+code32_start (stamped with a truncating cast the composed path
+keeps lossless only because the validator refused a kernel GPA
+past the 32-bit field first), and the e820 entry count and
+table. Gates (host, from /tmp with the shared target dir):
+filtered wave36 5 passed, linux 153 passed, boot_params 20
+passed, wave35 9 passed; cargo check finished for both
+hypervisor-linux-smoke and
+hypervisor-linux-smoke,linux-guest-embedded-payload feature
+combos. Ceiling TESTED (host pins only); no guest boot was
+attempted and guest consumption stays unobserved (B10).
+
 
