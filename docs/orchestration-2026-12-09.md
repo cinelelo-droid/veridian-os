@@ -866,6 +866,58 @@ fresh `e4af856c...5f4a` 8388608 B; ESP --check-pin MATCH
 (15677440 B). TESTED only — still nothing BOOTED (QEMU
 absent). Disk 9.0G free (89%).
 
+## Wave 24 (base c80d67fe9, integrated tip fc9c6db2a)
+
+All 9 lanes reviewed APPROVE (Lane 6 zero-edit audit APPROVED
+with no commit), merged low-to-high risk. Lane 1
+`orch2/lane1-shell22` repaint terminal-injection FIXED:
+stored fallback bytes (other C0, 0x80..=0xFF) were repainted
+raw to the serial terminal; `shell_repaint_line` now renders
+bytes outside 0x20..=0x7E as '?' (display only, 1:1 columns,
+stored line untouched); ESC proven never storable today.
+Init ELF sha256 changes to c86ef5fb... (size unchanged
+336120 B). Lane 2 `orch2/lane2-vfs22` stored-length sweep:
+every `.name[` site in fs_mock is guard-backed; no defect
+demonstrated, pins extended (u16::MAX corruption, corrupt-parent
+rename/create miss). Lane 3 `orch2/lane3-proc23`
+provisioned-destination Frame-mint census: exactly one
+`Capability::new(Frame)` site (retype arm), auto-provision is
+PMM-direct with no cap — no reachable shape for the automatic
+path; manual user_stack_top path remains the documented
+residual. Lane 4 `orch2/lane4-linuxboot23` layout line now
+prints `acpi_facs={:#x}` as final suffix (format line stays
+vmx.rs:1728); markers pattern tail requires facs at EOL and
+the wave-21 dsdt-ending shape no longer counts. Lane 5
+`orch2/lane5-bridge23` VB1 re-entry purity pins (second-HELLO
+refusal preserves dirty triple, BYE/HELLO re-entry counter
+re-arm, stray BYE_ACK preservation, double DetachAck
+idempotence) — all passed on unmodified production. Lane 6
+`orch2/lane6-boot23` boot-script drift audit: exact at base
+(zero edits; harness paths/flags, ESP staging vs bootloader
+constants, QEMU spellings all consistent). Lane 7
+`orch2/lane7-sec22` push_recv census completes: all 3 arch
+sites guard-tabled, no remaining self-deadlock/inversion
+demonstrated (queued-implies-blocked invariant noted as
+residual). Lane 8 `orch2/lane8-verify23` adversarial verify
+of wave 23: push_recv window-safety PASS (CAP_SPACE+queue
+exclusion), name_as_bytes PASS, FACS dual-route recompute
+PASS, detach-forgets decision ENDORSED (survival wedge
+behaviorally demonstrated). Lane 9 `orch2/lane9-ci22` matrix
+on base (shared phantom 86 cleared by sanctioned clean -p,
+recorded). Integrator pin fixes: markers tail
+dsdt-EOL->facs-EOL in wave15/16/17/20/21 pins.
+
+Architect gates on integrated tip (independent): r01a-host
+1913 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1370 passed; shared vb_decide 86 passed;
+abi-freeze/slots/inv-sym PASS; kernel build exit 0 (ELF
+12439992 B); init LINK exit 0 (ELF 336120 B, sha256
+c86ef5fb... new with repaint sanitize); lane6 fixtures
+16 + 42 + 33 PASS; D1 pin fresh `e4af856c...5f4a` 8388608 B;
+ESP --check-pin MATCH (15677440 B). TESTED only — still
+nothing BOOTED (QEMU absent). Disk 8.2G free (90%) — lanes
+must keep temps minimal.
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
