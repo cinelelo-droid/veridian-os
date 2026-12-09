@@ -7792,3 +7792,10 @@ mod lane8_wave44_census_pins;
 // paths, notice byte-identity (see header). Test-only.
 #[cfg(test)]
 mod lane8_wave44_sec_pins;
+// Lane 8 Wave-45 census pins (base 40a59427e): try_send
+// per-opcode census in cat arm (Open 1, looped Read 1,
+// Close 1), Decoded open_handle field census in enum
+// plus construction, shell_write_char data-loop census
+// (see header). Test-only; TESTED only.
+#[cfg(test)]
+mod lane8_wave45_census_pins;
