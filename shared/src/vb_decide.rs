@@ -10093,4 +10093,355 @@ mod tests {
             format_args!("HELLO after awaiting close"),
         );
     }
+
+    // ── Detach forget-semantics matrix (wave 30) ──
+    //
+    // Hand oracle from the dispatch body, stated before running:
+    // state is matched first, so outside Ready a Detach or
+    // DetachAck never reaches the Ready arm (AwaitingHello and
+    // AwaitingByeAck refuse BadState code 5, Closed refuses
+    // TerminalClosed code 5, all untouched). Inside Ready the
+    // detach pair is unconditional Accepted: it clears attached
+    // and attach_acknowledged, clears the whole FUNC table and
+    // sets the ping slot to None, while exported, export_id,
+    // tagged, the mint counter and the negotiation stand. A
+    // late FuncResp then matches no entry and a late Pong
+    // matches no pair, so both refuse UnknownRequest code 9.
+    // After a fresh AttachAck the forgotten ids and the ping
+    // tag are admissible again, exactly once each.
+
+    #[test]
+    fn detach_forgets_multiple_func_ids_and_ping_late_unknown9() {
+        assert_eq!(VB_ERR_REQ_UNKNOWN, 9);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        for detach_op in [VbDispatchOp::Detach, VbDispatchOp::DetachAck] {
+            let mut session = dirty_ready_session();
+            assert_eq!(session.func_correlation().len(), 2);
+            assert_eq!(
+                dispatch(&mut session, detach_op),
+                Ok(VbDispatchEvent::Accepted {
+                    op: detach_op,
+                    negotiated: granted,
+                }),
+                "detach {detach_op:?} from dirty Ready"
+            );
+            assert!(session.is_ready());
+            assert_eq!(session.negotiated(), Some(granted));
+            assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+            assert_eq!(session.func_correlation().len(), 0);
+            assert!(!session.is_func_request_outstanding(7));
+            assert!(!session.is_func_request_outstanding(8));
+            assert_eq!(session.outstanding_ping(), None);
+            assert_eq!(
+                session.ready_sub_state(),
+                VbReadySubState {
+                    attached: false,
+                    attach_acknowledged: false,
+                    exported: true,
+                    tagged: true,
+                    export_id: 1,
+                },
+                "detach {detach_op:?} clears only attached and ack"
+            );
+            assert_eq!(session.export_id(), 1);
+            assert_eq!(session.next_export_id, 2, "detach never remints");
+            let before = refusal_snapshot(&session);
+            for request_id in [7u32, 8] {
+                assert_eq!(
+                    dispatch(&mut session, VbDispatchOp::FuncResp { request_id }),
+                    Err(VbDispatchError::UnknownRequest {
+                        request_id,
+                        code: VB_ERR_REQ_UNKNOWN,
+                    }),
+                    "late FuncResp after {detach_op:?}"
+                );
+                assert_refusal_mutated_nothing(
+                    &before,
+                    &session,
+                    format_args!("late FuncResp {request_id} after detach"),
+                );
+            }
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::Pong { tag: 3, nonce: 4 }),
+                Err(VbDispatchError::UnknownRequest {
+                    request_id: 3,
+                    code: VB_ERR_REQ_UNKNOWN,
+                }),
+                "late Pong after {detach_op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("late Pong after {detach_op:?}"),
+            );
+        }
+    }
+
+    #[test]
+    fn detach_ack_then_reattach_same_ids_and_ping_tag_are_fresh() {
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = dirty_ready_session();
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::DetachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::DetachAck,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(session.outstanding_ping(), None);
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "FuncReq before re-AttachAck still gated after DetachAck"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("gated FuncReq after DetachAck"),
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Attach),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Attach,
+                negotiated: granted,
+            })
+        );
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "Attach send alone does not reopen the gate"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("gated FuncReq after Attach only post DetachAck"),
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::AttachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::AttachAck,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 3, nonce: 4 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Ping { tag: 3, nonce: 4 },
+                negotiated: granted,
+            }),
+            "forgotten ping tag and nonce issue fresh, not duplicate or full"
+        );
+        assert_eq!(
+            session.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 3, nonce: 4 })
+        );
+        for request_id in [7u32, 8] {
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::FuncReq { request_id }),
+                Ok(VbDispatchEvent::Accepted {
+                    op: VbDispatchOp::FuncReq { request_id },
+                    negotiated: granted,
+                }),
+                "same id {request_id} after DetachAck and re-AttachAck is fresh"
+            );
+        }
+        assert_eq!(session.func_correlation().len(), 2);
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Err(VbDispatchError::DuplicateRequest {
+                request_id: 7,
+                code: VB_ERR_BAD_STATE,
+            }),
+            "freshly recorded id 7 is now the outstanding one"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("duplicate FuncReq 7 after fresh recording"),
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 7,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 3, nonce: 4 }),
+            Ok(VbDispatchEvent::PongCompleted {
+                tag: 3,
+                nonce: 4,
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_func_request_outstanding(8));
+        assert!(!session.is_func_request_outstanding(7));
+        assert_eq!(session.outstanding_ping(), None);
+        assert_eq!(
+            session.ready_sub_state(),
+            VbReadySubState {
+                attached: true,
+                attach_acknowledged: true,
+                exported: true,
+                tagged: true,
+                export_id: 1,
+            }
+        );
+    }
+
+    #[test]
+    fn detach_pair_outside_ready_refuses_pure_by_state_rule() {
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let awaiting = VbSessionState::AwaitingByeAck {
+            version: 1,
+            features: 0,
+        };
+        for op in [VbDispatchOp::Detach, VbDispatchOp::DetachAck] {
+            let mut fresh = VbSession::new();
+            let before = refusal_snapshot(&fresh);
+            assert_eq!(
+                dispatch(&mut fresh, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "AwaitingHello {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &fresh,
+                format_args!("AwaitingHello {op:?}"),
+            );
+            assert_eq!(fresh.state(), VbSessionState::AwaitingHello);
+            assert_eq!(fresh.negotiated(), None);
+            assert_eq!(fresh.next_export_id, 1);
+
+            let mut public_awaiting = subgrid_awaiting_bye_ack();
+            let before = refusal_snapshot(&public_awaiting);
+            assert_eq!(
+                dispatch(&mut public_awaiting, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "public AwaitingByeAck {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &public_awaiting,
+                format_args!("public AwaitingByeAck {op:?}"),
+            );
+            assert_eq!(public_awaiting.state(), awaiting);
+            assert_eq!(public_awaiting.negotiated(), Some(granted));
+            assert_beside_states_empty(&public_awaiting);
+            assert_eq!(public_awaiting.next_export_id, 2);
+
+            let mut dirty_awaiting = forged_dirty_awaiting_bye_ack_session();
+            let before = refusal_snapshot(&dirty_awaiting);
+            assert_eq!(
+                dispatch(&mut dirty_awaiting, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "forged dirty AwaitingByeAck {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &dirty_awaiting,
+                format_args!("forged dirty AwaitingByeAck {op:?}"),
+            );
+            assert_eq!(dirty_awaiting.state(), awaiting);
+            assert_dirty_beside_states(&dirty_awaiting);
+            assert_eq!(dirty_awaiting.next_export_id, 2);
+
+            let mut closed = subgrid_closed();
+            let before = refusal_snapshot(&closed);
+            assert_eq!(
+                dispatch(&mut closed, op),
+                Err(VbDispatchError::TerminalClosed {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "public Closed {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &closed,
+                format_args!("public Closed {op:?}"),
+            );
+            assert_eq!(closed.state(), VbSessionState::Closed);
+            assert_eq!(closed.negotiated(), None);
+            assert_beside_states_empty(&closed);
+            assert_eq!(closed.next_export_id, 2);
+
+            let mut forged_closed = dirty_ready_session();
+            forged_closed.state = VbSessionState::Closed;
+            let before = refusal_snapshot(&forged_closed);
+            assert_eq!(
+                dispatch(&mut forged_closed, op),
+                Err(VbDispatchError::TerminalClosed {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "forged dirty Closed {op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &forged_closed,
+                format_args!("forged dirty Closed {op:?}"),
+            );
+            assert_dirty_beside_states(&forged_closed);
+            assert_eq!(forged_closed.next_export_id, 2);
+        }
+        let mut admitted = VbSession::new();
+        assert_eq!(
+            dispatch(&mut admitted, VbDispatchOp::Detach),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(
+            dispatch(&mut admitted, VbDispatchOp::DetachAck),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(
+            admitted.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::HelloAccepted(granted),
+            "refused detach pair pre-HELLO still admits a later HELLO"
+        );
+        assert!(admitted.is_ready());
+        let mut confirm = subgrid_awaiting_bye_ack();
+        assert_eq!(
+            dispatch(&mut confirm, VbDispatchOp::DetachAck),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(
+            dispatch(&mut confirm, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            }),
+            "refused DetachAck still admits the ByeAck confirm"
+        );
+        assert!(confirm.is_closed());
+        assert_beside_states_empty(&confirm);
+    }
 }
