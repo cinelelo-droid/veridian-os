@@ -65,6 +65,13 @@ pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
 /// (CSpace here, VSpace + TCB via the post-switch reaper) completes in
 /// another context. No POSIX semantics: this is capability-model exit.
 pub const SYS_PROCESS_EXIT: u64 = 49;
+/// D-door (Lane 3, Wave 3): wait for a deceased thread's exit notice.
+/// RDI = TCB CPtr naming the deceased (READ right required; the binding is
+/// read stale-tolerant so a reaped incarnation's staged death stays
+/// claimable). Parks the caller on the notice via the reply-target
+/// machinery; returns the status word in RAX, or u64::MAX when unresolvable
+/// (bad cap, unknown target, no rendezvous yet, already claimed).
+pub const SYS_EXIT_WAIT: u64 = 50;
 
 // ── C1/C3 (PLAN-PHASE7 7.4): typed IPC errors ──────────────────────────
 //

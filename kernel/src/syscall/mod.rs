@@ -1231,10 +1231,116 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 scheduler::cancel_pending_exit(self_identity);
                 return u64::MAX;
             }
+            // D-door stamp (Lane 3, Wave 3): publish the orderly-exit
+            // transition before the permanent switch. The exit door carries
+            // no status argument, so the code is 0. First-terminal-wins; a
+            // TableFull refusal never blocks the teardown.
+            scheduler::note_thread_exit(
+                self_identity,
+                crate::sched::lifetime::exit_status_word(
+                    crate::sched::lifetime::EXIT_CLASS_EXITED,
+                    0,
+                ),
+            );
             crate::serial_println!("[A3] process exit: thread {} exiting", self_idx);
             scheduler::block_current(ThreadState::Inactive);
             // Unreachable in practice: an Inactive thread never resumes.
             u64::MAX
+        }
+        SYS_EXIT_WAIT => {
+            // D-door (Lane 3, Wave 3): wait for a deceased thread's exit
+            // notice. RDI = TCB CPtr naming the deceased (READ required).
+            // The binding is read stale-tolerant on purpose: a reaped
+            // incarnation's staged death stays claimable through its bound
+            // identity (the generation barrier rules out ABA confusion), so
+            // liveness is NOT required here — only the cap gate is enforced.
+            // Returns the status word, or u64::MAX when unresolvable.
+            let cap = match lookup_cptr(frame.rdi) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_EXIT_WAIT: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if let Err(deny) =
+                crate::sched::lifetime::admit_exit_wait_cap(
+                    cap.cap_type == CapType::Tcb,
+                    cap.has_right(CapRights::READ),
+                )
+            {
+                crate::serial_println!("[SYSCALL] SYS_EXIT_WAIT: {:?}", deny);
+                return u64::MAX;
+            }
+            let bound = crate::cap::space::with_tcb_object_mut(
+                cap.object_ref,
+                |tcb_obj| tcb_obj.bound_thread(),
+            )
+            .flatten();
+            let deceased =
+                match crate::sched::lifetime::resolve_exit_wait_target(bound) {
+                    Ok(identity) => identity,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_EXIT_WAIT: {:?}", err);
+                        return u64::MAX;
+                    }
+                };
+            let waiter = match scheduler::current_thread_idx().and_then(|idx| {
+                scheduler::with_tcb_mut(idx, |tcb| TcbIdentity::new(idx, tcb.generation))
+            }) {
+                Some(identity) => identity,
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_EXIT_WAIT: no current thread");
+                    return u64::MAX;
+                }
+            };
+            // Publish the wait state BEFORE registering (endpoint pattern):
+            // a death landing before the switch fence defers the wake
+            // instead of losing it.
+            let published = scheduler::with_tcb_mut(waiter.index, |tcb| {
+                if tcb.generation != waiter.generation
+                    || tcb.dying
+                    || tcb.state != ThreadState::Running
+                {
+                    return false;
+                }
+                tcb.state = ThreadState::BlockedOnReceive;
+                tcb.set_reply_target(deceased.index, deceased.generation);
+                true
+            })
+            .unwrap_or(false);
+            if !published {
+                return u64::MAX;
+            }
+            match scheduler::exit_wait_register(deceased, waiter) {
+                Ok(crate::sched::lifetime::ExitDelivery::Delivered(_)) => {
+                    // Death already staged: stay runnable, claim inline.
+                    scheduler::unpublish_exit_wait(waiter, deceased);
+                }
+                Ok(crate::sched::lifetime::ExitDelivery::Parked) => {
+                    scheduler::block_current(ThreadState::BlockedOnReceive);
+                    scheduler::unpublish_exit_wait(waiter, deceased);
+                    // A racing IPC delivery may have woken us instead of the
+                    // death notice; the claim below refuses with NotNotified
+                    // and the door returns u64::MAX. The message stays queued
+                    // for a later RECV.
+                }
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_EXIT_WAIT: {:?}", err);
+                    scheduler::unpublish_exit_wait(waiter, deceased);
+                    return u64::MAX;
+                }
+                Ok(crate::sched::lifetime::ExitDelivery::Pending) => {
+                    // Unreachable: registration never stages a death, it
+                    // parks or meets one. Fail closed.
+                    crate::serial_println!("[SYSCALL] SYS_EXIT_WAIT: unexpected Pending");
+                    scheduler::unpublish_exit_wait(waiter, deceased);
+                    return u64::MAX;
+                }
+            }
+            crate::sched::lifetime::ExitWaitResult::from(
+                scheduler::exit_wait_claim(deceased, waiter),
+            )
+            .rax()
         }
         SYS_TCB_DELETE => {
             // RDI = TCB CPtr (bound target)
