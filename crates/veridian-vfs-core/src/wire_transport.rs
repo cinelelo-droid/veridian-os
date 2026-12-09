@@ -10,6 +10,10 @@
 //! the reply framing defined in this module, pushed through the same
 //! word-frame stage, decoded, rebuilt, and validated before it is
 //! returned.  This proves the codec end-to-end inside one process.
+//! Every frame crosses that word stage through a
+//! [`WordFrameQueue`]: one 8-word send per frame into a FIFO,
+//! one 8-word recv back out (the guest door granularity; see
+//! [`WordFrameQueue::send_words`]).
 //!
 //! The transport is **host-side only**: it touches no syscall, no
 //! guest endpoint, and no kernel path.  The guest transport it
@@ -80,6 +84,7 @@
 //! errors, never panics.
 
 use alloc::boxed::Box;
+use alloc::collections::VecDeque;
 
 use crate::error::{VfsError, VfsResult, VfsResultCode};
 use crate::inprocess_transport::InProcessVfsTransport;
@@ -104,7 +109,8 @@ use crate::types::{
 };
 use crate::wire_codec::{
     decode_request, encode_request, encode_request_two_path, encoded_len_two_path,
-    frame_to_words, words_to_frame, WireRequest, WIRE_FRAME_BYTES, WIRE_MAX_PATH_LEN,
+    frame_to_words, words_to_frame, WireRequest, WIRE_FRAME_BYTES, WIRE_FRAME_WORDS,
+    WIRE_MAX_PATH_LEN,
 };
 
 /// Frame-0 magic for reply messages: the ASCII bytes `VFS2` LE.
@@ -477,15 +483,106 @@ pub enum WireDataFault {
     GarbageData,
 }
 
-/// Push every frame in `buf` through `frame_to_words` + `words_to_frame`
-/// and back, in place.  `buf.len()` must be a whole number of frames
-/// (guaranteed by the encoders); size errors are impossible and the
-/// transforms are total.
-fn words_round_trip(buf: &mut [u8]) {
-    for frame in buf.chunks_mut(WIRE_FRAME_BYTES) {
-        if let Ok(words) = frame_to_words(frame) {
-            let _ = words_to_frame(&words, frame);
+/// Host-side FIFO queue of whole 8-word wire frames: the mirror
+/// of the guest door in `init/src/runtime.rs`, where one
+/// `send_words` syscall carries at most 8 words (empty or over
+/// 8 words returns `u64::MAX` without issuing the syscall) and
+/// one `recv` lands in an 8-word output slot.  Every frame this
+/// queue carries enters through `frame_to_words` (exactly 8
+/// words per send) and leaves through `words_to_frame`, in
+/// send order, so a `VfsClient` over the queue-backed loopback
+/// exercises the same send/recv granularity the guest shell
+/// will use.  Refusals are typed: a send that is not exactly
+/// one whole frame is `InvalidMessageSize` and queues nothing
+/// (the guest door never emits partial frames, so nothing is
+/// padded short); a recv on an empty queue is `WouldBlock`
+/// (the guest recv would block) and writes nothing.
+#[derive(Debug, Clone, Default)]
+pub struct WordFrameQueue {
+    frames: VecDeque<[u64; WIRE_FRAME_WORDS]>,
+    sent_frames: u64,
+    received_frames: u64,
+}
+
+impl WordFrameQueue {
+    /// An empty queue with zeroed counters.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Queue one send of exactly 8 words.  Any other length —
+    /// empty, partial, or over the guest 8-word ceiling — is
+    /// `InvalidMessageSize`, queues nothing, counters untouched.
+    pub fn send_words(&mut self, words: &[u64]) -> VfsResult<()> {
+        if words.len() != WIRE_FRAME_WORDS {
+            return Err(VfsError::InvalidMessageSize);
         }
+        let mut frame = [0u64; WIRE_FRAME_WORDS];
+        frame.copy_from_slice(words);
+        self.frames.push_back(frame);
+        self.sent_frames += 1;
+        Ok(())
+    }
+
+    /// Dequeue the oldest queued send as its 8 words.
+    /// `WouldBlock` when the queue is empty.
+    pub fn recv_words(&mut self) -> VfsResult<[u64; WIRE_FRAME_WORDS]> {
+        let frame = self.frames.pop_front().ok_or(VfsError::WouldBlock)?;
+        self.received_frames += 1;
+        Ok(frame)
+    }
+
+    /// Queue one whole 64-byte frame (`frame_to_words` + send).
+    pub fn send_frame(&mut self, frame: &[u8]) -> VfsResult<()> {
+        let words = frame_to_words(frame)?;
+        self.send_words(&words)
+    }
+
+    /// Dequeue the oldest queued frame into `out` (recv +
+    /// `words_to_frame`).  An undersized `out` is refused
+    /// before anything is dequeued; an empty queue is
+    /// `WouldBlock` and writes nothing.
+    pub fn recv_frame(&mut self, out: &mut [u8]) -> VfsResult<()> {
+        if out.len() < WIRE_FRAME_BYTES {
+            return Err(VfsError::InvalidMessageSize);
+        }
+        let words = self.recv_words()?;
+        words_to_frame(&words, out)
+    }
+
+    /// Push every frame in `buf` through the queue and back:
+    /// all frames are sent first (one 8-word send each), then
+    /// all are received in FIFO order into the same buffer.
+    /// `buf.len()` must be a whole number of frames (guaranteed
+    /// by the encoders); a partial trailing frame is refused
+    /// before anything is sent.  On success the queue is back
+    /// to its prior depth and `buf` is byte-identical.
+    pub fn round_trip_frames(&mut self, buf: &mut [u8]) -> VfsResult<()> {
+        if !buf.len().is_multiple_of(WIRE_FRAME_BYTES) {
+            return Err(VfsError::InvalidMessageSize);
+        }
+        for frame in buf.chunks(WIRE_FRAME_BYTES) {
+            self.send_frame(frame)?;
+        }
+        for frame in buf.chunks_mut(WIRE_FRAME_BYTES) {
+            self.recv_frame(frame)?;
+        }
+        Ok(())
+    }
+
+    /// Frames currently queued (sent but not yet received).
+    pub fn queued_frames(&self) -> usize {
+        self.frames.len()
+    }
+
+    /// Whole frames accepted by send since construction.
+    pub fn sent_frames(&self) -> u64 {
+        self.sent_frames
+    }
+
+    /// Whole frames delivered by recv since construction.
+    pub fn received_frames(&self) -> u64 {
+        self.received_frames
     }
 }
 
@@ -706,6 +803,7 @@ fn err_ack_claim(
 #[derive(Debug, Clone)]
 pub struct WireLoopbackTransport {
     inner: InProcessVfsTransport,
+    word_queue: WordFrameQueue,
     req_buf: Box<[u8]>,
     reply_buf: Box<[u8]>,
     data_wire: Box<[u8]>,
@@ -719,6 +817,7 @@ impl WireLoopbackTransport {
     pub fn new(inner: InProcessVfsTransport) -> Self {
         Self {
             inner,
+            word_queue: WordFrameQueue::new(),
             req_buf: alloc::boxed::Box::new([0u8; WIRE_REQUEST_BUF_BYTES]),
             reply_buf: alloc::boxed::Box::new([0u8; WIRE_REPLY_BUF_BYTES]),
             data_wire: alloc::boxed::Box::new([0u8; WIRE_DATA_BUF_BYTES]),
@@ -736,6 +835,18 @@ impl WireLoopbackTransport {
     /// Return a mutable reference to the inner typed transport.
     pub fn inner_mut(&mut self) -> &mut InProcessVfsTransport {
         &mut self.inner
+    }
+
+    /// Return a reference to the word-frame queue every frame
+    /// crosses (depth and send/recv counters; the queue is
+    /// drained again between operations).
+    pub fn word_queue(&self) -> &WordFrameQueue {
+        &self.word_queue
+    }
+
+    /// Return a mutable reference to the word-frame queue.
+    pub fn word_queue_mut(&mut self) -> &mut WordFrameQueue {
+        &mut self.word_queue
     }
 
     /// Schedule a one-shot corruption of the next reply's wire bytes.
@@ -778,7 +889,11 @@ impl WireLoopbackTransport {
             Some(second) => encode_request_two_path(&mut self.req_buf, wire, second)?,
             None => encode_request(&mut self.req_buf, wire)?,
         };
-        words_round_trip(&mut self.req_buf[..codec_len]);
+        {
+            let queue = &mut self.word_queue;
+            let buf = &mut self.req_buf[..codec_len];
+            queue.round_trip_frames(buf)?;
+        }
         let dec = decode_request(&self.req_buf[..codec_len])?;
         if dec.opcode != wire.opcode
             || dec.request_id != wire.request_id
@@ -830,7 +945,11 @@ impl WireLoopbackTransport {
             header.payload_size,
             payload,
         )?;
-        words_round_trip(&mut self.reply_buf[..n]);
+        {
+            let queue = &mut self.word_queue;
+            let buf = &mut self.reply_buf[..n];
+            queue.round_trip_frames(buf)?;
+        }
         let effective = self.apply_reply_fault(n);
         let dec = decode_reply(&self.reply_buf[..effective])?;
         if dec.opcode != opcode {
@@ -888,7 +1007,11 @@ impl WireLoopbackTransport {
     /// refused — callers return it before dispatching.
     fn data_round_trip(&mut self, payload: &[u8]) -> VfsResult<usize> {
         let n = encode_data(&mut self.data_wire, payload)?;
-        words_round_trip(&mut self.data_wire[..n]);
+        {
+            let queue = &mut self.word_queue;
+            let buf = &mut self.data_wire[..n];
+            queue.round_trip_frames(buf)?;
+        }
         let effective = self.apply_data_fault(n);
         let m = decode_data(&self.data_wire[..effective], &mut self.data_decoded)?;
         if m != payload.len() || self.data_decoded[..m] != payload[..] {
@@ -4806,5 +4929,198 @@ mod tests {
             Err(VfsError::InvalidInput),
             "swapped chunks"
         );
+    }
+
+    /// Word-queue guard pin (wave 33 lane 2): the guest door
+    /// (init send_words) refuses an empty send or a send over 8
+    /// words by returning u64::MAX without issuing the syscall.
+    /// The host queue mirrors that guard as a typed refusal at
+    /// its send_words API, and refuses a partial frame too: the
+    /// frame door only ever sends whole 8-word frames produced
+    /// by frame_to_words, so nothing is ever padded or queued
+    /// short.  A refused send leaves queue and counters untouched.
+    #[test]
+    fn word_queue_send_refuses_empty_oversize_and_partial_sends() {
+        let mut q = WordFrameQueue::new();
+        assert_eq!(q.send_words(&[]), Err(VfsError::InvalidMessageSize));
+        assert_eq!(
+            q.send_words(&[0u64; 9]),
+            Err(VfsError::InvalidMessageSize)
+        );
+        assert_eq!(
+            q.send_words(&[0u64; 7]),
+            Err(VfsError::InvalidMessageSize)
+        );
+        assert_eq!(
+            q.send_frame(&[0u8; 63]),
+            Err(VfsError::InvalidMessageSize)
+        );
+        assert_eq!(q.queued_frames(), 0);
+        assert_eq!(q.sent_frames(), 0);
+        assert_eq!(q.received_frames(), 0);
+
+        let words = [1u64, 2, 3, 4, 5, 6, 7, 8];
+        assert_eq!(q.send_words(&words), Ok(()));
+        assert_eq!(q.queued_frames(), 1);
+        assert_eq!(q.recv_words(), Ok(words));
+        assert_eq!(q.sent_frames(), 1);
+        assert_eq!(q.received_frames(), 1);
+        assert_eq!(q.queued_frames(), 0);
+    }
+
+    /// Word-queue FIFO pin: whole frames entered with send_frame
+    /// leave with recv_frame in the same order, byte-identical,
+    /// and a recv on an empty queue is a typed WouldBlock that
+    /// writes nothing (the guest door would block; the host
+    /// queue must not invent a zero frame).
+    #[test]
+    fn word_queue_fifo_frame_round_trip_and_empty_recv() {
+        let mut q = WordFrameQueue::new();
+        let mut empty = [7u8; WIRE_FRAME_BYTES];
+        assert_eq!(q.recv_frame(&mut empty), Err(VfsError::WouldBlock));
+        assert_eq!(empty, [7u8; WIRE_FRAME_BYTES]);
+
+        let frame_a: Vec<u8> = (0..WIRE_FRAME_BYTES).map(|i| (i as u8) ^ 0xA5).collect();
+        let frame_b: Vec<u8> = (0..WIRE_FRAME_BYTES).map(|i| 0xFFu8 - i as u8).collect();
+        q.send_frame(&frame_a).unwrap();
+        q.send_frame(&frame_b).unwrap();
+        assert_eq!(q.queued_frames(), 2);
+
+        let mut out = [0u8; WIRE_FRAME_BYTES];
+        q.recv_frame(&mut out).unwrap();
+        assert_eq!(out.as_slice(), frame_a.as_slice());
+        q.recv_frame(&mut out).unwrap();
+        assert_eq!(out.as_slice(), frame_b.as_slice());
+        assert_eq!(q.sent_frames(), 2);
+        assert_eq!(q.received_frames(), 2);
+        assert_eq!(q.queued_frames(), 0);
+        assert_eq!(q.recv_words(), Err(VfsError::WouldBlock));
+    }
+
+    /// Word-queue data-plane pin: a maximal 4096-byte data
+    /// message is 129 frames (1 trailer header + 64 header and
+    /// payload pairs), and every one of those frames crosses
+    /// the queue as one 8-word send plus one 8-word recv,
+    /// landing byte-identical with the queue drained.
+    #[test]
+    fn word_queue_data_plane_4096_moves_129_frames() {
+        let payload = data_pattern(WIRE_DATA_MAX_LEN);
+        assert_eq!(WIRE_DATA_MAX_LEN, 4096);
+        let encoded = encode_data_ok(&payload);
+        assert_eq!(encoded.len(), 8256);
+        assert_eq!(encoded.len() / WIRE_FRAME_BYTES, 129);
+
+        let mut buf = encoded.clone();
+        let mut q = WordFrameQueue::new();
+        q.round_trip_frames(&mut buf).unwrap();
+        assert_eq!(buf, encoded);
+        assert_eq!(q.sent_frames(), 129);
+        assert_eq!(q.received_frames(), 129);
+        assert_eq!(q.queued_frames(), 0);
+
+        let mut decoded = vec![0u8; WIRE_DATA_MAX_LEN];
+        assert_eq!(decode_data(&buf, &mut decoded).unwrap(), 4096);
+        assert_eq!(decoded, payload);
+    }
+
+    /// Word-adapter client pin: VfsClient over the queue-backed
+    /// wire loopback to VfsServer runs open/create, write, read
+    /// and readdir at guest-door granularity.  The 4096-byte
+    /// write crosses as 132 queued frames in all (1 request
+    /// frame + 129 data-plane frames + 2 reply frames), the
+    /// read likewise, and the queue is drained with balanced
+    /// counters after every operation.
+    #[test]
+    fn word_adapter_client_open_write_read_readdir_4096() {
+        let (srv, pid) = make_server();
+        let mut mem = MockUserMemory::new();
+        mem.register_readonly(0x1000, b"/bigfile").unwrap();
+        mem.register_readonly(0x1100, b"/").unwrap();
+        mem.register_writable(0x2000, 4096).unwrap();
+        // Path-shaped payload with short components, so the
+        // writable-region readback via read_path accepts it.
+        let pattern4096: Vec<u8> = (0..4096)
+            .map(|i| {
+                if i % 64 == 0 {
+                    b'/'
+                } else {
+                    b'a' + ((i / 64 + i % 64) % 26) as u8
+                }
+            })
+            .collect();
+        mem.register_readonly(0x3000, &pattern4096).unwrap();
+        let mut client = VfsClient::new(
+            pid,
+            WireLoopbackTransport::new(InProcessVfsTransport::new(srv, mem)),
+        );
+
+        let fd = client
+            .create(
+                PathRef::new(0x1000, 8),
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+            )
+            .unwrap();
+
+        let sent_before = client.transport_mut().word_queue().sent_frames();
+        assert_eq!(
+            client.write(fd, BufferRef::new(0x3000, 4096)).unwrap(),
+            4096
+        );
+        {
+            let q = client.transport_mut().word_queue();
+            assert_eq!(q.sent_frames() - sent_before, 132);
+            assert_eq!(q.sent_frames(), q.received_frames());
+            assert_eq!(q.queued_frames(), 0);
+        }
+        assert_eq!(client.stat(fd).unwrap().size, 4096);
+
+        assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+        let sent_before = client.transport_mut().word_queue().sent_frames();
+        assert_eq!(
+            client.read(fd, BufferRef::new(0x2000, 4096)).unwrap(),
+            4096
+        );
+        {
+            let q = client.transport_mut().word_queue();
+            assert_eq!(q.sent_frames() - sent_before, 132);
+            assert_eq!(q.sent_frames(), q.received_frames());
+            assert_eq!(q.queued_frames(), 0);
+        }
+        let delivered = client
+            .transport_mut()
+            .inner()
+            .memory()
+            .read_path(PathRef::new(0x2000, 4096))
+            .unwrap()
+            .as_bytes()
+            .to_vec();
+        assert_eq!(delivered, pattern4096);
+        client.close(fd).unwrap();
+
+        let dir_fd = client
+            .open(
+                PathRef::new(0x1100, 1),
+                OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+                FileMode::new_directory(0o755),
+            )
+            .unwrap();
+        let mut names: Vec<Vec<u8>> = Vec::new();
+        while let Some(entry) = client.readdir(dir_fd).unwrap() {
+            let name_len = entry.name_len as usize;
+            assert!(name_len <= crate::ipc::VFS_DIRENT_NAME_MAX);
+            names.push(entry.name[..name_len].to_vec());
+        }
+        client.close(dir_fd).unwrap();
+        assert!(
+            names.iter().any(|n| n.as_slice() == b"bigfile"),
+            "readdir must list the created file"
+        );
+
+        assert_eq!(client.open_fd_count(), 0);
+        let q = client.transport_mut().word_queue();
+        assert!(q.sent_frames() >= 129);
+        assert_eq!(q.sent_frames(), q.received_frames());
+        assert_eq!(q.queued_frames(), 0);
     }
 }
