@@ -534,13 +534,20 @@ pub(crate) fn tcb_configure(
     cspace_root_cptr: u64,
 ) -> u64 {
     unsafe {
-        syscall(
+        // Wave-13 integrator fix (Lane 8 verify12 REQUEST-CHANGES):
+        // the 6-arg syscall() leaves R12 unspecified, and the
+        // kernel reads the (R9, R12) pair verbatim — garbage R12
+        // would be taken as an arg-block length. Pass the exact
+        // legacy zero pair explicitly via syscall7.
+        syscall7(
             SYS_TCB_CONFIGURE,
             tcb_cptr,
             entry,
             user_stack_top,
             vspace_root,
             cspace_root_cptr,
+            0,
+            0,
         )
     }
 }

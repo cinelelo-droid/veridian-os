@@ -181,12 +181,12 @@ fn lane8_wave12_argv_init_runtime_r12_exposure_pin() {
     let wrapper = window(&runtime, "pub(crate) fn tcb_configure(", "pub(crate) fn tcb_start(");
     assert!(wrapper.contains("SYS_TCB_CONFIGURE"));
     assert!(
-        wrapper.contains("syscall(") && !wrapper.contains("syscall7("),
-        "init runtime wrapper currently uses R12-less syscall() (flip on fix)"
+        wrapper.contains("syscall7(") && !wrapper.contains("syscall("),
+        "init runtime wrapper must use syscall7 with an explicit arg pair (wave-13 fix)"
     );
     assert!(
-        !wrapper.contains(", 0, 0)"),
-        "init runtime wrapper passes no explicit 0/0 arg pair (flip on fix)"
+        wrapper.contains(", 0, 0)"),
+        "init runtime wrapper passes the exact legacy 0/0 arg pair (wave-13 fix)"
     );
     // The exposed call sites are the init payload's: main and
     // loader both glob-import the runtime module whose wrapper
@@ -205,12 +205,11 @@ fn lane8_wave12_argv_init_runtime_r12_exposure_pin() {
     assert!(sys.contains("let arg_block_carried = !(frame.r9 == 0 && frame.r12 == 0);"));
 }
 
-/// START consumption is an honestly documented gap, not a
-/// delivered claim: the spawn module doc says consumption at
-/// START is not yet wired and the block is not yet delivered to
-/// user memory, the `SYS_TCB_START` arm never touches `arg_block`,
-/// and the only kernel references are the TCB fields, their
-/// zero-init, the CONFIGURE store, and that doc.
+/// START consumption landed (Lane 1 wave-13): the spawn module
+/// doc says consumption at START landed, the scheduler funnel
+/// (`deliver_arg_block_at_start`) delivers via the stored-plan
+/// copy, and the `SYS_TCB_START` arm itself still never touches
+/// `arg_block` (delivery lives in the start funnel it calls).
 #[test]
 fn lane8_wave12_argv_start_consumption_gap_honest_pin() {
     let spawn = source_pins::read_anchor("kernel/src/sched/spawn.rs");
@@ -224,10 +223,14 @@ fn lane8_wave12_argv_start_consumption_gap_honest_pin() {
         .collect::<Vec<_>>()
         .join("\n");
     let doc = normalized(&stripped);
-    assert!(doc.contains("consumption at START (placing the block on the target stack"));
-    assert!(doc.contains("is not yet wired"));
-    assert!(doc.contains("not yet delivered to user memory"));
+    assert!(doc.contains("Consumption at START landed (Lane 1 wave-13)"));
+    assert!(!doc.contains("is not yet wired"));
+    assert!(!doc.contains("not yet delivered to user memory"));
     assert!(doc.contains("carriage LANDED (Lane 3 proc11)"));
+    let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    assert!(sched.contains("fn deliver_arg_block_at_start("));
+    assert!(sched.contains("deliver_arg_block_at_start(thread_idx, generation)?;"));
+    assert!(sched.contains("copy_to_user_in_vspace(vspace, layout.block_ptr"));
     let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
     let start_arm = window(&sys, "SYS_TCB_START =>", "SYS_THREAD_ID =>");
     assert!(
