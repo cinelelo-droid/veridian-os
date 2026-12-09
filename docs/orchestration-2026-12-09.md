@@ -1893,3 +1893,13 @@ All 9 lanes delivered, tests/pins/spec only (ZERO production files changed vs wa
 Architect-verified gates on integrated tip: r01a 2314 passed / 0 failed / 19 ignored; vfs-core 1428; shared vb_decide 150; abi-freeze/slots/inv-sym PASS; fixtures 62+29+76+serial69 PASS. Kernel/init/D1/ESP pins carry over unchanged (no production diff). 2 lib.rs unions.
 
 Status remains TESTED at most; nothing BOOTED (QEMU still absent, user sudo install pending).
+
+### Wave 46 (F1 LANDED, merged+pushed)
+
+Lane 3 implemented F1, the last open sec37 item: the VFS server task now runs under its own dedicated cspace root. `CPTR_VFS_SERVER_CSPACE_ROOT=2103` (init slot, radix 6) in vfs_boot.rs; SpawnTask order is reply-parent retype + server-root retype < mint 2101 READ badge0 -> server-local 1 (VFS_SERVER_RECV_SLOT) < mint 2102 WRITE badge0 -> server-local 2 (VFS_SERVER_SEND_SLOT) < tcb_configure with R8=root, vspace 0 < start, one short-circuit fail-closed chain (any refusal -> Fallback(SpawnTask), never configured half-built). GrantShellCap unchanged except the reply retype moved out (spawn guarantees the parent exists); serve loop renumbered to locals 1/2 and no longer touches 2100/2101/2102 or bootstrap slot 1. Radix 6 = dedicated-root precedent (kernel bounds [4..12]).
+
+Other lanes: L1 grant baseline pins, L2 integrated serve-path Write tests (+2), L4 Linux composed layout matrix (5), L5 vb BYE family (+5), L6 boot-order pins, L7 configure census (DENY single-zero-root: 10 zero sites / 7 TCBs post-F1), L8 F1 census pins, L9 clean (fixtures green, QEMU still absent). Integrator flips: vb 150->155 (derivations 155-31=124), vfs 1428->1430, wave38 guest-Write-refuse census 1->2, wave46 sec/census/boot/shell pins to post-F1 shape, serial wave41 grant literals to spawn/grant shape.
+
+Architect-verified gates on integrated tip: r01a 2342 passed / 0 failed / 19 ignored; vfs-core 1430; shared vb_decide 155; abi-freeze/slots/inv-sym PASS; fixtures 62+29+76+serial69 PASS; init rebuilt canonical 413184 B sha256 228c4b88... (new, F1 code); kernel ELF 12520864 B unchanged (no kernel diff); D1 double-build e4af856c... MATCH 8388608 B; ESP pin carries over (no agent payload source changed). Production diff vs wave45: init/src/main.rs + init/src/vfs_boot.rs only (plus test-only vb/vfs additions).
+
+Status remains TESTED at most; nothing BOOTED (QEMU still absent, user sudo install pending). F1 runtime legs (untyped/pool headroom at boot instant, refusal paths) are code-proven only, guest-unobserved.
