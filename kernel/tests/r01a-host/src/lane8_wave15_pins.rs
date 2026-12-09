@@ -141,7 +141,6 @@ fn lane8_wave15_spawn_agent_argv_producer_wiring_pin() {
 #[test]
 fn lane8_wave15_agent_starts_ignore_pair_and_legacy_wrapper_pin() {
     for (path, sig) in [
-        ("registry/src/main.rs", "pub extern \"C\" fn _start() -> ! {"),
         ("llm_agent/src/main.rs", "pub extern \"C\" fn _start() -> ! {"),
         ("vision_agent/src/main.rs", "pub extern \"C\" fn _start() -> ! {"),
     ] {
@@ -151,6 +150,17 @@ fn lane8_wave15_agent_starts_ignore_pair_and_legacy_wrapper_pin() {
             "{path} _start must take no arguments (delivered pair ignored)"
         );
     }
+    // Wave-17 flip: registry is now the second CONSUMER (shell15)
+    // via the shared libveridian helper; llm/vision stay no-arg.
+    let registry = source_pins::read_anchor("registry/src/main.rs");
+    assert!(
+        registry.contains("pub extern \"C\" fn _start(arg_ptr: u64, arg_len: u64) -> ! {"),
+        "registry _start must name the delivered pair (wave-17 consumer)"
+    );
+    assert!(
+        registry.contains("log_delivered_argv"),
+        "registry must consume the pair via the shared helper (wave-17)"
+    );
     let virtio = source_pins::read_anchor("crates/virtio-blk-driver/src/main.rs");
     // Wave-16 flip: virtio-blk is now the first CONSUMER (shell14);
     // agents still take no arguments.
@@ -883,9 +893,12 @@ fn lane8_wave15_markers14_layout_literal_drift_pin() {
         "markers14 pattern must exist under its wave-14 name"
     );
     // Wave-16 flip: pattern extended to the acpi_rsdt suffix (boot15).
+    // Wave-17 flip: the vmx layout line gained an optional
+    // ` acpi_fadt=0x...` suffix (linuxboot16 FADT), so the anchor
+    // admits it as an optional trailing group.
     assert!(
-        markers.contains("acpi_rsdt=0x[0-9a-fA-F]+[ \\t]*$"),
-        "markers14 pattern must anchor end-of-line after acpi_rsdt (wave-16)"
+        markers.contains("acpi_rsdt=0x[0-9a-fA-F]+( acpi_fadt=0x[0-9a-fA-F]+)?[ \\t]*$"),
+        "markers14 pattern must anchor end-of-line after optional acpi_fadt (wave-17)"
     );
     assert!(
         markers.contains("acpi_rsdp=0x[0-9a-fA-F]+ "),
@@ -894,27 +907,31 @@ fn lane8_wave15_markers14_layout_literal_drift_pin() {
     let boot_pats = window(&markers, "BOOT_STEP_PATTERNS = {", "\n}\n");
     assert_eq!(
         count(&boot_pats, ": re.compile("),
-        14,
-        "BOOT_STEP_PATTERNS must carry exactly 14 patterns (markers14)"
+        16,
+        "BOOT_STEP_PATTERNS must carry exactly 16 patterns (markers14 name retained; +2 wave-17 virtio argv)"
     );
 
     let vmx = source_pins::read_anchor("kernel/src/arch/x86_64/vmx.rs");
     let literal = "\"[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} \
-kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} acpi_rsdt={:#x}\"";
+kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} acpi_rsdt={:#x} acpi_fadt={:#x}\"";
     assert!(
         vmx.contains(literal),
-        "vmx layout literal must carry the wave-15 acpi_rsdt suffix"
+        "vmx layout literal must carry the wave-17 acpi_fadt suffix"
     );
     // The literal continues past the pattern's anchor point: the
     // rsdt field follows the rsdp field in the same format string.
     let rsdp_at = vmx.find("acpi_rsdp={:#x}").expect("rsdp placeholder");
     let rsdt_at = find_after(&vmx, rsdp_at, "acpi_rsdt={:#x}");
-    assert!(rsdp_at < rsdt_at, "acpi_rsdt suffix must follow acpi_rsdp in the literal");
+    let fadt_at = find_after(&vmx, rsdt_at, "acpi_fadt={:#x}");
+    assert!(
+        rsdp_at < rsdt_at && rsdt_at < fadt_at,
+        "acpi_fadt suffix must follow acpi_rsdt in the literal (wave-17)"
+    );
 
     let test_py = source_pins::read_anchor("tools/test_serial_log_markers.py");
     assert!(
-        test_py.contains("boot_markers_found=14/14"),
-        "python fixture must still count 14/14 (synthetic line lacks rsdt suffix)"
+        test_py.contains("boot_markers_found=16/16"),
+        "python fixture must still count 16/16 (wave-17)"
     );
 }
 

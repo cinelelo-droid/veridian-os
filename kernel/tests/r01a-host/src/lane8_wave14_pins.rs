@@ -581,9 +581,9 @@ fn lane8_wave14_rsdp_threading_and_honesty_pin() {
         "validate_linux_payload must thread the placement gate over composed ranges"
     );
     assert!(
-        linux_boot.contains("no XSDT (or any other ACPI")
-            && linux_boot.contains("beyond the empty RSDT) is fabricated"),
-        "builder doc must state nothing beyond the empty RSDT is fabricated (wave-15)"
+        linux_boot.contains("no MADT, XSDT, or any other")
+            && linux_boot.contains("table entry is fabricated behind it"),
+        "builder doc must state nothing beyond the FADT entry is fabricated (wave-17)"
     );
     let blockers =
         source_pins::read_anchor("docs/validation/2026-12-09-linux-guest-boot-blockers.md");
@@ -791,8 +791,8 @@ fn lane8_wave14_markers13_literals_exist_pin() {
     );
     let test_py = source_pins::read_anchor("tools/test_serial_log_markers.py");
     assert!(
-        test_py.contains("boot_markers_found=14/14"),
-        "fixture expectation must count all 14 boot-step patterns (wave-15)"
+        test_py.contains("boot_markers_found=16/16"),
+        "fixture expectation must count all 16 boot-step patterns (wave-17)"
     );
     assert!(
         markers.contains("boot_vmx_linux_layout_acpi_rsdp"),

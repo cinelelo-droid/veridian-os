@@ -508,8 +508,12 @@ fn lane8_wave13_sec11_six_edit_wrapped_sites_pin() {
     assert_eq!(sites.len(), 6, "exactly six sec11 wrap sites");
     for (n, &at) in sites.iter().enumerate() {
         let slice = &sys[at..(at + 900).min(sys.len())];
+        // Wave-17: the fault-snapshot site opens EDIT guard-held
+        // (`lock_page_table_edit()` + `drop(_edit);`) instead of the
+        // closure accessor; both opens are EDIT-first.
         let edit = slice
             .find("with_page_table_edit_locked(|| {")
+            .or_else(|| slice.find("lock_page_table_edit();"))
             .unwrap_or_else(|| panic!("site {n} must open EDIT"));
         assert!(
             slice.contains("let copy_result"),
@@ -524,7 +528,17 @@ fn lane8_wave13_sec11_six_edit_wrapped_sites_pin() {
                 .find("write_fault_snapshot_output(")
                 .expect("site copy fn")
         });
-        let close = find_after(slice, copy_at, "});");
+        // Close is the closure end `});` (accessor sites) or the
+        // guard drop (wave-17 guard-held site), whichever comes
+        // first after the copy.
+        let close_closure = slice[copy_at..].find("});").map(|p| copy_at + p);
+        let close_drop = slice[copy_at..].find("drop(_edit);").map(|p| copy_at + p);
+        let close = match (close_closure, close_drop) {
+            (Some(a), Some(b)) => a.min(b),
+            (Some(a), None) => a,
+            (None, Some(b)) => b,
+            (None, None) => panic!("site {n} must close EDIT after the copy"),
+        };
         assert!(edit < copy_at && copy_at < close, "site {n}: EDIT < copy < close");
         assert!(
             !slice[edit..close].contains("serial_println!"),

@@ -140,7 +140,7 @@ BOOT_STEP_PATTERNS = {
         r"^\[HYP-LINUX\] layout boot_params=0x[0-9a-fA-F]+ "
         r"cmdline=0x[0-9a-fA-F]+\+\d+ kernel=0x[0-9a-fA-F]+\+\d+ "
         r"initramfs=.+\+\d+ acpi_rsdp=0x[0-9a-fA-F]+ "
-        r"acpi_rsdt=0x[0-9a-fA-F]+[ \t]*$"
+        r"acpi_rsdt=0x[0-9a-fA-F]+( acpi_fadt=0x[0-9a-fA-F]+)?[ \t]*$"
     ),
     # Wave-16: the virtio-blk driver's START argv consumer
     # (log_delivered_argv, crates/virtio-blk-driver/src/main.rs:578)

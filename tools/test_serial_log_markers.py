@@ -38,7 +38,7 @@ BOOT_LOG = """\
 Run /init as init process
 VeridianOS Linux guest init reached
 [SVM DEBUG] build_prepared_linux_guest entry
-[HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 kernel=0x1000000+12345 initramfs=None+0 acpi_rsdp=0xe0000 acpi_rsdt=0xe0030
+[HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 kernel=0x1000000+12345 initramfs=None+0 acpi_rsdp=0xe0000 acpi_rsdt=0xe0030 acpi_fadt=0xe0060
 [virtio-blk] argv=virtio-blk
 [virtio-blk] invalid argv pair
 """
@@ -171,15 +171,26 @@ class BootStepMarkerTests(unittest.TestCase):
         # they are patterned, not excluded; the legacy zero pair
         # prints nothing, so neither is ever required.
         root = Path(__file__).resolve().parent.parent
-        text = (root / "crates/virtio-blk-driver/src/main.rs").read_text(
+        # Wave-17 flip: the print bodies moved into the shared
+        # libveridian helper (tag + suffix prints); the driver
+        # delegates under its "[virtio-blk]" tag.
+        text = (root / "libveridian/src/syscalls.rs").read_text(
             encoding="utf-8"
         )
         for literal in (
-            'print("[virtio-blk] invalid argv pair\\n");',
-            'print("[virtio-blk] argv=");',
-            'print("[virtio-blk] argv=<non-utf8>\\n")',
+            'print(" invalid argv pair\\n");',
+            'print(" argv=");',
+            'print(" argv=<non-utf8>\\n");',
         ):
-            self.assertIn(literal, text, f"{literal!r} not in driver main.rs")
+            self.assertIn(literal, text, f"{literal!r} not in libveridian syscalls.rs")
+        drv = (root / "crates/virtio-blk-driver/src/main.rs").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            'log_delivered_argv("[virtio-blk]", arg_ptr, arg_len);',
+            drv,
+            "driver must delegate to the shared helper under its tag",
+        )
         log = GREEN_LOG + (
             "[virtio-blk] argv=virtio-blk\n"
             "[virtio-blk] invalid argv pair\n"
@@ -300,10 +311,13 @@ class BootStepMarkerTests(unittest.TestCase):
                 "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: "
                 "target has no VSpace",
             ],
+            "libveridian/src/syscalls.rs": [
+                'print(" invalid argv pair\\n");',
+                'print(" argv=");',
+                'print(" argv=<non-utf8>\\n");',
+            ],
             "crates/virtio-blk-driver/src/main.rs": [
-                'print("[virtio-blk] invalid argv pair\\n");',
-                'print("[virtio-blk] argv=");',
-                'print("[virtio-blk] argv=<non-utf8>\\n")',
+                'log_delivered_argv("[virtio-blk]", arg_ptr, arg_len);',
             ],
             "kernel/src/arch/x86_64/linux_boot.rs": [
                 "Run /init as init process",

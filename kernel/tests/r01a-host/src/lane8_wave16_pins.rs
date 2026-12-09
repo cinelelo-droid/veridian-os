@@ -63,14 +63,27 @@ fn normalized(src: &str) -> String {
 /// pair is therefore never dereferenced.
 #[test]
 fn lane8_wave16_virtio_argv_order_and_single_nul_strip_pin() {
+    // Wave-17 flip: the validation+log body moved into the shared
+    // libveridian helper (shell15); the driver delegates through a
+    // tag-binding wrapper and dereferences nothing itself. The
+    // order legs now pin the helper window.
     let drv = source_pins::read_anchor("crates/virtio-blk-driver/src/main.rs");
-    let w = window(&drv, "fn log_delivered_argv(", "pub extern \"C\" fn _start");
+    assert!(
+        drv.contains("libveridian::syscalls::log_delivered_argv(\"[virtio-blk]\", arg_ptr, arg_len);"),
+        "driver must delegate to the shared helper with its tag (wave-17)"
+    );
+    assert!(
+        !drv.contains("from_raw_parts"),
+        "driver must not dereference the pair itself (wave-17)"
+    );
+    let lib = source_pins::read_anchor("libveridian/src/syscalls.rs");
+    let w = window(&lib, "pub fn log_delivered_argv(", "pub fn virtio_setup_queue(");
     let zero_at = w.find("if arg_ptr == 0 && arg_len == 0 {").expect("zero-pair check");
     let invalid_at = w
         .find("if arg_ptr == 0 || arg_len == 0 || arg_len > MAX_ARG_BLOCK as u64 {")
         .expect("ptr/length validation");
     let invalid_log_at = w
-        .find("[virtio-blk] invalid argv pair")
+        .find("\" invalid argv pair\\n\"")
         .expect("invalid marker log");
     let deref_at = w
         .find("core::slice::from_raw_parts(arg_ptr as *const u8, len)")
@@ -86,7 +99,7 @@ fn lane8_wave16_virtio_argv_order_and_single_nul_strip_pin() {
     assert!(deref_at < strip_at && strip_at < utf8_at, "strip then utf8 after deref");
     assert_eq!(count(w, "from_raw_parts"), 1, "exactly one dereference site");
     assert!(
-        w.contains("[virtio-blk] argv=<non-utf8>"),
+        w.contains(" argv=<non-utf8>\\n"),
         "non-UTF-8 argv must log the fallback marker"
     );
     assert!(w.contains("print(name);"), "delivered name must be logged");
@@ -106,7 +119,10 @@ fn lane8_wave16_virtio_argv_order_and_single_nul_strip_pin() {
 #[test]
 fn lane8_wave16_virtio_zero_pair_untouched_and_start_wiring_pin() {
     let drv = source_pins::read_anchor("crates/virtio-blk-driver/src/main.rs");
-    let w = window(&drv, "fn log_delivered_argv(", "pub extern \"C\" fn _start");
+    // Wave-17 flip: zero-pair legs pin the shared helper window
+    // (the driver wrapper only forwards the pair).
+    let lib = source_pins::read_anchor("libveridian/src/syscalls.rs");
+    let w = window(&lib, "pub fn log_delivered_argv(", "pub fn virtio_setup_queue(");
     let zero_at = w.find("if arg_ptr == 0 && arg_len == 0 {").expect("zero-pair check");
     let invalid_at = w
         .find("if arg_ptr == 0 || arg_len == 0 || arg_len > MAX_ARG_BLOCK as u64 {")
@@ -130,7 +146,14 @@ fn lane8_wave16_virtio_zero_pair_untouched_and_start_wiring_pin() {
     let active_at = start.find("ring-3 driver active").expect("active print kept");
     let call_at = start.find("log_delivered_argv(arg_ptr, arg_len);").expect("consumer call");
     assert!(active_at < call_at, "consumption follows the probe/active prints");
-    assert!(drv.contains("const MAX_ARG_BLOCK: usize = 256;"), "driver bound mirror");
+    assert!(
+        !drv.contains("const MAX_ARG_BLOCK"),
+        "driver must not redeclare the bound; the helper owns the single mirror (wave-17)"
+    );
+    assert!(
+        lib.contains("pub const MAX_ARG_BLOCK: usize = 256;"),
+        "libveridian bound mirror the helper validates against (wave-17)"
+    );
     let spawn = source_pins::read_anchor("kernel/src/sched/spawn.rs");
     assert!(
         spawn.contains("pub const MAX_ARG_BLOCK: usize = 256;"),
@@ -385,25 +408,36 @@ fn lane8_wave16_fadt_stop_no_shared_pm_device_pin() {
     ] {
         assert!(fadt.contains(needle), "fadt.rs demand must stay: {needle}");
     }
+    // Wave-17 flip: the STOP resolved — linuxboot16 builds and
+    // loads a real FADT stamping the shared PM timer register,
+    // and VMX services that register in its PIO whitelist.
     let linux_boot = source_pins::read_anchor("kernel/src/arch/x86_64/linux_boot.rs");
-    for absent in ["build_linux_guest_fadt", "LINUX_GUEST_FADT_GPA", "LINUX_GUEST_FADT_LEN", "FACP"] {
-        assert!(!linux_boot.contains(absent), "linux_boot.rs must not build a FADT: {absent}");
+    for present in ["pub fn build_linux_guest_fadt(", "LINUX_GUEST_FADT_GPA", "LINUX_GUEST_FADT_LEN"] {
+        assert!(linux_boot.contains(present), "linux_boot.rs must build the guest FADT: {present}");
     }
     let vmx = source_pins::read_anchor("kernel/src/arch/x86_64/vmx.rs");
-    for absent in ["LINUX_GUEST_FADT", "build_linux_guest_fadt", "acpi_fadt"] {
-        assert!(!vmx.contains(absent), "vmx.rs must not load a FADT: {absent}");
+    for present in ["LINUX_GUEST_FADT_GPA", "build_linux_guest_fadt", "acpi_fadt"] {
+        assert!(vmx.contains(present), "vmx.rs must load the guest FADT: {present}");
     }
-    assert!(!vmx.contains("acpi_pm") && !vmx.contains("ACPI_PM"), "vmx has no ACPI PM device");
+    assert!(
+        vmx.contains("LINUX_GUEST_ACPI_PM_TIMER_PORT..=LINUX_GUEST_ACPI_PM_TIMER_PORT_LAST"),
+        "vmx PIO whitelist must service the shared PM timer register (wave-17)"
+    );
+    assert!(
+        vmx.contains("acpi_pm_timer.wrapping_add(1) & 0x00ffffff"),
+        "vmx PM timer must mirror the SVM increment-per-read 24-bit semantics (wave-17)"
+    );
     assert!(vmx.contains("fn emulate_linux_pio(io: &PortIoExit, frame: &mut VmExitFrame) -> bool {"), "VMX PIO whitelist fn");
     assert!(vmx.contains("PIC1_CMD | PIC2_CMD if io.size == 1 => {"), "PIC stub arm");
     assert!(vmx.contains("PIT_CH0..=PIT_CH2 if io.size == 1 => {"), "PIT stub arm");
     assert!(vmx.contains("_ => false,"), "unknown PIO port refused by whitelist");
     assert!(vmx.contains("return VmExitAction::Stop;"), "unknown IO stops the run");
-    assert!(vmx.contains("memory.load_at_gpa(LINUX_GUEST_RSDT_GPA, &build_linux_guest_rsdt())?;"), "only empty RSDT loaded");
+    assert!(vmx.contains("memory.load_at_gpa(LINUX_GUEST_RSDT_GPA, &build_linux_guest_rsdt())?;"), "RSDT loaded (wave-17: carrying the FADT entry)");
+    assert!(vmx.contains("memory.load_at_gpa(LINUX_GUEST_FADT_GPA, &build_linux_guest_fadt())?;"), "FADT loaded beside the RSDT (wave-17)");
     let svm = source_pins::read_anchor("kernel/src/arch/x86_64/svm.rs");
     for needle in [
         "const ACPI_PM_BASE: u16 = 0xc000;",
-        "acpi_pm_base: 0xc100,",
+        "acpi_pm_base: super::linux_boot::LINUX_GUEST_ACPI_PM_TIMER_BLOCK_BASE_PORT,",
         "fn is_acpi_pm_port(&self, port: u16) -> Option<(u16, u16)> {",
         "self.acpi_pm_timer = self.acpi_pm_timer.wrapping_add(1) & 0x00ffffff;",
     ] {
@@ -510,14 +544,15 @@ fn lane8_wave16_export_id_guard_rearm_skeleton_doc_pin() {
 fn lane8_wave16_markers_pattern_requires_both_suffixes_pin() {
     let vmx = source_pins::read_anchor("kernel/src/arch/x86_64/vmx.rs");
     assert!(
-        vmx.contains("[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} acpi_rsdt={:#x}"),
-        "vmx layout literal must carry both suffixes"
+        vmx.contains("[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} acpi_rsdt={:#x} acpi_fadt={:#x}"),
+        "vmx layout literal must carry both suffixes (wave-17: + acpi_fadt)"
     );
     let markers = source_pins::read_anchor("tools/serial_log_markers.py");
     let pats = window(&markers, "BOOT_STEP_PATTERNS = {", "\nWX_HEADER");
     assert!(pats.contains("\"boot_vmx_linux_layout_acpi_rsdp\": re.compile("), "pattern keeps wave-14 key");
     let rsdp_at = pats.find("acpi_rsdp=0x[0-9a-fA-F]+ ").expect("rsdp field required");
-    let rsdt_at = pats.find("acpi_rsdt=0x[0-9a-fA-F]+[ \\t]*$").expect("anchored rsdt end");
+    // Wave-17 flip: anchor admits the optional acpi_fadt suffix.
+    let rsdt_at = pats.find("acpi_rsdt=0x[0-9a-fA-F]+( acpi_fadt=0x[0-9a-fA-F]+)?[ \\t]*$").expect("anchored rsdt/fadt end");
     assert!(rsdp_at < rsdt_at, "rsdp must precede anchored rsdt");
 }
 
@@ -563,13 +598,16 @@ fn lane8_wave16_edit_guard_api_same_lock_no_new_takes_pin() {
     assert_eq!(count(&n, "PAGE_TABLE_EDIT_LOCK.lock()"), 3, "blocking: guard ctor + map + unmap");
     assert_eq!(count(&n, "PAGE_TABLE_EDIT_LOCK.try_lock()"), 1, "try: try ctor only");
     let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
-    assert_eq!(count(&sys, "with_page_table_edit_locked"), 9, "syscall takes unchanged");
+    // Wave-17 flip: the fault-snapshot site migrated to the guard
+    // (sec15 first use): 8 accessor takes + exactly 1 blocking
+    // guard take in syscall/mod.rs; scheduler stays guard-free.
+    assert_eq!(count(&sys, "with_page_table_edit_locked"), 8, "syscall accessor takes (fault site guard-held, wave-17)");
+    assert_eq!(count(&sys, "lock_page_table_edit()"), 1, "syscall guard takes: fault-snapshot site only (wave-17)");
+    assert!(!sys.contains("try_page_table_edit_locked"), "syscall must not use the try guard ctor");
     let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
     assert_eq!(count(&sched, "with_page_table_edit_locked"), 2, "scheduler takes unchanged");
-    for (label, src) in [("syscall/mod.rs", &sys), ("scheduler.rs", &sched)] {
-        assert!(
-            !src.contains("PageTableEditGuard") && !src.contains("lock_page_table_edit") && !src.contains("try_page_table_edit_locked"),
-            "{label} must not use the guard yet"
-        );
-    }
+    assert!(
+        !sched.contains("PageTableEditGuard") && !sched.contains("lock_page_table_edit") && !sched.contains("try_page_table_edit_locked"),
+        "scheduler.rs must not use the guard yet"
+    );
 }

@@ -46,8 +46,8 @@ fn lane8_wave11_usercopy_edit_span_both_sites_pin() {
         .collect();
     assert_eq!(
         edits.len(),
-        9,
-        "exactly nine EDIT takes (2 sec9 peer + 1 proc12 copy-in + 6 sec11 active)"
+        8,
+        "exactly eight accessor EDIT takes (2 sec9 peer + 1 proc12 copy-in + 5 sec11 active; the fault-snapshot sec11 site is PageTableEditGuard-held since wave-17)"
     );
     assert_eq!(
         sys.matches("write_recv_output_to_vspace(").count(),
