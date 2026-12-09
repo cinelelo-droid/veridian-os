@@ -1,0 +1,15 @@
+# VeridianOS reproducible D1 disk image pin — Lane 9 Wave-9 (host-side only).
+# Canonical builder: tools/build-image.sh (wraps tools/build_d1_disk.py).
+# Image contents are fixed by tools/build_d1_disk.py and unchanged by this
+# lane; this file pins the expected digest plus the exact environment the
+# double-build verification was performed in. Re-verify with:
+#   tools/build-image.sh
+# and compare the printed sha256 against the line below.
+sha256=e4af856c7bfdc38f81c8b18be8187db9888c33d1199a84aa0f07fadc668a5f4a
+bytes=8388608
+output=target/d1/storage-d1.img
+python=Python 3.12.3
+rustc=rustc 1.100.0-nightly (5db7f4be8 2026-09-01)
+host=x86_64-unknown-linux-gnu
+source_date_epoch=0
+verified=2026-12-09
