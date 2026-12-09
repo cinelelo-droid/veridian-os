@@ -9590,4 +9590,52 @@ mod tests {
         assert_eq!(r.outcome.data_len, 16);
         assert_eq!(&small[..], &pattern[16..32]);
     }
+
+    // Read data leg over the in-process queue transport: the
+    // client queues one Read batch, the server pump queues the
+    // reply batch first and the data trailer second, and the
+    // client drains the reply (decode_reply, via queue_raw_reply)
+    // then the trailer (decode_data, via queue_raw_recv_trailer)
+    // and compares the payload bytes to the known file contents.
+    #[test]
+    fn serve_queue_read_data_leg_known_bytes_reply_then_trailer() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let known: &[u8] = b"wave42-read-data-leg-known-bytes-0123456789";
+        let h = queue_raw_create_file(&mut t, pid, 3991, b"/readleg");
+        queue_raw_write_trailer(&mut t, pid, 3992, h, known);
+        queue_raw_seek_set(&mut t, pid, 3993, h, 0);
+
+        let frame = serve_frame(
+            VfsOpcode::Read,
+            3994,
+            pid,
+            h,
+            known.len() as u64,
+            0,
+            b"",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let reply_frames = reply_encoded_len(8).unwrap() / WIRE_FRAME_BYTES;
+        let trailer_frames = data_encoded_len(known.len()).unwrap() / WIRE_FRAME_BYTES;
+        assert_eq!(t.queue.queued_frames(), reply_frames + trailer_frames);
+
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Read);
+        assert_eq!(r.request_id, 3994);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 8);
+        assert_eq!(get_u64(&r.payload, 0), known.len() as u64);
+        assert_eq!(t.queue.queued_frames(), trailer_frames);
+
+        let (total_len, chunk_count, decoded) = queue_raw_recv_trailer(&mut t);
+        assert_eq!(total_len, known.len() as u32);
+        assert_eq!(chunk_count, 1);
+        assert_eq!(decoded, known);
+        queue_raw_assert_drained(&t);
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, 3995, h), known.len() as u64);
+    }
 }
