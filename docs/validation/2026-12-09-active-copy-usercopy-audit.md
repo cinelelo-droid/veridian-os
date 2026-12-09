@@ -277,3 +277,45 @@ the fix. Gates, all host-side from /tmp with the shared target
 dir: cargo check clean; sec30, sec29, sec28, sec27, sec26 each
 pass; set_affinity 5 pass; usercopy_plan 46 pass. Nothing
 booted; QEMU absent. Ceiling: TESTED (host pins only).
+
+## sec31 (Lane 7 wave-33): mask-only setter stale snapshot
+
+Base: 90f415121. Branch: orch2/lane7-sec31. Residual from
+sec30: the mask-only branch rechecks generation and
+is_migrating but reads no assignment, so a migration that
+completes serially between the snapshot and the mask write
+passes both gates and the caller mask lands while the
+assignment has moved. Serial trace: the drain validates
+the in-flight record, flips the assignment, and clears
+is_migrating under the TCB lock with no mask read, so the
+flag gate at the re-lock passes on the new placement.
+
+Verdict: pins only, no fix. The written value is placement
+independent: SYS_SET_AFFINITY passes the absolute frame
+rsi mask verbatim, and the branch never writes the
+assignment, so requested mask and assignment are the same
+either way. The outcome can leave the assignment outside
+the written mask, but it does not exclude the thread from
+every CPU. Resume revalidates the assignment, loops while
+it moves, and enqueues Ready on the assigned CPU; the
+checked linker and lifetime claim_ready key on the
+assignment and read no mask, so a Ready thread on its
+assigned CPU still runs there. Census backs the design:
+three scheduler mask consults total, all gating new
+placement (other-thread migration, self migration, steal
+thief), and a same-CPU migration request returns Ok
+before its mask check, so even an excluded assignment is
+an accepted placement. No scheduler change; refusing the
+write or rechecking the snapshot assignment would add a
+gate the runnable paths do not honor.
+
+Pins: sec31_mask_only_setter_stale_snapshot_pin pins the
+absolute caller mask, the assignment-free mask-only
+window, the drain flip-then-clear order, the mask-free
+resume, linker, and claim gates, and the three-consult
+census. It passes at base by design (no fix to fail
+first). Gates, all host-side from /tmp with the shared
+target dir: cargo check clean (host harness); sec31,
+sec30, sec29 each pass; set_affinity 5 pass;
+usercopy_plan 47 pass. Nothing booted; QEMU absent.
+Ceiling: TESTED (host pins only).
