@@ -115,18 +115,19 @@ fn lane8_wave10_edit_accessor_only_new_take_pin() {
     assert!(
         n.contains(
             "pub(crate) fn with_page_table_edit_locked<R>(f: impl FnOnce() -> R) -> R { \
-                    let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock(); f() }"
+                    let _page_table_edit = lock_page_table_edit(); f() }"
         ),
-        "accessor must be pub(crate) and take the edit lock exactly once"
+        "accessor must be pub(crate) and delegate to the guard take exactly once (wave-16)"
     );
     assert_eq!(
         n.matches("PAGE_TABLE_EDIT_LOCK.lock()").count(),
         3,
-        "map_page + unmap_page + accessor: no fourth take"
+        "map_page + unmap_page + guard ctor: no fourth blocking take (wave-16)"
     );
-    assert!(
-        !n.contains("PAGE_TABLE_EDIT_LOCK.try_lock"),
-        "no try-lock path beside the funnel takes"
+    assert_eq!(
+        n.matches("PAGE_TABLE_EDIT_LOCK.try_lock()").count(),
+        1,
+        "exactly one try-lock path (the unused guard ctor, wave-16)"
     );
     let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
     assert_eq!(

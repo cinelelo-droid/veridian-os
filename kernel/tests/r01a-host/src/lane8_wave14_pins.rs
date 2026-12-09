@@ -175,13 +175,14 @@ fn lane8_wave14_loader_argv_wiring_and_legacy_sites_pin() {
 #[test]
 fn lane8_wave14_virtio_blk_driver_ignores_arg_pair_pin() {
     let drv = source_pins::read_anchor("crates/virtio-blk-driver/src/main.rs");
+    // Wave-16 flip: driver now CONSUMES the pair (shell14).
     assert!(
-        drv.contains("pub extern \"C\" fn _start(_arg0: u64, _arg1: u64)"),
-        "driver _start must underscore-ignore both delivered scalars"
+        drv.contains("pub extern \"C\" fn _start(arg_ptr: u64, arg_len: u64)"),
+        "driver _start must name the delivered scalars (wave-16 consumer)"
     );
     assert!(
-        !drv.contains("fn _start(arg0") && !drv.contains("fn _start(_arg0: u64, arg1"),
-        "driver must not name a usable arg parameter"
+        drv.contains("log_delivered_argv(arg_ptr, arg_len)"),
+        "driver must route the pair to its argv consumer"
     );
 }
 
@@ -935,10 +936,12 @@ fn lane8_wave14_fastpath_serial_and_closure_accessor_pin() {
     );
     assert!(
         vmm.contains("pub(crate) fn with_page_table_edit_locked<R>(f: impl FnOnce() -> R) -> R"),
-        "the only accessor must be the closure-taking form"
+        "the closure accessor must remain (now guard-backed, wave-16)"
     );
     assert!(
-        !vmm.contains("page_table_edit_guard") && !vmm.contains("MutexGuard"),
-        "no guard-returning EDIT accessor may exist yet"
+        vmm.contains("pub(crate) struct PageTableEditGuard")
+            && vmm.contains("pub(crate) fn lock_page_table_edit()")
+            && vmm.contains("pub(crate) fn try_page_table_edit_locked()"),
+        "wave-16: guard-returning EDIT API exists beside the closure accessor (unused yet)"
     );
 }

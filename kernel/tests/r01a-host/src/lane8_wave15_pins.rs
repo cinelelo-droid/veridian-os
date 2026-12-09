@@ -877,13 +877,14 @@ fn lane8_wave15_markers14_layout_literal_drift_pin() {
         markers.contains("\"boot_vmx_linux_layout_acpi_rsdp\": re.compile("),
         "markers14 pattern must exist under its wave-14 name"
     );
+    // Wave-16 flip: pattern extended to the acpi_rsdt suffix (boot15).
     assert!(
-        markers.contains("acpi_rsdp=0x[0-9a-fA-F]+[ \\t]*$"),
-        "markers14 pattern must still anchor end-of-line after acpi_rsdp"
+        markers.contains("acpi_rsdt=0x[0-9a-fA-F]+[ \\t]*$"),
+        "markers14 pattern must anchor end-of-line after acpi_rsdt (wave-16)"
     );
     assert!(
-        !markers.contains("acpi_rsdt="),
-        "markers14 pattern must not yet know the wave-15 rsdt suffix (drift)"
+        markers.contains("acpi_rsdp=0x[0-9a-fA-F]+ "),
+        "markers14 pattern must require the rsdp field before rsdt (wave-16)"
     );
     let boot_pats = window(&markers, "BOOT_STEP_PATTERNS = {", "\n}\n");
     assert_eq!(

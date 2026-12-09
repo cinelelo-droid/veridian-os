@@ -491,9 +491,10 @@ fn lane8_wave9_edit_lock_private_accessor_three_takes_pin() {
         3,
         "map_page, unmap_page, and the with_page_table_edit_locked accessor"
     );
-    assert!(
-        !n.contains("PAGE_TABLE_EDIT_LOCK.try_lock"),
-        "no try-lock path may appear beside the funnel takes"
+    assert_eq!(
+        n.matches("PAGE_TABLE_EDIT_LOCK.try_lock()").count(),
+        1,
+        "wave-16: exactly one try-lock path (the unused guard ctor)"
     );
     assert!(
         n.contains("pub(crate) fn with_page_table_edit_locked"),

@@ -893,6 +893,7 @@ fn lane8_wave13_bridge_attach_ordering_detach_matrix_pin() {
                 exported: false,
                 tagged: false,
                 attach_acknowledged: false,
+                export_id: 0,
             }
         );
         assert!(!s.is_func_request_outstanding(11), "gate refusal records nothing");
@@ -927,18 +928,21 @@ fn lane8_wave13_bridge_attach_ordering_detach_matrix_pin() {
         exported: true,
         tagged: true,
         attach_acknowledged: false,
+        export_id: 1,
     };
     let all = VbReadySubState {
         attached: true,
         exported: true,
         tagged: true,
         attach_acknowledged: true,
+        export_id: 1,
     };
     let reattached = VbReadySubState {
         attached: true,
         exported: true,
         tagged: true,
         attach_acknowledged: false,
+        export_id: 1,
     };
     let mut s = vb_ready13();
     let _ = dispatch(&mut s, VbDispatchOp::ExportAck);
