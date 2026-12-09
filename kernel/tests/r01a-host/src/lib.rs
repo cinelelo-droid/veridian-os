@@ -7780,3 +7780,9 @@ mod lane8_wave43_census_pins;
 // notice fires (see header). Pins only; TESTED only.
 #[cfg(test)]
 mod lane8_wave44_cat_pins;
+// Lane 8 Wave-44 census pins (base 632ae66b5): cat data-loop
+// shell_write_char census, cat-arm Read/Close send census,
+// open_handle.is_valid gate census, printed gate census
+// in the cat arm (see header). Test-only; TESTED only.
+#[cfg(test)]
+mod lane8_wave44_census_pins;
