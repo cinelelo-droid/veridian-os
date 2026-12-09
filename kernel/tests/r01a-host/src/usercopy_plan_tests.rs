@@ -3125,3 +3125,167 @@ fn sec28_is_migrating_write_order_pin() {
         "migrate snapshot refuses in-flight before begin (sec28)"
     );
 }
+
+/// sec29 (Lane 7 wave-31): mask-vs-assignment coherence after
+/// migration, the sec28 residual. Serial trace at base: a
+/// Ready thread whose mask excludes the target migrates
+/// anyway. migrate_thread_core_identity never reads
+/// affinity_mask, begin_remote_migration validates CPU
+/// validity, state, and the migration flag only, the drain
+/// flips assigned_cpu to the destination with no mask read,
+/// and the checked linker push_ready_checked_inner validates
+/// generation, Ready, not dying, no active CPU, and
+/// assigned equals the queue CPU, again with no mask read.
+/// Resume, wake, and claim then follow the assignment, so
+/// the thread ends Ready and queued on an excluded CPU with
+/// the mask unchanged, no race required. The asymmetry is
+/// visible in SYS_TCB_MIGRATE itself: the self path refuses
+/// outside-mask targets in request_current_thread_migration,
+/// the other-thread path did not. Mask ownership sits with
+/// the setter: all five mask writes live in
+/// set_affinity_identity, the setter moves the thread to a
+/// masked CPU when the new mask excludes the current one,
+/// and work stealing honors the mask. Migration never
+/// writes the mask, so the fix refuses instead of rewriting:
+/// migrate rejects an outside-mask target under its snapshot
+/// lock, and complete_switch_out_record falls through to
+/// the source placement when that migration is refused
+/// (a mask-only setter can shrink the mask after a pending
+/// self-migration was validated; the FPU-busy refusal shares
+/// the shape), guarded so an in-flight begin keeps mailbox
+/// ownership. The linker and drain mask absence is pinned
+/// as design: the linker validates placement, requesters
+/// own mask coherence. The concurrent setter-versus-drain
+/// shape stays placement semantics, out of scope. Textual
+/// pin only: no boot claim.
+#[test]
+fn sec29_migration_mask_coherence_pin() {
+    let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+
+    // Migration snapshot refuses an outside-mask target
+    // before any mailbox handoff, and never writes the mask.
+    let mig_at = sched
+        .find("pub fn migrate_thread_core_identity(")
+        .expect("migrate fn (sec29)");
+    let mig_rest = &sched[mig_at..];
+    let mig_stop = mig_rest
+        .find("pub fn request_current_thread_migration(")
+        .expect("migrate end (sec29)");
+    let mig = &mig_rest[..mig_stop];
+    let mask_refusal = mig
+        .find("entry.tcb.affinity_mask & (1u64 << target_cpu) == 0")
+        .expect("migrate mask refusal (sec29)");
+    assert!(
+        mask_refusal
+            < mig
+                .find("begin_remote_migration(thread_idx, source_cpu, target_cpu)")
+                .expect("migrate begin (sec29)"),
+        "migrate refuses outside-mask target before begin (sec29)"
+    );
+    assert!(
+        mig.contains("migration target is outside affinity mask"),
+        "migrate refusal names the mask bound (sec29)"
+    );
+    assert!(
+        !mig.contains("affinity_mask ="),
+        "migration never writes the mask: the setter owns it (sec29)"
+    );
+
+    // Both migration doors now refuse outside-mask targets.
+    assert_eq!(
+        sched.matches("outside affinity mask").count(),
+        2,
+        "self and other-thread migration both refuse (sec29)"
+    );
+    let self_at = sched
+        .find("pub fn request_current_thread_migration(")
+        .expect("self-migration fn (sec29)");
+    let self_rest = &sched[self_at..];
+    let self_stop = self_rest
+        .find("pub fn configure_user_thread(")
+        .expect("self-migration end (sec29)");
+    assert!(
+        self_rest[..self_stop].contains("self-migration target is outside affinity mask"),
+        "self-migration refusal retained (sec29)"
+    );
+
+    // Switch-out completion keeps the source placement when
+    // the migration leg is refused, unless a begin is in
+    // flight and owns the placement through the mailbox.
+    let comp_at = sched
+        .find("pub(crate) fn complete_switch_out_record(")
+        .expect("completion fn (sec29)");
+    let comp_rest = &sched[comp_at..];
+    let comp_stop = comp_rest
+        .find("fn drain_push_mailbox(")
+        .expect("completion end (sec29)");
+    let comp = &comp_rest[..comp_stop];
+    let mig_call = comp
+        .find("migrate_thread_core_identity(idx, record.identity.generation, target as usize).is_ok()")
+        .expect("migration leg gated on success (sec29)");
+    let inflight_guard = comp[mig_call..]
+        .find("!entry.tcb.is_migrating")
+        .expect("in-flight guard after refusal (sec29)")
+        + mig_call;
+    let source_enqueue = comp
+        .find("enqueue_ready_identity(assigned, idx, record.identity)")
+        .expect("source enqueue (sec29)");
+    assert!(
+        mig_call < inflight_guard && inflight_guard < source_enqueue,
+        "refusal falls through to source placement, guarded (sec29)"
+    );
+
+    // Census: mask writes live only in the setter, and the
+    // linker and drain read no mask by design.
+    assert_eq!(
+        sched.matches("entry.tcb.affinity_mask =").count(),
+        5,
+        "five mask writes total (sec29)"
+    );
+    let at = sched.find("pub fn set_affinity_identity(").expect("affinity fn (sec29)");
+    let rest = &sched[at..];
+    let stop = rest.find("pub fn migrate_thread_core(").expect("affinity end (sec29)");
+    assert_eq!(
+        rest[..stop].matches("entry.tcb.affinity_mask =").count(),
+        5,
+        "all mask writes belong to set_affinity_identity (sec29)"
+    );
+    let link_at = sched
+        .find("pub(crate) fn push_ready_checked_inner(")
+        .expect("linker fn (sec29)");
+    let link_rest = &sched[link_at..];
+    let link_stop = link_rest
+        .find("pub(crate) fn enqueue_ready_identity(")
+        .expect("linker end (sec29)");
+    assert!(
+        !link_rest[..link_stop].contains("affinity_mask"),
+        "checked linker validates placement, not mask (sec29)"
+    );
+    let drain_at = sched.find("fn drain_push_mailbox(").expect("drain fn (sec29)");
+    let drain_rest = &sched[drain_at..];
+    let drain_stop = drain_rest
+        .find("fn remove_from_ready_queues_inner(")
+        .expect("drain end (sec29)");
+    assert!(
+        !drain_rest[..drain_stop].contains("affinity_mask"),
+        "drain flips assignment with no mask read (sec29)"
+    );
+
+    // Assignment writers keep the census, and stealing still
+    // honors the mask at selection time.
+    assert_eq!(
+        sched.matches("entry.tcb.assigned_cpu = cpu as u8;").count(),
+        2,
+        "drain and running-affinity writers only (sec29)"
+    );
+    assert_eq!(
+        sched.matches("entry.tcb.assigned_cpu = valid_cpu as u8;").count(),
+        1,
+        "setter move is the third assignment writer (sec29)"
+    );
+    let steal_at = sched.find("pub fn handle_pull_task_ipi(").expect("steal fn (sec29)");
+    assert!(
+        sched[steal_at..].contains("(entry.tcb.affinity_mask & (1 << thief_cpu)) != 0"),
+        "stealing honors the mask at selection (sec29)"
+    );
+}

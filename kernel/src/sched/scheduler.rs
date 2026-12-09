@@ -1583,8 +1583,22 @@ pub(crate) fn complete_switch_out_record(record: SwitchCompletion) {
     };
     if let Some(target) = migration_target {
         if target as usize != assigned {
-            let _ = migrate_thread_core_identity(idx, record.identity.generation, target as usize);
-            return;
+            if migrate_thread_core_identity(idx, record.identity.generation, target as usize).is_ok() {
+                return;
+            }
+            // Refused before any handoff: keep the source placement
+            // below instead of stranding a Ready TCB this handoff
+            // never enqueued. An in-flight begin owns the placement.
+            let still_source = THREADS[idx]
+                .lock()
+                .as_ref()
+                .map_or(false, |entry| {
+                    record.identity.matches(idx, entry.tcb.generation)
+                        && !entry.tcb.is_migrating
+                });
+            if !still_source {
+                return;
+            }
         }
     }
     let _ = enqueue_ready_identity(assigned, idx, record.identity);
@@ -3094,6 +3108,9 @@ pub fn migrate_thread_core_identity(
         }
         if entry.tcb.assigned_cpu as usize == target_cpu {
             return Ok(());
+        }
+        if entry.tcb.affinity_mask & (1u64 << target_cpu) == 0 {
+            return Err("migration target is outside affinity mask");
         }
         if entry.tcb.is_migrating || entry.tcb.dying {
             return Err("thread is already migrating or dying");

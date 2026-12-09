@@ -183,3 +183,54 @@ not a claim that A1–A6 wraps are unsound.
   fastpath redesign in condition 1.
 - QEMU is absent in this environment; nothing here was booted.
   Lock-order claims rest on code inspection plus the source pins.
+
+## sec29 (Lane 7 wave-31): mask-vs-assignment coherence
+
+Base: 912014c44. Branch: orch2/lane7-sec29. Question from the
+wave-30 residual: after migration, can a thread end up Ready and
+assigned on a CPU its affinity_mask excludes, and does the enqueue
+path honor the mask?
+
+Serial trace at base: yes, through one door only.
+migrate_thread_core_identity never reads affinity_mask;
+begin_remote_migration validates CPU validity, Ready state, and
+the migration flag only; drain_push_mailbox flips assigned_cpu to
+the destination with no mask read; and the checked linker
+(push_ready_checked_inner) validates generation, Ready, not
+dying, no active CPU, and assigned equals the queue CPU, again
+with no mask read. Resume, wake, and claim then follow the
+assignment. So a Ready thread with a mask excluding the target
+ends Ready and queued on the excluded CPU, mask unchanged, with
+no concurrent setter involved. SYS_TCB_MIGRATE shows the
+asymmetry inside one syscall: the self path refuses outside-mask
+targets, the other-thread path did not.
+
+Census: all five affinity_mask writes live in
+set_affinity_identity, which moves the thread to a masked CPU
+when the new mask excludes the current one; work stealing honors
+the mask at selection; migration never writes the mask. Mask
+ownership therefore sits with the setter, and the fix refuses
+rather than rewriting. Assignment writers are three:
+the drain flip, the setter move to a masked CPU, and the
+running-affinity correction in the yield path. The enqueue path
+ignores the mask by design: the linker validates placement,
+migration requesters own mask coherence.
+
+Fix (kernel/src/sched/scheduler.rs only): migrate rejects a
+target outside the mask under its snapshot lock, mirroring the
+self-migration refusal. complete_switch_out_record falls through
+to the source placement when the migration leg is refused,
+guarded by identity and not-migrating, because a mask-only
+setter can shrink the mask after a pending self-migration was
+validated while the thread runs, and the FPU-busy refusal shares
+the shape; without the fallthrough, refusal strands a Ready TCB
+that that handoff never enqueued. The concurrent
+setter-versus-drain shape is unchanged placement semantics and
+stays out of scope, per the wave brief.
+
+Pins: sec29_migration_mask_coherence_pin went in first and
+failed at base on the missing refusal, then passed after the
+fix. Gates, all host-side from /tmp with the shared target dir:
+cargo check clean; sec29, sec28, sec27, sec26 each pass;
+set_affinity 5 pass; migrat 8 pass; usercopy_plan 45 pass.
+Nothing booted; QEMU absent. Ceiling: TESTED (host pins only).
