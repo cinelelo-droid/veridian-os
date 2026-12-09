@@ -14,13 +14,14 @@
 //!   validation, never spins, and the shell's explicit conditional
 //!   fallback is untouched).
 //!
-//! Guest end-to-end stays CONDITIONAL (seam B2 in `vfs_boot.rs`):
-//! `GUEST_SERVER_CONSTRUCTIBLE` is pinned `true` (B1 cleared: dep
-//! linked, heap initialized, construction call site in guest boot),
-//! but `GUEST_TRANSPORT_PRESENT` stays `false`, so `guest_route` can
-//! never return `Server` on this build. The `route(Ready, true) ==
-//! Server` pin proves the wiring logic closes once the transport seam
-//! clears — it is a logic pin, not guest evidence.
+//! Guest end-to-end transport present (wave39): both seam flags are
+//! pinned `true` (B1 cleared: dep linked, heap initialized,
+//! construction call site in guest boot; B2 cleared: entry loop,
+//! drain-all shell reply door, grant step mints both shell caps,
+//! readiness after grant). `guest_route(Ready)` returns `Server` on
+//! this build and every non-Ready state stays `Conditional`. The
+//! grant executor shapes are pinned in `shell_filecmds_vfs_tests.rs`;
+//! guest end-to-end evidence itself stays with the serial suite.
 
 use super::init_shell_filecmds::write_conditional;
 use super::init_vfs_boot::{
@@ -108,9 +109,9 @@ fn failure_at_every_step_falls_back_and_routes_conditional() {
 
 #[test]
 fn seam_stop_is_terminal_and_preserves_first_step() {
-    // Today's guest shape (B1 cleared): endpoint retype and server
-    // construction succeed, spawn hits transport seam B2, and the
-    // remaining steps must not resurrect the plan.
+    // Logic pin (state machine unchanged by wave39): a seam stop at
+    // spawn is terminal, and the remaining steps (grant, ready)
+    // must not resurrect the plan.
     let state = run_outcomes(&[
         StepOutcome::Ok,
         StepOutcome::Ok,
@@ -146,15 +147,22 @@ fn out_of_order_ok_is_fail_closed() {
 }
 
 #[test]
-fn guest_seam_flags_pin_b1_cleared_b2_absent() {
+fn guest_seam_flags_pin_b1_b2_cleared_wave39() {
     // B1 cleared (wave-6): construction compiles, links, and runs in
-    // guest boot behind the heap init. B2 stands: no transport, so
-    // even Ready must still route Conditional (asserted below).
+    // guest boot behind the heap init. B2 cleared (wave39): entry
+    // loop plus drain-all reply door landed earlier, and the grant
+    // step now mints both shell caps with MarkReady after it, so
+    // the transport flag flips true in the same commit. Ready
+    // routes to the server; every other state stays Conditional
+    // (pinned by the failure walks above).
     assert!(GUEST_SERVER_CONSTRUCTIBLE);
-    assert!(!GUEST_TRANSPORT_PRESENT);
-    // Even a hypothetically Ready machine cannot route to a server in
-    // the guest build while the transport seam stands.
-    assert_eq!(guest_route(BootState::Ready), Route::Conditional);
+    assert!(GUEST_TRANSPORT_PRESENT);
+    assert_eq!(guest_route(BootState::Ready), Route::Server);
+    assert_eq!(guest_route(BootState::CapGranted), Route::Conditional);
+    assert_eq!(
+        guest_route(BootState::Fallback(Step::GrantShellCap)),
+        Route::Conditional
+    );
 }
 
 #[test]
@@ -214,6 +222,54 @@ fn guest_boot_calls_vfs_wiring_after_console_shell_without_spinning() {
     assert!(
         cargo.contains("veridian-vfs-proto = { path = \"../crates/veridian-vfs-core\" }"),
         "init must depend on veridian-vfs-core (veridian-vfs-proto)"
+    );
+}
+
+#[test]
+fn wave39_grant_executor_mints_slots_12_13_after_reply_retype() {
+    // Wave39 grant landing: the executor retypes the reply endpoint
+    // (mirroring the request-endpoint retype), mints WRITE-only into
+    // shell slot 12 then READ-only into slot 13 through the proven
+    // cnode_mint child-cspace shape, maps every refusal to
+    // SeamBlocked for the grant step, and MarkReady succeeds only
+    // behind the grant (advance guarantees CapGranted there).
+    let src = crate::source_pins::read_anchor("init/src/main.rs");
+    let boot_start = src
+        .find("fn boot_vfs_server()")
+        .expect("boot_vfs_server definition missing");
+    let sender_pos = src[boot_start..]
+        .find("fn sender_loop")
+        .map(|off| boot_start + off)
+        .expect("sender_loop missing");
+    let body = &src[boot_start..sender_pos];
+    let grant_pos = body
+        .find("Step::GrantShellCap => {")
+        .expect("grant arm missing in boot executor");
+    let grant = &body[grant_pos..];
+    let retype_pos = grant
+        .find("retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)")
+        .expect("reply endpoint retype missing in grant arm");
+    let mint12_pos = grant
+        .find("vfs_boot::SHELL_VFS_ENDPOINT_SLOT")
+        .expect("slot 12 mint missing in grant arm");
+    let mint13_pos = grant
+        .find("vfs_boot::SHELL_VFS_REPLY_SLOT")
+        .expect("slot 13 mint missing in grant arm");
+    assert!(
+        retype_pos < mint12_pos && mint12_pos < mint13_pos,
+        "grant order must be reply retype, slot 12 mint, slot 13 mint"
+    );
+    assert!(grant.contains("CPTR_SHELL_CSPACE_ROOT"), "grant must target the shell cspace root");
+    assert!(grant.contains("VFS_SHELL_GRANT_RIGHTS"), "slot 12 mint must request the grant rights");
+    assert!(grant.contains("VFS_SHELL_REPLY_RIGHTS"), "slot 13 mint must request the reply rights");
+    assert!(grant.contains("StepOutcome::SeamBlocked"), "every grant refusal must fall back to SeamBlocked");
+    assert!(
+        body.contains("Step::MarkReady => StepOutcome::Ok"),
+        "MarkReady must succeed only behind a successful grant"
+    );
+    assert!(
+        !body.contains("Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"),
+        "combined grant/ready seam arm must be gone"
     );
 }
 

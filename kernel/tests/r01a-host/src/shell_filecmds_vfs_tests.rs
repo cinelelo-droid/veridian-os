@@ -846,23 +846,26 @@ fn wave31_boot_starts_agents_and_retained_vfs_task() {
     assert!(src.contains("find_file(\"virtio_blk_driver.elf\")"));
     assert!(src.contains("spawn_virtio_driver(driver_data);"));
     // Wave32 delta: the spawn step now runs for real (retained server
-    // task on CPTR_VFS_TCB, keyboard-driver pattern), while the grant
-    // and ready steps stay seam-blocked unconditionally and no code
-    // names the shell grant slot in the guest binary source.
+    // task on CPTR_VFS_TCB, keyboard-driver pattern). Wave39 delta:
+    // the grant and ready steps run for real too (reply retype, both
+    // shell mints, readiness behind the grant); the combined
+    // seam arm is gone and refusals fall back per-step instead.
     let boot = wave31_slice(&src, "fn boot_vfs_server()", "fn sender_loop");
-    assert!(boot.contains(
+    assert!(!boot.contains(
         "Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"
     ));
     assert!(!boot.contains(
         "Step::SpawnTask | Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"
     ));
+    assert!(boot.contains("Step::GrantShellCap => {"), "grant step must run for real (wave39)");
+    assert!(boot.contains("Step::MarkReady => StepOutcome::Ok"), "readiness must publish behind the grant (wave39)");
     assert!(boot.contains("tcb_create(vfs_boot::CPTR_VFS_TCB, 7)"), "VFS boot must create the server TCB");
     assert!(boot.contains("tcb_start(vfs_boot::CPTR_VFS_TCB)"), "VFS boot must start the server task");
     assert!(boot.contains("CPTR_VFS_TCB"), "VFS TCB slot must be used by the spawn step");
     assert!(src.contains("CPTR_VFS_TCB"), "main.rs must reference the VFS TCB slot for the spawn step");
     // Wave35 delta: the shell send door now references the grant slot
-    // symbolically (vfs_boot::SHELL_VFS_ENDPOINT_SLOT); the grant step
-    // itself stays seam-blocked in boot (asserted above on the slice).
+    // symbolically (vfs_boot::SHELL_VFS_ENDPOINT_SLOT). Wave39: the
+    // grant step mints into that slot in boot (asserted above).
     assert!(
         src.contains("vfs_boot::SHELL_VFS_ENDPOINT_SLOT"),
         "shell send door must name the grant slot via vfs_boot (wave35)"
@@ -980,9 +983,9 @@ fn wave31_guest_success_always_conditional_even_when_host_fs_serves() {
 // retains the configured server (no drop on the success path), creates
 // and starts a task on CPTR_VFS_TCB following the keyboard-driver
 // pattern (init vspace/cspace inherited), and the task entry receives
-// on CPTR_VFS_ENDPOINT. Grant and readiness stay seam-blocked and the
-// shell grant slot stays unreferenced, so routing cannot flip and no
-// client door exists yet.
+// on CPTR_VFS_ENDPOINT. In this wave grant and readiness stayed
+// seam-blocked; wave39 flips that tail (grant mint, MarkReady Ok,
+// transport flag) while the spawn shape pins below stand.
 
 #[test]
 fn wave32_retained_server_task_spawns_before_ready_block() {
@@ -1001,17 +1004,21 @@ fn wave32_retained_server_task_spawns_before_ready_block() {
     assert!(boot.contains("tcb_create(vfs_boot::CPTR_VFS_TCB, 7)"), "spawn step must create the VFS TCB");
     assert!(boot.contains("vfs_server_thread_entry as *const () as u64"), "spawn step must configure the server entry");
     assert!(boot.contains("tcb_start(vfs_boot::CPTR_VFS_TCB)"), "spawn step must start the server task");
-    // Readiness stays last and blocked: task start precedes the
-    // grant/ready seam arm in source order, grant wiring is absent,
-    // and the shell grant slot is still unreferenced in guest source.
+    // Readiness stays last: task start precedes the grant arm in
+    // source order, and the grant wiring names both shell slots in
+    // boot (wave39, flipped from the wave31 grant-free census).
     let start_pos = boot.find("tcb_start(vfs_boot::CPTR_VFS_TCB)").expect("task start missing in boot");
-    let seam_pos = boot
-        .find("Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked")
-        .expect("grant/ready seam arm missing in boot");
-    assert!(start_pos < seam_pos, "task start must precede the blocked ready step");
-    assert!(!boot.contains("SHELL_VFS_ENDPOINT_SLOT"), "grant step must stay out of boot wiring");
+    let grant_pos = boot
+        .find("Step::GrantShellCap => {")
+        .expect("grant arm missing in boot");
+    let ready_pos = boot
+        .find("Step::MarkReady => StepOutcome::Ok")
+        .expect("MarkReady arm missing in boot");
+    assert!(start_pos < grant_pos && grant_pos < ready_pos, "task start, then grant, then readiness, in source order");
+    assert!(boot.contains("SHELL_VFS_ENDPOINT_SLOT"), "grant step must mint into boot wiring (wave39)");
+    assert!(boot.contains("SHELL_VFS_REPLY_SLOT"), "grant step must mint the reply slot in boot wiring (wave39)");
     // Wave35 delta: the slot is referenced by the shell send door
-    // (symbolically, via vfs_boot); boot wiring above stays grant-free.
+    // (symbolically, via vfs_boot); boot wiring now grants it too.
     assert!(src.contains("vfs_boot::SHELL_VFS_ENDPOINT_SLOT"), "shell send door must name the grant slot (wave35)");
 }
 
@@ -1135,12 +1142,9 @@ fn wave33_recv_output_carries_reply_inputs_entry_ignores() {
 // flags, zero frame counts), so the shell TCB, cspace, notification,
 // shmem frame, and code/rodata frames stay live. The con_fail macro
 // paths are unchanged and still delete the shell on failure. The
-// GrantShellCap step stays SeamBlocked: a send-only mint into shell
-// slot 12 is implementable today with the existing cnode_mint helper
-// (send-only endpoint mints into child cspaces already exist in
-// main.rs), but the shell payload holds no SYS_SEND door yet
-// (wave31 pin), so a grant alone would be unusable. Grant lands
-// with the shell-side send door, not in this wave.
+// GrantShellCap step stayed SeamBlocked in this wave (send door
+// absent then); wave39 lands the grant against this retained live
+// shell cspace now that both doors exist and drain fully.
 
 #[test]
 fn wave34_success_path_retains_shell_task() {
@@ -1202,18 +1206,20 @@ fn wave34_failure_paths_still_delete_shell() {
 fn wave34_grant_stays_blocked_retention_only() {
     let src = wave31_main_src();
     let boot = wave31_slice(&src, "fn boot_vfs_server()", "fn sender_loop");
-    // Grant and readiness stay seam-blocked this wave, and no mint
-    // into the shell cspace is wired yet.
-    assert!(boot.contains("Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"), "grant step must stay seam-blocked until the shell send door lands");
-    assert!(!boot.contains("cnode_mint("), "boot must not mint any cap until the grant step lands");
+    // Wave39 flip: grant and readiness run for real now. The grant
+    // arm mints into the retained live shell cspace (the point of
+    // the wave34 retention half) and every refusal, partial grant
+    // included, falls back to SeamBlocked for the grant step.
+    assert!(!boot.contains("Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"), "combined grant/ready seam arm must be gone (wave39)");
+    assert!(boot.contains("cnode_mint("), "grant step must mint the shell caps (wave39)");
+    assert!(boot.contains("StepOutcome::SeamBlocked"), "grant refusal must fall back to SeamBlocked (wave39)");
+    assert!(boot.contains("Step::MarkReady => StepOutcome::Ok"), "readiness must publish behind the grant (wave39)");
     // Wave35 delta: the shell-side send door landed and references the
-    // grant slot symbolically; the grant (mint) step itself stays
-    // seam-blocked above until that door is wired to a live grant.
+    // grant slot symbolically; wave39 wires that slot to a live grant.
     assert!(src.contains("vfs_boot::SHELL_VFS_ENDPOINT_SLOT"), "shell send door must name the grant slot (wave35)");
     // Implementability census: the existing cnode_mint helper already
     // mints send-only endpoint caps into child cspaces in main.rs, so
-    // the future grant needs no new kernel door, only the shell-side
-    // SYS_SEND door (out of scope this wave).
+    // the grant needed no new kernel door, only the shell-side doors.
     assert!(src.contains("echo mint send-only ep failed"), "send-only endpoint mint precedent must stay in main.rs");
     assert!(src.contains("fn cnode_mint(") || src.contains("cnode_mint("), "cnode_mint helper must stay available");
 }
@@ -1309,11 +1315,15 @@ fn wave36_reply_slot_single_sourced_in_free_shell_slot() {
     assert!(src.contains("vfs_boot::SHELL_VFS_REPLY_SLOT"), "reply door must name the vfs_boot reply slot");
     assert!(src.contains("retype_cnode_into(CPTR_SHELL_CSPACE_ROOT, 6)"), "shell cspace must stay radix 6 (slots 0..=63)");
     let boot_slice = wave31_slice(&src, "fn boot_vfs_server()", "fn sender_loop");
+    // Wave39 flip: the server entry loop exists (wave37) and the
+    // door drains fully (wave38), so the grant step retypes the
+    // reply endpoint and mints both shell slots in boot wiring.
     assert!(
-        boot_slice.contains("Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"),
-        "GrantShellCap must stay seam-blocked until the server entry loop exists"
+        !boot_slice.contains("Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"),
+        "combined grant/ready seam arm must be gone (wave39)"
     );
-    assert!(!boot_slice.contains("SHELL_VFS_REPLY_SLOT"), "reply grant must stay out of boot wiring");
+    assert!(boot_slice.contains("SHELL_VFS_REPLY_SLOT"), "reply grant must land in boot wiring (wave39)");
+    assert!(boot_slice.contains("retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)"), "grant step must retype the reply endpoint (wave39)");
 }
 
 #[test]
@@ -1387,10 +1397,11 @@ fn wave36_ls_cat_recv_only_after_sent_then_conditional() {
 
 #[test]
 fn wave35_guest_transport_flag_stays_false_until_reply_door() {
-    // The boot-side seam flag is untouched by the send-side door: a
-    // guest transport only exists once replies can return.
+    // Wave39 flip: the reply door landed (wave36) and drains fully
+    // (wave38), the grant mints both caps, and readiness publishes
+    // behind it, so the transport flag flips true in that commit.
     let boot = crate::source_pins::read_anchor("init/src/vfs_boot.rs");
-    assert!(boot.contains("pub const GUEST_TRANSPORT_PRESENT: bool = false;"), "transport flag must stay false until the reply door lands");
+    assert!(boot.contains("pub const GUEST_TRANSPORT_PRESENT: bool = true;"), "transport flag must flip true with the grant (wave39)");
     assert!(boot.contains("pub const SHELL_VFS_ENDPOINT_SLOT: u64 = 12;"), "grant slot single-source must stay 12");
     assert!(boot.contains("pub const VFS_CLIENT_PID: u64 = 1;"), "client pid single-source must stay 1");
 }
@@ -1602,9 +1613,9 @@ fn wave37_reply_frames_exceed_single_shell_recv_pin() {
     assert_eq!(reply_encoded_len(8).unwrap() / WIRE_FRAME_BYTES, 2);
     // ReadDir reply payload is 88 bytes (readdir_payload layout):
     // 3 wire frames. Both shell file commands therefore produce
-    // multi-frame replies, while the shell reply door receives
-    // exactly one message per command. That gap is the grant
-    // blocker pinned in vfs_boot.rs; the flag stays false.
+    // multi-frame replies. That gap was the grant blocker pinned
+    // in vfs_boot.rs; the wave38 door drains every frame and the
+    // wave39 grant flips the flag true.
     assert_eq!(reply_encoded_len(88), Some(192));
     assert_eq!(reply_encoded_len(88).unwrap() / WIRE_FRAME_BYTES, 3);
     assert_eq!(super::init_vfs_boot::CPTR_VFS_REPLY_ENDPOINT, 2102);
@@ -1618,5 +1629,5 @@ fn wave37_reply_frames_exceed_single_shell_recv_pin() {
     );
     assert_eq!(super::init_vfs_boot::SHELL_VFS_REPLY_SLOT, 13);
     assert_eq!(super::init_vfs_boot::VFS_SHELL_REPLY_RIGHTS, crate::syscall_abi::CAP_RIGHT_READ);
-    assert!(!super::init_vfs_boot::GUEST_TRANSPORT_PRESENT);
+    assert!(super::init_vfs_boot::GUEST_TRANSPORT_PRESENT);
 }
