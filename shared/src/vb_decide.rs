@@ -66,6 +66,15 @@
 //!   in `Ready` and `0` in every other state — still
 //!   skeleton-local, not a wire value (the contract's `u32`
 //!   wire field stays deferred with the codec).
+//!   Wave 19 extends the accessor agreement grid from
+//!   `export_id` to the remaining beside-state accessors:
+//!   [`VbSession::ready_sub_state`],
+//!   [`VbSession::func_correlation`] (with
+//!   [`VbSession::is_func_request_outstanding`]) and
+//!   [`VbSession::outstanding_ping`] are pinned against the
+//!   held sub-state fields after every op across the
+//!   transition grid, `EMPTY` outside `Ready` — test-only, no
+//!   behaviour change.
 //!   No wire behaviour is decided (see the dispatch section).
 //! * [`route_class_family`] — class + function-family routing to a
 //!   handler id with one error variant per failure mode.
@@ -5454,5 +5463,693 @@ mod tests {
         }
         // 5 origins x (4 transitions + 14 dispatch ops).
         assert_eq!(cells, 5 * (4 + 14));
+    }
+
+    // ── Sub-state accessor agreement grid (wave 19) ──
+
+    /// Grid invariant (wave 19): every beside-state accessor
+    /// equals the held machine state, white-box. The three
+    /// ungated accessors ([`VbSession::ready_sub_state`],
+    /// [`VbSession::func_correlation`] /
+    /// [`VbSession::is_func_request_outstanding`],
+    /// [`VbSession::outstanding_ping`]) must return the held
+    /// fields verbatim in every state; the gated
+    /// [`VbSession::export_id`] must equal the held
+    /// `export_id` in `Ready` and `0` outside it. The
+    /// non-`Ready` leg also pins the held fields themselves
+    /// at their empty values, so this helper is valid only
+    /// for publicly reached states (forged dirty states are
+    /// covered separately below).
+    fn assert_substate_agreement(session: &VbSession, state: &str, op: &str, step: usize) {
+        let held_sub = session.sub_state;
+        let exposed_sub = session.ready_sub_state();
+        assert_eq!(
+            exposed_sub, held_sub,
+            "{state} after {op} step {step}: ready_sub_state() must equal held sub_state"
+        );
+        assert_eq!(
+            exposed_sub.attached, held_sub.attached,
+            "{state} after {op} step {step}: attached field agreement"
+        );
+        assert_eq!(
+            exposed_sub.attach_acknowledged, held_sub.attach_acknowledged,
+            "{state} after {op} step {step}: attach_acknowledged field agreement"
+        );
+        assert_eq!(
+            exposed_sub.exported, held_sub.exported,
+            "{state} after {op} step {step}: exported field agreement"
+        );
+        assert_eq!(
+            exposed_sub.tagged, held_sub.tagged,
+            "{state} after {op} step {step}: tagged field agreement"
+        );
+        assert_eq!(
+            exposed_sub.export_id, held_sub.export_id,
+            "{state} after {op} step {step}: export_id field agreement"
+        );
+        let held_func = session.func_correlation;
+        let exposed_func = session.func_correlation();
+        assert_eq!(
+            exposed_func, held_func,
+            "{state} after {op} step {step}: func_correlation() must equal held table"
+        );
+        assert_eq!(
+            exposed_func.len(),
+            held_func.len(),
+            "{state} after {op} step {step}: func table length agreement"
+        );
+        assert_eq!(
+            exposed_func.is_empty(),
+            held_func.is_empty(),
+            "{state} after {op} step {step}: func table emptiness agreement"
+        );
+        for probe in [VB_TAG_NONE, 1, 3, 5, 7, 8, 9, 10, 20, 999] {
+            assert_eq!(
+                exposed_func.contains(probe),
+                held_func.contains(probe),
+                "{state} after {op} step {step}: contains({probe}) agreement"
+            );
+            assert_eq!(
+                session.is_func_request_outstanding(probe),
+                held_func.contains(probe),
+                "{state} after {op} step {step}: is_func_request_outstanding({probe}) agreement"
+            );
+        }
+        assert_eq!(
+            session.outstanding_ping(),
+            session.ping_outstanding,
+            "{state} after {op} step {step}: outstanding_ping() must equal held slot"
+        );
+        if session.is_ready() {
+            assert_eq!(
+                session.export_id(),
+                held_sub.export_id,
+                "{state} after {op} step {step}: Ready export_id() must equal held export_id"
+            );
+        } else {
+            assert_eq!(
+                session.export_id(),
+                0,
+                "{state} after {op} step {step}: non-Ready export_id() must be 0"
+            );
+            assert_eq!(
+                held_sub,
+                VbReadySubState::EMPTY,
+                "{state} after {op} step {step}: non-Ready held sub_state must be EMPTY"
+            );
+            assert_eq!(
+                held_func,
+                VbFuncCorrelation::EMPTY,
+                "{state} after {op} step {step}: non-Ready held func table must be EMPTY"
+            );
+            assert_eq!(
+                session.ping_outstanding, None,
+                "{state} after {op} step {step}: non-Ready held ping slot must be None"
+            );
+        }
+    }
+
+    fn subgrid_ready_attached() -> VbSession {
+        let mut session = grid_ready_exported();
+        let _ = dispatch(&mut session, VbDispatchOp::Attach);
+        session
+    }
+
+    fn subgrid_ready_acked_func() -> VbSession {
+        let mut session = acked_ready_session();
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 });
+        session
+    }
+
+    /// `tagged` set with no outstanding entry: the request
+    /// completed, the flag stands.
+    fn subgrid_ready_tagged_done() -> VbSession {
+        let mut session = subgrid_ready_acked_func();
+        let _ = dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 });
+        session
+    }
+
+    /// Detach cleared the attachment and its acknowledgement;
+    /// the outstanding FUNC entry survives the detach
+    /// (wave-13/14: only the flags clear).
+    fn subgrid_ready_detached() -> VbSession {
+        let mut session = subgrid_ready_acked_func();
+        let _ = dispatch(&mut session, VbDispatchOp::Detach);
+        session
+    }
+
+    /// Ping outstanding with a clear sub-state: the liveness
+    /// pair sets no presence flag.
+    fn subgrid_ready_ping_only() -> VbSession {
+        let mut session = ready_session();
+        let _ = dispatch(&mut session, VbDispatchOp::Ping { tag: 5, nonce: 6 });
+        session
+    }
+
+    /// Strongest `AwaitingByeAck` origin: BYE from the dirty
+    /// session, so every held field was non-empty pre-exit.
+    fn subgrid_awaiting_bye_ack() -> VbSession {
+        let mut session = dirty_ready_session();
+        let _ = dispatch(&mut session, VbDispatchOp::Bye);
+        session
+    }
+
+    /// Strongest `Closed` origin: `close()` from the dirty
+    /// session, so every held field was non-empty pre-exit.
+    fn subgrid_closed() -> VbSession {
+        let mut session = dirty_ready_session();
+        let _ = session.close();
+        session
+    }
+
+    #[test]
+    fn substate_accessor_grid_agrees_with_held_fields() {
+        // Wave-19 exhaustive grid: from each reachable
+        // sub-state, apply every transition op and every
+        // dispatch op (plus multi-step dispatch sequences)
+        // on a fresh copy and assert accessor-vs-held
+        // agreement after every single application. Reachable
+        // sub-states: awaiting HELLO; `Ready` empty, exported,
+        // attached-not-acked, attach-acknowledged, acked with
+        // a FUNC outstanding, acked with the FUNC completed
+        // (`tagged` standing, table empty), detached with the
+        // FUNC entry surviving, ping-only, and fully dirty;
+        // awaiting the BYE confirm and `Closed` from the
+        // dirty session (strongest origins).
+        let states: [(&str, fn() -> VbSession); 12] = [
+            ("AwaitingHello", grid_awaiting_hello),
+            ("ReadyEmpty", grid_ready_empty),
+            ("ReadyExported", grid_ready_exported),
+            ("ReadyAttached", subgrid_ready_attached),
+            ("ReadyAcked", grid_ready_acked),
+            ("ReadyAckedFunc", subgrid_ready_acked_func),
+            ("ReadyTaggedDone", subgrid_ready_tagged_done),
+            ("ReadyDetached", subgrid_ready_detached),
+            ("ReadyPingOnly", subgrid_ready_ping_only),
+            ("ReadyDirty", dirty_ready_session),
+            ("AwaitingByeAck", subgrid_awaiting_bye_ack),
+            ("Closed", subgrid_closed),
+        ];
+        // Multi-step dispatch sequences, checked after each
+        // step (accepted and refused steps alike): the export
+        // family, the attach pair, detach cycles on both
+        // flavours, FUNC and ping pairs with their refusal
+        // steps (duplicate, wrong nonce, full slot, unknown
+        // completion), the teardown ordering, and a full
+        // lifecycle across every beside-state.
+        let sequences: [(&str, &[VbDispatchOp]); 7] = [
+            (
+                "export-family",
+                &[
+                    VbDispatchOp::Export,
+                    VbDispatchOp::ExportAck,
+                    VbDispatchOp::Export,
+                ],
+            ),
+            (
+                "attach-ack",
+                &[VbDispatchOp::Attach, VbDispatchOp::AttachAck],
+            ),
+            (
+                "detach-cycle",
+                &[
+                    VbDispatchOp::Detach,
+                    VbDispatchOp::Attach,
+                    VbDispatchOp::DetachAck,
+                    VbDispatchOp::AttachAck,
+                ],
+            ),
+            (
+                "func-pair-refusals",
+                &[
+                    VbDispatchOp::FuncReq { request_id: 7 },
+                    VbDispatchOp::FuncReq { request_id: 7 },
+                    VbDispatchOp::FuncResp { request_id: 7 },
+                    VbDispatchOp::FuncResp { request_id: 7 },
+                ],
+            ),
+            (
+                "ping-pair-refusals",
+                &[
+                    VbDispatchOp::Ping { tag: 7, nonce: 42 },
+                    VbDispatchOp::Ping { tag: 7, nonce: 99 },
+                    VbDispatchOp::Ping { tag: 8, nonce: 42 },
+                    VbDispatchOp::Pong { tag: 7, nonce: 99 },
+                    VbDispatchOp::Pong { tag: 7, nonce: 42 },
+                    VbDispatchOp::Pong { tag: 7, nonce: 42 },
+                ],
+            ),
+            (
+                "teardown",
+                &[
+                    VbDispatchOp::Bye,
+                    VbDispatchOp::Export,
+                    VbDispatchOp::ByeAck,
+                ],
+            ),
+            (
+                "lifecycle",
+                &[
+                    VbDispatchOp::ExportAck,
+                    VbDispatchOp::AttachAck,
+                    VbDispatchOp::FuncReq { request_id: 9 },
+                    VbDispatchOp::Ping { tag: 9, nonce: 9 },
+                    VbDispatchOp::FuncResp { request_id: 9 },
+                    VbDispatchOp::Pong { tag: 9, nonce: 9 },
+                    VbDispatchOp::Detach,
+                    VbDispatchOp::FuncReq { request_id: 10 },
+                    VbDispatchOp::AttachAck,
+                    VbDispatchOp::FuncReq { request_id: 10 },
+                    VbDispatchOp::Bye,
+                    VbDispatchOp::ByeAck,
+                ],
+            ),
+        ];
+        // Sequence steps: 3 + 2 + 4 + 4 + 6 + 3 + 12 = 34.
+
+        let mut cells = 0u64;
+        for (state_name, build) in states {
+            let pre = build();
+            assert_substate_agreement(&pre, state_name, "pre-op", 0);
+
+            for (op_name, apply) in GRID_TRANSITIONS {
+                let mut session = build();
+                apply(&mut session);
+                assert_substate_agreement(&session, state_name, op_name, 0);
+                cells += 1;
+            }
+            for (index, op) in VbDispatchOp::ALL.iter().enumerate() {
+                let mut session = build();
+                let _ = dispatch(&mut session, *op);
+                assert_substate_agreement(&session, state_name, "dispatch", index);
+                cells += 1;
+            }
+            for (seq_name, steps) in sequences {
+                let mut session = build();
+                for (step, op) in steps.iter().enumerate() {
+                    let _ = dispatch(&mut session, *op);
+                    assert_substate_agreement(&session, state_name, seq_name, step);
+                    cells += 1;
+                }
+            }
+        }
+        // 12 states x (4 transitions + 14 dispatch ops + 34
+        // sequence steps), every step asserted.
+        assert_eq!(cells, 12 * (4 + 14 + 34));
+    }
+
+    #[test]
+    fn substate_grid_covers_every_non_ready_entry_origin() {
+        // Companion grid (wave 19): the canonical grid exits
+        // `Ready` via BYE and `close()` from the dirty
+        // session. This companion runs the same op set from
+        // the remaining non-`Ready` entry origins — BYE from
+        // an empty `Ready`, and `Closed` by version refusal,
+        // by the BYE_ACK confirm from dirty, by `close()`
+        // from `AwaitingHello`, and by `close()` from
+        // `AwaitingByeAck` — so no entry path can retain a
+        // held field an accessor would report.
+        fn awaiting_bye_ack_from_empty() -> VbSession {
+            let mut session = ready_session();
+            let _ = dispatch(&mut session, VbDispatchOp::Bye);
+            session
+        }
+        fn closed_by_refusal() -> VbSession {
+            let mut session = VbSession::new();
+            let _ = session.on_hello(VbHello::new(0, 0, 0));
+            session
+        }
+        fn closed_by_bye_ack_dirty() -> VbSession {
+            let mut session = dirty_ready_session();
+            let _ = dispatch(&mut session, VbDispatchOp::Bye);
+            let _ = dispatch(&mut session, VbDispatchOp::ByeAck);
+            session
+        }
+        fn closed_by_close_from_awaiting() -> VbSession {
+            let mut session = VbSession::new();
+            let _ = session.close();
+            session
+        }
+        fn closed_by_close_from_bye_ack() -> VbSession {
+            let mut session = subgrid_awaiting_bye_ack();
+            let _ = session.close();
+            session
+        }
+
+        let origins: [(&str, fn() -> VbSession); 5] = [
+            ("AwaitingByeAckFromEmpty", awaiting_bye_ack_from_empty),
+            ("ClosedByRefusal", closed_by_refusal),
+            ("ClosedByByeAck", closed_by_bye_ack_dirty),
+            ("ClosedByCloseFromAwaiting", closed_by_close_from_awaiting),
+            ("ClosedByCloseFromByeAck", closed_by_close_from_bye_ack),
+        ];
+
+        let mut cells = 0u64;
+        for (origin_name, build) in origins {
+            let pre = build();
+            assert!(!pre.is_ready(), "{origin_name} builder must be non-Ready");
+            assert_substate_agreement(&pre, origin_name, "pre-op", 0);
+            for (op_name, apply) in GRID_TRANSITIONS {
+                let mut session = build();
+                apply(&mut session);
+                assert_substate_agreement(&session, origin_name, op_name, 0);
+                cells += 1;
+            }
+            for (index, op) in VbDispatchOp::ALL.iter().enumerate() {
+                let mut session = build();
+                let _ = dispatch(&mut session, *op);
+                assert_substate_agreement(&session, origin_name, "dispatch", index);
+                cells += 1;
+            }
+        }
+        // 5 origins x (4 transitions + 14 dispatch ops).
+        assert_eq!(cells, 5 * (4 + 14));
+    }
+
+    #[test]
+    fn substate_forged_dirty_sessions_agree_until_reset() {
+        // White-box agreement on forged dirty non-`Ready`
+        // states (unreachable through the public API, where
+        // every entry erases): the ungated accessors return
+        // the held fields verbatim, so accessor-vs-held
+        // agreement must hold even there; the gated
+        // `export_id()` still reports `0`. Each resetting
+        // transition (accepted/refused HELLO entry, the
+        // BYE_ACK confirm, `close()`) must then land on the
+        // publicly pinned empty values.
+        fn assert_identity_agreement(session: &VbSession, label: &str) {
+            assert_eq!(
+                session.ready_sub_state(),
+                session.sub_state,
+                "{label}: ready_sub_state() must equal held sub_state"
+            );
+            assert_eq!(
+                session.func_correlation(),
+                session.func_correlation,
+                "{label}: func_correlation() must equal held table"
+            );
+            assert_eq!(
+                session.outstanding_ping(),
+                session.ping_outstanding,
+                "{label}: outstanding_ping() must equal held slot"
+            );
+            assert_eq!(
+                session.export_id(),
+                0,
+                "{label}: non-Ready export_id() must be gated to 0"
+            );
+        }
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+
+        let mut forged_awaiting = dirty_ready_session();
+        forged_awaiting.state = VbSessionState::AwaitingHello;
+        assert_identity_agreement(&forged_awaiting, "forged AwaitingHello");
+        assert_eq!(
+            forged_awaiting.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::HelloAccepted(granted)
+        );
+        assert_substate_agreement(&forged_awaiting, "forged AwaitingHello", "hello-good", 0);
+
+        let mut forged_refused = dirty_ready_session();
+        forged_refused.state = VbSessionState::AwaitingHello;
+        assert_identity_agreement(&forged_refused, "forged AwaitingHello (refusal arm)");
+        assert_eq!(
+            forged_refused.on_hello(VbHello::new(0, 0, 0)),
+            VbSessionEvent::HelloRefused {
+                error: VbVersionError::PeerBelowMin,
+                code: VB_ERR_UNSUPPORTED_VERSION,
+            }
+        );
+        assert_substate_agreement(&forged_refused, "forged AwaitingHello", "hello-refused", 0);
+
+        let mut forged_bye_ack = dirty_ready_session();
+        forged_bye_ack.state = VbSessionState::AwaitingByeAck {
+            version: 1,
+            features: 0,
+        };
+        assert_identity_agreement(&forged_bye_ack, "forged AwaitingByeAck");
+        assert_eq!(
+            dispatch(&mut forged_bye_ack, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            })
+        );
+        assert_substate_agreement(&forged_bye_ack, "forged AwaitingByeAck", "bye-ack", 0);
+
+        let mut forged_closed = dirty_ready_session();
+        forged_closed.state = VbSessionState::Closed;
+        assert_identity_agreement(&forged_closed, "forged Closed");
+        assert_eq!(
+            forged_closed.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::Closed
+        );
+        assert_identity_agreement(&forged_closed, "forged Closed after HELLO");
+        assert_eq!(forged_closed.close(), VbSessionEvent::Closed);
+        assert_substate_agreement(&forged_closed, "forged Closed", "close", 0);
+    }
+
+    #[test]
+    fn substate_accessor_exact_value_spots() {
+        // Independent oracle spots (wave 19): the grid
+        // invariant alone would pass if a fabrication moved
+        // the held fields and the accessors together, so the
+        // builder triples and the key transitions pin exact
+        // held values field by field.
+        fn want(
+            attached: bool,
+            attach_acknowledged: bool,
+            exported: bool,
+            tagged: bool,
+            export_id: u64,
+        ) -> VbReadySubState {
+            VbReadySubState {
+                attached,
+                attach_acknowledged,
+                exported,
+                tagged,
+                export_id,
+            }
+        }
+
+        // Builder triples.
+        let exported = grid_ready_exported();
+        assert_eq!(
+            exported.ready_sub_state(),
+            want(false, false, true, false, 1)
+        );
+        assert_eq!(exported.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(exported.outstanding_ping(), None);
+
+        let attached = subgrid_ready_attached();
+        assert_eq!(
+            attached.ready_sub_state(),
+            want(true, false, true, false, 1)
+        );
+
+        let acked = acked_ready_session();
+        assert_eq!(acked.ready_sub_state(), want(true, true, true, false, 1));
+        assert_eq!(acked.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(acked.outstanding_ping(), None);
+
+        let acked_func = subgrid_ready_acked_func();
+        assert_eq!(
+            acked_func.ready_sub_state(),
+            want(true, true, true, true, 1)
+        );
+        assert_eq!(acked_func.func_correlation().len(), 1);
+        assert!(acked_func.is_func_request_outstanding(7));
+        assert!(!acked_func.is_func_request_outstanding(8));
+
+        let tagged_done = subgrid_ready_tagged_done();
+        assert_eq!(
+            tagged_done.ready_sub_state(),
+            want(true, true, true, true, 1)
+        );
+        assert_eq!(tagged_done.func_correlation(), VbFuncCorrelation::EMPTY);
+
+        let detached = subgrid_ready_detached();
+        assert_eq!(
+            detached.ready_sub_state(),
+            want(false, false, true, true, 1)
+        );
+        assert_eq!(detached.func_correlation().len(), 1);
+        assert!(detached.is_func_request_outstanding(7));
+
+        let ping_only = subgrid_ready_ping_only();
+        assert_eq!(ping_only.ready_sub_state(), VbReadySubState::EMPTY);
+        assert_eq!(
+            ping_only.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 5, nonce: 6 })
+        );
+        assert_eq!(ping_only.func_correlation(), VbFuncCorrelation::EMPTY);
+
+        assert_dirty_beside_states(&dirty_ready_session());
+
+        // Refusals from ReadyEmpty fabricate nothing.
+        let mut refused = ready_session();
+        assert_eq!(
+            dispatch(&mut refused, VbDispatchOp::Attach),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(refused.ready_sub_state(), VbReadySubState::EMPTY);
+        assert_eq!(
+            dispatch(&mut refused, VbDispatchOp::FuncReq { request_id: 7 }),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(refused.ready_sub_state(), VbReadySubState::EMPTY);
+        assert_eq!(refused.func_correlation(), VbFuncCorrelation::EMPTY);
+
+        // AttachAck completes the attached pair exactly.
+        let mut completing = subgrid_ready_attached();
+        let _ = dispatch(&mut completing, VbDispatchOp::AttachAck);
+        assert_eq!(
+            completing.ready_sub_state(),
+            want(true, true, true, false, 1)
+        );
+
+        // FuncResp completes even after detach cleared the
+        // acknowledgement (no ack gate on the response);
+        // a post-detach FuncReq still refuses untouched.
+        let mut detached_resp = subgrid_ready_detached();
+        assert_eq!(
+            dispatch(&mut detached_resp, VbDispatchOp::FuncReq { request_id: 10 }),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(
+            detached_resp.ready_sub_state(),
+            want(false, false, true, true, 1)
+        );
+        assert_eq!(detached_resp.func_correlation().len(), 1);
+        assert_eq!(
+            dispatch(&mut detached_resp, VbDispatchOp::FuncResp { request_id: 7 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 7,
+                negotiated: VbHelloNegotiated {
+                    version: 1,
+                    features: 0,
+                },
+            })
+        );
+        assert_eq!(
+            detached_resp.ready_sub_state(),
+            want(false, false, true, true, 1)
+        );
+        assert_eq!(detached_resp.func_correlation(), VbFuncCorrelation::EMPTY);
+
+        // Ping refusals leave the outstanding pair and the
+        // clear sub-state exactly as recorded.
+        let mut ping_refusals = subgrid_ready_ping_only();
+        assert_eq!(
+            dispatch(&mut ping_refusals, VbDispatchOp::Ping { tag: 5, nonce: 99 }),
+            Err(VbDispatchError::DuplicateRequest {
+                request_id: 5,
+                code: VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(
+            dispatch(&mut ping_refusals, VbDispatchOp::Ping { tag: 6, nonce: 6 }),
+            Err(VbDispatchError::InflightFull {
+                request_id: 6,
+                code: VB_ERR_INFLIGHT_FULL,
+            })
+        );
+        assert_eq!(
+            ping_refusals.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 5, nonce: 6 })
+        );
+        assert_eq!(ping_refusals.ready_sub_state(), VbReadySubState::EMPTY);
+
+        // BYE from a FUNC-outstanding Ready erases all three
+        // beside-states in held fields and accessors alike.
+        let mut bye = subgrid_ready_acked_func();
+        let _ = dispatch(&mut bye, VbDispatchOp::Bye);
+        assert!(bye.is_awaiting_bye_ack());
+        assert_beside_states_empty(&bye);
+        assert_substate_agreement(&bye, "ReadyAckedFunc", "dispatch-bye", 0);
+
+        // Full FUNC table: refusal records nothing, the
+        // held set is exactly the eight recorded ids.
+        let mut full = acked_ready_session();
+        for id in 20..28u32 {
+            let _ = dispatch(&mut full, VbDispatchOp::FuncReq { request_id: id });
+        }
+        assert_eq!(full.func_correlation().len(), VB_FUNC_OUTSTANDING_CAP);
+        assert_eq!(
+            dispatch(&mut full, VbDispatchOp::FuncReq { request_id: 28 }),
+            Err(VbDispatchError::InflightFull {
+                request_id: 28,
+                code: VB_ERR_INFLIGHT_FULL,
+            })
+        );
+        assert_eq!(full.func_correlation().len(), VB_FUNC_OUTSTANDING_CAP);
+        for id in 20..28u32 {
+            assert!(full.is_func_request_outstanding(id), "held id {id}");
+        }
+        assert!(!full.is_func_request_outstanding(28));
+        let _ = dispatch(&mut full, VbDispatchOp::FuncResp { request_id: 20 });
+        assert_eq!(full.func_correlation().len(), 7);
+        let _ = dispatch(&mut full, VbDispatchOp::FuncReq { request_id: 28 });
+        assert_eq!(full.func_correlation().len(), VB_FUNC_OUTSTANDING_CAP);
+        assert!(full.is_func_request_outstanding(28));
+        assert_substate_agreement(&full, "ReadyFuncFull", "full-table", 0);
+
+        // Full lifecycle from ReadyEmpty, exact sub-state
+        // after every step.
+        let mut life = ready_session();
+        let steps: [(VbDispatchOp, VbReadySubState); 9] = [
+            (VbDispatchOp::ExportAck, want(false, false, true, false, 1)),
+            (VbDispatchOp::AttachAck, want(true, true, true, false, 1)),
+            (
+                VbDispatchOp::FuncReq { request_id: 9 },
+                want(true, true, true, true, 1),
+            ),
+            (
+                VbDispatchOp::Ping { tag: 9, nonce: 9 },
+                want(true, true, true, true, 1),
+            ),
+            (
+                VbDispatchOp::FuncResp { request_id: 9 },
+                want(true, true, true, true, 1),
+            ),
+            (
+                VbDispatchOp::Pong { tag: 9, nonce: 9 },
+                want(true, true, true, true, 1),
+            ),
+            (VbDispatchOp::Detach, want(false, false, true, true, 1)),
+            (VbDispatchOp::AttachAck, want(true, true, true, true, 1)),
+            (
+                VbDispatchOp::FuncReq { request_id: 10 },
+                want(true, true, true, true, 1),
+            ),
+        ];
+        for (index, (op, expected)) in steps.iter().enumerate() {
+            let outcome = dispatch(&mut life, *op);
+            assert!(outcome.is_ok(), "lifecycle step {index} {op:?} accepted");
+            assert_eq!(
+                life.ready_sub_state(),
+                *expected,
+                "lifecycle step {index} {op:?} exact sub-state"
+            );
+            assert_substate_agreement(&life, "Lifecycle", "step", index);
+        }
+        assert_eq!(life.func_correlation().len(), 1);
+        assert!(life.is_func_request_outstanding(10));
+        assert_eq!(life.outstanding_ping(), None);
+        let _ = dispatch(&mut life, VbDispatchOp::Bye);
+        assert_substate_agreement(&life, "Lifecycle", "bye", 0);
+        assert_beside_states_empty(&life);
+        let _ = dispatch(&mut life, VbDispatchOp::ByeAck);
+        assert!(life.is_closed());
+        assert_substate_agreement(&life, "Lifecycle", "bye-ack", 0);
+        assert_beside_states_empty(&life);
     }
 }
