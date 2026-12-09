@@ -6231,6 +6231,67 @@ mod tests {
         assert_eq!(get_u64(&r.payload, 8), 0);
     }
 
+    // Write-arm aux0/trailer matrix (wave47 lane2): the arm admits
+    // only `Some(d)` with `d.len() == aux0`, plus the `None` with
+    // `aux0 == 0` empty-write pass-through. Every other pairing is
+    // refused pre-dispatch with InvalidMessageSize; the two
+    // zero-count pass-throughs dispatch an empty write.
+    #[test]
+    fn serve_write_aux0_trailer_len_matrix() {
+        let (mut srv, pid) = make_server();
+        let mut data = [0u8; 128];
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            1,
+            pid,
+            VfsHandle::INVALID,
+            u64::from((OpenFlags::RDWR | OpenFlags::CREATE).raw()),
+            u64::from(FileMode::new_regular(0o644).raw()),
+            b"/file",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let h = VfsHandle::new(get_u64(&r.payload, 0));
+
+        // Refusals: aux0 greater than the trailer len (5 vs 3),
+        // aux0 less than the trailer len (3 vs 5), and aux0 nonzero
+        // with no trailer at all. All three are pre-dispatch.
+        for (rid, aux0, payload) in [
+            (2u64, 5u64, Some(&b"HEL"[..])),
+            (3u64, 3u64, Some(&b"HELLO"[..])),
+            (4u64, 5u64, None),
+        ] {
+            let frame = serve_frame(VfsOpcode::Write, rid, pid, h, aux0, 0, b"", None);
+            let r = serve_call(&mut srv, &frame, payload, &mut data);
+            assert_eq!(
+                r.result.raw(),
+                VfsError::InvalidMessageSize.to_result_code().raw()
+            );
+            assert_eq!(r.payload_size, 0);
+            assert_eq!(get_u64(&r.payload, 0), 0);
+            assert_eq!(r.outcome.data_len, 0);
+        }
+
+        // Pass-throughs: aux0 zero with no trailer serves as an
+        // empty write, and aux0 zero with an empty trailer does the
+        // same. Both succeed with zero bytes written.
+        for (rid, payload) in [(5u64, None), (6u64, Some(&b""[..]))] {
+            let frame = serve_frame(VfsOpcode::Write, rid, pid, h, 0, 0, b"", None);
+            let r = serve_call(&mut srv, &frame, payload, &mut data);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+            assert_eq!(r.payload_size, 8);
+            assert_eq!(get_u64(&r.payload, 0), 0);
+            assert_eq!(r.outcome.data_len, 0);
+        }
+
+        // Nothing was written by any row above: the file stays empty.
+        let frame = serve_frame(VfsOpcode::Stat, 7, pid, h, 0, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 8), 0);
+    }
+
     // -- serve decode-refusal atomicity pins (wave35 lane2) -----------------
     //
     // Hostile aux scalars that the loopback typed surface can never
