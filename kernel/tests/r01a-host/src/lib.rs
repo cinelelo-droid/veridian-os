@@ -7760,3 +7760,10 @@ mod lane8_wave43_sec_pins;
 // census in execute_command (see header).
 #[cfg(test)]
 mod lane8_wave43_census_pins;
+// Lane 8 Wave-44 (cat error-path semantics after wave43
+// wiring): mid-loop failure keeps printed=true so the
+// notice is suppressed, Close only inside the valid-open
+// block, empty file breaks with printed=false so the
+// notice fires (see header). Pins only; TESTED only.
+#[cfg(test)]
+mod lane8_wave44_cat_pins;
