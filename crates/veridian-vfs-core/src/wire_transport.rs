@@ -7821,4 +7821,452 @@ mod tests {
         assert_eq!(q.sent_frames(), q.received_frames());
         assert_eq!(q.queued_frames(), 0);
     }
+
+    // -- serve delegation twin pins (wave36 lane2) --------------------------
+    //
+    // The six delegation serve arms (OfferHandle, ClaimHandle,
+    // CancelHandle, ObserveHandleMove, AcknowledgeHandleMove,
+    // AcknowledgeHandleClaim) driven through serve_wire_request on
+    // twin B and through the typed WireLoopbackTransport surface on
+    // twin A, replaying the run_delegation scenario step for step.
+    // Every step asserts equal result codes and equal reply payload
+    // fields, plus equal delivery ids and handle values across the
+    // twins, so server-side handle state stays in lockstep.
+
+    // Twin payload helpers: on success the fixed payload layout is
+    // compared field by field; on error both paths carry a zero
+    // payload size and zeroed typed fields, which is the equality
+    // pinned here (error replies carry no payload on either path).
+
+    fn assert_offer_twin(r: &ServeReply, loop_rsp: &OfferHandleResponse) {
+        assert_eq!(r.result.raw(), loop_rsp.header.result.raw());
+        assert_eq!(r.payload_size, loop_rsp.header.payload_size);
+        if loop_rsp.header.result.is_ok() {
+            assert_eq!(r.payload_size, 8);
+            assert_eq!(get_u64(&r.payload, 0), loop_rsp.delivery_id);
+        } else {
+            assert_eq!(r.payload_size, 0);
+            assert_eq!(loop_rsp.delivery_id, 0);
+        }
+    }
+
+    fn assert_claim_twin(r: &ServeReply, loop_rsp: &ClaimHandleResponse) {
+        assert_eq!(r.result.raw(), loop_rsp.header.result.raw());
+        assert_eq!(r.payload_size, loop_rsp.header.payload_size);
+        if loop_rsp.header.result.is_ok() {
+            assert_eq!(r.payload_size, 24);
+            assert_eq!(VfsHandle::new(get_u64(&r.payload, 0)), loop_rsp.handle);
+            assert_eq!(get_u32(&r.payload, 8), loop_rsp.flags);
+            assert_eq!(get_u32(&r.payload, 12), loop_rsp.granted_rights);
+            assert_eq!(get_u16(&r.payload, 16), loop_rsp.mode);
+            assert_eq!(&r.payload[18..24], &loop_rsp.reserved[..]);
+        } else {
+            assert_eq!(r.payload_size, 0);
+            assert_eq!(loop_rsp.handle, VfsHandle::INVALID);
+            assert_eq!(loop_rsp.flags, 0);
+            assert_eq!(loop_rsp.granted_rights, 0);
+            assert_eq!(loop_rsp.mode, 0);
+        }
+    }
+
+    fn assert_observe_twin(r: &ServeReply, loop_rsp: &ObserveHandleMoveResponse) {
+        assert_eq!(r.result.raw(), loop_rsp.header.result.raw());
+        assert_eq!(r.payload_size, loop_rsp.header.payload_size);
+        if loop_rsp.header.result.is_ok() {
+            assert_eq!(r.payload_size, 24);
+            assert_eq!(get_u64(&r.payload, 0), loop_rsp.delivery_id);
+            assert_eq!(get_u64(&r.payload, 8), loop_rsp.source_handle);
+            assert_eq!(get_u16(&r.payload, 16), loop_rsp.status);
+            assert_eq!(get_u16(&r.payload, 18), loop_rsp.reserved0);
+            assert_eq!(get_u32(&r.payload, 20), loop_rsp.reserved1);
+        } else {
+            assert_eq!(r.payload_size, 0);
+            assert_eq!(loop_rsp.delivery_id, 0);
+            assert_eq!(loop_rsp.source_handle, 0);
+            assert_eq!(loop_rsp.status, 0);
+        }
+    }
+
+    #[test]
+    fn serve_delegation_matches_loopback() {
+        let (mut srv, src, tgt) = make_delegation_server();
+        let (srv2, _, _) = make_delegation_server();
+        let mut t = WireLoopbackTransport::new(InProcessVfsTransport::new(srv2, make_memory()));
+        let mut data = [0u8; 128];
+
+        // Open /file on both twins; handle values must agree.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            100,
+            src,
+            VfsHandle::INVALID,
+            u64::from((OpenFlags::RDWR | OpenFlags::CREATE).raw()),
+            u64::from(FileMode::new_regular(0o644).raw()),
+            b"/file",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_open(&open_file_req(100, src));
+        assert_eq!(r.result.raw(), loop_rsp.header.result.raw());
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let h = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_eq!(h, loop_rsp.handle);
+        assert_ne!(h, VfsHandle::INVALID);
+
+        // COPY offer: aux packing is handle=source, aux0=target pid,
+        // aux1=rights low 32 bits and delivery mode above bit 32.
+        let rights_copy = (VfsRights::READ_DATA | VfsRights::READ_METADATA).to_raw();
+        let aux1_copy = u64::from(rights_copy)
+            | (u64::from(crate::ipc::VFS_HANDLE_DELIVERY_MODE_COPY) << 32);
+        let frame = serve_frame(VfsOpcode::OfferHandle, 1, src, h, tgt.raw(), aux1_copy, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_offer_handle(&OfferHandleRequest {
+            header: hdr(VfsOpcode::OfferHandle, 1, src, OfferHandleRequest::payload_size()),
+            source_handle: h,
+            target_pid: tgt,
+            requested_rights: rights_copy,
+            delivery_mode: crate::ipc::VFS_HANDLE_DELIVERY_MODE_COPY,
+            reserved: 0,
+        });
+        assert_offer_twin(&r, &loop_rsp);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let d_copy = loop_rsp.delivery_id;
+        assert_ne!(d_copy, 0);
+        assert_eq!(get_u64(&r.payload, 0), d_copy);
+
+        // Observe the pending COPY delivery from the source pid.
+        let frame = serve_frame(VfsOpcode::ObserveHandleMove, 2, src, VfsHandle::INVALID, d_copy, h.raw(), b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_observe_handle_move(&ObserveHandleMoveRequest {
+            header: hdr(VfsOpcode::ObserveHandleMove, 2, src, ObserveHandleMoveRequest::payload_size()),
+            delivery_id: d_copy,
+            source_handle: h.raw(),
+        });
+        assert_observe_twin(&r, &loop_rsp);
+        // Observing a COPY delivery is an error on both twins (the
+        // error-branch equality above is the pin for this step).
+
+        // Claim the COPY delivery from the target pid.
+        let frame = serve_frame(VfsOpcode::ClaimHandle, 3, tgt, VfsHandle::INVALID, d_copy, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_claim_handle(&ClaimHandleRequest {
+            header: hdr(VfsOpcode::ClaimHandle, 3, tgt, ClaimHandleRequest::payload_size()),
+            delivery_id: d_copy,
+        });
+        assert_claim_twin(&r, &loop_rsp);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let claimed = loop_rsp.handle;
+        assert_ne!(claimed, VfsHandle::INVALID);
+        assert_eq!(VfsHandle::new(get_u64(&r.payload, 0)), claimed);
+
+        // Acknowledge the claim from the target pid (empty twin).
+        let frame = serve_frame(VfsOpcode::AcknowledgeHandleClaim, 4, tgt, claimed, d_copy, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_acknowledge_handle_claim(&AcknowledgeHandleClaimRequest {
+            header: hdr(VfsOpcode::AcknowledgeHandleClaim, 4, tgt, AcknowledgeHandleClaimRequest::payload_size()),
+            delivery_id: d_copy,
+            target_handle: claimed.raw(),
+        });
+        assert_empty_twin(&r, &loop_rsp.header);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+
+        // Stat through the claimed handle: fs views agree.
+        let frame = serve_frame(VfsOpcode::Stat, 5, tgt, claimed, 0, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_stat(&StatRequest {
+            header: hdr(VfsOpcode::Stat, 5, tgt, StatRequest::payload_size()),
+            handle: claimed,
+        });
+        assert_eq!(r.result.raw(), loop_rsp.header.result.raw());
+        assert_eq!(r.payload_size, loop_rsp.header.payload_size);
+        assert_eq!(get_u64(&r.payload, 8), loop_rsp.stat.size);
+
+        // MOVE offer on the same source handle.
+        let rights_move = VfsRights::READ_DATA.to_raw();
+        let aux1_move = u64::from(rights_move)
+            | (u64::from(crate::ipc::VFS_HANDLE_DELIVERY_MODE_MOVE) << 32);
+        let frame = serve_frame(VfsOpcode::OfferHandle, 6, src, h, tgt.raw(), aux1_move, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_offer_handle(&OfferHandleRequest {
+            header: hdr(VfsOpcode::OfferHandle, 6, src, OfferHandleRequest::payload_size()),
+            source_handle: h,
+            target_pid: tgt,
+            requested_rights: rights_move,
+            delivery_mode: crate::ipc::VFS_HANDLE_DELIVERY_MODE_MOVE,
+            reserved: 0,
+        });
+        assert_offer_twin(&r, &loop_rsp);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let d_move = loop_rsp.delivery_id;
+        assert_ne!(d_move, 0);
+        assert_ne!(d_move, d_copy);
+
+        // Claim the MOVE delivery, then observe CLAIMED from source.
+        let frame = serve_frame(VfsOpcode::ClaimHandle, 7, tgt, VfsHandle::INVALID, d_move, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_claim_handle(&ClaimHandleRequest {
+            header: hdr(VfsOpcode::ClaimHandle, 7, tgt, ClaimHandleRequest::payload_size()),
+            delivery_id: d_move,
+        });
+        assert_claim_twin(&r, &loop_rsp);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+
+        let frame = serve_frame(VfsOpcode::ObserveHandleMove, 8, src, VfsHandle::INVALID, d_move, h.raw(), b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_observe_handle_move(&ObserveHandleMoveRequest {
+            header: hdr(VfsOpcode::ObserveHandleMove, 8, src, ObserveHandleMoveRequest::payload_size()),
+            delivery_id: d_move,
+            source_handle: h.raw(),
+        });
+        assert_observe_twin(&r, &loop_rsp);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(loop_rsp.status, 2);
+        assert_eq!(get_u16(&r.payload, 16), 2);
+
+        // Acknowledge the move from the source pid (empty twin).
+        let frame = serve_frame(
+            VfsOpcode::AcknowledgeHandleMove,
+            9,
+            src,
+            h,
+            d_move,
+            u64::from(crate::ipc::VFS_HANDLE_MOVE_STATUS_CLAIMED),
+            b"",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_acknowledge_handle_move(&AcknowledgeHandleMoveRequest {
+            header: hdr(VfsOpcode::AcknowledgeHandleMove, 9, src, AcknowledgeHandleMoveRequest::payload_size()),
+            delivery_id: d_move,
+            source_handle: h.raw(),
+            status: crate::ipc::VFS_HANDLE_MOVE_STATUS_CLAIMED,
+            reserved0: 0,
+            reserved1: 0,
+        });
+        assert_empty_twin(&r, &loop_rsp.header);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+
+        // Observable handle state probe: stat the moved source
+        // handle on both twins; result codes must agree exactly.
+        let frame = serve_frame(VfsOpcode::Stat, 90, src, h, 0, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_stat(&StatRequest {
+            header: hdr(VfsOpcode::Stat, 90, src, StatRequest::payload_size()),
+            handle: h,
+        });
+        assert_eq!(r.result.raw(), loop_rsp.header.result.raw());
+        if r.result.raw() == VfsResultCode::SUCCESS.raw() {
+            assert_eq!(get_u64(&r.payload, 8), loop_rsp.stat.size);
+        }
+
+        // Cancel flow on a fresh handle: open again on both twins.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            10,
+            src,
+            VfsHandle::INVALID,
+            u64::from(OpenFlags::RDWR.raw()),
+            u64::from(FileMode::empty().raw()),
+            b"/file",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_open(&OpenRequest {
+            header: hdr(VfsOpcode::Open, 10, src, OpenRequest::payload_size()),
+            path: PathRef::new(0x1000, 5),
+            flags: OpenFlags::RDWR,
+            mode: FileMode::empty(),
+            _pad: [0; 2],
+        });
+        assert_eq!(r.result.raw(), loop_rsp.header.result.raw());
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let h2 = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_eq!(h2, loop_rsp.handle);
+
+        let frame = serve_frame(VfsOpcode::OfferHandle, 11, src, h2, tgt.raw(), aux1_move, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_offer_handle(&OfferHandleRequest {
+            header: hdr(VfsOpcode::OfferHandle, 11, src, OfferHandleRequest::payload_size()),
+            source_handle: h2,
+            target_pid: tgt,
+            requested_rights: rights_move,
+            delivery_mode: crate::ipc::VFS_HANDLE_DELIVERY_MODE_MOVE,
+            reserved: 0,
+        });
+        assert_offer_twin(&r, &loop_rsp);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let d_cancel = loop_rsp.delivery_id;
+        assert_ne!(d_cancel, 0);
+
+        // Cancel, then observe and claim-after-cancel on both twins.
+        let frame = serve_frame(VfsOpcode::CancelHandle, 12, src, VfsHandle::INVALID, d_cancel, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_cancel_handle(&CancelHandleRequest {
+            header: hdr(VfsOpcode::CancelHandle, 12, src, CancelHandleRequest::payload_size()),
+            delivery_id: d_cancel,
+        });
+        assert_empty_twin(&r, &loop_rsp.header);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+
+        let frame = serve_frame(VfsOpcode::ObserveHandleMove, 13, src, VfsHandle::INVALID, d_cancel, h2.raw(), b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_observe_handle_move(&ObserveHandleMoveRequest {
+            header: hdr(VfsOpcode::ObserveHandleMove, 13, src, ObserveHandleMoveRequest::payload_size()),
+            delivery_id: d_cancel,
+            source_handle: h2.raw(),
+        });
+        assert_observe_twin(&r, &loop_rsp);
+
+        let frame = serve_frame(VfsOpcode::ClaimHandle, 14, tgt, VfsHandle::INVALID, d_cancel, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_claim_handle(&ClaimHandleRequest {
+            header: hdr(VfsOpcode::ClaimHandle, 14, tgt, ClaimHandleRequest::payload_size()),
+            delivery_id: d_cancel,
+        });
+        assert_claim_twin(&r, &loop_rsp);
+        assert_ne!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+
+        // Bogus delivery id claim: equal error codes and payloads.
+        let frame = serve_frame(VfsOpcode::ClaimHandle, 16, tgt, VfsHandle::INVALID, 999999, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_claim_handle(&ClaimHandleRequest {
+            header: hdr(VfsOpcode::ClaimHandle, 16, tgt, ClaimHandleRequest::payload_size()),
+            delivery_id: 999999,
+        });
+        assert_claim_twin(&r, &loop_rsp);
+        assert_ne!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+
+        // Close the cancel-flow source handle (empty twin).
+        let frame = serve_frame(VfsOpcode::Close, 15, src, h2, 0, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_close(&CloseRequest {
+            header: hdr(VfsOpcode::Close, 15, src, CloseRequest::payload_size()),
+            handle: h2,
+        });
+        assert_empty_twin(&r, &loop_rsp.header);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+    }
+
+    // -- queue-composed multi-request session pin (wave36 lane2) ------------
+    //
+    // One VfsClient session over QueueServeTransport: create, write,
+    // seek, read, readdir, close, unlink, then a final fs view
+    // probe.  Each client call is exactly one frame batch through
+    // QueueServeTransport.exchange, whose pump drains one queued
+    // request batch, serves it with serve_wire_request on the bare
+    // server, and queues the reply batch.  That pump is the shape
+    // of the future guest entry loop (recv one queued batch, decode
+    // and serve it, queue the reply batch, repeat) that later
+    // Lane1 and vfs_boot work will run in the guest; this host pin
+    // only models that loop bounded to one pump per exchange and
+    // does not implement the guest loop itself.  After every call
+    // the queue must be fully drained (sent equals received and
+    // nothing queued), and the final fs view must show the session
+    // file unlinked.
+
+    #[test]
+    fn serve_queue_session_create_write_seek_read_readdir_close_unlink() {
+        let (srv, pid) = make_server();
+        let mut mem = MockUserMemory::new();
+        mem.register_readonly(0x1000, b"/session").unwrap();
+        mem.register_readonly(0x1100, b"/").unwrap();
+        mem.register_writable(0x2000, 128).unwrap();
+        mem.register_readonly(0x3000, b"HELLO").unwrap();
+        let mut client = VfsClient::new(pid, QueueServeTransport::new(srv, mem));
+
+        // Create the session file (one request batch, one reply batch).
+        let fd = client
+            .create(
+                PathRef::new(0x1000, 8),
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+            )
+            .unwrap();
+        assert_eq!(client.transport_mut().queue().sent_frames(), client.transport_mut().queue().received_frames());
+        assert_eq!(client.transport_mut().queue().queued_frames(), 0);
+
+        // Write HELLO through the data trailer.
+        assert_eq!(client.write(fd, BufferRef::new(0x3000, 5)).unwrap(), 5);
+        assert_eq!(client.transport_mut().queue().sent_frames(), client.transport_mut().queue().received_frames());
+        assert_eq!(client.transport_mut().queue().queued_frames(), 0);
+        assert_eq!(client.stat(fd).unwrap().size, 5);
+        assert_eq!(client.transport_mut().queue().sent_frames(), client.transport_mut().queue().received_frames());
+        assert_eq!(client.transport_mut().queue().queued_frames(), 0);
+
+        // Seek back to the start, then read HELLO back.
+        assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+        assert_eq!(client.transport_mut().queue().sent_frames(), client.transport_mut().queue().received_frames());
+        assert_eq!(client.transport_mut().queue().queued_frames(), 0);
+        assert_eq!(client.read(fd, BufferRef::new(0x2000, 5)).unwrap(), 5);
+        assert_eq!(client.transport_mut().queue().sent_frames(), client.transport_mut().queue().received_frames());
+        assert_eq!(client.transport_mut().queue().queued_frames(), 0);
+        let delivered = client
+            .transport_mut()
+            .memory()
+            .read_path(PathRef::new(0x2000, 5))
+            .unwrap()
+            .as_bytes()
+            .to_vec();
+        assert_eq!(delivered, b"HELLO".to_vec());
+
+        // Readdir of the root lists the session file.
+        let dir_fd = client
+            .open(
+                PathRef::new(0x1100, 1),
+                OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+                FileMode::new_directory(0o755),
+            )
+            .unwrap();
+        assert_eq!(client.transport_mut().queue().sent_frames(), client.transport_mut().queue().received_frames());
+        assert_eq!(client.transport_mut().queue().queued_frames(), 0);
+        let mut names: Vec<Vec<u8>> = Vec::new();
+        while let Some(entry) = client.readdir(dir_fd).unwrap() {
+            let name_len = entry.name_len as usize;
+            names.push(entry.name[..name_len].to_vec());
+        }
+        assert_eq!(client.transport_mut().queue().sent_frames(), client.transport_mut().queue().received_frames());
+        assert_eq!(client.transport_mut().queue().queued_frames(), 0);
+        assert!(names.iter().any(|n| n.as_slice() == b"session"));
+
+        // Close both handles, then unlink the session file.
+        client.close(dir_fd).unwrap();
+        assert_eq!(client.transport_mut().queue().sent_frames(), client.transport_mut().queue().received_frames());
+        assert_eq!(client.transport_mut().queue().queued_frames(), 0);
+        client.close(fd).unwrap();
+        assert_eq!(client.transport_mut().queue().sent_frames(), client.transport_mut().queue().received_frames());
+        assert_eq!(client.transport_mut().queue().queued_frames(), 0);
+        assert_eq!(client.open_fd_count(), 0);
+        client.unlink(PathRef::new(0x1000, 8)).unwrap();
+        assert_eq!(client.transport_mut().queue().sent_frames(), client.transport_mut().queue().received_frames());
+        assert_eq!(client.transport_mut().queue().queued_frames(), 0);
+
+        // Final fs view: root listing excludes the session file and
+        // a fresh open by path fails with NotFound.
+        let dir_fd = client
+            .open(
+                PathRef::new(0x1100, 1),
+                OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+                FileMode::new_directory(0o755),
+            )
+            .unwrap();
+        let mut names: Vec<Vec<u8>> = Vec::new();
+        while let Some(entry) = client.readdir(dir_fd).unwrap() {
+            let name_len = entry.name_len as usize;
+            names.push(entry.name[..name_len].to_vec());
+        }
+        client.close(dir_fd).unwrap();
+        assert!(!names.iter().any(|n| n.as_slice() == b"session"));
+        match client.open(
+            PathRef::new(0x1000, 8),
+            OpenFlags::RDONLY,
+            FileMode::empty(),
+        ) {
+            Err(e) => assert_eq!(e, VfsError::NotFound),
+            Ok(_) => panic!("unlinked session file must not open"),
+        }
+        assert_eq!(client.open_fd_count(), 0);
+        let q = client.transport_mut().queue();
+        assert_eq!(q.sent_frames(), q.received_frames());
+        assert_eq!(q.queued_frames(), 0);
+    }
 }
