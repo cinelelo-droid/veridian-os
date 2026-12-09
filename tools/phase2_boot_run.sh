@@ -23,6 +23,11 @@
 set -euo pipefail
 
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# Derived backend label (tools/boot_backend.sh); see append_sidecar.
+# shellcheck source=tools/boot_backend.sh
+source "$project_root/tools/boot_backend.sh"
+
 mode="${1:?run|finalize}"; shift
 
 smp="" run_id="" out="" time_file="" runner_rc=""
@@ -41,7 +46,8 @@ mkdir -p "$out"
 
 qemu_ver="$(qemu-system-x86_64 --version | head -n1 | sed 's/QEMU emulator version //')"
 host_kernel="$(uname -r)"
-env_string="WS4-CANON-1|qemu=${qemu_ver}|accel=kvm|cpu=host,migratable=off|machine=q35|mem=256M|smp=${smp}|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=WSL2-KVM|host=${host_kernel}"
+# env_string is built in append_sidecar from the derived backend label
+# (sidecar provenance first, else live detection; UNKNOWN fail-closed).
 
 log="$out/logs/r02bi3ar2-smp${smp}.log"
 sidecar="$out/logs/r02bi3ar2-smp${smp}.cmd.txt"
@@ -86,6 +92,18 @@ append_sidecar() {
         wall_ms=$((wall_ns / 1000000))
     fi
     [[ -n "$runner_rc" ]] || runner_rc=124
+    # Backend provenance: the finished run's own sidecar wins; otherwise
+    # detect live. accel follows the backend suffix; anything else is
+    # fail-closed UNKNOWN (never the historical hardcoded WSL2-KVM).
+    local backend_label accel_label env_string
+    backend_label="$(grep -m1 '^backend=' "$sidecar" 2>/dev/null | cut -d= -f2- || true)"
+    [[ -n "$backend_label" ]] || backend_label="$(detect_boot_backend)"
+    case "$backend_label" in
+        *-KVM) accel_label="kvm" ;;
+        *-TCG) accel_label="tcg" ;;
+        *) backend_label="UNKNOWN"; accel_label="UNKNOWN" ;;
+    esac
+    env_string="WS4-CANON-1|qemu=${qemu_ver}|accel=${accel_label}|cpu=host,migratable=off|machine=q35|mem=256M|smp=${smp}|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=${backend_label}|host=${host_kernel}"
     {
         echo "ws4_run_id=${run_id}"
         echo "ws4_runner_exit=${runner_rc}"

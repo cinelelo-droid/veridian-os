@@ -17,6 +17,11 @@ set -euo pipefail
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$project_root"
 
+# Derived backend label (tools/boot_backend.sh): WSL2/LINUX-KVM, *-TCG,
+# or UNKNOWN fail-closed -- never the historical hardcoded WSL2-KVM.
+# shellcheck source=tools/boot_backend.sh
+source "$project_root/tools/boot_backend.sh"
+
 build_mode="debug"
 memory_mib=256
 smp=1
@@ -257,13 +262,14 @@ log "[QEMU] log=$log_path timeout=${timeout_s}s features=$kernel_features smp=$s
 cmd_side="${log_path%.log}.cmd.txt"
 cpu_model="$(lscpu 2>/dev/null | sed -n 's/^Model name:[[:space:]]*//p' | head -n 1)"
 load_avg="$(uptime 2>/dev/null)"
+backend_label="$(detect_boot_backend)"
 {
     echo "timestamp_start=$(date -Iseconds)"
     echo "features=$kernel_features"
     echo "smp=$smp"
     echo "timeout_s=$timeout_s"
     echo "repeat=$repeat_n"
-    echo "backend=WSL2-KVM"
+    echo "backend=$backend_label"
     echo "host=$(uname -a)"
     echo "cpu_model=$cpu_model"
     echo "load_avg=$load_avg"
