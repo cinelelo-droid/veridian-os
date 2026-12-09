@@ -1367,6 +1367,62 @@ D1 pin fresh `e4af856c...5f4a` 8388608 B; ESP --check-pin
 MATCH (15677440 B). TESTED only — still nothing BOOTED (QEMU
 absent). Disk 7.6G free (91%).
 
+## Wave 35 (base 1ecaa5a73, integrated tip d06743b45)
+
+All 9 lanes reviewed APPROVE (lane 5 relaunched solo after a
+runtime failure; merged 08c8cd6f3), merged low-to-high risk,
+zero conflicts. Lane 1 `orch2/lane1-shell33` shell client SEND
+door LANDED confined to the shell section: shell_syscall7,
+ShellVfsSendOutcome, shell_vfs_try_send framing ReadDir/Open
+via the real codec to SHELL_VFS_ENDPOINT_SLOT; fails closed to
+the identical conditional notice while the grant slot is empty;
+no reply door yet (GUEST_TRANSPORT_PRESENT still false). Init
+pin now 338416 B sha256 a415eafa... Lane 2
+`orch2/lane2-vfs33` serve parity depth: mkdir/unlink/rmdir/
+rename/seek/close/TRUNC twin pins plus queue-composed 4096
+pin; REAL defect fixed failing-pin-first — recon_* truncated
+aux0 to u32 so a high-bit Open flag word was accepted as
+SUCCESS; full-width u64 checks in recon_open/create and
+unlink/rmdir/rename (full-width aux0 != 0). Lane 3
+`orch2/lane3-proc34` two-endpoint reply semantics pinned
+tests-only: no per-endpoint cap (senders block FIFO in TCBs),
+RecvOutput badge/sender/length, mintable send-only reply cap
+works with existing rights, SYS_CALL reply is word0+label only
+so multi-word replies need the second endpoint. Finding pinned
+as-is: SYS_REPLY_RECV register badge inconsistent across paths
+(receiver cap badge vs sender badge; one immediate sub-path
+writes no RecvOutput) — fix lane candidate wave 36. Lane 4
+`orch2/lane4-linuxboot34` initramfs GPA selector pins (floor
+0x0400_0000, 1MiB align, exact-fit/refusal) — no defect. Lane 5
+`orch2/lane5-bridge34` Ping/Pong remaining cells tests-only
+(127 shared); one task-wording correction pinned per body:
+late Pong after BYE refuses BadState in AwaitingByeAck, not
+UnknownRequest. Lane 6 `orch2/lane6-boot34` harness s10 mirror
+synced to canonical anchored domain; FOO-KVM case flipped to
+rejected-RED (total stays 62). Lane 7 `orch2/lane7-sec33`
+steal/claim assignment trace pins only — steal reassigns only
+through checked migration, no defect. Lane 8
+`orch2/lane8-verify34` adversarial wave-34 verify PASS. Lane 9
+`orch2/lane9-ci33` clean first-attempt matrix on base.
+Integrator flips (03e578033): shell IPC-door census 0->1
+SYS_SEND (wave31/32), harness ok-site census 24->25 with
+22 singles + 9 sidecar-function derivation (wave31/32/33),
+wave8 skip-validate census scoped to production region (L2
+test mirror duplicates the idiom 18x in test code).
+
+Architect gates on integrated tip (independent): r01a-host
+2127 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1405 passed; shared vb_decide 127 passed;
+abi-freeze/slots/inv-sym PASS; fixtures 62 + 29 (s10) + 62
+(phase4-esp) + 33 PASS; kernel build exit 0 (ELF 12511640 B,
+unchanged); init LINK exit 0 (ELF 338416 B, sha256 a415eafa...
+NEW pin, reproduced lane measurement); D1 pin fresh
+`e4af856c...5f4a` 8388608 B MATCH; ESP --check-pin MATCH
+(15677440 B, payloads unchanged — init is not an ESP payload).
+TESTED only — still nothing BOOTED (QEMU absent). Disk 7.6G
+free (91%). Next: reply door (two-endpoint), guest entry loop
+driving serve_wire_request, GrantShellCap unblock.
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
