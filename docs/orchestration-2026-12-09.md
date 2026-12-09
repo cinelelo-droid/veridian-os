@@ -1572,6 +1572,59 @@ MATCH (15677440 B). TESTED only — still nothing BOOTED
 (QEMU absent). Disk 6.9G free (91%). Next (wave 39):
 GrantShellCap + MarkReady land now that recv-all exists.
 
+## Wave 39 (base b63778288, integrated tip fed997ab6)
+
+All 9 lanes reviewed APPROVE, merged low-to-high risk, zero
+conflicts. Lane 1 `orch2/lane1-shell37` GRANTSHELLcap +
+MARKREADY LANDED: boot_vfs_server now retypes the reply
+endpoint (2102), mints WRITE-only into shell slot 12 and
+READ-only into slot 13 (badge 0, echo precedent), every
+refusal including partial grant falls back to SeamBlocked,
+MarkReady returns Ok behind CapGranted, and
+GUEST_TRANSPORT_PRESENT flips true in the same commit.
+Architect verified the grant arm body (short-circuit chain,
+no cleanup invented for partial state — documented). The
+guest VFS path is now wired end to end at source level:
+shell send -> server entry loop -> serve -> reply send ->
+shell drain+decode -> ls prints names. Guest execution
+remains unobserved (QEMU absent). Init pin now 404520 B
+sha256 c1d5b64e... Lane 3 `orch2/lane3-proc38` mint
+depth/slot/badge mirrors (depth-8 walk, occupied snapshot,
+badge verbatim) — tests only. Lane 2
+`orch2/lane2-vfs37` reply-send refusal + label-mismatch
+session pins — tests only (vfs 1417). Lane 4
+`orch2/lane4-linuxboot38` GDTR census identical-dead +
+code32 oracle agreement — pins only. Lane 5
+`orch2/lane5-bridge38` HelloAck cells (shared 135). Lane 6
+`orch2/lane6-boot38` grant/ready serial cases (45->50;
+integrator flipped source-literal pins to the refused
+suffixes and shortened spawned/constructed notices). Lane 7
+`orch2/lane7-sec37` ALL-rights blast-radius census (server
+task inherits init cspace incl bootstrap untyped root by
+slot — documented finding F1, no const over-grant). Lane 8
+`orch2/lane8-verify38` adversarial wave-38 verify PASS.
+Lane 9 `orch2/lane9-ci37` clean matrix on base. Integrator
+flips: combined seam arm 1->0 (wave31/32/37), transport
+flag false->true census (wave35/37/8), reply slot/endpoint
+main census 2/3 (wave36/37), spawn-window doc mention
+(wave32), ready route Conditional->Server (wave6), sec37
+boot-body grant census, vb_decide 135 (wave35/38), serial
+50 (wave37/38), serial literal flips (wave37/39 tests).
+
+Architect gates on integrated tip (independent): r01a-host
+2190 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1417 passed; shared vb_decide 135 passed;
+abi-freeze/slots/inv-sym PASS; fixtures 62 + 29 (s10) + 76
+(phase4-esp) + 50 (serial) PASS; kernel build exit 0 (ELF
+12520864 B, unchanged); init LINK exit 0 (ELF 404520 B,
+sha256 c1d5b64e... NEW pin, matches lane measurement);
+D1 pin `e4af856c...5f4a` 8388608 B MATCH; ESP --check-pin
+MATCH (15677440 B). TESTED only — still nothing BOOTED
+(QEMU absent). Disk ~6.9G free (91%). Session deadline
+reached after this wave: next steps are data-plane guest
+leg (cat content), partial-grant cleanup question, server
+task cspace scoping (F1), and QEMU install + first boot.
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
