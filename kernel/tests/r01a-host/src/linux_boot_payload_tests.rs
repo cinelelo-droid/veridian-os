@@ -7185,3 +7185,272 @@ fn boot_params_vmx_refusal_call_order_wave31() {
     );
 }
 
+// Lane 4 (Wave-32, branch orch2/lane4-linuxboot31): builder load-range
+// versus E820 classification consistency. Whole-body read result:
+// build_prepared_linux_guest loads the protected kernel payload at
+// the relocated kernel GPA, the cmdline at LINUX_CMDLINE_GPA, seven
+// ACPI tables in the BIOS scan window, and the initramfs at its
+// chosen GPA; write_linux_boot_params loads the one-page boot-params
+// page (setup copy plus the E820 table) last. The written E820 map
+// is RAM [0, 0x90000), RESERVED [0x90000, 0x100000), RAM
+// [0x100000, 128 MiB), over GuestMemory of 32 contiguous 4 MiB
+// regions covering exactly [0, 128 MiB). Classification: the boot
+// params page, the cmdline (at most one page), and all seven ACPI
+// tables lie wholly in the RESERVED entry by body intent (the
+// writer reserves from its own boot-params GPA to 1 MiB, and the
+// BIOS window constants name that same reserved end); the kernel
+// payload, its init_size runtime span, and the initramfs lie wholly
+// in the high RAM entry; the validated-only stack page (never
+// loaded by the builder) lies in the low RAM entry. No load
+// straddles the 0x90000 or 0x100000 boundary and no two ranges
+// overlap, so this is pins only and production code is unchanged.
+
+fn wave32_load_ranges(
+    image: &[u8],
+    header: &BzImageHeader,
+    initramfs_len: u64,
+    cmdline_len: u64,
+) -> Vec<(&'static str, u64, u64, u32)> {
+    let kernel_gpa = linux_guest_kernel_load_gpa(header).expect("kernel must fit RAM");
+    let initramfs_gpa =
+        linux_guest_initramfs_load_gpa(header, kernel_gpa, initramfs_len)
+            .expect("initramfs must fit RAM");
+    let protected_len = (image.len() - header.protected_mode_offset as usize) as u64;
+    let mut loads: Vec<(&'static str, u64, u64, u32)> = vec![
+        ("boot params", 0x0009_0000, 4096, 2),
+        ("cmdline", BOOT_PARAMS_CMDLINE_GPA, cmdline_len, 2),
+        ("kernel", kernel_gpa, protected_len, 1),
+        ("acpi rsdp", LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN as u64, 2),
+        ("acpi rsdt", LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN as u64, 2),
+        ("acpi fadt", LINUX_GUEST_FADT_GPA, LINUX_GUEST_FADT_LEN as u64, 2),
+        ("acpi madt", LINUX_GUEST_MADT_GPA, LINUX_GUEST_MADT_LEN as u64, 2),
+        ("acpi xsdt", LINUX_GUEST_XSDT_GPA, LINUX_GUEST_XSDT_LEN as u64, 2),
+        ("acpi dsdt", LINUX_GUEST_DSDT_GPA, LINUX_GUEST_DSDT_LEN as u64, 2),
+        ("acpi facs", LINUX_GUEST_FACS_GPA, LINUX_GUEST_FACS_LEN as u64, 2),
+        ("initramfs", initramfs_gpa, initramfs_len, 1),
+    ];
+    // Kernel runtime span (loaded bytes or init_size, whichever is
+    // larger) is the footprint the placement helpers bound; pin it
+    // as its own range under the same RAM classification.
+    let span = core::cmp::max(
+        header.protected_mode_size as u64,
+        u64::from(header.init_size),
+    );
+    loads.push(("kernel span", kernel_gpa, span, 1));
+    loads
+}
+
+fn wave32_containing(entries: &[(u64, u64, u32); 3], start: u64, len: u64) -> Vec<u32> {
+    entries
+        .iter()
+        .filter(|&&(addr, entry_len, _)| start >= addr && start + len <= addr + entry_len)
+        .map(|&(_, _, kind)| kind)
+        .collect()
+}
+
+#[test]
+fn builder_load_ranges_wholly_inside_one_e820_entry_wave32() {
+    let mock = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse");
+    let (page, _, _) = wave25_boot_params_page(&MOCK_BZIMAGE, &mock, 817_664);
+    let entries = wave26_e820_entries(&page);
+    assert_eq!(
+        entries,
+        [
+            (0, 0x0009_0000, 1),
+            (0x0009_0000, 0x0010_0000 - 0x0009_0000, 2),
+            (0x0010_0000, LINUX_GUEST_RAM_SIZE - 0x0010_0000, 1),
+        ]
+    );
+    // Exact GPA pins from the bodies (vmx constants and the
+    // linux_boot BIOS-window chain arithmetic).
+    assert_eq!(LINUX_GUEST_RSDP_GPA, 0x000E_0000);
+    assert_eq!(LINUX_GUEST_RSDT_GPA, 0x000E_0030);
+    assert_eq!(LINUX_GUEST_FADT_GPA, 0x000E_0060);
+    assert_eq!(LINUX_GUEST_MADT_GPA, 0x000E_0140);
+    assert_eq!(LINUX_GUEST_XSDT_GPA, 0x000E_0180);
+    assert_eq!(LINUX_GUEST_DSDT_GPA, 0x000E_01C0);
+    assert_eq!(LINUX_GUEST_FACS_GPA, 0x000E_0208);
+    assert_eq!(BOOT_PARAMS_CMDLINE_GPA, 0x0009_8000);
+    // Mock and worst-case forms: fallback cmdline len and the full
+    // one-page bound both stay inside the RESERVED entry.
+    for cmdline_len in [BOOT_PARAMS_CMDLINE.len() as u64, 4096] {
+        for (label, start, len, expected) in
+            wave32_load_ranges(&MOCK_BZIMAGE, &mock, 817_664, cmdline_len)
+        {
+            let hits = wave32_containing(&entries, start, len);
+            assert_eq!(
+                hits,
+                vec![expected],
+                "{label} at {start:#x} len {len:#x} in exactly one E820 entry"
+            );
+            assert!(len != 0, "{label} must be nonempty");
+            assert!(
+                start + len <= LINUX_GUEST_RAM_END,
+                "{label} must fit guest RAM"
+            );
+            // No straddle of either E820 boundary.
+            assert!(
+                !(start < 0x0009_0000 && start + len > 0x0009_0000),
+                "{label} straddles the 0x90000 boundary"
+            );
+            assert!(
+                !(start < 0x0010_0000 && start + len > 0x0010_0000),
+                "{label} straddles the 1 MiB boundary"
+            );
+        }
+    }
+    // Validated-only stack page (top 0x80000 minus one page) sits in
+    // the low RAM entry and ends exactly at its top.
+    assert_eq!(wave32_containing(&entries, 0x0008_0000 - 4096, 4096), vec![1]);
+    // Relocated kernel (32 MiB alignment): payload, span, and the
+    // initramfs placed after the span stay in the high RAM entry.
+    let mut relocated = good_image();
+    set_u32(&mut relocated, BZ_KERNEL_ALIGNMENT_OFF, 0x0200_0000);
+    let relocated_header =
+        BzImageHeader::parse(&relocated).expect("relocated mock must parse");
+    for (label, start, len, expected) in
+        wave32_load_ranges(&relocated, &relocated_header, 817_664, 4096)
+    {
+        assert_eq!(
+            wave32_containing(&entries, start, len),
+            vec![expected],
+            "relocated {label} at {start:#x} len {len:#x}"
+        );
+    }
+    // Repo payload: same classification at the builder GPAs.
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    let repo_header = BzImageHeader::parse(&bz_image).expect("repo bzImage must parse");
+    let initramfs_len = std::fs::metadata(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/initramfs.cpio"
+    ))
+    .expect("repo initramfs must stat")
+    .len();
+    for (label, start, len, expected) in
+        wave32_load_ranges(&bz_image, &repo_header, initramfs_len, 4096)
+    {
+        assert_eq!(
+            wave32_containing(&entries, start, len),
+            vec![expected],
+            "repo {label} at {start:#x} len {len:#x}"
+        );
+    }
+}
+
+#[test]
+fn builder_load_ranges_pairwise_disjoint_wave32() {
+    // Mirror of the production pairwise validator: every pair of
+    // distinct load ranges (plus the validated-only stack page) must
+    // be disjoint. The kernel runtime span shares the kernel start
+    // by construction, so it is checked against the initramfs range
+    // only (placement puts the initramfs at or after the span end).
+    let mock = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse");
+    let mut relocated = good_image();
+    set_u32(&mut relocated, BZ_KERNEL_ALIGNMENT_OFF, 0x0200_0000);
+    let relocated_header =
+        BzImageHeader::parse(&relocated).expect("relocated mock must parse");
+    let cases: Vec<Vec<(&'static str, u64, u64, u32)>> = vec![
+        wave32_load_ranges(&MOCK_BZIMAGE, &mock, 817_664, BOOT_PARAMS_CMDLINE.len() as u64),
+        wave32_load_ranges(&MOCK_BZIMAGE, &mock, 817_664, 4096),
+        wave32_load_ranges(&relocated, &relocated_header, 817_664, 4096),
+    ];
+    for loads in cases {
+        let mut ranges: Vec<(&'static str, u64, u64)> = loads
+            .iter()
+            .filter(|&&(label, _, _, _)| label != "kernel span")
+            .map(|&(label, start, len, _)| (label, start, len))
+            .collect();
+        ranges.push(("stack validated-only", 0x0008_0000 - 4096, 4096));
+        for i in 0..ranges.len() {
+            for j in (i + 1)..ranges.len() {
+                let (a_label, a_start, a_len) = ranges[i];
+                let (b_label, b_start, b_len) = ranges[j];
+                assert!(
+                    !wave26_overlaps(a_start, a_len, b_start, b_len),
+                    "{a_label} at {a_start:#x}+{a_len:#x} overlaps {b_label} at {b_start:#x}+{b_len:#x}"
+                );
+            }
+        }
+        let span = loads.iter().find(|&&(label, _, _, _)| label == "kernel span").expect("span present");
+        let initramfs = loads.iter().find(|&&(label, _, _, _)| label == "initramfs").expect("initramfs present");
+        assert!(
+            span.1 + span.2 <= initramfs.1,
+            "kernel span must end at or before the initramfs GPA"
+        );
+        assert!(
+            !wave26_overlaps(span.1, span.2, initramfs.1, initramfs.2),
+            "kernel span must not overlap the initramfs"
+        );
+    }
+}
+
+#[test]
+fn builder_load_sites_mirror_validated_ranges_wave32() {
+    let vmx = wave27_source("vmx.rs");
+    // Builder load sites, in body order: kernel, cmdline, the seven
+    // ACPI tables, then the conditional initramfs. Exactly ten.
+    let builder =
+        wave27_slice(&vmx, "fn build_prepared_linux_guest(", "fn reset_linux_progress()");
+    wave27_ordered(
+        builder,
+        &[
+            "memory.load_at_gpa(kernel_gpa, protected_payload)?;",
+            "memory.load_at_gpa(LINUX_CMDLINE_GPA, cmdline)?;",
+            "memory.load_at_gpa(LINUX_GUEST_RSDP_GPA, &build_linux_guest_rsdp())?;",
+            "memory.load_at_gpa(LINUX_GUEST_RSDT_GPA, &build_linux_guest_rsdt())?;",
+            "memory.load_at_gpa(LINUX_GUEST_FADT_GPA, &build_linux_guest_fadt())?;",
+            "memory.load_at_gpa(LINUX_GUEST_MADT_GPA, &build_linux_guest_madt())?;",
+            "memory.load_at_gpa(LINUX_GUEST_XSDT_GPA, &build_linux_guest_xsdt())?;",
+            "memory.load_at_gpa(LINUX_GUEST_DSDT_GPA, &build_linux_guest_dsdt())?;",
+            "memory.load_at_gpa(LINUX_GUEST_FACS_GPA, &build_linux_guest_facs())?;",
+            "memory.load_at_gpa(gpa, initramfs)?;",
+        ],
+        "builder load-site order",
+    );
+    assert_eq!(
+        builder.matches("memory.load_at_gpa(").count(),
+        10,
+        "builder must load at exactly ten sites (nine fixed plus initramfs)"
+    );
+    // Validated fixed ranges mirror the load sites: boot params and
+    // stack are validated here, the other nine are loaded above and
+    // the boot-params page is loaded by the writer (one site, pinned
+    // in wave31). The stack page is the one validated range with no
+    // builder load site.
+    let layout = wave27_slice(&vmx, "fn validate_linux_layout(", "fn linux_cmdline_text(");
+    for needle in [
+        "LinuxPayloadRange::new(\"boot params\", LINUX_BOOT_PARAMS_GPA, PAGE_SIZE as usize)",
+        "LinuxPayloadRange::new(\"cmdline\", LINUX_CMDLINE_GPA, cmdline.len())",
+        "LinuxPayloadRange::new(\"kernel\", kernel_gpa, protected_payload_len)",
+        "LinuxPayloadRange::new(\"stack\", stack_base, PAGE_SIZE as usize)",
+        "LinuxPayloadRange::new(\"acpi rsdp\", LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN)",
+        "LinuxPayloadRange::new(\"acpi rsdt\", LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN)",
+        "LinuxPayloadRange::new(\"acpi fadt\", LINUX_GUEST_FADT_GPA, LINUX_GUEST_FADT_LEN)",
+        "LinuxPayloadRange::new(\"acpi madt\", LINUX_GUEST_MADT_GPA, LINUX_GUEST_MADT_LEN)",
+        "LinuxPayloadRange::new(\"acpi xsdt\", LINUX_GUEST_XSDT_GPA, LINUX_GUEST_XSDT_LEN)",
+        "LinuxPayloadRange::new(\"acpi dsdt\", LINUX_GUEST_DSDT_GPA, LINUX_GUEST_DSDT_LEN)",
+        "LinuxPayloadRange::new(\"acpi facs\", LINUX_GUEST_FACS_GPA, LINUX_GUEST_FACS_LEN)",
+        "validate_no_overlap(fixed[i], fixed[j])?",
+        "validate_no_overlap(range, initramfs_range)?",
+    ] {
+        assert!(layout.contains(needle), "layout validator must keep {needle}");
+    }
+    // GuestMemory region table behind contains_range: contiguous
+    // 4 MiB chunks from GPA 0, total exactly the 128 MiB RAM size
+    // the E820 entries cover.
+    for needle in [
+        "const LINUX_GUEST_RAM_MIB: usize = 128;",
+        "const LINUX_GUEST_CHUNK_MIB: usize = 4;",
+        "gpa_start: (index as u64) * LINUX_GUEST_CHUNK_SIZE,",
+        "end <= self.total_size",
+    ] {
+        assert!(vmx.contains(needle), "vmx guest memory must keep {needle}");
+    }
+    assert_eq!(LINUX_GUEST_RAM_SIZE, 128 * 1024 * 1024);
+}
+
