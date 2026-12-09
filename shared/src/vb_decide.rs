@@ -14620,4 +14620,200 @@ mod tests {
             "close never re-arms the counter"
         );
     }
+
+    #[test]
+    fn func_req_ack_gate_dominates_correlation_on_forged_full_table() {
+        // The wave-14 gate checked before the whole wave-11
+        // correlation precedence (reserved, duplicate, full):
+        // the public legs can only present the gate with a
+        // fresh or forgotten id (an outstanding id implies
+        // the ack that recorded it, and the detach that
+        // clears the ack forgets the table), so a duplicate
+        // or full-table cell under the closed gate needs the
+        // ack forged off a full acked table. There every
+        // FuncReq identity refuses plain BadState — never
+        // InvalidRequestId, DuplicateRequest or
+        // InflightFull — with the full table, the ping slot
+        // and the counter untouched; restoring the ack on
+        // the same forged table re-exposes exactly the
+        // wave-11 precedence below the gate.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = acked_ready_session();
+        for id in 10..10 + VB_FUNC_OUTSTANDING_CAP as u32 {
+            assert!(session.func_correlation.insert(id), "fill id {id}");
+        }
+        assert_eq!(
+            session.func_correlation().len(),
+            VB_FUNC_OUTSTANDING_CAP,
+            "forged table is full"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 3, nonce: 4 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Ping { tag: 3, nonce: 4 },
+                negotiated: granted,
+            })
+        );
+        session.sub_state.attach_acknowledged = false;
+        let refused = Err(VbDispatchError::BadState {
+            code: VB_ERR_BAD_STATE,
+        });
+        for request_id in [10u32, 99, VB_TAG_NONE] {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::FuncReq { request_id }),
+                refused,
+                "FuncReq{{request_id: {request_id}}} under the closed gate on a full table"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("gate refusal for FuncReq {request_id}"),
+            );
+        }
+        assert_eq!(session.func_correlation().len(), VB_FUNC_OUTSTANDING_CAP);
+        assert_eq!(
+            session.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 3, nonce: 4 }),
+            "ping slot survives every gate refusal"
+        );
+        // Ack restored: the wave-11 order below the gate is
+        // reserved, then duplicate, then full — each refusal
+        // still pure on the same forged table.
+        session.sub_state.attach_acknowledged = true;
+        for (request_id, want) in [
+            (
+                VB_TAG_NONE,
+                Err(VbDispatchError::InvalidRequestId {
+                    request_id: VB_TAG_NONE,
+                    code: VB_ERR_BAD_STATE,
+                }),
+            ),
+            (
+                10,
+                Err(VbDispatchError::DuplicateRequest {
+                    request_id: 10,
+                    code: VB_ERR_BAD_STATE,
+                }),
+            ),
+            (
+                99,
+                Err(VbDispatchError::InflightFull {
+                    request_id: 99,
+                    code: VB_ERR_INFLIGHT_FULL,
+                }),
+            ),
+        ] {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::FuncReq { request_id }),
+                want,
+                "acked FuncReq{{request_id: {request_id}}} on the forged full table"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("acked refusal for FuncReq {request_id}"),
+            );
+        }
+    }
+
+    #[test]
+    fn export_mint_at_counter_floor_mints_zero_and_advances() {
+        // The floor twin of the ceiling saturation pins: no
+        // public leg forges the mint counter to 0 (Ready
+        // entry arms it at 1), so the mint there is only
+        // reachable white-box. The first accepted Export
+        // mints the counter value itself — 0, the value that
+        // reads back as "none minted" — yet sets `exported`
+        // and advances the counter to 1 by the same
+        // saturating_add. The mint-once gate reads the
+        // `exported` flag, never the held id, so a re-export
+        // does not remint, the attach pair opens on the
+        // standing export, and the detach pair leaves the
+        // exported flag (and the 0) standing.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = ready_session();
+        session.next_export_id = 0;
+        assert_eq!(session.export_id(), 0);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Export),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Export,
+                negotiated: granted,
+            }),
+            "first Export mints at the floor"
+        );
+        assert_eq!(
+            session.ready_sub_state(),
+            VbReadySubState {
+                attached: false,
+                attach_acknowledged: false,
+                exported: true,
+                tagged: false,
+                export_id: 0,
+            },
+            "floor mint sets exported with a held 0"
+        );
+        assert_eq!(
+            session.export_id(),
+            0,
+            "held floor id reads as none despite exported"
+        );
+        assert_eq!(session.next_export_id, 1, "advance off the floor");
+        for op in [VbDispatchOp::ExportAck, VbDispatchOp::Export] {
+            assert_eq!(
+                dispatch(&mut session, op),
+                Ok(VbDispatchEvent::Accepted {
+                    op,
+                    negotiated: granted,
+                }),
+                "{op:?} while exported at the floor"
+            );
+            assert_eq!(session.export_id(), 0, "{op:?} does not remint");
+            assert_eq!(
+                session.next_export_id, 1,
+                "{op:?} leaves the counter at 1"
+            );
+        }
+        // The attach pair gates on `exported`, not on the
+        // held id value, so it opens even with a 0 held.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::AttachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::AttachAck,
+                negotiated: granted,
+            }),
+            "AttachAck opens on the floor-minted export"
+        );
+        assert!(session.ready_sub_state().attach_acknowledged);
+        for op in [VbDispatchOp::Detach, VbDispatchOp::DetachAck] {
+            assert_eq!(
+                dispatch(&mut session, op),
+                Ok(VbDispatchEvent::Accepted {
+                    op,
+                    negotiated: granted,
+                }),
+                "{op:?} after the floor mint"
+            );
+            assert_eq!(
+                session.ready_sub_state(),
+                VbReadySubState {
+                    attached: false,
+                    attach_acknowledged: false,
+                    exported: true,
+                    tagged: false,
+                    export_id: 0,
+                },
+                "{op:?} leaves exported standing with the held 0"
+            );
+            assert_eq!(session.next_export_id, 1, "{op:?} moves no counter");
+        }
+    }
 }
