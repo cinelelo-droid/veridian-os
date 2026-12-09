@@ -1015,3 +1015,257 @@ fn wave24_repaint_source_sanitizes_stored_line() {
         "console_draw_glyph '?' refused-byte form anchor missing"
     );
 }
+
+// --- Wave-25 submit-path audit (Lane 1, shell23). ---
+//
+// Wave-24 sanitized repaint DISPLAY only; the stored line (Tab/other
+// C0/high bytes appended via the `route_byte` fallback, or recalled
+// from history) is still submitted verbatim to guest `execute_command`
+// (init/src/main.rs). These pins classify what that parser does with
+// such a line — Tab/other C0/high bytes inside a command token, as a
+// path argument, and alone — and pin the submit-path emission
+// contract: bytes echoed back by `execute_command` (the `echo`
+// payload and the Unknown-command line) must render non-printables
+// as '?' exactly like repaint, never raw. Dispatch/tokenization and
+// the stored-line routing contract stay byte-identical.
+
+use super::init_shell_filecmds::{FileCmdError, parse_cat, parse_ls};
+
+/// Route every byte of `raw` through the guest wiring (printables and
+/// fallback bytes alike), then submit; returns the submitted bytes.
+fn routed_line_submit(ed: &mut LineEditor, raw: &[u8]) -> Vec<u8> {
+    for &b in raw {
+        ed.route_byte(b);
+        assert!(ed.check_invariant(), "invariant after routing 0x{b:02x}");
+    }
+    routed_submit(ed)
+}
+
+/// Mirror of guest `execute_command` dispatch (init/src/main.rs):
+/// exact `raw_eq` matches and `raw_starts_with` prefixes, in order.
+/// Only 0x20 separates; Tab/other C0/high bytes are ordinary token
+/// bytes. Bound to production by the source pin below.
+fn dispatch_outcome(line: &[u8]) -> &'static str {
+    if line == b"help" {
+        "help"
+    } else if line.starts_with(b"echo ") {
+        "echo-msg"
+    } else if line == b"echo" {
+        "echo-bare"
+    } else if line == b"mem" {
+        "mem"
+    } else if line == b"ps" {
+        "ps"
+    } else if line == b"cap" {
+        "cap"
+    } else if line == b"ls" || line.starts_with(b"ls ") {
+        "ls"
+    } else if line == b"cat" || line.starts_with(b"cat ") {
+        "cat"
+    } else {
+        "unknown"
+    }
+}
+
+/// Mirror of the submit-path echo emission segment of guest
+/// `execute_command` (the `echo` payload loop and the Unknown-command
+/// loop): the bytes written for a stored byte run. Guest code is not
+/// host-importable, so this mirror tracks that function by hand; the
+/// source pin below binds the mirror to the production text.
+fn submit_emitted_bytes(stored: &[u8]) -> Vec<u8> {
+    // Fixed guest behavior: `shell_write_display_byte` in
+    // `execute_command` (printable 0x20..=0x7E passes, else '?'),
+    // matching the wave-24 repaint sanitize. Before the fix this
+    // mirror was the raw per-byte echo and the wave25 pins failed.
+    stored
+        .iter()
+        .map(|&c| if c >= 0x20 && c <= 0x7E { c } else { b'?' })
+        .collect()
+}
+
+#[test]
+fn wave25_tab_inside_token_is_unknown_not_separator() {
+    // Typing "echo<TAB>foo": the fallback appends Tab at END of line
+    // (cursor unmoved), so the following printables insert before it
+    // and the submitted token is "echofoo<TAB>". Still one token, no
+    // 0x20 separator. Dispatch: not the "echo " prefix (0x09 != 0x20),
+    // not bare "echo" — falls to Unknown. No panic/hang/mis-dispatch.
+    let mut ed = LineEditor::new();
+    let line = routed_line_submit(&mut ed, b"echo\tfoo");
+    assert_eq!(line, b"echofoo\t");
+    assert_eq!(dispatch_outcome(&line), "unknown");
+    // Tab typed as the would-be separator: fallback appends at end,
+    // printables insert before it; still no 0x20, still Unknown.
+    for (stream, submitted) in [
+        (b"ls\t/foo" as &[u8], b"ls/foo\t" as &[u8]),
+        (b"cat\t/f", b"cat/f\t"),
+    ] {
+        let mut ed = LineEditor::new();
+        let line = routed_line_submit(&mut ed, stream);
+        assert_eq!(line, submitted, "stream {stream:02x?}");
+        assert_eq!(dispatch_outcome(&line), "unknown");
+    }
+    // Same shape for the other verbs, trailing fallback byte.
+    for raw in [
+        b"help\t" as &[u8],
+        b"mem\x80",
+        b"ps\x00",
+        b"cap\x0b",
+        b"echo\t",
+        b"ls\x09",
+    ] {
+        let mut ed = LineEditor::new();
+        let line = routed_line_submit(&mut ed, raw);
+        assert_eq!(line, raw, "submitted bytes verbatim for {raw:02x?}");
+        assert_eq!(
+            dispatch_outcome(&line),
+            "unknown",
+            "{raw:02x?} must not dispatch to a real command"
+        );
+    }
+    // Clean forms still dispatch (no overreach).
+    assert_eq!(dispatch_outcome(b"echo"), "echo-bare");
+    assert_eq!(dispatch_outcome(b"ls"), "ls");
+    assert_eq!(dispatch_outcome(b"cat"), "cat");
+}
+
+#[test]
+fn wave25_fallback_bytes_in_path_arg_parse_verbatim() {
+    // Space-separated path args reach parse_ls/parse_cat verbatim;
+    // only NUL is rejected (no panic on Tab/C0/high shapes).
+    // Fallback appends at end (see above), so the stored path arg
+    // carries the fallback byte in its tail, still inside the token.
+    let mut ed = LineEditor::new();
+    let line = routed_line_submit(&mut ed, b"ls /a\tb");
+    assert_eq!(line, b"ls /ab\t");
+    assert_eq!(dispatch_outcome(&line), "ls");
+    assert_eq!(parse_ls(&line), Ok(b"/ab\t".as_slice()));
+    let mut ed = LineEditor::new();
+    let line = routed_line_submit(&mut ed, b"cat /a\x80b");
+    assert_eq!(line, b"cat /ab\x80");
+    assert_eq!(dispatch_outcome(&line), "cat");
+    assert_eq!(parse_cat(&line), Ok(b"/ab\x80".as_slice()));
+    let mut ed = LineEditor::new();
+    let line = routed_line_submit(&mut ed, b"cat /a\x00b");
+    assert_eq!(line, b"cat /ab\x00");
+    assert_eq!(dispatch_outcome(&line), "cat");
+    assert_eq!(parse_cat(&line), Err(FileCmdError::InvalidPath));
+    // Extra space-separated tokens still usage-error, even with a
+    // fallback byte in the first token.
+    assert_eq!(parse_ls(b"ls /a\tb c"), Err(FileCmdError::Usage));
+    assert_eq!(parse_cat(b"cat"), Err(FileCmdError::MissingPath));
+}
+
+#[test]
+fn wave25_lone_fallback_bytes_submit_as_unknown() {
+    // A line consisting of one fallback byte (Tab, other C0, high):
+    // stored, submitted verbatim, dispatches Unknown.
+    for raw in [b"\t" as &[u8], b"\x0e", b"\x00", b"\x80", b"\xff", b"\x07"] {
+        let mut ed = LineEditor::new();
+        let line = routed_line_submit(&mut ed, raw);
+        assert_eq!(line, raw);
+        assert_eq!(dispatch_outcome(&line), "unknown", "{raw:02x?}");
+        // Submit-path emission (Unknown-command echo of the line):
+        // sanitized, all printable, 1 byte : 1 column.
+        let emitted = submit_emitted_bytes(&line);
+        assert_eq!(emitted, b"?", "lone {raw:02x?} emission");
+        assert!(
+            emitted.iter().all(|&c| (0x20..=0x7E).contains(&c)),
+            "submit echo emitted raw byte for {raw:02x?}"
+        );
+    }
+}
+
+#[test]
+fn wave25_submit_echo_paths_emit_no_raw_controls() {
+    // Unknown-command echo of a token holding Tab/C0/high bytes.
+    let mut ed = LineEditor::new();
+    let line = routed_line_submit(&mut ed, b"he\x07lp\x80");
+    assert_eq!(line, b"help\x07\x80");
+    assert_eq!(dispatch_outcome(&line), "unknown");
+    assert_eq!(submit_emitted_bytes(&line), b"help??");
+    // Echo-payload echo: printables pass, the rest render '?'.
+    let mut ed = LineEditor::new();
+    let line = routed_line_submit(&mut ed, b"echo a\tb\x07c\x80d");
+    assert_eq!(line, b"echo abcd\t\x07\x80");
+    assert_eq!(dispatch_outcome(&line), "echo-msg");
+    let payload = &line[5..];
+    assert_eq!(submit_emitted_bytes(payload), b"abcd???");
+    // Exhaustive over the fallback-storable set (declined at ground:
+    // other C0 + 0x80..=0xFF), alone and as echo payload: emission is
+    // the single '?' placeholder, never the raw stored byte.
+    for b in 0u8..=0xFF {
+        let declined = !matches!(
+            b,
+            0x01 | 0x03 | 0x05 | 0x08 | 0x0C | 0x7F | b'\n' | b'\r' | 0x1B
+        ) && !(0x20..=0x7E).contains(&b);
+        if !declined {
+            continue;
+        }
+        assert_eq!(submit_emitted_bytes(&[b]), b"?", "byte 0x{b:02x}");
+    }
+    // Pure printable payloads echo byte-identically (no overreach).
+    assert_eq!(submit_emitted_bytes(b"hello ~!"), b"hello ~!");
+}
+
+#[test]
+fn wave25_recalled_history_resubmits_fallback_bytes_verbatim() {
+    // Submit a fallback-bearing line, recall it, resubmit: stored
+    // bytes are byte-identical at every step (storage untouched);
+    // only submit-path emission sanitizes.
+    let mut ed = LineEditor::new();
+    let line = routed_line_submit(&mut ed, b"echo a\tb");
+    assert_eq!(line, b"echo ab\t");
+    for &b in UP {
+        assert!(matches!(ed.route_byte(b), KeyRoute::Editor(_)));
+    }
+    assert_eq!(ed.line(), b"echo ab\t");
+    let recalled = routed_submit(&mut ed);
+    assert_eq!(recalled, b"echo ab\t");
+    assert_eq!(dispatch_outcome(&recalled), "echo-msg");
+    assert_eq!(submit_emitted_bytes(&recalled[5..]), b"ab?");
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn wave25_submit_source_sanitizes_echo_paths() {
+    // Bind the mirrors to production: guest `execute_command` must
+    // sanitize both submit-path echo loops (echo payload and
+    // Unknown-command line) per byte, dispatch must stay exact-byte,
+    // and the stored-line routing contract must be untouched.
+    let src = crate::source_pins::read_anchor("init/src/main.rs");
+    let start = src
+        .find("fn execute_command")
+        .expect("execute_command present in init/src/main.rs");
+    let body = &src[start..];
+    let body = match body.find("\nfn ") {
+        Some(end) => &body[..end],
+        None => body,
+    };
+    // Dispatch literals (exact-match / 0x20-prefix contract).
+    for lit in ["help", "echo ", "ls ", "cat ", "Unknown command"] {
+        assert!(
+            body.contains(lit),
+            "execute_command dispatch literal {lit:?} missing"
+        );
+    }
+    // Both submit echo loops sanitize via the display-byte helper.
+    let uses = body.matches("shell_write_display_byte").count();
+    assert!(
+        uses >= 2,
+        "execute_command must sanitize echo + unknown echoes (found {uses} uses)"
+    );
+    // The helper gates on the printable range and renders '?'.
+    let hstart = src
+        .find("fn shell_write_display_byte")
+        .expect("shell_write_display_byte helper present in init/src/main.rs");
+    let helper = &src[hstart..];
+    let helper = match helper.find("\nfn ") {
+        Some(end) => &helper[..end],
+        None => helper,
+    };
+    assert!(
+        helper.contains("0x20") && helper.contains("0x7E") && helper.contains("b'?'"),
+        "shell_write_display_byte must gate on 0x20..=0x7E and render '?'"
+    );
+}
