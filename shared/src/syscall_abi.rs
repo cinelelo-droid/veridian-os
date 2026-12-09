@@ -292,3 +292,33 @@ pub const VISION_HEAP_SIZE: u64 = 2 * 1024 * 1024;
 pub const LLM_WORKER_STACK_BASE: u64 = 0x5200_0000_0000;
 pub const LLM_WORKER_STACK_STRIDE: u64 = 0x10000;
 pub const LLM_WORKER_STACK_SIZE: u64 = 0x4000;
+
+// ── Ported (`orch/lane5-parity`, from `alpha/l5-linux-bridge`): ──────
+// `SYS_VCPU_RUN` exit-class space, verbatim values `1..=16`. This line
+// has no exit-class ABI of its own yet; these constants exist so the
+// ported `shared/src/run_exit_duty.rs` decoder binds to the ABI rather
+// than to a private copy. No existing constant is renumbered (no
+// `VCPU_RUN_EXIT_*` name existed on this line) and nothing in the
+// kernel produces these codes yet — the producing call site is a
+// separate lane's seam (`vmx.rs`/`svm.rs`, untouched).
+// On success `RAX=0` and the VmExit is delivered in RDX/R8/R9:
+//   RDX = kind, R8 = payload0, R9 = payload1.
+pub const VCPU_RUN_EXIT_HALT: u64 = 1;
+pub const VCPU_RUN_EXIT_PAUSE: u64 = 2;
+pub const VCPU_RUN_EXIT_IO: u64 = 3;
+pub const VCPU_RUN_EXIT_MSR: u64 = 4;
+pub const VCPU_RUN_EXIT_CPUID: u64 = 5;
+pub const VCPU_RUN_EXIT_EXCEPTION: u64 = 6;
+pub const VCPU_RUN_EXIT_EPT_VIOLATION: u64 = 7;
+pub const VCPU_RUN_EXIT_NPF: u64 = 8;
+pub const VCPU_RUN_EXIT_SHUTDOWN: u64 = 9;
+pub const VCPU_RUN_EXIT_INVALID_INSTRUCTION: u64 = 10;
+pub const VCPU_RUN_EXIT_EXTERNAL_INTERRUPT: u64 = 11;
+pub const VCPU_RUN_EXIT_TIMER: u64 = 12;
+pub const VCPU_RUN_EXIT_NESTED_PAGING_FAILURE: u64 = 13;
+pub const VCPU_RUN_EXIT_DEBUG: u64 = 14;
+pub const VCPU_RUN_EXIT_UNKNOWN: u64 = 15;
+/// The consuming run observed a `SYS_VCPU_KICK` — either parked-consume
+/// at entry or the resident-IPI exit fold. No payload; a dispatch must
+/// never confuse it with a host-vector `VCPU_RUN_EXIT_EXTERNAL_INTERRUPT`.
+pub const VCPU_RUN_EXIT_KICK: u64 = 16;

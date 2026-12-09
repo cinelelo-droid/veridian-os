@@ -10,6 +10,8 @@ pub mod boot_info;
 pub mod component_abi;
 pub mod g3_contract;
 pub mod kernel_window;
+pub mod ldd_app_contract;
+pub mod run_exit_duty;
 pub mod syscall_abi;
 
 pub use boot_info::BootInfo;
