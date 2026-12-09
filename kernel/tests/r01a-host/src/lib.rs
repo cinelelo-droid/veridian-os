@@ -493,6 +493,9 @@ pub mod placement;
 #[path = "../../../src/sched/spawn.rs"]
 pub mod spawn;
 
+#[path = "../../../src/sched/remote_disarm.rs"]
+pub mod remote_disarm;
+
 #[path = "../../../src/mm/tlb_targets.rs"]
 pub mod tlb_targets;
 
@@ -5658,6 +5661,9 @@ mod sec01_irq_lifecycle_local;
 // Lane 7 Wave-8: syscall argument-validation matrix (fail-closed pins).
 #[cfg(test)]
 mod sysarg_matrix_tests;
+
+#[cfg(test)]
+mod sec01_ioport_remote;
 
 // Lane 1 (shell): init Phase 6 shell-output matcher, shared by path so the
 // guest gate and the host regression test exercise the same function.
