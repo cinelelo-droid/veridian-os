@@ -2662,6 +2662,368 @@ mod tests {
         assert_eq!(refused, 50);
     }
 
+    // ── HELLO-negotiation matrix: independent oracle + sub-state pins ──
+    //
+    // Oracle derived by hand from the documented rule
+    // (`negotiate_version_in` evaluation order over the frozen
+    // [1,1] window, `negotiate_features` as mask intersection over
+    // the empty v1 set), not by calling the functions under test.
+    // Documented session outcomes pinned per cell: acceptance
+    // enters `Ready` holding the atomic grant with `EMPTY`
+    // sub-state and `export_id` 0; a version refusal is terminal
+    // `Closed` (typed error + `VB_ERR_UNSUPPORTED_VERSION`, no
+    // grant) with `EMPTY` sub-state and `export_id` 0; only a
+    // bad-state refusal leaves the state unchanged (see the
+    // wrong-state test below).
+
+    #[test]
+    fn hello_matrix_independent_oracle_and_session_substate() {
+        // Pin the frozen constants the oracle is derived from.
+        assert_eq!(VB_VERSION_MIN, 1);
+        assert_eq!(VB_VERSION_MAX, 1);
+        assert_eq!(VB_FEATURES_V1, 0);
+        assert_eq!(VB_ERR_UNSUPPORTED_VERSION, 2);
+        let oracle = |peer_min: u16,
+                      peer_max: u16,
+                      offered: u32|
+         -> Result<VbHelloNegotiated, VbVersionError> {
+            if peer_min > peer_max {
+                Err(VbVersionError::InvertedWindow)
+            } else if peer_max < VB_VERSION_MIN {
+                Err(VbVersionError::PeerBelowMin)
+            } else if peer_min > VB_VERSION_MAX {
+                Err(VbVersionError::PeerAboveMax)
+            } else {
+                Ok(VbHelloNegotiated {
+                    version: VB_VERSION_MAX,
+                    features: offered & VB_FEATURES_V1,
+                })
+            }
+        };
+        // Explicit version-255 spots (also covered by the cross-product).
+        let ok1 = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        assert_eq!(negotiate_hello(0, 255, 0), Ok(ok1));
+        assert_eq!(negotiate_hello(1, 255, u32::MAX), Ok(ok1));
+        assert_eq!(
+            negotiate_hello(255, 255, u32::MAX),
+            Err(VbVersionError::PeerAboveMax)
+        );
+        assert_eq!(
+            negotiate_hello(2, 255, 1),
+            Err(VbVersionError::PeerAboveMax)
+        );
+        assert_eq!(
+            negotiate_hello(255, 65_535, 0),
+            Err(VbVersionError::PeerAboveMax)
+        );
+        assert_eq!(
+            negotiate_hello(255, 0, 0),
+            Err(VbVersionError::InvertedWindow)
+        );
+        assert_eq!(negotiate_version(255, 255), Err(VbVersionError::PeerAboveMax));
+        assert_eq!(negotiate_version(0, 255), Ok(1));
+        let bounds = [0u16, 1, 2, 255, 65_535];
+        let masks = [
+            0u32,
+            VB_FEATURES_V1,
+            1,
+            1 << 31,
+            0xAAAA_AAAA,
+            0x5555_5555,
+            0xDEAD_BEEF,
+            u32::MAX,
+        ];
+        let mut accepted = 0u32;
+        let mut refused = 0u32;
+        for peer_min in bounds {
+            for peer_max in bounds {
+                for offered in masks {
+                    let expected = oracle(peer_min, peer_max, offered);
+                    assert_eq!(
+                        negotiate_hello(peer_min, peer_max, offered),
+                        expected,
+                        "pure window ({peer_min}, {peer_max}), offered {offered:#010x}"
+                    );
+                    let mut session = VbSession::new();
+                    assert_eq!(session.state(), VbSessionState::AwaitingHello);
+                    assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
+                    assert_eq!(session.export_id(), 0);
+                    assert_eq!(session.negotiated(), None);
+                    let event =
+                        session.on_hello(VbHello::new(peer_min, peer_max, offered));
+                    match expected {
+                        Ok(negotiated) => {
+                            assert_eq!(negotiated.features, 0, "v1 grants no bits");
+                            assert_eq!(
+                                event,
+                                VbSessionEvent::HelloAccepted(negotiated),
+                                "window ({peer_min}, {peer_max}), offered {offered:#010x}"
+                            );
+                            assert_eq!(
+                                session.state(),
+                                VbSessionState::Ready {
+                                    version: negotiated.version,
+                                    features: negotiated.features,
+                                }
+                            );
+                            assert_eq!(session.negotiated(), Some(negotiated));
+                            assert!(session.is_ready());
+                            assert_eq!(
+                                session.ready_sub_state(),
+                                VbReadySubState::EMPTY
+                            );
+                            assert_eq!(session.export_id(), 0);
+                            assert_eq!(
+                                session.func_correlation(),
+                                VbFuncCorrelation::EMPTY
+                            );
+                            assert_eq!(session.outstanding_ping(), None);
+                            accepted += 1;
+                        }
+                        Err(error) => {
+                            assert_eq!(
+                                event,
+                                VbSessionEvent::HelloRefused {
+                                    error,
+                                    code: VB_ERR_UNSUPPORTED_VERSION,
+                                },
+                                "window ({peer_min}, {peer_max}), offered {offered:#010x}"
+                            );
+                            assert_eq!(session.state(), VbSessionState::Closed);
+                            assert!(session.is_closed());
+                            assert_eq!(session.negotiated(), None);
+                            assert_eq!(
+                                session.ready_sub_state(),
+                                VbReadySubState::EMPTY
+                            );
+                            assert_eq!(session.export_id(), 0);
+                            assert_eq!(
+                                session.func_correlation(),
+                                VbFuncCorrelation::EMPTY
+                            );
+                            assert_eq!(session.outstanding_ping(), None);
+                            // Terminal: no later arrival reopens it.
+                            assert_eq!(
+                                session.on_hello(VbHello::new(1, 1, 0)),
+                                VbSessionEvent::Closed
+                            );
+                            assert_eq!(session.on_non_hello(), VbSessionEvent::Closed);
+                            assert_eq!(session.close(), VbSessionEvent::Closed);
+                            assert_eq!(session.state(), VbSessionState::Closed);
+                            assert_eq!(
+                                session.ready_sub_state(),
+                                VbReadySubState::EMPTY
+                            );
+                            assert_eq!(session.export_id(), 0);
+                            refused += 1;
+                        }
+                    }
+                }
+            }
+        }
+        // 25 windows × 8 masks; admitting windows are
+        // peer_min in {0,1} × peer_max in {1,2,255,65535} = 8.
+        assert_eq!(accepted, 64);
+        assert_eq!(refused, 136);
+    }
+
+    #[test]
+    fn hello_single_bit_masks_all_mask_to_empty_v1() {
+        let hello = VbHello::new(2, 255, 0xDEAD_BEEF);
+        assert_eq!(
+            (hello.peer_min, hello.peer_max, hello.offered_features),
+            (2, 255, 0xDEAD_BEEF)
+        );
+        let ok1 = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        for bit in 0u32..32 {
+            let mask = 1u32 << bit;
+            assert_eq!(negotiate_features(mask), 0, "bit {bit}");
+            assert_eq!(negotiate_hello(1, 1, mask), Ok(ok1), "bit {bit}");
+            assert_eq!(
+                negotiate_hello(0, 0, mask),
+                Err(VbVersionError::PeerBelowMin),
+                "bit {bit}"
+            );
+            let mut session = VbSession::new();
+            assert_eq!(
+                session.on_hello(VbHello::new(1, 1, mask)),
+                VbSessionEvent::HelloAccepted(ok1),
+                "bit {bit}"
+            );
+            assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
+            assert_eq!(session.export_id(), 0);
+            let mut refused = VbSession::new();
+            assert_eq!(
+                refused.on_hello(VbHello::new(0, 0, mask)),
+                VbSessionEvent::HelloRefused {
+                    error: VbVersionError::PeerBelowMin,
+                    code: VB_ERR_UNSUPPORTED_VERSION,
+                },
+                "bit {bit}"
+            );
+            assert_eq!(refused.state(), VbSessionState::Closed);
+            assert_eq!(refused.ready_sub_state(), VbReadySubState::EMPTY);
+            assert_eq!(refused.export_id(), 0);
+            assert_eq!(refused.negotiated(), None);
+        }
+    }
+
+    #[test]
+    fn hello_in_wrong_state_refused_without_renegotiation() {
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let ready_state = VbSessionState::Ready {
+            version: 1,
+            features: 0,
+        };
+        // Negotiating, below, above and inverted windows alike:
+        // state is checked first, so none may renegotiate or close.
+        let hellos = [
+            VbHello::new(1, 1, 0),
+            VbHello::new(1, 1, u32::MAX),
+            VbHello::new(0, 255, 1),
+            VbHello::new(0, 0, 0),
+            VbHello::new(2, 2, 0),
+            VbHello::new(255, 255, u32::MAX),
+            VbHello::new(2, 1, 0),
+            VbHello::new(255, 0, u32::MAX),
+        ];
+        let bad_state = VbSessionEvent::RefusedBadState {
+            code: VB_ERR_BAD_STATE,
+        };
+        // Pristine Ready: second HELLO refused, grant intact.
+        let mut ready = VbSession::new();
+        assert_eq!(
+            ready.on_hello(VbHello::new(1, 1, u32::MAX)),
+            VbSessionEvent::HelloAccepted(granted)
+        );
+        for hello in hellos {
+            assert_eq!(ready.on_hello(hello), bad_state, "Ready {hello:?}");
+            assert_eq!(ready.state(), ready_state);
+            assert_eq!(ready.negotiated(), Some(granted));
+            assert_eq!(ready.ready_sub_state(), VbReadySubState::EMPTY);
+            assert_eq!(ready.export_id(), 0);
+        }
+        assert_eq!(ready.on_non_hello(), VbSessionEvent::NonHelloAccepted);
+        assert_eq!(ready.state(), ready_state);
+        // Dirty Ready (export minted): refused HELLOs preserve the
+        // held sub-state and minted id exactly — no reset, no remint.
+        let mut dirty = ready_session();
+        let _ = dispatch(&mut dirty, VbDispatchOp::Export);
+        let held_sub = dirty.ready_sub_state();
+        assert!(held_sub.exported);
+        assert_eq!(held_sub.export_id, 1);
+        assert_eq!(dirty.export_id(), 1);
+        for hello in hellos {
+            assert_eq!(dirty.on_hello(hello), bad_state, "dirty Ready {hello:?}");
+            assert_eq!(dirty.state(), ready_state);
+            assert_eq!(dirty.negotiated(), Some(granted));
+            assert_eq!(dirty.ready_sub_state(), held_sub);
+            assert_eq!(dirty.export_id(), 1);
+        }
+        // AwaitingByeAck: HELLO and non-HELLO refuse bad-state,
+        // held negotiation intact, beside-states already cleared.
+        let mut bye = ready_session();
+        let _ = dispatch(&mut bye, VbDispatchOp::Export);
+        assert_eq!(
+            dispatch(&mut bye, VbDispatchOp::Bye),
+            Ok(VbDispatchEvent::ByeAccepted {
+                negotiated: granted
+            })
+        );
+        let bye_state = VbSessionState::AwaitingByeAck {
+            version: 1,
+            features: 0,
+        };
+        assert_eq!(bye.state(), bye_state);
+        assert!(bye.is_awaiting_bye_ack());
+        assert_eq!(bye.negotiated(), Some(granted));
+        assert_eq!(bye.ready_sub_state(), VbReadySubState::EMPTY);
+        assert_eq!(bye.export_id(), 0);
+        for hello in hellos {
+            assert_eq!(bye.on_hello(hello), bad_state, "AwaitingByeAck {hello:?}");
+            assert_eq!(bye.state(), bye_state);
+            assert_eq!(bye.negotiated(), Some(granted));
+            assert_eq!(bye.ready_sub_state(), VbReadySubState::EMPTY);
+            assert_eq!(bye.export_id(), 0);
+        }
+        assert_eq!(bye.on_non_hello(), bad_state);
+        assert_eq!(bye.state(), bye_state);
+        // BYE_ACK confirm closes; HELLO there answers Closed.
+        assert_eq!(
+            dispatch(&mut bye, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted
+            })
+        );
+        assert_eq!(bye.state(), VbSessionState::Closed);
+        for hello in hellos {
+            assert_eq!(bye.on_hello(hello), VbSessionEvent::Closed);
+            assert_eq!(bye.state(), VbSessionState::Closed);
+            assert_eq!(bye.negotiated(), None);
+            assert_eq!(bye.ready_sub_state(), VbReadySubState::EMPTY);
+            assert_eq!(bye.export_id(), 0);
+        }
+        // Closed by version refusal, by close from AwaitingHello,
+        // and by close from dirty Ready: every HELLO answers Closed.
+        let mut refused = VbSession::new();
+        let _ = refused.on_hello(VbHello::new(0, 0, u32::MAX));
+        let mut closed_fresh = VbSession::new();
+        assert_eq!(closed_fresh.close(), VbSessionEvent::Closed);
+        let mut closed_dirty = ready_session();
+        let _ = dispatch(&mut closed_dirty, VbDispatchOp::Export);
+        assert_eq!(closed_dirty.export_id(), 1);
+        assert_eq!(closed_dirty.close(), VbSessionEvent::Closed);
+        for (label, session) in [
+            ("refused", &mut refused),
+            ("closed-fresh", &mut closed_fresh),
+            ("closed-dirty", &mut closed_dirty),
+        ] {
+            assert_eq!(session.state(), VbSessionState::Closed, "{label}");
+            assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY, "{label}");
+            assert_eq!(session.export_id(), 0, "{label}");
+            assert_eq!(session.negotiated(), None, "{label}");
+            for hello in hellos {
+                assert_eq!(
+                    session.on_hello(hello),
+                    VbSessionEvent::Closed,
+                    "{label} {hello:?}"
+                );
+                assert_eq!(session.state(), VbSessionState::Closed, "{label}");
+                assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
+                assert_eq!(session.export_id(), 0);
+            }
+            assert_eq!(session.on_non_hello(), VbSessionEvent::Closed, "{label}");
+        }
+        // Pre-HELLO bad-state refusal is the case that leaves the
+        // session in AwaitingHello (EMPTY, export_id 0), still
+        // admitting a later HELLO.
+        let mut pre = VbSession::new();
+        for _ in 0..3 {
+            assert_eq!(pre.on_non_hello(), bad_state);
+            assert_eq!(pre.state(), VbSessionState::AwaitingHello);
+            assert_eq!(pre.ready_sub_state(), VbReadySubState::EMPTY);
+            assert_eq!(pre.export_id(), 0);
+            assert_eq!(pre.negotiated(), None);
+        }
+        assert_eq!(
+            pre.on_hello(VbHello::new(0, 255, u32::MAX)),
+            VbSessionEvent::HelloAccepted(granted)
+        );
+        assert_eq!(pre.state(), ready_state);
+        assert_eq!(pre.ready_sub_state(), VbReadySubState::EMPTY);
+        assert_eq!(pre.export_id(), 0);
+    }
+
     #[test]
     fn session_transitions_are_const_evaluable() {
         const READY: VbSessionState = {
