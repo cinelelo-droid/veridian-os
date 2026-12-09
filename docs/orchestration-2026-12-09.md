@@ -173,6 +173,37 @@ actions unchanged: interactive `sudo apt install qemu-system-x86 ovmf`
 plus further headroom for boot images (~15-30 MB each) before any BOOTED
 evidence is possible.
 
+## Wave-5 (orch5) outcomes — integrated 2026-12-09
+
+New integration tip: `54c1376cd`. All nine lanes merged APPROVED, zero
+conflicts. Highlights: lane1-shell3 VFS boot wiring completed to an
+explicit seam (init/src/vfs_boot.rs: endpoint retyped for real, boot
+prints NOT-started/fallback honestly; blockers B1 heap/dep, B2 guest IPC
+transport, B3 shell visibility, B4 shell lifetime documented; guest
+ls/cat still unavailable by design, never faked); lane2-vfs3 D1
+write-refusal completeness proven (tests only, no defect found);
+lane3-proc4 SYS_TCB_CREATE cap-only admission fail-closed single-arm
+(+17 lines, zero slots on refusal); lane4-linuxboot4 strict newc
+initramfs validation requiring regular-file /init (repo payload passes,
+gzip/truncated/missing-/init refused typed); lane5-bridge4 S5 op
+validators fail-closed in vb_decide (codec still ADR-deferred, pinned
+absent); lane6-boot4 last hardcoded backend label derived + harness
+--dry-run; lane7-sec3 copy_to_user_in_vspace validate-then-copy
+all-or-nothing (torn RecvOutput prefix bug class closed, documented
+pass-to-pass TOCTOU residual under caller THREADS lock); lane8-verify4
+wave-4 APPROVE x3 + pins (P3 nit: clear-screen writes 6 of 7 bytes,
+left for Lane 1); lane9-ci3 gate matrix + disk hygiene (deleted only
+regenerable cargo incremental caches, target 7.1G -> 1.5G, free space
+6.8G -> 12G; no cargo clean -p, deps preserved).
+
+Architect gates on integrated tip (independent): r01a-host 1419 passed /
+0 failed / 19 ignored + 19 doctests (1357 + 62 lane tests); abi-freeze,
+slot, inv-sym PASS; kernel build exit 0; init check exit 0;
+veridian-vfs-core 1230 passed; lane6 fixtures 16 shell + 16 python PASS.
+TESTED only — still nothing BOOTED (QEMU absent; install still needs
+user password). Disk 12G free (86% used), RAM 4.1 GiB used / 11 GiB
+available — NORMAL.
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
