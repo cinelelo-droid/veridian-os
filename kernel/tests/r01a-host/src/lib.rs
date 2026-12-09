@@ -5600,6 +5600,9 @@ mod init_grant_budget_tests;
 #[cfg(test)]
 mod sec01_ioport_local;
 
+#[cfg(test)]
+mod sec01_irq_lifecycle_local;
+
 // Lane 1 (shell): init Phase 6 shell-output matcher, shared by path so the
 // guest gate and the host regression test exercise the same function.
 #[cfg(test)]

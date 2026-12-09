@@ -10,6 +10,10 @@
 
 use spin::Mutex;
 
+use crate::syscall::irq_registry::{
+    BoundInterrupt, IRQ_REGISTRY_SLOTS, release_for_thread as release_registry_for_thread,
+};
+
 /// System Call Numbers
 pub const SYS_YIELD: u64 = 0;
 pub const SYS_SEND: u64 = 1;
@@ -116,14 +120,18 @@ pub(crate) const USER_RFLAGS_REQUIRED_BITS: u64 = (1 << 1) | (1 << 9); // bit1=1
 pub(crate) const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;
 pub(crate) const FRAME_OBJECT_SIZE_BITS_4K: u8 = 12;
 
-#[derive(Clone, Copy)]
-pub struct BoundInterrupt {
-    pub irq: u8,
-    pub notification_id: u64,
-    pub badge: u64,
-}
+pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; IRQ_REGISTRY_SLOTS]> =
+    Mutex::new([None; IRQ_REGISTRY_SLOTS]);
 
-pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; 16]> = Mutex::new([None; 16]);
+/// Lane 7 Wave-6: release every IRQ binding owned by a dead thread.
+///
+/// Teardown-only entry point into the IRQ registry: the sole production
+/// caller is the thread-death funnel (`delete_thread_identified_inner`),
+/// which invokes it after the TCB slot is erased. There is no unbind
+/// syscall and no rebind path. Returns the number of slots freed.
+pub fn release_interrupts_for_thread(thread_idx: usize, generation: u64) -> usize {
+    release_registry_for_thread(&mut BOUND_INTERRUPTS.lock(), thread_idx, generation)
+}
 
 /// Dispatches a system call.
 ///
