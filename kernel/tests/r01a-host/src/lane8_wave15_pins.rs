@@ -663,8 +663,9 @@ fn assert_dirty(s: &VbSession) {
             attach_acknowledged: true,
             exported: true,
             tagged: true,
+            export_id: 1,
         },
-        "fixture must carry all four presence flags"
+        "fixture must carry all four presence flags + export_id 1 (wave-16)"
     );
     assert!(s.is_func_request_outstanding(7) && s.is_func_request_outstanding(8));
     assert_eq!(s.func_correlation().len(), 2, "fixture must hold two FUNC ids");
