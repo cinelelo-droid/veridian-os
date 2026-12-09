@@ -80,6 +80,15 @@ pub(crate) const TEST_REGISTRY_PAGER_SLOT: u64 = 31;
 pub(crate) const CHILD_SRV_WAIT_NOTIF_SLOT: u64 = 10;
 pub(crate) const CHILD_SRV_SIGNAL_NOTIF_SLOT: u64 = 11;
 
+// VFS server wiring carve-out (Lane 1): the VFS endpoint slots are NOT
+// defined here. `init/src/vfs_boot.rs` single-sources them
+// (`CPTR_VFS_TCB`/`CPTR_VFS_ENDPOINT` in the init root cspace,
+// `SHELL_VFS_ENDPOINT_SLOT` in the shell cspace) together with the boot
+// plan and routing decision, because that module is host-mounted by path
+// in r01a while this file is syscall-bound. Same single-source rule as
+// the echo slots above: one definition, symbolic use on both sides, no
+// `CHILD_CSPACE_` prefix (that namespace is the loader canon above).
+
 // Phase 7 dedicated slots (start from 48 to avoid conflicts)
 pub(crate) const CPTR_P7_FAULT_ENDPOINT: u64 = 80;
 pub(crate) const CPTR_P7_IOPORT_MINTED: u64 = 81;

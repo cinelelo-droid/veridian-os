@@ -5701,6 +5701,20 @@ mod init_shell_lineedit;
 #[cfg(test)]
 mod shell_lineedit_tests;
 
+// Lane 1 (Wave-5, file commands): init VFS boot wiring — task-table
+// entry, boot plan/state machine, fail-closed routing, and the
+// main.rs boot call site. The pure module is shared by path so the
+// guest executor (`boot_vfs_server` in main.rs) and these pins
+// exercise the same logic. Guest E2E stays CONDITIONAL: the executor
+// stops at seam B1/B2 (see init/src/vfs_boot.rs) and shell ls/cat keep
+// the explicit conditional notice.
+#[cfg(test)]
+#[path = "../../../../init/src/vfs_boot.rs"]
+mod init_vfs_boot;
+
+#[cfg(test)]
+mod vfs_boot_wiring_tests;
+
 // Lane 4 Wave-2 (PATH B): host coverage for Linux payload validation.
 #[cfg(test)]
 mod linux_boot_payload_tests;

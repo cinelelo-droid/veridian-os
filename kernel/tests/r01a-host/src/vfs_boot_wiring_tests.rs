@@ -1,0 +1,210 @@
+//! Lane 1 (Wave-5): host pins for the init VFS boot wiring.
+//!
+//! The production logic under test is `init/src/vfs_boot.rs` (mounted by
+//! path as `init_vfs_boot`), driven in the guest by the `boot_vfs_server`
+//! executor in `main.rs`'s boot section. These pins cover the wiring
+//! contract only:
+//!
+//! * the task-table entry (root TCB/endpoint slots, shell grant slot,
+//!   minimal rights, client pid / driver id / mount);
+//! * the boot plan order and the fail-closed state machine (any
+//!   failure or seam stop lands in `Fallback` and routes `Conditional`);
+//! * the routing decision (`Server` only from `Ready` with a transport);
+//! * source pins on the guest call site (boot runs after console/shell
+//!   validation, never spins, and the shell's explicit conditional
+//!   fallback is untouched).
+//!
+//! Guest end-to-end stays CONDITIONAL (seams B1/B2 in `vfs_boot.rs`):
+//! `GUEST_TRANSPORT_PRESENT`/`GUEST_SERVER_CONSTRUCTIBLE` are pinned
+//! `false`, so `guest_route` can never return `Server` on this build.
+//! The `route(Ready, true) == Server` pin proves the wiring logic closes
+//! once the seams clear — it is a logic pin, not guest evidence.
+
+use super::init_shell_filecmds::write_conditional;
+use super::init_vfs_boot::{
+    BootState, CPTR_VFS_ENDPOINT, CPTR_VFS_TCB, GUEST_SERVER_CONSTRUCTIBLE,
+    GUEST_TRANSPORT_PRESENT, PLAN, Route, SHELL_VFS_ENDPOINT_SLOT, Step, StepOutcome,
+    VFS_CLIENT_PID, VFS_DRIVER_ID, VFS_MOUNT_PATH, VFS_SHELL_GRANT_RIGHTS, advance, guest_route,
+    route,
+};
+use crate::syscall_abi::{CAP_RIGHT_GRANT, CAP_RIGHT_READ, CAP_RIGHT_WRITE};
+
+fn run_outcomes(outcomes: &[StepOutcome]) -> BootState {
+    let mut state = BootState::Unwired;
+    for (step, outcome) in PLAN.iter().zip(outcomes.iter()) {
+        state = advance(state, *step, *outcome);
+    }
+    state
+}
+
+#[test]
+fn task_table_entry_slots_are_pinned_and_disjoint() {
+    assert_eq!(CPTR_VFS_TCB, 2100);
+    assert_eq!(CPTR_VFS_ENDPOINT, 2101);
+    assert_ne!(CPTR_VFS_TCB, CPTR_VFS_ENDPOINT);
+    // Clear of the shell root block in main.rs: 2000 TCB, 2001 cspace,
+    // 2002 notif, 2003 shmem frame, code base 2010 (max 10 pages),
+    // rodata base 2030 (max 64 pages -> last slot 2093).
+    assert!(CPTR_VFS_TCB > 2030 + 64);
+    // Shell cspace is radix 6; slot 12 must avoid self (0) and the
+    // CHILD_SRV wait/signal pair (10/11).
+    assert_eq!(SHELL_VFS_ENDPOINT_SLOT, 12);
+    assert!(SHELL_VFS_ENDPOINT_SLOT < 64);
+    for used in [0u64, 10, 11] {
+        assert_ne!(SHELL_VFS_ENDPOINT_SLOT, used);
+    }
+}
+
+#[test]
+fn task_table_entry_identity_matches_host_stack() {
+    assert_eq!(VFS_CLIENT_PID, 1);
+    assert_eq!(VFS_DRIVER_ID, 10);
+    assert_eq!(VFS_MOUNT_PATH, b"/");
+}
+
+#[test]
+fn shell_grant_is_send_only_and_minimal() {
+    assert_eq!(VFS_SHELL_GRANT_RIGHTS, CAP_RIGHT_WRITE);
+    assert_eq!(VFS_SHELL_GRANT_RIGHTS & CAP_RIGHT_READ, 0);
+    assert_eq!(VFS_SHELL_GRANT_RIGHTS & CAP_RIGHT_GRANT, 0);
+}
+
+#[test]
+fn plan_order_is_pinned_readiness_last() {
+    assert_eq!(
+        PLAN,
+        [
+            Step::RetypeEndpoint,
+            Step::ConstructServer,
+            Step::SpawnTask,
+            Step::GrantShellCap,
+            Step::MarkReady,
+        ]
+    );
+}
+
+#[test]
+fn all_ok_walk_reaches_ready_and_routes_to_server_with_transport() {
+    let state = run_outcomes(&[StepOutcome::Ok; 5]);
+    assert_eq!(state, BootState::Ready);
+    assert_eq!(route(state, true), Route::Server);
+    // Without a transport even Ready must not claim server dispatch.
+    assert_eq!(route(state, false), Route::Conditional);
+}
+
+#[test]
+fn failure_at_every_step_falls_back_and_routes_conditional() {
+    for fail_at in 0..PLAN.len() {
+        let mut outcomes = [StepOutcome::Ok; 5];
+        outcomes[fail_at] = StepOutcome::Failed;
+        let state = run_outcomes(&outcomes);
+        assert_eq!(state, BootState::Fallback(PLAN[fail_at]));
+        assert_eq!(route(state, true), Route::Conditional);
+        assert_eq!(guest_route(state), Route::Conditional);
+    }
+}
+
+#[test]
+fn seam_stop_is_terminal_and_preserves_first_step() {
+    // Today's guest shape: endpoint retype succeeds, construction hits
+    // seam B1/B2, remaining steps must not resurrect the plan.
+    let state = run_outcomes(&[
+        StepOutcome::Ok,
+        StepOutcome::SeamBlocked,
+        StepOutcome::Ok,
+        StepOutcome::Ok,
+        StepOutcome::Ok,
+    ]);
+    assert_eq!(state, BootState::Fallback(Step::ConstructServer));
+    assert_eq!(guest_route(state), Route::Conditional);
+}
+
+#[test]
+fn out_of_order_ok_is_fail_closed() {
+    assert_eq!(
+        advance(BootState::Unwired, Step::SpawnTask, StepOutcome::Ok),
+        BootState::Fallback(Step::SpawnTask)
+    );
+    assert_eq!(
+        advance(BootState::EndpointReady, Step::MarkReady, StepOutcome::Ok),
+        BootState::Fallback(Step::MarkReady)
+    );
+}
+
+#[test]
+fn guest_seam_flags_are_pinned_absent() {
+    assert!(!GUEST_SERVER_CONSTRUCTIBLE);
+    assert!(!GUEST_TRANSPORT_PRESENT);
+    // Even a hypothetically Ready machine cannot route to a server in
+    // the guest build while the transport seam stands.
+    assert_eq!(guest_route(BootState::Ready), Route::Conditional);
+}
+
+#[test]
+fn guest_boot_calls_vfs_wiring_after_console_shell_without_spinning() {
+    let src = crate::source_pins::read_anchor("init/src/main.rs");
+    assert!(
+        src.contains("mod vfs_boot;"),
+        "vfs_boot module not declared"
+    );
+    let sender_pos = src
+        .find("fn sender_loop")
+        .expect("sender_loop missing from main.rs");
+    let tail = &src[sender_pos..];
+    let validate_pos = tail
+        .find("if !validate_console_and_shell()")
+        .expect("console/shell validation call missing in sender_loop");
+    let boot_pos = tail
+        .find("boot_vfs_server();")
+        .expect("boot_vfs_server call missing in sender_loop");
+    assert!(
+        validate_pos < boot_pos,
+        "VFS boot must run after console/shell validation"
+    );
+    // Executor body (definition sits directly before sender_loop):
+    // non-fatal by contract — no spin/yield loop, seam-arm present.
+    let boot_start = src
+        .find("fn boot_vfs_server()")
+        .expect("boot_vfs_server definition missing");
+    let body = &src[boot_start..sender_pos];
+    assert!(
+        body.contains("StepOutcome::SeamBlocked"),
+        "seam arm missing"
+    );
+    assert!(!body.contains("yield_now"), "VFS boot must never spin");
+    assert!(!body.contains("loop {"), "VFS boot must never spin");
+}
+
+#[test]
+fn shell_conditional_fallback_is_untouched_in_main() {
+    let src = crate::source_pins::read_anchor("init/src/main.rs");
+    assert!(src.contains("write_conditional(&mut emit, b\"ls\")"));
+    assert!(src.contains("write_conditional(&mut emit, b\"cat\")"));
+}
+
+#[test]
+fn runtime_canon_points_at_vfs_boot_single_source() {
+    let src = crate::source_pins::read_anchor("init/src/runtime.rs");
+    assert!(src.contains("init/src/vfs_boot.rs"));
+    assert!(src.contains("SHELL_VFS_ENDPOINT_SLOT"));
+}
+
+#[test]
+fn conditional_route_renders_todays_explicit_notice() {
+    let state = BootState::Fallback(Step::ConstructServer);
+    assert_eq!(route(state, true), Route::Conditional);
+    for (cmd, want) in [
+        (
+            &b"ls"[..],
+            &b"ls: VFS unavailable in this build (guest end-to-end is conditional).\r\n"[..],
+        ),
+        (
+            &b"cat"[..],
+            &b"cat: VFS unavailable in this build (guest end-to-end is conditional).\r\n"[..],
+        ),
+    ] {
+        let mut out = Vec::new();
+        write_conditional(&mut |chunk| out.extend_from_slice(chunk), cmd);
+        assert_eq!(out.as_slice(), want);
+    }
+}
