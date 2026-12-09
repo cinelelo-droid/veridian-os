@@ -7704,3 +7704,10 @@ mod lane8_wave41_linux_pins;
 // grant-arm census (see header).
 #[cfg(test)]
 mod lane8_wave41_proc_pins;
+// Lane 8 Wave-42 (sec40): adversarial review of the Wave-41
+// Lane1 trailer drain and Lane3 parent-revoke cleanup —
+// bounds-before-loop, payload cross-check, hostile headers,
+// cascade reach, collateral bound, refusal-direction safety
+// (see header). Test-only; TESTED only, no QEMU.
+#[cfg(test)]
+mod lane8_wave42_sec_pins;
