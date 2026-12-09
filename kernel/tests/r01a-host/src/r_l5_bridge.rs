@@ -1001,4 +1001,147 @@ mod tests {
         assert_eq!(fresh.on_non_hello(), VbSessionEvent::Closed);
         assert!(fresh.is_closed());
     }
+
+    // ── 11. Ready-state op dispatch skeleton (orch2/lane5-bridge8) ──
+
+    /// Dispatch matrix host-side: every non-HELLO kind the contract
+    /// names (twelve CTL past HELLO plus the FUNC pair, each mapped
+    /// here to its canonical `(class, op)` constants) × every session
+    /// state. AwaitingHello refuses bad-state consuming nothing,
+    /// Ready accepts carrying the held negotiation verbatim, Closed
+    /// refuses terminally — and BYE is the one Ready dispatch that
+    /// moves state, landing in Closed.
+    #[test]
+    fn vb1_dispatch_every_op_every_state_host_side() {
+        use crate::vb_decide::{
+            VbDispatchError, VbDispatchEvent, VbDispatchOp, VbHello, VbHelloNegotiated,
+            VbSession, VbSessionState, dispatch,
+        };
+
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let rows = [
+            (VbDispatchOp::HelloAck, vb::VB_CLASS_CTL, vb::VB_OP_HELLO_ACK),
+            (VbDispatchOp::Export, vb::VB_CLASS_CTL, vb::VB_OP_EXPORT),
+            (VbDispatchOp::ExportAck, vb::VB_CLASS_CTL, vb::VB_OP_EXPORT_ACK),
+            (VbDispatchOp::Attach, vb::VB_CLASS_CTL, vb::VB_OP_ATTACH),
+            (VbDispatchOp::AttachAck, vb::VB_CLASS_CTL, vb::VB_OP_ATTACH_ACK),
+            (VbDispatchOp::Detach, vb::VB_CLASS_CTL, vb::VB_OP_DETACH),
+            (VbDispatchOp::DetachAck, vb::VB_CLASS_CTL, vb::VB_OP_DETACH_ACK),
+            (VbDispatchOp::Bye, vb::VB_CLASS_CTL, vb::VB_OP_BYE),
+            (VbDispatchOp::ByeAck, vb::VB_CLASS_CTL, vb::VB_OP_BYE_ACK),
+            (VbDispatchOp::Err, vb::VB_CLASS_CTL, vb::VB_OP_ERR),
+            (VbDispatchOp::Ping, vb::VB_CLASS_CTL, vb::VB_OP_PING),
+            (VbDispatchOp::Pong, vb::VB_CLASS_CTL, vb::VB_OP_PONG),
+            (VbDispatchOp::FuncReq, vb::VB_CLASS_FUNC, vb::VB_OP_FUNC_REQ),
+            (VbDispatchOp::FuncResp, vb::VB_CLASS_FUNC, vb::VB_OP_FUNC_RESP),
+        ];
+        assert_eq!(rows.len(), 14);
+        assert_eq!(VbDispatchOp::ALL.len(), rows.len());
+        let ready = || {
+            let mut session = VbSession::new();
+            assert_eq!(
+                session.on_hello(VbHello::new(1, 1, u32::MAX)),
+                crate::vb_decide::VbSessionEvent::HelloAccepted(granted)
+            );
+            session
+        };
+        for (op, class, code) in rows {
+            assert_eq!(op.class(), class, "{op:?} class");
+            assert_eq!(op.op(), code, "{op:?} code");
+            assert!(VbDispatchOp::ALL.contains(&op), "{op:?} enumerated");
+            // HELLO itself never dispatches (FuncReq shares its
+            // numeric only under FUNC).
+            assert_ne!((class, code), (vb::VB_CLASS_CTL, vb::VB_OP_HELLO));
+
+            let mut awaiting = VbSession::new();
+            assert_eq!(
+                dispatch(&mut awaiting, op),
+                Err(VbDispatchError::BadState {
+                    code: vb::VB_ERR_BAD_STATE,
+                }),
+                "{op:?} pre-HELLO"
+            );
+            assert_eq!(awaiting.state(), VbSessionState::AwaitingHello);
+
+            let mut session = ready();
+            if op == VbDispatchOp::Bye {
+                assert_eq!(
+                    dispatch(&mut session, op),
+                    Ok(VbDispatchEvent::ByeAccepted {
+                        negotiated: granted,
+                    })
+                );
+                assert_eq!(session.state(), VbSessionState::Closed);
+                assert_eq!(session.negotiated(), None);
+            } else {
+                assert_eq!(
+                    dispatch(&mut session, op),
+                    Ok(VbDispatchEvent::Accepted {
+                        op,
+                        negotiated: granted,
+                    }),
+                    "{op:?} in Ready"
+                );
+                assert_eq!(session.negotiated(), Some(granted));
+            }
+
+            let mut closed = ready();
+            assert_eq!(
+                closed.close(),
+                crate::vb_decide::VbSessionEvent::Closed
+            );
+            assert_eq!(
+                dispatch(&mut closed, op),
+                Err(VbDispatchError::TerminalClosed {
+                    code: vb::VB_ERR_BAD_STATE,
+                }),
+                "{op:?} in Closed"
+            );
+            assert_eq!(closed.state(), VbSessionState::Closed);
+        }
+    }
+
+    /// Boundary proof for the ADR-0016 line: the dispatch skeleton
+    /// landed pure (state decision only) — the five deferred codec
+    /// items stay pinned absent by name from the `vb_decide`
+    /// non-test surface, and the dispatch surface is pinned present
+    /// by its landed anchors. Needles are fragment-assembled,
+    /// matching the pins above.
+    #[test]
+    fn vb1_dispatch_lands_pure_without_the_codec() {
+        let decide_src = read_anchor("shared/src/vb_decide.rs");
+        let (surface, tests) = match decide_src.split_once("#[cfg(test)]") {
+            Some((head, tail)) => (head, tail),
+            None => panic!("vb_decide keeps its unit tests under one `#[cfg(test)]`"),
+        };
+        assert!(!tests.is_empty(), "the unit-test module must survive");
+        for banned in [
+            concat!("pub struct Vb", "Header"),
+            concat!("pub fn encode", "_header"),
+            concat!("pub fn decode", "_header"),
+            concat!("pub const VB_OPS", "_V1"),
+            concat!("pub const fn validate", "_frame"),
+        ] {
+            assert!(
+                !surface.contains(banned),
+                "`{banned}` in the vb_decide surface ports a deferred codec item ahead of ADR-0016"
+            );
+        }
+        for anchor in [
+            "pub enum VbDispatchOp",
+            "pub const fn class(",
+            "pub const fn op(",
+            "pub enum VbDispatchEvent",
+            "pub enum VbDispatchError",
+            "pub const fn dispatch(",
+        ] {
+            assert!(
+                surface.contains(anchor),
+                "missing dispatch anchor in the non-test surface: {anchor}"
+            );
+        }
+    }
 }
