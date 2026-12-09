@@ -14947,4 +14947,158 @@ mod tests {
             "close never re-arms the counter"
         );
     }
+
+    #[test]
+    fn export_ack_mint_at_counter_floor_clears_on_ready_exits() {
+        // The floor twin of the ceiling/MAX-1 exit pins: the
+        // wave-42 floor leg minted via Export first and
+        // walked re-export, attach and detach; the same mint
+        // via ExportAck first (either kind mints, one arm)
+        // holds the forged 0 with `exported` standing and
+        // the counter advanced to 1, and both Ready exits
+        // clear it the same way — BYE erases to EMPTY and
+        // BYE_ACK keeps it cleared, while the counter rides
+        // at 1 untouched (no exit re-arms it; only Ready
+        // entry does). The close() exit twin clears alike.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = ready_session();
+        session.next_export_id = 0;
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ExportAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::ExportAck,
+                negotiated: granted,
+            }),
+            "first ExportAck mints at the floor"
+        );
+        assert!(session.ready_sub_state().exported);
+        assert_eq!(session.export_id(), 0, "held floor id reads as none");
+        assert_eq!(session.next_export_id, 1, "advance off the floor");
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Export),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Export,
+                negotiated: granted,
+            }),
+            "re-export while exported at the floor"
+        );
+        assert_eq!(session.export_id(), 0, "no remint off the floor");
+        assert_eq!(session.next_export_id, 1);
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::RefusedBadState {
+                code: VB_ERR_BAD_STATE,
+            },
+            "second HELLO at the floor"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("second HELLO at the floor"),
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Bye),
+            Ok(VbDispatchEvent::ByeAccepted {
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.export_id(), 0, "BYE clears the floor mint");
+        assert!(!session.ready_sub_state().exported);
+        assert_beside_states_empty(&session);
+        assert_eq!(
+            session.next_export_id, 1,
+            "BYE never re-arms the counter"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_closed());
+        assert_eq!(session.export_id(), 0, "BYE_ACK keeps 0");
+        assert_eq!(session.next_export_id, 1);
+        let mut closed = ready_session();
+        closed.next_export_id = 0;
+        let _ = dispatch(&mut closed, VbDispatchOp::ExportAck);
+        assert_eq!(closed.export_id(), 0);
+        assert!(closed.ready_sub_state().exported);
+        assert_eq!(closed.close(), VbSessionEvent::Closed);
+        assert!(closed.is_closed());
+        assert_beside_states_empty(&closed);
+        assert_eq!(closed.export_id(), 0, "close clears the floor mint");
+        assert_eq!(
+            closed.next_export_id, 1,
+            "close never re-arms the counter"
+        );
+    }
+
+    #[test]
+    fn export_mint_at_max_minus_one_stands_through_tagged_detach() {
+        // The tagged twin of the wave-43 MAX-1 detach leg:
+        // that leg detached an untagged, unattached mint;
+        // here the MAX-1 mint stands attached and acked
+        // with a FUNC id outstanding and a ping slot held
+        // (tagged standing) when the detach pair runs. The
+        // pair forgets attachment, the ack and both
+        // correlation tables, yet leaves `exported`, the
+        // held MAX-1 id, `tagged` and the ceiling counter
+        // standing — the ceiling mint's tagged detach,
+        // restated one below the ceiling where the mint
+        // advanced exactly onto it.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = ready_session();
+        session.next_export_id = u64::MAX - 1;
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Export),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Export,
+                negotiated: granted,
+            }),
+            "first Export mints at MAX-1"
+        );
+        assert_eq!(session.export_id(), u64::MAX - 1);
+        assert_eq!(session.next_export_id, u64::MAX);
+        let _ = dispatch(&mut session, VbDispatchOp::AttachAck);
+        assert!(session.ready_sub_state().attached);
+        assert!(session.ready_sub_state().attach_acknowledged);
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 9 });
+        assert!(session.is_func_request_outstanding(9));
+        assert!(session.ready_sub_state().tagged);
+        let _ = dispatch(&mut session, VbDispatchOp::Ping { tag: 3, nonce: 4 });
+        assert_eq!(
+            session.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 3, nonce: 4 }),
+            "ping slot held before detach"
+        );
+        for op in [VbDispatchOp::Detach, VbDispatchOp::DetachAck] {
+            assert_eq!(
+                dispatch(&mut session, op),
+                Ok(VbDispatchEvent::Accepted {
+                    op,
+                    negotiated: granted,
+                }),
+                "{op:?} with the tagged MAX-1 mint standing"
+            );
+            assert!(session.ready_sub_state().exported, "{op:?} keeps exported");
+            assert_eq!(session.export_id(), u64::MAX - 1, "{op:?} keeps held id");
+            assert_eq!(session.next_export_id, u64::MAX, "{op:?} moves no counter");
+            assert!(session.ready_sub_state().tagged, "{op:?} keeps tagged");
+            assert!(!session.ready_sub_state().attached, "{op:?} forgets attached");
+            assert!(
+                !session.ready_sub_state().attach_acknowledged,
+                "{op:?} forgets the ack"
+            );
+            assert!(!session.is_func_request_outstanding(9), "{op:?} forgets FUNC");
+            assert_eq!(session.func_correlation().len(), 0);
+            assert_eq!(session.outstanding_ping(), None, "{op:?} forgets ping");
+        }
+    }
 }
