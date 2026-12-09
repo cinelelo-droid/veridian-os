@@ -3,7 +3,7 @@
 
 use core::panic::PanicInfo;
 use libveridian::ipc::{LookupRequest, OP_LOOKUP, OP_REGISTER, RegisterRequest};
-use libveridian::syscalls::{ipc_receive, ipc_reply_recv, print};
+use libveridian::syscalls::{ipc_receive, ipc_reply_recv, log_delivered_argv, print};
 use libveridian::types::{
     CHILD_CSPACE_REGISTRY_SLOT, CapRights, CapType, Capability, MessageRegisters, RecvOutput,
 };
@@ -15,7 +15,13 @@ use table::ServiceTable;
 const MAX_SERVICES: usize = 32;
 
 #[unsafe(no_mangle)]
-pub extern "C" fn _start() -> ! {
+pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
+    // Consume the START argv pair delivered by `spawn_agent`
+    // (`b"agent\0"`): the shared helper validates before any read
+    // and logs under the [registry] tag; the legacy zero pair
+    // returns untouched. Logging is the only effect here.
+    log_delivered_argv("[registry]", arg_ptr, arg_len);
+
     let endpoint = CHILD_CSPACE_REGISTRY_SLOT;
     let mut registry = ServiceTable::<MAX_SERVICES>::new();
     let mut out = RecvOutput::new();
