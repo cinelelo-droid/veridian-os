@@ -5672,3 +5672,9 @@ mod service_table;
 
 #[cfg(test)]
 mod service_registry_tests;
+
+// Lane 8 (wave-3 verify): independent pins for the sysarg refusal
+// substrate contract (see the module header for the incoming Lane 7
+// merge relationship and the deliberate non-goals).
+#[cfg(test)]
+mod lane8_sysarg_refusals;
