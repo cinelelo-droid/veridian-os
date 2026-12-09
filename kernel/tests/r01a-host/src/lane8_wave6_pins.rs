@@ -71,8 +71,11 @@ fn arm_window<'a>(src: &'a str, needle: &str, end_needle: &str) -> &'a str {
 // (1) SYS_TCB_CONFIGURE admission guard balance + admitted path
 // ---------------------------------------------------------------------
 
-/// Guard balance: exactly one begin/end pair in the arm; the only
-/// `return u64::MAX` between them is the `!begin` refusal (no count
+/// Guard balance: one begin/end pair per walk in the arm (two since
+/// the wave-7 pre-commit re-walk; pair-2 balance and divergence
+/// behaviour are pinned by the proc6 tests in
+/// `spawn_validation_tests.rs`); the only `return u64::MAX` between
+/// the first pair is the `!begin` refusal (no count
 /// taken on that path); between the walk and `end` there is no return
 /// at all, so no exit can leak a `thread_admissions` count. The guard
 /// is also released before the pure validation over the copied levels.
@@ -82,8 +85,16 @@ fn wave6_configure_guard_balanced_no_leak_exit_pin() {
     let arm = arm_window(&src, "SYS_TCB_CONFIGURE =>", "SYS_TCB_START =>");
     let begin = "vspace_thread_admission_begin(vspace_root)";
     let end = "vspace_thread_admission_end(vspace_root)";
-    assert_eq!(arm.matches(begin).count(), 1, "exactly one admission begin");
-    assert_eq!(arm.matches(end).count(), 1, "exactly one admission end");
+    assert_eq!(
+        arm.matches(begin).count(),
+        2,
+        "one admission begin per walk (first walk + wave-7 re-walk)"
+    );
+    assert_eq!(
+        arm.matches(end).count(),
+        2,
+        "one admission end per walk (first walk + wave-7 re-walk)"
+    );
     let begin_at = arm.find(begin).expect("begin must exist");
     let end_at = arm.find(end).expect("end must exist");
     assert!(begin_at < end_at, "end must follow begin");
@@ -322,8 +333,8 @@ fn wave6_stored_plan_capacity_covers_sole_caller_pin() {
         validate_at < write_at,
         "stored plan must be re-validated before any byte is written"
     );
-    // A 9-chunk copy still fails closed with BufferOverrun (the
-    // capacity cause reused for PlanOverflow; no distinct variant).
+    // A 9-chunk copy still fails closed, now with the distinct
+    // PlanOverflow variant (wave-7 Lane 7 split it from BufferOverrun).
     let over = build_vspace_plan(
         0x1000,
         (MAX_VSPACE_PLAN_CHUNKS + 1) * PAGE_SIZE as usize,
@@ -332,7 +343,8 @@ fn wave6_stored_plan_capacity_covers_sole_caller_pin() {
         &identity,
     )
     .unwrap_err();
-    assert_eq!(over, UserCopyError::BufferOverrun);
+    assert_eq!(over, UserCopyError::PlanOverflow);
+    assert_ne!(over, UserCopyError::BufferOverrun);
 }
 
 // ---------------------------------------------------------------------
