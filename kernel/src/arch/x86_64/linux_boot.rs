@@ -884,6 +884,25 @@ pub const LINUX_XSDT_SIGNATURE: &[u8; 4] = b"XSDT";
 /// (the value the in-tree ACPI table builders stamp; the in-tree
 /// SDT parser records it unchecked).
 pub const LINUX_XSDT_REVISION: u8 = 1;
+/// GPA the guest DSDT is loaded at: the first 16-byte-aligned slot
+/// after the XSDT (`0xE0180` + 52 rounded up to 16, i.e. `0xE01C0`),
+/// still inside the BIOS scan window — see
+/// [`validate_linux_guest_dsdt_placement`]. The DSDT is not an
+/// RSDT/XSDT entry: the guest FADT stamps this GPA in its DSDT
+/// field (offset 40; see [`build_linux_guest_fadt`]), which is the
+/// only channel by which a guest reaches it (blocker B3).
+pub const LINUX_GUEST_DSDT_GPA: u64 = LINUX_GUEST_XSDT_GPA + 64;
+/// Byte length of the DSDT built by [`build_linux_guest_dsdt`]: the
+/// 36-byte ACPI table header plus a 29-byte AML `DefinitionBlock`
+/// (`DefBlockOp` + one-byte `PkgLength` 26 + OEMID/TableID/
+/// revisions, empty TermList).
+pub const LINUX_GUEST_DSDT_LEN: usize = 65;
+/// DSDT signature field: the 4 bytes `DSDT`.
+pub const LINUX_DSDT_SIGNATURE: &[u8; 4] = b"DSDT";
+/// DSDT header revision stamped by [`build_linux_guest_dsdt`]: 1
+/// (the value the in-tree root-table builders stamp; the in-tree
+/// SDT/catalogue parsers record it unchecked).
+pub const LINUX_DSDT_REVISION: u8 = 1;
 
 /// Build the minimal guest RSDP (blocker B3): signature, checksum,
 /// OEMID, revision 2, RSDT address pointing at the RSDT from
@@ -976,10 +995,16 @@ pub fn build_linux_guest_rsdt() -> [u8; LINUX_GUEST_RSDT_LEN] {
 /// access, zero bit offset, dword access size, timer register
 /// port) stamped with the same port, so the parser's legacy/extended
 /// compatibility check passes and it reports the extended block.
-/// Every other hardware-address field (DSDT, FACS, PM1/GPE blocks)
-/// stays zero — "not implemented", never a fabricated pointer. No
-/// other table is implied: the catalogue does not follow
-/// FADT-internal pointers, and none are stamped here.
+/// The DSDT field (offset 40) stamps [`LINUX_GUEST_DSDT_GPA`], the
+/// GPA [`build_linux_guest_dsdt`] is loaded at, before the checksum
+/// is solved, so the whole-table checksum still validates; the
+/// PM-timer parser never reads offset 40, so its checks are
+/// unaffected (blocker B3). Every other hardware-address field
+/// (FIRMWARE_CTRL/FACS at offset 36, PM1/GPE blocks) stays zero —
+/// "not implemented", never a fabricated pointer: a zero FACS
+/// pointer is the legal "absent" encoding, and no in-tree body
+/// demands FACS pairing with the DSDT. The catalogue does not
+/// follow FADT-internal pointers; the DSDT stamp is for the guest.
 pub fn build_linux_guest_fadt() -> [u8; LINUX_GUEST_FADT_LEN] {
     let mut fadt = [0u8; LINUX_GUEST_FADT_LEN];
     fadt[0..4].copy_from_slice(LINUX_FADT_SIGNATURE);
@@ -990,6 +1015,11 @@ pub fn build_linux_guest_fadt() -> [u8; LINUX_GUEST_FADT_LEN] {
     fadt[24..28].copy_from_slice(&1u32.to_le_bytes());
     fadt[28..32].copy_from_slice(LINUX_RSDT_CREATOR_ID.as_slice());
     fadt[32..36].copy_from_slice(&1u32.to_le_bytes());
+    // DSDT address (offset 40, the ACPI FADT field order: 36
+    // FIRMWARE_CTRL stays zero — no FACS — then 40 DSDT): the DSDT
+    // GPA below. Stamped before the checksum solve so the
+    // whole-table checksum still validates.
+    fadt[40..44].copy_from_slice(&(LINUX_GUEST_DSDT_GPA as u32).to_le_bytes());
     // Legacy PM_TMR_BLK (offset 76): the timer register port.
     fadt[76..80].copy_from_slice(&(LINUX_GUEST_ACPI_PM_TIMER_PORT as u32).to_le_bytes());
     // PM_TMR_LEN (offset 91): the architectural 4-byte block.
@@ -1094,6 +1124,54 @@ pub fn build_linux_guest_xsdt() -> [u8; LINUX_GUEST_XSDT_LEN] {
         .fold(0u8, |acc, &byte| acc.wrapping_add(byte));
     xsdt[9] = 0u8.wrapping_sub(sum);
     xsdt
+}
+
+/// Build the guest DSDT (blocker B3): the 36-byte ACPI table
+/// header — signature `DSDT`, `Length` 65, revision 1, checksum,
+/// placeholder OEM/creator fields naming this builder — plus the
+/// AML body: one `DefinitionBlock` (`DefBlockOp` 0x5B 0x41,
+/// one-byte `PkgLength` 26 covering the bytes that follow it,
+/// OEMID, TableID, OEM revision, creator ID/revision) enclosing
+/// an empty TermList. No namespace object is defined: the guest
+/// launches exactly one vCPU with no firmware devices to describe,
+/// so no `_STA`/`_CRS` device tree is fabricated. Truthfulness
+/// boundary, pinned by the host tests: the in-tree SDT parser
+/// (`kernel/src/acpi/sdt.rs` `read_descriptor`) accepts any
+/// signature with a declared length of at least 36 and a valid
+/// whole-table checksum, and the platform catalogue
+/// (`kernel/src/platform/adapters/acpi.rs`) accepts unknown
+/// signatures by header and checksum while explicitly not decoding
+/// AML and not following FADT-internal pointers — so no in-tree
+/// body demands AML content beyond this shape, and none demands
+/// a FACS table beside the DSDT (the FADT FIRMWARE_CTRL field
+/// stays zero; see [`build_linux_guest_fadt`]). The DSDT is
+/// reached only through that FADT field, never as an RSDT/XSDT
+/// entry. Guest AML consumption stays unobserved (B10).
+pub fn build_linux_guest_dsdt() -> [u8; LINUX_GUEST_DSDT_LEN] {
+    let mut dsdt = [0u8; LINUX_GUEST_DSDT_LEN];
+    dsdt[0..4].copy_from_slice(LINUX_DSDT_SIGNATURE);
+    dsdt[4..8].copy_from_slice(&(LINUX_GUEST_DSDT_LEN as u32).to_le_bytes());
+    dsdt[8] = LINUX_DSDT_REVISION;
+    dsdt[10..16].copy_from_slice(LINUX_RSDP_OEMID.as_slice());
+    dsdt[16..24].copy_from_slice(LINUX_RSDT_OEM_TABLE_ID.as_slice());
+    dsdt[24..28].copy_from_slice(&1u32.to_le_bytes());
+    dsdt[28..32].copy_from_slice(LINUX_RSDT_CREATOR_ID.as_slice());
+    dsdt[32..36].copy_from_slice(&1u32.to_le_bytes());
+    // AML DefinitionBlock (offset 36): DefBlockOp, PkgLength 26
+    // (the 6+8+4+4+4 identity bytes that follow; empty TermList).
+    dsdt[36] = 0x5B;
+    dsdt[37] = 0x41;
+    dsdt[38] = 26;
+    dsdt[39..45].copy_from_slice(LINUX_RSDP_OEMID.as_slice());
+    dsdt[45..53].copy_from_slice(LINUX_RSDT_OEM_TABLE_ID.as_slice());
+    dsdt[53..57].copy_from_slice(&1u32.to_le_bytes());
+    dsdt[57..61].copy_from_slice(LINUX_RSDT_CREATOR_ID.as_slice());
+    dsdt[61..65].copy_from_slice(&1u32.to_le_bytes());
+    let sum = dsdt
+        .iter()
+        .fold(0u8, |acc, &byte| acc.wrapping_add(byte));
+    dsdt[9] = 0u8.wrapping_sub(sum);
+    dsdt
 }
 
 fn guest_range_overlaps(
@@ -1430,6 +1508,71 @@ pub fn validate_linux_guest_xsdt_placement(
     Ok(())
 }
 
+/// Refuse a DSDT placement colliding with the composed payload
+/// ranges (blocker B3).
+///
+/// Guest preparation loads the DSDT at [`LINUX_GUEST_DSDT_GPA`]
+/// immediately after the XSDT inside the BIOS scan window; this
+/// gate proves that range clear of the kernel range
+/// ([`linux_guest_kernel_load_gpa`] plus the runtime span) and the
+/// initramfs range ([`linux_guest_initramfs_load_gpa`]) the same
+/// preparation composes, exactly like
+/// [`validate_linux_guest_xsdt_placement`]: the kernel GPA only
+/// relocates upward from [`LINUX_GUEST_KERNEL_GPA`] and the
+/// initramfs GPA only upward from [`LINUX_GUEST_INITRAMFS_GPA`],
+/// both already above the window end, and their spans extend
+/// upward away from it. The fixed low ranges (boot params,
+/// cmdline, stack) are checked by the VMX layout gate, which
+/// carries the DSDT range alongside them. A colliding or
+/// overflowing range refuses typed (`InvalidLinuxPayload`) before
+/// VM-entry on both backends, instead of loading the DSDT over
+/// (or under) payload bytes.
+pub fn validate_linux_guest_dsdt_placement(
+    kernel_gpa: u64,
+    kernel_span: u64,
+    initramfs: Option<(u64, u64)>,
+) -> Result<(), LinuxBootError> {
+    let dsdt_start = LINUX_GUEST_DSDT_GPA;
+    let dsdt_end = dsdt_start
+        .checked_add(LINUX_GUEST_DSDT_LEN as u64)
+        .ok_or(LinuxBootError::InvalidLinuxPayload(
+            "acpi DSDT placement exceeds guest RAM",
+        ))?;
+    if dsdt_start < LINUX_GUEST_BIOS_WINDOW_START
+        || dsdt_end > LINUX_GUEST_BIOS_WINDOW_END
+        || dsdt_end > LINUX_GUEST_RAM_END
+    {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "acpi DSDT placement exceeds guest RAM",
+        ));
+    }
+    if guest_range_overlaps(
+        dsdt_start,
+        dsdt_end,
+        kernel_gpa,
+        kernel_span,
+        "acpi DSDT placement exceeds guest RAM",
+    )? {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "acpi DSDT placement collides with guest payload",
+        ));
+    }
+    if let Some((initramfs_gpa, initramfs_len)) = initramfs {
+        if guest_range_overlaps(
+            dsdt_start,
+            dsdt_end,
+            initramfs_gpa,
+            initramfs_len,
+            "acpi DSDT placement exceeds guest RAM",
+        )? {
+            return Err(LinuxBootError::InvalidLinuxPayload(
+                "acpi DSDT placement collides with guest payload",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Full payload validation (blockers B2/B3): the bzImage boot header is
 /// parsed here — bounds-checked, with typed `InvalidBzImage` refusals
 /// for truncated headers, boot protocol below 0x0200, a missing
@@ -1447,8 +1590,10 @@ pub fn validate_linux_guest_xsdt_placement(
 /// placement (see [`validate_linux_guest_rsdt_placement`]), the
 /// guest FADT placement (see [`validate_linux_guest_fadt_placement`]),
 /// the guest MADT placement (see
-/// [`validate_linux_guest_madt_placement`]), and the guest XSDT
-/// placement (see [`validate_linux_guest_xsdt_placement`]) — and the
+/// [`validate_linux_guest_madt_placement`]), the guest XSDT
+/// placement (see [`validate_linux_guest_xsdt_placement`]), and
+/// the guest DSDT placement (see
+/// [`validate_linux_guest_dsdt_placement`]) — and the
 /// Embedded source additionally requires a strict
 /// uncompressed-newc initramfs (see [`validate_linux_initramfs`]). The
 /// Mock source still skips only the initramfs check; its header is
@@ -1477,12 +1622,13 @@ pub fn validate_linux_payload(payload: LinuxPayload) -> Result<(), LinuxBootErro
     // [`linux_guest_payload_load_gpas`] that the build-time caps
     // also compose, so build and preparation cannot drift apart.
     // The composed ranges must also clear the guest RSDP, RSDT,
-    // FADT, MADT, and XSDT load ranges in the BIOS scan window (see
-    // [`validate_linux_guest_rsdp_placement`],
+    // FADT, MADT, XSDT, and DSDT load ranges in the BIOS scan
+    // window (see [`validate_linux_guest_rsdp_placement`],
     // [`validate_linux_guest_rsdt_placement`],
     // [`validate_linux_guest_fadt_placement`],
-    // [`validate_linux_guest_madt_placement`], and
-    // [`validate_linux_guest_xsdt_placement`]).
+    // [`validate_linux_guest_madt_placement`],
+    // [`validate_linux_guest_xsdt_placement`], and
+    // [`validate_linux_guest_dsdt_placement`]).
     let (kernel_gpa, initramfs_range) = match payload.initramfs {
         Some(initramfs) => {
             let (kernel_gpa, initramfs_gpa) =
@@ -1512,6 +1658,11 @@ pub fn validate_linux_payload(payload: LinuxPayload) -> Result<(), LinuxBootErro
         initramfs_range,
     )?;
     validate_linux_guest_xsdt_placement(
+        kernel_gpa,
+        linux_guest_kernel_span(&header),
+        initramfs_range,
+    )?;
+    validate_linux_guest_dsdt_placement(
         kernel_gpa,
         linux_guest_kernel_span(&header),
         initramfs_range,

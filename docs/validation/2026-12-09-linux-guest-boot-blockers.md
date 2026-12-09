@@ -1083,6 +1083,86 @@ that actually carries a command line. No boot is claimed: with no
 QEMU binary (B10) there is still no observed serial run, and
 guest consumption of the XSDT is unobserved.
 
+**Wave-19 (`orch2/lane4-linuxboot19`): B3 remainder DSDT behind
+the FADT landed at source level (TESTED only); runtime proof
+still pending (B10).** Verify-first inventory, read before any
+edit — all four preconditions held. (1) There is no DSDT-specific
+in-tree parser to satisfy: the SDT parser (`acpi/sdt.rs`
+`read_descriptor`) accepts any signature with declared length at
+least 36 and a valid whole-table checksum (no `DSDT` const
+exists), and the platform catalogue
+(`platform/adapters/acpi.rs`) accepts unknown signatures by
+header and checksum while explicitly not decoding AML and not
+following FADT-internal pointers — so no in-tree body demands AML
+content beyond the header/`DefinitionBlock` shape, and an empty
+TermList satisfies it. (2) The FADT builder stamps the DSDT field
+(offset 40) before solving its checksum, so the checksum still
+validates (byte 75 → 124), and `parse_fadt_pm_timer` never reads
+offset 40 (offsets 76/91/112/208 only), so its checks are
+unaffected — pinned by parsing stamped and unstamped-with-fixed-
+checksum bytes to the identical descriptor. (3) The first
+16-byte slot after the XSDT (`0xE0180` + 52 → `0xE01C0`, +65
+bytes) sits inside the BIOS scan window, clear of the
+kernel/initramfs floors gated by `validate_linux_payload` and
+the VMX layout ranges. (4) FACS: `FIRMWARE_CTRL` (offset 36)
+stays zero, the legal absent encoding; no in-tree body reads it
+or demands FACS pairing with a nonzero DSDT (repo-wide search:
+only comments/docs name FACS), so the slice does not stop.
+Landed: `build_linux_guest_dsdt` builds a 65-byte `DSDT`
+(36-byte header, checksum byte 211, plus one AML
+`DefinitionBlock` — `DefBlockOp`, `PkgLength` 26, builder
+identity fields, empty TermList; no namespace object fabricated);
+the FADT stamps its GPA at offset 40; guest preparation loads it
+after the XSDT on the shared path both backends reuse, threaded
+through `validate_linux_guest_dsdt_placement`, the VMX
+`acpi dsdt` layout range, and `acpi_dsdt_gpa` in the layout
+struct. The DSDT is never an RSDT/XSDT entry — the FADT field is
+the only channel. The FADT field order follows the ACPI spec
+(FIRMWARE_CTRL 36, DSDT 40); the former host pin's swapped
+comment was corrected with the flip. The serial layout literal
+deliberately does not print the new field, so the markers
+vocabulary is unchanged; printing `acpi_dsdt=` is
+integrator-owned markers work if ever wanted (`acpi_dsdt_gpa` is
+carried silently until then, exactly like `acpi_madt_gpa` and
+`acpi_xsdt_gpa`). Host pins: 4 new tests (built DSDT bytes
+independently recomputed and accepted by the real SDT
+`read_descriptor`; FADT↔DSDT linkage exact in both directions
+with FACS absent and parser-source pins on the precondition
+bodies; DSDT placement clear as composed GPAs drift upward;
+synthetic collisions/overflow refused typed), the shared
+single-source/threading pin extended to the DSDT, and the FADT
+zero-field pin flipped (offset 40 now stamps `0xE01C0`; checksum
+byte 124). Lane 8 wave17/wave18 FADT pins need NO flip: they
+recompute the FADT whole-table sum from the built bytes and pin
+no literal checksum byte or offset-40 value, and both filters
+pass unchanged (observed, not assumed) — the integrator may
+still add a DSDT-field assertion there if wanted. Gates, run
+from `/tmp` for host tests with `RUST_MIN_STACK=67108864
+CARGO_BUILD_JOBS=3 CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  → 105 passed; 0 failed (101 baseline + 4 new)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload
+  → Finished
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke
+  → Finished
+```
+
+Filtered runs only (the full matrix stays Lane 9's): `dsdt` →
+4 passed, `xsdt` → 4 passed, `fadt` → 14 passed, `lane8_wave15`
+→ 13 passed, `lane8_wave17` → 8 passed, `lane8_wave18` → 8
+passed.
+
+Remaining B3 items after this slice: a payload that actually
+carries a command line. (FACS remains honestly absent: zero is
+legal and no guest demand is observable until a boot exists.)
+No boot is claimed: with no QEMU binary (B10) there is still no
+observed serial run, and guest AML consumption of the DSDT is
+unobserved.
+
 ### B4 — VMX exit handling stops at the first unsupported event
 
 - **HLT stops the run** (`vmx.rs:2938-2950`: `VmExitAction::Stop`,
