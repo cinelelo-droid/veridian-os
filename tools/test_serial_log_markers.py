@@ -22,7 +22,7 @@ GREEN_LOG = """\
 """
 GREEN_SIDECAR = "iter1_exit_status=124\niter1_timeout_status=timed_out\n"
 
-# Advisory boot-step lines (waves 10-15 literals; see
+# Advisory boot-step lines (waves 10-16 literals; see
 # serial_log_markers.BOOT_STEP_PATTERNS). Synthetic fixtures only.
 BOOT_LOG = """\
 [KERN] VeridianOS boot
@@ -39,6 +39,8 @@ Run /init as init process
 VeridianOS Linux guest init reached
 [SVM DEBUG] build_prepared_linux_guest entry
 [HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 kernel=0x1000000+12345 initramfs=None+0 acpi_rsdp=0xe0000 acpi_rsdt=0xe0030
+[virtio-blk] argv=virtio-blk
+[virtio-blk] invalid argv pair
 """
 
 
@@ -152,10 +154,58 @@ class WxAuditTests(unittest.TestCase):
 class BootStepMarkerTests(unittest.TestCase):
     def test_all_boot_step_markers_detected(self):
         verdict, parsed, _ = verdict_of(GREEN_LOG + BOOT_LOG, GREEN_SIDECAR)
-        self.assertEqual(parsed["boot_markers_found"], 14)
+        self.assertEqual(parsed["boot_markers_found"], 16)
         self.assertTrue(all(parsed["boot_markers"].values()))
         self.assertEqual(parsed["boot_status"], "complete")
         self.assertEqual(verdict, "GREEN")
+
+    def test_wave16_virtio_blk_argv_lines_matched(self):
+        # Wave-16 (760849380..3565bb746) added the driver's START
+        # argv consumer (log_delivered_argv in
+        # crates/virtio-blk-driver/src/main.rs): the delivered name
+        # is logged as "[virtio-blk] argv=" + name, the non-UTF8 arm
+        # as "[virtio-blk] argv=<non-utf8>", and an invalid pair as
+        # "[virtio-blk] invalid argv pair" -- all via libveridian
+        # print (SYS_PRINT to kernel serial). Both new lines fit the
+        # advisory purpose (step reached / failure diagnosed), so
+        # they are patterned, not excluded; the legacy zero pair
+        # prints nothing, so neither is ever required.
+        root = Path(__file__).resolve().parent.parent
+        text = (root / "crates/virtio-blk-driver/src/main.rs").read_text(
+            encoding="utf-8"
+        )
+        for literal in (
+            'print("[virtio-blk] invalid argv pair\\n");',
+            'print("[virtio-blk] argv=");',
+            'print("[virtio-blk] argv=<non-utf8>\\n")',
+        ):
+            self.assertIn(literal, text, f"{literal!r} not in driver main.rs")
+        log = GREEN_LOG + (
+            "[virtio-blk] argv=virtio-blk\n"
+            "[virtio-blk] invalid argv pair\n"
+        )
+        verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertTrue(parsed["boot_markers"]["boot_virtio_blk_argv"])
+        self.assertTrue(
+            parsed["boot_markers"]["boot_virtio_blk_invalid_argv_pair"]
+        )
+        self.assertEqual(verdict, "GREEN")
+        # The <non-utf8> arm shares the argv= prefix and counts too.
+        _, parsed, _ = verdict_of(
+            GREEN_LOG + "[virtio-blk] argv=<non-utf8>\n", GREEN_SIDECAR
+        )
+        self.assertTrue(parsed["boot_markers"]["boot_virtio_blk_argv"])
+        self.assertFalse(
+            parsed["boot_markers"]["boot_virtio_blk_invalid_argv_pair"]
+        )
+        # Unanchored mentions are not evidence.
+        _, parsed, _ = verdict_of(
+            GREEN_LOG
+            + "note: [virtio-blk] argv=virtio-blk\n"
+            + "note: [virtio-blk] invalid argv pair\n",
+            GREEN_SIDECAR,
+        )
+        self.assertEqual(parsed["boot_markers_found"], 0)
 
     def test_boot_steps_advisory_absent_verdict_unchanged(self):
         # Healthy native smp=1 log: no boot-step lines, still GREEN.
@@ -228,7 +278,7 @@ class BootStepMarkerTests(unittest.TestCase):
 
     def test_boot_step_literals_exist_in_kernel_init_source(self):
         # No invented markers: every advisory pattern's literal must
-        # appear verbatim in kernel/init source at the pinned path.
+        # appear verbatim in kernel/init/driver source at the pinned path.
         root = Path(__file__).resolve().parent.parent
         expectations = {
             "kernel/src/main.rs": ["[KERN] VeridianOS boot"],
@@ -249,6 +299,11 @@ class BootStepMarkerTests(unittest.TestCase):
                 "[SYSCALL] SYS_REPLY_RECV copy_to_user failed:",
                 "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: "
                 "target has no VSpace",
+            ],
+            "crates/virtio-blk-driver/src/main.rs": [
+                'print("[virtio-blk] invalid argv pair\\n");',
+                'print("[virtio-blk] argv=");',
+                'print("[virtio-blk] argv=<non-utf8>\\n")',
             ],
             "kernel/src/arch/x86_64/linux_boot.rs": [
                 "Run /init as init process",
@@ -447,10 +502,14 @@ class CliTests(unittest.TestCase):
         proc = self.run_cli(GREEN_LOG + BOOT_LOG, GREEN_SIDECAR)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("markers_found=3/3", proc.stdout)
-        self.assertIn("boot_markers_found=14/14", proc.stdout)
+        self.assertIn("boot_markers_found=16/16", proc.stdout)
         self.assertIn("boot_status=complete", proc.stdout)
         self.assertIn("boot_kern_boot=found", proc.stdout)
         self.assertIn("boot_linux_init_guest_marker=found", proc.stdout)
+        self.assertIn("boot_virtio_blk_argv=found", proc.stdout)
+        self.assertIn(
+            "boot_virtio_blk_invalid_argv_pair=found", proc.stdout
+        )
 
     def test_cli_red_exit_1_on_missing_marker(self):
         proc = self.run_cli(GREEN_LOG.replace("BSP-only before INIT\n", ""), GREEN_SIDECAR)
