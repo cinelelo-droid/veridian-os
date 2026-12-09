@@ -5656,6 +5656,18 @@ mod sec01_irq_lifecycle_local;
 #[path = "../../../../init/src/shell_verify.rs"]
 mod init_shell_verify;
 
+// Lane 1 Wave-3 (file commands): init `ls`/`cat` parsing, output shape and
+// orchestration, shared by path so the guest shell and the host regression
+// tests exercise the same code.
+#[cfg(test)]
+#[path = "../../../../init/src/shell_filecmds.rs"]
+mod init_shell_filecmds;
+
+// Lane 1 Wave-3 (file commands): host regression tests driving the shared
+// orchestration through the real VfsClient against the writable mock FS.
+#[cfg(test)]
+mod shell_filecmds_vfs_tests;
+
 // Lane 4 Wave-2 (PATH B): host coverage for Linux payload validation.
 #[cfg(test)]
 mod linux_boot_payload_tests;

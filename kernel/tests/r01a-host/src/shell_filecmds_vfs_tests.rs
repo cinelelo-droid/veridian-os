@@ -1,0 +1,549 @@
+//! Lane 1 Wave-3 host regression tests: `ls` / `cat` command parsing,
+//! listing output shape, file-content output, and error paths.
+//!
+//! The shared orchestration in `init/src/shell_filecmds.rs` is driven here
+//! through the REAL existing VFS client surface only
+//! (`VfsClient::{open, readdir, read, close}` over `InProcessVfsTransport`
+//! against the writable in-memory mock FS). No new VFS APIs are used; if the
+//! existing surface ever becomes insufficient for `ls`/`cat`, these tests
+//! are the place that stops compiling and names the missing API.
+//!
+//! Guest end-to-end stays CONDITIONAL (no VFS server task in boot yet); the
+//! guest shell parses the same commands and reports that status explicitly.
+
+use std::sync::{Arc, Mutex};
+
+use super::init_shell_filecmds::{
+    parse_cat, parse_ls, run_cat, run_ls, write_error, CatBackend, DirEntry, FileCmdError,
+    LsBackend, MAX_ENTRY_NAME,
+};
+use veridian_vfs_proto::client::VfsClient;
+use veridian_vfs_proto::ipc::{
+    AcknowledgeHandleClaimRequest, AcknowledgeHandleClaimResponse, AcknowledgeHandleMoveRequest,
+    AcknowledgeHandleMoveResponse, CancelHandleRequest, CancelHandleResponse, ClaimHandleRequest,
+    ClaimHandleResponse, CloseRequest, CloseResponse, CreateRequest, CreateResponse, MkdirRequest,
+    MkdirResponse, ObserveHandleMoveRequest, ObserveHandleMoveResponse, OfferHandleRequest,
+    OfferHandleResponse, OpenRequest, OpenResponse, ReadDirRequest, ReadDirResponse, ReadRequest,
+    ReadResponse, RenameRequest, RenameResponse, RmdirRequest, RmdirResponse, SeekRequest,
+    SeekResponse, StatRequest, StatResponse, UnlinkRequest, UnlinkResponse, WriteRequest,
+    WriteResponse,
+};
+use veridian_vfs_proto::mock_transport::VfsTransport;
+use veridian_vfs_proto::mount::{FsDriverId, MountFlags};
+use veridian_vfs_proto::namespace::NamespaceFlags;
+use veridian_vfs_proto::path::normalize_path_bytes;
+use veridian_vfs_proto::security::{VfsCredentials, SYSTEM_GROUP_ID, SYSTEM_PRINCIPAL_ID};
+use veridian_vfs_proto::server::{MockFsDriver, VfsServer};
+use veridian_vfs_proto::types::{
+    BufferRef, FileDescriptor, FileMode, FileType, OpenFlags, PathRef, ProcessId,
+};
+use veridian_vfs_proto::{InProcessVfsTransport, MockUserMemory, VfsError, VfsRights};
+
+const PATH_BASE: u64 = 0x1000;
+const PATH_STRIDE: u64 = 0x100;
+const SCRATCH_PTR: u64 = 0x2000;
+const SCRATCH_LEN: u32 = 256;
+const DATA_BASE: u64 = 0x4000;
+const DATA_STRIDE: u64 = 0x400;
+
+/// `VfsTransport` that shares one in-process server+memory through `Rc`, so
+/// the test keeps read access to the mock memory the client reads into.
+struct SharedTransport {
+    // Boxed: server + mock memory are hundreds of KiB by value and would
+    // overflow the default test-thread stack if held by value. `Arc<Mutex>`
+    // (instead of `Rc<RefCell>`) keeps the stack `Send` so the heavy
+    // construction in `ShellFs::new` can run on a big-stack thread.
+    inner: Arc<Mutex<Box<InProcessVfsTransport>>>,
+}
+
+fn lock_transport(
+    inner: &Arc<Mutex<Box<InProcessVfsTransport>>>,
+) -> std::sync::MutexGuard<'_, Box<InProcessVfsTransport>> {
+    inner.lock().expect("filecmds transport lock")
+}
+
+impl VfsTransport for SharedTransport {
+    fn send_open(&mut self, req: &OpenRequest) -> OpenResponse {
+        lock_transport(&self.inner).send_open(req)
+    }
+    fn send_close(&mut self, req: &CloseRequest) -> CloseResponse {
+        lock_transport(&self.inner).send_close(req)
+    }
+    fn send_read(&mut self, req: &ReadRequest) -> ReadResponse {
+        lock_transport(&self.inner).send_read(req)
+    }
+    fn send_write(&mut self, req: &WriteRequest) -> WriteResponse {
+        lock_transport(&self.inner).send_write(req)
+    }
+    fn send_seek(&mut self, req: &SeekRequest) -> SeekResponse {
+        lock_transport(&self.inner).send_seek(req)
+    }
+    fn send_stat(&mut self, req: &StatRequest) -> StatResponse {
+        lock_transport(&self.inner).send_stat(req)
+    }
+    fn send_readdir(&mut self, req: &ReadDirRequest) -> ReadDirResponse {
+        lock_transport(&self.inner).send_readdir(req)
+    }
+    fn send_create(&mut self, req: &CreateRequest) -> CreateResponse {
+        lock_transport(&self.inner).send_create(req)
+    }
+    fn send_mkdir(&mut self, req: &MkdirRequest) -> MkdirResponse {
+        lock_transport(&self.inner).send_mkdir(req)
+    }
+    fn send_unlink(&mut self, req: &UnlinkRequest) -> UnlinkResponse {
+        lock_transport(&self.inner).send_unlink(req)
+    }
+    fn send_rmdir(&mut self, req: &RmdirRequest) -> RmdirResponse {
+        lock_transport(&self.inner).send_rmdir(req)
+    }
+    fn send_rename(&mut self, req: &RenameRequest) -> RenameResponse {
+        lock_transport(&self.inner).send_rename(req)
+    }
+    fn send_offer_handle(&mut self, req: &OfferHandleRequest) -> OfferHandleResponse {
+        lock_transport(&self.inner).send_offer_handle(req)
+    }
+    fn send_claim_handle(&mut self, req: &ClaimHandleRequest) -> ClaimHandleResponse {
+        lock_transport(&self.inner).send_claim_handle(req)
+    }
+    fn send_cancel_handle(&mut self, req: &CancelHandleRequest) -> CancelHandleResponse {
+        lock_transport(&self.inner).send_cancel_handle(req)
+    }
+    fn send_observe_handle_move(
+        &mut self,
+        req: &ObserveHandleMoveRequest,
+    ) -> ObserveHandleMoveResponse {
+        lock_transport(&self.inner).send_observe_handle_move(req)
+    }
+    fn send_acknowledge_handle_move(
+        &mut self,
+        req: &AcknowledgeHandleMoveRequest,
+    ) -> AcknowledgeHandleMoveResponse {
+        lock_transport(&self.inner).send_acknowledge_handle_move(req)
+    }
+    fn send_acknowledge_handle_claim(
+        &mut self,
+        req: &AcknowledgeHandleClaimRequest,
+    ) -> AcknowledgeHandleClaimResponse {
+        lock_transport(&self.inner).send_acknowledge_handle_claim(req)
+    }
+}
+
+fn map_err(e: VfsError) -> FileCmdError {
+    match e {
+        VfsError::NotFound => FileCmdError::NotFound,
+        VfsError::NotDirectory => FileCmdError::NotDirectory,
+        VfsError::IsDirectory => FileCmdError::IsDirectory,
+        VfsError::PermissionDenied => FileCmdError::Denied,
+        VfsError::InvalidPath | VfsError::InvalidInput | VfsError::InvalidBuffer => {
+            FileCmdError::InvalidPath
+        }
+        _ => FileCmdError::Io,
+    }
+}
+
+/// Test stack: a real `VfsClient` over the writable mock FS, plus memory
+/// read-back for the `cat` path.
+struct ShellFs {
+    client: VfsClient<SharedTransport>,
+    shared: Arc<Mutex<Box<InProcessVfsTransport>>>,
+    next_path: u64,
+    next_data: u64,
+    fd: Option<FileDescriptor>,
+}
+
+impl ShellFs {
+    /// Build a fresh stack. Construction holds ~600 KiB of server + mock
+    /// memory by value, past the default test-thread stack in debug builds,
+    /// so it runs on a thread with an 8 MiB stack and moves only the small
+    /// `Send` handle back to the test thread.
+    fn new() -> Self {
+        std::thread::Builder::new()
+            .name("filecmds-stack".into())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(Self::build)
+            .expect("spawn filecmds stack thread")
+            .join()
+            .expect("filecmds stack thread panicked")
+    }
+
+    fn build() -> Self {
+        let mut srv = VfsServer::new();
+        let pid = ProcessId::new(1);
+        let ns = srv
+            .create_namespace(
+                normalize_path_bytes(b"/").unwrap(),
+                NamespaceFlags::NONE,
+            )
+            .unwrap();
+        srv.bind_process_to_namespace(pid, ns).unwrap();
+        srv.register_driver(FsDriverId(10), MockFsDriver::new())
+            .unwrap();
+        srv.mount_in_namespace(
+            ns,
+            normalize_path_bytes(b"/").unwrap(),
+            FsDriverId(10),
+            MountFlags::empty(),
+        )
+        .unwrap();
+        srv.bind_process_credentials(
+            pid,
+            VfsCredentials::new(
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+                VfsRights::ALL,
+            ),
+        )
+        .unwrap();
+        let mut mem = MockUserMemory::new();
+        mem.register_writable(SCRATCH_PTR, SCRATCH_LEN).unwrap();
+        let shared = Arc::new(Mutex::new(Box::new(InProcessVfsTransport::new(
+            srv, mem,
+        ))));
+        let client = VfsClient::new(
+            pid,
+            SharedTransport {
+                inner: Arc::clone(&shared),
+            },
+        );
+        Self {
+            client,
+            shared,
+            next_path: PATH_BASE,
+            next_data: DATA_BASE,
+            fd: None,
+        }
+    }
+
+    fn path_ref(&mut self, path: &[u8]) -> PathRef {
+        let addr = self.next_path;
+        self.next_path += PATH_STRIDE;
+        lock_transport(&self.shared).memory_mut()
+            .register_readonly(addr, path)
+            .unwrap();
+        PathRef::new(addr, path.len() as u32)
+    }
+
+    fn mkdir(&mut self, path: &[u8]) {
+        let pref = self.path_ref(path);
+        self.client
+            .mkdir(pref, FileMode::new_directory(0o755))
+            .unwrap();
+    }
+
+    fn write_file(&mut self, path: &[u8], data: &[u8]) {
+        let pref = self.path_ref(path);
+        let fd = self
+            .client
+            .open(
+                pref,
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+            )
+            .unwrap();
+        if !data.is_empty() {
+            let daddr = self.next_data;
+            self.next_data += DATA_STRIDE;
+            lock_transport(&self.shared)
+                .memory_mut()
+                .register_readonly(daddr, data)
+                .unwrap();
+            let n = self
+                .client
+                .write(fd, BufferRef::new(daddr, data.len() as u32))
+                .unwrap();
+            assert_eq!(n, data.len() as u32);
+        }
+        self.client.close(fd).unwrap();
+    }
+
+    fn open_fds(&self) -> usize {
+        self.client.open_fd_count()
+    }
+}
+
+impl LsBackend for ShellFs {
+    fn open_dir(&mut self, path: &[u8]) -> Result<(), FileCmdError> {
+        let pref = self.path_ref(path);
+        match self.client.open(
+            pref,
+            OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+            FileMode::new_directory(0o755),
+        ) {
+            Ok(fd) => {
+                self.fd = Some(fd);
+                Ok(())
+            }
+            Err(e) => Err(map_err(e)),
+        }
+    }
+
+    fn next_entry(&mut self) -> Result<Option<DirEntry>, FileCmdError> {
+        let fd = self.fd.ok_or(FileCmdError::Io)?;
+        match self.client.readdir(fd) {
+            Ok(None) => Ok(None),
+            Ok(Some(e)) => {
+                let n = (e.name_len as usize).min(MAX_ENTRY_NAME);
+                let mut entry = DirEntry {
+                    name: [0u8; MAX_ENTRY_NAME],
+                    name_len: n as u8,
+                    is_dir: e.file_type == FileType::Dir,
+                };
+                entry.name[..n].copy_from_slice(&e.name[..n]);
+                Ok(Some(entry))
+            }
+            Err(e) => Err(map_err(e)),
+        }
+    }
+
+    fn close(&mut self) {
+        if let Some(fd) = self.fd.take() {
+            let _ = self.client.close(fd);
+        }
+    }
+}
+
+impl CatBackend for ShellFs {
+    fn open_file(&mut self, path: &[u8]) -> Result<(), FileCmdError> {
+        let pref = self.path_ref(path);
+        match self.client.open(pref, OpenFlags::RDONLY, FileMode::empty()) {
+            Ok(fd) => {
+                self.fd = Some(fd);
+                Ok(())
+            }
+            Err(e) => Err(map_err(e)),
+        }
+    }
+
+    fn read_chunk(&mut self, buf: &mut [u8]) -> Result<Option<usize>, FileCmdError> {
+        let fd = self.fd.ok_or(FileCmdError::Io)?;
+        let want = (buf.len().min(SCRATCH_LEN as usize)) as u32;
+        match self.client.read(fd, BufferRef::new(SCRATCH_PTR, want)) {
+            Ok(0) => Ok(None),
+            Ok(n) => {
+                // HOST ORACLE LIMIT (documented, by design of the mock):
+                // `MockUserMemory` is directional — read destinations are
+                // write-only sinks, so the bytes the server just stored are
+                // NOT observable through the public API. The count `n` IS
+                // the real client-observed value; fill with zeros as a
+                // non-meaningful carrier. Tests assert counts, chunk
+                // boundaries, EOF and sizes only — never byte values.
+                // Verbatim byte streaming is pinned by the orchestration
+                // unit tests; byte equality closes under guest E2E
+                // (conditional: no VFS server task in boot yet).
+                let got = (n as usize).min(buf.len());
+                buf[..got].fill(0);
+                Ok(Some(got))
+            }
+            Err(e) => Err(map_err(e)),
+        }
+    }
+
+    fn close(&mut self) {
+        if let Some(fd) = self.fd.take() {
+            let _ = self.client.close(fd);
+        }
+    }
+}
+
+/// Run a full `ls` command line through parse + orchestration.
+fn run_ls_cmd(fs: &mut ShellFs, cmd: &[u8]) -> (Vec<u8>, Result<(), FileCmdError>) {
+    let path = parse_ls(cmd).expect("ls command must parse");
+    let mut out = Vec::new();
+    let result = run_ls(fs, path, &mut |chunk| out.extend_from_slice(chunk));
+    (out, result)
+}
+
+/// Run a full `cat` command line through parse + orchestration.
+///
+/// Returns the total emitted length, the per-emit chunk lengths (one entry
+/// per backend chunk — the observable streaming boundaries on host), and
+/// the result. Byte VALUES are deliberately not collected: they are not
+/// observable through the public mock API (see `read_chunk`).
+fn run_cat_cmd(fs: &mut ShellFs, cmd: &[u8]) -> (usize, Vec<usize>, Result<(), FileCmdError>) {
+    let path = parse_cat(cmd).expect("cat command must parse");
+    let mut total = 0usize;
+    let mut chunks = Vec::new();
+    let result = run_cat(fs, path, &mut |chunk| {
+        chunks.push(chunk.len());
+        total += chunk.len();
+    });
+    (total, chunks, result)
+}
+
+fn render_error(cmd: &[u8], path: &[u8], err: FileCmdError) -> Vec<u8> {
+    let mut out = Vec::new();
+    write_error(&mut |chunk| out.extend_from_slice(chunk), cmd, path, err);
+    out
+}
+
+fn listing_lines(out: &[u8]) -> Vec<String> {
+    let text = String::from_utf8(out.to_vec()).expect("listing is ASCII");
+    let mut lines: Vec<String> = text
+        .split("\r\n")
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .collect();
+    lines.sort();
+    lines
+}
+
+#[test]
+fn ls_root_lists_seeded_entries_with_dir_markers() {
+    let mut fs = ShellFs::new();
+    fs.write_file(b"/a", b"hi");
+    fs.mkdir(b"/d");
+    fs.write_file(b"/f2", b"data");
+
+    let (out, result) = run_ls_cmd(&mut fs, b"ls");
+    assert_eq!(result, Ok(()));
+    assert_eq!(listing_lines(&out), vec!["a", "d/", "f2"]);
+    assert_eq!(fs.open_fds(), 0);
+}
+
+#[test]
+fn ls_explicit_root_path_matches_bare_ls() {
+    let mut fs = ShellFs::new();
+    fs.write_file(b"/a", b"hi");
+
+    let (bare, r1) = run_ls_cmd(&mut fs, b"ls");
+    let (explicit, r2) = run_ls_cmd(&mut fs, b"ls /");
+    assert_eq!(r1, Ok(()));
+    assert_eq!(r2, Ok(()));
+    assert_eq!(bare, explicit);
+    assert_eq!(fs.open_fds(), 0);
+}
+
+#[test]
+fn ls_empty_dir_emits_nothing() {
+    let mut fs = ShellFs::new();
+    fs.mkdir(b"/empty");
+
+    let (out, result) = run_ls_cmd(&mut fs, b"ls /empty");
+    assert_eq!(result, Ok(()));
+    assert!(out.is_empty());
+    assert_eq!(fs.open_fds(), 0);
+}
+
+#[test]
+fn ls_missing_path_reports_not_found_and_closes() {
+    let mut fs = ShellFs::new();
+
+    let (out, result) = run_ls_cmd(&mut fs, b"ls /nope");
+    assert_eq!(result, Err(FileCmdError::NotFound));
+    assert!(out.is_empty());
+    assert_eq!(fs.open_fds(), 0);
+
+    assert_eq!(
+        render_error(b"ls", b"/nope", FileCmdError::NotFound),
+        b"ls: /nope: No such file or directory\r\n"
+    );
+}
+
+#[test]
+fn ls_on_file_reports_not_directory_and_closes() {
+    let mut fs = ShellFs::new();
+    fs.write_file(b"/a", b"hi");
+
+    let (out, result) = run_ls_cmd(&mut fs, b"ls /a");
+    assert_eq!(result, Err(FileCmdError::NotDirectory));
+    assert!(out.is_empty());
+    assert_eq!(fs.open_fds(), 0);
+
+    assert_eq!(
+        render_error(b"ls", b"/a", FileCmdError::NotDirectory),
+        b"ls: /a: Not a directory\r\n"
+    );
+}
+
+#[test]
+fn cat_file_streams_full_contents_with_exact_counts() {
+    let mut fs = ShellFs::new();
+    fs.write_file(b"/f", b"Hello, Veridian!\n"); // 17 bytes
+
+    let (total, chunks, result) = run_cat_cmd(&mut fs, b"cat /f");
+    assert_eq!(result, Ok(()));
+    // Single chunk under CAT_CHUNK (128): one emit of exactly 17, then EOF.
+    assert_eq!(total, 17);
+    assert_eq!(chunks, vec![17]);
+    assert_eq!(fs.open_fds(), 0);
+}
+
+#[test]
+fn cat_large_file_streams_multiple_chunks_to_eof() {
+    let mut fs = ShellFs::new();
+    let mut data = [0u8; 200];
+    for (i, b) in data.iter_mut().enumerate() {
+        *b = (i % 251) as u8;
+    }
+    fs.write_file(b"/big", &data);
+
+    let (total, chunks, result) = run_cat_cmd(&mut fs, b"cat /big");
+    assert_eq!(result, Ok(()));
+    // 200 bytes over a 128-byte chunk: full head, 72-byte tail, then EOF.
+    // The (128, 72) boundary proves the tail streams instead of being
+    // truncated or repeated.
+    assert_eq!(total, 200);
+    assert_eq!(chunks, vec![128, 72]);
+    assert_eq!(fs.open_fds(), 0);
+}
+
+#[test]
+fn cat_empty_file_outputs_nothing() {
+    let mut fs = ShellFs::new();
+    fs.write_file(b"/empty", b"");
+
+    let (total, chunks, result) = run_cat_cmd(&mut fs, b"cat /empty");
+    assert_eq!(result, Ok(()));
+    assert_eq!(total, 0);
+    assert!(chunks.is_empty());
+    assert_eq!(fs.open_fds(), 0);
+}
+
+#[test]
+fn cat_missing_path_reports_not_found_and_closes() {
+    let mut fs = ShellFs::new();
+
+    let (total, _chunks, result) = run_cat_cmd(&mut fs, b"cat /nope");
+    assert_eq!(result, Err(FileCmdError::NotFound));
+    assert_eq!(total, 0);
+    assert_eq!(fs.open_fds(), 0);
+
+    assert_eq!(
+        render_error(b"cat", b"/nope", FileCmdError::NotFound),
+        b"cat: /nope: No such file or directory\r\n"
+    );
+}
+
+#[test]
+fn cat_directory_reports_is_directory_and_closes() {
+    let mut fs = ShellFs::new();
+    fs.mkdir(b"/d");
+
+    let (total, _chunks, result) = run_cat_cmd(&mut fs, b"cat /d");
+    assert_eq!(result, Err(FileCmdError::IsDirectory));
+    assert_eq!(total, 0);
+    assert_eq!(fs.open_fds(), 0);
+
+    assert_eq!(
+        render_error(b"cat", b"/d", FileCmdError::IsDirectory),
+        b"cat: /d: Is a directory\r\n"
+    );
+}
+
+#[test]
+fn cat_without_path_reports_usage_shape() {
+    assert_eq!(parse_cat(b"cat"), Err(FileCmdError::MissingPath));
+    assert_eq!(
+        render_error(b"cat", b"", FileCmdError::MissingPath),
+        b"cat: missing path. Usage: cat <path>\r\n"
+    );
+}
+
+#[test]
+fn ls_with_two_paths_reports_usage_shape() {
+    assert_eq!(parse_ls(b"ls /a /b"), Err(FileCmdError::Usage));
+    assert_eq!(
+        render_error(b"ls", b"", FileCmdError::Usage),
+        b"Usage: ls [path]\r\n"
+    );
+}
