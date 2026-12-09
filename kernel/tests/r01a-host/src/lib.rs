@@ -5911,3 +5911,11 @@ mod lane8_wave16_pins;
 // first guard-held EDIT span (see the module header).
 #[cfg(test)]
 mod lane8_wave17_pins;
+
+// Lane 8 Wave-18 (fresh verification of 5cfb4d1f3): guest MADT
+// vs real parser + single-vCPU CPUID shape, second guard-held
+// EDIT span at chained REPLY_RECV, llm/vision consumers before
+// heap init, block cap honesty, bound census completeness,
+// export_id grid spots, registry markers (see module header).
+#[cfg(test)]
+mod lane8_wave18_pins;
