@@ -17,6 +17,11 @@ pub enum UserCopyError {
     Unmapped,
     /// Lane 7 Wave-8 (additive): the head of the range is mapped but the
     /// tail extends past the mapped window (length overflows the mapping).
+    /// Also returned when an in-VSpace copy spans more page chunks than
+    /// the bounded stored plan can hold (see `MAX_VSPACE_PLAN_CHUNKS`):
+    /// both causes mean "length exceeds the validated window", both fail
+    /// before any byte is written, and reusing this variant keeps the
+    /// exhaustive downstream matches on this enum valid.
     BufferOverrun,
     /// Physical address plus `DIRECT_MAP_OFFSET` overflows the canonical range.
     DirectMapOverflow,
@@ -226,6 +231,11 @@ where
 /// otherwise the error identifies the faulting chunk position exactly
 /// as the copy loop would (first chunk `Unmapped`, later
 /// `BufferOverrun`, plus `RangeOverflow`/`DirectMapOverflow`).
+///
+/// Retained as the unbounded pure validator (host-pinned); the
+/// production copy path uses the bounded stored plan instead
+/// ([`build_vspace_plan`] + [`validate_vspace_plan`]).
+#[allow(dead_code)]
 pub fn validate_vspace_copy<F>(
     user_ptr: u64,
     total_len: usize,
@@ -245,26 +255,175 @@ where
     Ok(())
 }
 
+/// Maximum number of page chunks in a stored [`VSpaceCopyPlan`].
+///
+/// The sole production caller copies a 128-byte `RecvOutput`, which
+/// straddles at most two 4 KiB pages, so capacity 8 covers that worst
+/// case with headroom (seven full pages plus a straddle, roughly
+/// 28 KiB) while keeping the plan a 192-byte stack value — the kernel
+/// has no allocator. A copy spanning more chunks fails closed in
+/// [`build_vspace_plan`] before any byte is written.
+pub const MAX_VSPACE_PLAN_CHUNKS: usize = 8;
+
+/// Bounded stored plan for one in-VSpace copy: the chunk geometry and
+/// direct-map destination of every page chunk, frozen in pass 1 by
+/// [`build_vspace_plan`].
+///
+/// Freezing the plan closes the pass-to-pass TOCTOU of the Wave-9
+/// two-pass copy, whose copy pass re-walked live translations: pass 2
+/// now executes these stored chunks verbatim (after the
+/// [`validate_vspace_plan`] re-check), so chunk boundaries and
+/// destinations cannot diverge between validation and execution.
+/// Construct only via [`build_vspace_plan`]; the private fields keep
+/// the chunk-count invariant (`chunk_count <= MAX_VSPACE_PLAN_CHUNKS`,
+/// chunks contiguous from `user_ptr`) unbreakable by hand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VSpaceCopyPlan {
+    user_ptr: u64,
+    chunks: [VSpaceChunk; MAX_VSPACE_PLAN_CHUNKS],
+    chunk_count: usize,
+}
+
+impl VSpaceCopyPlan {
+    /// Stored chunks in copy order; empty iff the copy length was 0.
+    pub fn chunks(&self) -> &[VSpaceChunk] {
+        &self.chunks[..self.chunk_count]
+    }
+}
+
+/// Pass 1 of the stored-plan copy: walk `[user_ptr, user_ptr +
+/// total_len)` once through [`next_vspace_chunk`] and freeze every
+/// chunk into a [`VSpaceCopyPlan`]. Performs no writes.
+///
+/// Fault labeling matches [`validate_vspace_copy`] exactly (first
+/// chunk `Unmapped`, later chunks `BufferOverrun`, plus
+/// `RangeOverflow`/`DirectMapOverflow`), with one addition: a copy
+/// spanning more than [`MAX_VSPACE_PLAN_CHUNKS`] chunks fails closed
+/// with `BufferOverrun` as soon as the plan fills — before any byte
+/// is written and before the over-capacity chunk is translated.
+pub fn build_vspace_plan<F>(
+    user_ptr: u64,
+    total_len: usize,
+    page_size: u64,
+    direct_map_offset: u64,
+    translate: &F,
+) -> Result<VSpaceCopyPlan, UserCopyError>
+where
+    F: Fn(u64) -> Option<u64> + ?Sized,
+{
+    let mut plan = VSpaceCopyPlan {
+        user_ptr,
+        chunks: [VSpaceChunk {
+            src_offset: 0,
+            dst_direct: 0,
+            len: 0,
+        }; MAX_VSPACE_PLAN_CHUNKS],
+        chunk_count: 0,
+    };
+    let mut copied = 0usize;
+    while copied < total_len {
+        if plan.chunk_count >= MAX_VSPACE_PLAN_CHUNKS {
+            return Err(UserCopyError::BufferOverrun);
+        }
+        let chunk = next_vspace_chunk(
+            user_ptr,
+            total_len,
+            copied,
+            page_size,
+            direct_map_offset,
+            translate,
+        )?
+        .expect("copied < total_len guarantees a chunk");
+        plan.chunks[plan.chunk_count] = chunk;
+        plan.chunk_count += 1;
+        copied += chunk.len;
+    }
+    Ok(plan)
+}
+
+/// Pass 2a of the stored-plan copy: re-validate a stored plan against
+/// the live translator, before any byte is written.
+///
+/// Every stored chunk's virtual address (`user_ptr + src_offset`) is
+/// re-translated and must still resolve to exactly the stored
+/// `dst_direct`. An unmapping surfaces positionally (first chunk
+/// `Unmapped`, later chunks `BufferOverrun`, as in pass 1); a remap
+/// to a different frame — the divergence the stored plan exists to
+/// catch — surfaces with the same positional error; a direct-map
+/// overflow is `DirectMapOverflow`, and a `user_ptr + src_offset`
+/// overflow is `RangeOverflow`. `Ok(())` therefore means the plan's
+/// frozen destinations were still the mapping's destinations at
+/// re-validation time. The plan must come from [`build_vspace_plan`]
+/// with the same `direct_map_offset`.
+pub fn validate_vspace_plan<F>(
+    plan: &VSpaceCopyPlan,
+    direct_map_offset: u64,
+    translate: &F,
+) -> Result<(), UserCopyError>
+where
+    F: Fn(u64) -> Option<u64> + ?Sized,
+{
+    for (index, chunk) in plan.chunks().iter().enumerate() {
+        let positional = if index == 0 {
+            UserCopyError::Unmapped
+        } else {
+            UserCopyError::BufferOverrun
+        };
+        let vaddr = plan
+            .user_ptr
+            .checked_add(chunk.src_offset as u64)
+            .ok_or(UserCopyError::RangeOverflow)?;
+        let phys = translate(vaddr).ok_or(positional)?;
+        let dst_direct = phys
+            .checked_add(direct_map_offset)
+            .ok_or(UserCopyError::DirectMapOverflow)?;
+        if dst_direct != chunk.dst_direct {
+            return Err(positional);
+        }
+    }
+    Ok(())
+}
+
 /// Copy bytes from a kernel buffer into a user pointer in an explicit VSpace.
 ///
 /// All-or-nothing semantics (Wave-9, Lane 7): unlike the pre-fix loop,
 /// which wrote each page chunk before translating the next and could
 /// leave a written prefix behind a generic failure, this entry point
-/// first validates the whole window with [`validate_vspace_copy`] —
-/// every page translated, every direct-map address overflow-checked —
-/// and only then copies. A validation fault therefore leaves the
-/// destination completely untouched. This matches the active-space
-/// contract of [`copy_to_user`]/[`copy_from_user`] (validate the full
-/// window, then copy) and the expectations of the sole caller chain
+/// first validates the whole window and only then copies. A validation
+/// fault therefore leaves the destination completely untouched. This
+/// matches the active-space contract of
+/// [`copy_to_user`]/[`copy_from_user`] (validate the full window, then
+/// copy) and the expectations of the sole caller chain
 /// (`write_recv_output_to_vspace`): on failure the caller logs the
 /// error and wakes the receiver anyway, so a coherent untouched buffer
 /// is strictly safer than a torn `RecvOutput` prefix.
 ///
-/// Residual TOCTOU, identical to the active-space paths: if the target
-/// VSpace is mutated between the validation pass and the copy pass,
-/// the copy pass re-walks with the same pure helper and surfaces the
-/// fault as an error. Both production callers hold the peer's THREADS
-/// lock across the copy, which excludes concurrent unmapping.
+/// Stored-plan execution (Wave-10, Lane 7), closing the Wave-9
+/// pass-to-pass TOCTOU residual: pass 1 freezes chunk geometry and
+/// direct-map destinations into a bounded [`VSpaceCopyPlan`] (no
+/// allocation; a copy spanning more than [`MAX_VSPACE_PLAN_CHUNKS`]
+/// page chunks fails closed with [`UserCopyError::BufferOverrun`]
+/// before any write — the sole caller copies 128 bytes, at most two
+/// chunks). Pass 2 re-validates the stored plan against the live
+/// mapping ([`validate_vspace_plan`]) and only then executes the
+/// stored chunks verbatim, without consulting the translator again.
+///
+/// What is now impossible: chunk-boundary or destination divergence
+/// between validation and execution being silently followed. The
+/// Wave-9 copy pass re-walked live translations, so a remap between
+/// passes would redirect later chunks to different frames than the
+/// ones validated (or fault mid-copy behind a written prefix). Now
+/// any unmap/remap between pass 1 and the pass-2 re-check aborts
+/// before the first byte is written, and execution cannot be
+/// redirected at all because it never translates.
+///
+/// Documented residual: a mutation after the pass-2 re-check, during
+/// the write loop itself, cannot redirect writes (execution uses the
+/// frozen destinations), but could in principle mean writing to a
+/// frame concurrently unmapped or repurposed. That requires a
+/// concurrent mutation of the target VSpace, which production
+/// excludes: both callers hold the peer's THREADS lock across the
+/// copy (`with_tcb_mut` at the `SYS_CALL`/`SYS_REPLY_RECV` sites).
 pub fn copy_to_user_in_vspace(
     vspace_root: PhysAddr,
     user_ptr: u64,
@@ -278,21 +437,23 @@ pub fn copy_to_user_in_vspace(
     let vmm = PageTableManager::new_for_process(vspace_root);
     let translate = |vaddr: u64| vmm.translate(VirtAddr::new(vaddr)).map(|phys| phys.as_u64());
 
-    // Pass 1: validate the full window; no byte is written on fault.
-    validate_vspace_copy(user_ptr, src.len(), PAGE_SIZE, DIRECT_MAP_OFFSET, &translate)?;
+    // Pass 1: freeze chunk geometry + destinations into the bounded
+    // stored plan (one translation per chunk; no byte written on fault).
+    let plan = build_vspace_plan(
+        user_ptr,
+        src.len(),
+        PAGE_SIZE,
+        DIRECT_MAP_OFFSET,
+        &translate,
+    )?;
 
-    // Pass 2: copy chunk by chunk using the same pure walk.
-    let mut copied = 0usize;
-    while copied < src.len() {
-        let chunk = next_vspace_chunk(
-            user_ptr,
-            src.len(),
-            copied,
-            PAGE_SIZE,
-            DIRECT_MAP_OFFSET,
-            &translate,
-        )?
-        .expect("chunk validated in pass 1");
+    // Pass 2a: re-check the stored plan against live mappings. Any
+    // unmap/remap since pass 1 aborts here, before the first write.
+    validate_vspace_plan(&plan, DIRECT_MAP_OFFSET, &translate)?;
+
+    // Pass 2b: execute the stored plan verbatim; the translator is
+    // not consulted again, so execution cannot be redirected.
+    for chunk in plan.chunks() {
         unsafe {
             core::ptr::copy_nonoverlapping(
                 src.as_ptr().add(chunk.src_offset),
@@ -300,7 +461,6 @@ pub fn copy_to_user_in_vspace(
                 chunk.len,
             );
         }
-        copied += chunk.len;
     }
 
     Ok(())

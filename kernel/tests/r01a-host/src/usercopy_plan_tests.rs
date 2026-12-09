@@ -1,20 +1,35 @@
-//! Lane 7 Wave-9: `copy_to_user_in_vspace` chunk-plan fault pins.
+//! Lane 7 Wave-9/10: `copy_to_user_in_vspace` chunk-plan fault pins.
 //!
-//! The production entry point is all-or-nothing: it validates the whole
-//! window through the pure helpers (`validate_vspace_copy` /
-//! `next_vspace_chunk`, mounted from `kernel/src/mm/usercopy.rs`) before
-//! writing any byte. These tests drive those exact helpers through a
-//! fault-injecting translator and a byte-addressable physical-memory
-//! model, pinning every fault position: first chunk, middle chunk, last
-//! chunk, direct-map overflow, and address-range overflow. On every
-//! fault the destination memory must remain byte-for-byte untouched —
-//! the pre-fix loop wrote earlier page chunks before faulting, leaving
-//! a torn prefix the (log-and-wake-anyway) caller would expose.
+//! The production entry point is all-or-nothing: pass 1 freezes the
+//! chunk plan into a bounded stored plan (`build_vspace_plan`, mounted
+//! from `kernel/src/mm/usercopy.rs`), pass 2 re-validates the stored
+//! plan against the live translator (`validate_vspace_plan`) and then
+//! executes the stored chunks verbatim. These tests drive those exact
+//! helpers through a fault-injecting translator and a byte-addressable
+//! physical-memory model, pinning every fault position: first chunk,
+//! middle chunk, last chunk, direct-map overflow, and address-range
+//! overflow. On every fault the destination memory must remain
+//! byte-for-byte untouched — the pre-fix loop wrote earlier page
+//! chunks before faulting, leaving a torn prefix the
+//! (log-and-wake-anyway) caller would expose.
+//!
+//! Wave-10 additions pin the stored-plan TOCTOU closure: the plan
+//! capacity boundary (exact fit vs fail-closed overflow, including
+//! the 128-byte `RecvOutput` page straddle), stored-plan execution
+//! byte-exactness with zero translator calls during execution, and
+//! fault injection *between* build and re-validation via a mutating
+//! translator stub (unmap/remap), proving no torn write and no write
+//! to a remapped frame.
+
+use std::cell::Cell;
 
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE};
-use crate::mm::usercopy::{next_vspace_chunk, validate_vspace_copy, UserCopyError};
+use crate::mm::usercopy::{
+    build_vspace_plan, next_vspace_chunk, validate_vspace_copy, validate_vspace_plan,
+    UserCopyError, VSpaceCopyPlan, MAX_VSPACE_PLAN_CHUNKS,
+};
 
-const MEM_LEN: usize = 0x8000;
+const MEM_LEN: usize = 0x10000;
 const SENTINEL: u8 = 0xA5;
 
 /// Translator over `(virtual page base, physical page base)` pairs.
@@ -31,32 +46,72 @@ fn translator(pages: &'static [(u64, u64)]) -> impl Fn(u64) -> Option<u64> {
     }
 }
 
-/// Host model of the production two-pass copy: validate the full window
-/// first (no writes on fault), then apply each planned chunk.
+/// Execute a stored plan verbatim against the physical-memory model.
+/// Mirrors production pass 2b: no translator is consulted here.
+fn execute_plan(mem: &mut [u8], src: &[u8], plan: &VSpaceCopyPlan) {
+    for chunk in plan.chunks() {
+        let off = (chunk.dst_direct - DIRECT_MAP_OFFSET) as usize;
+        mem[off..off + chunk.len]
+            .copy_from_slice(&src[chunk.src_offset..chunk.src_offset + chunk.len]);
+    }
+}
+
+/// Host model of the production stored-plan copy: build the bounded
+/// plan (pass 1), re-validate it against the live translator (pass
+/// 2a), then execute the stored chunks (pass 2b). No byte is written
+/// unless every pass succeeds.
 fn model_copy_to_vspace(
     mem: &mut [u8],
     user_ptr: u64,
     src: &[u8],
     translate: &dyn Fn(u64) -> Option<u64>,
 ) -> Result<(), UserCopyError> {
-    validate_vspace_copy(user_ptr, src.len(), PAGE_SIZE, DIRECT_MAP_OFFSET, translate)?;
-    let mut copied = 0usize;
-    while copied < src.len() {
-        let chunk = next_vspace_chunk(
-            user_ptr,
-            src.len(),
-            copied,
-            PAGE_SIZE,
-            DIRECT_MAP_OFFSET,
-            translate,
-        )?
-        .expect("chunk validated in pass 1");
-        let off = (chunk.dst_direct - DIRECT_MAP_OFFSET) as usize;
-        mem[off..off + chunk.len]
-            .copy_from_slice(&src[chunk.src_offset..chunk.src_offset + chunk.len]);
-        copied += chunk.len;
-    }
+    let plan = build_vspace_plan(user_ptr, src.len(), PAGE_SIZE, DIRECT_MAP_OFFSET, translate)?;
+    validate_vspace_plan(&plan, DIRECT_MAP_OFFSET, translate)?;
+    execute_plan(mem, src, &plan);
     Ok(())
+}
+
+/// Translator stub whose mapping can be flipped mid-test (fault
+/// injection between plan build and re-validation) and which counts
+/// translations (to prove execution never re-translates). Uses the
+/// same `(virtual page base, physical page base)` table shape and
+/// in-page-offset contract as [`translator`].
+struct FlipTranslator {
+    before: &'static [(u64, u64)],
+    after: &'static [(u64, u64)],
+    flipped: Cell<bool>,
+    calls: Cell<usize>,
+}
+
+impl FlipTranslator {
+    fn new(before: &'static [(u64, u64)], after: &'static [(u64, u64)]) -> Self {
+        Self {
+            before,
+            after,
+            flipped: Cell::new(false),
+            calls: Cell::new(0),
+        }
+    }
+
+    fn flip(&self) {
+        self.flipped.set(true);
+    }
+
+    fn translate(&self, vaddr: u64) -> Option<u64> {
+        self.calls.set(self.calls.get() + 1);
+        let pages = if self.flipped.get() {
+            self.after
+        } else {
+            self.before
+        };
+        let offset = vaddr & (PAGE_SIZE - 1);
+        let base = vaddr & !(PAGE_SIZE - 1);
+        pages
+            .iter()
+            .find(|(page_base, _)| *page_base == base)
+            .map(|(_, phys_base)| phys_base + offset)
+    }
 }
 
 fn pattern(len: usize) -> Vec<u8> {
@@ -217,4 +272,187 @@ fn zero_length_and_completed_walk_never_translate() {
         next_vspace_chunk(0x1000, 16, 64, PAGE_SIZE, DIRECT_MAP_OFFSET, never),
         Ok(None)
     );
+}
+
+/// Nine identity-mapped pages, enough to exceed any plan capacity up
+/// to 8 while keeping every page mapped (so a failure can only be
+/// the capacity bound, never an unmapped tail).
+const NINE_PAGES: &[(u64, u64)] = &[
+    (0x1000, 0x1000),
+    (0x2000, 0x2000),
+    (0x3000, 0x3000),
+    (0x4000, 0x4000),
+    (0x5000, 0x5000),
+    (0x6000, 0x6000),
+    (0x7000, 0x7000),
+    (0x8000, 0x8000),
+    (0x9000, 0x9000),
+];
+
+#[test]
+fn plan_capacity_exact_fit_copies_and_one_chunk_over_fails_closed() {
+    let translate = translator(NINE_PAGES);
+    // Empty copy: empty plan, no translation needed.
+    let empty = build_vspace_plan(0x1000, 0, PAGE_SIZE, DIRECT_MAP_OFFSET, &translate)
+        .expect("zero length builds an empty plan");
+    assert!(empty.chunks().is_empty());
+
+    // Exact fit: MAX page-aligned pages need exactly MAX chunks.
+    let exact_len = MAX_VSPACE_PLAN_CHUNKS * PAGE_SIZE as usize;
+    let plan = build_vspace_plan(0x1000, exact_len, PAGE_SIZE, DIRECT_MAP_OFFSET, &translate)
+        .expect("exact-capacity copy fits the plan");
+    assert_eq!(plan.chunks().len(), MAX_VSPACE_PLAN_CHUNKS);
+    let mut mem = vec![SENTINEL; MEM_LEN];
+    let src = pattern(exact_len);
+    model_copy_to_vspace(&mut mem, 0x1000, &src, &translate).expect("exact fit copies");
+    assert_eq!(&mem[0x1000..0x1000 + PAGE_SIZE as usize], &src[..PAGE_SIZE as usize]);
+    assert_eq!(&mem[0x9000 - PAGE_SIZE as usize..0x9000], &src[exact_len - PAGE_SIZE as usize..]);
+
+    // One chunk over capacity, every page mapped: fails closed with
+    // BufferOverrun (the capacity cause — no page is unmapped, so no
+    // other fault can produce it) and writes nothing.
+    let mut mem = vec![SENTINEL; MEM_LEN];
+    let before = mem.clone();
+    let over_len = exact_len + PAGE_SIZE as usize;
+    let src_over = pattern(over_len);
+    let err = build_vspace_plan(0x1000, over_len, PAGE_SIZE, DIRECT_MAP_OFFSET, &translate)
+        .unwrap_err();
+    assert_eq!(err, UserCopyError::BufferOverrun);
+    let err = model_copy_to_vspace(&mut mem, 0x1000, &src_over, &translate).unwrap_err();
+    assert_eq!(err, UserCopyError::BufferOverrun);
+    assert_eq!(mem, before, "capacity overflow must not write");
+}
+
+#[test]
+fn recv_output_straddle_fits_plan_and_copies_byte_exact() {
+    // `RecvOutput` is 128 bytes; worst case starts 64 bytes before a
+    // page end and straddles into exactly two chunks.
+    const RECV_OUTPUT_LEN: usize = 128;
+    let translate = translator(&[(0x1000, 0x1000), (0x2000, 0x2000)]);
+    let plan = build_vspace_plan(
+        0x2000 - 64,
+        RECV_OUTPUT_LEN,
+        PAGE_SIZE,
+        DIRECT_MAP_OFFSET,
+        &translate,
+    )
+    .expect("128-byte straddle fits the plan");
+    assert_eq!(plan.chunks().len(), 2);
+    assert_eq!(plan.chunks()[0].len, 64);
+    assert_eq!(plan.chunks()[1].len, 64);
+
+    let mut mem = vec![SENTINEL; MEM_LEN];
+    let src = pattern(RECV_OUTPUT_LEN);
+    model_copy_to_vspace(&mut mem, 0x2000 - 64, &src, &translate).expect("straddle copies");
+    assert_eq!(&mem[0x2000 - 64..0x2000 + 64], src.as_slice());
+}
+
+#[test]
+fn stored_plan_execution_is_byte_exact_and_never_retranslates() {
+    // Non-identity mapping; the flip stub never flips, so it acts as
+    // a counting translator over a stable mapping.
+    const PAGES: &[(u64, u64)] = &[(0x1000, 0x4000), (0x2000, 0x5000), (0x3000, 0x6000)];
+    let stub = FlipTranslator::new(PAGES, PAGES);
+    let translate = |vaddr: u64| stub.translate(vaddr);
+
+    let src = pattern(0x2400);
+    let plan = build_vspace_plan(0x1800, src.len(), PAGE_SIZE, DIRECT_MAP_OFFSET, &translate)
+        .expect("mapped range builds a plan");
+    // Pass 1 translates exactly once per chunk (3 chunks).
+    assert_eq!(plan.chunks().len(), 3);
+    assert_eq!(stub.calls.get(), 3, "build translates once per chunk");
+
+    validate_vspace_plan(&plan, DIRECT_MAP_OFFSET, &translate).expect("stable mapping");
+    // Pass 2a re-translates exactly once per chunk.
+    assert_eq!(stub.calls.get(), 6, "re-validation translates once per chunk");
+
+    let mut mem = vec![SENTINEL; MEM_LEN];
+    execute_plan(&mut mem, &src, &plan);
+    // Pass 2b executes the stored plan: zero further translations.
+    assert_eq!(stub.calls.get(), 6, "execution must not consult the translator");
+    // Byte-exact against the shifted physical pages, sentinel elsewhere.
+    assert_eq!(&mem[0x4800..0x5000], &src[0x0000..0x0800]);
+    assert_eq!(&mem[0x5000..0x6000], &src[0x0800..0x1800]);
+    assert_eq!(&mem[0x6000..0x6C00], &src[0x1800..0x2400]);
+    assert!(mem[..0x4800].iter().all(|b| *b == SENTINEL));
+    assert!(mem[0x6C00..].iter().all(|b| *b == SENTINEL));
+}
+
+#[test]
+fn unmap_between_build_and_validate_writes_nothing() {
+    // Fault injection between pass 1 and pass 2a: the middle page is
+    // unmapped after the plan is built. The Wave-9 re-walking copy
+    // would have written the first chunk, then faulted — a torn
+    // prefix. The stored plan must abort with zero bytes written.
+    const BEFORE: &[(u64, u64)] = &[(0x1000, 0x1000), (0x2000, 0x2000), (0x3000, 0x3000)];
+    const AFTER: &[(u64, u64)] = &[(0x1000, 0x1000), (0x3000, 0x3000)];
+    let stub = FlipTranslator::new(BEFORE, AFTER);
+    let translate = |vaddr: u64| stub.translate(vaddr);
+
+    let src = pattern(0x2000);
+    let plan = build_vspace_plan(0x1800, src.len(), PAGE_SIZE, DIRECT_MAP_OFFSET, &translate)
+        .expect("range mapped at build time");
+    // Control: re-validation passes while the mapping is stable.
+    validate_vspace_plan(&plan, DIRECT_MAP_OFFSET, &translate).expect("stable mapping validates");
+
+    stub.flip();
+    let mem = vec![SENTINEL; MEM_LEN];
+    let before = mem.clone();
+    let err = validate_vspace_plan(&plan, DIRECT_MAP_OFFSET, &translate).unwrap_err();
+    assert_eq!(err, UserCopyError::BufferOverrun, "middle-chunk unmap after build");
+    assert_eq!(mem, before, "mutation between build and validate must not tear the copy");
+
+    // First-chunk unmap after build surfaces as Unmapped.
+    const AFTER_FIRST: &[(u64, u64)] = &[(0x2000, 0x2000), (0x3000, 0x3000)];
+    let stub_first = FlipTranslator::new(BEFORE, AFTER_FIRST);
+    let translate_first = |vaddr: u64| stub_first.translate(vaddr);
+    let plan_first =
+        build_vspace_plan(0x1800, src.len(), PAGE_SIZE, DIRECT_MAP_OFFSET, &translate_first)
+            .expect("range mapped at build time");
+    stub_first.flip();
+    let err = validate_vspace_plan(&plan_first, DIRECT_MAP_OFFSET, &translate_first).unwrap_err();
+    assert_eq!(err, UserCopyError::Unmapped, "first-chunk unmap after build");
+    assert_eq!(mem, before, "first-chunk mutation must not write");
+}
+
+#[test]
+fn remap_between_build_and_validate_writes_nothing_anywhere() {
+    // The headline TOCTOU pin: the middle page is remapped to a
+    // different frame after the plan is built. The Wave-9 re-walking
+    // copy would have followed the new mapping and written into the
+    // wrong frame. The stored plan must detect the divergence and
+    // write nothing — neither to the validated frame nor to the
+    // remapped-to frame.
+    const BEFORE: &[(u64, u64)] = &[(0x1000, 0x1000), (0x2000, 0x2000), (0x3000, 0x3000)];
+    const AFTER: &[(u64, u64)] = &[(0x1000, 0x1000), (0x2000, 0x7000), (0x3000, 0x3000)];
+    let stub = FlipTranslator::new(BEFORE, AFTER);
+    let translate = |vaddr: u64| stub.translate(vaddr);
+
+    let src = pattern(0x2000);
+    let plan = build_vspace_plan(0x1800, src.len(), PAGE_SIZE, DIRECT_MAP_OFFSET, &translate)
+        .expect("range mapped at build time");
+    validate_vspace_plan(&plan, DIRECT_MAP_OFFSET, &translate).expect("stable mapping validates");
+
+    stub.flip();
+    let mem = vec![SENTINEL; MEM_LEN];
+    let before = mem.clone();
+    let err = validate_vspace_plan(&plan, DIRECT_MAP_OFFSET, &translate).unwrap_err();
+    assert_eq!(err, UserCopyError::BufferOverrun, "middle-chunk remap after build");
+    assert_eq!(mem, before, "remap between build and validate must not tear the copy");
+    assert!(
+        mem[0x7000..0x8000].iter().all(|b| *b == SENTINEL),
+        "no byte may land in the remapped-to frame"
+    );
+
+    // First-chunk remap after build surfaces as Unmapped.
+    const AFTER_FIRST: &[(u64, u64)] = &[(0x1000, 0x7000), (0x2000, 0x2000), (0x3000, 0x3000)];
+    let stub_first = FlipTranslator::new(BEFORE, AFTER_FIRST);
+    let translate_first = |vaddr: u64| stub_first.translate(vaddr);
+    let plan_first =
+        build_vspace_plan(0x1800, src.len(), PAGE_SIZE, DIRECT_MAP_OFFSET, &translate_first)
+            .expect("range mapped at build time");
+    stub_first.flip();
+    let err = validate_vspace_plan(&plan_first, DIRECT_MAP_OFFSET, &translate_first).unwrap_err();
+    assert_eq!(err, UserCopyError::Unmapped, "first-chunk remap after build");
+    assert_eq!(mem, before, "first-chunk remap must not write");
 }
