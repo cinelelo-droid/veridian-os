@@ -2376,8 +2376,8 @@ fn boot_vfs_server() {
             // root (slot 2001, ALL rights from its retype) stays
             // live after validation with slots 12/13 free. Order:
             // retype the reply endpoint in the init cspace first
-            // (the server task shares that cspace, so its
-            // send_words to slot 2102 keeps working), then mint
+            // (the server task shares that cspace, so its reply
+            // send to slot 2102 keeps working), then mint
             // WRITE-only into shell slot 12, then READ-only into
             // slot 13. Mint stamps the caller badge (0 here, the
             // echo precedent); the parents keep ALL rights and
