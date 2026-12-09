@@ -5967,3 +5967,9 @@ mod lane8_wave23_pins;
 // push_recv census recount 3 + site B guard spot-check (see header).
 #[cfg(test)]
 mod lane8_wave24_pins;
+
+// Lane 8 Wave-25 (fresh verification of 8d7163eff): destroy_cspace
+// mapped-frame provenance/lock census, submit-path raw-emit census,
+// name_len writer recount, boot_params field recompute (see header).
+#[cfg(test)]
+mod lane8_wave25_pins;
