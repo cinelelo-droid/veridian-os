@@ -919,8 +919,8 @@ fn lane8_wave15_markers14_layout_literal_drift_pin() {
     let boot_pats = window(&markers, "BOOT_STEP_PATTERNS = {", "\n}\n");
     assert_eq!(
         count(&boot_pats, ": re.compile("),
-        18,
-        "BOOT_STEP_PATTERNS must carry exactly 18 patterns (markers14 name retained; +2 wave-17 virtio argv, +2 wave-18 registry argv)"
+        22,
+        "BOOT_STEP_PATTERNS must carry exactly 22 patterns (markers14 name retained; +2 virtio, +2 registry, +4 llm/vision argv)"
     );
 
     let vmx = source_pins::read_anchor("kernel/src/arch/x86_64/vmx.rs");
@@ -942,8 +942,8 @@ kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} acpi_rsdt={:#x} acpi_fadt={:#x
 
     let test_py = source_pins::read_anchor("tools/test_serial_log_markers.py");
     assert!(
-        test_py.contains("boot_markers_found=18/18"),
-        "python fixture must still count 18/18 (wave-18)"
+        test_py.contains("boot_markers_found=22/22"),
+        "python fixture must still count 22/22 (wave-19)"
     );
 }
 

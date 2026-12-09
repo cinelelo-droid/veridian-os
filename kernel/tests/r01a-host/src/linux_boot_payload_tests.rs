@@ -3687,9 +3687,10 @@ fn guest_single_vcpu_shape_on_both_backends_is_pinned() {
     // The one-entry MADT rests on exactly one launched vCPU per
     // backend. VMX: the Linux launch performs the single
     // vmlaunch at the boot-params GPA, and CPUID leaf 1 reports
-    // EBX 0 (APIC ID 0, one logical CPU). SVM: CPUID leaf 1 masks
-    // EBX to the CLFLUSH byte only, zeroing the APIC-ID and
-    // logical-ID fields, over the single shared preparation the
+    // EBX 0 (APIC ID 0, one logical CPU). SVM: CPUID leaf 1
+    // reports EBX 0 as well (wave-19 fix: the former host-byte
+    // mask leaked host topology), over the single shared
+    // preparation the
     // SVM guest reuses (`prepare_real_linux_guest_for_backend`).
     let vmx = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -3716,8 +3717,12 @@ fn guest_single_vcpu_shape_on_both_backends_is_pinned() {
     ))
     .unwrap_or_else(|e| panic!("cannot read svm.rs: {e}"));
     assert!(
-        svm.contains("ebx: host.ebx & 0x0000_FF00, // CLFLUSH line size"),
-        "SVM CPUID leaf 1 must mask APIC-ID/logical-ID fields to zero"
+        svm.contains("ebx: 0,"),
+        "SVM CPUID leaf 1 must report EBX 0 (APIC ID 0 / one logical CPU, matches VMX)"
+    );
+    assert!(
+        !svm.contains("host.ebx & 0x0000_FF00"),
+        "SVM CPUID leaf 1 must not preserve any host EBX byte"
     );
     assert!(
         svm.contains("prepare_real_linux_guest_for_backend()"),

@@ -422,7 +422,7 @@ fn lane8_wave17_export_id_accessor_ready_gate_pin() {
 fn lane8_wave17_markers_virtio_layout_registry_pin() {
     let markers = source_pins::read_anchor("tools/serial_log_markers.py");
     let pats = window(&markers, "BOOT_STEP_PATTERNS = {", "\nWX_HEADER");
-    assert_eq!(count(&pats, ": re.compile("), 18, "exactly 18 boot-step patterns (wave-18: +2 registry argv)");
+    assert_eq!(count(&pats, ": re.compile("), 22, "exactly 22 boot-step patterns (wave-19: +4 llm/vision argv)");
     assert!(pats.contains("\"boot_virtio_blk_argv\": re.compile("), "virtio argv pattern name");
     assert!(pats.contains(r"^\[virtio-blk\] argv=.*[ \t]*$"), "virtio argv pattern covers name and <non-utf8>");
     assert!(pats.contains(r"^\[virtio-blk\] invalid argv pair[ \t]*$"), "virtio invalid-pair pattern");
@@ -473,8 +473,8 @@ fn lane8_wave17_guard_first_use_span_equivalence_pin() {
     assert!(!span.contains("with_page_table_edit_locked"), "former closure wrap gone from the span");
     assert!(site.contains("let copy_result = write_fault_snapshot_output(frame.rsi, snapshot);"), "direct copy under the guard");
 
-    assert_eq!(count(&sys, "with_page_table_edit_locked"), 7, "syscall accessor takes (fault + chained sites guard-held, wave-18)");
-    assert_eq!(count(&sys, "lock_page_table_edit()"), 2, "exactly two guard takes in syscall/mod.rs (wave-18)");
+    assert_eq!(count(&sys, "with_page_table_edit_locked"), 6, "syscall accessor takes (fault + chained + pending sites guard-held, wave-19)");
+    assert_eq!(count(&sys, "lock_page_table_edit()"), 3, "exactly three guard takes in syscall/mod.rs (wave-19)");
     assert!(!sys.contains("PageTableEditGuard"), "syscall must not name the guard type");
 
     let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");

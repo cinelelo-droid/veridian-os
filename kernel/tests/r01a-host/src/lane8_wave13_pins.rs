@@ -507,7 +507,9 @@ fn lane8_wave13_sec11_six_edit_wrapped_sites_pin() {
     let sites: Vec<usize> = sys.match_indices("Lane 7 sec11:").map(|(i, _)| i).collect();
     assert_eq!(sites.len(), 6, "exactly six sec11 wrap sites");
     for (n, &at) in sites.iter().enumerate() {
-        let slice = &sys[at..(at + 900).min(sys.len())];
+        // Wave-19: window widened 900 -> 1500 so the pending site's
+        // post-drop handling (deep indentation) stays in-window.
+        let slice = &sys[at..(at + 1500).min(sys.len())];
         // Wave-17: the fault-snapshot site opens EDIT guard-held
         // (`lock_page_table_edit()` + `drop(_edit);`) instead of the
         // closure accessor; both opens are EDIT-first.

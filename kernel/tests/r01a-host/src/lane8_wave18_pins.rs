@@ -192,14 +192,17 @@ fn lane8_wave18_single_vcpu_cpuid_leaf1_source_pin() {
     let svm = source_pins::read_anchor("kernel/src/arch/x86_64/svm.rs");
     let sleaf = window(&svm, "fn svm_emulate_linux_cpuid(", "fn svm_cpuid_brand_chunk(");
     let sleaf1 = window(&sleaf, "0x0000_0001 => {", "0x0000_0007 =>");
+    // Wave-19 integrator fix (lane8-verify18 item1 REQUEST-CHANGES):
+    // the host-preserving 0xFF00 mask leaked the host logical-
+    // processor byte into the guest; SVM now reports EBX 0 like VMX.
     assert!(
-        sleaf1.contains("ebx: host.ebx & 0x0000_FF00, // CLFLUSH line size"),
-        "SVM CPUID leaf 1 mask must stay as-found (see doc discrepancy)"
+        sleaf1.contains("ebx: 0,"),
+        "SVM CPUID leaf 1 must report EBX 0 (single-vCPU, matches VMX)"
     );
-    // The mask constant itself: 0xFF00 keeps bits 15:8 only.
-    assert_eq!(0x0000_FF00u32 & 0x0000_00FF, 0, "mask zeroes the CLFLUSH byte");
-    assert_eq!(0x0000_FF00u32 & 0x00FF_0000, 0, "mask zeroes the APIC-ID byte");
-    assert_eq!(0x0000_FF00u32 & 0x0000_FF00, 0x0000_FF00, "mask keeps bits 15:8");
+    assert!(
+        !sleaf1.contains("0x0000_FF00"),
+        "SVM CPUID leaf 1 must not preserve any host EBX byte"
+    );
     assert!(
         svm.contains("prepare_real_linux_guest_for_backend()"),
         "SVM guest reuses the shared single-vCPU preparation"
@@ -230,7 +233,7 @@ fn lane8_wave18_guard_chained_reply_recv_span_pin() {
         .match_indices("let _edit = crate::mm::vmm::lock_page_table_edit();")
         .map(|(i, _)| i)
         .collect();
-    assert_eq!(takes.len(), 2, "exactly two guard-held take statements (sec15 + sec16)");
+    assert_eq!(takes.len(), 3, "exactly three guard-held take statements (sec15 + sec16 + sec17)");
     let take_at = takes[1];
     let span_src = &sys[take_at..];
     let copy_at = find_after(&sys, take_at, "let copy_result = write_recv_output(");
@@ -262,8 +265,8 @@ fn lane8_wave18_guard_chained_reply_recv_span_pin() {
     assert!(!w.contains("serial_println") && !w.contains(".lock()") && !w.contains("with_tcb_mut"),
         "write_recv_output body takes no lock and prints nothing");
 
-    assert_eq!(count(&sys, "with_page_table_edit_locked"), 7, "syscall accessor takes at seven (wave-18)");
-    assert_eq!(count(&sys, "crate::mm::vmm::lock_page_table_edit()"), 2, "exactly two guard takes (wave-18)");
+    assert_eq!(count(&sys, "with_page_table_edit_locked"), 6, "syscall accessor takes at six (wave-19)");
+    assert_eq!(count(&sys, "crate::mm::vmm::lock_page_table_edit()"), 3, "exactly three guard takes (wave-19)");
     assert!(!sys.contains("PageTableEditGuard"), "syscall must not name the guard type");
     let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
     assert_eq!(count(&sched, "with_page_table_edit_locked"), 2, "scheduler accessor takes unchanged");
@@ -530,7 +533,7 @@ fn lane8_wave18_export_id_grid_spots_independence_pin() {
 fn lane8_wave18_registry_markers_shape_pin() {
     let markers = source_pins::read_anchor("tools/serial_log_markers.py");
     let pats = window(&markers, "BOOT_STEP_PATTERNS = {", "\nWX_HEADER");
-    assert_eq!(count(&pats, ": re.compile("), 18, "exactly 18 boot-step patterns (wave-18)");
+    assert_eq!(count(&pats, ": re.compile("), 22, "exactly 22 boot-step patterns (wave-19)");
     assert!(pats.contains(r"^\[registry\] argv=.*[ \t]*$"), "registry argv pattern shape");
     assert!(pats.contains(r"^\[registry\] invalid argv pair[ \t]*$"), "registry invalid-pair pattern shape");
     assert!(pats.contains(r"^\[virtio-blk\] argv=.*[ \t]*$"), "virtio argv pattern retained");

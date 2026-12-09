@@ -793,8 +793,8 @@ fn lane8_wave14_markers13_literals_exist_pin() {
     );
     let test_py = source_pins::read_anchor("tools/test_serial_log_markers.py");
     assert!(
-        test_py.contains("boot_markers_found=18/18"),
-        "fixture expectation must count all 18 boot-step patterns (wave-18)"
+        test_py.contains("boot_markers_found=22/22"),
+        "fixture expectation must count all 22 boot-step patterns (wave-19)"
     );
     assert!(
         markers.contains("boot_vmx_linux_layout_acpi_rsdp"),

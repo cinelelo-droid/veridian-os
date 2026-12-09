@@ -3154,7 +3154,7 @@ fn svm_emulate_linux_cpuid(leaf: u32, subleaf: u32) -> SvmCpuidResult {
             let ecx_allowed = (1 << 0) | (1 << 13);
             SvmCpuidResult {
                 eax: host.eax,
-                ebx: host.ebx & 0x0000_FF00, // CLFLUSH line size
+                ebx: 0, // single-vCPU guest: no host logical-processor byte leaks (matches VMX)
                 ecx: (host.ecx & ecx_allowed) | (1 << 31),
                 edx: host.edx & edx_allowed,
             }
