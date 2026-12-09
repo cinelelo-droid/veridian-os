@@ -2945,3 +2945,234 @@ fn guest_rsdt_placement_refuses_collisions_typed() {
         exceeds
     );
 }
+
+// Lane 4 (Wave-16, blocker B3): FADT slice verify-first STOP. The honest
+// zero candidate (FACP, declared length and checksum valid, revision
+// nonzero, every hardware-address field zero) passes the generic SDT
+// shape, but the in-tree FADT parser (`kernel/src/acpi/fadt.rs`) returns
+// `NoPmTimerBlock`: the one body field it exists to extract must be a
+// nonzero PM timer block (legacy `PM_TMR_BLK` at offset 76, or the
+// `X_PM_TMR_BLK` GAS at offset 208), and the shared guest has no such
+// device to point at truthfully. The VMX PIO whitelist has no ACPI PM
+// port at all (any other port stops the run, B4); the SVM stub is
+// backend-local (default base 0xc100, timer at +8, increment-per-read)
+// and is not part of the shared preparation the FADT would ride on.
+// Inventing either port fabricates hardware. No FADT is built, loaded,
+// or referenced as RSDT entry[0]; the RSDT stays empty. These pins
+// freeze that parser-requirements inventory.
+
+fn fadt_candidate(len: usize, revision: u8, legacy_pm_port: u32, pm_tmr_len: u8) -> Vec<u8> {
+    let mut bytes = vec![0u8; len];
+    bytes[0..4].copy_from_slice(b"FACP");
+    bytes[4..8].copy_from_slice(&(len as u32).to_le_bytes());
+    bytes[8] = revision;
+    if len >= 80 {
+        bytes[76..80].copy_from_slice(&legacy_pm_port.to_le_bytes());
+    }
+    if len > 91 {
+        bytes[91] = pm_tmr_len;
+    }
+    let sum: u8 = bytes.iter().fold(0u8, |acc, &b| acc.wrapping_add(b));
+    bytes[9] = 0u8.wrapping_sub(sum);
+    bytes
+}
+
+#[test]
+fn guest_fadt_zero_candidate_is_refused_no_pm_timer_block() {
+    use super::fadt::{
+        FADT_MIN_LEN_FLAGS, FADT_MIN_LEN_LEGACY_PM, FadtError, PmTimerAddressSpace,
+        PmTimerSourceKind, PmTimerWidth, parse_fadt_pm_timer,
+    };
+    // Honest zero candidate at the Flags-inclusive length: every
+    // hardware-address field (PM_TMR_BLK at 76 included) is zero, there
+    // is no X_PM_TMR_BLK GAS (length < 220), revision is nonzero, and
+    // the whole-table checksum is valid.
+    let zero = fadt_candidate(FADT_MIN_LEN_FLAGS, 1, 0, 0);
+    assert_eq!(&zero[0..4], b"FACP");
+    assert_eq!(
+        u32::from_le_bytes(zero[4..8].try_into().unwrap()),
+        FADT_MIN_LEN_FLAGS as u32,
+        "declared length equals the candidate length"
+    );
+    assert!(zero.len() >= 36, "generic SDT header shape (sdt.rs)");
+    let sum: u8 = zero.iter().fold(0u8, |acc, &b| acc.wrapping_add(b));
+    assert_eq!(sum, 0, "whole-table checksum (sdt.rs shape)");
+    assert_eq!(zero[8], 1, "nonzero revision (fadt.rs floor)");
+    assert_eq!(
+        u32::from_le_bytes(zero[76..80].try_into().unwrap()),
+        0,
+        "PM_TMR_BLK honestly zero: the shared guest has no PM timer device"
+    );
+    assert_eq!(
+        parse_fadt_pm_timer(&zero),
+        Err(FadtError::NoPmTimerBlock),
+        "the in-tree FADT parser requires a nonzero PM timer block"
+    );
+    // The legacy-minimum-length zero candidate is refused the same way.
+    let zero80 = fadt_candidate(FADT_MIN_LEN_LEGACY_PM, 1, 0, 0);
+    assert_eq!(parse_fadt_pm_timer(&zero80), Err(FadtError::NoPmTimerBlock));
+    // Controls: the demand is exactly the nonzero block. A fixture port
+    // parses as a legacy SystemIo timer, and so does the SVM stub's
+    // timer port (0xc100 base + 8) — but neither is backed by a shared
+    // guest device (the VMX source pin below has no ACPI PM port), so
+    // stamping either would fabricate hardware for the VMX backend.
+    let invented = fadt_candidate(FADT_MIN_LEN_FLAGS, 3, 0x408, 4);
+    let d = parse_fadt_pm_timer(&invented).expect("nonzero legacy block parses (control)");
+    assert_eq!(d.address_space, PmTimerAddressSpace::SystemIo);
+    assert_eq!(d.address, 0x408);
+    assert_eq!(d.width, PmTimerWidth::Bits24);
+    assert_eq!(d.source, PmTimerSourceKind::LegacyBlock);
+    let svm_port = fadt_candidate(FADT_MIN_LEN_FLAGS, 3, 0xc108, 4);
+    let d = parse_fadt_pm_timer(&svm_port).expect("SVM stub port parses (control)");
+    assert_eq!(d.address, 0xc108);
+    // Parser floors around the candidate: revision zero and a
+    // below-minimum length are typed refusals, never panics.
+    let rev0 = fadt_candidate(FADT_MIN_LEN_FLAGS, 0, 0x408, 4);
+    assert_eq!(
+        parse_fadt_pm_timer(&rev0),
+        Err(FadtError::UnsupportedRevision)
+    );
+    let short = fadt_candidate(79, 1, 0x408, 4);
+    assert_eq!(parse_fadt_pm_timer(&short), Err(FadtError::Truncated));
+}
+
+#[test]
+fn guest_rsdt_stays_empty_and_no_fadt_is_built_or_loaded() {
+    let rsdt = build_linux_guest_rsdt();
+    assert_eq!(rsdt.len(), LINUX_GUEST_RSDT_LEN);
+    assert_eq!(rsdt.len(), 36);
+    assert_eq!(
+        rsdt.len() - 36,
+        0,
+        "zero RSDT entries: no FADT entry[0], no fabricated table pointer"
+    );
+    let rsdp = build_linux_guest_rsdp();
+    assert_eq!(
+        u32::from_le_bytes(rsdp[0x10..0x14].try_into().unwrap()) as u64,
+        LINUX_GUEST_RSDT_GPA,
+        "RSDP still points at the (empty) RSDT, unchanged"
+    );
+    let linux_boot = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/linux_boot.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read linux_boot.rs: {e}"));
+    for absent in [
+        "build_linux_guest_fadt",
+        "LINUX_GUEST_FADT_GPA",
+        "LINUX_GUEST_FADT_LEN",
+        "FACP",
+    ] {
+        assert!(
+            !linux_boot.contains(absent),
+            "linux_boot.rs must not build or place a FADT ({absent} present)"
+        );
+    }
+    let vmx = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/vmx.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read vmx.rs: {e}"));
+    for absent in ["LINUX_GUEST_FADT", "build_linux_guest_fadt", "acpi_fadt", "FADT"] {
+        assert!(
+            !vmx.contains(absent),
+            "vmx.rs must not load or thread a FADT ({absent} present)"
+        );
+    }
+    assert!(
+        vmx.contains("memory.load_at_gpa(LINUX_GUEST_RSDT_GPA, &build_linux_guest_rsdt())?;"),
+        "vmx prepare still loads only the empty RSDT behind the RSDP"
+    );
+}
+
+#[test]
+fn fadt_parser_requirements_and_backend_pm_divergence_are_pinned() {
+    let fadt = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/acpi/fadt.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read fadt.rs: {e}"));
+    for needle in [
+        "pub const FADT_MIN_LEN_LEGACY_PM: usize = 80;",
+        "pub const FADT_MIN_LEN_FLAGS: usize = 116;",
+        "pub const FADT_MIN_LEN_X_PM: usize = 220;",
+        "const OFFSET_PM_TMR_BLK: usize = 76;",
+        "const OFFSET_PM_TMR_LEN: usize = 91;",
+        "const OFFSET_FLAGS: usize = 112;",
+        "const OFFSET_X_PM_TMR_BLK: usize = 208;",
+        "pub fn parse_fadt_pm_timer(bytes: &[u8]) -> Result<PmTimerDescriptor, FadtError> {",
+        "if port == 0 {",
+        "if space_id == 0 && bit_width == 0 && bit_offset == 0 && access_size == 0 && address == 0 {",
+        "(None, None) => Err(FadtError::NoPmTimerBlock),",
+    ] {
+        assert!(fadt.contains(needle), "fadt.rs must keep requiring: {needle}");
+    }
+    let sdt = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/acpi/sdt.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read sdt.rs: {e}"));
+    for needle in [
+        "pub const SDT_HEADER_LEN: usize = 36;",
+        "pub const FACP: Self = Self(*b\"FACP\");",
+    ] {
+        assert!(sdt.contains(needle), "sdt.rs generic shape must stay: {needle}");
+    }
+    // The platform catalogue would accept a header-only FADT as entry
+    // [0] (and requires a FADT first), but it explicitly does not
+    // follow FADT-internal pointers — header acceptance is not a
+    // truthful-body proof.
+    let catalogue = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/platform/adapters/acpi.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read platform acpi.rs: {e}"));
+    for needle in [
+        "Does not follow FADT",
+        "if entry_count == 0 {",
+        "if i == 0 && envelope.header().signature() != AcpiSignature::FADT {",
+    ] {
+        assert!(
+            catalogue.contains(needle),
+            "platform catalogue FADT handling must stay: {needle}"
+        );
+    }
+    // VMX guest PIO: PIC/PIT/CMOS-class stubs only, no ACPI PM port.
+    // A FADT PM address stamped from the SVM stub would stop on the
+    // first VMX IO exit to that port (B4).
+    let vmx = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/vmx.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read vmx.rs: {e}"));
+    for needle in [
+        "fn emulate_linux_pio(io: &PortIoExit, frame: &mut VmExitFrame) -> bool {",
+        "PIC1_CMD | PIC2_CMD if io.size == 1 => {",
+        "PIT_CH0..=PIT_CH2 if io.size == 1 => {",
+    ] {
+        assert!(vmx.contains(needle), "vmx PIO whitelist must stay: {needle}");
+    }
+    assert!(
+        !vmx.contains("acpi_pm") && !vmx.contains("ACPI_PM"),
+        "vmx.rs has no ACPI PM timer device to point a FADT at"
+    );
+    // SVM diverges backend-locally: a default PM base of 0xc100 with
+    // an increment-per-read timer at +8. That stub exists only in the
+    // SVM backend, not in the shared preparation a FADT would ride on.
+    let svm = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/svm.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read svm.rs: {e}"));
+    for needle in [
+        "const ACPI_PM_BASE: u16 = 0xc000;",
+        "acpi_pm_base: 0xc100,",
+        "fn is_acpi_pm_port(&self, port: u16) -> Option<(u16, u16)> {",
+        "self.acpi_pm_timer = self.acpi_pm_timer.wrapping_add(1) & 0x00ffffff;",
+    ] {
+        assert!(
+            svm.contains(needle),
+            "svm.rs backend-local PM stub must stay pinned: {needle}"
+        );
+    }
+}

@@ -818,6 +818,74 @@ published — entries without them do not make ACPI usable), and a
 payload that actually carries a command line. No boot is claimed:
 with no QEMU binary (B10) there is still no observed serial run.
 
+**Disposition (Lane 4 Wave-16 follow-up, branch
+`orch2/lane4-linuxboot15`): B3 FADT slice STOPPED at verify-first —
+no FADT is built or referenced; the RSDT stays empty; runtime proof
+still pending (B10).** The candidate was a minimal FADT as RSDT
+entry[0], placed after the RSDT in the BIOS window. Parser
+inventory, read first: the generic SDT parser
+(`kernel/src/acpi/sdt.rs`) accepts any table with a 36-byte-minimum
+declared length and a valid whole-table checksum, and the platform
+catalogue (`kernel/src/platform/adapters/acpi.rs`) requires a FADT
+as entry[0] but explicitly does not follow FADT-internal pointers,
+so header acceptance alone proves nothing about the body. The
+FADT-specific parser (`kernel/src/acpi/fadt.rs`,
+`parse_fadt_pm_timer`) requires more: length at least 80 with the
+declared length equal to the slice length, a valid checksum, a
+nonzero revision, `PM_TMR_LEN` (offset 91) 0 or 4 when present —
+and a nonzero PM timer block: legacy `PM_TMR_BLK` (offset 76,
+1..=0xFFFF) or an `X_PM_TMR_BLK` GAS (offset 208, length at least
+220). With neither block it returns `NoPmTimerBlock`. The honest
+zero candidate (FACP, length/checksum/revision per parser, every
+hardware-address field zero, FACS/DSDT addresses zero rather than
+fabricated pointers) passes the generic shape but is refused
+`NoPmTimerBlock` by that parser, pinned against the real parser.
+No truthful nonzero block exists to stamp: the VMX guest PIO
+whitelist (`emulate_linux_pio`: PIC/PIT/CMOS/PS2-class stubs) has
+no ACPI PM port, so any invented port stops the run on its first
+IO exit (B4); the SVM backend's stub is backend-local only
+(default PM base 0xc100, timer reads increment-by-one-per-read at
++8, heuristic 0xc000–0xcfff acceptance) and is not part of the
+shared preparation (`build_prepared_linux_guest`) a FADT would
+ride on — its port parses in the control pin and is still not a
+shared device. Stamping either value fabricates hardware in
+`vmx.rs`. Landed instead of invented bytes: this inventory plus
+host pins only; `linux_boot.rs` and `vmx.rs` are unchanged, the
+RSDP still points at the empty RSDT, and no FADT builder, GPA, or
+load exists. Host pins: 3 new tests in
+`linux_boot_payload_tests.rs` (the zero candidate at lengths 80
+and 116 independently recomputed — signature, declared length,
+checksum, revision, zero `PM_TMR_BLK` — and refused
+`NoPmTimerBlock` by the real `parse_fadt_pm_timer`, with
+nonzero-port controls proving the demand is exactly the block,
+plus typed `UnsupportedRevision`/`Truncated` floors; the RSDT
+still zero-entry with exact RSDP linkage and source pins that no
+FADT builder/GPA/load exists in `linux_boot.rs`/`vmx.rs`; and
+source pins over `fadt.rs` lengths/offsets/`NoPmTimerBlock` arm,
+`sdt.rs` header shape, the catalogue's FADT-first rule, the VMX
+PIO whitelist with no `acpi_pm`, and the SVM-local PM stub).
+Gates, run from `/tmp` for host tests with `CARGO_BUILD_JOBS=3
+CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  (RUST_MIN_STACK=67108864) → 90 passed; 0 failed (87 baseline + 3 new)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload
+  → Finished
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke
+  → Finished
+```
+
+Remaining B3 items after this slice: a truthful FADT (needs a
+shared, both-backends PM timer device or an explicit design
+decision that an absent PM block is acceptable to the guest
+parser — neither readable in-tree today), MADT/XSDT as later
+slices, and a payload that actually carries a command line. No
+boot is claimed: with no QEMU binary (B10) there is still no
+observed serial run.
+
 ### B4 — VMX exit handling stops at the first unsupported event
 
 - **HLT stops the run** (`vmx.rs:2938-2950`: `VmExitAction::Stop`,
