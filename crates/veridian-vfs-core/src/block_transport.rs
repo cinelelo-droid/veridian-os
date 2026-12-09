@@ -2570,6 +2570,64 @@ mod tests {
     }
 
     #[test]
+    fn create_excl_on_d1_refuses_readonly_before_exists() {
+        // Precedence pin (wave-12): the D1 transport is read-only by
+        // construction, and its ReadOnly refusal precedes every
+        // existence answer. CREATE|EXCL therefore refuses ReadOnly —
+        // never AlreadyExists on an existing name and never NotFound
+        // (or a creation) on a missing one. The in-memory server's
+        // AlreadyExists semantics cannot be observed through D1.
+        let (mut transport, sectors, _reads) =
+            shared_transport(image(&[(b"file", 1, b"data")]));
+        let snapshot = sectors.borrow().clone();
+
+        let response = open_flags(
+            &mut transport,
+            b"file",
+            OpenFlags::READ | OpenFlags::CREATE | OpenFlags::EXCL,
+        );
+        assert_eq!(error(response.header), Some(VfsError::ReadOnly));
+        assert_eq!(response.handle, VfsHandle::INVALID);
+
+        let response = open_flags(
+            &mut transport,
+            b"newfile",
+            OpenFlags::READ | OpenFlags::CREATE | OpenFlags::EXCL,
+        );
+        assert_eq!(error(response.header), Some(VfsError::ReadOnly));
+        assert_eq!(response.handle, VfsHandle::INVALID);
+
+        // EXCL without CREATE is ignored here too (pinned crate-wide):
+        // the existing file opens read-only, a missing name is NotFound.
+        let response = open_flags(
+            &mut transport,
+            b"file",
+            OpenFlags::READ | OpenFlags::EXCL,
+        );
+        assert!(response.header.result.is_ok());
+        let close = transport.send_close(&CloseRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Close,
+                43,
+                PID,
+                CloseRequest::payload_size(),
+            ),
+            handle: response.handle,
+        });
+        assert!(close.header.result.is_ok());
+
+        let response = open_flags(
+            &mut transport,
+            b"newfile",
+            OpenFlags::READ | OpenFlags::EXCL,
+        );
+        assert_eq!(error(response.header), Some(VfsError::NotFound));
+        assert_eq!(response.handle, VfsHandle::INVALID);
+
+        assert_eq!(*sectors.borrow(), snapshot);
+    }
+
+    #[test]
     fn refused_namespace_ops_leave_names_dir_cursor_and_blocks_intact() {
         use crate::client::VfsClient;
 

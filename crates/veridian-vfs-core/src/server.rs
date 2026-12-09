@@ -464,6 +464,10 @@ impl MockFsDriver {
     /// Open a file or directory, returning a new [`DriverHandle`].
     ///
     /// If the path does not exist and `CREATE` is set, the file is created.
+    /// If `CREATE` and `EXCL` are both set and the path already exists,
+    /// the open refuses with `AlreadyExists` before any type check or
+    /// truncation. `EXCL` without `CREATE` is ignored (crate precedent:
+    /// the read-only block transport likewise reacts only to `CREATE`).
     /// If `TRUNCATE` is set, the file is truncated to zero length.
     /// If `APPEND` is set, the offset starts at the end of the file.
     /// If `DIRECTORY` is set, the path must be an existing directory.
@@ -471,6 +475,9 @@ impl MockFsDriver {
     /// # Errors
     ///
     /// * `NotFound` if the path does not exist without `CREATE`.
+    /// * `AlreadyExists` if `CREATE` and `EXCL` are set and the path
+    ///   already exists (after the admission pre-checks below, before
+    ///   `IsDirectory`/`NotDirectory` and before truncation).
     /// * `IsDirectory` if the path is a directory and `DIRECTORY` is not set.
     /// * `NotDirectory` if the path is a file and `DIRECTORY` is set.
     /// * `TooManyOpenFilesGlobal` if the handle table is full.
@@ -497,6 +504,14 @@ impl MockFsDriver {
             return Err(VfsError::TooManyOpenFilesGlobal);
         }
         let node_id = if fs.exists(path) {
+            // Exclusive create refuses on any existing path, before the
+            // directory/type checks and before truncation, so a refused
+            // CREATE|EXCL|TRUNC open never loses data. Admission above
+            // still wins on a full table (pinned discipline). EXCL
+            // without CREATE falls through and is ignored.
+            if flags.is_create() && flags.contains(OpenFlags::EXCL) {
+                return Err(VfsError::AlreadyExists);
+            }
             let id = fs.lookup(path)?;
             let node = fs.get_node(id)?;
             let is_dir = node.is_directory();
@@ -6026,6 +6041,97 @@ mod tests {
     }
 
     #[test]
+    fn test_server_driver_create_excl_matrix() {
+        let (mut drv, mut fs) = make_drv_and_fs();
+        let victim = np("/victim");
+        fs.create_file(
+            &victim,
+            FileMode::new_regular(0o644),
+            b"precious",
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+        )
+        .unwrap();
+
+        // CREATE|EXCL on an existing path refuses AlreadyExists before
+        // truncation: data and handle table untouched.
+        let result = drv.open(
+            &victim,
+            OpenFlags::RDWR | OpenFlags::CREATE | OpenFlags::EXCL | OpenFlags::TRUNC,
+            FileMode::new_regular(0o644),
+            &mut fs,
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+            VfsRights::ALL,
+        );
+        assert_eq!(result, Err(VfsError::AlreadyExists));
+        let id = fs.lookup(&victim).unwrap();
+        assert_eq!(fs.file_size(id).unwrap(), 8);
+        assert_eq!(drv.open_count(), 0);
+
+        // Plain CREATE on the existing path still opens it (unchanged).
+        let h = drv
+            .open(
+                &victim,
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+                &mut fs,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+                VfsRights::ALL,
+            )
+            .unwrap();
+        drv.close(h, &mut fs).unwrap();
+
+        // EXCL without CREATE is ignored on an existing path (pinned
+        // crate precedent, matching the block transport).
+        let h = drv
+            .open(
+                &victim,
+                OpenFlags::RDONLY | OpenFlags::EXCL,
+                FileMode::empty(),
+                &mut fs,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+                VfsRights::ALL,
+            )
+            .unwrap();
+        drv.close(h, &mut fs).unwrap();
+
+        // EXCL without CREATE on a missing path stays NotFound.
+        let missing = np("/missing");
+        assert_eq!(
+            drv.open(
+                &missing,
+                OpenFlags::RDONLY | OpenFlags::EXCL,
+                FileMode::empty(),
+                &mut fs,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+                VfsRights::ALL,
+            ),
+            Err(VfsError::NotFound)
+        );
+
+        // CREATE|EXCL on a missing path creates it.
+        let fresh = np("/fresh");
+        let h = drv
+            .open(
+                &fresh,
+                OpenFlags::RDWR | OpenFlags::CREATE | OpenFlags::EXCL,
+                FileMode::new_regular(0o644),
+                &mut fs,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+                VfsRights::ALL,
+            )
+            .unwrap();
+        assert!(fs.exists(&fresh));
+        drv.close(h, &mut fs).unwrap();
+        assert_eq!(drv.open_count(), 0);
+    }
+
+    #[test]
     fn test_driver_close_removes_handle() {
         let (mut drv, mut fs) = make_drv_and_fs();
         let h = drv
@@ -6747,6 +6853,115 @@ mod tests {
         let rsp = srv.handle_open(&req, b"/file");
         assert!(rsp.header.result.is_ok());
         assert!(rsp.handle.is_valid());
+    }
+
+    #[test]
+    fn test_server_open_create_excl_refuses_existing_and_creates_missing() {
+        let (mut srv, pid, _) = setup_server();
+
+        // CREATE creates /f; write known bytes through the live handle.
+        let req = make_open_req(
+            pid,
+            1,
+            0x1000,
+            2,
+            OpenFlags::RDWR | OpenFlags::CREATE,
+            FileMode::new_regular(0o644),
+        );
+        let rsp = srv.handle_open(&req, b"/f");
+        assert!(rsp.header.result.is_ok());
+        let fh = rsp.handle;
+        let wreq = make_write_req(pid, 2, fh, 0x3000, 8);
+        let wrsp = srv.handle_write(&wreq, b"precious");
+        assert!(wrsp.header.result.is_ok());
+
+        // CREATE|EXCL|TRUNC on the existing path refuses with the typed
+        // AlreadyExists code, carries INVALID, and truncates nothing:
+        // the live handle still reads the original bytes back.
+        let req = make_open_req(
+            pid,
+            3,
+            0x1000,
+            2,
+            OpenFlags::RDWR | OpenFlags::CREATE | OpenFlags::EXCL | OpenFlags::TRUNC,
+            FileMode::new_regular(0o644),
+        );
+        let rsp = srv.handle_open(&req, b"/f");
+        assert_eq!(rsp.header.result, VfsError::AlreadyExists.to_result_code());
+        assert_eq!(rsp.handle, VfsHandle::INVALID);
+        let sreq = make_seek_req(pid, 4, fh, 0, SeekWhence::Set);
+        assert!(srv.handle_seek(&sreq).header.result.is_ok());
+        let mut buf = [0u8; 8];
+        let rreq = make_read_req(pid, 5, fh, 0x2000, 8);
+        let rrsp = srv.handle_read(&rreq, &mut buf);
+        assert!(rrsp.header.result.is_ok());
+        assert_eq!(&buf, b"precious");
+
+        // Plain CREATE on the existing path still opens (unchanged).
+        let req = make_open_req(
+            pid,
+            6,
+            0x1000,
+            2,
+            OpenFlags::RDONLY | OpenFlags::CREATE,
+            FileMode::new_regular(0o644),
+        );
+        let rsp = srv.handle_open(&req, b"/f");
+        assert!(rsp.header.result.is_ok());
+        let creq = make_close_req(pid, 7, rsp.handle);
+        assert!(srv.handle_close(&creq).header.result.is_ok());
+
+        // EXCL without CREATE is ignored on an existing path (pinned).
+        let req = make_open_req(
+            pid,
+            8,
+            0x1000,
+            2,
+            OpenFlags::RDONLY | OpenFlags::EXCL,
+            FileMode::empty(),
+        );
+        let rsp = srv.handle_open(&req, b"/f");
+        assert!(rsp.header.result.is_ok());
+        let creq = make_close_req(pid, 9, rsp.handle);
+        assert!(srv.handle_close(&creq).header.result.is_ok());
+
+        // EXCL without CREATE on a missing path stays NotFound.
+        let req = make_open_req(
+            pid,
+            10,
+            0x1000,
+            5,
+            OpenFlags::RDONLY | OpenFlags::EXCL,
+            FileMode::empty(),
+        );
+        let rsp = srv.handle_open(&req, b"/nope");
+        assert_eq!(rsp.header.result, VfsError::NotFound.to_result_code());
+        assert_eq!(rsp.handle, VfsHandle::INVALID);
+
+        // CREATE|EXCL on a missing path creates it; a second
+        // CREATE|EXCL on the now-existing path refuses.
+        let req = make_open_req(
+            pid,
+            11,
+            0x1000,
+            2,
+            OpenFlags::RDWR | OpenFlags::CREATE | OpenFlags::EXCL,
+            FileMode::new_regular(0o644),
+        );
+        let rsp = srv.handle_open(&req, b"/g");
+        assert!(rsp.header.result.is_ok());
+        assert!(rsp.handle.is_valid());
+        let req = make_open_req(
+            pid,
+            12,
+            0x1000,
+            2,
+            OpenFlags::RDWR | OpenFlags::CREATE | OpenFlags::EXCL,
+            FileMode::new_regular(0o644),
+        );
+        let rsp = srv.handle_open(&req, b"/g");
+        assert_eq!(rsp.header.result, VfsError::AlreadyExists.to_result_code());
+        assert_eq!(rsp.handle, VfsHandle::INVALID);
     }
 
     #[test]
@@ -7756,9 +7971,9 @@ mod tests {
         assert!(rsp.header.result.is_err() && rsp.offset == 0);
 
         // Plain error shapes: path ops against existing/missing paths.
-        // (Open with CREATE|EXCL on an existing path is not an error
-        // shape here: the exists-branch of handle_open does not consult
-        // EXCL. A missing parent is the open error shape instead.)
+        // (CREATE|EXCL on an existing path refusing AlreadyExists is
+        // pinned by the dedicated wave-12 tests below; a missing parent
+        // is the open error shape used here instead.)
         let req = make_open_req(pid, 28, 0x1000, 7, OpenFlags::RDONLY, FileMode::empty());
         let rsp = srv.handle_open(&req, b"/nope/x");
         wave11_check_plain_server(&rsp.header, rsp.validate(), "wave11 open missing parent");
