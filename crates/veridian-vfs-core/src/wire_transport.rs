@@ -4512,4 +4512,171 @@ mod tests {
         .unwrap();
         assert!(srv2.block_driver_image(FsDriverId(10)).is_some());
     }
+
+    // -- cap boundary: direct transport pins (wave 17 sweep) ---------------
+    //
+    // Transport-level counterparts of `wire_client_cap_boundary_matrix`
+    // above: typed `send_write`/`send_read` calls on the loopback with
+    // no client layer, pinning the staging refusal (result code +
+    // zero bytes, file and offset unchanged) and the peek-path
+    // short-read counts at the staging site.  The wave-17 sweep of
+    // every remaining `min(buf.len, CAP)` / temp copy in this file
+    // found the `send_write` snapshot guard (wave 15) and the
+    // `peek_read_bytes` clamp both honest — the peeked count is
+    // re-delivered by the inner dispatch with the count returned —
+    // plus the small-file remainder leg the cap-sized-file matrix
+    // leg cannot distinguish from a blind cap clamp.
+
+    fn cap_boundary_pattern(n: usize) -> Vec<u8> {
+        (0..n)
+            .map(|i| {
+                if i % 64 == 0 {
+                    b'/'
+                } else {
+                    b'a' + ((i / 64 + i % 64) % 26) as u8
+                }
+            })
+            .collect()
+    }
+
+    fn cap_boundary_direct_wire() -> (WireLoopbackTransport, ProcessId, VfsHandle) {
+        let (srv, pid) = make_server();
+        let mut mem = MockUserMemory::new();
+        mem.register_readonly(0x1000, b"/cap").unwrap();
+        mem.register_writable(0x2000, 4096).unwrap();
+        mem.register_readonly(0x3000, &cap_boundary_pattern(4096))
+            .unwrap();
+        mem.register_readonly(0x8000, &cap_boundary_pattern(4097))
+            .unwrap();
+        mem.register_writable(0x9000, 8192).unwrap();
+        let mut t = WireLoopbackTransport::new(InProcessVfsTransport::new(srv, mem));
+        let opened = t.send_open(&OpenRequest {
+            header: hdr(VfsOpcode::Open, 100, pid, OpenRequest::payload_size()),
+            path: PathRef::new(0x1000, 4),
+            flags: OpenFlags::RDWR | OpenFlags::CREATE,
+            mode: FileMode::new_regular(0o644),
+            _pad: [0; 2],
+        });
+        assert!(opened.header.result.is_ok());
+        assert_ne!(opened.handle, VfsHandle::INVALID);
+        (t, pid, opened.handle)
+    }
+
+    fn cap_seek_wire(
+        t: &mut WireLoopbackTransport,
+        pid: ProcessId,
+        h: VfsHandle,
+        rid: u64,
+        offset: i64,
+        whence: SeekWhence,
+    ) -> i64 {
+        let rsp = t.send_seek(&SeekRequest {
+            header: hdr(VfsOpcode::Seek, rid, pid, SeekRequest::payload_size()),
+            handle: h,
+            offset,
+            whence,
+            _pad: [0; 7],
+        });
+        assert!(rsp.header.result.is_ok());
+        rsp.offset
+    }
+
+    #[test]
+    fn wire_cap_boundary_direct_oversize_write_refuses_typed_zero_bytes() {
+        let (mut t, pid, h) = cap_boundary_direct_wire();
+        // Well-formed contained oversize write (4097 B inside the
+        // oversize test region): refused typed at wire staging,
+        // zero bytes, nothing dispatched or truncated.
+        let rsp = t.send_write(&WriteRequest {
+            header: hdr(VfsOpcode::Write, 200, pid, WriteRequest::payload_size()),
+            handle: h,
+            buf: BufferRef::new(0x8000, 4097),
+        });
+        assert_eq!(rsp.header.result, VfsError::FileTooLarge.to_result_code());
+        assert_eq!(rsp.bytes, 0);
+        let stat = t.send_stat(&StatRequest {
+            header: hdr(VfsOpcode::Stat, 201, pid, StatRequest::payload_size()),
+            handle: h,
+        });
+        assert!(stat.header.result.is_ok());
+        assert_eq!(stat.stat.size, 0);
+        assert_eq!(cap_seek_wire(&mut t, pid, h, 202, 0, SeekWhence::Cur), 0);
+    }
+
+    #[test]
+    fn wire_cap_boundary_direct_oversize_read_short_reads_4096() {
+        let (mut t, pid, h) = cap_boundary_direct_wire();
+        // Exact-cap write is accepted byte-identical.
+        let w = t.send_write(&WriteRequest {
+            header: hdr(VfsOpcode::Write, 210, pid, WriteRequest::payload_size()),
+            handle: h,
+            buf: BufferRef::new(0x3000, 4096),
+        });
+        assert!(w.header.result.is_ok());
+        assert_eq!(w.bytes, 4096);
+        assert_eq!(cap_seek_wire(&mut t, pid, h, 211, 0, SeekWhence::Set), 0);
+        // Oversize read buffer through the peek data plane: short
+        // read at the cap with the count returned; the peek restores
+        // the offset before dispatch, so the delivered range starts
+        // at the pre-read offset.
+        let r = t.send_read(&ReadRequest {
+            header: hdr(VfsOpcode::Read, 212, pid, ReadRequest::payload_size()),
+            handle: h,
+            buf: BufferRef::new(0x9000, 4097),
+        });
+        assert!(r.header.result.is_ok());
+        assert_eq!(r.bytes, 4096);
+        let np = t
+            .inner()
+            .memory()
+            .read_path(PathRef::new(0x9000, 4096))
+            .unwrap();
+        assert_eq!(np.as_bytes(), cap_boundary_pattern(4096).as_slice());
+        assert_eq!(cap_seek_wire(&mut t, pid, h, 213, 0, SeekWhence::Cur), 4096);
+        // At EOF the next oversize read returns zero, not a refusal.
+        let r2 = t.send_read(&ReadRequest {
+            header: hdr(VfsOpcode::Read, 214, pid, ReadRequest::payload_size()),
+            handle: h,
+            buf: BufferRef::new(0x9000, 4097),
+        });
+        assert!(r2.header.result.is_ok());
+        assert_eq!(r2.bytes, 0);
+    }
+
+    #[test]
+    fn wire_cap_boundary_oversize_read_small_file_returns_remainder() {
+        let (mut t, pid, h) = cap_boundary_direct_wire();
+        let w = t.send_write(&WriteRequest {
+            header: hdr(VfsOpcode::Write, 220, pid, WriteRequest::payload_size()),
+            handle: h,
+            buf: BufferRef::new(0x3000, 300),
+        });
+        assert!(w.header.result.is_ok());
+        assert_eq!(w.bytes, 300);
+        assert_eq!(cap_seek_wire(&mut t, pid, h, 221, 0, SeekWhence::Set), 0);
+        // Oversize buffer over a small file through the peek path:
+        // the honest count is the file remainder (300), never a
+        // blind cap clamp (4096).
+        let r = t.send_read(&ReadRequest {
+            header: hdr(VfsOpcode::Read, 222, pid, ReadRequest::payload_size()),
+            handle: h,
+            buf: BufferRef::new(0x9000, 4097),
+        });
+        assert!(r.header.result.is_ok());
+        assert_eq!(r.bytes, 300);
+        let np = t
+            .inner()
+            .memory()
+            .read_path(PathRef::new(0x9000, 300))
+            .unwrap();
+        assert_eq!(np.as_bytes(), &cap_boundary_pattern(4096)[..300]);
+        assert_eq!(cap_seek_wire(&mut t, pid, h, 223, 0, SeekWhence::Cur), 300);
+        let r2 = t.send_read(&ReadRequest {
+            header: hdr(VfsOpcode::Read, 224, pid, ReadRequest::payload_size()),
+            handle: h,
+            buf: BufferRef::new(0x9000, 4097),
+        });
+        assert!(r2.header.result.is_ok());
+        assert_eq!(r2.bytes, 0);
+    }
 }
