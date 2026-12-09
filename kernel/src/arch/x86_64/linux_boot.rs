@@ -31,6 +31,15 @@ pub const BZ_PAYLOAD_OFFSET_OFF: usize = 0x0248;
 pub const BZ_PAYLOAD_LENGTH_OFF: usize = 0x024c;
 pub const BZ_PREF_ADDRESS_OFF: usize = 0x0258;
 pub const BZ_INIT_SIZE_OFF: usize = 0x0260;
+/// Zero-page setup-header offsets the boot-params writer populates
+/// (boot protocol `struct setup_header`): the legacy initrd fields
+/// and the command-line pointer exist since protocol 2.00 (the
+/// `parse` floor), `cmdline_size` since 2.06 (see
+/// [`BZ_MIN_PROTOCOL_WITH_CMDLINE_SIZE`]).
+pub const BZ_RAMDISK_IMAGE_OFF: usize = 0x0218;
+pub const BZ_RAMDISK_SIZE_OFF: usize = 0x021c;
+pub const BZ_CMD_LINE_PTR_OFF: usize = 0x0228;
+pub const BZ_CMDLINE_SIZE_OFF: usize = 0x0238;
 pub const BZ_MIN_HEADER_SIZE: usize = 0x0218;
 pub const BZ_DEFAULT_SETUP_SECTS: usize = 4;
 
@@ -50,6 +59,14 @@ pub const BZ_MIN_PROTOCOL_WITH_PAYLOAD: u16 = 0x0208;
 /// `init_size` fields (offsets above; boot protocol 2.10). Older
 /// protocols report 0 for both (absent) (blocker B3).
 pub const BZ_MIN_PROTOCOL_WITH_PREF_INIT: u16 = 0x020a;
+
+/// Lowest boot protocol whose header carries the `cmdline_size`
+/// field at [`BZ_CMDLINE_SIZE_OFF`] (boot protocol 2.06). The
+/// boot-params writer presents a command line on every guest, so a
+/// protocol below this cannot carry the size field the writer must
+/// publish and is refused fail-closed instead of writing reserved
+/// space (blocker B3).
+pub const BZ_MIN_PROTOCOL_WITH_CMDLINE_SIZE: u16 = 0x0206;
 pub const INITRAMFS_NEWC_MAGIC: &[u8] = b"070701";
 pub const INITRAMFS_TRAILER: &[u8] = b"TRAILER!!!";
 pub const MOCK_BZIMAGE_SETUP_SECTS: usize = 4;
@@ -436,6 +453,111 @@ pub fn validate_linux_guest_entry_alignment(
     header: &BzImageHeader,
 ) -> Result<(), LinuxBootError> {
     linux_guest_kernel_load_gpa(header)?;
+    Ok(())
+}
+
+fn write_u32_le(bytes: &mut [u8], offset: usize, value: u32) {
+    bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+/// Guest addresses the boot-params writer publishes in the zero
+/// page: the loaded command line and, when the payload carries
+/// one, the loaded initramfs. `cmdline_len` includes the
+/// terminating NUL the kernel command line requires.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LinuxBootParamsFields {
+    pub cmdline_gpa: u64,
+    pub cmdline_len: u64,
+    pub initramfs_gpa: Option<u64>,
+    pub initramfs_len: u64,
+}
+
+/// Populate the boot-params fields guest preparation owns
+/// (blocker B3): `ramdisk_image` / `ramdisk_size` from the actual
+/// initramfs GPA + length (zeroed when the payload carries no
+/// initramfs, so no stale image bytes survive as a phantom
+/// initrd), `cmd_line_ptr` / `cmdline_size` consistent with the
+/// loaded command line, and the header `init_size` copied from
+/// the parsed bzImage header. The legacy ramdisk fields and
+/// `cmd_line_ptr` exist since boot protocol 2.00 (the `parse`
+/// floor); `cmdline_size` (2.06) and `init_size` (2.10) are
+/// gated the same way `parse` gates reading them
+/// ([`BZ_MIN_PROTOCOL_WITH_CMDLINE_SIZE`],
+/// [`BZ_MIN_PROTOCOL_WITH_PREF_INIT`]): a protocol too old to
+/// carry a field this writer publishes is refused fail-closed
+/// with a typed error — checked before any byte is written, so
+/// a refusal never leaves a half-populated page — instead of
+/// writing into reserved space an older kernel does not have.
+/// Values that do not fit the 32-bit protocol fields are refused
+/// the same way. Only the five fields above are written; the
+/// setup-header copy, loader/loadflags/code32_start/heap fields,
+/// and the e820 table stay with the VMX writer.
+pub fn populate_linux_boot_params_fields(
+    page: &mut [u8],
+    header: &BzImageHeader,
+    fields: &LinuxBootParamsFields,
+) -> Result<(), LinuxBootError> {
+    if page.len() < BZ_INIT_SIZE_OFF + 4 {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "boot params page too small",
+        ));
+    }
+    if header.protocol_version < BZ_MIN_PROTOCOL_WITH_CMDLINE_SIZE {
+        return Err(LinuxBootError::InvalidBzImage(
+            "boot protocol too old for cmdline_size",
+        ));
+    }
+    if header.protocol_version < BZ_MIN_PROTOCOL_WITH_PREF_INIT {
+        return Err(LinuxBootError::InvalidBzImage(
+            "boot protocol too old for init_size",
+        ));
+    }
+    if fields.cmdline_len == 0 {
+        return Err(LinuxBootError::InvalidLinuxPayload("cmdline is empty"));
+    }
+    if fields.cmdline_gpa > u64::from(u32::MAX) {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "cmdline GPA exceeds boot protocol",
+        ));
+    }
+    if fields.cmdline_len > u64::from(u32::MAX) {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "cmdline size exceeds boot protocol",
+        ));
+    }
+    if let Some(initramfs_gpa) = fields.initramfs_gpa {
+        if initramfs_gpa > u64::from(u32::MAX) {
+            return Err(LinuxBootError::InvalidLinuxPayload(
+                "initramfs GPA exceeds boot protocol",
+            ));
+        }
+        if fields.initramfs_len == 0 {
+            return Err(LinuxBootError::InvalidLinuxPayload("initramfs is empty"));
+        }
+        if fields.initramfs_len > u64::from(u32::MAX) {
+            return Err(LinuxBootError::InvalidLinuxPayload(
+                "initramfs size exceeds boot protocol",
+            ));
+        }
+    }
+
+    write_u32_le(
+        page,
+        BZ_RAMDISK_IMAGE_OFF,
+        fields.initramfs_gpa.unwrap_or(0) as u32,
+    );
+    write_u32_le(
+        page,
+        BZ_RAMDISK_SIZE_OFF,
+        if fields.initramfs_gpa.is_some() {
+            fields.initramfs_len as u32
+        } else {
+            0
+        },
+    );
+    write_u32_le(page, BZ_CMD_LINE_PTR_OFF, fields.cmdline_gpa as u32);
+    write_u32_le(page, BZ_CMDLINE_SIZE_OFF, fields.cmdline_len as u32);
+    write_u32_le(page, BZ_INIT_SIZE_OFF, header.init_size);
     Ok(())
 }
 
