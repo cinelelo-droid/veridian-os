@@ -451,6 +451,10 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         ) {
             Ok(completion) => completion,
             Err(_) => {
+                // Drop the receiver THREADS guard before push_recv:
+                // its blocking locks would self-deadlock on the held
+                // receiver slot (sec21).
+                drop(receiver_lock);
                 ep.push_recv(receiver_idx);
                 return 0;
             }
