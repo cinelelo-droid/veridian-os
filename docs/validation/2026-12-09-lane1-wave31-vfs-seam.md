@@ -289,3 +289,25 @@ beside the public framing pieces, and the RecvOutput fields plus
 the ipc_reply_recv single-word constraint. A change that lands
 serve_wire_request or the dispatch loop must update these pins
 deliberately in the same commit.
+
+Wave-34 delta (B4 lifetime, retention half): the SUCCESS-path
+question is now answered in code. validate_console_and_shell
+still deletes both TCBs through the shared cleanup helper on
+every con_fail path, but its success tail now passes every shell
+argument as retained (shell_tcb, shell_cspace, shell_notif,
+shell_shmem false; shell_code and shell_rodata counts zero), so
+the shell task and its cspace stay live when the function
+returns true and boot_vfs_server runs next in sender_loop. The
+console scaffolding is still torn down on the success path.
+B4 is therefore cleared as a lifetime blocker; the vfs_boot.rs
+B4 paragraph is superseded by this note (that file is read-only
+this wave). GrantShellCap stays SeamBlocked: census found the
+existing cnode_mint helper already mints send-only endpoint caps
+into child cspaces in main.rs (echo service slots), so a mint
+into shell slot 12 needs no new kernel door, but the shell
+payload holds only print/wait/signal/yield doors (wave31 pin),
+so a grant alone would be unusable. The grant step lands with
+the shell-side SYS_SEND door in the shell section, out of scope
+for wave34. Wave34 pins fix the retained success shape, the
+unchanged failure-path deletion, the validate-then-boot call
+order, and the still-blocked grant.

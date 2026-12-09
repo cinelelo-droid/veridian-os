@@ -2241,10 +2241,15 @@ fn boot_vfs_server() {
                 }
                 None => StepOutcome::Failed,
             },
-            // Seam B2/B4 (see vfs_boot.rs): no guest transport exists
-            // and the shell thread was deleted by validation cleanup,
-            // so no grant target or client exists yet. Readiness is
-            // published last and stays blocked behind the grant.
+            // Seam B2 (see vfs_boot.rs): no guest transport exists and
+            // the shell payload holds no send door yet, so a minted
+            // cap would grant nothing usable. The shell task is now
+            // retained by validation on the success path (wave34, seam
+            // B4 cleared), and cnode_mint already mints send-only
+            // endpoint caps into child cspaces elsewhere in this file,
+            // so the grant step needs only the shell-side send door,
+            // not a new kernel door. Readiness is published last and
+            // stays blocked behind the grant.
             Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked,
         };
         state = vfs_boot::advance(state, step, outcome);
@@ -2254,7 +2259,7 @@ fn boot_vfs_server() {
                 Step::RetypeEndpoint => "endpoint retype\n",
                 Step::ConstructServer => "server construction failed\n",
                 Step::SpawnTask => "task spawn failed\n",
-                Step::GrantShellCap => "shell cap grant (seam B2/B4)\n",
+                Step::GrantShellCap => "shell cap grant (seam B2)\n",
                 Step::MarkReady => "readiness publish (seam B2)\n",
             });
             print(
@@ -5908,7 +5913,13 @@ fn validate_console_and_shell() -> bool {
         print("[init] Console Server & Shell validation UNVERIFIED (shell ran; output went to console-srv); continuing\n");
     }
 
-    // Clean up
+    // Clean up the console validation scaffolding, but retain the
+    // shell task on this success path (wave34, seam B4 cleared):
+    // the shell TCB, cspace, notification, shmem frame, and
+    // code/rodata frames stay live, so boot_vfs_server (called next
+    // in sender_loop) runs against a live shell cspace once the
+    // grant step lands. Failure paths above still run the full
+    // cleanup through the con_fail macro.
     KB_SHMEM_PTR.store(0, Ordering::Release);
     KB_SIGNAL_NOTIF.store(0, Ordering::Release);
     cleanup_console_and_shell_resources(
@@ -5918,12 +5929,12 @@ fn validate_console_and_shell() -> bool {
         con_shmem,
         con_code,
         con_rodata,
-        shell_tcb,
-        shell_cspace,
-        shell_notif,
-        shell_shmem,
-        shell_code,
-        shell_rodata,
+        false, // shell_tcb retained
+        false, // shell_cspace retained
+        false, // shell_notif retained
+        false, // shell_shmem retained
+        0, // shell_code retained
+        0, // shell_rodata retained
     );
 
     true
