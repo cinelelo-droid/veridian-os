@@ -1631,3 +1631,110 @@ fn wave37_reply_frames_exceed_single_shell_recv_pin() {
     assert_eq!(super::init_vfs_boot::VFS_SHELL_REPLY_RIGHTS, crate::syscall_abi::CAP_RIGHT_READ);
     assert!(super::init_vfs_boot::GUEST_TRANSPORT_PRESENT);
 }
+
+// -- Wave40 server Read data leg pins ------------------------------------
+//
+// The guest server task entry now stages Read into a wire-cap data
+// buffer and, after the reply frames, sends one encode_data
+// trailer on Read success only (the queue transport pump shape in
+// wire_transport.rs). Write and every other opcode keep the exact
+// wave37 frame-only shape. These pins fix the guest entry source
+// shape and prove the staged serve plus trailer round trip
+// host-side on a bare VfsServer, exactly as the r01a host stack
+// configures it.
+
+#[test]
+fn wave40_vfs_server_entry_read_leg_staging_and_trailer() {
+    let src = wave31_main_src();
+    assert!(src.contains("static mut VFS_SERVER_DATA_BUF"), "read staging must be a static server-task buffer");
+    assert!(src.contains("static mut VFS_SERVER_TRAILER_BUF"), "data trailer must be a static server-task buffer");
+    let serve = wave31_slice(&src, "fn vfs_server_serve_one()", "fn vfs_server_thread_entry");
+    // Read-only staging at the wire cap; other opcodes keep the
+    // wave37 zero-length staging and no write data is supplied.
+    assert!(serve.contains("VfsOpcode::Read"), "staging gate must name the Read opcode");
+    assert!(serve.contains("&mut no_data[..]"), "non-Read staging must stay zero-length");
+    assert!(serve.contains("serve_wire_request("), "entry must still serve through serve_wire_request");
+    // Trailer only on a successful Read reply, sent after the
+    // reply frames to the same endpoint with the same label.
+    assert!(serve.contains("decode_reply("), "trailer gate must decode the reply it just sent");
+    assert!(serve.contains("result.is_ok()"), "trailer must follow only a successful Read reply");
+    assert!(serve.contains("encode_data("), "trailer must use the wire data framing");
+    assert!(serve.contains("outcome.data_len"), "trailer must carry exactly the staged byte count");
+    assert!(serve.contains("yield_now();"), "every refusal path must yield, never exit");
+    let reply_send = serve
+        .find("send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT")
+        .expect("reply frames must target the reply endpoint");
+    let trailer_encode = serve
+        .find("encode_data(")
+        .expect("trailer encode must exist in the serve helper");
+    assert!(reply_send < trailer_encode, "reply frames must precede the data trailer");
+}
+
+#[test]
+fn wave40_serve_read_staged_trailer_round_trip() {
+    fn scenario() {
+        use veridian_vfs_proto::ipc::VfsOpcode;
+        use veridian_vfs_proto::wire_transport::{
+            data_encoded_len, decode_data, encode_data, WIRE_DATA_BUF_BYTES, WIRE_DATA_MAX_LEN,
+        };
+        // Trailer sizes derive from the wire chunk rules: one
+        // trailer header frame plus header and payload frames per
+        // 64-byte chunk; empty payload is the header frame only.
+        assert_eq!(data_encoded_len(0), Some(64));
+        assert_eq!(data_encoded_len(5), Some(192));
+        assert_eq!(WIRE_DATA_BUF_BYTES, data_encoded_len(WIRE_DATA_MAX_LEN).unwrap());
+        let (mut srv, pid) = wave37_serve_server();
+        let h = wave37_open_create(&mut srv, pid, 1, b"/t");
+        let frame = wave37_serve_frame(VfsOpcode::Write, 2, pid, h, 5, 0, b"");
+        let mut data = [0u8; 16];
+        let (_o, result, _p) = wave37_serve_call(&mut srv, &frame, Some(b"HELLO"), &mut data);
+        assert!(result.is_ok(), "supplied-data write must serve Ok");
+        wave37_seek_set(&mut srv, pid, 3, h);
+        // Wave40 shape: wire-cap staging. Serve stages the real
+        // bytes (the wave37 zero-staging read returned 0).
+        let frame = wave37_serve_frame(VfsOpcode::Read, 4, pid, h, 5, 0, b"");
+        let mut staged = vec![0u8; WIRE_DATA_MAX_LEN];
+        let (outcome, result, payload) = wave37_serve_call(&mut srv, &frame, None, &mut staged);
+        assert!(result.is_ok(), "staged read must serve Ok");
+        assert_eq!(wave37_payload_u64(&payload), 5, "staged read returns the byte count");
+        assert_eq!(outcome.data_len, 5, "staged read reports its data length");
+        // Trailer round trip: encode the staged bytes exactly as
+        // the server entry does, then decode them back.
+        let mut trailer = vec![0u8; WIRE_DATA_BUF_BYTES];
+        let n = encode_data(&mut trailer, &staged[..outcome.data_len]).unwrap();
+        assert_eq!(n, 192, "five-byte trailer is header, chunk header and payload frames");
+        let mut back = [0u8; 8];
+        let m = decode_data(&trailer[..n], &mut back).unwrap();
+        assert_eq!(&back[..m], b"HELLO", "trailer must carry the staged bytes exactly");
+        // Offset advanced by the staged read: the next read is at
+        // EOF, succeeds with zero bytes, and its empty trailer is
+        // still one header frame (success gate, not length gate).
+        let frame = wave37_serve_frame(VfsOpcode::Read, 5, pid, h, 5, 0, b"");
+        let (outcome, result, _p) = wave37_serve_call(&mut srv, &frame, None, &mut staged);
+        assert!(result.is_ok(), "EOF read must serve Ok");
+        assert_eq!(outcome.data_len, 0, "EOF read stages zero bytes");
+        let n = encode_data(&mut trailer, &staged[..outcome.data_len]).unwrap();
+        assert_eq!(n, 64, "empty successful read still sends its trailer header frame");
+        // Error gate: a failed Read stages nothing, so the pump
+        // shape sends no trailer after the error reply.
+        let frame = wave37_serve_frame(
+            VfsOpcode::Read,
+            6,
+            pid,
+            veridian_vfs_proto::types::VfsHandle::INVALID,
+            5,
+            0,
+            b"",
+        );
+        let (outcome, result, _p) = wave37_serve_call(&mut srv, &frame, None, &mut staged);
+        assert!(!result.is_ok(), "invalid-handle read must serve Err");
+        assert_eq!(outcome.data_len, 0, "failed read stages no data");
+    }
+    std::thread::Builder::new()
+        .name("wave40-stack".into())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(scenario)
+        .expect("spawn wave40 scenario")
+        .join()
+        .expect("wave40 read-trailer scenario panicked");
+}

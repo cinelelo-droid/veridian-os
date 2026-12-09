@@ -2136,30 +2136,55 @@ static mut VFS_SERVER_REQ_BUF: [u8; veridian_vfs_proto::wire_transport::WIRE_REQ
 /// the loopback staging cap. Touched only by the server task.
 static mut VFS_SERVER_REPLY_BUF: [u8; veridian_vfs_proto::wire_transport::WIRE_REPLY_BUF_BYTES] =
     [0; veridian_vfs_proto::wire_transport::WIRE_REPLY_BUF_BYTES];
+/// Read staging buffer for the server task (wave40): the data-plane
+/// maximum, the same cap serve_wire_request applies to a Read
+/// (requested count, caller staging, then the wire maximum,
+/// whichever is smallest) and the same payload cap encode_data
+/// enforces, so staging never shortens a wire-legal read.
+/// Touched only by the server task, and only on Read.
+static mut VFS_SERVER_DATA_BUF: [u8; veridian_vfs_proto::wire_transport::WIRE_DATA_MAX_LEN] =
+    [0; veridian_vfs_proto::wire_transport::WIRE_DATA_MAX_LEN];
+/// Data trailer buffer for the server task (wave40): one encoded
+/// data message at the loopback staging cap (trailer header frame
+/// plus header and payload frames per 64-byte chunk, derived from
+/// the wire chunk rules). Touched only by the server task, and
+/// only on Read.
+static mut VFS_SERVER_TRAILER_BUF: [u8; veridian_vfs_proto::wire_transport::WIRE_DATA_BUF_BYTES] =
+    [0; veridian_vfs_proto::wire_transport::WIRE_DATA_BUF_BYTES];
 
 /// Hard bound on frames reassembled per wakeup: the staging cap in
 /// whole frames (130 for the two-path maximum).
 const VFS_SERVER_MAX_FRAMES: usize = veridian_vfs_proto::wire_transport::WIRE_REQUEST_BUF_BYTES
     / veridian_vfs_proto::wire_codec::WIRE_FRAME_BYTES;
 
-/// Serve one request wakeup on the server task (wave37): reassemble
-/// one wire frame batch from the request endpoint (the first frame
-/// header carries the message frame count), decode it, serve it
-/// through serve_wire_request in frame-only shape, and send the
-/// reply frames toward the reply endpoint. Frame-only means no
-/// data trailer for Write and a zero-length staging buffer for
-/// Read: serve refuses data-carrying shapes typed before dispatch
-/// (proven host-side), so nothing here can mutate on a refusal.
-/// Every refusal path yields and returns; the task never exits and
+/// Serve one request wakeup on the server task (wave37, Read data
+/// leg wave40): reassemble one wire frame batch from the request
+/// endpoint (the first frame header carries the message frame
+/// count), decode it, serve it through serve_wire_request, and
+/// send the reply frames toward the reply endpoint. Wave40 extends
+/// Read only: a Read stages into the data buffer at the wire
+/// staging cap, and after the reply frames this task sends one
+/// encode_data trailer (the staged bytes) to the same reply
+/// endpoint with the same request-id label, but only when the
+/// decoded reply result is Ok, mirroring the queue transport pump
+/// in wire_transport.rs. Every other opcode keeps the exact
+/// wave37 frame-only shape: no write data is supplied, so serve
+/// refuses a data-carrying Write typed before dispatch (proven
+/// host-side), and non-Read staging stays zero-length. Every
+/// refusal path yields and returns; the task never exits and
 /// never panics. The grant step retypes the reply endpoint in the
 /// init cspace this task shares, so reply sends target slot 2102
 /// directly; before the grant they refuse synchronously on the
 /// missing cap and the rest of that reply is abandoned. Reply
-/// sends are rendezvous: the shell reply door drains every frame
-/// before this task receives again (blocker B2 in vfs_boot.rs,
-/// cleared wave39). The shell is the only holder of the request
-/// write cap, so frame batches arrive in order from a single
-/// sender.
+/// sends are rendezvous: the shell reply door drains every reply
+/// frame before this task receives again (blocker B2 in
+/// vfs_boot.rs, cleared wave39). The shell is the only holder of
+/// the request write cap, so frame batches arrive in order from a
+/// single sender. Known limit (wave40): the shell reply door
+/// drains reply frames only and does not drain the Read trailer
+/// yet, so a guest Read trailer strands until the shell-side
+/// trailer drain lands in a later wave; shell cat behavior is
+/// unchanged this wave.
 fn vfs_server_serve_one() {
     use veridian_vfs_proto::wire_codec::WIRE_FRAME_BYTES;
     let req_buf = unsafe { &mut *core::ptr::addr_of_mut!(VFS_SERVER_REQ_BUF) };
@@ -2210,7 +2235,17 @@ fn vfs_server_serve_one() {
         }
     };
     let reply_buf = unsafe { &mut *core::ptr::addr_of_mut!(VFS_SERVER_REPLY_BUF) };
+    let data_buf = unsafe { &mut *core::ptr::addr_of_mut!(VFS_SERVER_DATA_BUF) };
     let mut no_data: [u8; 0] = [];
+    // Wave40 Read leg: only Read stages into the wire-cap data
+    // buffer; every other opcode keeps the wave37 zero-length
+    // staging and no write data is ever supplied here.
+    let is_read = dec.opcode == veridian_vfs_proto::ipc::VfsOpcode::Read;
+    let data_out: &mut [u8] = if is_read {
+        &mut data_buf[..]
+    } else {
+        &mut no_data[..]
+    };
     let outcome = {
         let server = unsafe { &mut *core::ptr::addr_of_mut!(VFS_SERVER_RETAINED) };
         match server {
@@ -2218,7 +2253,7 @@ fn vfs_server_serve_one() {
                 srv,
                 &dec,
                 None,
-                &mut no_data[..],
+                data_out,
                 reply_buf,
             ),
             None => {
@@ -2252,6 +2287,62 @@ fn vfs_server_serve_one() {
             return;
         }
         sent += 1;
+    }
+    // Wave40 Read trailer: reply frames are already sent. Mirror
+    // the queue transport pump: only a successful Read reply is
+    // followed by one encode_data trailer over the staged bytes,
+    // sent frame by frame to the same reply endpoint with the
+    // same request-id label. Any refusal yields and returns; the
+    // reply has already gone out and the task survives.
+    if is_read {
+        let rd = match veridian_vfs_proto::wire_transport::decode_reply(
+            &reply_buf[..outcome.reply_len],
+        ) {
+            Ok(d) => d,
+            Err(_) => {
+                yield_now();
+                return;
+            }
+        };
+        if rd.result.is_ok() {
+            if outcome.data_len > data_buf.len() {
+                yield_now();
+                return;
+            }
+            let trailer_buf =
+                unsafe { &mut *core::ptr::addr_of_mut!(VFS_SERVER_TRAILER_BUF) };
+            let trailer_len = match veridian_vfs_proto::wire_transport::encode_data(
+                trailer_buf,
+                &data_buf[..outcome.data_len],
+            ) {
+                Ok(n) => n,
+                Err(_) => {
+                    yield_now();
+                    return;
+                }
+            };
+            let trailer_frames = trailer_len / WIRE_FRAME_BYTES;
+            let mut tsent = 0usize;
+            while tsent < trailer_frames {
+                let off = tsent * WIRE_FRAME_BYTES;
+                let words = match veridian_vfs_proto::wire_codec::frame_to_words(
+                    &trailer_buf[off..off + WIRE_FRAME_BYTES],
+                ) {
+                    Ok(w) => w,
+                    Err(_) => {
+                        yield_now();
+                        return;
+                    }
+                };
+                if send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT, dec.request_id, &words)
+                    == u64::MAX
+                {
+                    yield_now();
+                    return;
+                }
+                tsent += 1;
+            }
+        }
     }
 }
 

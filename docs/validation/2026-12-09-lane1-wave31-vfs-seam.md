@@ -381,3 +381,34 @@ the server entry loop that would answer on the reply endpoint
 does not exist. Known limit carried into the grant wave: a
 rendezvous SYS_RECV blocks, so the grant must land together with
 the server loop (and reply decoding) rather than ahead of it.
+
+Wave-40 delta (server Read data leg): vfs_server_serve_one in
+init/src/main.rs now extends Read only. The trailer send shape is
+proven whole-body in crates/veridian-vfs-core/src/wire_transport.rs:
+serve_wire_request stages a Read into its data_out argument and
+reports the count as WireServeOutcome::data_len (zero on error),
+and the queue transport pump then sends the reply frames first
+and, only when the decoded reply result is Ok, one encode_data
+trailer over the staged bytes. The guest entry mirrors that pump
+exactly: Read stages into a new static buffer sized
+WIRE_DATA_MAX_LEN (the same cap serve applies and encode_data
+enforces), every other opcode keeps the wave37 zero-length
+staging, no write data is ever supplied so a data-carrying Write
+still refuses typed before dispatch unchanged, and after the
+reply frames a successful Read reply is followed by one
+encode_data trailer (static buffer at WIRE_DATA_BUF_BYTES, sized
+by the wire chunk rules) sent frame by frame to the same reply
+endpoint with the same request-id label. Every new refusal
+(decode_reply failure, encode_data failure, data_len guard, any
+refused send) yields and returns; the task survives and a reply
+already sent is never resent. Shell cat is unchanged this wave:
+the shell reply door drains reply frames only, so a guest Read
+trailer is not drained yet and strands until the shell-side
+trailer drain lands in a later wave; the guest-visible cat path
+stays on its Open plus zero-stage behavior until then. Wave40
+pins fix the entry source shape (wire-cap statics, Read gate,
+Ok-only trailer after the reply send, yield refusals) and prove
+the staged serve plus trailer round trip host-side: real bytes
+staged with the offset advanced, an empty successful read still
+carrying its one-frame trailer, and a failed read staging
+nothing.
