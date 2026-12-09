@@ -7760,6 +7760,12 @@ mod lane8_wave43_linux_pins;
 // (see header).
 #[cfg(test)]
 mod lane8_wave44_linux_pins;
+// Lane 8 Wave-45 (after wave44 placement edges): GPA chain
+// ordering + vmx mirror literals, composed-GPA equal-address
+// touching edge, validate_linux_payload gate ordering, and
+// shared VMX/SVM builder validation ordering (see header).
+#[cfg(test)]
+mod lane8_wave45_linux_pins;
 // Lane 8 Wave-43 (sec41): verification of the Wave-42 Lane1
 // cat spec steps (a)-(e) against production bodies — handle
 // parse shape, send-door blast radius, EOF chain with the
