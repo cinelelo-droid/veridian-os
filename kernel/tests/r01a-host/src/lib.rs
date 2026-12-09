@@ -7704,6 +7704,12 @@ mod lane8_wave43_f1_pins;
 // as the must-flip census (see header). Spec only.
 #[cfg(test)]
 mod lane8_wave44_f1_pins;
+// Lane 3 Wave-45 (proc44): F1 S3 mint-landing shape. Server
+// root at init slot 2103 (next-free class), locals recv=1 /
+// send=2 (aux convention), masks READ recv / WRITE send
+// badge 0 (grant precedents mirrored). Spec only.
+#[cfg(test)]
+mod lane8_wave45_f1_pins;
 // Lane 8 Wave-41 (shell Read-trailer drain): trailer derivation,
 // bounded drain census, cat not wired (see header).
 #[cfg(test)]
