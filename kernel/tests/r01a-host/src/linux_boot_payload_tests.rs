@@ -5165,3 +5165,296 @@ fn boot_params_page_vmx_writer_source_pins_wave25() {
         );
     }
 }
+
+// Lane 4 (Wave-26, blocker B10 e820 audit): the three-entry map the
+// VMX writer publishes, audited against every guest GPA range guest
+// preparation loads. Entries are builder-computed here from the
+// linux_boot mirrors (RAM size, kernel and initramfs load-GPA
+// helpers) and the ACPI GPA and length constants, decoded back out
+// of the simulated page with an independent reader, so a drift in
+// either the writer simulation or the production constants fails
+// here. Audit result: no overlap and no miscount was demonstrated
+// (full coverage below), so this is pins only and the production
+// writer is unchanged. Guest consumption of the map stays
+// unobserved (B10).
+
+fn wave26_e820_entries(page: &[u8; 4096]) -> [(u64, u64, u32); 3] {
+    let count = page[0x01e8] as usize;
+    assert_eq!(count, 3, "e820 count byte must name three entries");
+    let mut entries = [(0u64, 0u64, 0u32); 3];
+    for (index, entry) in entries.iter_mut().enumerate() {
+        let off = 0x02d0 + index * 20;
+        *entry = (
+            wave25_read_u64_le(page, off),
+            wave25_read_u64_le(page, off + 8),
+            read_u32_le(page, off + 16),
+        );
+    }
+    entries
+}
+
+fn wave26_range_inside(
+    entries: &[(u64, u64, u32); 3],
+    start: u64,
+    len: u64,
+    expected_type: u32,
+) -> bool {
+    entries.iter().any(|&(addr, entry_len, kind)| {
+        kind == expected_type && start >= addr && start + len <= addr + entry_len
+    })
+}
+
+fn wave26_overlaps(a_start: u64, a_len: u64, b_start: u64, b_len: u64) -> bool {
+    a_len != 0 && b_len != 0 && a_start < b_start + b_len && b_start < a_start + a_len
+}
+
+#[test]
+fn e820_map_covers_guest_ram_exactly_wave26() {
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+    let (page, _, _) = wave25_boot_params_page(&MOCK_BZIMAGE, &header, 817_664);
+    let entries = wave26_e820_entries(&page);
+    // Builder-computed expectation: RAM split at the boot-params GPA
+    // and at 1 MiB (the writer literals), sized from guest RAM.
+    let boot_params_gpa = 0x0009_0000u64;
+    let split = 0x0010_0000u64;
+    assert_eq!(
+        entries,
+        [
+            (0, boot_params_gpa, 1),
+            (boot_params_gpa, split - boot_params_gpa, 2),
+            (split, LINUX_GUEST_RAM_SIZE - split, 1),
+        ]
+    );
+    // Sorted, contiguous, gap-free and overlap-free coverage of
+    // exactly guest RAM: first entry at 0, each next entry starts
+    // where the previous ends, last entry ends at RAM end.
+    assert_eq!(entries[0].0, 0);
+    for window in entries.windows(2) {
+        assert_eq!(
+            window[1].0,
+            window[0].0 + window[0].1,
+            "entries must be contiguous with no gap"
+        );
+    }
+    assert_eq!(entries[2].0 + entries[2].1, LINUX_GUEST_RAM_END);
+    assert_eq!(LINUX_GUEST_RAM_END, LINUX_GUEST_RAM_SIZE);
+    let total: u64 = entries.iter().map(|entry| entry.1).sum();
+    assert_eq!(total, LINUX_GUEST_RAM_SIZE, "lengths sum to guest RAM");
+    for (index, &(addr, len, kind)) in entries.iter().enumerate() {
+        assert!(len != 0, "entry {index} must be nonempty");
+        assert!(kind == 1 || kind == 2, "entry {index} type must be RAM or RESERVED");
+        assert!(addr + len <= LINUX_GUEST_RAM_END, "entry {index} stays in RAM");
+        for &(other_addr, other_len, _) in entries.iter().skip(index + 1) {
+            assert!(
+                !wave26_overlaps(addr, len, other_addr, other_len),
+                "entries {index} must not overlap a later entry"
+            );
+        }
+    }
+}
+
+#[test]
+fn e820_reserved_entry_holds_boot_params_cmdline_and_acpi_wave26() {
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+    let (page, _, _) = wave25_boot_params_page(&MOCK_BZIMAGE, &header, 817_664);
+    let entries = wave26_e820_entries(&page);
+    // Reserved ranges: the boot-params page, the cmdline window
+    // (longest selected cmdline is one page by construction; pin
+    // both the fixed fallback length and the full page bound), and
+    // the whole ACPI chain 0xE0000 through the FACS end. None of
+    // them may be published as usable RAM.
+    let mut reserved: Vec<(u64, u64)> = vec![
+        (0x0009_0000, 4096),
+        (BOOT_PARAMS_CMDLINE_GPA, BOOT_PARAMS_CMDLINE.len() as u64),
+        (BOOT_PARAMS_CMDLINE_GPA, 4096),
+    ];
+    for (gpa, len) in [
+        (LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN as u64),
+        (LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN as u64),
+        (LINUX_GUEST_FADT_GPA, LINUX_GUEST_FADT_LEN as u64),
+        (LINUX_GUEST_MADT_GPA, LINUX_GUEST_MADT_LEN as u64),
+        (LINUX_GUEST_XSDT_GPA, LINUX_GUEST_XSDT_LEN as u64),
+        (LINUX_GUEST_DSDT_GPA, LINUX_GUEST_DSDT_LEN as u64),
+        (LINUX_GUEST_FACS_GPA, LINUX_GUEST_FACS_LEN as u64),
+    ] {
+        reserved.push((gpa, len));
+    }
+    for &(start, len) in &reserved {
+        assert!(
+            wave26_range_inside(&entries, start, len, 2),
+            "range {start:#x} len {len:#x} must sit inside the RESERVED entry"
+        );
+        assert!(
+            !wave26_range_inside(&entries, start, len, 1),
+            "range {start:#x} len {len:#x} must not be usable RAM"
+        );
+        for &(addr, entry_len, kind) in &entries {
+            if kind == 1 {
+                assert!(
+                    !wave26_overlaps(start, len, addr, entry_len),
+                    "reserved range {start:#x} overlaps usable entry at {addr:#x}"
+                );
+            }
+        }
+    }
+    // ACPI chain arithmetic from the builders: starts at the BIOS
+    // window start, tables packed in order, chain end is the FACS
+    // end, everything below the 1 MiB reserved-entry end.
+    assert_eq!(LINUX_GUEST_RSDP_GPA, LINUX_GUEST_BIOS_WINDOW_START);
+    assert_eq!(LINUX_GUEST_BIOS_WINDOW_END, 0x0010_0000);
+    let chain: [(u64, u64); 7] = [
+        (LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN as u64),
+        (LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN as u64),
+        (LINUX_GUEST_FADT_GPA, LINUX_GUEST_FADT_LEN as u64),
+        (LINUX_GUEST_MADT_GPA, LINUX_GUEST_MADT_LEN as u64),
+        (LINUX_GUEST_XSDT_GPA, LINUX_GUEST_XSDT_LEN as u64),
+        (LINUX_GUEST_DSDT_GPA, LINUX_GUEST_DSDT_LEN as u64),
+        (LINUX_GUEST_FACS_GPA, LINUX_GUEST_FACS_LEN as u64),
+    ];
+    for window in chain.windows(2) {
+        assert!(
+            window[1].0 >= window[0].0 + window[0].1,
+            "ACPI tables must be ordered without overlap"
+        );
+        assert!(
+            !wave26_overlaps(window[0].0, window[0].1, window[1].0, window[1].1),
+            "adjacent ACPI tables must not overlap"
+        );
+    }
+    let facs_end = LINUX_GUEST_FACS_GPA + LINUX_GUEST_FACS_LEN as u64;
+    assert_eq!(facs_end, 0x000E_022c, "ACPI chain ends at the FACS end");
+    assert!(facs_end <= LINUX_GUEST_BIOS_WINDOW_END);
+}
+
+#[test]
+fn e820_usable_entries_hold_stack_kernel_and_initramfs_wave26() {
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+    let (page, kernel_gpa, initramfs_gpa) =
+        wave25_boot_params_page(&MOCK_BZIMAGE, &header, 817_664);
+    let entries = wave26_e820_entries(&page);
+    // The setup stack page (VMX layout: top 0x80000 minus one page)
+    // sits in the low usable entry.
+    assert!(wave26_range_inside(&entries, 0x0008_0000 - 4096, 4096, 1));
+    // Kernel runtime span and initramfs at their builder-chosen
+    // GPAs sit in the high usable entry and clear every reserved
+    // range.
+    let kernel_span = core::cmp::max(
+        header.protected_mode_size as u64,
+        u64::from(header.init_size),
+    );
+    assert!(wave26_range_inside(&entries, kernel_gpa, kernel_span, 1));
+    assert!(wave26_range_inside(&entries, initramfs_gpa, 817_664, 1));
+    assert!(!wave26_overlaps(
+        kernel_gpa,
+        kernel_span,
+        entries[1].0,
+        entries[1].1
+    ));
+    assert!(!wave26_overlaps(
+        initramfs_gpa,
+        817_664,
+        entries[1].0,
+        entries[1].1
+    ));
+    assert!(kernel_gpa + kernel_span <= LINUX_GUEST_RAM_END);
+    assert!(initramfs_gpa + 817_664 <= LINUX_GUEST_RAM_END);
+
+    // Relocated kernel (32 MiB alignment): load GPA moves up, the
+    // span and the initramfs placed after it stay inside the same
+    // high usable entry.
+    let mut relocated = good_image();
+    set_u32(&mut relocated, BZ_KERNEL_ALIGNMENT_OFF, 0x0200_0000);
+    let relocated_header =
+        BzImageHeader::parse(&relocated).expect("relocated mock must parse");
+    let relocated_gpa =
+        linux_guest_kernel_load_gpa(&relocated_header).expect("relocated kernel fits");
+    assert_eq!(relocated_gpa, 0x0200_0000);
+    let relocated_span = core::cmp::max(
+        relocated_header.protected_mode_size as u64,
+        u64::from(relocated_header.init_size),
+    );
+    let relocated_initramfs = linux_guest_initramfs_load_gpa(
+        &relocated_header,
+        relocated_gpa,
+        817_664,
+    )
+    .expect("relocated initramfs fits");
+    assert!(wave26_range_inside(&entries, relocated_gpa, relocated_span, 1));
+    assert!(wave26_range_inside(
+        &entries,
+        relocated_initramfs,
+        817_664,
+        1
+    ));
+    assert!(!wave26_overlaps(
+        relocated_gpa,
+        relocated_span,
+        relocated_initramfs,
+        817_664
+    ));
+}
+
+#[test]
+fn e820_table_encoding_capacity_and_repo_map_wave26() {
+    // Encoding capacity inside the one-page zero page: count byte
+    // precedes the setup copy window, table follows it, three
+    // 20-byte entries end well inside the page with a zero tail.
+    assert!(0x01e8usize < 0x01f1, "count sits before the setup copy");
+    assert!(0x02d0usize > 0x0290, "table sits after the setup copy");
+    let table_end = 0x02d0 + 3 * 20;
+    assert_eq!(table_end, 0x030c);
+    assert!(table_end <= 4096, "three entries fit the page");
+    assert_eq!((4096 - 0x02d0) / 20, 168, "page capacity in entries");
+
+    // Repo payload: same map, kernel and initramfs builder GPAs
+    // inside the high usable entry, ACPI chain reserved.
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    let header = BzImageHeader::parse(&bz_image).expect("repo bzImage must parse");
+    let initramfs_len = std::fs::metadata(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/initramfs.cpio"
+    ))
+    .expect("repo initramfs must stat")
+    .len();
+    let (page, kernel_gpa, initramfs_gpa) =
+        wave25_boot_params_page(&bz_image, &header, initramfs_len);
+    let entries = wave26_e820_entries(&page);
+    let kernel_span = core::cmp::max(
+        header.protected_mode_size as u64,
+        u64::from(header.init_size),
+    );
+    assert!(wave26_range_inside(&entries, kernel_gpa, kernel_span, 1));
+    assert!(wave26_range_inside(&entries, initramfs_gpa, initramfs_len, 1));
+    assert!(wave26_range_inside(
+        &entries,
+        LINUX_GUEST_RSDP_GPA,
+        LINUX_GUEST_FACS_GPA + LINUX_GUEST_FACS_LEN as u64 - LINUX_GUEST_RSDP_GPA,
+        2
+    ));
+    assert!(page[0x030c..].iter().all(|&b| b == 0), "tail past table zero");
+}
+
+#[test]
+fn e820_writer_source_pins_wave26() {
+    let vmx = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/vmx.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read vmx.rs: {e}"));
+    for needle in [
+        "const LINUX_STACK_TOP_GPA: u64 = 0x0008_0000;",
+        "BOOT_PARAMS_E820_TABLE_OFF + index * BOOT_PARAMS_E820_ENTRY_SIZE",
+        "write_u64(&mut page, off, *addr);",
+        "write_u64(&mut page, off + 8, *len);",
+        "write_u32(&mut page, off + 16, *kind);",
+        "page[BOOT_PARAMS_E820_ENTRIES_OFF] = e820.len() as u8;",
+    ] {
+        assert!(vmx.contains(needle), "vmx e820 writer must keep {needle}");
+    }
+}
+
