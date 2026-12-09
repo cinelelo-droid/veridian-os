@@ -164,7 +164,7 @@ fn lane8_wave46_step_name_census_boot_window_pre_f1() {
 // ---------------------------------------------------------------------
 
 #[test]
-fn lane8_wave46_tcb_configure_precedes_reply_retype_pre_f1() {
+fn lane8_wave46_reply_retype_precedes_tcb_configure_f1() {
     let main = source_pins::read_anchor("init/src/main.rs");
     let win = boot_window(&main);
     assert_eq!(
@@ -182,16 +182,16 @@ fn lane8_wave46_tcb_configure_precedes_reply_retype_pre_f1() {
     let configure = idx(win, "tcb_configure(");
     let retype = idx(win, reply);
     assert!(
-        configure < retype,
-        "tcb_configure precedes reply retype in source text"
+        retype < configure,
+        "reply retype precedes tcb_configure in source text (F1: retype moved into spawn arm)"
     );
-    // Bracketing: spawn arm < configure < grant arm < retype < ready arm.
+    // Bracketing: spawn arm < retype < configure < grant arm < ready arm.
     let spawn_arm = idx(win, "Step::SpawnTask =>");
     let grant_arm = idx(win, "Step::GrantShellCap =>");
     let ready_arm = idx(win, "Step::MarkReady =>");
     assert!(spawn_arm < configure, "configure inside spawn arm");
     assert!(configure < grant_arm, "configure before grant arm");
-    assert!(grant_arm < retype, "reply retype inside grant arm");
+    assert!(retype < grant_arm, "reply retype inside spawn arm, before grant arm (F1)");
     assert!(retype < ready_arm, "reply retype before ready arm");
 }
 

@@ -146,7 +146,7 @@ fn lane8_wave38_serial_suite_recount_pin() {
 #[test]
 fn lane8_wave38_vb_decide_recount_pin() {
     let vb = source_pins::read_anchor("shared/src/vb_decide.rs");
-    assert_eq!(count(&vb, "#[test]"), 150, "vb_decide source test census (wave39: +3, wave40: +5 Err, wave41: +2, wave42: +2, wave43: +2, wave44: +2, wave45: +2)");
+    assert_eq!(count(&vb, "#[test]"), 155, "vb_decide source test census (wave39: +3, wave40: +5 Err, wave41: +2, wave42: +2, wave43: +2, wave44: +2, wave45: +2, wave46: +5)");
 }
 
 // ---------------------------------------------------------------------
@@ -177,6 +177,6 @@ fn lane8_wave38_data_leg_pin() {
     assert_eq!(count(&write_arm, "VfsError::InvalidMessageSize"), 1, "Write refuse census");
 
     let guest = &wt[idx(&wt, "fn serve_frame_only_guest_shape_write_refused_read_zero_stage()")..];
-    assert_eq!(count(&guest, "VfsError::InvalidMessageSize.to_result_code().raw()"), 1, "guest Write refuse assertion census");
+    assert_eq!(count(&guest, "VfsError::InvalidMessageSize.to_result_code().raw()"), 2, "guest Write refuse assertion census (wave38 guest-shape + wave46 integrated missing-trailer)");
     assert_eq!(count(&guest, "r.outcome.data_len, 0"), 3, "guest zero-stage data length assertions census");
 }

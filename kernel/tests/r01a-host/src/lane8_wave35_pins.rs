@@ -701,7 +701,7 @@ fn lane8_wave35_steal_trace_recount_pin() {
 #[test]
 fn lane8_wave35_vb_decide_recount_pin() {
     let vb = source_pins::read_anchor("shared/src/vb_decide.rs");
-    assert_eq!(count(&vb, "#[test]"), 150, "vb_decide source test census (waves36-40: +13, wave41-44: +8, wave45: +2 dirty-state grids)");
+    assert_eq!(count(&vb, "#[test]"), 155, "vb_decide source test census (waves36-40: +13, wave41-44: +8, wave45: +2 dirty-state grids, wave46: +5 BYE family)");
     for name in [
         "fn wave35_pong_mismatch_cells_and_double_pong_after_reissue()",
         "fn wave35_ping_while_single_func_outstanding_independent_slot_counters()",
@@ -709,5 +709,5 @@ fn lane8_wave35_vb_decide_recount_pin() {
     ] {
         assert_eq!(count(&vb, name), 1, "lane5 wave35 test census {name}");
     }
-    assert_eq!(150 - 26, 124, "pre-wave35 baseline derivation (3+2+1+2+3+5+2+2+2+2+2 lane5 tests waves35-45)");
+    assert_eq!(155 - 31, 124, "pre-wave35 baseline derivation (3+2+1+2+3+5+2+2+2+2+2+5 lane5 tests waves35-46)");
 }

@@ -146,7 +146,7 @@ fn lane8_wave46_sec_tcb_configure_census_pin() {
         ("CPTR_TEST_REGISTRY_TCB", false, false),
         ("CPTR_ECHO_TCB", false, false),
         ("CPTR_ECHO_TCB", false, false),
-        ("vfs_boot::CPTR_VFS_TCB", true, true),
+        ("vfs_boot::CPTR_VFS_TCB", true, false),
         ("CPTR_AUX_TCB_TEST", true, true),
         ("CPTR_AUX_TCB_MANAGED", true, true),
         ("CPTR_AUX_TCB_MANAGED", true, true),
@@ -177,18 +177,19 @@ fn lane8_wave46_sec_tcb_configure_census_pin() {
 
     let all: Vec<&(String, bool, bool)> = m.iter().chain(l.iter()).collect();
     assert_eq!(all.len(), 20, "total configure census (wave46)");
-    assert_eq!(all.iter().filter(|r| r.2).count(), 11, "cspace-zero census (wave46)");
-    assert_eq!(all.iter().filter(|r| !r.2).count(), 9, "cspace-explicit census (wave46)");
-    assert_eq!(all.iter().filter(|r| r.1 && r.2).count(), 9, "both-roots-zero census (wave46)");
-    assert_eq!(all.iter().filter(|r| r.1 && !r.2).count(), 1, "vspace-zero/cspace-explicit census: cross worker only (wave46)");
+    assert_eq!(all.iter().filter(|r| r.2).count(), 10, "cspace-zero census (wave46, post-F1: VFS explicit)");
+    assert_eq!(all.iter().filter(|r| !r.2).count(), 10, "cspace-explicit census (wave46, post-F1)");
+    assert_eq!(all.iter().filter(|r| r.1 && r.2).count(), 8, "both-roots-zero census (wave46, post-F1)");
+    assert_eq!(all.iter().filter(|r| r.1 && !r.2).count(), 2, "vspace-zero/cspace-explicit census: cross worker + VFS server F1 root (wave46)");
     assert_eq!(all.iter().filter(|r| !r.1 && r.2).count(), 2, "vspace-explicit/cspace-zero census: P8+P5 test TCBs (wave46)");
 }
 
 // ---------------------------------------------------------------------
 // (2) VFS site + DENY verdict: the boot_vfs_server SpawnTask
-// configure is (0,0) on CPTR_VFS_TCB, but eleven cspace-zero
-// sites span eight distinct TCBs, so "ONLY zero-root inheriting
-// init cspace" is false as a whole-tree claim.
+// configure is (vspace 0, cspace F1 server root) on
+// CPTR_VFS_TCB, but ten cspace-zero sites span seven distinct
+// TCBs, so "ONLY zero-root inheriting init cspace" stays
+// false as a whole-tree claim.
 // ---------------------------------------------------------------------
 
 #[test]
@@ -200,27 +201,30 @@ fn lane8_wave46_sec_vfs_zero_root_site_and_deny_pin() {
     assert_eq!(boot_calls.len(), 1, "boot_vfs_server configure census (wave46)");
     assert_eq!(
         boot_calls[0],
-        ("vfs_boot::CPTR_VFS_TCB".to_string(), true, true),
-        "VFS SpawnTask configure both roots zero (wave46)"
+        ("vfs_boot::CPTR_VFS_TCB".to_string(), true, false),
+        "VFS SpawnTask configure vspace zero, cspace explicit F1 server root (wave46)"
     );
     let spawn = window(&boot, "Step::SpawnTask =>", "Step::GrantShellCap =>");
     assert_eq!(count(&spawn, "tcb_configure("), 1, "SpawnTask arm configure census (wave46)");
     assert!(
-        spawn.contains("keyboard-driver pattern: init vspace/cspace inherited")
-            || boot.contains("keyboard-driver pattern: init vspace/cspace inherited"),
-        "VFS spawn keyboard-pattern inherit comment (wave46)"
+        spawn.contains("keyboard-driver pattern for the vspace")
+            || boot.contains("keyboard-driver pattern for the vspace"),
+        "VFS spawn keyboard-pattern vspace comment (wave46 F1)"
+    );
+    assert!(
+        spawn.contains("CPTR_VFS_SERVER_CSPACE_ROOT"),
+        "VFS spawn arm names the F1 server root (wave46)"
     );
 
-    // DENY arithmetic: cspace-zero sites are 11, not 1.
+    // DENY arithmetic: cspace-zero sites are 10, not 1 (post-F1).
     let all = configure_calls(&main);
     let zero_cs: Vec<&(String, bool, bool)> = all.iter().filter(|r| r.2).collect();
-    assert_eq!(zero_cs.len(), 11, "cspace-zero sites deny single-zero-root claim (wave46)");
+    assert_eq!(zero_cs.len(), 10, "cspace-zero sites deny single-zero-root claim (wave46, post-F1)");
     assert!(zero_cs.len() != 1, "single-zero-root claim denied by census (wave46)");
     let distinct: BTreeSet<&str> = zero_cs.iter().map(|r| r.0.as_str()).collect();
-    assert_eq!(distinct.len(), 8, "distinct cspace-zero TCB census (wave46)");
+    assert_eq!(distinct.len(), 7, "distinct cspace-zero TCB census (wave46, post-F1: VFS left the set)");
     for want in [
         "CPTR_AUX_TCB_MANAGED",
-        "vfs_boot::CPTR_VFS_TCB",
         "CPTR_AUX_TCB_TEST",
         "CPTR_P7_FAST_TCB",
         "CPTR_AI_TCB",
@@ -230,12 +234,12 @@ fn lane8_wave46_sec_vfs_zero_root_site_and_deny_pin() {
     ] {
         assert!(distinct.contains(want), "cspace-zero TCB present: {want} (wave46)");
     }
-    // Both-zero sites: 9 across 6 distinct TCBs (P8/P5 excluded:
+    // Both-zero sites: 8 across 5 distinct TCBs post-F1 (P8/P5 excluded:
     // explicit vspace, zero cspace).
     let both0: Vec<&(String, bool, bool)> = all.iter().filter(|r| r.1 && r.2).collect();
-    assert_eq!(both0.len(), 9, "both-roots-zero sites (wave46)");
+    assert_eq!(both0.len(), 8, "both-roots-zero sites (wave46, post-F1)");
     let distinct_both0: BTreeSet<&str> = both0.iter().map(|r| r.0.as_str()).collect();
-    assert_eq!(distinct_both0.len(), 6, "distinct both-zero TCB census (wave46)");
+    assert_eq!(distinct_both0.len(), 5, "distinct both-zero TCB census (wave46, post-F1)");
 }
 
 // ---------------------------------------------------------------------
@@ -261,11 +265,10 @@ fn lane8_wave46_sec_zero_root_keep_semantics_pin() {
 }
 
 // ---------------------------------------------------------------------
-// (4) Serve-path baseline: vfs_server_serve_one receives on
-// vfs_boot::CPTR_VFS_ENDPOINT (2101) x2 and sends on
-// vfs_boot::CPTR_VFS_REPLY_ENDPOINT (2102) x2, recv first;
-// no literal slot spellings; 2103 / server-root const absent
-// today (post-F1 flip targets, recorded in wave notes only).
+// (4) Serve-path post-F1 shape: vfs_server_serve_one receives
+// on server-local VFS_SERVER_RECV_SLOT (1) x2 and sends on
+// server-local VFS_SERVER_SEND_SLOT (2) x2, recv first; no
+// literal slot spellings; 2103 / server-root const present.
 // ---------------------------------------------------------------------
 
 #[test]
@@ -280,11 +283,11 @@ fn lane8_wave46_sec_serve_parent_slots_baseline_pin() {
         "fn vfs_server_serve_one() {",
         "extern \"C\" fn vfs_server_thread_entry",
     );
-    assert_eq!(count(&serve, "recv_word(vfs_boot::CPTR_VFS_ENDPOINT"), 2, "serve recv on 2101 via CPTR const (wave46)");
-    assert_eq!(count(&serve, "send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT"), 2, "serve send on 2102 via CPTR const (wave46)");
+    assert_eq!(count(&serve, "recv_word(vfs_boot::VFS_SERVER_RECV_SLOT"), 2, "serve recv on server-local 1 via slot const (wave46 F1)");
+    assert_eq!(count(&serve, "send_words(vfs_boot::VFS_SERVER_SEND_SLOT"), 2, "serve send on server-local 2 via slot const (wave46 F1)");
     assert!(
-        idx(&serve, "recv_word(vfs_boot::CPTR_VFS_ENDPOINT")
-            < idx(&serve, "send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT"),
+        idx(&serve, "recv_word(vfs_boot::VFS_SERVER_RECV_SLOT")
+            < idx(&serve, "send_words(vfs_boot::VFS_SERVER_SEND_SLOT"),
         "serve order recv first, send second (wave46)"
     );
     assert_eq!(count(&main, "recv_word(2101"), 0, "no literal 2101 recv in main (wave46)");
@@ -297,12 +300,11 @@ fn lane8_wave46_sec_serve_parent_slots_baseline_pin() {
     ] {
         assert!(boot.contains(needle), "VFS block const: {needle} (wave46)");
     }
-    for (name, src) in [("main", &main), ("vfs_boot", &boot), ("runtime", &runtime), ("loader", &loader)] {
-        assert!(!src.contains("2103"), "slot 2103 absent in {name} pre-F1 (wave46)");
-    }
-    assert!(
-        !boot.contains("CPTR_VFS_SERVER_CSPACE_ROOT") && !main.contains("CPTR_VFS_SERVER_CSPACE_ROOT"),
-        "no server-root const yet pre-F1 (wave46)"
-    );
+    assert_eq!(count(&boot, "2103"), 1, "slot 2103 definition census in vfs_boot (wave46 F1)");
+    assert_eq!(count(&main, "2103"), 0, "no literal 2103 in main (wave46 F1)");
+    assert_eq!(count(&runtime, "2103"), 0, "no literal 2103 in runtime (wave46 F1)");
+    assert_eq!(count(&loader, "2103"), 0, "no literal 2103 in loader (wave46 F1)");
+    assert_eq!(count(&boot, "CPTR_VFS_SERVER_CSPACE_ROOT"), 3, "server-root const census in vfs_boot (wave46 F1)");
+    assert_eq!(count(&main, "CPTR_VFS_SERVER_CSPACE_ROOT"), 4, "server-root const census in main (wave46 F1)");
     assert_eq!(2102 + 1, 2103, "2103 is next-free after 2102 block end (wave46)");
 }

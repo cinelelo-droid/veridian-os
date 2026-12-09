@@ -101,10 +101,11 @@ fn lane8_wave46_shell_grant_mint_tuples_pin() {
         "grant order: slot 12 mint before slot 13 mint"
     );
     // Short-circuit gating: mint13 is attempted only when the
-    // slot-12 mint landed; mint12 only when the reply parent
-    // retype succeeded (`reply_ready &&`).
+    // slot-12 mint landed. Mint12 is attempted unconditionally
+    // (F1 wave46): the reply parent retype moved into the spawn
+    // arm, so reaching the grant arm proves the parent exists.
     assert_eq!(count(&flat_grant, "endpoint_granted&&cnode_mint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT"), 1, "reply mint gated on endpoint_granted census");
-    assert_eq!(count(&flat_grant, "reply_ready&&cnode_mint(vfs_boot::CPTR_VFS_ENDPOINT"), 1, "slot12 mint gated on reply_ready census");
+    assert_eq!(count(&flat_grant, "reply_ready&&cnode_mint(vfs_boot::CPTR_VFS_ENDPOINT"), 0, "slot12 mint reply_ready gate removed by F1 census");
     // Dest root is the shell cspace root cap, defined once.
     assert_eq!(count(&main, "const CPTR_SHELL_CSPACE_ROOT: u64 = 2001;"), 1, "shell cspace root const census");
 }
