@@ -1733,3 +1733,55 @@ Final wave41 gates: r01a 2225 passed 0 failed 19 ignored; vfs 1423;
 shared 142; kernel 12520864 B unchanged; init 413184 B sha256
 73b1f907... (same size as pre-Lane3 build, new hash). All 9 lanes
 accounted: 8 merged, Lane9 green with no commit by design.
+
+## Wave 42 (deadline run, integrated + pushed)
+
+Base 019465fad (wave41 pushed). All 9 lanes delivered first try.
+No production code changed this wave (init/kernel sources identical
+to wave41 tip); tests, pins and specs only.
+
+- Lane1 shell40 (adb0eecbd): cat wiring STOP, honest. cat sends only
+  Open and discards the reply; the Open handle is dropped by the
+  receiver and the send door cannot express handle+count, so a Read
+  cannot be framed today. Spec recorded in lane8_wave42_cat_pins.rs:
+  Decoded gains Open handle, send door gains handle+aux0, cat runs
+  Open-Read-Close with EOF rule, prints drained bytes verbatim.
+- Lane2 vfs40 (4462f01b3): in-process queue exchange test for the
+  full Read data leg (known bytes reply-then-trailer). vfs 1423->1424.
+- Lane3 proc41 (481196f19): F1 readiness step table S1-S8: all PROVEN
+  except S2 capacity UNPROVEN and S4 not-minimal. Implementation must
+  bundle reply-retype move + server-root mints + R8 configure + slot
+  renumber next wave. Spec/pins only.
+- Lane4 linuxboot41 (114d2ce80): boot-params protocol-exact accept
+  (0x020a), only-five-fields census, unaligned sub-slice, cmdline
+  gate precedence pins.
+- Lane5 bridge41 (981daafb9): vb_decide ack-gate dominance on forged
+  full table + export-mint counter floor. Shared 142->144.
+- Lane6 boot41 (51f735955): serial +4 grant-refusal sequences
+  (partial-grant revoke silence, grant-then-readiness-refusal).
+  Suite 59->63.
+- Lane7 sec40 (e9ede8c88): adversarial review of wave41 trailer
+  drain + parent-revoke cleanup: every safety claim VERIFIED by
+  body inspection + 8 pins; residuals are liveness-only, no defect.
+- Lane8 verify41 (f226d39b4): wave42 census pins (trailer consts,
+  grant-arm cnode_revoke=1, decode_data=1, data_len construction).
+- Lane9 ci40: no commit (by design); fixtures green at base; disk
+  reclaim candidates listed (8.4G cargo incremental cache path is
+  the dominant safe reclaim).
+- Integrator flips: serial 59->63, vb 142->144, ack set/clear
+  census 1->2 in lane8_wave14 (prod arm + wave42 test forge).
+
+Architect gates on integrated tip (all green):
+- r01a full: 2253 passed, 0 failed, 19 ignored (+ 19 doctests)
+- veridian-vfs-proto --lib: 1424 passed, 0 failed
+- shared vb_decide: 144 passed, 0 failed
+- check-abi-freeze rc0, check-cspace-slots rc0, check-inv-sym-parity rc0
+- fixtures: first-boot 62, s10 29, phase4-esp 76, serial markers OK (63)
+- kernel ELF 12520864 B and init 413184 B sha256 73b1f907... unchanged
+  (zero production source changes in wave42, verified by diff)
+- D1 pin MATCH e4af856c...; ESP pin match
+
+Status remains TESTED only. Nothing BOOTED on solo-integration;
+QEMU absent on this host. Disk critical: 1.6G free (99%).
+Next: cat Open-handle plumbing (Lane1 spec), F1 bundled
+implementation (Lane3 table), QEMU install + first real boot.
