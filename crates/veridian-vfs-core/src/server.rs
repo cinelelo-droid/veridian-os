@@ -567,6 +567,27 @@ impl MockFsDriver {
     /// If `APPEND` is set, the offset starts at the end of the file.
     /// If `DIRECTORY` is set, the path must be an existing directory.
     ///
+    /// Post-mutation legs (wave-31 INFO closure): after the
+    /// truncate or create-as-open mutation and before
+    /// flush_or_rollback, the only fallible calls are open_node,
+    /// the second get_node, and file_size on the append path.
+    /// None can fail for the just-resolved id: resolution by
+    /// lookup or create_file returns an id below the node cap
+    /// with a present node, single-threaded execution removes
+    /// nothing between resolution and those calls, open_node
+    /// only saturating-increments the count, and file_size runs
+    /// only when the just-read kind is not a directory (the kind
+    /// enum has exactly file and directory, so it is a file).
+    /// The truncate and create_file calls themselves fail only
+    /// before mutating for a resolved file or a creatable path
+    /// (create_file checks room before allocating and linking,
+    /// and open passes empty initial data so no data slot is
+    /// allocated); the wave-31 pins in the test module prove
+    /// each leg. A flush failure still restores the pre-open
+    /// snapshot, so a refused open leaves no truncate, create,
+    /// or open-count trace for a later collateral flush to
+    /// persist.
+    ///
     /// # Errors
     ///
     /// * `NotFound` if the path does not exist without `CREATE`.
@@ -21824,5 +21845,277 @@ mod tests {
             let node_id = fs.lookup(&np("/f0")).unwrap();
             assert_eq!(fs.file_size(node_id).unwrap(), 6);
         }
+    }
+
+    // -- Wave-31 post-mutation open legs (INFO closure) --------------
+    //
+    // Residual after wave-29 and wave-30 admission: in driver
+    // open, the snapshot is taken, then truncate or
+    // create-as-open mutates, then open_node, a second
+    // get_node, and file_size on the append path run as bare
+    // question-mark legs before flush_or_rollback. If any could
+    // fail for the just-resolved id, the mutation would stay in
+    // the fs view unflushed and a later collateral flush could
+    // persist a refused open. Verdict from the fs_mock bodies:
+    // every leg is unreachable. get_node and get_node_mut fail
+    // only on an id at or past the node cap or an absent slot;
+    // lookup and create_file return present ids below the cap
+    // and nothing in this single-threaded call removes the
+    // node in between. open_node has no count error: it
+    // saturating-increments. file_size runs only when the
+    // just-read kind is not a directory, and the kind enum has
+    // exactly file and directory, so its not-file leg cannot
+    // fire. truncate fails only before zeroing (missing node
+    // or not a file), impossible after the same id just passed
+    // get_node as a file. create_file checks parent room
+    // before allocating and linking, and open passes empty
+    // initial data, so no data-slot leg exists on this path;
+    // its only post-assignment step, add_child, is guaranteed
+    // a free slot by the room check plus the invariant that
+    // children_len counts occupied slots (incremented on add,
+    // decremented on remove). The flush leg already restores
+    // the snapshot. No production fix: pins only.
+
+    #[test]
+    fn test_wave31_driver_open_post_mutation_legs_unreachable_for_resolved_ids() {
+        let (mut drv, mut fs) = make_drv_and_fs();
+        let victim = np("/victim");
+        let vid = fs
+            .create_file(
+                &victim,
+                FileMode::new_regular(0o644),
+                b"precious",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        assert_eq!(fs.file_size(vid).unwrap(), 8);
+
+        // open_node leg: saturate the count. The increment is
+        // saturating, so even a maxed count succeeds and stays
+        // maxed rather than wrapping or refusing.
+        fs.get_node_mut(vid).unwrap().open_count = u16::MAX;
+        // Append leg: the second get_node and file_size run on
+        // the just-resolved file id; the write must land at the
+        // old end (offset 8), proving file_size returned 8.
+        let h_append = drv
+            .open(
+                &victim,
+                OpenFlags::RDWR | OpenFlags::APPEND,
+                FileMode::empty(),
+                &mut fs,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+                VfsRights::ALL,
+            )
+            .unwrap();
+        assert_eq!(fs.get_node(vid).unwrap().open_count, u16::MAX);
+        assert_eq!(drv.write(h_append, b"XX", &mut fs).unwrap(), 2);
+        assert_eq!(fs.file_size(vid).unwrap(), 10);
+        drv.close(h_append, &mut fs).unwrap();
+        assert_eq!(fs.get_node(vid).unwrap().open_count, u16::MAX - 1);
+
+        // Truncate leg: truncate a just-resolved file, then the
+        // append file_size sees 0 and the write lands at 0.
+        let h_trunc = drv
+            .open(
+                &victim,
+                OpenFlags::RDWR | OpenFlags::TRUNC | OpenFlags::APPEND,
+                FileMode::empty(),
+                &mut fs,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+                VfsRights::ALL,
+            )
+            .unwrap();
+        assert_eq!(fs.file_size(vid).unwrap(), 0);
+        assert_eq!(drv.write(h_trunc, b"Y", &mut fs).unwrap(), 1);
+        assert_eq!(fs.file_size(vid).unwrap(), 1);
+        drv.close(h_trunc, &mut fs).unwrap();
+
+        // Directory append leg: file_size is guarded off for a
+        // directory, so APPEND on a directory open succeeds
+        // instead of failing with IsDirectory.
+        let h_dir = drv
+            .open(
+                &np("/"),
+                OpenFlags::RDONLY | OpenFlags::DIRECTORY | OpenFlags::APPEND,
+                FileMode::empty(),
+                &mut fs,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+                VfsRights::ALL,
+            )
+            .unwrap();
+        drv.close(h_dir, &mut fs).unwrap();
+
+        // Create-as-open leg: a fresh path runs create_file,
+        // open_node, get_node, and file_size (0 for the new
+        // empty file) with no failure and no phantom on success.
+        let fresh = np("/fresh31");
+        let h_new = drv
+            .open(
+                &fresh,
+                OpenFlags::RDWR | OpenFlags::CREATE | OpenFlags::APPEND,
+                FileMode::new_regular(0o644),
+                &mut fs,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+                VfsRights::ALL,
+            )
+            .unwrap();
+        let nid = fs.lookup(&fresh).unwrap();
+        assert_eq!(fs.file_size(nid).unwrap(), 0);
+        assert_eq!(drv.write(h_new, b"Z", &mut fs).unwrap(), 1);
+        assert_eq!(fs.file_size(nid).unwrap(), 1);
+        drv.close(h_new, &mut fs).unwrap();
+    }
+
+    #[test]
+    fn test_wave31_driver_open_create_full_dir_refuses_before_mutation() {
+        let (mut drv, mut fs) = make_drv_and_fs();
+        // Root holds at most 8 entries. Fill it exactly.
+        let names = ["/d0", "/d1", "/d2", "/d3", "/d4", "/d5", "/d6", "/d7"];
+        for name in names {
+            fs.create_file(
+                &np(name),
+                FileMode::new_regular(0o644),
+                b"",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        }
+        // Invariant behind the add_child guarantee: the stored
+        // length counts occupied slots, so a passing room check
+        // always leaves a free slot for add_child to fill.
+        let root = fs.get_node(MockNodeId::new(1)).unwrap();
+        assert_eq!(root.children_len, 8);
+        assert_eq!(root.children.iter().filter(|c| c.is_some()).count(), 8);
+        assert_eq!(fs.len(), 9);
+
+        // The ninth create-as-open refuses NoSpace from the
+        // room check, before alloc_node and before any node is
+        // stored or linked: no orphan node, no open count.
+        let result = drv.open(
+            &np("/d8"),
+            OpenFlags::RDWR | OpenFlags::CREATE,
+            FileMode::new_regular(0o644),
+            &mut fs,
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+            VfsRights::ALL,
+        );
+        assert_eq!(result, Err(VfsError::NoSpace));
+        assert_eq!(fs.len(), 9);
+        assert!(!fs.exists(&np("/d8")));
+        assert_eq!(drv.open_count(), 0);
+    }
+
+    #[test]
+    fn test_wave31_client_open_post_mutation_legs_coherent() {
+        use crate::types::{BufferRef, PathRef};
+        let mut client = wave30_block_client();
+        let fd = client
+            .open(PathRef::new(0x1000, 3), OpenFlags::RDWR, FileMode::empty())
+            .unwrap();
+        let dirfd = client
+            .open(
+                PathRef::new(0x1020, 1),
+                OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+                FileMode::empty(),
+            )
+            .unwrap();
+
+        // Append leg through the block driver: file_size sizes
+        // the just-resolved id, write lands at the old end,
+        // and both views agree after the flush.
+        let afd = client
+            .open(
+                PathRef::new(0x1000, 3),
+                OpenFlags::RDWR | OpenFlags::APPEND,
+                FileMode::empty(),
+            )
+            .unwrap();
+        assert_eq!(client.write(afd, BufferRef::new(0x3000, 2)), Ok(2));
+        client.close(afd).unwrap();
+        assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+        let n = client.read(fd, BufferRef::new(0x2000, 512)).unwrap();
+        let readback = client
+            .transport_mut()
+            .memory()
+            .read_path(PathRef::new(0x2000, n))
+            .unwrap()
+            .as_bytes()
+            .to_vec();
+        assert_eq!(readback, b"body-0XX");
+
+        // Directory append leg: succeeds because the
+        // file_size call is guarded off, offset untouched.
+        let d2 = client
+            .open(
+                PathRef::new(0x1020, 1),
+                OpenFlags::RDONLY | OpenFlags::DIRECTORY | OpenFlags::APPEND,
+                FileMode::empty(),
+            )
+            .unwrap();
+        client.close(d2).unwrap();
+
+        // Truncate plus append leg: truncate zeroes, the
+        // append size is then 0, and the write lands at 0.
+        let tfd = client
+            .open(
+                PathRef::new(0x1000, 3),
+                OpenFlags::RDWR | OpenFlags::TRUNC | OpenFlags::APPEND,
+                FileMode::empty(),
+            )
+            .unwrap();
+        assert_eq!(client.write(tfd, BufferRef::new(0x3000, 2)), Ok(2));
+        client.close(tfd).unwrap();
+
+        // Create-as-open leg: the new file is created, its
+        // append size is 0, and the write persists beside the
+        // two seeded files.
+        let cfd = client
+            .open(
+                PathRef::new(0x1010, 3),
+                OpenFlags::RDWR | OpenFlags::CREATE | OpenFlags::APPEND,
+                FileMode::new_regular(0o644),
+            )
+            .unwrap();
+        assert_eq!(client.write(cfd, BufferRef::new(0x3000, 2)), Ok(2));
+        client.close(cfd).unwrap();
+
+        // The pre-opened handle reads back the truncated body.
+        assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+        let n = client.read(fd, BufferRef::new(0x2000, 512)).unwrap();
+        let readback = client
+            .transport_mut()
+            .memory()
+            .read_path(PathRef::new(0x2000, n))
+            .unwrap()
+            .as_bytes()
+            .to_vec();
+        assert_eq!(readback, b"XX");
+
+        let mut names: std::vec::Vec<std::vec::Vec<u8>> = std::vec::Vec::new();
+        while let Some(entry) = client.readdir(dirfd).unwrap() {
+            names.push(entry.name[..entry.name_len as usize].to_vec());
+        }
+        names.sort();
+        assert_eq!(
+            names,
+            std::vec![b"f0".to_vec(), b"f1".to_vec(), b"f6".to_vec()]
+        );
+
+        // Sectors agree with the fs view: three entries, the
+        // truncated f0 body is exactly the acked write, and no
+        // refused state was left for a collateral flush.
+        let sectors = wave28_sector_image(&mut client);
+        assert_eq!(u32::from_le_bytes(sectors[0][8..12].try_into().unwrap()), 3);
+        assert_eq!(&sectors[1][..2], b"XX");
+
+        client.close(fd).unwrap();
+        client.close(dirfd).unwrap();
     }
 }
