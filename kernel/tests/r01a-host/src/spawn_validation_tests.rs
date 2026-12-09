@@ -4539,3 +4539,301 @@ fn arg_block_configure_funnel_refusal_exits_pin() {
         "commit Err branch must store no arg block (refusal stores no plan)"
     );
 }
+
+// ---------------------------------------------------------------------
+// Lane 3 proc19: spawn admission accounting over `SpawnTable`.
+// The ledger is host-mountable (`crate::spawn` in the harness lib is
+// the production `kernel/src/sched/spawn.rs`), so the accounting is
+// pinned behaviorally, with the oracle derived from the body:
+// `new` starts `used == 0`; `spawn` runs `validate_request` first,
+// then claims the lowest free slot (`occupied = true`, `used += 1`)
+// or returns `TableFull` mutating nothing; `release` refuses
+// out-of-range or already-free slots mutating nothing, otherwise
+// clears the slot and decrements `used` by exactly one. These legs
+// extend the wave-7 ledger checks (full-table and one release) with
+// the N=1 and N=0 boundaries, repeated at-cap refusal, empty-table
+// release, lowest-free reuse among several holes, and a 128-step
+// interleaved admit/release run against an independent slot model.
+
+/// Admit-to-cap at the smallest non-zero capacity: the first spawn
+/// fills the sole slot and the next valid spawn is refused.
+#[test]
+fn admission_accounting_admit_to_cap_exact_slot_n1() {
+    let mut table = SpawnTable::<1>::new();
+    assert_eq!(counts(&table), (0, 1));
+    assert!(!table.is_full());
+    let (args, caps, wins) = valid_parts();
+    let slot = table
+        .spawn(&request(TEXT_BASE + 0x10, &args, &caps, &wins))
+        .expect("first spawn into N=1 must be admitted");
+    assert_eq!(slot, 0);
+    assert_eq!(counts(&table), (1, 0));
+    assert!(table.is_full());
+    let err = table
+        .spawn(&request(TEXT_BASE + 0x20, &args, &caps, &wins))
+        .expect_err("second spawn into N=1 must be refused");
+    assert_eq!(err, SpawnError::TableFull);
+    assert_eq!(err.reason(), "spn-table-full");
+    assert_eq!(counts(&table), (1, 0), "at-cap refusal mutated the ledger");
+}
+
+/// Repeated valid spawns at capacity each return the typed
+/// `TableFull` refusal, the count never moves, and a later release
+/// still frees exactly the released slot (the refusals claimed no
+/// phantom slot and consumed no real one).
+#[test]
+fn admission_accounting_admit_at_cap_repeated_refusal_unchanged() {
+    let mut table = SpawnTable::<3>::new();
+    let (args, caps, wins) = valid_parts();
+    for expect_slot in 0..3 {
+        let slot = table
+            .spawn(&request(TEXT_BASE + 0x10, &args, &caps, &wins))
+            .expect("fill spawn must succeed");
+        assert_eq!(slot, expect_slot);
+    }
+    assert_eq!(counts(&table), (3, 0));
+    for attempt in 0..3 {
+        let err = table
+            .spawn(&request(TEXT_BASE + 0x20 + attempt, &args, &caps, &wins))
+            .expect_err("spawn at capacity must be refused");
+        assert_eq!(err, SpawnError::TableFull, "attempt {attempt}");
+        assert_eq!(
+            counts(&table),
+            (3, 0),
+            "attempt {attempt} mutated the ledger"
+        );
+        assert!(table.is_full());
+    }
+    assert!(table.release(1), "release of a live slot must succeed");
+    assert_eq!(counts(&table), (2, 1));
+    let slot = table
+        .spawn(&request(TEXT_BASE + 0x30, &args, &caps, &wins))
+        .expect("spawn after one release must succeed");
+    assert_eq!(slot, 1, "the single freed slot must be re-claimed");
+    assert_eq!(counts(&table), (3, 0));
+}
+
+/// Release-after-admit frees exactly one slot: a middle release
+/// (plus its double-release and the `slot == N` boundary) leaves
+/// the other three slots claimed, and reuse is lowest-free among
+/// several holes — never a still-occupied slot.
+#[test]
+fn admission_accounting_release_middle_frees_exactly_one_lowest_reuse() {
+    let mut table = SpawnTable::<4>::new();
+    let (args, caps, wins) = valid_parts();
+    for expect_slot in 0..4 {
+        let slot = table
+            .spawn(&request(TEXT_BASE + 0x10, &args, &caps, &wins))
+            .expect("fill spawn must succeed");
+        assert_eq!(slot, expect_slot);
+    }
+    assert!(table.release(2), "release of a live middle slot must succeed");
+    assert_eq!(counts(&table), (3, 1), "one release must free exactly one");
+    assert!(!table.is_full());
+    assert!(!table.release(2), "double release must be refused");
+    assert!(!table.release(4), "slot == N must be refused");
+    assert_eq!(counts(&table), (3, 1), "refused releases drifted the ledger");
+    let slot = table
+        .spawn(&request(TEXT_BASE + 0x20, &args, &caps, &wins))
+        .expect("spawn into the single hole must succeed");
+    assert_eq!(slot, 2, "the only free slot must be re-claimed");
+    assert_eq!(counts(&table), (4, 0));
+    assert!(table.release(3));
+    assert!(table.release(1));
+    assert_eq!(counts(&table), (2, 2));
+    let slot = table
+        .spawn(&request(TEXT_BASE + 0x30, &args, &caps, &wins))
+        .expect("spawn into two holes must succeed");
+    assert_eq!(slot, 1, "lowest free slot must win among holes {{1, 3}}");
+    let slot = table
+        .spawn(&request(TEXT_BASE + 0x40, &args, &caps, &wins))
+        .expect("spawn into the last hole must succeed");
+    assert_eq!(slot, 3);
+    assert_eq!(counts(&table), (4, 0));
+    assert!(table.is_full());
+}
+
+/// Release on a never-admitted table refuses for every slot choice
+/// (in-range free, `slot == N`, and `usize::MAX`) and never
+/// underflows: `used` stays 0 rather than wrapping or panicking on
+/// the guarded decrement, and the first real spawn still lands in
+/// slot 0.
+#[test]
+fn admission_accounting_release_on_empty_never_underflows() {
+    let mut table = SpawnTable::<3>::new();
+    for slot in [0usize, 1, 2, 3, usize::MAX] {
+        assert!(!table.release(slot), "empty-table release({slot}) must refuse");
+        assert_eq!(counts(&table), (0, 3), "release({slot}) drifted the ledger");
+        assert!(!table.is_full());
+    }
+    let (args, caps, wins) = valid_parts();
+    let slot = table
+        .spawn(&request(TEXT_BASE + 0x10, &args, &caps, &wins))
+        .expect("spawn after refused empty releases must succeed");
+    assert_eq!(slot, 0);
+    assert_eq!(counts(&table), (1, 2));
+    assert!(!table.release(1), "release of a never-admitted neighbor must refuse");
+    assert_eq!(counts(&table), (1, 2));
+    assert!(table.release(0), "release of the admitted slot must succeed");
+    assert_eq!(counts(&table), (0, 3));
+    assert!(!table.release(0), "double release must refuse");
+    assert_eq!(counts(&table), (0, 3), "ledger must rest at empty, not underflowed");
+}
+
+/// Zero-capacity boundary derived from the body: `new` is already
+/// full (`used >= N` is `0 >= 0`), a valid spawn falls through the
+/// empty scan to `TableFull`, validation still precedes capacity,
+/// and every release refuses — all with the count pinned at 0.
+#[test]
+fn admission_accounting_zero_capacity_refuses_without_drift() {
+    let mut table = SpawnTable::<0>::new();
+    assert_eq!(counts(&table), (0, 0));
+    assert!(table.is_full(), "N=0 must report full from construction");
+    let (args, caps, wins) = valid_parts();
+    let err = table
+        .spawn(&request(TEXT_BASE + 0x10, &args, &caps, &wins))
+        .expect_err("valid spawn into N=0 must be refused");
+    assert_eq!(err, SpawnError::TableFull);
+    assert_eq!(counts(&table), (0, 0));
+    let err = table
+        .spawn(&request(0, &args, &caps, &wins))
+        .expect_err("invalid spawn into N=0 must fail validation first");
+    assert_eq!(err, SpawnError::InvalidEntryPoint);
+    assert_eq!(counts(&table), (0, 0), "N=0 refusal mutated the ledger");
+    assert!(!table.release(0), "release into N=0 must refuse");
+    assert!(!table.release(usize::MAX), "release(usize::MAX) into N=0 must refuse");
+    assert_eq!(counts(&table), (0, 0));
+    assert!(table.is_full());
+}
+
+/// Interleaved admit/release accounting against an independent
+/// slot model over 128 deterministic steps: every spawn must land
+/// in the model's lowest free slot (or be `TableFull` when the
+/// model is full), every release must match the model's
+/// occupied-and-in-range oracle (double and out-of-range releases
+/// included), and after each step `used`/`free`/`is_full` must
+/// equal the model — so no admit or release can leak, double-count,
+/// or lose a slot at any point in the sequence.
+#[test]
+fn admission_accounting_interleaved_cycles_match_model_oracle() {
+    let mut table = SpawnTable::<4>::new();
+    let (args, caps, wins) = valid_parts();
+    let mut model = [false; 4];
+    let mut state: u64 = 0x853c_49e6_748f_ea9b;
+    for step in 0..128usize {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        let pick = ((state >> 32) as usize) % 6;
+        if pick <= 2 {
+            let expect_free = model.iter().position(|occupied| !*occupied);
+            let result = table.spawn(&request(TEXT_BASE + 0x10, &args, &caps, &wins));
+            match expect_free {
+                Some(slot) => {
+                    assert_eq!(result, Ok(slot), "step {step}: spawn slot");
+                    model[slot] = true;
+                }
+                None => {
+                    assert_eq!(result, Err(SpawnError::TableFull), "step {step}: spawn at cap");
+                }
+            }
+        } else {
+            let slot = ((state >> 16) as usize) % 6;
+            let expect = slot < 4 && model[slot];
+            assert_eq!(table.release(slot), expect, "step {step}: release({slot})");
+            if expect {
+                model[slot] = false;
+            }
+        }
+        let used_model = model.iter().filter(|occupied| **occupied).count();
+        assert_eq!(table.used(), used_model, "step {step}: used");
+        assert_eq!(table.free(), 4 - used_model, "step {step}: free");
+        assert_eq!(counts(&table), (used_model, 4 - used_model), "step {step}: counts");
+        assert_eq!(table.is_full(), used_model == 4, "step {step}: is_full");
+    }
+}
+
+/// Source pin enumerating every ledger mutation site in `spawn.rs`:
+/// exactly one reset (`used: 0` in `new`), one increment
+/// (`used += 1` in `spawn`, strictly after the `validate_request?`
+/// refusal exit and the free-slot test, with `TableFull` after it),
+/// and one decrement (`used -= 1` in `release`, strictly after the
+/// range/occupied refusal guard). No other `self.used` mutation
+/// exists in the ledger window.
+#[test]
+fn admission_accounting_mutation_sites_after_refusal_exits_pin() {
+    let spawn = crate::source_pins::read_anchor("kernel/src/sched/spawn.rs");
+    let ledger_at = spawn
+        .find("pub struct SpawnTable<const N: usize>")
+        .expect("SpawnTable ledger must exist in spawn.rs");
+    let ledger = &spawn[ledger_at..];
+    assert_eq!(
+        ledger.matches("used: 0,").count(),
+        1,
+        "ledger must hold exactly one reset (used: 0 in new)"
+    );
+    assert_eq!(
+        ledger.matches("self.used += 1;").count(),
+        1,
+        "ledger must hold exactly one increment site"
+    );
+    assert_eq!(
+        ledger.matches("self.used -= 1;").count(),
+        1,
+        "ledger must hold exactly one decrement site"
+    );
+    assert_eq!(
+        ledger.matches("self.used =").count(),
+        0,
+        "no ledger assignment may reset self.used outside new"
+    );
+    assert_eq!(
+        ledger.matches("self.occupied[slot] = true;").count(),
+        1,
+        "ledger must hold exactly one claim store"
+    );
+    assert_eq!(
+        ledger.matches("self.occupied[slot] = false;").count(),
+        1,
+        "ledger must hold exactly one free store"
+    );
+    let validate_at = ledger
+        .find("validate_request(req)?;")
+        .expect("spawn must validate before claiming");
+    let claim_at = ledger
+        .find("self.occupied[slot] = true;")
+        .expect("spawn claim store must exist");
+    let incr_at = ledger
+        .find("self.used += 1;")
+        .expect("spawn increment must exist");
+    let full_at = ledger
+        .find("Err(SpawnError::TableFull)")
+        .expect("spawn full-table refusal must exist");
+    assert!(
+        validate_at < claim_at && claim_at < incr_at && incr_at < full_at,
+        "increment must sit after validation and the claim store, before TableFull"
+    );
+    let guard_at = ledger
+        .find("if slot >= N || !self.occupied[slot]")
+        .expect("release guard must exist");
+    let free_store_at = ledger
+        .find("self.occupied[slot] = false;")
+        .expect("release free store must exist");
+    let decr_at = ledger
+        .find("self.used -= 1;")
+        .expect("release decrement must exist");
+    assert!(
+        guard_at < free_store_at && free_store_at < decr_at,
+        "decrement must sit strictly after the release refusal guard"
+    );
+    assert_eq!(
+        ledger.matches("N - self.used").count(),
+        1,
+        "free() must derive from the single used counter exactly once"
+    );
+    assert_eq!(
+        ledger.matches("self.used >= N").count(),
+        1,
+        "is_full() must compare the single used counter exactly once"
+    );
+}
