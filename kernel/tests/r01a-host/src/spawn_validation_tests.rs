@@ -7003,3 +7003,210 @@ fn arg_block_provisioned_dest_destroy_candidate_exclusion_pin() {
         "delivery must target the configured rsp page (the provisioned page on this shape)"
     );
 }
+
+// ---------------------------------------------------------------------
+// Wave-25 Lane 3 (proc24): the MANUAL stack path residual left by
+// proc23. When CONFIGURE carries `user_stack_top != 0`, the
+// configurator-chosen VA may be Frame-mapped (outside the
+// provisioned-dest Frame-mint census). Reachable shape pinned
+// below, link by link, all sequential (no race needed):
+// (1) CONFIGURE accepts any canonical 16-byte-aligned stack top
+//     with no mapped/ownership check (`validate_user_stack_top`);
+//     the manual arm stores it bare (`provisioned = None`).
+// (2) Either map door may place a Frame page at that VA in the
+//     peer VSpace: owner-or-REVOKE authority, foreign-VSpace decode
+//     via registration-owner or WRITE-TCB-cap legs, already-mapped
+//     refusal only for an occupied VA; `add_mapping` records the
+//     live (vspace, VA) on the FrameObject.
+// (3) Delivery holds EDIT+THREADS+admission only — never CAP_SPACE
+//     — and copies through live PTEs (`copy_to_user_in_vspace`
+//     revalidates translation, which a freed-but-mapped phys
+//     still passes).
+// (4) `destroy_cspace` holds CAP_SPACE only, refuses TCB-bearing
+//     cspaces (the peer TCB cap need not live in the Frame's
+//     cspace), frees sole-reference Frames/untyped ranges to the
+//     PMM by cap-reference count alone (`object_referenced` scans
+//     caps, never mappings), and never unmaps. Sole copy in a
+//     TCB-less cspace + SYS_PROCESS_EXIT on that cspace (sibling
+//     scan is same-VSpace only, so the peer in another VSpace is
+//     untouched) therefore frees the destination phys while its
+//     PTE persists; the next peer START copies into freed phys.
+// (5) `revoke_cap_in_slot` alone cannot do this: it removes caps
+//     and frees no PMM/unmaps nothing (pinned as the refuted leg).
+// The fix pin (`arg_block_cspace_destroy_refuses_mapped_frame_pin`)
+// requires destroy to refuse, before any free, when a candidate
+// Frame — or any frame inside a candidate untyped — still has
+// live mappings. Fail-closed mirrors the post-clear TCB refusal.
+// ---------------------------------------------------------------------
+
+/// Shape links (1)-(5) above, each with its exact production anchor.
+#[test]
+fn arg_block_manual_dest_frame_free_while_mapped_shape_pin() {
+    let helpers = crate::source_pins::read_anchor("kernel/src/syscall/helpers.rs");
+    let validate = window_from(
+        &helpers,
+        "pub(super) fn validate_user_stack_top(",
+        "pub(super) fn validate_user_rflags(",
+    );
+    assert!(
+        validate.contains("USER_CANONICAL_TOP")
+            && validate.contains("user stack top must be 16-byte aligned")
+            && !validate.contains("translate"),
+        "manual stack top must be canonical+aligned only, with no mapped check"
+    );
+    let decode = window_from(
+        &helpers,
+        "pub(super) fn decode_vspace_root_for_caller(",
+        "pub(super) fn thread_cspace_root_id(",
+    );
+    assert!(
+        decode.contains("caller_has_tcb_write_cap_for_vspace(caller_cspace_root, root)"),
+        "foreign-VSpace decode must admit the WRITE-TCB-cap leg"
+    );
+
+    let arm = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    assert!(
+        arm.contains("(user_stack_top, None)"),
+        "the manual CONFIGURE arm must store the stack top bare, with no provisioned phys"
+    );
+    let frame_map = window_from(&arm, "SYS_FRAME_MAP => {", "SYS_FRAME_UNMAP => {");
+    assert!(
+        frame_map.contains("frame_obj.owner_cspace_root() != caller_root")
+            && frame_map.contains("CapRights::REVOKE")
+            && frame_map.contains("add_mapping(vspace_root, user_vaddr.as_u64(), frame.rdx, caller_root)"),
+        "SYS_FRAME_MAP must admit owner-or-REVOKE and record the live mapping"
+    );
+    let vspace_map = window_from(
+        &arm,
+        "SYS_VSPACE_MAP_FRAME => {",
+        "SYS_IOPORT_ENABLE => {",
+    );
+    assert!(
+        vspace_map.contains("decode_vspace_root_for_caller(frame.rsi, caller_root)")
+            && vspace_map.contains("frame_obj.owner_cspace_root() != caller_root")
+            && vspace_map.contains("add_mapping(target_vspace, user_vaddr, map_flags, caller_root)"),
+        "SYS_VSPACE_MAP_FRAME must admit foreign VSpaces and record the live mapping"
+    );
+    let exit = window_from(&arm, "SYS_PROCESS_EXIT =>", "Mark dying + block permanently");
+    let has_tcb_at = exit
+        .find("cspace_has_tcb_caps(own_cspace)")
+        .expect("PROCESS_EXIT must preflight TCB caps in the own cspace");
+    let sibling_at = exit
+        .find("tcb.vspace_root == own_vspace")
+        .expect("PROCESS_EXIT siblings must be same-VSpace only");
+    let destroy_at = exit
+        .find("crate::cap::space::destroy_cspace(own_cspace)")
+        .expect("PROCESS_EXIT must destroy the own cspace");
+    assert!(
+        has_tcb_at < sibling_at && sibling_at < destroy_at,
+        "exit order must be TCB-cap preflight, same-VSpace sibling scan, own-cspace destroy"
+    );
+
+    let sched = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let deliver = deliver_fn_window(&sched);
+    assert!(
+        deliver.contains("with_page_table_edit_locked")
+            && deliver.contains("vspace_thread_admission_begin(vspace)")
+            && !deliver.contains("CAP_SPACE"),
+        "delivery must hold EDIT+THREADS+admission and never CAP_SPACE"
+    );
+    let usercopy = crate::source_pins::read_anchor("kernel/src/mm/usercopy.rs");
+    let u_start = usercopy
+        .find("pub fn copy_to_user_in_vspace(")
+        .expect("usercopy funnel must exist");
+    let u_rest = &usercopy[u_start..];
+    let u_win = &u_rest[..2000.min(u_rest.len())];
+    assert!(
+        u_win.contains("vmm.translate(VirtAddr::new(vaddr))")
+            && u_win.contains("validate_vspace_plan(&plan"),
+        "delivery copy must validate by live translation (freed-but-mapped phys passes)"
+    );
+
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    let destroy = window_from(&space, "pub fn destroy_cspace(", "impl CapabilitySpace {");
+    assert!(
+        destroy.contains("let mut space = CAP_SPACE.lock();")
+            && destroy.contains(".free(phys, order)")
+            && destroy.contains(".free(base, (size_bits - 12) as usize)")
+            && !destroy.contains(".mappings()")
+            && !destroy.contains("unmap_page")
+            && !destroy.contains("with_page_table_edit_locked")
+            && !destroy.contains("vspace_thread_admission"),
+        "destroy_cspace must free sole-reference phys under CAP_SPACE only, never consulting mappings or unmapping"
+    );
+    let referenced = window_from(
+        &space,
+        "fn object_referenced(",
+        "/// A2 bringup evidence",
+    );
+    assert!(
+        referenced.contains("cap.cap_type == cap_type && cap.object_ref == obj_id")
+            && !referenced.contains("mappings"),
+        "the zero-remaining-refs guard must count caps only, never mappings"
+    );
+    let has_tcb = window_from(
+        &space,
+        "pub fn cspace_has_tcb_caps(",
+        "/// Destroy a CSpace by root CNode id",
+    );
+    assert!(
+        has_tcb.contains("cap.cap_type == CapType::Tcb") && !has_tcb.contains("CapType::Frame"),
+        "the destroy TCB refusal must scan TCB caps only (a Frame-only cspace passes)"
+    );
+    let revoke = window_from(
+        &space,
+        "fn revoke_cap_in_slot(",
+        "/// Atomically derive and deposit",
+    );
+    assert!(
+        !revoke.contains("unmap_page") && !revoke.contains("PMM") && !revoke.contains(".free("),
+        "revoke must free no PMM and unmap nothing (revoke alone cannot free the destination)"
+    );
+}
+
+/// Fix pin: `destroy_cspace` must refuse before any free when a
+/// candidate Frame, or any frame inside a candidate untyped range,
+/// still has live mappings — the mapped-destination phys must never
+/// return to the PMM under a live PTE.
+#[test]
+fn arg_block_cspace_destroy_refuses_mapped_frame_pin() {
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    let destroy = window_from(&space, "pub fn destroy_cspace(", "impl CapabilitySpace {");
+    let refusal = "return Err(\"frame still mapped (unmap before cspace destroy)\");";
+    assert_eq!(
+        destroy.matches(refusal).count(),
+        1,
+        "destroy must carry exactly one mapped-frame refusal"
+    );
+    assert!(
+        destroy.contains("space.frame_has_live_mappings(")
+            && destroy.contains("space.untyped_has_mapped_frame("),
+        "the refusal must consult candidate Frames and frames inside candidate untypeds"
+    );
+    let refusal_at = destroy.find(refusal).expect("the mapped-frame refusal must exist");
+    let phase3_at = destroy
+        .find("Phase 3: free unreferenced objects")
+        .expect("object frees must be Phase 3");
+    assert!(
+        refusal_at < phase3_at,
+        "the mapped-frame refusal must precede every object free"
+    );
+    let frame_helper = window_from(
+        &space,
+        "fn frame_has_live_mappings(&self, frame_id: u64) -> bool",
+        "fn object_referenced(",
+    );
+    assert!(
+        frame_helper.contains(".mappings()") && frame_helper.contains("any(|slot| slot.is_some())"),
+        "the Frame helper must consult live mapping slots"
+    );
+    let untyped_helper = window_from(
+        &space,
+        "fn untyped_has_mapped_frame(&self, untyped_id: u64) -> bool",
+        "fn frame_has_live_mappings(&self, frame_id: u64) -> bool",
+    );
+    assert!(
+        untyped_helper.contains(".mappings()") && untyped_helper.contains("any(|slot| slot.is_some())"),
+        "the untyped helper must consult mappings of frames inside the range"
+    );
+}

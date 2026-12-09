@@ -1588,6 +1588,23 @@ pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'stati
         return Err("cspace still owns a TCB object (A3 ordering)");
     }
 
+    // A mapped Frame's phys must never return to the PMM while a PTE
+    // still names it (arg-block delivery copies through live PTEs):
+    // refuse before any free, mirroring the TCB preflight above.
+    // Covers directly-owned Frame candidates and frames inside
+    // candidate untyped ranges (freed wholesale below).
+    let mapped_frame =
+        candidates
+            .iter()
+            .any(|(cap_type, obj_id)| match cap_type {
+                CapType::Frame => space.frame_has_live_mappings(*obj_id),
+                CapType::Untyped => space.untyped_has_mapped_frame(*obj_id),
+                _ => false,
+            });
+    if mapped_frame {
+        return Err("frame still mapped (unmap before cspace destroy)");
+    }
+
     let mut report = DestroyCspaceReport {
         cnodes: 0,
         untypeds: 0,
@@ -1703,6 +1720,36 @@ pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'stati
 }
 
 impl CapabilitySpace {
+    /// True when any frame inside the untyped's range still has a live
+    /// mapping (freeing the range would free mapped phys under live PTEs).
+    fn untyped_has_mapped_frame(&self, untyped_id: u64) -> bool {
+        let Some(extent) = self
+            .untypeds
+            .get((untyped_id - 1) as usize)
+            .and_then(|ut| ut.as_ref())
+            .map(|ut| (ut.base.as_u64(), 1u64 << ut.size_bits()))
+        else {
+            return false;
+        };
+        let (base, len) = extent;
+        self.frames.iter().flatten().any(|frame| {
+            let phys = frame.phys_base().as_u64();
+            let flen = 1u64 << frame.size_bits();
+            phys >= base
+                && phys + flen <= base + len
+                && frame.mappings().iter().any(|slot| slot.is_some())
+        })
+    }
+
+    /// True when the frame still has a live mapping in any VSpace.
+    fn frame_has_live_mappings(&self, frame_id: u64) -> bool {
+        self.frames
+            .get((frame_id - 1) as usize)
+            .and_then(|frame| frame.as_ref())
+            .map(|frame| frame.mappings().iter().any(|slot| slot.is_some()))
+            .unwrap_or(false)
+    }
+
     /// True when any cnode in the registry still holds a capability of the
     /// given type referencing `obj_id` (read-only registry scan).
     fn object_referenced(&self, cap_type: CapType, obj_id: u64) -> bool {
