@@ -71,7 +71,7 @@ fn lane8_wave38_recv_all_census_pin() {
     assert_eq!(count(&try_recv, "while got < frames {"), 1, "frame loop census in try_recv");
     assert_eq!(count(&try_recv, "got += 1;"), 1, "frame loop step census in try_recv");
     assert_eq!(count(&try_recv, "if frames == 0 || frames > SHELL_VFS_REPLY_MAX_FRAMES {"), 1, "frame count cap guard census");
-    assert_eq!(count(&main, "decode_reply"), 1, "decode_reply naming census in main");
+    assert_eq!(count(&main, "decode_reply"), 2, "decode_reply naming census in main (wave40: + serve_one trailer gate)");
     assert_eq!(count(&try_recv, "wire_transport::decode_reply(&buf[..frames * WIRE_FRAME_BYTES])"), 1, "decode_reply call census in try_recv");
     assert_eq!(count(&try_recv, "ShellVfsRecvOutcome::Decoded {"), 1, "Decoded construction census in try_recv");
     assert!(idx(&try_recv, "shell_vfs_recv_frame(&mut first)") < idx(&try_recv, "while got < frames {"), "first recv before frame loop");
@@ -131,7 +131,7 @@ fn lane8_wave38_frame_count_source_pin() {
 #[test]
 fn lane8_wave38_serial_suite_recount_pin() {
     let suite = source_pins::read_anchor("tools/test_serial_log_markers.py");
-    assert_eq!(count(&suite, "def test_"), 50, "serial suite test definition census (wave38: 42+3, wave39: +5)");
+    assert_eq!(count(&suite, "def test_"), 55, "serial suite test definition census (wave40: +5 grant-success)");
     assert_eq!(count(&suite, "def test_wave38_census_keys_and_earn_coverage"), 1, "wave38 census keys test census");
     assert_eq!(count(&suite, "def test_wave38_unpatterned_kernel_init_literals_no_credit"), 1, "wave38 unpatterned literals test census");
 }
@@ -146,7 +146,7 @@ fn lane8_wave38_serial_suite_recount_pin() {
 #[test]
 fn lane8_wave38_vb_decide_recount_pin() {
     let vb = source_pins::read_anchor("shared/src/vb_decide.rs");
-    assert_eq!(count(&vb, "#[test]"), 135, "vb_decide source test census (wave39: +3 HelloAck)");
+    assert_eq!(count(&vb, "#[test]"), 140, "vb_decide source test census (wave39: +3, wave40: +5 Err)");
 }
 
 // ---------------------------------------------------------------------

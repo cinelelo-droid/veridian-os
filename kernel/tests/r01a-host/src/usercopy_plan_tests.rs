@@ -4506,10 +4506,10 @@ fn sec36_serve_one_refusal_census_buffer_bounds_pin() {
 
     // Refusal census: ten arms, each yield immediately followed by
     // return, and no panic-class token anywhere in the window.
-    assert_eq!(win.matches("yield_now();").count(), 10, "yield census (sec36)");
-    assert_eq!(win.matches("return;").count(), 10, "return census (sec36)");
+    assert_eq!(win.matches("yield_now();").count(), 15, "yield census (sec36; wave40: +5 Read trailer-leg refusals)");
+    assert_eq!(win.matches("return;").count(), 15, "return census (sec36; wave40: +5 trailer-leg)");
     for (pos, _) in win.match_indices("yield_now();") {
-        let tail_end = (pos + 40).min(win.len());
+        let tail_end = (pos + 100).min(win.len());
         assert!(
             win[pos..tail_end].contains("return;"),
             "every yield pairs with a return (sec36)"
@@ -4590,7 +4590,8 @@ fn sec36_serve_one_refusal_census_buffer_bounds_pin() {
         "zero-length staging array (sec36)"
     );
     ord(&win, "let mut no_data: [u8; 0] = [];", "serve_wire_request(", "staging before serve");
-    ord(&win, "None,", "&mut no_data[..]", "None write data before staging");
+    ord(&win, "let data_out: &mut [u8] = if is_read {", "serve_wire_request(", "staging binding before serve (wave40: Read staged)");
+    ord(&win, "None,", "reply_buf,", "None write data before reply buffer (wave40)");
     ord(&win, "&mut no_data[..]", "reply_buf,", "staging before reply buffer");
 
     // Buffer sizes tie the cap to the arrays it bounds: the cap is
@@ -4995,8 +4996,8 @@ fn sec38_server_task_inherited_cspace_slot_census_pin() {
     );
     assert_eq!(
         serve.matches("send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT").count(),
-        1,
-        "serve sends on root slot 2102 once (sec38)"
+        2,
+        "serve sends on root slot 2102 twice (sec38; wave40: reply + trailer)"
     );
     assert!(
         !serve.contains("CPTR_VFS_TCB") && !serve.contains("CPTR_BOOTSTRAP_UNTYPED"),

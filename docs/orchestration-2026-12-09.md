@@ -1632,3 +1632,46 @@ Not yet re-demonstrated on this line/host. Alpha-line evidence
 on the alpha lineage only. Criteria 1-10 from the milestone brief are tracked
 in lane reports; none is claimed INTERACTIVELY-VALIDATED until a human-driven
 session is observed. QEMU absence blocks boot criteria on this host.
+
+## Wave 40 (deadline run, integrated locally 619e22c6f + integrator flips)
+
+Base 9d8933df8 (wave39 pushed). Nine lanes merged low-to-high risk, zero
+conflicts. Integrator pin flips only (censuses), no production change.
+
+- Lane1 shell38 (ec7cdc37b): server Read data leg LANDED in
+  vfs_server_serve_one. Staged VFS_SERVER_DATA_BUF, data_out passed to
+  serve_wire_request (Read stages data, others zero-length no_data),
+  trailer frames via encode_data sent to CPTR_VFS_REPLY_ENDPOINT after
+  reply frames iff Read+is_ok, mirroring queue pump. Shell-side trailer
+  drain NOT done (documented limit: shell never sends Read yet).
+- Lane2 vfs38 (d46df8e6d): vb_decide Err-path decode pins (+5 tests,
+  census 135->140 shared).
+- Lane3 proc39 (908079c5b): process lifecycle pins/audit.
+- Lane4 linuxboot39 (8672186f): E820 boundary pins.
+- Lane5 bridge39 (9a0925d70): bridge/session pins.
+- Lane6 boot39 (32279a464): serial suite +5 grant-success spawned
+  tests (census 50->55).
+- Lane7 sec38 (6beed85eb): sec36 serve census updated (yields 10->15,
+  returns 10->15, pairing window widened 40->100, staging order pin
+  rewritten for data_out binding); F1 dedicated server cspace still
+  open (census verdict stands: serve loop touches neither 2100 nor
+  slot1 by body, reachability documented).
+- Lane8 verify39 (5c6a2eb66), Lane9 ci38 (568e05f9a): verify/CI pins.
+
+Architect gates on integrated tip (all green):
+- r01a full: 2207 passed, 0 failed, 19 ignored (+ doctests ok)
+- veridian-vfs-proto --lib: 1419 passed, 0 failed
+- shared vb_decide: 140 passed, 0 failed
+- check-abi-freeze rc0, check-cspace-slots rc0, check-inv-sym-parity rc0
+- fixtures: first-boot 62, s10 29, phase4-esp 76, serial markers OK (55)
+- kernel ELF: 12520864 B (unchanged, no wave40 kernel prod change)
+- init: 408856 B sha256 35a5f897d3e5e0a44e1d... (Lane1 measurement
+  reproduced exactly by architect from canonical path)
+- D1 pin: sha256 e4af856c...5f4a 8388608 B MATCH
+- ESP pin: match (15677440 B, tools/esp-sha256.pin)
+
+Status remains TESTED only. Nothing BOOTED on solo-integration; QEMU
+absent on this host (user sudo install pending). Next: shell trailer
+drain + cat Read content (open handle + Read + trailer + verbatim
+print), partial-grant cleanup question, F1 dedicated server cspace,
+then QEMU install and first real boot.

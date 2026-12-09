@@ -58,8 +58,8 @@ fn lane8_wave37_entry_loop_census_pin() {
     let serve = window(&main, "fn vfs_server_serve_one()", "fn vfs_server_thread_entry()");
     assert_eq!(count(&serve, "recv_word(vfs_boot::CPTR_VFS_ENDPOINT"), 2, "serve_one request recv census");
     assert_eq!(count(&serve, "serve_wire_request("), 1, "serve_one dispatch census");
-    assert_eq!(count(&serve, "send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT"), 1, "serve_one reply send census");
-    assert_eq!(count(&serve, "yield_now();"), 10, "serve_one refusal yield census");
+    assert_eq!(count(&serve, "send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT"), 2, "serve_one reply send census (wave40: + trailer send)");
+    assert_eq!(count(&serve, "yield_now();"), 15, "serve_one refusal yield census (wave40: +5 trailer-leg)");
     assert_eq!(count(&serve, "addr_of_mut!(VFS_SERVER_RETAINED)"), 1, "serve_one retained read census");
 
     let entry = window(&main, "fn vfs_server_thread_entry()", "fn boot_vfs_server()");
@@ -88,11 +88,11 @@ fn lane8_wave37_frame_only_contract_pin() {
     assert_eq!(count(&serve, "let mut no_data: [u8; 0] = [];"), 1, "zero-length data buffer declaration census");
     let call = window(&serve, "serve_wire_request(", "reply_buf,");
     assert_eq!(count(&call, "None,"), 1, "None data argument census in serve call");
-    assert_eq!(count(&call, "&mut no_data[..],"), 1, "zero-length buffer slice census in serve call");
-    assert!(idx(&call, "None,") < idx(&call, "&mut no_data[..],"), "None data before empty buffer slice");
+    assert_eq!(count(&call, "data_out,"), 1, "data_out staging census in serve call (wave40: Read staged, others zero-length)");
+    assert!(idx(&call, "None,") < idx(&call, "data_out,"), "None data before staging argument");
     let call_start = idx(&serve, "serve_wire_request(");
     let reply_arg = find_after(&serve, call_start, "reply_buf,");
-    assert!(call_start + idx(&call, "&mut no_data[..],") < reply_arg, "empty buffer before reply buffer argument");
+    assert!(call_start + idx(&call, "data_out,") < reply_arg, "staging argument before reply buffer argument");
 
     assert_eq!(count(&main, "Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"), 0, "seam arm census in main (wave39: grant landed)");
     assert_eq!(count(&main, "StepOutcome::SeamBlocked"), 1, "SeamBlocked outcome census in main");
@@ -118,9 +118,9 @@ fn lane8_wave37_reply_endpoint_const_pin() {
     assert_eq!(count(&boot, "CPTR_VFS_REPLY_ENDPOINT"), 4, "reply endpoint vfs_boot naming census");
 
     let main = source_pins::read_anchor("init/src/main.rs");
-    assert_eq!(count(&main, "CPTR_VFS_REPLY_ENDPOINT"), 3, "reply endpoint main naming census (wave39: serve send + grant retype + grant mint)");
+    assert_eq!(count(&main, "CPTR_VFS_REPLY_ENDPOINT"), 4, "reply endpoint main naming census (wave40: + trailer send)");
     let serve = window(&main, "fn vfs_server_serve_one()", "fn vfs_server_thread_entry()");
-    assert_eq!(count(&serve, "vfs_boot::CPTR_VFS_REPLY_ENDPOINT"), 1, "reply endpoint serve use census");
+    assert_eq!(count(&serve, "vfs_boot::CPTR_VFS_REPLY_ENDPOINT"), 2, "reply endpoint serve use census (wave40: reply + trailer sends)");
 }
 
 // ---------------------------------------------------------------------
@@ -134,7 +134,7 @@ fn lane8_wave37_reply_endpoint_const_pin() {
 #[test]
 fn lane8_wave37_serial_suite_recount_pin() {
     let suite = source_pins::read_anchor("tools/test_serial_log_markers.py");
-    assert_eq!(count(&suite, "def test_"), 50, "serial suite test definition census (wave38: +3, wave39: +5 grant/ready)");
+    assert_eq!(count(&suite, "def test_"), 55, "serial suite test definition census (wave40: +5 grant-success spawned)");
     assert_eq!(count(&suite, "def test_wave37_vfs_shell_literals_exist_in_init_source"), 1, "wave37 serial literals test census");
 }
 

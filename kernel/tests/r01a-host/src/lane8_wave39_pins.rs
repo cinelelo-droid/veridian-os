@@ -119,7 +119,7 @@ fn lane8_wave39_transport_true_ready_route_pin() {
 #[test]
 fn lane8_wave39_serial_suite_recount_pin() {
     let suite = source_pins::read_anchor("tools/test_serial_log_markers.py");
-    assert_eq!(count(&suite, "def test_"), 50, "serial suite test definition census (wave38: 42+3, wave39: +5)");
+    assert_eq!(count(&suite, "def test_"), 55, "serial suite test definition census (wave40: +5 grant-success)");
     assert_eq!(count(&suite, "def test_wave39_grant_ready_step_literals_exist_in_source"), 1, "wave39 grant ready literals test census");
 }
 
@@ -133,7 +133,7 @@ fn lane8_wave39_serial_suite_recount_pin() {
 #[test]
 fn lane8_wave39_vb_decide_recount_pin() {
     let vb = source_pins::read_anchor("shared/src/vb_decide.rs");
-    assert_eq!(count(&vb, "#[test]"), 135, "vb_decide source test census (wave39: +3 HelloAck)");
+    assert_eq!(count(&vb, "#[test]"), 140, "vb_decide source test census (wave39: +3, wave40: +5 Err)");
     assert_eq!(135 - 11, 124, "pre-wave35 baseline derivation (3 wave35 + 2 wave36 + 1 wave37 + 2 wave38 + 3 wave39 lane5 tests)");
 }
 
