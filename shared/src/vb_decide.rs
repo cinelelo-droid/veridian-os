@@ -7099,4 +7099,404 @@ mod tests {
         assert_eq!(cells, 21);
         assert_eq!(code2 + code5 + no_code, cells);
     }
+
+    // ── FUNC correlation lifecycle pins (wave 21) ──
+    //
+    // Lifecycle complement to the wave-20 refusal-code grids:
+    // multi-slot issue/complete sequences through the public
+    // probes (`is_func_request_outstanding`, `len`/`contains`),
+    // exact-slot completion, completed-slot reuse, code-9
+    // refusals for unknown/completed responses in a populated
+    // table, exact one-slot freeing at the full table, and
+    // independence of the ping slot from the FUNC table in
+    // both directions (including numeric collisions).
+
+    #[test]
+    fn func_lifecycle_issue_contains_and_exact_slot_completion() {
+        // Issue -> outstanding contains at every step; a
+        // FuncResp completes exactly its matching slot and
+        // leaves every other entry untouched, in any order.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = acked_ready_session();
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(session.func_correlation().len(), 0);
+        for (step, id) in [11u32, 12, 13].iter().enumerate() {
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::FuncReq { request_id: *id }),
+                Ok(VbDispatchEvent::Accepted {
+                    op: VbDispatchOp::FuncReq { request_id: *id },
+                    negotiated: granted,
+                }),
+                "issue id {id}"
+            );
+            assert!(
+                session.is_func_request_outstanding(*id),
+                "issued id {id} outstanding"
+            );
+            assert_eq!(
+                session.func_correlation().len(),
+                step + 1,
+                "len after issuing {id}"
+            );
+            for later in [11u32, 12, 13] {
+                if later > *id {
+                    assert!(
+                        !session.is_func_request_outstanding(later),
+                        "id {later} not yet issued"
+                    );
+                }
+            }
+        }
+        // Complete the middle entry first: exactly it leaves.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 12 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 12,
+                negotiated: granted,
+            })
+        );
+        assert!(!session.is_func_request_outstanding(12));
+        assert!(session.is_func_request_outstanding(11), "neighbour 11 survives");
+        assert!(session.is_func_request_outstanding(13), "neighbour 13 survives");
+        assert_eq!(session.func_correlation().len(), 2);
+        // Complete out of order (13 before 11).
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 13 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 13,
+                negotiated: granted,
+            })
+        );
+        assert!(!session.is_func_request_outstanding(13));
+        assert!(session.is_func_request_outstanding(11));
+        assert_eq!(session.func_correlation().len(), 1);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 11 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 11,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert!(session.func_correlation().is_empty());
+        assert!(session.is_ready());
+    }
+
+    #[test]
+    fn func_lifecycle_completed_slot_reusable_and_stale_resp_unknown9() {
+        // After completion the same id issues again (exact
+        // Accepted) alongside the survivors; a response for a
+        // completed, never-issued or reserved id refuses exact
+        // UnknownRequest code 9 and mutates nothing.
+        assert_eq!(VB_ERR_REQ_UNKNOWN, 9);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = acked_ready_session();
+        for id in [21u32, 22, 23] {
+            let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: id });
+        }
+        assert_eq!(session.func_correlation().len(), 3);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 22 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 22,
+                negotiated: granted,
+            })
+        );
+        // Stale (completed) response: code 9, survivors untouched.
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 22 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 22,
+                code: VB_ERR_REQ_UNKNOWN,
+            })
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("stale FuncResp{{22}}"),
+        );
+        assert!(session.is_func_request_outstanding(21));
+        assert!(session.is_func_request_outstanding(23));
+        assert_eq!(session.func_correlation().len(), 2);
+        // Never-issued and reserved responses: same code-9 refusal.
+        for id in [99u32, VB_TAG_NONE] {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::FuncResp { request_id: id }),
+                Err(VbDispatchError::UnknownRequest {
+                    request_id: id,
+                    code: VB_ERR_REQ_UNKNOWN,
+                }),
+                "unknown FuncResp{{{id}}}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("unknown FuncResp{{{id}}}"),
+            );
+        }
+        assert!(!session.is_func_request_outstanding(VB_TAG_NONE));
+        // The completed slot is reusable under the same id...
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 22 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 22 },
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_func_request_outstanding(22));
+        assert!(session.is_func_request_outstanding(21));
+        assert!(session.is_func_request_outstanding(23));
+        assert_eq!(session.func_correlation().len(), 3);
+        // ...and completes again, after which it is stale once more.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 22 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 22,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 22 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 22,
+                code: VB_ERR_REQ_UNKNOWN,
+            })
+        );
+        assert_eq!(session.func_correlation().len(), 2);
+    }
+
+    #[test]
+    fn func_lifecycle_full_table_frees_exactly_one_slot_on_completion() {
+        // At the cap (8) a ninth fresh issue refuses exact
+        // InflightFull code 10 and records nothing; completing
+        // one (middle) entry frees exactly one slot — the
+        // refused id then issues, the next fresh id refuses
+        // code 10 again, and a second completion frees one more.
+        assert_eq!(VB_FUNC_OUTSTANDING_CAP, 8);
+        assert_eq!(VB_ERR_INFLIGHT_FULL, 10);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = acked_ready_session();
+        for id in 31..=38u32 {
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::FuncReq { request_id: id }),
+                Ok(VbDispatchEvent::Accepted {
+                    op: VbDispatchOp::FuncReq { request_id: id },
+                    negotiated: granted,
+                }),
+                "fill id {id}"
+            );
+        }
+        assert_eq!(session.func_correlation().len(), VB_FUNC_OUTSTANDING_CAP);
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 39 }),
+            Err(VbDispatchError::InflightFull {
+                request_id: 39,
+                code: VB_ERR_INFLIGHT_FULL,
+            })
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("full-table FuncReq{{39}}"),
+        );
+        assert!(!session.is_func_request_outstanding(39));
+        assert_eq!(session.func_correlation().len(), 8);
+        for id in 31..=38u32 {
+            assert!(session.is_func_request_outstanding(id), "held id {id}");
+        }
+        // Completing a middle entry frees exactly its slot.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 35 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 35,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.func_correlation().len(), 7);
+        assert!(!session.is_func_request_outstanding(35));
+        assert!(!session.is_func_request_outstanding(39), "39 not yet reissued");
+        for id in 31..=38u32 {
+            if id != 35 {
+                assert!(session.is_func_request_outstanding(id), "survivor {id}");
+            }
+        }
+        // The previously refused id fills the freed slot...
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 39 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 39 },
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_func_request_outstanding(39));
+        assert_eq!(session.func_correlation().len(), 8);
+        // ...and the table is full again: the next fresh id
+        // refuses code 10 (exactly one slot had freed).
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 40 }),
+            Err(VbDispatchError::InflightFull {
+                request_id: 40,
+                code: VB_ERR_INFLIGHT_FULL,
+            })
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("refilled FuncReq{{40}}"),
+        );
+        assert!(!session.is_func_request_outstanding(40));
+        // A second completion frees exactly one more slot.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 32 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 32,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.func_correlation().len(), 7);
+        assert!(!session.is_func_request_outstanding(32));
+        assert!(session.is_func_request_outstanding(39));
+        assert!(session.is_func_request_outstanding(31));
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 40 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 40 },
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_func_request_outstanding(40));
+        assert_eq!(session.func_correlation().len(), 8);
+    }
+
+    #[test]
+    fn func_ping_outstanding_independent_both_directions() {
+        // The ping slot and the FUNC table never complete each
+        // other — in either direction, and even when the ping
+        // tag numerically equals an outstanding FUNC id. Cross
+        // refusals (a FuncResp naming the ping nonce, a Pong
+        // naming a FUNC id) refuse code 9 and mutate nothing.
+        assert_eq!(VB_ERR_REQ_UNKNOWN, 9);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        // Direction A: a Pong completion leaves FUNC untouched.
+        let mut a = acked_ready_session();
+        assert_eq!(
+            dispatch(&mut a, VbDispatchOp::Ping { tag: 5, nonce: 50 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Ping { tag: 5, nonce: 50 },
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            a.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 5, nonce: 50 })
+        );
+        assert!(
+            !a.is_func_request_outstanding(5),
+            "recording a ping records no FUNC entry"
+        );
+        assert_eq!(a.func_correlation().len(), 0);
+        for id in [5u32, 6] {
+            let _ = dispatch(&mut a, VbDispatchOp::FuncReq { request_id: id });
+        }
+        assert_eq!(
+            a.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 5, nonce: 50 }),
+            "issuing FUNC leaves the ping exactly as recorded"
+        );
+        assert_eq!(
+            dispatch(&mut a, VbDispatchOp::Pong { tag: 5, nonce: 50 }),
+            Ok(VbDispatchEvent::PongCompleted {
+                tag: 5,
+                nonce: 50,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(a.outstanding_ping(), None);
+        assert!(a.is_func_request_outstanding(5), "Pong must not clear FUNC 5");
+        assert!(a.is_func_request_outstanding(6), "Pong must not clear FUNC 6");
+        assert_eq!(a.func_correlation().len(), 2);
+
+        // Direction B: a FuncResp completion leaves ping untouched.
+        let mut b = acked_ready_session();
+        for id in [5u32, 6] {
+            let _ = dispatch(&mut b, VbDispatchOp::FuncReq { request_id: id });
+        }
+        let _ = dispatch(&mut b, VbDispatchOp::Ping { tag: 5, nonce: 50 });
+        assert_eq!(
+            b.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 5, nonce: 50 })
+        );
+        // Cross refusal: FuncResp naming the ping's nonce (never
+        // issued as a FUNC id) refuses code 9; ping stands.
+        let before = refusal_snapshot(&b);
+        assert_eq!(
+            dispatch(&mut b, VbDispatchOp::FuncResp { request_id: 50 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 50,
+                code: VB_ERR_REQ_UNKNOWN,
+            })
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &b,
+            format_args!("cross FuncResp{{50}}"),
+        );
+        // Cross refusal: Pong naming a FUNC id as tag (ping nonce
+        // right, tag wrong) refuses code 9; FUNC stands.
+        let before = refusal_snapshot(&b);
+        assert_eq!(
+            dispatch(&mut b, VbDispatchOp::Pong { tag: 6, nonce: 50 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 6,
+                code: VB_ERR_REQ_UNKNOWN,
+            })
+        );
+        assert_refusal_mutated_nothing(&before, &b, format_args!("cross Pong{{6,50}}"));
+        // Completing FUNC 5 (same number as the ping tag) leaves
+        // the ping exactly as recorded; FUNC 6 survives.
+        assert_eq!(
+            dispatch(&mut b, VbDispatchOp::FuncResp { request_id: 5 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 5,
+                negotiated: granted,
+            })
+        );
+        assert!(!b.is_func_request_outstanding(5));
+        assert!(b.is_func_request_outstanding(6));
+        assert_eq!(b.func_correlation().len(), 1);
+        assert_eq!(
+            b.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 5, nonce: 50 }),
+            "FuncResp must not clear the ping"
+        );
+        // The ping still completes on its own pair, and FUNC 6
+        // survives that completion too.
+        assert_eq!(
+            dispatch(&mut b, VbDispatchOp::Pong { tag: 5, nonce: 50 }),
+            Ok(VbDispatchEvent::PongCompleted {
+                tag: 5,
+                nonce: 50,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(b.outstanding_ping(), None);
+        assert!(b.is_func_request_outstanding(6));
+        assert_eq!(b.func_correlation().len(), 1);
+    }
 }
