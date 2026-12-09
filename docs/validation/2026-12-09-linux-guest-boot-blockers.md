@@ -1974,4 +1974,23 @@ and production code is unchanged (pins only in
 `linux_boot_payload_tests.rs`, wave32 tests). Guest consumption of
 the map stays unobserved (B10).
 
+## Wave-33 note: ACPI checksum stamp audit
+
+Whole-body audit of the seven ACPI builders in `linux_boot.rs`
+(loaded by `vmx.rs` `build_prepared_linux_guest`; the load sites
+carry no checksum computation). Every builder leaves its adjuster
+byte zero, sums the covered bytes, and stores 0 minus that sum:
+RSDP byte 8 over the first 20 bytes (solved value 217) and byte
+0x20 over all 36 bytes (77), RSDT byte 9 (214), FADT byte 9 (100,
+solved after stamping FIRMWARE_CTRL at offset 36 and DSDT at offset 40),
+MADT byte 9 (195), XSDT byte 9 (200), DSDT byte 9 (211), and FACS
+byte 9 (105), where offset 9 is byte 1 of Hardware Signature
+rather than a dedicated checksum field. Host mirrors rebuilt from
+the writer constants and offsets equal the builder bytes, every
+covered sum is 0 mod 256, and patching FIRMWARE_CTRL without
+re-solving breaks the FADT sum by exactly the GPA byte sum (24).
+No defect demonstrated and production code is unchanged (pins only
+in `linux_boot_payload_tests.rs`, wave33 tests). Guest consumption
+of the tables stays unobserved (B10).
+
 

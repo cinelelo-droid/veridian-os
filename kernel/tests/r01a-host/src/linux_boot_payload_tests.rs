@@ -7454,3 +7454,281 @@ fn builder_load_sites_mirror_validated_ranges_wave32() {
     assert_eq!(LINUX_GUEST_RAM_SIZE, 128 * 1024 * 1024);
 }
 
+// Lane 4 (Wave-33, blocker B3): ACPI checksum stamp audit. The vmx.rs
+// guest preparation loads seven tables built in linux_boot.rs. Every
+// builder solves its checksum by leaving the adjuster byte zero,
+// summing the covered bytes with wrapping adds, and storing
+// 0 - sum at the adjuster offset. The mirrors below rebuild each
+// table byte for byte from the writer constants and offsets, solve
+// in writer order, and must equal the builder output with a zero
+// covered sum. Adjuster offsets: RSDP byte 8 (first 20 bytes) and
+// byte 0x20 (all 36 bytes); RSDT, FADT, MADT, XSDT and DSDT byte 9
+// (whole table); FACS byte 9, which is byte 1 of Hardware Signature
+// and not a dedicated checksum field. No vmx.rs load-site change:
+// the loads themselves carry no checksum computation.
+
+fn wave33_sum(bytes: &[u8]) -> u8 {
+    bytes.iter().fold(0u8, |acc, &b| acc.wrapping_add(b))
+}
+
+fn wave33_solve9(table: &mut [u8]) {
+    let sum = wave33_sum(table);
+    table[9] = 0u8.wrapping_sub(sum);
+}
+
+fn wave33_header(signature: &[u8; 4], length: usize, revision: u8) -> Vec<u8> {
+    let mut table = vec![0u8; length];
+    table[0..4].copy_from_slice(signature);
+    table[4..8].copy_from_slice(&(length as u32).to_le_bytes());
+    table[8] = revision;
+    table[10..16].copy_from_slice(LINUX_RSDP_OEMID.as_slice());
+    table[16..24].copy_from_slice(LINUX_RSDT_OEM_TABLE_ID.as_slice());
+    table[24..28].copy_from_slice(&1u32.to_le_bytes());
+    table[28..32].copy_from_slice(LINUX_RSDT_CREATOR_ID.as_slice());
+    table[32..36].copy_from_slice(&1u32.to_le_bytes());
+    table
+}
+
+fn wave33_check_rule(name: &str, table: &[u8], adjuster: usize, cover: &[u8]) {
+    assert_eq!(wave33_sum(cover), 0, "{name}: covered bytes sum to 0 mod 256");
+    let mut zeroed = cover.to_vec();
+    zeroed[adjuster] = 0;
+    let solved = 0u8.wrapping_sub(wave33_sum(&zeroed));
+    assert_eq!(
+        table[adjuster], solved,
+        "{name}: adjuster at offset {adjuster} equals 0 minus the zeroed covered sum"
+    );
+}
+
+fn wave33_mirror_rsdp() -> [u8; LINUX_GUEST_RSDP_LEN] {
+    let mut rsdp = [0u8; LINUX_GUEST_RSDP_LEN];
+    rsdp[0..8].copy_from_slice(LINUX_RSDP_SIGNATURE);
+    rsdp[9..15].copy_from_slice(LINUX_RSDP_OEMID);
+    rsdp[15] = LINUX_RSDP_REVISION;
+    rsdp[0x10..0x14].copy_from_slice(&(LINUX_GUEST_RSDT_GPA as u32).to_le_bytes());
+    rsdp[0x14..0x18].copy_from_slice(&(LINUX_GUEST_RSDP_LEN as u32).to_le_bytes());
+    rsdp[0x18..0x20].copy_from_slice(&LINUX_GUEST_XSDT_GPA.to_le_bytes());
+    let first20 = wave33_sum(&rsdp[..20]);
+    rsdp[8] = 0u8.wrapping_sub(first20);
+    let extended = wave33_sum(&rsdp);
+    rsdp[0x20] = 0u8.wrapping_sub(extended);
+    rsdp
+}
+
+fn wave33_mirror_rsdt() -> Vec<u8> {
+    let mut rsdt = wave33_header(LINUX_RSDT_SIGNATURE, LINUX_GUEST_RSDT_LEN, LINUX_RSDT_REVISION);
+    rsdt[36..40].copy_from_slice(&(LINUX_GUEST_FADT_GPA as u32).to_le_bytes());
+    rsdt[40..44].copy_from_slice(&(LINUX_GUEST_MADT_GPA as u32).to_le_bytes());
+    wave33_solve9(&mut rsdt);
+    rsdt
+}
+
+fn wave33_mirror_fadt(firmware_ctrl: u32) -> Vec<u8> {
+    let mut fadt = wave33_header(LINUX_FADT_SIGNATURE, LINUX_GUEST_FADT_LEN, LINUX_FADT_REVISION);
+    fadt[36..40].copy_from_slice(&firmware_ctrl.to_le_bytes());
+    fadt[40..44].copy_from_slice(&(LINUX_GUEST_DSDT_GPA as u32).to_le_bytes());
+    fadt[76..80].copy_from_slice(&(LINUX_GUEST_ACPI_PM_TIMER_PORT as u32).to_le_bytes());
+    fadt[91] = 4;
+    fadt[208] = 1;
+    fadt[209] = 32;
+    fadt[210] = 0;
+    fadt[211] = 3;
+    fadt[212..220].copy_from_slice(&(LINUX_GUEST_ACPI_PM_TIMER_PORT as u64).to_le_bytes());
+    wave33_solve9(&mut fadt);
+    fadt
+}
+
+fn wave33_mirror_madt() -> Vec<u8> {
+    let mut madt = wave33_header(LINUX_MADT_SIGNATURE, LINUX_GUEST_MADT_LEN, LINUX_MADT_REVISION);
+    madt[36..40].copy_from_slice(&LINUX_MADT_LAPIC_ADDRESS.to_le_bytes());
+    madt[40..44].copy_from_slice(&LINUX_MADT_FLAGS.to_le_bytes());
+    madt[44] = 0;
+    madt[45] = 8;
+    madt[46] = 0;
+    madt[47] = 0;
+    madt[48..52].copy_from_slice(&1u32.to_le_bytes());
+    wave33_solve9(&mut madt);
+    madt
+}
+
+fn wave33_mirror_xsdt() -> Vec<u8> {
+    let mut xsdt = wave33_header(LINUX_XSDT_SIGNATURE, LINUX_GUEST_XSDT_LEN, LINUX_XSDT_REVISION);
+    xsdt[36..44].copy_from_slice(&LINUX_GUEST_FADT_GPA.to_le_bytes());
+    xsdt[44..52].copy_from_slice(&LINUX_GUEST_MADT_GPA.to_le_bytes());
+    wave33_solve9(&mut xsdt);
+    xsdt
+}
+
+fn wave33_mirror_dsdt() -> Vec<u8> {
+    let mut dsdt = wave33_header(LINUX_DSDT_SIGNATURE, LINUX_GUEST_DSDT_LEN, LINUX_DSDT_REVISION);
+    dsdt[36] = 0x5B;
+    dsdt[37] = 0x41;
+    dsdt[38] = 26;
+    dsdt[39..45].copy_from_slice(LINUX_RSDP_OEMID.as_slice());
+    dsdt[45..53].copy_from_slice(LINUX_RSDT_OEM_TABLE_ID.as_slice());
+    dsdt[53..57].copy_from_slice(&1u32.to_le_bytes());
+    dsdt[57..61].copy_from_slice(LINUX_RSDT_CREATOR_ID.as_slice());
+    dsdt[61..65].copy_from_slice(&1u32.to_le_bytes());
+    wave33_solve9(&mut dsdt);
+    dsdt
+}
+
+fn wave33_mirror_facs() -> [u8; LINUX_GUEST_FACS_LEN] {
+    let mut facs = [0u8; LINUX_GUEST_FACS_LEN];
+    facs[0..4].copy_from_slice(LINUX_FACS_SIGNATURE);
+    facs[4..8].copy_from_slice(&(LINUX_GUEST_FACS_LEN as u32).to_le_bytes());
+    facs[8] = LINUX_FACS_HARDWARE_SIGNATURE as u8;
+    wave33_solve9(&mut facs);
+    facs
+}
+
+#[test]
+fn wave33_acpi_checksum_audit_mirrors_match_builders() {
+    assert_eq!(LINUX_GUEST_RSDP_LEN, 36);
+    assert_eq!(LINUX_GUEST_RSDT_LEN, 44);
+    assert_eq!(LINUX_GUEST_FADT_LEN, 220);
+    assert_eq!(LINUX_GUEST_MADT_LEN, 52);
+    assert_eq!(LINUX_GUEST_XSDT_LEN, 52);
+    assert_eq!(LINUX_GUEST_DSDT_LEN, 65);
+    assert_eq!(LINUX_GUEST_FACS_LEN, 36);
+    let rsdp = build_linux_guest_rsdp();
+    assert_eq!(wave33_mirror_rsdp().as_slice(), rsdp.as_slice(), "rsdp mirror equals builder");
+    wave33_check_rule("rsdp legacy", &rsdp, 8, &rsdp[..20]);
+    wave33_check_rule("rsdp extended", &rsdp, 0x20, &rsdp);
+    assert_eq!(rsdp[8], 217, "rsdp legacy adjuster solved value at offset 8");
+    assert_eq!(rsdp[0x20], 77, "rsdp extended adjuster solved value at offset 0x20");
+    let rsdt = build_linux_guest_rsdt();
+    assert_eq!(wave33_mirror_rsdt().as_slice(), rsdt.as_slice(), "rsdt mirror equals builder");
+    wave33_check_rule("rsdt", &rsdt, 9, &rsdt);
+    assert_eq!(rsdt[9], 214, "rsdt adjuster solved value at offset 9");
+    let fadt = build_linux_guest_fadt();
+    assert_eq!(
+        wave33_mirror_fadt(LINUX_GUEST_FACS_GPA as u32).as_slice(),
+        fadt.as_slice(),
+        "fadt mirror equals builder"
+    );
+    wave33_check_rule("fadt", &fadt, 9, &fadt);
+    assert_eq!(fadt[9], 100, "fadt adjuster solved value at offset 9");
+    let madt = build_linux_guest_madt();
+    assert_eq!(wave33_mirror_madt().as_slice(), madt.as_slice(), "madt mirror equals builder");
+    wave33_check_rule("madt", &madt, 9, &madt);
+    assert_eq!(madt[9], 195, "madt adjuster solved value at offset 9");
+    let xsdt = build_linux_guest_xsdt();
+    assert_eq!(wave33_mirror_xsdt().as_slice(), xsdt.as_slice(), "xsdt mirror equals builder");
+    wave33_check_rule("xsdt", &xsdt, 9, &xsdt);
+    assert_eq!(xsdt[9], 200, "xsdt adjuster solved value at offset 9");
+    let dsdt = build_linux_guest_dsdt();
+    assert_eq!(wave33_mirror_dsdt().as_slice(), dsdt.as_slice(), "dsdt mirror equals builder");
+    wave33_check_rule("dsdt", &dsdt, 9, &dsdt);
+    assert_eq!(dsdt[9], 211, "dsdt adjuster solved value at offset 9");
+    let facs = build_linux_guest_facs();
+    assert_eq!(wave33_mirror_facs().as_slice(), facs.as_slice(), "facs mirror equals builder");
+    wave33_check_rule("facs", &facs, 9, &facs);
+    assert_eq!(facs[9], 105, "facs adjuster solved value at offset 9 inside Hardware Signature");
+    assert_eq!(facs[8], 0x56, "facs Hardware Signature low byte");
+    assert_eq!(
+        u32::from_le_bytes(facs[8..12].try_into().unwrap()),
+        LINUX_FACS_HARDWARE_SIGNATURE,
+        "facs Hardware Signature constant with solved byte 1"
+    );
+}
+
+#[test]
+fn wave33_fadt_firmware_ctrl_patch_then_resolve() {
+    let unpatched = wave33_mirror_fadt(0);
+    assert_eq!(wave33_sum(&unpatched), 0, "fadt with zero FIRMWARE_CTRL sums to 0");
+    assert_eq!(unpatched[9], 124, "fadt adjuster with zero FIRMWARE_CTRL and DSDT stamp present");
+    wave33_check_rule("fadt unpatched", &unpatched, 9, &unpatched);
+    let mut stale = unpatched.clone();
+    stale[36..40].copy_from_slice(&(LINUX_GUEST_FACS_GPA as u32).to_le_bytes());
+    assert_eq!(
+        wave33_sum(&stale), 24,
+        "patching FIRMWARE_CTRL without re-solving breaks the sum by the GPA byte sum"
+    );
+    let gpa_bytes = (LINUX_GUEST_FACS_GPA as u32).to_le_bytes();
+    assert_eq!(gpa_bytes, [0x08, 0x02, 0x0E, 0x00], "FACS GPA little-endian bytes");
+    assert_eq!(wave33_sum(&gpa_bytes), 24, "FACS GPA byte sum");
+    let mut patched = stale.clone();
+    patched[9] = 0;
+    wave33_solve9(&mut patched);
+    assert_eq!(wave33_sum(&patched), 0, "fadt with FIRMWARE_CTRL patched sums to 0 after re-solve");
+    assert_eq!(patched[9], 100, "patched fadt adjuster solved value at offset 9");
+    assert_eq!(
+        patched[9],
+        unpatched[9].wrapping_sub(wave33_sum(&gpa_bytes)),
+        "re-solved adjuster drops by the patched GPA byte sum"
+    );
+    assert_eq!(
+        patched.as_slice(),
+        build_linux_guest_fadt().as_slice(),
+        "patched mirror equals builder fadt"
+    );
+    wave33_check_rule("fadt patched", &patched, 9, &patched);
+}
+
+#[test]
+fn wave33_rsdp_extended_checksum_covers_all_36_bytes() {
+    let mut stepwise = wave33_mirror_rsdp();
+    stepwise[0x20] = 0;
+    assert_eq!(wave33_sum(&stepwise[..20]), 0, "legacy sum stays 0 with extended adjuster zeroed");
+    assert_eq!(
+        wave33_sum(&stepwise), 179,
+        "extended cover before its solve is 0 minus 77"
+    );
+    let rsdp = build_linux_guest_rsdp();
+    assert_eq!(rsdp[8], 217, "legacy adjuster at offset 8");
+    assert_eq!(rsdp[0x20], 77, "extended adjuster at offset 0x20");
+    assert_eq!(wave33_sum(&rsdp[..20]), 0, "first 20 bytes sum to 0 mod 256");
+    assert_eq!(wave33_sum(&rsdp), 0, "all 36 bytes sum to 0 mod 256");
+    let mut zeroed20 = rsdp[..20].to_vec();
+    zeroed20[8] = 0;
+    assert_eq!(wave33_sum(&zeroed20), 39, "zeroed legacy cover is 0 minus 217");
+    let mut zeroed36 = rsdp.to_vec();
+    zeroed36[0x20] = 0;
+    assert_eq!(wave33_sum(&zeroed36), 179, "zeroed extended cover is 0 minus 77");
+}
+
+#[test]
+fn wave33_acpi_writer_adjuster_sites_in_source() {
+    let linux_boot = wave27_source("linux_boot.rs");
+    let rsdp = wave27_slice(&linux_boot, "pub fn build_linux_guest_rsdp()", "pub fn build_linux_guest_rsdt()");
+    assert!(rsdp.contains("rsdp[8] = 0u8.wrapping_sub(first20);"), "rsdp legacy adjuster site");
+    assert!(rsdp.contains("rsdp[0x20] = 0u8.wrapping_sub(extended);"), "rsdp extended adjuster site");
+    let rsdt = wave27_slice(&linux_boot, "pub fn build_linux_guest_rsdt()", "pub fn build_linux_guest_fadt()");
+    assert!(rsdt.contains("rsdt[9] = 0u8.wrapping_sub(sum);"), "rsdt adjuster site");
+    let fadt = wave27_slice(&linux_boot, "pub fn build_linux_guest_fadt()", "pub fn build_linux_guest_madt()");
+    assert!(fadt.contains("fadt[36..40]"), "fadt FIRMWARE_CTRL stamp site");
+    assert!(
+        fadt.find("fadt[36..40]").expect("fwctrl stamp") < fadt.find("fadt[9] = 0u8.wrapping_sub(sum);").expect("fadt solve"),
+        "fadt FIRMWARE_CTRL stamp precedes the checksum solve"
+    );
+    assert!(
+        fadt.find("fadt[40..44]").expect("dsdt stamp") < fadt.find("fadt[9] = 0u8.wrapping_sub(sum);").expect("fadt solve"),
+        "fadt DSDT stamp precedes the checksum solve"
+    );
+    let madt = wave27_slice(&linux_boot, "pub fn build_linux_guest_madt()", "pub fn build_linux_guest_xsdt()");
+    assert!(madt.contains("madt[9] = 0u8.wrapping_sub(sum);"), "madt adjuster site");
+    let xsdt = wave27_slice(&linux_boot, "pub fn build_linux_guest_xsdt()", "pub fn build_linux_guest_dsdt()");
+    assert!(xsdt.contains("xsdt[9] = 0u8.wrapping_sub(sum);"), "xsdt adjuster site");
+    let dsdt = wave27_slice(&linux_boot, "pub fn build_linux_guest_dsdt()", "pub fn build_linux_guest_facs()");
+    assert!(dsdt.contains("dsdt[9] = 0u8.wrapping_sub(sum);"), "dsdt adjuster site");
+    let facs = wave27_slice(&linux_boot, "pub fn build_linux_guest_facs()", "fn guest_range_overlaps(");
+    assert!(facs.contains("facs[8] = LINUX_FACS_HARDWARE_SIGNATURE as u8;"), "facs low byte site");
+    assert!(
+        facs.find("facs[8] =").expect("facs low byte") < facs.find("facs[9] = 0u8.wrapping_sub(sum);").expect("facs solve"),
+        "facs adjuster byte 9 is solved after the low byte stamp"
+    );
+    let vmx = wave27_source("vmx.rs");
+    for needle in [
+        "memory.load_at_gpa(LINUX_GUEST_RSDP_GPA, &build_linux_guest_rsdp())?;",
+        "memory.load_at_gpa(LINUX_GUEST_RSDT_GPA, &build_linux_guest_rsdt())?;",
+        "memory.load_at_gpa(LINUX_GUEST_FADT_GPA, &build_linux_guest_fadt())?;",
+        "memory.load_at_gpa(LINUX_GUEST_MADT_GPA, &build_linux_guest_madt())?;",
+        "memory.load_at_gpa(LINUX_GUEST_XSDT_GPA, &build_linux_guest_xsdt())?;",
+        "memory.load_at_gpa(LINUX_GUEST_DSDT_GPA, &build_linux_guest_dsdt())?;",
+        "memory.load_at_gpa(LINUX_GUEST_FACS_GPA, &build_linux_guest_facs())?;",
+    ] {
+        assert!(vmx.contains(needle), "vmx must keep ACPI load site: {needle}");
+    }
+}
+
