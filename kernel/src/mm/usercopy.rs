@@ -422,19 +422,41 @@ where
 /// before the first byte is written, and execution cannot be
 /// redirected at all because it never translates.
 ///
-/// Documented residual: a mutation after the pass-2 re-check, during
-/// the write loop itself, cannot redirect writes (execution uses the
-/// frozen destinations), but could in principle mean writing to a
-/// frame concurrently unmapped or repurposed. Production excludes
-/// peer mutation, destruction, and reuse: both callers hold the
-/// peer's THREADS lock across the copy (`with_tcb_mut` at the
-/// `SYS_CALL`/`SYS_REPLY_RECV` sites), so the peer cannot run, be
-/// reaped, or be reused mid-copy. An independent unmap of the peer
-/// frame by a capability holder (e.g. `SYS_FRAME_UNMAP`, which does
-/// not take the peer's THREADS lock) remains a residual, in the same
-/// class as the active-space `copy_to_user` validate-then-copy
-/// window; the stored plan still bounds its effect to the frozen
-/// destinations.
+/// Documented residual (exact window): a mutation after the pass-2
+/// re-check, during the write loop itself, cannot redirect writes
+/// (execution uses the frozen destinations), but could in principle
+/// mean writing to a frame concurrently unmapped or repurposed.
+/// The window opens when [`validate_vspace_plan`] returns and stays
+/// open per chunk until that chunk's `copy_nonoverlapping`
+/// completes; in a multi-chunk copy a mutation can additionally
+/// land between an earlier chunk's write and a later chunk's write.
+/// Production excludes peer mutation, destruction, and reuse: both
+/// callers hold the peer's THREADS lock across the copy
+/// (`with_tcb_mut` at the `SYS_CALL`/`SYS_REPLY_RECV` sites), so the
+/// peer cannot run, be reaped, or be reused mid-copy. An independent
+/// unmap of the peer frame by a capability holder (e.g.
+/// `SYS_FRAME_UNMAP`, which does not take the peer's THREADS lock)
+/// remains a residual, in the same class as the active-space
+/// `copy_to_user` validate-then-copy window; the stored plan still
+/// bounds its effect to the frozen destinations.
+///
+/// No sound mitigation fits the `usercopy`/`helpers` scope
+/// (Wave-8 review). Re-validating each chunk immediately before its
+/// write, still under the caller's THREADS lock, does not close the
+/// window: the unmap path never takes that lock, so a mutation can
+/// still land between the re-check and the write — and a late
+/// re-check failure would leave a written prefix, breaking the
+/// all-or-nothing contract above. Holding `CAP_SPACE` across the
+/// copy would invert an existing lock order
+/// (`caller_has_tcb_write_cap_for_vspace` takes `THREADS` under
+/// `CAP_SPACE`). The sound closure is to hold the vmm
+/// `PAGE_TABLE_EDIT_LOCK` across re-validation and execution —
+/// every user-space `map_page`/`unmap_page` edit (unmap, remap,
+/// protect) funnels through it — but that lock is private to
+/// `mm/vmm.rs`; exposing it and auditing the resulting
+/// `THREADS -> PAGE_TABLE_EDIT_LOCK` order against the shootdown
+/// IPI handlers is vmm-lane work, deferred. Until then this window
+/// is accepted and bounded to the frozen destinations.
 pub fn copy_to_user_in_vspace(
     vspace_root: PhysAddr,
     user_ptr: u64,

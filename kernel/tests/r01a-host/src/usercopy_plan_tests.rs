@@ -513,3 +513,54 @@ fn usercopy_doc_states_exact_lock_guarantee_pin() {
         "the overstated exclusion sentence must not return"
     );
 }
+
+/// Wave-8 (Lane 7 sec6): no sound mitigation for the post-recheck
+/// unmap window fits the `usercopy`/`helpers` scope, so the residual
+/// doc states the exact remaining window and why the candidate
+/// mitigations are unsound or out of scope. This pin holds that
+/// wording exact, and pins the factual basis in `vmm.rs`: the edit
+/// lock that would close the window is private there and is taken
+/// by both `map_page` and `unmap_page` (the funnel every user-space
+/// edit passes through), so closing the window is vmm-lane work.
+#[test]
+fn usercopy_residual_window_exact_and_edit_lock_private_pin() {
+    let src = source_pins::read_anchor("kernel/src/mm/usercopy.rs");
+    // Join lines before searching so wrapped doc sentences match;
+    // drop the per-line `///` markers that would otherwise split them.
+    let normalized: String = src
+        .split_whitespace()
+        .filter(|tok| *tok != "///" && *tok != "//!")
+        .collect::<Vec<_>>()
+        .join(" ");
+    for needle in [
+        "The window opens when",
+        "per chunk until that chunk's `copy_nonoverlapping`",
+        "land between an earlier chunk's write and a later chunk's write",
+        "No sound mitigation fits the `usercopy`/`helpers` scope",
+        "does not close the window: the unmap path never takes that lock",
+        "leave a written prefix, breaking the all-or-nothing contract",
+        "would invert an existing lock order",
+        "`caller_has_tcb_write_cap_for_vspace` takes `THREADS` under `CAP_SPACE`",
+        "`PAGE_TABLE_EDIT_LOCK` across re-validation and execution",
+        "that lock is private to `mm/vmm.rs`",
+        "is accepted and bounded to the frozen destinations",
+    ] {
+        assert!(normalized.contains(needle), "residual doc must state: {needle}");
+    }
+
+    let vmm = source_pins::read_anchor("kernel/src/mm/vmm.rs");
+    let vmm_normalized: String = vmm.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        vmm_normalized.contains("static PAGE_TABLE_EDIT_LOCK: Mutex<()> = Mutex::new(());"),
+        "the page-table edit lock must remain the private vmm static"
+    );
+    assert!(
+        !vmm_normalized.contains("pub static PAGE_TABLE_EDIT_LOCK")
+            && !vmm_normalized.contains("pub(crate) static PAGE_TABLE_EDIT_LOCK"),
+        "the edit lock must not be exposed without the deferred order audit"
+    );
+    assert!(
+        vmm_normalized.matches("PAGE_TABLE_EDIT_LOCK.lock()").count() >= 2,
+        "map_page and unmap_page must both funnel through the edit lock"
+    );
+}
