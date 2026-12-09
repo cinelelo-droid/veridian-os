@@ -218,9 +218,10 @@ fn wave6_heap_once_has_single_call_site_pin() {
 }
 
 /// Construction failure leaves no partial Ready: the configure
-/// closure's error maps to `Failed` (state machine `Fallback`), the
-/// local server drops with no global state mutated, and every
-/// post-seam step is hard-wired `SeamBlocked` in the guest executor.
+/// closure's error maps to `Failed` (state machine `Fallback`), and
+/// the post-seam grant/ready steps stay hard-wired `SeamBlocked`
+/// in the guest executor (SpawnTask landed wave32; grant/ready
+/// remain behind the B2/B4 seam).
 #[test]
 fn wave6_vfs_construction_failure_stays_conditional_pin() {
     let main = source_pins::read_anchor("init/src/main.rs");
@@ -235,9 +236,9 @@ fn wave6_vfs_construction_failure_stays_conditional_pin() {
     );
     assert!(
         body.contains(
-            "Step::SpawnTask | Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"
+            "Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"
         ),
-        "post-seam steps must stay SeamBlocked in the guest executor"
+        "post-seam grant/ready steps must stay SeamBlocked in the guest executor (wave32)"
     );
     // Pure state-machine consequence (production vfs_boot logic).
     assert!(!GUEST_TRANSPORT_PRESENT, "transport seam B2 must stand");

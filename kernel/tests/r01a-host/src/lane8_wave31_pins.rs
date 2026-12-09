@@ -10,8 +10,8 @@
 //! multiple-failure mirror, plus the complete_switch_out_record
 //! fallback census. (3) Seam census recount: four shell syscall
 //! doors in the main.rs shell section, the boot_vfs_server
-//! implicit drop site, and SeamBlocked sites. (4) First-boot
-//! harness ok-site recount deriving 24 executions. (5) BYE spot
+//! retained-server site, and SeamBlocked sites. (4) First-boot
+//! harness ok-site recount deriving executions. (5) BYE spot
 //! recount: Bye arm erasure set against the ByeAck confirm, with
 //! mirrored counter literals 2 (dirty origin) and 1 (clean).
 //! Test-only: no production code changed. QEMU absent: TESTED only.
@@ -503,9 +503,9 @@ fn lane8_wave31_seam_census_pin() {
     assert_eq!(count(&wrapper, "\"syscall\""), 1, "single asm syscall site in the shell wrapper");
     assert_eq!(count(&wrapper, "fn shell_syscall("), 1, "shell wrapper definition census");
 
-    // boot_vfs_server drop site: one construction, heap first,
-    // server scoped inside the ConstructServer arm (implicit drop
-    // at arm end, no explicit drop or escape).
+    // boot_vfs_server retention site (wave32 flip): one
+    // construction, heap first, server retained into the static
+    // for the spawned task instead of dropping at arm end.
     let boot = window(&main, "fn boot_vfs_server()", "fn sender_loop");
     assert_eq!(count(&boot, "VfsServer::new()"), 1, "boot construction census");
     assert_eq!(count(&main, "VfsServer::new()"), 1, "whole-main construction census");
@@ -513,17 +513,18 @@ fn lane8_wave31_seam_census_pin() {
     assert!(idx(&boot, "init_heap_once();") < idx(&boot, "VfsServer::new()"), "heap initializes before construction");
     assert_eq!(count(&boot, "mount_in_namespace"), 1, "boot mount census");
     assert_eq!(count(&boot, "VFS server constructed"), 1, "boot constructed notice census");
-    let arm = window(&boot, "Step::ConstructServer => {", "Step::SpawnTask |");
+    let arm = window(&boot, "Step::ConstructServer => {", "Step::SpawnTask =>");
     assert_eq!(count(&arm, "let mut server = VfsServer::new();"), 1, "server declared inside the construction arm");
-    assert!(boot.contains("server drops at the end of this step"), "arm documents the implicit drop");
+    assert!(boot.contains("retained_server = Some(server)"), "arm retains the server for the spawn step (wave32)");
+    assert!(boot.contains("VFS_SERVER_RETAINED) = Some(server)"), "spawn step stores the server in the retained static (wave32)");
     assert_eq!(count(&arm, "return"), 0, "construction arm returns no server value");
-    assert_eq!(count(&boot, "CPTR_VFS_TCB"), 0, "boot window names no VFS TCB slot");
+    assert_eq!(count(&boot, "CPTR_VFS_TCB"), 4, "boot window names the VFS TCB slot in retype/create/configure/start (wave32)");
 
-    // SeamBlocked sites: one qualified arm in the executor
-    // covering three steps, one enum variant in vfs_boot.rs, and
-    // no literal inside the generic advance machine.
+    // SeamBlocked sites (wave32 flip): one qualified arm in the
+    // executor covering the two remaining steps (grant/ready), one
+    // enum variant in vfs_boot.rs, no literal in advance.
     assert_eq!(count(&main, "StepOutcome::SeamBlocked"), 1, "executor SeamBlocked census");
-    assert_eq!(count(&main, "Step::SpawnTask | Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"), 1, "seam arm census covering three steps");
+    assert_eq!(count(&main, "Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"), 1, "seam arm census covering grant/ready (wave32)");
     assert_eq!(count(&boot, "StepOutcome::SeamBlocked"), 1, "seam arm lives in boot_vfs_server");
     let vfs_boot = source_pins::read_anchor("init/src/vfs_boot.rs");
     assert_eq!(count(&vfs_boot, "SeamBlocked"), 1, "vfs_boot SeamBlocked variant census");
@@ -538,9 +539,10 @@ fn lane8_wave31_seam_census_pin() {
 }
 
 // ---------------------------------------------------------------------
-// (4) Harness recount: textual ok sites in
+// (4) Harness recount (wave32 flip): textual ok sites in
 // tools/test_first_boot_harness.sh plus loop executions derive
-// the 24 count. The bash run itself is recorded in the verify doc.
+// the 50 count (19 singles + 7 rc-loop runs + 24 derivation-grid
+// check_backend runs). The bash run is recorded in the verify doc.
 // ---------------------------------------------------------------------
 
 #[test]
@@ -552,7 +554,7 @@ fn lane8_wave31_harness_recount_pin() {
             ok_sites += 1;
         }
     }
-    assert_eq!(ok_sites, 18, "textual ok site census");
+    assert_eq!(ok_sites, 21, "textual ok site census (wave32)");
     assert_eq!(count(&harness, "ok() {"), 1, "ok helper definition census");
     assert_eq!(count(&harness, "bad() {"), 1, "bad helper definition census");
     assert_eq!(count(&harness, "first-boot harness self-tests: $pass passed, $fail failed"), 1, "summary line census");
@@ -563,9 +565,9 @@ fn lane8_wave31_harness_recount_pin() {
     let vals: Vec<&str> = harness[list_start..list_end].split_whitespace().collect();
     assert_eq!(vals, vec!["0", "1", "77", "124", "126", "127", "2"], "runner rc list literal");
     assert_eq!(vals.len(), 7, "loop iteration census");
+    assert_eq!(ok_sites - 2 + vals.len() + 24, 50, "derived harness execution census: 19 singles plus 7 rc-loop runs plus 24 grid cases (wave32)");
     assert_eq!(count(&harness, "runner rc $want_rc -> harness rc $want_rc via exec (no collapse)"), 1, "loop ok site census");
-    let executions = ok_sites - 1 + vals.len();
-    assert_eq!(executions, 24, "derived harness execution census: 17 single sites plus 7 loop runs");
+    assert_eq!(count(&harness, "check_backend \"backend fn:"), 24, "derivation grid case census (wave32 section 24)");
     assert_eq!(count(&harness, "STUB_RUNNER_RC=\"$want_rc\""), 1, "stub rc wiring census");
     assert_eq!(count(&harness, "runner not executable"), 1, "missing-runner guard census");
 }

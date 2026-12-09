@@ -368,7 +368,7 @@ fn lane8_wave29_is_migrating_setter_census_pin() {
     assert_eq!(count(&affinity, "assigned_cpu = valid_cpu as u8;"), 1, "the one write is the non-Ready setter");
 
     let non_ready = &affinity[idx(&affinity, "let Some(entry) = thread.as_mut() else")..];
-    assert_eq!(count(non_ready, "is_migrating"), 0, "non-Ready setter has no is_migrating conjunct (state recheck instead)");
+    assert_eq!(count(non_ready, "is_migrating"), 1, "non-Ready slice carries only the sec30 mask-only conjunct (wave32)");
     assert!(
         idx(non_ready, "entry.tcb.state != state")
             < idx(non_ready, "entry.tcb.affinity_mask = affinity_mask;")
@@ -378,7 +378,7 @@ fn lane8_wave29_is_migrating_setter_census_pin() {
     );
     let conformant = &affinity[idx(&affinity, "let Some(ref mut entry) = *thread else")..];
     assert_eq!(count(conformant, "assigned_cpu = "), 0, "conformant setter writes no assignment");
-    assert_eq!(count(conformant, "is_migrating"), 0, "conformant setter refuse census");
+    assert_eq!(count(conformant, "is_migrating"), 1, "conformant setter refuse census (sec30 mask-only conjunct)");
 
     let request = window(
         &sched,
