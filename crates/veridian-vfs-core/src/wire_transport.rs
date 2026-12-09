@@ -1735,6 +1735,12 @@ fn open_flags_from_wire(raw: u32) -> VfsResult<OpenFlags> {
 // the error there).
 
 fn recon_open_typed(s: &WireScalars, path: PathRef) -> VfsResult<OpenRequest> {
+    // Flag scalars are checked at full u64 width: a hostile frame
+    // carrying bits above bit 32 must be refused, not truncated
+    // into a valid low-width flag word.
+    if s.aux0 > u64::from(u32::MAX) {
+        return Err(VfsError::InvalidFlags);
+    }
     Ok(OpenRequest {
         header: recon_header_scalars(s, VfsOpcode::Open, OpenRequest::payload_size()),
         path,
@@ -1800,6 +1806,9 @@ fn recon_readdir_typed(s: &WireScalars) -> VfsResult<ReadDirRequest> {
 }
 
 fn recon_create_typed(s: &WireScalars, path: PathRef) -> VfsResult<CreateRequest> {
+    if s.aux0 > u64::from(u32::MAX) {
+        return Err(VfsError::InvalidFlags);
+    }
     Ok(CreateRequest {
         header: recon_header_scalars(s, VfsOpcode::Create, CreateRequest::payload_size()),
         path,
@@ -1820,10 +1829,10 @@ fn recon_mkdir_typed(s: &WireScalars, path: PathRef) -> VfsResult<MkdirRequest> 
 }
 
 fn recon_unlink_typed(s: &WireScalars, path: PathRef) -> VfsResult<UnlinkRequest> {
-    let flags = s.aux0 as u32;
-    if flags != 0 {
+    if s.aux0 != 0 {
         return Err(VfsError::InvalidFlags);
     }
+    let flags = s.aux0 as u32;
     Ok(UnlinkRequest {
         header: recon_header_scalars(s, VfsOpcode::Unlink, UnlinkRequest::payload_size()),
         path,
@@ -1833,10 +1842,10 @@ fn recon_unlink_typed(s: &WireScalars, path: PathRef) -> VfsResult<UnlinkRequest
 }
 
 fn recon_rmdir_typed(s: &WireScalars, path: PathRef) -> VfsResult<RmdirRequest> {
-    let flags = s.aux0 as u32;
-    if flags != 0 {
+    if s.aux0 != 0 {
         return Err(VfsError::InvalidFlags);
     }
+    let flags = s.aux0 as u32;
     Ok(RmdirRequest {
         header: recon_header_scalars(s, VfsOpcode::Rmdir, RmdirRequest::payload_size()),
         path,
@@ -1850,10 +1859,10 @@ fn recon_rename_typed(
     old_path: PathRef,
     new_path: PathRef,
 ) -> VfsResult<RenameRequest> {
-    let flags = s.aux0 as u32;
-    if flags != 0 {
+    if s.aux0 != 0 {
         return Err(VfsError::InvalidFlags);
     }
+    let flags = s.aux0 as u32;
     Ok(RenameRequest {
         header: recon_header_scalars(s, VfsOpcode::Rename, RenameRequest::payload_size()),
         old_path,
@@ -6161,5 +6170,1655 @@ mod tests {
         let r = serve_call(&mut srv, &frame, None, &mut data);
         assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
         assert_eq!(get_u64(&r.payload, 8), 0);
+    }
+
+    // -- serve decode-refusal atomicity pins (wave35 lane2) -----------------
+    //
+    // Hostile aux scalars that the loopback typed surface can never
+    // emit (unknown open-flag bits, nonzero unlink/rmdir/rename
+    // flags, rename without a second path) must be refused before
+    // dispatch with a typed error reply and zero fs mutation.  The
+    // high-bit variants pin full-width scalar checks: a flag word
+    // carried in aux0 must be validated at u64 width, not after a
+    // truncating cast that would drop the hostile bits.
+
+    fn serve_twin_probe_size(
+        srv: &mut VfsServer,
+        pid: ProcessId,
+        rid: u64,
+        path: &[u8],
+    ) -> Option<u64> {
+        let mut data = [0u8; 128];
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            rid,
+            pid,
+            VfsHandle::INVALID,
+            u64::from(OpenFlags::RDONLY.raw()),
+            0,
+            path,
+            None,
+        );
+        let r = serve_call(srv, &frame, None, &mut data);
+        if r.result.is_err() {
+            return None;
+        }
+        let h = VfsHandle::new(get_u64(&r.payload, 0));
+        let frame = serve_frame(VfsOpcode::Stat, rid + 1, pid, h, 0, 0, b"", None);
+        let r = serve_call(srv, &frame, None, &mut data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let size = get_u64(&r.payload, 8);
+        let frame = serve_frame(VfsOpcode::Close, rid + 2, pid, h, 0, 0, b"", None);
+        let r = serve_call(srv, &frame, None, &mut data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        Some(size)
+    }
+
+    fn serve_twin_probe_dir(srv: &mut VfsServer, pid: ProcessId, rid: u64, path: &[u8]) -> bool {
+        let mut data = [0u8; 128];
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            rid,
+            pid,
+            VfsHandle::INVALID,
+            u64::from((OpenFlags::RDONLY | OpenFlags::DIRECTORY).raw()),
+            u64::from(FileMode::new_directory(0o755).raw()),
+            path,
+            None,
+        );
+        let r = serve_call(srv, &frame, None, &mut data);
+        if r.result.is_err() {
+            return false;
+        }
+        let h = VfsHandle::new(get_u64(&r.payload, 0));
+        let frame = serve_frame(VfsOpcode::Close, rid + 1, pid, h, 0, 0, b"", None);
+        serve_call(srv, &frame, None, &mut data);
+        true
+    }
+
+    #[test]
+    fn serve_decode_refusal_atomicity_per_opcode_class() {
+        let (mut srv, pid) = make_server();
+        let mut data = [0u8; 128];
+        let mode = FileMode::new_regular(0o644);
+        let create_flags = u64::from((OpenFlags::RDWR | OpenFlags::CREATE).raw());
+        let invalid_flags = VfsError::InvalidFlags.to_result_code().raw();
+
+        // Open with an unknown low flag bit (0x0800 is outside the
+        // known mask 0x07FF): refused, nothing created.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            1,
+            pid,
+            VfsHandle::INVALID,
+            create_flags | 0x0800,
+            u64::from(mode.raw()),
+            b"/file",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        assert_eq!(r.result.raw(), invalid_flags);
+        assert_eq!(r.payload_size, 0);
+        assert_eq!(VfsHandle::new(get_u64(&r.payload, 0)), VfsHandle::INVALID);
+        assert_eq!(serve_twin_probe_size(&mut srv, pid, 2, b"/file"), None);
+
+        // Open with hostile bits only above bit 32: the u64 scalar
+        // is malformed as a whole and must be refused the same way.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            5,
+            pid,
+            VfsHandle::INVALID,
+            (1u64 << 32) | create_flags,
+            u64::from(mode.raw()),
+            b"/file",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        assert_eq!(r.result.raw(), invalid_flags);
+        assert_eq!(VfsHandle::new(get_u64(&r.payload, 0)), VfsHandle::INVALID);
+        assert_eq!(serve_twin_probe_size(&mut srv, pid, 6, b"/file"), None);
+
+        // Create with hostile high bits: same refusal class.
+        let frame = serve_frame(
+            VfsOpcode::Create,
+            9,
+            pid,
+            VfsHandle::INVALID,
+            (1u64 << 40) | create_flags,
+            u64::from(mode.raw()),
+            b"/newfile",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        assert_eq!(r.result.raw(), invalid_flags);
+        assert_eq!(VfsHandle::new(get_u64(&r.payload, 0)), VfsHandle::INVALID);
+        assert_eq!(serve_twin_probe_size(&mut srv, pid, 10, b"/newfile"), None);
+
+        // Seed /file with HELLO through the valid serve path.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            13,
+            pid,
+            VfsHandle::INVALID,
+            create_flags,
+            u64::from(mode.raw()),
+            b"/file",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let h = VfsHandle::new(get_u64(&r.payload, 0));
+        let frame = serve_frame(VfsOpcode::Write, 14, pid, h, 5, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, Some(b"HELLO"), &mut data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let frame = serve_frame(VfsOpcode::Close, 15, pid, h, 0, 0, b"", None);
+        serve_call(&mut srv, &frame, None, &mut data);
+
+        // Unlink with nonzero flags, low and high bits: refused,
+        // the file stays at size 5.
+        for (rid, aux0) in [(16u64, 1u64), (20u64, 1u64 << 32)] {
+            let frame = serve_frame(VfsOpcode::Unlink, rid, pid, VfsHandle::INVALID, aux0, 0, b"/file", None);
+            let r = serve_call(&mut srv, &frame, None, &mut data);
+            assert_eq!(r.result.raw(), invalid_flags, "unlink rid {rid}");
+            assert_eq!(r.payload_size, 0);
+            assert_eq!(r.payload.len(), 0);
+            assert_eq!(serve_twin_probe_size(&mut srv, pid, rid + 1, b"/file"), Some(5));
+        }
+
+        // Seed /newdir, then refuse rmdir with nonzero flags at
+        // both widths: the directory stays.
+        let frame = serve_frame(
+            VfsOpcode::Mkdir,
+            24,
+            pid,
+            VfsHandle::INVALID,
+            0,
+            u64::from(FileMode::new_directory(0o755).raw()),
+            b"/newdir",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        for (rid, aux0) in [(28u64, 1u64), (32u64, 1u64 << 32)] {
+            let frame = serve_frame(VfsOpcode::Rmdir, rid, pid, VfsHandle::INVALID, aux0, 0, b"/newdir", None);
+            let r = serve_call(&mut srv, &frame, None, &mut data);
+            assert_eq!(r.result.raw(), invalid_flags, "rmdir rid {rid}");
+            assert!(serve_twin_probe_dir(&mut srv, pid, rid + 1, b"/newdir"));
+        }
+
+        // Rename without a second path: refused with
+        // InvalidMessageSize before dispatch; source intact.
+        let frame = serve_frame(VfsOpcode::Rename, 36, pid, VfsHandle::INVALID, 0, 0, b"/file", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        assert_eq!(r.result.raw(), VfsError::InvalidMessageSize.to_result_code().raw());
+        assert_eq!(r.payload_size, 0);
+        assert_eq!(serve_twin_probe_size(&mut srv, pid, 37, b"/file"), Some(5));
+        assert_eq!(serve_twin_probe_size(&mut srv, pid, 40, b"/new"), None);
+
+        // Rename with nonzero flags at both widths: refused, no move.
+        for (rid, aux0) in [(44u64, 1u64), (50u64, 1u64 << 32)] {
+            let frame = serve_frame(
+                VfsOpcode::Rename,
+                rid,
+                pid,
+                VfsHandle::INVALID,
+                aux0,
+                0,
+                b"/file",
+                Some(b"/new"),
+            );
+            let r = serve_call(&mut srv, &frame, None, &mut data);
+            assert_eq!(r.result.raw(), invalid_flags, "rename rid {rid}");
+            assert_eq!(serve_twin_probe_size(&mut srv, pid, rid + 1, b"/file"), Some(5));
+            assert_eq!(serve_twin_probe_size(&mut srv, pid, rid + 3, b"/new"), None);
+        }
+    }
+
+    // -- serve twin-server parity pins (wave35 lane2) -----------------------
+    //
+    // Opcode census from VfsOpcode (ipc.rs from_raw): Open, Close,
+    // Read, Write, Seek, Stat, ReadDir, Create, Mkdir, Unlink,
+    // Rename, Rmdir, OfferHandle, ClaimHandle, CancelHandle,
+    // ObserveHandleMove, AcknowledgeHandleMove,
+    // AcknowledgeHandleClaim.  There is no Truncate opcode:
+    // truncation is the TRUNC open flag, pinned below.  Wave34
+    // pinned Open/Create/Write/Read/Stat/ReadDir on the serve path
+    // (with incidental Seek/Close); these pins add Mkdir, Unlink,
+    // Rmdir, Rename (two-path) and deep Seek/Close/TRUNC, each as
+    // a twin comparison: client-encoded request via the loopback
+    // on twin A vs serve_wire_request on twin B, asserting equal
+    // result codes, equal reply payload bytes, and equal fs views
+    // (probe opens and root listings) after the operation.
+
+    fn loop_twin_probe_size(
+        t: &mut WireLoopbackTransport,
+        pid: ProcessId,
+        rid: u64,
+        path: PathRef,
+    ) -> Option<u64> {
+        let rsp = t.send_open(&OpenRequest {
+            header: hdr(VfsOpcode::Open, rid, pid, OpenRequest::payload_size()),
+            path,
+            flags: OpenFlags::RDONLY,
+            mode: FileMode::empty(),
+            _pad: [0; 2],
+        });
+        if rsp.header.result.is_err() {
+            return None;
+        }
+        let h = rsp.handle;
+        let st = t.send_stat(&StatRequest {
+            header: hdr(VfsOpcode::Stat, rid + 1, pid, StatRequest::payload_size()),
+            handle: h,
+        });
+        assert!(st.header.result.is_ok());
+        let size = st.stat.size;
+        let cl = t.send_close(&CloseRequest {
+            header: hdr(VfsOpcode::Close, rid + 2, pid, CloseRequest::payload_size()),
+            handle: h,
+        });
+        assert!(cl.header.result.is_ok());
+        Some(size)
+    }
+
+    fn loop_twin_root_listing(
+        t: &mut WireLoopbackTransport,
+        pid: ProcessId,
+        rid: u64,
+    ) -> Vec<Vec<u8>> {
+        let opened = t.send_open(&OpenRequest {
+            header: hdr(VfsOpcode::Open, rid, pid, OpenRequest::payload_size()),
+            path: PathRef::new(0x1100, 1),
+            flags: OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+            mode: FileMode::new_directory(0o755),
+            _pad: [0; 2],
+        });
+        assert!(opened.header.result.is_ok());
+        let dh = opened.handle;
+        let mut names: Vec<Vec<u8>> = Vec::new();
+        for i in 0..128u64 {
+            let rsp = t.send_readdir(&ReadDirRequest {
+                header: hdr(VfsOpcode::ReadDir, rid + 1 + i, pid, ReadDirRequest::payload_size()),
+                handle: dh,
+            });
+            assert!(rsp.header.result.is_ok());
+            if rsp.has_entry == 0 {
+                break;
+            }
+            let name_len = rsp.entry.name_len as usize;
+            names.push(rsp.entry.name[..name_len].to_vec());
+        }
+        let cl = t.send_close(&CloseRequest {
+            header: hdr(VfsOpcode::Close, rid + 200, pid, CloseRequest::payload_size()),
+            handle: dh,
+        });
+        assert!(cl.header.result.is_ok());
+        names.sort();
+        names
+    }
+
+    fn serve_twin_root_listing(srv: &mut VfsServer, pid: ProcessId, rid: u64) -> Vec<Vec<u8>> {
+        let mut data = [0u8; 128];
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            rid,
+            pid,
+            VfsHandle::INVALID,
+            u64::from((OpenFlags::RDONLY | OpenFlags::DIRECTORY).raw()),
+            u64::from(FileMode::new_directory(0o755).raw()),
+            b"/",
+            None,
+        );
+        let r = serve_call(srv, &frame, None, &mut data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let dh = VfsHandle::new(get_u64(&r.payload, 0));
+        let mut names: Vec<Vec<u8>> = Vec::new();
+        for i in 0..128u64 {
+            let frame = serve_frame(VfsOpcode::ReadDir, rid + 1 + i, pid, dh, 0, 0, b"", None);
+            let r = serve_call(srv, &frame, None, &mut data);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+            if r.payload[80] == 0 {
+                break;
+            }
+            let name_len = get_u16(&r.payload, 2) as usize;
+            names.push(r.payload[16..16 + name_len].to_vec());
+        }
+        let frame = serve_frame(VfsOpcode::Close, rid + 200, pid, dh, 0, 0, b"", None);
+        let r = serve_call(srv, &frame, None, &mut data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        names.sort();
+        names
+    }
+
+    fn assert_empty_twin(serve_r: &ServeReply, loop_header: &VfsReplyHeader) {
+        assert_eq!(serve_r.result.raw(), loop_header.result.raw());
+        assert_eq!(serve_r.payload_size, loop_header.payload_size);
+        assert_eq!(serve_r.payload_size, 0);
+        assert!(serve_r.payload.is_empty());
+    }
+
+    #[test]
+    fn serve_mkdir_unlink_rmdir_rename_matches_loopback() {
+        let (mut srv, pid) = make_server();
+        let (mut t, _) = wire_transport_fixture();
+        let mut data = [0u8; 128];
+        let mode = FileMode::new_regular(0o644);
+        let dir_mode = FileMode::new_directory(0o755);
+
+        // Mkdir success on both twins, empty reply payload.
+        let frame = serve_frame(
+            VfsOpcode::Mkdir,
+            1,
+            pid,
+            VfsHandle::INVALID,
+            0,
+            u64::from(dir_mode.raw()),
+            b"/newdir",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_mkdir(&MkdirRequest {
+            header: hdr(VfsOpcode::Mkdir, 1, pid, MkdirRequest::payload_size()),
+            path: PathRef::new(0x1300, 7),
+            mode: dir_mode,
+            reserved: 0,
+            _pad: [0; 4],
+        });
+        assert_empty_twin(&r, &loop_rsp.header);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+
+        // Duplicate mkdir: AlreadyExists on both, payloads equal.
+        let frame = serve_frame(
+            VfsOpcode::Mkdir,
+            2,
+            pid,
+            VfsHandle::INVALID,
+            0,
+            u64::from(dir_mode.raw()),
+            b"/newdir",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_mkdir(&MkdirRequest {
+            header: hdr(VfsOpcode::Mkdir, 2, pid, MkdirRequest::payload_size()),
+            path: PathRef::new(0x1300, 7),
+            mode: dir_mode,
+            reserved: 0,
+            _pad: [0; 4],
+        });
+        assert_empty_twin(&r, &loop_rsp.header);
+        assert_eq!(r.result.raw(), VfsError::AlreadyExists.to_result_code().raw());
+
+        // Seed /newfile with HELLO on both twins (unlink target).
+        let frame = serve_frame(
+            VfsOpcode::Create,
+            3,
+            pid,
+            VfsHandle::INVALID,
+            u64::from((OpenFlags::RDWR | OpenFlags::CREATE).raw()),
+            u64::from(mode.raw()),
+            b"/newfile",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_create(&CreateRequest {
+            header: hdr(VfsOpcode::Create, 3, pid, CreateRequest::payload_size()),
+            path: PathRef::new(0x1200, 8),
+            flags: OpenFlags::RDWR | OpenFlags::CREATE,
+            mode,
+            reserved: 0,
+        });
+        let h = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_eq!(h, loop_rsp.handle);
+        let frame = serve_frame(VfsOpcode::Write, 4, pid, h, 5, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, Some(b"HELLO"), &mut data);
+        let loop_rsp = t.send_write(&WriteRequest {
+            header: hdr(VfsOpcode::Write, 4, pid, WriteRequest::payload_size()),
+            handle: h,
+            buf: BufferRef::new(0x3000, 5),
+        });
+        assert_eq!(get_u64(&r.payload, 0), loop_rsp.bytes);
+        assert_eq!(loop_rsp.bytes, 5);
+        let frame = serve_frame(VfsOpcode::Close, 5, pid, h, 0, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_close(&CloseRequest {
+            header: hdr(VfsOpcode::Close, 5, pid, CloseRequest::payload_size()),
+            handle: h,
+        });
+        assert_empty_twin(&r, &loop_rsp.header);
+
+        // Unlink success; fs views agree the file is gone.
+        let frame = serve_frame(VfsOpcode::Unlink, 6, pid, VfsHandle::INVALID, 0, 0, b"/newfile", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_unlink(&UnlinkRequest {
+            header: hdr(VfsOpcode::Unlink, 6, pid, UnlinkRequest::payload_size()),
+            path: PathRef::new(0x1200, 8),
+            flags: 0,
+            _pad: [0; 4],
+        });
+        assert_empty_twin(&r, &loop_rsp.header);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(serve_twin_probe_size(&mut srv, pid, 10, b"/newfile"), None);
+        assert_eq!(loop_twin_probe_size(&mut t, pid, 10, PathRef::new(0x1200, 8)), None);
+
+        // Unlink of the now-missing file: NotFound on both.
+        let frame = serve_frame(VfsOpcode::Unlink, 7, pid, VfsHandle::INVALID, 0, 0, b"/newfile", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_unlink(&UnlinkRequest {
+            header: hdr(VfsOpcode::Unlink, 7, pid, UnlinkRequest::payload_size()),
+            path: PathRef::new(0x1200, 8),
+            flags: 0,
+            _pad: [0; 4],
+        });
+        assert_empty_twin(&r, &loop_rsp.header);
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+
+        // Rmdir success; fs views agree the directory is gone.
+        let frame = serve_frame(VfsOpcode::Rmdir, 8, pid, VfsHandle::INVALID, 0, 0, b"/newdir", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_rmdir(&RmdirRequest {
+            header: hdr(VfsOpcode::Rmdir, 8, pid, RmdirRequest::payload_size()),
+            path: PathRef::new(0x1300, 7),
+            flags: 0,
+            _pad: [0; 4],
+        });
+        assert_empty_twin(&r, &loop_rsp.header);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert!(!serve_twin_probe_dir(&mut srv, pid, 20, b"/newdir"));
+        let gone = t.send_open(&OpenRequest {
+            header: hdr(VfsOpcode::Open, 20, pid, OpenRequest::payload_size()),
+            path: PathRef::new(0x1300, 7),
+            flags: OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+            mode: dir_mode,
+            _pad: [0; 2],
+        });
+        assert_eq!(gone.header.result.raw(), VfsError::NotFound.to_result_code().raw());
+
+        // Rmdir of the now-missing directory: NotFound on both.
+        let frame = serve_frame(VfsOpcode::Rmdir, 9, pid, VfsHandle::INVALID, 0, 0, b"/newdir", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_rmdir(&RmdirRequest {
+            header: hdr(VfsOpcode::Rmdir, 9, pid, RmdirRequest::payload_size()),
+            path: PathRef::new(0x1300, 7),
+            flags: 0,
+            _pad: [0; 4],
+        });
+        assert_empty_twin(&r, &loop_rsp.header);
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+
+        // Seed /old with HELLO on both twins (rename source).
+        let frame = serve_frame(
+            VfsOpcode::Create,
+            11,
+            pid,
+            VfsHandle::INVALID,
+            u64::from((OpenFlags::RDWR | OpenFlags::CREATE).raw()),
+            u64::from(mode.raw()),
+            b"/old",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_create(&CreateRequest {
+            header: hdr(VfsOpcode::Create, 11, pid, CreateRequest::payload_size()),
+            path: PathRef::new(0x1400, 4),
+            flags: OpenFlags::RDWR | OpenFlags::CREATE,
+            mode,
+            reserved: 0,
+        });
+        let h = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_eq!(h, loop_rsp.handle);
+        let frame = serve_frame(VfsOpcode::Write, 12, pid, h, 5, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, Some(b"HELLO"), &mut data);
+        let loop_rsp = t.send_write(&WriteRequest {
+            header: hdr(VfsOpcode::Write, 12, pid, WriteRequest::payload_size()),
+            handle: h,
+            buf: BufferRef::new(0x3000, 5),
+        });
+        assert_eq!(get_u64(&r.payload, 0), loop_rsp.bytes);
+        let frame = serve_frame(VfsOpcode::Close, 13, pid, h, 0, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_close(&CloseRequest {
+            header: hdr(VfsOpcode::Close, 13, pid, CloseRequest::payload_size()),
+            handle: h,
+        });
+        assert_empty_twin(&r, &loop_rsp.header);
+
+        // Rename /old to /new through the two-path frame kind on
+        // the serve side; fs views agree on the move and size.
+        let frame = serve_frame(
+            VfsOpcode::Rename,
+            14,
+            pid,
+            VfsHandle::INVALID,
+            0,
+            0,
+            b"/old",
+            Some(b"/new"),
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_rename(&RenameRequest {
+            header: hdr(VfsOpcode::Rename, 14, pid, RenameRequest::payload_size()),
+            old_path: PathRef::new(0x1400, 4),
+            new_path: PathRef::new(0x1500, 4),
+            flags: 0,
+            _pad: [0; 4],
+        });
+        assert_empty_twin(&r, &loop_rsp.header);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(serve_twin_probe_size(&mut srv, pid, 30, b"/old"), None);
+        assert_eq!(loop_twin_probe_size(&mut t, pid, 30, PathRef::new(0x1400, 4)), None);
+        assert_eq!(serve_twin_probe_size(&mut srv, pid, 40, b"/new"), Some(5));
+        assert_eq!(loop_twin_probe_size(&mut t, pid, 40, PathRef::new(0x1500, 4)), Some(5));
+
+        // Rename with the source now missing: NotFound on both.
+        let frame = serve_frame(
+            VfsOpcode::Rename,
+            15,
+            pid,
+            VfsHandle::INVALID,
+            0,
+            0,
+            b"/old",
+            Some(b"/new"),
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_rename(&RenameRequest {
+            header: hdr(VfsOpcode::Rename, 15, pid, RenameRequest::payload_size()),
+            old_path: PathRef::new(0x1400, 4),
+            new_path: PathRef::new(0x1500, 4),
+            flags: 0,
+            _pad: [0; 4],
+        });
+        assert_empty_twin(&r, &loop_rsp.header);
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+
+        // Final root listings are identical (sorted name sets).
+        let serve_names = serve_twin_root_listing(&mut srv, pid, 50);
+        let loop_names = loop_twin_root_listing(&mut t, pid, 50);
+        assert_eq!(serve_names, loop_names);
+        assert!(serve_names.iter().any(|n| n.as_slice() == b"new"));
+        assert!(!serve_names.iter().any(|n| n.as_slice() == b"newfile"));
+        assert!(!serve_names.iter().any(|n| n.as_slice() == b"newdir"));
+        assert!(!serve_names.iter().any(|n| n.as_slice() == b"old"));
+    }
+
+    #[test]
+    fn serve_seek_close_trunc_matches_loopback() {
+        let (mut srv, pid) = make_server();
+        let (mut t, _) = wire_transport_fixture();
+        let mut data = [0u8; 128];
+        let mode = FileMode::new_regular(0o644);
+
+        // Seed /file with HELLO on both twins; offset sits at 5.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            1,
+            pid,
+            VfsHandle::INVALID,
+            u64::from((OpenFlags::RDWR | OpenFlags::CREATE).raw()),
+            u64::from(mode.raw()),
+            b"/file",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_open(&open_file_req(1, pid));
+        let h = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_eq!(h, loop_rsp.handle);
+        let frame = serve_frame(VfsOpcode::Write, 2, pid, h, 5, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, Some(b"HELLO"), &mut data);
+        let loop_rsp = t.send_write(&WriteRequest {
+            header: hdr(VfsOpcode::Write, 2, pid, WriteRequest::payload_size()),
+            handle: h,
+            buf: BufferRef::new(0x3000, 5),
+        });
+        assert_eq!(get_u64(&r.payload, 0), loop_rsp.bytes);
+
+        // Seek Set/Cur/End: payload offset bytes equal twin offsets.
+        for (rid, offset, whence) in [
+            (3u64, 3i64, SeekWhence::Set),
+            (4u64, 2i64, SeekWhence::Cur),
+            (5u64, -5i64, SeekWhence::End),
+            (6u64, 0i64, SeekWhence::End),
+        ] {
+            let frame = serve_frame(
+                VfsOpcode::Seek,
+                rid,
+                pid,
+                h,
+                offset as u64,
+                whence.raw() as u64,
+                b"",
+                None,
+            );
+            let r = serve_call(&mut srv, &frame, None, &mut data);
+            let loop_rsp = t.send_seek(&SeekRequest {
+                header: hdr(VfsOpcode::Seek, rid, pid, SeekRequest::payload_size()),
+                handle: h,
+                offset,
+                whence,
+                _pad: [0; 7],
+            });
+            assert_eq!(r.result.raw(), loop_rsp.header.result.raw(), "seek rid {rid}");
+            assert_eq!(r.payload_size, 8);
+            assert_eq!(get_u64(&r.payload, 0), loop_rsp.offset as u64, "seek rid {rid}");
+        }
+
+        // Negative Set seek: typed error on both, zero offset payload.
+        let frame = serve_frame(
+            VfsOpcode::Seek,
+            7,
+            pid,
+            h,
+            (-1i64) as u64,
+            SeekWhence::Set.raw() as u64,
+            b"",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_seek(&SeekRequest {
+            header: hdr(VfsOpcode::Seek, 7, pid, SeekRequest::payload_size()),
+            handle: h,
+            offset: -1,
+            whence: SeekWhence::Set,
+            _pad: [0; 7],
+        });
+        assert!(loop_rsp.header.result.is_err());
+        assert_eq!(r.result.raw(), loop_rsp.header.result.raw());
+        assert_eq!(get_u64(&r.payload, 0), loop_rsp.offset as u64);
+        assert_eq!(loop_rsp.offset, 0);
+
+        // Seek on a never-issued handle: same error on both.
+        let bogus = VfsHandle::new(9999);
+        let frame = serve_frame(VfsOpcode::Seek, 8, pid, bogus, 0, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_seek(&SeekRequest {
+            header: hdr(VfsOpcode::Seek, 8, pid, SeekRequest::payload_size()),
+            handle: bogus,
+            offset: 0,
+            whence: SeekWhence::Set,
+            _pad: [0; 7],
+        });
+        assert!(loop_rsp.header.result.is_err());
+        assert_eq!(r.result.raw(), loop_rsp.header.result.raw());
+        assert_eq!(get_u64(&r.payload, 0), loop_rsp.offset as u64);
+
+        // Close the seeded handle, then double-close and
+        // close-INVALID: empty payloads, equal codes throughout.
+        let frame = serve_frame(VfsOpcode::Close, 9, pid, h, 0, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_close(&CloseRequest {
+            header: hdr(VfsOpcode::Close, 9, pid, CloseRequest::payload_size()),
+            handle: h,
+        });
+        assert_empty_twin(&r, &loop_rsp.header);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        for (rid, handle) in [(10u64, h), (11u64, VfsHandle::INVALID)] {
+            let frame = serve_frame(VfsOpcode::Close, rid, pid, handle, 0, 0, b"", None);
+            let r = serve_call(&mut srv, &frame, None, &mut data);
+            let loop_rsp = t.send_close(&CloseRequest {
+                header: hdr(VfsOpcode::Close, rid, pid, CloseRequest::payload_size()),
+                handle,
+            });
+            assert!(loop_rsp.header.result.is_err(), "close rid {rid}");
+            assert_empty_twin(&r, &loop_rsp.header);
+        }
+
+        // TRUNC flag reopen (no CREATE): size drops to zero on
+        // both twins, handles match, and a read yields zero bytes.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            12,
+            pid,
+            VfsHandle::INVALID,
+            u64::from((OpenFlags::RDWR | OpenFlags::TRUNC).raw()),
+            u64::from(mode.raw()),
+            b"/file",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_open(&OpenRequest {
+            header: hdr(VfsOpcode::Open, 12, pid, OpenRequest::payload_size()),
+            path: PathRef::new(0x1000, 5),
+            flags: OpenFlags::RDWR | OpenFlags::TRUNC,
+            mode,
+            _pad: [0; 2],
+        });
+        assert_eq!(r.result.raw(), loop_rsp.header.result.raw());
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let th = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_eq!(th, loop_rsp.handle);
+        let frame = serve_frame(VfsOpcode::Stat, 13, pid, th, 0, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_stat(&StatRequest {
+            header: hdr(VfsOpcode::Stat, 13, pid, StatRequest::payload_size()),
+            handle: th,
+        });
+        assert_eq!(r.result.raw(), loop_rsp.header.result.raw());
+        assert_eq!(get_u64(&r.payload, 8), loop_rsp.stat.size);
+        assert_eq!(loop_rsp.stat.size, 0);
+        let frame = serve_frame(VfsOpcode::Read, 14, pid, th, 5, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_read(&ReadRequest {
+            header: hdr(VfsOpcode::Read, 14, pid, ReadRequest::payload_size()),
+            handle: th,
+            buf: BufferRef::new(0x2000, 128),
+        });
+        assert_eq!(r.result.raw(), loop_rsp.header.result.raw());
+        assert_eq!(get_u64(&r.payload, 0), loop_rsp.bytes);
+        assert_eq!(loop_rsp.bytes, 0);
+        assert_eq!(r.outcome.data_len, 0);
+        for (rid, handle) in [(15u64, th)] {
+            let frame = serve_frame(VfsOpcode::Close, rid, pid, handle, 0, 0, b"", None);
+            let r = serve_call(&mut srv, &frame, None, &mut data);
+            let loop_rsp = t.send_close(&CloseRequest {
+                header: hdr(VfsOpcode::Close, rid, pid, CloseRequest::payload_size()),
+                handle,
+            });
+            assert_empty_twin(&r, &loop_rsp.header);
+        }
+
+        // TRUNC without CREATE on a missing file: NotFound on
+        // both, and fs views agree nothing was created.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            16,
+            pid,
+            VfsHandle::INVALID,
+            u64::from((OpenFlags::RDWR | OpenFlags::TRUNC).raw()),
+            u64::from(mode.raw()),
+            b"/nope",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        let loop_rsp = t.send_open(&OpenRequest {
+            header: hdr(VfsOpcode::Open, 16, pid, OpenRequest::payload_size()),
+            path: PathRef::new(0x1600, 5),
+            flags: OpenFlags::RDWR | OpenFlags::TRUNC,
+            mode,
+            _pad: [0; 2],
+        });
+        assert_eq!(r.result.raw(), loop_rsp.header.result.raw());
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        assert_eq!(VfsHandle::new(get_u64(&r.payload, 0)), VfsHandle::INVALID);
+        assert_eq!(loop_rsp.handle, VfsHandle::INVALID);
+        assert_eq!(serve_twin_probe_size(&mut srv, pid, 20, b"/nope"), None);
+        assert_eq!(loop_twin_probe_size(&mut t, pid, 20, PathRef::new(0x1600, 5)), None);
+    }
+    // -- composed queue + serve pin (wave35 lane2) --------------------------
+    //
+    // VfsClient over a test-only transport whose client side only
+    // encodes frames into a WordFrameQueue and whose server side is
+    // driven frame-batch by serve_wire_request: each exchange queues
+    // the whole request batch (request frames, plus the data trailer
+    // for Write), the pump drains the batch, serves it on a bare
+    // VfsServer, and queues the reply batch (reply frames, plus the
+    // data trailer for Read).  This simulates the guest door loop
+    // host-side with no inner typed dispatch anywhere in the path.
+
+    struct QueueServeTransport {
+        queue: WordFrameQueue,
+        mem: MockUserMemory,
+        server: VfsServer,
+    }
+
+    impl QueueServeTransport {
+        fn new(server: VfsServer, mem: MockUserMemory) -> Self {
+            Self {
+                queue: WordFrameQueue::new(),
+                mem,
+                server,
+            }
+        }
+
+        fn queue(&self) -> &WordFrameQueue {
+            &self.queue
+        }
+
+        fn memory(&self) -> &MockUserMemory {
+            &self.mem
+        }
+
+        fn stage(&self, path: PathRef) -> VfsResult<Vec<u8>> {
+            Ok(self.mem.read_path(path)?.as_bytes().to_vec())
+        }
+
+        // Server side of the door: drain one queued request batch,
+        // serve every frame in it, queue the reply batch.
+        fn pump(&mut self, write_len: Option<usize>) -> VfsResult<()> {
+            let mut req = vec![0u8; WIRE_FRAME_BYTES];
+            self.queue.recv_frame(&mut req)?;
+            let frames = get_u32(&req, 60) as usize;
+            req.resize(frames * WIRE_FRAME_BYTES, 0);
+            for chunk in req[WIRE_FRAME_BYTES..].chunks_mut(WIRE_FRAME_BYTES) {
+                self.queue.recv_frame(chunk)?;
+            }
+            let write_data: Option<Vec<u8>> = match write_len {
+                Some(len) => {
+                    let total = data_encoded_len(len).ok_or(VfsError::InvalidMessageSize)?;
+                    let mut wire = vec![0u8; total];
+                    for chunk in wire.chunks_mut(WIRE_FRAME_BYTES) {
+                        self.queue.recv_frame(chunk)?;
+                    }
+                    let mut out = vec![0u8; len];
+                    decode_data(&wire, &mut out)?;
+                    Some(out)
+                }
+                None => None,
+            };
+            let dec = decode_request(&req)?;
+            let mut data_out = vec![0u8; WIRE_DATA_MAX_LEN];
+            let mut reply = vec![0u8; WIRE_REPLY_BUF_BYTES];
+            let outcome = serve_wire_request(
+                &mut self.server,
+                &dec,
+                write_data.as_deref(),
+                &mut data_out,
+                &mut reply,
+            )?;
+            for chunk in reply[..outcome.reply_len].chunks(WIRE_FRAME_BYTES) {
+                self.queue.send_frame(chunk)?;
+            }
+            if dec.opcode == VfsOpcode::Read {
+                let rd = decode_reply(&reply[..outcome.reply_len])?;
+                if rd.result.is_ok() {
+                    let mut trailer = vec![0u8; WIRE_DATA_BUF_BYTES];
+                    let n = encode_data(&mut trailer, &data_out[..outcome.data_len])?;
+                    for chunk in trailer[..n].chunks(WIRE_FRAME_BYTES) {
+                        self.queue.send_frame(chunk)?;
+                    }
+                }
+            }
+            Ok(())
+        }
+
+        // Client side of the door: encode and queue one request
+        // batch, pump the server batch, then dequeue and decode
+        // the reply batch (plus the Read data trailer on success).
+        fn exchange(
+            &mut self,
+            opcode: VfsOpcode,
+            wire: &WireRequest<'_>,
+            second: Option<&[u8]>,
+            write_payload: Option<&[u8]>,
+        ) -> VfsResult<(VfsReplyHeader, [u8; WIRE_REPLY_MAX_PAYLOAD], Vec<u8>)> {
+            let total = match second {
+                Some(s) => encoded_len_two_path(wire.path.len(), s.len()).unwrap(),
+                None => crate::wire_codec::encoded_len(wire.path.len()).unwrap(),
+            };
+            let mut buf = vec![0u8; total];
+            match second {
+                Some(s) => encode_request_two_path(&mut buf, wire, s)?,
+                None => encode_request(&mut buf, wire)?,
+            };
+            for chunk in buf.chunks(WIRE_FRAME_BYTES) {
+                self.queue.send_frame(chunk)?;
+            }
+            if let Some(payload) = write_payload {
+                let mut wire_data = vec![0u8; WIRE_DATA_BUF_BYTES];
+                let n = encode_data(&mut wire_data, payload)?;
+                for chunk in wire_data[..n].chunks(WIRE_FRAME_BYTES) {
+                    self.queue.send_frame(chunk)?;
+                }
+            }
+            self.pump(write_payload.map(|p| p.len()))?;
+            let mut reply = vec![0u8; WIRE_FRAME_BYTES];
+            self.queue.recv_frame(&mut reply)?;
+            let frames = get_u32(&reply, 44) as usize;
+            reply.resize(frames * WIRE_FRAME_BYTES, 0);
+            for chunk in reply[WIRE_FRAME_BYTES..].chunks_mut(WIRE_FRAME_BYTES) {
+                self.queue.recv_frame(chunk)?;
+            }
+            let dec = decode_reply(&reply)?;
+            if dec.opcode != opcode {
+                return Err(VfsError::InvalidOpcode);
+            }
+            if dec.request_id != wire.request_id || dec.pid != wire.pid {
+                return Err(VfsError::InvalidInput);
+            }
+            let header = if dec.result.is_err() {
+                let err = VfsError::from_result_code(dec.result).unwrap_or(VfsError::InternalError);
+                VfsReplyHeader::err(opcode, dec.request_id, dec.pid, err)
+            } else {
+                VfsReplyHeader::ok(opcode, dec.request_id, dec.pid, dec.payload_size)
+            };
+            let mut read_data: Vec<u8> = Vec::new();
+            if opcode == VfsOpcode::Read && dec.result.is_ok() {
+                let mut first = [0u8; WIRE_FRAME_BYTES];
+                self.queue.recv_frame(&mut first)?;
+                let total_len = get_u32(&first, 4) as usize;
+                let total = data_encoded_len(total_len).ok_or(VfsError::InvalidMessageSize)?;
+                let mut wire_bytes = first.to_vec();
+                wire_bytes.resize(total, 0);
+                for chunk in wire_bytes[WIRE_FRAME_BYTES..].chunks_mut(WIRE_FRAME_BYTES) {
+                    self.queue.recv_frame(chunk)?;
+                }
+                read_data.resize(total_len, 0);
+                decode_data(&wire_bytes, &mut read_data)?;
+            }
+            let mut copy = [0u8; WIRE_REPLY_MAX_PAYLOAD];
+            copy[..dec.payload.len()].copy_from_slice(dec.payload);
+            Ok((header, copy, read_data))
+        }
+    }
+
+    impl VfsTransport for QueueServeTransport {
+        fn send_open(&mut self, req: &OpenRequest) -> OpenResponse {
+            if let Err(e) = header_gate(&req.header, VfsOpcode::Open, OpenRequest::payload_size()) {
+                return err_open(req, e);
+            }
+            let stage = match self.stage(req.path) {
+                Ok(v) => v,
+                Err(e) => return err_open(req, e),
+            };
+            let wire = WireRequest {
+                opcode: VfsOpcode::Open,
+                request_id: req.header.request_id,
+                pid: req.header.pid,
+                handle: VfsHandle::INVALID,
+                aux0: u64::from(req.flags.raw()),
+                aux1: u64::from(req.mode.raw()),
+                path: &stage,
+            };
+            let (header, buf, _) = match self.exchange(VfsOpcode::Open, &wire, None, None) {
+                Ok(v) => v,
+                Err(e) => return err_open(req, e),
+            };
+            let out = OpenResponse {
+                header,
+                handle: VfsHandle::new(get_u64(&buf, 0)),
+            };
+            match out.validate() {
+                Ok(()) => out,
+                Err(_) if out.header.result.is_err() => out,
+                Err(e) => err_open(req, e),
+            }
+        }
+
+        fn send_close(&mut self, req: &CloseRequest) -> CloseResponse {
+            if let Err(e) = header_gate(&req.header, VfsOpcode::Close, CloseRequest::payload_size()) {
+                return err_close(req, e);
+            }
+            let wire = WireRequest {
+                opcode: VfsOpcode::Close,
+                request_id: req.header.request_id,
+                pid: req.header.pid,
+                handle: req.handle,
+                aux0: 0,
+                aux1: 0,
+                path: &[],
+            };
+            let (header, _, _) = match self.exchange(VfsOpcode::Close, &wire, None, None) {
+                Ok(v) => v,
+                Err(e) => return err_close(req, e),
+            };
+            let out = CloseResponse { header };
+            match out.validate() {
+                Ok(()) => out,
+                Err(_) if out.header.result.is_err() => out,
+                Err(e) => err_close(req, e),
+            }
+        }
+
+        fn send_read(&mut self, req: &ReadRequest) -> ReadResponse {
+            if let Err(e) = header_gate(&req.header, VfsOpcode::Read, ReadRequest::payload_size()) {
+                return err_read(req, e);
+            }
+            if req.buf.flags != 0 {
+                return err_read(req, VfsError::InvalidReservedField);
+            }
+            if let Err(e) = self.mem.validate_buffer_access(req.buf, true) {
+                return err_read(req, e);
+            }
+            let wire = WireRequest {
+                opcode: VfsOpcode::Read,
+                request_id: req.header.request_id,
+                pid: req.header.pid,
+                handle: req.handle,
+                aux0: u64::from(req.buf.len),
+                aux1: 0,
+                path: &[],
+            };
+            let (header, buf, read_data) = match self.exchange(VfsOpcode::Read, &wire, None, None) {
+                Ok(v) => v,
+                Err(e) => return err_read(req, e),
+            };
+            let bytes = get_u64(&buf, 0);
+            if header.result.is_ok() {
+                if read_data.len() as u64 != bytes {
+                    return err_read(req, VfsError::InvalidInput);
+                }
+                if let Err(e) = self.mem.write_bytes(req.buf.ptr, bytes as u32, &read_data) {
+                    return err_read(req, e);
+                }
+            }
+            let out = ReadResponse { header, bytes };
+            match out.validate() {
+                Ok(()) => out,
+                Err(_) if out.header.result.is_err() => out,
+                Err(e) => err_read(req, e),
+            }
+        }
+
+        fn send_write(&mut self, req: &WriteRequest) -> WriteResponse {
+            if let Err(e) = header_gate(&req.header, VfsOpcode::Write, WriteRequest::payload_size()) {
+                return err_write(req, e);
+            }
+            if req.buf.flags != 0 {
+                return err_write(req, VfsError::InvalidReservedField);
+            }
+            let len = req.buf.len as usize;
+            let mut snap = vec![0u8; len];
+            if len > 0 {
+                if let Err(e) = self.mem.validate_buffer_access(req.buf, false) {
+                    return err_write(req, e);
+                }
+                if len > WIRE_DATA_MAX_LEN {
+                    return err_write(req, VfsError::FileTooLarge);
+                }
+                if let Err(e) = self.mem.read_bytes(req.buf.ptr, req.buf.len, &mut snap) {
+                    return err_write(req, e);
+                }
+            }
+            let wire = WireRequest {
+                opcode: VfsOpcode::Write,
+                request_id: req.header.request_id,
+                pid: req.header.pid,
+                handle: req.handle,
+                aux0: u64::from(req.buf.len),
+                aux1: 0,
+                path: &[],
+            };
+            let (header, buf, _) = match self.exchange(VfsOpcode::Write, &wire, None, Some(&snap)) {
+                Ok(v) => v,
+                Err(e) => return err_write(req, e),
+            };
+            let out = WriteResponse {
+                header,
+                bytes: get_u64(&buf, 0),
+            };
+            match out.validate() {
+                Ok(()) => out,
+                Err(_) if out.header.result.is_err() => out,
+                Err(e) => err_write(req, e),
+            }
+        }
+
+        fn send_seek(&mut self, req: &SeekRequest) -> SeekResponse {
+            if let Err(e) = header_gate(&req.header, VfsOpcode::Seek, SeekRequest::payload_size()) {
+                return err_seek(req, e);
+            }
+            let wire = WireRequest {
+                opcode: VfsOpcode::Seek,
+                request_id: req.header.request_id,
+                pid: req.header.pid,
+                handle: req.handle,
+                aux0: req.offset as u64,
+                aux1: req.whence.raw() as u64,
+                path: &[],
+            };
+            let (header, buf, _) = match self.exchange(VfsOpcode::Seek, &wire, None, None) {
+                Ok(v) => v,
+                Err(e) => return err_seek(req, e),
+            };
+            let out = SeekResponse {
+                header,
+                offset: get_u64(&buf, 0) as i64,
+            };
+            match out.validate() {
+                Ok(()) => out,
+                Err(_) if out.header.result.is_err() => out,
+                Err(e) => err_seek(req, e),
+            }
+        }
+
+        fn send_stat(&mut self, req: &StatRequest) -> StatResponse {
+            if let Err(e) = header_gate(&req.header, VfsOpcode::Stat, StatRequest::payload_size()) {
+                return err_stat(req, e);
+            }
+            let wire = WireRequest {
+                opcode: VfsOpcode::Stat,
+                request_id: req.header.request_id,
+                pid: req.header.pid,
+                handle: req.handle,
+                aux0: 0,
+                aux1: 0,
+                path: &[],
+            };
+            let (header, buf, _) = match self.exchange(VfsOpcode::Stat, &wire, None, None) {
+                Ok(v) => v,
+                Err(e) => return err_stat(req, e),
+            };
+            let out = StatResponse {
+                header,
+                stat: FileStat {
+                    file_type: FileType::from_raw(buf[0]),
+                    _pad: [0; 7],
+                    size: get_u64(&buf, 8),
+                    mode: FileMode::from_raw(get_u16(&buf, 16)),
+                    link_count: get_u32(&buf, 20),
+                    reserved: get_u32(&buf, 24),
+                },
+            };
+            match out.validate() {
+                Ok(()) => out,
+                Err(_) if out.header.result.is_err() => out,
+                Err(e) => err_stat(req, e),
+            }
+        }
+
+        fn send_readdir(&mut self, req: &ReadDirRequest) -> ReadDirResponse {
+            if let Err(e) = header_gate(&req.header, VfsOpcode::ReadDir, ReadDirRequest::payload_size()) {
+                return err_readdir(req, e);
+            }
+            let wire = WireRequest {
+                opcode: VfsOpcode::ReadDir,
+                request_id: req.header.request_id,
+                pid: req.header.pid,
+                handle: req.handle,
+                aux0: 0,
+                aux1: 0,
+                path: &[],
+            };
+            let (header, buf, _) = match self.exchange(VfsOpcode::ReadDir, &wire, None, None) {
+                Ok(v) => v,
+                Err(e) => return err_readdir(req, e),
+            };
+            let mut name = [0u8; crate::ipc::VFS_DIRENT_NAME_MAX];
+            name.copy_from_slice(&buf[16..80]);
+            let out = ReadDirResponse {
+                header,
+                entry: VfsDirEntry {
+                    file_type: FileType::from_raw(buf[0]),
+                    name_len: get_u16(&buf, 2),
+                    reserved: get_u16(&buf, 4),
+                    size: get_u64(&buf, 8),
+                    name,
+                },
+                has_entry: buf[80],
+                end_of_dir: buf[81],
+                reserved: get_u16(&buf, 82),
+            };
+            match out.validate() {
+                Ok(()) => out,
+                Err(_) if out.header.result.is_err() => out,
+                Err(e) => err_readdir(req, e),
+            }
+        }
+
+        fn send_create(&mut self, req: &CreateRequest) -> CreateResponse {
+            if let Err(e) = header_gate(&req.header, VfsOpcode::Create, CreateRequest::payload_size()) {
+                return err_create(req, e);
+            }
+            if req.reserved != 0 {
+                return err_create(req, VfsError::InvalidReservedField);
+            }
+            let stage = match self.stage(req.path) {
+                Ok(v) => v,
+                Err(e) => return err_create(req, e),
+            };
+            let wire = WireRequest {
+                opcode: VfsOpcode::Create,
+                request_id: req.header.request_id,
+                pid: req.header.pid,
+                handle: VfsHandle::INVALID,
+                aux0: u64::from(req.flags.raw()),
+                aux1: u64::from(req.mode.raw()),
+                path: &stage,
+            };
+            let (header, buf, _) = match self.exchange(VfsOpcode::Create, &wire, None, None) {
+                Ok(v) => v,
+                Err(e) => return err_create(req, e),
+            };
+            let out = CreateResponse {
+                header,
+                handle: VfsHandle::new(get_u64(&buf, 0)),
+            };
+            match out.validate() {
+                Ok(()) => out,
+                Err(_) if out.header.result.is_err() => out,
+                Err(e) => err_create(req, e),
+            }
+        }
+
+        fn send_mkdir(&mut self, req: &MkdirRequest) -> MkdirResponse {
+            if let Err(e) = header_gate(&req.header, VfsOpcode::Mkdir, MkdirRequest::payload_size()) {
+                return err_mkdir(req, e);
+            }
+            if req.reserved != 0 {
+                return err_mkdir(req, VfsError::InvalidReservedField);
+            }
+            let stage = match self.stage(req.path) {
+                Ok(v) => v,
+                Err(e) => return err_mkdir(req, e),
+            };
+            let wire = WireRequest {
+                opcode: VfsOpcode::Mkdir,
+                request_id: req.header.request_id,
+                pid: req.header.pid,
+                handle: VfsHandle::INVALID,
+                aux0: 0,
+                aux1: u64::from(req.mode.raw()),
+                path: &stage,
+            };
+            let (header, _, _) = match self.exchange(VfsOpcode::Mkdir, &wire, None, None) {
+                Ok(v) => v,
+                Err(e) => return err_mkdir(req, e),
+            };
+            let out = MkdirResponse { header };
+            match out.validate() {
+                Ok(()) => out,
+                Err(_) if out.header.result.is_err() => out,
+                Err(e) => err_mkdir(req, e),
+            }
+        }
+
+        fn send_unlink(&mut self, req: &UnlinkRequest) -> UnlinkResponse {
+            if let Err(e) = header_gate(&req.header, VfsOpcode::Unlink, UnlinkRequest::payload_size()) {
+                return err_unlink(req, e);
+            }
+            if req.flags != 0 {
+                return err_unlink(req, VfsError::InvalidFlags);
+            }
+            let stage = match self.stage(req.path) {
+                Ok(v) => v,
+                Err(e) => return err_unlink(req, e),
+            };
+            let wire = WireRequest {
+                opcode: VfsOpcode::Unlink,
+                request_id: req.header.request_id,
+                pid: req.header.pid,
+                handle: VfsHandle::INVALID,
+                aux0: u64::from(req.flags),
+                aux1: 0,
+                path: &stage,
+            };
+            let (header, _, _) = match self.exchange(VfsOpcode::Unlink, &wire, None, None) {
+                Ok(v) => v,
+                Err(e) => return err_unlink(req, e),
+            };
+            let out = UnlinkResponse { header };
+            match out.validate() {
+                Ok(()) => out,
+                Err(_) if out.header.result.is_err() => out,
+                Err(e) => err_unlink(req, e),
+            }
+        }
+
+        fn send_rmdir(&mut self, req: &RmdirRequest) -> RmdirResponse {
+            if let Err(e) = header_gate(&req.header, VfsOpcode::Rmdir, RmdirRequest::payload_size()) {
+                return err_rmdir(req, e);
+            }
+            if req.flags != 0 {
+                return err_rmdir(req, VfsError::InvalidFlags);
+            }
+            let stage = match self.stage(req.path) {
+                Ok(v) => v,
+                Err(e) => return err_rmdir(req, e),
+            };
+            let wire = WireRequest {
+                opcode: VfsOpcode::Rmdir,
+                request_id: req.header.request_id,
+                pid: req.header.pid,
+                handle: VfsHandle::INVALID,
+                aux0: u64::from(req.flags),
+                aux1: 0,
+                path: &stage,
+            };
+            let (header, _, _) = match self.exchange(VfsOpcode::Rmdir, &wire, None, None) {
+                Ok(v) => v,
+                Err(e) => return err_rmdir(req, e),
+            };
+            let out = RmdirResponse { header };
+            match out.validate() {
+                Ok(()) => out,
+                Err(_) if out.header.result.is_err() => out,
+                Err(e) => err_rmdir(req, e),
+            }
+        }
+
+        fn send_rename(&mut self, req: &RenameRequest) -> RenameResponse {
+            if let Err(e) = header_gate(&req.header, VfsOpcode::Rename, RenameRequest::payload_size()) {
+                return err_rename(req, e);
+            }
+            if req.flags != 0 {
+                return err_rename(req, VfsError::InvalidFlags);
+            }
+            let old_stage = match self.stage(req.old_path) {
+                Ok(v) => v,
+                Err(e) => return err_rename(req, e),
+            };
+            let new_stage = match self.stage(req.new_path) {
+                Ok(v) => v,
+                Err(e) => return err_rename(req, e),
+            };
+            let wire = WireRequest {
+                opcode: VfsOpcode::Rename,
+                request_id: req.header.request_id,
+                pid: req.header.pid,
+                handle: VfsHandle::INVALID,
+                aux0: u64::from(req.flags),
+                aux1: 0,
+                path: &old_stage,
+            };
+            let (header, _, _) =
+                match self.exchange(VfsOpcode::Rename, &wire, Some(&new_stage), None) {
+                    Ok(v) => v,
+                    Err(e) => return err_rename(req, e),
+                };
+            let out = RenameResponse { header };
+            match out.validate() {
+                Ok(()) => out,
+                Err(_) if out.header.result.is_err() => out,
+                Err(e) => err_rename(req, e),
+            }
+        }
+
+        fn send_offer_handle(&mut self, req: &OfferHandleRequest) -> OfferHandleResponse {
+            if let Err(e) = header_gate(
+                &req.header,
+                VfsOpcode::OfferHandle,
+                OfferHandleRequest::payload_size(),
+            ) {
+                return err_offer(req, e);
+            }
+            if req.reserved != 0 {
+                return err_offer(req, VfsError::InvalidReservedField);
+            }
+            let wire = WireRequest {
+                opcode: VfsOpcode::OfferHandle,
+                request_id: req.header.request_id,
+                pid: req.header.pid,
+                handle: req.source_handle,
+                aux0: req.target_pid.raw(),
+                aux1: u64::from(req.requested_rights) | (u64::from(req.delivery_mode) << 32),
+                path: &[],
+            };
+            let (header, buf, _) = match self.exchange(VfsOpcode::OfferHandle, &wire, None, None) {
+                Ok(v) => v,
+                Err(e) => return err_offer(req, e),
+            };
+            let out = OfferHandleResponse {
+                header,
+                delivery_id: get_u64(&buf, 0),
+            };
+            match out.validate() {
+                Ok(()) => out,
+                Err(_) if out.header.result.is_err() => out,
+                Err(e) => err_offer(req, e),
+            }
+        }
+
+        fn send_claim_handle(&mut self, req: &ClaimHandleRequest) -> ClaimHandleResponse {
+            if let Err(e) = header_gate(
+                &req.header,
+                VfsOpcode::ClaimHandle,
+                ClaimHandleRequest::payload_size(),
+            ) {
+                return err_claim(req, e);
+            }
+            let wire = WireRequest {
+                opcode: VfsOpcode::ClaimHandle,
+                request_id: req.header.request_id,
+                pid: req.header.pid,
+                handle: VfsHandle::INVALID,
+                aux0: req.delivery_id,
+                aux1: 0,
+                path: &[],
+            };
+            let (header, buf, _) = match self.exchange(VfsOpcode::ClaimHandle, &wire, None, None) {
+                Ok(v) => v,
+                Err(e) => return err_claim(req, e),
+            };
+            let mut reserved = [0u8; 6];
+            reserved.copy_from_slice(&buf[18..24]);
+            let out = ClaimHandleResponse {
+                header,
+                handle: VfsHandle::new(get_u64(&buf, 0)),
+                flags: get_u32(&buf, 8),
+                granted_rights: get_u32(&buf, 12),
+                mode: get_u16(&buf, 16),
+                reserved,
+            };
+            match out.validate() {
+                Ok(()) => out,
+                Err(_) if out.header.result.is_err() => out,
+                Err(e) => err_claim(req, e),
+            }
+        }
+
+        fn send_cancel_handle(&mut self, req: &CancelHandleRequest) -> CancelHandleResponse {
+            if let Err(e) = header_gate(
+                &req.header,
+                VfsOpcode::CancelHandle,
+                CancelHandleRequest::payload_size(),
+            ) {
+                return err_cancel(req, e);
+            }
+            let wire = WireRequest {
+                opcode: VfsOpcode::CancelHandle,
+                request_id: req.header.request_id,
+                pid: req.header.pid,
+                handle: VfsHandle::INVALID,
+                aux0: req.delivery_id,
+                aux1: 0,
+                path: &[],
+            };
+            let (header, _, _) = match self.exchange(VfsOpcode::CancelHandle, &wire, None, None) {
+                Ok(v) => v,
+                Err(e) => return err_cancel(req, e),
+            };
+            let out = CancelHandleResponse { header };
+            match out.validate() {
+                Ok(()) => out,
+                Err(_) if out.header.result.is_err() => out,
+                Err(e) => err_cancel(req, e),
+            }
+        }
+
+        fn send_observe_handle_move(
+            &mut self,
+            req: &ObserveHandleMoveRequest,
+        ) -> ObserveHandleMoveResponse {
+            if let Err(e) = header_gate(
+                &req.header,
+                VfsOpcode::ObserveHandleMove,
+                ObserveHandleMoveRequest::payload_size(),
+            ) {
+                return err_observe(req, e);
+            }
+            let wire = WireRequest {
+                opcode: VfsOpcode::ObserveHandleMove,
+                request_id: req.header.request_id,
+                pid: req.header.pid,
+                handle: VfsHandle::INVALID,
+                aux0: req.delivery_id,
+                aux1: req.source_handle,
+                path: &[],
+            };
+            let (header, buf, _) =
+                match self.exchange(VfsOpcode::ObserveHandleMove, &wire, None, None) {
+                    Ok(v) => v,
+                    Err(e) => return err_observe(req, e),
+                };
+            let out = ObserveHandleMoveResponse {
+                header,
+                delivery_id: get_u64(&buf, 0),
+                source_handle: get_u64(&buf, 8),
+                status: get_u16(&buf, 16),
+                reserved0: get_u16(&buf, 18),
+                reserved1: get_u32(&buf, 20),
+            };
+            match out.validate() {
+                Ok(()) => out,
+                Err(_) if out.header.result.is_err() => out,
+                Err(e) => err_observe(req, e),
+            }
+        }
+
+        fn send_acknowledge_handle_move(
+            &mut self,
+            req: &AcknowledgeHandleMoveRequest,
+        ) -> AcknowledgeHandleMoveResponse {
+            if let Err(e) = header_gate(
+                &req.header,
+                VfsOpcode::AcknowledgeHandleMove,
+                AcknowledgeHandleMoveRequest::payload_size(),
+            ) {
+                return err_ack_move(req, e);
+            }
+            if req.reserved0 != 0 || req.reserved1 != 0 {
+                return err_ack_move(req, VfsError::InvalidReservedField);
+            }
+            let wire = WireRequest {
+                opcode: VfsOpcode::AcknowledgeHandleMove,
+                request_id: req.header.request_id,
+                pid: req.header.pid,
+                handle: VfsHandle::new(req.source_handle),
+                aux0: req.delivery_id,
+                aux1: u64::from(req.status),
+                path: &[],
+            };
+            let (header, _, _) =
+                match self.exchange(VfsOpcode::AcknowledgeHandleMove, &wire, None, None) {
+                    Ok(v) => v,
+                    Err(e) => return err_ack_move(req, e),
+                };
+            let out = AcknowledgeHandleMoveResponse { header };
+            match out.validate() {
+                Ok(()) => out,
+                Err(_) if out.header.result.is_err() => out,
+                Err(e) => err_ack_move(req, e),
+            }
+        }
+
+        fn send_acknowledge_handle_claim(
+            &mut self,
+            req: &AcknowledgeHandleClaimRequest,
+        ) -> AcknowledgeHandleClaimResponse {
+            if let Err(e) = header_gate(
+                &req.header,
+                VfsOpcode::AcknowledgeHandleClaim,
+                AcknowledgeHandleClaimRequest::payload_size(),
+            ) {
+                return err_ack_claim(req, e);
+            }
+            let wire = WireRequest {
+                opcode: VfsOpcode::AcknowledgeHandleClaim,
+                request_id: req.header.request_id,
+                pid: req.header.pid,
+                handle: VfsHandle::new(req.target_handle),
+                aux0: req.delivery_id,
+                aux1: 0,
+                path: &[],
+            };
+            let (header, _, _) = match self
+                .exchange(VfsOpcode::AcknowledgeHandleClaim, &wire, None, None)
+            {
+                Ok(v) => v,
+                Err(e) => return err_ack_claim(req, e),
+            };
+            let out = AcknowledgeHandleClaimResponse { header };
+            match out.validate() {
+                Ok(()) => out,
+                Err(_) if out.header.result.is_err() => out,
+                Err(e) => err_ack_claim(req, e),
+            }
+        }
+    }
+
+    #[test]
+    fn serve_queue_client_create_write_read_readdir_4096() {
+        let (srv, pid) = make_server();
+        let mut mem = MockUserMemory::new();
+        mem.register_readonly(0x1000, b"/bigfile").unwrap();
+        mem.register_readonly(0x1100, b"/").unwrap();
+        mem.register_writable(0x2000, 4096).unwrap();
+        // Path-shaped payload with short components, so the
+        // writable-region readback via read_path accepts it.
+        let pattern4096: Vec<u8> = (0..4096)
+            .map(|i| {
+                if i % 64 == 0 {
+                    b'/'
+                } else {
+                    b'a' + ((i / 64 + i % 64) % 26) as u8
+                }
+            })
+            .collect();
+        mem.register_readonly(0x3000, &pattern4096).unwrap();
+        let mut client = VfsClient::new(pid, QueueServeTransport::new(srv, mem));
+
+        // Create: 2 request frames (path) + 2 reply frames.
+        let sent_before = client.transport_mut().queue().sent_frames();
+        let fd = client
+            .create(
+                PathRef::new(0x1000, 8),
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+            )
+            .unwrap();
+        {
+            let q = client.transport_mut().queue();
+            assert_eq!(q.sent_frames() - sent_before, 4);
+            assert_eq!(q.sent_frames(), q.received_frames());
+            assert_eq!(q.queued_frames(), 0);
+        }
+
+        // Write 4096: 1 request frame + 129 data frames + 2 reply.
+        let sent_before = client.transport_mut().queue().sent_frames();
+        assert_eq!(client.write(fd, BufferRef::new(0x3000, 4096)).unwrap(), 4096);
+        {
+            let q = client.transport_mut().queue();
+            assert_eq!(q.sent_frames() - sent_before, 132);
+            assert_eq!(q.sent_frames(), q.received_frames());
+            assert_eq!(q.queued_frames(), 0);
+        }
+        assert_eq!(client.stat(fd).unwrap().size, 4096);
+
+        // Read 4096 back through the reply trailer into client mem.
+        assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+        let sent_before = client.transport_mut().queue().sent_frames();
+        assert_eq!(client.read(fd, BufferRef::new(0x2000, 4096)).unwrap(), 4096);
+        {
+            let q = client.transport_mut().queue();
+            assert_eq!(q.sent_frames() - sent_before, 132);
+            assert_eq!(q.sent_frames(), q.received_frames());
+            assert_eq!(q.queued_frames(), 0);
+        }
+        let delivered = client
+            .transport_mut()
+            .memory()
+            .read_path(PathRef::new(0x2000, 4096))
+            .unwrap()
+            .as_bytes()
+            .to_vec();
+        assert_eq!(delivered, pattern4096);
+        client.close(fd).unwrap();
+
+        // Readdir through the same queue + serve door lists the file.
+        let dir_fd = client
+            .open(
+                PathRef::new(0x1100, 1),
+                OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+                FileMode::new_directory(0o755),
+            )
+            .unwrap();
+        let mut names: Vec<Vec<u8>> = Vec::new();
+        while let Some(entry) = client.readdir(dir_fd).unwrap() {
+            let name_len = entry.name_len as usize;
+            assert!(name_len <= crate::ipc::VFS_DIRENT_NAME_MAX);
+            names.push(entry.name[..name_len].to_vec());
+        }
+        client.close(dir_fd).unwrap();
+        assert!(
+            names.iter().any(|n| n.as_slice() == b"bigfile"),
+            "readdir must list the created file"
+        );
+
+        assert_eq!(client.open_fd_count(), 0);
+        let q = client.transport_mut().queue();
+        assert!(q.sent_frames() >= 129);
+        assert_eq!(q.sent_frames(), q.received_frames());
+        assert_eq!(q.queued_frames(), 0);
     }
 }
