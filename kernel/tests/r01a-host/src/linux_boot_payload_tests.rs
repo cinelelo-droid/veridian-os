@@ -7958,3 +7958,320 @@ fn wave34_svm_vmcb_preparation_loads_nothing() {
     }
 }
 
+// Lane 4 (Wave-35, branch orch2/lane4-linuxboot34, base 1ecaa5a73):
+// initramfs GPA selection rule pins. Whole-body derivation: the
+// selector in linux_boot.rs (linux_guest_initramfs_load_gpa) refuses
+// an empty initramfs, computes the kernel runtime span end as
+// kernel_gpa + max(protected_mode_size, init_size) with checked
+// arithmetic, rounds that end up to the next 1 MiB boundary
+// (idempotent on an exact boundary), and takes the max of that
+// rounded value and the fixed floor GPA 0x0400_0000; it then refuses
+// typed when the chosen GPA plus the initramfs length would exceed
+// the 128 MiB guest RAM end, with an end exactly at RAM end fitting.
+// The VMX layout validator (validate_linux_layout in vmx.rs) checks
+// the chosen initramfs range against boot params, cmdline, the
+// kernel protected-bytes range, the stack page, and the seven ACPI
+// tables in the BIOS window, plus a contains-range end bound against
+// the same 128 MiB GuestMemory total. No contradiction was found:
+// the span the selector clears is at least the protected-bytes range
+// the validator checks, every low fixed range ends at or below
+// 0x0010_0000 while the chosen GPA is at or above the 0x0400_0000
+// floor, and both sides use checked end arithmetic against the same
+// RAM end. So production code is unchanged (pins only). The cases
+// below pin the boundaries the earlier waves did not name: a span
+// ending just below the floor, exactly at the floor (touching), one
+// byte past the floor, exactly on a 1 MiB boundary past the floor,
+// and one byte past that boundary, plus exact-fit and oversize
+// lengths at two different chosen GPAs.
+
+fn wave35_header(kernel_alignment: u32, init_size: u32) -> BzImageHeader {
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, kernel_alignment);
+    set_u32(&mut img, BZ_INIT_SIZE_OFF, init_size);
+    BzImageHeader::parse(&img).expect("wave35 mock header must parse")
+}
+
+fn wave35_overlaps(a_start: u64, a_len: u64, b_start: u64, b_len: u64) -> bool {
+    // Same strict half-open predicate validate_no_overlap uses:
+    // touching ranges (one end equal to the other start) do not overlap.
+    a_start < b_start + b_len && b_start < a_start + a_len
+}
+
+#[test]
+fn wave35_initramfs_gpa_selection_boundaries_and_alignment() {
+    assert_eq!(LINUX_GUEST_INITRAMFS_GPA, 0x0400_0000);
+    assert_eq!(LINUX_GUEST_INITRAMFS_ALIGN, 1024 * 1024);
+    assert_eq!(LINUX_GUEST_RAM_END, 128 * 1024 * 1024);
+    assert_eq!(LINUX_GUEST_INITRAMFS_GPA % LINUX_GUEST_INITRAMFS_ALIGN, 0);
+
+    // Each row: label, kernel_alignment, init_size, initramfs_len,
+    // expected kernel GPA, expected chosen initramfs GPA. The mock
+    // protected-bytes length is 1536, so the init_size in every row
+    // dominates the runtime span.
+    let good_len = good_initramfs_bytes().len() as u64;
+    let rows: [(&str, u32, u32, u64, u64, u64); 6] = [
+        // Small mock: span ends at 0x0100_1000, far below the floor.
+        (
+            "small mock kernel",
+            0x1000,
+            0x1000,
+            good_len,
+            0x0100_0000,
+            0x0400_0000,
+        ),
+        // Span ends one byte below the floor; rounding up lands on it.
+        (
+            "span end just below floor",
+            0x0200_0000,
+            0x01FF_FFFF,
+            1,
+            0x0200_0000,
+            0x0400_0000,
+        ),
+        // Span ends exactly at the floor: touching is allowed, no
+        // extra 1 MiB step.
+        (
+            "span end exactly at floor",
+            0x0200_0000,
+            0x0200_0000,
+            1,
+            0x0200_0000,
+            0x0400_0000,
+        ),
+        // One byte past the floor steps to the next 1 MiB boundary.
+        (
+            "span end one past floor",
+            0x0200_0000,
+            0x0200_0001,
+            1,
+            0x0200_0000,
+            0x0410_0000,
+        ),
+        // Span ends exactly on a 1 MiB boundary past the floor:
+        // alignment is idempotent, no padding boundary is added.
+        (
+            "span end on aligned boundary",
+            0x0400_0000,
+            0x0100_0000,
+            1,
+            0x0400_0000,
+            0x0500_0000,
+        ),
+        // One byte past that boundary steps a full 1 MiB.
+        (
+            "span end one past boundary",
+            0x0400_0000,
+            0x0100_0001,
+            1,
+            0x0400_0000,
+            0x0510_0000,
+        ),
+    ];
+    for (label, alignment, init_size, len, expected_kernel, expected_gpa) in rows {
+        let header = wave35_header(alignment, init_size);
+        let kernel_gpa =
+            linux_guest_kernel_load_gpa(&header).expect("wave35 kernel must fit RAM");
+        assert_eq!(kernel_gpa, expected_kernel, "{label} kernel GPA");
+        let gpa = linux_guest_initramfs_load_gpa(&header, kernel_gpa, len)
+            .unwrap_or_else(|e| panic!("{label} initramfs must fit: {e:?}"));
+        assert_eq!(gpa, expected_gpa, "{label} chosen initramfs GPA");
+        assert_eq!(
+            gpa % LINUX_GUEST_INITRAMFS_ALIGN,
+            0,
+            "{label} chosen GPA must be 1 MiB aligned"
+        );
+        assert!(
+            gpa >= LINUX_GUEST_INITRAMFS_GPA,
+            "{label} chosen GPA must not drop below the floor"
+        );
+        assert!(
+            gpa + len <= LINUX_GUEST_RAM_END,
+            "{label} chosen range must end inside guest RAM"
+        );
+        assert!(
+            gpa <= u32::MAX as u64,
+            "{label} chosen GPA must fit the boot protocol field"
+        );
+        // The selector clears the full runtime span, which is at
+        // least the protected-bytes range the layout validator
+        // checks, so the chosen GPA can never be one the validator
+        // would refuse for kernel overlap. Touching counts as clear.
+        let span = core::cmp::max(
+            header.protected_mode_size as u64,
+            u64::from(header.init_size),
+        );
+        assert!(
+            gpa >= kernel_gpa + span,
+            "{label} chosen GPA must start at or after the kernel span end"
+        );
+        // Mirror of every fixed range validate_linux_layout checks
+        // the initramfs against: boot params page, cmdline, kernel
+        // protected bytes, stack page, and the seven ACPI tables.
+        let fixed: [(&str, u64, u64); 11] = [
+            ("boot params", 0x0009_0000, 4096),
+            ("cmdline", BOOT_PARAMS_CMDLINE_GPA, BOOT_PARAMS_CMDLINE.len() as u64),
+            ("kernel", kernel_gpa, header.protected_mode_size as u64),
+            ("stack", 0x0008_0000 - 4096, 4096),
+            ("acpi rsdp", LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN as u64),
+            ("acpi rsdt", LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN as u64),
+            ("acpi fadt", LINUX_GUEST_FADT_GPA, LINUX_GUEST_FADT_LEN as u64),
+            ("acpi madt", LINUX_GUEST_MADT_GPA, LINUX_GUEST_MADT_LEN as u64),
+            ("acpi xsdt", LINUX_GUEST_XSDT_GPA, LINUX_GUEST_XSDT_LEN as u64),
+            ("acpi dsdt", LINUX_GUEST_DSDT_GPA, LINUX_GUEST_DSDT_LEN as u64),
+            ("acpi facs", LINUX_GUEST_FACS_GPA, LINUX_GUEST_FACS_LEN as u64),
+        ];
+        for (fixed_label, fixed_start, fixed_len) in fixed {
+            assert!(
+                !wave35_overlaps(gpa, len, fixed_start, fixed_len),
+                "{label} initramfs at {gpa:#x}+{len:#x} overlaps {fixed_label} at {fixed_start:#x}+{fixed_len:#x}"
+            );
+        }
+    }
+}
+
+#[test]
+fn wave35_initramfs_gpa_exact_fit_and_typed_oversize_refusal() {
+    let refusal = Err(LinuxBootError::InvalidLinuxPayload(
+        "initramfs load address exceeds guest RAM",
+    ));
+    let refusal_pair: Result<(u64, u64), LinuxBootError> =
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs load address exceeds guest RAM",
+        ));
+    // Floor case: the small mock chooses the floor GPA, so the
+    // largest fitting initramfs is exactly RAM end minus floor.
+    let header = wave35_header(0x1000, 0x1000);
+    let kernel_gpa = linux_guest_kernel_load_gpa(&header).expect("mock kernel must fit");
+    assert_eq!(kernel_gpa, 0x0100_0000);
+    let exact_len = LINUX_GUEST_RAM_END - LINUX_GUEST_INITRAMFS_GPA;
+    assert_eq!(exact_len, 0x0400_0000);
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&header, kernel_gpa, exact_len),
+        Ok(LINUX_GUEST_INITRAMFS_GPA),
+        "an initramfs ending exactly at RAM end must fit at the floor"
+    );
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&header, kernel_gpa, exact_len + 1),
+        refusal,
+        "one byte past RAM end at the floor must refuse typed"
+    );
+    assert_eq!(
+        linux_guest_payload_load_gpas(&header, exact_len + 1),
+        refusal_pair,
+        "the composed load-GPA bound must refuse the same oversize shape"
+    );
+    // A length that would wrap the end addition refuses typed
+    // instead of wrapping back inside RAM.
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&header, kernel_gpa, u64::MAX),
+        refusal,
+        "a wrapping initramfs length must refuse typed, never wrap"
+    );
+    // Relocated case: span end exactly on the 0x0500_0000 boundary
+    // chooses that boundary, leaving exactly 48 MiB to RAM end.
+    let header = wave35_header(0x0400_0000, 0x0100_0000);
+    let kernel_gpa = linux_guest_kernel_load_gpa(&header).expect("relocated kernel must fit");
+    assert_eq!(kernel_gpa, 0x0400_0000);
+    let exact_len = LINUX_GUEST_RAM_END - 0x0500_0000;
+    assert_eq!(exact_len, 0x0300_0000);
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&header, kernel_gpa, exact_len),
+        Ok(0x0500_0000),
+        "an initramfs ending exactly at RAM end must fit past the span"
+    );
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&header, kernel_gpa, exact_len + 1),
+        refusal,
+        "one byte past RAM end past the span must refuse typed"
+    );
+    assert_eq!(
+        linux_guest_payload_load_gpas(&header, exact_len + 1),
+        refusal_pair,
+        "the composed bound must refuse the same relocated oversize shape"
+    );
+}
+
+#[test]
+fn wave35_initramfs_refusal_precedes_any_builder_load() {
+    let vmx = wave27_source("vmx.rs");
+    let linux_boot = wave27_source("linux_boot.rs");
+    // The selector body is the rule pinned above: empty refusal,
+    // checked span end, 1 MiB round-up, floor max, checked fit
+    // against the RAM end, in that order.
+    let selector = wave27_slice(
+        &linux_boot,
+        "pub fn linux_guest_initramfs_load_gpa(",
+        "fn write_u32_le(",
+    );
+    wave27_ordered(
+        selector,
+        &[
+            "if initramfs_len == 0 {",
+            "checked_add(linux_guest_kernel_span(header))",
+            "let mask = LINUX_GUEST_INITRAMFS_ALIGN - 1;",
+            "core::cmp::max(after_kernel, LINUX_GUEST_INITRAMFS_GPA)",
+            "checked_add(initramfs_len)",
+            "if end > LINUX_GUEST_RAM_END {",
+        ],
+        "wave35 selector body order",
+    );
+    // Builder order: payload validation, the single selector call
+    // propagated with transpose, then the layout gate, and only
+    // after both gates the first load. An oversize refusal therefore
+    // returns before any byte is loaded (no partial loads).
+    let builder = wave27_slice(
+        &vmx,
+        "fn build_prepared_linux_guest(",
+        "fn reset_linux_progress()",
+    );
+    assert_eq!(
+        builder
+            .matches("linux_guest_initramfs_load_gpa(&header, kernel_gpa")
+            .count(),
+        1,
+        "builder must choose the initramfs GPA through the selector exactly once"
+    );
+    wave27_ordered(
+        builder,
+        &[
+            "validate_linux_payload(payload)?;",
+            "linux_guest_initramfs_load_gpa(&header, kernel_gpa",
+            ".transpose()?;",
+            "validate_linux_layout(",
+            "memory.load_at_gpa(kernel_gpa, protected_payload)?;",
+            "memory.load_at_gpa(gpa, initramfs)?;",
+        ],
+        "wave35 builder refusal-before-load order",
+    );
+    let selector_at = builder
+        .find("linux_guest_initramfs_load_gpa(&header, kernel_gpa")
+        .expect("selector call present");
+    let layout_at = builder
+        .find("validate_linux_layout(")
+        .expect("layout gate present");
+    let first_load_at = builder
+        .find("memory.load_at_gpa(")
+        .expect("builder load present");
+    assert!(
+        selector_at < first_load_at && layout_at < first_load_at,
+        "selector refusal and layout gate must both precede the first load"
+    );
+    // The initramfs load itself uses the chosen GPA variable, never
+    // the fixed floor constant, and the VMX mirrors of the floor and
+    // the 128 MiB RAM size stay in place.
+    assert!(
+        builder.contains("memory.load_at_gpa(gpa, initramfs)?;"),
+        "initramfs must load at the chosen GPA"
+    );
+    assert!(
+        !builder.contains("load_at_gpa(LINUX_INITRAMFS_GPA"),
+        "builder must not load at the fixed floor GPA directly"
+    );
+    for needle in [
+        "const LINUX_GUEST_RAM_MIB: usize = 128;",
+        "const LINUX_INITRAMFS_GPA: u64 = 0x0400_0000;",
+    ] {
+        assert!(vmx.contains(needle), "vmx must keep RAM mirror: {needle}");
+    }
+}
+
