@@ -597,6 +597,47 @@ abi-freeze/slots/inv-sym PASS; kernel build exit 0 (ELF
 D1 pin fresh `e4af856c...5f4a` 8388608 B. TESTED only — still
 nothing BOOTED (QEMU absent). Disk 9.7G free (88%).
 
+## Wave 18 (base 4654a6f7f, integrated tip 44679bd5e)
+
+All 9 lanes APPROVE, merged low-to-high risk. Lane 1
+`orch2/lane1-shell16` llm_agent + vision_agent become argv
+consumers via the shared helper — all four delivered agents
+(driver, registry, llm, vision) now consume the START pair.
+Lane 2 `orch2/lane2-vfs16` block_transport sweep: no silent
+truncation (read-only send_write refuses ReadOnly pre-staging;
+seed refuses FileTooLarge >4096; honest short reads) — +4 pins,
+tests-only; ReadOnly-precedes-cap precedence and the documented
+unclamped standalone-read exception accepted as-is. Lane 3
+`orch2/lane3-proc17` bound-constant census: USER_CANONICAL_TOP /
+DIRECT_MAP_OFFSET / MAX_ARG_BLOCK agree everywhere, arch entry
+and driver declare none — +3 pins, no disagreement. Lane 4
+`orch2/lane4-linuxboot17` MADT IMPLEMENTED (verify-first, all 3
+preconditions held: provably single-vCPU both backends, in-tree
+parser/catalogue ready, aligned GPA slot): 52B APIC single-LAPIC
+at 0xE0140, RSDT entry[1], placement threaded; serial literal
+unchanged (acpi_madt_gpa carried unprinted). Lane 5
+`orch2/lane5-bridge17` export_id transition grid (228 cells,
+accessor agrees with substate everywhere; tests-only). Lane 6
+`orch2/lane6-boot17` registry argv markers (+2 = 18) + layout
+both-shapes test. Lane 7 `orch2/lane7-sec16` SECOND guard-held
+site (chained SYS_REPLY_RECV; census 7 accessor + 2 guard),
+per-site disqualifier inventory for the other six. Lane 8
+`orch2/lane8-verify17` wave-17 verification 7/7 APPROVE. Lane 9
+`orch2/lane9-ci16` clean first-attempt matrix on base.
+Integrator pin fixes: EDIT census 7+2 (wave11/wave16/wave17),
+llm/vision consumer legs (wave15), markers 18 (wave14/15/17),
+RSDT 44 + entry[1] (wave17 FADT pin), builder-doc honesty leg
+(wave14).
+
+Architect gates on integrated tip (independent): r01a-host
+1774 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1354 passed; shared vb_decide 64 passed;
+abi-freeze/slots/inv-sym PASS; kernel build exit 0 (ELF
+12438288 B); init LINK exit 0 (ELF 336120 B, sha256 9a7c1334...
+byte-identical); lane6 fixtures 16 + 42 + 31 PASS; D1 pin fresh
+`e4af856c...5f4a` 8388608 B. TESTED only — still nothing BOOTED
+(QEMU absent). Disk 9.6G free (88%).
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
