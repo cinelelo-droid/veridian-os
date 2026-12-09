@@ -240,6 +240,16 @@ expect_red drop_ms "missing ws4_wall_time_ms" STUB_WS4_DROP=wall_time_ms
 expect_red drop_env "missing ws4_env_string" STUB_WS4_DROP=env_string
 expect_red drop_rec "missing ws4_recorded_at" STUB_WS4_DROP=recorded_at
 
+# 27-29. Non-canonical env backend prefix with pair-consistent accel ->
+# RED. The former loose env_string alternation admitted any fragment
+# match, and the pair check accepted any backend ending in -KVM/-TCG,
+# so FOO-KVM (accel=kvm), FOO-TCG (accel=tcg) and the empty-prefix -KVM
+# pair were silently green. Canonical domain is only WSL2-KVM,
+# WSL2-TCG, LINUX-KVM, LINUX-TCG and bare UNKNOWN (phase2 emission).
+expect_red env_foo_kvm "accel=kvm backend=FOO-KVM non-canonical" STUB_WS4_ACCEL=kvm STUB_WS4_ENV_BACKEND=FOO-KVM
+expect_red env_foo_tcg "accel=tcg backend=FOO-TCG non-canonical" STUB_WS4_ACCEL=tcg STUB_WS4_ENV_BACKEND=FOO-TCG
+expect_red env_empty_kvm "accel=kvm backend=-KVM empty prefix" STUB_WS4_ACCEL=kvm STUB_WS4_ENV_BACKEND=-KVM
+
 echo
 echo "s10 matrix self-tests: $pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]
