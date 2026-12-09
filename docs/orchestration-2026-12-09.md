@@ -353,6 +353,35 @@ veridian-vfs-core 1311 passed; kv-cache 78 passed; lane6 fixtures
 only — still nothing BOOTED (QEMU absent; user `sudo apt install
 qemu-system-x86 ovmf` pending). Disk 13G free (84%), watch continues.
 
+## Wave 11 integrated (all 9 lanes APPROVED/fallback, merged clean, no pin fixes needed)
+
+Base `57765c2ca`; tip after lanes `aed6c2015`. Lane 1
+`orch2/lane1-shell9` full-stack host D1 scenario (client->wire->
+server->image, persistence reopen, hostile-corruption refusal) +
+fs_mock readdir-hole production fix; lane 2 `orch2/lane2-vfs9`
+cross-layer validate-clean invariant sweeps (tests only, no defect);
+lane 3 `orch2/lane3-proc10` door-form arg-block checks 1-4 landed
+behind existing request shape; production carriage is ABI-blocked
+(design + residual pin, ABI row decision deferred); lane 4
+`orch2/lane4-linuxboot10` initramfs GPA relocation past the kernel
+span (typed refusal only past RAM end); lane 5
+`orch2/lane5-bridge10` VB1 FUNC correlation pairing (bounded
+8-slot table, unknown/duplicate/full typed refusals); lane 6
+`orch2/lane6-boot10` run-r02bi3af-kvm tar migrated (fixture 33
+pass, ONE bare site remains); lane 7 `orch2/lane7-sec9` usercopy
+EDIT-lock hold landed at both copy sites (B1 fix (a) complete on
+both deferred windows; all-or-nothing + PlanOverflow preserved);
+lane 8 `orch2/lane8-verify10` wave-10 APPROVE x4, 12 pins; lane 9
+`orch2/lane9-ci9` matrix on base, all first-attempt green.
+
+Architect gates on integrated tip (independent): r01a-host 1586
+passed / 0 failed / 19 ignored + 19 doctests; abi-freeze, slots,
+inv-sym PASS; kernel build exit 0; init LINK exit 0 (ELF 301176 B);
+veridian-vfs-core 1318 passed; lane6 fixtures 16 + 33 + 16 PASS; D1
+pin fresh `e4af856c...5f4a` 8388608 B. TESTED only — still nothing
+BOOTED (QEMU absent; user `sudo apt install qemu-system-x86 ovmf`
+pending). Disk 16G free (80%) after incremental prune.
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
