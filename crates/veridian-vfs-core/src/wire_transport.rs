@@ -8740,4 +8740,427 @@ mod tests {
         );
         queue_raw_assert_drained(&t);
     }
+
+    // -- data leg pins (wave38 lane2) ------------------------------------
+    //
+    // Raw queue exchanges with data trailers in both directions at
+    // the 4096 data-plane maximum, short-read trailer length
+    // semantics near EOF, and the frame-only guest call shape
+    // (None write data, zero-length staging buffer) that the
+    // wave37 entry loop relies on.
+
+    fn queue_raw_seek_set(
+        t: &mut QueueServeTransport,
+        pid: ProcessId,
+        rid: u64,
+        h: VfsHandle,
+        offset: u64,
+    ) {
+        let frame = serve_frame(
+            VfsOpcode::Seek,
+            rid,
+            pid,
+            h,
+            offset,
+            SeekWhence::Set.raw() as u64,
+            b"",
+            None,
+        );
+        queue_raw_send(t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(t);
+        assert_eq!(r.opcode, VfsOpcode::Seek);
+        assert_eq!(r.request_id, rid);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 0), offset);
+        queue_raw_assert_drained(t);
+    }
+
+    fn queue_raw_seek_cur(
+        t: &mut QueueServeTransport,
+        pid: ProcessId,
+        rid: u64,
+        h: VfsHandle,
+    ) -> u64 {
+        let frame = serve_frame(
+            VfsOpcode::Seek,
+            rid,
+            pid,
+            h,
+            0,
+            SeekWhence::Cur.raw() as u64,
+            b"",
+            None,
+        );
+        queue_raw_send(t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(t);
+        assert_eq!(r.opcode, VfsOpcode::Seek);
+        assert_eq!(r.request_id, rid);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        queue_raw_assert_drained(t);
+        get_u64(&r.payload, 0)
+    }
+
+    fn queue_raw_write_trailer(
+        t: &mut QueueServeTransport,
+        pid: ProcessId,
+        rid: u64,
+        h: VfsHandle,
+        payload: &[u8],
+    ) {
+        let frame = serve_frame(
+            VfsOpcode::Write,
+            rid,
+            pid,
+            h,
+            payload.len() as u64,
+            0,
+            b"",
+            None,
+        );
+        queue_raw_send(t, &frame);
+        let trailer = encode_data_ok(payload);
+        queue_raw_send(t, &trailer);
+        t.pump(Some(payload.len())).unwrap();
+        let r = queue_raw_reply(t);
+        assert_eq!(r.opcode, VfsOpcode::Write);
+        assert_eq!(r.request_id, rid);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 8);
+        assert_eq!(get_u64(&r.payload, 0), payload.len() as u64);
+        queue_raw_assert_drained(t);
+    }
+
+    fn queue_raw_recv_trailer(t: &mut QueueServeTransport) -> (u32, u32, Vec<u8>) {
+        let mut first = [0u8; WIRE_FRAME_BYTES];
+        t.queue.recv_frame(&mut first).unwrap();
+        assert_eq!(get_u32(&first, 0), WIRE_DATA_MAGIC);
+        let total_len = get_u32(&first, 4);
+        let chunk_count = get_u32(&first, 8);
+        let total = data_encoded_len(total_len as usize).unwrap();
+        let mut wire_bytes = first.to_vec();
+        wire_bytes.resize(total, 0);
+        for chunk in wire_bytes[WIRE_FRAME_BYTES..].chunks_mut(WIRE_FRAME_BYTES) {
+            t.queue.recv_frame(chunk).unwrap();
+        }
+        let mut out = vec![0xEEu8; total_len as usize];
+        let decoded = decode_data(&wire_bytes, &mut out).unwrap();
+        assert_eq!(decoded, total_len as usize);
+        (total_len, chunk_count, out)
+    }
+
+    fn queue_raw_create_file(
+        t: &mut QueueServeTransport,
+        pid: ProcessId,
+        rid: u64,
+        path: &[u8],
+    ) -> VfsHandle {
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            rid,
+            pid,
+            VfsHandle::INVALID,
+            u64::from((OpenFlags::RDWR | OpenFlags::CREATE).raw()),
+            u64::from(FileMode::new_regular(0o644).raw()),
+            path,
+            None,
+        );
+        queue_raw_send(t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(t);
+        assert_eq!(r.opcode, VfsOpcode::Open);
+        assert_eq!(r.request_id, rid);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let h = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_ne!(h, VfsHandle::INVALID);
+        queue_raw_assert_drained(t);
+        h
+    }
+
+    #[test]
+    fn serve_queue_data_trailer_4096_both_ways_byte_equal() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let pattern = data_pattern(4096);
+        assert_eq!(pattern.len(), WIRE_DATA_MAX_LEN);
+        assert_eq!(data_encoded_len(4096), Some(8256));
+        let h = queue_raw_create_file(&mut t, pid, 701, b"/data4096");
+
+        // Client data to serve: one request frame plus the encoded
+        // 4096 trailer (129 frames) queued before the pump runs.
+        // The pump decode_data step verifies both checksums before
+        // serve_wire_request dispatches the write.
+        let frame = serve_frame(VfsOpcode::Write, 702, pid, h, 4096, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        let trailer = encode_data_ok(&pattern);
+        assert_eq!(trailer.len(), 8256);
+        queue_raw_send(&mut t, &trailer);
+        assert_eq!(t.queue.queued_frames(), 1 + 129);
+        t.pump(Some(4096)).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Write);
+        assert_eq!(r.request_id, 702);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 8);
+        assert_eq!(get_u64(&r.payload, 0), 4096);
+        queue_raw_assert_drained(&t);
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 703, h), 4096);
+
+        // Serve data to client: seek to zero, read 4096 back. The
+        // reply trailer queued by the pump is received frame by
+        // frame and decode_data verifies the per-chunk and total
+        // checksums client-side before the bytes are compared.
+        queue_raw_seek_set(&mut t, pid, 704, h, 0);
+        let frame = serve_frame(VfsOpcode::Read, 705, pid, h, 4096, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Read);
+        assert_eq!(r.request_id, 705);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 8);
+        assert_eq!(get_u64(&r.payload, 0), 4096);
+        assert_eq!(t.queue.queued_frames(), 129);
+        let (total_len, chunk_count, decoded) = queue_raw_recv_trailer(&mut t);
+        assert_eq!(total_len, 4096);
+        assert_eq!(chunk_count, 64);
+        assert_eq!(decoded, pattern);
+        queue_raw_assert_drained(&t);
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, 706, h), 4096);
+    }
+
+    #[test]
+    fn serve_queue_short_read_near_eof_trailer_length_semantics() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let pattern = data_pattern(4096);
+        let h = queue_raw_create_file(&mut t, pid, 801, b"/shortread");
+        queue_raw_write_trailer(&mut t, pid, 802, h, &pattern);
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 803, h), 4096);
+
+        // Direct serve body: seek to 4090 and request 4096. The
+        // reply body and the staged data both carry only the six
+        // bytes before EOF, and an encoded trailer over those six
+        // bytes declares total_len 6 with one chunk (192 bytes).
+        let mut data = vec![0u8; 4096];
+        let frame = serve_frame(
+            VfsOpcode::Seek,
+            804,
+            pid,
+            h,
+            4090,
+            SeekWhence::Set.raw() as u64,
+            b"",
+            None,
+        );
+        let r = serve_call(&mut t.server, &frame, None, &mut data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 0), 4090);
+        let frame = serve_frame(VfsOpcode::Read, 805, pid, h, 4096, 0, b"", None);
+        let r = serve_call(&mut t.server, &frame, None, &mut data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 8);
+        assert_eq!(get_u64(&r.payload, 0), 6);
+        assert_eq!(r.outcome.data_len, 6);
+        assert_eq!(&data[..6], &pattern[4090..]);
+        let encoded6 = encode_data_ok(&data[..r.outcome.data_len]);
+        assert_eq!(encoded6.len(), data_encoded_len(6).unwrap());
+        assert_eq!(encoded6.len(), 192);
+        assert_eq!(get_u32(&encoded6, 4), 6);
+        assert_eq!(get_u32(&encoded6, 8), 1);
+        let mut back6 = vec![0u8; 6];
+        assert_eq!(decode_data(&encoded6, &mut back6).unwrap(), 6);
+        assert_eq!(back6, pattern[4090..].to_vec());
+
+        // Queue and pump body: the same short read queues a reply
+        // body of six bytes plus a trailer whose header declares
+        // total_len 6 and one chunk, spanning three frames.
+        queue_raw_seek_set(&mut t, pid, 806, h, 4090);
+        let frame = serve_frame(VfsOpcode::Read, 807, pid, h, 4096, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Read);
+        assert_eq!(r.request_id, 807);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 8);
+        assert_eq!(get_u64(&r.payload, 0), 6);
+        assert_eq!(t.queue.queued_frames(), 3);
+        let (total_len, chunk_count, decoded) = queue_raw_recv_trailer(&mut t);
+        assert_eq!(total_len, 6);
+        assert_eq!(chunk_count, 1);
+        assert_eq!(decoded, pattern[4090..].to_vec());
+        queue_raw_assert_drained(&t);
+
+        // At EOF exactly: zero reply bytes and a header-only
+        // trailer (total_len 0, zero chunks, one frame). The file
+        // offset stays at EOF after the empty read.
+        queue_raw_seek_set(&mut t, pid, 808, h, 4096);
+        let frame = serve_frame(VfsOpcode::Read, 809, pid, h, 4096, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.request_id, 809);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        assert_eq!(t.queue.queued_frames(), 1);
+        let (total_len, chunk_count, decoded) = queue_raw_recv_trailer(&mut t);
+        assert_eq!(total_len, 0);
+        assert_eq!(chunk_count, 0);
+        assert!(decoded.is_empty());
+        queue_raw_assert_drained(&t);
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, 810, h), 4096);
+
+        // Past EOF: the same zero-length trailer semantics hold and
+        // the offset stays where the seek placed it.
+        queue_raw_seek_set(&mut t, pid, 811, h, 5000);
+        let frame = serve_frame(VfsOpcode::Read, 812, pid, h, 100, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.request_id, 812);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        assert_eq!(t.queue.queued_frames(), 1);
+        let (total_len, chunk_count, decoded) = queue_raw_recv_trailer(&mut t);
+        assert_eq!(total_len, 0);
+        assert_eq!(chunk_count, 0);
+        assert!(decoded.is_empty());
+        queue_raw_assert_drained(&t);
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, 813, h), 5000);
+    }
+
+    #[test]
+    fn serve_frame_only_guest_shape_write_refused_read_zero_stage() {
+        let (mut srv, pid) = make_server();
+        let mut data = [0u8; 16];
+        let mut no_data: [u8; 0] = [];
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            901,
+            pid,
+            VfsHandle::INVALID,
+            u64::from((OpenFlags::RDWR | OpenFlags::CREATE).raw()),
+            u64::from(FileMode::new_regular(0o644).raw()),
+            b"/guest",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let h = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_ne!(h, VfsHandle::INVALID);
+        let frame = serve_frame(VfsOpcode::Write, 902, pid, h, 5, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, Some(b"HELLO"), &mut data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 0), 5);
+
+        // Guest shape on Write: nonzero count, None data, zero
+        // staging buffer. Serve refuses with a typed
+        // InvalidMessageSize reply before dispatch. The file size,
+        // the file offset, and the file bytes are all unchanged.
+        let frame = serve_frame(
+            VfsOpcode::Seek,
+            903,
+            pid,
+            h,
+            0,
+            SeekWhence::Set.raw() as u64,
+            b"",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut no_data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let frame = serve_frame(VfsOpcode::Write, 904, pid, h, 3, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut no_data);
+        assert_eq!(
+            r.result.raw(),
+            VfsError::InvalidMessageSize.to_result_code().raw()
+        );
+        assert_eq!(r.payload_size, 0);
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        assert_eq!(r.outcome.data_len, 0);
+        assert!(r.outcome.reply_len > 0);
+        let frame = serve_frame(
+            VfsOpcode::Seek,
+            905,
+            pid,
+            h,
+            0,
+            SeekWhence::Cur.raw() as u64,
+            b"",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut no_data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        let frame = serve_frame(VfsOpcode::Stat, 906, pid, h, 0, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut no_data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 8), 5);
+
+        // Guest shape on Read: nonzero count, None data, zero
+        // staging buffer. This shape is not refused: serve stages
+        // zero bytes with a success reply and does not advance the
+        // file offset. A staged read right after returns the same
+        // bytes the refused write left in place.
+        let frame = serve_frame(VfsOpcode::Read, 907, pid, h, 5, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut no_data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 8);
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        assert_eq!(r.outcome.data_len, 0);
+        let frame = serve_frame(
+            VfsOpcode::Seek,
+            908,
+            pid,
+            h,
+            0,
+            SeekWhence::Cur.raw() as u64,
+            b"",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut no_data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        let frame = serve_frame(VfsOpcode::Read, 909, pid, h, 5, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.outcome.data_len, 5);
+        assert_eq!(&data[..5], b"HELLO");
+        let frame = serve_frame(
+            VfsOpcode::Seek,
+            910,
+            pid,
+            h,
+            0,
+            SeekWhence::Cur.raw() as u64,
+            b"",
+            None,
+        );
+        let r = serve_call(&mut srv, &frame, None, &mut data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 0), 5);
+
+        // Boundary of the guest shape: a zero-count Write with
+        // None data and a zero buffer carries no bytes to stage,
+        // so it serves successfully with zero bytes written and
+        // no mutation of size or contents.
+        let frame = serve_frame(VfsOpcode::Write, 911, pid, h, 0, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut no_data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 8);
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        assert_eq!(r.outcome.data_len, 0);
+        let frame = serve_frame(VfsOpcode::Stat, 912, pid, h, 0, 0, b"", None);
+        let r = serve_call(&mut srv, &frame, None, &mut no_data);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 8), 5);
+    }
 }
