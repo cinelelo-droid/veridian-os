@@ -5146,4 +5146,313 @@ mod tests {
         assert_eq!(refused.on_hello(VbHello::new(1, 1, 0)), VbSessionEvent::Closed);
         assert_eq!(refused.export_id(), 0, "Closed never reopens into a minted id");
     }
+
+    // ── export_id accessor transition grid (wave 18) ──
+
+    /// Grid invariant (wave 18): the accessor reports the held
+    /// sub-state `export_id` in `Ready` and `0` outside it. The
+    /// outside-`Ready` leg also pins the held sub-state at
+    /// [`VbReadySubState::EMPTY`], so a stale held value cannot
+    /// hide behind the accessor's `0` gate.
+    fn assert_export_grid_invariant(session: &VbSession, state: &str, op: &str, step: usize) {
+        if session.is_ready() {
+            assert_eq!(
+                session.export_id(),
+                session.ready_sub_state().export_id,
+                "{state} after {op} step {step}: Ready accessor must equal held export_id"
+            );
+        } else {
+            assert_eq!(
+                session.export_id(),
+                0,
+                "{state} after {op} step {step}: non-Ready accessor must be 0"
+            );
+            assert_eq!(
+                session.ready_sub_state(),
+                VbReadySubState::EMPTY,
+                "{state} after {op} step {step}: non-Ready sub-state must be EMPTY"
+            );
+        }
+    }
+
+    fn grid_awaiting_hello() -> VbSession {
+        VbSession::new()
+    }
+
+    fn grid_ready_empty() -> VbSession {
+        ready_session()
+    }
+
+    fn grid_ready_exported() -> VbSession {
+        let mut session = ready_session();
+        let _ = dispatch(&mut session, VbDispatchOp::Export);
+        session
+    }
+
+    fn grid_ready_acked() -> VbSession {
+        acked_ready_session()
+    }
+
+    /// Strongest `AwaitingByeAck` origin: BYE dispatched after a
+    /// mint, so the pre-exit held id was `1`.
+    fn grid_awaiting_bye_ack() -> VbSession {
+        let mut session = grid_ready_exported();
+        let _ = dispatch(&mut session, VbDispatchOp::Bye);
+        session
+    }
+
+    /// Strongest `Closed` origin: `close()` after a mint, so the
+    /// pre-exit held id was `1`.
+    fn grid_closed() -> VbSession {
+        let mut session = grid_ready_exported();
+        let _ = session.close();
+        session
+    }
+
+    fn grid_op_hello_good(session: &mut VbSession) {
+        let _ = session.on_hello(VbHello::new(1, 1, 0));
+    }
+
+    fn grid_op_hello_refused(session: &mut VbSession) {
+        let _ = session.on_hello(VbHello::new(0, 0, 0));
+    }
+
+    fn grid_op_non_hello(session: &mut VbSession) {
+        let _ = session.on_non_hello();
+    }
+
+    fn grid_op_close(session: &mut VbSession) {
+        let _ = session.close();
+    }
+
+    /// The four non-dispatch transitions of the grid.
+    const GRID_TRANSITIONS: [(&str, fn(&mut VbSession)); 4] = [
+        ("hello-good", grid_op_hello_good),
+        ("hello-refused", grid_op_hello_refused),
+        ("non-hello", grid_op_non_hello),
+        ("close", grid_op_close),
+    ];
+
+    #[test]
+    fn export_id_accessor_transition_grid_agrees_with_substate() {
+        // Wave-18 exhaustive grid for the wave-17 accessor: from
+        // each reachable state, apply every transition op and
+        // every dispatch op (plus multi-step dispatch sequences)
+        // on a fresh copy and assert the grid invariant after
+        // every single application. Reachable states: awaiting
+        // HELLO, `Ready` empty, `Ready` exported, `Ready`
+        // attach-acknowledged, awaiting the BYE confirm, and
+        // `Closed` (strongest origins for the last two: exited
+        // from a minted `Ready`, held id `1` before the exit).
+        let states: [(&str, fn() -> VbSession, u64); 6] = [
+            ("AwaitingHello", grid_awaiting_hello, 0),
+            ("ReadyEmpty", grid_ready_empty, 0),
+            ("ReadyExported", grid_ready_exported, 1),
+            ("ReadyAcked", grid_ready_acked, 1),
+            ("AwaitingByeAck", grid_awaiting_bye_ack, 0),
+            ("Closed", grid_closed, 0),
+        ];
+        // Multi-step dispatch sequences, checked after each step:
+        // the export family (mint-once stability), detach then
+        // re-attach on both ACK flavours, a completing liveness
+        // pair and a completing FUNC pair (the latter two accept
+        // only from the states whose gates they satisfy; the
+        // invariant must hold on the refused cells too).
+        let sequences: [(&str, &[VbDispatchOp]); 5] = [
+            (
+                "export-family",
+                &[
+                    VbDispatchOp::Export,
+                    VbDispatchOp::ExportAck,
+                    VbDispatchOp::Export,
+                ],
+            ),
+            (
+                "detach-reattach",
+                &[VbDispatchOp::Detach, VbDispatchOp::Attach],
+            ),
+            (
+                "detachack-reattachack",
+                &[VbDispatchOp::DetachAck, VbDispatchOp::AttachAck],
+            ),
+            (
+                "ping-pong",
+                &[
+                    VbDispatchOp::Ping { tag: 7, nonce: 42 },
+                    VbDispatchOp::Pong { tag: 7, nonce: 42 },
+                ],
+            ),
+            (
+                "func-req-resp",
+                &[
+                    VbDispatchOp::FuncReq { request_id: 7 },
+                    VbDispatchOp::FuncResp { request_id: 7 },
+                ],
+            ),
+        ];
+
+        let mut cells = 0u64;
+        for (state_name, build, want_pre) in states {
+            // Pre-op pin: builder state and accessor agree exactly.
+            let pre = build();
+            assert_export_grid_invariant(&pre, state_name, "pre-op", 0);
+            assert_eq!(pre.export_id(), want_pre, "{state_name} pre-op accessor");
+
+            // Non-dispatch transitions on a fresh copy each.
+            for (op_name, apply) in GRID_TRANSITIONS {
+                let mut session = build();
+                apply(&mut session);
+                assert_export_grid_invariant(&session, state_name, op_name, 0);
+                cells += 1;
+            }
+
+            // Every dispatchable op kind on a fresh copy each.
+            for (index, op) in VbDispatchOp::ALL.iter().enumerate() {
+                let mut session = build();
+                let _ = dispatch(&mut session, *op);
+                assert_export_grid_invariant(&session, state_name, "dispatch", index);
+                cells += 1;
+            }
+
+            // Multi-step sequences, invariant after every step.
+            for (seq_name, steps) in sequences {
+                let mut session = build();
+                for (step, op) in steps.iter().enumerate() {
+                    let _ = dispatch(&mut session, *op);
+                    assert_export_grid_invariant(&session, state_name, seq_name, step);
+                }
+                cells += 1;
+            }
+        }
+        // 6 states x (4 transitions + 14 dispatch ops + 5 sequences).
+        assert_eq!(cells, 6 * (4 + 14 + 5));
+
+        // Exact-value spot pins (independent of the invariant: a
+        // remint or fabrication would move both readings together
+        // and pass the invariant, so the minted cells pin `1`).
+        let mut session = grid_ready_empty();
+        let _ = dispatch(&mut session, VbDispatchOp::Export);
+        assert_eq!(
+            session.export_id(),
+            1,
+            "ReadyEmpty + Export mints exactly 1"
+        );
+        assert_eq!(session.ready_sub_state().export_id, 1);
+        let _ = dispatch(&mut session, VbDispatchOp::ExportAck);
+        assert_eq!(session.export_id(), 1, "re-export mints nothing new");
+
+        let mut session = grid_ready_empty();
+        let _ = dispatch(&mut session, VbDispatchOp::ExportAck);
+        assert_eq!(
+            session.export_id(),
+            1,
+            "ReadyEmpty + ExportAck mints exactly 1"
+        );
+
+        let mut session = grid_ready_exported();
+        let _ = dispatch(&mut session, VbDispatchOp::Detach);
+        assert_eq!(
+            session.export_id(),
+            1,
+            "detach leaves the minted id standing"
+        );
+        let _ = dispatch(&mut session, VbDispatchOp::Attach);
+        assert_eq!(
+            session.export_id(),
+            1,
+            "re-attach leaves the minted id standing"
+        );
+
+        let mut session = grid_ready_acked();
+        assert!(dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }).is_ok());
+        assert_eq!(
+            session.export_id(),
+            1,
+            "accepted FuncReq preserves the minted id"
+        );
+
+        let mut session = grid_ready_exported();
+        let _ = dispatch(&mut session, VbDispatchOp::Ping { tag: 7, nonce: 42 });
+        assert_eq!(session.export_id(), 1, "Ping preserves the minted id");
+        let _ = dispatch(&mut session, VbDispatchOp::Pong { tag: 7, nonce: 42 });
+        assert_eq!(session.export_id(), 1, "Pong preserves the minted id");
+
+        let mut session = grid_awaiting_hello();
+        grid_op_hello_good(&mut session);
+        assert!(session.is_ready());
+        assert_eq!(session.export_id(), 0, "entering Ready starts at 0");
+
+        let mut session = grid_ready_exported();
+        let _ = dispatch(&mut session, VbDispatchOp::Bye);
+        assert!(session.is_awaiting_bye_ack());
+        assert_eq!(session.export_id(), 0, "BYE exit drops the accessor to 0");
+    }
+
+    #[test]
+    fn export_id_grid_covers_every_non_ready_entry_origin() {
+        // The canonical grid exits `Ready` only via BYE (from a
+        // minted session) and `close()` (from a minted session).
+        // This companion grid runs the same op set from the
+        // remaining non-`Ready` entry origins — BYE from an empty
+        // `Ready`, and `Closed` by version refusal, by the BYE_ACK
+        // confirm, by `close()` from `AwaitingHello`, and by
+        // `close()` from `AwaitingByeAck` — so no entry path can
+        // resurrect or retain an id the accessor would report.
+        fn awaiting_bye_ack_from_empty() -> VbSession {
+            let mut session = ready_session();
+            let _ = dispatch(&mut session, VbDispatchOp::Bye);
+            session
+        }
+        fn closed_by_refusal() -> VbSession {
+            let mut session = VbSession::new();
+            let _ = session.on_hello(VbHello::new(0, 0, 0));
+            session
+        }
+        fn closed_by_bye_ack() -> VbSession {
+            let mut session = grid_ready_exported();
+            let _ = dispatch(&mut session, VbDispatchOp::Bye);
+            let _ = dispatch(&mut session, VbDispatchOp::ByeAck);
+            session
+        }
+        fn closed_by_close_from_awaiting() -> VbSession {
+            let mut session = VbSession::new();
+            let _ = session.close();
+            session
+        }
+        fn closed_by_close_from_bye_ack() -> VbSession {
+            let mut session = grid_awaiting_bye_ack();
+            let _ = session.close();
+            session
+        }
+
+        let origins: [(&str, fn() -> VbSession); 5] = [
+            ("AwaitingByeAckFromEmpty", awaiting_bye_ack_from_empty),
+            ("ClosedByRefusal", closed_by_refusal),
+            ("ClosedByByeAck", closed_by_bye_ack),
+            ("ClosedByCloseFromAwaiting", closed_by_close_from_awaiting),
+            ("ClosedByCloseFromByeAck", closed_by_close_from_bye_ack),
+        ];
+
+        let mut cells = 0u64;
+        for (origin_name, build) in origins {
+            let pre = build();
+            assert!(!pre.is_ready(), "{origin_name} builder must be non-Ready");
+            assert_export_grid_invariant(&pre, origin_name, "pre-op", 0);
+            assert_eq!(pre.export_id(), 0, "{origin_name} pre-op accessor");
+            for (op_name, apply) in GRID_TRANSITIONS {
+                let mut session = build();
+                apply(&mut session);
+                assert_export_grid_invariant(&session, origin_name, op_name, 0);
+                cells += 1;
+            }
+            for (index, op) in VbDispatchOp::ALL.iter().enumerate() {
+                let mut session = build();
+                let _ = dispatch(&mut session, *op);
+                assert_export_grid_invariant(&session, origin_name, "dispatch", index);
+                cells += 1;
+            }
+        }
+        // 5 origins x (4 transitions + 14 dispatch ops).
+        assert_eq!(cells, 5 * (4 + 14));
+    }
 }
