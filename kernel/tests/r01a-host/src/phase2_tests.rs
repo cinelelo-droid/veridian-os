@@ -5,3 +5,5 @@ pub mod golden_madt;
 pub mod pmm_reservation;
 pub mod ownership;
 pub mod broker_delivery;
+#[cfg(test)]
+pub mod pte_audit_boot;
