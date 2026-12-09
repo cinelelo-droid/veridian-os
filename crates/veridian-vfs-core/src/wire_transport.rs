@@ -3891,4 +3891,294 @@ mod tests {
         client2.close(fd).unwrap();
         assert_eq!(client2.open_fd_count(), 0);
     }
+
+    // -- server -- block-driver composition (Lane 1 Wave-12) ----------------
+    //
+    // The Wave-11 scenario above documented the missing production
+    // chain: `VfsServer` registered only mock drivers and
+    // `BlockVfsTransport` was a standalone read-only transport, so
+    // persistence needed a test-only serializer. The chain now
+    // exists through `VfsServer::register_block_driver` /
+    // `D1BlockDriver`: the server seeds its filesystem from the
+    // D1 sectors at registration and the block-backed driver
+    // flushes every accepted mutation back to those sectors before
+    // returning. The scenario below drives `VfsClient ->
+    // WireLoopbackTransport -> InProcessVfsTransport -> VfsServer
+    // -> D1BlockDriver` over one sector image, inspects the
+    // driver's sectors directly, extracts them, and reopens the
+    // same sectors on a fresh server stack. No serializer is
+    // involved in either direction.
+
+    /// Server setup identical to `make_server`, except driver 10 is
+    /// registered block-backed over `image` instead of mock-empty.
+    fn e2e_block_server(image: Vec<[u8; D1_SECTOR_SIZE]>) -> (VfsServer, ProcessId) {
+        let mut srv = VfsServer::new();
+        let pid = ProcessId::new(1);
+        let ns_id = srv.create_namespace(np("/"), NamespaceFlags::NONE).unwrap();
+        srv.bind_process_to_namespace(pid, ns_id).unwrap();
+        srv.register_block_driver(FsDriverId(10), image).unwrap();
+        srv.mount_in_namespace(ns_id, np("/"), FsDriverId(10), MountFlags::empty())
+            .unwrap();
+        srv.bind_process_credentials(
+            pid,
+            VfsCredentials::new(SYSTEM_PRINCIPAL_ID, SYSTEM_GROUP_ID, VfsRights::ALL),
+        )
+        .unwrap();
+        (srv, pid)
+    }
+
+    /// Test-side *inspection* of one superblock entry by name:
+    /// `(lba_start, byte_len)`. Reads only; persistence never passes
+    /// through here.
+    fn e2e_sector_entry(
+        sectors: &[[u8; D1_SECTOR_SIZE]],
+        name: &[u8],
+    ) -> Option<(u64, u64)> {
+        let count = u32::from_le_bytes(sectors[0][8..12].try_into().unwrap()) as usize;
+        for index in 0..count {
+            let base = E2E_D1_ENTRIES_OFFSET + index * E2E_D1_ENTRY_SIZE;
+            let raw = &sectors[0][base..base + 64];
+            let name_len = raw.iter().position(|&b| b == 0).unwrap_or(64);
+            if &raw[..name_len] == name {
+                let lba = u64::from_le_bytes(sectors[0][base + 64..base + 72].try_into().unwrap());
+                let len =
+                    u64::from_le_bytes(sectors[0][base + 72..base + 80].try_into().unwrap());
+                return Some((lba, len));
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn wire_server_block_driver_d1_create_write_reopen() {
+        let image = e2e_d1_image(&[(b"hello", 1, E2E_HELLO), (b"data.txt", 2, E2E_DATA)]);
+
+        let mut mem = e2e_memory();
+        mem.register_readonly(0x3200, b"/newdir").unwrap();
+        let (srv, pid) = e2e_block_server(image);
+        assert!(srv.block_driver_image(FsDriverId(10)).is_some());
+        let mut client = VfsClient::new(
+            pid,
+            WireLoopbackTransport::new(InProcessVfsTransport::new(srv, mem)),
+        );
+        let readback = |client: &mut VfsClient<WireLoopbackTransport>, n: u32| {
+            e2e_readback(client.transport_mut().inner().memory(), n)
+        };
+
+        // Seeded sectors are served through the whole chain.
+        let fd = client
+            .open(
+                PathRef::new(0x1000, 6),
+                OpenFlags::RDWR,
+                FileMode::new_regular(0o644),
+            )
+            .unwrap();
+        assert_eq!(client.stat(fd).unwrap().size, E2E_HELLO.len() as u64);
+        let n = client.read(fd, BufferRef::new(0x2000, 512)).unwrap();
+        assert_eq!(readback(&mut client, n), E2E_HELLO);
+        client.close(fd).unwrap();
+
+        // Create + write through wire -> server -> block driver.
+        let fd = client
+            .create(
+                PathRef::new(0x1300, 8),
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+            )
+            .unwrap();
+        assert_eq!(client.write(fd, BufferRef::new(0x3000, 200)).unwrap(), 200);
+        assert_eq!(client.stat(fd).unwrap().size, 200);
+        assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+        let n = client.read(fd, BufferRef::new(0x2000, 512)).unwrap();
+        assert_eq!(readback(&mut client, n), path_pattern(200));
+        client.close(fd).unwrap();
+
+        // The driver's own sectors carry the write (the write above
+        // already flushed; no serializer ran since).
+        {
+            let sectors = client
+                .transport_mut()
+                .inner()
+                .server()
+                .block_driver_image(FsDriverId(10))
+                .unwrap();
+            let (lba, len) = e2e_sector_entry(sectors, b"created").unwrap();
+            assert_eq!(len, 200);
+            assert_eq!(&sectors[lba as usize][..200], path_pattern(200).as_slice());
+            assert!(e2e_sector_entry(sectors, b"hello").is_some());
+            assert!(e2e_sector_entry(sectors, b"data.txt").is_some());
+        }
+
+        // Rename and unlink flush through the same chain.
+        client
+            .rename(PathRef::new(0x1300, 8), PathRef::new(0x1400, 8))
+            .unwrap();
+        client.unlink(PathRef::new(0x1100, 9)).unwrap();
+
+        // A subdirectory is not representable in the D1 format: the
+        // flush refuses before touching any sector.
+        assert_eq!(
+            client.mkdir(PathRef::new(0x3200, 7), FileMode::new_directory(0o755)),
+            Err(VfsError::Unsupported)
+        );
+        {
+            let sectors = client
+                .transport_mut()
+                .inner()
+                .server()
+                .block_driver_image(FsDriverId(10))
+                .unwrap();
+            assert!(e2e_sector_entry(sectors, b"renamed").is_some());
+            assert!(e2e_sector_entry(sectors, b"created").is_none());
+            assert!(e2e_sector_entry(sectors, b"data.txt").is_none());
+            assert!(e2e_sector_entry(sectors, b"newdir").is_none());
+        }
+        assert_eq!(client.open_fd_count(), 0);
+
+        // Extract the driver's sector image and drop the whole
+        // first stack.
+        let image = client
+            .transport_mut()
+            .inner_mut()
+            .server_mut()
+            .take_block_driver_image(FsDriverId(10))
+            .unwrap();
+        drop(client);
+
+        // Reopen: a fresh server + wire stack over the SAME sectors
+        // recovers exactly the flushed state.
+        let (srv2, pid2) = e2e_block_server(image.clone());
+        let mut client2 = VfsClient::new(
+            pid2,
+            WireLoopbackTransport::new(InProcessVfsTransport::new(srv2, e2e_memory())),
+        );
+
+        let fd = client2
+            .open(
+                PathRef::new(0x1400, 8),
+                OpenFlags::RDONLY,
+                FileMode::empty(),
+            )
+            .unwrap();
+        assert_eq!(client2.stat(fd).unwrap().size, 200);
+        let n = client2.read(fd, BufferRef::new(0x2000, 512)).unwrap();
+        assert_eq!(
+            e2e_readback(client2.transport_mut().inner().memory(), n),
+            path_pattern(200)
+        );
+        client2.close(fd).unwrap();
+
+        let fd = client2
+            .open(
+                PathRef::new(0x1000, 6),
+                OpenFlags::RDONLY,
+                FileMode::empty(),
+            )
+            .unwrap();
+        let n = client2.read(fd, BufferRef::new(0x2000, 512)).unwrap();
+        assert_eq!(
+            e2e_readback(client2.transport_mut().inner().memory(), n),
+            E2E_HELLO
+        );
+        client2.close(fd).unwrap();
+
+        assert_eq!(
+            client2.open(
+                PathRef::new(0x1300, 8),
+                OpenFlags::RDONLY,
+                FileMode::empty()
+            ),
+            Err(VfsError::NotFound)
+        );
+        assert_eq!(
+            client2.open(
+                PathRef::new(0x1100, 9),
+                OpenFlags::RDONLY,
+                FileMode::empty()
+            ),
+            Err(VfsError::NotFound)
+        );
+
+        let (listing, count) = e2e_collect_root(&mut client2);
+        assert_eq!(count, 2);
+        assert!(listing.windows(5).any(|w| w == b"hello"));
+        assert!(listing.windows(7).any(|w| w == b"renamed"));
+        drop(client2);
+
+        // The same sectors also read back through the standalone
+        // read-only block transport.
+        let block_transport =
+            BlockVfsTransport::new(move |lba, output| {
+                let source = image.get(lba as usize).ok_or(VfsError::IoError)?;
+                output.copy_from_slice(source);
+                Ok(())
+            })
+            .unwrap();
+        let mut block_client = VfsClient::new(ProcessId::new(7), block_transport);
+        let renamed_path = b"/renamed";
+        let fd = block_client
+            .open(
+                PathRef::new(renamed_path.as_ptr() as u64, renamed_path.len() as u32),
+                OpenFlags::RDONLY,
+                FileMode::empty(),
+            )
+            .unwrap();
+        let mut buf = [0u8; 256];
+        let n = block_client
+            .read(fd, BufferRef::new(buf.as_mut_ptr() as u64, 256))
+            .unwrap();
+        assert_eq!(&buf[..n as usize], path_pattern(200).as_slice());
+        block_client.close(fd).unwrap();
+    }
+
+    /// Registration pins: bad images and oversize seeds refuse
+    /// without leaking the driver id or pool slot, and plain mock
+    /// registration on a formerly block-backed slot carries no
+    /// backing (flushing it stays a no-op).
+    #[test]
+    fn wire_server_block_driver_registration_rollback_pins() {
+        let mut bad = e2e_d1_image(&[(b"hello", 1, E2E_HELLO)]);
+        bad[0][0] = b'X';
+        let mut srv = VfsServer::new();
+        assert_eq!(
+            srv.register_block_driver(FsDriverId(10), bad).err(),
+            Some(VfsError::InvalidInput)
+        );
+        assert!(srv.block_driver_image(FsDriverId(10)).is_none());
+
+        let good = e2e_d1_image(&[(b"hello", 1, E2E_HELLO)]);
+        srv.register_block_driver(FsDriverId(10), good.clone()).unwrap();
+        assert!(srv.block_driver_image(FsDriverId(10)).is_some());
+        assert_eq!(
+            srv.register_block_driver(FsDriverId(10), good).err(),
+            Some(VfsError::AlreadyExists)
+        );
+
+        srv.unregister_block_driver(FsDriverId(10)).unwrap();
+        assert!(srv.block_driver_image(FsDriverId(10)).is_none());
+        srv.register_driver(FsDriverId(10), MockFsDriver::new())
+            .unwrap();
+        assert_eq!(srv.flush_block_driver(FsDriverId(10)).err(), None);
+
+        // An entry past the server filesystem's 256-byte file cap
+        // refuses seeding (the standalone block transport would
+        // still serve it) and rolls the registration back.
+        let big = vec![b'x'; 257];
+        let mut srv2 = VfsServer::new();
+        assert_eq!(
+            srv2.register_block_driver(
+                FsDriverId(10),
+                e2e_d1_image(&[(b"big", 1, &big)])
+            )
+            .err(),
+            Some(VfsError::FileTooLarge)
+        );
+        assert!(srv2.block_driver_image(FsDriverId(10)).is_none());
+        srv2.register_block_driver(
+            FsDriverId(10),
+            e2e_d1_image(&[(b"hello", 1, E2E_HELLO)]),
+        )
+        .unwrap();
+        assert!(srv2.block_driver_image(FsDriverId(10)).is_some());
+    }
 }

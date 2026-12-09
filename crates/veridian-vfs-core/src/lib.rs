@@ -35,6 +35,9 @@
 //! |                    | `MockFsDriver`, `OpenFileTable` (Fase 3D skeleton)       |
 //! | `memory`           | `MockUserMemory` (mock process memory, Fase 3F)          |
 //! | `inprocess_transport`| `InProcessVfsTransport` (in-process transport, Fase 3F)  |
+//! | `block_transport`  | `BlockVfsTransport` — read-only D1 transport;            |
+//! |                    | `D1BlockDriver` — writable D1 driver seeded/flushed       |
+//! |                    | through `VfsServer::register_block_driver`                |
 //! | `walk`             | `d1_walk` — host-testable D1 storage walk with distinct  |
 //! |                    | `vfs-walk-*` fail markers shared with the blk driver      |
 //! | `wire_codec`       | Pure encode/decode of VFS requests as <=8-word frames    |
@@ -128,7 +131,8 @@ pub mod wire_transport;
 // ---------------------------------------------------------------------------
 
 pub use block_transport::{
-    BlockVfsTransport, D1_MAX_ENTRIES, D1_MAX_OPEN_HANDLES, D1_SECTOR_SIZE,
+    BlockVfsTransport, D1BlockDriver, D1SectorImage, D1_MAX_ENTRIES, D1_MAX_OPEN_HANDLES,
+    D1_SECTOR_SIZE,
 };
 pub use client::{ClaimedFileDescriptor, HandleMoveStatus, PendingHandleMove, VfsClient};
 pub use error::{VfsError, VfsResult, VfsResultCode};
