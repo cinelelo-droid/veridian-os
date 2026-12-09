@@ -7,16 +7,16 @@
 //! drives this plan with real syscall outcomes; this module owns the slot
 //! numbers, the step order, and the routing decision.
 //!
-//! # Why the guest shell still prints the conditional notice today
+//! # Boot plan state (wave39: grant and readiness land)
 //!
-//! Audit at `dc9c8f4b7` found no wireable guest server path. The blockers
-//! below are the exact seam: the boot executor runs every step that can run
-//! today and stops at `GrantShellCap`, where the state machine drops to
-//! `Fallback` and [`route`] stays `Conditional` — the guest shell keeps
-//! printing today's explicit "VFS unavailable" notice through
-//! `shell_filecmds::write_conditional`. Never silent fake success.
-//! (B1 cleared: the server is now constructed and configured in guest
-//! boot; only the transport-backed steps past it remain blocked.)
+//! The boot executor runs the full plan: endpoint retype, server
+//! construction, task spawn, the shell cap grant, and readiness. Any
+//! refusal at any step (including every grant mint refusal) drops the
+//! state machine to `Fallback` and [`route`] stays `Conditional` — the
+//! guest shell keeps printing today's explicit "VFS unavailable"
+//! notice through `shell_filecmds::write_conditional`. Never silent
+//! fake success. (B1 and B2 both cleared: the server is constructed,
+//! configured, spawned, and granted in guest boot.)
 //!
 //! * **B1 — CLEARED: server construction in the init link.**
 //!   `init/Cargo.toml` now depends on `veridian-vfs-proto` (the
@@ -28,14 +28,14 @@
 //!   grant). `VfsServer::new()` heap-boxes six tables (measured 198440 B
 //!   of boxed pointees) — construction plus the host-stack configure
 //!   sequence (namespace, driver, mount, shell credentials) compiles
-//!   and links for `x86_64-unknown-none`. The server drops at the end
-//!   of the construction step until B2 gives it a task to serve on.
-//! * **B2 — entry loop landed (wave37), cap grant still blocked on
-//!   reply delivery.** The wire core landed earlier (Lane 1, wave-7:
+//!   and links for `x86_64-unknown-none`. The constructed server is
+//!   retained for the spawn step, which gives it a task to serve on.
+//! * **B2 — CLEARED (wave39): entry loop plus drain-all reply door,
+//!   grant lands.** The wire core landed earlier (Lane 1, wave-7:
 //!   `veridian_vfs_proto::wire_codec` pure encode/decode of requests
 //!   as <=8-word frames with chunked inline path bytes and scalar
 //!   handle/opcode fields), and the guest server task entry in
-//!   `main.rs` now reassembles one request frame batch per wakeup,
+//!   `main.rs` reassembles one request frame batch per wakeup,
 //!   serves it through `serve_wire_request` in frame-only shape (no
 //!   data trailer for `Write`, zero-length staging for `Read`), and
 //!   sends the reply frames toward [`CPTR_VFS_REPLY_ENDPOINT`].
@@ -45,18 +45,19 @@
 //!   `Read` stages zero bytes and does not advance the file offset
 //!   (host pins in `shell_filecmds_vfs_tests.rs`). The data leg
 //!   (trailer framing both ways) is the next step after the grant.
-//!   What still blocks the grant is rendezvous reply delivery:
-//!   kernel endpoints are synchronous, so a sender with no waiting
-//!   receiver blocks; the shell reply door receives exactly one
-//!   message per command; and Open/ReadDir replies are multi-frame
-//!   (2 and 3 frames, pinned host-side). Granting the caps today
-//!   would wedge the shell console on its second file command: the
-//!   server would block sending reply frame 2 while the shell
-//!   blocks sending its next request frame, with no receiver left
-//!   on either side. The grant lands when the shell reply door
-//!   drains the full reply frame count. Until then
-//!   `GrantShellCap`/`MarkReady` stay `SeamBlocked` and
-//!   [`GUEST_TRANSPORT_PRESENT`] stays `false`.
+//!   The wave37 wedge (granting while the shell door received one
+//!   message per command) is gone: the shell reply door now drains
+//!   the full multi-frame reply before its next command (wave38),
+//!   and the grantpath37/38 host pins proved the mint chain into the
+//!   shell cspace (ALL parents in init, WRITE-only into slot 12,
+//!   READ-only into slot 13, occupied slots refuse, children hold
+//!   no GRANT). `GrantShellCap` now retypes the reply endpoint,
+//!   mints both shell caps, and reports `SeamBlocked` on any
+//!   refusal (partial grant included; no body-proven foreign
+//!   revoke exists for cleanup, so a partial state stays pinned
+//!   honestly in the fallback). [`GUEST_TRANSPORT_PRESENT`] flips
+//!   to `true` in the same commit, and `MarkReady` succeeds only
+//!   after the grant.
 //! * **B3 — shell cannot observe init readiness.** The shell payload runs
 //!   in its own vspace/cspace with only its shmem frame, code, and rodata
 //!   mapped (`validate_console_and_shell` in `main.rs`); init statics are
@@ -73,8 +74,8 @@
 //!   (`CPTR_SHELL_CSPACE_ROOT` in `main.rs`) with slots 12 and 13
 //!   still free (only 0, 10, and 11 are written), and the free root
 //!   slot [`CPTR_VFS_REPLY_ENDPOINT`] for the reply endpoint retype.
-//!   Only the B2 reply-delivery blocker keeps the grant
-//!   seam-blocked.
+//!   With B2 cleared (wave39), the grant step runs against that
+//!   live shell cspace.
 //!
 //! The orchestration allowance below covers the pending guest bindings
 //! (spawn + grant executor steps past the seam), mirroring
@@ -93,11 +94,11 @@ pub const CPTR_VFS_ENDPOINT: u64 = 2101;
 /// Init root-cspace slot for the reply endpoint: the server task
 /// sends reply frames here and the shell receives them. Sits clear
 /// of the 2100 block like the slots above and is unused in the init
-/// root cspace today. Not yet retyped: the retype lands with the
-/// grant step, which stays seam-blocked on the B2 reply-delivery
-/// blocker below. The server task inherits the init cspace, so it
-/// reaches this slot directly once retyped; the shell receives a
-/// minted read-only copy at [`SHELL_VFS_REPLY_SLOT`].
+/// root cspace today. Retyped by the grant step (wave39), mirroring
+/// the request-endpoint retype shape. The server task inherits the
+/// init cspace, so it reaches this slot directly once retyped; the
+/// shell receives a minted read-only copy at
+/// [`SHELL_VFS_REPLY_SLOT`].
 pub const CPTR_VFS_REPLY_ENDPOINT: u64 = 2102;
 
 /// Shell-cspace slot receiving the minted VFS endpoint cap. The shell
@@ -119,10 +120,9 @@ pub const SHELL_VFS_ENDPOINT_SLOT: u64 = 12;
 /// above). The shell receives multi-word replies here via plain
 /// `SYS_RECV`: a `SYS_CALL` reply carries only word0 + label, which
 /// cannot return a full wire frame, so replies need their own
-/// endpoint. The server entry loop has landed (wave37); granting
-/// this cap now waits on the B2 reply-delivery blocker in the
-/// module docs (the shell door must drain multi-frame replies), so
-/// `GrantShellCap` remains `SeamBlocked`.
+/// endpoint. The server entry loop has landed (wave37) and the
+/// shell door drains multi-frame replies (wave38); the grant step
+/// mints this cap with READ-only rights (wave39).
 pub const SHELL_VFS_REPLY_SLOT: u64 = 13;
 
 /// ProcessId the shell presents as a VFS client once the transport lands
@@ -157,11 +157,11 @@ pub const VFS_SHELL_REPLY_RIGHTS: u32 = 1 << 0;
 /// `x86_64-unknown-none` both passed with the construction call site.
 pub const GUEST_SERVER_CONSTRUCTIBLE: bool = true;
 /// B2 seam flag: the server entry loop serves wire frames
-/// (wave37), but the shell cap grant is still blocked on
-/// multi-frame reply delivery (see B2 in the module docs), so no
-/// guest transport is presented to dispatch yet. Flips only when
-/// the grant and readiness actually land.
-pub const GUEST_TRANSPORT_PRESENT: bool = false;
+/// (wave37), the shell door drains multi-frame replies (wave38),
+/// and the grant step mints both shell caps (wave39). The guest
+/// transport is presented to dispatch only through this flag plus
+/// a Ready state; flipped in the same commit the grant landed.
+pub const GUEST_TRANSPORT_PRESENT: bool = true;
 
 /// One step of the VFS boot plan, in execution order ([`PLAN`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

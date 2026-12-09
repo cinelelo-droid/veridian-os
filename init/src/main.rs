@@ -2151,13 +2151,15 @@ const VFS_SERVER_MAX_FRAMES: usize = veridian_vfs_proto::wire_transport::WIRE_RE
 /// Read: serve refuses data-carrying shapes typed before dispatch
 /// (proven host-side), so nothing here can mutate on a refusal.
 /// Every refusal path yields and returns; the task never exits and
-/// never panics. Until the grant step retypes the reply endpoint,
-/// the reply send refuses synchronously on the missing cap and the
-/// rest of that reply is abandoned. Once granted, reply sends are
-/// rendezvous: the shell reply door must drain every frame before
-/// this task receives again (blocker B2 in vfs_boot.rs). The shell
-/// is the only holder of the request write cap, so frame batches
-/// arrive in order from a single sender.
+/// never panics. The grant step retypes the reply endpoint in the
+/// init cspace this task shares, so reply sends target slot 2102
+/// directly; before the grant they refuse synchronously on the
+/// missing cap and the rest of that reply is abandoned. Reply
+/// sends are rendezvous: the shell reply door drains every frame
+/// before this task receives again (blocker B2 in vfs_boot.rs,
+/// cleared wave39). The shell is the only holder of the request
+/// write cap, so frame batches arrive in order from a single
+/// sender.
 fn vfs_server_serve_one() {
     use veridian_vfs_proto::wire_codec::WIRE_FRAME_BYTES;
     let req_buf = unsafe { &mut *core::ptr::addr_of_mut!(VFS_SERVER_REQ_BUF) };
@@ -2263,13 +2265,14 @@ extern "C" fn vfs_server_thread_entry() -> ! {
     }
 }
 
-/// Boot-section VFS wiring (Lane 1): run the `vfs_boot` plan up to the
-/// remaining seam. Non-fatal by contract: any stop prints the explicit
-/// fallback line and boot continues; shell `ls`/`cat` keep printing the
-/// conditional notice (`shell_filecmds::write_conditional`) because the
-/// routing decision stays `Conditional` while seam B2 stands. Never fake
-/// success. See `vfs_boot.rs` blockers B2–B4 (B1 cleared here: heap
-/// initialized before construction, server constructed and configured).
+/// Boot-section VFS wiring (Lane 1): run the full `vfs_boot` plan.
+/// Non-fatal by contract: any stop prints the explicit fallback line
+/// and boot continues; shell `ls`/`cat` keep printing the conditional
+/// notice (`shell_filecmds::write_conditional`) on any refusal because
+/// the routing decision stays `Conditional` outside `Ready`. Never
+/// fake success. See `vfs_boot.rs` blockers B1–B4 (B1 cleared here:
+/// heap initialized before construction, server constructed and
+/// configured; B2 cleared wave39: spawn, grant, readiness below).
 fn boot_vfs_server() {
     use veridian_vfs_proto::VfsRights;
     use veridian_vfs_proto::mount::{FsDriverId, MountFlags};
@@ -2329,7 +2332,7 @@ fn boot_vfs_server() {
                 })();
                 if configured.is_ok() {
                     retained_server = Some(server);
-                    print("[init] VFS server constructed and retained (seam B2: no transport yet)\n");
+                    print("[init] VFS server constructed and retained\n");
                     StepOutcome::Ok
                 } else {
                     StepOutcome::Failed
@@ -2339,7 +2342,7 @@ fn boot_vfs_server() {
             // (keyboard-driver pattern: init vspace/cspace inherited,
             // no payload copy). The entry serves wire frames on the
             // VFS endpoint; no client can send until the grant step
-            // below lands (seam B2 reply delivery).
+            // below mints the shell caps.
             Step::SpawnTask => match retained_server.take() {
                 Some(server) => {
                     unsafe {
@@ -2356,7 +2359,7 @@ fn boot_vfs_server() {
                         ) != u64::MAX
                         && tcb_start(vfs_boot::CPTR_VFS_TCB) != u64::MAX;
                     if spawned {
-                        print("[init] VFS server task spawned (seam B2: no transport or grant yet)\n");
+                        print("[init] VFS server task spawned\n");
                         StepOutcome::Ok
                     } else {
                         StepOutcome::Failed
@@ -2364,20 +2367,54 @@ fn boot_vfs_server() {
                 }
                 None => StepOutcome::Failed,
             },
-            // Seam B2 (see vfs_boot.rs): the entry loop serves wire
-            // frames and the mint shapes for this grant are proven
-            // (shell cspace retained live after validation with
-            // slots 12/13 free, cnode_mint into a child cspace in
-            // the echo setup), but granting today would wedge the
-            // shell console on its second file command: Open and
-            // ReadDir replies are multi-frame, the shell reply door
-            // receives exactly one message per command, and
-            // endpoints are rendezvous, so the server would block
-            // mid-reply while the shell blocks on its next send.
-            // The grant lands when the shell door drains full
-            // replies. Readiness is published last and stays
-            // blocked behind the grant.
-            Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked,
+            // Grant (wave39; B2 cleared in vfs_boot.rs): the shell
+            // reply door drains full multi-frame replies (wave38),
+            // so the wave37 wedge is gone. Shapes proven in-tree:
+            // retype_endpoint mirrors the request-endpoint retype
+            // above; cnode_mint into a child cspace with reduced
+            // rights is the echo setup shape; the shell cspace
+            // root (slot 2001, ALL rights from its retype) stays
+            // live after validation with slots 12/13 free. Order:
+            // retype the reply endpoint in the init cspace first
+            // (the server task shares that cspace, so its reply
+            // send to slot 2102 keeps working), then mint
+            // WRITE-only into shell slot 12, then READ-only into
+            // slot 13. Mint stamps the caller badge (0 here, the
+            // echo precedent); the parents keep ALL rights and
+            // GRANT, the children hold no GRANT and cannot
+            // re-mint. Every refusal (retype, either mint,
+            // occupied slot) falls back to SeamBlocked for this
+            // step: a partial grant (slot 12 landed, slot 13
+            // refused) is a refusal, reported honestly the same
+            // way; no body-proven foreign revoke exists for
+            // cleanup, so no cleanup is attempted.
+            Step::GrantShellCap => {
+                let granted = retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT) != u64::MAX
+                    && cnode_mint(
+                        vfs_boot::CPTR_VFS_ENDPOINT,
+                        CPTR_SHELL_CSPACE_ROOT,
+                        vfs_boot::SHELL_VFS_ENDPOINT_SLOT,
+                        vfs_boot::VFS_SHELL_GRANT_RIGHTS,
+                        0,
+                    ) != u64::MAX
+                    && cnode_mint(
+                        vfs_boot::CPTR_VFS_REPLY_ENDPOINT,
+                        CPTR_SHELL_CSPACE_ROOT,
+                        vfs_boot::SHELL_VFS_REPLY_SLOT,
+                        vfs_boot::VFS_SHELL_REPLY_RIGHTS,
+                        0,
+                    ) != u64::MAX;
+                if granted {
+                    print("[init] VFS shell caps granted (slots 12/13)\n");
+                    StepOutcome::Ok
+                } else {
+                    StepOutcome::SeamBlocked
+                }
+            }
+            // Readiness is published last, only after the grant
+            // succeeded (advance() guarantees the CapGranted state
+            // here; a refused grant already stopped the plan).
+            Step::MarkReady => StepOutcome::Ok,
         };
         state = vfs_boot::advance(state, step, outcome);
         if let BootState::Fallback(stopped) = state {
@@ -2386,8 +2423,8 @@ fn boot_vfs_server() {
                 Step::RetypeEndpoint => "endpoint retype\n",
                 Step::ConstructServer => "server construction failed\n",
                 Step::SpawnTask => "task spawn failed\n",
-                Step::GrantShellCap => "shell cap grant (seam B2)\n",
-                Step::MarkReady => "readiness publish (seam B2)\n",
+                Step::GrantShellCap => "shell cap grant refused\n",
+                Step::MarkReady => "readiness publish refused\n",
             });
             print(
                 "[init] VFS fallback: shell ls/cat report VFS unavailable (explicit, by design)\n",
