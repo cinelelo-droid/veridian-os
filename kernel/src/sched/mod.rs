@@ -7,11 +7,13 @@
 //! - [`tcb`] — Thread Control Block
 //! - [`sc`] — Scheduling Context (budget/period)
 //! - [`scheduler`] — Priority-based preemptive scheduler
+//! - [`spawn`] — Spawn-time admission validation (entry, args, init caps)
 
 pub mod lifetime;
 pub mod placement;
 pub mod sc;
 pub mod scheduler;
+pub mod spawn;
 pub mod tcb;
 
 use crate::mm::address::PhysAddr;

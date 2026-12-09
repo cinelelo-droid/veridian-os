@@ -552,6 +552,13 @@ impl LifecycleModel {
 // table refuses fail-closed (`TableFull`, mirroring `record_pending_exit`);
 // the waiter retries, exactly like the reaper's claim retry.
 //
+// Re-wait (Lane 3, Wave 6): a waiter stolen away by a racing IPC wake
+// (parked, woken by a message, claim refused) re-registers on the SAME
+// deceased — idempotent re-park while `AwaitingExit`, idempotent
+// re-delivery while `Notified`. A different waiter is still refused, so the
+// rendezvous keeps exactly one waiter; first-terminal-wins, reap-once and
+// the generation barrier are untouched (see `register_waiter`).
+//
 // Hardware-free on purpose: the host harness (`r01a-host`) exercises these
 // transitions directly. NO ABI change here: the kernel door that would drive
 // this model is architect-gated (see the Wave-2 report for the exact delta).
@@ -605,7 +612,9 @@ pub enum ExitNoticeError {
     /// A terminal record already exists for this incarnation
     /// (first-terminal-wins: never overwritten).
     AlreadyRecorded,
-    /// A waiter is already parked on this record.
+    /// A different waiter is already parked on (or met by) this record.
+    /// The same waiter re-parks/re-delivers idempotently (see
+    /// `register_waiter`); only strangers are refused here.
     AlreadyRegistered,
     /// The death has not happened yet, or no waiter has met it.
     NotNotified,
@@ -700,6 +709,15 @@ impl ExitNoticeTable {
 
     /// Park a waiter on the deceased. A staged death delivers immediately
     /// (exit-before-register); otherwise the waiter parks (register-before-exit).
+    ///
+    /// Re-wait (Lane 3, Wave 6): a waiter abandoned via a racing IPC wake —
+    /// parked, woken by a message, claim refused — may re-register on the
+    /// SAME deceased. On a still-live park (`AwaitingExit`) that is an
+    /// idempotent re-park (`Parked`, no state change, no new slot); on a met
+    /// rendezvous (`Notified`) it re-owes the notice (`Delivered`, so the
+    /// kernel re-issues the reply-target wake the waiter missed). A DIFFERENT
+    /// waiter is still refused (`AlreadyRegistered`), so the single-waiter
+    /// rendezvous and the generation barrier are unchanged.
     pub fn register_waiter(
         &mut self,
         deceased: TcbIdentity,
@@ -713,8 +731,19 @@ impl ExitNoticeTable {
                     record.state = ExitNoticeState::Notified;
                     Ok(ExitDelivery::Delivered(waiter))
                 }
-                ExitNoticeState::AwaitingExit | ExitNoticeState::Notified => {
-                    Err(ExitNoticeError::AlreadyRegistered)
+                ExitNoticeState::AwaitingExit => {
+                    if record.waiter == Some(waiter) {
+                        Ok(ExitDelivery::Parked)
+                    } else {
+                        Err(ExitNoticeError::AlreadyRegistered)
+                    }
+                }
+                ExitNoticeState::Notified => {
+                    if record.waiter == Some(waiter) {
+                        Ok(ExitDelivery::Delivered(waiter))
+                    } else {
+                        Err(ExitNoticeError::AlreadyRegistered)
+                    }
                 }
                 // The status is gone; a late waiter must observe the
                 // recycled incarnation, never this death.
@@ -788,21 +817,44 @@ impl ExitNoticeTable {
     }
 
     /// Recycle rendezvous slots abandoned by a deleted waiter (Lane 3,
-    /// Wave 4): when a thread parked as a waiter (an `AwaitingExit` record
-    /// names it) is deleted, the park can never meet its death, so the
-    /// slot is freed for reuse. Only abandoned parks are swept: a staged
-    /// (`Unclaimed`) or met (`Notified`) death stays claimable, and a
-    /// consumed (`Claimed`) tombstone stays for the reaper sweep, so the
-    /// delete path never loses another incarnation's death notice here.
-    /// Returns the number of slots freed (a waiter may park on several
-    /// deceased identities at once).
+    /// Wave 4; extended to met deaths in Wave 8): when a thread named as a
+    /// waiter is deleted, every record naming it that can never be claimed
+    /// again is freed for reuse. That covers both abandoned parks
+    /// (`AwaitingExit`, which can never meet their death) and abandoned
+    /// met deaths (`Notified`, whose death notice was owed to exactly the
+    /// deleted waiter).
+    ///
+    /// A met death naming a deleted waiter is unreachable garbage:
+    /// `claim_status` demands full-identity waiter equality including the
+    /// generation, so no live thread can ever claim it — not even a thread
+    /// recycled into the same slot, whose generation differs. The
+    /// pending-exit reaper only recycles `Claimed` tombstones (see
+    /// `release_if_claimed`), so without this sweep each kill-after-notify
+    /// would leak one slot until the table refuses fail-closed (`TableFull`).
+    ///
+    /// Only abandoned waiter records are swept: a staged (`Unclaimed`)
+    /// death has no waiter yet and stays claimable by a future waiter, and
+    /// a consumed (`Claimed`) tombstone stays for the reaper sweep.
+    ///
+    /// CALLER CONTRACT — the caller MUST guarantee `waiter` names a
+    /// deleted thread. Never call this with a live waiter: freeing a live
+    /// waiter's `Notified` record LOSES its consumed death unrecoverably.
+    /// Unlike a freed park (which recovers: the waiter's re-wait stages a
+    /// fresh `AwaitingExit` park, and a death recorded in the meantime is
+    /// still staged `Unclaimed` and delivers on re-registration), a freed
+    /// met death cannot be reconstructed — the status word is gone with the
+    /// record, and re-waiting only parks on (or stages) the *next* death,
+    /// never the lost one.
+    /// Returns the number of slots freed (a waiter may be named by several
+    /// records at once).
     pub fn sweep_abandoned_waiter(&mut self, waiter: TcbIdentity) -> usize {
         let mut freed = 0;
         for slot in self.slots.iter_mut() {
             let abandoned = matches!(
                 slot,
                 Some(record)
-                    if record.state == ExitNoticeState::AwaitingExit
+                    if (record.state == ExitNoticeState::AwaitingExit
+                        || record.state == ExitNoticeState::Notified)
                         && record.waiter == Some(waiter)
             );
             if abandoned {
