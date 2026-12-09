@@ -74,6 +74,18 @@ impl TaskStateSegment {
         self.iopb = [0xFF; 8192];
     }
 
+    /// Compatibility entry for the acknowledged refresh path.
+    pub fn replace_ioport_ranges(&mut self, ranges: &[(u16, u16); 4]) {
+        self.replace_io_ranges(ranges);
+    }
+
+    /// Whether this TSS currently grants the port in its I/O bitmap.
+    pub fn io_port_is_enabled(&self, port: u16) -> bool {
+        let byte = (port / 8) as usize;
+        let bit = (port % 8) as u8;
+        byte < self.iopb.len() && self.iopb[byte] & (1 << bit) == 0
+    }
+
     /// Replace all cached permissions, including removal of old grants.
     pub fn replace_io_ranges(&mut self, ranges: &[(u16, u16); 4]) {
         super::io_bitmap::replace(&mut self.iopb, ranges);
@@ -140,6 +152,11 @@ pub fn reset_io_ports() {
             CORE_TSS[cpu].reset_iopb();
         }
     }
+}
+
+/// Use the canonical local renderer for acknowledged refreshes too.
+pub fn set_current_ioport_ranges(ranges: &[(u16, u16); 4]) {
+    replace_io_ports(ranges);
 }
 
 /// Replace only the current CPU's bitmap. Local scheduling is excluded for the

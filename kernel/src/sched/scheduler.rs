@@ -207,6 +207,11 @@ static SCHEDULER_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 /// Context switch counter (for diagnostics).
 static CONTEXT_SWITCHES: AtomicU64 = AtomicU64::new(0);
+static IOPB_REFRESH_REQUEST: [AtomicU64; CORE_QUEUE_COUNT] =
+    [const { AtomicU64::new(0) }; CORE_QUEUE_COUNT];
+static IOPB_REFRESH_ACK: [AtomicU64; CORE_QUEUE_COUNT] =
+    [const { AtomicU64::new(0) }; CORE_QUEUE_COUNT];
+const IOPB_REFRESH_ACK_SPINS: usize = 50_000_000;
 /// Lifetime observability (bounded, no logging in the critical path).
 static SWITCH_OUT_COMPLETIONS: AtomicU64 = AtomicU64::new(0);
 static DEFERRED_WAKES: AtomicU64 = AtomicU64::new(0);
@@ -2288,6 +2293,7 @@ pub fn schedule_next_timer(q: &mut CoreQueue) {
 pub fn yield_now() {
     let irq_was_enabled = disable_interrupts();
     let cpu = crate::mm::tlb::current_cpu_index();
+    service_ioport_iopb_refresh(cpu);
     let pending = {
         let mut q = CORE_QUEUES[cpu].lock();
         reschedule_current_inner(&mut q, cpu)
@@ -2296,6 +2302,84 @@ pub fn yield_now() {
         execute_switch(pending);
     }
     restore_interrupts(irq_was_enabled);
+}
+
+fn refresh_current_ioport_iopb(cpu: usize) {
+    if !placement::valid_cpu(cpu) {
+        return;
+    }
+    let current = CORE_QUEUES[cpu].lock().current;
+    let ranges = current
+        .and_then(|idx| {
+            with_tcb_mut(idx, |tcb| {
+                (tcb.active_on_cpu == Some(cpu as u8) && !tcb.dying)
+                    .then_some(tcb.allowed_io_ranges)
+            })
+            .flatten()
+        })
+        .unwrap_or([(0, 0); 4]);
+    crate::arch::x86_64::tss::set_current_ioport_ranges(&ranges);
+}
+
+fn service_ioport_iopb_refresh(cpu: usize) {
+    if !placement::valid_cpu(cpu) {
+        return;
+    }
+    loop {
+        let request = IOPB_REFRESH_REQUEST[cpu].load(Ordering::Acquire);
+        if request == IOPB_REFRESH_ACK[cpu].load(Ordering::Relaxed) {
+            return;
+        }
+        refresh_current_ioport_iopb(cpu);
+        IOPB_REFRESH_ACK[cpu].store(request, Ordering::Release);
+    }
+}
+
+/// Synchronously rebuild a CPU's live I/O bitmap after capability revocation.
+/// The preemption IPI handler reaches `yield_now`, which services the request
+/// before scheduling and acknowledges only after the local TSS has been reset.
+pub fn synchronize_ioport_iopb(cpu: usize) -> Result<(), &'static str> {
+    if !placement::valid_cpu(cpu) {
+        return Err("invalid CPU for I/O bitmap refresh");
+    }
+
+    let current_cpu = crate::mm::tlb::current_cpu_index();
+    if cpu == current_cpu {
+        let irq_was_enabled = disable_interrupts();
+        refresh_current_ioport_iopb(cpu);
+        restore_interrupts(irq_was_enabled);
+        return Ok(());
+    }
+
+    let logical_cpu = crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(cpu as u8)
+        .map_err(|_| "invalid logical CPU for I/O bitmap refresh")?;
+    let irq_was_enabled = disable_interrupts();
+    let request = IOPB_REFRESH_REQUEST[cpu]
+        .fetch_add(1, Ordering::AcqRel)
+        .wrapping_add(1);
+    let request = if request == 0 {
+        IOPB_REFRESH_REQUEST[cpu].store(1, Ordering::Release);
+        1
+    } else {
+        request
+    };
+
+    if let Err(err) =
+        unsafe { crate::arch::x86_64::smp::send_preemption_ipi_bounded(logical_cpu) }
+    {
+        restore_interrupts(irq_was_enabled);
+        return Err(err);
+    }
+    for _ in 0..IOPB_REFRESH_ACK_SPINS {
+        if IOPB_REFRESH_ACK[cpu].load(Ordering::Acquire) == request {
+            restore_interrupts(irq_was_enabled);
+            return Ok(());
+        }
+        core::hint::spin_loop();
+    }
+
+    restore_interrupts(irq_was_enabled);
+    Err("timed out waiting for remote I/O bitmap refresh")
 }
 
 /// Block current thread.
@@ -2587,6 +2671,11 @@ pub fn current_thread_idx() -> Option<usize> {
         return None;
     }
     CORE_QUEUES[cpu].lock().current
+}
+
+#[cfg(feature = "bringup-self-tests")]
+pub fn context_switch_count_for_self_test() -> u64 {
+    CONTEXT_SWITCHES.load(Ordering::Relaxed)
 }
 
 /// Commit the current TCB's cached I/O permissions to the local hardware TSS.

@@ -38,6 +38,28 @@ use crate::sched::lifetime::TcbIdentity;
 use crate::sched::scheduler;
 use crate::sched::tcb::{PendingIpc, ThreadState};
 
+// Contenders fail fast so a CPU holding a pending preemption IPI never spins
+// here with interrupts disabled. The guard is retained through remote ACK.
+static IOPORT_CAP_MUTATION: spin::Mutex<()> = spin::Mutex::new(());
+const NO_IOPORT_CSPACE_ROOT: u64 = u64::MAX;
+
+#[derive(Clone, Copy)]
+struct IoPortThreadSnapshot {
+    index: u16,
+    generation: u64,
+    root_id: u64,
+    root_cdt_node: u32,
+}
+
+impl IoPortThreadSnapshot {
+    const EMPTY: Self = Self {
+        index: 0,
+        generation: 0,
+        root_id: NO_IOPORT_CSPACE_ROOT,
+        root_cdt_node: crate::cap::capability::CDT_NODE_NONE,
+    };
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
     record_syscall();
@@ -2413,14 +2435,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-
-            match crate::cap::space::revoke_cap_in_slot(root.object_ref, frame.rdi) {
-                Ok(removed_ioport) => {
-                    if removed_ioport {
-                        recompute_ioport_ranges();
-                    }
-                    0
-                }
+            match revoke_cap_with_ioport_refresh(root.object_ref, frame.rdi) {
+                Ok(_) => 0,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_CNODE_REVOKE: {}", err);
                     u64::MAX
@@ -3022,6 +3038,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         SYS_IOPORT_ENABLE => {
             // RDI = TCB CPtr of target thread
             // RSI = IoPort capability CPtr
+            let Some(_ioport_guard) = IOPORT_CAP_MUTATION.try_lock() else {
+                return u64::MAX;
+            };
             let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
                 Ok(cap) => cap,
                 Err(err) => {
@@ -3032,17 +3051,6 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let ioport_cap = match lookup_typed_cptr(frame.rsi, CapType::IoPort, CapRights::READ) {
-                Ok(cap) => cap,
-                Err(err) => {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_IOPORT_ENABLE: IoPort cap lookup failed: {}",
-                        err
-                    );
-                    return u64::MAX;
-                }
-            };
-
             let caller_root = match current_cspace_root() {
                 Ok(root) => root.object_ref,
                 Err(err) => {
@@ -3070,8 +3078,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
+            let ioport_cap = match crate::cap::space::lookup_cap(caller_root, frame.rsi) {
+                Some(cap) if cap.cap_type == CapType::IoPort && cap.has_right(CapRights::READ) => {
+                    cap
+                }
+                _ => {
+                    crate::serial_println!("[SYSCALL] SYS_IOPORT_ENABLE: IoPort cap lookup failed");
+                    return u64::MAX;
+                }
+            };
+
             let start = (ioport_cap.object_ref & 0xFFFF) as u16;
             let end = ((ioport_cap.object_ref >> 16) & 0xFFFF) as u16;
+            if start > end {
+                crate::serial_println!("[SYSCALL] SYS_IOPORT_ENABLE: invalid IoPort range");
+                return u64::MAX;
+            }
 
             let result = scheduler::with_tcb_mut(target_idx, |tcb| {
                 if tcb.generation != target_identity.generation || tcb.dying {
@@ -4894,19 +4916,27 @@ fn idx_of(handle: u64) -> u64 {
 /// T8b: after an IoPort capability is revoked, recompute the allowed I/O
 /// port ranges for every thread whose CSpace root was affected. The
 /// three-phase sweep keeps the lock order: THREADS -> CAP_SPACE -> THREADS.
-/// Afterwards commit the current thread's ranges to the LOCAL hardware TSS.
-/// Remote active CPUs still require a separate acknowledged disarm protocol.
-fn recompute_ioport_ranges() {
+/// Commit local ranges immediately; the caller synchronizes other active CPUs.
+fn recompute_ioport_ranges() -> [bool; 4] {
     // Phase 1: under THREADS locks only, collect the cspace root of every
-    // occupied thread slot.
-    let mut thread_roots = [(0usize, 0u64); scheduler::MAX_THREADS];
+    // occupied thread slot, together with the TCB generation and root cap's
+    // CDT node so phase 3 can reject a reused slot or changed authority.
+    let mut thread_roots = [IoPortThreadSnapshot::EMPTY; scheduler::MAX_THREADS];
     let mut thread_count = 0;
     for idx in 0..scheduler::MAX_THREADS {
-        if let Some(root_id) =
-            scheduler::with_tcb_mut(idx, |tcb| tcb.cspace_root.as_ref().map(|cap| cap.object_ref))
-                .flatten()
-        {
-            thread_roots[thread_count] = (idx, root_id);
+        if let Some(snapshot) = scheduler::with_tcb_mut(idx, |tcb| {
+            let (root_id, root_cdt_node) = match tcb.cspace_root.as_ref() {
+                Some(cap) if cap.cap_type == CapType::CNode => (cap.object_ref, cap.cdt_node),
+                _ => (NO_IOPORT_CSPACE_ROOT, crate::cap::capability::CDT_NODE_NONE),
+            };
+            IoPortThreadSnapshot {
+                index: idx as u16,
+                generation: tcb.generation,
+                root_id,
+                root_cdt_node,
+            }
+        }) {
+            thread_roots[thread_count] = snapshot;
             thread_count += 1;
         }
     }
@@ -4917,7 +4947,10 @@ fn recompute_ioport_ranges() {
     {
         let space = crate::cap::space::CAP_SPACE.lock();
         for i in 0..thread_count {
-            let root = thread_roots[i].1;
+            let root = thread_roots[i].root_id;
+            if root == NO_IOPORT_CSPACE_ROOT {
+                continue;
+            }
             let mut found = false;
             for j in 0..distinct_count {
                 if distinct[j].0 == root {
@@ -4933,22 +4966,77 @@ fn recompute_ioport_ranges() {
         }
     }
 
-    // Phase 3: under THREADS locks only, rewrite allowed_io_ranges for each
-    // thread whose root lost or changed caps.
+    // Phase 3: under THREADS locks only, revalidate identity and root authority
+    // before replacing the cached ranges. A changed root is denied closed.
+    let mut refresh_cpus = [false; 4];
     for i in 0..thread_count {
-        let (idx, root) = thread_roots[i];
+        let snapshot = thread_roots[i];
+        let idx = snapshot.index as usize;
         let mut ranges = [(0, 0); 4];
         for j in 0..distinct_count {
-            if distinct[j].0 == root {
+            if distinct[j].0 == snapshot.root_id {
                 ranges = distinct[j].1;
                 break;
             }
         }
-        let _ = scheduler::with_tcb_mut(idx, |tcb| tcb.allowed_io_ranges = ranges);
+        let active_cpu = scheduler::with_tcb_mut(idx, |tcb| {
+            if tcb.generation != snapshot.generation {
+                return None;
+            }
+            let root_matches = tcb
+                .cspace_root
+                .as_ref()
+                .map(|cap| {
+                    cap.cap_type == CapType::CNode
+                        && cap.object_ref == snapshot.root_id
+                        && cap.cdt_node == snapshot.root_cdt_node
+                })
+                .unwrap_or(snapshot.root_id == NO_IOPORT_CSPACE_ROOT);
+            tcb.allowed_io_ranges = if root_matches && !tcb.dying {
+                ranges
+            } else {
+                [(0, 0); 4]
+            };
+            tcb.active_on_cpu
+        });
+        if let Some(Some(cpu)) = active_cpu {
+            let cpu = cpu as usize;
+            if cpu >= refresh_cpus.len() {
+                panic!("F-GC-2: active TCB has invalid CPU owner {}", cpu);
+            }
+            refresh_cpus[cpu] = true;
+        }
     }
-    // Do not wait for a context switch: syscall return may resume this same
-    // thread with its old hardware grant. No CAP_SPACE lock is held here.
+    // Do not defer the local commit to a context switch: syscall return may
+    // resume this thread with its old hardware grant. No CAP_SPACE lock remains.
     scheduler::refresh_current_io_ports();
+    refresh_cpus
+}
+
+fn recompute_and_synchronize_ioport_iopb() -> Result<(), &'static str> {
+    let refresh_cpus = recompute_ioport_ranges();
+    for (cpu, refresh) in refresh_cpus.into_iter().enumerate() {
+        if refresh {
+            if let Err(err) = scheduler::synchronize_ioport_iopb(cpu) {
+                panic!("F-GC-2: CPU {} I/O bitmap refresh failed: {}", cpu, err);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn revoke_cap_with_ioport_refresh(
+    root_cnode_id: u64,
+    target_cptr: u64,
+) -> Result<bool, &'static str> {
+    let _guard = IOPORT_CAP_MUTATION
+        .try_lock()
+        .ok_or("I/O authority update busy")?;
+    let removed_ioport = crate::cap::space::revoke_cap_in_slot(root_cnode_id, target_cptr)?;
+    if removed_ioport {
+        recompute_and_synchronize_ioport_iopb()?;
+    }
+    Ok(removed_ioport)
 }
 
 /// T6: translate every page of [vaddr, vaddr+len) in `vmm` and prove the
@@ -5105,13 +5193,14 @@ fn test_dma_window_validation() {
 #[cfg(feature = "bringup-self-tests")]
 fn test_ioport_recompute() {
     crate::arch::x86_64::interrupts::without_interrupts(test_ioport_recompute_local);
+    test_ioport_recompute_live();
 }
 
 #[cfg(feature = "bringup-self-tests")]
 fn test_ioport_recompute_local() {
-    // Fresh process root: bootstrap inserts an IoPort(0..65535) cap at slot 2.
+    // Bootstrap grants the fresh process root IoPort(0..65535) at slot 2.
     let root_cap = crate::cap::space::create_process_root_cspace().expect("root cspace for T8b");
-    let idx = scheduler::create_managed_user_thread(
+    let child_idx = scheduler::create_managed_user_thread(
         "ioport-recompute-test",
         128,
         root_cap.clone(),
@@ -5120,11 +5209,10 @@ fn test_ioport_recompute_local() {
     )
     .expect("managed thread for T8b");
 
-    // Exercise the CURRENT boot TCB as well as the inactive child. Borrow the
-    // test root temporarily, without scheduling or entering Ring 3. The bitmap
-    // is seeded exactly as a previously enabled grant; no device I/O is issued.
-    let current = scheduler::current_thread_idx().expect("current TCB for local IOPB proof");
-    let (saved_root, saved_ranges) = scheduler::with_tcb_mut(current, |tcb| {
+    // Borrow the test root on the current TCB without scheduling or entering
+    // Ring 3; no device I/O is issued by this bitmap proof.
+    let current_idx = scheduler::current_thread_idx().expect("current TCB for local IOPB proof");
+    let (saved_root, saved_ranges) = scheduler::with_tcb_mut(current_idx, |tcb| {
         let saved = (tcb.cspace_root.clone(), tcb.allowed_io_ranges);
         tcb.cspace_root = Some(root_cap.clone());
         saved
@@ -5132,50 +5220,155 @@ fn test_ioport_recompute_local() {
     .expect("active TCB for local IOPB proof");
     let switches_before = scheduler::lifetime_stats().switches_completed;
 
-    // With the cap present, the sweep must derive the 0..65535 range.
-    recompute_ioport_ranges();
-    let ranges = scheduler::with_tcb_mut(idx, |tcb| tcb.allowed_io_ranges).expect("TCB for T8b");
-    assert_eq!(ranges[0], (0, 0xFFFF));
-    assert_eq!(ranges[1], (0, 0));
+    recompute_and_synchronize_ioport_iopb().expect("initial T8b IOPB sync");
+    let child_ranges = scheduler::with_tcb_mut(child_idx, |tcb| tcb.allowed_io_ranges)
+        .expect("child TCB for T8b");
+    assert_eq!(child_ranges[0], (0, 0xFFFF));
+    assert_eq!(child_ranges[1], (0, 0));
     for port in 0..=u16::MAX {
         crate::arch::x86_64::tss::enable_io_port(port);
     }
     crate::arch::x86_64::tss::assert_active_io_bitmap(true);
     crate::serial_println!("[FGC2] local active TSS grant confirmed: 65536 ports; sentinel valid");
 
-    // Remove the IoPort cap through the REAL revocation path (CDT root
-    // revoke + global sweep — the bootstrap cap carries a CDT root node,
-    // so SYS_CNODE_REVOKE's machinery applies) and re-run the sweep.
-    match crate::cap::space::revoke_cap_in_slot(root_cap.object_ref, 2) {
-        Ok(removed_ioport) => assert!(removed_ioport, "T8b must remove an IoPort cap"),
-        Err(err) => {
-            crate::serial_println!("[T8b] real revoke path failed: {}", err);
-            panic!("T8b: real revoke path must work for a bootstrap IoPort cap");
-        }
-    }
-    recompute_ioport_ranges();
-    let ranges = scheduler::with_tcb_mut(idx, |tcb| tcb.allowed_io_ranges).expect("TCB for T8b");
-    assert_eq!(ranges, [(0, 0); 4]);
+    assert!(
+        revoke_cap_with_ioport_refresh(root_cap.object_ref, 2)
+            .expect("revoke bootstrap IoPort cap and synchronize IOPB"),
+        "T8b must remove the bootstrap IoPort cap"
+    );
+    let child_ranges = scheduler::with_tcb_mut(child_idx, |tcb| tcb.allowed_io_ranges)
+        .expect("child TCB after T8b revoke");
+    assert_eq!(child_ranges, [(0, 0); 4]);
     crate::arch::x86_64::tss::assert_active_io_bitmap(false);
-    assert_eq!(scheduler::current_thread_idx(), Some(current));
+    assert_eq!(scheduler::current_thread_idx(), Some(current_idx));
     let switches_after = scheduler::lifetime_stats().switches_completed;
     if crate::mm::tlb::ONLINE_TLB_CPUS.load(core::sync::atomic::Ordering::Acquire) == 1 {
-        assert_eq!(switches_before, switches_after, "local revocation must not depend on a switch");
+        assert_eq!(switches_before, switches_after, "local revoke must not depend on a switch");
     }
     crate::serial_println!(
         "[FGC2] local revoke committed: PASS denied=65536 switches_before={} switches_after={}",
-        switches_before, switches_after
+        switches_before,
+        switches_after
     );
 
-    scheduler::with_tcb_mut(current, |tcb| {
+    scheduler::with_tcb_mut(current_idx, |tcb| {
         tcb.cspace_root = saved_root;
         tcb.allowed_io_ranges = saved_ranges;
     })
     .expect("restore active TCB after local IOPB proof");
     scheduler::refresh_current_io_ports();
-
-    scheduler::delete_thread(idx).expect("delete T8b test thread");
+    scheduler::delete_thread(child_idx).expect("delete T8b test thread");
     crate::serial_println!("[T8b] IoPort revocation recompute: PASS (cap->range, revoke->empty)");
+}
+
+#[cfg(feature = "bringup-self-tests")]
+fn test_ioport_recompute_live() {
+    const REVOKED_PORT: u16 = 0x2A0;
+    const RETAINED_PORT: u16 = 0x2A1;
+    const OTHER_RETAINED_PORT: u16 = 0x3F8;
+
+    let root_cap = crate::cap::space::create_process_root_cspace().expect("root CSpace for T8b");
+    // Remove the broad bootstrap grant; slots 3+ are populated by the real
+    // SystemManager profile, so reserve test slots by inspecting this CNode.
+    assert!(
+        crate::cap::space::revoke_cap_in_slot(root_cap.object_ref, 2)
+            .expect("remove broad bootstrap IoPort grant for T8b"),
+        "T8b setup must remove the broad bootstrap IoPort grant"
+    );
+    let revoked_slot = install_t8b_ioport_cap(root_cap.object_ref, REVOKED_PORT);
+    let retained_slot = install_t8b_ioport_cap(root_cap.object_ref, RETAINED_PORT);
+    let other_retained_slot = install_t8b_ioport_cap(root_cap.object_ref, OTHER_RETAINED_PORT);
+
+    let cpu = crate::mm::tlb::current_cpu_index();
+    assert!(cpu < 4, "T8b requires a supported local CPU");
+    let idx = scheduler::current_thread_idx().expect("active TCB for T8b");
+    let previous = scheduler::with_tcb_mut(idx, |tcb| {
+        assert_eq!(tcb.active_on_cpu, Some(cpu as u8));
+        assert_eq!(tcb.state, ThreadState::Running);
+        let previous = (tcb.cspace_root.clone(), tcb.allowed_io_ranges, tcb.generation);
+        tcb.cspace_root = Some(root_cap.clone());
+        previous
+    })
+    .expect("active TCB for T8b");
+
+    recompute_and_synchronize_ioport_iopb().expect("initial T8b IOPB sync");
+    assert!(t8b_current_port_enabled(cpu, REVOKED_PORT));
+    assert!(t8b_current_port_enabled(cpu, RETAINED_PORT));
+    assert!(t8b_current_port_enabled(cpu, OTHER_RETAINED_PORT));
+
+    let current_root = current_cspace_root().expect("active T8b CSpace");
+    assert_eq!(current_root.object_ref, root_cap.object_ref);
+    let switches_before = scheduler::context_switch_count_for_self_test();
+    assert!(revoke_cap_with_ioport_refresh(current_root.object_ref, revoked_slot as u64)
+        .expect("production T8b IoPort revoke and IOPB synchronization"));
+
+    assert_eq!(scheduler::current_thread_idx(), Some(idx));
+    assert_eq!(
+        scheduler::context_switch_count_for_self_test(),
+        switches_before,
+        "local IOPB refresh must not need a context switch"
+    );
+    let (active_on_cpu, ranges, generation) = scheduler::with_tcb_mut(idx, |tcb| {
+        (tcb.active_on_cpu, tcb.allowed_io_ranges, tcb.generation)
+    })
+    .expect("active TCB after T8b revoke");
+    assert_eq!(active_on_cpu, Some(cpu as u8));
+    assert_eq!(generation, previous.2);
+    assert!(ranges.contains(&(RETAINED_PORT, RETAINED_PORT)));
+    assert!(ranges.contains(&(OTHER_RETAINED_PORT, OTHER_RETAINED_PORT)));
+    assert!(!ranges.contains(&(REVOKED_PORT, REVOKED_PORT)));
+    assert!(!t8b_current_port_enabled(cpu, REVOKED_PORT));
+    assert!(t8b_current_port_enabled(cpu, RETAINED_PORT));
+    assert!(t8b_current_port_enabled(cpu, OTHER_RETAINED_PORT));
+
+    // Remove the remaining test grants, restore the active TCB, and rebuild
+    // its original local bitmap before returning to the rest of bringup.
+    revoke_cap_with_ioport_refresh(root_cap.object_ref, retained_slot as u64)
+        .expect("cleanup T8b retained grant");
+    revoke_cap_with_ioport_refresh(root_cap.object_ref, other_retained_slot as u64)
+        .expect("cleanup T8b other retained grant");
+    scheduler::with_tcb_mut(idx, |tcb| {
+        tcb.cspace_root = previous.0;
+        tcb.allowed_io_ranges = previous.1;
+    })
+    .expect("restore active TCB after T8b");
+    scheduler::synchronize_ioport_iopb(cpu).expect("restore local TSS after T8b");
+    assert_eq!(scheduler::current_thread_idx(), Some(idx));
+    crate::cap::space::destroy_cspace(root_cap.object_ref)
+        .expect("destroy T8b CSpace after restoring active TCB");
+    crate::serial_println!("[T8b] live self-revoke: PASS (bitmap denied revoked port, retained grants active without switch)");
+}
+
+#[cfg(feature = "bringup-self-tests")]
+fn install_t8b_ioport_cap(root_id: u64, port: u16) -> usize {
+    let mut space = crate::cap::space::CAP_SPACE.lock();
+    let slot = {
+        let cnode = space.cnode(root_id).expect("T8b root CNode");
+        (0..cnode.num_slots())
+            .find(|&slot| cnode.is_empty(slot))
+            .expect("free T8b CSpace slot")
+    };
+    let cdt_node = crate::cap::cdt::CDT
+        .lock()
+        .create_root()
+        .expect("CDT root for T8b IoPort grant");
+    let mut cap = crate::cap::capability::Capability::new(
+        CapType::IoPort,
+        CapRights::ALL,
+        ((port as u64) << 16) | port as u64,
+    );
+    cap.cdt_node = cdt_node;
+    let cnode = space.cnode_mut(root_id).expect("T8b root CNode");
+    assert!(
+        cnode.insert(slot, cap).is_none(),
+        "dynamically selected T8b slot must remain empty"
+    );
+    slot
+}
+
+#[cfg(feature = "bringup-self-tests")]
+fn t8b_current_port_enabled(cpu: usize, port: u16) -> bool {
+    unsafe { (*crate::arch::x86_64::tss::tss_ptr_core(cpu)).io_port_is_enabled(port) }
 }
 
 /// G3 DMA map: strict error propagation + window recording for the brokered

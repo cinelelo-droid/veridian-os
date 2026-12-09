@@ -209,6 +209,12 @@ pub mod arch {
 }
 
 pub mod mm {
+    pub mod tlb {
+        pub fn current_cpu_index() -> usize {
+            0
+        }
+    }
+
     pub mod address {
         pub const DIRECT_MAP_OFFSET: u64 = 0xFFFF_8000_0000_0000;
         pub const PAGE_SIZE: u64 = 4096;
@@ -5713,6 +5719,8 @@ mod kbd_map;
 
 #[cfg(test)]
 mod init_grant_budget_tests;
+
+mod ioport_revoke_tests;
 
 #[cfg(test)]
 mod sec01_ioport_local;
