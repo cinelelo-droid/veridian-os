@@ -1778,6 +1778,8 @@ class ShellDoorNoticeTests(unittest.TestCase):
             "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Open, path, veridian_vfs_proto::types::VfsHandle::new(0), veridian_vfs_proto::types::OpenFlags::RDONLY.raw() as u64)",
             'shell_filecmds::write_conditional(&mut emit, b"cat")',
             'shell_filecmds::write_error(&mut emit, b"cat", shown, e)',
+            "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Read, &[], open_handle, SHELL_VFS_DATA_BUF_BYTES as u64)",
+            "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Close, &[], open_handle, 0)",
         ):
             self.assertIn(literal, main_text, f"{literal!r} not in init main")
         self.assertEqual(
@@ -1792,6 +1794,46 @@ class ShellDoorNoticeTests(unittest.TestCase):
             main_text.index("if !printed {"),
             main_text.index('shell_filecmds::write_conditional(&mut emit, b"ls")'),
         )
+        # Cat success silence (wave43): the Ok(parse_cat) success
+        # path prints drained Read bytes verbatim, one byte at a
+        # time through shell_write_char, and sets printed; it has
+        # no print literal and no composed line, so no emitted
+        # line can match a BOOT_STEP_PATTERNS entry. Slice pin
+        # follows the serve-entry silence precedent in
+        # test_wave41_success_and_refused_literals_exist_in_source.
+        cat_at = main_text.index("match shell_filecmds::parse_cat(line) {")
+        cat_end = main_text.index(
+            'shell_filecmds::write_error(&mut emit, b"cat", shown, e)', cat_at
+        )
+        cat_slice = main_text[cat_at:cat_end]
+        cat_guard_at = cat_slice.index("if !printed {")
+        success_slice = cat_slice[:cat_guard_at]
+        self.assertEqual(
+            success_slice.count("shell_write_char(shell_shmem, data_buf[i]);"),
+            1,
+        )
+        self.assertIn("printed = true;", success_slice)
+        self.assertLess(
+            success_slice.index("shell_write_char(shell_shmem, data_buf[i]);"),
+            success_slice.index("printed = true;"),
+        )
+        self.assertNotIn("print(", success_slice)
+        self.assertNotIn("shell_write_str", success_slice)
+        self.assertNotIn("emit(", success_slice)
+        self.assertLess(
+            cat_at + cat_guard_at,
+            main_text.index(
+                'shell_filecmds::write_conditional(&mut emit, b"cat")', cat_at
+            ),
+        )
+        # No source line in the success slice is itself a
+        # BOOT_STEP_PATTERNS-matched (composed boot-step) line.
+        for src_line in success_slice.splitlines():
+            for name, pat in slm.BOOT_STEP_PATTERNS.items():
+                self.assertFalse(
+                    pat.match(src_line.strip()),
+                    f"{name} must not match cat success source: {src_line!r}",
+                )
         cmds_text = (root / "init/src/shell_filecmds.rs").read_text(
             encoding="utf-8"
         )
