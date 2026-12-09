@@ -5492,6 +5492,10 @@ mod aud055_tests;
 mod init_grant_sources;
 
 #[cfg(test)]
+#[path = "../../../../init/src/kbd_map.rs"]
+mod kbd_map;
+
+#[cfg(test)]
 mod init_grant_budget_tests;
 
 #[cfg(test)]
