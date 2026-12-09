@@ -137,9 +137,26 @@ pub fn usage_cat() -> &'static [u8] {
     b"Usage: cat <path>\r\n"
 }
 
+/// Emit stored or typed bytes as display text inside a message line:
+/// printable bytes (0x20..=0x7E) pass, every other byte renders as the
+/// '?' placeholder, never a raw control. One byte in, one column out.
+/// Message paths only (ls entry names, error cmd/path); file data
+/// streamed by `run_cat` never goes through here.
+fn emit_display(emit: &mut dyn FnMut(&[u8]), bytes: &[u8]) {
+    for &b in bytes {
+        if (0x20..=0x7E).contains(&b) {
+            emit(&[b]);
+        } else {
+            emit(b"?");
+        }
+    }
+}
+
 /// Write one listing line: `name\r\n`, with a trailing `/` for directories.
+/// The stored name is message text: non-printable bytes render as '?'
+/// (see `emit_display`); the slash suffix and CRLF stay byte-exact.
 pub fn write_ls_entry(emit: &mut dyn FnMut(&[u8]), name: &[u8], is_dir: bool) {
-    emit(name);
+    emit_display(emit, name);
     if is_dir {
         emit(b"/");
     }
@@ -149,12 +166,14 @@ pub fn write_ls_entry(emit: &mut dyn FnMut(&[u8]), name: &[u8], is_dir: bool) {
 /// Report that the parsed command cannot run yet: guest E2E is conditional
 /// on the VFS server task, which is not in boot.
 pub fn write_conditional(emit: &mut dyn FnMut(&[u8]), cmd: &[u8]) {
-    emit(cmd);
+    emit_display(emit, cmd);
     emit(b": VFS unavailable in this build (guest end-to-end is conditional).\r\n");
 }
 
 /// Render a failure as `<cmd>: <path>: <reason>\r\n` (or the usage line when
-/// the invocation itself was malformed).
+/// the invocation itself was malformed). Cmd and path are message text and
+/// render display-sanitized (see `emit_display`); the constant reason and
+/// usage text stays byte-exact.
 pub fn write_error(
     emit: &mut dyn FnMut(&[u8]),
     cmd: &[u8],
@@ -170,14 +189,14 @@ pub fn write_error(
             }
         }
         FileCmdError::MissingPath => {
-            emit(cmd);
+            emit_display(emit, cmd);
             emit(b": missing path. ");
             emit(usage_cat());
         }
         _ => {
-            emit(cmd);
+            emit_display(emit, cmd);
             emit(b": ");
-            emit(path);
+            emit_display(emit, path);
             emit(match err {
                 FileCmdError::NotFound => b": No such file or directory\r\n".as_slice(),
                 FileCmdError::NotDirectory => b": Not a directory\r\n".as_slice(),
@@ -212,6 +231,9 @@ pub fn run_ls<B: LsBackend>(
 }
 
 /// Print `path`: open the file, stream chunks verbatim, always close.
+/// File bytes are data, not message text: they emit byte-exact on purpose
+/// (ESC/C0/high bytes included). Display sanitize (`emit_display`) applies
+/// to message writers only and must never be applied here.
 pub fn run_cat<B: CatBackend>(
     backend: &mut B,
     path: &[u8],

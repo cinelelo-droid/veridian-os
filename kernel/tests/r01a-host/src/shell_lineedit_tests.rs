@@ -1269,3 +1269,355 @@ fn wave25_submit_source_sanitizes_echo_paths() {
         "shell_write_display_byte must gate on 0x20..=0x7E and render '?'"
     );
 }
+
+// --- Wave-26 cat/ls data-path emission audit (Lane 1, shell24). ---
+//
+// Waves 24-25 sanitized terminal-generated text (repaint, submit-path
+// echo payload, Unknown-command line). This section audits the file
+// data paths in the shared writers (init/src/shell_filecmds.rs) and
+// their guest callers in execute_command (init/src/main.rs):
+//
+// (a) DATA-faithful: run_cat streams stored file bytes verbatim. That
+//     is the point of cat, so it stays byte-exact for ESC/C0/high
+//     bytes; the pins below lock that in so a future cleanup does not
+//     sanitize file data by mistake.
+// (b) MESSAGE text embedding stored/typed values: write_ls_entry
+//     (stored entry name), write_error (cmd and path) and
+//     write_conditional (cmd). These render as terminal lines, so a
+//     hostile stored name or path must emit display-sanitized bytes
+//     (printable 0x20..=0x7E passes, else '?', the same pattern as
+//     shell_write_display_byte), never raw controls. Constant parts
+//     (reason strings, usage lines, CRLF, the directory slash) stay
+//     byte-exact.
+//
+// Guest execute_command passes only literal cmd values ("ls"/"cat")
+// and an empty path into these writers today, so the reachable guest
+// defect is in the shared layer reserved for the future VFS binding;
+// the writers are host-importable here, so these pins call the real
+// functions (no mirrors).
+
+use super::init_shell_filecmds::{
+    CatBackend, DirEntry, LsBackend, run_cat, run_ls, write_conditional, write_error,
+    write_ls_entry,
+};
+
+/// Collect everything one writer/orchestration call emits.
+fn fc_collect(f: impl FnOnce(&mut dyn FnMut(&[u8]))) -> Vec<u8> {
+    let mut out = Vec::new();
+    {
+        let mut emit = |chunk: &[u8]| out.extend_from_slice(chunk);
+        f(&mut emit);
+    }
+    out
+}
+
+/// Every emitted byte is printable or a CR/LF line ending (the
+/// constant line structure); no raw control or high byte may appear.
+fn fc_message_is_clean(out: &[u8]) -> bool {
+    out.iter()
+        .all(|&c| (0x20..=0x7E).contains(&c) || c == b'\r' || c == b'\n')
+}
+
+struct CatSource26 {
+    data: Vec<u8>,
+    pos: usize,
+    closed: usize,
+}
+
+impl CatBackend for CatSource26 {
+    fn open_file(&mut self, _path: &[u8]) -> Result<(), FileCmdError> {
+        Ok(())
+    }
+    fn read_chunk(&mut self, buf: &mut [u8]) -> Result<Option<usize>, FileCmdError> {
+        if self.pos >= self.data.len() {
+            return Ok(None);
+        }
+        let n = (self.data.len() - self.pos).min(buf.len());
+        buf[..n].copy_from_slice(&self.data[self.pos..self.pos + n]);
+        self.pos += n;
+        Ok(Some(n))
+    }
+    fn close(&mut self) {
+        self.closed += 1;
+    }
+}
+
+#[test]
+fn wave26_cat_emits_file_bytes_verbatim() {
+    // (a) Data-faithful: ESC sequences, C0 controls, NUL, DEL and high
+    // bytes in stored file content pass through run_cat byte-exact.
+    // Sanitizing here would corrupt the data cat exists to show.
+    let data: Vec<u8> = b"A\x1b[2JB\x07C\x00D\tE\x80F\xffG\x7fH\x01I\r\nJ".to_vec();
+    let mut backend = CatSource26 {
+        data: data.clone(),
+        pos: 0,
+        closed: 0,
+    };
+    let out = fc_collect(|emit| {
+        assert_eq!(run_cat(&mut backend, b"/f", emit), Ok(()));
+    });
+    assert_eq!(out, data, "cat must emit stored file bytes byte-exact");
+    assert_eq!(backend.closed, 1);
+    // Multi-chunk span (past the 128-byte chunk size) stays exact too.
+    let big: Vec<u8> = (0..300u32).map(|i| i as u8).collect();
+    let mut backend = CatSource26 {
+        data: big.clone(),
+        pos: 0,
+        closed: 0,
+    };
+    let out = fc_collect(|emit| {
+        assert_eq!(run_cat(&mut backend, b"/big", emit), Ok(()));
+    });
+    assert_eq!(out, big, "cat multi-chunk output must stay byte-exact");
+    assert_eq!(backend.closed, 1);
+}
+
+#[test]
+fn wave26_ls_entry_sanitizes_hostile_name() {
+    // (b) Message: a stored entry name holding ESC/C0/DEL/high bytes
+    // renders display-sanitized; the slash suffix and CRLF stay exact.
+    let out = fc_collect(|emit| {
+        write_ls_entry(emit, b"a\x1b[2Jb\x07c\x80d\xff\x7fe", false);
+    });
+    assert_eq!(out, b"a?[2Jb?c?d??e\r\n");
+    assert!(
+        fc_message_is_clean(&out),
+        "ls entry emitted raw controls: {out:02x?}"
+    );
+    let out = fc_collect(|emit| {
+        write_ls_entry(emit, b"d\x1b\x80", true);
+    });
+    assert_eq!(out, b"d??/\r\n");
+    // Exhaustive: every byte value as a one-byte name emits itself when
+    // printable and '?' otherwise, always exactly one column.
+    for b in 0u8..=0xFF {
+        let out = fc_collect(|emit| write_ls_entry(emit, &[b], false));
+        let want = if (0x20..=0x7E).contains(&b) { b } else { b'?' };
+        assert_eq!(out, [want, b'\r', b'\n'], "name byte 0x{b:02x}");
+    }
+    // Pure printable names list byte-identically (no overreach).
+    let out = fc_collect(|emit| {
+        write_ls_entry(emit, b"file.txt", false);
+        write_ls_entry(emit, b"docs", true);
+    });
+    assert_eq!(out, b"file.txt\r\ndocs/\r\n");
+}
+
+struct LsSource26 {
+    entries: Vec<DirEntry>,
+    pos: usize,
+    closed: usize,
+}
+
+impl LsSource26 {
+    fn entry(name: &[u8], is_dir: bool) -> DirEntry {
+        let mut entry = DirEntry {
+            name: [0u8; super::init_shell_filecmds::MAX_ENTRY_NAME],
+            name_len: name.len() as u8,
+            is_dir,
+        };
+        entry.name[..name.len()].copy_from_slice(name);
+        entry
+    }
+}
+
+impl LsBackend for LsSource26 {
+    fn open_dir(&mut self, _path: &[u8]) -> Result<(), FileCmdError> {
+        Ok(())
+    }
+    fn next_entry(&mut self) -> Result<Option<DirEntry>, FileCmdError> {
+        let entry = self.entries.get(self.pos).copied();
+        if entry.is_some() {
+            self.pos += 1;
+        }
+        Ok(entry)
+    }
+    fn close(&mut self) {
+        self.closed += 1;
+    }
+}
+
+#[test]
+fn wave26_run_ls_sanitizes_stored_entry_names() {
+    // End to end through run_ls: hostile stored names sanitize at
+    // emission; the stored entry bytes themselves are untouched
+    // (display only), and the backend still closes exactly once.
+    let hostile: &[u8] = b"x\x1b[31mRED\x07\x80";
+    let mut backend = LsSource26 {
+        entries: vec![
+            LsSource26::entry(hostile, false),
+            LsSource26::entry(b"ok", true),
+        ],
+        pos: 0,
+        closed: 0,
+    };
+    let out = fc_collect(|emit| {
+        assert_eq!(run_ls(&mut backend, b"/", emit), Ok(()));
+    });
+    assert_eq!(out, b"x?[31mRED??\r\nok/\r\n");
+    assert!(
+        fc_message_is_clean(&out),
+        "run_ls emitted raw controls: {out:02x?}"
+    );
+    assert_eq!(backend.entries[0].name_bytes(), hostile);
+    assert_eq!(backend.closed, 1);
+}
+
+#[test]
+fn wave26_write_error_sanitizes_cmd_and_path() {
+    // (b) Message: cmd and path embedded in an error line render
+    // display-sanitized; the constant reason tail stays byte-exact.
+    let out = fc_collect(|emit| {
+        write_error(emit, b"ls", b"/a\x1b[2Jb\x07\x80c", FileCmdError::NotFound);
+    });
+    assert_eq!(out, b"ls: /a?[2Jb??c: No such file or directory\r\n");
+    assert!(
+        fc_message_is_clean(&out),
+        "error line emitted raw controls: {out:02x?}"
+    );
+    let out = fc_collect(|emit| {
+        write_error(emit, b"c\x1bat", b"/d\x00\xff", FileCmdError::IsDirectory);
+    });
+    assert_eq!(out, b"c?at: /d??: Is a directory\r\n");
+    // MissingPath echoes cmd only; a hostile cmd sanitizes there too.
+    let out = fc_collect(|emit| {
+        write_error(emit, b"ca\x80t", b"", FileCmdError::MissingPath);
+    });
+    assert_eq!(out, b"ca?t: missing path. Usage: cat <path>\r\n");
+    // Usage emits only the constant usage line: no cmd/path echo at all.
+    let out = fc_collect(|emit| {
+        write_error(emit, b"\x1bls", b"/x\x07", FileCmdError::Usage);
+    });
+    assert_eq!(out, b"Usage: ls [path]\r\n");
+    let out = fc_collect(|emit| {
+        write_error(emit, b"cat", b"/x", FileCmdError::Usage);
+    });
+    assert_eq!(out, b"Usage: cat <path>\r\n");
+    // Every path-bearing reason keeps its exact constant tail, with a
+    // hostile path sanitized the same way in each shape.
+    for (err, reason) in [
+        (
+            FileCmdError::NotFound,
+            &b": No such file or directory\r\n"[..],
+        ),
+        (FileCmdError::NotDirectory, &b": Not a directory\r\n"[..]),
+        (FileCmdError::IsDirectory, &b": Is a directory\r\n"[..]),
+        (FileCmdError::Denied, &b": Permission denied\r\n"[..]),
+        (FileCmdError::InvalidPath, &b": Invalid path\r\n"[..]),
+        (FileCmdError::Io, &b": I/O error\r\n"[..]),
+    ] {
+        let out = fc_collect(|emit| write_error(emit, b"ls", b"/p\x1b\x80c", err));
+        let mut want = b"ls: /p??c".to_vec();
+        want.extend_from_slice(reason);
+        assert_eq!(out, want, "error variant {err:?}");
+    }
+    // Printable cmd/path shapes are unchanged (no overreach).
+    let out = fc_collect(|emit| {
+        write_error(emit, b"ls", b"/nope", FileCmdError::NotFound);
+    });
+    assert_eq!(out, b"ls: /nope: No such file or directory\r\n");
+}
+
+#[test]
+fn wave26_write_conditional_sanitizes_cmd() {
+    // (b) Message: the conditional notice echoes cmd; sanitize it the
+    // same way, constant suffix byte-exact.
+    let out = fc_collect(|emit| write_conditional(emit, b"l\x1bs"));
+    assert_eq!(
+        out,
+        b"l?s: VFS unavailable in this build (guest end-to-end is conditional).\r\n"
+    );
+    assert!(
+        fc_message_is_clean(&out),
+        "conditional emitted raw controls: {out:02x?}"
+    );
+    // The literals the guest passes today render identically.
+    for cmd in [b"ls" as &[u8], b"cat"] {
+        let out = fc_collect(|emit| write_conditional(emit, cmd));
+        let mut want = cmd.to_vec();
+        want.extend_from_slice(
+            b": VFS unavailable in this build (guest end-to-end is conditional).\r\n",
+        );
+        assert_eq!(out, want, "cmd {cmd:?}");
+    }
+}
+
+/// Slice one function body out of a source file by searching a needle,
+/// ending at the next top-level item. Used to bind the pins above to
+/// the production writers and to the data/message split.
+fn fc_fn_segment<'a>(src: &'a str, needle: &str) -> &'a str {
+    let start = src
+        .find(needle)
+        .unwrap_or_else(|| panic!("{needle} missing from source"));
+    let rest = &src[start + needle.len()..];
+    let mut end = rest.len();
+    for pat in ["\npub fn ", "\nfn ", "\n#[cfg(test)]"] {
+        if let Some(i) = rest.find(pat) {
+            end = end.min(i);
+        }
+    }
+    &src[start..start + needle.len() + end]
+}
+
+#[test]
+fn wave26_filecmd_source_pins_data_vs_message() {
+    // Bind the behavioral pins to production: message writers sanitize
+    // their variable bytes via the display helper, run_cat keeps
+    // emitting file chunks verbatim, and the guest ls/cat branches in
+    // execute_command pass only literal cmd values and an empty path
+    // (so no variable bytes ride the raw guest emit closure today;
+    // the writer sanitize covers stored names/paths at the binding).
+    let src = crate::source_pins::read_anchor("init/src/shell_filecmds.rs");
+    let helper = fc_fn_segment(&src, "fn emit_display");
+    assert!(
+        helper.contains("0x20")
+            && helper.contains("0x7E")
+            && (helper.contains("b'?'") || helper.contains("b\"?\"")),
+        "emit_display must gate on the printable range 0x20..=0x7E and render '?'"
+    );
+    for writer in [
+        "pub fn write_ls_entry",
+        "pub fn write_conditional",
+        "pub fn write_error",
+    ] {
+        let body = fc_fn_segment(&src, writer);
+        assert!(
+            body.contains("emit_display"),
+            "{writer} must emit its variable bytes display-sanitized"
+        );
+    }
+    // (a) Data path: run_cat streams chunks verbatim, no display helper.
+    let cat = fc_fn_segment(&src, "pub fn run_cat");
+    assert!(
+        cat.contains("emit(&buf[..n])"),
+        "run_cat must emit stored file chunks verbatim"
+    );
+    assert!(
+        !cat.contains("emit_display"),
+        "run_cat file data must never pass the display sanitizer"
+    );
+    assert!(
+        src.contains("stream chunks verbatim"),
+        "run_cat verbatim doc anchor missing"
+    );
+    // run_ls routes every entry through the sanitizing writer.
+    let ls = fc_fn_segment(&src, "pub fn run_ls");
+    assert!(
+        ls.contains("write_ls_entry"),
+        "run_ls must emit entries through write_ls_entry"
+    );
+    // Guest callers: literal cmd values, empty path, conditional path.
+    let main_src = crate::source_pins::read_anchor("init/src/main.rs");
+    let exec = fc_fn_segment(&main_src, "fn execute_command");
+    for lit in [
+        "write_conditional(&mut emit, b\"ls\")",
+        "write_error(&mut emit, b\"ls\", b\"\", e)",
+        "write_conditional(&mut emit, b\"cat\")",
+        "write_error(&mut emit, b\"cat\", b\"\", e)",
+    ] {
+        assert!(
+            exec.contains(lit),
+            "execute_command ls/cat branch must keep literal call {lit}"
+        );
+    }
+}
