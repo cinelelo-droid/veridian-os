@@ -473,8 +473,8 @@ fn lane8_wave17_guard_first_use_span_equivalence_pin() {
     assert!(!span.contains("with_page_table_edit_locked"), "former closure wrap gone from the span");
     assert!(site.contains("let copy_result = write_fault_snapshot_output(frame.rsi, snapshot);"), "direct copy under the guard");
 
-    assert_eq!(count(&sys, "with_page_table_edit_locked"), 6, "syscall accessor takes (fault + chained + pending sites guard-held, wave-19)");
-    assert_eq!(count(&sys, "lock_page_table_edit()"), 3, "exactly three guard takes in syscall/mod.rs (wave-19)");
+    assert_eq!(count(&sys, "with_page_table_edit_locked"), 5, "syscall accessor takes (fault + chained + pending + received sites guard-held, wave-20)");
+    assert_eq!(count(&sys, "lock_page_table_edit()"), 4, "exactly four guard takes in syscall/mod.rs (wave-20)");
     assert!(!sys.contains("PageTableEditGuard"), "syscall must not name the guard type");
 
     let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");

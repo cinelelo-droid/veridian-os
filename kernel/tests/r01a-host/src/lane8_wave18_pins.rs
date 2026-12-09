@@ -233,7 +233,7 @@ fn lane8_wave18_guard_chained_reply_recv_span_pin() {
         .match_indices("let _edit = crate::mm::vmm::lock_page_table_edit();")
         .map(|(i, _)| i)
         .collect();
-    assert_eq!(takes.len(), 3, "exactly three guard-held take statements (sec15 + sec16 + sec17)");
+    assert_eq!(takes.len(), 4, "exactly four guard-held take statements (sec15 + sec16 + sec17 + sec18)");
     let take_at = takes[1];
     let span_src = &sys[take_at..];
     let copy_at = find_after(&sys, take_at, "let copy_result = write_recv_output(");
@@ -265,8 +265,8 @@ fn lane8_wave18_guard_chained_reply_recv_span_pin() {
     assert!(!w.contains("serial_println") && !w.contains(".lock()") && !w.contains("with_tcb_mut"),
         "write_recv_output body takes no lock and prints nothing");
 
-    assert_eq!(count(&sys, "with_page_table_edit_locked"), 6, "syscall accessor takes at six (wave-19)");
-    assert_eq!(count(&sys, "crate::mm::vmm::lock_page_table_edit()"), 3, "exactly three guard takes (wave-19)");
+    assert_eq!(count(&sys, "with_page_table_edit_locked"), 5, "syscall accessor takes at five (wave-20)");
+    assert_eq!(count(&sys, "crate::mm::vmm::lock_page_table_edit()"), 4, "exactly four guard takes (wave-20)");
     assert!(!sys.contains("PageTableEditGuard"), "syscall must not name the guard type");
     let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
     assert_eq!(count(&sched, "with_page_table_edit_locked"), 2, "scheduler accessor takes unchanged");
