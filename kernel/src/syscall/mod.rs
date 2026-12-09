@@ -3292,72 +3292,88 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 }
                             };
 
-                        // T5: all peer SyscallFrame writes and the user copy must run
-                        // while we hold the peer's THREADS lock.
-                        let frame_result = scheduler::with_tcb_mut(rx_idx, |tcb| {
-                            if tcb.generation != rx_gen {
-                                return None;
-                            }
-                            if tcb.syscall_frame != rx_frame_addr || tcb.syscall_frame == 0 {
-                                tcb.clear_reply_target();
-                                return Some(false);
-                            }
-                            let rx_frame =
-                                unsafe { &mut *(tcb.syscall_frame as *mut SyscallFrame) };
-                            if rx_frame.rax != SYS_REPLY_RECV {
-                                tcb.clear_reply_target();
-                                return Some(false);
-                            }
-                            let rx_vspace = tcb.vspace_root;
-                            let rx_out_ptr = rx_frame.r14;
-                            if rx_out_ptr != 0 {
-                                if rx_vspace != PhysAddr::ZERO {
-                                    if let Err(err) = write_recv_output_to_vspace(
-                                        rx_vspace,
-                                        rx_out_ptr,
-                                        sender_tid,
-                                        &msg,
-                                        &cap_slots,
-                                        cap_count,
-                                    ) {
-                                        crate::serial_println!(
-                                            "[SYSCALL] SYS_CALL copy_to_user failed: {}",
-                                            err
-                                        );
+                        // T5 + Lane 7 sec9 (sec7 fix (a)): all peer
+                        // SyscallFrame writes and the user copy must run
+                        // while we hold the peer's THREADS lock, and the
+                        // page-table edit lock is taken BEFORE that peer
+                        // lock (EDIT -> THREADS, matching the shootdown
+                        // sweep edge) so EDIT spans the copy's re-validate
+                        // + execute. Copy errors are captured and logged
+                        // after both guards drop: no serial under EDIT.
+                        let mut copy_err: Option<crate::mm::usercopy::UserCopyError> = None;
+                        let mut no_vspace = false;
+                        let frame_result =
+                            crate::mm::vmm::with_page_table_edit_locked(|| {
+                                scheduler::with_tcb_mut(rx_idx, |tcb| {
+                                    if tcb.generation != rx_gen {
+                                        return None;
                                     }
-                                } else {
-                                    crate::serial_println!(
-                                        "[SYSCALL] SYS_CALL copy_to_user failed: receiver has no VSpace"
-                                    );
-                                }
-                            }
+                                    if tcb.syscall_frame != rx_frame_addr || tcb.syscall_frame == 0 {
+                                        tcb.clear_reply_target();
+                                        return Some(false);
+                                    }
+                                    let rx_frame =
+                                        unsafe { &mut *(tcb.syscall_frame as *mut SyscallFrame) };
+                                    if rx_frame.rax != SYS_REPLY_RECV {
+                                        tcb.clear_reply_target();
+                                        return Some(false);
+                                    }
+                                    let rx_vspace = tcb.vspace_root;
+                                    let rx_out_ptr = rx_frame.r14;
+                                    if rx_out_ptr != 0 {
+                                        if rx_vspace != PhysAddr::ZERO {
+                                            if let Err(err) = write_recv_output_to_vspace(
+                                                rx_vspace,
+                                                rx_out_ptr,
+                                                sender_tid,
+                                                &msg,
+                                                &cap_slots,
+                                                cap_count,
+                                            ) {
+                                                copy_err = Some(err);
+                                            }
+                                        } else {
+                                            no_vspace = true;
+                                        }
+                                    }
 
-                            rx_frame.rdx = frame.rdx;
-                            rx_frame.rsi = sender_tid;
-                            rx_frame.rdi = endpoint_cap.badge;
-                            rx_frame.rax = frame.rsi;
+                                    rx_frame.rdx = frame.rdx;
+                                    rx_frame.rsi = sender_tid;
+                                    rx_frame.rdi = endpoint_cap.badge;
+                                    rx_frame.rax = frame.rsi;
 
-                            rx_frame.r8 = frame.r8;
-                            rx_frame.r9 = cap_count as u64;
-                            rx_frame.r10 = frame.r10;
-                            if cap_count > 0 {
-                                rx_frame.r12 = cap_slots[0];
-                            } else {
-                                rx_frame.r12 = 0;
-                            }
-                            rx_frame.r13 = frame.r13;
-                            rx_frame.r14 = frame.r14;
+                                    rx_frame.r8 = frame.r8;
+                                    rx_frame.r9 = cap_count as u64;
+                                    rx_frame.r10 = frame.r10;
+                                    if cap_count > 0 {
+                                        rx_frame.r12 = cap_slots[0];
+                                    } else {
+                                        rx_frame.r12 = 0;
+                                    }
+                                    rx_frame.r13 = frame.r13;
+                                    rx_frame.r14 = frame.r14;
 
-                            // Publish Ready under the same TCB lock as the
-                            // reply write: a deadline that fires afterwards
-                            // observes the committed reply and cannot also
-                            // report a timeout.
-                            tcb.state = ThreadState::Ready;
-                            tcb.ipc_deadline = 0;
-                            tcb.ipc_timed_out = false;
-                            tcb.deferred_wake = false;
-                            Some(true)
-                        });
+                                    // Publish Ready under the same TCB lock as the
+                                    // reply write: a deadline that fires afterwards
+                                    // observes the committed reply and cannot also
+                                    // report a timeout.
+                                    tcb.state = ThreadState::Ready;
+                                    tcb.ipc_deadline = 0;
+                                    tcb.ipc_timed_out = false;
+                                    tcb.deferred_wake = false;
+                                    Some(true)
+                                })
+                            });
+                        if let Some(err) = copy_err {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_CALL copy_to_user failed: {}",
+                                err
+                            );
+                        } else if no_vspace {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_CALL copy_to_user failed: receiver has no VSpace"
+                            );
+                        }
 
                         match frame_result {
                             Some(Some(true)) => {
@@ -3657,71 +3673,88 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 }
                             };
 
-                        // T5: the peer SyscallFrame writes and user copy must run while
-                        // we hold the peer's THREADS lock. `try_deposit` is already done;
+                        // T5 + Lane 7 sec9 (sec7 fix (a)): the peer
+                        // SyscallFrame writes and user copy must run while
+                        // we hold the peer's THREADS lock, and the
+                        // page-table edit lock is taken BEFORE that peer
+                        // lock (EDIT -> THREADS, matching the shootdown
+                        // sweep edge) so EDIT spans the copy's re-validate
+                        // + execute. `try_deposit` is already done;
                         // re-verify the slot before touching the frame.
-                        let frame_result = scheduler::with_tcb_mut(tx_idx, |tcb| {
-                            if tcb.generation != tx_gen
-                                || tcb.state != ThreadState::BlockedOnReceive
-                                || tcb.dying
-                            {
-                                return None;
-                            }
-                            if tcb.syscall_frame != tx_frame_addr || tcb.syscall_frame == 0 {
-                                return Some(false);
-                            }
-                            let tx_frame =
-                                unsafe { &mut *(tcb.syscall_frame as *mut SyscallFrame) };
-                            let tx_vspace = tcb.vspace_root;
-                            if tx_frame.rax != SYS_CALL {
-                                let tx_out_ptr = tx_frame.rsi;
-                                if tx_out_ptr != 0 {
-                                    if tx_vspace != PhysAddr::ZERO {
-                                        if let Err(err) = write_recv_output_to_vspace(
-                                            tx_vspace,
-                                            tx_out_ptr,
-                                            0,
-                                            &msg,
-                                            &cap_slots,
-                                            cap_count,
-                                        ) {
-                                            crate::serial_println!(
-                                                "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
-                                                err
-                                            );
-                                        }
-                                    } else {
-                                        crate::serial_println!(
-                                            "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: target has no VSpace"
-                                        );
+                        // Copy errors are captured and logged after both
+                        // guards drop: no serial under EDIT.
+                        let mut copy_err: Option<crate::mm::usercopy::UserCopyError> = None;
+                        let mut no_vspace = false;
+                        let frame_result =
+                            crate::mm::vmm::with_page_table_edit_locked(|| {
+                                scheduler::with_tcb_mut(tx_idx, |tcb| {
+                                    if tcb.generation != tx_gen
+                                        || tcb.state != ThreadState::BlockedOnReceive
+                                        || tcb.dying
+                                    {
+                                        return None;
                                     }
-                                }
-                                tx_frame.r9 = frame.r9;
-                                tx_frame.r12 = frame.r12;
-                            } else {
-                                tx_frame.r9 = cap_count as u64;
-                                if cap_count > 0 {
-                                    tx_frame.r12 = cap_slots[0];
-                                } else {
-                                    tx_frame.r12 = 0;
-                                }
-                            }
+                                    if tcb.syscall_frame != tx_frame_addr || tcb.syscall_frame == 0 {
+                                        return Some(false);
+                                    }
+                                    let tx_frame =
+                                        unsafe { &mut *(tcb.syscall_frame as *mut SyscallFrame) };
+                                    let tx_vspace = tcb.vspace_root;
+                                    if tx_frame.rax != SYS_CALL {
+                                        let tx_out_ptr = tx_frame.rsi;
+                                        if tx_out_ptr != 0 {
+                                            if tx_vspace != PhysAddr::ZERO {
+                                                if let Err(err) = write_recv_output_to_vspace(
+                                                    tx_vspace,
+                                                    tx_out_ptr,
+                                                    0,
+                                                    &msg,
+                                                    &cap_slots,
+                                                    cap_count,
+                                                ) {
+                                                    copy_err = Some(err);
+                                                }
+                                            } else {
+                                                no_vspace = true;
+                                            }
+                                        }
+                                        tx_frame.r9 = frame.r9;
+                                        tx_frame.r12 = frame.r12;
+                                    } else {
+                                        tx_frame.r9 = cap_count as u64;
+                                        if cap_count > 0 {
+                                            tx_frame.r12 = cap_slots[0];
+                                        } else {
+                                            tx_frame.r12 = 0;
+                                        }
+                                    }
 
-                            tx_frame.rdx = frame.rdx;
-                            tx_frame.rax = frame.rsi;
-                            tx_frame.r8 = frame.r8;
-                            tx_frame.r10 = frame.r10;
-                            tx_frame.r13 = frame.r13;
-                            tx_frame.r14 = frame.r14;
+                                    tx_frame.rdx = frame.rdx;
+                                    tx_frame.rax = frame.rsi;
+                                    tx_frame.r8 = frame.r8;
+                                    tx_frame.r10 = frame.r10;
+                                    tx_frame.r13 = frame.r13;
+                                    tx_frame.r14 = frame.r14;
 
-                            // The reply is committed in the same critical
-                            // section as the Ready publication.
-                            tcb.state = ThreadState::Ready;
-                            tcb.ipc_deadline = 0;
-                            tcb.ipc_timed_out = false;
-                            tcb.deferred_wake = false;
-                            Some(true)
-                        });
+                                    // The reply is committed in the same critical
+                                    // section as the Ready publication.
+                                    tcb.state = ThreadState::Ready;
+                                    tcb.ipc_deadline = 0;
+                                    tcb.ipc_timed_out = false;
+                                    tcb.deferred_wake = false;
+                                    Some(true)
+                                })
+                            });
+                        if let Some(err) = copy_err {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
+                                err
+                            );
+                        } else if no_vspace {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: target has no VSpace"
+                            );
+                        }
 
                         if !frame_result.flatten().unwrap_or(false) {
                             crate::serial_println!(

@@ -422,41 +422,38 @@ where
 /// before the first byte is written, and execution cannot be
 /// redirected at all because it never translates.
 ///
-/// Documented residual (exact window): a mutation after the pass-2
-/// re-check, during the write loop itself, cannot redirect writes
-/// (execution uses the frozen destinations), but could in principle
-/// mean writing to a frame concurrently unmapped or repurposed.
-/// The window opens when [`validate_vspace_plan`] returns and stays
-/// open per chunk until that chunk's `copy_nonoverlapping`
-/// completes; in a multi-chunk copy a mutation can additionally
-/// land between an earlier chunk's write and a later chunk's write.
-/// Production excludes peer mutation, destruction, and reuse: both
-/// callers hold the peer's THREADS lock across the copy
-/// (`with_tcb_mut` at the `SYS_CALL`/`SYS_REPLY_RECV` sites), so the
-/// peer cannot run, be reaped, or be reused mid-copy. An independent
-/// unmap of the peer frame by a capability holder (e.g.
-/// `SYS_FRAME_UNMAP`, which does not take the peer's THREADS lock)
-/// remains a residual, in the same class as the active-space
-/// `copy_to_user` validate-then-copy window; the stored plan still
-/// bounds its effect to the frozen destinations.
+/// Edit-lock hold closing the post-recheck window (Lane 7 sec9;
+/// sec7 fix (a) in
+/// `docs/validation/2026-12-09-page-table-edit-lock-audit.md`):
+/// the syscall callers acquire the page-table edit lock BEFORE
+/// the peer THREADS lock and hold it across the whole
+/// `with_tcb_mut` section, so EDIT is held across pass 2a
+/// ([`validate_vspace_plan`]) and the pass-2b write loop below.
+/// Every user-space funnel edit (unmap, remap, protect) takes
+/// that same lock, so no funnel mutation can land between
+/// re-validation and execution: the former residual window (an
+/// independent unmap of the peer frame by a capability holder,
+/// e.g. `SYS_FRAME_UNMAP`, in the same class as the active-space
+/// `copy_to_user` validate-then-copy window) is closed for the
+/// funnel-editor class; peer mutation, destruction, and reuse
+/// remain excluded by the peer THREADS lock held across the copy
+/// (`with_tcb_mut` at the `SYS_CALL`/`SYS_REPLY_RECV` sites), so
+/// the peer cannot run, be reaped, or be reused mid-copy.
+/// Bypass editors in the sec7 audit never edit peer user pages:
+/// `map_page_no_flush` writers touch direct-map kernel VAs only,
+/// and `destroy_vspace` is excluded by its claiming and
+/// quiescence preconditions plus the THREADS scan blocking on
+/// the copier's slot.
 ///
-/// No sound mitigation fits the `usercopy`/`helpers` scope
-/// (Wave-8 review). Re-validating each chunk immediately before its
-/// write, still under the caller's THREADS lock, does not close the
-/// window: the unmap path never takes that lock, so a mutation can
-/// still land between the re-check and the write — and a late
-/// re-check failure would leave a written prefix, breaking the
-/// all-or-nothing contract above. Holding `CAP_SPACE` across the
-/// copy would invert an existing lock order
-/// (`caller_has_tcb_write_cap_for_vspace` takes `THREADS` under
-/// `CAP_SPACE`). The sound closure is to hold the vmm
-/// `PAGE_TABLE_EDIT_LOCK` across re-validation and execution —
-/// every user-space `map_page`/`unmap_page` edit (unmap, remap,
-/// protect) funnels through it — but that lock is private to
-/// `mm/vmm.rs`; exposing it and auditing the resulting
-/// `THREADS -> PAGE_TABLE_EDIT_LOCK` order against the shootdown
-/// IPI handlers is vmm-lane work, deferred. Until then this window
-/// is accepted and bounded to the frozen destinations.
+/// Precondition (sec7 B1): callers MUST hold the edit lock
+/// (`mm::vmm::with_page_table_edit_locked`), acquired BEFORE the
+/// peer THREADS lock. Taking EDIT while holding THREADS would
+/// close an AB-BA cycle against the shootdown sweep
+/// (`EDIT -> THREADS` in `mark_inactive_threads_stale`). The sole
+/// production caller chain (`write_recv_output_to_vspace` from
+/// the `SYS_CALL`/`SYS_REPLY_RECV` sites) wraps accordingly; the
+/// copy path itself takes no lock, allocates nothing, sleeps
+/// never, and issues no shootdown.
 pub fn copy_to_user_in_vspace(
     vspace_root: PhysAddr,
     user_ptr: u64,
@@ -482,6 +479,9 @@ pub fn copy_to_user_in_vspace(
 
     // Pass 2a: re-check the stored plan against live mappings. Any
     // unmap/remap since pass 1 aborts here, before the first write.
+    // The caller-held EDIT guard (sec7 fix (a), see doc above)
+    // spans this re-check and the write loop, so no funnel edit
+    // can land between them.
     validate_vspace_plan(&plan, DIRECT_MAP_OFFSET, &translate)?;
 
     // Pass 2b: execute the stored plan verbatim; the translator is
