@@ -716,6 +716,45 @@ byte-identical); lane6 fixtures 16 + 42 + 33 PASS; D1 pin
 fresh `e4af856c...5f4a` 8388608 B. TESTED only — still nothing
 BOOTED (QEMU absent). Disk 9.2G free (88%).
 
+## Wave 21 (base 3d7840357, integrated tip 299f77731)
+
+All 9 lanes APPROVE (Lane 8 PASS with comment-hygiene
+REQUEST-CHANGES, fixed by integrator), merged low-to-high
+risk. Lane 1 `orch2/lane1-shell19` ESP RE-PINNED: staged
+payloads were pre-wave-18 builds; canonical rebuild from
+/home/leonardo/veridian-os gives new pin (archive 15677440 B,
+sha256 fbf0f048...; architect re-verified pin=match from main
+checkout). Lane 2 `orch2/lane2-vfs19` fs_mock >64 names now
+refuse PathTooLong (latent truncation removed; public API was
+already guarded by InvalidInput — tightened to the typed
+variant). Lane 3 `orch2/lane3-proc20` validate_request oracle
+grids (8 tests, full agreement). Lane 4
+`orch2/lane4-linuxboot20` layout serial line now prints
+acpi_madt/acpi_xsdt/acpi_dsdt GPAs. Lane 5
+`orch2/lane5-bridge20` refusal error-code exhaustive grids
+(149 cells, codes match contract, zero mutation on refusal).
+Lane 6 `orch2/lane6-boot20` layout pattern requires the full
+acpi chain. Lane 7 `orch2/lane7-sec19` ARCH FASTPATH CLOSED
+(sec12 option (a)): try-EDIT before THREADS take, bail to
+slowpath holding nothing, guard scoped to the peer copy and
+dropped before push_ready — the last OPEN EDIT site is now
+EDIT-held or bail; boot validation still owed. Lane 8
+`orch2/lane8-verify20` wave-20 verification PASS. Lane 9
+`orch2/lane9-ci19` matrix on base (ESP mismatch recorded —
+resolved by Lane 1 re-pin this wave). Integrator pin fixes:
+full acpi chain literal (wave15/16/17/20), fragment anchors,
+markers cite vmx.rs:1716, python either/or tightened.
+
+Architect gates on integrated tip (independent): r01a-host
+1840 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1366 passed; shared vb_decide 74 passed;
+abi-freeze/slots/inv-sym PASS; kernel build exit 0 (ELF
+12439968 B); init LINK exit 0 (ELF 336120 B, sha256 9a7c1334...
+byte-identical); lane6 fixtures 16 + 42 + 33 PASS; D1 pin
+fresh `e4af856c...5f4a` 8388608 B; ESP --check-pin MATCH
+(15677440 B). TESTED only — still nothing BOOTED (QEMU
+absent). Disk 9.1G free (89%).
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
