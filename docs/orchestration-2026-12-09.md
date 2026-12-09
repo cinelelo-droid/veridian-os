@@ -677,6 +677,45 @@ byte-identical); lane6 fixtures 16 + 42 + 32 PASS; D1 pin
 fresh `e4af856c...5f4a` 8388608 B. TESTED only — still nothing
 BOOTED (QEMU absent). Disk 9.4G free (88%).
 
+## Wave 20 (base ce8c81aed, integrated tip 36e9440e7)
+
+All 9 lanes APPROVE, merged low-to-high risk (one EOF union in
+spawn_validation_tests.rs). Lane 1 `orch2/lane1-shell18`
+entry-contract census: 5 pair-taking _start (init boot scalars
++ 4 argv consumers), 4 no-arg component entries on the zero
+door, 6 init-internal legacy entries — no silent pair drop
+anywhere; +5 pins. Lane 2 `orch2/lane2-vfs18` block flush/
+readdir boundaries: partial-seed flush records actual length
+(no phantom), exact-4096 flush idempotent, 64-char name whole /
+65-char honest-count boundary; tests-only (fs_mock >64 silent
+truncation flagged for a future lane). Lane 3
+`orch2/lane3-proc19` SpawnTable admission accounting: 7
+behavioral pins vs independent model (no drift, no underflow).
+Lane 4 `orch2/lane4-linuxboot19` DSDT IMPLEMENTED
+(verify-first all preconditions; 65B empty AML at 0xE01C0,
+FADT stamps offset 40, checksum 124; FACS honestly absent).
+Lane 5 `orch2/lane5-bridge19` hello-negotiation matrix
+(200 cells + wrong-state refusals; version refusal is
+terminal Closed per contract — task wording corrected by
+evidence). Lane 6 `orch2/lane6-boot19` markers hygiene: stale
+vmx cite refreshed, carried-but-unprinted MADT/XSDT suffix
+blind spot pinned; no new patterns. Lane 7
+`orch2/lane7-sec18` FOURTH guard-held site (received
+SYS_REPLY_RECV; census 5 accessor + 4 guard; no span-clean
+sec11 candidates remain). Lane 8 `orch2/lane8-verify19`
+wave-19 verification PASS (no REQUEST-CHANGES). Lane 9
+`orch2/lane9-ci18` clean first-attempt matrix on base.
+Integrator pin fixes: EDIT census 5+4 (wave11/16/17/18).
+
+Architect gates on integrated tip (independent): r01a-host
+1820 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1361 passed; shared vb_decide 71 passed;
+abi-freeze/slots/inv-sym PASS; kernel build exit 0 (ELF
+12435392 B); init LINK exit 0 (ELF 336120 B, sha256 9a7c1334...
+byte-identical); lane6 fixtures 16 + 42 + 33 PASS; D1 pin
+fresh `e4af856c...5f4a` 8388608 B. TESTED only — still nothing
+BOOTED (QEMU absent). Disk 9.2G free (88%).
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
