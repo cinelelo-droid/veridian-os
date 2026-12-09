@@ -5722,3 +5722,8 @@ mod service_registry_tests;
 // merge relationship and the deliberate non-goals).
 #[cfg(test)]
 mod lane8_sysarg_refusals;
+
+// Lane 8 Wave-3 (fresh verification of d964dba47): L3 sweep-wiring and
+// L7 BOUND_INTERRUPTS whole-tree source pins (see the module header).
+#[cfg(test)]
+mod lane8_wave3_pins;
