@@ -29,10 +29,10 @@ Linux launch at `svm.rs:1523-1555`; the launch is now at
 |---|---|
 | Pure bzImage/initramfs validation, shared by VMX, SVM (via VMX prepare) and the host harness | `kernel/src/arch/x86_64/linux_boot.rs:105-173` |
 | Embedded payload linkage (build-time `include_bytes!` of env-named files) | `kernel/build.rs:15-73`, `kernel/src/arch/x86_64/vmx.rs:1236-1259` |
-| Guest RAM layout: 128 MiB, boot params / cmdline / kernel / initramfs / stack GPAs, fixed cmdline | `kernel/src/arch/x86_64/vmx.rs:264-276` |
-| Boot-params (zero page) construction incl. 3-entry e820 | `kernel/src/arch/x86_64/vmx.rs:1261-1311` |
-| Layout validation (ranges fit RAM, no overlap, cmdline shape) | `kernel/src/arch/x86_64/vmx.rs:1332-1426` |
-| Guest preparation: load protected payload + cmdline + initramfs, validate EPT | `kernel/src/arch/x86_64/vmx.rs:1516-1617` |
+| Guest RAM layout: 128 MiB, boot params / cmdline / kernel / initramfs / stack GPAs, fixed cmdline | `kernel/src/arch/x86_64/vmx.rs:265-284` |
+| Boot-params (zero page) construction incl. 3-entry e820 | `kernel/src/arch/x86_64/vmx.rs:1266-1327` |
+| Layout validation (ranges fit RAM, no overlap, cmdline shape) | `kernel/src/arch/x86_64/vmx.rs:1388-1453` |
+| Guest preparation: load protected payload + cmdline + initramfs, validate EPT | `kernel/src/arch/x86_64/vmx.rs:1543-1668` |
 | VMX entry: flat protected-mode guest state, `esi = boot_params`, `vmlaunch` | `kernel/src/arch/x86_64/vmx.rs:2657-2739`, `:3238-3270` |
 | SVM entry: reuses VMX preparation, protected-32 VMCB, `rsi = rdi = boot_params` | `kernel/src/arch/x86_64/svm.rs:2071-2100`, `:2726-2744` |
 | VMX exit loop: CPUID / IO / MSR emulation with fail-stop vocabulary | `kernel/src/arch/x86_64/vmx.rs:2809-3127` |
@@ -505,6 +505,64 @@ Remaining B3 items after this slice: the ACPI RSDP/XSDP pointer
 build-time size caps (still the conservative base-window caps,
 unchanged). No boot is claimed: with no QEMU binary (B10) there
 is still no observed serial run.
+
+**Disposition (Lane 4 Wave-11 follow-up, branch
+`orch2/lane4-linuxboot10`): B3 initramfs GPA relocation fixed at
+source level; supersedes the Wave-9 sentence recording a relocated
+kernel overlapping the fixed initramfs GPA as still refused.**
+`linux_guest_initramfs_load_gpa` in `linux_boot.rs` now chooses the
+initramfs load GPA as `max(LINUX_GUEST_INITRAMFS_GPA, align_up(
+kernel_gpa + kernel_span, 1 MiB))`, where the span is the same
+`max(protected_mode_size, init_size)` runtime span the kernel
+relocation check uses and 1 MiB (`LINUX_GUEST_INITRAMFS_ALIGN`)
+matches the existing 1 MiB-aligned kernel/initramfs layout GPAs;
+payloads whose kernel fits under the base keep the historical
+fixed GPA `0x0400_0000` unchanged. The sole placement refusal is
+typed `InvalidLinuxPayload` ("initramfs load address exceeds guest
+RAM") when the chosen GPA plus the initramfs length exceeds guest
+RAM end (an end exactly at RAM end fits; arithmetic overflow and
+an empty initramfs refuse typed the same way, never wrap), and
+`validate_linux_payload` applies the same fit check whenever the
+payload carries an initramfs. In `vmx.rs`,
+`build_prepared_linux_guest` chooses the GPA through the helper,
+`validate_linux_layout` takes it for the initramfs range and
+u32-bounds checks (overlap refusal against the genuinely fixed
+boot-params/cmdline/stack/kernel ranges is unchanged, with the
+initramfs start now the chosen GPA), loads the initramfs at the
+chosen GPA, and records it in `layout.initramfs_gpa`, which the
+Wave-10 boot-params population already publishes as
+`ramdisk_image`/`ramdisk_size`. The SVM path inherits the placement
+unchanged through the shared preparation. Host pins: 4 new tests
+assert the fixed base is kept when the kernel (mock, 0x0200_0000-
+relocated, and repo payload) fits below it; a kernel relocated onto
+the fixed base (`kernel_alignment` 0x0400_0000) places the initramfs
+at `0x0410_0000` (and past an `init_size` span at `0x0510_0000`),
+validates, and publishes the computed GPA in boot params; RAM-end
+overflow (kernel span consuming RAM to its end, one byte past an
+exact fit, empty, overflowing hand-built GPA) refuses typed; and
+the helper/alignment are single-sourced in `linux_boot.rs` with
+the VMX load threaded through the chosen GPA. Gates, run from
+`/tmp` for host tests with `CARGO_BUILD_JOBS=3
+CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  (RUST_MIN_STACK=67108864) → 73 passed; 0 failed (69 baseline + 4 new)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload (no env vars)
+  → Finished
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke
+  → Finished
+```
+
+Remaining B3 items after this slice: the ACPI RSDP/XSDP pointer
+(still unwritten), the fixed cmdline content, and the build-time
+size caps (still the conservative base-window caps, unchanged; a
+payload the caps accept can still refuse typed at preparation when
+a relocated kernel pushes the initramfs past RAM end). No boot is
+claimed: with no QEMU binary (B10) there is still no observed
+serial run.
 
 ### B4 — VMX exit handling stops at the first unsupported event
 

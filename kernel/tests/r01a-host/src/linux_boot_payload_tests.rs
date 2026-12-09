@@ -15,13 +15,15 @@ use super::linux_boot::{
     BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF, BZ_INIT_SIZE_OFF, BZ_KERNEL_ALIGNMENT_OFF,
     BZ_CMD_LINE_PTR_OFF, BZ_CMDLINE_SIZE_OFF, BZ_PAYLOAD_LENGTH_OFF, BZ_PAYLOAD_OFFSET_OFF,
     BZ_PREF_ADDRESS_OFF, BZ_RAMDISK_IMAGE_OFF, BZ_RAMDISK_SIZE_OFF, BZ_SETUP_SECTS_OFF,
-    BZ_VERSION_OFF, INITRAMFS_NEWC_MAGIC, INITRAMFS_TRAILER, LINUX_GUEST_INITRAMFS_GPA,
+    BZ_VERSION_OFF, INITRAMFS_NEWC_MAGIC, INITRAMFS_TRAILER, LINUX_GUEST_INITRAMFS_ALIGN,
+    LINUX_GUEST_INITRAMFS_GPA,
     LinuxBootParamsFields, populate_linux_boot_params_fields,
     LINUX_GUEST_KERNEL_GPA, LINUX_GUEST_RAM_END, LINUX_GUEST_RAM_SIZE, LINUX_INIT_GUEST_MARKER,
     LINUX_INIT_KERNEL_MARKER, LINUX_INIT_MARKERS, LINUX_PAYLOAD_BZIMAGE_ENV,
     LINUX_PAYLOAD_DEFAULT_BZIMAGE_REL, LINUX_PAYLOAD_DEFAULT_INITRAMFS_REL,
     LINUX_PAYLOAD_INITRAMFS_ENV, LINUX_PAYLOAD_MAX_INITRAMFS_BYTES,
-    LINUX_PAYLOAD_MAX_PROTECTED_BYTES, linux_guest_kernel_load_gpa, linux_line_is_init_reached,
+    LINUX_PAYLOAD_MAX_PROTECTED_BYTES, linux_guest_initramfs_load_gpa, linux_guest_kernel_load_gpa,
+    linux_line_is_init_reached,
     resolve_linux_payload_selection, validate_linux_guest_entry_alignment,
     validate_linux_payload_sizes,
 };
@@ -937,6 +939,211 @@ fn relocated_load_refuses_only_past_guest_ram_end() {
     assert_eq!(linux_guest_kernel_load_gpa(&header), Ok(0x0400_0000));
 }
 
+#[test]
+fn initramfs_gpa_keeps_fixed_base_when_kernel_fits_below_it() {
+    // Wave-11 (blocker B3): placement is max(fixed base, next 1 MiB
+    // boundary past the kernel runtime span). The mock kernel at
+    // the base GPA (span max(1536, 0x1000) == 4096), a kernel
+    // relocated to 0x0200_0000, and the repo payload all end well
+    // below the base, so all keep the historical fixed GPA.
+    assert_eq!(LINUX_GUEST_INITRAMFS_ALIGN, 1024 * 1024);
+    let good_len = good_initramfs_bytes().len() as u64;
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+    let kernel_gpa = linux_guest_kernel_load_gpa(&header).expect("mock kernel must fit RAM");
+    assert_eq!(kernel_gpa, LINUX_GUEST_KERNEL_GPA);
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&header, kernel_gpa, good_len),
+        Ok(LINUX_GUEST_INITRAMFS_GPA)
+    );
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0200_0000);
+    let header = BzImageHeader::parse(&img).expect("relocated mock must parse");
+    let kernel_gpa = linux_guest_kernel_load_gpa(&header).expect("relocated kernel must fit");
+    assert_eq!(kernel_gpa, 0x0200_0000);
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&header, kernel_gpa, good_len),
+        Ok(LINUX_GUEST_INITRAMFS_GPA)
+    );
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    let header = BzImageHeader::parse(&bz_image).expect("repo bzImage must parse");
+    let kernel_gpa = linux_guest_kernel_load_gpa(&header).expect("repo kernel must fit RAM");
+    let initramfs_len = std::fs::metadata(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/initramfs.cpio"
+    ))
+    .expect("repo initramfs must stat")
+    .len();
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&header, kernel_gpa, initramfs_len),
+        Ok(LINUX_GUEST_INITRAMFS_GPA)
+    );
+}
+
+#[test]
+fn relocated_kernel_over_fixed_initramfs_base_places_initramfs_after_span() {
+    // Wave-11 (blocker B3): a 64 MiB alignment relocates the mock
+    // kernel onto the fixed initramfs GPA 0x0400_0000 — the case the
+    // VMX layout check used to refuse as overlap. The initramfs now
+    // places at the next 1 MiB boundary past the kernel runtime
+    // span (0x0400_1000 -> 0x0410_0000), validation passes, and the
+    // boot-params population publishes the computed GPA.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0400_0000);
+    let header = BzImageHeader::parse(&img).expect("relocated mock must parse");
+    let kernel_gpa =
+        linux_guest_kernel_load_gpa(&header).expect("relocated kernel must fit RAM");
+    assert_eq!(
+        kernel_gpa, LINUX_GUEST_INITRAMFS_GPA,
+        "kernel sits on the old fixed initramfs GPA"
+    );
+    let good = leak_bytes(good_initramfs_bytes());
+    let gpa = linux_guest_initramfs_load_gpa(&header, kernel_gpa, good.len() as u64)
+        .expect("initramfs must fit after the kernel span");
+    assert_eq!(gpa, 0x0410_0000);
+    assert_eq!(
+        gpa % LINUX_GUEST_INITRAMFS_ALIGN,
+        0,
+        "relocated GPA must be 1 MiB aligned"
+    );
+    assert!(
+        gpa >= kernel_gpa + 4096,
+        "initramfs must start past the mock kernel span"
+    );
+    let relocated: &'static [u8] = Box::leak(Box::new(img));
+    super::linux_boot::validate_linux_payload(LinuxPayload::embedded(relocated, Some(good)))
+        .expect("relocated-over-base embedded payload must validate");
+    let mut page = [0u8; 4096];
+    populate_linux_boot_params_fields(
+        &mut page,
+        &header,
+        &LinuxBootParamsFields {
+            cmdline_gpa: BOOT_PARAMS_CMDLINE_GPA,
+            cmdline_len: BOOT_PARAMS_CMDLINE.len() as u64,
+            initramfs_gpa: Some(gpa),
+            initramfs_len: good.len() as u64,
+        },
+    )
+    .expect("relocated initramfs GPA must populate boot params");
+    assert_eq!(read_u32_le(&page, BZ_RAMDISK_IMAGE_OFF), 0x0410_0000);
+    // Placement honors the init_size runtime span, not just the
+    // loaded protected bytes: init_size 0x0100_1000 past the
+    // relocated kernel ends at 0x0500_1000 -> GPA 0x0510_0000.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0400_0000);
+    set_u32(&mut img, BZ_INIT_SIZE_OFF, 0x0100_1000);
+    let header = BzImageHeader::parse(&img).expect("init_size span mock must parse");
+    let kernel_gpa = linux_guest_kernel_load_gpa(&header).expect("kernel must fit RAM");
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&header, kernel_gpa, good.len() as u64),
+        Ok(0x0510_0000)
+    );
+}
+
+#[test]
+fn initramfs_gpa_refuses_typed_only_past_guest_ram_end() {
+    // Wave-11 (blocker B3): the sole placement refusal is the
+    // initramfs end past guest RAM end. A kernel span ending
+    // exactly at RAM end leaves no room: typed refusal through the
+    // helper and through full payload validation. An end exactly
+    // at RAM end fits; empty and overflowing placements refuse
+    // typed, never wrap.
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0400_0000);
+    set_u32(&mut img, BZ_INIT_SIZE_OFF, 0x0400_0000);
+    let header = BzImageHeader::parse(&img).expect("RAM-end-exact kernel must parse");
+    let kernel_gpa =
+        linux_guest_kernel_load_gpa(&header).expect("kernel span ends exactly at RAM end");
+    assert_eq!(kernel_gpa, 0x0400_0000);
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&header, kernel_gpa, 1),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs load address exceeds guest RAM"
+        ))
+    );
+    let full: &'static [u8] = Box::leak(Box::new(img));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+            full,
+            Some(leak_bytes(good_initramfs_bytes()))
+        )),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs load address exceeds guest RAM"
+        ))
+    );
+    let mut relocated_img = good_image();
+    set_u32(&mut relocated_img, BZ_KERNEL_ALIGNMENT_OFF, 0x0400_0000);
+    let relocated = BzImageHeader::parse(&relocated_img).expect("relocated mock must parse");
+    let kernel_gpa =
+        linux_guest_kernel_load_gpa(&relocated).expect("relocated kernel must fit RAM");
+    let exact_len = LINUX_GUEST_RAM_END - 0x0410_0000;
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&relocated, kernel_gpa, exact_len),
+        Ok(0x0410_0000)
+    );
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&relocated, kernel_gpa, exact_len + 1),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs load address exceeds guest RAM"
+        ))
+    );
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse");
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&header, LINUX_GUEST_KERNEL_GPA, 0),
+        Err(LinuxBootError::InvalidLinuxPayload("initramfs is empty"))
+    );
+    assert_eq!(
+        linux_guest_initramfs_load_gpa(&header, u64::MAX - 0x1000, 1),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs load address exceeds guest RAM"
+        ))
+    );
+}
+
+#[test]
+fn initramfs_gpa_choice_is_single_sourced_and_threaded_through_vmx() {
+    // Wave-11 (blocker B3): linux_boot.rs owns the placement helper
+    // and its alignment constant; VMX preparation chooses through
+    // the helper and loads at the chosen GPA, never at the fixed
+    // base directly (the base const stays as the floor mirror).
+    let linux_boot = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/linux_boot.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read linux_boot.rs: {e}"));
+    for needle in [
+        "pub const LINUX_GUEST_INITRAMFS_ALIGN: u64 = 1024 * 1024;",
+        "pub fn linux_guest_initramfs_load_gpa(",
+    ] {
+        assert!(linux_boot.contains(needle), "linux_boot.rs must own {needle}");
+    }
+    let vmx = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/vmx.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read vmx.rs: {e}"));
+    assert!(
+        vmx.contains("linux_guest_initramfs_load_gpa(&header, kernel_gpa"),
+        "vmx prepare must choose the initramfs GPA through the shared helper"
+    );
+    assert!(
+        vmx.contains("memory.load_at_gpa(gpa, initramfs)?;"),
+        "vmx prepare must load the initramfs at the chosen GPA"
+    );
+    assert!(
+        !vmx.contains("load_at_gpa(LINUX_INITRAMFS_GPA"),
+        "vmx must not load at the fixed base GPA directly"
+    );
+    assert!(
+        vmx.contains("const LINUX_INITRAMFS_GPA: u64 = 0x0400_0000;"),
+        "vmx base GPA must stay the floor mirror"
+    );
+}
+
 // Lane 4 (Wave-5, blocker B2): strict newc parsing. The validator walks
 // every entry bounds-checked, requires a regular-file init entry, and
 // refuses truncated/malformed/trailing-garbage archives fail-closed.
@@ -1737,6 +1944,15 @@ fn repo_payload_boot_params_population_matches_the_guest_layout() {
     ))
     .expect("repo initramfs must stat")
     .len();
+    // Wave-11: the GPA going into boot params is the computed
+    // placement GPA; for the repo payload it is the fixed base.
+    let kernel_gpa = linux_guest_kernel_load_gpa(&header).expect("repo kernel must fit RAM");
+    let initramfs_gpa = linux_guest_initramfs_load_gpa(&header, kernel_gpa, initramfs_len)
+        .expect("repo initramfs must fit RAM at its computed GPA");
+    assert_eq!(
+        initramfs_gpa, LINUX_GUEST_INITRAMFS_GPA,
+        "repo payload keeps the fixed base GPA"
+    );
     let mut page = [0u8; 4096];
     populate_linux_boot_params_fields(
         &mut page,
@@ -1744,7 +1960,7 @@ fn repo_payload_boot_params_population_matches_the_guest_layout() {
         &LinuxBootParamsFields {
             cmdline_gpa: BOOT_PARAMS_CMDLINE_GPA,
             cmdline_len: BOOT_PARAMS_CMDLINE.len() as u64,
-            initramfs_gpa: Some(LINUX_GUEST_INITRAMFS_GPA),
+            initramfs_gpa: Some(initramfs_gpa),
             initramfs_len,
         },
     )
