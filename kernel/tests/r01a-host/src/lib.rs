@@ -5952,3 +5952,10 @@ mod lane8_wave21_pins;
 // consistency, sec20 S1-S5 hoist falsification (see module header).
 #[cfg(test)]
 mod lane8_wave22_pins;
+
+// Lane 8 Wave-23 (fresh verification of c80d67fe9): push_recv Err-arm
+// drop window + slot-reuse exclusion, name_as_bytes Option long-query
+// + oversized sweep, FACS GPA-chain independent recompute,
+// detach-forgets wedge-vs-fresh stress (see module header).
+#[cfg(test)]
+mod lane8_wave23_pins;
