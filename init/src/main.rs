@@ -2477,17 +2477,31 @@ fn boot_vfs_server() {
             // occupied slot) falls back to SeamBlocked for this
             // step: a partial grant (slot 12 landed, slot 13
             // refused) is a refusal, reported honestly the same
-            // way; no body-proven foreign revoke exists for
-            // cleanup, so no cleanup is attempted.
+            // way. Partial-grant cleanup (wave41): when the
+            // slot 12 mint landed and the slot 13 mint refused,
+            // revoke the request parent in this cspace. There is
+            // no direct foreign-slot revoke (the revoke syscall
+            // resolves its single target slot in the caller's own
+            // cspace, and init slot 12 is not the shell slot), but
+            // the kernel revoke body cascades over the CDT subtree
+            // and sweeps every cnode, so revoking the parent removes
+            // the minted shell child with it (host-pinned wave41).
+            // The parent cap goes too; this plan is terminally in
+            // Fallback on refusal and never retries the grant, and
+            // the server task already yields on any receive refusal
+            // from its missing slot.
             Step::GrantShellCap => {
-                let granted = retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT) != u64::MAX
+                let reply_ready =
+                    retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT) != u64::MAX;
+                let endpoint_granted = reply_ready
                     && cnode_mint(
                         vfs_boot::CPTR_VFS_ENDPOINT,
                         CPTR_SHELL_CSPACE_ROOT,
                         vfs_boot::SHELL_VFS_ENDPOINT_SLOT,
                         vfs_boot::VFS_SHELL_GRANT_RIGHTS,
                         0,
-                    ) != u64::MAX
+                    ) != u64::MAX;
+                let granted = endpoint_granted
                     && cnode_mint(
                         vfs_boot::CPTR_VFS_REPLY_ENDPOINT,
                         CPTR_SHELL_CSPACE_ROOT,
@@ -2499,6 +2513,9 @@ fn boot_vfs_server() {
                     print("[init] VFS shell caps granted (slots 12/13)\n");
                     StepOutcome::Ok
                 } else {
+                    if endpoint_granted {
+                        let _ = cnode_revoke(vfs_boot::CPTR_VFS_ENDPOINT);
+                    }
                     StepOutcome::SeamBlocked
                 }
             }

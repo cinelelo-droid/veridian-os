@@ -588,7 +588,7 @@ mod tests {
     use super::{placement, tlb_protocol, tlb_targets, user_range};
     use heapless::mpmc::Q8;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    pub(crate) static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     struct MailboxMessage {
@@ -1115,7 +1115,7 @@ mod tests {
     // at slot 2001); the foreign destination mirrors the shell cspace
     // (radix 6, self at 0, notification pair at 10 and 11, grant slots
     // 12 and 13 free). Extra caller slots stage the negative arms.
-    fn grant_fixture37() -> (Box<CapabilitySpace>, u64, u64) {
+    pub(crate) fn grant_fixture37() -> (Box<CapabilitySpace>, u64, u64) {
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
         let mut space = Box::new(EMPTY);
         let root = space.test_create_cnode(12).expect("caller root CNode");
@@ -7697,3 +7697,10 @@ mod lane8_wave41_census_pins;
 // accepts (see header).
 #[cfg(test)]
 mod lane8_wave41_linux_pins;
+// Lane 3 Wave-41 (proc40): partial-grant cleanup. Direct
+// foreign-slot revoke does not exist; the init-local parent
+// revoke cascades over the CDT subtree and sweeps the minted
+// shell slot 12 child. Behavioral cascade pin plus chain and
+// grant-arm census (see header).
+#[cfg(test)]
+mod lane8_wave41_proc_pins;
