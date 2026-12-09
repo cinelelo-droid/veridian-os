@@ -21,8 +21,9 @@ use super::linux_boot::{
     LINUX_GUEST_KERNEL_GPA, LINUX_GUEST_RAM_END, LINUX_GUEST_RAM_SIZE, LINUX_INIT_GUEST_MARKER,
     LINUX_INIT_KERNEL_MARKER, LINUX_INIT_MARKERS, LINUX_PAYLOAD_BZIMAGE_ENV,
     LINUX_PAYLOAD_DEFAULT_BZIMAGE_REL, LINUX_PAYLOAD_DEFAULT_INITRAMFS_REL,
+    LINUX_GUEST_CMDLINE_WINDOW_LEN, linux_guest_cmdline,
     LINUX_PAYLOAD_INITRAMFS_ENV, linux_guest_initramfs_load_gpa, linux_guest_kernel_load_gpa,
-    linux_guest_payload_load_gpas,
+    linux_guest_payload_load_gpas, linux_payload_cmdline,
     linux_line_is_init_reached,
     resolve_linux_payload_selection, validate_linux_guest_entry_alignment,
     validate_linux_payload_sizes,
@@ -2273,6 +2274,9 @@ fn boot_params_population_is_single_sourced_in_linux_boot() {
         "pub const BZ_CMDLINE_SIZE_OFF: usize = 0x0238;",
         "pub const BZ_MIN_PROTOCOL_WITH_CMDLINE_SIZE: u16 = 0x0206;",
         "pub fn populate_linux_boot_params_fields(",
+        "pub fn linux_payload_cmdline<",
+        "pub fn linux_guest_cmdline<",
+        "pub const LINUX_GUEST_CMDLINE_WINDOW_LEN: usize = 4096;",
     ] {
         assert!(
             linux_boot.contains(needle),
@@ -2293,6 +2297,14 @@ fn boot_params_population_is_single_sourced_in_linux_boot() {
         vmx.contains("LinuxBootParamsFields"),
         "vmx writer must build the shared LinuxBootParamsFields"
     );
+    assert!(
+        vmx.contains("linux_payload_cmdline("),
+        "vmx writer must read payload-carried cmdline through the shared accessor"
+    );
+    assert!(
+        vmx.contains("linux_guest_cmdline("),
+        "vmx writer must select the loaded cmdline through the shared helper"
+    );
     for needle in [
         "const BZ_RAMDISK_IMAGE_OFF",
         "const BZ_RAMDISK_SIZE_OFF",
@@ -2305,4 +2317,173 @@ fn boot_params_population_is_single_sourced_in_linux_boot() {
             "vmx.rs must not redefine {needle}; linux_boot.rs owns it"
         );
     }
+}
+
+// Lane 4 (Wave-13): payload-carried cmdline. The bzImage header
+// carries no in-file command-line string: `cmd_line_ptr` is a
+// load-time physical address (0 in the repo payload and the mock),
+// `cmdline_size` is a capacity (2047 in the repo payload), and
+// `payload_offset`/`payload_length` name the compressed kernel.
+// The typed accessor therefore reports absent on every payload
+// this loader accepts today, the selection helper falls back to
+// the fixed line, and a nonzero file `cmd_line_ptr` refuses typed
+// instead of inventing bytes. These pins prove the absence on
+// the repo payload; if a future payload carries a cmdline, the
+// repo pin fails first and the investigation reruns.
+
+#[test]
+fn repo_payload_header_carries_no_cmdline_bytes() {
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    let header = BzImageHeader::parse(&bz_image).expect("repo bzImage must parse");
+    assert_eq!(header.protocol_version, 0x020f);
+    assert_eq!(header.cmd_line_ptr, 0, "repo header names no external cmdline");
+    assert_eq!(
+        header.cmdline_size, 2047,
+        "repo cmdline_size is the COMMAND_LINE_SIZE-1 capacity, not a string length"
+    );
+    assert_eq!(
+        linux_payload_cmdline(&header),
+        Ok(None),
+        "repo payload carries no cmdline bytes"
+    );
+    // payload_offset names the compressed kernel (gzip), not a
+    // cmdline blob at the payload offset.
+    let payload_start = header.protected_mode_offset + header.payload_offset as usize;
+    assert_eq!(
+        &bz_image[payload_start..payload_start + 3],
+        &[0x1f, 0x8b, 0x08],
+        "payload_offset must name the gzip compressed kernel"
+    );
+    // No fixed-cmdline token survives anywhere in the file bytes
+    // (setup area or trailing stub included).
+    assert!(
+        !bz_image
+            .windows(b"console=ttyS0".len())
+            .any(|window| window == b"console=ttyS0"),
+        "repo bzImage must not carry a console=ttyS0 cmdline string"
+    );
+    // Selection therefore lands on the fixed fallback, unchanged.
+    assert_eq!(
+        linux_guest_cmdline(
+            linux_payload_cmdline(&header).expect("accessor must not refuse"),
+            BOOT_PARAMS_CMDLINE
+        ),
+        Ok(BOOT_PARAMS_CMDLINE)
+    );
+}
+
+#[test]
+fn payload_cmdline_header_fields_are_protocol_gated() {
+    // The mock (protocol 0x020f) zero-fills both fields: absent.
+    let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
+    assert_eq!(header.cmd_line_ptr, 0);
+    assert_eq!(header.cmdline_size, 0);
+    assert_eq!(linux_payload_cmdline(&header), Ok(None));
+
+    // cmd_line_ptr exists since 2.00; cmdline_size only since 2.06.
+    // A sentinel size word below 2.06 reads as absent (0); at 2.06
+    // it reads through, and the pointer reads at both protocols.
+    for (protocol, expected_size) in [(0x0205u16, 0u32), (0x0206, 0xdead_beef)] {
+        let mut img = good_image();
+        img[BZ_VERSION_OFF..BZ_VERSION_OFF + 2].copy_from_slice(&protocol.to_le_bytes());
+        set_u32(&mut img, BZ_CMD_LINE_PTR_OFF, 0x1234_0000);
+        set_u32(&mut img, BZ_CMDLINE_SIZE_OFF, 0xdead_beef);
+        let header = BzImageHeader::parse(&img)
+            .unwrap_or_else(|e| panic!("protocol {protocol:#x} mutation must parse: {e:?}"));
+        assert_eq!(header.cmdline_size, expected_size, "protocol {protocol:#x}");
+        assert_eq!(header.cmd_line_ptr, 0x1234_0000, "protocol {protocol:#x}");
+    }
+
+    // A header claiming 2.06+ but cut inside cmdline_size refuses
+    // typed, never panics (past the alignment field, short of size).
+    let img = good_image();
+    assert_eq!(
+        BzImageHeader::parse(&img[..BZ_CMDLINE_SIZE_OFF + 2]),
+        Err(LinuxBootError::InvalidBzImage("header too small"))
+    );
+}
+
+#[test]
+fn payload_cmdline_accessor_refuses_nonzero_cmd_line_ptr_typed() {
+    // A nonzero cmd_line_ptr in the embedded file is a load-time
+    // physical address, not a file offset: the accessor refuses
+    // typed for every such value instead of dereferencing it
+    // against the image bytes.
+    for ptr in [1u32, 0x0009_8000, u32::MAX] {
+        let mut img = good_image();
+        set_u32(&mut img, BZ_CMD_LINE_PTR_OFF, ptr);
+        let header = BzImageHeader::parse(&img).expect("nonzero ptr mutation must parse");
+        assert_eq!(header.cmd_line_ptr, ptr);
+        assert_eq!(
+            linux_payload_cmdline(&header),
+            Err(LinuxBootError::InvalidBzImage(
+                "payload cmd_line_ptr is not a file offset"
+            )),
+            "cmd_line_ptr {ptr:#x} must refuse typed"
+        );
+    }
+}
+
+#[test]
+fn guest_cmdline_selection_uses_payload_bytes_within_window() {
+    assert_eq!(LINUX_GUEST_CMDLINE_WINDOW_LEN, 4096);
+    let payload: &[u8] = b"console=tty0 panic=1\0";
+    assert_eq!(
+        linux_guest_cmdline(Some(payload), BOOT_PARAMS_CMDLINE),
+        Ok(payload),
+        "present payload bytes win over the fallback"
+    );
+    // Exactly one window including the terminating NUL fits.
+    let mut exact = vec![b'a'; LINUX_GUEST_CMDLINE_WINDOW_LEN - 1];
+    exact.push(0);
+    assert_eq!(exact.len(), LINUX_GUEST_CMDLINE_WINDOW_LEN);
+    assert_eq!(
+        linux_guest_cmdline(Some(&exact), BOOT_PARAMS_CMDLINE),
+        Ok(exact.as_slice())
+    );
+    // Absent or empty payload bytes select the fallback.
+    for absent in [None, Some(&b""[..]), Some(&b"\0"[..])] {
+        assert_eq!(
+            linux_guest_cmdline(absent, BOOT_PARAMS_CMDLINE),
+            Ok(BOOT_PARAMS_CMDLINE)
+        );
+    }
+}
+
+#[test]
+fn guest_cmdline_selection_refuses_invalid_payload_bytes_typed() {
+    // Present-but-invalid payload bytes refuse typed even though a
+    // valid fallback exists: substitution happens only when the
+    // payload cmdline is absent or empty.
+    let mut oversize = vec![b'a'; LINUX_GUEST_CMDLINE_WINDOW_LEN];
+    oversize.push(0);
+    assert_eq!(
+        linux_guest_cmdline(Some(&oversize), BOOT_PARAMS_CMDLINE),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "payload cmdline exceeds cmdline window"
+        ))
+    );
+    assert_eq!(
+        linux_guest_cmdline(Some(b"console=tty0"), BOOT_PARAMS_CMDLINE),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "payload cmdline is not NUL terminated"
+        ))
+    );
+    assert_eq!(
+        linux_guest_cmdline(Some(b"a\0b\0"), BOOT_PARAMS_CMDLINE),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "payload cmdline has interior NUL"
+        ))
+    );
+    assert_eq!(
+        linux_guest_cmdline(Some(b"\xff\0"), BOOT_PARAMS_CMDLINE),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "payload cmdline is not UTF-8"
+        ))
+    );
 }

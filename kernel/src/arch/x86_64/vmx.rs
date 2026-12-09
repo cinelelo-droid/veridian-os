@@ -16,8 +16,8 @@ use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr};
 use crate::mm::pmm::PMM;
 use super::linux_boot::{
     BzImageHeader, LinuxBootError, LinuxBootParamsFields, LinuxPayload, LinuxPayloadSource,
-    linux_guest_initramfs_load_gpa, linux_guest_kernel_load_gpa, linux_line_is_init_reached,
-    populate_linux_boot_params_fields,
+    linux_guest_cmdline, linux_guest_initramfs_load_gpa, linux_guest_kernel_load_gpa,
+    linux_line_is_init_reached, linux_payload_cmdline, populate_linux_boot_params_fields,
     validate_linux_payload, BZ_BOOT_FLAG_OFF, BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF,
     BZ_LOADFLAGS_OFF, BZ_SETUP_SECTS_OFF,
 };
@@ -1345,19 +1345,19 @@ impl LinuxPayloadRange {
     }
 }
 
-fn validate_linux_cmdline() -> Result<(), VmxError> {
-    if LINUX_CMDLINE.is_empty() {
+fn validate_linux_cmdline(cmdline: &[u8]) -> Result<(), VmxError> {
+    if cmdline.is_empty() {
         return Err(VmxError::InvalidLinuxPayload("cmdline is empty"));
     }
-    if LINUX_CMDLINE[LINUX_CMDLINE.len() - 1] != 0 {
+    if cmdline[cmdline.len() - 1] != 0 {
         return Err(VmxError::InvalidLinuxPayload(
             "cmdline is not NUL terminated",
         ));
     }
-    if LINUX_CMDLINE.len() > PAGE_SIZE as usize {
+    if cmdline.len() > PAGE_SIZE as usize {
         return Err(VmxError::InvalidLinuxPayload("cmdline exceeds one page"));
     }
-    if core::str::from_utf8(&LINUX_CMDLINE[..LINUX_CMDLINE.len() - 1]).is_err() {
+    if core::str::from_utf8(&cmdline[..cmdline.len() - 1]).is_err() {
         return Err(VmxError::InvalidLinuxPayload("cmdline is not UTF-8"));
     }
     Ok(())
@@ -1391,8 +1391,9 @@ fn validate_linux_layout(
     protected_payload_len: usize,
     initramfs: Option<&[u8]>,
     initramfs_gpa: Option<u64>,
+    cmdline: &[u8],
 ) -> Result<(), VmxError> {
-    validate_linux_cmdline()?;
+    validate_linux_cmdline(cmdline)?;
     if protected_payload_len == 0 {
         return Err(VmxError::InvalidLinuxPayload("protected payload is empty"));
     }
@@ -1419,7 +1420,7 @@ fn validate_linux_layout(
         .ok_or(VmxError::InvalidLinuxPayload("stack GPA underflow"))?;
     let fixed = [
         LinuxPayloadRange::new("boot params", LINUX_BOOT_PARAMS_GPA, PAGE_SIZE as usize),
-        LinuxPayloadRange::new("cmdline", LINUX_CMDLINE_GPA, LINUX_CMDLINE.len()),
+        LinuxPayloadRange::new("cmdline", LINUX_CMDLINE_GPA, cmdline.len()),
         LinuxPayloadRange::new("kernel", kernel_gpa, protected_payload_len),
         LinuxPayloadRange::new("stack", stack_base, PAGE_SIZE as usize),
     ];
@@ -1452,8 +1453,12 @@ fn validate_linux_layout(
     Ok(())
 }
 
-fn linux_cmdline_text() -> &'static str {
-    core::str::from_utf8(&LINUX_CMDLINE[..LINUX_CMDLINE.len() - 1]).unwrap_or("<invalid cmdline>")
+fn linux_cmdline_text(cmdline: &[u8]) -> &str {
+    let text = match cmdline.last() {
+        Some(0) => &cmdline[..cmdline.len() - 1],
+        _ => cmdline,
+    };
+    core::str::from_utf8(text).unwrap_or("<invalid cmdline>")
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1571,6 +1576,14 @@ fn build_prepared_linux_guest(
     validate_linux_payload(payload)?;
     let header = BzImageHeader::parse(payload.bz_image)?;
     let protected_payload = &payload.bz_image[header.protected_mode_offset..];
+    // Command line (Wave-13): payload-carried bytes when the
+    // payload header provides them, else the fixed fallback. The
+    // bzImage header carries no in-file command-line string
+    // (`linux_payload_cmdline`), so the repo and mock payloads
+    // select the fixed line unchanged; a header claiming an
+    // external `cmd_line_ptr` this loader cannot honor refuses
+    // typed here, before any byte is loaded.
+    let cmdline = linux_guest_cmdline(linux_payload_cmdline(&header)?, LINUX_CMDLINE)?;
     // Honor kernel_alignment by relocation (blocker B3): both the
     // load and the entry point use the aligned GPA; validation has
     // already refused a relocated span past guest RAM end.
@@ -1592,11 +1605,12 @@ fn build_prepared_linux_guest(
         protected_payload.len(),
         payload.initramfs,
         initramfs_gpa,
+        cmdline,
     )?;
 
     let code32_entry = kernel_gpa;
     memory.load_at_gpa(kernel_gpa, protected_payload)?;
-    memory.load_at_gpa(LINUX_CMDLINE_GPA, LINUX_CMDLINE)?;
+    memory.load_at_gpa(LINUX_CMDLINE_GPA, cmdline)?;
 
     let (initramfs_gpa, initramfs_size) = if let Some(initramfs) = payload.initramfs {
         let gpa = initramfs_gpa.ok_or(VmxError::InvalidLinuxPayload(
@@ -1612,7 +1626,7 @@ fn build_prepared_linux_guest(
         ram_bytes: LINUX_GUEST_RAM_SIZE,
         boot_params_gpa: LINUX_BOOT_PARAMS_GPA,
         cmdline_gpa: LINUX_CMDLINE_GPA,
-        cmdline_len: LINUX_CMDLINE.len() as u64,
+        cmdline_len: cmdline.len() as u64,
         kernel_gpa,
         kernel_size: protected_payload.len() as u64,
         initramfs_gpa,
@@ -1647,7 +1661,7 @@ fn build_prepared_linux_guest(
     );
     crate::serial_println!(
         "[HYP-LINUX] payload validated before VM-entry: cmdline=\"{}\"",
-        linux_cmdline_text()
+        linux_cmdline_text(cmdline)
     );
     crate::serial_println!(
         "[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} kernel={:#x}+{} initramfs={:?}+{}",
