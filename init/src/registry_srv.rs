@@ -1,6 +1,9 @@
 use core::mem::MaybeUninit;
 use veridian_shared::syscall_abi::*;
 
+// Pinned alias of libveridian's CHILD_CSPACE_REGISTRY_SLOT (kept local: this
+// payload section cannot link libveridian). Value enforced by
+// tools/check-cspace-slots.sh — update the canon first, never this line alone.
 const CHILD_CSPACE_REGISTRY_SLOT: u64 = 1;
 const REGISTRY_SERVICE_CAPACITY: usize = 16;
 const RECV_WORDS_OFFSET: usize = 32;
