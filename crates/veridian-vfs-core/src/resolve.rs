@@ -19,6 +19,8 @@
 //!   [`VFS_MAX_PATH_COMPONENTS`] components fails with
 //!   [`VfsError::PathTooLong`].  Exactly-at-limit inputs pass.
 //! - An embedded NUL byte fails with [`VfsError::NulInPath`].
+//! - An embedded ASCII control character (`< 0x20`) fails with
+//!   [`VfsError::ControlInPath`].
 //! - `..` above the root **stays at the root and never escapes**:
 //!   absolute paths clamp (`/..` → `/`, `/../a` → `/a`).
 //! - A relative path that climbs above its base (`../a`, `..`) fails
@@ -180,12 +182,66 @@ mod tests {
     }
 
     #[test]
+    fn test_resolve_control_char_distinct() {
+        // Every byte < 0x20 except NUL (0x00, pinned to NulInPath above)
+        // is the control fault class: SOH, unit separator, TAB, ESC.
+        assert_eq!(fault(b"/a/\x01/b"), VfsError::ControlInPath);
+        assert_eq!(fault(b"/a/\x1f/b"), VfsError::ControlInPath);
+        assert_eq!(fault(b"/a/\tb"), VfsError::ControlInPath);
+        assert_eq!(fault(b"\x1b[31m"), VfsError::ControlInPath);
+        assert_ne!(VfsError::ControlInPath, VfsError::InvalidPath);
+        assert_eq!(
+            VfsError::ControlInPath.to_result_code(),
+            crate::error::VfsResultCode(-48)
+        );
+    }
+
+    #[test]
+    fn test_resolve_is_idempotent_including_root_clamp() {
+        // Re-normalising a resolved path yields the same bytes, so a
+        // server that re-normalises (in-process `read_path`) acts on
+        // exactly what `open_bytes` resolved — for absolute root-clamp
+        // cases and relative paths alike.  Invariant behind the pin:
+        // output has no empty, `.`, or `..` components, no doubled or
+        // trailing slash (except root `/`), and only bytes that already
+        // passed the NUL/control scan within the length limits, so the
+        // engine accepts it unchanged.
+        let valid: &[&[u8]] = &[
+            b"/",
+            b"/////",
+            b"/a//b///c/",
+            b"/a/./b",
+            b"/a/b/.",
+            b"/.",
+            b"/..",
+            b"/../a",
+            b"/a/../../b",
+            b"/a/b/../c",
+            b"/a/b/c",
+            b"a/b/c",
+            b"./a/b",
+            b"a/b/..",
+            b"a/b/c/../../d",
+            b"hello.txt",
+            b"/hello.txt",
+        ];
+        for input in valid {
+            let once = r(input);
+            let twice = r(once.as_bytes());
+            assert_eq!(twice.as_bytes(), once.as_bytes(), "input {input:?}");
+            let legacy = crate::path::normalize_path_bytes(once.as_bytes()).unwrap();
+            assert_eq!(legacy.as_bytes(), once.as_bytes(), "input {input:?}");
+        }
+    }
+
+    #[test]
     fn test_resolve_errors_are_distinct() {
         let errors = [
             VfsError::EmptyPath,
             VfsError::PathTooLong,
             VfsError::NulInPath,
             VfsError::PathEscapesRoot,
+            VfsError::ControlInPath,
             VfsError::InvalidPath,
         ];
         for i in 0..errors.len() {
@@ -199,22 +255,34 @@ mod tests {
 
     // -- zero observable allocation per rejected resolve -------------------
 
-    /// Test transport that counts `open` requests; every rejected resolve
+    /// Test transport that counts `open` requests and records the exact
+    /// path bytes the client put on the wire; every rejected resolve
     /// must leave the count (and the client FD table) untouched.
     struct CountingTransport {
         inner: MockVfsTransport,
         open_calls: usize,
+        last_open_path: Vec<u8>,
     }
 
     impl CountingTransport {
         fn new() -> Self {
-            Self { inner: MockVfsTransport::new(), open_calls: 0 }
+            Self {
+                inner: MockVfsTransport::new(),
+                open_calls: 0,
+                last_open_path: Vec::new(),
+            }
         }
     }
 
     impl VfsTransport for CountingTransport {
         fn send_open(&mut self, req: &crate::ipc::OpenRequest) -> crate::ipc::OpenResponse {
             self.open_calls += 1;
+            // `open`/`open_bytes` guarantee a valid ptr/len for the
+            // duration of this synchronous call.
+            let seen = unsafe {
+                core::slice::from_raw_parts(req.path.ptr as *const u8, req.path.len as usize)
+            };
+            self.last_open_path = seen.to_vec();
             self.inner.send_open(req)
         }
         fn send_close(&mut self, req: &crate::ipc::CloseRequest) -> crate::ipc::CloseResponse {
@@ -282,6 +350,8 @@ mod tests {
             (b".", VfsError::EmptyPath),
             (b"a/..", VfsError::EmptyPath),
             (b"/a/\0/b", VfsError::NulInPath),
+            (b"/a/\x01/b", VfsError::ControlInPath),
+            (b"/a/\x1f/b", VfsError::ControlInPath),
             (b"../a", VfsError::PathEscapesRoot),
             (b"..", VfsError::PathEscapesRoot),
         ];
@@ -308,5 +378,28 @@ mod tests {
         assert!(fd.is_valid());
         assert_eq!(client.open_fd_count(), 1);
         assert_eq!(client.transport_mut().open_calls, 1);
+    }
+
+    #[test]
+    fn test_open_bytes_sends_resolved_path_not_original_slice() {
+        // The server must see the canonical resolved bytes, never the
+        // caller's original messy slice (root-clamp cases included).
+        let cases: &[(&[u8], &[u8])] = &[
+            (b"/a//b/../b", b"/a/b"),
+            (b"/../a", b"/a"),
+            (b"//a/./b/", b"/a/b"),
+            (b"/a/../../b", b"/b"),
+            (b"/////", b"/"),
+            (b"/..", b"/"),
+            (b"./hello.txt", b"hello.txt"),
+            (b"a/b/../c", b"a/c"),
+        ];
+        for (input, expect_wire) in cases {
+            let mut client = open_client();
+            let fd = client.open_bytes(input, OpenFlags::READ, FileMode::empty()).unwrap();
+            assert!(fd.is_valid());
+            assert_eq!(client.transport_mut().last_open_path.as_slice(), *expect_wire, "input {input:?}");
+            assert_eq!(client.transport_mut().open_calls, 1);
+        }
     }
 }

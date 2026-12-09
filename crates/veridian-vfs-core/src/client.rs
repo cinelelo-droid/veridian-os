@@ -156,13 +156,22 @@ impl<T: VfsTransport> VfsClient<T> {
     /// class).  Any fault is returned **before** an FD is allocated and
     /// **before** any transport request is sent, so client FD counts
     /// and transport op counts are unchanged.  On success the call
-    /// proceeds exactly like [`open`], with the `PathRef` pointing at
-    /// this slice.
+    /// proceeds exactly like [`open`], except the `PathRef` points at
+    /// the resolved `NormalizedPath` buffer rather than the caller's
+    /// original slice, so the server acts on the canonical path
+    /// (`/x/../a` opens `/a`).  `resolved` lives until `open` returns,
+    /// covering transports that dereference the pointer synchronously
+    /// during `send_open`; servers that re-normalise see an
+    /// already-normal path (normalisation is idempotent, pinned by
+    /// the `resolve` tests).  Because the pointer targets client
+    /// stack memory, transports that validate pointers against
+    /// registered user-memory regions (the in-process test double)
+    /// are exercised via `open` with region pointers instead.
     pub fn open_bytes(&mut self, path: &[u8], flags: OpenFlags, mode: FileMode) -> VfsResult<FileDescriptor> {
-        let _resolved = crate::resolve::resolve_path_bytes(path)?;
+        let resolved = crate::resolve::resolve_path_bytes(path)?;
         let path_ref = PathRef {
-            ptr: path.as_ptr() as u64,
-            len: path.len() as u32,
+            ptr: resolved.as_bytes().as_ptr() as u64,
+            len: resolved.len() as u32,
             flags: 0,
         };
         self.open(path_ref, flags, mode)

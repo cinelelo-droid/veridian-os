@@ -1459,4 +1459,122 @@ mod tests {
         client.close(fd).unwrap();
         assert_eq!(client.open_fd_count(), 0);
     }
+
+    #[test]
+    fn open_bytes_passes_resolved_path_to_block_transport() {
+        use crate::client::VfsClient;
+
+        let expected = b"D1 filesystem";
+        let mut client = VfsClient::new(PID, transport(image(&[(b"hello.txt", 1, expected)])));
+        // Messy-but-valid spellings resolve to the canonical flat name
+        // before the exact-match block transport sees them.
+        let cases: &[&[u8]] = &[
+            b"/x/../hello.txt",
+            b"//./hello.txt",
+            b"/../hello.txt",
+            b"hello.txt",
+            b"./hello.txt",
+            b"/hello.txt/",
+            b"/hello.txt",
+        ];
+        for messy in cases {
+            let fd = client
+                .open_bytes(messy, OpenFlags::READ, FileMode::empty())
+                .unwrap();
+            let mut content = [0u8; 13];
+            let bytes = client
+                .read(fd, BufferRef::new(content.as_mut_ptr() as u64, content.len() as u32))
+                .unwrap() as usize;
+            assert_eq!(&content[..bytes], &expected[..], "path {messy:?}");
+            client.close(fd).unwrap();
+        }
+        assert_eq!(client.open_fd_count(), 0);
+    }
+
+    #[test]
+    fn rewind_after_messy_open_bytes_rereads_same_content() {
+        use crate::client::VfsClient;
+
+        let expected = b"D1 filesystem";
+        let mut client = VfsClient::new(PID, transport(image(&[(b"hello.txt", 1, expected)])));
+        let fd = client
+            .open_bytes(b"//x/../hello.txt", OpenFlags::READ, FileMode::empty())
+            .unwrap();
+        let mut head = [0u8; 4];
+        let n = client
+            .read(fd, BufferRef::new(head.as_mut_ptr() as u64, head.len() as u32))
+            .unwrap() as usize;
+        assert_eq!(&head[..n], b"D1 f");
+        assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+        let mut content = [0u8; 13];
+        let bytes = client
+            .read(fd, BufferRef::new(content.as_mut_ptr() as u64, content.len() as u32))
+            .unwrap() as usize;
+        assert_eq!(&content[..bytes], &expected[..]);
+        // Rewinding again replays the same bytes: position state is
+        // independent of the spelling used to open the file.
+        assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+        let mut again = [0u8; 13];
+        let bytes = client
+            .read(fd, BufferRef::new(again.as_mut_ptr() as u64, again.len() as u32))
+            .unwrap() as usize;
+        assert_eq!(&again[..bytes], &expected[..]);
+        client.close(fd).unwrap();
+        assert_eq!(client.open_fd_count(), 0);
+    }
+
+    #[test]
+    fn dir_rewind_interplay_with_resolve_on_block_transport() {
+        use crate::client::VfsClient;
+
+        let mut client = VfsClient::new(
+            PID,
+            transport(image(&[(b"hello.txt", 1, b"hi"), (b"second", 2, b"xy")])),
+        );
+        // "//" resolves to "/" and opens the root for enumeration.
+        let dir = client
+            .open_bytes(b"//", OpenFlags::READ | OpenFlags::DIRECTORY, FileMode::empty())
+            .unwrap();
+        let first = client.readdir(dir).unwrap().unwrap();
+        assert_eq!(&first.name[..first.name_len as usize], b"hello.txt");
+
+        // Rejected resolves send no IPC and allocate no FD: the
+        // directory cursor must be undisturbed.
+        assert_eq!(
+            client.open_bytes(b"../escape", OpenFlags::READ, FileMode::empty()),
+            Err(VfsError::PathEscapesRoot)
+        );
+        assert_eq!(
+            client.open_bytes(b"/a/\x01/b", OpenFlags::READ, FileMode::empty()),
+            Err(VfsError::ControlInPath)
+        );
+        assert_eq!(
+            client.open_bytes(b"", OpenFlags::READ, FileMode::empty()),
+            Err(VfsError::EmptyPath)
+        );
+        assert_eq!(client.open_fd_count(), 1);
+
+        let second = client.readdir(dir).unwrap().unwrap();
+        assert_eq!(&second.name[..second.name_len as usize], b"second");
+        assert!(client.readdir(dir).unwrap().is_none());
+
+        // Rewinddir via Seek(Set, 0) restarts enumeration, idempotently.
+        assert_eq!(client.seek(dir, 0, SeekWhence::Set).unwrap(), 0);
+        let rewound = client.readdir(dir).unwrap().unwrap();
+        assert_eq!(&rewound.name[..rewound.name_len as usize], b"hello.txt");
+        assert_eq!(client.seek(dir, 0, SeekWhence::Set).unwrap(), 0);
+        let rewound_again = client.readdir(dir).unwrap().unwrap();
+        assert_eq!(&rewound_again.name[..rewound_again.name_len as usize], b"hello.txt");
+        client.close(dir).unwrap();
+
+        // Re-opening the root through a root-clamp spelling enumerates
+        // the same first entry as the canonical "/".
+        let reopened = client
+            .open_bytes(b"/x/..", OpenFlags::READ | OpenFlags::DIRECTORY, FileMode::empty())
+            .unwrap();
+        let head = client.readdir(reopened).unwrap().unwrap();
+        assert_eq!(&head.name[..head.name_len as usize], b"hello.txt");
+        client.close(reopened).unwrap();
+        assert_eq!(client.open_fd_count(), 0);
+    }
 }
