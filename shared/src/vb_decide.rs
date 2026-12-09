@@ -55,7 +55,12 @@
 //!   close) and every Ready entry (a first HELLO) is pinned to
 //!   erase or enter fresh in all three, and `Closed` is pinned
 //!   to never re-enter `Ready` — no production change was
-//!   needed.
+//!   needed. Wave 16 gives the export sub-state its first
+//!   value: `export_id` on [`VbReadySubState`], minted once by
+//!   the first accepted `Export`/`ExportAck` from a
+//!   session-local counter starting at `1`, stable across
+//!   re-export and detach, cleared to `0` on every Ready exit
+//!   — a skeleton-local value only, carried by no payload.
 //!   No wire behaviour is decided (see the dispatch section).
 //! * [`route_class_family`] — class + function-family routing to a
 //!   handler id with one error variant per failure mode.
@@ -378,8 +383,10 @@ pub enum VbSessionEvent {
 /// Typed attach/export/tag presence flags for a
 /// [`VbSessionState::Ready`] session (wave 10). One flag per
 /// deferred wave-9 sub-state, modeled minimally as presence only —
-/// no attachment handle, export id or tag value is held here (those
-/// are transport/codec territory and stay absent):
+/// no attachment handle or tag value is held here (those are
+/// transport territory and stay absent). Wave 16 adds the first
+/// export *value*: `export_id` below, a skeleton-local mint (see
+/// its field doc); handles stay absent:
 ///
 /// * `attached` — an `ATTACH` or `ATTACH_ACK` dispatch was accepted
 ///   in `Ready` (wave 13: only once `exported` is set — see
@@ -391,6 +398,9 @@ pub enum VbSessionEvent {
 ///   (wave 14; the flag [`dispatch`] gates `FuncReq` on).
 /// * `exported` — an `EXPORT` or `EXPORT_ACK` dispatch was accepted
 ///   in `Ready`.
+/// * `export_id` — the value minted by the first accepted export
+///   dispatch in `Ready` (wave 16; `0` until then). See the field
+///   doc for the skeleton-local mint semantics.
 /// * `tagged` — a `FUNC_REQ` dispatch was accepted in `Ready`,
 ///   or a `FuncResp` dispatch completed an outstanding request
 ///   there (wave 11; a refused FUNC dispatch sets nothing).
@@ -412,8 +422,9 @@ pub enum VbSessionEvent {
 /// refuses bad-state until a fresh `AttachAck`:
 /// the contract has no un-export op (an export
 /// announcement and its ACK are the only export kinds), and
-/// `DETACH` names an `fh`, not an `export_id`, so `exported`
-/// (and `tagged`) survive a detach, leaving a re-`Attach`
+/// `DETACH` names an `fh`, not an `export_id`, so `exported`,
+/// `export_id` (wave 16: the minted value stands, exactly as the
+/// flag does) and `tagged` survive a detach, leaving a re-`Attach`
 /// legal without a new `Export`. A completed `FuncResp` sets
 /// `tagged` like its request counterpart. Outside `Ready` the
 /// held value is always [`VbReadySubState::EMPTY`], so reading
@@ -434,6 +445,24 @@ pub struct VbReadySubState {
     /// A FUNC request was accepted, or a FUNC response completed
     /// an outstanding request, in `Ready`.
     pub tagged: bool,
+    /// Epoch-scoped export id minted by the first accepted
+    /// `Export`/`ExportAck` dispatch in `Ready` (wave 16); `0`
+    /// means none minted yet.
+    ///
+    /// Skeleton-local semantics (design decision, minimal value):
+    /// the contract mints the epoch-scoped id at `EXPORT_ACK` and
+    /// carries it as a `u32` wire payload, but this held value is
+    /// NOT a wire value yet — no payload carries it, neither
+    /// export op variant carries an id, and dispatch events are
+    /// unchanged. It is a session-local counter starting at `1`
+    /// (armed on the session, re-armed on entering `Ready`): the
+    /// first accepted export dispatch issues the counter's value
+    /// and advances it (saturating, never wrapping to `0`), and
+    /// re-export while `exported` stands does NOT remint, so the
+    /// id is stable for the rest of the `Ready` epoch. The detach
+    /// pair leaves it standing with `exported`; every Ready exit
+    /// clears it to `0` with [`Self::EMPTY`] (wave-15 paths).
+    pub export_id: u64,
 }
 
 impl VbReadySubState {
@@ -444,11 +473,17 @@ impl VbReadySubState {
         attach_acknowledged: false,
         exported: false,
         tagged: false,
+        export_id: 0,
     };
 
-    /// Whether every presence flag is clear.
+    /// Whether every presence flag is clear and no export id is
+    /// minted.
     pub const fn is_clear(self) -> bool {
-        !self.attached && !self.attach_acknowledged && !self.exported && !self.tagged
+        !self.attached
+            && !self.attach_acknowledged
+            && !self.exported
+            && !self.tagged
+            && self.export_id == 0
     }
 }
 
@@ -643,6 +678,13 @@ pub struct VbSession {
     /// `Ready`, never recordable outside it — see
     /// [`VbPingOutstanding`]).
     ping_outstanding: Option<VbPingOutstanding>,
+    /// Session-local counter minting `export_id` values (wave
+    /// 16): starts at `1`, re-armed to `1` on entering `Ready`
+    /// with the [`VbReadySubState::EMPTY`] reset, advanced
+    /// (saturating) by each mint in [`dispatch`]. Skeleton-local
+    /// only — never carried on any payload (see
+    /// [`VbReadySubState::export_id`]).
+    next_export_id: u64,
 }
 
 impl VbSession {
@@ -654,6 +696,7 @@ impl VbSession {
             sub_state: VbReadySubState::EMPTY,
             func_correlation: VbFuncCorrelation::EMPTY,
             ping_outstanding: None,
+            next_export_id: 1,
         }
     }
 
@@ -757,6 +800,10 @@ impl VbSession {
                         self.sub_state = VbReadySubState::EMPTY;
                         self.func_correlation = VbFuncCorrelation::EMPTY;
                         self.ping_outstanding = None;
+                        // Wave 16: entering `Ready` re-arms the
+                        // skeleton-local mint counter at `1`
+                        // with the EMPTY reset (held id `0`).
+                        self.next_export_id = 1;
                         VbSessionEvent::HelloAccepted(negotiated)
                     }
                     Err(error) => {
@@ -941,8 +988,28 @@ impl Default for VbSession {
 // detach cleared the acknowledgement (the wave-13 detach
 // leaves outstanding entries standing, and completing an
 // issued request is not initiating one). Still NOT modeled:
-// direction enforcement and handle/export *values* (the
-// skeleton holds flags, never an `fh` or `export_id`).
+// direction enforcement and handle *values* (the skeleton
+// holds flags and, since wave 16, the skeleton-local
+// `export_id` — never an `fh`).
+//
+// Wave-16 export_id mint (modeled here): the contract mints
+// the epoch-scoped export id at `EXPORT_ACK`; the skeleton
+// now holds that first value as `VbReadySubState::export_id`
+// (`u64`, `0` = none). The first accepted `Export` OR
+// `ExportAck` dispatch in `Ready` mints the next value of a
+// session-local counter starting at `1` (beside `Ready` on
+// the session, re-armed on Ready entry); re-export while
+// already exported does NOT remint, so the id is stable for
+// the epoch. `Detach`/`DetachAck` leave it standing with
+// `exported` (wave-13 decision mirrored: no un-export op
+// exists). Every Ready exit — BYE, the BYE_ACK confirm,
+// `close()`, and the version-refusal entry into `Closed` —
+// clears it to `0` with `VbReadySubState::EMPTY` (the
+// wave-15 paths, unchanged). DESIGN DECISION (skeleton-local
+// semantics): this is NOT a wire value yet — no payload
+// carries it, the export op variants and dispatch events
+// carry no id, and the held `u64` is this skeleton's own
+// counter value, not the contract's `u32` payload field.
 
 /// One non-HELLO op kind a session can dispatch: every `(class, op)`
 /// pair the contract defines beyond HELLO — the twelve CTL kinds
@@ -957,9 +1024,15 @@ pub enum VbDispatchOp {
     /// CTL `HELLO_ACK` (A→C): negotiated version, granted features,
     /// session epoch.
     HelloAck,
-    /// CTL `EXPORT` (C→A): announce a served function.
+    /// CTL `EXPORT` (C→A): announce a served function. The
+    /// first accepted export dispatch (either kind) mints the
+    /// skeleton-local `export_id` (wave 16; see
+    /// [`VbReadySubState::export_id`]).
     Export,
     /// CTL `EXPORT_ACK` (A→C): the epoch-scoped export id.
+    /// Carries no id at skeleton level; an accepted dispatch
+    /// mints the skeleton-local `export_id` exactly as
+    /// `Export` does (wave 16).
     ExportAck,
     /// CTL `ATTACH` (A→C): request an attachment, naming an
     /// `export_id`. In `Ready` it requires the `exported`
@@ -975,11 +1048,13 @@ pub enum VbDispatchOp {
     AttachAck,
     /// CTL `DETACH` (either direction): close one attachment.
     /// Accepted in `Ready` it clears `attached` (wave 13)
-    /// and `attach_acknowledged` (wave 14).
+    /// and `attach_acknowledged` (wave 14); `exported` and
+    /// `export_id` stand (wave 16).
     Detach,
     /// CTL `DETACH_ACK` (either direction): detach confirm.
     /// Accepted in `Ready` it clears `attached` (wave 13)
-    /// and `attach_acknowledged` (wave 14).
+    /// and `attach_acknowledged` (wave 14); `exported` and
+    /// `export_id` stand (wave 16).
     DetachAck,
     /// CTL `BYE` (either direction): orderly teardown. Dispatching
     /// it in `Ready` moves the session to awaiting the confirm
@@ -1314,7 +1389,8 @@ pub enum VbDispatchError {
 /// |---|---|---|---|
 /// | `AwaitingHello` | any of [`VbDispatchOp::ALL`] | `Err(BadState)` | `AwaitingHello` |
 /// | `Ready` | `Bye` | `Ok(ByeAccepted)` | `AwaitingByeAck` |
-/// | `Ready` | `Export`/`ExportAck` | `Ok(Accepted)` | `Ready`, `exported` set |
+/// | `Ready` | `Export`/`ExportAck` (first) | `Ok(Accepted)` | `Ready`, `exported` set, `export_id` minted |
+/// | `Ready` | `Export`/`ExportAck` (again) | `Ok(Accepted)` | `Ready`, unchanged (`export_id` stable) |
 /// | `Ready` | `Attach`, `exported` set | `Ok(Accepted)` | `Ready`, `attached` set |
 /// | `Ready` | `AttachAck`, `exported` set | `Ok(Accepted)` | `Ready`, `attached` + ack set |
 /// | `Ready` | `Attach`/`AttachAck`, not exported | `Err(BadState)` | `Ready`, unchanged |
@@ -1395,6 +1471,20 @@ pub enum VbDispatchError {
 /// unclassified non-HELLO, a stray `BYE_ACK` — preserve the
 /// beside-states exactly. Direction and handle/export
 /// *values* stay deferred by name.
+///
+/// Wave 16 adds the `export_id` value to the export rows: the
+/// first accepted `Export`/`ExportAck` in `Ready` mints the
+/// session-local counter's next value (starting at `1`) into
+/// [`VbReadySubState::export_id`] and sets `exported`; a
+/// re-export while already exported accepts without reminting
+/// (id stable), and the detach pair leaves the minted id
+/// standing with `exported`. Every Ready exit above clears
+/// the id to `0` with [`VbReadySubState::EMPTY`] (BYE,
+/// BYE_ACK confirm, `close()`), as does the version-refusal
+/// entry into `Closed`; entering `Ready` re-arms the counter
+/// at `1`. Skeleton-local only: no payload carries the id
+/// and no event shape changes. Handle *values* stay deferred
+/// by name.
 pub const fn dispatch(
     session: &mut VbSession,
     op: VbDispatchOp,
@@ -1417,7 +1507,20 @@ pub const fn dispatch(
                     Ok(VbDispatchEvent::ByeAccepted { negotiated })
                 }
                 VbDispatchOp::Export | VbDispatchOp::ExportAck => {
-                    session.sub_state.exported = true;
+                    // Wave 16 mint: the first accepted export
+                    // dispatch issues the session-local counter
+                    // value (`1` on a fresh epoch) and advances
+                    // it; re-export while already exported does
+                    // NOT remint (the id is stable). Dependents:
+                    // detach leaves the minted id standing with
+                    // `exported`, and every Ready exit clears it
+                    // to `0` via EMPTY. See VbReadySubState::
+                    // export_id for the skeleton-local semantics.
+                    if !session.sub_state.exported {
+                        session.sub_state.exported = true;
+                        session.sub_state.export_id = session.next_export_id;
+                        session.next_export_id = session.next_export_id.saturating_add(1);
+                    }
                     Ok(VbDispatchEvent::Accepted { op, negotiated })
                 }
                 VbDispatchOp::Attach => {
@@ -1455,8 +1558,9 @@ pub const fn dispatch(
                     // Wave-13 clearing: close-one-attachment /
                     // its confirm clear `attached`; wave 14
                     // clears `attach_acknowledged` with it.
-                    // `exported` and `tagged` stand (no
-                    // un-export op exists; detach names an fh).
+                    // `exported`, the wave-16 `export_id` and
+                    // `tagged` stand (no un-export op exists;
+                    // detach names an fh).
                     session.sub_state.attached = false;
                     session.sub_state.attach_acknowledged = false;
                     Ok(VbDispatchEvent::Accepted { op, negotiated })
@@ -2832,6 +2936,7 @@ mod tests {
             sub_state: VbReadySubState::EMPTY,
             func_correlation: VbFuncCorrelation::EMPTY,
             ping_outstanding: None,
+            next_export_id: 1,
         };
         assert_eq!(
             dispatch(&mut session, VbDispatchOp::Ping { tag: 3, nonce: 4 }),
@@ -3316,6 +3421,7 @@ mod tests {
                 attach_acknowledged: false,
                 exported: true,
                 tagged: false,
+                export_id: 1,
             }
         );
         assert_eq!(
@@ -3397,6 +3503,7 @@ mod tests {
                         attach_acknowledged: false,
                         exported: true,
                         tagged: false,
+                        export_id: 1,
                     }
                 }
                 VbDispatchOp::FuncReq { .. } => {
@@ -3492,6 +3599,7 @@ mod tests {
                 attach_acknowledged: false,
                 exported: true,
                 tagged: false,
+                export_id: 1,
             }
         );
         let _ = dispatch(&mut session, VbDispatchOp::Attach);
@@ -3505,6 +3613,7 @@ mod tests {
             attach_acknowledged: true,
             exported: true,
             tagged: true,
+            export_id: 1,
         };
         assert_eq!(session.ready_sub_state(), all);
         // Flag-free kinds and the session-machine arrivals leave
@@ -3524,12 +3633,14 @@ mod tests {
             attach_acknowledged: false,
             exported: true,
             tagged: true,
+            export_id: 1,
         };
         let attached_unacked = VbReadySubState {
             attached: true,
             attach_acknowledged: false,
             exported: true,
             tagged: true,
+            export_id: 1,
         };
         assert_eq!(
             dispatch(&mut session, VbDispatchOp::Detach),
@@ -3639,6 +3750,7 @@ mod tests {
             attach_acknowledged: true,
             exported: true,
             tagged: true,
+            export_id: 1,
         };
         let mut session = ready_session();
         for op in [
@@ -3752,6 +3864,7 @@ mod tests {
                 attach_acknowledged: true,
                 exported: true,
                 tagged: false,
+                export_id: 1,
             }
         );
         // Pre-HELLO the attach pair refuses on state alone,
@@ -3790,6 +3903,7 @@ mod tests {
             attach_acknowledged: false,
             exported: true,
             tagged: true,
+            export_id: 1,
         };
         let mut session = ready_session();
         let _ = dispatch(&mut session, VbDispatchOp::Export);
@@ -3803,6 +3917,7 @@ mod tests {
                 attach_acknowledged: true,
                 exported: true,
                 tagged: true,
+                export_id: 1,
             }
         );
         assert_eq!(
@@ -4475,6 +4590,7 @@ mod tests {
                 attach_acknowledged: true,
                 exported: true,
                 tagged: true,
+                export_id: 1,
             }
         );
         assert!(session.is_func_request_outstanding(7));
@@ -4783,5 +4899,127 @@ mod tests {
             VbSessionEvent::Closed
         );
         assert_beside_states_empty(&refused);
+    }
+
+    // ── export_id mint (wave 16) ──
+
+    #[test]
+    fn dispatch_export_id_mints_once_stable_through_detach_and_clears_on_exit() {
+        // Wave-16 value skeleton: `export_id` starts at `0`
+        // (none), the first accepted Export OR ExportAck
+        // mints the session-local counter's first value (`1`),
+        // re-export while already exported does NOT remint
+        // (id stable), the detach pair leaves the minted id
+        // standing with `exported` (wave-13 decision mirrored),
+        // and every Ready exit — BYE, the BYE_ACK confirm,
+        // close(), and the version-refusal entry into Closed —
+        // resets it to `0` with EMPTY (wave-15 paths). The
+        // value is skeleton-local: no payload or event carries
+        // it, so only the held sub-state is asserted.
+        assert_eq!(VbReadySubState::EMPTY.export_id, 0);
+        assert!(VbReadySubState::EMPTY.is_clear());
+
+        // Mint-once via Export, stability across the other
+        // export kind and repeated re-export.
+        let mut session = ready_session();
+        assert_eq!(session.ready_sub_state().export_id, 0);
+        assert!(!session.ready_sub_state().exported);
+        let _ = dispatch(&mut session, VbDispatchOp::Export);
+        assert_eq!(session.ready_sub_state().export_id, 1, "first Export mints 1");
+        assert!(session.ready_sub_state().exported);
+        assert!(!session.ready_sub_state().is_clear());
+        for op in [
+            VbDispatchOp::ExportAck,
+            VbDispatchOp::Export,
+            VbDispatchOp::ExportAck,
+        ] {
+            let _ = dispatch(&mut session, op);
+            assert_eq!(
+                session.ready_sub_state().export_id, 1,
+                "{op:?} while already exported does not remint"
+            );
+        }
+        // Detach pair leaves the minted id standing.
+        let _ = dispatch(&mut session, VbDispatchOp::Attach);
+        assert_eq!(session.ready_sub_state().export_id, 1);
+        for op in [VbDispatchOp::Detach, VbDispatchOp::DetachAck] {
+            let _ = dispatch(&mut session, op);
+            assert_eq!(
+                session.ready_sub_state().export_id, 1,
+                "{op:?} leaves the minted id standing"
+            );
+            assert!(session.ready_sub_state().exported);
+            assert!(!session.ready_sub_state().attached);
+        }
+        // Non-exit arrivals preserve the minted id exactly.
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::RefusedBadState {
+                code: VB_ERR_BAD_STATE,
+            }
+        );
+        assert_eq!(session.ready_sub_state().export_id, 1, "second HELLO preserves");
+        assert_eq!(session.on_non_hello(), VbSessionEvent::NonHelloAccepted);
+        assert_eq!(session.ready_sub_state().export_id, 1, "non-HELLO preserves");
+        // BYE exit clears to 0 with EMPTY; the confirm keeps 0.
+        let _ = dispatch(&mut session, VbDispatchOp::Bye);
+        assert!(session.is_awaiting_bye_ack());
+        assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
+        assert_eq!(session.ready_sub_state().export_id, 0, "BYE clears the id");
+        let _ = dispatch(&mut session, VbDispatchOp::ByeAck);
+        assert!(session.is_closed());
+        assert_eq!(session.ready_sub_state().export_id, 0, "BYE_ACK keeps 0");
+
+        // Mint-once via ExportAck first (either kind mints).
+        let mut ack_first = ready_session();
+        let _ = dispatch(&mut ack_first, VbDispatchOp::ExportAck);
+        assert_eq!(ack_first.ready_sub_state().export_id, 1, "first ExportAck mints 1");
+        let _ = dispatch(&mut ack_first, VbDispatchOp::Export);
+        assert_eq!(ack_first.ready_sub_state().export_id, 1, "then Export does not remint");
+        // close() exit from Ready clears to 0.
+        assert_eq!(ack_first.close(), VbSessionEvent::Closed);
+        assert_eq!(ack_first.ready_sub_state(), VbReadySubState::EMPTY);
+        assert_eq!(ack_first.ready_sub_state().export_id, 0, "close clears the id");
+
+        // Nothing mints pre-HELLO, on a refused attach, or on
+        // a detach with nothing exported; the refused attach
+        // still refuses after such a detach.
+        let mut pre = VbSession::new();
+        for op in [VbDispatchOp::Export, VbDispatchOp::ExportAck] {
+            assert_eq!(
+                dispatch(&mut pre, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "{op:?} pre-HELLO"
+            );
+            assert_eq!(pre.ready_sub_state().export_id, 0, "pre-HELLO mints nothing");
+        }
+        let _ = pre.on_hello(VbHello::new(1, 1, 0));
+        assert!(pre.is_ready());
+        assert_eq!(pre.ready_sub_state().export_id, 0, "Ready entry starts at 0");
+        assert_eq!(
+            dispatch(&mut pre, VbDispatchOp::Attach),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(pre.ready_sub_state().export_id, 0, "refused attach mints nothing");
+        let _ = dispatch(&mut pre, VbDispatchOp::Detach);
+        assert_eq!(pre.ready_sub_state().export_id, 0, "bare detach fabricates no id");
+
+        // Version-refusal entry holds no id, and a later
+        // perfect HELLO cannot reopen it into a minted Ready.
+        let mut refused = VbSession::new();
+        assert_eq!(
+            refused.on_hello(VbHello::new(0, 0, 0)),
+            VbSessionEvent::HelloRefused {
+                error: VbVersionError::PeerBelowMin,
+                code: VB_ERR_UNSUPPORTED_VERSION,
+            }
+        );
+        assert!(refused.is_closed());
+        assert_eq!(refused.ready_sub_state(), VbReadySubState::EMPTY);
+        assert_eq!(refused.ready_sub_state().export_id, 0);
     }
 }
