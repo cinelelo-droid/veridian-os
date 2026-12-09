@@ -185,4 +185,79 @@ mod tests {
             "shared/src/lib.rs must declare the ported module"
         );
     }
+
+    // ── 4. Frame bounds + negotiation refusals (Wave-6 union pins) ──
+
+    /// VB1 §2 frame bounds hold at the wire edges host-side: the
+    /// largest frame is exactly header + max payload, every bound
+    /// accepts its ceiling, and ceiling+1 is a typed refusal.
+    #[test]
+    fn vb1_frame_bounds_pin_at_the_edges() {
+        use crate::vb_frame_bounds::{
+            VbBoundErr, check_err_detail_len, check_frame_size, check_inflight, check_name_len,
+            check_payload_len,
+        };
+
+        assert_eq!(
+            vb::VB_MAX_FRAME,
+            vb::VB_HDR_LEN + vb::VB_MAX_PAYLOAD as usize
+        );
+        assert_eq!(check_frame_size(vb::VB_MAX_FRAME), Ok(()));
+        assert_eq!(
+            check_frame_size(vb::VB_MAX_FRAME + 1),
+            Err(VbBoundErr::FrameOversize)
+        );
+        assert_eq!(check_payload_len(vb::VB_MAX_PAYLOAD), Ok(()));
+        assert_eq!(
+            check_payload_len(vb::VB_MAX_PAYLOAD + 1),
+            Err(VbBoundErr::PayloadOversize)
+        );
+        assert_eq!(check_err_detail_len(vb::VB_ERR_DETAIL_MAX), Ok(()));
+        assert_eq!(
+            check_err_detail_len(vb::VB_ERR_DETAIL_MAX + 1),
+            Err(VbBoundErr::ErrDetailOversize)
+        );
+        assert_eq!(check_name_len(vb::VB_NAME_MAX), Ok(()));
+        assert_eq!(
+            check_name_len(vb::VB_NAME_MAX + 1),
+            Err(VbBoundErr::NameOversize)
+        );
+        assert_eq!(check_inflight(vb::VB_MAX_INFLIGHT), Ok(()));
+        assert_eq!(
+            check_inflight(vb::VB_MAX_INFLIGHT + 1),
+            Err(VbBoundErr::InflightFull)
+        );
+    }
+
+    /// HELLO negotiation against the frozen [1,1] window: the exact
+    /// window negotiates; every disjoint or inverted peer window is
+    /// a typed refusal, never a silent fallback.
+    #[test]
+    fn vb1_version_negotiation_refusals_are_typed() {
+        use crate::vb_decide::{VbVersionError, negotiate_version};
+
+        assert_eq!(
+            negotiate_version(vb::VB_VERSION_MIN, vb::VB_VERSION_MAX),
+            Ok(1)
+        );
+        assert_eq!(negotiate_version(1, 1), Ok(1));
+        assert_eq!(
+            negotiate_version(0, 0),
+            Err(VbVersionError::PeerBelowMin)
+        );
+        assert_eq!(
+            negotiate_version(2, 2),
+            Err(VbVersionError::PeerAboveMax)
+        );
+        assert_eq!(
+            negotiate_version(2, 9),
+            Err(VbVersionError::PeerAboveMax)
+        );
+        assert_eq!(
+            negotiate_version(5, 3),
+            Err(VbVersionError::InvertedWindow)
+        );
+        // Wide/straddling windows clamp to the frozen version.
+        assert_eq!(negotiate_version(0, u16::MAX), Ok(1));
+    }
 }
