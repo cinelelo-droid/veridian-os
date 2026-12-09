@@ -22,8 +22,9 @@
 use crate::cap::capability::{CapRights, CapType, Capability};
 use crate::spawn::{
     elf_entry_and_exec_windows, exec_window_for_pte_walk, validate_caps, validate_entry_and_caps,
-    validate_entry_mapped, ExecWindow, SpawnError, SpawnRequest, SpawnTable, ENTRY_PAGE_SIZE,
-    MAX_ARG_BLOCK, MAX_EXEC_WINDOWS, MAX_INIT_CAPS, PTE_NO_EXECUTE, PTE_PRESENT, PTE_USER,
+    validate_entry_mapped, walk_levels_unchanged, ExecWindow, SpawnError, SpawnRequest,
+    SpawnTable, ENTRY_PAGE_SIZE, MAX_ARG_BLOCK, MAX_EXEC_WINDOWS, MAX_INIT_CAPS, PTE_NO_EXECUTE,
+    PTE_PRESENT, PTE_USER,
 };
 
 const TEXT_BASE: u64 = 0x400_000;
@@ -880,12 +881,8 @@ fn tcb_configure_door_spawn_rewalk<const N: usize>(
     };
     validate_entry_mapped(entry, &first_windows[..first_n])?;
     let second_window = exec_window_for_pte_walk(entry, second_levels);
-    let unchanged = second_window == first_window
-        && second_levels.len() == first_levels.len()
-        && first_levels
-            .iter()
-            .zip(second_levels.iter())
-            .all(|(a, b)| a & !LVL_AD_MASK == b & !LVL_AD_MASK);
+    let unchanged =
+        second_window == first_window && walk_levels_unchanged(first_levels, second_levels);
     if !unchanged {
         return Err(SpawnError::EntryPointUnmapped);
     }
@@ -1151,7 +1148,7 @@ fn tcb_configure_door_validates_entry_before_alloc_and_commit_pin() {
         .find("pmm.allocate(0)")
         .expect("CONFIGURE auto-provisioned stack allocation must exist");
     let commit_at = arm
-        .find("configure_user_thread_identity(")
+        .find("configure_user_thread_identity_checked(")
         .expect("CONFIGURE identity commit must exist");
     assert!(
         vals[0] < alloc_at,
@@ -1190,5 +1187,251 @@ fn tcb_configure_door_validates_entry_before_alloc_and_commit_pin() {
     assert!(
         seg[..ret_at].contains("err.reason()"),
         "re-walk refusal must report the spn- reason"
+    );
+}
+
+// ---------------------------------------------------------------------
+// Lane 3 proc7: funnel-level re-walk inside
+// `configure_user_thread_identity_inner` (kernel/src/sched/
+// scheduler.rs). The funnel re-walks under its own admission guard
+// and the target THREAD lock, immediately before the first commit
+// assignment: the fresh window must re-pass spawn admission and,
+// for the checked door entry, the fresh levels must match the
+// door's first-walk baseline (accessed/dirty masked). The plain
+// entry validates the fresh walk standalone. Production mirrors
+// below call the real `walk_levels_unchanged` /
+// `exec_window_for_pte_walk` / `validate_entry_mapped` helpers and
+// claim a ledger slot only when the funnel would commit, so a
+// refusal asserts zero state change exactly as production refuses
+// with zero identity change.
+// ---------------------------------------------------------------------
+
+/// Funnel mirror (proc7): `baseline = Some(first-walk levels)` is
+/// the checked door entry; `None` is the plain identity entry,
+/// which still requires the fresh walk to validate standalone.
+fn tcb_configure_funnel_spawn<const N: usize>(
+    table: &mut SpawnTable<N>,
+    entry: u64,
+    baseline: Option<&[u64]>,
+    fresh_levels: &[u64],
+) -> Result<usize, SpawnError> {
+    let fresh_window = exec_window_for_pte_walk(entry, fresh_levels);
+    let mut fresh_windows = [ExecWindow { base: 0, len: 0 }; 1];
+    let fresh_n = match fresh_window {
+        Some(w) => {
+            fresh_windows[0] = w;
+            1
+        }
+        None => 0,
+    };
+    let validation = validate_entry_mapped(entry, &fresh_windows[..fresh_n]);
+    let unchanged = match baseline {
+        None => true,
+        Some(expected) => walk_levels_unchanged(expected, fresh_levels),
+    };
+    if validation.is_err() || !unchanged {
+        return Err(match validation {
+            Err(err) => err,
+            Ok(()) => SpawnError::EntryPointUnmapped,
+        });
+    }
+    table.spawn(&SpawnRequest {
+        entry,
+        args: &[1u8],
+        caps: &[good_cap()],
+        exec_windows: &fresh_windows[..fresh_n],
+    })
+}
+
+/// Refused (proc7 mutation): the entry page was remapped to a
+/// different frame after the door's re-walk passed — only the
+/// funnel divergence check refuses. The premise assert proves
+/// re-validation alone would pass, so the refusal comes from the
+/// baseline comparison, with nothing claimed.
+#[test]
+fn tcb_configure_funnel_rewalk_remap_mutation_allocates_nothing() {
+    let entry = TEXT_BASE + 0x10;
+    let baseline = [LVL_USER_EXEC; 4];
+    let fresh = [
+        LVL_USER_EXEC,
+        LVL_USER_EXEC,
+        LVL_USER_EXEC,
+        LVL_USER_EXEC | 0x0020_0000,
+    ];
+    assert_eq!(
+        exec_window_for_pte_walk(entry, &fresh),
+        exec_window_for_pte_walk(entry, &baseline),
+        "premise: remapped walk re-validates cleanly on its own"
+    );
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    assert_eq!(
+        tcb_configure_funnel_spawn(&mut table, entry, Some(&baseline), &fresh),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+    assert_eq!(counts(&table), before);
+}
+
+/// Refused (proc7 mutation): the entry page was unmapped (or went
+/// NX) after the door's re-walk passed. Both classes refuse at the
+/// funnel with nothing claimed; unmapped keeps the
+/// EntryPointUnmapped class.
+#[test]
+fn tcb_configure_funnel_rewalk_unmapped_or_nx_mutation_allocates_nothing() {
+    let entry = TEXT_BASE + 0x10;
+    let baseline = [LVL_USER_EXEC; 4];
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let cases: &[&[u64]] = &[
+        &[LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_ABSENT],
+        &[LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_NX],
+        &[LVL_ABSENT],
+    ];
+    for fresh in cases.iter().copied() {
+        assert_eq!(
+            tcb_configure_funnel_spawn(&mut table, entry, Some(&baseline), &fresh),
+            Err(SpawnError::EntryPointUnmapped),
+            "diverged fresh walk {fresh:?} must refuse at the funnel"
+        );
+    }
+    assert_eq!(counts(&table), before);
+}
+
+/// Admitted (proc7 precision): accessed/dirty bits set by the CPU
+/// between the door walks and the funnel walk are not an owner
+/// edit — the masked divergence check admits and claims one slot.
+#[test]
+fn tcb_configure_funnel_rewalk_ad_bits_only_admitted() {
+    let entry = TEXT_BASE + 0x10;
+    let baseline = [LVL_USER_EXEC; 4];
+    let fresh = [LVL_USER_EXEC | LVL_AD_MASK; 4];
+    assert!(walk_levels_unchanged(&baseline, &fresh));
+    let mut table = SpawnTable::<4>::new();
+    assert_eq!(
+        tcb_configure_funnel_spawn(&mut table, entry, Some(&baseline), &fresh),
+        Ok(0)
+    );
+    assert_eq!((table.used(), table.free()), (1, 3));
+}
+
+/// Standalone funnel (plain identity entry, no baseline): a fresh
+/// user+executable walk admits; an NX or absent walk refuses with
+/// its validation class and nothing claimed — direct funnel
+/// callers are admission-checked at commit time.
+#[test]
+fn tcb_configure_funnel_standalone_validates_fresh_walk() {
+    let entry = TEXT_BASE + 0x10;
+    let good = [LVL_USER_EXEC; 4];
+    let mut table = SpawnTable::<4>::new();
+    assert_eq!(
+        tcb_configure_funnel_spawn(&mut table, entry, None, &good),
+        Ok(0)
+    );
+    let before = counts(&table);
+    for fresh in [
+        [LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_NX],
+        [LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_ABSENT],
+    ] {
+        assert_eq!(
+            tcb_configure_funnel_spawn(&mut table, entry, None, &fresh),
+            Err(SpawnError::EntryPointUnmapped)
+        );
+    }
+    assert_eq!(counts(&table), before);
+    // Malformed entry keeps its distinct class at the funnel.
+    assert_eq!(
+        tcb_configure_funnel_spawn(&mut table, 0, None, &good),
+        Err(SpawnError::InvalidEntryPoint)
+    );
+    assert_eq!(counts(&table), before);
+}
+
+/// Source pin (proc7): the funnel inner re-walks the entry under
+/// its own admission guard and the THREAD lock, immediately
+/// before the first commit assignment; the refusal segment
+/// balances the guard and reports the SpawnError reason class,
+/// touching no identity field. The CONFIGURE arm passes its
+/// first-walk levels as the checked baseline.
+#[test]
+fn tcb_configure_funnel_rewalk_before_commit_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let inner_at = src
+        .find("fn configure_user_thread_identity_inner(")
+        .expect("funnel inner must exist");
+    let rest = &src[inner_at..];
+    let inner_end = rest
+        .find("/// Start thread execution.")
+        .expect("funnel inner must precede start_thread docs");
+    let inner = &rest[..inner_end];
+    let begin_at = inner
+        .find("vspace_thread_admission_begin(vspace)")
+        .expect("funnel admission begin must exist");
+    let inspect_at = inner
+        .find("inspect_page(VirtAddr::new(entry))")
+        .expect("funnel re-walk inspect_page must exist");
+    assert!(
+        begin_at < inspect_at,
+        "funnel re-walk must sit under the funnel's own admission guard"
+    );
+    let mutations = [
+        "entry_slot.switch_ctx =",
+        "entry_slot.tcb.context =",
+        "entry_slot.tcb.vspace_root =",
+        "entry_slot.tcb.state = ThreadState::Inactive;",
+    ];
+    let first_mutation = mutations
+        .iter()
+        .map(|m| {
+            inner
+                .find(m)
+                .unwrap_or_else(|| panic!("funnel commit assignment {m} must exist"))
+        })
+        .min()
+        .expect("at least one commit assignment");
+    assert!(
+        inspect_at < first_mutation,
+        "funnel re-walk must precede every identity commit assignment"
+    );
+    let refusal = &inner[inspect_at..first_mutation];
+    assert!(
+        refusal.contains("walk_levels_unchanged"),
+        "funnel divergence check must compare against the baseline"
+    );
+    assert!(
+        refusal.contains("SpawnError::EntryPointUnmapped.reason()"),
+        "funnel divergence must refuse EntryPointUnmapped-class"
+    );
+    assert!(
+        refusal.contains("err.reason()"),
+        "funnel validation refusal must report the SpawnError reason"
+    );
+    assert!(
+        refusal.contains("vspace_thread_admission_end(vspace)"),
+        "funnel refusal must balance the admission guard"
+    );
+    assert!(
+        !refusal.contains("entry_slot.switch_ctx")
+            && !refusal.contains("entry_slot.tcb.context")
+            && !refusal.contains("entry_slot.tcb.vspace_root")
+            && !refusal.contains("entry_slot.tcb.state ="),
+        "funnel refusal segment must touch no identity field"
+    );
+
+    let arm_src = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let arm_at = arm_src
+        .find("SYS_TCB_CONFIGURE =>")
+        .expect("SYS_TCB_CONFIGURE arm must exist");
+    let arm_rest = &arm_src[arm_at..];
+    let arm_end = arm_rest
+        .find("SYS_TCB_START =>")
+        .expect("next arm after SYS_TCB_CONFIGURE must remain SYS_TCB_START");
+    let arm = &arm_rest[..arm_end];
+    let call_at = arm
+        .find("scheduler::configure_user_thread_identity_checked(")
+        .expect("CONFIGURE arm must call the checked funnel entry");
+    let call_window = &arm[call_at..(call_at + 400).min(arm.len())];
+    assert!(
+        call_window.contains("&walk_levels[..walk_level_count]"),
+        "CONFIGURE arm must pass the first walk's levels as the funnel baseline"
     );
 }

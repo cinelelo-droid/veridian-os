@@ -3159,6 +3159,56 @@ pub fn configure_user_thread_identity(
     vspace: PhysAddr,
     cspace_root: Option<Capability>,
 ) -> Result<(), &'static str> {
+    configure_user_thread_identity_inner(
+        thread_idx,
+        generation,
+        entry,
+        user_stack_top,
+        vspace,
+        cspace_root,
+        None,
+    )
+}
+
+/// Lane 3 proc7: identity commit with a funnel-level re-walk. The
+/// syscall door passes the levels of its first walk as
+/// `expected_levels`; under this funnel's own admission guard and
+/// the target THREAD lock, immediately before the first commit
+/// assignment, the entry page is re-walked and the fresh levels
+/// must re-validate and match the baseline (accessed/dirty bits
+/// masked, via `sched::spawn::walk_levels_unchanged`). Any
+/// divergence or failed validation refuses before any identity
+/// field is touched, reporting the matching `SpawnError` reason
+/// (`spn-entry-unmapped` class for divergence).
+pub fn configure_user_thread_identity_checked(
+    thread_idx: usize,
+    generation: u64,
+    entry: u64,
+    user_stack_top: u64,
+    vspace: PhysAddr,
+    cspace_root: Option<Capability>,
+    expected_levels: &[u64],
+) -> Result<(), &'static str> {
+    configure_user_thread_identity_inner(
+        thread_idx,
+        generation,
+        entry,
+        user_stack_top,
+        vspace,
+        cspace_root,
+        Some(expected_levels),
+    )
+}
+
+fn configure_user_thread_identity_inner(
+    thread_idx: usize,
+    generation: u64,
+    entry: u64,
+    user_stack_top: u64,
+    vspace: PhysAddr,
+    cspace_root: Option<Capability>,
+    expected_levels: Option<&[u64]>,
+) -> Result<(), &'static str> {
     if !crate::mm::vmm::vspace_thread_admission_begin(vspace) {
         return Err("VSpace is being destroyed");
     }
@@ -3181,6 +3231,63 @@ pub fn configure_user_thread_identity(
         drop(thread);
         crate::mm::vmm::vspace_thread_admission_end(vspace);
         return Err("cannot configure an active or dying thread");
+    }
+
+    // Lane 3 proc7 funnel re-walk: still under this funnel's
+    // admission guard above and the target THREAD lock held here,
+    // and before any identity field is touched, re-walk the entry
+    // page in the commit VSpace. `inspect_page` takes no lock and
+    // allocates nothing, so holding the THREAD lock across it
+    // introduces no new lock ordering; the admission guard keeps
+    // the walked tables allocated (teardown is serialised, owner
+    // map/unmap is not — see sched::spawn residual note). The
+    // fresh window must re-pass spawn admission, and when the
+    // door supplied a baseline the fresh levels must match it
+    // (accessed/dirty masked). Divergence or failed validation
+    // refuses here, with zero identity change.
+    let inspection = PageTableManager::new_for_process(vspace).inspect_page(VirtAddr::new(entry));
+    let mut fresh_levels = [0u64; 4];
+    let mut fresh_level_count = 0usize;
+    fresh_levels[fresh_level_count] = inspection.pml4e;
+    fresh_level_count += 1;
+    if let Some(pdpte) = inspection.pdpte {
+        fresh_levels[fresh_level_count] = pdpte;
+        fresh_level_count += 1;
+    }
+    if let Some(pde) = inspection.pde {
+        fresh_levels[fresh_level_count] = pde;
+        fresh_level_count += 1;
+    }
+    if let Some(pte) = inspection.pte {
+        fresh_levels[fresh_level_count] = pte;
+        fresh_level_count += 1;
+    }
+    let fresh_window =
+        crate::sched::spawn::exec_window_for_pte_walk(entry, &fresh_levels[..fresh_level_count]);
+    let mut fresh_windows = [crate::sched::spawn::ExecWindow { base: 0, len: 0 }; 1];
+    let fresh_window_count = match fresh_window {
+        Some(window) => {
+            fresh_windows[0] = window;
+            1
+        }
+        None => 0,
+    };
+    let validation =
+        crate::sched::spawn::validate_entry_mapped(entry, &fresh_windows[..fresh_window_count]);
+    let unchanged = match expected_levels {
+        None => true,
+        Some(expected) => {
+            crate::sched::spawn::walk_levels_unchanged(expected, &fresh_levels[..fresh_level_count])
+        }
+    };
+    if validation.is_err() || !unchanged {
+        let reason = match validation {
+            Err(err) => err.reason(),
+            Ok(()) => crate::sched::spawn::SpawnError::EntryPointUnmapped.reason(),
+        };
+        drop(thread);
+        crate::mm::vmm::vspace_thread_admission_end(vspace);
+        return Err(reason);
     }
 
     entry_slot.switch_ctx = crate::arch::Context::new_user_thread(

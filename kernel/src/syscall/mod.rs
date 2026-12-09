@@ -1979,10 +1979,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // divergence (unmapped, remapped, supervisor, or NX)
             // refuses fail-closed with zero identity change; a
             // stack provisioned above is released, mirroring the
-            // commit-failure cleanup below. Residual gap (see
-            // sched::spawn module docs): the window between this
-            // final re-walk and the commit inside the funnel is
-            // still serialised only against VSpace teardown.
+            // commit-failure cleanup below. Proc7: the checked
+            // funnel call below re-walks a third time under its
+            // own admission guard immediately before committing
+            // (see sched::spawn module docs for the remaining
+            // funnel-internal residual).
             let reinspection = if crate::mm::vmm::vspace_thread_admission_begin(vspace_root) {
                 let walked = PageTableManager::new_for_process(vspace_root)
                     .inspect_page(VirtAddr::new(entry_point));
@@ -2013,15 +2014,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 entry_point,
                 &re_walk_levels[..re_walk_level_count],
             );
-            // Accessed (bit 5) / dirty (bit 6) may be set by the CPU
-            // without an owner edit; every other bit is mapping
-            // identity (present/user/NX plus table/frame addresses).
-            const AD_MASK: u64 = (1 << 5) | (1 << 6);
+            // Accessed/dirty masking is shared with the funnel
+            // check via `spawn::walk_levels_unchanged`.
             let walk_unchanged = reinspection.is_some()
-                && re_walk_level_count == walk_level_count
                 && re_entry_window == entry_window
-                && (0..walk_level_count)
-                    .all(|i| re_walk_levels[i] & !AD_MASK == walk_levels[i] & !AD_MASK);
+                && crate::sched::spawn::walk_levels_unchanged(
+                    &walk_levels[..walk_level_count],
+                    &re_walk_levels[..re_walk_level_count],
+                );
             let mut re_entry_windows = [crate::sched::spawn::ExecWindow { base: 0, len: 0 }; 1];
             let re_entry_window_count = match re_entry_window {
                 Some(window) => {
@@ -2051,13 +2051,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
-            match scheduler::configure_user_thread_identity(
+            // Proc7: checked funnel entry — the funnel re-walks
+            // under its own admission guard against the first
+            // walk's levels as baseline before committing; a
+            // funnel refusal lands in the Err branch below and
+            // releases the provisioned stack exactly as any
+            // commit failure does.
+            match scheduler::configure_user_thread_identity_checked(
                 target_idx,
                 target_identity.generation,
                 entry_point,
                 final_stack_top,
                 vspace_root,
                 cspace_root_override,
+                &walk_levels[..walk_level_count],
             ) {
                 Ok(()) => {
                     if let Some((old_vspace, old_phys, old_va)) = previous_provisioned {
