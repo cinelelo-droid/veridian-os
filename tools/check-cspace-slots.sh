@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# check-cspace-slots.sh — Lane 9 CPtr slot-convention gate (Wave-4, option a).
+# check-cspace-slots.sh — Lane 9 CPtr slot-convention gate (Wave-4, option a;
+# Wave-5 ad-hoc child-slot audit folded in, see S3/E1 below).
 #
-# SCOPE: registry/loader CPtr slot conventions. The kernel bootstrap CSpace
-# layout, the child-CSpace slot map, and the ADR-0005 agent-memory grant pool
-# are a static cross-crate contract with no runtime check: a renumbering in
-# one file silently mis-delivers caps in another. This gate pins the canon
-# and enforces sync, mechanically and without cargo/QEMU. Needs bash+python3.
+# SCOPE: registry/loader/init-spawned-child CPtr slot conventions. The kernel
+# bootstrap CSpace layout, the child-CSpace slot map, the ADR-0005
+# agent-memory grant pool, and the legacy init-spawned server-child
+# notification slots are a static cross-crate contract with no runtime
+# check: a renumbering in one file silently mis-delivers caps in another.
+# This gate pins the canon and enforces sync, mechanically and without
+# cargo/QEMU. Needs bash+python3.
 #
 # SLOT CONVENTION (audited at solo-integration tip 0b4001c50):
 #
@@ -31,6 +34,41 @@
 #   Alias L2 — init/src/registry_srv.rs keeps ONE pinned local alias
 #     (CHILD_CSPACE_REGISTRY_SLOT) because the registry payload link section
 #     (.registry_srv.text) cannot link libveridian; its value must equal S2.
+#   Canon S3 (Wave-5 audit, CANON verdict) — init/src/runtime.rs:80-81 owns
+#     the legacy init-spawned server-child notification pair:
+#     CHILD_SRV_WAIT_NOTIF_SLOT=10, CHILD_SRV_SIGNAL_NOTIF_SLOT=11.
+#     Covers the shmem, console, and shell children, which predate the
+#     loader agent map: every such child waits on slot 10 and signals slot
+#     11. Per-child occupants differ (shmem: P2C/C2P; console:
+#     CON_NOTIF/SHELL_NOTIF; shell: SHELL_NOTIF/CON_NOTIF) but the
+#     wait-10/signal-11 direction is uniform. Before Wave-5 these were raw
+#     10/11 literals on BOTH the spawn side (cnode_copy dest: main.rs:3909,
+#     :3912, :5277, :5280, :5295, :5298) and the payload side (*_wait/
+#     *_signal arg: main.rs:1143, :1162, :4436, :4451, :4618, :4924),
+#     linked only by comments — including two stale comments naming
+#     SHMEM_NOTIF_P2C_SLOT / SHMEM_NOTIF_C2P_SLOT symbols that never
+#     existed (removed).
+#   Carve-out E1 (Wave-5 audit, CARVE-OUT verdict) — init/src/runtime.rs
+#     ECHO_SERVICE_ENDPOINT_SLOT=2 / ECHO_SENDONLY_ENDPOINT_SLOT=3 are
+#     deliberately NOT in S2 and need no gate pin. WHY: the echo child is a
+#     legacy init-spawned test service whose cspace aligns with S2 only at
+#     slots 0/1 (self via CHILD_CSPACE_SELF_SLOT, registry via
+#     CHILD_CSPACE_REGISTRY_SLOT); its slots 2/3 carry endpoint caps, not
+#     the S2 scratch-frame/self-endpoint, because the echo service has no
+#     loader-provided scratch frame. Both consts are single-sourced in
+#     runtime.rs:44-45 and used symbolically at every site — spawn
+#     (main.rs:1415-1430 cnode_copy/cnode_mint, main.rs:1596-1606 R01B3
+#     echo CSpace setup) and payload (main.rs:878 caps array, :903 recv,
+#     :922/:933/:946 replies) — so parent and child cannot drift apart;
+#     a value pin would only restate the single source. Verified 2026-12-09:
+#     no raw 2/3 cspace literals exist (remaining `, 2)`/`, 3)` hits are CPU
+#     ids in tcb_migrate/tcb_create and string lengths in shell_write_str/
+#     raw_eq, not slots).
+#   Lookalikes examined and EXCLUDED (not child slots, must stay raw):
+#     main.rs:369 cnode_move root-cnode move-test scratch slot;
+#     main.rs:5264 retype_cnode_into radix-bits 11 (not a slot);
+#     main.rs:4907/:4939 shell_write_str length 10; main.rs:5283
+#     framebuffer untyped slot 21.
 #
 # What the gate enforces:
 #   1. all canon sources exist (fail-closed);
@@ -43,7 +81,12 @@
 #   6. every CHILD_CSPACE_* reference in init/agents resolves to an S2 name;
 #   7. child worker ranges (base + LLM_WORKER_COUNT) are pairwise disjoint
 #      and disjoint from base slots 0..3; the AGENT_MEM pool is disjoint from
-#      the root-cnode bootstrap slots.
+#      the root-cnode bootstrap slots;
+#   8. S3 values equal the pinned convention above; init/src/main.rs uses
+#      the S3 symbols at all 12 wait/signal sites (6 each) and keeps no raw
+#      10/11 in cnode_copy dest position or *_wait/*_signal arg position;
+#   9. (documents E1) no check: ECHO_* slots stay single-sourced symbols in
+#      init/src/runtime.rs by construction (see carve-out above).
 #
 # Standalone: run from anywhere, no arguments (optional argv[1] = repo root,
 # used by negative-probe fixtures). Exit 0 = pass, 1 = violation.
@@ -56,6 +99,7 @@ KERNEL_SPACE="$ROOT/kernel/src/cap/space.rs"
 REGISTRY_SRV="$ROOT/init/src/registry_srv.rs"
 LOADER="$ROOT/init/src/loader.rs"
 INIT_MAIN="$ROOT/init/src/main.rs"
+RUNTIME="$ROOT/init/src/runtime.rs"
 AGENT_DIRS="llm_agent/src vision_agent registry/src crates/virtio-blk-driver/src"
 
 fail() { echo "FAIL: $1"; exit 1; }
@@ -65,16 +109,17 @@ fail() { echo "FAIL: $1"; exit 1; }
 [ -f "$KERNEL_SPACE" ] || fail "kernel cap space missing: $KERNEL_SPACE"
 [ -f "$REGISTRY_SRV" ] || fail "registry payload missing: $REGISTRY_SRV"
 [ -f "$LOADER" ] || fail "loader missing: $LOADER"
+[ -f "$RUNTIME" ] || fail "init runtime slot canon missing: $RUNTIME"
 command -v python3 >/dev/null 2>&1 || fail "python3 not found"
 
 for d in $AGENT_DIRS; do
     [ -d "$ROOT/$d" ] || fail "agent dir missing: $ROOT/$d"
 done
 
-python3 - "$SHARED_ABI" "$USERLAND_TYPES" "$KERNEL_SPACE" "$REGISTRY_SRV" "$LOADER" "$INIT_MAIN" "$ROOT" "$AGENT_DIRS" <<'EOF'
+python3 - "$SHARED_ABI" "$USERLAND_TYPES" "$KERNEL_SPACE" "$REGISTRY_SRV" "$LOADER" "$INIT_MAIN" "$ROOT" "$AGENT_DIRS" "$RUNTIME" <<'EOF'
 import re, sys, os
 
-shared_p, types_p, space_p, regsrv_p, loader_p, main_p, root, agent_dirs = sys.argv[1:9]
+shared_p, types_p, space_p, regsrv_p, loader_p, main_p, root, agent_dirs, runtime_p = sys.argv[1:10]
 
 def read(p):
     try:
@@ -89,7 +134,7 @@ def consts(src):
     out = {}
     for line in src.splitlines():
         code = line.split("//")[0]
-        m = re.match(r"\s*(pub\s+(crate\s+)?)?const\s+([A-Za-z0-9_]+)\s*:[^=]+=\s*(.+?)\s*;\s*$", code)
+        m = re.match(r"\s*(pub(\(crate\))?\s+)?const\s+([A-Za-z0-9_]+)\s*:[^=]+=\s*(.+?)\s*;\s*$", code)
         if m:
             out[m.group(3)] = m.group(4).strip()
     return out
@@ -254,10 +299,47 @@ for ai, (an, a) in enumerate(fams):
         if a & b:
             bad(f"child-cspace overlap: {an} {sorted(a)} vs {bn} {sorted(b)}")
 
+# --- 8. S3 legacy server-child notification pair -----------------------------
+runtime = consts(read(runtime_p))
+PIN_S3 = {"CHILD_SRV_WAIT_NOTIF_SLOT": 10, "CHILD_SRV_SIGNAL_NOTIF_SLOT": 11}
+for name, want in PIN_S3.items():
+    if name not in runtime:
+        bad(f"{name} missing from init runtime canon {runtime_p}")
+    elif num(runtime[name]) != want:
+        bad(f"{name} = {runtime[name]} in init runtime canon, convention pins {want}")
+for fpath, label in [(loader_p, "loader"), (regsrv_p, "registry payload")]:
+    for n in consts(read(fpath)):
+        if n.startswith("CHILD_SRV_"):
+            bad(f"{n} redefined in {label} ({fpath}) — import it from init runtime")
+main_src = read(main_p)
+nwait = len(re.findall(r"CHILD_SRV_WAIT_NOTIF_SLOT", main_src))
+nsig = len(re.findall(r"CHILD_SRV_SIGNAL_NOTIF_SLOT", main_src))
+if nwait < 6:
+    bad(f"CHILD_SRV_WAIT_NOTIF_SLOT used {nwait}x in init main, want >= 6 (3 spawn + 3 payload)")
+if nsig < 6:
+    bad(f"CHILD_SRV_SIGNAL_NOTIF_SLOT used {nsig}x in init main, want >= 6 (3 spawn + 3 payload)")
+for m in re.finditer(r"cnode_copy\s*\((.*?)\)", main_src, re.DOTALL):
+    args = m.group(1).split(",")
+    if len(args) >= 3:
+        dest = re.sub(r"/\*.*?\*/", "", args[2]).strip()
+        if dest in ("10", "11"):
+            line = main_src.count("\n", 0, m.start()) + 1
+            bad(f"raw child slot {dest} in cnode_copy dest near {main_p}:{line} — use the S3 symbol")
+for i, line in enumerate(main_src.splitlines(), 1):
+    code = line.split("//")[0]
+    if re.search(r"(?:shmem_srv_wait|console_srv_wait|shell_wait)\s*\(\s*(10|11)\s*\)", code):
+        bad(f"raw child slot in wait call at {main_p}:{i} — use the S3 symbol")
+    if re.search(r"(?:shmem_srv_signal|console_srv_signal|shell_signal)\s*\(\s*(10|11)\s*,", code):
+        bad(f"raw child slot in signal call at {main_p}:{i} — use the S3 symbol")
+s3vals = {num(runtime[n]) for n in PIN_S3 if num(runtime.get(n, "")) is not None}
+if s3vals & base:
+    bad(f"S3 server-child slots {sorted(s3vals)} overlap loader-agent base slots {sorted(base)}")
+
 if errors:
     sys.exit(1)
 print(f"PASS: CPtr slot convention in sync "
       f"({len(PIN_S1)} CSPACE + pool{POOL_WANT} mirrored in kernel; "
       f"{len(PIN_S2)} CHILD_CSPACE pinned; "
-      f"{nrefs} CHILD refs resolve; worker ranges disjoint)")
+      f"{nrefs} CHILD refs resolve; worker ranges disjoint; "
+      f"S3 wait/signal x{nwait}/x{nsig} symbolic, no raw 10/11 in slot positions)")
 EOF

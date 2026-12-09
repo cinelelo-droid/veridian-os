@@ -67,6 +67,18 @@ pub(crate) const CPTR_TEST_ECHO_RODATA_FRAME_BASE: u64 = 1300;
 pub(crate) const TEST_REGISTRY_PAGER_SLOT: u64 = 31;
 
 // Standardized Child Process CSpace Slots
+//
+// Legacy init-spawned server children (shmem, console, shell) share one
+// two-slot notification convention that predates the loader agent map in
+// libveridian: every such child waits on slot 10 and signals slot 11.
+// Which capability sits in each slot differs per child (shmem: P2C/C2P;
+// console: CON_NOTIF/SHELL_NOTIF; shell: SHELL_NOTIF/CON_NOTIF), but the
+// wait-10/signal-11 direction is uniform, so one symbol pair covers both
+// the spawn side (cnode_copy dest) and the payload side (*_wait/*_signal
+// arg). Values enforced by tools/check-cspace-slots.sh — update the gate
+// canon first, never these lines alone.
+pub(crate) const CHILD_SRV_WAIT_NOTIF_SLOT: u64 = 10;
+pub(crate) const CHILD_SRV_SIGNAL_NOTIF_SLOT: u64 = 11;
 
 // Phase 7 dedicated slots (start from 48 to avoid conflicts)
 pub(crate) const CPTR_P7_FAULT_ENDPOINT: u64 = 80;
