@@ -566,6 +566,58 @@ class BootStepMarkerTests(unittest.TestCase):
         )
         self.assertFalse(parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"])
 
+    def test_carried_but_unprinted_madt_xsdt_layout_suffixes_not_matched(self):
+        # Carried-but-unprinted layout fields: LinuxGuestLayout
+        # carries acpi_madt_gpa / acpi_xsdt_gpa (vmx.rs struct,
+        # populated from LINUX_GUEST_MADT_GPA / LINUX_GUEST_XSDT_GPA
+        # in linux_boot.rs; MADT landed wave-18, XSDT wave-19), but
+        # the [HYP-LINUX] layout serial_println! format ends at
+        # acpi_fadt={:#x} -- madt/xsdt are never printed. Pin the
+        # current blind spot truthfully: the current fadt shape
+        # matches, while a synthetic line also carrying
+        # acpi_madt=/acpi_xsdt= suffixes does NOT count. If the
+        # integrator later prints those fields, this test must be
+        # updated together with the pattern (advisory only).
+        root = Path(__file__).resolve().parent.parent
+        vmx = (root / "kernel/src/arch/x86_64/vmx.rs").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("pub acpi_madt_gpa: u64,", vmx)
+        self.assertIn("pub acpi_xsdt_gpa: u64,", vmx)
+        self.assertIn(
+            "[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} "
+            "kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} "
+            "acpi_rsdt={:#x} acpi_fadt={:#x}",
+            vmx,
+        )
+        self.assertNotIn("acpi_madt={:#x}", vmx)
+        self.assertNotIn("acpi_xsdt={:#x}", vmx)
+        prefix = (
+            "[HYP-LINUX] layout boot_params=0x91000 cmdline=0x98000+42 "
+            "kernel=0x1000000+12345 initramfs=None+0"
+        )
+        current_fadt_line = (
+            prefix
+            + " acpi_rsdp=0xe0000 acpi_rsdt=0xe0030 acpi_fadt=0xe0060\n"
+        )
+        _, parsed, _ = verdict_of(GREEN_LOG + current_fadt_line, GREEN_SIDECAR)
+        self.assertTrue(parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"])
+        for suffixed_line in (
+            current_fadt_line.rstrip("\n") + " acpi_madt=0xe0140\n",
+            current_fadt_line.rstrip("\n") + " acpi_xsdt=0xe0180\n",
+            current_fadt_line.rstrip("\n")
+            + " acpi_madt=0xe0140 acpi_xsdt=0xe0180\n",
+        ):
+            verdict, parsed, _ = verdict_of(
+                GREEN_LOG + suffixed_line, GREEN_SIDECAR
+            )
+            self.assertFalse(
+                parsed["boot_markers"]["boot_vmx_linux_layout_acpi_rsdp"],
+                f"madt/xsdt-suffixed layout must not count: {suffixed_line!r}",
+            )
+            self.assertEqual(parsed["boot_markers_found"], 0)
+            self.assertEqual(verdict, "GREEN")
+
     def test_wave14_nonserial_new_literals_deliberately_excluded(self):
         # Vocabulary completeness for the wave-14 non-test kernel/init
         # diff: the [HYP-LINUX] layout format string above is the only
