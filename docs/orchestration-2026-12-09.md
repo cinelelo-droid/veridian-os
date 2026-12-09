@@ -60,6 +60,38 @@ lane5-vbdecide(1) lane7-remote(1) lane7-sysarg(1) lane9-adhoc(2, partly
 cherry-picked as 5c84aa81c) lane9-console(1) lane9-iomem(1) lane9-repro(1)
 lane9-scratch(1). Architect reviews diffs + gates before any merge.
 
+## Wave-2 (orch2) outcomes — integrated 2026-12-09
+
+New integration tip: `1dbbb0dff` (on top of pinned `4531a4be9` + dashboard
+`e99faceaa`). Merged APPROVED, in order: lane8-verify `ec61ec5e2` (doc),
+lane6-boot `ead539543` (runbook + PTE pins), lane4-linuxboot `7434df9c5`
+(B1-B10 inventory + vocab tests), lane3-proc `d63e66a37` (registry
+restart-safety, exit re-wait, spawn admission, sweep of met deaths; one
+lib.rs union conflict resolved keeping all registrations), lane5-bridge
+`1dbbb0dff` (VB1 contract union S1/S2/S4/S5/S6 + decision core).
+
+Architect gate on integrated tip (independent runs): r01a-host full suite
+1207 passed / 0 failed / 19 ignored + 19 doctests; check-abi-freeze PASS;
+check-cspace-slots PASS; check-inv-sym-parity PASS; shared check PASS;
+bare-metal checks PASS (kernel 446 pre-existing warnings, init 11).
+TESTED only — nothing here is BOOTED; QEMU still absent.
+
+Lanes 1/2/7/9 were blocked by pre-existing dirty worktrees (no lane edits
+made). Architect preserved that work on its own branches: lane1-tokenize
+`5265f872f` (shell_tokenize.rs), lane2-path `9b6271d2f` (staged resolve
+work), lane7-irqlock `beed3cce3` (IRQ-lock masking draft + tests),
+lane9-esp-repro `1affb6a8c` (build-esp.sh). All four worktrees clean after.
+
+Lane 8 verdicts carried into wave 3: sysarg APPROVE; remote
+REQUEST-CHANGES (doc-only: absent decision-doc citation, vector 254 vs
+real preemption IPI 250); F-IRQ-11 HEALED; F-GC-2 local HEALED / remote
+OPEN (protocol-only, no IPI wiring; SMP KVM gate blocked without QEMU).
+
+Resources at merge time (measured): 12 vCPU host, 15 GiB RAM total,
+3.9 GiB used / 11 GiB available, load <2. Disk is the binding constraint:
+4.9 G free (94% used). Per-agent attribution unavailable (shared cargo
+target); lanes serialize through the cargo lock on the shared target dir.
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
