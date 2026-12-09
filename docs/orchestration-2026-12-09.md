@@ -1112,6 +1112,48 @@ exit 0 (ELF 336192 B, sha256 edde5e0f... unchanged); D1 pin fresh
 `e4af856c...5f4a` 8388608 B; ESP --check-pin MATCH (15677440 B).
 TESTED only — still nothing BOOTED (QEMU absent). Disk 7.7G free (90%).
 
+## Wave 29 (base 694fe2c95, integrated tip d118e71f6)
+
+All 9 lanes reviewed APPROVE, merged low-to-high risk. Lane 2
+`orch2/lane2-vfs27` non-flush partial mutations FIXED: create had
+no admission pre-check (phantom file unflushed at full table) and
+open pre-checked slot but not counter room (truncate/create then
+checked_add failed); both now precompute slot + checked counter
+before any mutation, same typed errors. Lane 7 `orch2/lane7-sec27`
+Ready-migration adjacent defect FIXED: recheck omitted
+is_migrating, so a second setter behind an in-flight migration
+wrote mask without assignment and rollback double-placed the
+thread; one conjunct now refuses. Lock trace pins vanish/recycle
+unreachable under held source queue lock. Lane 3
+`orch2/lane3-proc28` overlap ends HARDENED to saturating_add at
+both sites (plain-add near-MAX inversion closed; reachable
+verdicts unchanged; start==MAX sole documented divergence).
+Lane 6 `orch2/lane6-boot28` s10 mutation fixture 5->26 checks;
+sole GREEN hole (recorded_at out-of-range fields) FIXED with
+range-validated regex, sealed sidecars still match.
+Lane 1 `orch2/lane1-shell27` filecmd writer wiring audit: guest
+submit seam passes only literals/constants through sanitizing
+writers (no raw leak; run_ls/run_cat still reserved dead_code,
+empty-path error slot is omission not leak) — pins only.
+Lane 4 `orch2/lane4-linuxboot28` launcher capability-gate parity
+grid VMX/SVM: no honesty hole — pins only. Lane 5
+`orch2/lane5-bridge28` op-by-state dispatch purity grid (36
+state-first cells + type-max + refusal chains) — pins only.
+Lane 8 `orch2/lane8-verify28` adversarial wave-28 verify;
+its LOW create() escape is the one Lane 2 fixed this wave.
+Lane 9 `orch2/lane9-ci27` clean first-attempt matrix.
+Integrator flips: five Lane-8 pins to saturating form, vfs27
+admission ordering, and s10-26 census.
+
+Architect gates on integrated tip (independent): r01a-host
+2024 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1385 passed; shared vb_decide 105 passed;
+abi-freeze/slots/inv-sym PASS; fixtures 16 + 26 (s10) + 42 + 33
+PASS; kernel build exit 0 (ELF 12487416 B); init LINK exit 0
+(ELF 336192 B, sha256 edde5e0f... unchanged); D1 pin fresh
+`e4af856c...5f4a` 8388608 B; ESP --check-pin MATCH (15677440 B).
+TESTED only — still nothing BOOTED (QEMU absent). Disk 7.6G free (91%).
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
