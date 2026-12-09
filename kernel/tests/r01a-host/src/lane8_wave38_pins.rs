@@ -146,7 +146,7 @@ fn lane8_wave38_serial_suite_recount_pin() {
 #[test]
 fn lane8_wave38_vb_decide_recount_pin() {
     let vb = source_pins::read_anchor("shared/src/vb_decide.rs");
-    assert_eq!(count(&vb, "#[test]"), 140, "vb_decide source test census (wave39: +3, wave40: +5 Err)");
+    assert_eq!(count(&vb, "#[test]"), 142, "vb_decide source test census (wave39: +3, wave40: +5 Err, wave41: +2 ceiling)");
 }
 
 // ---------------------------------------------------------------------

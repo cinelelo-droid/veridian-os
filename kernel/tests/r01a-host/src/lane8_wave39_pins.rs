@@ -133,8 +133,8 @@ fn lane8_wave39_serial_suite_recount_pin() {
 #[test]
 fn lane8_wave39_vb_decide_recount_pin() {
     let vb = source_pins::read_anchor("shared/src/vb_decide.rs");
-    assert_eq!(count(&vb, "#[test]"), 140, "vb_decide source test census (wave39: +3, wave40: +5 Err)");
-    assert_eq!(135 - 11, 124, "pre-wave35 baseline derivation (3 wave35 + 2 wave36 + 1 wave37 + 2 wave38 + 3 wave39 lane5 tests)");
+    assert_eq!(count(&vb, "#[test]"), 142, "vb_decide source test census (wave39: +3, wave40: +5 Err, wave41: +2 ceiling)");
+    assert_eq!(142 - 18, 124, "pre-wave35 baseline derivation (lane5 tests waves35-41: 3+2+1+2+3+5+2)");
 }
 
 // ---------------------------------------------------------------------
