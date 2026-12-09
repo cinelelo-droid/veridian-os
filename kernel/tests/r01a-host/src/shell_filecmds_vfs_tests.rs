@@ -1018,53 +1018,46 @@ fn wave32_retained_server_task_spawns_before_ready_block() {
 #[test]
 fn wave32_vfs_server_entry_receives_on_vfs_endpoint() {
     let src = wave31_main_src();
+    // Wave37 delta: the entry delegates each wakeup to the serve
+    // helper; the receive now lives there.
     let entry = wave31_slice(&src, "fn vfs_server_thread_entry", "fn boot_vfs_server()");
-    assert!(entry.contains("recv_word(vfs_boot::CPTR_VFS_ENDPOINT"), "server entry must receive on the VFS endpoint");
-    assert!(entry.contains("VFS_SERVER_RETAINED"), "server entry must own the retained server");
+    assert!(entry.contains("vfs_server_serve_one()"), "server entry must delegate to the serve helper");
+    let serve = wave31_slice(&src, "fn vfs_server_serve_one()", "fn vfs_server_thread_entry");
+    assert!(serve.contains("recv_word(vfs_boot::CPTR_VFS_ENDPOINT"), "server entry must receive on the VFS endpoint");
+    assert!(serve.contains("VFS_SERVER_RETAINED"), "server entry must own the retained server");
     assert!(src.contains("static mut VFS_SERVER_RETAINED"), "retained server storage must be a static slot");
 }
 
-// Wave33: VFS server task dispatch census (Lane 1). Question: can the
-// retained task entry dispatch decoded wire requests through an existing
-// message-level server entry today? Answer pinned below: no. The entry
-// receives and discards (no word is read, no reply is sent, so there is
-// also no silent ack), the retained-server probe is discarded, and the
-// vfs core exposes only per-op typed handlers plus typed-entry
-// transports. The exact missing API is specified in the wave31 seam doc
-// (wave33 delta). A change that lands wire dispatch must update these
-// pins deliberately in the same commit.
+// Wave33 census, flipped deliberately in wave37: the retained task
+// entry now dispatches decoded wire requests through
+// serve_wire_request (wave34 API) in frame-only shape. The pins
+// below assert the serving shape: bounded reassembly from the
+// request endpoint, decode before dispatch, serve on the retained
+// server with no data trailer and zero-length read staging, reply
+// frames sent toward the reply endpoint, and every refusal path
+// yielding instead of exiting. The wave33 no-dispatch census
+// answer is superseded; its missing-API spec is what landed.
 
 #[test]
-fn wave33_vfs_server_entry_discards_received_words_without_reply() {
+fn wave37_vfs_server_entry_serves_wire_frames_frame_only() {
     let src = wave31_main_src();
+    let serve = wave31_slice(&src, "fn vfs_server_serve_one()", "fn boot_vfs_server()");
+    // Bounded reassembly: frame count read from the first frame,
+    // hard-capped, then one recv per remaining frame.
+    assert!(serve.contains("VFS_SERVER_MAX_FRAMES"), "reassembly must carry a hard frame bound");
+    assert!(serve.contains("frames == 0"), "zero frame count must refuse");
+    assert!(serve.contains("out.words[7]"), "frame count must come from the first frame header");
+    assert!(serve.contains("out.length != 8"), "short receives must refuse");
+    // Decode before dispatch; serve frame-only on the retained
+    // server (no write trailer, zero-length read staging).
+    assert!(serve.contains("decode_request("), "entry must decode wire frames");
+    assert!(serve.contains("serve_wire_request("), "entry must serve through serve_wire_request");
+    assert!(serve.contains("&mut no_data[..]"), "frame-only read staging must stay zero-length");
+    // Reply toward the shell reply endpoint; refusals yield.
+    assert!(serve.contains("send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT"), "reply must target the reply endpoint");
+    assert!(serve.contains("yield_now();"), "every refusal path must yield, never exit");
     let entry = wave31_slice(&src, "fn vfs_server_thread_entry", "fn boot_vfs_server()");
-    // Discard shape: the recv result is dropped, the retained probe is
-    // dropped, and the loop yields. Nothing reads the received words.
-    assert!(entry.contains("let _ = recv_word(vfs_boot::CPTR_VFS_ENDPOINT, &mut out);"), "entry must recv on the VFS endpoint and discard the result");
-    assert!(entry.contains("let _retained"), "retained-server probe must stay discarded until dispatch lands");
-    assert!(entry.contains("is_some()"), "entry must only probe retained storage, not take the server");
-    assert!(entry.contains("yield_now();"), "entry loop must yield after each discarded receive");
-    // No silent ack and no dispatch: no send door, no codec, no server
-    // handler, and no RecvOutput field is read on the receive path.
-    for absent in [
-        "send_words",
-        "SYS_SEND",
-        "SYS_CALL",
-        "SYS_REPLY_RECV",
-        "decode_request",
-        "words_to_frame",
-        "frame_to_words",
-        "encode_reply",
-        "handle_open",
-        "handle_read",
-        "out.words",
-        "out.badge",
-        "out.sender_tid",
-        "out.label",
-        "out.length",
-    ] {
-        assert!(!entry.contains(absent), "server entry must not reach {absent} until wire dispatch lands");
-    }
+    assert!(entry.contains("vfs_server_serve_one()"), "entry must run the serve helper per wakeup");
 }
 
 #[test]
@@ -1378,4 +1371,230 @@ fn wave35_guest_transport_flag_stays_false_until_reply_door() {
     assert!(boot.contains("pub const GUEST_TRANSPORT_PRESENT: bool = false;"), "transport flag must stay false until the reply door lands");
     assert!(boot.contains("pub const SHELL_VFS_ENDPOINT_SLOT: u64 = 12;"), "grant slot single-source must stay 12");
     assert!(boot.contains("pub const VFS_CLIENT_PID: u64 = 1;"), "client pid single-source must stay 1");
+}
+
+// -- Wave37 server entry loop pins -------------------------------------
+//
+// The guest server task entry (init main.rs) serves decoded wire
+// frames through serve_wire_request in frame-only shape: no data
+// trailer is supplied for Write and no staging buffer is supplied
+// for Read. These pins prove the serve-side contract that shape
+// relies on, driven on a bare VfsServer exactly as the r01a host
+// stack configures it (same sequence as ShellFs::build in boot).
+
+fn wave37_serve_server() -> (VfsServer, ProcessId) {
+    let mut srv = VfsServer::new();
+    let pid = ProcessId::new(1);
+    let ns = srv
+        .create_namespace(normalize_path_bytes(b"/").unwrap(), NamespaceFlags::NONE)
+        .unwrap();
+    srv.bind_process_to_namespace(pid, ns).unwrap();
+    srv.register_driver(FsDriverId(10), MockFsDriver::new()).unwrap();
+    srv.mount_in_namespace(
+        ns,
+        normalize_path_bytes(b"/").unwrap(),
+        FsDriverId(10),
+        MountFlags::empty(),
+    )
+    .unwrap();
+    srv.bind_process_credentials(
+        pid,
+        VfsCredentials::new(SYSTEM_PRINCIPAL_ID, SYSTEM_GROUP_ID, VfsRights::ALL),
+    )
+    .unwrap();
+    (srv, pid)
+}
+
+fn wave37_serve_frame(
+    opcode: veridian_vfs_proto::ipc::VfsOpcode,
+    rid: u64,
+    pid: ProcessId,
+    handle: veridian_vfs_proto::types::VfsHandle,
+    aux0: u64,
+    aux1: u64,
+    path: &[u8],
+) -> Vec<u8> {
+    let req = veridian_vfs_proto::wire_codec::WireRequest {
+        opcode,
+        request_id: rid,
+        pid,
+        handle,
+        aux0,
+        aux1,
+        path,
+    };
+    let mut buf = vec![
+        0u8;
+        veridian_vfs_proto::wire_codec::encoded_len(path.len()).unwrap()
+    ];
+    let n = veridian_vfs_proto::wire_codec::encode_request(&mut buf, &req).unwrap();
+    buf.truncate(n);
+    buf
+}
+
+fn wave37_serve_call(
+    srv: &mut VfsServer,
+    frame: &[u8],
+    write_data: Option<&[u8]>,
+    data_out: &mut [u8],
+) -> (
+    veridian_vfs_proto::wire_transport::WireServeOutcome,
+    veridian_vfs_proto::VfsResultCode,
+    Vec<u8>,
+) {
+    let dec = veridian_vfs_proto::wire_codec::decode_request(frame).unwrap();
+    let mut reply = [0u8; veridian_vfs_proto::wire_transport::WIRE_REPLY_BUF_BYTES];
+    let outcome =
+        veridian_vfs_proto::wire_transport::serve_wire_request(srv, &dec, write_data, data_out, &mut reply)
+            .unwrap();
+    let d = veridian_vfs_proto::wire_transport::decode_reply(&reply[..outcome.reply_len]).unwrap();
+    (outcome, d.result, d.payload.to_vec())
+}
+
+fn wave37_payload_u64(payload: &[u8]) -> u64 {
+    let mut b = [0u8; 8];
+    b.copy_from_slice(&payload[..8]);
+    u64::from_le_bytes(b)
+}
+
+fn wave37_open_create(
+    srv: &mut VfsServer,
+    pid: ProcessId,
+    rid: u64,
+    path: &[u8],
+) -> veridian_vfs_proto::types::VfsHandle {
+    let frame = wave37_serve_frame(
+        veridian_vfs_proto::ipc::VfsOpcode::Open,
+        rid,
+        pid,
+        veridian_vfs_proto::types::VfsHandle::INVALID,
+        u64::from((OpenFlags::RDWR | OpenFlags::CREATE).raw()),
+        u64::from(FileMode::new_regular(0o644).raw()),
+        path,
+    );
+    let mut data = [0u8; 16];
+    let (_outcome, result, payload) = wave37_serve_call(srv, &frame, None, &mut data);
+    assert!(result.is_ok(), "open-create must serve Ok");
+    let h = veridian_vfs_proto::types::VfsHandle::new(wave37_payload_u64(&payload));
+    assert_ne!(h, veridian_vfs_proto::types::VfsHandle::INVALID);
+    h
+}
+
+fn wave37_seek_set(srv: &mut VfsServer, pid: ProcessId, rid: u64, h: veridian_vfs_proto::types::VfsHandle) {
+    let frame = wave37_serve_frame(
+        veridian_vfs_proto::ipc::VfsOpcode::Seek,
+        rid,
+        pid,
+        h,
+        0,
+        0,
+        b"",
+    );
+    let mut data = [0u8; 16];
+    let (_outcome, result, _payload) = wave37_serve_call(srv, &frame, None, &mut data);
+    assert!(result.is_ok(), "seek-set must serve Ok");
+}
+
+#[test]
+fn wave37_serve_frame_only_write_refuses_typed_without_mutation() {
+    fn scenario() {
+        use veridian_vfs_proto::ipc::VfsOpcode;
+        let (mut srv, pid) = wave37_serve_server();
+        let h = wave37_open_create(&mut srv, pid, 1, b"/f");
+        // Baseline mutation through the data plane, serve-side.
+        let frame = wave37_serve_frame(VfsOpcode::Write, 2, pid, h, 5, 0, b"");
+        let mut data = [0u8; 16];
+        let (_o, result, payload) = wave37_serve_call(&mut srv, &frame, Some(b"HELLO"), &mut data);
+        assert!(result.is_ok(), "supplied-data write must serve Ok");
+        assert_eq!(wave37_payload_u64(&payload), 5);
+        wave37_seek_set(&mut srv, pid, 3, h);
+        // Frame-only shape: aux0 counts 3 bytes, write_data is None.
+        // Serve must refuse typed before dispatch, server untouched.
+        let frame = wave37_serve_frame(VfsOpcode::Write, 4, pid, h, 3, 0, b"");
+        let (_o, result, _p) = wave37_serve_call(&mut srv, &frame, None, &mut data);
+        assert_eq!(
+            VfsError::from_result_code(result),
+            Some(VfsError::InvalidMessageSize),
+            "frame-only write must refuse InvalidMessageSize serve-side"
+        );
+        // No mutation: full original content still reads back.
+        wave37_seek_set(&mut srv, pid, 5, h);
+        let frame = wave37_serve_frame(VfsOpcode::Read, 6, pid, h, 5, 0, b"");
+        let mut back = [0u8; 8];
+        let (outcome, result, _p) = wave37_serve_call(&mut srv, &frame, None, &mut back);
+        assert!(result.is_ok(), "read-back must serve Ok");
+        assert_eq!(outcome.data_len, 5);
+        assert_eq!(&back[..5], b"HELLO", "refused write must not mutate file bytes");
+    }
+    std::thread::Builder::new()
+        .name("wave37-stack".into())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(scenario)
+        .expect("spawn wave37 scenario")
+        .join()
+        .expect("wave37 write-refusal scenario panicked");
+}
+
+#[test]
+fn wave37_serve_frame_only_read_zero_staging_no_offset_advance() {
+    fn scenario() {
+        use veridian_vfs_proto::ipc::VfsOpcode;
+        let (mut srv, pid) = wave37_serve_server();
+        let h = wave37_open_create(&mut srv, pid, 1, b"/g");
+        let frame = wave37_serve_frame(VfsOpcode::Write, 2, pid, h, 5, 0, b"");
+        let mut data = [0u8; 16];
+        let (_o, result, _p) = wave37_serve_call(&mut srv, &frame, Some(b"HELLO"), &mut data);
+        assert!(result.is_ok(), "supplied-data write must serve Ok");
+        wave37_seek_set(&mut srv, pid, 3, h);
+        // Frame-only shape: zero-length staging buffer. Serve reads
+        // zero bytes; the file offset must not advance.
+        let frame = wave37_serve_frame(VfsOpcode::Read, 4, pid, h, 5, 0, b"");
+        let mut empty: [u8; 0] = [];
+        let (outcome, result, payload) = wave37_serve_call(&mut srv, &frame, None, &mut empty);
+        assert!(result.is_ok(), "zero-staging read must serve Ok");
+        assert_eq!(wave37_payload_u64(&payload), 0, "zero-staging read returns 0 bytes");
+        assert_eq!(outcome.data_len, 0, "no data staged frame-only");
+        // Offset unadvanced: a staged read returns the same bytes.
+        let frame = wave37_serve_frame(VfsOpcode::Read, 5, pid, h, 5, 0, b"");
+        let mut back = [0u8; 8];
+        let (outcome, result, _p) = wave37_serve_call(&mut srv, &frame, None, &mut back);
+        assert!(result.is_ok(), "staged read must serve Ok");
+        assert_eq!(outcome.data_len, 5);
+        assert_eq!(&back[..5], b"HELLO", "frame-only read must not advance the offset");
+    }
+    std::thread::Builder::new()
+        .name("wave37-stack".into())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(scenario)
+        .expect("spawn wave37 scenario")
+        .join()
+        .expect("wave37 read-staging scenario panicked");
+}
+
+#[test]
+fn wave37_reply_frames_exceed_single_shell_recv_pin() {
+    use veridian_vfs_proto::wire_codec::WIRE_FRAME_BYTES;
+    use veridian_vfs_proto::wire_transport::reply_encoded_len;
+    // Open reply payload is one u64 handle (8 bytes): 2 wire frames.
+    assert_eq!(reply_encoded_len(8), Some(128));
+    assert_eq!(reply_encoded_len(8).unwrap() / WIRE_FRAME_BYTES, 2);
+    // ReadDir reply payload is 88 bytes (readdir_payload layout):
+    // 3 wire frames. Both shell file commands therefore produce
+    // multi-frame replies, while the shell reply door receives
+    // exactly one message per command. That gap is the grant
+    // blocker pinned in vfs_boot.rs; the flag stays false.
+    assert_eq!(reply_encoded_len(88), Some(192));
+    assert_eq!(reply_encoded_len(88).unwrap() / WIRE_FRAME_BYTES, 3);
+    assert_eq!(super::init_vfs_boot::CPTR_VFS_REPLY_ENDPOINT, 2102);
+    assert_ne!(
+        super::init_vfs_boot::CPTR_VFS_REPLY_ENDPOINT,
+        super::init_vfs_boot::CPTR_VFS_ENDPOINT
+    );
+    assert_ne!(
+        super::init_vfs_boot::CPTR_VFS_REPLY_ENDPOINT,
+        super::init_vfs_boot::CPTR_VFS_TCB
+    );
+    assert_eq!(super::init_vfs_boot::SHELL_VFS_REPLY_SLOT, 13);
+    assert_eq!(super::init_vfs_boot::VFS_SHELL_REPLY_RIGHTS, crate::syscall_abi::CAP_RIGHT_READ);
+    assert!(!super::init_vfs_boot::GUEST_TRANSPORT_PRESENT);
 }
