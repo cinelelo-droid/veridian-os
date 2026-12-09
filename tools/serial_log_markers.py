@@ -15,8 +15,9 @@ change the smp=1 verdict, because phase2_boot_run.sh does not check them
 and the audit has no guest call site at the pin (runbook sec.4/5).
 
 Boot-step lines (BOOT_STEP_PATTERNS, boot_status) are likewise advisory:
-they cover kernel/init and Linux-guest steps whose serial literals landed
-or changed in waves 10-15 (SYS_TCB_CONFIGURE argv carriage, its wave-13
+they cover kernel/init, Linux-guest, and virtio-blk driver guest steps
+whose serial literals landed
+or changed in waves 10-16 (SYS_TCB_CONFIGURE argv carriage, its wave-13
 proc12 caller-space copy-in failure lines, the SYS_TCB_START error
 surfacing, and the SYS_CALL/SYS_REPLY_RECV copy_to_user reports in
 kernel/src/syscall/mod.rs; the InitReached vocabulary and guest-prep
@@ -26,14 +27,19 @@ reports the guest RSDP load GPA from the shared Linux-guest
 preparation; and that line's wave-15 `acpi_rsdt=` suffix reporting the
 guest RSDT GPA). Wave-15 also added the init `AGENT_ARGV` block (never
 printed) and removed the sec13 `[FASTPATH]` reply-chain and
-`lookup_slot_cap` debug prints; neither is patterned. They are
-profile-dependent --
+`lookup_slot_cap` debug prints; neither is patterned. Wave-16 added the
+virtio-blk driver's START argv consumer (`log_delivered_argv` in
+crates/virtio-blk-driver/src/main.rs), which logs the delivered
+program name and the invalid-pair refusal through the libveridian
+SYS_PRINT path to serial; both lines are patterned advisory (the
+legacy zero pair logs nothing, so a healthy boot may carry neither).
+They are profile-dependent --
 a native smp=1 log never carries the Linux-guest lines and a healthy
 boot never carries the
 failure-path syscall lines -- so requiring them would false-RED healthy
 boots. They are surfaced found/missing and never change the verdict,
 exactly like the W+X lines. Every pattern is anchored to a literal that
-exists in kernel/init source (pinned by test_serial_log_markers.py);
+exists in kernel/init/driver source (pinned by test_serial_log_markers.py);
 none is invented. The Linux InitReached lines use end-of-line
 contains-semantics, mirroring linux_line_is_init_reached in
 kernel/src/arch/x86_64/linux_boot.rs (UART lines may carry prefixes).
@@ -76,6 +82,11 @@ MARKER_PATTERNS = {
 #                                 "[HYP-LINUX] layout ... acpi_rsdp={:#x}"
 #                                 " acpi_rsdt={:#x}" (wave-14 RSDP GPA
 #                                 suffix, wave-15 RSDT GPA suffix)
+#   boot_virtio_blk_argv      crates/virtio-blk-driver/src/main.rs
+#                                 "[virtio-blk] argv=" (wave-16 START
+#                                 argv consumer; name or <non-utf8>)
+#   boot_virtio_blk_invalid_argv_pair  same file
+#                                 "[virtio-blk] invalid argv pair"
 BOOT_STEP_PATTERNS = {
     "boot_kern_boot": re.compile(r"^\[KERN\] VeridianOS boot[ \t]*$"),
     "boot_init_loader_virtio_spawned": re.compile(
@@ -130,6 +141,21 @@ BOOT_STEP_PATTERNS = {
         r"cmdline=0x[0-9a-fA-F]+\+\d+ kernel=0x[0-9a-fA-F]+\+\d+ "
         r"initramfs=.+\+\d+ acpi_rsdp=0x[0-9a-fA-F]+ "
         r"acpi_rsdt=0x[0-9a-fA-F]+[ \t]*$"
+    ),
+    # Wave-16: the virtio-blk driver's START argv consumer
+    # (log_delivered_argv, crates/virtio-blk-driver/src/main.rs:578)
+    # logs through libveridian print (SYS_PRINT to kernel serial):
+    # "[virtio-blk] argv=" + name (line 594) or the "<non-utf8>"
+    # variant (line 598) -- one pattern covers both suffixes. The
+    # invalid-pair refusal (line 583) is the diagnosed-failure
+    # counterpart, mirroring the SYS_TCB_CONFIGURE failure lines.
+    # The legacy zero pair returns silently, so healthy boots may
+    # carry neither line; advisory only, never required.
+    "boot_virtio_blk_argv": re.compile(
+        r"^\[virtio-blk\] argv=.*[ \t]*$"
+    ),
+    "boot_virtio_blk_invalid_argv_pair": re.compile(
+        r"^\[virtio-blk\] invalid argv pair[ \t]*$"
     ),
 }
 
