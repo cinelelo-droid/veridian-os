@@ -1698,11 +1698,17 @@ pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'stati
                     .and_then(|f| f.as_ref())
                     .map(|frame| (frame.phys_base(), 1u64 << frame.size_bits()));
                 if let Some((phys, len)) = extent {
+                    // Overlap form, not strict containment (wave-28
+                    // proc27, sibling of proc26): a frame straddling
+                    // a freed untyped edge must read covered, or its
+                    // phys takes a second PMM free over pages the
+                    // wholesale range free already returned. Contained
+                    // and disjoint verdicts are unchanged.
                     let covered = untyped_ranges
                         .iter()
                         .any(|&(base, ulen)| {
-                            phys.as_u64() >= base
-                                && phys.as_u64() + len <= base + ulen
+                            phys.as_u64() < base + ulen
+                                && base < phys.as_u64() + len
                         });
                     space.frames[(obj_id - 1) as usize] = None;
                     report.frames += 1;

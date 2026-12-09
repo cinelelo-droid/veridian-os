@@ -7574,3 +7574,139 @@ fn arg_block_cspace_destroy_untyped_overlap_hardening_pin() {
         "no post-mint writes to frame phys_base or size_bits exist"
     );
 }
+
+// ---------------------------------------------------------------------
+// Wave-28 Lane 3 (proc27): sibling covered-check hardening in
+// destroy_cspace Phase 3 (Frame free arm). The preflight predicate
+// untyped_has_mapped_frame went overlap-form in proc26, but the
+// covered-check that decides whether a freed frame's phys returns
+// to the PMM separately (its pages already returned wholesale with
+// a freed untyped range) still required strict containment
+// (phys >= base and phys + len <= base + ulen). A frame straddling
+// a freed untyped edge therefore read as uncovered and took a
+// second PMM free over pages the wholesale range free already
+// returned: predicate-level double reclaim. Reachability matches
+// proc26: retype confinement plus single-page mints make straddles
+// unreachable today, so this is defense in depth with the same
+// predicate shape as the preflight (phys < base + ulen and
+// base < phys + len). Contained and disjoint verdicts are
+// preserved (grid below); only straddle and engulfing verdicts
+// flip, from separate-free to covered-skip, which is the safe
+// direction (a suppressed second free leaks at worst, never
+// double-frees).
+//
+// Framebuffer-range characterization: the slot 21 framebuffer
+// untyped is sized by next_power_of_two, so its range can extend
+// past the true GOP region (proc26 header: the extension stays on
+// the MMIO side). Overlap form widens covered to any frame sharing
+// a byte with a freed range, extension tail included. That cannot
+// wedge a legitimate destroy of the framebuffer cspace itself:
+// the covered-check never errors, it only gates the separate PMM
+// free, so over-coverage suppresses a free and destroy proceeds.
+// Who destroys that cspace: every component minimal root mints its
+// own slot 21 untyped, and consumer failure paths plus
+// rollback_booted destroy those roots, as does SYS_PROCESS_EXIT
+// for the exiting thread cspace. The cspace own framebuffer frames
+// are retype-confined inside the range, hence contained and
+// covered under either form (mapped ones refuse in the unchanged
+// proc26 preflight until unmapped, then retry succeeds because
+// proc25 refuses before any slot clear; unmapped ones clear under
+// either form). A foreign frame overlapping only the extension
+// tail: containment double-freed the shared pages, overlap skips
+// the second free. No new refusal exists in this arm, so no new
+// wedge class; the preflight over-detection on tail straddlers is
+// proc26 behavior, transient and retryable by unmap, with rollback
+// callers ignoring the error either way.
+// ---------------------------------------------------------------------
+
+/// Mirror demonstration plus production source pin for the overlap
+/// hardening of the destroy_cspace covered-check.
+#[test]
+fn arg_block_cspace_destroy_covered_overlap_hardening_pin() {
+    // Old containment mirror: straddles read uncovered, contained reads covered.
+    let old_covered = |phys: u64, len: u64, base: u64, ulen: u64| {
+        phys >= base && phys + len <= base + ulen
+    };
+    // New overlap mirror: any shared byte reads covered, adjacency clears.
+    let new_covered = |phys: u64, len: u64, base: u64, ulen: u64| {
+        phys < base + ulen && base < phys + len
+    };
+    let (base, ulen) = (0x10_0000u64, 0x10_0000u64); // [1 MiB, 2 MiB)
+    // Defect at predicate level, pre-fix shape: straddles and the
+    // engulfing frame missed containment and would free twice.
+    assert!(!old_covered(0x1F_F800, 0x1000, base, ulen), "old form misses tail straddle");
+    assert!(!old_covered(0x0F_F800, 0x1000, base, ulen), "old form misses head straddle");
+    assert!(!old_covered(0x0F_F800, 0x20_0000, base, ulen), "old form misses engulfing frame");
+    // Hardened form: straddles and engulfing now read covered (skip second free).
+    assert!(new_covered(0x1F_F800, 0x1000, base, ulen), "overlap form covers tail straddle");
+    assert!(new_covered(0x0F_F800, 0x1000, base, ulen), "overlap form covers head straddle");
+    assert!(new_covered(0x0F_F800, 0x20_0000, base, ulen), "overlap form covers engulfing frame");
+    // Semantics preserved on contained and disjoint shapes.
+    assert!(new_covered(0x18_0000, 0x1000, base, ulen), "contained frame still covered");
+    assert!(new_covered(base, ulen, base, ulen), "exact-fit frame still covered");
+    assert!(!new_covered(0x20_0000, 0x1000, base, ulen), "adjacent-after frame still uncovered");
+    assert!(!new_covered(0x0F_F000, 0x1000, base, ulen), "adjacent-before frame still uncovered");
+    assert!(!new_covered(0x30_0000, 0x1000, base, ulen), "far disjoint frame still uncovered");
+    // Grid proof of the preservation directions: containment always
+    // implies overlap (nothing previously covered is freed twice),
+    // and disjointness always implies no overlap (nothing newly
+    // covered was disjoint).
+    for &glen in &[0x1000u64, 0x1_0000, 0x10_0000] {
+        for &gflen in &[0x1000u64, 0x8000, 0x20_0000] {
+            let mut off: i128 = -(0x20_0000) - 0x1000;
+            while off <= 0x20_0000 + 0x1000 {
+                let phys = base as i128 + off;
+                let (b128, l128, f128) = (base as i128, glen as i128, gflen as i128);
+                let old = phys >= b128 && phys + f128 <= b128 + l128;
+                let new = phys < b128 + l128 && b128 < phys + f128;
+                let disjoint = phys + f128 <= b128 || b128 + l128 <= phys;
+                assert!(!old || new, "containment must imply overlap (phys {phys:#x} flen {gflen:#x} len {glen:#x})");
+                assert!(!disjoint || !new, "disjoint must imply no overlap (phys {phys:#x} flen {gflen:#x} len {glen:#x})");
+                off += 0x800;
+            }
+        }
+    }
+
+    // Production binding: the covered-check carries the overlap
+    // form, the containment form is gone from the arm, and covered
+    // still gates the separate PMM free.
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    let covered_window = window_from(
+        &space,
+        "let covered = untyped_ranges",
+        "Phase 4: free the root CNode",
+    );
+    assert!(
+        covered_window.contains("phys.as_u64() < base + ulen")
+            && covered_window.contains("base < phys.as_u64() + len"),
+        "covered-check must use overlap form"
+    );
+    assert!(
+        !covered_window.contains("phys.as_u64() >= base")
+            && !covered_window.contains("phys.as_u64() + len <= base + ulen"),
+        "strict containment form must be gone from the covered-check"
+    );
+    assert!(
+        covered_window.contains("if !covered {")
+            && covered_window.contains("PMM.lock().free(phys, order)"),
+        "covered verdict must still gate the separate PMM free"
+    );
+
+    // Framebuffer links: slot 21 mint rounds size to a power of two
+    // (range can extend past the GOP region), and component roots
+    // carrying it are destroyed by rollback and process exit.
+    assert!(
+        space.contains("size.next_power_of_two()"),
+        "framebuffer untyped size is power-of-two rounded"
+    );
+    let consumer = crate::source_pins::read_anchor("kernel/src/component/consumer.rs");
+    assert!(
+        consumer.contains("destroy_cspace(booted.cspace_root)"),
+        "rollback destroys the component cspace carrying the framebuffer untyped"
+    );
+    assert!(
+        space.contains("create_minimal_root_cspace()")
+            && space.contains("RootCspaceProfile::Minimal"),
+        "each minimal root mints its own framebuffer untyped"
+    );
+}
