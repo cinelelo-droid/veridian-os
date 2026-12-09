@@ -15,8 +15,9 @@
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr};
 use crate::mm::pmm::PMM;
 use super::linux_boot::{
-    BzImageHeader, LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN, LinuxBootError,
-    LinuxBootParamsFields, LinuxPayload, LinuxPayloadSource, build_linux_guest_rsdp,
+    BzImageHeader, LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN, LINUX_GUEST_RSDT_GPA,
+    LINUX_GUEST_RSDT_LEN, LinuxBootError, LinuxBootParamsFields, LinuxPayload,
+    LinuxPayloadSource, build_linux_guest_rsdp, build_linux_guest_rsdt,
     linux_guest_cmdline, linux_guest_initramfs_load_gpa, linux_guest_kernel_load_gpa,
     linux_line_is_init_reached, linux_payload_cmdline, populate_linux_boot_params_fields,
     validate_linux_payload, BZ_BOOT_FLAG_OFF, BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF,
@@ -1425,6 +1426,7 @@ fn validate_linux_layout(
         LinuxPayloadRange::new("kernel", kernel_gpa, protected_payload_len),
         LinuxPayloadRange::new("stack", stack_base, PAGE_SIZE as usize),
         LinuxPayloadRange::new("acpi rsdp", LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN),
+        LinuxPayloadRange::new("acpi rsdt", LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN),
     ];
 
     for range in fixed {
@@ -1474,6 +1476,7 @@ pub struct LinuxGuestLayout {
     pub initramfs_gpa: Option<u64>,
     pub initramfs_size: u64,
     pub acpi_rsdp_gpa: u64,
+    pub acpi_rsdt_gpa: u64,
     pub code32_entry: u64,
     pub stack_top_gpa: u64,
     pub validated_eptp: u64,
@@ -1614,16 +1617,18 @@ fn build_prepared_linux_guest(
     let code32_entry = kernel_gpa;
     memory.load_at_gpa(kernel_gpa, protected_payload)?;
     memory.load_at_gpa(LINUX_CMDLINE_GPA, cmdline)?;
-    // ACPI RSDP (blocker B3): a minimal revision-2 RSDP with zero
-    // RSDT/XSDT addresses, loaded at the start of the legacy BIOS
-    // scan window — the only channel a non-EFI guest can consume,
-    // since the boot-params writer publishes no RSDP pointer.
-    // Placement was proven clear of every composed range above
-    // (`validate_linux_payload` against the kernel/initramfs GPAs,
-    // `validate_linux_layout` against the fixed low ranges), and no
-    // ACPI table exists behind it; the SVM path inherits the load
+    // ACPI RSDP + empty RSDT (blocker B3): a minimal revision-2 RSDP
+    // whose RSDT address points at an empty (header-only) RSDT,
+    // loaded at the start of the legacy BIOS scan window — the only
+    // channel a non-EFI guest can consume, since the boot-params
+    // writer publishes no RSDP pointer. Placement was proven clear
+    // of every composed range above (`validate_linux_payload`
+    // against the kernel/initramfs GPAs, `validate_linux_layout`
+    // against the fixed low ranges), and no ACPI table beyond the
+    // empty RSDT exists behind it; the SVM path inherits the load
     // through this shared preparation.
     memory.load_at_gpa(LINUX_GUEST_RSDP_GPA, &build_linux_guest_rsdp())?;
+    memory.load_at_gpa(LINUX_GUEST_RSDT_GPA, &build_linux_guest_rsdt())?;
 
     let (initramfs_gpa, initramfs_size) = if let Some(initramfs) = payload.initramfs {
         let gpa = initramfs_gpa.ok_or(VmxError::InvalidLinuxPayload(
@@ -1645,6 +1650,7 @@ fn build_prepared_linux_guest(
         initramfs_gpa,
         initramfs_size,
         acpi_rsdp_gpa: LINUX_GUEST_RSDP_GPA,
+        acpi_rsdt_gpa: LINUX_GUEST_RSDT_GPA,
         code32_entry,
         stack_top_gpa: LINUX_STACK_TOP_GPA,
         validated_eptp: ept.eptp(),
@@ -1678,7 +1684,7 @@ fn build_prepared_linux_guest(
         linux_cmdline_text(cmdline)
     );
     crate::serial_println!(
-        "[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x}",
+        "[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} acpi_rsdt={:#x}",
         layout.boot_params_gpa,
         layout.cmdline_gpa,
         layout.cmdline_len,
@@ -1686,7 +1692,8 @@ fn build_prepared_linux_guest(
         layout.kernel_size,
         layout.initramfs_gpa,
         layout.initramfs_size,
-        layout.acpi_rsdp_gpa
+        layout.acpi_rsdp_gpa,
+        layout.acpi_rsdt_gpa
     );
 
     Ok(PreparedLinuxGuest {
