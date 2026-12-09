@@ -131,7 +131,7 @@ fn lane8_wave38_frame_count_source_pin() {
 #[test]
 fn lane8_wave38_serial_suite_recount_pin() {
     let suite = source_pins::read_anchor("tools/test_serial_log_markers.py");
-    assert_eq!(count(&suite, "def test_"), 66, "serial suite test definition census (wave43: +3 shell-door notices)");
+    assert_eq!(count(&suite, "def test_"), 69, "serial suite test definition census (wave45: +3 write-error notices)");
     assert_eq!(count(&suite, "def test_wave38_census_keys_and_earn_coverage"), 1, "wave38 census keys test census");
     assert_eq!(count(&suite, "def test_wave38_unpatterned_kernel_init_literals_no_credit"), 1, "wave38 unpatterned literals test census");
 }
@@ -146,7 +146,7 @@ fn lane8_wave38_serial_suite_recount_pin() {
 #[test]
 fn lane8_wave38_vb_decide_recount_pin() {
     let vb = source_pins::read_anchor("shared/src/vb_decide.rs");
-    assert_eq!(count(&vb, "#[test]"), 148, "vb_decide source test census (wave39: +3, wave40: +5 Err, wave41: +2, wave42: +2, wave43: +2, wave44: +2)");
+    assert_eq!(count(&vb, "#[test]"), 150, "vb_decide source test census (wave39: +3, wave40: +5 Err, wave41: +2, wave42: +2, wave43: +2, wave44: +2, wave45: +2)");
 }
 
 // ---------------------------------------------------------------------
