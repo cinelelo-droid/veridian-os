@@ -553,32 +553,39 @@ fn ls_with_two_paths_reports_usage_shape() {
 // The guest submit path (execute_command in init/src/main.rs) dispatches
 // ls/cat lines by parsing with parse_ls/parse_cat, then calling
 // write_conditional with a literal cmd on success or write_error with a
-// literal cmd and an empty path on failure. The emit closure there writes
-// bytes raw to the terminal, so display safety depends entirely on the
-// writers sanitizing variable bytes before emit. The pins below replay
-// that exact guest dispatch shape with hostile typed lines (control, DEL
-// and high bytes in the path argument, NUL, extra arguments) and assert
-// the emitted bytes are the constant lines only: typed controls never
-// reach the output writer. They also pin the reserved orchestration seam
-// (run_ls/run_cat): stored entry names sanitize as message text while
-// file data stays byte-verbatim. No production change resulted: the
-// writers were already wired into the guest dispatch as described.
+// literal cmd and the parser arg token on failure (wave-30; wave-29 passed
+// an empty path there). The emit closure there writes bytes raw to the
+// terminal, so display safety depends entirely on the writers sanitizing
+// variable bytes before emit. The pins below replay that exact guest
+// dispatch shape with hostile typed lines (control, DEL and high bytes in
+// the path argument, NUL, extra arguments) and assert typed controls
+// never reach the output writer raw: constant lines stay constant and the
+// error-owned path slot renders sanitized. They also pin the reserved
+// orchestration seam (run_ls/run_cat): stored entry names sanitize as
+// message text while file data stays byte-verbatim.
 
 /// Replay the guest ls/cat dispatch from execute_command: parse the line,
 /// then conditional notice with the literal cmd on success, or the error
-/// writer with the literal cmd and an empty path on failure.
+/// writer with the literal cmd and the parser arg token (second
+/// space-separated token, empty when absent) on failure. The error writer
+/// sanitizes that token for display in the path slot.
 fn wave29_guest_dispatch(cmd: &[u8], line: &[u8]) -> Vec<u8> {
     let parsed = if cmd == b"cat" {
         parse_cat(line)
     } else {
         parse_ls(line)
     };
+    let shown: &[u8] = {
+        let mut parts = line.split(|&b| b == b' ').filter(|t| !t.is_empty());
+        parts.next();
+        parts.next().unwrap_or(b"")
+    };
     let mut out = Vec::new();
     {
         let mut emit = |chunk: &[u8]| out.extend_from_slice(chunk);
         match parsed {
             Ok(_) => write_conditional(&mut emit, cmd),
-            Err(e) => write_error(&mut emit, cmd, b"", e),
+            Err(e) => write_error(&mut emit, cmd, shown, e),
         }
     }
     out
@@ -604,9 +611,10 @@ fn wave29_guest_ls_dispatch_never_emits_typed_controls() {
         out,
         b"ls: VFS unavailable in this build (guest end-to-end is conditional).\r\n"
     );
-    // NUL in path: InvalidPath shape with the empty guest path argument.
+    // NUL in path: InvalidPath shape; the typed arg token renders in the
+    // error slot, sanitized (NUL and ESC become '?', printables verbatim).
     let out = wave29_guest_dispatch(b"ls", b"ls a\x00b\x1b");
-    assert_eq!(out, b"ls: : Invalid path\r\n");
+    assert_eq!(out, b"ls: a?b?: Invalid path\r\n");
     assert!(wave29_message_is_clean(&out), "ls error emitted raw controls");
     // Extra argument (hostile): usage shape, constant bytes only.
     let out = wave29_guest_dispatch(b"ls", b"ls /a \x1b[2J");
@@ -625,9 +633,10 @@ fn wave29_guest_cat_dispatch_never_emits_typed_controls() {
     // Missing path: constant shape through the guest literal cmd.
     let out = wave29_guest_dispatch(b"cat", b"cat");
     assert_eq!(out, b"cat: missing path. Usage: cat <path>\r\n");
-    // NUL in path: InvalidPath shape with the empty guest path argument.
+    // NUL in path: InvalidPath shape; the typed arg token renders in the
+    // error slot, sanitized (NUL and ESC become '?', printables verbatim).
     let out = wave29_guest_dispatch(b"cat", b"cat a\x00\x1bb");
-    assert_eq!(out, b"cat: : Invalid path\r\n");
+    assert_eq!(out, b"cat: a??b: Invalid path\r\n");
     assert!(wave29_message_is_clean(&out), "cat error emitted raw controls");
     // Extra argument (hostile): usage shape, constant bytes only.
     let out = wave29_guest_dispatch(b"cat", b"cat /a /b\x1b");
@@ -756,4 +765,38 @@ fn wave29_vfs_rejects_control_byte_name_at_create() {
     assert_eq!(listing_lines(&out), vec!["ok"]);
     assert!(wave29_message_is_clean(&out), "vfs listing emitted raw controls");
     assert_eq!(fs.open_fds(), 0);
+}
+
+// --- Wave-30: guest error lines carry the sanitized typed path. ---
+//
+// The wave-29 audit confirmed raw typed controls never reach the output
+// writer, but found an omission: the guest dispatch discarded the parsed
+// path argument and passed an empty path to the error writer, so the
+// InvalidPath line rendered an empty slot. The dispatch now passes the
+// parser arg token (second space-separated token, exactly as split_args
+// defines it) to write_error, whose display sanitize renders printables
+// verbatim and every other byte (control, DEL, high byte, NUL) as '?'.
+// A token holding NUL fails check_path, so path handling ends in the
+// InvalidPath shape; bytes after the NUL stay part of that token and
+// render sanitized like the rest. Usage and MissingPath shapes ignore
+// the path slot by design and stay constant-only, and the conditional
+// notice on parse success stays literal-only.
+
+#[test]
+fn wave30_guest_error_slot_renders_sanitized_typed_path() {
+    // ls: printables verbatim, ESC/DEL/high/NUL become '?', printable
+    // tail after the NUL renders verbatim.
+    let out = wave29_guest_dispatch(b"ls", b"ls /a\x1b\x7f\x80\xff\x00z");
+    assert_eq!(out, b"ls: /a?????z: Invalid path\r\n");
+    assert!(wave29_message_is_clean(&out), "ls error slot emitted raw controls");
+    // cat: 0x7E '~' is printable and passes verbatim at both edges of the
+    // token; C0 control and NUL become '?'.
+    let out = wave29_guest_dispatch(b"cat", b"cat ~!\x01\x00\x7e");
+    assert_eq!(out, b"cat: ~!??~: Invalid path\r\n");
+    assert!(wave29_message_is_clean(&out), "cat error slot emitted raw controls");
+    // Extra arguments stay Usage even when a token holds NUL: the usage
+    // shape is constant-only and never renders the path slot.
+    let out = wave29_guest_dispatch(b"ls", b"ls /a\x00 /b");
+    assert_eq!(out, b"Usage: ls [path]\r\n");
+    assert!(wave29_message_is_clean(&out), "ls usage emitted raw controls");
 }

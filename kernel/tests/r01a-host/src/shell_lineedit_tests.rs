@@ -1564,9 +1564,9 @@ fn wave26_filecmd_source_pins_data_vs_message() {
     // Bind the behavioral pins to production: message writers sanitize
     // their variable bytes via the display helper, run_cat keeps
     // emitting file chunks verbatim, and the guest ls/cat branches in
-    // execute_command pass only literal cmd values and an empty path
-    // (so no variable bytes ride the raw guest emit closure today;
-    // the writer sanitize covers stored names/paths at the binding).
+    // execute_command pass literal cmd values plus the typed arg token
+    // (wave-30), which write_error display-sanitizes before the raw
+    // guest emit closure writes it.
     let src = crate::source_pins::read_anchor("init/src/shell_filecmds.rs");
     let helper = fc_fn_segment(&src, "fn emit_display");
     assert!(
@@ -1606,14 +1606,14 @@ fn wave26_filecmd_source_pins_data_vs_message() {
         ls.contains("write_ls_entry"),
         "run_ls must emit entries through write_ls_entry"
     );
-    // Guest callers: literal cmd values, empty path, conditional path.
+    // Guest callers: literal cmd values, sanitized arg token, conditional.
     let main_src = crate::source_pins::read_anchor("init/src/main.rs");
     let exec = fc_fn_segment(&main_src, "fn execute_command");
     for lit in [
         "write_conditional(&mut emit, b\"ls\")",
-        "write_error(&mut emit, b\"ls\", b\"\", e)",
+        "write_error(&mut emit, b\"ls\", shown, e)",
         "write_conditional(&mut emit, b\"cat\")",
-        "write_error(&mut emit, b\"cat\", b\"\", e)",
+        "write_error(&mut emit, b\"cat\", shown, e)",
     ] {
         assert!(
             exec.contains(lit),

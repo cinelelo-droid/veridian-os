@@ -5062,9 +5062,17 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                 i += 1;
             }
         };
+        // Error lines carry the typed arg token (second space-separated
+        // token, as the parser defines it); write_error sanitizes it for
+        // display in the path slot. The conditional notice stays literal.
+        let shown: &[u8] = {
+            let mut parts = line.split(|&b| b == b' ').filter(|t| !t.is_empty());
+            parts.next();
+            parts.next().unwrap_or(b"")
+        };
         match shell_filecmds::parse_ls(line) {
             Ok(_) => shell_filecmds::write_conditional(&mut emit, b"ls"),
-            Err(e) => shell_filecmds::write_error(&mut emit, b"ls", b"", e),
+            Err(e) => shell_filecmds::write_error(&mut emit, b"ls", shown, e),
         }
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"cat" as *const u8, 3)
         || raw_starts_with(cmd_ptr, cmd_len, &raw const *b"cat " as *const u8, 4)
@@ -5078,9 +5086,17 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                 i += 1;
             }
         };
+        // Error lines carry the typed arg token (second space-separated
+        // token, as the parser defines it); write_error sanitizes it for
+        // display in the path slot. The conditional notice stays literal.
+        let shown: &[u8] = {
+            let mut parts = line.split(|&b| b == b' ').filter(|t| !t.is_empty());
+            parts.next();
+            parts.next().unwrap_or(b"")
+        };
         match shell_filecmds::parse_cat(line) {
             Ok(_) => shell_filecmds::write_conditional(&mut emit, b"cat"),
-            Err(e) => shell_filecmds::write_error(&mut emit, b"cat", b"", e),
+            Err(e) => shell_filecmds::write_error(&mut emit, b"cat", shown, e),
         }
     } else {
         shell_write_str(
