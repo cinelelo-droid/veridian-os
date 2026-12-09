@@ -42,7 +42,16 @@ pub const VFS_MOCK_MAX_FILE_DATA: usize = 8;
 pub const VFS_MOCK_MAX_OPEN_FILES: usize = 128;
 
 /// Maximum file data size (bytes).
-pub const VFS_MOCK_MAX_FILE_SIZE: usize = 256;
+///
+/// Coherent bound for every data path that carries file contents:
+/// aliased to the mock-memory region cap ([`crate::memory::VFS_MAX_MOCK_REGION_SIZE`]),
+/// hence equal to the wire data-plane cap (`WIRE_DATA_MAX_LEN`, 4096;
+/// encoded form 8256 bytes). A D1 image with at least 9 sectors
+/// holds a file of this size (8 data sectors plus the superblock),
+/// so D1 seeding, the write path, and wire chunking all lift to
+/// this value together. Larger inputs fail with
+/// [`VfsError::FileTooLarge`] — never truncated.
+pub const VFS_MOCK_MAX_FILE_SIZE: usize = crate::memory::VFS_MAX_MOCK_REGION_SIZE;
 
 /// Maximum length of a file or directory name.
 pub const VFS_MOCK_MAX_NAME_LEN: usize = 64;
@@ -632,17 +641,19 @@ impl InMemoryMockFs {
             node.data_idx >= NO_DATA_SLOT
         };
 
+        // Enforce the cap before allocating a data slot, so a
+        // rejected write neither truncates nor consumes a slot.
+        let end = offset.saturating_add(src.len() as u64);
+        if end > VFS_MOCK_MAX_FILE_SIZE as u64 {
+            return Err(VfsError::FileTooLarge);
+        }
+
         // Allocate a data slot if needed.
         if needs_alloc {
             let slot_idx = self.alloc_data_slot(id)?;
             if let Ok(node) = self.get_node_mut(id) {
                 node.data_idx = slot_idx;
             }
-        }
-
-        let end = offset.saturating_add(src.len() as u64);
-        if end > VFS_MOCK_MAX_FILE_SIZE as u64 {
-            return Err(VfsError::FileTooLarge);
         }
 
         let data_idx = self.get_node(id)?.data_idx;
@@ -1213,6 +1224,65 @@ mod tests {
             SYSTEM_GROUP_ID,
         );
         assert_eq!(result, Err(VfsError::FileTooLarge));
+    }
+
+    #[test]
+    fn test_file_sizes_300_1000_4096_round_trip_at_cap() {
+        // The lifted cap is the coherent wire/memory bound.
+        assert_eq!(VFS_MOCK_MAX_FILE_SIZE, 4096);
+        assert_eq!(
+            VFS_MOCK_MAX_FILE_SIZE,
+            crate::memory::VFS_MAX_MOCK_REGION_SIZE
+        );
+        assert_eq!(
+            VFS_MOCK_MAX_FILE_SIZE,
+            crate::wire_transport::WIRE_DATA_MAX_LEN
+        );
+
+        let mut fs = InMemoryMockFs::new();
+        for size in [300usize, 1000, 4096] {
+            let data: std::vec::Vec<u8> =
+                (0..size).map(|i| ((i * 31 + size) % 256) as u8).collect();
+            let path = np(&std::format!("/f{size}"));
+            fs.create_file(
+                &path,
+                FileMode::new_regular(0o644),
+                &data,
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+            let id = fs.lookup(&path).unwrap();
+            assert_eq!(fs.file_size(id).unwrap(), size as u64);
+            let mut buf = std::vec![0u8; size];
+            assert_eq!(fs.read_data(id, 0, &mut buf).unwrap(), size as u64);
+            assert_eq!(buf, data);
+        }
+
+        // A write crossing the lifted cap fails typed and leaves
+        // the file byte-identical.
+        let id = fs.lookup(&np("/f4096")).unwrap();
+        assert_eq!(fs.write_data(id, 4096, b"x"), Err(VfsError::FileTooLarge));
+        assert_eq!(fs.file_size(id).unwrap(), 4096);
+    }
+
+    #[test]
+    fn test_rejected_oversize_write_does_not_consume_data_slot() {
+        let mut fs = InMemoryMockFs::new();
+        fs.create_file(
+            &np("/empty"),
+            FileMode::new_regular(0o644),
+            b"",
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+        )
+        .unwrap();
+        let id = fs.lookup(&np("/empty")).unwrap();
+        let big = std::vec![0u8; VFS_MOCK_MAX_FILE_SIZE + 1];
+        assert_eq!(fs.write_data(id, 0, &big), Err(VfsError::FileTooLarge));
+        // No slot was allocated for the rejected write.
+        assert_eq!(fs.get_node(id).unwrap().data_idx, NO_DATA_SLOT);
+        assert_eq!(fs.file_size(id).unwrap(), 0);
     }
 
     // -- read / write / truncate -------------------------------------------

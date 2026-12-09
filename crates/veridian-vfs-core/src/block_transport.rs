@@ -764,7 +764,9 @@ pub type D1SectorImage = Vec<[u8; D1_SECTOR_SIZE]>;
 /// Limits inherited from the server filesystem seam: at most
 /// [`D1_MAX_ENTRIES`] flat regular files, names up to
 /// [`D1_NAME_LEN`] bytes with no `/`, and file contents up to
-/// `VFS_MOCK_MAX_FILE_SIZE` (256) bytes. State the D1 format cannot
+/// [`VFS_MOCK_MAX_FILE_SIZE`] bytes (4096, the coherent wire/memory
+/// bound; a D1 image with at least 9 sectors holds one such file).
+/// State the D1 format cannot
 /// represent (subdirectories, a seventh file) fails `flush` with
 /// [`VfsError::Unsupported`] before any sector is touched; larger
 /// D1 files remain available through the standalone read-only
@@ -3859,6 +3861,40 @@ mod tests {
         let driver = D1BlockDriver::new(image(&[(b"big", 1, &big)])).unwrap();
         let mut fs = InMemoryMockFs::new();
         assert_eq!(driver.seed(&mut fs).err(), Some(VfsError::FileTooLarge));
+    }
+
+    #[test]
+    fn block_driver_seed_accepts_entries_up_to_mock_file_limit() {
+        // Entries at and past the old 256-byte cap, up to the lifted
+        // 4096-byte bound, seed byte-identically (300 B spans 1 data
+        // sector, 1000 B spans 2, 4096 B spans 8).
+        assert_eq!(VFS_MOCK_MAX_FILE_SIZE, 4096);
+        let pattern = |size: usize, seed: u8| -> Vec<u8> {
+            (0..size).map(|i| ((i * 17 + seed as usize) % 251) as u8).collect()
+        };
+        let d300 = pattern(300, 3);
+        let d1000 = pattern(1000, 5);
+        let d4096 = pattern(4096, 7);
+        let mut driver = D1BlockDriver::new(image(&[
+            (b"f300", 1, &d300),
+            (b"f1000", 2, &d1000),
+            (b"f4096", 4, &d4096),
+        ]))
+        .unwrap();
+
+        let mut fs = InMemoryMockFs::new();
+        driver.seed(&mut fs).unwrap();
+        assert_eq!(fs_read(&fs, "/f300"), d300);
+        assert_eq!(fs_read(&fs, "/f1000"), d1000);
+        assert_eq!(fs_read(&fs, "/f4096"), d4096);
+
+        // Flush + reseed (the reopen path) is byte-identical too.
+        driver.flush(&fs).unwrap();
+        let mut reopened = InMemoryMockFs::new();
+        driver.seed(&mut reopened).unwrap();
+        assert_eq!(fs_read(&reopened, "/f300"), d300);
+        assert_eq!(fs_read(&reopened, "/f1000"), d1000);
+        assert_eq!(fs_read(&reopened, "/f4096"), d4096);
     }
 
     #[test]
