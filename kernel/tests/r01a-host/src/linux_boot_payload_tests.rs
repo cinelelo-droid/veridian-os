@@ -9,8 +9,10 @@
 
 use super::linux_boot::{
     BzImageHeader, LinuxBootError, LinuxPayload, LinuxPayloadSelection,
-    LinuxPayloadSelectionError, MOCK_BZIMAGE, BZ_BOOT_FLAG_OFF, BZ_CODE32_START_OFF,
-    BZ_HEADER_MAGIC_OFF, BZ_SETUP_SECTS_OFF, BZ_VERSION_OFF, INITRAMFS_NEWC_MAGIC,
+    LinuxPayloadSelectionError, MOCK_BZIMAGE, MOCK_BZIMAGE_CODE32_START,
+    MOCK_BZIMAGE_KERNEL_ALIGNMENT, BZ_BOOT_FLAG_OFF, BZ_CODE32_START_OFF,
+    BZ_HEADER_MAGIC_OFF, BZ_KERNEL_ALIGNMENT_OFF, BZ_SETUP_SECTS_OFF, BZ_VERSION_OFF,
+    INITRAMFS_NEWC_MAGIC,
     INITRAMFS_TRAILER, LINUX_GUEST_INITRAMFS_GPA, LINUX_GUEST_KERNEL_GPA, LINUX_GUEST_RAM_SIZE,
     LINUX_INIT_GUEST_MARKER, LINUX_INIT_KERNEL_MARKER, LINUX_INIT_MARKERS,
     LINUX_PAYLOAD_BZIMAGE_ENV, LINUX_PAYLOAD_DEFAULT_BZIMAGE_REL,
@@ -75,7 +77,8 @@ fn mock_image_parses_on_good_path() {
     let header = BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock image must parse");
     assert_eq!(header.setup_sects, 4);
     assert_eq!(header.protocol_version, 0x020f);
-    assert_eq!(header.code32_start, 0x0100_0000);
+    assert_eq!(header.code32_start, MOCK_BZIMAGE_CODE32_START);
+    assert_eq!(header.kernel_alignment, MOCK_BZIMAGE_KERNEL_ALIGNMENT);
     assert_eq!(header.protected_mode_offset, 5 * 512);
     assert_eq!(header.protected_mode_size, 4096 - 5 * 512);
     assert_eq!(header.loadflags, 0x01);
@@ -278,18 +281,29 @@ fn protected_offset_equal_to_image_len_is_rejected() {
 #[test]
 fn header_at_minimum_size_still_needs_protected_payload() {
     let img = good_image();
-    // Exactly BZ_MIN_HEADER_SIZE bytes passes the size gate, then fails
-    // because the protected-mode offset lies beyond the slice.
+    // The mock claims protocol 0x020f, so its header must also contain
+    // the kernel_alignment field: at exactly BZ_MIN_HEADER_SIZE the
+    // typed truncated refusal fires before the protected-payload gate.
     assert_eq!(
         BzImageHeader::parse(&img[..super::linux_boot::BZ_MIN_HEADER_SIZE]),
-        Err(LinuxBootError::InvalidBzImage(
-            "missing protected-mode payload"
-        ))
+        Err(LinuxBootError::InvalidBzImage("header too small"))
     );
     // One byte below the minimum fails the size gate instead.
     assert_eq!(
         BzImageHeader::parse(&img[..super::linux_boot::BZ_MIN_HEADER_SIZE - 1]),
         Err(LinuxBootError::InvalidBzImage("header too small"))
+    );
+    // With a pre-alignment protocol (0x0204) the same minimum-size
+    // slice passes the size gates, then fails because the
+    // protected-mode offset lies beyond it.
+    let mut old_protocol = good_image();
+    old_protocol[BZ_VERSION_OFF] = 0x04;
+    old_protocol[BZ_VERSION_OFF + 1] = 0x02;
+    assert_eq!(
+        BzImageHeader::parse(&old_protocol[..super::linux_boot::BZ_MIN_HEADER_SIZE]),
+        Err(LinuxBootError::InvalidBzImage(
+            "missing protected-mode payload"
+        ))
     );
 }
 
@@ -330,24 +344,36 @@ fn initramfs_vocabulary_is_structured_newc_with_init_entry() {
 }
 
 #[test]
-fn payload_validation_does_not_parse_the_bzimage_header() {
-    // Characterization pin: validate_linux_payload checks only non-emptiness
-    // plus the initramfs vocabulary. The production guest builder calls
-    // BzImageHeader::parse separately (kernel/src/arch/x86_64/vmx.rs,
-    // build_prepared_linux_guest), so a payload with a corrupt bzImage
-    // header but a good initramfs passes this validator alone and is
-    // rejected only by the parse step. See the Lane 4 blocker doc.
+fn payload_validation_parses_the_bzimage_header() {
+    // Blocker B2 parity (supersedes the Wave-6 characterization pin that
+    // recorded validate_linux_payload NOT parsing the header): the
+    // validator now parses the bzImage header itself, so a corrupt
+    // header with a good initramfs is refused here with the same typed
+    // error the separate guest-preparation parse produces.
     let good_initramfs = leak_bytes(good_initramfs_bytes());
     let mut corrupt = good_image();
     corrupt[BZ_HEADER_MAGIC_OFF] = b'X';
     let corrupt: &'static [u8] = Box::leak(Box::new(corrupt));
     let payload = LinuxPayload::embedded(corrupt, Some(good_initramfs));
-    super::linux_boot::validate_linux_payload(payload)
-        .expect("validator alone accepts a corrupt bzImage header");
     assert_eq!(
-        BzImageHeader::parse(&corrupt),
+        super::linux_boot::validate_linux_payload(payload),
+        Err(LinuxBootError::InvalidBzImage("missing setup header magic"))
+    );
+    assert_eq!(
+        BzImageHeader::parse(corrupt),
         Err(LinuxBootError::InvalidBzImage("missing setup header magic")),
-        "the separate parse step is what rejects it"
+        "validator and parse step agree"
+    );
+    // The Mock source parses its header too; only its initramfs check
+    // is still bypassed.
+    let mock_payload = LinuxPayload {
+        source: super::linux_boot::LinuxPayloadSource::Mock,
+        bz_image: corrupt,
+        initramfs: None,
+    };
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(mock_payload),
+        Err(LinuxBootError::InvalidBzImage("missing setup header magic"))
     );
 }
 
@@ -364,6 +390,202 @@ fn mock_payload_bypasses_initramfs_by_design() {
         payload.bz_image[super::linux_boot::MOCK_BZIMAGE_PROTECTED_OFFSET],
         0xf4,
         "mock protected-mode payload is a single HLT (0xf4) plus zeroes"
+    );
+}
+
+// Lane 4 (blocker B2 header parity): BzImageHeader::parse bounds-checks
+// the boot header and validate_linux_payload refuses through the same
+// typed errors. Synthetic mutations (bad protocol, code32 beyond the
+// image, truncated header) must refuse; the repo payload must pass.
+
+fn set_u32(img: &mut [u8], off: usize, value: u32) {
+    img[off..off + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+#[test]
+fn rejects_code32_start_beyond_the_image() {
+    let mut img = good_image();
+    let image_len = img.len() as u32;
+    // Exactly at the end names no payload byte.
+    set_u32(&mut img, BZ_CODE32_START_OFF, image_len);
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage("code32_start beyond image"))
+    );
+    // Beyond the end is refused the same way.
+    set_u32(&mut img, BZ_CODE32_START_OFF, image_len + 1);
+    assert_eq!(
+        BzImageHeader::parse(&img),
+        Err(LinuxBootError::InvalidBzImage("code32_start beyond image"))
+    );
+    // The last in-image value is accepted.
+    set_u32(&mut img, BZ_CODE32_START_OFF, image_len - 1);
+    let header = BzImageHeader::parse(&img).expect("last in-image code32_start must parse");
+    assert_eq!(header.code32_start, image_len - 1);
+}
+
+#[test]
+fn kernel_alignment_must_be_a_nonzero_power_of_two_when_present() {
+    for bad in [0u32, 3, 0x1001, 0x0100_0001] {
+        let mut img = good_image();
+        set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, bad);
+        assert_eq!(
+            BzImageHeader::parse(&img),
+            Err(LinuxBootError::InvalidBzImage("invalid kernel_alignment")),
+            "kernel_alignment {bad:#x} must be refused"
+        );
+    }
+    for good in [1u32, 0x1000, 0x0100_0000] {
+        let mut img = good_image();
+        set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, good);
+        let header = BzImageHeader::parse(&img)
+            .unwrap_or_else(|e| panic!("kernel_alignment {good:#x} must parse: {e:?}"));
+        assert_eq!(header.kernel_alignment, good);
+    }
+}
+
+#[test]
+fn kernel_alignment_is_absent_before_protocol_0x0205() {
+    // Protocol 0x0204 predates the field: a zero alignment word is
+    // reported as absent (0), not refused, and a minimum-size header
+    // without the field is fine (setup bounds permitting).
+    let mut img = good_image();
+    img[BZ_VERSION_OFF] = 0x04;
+    img[BZ_VERSION_OFF + 1] = 0x02;
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0);
+    let header = BzImageHeader::parse(&img).expect("protocol 0x0204 must parse");
+    assert_eq!(header.protocol_version, 0x0204);
+    assert_eq!(header.kernel_alignment, 0);
+    // Protocol 0x0205 is the first carrying the field.
+    let mut img = good_image();
+    img[BZ_VERSION_OFF] = 0x05;
+    img[BZ_VERSION_OFF + 1] = 0x02;
+    let header = BzImageHeader::parse(&img).expect("protocol 0x0205 must parse");
+    assert_eq!(header.kernel_alignment, MOCK_BZIMAGE_KERNEL_ALIGNMENT);
+}
+
+#[test]
+fn truncated_kernel_alignment_field_is_refused_typed() {
+    // The mock claims protocol 0x020f (>= 0x0205): cutting the image
+    // inside the alignment field (but past BZ_MIN_HEADER_SIZE) is a
+    // typed truncated refusal, never a panic.
+    let img = good_image();
+    for cut in [BZ_KERNEL_ALIGNMENT_OFF, BZ_KERNEL_ALIGNMENT_OFF + 2] {
+        assert_eq!(
+            BzImageHeader::parse(&img[..cut]),
+            Err(LinuxBootError::InvalidBzImage("header too small")),
+            "cut at {cut:#x} must refuse typed"
+        );
+    }
+    // Cutting below the base minimum header refuses the same way.
+    assert_eq!(
+        BzImageHeader::parse(&img[..BZ_KERNEL_ALIGNMENT_OFF - 0x10]),
+        Err(LinuxBootError::InvalidBzImage("header too small"))
+    );
+}
+
+#[test]
+fn validate_refuses_header_mutations_with_typed_errors() {
+    let good_initramfs = || leak_bytes(good_initramfs_bytes());
+    // Bad protocol: one below the 0x0200 floor.
+    let mut bad_protocol = good_image();
+    bad_protocol[BZ_VERSION_OFF] = 0xff;
+    bad_protocol[BZ_VERSION_OFF + 1] = 0x01;
+    let bad_protocol: &'static [u8] = Box::leak(Box::new(bad_protocol));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+            bad_protocol,
+            Some(good_initramfs())
+        )),
+        Err(LinuxBootError::InvalidBzImage("unsupported boot protocol"))
+    );
+    // code32_start beyond the supplied image.
+    let mut bad_code32 = good_image();
+    set_u32(&mut bad_code32, BZ_CODE32_START_OFF, u32::MAX);
+    let bad_code32: &'static [u8] = Box::leak(Box::new(bad_code32));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+            bad_code32,
+            Some(good_initramfs())
+        )),
+        Err(LinuxBootError::InvalidBzImage("code32_start beyond image"))
+    );
+    // Truncated below the minimum header.
+    static TRUNCATED: &[u8] = &[0x55, 0xaa, b'H', b'd', b'r', b'S'];
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+            TRUNCATED,
+            Some(good_initramfs())
+        )),
+        Err(LinuxBootError::InvalidBzImage("header too small"))
+    );
+    // Invalid kernel_alignment under a field-carrying protocol.
+    let mut bad_alignment = good_image();
+    set_u32(&mut bad_alignment, BZ_KERNEL_ALIGNMENT_OFF, 0);
+    let bad_alignment: &'static [u8] = Box::leak(Box::new(bad_alignment));
+    assert_eq!(
+        super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+            bad_alignment,
+            Some(good_initramfs())
+        )),
+        Err(LinuxBootError::InvalidBzImage("invalid kernel_alignment"))
+    );
+}
+
+#[test]
+fn repo_bzimage_passes_direct_header_parse_and_validation() {
+    // The committed Alpine bzImage 6.6.14-virt is the ground truth for
+    // header parity: parse it directly and pin the measured fields,
+    // then validate the full repo payload pair.
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    let header = BzImageHeader::parse(&bz_image).expect("repo bzImage must parse");
+    assert_eq!(header.protocol_version, 0x020f);
+    assert_eq!(header.setup_sects, 29);
+    assert_eq!(header.code32_start, 0x0010_0000);
+    assert_eq!(header.kernel_alignment, 0x0100_0000);
+    assert_eq!(header.protected_mode_offset, 30 * 512);
+    assert_eq!(
+        header.protected_mode_size,
+        bz_image.len() - header.protected_mode_offset
+    );
+    assert!(header.protected_mode_size > 0);
+
+    let init_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/initramfs.cpio"
+    );
+    let initramfs = std::fs::read(init_path)
+        .unwrap_or_else(|e| panic!("cannot read repo initramfs {init_path}: {e}"));
+    let payload = LinuxPayload::embedded(
+        leak_bytes(bz_image.clone()),
+        Some(leak_bytes(initramfs)),
+    );
+    super::linux_boot::validate_linux_payload(payload)
+        .expect("repo payload pair must validate");
+
+    // Synthetic mutations of the real header refuse typed, too.
+    let mut bad_protocol = bz_image.clone();
+    bad_protocol[BZ_VERSION_OFF] = 0xff;
+    bad_protocol[BZ_VERSION_OFF + 1] = 0x01;
+    assert_eq!(
+        BzImageHeader::parse(&bad_protocol),
+        Err(LinuxBootError::InvalidBzImage("unsupported boot protocol"))
+    );
+    let mut bad_code32 = bz_image.clone();
+    let repo_len = bad_code32.len() as u32;
+    set_u32(&mut bad_code32, BZ_CODE32_START_OFF, repo_len);
+    assert_eq!(
+        BzImageHeader::parse(&bad_code32),
+        Err(LinuxBootError::InvalidBzImage("code32_start beyond image"))
+    );
+    assert_eq!(
+        BzImageHeader::parse(&bz_image[..0x100]),
+        Err(LinuxBootError::InvalidBzImage("header too small"))
     );
 }
 
