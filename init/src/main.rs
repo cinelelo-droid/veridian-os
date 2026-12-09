@@ -4758,6 +4758,15 @@ fn shell_write_str(shell_shmem: *mut SharedBuffer, s_ptr: *const u8, s_len: usiz
 /// Repaint the prompt line from the editor state: carriage return,
 /// prompt, line bytes, spaces erasing any tail beyond `prev_len`, then
 /// reposition the terminal cursor at the editor cursor.
+///
+/// Display sanitize (wave-24): the stored line may hold bytes the
+/// editor declined at ground but the legacy fallback appended (other
+/// C0 controls such as Tab, and 0x80..=0xFF). Emitting them raw would
+/// inject controls into the terminal, so each stored byte outside the
+/// printable range 0x20..=0x7E renders as '?', the refused-byte form
+/// `console_draw_glyph` already uses. The mapping is 1 byte : 1
+/// column, so the tail-erase and cursor math below stays exact; the
+/// stored line and routing contract are untouched (display only).
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
 fn shell_repaint_line(
@@ -4767,7 +4776,17 @@ fn shell_repaint_line(
 ) {
     shell_write_str(shell_shmem, &raw const *b"\rveridian> " as *const u8, 11);
     let line = editor.line();
-    shell_write_str(shell_shmem, line.as_ptr(), line.len());
+    let mut ptr = line.as_ptr();
+    let end = (ptr as usize + line.len()) as *const u8;
+    while ptr != end {
+        let c = unsafe { asm_read_u8(ptr) };
+        if c >= 0x20 && c <= 0x7E {
+            shell_write_char(shell_shmem, c);
+        } else {
+            shell_write_char(shell_shmem, b'?');
+        }
+        ptr = (ptr as usize + 1) as *const u8;
+    }
     let mut tail = editor.len();
     while tail < prev_len {
         shell_write_char(shell_shmem, b' ');
