@@ -818,15 +818,16 @@ fn edit_lock_taken_exactly_twice_inside_both_funnels_pin() {
     assert_eq!(
         n.matches("PAGE_TABLE_EDIT_LOCK.lock()").count(),
         3,
-        "exactly three edit-lock takes may exist (accessor, map_page, unmap_page)"
+        "exactly three blocking edit-lock takes may exist (guard ctor, map_page, unmap_page)"
     );
     assert!(
         n.contains("pub(crate) fn with_page_table_edit_locked"),
         "accessor must stay crate-private"
     );
-    assert!(
-        !n.contains("PAGE_TABLE_EDIT_LOCK.try_lock"),
-        "no try-lock path may appear beside the funnel takes"
+    assert_eq!(
+        n.matches("PAGE_TABLE_EDIT_LOCK.try_lock()").count(),
+        1,
+        "exactly one try-lock may exist (sec14 try_page_table_edit_locked bail ctor)"
     );
     let map_sig = n
         .find("pub fn map_page(&mut self")
@@ -1398,4 +1399,136 @@ fn sec13_fastpath_and_lookup_slot_cap_quiet_no_edit_pin() {
         3,
         "exactly three CORE_QUEUES try-locks in arch file (sec12)"
     );
+}
+
+/// Lane 7 sec14 (wave 16; sec12 audit blocker 3 progress): the
+/// EDIT lock grows a guard-returning API in `mm/vmm.rs` only —
+/// `PageTableEditGuard` (private field holding the `'static`
+/// `spin` guard for the private static), a blocking ctor
+/// (`lock_page_table_edit`, the sec12 option-(a) insertion shape)
+/// and a try ctor (`try_page_table_edit_locked`, bail-to-slowpath
+/// shape). The closure accessor is reimplemented on top of the
+/// blocking ctor, so its lock and hold span are unchanged and
+/// the existing takes keep their semantics. No take site uses
+/// the guard yet: `syscall/mod.rs` keeps exactly nine accessor
+/// takes and `scheduler.rs` exactly two, and neither names the
+/// guard. Blocking takes in `vmm.rs` stay at three (guard ctor,
+/// `map_page`, `unmap_page` — the accessor no longer takes
+/// directly); the only try-take is the try ctor's one.
+#[test]
+fn sec14_page_table_edit_guard_api_and_unchanged_takes_pin() {
+    let vmm = source_pins::read_anchor("kernel/src/mm/vmm.rs");
+    let n: String = vmm.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        n.contains("static PAGE_TABLE_EDIT_LOCK: Mutex<()> = Mutex::new(());")
+            && !n.contains("pub(crate) static PAGE_TABLE_EDIT_LOCK"),
+        "edit lock must remain the private vmm static (sec14)"
+    );
+    // Guard type: crate-private struct holding the spin guard.
+    assert!(
+        n.contains("pub(crate) struct PageTableEditGuard {"),
+        "PageTableEditGuard type must exist crate-private (sec14)"
+    );
+    assert!(
+        n.contains("_guard: spin::MutexGuard<'static, ()>,"),
+        "guard must hold the 'static spin MutexGuard for the static lock (sec14)"
+    );
+    // Blocking ctor: signature plus its single blocking take.
+    let lock_at = n
+        .find("pub(crate) fn lock_page_table_edit() -> PageTableEditGuard {")
+        .expect("blocking guard ctor definition (sec14)");
+    let try_at = n
+        .find("pub(crate) fn try_page_table_edit_locked() -> Option<PageTableEditGuard> {")
+        .expect("try guard ctor definition (sec14)");
+    assert!(lock_at < try_at, "blocking ctor must precede try ctor (sec14)");
+    let lock_window = &n[lock_at..try_at];
+    assert_eq!(
+        lock_window.matches("PAGE_TABLE_EDIT_LOCK.lock()").count(),
+        1,
+        "blocking ctor must take the edit lock exactly once (sec14)"
+    );
+    assert!(
+        !lock_window.contains("try_lock"),
+        "blocking ctor must not try-lock (sec14)"
+    );
+    // Try ctor: signature plus its single try-take wrapping into the guard.
+    let accessor_at = n
+        .find("pub(crate) fn with_page_table_edit_locked<R>(f: impl FnOnce() -> R) -> R {")
+        .expect("closure accessor definition (sec14)");
+    let try_window = &n[try_at..accessor_at];
+    assert_eq!(
+        try_window.matches("PAGE_TABLE_EDIT_LOCK.try_lock()").count(),
+        1,
+        "try ctor must try-take the edit lock exactly once (sec14)"
+    );
+    assert!(
+        try_window.contains(".map(|guard| PageTableEditGuard { _guard: guard })"),
+        "try ctor must wrap a successful try-take in the guard (sec14)"
+    );
+    // Accessor delegates to the blocking guard ctor: same lock,
+    // same hold span (guard local lives across the closure call),
+    // and no direct take remains in its body.
+    let acc_end = n[accessor_at..]
+        .find("/// Manages the kernel's page tables.")
+        .expect("accessor end anchor")
+        + accessor_at;
+    let acc_body = &n[accessor_at..acc_end];
+    assert!(
+        !acc_body.contains("PAGE_TABLE_EDIT_LOCK"),
+        "accessor must delegate to the guard ctor, not take directly (sec14)"
+    );
+    let delegate_at = acc_body
+        .find("let _page_table_edit = lock_page_table_edit();")
+        .expect("accessor must take via lock_page_table_edit (sec14)");
+    let call_at = acc_body
+        .find("f()")
+        .expect("accessor must still run the closure under the guard (sec14)");
+    assert!(
+        delegate_at < call_at,
+        "guard take must precede the closure call (sec14)"
+    );
+    // Honest take census in vmm.rs: three blocking (guard ctor,
+    // map_page, unmap_page) and one try (try ctor), nothing else.
+    assert_eq!(
+        n.matches("PAGE_TABLE_EDIT_LOCK.lock()").count(),
+        3,
+        "blocking takes: guard ctor + map_page + unmap_page only (sec14)"
+    );
+    assert_eq!(
+        n.matches("PAGE_TABLE_EDIT_LOCK.try_lock()").count(),
+        1,
+        "try takes: try ctor only (sec14)"
+    );
+    let locks: Vec<usize> = n
+        .match_indices("PAGE_TABLE_EDIT_LOCK.lock()")
+        .map(|(i, _)| i)
+        .collect();
+    let map_sig = n
+        .find("pub fn map_page(&mut self")
+        .expect("map_page funnel signature");
+    assert!(
+        lock_at < locks[0] && locks[0] < map_sig,
+        "first blocking take is the guard ctor, before map_page (sec14)"
+    );
+    // Existing take sites unchanged and guard-free.
+    let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    assert_eq!(
+        sys.matches("with_page_table_edit_locked").count(),
+        9,
+        "syscall/mod.rs accessor takes unchanged at nine (sec14)"
+    );
+    let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    assert_eq!(
+        sched.matches("with_page_table_edit_locked").count(),
+        2,
+        "scheduler accessor takes unchanged at two (sec14)"
+    );
+    for (label, src) in [("syscall/mod.rs", &sys), ("scheduler.rs", &sched)] {
+        assert!(
+            !src.contains("PageTableEditGuard")
+                && !src.contains("lock_page_table_edit")
+                && !src.contains("try_page_table_edit_locked"),
+            "{label} must not use the guard yet (sec14: API only, usage lands later)"
+        );
+    }
 }
