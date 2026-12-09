@@ -53,7 +53,7 @@ fn lane8_wave42_census_shell_vfs_const_definition_pin() {
     assert_eq!(count(&main, "const SHELL_VFS_DATA_BUF_BYTES: usize = veridian_vfs_proto::wire_transport::WIRE_DATA_MAX_LEN;"), 1, "data buf derives from WIRE_DATA_MAX_LEN census");
     assert_eq!(count(&main, "SHELL_VFS_TRAILER_BUF_BYTES"), 5, "SHELL_VFS_TRAILER_BUF_BYTES naming census in main (definition plus uses)");
     assert_eq!(count(&main, "SHELL_VFS_TRAILER_MAX_FRAMES"), 2, "SHELL_VFS_TRAILER_MAX_FRAMES naming census in main (definition plus cap check)");
-    assert_eq!(count(&main, "SHELL_VFS_DATA_BUF_BYTES"), 3, "SHELL_VFS_DATA_BUF_BYTES naming census in main (definition plus static buffer)");
+    assert_eq!(count(&main, "SHELL_VFS_DATA_BUF_BYTES"), 8, "SHELL_VFS_DATA_BUF_BYTES naming census in main (definition plus static buffer plus wave43 cat arm)");
 }
 
 // ---------------------------------------------------------------------
@@ -116,10 +116,10 @@ fn lane8_wave42_census_data_len_decoded_construction_pin() {
     assert_eq!(count(&try_recv, "data_len,"), 1, "data_len construction field census in try_recv window");
     assert_eq!(count(&try_recv, "let mut data_len"), 1, "data_len init census in try_recv window");
     assert_eq!(count(&try_recv, "data_len"), 4, "data_len naming census in try_recv window (init, comment, assignment, construction)");
-    assert_eq!(count(&main, "ShellVfsRecvOutcome::Decoded {"), 2, "qualified Decoded census file-wide in main (construction plus pattern)");
-    assert_eq!(count(&main, "Decoded {"), 3, "Decoded opening census file-wide in main (definition, construction, pattern)");
-    assert_eq!(count(&main, "data_len,"), 1, "data_len shorthand field census file-wide in main");
+    assert_eq!(count(&main, "ShellVfsRecvOutcome::Decoded {"), 4, "qualified Decoded census file-wide in main (construction plus ls/cat-Open/cat-Read patterns, wave43)");
+    assert_eq!(count(&main, "Decoded {"), 5, "Decoded opening census file-wide in main (definition, construction, ls/cat-Open/cat-Read patterns, wave43)");
+    assert_eq!(count(&main, "data_len,"), 2, "data_len shorthand field census file-wide in main (construction plus cat Read pattern, wave43)");
     assert_eq!(count(&main, "data_len: usize"), 1, "data_len enum field census file-wide in main");
-    assert_eq!(count(&main, "data_len"), 9, "data_len naming census file-wide in main");
+    assert_eq!(count(&main, "data_len"), 15, "data_len naming census file-wide in main (wave43 cat arm)");
     assert_eq!(count(&main, "ShellVfsRecvOutcome::Decoded {\n        result_code: dec.result,"), 1, "try_recv construction shape census file-wide in main");
 }

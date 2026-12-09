@@ -5111,29 +5111,28 @@ fn shell_vfs_send_frame(words: [u64; 8], label: u64) -> u64 {
 }
 
 /// Frame one request (ls maps to ReadDir, cat maps to Open) and
-/// send it frame by frame. Open carries RDONLY in aux0 exactly as
-/// the wire transport reconstruction expects; ReadDir carries the
-/// path inline with handle zero. This is the send side only.
+/// send it frame by frame. The caller supplies the handle and
+/// aux0: Open carries RDONLY in aux0 exactly as the wire
+/// transport reconstruction expects, Read carries the Open
+/// handle with aux0 as the requested byte count and an empty
+/// path (the canonical client framing), and ReadDir/Close
+/// carry handle/aux0 zero or the Open handle respectively.
+/// This is the send side only.
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
 fn shell_vfs_try_send(
     opcode: veridian_vfs_proto::ipc::VfsOpcode,
     path: &[u8],
+    handle: veridian_vfs_proto::types::VfsHandle,
+    aux0: u64,
 ) -> ShellVfsSendOutcome {
-    let (aux0, aux1) = match opcode {
-        veridian_vfs_proto::ipc::VfsOpcode::Open => (
-            veridian_vfs_proto::types::OpenFlags::RDONLY.raw() as u64,
-            0,
-        ),
-        _ => (0, 0),
-    };
     let req = veridian_vfs_proto::wire_codec::WireRequest {
         opcode,
         request_id: SHELL_VFS_REQUEST_ID,
         pid: veridian_vfs_proto::types::ProcessId::new(vfs_boot::VFS_CLIENT_PID),
-        handle: veridian_vfs_proto::types::VfsHandle::new(0),
+        handle,
         aux0,
-        aux1,
+        aux1: 0,
         path,
     };
     let mut buf = [0u8; SHELL_VFS_ENCODED_MAX];
@@ -5253,11 +5252,18 @@ enum ShellVfsRecvOutcome {
     /// the encode_data trailer and validated into the bounded data
     /// buffer (zero for every other opcode or a failed Read); the
     /// bytes themselves are not yet wired to any caller this wave.
+    /// For a successful Open reply, `open_handle` is the handle
+    /// parsed from the reply payload (the server encodes it as
+    /// `handle_payload(rsp.handle)`, a little-endian u64 of the
+    /// raw handle; INVALID zero is rejected in the receiver, so
+    /// a Decoded Open handle is always valid). Zero for every
+    /// other opcode.
     Decoded {
         result_code: veridian_vfs_proto::VfsResultCode,
         entry_name_len: usize,
         entry_name: [u8; 64],
         data_len: usize,
+        open_handle: veridian_vfs_proto::types::VfsHandle,
     },
     /// A receive was refused (reply slot cap absent, bad endpoint,
     /// a frame-count header outside the staging cap, or a refusal
@@ -5463,11 +5469,30 @@ fn shell_vfs_try_recv() -> ShellVfsRecvOutcome {
             entry_name_len = name_len;
         }
     }
+    // Open handle (wave43): the server Open arm returns
+    // handle_payload(rsp.handle), i.e. u64_payload(handle.raw())
+    // as an 8-byte little-endian payload (put_u64). Parse it back
+    // only for a successful Open reply; a short payload or the
+    // INVALID zero handle fails closed to DecodeFailed so no
+    // caller can frame a Read on handle zero.
+    let mut open_handle = veridian_vfs_proto::types::VfsHandle::INVALID;
+    if dec.opcode == veridian_vfs_proto::ipc::VfsOpcode::Open && dec.result.is_ok() {
+        if dec.payload.len() < 8 {
+            return ShellVfsRecvOutcome::DecodeFailed;
+        }
+        let mut handle_bytes = [0u8; 8];
+        handle_bytes.copy_from_slice(&dec.payload[..8]);
+        open_handle = veridian_vfs_proto::types::VfsHandle::new(u64::from_le_bytes(handle_bytes));
+        if open_handle.raw() == 0 {
+            return ShellVfsRecvOutcome::DecodeFailed;
+        }
+    }
     ShellVfsRecvOutcome::Decoded {
         result_code: dec.result,
         entry_name_len,
         entry_name,
         data_len,
+        open_handle,
     }
 }
 
@@ -5853,7 +5878,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                 // kernel refuses synchronously and the typed
                 // Unavailable outcome falls through to the identical
                 // conditional notice below.
-                let outcome = shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::ReadDir, path);
+                let outcome = shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::ReadDir, path, veridian_vfs_proto::types::VfsHandle::new(0), 0);
                 // Wave38: a decoded successful reply prints its entry
                 // name through the wave24 sanitized display writer;
                 // every other outcome keeps the conditional notice.
@@ -5864,6 +5889,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                         entry_name_len,
                         entry_name,
                         data_len: _,
+                        open_handle: _,
                     } = shell_vfs_try_recv()
                     {
                         if result_code.raw() == 0 && entry_name_len > 0 && entry_name_len <= 64 {
@@ -5905,15 +5931,65 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         };
         match shell_filecmds::parse_cat(line) {
             Ok(path) => {
-                // Wave35 send door: frame and attempt the client
-                // send first (Open; reading content needs the reply
-                // door). Absent slot cap fails closed to the
-                // identical conditional notice below.
-                let outcome = shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Open, path);
+                // Wave43 cat wiring: Open, then repeat Read on the
+                // Open handle until a short or zero data_len (EOF:
+                // a full SHELL_VFS_DATA_BUF_BYTES read is the only
+                // continuation, mirroring the server staging cap
+                // min(aux0, buffer, WIRE_DATA_MAX_LEN) with
+                // aux0 = SHELL_VFS_DATA_BUF_BYTES), then Close,
+                // draining every reply so no frame strands. Data
+                // prints verbatim through shell_write_char; any
+                // failure before the first print keeps the
+                // conditional notice below byte-identical.
+                let mut printed = false;
+                let outcome = shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Open, path, veridian_vfs_proto::types::VfsHandle::new(0), veridian_vfs_proto::types::OpenFlags::RDONLY.raw() as u64);
                 if matches!(outcome, ShellVfsSendOutcome::Sent { .. }) {
-                    let _ = shell_vfs_try_recv();
+                    if let ShellVfsRecvOutcome::Decoded {
+                        result_code,
+                        open_handle,
+                        ..
+                    } = shell_vfs_try_recv()
+                    {
+                        if result_code.raw() == 0 && open_handle.is_valid() {
+                            loop {
+                                let read_outcome = shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Read, &[], open_handle, SHELL_VFS_DATA_BUF_BYTES as u64);
+                                if !matches!(read_outcome, ShellVfsSendOutcome::Sent { .. }) {
+                                    break;
+                                }
+                                match shell_vfs_try_recv() {
+                                    ShellVfsRecvOutcome::Decoded {
+                                        result_code: read_code,
+                                        data_len,
+                                        ..
+                                    } if read_code.raw() == 0 => {
+                                        if data_len == 0 || data_len > SHELL_VFS_DATA_BUF_BYTES {
+                                            break;
+                                        }
+                                        let data_buf =
+                                            unsafe { &*core::ptr::addr_of!(SHELL_VFS_DATA_BUF) };
+                                        let mut i = 0usize;
+                                        while i < data_len {
+                                            shell_write_char(shell_shmem, data_buf[i]);
+                                            i += 1;
+                                        }
+                                        printed = true;
+                                        if data_len < SHELL_VFS_DATA_BUF_BYTES {
+                                            break;
+                                        }
+                                    }
+                                    _ => break,
+                                }
+                            }
+                            let close_outcome = shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Close, &[], open_handle, 0);
+                            if matches!(close_outcome, ShellVfsSendOutcome::Sent { .. }) {
+                                let _ = shell_vfs_try_recv();
+                            }
+                        }
+                    }
                 }
-                shell_filecmds::write_conditional(&mut emit, b"cat")
+                if !printed {
+                    shell_filecmds::write_conditional(&mut emit, b"cat")
+                }
             }
             Err(e) => shell_filecmds::write_error(&mut emit, b"cat", shown, e),
         }

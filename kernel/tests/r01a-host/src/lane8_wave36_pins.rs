@@ -117,10 +117,10 @@ fn lane8_wave36_shell_recv_door_pin() {
     assert_eq!(count(&main, "SHELL_VFS_REPLY_SLOT"), 2, "reply slot main census (wave39: recv use + grant mint dest)");
 
     let exec = window(&main, "fn execute_command", "fn shell_main");
-    assert_eq!(count(&exec, "shell_vfs_try_send("), 2, "send attempt census both arms");
+    assert_eq!(count(&exec, "shell_vfs_try_send("), 4, "send attempt census both arms (wave43: ls ReadDir + cat Open/Read/Close)");
     assert_eq!(count(&exec, "if matches!(outcome, ShellVfsSendOutcome::Sent { .. }) {"), 2, "Sent gate census both arms");
-    assert_eq!(count(&exec, "let _ = shell_vfs_try_recv();"), 1, "discarded recv census (cat arm only; wave38 ls consumes the decoded outcome)");
-    assert_eq!(count(&exec, "ShellVfsRecvOutcome::Decoded"), 1, "ls decode-consumed census (wave38)");
+    assert_eq!(count(&exec, "let _ = shell_vfs_try_recv();"), 1, "discarded recv census (cat Close drain only; wave38 ls and wave43 cat consume decoded outcomes)");
+    assert_eq!(count(&exec, "ShellVfsRecvOutcome::Decoded"), 3, "decode-consumed census (wave38 ls + wave43 cat Open/Read)");
     assert_eq!(count(&shell, "wire_transport::decode_reply"), 1, "shell reply decoder census (wave38)");
     assert_eq!(count(&exec, "write_conditional(&mut emit,"), 2, "conditional notice census both arms");
 

@@ -134,8 +134,8 @@ fn lane8_wave35_send_door_census_pin() {
     let exec = window(&main, "fn execute_command", "fn shell_main");
     assert_eq!(
         count(&exec, "shell_vfs_try_send("),
-        2,
-        "ls and cat send attempt census"
+        4,
+        "ls and cat send attempt census (wave43: ls ReadDir + cat Open/Read/Close)"
     );
     assert_eq!(
         count(&exec, "write_conditional(&mut emit,"),
@@ -144,12 +144,12 @@ fn lane8_wave35_send_door_census_pin() {
     );
     let ls_send = idx(
         &exec,
-        "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::ReadDir, path)",
+        "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::ReadDir, path, veridian_vfs_proto::types::VfsHandle::new(0), 0)",
     );
     let ls_notice = idx(&exec, "write_conditional(&mut emit, b\"ls\")");
     let cat_send = idx(
         &exec,
-        "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Open, path)",
+        "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Open, path, veridian_vfs_proto::types::VfsHandle::new(0), veridian_vfs_proto::types::OpenFlags::RDONLY.raw() as u64)",
     );
     let cat_notice = idx(&exec, "write_conditional(&mut emit, b\"cat\")");
     assert!(
