@@ -1139,9 +1139,8 @@ fn shmem_server_main() -> ! {
     let shmem_ptr = 0x8000_0000 as *mut SharedBuffer;
 
     loop {
-        // Wait for notification from parent
-        // SHMEM_NOTIF_P2C_SLOT = 10
-        let bits = shmem_srv_wait(10);
+        // Wait for notification from parent (child-wait slot).
+        let bits = shmem_srv_wait(CHILD_SRV_WAIT_NOTIF_SLOT);
         if bits == u64::MAX {
             shmem_srv_yield_now();
             continue;
@@ -1159,9 +1158,8 @@ fn shmem_server_main() -> ! {
             }
         }
 
-        // Signal parent back
-        // SHMEM_NOTIF_C2P_SLOT = 11
-        let _ = shmem_srv_signal(11, 0x1234);
+        // Signal parent back (child-signal slot).
+        let _ = shmem_srv_signal(CHILD_SRV_SIGNAL_NOTIF_SLOT, 0x1234);
     }
 }
 
@@ -3907,12 +3905,11 @@ fn validate_shared_memory_ipc() -> bool {
     has_c2p = true;
 
     // Copy notification caps into child CSpace
-    // P2C goes to slot 10
-    if cnode_copy(CPTR_SHMEM_NOTIF_P2C, CPTR_SHMEM_CSPACE_ROOT, 10) == u64::MAX {
+    // P2C goes to the child-wait slot, C2P to the child-signal slot.
+    if cnode_copy(CPTR_SHMEM_NOTIF_P2C, CPTR_SHMEM_CSPACE_ROOT, CHILD_SRV_WAIT_NOTIF_SLOT) == u64::MAX {
         fail!("[init-tx] shmem copy P2C notif to child failed\n");
     }
-    // C2P goes to slot 11
-    if cnode_copy(CPTR_SHMEM_NOTIF_C2P, CPTR_SHMEM_CSPACE_ROOT, 11) == u64::MAX {
+    if cnode_copy(CPTR_SHMEM_NOTIF_C2P, CPTR_SHMEM_CSPACE_ROOT, CHILD_SRV_SIGNAL_NOTIF_SLOT) == u64::MAX {
         fail!("[init-tx] shmem copy C2P notif to child failed\n");
     }
 
@@ -4436,7 +4433,7 @@ fn console_server_main() -> ! {
     let shell_c2p = unsafe { &raw mut (*shell_shmem).c2p as *mut ShmemQueue };
 
     loop {
-        let bits = console_srv_wait(10);
+        let bits = console_srv_wait(CHILD_SRV_WAIT_NOTIF_SLOT);
         if bits == u64::MAX {
             console_srv_yield_now();
             continue;
@@ -4451,7 +4448,7 @@ fn console_server_main() -> ! {
         }
 
         if signaled_shell {
-            let _ = console_srv_signal(11, 0x1);
+            let _ = console_srv_signal(CHILD_SRV_SIGNAL_NOTIF_SLOT, 0x1);
         }
 
         while let Some(c_val) = con_shmem_pop(shell_c2p) {
@@ -4618,7 +4615,7 @@ fn shell_write_char(shell_shmem: *mut SharedBuffer, c: u8) {
     while !shell_shmem_push(shell_c2p, c as u64) {
         shell_yield_now();
     }
-    let _ = shell_signal(11, 0x1);
+    let _ = shell_signal(CHILD_SRV_SIGNAL_NOTIF_SLOT, 0x1);
 }
 
 #[inline(never)]
@@ -4924,7 +4921,7 @@ fn shell_main() -> ! {
     let mut cmd_len = 0usize;
 
     loop {
-        let bits = shell_wait(10);
+        let bits = shell_wait(CHILD_SRV_WAIT_NOTIF_SLOT);
         if bits == u64::MAX {
             shell_yield_now();
             continue;
@@ -5277,10 +5274,10 @@ fn validate_console_and_shell() -> bool {
     if cnode_copy(CPTR_CON_CSPACE_ROOT, CPTR_CON_CSPACE_ROOT, CSPACE_SELF_SLOT) == u64::MAX {
         con_fail!("[init] console cspace self-copy failed\n");
     }
-    if cnode_copy(CPTR_CON_NOTIF, CPTR_CON_CSPACE_ROOT, 10) == u64::MAX {
+    if cnode_copy(CPTR_CON_NOTIF, CPTR_CON_CSPACE_ROOT, CHILD_SRV_WAIT_NOTIF_SLOT) == u64::MAX {
         con_fail!("[init] console copy con_notif failed\n");
     }
-    if cnode_copy(CPTR_SHELL_NOTIF, CPTR_CON_CSPACE_ROOT, 11) == u64::MAX {
+    if cnode_copy(CPTR_SHELL_NOTIF, CPTR_CON_CSPACE_ROOT, CHILD_SRV_SIGNAL_NOTIF_SLOT) == u64::MAX {
         con_fail!("[init] console copy shell_notif failed\n");
     }
     if cnode_copy(21, CPTR_CON_CSPACE_ROOT, 21) == u64::MAX {
@@ -5295,10 +5292,10 @@ fn validate_console_and_shell() -> bool {
     {
         con_fail!("[init] shell cspace self-copy failed\n");
     }
-    if cnode_copy(CPTR_SHELL_NOTIF, CPTR_SHELL_CSPACE_ROOT, 10) == u64::MAX {
+    if cnode_copy(CPTR_SHELL_NOTIF, CPTR_SHELL_CSPACE_ROOT, CHILD_SRV_WAIT_NOTIF_SLOT) == u64::MAX {
         con_fail!("[init] shell copy shell_notif failed\n");
     }
-    if cnode_copy(CPTR_CON_NOTIF, CPTR_SHELL_CSPACE_ROOT, 11) == u64::MAX {
+    if cnode_copy(CPTR_CON_NOTIF, CPTR_SHELL_CSPACE_ROOT, CHILD_SRV_SIGNAL_NOTIF_SLOT) == u64::MAX {
         con_fail!("[init] shell copy con_notif failed\n");
     }
 
