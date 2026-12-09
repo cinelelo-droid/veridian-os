@@ -7698,6 +7698,12 @@ mod lane8_wave42_f1_pins;
 // only, no production change (see header).
 #[cfg(test)]
 mod lane8_wave43_f1_pins;
+// Lane 3 Wave-44 (proc43): F1 S4 sequencing derivation. Reply
+// retype + root retype < mint locals < CONFIGURE (one-shot
+// set_cspace install) < START; current zero-root order pinned
+// as the must-flip census (see header). Spec only.
+#[cfg(test)]
+mod lane8_wave44_f1_pins;
 // Lane 8 Wave-41 (shell Read-trailer drain): trailer derivation,
 // bounded drain census, cat not wired (see header).
 #[cfg(test)]
