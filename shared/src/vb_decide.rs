@@ -12223,4 +12223,346 @@ mod tests {
         assert_eq!(fresh_epoch.export_id(), 1, "fresh epoch mint literal 1");
         assert_eq!(fresh_epoch.next_export_id, 2, "fresh epoch counter 2");
     }
+
+    #[test]
+    fn func_capacity_boundary_grid_precedence_ping_and_slot_reuse() {
+        // Wave-34 boundary grid on the wave-11 FUNC table.
+        // Body order in dispatch for FuncReq in Ready: ack gate,
+        // reserved tag, duplicate id, table full. Cap is 8, so
+        // the ninth fresh id refuses InflightFull code 10, a
+        // duplicate id on the full table refuses DuplicateRequest
+        // code 5 (duplicate before full), and the reserved tag
+        // refuses InvalidRequestId code 5 before both. The ping
+        // slot is separate (cap one), so a Ping still issues at a
+        // full FUNC table. Completions after a refusal land
+        // normally (non-sticky), and completing one entry frees
+        // exactly one slot for the previously refused id. The
+        // export mint literals stay at id 1 and counter 2
+        // throughout: no FUNC or ping dispatch touches them.
+        assert_eq!(VB_FUNC_OUTSTANDING_CAP, 8);
+        assert_eq!(VB_ERR_INFLIGHT_FULL, 10);
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        assert_eq!(VB_ERR_REQ_UNKNOWN, 9);
+        assert_eq!(VB_TAG_NONE, 0);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = acked_ready_session();
+        assert_eq!(session.export_id(), 1, "acked prefix mint literal 1");
+        assert_eq!(session.next_export_id, 2, "acked prefix counter literal 2");
+        for id in 101..=108u32 {
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::FuncReq { request_id: id }),
+                Ok(VbDispatchEvent::Accepted {
+                    op: VbDispatchOp::FuncReq { request_id: id },
+                    negotiated: granted,
+                }),
+                "fill to cap id {id}"
+            );
+        }
+        assert_eq!(session.func_correlation().len(), 8);
+        assert_eq!(session.func_correlation().len(), VB_FUNC_OUTSTANDING_CAP);
+        for id in 101..=108u32 {
+            assert!(session.is_func_request_outstanding(id), "held id {id}");
+        }
+        assert_eq!(session.export_id(), 1, "at cap mint literal 1");
+        assert_eq!(session.next_export_id, 2, "at cap counter literal 2");
+        // Next fresh id at the full table: exact InflightFull.
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 109 }),
+            Err(VbDispatchError::InflightFull {
+                request_id: 109,
+                code: VB_ERR_INFLIGHT_FULL,
+            })
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("full table FuncReq 109"),
+        );
+        assert!(!session.is_func_request_outstanding(109));
+        assert_eq!(session.func_correlation().len(), 8);
+        // Duplicate id on the full table: duplicate wins.
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 103 }),
+            Err(VbDispatchError::DuplicateRequest {
+                request_id: 103,
+                code: VB_ERR_BAD_STATE,
+            })
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("full table duplicate FuncReq 103"),
+        );
+        assert_eq!(session.func_correlation().len(), 8);
+        // Reserved tag on the full table: invalid wins over both.
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(
+                &mut session,
+                VbDispatchOp::FuncReq {
+                    request_id: VB_TAG_NONE
+                }
+            ),
+            Err(VbDispatchError::InvalidRequestId {
+                request_id: VB_TAG_NONE,
+                code: VB_ERR_BAD_STATE,
+            })
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("full table reserved FuncReq"),
+        );
+        // Ping is independent of FUNC capacity: it issues at a
+        // full FUNC table and leaves the table at length 8.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 77, nonce: 777 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Ping { tag: 77, nonce: 777 },
+                negotiated: granted,
+            }),
+            "ping issues at full FUNC table"
+        );
+        assert_eq!(
+            session.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 77, nonce: 777 })
+        );
+        assert_eq!(session.func_correlation().len(), 8);
+        // The ping slot itself fills at one: a fresh tag refuses
+        // InflightFull, the outstanding tag refuses Duplicate.
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 78, nonce: 778 }),
+            Err(VbDispatchError::InflightFull {
+                request_id: 78,
+                code: VB_ERR_INFLIGHT_FULL,
+            })
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("second ping fresh tag 78"),
+        );
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 77, nonce: 999 }),
+            Err(VbDispatchError::DuplicateRequest {
+                request_id: 77,
+                code: VB_ERR_BAD_STATE,
+            })
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("second ping outstanding tag 77"),
+        );
+        // An outstanding ping consumes no FUNC slot: a fresh
+        // FUNC id still refuses InflightFull at the full table.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 110 }),
+            Err(VbDispatchError::InflightFull {
+                request_id: 110,
+                code: VB_ERR_INFLIGHT_FULL,
+            })
+        );
+        // Non-sticky: after those refusals a completion lands.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 105 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 105,
+                negotiated: granted,
+            }),
+            "completion lands after InflightFull refusal"
+        );
+        assert_eq!(session.func_correlation().len(), 7);
+        assert!(!session.is_func_request_outstanding(105));
+        assert_eq!(
+            session.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 77, nonce: 777 }),
+            "ping survives FUNC completion"
+        );
+        for id in 101..=108u32 {
+            if id != 105 {
+                assert!(session.is_func_request_outstanding(id), "survivor {id}");
+            }
+        }
+        // The freed slot takes the previously refused id, and
+        // the export literals are untouched by all of it.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 109 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 109 },
+                negotiated: granted,
+            }),
+            "refused id issues in freed slot"
+        );
+        assert!(session.is_func_request_outstanding(109));
+        assert_eq!(session.func_correlation().len(), 8);
+        assert_eq!(session.export_id(), 1, "after reuse mint literal 1");
+        assert_eq!(session.next_export_id, 2, "after reuse counter literal 2");
+        // The matching Pong also lands and leaves FUNC standing.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 77, nonce: 777 }),
+            Ok(VbDispatchEvent::PongCompleted {
+                tag: 77,
+                nonce: 777,
+                negotiated: granted,
+            }),
+            "pong lands after InflightFull refusals"
+        );
+        assert_eq!(session.outstanding_ping(), None);
+        assert_eq!(session.func_correlation().len(), 8);
+        // Exactly one slot had freed: the next fresh id refuses
+        // InflightFull again now that 109 refilled the table.
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 110 }),
+            Err(VbDispatchError::InflightFull {
+                request_id: 110,
+                code: VB_ERR_INFLIGHT_FULL,
+            })
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("refilled table FuncReq 110"),
+        );
+        assert!(session.is_ready());
+        assert_eq!(session.negotiated(), Some(granted));
+    }
+
+    #[test]
+    fn func_capacity_boundary_detach_at_full_forgets_then_reissues_fresh() {
+        // Wave-34 detach cell: an accepted Detach at a full FUNC
+        // table forgets every outstanding id and the ping slot
+        // (wave-23 body), clears attached and acked, and leaves
+        // exported, tagged and the export literals standing. A
+        // late FuncResp or Pong for a forgotten id then refuses
+        // UnknownRequest code 9, a FuncReq before re-ack refuses
+        // BadState code 5 on the ack gate, and after a fresh
+        // AttachAck both a forgotten id and the id refused at
+        // the full table issue again as fresh.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = acked_ready_session();
+        for id in 201..=208u32 {
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::FuncReq { request_id: id }),
+                Ok(VbDispatchEvent::Accepted {
+                    op: VbDispatchOp::FuncReq { request_id: id },
+                    negotiated: granted,
+                }),
+                "fill to cap id {id}"
+            );
+        }
+        assert_eq!(session.func_correlation().len(), VB_FUNC_OUTSTANDING_CAP);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 209 }),
+            Err(VbDispatchError::InflightFull {
+                request_id: 209,
+                code: VB_ERR_INFLIGHT_FULL,
+            }),
+            "setup: ninth id refuses at cap"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 88, nonce: 888 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Ping { tag: 88, nonce: 888 },
+                negotiated: granted,
+            }),
+            "setup: ping outstanding at full FUNC table"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Detach),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Detach,
+                negotiated: granted,
+            }),
+            "detach at full table"
+        );
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(session.func_correlation().len(), 0);
+        assert!(session.func_correlation().is_empty());
+        for id in 201..=209u32 {
+            assert!(!session.is_func_request_outstanding(id), "forgotten {id}");
+        }
+        assert_eq!(session.outstanding_ping(), None, "ping forgotten by detach");
+        let sub = session.ready_sub_state();
+        assert!(!sub.attached, "detach clears attached");
+        assert!(!sub.attach_acknowledged, "detach clears acked");
+        assert!(sub.exported, "detach leaves exported standing");
+        assert!(sub.tagged, "detach leaves tagged standing");
+        assert_eq!(session.export_id(), 1, "detach mint literal 1 stands");
+        assert_eq!(session.next_export_id, 2, "detach counter literal 2 stands");
+        assert!(session.is_ready());
+        // Late completions for forgotten ids refuse unknown.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 201 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 201,
+                code: VB_ERR_REQ_UNKNOWN,
+            })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 88, nonce: 888 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 88,
+                code: VB_ERR_REQ_UNKNOWN,
+            })
+        );
+        // The ack gate applies again until a fresh AttachAck.
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 201 }),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "pre-reack FuncReq refuses on ack gate"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("pre-reack FuncReq 201 after detach"),
+        );
+        assert_eq!(session.func_correlation().len(), 0);
+        // Re-ack on the standing export, then both ids are fresh.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::AttachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::AttachAck,
+                negotiated: granted,
+            }),
+            "re-AttachAck after detach at full table"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 201 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 201 },
+                negotiated: granted,
+            }),
+            "forgotten id 201 reissues fresh"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 209 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 209 },
+                negotiated: granted,
+            }),
+            "cap-refused id 209 fresh after detach forget"
+        );
+        assert!(session.is_func_request_outstanding(201));
+        assert!(session.is_func_request_outstanding(209));
+        assert_eq!(session.func_correlation().len(), 2);
+        assert_eq!(session.export_id(), 1, "reissue mint literal 1");
+        assert_eq!(session.next_export_id, 2, "reissue counter literal 2");
+        assert!(session.is_ready());
+        assert_eq!(session.negotiated(), Some(granted));
+    }
 }
