@@ -10008,4 +10008,92 @@ mod tests {
         assert_eq!(back, payload);
         assert_eq!(queue_raw_seek_cur(&mut t, pid, rid, h2), 200);
     }
+
+    // Integrated queue serve dispatch (wave46 lane2): create a
+    // file through the serve_frame queue path, write known bytes
+    // WITH a data trailer via queue_raw_write_trailer, then read
+    // the bytes back through the same serve path (seek to zero,
+    // one Read batch, reply batch then trailer batch in one pump
+    // drain) and pin byte equality plus full reply draining.
+    #[test]
+    fn serve_queue_integrated_create_trailer_write_readback_byte_equal_drained() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let payload = data_pattern(173);
+        let h = queue_raw_create_file(&mut t, pid, 6001, b"/integrated");
+        queue_raw_write_trailer(&mut t, pid, 6002, h, &payload);
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 6003, h), 173);
+        queue_raw_seek_set(&mut t, pid, 6004, h, 0);
+
+        // Read back through the serve path: one Read batch queued,
+        // one pump drain queues the reply batch first and the
+        // 173-byte trailer batch (3 chunks, 7 frames) second.
+        let frame = serve_frame(VfsOpcode::Read, 6005, pid, h, 173, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let reply_frames = reply_encoded_len(8).unwrap() / WIRE_FRAME_BYTES;
+        let trailer_frames = data_encoded_len(173).unwrap() / WIRE_FRAME_BYTES;
+        assert_eq!(reply_frames, 2);
+        assert_eq!(trailer_frames, 7);
+        assert_eq!(t.queue.queued_frames(), reply_frames + trailer_frames);
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Read);
+        assert_eq!(r.request_id, 6005);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 8);
+        assert_eq!(get_u64(&r.payload, 0), 173);
+        assert_eq!(t.queue.queued_frames(), trailer_frames);
+        let (total_len, chunk_count, decoded) = queue_raw_recv_trailer(&mut t);
+        assert_eq!(total_len, 173);
+        assert_eq!(chunk_count, 3);
+        assert_eq!(decoded, payload);
+        queue_raw_assert_drained(&t);
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, 6006, h), 173);
+        queue_raw_assert_drained(&t);
+    }
+
+    // Integrated queue serve dispatch negative (wave46 lane2): a
+    // Write frame with aux0 nonzero queued with NO data trailer
+    // is refused pre-dispatch. The pump serves with write_data
+    // None, so the serve_wire_request Write arm (Some data with
+    // len equal aux0 required) returns an InvalidMessageSize
+    // error reply and handle_write never runs: size, contents,
+    // and offset are unchanged, and the queue drains fully.
+    #[test]
+    fn serve_queue_integrated_write_missing_trailer_refused_pre_dispatch() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let h = queue_raw_create_file(&mut t, pid, 6101, b"/integratedneg");
+        queue_raw_write_trailer(&mut t, pid, 6102, h, b"HELLO");
+        queue_raw_seek_set(&mut t, pid, 6103, h, 0);
+
+        // Queue only the Write frame (aux0 = 5) with no trailer
+        // frames behind it, and pump with write_len None (the
+        // frame-only guest shape).
+        let frame = serve_frame(VfsOpcode::Write, 6104, pid, h, 5, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Write);
+        assert_eq!(r.request_id, 6104);
+        assert_eq!(r.pid, pid);
+        assert_eq!(
+            r.result.raw(),
+            VfsError::InvalidMessageSize.to_result_code().raw()
+        );
+        assert_eq!(r.payload_size, 0);
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        queue_raw_assert_drained(&t);
+
+        // Pre-dispatch refusal: nothing was written and the
+        // offset did not advance.
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 6105, h), 5);
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, 6106, h), 0);
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 6107, h, 5),
+            b"HELLO".to_vec()
+        );
+        queue_raw_assert_drained(&t);
+    }
 }
