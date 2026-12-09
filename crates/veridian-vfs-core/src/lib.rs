@@ -40,6 +40,9 @@
 //! | `wire_codec`       | Pure encode/decode of VFS requests as <=8-word frames    |
 //! |                    | (chunked path bytes, handle/opcode scalars); no syscall, |
 //! |                    | no transport — B2 guest-transport groundwork             |
+//! | `wire_transport`   | Host-side loopback `VfsTransport`: codec+word frames   |
+//! |                    | around typed dispatch, reply framing defined here;       |
+//! |                    | no syscall, no guest path — B2 step 2                   |
 //!
 //! ## Status
 //!
@@ -118,6 +121,7 @@ pub mod server;
 pub mod types;
 pub mod walk;
 pub mod wire_codec;
+pub mod wire_transport;
 
 // ---------------------------------------------------------------------------
 // Re-exports for convenience
@@ -168,4 +172,9 @@ pub use wire_codec::{
     decode_request, encode_request, encoded_len, frame_count_for_path_len, frame_to_words,
     words_to_frame, DecodedWireRequest, WireRequest, WIRE_FRAME_BYTES, WIRE_FRAME_WORDS,
     WIRE_MAGIC, WIRE_MAX_PATH_LEN,
+};
+pub use wire_transport::{
+    decode_reply, encode_reply, rename_ext_encoded_len, reply_encoded_len, DecodedWireReply,
+    WireFault, WireLoopbackTransport, WIRE_RENAME_EXT_MAGIC, WIRE_REPLY_BUF_BYTES,
+    WIRE_REPLY_MAGIC, WIRE_REPLY_MAX_PAYLOAD, WIRE_REQUEST_BUF_BYTES,
 };
