@@ -1627,6 +1627,36 @@ Gates: `linux` 114 passed, `cmdline` 13 passed, `facs` 6 passed;
 `cargo check` finished for both `hypervisor-linux-smoke` feature
 combinations. TESTED only; no boot is claimed (B10 unchanged).
 
+**Wave-26 e820 audit (`orch2/lane4-linuxboot25`): pins only, no
+production change.** The map `write_linux_boot_params` publishes
+(count byte `0x01e8` = 3, table at `0x02d0`, 20-byte stride
+addr/len/type) was audited against every guest GPA range guest
+preparation loads, with entry lists computed from the builders
+(`LINUX_GUEST_RAM_SIZE` mirrors, the kernel/initramfs load-GPA
+helpers, and the ACPI GPA/length constants) and decoded back out
+of simulated pages for the mock, repo, and a 32 MiB-alignment
+relocated payload. Result: no overlap and no miscount was
+demonstrated. The three entries are sorted, contiguous, and
+overlap-free, covering exactly guest RAM (RAM `[0,0x90000)`,
+RESERVED `[0x90000,0x100000)`, RAM `[0x100000,128MiB)`; lengths
+sum to 128 MiB, the last entry ends at RAM end). The RESERVED
+entry holds the boot-params page, the cmdline window
+(`0x98000`, fixed line and full-page bound), and the whole ACPI
+chain `0xE0000` through the FACS end `0xE022C` — no ACPI table is
+published as usable RAM. The usable entries hold the stack page
+(`[0x7F000,0x80000)`), the kernel runtime span, and the
+initramfs at their builder-chosen GPAs (base and relocated),
+each ending at or before RAM end and clear of the RESERVED
+entry. Encoding capacity: the count byte precedes the setup copy
+window and the table follows it; three entries end at `0x030C`
+with a zero tail, and the page holds 168 entries at this stride
+against a count of 3. `linux_boot.rs`/`vmx.rs` are unchanged; the
+audit is pinned by 5 new tests in `linux_boot_payload_tests.rs`.
+Gates: `e820` 5 passed, `linux` 119 passed, `cmdline` 14 passed,
+`facs` 7 passed; `cargo check` finished for both
+`hypervisor-linux-smoke` feature combinations. TESTED only; no
+boot is claimed (B10 unchanged).
+
 ## Host verification added this lane (Wave-6)
 
 Production code unchanged. Tests only:
