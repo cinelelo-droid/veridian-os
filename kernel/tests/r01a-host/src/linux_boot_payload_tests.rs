@@ -9315,3 +9315,295 @@ fn wave38_no_interrupt_source_armed_in_entry_path() {
     );
 }
 
+// Wave39 GDTR entry census: wave38 pinned IDTR and LDTR as the
+// differing literals and left GDTR inside the shared slices. The
+// GDTR verdict is the opposite shape: identical-dead on both
+// Linux entries. SVM flat32 stamps GDTR from the shared
+// system_null segment (svm.rs:1162-:1167 fields, write at :1187),
+// VMX stamps GDTR limit 0 and base 0 as two literal vmwrites
+// (vmx.rs:2852 and :2881). Base 0 with limit 0 means no usable
+// GDT exists at entry on either backend, identically. First
+// guest instructions run on the cached flat segment state (CS
+// and DS selectors with 0xffffffff limits already loaded), so
+// no GDT fetch is needed before guest code installs its own
+// table with lgdt. The non-Linux setters keep distinct GDTR
+// shapes for census completeness: SVM minimal_flat nulls GDTR
+// through its null segment, SVM real_mode stamps a dedicated
+// gdtr segment (limit 0xffff, base 0), and the VMX smoke state
+// stamps GDTR limit 0xffff at base 0. The host GDTR (sgdt base
+// into VMCS_HOST_GDTR_BASE) never reaches the guest fields.
+
+#[test]
+fn wave39_gdtr_entry_census_both_backends_identical_dead() {
+    let svm = wave27_source("svm.rs");
+    let vmx = wave27_source("vmx.rs");
+    // Field offsets pin the sites: every GDTR write in each
+    // backend must name one of these constants, and the guest
+    // constants themselves keep their architectural values.
+    assert!(
+        svm.contains("const VMCB_SAVE_GDTR: usize = 0x460;"),
+        "svm gdtr save offset must stay 0x460"
+    );
+    assert!(
+        vmx.contains("const VMCS_GUEST_GDTR_LIMIT: u64 = 0x4810;"),
+        "vmcs guest gdtr limit field must stay 0x4810"
+    );
+    assert!(
+        vmx.contains("const VMCS_GUEST_GDTR_BASE: u64 = 0x6816;"),
+        "vmcs guest gdtr base field must stay 0x6816"
+    );
+    // SVM has exactly three GDTR writes, one per setter, each
+    // with its own segment variable: minimal_flat null, flat32
+    // system_null, real_mode gdtr. No fourth site may appear.
+    assert_eq!(
+        svm.matches("write_segment(VMCB_SAVE_GDTR").count(),
+        3,
+        "svm gdtr writes must stay minimal_flat, flat32, real_mode"
+    );
+    for needle in [
+        "self.write_segment(VMCB_SAVE_GDTR, null)?;",
+        "self.write_segment(VMCB_SAVE_GDTR, system_null)?;",
+        "self.write_segment(VMCB_SAVE_GDTR, gdtr)?;",
+    ] {
+        assert_eq!(
+            svm.matches(needle).count(),
+            1,
+            "svm gdtr write must stay unique: {needle}"
+        );
+    }
+    // SVM Linux entry: the system_null segment feeding GDTR is
+    // the all-zero literal, scoped so a later field edit to the
+    // shared segment cannot hide behind another segment with
+    // the same field values.
+    let flat = wave27_slice(
+        &svm,
+        "pub fn set_guest_segments_protected_flat32(",
+        "pub fn set_guest_segments_real_mode(",
+    );
+    let system_null = wave27_slice(&flat, "let system_null = VmcbSegment {", "let idtr = VmcbSegment {");
+    for needle in ["selector: 0,", "attrib: 0,", "limit: 0,", "base: 0,"] {
+        assert!(system_null.contains(needle), "svm system_null gdtr fields must keep: {needle}");
+    }
+    wave27_ordered(
+        &flat,
+        &[
+            "write_segment(VMCB_SAVE_GDTR, system_null)",
+            "write_segment(VMCB_SAVE_LDTR, system_null)",
+            "write_segment(VMCB_SAVE_IDTR, idtr)",
+        ],
+        "svm flat32 descriptor write order",
+    );
+    // SVM minimal_flat GDTR: the null segment is all zero too,
+    // pinned inside its own setter (wave38 pinned the write
+    // line only).
+    let minimal = wave27_slice(
+        &svm,
+        "pub fn set_guest_segments_minimal_flat(",
+        "pub fn set_guest_segments_protected_flat32(",
+    );
+    let null_seg = wave27_slice(&minimal, "let null = VmcbSegment {", "let tss = VmcbSegment {");
+    for needle in ["selector: 0,", "attrib: 0,", "limit: 0,", "base: 0,"] {
+        assert!(null_seg.contains(needle), "svm minimal_flat null gdtr fields must keep: {needle}");
+    }
+    // SVM real_mode GDTR: a dedicated gdtr segment, limit
+    // 0xffff at base 0, scoped to its own literal (wave38
+    // pinned only slice-wide limit and LDTR attrib needles).
+    let realm = wave27_slice(&svm, "pub fn set_guest_segments_real_mode(", "pub fn read_exitcode(");
+    let gdtr_seg = wave27_slice(&realm, "let gdtr = VmcbSegment {", "let idtr = VmcbSegment {");
+    for needle in ["selector: 0,", "attrib: 0,", "limit: 0xffff,", "base: 0,"] {
+        assert!(gdtr_seg.contains(needle), "svm real_mode gdtr fields must keep: {needle}");
+    }
+    // VMX has exactly two guest GDTR limit writes and two
+    // guest GDTR base writes: the smoke state (0xffff) and the
+    // Linux state (0). The host GDTR base write is a separate
+    // single site fed by sgdt and must stay host-only.
+    assert_eq!(
+        vmx.matches("vmwrite_checked(VMCS_GUEST_GDTR_LIMIT").count(),
+        2,
+        "vmx guest gdtr limit writes must stay smoke and linux"
+    );
+    assert_eq!(
+        vmx.matches("vmwrite_checked(VMCS_GUEST_GDTR_BASE").count(),
+        2,
+        "vmx guest gdtr base writes must stay smoke and linux"
+    );
+    assert_eq!(
+        vmx.matches("vmwrite_checked(VMCS_HOST_GDTR_BASE").count(),
+        1,
+        "vmx host gdtr base write must stay the single sgdt site"
+    );
+    // VMX Linux entry: full write lines with their linux GDTR
+    // labels. Wave38 pinned the field-and-zero prefix only;
+    // the label half binds each literal to the Linux function
+    // so the smoke 0xffff literal cannot satisfy this pin.
+    let vmcs = wave27_slice(
+        &vmx,
+        "fn configure_vmcs_linux_guest_state(",
+        "fn configure_vmcs_execution_controls(",
+    );
+    for needle in [
+        "vmwrite_checked(VMCS_GUEST_GDTR_LIMIT, 0, \"linux_gdtr_limit\")?;",
+        "vmwrite_checked(VMCS_GUEST_GDTR_BASE, 0, \"linux_gdtr_base\")?;",
+    ] {
+        assert!(vmcs.contains(needle), "vmcs linux gdtr write must keep: {needle}");
+    }
+    wave27_ordered(
+        &vmcs,
+        &[
+            "VMCS_GUEST_GDTR_LIMIT, 0, \"linux_gdtr_limit\"",
+            "VMCS_GUEST_IDTR_LIMIT, 0, \"linux_idtr_limit\"",
+        ],
+        "vmcs linux gdtr before idtr limit",
+    );
+    wave27_ordered(
+        &vmcs,
+        &[
+            "VMCS_GUEST_GDTR_BASE, 0, \"linux_gdtr_base\"",
+            "VMCS_GUEST_IDTR_BASE, 0, \"linux_idtr_base\"",
+        ],
+        "vmcs linux gdtr before idtr base",
+    );
+    // The Linux guest-state body reads no host descriptor
+    // table: host GDTR fields and sgdt stay outside it.
+    for needle in ["VMCS_HOST_GDTR_BASE", "sgdt()"] {
+        assert!(
+            !vmcs.contains(needle),
+            "vmcs linux guest state must not read host state: {needle}"
+        );
+    }
+    // VMX smoke guest state: GDTR limit 0xffff at base 0 with
+    // its guest labels, the non-Linux contrast shape.
+    let smoke = wave27_slice(&vmx, "fn configure_vmcs_guest_state()", "fn configure_vmcs_linux_guest_state(");
+    for needle in [
+        "vmwrite_checked(VMCS_GUEST_GDTR_LIMIT, 0xffff, \"guest_gdtr_limit\")?;",
+        "vmwrite_checked(VMCS_GUEST_GDTR_BASE, 0, \"guest_gdtr_base\")?;",
+    ] {
+        assert!(smoke.contains(needle), "vmcs smoke gdtr write must keep: {needle}");
+    }
+    wave27_ordered(
+        &smoke,
+        &[
+            "VMCS_GUEST_GDTR_LIMIT, 0xffff, \"guest_gdtr_limit\"",
+            "VMCS_GUEST_IDTR_LIMIT, 0xffff, \"guest_idtr_limit\"",
+        ],
+        "vmcs smoke gdtr before idtr limit",
+    );
+    // Identical-dead verdict, pinned in source terms: both
+    // Linux entries stamp GDTR base 0 and limit 0 (SVM through
+    // system_null fields, VMX through the literal 0 writes
+    // above), so neither entry exposes a usable GDT and no
+    // backend divergence exists for GDTR, unlike IDTR and
+    // LDTR in wave38. Production code is unchanged.
+    assert!(
+        system_null.contains("limit: 0,") && system_null.contains("base: 0,"),
+        "svm linux gdtr must stay limit 0 base 0"
+    );
+    assert!(
+        vmcs.contains("VMCS_GUEST_GDTR_LIMIT, 0,") && vmcs.contains("VMCS_GUEST_GDTR_BASE, 0,"),
+        "vmx linux gdtr must stay limit 0 base 0"
+    );
+}
+
+// Wave39 code32_start align-up oracle on the five wave36 mock
+// fixtures (the setup_sects and alignment rows of
+// wave36_setup_header_fields_match_payload_header_on_mock_fixtures).
+// Wave36 recomputed the expected GPA with the same mask formula
+// production uses and read the stamped page word through the
+// simulated writer. This pass adds the agreements wave36 did
+// not pin: the selector called directly, a division-based
+// align-up oracle that shares no formula with production, the
+// hardcoded expected GPA per row, align-up minimality against
+// the fixed base, the entry-alignment gate accepting each
+// fixture, runtime-span fit inside guest RAM, and the file
+// code32_start word staying at the mock value in the parsed
+// header while the page stamp overwrites it with the relocated
+// GPA (losslessly, within the 32-bit field).
+
+#[test]
+fn wave39_code32_start_align_up_oracle_agrees_on_wave36_fixtures() {
+    // Row: label, setup_sects byte, kernel_alignment, init_size,
+    // image length, expected parsed setup_sects, expected
+    // protected-mode offset, hardcoded expected load GPA. The
+    // first five fields repeat the wave36 rows verbatim; the
+    // GPA literal is the new pin (only the 32 MiB alignment row
+    // relocates off the 16 MiB base).
+    let rows: [(&str, u8, u32, u32, usize, usize, usize, u64); 5] = [
+        ("shipped mock pair", 4, 0x1000, 0x1000, 4096, 4, 2560, 0x0100_0000),
+        ("zero sects byte defaults", 0, 0x1000, 0x1000, 4096, 4, 2560, 0x0100_0000),
+        ("one sect", 1, 0x2000, 0x1000, 4096, 1, 1024, 0x0100_0000),
+        ("two sects relocated", 2, 0x0200_0000, 0x1000, 4096, 2, 1536, 0x0200_0000),
+        ("seven sects long image", 7, 0x1000, 0x1000, 8192, 7, 4096, 0x0100_0000),
+    ];
+    for (label, sects_byte, alignment, init_size, image_len, expected_sects, expected_off, expected_gpa) in rows
+    {
+        let img = wave36_image(sects_byte, alignment, init_size, 0, 0, 0, 0, image_len);
+        let header = BzImageHeader::parse(&img).expect("wave36 fixture must parse");
+        assert_eq!(header.setup_sects, expected_sects, "{label} parsed setup_sects");
+        assert_eq!(header.protected_mode_offset, expected_off, "{label} offset");
+        // Oracle agreement, three ways that must coincide: the
+        // production selector called directly, a division-based
+        // align-up (production uses mask-and-clear), and the
+        // hardcoded GPA literal for this row.
+        let align = u64::from(alignment);
+        let division_oracle = ((LINUX_GUEST_KERNEL_GPA + align - 1) / align) * align;
+        assert_eq!(division_oracle, expected_gpa, "{label} division oracle vs literal");
+        assert_eq!(
+            linux_guest_kernel_load_gpa(&header),
+            Ok(expected_gpa),
+            "{label} selector must return the align-up GPA"
+        );
+        assert_eq!(
+            validate_linux_guest_entry_alignment(&header),
+            Ok(()),
+            "{label} entry alignment gate must accept"
+        );
+        // Align-up minimality against the fixed base: aligned,
+        // at or past the base, and one step back lands below
+        // the base (or at zero for the 32 MiB row).
+        assert_eq!(expected_gpa % align, 0, "{label} GPA must be aligned");
+        assert!(
+            expected_gpa >= LINUX_GUEST_KERNEL_GPA,
+            "{label} GPA must not move below the base"
+        );
+        assert!(
+            expected_gpa - align < LINUX_GUEST_KERNEL_GPA,
+            "{label} GPA must be the first boundary at or past the base"
+        );
+        // Runtime span fits guest RAM at the relocated GPA:
+        // the larger of loaded protected bytes and init_size.
+        let span = core::cmp::max(
+            header.protected_mode_size as u64,
+            u64::from(header.init_size),
+        );
+        assert!(
+            expected_gpa + span <= LINUX_GUEST_RAM_END,
+            "{label} relocated span must end inside guest RAM"
+        );
+        // Parse never relocates code32_start: the header keeps
+        // the file word from the mock image on every row, and
+        // the file word itself is that same mock value.
+        assert_eq!(
+            header.code32_start, MOCK_BZIMAGE_CODE32_START,
+            "{label} parsed code32_start must keep the file word"
+        );
+        assert_eq!(
+            read_u32_le(&img, BZ_CODE32_START_OFF),
+            MOCK_BZIMAGE_CODE32_START,
+            "{label} file code32_start word must keep the mock value"
+        );
+        assert_ne!(
+            u64::from(MOCK_BZIMAGE_CODE32_START),
+            expected_gpa,
+            "{label} page stamp must differ from the file word"
+        );
+        // The composed writer stamps the relocated GPA into
+        // code32_start, losslessly within the 32-bit field.
+        let initramfs = [0x5au8; 3];
+        let (page, kernel_gpa, _, _) = wave36_boot_params_page(&img, &header, Some(&initramfs));
+        assert_eq!(kernel_gpa, expected_gpa, "{label} composed kernel GPA");
+        let stamped = read_u32_le(&page, BZ_CODE32_START_OFF);
+        assert_eq!(u64::from(stamped), expected_gpa, "{label} stamped code32_start widened");
+        assert_eq!(stamped, expected_gpa as u32, "{label} stamped code32_start must truncate to the GPA");
+    }
+}
+

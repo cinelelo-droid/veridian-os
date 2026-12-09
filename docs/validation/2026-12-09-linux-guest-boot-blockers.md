@@ -2162,3 +2162,39 @@ delivered in the pre-install window would fetch an SVM gate
 from base 0 within limit 0x03ff where VMCS limit 0 admits no
 gate, but no entry-path body arms such an event. Ceiling TESTED
 (host pins only); no guest boot was attempted (QEMU absent).
+
+Wave-39 GDTR and code32_start note: wave38 left GDTR inside
+the shared descriptor slices, pinned only as part of the IDTR
+and LDTR census. The GDTR census per backend shows the
+opposite shape from IDTR and LDTR: identical on both Linux
+entries. SVM flat32 stamps GDTR from the shared system_null
+segment (selector 0, attrib 0, limit 0, base 0; VMCB save
+offset 0x460), and VMX stamps GDTR limit 0 and base 0 as
+literal vmwrites with linux labels (fields 0x4810 and 0x6816).
+Base 0 with limit 0 admits no usable GDT on either backend,
+and first guest instructions run on the cached flat segment
+state, so no GDT fetch occurs before guest code installs its
+own table. GDTR is therefore identical-dead: no backend
+divergence exists to reconcile, unlike the wave37 IDTR limit
+and LDTR usability literals. Census completeness pins the
+non-Linux shapes as-is: SVM has exactly three GDTR writes
+(minimal_flat null, flat32 system_null, real_mode dedicated
+gdtr segment at limit 0xffff base 0, the last callerless),
+VMX has exactly two guest GDTR limit writes and two guest
+GDTR base writes (smoke 0xffff, linux 0), and the single host
+GDTR base write fed by sgdt stays outside the Linux
+guest-state body. On the five wave36 mock fixtures, the
+code32_start align-up oracle now agrees three ways: the
+selector called directly, a division-based align-up, and a
+hardcoded GPA literal per row (0x0100_0000 on four rows,
+0x0200_0000 on the 32 MiB alignment row), with align-up
+minimality against the fixed base, entry-gate acceptance,
+runtime-span fit inside guest RAM, the parsed header keeping
+the file code32_start word, and the page stamp overwriting
+it losslessly at the relocated GPA. Production code is
+unchanged (pins only, wave39 tests). Gates (host, from /tmp
+with the shared target dir): filtered wave39 2 passed,
+wave38 3 passed, the linux_boot_payload_tests module 155
+passed; cargo check finished for hypervisor-linux-smoke.
+Ceiling TESTED (host pins only); no guest boot was attempted
+(QEMU absent).
