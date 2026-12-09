@@ -2402,4 +2402,401 @@ mod tests {
         assert_eq!(after_probe, control_probe);
         assert_eq!(after_bytes, base);
     }
+
+    // -- D1 constructor mutation robustness (Wave-7 Lane 2) ---------------
+    //
+    // Sector 0 has no checksum field: magic (0..8), entry count
+    // (8..12), reserved (12..16), six 80-byte entries at offset 16
+    // (64-byte name, `lba_start`, `byte_len`), and a must-be-zero
+    // tail are the whole layout. There is also no on-disk name-length
+    // field; the length is derived from the first NUL in the name.
+    // The sweeps below therefore mutate every byte class, plus the
+    // count/lba/length fields at their boundary values, and require
+    // of `BlockVfsTransport::new` only that it never panics, reads
+    // exactly sector 0 (the declared construction maximum), either
+    // refuses with `InvalidInput` or constructs a transport whose
+    // enumeration/stat/capped reads stay inside the declared entry
+    // extents, and never mutates the underlying bytes.
+
+    struct MutationLcg(u64);
+
+    impl MutationLcg {
+        fn next_u64(&mut self) -> u64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            self.0 >> 11
+        }
+
+        fn below(&mut self, bound: u64) -> u64 {
+            self.next_u64() % bound
+        }
+    }
+
+    fn mutation_base() -> Vec<[u8; D1_SECTOR_SIZE]> {
+        image(&[
+            (b"hello.txt", 1, b"hi"),
+            (b"second", 2, b"xy"),
+            (b"third", 3, b"xyz-123"),
+        ])
+    }
+
+    fn try_mutated_transport(
+        sectors: Vec<[u8; D1_SECTOR_SIZE]>,
+    ) -> (
+        VfsResult<BlockVfsTransport<impl FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>>>,
+        std::rc::Rc<std::cell::RefCell<Vec<[u8; D1_SECTOR_SIZE]>>>,
+        std::rc::Rc<std::cell::RefCell<Vec<u64>>>,
+    ) {
+        let media = std::rc::Rc::new(std::cell::RefCell::new(sectors));
+        let lbas = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let media_in = media.clone();
+        let lbas_in = lbas.clone();
+        let result = BlockVfsTransport::new(move |lba, output| {
+            lbas_in.borrow_mut().push(lba);
+            let borrowed = media_in.borrow();
+            let source = borrowed.get(lba as usize).ok_or(VfsError::IoError)?;
+            output.copy_from_slice(source);
+            Ok(())
+        });
+        (result, media, lbas)
+    }
+
+    fn parsed_entries(sector: &[u8; D1_SECTOR_SIZE]) -> Vec<(Vec<u8>, u64, u64)> {
+        let count = u32::from_le_bytes(sector[8..12].try_into().unwrap()) as usize;
+        assert!(count <= D1_MAX_ENTRIES);
+        let mut entries = Vec::new();
+        for index in 0..count {
+            let base = D1_ENTRIES_OFFSET + index * D1_ENTRY_SIZE;
+            let raw_name = &sector[base..base + D1_NAME_LEN];
+            let name_len = raw_name
+                .iter()
+                .position(|&byte| byte == 0)
+                .unwrap_or(D1_NAME_LEN);
+            let lba_start = u64::from_le_bytes(sector[base + 64..base + 72].try_into().unwrap());
+            let byte_len = u64::from_le_bytes(sector[base + 72..base + 80].try_into().unwrap());
+            entries.push((raw_name[..name_len].to_vec(), lba_start, byte_len));
+        }
+        entries
+    }
+
+    fn exercise_constructed<F>(
+        transport: &mut BlockVfsTransport<F>,
+        snapshot: &Vec<[u8; D1_SECTOR_SIZE]>,
+        lbas: &std::rc::Rc<std::cell::RefCell<Vec<u64>>>,
+    ) where
+        F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+    {
+        let entries = parsed_entries(&snapshot[0]);
+        let dir = open_dir(transport, b"/");
+        assert!(dir.header.result.is_ok());
+        for (name, _lba_start, byte_len) in &entries {
+            let response = readdir(transport, dir.handle);
+            assert!(response.header.result.is_ok());
+            assert_eq!(response.has_entry, 1);
+            assert_eq!(response.end_of_dir, 0);
+            assert_eq!(&dir_name(&response), name);
+            assert_eq!(response.entry.size, *byte_len);
+            response.entry.validate().unwrap();
+        }
+        let eof = readdir(transport, dir.handle);
+        assert!(eof.header.result.is_ok());
+        assert_eq!(eof.has_entry, 0);
+        assert_eq!(eof.end_of_dir, 1);
+
+        for (name, lba_start, byte_len) in &entries {
+            let opened = open(transport, name);
+            assert!(opened.header.result.is_ok(), "name={name:?}");
+            let stat = transport.send_stat(&StatRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::Stat,
+                    50,
+                    PID,
+                    StatRequest::payload_size(),
+                ),
+                handle: opened.handle,
+            });
+            assert!(stat.header.result.is_ok());
+            assert_eq!(stat.stat.size, *byte_len);
+
+            // Cap the request so a mutated huge `byte_len` cannot turn
+            // this into an unbounded read: at most two sectors, and
+            // every sector touched must lie at the head of the
+            // declared extent `[lba_start, lba_start + sectors)`.
+            let request = (*byte_len).min(1024);
+            let mut buffer = vec![0u8; request.max(1) as usize];
+            let before = lbas.borrow().len();
+            let response = read(transport, opened.handle, &mut buffer);
+            let attempted: Vec<u64> = lbas.borrow()[before..].to_vec();
+            let sector_bound = request.div_ceil(D1_SECTOR_SIZE as u64);
+            assert!(
+                (attempted.len() as u64) <= sector_bound,
+                "name={name:?} attempted={attempted:?}"
+            );
+            for (slot, read_lba) in attempted.iter().enumerate() {
+                assert_eq!(
+                    Some(*read_lba),
+                    lba_start.checked_add(slot as u64),
+                    "name={name:?}"
+                );
+            }
+            if response.header.result.is_ok() {
+                assert_eq!(response.bytes, request, "name={name:?}");
+                assert_eq!(attempted.len() as u64, sector_bound, "name={name:?}");
+                if *byte_len <= 1024 {
+                    let before_eof = lbas.borrow().len();
+                    let mut probe = [0u8; 1];
+                    let eof_read = read(transport, opened.handle, &mut probe);
+                    assert!(eof_read.header.result.is_ok());
+                    assert_eq!(eof_read.bytes, 0);
+                    assert_eq!(lbas.borrow().len(), before_eof);
+                }
+            } else {
+                assert_eq!(error(response.header), Some(VfsError::IoError));
+                assert_eq!(response.bytes, 0);
+            }
+            let close = transport.send_close(&CloseRequest {
+                header: VfsMessageHeader::new(
+                    VfsOpcode::Close,
+                    51,
+                    PID,
+                    CloseRequest::payload_size(),
+                ),
+                handle: opened.handle,
+            });
+            assert!(close.header.result.is_ok());
+        }
+        let close = transport.send_close(&CloseRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::Close,
+                52,
+                PID,
+                CloseRequest::payload_size(),
+            ),
+            handle: dir.handle,
+        });
+        assert!(close.header.result.is_ok());
+    }
+
+    fn assert_constructor_mutation(mutated: Vec<[u8; D1_SECTOR_SIZE]>, context: &str) -> bool {
+        let snapshot = mutated.clone();
+        let (result, media, lbas) = try_mutated_transport(mutated);
+        assert_eq!(*lbas.borrow(), vec![0u64], "{context}");
+        let constructed = match result {
+            Err(VfsError::InvalidInput) => false,
+            Err(other) => panic!("{context}: wrong error {other:?}"),
+            Ok(mut transport) => {
+                exercise_constructed(&mut transport, &snapshot, &lbas);
+                true
+            }
+        };
+        assert_eq!(*media.borrow(), snapshot, "{context}");
+        constructed
+    }
+
+    fn assert_constructor_refuses(mutated: Vec<[u8; D1_SECTOR_SIZE]>, context: &str) {
+        let snapshot = mutated.clone();
+        let (result, media, lbas) = try_mutated_transport(mutated);
+        assert!(matches!(&result, Err(VfsError::InvalidInput)), "{context}");
+        assert_eq!(*lbas.borrow(), vec![0u64], "{context}");
+        assert_eq!(*media.borrow(), snapshot, "{context}");
+    }
+
+    #[test]
+    fn constructor_lcg_mutation_sweep_never_panics_and_bounds_reads() {
+        let base = mutation_base();
+        assert!(assert_constructor_mutation(base.clone(), "control"));
+
+        let mut lcg = MutationLcg(0x1ACE_5EED_2026_1223);
+        let mut constructed = 0usize;
+        let mut refused = 0usize;
+        for iteration in 0..384u64 {
+            let mut mutated = base.clone();
+            let mutations = 1 + lcg.below(4);
+            for _ in 0..mutations {
+                let position = if lcg.below(4) == 0 {
+                    lcg.below(D1_SECTOR_SIZE as u64)
+                } else {
+                    // Weight the sweep toward magic/count/reserved,
+                    // the three entry records, and their tail edge.
+                    lcg.below(256)
+                } as usize;
+                match lcg.below(3) {
+                    0 => mutated[0][position] ^= 0xFF,
+                    1 => mutated[0][position] = 0,
+                    _ => mutated[0][position] = (lcg.next_u64() & 0xFF) as u8,
+                }
+            }
+            let ok =
+                assert_constructor_mutation(mutated, &std::format!("lcg iteration {iteration}"));
+            if ok {
+                constructed += 1;
+            } else {
+                refused += 1;
+            }
+        }
+        assert!(constructed > 0, "sweep never constructed");
+        assert!(refused > 0, "sweep never refused");
+    }
+
+    #[test]
+    fn constructor_single_byte_sweep_of_every_sector0_offset() {
+        let base = mutation_base();
+        let mut constructed = 0usize;
+        let mut refused = 0usize;
+        for position in 0..D1_SECTOR_SIZE {
+            for replacement in [0x00u8, 0xFF, b'/'] {
+                let mut mutated = base.clone();
+                mutated[0][position] = replacement;
+                let ok = assert_constructor_mutation(
+                    mutated,
+                    &std::format!("offset {position} byte {replacement:#04x}"),
+                );
+                if ok {
+                    constructed += 1;
+                } else {
+                    refused += 1;
+                }
+            }
+        }
+        assert!(constructed > 0, "sweep never constructed");
+        assert!(refused > 0, "sweep never refused");
+    }
+
+    #[test]
+    fn constructor_header_field_boundary_matrix() {
+        let base = image(&[(b"alpha", 1, b"aa"), (b"beta", 2, b"bbb")]);
+        assert!(assert_constructor_mutation(base.clone(), "control"));
+
+        let entry_base = |index: usize| D1_ENTRIES_OFFSET + index * D1_ENTRY_SIZE;
+        let set_count = |mutated: &mut Vec<[u8; D1_SECTOR_SIZE]>, count: u32| {
+            mutated[0][8..12].copy_from_slice(&count.to_le_bytes());
+        };
+        let set_lba = |mutated: &mut Vec<[u8; D1_SECTOR_SIZE]>, index: usize, lba: u64| {
+            let base = entry_base(index);
+            mutated[0][base + 64..base + 72].copy_from_slice(&lba.to_le_bytes());
+        };
+        let set_byte_len =
+            |mutated: &mut Vec<[u8; D1_SECTOR_SIZE]>, index: usize, byte_len: u64| {
+                let base = entry_base(index);
+                mutated[0][base + 72..base + 80].copy_from_slice(&byte_len.to_le_bytes());
+            };
+
+        // Count field: below the live count the entry bytes become a
+        // nonzero tail, above it the zero padding parses as empty
+        // names, and past six the count check itself fires. All are
+        // the same typed refusal after exactly one sector read.
+        for count in [0u32, 1, 3, 6, 7, 8, 100, u32::MAX] {
+            let mut mutated = base.clone();
+            set_count(&mut mutated, count);
+            assert_constructor_refuses(mutated, &std::format!("count={count}"));
+        }
+
+        // Reserved bytes must stay zero.
+        for offset in 12..16 {
+            let mut mutated = base.clone();
+            mutated[0][offset] = 0xFF;
+            assert_constructor_refuses(mutated, &std::format!("reserved offset {offset}"));
+        }
+
+        // Per-entry sector fields, name terminator semantics, and
+        // nonzero bytes after the NUL.
+        for index in 0..2usize {
+            let base_at = entry_base(index);
+            let name_len = if index == 0 { 5 } else { 4 };
+
+            let mut mutated = base.clone();
+            set_lba(&mut mutated, index, 0);
+            assert_constructor_refuses(mutated, &std::format!("entry {index} lba=0"));
+
+            // `lba_start == u64::MAX` with a nonzero length overflows
+            // the extent end; `byte_len == u64::MAX` overflows the
+            // sector-count rounding. Both refuse in checked math.
+            let mut mutated = base.clone();
+            set_lba(&mut mutated, index, u64::MAX);
+            assert_constructor_refuses(mutated, &std::format!("entry {index} lba=MAX len>0"));
+
+            let mut mutated = base.clone();
+            set_byte_len(&mut mutated, index, u64::MAX);
+            assert_constructor_refuses(mutated, &std::format!("entry {index} byte_len=MAX"));
+
+            for (what, byte) in [("empty", 0u8), ("slash", b'/'), ("non-ascii", 0x80)] {
+                let mut mutated = base.clone();
+                mutated[0][base_at] = byte;
+                assert_constructor_refuses(mutated, &std::format!("entry {index} name {what}"));
+            }
+
+            for relative in [name_len + 1, D1_NAME_LEN - 1] {
+                let mut mutated = base.clone();
+                mutated[0][base_at + relative] = b'x';
+                assert_constructor_refuses(
+                    mutated,
+                    &std::format!("entry {index} byte after NUL at {relative}"),
+                );
+            }
+        }
+
+        // Duplicate names and overlapping nonzero extents refuse.
+        let mut mutated = base.clone();
+        let first_name: Vec<u8> = base[0][entry_base(0)..entry_base(0) + 64].to_vec();
+        mutated[0][entry_base(1)..entry_base(1) + 64].copy_from_slice(&first_name);
+        assert_constructor_refuses(mutated, "duplicate name");
+
+        let mut mutated = base.clone();
+        set_lba(&mut mutated, 1, 1);
+        assert_constructor_refuses(mutated, "overlapping extents");
+
+        // Any nonzero byte in the unused tail (here offset 176 onward)
+        // refuses, at its head and at the last sector byte alike.
+        for offset in [D1_ENTRIES_OFFSET + 2 * D1_ENTRY_SIZE, D1_SECTOR_SIZE - 1] {
+            let mut mutated_z = base.clone();
+            mutated_z[0][offset] = 0xFF;
+            assert_constructor_refuses(mutated_z, &std::format!("tail offset {offset}"));
+        }
+
+        // Boundary values that do construct must do so with reads
+        // bounded to the declared extents (checked by the helper).
+        let mut mutated = base.clone();
+        set_lba(&mut mutated, 1, u64::MAX);
+        set_byte_len(&mut mutated, 1, 0);
+        assert!(assert_constructor_mutation(mutated, "lba=MAX len=0"));
+
+        // Largest length whose rounding-to-sectors does not overflow
+        // (single entry, so the huge extent overlaps nothing).
+        let mut mutated = image(&[(b"alpha", 1, b"aa")]);
+        set_byte_len(&mut mutated, 0, u64::MAX - 511);
+        assert!(assert_constructor_mutation(mutated, "byte_len=MAX-511"));
+
+        // An extent ending exactly where the next begins is not overlap.
+        let mut mutated = base.clone();
+        set_byte_len(&mut mutated, 0, 512);
+        assert!(assert_constructor_mutation(mutated, "adjacent extents"));
+
+        // A zero-sector entry may share an LBA with a live entry.
+        let mut mutated = base.clone();
+        set_lba(&mut mutated, 1, 1);
+        set_byte_len(&mut mutated, 1, 0);
+        assert!(assert_constructor_mutation(mutated, "zero-len shared lba"));
+
+        // Extending the name through its old terminator is a new,
+        // valid name, and a 64-byte unterminated name is valid too.
+        let mut mutated = base.clone();
+        mutated[0][entry_base(0) + 5] = b'x';
+        assert!(assert_constructor_mutation(mutated, "name extended"));
+
+        let mut mutated = base.clone();
+        for byte in &mut mutated[0][entry_base(0)..entry_base(0) + 64] {
+            *byte = b'a';
+        }
+        assert!(assert_constructor_mutation(mutated, "64-byte name"));
+
+        // Count zero over a zeroed entry area constructs an empty fs.
+        let mut mutated = base.clone();
+        for byte in &mut mutated[0][D1_ENTRIES_OFFSET..] {
+            *byte = 0;
+        }
+        set_count(&mut mutated, 0);
+        assert!(assert_constructor_mutation(mutated, "empty fs"));
+    }
 }
