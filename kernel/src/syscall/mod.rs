@@ -2657,9 +2657,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             // Lane 7 sec11: EDIT-before-copy (no lock held here;
             // result captured, logged after the guard drops).
-            let copy_result = crate::mm::vmm::with_page_table_edit_locked(|| {
-                write_fault_snapshot_output(frame.rsi, snapshot)
-            });
+            // Lane 7 sec15: first guard-held take (same span as the
+            // former closure wrap: take, copy, drop, then match).
+            let _edit = crate::mm::vmm::lock_page_table_edit();
+            let copy_result = write_fault_snapshot_output(frame.rsi, snapshot);
+            drop(_edit);
             match copy_result {
                 Ok(()) => 0,
                 Err(err) => {
