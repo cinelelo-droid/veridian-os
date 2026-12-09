@@ -22,8 +22,10 @@
 //!   `aux0` is the `i64` offset bit-cast to `u64` and `aux1` the
 //!   `SeekWhence` discriminant; for `Read`/`Write`, `aux0` is the byte
 //!   count). The codec does not interpret the auxiliaries.
-//! - One path per message in v1; a second path (e.g. `Rename`) needs a
-//!   future frame-kind field and is out of scope here.
+//! - One path per message in the v1 encoding ([`encode_request`]).
+//!   An additive second-path frame kind ([`encode_request_two_path`])
+//!   carries a second path (e.g. `Rename`'s target) after the first
+//!   path's frames; v1 single-path bytes are unchanged (see below).
 //!
 //! # Wire format (all integers little-endian)
 //!
@@ -48,11 +50,30 @@
 //! the path up to the frame boundary must be zero on decode (the same
 //! anti-leak rule as `VfsDirEntry::validate`).
 //!
+//! # Second-path frame kind (additive)
+//!
+//! [`encode_request_two_path`] appends one second-path section after
+//! the first path's frames. Frame 0 is identical to the v1 frame
+//! except `frame_count` (offset 60) counts the whole message,
+//! second-path section included — so a decoder distinguishes the two
+//! encodings by comparing `frame_count` against the frame count
+//! implied by `path_len` alone. The section starts with a header
+//! frame (the second-path frame kind, magic
+//! [`WIRE_SECOND_PATH_MAGIC`]): `second_path_len` (`u32`) at offset
+//! 4, this section's frame count (`u32`, header frame included) at
+//! offset 8, reserved zero bytes at offsets 12..64, followed by the
+//! second-path bytes zero-padded to a whole frame. A v1 message has
+//! no such section and decodes with `second_path == None`; a
+//! two-path message decodes with `second_path == Some(..)` (possibly
+//! the empty slice). [`encode_request`] output is byte-identical to
+//! the pre-second-path v1 encoding.
+//!
 //! # Decode guarantees
 //!
-//! [`decode_request`] is allocation-free: the returned path borrows
+//! [`decode_request`] is allocation-free: the returned paths borrow
 //! the caller's input. Every length taken from the wire (`path_len`,
-//! `frame_count`) is bounds-checked with checked arithmetic *before*
+//! `second_path_len`, both frame counts) is bounds-checked with
+//! checked arithmetic *before*
 //! any slicing, and the input length must equal the encoded length
 //! exactly — truncated buffers and trailing garbage are both errors.
 //! Hostile lengths therefore cannot cause out-of-bounds reads,
@@ -74,6 +95,10 @@ pub const WIRE_MAGIC: u32 = 0x3153_4656;
 /// [`VFS_MAX_PATH_LEN`] so a decoded path always fits the crate's
 /// fixed-size path buffers.
 pub const WIRE_MAX_PATH_LEN: usize = VFS_MAX_PATH_LEN;
+/// Header-frame magic of the second-path section: the ASCII bytes
+/// `VFS5` read little-endian. This marks the (only) second-path
+/// frame kind; it never appears in a v1 single-path message.
+pub const WIRE_SECOND_PATH_MAGIC: u32 = 0x3553_4656;
 
 /// A request to encode. `path` borrows the caller's bytes; nothing is
 /// copied until [`encode_request`] runs. `aux0`/`aux1` are opaque
@@ -90,8 +115,11 @@ pub struct WireRequest<'a> {
     pub path: &'a [u8],
 }
 
-/// A decoded request. `path` borrows the input buffer passed to
-/// [`decode_request`]; decoding performs no allocation.
+/// A decoded request. `path` (and `second_path`, when present)
+/// borrow the input buffer passed to [`decode_request`]; decoding
+/// performs no allocation. `second_path` is `None` for a v1
+/// single-path message and `Some(..)` — possibly empty — for a
+/// two-path message encoded with [`encode_request_two_path`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DecodedWireRequest<'a> {
     pub opcode: VfsOpcode,
@@ -101,6 +129,7 @@ pub struct DecodedWireRequest<'a> {
     pub aux0: u64,
     pub aux1: u64,
     pub path: &'a [u8],
+    pub second_path: Option<&'a [u8]>,
 }
 
 /// Exact encoded length, in bytes, for a `path_len`-byte path:
@@ -118,6 +147,38 @@ pub const fn encoded_len(path_len: usize) -> Option<usize> {
 /// or `None` if the length overflows.
 pub const fn frame_count_for_path_len(path_len: usize) -> Option<usize> {
     match encoded_len(path_len) {
+        Some(bytes) => Some(bytes / WIRE_FRAME_BYTES),
+        None => None,
+    }
+}
+
+/// Exact encoded length of a second-path section carrying a
+/// `second_path_len`-byte second path: one header frame plus the
+/// path padded to whole frames. `None` on overflow.
+pub const fn second_path_encoded_len(second_path_len: usize) -> Option<usize> {
+    let padded = match second_path_len.checked_add(WIRE_FRAME_BYTES - 1) {
+        Some(v) => v / WIRE_FRAME_BYTES * WIRE_FRAME_BYTES,
+        None => return None,
+    };
+    WIRE_FRAME_BYTES.checked_add(padded)
+}
+
+/// Exact encoded length, in bytes, of a two-path message, or `None`
+/// on arithmetic overflow.
+pub const fn encoded_len_two_path(path_len: usize, second_path_len: usize) -> Option<usize> {
+    match encoded_len(path_len) {
+        Some(first) => match second_path_encoded_len(second_path_len) {
+            Some(second) => first.checked_add(second),
+            None => None,
+        },
+        None => None,
+    }
+}
+
+/// Number of 8-word frames in a two-path message, or `None` if a
+/// length overflows.
+pub const fn frame_count_for_two_path(path_len: usize, second_path_len: usize) -> Option<usize> {
+    match encoded_len_two_path(path_len, second_path_len) {
         Some(bytes) => Some(bytes / WIRE_FRAME_BYTES),
         None => None,
     }
@@ -160,14 +221,51 @@ fn get_u64(input: &[u8], off: usize) -> u64 {
 /// capacity) happens before any byte is written, so a failed call
 /// leaves `out` unmodified.
 ///
+/// This is the v1 single-path encoding: its output is byte-identical
+/// to every earlier v1 encoder's. Use [`encode_request_two_path`]
+/// for a message carrying a second path.
+///
 /// Errors: `PathTooLong` if `req.path` exceeds
 /// [`WIRE_MAX_PATH_LEN`]; `InvalidMessageSize` if `out` is too small.
 pub fn encode_request(out: &mut [u8], req: &WireRequest<'_>) -> VfsResult<usize> {
+    encode_request_inner(out, req, None)
+}
+
+/// Encode `req` plus a `second_path` (e.g. a `Rename` target) into
+/// `out`, using the additive second-path frame kind described in
+/// the module docs. Same write-nothing-on-failure and output rules
+/// as [`encode_request`]. The codec does not restrict which opcode
+/// may carry a second path; that pairing is the caller's contract.
+///
+/// Errors: `PathTooLong` if either path exceeds
+/// [`WIRE_MAX_PATH_LEN`]; `InvalidMessageSize` if `out` is too small.
+pub fn encode_request_two_path(
+    out: &mut [u8],
+    req: &WireRequest<'_>,
+    second_path: &[u8],
+) -> VfsResult<usize> {
+    encode_request_inner(out, req, Some(second_path))
+}
+
+fn encode_request_inner(
+    out: &mut [u8],
+    req: &WireRequest<'_>,
+    second_path: Option<&[u8]>,
+) -> VfsResult<usize> {
     if req.path.len() > WIRE_MAX_PATH_LEN {
         return Err(VfsError::PathTooLong);
     }
-    let total = encoded_len(req.path.len()).ok_or(VfsError::PathTooLong)?;
-    let frames = total / WIRE_FRAME_BYTES;
+    if let Some(second) = second_path {
+        if second.len() > WIRE_MAX_PATH_LEN {
+            return Err(VfsError::PathTooLong);
+        }
+    }
+    let total = match second_path {
+        Some(second) => {
+            encoded_len_two_path(req.path.len(), second.len()).ok_or(VfsError::PathTooLong)?
+        }
+        None => encoded_len(req.path.len()).ok_or(VfsError::PathTooLong)?,
+    };
     if out.len() < total {
         return Err(VfsError::InvalidMessageSize);
     }
@@ -176,6 +274,7 @@ pub fn encode_request(out: &mut [u8], req: &WireRequest<'_>) -> VfsResult<usize>
     for b in &mut out[..total] {
         *b = 0;
     }
+    let frames = total / WIRE_FRAME_BYTES;
     put_u32(out, 0, WIRE_MAGIC);
     put_u16(out, 4, VFS_ABI_VERSION);
     put_u16(out, 6, req.opcode.raw());
@@ -189,13 +288,27 @@ pub fn encode_request(out: &mut [u8], req: &WireRequest<'_>) -> VfsResult<usize>
     put_u32(out, 56, req.path.len() as u32);
     put_u32(out, 60, frames as u32);
     out[WIRE_FRAME_BYTES..WIRE_FRAME_BYTES + req.path.len()].copy_from_slice(req.path);
+    if let Some(second) = second_path {
+        let second_start = encoded_len(req.path.len()).ok_or(VfsError::PathTooLong)?;
+        let second_frames =
+            second_path_encoded_len(second.len()).ok_or(VfsError::PathTooLong)? / WIRE_FRAME_BYTES;
+        put_u32(out, second_start, WIRE_SECOND_PATH_MAGIC);
+        put_u32(out, second_start + 4, second.len() as u32);
+        put_u32(out, second_start + 8, second_frames as u32);
+        // Offsets 12..64 of the section header stay zero (reserved).
+        out[second_start + WIRE_FRAME_BYTES..second_start + WIRE_FRAME_BYTES + second.len()]
+            .copy_from_slice(second);
+    }
     Ok(total)
 }
 
 /// Decode one message from `input`, which must contain exactly one
 /// encoded message (see the module docs for the format and the
-/// bounds-checking guarantees). Allocation-free: the returned path
-/// borrows `input`.
+/// bounds-checking guarantees). Allocation-free: the returned paths
+/// borrow `input`. A v1 single-path message decodes exactly as it
+/// did before the second-path frame kind existed (with
+/// `second_path == None`); a two-path message carries
+/// `second_path == Some(..)`.
 pub fn decode_request(input: &[u8]) -> VfsResult<DecodedWireRequest<'_>> {
     if input.len() < WIRE_FRAME_BYTES || !input.len().is_multiple_of(WIRE_FRAME_BYTES) {
         return Err(VfsError::InvalidMessageSize);
@@ -217,20 +330,67 @@ pub fn decode_request(input: &[u8]) -> VfsResult<DecodedWireRequest<'_>> {
         return Err(VfsError::PathTooLong);
     }
     // Checked length derivation before any slicing: the wire
-    // frame_count must match the length implied by path_len, and
-    // the input must hold exactly that many bytes.
-    let expected_frames = frame_count_for_path_len(path_len).ok_or(VfsError::PathTooLong)?;
-    if get_u32(input, 60) as usize != expected_frames {
+    // frame_count either matches the length implied by path_len
+    // alone (v1 single-path) or exceeds it by exactly one
+    // second-path section (two-path); the input must hold exactly
+    // that many bytes. Hostile second-path lengths are refused by
+    // the same cap, frame-count, and exact-length checks, in that
+    // order, before any second-path slicing.
+    let single_frames = frame_count_for_path_len(path_len).ok_or(VfsError::PathTooLong)?;
+    let wire_frames = get_u32(input, 60) as usize;
+    if wire_frames < single_frames {
         return Err(VfsError::InvalidMessageSize);
     }
-    let expected_bytes = expected_frames * WIRE_FRAME_BYTES;
-    if input.len() != expected_bytes {
-        return Err(VfsError::InvalidMessageSize);
-    }
+    let second_start = single_frames * WIRE_FRAME_BYTES;
     let path_end = WIRE_FRAME_BYTES + path_len;
-    if input[path_end..expected_bytes].iter().any(|&b| b != 0) {
-        return Err(VfsError::InvalidInput);
-    }
+    let second_path = if wire_frames == single_frames {
+        let expected_bytes = single_frames * WIRE_FRAME_BYTES;
+        if input.len() != expected_bytes {
+            return Err(VfsError::InvalidMessageSize);
+        }
+        if input[path_end..expected_bytes].iter().any(|&b| b != 0) {
+            return Err(VfsError::InvalidInput);
+        }
+        None
+    } else {
+        // The second-path header frame must be present in full
+        // before any of its fields are read.
+        if input.len() < second_start + WIRE_FRAME_BYTES {
+            return Err(VfsError::InvalidMessageSize);
+        }
+        if get_u32(input, second_start) != WIRE_SECOND_PATH_MAGIC {
+            return Err(VfsError::InvalidInput);
+        }
+        let second_len = get_u32(input, second_start + 4) as usize;
+        if second_len > WIRE_MAX_PATH_LEN {
+            return Err(VfsError::PathTooLong);
+        }
+        let second_frames =
+            (second_path_encoded_len(second_len).ok_or(VfsError::PathTooLong)?) / WIRE_FRAME_BYTES;
+        if get_u32(input, second_start + 8) as usize != second_frames
+            || wire_frames != single_frames + second_frames
+        {
+            return Err(VfsError::InvalidMessageSize);
+        }
+        let expected_bytes = wire_frames * WIRE_FRAME_BYTES;
+        if input.len() != expected_bytes {
+            return Err(VfsError::InvalidMessageSize);
+        }
+        if input[second_start + 12..second_start + WIRE_FRAME_BYTES]
+            .iter()
+            .any(|&b| b != 0)
+        {
+            return Err(VfsError::InvalidReservedField);
+        }
+        if input[path_end..second_start].iter().any(|&b| b != 0) {
+            return Err(VfsError::InvalidInput);
+        }
+        let second_end = second_start + WIRE_FRAME_BYTES + second_len;
+        if input[second_end..expected_bytes].iter().any(|&b| b != 0) {
+            return Err(VfsError::InvalidInput);
+        }
+        Some(&input[second_start + WIRE_FRAME_BYTES..second_end])
+    };
     Ok(DecodedWireRequest {
         opcode,
         request_id: get_u64(input, 16),
@@ -239,6 +399,7 @@ pub fn decode_request(input: &[u8]) -> VfsResult<DecodedWireRequest<'_>> {
         aux0: get_u64(input, 40),
         aux1: get_u64(input, 48),
         path: &input[WIRE_FRAME_BYTES..path_end],
+        second_path,
     })
 }
 
@@ -306,6 +467,28 @@ mod tests {
         assert_eq!(dec.aux0, req.aux0);
         assert_eq!(dec.aux1, req.aux1);
         assert_eq!(dec.path, req.path);
+        assert_eq!(dec.second_path, None);
+    }
+
+    fn encode_two_ok(req: &WireRequest<'_>, second_path: &[u8]) -> Vec<u8> {
+        let mut buf =
+            std::vec![0xEEu8; encoded_len_two_path(req.path.len(), second_path.len()).unwrap()];
+        let n = encode_request_two_path(&mut buf, req, second_path).unwrap();
+        assert_eq!(n, buf.len());
+        buf
+    }
+
+    fn assert_two_path_round_trip(req: &WireRequest<'_>, second_path: &[u8]) {
+        let buf = encode_two_ok(req, second_path);
+        let dec = decode_request(&buf).unwrap();
+        assert_eq!(dec.opcode, req.opcode);
+        assert_eq!(dec.request_id, req.request_id);
+        assert_eq!(dec.pid, req.pid);
+        assert_eq!(dec.handle, req.handle);
+        assert_eq!(dec.aux0, req.aux0);
+        assert_eq!(dec.aux1, req.aux1);
+        assert_eq!(dec.path, req.path);
+        assert_eq!(dec.second_path, Some(second_path));
     }
 
     #[test]
@@ -533,5 +716,219 @@ mod tests {
             frame_to_words(&[0u8; 65]),
             Err(VfsError::InvalidMessageSize)
         );
+    }
+
+    #[test]
+    fn v1_single_path_bytes_are_pinned() {
+        // A hand-built pre-second-path v1 message for `sample(b"/f")`:
+        // every field is written from the documented v1 layout with
+        // literals, never via the encoder under test. Both directions
+        // are pinned: the encoder must reproduce these bytes exactly,
+        // and the decoder must accept them with `second_path == None`.
+        let mut golden = std::vec![0u8; 128];
+        golden[0..4].copy_from_slice(&WIRE_MAGIC.to_le_bytes());
+        golden[4..6].copy_from_slice(&1u16.to_le_bytes()); // ABI version 1
+        golden[6..8].copy_from_slice(&1u16.to_le_bytes()); // Open = 1
+        // flags (8..12) and reserved (12..16) stay zero.
+        golden[16..24].copy_from_slice(&0x1122_3344_5566_7788u64.to_le_bytes());
+        golden[24..32].copy_from_slice(&1u64.to_le_bytes()); // pid
+        golden[32..40].copy_from_slice(&0xAABB_CCDD_EEFF_0011u64.to_le_bytes());
+        golden[40..48].copy_from_slice(&0xDEAD_BEEFu64.to_le_bytes()); // aux0
+        golden[48..56].copy_from_slice(&42u64.to_le_bytes()); // aux1
+        golden[56..60].copy_from_slice(&2u32.to_le_bytes()); // path_len
+        golden[60..64].copy_from_slice(&2u32.to_le_bytes()); // frame_count
+        golden[64] = b'/';
+        golden[65] = b'f';
+        assert_eq!(encode_ok(&sample(b"/f")), golden);
+        let dec = decode_request(&golden).unwrap();
+        assert_eq!(dec.opcode, VfsOpcode::Open);
+        assert_eq!(dec.request_id, 0x1122_3344_5566_7788);
+        assert_eq!(dec.pid, ProcessId::new(1));
+        assert_eq!(dec.handle, VfsHandle::new(0xAABB_CCDD_EEFF_0011));
+        assert_eq!(dec.aux0, 0xDEAD_BEEF);
+        assert_eq!(dec.aux1, 42);
+        assert_eq!(dec.path, b"/f");
+        assert_eq!(dec.second_path, None);
+    }
+
+    #[test]
+    fn two_path_round_trips() {
+        assert_two_path_round_trip(&sample(b""), b"");
+        assert_two_path_round_trip(&sample(b"/old"), b"/new");
+        assert_two_path_round_trip(&sample(b"/"), b"/x");
+        // Frame-boundary shapes on both paths.
+        assert_two_path_round_trip(&sample(&[b'a'; 64]), &[b'b'; 65]);
+        assert_two_path_round_trip(&sample(&[b'a'; 65]), &[b'b'; 64]);
+        let max = std::vec![b'x'; WIRE_MAX_PATH_LEN];
+        assert_two_path_round_trip(&sample(&max), &max);
+        assert_eq!(
+            encoded_len_two_path(WIRE_MAX_PATH_LEN, WIRE_MAX_PATH_LEN),
+            Some(8320)
+        );
+        assert_eq!(
+            frame_count_for_two_path(WIRE_MAX_PATH_LEN, WIRE_MAX_PATH_LEN),
+            Some(130)
+        );
+        assert_eq!(encoded_len_two_path(0, 0), Some(128));
+        assert_eq!(second_path_encoded_len(0), Some(64));
+        assert_eq!(encoded_len_two_path(usize::MAX, 0), None);
+        assert_eq!(encoded_len_two_path(0, usize::MAX), None);
+        assert_eq!(frame_count_for_two_path(usize::MAX - 63, 0), None);
+        // Rename-shaped request: opcode is carried verbatim.
+        let mut rename = sample(b"/old/path");
+        rename.opcode = VfsOpcode::Rename;
+        assert_two_path_round_trip(&rename, b"/new/path");
+        // The two-path frame 0 differs from v1 only in frame_count,
+        // and the section header is the codec-native frame kind.
+        let two = encode_two_ok(&sample(b"/f"), b"/g");
+        let one = encode_ok(&sample(b"/f"));
+        assert_eq!(two.len(), 256);
+        assert_eq!(&two[..56], &one[..56]);
+        assert_eq!(&two[56..60], &[2u8, 0, 0, 0]);
+        assert_eq!(&two[60..64], &[4u8, 0, 0, 0]);
+        assert_eq!(&two[64..128], &one[64..128]);
+        assert_eq!(&two[128..132], &WIRE_SECOND_PATH_MAGIC.to_le_bytes());
+        assert_eq!(&two[132..136], &[2u8, 0, 0, 0]);
+        assert_eq!(&two[136..140], &[2u8, 0, 0, 0]);
+        assert!(two[140..192].iter().all(|&b| b == 0));
+        assert_eq!(&two[192..194], b"/g");
+    }
+
+    #[test]
+    fn hostile_second_path_lengths_are_bounds_checked() {
+        // sample(b"/f") is 128 bytes (2 frames); its second-path
+        // section header starts at offset 128 in a two-path message.
+        let good = encode_two_ok(&sample(b"/f"), b"/g");
+        assert_eq!(good.len(), 256);
+        // second_path_len past the cap, including the u32 extreme:
+        // refused before any frame derivation from it.
+        for hostile in [4097u32, 1_000_000, u32::MAX] {
+            let mut m = good.clone();
+            m[132..136].copy_from_slice(&hostile.to_le_bytes());
+            assert_eq!(decode_request(&m), Err(VfsError::PathTooLong));
+        }
+        // Section frame_count disagreeing with second_path_len.
+        for hostile in [0u32, 1, 3, 9999, u32::MAX] {
+            let mut m = good.clone();
+            m[136..140].copy_from_slice(&hostile.to_le_bytes());
+            assert_eq!(decode_request(&m), Err(VfsError::InvalidMessageSize));
+        }
+        // Whole-message frame_count disagreeing with the sum of the
+        // single-path and section frame counts (both directions).
+        for hostile in [0u32, 2, 3, 5, 9999, u32::MAX] {
+            let mut m = good.clone();
+            m[60..64].copy_from_slice(&hostile.to_le_bytes());
+            assert_eq!(
+                decode_request(&m),
+                Err(VfsError::InvalidMessageSize),
+                "frames {hostile}"
+            );
+        }
+        // second_path_len shrunk within the same padded frame leaves
+        // non-zero "padding" behind and is rejected.
+        let mut shrunk = encode_two_ok(&sample(b"/f"), b"/longer-target");
+        shrunk[132..136].copy_from_slice(&2u32.to_le_bytes());
+        assert_eq!(decode_request(&shrunk), Err(VfsError::InvalidInput));
+    }
+
+    #[test]
+    fn hostile_consistent_second_pair_short_input_rejected() {
+        // second_path_len, section frame_count, and the whole-message
+        // frame_count all agree (max second path: 65 section frames,
+        // 67 total) but the buffer holds far fewer bytes: the
+        // exact-length check must refuse it.
+        let mut short = encode_two_ok(&sample(b"/f"), b"/g");
+        short[132..136].copy_from_slice(&(WIRE_MAX_PATH_LEN as u32).to_le_bytes());
+        short[136..140].copy_from_slice(&65u32.to_le_bytes());
+        short[60..64].copy_from_slice(&67u32.to_le_bytes());
+        assert_eq!(decode_request(&short), Err(VfsError::InvalidMessageSize));
+        // Every truncation of a two-path message is rejected, and a
+        // trailing extra frame is rejected just like truncation.
+        let good = encode_two_ok(&sample(b"/some/path"), b"/other/path");
+        for cut in 0..good.len() {
+            assert_eq!(
+                decode_request(&good[..cut]),
+                Err(VfsError::InvalidMessageSize),
+                "prefix of {cut} bytes must be rejected"
+            );
+        }
+        let mut extra = good.clone();
+        extra.extend_from_slice(&[0u8; WIRE_FRAME_BYTES]);
+        assert_eq!(decode_request(&extra), Err(VfsError::InvalidMessageSize));
+    }
+
+    #[test]
+    fn hostile_second_path_header_fields_are_rejected() {
+        let good = encode_two_ok(&sample(b"/f"), b"/g");
+        // Bad section magic.
+        let mut m = good.clone();
+        m[128] = 0xFF;
+        assert_eq!(decode_request(&m), Err(VfsError::InvalidInput));
+        // Non-zero reserved bytes in the section header frame.
+        let mut m = good.clone();
+        m[128 + 12] = 1;
+        assert_eq!(decode_request(&m), Err(VfsError::InvalidReservedField));
+        let mut m = good.clone();
+        m[128 + 63] = 0xAA;
+        assert_eq!(decode_request(&m), Err(VfsError::InvalidReservedField));
+        // Non-zero first-path padding (before the section starts).
+        let mut m = good.clone();
+        m[64 + 2] = 0xAA;
+        assert_eq!(decode_request(&m), Err(VfsError::InvalidInput));
+        // Non-zero second-path padding, including the final byte.
+        let mut m = good.clone();
+        let last = m.len() - 1;
+        m[last] = 0xFF;
+        assert_eq!(decode_request(&m), Err(VfsError::InvalidInput));
+        // A v1 message whose frame_count alone claims a second
+        // section that is not there is a typed size error, not a read
+        // past the end.
+        let mut lying = encode_ok(&sample(b"/f"));
+        lying[60..64].copy_from_slice(&3u32.to_le_bytes());
+        assert_eq!(decode_request(&lying), Err(VfsError::InvalidMessageSize));
+        // A garbage frame where the section header must be.
+        let mut garbage = encode_ok(&sample(b"/f"));
+        garbage.extend_from_slice(&[0xFFu8; WIRE_FRAME_BYTES]);
+        garbage.extend_from_slice(&[0u8; WIRE_FRAME_BYTES]);
+        garbage[60..64].copy_from_slice(&4u32.to_le_bytes());
+        assert_eq!(decode_request(&garbage), Err(VfsError::InvalidInput));
+    }
+
+    #[test]
+    fn encode_two_path_failures_write_nothing() {
+        // Oversize second path.
+        let big = std::vec![b'y'; WIRE_MAX_PATH_LEN + 1];
+        let mut out = [0xEEu8; 512];
+        assert_eq!(
+            encode_request_two_path(&mut out, &sample(b"/f"), &big),
+            Err(VfsError::PathTooLong)
+        );
+        assert!(out.iter().all(|&b| b == 0xEE));
+        // Oversize first path.
+        assert_eq!(
+            encode_request_two_path(&mut out, &sample(&big), b"/g"),
+            Err(VfsError::PathTooLong)
+        );
+        assert!(out.iter().all(|&b| b == 0xEE));
+        // Undersized output buffer (one frame short of the total).
+        let mut small = [0xEEu8; 192];
+        assert_eq!(
+            encode_request_two_path(&mut small, &sample(b"/f"), b"/g"),
+            Err(VfsError::InvalidMessageSize)
+        );
+        assert!(small.iter().all(|&b| b == 0xEE));
+    }
+
+    #[test]
+    fn mutated_two_path_buffers_never_panic() {
+        let good = encode_two_ok(&sample(b"/some/path"), b"/other/path");
+        for i in 0..good.len() {
+            let mut m = good.clone();
+            m[i] = 0xFF;
+            let _ = decode_request(&m);
+            let mut m = good.clone();
+            m[i] = 0x00;
+            let _ = decode_request(&m);
+        }
     }
 }

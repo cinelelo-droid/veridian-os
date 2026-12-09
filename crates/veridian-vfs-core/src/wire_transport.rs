@@ -31,10 +31,10 @@
 //!   memory exactly as `InProcessVfsTransport` stages them); the
 //!   rebuilt typed request re-points at the original mock address so
 //!   the inner transport re-resolves identically.
-//! * One path per codec message: `Rename`'s second path travels in a
-//!   transport-defined extension trailer ([`WIRE_RENAME_EXT_MAGIC`])
-//!   appended after the codec message, still word-framed.  A future
-//!   codec frame-kind should replace this trailer.
+//! * `Rename`'s second path travels in the codec-native second-path
+//!   frame kind ([`crate::wire_codec::encode_request_two_path`]),
+//!   word-framed like every other frame; single-path messages keep
+//!   the v1 encoding byte-for-byte.
 //! * Requests that fail the typed gates (`VfsMessageHeader::validate`,
 //!   opcode/payload-size match, reserved-field zero checks mirroring
 //!   each request's `validate()`) are rejected at the wire stage with
@@ -103,15 +103,12 @@ use crate::types::{
     BufferRef, FileMode, FileStat, FileType, OpenFlags, PathRef, ProcessId, SeekWhence, VfsHandle,
 };
 use crate::wire_codec::{
-    decode_request, encode_request, encoded_len, frame_to_words, words_to_frame, WireRequest,
-    WIRE_FRAME_BYTES, WIRE_MAX_PATH_LEN,
+    decode_request, encode_request, encode_request_two_path, encoded_len_two_path,
+    frame_to_words, words_to_frame, WireRequest, WIRE_FRAME_BYTES, WIRE_MAX_PATH_LEN,
 };
 
 /// Frame-0 magic for reply messages: the ASCII bytes `VFS2` LE.
 pub const WIRE_REPLY_MAGIC: u32 = 0x3253_4656;
-/// Header-frame magic for the Rename second-path extension trailer:
-/// the ASCII bytes `VFS3` read little-endian.
-pub const WIRE_RENAME_EXT_MAGIC: u32 = 0x3353_4656;
 /// Maximum serialized reply payload this framing carries, in bytes.
 /// The largest typed payload (ReadDir, 84 bytes) fits comfortably;
 /// anything larger is rejected before slicing.
@@ -121,12 +118,6 @@ const fn padded_len(n: usize) -> usize {
     n.wrapping_add(WIRE_FRAME_BYTES - 1) / WIRE_FRAME_BYTES * WIRE_FRAME_BYTES
 }
 
-/// Exact encoded length of a Rename extension trailer for a
-/// `path_len`-byte second path (one header frame + padded path).
-pub const fn rename_ext_encoded_len(path_len: usize) -> Option<usize> {
-    WIRE_FRAME_BYTES.checked_add(padded_len(path_len))
-}
-
 /// Exact encoded length of a reply message with a `payload_len`-byte
 /// payload, or `None` on overflow.
 pub const fn reply_encoded_len(payload_len: usize) -> Option<usize> {
@@ -134,13 +125,14 @@ pub const fn reply_encoded_len(payload_len: usize) -> Option<usize> {
 }
 
 /// Largest request message the loopback stages: the codec maximum
-/// plus a maximum Rename extension trailer.
+/// two-path message (both paths at the cap).
 pub const WIRE_REQUEST_BUF_BYTES: usize = 8320;
 /// Largest reply message the loopback stages.
 pub const WIRE_REPLY_BUF_BYTES: usize = 320;
 
-const _: () = assert!(WIRE_REQUEST_BUF_BYTES
-    >= encoded_len(WIRE_MAX_PATH_LEN).unwrap() + rename_ext_encoded_len(WIRE_MAX_PATH_LEN).unwrap());
+const _: () = assert!(
+    WIRE_REQUEST_BUF_BYTES >= encoded_len_two_path(WIRE_MAX_PATH_LEN, WIRE_MAX_PATH_LEN).unwrap()
+);
 const _: () = assert!(WIRE_REPLY_BUF_BYTES >= reply_encoded_len(WIRE_REPLY_MAX_PAYLOAD).unwrap());
 
 /// Trailer/chunk-header magic for data-plane messages: the ASCII
@@ -504,7 +496,7 @@ struct DecodedOwnedRequest {
     aux0: u64,
     aux1: u64,
     path_len: usize,
-    new_path_len: Option<usize>,
+    second_path_len: Option<usize>,
 }
 
 /// Typed request gate applied before encoding: the header must pass
@@ -767,34 +759,22 @@ impl WireLoopbackTransport {
         Ok((buf, bytes.len()))
     }
 
-    /// Encode `wire` (plus an optional Rename second path) into the
-    /// request staging buffer, round-trip every frame through the
-    /// word stage, decode, and verify the decoded fields and path
-    /// bytes are exactly what was encoded.  Any mismatch is
-    /// `InvalidInput` — unreachable without a codec bug, since the
-    /// request side carries no injected fault.
+    /// Encode `wire` (plus an optional codec-native second path)
+    /// into the request staging buffer, round-trip every frame
+    /// through the word stage, decode, and verify the decoded
+    /// fields and path bytes are exactly what was encoded.  Any
+    /// mismatch is `InvalidInput` — unreachable without a codec
+    /// bug, since the request side carries no injected fault.
     fn wire_round_trip(
         &mut self,
         wire: &WireRequest<'_>,
-        ext_new_path: Option<&[u8]>,
+        second_path: Option<&[u8]>,
     ) -> VfsResult<DecodedOwnedRequest> {
-        let codec_len = encode_request(&mut self.req_buf, wire)?;
+        let codec_len = match second_path {
+            Some(second) => encode_request_two_path(&mut self.req_buf, wire, second)?,
+            None => encode_request(&mut self.req_buf, wire)?,
+        };
         words_round_trip(&mut self.req_buf[..codec_len]);
-        let mut total_len = codec_len;
-        if let Some(new_path) = ext_new_path {
-            let ext_len =
-                rename_ext_encoded_len(new_path.len()).ok_or(VfsError::PathTooLong)?;
-            let ext = &mut self.req_buf[codec_len..codec_len + ext_len];
-            for b in ext.iter_mut() {
-                *b = 0;
-            }
-            put_u32(ext, 0, WIRE_RENAME_EXT_MAGIC);
-            put_u32(ext, 4, new_path.len() as u32);
-            put_u32(ext, 8, (ext_len / WIRE_FRAME_BYTES) as u32);
-            ext[WIRE_FRAME_BYTES..WIRE_FRAME_BYTES + new_path.len()].copy_from_slice(new_path);
-            words_round_trip(&mut self.req_buf[..codec_len + ext_len]);
-            total_len = codec_len + ext_len;
-        }
         let dec = decode_request(&self.req_buf[..codec_len])?;
         if dec.opcode != wire.opcode
             || dec.request_id != wire.request_id
@@ -803,16 +783,9 @@ impl WireLoopbackTransport {
             || dec.aux0 != wire.aux0
             || dec.aux1 != wire.aux1
             || dec.path != wire.path
+            || dec.second_path != second_path
         {
             return Err(VfsError::InvalidInput);
-        }
-        let mut new_path_len = None;
-        if let Some(new_path) = ext_new_path {
-            let got = self.decode_rename_ext(codec_len, total_len)?;
-            if got != new_path {
-                return Err(VfsError::InvalidInput);
-            }
-            new_path_len = Some(new_path.len());
         }
         Ok(DecodedOwnedRequest {
             opcode: dec.opcode,
@@ -822,37 +795,8 @@ impl WireLoopbackTransport {
             aux0: dec.aux0,
             aux1: dec.aux1,
             path_len: dec.path.len(),
-            new_path_len,
+            second_path_len: dec.second_path.map(|p| p.len()),
         })
-    }
-
-    /// Decode and validate the Rename extension trailer at
-    /// `start..end`; returns the second-path bytes borrowing the
-    /// staging buffer.
-    fn decode_rename_ext(&self, start: usize, end: usize) -> VfsResult<&[u8]> {
-        let ext = &self.req_buf[start..end];
-        if ext.len() < WIRE_FRAME_BYTES || !ext.len().is_multiple_of(WIRE_FRAME_BYTES) {
-            return Err(VfsError::InvalidMessageSize);
-        }
-        if get_u32(ext, 0) != WIRE_RENAME_EXT_MAGIC {
-            return Err(VfsError::InvalidInput);
-        }
-        let path_len = get_u32(ext, 4) as usize;
-        if path_len > WIRE_MAX_PATH_LEN {
-            return Err(VfsError::PathTooLong);
-        }
-        let expected = rename_ext_encoded_len(path_len).ok_or(VfsError::PathTooLong)?;
-        if get_u32(ext, 8) as usize != expected / WIRE_FRAME_BYTES || ext.len() != expected {
-            return Err(VfsError::InvalidMessageSize);
-        }
-        if ext[12..64].iter().any(|&b| b != 0) {
-            return Err(VfsError::InvalidReservedField);
-        }
-        let path_end = WIRE_FRAME_BYTES + path_len;
-        if ext[path_end..expected].iter().any(|&b| b != 0) {
-            return Err(VfsError::InvalidInput);
-        }
-        Ok(&ext[WIRE_FRAME_BYTES..path_end])
     }
 
     /// Encode the inner reply, round-trip it through the word stage,
@@ -2455,7 +2399,7 @@ mod tests {
         });
         out.push(std::format!("{:?}", rsp));
 
-        // Create /old, rename to /new (extension trailer), reopen.
+        // Create /old, rename to /new (codec-native second path), reopen.
         let old_created = t.send_create(&CreateRequest {
             header: hdr(VfsOpcode::Create, next_rid!(), pid, CreateRequest::payload_size()),
             path: PathRef::new(0x1400, 4),
