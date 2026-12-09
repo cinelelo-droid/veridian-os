@@ -427,17 +427,17 @@ fn lane8_wave17_markers_virtio_layout_registry_pin() {
     assert!(pats.contains(r"^\[virtio-blk\] argv=.*[ \t]*$"), "virtio argv pattern covers name and <non-utf8>");
     assert!(pats.contains(r"^\[virtio-blk\] invalid argv pair[ \t]*$"), "virtio invalid-pair pattern");
     assert!(
-        pats.contains("acpi_rsdt=0x[0-9a-fA-F]+( acpi_fadt=0x[0-9a-fA-F]+)?[ \\t]*$"),
-        "layout anchor admits the optional acpi_fadt suffix (wave-17)"
+        pats.contains("acpi_rsdt=0x[0-9a-fA-F]+ acpi_fadt=0x[0-9a-fA-F]+ ") && pats.contains("acpi_madt=0x[0-9a-fA-F]+ acpi_xsdt=0x[0-9a-fA-F]+ ") && pats.contains("acpi_dsdt=0x[0-9a-fA-F]+[ \\t]*$"),
+        "layout anchor requires the full acpi chain (wave-21)"
     );
     assert!(markers.contains("\"boot_registry_argv\": re.compile("), "registry argv pattern present (wave-18, closes wave-17 pinned gap)");
     assert!(markers.contains("\"boot_registry_invalid_argv_pair\": re.compile("), "registry invalid-pair pattern present (wave-18)");
 
     let vmx = source_pins::read_anchor("kernel/src/arch/x86_64/vmx.rs");
-    let lit = "[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} acpi_rsdt={:#x} acpi_fadt={:#x}";
-    assert!(vmx.contains(lit), "VMX layout literal carries the acpi_fadt suffix in order");
+    let lit = "[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} acpi_rsdt={:#x} acpi_fadt={:#x} acpi_madt={:#x} acpi_xsdt={:#x} acpi_dsdt={:#x}";
+    assert!(vmx.contains(lit), "VMX layout literal carries the full acpi chain in order (wave-21)");
     let rsdt_at = vmx.find("acpi_rsdt={:#x}").expect("rsdt placeholder");
-    assert!(vmx[rsdt_at..].starts_with("acpi_rsdt={:#x} acpi_fadt={:#x}"), "fadt placeholder follows rsdt");
+    assert!(vmx[rsdt_at..].starts_with("acpi_rsdt={:#x} acpi_fadt={:#x} acpi_madt={:#x} acpi_xsdt={:#x} acpi_dsdt={:#x}"), "full acpi chain follows rsdt (wave-21)");
 
     // Real emitted shapes: helper legs + both delegations.
     let lib = source_pins::read_anchor("libveridian/src/syscalls.rs");

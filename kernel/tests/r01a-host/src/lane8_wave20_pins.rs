@@ -550,24 +550,30 @@ fn lane8_wave20_markers_layout_line_unprinted_suffix_pin() {
     for needle in ["pub acpi_madt_gpa: u64,", "pub acpi_xsdt_gpa: u64,", "pub acpi_dsdt_gpa: u64,"] {
         assert!(vmx.contains(needle), "layout struct must carry {needle:?}");
     }
+    // Wave-21 flip: vmx now PRINTS the three GPAs (linuxboot20).
     for needle in ["acpi_madt={:#x}", "acpi_xsdt={:#x}", "acpi_dsdt={:#x}"] {
-        assert!(!vmx.contains(needle), "vmx must never print {needle:?}");
+        assert!(vmx.contains(needle), "vmx must print {needle:?} (wave-21)");
     }
-    // Args end at the fadt GPA (line 1726); no madt/xsdt/dsdt arg.
-    assert_eq!(lines[1725].trim(), "layout.acpi_fadt_gpa", "last layout arg is the fadt GPA");
+    // Args end at the dsdt GPA; assert all three GPA args appear
+    // in order within the print window after the format line.
+    let window_end = (layout_idx + 30).min(lines.len());
+    let joined = lines[layout_idx..window_end].join("\n");
+    let madt_arg = joined.find("layout.acpi_madt_gpa").expect("madt GPA arg");
+    let xsdt_arg = joined.find("layout.acpi_xsdt_gpa").expect("xsdt GPA arg");
+    let dsdt_arg = joined.find("layout.acpi_dsdt_gpa").expect("dsdt GPA arg");
     assert!(
-        lines[layout_idx..=1725].iter().all(|l| !l.contains("acpi_madt_gpa") && !l.contains("acpi_xsdt_gpa") && !l.contains("acpi_dsdt_gpa")),
-        "layout print must pass no madt/xsdt/dsdt GPA"
+        madt_arg < xsdt_arg && xsdt_arg < dsdt_arg,
+        "layout print must pass madt/xsdt/dsdt GPAs in order (wave-21)"
     );
     // Pattern tail: optional fadt suffix only, then end-of-line.
     let markers = source_pins::read_anchor("tools/serial_log_markers.py");
     assert!(
-        markers.contains(r#"( acpi_fadt=0x[0-9a-fA-F]+)?[ \t]*$"#),
-        "layout pattern must admit only the optional fadt suffix at EOL"
+        markers.contains("acpi_rsdt=0x[0-9a-fA-F]+ acpi_fadt=0x[0-9a-fA-F]+ ") && markers.contains("acpi_madt=0x[0-9a-fA-F]+ acpi_xsdt=0x[0-9a-fA-F]+ ") && markers.contains("acpi_dsdt=0x[0-9a-fA-F]+[ \\t]*$"),
+        "layout pattern must require the full acpi chain at EOL (wave-21)"
     );
     assert!(
-        markers.contains("vmx.rs:1711"),
-        "known stale cite: markers still points at 1711 (actual 1716); refresh it with this pin"
+        markers.contains("vmx.rs:1716"),
+        "markers cite refreshed to the layout literal line (wave-21 hygiene)"
     );
 }
 

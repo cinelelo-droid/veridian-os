@@ -544,15 +544,15 @@ fn lane8_wave16_export_id_guard_rearm_skeleton_doc_pin() {
 fn lane8_wave16_markers_pattern_requires_both_suffixes_pin() {
     let vmx = source_pins::read_anchor("kernel/src/arch/x86_64/vmx.rs");
     assert!(
-        vmx.contains("[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} acpi_rsdt={:#x} acpi_fadt={:#x}"),
-        "vmx layout literal must carry both suffixes (wave-17: + acpi_fadt)"
+        vmx.contains("[HYP-LINUX] layout boot_params={:#x} cmdline={:#x}+{} kernel={:#x}+{} initramfs={:?}+{} acpi_rsdp={:#x} acpi_rsdt={:#x} acpi_fadt={:#x} acpi_madt={:#x} acpi_xsdt={:#x} acpi_dsdt={:#x}"),
+        "vmx layout literal must carry the full acpi chain (wave-21)"
     );
     let markers = source_pins::read_anchor("tools/serial_log_markers.py");
     let pats = window(&markers, "BOOT_STEP_PATTERNS = {", "\nWX_HEADER");
     assert!(pats.contains("\"boot_vmx_linux_layout_acpi_rsdp\": re.compile("), "pattern keeps wave-14 key");
     let rsdp_at = pats.find("acpi_rsdp=0x[0-9a-fA-F]+ ").expect("rsdp field required");
-    // Wave-17 flip: anchor admits the optional acpi_fadt suffix.
-    let rsdt_at = pats.find("acpi_rsdt=0x[0-9a-fA-F]+( acpi_fadt=0x[0-9a-fA-F]+)?[ \\t]*$").expect("anchored rsdt/fadt end");
+    // Wave-21 flip: anchor requires the full acpi chain.
+    let rsdt_at = pats.find("acpi_dsdt=0x[0-9a-fA-F]+[ \\t]*$").expect("anchored full-chain end");
     assert!(rsdp_at < rsdt_at, "rsdp must precede anchored rsdt");
 }
 

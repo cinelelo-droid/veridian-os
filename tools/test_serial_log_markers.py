@@ -509,10 +509,11 @@ class BootStepMarkerTests(unittest.TestCase):
             + " acpi_madt={:#x} acpi_xsdt={:#x} acpi_dsdt={:#x}"
             + '",\n'
         )
+        # Wave-21 integrator tightening: Lane 4 merged, so only the
+        # full shape is accepted now.
         self.assertTrue(
-            pre_lane4_shape in vmx or wave21_shape in vmx,
-            "vmx layout literal must be either the pre-Lane4 "
-            "fadt-ending shape or the full wave-21 "
+            wave21_shape in vmx and pre_lane4_shape not in vmx,
+            "vmx layout literal must be the full wave-21 "
             "madt/xsdt/dsdt shape",
         )
 
