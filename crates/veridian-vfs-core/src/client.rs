@@ -786,12 +786,20 @@ impl<T: VfsTransport> VfsClient<T> {
         if rsp.header.payload_size != ReadDirResponse::payload_size() {
             return Err(VfsError::InvalidMessageSize);
         }
-        // ReadDirResponse::validate bounds has_entry to {0,1}, response
-        // reserved, and the entry (name_len, reserved, trailing bytes).
-        // `end_of_dir` is advisory and ignored here, mirroring validate:
-        // entry selection depends solely on the bounded `has_entry`.
-        rsp.validate()?;
-        if rsp.has_entry == 1 && rsp.entry.name_len == 0 {
+        // Structural bounds only: has_entry {0,1} and reserved fields
+        // (response + entry), mirroring ReadDirResponse::validate.
+        // Entry NAME semantics (name_len bounds, trailing bytes) are
+        // deliberately NOT validated here: the D1 walker owns that
+        // check and parks corrupt dirents as WalkFail::BadName (its
+        // `vfs-walk-bad-name` diagnostic marker); pre-validating here
+        // would collapse that to a generic readdir error. Consumers
+        // must bounds-check `name_len` before slicing `name`, or run
+        // VfsDirEntry::validate themselves. `end_of_dir` is advisory
+        // and ignored: entry selection depends solely on `has_entry`.
+        if rsp.reserved != 0 || rsp.entry.reserved != 0 {
+            return Err(VfsError::InvalidReservedField);
+        }
+        if rsp.has_entry != 0 && rsp.has_entry != 1 {
             return Err(VfsError::InvalidInput);
         }
 
@@ -4122,10 +4130,12 @@ mod tests {
 
     #[test]
     fn client_malformed_readdir_body_counts_rejected() {
-        // Wave-9: readdir runs ReadDirResponse::validate() on success
-        // bodies (has_entry bound, response/entry reserved, name_len
-        // bound, trailing name bytes) and refuses a zero name_len on a
-        // present entry. Clean EOF (has_entry=0) still gives None.
+        // Wave-9: readdir enforces structural bounds (has_entry
+        // {0,1}, response/entry reserved) on success bodies. Entry
+        // name semantics (name_len bounds, trailing bytes) pass
+        // through by design (integration decision): the D1 walker
+        // owns the name check and parks corrupt dirents as
+        // WalkFail::BadName. Clean EOF (has_entry=0) still gives None.
 
         // Clean EOF sanity: has_entry=0 gives None.
         let mut client = malformed_client();
@@ -4144,15 +4154,18 @@ mod tests {
             );
         }
 
+        // Name semantics pass through to the consumer (walker owns
+        // the BadName park): oversized/empty name_len entries are
+        // returned, not refused, at the client.
         for len in [0u16, 65, u16::MAX] {
             let mut client = malformed_client();
             let fd = malformed_open_fd(&mut client);
             client.transport_mut().mutation = Some(PlainReplyMutation::ReaddirNameLen(len));
-            assert_eq!(
-                client.readdir(fd),
-                Err(VfsError::InvalidInput),
-                "name_len={len}"
-            );
+            let entry = client
+                .readdir(fd)
+                .unwrap_or_else(|e| panic!("name_len={len} must pass through: {e:?}"))
+                .expect("present entry must be returned");
+            assert_eq!(entry.name_len, len, "name_len={len}");
         }
 
         for (mutation, expected) in [
@@ -4164,10 +4177,6 @@ mod tests {
                 PlainReplyMutation::ReaddirEntryReserved(9),
                 VfsError::InvalidReservedField,
             ),
-            (
-                PlainReplyMutation::ReaddirNameGarbage,
-                VfsError::InvalidInput,
-            ),
         ] {
             let mut client = malformed_client();
             let fd = malformed_open_fd(&mut client);
@@ -4175,6 +4184,13 @@ mod tests {
             assert_eq!(client.readdir(fd), Err(expected), "{mutation:?}");
             assert!(client.contains_fd(fd), "{mutation:?}");
         }
+
+        // Trailing name garbage also passes through (consumer owns
+        // name semantics, as above): the entry is returned verbatim.
+        let mut client = malformed_client();
+        let fd = malformed_open_fd(&mut client);
+        client.transport_mut().mutation = Some(PlainReplyMutation::ReaddirNameGarbage);
+        assert!(client.readdir(fd).unwrap().is_some());
 
         // `end_of_dir` is advisory: a valid flag value inconsistent
         // with has_entry does not affect entry selection, which

@@ -579,7 +579,8 @@ fn wave8_b3_alignment_gate_reachable_both_backends_pin() {
     );
     direct.kernel_alignment = 0x1000;
     assert_eq!(validate_linux_guest_entry_alignment(&direct), Ok(()));
-    // Power-of-two the fixed GPA (0x0100_0000) cannot honor: parses,
+    // Power-of-two alignment whose relocated GPA (wave-9: align_up
+    // of the 0x0100_0000 base) plus span exceeds guest RAM: parses,
     // but the gate and full payload validation refuse fail-closed.
     let mut dishonoring = MOCK_BZIMAGE;
     set_u32(&mut dishonoring, BZ_KERNEL_ALIGNMENT_OFF, 0x2000_0000);
@@ -587,13 +588,13 @@ fn wave8_b3_alignment_gate_reachable_both_backends_pin() {
     assert_eq!(
         validate_linux_guest_entry_alignment(&h),
         Err(LinuxBootError::InvalidBzImage(
-            "kernel_alignment not honored by guest load address"
+            "kernel_alignment load address exceeds guest RAM"
         ))
     );
     assert_eq!(
         validate_linux_payload(LinuxPayload::embedded(leak(dishonoring), None)),
         Err(LinuxBootError::InvalidBzImage(
-            "kernel_alignment not honored by guest load address"
+            "kernel_alignment load address exceeds guest RAM"
         )),
         "validate_linux_payload must refuse before the initramfs check"
     );
@@ -618,7 +619,9 @@ fn wave8_b3_alignment_gate_reachable_both_backends_pin() {
     let vmx_src = source_pins::read_anchor("kernel/src/arch/x86_64/vmx.rs");
     let prepare = window(&vmx_src, "fn build_prepared_linux_guest(", "fn reset_linux_progress()");
     let validate_at = prepare.find("validate_linux_payload(payload)?").expect("VMX validation");
-    let load_at = prepare.find("load_at_gpa(LINUX_KERNEL_GPA").expect("VMX load");
+    let load_at = prepare
+        .find("load_at_gpa(kernel_gpa, protected_payload)")
+        .expect("VMX load at relocated GPA (wave-9)");
     assert!(validate_at < load_at, "VMX prepare must validate before loading the payload");
     let svm_src = source_pins::read_anchor("kernel/src/arch/x86_64/svm.rs");
     assert!(
