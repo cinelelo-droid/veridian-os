@@ -135,6 +135,31 @@ GRANT_READY_STOPS_CURRENT = (
 )
 
 
+# Wave-41 success-sequence pin (Lane 6): the composed boot_vfs_server
+# success path in init/src/main.rs prints, in source order, the bare
+# constructed line (Step::ConstructServer arm), the SpawnTask spawned
+# line, the shell-caps-granted line (Step::GrantShellCap arm), and --
+# after the plan loop, on Route::Server -- the spawned line again.
+# The bare constructed line carries no seam suffix (unlike the
+# wave-37 fixture variant in VFS_SHELL_NOTICES), and the caps-granted
+# line was previously pinned as a source literal only, never fed to
+# the parser as a composed line. Neither line has a
+# BOOT_STEP_PATTERNS entry, so the sequence earns zero boot-step
+# credit and the verdict stays governed by the three core markers
+# plus the sidecar exit status, per the parser contract in
+# serial_log_markers.py (classify ignores boot markers entirely).
+# The serve entry vfs_server_thread_entry (and vfs_server_serve_one)
+# prints nothing at all, so no composed serve-entry line exists to
+# pin; that silence is pinned on the source slice instead (see
+# BootVfsSuccessSequenceTests). Synthetic fixtures only.
+VFS_SUCCESS_SEQUENCE = (
+    "[init] VFS server constructed and retained\n"
+    "[init] VFS server task spawned\n"
+    "[init] VFS shell caps granted (slots 12/13)\n"
+    "[init] VFS server task spawned\n"
+)
+
+
 def verdict_of(log, sidecar_text):
     parsed = slm.parse_serial_log(log)
     sidecar = slm.parse_sidecar(sidecar_text) if sidecar_text is not None else None
@@ -1322,6 +1347,167 @@ class GrantSuccessSpawnedTests(unittest.TestCase):
             "[R02BI3AF0] BSP-only before INIT\n",
             "[R02BI3AF0] BSP-only before INI\n",
         ) + ROUTE_SERVER_SPAWNED
+        verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 2)
+        self.assertEqual(verdict, "RED")
+
+
+class BootVfsSuccessSequenceTests(unittest.TestCase):
+    def test_wave41_success_and_refused_literals_exist_in_source(self):
+        # Enumerated by grep of boot_vfs_server and the serve entry
+        # in init/src/main.rs (read-only here). Success-path prints
+        # in source order: constructed (ConstructServer arm), task
+        # spawned (SpawnTask arm), shell caps granted (GrantShellCap
+        # arm), task spawned again (Route::Server arm, after the
+        # plan loop). The RetypeEndpoint and MarkReady arms print
+        # nothing themselves; a MarkReady refusal surfaces only via
+        # the NOT-started prefix plus its suffix. The refused
+        # suffixes are the current Step:: arm strings, distinct from
+        # the stale "(seam B2)" wave-39 fixture suffixes.
+        root = Path(__file__).resolve().parent.parent
+        main_text = (root / "init/src/main.rs").read_text(encoding="utf-8")
+        for literal in (
+            'print("[init] VFS server constructed and retained\\n");',
+            'print("[init] VFS shell caps granted (slots 12/13)\\n");',
+            "[init] VFS server NOT started: stopped at ",
+            'Step::GrantShellCap => "shell cap grant refused\\n",',
+            'Step::MarkReady => "readiness publish refused\\n",',
+            'vfs_boot::Route::Server => print("[init] VFS server '
+            'task spawned\\n"),',
+            "vfs_server_thread_entry as *const () as u64,",
+        ):
+            self.assertIn(literal, main_text, f"{literal!r} not in init main")
+        constructed_at = main_text.index(
+            'print("[init] VFS server constructed and retained\\n");'
+        )
+        spawned_at = main_text.index(
+            'print("[init] VFS server task spawned\\n");'
+        )
+        granted_at = main_text.index(
+            'print("[init] VFS shell caps granted (slots 12/13)\\n");'
+        )
+        route_at = main_text.index("vfs_boot::Route::Server => print(")
+        self.assertLess(constructed_at, spawned_at)
+        self.assertLess(spawned_at, granted_at)
+        self.assertLess(granted_at, route_at)
+        # Serve entry silence: vfs_server_thread_entry only loops
+        # serve_one + yield, and neither it nor vfs_server_serve_one
+        # contains a print at base, so no composed serve-entry line
+        # exists. vfs_boot.rs likewise contains no print at all.
+        entry_at = main_text.index("fn vfs_server_thread_entry()")
+        serve_slice = main_text[
+            main_text.index("fn vfs_server_serve_one() {"):entry_at
+        ]
+        self.assertNotIn("print(", serve_slice)
+        boot_at = main_text.index("fn boot_vfs_server()")
+        entry_slice = main_text[entry_at:boot_at]
+        self.assertIn("vfs_server_serve_one();", entry_slice)
+        self.assertIn("yield_now();", entry_slice)
+        self.assertNotIn("print(", entry_slice)
+        vfs_text = (root / "init/src/vfs_boot.rs").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn("print(", vfs_text)
+        # Parser body census: no boot-step key names a constructed,
+        # granted, or refused notice, and no pattern matches any
+        # composed success-sequence or current refused line.
+        for name in slm.BOOT_STEP_PATTERNS:
+            self.assertNotIn("constructed", name)
+            self.assertNotIn("granted", name)
+            self.assertNotIn("refused", name)
+        for fixture in (VFS_SUCCESS_SEQUENCE, GRANT_READY_STOPS_CURRENT):
+            for line in fixture.splitlines():
+                for name, pat in slm.BOOT_STEP_PATTERNS.items():
+                    self.assertFalse(
+                        pat.match(line),
+                        f"{name} must not match wave-41 line: {line!r}",
+                    )
+                    self.assertFalse(
+                        pat.match("note: " + line),
+                        f"{name} must not match unanchored line: {line!r}",
+                    )
+
+    def test_success_sequence_and_refused_no_boot_credit_verdict_green(self):
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG + VFS_SUCCESS_SEQUENCE, GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(parsed["boot_status"], "absent")
+        self.assertEqual(verdict, "GREEN")
+        # The current refused stops likewise earn nothing standing
+        # alone (previously exercised only beside the full census).
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG + GRANT_READY_STOPS_CURRENT, GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(parsed["boot_status"], "absent")
+        self.assertEqual(verdict, "GREEN")
+        # Beside the full advisory census neither adds anything.
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG
+            + BOOT_LOG
+            + VFS_SUCCESS_SEQUENCE
+            + GRANT_READY_STOPS_CURRENT,
+            GREEN_SIDECAR,
+        )
+        self.assertEqual(parsed["boot_markers_found"], 22)
+        self.assertEqual(parsed["boot_status"], "complete")
+        self.assertEqual(verdict, "GREEN")
+
+    def test_success_sequence_and_refused_cannot_rescue_and_sidecar_gates(self):
+        for fixture in (VFS_SUCCESS_SEQUENCE, GRANT_READY_STOPS_CURRENT):
+            with self.subTest(fixture=fixture[:32]):
+                log = GREEN_LOG.replace(
+                    "[R02BI3AF0] BSP-only before INIT\n", ""
+                ) + fixture
+                verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+                self.assertEqual(parsed["markers_found"], 2)
+                self.assertFalse(parsed["markers"]["marker_r02bi3af0"])
+                self.assertEqual(parsed["boot_markers_found"], 0)
+                self.assertEqual(verdict, "RED")
+                verdict, _, _ = verdict_of(GREEN_LOG + fixture, None)
+                self.assertEqual(verdict, "INCOMPLETE")
+                verdict, _, sidecar = verdict_of(
+                    GREEN_LOG + fixture,
+                    "iter1_exit_status=1\n"
+                    "iter1_timeout_status=not_timed_out\n",
+                )
+                self.assertEqual(sidecar["exit_status"], 1)
+                self.assertEqual(verdict, "RED")
+
+    def test_truncated_success_sequence_variants_per_contract(self):
+        # Truncated constructed/granted variants earn zero boot
+        # credit and the log stays GREEN on core markers plus
+        # sidecar alone.
+        for variant in (
+            "[init] VFS server constructed and retaine\n",
+            "[init] VFS server constructed and retained \n",
+            "[init] VFS shell caps granted (slots 12/1\n",
+            "[init] VFS shell caps granted\n",
+        ):
+            with self.subTest(variant=variant):
+                verdict, parsed, _ = verdict_of(
+                    GREEN_LOG + variant, GREEN_SIDECAR
+                )
+                self.assertEqual(parsed["markers_found"], 3)
+                self.assertEqual(parsed["boot_markers_found"], 0)
+                self.assertEqual(parsed["boot_status"], "absent")
+                self.assertEqual(verdict, "GREEN")
+        # Split across lines the constructed text earns nothing.
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG
+            + "[init] VFS server constructed and\nretained\n",
+            GREEN_SIDECAR,
+        )
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(verdict, "GREEN")
+        # Truncated core marker plus the full success sequence: RED.
+        log = GREEN_LOG.replace(
+            "[R02BI3AF0] BSP-only before INIT\n",
+            "[R02BI3AF0] BSP-only before INI\n",
+        ) + VFS_SUCCESS_SEQUENCE
         verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
         self.assertEqual(parsed["markers_found"], 2)
         self.assertEqual(verdict, "RED")
