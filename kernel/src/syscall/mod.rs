@@ -2920,6 +2920,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     return u64::MAX;
                                 }
                             };
+                        #[cfg(feature = "r01b-runtime-ipc")]
+                        r01b3_trace::event(
+                            "PENDING_BEFORE_SET",
+                            endpoint_cap.object_ref,
+                            Some(sender_idx),
+                            Some(rx_idx),
+                        );
                         let stored = scheduler::with_tcb_mut(rx_idx, |tcb| {
                             if tcb.generation != rx_gen
                                 || tcb.state != ThreadState::BlockedOnReceive
@@ -2940,6 +2947,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         if !stored {
                             return u64::MAX;
                         }
+                        #[cfg(feature = "r01b-runtime-ipc")]
+                        r01b3_trace::event(
+                            "PENDING_AFTER_SET",
+                            endpoint_cap.object_ref,
+                            Some(sender_idx),
+                            Some(rx_idx),
+                        );
                         scheduler::unblock_thread_exact(rx_idx, rx_gen);
                         arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                         unsafe { core::ptr::read_volatile(&frame.rax) }
