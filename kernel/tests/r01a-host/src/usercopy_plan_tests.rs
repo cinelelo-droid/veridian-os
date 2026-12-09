@@ -792,3 +792,112 @@ fn usercopy_edit_held_before_peer_threads_at_both_copy_sites_pin() {
         "copy core must take no lock (caller holds EDIT before THREADS)"
     );
 }
+
+/// Lane 7 sec10 (active-space audit,
+/// `docs/validation/2026-12-09-active-copy-usercopy-audit.md`): the
+/// active-space `copy_to_user` hold is DEFERRED, not landed. This
+/// pin holds the deferred state exact: the copy body still takes
+/// no lock internally (an internal EDIT take would invert at the
+/// arch fastpath site, pinned next), and the validator's serial
+/// debug print — which would run under EDIT on the fault path —
+/// is still present for the future wave to remove or defer first.
+#[test]
+fn active_copy_to_user_has_no_internal_edit_hold_pin() {
+    let uc = source_pins::read_anchor("kernel/src/mm/usercopy.rs");
+    let start = uc
+        .find("pub fn copy_to_user(user_ptr")
+        .expect("copy_to_user definition");
+    let end = uc[start..]
+        .find("pub fn next_vspace_chunk")
+        .expect("copy_to_user end anchor")
+        + start;
+    let body = &uc[start..end];
+    assert!(
+        !body.contains("with_page_table_edit_locked") && !body.contains(".lock()"),
+        "active copy_to_user must take no internal lock while the hold is deferred"
+    );
+    assert!(
+        uc.contains("[DEBUG USERCOPY] Translation failed"),
+        "validator serial debug print must be accounted for before any EDIT hold"
+    );
+}
+
+/// Sec10: the arch fastpath site is the B1 inversion blocker. In
+/// `try_fastpath_lookup`, `THREADS[current_idx]` is locked at
+/// function entry and the peer `THREADS[reply_idx]` is try-locked
+/// before the active-space `write_recv_output` copy, with no drop
+/// of either guard between the final client-frame read and the
+/// copy. Taking EDIT inside the copy there would add
+/// `THREADS -> EDIT` against the shootdown sweep's
+/// `EDIT -> THREADS` edge (pinned above).
+#[test]
+fn arch_fastpath_holds_both_threads_across_active_copy_pin() {
+    let arch = source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
+    let n: String = arch.split_whitespace().collect::<Vec<_>>().join(" ");
+    let current_at = n
+        .find("THREADS[current_idx].lock()")
+        .expect("current THREADS lock at fastpath entry");
+    let client_at = n
+        .find("THREADS[reply_idx].try_lock()")
+        .expect("peer THREADS try-lock in fastpath");
+    let copy_at = n
+        .find("write_recv_output(tx_out_ptr, 0, &msg, &slots, 0)")
+        .expect("fastpath active-space copy site");
+    assert!(
+        current_at < client_at && client_at < copy_at,
+        "both THREADS guards must precede the fastpath copy"
+    );
+    let frame_at = n[..copy_at]
+        .rfind("let tx_frame = unsafe")
+        .expect("final client frame read before the copy");
+    let window = &n[frame_at..copy_at];
+    assert!(
+        !window.contains("drop(client_lock)") && !window.contains("drop(current_thread_lock)"),
+        "no THREADS guard may drop between the client frame read and the copy"
+    );
+    let first_current_drop = n
+        .find("drop(current_thread_lock)")
+        .expect("current THREADS guard is eventually dropped");
+    assert!(
+        first_current_drop > copy_at,
+        "THREADS[current] must still be held at the fastpath copy"
+    );
+}
+
+/// Sec10: the six `syscall/mod.rs` active-copy sites hold no lock
+/// at the copy (audit inventory A1–A6) and are EDIT-wrappable in
+/// isolation, but no wrap is landed while the hold is deferred
+/// whole-entry. This pin counts the sites exact and asserts none
+/// is EDIT-wrapped yet, and that neither helper re-takes EDIT.
+#[test]
+fn syscall_active_copy_sites_have_no_edit_wrap_yet_pin() {
+    let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    assert_eq!(
+        sys.matches("write_recv_output(").count(),
+        5,
+        "exactly five active-space write_recv_output sites in syscall/mod.rs"
+    );
+    assert_eq!(
+        sys.matches("write_fault_snapshot_output(").count(),
+        1,
+        "exactly one fault-snapshot active-copy site in syscall/mod.rs"
+    );
+    for needle in ["write_recv_output(", "write_fault_snapshot_output("] {
+        for (at, _) in sys.match_indices(needle) {
+            let back = &sys[at.saturating_sub(600)..at];
+            assert!(
+                !back.contains("with_page_table_edit_locked"),
+                "active-copy site must not be EDIT-wrapped while the hold is deferred: {needle}"
+            );
+        }
+    }
+    let helpers = source_pins::read_anchor("kernel/src/syscall/helpers.rs");
+    assert!(
+        helpers.matches("crate::mm::usercopy::copy_to_user(user_ptr, bytes)").count() >= 2,
+        "both helpers must call the active-space copy core"
+    );
+    assert!(
+        !helpers.contains("with_page_table_edit_locked"),
+        "helpers must not take EDIT (deferred hold; non-re-entrant)"
+    );
+}
