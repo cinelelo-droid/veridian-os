@@ -397,6 +397,55 @@ pub fn print(s: &str) {
     }
 }
 
+/// Kernel delivered-block bound, mirrored from the spawn
+/// admission limit in `kernel/src/sched/spawn.rs`: START carries
+/// at most this many argv bytes to a guest entry point. This is
+/// the single userspace mirror; consumers validate against it
+/// through [`log_delivered_argv`] instead of redeclaring it.
+pub const MAX_ARG_BLOCK: usize = 256;
+
+/// Consume the START argv pair (RDI pointer, RSI length) and log
+/// the delivered program-name bytes through the serial print
+/// path under `tag`. The legacy zero pair returns before any
+/// validation, dereference, or log, so existing spawn paths
+/// behave exactly as before. Any other pair must be non-null
+/// with a length within [`MAX_ARG_BLOCK`] before the bytes are
+/// read; an invalid pair logs only the invalid marker and is
+/// never dereferenced. Logging is the only effect: caller
+/// startup continues identically afterwards.
+///
+/// Lives beside [`print`] because it is a consumer of the same
+/// serial print surface, in the module that already hosts the
+/// START-delivery wrappers (`tcb_configure_with_args`).
+pub fn log_delivered_argv(tag: &str, arg_ptr: u64, arg_len: u64) {
+    if arg_ptr == 0 && arg_len == 0 {
+        return;
+    }
+    if arg_ptr == 0 || arg_len == 0 || arg_len > MAX_ARG_BLOCK as u64 {
+        print(tag);
+        print(" invalid argv pair\n");
+        return;
+    }
+    let len = arg_len as usize;
+    // SAFETY: validation above guarantees a non-null pointer and
+    // a length within the delivered-block bound; the producer
+    // copies the block into this address space before START.
+    let bytes = unsafe { core::slice::from_raw_parts(arg_ptr as *const u8, len) };
+    let name_len = if bytes[len - 1] == 0 { len - 1 } else { len };
+    match core::str::from_utf8(&bytes[..name_len]) {
+        Ok(name) => {
+            print(tag);
+            print(" argv=");
+            print(name);
+            print("\n");
+        }
+        Err(_) => {
+            print(tag);
+            print(" argv=<non-utf8>\n");
+        }
+    }
+}
+
 /// Setup VirtIO queue parameters via VirtioDevice capability.
 #[inline(always)]
 pub fn virtio_setup_queue(

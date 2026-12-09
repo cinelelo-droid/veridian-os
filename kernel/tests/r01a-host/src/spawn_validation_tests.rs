@@ -3341,9 +3341,14 @@ fn arg_block_delivery_frame_rewrite_atomic_same_hold_pin() {
 // at source level; the build gate is the driver cargo check.
 // ---------------------------------------------------------------------
 
-fn virtio_blk_argv_window() -> String {
-    let drv = crate::source_pins::read_anchor("crates/virtio-blk-driver/src/main.rs");
-    window_from(&drv, "fn log_delivered_argv(", "pub extern \"C\" fn _start").to_owned()
+/// Wave-17 (shell15): the validation+log body moved into the
+/// shared libveridian helper; the driver keeps only a tag-binding
+/// wrapper. The window therefore anchors on the helper in
+/// `libveridian/src/syscalls.rs` (beside `print`), ending at the
+/// next wrapper.
+fn shared_argv_window() -> String {
+    let lib = crate::source_pins::read_anchor("libveridian/src/syscalls.rs");
+    window_from(&lib, "pub fn log_delivered_argv(", "pub fn virtio_setup_queue(").to_owned()
 }
 
 /// Consumer pin: `_start` names both delivered scalars (no leading
@@ -3365,18 +3370,32 @@ fn virtio_blk_driver_start_reads_arg_pair_pin() {
         "_start must pass the pair to the argv consumer"
     );
     assert_eq!(MAX_ARG_BLOCK, 256, "kernel delivered-block bound");
+    // Wave-17 (shell15): the bound now comes from the single
+    // libveridian mirror; the driver wrapper delegates under its
+    // tag and declares no local copy.
+    let lib = crate::source_pins::read_anchor("libveridian/src/syscalls.rs");
     assert!(
-        drv.contains("const MAX_ARG_BLOCK: usize = 256;"),
-        "driver must mirror the kernel MAX_ARG_BLOCK bound"
+        lib.contains("pub const MAX_ARG_BLOCK: usize = 256;"),
+        "libveridian must carry the single userspace MAX_ARG_BLOCK mirror"
+    );
+    assert!(
+        !drv.contains("const MAX_ARG_BLOCK: usize = 256;"),
+        "driver must not redeclare its own MAX_ARG_BLOCK mirror"
+    );
+    assert!(
+        drv.contains("libveridian::syscalls::log_delivered_argv(\"[virtio-blk]\", arg_ptr, arg_len);"),
+        "driver wrapper must delegate to the shared helper under its tag"
     );
 }
 
 /// Validation-before-deref pin: legacy zero-pair check first, then
 /// the non-null/length-bound check (with only its invalid marker
 /// logged), and only then the byte slice and the program-name log.
+/// Wave-17: this order now lives in the shared libveridian helper
+/// the driver delegates to.
 #[test]
 fn virtio_blk_driver_argv_validates_before_deref_pin() {
-    let window = virtio_blk_argv_window();
+    let window = shared_argv_window();
     let zero_at = window
         .find("if arg_ptr == 0 && arg_len == 0 {")
         .expect("legacy zero-pair check must exist");
@@ -3384,7 +3403,7 @@ fn virtio_blk_driver_argv_validates_before_deref_pin() {
         .find("if arg_ptr == 0 || arg_len == 0 || arg_len > MAX_ARG_BLOCK as u64 {")
         .expect("ptr/length validation must exist");
     let invalid_log_at = window
-        .find("print(\"[virtio-blk] invalid argv pair\\n\");")
+        .find("print(\" invalid argv pair\\n\");")
         .expect("invalid pair must log only the invalid marker");
     let deref_at = window
         .find("core::slice::from_raw_parts(arg_ptr as *const u8, len)")
@@ -3408,7 +3427,7 @@ fn virtio_blk_driver_argv_validates_before_deref_pin() {
 /// leaving the silent non-provisioned shape untouched.
 #[test]
 fn virtio_blk_driver_zero_pair_untouched_pin() {
-    let window = virtio_blk_argv_window();
+    let window = shared_argv_window();
     let zero_at = window
         .find("if arg_ptr == 0 && arg_len == 0 {")
         .expect("legacy zero-pair check must exist");
@@ -3442,9 +3461,11 @@ fn virtio_blk_driver_zero_pair_untouched_pin() {
     );
 }
 
-/// Log pin: the delivered name goes out through the driver's
-/// existing libveridian serial print import, with a non-UTF-8
-/// fallback that still logs without touching the bytes again.
+/// Log pin: the delivered name goes out through the libveridian
+/// serial print surface, with a non-UTF-8 fallback that still
+/// logs without touching the bytes again. Wave-17: the tag and
+/// fragments now live in the shared helper; the driver keeps its
+/// existing `print` import for its other lines.
 #[test]
 fn virtio_blk_driver_argv_log_call_present_pin() {
     let drv = crate::source_pins::read_anchor("crates/virtio-blk-driver/src/main.rs");
@@ -3452,9 +3473,13 @@ fn virtio_blk_driver_argv_log_call_present_pin() {
         drv.contains("print, virtio_dma_map"),
         "driver must use its existing libveridian print import"
     );
-    let window = virtio_blk_argv_window();
+    let window = shared_argv_window();
     assert!(
-        window.contains("print(\"[virtio-blk] argv=\");"),
+        window.contains("print(tag);"),
+        "argv log must carry the caller tag"
+    );
+    assert!(
+        window.contains("print(\" argv=\");"),
         "argv log must carry the argv prefix"
     );
     assert!(
@@ -3462,7 +3487,144 @@ fn virtio_blk_driver_argv_log_call_present_pin() {
         "argv log must print the delivered program-name bytes"
     );
     assert!(
-        window.contains("print(\"[virtio-blk] argv=<non-utf8>\\n\"),"),
+        window.contains("print(\" argv=<non-utf8>\\n\");"),
         "non-UTF-8 argv must log the fallback marker"
     );
+}
+
+// ---------------------------------------------------------------------
+// Lane 1 Wave-17 (shell15): shared argv-consume helper + second
+// consumer. The wave-16 driver-local validation+log body is now
+// the shared `libveridian::syscalls::log_delivered_argv` helper
+// (tag, arg_ptr, arg_len), validating against the single
+// libveridian `MAX_ARG_BLOCK` mirror of the kernel 256 bound.
+// The virtio-blk driver delegates through a tag-binding wrapper
+// (byte-identical output); the registry `_start` is the second
+// consumer, logging the `b"agent\0"` block `spawn_agent` delivers.
+// llm_agent / vision_agent stay no-arg this wave (named scope).
+// Host execution of the guests is structurally blocked, so
+// consumption is pinned at source level; build gates are the
+// libveridian / registry / driver cargo checks.
+// ---------------------------------------------------------------------
+
+/// Helper-shape pin: the shared helper exists in
+/// `libveridian/src/syscalls.rs` with the tag-first signature, is
+/// the only place the userspace mirror bound is declared, and its
+/// validation legs run in zero-pair / invalid-pair / log / deref
+/// order (the invalid pair is logged, never dereferenced).
+#[test]
+fn shared_argv_helper_exists_single_const_validation_order_pin() {
+    let lib = crate::source_pins::read_anchor("libveridian/src/syscalls.rs");
+    assert!(
+        lib.contains("pub fn log_delivered_argv(tag: &str, arg_ptr: u64, arg_len: u64) {"),
+        "shared helper must take (tag, arg_ptr, arg_len)"
+    );
+    assert_eq!(
+        lib.matches("pub const MAX_ARG_BLOCK: usize = 256;").count(),
+        1,
+        "libveridian must declare the single userspace MAX_ARG_BLOCK mirror"
+    );
+    let window = shared_argv_window();
+    let zero_at = window
+        .find("if arg_ptr == 0 && arg_len == 0 {")
+        .expect("legacy zero-pair check must exist in the helper");
+    let invalid_at = window
+        .find("if arg_ptr == 0 || arg_len == 0 || arg_len > MAX_ARG_BLOCK as u64 {")
+        .expect("helper must validate against the libveridian bound");
+    let invalid_log_at = window
+        .find("print(\" invalid argv pair\\n\");")
+        .expect("invalid pair must log only the invalid marker");
+    let deref_at = window
+        .find("core::slice::from_raw_parts(arg_ptr as *const u8, len)")
+        .expect("validated bytes must be read as a slice");
+    let name_log_at = window
+        .find("print(name);")
+        .expect("delivered program name must be logged");
+    assert!(
+        zero_at < invalid_at
+            && invalid_at < invalid_log_at
+            && invalid_log_at < deref_at
+            && deref_at < name_log_at,
+        "helper validation must precede any dereference and the name log"
+    );
+    assert!(
+        window.contains("print(tag);"),
+        "helper must log under the caller-supplied tag"
+    );
+}
+
+/// Registry consumer pin: `_start` names the delivered pair and
+/// routes it to the shared helper under the `[registry]` tag
+/// before the initial blocking receive; no local bound mirror.
+#[test]
+fn registry_start_consumes_delivered_argv_pin() {
+    let reg = crate::source_pins::read_anchor("registry/src/main.rs");
+    assert!(
+        reg.contains("pub extern \"C\" fn _start(arg_ptr: u64, arg_len: u64) -> ! {"),
+        "registry _start must name the delivered RDI/RSI pair"
+    );
+    assert!(
+        !reg.contains("pub extern \"C\" fn _start() -> ! {"),
+        "registry _start must no longer ignore the delivered pair"
+    );
+    let call_at = reg
+        .find("log_delivered_argv(\"[registry]\", arg_ptr, arg_len);")
+        .expect("registry must consume the pair via the shared helper");
+    let recv_at = reg
+        .find("ipc_receive(endpoint, &mut out);")
+        .expect("registry must keep its initial receive");
+    assert!(
+        call_at < recv_at,
+        "argv consumption must precede the blocking initial receive"
+    );
+    assert!(
+        !reg.contains("const MAX_ARG_BLOCK"),
+        "registry must use the libveridian bound, not a local mirror"
+    );
+    assert!(
+        !reg.contains("from_raw_parts"),
+        "registry must not dereference the pair itself; the helper validates"
+    );
+}
+
+/// Driver delegation pin (truthful wave-17 shape): the driver
+/// keeps only its tag-binding wrapper — validation and the byte
+/// slice live in the shared helper, and no local bound remains.
+#[test]
+fn virtio_blk_driver_delegates_shared_argv_helper_pin() {
+    let drv = crate::source_pins::read_anchor("crates/virtio-blk-driver/src/main.rs");
+    assert!(
+        drv.contains("fn log_delivered_argv(arg_ptr: u64, arg_len: u64) {"),
+        "driver must keep its tag-binding wrapper name"
+    );
+    assert!(
+        drv.contains("libveridian::syscalls::log_delivered_argv(\"[virtio-blk]\", arg_ptr, arg_len);"),
+        "driver wrapper must delegate to the shared helper"
+    );
+    assert!(
+        !drv.contains("const MAX_ARG_BLOCK"),
+        "driver must not redeclare the bound; the libveridian mirror is single"
+    );
+    assert!(
+        !drv.contains("from_raw_parts(arg_ptr"),
+        "driver must not dereference the pair itself; the helper validates"
+    );
+}
+
+/// Named unchanged scope pin: llm_agent and vision_agent stay
+/// no-arg this wave — `spawn_agent` still delivers `b"agent\0"`
+/// to them, but only the registry consumes it for now.
+#[test]
+fn llm_vision_starts_stay_no_arg_pin() {
+    for path in ["llm_agent/src/main.rs", "vision_agent/src/main.rs"] {
+        let src = crate::source_pins::read_anchor(path);
+        assert!(
+            src.contains("pub extern \"C\" fn _start() -> ! {"),
+            "{path} _start must stay no-arg this wave"
+        );
+        assert!(
+            !src.contains("log_delivered_argv"),
+            "{path} must not consume the pair this wave"
+        );
+    }
 }
