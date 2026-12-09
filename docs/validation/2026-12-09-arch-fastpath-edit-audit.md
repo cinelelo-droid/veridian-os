@@ -1126,3 +1126,130 @@ veridian-kernel`) exit 0; filtered `push_recv` +
 `/tmp` via `--manifest-path`). Evidence grade: TESTED
 (host pins + kernel check), never booted; QEMU absent.
 SMP boot validation (sec12 step 7) remains owed.
+
+## Lane 7 sec23 append: queued-implies-not-running invariant audit (pins only)
+
+Branch `orch2/lane7-sec23` from `e64619a43` (wave-24 tip). This
+wave audits the scheduler invariant sec22 site-A safety rests
+on: while the SYS_CALL Err arm (`arch/x86_64/syscall.rs:458`)
+holds `THREADS[current]` + `CAP_SPACE` + EDIT +
+`CORE_QUEUES[cpu]` across `ep.push_recv(receiver_idx)`, no live
+enqueue path can cycle back onto a THREADS lock already held.
+Every queue/push_ready/block/enqueue body in
+`sched/scheduler.rs` was read whole at this base, plus
+`lifetime.rs` claim/switch-out transitions, the endpoint
+primitives, and the arch fastpath bodies. **Verdict: no
+counterexample is demonstrated; `syscall.rs` and
+`scheduler.rs` are untouched. Pins only**, with the invariant
+stated at textual-inventory grade (same standard as sec22).
+
+**Invariant (refined).** A thread linked in a `CORE_QUEUES`
+ready queue always has `active_on_cpu.is_none()` and a state
+outside `{Running, Blocked*}`. The stricter "linked implies
+Ready" is false in two named windows: delete phase 1
+publishes Inactive+dying (`scheduler.rs:3719-3722`) before
+phase 3 unlinks (`:3781`), and `configure_user_thread` sets
+Inactive (`:3312`) under a `!is_active()` gate (`:3235`) that
+admits a Ready thread, leaving it linked until a claim purge
+(`:1483`) or START re-enqueue. Neither window links a Running
+or Blocked thread, so the load-bearing half stands. One
+further transient: `claim_next_inner` publishes Running
+(`:1470`) before unlinking (`:1479`) — both under the
+caller-held queue lock, so no same-queue enqueuer can observe
+the overlap, and every non-queue THREADS taker that can see
+Running refuses to enqueue it (checked gate; unblock/timer
+state arms).
+
+**Enqueue census.** Direct `ready[pri]` writes exist only in
+the two linkers and the unlinker (5 touches incl. 2 head
+reads). All 18 live insertions funnel through
+`push_ready_checked_inner` (def `:1336` + 17 calls) or
+`enqueue_ready_identity` (def `:1406`; calls at release
+`:1321`, completion `:1568`). The checked linker validates
+`Ready && active_none && !dying && assigned==cpu` twice
+(`:1347-1350`, `:1366-1369`), dedup-removes first (`:1360`),
+refuses `tail==idx` (`:1382`), and takes tail then idx as
+sequential scoped if-lets (`:1385`, `:1388`) — never nested.
+`push_ready_back_inner` (`:1014`, unchecked, tail guard held
+across the idx take) has a definition and **zero callers**;
+its nested shape is dead code, excluded by census pin, not
+by a state gate. Per-site pre-states, each re-validated
+inside the checked linker under the destination queue lock:
+rollback-migration Ready+is_migrating (`:1169-1176`); mailbox
+drain Ready+active_none+is_migrating with assigned switched
+under the TCB lock (`:1604-1622`); fresh create Ready
+(`:1784`); timer Blocked->Ready only when active_none, else
+deferred, SwitchingOut pending-wake, Running untouched
+(`:2145-2213`); unblock Blocked->Ready only when active_none
+else deferred (`:2483-2497`), Ready-arm re-enqueue deferred
+when active (`:2524-2532`), SwitchingOut deferred
+(`:2511-2522`); priority was_ready (`:2728-2734`); resume
+Suspended->Ready (`:2870-2876`); affinity/migrate rollbacks
+on Ready+active_none (`:2960`, `:3070`, `:3081-3089`);
+start Inactive/Suspended->Ready (`:3369-3377`); fault-reply
+Faulted/BlockedOnException->Ready (`:3529-3638`); steal
+candidate Ready+active_none under try_lock + source queue,
+removed under the same queue (`:4584-4613`), failures
+re-enqueued checked (`:4623-4637`); arch chained client
+BlockedOnReceive+active_none validated (`syscall.rs:541,560`),
+Ready published under `client_lock` (`:787-788`), dropped,
+then checked (`:790-804`). Non-enqueue Running publishes
+never link: claim unlinks under the queue lock, blocked
+handoff and fastpath direct Running (`syscall.rs:471,666`)
+take peers that were Blocked and endpoint-popped, idle is
+born Running and never queued (`:1733`), cancel-switch-out
+restores Running from SwitchingOut (never linked).
+
+**Counterexamples attempted.** (1) Enqueue of the running
+current thread: the executing thread is Running+active until
+its switch-out completes; the checked gate refuses it, and
+same-cpu enqueuers additionally need the `CORE_QUEUES[cpu]`
+site A already holds (try_lock at `syscall.rs:427` — a
+concurrent timer/claim/unblock on this cpu cannot proceed;
+unblock takes the queue before the TCB slot, `:2464-2465`).
+(2) Wake-during-switch: SwitchingOut wakes defer via
+`note_pending_wake` in unblock (`:2511`), timer (`:2182`),
+and block_current's own fence (`:2348`); completion clears
+`active_on_cpu` (`:1538`) and publishes via `lifetime::
+complete_switch_out` (`lifetime.rs:209-215`) before any
+enqueue (`:1568`), and a racing delete in that gap is
+refused by the checked gate (`:1348`). (3) Double-enqueue:
+checked dedup-removal (`:1360`) plus unlink-before-mailbox
+in migrate/steal paths. (4) Site-A cycle via ready tail/idx
+equal to current or receiver: current is Running (never
+linked), receiver is BlockedOnReceive+active_none on the
+same cpu (`syscall.rs:393-397`) and already endpoint-popped
+(`:432`); holders of receiver/tail THREADS slots are
+queue-first, single-slot (`with_tcb_mut`, delete phase 1),
+try-only (fastpath peers), or EDIT-first (CONFIGURE/delivery
+funnels) — none blocks THREADS[receiver/tail] -> THREADS
+[current]/CORE_QUEUES/EDIT/CAP_SPACE. No shape closes.
+
+**Residual (not demonstrated, no fix).**
+`release_unentered_claim` (`:1307-1322`) re-enqueues via
+`enqueue_ready_identity`, which locks `CORE_QUEUES[cpu]`;
+three of its four call sites sit in `do_switch_inner`
+(`:2013,2054,2059`) under a caller-held queue lock — a latent
+self-relock if reached. The arms appear unreachable by the
+same inventory (claim+validate are queue-serialized; no
+other-cpu path mutates a Running+active TCB's state or
+assignment — suspend/delete/migrate/fault-reply all refuse
+active targets), and a textual pin cannot demonstrate
+reachability; QEMU is absent. Recorded for the integrator;
+failing-pin-first would need a reachable interleaving.
+
+Pins: `sec23_queued_implies_not_running_enqueue_census_pin`
+new (census 18+1 checked, back-linker definition-only,
+enqueue_ready_identity 3, ready[] touches 5; checked-gate
+twice-validated needles; dedup-before-link; scoped
+tail-before-idx takes; claim_ready gates + Running-before-
+unlink order; unblock/timer deferral order + 3 deferral
+publishes; completion clear-before-enqueue; site-A receiver
+and chained-client fastpath legs; release census 3+1). Gates
+observed: kernel check from repo root (`cargo check -p
+veridian-kernel`) exit 0; filtered `push_recv` 5/5,
+`usercopy_plan` 39/39, `sec23` 1/1 host tests pass (run from
+`/tmp` via `--manifest-path`, `RUST_MIN_STACK=67108864`).
+Evidence grade: TESTED (host pins + kernel check), never
+booted; QEMU absent. SMP boot validation (sec12 step 7)
+remains owed.

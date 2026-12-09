@@ -2206,3 +2206,254 @@ fn sec22_push_recv_census_guard_table_pin() {
         "receive() internal push stays after the scoped lock body (sec22)"
     );
 }
+
+/// sec23 (Lane 7 wave-25): queued-implies-not-running invariant
+/// inventory underpinning sec22 site-A safety. The claim sec22
+/// relies on: while site A (`arch/x86_64/syscall.rs` SYS_CALL Err
+/// arm) holds `THREADS[current]` + `CORE_QUEUES[cpu]` across
+/// `ep.push_recv(receiver_idx)`, no live enqueue path can hand
+/// that caller a cycle back onto a THREADS lock it already
+/// holds, because a running thread is never linked in a
+/// `CORE_QUEUES` ready queue and a `BlockedOnReceive` receiver
+/// never is either. This pin freezes the textual inventory
+/// (see the sec23 audit note for the per-site table and the
+/// attempted counterexamples): every live ready insertion goes
+/// through `push_ready_checked_inner`, which re-validates
+/// Ready + `active_on_cpu.is_none()` + !dying + assigned-cpu
+/// twice before linking; the only unchecked linker,
+/// `push_ready_back_inner`, has a definition and zero callers;
+/// claim removes (after the Running publish, under the queue
+/// lock); wakes during `SwitchingOut` defer instead of
+/// enqueueing; and completion clears `active_on_cpu` before
+/// enqueueing. Textual-inventory grade only: no boot claim.
+#[test]
+fn sec23_queued_implies_not_running_enqueue_census_pin() {
+    fn between<'a>(s: &'a str, start: &str, end: &str) -> &'a str {
+        let at = s.find(start).expect("slice start");
+        let rest = &s[at..];
+        let stop = rest.find(end).expect("slice end");
+        &rest[..stop]
+    }
+    let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let arch = source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
+    let lifetime = source_pins::read_anchor("kernel/src/sched/lifetime.rs");
+
+    // Census: one definition + seventeen checked call sites in
+    // scheduler.rs, one more in the arch fastpath; the unchecked
+    // back-linker is definition-only (dead), so its nested
+    // tail->idx take shape is not reachable from any caller.
+    assert_eq!(
+        sched.matches("push_ready_checked_inner(").count(),
+        18,
+        "checked enqueue census: def + 17 calls (sec23)"
+    );
+    assert_eq!(
+        arch.matches("push_ready_checked_inner(").count(),
+        1,
+        "arch fastpath has exactly one checked enqueue (sec23)"
+    );
+    assert_eq!(
+        sched.matches("push_ready_back_inner").count(),
+        1,
+        "push_ready_back_inner is definition-only, zero callers (sec23)"
+    );
+    let back_body = between(
+        &sched,
+        "pub(crate) fn push_ready_back_inner(",
+        "fn enqueue_remote_ready(",
+    );
+    assert!(
+        !back_body.contains("ThreadState::Ready"),
+        "dead back-linker carries no Ready gate; census above is its exclusion (sec23)"
+    );
+    assert_eq!(
+        sched.matches("enqueue_ready_identity(").count(),
+        3,
+        "enqueue_ready_identity: def + release_unentered_claim + complete_switch_out_record (sec23)"
+    );
+    assert_eq!(
+        sched.matches(".ready[pri]").count(),
+        5,
+        "ready[] touches: 2 linkers + 1 unlinker + 2 head reads (sec23)"
+    );
+
+    // The checked linker itself: both validation passes require
+    // Ready + active_none + !dying + assigned==cpu, dedup-removal
+    // precedes linking, and the tail take is a scoped if-let
+    // temporary released before the idx take (sequential, never
+    // nested) with a tail==idx self-guard.
+    let checked = between(
+        &sched,
+        "pub(crate) fn push_ready_checked_inner(",
+        "pub(crate) fn enqueue_ready_identity(",
+    );
+    for needle in [
+        "entry.tcb.state == ThreadState::Ready",
+        "entry.tcb.active_on_cpu.is_none()",
+        "!entry.tcb.dying",
+        "assigned_cpu as usize == cpu",
+    ] {
+        assert_eq!(
+            checked.matches(needle).count(),
+            2,
+            "checked linker validates twice: {needle} (sec23)"
+        );
+    }
+    let dedup_at = checked
+        .find("remove_from_ready_queues_inner(q, idx);")
+        .expect("dedup removal in checked linker");
+    let link_at = checked
+        .find("let queue = &mut q.ready[pri];")
+        .expect("link section in checked linker");
+    assert!(
+        dedup_at < link_at,
+        "dedup removal precedes linking so re-enqueue cannot double-queue (sec23)"
+    );
+    let link = &checked[link_at..];
+    assert!(
+        link.contains("if tail_idx == idx {"),
+        "checked linker refuses tail==idx self-link (sec23)"
+    );
+    let tail_take = link
+        .find("if let Some(ref mut entry) = *THREADS[tail_idx].lock()")
+        .expect("scoped tail take in checked linker");
+    let idx_take = link[tail_take..]
+        .find("THREADS[idx].lock()")
+        .expect("idx take after tail take");
+    assert!(
+        tail_take < tail_take + idx_take,
+        "tail guard drops (scoped if-let) before idx take: sequential (sec23)"
+    );
+
+    // Claim: lifetime::claim_ready admits only Ready+active_none;
+    // claim_next_inner publishes Running then unlinks, both
+    // exercised by callers only under the CORE_QUEUES lock.
+    let claim_ready = between(&lifetime, "pub fn claim_ready(", "pub fn claim_blocked_handoff(");
+    assert!(
+        claim_ready.contains("state != ThreadState::Ready"),
+        "claim_ready requires Ready (sec23)"
+    );
+    assert!(
+        claim_ready.contains("active_on_cpu.is_some()"),
+        "claim_ready requires active_none (sec23)"
+    );
+    let claim_next = between(&sched, "fn claim_next_inner(", "pub(crate) fn claim_blocked_handoff(");
+    let running_at = claim_next
+        .find("entry.tcb.state = ThreadState::Running;")
+        .expect("claim publishes Running");
+    let unlink_at = claim_next[running_at..]
+        .find("remove_from_ready_queues_inner(q, idx);")
+        .expect("claim unlinks after publish");
+    assert!(
+        running_at < running_at + unlink_at,
+        "Running publish precedes unlink inside the queue-lock claim window (sec23)"
+    );
+
+    // Wake-during-switch: unblock and the timer tick defer
+    // (never enqueue) a Blocked thread that still names a CPU,
+    // and a SwitchingOut thread records a pending wake for the
+    // completion hook instead.
+    let unblock = between(&sched, "pub fn unblock_thread_exact(", "pub struct TcbLease");
+    assert!(
+        unblock.contains("ThreadState::SwitchingOut =>")
+            && unblock.contains("note_pending_wake"),
+        "unblock defers SwitchingOut wakes to the completion hook (sec23)"
+    );
+    let defer_at = unblock.find("deferred_wake = true").expect("unblock deferral");
+    let ready_at = unblock.find("entry.tcb.state = ThreadState::Ready;").expect("unblock Ready publish");
+    assert!(
+        defer_at < ready_at,
+        "Blocked+active defers before any Ready publish (sec23)"
+    );
+    assert!(
+        unblock.contains("ThreadState::Ready =>"),
+        "unblock Ready arm re-validates through the checked linker (sec23)"
+    );
+    let timer = between(&sched, "pub fn timer_tick(", "pub fn schedule_next_timer(");
+    let timer_active_at = timer
+        .find("entry.tcb.active_on_cpu.is_some()")
+        .expect("timer active check");
+    let timer_ready_at = timer
+        .find("entry.tcb.state = ThreadState::Ready;")
+        .expect("timer Ready publish");
+    assert!(
+        timer_active_at < timer_ready_at && timer.contains("note_pending_wake"),
+        "timer tick enqueues only blocked+active_none; SwitchingOut defers (sec23)"
+    );
+    assert_eq!(
+        sched.matches("deferred_wake = true").count(),
+        3,
+        "exactly three wake-deferral publishes (timer, unblock-blocked, unblock-ready-active) (sec23)"
+    );
+
+    // Completion: active_on_cpu clears under the TCB lock and
+    // the Ready publish/enqueue happen only after, in the
+    // incoming context with no scheduler lock held.
+    let complete = between(
+        &sched,
+        "pub(crate) fn complete_switch_out_record(",
+        "fn drain_push_mailbox(",
+    );
+    let clear_at = complete
+        .find("entry.tcb.active_on_cpu = None;")
+        .expect("completion clears active_on_cpu");
+    let enqueue_at = complete
+        .find("enqueue_ready_identity(assigned, idx, record.identity)")
+        .expect("completion enqueue");
+    assert!(
+        clear_at < enqueue_at && complete.contains("if final_state != ThreadState::Ready"),
+        "completion enqueues only the cleared, Ready-published TCB (sec23)"
+    );
+
+    // Arch fastpath legs: site-A receiver is validated
+    // BlockedOnReceive+active_none before pop; the REPLY_RECV
+    // chained client is proven BlockedOnReceive, published
+    // Ready+active_none under its lock, dropped, then enqueued
+    // through the checked linker.
+    let body_at = arch.find("fn try_fastpath_lookup").expect("fastpath def");
+    let body = &arch[body_at..];
+    let pop_at = body.find("pop_recv_already_locked(").expect("site A pop");
+    let call_window = &body[..pop_at];
+    for needle in [
+        "receiver_entry.tcb.active_on_cpu.is_some()",
+        "receiver_entry.tcb.state != ThreadState::BlockedOnReceive",
+    ] {
+        assert!(
+            call_window.contains(needle),
+            "site-A receiver gate stays before pop: {needle} (sec23)"
+        );
+    }
+    let client_gate = body
+        .find("client_entry.tcb.state != ThreadState::BlockedOnReceive")
+        .expect("client BlockedOnReceive gate");
+    let client_ready = body[client_gate..]
+        .find("client_entry.tcb.state = ThreadState::Ready;")
+        .expect("client Ready publish");
+    let client_drop = body[client_gate + client_ready..]
+        .find("drop(client_lock);")
+        .expect("client lock drop before enqueue");
+    let client_enqueue = body[client_gate + client_ready..]
+        .find("push_ready_checked_inner(")
+        .expect("client checked enqueue");
+    assert!(
+        client_drop < client_enqueue,
+        "chained client lock drops before the checked enqueue (sec23)"
+    );
+    let _ = client_drop;
+
+    // release_unentered_claim census for the residual noted in
+    // the sec23 audit text: three call sites inside
+    // do_switch_inner (caller holds the queue lock) plus one in
+    // execute_switch's defensive cpu>=4 arm (no queue held).
+    let do_switch = between(&sched, "fn do_switch_inner(", "pub fn timer_tick(");
+    assert_eq!(
+        do_switch.matches("release_unentered_claim(new_idx, cpu);").count(),
+        3,
+        "three release sites under do_switch_inner (sec23 residual)"
+    );
+    assert_eq!(
+        sched.matches("release_unentered_claim(new_idx, cpu);").count(),
+        4,
+        "four release sites total incl. execute_switch defensive arm (sec23)"
+    );
+}
