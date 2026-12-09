@@ -13,5 +13,6 @@ pub mod kernel_window;
 pub mod ldd_app_contract;
 pub mod run_exit_duty;
 pub mod syscall_abi;
+pub mod vbridge_contract;
 
 pub use boot_info::BootInfo;

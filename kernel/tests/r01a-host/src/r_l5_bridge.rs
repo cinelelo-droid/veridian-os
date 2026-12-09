@@ -1,0 +1,188 @@
+//! Lane 5 (`alpha/l5-linux-bridge`, Wave-4 port) — host-side
+//! freeze-honouring pins for the VB1 frozen wire contract.
+//!
+//! PORT SCOPE (adapted to this line): this file keeps the **host-runnable
+//! subset** of the origin `r_l5_bridge.rs` pins — the value pins over the
+//! ported constants slice plus the freeze gate
+//! (`class_servable_at`/`export_permitted`), with source-anchor and
+//! house-discipline pins for the new `vbridge_contract` module.
+//!
+//! ADAPTATIONS (forced by the freeze constraints, not weakened):
+//! * the origin `v1_accepter_refuses_the_proc_family_export` pin drove
+//!   the **real** v1 accepter (`vmm_smoke/src/vb1/session.rs`). The
+//!   session machine stays deferred per ADR-0016 (Wave-2 ruling: LDD
+//!   guest daemon + vbridge wire stay deferred), so there is no
+//!   `Session` on this line. The same refusal is pinned here through
+//!   the static gate the accepter implements: a v1 session asking for
+//!   `PROC` is `VB_ERR_UNSUPPORTED_VERSION` from `export_permitted`,
+//!   and an unknown class is `VB_ERR_UNKNOWN_OP`. Re-attach the
+//!   session-driven pin verbatim from the origin branch when a
+//!   `vbridge` session machine lands on this line.
+//! * the origin `frozen_v1_window_and_refusal_anchor_unchanged` pin
+//!   also asserted `negotiate_version` and the `vmm_smoke` accepter
+//!   source. Neither exists on this line yet (codec + session machine
+//!   deferred), so only the window asserts and the
+//!   `shared/src/vbridge_contract.rs` source anchors are kept.
+//! * the origin §3–§5 pins (codec totality, exit-status fidelity,
+//!   bounded job table) exercise `ldd_app_contract` only and are
+//!   already covered by that module's own unit tests, mounted
+//!   host-side through `r01a-host`. They are not freeze-honouring
+//!   pins and are not re-ported here.
+
+#[cfg(test)]
+mod tests {
+    use crate::ldd_app_contract as lda;
+    use crate::source_pins::{anchor_path, read_anchor};
+    use crate::vbridge_contract as vb;
+
+    const VB_CONTRACT_RS: &str = "shared/src/vbridge_contract.rs";
+    const SHARED_LIB_RS: &str = "shared/src/lib.rs";
+
+    // ── 1. The ported slice is literal ──────────────────────────────
+
+    /// The version window, class codes, and v1 function-class
+    /// allocations are exactly the frozen values — drift here is a
+    /// contract revision, never a silent edit.
+    #[test]
+    fn ported_window_classes_and_families_are_literal() {
+        assert_eq!(vb::VB_VERSION_MIN, 1, "v1 window floor");
+        assert_eq!(vb::VB_VERSION_MAX, 1, "v1 window ceiling");
+        assert_eq!(vb::VB_CLASS_CTL, 0, "VB_CLASS_CTL");
+        assert_eq!(vb::VB_CLASS_FUNC, 1, "VB_CLASS_FUNC");
+        assert_eq!(vb::VB_FUNC_CLASS_BLK, 1, "VB_FUNC_CLASS_BLK");
+        assert_eq!(vb::VB_FUNC_CLASS_NET, 2, "VB_FUNC_CLASS_NET");
+    }
+
+    /// The §6 error space rides along unchanged (union-merge surface
+    /// for the pending `orch/lane5-vbcontract` branch): closed and
+    /// contiguous `1..=VB_ERR_COUNT`.
+    #[test]
+    fn err_space_is_closed_and_contiguous() {
+        let codes = [
+            vb::VB_ERR_MALFORMED,
+            vb::VB_ERR_UNSUPPORTED_VERSION,
+            vb::VB_ERR_UNKNOWN_CLASS,
+            vb::VB_ERR_UNKNOWN_OP,
+            vb::VB_ERR_BAD_STATE,
+            vb::VB_ERR_OVERSIZE,
+            vb::VB_ERR_FUNCTION_UNKNOWN,
+            vb::VB_ERR_FUNCTION_BUSY,
+            vb::VB_ERR_REQ_UNKNOWN,
+            vb::VB_ERR_INFLIGHT_FULL,
+            vb::VB_ERR_FAULT,
+        ];
+        assert_eq!(codes.len() as u32, vb::VB_ERR_COUNT);
+        for (i, c) in codes.iter().enumerate() {
+            assert_eq!(*c, i as u32 + 1);
+        }
+    }
+
+    // ── 2. The freeze is honoured (the gap, proven live) ────────────
+
+    /// A v1 session serves only the two frozen v1 allocations; the
+    /// `PROC` candidate (and anything else) is never servable there.
+    /// Verbatim logic from the origin `family_is_not_servable_at_v1`
+    /// pin, now stated against the canonical constants.
+    #[test]
+    fn family_is_not_servable_at_v1() {
+        // the freeze: v1 serves only BLK/NET
+        assert!(lda::class_servable_at(1, vb::VB_FUNC_CLASS_BLK));
+        assert!(lda::class_servable_at(1, vb::VB_FUNC_CLASS_NET));
+        assert!(!lda::class_servable_at(1, lda::LDA_FUNC_CLASS_PROC));
+        // the successor serves the family (and keeps the v1 classes)
+        assert!(lda::class_servable_at(
+            lda::LDA_VERSION,
+            lda::LDA_FUNC_CLASS_PROC
+        ));
+        assert!(lda::class_servable_at(
+            lda::LDA_VERSION,
+            vb::VB_FUNC_CLASS_BLK
+        ));
+        // never anything else
+        assert!(!lda::class_servable_at(lda::LDA_VERSION, 0));
+        assert!(!lda::class_servable_at(lda::LDA_VERSION, 4));
+        // the candidate stays clear of the frozen allocations
+        assert_ne!(lda::LDA_FUNC_CLASS_PROC, vb::VB_FUNC_CLASS_BLK);
+        assert_ne!(lda::LDA_FUNC_CLASS_PROC, vb::VB_FUNC_CLASS_NET);
+    }
+
+    /// The export gate answers with the typed §6 refusal: a v1 session
+    /// asking for `PROC` is `VB_ERR_UNSUPPORTED_VERSION`, an unknown
+    /// class is `VB_ERR_UNKNOWN_OP` — the codes a v1 accepter emits.
+    #[test]
+    fn export_gate_refusals_are_typed() {
+        assert_eq!(
+            lda::export_permitted(1, lda::LDA_FUNC_CLASS_PROC),
+            Err(vb::VB_ERR_UNSUPPORTED_VERSION)
+        );
+        assert_eq!(lda::export_permitted(1, vb::VB_FUNC_CLASS_BLK), Ok(()));
+        assert_eq!(
+            lda::export_permitted(lda::LDA_VERSION, lda::LDA_FUNC_CLASS_PROC),
+            Ok(())
+        );
+        assert_eq!(
+            lda::export_permitted(lda::LDA_VERSION, 9),
+            Err(vb::VB_ERR_UNKNOWN_OP)
+        );
+    }
+
+    // ── 3. Source anchors ───────────────────────────────────────────
+
+    /// The frozen wire's version ceiling and function-class allocations
+    /// have not moved in the ported source.
+    #[test]
+    fn frozen_wire_source_anchors_unchanged() {
+        let contract_src = read_anchor(VB_CONTRACT_RS);
+        assert!(
+            contract_src.contains("pub const VB_VERSION_MAX: u16 = 1;"),
+            "the frozen wire's version ceiling moved"
+        );
+        assert!(
+            contract_src.contains("pub const VB_FUNC_CLASS_BLK: u16 = 1;"),
+            "the v1 block-family allocation moved"
+        );
+        assert!(
+            contract_src.contains("pub const VB_FUNC_CLASS_NET: u16 = 2;"),
+            "the v1 net-family allocation moved"
+        );
+        assert!(
+            anchor_path(VB_CONTRACT_RS).exists(),
+            "the frozen contract must live in the shared contract crate"
+        );
+    }
+
+    /// The ported module keeps house discipline: the **non-test**
+    /// surface is `no_std`, allocator-free and `unsafe`-free, and the
+    /// shared crate declares it. (The in-file `cfg(test)` module may
+    /// use the host test harness like every other contract's unit
+    /// tests — the split is explicit so the pin cannot be satisfied by
+    /// a test-only accident.)
+    #[test]
+    fn contract_module_is_no_std_and_alloc_free() {
+        let src = read_anchor(VB_CONTRACT_RS);
+        let (surface, tests) = match src.split_once("#[cfg(test)]") {
+            Some((head, tail)) => (head, tail),
+            None => panic!("the module keeps its unit tests under one `#[cfg(test)]`"),
+        };
+        assert!(!tests.is_empty(), "the unit-test module must survive");
+        for banned in [
+            "unsafe",
+            "alloc::",
+            "std::",
+            "extern crate alloc",
+            "Vec<",
+            "Box<",
+            ".to_vec(",
+        ] {
+            assert!(
+                !surface.contains(banned),
+                "`{banned}` in the shared contract surface breaks the no_std/alloc-free rule"
+            );
+        }
+        let lib = read_anchor(SHARED_LIB_RS);
+        assert!(
+            lib.contains("pub mod vbridge_contract;"),
+            "shared/src/lib.rs must declare the ported module"
+        );
+    }
+}
