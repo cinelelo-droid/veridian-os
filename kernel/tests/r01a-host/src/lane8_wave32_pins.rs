@@ -480,6 +480,7 @@ fn lane8_wave32_harness_derivation_pin() {
     let mut rc_site = 0usize;
     let mut grid_site = 0usize;
     let mut grid_calls = 0usize;
+    let mut sidecar_site = 0usize;
     for line in harness.lines() {
         let trimmed = line.trim_start();
         if trimmed.starts_with("ok \"") {
@@ -491,11 +492,16 @@ fn lane8_wave32_harness_derivation_pin() {
         if trimmed.starts_with("ok \"$label (backend=$got)\"") {
             grid_site += 1;
         }
+        if trimmed.starts_with("ok \"$label\"") {
+            sidecar_site += 1;
+        }
         if line.starts_with("check_backend \"") {
             grid_calls += 1;
         }
     }
-    assert_eq!(ok_sites, 21, "textual ok site census");
+    assert_eq!(ok_sites, 24, "textual ok site census (wave33)");
+    assert_eq!(count(&harness, "check_sidecar_case \"append_sidecar:"), 10, "sidecar writer case census (wave33 section 25)");
+    assert_eq!(sidecar_site, 1, "sidecar loop ok site census (wave33)");
     assert_eq!(rc_site, 1, "rc loop ok site census");
     assert_eq!(grid_site, 1, "grid ok site census inside check_backend");
     assert_eq!(grid_calls, 24, "derivation grid call census");
@@ -515,7 +521,7 @@ fn lane8_wave32_harness_derivation_pin() {
     assert_eq!(count(&harness, "runner rc $want_rc -> harness rc $want_rc via exec (no collapse)"), 1, "loop ok label census");
     assert_eq!(count(&harness, "runner not executable"), 1, "missing-runner guard census");
 
-    let singles = ok_sites - rc_site - grid_site;
-    assert_eq!(singles, 19, "single-run ok site census");
-    assert_eq!(singles + vals.len() + grid_calls, 50, "derived harness execution census: 19 singles + 7 rc-loop + 24 grid");
+    let singles = ok_sites - rc_site - grid_site - sidecar_site;
+    assert_eq!(singles, 21, "single-run ok site census (wave33)");
+    assert_eq!(singles + vals.len() + grid_calls + 10, 62, "derived harness execution census: 21 singles + 7 rc-loop + 24 grid + 10 sidecar cases (wave33)");
 }

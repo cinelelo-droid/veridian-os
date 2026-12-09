@@ -554,7 +554,7 @@ fn lane8_wave31_harness_recount_pin() {
             ok_sites += 1;
         }
     }
-    assert_eq!(ok_sites, 21, "textual ok site census (wave32)");
+    assert_eq!(ok_sites, 24, "textual ok site census (wave33)");
     assert_eq!(count(&harness, "ok() {"), 1, "ok helper definition census");
     assert_eq!(count(&harness, "bad() {"), 1, "bad helper definition census");
     assert_eq!(count(&harness, "first-boot harness self-tests: $pass passed, $fail failed"), 1, "summary line census");
@@ -565,7 +565,7 @@ fn lane8_wave31_harness_recount_pin() {
     let vals: Vec<&str> = harness[list_start..list_end].split_whitespace().collect();
     assert_eq!(vals, vec!["0", "1", "77", "124", "126", "127", "2"], "runner rc list literal");
     assert_eq!(vals.len(), 7, "loop iteration census");
-    assert_eq!(ok_sites - 2 + vals.len() + 24, 50, "derived harness execution census: 19 singles plus 7 rc-loop runs plus 24 grid cases (wave32)");
+    assert_eq!(ok_sites - 3 + vals.len() + 24 + 10, 62, "derived harness execution census: 21 singles plus 7 rc-loop runs plus 24 grid cases plus 10 sidecar cases (wave33)");
     assert_eq!(count(&harness, "runner rc $want_rc -> harness rc $want_rc via exec (no collapse)"), 1, "loop ok site census");
     assert_eq!(count(&harness, "check_backend \"backend fn:"), 24, "derivation grid case census (wave32 section 24)");
     assert_eq!(count(&harness, "STUB_RUNNER_RC=\"$want_rc\""), 1, "stub rc wiring census");
