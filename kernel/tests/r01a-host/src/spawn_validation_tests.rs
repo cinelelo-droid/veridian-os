@@ -2536,8 +2536,9 @@ fn loader_virtio_blk_spawn_produces_argv_pin() {
 /// CONFIGURE (the wave-14 safety proof for the virtio-blk site),
 /// so the buffer need not outlive the call; `spawn_agent` is
 /// generic over registry/llm_agent/vision_agent, hence the
-/// generic program name, and every agent `_start()` ignores the
-/// delivered RDI/RSI pair. The block fits the kernel
+/// generic program name, and every agent
+/// `_start(arg_ptr, arg_len)` consumes the delivered RDI/RSI pair
+/// via the shared `log_delivered_argv` helper. The block fits the kernel
 /// MAX_ARG_BLOCK gate (6 bytes incl. NUL).
 #[test]
 fn loader_spawn_agent_produces_argv_pin() {
@@ -2574,6 +2575,39 @@ fn loader_spawn_agent_produces_argv_pin() {
     assert!(
         b"agent\0".len() <= MAX_ARG_BLOCK && !b"agent\0".is_empty(),
         "argv block must fit the kernel length gate (1..=MAX_ARG_BLOCK)"
+    );
+}
+
+/// Truth pin (comment-only pass): the `loader.rs` doc blocks for
+/// `VIRTIO_BLK_ARGV` / `AGENT_ARGV` must not revive the stale
+/// pair-ignorance claims removed by this pass — exact phrases:
+/// "currently ignores the pair", "`_start(_arg0, _arg1)`",
+/// "take no arguments and ignore the", and "ignores the pair".
+/// Current truth: all four consumers (virtio-blk driver wave-16,
+/// registry wave-17, llm_agent / vision_agent wave-18) consume the
+/// delivered pair via the shared libveridian logging helper, and
+/// the legacy zero pair returns untouched inside that helper.
+#[test]
+fn loader_docs_no_stale_ignore_pair_claim_pin() {
+    let loader = crate::source_pins::read_anchor("init/src/loader.rs");
+    for stale in [
+        "currently ignores the pair",
+        "_start(_arg0, _arg1)",
+        "take no arguments and ignore the",
+        "ignores the pair",
+    ] {
+        assert!(
+            !loader.contains(stale),
+            "loader.rs must not carry the stale ignore-pair claim {stale:?}"
+        );
+    }
+    assert!(
+        loader.contains("log_delivered_argv"),
+        "loader docs must name the shared consumer helper"
+    );
+    assert!(
+        loader.contains("legacy zero pair returns untouched"),
+        "loader docs must state the zero pair is untouched in the helper"
     );
 }
 
