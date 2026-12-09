@@ -411,8 +411,10 @@ impl BzImageHeader {
 /// loaded bytes alone bound the span). The RAM end is the bound the
 /// VMX layout already enforces (`LINUX_GUEST_RAM_SIZE`: `GuestMemory`
 /// `total_size`, `contains_range` end <= total). An end exactly at
-/// the RAM end fits. Overlap with the fixed initramfs GPA after
-/// relocation remains the VMX layout check's typed refusal.
+/// the RAM end fits. A relocated kernel that would have overlapped
+/// the fixed initramfs GPA is instead accommodated by placing the
+/// initramfs after the kernel span (see
+/// [`linux_guest_initramfs_load_gpa`]).
 pub fn linux_guest_kernel_load_gpa(header: &BzImageHeader) -> Result<u64, LinuxBootError> {
     let alignment = header.kernel_alignment;
     if alignment != 0 && !alignment.is_power_of_two() {
@@ -429,10 +431,7 @@ pub fn linux_guest_kernel_load_gpa(header: &BzImageHeader) -> Result<u64, LinuxB
                 "kernel_alignment load address exceeds guest RAM",
             ))?
     };
-    let span = core::cmp::max(
-        header.protected_mode_size as u64,
-        u64::from(header.init_size),
-    );
+    let span = linux_guest_kernel_span(header);
     let end = aligned_gpa.checked_add(span).ok_or(LinuxBootError::InvalidBzImage(
         "kernel_alignment load address exceeds guest RAM",
     ))?;
@@ -454,6 +453,77 @@ pub fn validate_linux_guest_entry_alignment(
 ) -> Result<(), LinuxBootError> {
     linux_guest_kernel_load_gpa(header)?;
     Ok(())
+}
+
+/// Kernel runtime span from its load GPA (blocker B3): the larger of
+/// the protected-mode bytes actually loaded at the GPA and the
+/// header's `init_size` runtime footprint (a zero `init_size` means
+/// unspecified, so the loaded bytes alone bound the span). Shared by
+/// the load-GPA RAM-end check and the initramfs placement below, so
+/// both agree on where the kernel ends.
+fn linux_guest_kernel_span(header: &BzImageHeader) -> u64 {
+    core::cmp::max(
+        header.protected_mode_size as u64,
+        u64::from(header.init_size),
+    )
+}
+
+/// Initramfs load GPA after the kernel span (blocker B3).
+///
+/// Guest preparation loads the initramfs at the GPA this function
+/// chooses (`vmx.rs` `build_prepared_linux_guest`, shared by the SVM
+/// path) and publishes it in the boot-params `ramdisk_image` field
+/// through the layout: the end of the kernel runtime span
+/// ([`linux_guest_kernel_span`] past `kernel_gpa`) aligned up to
+/// [`LINUX_GUEST_INITRAMFS_ALIGN`], but never below the fixed base
+/// [`LINUX_GUEST_INITRAMFS_GPA`] — so payloads whose kernel fits
+/// under the base keep the historical fixed GPA, and only a kernel
+/// relocated (by `kernel_alignment`) into or over the base moves
+/// the initramfs up past it. Placement after the full runtime span
+/// (not just the loaded protected bytes) keeps the initramfs clear
+/// of the `init_size` footprint the kernel initializes into.
+///
+/// Refused — typed `InvalidLinuxPayload`, before VM-entry on both
+/// backends — only when the chosen GPA plus `initramfs_len` exceeds
+/// guest RAM end ([`LINUX_GUEST_RAM_END`]); an end exactly at RAM
+/// end fits. Arithmetic overflow on the way there (a hand-built
+/// `kernel_gpa` near the top of the address space) refuses with
+/// the same typed error. An empty initramfs names nothing to place
+/// and refuses as empty. The VMX layout check still refuses
+/// overlap with the genuinely fixed ranges (boot params, cmdline,
+/// stack) using this GPA.
+pub fn linux_guest_initramfs_load_gpa(
+    header: &BzImageHeader,
+    kernel_gpa: u64,
+    initramfs_len: u64,
+) -> Result<u64, LinuxBootError> {
+    if initramfs_len == 0 {
+        return Err(LinuxBootError::InvalidLinuxPayload("initramfs is empty"));
+    }
+    let kernel_end = kernel_gpa
+        .checked_add(linux_guest_kernel_span(header))
+        .ok_or(LinuxBootError::InvalidLinuxPayload(
+            "initramfs load address exceeds guest RAM",
+        ))?;
+    let mask = LINUX_GUEST_INITRAMFS_ALIGN - 1;
+    let after_kernel = kernel_end
+        .checked_add(mask)
+        .map(|value| value & !mask)
+        .ok_or(LinuxBootError::InvalidLinuxPayload(
+            "initramfs load address exceeds guest RAM",
+        ))?;
+    let gpa = core::cmp::max(after_kernel, LINUX_GUEST_INITRAMFS_GPA);
+    let end = gpa
+        .checked_add(initramfs_len)
+        .ok_or(LinuxBootError::InvalidLinuxPayload(
+            "initramfs load address exceeds guest RAM",
+        ))?;
+    if end > LINUX_GUEST_RAM_END {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs load address exceeds guest RAM",
+        ));
+    }
+    Ok(gpa)
 }
 
 fn write_u32_le(bytes: &mut [u8], offset: usize, value: u32) {
@@ -568,10 +638,12 @@ pub fn populate_linux_boot_params_fields(
 /// missing/invalid `kernel_alignment` when the protocol carries the
 /// field, a zero/overflowing/out-of-image payload range when the
 /// protocol carries `payload_offset`/`payload_length`, an
-/// overflowing `pref_address` + `init_size` span, and a relocated
+/// overflowing `pref_address` + `init_size` span, a relocated
 /// kernel load address past the end of guest RAM
-/// (see [`linux_guest_kernel_load_gpa`]) — and the Embedded
-/// source additionally requires a strict
+/// (see [`linux_guest_kernel_load_gpa`]), and an initramfs that
+/// would not fit guest RAM at the load GPA computed after the
+/// kernel span (see [`linux_guest_initramfs_load_gpa`]) — and the
+/// Embedded source additionally requires a strict
 /// uncompressed-newc initramfs (see [`validate_linux_initramfs`]). The
 /// Mock source still skips only the initramfs check; its header is
 /// parsed like any other. Guest preparation may re-parse to recover
@@ -589,6 +661,15 @@ pub fn validate_linux_payload(payload: LinuxPayload) -> Result<(), LinuxBootErro
             None => return Err(LinuxBootError::InvalidLinuxPayload("initramfs missing")),
         },
         LinuxPayloadSource::Mock => {}
+    }
+    // Placement fit (blocker B3): whenever the payload carries an
+    // initramfs, it must fit guest RAM at the GPA computed after
+    // the kernel span, so a kernel relocated into the fixed
+    // initramfs GPA validates here and guest preparation loads the
+    // initramfs past the kernel (or refuses typed past RAM end).
+    if let Some(initramfs) = payload.initramfs {
+        let kernel_gpa = linux_guest_kernel_load_gpa(&header)?;
+        linux_guest_initramfs_load_gpa(&header, kernel_gpa, initramfs.len() as u64)?;
     }
     Ok(())
 }
@@ -817,7 +898,16 @@ pub const LINUX_PAYLOAD_DEFAULT_INITRAMFS_REL: &str = "payloads/linux/initramfs.
 /// the build script can refuse an oversize payload before copying it,
 /// and a host source-pin test fails if the two definitions drift.
 pub const LINUX_GUEST_KERNEL_GPA: u64 = 0x0100_0000;
+/// Base (floor) initramfs GPA: the load GPA
+/// [`linux_guest_initramfs_load_gpa`] chooses is this value or the
+/// next [`LINUX_GUEST_INITRAMFS_ALIGN`] boundary past the kernel
+/// runtime span, whichever is higher, so payloads whose kernel fits
+/// under the base keep this historical fixed GPA.
 pub const LINUX_GUEST_INITRAMFS_GPA: u64 = 0x0400_0000;
+/// Alignment of a relocated initramfs GPA: 1 MiB, matching the
+/// existing 1 MiB-aligned kernel/initramfs layout GPAs above
+/// (`0x0100_0000`, `0x0400_0000`, and the 128 MiB RAM end).
+pub const LINUX_GUEST_INITRAMFS_ALIGN: u64 = 1024 * 1024;
 pub const LINUX_GUEST_RAM_SIZE: u64 = 128 * 1024 * 1024;
 
 /// End of guest RAM (GPAs are RAM-contiguous from 0): the bound the
@@ -831,7 +921,10 @@ pub const LINUX_PAYLOAD_MAX_PROTECTED_BYTES: u64 =
     LINUX_GUEST_INITRAMFS_GPA - LINUX_GUEST_KERNEL_GPA;
 
 /// Largest initramfs that fits inside the guest RAM window after its
-/// GPA (64 MiB on the current layout).
+/// GPA (64 MiB on the current layout). A relocated kernel can move
+/// the runtime initramfs GPA above this base, shrinking the window;
+/// guest preparation refuses that case typed (see
+/// [`linux_guest_initramfs_load_gpa`]).
 pub const LINUX_PAYLOAD_MAX_INITRAMFS_BYTES: u64 = LINUX_GUEST_RAM_SIZE - LINUX_GUEST_INITRAMFS_GPA;
 
 /// How the embedded payload paths were selected (blocker B1).

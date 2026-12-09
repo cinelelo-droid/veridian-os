@@ -16,7 +16,8 @@ use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr};
 use crate::mm::pmm::PMM;
 use super::linux_boot::{
     BzImageHeader, LinuxBootError, LinuxBootParamsFields, LinuxPayload, LinuxPayloadSource,
-    linux_guest_kernel_load_gpa, linux_line_is_init_reached, populate_linux_boot_params_fields,
+    linux_guest_initramfs_load_gpa, linux_guest_kernel_load_gpa, linux_line_is_init_reached,
+    populate_linux_boot_params_fields,
     validate_linux_payload, BZ_BOOT_FLAG_OFF, BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF,
     BZ_LOADFLAGS_OFF, BZ_SETUP_SECTS_OFF,
 };
@@ -273,6 +274,10 @@ const LINUX_CMDLINE_GPA: u64 = 0x0009_8000;
 /// GPA actually used is `linux_guest_kernel_load_gpa` (blocker B3),
 /// which aligns this base up and refuses past guest RAM end.
 const LINUX_KERNEL_GPA: u64 = 0x0100_0000;
+/// Base (floor) initramfs GPA; the load GPA actually used is
+/// `linux_guest_initramfs_load_gpa` (blocker B3), which keeps this
+/// base unless a relocated kernel span reaches past it, then
+/// places the initramfs at the next 1 MiB boundary after the span.
 const LINUX_INITRAMFS_GPA: u64 = 0x0400_0000;
 const LINUX_STACK_TOP_GPA: u64 = 0x0008_0000;
 const LINUX_CMDLINE: &[u8] =
@@ -1385,6 +1390,7 @@ fn validate_linux_layout(
     kernel_gpa: u64,
     protected_payload_len: usize,
     initramfs: Option<&[u8]>,
+    initramfs_gpa: Option<u64>,
 ) -> Result<(), VmxError> {
     validate_linux_cmdline()?;
     if protected_payload_len == 0 {
@@ -1400,10 +1406,12 @@ fn validate_linux_layout(
             "cmdline GPA exceeds boot protocol",
         ));
     }
-    if LINUX_INITRAMFS_GPA > u32::MAX as u64 {
-        return Err(VmxError::InvalidLinuxPayload(
-            "initramfs GPA exceeds boot protocol",
-        ));
+    if let Some(gpa) = initramfs_gpa {
+        if gpa > u32::MAX as u64 {
+            return Err(VmxError::InvalidLinuxPayload(
+                "initramfs GPA exceeds boot protocol",
+            ));
+        }
     }
 
     let stack_base = LINUX_STACK_TOP_GPA
@@ -1426,8 +1434,15 @@ fn validate_linux_layout(
     }
 
     if let Some(initramfs) = initramfs {
+        // The chosen GPA (after the kernel span; see
+        // `linux_guest_initramfs_load_gpa`) replaces the fixed base:
+        // overlap with the genuinely fixed ranges checked below
+        // (boot params, cmdline, stack, kernel) still refuses typed.
+        let initramfs_gpa = initramfs_gpa.ok_or(VmxError::InvalidLinuxPayload(
+            "initramfs GPA missing",
+        ))?;
         let initramfs_range =
-            LinuxPayloadRange::new("initramfs", LINUX_INITRAMFS_GPA, initramfs.len());
+            LinuxPayloadRange::new("initramfs", initramfs_gpa, initramfs.len());
         validate_guest_range(memory, initramfs_range)?;
         for range in fixed {
             validate_no_overlap(range, initramfs_range)?;
@@ -1560,11 +1575,23 @@ fn build_prepared_linux_guest(
     // load and the entry point use the aligned GPA; validation has
     // already refused a relocated span past guest RAM end.
     let kernel_gpa = linux_guest_kernel_load_gpa(&header)?;
+    // Initramfs placement (blocker B3): the fixed base GPA unless
+    // the relocated kernel span reaches past it, then the next
+    // 1 MiB boundary after the span; typed refusal past guest RAM
+    // end. The chosen GPA threads through the layout check, the
+    // load below, and the boot-params ramdisk fields.
+    let initramfs_gpa = payload
+        .initramfs
+        .map(|initramfs| {
+            linux_guest_initramfs_load_gpa(&header, kernel_gpa, initramfs.len() as u64)
+        })
+        .transpose()?;
     validate_linux_layout(
         &memory,
         kernel_gpa,
         protected_payload.len(),
         payload.initramfs,
+        initramfs_gpa,
     )?;
 
     let code32_entry = kernel_gpa;
@@ -1572,8 +1599,11 @@ fn build_prepared_linux_guest(
     memory.load_at_gpa(LINUX_CMDLINE_GPA, LINUX_CMDLINE)?;
 
     let (initramfs_gpa, initramfs_size) = if let Some(initramfs) = payload.initramfs {
-        memory.load_at_gpa(LINUX_INITRAMFS_GPA, initramfs)?;
-        (Some(LINUX_INITRAMFS_GPA), initramfs.len() as u64)
+        let gpa = initramfs_gpa.ok_or(VmxError::InvalidLinuxPayload(
+            "initramfs GPA missing",
+        ))?;
+        memory.load_at_gpa(gpa, initramfs)?;
+        (Some(gpa), initramfs.len() as u64)
     } else {
         (None, 0)
     };
