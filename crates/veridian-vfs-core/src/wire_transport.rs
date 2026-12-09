@@ -143,6 +143,10 @@ pub const WIRE_DATA_CHUNK_PAYLOAD_MAX: usize = WIRE_FRAME_BYTES;
 /// Maximum data-plane payload, in bytes.  Mirrors the mock-memory
 /// region cap: a loopback buffer can never validly exceed one
 /// region, so this bounds every staging buffer on the data plane.
+/// This production bound stays 4096 even where test region
+/// storage is enlarged (`cfg(test)`): an oversize but well-formed
+/// write buffer is refused at staging with `FileTooLarge` (see
+/// `send_write`), never truncated to fit.
 pub const WIRE_DATA_MAX_LEN: usize = VFS_MAX_MOCK_REGION_SIZE;
 /// Largest encoded data message the loopback stages: one trailer
 /// header frame plus, per chunk, a header frame and a payload frame
@@ -1641,9 +1645,19 @@ impl VfsTransport for WireLoopbackTransport {
         // Data plane (request direction): snapshot the source bytes
         // behind the same gates the inner transport applies first
         // (buffer validity, then the region read), so invalid-buffer
-        // identity is preserved.  The length cap is unreachable
-        // after validation passes (no region exceeds it) and is
-        // kept as a defensive bound for the staging buffer.
+        // identity is preserved for genuinely uncontained buffers.
+        // A well-formed buffer that exceeds the production
+        // data-plane cap (`WIRE_DATA_MAX_LEN`, 4096) — stageable in
+        // tests, where mock-region storage exceeds the cap — is
+        // refused here at staging with `FileTooLarge`: nothing is
+        // dispatched, the file and offset are untouched, and bytes
+        // are never silently truncated to fit the staging buffer.
+        // (In production, region validation already refuses such a
+        // buffer as `InvalidBuffer` because no region exceeds the
+        // cap; this branch is the same bound stated in data-plane
+        // terms.)  Codec-level framing refusals (`encode_data` /
+        // `decode_data`) keep `InvalidMessageSize`; only this
+        // staging refusal is `FileTooLarge`.
         let len = req.buf.len as usize;
         let mut snap = alloc::boxed::Box::new([0u8; WIRE_DATA_MAX_LEN]);
         if len > 0 {
@@ -1651,7 +1665,7 @@ impl VfsTransport for WireLoopbackTransport {
                 return err_write(req, e);
             }
             if len > WIRE_DATA_MAX_LEN {
-                return err_write(req, VfsError::InvalidMessageSize);
+                return err_write(req, VfsError::FileTooLarge);
             }
             if let Err(e) = self
                 .inner
@@ -4312,6 +4326,12 @@ mod tests {
     /// 4096 boundary matrix through client -> wire -> server:
     /// exactly-cap write round-trips, crossing and past-cap writes
     /// refuse typed with bytes and offset unchanged, EOF reads empty.
+    /// Layering (wave 15): a well-formed oversize (4097 B) write
+    /// buffer — stageable only because test region storage exceeds
+    /// the production cap — refuses `FileTooLarge` at wire staging;
+    /// a genuinely uncontained 4097 B buffer still refuses
+    /// `InvalidBuffer` at region validation; an oversize read
+    /// buffer short-reads at the 4096 data-plane cap.
     #[test]
     fn wire_client_cap_boundary_matrix() {
         fn matrix_pattern(n: usize) -> Vec<u8> {
@@ -4331,6 +4351,13 @@ mod tests {
         mem.register_writable(0x2000, 4096).unwrap();
         mem.register_readonly(0x3000, &matrix_pattern(4096)).unwrap();
         mem.register_readonly(0x3100, b"XY").unwrap();
+        // Oversize staging: cfg(test) region storage (8192) exceeds
+        // the 4096 production data-plane cap (see memory.rs), so a
+        // well-formed 4097-byte write source and an 8192-byte read
+        // sink can be registered here.  Production registration
+        // still refuses both.
+        mem.register_readonly(0x8000, &matrix_pattern(4097)).unwrap();
+        mem.register_writable(0x9000, 8192).unwrap();
         let (srv, pid) = make_server();
         let mut client = VfsClient::new(
             pid,
@@ -4371,14 +4398,27 @@ mod tests {
         assert_eq!(client.seek(fd, 0, SeekWhence::Cur).unwrap(), 4095);
         assert_eq!(client.stat(fd).unwrap().size, 4096);
 
-        // 4097 bytes cannot be staged in mock memory (no region
-        // exceeds the cap), so the wire refuses at buffer
-        // validation before dispatch; the file is untouched.
+        // Genuinely uncontained 4097-byte buffer (no region
+        // covers 0x3000..0x3000+4097): region validation refuses
+        // InvalidBuffer before dispatch; file and offset untouched.
         assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
         assert_eq!(
             client.write(fd, BufferRef::new(0x3000, 4097)),
             Err(VfsError::InvalidBuffer)
         );
+        assert_eq!(client.seek(fd, 0, SeekWhence::Cur).unwrap(), 0);
+        assert_eq!(client.stat(fd).unwrap().size, 4096);
+
+        // Well-formed oversize write (4097 B inside the oversize
+        // test region): the production wire data plane (4096)
+        // refuses FileTooLarge at staging — the typed end-to-end
+        // refusal through the literal chain.  Nothing is
+        // dispatched or truncated; file and offset untouched.
+        assert_eq!(
+            client.write(fd, BufferRef::new(0x8000, 4097)),
+            Err(VfsError::FileTooLarge)
+        );
+        assert_eq!(client.seek(fd, 0, SeekWhence::Cur).unwrap(), 0);
         assert_eq!(client.stat(fd).unwrap().size, 4096);
 
         // Seek beyond the cap, then write: FileTooLarge.
@@ -4392,6 +4432,26 @@ mod tests {
         // Read at EOF returns zero bytes.
         assert_eq!(client.seek(fd, 4096, SeekWhence::Set).unwrap(), 4096);
         assert_eq!(client.read(fd, BufferRef::new(0x2000, 16)).unwrap(), 0);
+
+        // Oversize read buffer (4097 B inside the oversize writable
+        // test region): short read at the 4096 data-plane cap,
+        // byte-identical prefix — reads never refuse oversize
+        // buffers that validate, they return at most the cap.
+        assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+        assert_eq!(
+            client.read(fd, BufferRef::new(0x9000, 4097)).unwrap(),
+            4096
+        );
+        assert_eq!(
+            client
+                .transport_mut()
+                .inner()
+                .memory()
+                .read_path(PathRef::new(0x9000, 4096))
+                .unwrap()
+                .as_bytes(),
+            matrix_pattern(4096).as_slice()
+        );
 
         // Every refusal above left the file byte-identical.
         assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
