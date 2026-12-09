@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # tools/build-esp.sh — Reproducible UEFI ESP initramfs.tar build.
 #
-# Lane 9 Wave-10 (host-side only). Builds the ESP payload archive
+# Lane 9 (host-side only; draft preserved as WIP 1affb6a8c, completed on
+# orch2/lane9-ci2). Builds the ESP payload archive
 # (EFI/veridian/initramfs.tar, consumed by the kernel ustar walker in
 # kernel/src/component/ustar.rs) with normalised *archive metadata only*:
 # the same payload bytes in the same ustar format, but with
@@ -24,18 +25,21 @@
 # aborts if the two digests differ. It prints path/bytes/sha256 for both
 # builds plus the pinned environment.
 #
-# What this does NOT pin: the payload bytes themselves. The agent ELFs are
-# built by rustc, which embeds source paths, so the archive digest is only
-# reproducible for identical input payloads. The pin file
-# (tools/esp-sha256.pin) therefore also records each payload's SHA-256.
-# See docs/validation/reproducible-esp-lane9w10.md.
+# Payload bytes are pinned by digest, not by construction: the pin file
+# (tools/esp-sha256.pin) records each payload's SHA-256 alongside the
+# archive digest, and --check-pin aborts on any drift. The canonical
+# payloads were rebuilt from clean (cargo clean -p <agent>) and came back
+# byte-identical on this host/path/toolchain (see the doc), but rustc
+# ELFs can embed source paths, so cross-path/cross-host generation
+# reproducibility is NOT claimed. See
+# docs/validation/reproducible-esp-lane9w10.md.
 #
-# Union plan: tools/build-image.sh (Lane 9 Wave-9, orch/lane9-repro, D1
-# disk image) is NOT at the solo-integration tip this branch forks from.
-# When Wave-9 merges, fold this script into build-image.sh as the `esp`
-# step (or have build-image.sh call this script); do not duplicate the
-# tar flags in a second place. The 8 bare-tar call sites in the boot
-# runners already carry the same flags inline (see the doc).
+# Union plan: tools/build-image.sh (Lane 9 Wave-9 D1 disk image) is on
+# this base. The ESP tar is a different artifact from the D1 image; a
+# future `esp` step in build-image.sh should call this script rather
+# than duplicate the tar flags in a second place. Boot runners still
+# carry bare-tar call sites (see the doc); migrating them is out of
+# scope here.
 #
 # Usage:
 #   tools/build-esp.sh OUTPUT.tar STAGE_DIR [MEMBER...]
