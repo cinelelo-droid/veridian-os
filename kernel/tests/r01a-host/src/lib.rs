@@ -347,6 +347,10 @@ pub mod r02bi3a_deadline;
 #[path = "../../../src/arch/x86_64/tsc_hpet_calibration.rs"]
 pub mod r02bi3af_calib;
 
+// Lane 4: driver-domain Linux payload validation (production code, host-tested).
+#[path = "../../../src/arch/x86_64/linux_boot.rs"]
+pub mod linux_boot;
+
 pub mod sched {
     pub use crate::lifetime;
 
@@ -5475,3 +5479,7 @@ mod init_grant_budget_tests;
 
 #[cfg(test)]
 mod sec01_ioport_local;
+
+// Lane 4 Wave-2 (PATH B): host coverage for Linux payload validation.
+#[cfg(test)]
+mod linux_boot_payload_tests;
