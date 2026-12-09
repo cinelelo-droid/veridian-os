@@ -4904,26 +4904,25 @@ mod tests {
         );
         assert_eq!(client.open_fd_count(), 0);
 
-        // The unrepresentable filesystem state poisons every NEW
-        // open too (driver open flushes unconditionally), so the
-        // client cannot observe the seventh file through a fresh
-        // handle: dir open, seeded-file open, and seventh-file
-        // open all refuse typed Unsupported.
-        assert_eq!(
-            client.open(
+        // Wave-28 rollback: the refused create restores the
+        // pre-mutation filesystem snapshot, so new opens are not
+        // poisoned. Dir and seeded-file opens succeed; the seventh
+        // path is simply absent (NotFound).
+        let dir = client
+            .open(
                 PathRef::new(0x1020, 1),
                 OpenFlags::RDONLY | OpenFlags::DIRECTORY,
                 FileMode::empty(),
-            ),
-            Err(VfsError::Unsupported)
-        );
-        assert_eq!(
-            client.open(PathRef::new(0x1000, 3), OpenFlags::RDONLY, FileMode::empty()),
-            Err(VfsError::Unsupported)
-        );
+            )
+            .unwrap();
+        client.close(dir).unwrap();
+        let seeded = client
+            .open(PathRef::new(0x1000, 3), OpenFlags::RDONLY, FileMode::empty())
+            .unwrap();
+        client.close(seeded).unwrap();
         assert_eq!(
             client.open(PathRef::new(0x1010, 3), OpenFlags::RDONLY, FileMode::empty()),
-            Err(VfsError::Unsupported)
+            Err(VfsError::NotFound)
         );
 
         // Raw driver sectors are byte-identical to the seeded
@@ -5007,9 +5006,9 @@ mod tests {
         );
         assert_eq!(client.open_fd_count(), 2);
 
-        // Residual divergence, filesystem view: the dir handle
-        // opened before the refusal enumerates all seven files,
-        // including the never-acked seventh.
+        // Wave-28 rollback: the dir handle opened before the
+        // refusal enumerates only the six seeded files; the
+        // never-acked seventh was rolled back.
         let mut names: Vec<Vec<u8>> = Vec::new();
         while let Some(entry) = client.readdir(dirfd).unwrap() {
             names.push(entry.name[..entry.name_len as usize].to_vec());
@@ -5022,34 +5021,31 @@ mod tests {
                 b"f2".to_vec(),
                 b"f3".to_vec(),
                 b"f4".to_vec(),
-                b"f5".to_vec(),
-                b"f6".to_vec()
+                b"f5".to_vec()
             ]
         );
 
-        // Write to the seeded file refuses typed Unsupported at
-        // flush, yet the in-memory bytes changed: readback
-        // through the pre-opened handle shows the refused write
-        // (XX replaces bo).  The driver-state view (sectors)
-        // still holds the original body-0.
-        assert_eq!(
-            client.write(fd, BufferRef::new(0x3000, 2)),
-            Err(VfsError::Unsupported)
-        );
+        // Write to the seeded file now lands coherently: the
+        // filesystem is back to the representable six-file state,
+        // so the flush succeeds and sectors hold XXdy-0.
+        assert_eq!(client.write(fd, BufferRef::new(0x3000, 2)), Ok(2));
         assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
         let n = client.read(fd, BufferRef::new(0x2000, 512)).unwrap();
         assert_eq!(wave27_readback(&mut client, n), b"XXdy-0");
         let sectors = wave27_sector_image(&mut client);
-        assert_eq!(sectors.as_slice(), seeded_image.as_slice());
+        assert_ne!(sectors.as_slice(), seeded_image.as_slice());
+        assert_eq!(&sectors[1][..6], b"XXdy-0");
         assert_eq!(recorded_count(&sectors), 6);
         assert_eq!(recorded_len(&sectors, 0), 6);
 
-        // Collateral flush: unlinking the seventh file succeeds
-        // and persists the whole filesystem, so the previously
-        // refused XX write becomes durable in the sectors
-        // without any retry.  Standalone view now agrees with
-        // the filesystem view (six files, XXdy-0, no f6).
-        assert_eq!(client.unlink(PathRef::new(0x1010, 3)), Ok(()));
+        // The seventh file was rolled back, so unlinking it
+        // refuses NotFound and touches no sector.  Standalone
+        // view agrees with the filesystem view (six files,
+        // XXdy-0, no f6).
+        assert_eq!(
+            client.unlink(PathRef::new(0x1010, 3)),
+            Err(VfsError::NotFound)
+        );
         let sectors = wave27_sector_image(&mut client);
         assert_eq!(recorded_count(&sectors), 6);
         let mut standalone = transport(sectors);
