@@ -326,6 +326,16 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         None => return 0,
     };
 
+    // Lane 7 sec19: try-take EDIT before the first THREADS lock
+    // (sec12 option (a)); bail to the slowpath while holding
+    // nothing when a funnel editor owns EDIT. The guard drops
+    // after the REPLY_RECV copy below, before any blocking
+    // re-lock in the chained arm.
+    let _edit_guard = match crate::mm::vmm::try_page_table_edit_locked() {
+        Some(guard) => guard,
+        None => return 0,
+    };
+
     let mut current_thread_lock = THREADS[current_idx].lock();
     let current_entry = match current_thread_lock.as_mut() {
         Some(entry) => entry,
@@ -569,6 +579,9 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 let _ = crate::syscall::write_recv_output(tx_out_ptr, 0, &msg, &slots, 0);
             }
         }
+        // Lane 7 sec19: EDIT spans the peer copy only on this arm;
+        // drop it before CAP_SPACE / push_ready below.
+        drop(_edit_guard);
 
         // Try to pop next client
         let root_cnode = match current_entry.tcb.cspace_root.as_ref() {

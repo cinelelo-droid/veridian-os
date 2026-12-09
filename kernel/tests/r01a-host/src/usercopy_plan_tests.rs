@@ -1054,7 +1054,7 @@ fn active_copy_to_user_has_no_internal_edit_hold_pin() {
     let body = &uc[start..end];
     assert!(
         !body.contains("with_page_table_edit_locked") && !body.contains(".lock()"),
-        "active copy_to_user must take no internal lock (caller holds EDIT; fastpath exception)"
+        "active copy_to_user must take no internal lock (caller holds EDIT; arch fastpath try-held since sec19)"
     );
     assert!(
         !uc.contains("[DEBUG USERCOPY]"),
@@ -1128,8 +1128,8 @@ fn arch_fastpath_holds_both_threads_across_active_copy_pin() {
 /// and the received SYS_REPLY_RECV site since sec18
 /// (same take/copy/drop span, pinned in the
 /// sec14/sec15/sec16/sec17/sec18 guard pin). Six self-copies held; the arch
-/// fastpath peer copy stays open (pinned above) until its owning
-/// wave restructures `try_fastpath_lookup`. Neither helper
+/// fastpath peer copy is EDIT-held since sec19 (try+bail entry
+/// take, copy-scoped drop; pinned in the sec19 pin below). Neither helper
 /// re-takes EDIT.
 #[test]
 fn syscall_active_copy_sites_edit_wrapped_pin() {
@@ -1186,24 +1186,39 @@ fn syscall_active_copy_sites_edit_wrapped_pin() {
 }
 
 /// Lane 7 sec12 (`docs/validation/2026-12-09-arch-fastpath-edit-audit.md`):
-/// the arch fastpath peer copy is still the one active-copy site
-/// not EDIT-held. The arch file takes EDIT zero times, and the
-/// copy at `write_recv_output(tx_out_ptr, …)` still runs under
-/// `THREADS[current]` (blocking, entry) + `THREADS[peer]` (try),
-/// with `CAP_SPACE` not yet taken (its two try-locks bracket the
-/// copy: SYS_CALL `:350` before, SYS_REPLY_RECV `:583` after) and
-/// exactly three `CORE_QUEUES` try-locks in the file. Taking EDIT
-/// at the copy would invert against the shootdown sweep (sec12
-/// cycle (b)); the sec12 audit defers implementation to a wave
-/// owning `vmm.rs`/`space.rs`/scheduler proofs.
+/// the arch fastpath peer copy was the one active-copy site not
+/// EDIT-held at sec12. Sec19 lands the sec12 option-(a) step in
+/// try+bail form: exactly one try-take of EDIT at the sec12
+/// insertion point (after `current_thread_idx`, before the sole
+/// blocking `THREADS[current].lock()`), never a blocking or
+/// accessor take in the arch file. The copy at
+/// `write_recv_output(tx_out_ptr, …)` still runs under
+/// `THREADS[current]` (blocking, entry) + `THREADS[peer]` (try)
+/// — now also under the try-held EDIT guard, dropped right after
+/// the copy — with `CAP_SPACE` not yet taken (its two try-locks
+/// bracket the copy: SYS_CALL arm before, SYS_REPLY_RECV arm
+/// after) and exactly three `CORE_QUEUES` try-locks in the file.
+/// Taking EDIT blocking at the copy would invert against the
+/// shootdown sweep (sec12 cycle (b)); the try+bail entry take
+/// breaks that cycle (see the sec19 pin).
 #[test]
 fn sec12_arch_fastpath_no_edit_and_copy_threads_held_pin() {
     let arch = source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
     let n: String = arch.split_whitespace().collect::<Vec<_>>().join(" ");
-    assert!(
-        !n.contains("with_page_table_edit_locked") && !n.contains("PAGE_TABLE_EDIT_LOCK"),
-        "arch file must still take EDIT zero times (sec12 audit-only posture)"
+    assert_eq!(
+        n.matches("try_page_table_edit_locked()").count(),
+        1,
+        "arch file takes EDIT exactly once, via the sec14 try ctor (sec19 try+bail)"
     );
+    assert!(
+        !n.contains("with_page_table_edit_locked")
+            && !n.contains("crate::mm::vmm::lock_page_table_edit()")
+            && !n.contains("PAGE_TABLE_EDIT_LOCK"),
+        "arch file must never take EDIT blocking or via the accessor (sec19: try+bail only)"
+    );
+    let take_at = n
+        .find("try_page_table_edit_locked()")
+        .expect("sec19 EDIT try-take at fastpath entry");
     let current_at = n
         .find("THREADS[current_idx].lock()")
         .expect("current THREADS blocking lock at fastpath entry");
@@ -1214,8 +1229,16 @@ fn sec12_arch_fastpath_no_edit_and_copy_threads_held_pin() {
         .find("write_recv_output(tx_out_ptr, 0, &msg, &slots, 0)")
         .expect("fastpath active-space peer copy site");
     assert!(
-        current_at < client_at && client_at < copy_at,
-        "both THREADS guards must still precede the fastpath copy"
+        take_at < current_at && current_at < client_at && client_at < copy_at,
+        "EDIT try-take, then both THREADS guards, must precede the fastpath copy (sec19)"
+    );
+    let drop_at = n[copy_at..]
+        .find("drop(_edit_guard);")
+        .expect("sec19 EDIT guard drop after the fastpath copy")
+        + copy_at;
+    assert!(
+        copy_at < drop_at,
+        "EDIT guard must span the fastpath copy and drop after it (sec19)"
     );
     let frame_at = n[..copy_at]
         .rfind("let tx_frame = unsafe")
@@ -1283,6 +1306,21 @@ fn sec12_fastpath_entry_maintenance_precedes_threads_lock_pin() {
         clear_at < idx_at && idx_at < lock_at,
         "entry maintenance must complete before THREADS[current] (EDIT insertion point)"
     );
+    // Sec19: the insertion point is taken — the EDIT try-take sits
+    // exactly between the current-thread lookup and the blocking
+    // THREADS lock, with no lock held across the try.
+    let take_at = body
+        .find("try_page_table_edit_locked()")
+        .expect("sec19 EDIT try-take at the sec12 insertion point");
+    assert!(
+        idx_at < take_at && take_at < lock_at,
+        "sec19 EDIT try-take must follow current_thread_idx and precede THREADS[current]"
+    );
+    let pre_try = &body[idx_at..take_at];
+    assert!(
+        !pre_try.contains(".lock()") && !pre_try.contains("THREADS["),
+        "no THREADS lock may be held across the EDIT try (sec19)"
+    );
     assert_eq!(
         body.matches(".lock()").count(),
         1,
@@ -1310,8 +1348,8 @@ fn sec12_fastpath_entry_maintenance_precedes_threads_lock_pin() {
 }
 
 /// Lane 7 sec13 (wave 15; sec12 audit condition 2 progress):
-/// `try_fastpath_lookup` is NOT restructured and takes EDIT zero
-/// times still — only logging changed. The six
+/// sec13 itself only quieted logging (the EDIT try-take itself
+/// landed in sec19). The six
 /// `lookup_slot_cap` debug prints in `cap/space.rs` and the
 /// reply-chain print at the former arch `syscall.rs:780` site
 /// were removed outright (plain removal, sec11 precedent; the
@@ -1348,13 +1386,21 @@ fn sec13_fastpath_and_lookup_slot_cap_quiet_no_edit_pin() {
         "all six lookup_slot_cap debug prints must stay removed (sec13)"
     );
 
-    // Arch leg: EDIT still zero takes; :780 site quiet in its
-    // resolved discard-result shape.
+    // Arch leg: sec19 takes EDIT exactly once (try ctor, at the
+    // sec12 insertion point); :780 site quiet in its resolved
+    // discard-result shape.
     let arch = source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
     let n: String = arch.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert_eq!(
+        n.matches("try_page_table_edit_locked()").count(),
+        1,
+        "arch file takes EDIT exactly once, via the try ctor (sec19)"
+    );
     assert!(
-        !n.contains("with_page_table_edit_locked") && !n.contains("PAGE_TABLE_EDIT_LOCK"),
-        "arch file must still take EDIT zero times (sec13: quieting only, no EDIT take)"
+        !n.contains("with_page_table_edit_locked")
+            && !n.contains("crate::mm::vmm::lock_page_table_edit()")
+            && !n.contains("PAGE_TABLE_EDIT_LOCK"),
+        "arch file must never take EDIT blocking or via the accessor (sec19)"
     );
     assert!(
         !n.contains("reply chain: old client changed before enqueue"),
@@ -1447,6 +1493,9 @@ fn sec13_fastpath_and_lookup_slot_cap_quiet_no_edit_pin() {
 /// accessor takes plus exactly four blocking guard takes,
 /// while `scheduler.rs`
 /// keeps exactly two accessor takes and names no guard.
+/// Sec19 lands the try ctor's first caller: the arch fastpath
+/// try-take at the sec12 insertion point (exactly one in the
+/// arch file, never blocking), dropping after the peer copy.
 /// Blocking takes in `vmm.rs` stay at three (guard ctor,
 /// `map_page`, `unmap_page` — the accessor no longer takes
 /// directly); the only try-take is the try ctor's one.
@@ -1732,5 +1781,149 @@ fn sec14_page_table_edit_guard_api_and_unchanged_takes_pin() {
             && !sched.contains("lock_page_table_edit")
             && !sched.contains("try_page_table_edit_locked"),
         "scheduler.rs must not use the guard (sec14/sec15/sec16/sec17/sec18: usage is syscall-only so far)"
+    );
+    // Sec19 arch leg: the try ctor gains its first caller in the
+    // arch fastpath (exactly one try-take, never blocking); the
+    // syscall/mod.rs census above is unchanged.
+    let arch19 = source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
+    assert_eq!(
+        arch19.matches("try_page_table_edit_locked()").count(),
+        1,
+        "arch fastpath try-take is the try ctor's first caller (sec19)"
+    );
+    assert!(
+        !arch19.contains("crate::mm::vmm::lock_page_table_edit()")
+            && !arch19.contains("with_page_table_edit_locked"),
+        "arch file must never block on EDIT (sec19: try+bail only)"
+    );
+}
+
+/// Lane 7 sec19 (sec12 audit option (a), try+bail form): the arch
+/// fastpath takes EDIT via the sec14 try ctor at the sec12
+/// insertion point — after `current_thread_idx()` (whose
+/// `CORE_QUEUES` temporary is already dropped), before the sole
+/// blocking `THREADS[current_idx].lock()`, holding no lock across
+/// the try. Contention bails `return 0` to the slowpath holding
+/// nothing. On success the guard spans the REPLY_RECV peer copy
+/// and drops immediately after it — before the REPLY_RECV
+/// `CAP_SPACE` try-lock and before `push_ready_checked_inner`'s
+/// blocking THREADS re-locks (sec12 blocker 1 bypassed by scope,
+/// not by proof). Every serial in the take-to-drop span is a
+/// commented-out print; the copy span itself takes no lock. The
+/// five remaining `syscall/mod.rs` accessor sites and the
+/// `vmm.rs` 3-blocking/1-try census are unchanged.
+#[test]
+fn sec19_fastpath_try_edit_bail_and_copy_scoped_drop_pin() {
+    let arch = source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
+    let n: String = arch.split_whitespace().collect::<Vec<_>>().join(" ");
+    let body_at = n.find("fn try_fastpath_lookup").expect("fastpath definition");
+    let body = &n[body_at..];
+    assert_eq!(
+        n.matches("try_page_table_edit_locked()").count(),
+        1,
+        "exactly one EDIT try-take in the arch file (sec19)"
+    );
+    assert!(
+        !n.contains("crate::mm::vmm::lock_page_table_edit()")
+            && !n.contains("with_page_table_edit_locked")
+            && !n.contains("PAGE_TABLE_EDIT_LOCK"),
+        "arch file must never block on EDIT (sec19)"
+    );
+    let idx_at = body
+        .find("current_thread_idx()")
+        .expect("current-thread lookup before EDIT try-take");
+    let take_at = body
+        .find("try_page_table_edit_locked()")
+        .expect("sec19 EDIT try-take");
+    let lock_at = body
+        .find("THREADS[current_idx].lock()")
+        .expect("sole blocking THREADS lock in arch file");
+    assert!(
+        idx_at < take_at && take_at < lock_at,
+        "EDIT try-take must sit between current_thread_idx and THREADS[current] (sec19)"
+    );
+    let pre_try = &body[idx_at..take_at];
+    assert!(
+        !pre_try.contains(".lock()") && !pre_try.contains("THREADS["),
+        "no THREADS lock may be held across the EDIT try (sec19)"
+    );
+    let bail_window = &body[take_at..(take_at + 220).min(body.len())];
+    assert!(
+        bail_window.contains("None => return 0"),
+        "contended EDIT must bail return 0 to the slowpath holding nothing (sec19)"
+    );
+    assert_eq!(
+        body.matches(".lock()").count(),
+        1,
+        "exactly one blocking .lock() in try_fastpath_lookup (sec19)"
+    );
+    let copy_at = body
+        .find("write_recv_output(tx_out_ptr, 0, &msg, &slots, 0)")
+        .expect("fastpath active-space peer copy site");
+    assert!(
+        take_at < copy_at,
+        "EDIT try-take must precede the fastpath copy (sec19)"
+    );
+    let drop_at = body[copy_at..]
+        .find("drop(_edit_guard);")
+        .expect("sec19 EDIT guard drop after the fastpath copy")
+        + copy_at;
+    assert!(
+        copy_at < drop_at,
+        "EDIT guard must span the fastpath copy (sec19)"
+    );
+    let cap_at = body[drop_at..]
+        .find("CAP_SPACE.try_lock()")
+        .expect("REPLY_RECV CAP_SPACE try-lock after the drop")
+        + drop_at;
+    let push_at = body[drop_at..]
+        .find("push_ready_checked_inner(")
+        .expect("push_ready_checked_inner call after the drop")
+        + drop_at;
+    assert!(
+        drop_at < cap_at,
+        "EDIT must drop before the REPLY_RECV CAP_SPACE take (sec19 copy-scoped hold)"
+    );
+    assert!(
+        drop_at < push_at,
+        "EDIT must drop before push_ready blocking re-locks (sec19: blocker 1 bypassed by scope)"
+    );
+    let span = &body[take_at..drop_at];
+    assert_eq!(
+        span.matches("serial_println!").count(),
+        span.matches("// crate::serial_println!").count(),
+        "no live serial may run under EDIT (sec19)"
+    );
+    let frame_at = body[..copy_at]
+        .rfind("let tx_frame = unsafe")
+        .expect("final client frame read before the copy");
+    let copy_span = &body[frame_at..drop_at];
+    assert!(
+        !copy_span.contains(".lock()") && !copy_span.contains("try_lock"),
+        "peer copy span must take no lock under EDIT (sec19)"
+    );
+    // Census elsewhere unchanged by sec19.
+    let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    assert_eq!(
+        sys.matches("with_page_table_edit_locked").count(),
+        5,
+        "syscall/mod.rs accessor takes unchanged at five (sec19)"
+    );
+    assert_eq!(
+        sys.matches("crate::mm::vmm::lock_page_table_edit()").count(),
+        4,
+        "syscall/mod.rs guard blocking takes unchanged at four (sec19)"
+    );
+    let vmm = source_pins::read_anchor("kernel/src/mm/vmm.rs");
+    let vn: String = vmm.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert_eq!(
+        vn.matches("PAGE_TABLE_EDIT_LOCK.lock()").count(),
+        3,
+        "vmm.rs blocking takes unchanged (sec19)"
+    );
+    assert_eq!(
+        vn.matches("PAGE_TABLE_EDIT_LOCK.try_lock()").count(),
+        1,
+        "vmm.rs try takes unchanged (sec19)"
     );
 }
