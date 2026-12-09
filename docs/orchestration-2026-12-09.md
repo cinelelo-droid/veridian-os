@@ -382,6 +382,38 @@ pin fresh `e4af856c...5f4a` 8388608 B. TESTED only — still nothing
 BOOTED (QEMU absent; user `sudo apt install qemu-system-x86 ovmf`
 pending). Disk 16G free (80%) after incremental prune.
 
+## Wave 12 integrated (all 9 lanes APPROVED/fallback, merged + pin fix `d12e1acd5`)
+
+Base `4315da3a5`; tip after lanes +pin fix `d12e1acd5`. Lane 1
+`orch2/lane1-shell10` literal VfsServer-over-D1BlockDriver
+composition (seed+flush-back at registration seam; inherited mock
+limits documented: 6 files, 256B/file); lane 2
+`orch2/lane2-vfs10` CREATE|EXCL AlreadyExists semantics
+(refuse-before-truncate, D1 ReadOnly precedence pinned); lane 3
+`orch2/lane3-proc11` argv carriage LANDED via CONFIGURE R9/R12
+extension (zero-pair legacy exact, len gate -> copy-in -> door-form
+-> TCB store; START consumption remains the documented gap;
+libveridian wrapper fixed to syscall7 0/0, init ELF now 305384 B);
+lane 4 `orch2/lane4-linuxboot11` build caps aligned to the
+relocated RAM-fit bound via one shared composed expression
+(both-direction gap closed); lane 5 `orch2/lane5-bridge11`
+PING/PONG liveness pairing (tag+nonce, FUNC-mirror precedence);
+lane 6 `orch2/lane6-boot11` LAST bare-tar site migrated (fixture
+37 pass, ZERO bare-tar sites remain in tools/run-*.sh); lane 7
+`orch2/lane7-sec10` active-space copy audit: hold DEFERRED
+whole-entry (fastpath THREADS->EDIT inversion + validator serial
+print), 3 pins + unblock conditions; lane 8
+`orch2/lane8-verify11` wave-11 APPROVE x4, 12 pins; lane 9
+`orch2/lane9-ci10` matrix on base, all first-attempt green.
+
+Architect gates on integrated tip (independent): r01a-host 1607
+passed / 0 failed / 19 ignored + 19 doctests; abi-freeze, slots,
+inv-sym PASS; kernel build exit 0; init LINK exit 0 (ELF 305384 B);
+veridian-vfs-core 1328 passed; lane6 fixtures 16 + 37 + 16 PASS; D1
+pin fresh `e4af856c...5f4a` 8388608 B. TESTED only — still nothing
+BOOTED (QEMU absent; user `sudo apt install qemu-system-x86 ovmf`
+pending). Disk 13G free (85%), watch continues.
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
