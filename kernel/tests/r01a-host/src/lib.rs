@@ -7824,3 +7824,13 @@ mod lane8_wave45_census_pins;
 // (see header). Test-only; TESTED only.
 #[cfg(test)]
 mod lane8_wave45_sec_pins;
+// Lane 8 Wave-46 (linux44): composed acceptance matrix for
+// linux_guest_payload_load_gpas + the seven ACPI placement
+// validators (behavioral, single-violation mutations of a
+// valid base) and validate_linux_layout source ordering in
+// vmx.rs (private there, not in linux_boot.rs; stack
+// underflow + constant fixed-range fit unreachable with
+// shipped constants, pinned as such; see header).
+// Test-only; TESTED only, no QEMU.
+#[cfg(test)]
+mod lane8_wave46_linux_pins;
