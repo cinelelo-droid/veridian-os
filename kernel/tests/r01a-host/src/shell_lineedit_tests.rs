@@ -1621,3 +1621,362 @@ fn wave26_filecmd_source_pins_data_vs_message() {
         );
     }
 }
+
+// --- Wave-27 LINE_MAX boundary audit (Lane 1, shell25). ---
+//
+// Editor capacity (LINE_MAX = 128 in init/src/shell_lineedit.rs), the
+// guest submit copy into the 128-byte cmd_buf (init/src/main.rs
+// shell_main) and the repaint tail-erase/cursor math
+// (shell_repaint_line) must agree exactly at 126/127/128 typed bytes,
+// with the 129th byte dropped cleanly, for cursor at end and in the
+// middle, and for fallback-stored non-printable (multibyte) bytes
+// that repaint renders one column per byte. These pins drive the real
+// editor through route_byte (the guest wiring) and mirror only the
+// two guest segments that are not host-importable; the source pin at
+// the end of this section binds both mirrors to production text.
+
+fn wave27_pattern(n: usize) -> Vec<u8> {
+    (0..n).map(|i| 0x21u8 + (i % 90) as u8).collect()
+}
+
+fn wave27_fill(ed: &mut LineEditor, n: usize) {
+    let pat = wave27_pattern(n);
+    for &b in &pat {
+        match ed.route_byte(b) {
+            KeyRoute::Editor(ev) => assert!(ev.line_changed, "fill byte 0x{b:02x} must insert"),
+            other => panic!("fill byte 0x{b:02x} routed to {other:?}, want Editor"),
+        }
+        assert!(ed.check_invariant());
+    }
+    assert_eq!(ed.line(), pat.as_slice());
+    assert_eq!(ed.cursor(), n);
+}
+
+/// Mirror of the guest submit copy in shell_main: submitted bytes are
+/// copied into the fixed 128-byte cmd_buf and execute_command runs
+/// with the copied length. Bound to production by the source pin.
+fn wave27_guest_submit_copy(submitted: &[u8]) -> ([u8; LINE_MAX], usize) {
+    assert!(submitted.len() <= LINE_MAX, "editor submitted over capacity");
+    let mut buf = [0u8; LINE_MAX];
+    let mut i = 0usize;
+    while i < submitted.len() {
+        buf[i] = submitted[i];
+        i += 1;
+    }
+    (buf, i)
+}
+
+/// Mirror of the tail-erase segment of guest shell_repaint_line:
+/// spaces written past the emitted line until prev_len is covered.
+/// The count is exact terminal columns because the display sanitize
+/// is one byte to one column.
+fn wave27_tail_spaces(prev_len: usize, len: usize) -> usize {
+    let mut tail = len;
+    while tail < prev_len {
+        tail += 1;
+    }
+    tail - len
+}
+
+#[test]
+fn wave27_printable_boundary_126_127_128_129_at_end() {
+    let pat128 = wave27_pattern(LINE_MAX);
+    let mut ed = LineEditor::new();
+    wave27_fill(&mut ed, 126);
+    assert_eq!(ed.len(), 126);
+    // 127th and 128th bytes land exactly; nothing wraps or is lost.
+    for (want_len, b) in [(127usize, pat128[126]), (128, pat128[127])] {
+        let ev = ed.feed_byte(b);
+        assert!(ev.line_changed);
+        assert_eq!(ed.len(), want_len);
+        assert_eq!(ed.cursor(), want_len);
+        assert_eq!(ed.line(), &pat128[..want_len]);
+        assert!(ed.check_invariant());
+    }
+    // 129th printable (and beyond): editor-owned no-op, line intact.
+    for b in [b'Z', b'Y'] {
+        let ev = ed.feed_byte(b);
+        assert_eq!(
+            ev,
+            KeyEvent {
+                line_changed: false,
+                submitted: false,
+                aborted: false,
+                clear_screen: false,
+            }
+        );
+        assert_eq!(ed.len(), LINE_MAX);
+        assert_eq!(ed.cursor(), LINE_MAX);
+        assert_eq!(ed.line(), pat128.as_slice());
+        assert!(ed.check_invariant());
+    }
+    // Submit at exactly capacity copies byte-exact through the guest
+    // cmd_buf mirror; dropped over-capacity bytes never dispatch.
+    let out = routed_submit(&mut ed);
+    assert_eq!(out, pat128);
+    let (buf, copied) = wave27_guest_submit_copy(&out);
+    assert_eq!(copied, LINE_MAX);
+    assert_eq!(buf.as_slice(), pat128.as_slice());
+}
+
+#[test]
+fn wave27_insert_middle_boundary_127_to_128_then_full_drop() {
+    // 127 bytes, cursor near end (126): insert fills the last slot and
+    // the shifted tail byte lands at index 127 exactly.
+    let mut ed = LineEditor::new();
+    wave27_fill(&mut ed, 127);
+    let pat127 = wave27_pattern(127);
+    ed.feed(LEFT);
+    assert_eq!(ed.cursor(), 126);
+    let ev = ed.feed_byte(b'Z');
+    assert!(ev.line_changed);
+    assert_eq!(ed.len(), LINE_MAX);
+    assert_eq!(ed.cursor(), 127);
+    let mut want = pat127.clone();
+    want.insert(126, b'Z');
+    assert_eq!(ed.line(), want.as_slice());
+    assert!(ed.check_invariant());
+    // Full line: mid-line insert is dropped, bytes and cursor unmoved.
+    let ev = ed.feed_byte(b'Y');
+    assert!(!ev.line_changed && !ev.submitted && !ev.aborted);
+    assert_eq!(ed.line(), want.as_slice());
+    assert_eq!(ed.cursor(), 127);
+    // Ctrl-E to end at capacity: insert still dropped.
+    ed.feed_byte(0x05);
+    assert_eq!(ed.cursor(), LINE_MAX);
+    let ev = ed.feed_byte(b'Q');
+    assert!(!ev.line_changed);
+    assert_eq!(ed.line(), want.as_slice());
+    // Backspace at the end frees exactly one slot; refill lands there.
+    ed.feed_byte(0x08);
+    assert_eq!(ed.len(), 127);
+    assert_eq!(ed.cursor(), 127);
+    assert_eq!(ed.line(), &want[..127]);
+    ed.feed_byte(b'Q');
+    assert_eq!(ed.len(), LINE_MAX);
+    assert_eq!(ed.cursor(), LINE_MAX);
+    assert_eq!(&ed.line()[..127], &want[..127]);
+    assert_eq!(ed.line()[127], b'Q');
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn wave27_fallback_multibyte_boundary_and_sanitized_repaint_width() {
+    let mut ed = LineEditor::new();
+    wave27_fill(&mut ed, 126);
+    let pat126 = wave27_pattern(126);
+    // UTF-8 for e-acute is C3 A9: each byte falls back appended at end
+    // (cursor unmoved at 126), filling bytes 127 and 128 exactly.
+    assert_eq!(ed.route_byte(0xC3), KeyRoute::FallbackAppended);
+    assert_eq!(ed.len(), 127);
+    assert_eq!(ed.cursor(), 126);
+    assert_eq!(ed.route_byte(0xA9), KeyRoute::FallbackAppended);
+    assert_eq!(ed.len(), LINE_MAX);
+    assert_eq!(ed.cursor(), 126);
+    // 129th typed byte is a fallback byte at a full line: dropped.
+    assert_eq!(ed.route_byte(0x80), KeyRoute::FallbackFull);
+    assert_eq!(ed.len(), LINE_MAX);
+    assert_eq!(ed.cursor(), 126);
+    // A printable at the full line is editor-owned and dropped too.
+    assert!(matches!(
+        ed.route_byte(b'x'),
+        KeyRoute::Editor(KeyEvent {
+            line_changed: false,
+            ..
+        })
+    ));
+    assert!(ed.check_invariant());
+    // Repaint width: sanitized emission is 1 column per stored byte at
+    // capacity; the multibyte pair renders as two question columns.
+    let emitted = repaint_emitted_line(ed.line());
+    assert_eq!(emitted.len(), LINE_MAX);
+    assert_eq!(&emitted[..126], pat126.as_slice());
+    assert_eq!(&emitted[126..], b"??");
+    assert!(emitted.iter().all(|&c| (0x20..=0x7E).contains(&c)));
+    // Stored bytes stay verbatim through submit (capacity copy exact).
+    let out = routed_submit(&mut ed);
+    assert_eq!(out.len(), LINE_MAX);
+    assert_eq!(&out[..126], pat126.as_slice());
+    assert_eq!(&out[126..], [0xC3, 0xA9]);
+    let (buf, copied) = wave27_guest_submit_copy(&out);
+    assert_eq!(copied, LINE_MAX);
+    assert_eq!(&buf[126..], [0xC3, 0xA9]);
+    // Model-level contrast: feed_byte alone drops high bytes (no store),
+    // so the same byte at 127 via the model never fills the last slot.
+    let mut ed2 = LineEditor::new();
+    wave27_fill(&mut ed2, 127);
+    let ev = ed2.feed_byte(0xC3);
+    assert!(!ev.line_changed);
+    assert_eq!(ed2.len(), 127);
+    assert!(ed2.check_invariant());
+}
+
+#[test]
+fn wave27_repaint_tail_erase_and_cursor_math_at_boundary() {
+    // Drive the guest sequence: prev_len is captured before each routed
+    // byte. Whenever the guest would repaint (line_changed Editor event
+    // or FallbackAppended), emitted columns plus tail spaces must cover
+    // prev_len exactly, and the cursor reposition count (cursor spaces
+    // after the prompt) must equal the editor cursor, never over 128.
+    let mut ed = LineEditor::new();
+    let pat = wave27_pattern(LINE_MAX + 2);
+    for (idx, &b) in pat.iter().enumerate() {
+        let prev_len = ed.len();
+        let route = ed.route_byte(b);
+        let repainted = match route {
+            KeyRoute::Editor(ev) => ev.line_changed || ev.aborted || ev.clear_screen,
+            KeyRoute::FallbackAppended => true,
+            KeyRoute::FallbackFull => false,
+        };
+        if repainted {
+            let emitted = repaint_emitted_line(ed.line());
+            assert_eq!(emitted.len(), ed.len(), "byte {idx}: emit width");
+            let tail = wave27_tail_spaces(prev_len, ed.len());
+            assert_eq!(
+                ed.len() + tail,
+                prev_len.max(ed.len()),
+                "byte {idx}: tail erase covers prev_len exactly"
+            );
+            assert!(ed.cursor() <= LINE_MAX, "byte {idx}: cursor over capacity");
+        } else {
+            // Only over-capacity bytes skip repaint: the guest screen
+            // still shows the intact 128-byte line (no wrap, no erase).
+            assert!(idx >= LINE_MAX, "byte {idx} skipped repaint under capacity");
+            assert_eq!(ed.len(), LINE_MAX);
+            assert_eq!(ed.cursor(), LINE_MAX);
+        }
+        assert!(ed.check_invariant());
+    }
+    // Grow transitions at the boundary erase nothing.
+    assert_eq!(wave27_tail_spaces(126, 127), 0);
+    assert_eq!(wave27_tail_spaces(127, 128), 0);
+    assert_eq!(wave27_tail_spaces(128, 128), 0);
+    // Backspace at capacity erases exactly one column, cursor at end.
+    let prev_len = ed.len();
+    ed.feed_byte(0x08);
+    assert_eq!(ed.len(), 127);
+    assert_eq!(wave27_tail_spaces(prev_len, ed.len()), 1);
+    assert_eq!(ed.cursor(), 127);
+    // Cursor reposition at capacity, end and middle: spaces == cursor.
+    ed.feed_byte(b'Z');
+    assert_eq!(ed.cursor(), LINE_MAX);
+    ed.feed(LEFT);
+    assert_eq!(ed.cursor(), 127);
+    assert_eq!(wave27_tail_spaces(LINE_MAX, ed.len()), 0);
+    ed.feed_byte(0x01);
+    assert_eq!(ed.cursor(), 0);
+    ed.feed_byte(0x05);
+    assert_eq!(ed.cursor(), LINE_MAX);
+    // Ctrl-C from a full line erases all 128 columns, cursor home.
+    let prev_len = ed.len();
+    let ev = ed.feed_byte(0x03);
+    assert!(ev.aborted);
+    assert_eq!(ed.len(), 0);
+    assert_eq!(ed.cursor(), 0);
+    assert_eq!(wave27_tail_spaces(prev_len, ed.len()), LINE_MAX);
+    assert!(ed.check_invariant());
+}
+
+#[test]
+fn wave27_submit_history_recall_at_exactly_128() {
+    // Each boundary length submits byte-exact, copies exactly into the
+    // 128-byte guest buffer mirror, and recalls with cursor at end.
+    for n in [126usize, 127, 128] {
+        let mut ed = LineEditor::new();
+        wave27_fill(&mut ed, n);
+        let pat = wave27_pattern(n);
+        let out = routed_submit(&mut ed);
+        assert_eq!(out, pat, "submit len {n}");
+        let (buf, copied) = wave27_guest_submit_copy(&out);
+        assert_eq!(copied, n, "guest copy len {n}");
+        assert_eq!(&buf[..n], pat.as_slice());
+        assert_eq!(ed.history_entry(0).unwrap(), pat.as_slice());
+        for &b in UP {
+            assert!(matches!(ed.route_byte(b), KeyRoute::Editor(_)));
+        }
+        assert_eq!(ed.line(), pat.as_slice());
+        assert_eq!(ed.cursor(), n);
+        assert!(ed.check_invariant());
+    }
+    // A 128-byte history entry survives the overflow shift region: once
+    // HISTORY_CAP newer submits push it out, the survivors stay exact.
+    let mut ed = LineEditor::new();
+    wave27_fill(&mut ed, LINE_MAX);
+    assert_eq!(routed_submit(&mut ed), wave27_pattern(LINE_MAX));
+    for i in 0..HISTORY_CAP {
+        let cmd = format!("s{i}");
+        routed_typed(&mut ed, cmd.as_bytes());
+        assert_eq!(routed_submit(&mut ed), cmd.as_bytes());
+    }
+    assert_eq!(ed.history_len(), HISTORY_CAP);
+    assert_eq!(ed.history_entry(0).unwrap(), b"s0");
+    assert_eq!(ed.history_entry(HISTORY_CAP - 1).unwrap(), b"s15");
+    // Draft stash/restore at capacity: a full 128-byte draft round-trips
+    // through history browsing with cursor at end, then submits exact.
+    let mut ed = LineEditor::new();
+    routed_typed(&mut ed, b"hist");
+    assert_eq!(routed_submit(&mut ed), b"hist");
+    wave27_fill(&mut ed, LINE_MAX);
+    let draft = wave27_pattern(LINE_MAX);
+    ed.feed(UP);
+    assert_eq!(ed.line(), b"hist");
+    ed.feed(DOWN);
+    assert_eq!(ed.line(), draft.as_slice());
+    assert_eq!(ed.cursor(), LINE_MAX);
+    assert!(ed.check_invariant());
+    assert_eq!(routed_submit(&mut ed), draft);
+}
+
+#[test]
+fn wave27_boundary_source_pins_bind_guest_copies() {
+    // Bind the mirrors to production: editor capacity and guards, the
+    // guest 128-byte cmd_buf and its submit copy bound, and the repaint
+    // tail/cursor loops must stay in the exact forms mirrored above.
+    let lineedit_src = crate::source_pins::read_anchor("init/src/shell_lineedit.rs");
+    assert!(
+        lineedit_src.contains("pub const LINE_MAX: usize = 128;"),
+        "LINE_MAX must stay 128, matching the guest cmd_buf"
+    );
+    let guards = lineedit_src.matches("if self.len >= LINE_MAX").count();
+    assert!(
+        guards >= 2,
+        "editor insert and fallback append must both guard at LINE_MAX (found {guards})"
+    );
+    let src = crate::source_pins::read_anchor("init/src/main.rs");
+    assert!(
+        src.contains("MaybeUninit::<[u8; 128]>::uninit()"),
+        "guest cmd_buf must stay 128 bytes, matching LINE_MAX"
+    );
+    let start = src
+        .find("fn shell_main")
+        .expect("shell_main present in init/src/main.rs");
+    let shell_main = &src[start..];
+    let shell_main = match shell_main.find("\nfn ") {
+        Some(end) => &shell_main[..end],
+        None => shell_main,
+    };
+    assert!(
+        shell_main.contains("while i < submitted.len()"),
+        "guest submit copy must stay bounded by submitted.len() (<= LINE_MAX)"
+    );
+    assert!(
+        shell_main.contains("execute_command(shell_shmem, cmd_buf_ptr, i)"),
+        "guest dispatch length must be the copied count i, never past 128"
+    );
+    let rstart = src
+        .find("fn shell_repaint_line")
+        .expect("shell_repaint_line present in init/src/main.rs");
+    let repaint = &src[rstart..];
+    let repaint = match repaint.find("\nfn ") {
+        Some(end) => &repaint[..end],
+        None => repaint,
+    };
+    assert!(
+        repaint.contains("let mut tail = editor.len();") && repaint.contains("while tail < prev_len"),
+        "repaint tail erase must start at editor.len() and run to prev_len"
+    );
+    assert!(
+        repaint.contains("while col < editor.cursor()"),
+        "repaint cursor reposition must run exactly to editor.cursor()"
+    );
+}
