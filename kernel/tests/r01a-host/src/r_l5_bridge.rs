@@ -1267,6 +1267,7 @@ mod tests {
             "ByeAckAccepted",
             "pub struct VbReadySubState",
             "pub attach_acknowledged: bool,",
+            "pub export_id: u64,",
             "pub const fn ready_sub_state(",
             "pub const fn is_awaiting_bye_ack(",
             "pub const VB_FUNC_OUTSTANDING_CAP",
@@ -1434,6 +1435,7 @@ mod tests {
                         attach_acknowledged: false,
                         exported: true,
                         tagged: false,
+                        export_id: 1,
                     }
                 }
                 VbDispatchOp::FuncReq { .. } => {
@@ -1485,6 +1487,7 @@ mod tests {
             attach_acknowledged: true,
             exported: true,
             tagged: true,
+            export_id: 1,
         };
         let mut session = ready();
         for op in [
@@ -1919,6 +1922,7 @@ mod tests {
             attach_acknowledged: false,
             exported: true,
             tagged: true,
+            export_id: 1,
         };
         let mut session = ready();
         let _ = dispatch(&mut session, VbDispatchOp::AttachAck);
@@ -1933,6 +1937,7 @@ mod tests {
                 attach_acknowledged: true,
                 exported: true,
                 tagged: true,
+                export_id: 1,
             }
         );
         assert_eq!(
@@ -2161,6 +2166,7 @@ mod tests {
             attach_acknowledged: true,
             exported: true,
             tagged: true,
+            export_id: 1,
         };
         let awaiting = VbSessionState::AwaitingByeAck {
             version: 1,
@@ -2411,5 +2417,130 @@ mod tests {
             VbSessionEvent::Closed
         );
         assert_empty(&refused);
+    }
+
+    // ── 18. export_id mint (wave 16) ──
+
+    /// export_id host-side mirror (public API only): the held
+    /// value starts at `0` (none) on entering Ready; the first
+    /// accepted `Export` or `ExportAck` mints the
+    /// session-local counter's first value (`1`); re-export
+    /// while already exported does not remint; the detach
+    /// pair leaves the minted id standing with `exported`;
+    /// BYE, the BYE_ACK confirm, `close()` and a
+    /// version-refused HELLO all reset it to `0` with EMPTY.
+    /// Skeleton-local only: no payload carries the id, so the
+    /// assertions read the held sub-state. The five banned
+    /// codec names stay banned (§11).
+    #[test]
+    fn vb1_dispatch_export_id_mints_once_host_side() {
+        use crate::vb_decide::{
+            VbDispatchError, VbDispatchOp, VbHello, VbHelloNegotiated, VbReadySubState,
+            VbSession, VbSessionEvent, VbVersionError, dispatch,
+        };
+
+        assert_eq!(VbReadySubState::EMPTY.export_id, 0);
+        assert!(VbReadySubState::EMPTY.is_clear());
+        // Source anchor: the held value is a `u64` field.
+        assert!(
+            read_anchor("shared/src/vb_decide.rs").contains("pub export_id: u64,"),
+            "export_id field must stay present in the vb_decide surface"
+        );
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let ready = || {
+            let mut session = VbSession::new();
+            assert_eq!(
+                session.on_hello(VbHello::new(1, 1, u32::MAX)),
+                VbSessionEvent::HelloAccepted(granted)
+            );
+            session
+        };
+
+        // Export first: mints 1; every re-export is stable.
+        let mut session = ready();
+        assert_eq!(session.ready_sub_state().export_id, 0);
+        let _ = dispatch(&mut session, VbDispatchOp::Export);
+        assert_eq!(session.ready_sub_state().export_id, 1, "first Export mints 1");
+        assert!(session.ready_sub_state().exported);
+        for op in [
+            VbDispatchOp::ExportAck,
+            VbDispatchOp::Export,
+            VbDispatchOp::ExportAck,
+        ] {
+            let _ = dispatch(&mut session, op);
+            assert_eq!(
+                session.ready_sub_state().export_id, 1,
+                "{op:?} while already exported does not remint"
+            );
+        }
+        // Detach pair: the minted id stands with `exported`.
+        let _ = dispatch(&mut session, VbDispatchOp::AttachAck);
+        for op in [VbDispatchOp::Detach, VbDispatchOp::DetachAck] {
+            let _ = dispatch(&mut session, op);
+            assert_eq!(session.ready_sub_state().export_id, 1, "{op:?} leaves the id");
+            assert!(session.ready_sub_state().exported);
+            assert!(!session.ready_sub_state().attached);
+        }
+        // Non-exits preserve; BYE then BYE_ACK clear to 0.
+        assert_eq!(session.on_non_hello(), VbSessionEvent::NonHelloAccepted);
+        assert_eq!(session.ready_sub_state().export_id, 1, "non-HELLO preserves");
+        let _ = dispatch(&mut session, VbDispatchOp::Bye);
+        assert!(session.is_awaiting_bye_ack());
+        assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
+        assert_eq!(session.ready_sub_state().export_id, 0, "BYE clears the id");
+        let _ = dispatch(&mut session, VbDispatchOp::ByeAck);
+        assert!(session.is_closed());
+        assert_eq!(session.ready_sub_state().export_id, 0, "BYE_ACK keeps 0");
+
+        // ExportAck first: mints 1 as well; close() clears.
+        let mut ack_first = ready();
+        let _ = dispatch(&mut ack_first, VbDispatchOp::ExportAck);
+        assert_eq!(ack_first.ready_sub_state().export_id, 1, "first ExportAck mints 1");
+        let _ = dispatch(&mut ack_first, VbDispatchOp::Export);
+        assert_eq!(ack_first.ready_sub_state().export_id, 1, "then Export does not remint");
+        assert_eq!(ack_first.close(), VbSessionEvent::Closed);
+        assert_eq!(ack_first.ready_sub_state(), VbReadySubState::EMPTY);
+        assert_eq!(ack_first.ready_sub_state().export_id, 0, "close clears the id");
+
+        // Pre-HELLO and refused/bare dispatches mint nothing.
+        let mut pre = VbSession::new();
+        for op in [VbDispatchOp::Export, VbDispatchOp::ExportAck] {
+            assert_eq!(
+                dispatch(&mut pre, op),
+                Err(VbDispatchError::BadState {
+                    code: vb::VB_ERR_BAD_STATE,
+                }),
+                "{op:?} pre-HELLO"
+            );
+            assert_eq!(pre.ready_sub_state().export_id, 0);
+        }
+        let _ = pre.on_hello(VbHello::new(1, 1, u32::MAX));
+        assert!(pre.is_ready());
+        assert_eq!(pre.ready_sub_state().export_id, 0, "Ready entry starts at 0");
+        assert_eq!(
+            dispatch(&mut pre, VbDispatchOp::Attach),
+            Err(VbDispatchError::BadState {
+                code: vb::VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(pre.ready_sub_state().export_id, 0, "refused attach mints nothing");
+        let _ = dispatch(&mut pre, VbDispatchOp::Detach);
+        assert_eq!(pre.ready_sub_state().export_id, 0, "bare detach fabricates no id");
+
+        // Version-refused entry holds no id.
+        let mut refused = VbSession::new();
+        assert_eq!(
+            refused.on_hello(VbHello::new(2, 2, 0)),
+            VbSessionEvent::HelloRefused {
+                error: VbVersionError::PeerAboveMax,
+                code: vb::VB_ERR_UNSUPPORTED_VERSION,
+            }
+        );
+        assert!(refused.is_closed());
+        assert_eq!(refused.ready_sub_state(), VbReadySubState::EMPTY);
+        assert_eq!(refused.ready_sub_state().export_id, 0);
     }
 }
