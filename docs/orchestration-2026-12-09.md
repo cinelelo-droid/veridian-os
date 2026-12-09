@@ -1527,6 +1527,51 @@ TESTED only — still nothing BOOTED (QEMU absent). Disk 6.9G
 free (91%). Next: shell recv-all-frames + reply decode, then
 GrantShellCap lands.
 
+## Wave 38 (base 6931e434b, integrated tip 792d2df46)
+
+All 9 lanes reviewed APPROVE, merged low-to-high risk, zero
+conflicts. Lane 1 `orch2/lane1-shell36` shell RECV-ALL +
+DECODE LANDED: shell_vfs_try_recv drains every reply frame
+(count from word5 high half per encode_reply offset 44 —
+architect-verified correction vs the request-side word7),
+reassembles into a bounded 320-byte buffer (5-frame cap from
+reply staging derivation), decodes via decode_reply into a
+typed Decoded/Unavailable/DecodeFailed outcome; ls prints
+the decoded entry name through the wave24 sanitized writer
+on success, conditional notice otherwise. This unblocks the
+wave37 grant STOP (no more multi-frame wedge). Live printing
+stays unreachable until GrantShellCap lands (wave 39). Init
+pin now 404400 B sha256 450ac8d6... Lane 3
+`orch2/lane3-proc37` grant mint-chain mirror (slots 12/13,
+badges, occupied refusal, no-GRANT children) — tests only.
+Lane 2 `orch2/lane2-vfs36` data-leg pins: 4096 both-ways
+byte-equal over queue, short-read trailer semantics,
+frame-only guest shape contract (Write refuses typed,
+Read zero-stages) — tests only (vfs 1415). Lane 4
+`orch2/lane4-linuxboot37` IDTR/LDTR verdict: benign-dead on
+both backends (IF clear, no armed event source, paging off
+at entry) — pins only. Lane 5 `orch2/lane5-bridge37`
+AwaitingByeAck correlation cells (shared 132). Lane 6
+`orch2/lane6-boot37` serial census-ordering cases (42->45).
+Lane 7 `orch2/lane7-sec36` serve_one refusal census (10
+arms) + buffer-bounds pins only. Lane 8
+`orch2/lane8-verify37` adversarial wave-37 verify PASS.
+Lane 9 `orch2/lane9-ci36` clean matrix on base. Integrator
+flips: vb_decide 132 (wave35 pin), serial census 45
+(wave37 pin).
+
+Architect gates on integrated tip (independent): r01a-host
+2177 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1415 passed; shared vb_decide 132 passed;
+abi-freeze/slots/inv-sym PASS; fixtures 62 + 29 (s10) + 76
+(phase4-esp) + 45 (serial) PASS; kernel build exit 0 (ELF
+12520864 B, unchanged); init LINK exit 0 (ELF 404400 B,
+sha256 450ac8d6... NEW pin, matches lane measurement);
+D1 pin `e4af856c...5f4a` 8388608 B MATCH; ESP --check-pin
+MATCH (15677440 B). TESTED only — still nothing BOOTED
+(QEMU absent). Disk 6.9G free (91%). Next (wave 39):
+GrantShellCap + MarkReady land now that recv-all exists.
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
