@@ -53,11 +53,32 @@
 //!
 //! Honest residual gaps:
 //!
-//! - Checks 3 (argument block) exist only in [`validate_request`]: no
-//!   production door supplies argv bytes (the loader passes initramfs
-//!   address/size scalars in rdi/rsi; the consumer passes 0/0). A future
-//!   process-create syscall carrying an argument block must call
-//!   `validate_request` itself.
+//! - Checks 3 (argument block) are landed as door-form plumbing
+//!   ([`validate_arg_block_len`] / [`validate_args`] /
+//!   [`validate_entry_args_and_caps`], the last also backing
+//!   [`validate_request`]), but no production door carries real argv
+//!   bytes yet, because carriage needs an ABI decision this lane must
+//!   not invent: there is no spawn/process-create syscall row (boot
+//!   doors are kernel-internal and pass scalars — the loader passes
+//!   initramfs address/size in rdi/rsi, the consumer passes 0/0 — and
+//!   neither the manifest nor `create_user_thread` has an argument
+//!   block). Fabricating a block at those doors (scalar encoding, the
+//!   component name, a sentinel byte) would make check 3 vacuous, so
+//!   the doors still run checks 1, 2 and 4 only. A future door that
+//!   carries a block (a new process-create row, or a
+//!   `SYS_TCB_CONFIGURE` extension using its unused R9/R12 slots) must,
+//!   in the CONFIGURE validate-then-commit discipline: (1) run
+//!   [`validate_arg_block_len`] on the supplied length BEFORE any
+//!   copy, refusing empty/oversized with nothing allocated and never
+//!   truncate-copying an oversized block; (2) copy exactly that many
+//!   bytes from the caller's address space (`mm::usercopy`); then
+//!   (3) run [`validate_entry_args_and_caps`] before any
+//!   allocation/commit; and (4) store/deliver the bytes to the new
+//!   process — validation without delivery is not carriage. The
+//!   register/storage contract belongs to the ABI owner (both kernel
+//!   and shared ABI twins plus the user wrapper); until it lands, the
+//!   host matrix pins the door-form legs and the still-blocked
+//!   carriage.
 //! - `SYS_TCB_CREATE` managed threads (Lane 3 Wave-5 of the orch2
 //!   series): cap-only admission is wired at the syscall door
 //!   (`kernel/src/syscall/mod.rs`, single arm). The door carries two
@@ -358,6 +379,28 @@ pub fn validate_caps(caps: &[Capability]) -> Result<(), SpawnError> {
     Ok(())
 }
 
+/// Check 3 (length form): an argument block of `len` bytes is admitted
+/// only when non-empty and within [`MAX_ARG_BLOCK`]. This is the form a
+/// pointer/length door runs BEFORE copying any user bytes, so an empty
+/// or oversized block refuses with nothing allocated and is never
+/// truncate-copied into a bounded buffer (see the module residual-gap
+/// note for the full door sequence).
+pub const fn validate_arg_block_len(len: usize) -> Result<(), SpawnError> {
+    if len == 0 {
+        return Err(SpawnError::EmptyArgBlock);
+    }
+    if len > MAX_ARG_BLOCK {
+        return Err(SpawnError::ArgBlockTooLarge);
+    }
+    Ok(())
+}
+
+/// Check 3: argument block non-empty, within [`MAX_ARG_BLOCK`]. Shared
+/// by [`validate_request`] and any door carrying real argv bytes.
+pub fn validate_args(args: &[u8]) -> Result<(), SpawnError> {
+    validate_arg_block_len(args.len())
+}
+
 /// Door-form admission: checks 1, 2 and 4 in [`validate_request`]
 /// precedence, without the argument-block check (no production door
 /// supplies argv bytes today; see the module residual-gap note).
@@ -370,18 +413,29 @@ pub fn validate_entry_and_caps(
     validate_caps(caps)
 }
 
+/// Full door-form admission: checks 1, 2, 3 and 4 in
+/// [`validate_request`] precedence (entry, then argument block, then
+/// capabilities). A door carrying real argv bytes runs this BEFORE any
+/// allocation/commit, so every refusal leaves zero partial state — the
+/// same validate-only-then-commit discipline as `SYS_TCB_CONFIGURE`
+/// entry admission. No production door calls this yet (carriage needs
+/// an ABI row; see the module residual-gap note).
+pub fn validate_entry_args_and_caps(
+    entry: u64,
+    args: &[u8],
+    caps: &[Capability],
+    exec_windows: &[ExecWindow],
+) -> Result<(), SpawnError> {
+    validate_entry_mapped(entry, exec_windows)?;
+    validate_args(args)?;
+    validate_caps(caps)
+}
+
 /// Pure validation: checks every spawn-time input without mutating any
 /// table state. Safe to call on a full table — capacity is checked by
 /// [`SpawnTable::spawn`], never here.
 pub fn validate_request(req: &SpawnRequest<'_>) -> Result<(), SpawnError> {
-    validate_entry_mapped(req.entry, req.exec_windows)?;
-    if req.args.is_empty() {
-        return Err(SpawnError::EmptyArgBlock);
-    }
-    if req.args.len() > MAX_ARG_BLOCK {
-        return Err(SpawnError::ArgBlockTooLarge);
-    }
-    validate_caps(req.caps)
+    validate_entry_args_and_caps(req.entry, req.args, req.caps, req.exec_windows)
 }
 
 // ELF64 admission evidence: entry point + executable PT_LOAD windows,
