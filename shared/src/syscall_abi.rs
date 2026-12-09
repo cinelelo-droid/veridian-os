@@ -64,6 +64,8 @@
 //! | `SYS_TCB_FAULT_REPLY` | tcb_cptr | action | (varies) | (varies) | (varies) | (varies) | (varies) | 0 / MAX |
 //! | `SYS_TCB_FAULT_GET_SNAPSHOT` | tcb_cptr | out_ptr | — | — | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_BIND` | cnode_cptr | slot | rights | handle | — | — | — | 0 / MAX |
+//! | `SYS_PROCESS_EXIT` | — | — | — | — | — | — | — | never returns / MAX |
+//! | `SYS_EXIT_WAIT` | tcb_cptr | — | — | — | — | — | — | status / MAX |
 //! | `SYS_VIRTIO_ROUNDTRIP_RESULT` | cap_cptr | verdict | used_idx | checksum | — | — | — | 0 / MAX |
 //!
 //! ### `SYS_TCB_CONFIGURE` Notes
@@ -135,6 +137,10 @@ pub const SYS_VIRTIO_BIND: u64 = 47;
 pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
 /// A3 (PLAN-PHASE7 7.3): self process exit (never returns on success).
 pub const SYS_PROCESS_EXIT: u64 = 49;
+/// D-door (Lane 3, Wave 3): wait for a deceased thread's exit notice.
+/// RDI = TCB CPtr naming the deceased (READ required). Returns the status
+/// word, or `u64::MAX` when unresolvable.
+pub const SYS_EXIT_WAIT: u64 = 50;
 
 // ── C1/C3 (PLAN-PHASE7 7.4) — IPC timeout + copyout policy ─────────────
 //

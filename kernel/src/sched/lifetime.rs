@@ -769,4 +769,97 @@ impl ExitNoticeTable {
             None => false,
         }
     }
+
+    /// Recycle a consumed record's slot (post-claim teardown by the
+    /// pending-exit reaper sweep). Only a `Claimed` tombstone is recycled:
+    /// a staged (`Unclaimed`), parked (`AwaitingExit`) or undelivered
+    /// (`Notified`) rendezvous survives the sweep so a late waiter can
+    /// still meet its death notice.
+    pub fn release_if_claimed(&mut self, deceased: TcbIdentity) -> bool {
+        match self.find(deceased) {
+            Some(pos)
+                if self.slots[pos].map(|record| record.state == ExitNoticeState::Claimed).unwrap_or(false) =>
+            {
+                self.slots[pos] = None;
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
+// ── SYS_EXIT_WAIT door policy (Lane 3, Wave 3) ────────────────────────────
+// Pure decision core for syscall 50. The kernel arm feeds these with the
+// live cap-space/scheduler state; the host harness pins the same decisions
+// directly. Everything here is hardware-free.
+
+/// Why the exit-wait door refused before touching the rendezvous table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExitWaitDeny {
+    /// The CPtr does not name a TCB object.
+    NotTcb,
+    /// The TCB cap lacks READ.
+    NoReadRight,
+}
+
+/// Capability gate for the SYS_EXIT_WAIT door: RDI must name a TCB object
+/// and carry READ. Any refusal surfaces as `u64::MAX` without touching the
+/// rendezvous table.
+#[inline]
+pub const fn admit_exit_wait_cap(is_tcb: bool, has_read: bool) -> Result<(), ExitWaitDeny> {
+    if !is_tcb {
+        return Err(ExitWaitDeny::NotTcb);
+    }
+    if !has_read {
+        return Err(ExitWaitDeny::NoReadRight);
+    }
+    Ok(())
+}
+
+/// Resolve the wait target from the TCB object's bound thread. Liveness is
+/// deliberately NOT required: a reaped incarnation's staged death stays
+/// claimable through its bound identity, and the generation barrier in
+/// `register_waiter`/`claim_status` rules out ABA confusion with a recycled
+/// slot. `None` (unbound or invalid object) is unresolvable.
+#[inline]
+pub const fn resolve_exit_wait_target(
+    bound: Option<TcbIdentity>,
+) -> Result<TcbIdentity, ExitNoticeError> {
+    match bound {
+        Some(identity) => Ok(identity),
+        None => Err(ExitNoticeError::NoRecord),
+    }
+}
+
+/// Door outcome for SYS_EXIT_WAIT: the exact value the arm returns in RAX.
+/// A status word always carries a nonzero class above the code, so it can
+/// never collide with the `u64::MAX` error sentinel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExitWaitResult {
+    /// The waiter's rendezvous completed: return this status word.
+    Word(u64),
+    /// Unresolvable (bad cap, unknown target, no rendezvous, already
+    /// claimed): return `u64::MAX`.
+    Unresolvable,
+}
+
+impl ExitWaitResult {
+    /// The RAX value for this outcome.
+    #[inline]
+    pub const fn rax(self) -> u64 {
+        match self {
+            Self::Word(word) => word,
+            Self::Unresolvable => u64::MAX,
+        }
+    }
+}
+
+impl From<Result<u64, ExitNoticeError>> for ExitWaitResult {
+    #[inline]
+    fn from(result: Result<u64, ExitNoticeError>) -> Self {
+        match result {
+            Ok(word) => Self::Word(word),
+            Err(_) => Self::Unresolvable,
+        }
+    }
 }

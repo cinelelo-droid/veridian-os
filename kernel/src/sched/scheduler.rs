@@ -3473,6 +3473,10 @@ fn delete_thread_identified_inner(
         return Err("invalid thread index");
     }
 
+    // D-door class for the kill stamp below: a faulted death reports
+    // FAULTED, any other kill reports KILLED. Captured under the TCB lock
+    // before phase 1 overwrites the state.
+    let faulted_death: bool;
     {
         let mut thread = THREADS[thread_idx].lock();
         let entry = thread.as_mut().ok_or("thread not found")?;
@@ -3495,6 +3499,10 @@ fn delete_thread_identified_inner(
                 return Err("cannot delete an active thread");
             }
         }
+        faulted_death = matches!(
+            entry.tcb.state,
+            ThreadState::Faulted | ThreadState::BlockedOnException
+        );
         entry.tcb.dying = true;
         entry.tcb.deferred_wake = false;
         entry.tcb.state = ThreadState::Inactive;
@@ -3504,6 +3512,21 @@ fn delete_thread_identified_inner(
         entry.tcb.clear_reply_target();
         entry.tcb.notification_bits = 0;
     }
+
+    // D-door kill stamp (Lane 3, Wave 3): the phase-1 publication above is
+    // the death of this incarnation. First-terminal-wins keeps an earlier
+    // orderly/fault record; a TableFull refusal never blocks the teardown.
+    note_thread_exit(
+        identity,
+        lifetime::exit_status_word(
+            if faulted_death {
+                lifetime::EXIT_CLASS_FAULTED
+            } else {
+                lifetime::EXIT_CLASS_KILLED
+            },
+            0,
+        ),
+    );
 
     crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
 
@@ -3855,6 +3878,91 @@ fn retryable_destroy_error(reason: &'static str) -> bool {
     )
 }
 
+/// Exit-notice rendezvous table (Lane 3, Wave 3): the death-notice half
+/// `SYS_PROCESS_EXIT` and the kill paths were missing. Bounded like
+/// `PENDING_EXIT_VSPACES` — a full table refuses fail-closed and the
+/// death itself is never blocked by a refusal.
+pub static EXIT_NOTICES: Mutex<lifetime::ExitNoticeTable> =
+    Mutex::new(lifetime::ExitNoticeTable::new());
+
+/// Publish the terminal `(deceased, status)` transition. First-terminal-wins
+/// (a second record for the same incarnation is refused, never overwritten).
+/// When the rendezvous completes (`Delivered`), exactly the parked waiter is
+/// woken. A refusal (duplicate or full table) is silently ignored: the
+/// notice is best-effort, the teardown is not.
+pub fn note_thread_exit(identity: TcbIdentity, status: u64) {
+    let waiter = {
+        let mut table = EXIT_NOTICES.lock();
+        match table.record_exit(identity, status) {
+            Ok(lifetime::ExitDelivery::Delivered(waiter)) => Some(waiter),
+            _ => None,
+        }
+    };
+    if let Some(waiter) = waiter {
+        unblock_thread_exact(waiter.index, waiter.generation);
+    }
+}
+
+/// Park the SYS_EXIT_WAIT caller on the deceased's notice
+/// (register-before-exit) or meet an already staged death
+/// (exit-before-register). The caller must have published its wait state
+/// first (see the door arm); the table only records the rendezvous.
+pub fn exit_wait_register(
+    deceased: TcbIdentity,
+    waiter: TcbIdentity,
+) -> Result<lifetime::ExitDelivery, lifetime::ExitNoticeError> {
+    EXIT_NOTICES.lock().register_waiter(deceased, waiter)
+}
+
+/// Reap-once status read for the SYS_EXIT_WAIT caller that just woke (or
+/// met a staged death inline). Only the notified waiter, exactly once.
+pub fn exit_wait_claim(
+    deceased: TcbIdentity,
+    waiter: TcbIdentity,
+) -> Result<u64, lifetime::ExitNoticeError> {
+    EXIT_NOTICES.lock().claim_status(deceased, waiter)
+}
+
+/// Undo an exit-wait wait-state publication without switching: restores
+/// Running when the fence was never installed (door refused, or death
+/// already staged so the claim runs inline) and consumes only this wait's
+/// reply-target edge (which names the deceased), never another rendezvous's.
+pub fn unpublish_exit_wait(waiter: TcbIdentity, deceased: TcbIdentity) {
+    with_tcb_mut(waiter.index, |tcb| {
+        if tcb.generation != waiter.generation {
+            return;
+        }
+        if tcb.state == ThreadState::BlockedOnReceive {
+            tcb.state = ThreadState::Running;
+        }
+        tcb.take_reply_target(deceased);
+    });
+}
+
+/// Recycle a consumed exit-notice slot (post-claim teardown). Only a
+/// `Claimed` tombstone is recycled; live rendezvous survive the sweep.
+pub fn release_claimed_exit_notice(identity: TcbIdentity) -> bool {
+    EXIT_NOTICES.lock().release_if_claimed(identity)
+}
+
+/// Stamp the FAULTED terminal transition for the current thread. Called by
+/// the fault-delivery path before it parks the thread. First-terminal-wins:
+/// a faulted incarnation reports FAULTED even if a handler later resumes it
+/// and it exits orderly afterwards.
+pub fn note_current_fault_exit() {
+    let Some(idx) = current_thread_idx() else {
+        return;
+    };
+    let identity = match with_tcb_mut(idx, |tcb| TcbIdentity::new(idx, tcb.generation)) {
+        Some(identity) => identity,
+        None => return,
+    };
+    note_thread_exit(
+        identity,
+        lifetime::exit_status_word(lifetime::EXIT_CLASS_FAULTED, 0),
+    );
+}
+
 /// Post-switch reaper: runs in the NEXT thread's context with no scheduler
 /// lock held. The record is claimed once, the VSpace is destroyed with the
 /// owner's quiescence proven, and only then is the TCB slot erased.
@@ -3909,6 +4017,11 @@ fn reap_exited_thread(identity: TcbIdentity) {
     }
 
     remove_pending_exit(identity);
+
+    // D-door sweep integration (Lane 3, Wave 3): recycle the consumed
+    // notice slot. Only a `Claimed` tombstone is recycled; a staged, parked
+    // or undelivered rendezvous survives the sweep for a late waiter.
+    release_claimed_exit_notice(identity);
 
     // Bringup evidence: when the last pending exit is reaped and a
     // baseline exists, assert full conservation (PMM + typed registries).

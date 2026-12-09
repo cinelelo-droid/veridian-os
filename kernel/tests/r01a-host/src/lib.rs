@@ -5491,6 +5491,9 @@ mod aud055_tests;
 mod exit_notify_tests;
 
 #[cfg(test)]
+mod exit_wait_door_tests;
+
+#[cfg(test)]
 #[path = "../../../../init/src/grant_sources.rs"]
 mod init_grant_sources;
 
