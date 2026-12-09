@@ -9,7 +9,7 @@
 #   smp2/smp4 -> <cell>-<run>.verify.txt with "PASS: R2 Success aps=N mask=M"
 #
 # Modes:
-#   run      --smp N --run-id <cell>-<runNN> --out DIR [--repeat R]
+#   run      --smp N --run-id <cell>-<runNN> --out DIR
 #       Executes the base runner into <out>/{logs,esp,ovmf}, measures wall time
 #       with date +%s%N, then finalizes.
 #   finalize --smp N --run-id <cell>-<runNN> --out DIR [--time-file F] [--runner-rc R]
