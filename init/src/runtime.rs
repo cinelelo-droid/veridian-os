@@ -535,7 +535,7 @@ pub(crate) fn tcb_configure(
 ) -> u64 {
     unsafe {
         // Wave-13 integrator fix (Lane 8 verify12 REQUEST-CHANGES):
-        // the 6-arg syscall() leaves R12 unspecified, and the
+        // the six-argument syscall leaves R12 unspecified, and the
         // kernel reads the (R9, R12) pair verbatim — garbage R12
         // would be taken as an arg-block length. Pass the exact
         // legacy zero pair explicitly via syscall7.

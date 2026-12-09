@@ -62,7 +62,7 @@ fn lane8_wave12_argv_ordering_guard_len_copy_door_alloc_store_pin() {
     let carried_if = find_after(&arm, zeroed, "if arg_block_carried {");
     let len_gate = find_after(&arm, carried_if, "spawn::validate_arg_block_len(frame.r12 as usize)");
     let null_check = find_after(&arm, len_gate, "if frame.r9 == 0 {");
-    let copy = find_after(&arm, null_check, "usercopy::copy_from_user(");
+    let copy = find_after(&arm, null_check, "usercopy::copy_from_user_in_vspace(");
     let door = find_after(&arm, copy, "spawn::validate_entry_args_and_caps(");
     let alloc = find_after(&arm, door, "pmm.allocate(0)");
     let commit = find_after(&arm, alloc, "configure_user_thread_identity_checked(");
@@ -498,8 +498,9 @@ fn lane8_wave12_d1_seed_limits_typed_pin() {
     seven[0][0..8].copy_from_slice(b"VRD1FS\0\0");
     seven[0][8..12].copy_from_slice(&7u32.to_le_bytes());
     assert_eq!(D1BlockDriver::new(seven).err(), Some(VfsError::InvalidInput));
-    // 257 bytes: construction admits (valid D1), seeding refuses.
-    let over = vec![b'x'; 257];
+    // 4097 bytes (wave-13 cap lift 256 -> 4096): construction
+    // admits (valid D1), seeding refuses FileTooLarge.
+    let over = vec![b'x'; 4097];
     let driver = D1BlockDriver::new(d1_image(&[(b"big", 1, &over)])).unwrap();
     let mut fs = InMemoryMockFs::new();
     assert_eq!(driver.seed(&mut fs).err(), Some(VfsError::FileTooLarge));
@@ -542,7 +543,7 @@ fn lane8_wave12_d1_seed_rollback_reuses_slot_pin() {
     let attach = find_after(&reg, rollback, "set_block_backing(Some(backing))");
     assert!(construct < register && register < seed && seed < rollback && rollback < attach);
 
-    let over = vec![b'x'; 257];
+    let over = vec![b'x'; 4097];
     let mut srv = VfsServer::new();
     assert_eq!(
         srv.register_block_driver(FsDriverId(10), d1_image(&[(b"big", 1, &over)]))

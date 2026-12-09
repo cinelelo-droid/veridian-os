@@ -131,8 +131,8 @@ fn lane8_wave10_edit_accessor_only_new_take_pin() {
     let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
     assert_eq!(
         sched.matches("with_page_table_edit_locked").count(),
-        1,
-        "scheduler calls the accessor exactly once (the CONFIGURE funnel)"
+        2,
+        "scheduler calls the accessor exactly twice (CONFIGURE funnel + START arg delivery, wave-13)"
     );
 }
 

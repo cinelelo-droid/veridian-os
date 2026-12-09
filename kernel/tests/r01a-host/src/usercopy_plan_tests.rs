@@ -660,21 +660,23 @@ fn copy_from_core_mirrors_stored_plan_and_configure_edit_shape_pin() {
 
     // CONFIGURE site leg: EDIT precedes the caller THREADS lock which
     // precedes the copy call; no logging between EDIT and the copy.
+    // Scoped to the CONFIGURE arm: sec11 EDIT takes at earlier arms
+    // precede it in file order (wave-13 integration).
     let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
-    let edit_at = sys
-        .find("with_page_table_edit_locked")
-        .expect("first EDIT take in syscall/mod.rs is the CONFIGURE copy-in (proc12)");
-    // The CONFIGURE edit must precede both peer-copy edits: it is the
-    // first EDIT take in file order and its copy is the in-vspace
-    // copy-from, not a write_recv_output site.
-    let threads_at = sys[edit_at..]
+    let arm_at = sys.find("SYS_TCB_CONFIGURE =>").expect("CONFIGURE arm");
+    let copy_at = sys[arm_at..]
+        .find("usercopy::copy_from_user_in_vspace(")
+        .expect("CONFIGURE stored-plan copy-in call")
+        + arm_at;
+    let edit_at = sys[arm_at..copy_at]
+        .rfind("with_page_table_edit_locked")
+        .expect("CONFIGURE EDIT take precedes its copy-in")
+        + arm_at;
+    let threads_at = sys[edit_at..copy_at]
         .find("with_tcb_mut(caller_idx")
         .expect("caller THREADS lock inside CONFIGURE EDIT span")
         + edit_at;
-    let copy_at = sys[threads_at..]
-        .find("usercopy::copy_from_user_in_vspace(")
-        .expect("CONFIGURE stored-plan copy-in call")
-        + threads_at;
+    assert!(edit_at < threads_at && threads_at < copy_at);
     assert!(
         !sys[edit_at..copy_at].contains("serial_println"),
         "no logging may run under EDIT before the CONFIGURE copy"
