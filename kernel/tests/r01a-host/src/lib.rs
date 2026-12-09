@@ -7792,3 +7792,10 @@ mod lane8_wave44_census_pins;
 // paths, notice byte-identity (see header). Test-only.
 #[cfg(test)]
 mod lane8_wave44_sec_pins;
+// Lane 8 Wave-45 (sec43): shell door reachability census
+// post-Wave-43 — send-door opcode census (ReadDir/Open/Read/
+// Close only), no Write/Unlink/Rename/Create door in the
+// shell task, server serve arms for the mutating ops
+// (see header). Test-only; TESTED only.
+#[cfg(test)]
+mod lane8_wave45_sec_pins;
