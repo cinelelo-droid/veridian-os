@@ -1,14 +1,16 @@
 //! # LDD application-execution function family (`PROC`) — **v2 candidate, PROPOSED**
 //!
-//! PORT NOTE (`orch/lane5-parity`, from `alpha/l5-linux-bridge`):
+//! PORT NOTE (`orch/lane5-parity`, from `alpha/l5-linux-bridge`;
+//! `vbridge_contract` §6 codes landed on this line by
+//! `orch/lane5-vbcontract`):
 //! contract types only — no guest wiring. The normative items
 //! (constants, codecs, wait-status decomposition, job table) are
-//! verbatim; the `vbridge_contract` / `vmm_smoke` / `VBRIDGE-CONTRACT.md`
-//! references below describe the origin tree, where the frozen v1
-//! window `[1,1]` and the accepter live. None of those seams exists on
-//! this line yet, so the freeze-honouring pins (`r_l5_bridge`) are
-//! deferred with them — coverage here is this module's own unit tests,
-//! mounted host-side through `r01a-host`.
+//! verbatim; the `vmm_smoke` / `VBRIDGE-CONTRACT.md` references below
+//! describe the origin tree, where the frozen v1 window `[1,1]` and the
+//! accepter live. Those seams do not exist on this line yet, so the
+//! freeze-honouring pins (`r_l5_bridge`) are deferred with them —
+//! coverage here is this module's own unit tests, mounted host-side
+//! through `r01a-host`.
 //!
 //! The `vmm` (the Ring-3 accepter **A** of `kernel/docs/VBRIDGE-CONTRACT.md`)
 //! can drive devices through the LDD today: VB1 v1 carries
@@ -70,15 +72,6 @@
 //! hypervisor is made to run them.
 
 // ── Version gate ─────────────────────────────────────────────────────
-
-/// PORT ADAPTATION (this line has no `vbridge_contract` yet): the two
-/// VB1 §6 refusal codes this family reuses, values verbatim from the
-/// frozen v1 contract (`VB_ERR_UNSUPPORTED_VERSION = 2`,
-/// `VB_ERR_UNKNOWN_OP = 4`). When `vbridge_contract` lands on this
-/// line, delete these aliases and re-point the four uses below — the
-/// numeric contract is unchanged either way.
-pub const VB_ERR_UNSUPPORTED_VERSION: u32 = 2;
-pub const VB_ERR_UNKNOWN_OP: u32 = 4;
 
 /// The contract version that carries this family. `vbridge_contract`'s
 /// `VB_VERSION_MAX` is 1; a peer offering only the frozen window is
@@ -206,9 +199,9 @@ pub const fn export_permitted(version: u16, func_class: u16) -> Result<(), u32> 
         Ok(())
     } else if func_class == LDA_FUNC_CLASS_PROC || func_class == 1 || func_class == 2 {
         // A real class, wrong version for it.
-        Err(VB_ERR_UNSUPPORTED_VERSION)
+        Err(crate::vbridge_contract::VB_ERR_UNSUPPORTED_VERSION)
     } else {
-        Err(VB_ERR_UNKNOWN_OP)
+        Err(crate::vbridge_contract::VB_ERR_UNKNOWN_OP)
     }
 }
 
@@ -1008,13 +1001,13 @@ mod tests {
         assert!(!class_servable_at(LDA_VERSION, 4));
         assert_eq!(
             export_permitted(1, LDA_FUNC_CLASS_PROC),
-            Err(VB_ERR_UNSUPPORTED_VERSION)
+            Err(crate::vbridge_contract::VB_ERR_UNSUPPORTED_VERSION)
         );
         assert_eq!(export_permitted(1, 1), Ok(()));
         assert_eq!(export_permitted(LDA_VERSION, LDA_FUNC_CLASS_PROC), Ok(()));
         assert_eq!(
             export_permitted(LDA_VERSION, 9),
-            Err(VB_ERR_UNKNOWN_OP)
+            Err(crate::vbridge_contract::VB_ERR_UNKNOWN_OP)
         );
     }
 
