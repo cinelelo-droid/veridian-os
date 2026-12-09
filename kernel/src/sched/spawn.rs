@@ -73,7 +73,7 @@
 //!   direct `create_managed_user_thread` call bypasses this door with
 //!   a kernel-created root; funnel-level hardening remains with the
 //!   scheduler owner (see below).
-//! - `SYS_TCB_CONFIGURE` (Lane 3 proc5, narrowed proc6):
+//! - `SYS_TCB_CONFIGURE` (Lane 3 proc5, narrowed proc6/proc7):
 //!   entry-window admission is wired at the syscall door, single
 //!   arm, before any stack allocation and before
 //!   `configure_user_thread_identity` commits the entry. The door
@@ -100,17 +100,41 @@
 //!   must re-pass [`validate_entry_mapped`]. Any divergence
 //!   (unmapped, remapped, supervisor, or NX) refuses fail-closed
 //!   with zero identity change, releasing an auto-provisioned
-//!   stack exactly as commit failure does. Narrowed residual gap:
-//!   the remaining window is between the final re-walk's
-//!   `vspace_thread_admission_end` in the arm and the identity
-//!   commit inside `configure_user_thread_identity` (including
-//!   inside the funnel, after its own admission begin): the
-//!   admission guard serialises only VSpace teardown, never owner
-//!   unmap/remap, so a concurrent unmap/remap of the entry page by
-//!   the VSpace owner in that window still races the commit.
-//!   Closing it fully needs the page-table edit lock held across
-//!   the final re-walk and the funnel commit, or a re-walk inside
-//!   `configure_user_thread_identity` (scheduler owner).
+//!   stack exactly as commit failure does. Proc7 closes the
+//!   remaining arm-to-funnel window: the arm calls
+//!   `configure_user_thread_identity_checked` with the first
+//!   walk's levels as the baseline, and the funnel re-walks
+//!   `inspect_page(entry)` a third time under its own admission
+//!   guard and the target THREAD lock, immediately before the
+//!   first commit assignment. The fresh levels must re-validate
+//!   and match the baseline ([`walk_levels_unchanged`], accessed/
+//!   dirty masked); any divergence or failed validation refuses
+//!   before any identity field is touched — zero identity change,
+//!   reason reported as the [`SpawnError`] reason
+//!   (`spn-entry-unmapped` class), and the arm's existing
+//!   commit-failure cleanup releases an auto-provisioned stack.
+//!   The plain `configure_user_thread_identity` entry applies the
+//!   same fresh-walk validation standalone (no baseline), so
+//!   direct funnel callers are admission-checked at commit too.
+//!   Guard discipline: the funnel's admission begin/end bookend
+//!   the commit exactly as before, and `inspect_page` takes no
+//!   lock and allocates nothing while the THREAD lock is held, so
+//!   the re-walk introduces no new lock ordering. Remaining
+//!   residual: neither the admission guard nor the THREAD lock
+//!   serialises against a concurrent owner map/unmap/remap, which
+//!   serialises on `mm::vmm`'s private `PAGE_TABLE_EDIT_LOCK`
+//!   (`map_page`/`unmap_page`); an owner edit landing between the
+//!   funnel's `inspect_page` read and its first commit assignment
+//!   can still race the commit. Closing even that window needs
+//!   the edit lock held across the funnel inspect and commit:
+//!   expose a `pub(crate)` guard accessor for
+//!   `PAGE_TABLE_EDIT_LOCK` in `mm::vmm` (not owned in proc7),
+//!   acquire it in the funnel after the THREAD lock (order:
+//!   admission, then THREAD, then edit) and release it after the
+//!   commit assignments — an audit must first prove no path takes
+//!   a THREAD lock while holding the edit lock, and that the TLB
+//!   shootdown performed under the edit lock never waits on a
+//!   THREAD-lock holder.
 //! - Direct `create_user_thread` callers bypass the doors; today the
 //!   two doors above are its only callers. Funnel-level hardening is
 //!   left to the scheduler owner.
@@ -267,6 +291,31 @@ pub fn exec_window_for_pte_walk(entry: u64, levels: &[u64]) -> Option<ExecWindow
         base: entry & !(ENTRY_PAGE_SIZE - 1),
         len: ENTRY_PAGE_SIZE,
     })
+}
+
+/// Accessed (bit 5) / dirty (bit 6) mask: the CPU may set these bits in a
+/// walked entry with no owner edit, so divergence checks between two
+/// walks mask them out (every other bit is mapping identity).
+pub const WALK_AD_MASK: u64 = (1 << 5) | (1 << 6);
+
+/// True when two walked level sequences describe the same mapping:
+/// same length (and non-empty — an empty walk is no evidence) with
+/// every level equal once accessed/dirty bits are masked out (see
+/// [`WALK_AD_MASK`]). Used by the `SYS_TCB_CONFIGURE` arm re-walk
+/// (proc6) and by the scheduler funnel re-walk (proc7) so both checks
+/// share one definition. Allocation-free.
+pub fn walk_levels_unchanged(baseline: &[u64], fresh: &[u64]) -> bool {
+    if baseline.is_empty() || baseline.len() != fresh.len() || baseline.len() > 4 {
+        return false;
+    }
+    let mut seen = 0usize;
+    while seen < baseline.len() {
+        if baseline[seen] & !WALK_AD_MASK != fresh[seen] & !WALK_AD_MASK {
+            return false;
+        }
+        seen += 1;
+    }
+    true
 }
 
 /// Checks 1–2: entry-point shape, then executable-window coverage.
