@@ -9798,4 +9798,139 @@ mod tests {
         queue_raw_assert_drained(&t);
         assert_eq!(queue_raw_seek_cur(&mut t, pid, rid + 1, h), 1000);
     }
+
+    // (3) Full cat lifecycle on the queue transport, mirroring the
+    // shell `cat` sequence: open RDONLY and capture the handle from
+    // the Open reply payload, read in 256-byte stages until a short
+    // read, close, then a second Read on the closed handle is
+    // refused (BadHandle, zero bytes, no trailer) and an Open of a
+    // missing path is refused (NotFound, INVALID handle payload).
+    #[test]
+    fn serve_queue_cat_open_read_until_short_close_then_refused() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let pattern = data_pattern(600);
+        let wh = queue_raw_create_file(&mut t, pid, 4201, b"/catlife");
+        queue_raw_write_trailer(&mut t, pid, 4202, wh, &pattern);
+        let frame = serve_frame(VfsOpcode::Close, 4203, pid, wh, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Close);
+        assert_eq!(r.request_id, 4203);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 0);
+        queue_raw_assert_drained(&t);
+
+        // Cat open: capture the handle from the reply payload.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            4204,
+            pid,
+            VfsHandle::INVALID,
+            u64::from(OpenFlags::RDONLY.raw()),
+            0,
+            b"/catlife",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Open);
+        assert_eq!(r.request_id, 4204);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 8);
+        let h = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_ne!(h, VfsHandle::INVALID);
+        assert_eq!(h.raw(), get_u64(&r.payload, 0));
+        queue_raw_assert_drained(&t);
+
+        // Read until short, gathering the data-trailer bytes.
+        const STAGE: u64 = 256;
+        let mut rid = 4205u64;
+        let mut gathered: Vec<u8> = Vec::new();
+        let mut reads = 0u32;
+        let final_n: u64;
+        loop {
+            let frame = serve_frame(VfsOpcode::Read, rid, pid, h, STAGE, 0, b"", None);
+            queue_raw_send(&mut t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(&mut t);
+            assert_eq!(r.opcode, VfsOpcode::Read);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, pid);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+            assert_eq!(r.payload_size, 8);
+            let n = get_u64(&r.payload, 0);
+            let (total_len, _chunks, decoded) = queue_raw_recv_trailer(&mut t);
+            assert_eq!(total_len as u64, n);
+            assert_eq!(decoded.len() as u64, n);
+            gathered.extend_from_slice(&decoded);
+            queue_raw_assert_drained(&t);
+            reads += 1;
+            rid += 1;
+            assert!(reads <= 10, "cat loop must terminate on a short read");
+            if n < STAGE {
+                final_n = n;
+                break;
+            }
+        }
+        assert_eq!(reads, 3);
+        assert_eq!(final_n, 600 % STAGE);
+        assert_eq!(gathered, pattern);
+
+        // Close the cat handle.
+        let frame = serve_frame(VfsOpcode::Close, rid, pid, h, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Close);
+        assert_eq!(r.request_id, rid);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 0);
+        queue_raw_assert_drained(&t);
+        rid += 1;
+
+        // Second Read on the closed handle is refused: BadHandle,
+        // zero bytes in the payload, and no data trailer queued.
+        let frame = serve_frame(VfsOpcode::Read, rid, pid, h, STAGE, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Read);
+        assert_eq!(r.request_id, rid);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsError::BadHandle.to_result_code().raw());
+        assert_eq!(r.payload_size, 8);
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        queue_raw_assert_drained(&t);
+        rid += 1;
+
+        // Open of a missing path is refused with the INVALID shape:
+        // NotFound result and an INVALID (zero) handle payload.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            rid,
+            pid,
+            VfsHandle::INVALID,
+            u64::from(OpenFlags::RDONLY.raw()),
+            0,
+            b"/catmissing",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Open);
+        assert_eq!(r.request_id, rid);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        assert_eq!(r.payload_size, 8);
+        assert_eq!(VfsHandle::new(get_u64(&r.payload, 0)), VfsHandle::INVALID);
+        assert_eq!(get_u64(&r.payload, 0), VfsHandle::INVALID.raw());
+        queue_raw_assert_drained(&t);
+    }
 }
