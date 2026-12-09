@@ -5865,3 +5865,11 @@ mod lane8_wave10_pins;
 // correlation precedence/codes (see the module header).
 #[cfg(test)]
 mod lane8_wave11_pins;
+
+// Lane 8 Wave-12 (fresh verification of cb3f1bc83): argv carriage
+// ordering + zero-pair wrappers (init-runtime R12 exposure),
+// D1BlockDriver flush/seed/rollback, CREATE|EXCL precedence at
+// driver/client/D1 layers, caps single-bound equivalence (see
+// the module header).
+#[cfg(test)]
+mod lane8_wave12_pins;
