@@ -300,6 +300,20 @@ log "[QEMU] log=$log_path timeout=${timeout_s}s features=$kernel_features iommu=
 cmd_side="${log_path%.log}.cmd.txt"
 cpu_model="$(lscpu 2>/dev/null | sed -n 's/^Model name:[[:space:]]*//p' | head -n 1)"
 load_avg="$(uptime 2>/dev/null)"
+# Derived backend env prefix (tools/boot_backend.sh detect_boot_backend):
+# WSL2 when the kernel release names microsoft-standard-WSL2, else LINUX;
+# UNKNOWN fail-closed when the release cannot be determined. The accel
+# suffix stays from --accel (validated kvm|tcg above), as before.
+kernel_release="${BOOT_BACKEND_KERNEL_RELEASE-$(uname -r 2>/dev/null)}"
+if [[ -n "$kernel_release" ]]; then
+    env_label="LINUX"
+    case "$kernel_release" in
+        *WSL2*|*microsoft-standard*) env_label="WSL2" ;;
+    esac
+    backend_label="${env_label}-${accel^^}"
+else
+    backend_label="UNKNOWN"
+fi
 {
     echo "timestamp_start=$(date -Iseconds)"
     echo "features=$kernel_features"
@@ -310,7 +324,7 @@ load_avg="$(uptime 2>/dev/null)"
     echo "repeat=$repeat_n"
     echo "storage_d1=$storage_d1"
     echo "disk_sha256=$(if [[ -n "${blk_disk:-}" ]]; then sha256sum "$blk_disk" | awk '{print $1}'; else echo none; fi)"
-    echo "backend=WSL2-${accel^^}"
+    echo "backend=$backend_label"
     echo "host=$(uname -a)"
     echo "cpu_model=$cpu_model"
     echo "load_avg=$load_avg"
