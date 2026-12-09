@@ -81,6 +81,15 @@
 
 #![no_std]
 
+// Heap fallback for the largest fixed-size tables only (the big arrays
+// inside `FsPool`, `MountRegistry`, `MockUserMemory` and the large
+// `VfsServer` member tables). The crate stays `no_std`: `alloc` is
+// provided by `build-std` for freestanding targets and by `std` for
+// host tests. Moves of these types then copy pointers instead of
+// hundreds of KiB, so construction and by-value transfer fit comfortably
+// on default test-thread stacks.
+extern crate alloc;
+
 pub mod block_transport;
 pub mod client;
 pub mod error;

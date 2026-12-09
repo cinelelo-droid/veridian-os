@@ -197,9 +197,13 @@ impl DriverHandle {
 /// Each driver gets its own filesystem when registered.  This keeps the
 /// [`MockFsDriver`] struct small (no inline fs data) so that
 /// [`DriverRegistry`] fits on a 2 MB stack.
+///
+/// The pool array lives on the heap so that moving an [`FsPool`] (and,
+/// transitively, a [`VfsServer`]) by value copies a pointer, not the
+/// whole table.  All accessors behave exactly as before.
 #[derive(Clone)]
 pub struct FsPool {
-    fses: [Option<InMemoryMockFs>; VFS_MAX_DRIVERS],
+    fses: alloc::boxed::Box<[Option<InMemoryMockFs>; VFS_MAX_DRIVERS]>,
 }
 
 impl Default for FsPool {
@@ -209,10 +213,10 @@ impl Default for FsPool {
 }
 
 impl FsPool {
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         const NONE: Option<InMemoryMockFs> = None;
         Self {
-            fses: [NONE; VFS_MAX_DRIVERS],
+            fses: alloc::boxed::Box::new([NONE; VFS_MAX_DRIVERS]),
         }
     }
 
@@ -2134,18 +2138,25 @@ impl HandleDeliveryTable {
 
 /// Mock VFS server skeleton that ties together namespace resolution,
 /// driver dispatch, and open file tracking.
+///
+/// Every large fixed-size table lives on the heap behind a `Box`, so a
+/// `VfsServer` (and an [`InProcessVfsTransport`](crate::inprocess_transport::InProcessVfsTransport)
+/// wrapping one) is a handful of pointers: moving one by value copies
+/// pointers instead of hundreds of KiB, and construction plus chained
+/// by-value transfers fit comfortably on default test-thread stacks.
+/// All accessors behave exactly as before.
 #[derive(Clone)]
 pub struct VfsServer {
-    namespace_table: NamespaceTable,
+    namespace_table: alloc::boxed::Box<NamespaceTable>,
     mount_registry: MountRegistry,
     process_namespaces: ProcessNamespaceMap,
-    driver_registry: DriverRegistry,
-    open_files: OpenFileTable,
+    driver_registry: alloc::boxed::Box<DriverRegistry>,
+    open_files: alloc::boxed::Box<OpenFileTable>,
     fs_pool: FsPool,
     /// Security credentials per process.
-    process_security: ProcessSecurityMap,
-    delegation_table: DelegationTable,
-    delivery_table: HandleDeliveryTable,
+    process_security: alloc::boxed::Box<ProcessSecurityMap>,
+    delegation_table: alloc::boxed::Box<DelegationTable>,
+    delivery_table: alloc::boxed::Box<HandleDeliveryTable>,
 }
 
 impl fmt::Debug for VfsServer {
@@ -2166,15 +2177,15 @@ impl VfsServer {
     /// Create a new empty VFS server.
     pub fn new() -> Self {
         Self {
-            namespace_table: NamespaceTable::new(),
+            namespace_table: alloc::boxed::Box::new(NamespaceTable::new()),
             mount_registry: MountRegistry::new(),
             process_namespaces: ProcessNamespaceMap::new(),
-            driver_registry: DriverRegistry::new(),
-            open_files: OpenFileTable::new(),
+            driver_registry: alloc::boxed::Box::new(DriverRegistry::new()),
+            open_files: alloc::boxed::Box::new(OpenFileTable::new()),
             fs_pool: FsPool::new(),
-            process_security: ProcessSecurityMap::new(),
-            delegation_table: DelegationTable::new(),
-            delivery_table: HandleDeliveryTable::new(),
+            process_security: alloc::boxed::Box::new(ProcessSecurityMap::new()),
+            delegation_table: alloc::boxed::Box::new(DelegationTable::new()),
+            delivery_table: alloc::boxed::Box::new(HandleDeliveryTable::new()),
         }
     }
 
@@ -8232,51 +8243,64 @@ mod tests {
     fn test_vfs_server_not_excessive() {
         let s = core::mem::size_of::<VfsServer>();
         // VfsServer must fit in a kernel static allocation or a small
-        // heap region.  Upper bound: 512 KB.
+        // heap region.  Upper bound: 8 KiB.
         //
-        // NOTE: the dominant component is MountRegistry, which keeps
-        // 64 slots of NormalizedPath (~4 KB each).  This makes VfsServer
-        // too large for practical stack use.  In production the VFS
-        // server must be placed in static memory (e.g. as a kernel
-        // global) or backed by a kernel-managed heap.  See
-        // PORT_MANIFEST.md ("Footprint").
+        // History: the server once measured ~464 KB by value (dominated
+        // by MountRegistry at ~258 KB), which aborted host tests on
+        // default thread stacks whenever it moved by value.  Every
+        // large fixed-size table is now heap-boxed, leaving a struct
+        // of ~1.6 KB.  The 8 KiB cap fails if ANY table is un-boxed
+        // again (the smallest boxed table is ~8 KB on its own).
         assert!(
-            s <= 512 * 1024,
-            "VfsServer size = {} bytes ({:.1} KB); exceeds 512 KB",
+            s <= 8 * 1024,
+            "VfsServer size = {} bytes ({:.1} KB); exceeds 8 KiB",
             s,
             s as f64 / 1024.0
         );
     }
 
     #[test]
-    fn test_vfs_server_too_large_for_stack() {
+    fn test_vfs_server_fits_on_stack() {
         // 32 KB is a conservative stack-size limit for kernel threads
-        // on embedded/real-time targets.  VfsServer (~405 KB) far
-        // exceeds this, confirming that it must be a static/heap
-        // allocation, not a stack object.
+        // on embedded/real-time targets.  VfsServer (~1.6 KB) now fits
+        // comfortably, so construction and chained by-value transfers
+        // (e.g. into InProcessVfsTransport) no longer overflow default
+        // host test-thread stacks.  This inverts the old
+        // 'no stack allocation' invariant: shrinking below this bound
+        // is the requirement, and this test fails if the type bloats
+        // past it again.
         let s = core::mem::size_of::<VfsServer>();
         assert!(
-            s > 32 * 1024,
-            "VfsServer size = {} bytes; expected > 32 KB to enforce \
-             'no stack allocation' invariant",
+            s <= 32 * 1024,
+            "VfsServer size = {} bytes; expected <= 32 KB to preserve \
+             the stack-placeable invariant",
             s
         );
     }
 
     #[test]
-    fn test_mount_registry_dominates_vfs_server() {
-        // The registry stores one NormalizedPath (4 KB) per mount.
-        // With 64 mounts that's ~256 KB — confirm the registry is the
-        // largest single contributor so we don't accidentally grow
-        // the server in unrelated fields.
+    fn test_boxed_tables_stay_pointer_sized() {
+        // FsPool (~34 KB), MountRegistry (~258 KB) and MockUserMemory
+        // (~132 KB) keep their fixed-size arrays on the heap.  Each
+        // wrapper must stay pointer-sized so that moving one by value
+        // copies a pointer, not the whole table.
+        let pool = core::mem::size_of::<FsPool>();
         let reg = core::mem::size_of::<crate::mount::MountRegistry>();
-        let server = core::mem::size_of::<VfsServer>();
+        let mem = core::mem::size_of::<crate::memory::MockUserMemory>();
         assert!(
-            reg * 2 > server,
-            "MountRegistry ({}) should be > 50% of VfsServer ({}); \
-             unexpected growth elsewhere",
-            reg,
-            server
+            pool <= 64,
+            "FsPool size = {} bytes; expected pointer-sized (<= 64)",
+            pool
+        );
+        assert!(
+            reg <= 64,
+            "MountRegistry size = {} bytes; expected pointer-sized (<= 64)",
+            reg
+        );
+        assert!(
+            mem <= 64,
+            "MockUserMemory size = {} bytes; expected pointer-sized (<= 64)",
+            mem
         );
     }
 
@@ -8312,11 +8336,12 @@ mod tests {
     #[test]
     fn test_mount_registry_not_excessive() {
         let s = core::mem::size_of::<crate::mount::MountRegistry>();
+        // The 64-slot entry array (~258 KB) is heap-boxed; the wrapper
+        // must stay pointer-sized.
         assert!(
-            s <= 300 * 1024,
-            "MountRegistry size = {} bytes ({:.1} KB); exceeds 300 KB",
-            s,
-            s as f64 / 1024.0
+            s <= 64,
+            "MountRegistry size = {} bytes; exceeds 64 bytes (box removed?)",
+            s
         );
     }
 
@@ -10889,8 +10914,8 @@ mod tests {
     fn test_phase4g_vfs_server_footprint() {
         let s = core::mem::size_of::<VfsServer>();
         assert!(
-            s < 512 * 1024,
-            "VfsServer size = {} bytes ({:.1} KiB); expected < 512 KiB",
+            s <= 8 * 1024,
+            "VfsServer size = {} bytes ({:.1} KiB); expected <= 8 KiB",
             s,
             s as f64 / 1024.0
         );
@@ -10954,7 +10979,15 @@ mod tests {
         assert_eq!(core::mem::size_of::<OpenFileEntry>(), 96);
         assert_eq!(core::mem::size_of::<OpenFileTable>(), 24584);
         assert_eq!(core::mem::size_of::<CleanupReport>(), 12);
-        assert_eq!(core::mem::size_of::<VfsServer>(), 464688);
+        // VfsServer was 464688 bytes by value before the tables were
+        // heap-boxed; it must stay small enough for stack use.  A
+        // bounded (not exact) assert tolerates toolchain padding drift
+        // while still failing if any table is un-boxed again.
+        assert!(
+            core::mem::size_of::<VfsServer>() <= 8 * 1024,
+            "VfsServer size = {} bytes; expected <= 8 KiB",
+            core::mem::size_of::<VfsServer>()
+        );
     }
     // =======================================================================
     // Phase 4I-A2 - Server Structures

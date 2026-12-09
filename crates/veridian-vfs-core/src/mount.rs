@@ -328,9 +328,13 @@ impl MountTable {
 /// `VFS_MAX_GLOBAL_MOUNTS` is deliberately larger than `VFS_MAX_MOUNTS`
 /// to allow multiple namespaces each to have their own mount entries
 /// without quickly exhausting the pool.
+///
+/// The entry array (~258 KiB) lives on the heap so that moving a
+/// [`MountRegistry`] by value copies a pointer, not the whole table.
+/// All accessors behave exactly as before.
 #[derive(Clone)]
 pub struct MountRegistry {
-    entries: [Option<MountEntry>; VFS_MAX_GLOBAL_MOUNTS],
+    entries: alloc::boxed::Box<[Option<MountEntry>; VFS_MAX_GLOBAL_MOUNTS]>,
     next_id: u64,
 }
 
@@ -351,10 +355,10 @@ impl Default for MountRegistry {
 
 impl MountRegistry {
     /// Create an empty mount registry.
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         const NONE: Option<MountEntry> = None;
         Self {
-            entries: [NONE; VFS_MAX_GLOBAL_MOUNTS],
+            entries: alloc::boxed::Box::new([NONE; VFS_MAX_GLOBAL_MOUNTS]),
             next_id: 1,
         }
     }
