@@ -7683,6 +7683,13 @@ mod lane8_wave39_pins;
 // cspace audit (see header).
 #[cfg(test)]
 mod lane8_wave41_f1_pins;
+// Lane 3 Wave-42 (proc41): F1 dedicated server cspace
+// implementation-readiness audit. Fresh body verification of the
+// wave41 spec steps (configure arg semantics, root install,
+// build rights, sequencing, serve need); spec only, no
+// production change (see header).
+#[cfg(test)]
+mod lane8_wave42_f1_pins;
 // Lane 8 Wave-41 (shell Read-trailer drain): trailer derivation,
 // bounded drain census, cat not wired (see header).
 #[cfg(test)]
