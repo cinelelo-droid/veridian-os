@@ -200,6 +200,35 @@ GRANT_THEN_READINESS_REFUSAL_SEQUENCE = (
 )
 
 
+# Wave-42 shell-door notice pin (Lane 6): the ls/cat arms in
+# init/src/main.rs execute_command frame a VFS door attempt first
+# (ReadDir for ls, Open for cat) and fail closed to the
+# shell_filecmds conditional/error notices on every non-success
+# outcome. The cat arm prints the conditional notice
+# unconditionally on Ok(parse_cat) (main.rs write_conditional
+# b"cat"); the ls arm prints it only when the door reply did not
+# yield a decoded entry (main.rs write_conditional b"ls"). A
+# printable cmd token passes emit_display verbatim, so the
+# composed lines are "<cmd>" plus the suffix literal in
+# shell_filecmds::write_conditional; parse failures compose the
+# usage/missing-path lines via shell_filecmds::write_error.
+# No line here has a BOOT_STEP_PATTERNS entry, so the notices
+# earn zero boot-step credit and the verdict stays governed by
+# the three core markers plus the sidecar exit status, per the
+# parser contract in serial_log_markers.py (classify ignores
+# boot markers entirely; the pattern census stays at 22 keys).
+# Synthetic fixtures only.
+SHELL_DOOR_NOTICES = (
+    "cat: VFS unavailable in this build (guest end-to-end "
+    "is conditional).\n"
+    "ls: VFS unavailable in this build (guest end-to-end "
+    "is conditional).\n"
+    "cat: missing path. Usage: cat <path>\n"
+    "Usage: cat <path>\n"
+    "Usage: ls [path]\n"
+)
+
+
 def verdict_of(log, sidecar_text):
     parsed = slm.parse_serial_log(log)
     sidecar = slm.parse_sidecar(sidecar_text) if sidecar_text is not None else None
@@ -1728,6 +1757,109 @@ class GrantRefusalSequenceTests(unittest.TestCase):
         ) + PARTIAL_GRANT_REFUSAL_SEQUENCE
         verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
         self.assertEqual(parsed["markers_found"], 2)
+        self.assertEqual(verdict, "RED")
+
+
+class ShellDoorNoticeTests(unittest.TestCase):
+    def test_cat_ls_door_notice_literals_exist_in_source(self):
+        # Enumerated by grep of the ls/cat arms in execute_command
+        # (init/src/main.rs, read-only here) and the notice writers
+        # in init/src/shell_filecmds.rs. The cat conditional notice
+        # is unconditional on a successful parse (the door attempt
+        # result is discarded); the ls conditional notice fires
+        # only when no decoded entry was printed. Parse failures
+        # route to write_error in both arms.
+        root = Path(__file__).resolve().parent.parent
+        main_text = (root / "init/src/main.rs").read_text(encoding="utf-8")
+        for literal in (
+            "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::ReadDir, path)",
+            'shell_filecmds::write_conditional(&mut emit, b"ls")',
+            'shell_filecmds::write_error(&mut emit, b"ls", shown, e)',
+            "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Open, path)",
+            'shell_filecmds::write_conditional(&mut emit, b"cat")',
+            'shell_filecmds::write_error(&mut emit, b"cat", shown, e)',
+        ):
+            self.assertIn(literal, main_text, f"{literal!r} not in init main")
+        self.assertEqual(
+            main_text.count('write_conditional(&mut emit, b"cat")'), 1
+        )
+        self.assertEqual(
+            main_text.count('write_conditional(&mut emit, b"ls")'), 1
+        )
+        # ls conditional fires only behind the not-printed guard.
+        self.assertIn("if !printed {", main_text)
+        self.assertLess(
+            main_text.index("if !printed {"),
+            main_text.index('shell_filecmds::write_conditional(&mut emit, b"ls")'),
+        )
+        cmds_text = (root / "init/src/shell_filecmds.rs").read_text(
+            encoding="utf-8"
+        )
+        for literal in (
+            'emit(b": VFS unavailable in this build '
+            '(guest end-to-end is conditional).\\r\\n");',
+            'b"Usage: ls [path]\\r\\n"',
+            'b"Usage: cat <path>\\r\\n"',
+            'emit(b": missing path. ");',
+        ):
+            self.assertIn(literal, cmds_text, f"{literal!r} not in shell_filecmds")
+        # Fixture shape: composed "<cmd>" + conditional suffix for
+        # both arms, plus the parse-failure usage lines.
+        self.assertIn(
+            "cat: VFS unavailable in this build (guest end-to-end "
+            "is conditional).\n",
+            SHELL_DOOR_NOTICES,
+        )
+        self.assertIn(
+            "ls: VFS unavailable in this build (guest end-to-end "
+            "is conditional).\n",
+            SHELL_DOOR_NOTICES,
+        )
+        # Parser body census: no pattern matches any composed
+        # door-notice line, anchored or unanchored.
+        for line in SHELL_DOOR_NOTICES.splitlines():
+            for name, pat in slm.BOOT_STEP_PATTERNS.items():
+                self.assertFalse(
+                    pat.match(line),
+                    f"{name} must not match door notice line: {line!r}",
+                )
+                self.assertFalse(
+                    pat.match("note: " + line),
+                    f"{name} must not match unanchored line: {line!r}",
+                )
+
+    def test_shell_door_notices_no_boot_credit_verdict_green(self):
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG + SHELL_DOOR_NOTICES, GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(parsed["boot_status"], "absent")
+        self.assertEqual(verdict, "GREEN")
+        # Beside the full advisory census the notices add nothing.
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG + BOOT_LOG + SHELL_DOOR_NOTICES, GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["boot_markers_found"], 22)
+        self.assertEqual(parsed["boot_status"], "complete")
+        self.assertEqual(verdict, "GREEN")
+
+    def test_shell_door_notices_cannot_rescue_and_sidecar_gates(self):
+        log = GREEN_LOG.replace(
+            "[R02BI3AF0] BSP-only before INIT\n", ""
+        ) + SHELL_DOOR_NOTICES
+        verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 2)
+        self.assertFalse(parsed["markers"]["marker_r02bi3af0"])
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(verdict, "RED")
+        verdict, _, _ = verdict_of(GREEN_LOG + SHELL_DOOR_NOTICES, None)
+        self.assertEqual(verdict, "INCOMPLETE")
+        verdict, _, sidecar = verdict_of(
+            GREEN_LOG + SHELL_DOOR_NOTICES,
+            "iter1_exit_status=1\niter1_timeout_status=not_timed_out\n",
+        )
+        self.assertEqual(sidecar["exit_status"], 1)
         self.assertEqual(verdict, "RED")
 
 
