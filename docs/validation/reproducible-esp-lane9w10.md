@@ -109,12 +109,33 @@ rc 0.
 and re-verified green beside this work (digest matches
 `tools/image-sha256.pin`). The D1 image and the ESP tar are different
 artifacts. A future `esp` step in `build-image.sh` should call
-`tools/build-esp.sh` so the tar flags live in one place. Eight bare
-`tar --format=ustar -cf` call sites remain in the boot runners
+`tools/build-esp.sh` so the tar flags live in one place.
+
+Closure (waves 5-12, Lane 6): the eight bare
+`tar --format=ustar -cf` call sites in the boot runners
 (`run-phase4-virtio.sh`, `run-iommu-kvm.sh`, `run-qemu-linux-kvm.sh`
-×2, `run-r02b-ilc-kvm.sh`, `run-r02bi3a-kvm.sh`,
-`run-r02bi3af-kvm.sh`, `run-r02bi3ar2-kvm.sh`); migrating them to the
-normalised builder changes boot inputs and is out of scope here.
+×2 branches of one construction, `run-r02b-ilc-kvm.sh`,
+`run-r02bi3a-kvm.sh`, `run-r02bi3af-kvm.sh`, `run-r02bi3ar2-kvm.sh`)
+were all migrated to `tools/build-esp.sh`, preserving stage dir and
+member lists; `tools/test_run_phase4_esp.sh` section 3 asserts zero
+bare-tar sites remain in `tools/run-*.sh`. No migration work remains
+in the runners.
+
+Post-migration audit (wave 13, Lane 6 boot12): every other
+tar/cpio/image construction in `tools/` was inventoried and pinned
+by fixture section 6. The single bare `initramfs.tar` site left is
+`tools/create-disk.ps1` (PowerShell/Windows `tar` from `target/`
+with `$initramfsEntries` member sets): payload-identical in shape to
+the migrated runners, but not migrated, because `build-esp.sh`
+requires GNU tar flags (`--sort`/`--numeric-owner`/`--mode`), bash
+and `sha256sum`, which the Windows PowerShell path does not
+guarantee (its FAT ESP image is likewise a 64 MiB zero-filled
+placeholder relying on QEMU `fat:rw:directory` mode, not an
+`mkfs`/`mtools` construction). No `tools/` script constructs a cpio
+archive; `run-qemu-linux-kvm.sh` only validates the Linux newc
+payload read-only (magic `070701`). The D1 image
+(`build-image.sh` + `build_d1_disk.py`) remains a separate,
+already twice-built reproducible artifact.
 
 ## 7. Status
 

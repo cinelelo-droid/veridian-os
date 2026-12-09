@@ -24,6 +24,21 @@
 # were branches of one initramfs.tar construction (multiprocess on/off
 # member sets in build_disk()), not differently-shaped tar uses, so
 # the unified tar_entries call above migrates both.
+#
+# Post-migration audit (Lane 6 boot12): every other tar/cpio/image
+# construction in tools/ was inventoried (section 6). Only one bare
+# initramfs.tar site remains outside the migrated runners:
+# tools/create-disk.ps1 (Windows/PowerShell shape: cwd=target/,
+# $initramfsEntries member sets, Windows tar). It is NOT migrated to
+# build-esp.sh -- that script requires GNU tar (--sort/--numeric-owner/
+# --mode), bash and sha256sum, which the Windows PowerShell path does
+# not guarantee -- so it is pinned here instead. The D1 disk image
+# (build-image.sh + build_d1_disk.py, pure-Python 8 MiB raw image,
+# double-build verified) is a different artifact, also pinned. No
+# tools/ script constructs a cpio archive (run-qemu-linux-kvm.sh only
+# validates a newc cpio payload read-only). The bare-tar replica in
+# run_case below is the intentional before/after oracle, not a
+# production construction.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RUNNER="$ROOT/tools/run-phase4-virtio.sh"
@@ -206,6 +221,68 @@ if bash "$BUILD_ESP" "$TMP/missing/out.tar" "$TMP/missing/stage" registry.elf no
     bad "missing member accepted"
 else
     ok "missing member fails closed"
+fi
+
+# 6. Post-migration audit pins (Lane 6 boot12): non-runner constructions.
+# 6a. create-disk.ps1 bare tar pinned (Windows shape, not migrated; see
+# header). Exactly one site, both member sets, cwd=target/ preserved.
+PS1="$ROOT/tools/create-disk.ps1"
+if [[ "$(grep -cF 'tar --format=ustar -cf initramfs.tar $initramfsEntries' "$PS1" || true)" -eq 1 ]] \
+    && grep -qF '$initramfsEntries = @("llm_agent.elf", "dummy.safetensors")' "$PS1" \
+    && grep -qF '$initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "dummy.safetensors")' "$PS1" \
+    && grep -qF 'Set-Location target' "$PS1"; then
+    ok "create-disk.ps1: pinned single bare-tar site (Windows shape; build-esp.sh migration would need GNU tar/bash on Windows)"
+else
+    bad "create-disk.ps1 bare-tar pin drift"
+fi
+
+# 6b. create-disk.ps1 FAT ESP image is a zero-filled placeholder relying
+# on QEMU fat-directory mode (no mkfs/mtools construction to migrate).
+if grep -qF 'size_mb = 64' "$PS1" \
+    && grep -qF '(size_mb * 1024 * 1024)' "$PS1" \
+    && grep -qF 'fat:rw:directory' "$PS1"; then
+    ok "create-disk.ps1: FAT placeholder pinned (64 MiB zero image + QEMU fat-directory mode)"
+else
+    bad "create-disk.ps1 FAT placeholder pin drift"
+fi
+
+# 6c. Whole-tools sweep: exactly one bare initramfs.tar tar site remains
+# anywhere in tools/ (*.sh/*.ps1/*.py, this fixture excluded because it
+# necessarily contains the literal in its own checks above), and it is
+# the pinned create-disk.ps1 site from 6a.
+n_bare_all=0
+for f in "$ROOT"/tools/*.sh "$ROOT"/tools/*.ps1 "$ROOT"/tools/*.py; do
+    [[ "$(basename "$f")" == "test_run_phase4_esp.sh" ]] && continue
+    n_bare_all=$((n_bare_all + $(grep -cF 'tar --format=ustar -cf initramfs.tar' "$f" || true)))
+done
+if [[ "$n_bare_all" -eq 1 ]]; then
+    ok "tools sweep: exactly one bare initramfs.tar site remains (pinned create-disk.ps1)"
+else
+    bad "tools sweep bare-tar count=$n_bare_all want 1"
+fi
+
+# 6d. No cpio archive construction anywhere in tools/ (the Linux payload
+# cpio is validated read-only in run-qemu-linux-kvm.sh: newc magic).
+n_cpio_build=0
+for f in "$ROOT"/tools/*.sh "$ROOT"/tools/*.ps1 "$ROOT"/tools/*.py; do
+    [[ "$(basename "$f")" == "test_run_phase4_esp.sh" ]] && continue
+    n_cpio_build=$((n_cpio_build + $(grep -cE 'cpio[[:space:]]+-|\|[[:space:]]*cpio([[:space:]]|$)' "$f" || true)))
+done
+if [[ "$n_cpio_build" -eq 0 ]] \
+    && grep -qF '070701' "$ROOT/tools/run-qemu-linux-kvm.sh"; then
+    ok "tools sweep: zero cpio constructions (newc payload validation remains read-only)"
+else
+    bad "tools sweep cpio constructions=$n_cpio_build want 0"
+fi
+
+# 6e. D1 disk image is a different artifact, already reproducible:
+# build-image.sh double-builds via build_d1_disk.py (8 MiB, VRD1FS).
+if [[ "$(grep -c 'python3 tools/build_d1_disk.py' "$ROOT/tools/build-image.sh" || true)" -eq 2 ]] \
+    && grep -qF 'IMAGE_SIZE = 8 * 1024 * 1024' "$ROOT/tools/build_d1_disk.py" \
+    && grep -qF 'VRD1FS' "$ROOT/tools/build_d1_disk.py"; then
+    ok "build-image.sh/build_d1_disk.py: D1 image pinned as different artifact (twice-built, 8 MiB VRD1FS)"
+else
+    bad "D1 image pin drift"
 fi
 
 echo "RESULT pass=$pass fail=$fail"

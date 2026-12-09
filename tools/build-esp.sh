@@ -37,9 +37,13 @@
 # Union plan: tools/build-image.sh (Lane 9 Wave-9 D1 disk image) is on
 # this base. The ESP tar is a different artifact from the D1 image; a
 # future `esp` step in build-image.sh should call this script rather
-# than duplicate the tar flags in a second place. Boot runners still
-# carry bare-tar call sites (see the doc); migrating them is out of
-# scope here.
+# than duplicate the tar flags in a second place. All boot-runner
+# bare-tar sites were migrated to this script in waves 5-12 (the
+# migration list is closed; tools/test_run_phase4_esp.sh section 3
+# asserts zero remain in tools/run-*.sh). The one bare-tar site left
+# in tools/ is the Windows/PowerShell shape in tools/create-disk.ps1,
+# pinned -- not migrated -- by that fixture's section 6 (see the doc
+# section 6).
 #
 # Usage:
 #   tools/build-esp.sh OUTPUT.tar STAGE_DIR [MEMBER...]
