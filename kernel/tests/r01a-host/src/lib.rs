@@ -5715,6 +5715,13 @@ mod kbd_map;
 mod init_grant_budget_tests;
 
 #[cfg(test)]
+#[path = "../../../../registry/src/recovery.rs"]
+mod registry_recovery;
+
+#[cfg(test)]
+use syscall_abi::{SYS_ERR_IPC_COPYOUT, SYS_ERR_IPC_TIMEOUT};
+
+#[cfg(test)]
 mod sec01_ioport_local;
 
 #[cfg(test)]
