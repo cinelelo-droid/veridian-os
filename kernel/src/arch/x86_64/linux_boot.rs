@@ -188,16 +188,200 @@ pub fn validate_linux_payload(payload: LinuxPayload) -> Result<(), LinuxBootErro
     Ok(())
 }
 
+/// Gzip magic: a gzip-compressed cpio (the common distro form) is
+/// refused explicitly rather than as a generic bad-magic failure; only
+/// uncompressed newc is accepted (blocker B2).
+const INITRAMFS_GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
+
+/// Byte length of a newc ("070701") header: the 6-byte magic plus
+/// thirteen 8-digit hex fields.
+const NEWC_HEADER_SIZE: usize = 110;
+
+/// `mode` file-type mask and regular-file value (`S_IFMT`/`S_IFREG`).
+const NEWC_MODE_FILE_TYPE_MASK: u32 = 0o170_000;
+const NEWC_MODE_REGULAR_FILE: u32 = 0o100_000;
+
+/// Parse one 8-digit ASCII hex newc header field. Returns `None` on any
+/// non-hex digit (the caller maps that to a malformed-archive refusal).
+fn parse_newc_hex_field(field: &[u8]) -> Option<u32> {
+    if field.len() != 8 {
+        return None;
+    }
+    let mut value: u32 = 0;
+    for &digit in field {
+        let nibble = match digit {
+            b'0'..=b'9' => u32::from(digit - b'0'),
+            b'a'..=b'f' => u32::from(digit - b'a') + 10,
+            b'A'..=b'F' => u32::from(digit - b'A') + 10,
+            _ => return None,
+        };
+        value = (value << 4) | nibble;
+    }
+    Some(value)
+}
+
+fn align4(value: usize) -> Option<usize> {
+    value.checked_add(3).map(|value| value & !3)
+}
+
+/// True for the two `/init` name forms the kernel unpacks to the same
+/// rootfs path: `init` (the repo payload form, verified against
+/// `kernel/payloads/linux/initramfs.cpio`, whose first and only entry
+/// is `init`) and `./init` (the form `find . | cpio` produces).
+fn newc_name_is_init(name: &[u8]) -> bool {
+    name == b"init" || name == b"./init"
+}
+
+/// Strict uncompressed-newc initramfs validation (blocker B2; replaces
+/// the old leading-magic-plus-`TRAILER!!!`-anywhere shallow check).
+///
+/// Parses every entry header bounds-checked (no panics on truncated or
+/// hostile input): `070701` magic, thirteen hex fields, a
+/// NUL-terminated name, and 4-byte alignment of header+name and of the
+/// file data. Refusals, all fail-closed:
+///
+/// - empty input, or a gzip-magic prefix (explicit gzip refusal);
+/// - bad magic at any entry offset ("not newc");
+/// - truncated header, name, data, or alignment padding;
+/// - malformed header (non-hex field, zero `namesize`, empty or
+///   non-NUL-terminated or interior-NUL name);
+/// - a clean end of buffer before any `TRAILER!!!` entry;
+/// - nonzero bytes after the trailer entry (trailing garbage; the
+///   zero block padding cpio writers emit after the trailer, as in
+///   the repo payload, is accepted);
+/// - no regular-file entry named `init` or `./init` (a directory or
+///   symlink of that name does not count).
+///
+/// Executable-bit checks on `/init` are deliberately not made here;
+/// the kernel's own exec of PID 1 remains the authority on that.
 pub fn validate_linux_initramfs(initramfs: &[u8]) -> Result<(), LinuxBootError> {
     if initramfs.is_empty() {
         return Err(LinuxBootError::InvalidLinuxPayload("initramfs is empty"));
     }
-    if !initramfs.starts_with(INITRAMFS_NEWC_MAGIC) {
-        return Err(LinuxBootError::InvalidLinuxPayload("initramfs is not newc"));
-    }
-    if !slice_contains(initramfs, INITRAMFS_TRAILER) {
+    if initramfs.starts_with(&INITRAMFS_GZIP_MAGIC) {
         return Err(LinuxBootError::InvalidLinuxPayload(
-            "initramfs missing TRAILER!!!",
+            "initramfs is gzip-compressed, expected uncompressed newc",
+        ));
+    }
+
+    let mut offset: usize = 0;
+    let mut found_init = false;
+    loop {
+        if offset == initramfs.len() {
+            return Err(LinuxBootError::InvalidLinuxPayload(
+                "initramfs missing TRAILER!!!",
+            ));
+        }
+        let remaining = initramfs.len() - offset;
+        // Magic first (when 6 bytes are available) so a short non-newc
+        // buffer is refused as "not newc", not merely truncated.
+        if remaining >= INITRAMFS_NEWC_MAGIC.len()
+            && &initramfs[offset..offset + INITRAMFS_NEWC_MAGIC.len()] != INITRAMFS_NEWC_MAGIC
+        {
+            return Err(LinuxBootError::InvalidLinuxPayload("initramfs is not newc"));
+        }
+        if remaining < NEWC_HEADER_SIZE {
+            return Err(LinuxBootError::InvalidLinuxPayload(
+                "initramfs is truncated",
+            ));
+        }
+        let header = &initramfs[offset..offset + NEWC_HEADER_SIZE];
+        // Validate all thirteen hex fields; keep mode/filesize/namesize.
+        let mut fields = [0u32; 13];
+        for (index, slot) in fields.iter_mut().enumerate() {
+            let field = &header[6 + index * 8..6 + (index + 1) * 8];
+            *slot = parse_newc_hex_field(field).ok_or(LinuxBootError::InvalidLinuxPayload(
+                "initramfs is malformed",
+            ))?;
+        }
+        let mode = fields[1];
+        let filesize = fields[6] as usize;
+        let namesize = fields[11] as usize;
+        if namesize == 0 {
+            return Err(LinuxBootError::InvalidLinuxPayload(
+                "initramfs is malformed",
+            ));
+        }
+        let name_start = offset + NEWC_HEADER_SIZE;
+        let name_end =
+            name_start
+                .checked_add(namesize)
+                .ok_or(LinuxBootError::InvalidLinuxPayload(
+                    "initramfs is truncated",
+                ))?;
+        if name_end > initramfs.len() {
+            return Err(LinuxBootError::InvalidLinuxPayload(
+                "initramfs is truncated",
+            ));
+        }
+        let name_with_nul = &initramfs[name_start..name_end];
+        if name_with_nul[name_with_nul.len() - 1] != 0 {
+            return Err(LinuxBootError::InvalidLinuxPayload(
+                "initramfs is malformed",
+            ));
+        }
+        let name = &name_with_nul[..name_with_nul.len() - 1];
+        if name.is_empty() || name.contains(&0) {
+            return Err(LinuxBootError::InvalidLinuxPayload(
+                "initramfs is malformed",
+            ));
+        }
+
+        let header_and_name = NEWC_HEADER_SIZE
+            .checked_add(namesize)
+            .and_then(align4)
+            .ok_or(LinuxBootError::InvalidLinuxPayload(
+                "initramfs is truncated",
+            ))?;
+        let data_start =
+            offset
+                .checked_add(header_and_name)
+                .ok_or(LinuxBootError::InvalidLinuxPayload(
+                    "initramfs is truncated",
+                ))?;
+        let data_end =
+            data_start
+                .checked_add(filesize)
+                .ok_or(LinuxBootError::InvalidLinuxPayload(
+                    "initramfs is truncated",
+                ))?;
+        if data_end > initramfs.len() {
+            return Err(LinuxBootError::InvalidLinuxPayload(
+                "initramfs is truncated",
+            ));
+        }
+        let data_padded = align4(filesize).ok_or(LinuxBootError::InvalidLinuxPayload(
+            "initramfs is truncated",
+        ))?;
+        let next_offset =
+            data_start
+                .checked_add(data_padded)
+                .ok_or(LinuxBootError::InvalidLinuxPayload(
+                    "initramfs is truncated",
+                ))?;
+        if next_offset > initramfs.len() {
+            return Err(LinuxBootError::InvalidLinuxPayload(
+                "initramfs is truncated",
+            ));
+        }
+
+        if name == INITRAMFS_TRAILER {
+            if initramfs[next_offset..].iter().any(|&byte| byte != 0) {
+                return Err(LinuxBootError::InvalidLinuxPayload(
+                    "initramfs has trailing garbage after TRAILER!!!",
+                ));
+            }
+            break;
+        }
+        if newc_name_is_init(name) && mode & NEWC_MODE_FILE_TYPE_MASK == NEWC_MODE_REGULAR_FILE {
+            found_init = true;
+        }
+        offset = next_offset;
+    }
+
+    if !found_init {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "initramfs missing /init entry",
         ));
     }
     Ok(())

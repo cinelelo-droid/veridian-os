@@ -149,6 +149,69 @@ no observed serial run.
   (`vmx.rs:1497`) can validate EPT layout but can never reach `/init`
   by construction (pinned this lane).
 
+**Disposition (Lane 4 Wave-5 follow-up, branch
+`orch2/lane4-linuxboot4`): initramfs slice fixed at source level;
+runtime proof still pending (B10).** `validate_linux_initramfs` in
+`kernel/src/arch/x86_64/linux_boot.rs` no longer accepts leading
+`070701` plus `TRAILER!!!` anywhere. It parses the uncompressed newc
+stream entry by entry, bounds-checked: `070701` magic at every entry
+offset, all thirteen 8-digit hex header fields, a NUL-terminated
+non-empty name with no interior NUL, and 4-byte alignment of
+header+name and file data, with checked arithmetic throughout (no
+panics on truncated input). Fail-closed refusals: empty input; a
+gzip-magic (`1f 8b`) prefix, refused explicitly as
+"initramfs is gzip-compressed, expected uncompressed newc" (gzip
+support remains a non-goal — only uncompressed newc is accepted, as
+before); bad magic ("not newc"); truncated header/name/data/padding;
+malformed headers (non-hex field, zero `namesize`, unterminated
+name); a clean end of buffer before `TRAILER!!!`; nonzero trailing
+garbage after the trailer entry (zero block padding after the
+trailer, as the repo payload carries, is accepted); and absence of a
+regular-file entry named `init` or `./init`. Both name forms are
+accepted because the kernel unpacks both to `/init`; the repo
+payload was verified directly to use the `init` form (single entry,
+mode `0100755`, then `TRAILER!!!`, then zero padding to 512 bytes),
+and a new host test pins the committed file passing the strict
+validator. A directory or symlink named `init` does not count.
+`validate_linux_payload` already called this validator for the
+Embedded source, so the VMX guest-preparation path (and SVM through
+it) inherits the strict check with no call-site change; the Mock
+bypass and the B1 selection/size-cap machinery are untouched
+(build.rs still checks only size and its bzImage subset at build
+time — see below). Executable-bit presence on `/init` is still not
+checked; the kernel's PID 1 exec remains the authority there.
+Remaining B2 gaps, unchanged by this slice: `build.rs` still lacks
+protocol ≥ 0x0200 / `code32_start != 0` parity (a payload can pass
+the build and fail guest preparation), `validate_linux_payload`
+still does not itself parse the bzImage header (production relies
+on the separate parse call, pinned), and `BzImageHeader::parse`
+still does not check `kernel_alignment`,
+`payload_offset`/`payload_length`, or `init_size` (B3). Host pins:
+8 new tests in `linux_boot_payload_tests.rs` (repo payload passes,
+`init`/`./init` accepted and near-miss names refused, missing-`/init`
+refused, non-regular-`/init` refused, truncated refused at header /
+data / trailer-header / filesize / namesize overruns, malformed
+refused, trailing garbage refused with zero padding accepted,
+explicit gzip refusal), plus the shallow-vocabulary tests rewritten
+against real newc fixtures from a builder helper. Gates, run from
+`/tmp` with `CARGO_BUILD_JOBS=3
+CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  → 50 passed (42 baseline + 8 new)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload
+  → Finished (B1 selection intact)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke
+  → Finished
+```
+
+The full r01a suite was not run this lane (filtered run per the
+wave disk budget; Lane 9 runs the full matrix). No boot is claimed:
+with no QEMU binary (B10) there is still no observed serial run.
+
 ### B3 — Boot-params and entry assume one specific payload shape
 
 - Fixed GPAs: kernel `0x0100_0000`, initramfs `0x0400_0000`, RAM cap
@@ -442,9 +505,10 @@ source/build level only.
    100k unconditional exits is a guess that early boot likely
    burns.
 3. **One payload validator:** make `linux_boot.rs` the single
-   vocabulary consumed by `build.rs` and the KVM script; add
-   protocol/`code32_start` parity to build.rs now, `/init`
-   presence + alignment/payload-length checks next.
+   vocabulary consumed by `build.rs` and the KVM script; `/init`
+   presence is now enforced by the strict newc parser in
+   `linux_boot.rs` (Wave-5, B2 disposition), but protocol/`code32_start`
+   parity in build.rs and alignment/payload-length checks remain.
 4. **Machine description:** minimal ACPI RSDP (or DT) in the zero
    page, and an MMIO window for LAPIC/HPET in EPT/NPT, or a
    documented kernel config that needs neither.
