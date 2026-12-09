@@ -62,17 +62,18 @@ fn lane8_wave25_destroy_lock_scope_pin() {
         !destroy.contains("drop(space)") && !destroy.contains("drop(cap_space)"),
         "the CAP_SPACE guard is never dropped inside destroy"
     );
-    // Refusal sits after Phase 2 slot clearing but before Phase 3
-    // frees, all under the entry guard. CDT is taken once (Phase 2)
-    // and released before the refusal; mapping adders never take CDT.
+    // Refusal sits BEFORE Phase 2 slot clearing (wave-26 proc25
+    // pre-collect preflight) and before Phase 3 frees, all under
+    // the entry guard. CDT is taken once (Phase 2); mapping
+    // adders never take CDT.
     let phase2_at = destroy.find("Phase 2:").expect("phase 2 marker");
     let refusal_at = destroy
         .find("frame still mapped (unmap before cspace destroy)")
         .expect("mapped refusal");
     let phase3_at = destroy.find("Phase 3:").expect("phase 3 marker");
     assert!(
-        phase2_at < refusal_at && refusal_at < phase3_at,
-        "mapped refusal must sit between slot harvest and frees"
+        refusal_at < phase2_at && refusal_at < phase3_at,
+        "mapped refusal must sit before slot harvest and frees (wave-26 preflight)"
     );
     assert_eq!(count(destroy, "CDT.lock()"), 1, "CDT taken once in Phase 2");
     // The only mapping recorders run under CAP_SPACE via with_frame_mut.
@@ -161,9 +162,10 @@ fn lane8_wave25_iomem_candidate_handling_pin() {
 //      object_referenced, while both free arms skip still-referenced
 //      objects. A mapped frame (or untyped range) still referenced
 //      from another cspace therefore refuses a destroy that would
-//      have freed nothing, after Phase 2 already cleared the slots.
-//      LOW-MED liveness/recoverability, mirroring the post-clear
-//      TCB preflight design. No memory-safety impact.
+//      have freed nothing. Wave-26 proc25 moved the refusal to a
+//      read-only pre-collect preflight BEFORE Phase 2 clearing, so
+//      slots now survive a refusal intact (recoverability fixed);
+//      the over-breadth itself remains LOW-MED liveness only.
 // ---------------------------------------------------------------------
 
 #[test]
@@ -182,10 +184,11 @@ fn lane8_wave25_mapped_refusal_overbroad_pin() {
         count(destroy, "if space.object_referenced(cap_type, obj_id) {") >= 2,
         "both free arms skip still-referenced objects"
     );
-    // Slot clearing (cnode.remove) precedes the refusal: a refused
-    // destroy leaves caps cleared, objects and root intact.
+    // Wave-26 proc25: the refusal now precedes slot clearing
+    // (read-only pre-collect preflight), so a refused destroy
+    // leaves every slot intact and the owner can unmap + retry.
     let clear_at = destroy.find("cnode.remove(i)").expect("phase 2 clear");
-    assert!(clear_at < check_at, "slots are cleared before the mapped refusal");
+    assert!(check_at < clear_at, "mapped refusal precedes slot clearing (wave-26 preflight)");
 }
 
 // ---------------------------------------------------------------------
@@ -244,9 +247,10 @@ fn lane8_wave25_submit_raw_emit_census_pin() {
     assert_eq!(count(&exec, "shell_filecmds::write_conditional(&mut emit, b\"cat\")"), 1);
     assert_eq!(count(&exec, "shell_filecmds::write_error(&mut emit, b\"ls\", b\"\", e)"), 1, "ls error path arg is the empty literal");
     assert_eq!(count(&exec, "shell_filecmds::write_error(&mut emit, b\"cat\", b\"\", e)"), 1, "cat error path arg is the empty literal");
-    // The latent door: write_error can embed a caller path verbatim.
+    // Wave-26: write_error path emission is sanitized via
+    // emit_display; no verbatim path embed remains in the writers.
     let fc = source_pins::read_anchor("init/src/shell_filecmds.rs");
-    assert_eq!(count(&fc, "emit(path);"), 1, "write_error embeds path verbatim (latent if wired with parsed path)");
+    assert_eq!(count(&fc, "emit(path);"), 0, "write_error no longer embeds path verbatim (wave-26 emit_display)");
     assert_eq!(count(&fc, "pub fn write_ls_entry("), 1);
     assert_eq!(count(&fc, "pub fn run_cat<"), 1);
     assert!(
