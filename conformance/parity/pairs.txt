@@ -1,0 +1,34 @@
+# INV-SYM pair manifest — one line per function that has two provider tables.
+#
+# The gate (`tools/check-inv-sym-parity.sh`) reads this file and compares every
+# listed pair. Adding a function is one line, not a code change: a function is
+# "compared" exactly when two of its providers produced a verdict table.
+#
+# Format:  <function> <provider-a table> <provider-b table>
+# Paths are relative to the repo root. `#` starts a comment.
+#
+# THE HONEST STATE OF THIS LIST — one entry, and why:
+#   * `blk` is the only function on this tree with TWO providers: the host
+#     contract model (`conformance/blk` loopback) and the live Ring-3 provider
+#     under TCG (`expected/native-tcg.txt`). That pair is positive evidence.
+#   * `assist` has a first-class suite (ASSIST-CONF v2, 49 cases) and ONE
+#     provider (`provider=model`). Its second provider is the `assistant`
+#     domain, which has no host-runnable link: a table for it needs a TCG
+#     client leg (the shape `conformance/blk-tcg-client` has), and no such
+#     client exists yet. Until then an `assist` line here would compare a table
+#     with itself, which is not evidence — so there is no such line.
+#   * `net` (NET-CONF v1, ARCH-DECISION-3 R-LDD-7) has no suite and no second
+#     provider on this tree either.
+#
+# When the ASSIST client leg exists, its line is:
+#   assist conformance/assist/expected/model.txt conformance/assist/expected/assistant-tcg.txt
+# That leg is BLOCKED at the suite's provider interface, not at the door: the
+# cases present arbitrary sender tids (`AssistLink::call(tid, …)`, 49 distinct
+# literals, `eviction-lru` needs five owners) while a domain can present at
+# most two (its thread + DOMAIN_SERVICE_PROVIDER_TCB_SLOT@98). Exact evidence,
+# citations and the three unblocks: kernel/docs/L5-ASSIST-TCG-LEG-BLOCKER.md.
+#
+# See kernel/docs/DEFERRAL-LDD-NATIVE-ALPHA-DEPENDENCY.md §5 and the parity
+# README's "Adding a function" section.
+
+blk conformance/blk/expected/loopback-host.txt conformance/blk/expected/native-tcg.txt

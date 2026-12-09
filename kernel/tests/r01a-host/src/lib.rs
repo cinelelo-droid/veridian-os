@@ -15,6 +15,21 @@ pub mod g3_contract;
 #[path = "../../../../shared/src/syscall_abi.rs"]
 pub mod syscall_abi;
 
+// Lane 5 (linux-bridge, Wave-2 port from `alpha/l5-linux-bridge`): the
+// LDD application-execution contract types (no guest wiring) and the
+// typed `SYS_VCPU_RUN` exit -> host-duty decoder, mounted so the pins
+// exercise the production code. Port scope notes live on the modules.
+#[path = "../../../../shared/src/ldd_app_contract.rs"]
+pub mod ldd_app_contract;
+#[path = "../../../../shared/src/run_exit_duty.rs"]
+pub mod run_exit_duty;
+
+// Lane 5 (linux-bridge, Wave-2 port): source-anchor helper for the
+// source-pinning tests below. Resolves repo-root-relative anchors
+// without a build.rs stamp (manifest-relative default).
+pub mod source_pins;
+pub mod r_l5_exit_duty;
+
 use core::ops::{Deref, DerefMut};
 
 #[macro_export]
