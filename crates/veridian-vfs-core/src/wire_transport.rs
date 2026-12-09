@@ -9359,4 +9359,177 @@ mod tests {
             client.transport_mut().queue().received_frames()
         );
     }
+
+    // -- guest Read leg session (wave40 lane2) --------------------------
+    //
+    // Host-side model of the staged guest Read leg over the queue:
+    // Open (create) plus Write setup, then one Read request batch,
+    // one pump drain, and the reply batch followed by the data
+    // trailer batch in the same drain. The client side receives
+    // the reply first (label checked against the queued rid), then
+    // the trailer frames, and decode_data verifies the per-chunk
+    // and total checksums before the bytes are compared.
+
+    #[test]
+    fn serve_queue_guest_read_leg_reply_then_trailer_one_pump() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let pattern = data_pattern(600);
+        let h = queue_raw_create_file(&mut t, pid, 3901, b"/guestread");
+        queue_raw_write_trailer(&mut t, pid, 3902, h, &pattern);
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 3903, h), 600);
+        queue_raw_seek_set(&mut t, pid, 3904, h, 100);
+
+        // One Read batch queued, one pump drain. Before anything
+        // is received, the queue holds the reply frames first and
+        // the trailer frames second: 2 reply frames plus the
+        // 9 frames of a 200-byte trailer (4 chunks).
+        let frame = serve_frame(VfsOpcode::Read, 3905, pid, h, 200, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let reply_frames = reply_encoded_len(8).unwrap() / WIRE_FRAME_BYTES;
+        let trailer_frames = data_encoded_len(200).unwrap() / WIRE_FRAME_BYTES;
+        assert_eq!(reply_frames, 2);
+        assert_eq!(trailer_frames, 9);
+        assert_eq!(t.queue.queued_frames(), reply_frames + trailer_frames);
+
+        // Reply batch first: label is the queued rid and pid.
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Read);
+        assert_eq!(r.request_id, 3905);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 8);
+        assert_eq!(get_u64(&r.payload, 0), 200);
+        assert_eq!(t.queue.queued_frames(), trailer_frames);
+
+        // Trailer frames second, received frame by frame. The
+        // client decode_data step verifies both checksums: the
+        // good wire bytes decode byte-equal to the file slice,
+        // and a one-byte mutation in the first payload frame is
+        // refused InvalidInput.
+        let mut first = [0u8; WIRE_FRAME_BYTES];
+        t.queue.recv_frame(&mut first).unwrap();
+        assert_eq!(get_u32(&first, 0), WIRE_DATA_MAGIC);
+        assert_eq!(get_u32(&first, 4), 200);
+        assert_eq!(get_u32(&first, 8), 4);
+        let total_len = get_u32(&first, 4) as usize;
+        let total = data_encoded_len(total_len).unwrap();
+        let mut wire_bytes = first.to_vec();
+        wire_bytes.resize(total, 0);
+        for chunk in wire_bytes[WIRE_FRAME_BYTES..].chunks_mut(WIRE_FRAME_BYTES) {
+            t.queue.recv_frame(chunk).unwrap();
+        }
+        let mut out = vec![0u8; total_len];
+        assert_eq!(decode_data(&wire_bytes, &mut out).unwrap(), 200);
+        assert_eq!(out, pattern[100..300].to_vec());
+        let mut corrupted = wire_bytes.clone();
+        corrupted[2 * WIRE_FRAME_BYTES] ^= 0xFF;
+        let mut scratch = vec![0u8; total_len];
+        assert_eq!(
+            decode_data(&corrupted, &mut scratch),
+            Err(VfsError::InvalidInput)
+        );
+        queue_raw_assert_drained(&t);
+        // Offset advanced by the bytes returned (200), from 100.
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, 3906, h), 300);
+    }
+
+    #[test]
+    fn serve_queue_read_beyond_staging_eff_min_short_stage() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let pattern = data_pattern(4096);
+        let h = queue_raw_create_file(&mut t, pid, 3911, b"/bigread");
+        queue_raw_write_trailer(&mut t, pid, 3912, h, &pattern);
+        queue_raw_seek_set(&mut t, pid, 3913, h, 0);
+
+        // Pump staging is the 4096 data-plane maximum. A Read
+        // asking for 8192 stages only eff bytes: the reply
+        // payload, the trailer total_len, and the offset advance
+        // all report the staged count, never the requested one.
+        let frame = serve_frame(VfsOpcode::Read, 3914, pid, h, 8192, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        assert_eq!(t.queue.queued_frames(), 2 + 129);
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Read);
+        assert_eq!(r.request_id, 3914);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 8);
+        assert_eq!(get_u64(&r.payload, 0), 4096);
+        let (total_len, chunk_count, decoded) = queue_raw_recv_trailer(&mut t);
+        assert_eq!(total_len, 4096);
+        assert_eq!(chunk_count, 64);
+        assert_eq!(decoded, pattern);
+        queue_raw_assert_drained(&t);
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, 3915, h), 4096);
+
+        // The staged ceiling is not an EOF short read: asking
+        // again from EOF stages zero bytes (header-only trailer)
+        // and the offset stays at EOF.
+        let frame = serve_frame(VfsOpcode::Read, 3916, pid, h, 8192, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.request_id, 3916);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        assert_eq!(t.queue.queued_frames(), 1);
+        let (total_len, chunk_count, decoded) = queue_raw_recv_trailer(&mut t);
+        assert_eq!(total_len, 0);
+        assert_eq!(chunk_count, 0);
+        assert!(decoded.is_empty());
+        queue_raw_assert_drained(&t);
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, 3917, h), 4096);
+
+        // Direct serve pin for the staging-length term of the
+        // minimum: a 16-byte staging buffer with a 100-byte
+        // request stages 16 bytes per read and advances by 16,
+        // leaving the remainder for the next read.
+        let mut small = [0u8; 16];
+        let frame = serve_frame(
+            VfsOpcode::Seek,
+            3918,
+            pid,
+            h,
+            0,
+            SeekWhence::Set.raw() as u64,
+            b"",
+            None,
+        );
+        let r = serve_call(&mut t.server, &frame, None, &mut small);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        let frame = serve_frame(VfsOpcode::Read, 3919, pid, h, 100, 0, b"", None);
+        let r = serve_call(&mut t.server, &frame, None, &mut small);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 8);
+        assert_eq!(get_u64(&r.payload, 0), 16);
+        assert_eq!(r.outcome.data_len, 16);
+        assert_eq!(&small[..], &pattern[..16]);
+        let encoded = encode_data_ok(&small);
+        let mut back = vec![0u8; 16];
+        assert_eq!(decode_data(&encoded, &mut back).unwrap(), 16);
+        assert_eq!(back, pattern[..16].to_vec());
+        let frame = serve_frame(
+            VfsOpcode::Seek,
+            3920,
+            pid,
+            h,
+            0,
+            SeekWhence::Cur.raw() as u64,
+            b"",
+            None,
+        );
+        let r = serve_call(&mut t.server, &frame, None, &mut small);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 0), 16);
+        let frame = serve_frame(VfsOpcode::Read, 3921, pid, h, 100, 0, b"", None);
+        let r = serve_call(&mut t.server, &frame, None, &mut small);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.outcome.data_len, 16);
+        assert_eq!(&small[..], &pattern[16..32]);
+    }
 }
