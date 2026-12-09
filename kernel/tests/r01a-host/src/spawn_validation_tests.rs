@@ -4132,3 +4132,376 @@ fn start_path_delegates_to_spawn_bound_no_second_literal_pin() {
         "TCB storage must not spell a second 256 literal"
     );
 }
+
+// ---------------------------------------------------------------------
+// Lane 3 proc18: exhaustive arg-block length sweep + CONFIGURE argv
+// funnel branch enumeration. `validate_arg_block_len` is the pre-copy
+// gate the CONFIGURE arm runs on `frame.r12` before any byte moves;
+// its only prior coverage was four boundary points (0, 1, cap,
+// cap + 1). This section pins the compiled bound first, derives an
+// independent oracle from the production body (empty refuses
+// `EmptyArgBlock`, over-limit refuses `ArgBlockTooLarge`, otherwise
+// admits), then sweeps every length in `0..=300` plus the named
+// boundaries and the `usize` extremes against that oracle. The
+// pointer half of the arm's pair predicate (`r9 == 0` refuses when
+// carried) has no length-function surface, so it is pinned at the
+// source level in the funnel enumeration below, together with every
+// refusal exit between the length gate and the TCB store.
+// ---------------------------------------------------------------------
+
+/// Independent oracle for the length leg, derived from the
+/// `validate_arg_block_len` body (empty-check first, then the
+/// `MAX_ARG_BLOCK` comparison). The limit here is the literal the
+/// sweep pins the compiled constant against, so a silent bound
+/// change breaks the constant pin before the sweep can agree with
+/// itself.
+const ORACLE_ARG_LIMIT: usize = 256;
+
+fn oracle_arg_block_len(len: usize) -> Result<(), SpawnError> {
+    if len == 0 {
+        Err(SpawnError::EmptyArgBlock)
+    } else if len > ORACLE_ARG_LIMIT {
+        Err(SpawnError::ArgBlockTooLarge)
+    } else {
+        Ok(())
+    }
+}
+
+/// Pair oracle mirroring the CONFIGURE arm's carriage predicate and
+/// check order: the zero pair carries nothing (no length gate runs);
+/// a carried empty block refuses at the length leg; an over-limit
+/// length refuses before the null-pointer check is reached; a null
+/// pointer with an admissible length refuses last. The null refusal
+/// has no `SpawnError` (the arm returns `u64::MAX` directly), so it
+/// is modeled with the `InvalidCap` sentinel: any `Err` outcome, and
+/// specifically never `Ok`.
+fn oracle_arg_pair(ptr: u64, len: usize) -> Option<Result<(), SpawnError>> {
+    if ptr == 0 && len == 0 {
+        return None;
+    }
+    if let Err(err) = oracle_arg_block_len(len) {
+        return Some(Err(err));
+    }
+    if ptr == 0 {
+        return Some(Err(SpawnError::InvalidCap));
+    }
+    Some(Ok(()))
+}
+
+#[test]
+fn arg_block_len_exhaustive_sweep_matches_oracle_pin() {
+    // Pin the compiled constant first: the oracle literal and the
+    // production bound must agree before any sweep result means
+    // anything.
+    assert_eq!(
+        MAX_ARG_BLOCK, ORACLE_ARG_LIMIT,
+        "compiled MAX_ARG_BLOCK must equal the oracle limit 256"
+    );
+    assert_eq!(crate::spawn::MAX_ARG_BLOCK, 256, "spawn MAX_ARG_BLOCK value");
+    // Pin the body shape the oracle was derived from: empty check,
+    // then over-limit check, in that order, before `Ok`.
+    let spawn_src = crate::source_pins::read_anchor("kernel/src/sched/spawn.rs");
+    let body = window_from(
+        &spawn_src,
+        "pub const fn validate_arg_block_len(",
+        "pub fn validate_args(",
+    );
+    let empty_at = body.find("if len == 0").expect("empty leg must exist");
+    let empty_err_at = body.find("SpawnError::EmptyArgBlock").expect("empty error");
+    let large_at = body
+        .find("if len > MAX_ARG_BLOCK")
+        .expect("over-limit leg must exist");
+    let large_err_at = body
+        .find("SpawnError::ArgBlockTooLarge")
+        .expect("over-limit error");
+    assert!(
+        empty_at < empty_err_at && empty_err_at < large_at && large_at < large_err_at,
+        "length-leg order must be empty refusal, then over-limit refusal"
+    );
+    // The slice leg delegates to the length leg over `args.len()`,
+    // so the behavioral slice checks below exercise the same gate.
+    let args_body = window_from(
+        &spawn_src,
+        "pub fn validate_args(",
+        "/// START-delivery layout",
+    );
+    assert!(
+        args_body.contains("validate_arg_block_len(args.len())"),
+        "slice leg must delegate to the length leg"
+    );
+
+    // Exhaustive core sweep plus named boundaries and extremes.
+    let mut checked = 0usize;
+    let mut sweep = |len: usize| {
+        assert_eq!(
+            validate_arg_block_len(len),
+            oracle_arg_block_len(len),
+            "length leg must match the oracle at len {len}"
+        );
+        checked += 1;
+    };
+    for len in 0..=300usize {
+        sweep(len);
+    }
+    for len in [
+        255usize,
+        256,
+        257,
+        511,
+        512,
+        4096,
+        4097,
+        usize::MAX - 1,
+        usize::MAX,
+    ] {
+        sweep(len);
+    }
+    assert_eq!(checked, 301 + 9, "sweep must cover the full stated set");
+
+    // Error identity at the representatives: each fault class keeps
+    // its own variant and its own `spn-` reason.
+    assert_eq!(
+        validate_arg_block_len(0),
+        Err(SpawnError::EmptyArgBlock),
+        "zero length refuses empty"
+    );
+    assert_eq!(
+        SpawnError::EmptyArgBlock.reason(),
+        "spn-empty-args",
+        "empty reason spelling"
+    );
+    for len in [257usize, 511, 4097, usize::MAX] {
+        assert_eq!(
+            validate_arg_block_len(len),
+            Err(SpawnError::ArgBlockTooLarge),
+            "over-limit length {len} refuses typed"
+        );
+    }
+    assert_eq!(
+        SpawnError::ArgBlockTooLarge.reason(),
+        "spn-args-too-large",
+        "over-limit reason spelling"
+    );
+    assert_ne!(
+        SpawnError::EmptyArgBlock, SpawnError::ArgBlockTooLarge,
+        "empty and over-limit faults must stay distinct"
+    );
+
+    // Slice leg agrees with the oracle wherever a real slice of that
+    // length is allocatable; the extremes stay on the length leg,
+    // which is the form the pointer/length door gates on.
+    for len in [0usize, 1, 255, 256, 257, 300, 511, 512, 4096, 4097] {
+        let args = vec![0xA5u8; len];
+        assert_eq!(
+            validate_args(&args),
+            oracle_arg_block_len(len),
+            "slice leg must match the oracle at len {len}"
+        );
+    }
+
+    // Pair table: the arm's ptr/len predicate in production order.
+    // The zero pair carries nothing; carried-empty and over-limit
+    // refuse at the length leg (over-limit before the null check);
+    // null-with-admissible-length is the arm-only refusal.
+    assert_eq!(oracle_arg_pair(0, 0), None, "zero pair = no carriage");
+    assert_eq!(
+        oracle_arg_pair(0x401_000, 0),
+        Some(Err(SpawnError::EmptyArgBlock)),
+        "carried empty refuses at the length leg"
+    );
+    assert_eq!(
+        oracle_arg_pair(0, 257),
+        Some(Err(SpawnError::ArgBlockTooLarge)),
+        "over-limit refuses before the null-pointer check"
+    );
+    assert_ne!(
+        oracle_arg_pair(0, 5),
+        Some(Ok(())),
+        "null pointer with admissible length must refuse"
+    );
+    assert_eq!(
+        oracle_arg_pair(0x401_000, 5),
+        Some(Ok(())),
+        "non-null pointer with admissible length admits"
+    );
+    assert_eq!(
+        oracle_arg_pair(0x401_000, 256),
+        Some(Ok(())),
+        "exactly-at-limit carried block admits"
+    );
+}
+
+/// Funnel branch enumeration (proc18): every refusal exit inside the
+/// CONFIGURE argv window — from the `arg_block_carried` guard through
+/// the full door-form re-validation, i.e. length gate, null-pointer
+/// check, caller resolution, the EDIT-held stored-plan copy-in, its
+/// three post-copy outcome checks, and the door-form admission —
+/// must return `u64::MAX` before any later stage runs, and no exit
+/// in the window may store into the target TCB. The TCB store itself
+/// must exist exactly once, inside the identity-commit `Ok` branch,
+/// after the window closes; the commit `Err` branch must store
+/// nothing. Named exits, in production order:
+///
+/// - E1 length gate (`validate_arg_block_len`) refuses;
+/// - E2 null arg-block pointer with admissible length refuses;
+/// - E3 no current caller thread refuses (before EDIT is taken);
+/// - E4 caller thread not found under EDIT refuses;
+/// - E5 caller has no VSpace root refuses;
+/// - E6 stored-plan copy-in error refuses;
+/// - E7 full door-form admission (`validate_entry_args_and_caps`)
+///   refuses.
+#[test]
+fn arg_block_configure_funnel_refusal_exits_pin() {
+    let syscall = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let arm = window_from(&syscall, "SYS_TCB_CONFIGURE =>", "SYS_TCB_START =>");
+    let carried_at = arm
+        .find("let arg_block_carried = !(frame.r9 == 0 && frame.r12 == 0);")
+        .expect("argv funnel must open with the zero-pair carriage guard");
+    let cspace_at = arm
+        .find("let cspace_root_override")
+        .expect("argv funnel must close before the cspace override");
+    assert!(
+        carried_at < cspace_at,
+        "argv funnel window must be well-formed"
+    );
+    let funnel = &arm[carried_at..cspace_at];
+
+    // Named refusal anchors in strict production order. Each search
+    // resumes after the previous anchor, so a reordered, dropped, or
+    // duplicated stage breaks the chain.
+    let mut cursor = 0usize;
+    let mut next = |needle: &str, what: &str| {
+        let at = funnel[cursor..]
+            .find(needle)
+            .unwrap_or_else(|| panic!("argv funnel must contain {what}"));
+        cursor += at + needle.len();
+        cursor - needle.len()
+    };
+    let e1_at = next(
+        "spawn::validate_arg_block_len(frame.r12 as usize)",
+        "E1 length gate",
+    );
+    let e2_gate_at = next("if frame.r9 == 0 {", "E2 null-pointer check");
+    let e2_msg_at = next(
+        "arg-block ptr is null with non-zero length",
+        "E2 null-pointer refusal message",
+    );
+    let len_assign_at = next(
+        "arg_block_len = frame.r12 as usize;",
+        "local length assignment after E1/E2",
+    );
+    let e3_at = next("scheduler::current_thread_idx()", "E3 caller resolution");
+    let e3_msg_at = next("no current thread", "E3 refusal message");
+    let edit_at = next("with_page_table_edit_locked", "EDIT span for copy-in");
+    let threads_at = next("with_tcb_mut(caller_idx", "caller THREADS hold");
+    let copy_at = next(
+        "usercopy::copy_from_user_in_vspace(",
+        "stored-plan copy-in under EDIT",
+    );
+    let capture_at = next("copy_err = Some(err)", "copy error capture under EDIT");
+    let e4_at = next("if !caller_thread_found {", "E4 caller-found check");
+    let e5_at = next("if caller_no_vspace {", "E5 caller-vspace check");
+    let e6_at = next("if let Some(err) = copy_err {", "E6 copy-error check");
+    let e7_at = next(
+        "spawn::validate_entry_args_and_caps(",
+        "E7 full door-form admission",
+    );
+    assert!(
+        e1_at < e2_gate_at
+            && e2_gate_at < e2_msg_at
+            && e2_msg_at < len_assign_at
+            && len_assign_at < e3_at
+            && e3_at < e3_msg_at
+            && e3_msg_at < edit_at
+            && edit_at < threads_at
+            && threads_at < copy_at
+            && copy_at < capture_at
+            && capture_at < e4_at
+            && e4_at < e5_at
+            && e5_at < e6_at
+            && e6_at < e7_at,
+        "funnel order must be E1 len gate, E2 null ptr, length assign, E3 caller, \
+         EDIT-held copy with capture, then E4/E5/E6 post-copy checks, then E7 door-form"
+    );
+
+    // Exactly seven refusal returns in the window (E1-E7), one per
+    // named exit; no other early return hides in the funnel.
+    assert_eq!(
+        funnel.matches("return u64::MAX;").count(),
+        7,
+        "argv funnel must hold exactly the seven named refusal exits E1-E7"
+    );
+    // Each refusal slice (anchor to next stage) must contain its
+    // return, so no refusal can fall through into a later stage.
+    let slices: [(&str, &str); 7] = [
+        ("E1 length gate", &funnel[e1_at..e2_gate_at]),
+        ("E2 null pointer", &funnel[e2_gate_at..len_assign_at]),
+        ("E3 no current thread", &funnel[e3_at..edit_at]),
+        ("E4 caller not found", &funnel[e4_at..e5_at]),
+        ("E5 caller no vspace", &funnel[e5_at..e6_at]),
+        ("E6 copy error", &funnel[e6_at..e7_at]),
+        ("E7 door-form admission", &funnel[e7_at..]),
+    ];
+    for (name, slice) in slices {
+        assert_eq!(
+            slice.matches("return u64::MAX;").count(),
+            1,
+            "{name} slice must contain exactly its own refusal return"
+        );
+    }
+    // No TCB store anywhere in the funnel window: refusal (and even
+    // full funnel admission) stores nothing; the store waits for
+    // the identity commit below.
+    assert!(
+        !funnel.contains("tcb.arg_block"),
+        "no refusal exit in the argv funnel may store into the target TCB"
+    );
+    // Whole-arm store discipline: exactly one block store and one
+    // length store, adjacent, inside the commit Ok branch only.
+    let commit_at = arm
+        .find("configure_user_thread_identity_checked(")
+        .expect("identity commit must exist");
+    let ok_at = arm[commit_at..]
+        .find("Ok(()) => {")
+        .expect("commit Ok branch must exist")
+        + commit_at;
+    let err_at = arm[ok_at..]
+        .find("Err(err) => {")
+        .expect("commit Err branch must exist")
+        + ok_at;
+    assert!(
+        cspace_at < commit_at,
+        "argv funnel must close before the identity commit"
+    );
+    assert_eq!(
+        arm.matches("tcb.arg_block = arg_block;").count(),
+        1,
+        "TCB block store must exist at exactly one site"
+    );
+    assert_eq!(
+        arm.matches("tcb.arg_block_len = arg_block_len;").count(),
+        1,
+        "TCB length store must exist at exactly one site"
+    );
+    let block_at = arm
+        .find("tcb.arg_block = arg_block;")
+        .expect("block store must exist");
+    let tlen_at = arm
+        .find("tcb.arg_block_len = arg_block_len;")
+        .expect("length store must exist");
+    assert!(
+        ok_at < block_at && block_at < tlen_at && tlen_at < err_at,
+        "both stores must sit inside the commit Ok branch, block before length"
+    );
+    let ok_branch = &arm[ok_at..err_at];
+    let err_branch = &arm[err_at..];
+    assert!(
+        ok_branch.contains("tcb.arg_block = arg_block;")
+            && ok_branch.contains("tcb.arg_block_len = arg_block_len;"),
+        "Ok branch must hold both stores"
+    );
+    assert!(
+        !err_branch.contains("tcb.arg_block"),
+        "commit Err branch must store no arg block (refusal stores no plan)"
+    );
+}
