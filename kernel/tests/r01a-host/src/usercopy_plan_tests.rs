@@ -3289,3 +3289,120 @@ fn sec29_migration_mask_coherence_pin() {
         "stealing honors the mask at selection (sec29)"
     );
 }
+
+/// sec30 (Lane 7 wave-32): mask-only setter versus
+/// in-flight migration, the sec29 concurrent residual.
+/// Serial trace at base: migrate checks the target is in
+/// the mask (sec29), begin sets is_migrating with the
+/// assignment still at the source and state still Ready
+/// with no active CPU (sec28), and the drain later flips
+/// the assignment with no mask read (sec29 pinned
+/// absence). Between begin and drain, the
+/// current-CPU-valid branch of set_affinity_identity (new
+/// mask keeps the snapshot current CPU) re-locked the TCB,
+/// checked generation only, and wrote the mask: narrowing
+/// to the source excluded the drain destination, and the
+/// drain then placed the thread outside its mask. The
+/// snapshot reads no flag (sec28) and the Ready-branch
+/// recheck refuses in-flight migration (sec27), but the
+/// mask-only branch had no flag conjunct and no state
+/// guard covering it: migrating implies Ready and
+/// inactive, so no Running or active refusal can fire
+/// there. The fix refuses while is_migrating before the
+/// mask write, mirroring the sec27 refusal string, leaving
+/// mask and assignment untouched. The only caller,
+/// SYS_SET_AFFINITY, already maps Err to u64::MAX, so the
+/// refusal needs no caller change. Failing-pin-first:
+/// pre-fix the mask-only window carries no flag read.
+/// Textual pin only: no boot claim.
+#[test]
+fn sec30_mask_only_setter_inflight_refusal_pin() {
+    let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let at = sched.find("pub fn set_affinity_identity(").expect("affinity fn (sec30)");
+    let rest = &sched[at..];
+    let stop = rest.find("pub fn migrate_thread_core(").expect("affinity end (sec30)");
+    let affinity = &rest[..stop];
+
+    // Snapshot reads no flag: any gate must sit at a
+    // re-lock recheck, not the snapshot (sec28 shape,
+    // restated so this pin owns its trace).
+    let snap_lock = affinity
+        .find("let mut thread = THREADS[thread_idx].lock();")
+        .expect("snapshot lock (sec30)");
+    let snap_end = affinity
+        .find("previous_affinity = entry.tcb.affinity_mask;")
+        .expect("snapshot end (sec30)");
+    assert!(
+        !affinity[snap_lock..snap_end].contains("is_migrating"),
+        "snapshot reads no flag: the gate is the recheck (sec30)"
+    );
+
+    // Mask-only window: last THREADS lock before the last
+    // mask write, through the write. The in-flight refusal
+    // must sit between the generation check and the write.
+    let last_mask_at = affinity
+        .rfind("entry.tcb.affinity_mask = affinity_mask;")
+        .expect("mask-only setter write (sec30)");
+    let mask_lock_at = affinity[..last_mask_at]
+        .rfind("THREADS[thread_idx].lock()")
+        .expect("mask-only setter lock (sec30)");
+    let mask_window = &affinity[mask_lock_at..last_mask_at];
+    let gen_at = mask_window
+        .find("entry.tcb.generation != generation")
+        .expect("mask-only generation check (sec30)");
+    let flag_at = mask_window
+        .find("entry.tcb.is_migrating")
+        .expect("mask-only setter refuses an in-flight migration (sec30)");
+    let refusal_at = mask_window[flag_at..]
+        .find("thread state changed during affinity migration")
+        .expect("mask-only refusal string (sec30)")
+        + flag_at;
+    assert!(
+        gen_at < flag_at && flag_at < refusal_at,
+        "flag refusal follows the generation check, before the mask write (sec30)"
+    );
+
+    // The branch writes no assignment: refusal leaves mask
+    // and assignment untouched, and the drain still owns
+    // the flip under its own lock.
+    let tail = &affinity[mask_lock_at..];
+    assert!(
+        !tail.contains("assigned_cpu ="),
+        "mask-only branch never writes the assignment (sec30)"
+    );
+
+    // Reachability: begin admits only Ready, inactive
+    // threads and never writes the assignment, so an
+    // in-flight thread snapshots as Ready at the source
+    // and a source-keeping mask takes this branch.
+    let begin_at = sched
+        .find("fn begin_remote_migration(")
+        .expect("begin fn (sec30)");
+    let begin_rest = &sched[begin_at..];
+    let begin_stop = begin_rest
+        .find("fn rollback_remote_migration(")
+        .expect("begin end (sec30)");
+    let begin_fn = &begin_rest[..begin_stop];
+    assert!(
+        begin_fn.contains("entry.tcb.state != ThreadState::Ready")
+            && begin_fn.contains("entry.tcb.active_on_cpu.is_some()"),
+        "migrating implies Ready and inactive at begin (sec30)"
+    );
+    assert!(
+        !begin_fn.contains("assigned_cpu ="),
+        "begin leaves the assignment at the source (sec30)"
+    );
+
+    // Caller tolerance: SYS_SET_AFFINITY maps the setter
+    // result with Ok to 0 and Err to u64::MAX, so the new
+    // refusal needs no caller change.
+    let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let call_at = sys
+        .find("scheduler::set_affinity_identity(target_idx, target_identity.generation, affinity_mask)")
+        .expect("SYS_SET_AFFINITY setter call (sec30)");
+    let call_window = &sys[call_at..call_at + 400];
+    assert!(
+        call_window.contains("Err(err)") && call_window.contains("u64::MAX"),
+        "SYS_SET_AFFINITY already maps setter Err to failure (sec30)"
+    );
+}
