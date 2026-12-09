@@ -7733,3 +7733,9 @@ mod lane8_wave42_sec_pins;
 // try_recv decode_data call, Decoded data_len construction.
 #[cfg(test)]
 mod lane8_wave42_census_pins;
+// Lane 8 Wave-43 census pins (base c2a9dd337): try_send
+// definition+call census, cat-arm Open send census,
+// Decoded construction census, shell_write_char cat/ls
+// census in execute_command (see header).
+#[cfg(test)]
+mod lane8_wave43_census_pins;
