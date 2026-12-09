@@ -1749,8 +1749,15 @@ impl CapabilitySpace {
         self.frames.iter().flatten().any(|frame| {
             let phys = frame.phys_base().as_u64();
             let flen = 1u64 << frame.size_bits();
-            phys >= base
-                && phys + flen <= base + len
+            // Overlap form, not strict containment (wave-27 proc26):
+            // a frame straddling either edge of the range must refuse
+            // the free just like a contained frame. Reachable frames
+            // are retype-confined inside their parent untyped, so this
+            // is defense in depth; contained and disjoint verdicts are
+            // unchanged (containment implies overlap, disjoint and
+            // adjacent ranges overlap nothing).
+            phys < base + len
+                && base < phys + flen
                 && frame.mappings().iter().any(|slot| slot.is_some())
         })
     }
