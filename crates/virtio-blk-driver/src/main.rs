@@ -398,10 +398,53 @@ fn run(mut driver: VirtioBlkDriver) -> ! {
 }
 
 #[cfg(feature = "storage-d1")]
+fn append_u64(mut value: u64, line: &mut [u8; 128], mut pos: usize) -> usize {
+    let mut digits = [0u8; 20];
+    let mut len = 0usize;
+    if value == 0 {
+        digits[0] = b'0';
+        len = 1;
+    } else {
+        while value > 0 {
+            digits[len] = b'0' + (value % 10) as u8;
+            value /= 10;
+            len += 1;
+        }
+    }
+    let mut index = len;
+    while index > 0 {
+        index -= 1;
+        if pos < line.len() {
+            line[pos] = digits[index];
+            pos += 1;
+        }
+    }
+    pos
+}
+
+#[cfg(feature = "storage-d1")]
+fn print_walk_done(entries: u64) {
+    let mut line = [0u8; 128];
+    let mut pos = 0usize;
+    for &byte in b"[D1] walk done entries=" {
+        line[pos] = byte;
+        pos += 1;
+    }
+    pos = append_u64(entries, &mut line, pos);
+    if pos < line.len() {
+        line[pos] = b'\n';
+        pos += 1;
+    }
+    if let Ok(text) = core::str::from_utf8(&line[..pos]) {
+        print(text);
+    }
+}
+
+#[cfg(feature = "storage-d1")]
 fn run(mut driver: VirtioBlkDriver) -> ! {
     use veridian_vfs_proto::{
-        BlockVfsTransport, BufferRef, FileMode, OpenFlags, PathRef, ProcessId, VfsClient,
-        VfsError,
+        BlockVfsTransport, BufferRef, D1_WALK_CHUNK, FileMode, OpenFlags, PathRef, ProcessId,
+        VfsClient, VfsError, WALK_FAIL_LINE_MAX, d1_walk, walk_fail_line,
     };
 
     let mut superblock = [0u8; 512];
@@ -452,6 +495,28 @@ fn run(mut driver: VirtioBlkDriver) -> ! {
     print(
         "[D1] VFS read \"hello.txt\" = VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk\n",
     );
+
+    // D1 walk (Lane 2 Wave-6 robustness): enumerate the root directory,
+    // stat-check every entry against its dirent size, and live-read the
+    // first chunk of each non-empty file. The walk logic lives in
+    // veridian-vfs-proto (`d1_walk`) where host tests prove each mid-walk
+    // fault parks with its distinct vfs-walk-* marker; here a fault parks
+    // with that exact marker line. Read-only by design: no block write
+    // path exists.
+    let mut chunk = [0u8; D1_WALK_CHUNK];
+    match d1_walk(&mut client, &mut chunk) {
+        Ok(entries) => print_walk_done(entries),
+        Err(fail) => {
+            let mut line = [0u8; WALK_FAIL_LINE_MAX];
+            let len = walk_fail_line(fail, &mut line);
+            // `walk_fail_line` emits pure ASCII by construction, so this
+            // conversion cannot fail; the fallback reuses an existing
+            // marker and is unreachable.
+            let text =
+                core::str::from_utf8(&line[..len]).unwrap_or("[D1] FAIL reason=driver-panic\n");
+            fail_and_park(text);
+        }
+    }
 
     loop {
         yield_now();
