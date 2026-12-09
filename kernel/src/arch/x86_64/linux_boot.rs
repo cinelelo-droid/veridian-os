@@ -790,28 +790,52 @@ pub const LINUX_RSDP_SIGNATURE: &[u8; 8] = b"RSD PTR ";
 pub const LINUX_RSDP_OEMID: &[u8; 6] = b"VERIDN";
 /// RSDP revision: 2 (ACPI 2.0 layout, extended fields present).
 pub const LINUX_RSDP_REVISION: u8 = 2;
+/// GPA the guest RSDT is loaded at: the first 16-byte-aligned slot
+/// after the RSDP (`0xE0000` + 36 rounded up to 16, i.e. `0xE0030`),
+/// still inside the BIOS scan window. It sits above every fixed low
+/// range and below the kernel load floor, exactly like the RSDP —
+/// see [`validate_linux_guest_rsdt_placement`].
+pub const LINUX_GUEST_RSDT_GPA: u64 = LINUX_GUEST_RSDP_GPA + 48;
+/// Byte length of the empty RSDT built by
+/// [`build_linux_guest_rsdt`]: the 36-byte ACPI table header alone,
+/// zero entry addresses behind it.
+pub const LINUX_GUEST_RSDT_LEN: usize = 36;
+/// RSDT signature field: the 4 bytes `RSDT`.
+pub const LINUX_RSDT_SIGNATURE: &[u8; 4] = b"RSDT";
+/// RSDT header revision: 1 (the value the in-tree ACPI table
+/// builders stamp; the in-tree SDT parser records it unchecked).
+pub const LINUX_RSDT_REVISION: u8 = 1;
+/// Placeholder OEM table ID in the 8-byte RSDT header field, naming
+/// this builder. A placeholder only; no OEM tables exist in the RSDT.
+pub const LINUX_RSDT_OEM_TABLE_ID: &[u8; 8] = b"VERIDN  ";
+/// Creator ID stamped in the RSDT header, naming this builder.
+pub const LINUX_RSDT_CREATOR_ID: &[u8; 4] = b"VERD";
 
 /// Build the minimal guest RSDP (blocker B3): signature, checksum,
-/// OEMID, revision 2, zero RSDT/XSDT addresses, `Length` 36, extended
-/// checksum, zero reserved tail. Both checksums are computed so the
-/// first 20 bytes and the full 36 bytes each sum to 0 mod 256.
+/// OEMID, revision 2, RSDT address pointing at the empty RSDT from
+/// [`build_linux_guest_rsdt`], zero XSDT address, `Length` 36,
+/// extended checksum, zero reserved tail. Both checksums are
+/// computed so the first 20 bytes and the full 36 bytes each sum to
+/// 0 mod 256.
 ///
-/// The RSDT/XSDT addresses are deliberately 0: no root system table
-/// (or any other ACPI table) is fabricated behind this RSDP, so a
-/// guest that finds it by BIOS scan validates the checksums, reads
-/// no root table, and continues without ACPI enumeration instead of
-/// consuming an invented machine description. Publishing usable ACPI
-/// tables is a separate, larger slice; this one only makes the RSDP
-/// discoverable and checksum-valid where the legacy scan looks.
+/// The XSDT address is deliberately 0: no XSDT (or any other ACPI
+/// table beyond the empty RSDT) is fabricated behind this RSDP, so
+/// a guest that finds it by BIOS scan validates the checksums,
+/// enumerates the empty root table (zero entries), and continues
+/// without ACPI table enumeration instead of consuming an invented
+/// machine description. Publishing usable ACPI tables is a
+/// separate, larger slice; this one only makes the RSDP and its
+/// empty RSDT discoverable and checksum-valid where the legacy
+/// scan looks.
 pub fn build_linux_guest_rsdp() -> [u8; LINUX_GUEST_RSDP_LEN] {
     let mut rsdp = [0u8; LINUX_GUEST_RSDP_LEN];
     rsdp[0..8].copy_from_slice(LINUX_RSDP_SIGNATURE);
     rsdp[9..15].copy_from_slice(LINUX_RSDP_OEMID);
     rsdp[15] = LINUX_RSDP_REVISION;
-    // RSDT address (offset 0x10, 4 bytes) stays 0: valid in the 1.0
-    // field only, unused by revision-2 readers.
+    // RSDT address (offset 0x10, 4 bytes): the empty RSDT below.
+    rsdp[0x10..0x14].copy_from_slice(&(LINUX_GUEST_RSDT_GPA as u32).to_le_bytes());
     rsdp[0x14..0x18].copy_from_slice(&(LINUX_GUEST_RSDP_LEN as u32).to_le_bytes());
-    // XSDT address (offset 0x18, 8 bytes) stays 0: no root table.
+    // XSDT address (offset 0x18, 8 bytes) stays 0: no XSDT.
     // Reserved bytes (offset 0x21..0x24) stay 0.
     let first20 = rsdp[..20]
         .iter()
@@ -824,15 +848,49 @@ pub fn build_linux_guest_rsdp() -> [u8; LINUX_GUEST_RSDP_LEN] {
     rsdp
 }
 
+/// Build the empty guest RSDT (blocker B3): the 36-byte ACPI table
+/// header only — signature `RSDT`, `Length` 36, revision 1, checksum,
+/// placeholder OEM/creator fields naming this builder — with zero
+/// entry addresses behind it. The header layout and the whole-table
+/// checksum (all bytes sum to 0 mod 256, checksum byte at offset 9)
+/// mirror the in-tree ACPI builders and parser
+/// (`kernel/src/acpi/sdt.rs`: a 36-byte root table has a zero-length
+/// payload, `% 4 == 0` entries, and enumerates to an empty list).
+///
+/// The table is deliberately empty: no FADT, MADT, XSDT, or any other
+/// table is fabricated behind it, so a guest that follows the RSDP
+/// RSDT address validates the header and checksum, enumerates zero
+/// entries, and continues without ACPI machine description instead
+/// of consuming invented entries. Appending real entries is a later
+/// slice; this one only places a checksum-valid root table where
+/// the RSDP points.
+pub fn build_linux_guest_rsdt() -> [u8; LINUX_GUEST_RSDT_LEN] {
+    let mut rsdt = [0u8; LINUX_GUEST_RSDT_LEN];
+    rsdt[0..4].copy_from_slice(LINUX_RSDT_SIGNATURE);
+    rsdt[4..8].copy_from_slice(&(LINUX_GUEST_RSDT_LEN as u32).to_le_bytes());
+    rsdt[8] = LINUX_RSDT_REVISION;
+    rsdt[10..16].copy_from_slice(LINUX_RSDP_OEMID.as_slice());
+    rsdt[16..24].copy_from_slice(LINUX_RSDT_OEM_TABLE_ID.as_slice());
+    rsdt[24..28].copy_from_slice(&1u32.to_le_bytes());
+    rsdt[28..32].copy_from_slice(LINUX_RSDT_CREATOR_ID.as_slice());
+    rsdt[32..36].copy_from_slice(&1u32.to_le_bytes());
+    let sum = rsdt
+        .iter()
+        .fold(0u8, |acc, &byte| acc.wrapping_add(byte));
+    rsdt[9] = 0u8.wrapping_sub(sum);
+    rsdt
+}
+
 fn guest_range_overlaps(
     start: u64,
     end: u64,
     other_start: u64,
     other_len: u64,
+    exceeds_msg: &'static str,
 ) -> Result<bool, LinuxBootError> {
-    let other_end = other_start.checked_add(other_len).ok_or(
-        LinuxBootError::InvalidLinuxPayload("acpi RSDP placement exceeds guest RAM"),
-    )?;
+    let other_end = other_start
+        .checked_add(other_len)
+        .ok_or(LinuxBootError::InvalidLinuxPayload(exceeds_msg))?;
     Ok(other_len != 0 && start < other_end && other_start < end)
 }
 
@@ -872,15 +930,91 @@ pub fn validate_linux_guest_rsdp_placement(
             "acpi RSDP placement exceeds guest RAM",
         ));
     }
-    if guest_range_overlaps(rsdp_start, rsdp_end, kernel_gpa, kernel_span)? {
+    if guest_range_overlaps(
+        rsdp_start,
+        rsdp_end,
+        kernel_gpa,
+        kernel_span,
+        "acpi RSDP placement exceeds guest RAM",
+    )? {
         return Err(LinuxBootError::InvalidLinuxPayload(
             "acpi RSDP placement collides with guest payload",
         ));
     }
     if let Some((initramfs_gpa, initramfs_len)) = initramfs {
-        if guest_range_overlaps(rsdp_start, rsdp_end, initramfs_gpa, initramfs_len)? {
+        if guest_range_overlaps(
+            rsdp_start,
+            rsdp_end,
+            initramfs_gpa,
+            initramfs_len,
+            "acpi RSDP placement exceeds guest RAM",
+        )? {
             return Err(LinuxBootError::InvalidLinuxPayload(
                 "acpi RSDP placement collides with guest payload",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Refuse an RSDT placement colliding with the composed payload
+/// ranges (blocker B3).
+///
+/// Guest preparation loads the empty RSDT at [`LINUX_GUEST_RSDT_GPA`]
+/// immediately after the RSDP inside the BIOS scan window; this gate
+/// proves that range clear of the kernel range
+/// ([`linux_guest_kernel_load_gpa`] plus the runtime span) and the
+/// initramfs range ([`linux_guest_initramfs_load_gpa`]) the same
+/// preparation composes, so neither payload can drift onto it in
+/// either direction: the kernel GPA only relocates upward from
+/// [`LINUX_GUEST_KERNEL_GPA`] and the initramfs GPA only upward from
+/// [`LINUX_GUEST_INITRAMFS_GPA`], both already above the window end,
+/// and their spans extend upward away from it. The fixed low ranges
+/// (boot params, cmdline, stack) are checked by the VMX layout gate,
+/// which carries the RSDT range alongside them. A colliding or
+/// overflowing range refuses typed (`InvalidLinuxPayload`) before
+/// VM-entry on both backends, instead of loading the RSDT over (or
+/// under) payload bytes.
+pub fn validate_linux_guest_rsdt_placement(
+    kernel_gpa: u64,
+    kernel_span: u64,
+    initramfs: Option<(u64, u64)>,
+) -> Result<(), LinuxBootError> {
+    let rsdt_start = LINUX_GUEST_RSDT_GPA;
+    let rsdt_end = rsdt_start
+        .checked_add(LINUX_GUEST_RSDT_LEN as u64)
+        .ok_or(LinuxBootError::InvalidLinuxPayload(
+            "acpi RSDT placement exceeds guest RAM",
+        ))?;
+    if rsdt_start < LINUX_GUEST_BIOS_WINDOW_START
+        || rsdt_end > LINUX_GUEST_BIOS_WINDOW_END
+        || rsdt_end > LINUX_GUEST_RAM_END
+    {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "acpi RSDT placement exceeds guest RAM",
+        ));
+    }
+    if guest_range_overlaps(
+        rsdt_start,
+        rsdt_end,
+        kernel_gpa,
+        kernel_span,
+        "acpi RSDT placement exceeds guest RAM",
+    )? {
+        return Err(LinuxBootError::InvalidLinuxPayload(
+            "acpi RSDT placement collides with guest payload",
+        ));
+    }
+    if let Some((initramfs_gpa, initramfs_len)) = initramfs {
+        if guest_range_overlaps(
+            rsdt_start,
+            rsdt_end,
+            initramfs_gpa,
+            initramfs_len,
+            "acpi RSDT placement exceeds guest RAM",
+        )? {
+            return Err(LinuxBootError::InvalidLinuxPayload(
+                "acpi RSDT placement collides with guest payload",
             ));
         }
     }
@@ -900,7 +1034,8 @@ pub fn validate_linux_guest_rsdp_placement(
 /// would not fit guest RAM at the load GPA computed after the
 /// kernel span (see [`linux_guest_initramfs_load_gpa`]), and
 /// composed payload ranges colliding with the guest RSDP placement
-/// (see [`validate_linux_guest_rsdp_placement`]) — and the
+/// (see [`validate_linux_guest_rsdp_placement`]) and the guest RSDT
+/// placement (see [`validate_linux_guest_rsdt_placement`]) — and the
 /// Embedded source additionally requires a strict
 /// uncompressed-newc initramfs (see [`validate_linux_initramfs`]). The
 /// Mock source still skips only the initramfs check; its header is
@@ -928,9 +1063,10 @@ pub fn validate_linux_payload(payload: LinuxPayload) -> Result<(), LinuxBootErro
     // The bound is the single shared expression
     // [`linux_guest_payload_load_gpas`] that the build-time caps
     // also compose, so build and preparation cannot drift apart.
-    // The composed ranges must also clear the guest RSDP load range
-    // in the BIOS scan window (see
-    // [`validate_linux_guest_rsdp_placement`]).
+    // The composed ranges must also clear the guest RSDP and RSDT
+    // load ranges in the BIOS scan window (see
+    // [`validate_linux_guest_rsdp_placement`] and
+    // [`validate_linux_guest_rsdt_placement`]).
     let (kernel_gpa, initramfs_range) = match payload.initramfs {
         Some(initramfs) => {
             let (kernel_gpa, initramfs_gpa) =
@@ -940,6 +1076,11 @@ pub fn validate_linux_payload(payload: LinuxPayload) -> Result<(), LinuxBootErro
         None => (linux_guest_kernel_load_gpa(&header)?, None),
     };
     validate_linux_guest_rsdp_placement(
+        kernel_gpa,
+        linux_guest_kernel_span(&header),
+        initramfs_range,
+    )?;
+    validate_linux_guest_rsdt_placement(
         kernel_gpa,
         linux_guest_kernel_span(&header),
         initramfs_range,

@@ -753,6 +753,71 @@ make ACPI usable), and a payload that actually carries a command
 line. No boot is claimed: with no QEMU binary (B10) there is still
 no observed serial run.
 
+**Disposition (Lane 4 Wave-15 follow-up, branch
+`orch2/lane4-linuxboot14`): B3 empty RSDT behind the RSDP fixed at
+source level; usable ACPI tables still absent; runtime proof still
+pending (B10).** Verify-first on the empty-table question: the
+in-tree SDT parser (`kernel/src/acpi/sdt.rs`) accepts a 36-byte RSDT
+— `length < SDT_HEADER_LEN` refuses, a whole-table checksum must
+pass, and a zero-length payload (`0 % 4 == 0` entries) enumerates to
+an empty table list — and the in-tree RSDP parser
+(`kernel/src/acpi/rsdp.rs`) reads the RSDT address at offset 16 for
+any revision while mapping a zero XSDT address to `None`, so a
+revision-2 RSDP with a nonzero RSDT address and zero XSDT address
+routes enumeration to the RSDT exactly as the guest-side fallback
+would. An empty RSDT is therefore not harmful to the only parser
+contract readable in-tree, and no in-tree evidence shows the guest
+needs specific entries to degrade gracefully; no FADT, MADT, or
+XSDT is fabricated. Landed: `build_linux_guest_rsdt` in
+`linux_boot.rs` builds the header-only RSDT (signature `RSDT`,
+`Length` 36, revision 1, OEMID `VERIDN`, placeholder OEM table ID
+`VERIDN  `, creator `VERD`, whole-table checksum valid, zero entry
+addresses); `LINUX_GUEST_RSDT_GPA` is the first 16-byte-aligned slot
+after the RSDP (`0x000E_0030`); `build_linux_guest_rsdp` now stamps
+that GPA in the RSDT-address field (XSDT address still zero, both
+RSDP checksums recomputed over the linked field);
+`validate_linux_guest_rsdt_placement` refuses typed
+(`InvalidLinuxPayload`, `acpi RSDT placement …`) any composed
+kernel/initramfs range colliding with or overflowing the RSDT range,
+threaded through `validate_linux_payload` alongside the RSDP gate;
+`vmx.rs` carries the RSDT range in `validate_linux_layout` against
+the fixed low ranges, loads the bytes at `0x000E_0030` in
+`build_prepared_linux_guest` (shared by the SVM path), and records
+`acpi_rsdt_gpa` in the layout/log. No XSDT, FADT, MADT, or any other
+ACPI table is fabricated behind the RSDP: a guest that follows the
+RSDT address validates the header and checksum, enumerates zero
+entries, and continues without ACPI machine description (inferred
+from the in-tree parser handling above, not observed — B10). Host
+pins: 3 new tests in `linux_boot_payload_tests.rs` (RSDT bytes
+independently recomputed: signature/length/revision/OEM/creator
+fields, zero-entry payload shape, whole-table checksum, placement
+constants, and exact RSDP→RSDT address linkage both directions;
+placement clear for mock/repo/alignment-relocated headers in both
+drift directions through the composed-GPA helpers and
+`validate_linux_payload`; synthetic collisions and range-end overflow
+refused typed with exact-adjacency accepted), plus the Wave-14 RSDP
+pins updated for the nonzero RSDT address and extended single-source
+pins over `linux_boot.rs`/`vmx.rs`. Gates, run from `/tmp` for host
+tests with `CARGO_BUILD_JOBS=3
+CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  (RUST_MIN_STACK=67108864) → 87 passed; 0 failed (84 baseline + 3 new)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload
+  → Finished
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke
+  → Finished
+```
+
+Remaining B3 items after this slice: ACPI tables in the RSDT
+(FADT/MADT and friends, and an XSDT if a 64-bit root table is ever
+published — entries without them do not make ACPI usable), and a
+payload that actually carries a command line. No boot is claimed:
+with no QEMU binary (B10) there is still no observed serial run.
+
 ### B4 — VMX exit handling stops at the first unsupported event
 
 - **HLT stops the run** (`vmx.rs:2938-2950`: `VmExitAction::Stop`,

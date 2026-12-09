@@ -17,8 +17,11 @@ use super::linux_boot::{
     BZ_PREF_ADDRESS_OFF, BZ_RAMDISK_IMAGE_OFF, BZ_RAMDISK_SIZE_OFF, BZ_SETUP_SECTS_OFF,
     BZ_VERSION_OFF, INITRAMFS_NEWC_MAGIC, INITRAMFS_TRAILER, LINUX_GUEST_INITRAMFS_ALIGN,
     LINUX_GUEST_INITRAMFS_GPA, LINUX_GUEST_BIOS_WINDOW_END, LINUX_GUEST_BIOS_WINDOW_START,
-    LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN, LINUX_RSDP_OEMID, LINUX_RSDP_REVISION,
-    LINUX_RSDP_SIGNATURE, build_linux_guest_rsdp, validate_linux_guest_rsdp_placement,
+    LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN, LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN,
+    LINUX_RSDP_OEMID, LINUX_RSDP_REVISION, LINUX_RSDP_SIGNATURE, LINUX_RSDT_CREATOR_ID,
+    LINUX_RSDT_OEM_TABLE_ID, LINUX_RSDT_REVISION, LINUX_RSDT_SIGNATURE, build_linux_guest_rsdp,
+    build_linux_guest_rsdt, validate_linux_guest_rsdp_placement,
+    validate_linux_guest_rsdt_placement,
     LinuxBootParamsFields, populate_linux_boot_params_fields,
     LINUX_GUEST_KERNEL_GPA, LINUX_GUEST_RAM_END, LINUX_GUEST_RAM_SIZE, LINUX_INIT_GUEST_MARKER,
     LINUX_INIT_KERNEL_MARKER, LINUX_INIT_MARKERS, LINUX_PAYLOAD_BZIMAGE_ENV,
@@ -2490,16 +2493,17 @@ fn guest_cmdline_selection_refuses_invalid_payload_bytes_typed() {
     );
 }
 
-// Lane 4 (Wave-14, blocker B3): minimal ACPI RSDP in the legacy BIOS
-// scan window. The VMX boot path has no EFI firmware and publishes no
-// boot-params RSDP pointer, so the BIOS-area scan (0xE0000-0xFFFFF) is
-// the only channel the guest can consume. These pins assert the built
-// bytes independently (signature/OEMID/revision/zero root addresses/
-// both checksums recomputed here), prove the placement clear of the
-// composed payload GPAs as they drift upward in both directions
-// (kernel_alignment relocation, initramfs placement after the span),
-// and refuse synthetic collisions typed. No ACPI table exists behind
-// the RSDP; guest consumption stays unobserved (B10).
+// Lane 4 (Wave-14/15, blocker B3): minimal ACPI RSDP in the legacy BIOS
+// scan window, with (Wave-15) an empty RSDT behind it. The VMX boot path
+// has no EFI firmware and publishes no boot-params RSDP pointer, so the
+// BIOS-area scan (0xE0000-0xFFFFF) is the only channel the guest can
+// consume. These pins assert the built bytes independently
+// (signature/OEMID/revision/RSDP->RSDT linkage/both checksums recomputed
+// here), prove the placement clear of the composed payload GPAs as they
+// drift upward in both directions (kernel_alignment relocation,
+// initramfs placement after the span), and refuse synthetic collisions
+// typed. No ACPI table beyond the empty RSDT exists behind the RSDP;
+// guest consumption stays unobserved (B10).
 
 #[test]
 fn guest_rsdp_bytes_are_a_valid_revision_2_rsdp() {
@@ -2512,8 +2516,18 @@ fn guest_rsdp_bytes_are_a_valid_revision_2_rsdp() {
     assert_eq!(&rsdp[9..15], LINUX_RSDP_OEMID.as_slice());
     assert_eq!(rsdp[15], 2, "revision 2 (ACPI 2.0 layout)");
     assert_eq!(rsdp[15], LINUX_RSDP_REVISION);
-    // RSDT address (1.0 field) and XSDT address: zero, no root table.
-    assert_eq!(&rsdp[0x10..0x14], &[0, 0, 0, 0], "RSDT address must be zero");
+    // RSDT address (1.0 field) points exactly at the empty RSDT;
+    // XSDT address stays zero, no XSDT.
+    assert_eq!(
+        u32::from_le_bytes(rsdp[0x10..0x14].try_into().unwrap()),
+        LINUX_GUEST_RSDT_GPA as u32,
+        "RSDT address must point at the RSDT GPA"
+    );
+    assert_eq!(
+        u32::from_le_bytes(rsdp[0x10..0x14].try_into().unwrap()),
+        0x000E_0030,
+        "RSDT address must be the first 16-byte slot after the RSDP"
+    );
     assert_eq!(&rsdp[0x18..0x20], &[0; 8], "XSDT address must be zero");
     // Length field covers the whole revision-2 structure.
     assert_eq!(
@@ -2690,6 +2704,10 @@ fn guest_rsdp_is_single_sourced_and_threaded_through_vmx() {
         "pub const LINUX_GUEST_RSDP_LEN: usize = 36;",
         "pub fn build_linux_guest_rsdp()",
         "pub fn validate_linux_guest_rsdp_placement(",
+        "pub const LINUX_GUEST_RSDT_GPA: u64 = LINUX_GUEST_RSDP_GPA + 48;",
+        "pub const LINUX_GUEST_RSDT_LEN: usize = 36;",
+        "pub fn build_linux_guest_rsdt()",
+        "pub fn validate_linux_guest_rsdt_placement(",
     ] {
         assert!(linux_boot.contains(needle), "linux_boot.rs must own {needle}");
     }
@@ -2709,12 +2727,30 @@ fn guest_rsdp_is_single_sourced_and_threaded_through_vmx() {
         "vmx layout gate must carry the RSDP range against the fixed low ranges"
     );
     assert!(
+        vmx.contains("memory.load_at_gpa(LINUX_GUEST_RSDT_GPA, &build_linux_guest_rsdt())?;"),
+        "vmx prepare must load the shared RSDT bytes at the shared GPA"
+    );
+    assert!(
+        vmx.contains(
+            "LinuxPayloadRange::new(\"acpi rsdt\", LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN)"
+        ),
+        "vmx layout gate must carry the RSDT range against the fixed low ranges"
+    );
+    assert!(
         !vmx.contains("const LINUX_GUEST_RSDP_GPA"),
         "vmx.rs must not redefine the RSDP GPA; linux_boot.rs owns it"
     );
     assert!(
         !vmx.contains("RSD PTR"),
         "vmx.rs must not redefine the RSDP signature; linux_boot.rs owns it"
+    );
+    assert!(
+        !vmx.contains("const LINUX_GUEST_RSDT_GPA"),
+        "vmx.rs must not redefine the RSDT GPA; linux_boot.rs owns it"
+    );
+    assert!(
+        !vmx.contains("b\"RSDT\""),
+        "vmx.rs must not redefine the RSDT signature; linux_boot.rs owns it"
     );
     // Fixed low-range mirrors the placement margins rest on.
     for needle in [
@@ -2724,4 +2760,188 @@ fn guest_rsdp_is_single_sourced_and_threaded_through_vmx() {
     ] {
         assert!(vmx.contains(needle), "vmx fixed GPA must stay pinned: {needle}");
     }
+}
+
+// Lane 4 (Wave-15, blocker B3): empty RSDT behind the RSDP. The RSDT is
+// a header-only ACPI table (36 bytes, zero entries) placed in the BIOS
+// scan window immediately after the RSDP, with the RSDP RSDT-address
+// field pointing exactly at it. Empty means no FADT/MADT/XSDT or any
+// other table is fabricated; guest consumption stays unobserved (B10).
+
+#[test]
+fn guest_rsdt_bytes_are_a_valid_empty_rsdt() {
+    let rsdt = build_linux_guest_rsdt();
+    assert_eq!(LINUX_GUEST_RSDT_LEN, 36);
+    assert_eq!(rsdt.len(), 36);
+    assert_eq!(&rsdt[0..4], b"RSDT", "signature field");
+    assert_eq!(&rsdt[0..4], LINUX_RSDT_SIGNATURE.as_slice());
+    assert_eq!(
+        u32::from_le_bytes(rsdt[4..8].try_into().unwrap()),
+        36,
+        "Length must be the header alone (zero entries)"
+    );
+    assert_eq!(rsdt[8], 1, "header revision 1");
+    assert_eq!(rsdt[8], LINUX_RSDT_REVISION);
+    assert_eq!(&rsdt[10..16], b"VERIDN");
+    assert_eq!(&rsdt[10..16], LINUX_RSDP_OEMID.as_slice());
+    assert_eq!(&rsdt[16..24], b"VERIDN  ");
+    assert_eq!(&rsdt[16..24], LINUX_RSDT_OEM_TABLE_ID.as_slice());
+    assert_eq!(
+        u32::from_le_bytes(rsdt[24..28].try_into().unwrap()),
+        1,
+        "OEM revision"
+    );
+    assert_eq!(&rsdt[28..32], b"VERD");
+    assert_eq!(&rsdt[28..32], LINUX_RSDT_CREATOR_ID.as_slice());
+    assert_eq!(
+        u32::from_le_bytes(rsdt[32..36].try_into().unwrap()),
+        1,
+        "creator revision"
+    );
+    // Zero entries: payload past the 36-byte header is empty, so the
+    // u32 entry count is 0 and 0 % 4 == 0 (the in-tree SDT parser
+    // enumerates this shape to an empty table list).
+    let payload_len = rsdt.len() - 36;
+    assert_eq!(payload_len, 0);
+    assert_eq!(payload_len % 4, 0);
+    // Checksum recomputed independently of the builder: all 36 bytes
+    // sum to 0 mod 256 (checksum byte at offset 9).
+    let sum: u8 = rsdt.iter().fold(0u8, |acc, &b| acc.wrapping_add(b));
+    assert_eq!(sum, 0, "whole-table checksum");
+    // Placement constants: first 16-byte slot after the RSDP, wholly
+    // inside the BIOS scan window and guest RAM, clear of the RSDP.
+    assert_eq!(LINUX_GUEST_RSDT_GPA, 0x000E_0030);
+    assert_eq!(LINUX_GUEST_RSDT_GPA % 16, 0, "16-byte aligned slot");
+    assert!(LINUX_GUEST_RSDP_GPA + LINUX_GUEST_RSDP_LEN as u64 <= LINUX_GUEST_RSDT_GPA);
+    assert!(LINUX_GUEST_RSDT_GPA + LINUX_GUEST_RSDT_LEN as u64 <= LINUX_GUEST_BIOS_WINDOW_END);
+    assert!(LINUX_GUEST_RSDT_GPA + LINUX_GUEST_RSDT_LEN as u64 <= LINUX_GUEST_RAM_END);
+    // RSDP -> RSDT linkage is exact, in both directions.
+    let rsdp = build_linux_guest_rsdp();
+    assert_eq!(
+        u32::from_le_bytes(rsdp[0x10..0x14].try_into().unwrap()) as u64,
+        LINUX_GUEST_RSDT_GPA
+    );
+}
+
+#[test]
+fn guest_rsdt_placement_clears_composed_gpas_as_they_drift_upward() {
+    let initramfs_len = good_initramfs_bytes().len() as u64;
+    let mut headers = vec![BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse")];
+    for alignment in [1u32, 0x1000, 0x0100_0000, 0x0200_0000, 0x0400_0000] {
+        let mut img = good_image();
+        set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, alignment);
+        headers.push(
+            BzImageHeader::parse(&img)
+                .unwrap_or_else(|e| panic!("alignment {alignment:#x} must parse: {e:?}")),
+        );
+    }
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    headers.push(BzImageHeader::parse(&bz_image).expect("repo bzImage must parse"));
+    for header in &headers {
+        let (kernel_gpa, initramfs_gpa) =
+            linux_guest_payload_load_gpas(header, initramfs_len)
+                .expect("composed GPAs must fit guest RAM");
+        assert!(
+            kernel_gpa >= LINUX_GUEST_KERNEL_GPA && kernel_gpa >= LINUX_GUEST_BIOS_WINDOW_END,
+            "kernel GPA {kernel_gpa:#x} must stay at/above its floor, past the BIOS window"
+        );
+        assert!(
+            initramfs_gpa >= LINUX_GUEST_INITRAMFS_GPA
+                && initramfs_gpa >= LINUX_GUEST_BIOS_WINDOW_END,
+            "initramfs GPA {initramfs_gpa:#x} must stay at/above its floor, past the BIOS window"
+        );
+        let span = core::cmp::max(
+            header.protected_mode_size as u64,
+            u64::from(header.init_size),
+        );
+        assert_eq!(
+            validate_linux_guest_rsdt_placement(
+                kernel_gpa,
+                span,
+                Some((initramfs_gpa, initramfs_len)),
+            ),
+            Ok(()),
+            "composed ranges must clear the RSDT range"
+        );
+        assert_eq!(
+            validate_linux_guest_rsdt_placement(kernel_gpa, span, None),
+            Ok(())
+        );
+    }
+    super::linux_boot::validate_linux_payload(LinuxPayload::mock())
+        .expect("mock payload must validate with RSDT placement gate");
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0400_0000);
+    let relocated: &'static [u8] = Box::leak(Box::new(img));
+    super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+        relocated,
+        Some(leak_bytes(good_initramfs_bytes())),
+    ))
+    .expect("relocated embedded payload must validate with RSDT placement gate");
+}
+
+#[test]
+fn guest_rsdt_placement_refuses_collisions_typed() {
+    let collides = Err(LinuxBootError::InvalidLinuxPayload(
+        "acpi RSDT placement collides with guest payload",
+    ));
+    let exceeds = Err(LinuxBootError::InvalidLinuxPayload(
+        "acpi RSDT placement exceeds guest RAM",
+    ));
+    // Kernel range inside the RSDT, and straddling the RSDT start.
+    assert_eq!(
+        validate_linux_guest_rsdt_placement(LINUX_GUEST_RSDT_GPA, 4096, None),
+        collides
+    );
+    assert_eq!(
+        validate_linux_guest_rsdt_placement(LINUX_GUEST_RSDT_GPA - 0x100, 0x200, None),
+        collides
+    );
+    // Initramfs range straddling the RSDT end.
+    assert_eq!(
+        validate_linux_guest_rsdt_placement(
+            LINUX_GUEST_KERNEL_GPA,
+            4096,
+            Some((LINUX_GUEST_RSDT_GPA + 16, 4096)),
+        ),
+        collides
+    );
+    // Ranges ending exactly at the RSDT start (the RSDP tail slot) or
+    // starting exactly at its end are disjoint, not collisions.
+    let rsdt_end = LINUX_GUEST_RSDT_GPA + LINUX_GUEST_RSDT_LEN as u64;
+    assert_eq!(
+        validate_linux_guest_rsdt_placement(LINUX_GUEST_RSDT_GPA - 0x1000, 0x1000, None),
+        Ok(())
+    );
+    assert_eq!(
+        validate_linux_guest_rsdt_placement(
+            LINUX_GUEST_KERNEL_GPA,
+            4096,
+            Some((rsdt_end, 4096)),
+        ),
+        Ok(())
+    );
+    // An empty range collides with nothing.
+    assert_eq!(
+        validate_linux_guest_rsdt_placement(LINUX_GUEST_RSDT_GPA, 0, Some((LINUX_GUEST_RSDT_GPA, 0))),
+        Ok(())
+    );
+    // Overflowing range ends refuse typed, never wrap into a pass.
+    assert_eq!(
+        validate_linux_guest_rsdt_placement(u64::MAX - 8, 16, None),
+        exceeds
+    );
+    assert_eq!(
+        validate_linux_guest_rsdt_placement(
+            LINUX_GUEST_KERNEL_GPA,
+            4096,
+            Some((u64::MAX - 8, 16)),
+        ),
+        exceeds
+    );
 }
