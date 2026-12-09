@@ -28,6 +28,10 @@ pub mod boot_info {
         Usable,
         Reserved,
         AcpiReclaimable,
+        /// Boot services code/data: free after ExitBootServices, reclaimable
+        /// by the F-BH2-5 post-init pass (mirrors the production
+        /// `BootloaderReclaimable` kind in shared/src/boot_info.rs).
+        BootloaderReclaimable,
         LoaderData,
         BootServices,
         RuntimeServices,
