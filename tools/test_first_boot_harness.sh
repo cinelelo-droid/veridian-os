@@ -569,6 +569,8 @@ sidecar_case() {
 S10_RECORDED_RE='^ws4_recorded_at=[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$'
 
 check_sidecar_case() {
+    # env_string mirror below is copied from tools/s10_matrix.sh run_tier
+    # (canonical anchored five-label backend form).
     # $1 label $2 sidecar file $3 smp $4 want rc $5 want ns $6 want ms
     # $7 want accel $8 want backend $9 qemu ${10} host
     local label="$1" f="$2" S="$3" want_rc="$4" want_ns="$5" want_ms="$6" \
@@ -585,7 +587,7 @@ check_sidecar_case() {
         && grep -qxF "ws4_wall_time_ms=$want_ms" "$f" \
         && grep -qE "$S10_RECORDED_RE" "$f" \
         && grep -qxF 'ws4_recorded_at=2026-01-01T00:01:30Z' "$f" \
-        && grep -qE "^ws4_env_string=WS4-CANON-1|qemu=[^|]+|accel=(kvm|tcg|UNKNOWN)|cpu=host,migratable=off|machine=q35|mem=256M|smp=$S|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)|host=[^|]+$" "$f" \
+        && grep -qE "^ws4_env_string=WS4-CANON-1[|]qemu=[^|]+[|]accel=(kvm|tcg|UNKNOWN)[|]cpu=host,migratable=off[|]machine=q35[|]mem=256M[|]smp=$S[|]features=r02b-i3ar2-linearizable[|]timeout=90s[|]ovmf=4M[|]backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)[|]host=[^|]+$" "$f" \
         && grep -qxF "ws4_env_string=WS4-CANON-1|qemu=$qemu_c|accel=$want_accel|cpu=host,migratable=off|machine=q35|mem=256M|smp=$S|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=$want_backend|host=$host_c" "$f" \
         && { case "$env_accel/$env_backend" in kvm/*-KVM|tcg/*-TCG|UNKNOWN/UNKNOWN) true ;; *) false ;; esac; }; then
         ok "$label"
@@ -621,7 +623,16 @@ sidecar_case timestamps-wall 4 smp4-m WSL2-TCG WSL2-TCG timestamps 124 "8.2.2" "
 check_sidecar_case "append_sidecar: sidecar-timestamp wall branch -> exact 90000000000 ns and 90000 ms" "$SIDECAR_CASE_FILE" 4 124 90000000000 90000 tcg WSL2-TCG "8.2.2" "6.8.0-test"
 
 sidecar_case fookvm 2 smp2-m FOO-KVM FOO-KVM timefile 124 "8.2.2" "6.8.0-test"
-check_sidecar_case "append_sidecar: non-canonical FOO-KVM spelling preserved verbatim (outside derivation domain, s10 mirror accepts)" "$SIDECAR_CASE_FILE" 2 124 1500000000 1500 kvm FOO-KVM "8.2.2" "6.8.0-test"
+# Writer preserves FOO-KVM verbatim (suffix derivation only), but the
+# canonical s10 mirror from tools/s10_matrix.sh rejects it: backend must
+# be one of the five canonical labels at its field boundary.
+if grep -qxF "ws4_env_string=WS4-CANON-1|qemu=8.2.2|accel=kvm|cpu=host,migratable=off|machine=q35|mem=256M|smp=2|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=FOO-KVM|host=6.8.0-test" "$SIDECAR_CASE_FILE" \
+    && ! grep -qE "^ws4_env_string=WS4-CANON-1[|]qemu=[^|]+[|]accel=(kvm|tcg|UNKNOWN)[|]cpu=host,migratable=off[|]machine=q35[|]mem=256M[|]smp=2[|]features=r02b-i3ar2-linearizable[|]timeout=90s[|]ovmf=4M[|]backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)[|]host=[^|]+$" "$SIDECAR_CASE_FILE"; then
+    ok "append_sidecar: non-canonical FOO-KVM preserved verbatim by writer but rejected RED by canonical s10 mirror"
+else
+    bad "append_sidecar: FOO-KVM writer preservation or canonical s10 mirror rejection missing"
+    cat "$SIDECAR_CASE_FILE" >&2 2>/dev/null || true
+fi
 
 # Mutation sensitivity: a temp copy of the extracted writer with the
 # recorded_at format broken must go RED against the s10 regex mirror.
