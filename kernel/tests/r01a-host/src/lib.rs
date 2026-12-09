@@ -7147,3 +7147,9 @@ mod lane8_wave35_pins;
 // harness 62 cross-check (see header).
 #[cfg(test)]
 mod lane8_wave36_pins;
+
+// Lane 8 Wave-37 (fresh verification of 6931e434b): entry-loop
+// census recount, frame-only contract, reply endpoint const
+// census, serial suite recount, grantpath37 recount (see header).
+#[cfg(test)]
+mod lane8_wave37_pins;
