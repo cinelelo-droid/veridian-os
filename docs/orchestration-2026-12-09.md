@@ -296,6 +296,35 @@ pin fresh `e4af856c...5f4a` 8388608 B. TESTED only — still nothing
 BOOTED (QEMU absent; user `sudo apt install qemu-system-x86 ovmf`
 pending). Disk 16G free (80%) after cache reclaim; watch continues.
 
+## Wave 9 integrated (all 9 lanes APPROVED/fallback, merged + integration fixes `5e149669c`)
+
+Base `d605ef963`; tip after lanes +fixes `5e149669c`. Lane 1
+`orch2/lane1-shell7` wire data plane: chunked trailers with
+per-chunk + total FNV-1a checksums, mutation refused before dispatch
+(host loopback only); lane 2 `orch2/lane2-vfs7` plain-ops validate
+parity in client (integration-scoped: readdir name semantics stay
+with the walker, preserving the BadName parking contract); lane 3
+`orch2/lane3-proc8` edit-lock AB-BA audit STOP — docs+pins only,
+CONFIGURE micro-window stays open pending B1 fix; lane 4
+`orch2/lane4-linuxboot8` kernel_alignment honored by GPA relocation
+(fail-closed only past guest RAM end); lane 5 `orch2/lane5-bridge8`
+VB1 Ready-state dispatch skeleton (14 ops x 3 states matrix);
+lane 6 `orch2/lane6-boot8` run-r02b-ilc-kvm tar migrated (fixture
+25 pass, 3 bare sites remain); lane 7 `orch2/lane7-sec7` edit-lock
+ordering audit: BLOCKED verdict, THREAD->EDIT inverts vs the
+EDIT->THREADS stale sweep, unblock conditions (a)/(b)/(c) recorded;
+lane 8 `orch2/lane8-verify8` wave-8 APPROVE x4, 13 pins; lane 9
+`orch2/lane9-ci7` matrix on base (foreign-residue first attempts
+recorded honestly, reconciled by single cleans).
+
+Architect gates on integrated tip (independent): r01a-host 1531
+passed / 0 failed / 19 ignored + 19 doctests; abi-freeze, slots,
+inv-sym PASS; kernel build exit 0; init LINK exit 0 (ELF 301176 B);
+veridian-vfs-core 1291 passed; lane6 fixtures 16 + 25 + 16 PASS; D1
+pin fresh `e4af856c...5f4a` 8388608 B. TESTED only — still nothing
+BOOTED (QEMU absent; user `sudo apt install qemu-system-x86 ovmf`
+pending). Disk 14G free (83%), watch continues.
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
