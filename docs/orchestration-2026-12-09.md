@@ -806,6 +806,66 @@ fresh `e4af856c...5f4a` 8388608 B (tools/build-image.sh rc0);
 ESP --check-pin MATCH (15677440 B). TESTED only — still nothing
 BOOTED (QEMU absent). Disk 9.0G free (89%).
 
+## Wave 23 (base 468cfdbdf, integrated tip cd707abd7)
+
+All 9 lanes reviewed APPROVE (Lane 6 zero-edit audit APPROVED
+with no commit; Lane 8 REQUEST-CHANGES narrow doc-only on the
+sec20 S1/S2 reasoning, corrected by integrator), merged
+low-to-high risk. Lane 1 `orch2/lane1-shell21` LineEditor
+audit: editor already correct on all four candidates
+(empty-backspace, split escapes, held incomplete escape,
+control bytes never stored) — 11 pins added, no production
+change; guest repaint fallback-append nuance documented as
+legacy contract. Lane 2 `orch2/lane2-vfs21` `name_as_bytes`
+panic hazard FIXED: now `Option<&[u8]>` via bounded `get`,
+oversized stored `name_len` is a typed no-match on lookup
+paths, never a panic and never truncate-compare. Lane 3
+`orch2/lane3-proc22` arg-block delivery vs destroy/reuse: NO
+race demonstrated — admission interlock + THREADS hold +
+generation recheck exclude destroy; theoretical
+Frame-capped-destination residual documented (no in-tree
+path constructs that shape). Lane 4 `orch2/lane4-linuxboot22`
+FACS table implemented: 36B at 0xE0208 (first 8-aligned GPA
+after DSDT), signature/length/checksum solved (offset-9
+adjuster completing hw-signature 0x6956), FADT
+FIRMWARE_CTRL now stamps the FACS GPA (checksum byte
+124->100), layout struct carries acpi_facs_gpa unprinted.
+Lane 5 `orch2/lane5-bridge22` DETACH SEMANTICS REVERSED by
+architect decision: accepted Detach/DetachAck now forgets
+the FUNC table and ping slot (late FuncResp/Pong refuse
+UnknownRequest code 9 zero-mutation; same id issues fresh
+after reattach) — supersedes the wave-13/14 survival
+decision because a surviving entry for a detached peer can
+never complete and wedges its slot permanently. Lane 6
+`orch2/lane6-boot22` zero-edit audit: all current markers
+cites exact (layout at vmx.rs:1721 at base); payload-validated
+print judged not drift (same unpatterned status as adjacent
+HYP-LINUX prints since phase11). Lane 7 `orch2/lane7-sec21`
+push_recv latent self-deadlock FIXED: receiver guard drops
+before `ep.push_recv` on the SYS_CALL begin-switch Err arm
+(mirroring template sites); sec19 census sentence corrected.
+Lane 8 `orch2/lane8-verify22` adversarial verify of wave 22:
+vmx cmdline no-panic PASS, fs_mock PASS + LOW name_as_bytes
+residual (fixed by Lane 2 this wave), arg-block recount
+PASS, ESP PASS (+line-range nit fixed by integrator), sec20
+S1/S2 qualify formally but zero-benefit (wording corrected
+by integrator). Lane 9 `orch2/lane9-ci21` clean
+first-attempt matrix on base. Integrator pin fixes:
+detach-forgets flips (wave13/14/16 pins, r_l5_bridge host
+tests), FADT FACS GPA + checksum 100/51 (wave20), layout
+cite 1721->1728 (wave20/21 pins + markers), corrupt-lookup
+should_panic pin flipped to no-match (wave22).
+
+Architect gates on integrated tip (independent): r01a-host
+1893 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1369 passed; shared vb_decide 82 passed;
+abi-freeze/slots/inv-sym PASS; kernel build exit 0 (ELF
+12439992 B); init LINK exit 0 (ELF 336120 B, sha256 9a7c1334...
+byte-identical); lane6 fixtures 16 + 42 + 33 PASS; D1 pin
+fresh `e4af856c...5f4a` 8388608 B; ESP --check-pin MATCH
+(15677440 B). TESTED only — still nothing BOOTED (QEMU
+absent). Disk 9.0G free (89%).
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
