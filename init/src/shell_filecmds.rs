@@ -1,0 +1,576 @@
+//! Shell file commands (`ls` and `cat`): parsing, output shape, orchestration.
+//!
+//! Pure `core`-only logic with no guest dependencies so host tests can pin
+//! it via `#[path]` import (same pattern as `kbd_map.rs` and
+//! `shell_verify.rs`). Source of truth for the guest `ls`/`cat` dispatch in
+//! `main.rs` (`execute_command`).
+//!
+//! The orchestration functions ([`run_ls`]/[`run_cat`]) drive only the
+//! existing VFS client surface (`open`/`readdir`/`read`/`close`) through the
+//! [`LsBackend`]/[`CatBackend`] traits. No new VFS APIs are required.
+//!
+//! Guest end-to-end stays CONDITIONAL: there is no VFS server task in boot
+//! yet, so the guest shell parses these commands and reports that status
+//! explicitly ([`write_conditional`]). Host regression tests bind the traits
+//! to the real `VfsClient` over the writable in-process mock FS.
+//!
+//! The orchestration layer ([`LsBackend`], [`CatBackend`], [`run_ls`],
+//! [`run_cat`]) is therefore exercised by the host tests and reserved for
+//! the future guest transport binding — not yet referenced by guest code.
+//! The allowance below covers exactly that pending binding.
+#![allow(dead_code)]
+
+// Maximum entry-name bytes copied into a [`DirEntry`]. Matches the VFS
+// directory-entry name capacity without depending on the VFS crate.
+pub const MAX_ENTRY_NAME: usize = 64;
+
+// Scratch buffer size for one `cat` chunk.
+pub const CAT_CHUNK: usize = 128;
+
+// Help lines for the guest `help` output (lengths taken via `.len()`).
+pub const HELP_LS: &[u8] = b"  ls [path]     List directory entries (VFS conditional)\r\n";
+pub const HELP_CAT: &[u8] = b"  cat <path>    Show file contents (VFS conditional)\r\n";
+
+/// Failure of an `ls`/`cat` invocation, from parsing or from the backend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileCmdError {
+    /// Wrong verb or wrong number of arguments.
+    Usage,
+    /// `cat` without a path argument.
+    MissingPath,
+    /// Path contains NUL or is otherwise unusable.
+    InvalidPath,
+    /// No such file or directory.
+    NotFound,
+    /// `ls` target is not a directory (or `ls` on a plain file).
+    NotDirectory,
+    /// `cat` target is a directory.
+    IsDirectory,
+    /// Permission denied by client or server.
+    Denied,
+    /// Any other backend failure.
+    Io,
+}
+
+/// One directory entry returned by an [`LsBackend`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DirEntry {
+    pub name: [u8; MAX_ENTRY_NAME],
+    pub name_len: u8,
+    pub is_dir: bool,
+}
+
+impl DirEntry {
+    pub fn name_bytes(&self) -> &[u8] {
+        &self.name[..self.name_len as usize]
+    }
+}
+
+/// Backend for [`run_ls`]: open a directory, stream entries, close.
+pub trait LsBackend {
+    fn open_dir(&mut self, path: &[u8]) -> Result<(), FileCmdError>;
+    fn next_entry(&mut self) -> Result<Option<DirEntry>, FileCmdError>;
+    fn close(&mut self);
+}
+
+/// Backend for [`run_cat`]: open a file, stream chunks, close.
+pub trait CatBackend {
+    fn open_file(&mut self, path: &[u8]) -> Result<(), FileCmdError>;
+    /// Fill `buf`, returning `Some(n)` with `buf[..n]` valid, or `None` at
+    /// EOF. `Some(0)` is also treated as EOF.
+    fn read_chunk(&mut self, buf: &mut [u8]) -> Result<Option<usize>, FileCmdError>;
+    fn close(&mut self);
+}
+
+fn split_args(line: &[u8]) -> Result<(&[u8], Option<&[u8]>), FileCmdError> {
+    let mut parts = line.split(|&b| b == b' ').filter(|t| !t.is_empty());
+    let verb = parts.next().unwrap_or(b"");
+    let arg = parts.next();
+    if parts.next().is_some() {
+        return Err(FileCmdError::Usage);
+    }
+    Ok((verb, arg))
+}
+
+fn check_path(path: &[u8]) -> Result<(), FileCmdError> {
+    if path.contains(&0) {
+        return Err(FileCmdError::InvalidPath);
+    }
+    Ok(())
+}
+
+/// Parse a full `ls` command line. Bare `ls` lists `/`.
+pub fn parse_ls(line: &[u8]) -> Result<&[u8], FileCmdError> {
+    let (verb, arg) = split_args(line)?;
+    if verb != b"ls" {
+        return Err(FileCmdError::Usage);
+    }
+    match arg {
+        None => Ok(b"/"),
+        Some(path) => {
+            check_path(path)?;
+            Ok(path)
+        }
+    }
+}
+
+/// Parse a full `cat` command line. The path argument is required.
+pub fn parse_cat(line: &[u8]) -> Result<&[u8], FileCmdError> {
+    let (verb, arg) = split_args(line)?;
+    if verb != b"cat" {
+        return Err(FileCmdError::Usage);
+    }
+    match arg {
+        None => Err(FileCmdError::MissingPath),
+        Some(path) => {
+            check_path(path)?;
+            Ok(path)
+        }
+    }
+}
+
+pub fn usage_ls() -> &'static [u8] {
+    b"Usage: ls [path]\r\n"
+}
+
+pub fn usage_cat() -> &'static [u8] {
+    b"Usage: cat <path>\r\n"
+}
+
+/// Write one listing line: `name\r\n`, with a trailing `/` for directories.
+pub fn write_ls_entry(emit: &mut dyn FnMut(&[u8]), name: &[u8], is_dir: bool) {
+    emit(name);
+    if is_dir {
+        emit(b"/");
+    }
+    emit(b"\r\n");
+}
+
+/// Report that the parsed command cannot run yet: guest E2E is conditional
+/// on the VFS server task, which is not in boot.
+pub fn write_conditional(emit: &mut dyn FnMut(&[u8]), cmd: &[u8]) {
+    emit(cmd);
+    emit(b": VFS unavailable in this build (guest end-to-end is conditional).\r\n");
+}
+
+/// Render a failure as `<cmd>: <path>: <reason>\r\n` (or the usage line when
+/// the invocation itself was malformed).
+pub fn write_error(
+    emit: &mut dyn FnMut(&[u8]),
+    cmd: &[u8],
+    path: &[u8],
+    err: FileCmdError,
+) {
+    match err {
+        FileCmdError::Usage => {
+            if cmd == b"cat" {
+                emit(usage_cat());
+            } else {
+                emit(usage_ls());
+            }
+        }
+        FileCmdError::MissingPath => {
+            emit(cmd);
+            emit(b": missing path. ");
+            emit(usage_cat());
+        }
+        _ => {
+            emit(cmd);
+            emit(b": ");
+            emit(path);
+            emit(match err {
+                FileCmdError::NotFound => b": No such file or directory\r\n".as_slice(),
+                FileCmdError::NotDirectory => b": Not a directory\r\n".as_slice(),
+                FileCmdError::IsDirectory => b": Is a directory\r\n".as_slice(),
+                FileCmdError::Denied => b": Permission denied\r\n".as_slice(),
+                FileCmdError::InvalidPath => b": Invalid path\r\n".as_slice(),
+                _ => b": I/O error\r\n".as_slice(),
+            });
+        }
+    }
+}
+
+/// List `path`: open the directory, emit one line per entry, always close.
+pub fn run_ls<B: LsBackend>(
+    backend: &mut B,
+    path: &[u8],
+    emit: &mut dyn FnMut(&[u8]),
+) -> Result<(), FileCmdError> {
+    if let Err(e) = backend.open_dir(path) {
+        backend.close();
+        return Err(e);
+    }
+    let result = loop {
+        match backend.next_entry() {
+            Err(e) => break Err(e),
+            Ok(None) => break Ok(()),
+            Ok(Some(entry)) => write_ls_entry(emit, entry.name_bytes(), entry.is_dir),
+        }
+    };
+    backend.close();
+    result
+}
+
+/// Print `path`: open the file, stream chunks verbatim, always close.
+pub fn run_cat<B: CatBackend>(
+    backend: &mut B,
+    path: &[u8],
+    emit: &mut dyn FnMut(&[u8]),
+) -> Result<(), FileCmdError> {
+    if let Err(e) = backend.open_file(path) {
+        backend.close();
+        return Err(e);
+    }
+    let mut buf = [0u8; CAT_CHUNK];
+    let result = loop {
+        match backend.read_chunk(&mut buf) {
+            Err(e) => break Err(e),
+            Ok(None) => break Ok(()),
+            Ok(Some(0)) => break Ok(()),
+            Ok(Some(n)) => {
+                let n = n.min(buf.len());
+                emit(&buf[..n]);
+            }
+        }
+    };
+    backend.close();
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn collected_len(f: impl FnOnce(&mut dyn FnMut(&[u8]))) -> ([u8; 256], usize) {
+        let mut out = [0u8; 256];
+        let mut len = 0usize;
+        {
+            let mut emit = |chunk: &[u8]| {
+                let room = out.len() - len;
+                let n = chunk.len().min(room);
+                out[len..len + n].copy_from_slice(&chunk[..n]);
+                len += n;
+            };
+            f(&mut emit);
+        }
+        (out, len)
+    }
+
+    #[test]
+    fn ls_bare_lists_root() {
+        assert_eq!(parse_ls(b"ls"), Ok(b"/".as_slice()));
+    }
+
+    #[test]
+    fn ls_explicit_path() {
+        assert_eq!(parse_ls(b"ls /"), Ok(b"/".as_slice()));
+        assert_eq!(parse_ls(b"ls /a"), Ok(b"/a".as_slice()));
+        assert_eq!(parse_ls(b"ls  /a"), Ok(b"/a".as_slice()));
+        assert_eq!(parse_ls(b"ls "), Ok(b"/".as_slice()));
+    }
+
+    #[test]
+    fn ls_extra_args_is_usage() {
+        assert_eq!(parse_ls(b"ls a b"), Err(FileCmdError::Usage));
+        assert_eq!(parse_ls(b"ls /a /b"), Err(FileCmdError::Usage));
+    }
+
+    #[test]
+    fn ls_wrong_verb_is_usage() {
+        assert_eq!(parse_ls(b"cat /x"), Err(FileCmdError::Usage));
+        assert_eq!(parse_ls(b"l"), Err(FileCmdError::Usage));
+    }
+
+    #[test]
+    fn ls_nul_path_is_invalid() {
+        assert_eq!(parse_ls(b"ls a\x00b"), Err(FileCmdError::InvalidPath));
+    }
+
+    #[test]
+    fn cat_requires_path() {
+        assert_eq!(parse_cat(b"cat"), Err(FileCmdError::MissingPath));
+        assert_eq!(parse_cat(b"cat "), Err(FileCmdError::MissingPath));
+    }
+
+    #[test]
+    fn cat_explicit_path() {
+        assert_eq!(parse_cat(b"cat /f"), Ok(b"/f".as_slice()));
+    }
+
+    #[test]
+    fn cat_extra_args_is_usage() {
+        assert_eq!(parse_cat(b"cat a b"), Err(FileCmdError::Usage));
+        assert_eq!(parse_cat(b"ls"), Err(FileCmdError::Usage));
+    }
+
+    #[test]
+    fn ls_entry_shape_marks_dirs() {
+        let (out, len) = collected_len(|emit| {
+            write_ls_entry(emit, b"file", false);
+            write_ls_entry(emit, b"dir", true);
+        });
+        assert_eq!(&out[..len], b"file\r\ndir/\r\n");
+    }
+
+    #[test]
+    fn ls_error_shape_names_path() {
+        let (out, len) = collected_len(|emit| {
+            write_error(emit, b"ls", b"/nope", FileCmdError::NotFound);
+        });
+        assert_eq!(&out[..len], b"ls: /nope: No such file or directory\r\n");
+    }
+
+    #[test]
+    fn cat_error_shapes() {
+        let (out, len) = collected_len(|emit| {
+            write_error(emit, b"cat", b"/d", FileCmdError::IsDirectory);
+        });
+        assert_eq!(&out[..len], b"cat: /d: Is a directory\r\n");
+
+        let (out, len) = collected_len(|emit| {
+            write_error(emit, b"cat", b"", FileCmdError::MissingPath);
+        });
+        assert_eq!(&out[..len], b"cat: missing path. Usage: cat <path>\r\n");
+    }
+
+    #[test]
+    fn conditional_notice_is_explicit() {
+        let (out, len) = collected_len(|emit| {
+            write_conditional(emit, b"ls");
+        });
+        assert_eq!(
+            &out[..len],
+            b"ls: VFS unavailable in this build (guest end-to-end is conditional).\r\n"
+        );
+    }
+
+    struct FakeLs {
+        entries: [(bool, &'static [u8]); 4],
+        count: usize,
+        pos: usize,
+        opened: bool,
+        closed: usize,
+        fail_open: Option<FileCmdError>,
+        fail_at: Option<usize>,
+    }
+
+    impl FakeLs {
+        fn with(entries: [(bool, &'static [u8]); 4], count: usize) -> Self {
+            Self {
+                entries,
+                count,
+                pos: 0,
+                opened: false,
+                closed: 0,
+                fail_open: None,
+                fail_at: None,
+            }
+        }
+    }
+
+    fn dir_entry(is_dir: bool, name: &'static [u8]) -> (bool, &'static [u8]) {
+        (is_dir, name)
+    }
+
+    impl LsBackend for FakeLs {
+        fn open_dir(&mut self, _path: &[u8]) -> Result<(), FileCmdError> {
+            if let Some(e) = self.fail_open {
+                return Err(e);
+            }
+            self.opened = true;
+            Ok(())
+        }
+
+        fn next_entry(&mut self) -> Result<Option<DirEntry>, FileCmdError> {
+            if self.fail_at == Some(self.pos) {
+                return Err(FileCmdError::Io);
+            }
+            if self.pos >= self.count {
+                return Ok(None);
+            }
+            let (is_dir, name) = self.entries[self.pos];
+            self.pos += 1;
+            let mut entry = DirEntry {
+                name: [0u8; MAX_ENTRY_NAME],
+                name_len: name.len() as u8,
+                is_dir,
+            };
+            entry.name[..name.len()].copy_from_slice(name);
+            Ok(Some(entry))
+        }
+
+        fn close(&mut self) {
+            self.closed += 1;
+        }
+    }
+
+    #[test]
+    fn run_ls_emits_shaped_listing_and_closes() {
+        let mut backend = FakeLs::with(
+            [
+                dir_entry(false, b"a"),
+                dir_entry(true, b"d"),
+                dir_entry(false, b"f2"),
+                dir_entry(false, b""),
+            ],
+            3,
+        );
+        let (out, len) = collected_len(|emit| {
+            assert_eq!(run_ls(&mut backend, b"/", emit), Ok(()));
+        });
+        assert_eq!(&out[..len], b"a\r\nd/\r\nf2\r\n");
+        assert!(backend.opened);
+        assert_eq!(backend.closed, 1);
+    }
+
+    #[test]
+    fn run_ls_empty_dir_emits_nothing() {
+        let mut backend = FakeLs::with(
+            [
+                dir_entry(false, b""),
+                dir_entry(false, b""),
+                dir_entry(false, b""),
+                dir_entry(false, b""),
+            ],
+            0,
+        );
+        let (_out, len) = collected_len(|emit| {
+            assert_eq!(run_ls(&mut backend, b"/empty", emit), Ok(()));
+        });
+        assert_eq!(len, 0);
+        assert_eq!(backend.closed, 1);
+    }
+
+    #[test]
+    fn run_ls_open_failure_closes() {
+        let mut backend = FakeLs::with(
+            [
+                dir_entry(false, b""),
+                dir_entry(false, b""),
+                dir_entry(false, b""),
+                dir_entry(false, b""),
+            ],
+            0,
+        );
+        backend.fail_open = Some(FileCmdError::NotFound);
+        let mut n = 0usize;
+        let mut emit = |chunk: &[u8]| {
+            n += chunk.len();
+        };
+        assert_eq!(run_ls(&mut backend, b"/nope", &mut emit), Err(FileCmdError::NotFound));
+        assert_eq!(n, 0);
+        assert_eq!(backend.closed, 1);
+    }
+
+    #[test]
+    fn run_ls_mid_stream_failure_closes() {
+        let mut backend = FakeLs::with(
+            [
+                dir_entry(false, b"a"),
+                dir_entry(false, b"b"),
+                dir_entry(false, b""),
+                dir_entry(false, b""),
+            ],
+            2,
+        );
+        backend.fail_at = Some(1);
+        let (out, len) = collected_len(|emit| {
+            assert_eq!(run_ls(&mut backend, b"/", emit), Err(FileCmdError::Io));
+        });
+        assert_eq!(&out[..len], b"a\r\n");
+        assert_eq!(backend.closed, 1);
+    }
+
+    struct FakeCat {
+        chunks: [&'static [u8]; 4],
+        count: usize,
+        pos: usize,
+        closed: usize,
+        fail_open: Option<FileCmdError>,
+    }
+
+    impl CatBackend for FakeCat {
+        fn open_file(&mut self, _path: &[u8]) -> Result<(), FileCmdError> {
+            if let Some(e) = self.fail_open {
+                return Err(e);
+            }
+            Ok(())
+        }
+
+        fn read_chunk(&mut self, buf: &mut [u8]) -> Result<Option<usize>, FileCmdError> {
+            if self.pos >= self.count {
+                return Ok(None);
+            }
+            let chunk = self.chunks[self.pos];
+            self.pos += 1;
+            let n = chunk.len().min(buf.len());
+            buf[..n].copy_from_slice(&chunk[..n]);
+            Ok(Some(n))
+        }
+
+        fn close(&mut self) {
+            self.closed += 1;
+        }
+    }
+
+    #[test]
+    fn run_cat_streams_chunks_verbatim_and_closes() {
+        let mut backend = FakeCat {
+            chunks: [b"Hello, ", b"Veridian!\n", b"", b""],
+            count: 2,
+            pos: 0,
+            closed: 0,
+            fail_open: None,
+        };
+        let (out, len) = collected_len(|emit| {
+            assert_eq!(run_cat(&mut backend, b"/f", emit), Ok(()));
+        });
+        assert_eq!(&out[..len], b"Hello, Veridian!\n");
+        assert_eq!(backend.closed, 1);
+    }
+
+    #[test]
+    fn run_cat_empty_file_emits_nothing() {
+        let mut backend = FakeCat {
+            chunks: [b"", b"", b"", b""],
+            count: 0,
+            pos: 0,
+            closed: 0,
+            fail_open: None,
+        };
+        let (_out, len) = collected_len(|emit| {
+            assert_eq!(run_cat(&mut backend, b"/empty", emit), Ok(()));
+        });
+        assert_eq!(len, 0);
+        assert_eq!(backend.closed, 1);
+    }
+
+    #[test]
+    fn run_cat_missing_file_reports_and_closes() {
+        let mut backend = FakeCat {
+            chunks: [b"", b"", b"", b""],
+            count: 0,
+            pos: 0,
+            closed: 0,
+            fail_open: Some(FileCmdError::NotFound),
+        };
+        let mut n = 0usize;
+        let mut emit = |chunk: &[u8]| {
+            n += chunk.len();
+        };
+        assert_eq!(
+            run_cat(&mut backend, b"/nope", &mut emit),
+            Err(FileCmdError::NotFound)
+        );
+        assert_eq!(n, 0);
+        assert_eq!(backend.closed, 1);
+    }
+
+    #[test]
+    fn single_entry_shape() {
+        let (out, len) = collected_len(|emit| {
+            write_ls_entry(emit, b"x", false);
+        });
+        assert_eq!(&out[..len], b"x\r\n");
+    }
+}
