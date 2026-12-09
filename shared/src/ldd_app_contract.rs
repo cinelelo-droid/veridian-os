@@ -765,7 +765,10 @@ impl Default for JobTable {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
     use super::*;
+    use std::vec::Vec;
 
     fn enc(path: &[u8], argv: &[&[u8]]) -> Vec<u8> {
         let mut buf = [0u8; LDA_REQ_MAX];
