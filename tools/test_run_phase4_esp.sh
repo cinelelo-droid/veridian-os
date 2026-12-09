@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # Fixture tests for ESP archive migrations to tools/build-esp.sh:
-# run-phase4-virtio.sh (Lane 6 Wave-5) and run-qemu-linux-kvm.sh
-# (Lane 6 boot6, second site).
+# run-phase4-virtio.sh (Lane 6 Wave-5), run-qemu-linux-kvm.sh
+# (Lane 6 boot6, second site), and run-iommu-kvm.sh (Lane 6 boot7,
+# third site).
 #
 # Pins: the bare-tar call is gone from each migrated runner and replaced
 # by exactly one build-esp.sh call preserving the stage dir and the
-# tar_entries member list; the other five bare-tar sites stay untouched;
+# member list (tar_entries where the runner already had one, the inline
+# member names where it did not); the other four bare-tar sites stay
+# untouched;
 # for each member set the runners build (phase4: base,
-# +virtio_blk_driver.elf; run-qemu: multiprocess on/off) the payload
-# member SHA-256s extracted from the old bare-tar archive and from the
+# +virtio_blk_driver.elf; run-qemu: multiprocess on/off; iommu: base)
+# the payload member SHA-256s extracted from the old bare-tar archive and from the
 # new build-esp.sh archive are identical, the member sets match, and
 # the ustar magic is present at offset 257. No QEMU is invoked.
 #
@@ -20,6 +23,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RUNNER="$ROOT/tools/run-phase4-virtio.sh"
 RUNNER2="$ROOT/tools/run-qemu-linux-kvm.sh"
+RUNNER3="$ROOT/tools/run-iommu-kvm.sh"
 BUILD_ESP="$ROOT/tools/build-esp.sh"
 TMP=$(mktemp -d /tmp/run-phase4-esp-tests.XXXXXX)
 trap 'rm -rf "$TMP"' EXIT
@@ -30,8 +34,8 @@ ok() { echo "OK  $1"; pass=$((pass + 1)); }
 bad() { echo "FAIL $1" >&2; fail=$((fail + 1)); }
 
 # 1. All scripts parse.
-if bash -n "$RUNNER" && bash -n "$RUNNER2" && bash -n "$BUILD_ESP"; then
-    ok "bash -n clean (run-phase4-virtio.sh, run-qemu-linux-kvm.sh, build-esp.sh)"
+if bash -n "$RUNNER" && bash -n "$RUNNER2" && bash -n "$RUNNER3" && bash -n "$BUILD_ESP"; then
+    ok "bash -n clean (run-phase4-virtio.sh, run-qemu-linux-kvm.sh, run-iommu-kvm.sh, build-esp.sh)"
 else
     bad "bash -n failed"
 fi
@@ -57,9 +61,18 @@ else
     bad "run-qemu-linux-kvm.sh ESP call site (build-esp count=$n_call2)"
 fi
 
-# 3. The other five bare-tar sites are untouched and unmigrated.
-others=(tools/run-iommu-kvm.sh
-        tools/run-r02b-ilc-kvm.sh tools/run-r02bi3a-kvm.sh
+# 2c. run-iommu-kvm.sh: bare tar replaced by one build-esp.sh call;
+# stage ($stage) and the inline member list preserved exactly.
+call3='tools/build-esp.sh "$stage/initramfs.tar" "$stage" registry.elf llm_agent.elf vision_agent.elf dummy.safetensors'
+n_call3=$(grep -cF "$call3" "$RUNNER3" || true)
+if ! grep -qF 'tar --format=ustar -cf initramfs.tar' "$RUNNER3" && [[ "$n_call3" -eq 1 ]]; then
+    ok "run-iommu-kvm.sh: bare tar replaced by one build-esp.sh call (stage + inline member list preserved)"
+else
+    bad "run-iommu-kvm.sh ESP call site (build-esp count=$n_call3)"
+fi
+
+# 3. The other four bare-tar sites are untouched and unmigrated.
+others=(tools/run-r02b-ilc-kvm.sh tools/run-r02bi3a-kvm.sh
         tools/run-r02bi3af-kvm.sh tools/run-r02bi3ar2-kvm.sh)
 n_bare=0
 n_migrated=0
@@ -67,10 +80,10 @@ for f in "${others[@]}"; do
     n_bare=$((n_bare + $(grep -cF 'tar --format=ustar -cf initramfs.tar' "$ROOT/$f" || true)))
     n_migrated=$((n_migrated + $(grep -cF 'tools/build-esp.sh' "$ROOT/$f" || true)))
 done
-if [[ "$n_bare" -eq 5 && "$n_migrated" -eq 0 ]]; then
-    ok "other 5 bare-tar sites untouched (no migration creep)"
+if [[ "$n_bare" -eq 4 && "$n_migrated" -eq 0 ]]; then
+    ok "other 4 bare-tar sites untouched (no migration creep)"
 else
-    bad "other bare-tar sites (bare=$n_bare want 5, migrated=$n_migrated want 0)"
+    bad "other bare-tar sites (bare=$n_bare want 4, migrated=$n_migrated want 0)"
 fi
 
 # 4. Functional digest identity, for each member set the runner builds.
@@ -129,6 +142,8 @@ run_case virtio "${trap_entries_base[@]}" virtio_blk_driver.elf
 # multiprocess off (llm_agent.elf + dummy.safetensors only).
 run_case qemu-multi "${trap_entries_base[@]}"
 run_case qemu-single llm_agent.elf dummy.safetensors
+# run-iommu-kvm.sh member set: the base set, inline in the call.
+run_case iommu "${trap_entries_base[@]}"
 
 # 5. Missing member fails closed (inherited from build-esp.sh validation).
 mkdir -p "$TMP/missing/stage"
