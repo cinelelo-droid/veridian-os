@@ -1927,3 +1927,93 @@ fn sec19_fastpath_try_edit_bail_and_copy_scoped_drop_pin() {
         "vmm.rs try takes unchanged (sec19)"
     );
 }
+
+/// Lane 7 sec20 (accessor peer-site restructure feasibility,
+/// audit-only outcome): none of the five remaining accessor
+/// sites in `syscall/mod.rs` can be made guard-shaped by
+/// hoisting a peer lookup before the EDIT take without
+/// changing lock-order semantics, so production code is
+/// untouched and the census stays 5 accessor + 4 guard. The
+/// peer/CONFIGURE spans still take `with_tcb_mut` inside the
+/// EDIT closure (frame writes and the Ready publish commit
+/// atomically under the peer THREADS lock; releasing it
+/// across the copy would reopen the destroy/reuse window
+/// sec9 closed), and both SYS_RECV spans keep their post-drop
+/// typed-error early return. This pin holds those
+/// disqualifier shapes, the unchanged census, and the
+/// wave-21 `copy_to_user` doc fix (the arch fastpath now
+/// EDIT-holds-or-bails since sec19; the former open-exception
+/// paragraph is gone).
+#[test]
+fn sec20_accessor_sites_unhoistable_and_doc_holds_or_bails_pin() {
+    // Doc leg: the stale open-exception paragraph is replaced
+    // by the sec19 holds-or-bails statement (comment-only fix).
+    let uc = source_pins::read_anchor("kernel/src/mm/usercopy.rs");
+    let doc_start = uc
+        .find("/// Copy bytes from a kernel buffer into a user pointer.")
+        .expect("copy_to_user doc must exist");
+    let fn_at = uc[doc_start..]
+        .find("pub fn copy_to_user(user_ptr")
+        .expect("copy_to_user definition")
+        + doc_start;
+    let doc = &uc[doc_start..fn_at];
+    for needle in ["EDIT-holds-or-bails", "try_fastpath_lookup", "arch fastpath"] {
+        assert!(doc.contains(needle), "copy_to_user doc must state: {needle}");
+    }
+    assert!(
+        !doc.contains("documented exception") && !doc.contains("stays open"),
+        "stale open-exception paragraph must not return (sec20)"
+    );
+
+    let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    // Census leg: audit-only outcome, census unchanged.
+    assert_eq!(
+        sys.matches("with_page_table_edit_locked").count(),
+        5,
+        "syscall/mod.rs accessor takes unchanged at five (sec20)"
+    );
+    assert_eq!(
+        sys.matches("crate::mm::vmm::lock_page_table_edit()").count(),
+        4,
+        "syscall/mod.rs guard blocking takes unchanged at four (sec20)"
+    );
+    // CONFIGURE leg: EDIT precedes the caller THREADS lock
+    // which precedes the conditional copy-in (lookup inside
+    // the EDIT span; not hoistable under the sec20 bar).
+    let arm_at = sys.find("SYS_TCB_CONFIGURE =>").expect("CONFIGURE arm");
+    let copy_at = sys[arm_at..]
+        .find("usercopy::copy_from_user_in_vspace(")
+        .expect("CONFIGURE stored-plan copy-in call")
+        + arm_at;
+    let edit_at = sys[arm_at..copy_at]
+        .rfind("with_page_table_edit_locked")
+        .expect("CONFIGURE EDIT take precedes its copy-in")
+        + arm_at;
+    assert!(
+        sys[edit_at..copy_at].contains("with_tcb_mut(caller_idx"),
+        "CONFIGURE peer lookup must stay inside the EDIT span (sec20)"
+    );
+    // Peer-copy legs: each in-vspace copy sits inside its
+    // site's EDIT span after the peer THREADS acquisition
+    // (frame writes + Ready publish share that span).
+    let mut sites = sys.match_indices("write_recv_output_to_vspace(");
+    let first = sites.next().expect("SYS_CALL copy site").0;
+    let second = sites.next().expect("SYS_REPLY_RECV copy site").0;
+    assert!(sites.next().is_none(), "exactly two production copy call sites");
+    for (site, peer) in [(first, "with_tcb_mut(rx_idx"), (second, "with_tcb_mut(tx_idx")] {
+        let edit_at = sys[..site]
+            .rfind("with_page_table_edit_locked")
+            .expect("EDIT acquisition before copy");
+        assert!(
+            sys[edit_at..site].contains(peer),
+            "peer THREADS lock must stay inside the EDIT span (sec20): {peer}"
+        );
+    }
+    // SYS_RECV leg: both spans keep the post-drop typed-error
+    // early return (the sec16/sec20 disqualifier).
+    assert_eq!(
+        sys.matches("return SYS_ERR_IPC_COPYOUT;").count(),
+        2,
+        "both SYS_RECV spans keep their post-drop early return (sec20)"
+    );
+}

@@ -129,15 +129,19 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
 /// (`validate_user_window` is print-free; Lane 7 sec11 removed
 /// its debug print entirely — no gated-print mechanism exists
 /// in this tree, and even a debug-gated print could run under
-/// EDIT in a debug build). The arch fastpath caller is the
-/// documented exception: it reaches `write_recv_output` holding
-/// `THREADS[current]` and `THREADS[peer]`, where an EDIT take
-/// would invert against the shootdown sweep (sec7 B1; sec10
-/// audit in
-/// `docs/validation/2026-12-09-active-copy-usercopy-audit.md`).
-/// That site stays open until its owning wave restructures
-/// `try_fastpath_lookup` to take EDIT before
-/// `THREADS[current]`; do not internalize EDIT here until then.
+/// EDIT in a debug build). The arch fastpath caller now
+/// EDIT-holds-or-bails (Lane 7 sec19; this paragraph fixed
+/// in wave-21): `try_fastpath_lookup` try-takes EDIT before
+/// `THREADS[current]` and bails to the slowpath holding
+/// nothing on contention, then drops the guard right after
+/// the peer copy (sec12 option (a) in try+bail form; sec7
+/// B1 cycle, sec10–sec12 audits in
+/// `docs/validation/2026-12-09-active-copy-usercopy-audit.md`
+/// and
+/// `docs/validation/2026-12-09-arch-fastpath-edit-audit.md`).
+/// Do not internalize EDIT here: a blocking take inside this
+/// core would still invert at any caller that reaches the
+/// copy already holding `THREADS`.
 /// All-or-nothing is preserved: the caller-held EDIT guard spans
 /// the existing validate-then-copy window, and the copy core
 /// itself still takes no lock.
