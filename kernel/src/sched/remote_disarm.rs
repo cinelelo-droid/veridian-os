@@ -20,12 +20,14 @@
 //! hardware-free state machine (same pattern as `sched::lifetime` and the
 //! Lane 3 exit-notify model). It owns no IPI/APIC/scheduler code and issues
 //! no interrupts; the follow-up SMP wave wires it to the kick sender, the
-//! dispatch-side ACK, and the timeout driver. What it pins down now:
+//! dispatch-side ACK reception, and the expiry poll driver. What it pins
+//! down now (each kick carries a generation; ACKs echo it back):
 //!
 //! ```text
-//! Idle --request()--> KickOutstanding --on_ack()--> Acknowledged --release()--> Idle
-//!                          |                                                 ^
-//!                          +--on_timeout()--> Quarantined --release()--------+
+//! Idle --request()--> KickOutstanding --on_ack(gen)--> Acknowledged --release()--> Idle
+//!                          |   ^                                                 ^
+//!                          |   +--supersede() (fresh kick, new gen)              |
+//!                          +--on_timeout(gen) / expire(now >= deadline)--> Quarantined --release()---+
 //! ```
 //!
 //! - `Idle`: no disarm outstanding for this target CPU.
@@ -40,19 +42,33 @@
 //! Fail-closed rules (pinned by host tests):
 //! - A duplicate `request()` while a kick is outstanding is refused with
 //!   `AlreadyPending` and sends no second kick (no IPI storms from a
-//!   revoke-heavy caller).
-//! - `on_ack()` / `on_timeout()` with nothing outstanding are refused with
-//!   `NoRequest`; completions do not double-apply.
+//!   revoke-heavy caller). A second revoke that must replace the
+//!   outstanding kick uses the explicit `supersede()`: it bumps the
+//!   generation and returns a fresh kick; the superseded generation can
+//!   no longer complete the tracker.
+//! - `on_ack(gen)` / `on_timeout(gen)` must echo the outstanding
+//!   generation. A mismatch (superseded kick, or a generation never
+//!   issued for the current cycle) is refused with `StaleGeneration` and
+//!   the state is unchanged. With nothing outstanding both are refused
+//!   with `NoRequest`; completions do not double-apply.
+//! - Expiry: `request_with_deadline` / `supersede_with_deadline` store a
+//!   caller-supplied deadline tick. `expire(now)` quarantines iff a kick
+//!   is outstanding and `now >= deadline` (the deadline tick itself is
+//!   already expired). ACK-vs-expiry is first-landing-wins: whichever of
+//!   `on_ack` / `expire` lands first completes the request, the loser is
+//!   refused (`LateAckWhileQuarantined` after expiry) or a no-op.
 //! - A late ACK after quarantine does NOT lift it (`LateAckWhileQuarantined`
 //!   and the state is unchanged): an ACK from a CPU already judged wedged is
 //!   untrustworthy until an out-of-band `release()` re-admits the target.
 //! - `release()` is refused unless the tracker is `Acknowledged` or
 //!   `Quarantined`; an in-flight kick can never be dropped silently.
 //!
-//! Open SMP-wave questions (deliberately NOT decided here): the timeout
-//! deadline source (ticks vs wall-clock bound), single-kick vs bounded
-//! re-kick before quarantine, and whether a late ACK may ever auto-release.
-//! The follow-up wave answers them against a real second CPU.
+//! Open SMP-wave questions (deliberately NOT decided here): the deadline
+//! clock source in the real driver (ticks vs wall-clock bound; the
+//! protocol only takes a caller-supplied tick) and whether a late ACK may
+//! ever auto-release (protocol: never). Re-kick policy is decided here as
+//! explicit `supersede()`; the follow-up wave answers the rest against a
+//! real second CPU.
 //!
 //! ## SMP validation plan (CONDITIONAL — requires QEMU/KVM, absent here)
 //!
@@ -90,6 +106,16 @@
 /// Target CPU of one remote disarm request.
 pub type CpuId = u32;
 
+/// Generation tag of one kick within a tracker. Every issued kick
+/// (initial `request*` or `supersede*`) gets a fresh generation; the
+/// target's ACK and the timeout driver echo it back so completions for a
+/// superseded kick cannot complete its successor. `0` is reserved for
+/// "no kick issued yet" and is never emitted in a [`KickAction`].
+pub type Generation = u64;
+
+/// Reserved generation: no kick has been issued by this tracker yet.
+pub const NO_GENERATION: Generation = 0;
+
 /// Protocol state of a single remote disarm request for one target CPU.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RemoteDisarmState {
@@ -104,18 +130,19 @@ pub enum RemoteDisarmState {
     Quarantined,
 }
 
-/// What the (future) kick sender must do after `request()`.
+/// What the (future) kick sender must do after `request*` / `supersede*`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KickAction {
-    /// Send one targeted reschedule/kick IPI to the target CPU.
-    SendKick(CpuId),
+    /// Send one targeted reschedule/kick IPI to the target CPU, tagged
+    /// with `generation` so the dispatch ACK can echo it back.
+    SendKick(CpuId, Generation),
 }
 
 /// Refusals of out-of-order protocol operations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DisarmError {
-    /// `on_ack()` / `on_timeout()` with nothing outstanding, or a duplicate
-    /// completion after the request already finished.
+    /// `on_ack(gen)` / `on_timeout(gen)` with nothing outstanding, or a
+    /// duplicate completion after the request already finished.
     NoRequest,
     /// `request()` while a kick is already outstanding. No second kick sent.
     AlreadyPending,
@@ -126,6 +153,11 @@ pub enum DisarmError {
     /// A late ACK arrived while quarantined. Recorded but does not lift
     /// quarantine; an explicit `release()` is still required.
     LateAckWhileQuarantined,
+    /// ACK/timeout echoed a generation other than the outstanding one
+    /// (superseded kick, or a generation never issued for the current
+    /// cycle). State unchanged; the outstanding kick still owns the
+    /// tracker.
+    StaleGeneration,
 }
 
 impl core::fmt::Display for DisarmError {
@@ -138,19 +170,24 @@ impl core::fmt::Display for DisarmError {
             Self::LateAckWhileQuarantined => {
                 write!(f, "late ACK does not lift quarantine")
             }
+            Self::StaleGeneration => write!(f, "stale generation"),
         }
     }
 }
 
 /// One remote disarm request against one target CPU.
 ///
-/// Created `Idle` via `new()`; driven by `request()` / `on_ack()` /
-/// `on_timeout()` / `release()`. Copyable so the sweep loop can hold one
-/// tracker per affected CPU.
+/// Created `Idle` via `new()`; driven by `request*` / `supersede*` /
+/// `on_ack(gen)` / `on_timeout(gen)` / `expire(now)` / `release()`.
+/// Copyable so the sweep loop can hold one tracker per affected CPU.
+/// `generation` is the last issued kick tag (0 before the first kick);
+/// `deadline` is meaningful only while `KickOutstanding`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RemoteDisarm {
     target: CpuId,
     state: RemoteDisarmState,
+    generation: Generation,
+    deadline: u64,
 }
 
 impl RemoteDisarm {
@@ -159,6 +196,8 @@ impl RemoteDisarm {
         Self {
             target,
             state: RemoteDisarmState::Idle,
+            generation: NO_GENERATION,
+            deadline: u64::MAX,
         }
     }
 
@@ -172,6 +211,30 @@ impl RemoteDisarm {
         self.state
     }
 
+    /// Last issued kick generation ([`NO_GENERATION`] before the first
+    /// kick). Retained across `release()` so a re-request always issues
+    /// a strictly newer tag; while idle it completes nothing.
+    pub const fn generation(&self) -> Generation {
+        self.generation
+    }
+
+    /// Expiry tick of the outstanding kick, if any. `request()` uses the
+    /// `u64::MAX` sentinel (expiry only via explicit `on_timeout`).
+    pub const fn deadline(&self) -> Option<u64> {
+        if matches!(self.state, RemoteDisarmState::KickOutstanding) {
+            Some(self.deadline)
+        } else {
+            None
+        }
+    }
+
+    fn bump_generation(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        if self.generation == NO_GENERATION {
+            self.generation = 1;
+        }
+    }
+
     /// Fail-closed policy pin: while quarantined, the resident victim's
     /// port authority is treated as void (e.g. the port must not be
     /// re-granted to another domain).
@@ -179,13 +242,23 @@ impl RemoteDisarm {
         matches!(self.state, RemoteDisarmState::Quarantined)
     }
 
-    /// Open a disarm request: `Idle` -> `KickOutstanding`. The caller must
-    /// send one targeted kick IPI to `target_cpu()`.
+    /// Open a disarm request: `Idle` -> `KickOutstanding`, with no expiry
+    /// deadline (`u64::MAX` sentinel; only an explicit `on_timeout` can
+    /// quarantine). The caller must send one targeted kick IPI to
+    /// `target_cpu()`, tagged with the returned generation.
     pub fn request(&mut self) -> Result<KickAction, DisarmError> {
+        self.request_with_deadline(u64::MAX)
+    }
+
+    /// `request()` with an expiry deadline tick: `expire(now)` quarantines
+    /// once `now >= deadline` if no matching ACK landed first.
+    pub fn request_with_deadline(&mut self, deadline: u64) -> Result<KickAction, DisarmError> {
         match self.state {
             RemoteDisarmState::Idle => {
+                self.bump_generation();
+                self.deadline = deadline;
                 self.state = RemoteDisarmState::KickOutstanding;
-                Ok(KickAction::SendKick(self.target))
+                Ok(KickAction::SendKick(self.target, self.generation))
             }
             RemoteDisarmState::KickOutstanding => Err(DisarmError::AlreadyPending),
             RemoteDisarmState::Acknowledged | RemoteDisarmState::Quarantined => {
@@ -194,33 +267,105 @@ impl RemoteDisarm {
         }
     }
 
-    /// Record the target's dispatch ACK: `KickOutstanding` -> `Acknowledged`.
-    pub fn on_ack(&mut self) -> Result<(), DisarmError> {
+    /// Replace the outstanding kick (second revoke wins): stays
+    /// `KickOutstanding`, bumps the generation, and returns a fresh kick
+    /// for the caller to send. The superseded generation's ACK/timeout
+    /// is henceforth refused as [`DisarmError::StaleGeneration`]. This is
+    /// the only re-kick path; plain `request()` stays fail-closed.
+    pub fn supersede(&mut self) -> Result<KickAction, DisarmError> {
+        self.supersede_with_deadline(u64::MAX)
+    }
+
+    /// `supersede()` with a fresh expiry deadline tick.
+    pub fn supersede_with_deadline(&mut self, deadline: u64) -> Result<KickAction, DisarmError> {
         match self.state {
             RemoteDisarmState::KickOutstanding => {
-                self.state = RemoteDisarmState::Acknowledged;
-                Ok(())
+                self.bump_generation();
+                self.deadline = deadline;
+                Ok(KickAction::SendKick(self.target, self.generation))
             }
-            RemoteDisarmState::Quarantined => Err(DisarmError::LateAckWhileQuarantined),
+            RemoteDisarmState::Idle => Err(DisarmError::NoRequest),
+            RemoteDisarmState::Acknowledged | RemoteDisarmState::Quarantined => {
+                Err(DisarmError::NotReleased)
+            }
+        }
+    }
+
+    /// Record the target's dispatch ACK for `generation`:
+    /// `KickOutstanding` -> `Acknowledged` iff it echoes the outstanding
+    /// generation. A superseded/never-issued tag is `StaleGeneration`
+    /// (state unchanged); the timed-out generation arriving after
+    /// quarantine is `LateAckWhileQuarantined` (state unchanged).
+    pub fn on_ack(&mut self, generation: Generation) -> Result<(), DisarmError> {
+        match self.state {
+            RemoteDisarmState::KickOutstanding => {
+                if generation == self.generation {
+                    self.deadline = u64::MAX;
+                    self.state = RemoteDisarmState::Acknowledged;
+                    Ok(())
+                } else {
+                    Err(DisarmError::StaleGeneration)
+                }
+            }
+            RemoteDisarmState::Quarantined => {
+                if generation == self.generation {
+                    Err(DisarmError::LateAckWhileQuarantined)
+                } else {
+                    Err(DisarmError::StaleGeneration)
+                }
+            }
             RemoteDisarmState::Idle | RemoteDisarmState::Acknowledged => {
                 Err(DisarmError::NoRequest)
             }
         }
     }
 
-    /// Fire the disarm deadline: `KickOutstanding` -> `Quarantined`
-    /// (wedge-target failure mode). The revoker must not hang; the victim's
-    /// authority is void from here until `release()`.
-    pub fn on_timeout(&mut self) -> Result<(), DisarmError> {
+    /// Fire the disarm deadline for `generation`: `KickOutstanding` ->
+    /// `Quarantined` (wedge-target failure mode) iff the tag matches the
+    /// outstanding kick. The revoker must not hang; the victim's authority
+    /// is void from here until `release()`. A stale tag cannot quarantine
+    /// a successor kick.
+    pub fn on_timeout(&mut self, generation: Generation) -> Result<(), DisarmError> {
         match self.state {
             RemoteDisarmState::KickOutstanding => {
-                self.state = RemoteDisarmState::Quarantined;
-                Ok(())
+                if generation == self.generation {
+                    self.deadline = u64::MAX;
+                    self.state = RemoteDisarmState::Quarantined;
+                    Ok(())
+                } else {
+                    Err(DisarmError::StaleGeneration)
+                }
             }
             RemoteDisarmState::Idle | RemoteDisarmState::Acknowledged => {
                 Err(DisarmError::NoRequest)
             }
-            RemoteDisarmState::Quarantined => Err(DisarmError::NothingToRelease),
+            RemoteDisarmState::Quarantined => {
+                if generation == self.generation {
+                    Err(DisarmError::NothingToRelease)
+                } else {
+                    Err(DisarmError::StaleGeneration)
+                }
+            }
+        }
+    }
+
+    /// True iff a kick is outstanding and `now` has reached its deadline
+    /// (`now >= deadline`; the deadline tick itself is already expired).
+    pub const fn is_expired(&self, now: u64) -> bool {
+        matches!(self.state, RemoteDisarmState::KickOutstanding) && now >= self.deadline
+    }
+
+    /// Expiry poll for the timeout driver: if the outstanding kick has
+    /// expired at `now`, quarantine it and return `true`; otherwise
+    /// change nothing and return `false`. Idempotent while quarantined,
+    /// and a no-op after a winning ACK (first-landing-wins).
+    pub fn expire(&mut self, now: u64) -> bool {
+        if self.is_expired(now) {
+            self.deadline = u64::MAX;
+            self.state = RemoteDisarmState::Quarantined;
+            true
+        } else {
+            false
         }
     }
 
@@ -231,6 +376,7 @@ impl RemoteDisarm {
     pub fn release(&mut self) -> Result<(), DisarmError> {
         match self.state {
             RemoteDisarmState::Acknowledged | RemoteDisarmState::Quarantined => {
+                self.deadline = u64::MAX;
                 self.state = RemoteDisarmState::Idle;
                 Ok(())
             }
