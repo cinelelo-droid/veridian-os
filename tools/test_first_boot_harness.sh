@@ -8,6 +8,9 @@
 # Backend label is derived (tools/boot_backend.sh), never hardcoded:
 # WSL2-KVM / LINUX-TCG fixture branches, UNKNOWN fail-closed, and
 # phase2_boot_run.sh env_string provenance (sidecar wins, else detect).
+# --dry-run resolves backend/accel/command/profile and exits 0 without
+# executing qemu or the runner, in present-fake and absent-real modes.
+# run-iommu-kvm.sh's sidecar backend is pinned to the same derivation.
 # No real QEMU is invoked and no boot evidence is claimed.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -248,6 +251,80 @@ if [[ $rc -eq 0 ]] \
 else
     bad "phase2 live-detect (rc=$rc)"; echo "$out" >&2
     cat "$TMP/p2b/logs/r02bi3ar2-smp1.cmd.txt" >&2 2>/dev/null || true
+fi
+
+# 12. --dry-run present-fake: resolves backend/accel/command/profile,
+#     exit 0, qemu --version and runner NOT executed.
+rm -f "$TMP/runner-args.txt"
+out=$(BOOT_BACKEND_QEMU_BIN="$TMP/bin/qemu-system-x86_64" \
+    BOOT_BACKEND_KVM_DEV="$TMP/fake-kvm" \
+    BOOT_BACKEND_CPUINFO="$TMP/cpuinfo-svm" \
+    BOOT_BACKEND_KERNEL_RELEASE="6.18.33.2-microsoft-standard-WSL2" \
+    FIRST_BOOT_QEMU_BIN="$TMP/bin/qemu-system-x86_64" \
+    FIRST_BOOT_OVMF_DIRS="$TMP/ovmf" \
+    FIRST_BOOT_RUNNER="$TMP/stub-runner.sh" \
+    RUNNER_ARGS_FILE="$TMP/runner-args.txt" \
+    bash "$H" --dry-run --run-id cell-run01 --out "$TMP/boot-out" 2>&1)
+rc=$?
+if [[ $rc -eq 0 ]] && grep -q '^STATUS=DRY-RUN$' <<<"$out" \
+    && grep -q '^backend=WSL2-KVM$' <<<"$out" \
+    && grep -q '^accel=kvm$' <<<"$out" \
+    && grep -q '^profile=tools/phase2_boot_run.sh run --smp 1' <<<"$out" \
+    && grep -qF "command=$TMP/stub-runner.sh run --smp 1 --run-id cell-run01 --out $TMP/boot-out" <<<"$out" \
+    && ! grep -q '^qemu_version=' <<<"$out" \
+    && [[ ! -e "$TMP/runner-args.txt" ]]; then
+    ok "dry-run present-fake -> backend/accel/command/profile exit 0, nothing executed"
+else
+    bad "dry-run present (rc=$rc)"; echo "$out" >&2
+    cat "$TMP/runner-args.txt" >&2 2>/dev/null || true
+fi
+
+# 13. --dry-run absent-real: backend/accel=UNKNOWN fail-closed, command
+#     + profile + install printed, exit 0 (not BLOCKED 77), runner not run.
+rm -f "$TMP/runner-args.txt"
+out=$(FIRST_BOOT_QEMU_BIN=/nonexistent/qemu-system-x86_64 \
+    FIRST_BOOT_OVMF_DIRS="$TMP/no-such-ovmf" \
+    FIRST_BOOT_RUNNER="$TMP/stub-runner.sh" \
+    RUNNER_ARGS_FILE="$TMP/runner-args.txt" \
+    bash "$H" --dry-run --run-id cell-run01 --out "$TMP/boot-out" 2>&1)
+rc=$?
+if [[ $rc -eq 0 ]] && grep -q '^STATUS=DRY-RUN$' <<<"$out" \
+    && grep -q '^backend=UNKNOWN$' <<<"$out" \
+    && grep -q '^accel=UNKNOWN$' <<<"$out" \
+    && grep -q '^qemu=UNKNOWN$' <<<"$out" \
+    && grep -q '^ovmf=UNKNOWN$' <<<"$out" \
+    && grep -q 'missing: qemu-system-x86_64' <<<"$out" \
+    && grep -qF 'sudo apt install qemu-system-x86 ovmf' <<<"$out" \
+    && grep -qF "command=$TMP/stub-runner.sh run --smp 1 --run-id cell-run01 --out $TMP/boot-out" <<<"$out" \
+    && [[ ! -e "$TMP/runner-args.txt" ]]; then
+    ok "dry-run absent-real -> UNKNOWN fail-closed, command/profile, exit 0"
+else
+    bad "dry-run absent (rc=$rc)"; echo "$out" >&2
+    cat "$TMP/runner-args.txt" >&2 2>/dev/null || true
+fi
+
+# 14. --dry-run without --run-id/--out: placeholders, still exit 0.
+out=$(FIRST_BOOT_QEMU_BIN=/nonexistent/qemu-system-x86_64 \
+    FIRST_BOOT_OVMF_DIRS="$TMP/no-such-ovmf" \
+    FIRST_BOOT_RUNNER="$TMP/stub-runner.sh" \
+    bash "$H" --dry-run 2>&1)
+rc=$?
+if [[ $rc -eq 0 ]] && grep -qF -- '--run-id <cell>-<runNN> --out <DIR>' <<<"$out"; then
+    ok "dry-run without --run-id/--out -> placeholders exit 0"
+else
+    bad "dry-run placeholders (rc=$rc)"; echo "$out" >&2
+fi
+
+# 15. run-iommu-kvm.sh derives its sidecar backend via boot_backend.sh
+#     (no hardcoded WSL2-KVM label); the helper branches themselves are
+#     pinned functionally by tests 6-9 above.
+if grep -qF 'source "$project_root/tools/boot_backend.sh"' "$ROOT/tools/run-iommu-kvm.sh" \
+    && grep -qF 'backend_label="$(detect_boot_backend)"' "$ROOT/tools/run-iommu-kvm.sh" \
+    && grep -qF 'echo "backend=$backend_label"' "$ROOT/tools/run-iommu-kvm.sh" \
+    && ! grep -qF 'echo "backend=WSL2-KVM"' "$ROOT/tools/run-iommu-kvm.sh"; then
+    ok "run-iommu-kvm.sh backend derived via detect_boot_backend, no hardcode"
+else
+    bad "run-iommu backend derivation pin"
 fi
 
 echo

@@ -20,6 +20,13 @@
 # (no QEMU there; runbook sec.3) -- this script says so on every present
 # run, and --check-only exercises detection only.
 #
+# --dry-run: resolves and prints backend/accel/command/profile and exits
+# 0 WITHOUT executing qemu or the runner -- in both present and absent
+# modes (absent still prints backend/accel=UNKNOWN fail-closed plus the
+# install command, instead of the BLOCKED exit 77). --run-id/--out are
+# optional in dry-run mode (placeholders printed when omitted). No boot
+# evidence is claimed.
+#
 # Overrides (defaults shown): FIRST_BOOT_QEMU_BIN=qemu-system-x86_64,
 # FIRST_BOOT_OVMF_DIRS=/usr/share/OVMF:/usr/share/ovmf:/usr/share/qemu:target/ovmf
 # (colon-separated), FIRST_BOOT_RUNNER=tools/phase2_boot_run.sh.
@@ -38,17 +45,19 @@ qemu_bin="${FIRST_BOOT_QEMU_BIN:-qemu-system-x86_64}"
 ovmf_dirs="${FIRST_BOOT_OVMF_DIRS:-/usr/share/OVMF:/usr/share/ovmf:/usr/share/qemu:$project_root/target/ovmf}"
 runner="${FIRST_BOOT_RUNNER:-$project_root/tools/phase2_boot_run.sh}"
 check_only=0
+dry_run=0
 smp=1
 run_id=""
 out=""
 
 usage() {
-    echo "usage: first_boot_harness.sh [--check-only] [--smp 1] [--run-id ID --out DIR]" >&2
+    echo "usage: first_boot_harness.sh [--check-only] [--dry-run] [--smp 1] [--run-id ID --out DIR]" >&2
 }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --check-only) check_only=1; shift ;;
+        --dry-run) dry_run=1; shift ;;
         --smp) smp="${2:?}"; shift 2 ;;
         --run-id) run_id="${2:?}"; shift 2 ;;
         --out) out="${2:?}"; shift 2 ;;
@@ -81,6 +90,41 @@ elif [[ -n "$ovmf_unified" ]]; then
     ovmf_desc="unified $ovmf_unified"
 else
     missing+=("OVMF firmware (OVMF_CODE_4M.fd/OVMF_VARS_4M.fd pair or OVMF.fd under: $ovmf_dirs)")
+fi
+
+if [[ "$dry_run" -eq 1 ]]; then
+    # Resolve only: never execute qemu (not even --version) or the runner.
+    backend_label="UNKNOWN"
+    accel_label="UNKNOWN"
+    if [[ -n "$qemu_path" ]]; then
+        backend_label="$(detect_boot_backend "$qemu_path")"
+        accel_label="$(detect_boot_accel "$qemu_path")"
+    fi
+    echo "STATUS=DRY-RUN"
+    if [[ -n "$qemu_path" ]]; then
+        echo "qemu=$qemu_path"
+    else
+        echo "qemu=UNKNOWN"
+    fi
+    echo "backend=$backend_label"
+    echo "accel=$accel_label"
+    if [[ -n "${ovmf_desc:-}" ]]; then
+        echo "ovmf=$ovmf_desc"
+    else
+        echo "ovmf=UNKNOWN"
+    fi
+    if [[ ${#missing[@]} -gt 0 ]]; then
+        for item in "${missing[@]}"; do
+            echo "missing: $item"
+        done
+    fi
+    echo "profile=tools/phase2_boot_run.sh run --smp 1 (timeout 90s, -accel kvm, q35, 256M)"
+    echo "command=$runner run --smp $smp --run-id ${run_id:-<cell>-<runNN>} --out ${out:-<DIR>}"
+    if [[ ${#missing[@]} -gt 0 ]]; then
+        echo "install: sudo apt install qemu-system-x86 ovmf"
+    fi
+    echo "note: dry-run only; qemu and runner were not executed and no boot evidence is claimed"
+    exit 0
 fi
 
 if [[ ${#missing[@]} -gt 0 ]]; then
