@@ -1493,6 +1493,44 @@ only.
   (`vmx.rs:3065-3069`). Result classification still records
   `GuestPanic` on both.
 
+**Wave-27 SVM parity audit (`orch2/lane4-linuxboot26`): pins only,
+no production change.** Whole-body read of the guest-prep paths:
+`SvmLinuxGuest::new` (`svm.rs:2080`) calls
+`vmx::prepare_real_linux_guest_for_backend` (errors wrapped as
+`SvmError::LinuxPrep`), which calls the same
+`build_prepared_linux_guest` the VMX launcher uses directly
+(`vmx.rs:2551`). Per audited item, parity holds by construction:
+cmdline selection and validation (payload bytes via
+`linux_guest_cmdline`, the selected line via
+`validate_linux_cmdline` in `validate_linux_layout`, interior-NUL
+refusal included — the SVM path runs both, through the shared
+builder, and defines no local cmdline vocabulary); boot params and
+e820 (single writer `write_linux_boot_params`, SVM defines none;
+the page is written into the shared `GuestMemory` before SVM maps
+the same regions into its NPT via `map_all_svm_npt`); ACPI loads
+(RSDP, RSDT, FADT, MADT, XSDT, DSDT, and FACS loaded in `vmx.rs`
+in that order, FACS included, with all seven ranges in the layout
+gate; SVM builds no table itself); layout validation ranges
+(`validate_linux_payload` placements plus the `validate_linux_layout`
+range set, run once in the shared builder before any load). No
+SVM-only omission was demonstrated in these items, so `svm.rs` is
+unchanged. Documented divergences around (not inside) the shared
+preparation, pinned as-is: launcher gate sets and order (SVM probe,
+payload check, np, nrips; VMX payload, probe, EPT caps), the
+synthetic `VmxCapabilities` the backend entry point passes versus
+probed caps on the VMX launcher, the entry-register mechanism
+(VMX naked `esi`/`edi` stamps versus the SVM stub frame load, same
+boot-params value), the wider SVM ACPI PM stub acceptance (wave
+17), and the dispatch arm compiled out without `hypervisor-svm`
+(unreachable while `hypervisor-linux-smoke` implies both backends).
+Pinned by 5 new tests (`svm_linux_*_wave27`) in
+`linux_boot_payload_tests.rs`. Gates: `linux` 124 passed,
+`cmdline` 15 passed, `facs` 8 passed, `e820` 6 passed; `cargo
+check` finished for `hypervisor-linux-smoke,linux-guest-embedded-payload`
+and for `hypervisor-linux-smoke` alone (both imply
+`hypervisor`, so the SVM cfg is compiled in each). TESTED only;
+no boot is claimed (B10 unchanged).
+
 ### B6 — No guest devices beyond a stub serial console
 
 - PCI config space reads as absent (`0xff…`, `vmx.rs:2098-2105`,

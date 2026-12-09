@@ -5458,3 +5458,443 @@ fn e820_writer_source_pins_wave26() {
     }
 }
 
+// Lane 4 (Wave-27, branch orch2/lane4-linuxboot26, blocker B3/B5):
+// SVM backend parity audit. Whole-body read result: the SVM Linux
+// guest has no guest-preparation path of its own. SvmLinuxGuest::new
+// (svm.rs, hypervisor-linux-smoke cfg) calls the VMX module's
+// prepare_real_linux_guest_for_backend, errors wrapped transparently
+// as SvmError::LinuxPrep, and that calls the same
+// build_prepared_linux_guest the VMX launcher uses directly. So the
+// cmdline selection and validation (including the interior-NUL
+// refusal), the boot-params and e820 writes, every ACPI load
+// including the FACS, and the layout range validation are shared by
+// construction, not re-implemented. No SVM-only omission in those
+// four items was demonstrated, so svm.rs is unchanged and this is
+// pins only. The divergences that do exist sit around the shared
+// preparation, not inside it: capability gates and their order in
+// each launcher, the synthetic VmxCapabilities the backend entry
+// point passes, the wider SVM ACPI PM stub acceptance (pinned in
+// wave 17), the entry-register mechanism (VMX naked asm vs the SVM
+// stub frame load), and the hypervisor dispatch arm that is
+// compiled out without hypervisor-svm. The last test pins those
+// shapes as documented divergence, not as defects to mirror.
+
+fn wave27_source(rel: &str) -> String {
+    let path = format!("{}/../../src/arch/x86_64/{rel}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"))
+}
+
+fn wave27_slice<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
+    let at = text.find(start).unwrap_or_else(|| panic!("slice start missing: {start}"));
+    let tail = &text[at..];
+    let stop = tail
+        .find(end)
+        .unwrap_or_else(|| panic!("slice end missing: {end} after {start}"));
+    &tail[..stop]
+}
+
+fn wave27_ordered(text: &str, needles: &[&str], what: &str) {
+    let mut prev: Option<usize> = None;
+    for needle in needles {
+        let at = text
+            .find(needle)
+            .unwrap_or_else(|| panic!("{what} must keep ordering needle: {needle}"));
+        if let Some(p) = prev {
+            assert!(at > p, "{what} ordering broken at: {needle}");
+        }
+        prev = Some(at);
+    }
+}
+
+#[test]
+fn svm_linux_cmdline_selection_and_validation_parity_wave27() {
+    let svm = wave27_source("svm.rs");
+    let vmx = wave27_source("vmx.rs");
+    // The SVM guest constructor reaches cmdline handling only through
+    // the shared VMX preparation, with the error wrapped verbatim.
+    let guest_new = wave27_slice(&svm, "impl SvmLinuxGuest {", "fn layout(&self)");
+    wave27_ordered(
+        guest_new,
+        &[
+            "prepare_real_linux_guest_for_backend()",
+            "map_err(SvmError::LinuxPrep)?",
+        ],
+        "svm guest construction",
+    );
+    // No SVM-local cmdline vocabulary exists to drift from the VMX one.
+    for needle in [
+        "fn validate_linux_cmdline",
+        "LINUX_CMDLINE",
+        "linux_guest_cmdline(",
+        "linux_payload_cmdline(",
+    ] {
+        assert!(
+            !svm.contains(needle),
+            "svm.rs must not define its own cmdline handling: {needle}"
+        );
+    }
+    // One builder, one order on both backends: payload validation,
+    // header parse, cmdline selection, layout validation (which runs
+    // the shape validator), then the cmdline load.
+    let builder = wave27_slice(
+        &vmx,
+        "fn build_prepared_linux_guest(",
+        "fn reset_linux_progress()",
+    );
+    wave27_ordered(
+        builder,
+        &[
+            "validate_linux_payload(payload)?;",
+            "BzImageHeader::parse(payload.bz_image)?;",
+            "linux_guest_cmdline(linux_payload_cmdline(&header)?, LINUX_CMDLINE)?",
+            "validate_linux_layout(",
+            "memory.load_at_gpa(LINUX_CMDLINE_GPA, cmdline)?;",
+        ],
+        "vmx builder cmdline chain",
+    );
+    // The layout gate validates the selected cmdline (fallback
+    // included) before any range is checked.
+    let layout = wave27_slice(&vmx, "fn validate_linux_layout(", "fn linux_cmdline_text(");
+    wave27_ordered(
+        layout,
+        &[
+            "validate_linux_cmdline(cmdline)?;",
+            "LinuxPayloadRange::new(\"boot params\"",
+        ],
+        "vmx layout cmdline gate",
+    );
+    // The shape validator refuses an interior NUL (wave-22), the
+    // same refusal linux_guest_cmdline applies to payload bytes.
+    let validator = wave27_slice(&vmx, "fn validate_linux_cmdline(", "fn validate_guest_range(");
+    for needle in [
+        "\"cmdline has interior NUL\"",
+        "contains(&0)",
+        "\"cmdline exceeds one page\"",
+        "\"cmdline is not UTF-8\"",
+    ] {
+        assert!(validator.contains(needle), "cmdline validator must keep {needle}");
+    }
+    assert_eq!(
+        linux_guest_cmdline(Some(b"a\0b\0"), BOOT_PARAMS_CMDLINE),
+        Err(LinuxBootError::InvalidLinuxPayload(
+            "payload cmdline has interior NUL"
+        )),
+        "shared selector refuses interior NUL before the SVM path can load bytes"
+    );
+    // Both halves are compiled only under hypervisor-linux-smoke.
+    assert!(
+        vmx.contains(
+            "#[cfg(feature = \"hypervisor-linux-smoke\")]\npub fn prepare_real_linux_guest_for_backend()"
+        ),
+        "shared backend entry point must stay behind hypervisor-linux-smoke"
+    );
+    assert!(
+        svm.contains("#[cfg(feature = \"hypervisor-linux-smoke\")]\nimpl SvmLinuxGuest {"),
+        "SVM Linux guest must stay behind hypervisor-linux-smoke"
+    );
+}
+
+#[test]
+fn svm_linux_boot_params_and_e820_writer_parity_wave27() {
+    let svm = wave27_source("svm.rs");
+    let vmx = wave27_source("vmx.rs");
+    let guest_new = wave27_slice(&svm, "impl SvmLinuxGuest {", "fn layout(&self)");
+    // No second boot-params or e820 writer on the SVM side.
+    for needle in [
+        "fn write_linux_boot_params(",
+        "BOOT_PARAMS_E820",
+        "populate_linux_boot_params_fields",
+    ] {
+        assert!(
+            !svm.contains(needle),
+            "svm.rs must not grow its own boot-params writer: {needle}"
+        );
+    }
+    // The shared builder loads every payload byte (FACS load is the
+    // last ACPI load) before the boot-params page is written, and
+    // writes it before handing the guest to either backend.
+    let builder = wave27_slice(
+        &vmx,
+        "fn build_prepared_linux_guest(",
+        "fn reset_linux_progress()",
+    );
+    wave27_ordered(
+        builder,
+        &[
+            "memory.load_at_gpa(LINUX_GUEST_FACS_GPA, &build_linux_guest_facs())?;",
+            "write_linux_boot_params(&memory, payload.bz_image, &header, &layout)?;",
+            "Ok(PreparedLinuxGuest {",
+        ],
+        "vmx builder boot-params write",
+    );
+    // Inside the writer, the shared field population runs first,
+    // the e820 entries are composed next, and the count byte and
+    // table entries are stamped last.
+    let writer = wave27_slice(&vmx, "fn write_linux_boot_params(", "struct LinuxPayloadRange {");
+    wave27_ordered(
+        writer,
+        &[
+            "populate_linux_boot_params_fields(",
+            "(0x0000_0000u64, LINUX_BOOT_PARAMS_GPA, E820_TYPE_RAM)",
+            "page[BOOT_PARAMS_E820_ENTRIES_OFF] = e820.len() as u8;",
+        ],
+        "vmx boot-params writer",
+    );
+    // SVM side: preparation (which already wrote the page into the
+    // shared GuestMemory) strictly precedes the NPT mapping of the
+    // same regions and the boundary translate checks.
+    wave27_ordered(
+        guest_new,
+        &[
+            "prepare_real_linux_guest_for_backend()",
+            "prepared.map_all_svm_npt(&mut npt)?;",
+            "npt.translate(layout.ram_bytes - PAGE_SIZE)",
+        ],
+        "svm guest construction order",
+    );
+    // The NPT mapping covers exactly the prepared memory regions,
+    // readable, writable, and executable like the EPT mapping.
+    let npt_map = wave27_slice(&vmx, "pub fn map_all_svm_npt(", "pub fn prepare_linux_guest()");
+    for needle in [
+        "for region in self.memory.regions.iter()",
+        "crate::arch::x86_64::svm::NptPerms::rwx(),",
+    ] {
+        assert!(npt_map.contains(needle), "svm npt mapping must keep {needle}");
+    }
+    // The layout the SVM path consumes is the prepared layout verbatim.
+    assert!(
+        svm.contains("self.prepared.layout()"),
+        "svm layout accessor must forward the prepared layout"
+    );
+}
+
+#[test]
+fn svm_linux_acpi_loads_incl_facs_parity_wave27() {
+    let svm = wave27_source("svm.rs");
+    let vmx = wave27_source("vmx.rs");
+    let builder = wave27_slice(
+        &vmx,
+        "fn build_prepared_linux_guest(",
+        "fn reset_linux_progress()",
+    );
+    // All seven ACPI loads, in chain order, ending with the FACS.
+    wave27_ordered(
+        builder,
+        &[
+            "memory.load_at_gpa(LINUX_GUEST_RSDP_GPA, &build_linux_guest_rsdp())?;",
+            "memory.load_at_gpa(LINUX_GUEST_RSDT_GPA, &build_linux_guest_rsdt())?;",
+            "memory.load_at_gpa(LINUX_GUEST_FADT_GPA, &build_linux_guest_fadt())?;",
+            "memory.load_at_gpa(LINUX_GUEST_MADT_GPA, &build_linux_guest_madt())?;",
+            "memory.load_at_gpa(LINUX_GUEST_XSDT_GPA, &build_linux_guest_xsdt())?;",
+            "memory.load_at_gpa(LINUX_GUEST_DSDT_GPA, &build_linux_guest_dsdt())?;",
+            "memory.load_at_gpa(LINUX_GUEST_FACS_GPA, &build_linux_guest_facs())?;",
+        ],
+        "vmx builder acpi loads",
+    );
+    // The layout gate carries every ACPI range, FACS included, and
+    // runs before the loads in the same builder.
+    let layout = wave27_slice(&vmx, "fn validate_linux_layout(", "fn linux_cmdline_text(");
+    for needle in [
+        "LinuxPayloadRange::new(\"acpi rsdp\", LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN)",
+        "LinuxPayloadRange::new(\"acpi rsdt\", LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN)",
+        "LinuxPayloadRange::new(\"acpi fadt\", LINUX_GUEST_FADT_GPA, LINUX_GUEST_FADT_LEN)",
+        "LinuxPayloadRange::new(\"acpi madt\", LINUX_GUEST_MADT_GPA, LINUX_GUEST_MADT_LEN)",
+        "LinuxPayloadRange::new(\"acpi xsdt\", LINUX_GUEST_XSDT_GPA, LINUX_GUEST_XSDT_LEN)",
+        "LinuxPayloadRange::new(\"acpi dsdt\", LINUX_GUEST_DSDT_GPA, LINUX_GUEST_DSDT_LEN)",
+        "LinuxPayloadRange::new(\"acpi facs\", LINUX_GUEST_FACS_GPA, LINUX_GUEST_FACS_LEN)",
+    ] {
+        assert!(layout.contains(needle), "layout gate must carry {needle}");
+    }
+    assert!(
+        builder.find("validate_linux_layout(").expect("layout call") <
+            builder
+                .find("memory.load_at_gpa(LINUX_GUEST_RSDP_GPA")
+                .expect("rsdp load"),
+        "layout gate must run before the ACPI loads on both backends"
+    );
+    // No SVM-local ACPI table construction or placement to drift.
+    for needle in ["build_linux_guest_", "LINUX_GUEST_FACS_GPA"] {
+        assert!(
+            !svm.contains(needle),
+            "svm.rs must not build ACPI tables itself: {needle}"
+        );
+    }
+    // Functional anchor: the FACS the shared builder loads is the
+    // table the FADT points at, checksum-valid.
+    let facs = build_linux_guest_facs();
+    assert_eq!(
+        facs.iter().fold(0u8, |acc, &b| acc.wrapping_add(b)),
+        0,
+        "guest FACS whole-table sum stays 0 mod 256"
+    );
+    let fadt = build_linux_guest_fadt();
+    assert_eq!(
+        u32::from_le_bytes([fadt[36], fadt[37], fadt[38], fadt[39]]),
+        LINUX_GUEST_FACS_GPA as u32,
+        "FADT FIRMWARE_CTRL must stamp the loaded FACS GPA"
+    );
+}
+
+#[test]
+fn svm_linux_layout_validation_ranges_parity_wave27() {
+    let svm = wave27_source("svm.rs");
+    let vmx = wave27_source("vmx.rs");
+    let linux_boot = wave27_source("linux_boot.rs");
+    // Shared payload validation (first step of the builder both
+    // backends run) gates the entry alignment and then every ACPI
+    // placement against the composed kernel and initramfs ranges.
+    let validate = wave27_slice(
+        &linux_boot,
+        "pub fn validate_linux_payload(payload: LinuxPayload)",
+        "const INITRAMFS_GZIP_MAGIC",
+    );
+    wave27_ordered(
+        validate,
+        &[
+            "validate_linux_guest_entry_alignment(&header)?;",
+            "validate_linux_guest_rsdp_placement(",
+            "validate_linux_guest_rsdt_placement(",
+            "validate_linux_guest_fadt_placement(",
+            "validate_linux_guest_madt_placement(",
+            "validate_linux_guest_xsdt_placement(",
+            "validate_linux_guest_dsdt_placement(",
+            "validate_linux_guest_facs_placement(",
+        ],
+        "linux_boot payload placement gates",
+    );
+    // Builder order: payload validation, kernel GPA choice,
+    // initramfs GPA choice, then the full layout gate.
+    let builder = wave27_slice(
+        &vmx,
+        "fn build_prepared_linux_guest(",
+        "fn reset_linux_progress()",
+    );
+    wave27_ordered(
+        builder,
+        &[
+            "validate_linux_payload(payload)?;",
+            "linux_guest_kernel_load_gpa(&header)?;",
+            "linux_guest_initramfs_load_gpa(&header, kernel_gpa",
+            "validate_linux_layout(",
+        ],
+        "vmx builder layout chain",
+    );
+    // The layout gate range set is identical for both backends
+    // because there is only the one gate in the shared builder.
+    let layout = wave27_slice(&vmx, "fn validate_linux_layout(", "fn linux_cmdline_text(");
+    for needle in [
+        "LinuxPayloadRange::new(\"boot params\", LINUX_BOOT_PARAMS_GPA, PAGE_SIZE as usize)",
+        "LinuxPayloadRange::new(\"cmdline\", LINUX_CMDLINE_GPA, cmdline.len())",
+        "LinuxPayloadRange::new(\"kernel\", kernel_gpa, protected_payload_len)",
+        "LinuxPayloadRange::new(\"stack\", stack_base, PAGE_SIZE as usize)",
+        "LinuxPayloadRange::new(\"initramfs\", initramfs_gpa, initramfs.len())",
+    ] {
+        assert!(layout.contains(needle), "layout gate must carry {needle}");
+    }
+    for needle in [
+        "validate_linux_layout(",
+        "validate_linux_payload(",
+        "BzImageHeader::parse",
+        "LinuxPayloadRange",
+    ] {
+        assert!(
+            !svm.contains(needle),
+            "svm.rs must not add its own layout validation: {needle}"
+        );
+    }
+}
+
+#[test]
+fn svm_linux_launch_gates_caps_and_entry_divergences_wave27() {
+    let svm = wave27_source("svm.rs");
+    let vmx = wave27_source("vmx.rs");
+    let dispatch = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/hypervisor/mod.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read hypervisor/mod.rs: {e}"));
+    // SVM launcher: payload presence first (after the SVM probe),
+    // then the np and nrips gates, all before guest construction.
+    // VMX launcher: payload presence first (before any probe), then
+    // the EPT capability gates, then the shared builder. The gate
+    // sets and probes differ per backend; neither gate sits between
+    // preparation and entry, so no payload check is skipped.
+    let svm_launch = wave27_slice(
+        &svm,
+        "pub fn launch_linux_guest_smoke()",
+        "fn log_linux_svm_capability_gate",
+    );
+    wave27_ordered(
+        svm_launch,
+        &[
+            "linux_guest_payload_present()",
+            "MissingCapability(\"np\")",
+            "MissingCapability(\"nrips\")",
+            "SvmLinuxGuest::new(report.capabilities)?",
+        ],
+        "svm linux launcher gates",
+    );
+    let vmx_launch = wave27_slice(
+        &vmx,
+        "pub fn launch_linux_guest_smoke()",
+        "fn prepare_bsp_for_vmxon()",
+    );
+    wave27_ordered(
+        vmx_launch,
+        &[
+            "let Some(payload) = LinuxPayload::real() else {",
+            "init_bsp_probe()?;",
+            "MissingEptCapability(\"EPT\")",
+            "build_prepared_linux_guest(caps, payload)?;",
+        ],
+        "vmx linux launcher gates",
+    );
+    // Documented divergence: the backend entry point passes
+    // synthetic VMX capabilities (the builder still builds and
+    // walks an EPT the SVM path discards in favour of its NPT),
+    // while the VMX launcher passes probed capabilities. Payload
+    // range validation keys off GuestMemory totals, not these caps.
+    let prepare_real = wave27_slice(
+        &vmx,
+        "pub fn prepare_real_linux_guest_for_backend()",
+        "fn build_prepared_linux_guest(",
+    );
+    for needle in [
+        "vmx: false,",
+        "ept: true,",
+        "LinuxPayload::real().ok_or(VmxError::InvalidLinuxPayload(\"payload missing\"))?;",
+        "build_prepared_linux_guest(caps, payload)",
+    ] {
+        assert!(prepare_real.contains(needle), "prepare_real must keep {needle}");
+    }
+    // Documented divergence: entry registers reach the guest by
+    // different mechanisms with the same value. VMX zeroes the
+    // register file and stamps esi and edi with the boot-params
+    // GPA in naked asm; SVM leaves rsi and rdi in the exit frame
+    // the VMRUN stub loads.
+    for needle in ["\"mov esi, r12d\",", "\"mov edi, r12d\","] {
+        assert!(vmx.contains(needle), "vmx entry asm must keep {needle}");
+    }
+    let svm_run = wave27_slice(&svm, "fn run_svm_linux_guest(", "fn handle_svm_linux_cpuid_exit");
+    wave27_ordered(
+        svm_run,
+        &[
+            "frame.rsi = layout.boot_params_gpa;",
+            "frame.rdi = layout.boot_params_gpa;",
+        ],
+        "svm entry frame",
+    );
+    // Documented divergence: the dispatch arm for SVM is compiled
+    // out without hypervisor-svm; the VMX arm has no such gate.
+    // hypervisor-linux-smoke implies hypervisor (both backends), so
+    // the arm is present in every linux-smoke build today.
+    assert!(
+        dispatch.contains("#[cfg(not(feature = \"hypervisor-svm\"))]"),
+        "dispatch must keep the not-compiled SVM arm shape"
+    );
+    assert!(
+        dispatch.contains("svm backend not compiled"),
+        "dispatch must keep naming the missing SVM backend"
+    );
+}
+
