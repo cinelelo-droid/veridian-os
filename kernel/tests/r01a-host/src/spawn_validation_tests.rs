@@ -6140,3 +6140,247 @@ fn validate_request_oracle_body_order_pin() {
         "spawn order must be validate, then claim, then TableFull"
     );
 }
+
+// ---------------------------------------------------------------------
+// Lane 3 proc21: TCB arg-block lifecycle at field level (scheduler
+// not host-mountable, so source pins). Complements the proc11/12
+// carriage pins, the proc13 delivery-lifecycle pins, and the
+// proc18 funnel pin: (1) the CONFIGURE store pair lands exactly
+// once in the whole syscall file, inside the commit Ok arm (and
+// never in the Err arm), targeting the TCB fields whose
+// construction defaults are the zero pair; (2) delivery snapshots
+// len/block, copies with `?`, seeds the frame (switch_ctx RDI/RSI
+// args plus context rsp/rdi/rsi) from the layout/stored len, and
+// only then zeroes the block and clears the length; (3) both
+// Inactive guards precede the copy; (4) the legacy zero-len path
+// stores/clears nothing: delivery early-returns before admission,
+// and the CONFIGURE carriage window holds no TCB store at all.
+// ---------------------------------------------------------------------
+
+/// Pin (1): exactly one CONFIGURE store pair in the syscall file,
+/// inside the commit Ok arm; the Err arm stores nothing. The TCB
+/// fields are born as the adjacent zero pair at construction.
+#[test]
+fn arg_block_configure_store_pair_exactly_once_in_ok_arm_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    assert_eq!(
+        src.matches("tcb.arg_block = arg_block;").count(),
+        1,
+        "the stored block must be written at exactly one CONFIGURE site"
+    );
+    assert_eq!(
+        src.matches("tcb.arg_block_len = arg_block_len;").count(),
+        1,
+        "the stored length must be written at exactly one CONFIGURE site"
+    );
+    let arm = window_from(&src, "SYS_TCB_CONFIGURE =>", "SYS_TCB_START =>");
+    let commit_at = arm
+        .find("configure_user_thread_identity_checked(")
+        .expect("CONFIGURE identity commit must exist");
+    let ok_at = arm[commit_at..]
+        .find("Ok(()) => {")
+        .expect("commit Ok arm must exist")
+        + commit_at;
+    let store_at = arm
+        .find("tcb.arg_block = arg_block;")
+        .expect("Ok arm must store the block local");
+    let len_store_at = arm
+        .find("tcb.arg_block_len = arg_block_len;")
+        .expect("Ok arm must store the length local");
+    let err_at = arm[ok_at..]
+        .find("Err(err) => {")
+        .expect("commit Err arm must exist")
+        + ok_at;
+    assert!(
+        commit_at < ok_at && ok_at < store_at && store_at < len_store_at && len_store_at < err_at,
+        "the single store pair must sit inside the Ok arm, block then length"
+    );
+    assert!(
+        !arm[err_at..].contains("tcb.arg_block = arg_block;")
+            && !arm[err_at..].contains("tcb.arg_block_len = arg_block_len;"),
+        "a refused CONFIGURE must store nothing in the target TCB"
+    );
+
+    let tcb = crate::source_pins::read_anchor("kernel/src/sched/tcb.rs");
+    assert_eq!(
+        tcb.matches("arg_block: [0; super::spawn::MAX_ARG_BLOCK],").count(),
+        1,
+        "the block field must be zero-initialized at exactly one construction site"
+    );
+    assert_eq!(
+        tcb.matches("arg_block_len: 0,").count(),
+        1,
+        "the length field must start at zero at exactly one construction site"
+    );
+    let block_init_at = tcb
+        .find("arg_block: [0; super::spawn::MAX_ARG_BLOCK],")
+        .expect("construction block zero must exist");
+    let len_init_at = tcb[block_init_at..]
+        .find("arg_block_len: 0,")
+        .expect("construction length zero must follow the block zero")
+        + block_init_at;
+    assert!(
+        len_init_at - block_init_at < 80,
+        "construction defaults must be the adjacent zero pair (0 = no carriage)"
+    );
+}
+
+/// Pin (2): delivery order snapshot -> copy with `?` -> frame seed
+/// (switch_ctx RDI/RSI args, then context rsp/rdi/rsi) -> block
+/// zero -> length clear. The seed words come from the layout block
+/// pointer and the snapshotted stored length, before any clear.
+#[test]
+fn arg_block_delivery_frame_seed_written_before_clear_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let window = deliver_fn_window(&src);
+
+    let len_snap_at = window
+        .find("let len = entry_slot.tcb.arg_block_len;")
+        .expect("delivery must snapshot the stored length");
+    let block_snap_at = window
+        .find("let block = entry_slot.tcb.arg_block;")
+        .expect("delivery must snapshot the stored block");
+    let copy_at = window
+        .find("copy_to_user_in_vspace(vspace, layout.block_ptr, &block[..len])")
+        .expect("delivery must copy the snapshot to the layout pointer");
+    let copy_q_at = window
+        .find(".map_err(|_| \"arg block delivery copy failed\")?;")
+        .expect("copy failure must propagate with ?");
+    assert!(
+        len_snap_at < block_snap_at && block_snap_at < copy_at && copy_at < copy_q_at,
+        "order must be snapshot len/block, then the stored-plan copy with ?"
+    );
+
+    let frame_at = window
+        .find("entry_slot.switch_ctx = crate::arch::Context::new_user_thread(")
+        .expect("delivery must rewrite the frozen switch frame");
+    let seed = &window[frame_at..];
+    let seed_ptr_at = seed
+        .find("layout.block_ptr,")
+        .expect("switch_ctx seed must pass the layout block pointer as RDI");
+    let seed_len_at = seed
+        .find("len as u64,")
+        .expect("switch_ctx seed must pass the stored length as RSI");
+    assert!(
+        copy_q_at < frame_at && seed_ptr_at < seed_len_at,
+        "the frame rewrite must follow the successful copy, RDI arg before RSI arg"
+    );
+
+    let rsp_at = window
+        .find("entry_slot.tcb.context.rsp = layout.new_rsp;")
+        .expect("delivery must seed context rsp from the layout");
+    let rdi_at = window
+        .find("entry_slot.tcb.context.rdi = layout.block_ptr;")
+        .expect("delivery must seed context rdi from the layout block pointer");
+    let rsi_at = window
+        .find("entry_slot.tcb.context.rsi = len as u64;")
+        .expect("delivery must seed context rsi from the stored length");
+    let zero_at = window
+        .find("entry_slot.tcb.arg_block = [0; crate::sched::spawn::MAX_ARG_BLOCK];")
+        .expect("delivery must zero the stored block after seeding");
+    let clear_at = window
+        .find("entry_slot.tcb.arg_block_len = 0;")
+        .expect("delivery must clear the stored length last");
+    assert!(
+        frame_at < rsp_at && rsp_at < rdi_at && rdi_at < rsi_at && rsi_at < zero_at && zero_at < clear_at,
+        "order must be frame seed, then context rsp/rdi/rsi, then block zero, then length clear"
+    );
+    for needle in [
+        "entry_slot.tcb.context.rsp = layout.new_rsp;",
+        "entry_slot.tcb.context.rdi = layout.block_ptr;",
+        "entry_slot.tcb.context.rsi = len as u64;",
+    ] {
+        assert_eq!(
+            window.matches(needle).count(),
+            1,
+            "frame seed site must be unique: {needle}"
+        );
+    }
+}
+
+/// Pin (3): Inactive-only delivery — the probe guard (Inactive and
+/// a pending block) precedes admission, and the under-EDIT recheck
+/// (Inactive and still pending) precedes layout and copy.
+#[test]
+fn arg_block_delivery_inactive_guard_precedes_copy_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let window = deliver_fn_window(&src);
+
+    let probe_state_at = window
+        .find("entry.tcb.state == ThreadState::Inactive")
+        .expect("probe must pend only on Inactive");
+    let probe_len_at = window
+        .find("entry.tcb.arg_block_len > 0")
+        .expect("probe must pend only on a stored block");
+    let begin_at = window
+        .find("vspace_thread_admission_begin(vspace)")
+        .expect("admission must follow the probe");
+    let recheck_state_at = window
+        .find("entry_slot.tcb.state != ThreadState::Inactive")
+        .expect("recheck must demand Inactive under EDIT");
+    let recheck_len_at = window
+        .find("entry_slot.tcb.arg_block_len == 0")
+        .expect("recheck must demand a still-pending block");
+    let layout_at = window
+        .find("spawn::arg_delivery_layout(")
+        .expect("layout must follow the recheck");
+    let copy_at = window
+        .find("copy_to_user_in_vspace(vspace, layout.block_ptr")
+        .expect("copy must follow layout");
+    assert!(
+        probe_state_at < probe_len_at && probe_len_at < begin_at,
+        "probe guard (Inactive, pending block) must precede admission"
+    );
+    assert!(
+        begin_at < recheck_state_at
+            && recheck_state_at < recheck_len_at
+            && recheck_len_at < layout_at
+            && layout_at < copy_at,
+        "recheck guard (Inactive, still pending) must precede layout and copy"
+    );
+}
+
+/// Pin (4): the legacy zero-len path stores and clears nothing.
+/// Delivery: the probe's fallthrough returns Ok before admission,
+/// so no copy, zero, or clear runs for a zero stored length.
+/// CONFIGURE: the carriage window (zero-init locals through the
+/// carried fill/gate/copy) holds no TCB store — the sole store
+/// pair is the post-commit Ok-arm pair pinned above.
+#[test]
+fn arg_block_zero_len_legacy_path_stores_and_clears_nothing_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let window = deliver_fn_window(&src);
+    let early_at = window
+        .find("_ => return Ok(()),")
+        .expect("zero-len probe fallthrough must return Ok untouched");
+    let begin_at = window
+        .find("vspace_thread_admission_begin(vspace)")
+        .expect("admission must exist after the probe");
+    assert!(
+        early_at < begin_at,
+        "the zero-len fallthrough must precede admission (legacy no-op)"
+    );
+    let pre_admission = &window[..begin_at];
+    assert!(
+        !pre_admission.contains("copy_to_user_in_vspace")
+            && !pre_admission.contains("arg_block = [0;")
+            && !pre_admission.contains("arg_block_len = 0;"),
+        "the legacy zero-len path must not copy, zero, or clear"
+    );
+
+    let arm_src = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let carriage = window_from(
+        &arm_src,
+        "let arg_block_carried",
+        "let cspace_root_override",
+    );
+    assert!(
+        carriage.contains("let mut arg_block = [0u8; crate::sched::spawn::MAX_ARG_BLOCK];")
+            && carriage.contains("let mut arg_block_len = 0usize;"),
+        "carriage locals must start at the zero pair (zero-pair = no fill)"
+    );
+    assert!(
+        !carriage.contains("tcb.arg_block"),
+        "the carriage window must hold no TCB store (store stays post-commit)"
+    );
+}
