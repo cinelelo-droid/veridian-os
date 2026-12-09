@@ -1088,6 +1088,187 @@ class MalformedMarkerTests(unittest.TestCase):
         self.assertEqual(verdict, "GREEN")
 
 
+class CensusOrderingTests(unittest.TestCase):
+    # Wave-38 census (Lane 6): BOOT_STEP_PATTERNS is an advisory
+    # subset of the kernel/init serial vocabulary (waves 10-21 step
+    # lines only), not an inventory of every printed line. The
+    # kernel/init bodies carry far more serial_println! and print
+    # literals than the census patterns; everything outside the
+    # census earns no boot-step credit and cannot move the verdict,
+    # which stays governed by the three core markers plus the
+    # sidecar exit status. The earn side is pinned exhaustively
+    # below (exact key census plus BOOT_LOG coverage both ways);
+    # the no-credit side pins sampled literals from each body
+    # family, each verified verbatim in its owning source file.
+    EXPECTED_KEYS = (
+        "boot_kern_boot",
+        "boot_init_loader_virtio_spawned",
+        "boot_syscall_tcb_configure_argblock_null",
+        "boot_syscall_tcb_configure_no_current_thread",
+        "boot_syscall_tcb_configure_caller_thread_not_found",
+        "boot_syscall_tcb_configure_caller_has_no_vspace_root",
+        "boot_syscall_tcb_configure_failed",
+        "boot_syscall_tcb_start_failed",
+        "boot_syscall_call_copy_to_user_failed",
+        "boot_syscall_reply_recv_copy_to_user_failed",
+        "boot_linux_init_kernel_marker",
+        "boot_linux_init_guest_marker",
+        "boot_vmx_guest_prep_entry",
+        "boot_vmx_linux_layout_acpi_rsdp",
+        "boot_virtio_blk_argv",
+        "boot_virtio_blk_invalid_argv_pair",
+        "boot_registry_argv",
+        "boot_registry_invalid_argv_pair",
+        "boot_llm_agent_argv",
+        "boot_llm_agent_invalid_argv_pair",
+        "boot_vision_agent_argv",
+        "boot_vision_agent_invalid_argv_pair",
+    )
+
+    # (owning file, source literal, composed serial line). Format
+    # placeholders are composed with a representative value.
+    UNPATTERNED = (
+        ("kernel/src/main.rs", '"[PCI] probe failed: {:?}"',
+         "[PCI] probe failed: err"),
+        ("kernel/src/main.rs", '"[ACPI] probe failed: {:?}"',
+         "[ACPI] probe failed: err"),
+        ("kernel/src/main.rs", '"[R02BI3AF0W] BSP-only before INIT"',
+         "[R02BI3AF0W] BSP-only before INIT"),
+        ("init/src/loader.rs",
+         "[loader] Spawning virtio-blk driver agent...",
+         "[loader] Spawning virtio-blk driver agent..."),
+        ("init/src/loader.rs", "[loader] Failed to allocate TCB",
+         "[loader] Failed to allocate TCB"),
+        ("init/src/loader.rs",
+         "[loader] virtio broker bind unavailable; "
+         "skipping driver spawn",
+         "[loader] virtio broker bind unavailable; "
+         "skipping driver spawn"),
+        ("init/src/main.rs", "[init-tx] frame multi-map test OK",
+         "[init-tx] frame multi-map test OK"),
+        ("init/src/main.rs", "[init-tx] cnode mint OK",
+         "[init-tx] cnode mint OK"),
+        ("kernel/src/syscall/mod.rs",
+         '"[SYSCALL] SYS_SEND: no current thread"',
+         "[SYSCALL] SYS_SEND: no current thread"),
+        ("kernel/src/syscall/helpers.rs",
+         '"[SYSCALL] CREATED_VSPACES registry full, '
+         'cannot register new VSpace!"',
+         "[SYSCALL] CREATED_VSPACES registry full, "
+         "cannot register new VSpace!"),
+    )
+
+    def test_wave38_census_keys_and_earn_coverage(self):
+        self.assertEqual(
+            tuple(slm.BOOT_STEP_PATTERNS), self.EXPECTED_KEYS
+        )
+        self.assertEqual(len(slm.BOOT_STEP_PATTERNS), 22)
+        lines = BOOT_LOG.splitlines()
+        # Earn side, exhaustive: every pattern matches at least one
+        # BOOT_LOG line (no dead pattern) and every BOOT_LOG line
+        # matches at least one pattern (no uncounted fixture line).
+        for name, pat in slm.BOOT_STEP_PATTERNS.items():
+            self.assertTrue(
+                any(pat.match(line) for line in lines),
+                f"{name} matches no BOOT_LOG line",
+            )
+        for line in lines:
+            self.assertTrue(
+                any(pat.match(line) for pat in slm.BOOT_STEP_PATTERNS.values()),
+                f"BOOT_LOG line earns nothing: {line!r}",
+            )
+        verdict, parsed, _ = verdict_of(GREEN_LOG + BOOT_LOG, GREEN_SIDECAR)
+        self.assertEqual(parsed["boot_markers_found"], 22)
+        self.assertEqual(parsed["boot_status"], "complete")
+        self.assertEqual(verdict, "GREEN")
+
+    def test_wave38_unpatterned_kernel_init_literals_no_credit(self):
+        root = Path(__file__).resolve().parent.parent
+        texts = {}
+        composed = []
+        for rel, literal, line in self.UNPATTERNED:
+            if rel not in texts:
+                texts[rel] = (root / rel).read_text(encoding="utf-8")
+            self.assertIn(literal, texts[rel], f"{literal!r} not in {rel}")
+            for name, pat in slm.BOOT_STEP_PATTERNS.items():
+                self.assertFalse(
+                    pat.match(line),
+                    f"{name} must not match unpatterned line: {line!r}",
+                )
+            for name, pat in slm.MARKER_PATTERNS.items():
+                self.assertFalse(
+                    pat.match(line),
+                    f"{name} must not match unpatterned line: {line!r}",
+                )
+            composed.append(line)
+        log = GREEN_LOG + "".join(line + "\n" for line in composed)
+        verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(parsed["boot_status"], "absent")
+        self.assertEqual(verdict, "GREEN")
+        # Beside the full census they add nothing.
+        verdict, parsed, _ = verdict_of(log + BOOT_LOG, GREEN_SIDECAR)
+        self.assertEqual(parsed["boot_markers_found"], 22)
+        self.assertEqual(parsed["boot_status"], "complete")
+        self.assertEqual(verdict, "GREEN")
+        # Near-miss core line: the F0W variant in source earns no
+        # core credit either, so it cannot rescue a missing marker.
+        log = GREEN_LOG.replace(
+            "[R02BI3AF0] BSP-only before INIT\n",
+            "[R02BI3AF0W] BSP-only before INIT\n",
+        )
+        verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 2)
+        self.assertFalse(parsed["markers"]["marker_r02bi3af0"])
+        self.assertEqual(verdict, "RED")
+
+    def test_duplicate_and_interleaved_notices_ordering(self):
+        # Parser contract: presence is per pattern over all lines,
+        # so duplicates count once and interleaving no-credit
+        # notices (VFS/shell, unpatterned kernel/init lines)
+        # between repeated core and boot lines changes nothing.
+        boot_lines = BOOT_LOG.splitlines()
+        half = len(boot_lines) // 2
+        unpatterned = "".join(
+            line + "\n" for _, _, line in self.UNPATTERNED[:3]
+        )
+        interleaved = (
+            GREEN_LOG.splitlines(keepends=True)[0]
+            + VFS_SHELL_NOTICES
+            + "".join(line + "\n" for line in boot_lines[:half])
+            + unpatterned
+            + GREEN_LOG
+            + "".join(line + "\n" for line in boot_lines)
+            + VFS_SHELL_NOTICES
+            + "".join(line + "\n" for line in boot_lines[half:])
+            + GREEN_LOG
+        )
+        verdict, parsed, _ = verdict_of(interleaved, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertTrue(all(parsed["markers"].values()))
+        self.assertEqual(parsed["boot_markers_found"], 22)
+        self.assertTrue(all(parsed["boot_markers"].values()))
+        self.assertEqual(parsed["boot_status"], "complete")
+        self.assertEqual(verdict, "GREEN")
+        # Reversed core order, duplicated, notices between lines:
+        # still each marker counted exactly once, verdict GREEN.
+        reversed_core = "".join(
+            reversed(GREEN_LOG.splitlines(keepends=True))
+        )
+        log = (
+            reversed_core
+            + VFS_SHELL_NOTICES
+            + reversed_core
+            + "[KERN] VeridianOS boot\n" * 2
+        )
+        verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(parsed["boot_markers_found"], 1)
+        self.assertEqual(parsed["boot_status"], "partial")
+        self.assertEqual(verdict, "GREEN")
+
+
 class CliTests(unittest.TestCase):
     def run_cli(self, log_text, sidecar_text=None):
         tmp = tempfile.TemporaryDirectory()
