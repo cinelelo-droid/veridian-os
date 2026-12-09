@@ -5873,3 +5873,11 @@ mod lane8_wave11_pins;
 // the module header).
 #[cfg(test)]
 mod lane8_wave12_pins;
+
+// Lane 8 Wave-13 (fresh verification of e197965ca): START delivery
+// order/layout/frame, mock cap alias chain + no-slot oversize,
+// CONFIGURE peer migration + EDIT scope, sec11 wraps + print-free
+// validator, runtime R12 syscall7 fix, cmdline STOP honesty,
+// bridge ordering/detach matrix (see the module header).
+#[cfg(test)]
+mod lane8_wave13_pins;
