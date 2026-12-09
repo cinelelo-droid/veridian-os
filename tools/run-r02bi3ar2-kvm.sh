@@ -90,7 +90,7 @@ command -v uptime >/dev/null || die "uptime not found"
 
 [[ -e /dev/kvm ]] || die "HostKvmUnavailable: /dev/kvm not found"
 test -r /dev/kvm -a -w /dev/kvm || die "HostKvmUnavailable: /dev/kvm not accessible"
-grep -Ewo 'svm|vmx' /proc/cpuinfo | grep -qx svm || die "host CPU missing svm"
+grep -qEw 'svm|vmx' /proc/cpuinfo || die "host CPU missing svm/vmx"
 
 if [[ -n "$run_root" ]]; then
     mkdir -p "$run_root"/{logs,esp,ovmf,disks}
