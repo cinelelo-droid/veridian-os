@@ -119,37 +119,24 @@
 //!   Guard discipline: the funnel's admission begin/end bookend
 //!   the commit exactly as before, and `inspect_page` takes no
 //!   lock and allocates nothing while the THREAD lock is held, so
-//!   the re-walk introduces no new lock ordering. Remaining
-//!   residual: neither the admission guard nor the THREAD lock
-//!   serialises against a concurrent owner map/unmap/remap, which
-//!   serialises on `mm::vmm`'s private `PAGE_TABLE_EDIT_LOCK`
-//!   (`map_page`/`unmap_page` are its only two acquisition sites);
-//!   an owner edit landing between the funnel's `inspect_page`
-//!   read and its first commit assignment can still race the
-//!   commit. Lane 3 proc8 audited closing that window by holding
-//!   the edit lock across the funnel inspect and commit (order:
-//!   admission, then THREAD, then edit) and STOPPED: the audit
-//!   found an inversion. A shootdown initiator runs under the
-//!   edit lock (`map_page`/`unmap_page` hold it across
-//!   `flush_vspace_invalidations_batched`); on success the flush
-//!   drops `TLB_COORDINATOR` and then calls
-//!   `mark_inactive_threads_stale`, which locks every
-//!   `THREADS[idx]` in turn — an existing edit-to-THREADS edge.
-//!   Holding the target THREAD lock while acquiring the edit lock
-//!   would close an AB-BA cycle against that sweep and deadlock
-//!   when an owner edit overlaps a CONFIGURE funnel wait. The IPI
-//!   handler itself takes no lock, and the inspected
-//!   delete/stack-release paths drop the THREAD lock before
-//!   unmapping, so the sweep edge is the sole blocker; sleeping
-//!   under the edit lock is not a concern (the funnel inspect
-//!   takes no lock and allocates nothing, and the commit is plain
-//!   field writes). No accessor was added. A future closure must
-//!   first move the stale sweep outside the edit lock (defer it
-//!   in `map_page`/`unmap_page` until after the guard drops, or
-//!   make the sweep non-blocking with deferred marking), or take
-//!   an architect-approved edit-before-THREAD funnel order under
-//!   a fresh audit; until then the proc7 funnel re-walk above is
-//!   the mitigation and this window remains open.
+//!   the re-walk introduces no new lock ordering. Lane 3 proc9
+//!   closes the funnel inspect-to-commit window by holding the
+//!   edit lock across the funnel inspect and commit, taken
+//!   BEFORE the target THREAD lock (order: admission, then
+//!   edit, then THREAD; sec7 fix (a)). The funnel waits for the
+//!   edit lock holding no THREAD lock, so the stale sweep under
+//!   a funnel editor's edit guard never waits on the funnel;
+//!   inside, the inspect still takes no lock and the commit is
+//!   plain field writes, and admission end plus tracing run
+//!   only after the edit guard drops. An owner funnel edit
+//!   therefore cannot land between the funnel's `inspect_page`
+//!   read and its first commit assignment: the window is
+//!   closed for the funnel-editor class (bypass editors map
+//!   kernel VAs only; destroy stays excluded by admission).
+//!   The arm walks remain lock-free: an owner edit between an
+//!   arm walk and funnel entry can still diverge the mapping,
+//!   but the funnel re-walk then refuses fail-closed with zero
+//!   identity change, so no bad commit can result.
 //! - Direct `create_user_thread` callers bypass the doors; today the
 //!   two doors above are its only callers. Funnel-level hardening is
 //!   left to the scheduler owner.

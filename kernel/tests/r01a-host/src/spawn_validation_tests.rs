@@ -1346,11 +1346,13 @@ fn tcb_configure_funnel_standalone_validates_fresh_walk() {
     assert_eq!(counts(&table), before);
 }
 
-/// Source pin (proc7): the funnel inner re-walks the entry under
-/// its own admission guard and the THREAD lock, immediately
+/// Source pin (proc7 + proc9): the funnel inner re-walks the
+/// entry under its own admission guard, the edit lock (taken
+/// before the THREAD lock), and the THREAD lock, immediately
 /// before the first commit assignment; the refusal segment
-/// balances the guard and reports the SpawnError reason class,
-/// touching no identity field. The CONFIGURE arm passes its
+/// returns the SpawnError reason class touching no identity
+/// field, and the single admission end runs after the edit
+/// closure (all paths balanced). The CONFIGURE arm passes its
 /// first-walk levels as the checked baseline.
 #[test]
 fn tcb_configure_funnel_rewalk_before_commit_pin() {
@@ -1372,6 +1374,16 @@ fn tcb_configure_funnel_rewalk_before_commit_pin() {
     assert!(
         begin_at < inspect_at,
         "funnel re-walk must sit under the funnel's own admission guard"
+    );
+    let edit_at = inner
+        .find("with_page_table_edit_locked")
+        .expect("funnel must take the edit lock (proc9)");
+    let thread_lock_at = inner
+        .find("THREADS[thread_idx].lock()")
+        .expect("funnel THREAD lock must exist");
+    assert!(
+        begin_at < edit_at && edit_at < thread_lock_at && thread_lock_at < inspect_at,
+        "funnel order must be admission, then edit, then THREAD, then inspect (proc9)"
     );
     let mutations = [
         "entry_slot.switch_ctx =",
@@ -1406,8 +1418,31 @@ fn tcb_configure_funnel_rewalk_before_commit_pin() {
         "funnel validation refusal must report the SpawnError reason"
     );
     assert!(
-        refusal.contains("vspace_thread_admission_end(vspace)"),
-        "funnel refusal must balance the admission guard"
+        refusal.contains("return Err(reason)"),
+        "funnel refusal must return the SpawnError reason from the edit closure"
+    );
+    assert!(
+        !refusal.contains("vspace_thread_admission_end(vspace)"),
+        "admission end must run after the edit guard drops, never inside the closure"
+    );
+    let end_at = inner
+        .find("vspace_thread_admission_end(vspace)")
+        .expect("funnel admission end must exist");
+    assert_eq!(
+        inner.matches("vspace_thread_admission_end(vspace)").count(),
+        1,
+        "every funnel path must balance admission at the single post-closure end"
+    );
+    assert!(
+        edit_at < end_at,
+        "admission end must follow the edit-lock section (no edit-to-admission nesting)"
+    );
+    let trace_at = inner
+        .find("r01e_trace_tcb")
+        .expect("funnel success trace must exist");
+    assert!(
+        end_at < trace_at,
+        "success tracing must run after admission end, outside the edit lock"
     );
     assert!(
         !refusal.contains("entry_slot.switch_ctx")
@@ -1437,35 +1472,32 @@ fn tcb_configure_funnel_rewalk_before_commit_pin() {
 }
 
 // ---------------------------------------------------------------------
-// Lane 3 proc8: edit-lock audit STOP. Holding the edit lock across
-// the funnel inspect+commit in the prescribed order (admission,
-// then THREAD, then edit) inverts against the shootdown stale
-// sweep: `map_page`/`unmap_page` hold `PAGE_TABLE_EDIT_LOCK`
-// across `flush_vspace_invalidations_batched`, whose success path
-// drops `TLB_COORDINATOR` and then locks every `THREADS[idx]` in
-// `mark_inactive_threads_stale` — an existing edit-to-THREADS
-// edge. No accessor landed; the proc7 funnel re-walk remains the
-// mitigation and the residual window stays open (see the proc8
-// audit in kernel/src/sched/spawn.rs).
+// Lane 3 proc9: edit-before-THREAD closure (sec7 fix (a)). The
+// funnel takes the edit lock BEFORE the target THREAD lock and
+// holds it across inspect+commit (order: admission, edit,
+// THREAD), so no funnel edit can land between the re-walk and
+// the first commit assignment. The accessor lives in mm::vmm
+// (pub(crate) closure); map/unmap keep their direct takes
+// unchanged. See the proc9 note in kernel/src/sched/spawn.rs.
 // ---------------------------------------------------------------------
 
-/// Source pin (proc8): the audit verdict is recorded, the edit
-/// lock stays private with exactly its two map/unmap acquisition
-/// sites, the flush success path drops the coordinator before the
-/// THREADS sweep, and the funnel holds no edit lock.
+/// Source pin (proc9): the accessor exists, the funnels keep
+/// their two direct takes, the sweep edge the order matches is
+/// intact, and the funnel orders admission -> edit -> THREAD ->
+/// inspect -> commit with admission end after the edit section.
 #[test]
-fn tcb_configure_edit_lock_audit_inversion_pin() {
+fn tcb_configure_edit_before_thread_closes_funnel_window_pin() {
     let spawn = crate::source_pins::read_anchor("kernel/src/sched/spawn.rs");
     let spawn_norm: String = spawn.split_whitespace().collect::<Vec<_>>().join(" ");
     for needle in [
-        "Lane 3 proc8 audited closing that window by holding",
-        "`mark_inactive_threads_stale`, which locks every",
-        "an existing edit-to-THREADS edge.",
-        "would close an AB-BA cycle against that sweep and deadlock",
-        "No accessor was added.",
-        "this window remains open.",
+        "closes the funnel inspect-to-commit window by holding the",
+        "BEFORE the target THREAD lock (order: admission, then",
+        "edit, then THREAD; sec7 fix (a))",
+        "closed for the funnel-editor class",
+        "refuses fail-closed with zero",
+        "identity change, so no bad commit can result",
     ] {
-        assert!(spawn_norm.contains(needle), "proc8 audit doc must state: {needle}");
+        assert!(spawn_norm.contains(needle), "proc9 doc must state: {needle}");
     }
 
     let vmm = crate::source_pins::read_anchor("kernel/src/mm/vmm.rs");
@@ -1475,13 +1507,43 @@ fn tcb_configure_edit_lock_audit_inversion_pin() {
         "the page-table edit lock must remain the private vmm static"
     );
     assert!(
-        !vmm_norm.contains("with_page_table_edit_locked"),
-        "proc8 landed no edit-lock accessor (audit STOP)"
+        vmm_norm.contains("pub(crate) fn with_page_table_edit_locked"),
+        "proc9 must land the pub(crate) edit-lock accessor"
     );
     assert_eq!(
         vmm_norm.matches("PAGE_TABLE_EDIT_LOCK.lock()").count(),
-        2,
-        "map_page and unmap_page must remain the only edit-lock acquisition sites"
+        3,
+        "exactly three edit-lock takes may exist (accessor, map_page, unmap_page)"
+    );
+    let accessor_at = vmm_norm
+        .find("pub(crate) fn with_page_table_edit_locked")
+        .expect("accessor definition");
+    let map_sig = vmm_norm
+        .find("pub fn map_page(&mut self")
+        .expect("map_page funnel signature");
+    let unmap_sig = vmm_norm
+        .find("pub fn unmap_page(&mut self")
+        .expect("unmap_page funnel signature");
+    let locks: Vec<usize> = vmm_norm
+        .match_indices("PAGE_TABLE_EDIT_LOCK.lock()")
+        .map(|(i, _)| i)
+        .collect();
+    let flushes: Vec<usize> = vmm_norm
+        .match_indices("flush_vspace_invalidations_batched(")
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(flushes.len(), 2, "exactly two production shootdown call sites");
+    assert!(
+        accessor_at < map_sig && locks[0] < map_sig,
+        "the accessor take must sit beside the static, before both funnels"
+    );
+    assert!(
+        map_sig < locks[1] && locks[1] < flushes[0] && flushes[0] < unmap_sig,
+        "map_page must still take the edit lock before its shootdown"
+    );
+    assert!(
+        unmap_sig < locks[2] && locks[2] < flushes[1],
+        "unmap_page must still take the edit lock before its shootdown"
     );
 
     let tlb = crate::source_pins::read_anchor("kernel/src/mm/tlb.rs");
@@ -1509,8 +1571,29 @@ fn tcb_configure_edit_lock_audit_inversion_pin() {
         .find("/// Start thread execution.")
         .expect("funnel inner must precede start_thread docs");
     let inner = &rest[..inner_end];
+    let begin_at = inner
+        .find("vspace_thread_admission_begin(vspace)")
+        .expect("funnel admission begin must exist");
+    let edit_at = inner
+        .find("with_page_table_edit_locked")
+        .expect("funnel must take the edit lock via the accessor (proc9)");
+    let thread_lock_at = inner
+        .find("THREADS[thread_idx].lock()")
+        .expect("funnel THREAD lock must exist");
+    let inspect_at = inner
+        .find("inspect_page(VirtAddr::new(entry))")
+        .expect("funnel re-walk inspect_page must exist");
     assert!(
-        !inner.contains("with_page_table_edit_locked") && !inner.contains("PAGE_TABLE_EDIT_LOCK"),
-        "the funnel must not hold the edit lock (proc8 audit STOP)"
+        begin_at < edit_at && edit_at < thread_lock_at && thread_lock_at < inspect_at,
+        "funnel order must be admission, then edit, then THREAD, then inspect"
+    );
+    assert!(
+        !inner.contains("PAGE_TABLE_EDIT_LOCK"),
+        "the funnel must go through the accessor, never the private static"
+    );
+    assert_eq!(
+        inner.matches("vspace_thread_admission_end(vspace)").count(),
+        1,
+        "admission must balance once, after the edit closure, on every path"
     );
 }
