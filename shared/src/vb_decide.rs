@@ -13421,4 +13421,298 @@ mod tests {
             "second cycle identical: counter still monotonic at 2"
         );
     }
+
+    // -- Entry-point agreement grid (wave 37) --
+    //
+    // The session has exactly four mutating public entries
+    // (whole-body read): on_hello, on_non_hello, close and the
+    // free function dispatch. This grid twins the two op-facing
+    // entries against each other: for every kind in
+    // VbDispatchOp::ALL (14 kinds, HELLO absent by construction),
+    // one prepared dirty Ready twin is fed through dispatch and
+    // an identical twin through on_non_hello, and the outcome
+    // pair plus the post-state snapshot pair are pinned. The
+    // two entries return different event types by design
+    // (VbDispatchEvent vs VbSessionEvent), so agreement is
+    // judged on the translated outcome (Ok accept vs Err
+    // refusal) and on snapshot equality, never on raw equality.
+    // on_non_hello is documented unclassified in Ready (it
+    // accepts and changes nothing; judging the arrival belongs
+    // to dispatch), so divergence rows below are documented
+    // asymmetry, not defect: no row contradicts the dispatch
+    // doc table, and no production code changes.
+
+    #[test]
+    fn entry_point_grid_ready_dirty_dispatch_vs_on_non_hello() {
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        assert_eq!(VB_ERR_REQ_UNKNOWN, 9);
+        assert_eq!(VB_ERR_INFLIGHT_FULL, 10);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut rows = 0u64;
+        let mut agree_accept = 0u64;
+        let mut refuse_vs_accept = 0u64;
+        let mut mutate_vs_accept = 0u64;
+        for op in VbDispatchOp::ALL {
+            rows += 1;
+            let mut via_dispatch = dirty_ready_session();
+            let mut via_plain = dirty_ready_session();
+            let before = refusal_snapshot(&via_dispatch);
+            assert_refusal_mutated_nothing(
+                &before,
+                &via_plain,
+                format_args!("{op:?} twins start snapshot-equal"),
+            );
+            assert_eq!(
+                via_plain.on_non_hello(),
+                VbSessionEvent::NonHelloAccepted,
+                "{op:?} on_non_hello in Ready dirty"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &via_plain,
+                format_args!("{op:?} on_non_hello leaves dirty snapshot"),
+            );
+            let plain_snap = refusal_snapshot(&via_plain);
+            let result = dispatch(&mut via_dispatch, op);
+            let disp_snap = refusal_snapshot(&via_dispatch);
+            let same_snapshot = disp_snap.state == plain_snap.state
+                && disp_snap.negotiated == plain_snap.negotiated
+                && disp_snap.sub_state == plain_snap.sub_state
+                && disp_snap.export_id == plain_snap.export_id
+                && disp_snap.func == plain_snap.func
+                && disp_snap.ping == plain_snap.ping
+                && disp_snap.next_export_id == plain_snap.next_export_id;
+            match op {
+                VbDispatchOp::HelloAck
+                | VbDispatchOp::Export
+                | VbDispatchOp::ExportAck
+                | VbDispatchOp::Attach
+                | VbDispatchOp::AttachAck
+                | VbDispatchOp::ByeAck
+                | VbDispatchOp::Err => {
+                    // Agreement rows: dispatch accepts through
+                    // its catch-all, no-remint, already-set or
+                    // already-acked arm and mutates nothing on
+                    // the dirty fixture, exactly like the
+                    // unclassified twin. HelloAck here is the
+                    // twin cell only; its standalone dirty pin
+                    // already exists in
+                    // every_ready_entry_starts_fresh_and_refused_arrivals_preserve_ready.
+                    assert_eq!(
+                        result,
+                        Ok(VbDispatchEvent::Accepted {
+                            op,
+                            negotiated: granted,
+                        }),
+                        "{op:?} dispatch in Ready dirty"
+                    );
+                    assert!(
+                        same_snapshot,
+                        "{op:?} dispatch snapshot agrees with on_non_hello twin"
+                    );
+                    agree_accept += 1;
+                }
+                VbDispatchOp::Ping { .. } => {
+                    // Asymmetry: slot filled by ping 3/4, so the
+                    // representative fresh tag refuses full;
+                    // the unclassified twin accepts blind.
+                    assert_eq!(
+                        result,
+                        Err(VbDispatchError::InflightFull {
+                            request_id: 1,
+                            code: VB_ERR_INFLIGHT_FULL,
+                        }),
+                        "{op:?} dispatch in Ready dirty"
+                    );
+                    assert!(
+                        same_snapshot,
+                        "{op:?} refusal leaves snapshot identical to twin"
+                    );
+                    refuse_vs_accept += 1;
+                }
+                VbDispatchOp::Pong { .. } | VbDispatchOp::FuncResp { .. } => {
+                    // Asymmetry: representative pair and id match
+                    // nothing outstanding (ping is 3/4, FUNC ids
+                    // are 7 and 8), so dispatch refuses unknown;
+                    // the unclassified twin accepts blind.
+                    assert_eq!(
+                        result,
+                        Err(VbDispatchError::UnknownRequest {
+                            request_id: 1,
+                            code: VB_ERR_REQ_UNKNOWN,
+                        }),
+                        "{op:?} dispatch in Ready dirty"
+                    );
+                    assert!(
+                        same_snapshot,
+                        "{op:?} refusal leaves snapshot identical to twin"
+                    );
+                    refuse_vs_accept += 1;
+                }
+                VbDispatchOp::Detach | VbDispatchOp::DetachAck => {
+                    // Asymmetry: both accept, but dispatch
+                    // clears attach flags and both correlation
+                    // slots; the twin accepts and clears nothing.
+                    assert_eq!(
+                        result,
+                        Ok(VbDispatchEvent::Accepted {
+                            op,
+                            negotiated: granted,
+                        }),
+                        "{op:?} dispatch in Ready dirty"
+                    );
+                    assert!(
+                        !same_snapshot,
+                        "{op:?} dispatch snapshot diverges from twin"
+                    );
+                    assert_eq!(
+                        via_dispatch.state(),
+                        VbSessionState::Ready {
+                            version: 1,
+                            features: 0,
+                        }
+                    );
+                    assert_eq!(via_dispatch.negotiated(), Some(granted));
+                    assert_eq!(
+                        via_dispatch.ready_sub_state(),
+                        VbReadySubState {
+                            attached: false,
+                            attach_acknowledged: false,
+                            exported: true,
+                            tagged: true,
+                            export_id: 1,
+                        }
+                    );
+                    assert_eq!(via_dispatch.func_correlation(), VbFuncCorrelation::EMPTY);
+                    assert_eq!(via_dispatch.outstanding_ping(), None);
+                    assert_eq!(via_dispatch.export_id(), 1);
+                    assert_eq!(via_dispatch.next_export_id, 2);
+                    mutate_vs_accept += 1;
+                }
+                VbDispatchOp::Bye => {
+                    // Asymmetry: both accept, but dispatch moves
+                    // to AwaitingByeAck and erases beside-states;
+                    // the twin stays Ready dirty. The mint
+                    // counter is not rewound by either entry.
+                    assert_eq!(
+                        result,
+                        Ok(VbDispatchEvent::ByeAccepted {
+                            negotiated: granted,
+                        }),
+                        "{op:?} dispatch in Ready dirty"
+                    );
+                    assert!(
+                        !same_snapshot,
+                        "{op:?} dispatch snapshot diverges from twin"
+                    );
+                    assert_eq!(
+                        via_dispatch.state(),
+                        VbSessionState::AwaitingByeAck {
+                            version: 1,
+                            features: 0,
+                        }
+                    );
+                    assert_eq!(via_dispatch.negotiated(), Some(granted));
+                    assert_beside_states_empty(&via_dispatch);
+                    assert_eq!(via_dispatch.export_id(), 0);
+                    assert_eq!(via_dispatch.next_export_id, 2);
+                    mutate_vs_accept += 1;
+                }
+                VbDispatchOp::FuncReq { .. } => {
+                    // Asymmetry: ack gate already satisfied, so
+                    // dispatch accepts and records representative
+                    // id 1 beside 7 and 8; the twin records nothing.
+                    assert_eq!(
+                        result,
+                        Ok(VbDispatchEvent::Accepted {
+                            op,
+                            negotiated: granted,
+                        }),
+                        "{op:?} dispatch in Ready dirty"
+                    );
+                    assert!(
+                        !same_snapshot,
+                        "{op:?} dispatch snapshot diverges from twin"
+                    );
+                    assert!(via_dispatch.is_ready());
+                    assert_eq!(via_dispatch.negotiated(), Some(granted));
+                    assert_eq!(
+                        via_dispatch.ready_sub_state(),
+                        VbReadySubState {
+                            attached: true,
+                            attach_acknowledged: true,
+                            exported: true,
+                            tagged: true,
+                            export_id: 1,
+                        }
+                    );
+                    assert!(via_dispatch.is_func_request_outstanding(1));
+                    assert!(via_dispatch.is_func_request_outstanding(7));
+                    assert!(via_dispatch.is_func_request_outstanding(8));
+                    assert_eq!(via_dispatch.func_correlation().len(), 3);
+                    assert_eq!(
+                        via_dispatch.outstanding_ping(),
+                        Some(VbPingOutstanding { tag: 3, nonce: 4 })
+                    );
+                    assert_eq!(via_dispatch.export_id(), 1);
+                    assert_eq!(via_dispatch.next_export_id, 2);
+                    mutate_vs_accept += 1;
+                }
+            }
+        }
+        assert_eq!(rows, 14, "grid covers every ALL kind exactly once");
+        assert_eq!(
+            agree_accept, 7,
+            "HelloAck Export ExportAck Attach AttachAck ByeAck Err"
+        );
+        assert_eq!(
+            refuse_vs_accept, 3,
+            "Ping Pong FuncResp refuse dispatch yet accept unclassified, snapshot-equal"
+        );
+        assert_eq!(
+            mutate_vs_accept, 4,
+            "Detach DetachAck Bye FuncReq accept both entries, snapshot-divergent"
+        );
+
+        // Remaining public entries have no per-op twin and are
+        // pinned by name instead. HELLO itself: no dispatch
+        // variant exists (ALL excludes it by construction), so
+        // on_hello is its only entry; its dirty Ready refusal
+        // (bad-state, snapshot untouched, no renegotiation) is
+        // already pinned in
+        // every_ready_entry_starts_fresh_and_refused_arrivals_preserve_ready
+        // and in second_hello_in_ready_preserves_dirty_triple_snapshot,
+        // so it is not re-pinned here. close(): no dispatch op
+        // is its twin; from the same dirty fixture it lands in
+        // Closed with beside-states erased and the counter held
+        // at 2, where the grid Bye row above lands in
+        // AwaitingByeAck still holding the negotiation.
+        let mut via_close = dirty_ready_session();
+        assert_eq!(via_close.close(), VbSessionEvent::Closed);
+        assert_eq!(via_close.state(), VbSessionState::Closed);
+        assert_eq!(via_close.negotiated(), None);
+        assert_beside_states_empty(&via_close);
+        assert_eq!(via_close.export_id(), 0);
+        assert_eq!(via_close.next_export_id, 2);
+        let mut via_bye = dirty_ready_session();
+        assert_eq!(
+            dispatch(&mut via_bye, VbDispatchOp::Bye),
+            Ok(VbDispatchEvent::ByeAccepted {
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            via_bye.state(),
+            VbSessionState::AwaitingByeAck {
+                version: 1,
+                features: 0,
+            }
+        );
+        assert_eq!(via_bye.negotiated(), Some(granted));
+        assert_beside_states_empty(&via_bye);
+        assert_eq!(via_bye.next_export_id, 2);
+    }
 }
