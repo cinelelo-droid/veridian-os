@@ -152,9 +152,11 @@ fn lane8_wave15_agent_starts_ignore_pair_and_legacy_wrapper_pin() {
         );
     }
     let virtio = source_pins::read_anchor("crates/virtio-blk-driver/src/main.rs");
+    // Wave-16 flip: virtio-blk is now the first CONSUMER (shell14);
+    // agents still take no arguments.
     assert!(
-        virtio.contains("pub extern \"C\" fn _start(_arg0: u64, _arg1: u64) -> ! {"),
-        "virtio-blk _start must underscore-bind (ignore) the delivered pair"
+        virtio.contains("pub extern \"C\" fn _start(arg_ptr: u64, arg_len: u64) -> ! {"),
+        "virtio-blk _start must name the delivered pair (wave-16 consumer)"
     );
 
     let lib = source_pins::read_anchor("libveridian/src/syscalls.rs");
