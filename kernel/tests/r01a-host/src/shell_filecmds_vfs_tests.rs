@@ -1062,14 +1062,14 @@ fn wave33_no_message_level_server_entry_in_vfs_core() {
     assert!(server.contains("pub fn handle_open(&mut self, req: &OpenRequest, path_bytes: &[u8])"), "server dispatch surface must stay per-op typed handlers");
     assert!(server.contains("pub fn handle_read(&mut self, req: &ReadRequest, dest: &mut [u8])"), "server read handler must stay typed");
     // No message-level entry consumes a decoded wire request.
-    assert!(!server.contains("DecodedWireRequest"), "VfsServer must not consume decoded wire requests until the wire entry lands");
+    assert!(!server.contains("DecodedWireRequest"), "VfsServer stays per-op typed; wire entry lives in wire_transport (wave34)");
     for absent in [
         "pub fn handle_wire_request",
         "pub fn dispatch_wire",
         "pub fn serve_wire",
         "pub fn handle_message",
     ] {
-        assert!(!server.contains(absent), "server must not expose {absent} until the wire entry lands");
+        assert!(!server.contains(absent), "server must not expose {absent}; message entry is transport-level (wave34)");
     }
     let transport = crate::source_pins::read_anchor("crates/veridian-vfs-core/src/wire_transport.rs");
     // The loopback entry is the typed VfsTransport surface; its codec
@@ -1078,11 +1078,13 @@ fn wave33_no_message_level_server_entry_in_vfs_core() {
     assert!(transport.contains("fn send_open(&mut self, req: &OpenRequest)"), "wire transport must enter through typed requests, not wire words");
     assert!(transport.contains("    fn wire_round_trip("), "wire round-trip helper must stay private");
     assert!(!transport.contains("pub fn wire_round_trip"), "wire round-trip helper must not become a public server entry implicitly");
-    for absent in ["pub fn handle_wire_request", "pub fn dispatch_wire", "pub fn serve_wire"] {
-        assert!(!transport.contains(absent), "wire transport must not expose {absent} until the server entry lands");
+    for absent in ["pub fn handle_wire_request", "pub fn dispatch_wire"] {
+        assert!(!transport.contains(absent), "wire transport must not expose {absent}");
     }
-    // Framing pieces exist and are public; only the server-side glue
-    // (decode to typed dispatch to encoded reply) is missing.
+    // Wave34 flip: the message-level entry landed in wire_transport.
+    assert!(transport.contains("pub fn serve_wire_request"), "wire transport exposes serve_wire_request (wave34 vfs32)");
+    // Framing pieces exist and are public; the server-side glue
+    // (decode to typed dispatch to encoded reply) landed wave34.
     let codec = crate::source_pins::read_anchor("crates/veridian-vfs-core/src/wire_codec.rs");
     assert!(codec.contains("pub fn decode_request"), "request decode must stay public for the future guest transport");
     assert!(codec.contains("pub fn frame_to_words"), "frame slicing must stay public for the future guest transport");
