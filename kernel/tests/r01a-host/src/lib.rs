@@ -5606,6 +5606,19 @@ mod sec01_ioport_local;
 #[path = "../../../../init/src/shell_verify.rs"]
 mod init_shell_verify;
 
+// Lane 1 Wave-4 (line editing): init keystroke-to-line model with bounded
+// history, shared by path so the guest reader and the host regression
+// tests exercise the same code. Guest wiring is intentionally NOT done: the
+// guest reader is an inline `match key` in `shell_main`, not a swappable
+// function (see the insertion-point note in `shell_lineedit.rs`).
+#[cfg(test)]
+#[path = "../../../../init/src/shell_lineedit.rs"]
+mod init_shell_lineedit;
+
+// Lane 1 Wave-4 (line editing): host regression tests for the shared model.
+#[cfg(test)]
+mod shell_lineedit_tests;
+
 // Lane 4 Wave-2 (PATH B): host coverage for Linux payload validation.
 #[cfg(test)]
 mod linux_boot_payload_tests;
