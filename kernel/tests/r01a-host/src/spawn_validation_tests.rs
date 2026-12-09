@@ -21,10 +21,10 @@
 
 use crate::cap::capability::{CapRights, CapType, Capability};
 use crate::spawn::{
-    elf_entry_and_exec_windows, exec_window_for_pte_walk, validate_caps, validate_entry_and_caps,
-    validate_entry_mapped, walk_levels_unchanged, ExecWindow, SpawnError, SpawnRequest,
-    SpawnTable, ENTRY_PAGE_SIZE, MAX_ARG_BLOCK, MAX_EXEC_WINDOWS, MAX_INIT_CAPS, PTE_NO_EXECUTE,
-    PTE_PRESENT, PTE_USER,
+    elf_entry_and_exec_windows, exec_window_for_pte_walk, validate_arg_block_len, validate_args,
+    validate_caps, validate_entry_and_caps, validate_entry_args_and_caps, validate_entry_mapped,
+    walk_levels_unchanged, ExecWindow, SpawnError, SpawnRequest, SpawnTable, ENTRY_PAGE_SIZE,
+    MAX_ARG_BLOCK, MAX_EXEC_WINDOWS, MAX_INIT_CAPS, PTE_NO_EXECUTE, PTE_PRESENT, PTE_USER,
 };
 
 const TEXT_BASE: u64 = 0x400_000;
@@ -1596,4 +1596,236 @@ fn tcb_configure_edit_before_thread_closes_funnel_window_pin() {
         1,
         "admission must balance once, after the edit closure, on every path"
     );
+}
+
+// ---------------------------------------------------------------------
+// Lane 3 proc10: spawn arg-block door-form plumbing. Check 3 was
+// validate_request-only (no door carried argv bytes). The door-form
+// legs (`validate_arg_block_len` — the pre-copy length gate a
+// pointer/length door runs first — `validate_args`, and
+// `validate_entry_args_and_caps` — checks 1,2,3,4 in precedence,
+// now also backing `validate_request`) land here with the full
+// admission matrix: empty refused fail-closed, oversized refused
+// typed, exactly-at-cap accepted, precedence entry > args > caps,
+// and zero ledger change on refusal. Production carriage still
+// needs an ABI row (no spawn syscall exists; boot doors pass
+// scalars, the manifest and `create_user_thread` carry no block),
+// so the final pin proves no production door fabricates a block
+// today — flip it in the same change that lands real carriage.
+// ---------------------------------------------------------------------
+
+/// Length leg boundaries: 0 refuses EmptyArgBlock, 1 and exactly
+/// MAX_ARG_BLOCK admit, MAX_ARG_BLOCK + 1 refuses ArgBlockTooLarge —
+/// each class distinct, as the slice leg.
+#[test]
+fn door_form_arg_len_leg_boundaries() {
+    assert_eq!(validate_arg_block_len(0), Err(SpawnError::EmptyArgBlock));
+    assert_eq!(validate_arg_block_len(1), Ok(()));
+    assert_eq!(validate_arg_block_len(MAX_ARG_BLOCK), Ok(()));
+    let err =
+        validate_arg_block_len(MAX_ARG_BLOCK + 1).expect_err("over-limit length must refuse");
+    assert_eq!(err, SpawnError::ArgBlockTooLarge);
+    assert_ne!(err, SpawnError::EmptyArgBlock);
+}
+
+/// Slice leg boundaries mirror the length leg exactly (the slice leg
+/// is the length leg over `args.len()`).
+#[test]
+fn door_form_args_leg_boundaries() {
+    let empty: [u8; 0] = [];
+    assert_eq!(validate_args(&empty), Err(SpawnError::EmptyArgBlock));
+    assert_eq!(validate_args(&[0xA5]), Ok(()));
+    assert_eq!(validate_args(&vec![0xA5u8; MAX_ARG_BLOCK]), Ok(()));
+    assert_eq!(
+        validate_args(&vec![0xA5u8; MAX_ARG_BLOCK + 1]),
+        Err(SpawnError::ArgBlockTooLarge)
+    );
+}
+
+/// Full door-form precedence: entry faults beat arg faults, arg
+/// faults beat cap faults, and the all-valid request admits.
+#[test]
+fn door_form_full_admission_precedence() {
+    let caps = [good_cap()];
+    let null_caps = [Capability::null()];
+    let empty: [u8; 0] = [];
+    let good_args = [0xA5u8; 8];
+    let big_args = vec![0xA5u8; MAX_ARG_BLOCK + 1];
+    // Entry faults beat arg faults (checks 1-2 before 3).
+    assert_eq!(
+        validate_entry_args_and_caps(0, &empty, &null_caps, &windows()),
+        Err(SpawnError::InvalidEntryPoint)
+    );
+    assert_eq!(
+        validate_entry_args_and_caps(0x500_000, &empty, &null_caps, &windows()),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+    // Arg faults beat cap faults (check 3 before 4), each typed.
+    assert_eq!(
+        validate_entry_args_and_caps(TEXT_BASE + 0x10, &empty, &null_caps, &windows()),
+        Err(SpawnError::EmptyArgBlock)
+    );
+    assert_eq!(
+        validate_entry_args_and_caps(TEXT_BASE + 0x10, &big_args, &null_caps, &windows()),
+        Err(SpawnError::ArgBlockTooLarge)
+    );
+    // Valid entry + args: cap faults report with their own errors.
+    assert_eq!(
+        validate_entry_args_and_caps(TEXT_BASE + 0x10, &good_args, &null_caps, &windows()),
+        Err(SpawnError::InvalidCap)
+    );
+    assert_eq!(
+        validate_entry_args_and_caps(TEXT_BASE + 0x10, &good_args, &caps, &windows()),
+        Ok(())
+    );
+}
+
+/// Door mirror carrying REAL arg bytes: full door-form validation
+/// (with the caller's actual block, no sentinel) runs before the
+/// ledger claim, mirroring the production discipline a future
+/// ABI door must follow. Refusals allocate nothing; exactly-at-cap
+/// admits and claims exactly one slot.
+fn door_args_spawn<const N: usize>(
+    table: &mut SpawnTable<N>,
+    entry: u64,
+    args: &[u8],
+    caps: &[Capability],
+    wins: &[ExecWindow],
+) -> Result<usize, SpawnError> {
+    validate_entry_args_and_caps(entry, args, caps, wins)?;
+    table.spawn(&SpawnRequest {
+        entry,
+        args,
+        caps,
+        exec_windows: wins,
+    })
+}
+
+#[test]
+fn door_form_empty_args_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let caps = [good_cap()];
+    let empty: [u8; 0] = [];
+    assert_eq!(
+        door_args_spawn(&mut table, TEXT_BASE + 0x10, &empty, &caps, &windows()),
+        Err(SpawnError::EmptyArgBlock),
+        "empty block must refuse at the door, before any claim"
+    );
+    assert_eq!(
+        counts(&table),
+        before,
+        "refused empty block must leak no slot"
+    );
+}
+
+#[test]
+fn door_form_oversized_args_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let caps = [good_cap()];
+    let big = vec![0xA5u8; MAX_ARG_BLOCK + 1];
+    assert_eq!(
+        door_args_spawn(&mut table, TEXT_BASE + 0x10, &big, &caps, &windows()),
+        Err(SpawnError::ArgBlockTooLarge),
+        "oversized block must refuse typed, before any claim"
+    );
+    assert_eq!(
+        counts(&table),
+        before,
+        "refused oversized block must leak no slot"
+    );
+}
+
+#[test]
+fn door_form_exactly_at_cap_args_claims_one_slot() {
+    let mut table = SpawnTable::<4>::new();
+    let caps = [good_cap()];
+    let exact = vec![0xA5u8; MAX_ARG_BLOCK];
+    let slot = door_args_spawn(&mut table, TEXT_BASE + 0x10, &exact, &caps, &windows())
+        .expect("exactly-at-cap block must be admitted at the door");
+    assert_eq!(slot, 0);
+    assert_eq!((table.used(), table.free()), (1, 3));
+}
+
+/// Source pin: the door-form legs exist in production spawn code,
+/// run in entry -> args -> caps order, and `validate_request`
+/// delegates to the full door-form (one precedence definition).
+#[test]
+fn arg_block_door_form_plumbing_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/spawn.rs");
+    let len_fn_at = src
+        .find("pub const fn validate_arg_block_len(")
+        .expect("length-form arg leg must exist");
+    let args_fn_at = src
+        .find("pub fn validate_args(")
+        .expect("slice arg leg must exist");
+    assert!(
+        len_fn_at < args_fn_at,
+        "the slice leg must build on the length leg (pre-copy gate)"
+    );
+    let door_at = src
+        .find("pub fn validate_entry_args_and_caps(")
+        .expect("full door-form admission must exist");
+    let door_body = &src[door_at..];
+    let entry_at = door_body.find("validate_entry_mapped(").expect("entry leg");
+    let args_at = door_body.find("validate_args(").expect("args leg");
+    let caps_at = door_body.find("validate_caps(").expect("caps leg");
+    assert!(
+        entry_at < args_at && args_at < caps_at,
+        "door-form precedence must be entry, then args, then caps"
+    );
+    let req_at = src
+        .find("pub fn validate_request(")
+        .expect("validate_request must exist");
+    let req_body = &src[req_at..(req_at + 400).min(src.len())];
+    assert!(
+        req_body.contains("validate_entry_args_and_caps("),
+        "validate_request must delegate to the full door-form admission"
+    );
+}
+
+/// Residual pin (proc10): no production door carries arg bytes yet —
+/// the loader, consumer, SYS_TCB_CREATE and SYS_TCB_CONFIGURE doors
+/// must not call the args legs (carriage is ABI-blocked; see the
+/// spawn.rs residual-gap note). Landing real carriage flips this pin
+/// in the same change.
+#[test]
+fn arg_block_carriage_still_abi_blocked_pin() {
+    let loader = crate::source_pins::read_anchor("kernel/src/loader/mod.rs");
+    let loader_at = loader
+        .find("pub fn spawn_user_process")
+        .expect("loader door must exist");
+    let loader_body = &loader[loader_at..];
+    assert!(
+        !loader_body.contains("validate_args(")
+            && !loader_body.contains("validate_entry_args_and_caps("),
+        "loader door carries no arg block yet (initramfs scalars only)"
+    );
+    let consumer = crate::source_pins::read_anchor("kernel/src/component/consumer.rs");
+    let consumer_at = consumer
+        .find("fn spawn_component")
+        .expect("consumer door must exist");
+    let consumer_body = &consumer[consumer_at..];
+    assert!(
+        !consumer_body.contains("validate_args(")
+            && !consumer_body.contains("validate_entry_args_and_caps("),
+        "consumer door carries no arg block yet (rdi/rsi = 0/0)"
+    );
+    let syscall = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    for (arm_name, next_arm) in [
+        ("SYS_TCB_CREATE =>", "SYS_PROCESS_EXIT =>"),
+        ("SYS_TCB_CONFIGURE =>", "SYS_TCB_START =>"),
+    ] {
+        let arm_at = syscall.find(arm_name).expect("door arm must exist");
+        let rest = &syscall[arm_at..];
+        let arm_end = rest.find(next_arm).expect("next arm must exist");
+        let arm = &rest[..arm_end];
+        assert!(
+            !arm.contains("validate_args(")
+                && !arm.contains("validate_entry_args_and_caps(")
+                && !arm.contains("validate_arg_block_len("),
+            "{arm_name} carries no arg block yet (ABI-blocked carriage)"
+        );
+    }
 }
