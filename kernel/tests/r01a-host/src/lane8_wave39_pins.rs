@@ -57,7 +57,7 @@ fn lane8_wave39_grant_arm_census_pin() {
     let win = window(&main, "fn boot_vfs_server() {", "fn sender_loop(");
     assert_eq!(count(&win, "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)"), 1, "reply retype census in boot window");
     assert_eq!(count(&main, "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)"), 1, "reply retype census file-wide");
-    assert_eq!(count(&win, "cnode_mint("), 2, "cnode_mint census in boot window");
+    assert_eq!(count(&win, "cnode_mint("), 4, "cnode_mint census in boot window (wave46: 2 server-local spawn mints + 2 shell grant mints)");
     assert_eq!(count(&win, "StepOutcome::SeamBlocked"), 1, "SeamBlocked fallback census in boot window");
     assert_eq!(count(&main, "StepOutcome::SeamBlocked"), 1, "SeamBlocked fallback census file-wide");
     assert_eq!(count(&win, "Step::GrantShellCap => {"), 1, "grant arm census in boot window");
@@ -154,15 +154,15 @@ fn lane8_wave39_partial_grant_honesty_pin() {
     let win = window(&main, "fn boot_vfs_server() {", "fn sender_loop(");
     let arm = window(&win, "Step::GrantShellCap => {", "Step::MarkReady => StepOutcome::Ok");
     assert_eq!(count(&arm, "let granted ="), 1, "granted flag definition census in arm");
-    assert_eq!(count(&arm, "&&"), 2, "short-circuit join census in arm");
-    assert_eq!(count(&arm, "!= u64::MAX"), 3, "not-MAX check census in arm");
-    assert_eq!(count(&arm, "retype_endpoint("), 1, "retype census in arm");
+    assert_eq!(count(&arm, "&&"), 1, "short-circuit join census in arm (wave46: reply retype moved to SpawnTask)");
+    assert_eq!(count(&arm, "!= u64::MAX"), 2, "not-MAX check census in arm (wave46)");
+    assert_eq!(count(&arm, "retype_endpoint("), 0, "retype census in arm (wave46: retype lives in SpawnTask)");
     assert_eq!(count(&arm, "cnode_mint("), 2, "mint census in arm");
 
-    let retype_at = idx(&arm, "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)");
+    let retype_at = idx(&win, "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)");
+    assert!(retype_at < idx(&win, "Step::GrantShellCap => {"), "order: reply retype in SpawnTask before the grant arm (wave46)");
     let mint12_at = idx(&arm, "cnode_mint(");
     let mint13_at = find_after(&arm, mint12_at + 1, "cnode_mint(");
-    assert!(retype_at < mint12_at, "order: reply retype before first mint");
     assert!(mint12_at < mint13_at, "order: first mint before second mint");
     assert!(idx(&arm, "vfs_boot::SHELL_VFS_ENDPOINT_SLOT") > mint12_at && idx(&arm, "vfs_boot::SHELL_VFS_ENDPOINT_SLOT") < mint13_at, "order: endpoint slot 12 inside first mint");
     assert!(idx(&arm, "vfs_boot::SHELL_VFS_REPLY_SLOT") > mint13_at, "order: reply slot 13 inside second mint");

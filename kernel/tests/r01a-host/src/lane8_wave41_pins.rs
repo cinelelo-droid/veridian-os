@@ -84,7 +84,7 @@ fn lane8_wave41_trailer_frame_derivation_pin() {
     assert_eq!(count(&serve, "if rd.result.is_ok() {"), 1, "server Ok trailer gate census");
     assert_eq!(count(&serve, "wire_transport::encode_data("), 1, "server trailer encode census");
     assert_eq!(count(&serve, "&data_buf[..outcome.data_len]"), 1, "server trailer payload census");
-    assert!(idx(&serve, "send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT") < idx(&serve, "wire_transport::encode_data("), "reply frames before trailer encode");
+    assert!(idx(&serve, "send_words(vfs_boot::VFS_SERVER_SEND_SLOT") < idx(&serve, "wire_transport::encode_data("), "reply frames before trailer encode (wave46: server-local slot)");
     assert!(idx(&serve, "rd.result.is_ok()") < idx(&serve, "wire_transport::encode_data("), "Ok gate before trailer encode");
 }
 

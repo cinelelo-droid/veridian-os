@@ -100,12 +100,12 @@ fn lane8_wave42_f1_current_census_pin() {
         assert!(boot.contains(needle), "boot slot const: {needle} (wave42 census)");
     }
     assert!(
-        !boot.contains("2103") && !boot.contains("SERVER_CSPACE"),
-        "slot 2103 free, no server cspace const in vfs_boot (wave42 census)"
+        boot.contains("pub const CPTR_VFS_SERVER_CSPACE_ROOT: u64 = 2103;"),
+        "server cspace root const at slot 2103 in vfs_boot (wave46 flip)"
     );
     assert!(
-        !main.contains("2103") && !main.contains("SERVER_CSPACE"),
-        "slot 2103 free, no server cspace const in main (wave42 census)"
+        main.contains("CPTR_VFS_SERVER_CSPACE_ROOT"),
+        "dedicated server cspace root named in main (wave46 flip)"
     );
     assert!(
         !runtime.contains("2103"),
@@ -124,14 +124,14 @@ fn lane8_wave42_f1_current_census_pin() {
         "zero-root configure inside SpawnTask arm (wave42 census)"
     );
     assert!(
-        grant_at < reply_at,
-        "reply retype inside GrantShellCap arm, after spawn configure (wave42 census)"
+        reply_at < cfg_at && cfg_at < grant_at,
+        "reply retype inside SpawnTask arm before spawn configure (wave46 flip)"
     );
 
     let cfg_flat = flat(&main[cfg_at..(cfg_at + 400).min(main.len())]);
     assert!(
-        cfg_flat.contains("vfs_server_thread_entryas*const()asu64,0,0,0"),
-        "server configure still passes stack 0, vspace 0, cspace 0 (wave42 census)"
+        cfg_flat.contains("vfs_server_thread_entryas*const()asu64,0,0,vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT"),
+        "server configure passes stack 0, vspace 0, dedicated cspace root (wave46 flip)"
     );
 }
 
@@ -445,14 +445,14 @@ fn lane8_wave42_f1_precedent_and_serve_need_pin() {
         "extern \"C\" fn vfs_server_thread_entry",
     );
     assert_eq!(
-        count(&serve, "recv_word(vfs_boot::CPTR_VFS_ENDPOINT"),
+        count(&serve, "recv_word(vfs_boot::VFS_SERVER_RECV_SLOT"),
         2,
-        "serve receives on root slot 2101 twice (wave42 serve)"
+        "serve receives on server-local slot 1 twice (wave46 flip)"
     );
     assert_eq!(
-        count(&serve, "send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT"),
+        count(&serve, "send_words(vfs_boot::VFS_SERVER_SEND_SLOT"),
         2,
-        "serve sends on root slot 2102 twice (wave42 serve)"
+        "serve sends on server-local slot 2 twice (wave46 flip)"
     );
     assert!(
         serve.contains("yield_now()"),
@@ -460,12 +460,14 @@ fn lane8_wave42_f1_precedent_and_serve_need_pin() {
     );
     assert!(
         !serve.contains("CPTR_VFS_TCB")
+            && !serve.contains("CPTR_VFS_ENDPOINT")
+            && !serve.contains("CPTR_VFS_REPLY_ENDPOINT")
             && !serve.contains("CPTR_BOOTSTRAP_UNTYPED")
             && !serve.contains("tcb_configure")
             && !serve.contains("cnode_copy")
             && !serve.contains("cnode_mint")
             && !serve.contains("retype_"),
-        "serve needs no slot 0/1/2100 and no cap management (wave42 serve)"
+        "serve needs no init slot 2100/2101/2102, no bootstrap slot 1, and no cap management (wave46 flip)"
     );
 
     let entry = window(

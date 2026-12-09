@@ -1030,7 +1030,7 @@ fn wave32_vfs_server_entry_receives_on_vfs_endpoint() {
     let entry = wave31_slice(&src, "fn vfs_server_thread_entry", "fn boot_vfs_server()");
     assert!(entry.contains("vfs_server_serve_one()"), "server entry must delegate to the serve helper");
     let serve = wave31_slice(&src, "fn vfs_server_serve_one()", "fn vfs_server_thread_entry");
-    assert!(serve.contains("recv_word(vfs_boot::CPTR_VFS_ENDPOINT"), "server entry must receive on the VFS endpoint");
+    assert!(serve.contains("recv_word(vfs_boot::VFS_SERVER_RECV_SLOT"), "server entry must receive on its server-local VFS endpoint slot (wave46)");
     assert!(serve.contains("VFS_SERVER_RETAINED"), "server entry must own the retained server");
     assert!(src.contains("static mut VFS_SERVER_RETAINED"), "retained server storage must be a static slot");
 }
@@ -1061,7 +1061,7 @@ fn wave37_vfs_server_entry_serves_wire_frames_frame_only() {
     assert!(serve.contains("serve_wire_request("), "entry must serve through serve_wire_request");
     assert!(serve.contains("&mut no_data[..]"), "frame-only read staging must stay zero-length");
     // Reply toward the shell reply endpoint; refusals yield.
-    assert!(serve.contains("send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT"), "reply must target the reply endpoint");
+    assert!(serve.contains("send_words(vfs_boot::VFS_SERVER_SEND_SLOT"), "reply must target the server-local reply slot (wave46)");
     assert!(serve.contains("yield_now();"), "every refusal path must yield, never exit");
     let entry = wave31_slice(&src, "fn vfs_server_thread_entry", "fn boot_vfs_server()");
     assert!(entry.contains("vfs_server_serve_one()"), "entry must run the serve helper per wakeup");
@@ -1662,8 +1662,8 @@ fn wave40_vfs_server_entry_read_leg_staging_and_trailer() {
     assert!(serve.contains("outcome.data_len"), "trailer must carry exactly the staged byte count");
     assert!(serve.contains("yield_now();"), "every refusal path must yield, never exit");
     let reply_send = serve
-        .find("send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT")
-        .expect("reply frames must target the reply endpoint");
+        .find("send_words(vfs_boot::VFS_SERVER_SEND_SLOT")
+        .expect("reply frames must target the server-local reply slot (wave46)");
     let trailer_encode = serve
         .find("encode_data(")
         .expect("trailer encode must exist in the serve helper");

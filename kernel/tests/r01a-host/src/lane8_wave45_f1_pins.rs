@@ -131,14 +131,13 @@ fn lane8_wave45_f1_server_root_slot_2103_next_free_pin() {
         "shell precedent slots 12 then 13 (wave45 root slot)"
     );
 
-    // Census: 2103 free, server-root const absent today.
+    // Census (wave46 flip): 2103 taken by the server root const;
+    // runtime holds no 2103 (the root slot lives in vfs_boot).
     assert!(
-        !boot.contains("2103") && !main.contains("2103") && !runtime.contains("2103"),
-        "slot 2103 free in init sources pre-landing (wave45 root slot)"
-    );
-    assert!(
-        !boot.contains("CPTR_VFS_SERVER_CSPACE_ROOT") && !main.contains("CPTR_VFS_SERVER_CSPACE_ROOT"),
-        "no server root const yet; implementing wave lands it at 2103 (wave45 root slot)"
+        boot.contains("pub const CPTR_VFS_SERVER_CSPACE_ROOT: u64 = 2103;")
+            && main.contains("CPTR_VFS_SERVER_CSPACE_ROOT")
+            && !runtime.contains("2103"),
+        "slot 2103 held by the server root const (wave46 flip)"
     );
 
     // Derivation arithmetic: next-free after the block end,
@@ -168,18 +167,18 @@ fn lane8_wave45_f1_local_slot_renumber_targets_pin() {
         "extern \"C\" fn vfs_server_thread_entry",
     );
     assert_eq!(
-        count(&serve, "recv_word(vfs_boot::CPTR_VFS_ENDPOINT"),
+        count(&serve, "recv_word(vfs_boot::VFS_SERVER_RECV_SLOT"),
         2,
-        "serve receives on 2101 at two sites today (wave45 locals)"
+        "serve receives on server-local slot 1 at two sites (wave46 flip)"
     );
     assert_eq!(
-        count(&serve, "send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT"),
+        count(&serve, "send_words(vfs_boot::VFS_SERVER_SEND_SLOT"),
         2,
-        "serve sends on 2102 at two sites today (wave45 locals)"
+        "serve sends on server-local slot 2 at two sites (wave46 flip)"
     );
     assert!(
-        idx(&serve, "recv_word(vfs_boot::CPTR_VFS_ENDPOINT")
-            < idx(&serve, "send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT"),
+        idx(&serve, "recv_word(vfs_boot::VFS_SERVER_RECV_SLOT")
+            < idx(&serve, "send_words(vfs_boot::VFS_SERVER_SEND_SLOT"),
         "serve order recv first, send second: recv local gets slot 1 (wave45 locals)"
     );
 

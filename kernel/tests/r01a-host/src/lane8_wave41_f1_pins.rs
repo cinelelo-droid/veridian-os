@@ -105,35 +105,32 @@ fn lane8_wave41_server_cspace_current_census_pin() {
         "order: configure before start (wave41 census)"
     );
     assert!(
-        idx(&win, "tcb_create(vfs_boot::CPTR_VFS_TCB, 7)")
-            < idx(&win, "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)"),
-        "order: spawn precedes reply retype, reply binds late (wave41 census)"
+        idx(&win, "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)")
+            < idx(&win, "tcb_create(vfs_boot::CPTR_VFS_TCB, 7)"),
+        "order: reply retype in SpawnTask before create (wave46 flip)"
     );
 
     let cfg_at = idx(&win, "tcb_configure(");
     let cfg_flat = flat(&win[cfg_at..(cfg_at + 400).min(win.len())]);
     assert!(
-        cfg_flat.contains("vfs_server_thread_entryas*const()asu64,0,0,0"),
-        "server configure still passes zero vspace and cspace roots (wave41 census)"
+        cfg_flat.contains("vfs_server_thread_entryas*const()asu64,0,0,vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT"),
+        "server configure passes zero vspace and the dedicated server cspace root (wave46 flip)"
     );
     assert!(
-        !cfg_flat.contains("CSPACE") && !cfg_flat.contains("2103"),
-        "server configure names no cspace root today (wave41 census)"
+        main.contains("CPTR_VFS_SERVER_CSPACE_ROOT"),
+        "dedicated server cspace root named in main.rs (wave46)"
     );
     assert!(
-        !main.contains("SERVER_CSPACE"),
-        "no dedicated server cspace root in main.rs today (wave41 census)"
-    );
-    assert!(
-        !boot.contains("CPTR_VFS_SERVER_CSPACE_ROOT") && !boot.contains("2103"),
-        "no server cspace root const and slot 2103 free (wave41 census)"
+        boot.contains("pub const CPTR_VFS_SERVER_CSPACE_ROOT: u64 = 2103;"),
+        "server cspace root const at slot 2103 (wave46)"
     );
     for needle in [
         "pub const CPTR_VFS_TCB: u64 = 2100;",
         "pub const CPTR_VFS_ENDPOINT: u64 = 2101;",
         "pub const CPTR_VFS_REPLY_ENDPOINT: u64 = 2102;",
+        "pub const CPTR_VFS_SERVER_CSPACE_ROOT: u64 = 2103;",
     ] {
-        assert!(boot.contains(needle), "boot slot const: {needle} (wave41 census)");
+        assert!(boot.contains(needle), "boot slot const: {needle} (wave41 census; wave46 root)");
     }
 
     // Serve need by body: two receives on 2101, two send sites on
@@ -145,18 +142,21 @@ fn lane8_wave41_server_cspace_current_census_pin() {
         "extern \"C\" fn vfs_server_thread_entry",
     );
     assert_eq!(
-        count(&serve, "recv_word(vfs_boot::CPTR_VFS_ENDPOINT"),
+        count(&serve, "recv_word(vfs_boot::VFS_SERVER_RECV_SLOT"),
         2,
-        "serve receives on root slot 2101 twice (wave41 census)"
+        "serve receives on server-local slot 1 twice (wave46 flip)"
     );
     assert_eq!(
-        count(&serve, "send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT"),
+        count(&serve, "send_words(vfs_boot::VFS_SERVER_SEND_SLOT"),
         2,
-        "serve sends on root slot 2102 twice (wave41 census)"
+        "serve sends on server-local slot 2 twice (wave46 flip)"
     );
     assert!(
-        !serve.contains("CPTR_VFS_TCB") && !serve.contains("CPTR_BOOTSTRAP_UNTYPED"),
-        "serve touches neither slot 2100 nor slot 1 (wave41 census)"
+        !serve.contains("CPTR_VFS_TCB")
+            && !serve.contains("CPTR_VFS_ENDPOINT")
+            && !serve.contains("CPTR_VFS_REPLY_ENDPOINT")
+            && !serve.contains("CPTR_BOOTSTRAP_UNTYPED"),
+        "serve touches neither init slot 2100, the 2101/2102 parents, nor bootstrap slot 1 (wave46)"
     );
     assert!(
         !serve.contains("tcb_configure")

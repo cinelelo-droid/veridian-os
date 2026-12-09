@@ -128,9 +128,9 @@ fn lane8_wave32_retained_shape_pin() {
     assert_eq!(count(&entry, "shell_syscall"), 0, "entry holds no shell syscall door");
     let serve = window(&main, "fn vfs_server_serve_one()", "fn vfs_server_thread_entry()");
     assert_eq!(count(&serve, "addr_of_mut!(VFS_SERVER_RETAINED)"), 1, "serve_one retained-read census (wave37)");
-    assert_eq!(count(&serve, "recv_word(vfs_boot::CPTR_VFS_ENDPOINT"), 2, "serve_one request recv census (wave37: first + batch frames)");
+    assert_eq!(count(&serve, "recv_word(vfs_boot::VFS_SERVER_RECV_SLOT"), 2, "serve_one request recv census (wave37: first + batch frames; wave46: server-local slot)");
     assert_eq!(count(&serve, "serve_wire_request("), 1, "serve_one dispatch census (wave37)");
-    assert_eq!(count(&serve, "send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT"), 2, "serve_one reply send census (wave40: reply + Read trailer)");
+    assert_eq!(count(&serve, "send_words(vfs_boot::VFS_SERVER_SEND_SLOT"), 2, "serve_one reply send census (wave40: reply + Read trailer; wave46: server-local slot)");
     assert_eq!(count(&serve, "yield_now();"), 15, "serve_one refusal yield census (wave40: +5 trailer-leg)");
     assert!(idx(&entry, "loop {") < idx(&entry, "vfs_server_serve_one()") && idx(&entry, "vfs_server_serve_one()") < idx(&entry, "yield_now();"), "entry loop order: serve then yield");
 

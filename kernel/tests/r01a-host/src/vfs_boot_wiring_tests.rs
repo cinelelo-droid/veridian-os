@@ -25,10 +25,11 @@
 
 use super::init_shell_filecmds::write_conditional;
 use super::init_vfs_boot::{
-    BootState, CPTR_VFS_ENDPOINT, CPTR_VFS_TCB, GUEST_SERVER_CONSTRUCTIBLE,
-    GUEST_TRANSPORT_PRESENT, PLAN, Route, SHELL_VFS_ENDPOINT_SLOT, Step, StepOutcome,
-    VFS_CLIENT_PID, VFS_DRIVER_ID, VFS_MOUNT_PATH, VFS_SHELL_GRANT_RIGHTS, advance, guest_route,
-    route,
+    BootState, CPTR_VFS_ENDPOINT, CPTR_VFS_REPLY_ENDPOINT, CPTR_VFS_SERVER_CSPACE_ROOT,
+    CPTR_VFS_TCB, GUEST_SERVER_CONSTRUCTIBLE, GUEST_TRANSPORT_PRESENT, PLAN, Route,
+    SHELL_VFS_ENDPOINT_SLOT, Step, StepOutcome, VFS_CLIENT_PID, VFS_DRIVER_ID,
+    VFS_MOUNT_PATH, VFS_SERVER_RECV_SLOT, VFS_SERVER_SEND_SLOT, VFS_SHELL_GRANT_RIGHTS,
+    advance, guest_route, route,
 };
 use crate::syscall_abi::{CAP_RIGHT_GRANT, CAP_RIGHT_READ, CAP_RIGHT_WRITE};
 
@@ -44,7 +45,15 @@ fn run_outcomes(outcomes: &[StepOutcome]) -> BootState {
 fn task_table_entry_slots_are_pinned_and_disjoint() {
     assert_eq!(CPTR_VFS_TCB, 2100);
     assert_eq!(CPTR_VFS_ENDPOINT, 2101);
+    assert_eq!(CPTR_VFS_REPLY_ENDPOINT, 2102);
+    // Wave46 F1: dedicated server cspace root at the next free
+    // init slot, with server-local recv/send slots 1/2.
+    assert_eq!(CPTR_VFS_SERVER_CSPACE_ROOT, 2103);
+    assert_eq!(VFS_SERVER_RECV_SLOT, 1);
+    assert_eq!(VFS_SERVER_SEND_SLOT, 2);
     assert_ne!(CPTR_VFS_TCB, CPTR_VFS_ENDPOINT);
+    assert_ne!(CPTR_VFS_SERVER_CSPACE_ROOT, CPTR_VFS_REPLY_ENDPOINT);
+    assert_ne!(VFS_SERVER_RECV_SLOT, VFS_SERVER_SEND_SLOT);
     // Clear of the shell root block in main.rs: 2000 TCB, 2001 cspace,
     // 2002 notif, 2003 shmem frame, code base 2010 (max 10 pages),
     // rodata base 2030 (max 64 pages -> last slot 2093).
@@ -227,12 +236,14 @@ fn guest_boot_calls_vfs_wiring_after_console_shell_without_spinning() {
 
 #[test]
 fn wave39_grant_executor_mints_slots_12_13_after_reply_retype() {
-    // Wave39 grant landing: the executor retypes the reply endpoint
-    // (mirroring the request-endpoint retype), mints WRITE-only into
-    // shell slot 12 then READ-only into slot 13 through the proven
-    // cnode_mint child-cspace shape, maps every refusal to
-    // SeamBlocked for the grant step, and MarkReady succeeds only
-    // behind the grant (advance guarantees CapGranted there).
+    // Wave39 grant landing, order flipped in wave46: the executor
+    // retypes the reply endpoint in the SpawnTask arm (before the
+    // server-local mints and the dedicated-root configure), then
+    // the grant arm mints WRITE-only into shell slot 12 then
+    // READ-only into slot 13 through the proven cnode_mint
+    // child-cspace shape, maps every refusal to SeamBlocked for
+    // the grant step, and MarkReady succeeds only behind the
+    // grant (advance guarantees CapGranted there).
     let src = crate::source_pins::read_anchor("init/src/main.rs");
     let boot_start = src
         .find("fn boot_vfs_server()")
@@ -246,9 +257,10 @@ fn wave39_grant_executor_mints_slots_12_13_after_reply_retype() {
         .find("Step::GrantShellCap => {")
         .expect("grant arm missing in boot executor");
     let grant = &body[grant_pos..];
-    let retype_pos = grant
-        .find("retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)")
-        .expect("reply endpoint retype missing in grant arm");
+    assert!(
+        !grant.contains("retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)"),
+        "reply retype must not be repeated in the grant arm (wave46: moved to SpawnTask)"
+    );
     let mint12_pos = grant
         .find("vfs_boot::SHELL_VFS_ENDPOINT_SLOT")
         .expect("slot 12 mint missing in grant arm");
@@ -256,8 +268,20 @@ fn wave39_grant_executor_mints_slots_12_13_after_reply_retype() {
         .find("vfs_boot::SHELL_VFS_REPLY_SLOT")
         .expect("slot 13 mint missing in grant arm");
     assert!(
-        retype_pos < mint12_pos && mint12_pos < mint13_pos,
-        "grant order must be reply retype, slot 12 mint, slot 13 mint"
+        mint12_pos < mint13_pos,
+        "grant order must be slot 12 mint, slot 13 mint"
+    );
+    // Wave46 order pin: reply retype sits in the SpawnTask arm
+    // before the grant arm (and therefore before both shell mints).
+    let spawn_pos = body
+        .find("Step::SpawnTask =>")
+        .expect("spawn arm missing in boot executor");
+    let retype_pos = body[spawn_pos..grant_pos]
+        .find("retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)")
+        .expect("reply endpoint retype missing in spawn arm (wave46)");
+    assert!(
+        spawn_pos + retype_pos < grant_pos,
+        "spawn order: reply retype in SpawnTask arm before the grant arm"
     );
     assert!(grant.contains("CPTR_SHELL_CSPACE_ROOT"), "grant must target the shell cspace root");
     assert!(grant.contains("VFS_SHELL_GRANT_RIGHTS"), "slot 12 mint must request the grant rights");
@@ -271,6 +295,77 @@ fn wave39_grant_executor_mints_slots_12_13_after_reply_retype() {
         !body.contains("Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"),
         "combined grant/ready seam arm must be gone"
     );
+}
+
+#[test]
+fn wave46_spawn_builds_dedicated_server_cspace_before_configure() {
+    // Wave46 F1 landing shape: inside SpawnTask, the reply
+    // endpoint parent and the server root CNode (radix 6) are
+    // retyped before any mint; the request parent is minted
+    // READ-only into server-local slot 1 and the reply parent
+    // WRITE-only into local slot 2 (badge 0); only then is the
+    // task configured with the server root as cspace (R8) and
+    // started. The whole chain is one short-circuit join, so a
+    // retype or mint refusal fails the step (Fallback) and the
+    // task is never configured with a half-built root. The serve
+    // loop then touches only the two server locals.
+    let src = crate::source_pins::read_anchor("init/src/main.rs");
+    let boot_start = src
+        .find("fn boot_vfs_server()")
+        .expect("boot_vfs_server definition missing");
+    let sender_pos = src[boot_start..]
+        .find("fn sender_loop")
+        .map(|off| boot_start + off)
+        .expect("sender_loop missing");
+    let body = &src[boot_start..sender_pos];
+    let spawn = &body[body.find("Step::SpawnTask =>").expect("spawn arm missing")..];
+    let spawn = &spawn[..spawn.find("Step::GrantShellCap =>").expect("grant arm missing")];
+    let idx = |needle: &str| spawn.find(needle).unwrap_or_else(|| panic!("anchor must exist: {needle}"));
+    let reply_retype = idx("retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)");
+    let root_retype = idx("retype_cnode_into(");
+    let mint_recv = idx("vfs_boot::CPTR_VFS_ENDPOINT");
+    let mint_send = idx("vfs_boot::CPTR_VFS_REPLY_ENDPOINT,\n                                vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT");
+    let configure = idx("tcb_configure(");
+    let start = idx("tcb_start(vfs_boot::CPTR_VFS_TCB)");
+    assert!(
+        reply_retype < mint_recv && root_retype < mint_recv,
+        "both retypes must precede the server-local mints (wave46)"
+    );
+    assert!(mint_recv < mint_send, "request mint before reply mint (wave46)");
+    assert!(
+        mint_send < configure && configure < start,
+        "mints, then configure, then start (wave46)"
+    );
+    assert!(
+        spawn.contains("retype_cnode_into(\n                                vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT,\n                                6,"),
+        "server root retyped at radix 6 (wave46)"
+    );
+    let flat: String = spawn.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(
+        flat.contains("cnode_mint(vfs_boot::CPTR_VFS_ENDPOINT,vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT,vfs_boot::VFS_SERVER_RECV_SLOT,CAP_RIGHT_READ,0,)"),
+        "request parent minted READ-only badge 0 into server local 1 (wave46)"
+    );
+    assert!(
+        flat.contains("cnode_mint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT,vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT,vfs_boot::VFS_SERVER_SEND_SLOT,CAP_RIGHT_WRITE,0,)"),
+        "reply parent minted WRITE-only badge 0 into server local 2 (wave46)"
+    );
+    assert!(
+        flat.contains("tcb_configure(vfs_boot::CPTR_VFS_TCB,vfs_server_thread_entryas*const()asu64,0,0,vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT,)"),
+        "configure keeps vspace zero and installs the server root as cspace (wave46)"
+    );
+    // Serve census: two receives on the recv local, two sends on
+    // the send local, and no parent/root slot naming at all.
+    let serve_start = src.find("fn vfs_server_serve_one()").expect("serve_one missing");
+    let serve_end = src[serve_start..]
+        .find("fn vfs_server_thread_entry")
+        .map(|o| serve_start + o)
+        .expect("server entry missing");
+    let serve = &src[serve_start..serve_end];
+    assert_eq!(serve.matches("recv_word(vfs_boot::VFS_SERVER_RECV_SLOT").count(), 2, "serve recv local census (wave46)");
+    assert_eq!(serve.matches("send_words(vfs_boot::VFS_SERVER_SEND_SLOT").count(), 2, "serve send local census (wave46)");
+    for absent in ["CPTR_VFS_TCB", "CPTR_VFS_ENDPOINT", "CPTR_VFS_REPLY_ENDPOINT", "CPTR_BOOTSTRAP_UNTYPED", "CPTR_VFS_SERVER_CSPACE_ROOT"] {
+        assert!(!serve.contains(absent), "serve must not name {absent} (wave46)");
+    }
 }
 
 #[test]
