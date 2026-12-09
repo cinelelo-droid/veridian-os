@@ -1837,3 +1837,51 @@ cat path is now wired end-to-end at source level (Open handle,
 Read loop, trailer drain, verbatim print) but has never executed
 in a guest. Next: install QEMU (user sudo), first real boot, then
 F1 bundled implementation.
+
+## Wave 44 (final short run, integrated locally)
+
+Base 632ae66b5 (wave43 pushed). All nine lanes delivered; Lane 9
+made no commit because fixtures were already correct at base. No
+production source changed in this wave; changes are tests and pins.
+
+- Lane1 shell42 (beac07893): cat error-path pins. A failure after
+  the first printed byte suppresses the conditional notice; an
+  empty file still fires it; Close is attempted only after a valid
+  Open. No body-proven defect found.
+- Lane2 vfs42 (3973b5524): queue Open-Read-short-Close lifecycle
+  test, including refused Read on a closed handle and refused Open
+  of a missing path. VFS tests 1426 -> 1427.
+- Lane3 proc43 (d428c1c69): F1 S4 sequencing proven for the bundled
+  shape: reply and server-root retypes before mints, mints before
+  CONFIGURE, CONFIGURE before START. Current-tree order is pinned
+  as a must-flip census for the implementation wave.
+- Lane4 linuxboot43 (cb5baf67a): ACPI placement one-byte edges,
+  kernel-before-initramfs gate precedence, and the E820 reserved
+  window [0x90000, 0x100000) pinned. No defect found.
+- Lane5 bridge43 (1e32eb1bc): VB1 export-mint floor and MAX-1
+  standing-through-detach cells. Shared tests 146 -> 148.
+- Lane6 boot43 (7148de9e3): serial cat-success silence assertions
+  and Read/Close send literals. Suite stays 66 tests.
+- Lane7 sec42 (bd4b2b22d): post-hoc adversarial cat review pins;
+  six filtered pins pass. Evidence payload was spilled in the
+  workflow result, but the commit and diff were inspected here.
+- Lane8 verify43 (c3bcf7503): wave44 cat, send, handle and printed
+  gate census pins.
+- Lane9 ci42: no commit by design; fixtures green at base.
+- Integrator flips: VB census 146 -> 148 and baseline derivations
+  updated to 148 - 24 = 124.
+
+Architect gates on the integrated tip (all green):
+- r01a full: 2291 passed, 0 failed, 19 ignored, plus 19 doctests
+- veridian-vfs-proto --lib: 1427 passed, 0 failed
+- shared vb_decide: 148 passed, 0 failed
+- ABI freeze, cspace slots and invariant-symbol parity: rc0
+- Fixtures: first-boot 62, s10 29, phase4-esp 76, serial OK (66)
+- Kernel ELF: 12520864 B, unchanged
+- Init: 413184 B, sha256 bd3a159e..., unchanged
+- D1 pin MATCH e4af856c...; ESP pin match
+
+Status remains TESTED only. Nothing on solo-integration is BOOTED
+or INTERACTIVELY VALIDATED; QEMU is absent on this host. Next steps
+after this session: install QEMU/OVMF with user sudo, perform the
+first real boot, then implement F1 as one bundled change.
