@@ -4,12 +4,12 @@
 //! create, mkdir, unlink, rmdir, rename: source-pin the wiring per
 //! op and grade escapes. The flush-refusal restore covers fs,
 //! handles (offsets included, whole-array copy) and next_handle for
-//! every op. One reachable escape outside the flush trigger is
-//! pinned and graded LOW: create() checks handle capacity after
-//! create_file, so a full table leaves a phantom file with no flush
-//! and no restore (open() pre-checks instead). Open checked_add at
-//! u64::MAX-next_handle and the mkdir/rename internal add_child
-//! fallbacks are LOW latent-unreachable escapes; the cfg(test)
+//! every op. The one reachable escape outside the flush trigger
+//! (create() capacity check after create_file, graded LOW at
+//! wave-28) is CLOSED by wave-29 vfs27: create and open both
+//! precompute slot + checked counter before any mutation. The
+//! mkdir/rename internal add_child fallback remains a LOW
+//! latent-unreachable escape; the cfg(test)
 //! write counter escapes by design (test-only field).
 //! (2) Covered-check overlap (proc27) versus untyped_has_mapped_frame
 //! (proc26): identical predicate form by source census.
@@ -128,11 +128,11 @@ fn lane8_wave28_rollback_flush_refusal_coverage_pin() {
 
     // Per-op wiring: snapshot before mutation, flush-or-rollback after.
     let open = window(&server, "pub fn open(", "pub fn close(");
-    let admission_at = idx(&open, "if !self.handles.iter().any(|h| h.is_none())");
+    let admission_at = idx(&open, ".position(|h| h.is_none())");
     let snap_at = idx(&open, "let snap = self.flush_snapshot(fs);");
     assert!(admission_at < snap_at, "open capacity admission precedes snapshot and any mutation");
     assert!(open.contains("if self.next_handle == 0"), "open admission rejects a zero counter");
-    assert!(!open.contains("u64::MAX"), "open admission never checks counter overflow (latent checked_add escape)");
+    assert!(open.contains("next_handle_after") && open.contains(".checked_add(1)"), "open admission precomputes the checked counter before mutation (wave-29 vfs27)");
     assert!(snap_at < idx(&open, "fs.truncate(id)?;"), "open snapshots before truncate");
     assert!(snap_at < idx(&open, "fs.create_file(path, mode"), "open snapshots before create-as-open");
     assert!(
@@ -158,20 +158,20 @@ fn lane8_wave28_rollback_flush_refusal_coverage_pin() {
         "cfg(test) write counter increments pre-snapshot (test-only escape, no production state)"
     );
 
-    // create: flush path is fully wired, but the capacity check sits
-    // after create_file, unlike open admission. A full handle table
-    // therefore creates the file, then refuses with no flush and no
-    // restore: phantom file, graded LOW (128-handle boundary).
+    // create (wave-29 vfs27 flip): capacity + checked counter are
+    // now precomputed before create_file, mirroring open, so a full
+    // table refuses with no phantom file. The wave-28 LOW escape
+    // (capacity check after create_file) is closed.
     let create = window(&server, "pub fn create(", "pub fn mkdir(");
     assert!(idx(&create, "let snap = self.flush_snapshot(fs);") < idx(&create, "fs.create_file(path, mode"), "create snapshots before create_file");
     assert!(idx(&create, "fs.create_file(path, mode") < idx(&create, "self.flush_or_rollback(fs, snap)?;"), "create flushes after handle install");
     assert!(
-        idx(&create, "fs.create_file(path, mode") < idx(&create, ".position(|h| h.is_none())"),
-        "create capacity check follows create_file (graded LOW escape)"
+        idx(&create, ".position(|h| h.is_none())") < idx(&create, "fs.create_file(path, mode"),
+        "create capacity admission precedes create_file (wave-29 vfs27)"
     );
     assert!(
-        !create.contains("any(|h| h.is_none())"),
-        "create has no pre-mutation capacity admission (open does)"
+        create.contains("next_handle_after") && create.contains(".checked_add(1)"),
+        "create precomputes the checked counter before mutation (wave-29 vfs27)"
     );
     assert_eq!(count(&create, "self.flush_or_rollback(fs, snap)"), 1, "create flushes exactly once");
 
@@ -209,10 +209,10 @@ fn lane8_wave28_rollback_flush_refusal_coverage_pin() {
 #[test]
 fn lane8_wave28_covered_overlap_predicate_identity_pin() {
     let space = source_pins::read_anchor("kernel/src/cap/space.rs");
-    assert_eq!(count(&space, "phys.as_u64() < base + ulen"), 1, "proc27 covered first conjunct census");
-    assert_eq!(count(&space, "base < phys.as_u64() + len"), 1, "proc27 covered second conjunct census");
-    assert_eq!(count(&space, "phys < base + len"), 1, "proc26 helper first conjunct census");
-    assert_eq!(count(&space, "base < phys + flen"), 1, "proc26 helper second conjunct census");
+    assert_eq!(count(&space, "phys.as_u64() < base.saturating_add(ulen)"), 1, "proc28 covered first conjunct census (saturating)");
+    assert_eq!(count(&space, "base < phys.as_u64().saturating_add(len)"), 1, "proc28 covered second conjunct census (saturating)");
+    assert_eq!(count(&space, "phys < base.saturating_add(len)"), 1, "proc28 helper first conjunct census (saturating)");
+    assert_eq!(count(&space, "base < phys.saturating_add(flen)"), 1, "proc28 helper second conjunct census (saturating)");
 
     let covered = window(
         &space,
@@ -223,18 +223,18 @@ fn lane8_wave28_covered_overlap_predicate_identity_pin() {
     assert!(!covered.contains("<= base + ulen"), "covered site carries no containment end");
     let covered_norm = covered
         .replace("phys.as_u64()", "phys")
-        .replace("base + ulen", "base + len")
-        .replace("phys + len", "phys + flen");
-    assert!(covered_norm.contains("phys < base + len"), "normalized covered first conjunct matches helper");
-    assert!(covered_norm.contains("base < phys + flen"), "normalized covered second conjunct matches helper");
+        .replace("base.saturating_add(ulen)", "base.saturating_add(len)")
+        .replace("phys.saturating_add(len)", "phys.saturating_add(flen)");
+    assert!(covered_norm.contains("phys < base.saturating_add(len)"), "normalized covered first conjunct matches helper");
+    assert!(covered_norm.contains("base < phys.saturating_add(flen)"), "normalized covered second conjunct matches helper");
 
     let helper = window(
         &space,
         "fn untyped_has_mapped_frame(&self, untyped_id: u64) -> bool",
         "fn frame_has_live_mappings(&self, frame_id: u64) -> bool",
     );
-    assert!(helper.contains("phys < base + len"), "helper first conjunct");
-    assert!(helper.contains("base < phys + flen"), "helper second conjunct");
+    assert!(helper.contains("phys < base.saturating_add(len)"), "helper first conjunct (saturating)");
+    assert!(helper.contains("base < phys.saturating_add(flen)"), "helper second conjunct (saturating)");
     assert!(
         helper.contains("&& frame.mappings().iter().any(|slot| slot.is_some())"),
         "helper alone adds the mapped third conjunct"
@@ -331,25 +331,27 @@ fn lane8_wave28_set_affinity_missing_tcb_refusal_pin() {
 }
 
 // ---------------------------------------------------------------------
-// (4) s10 fail-safe recount. The shell suite carries five scenarios:
-//     four RED-expected (finalize exit swallowed, missing ws4 keys,
-//     accel domain drift, iter1 drift) and one GREEN control
-//     (23/23). Source census here; the independent run of the suite
-//     (5 passed, 0 failed) is recorded in the verify doc.
+// (4) s10 fail-safe recount (wave-29 flip: suite now 26 checks).
+//     Five original scenarios (four RED-expected, one GREEN 23/23
+//     control) plus a sealed-shape GREEN control and 20 expect_red
+//     mutations (per-key domains + missing keys) via one helper:
+//     seven ok sites and seven bad sites. Source census here; the
+//     independent run (26 passed, 0 failed) is in the wave-28 doc
+//     addendum / wave-29 lane evidence.
 // ---------------------------------------------------------------------
 
 #[test]
 fn lane8_wave28_s10_red_recount_pin() {
     let suite = source_pins::read_anchor("tools/test_s10_matrix.sh");
-    assert_eq!(count(&suite, "ok \""), 5, "five ok verdict sites (4 RED scenarios plus 1 GREEN control)");
-    assert_eq!(count(&suite, "bad \""), 5, "five bad verdict sites");
-    for scenario in ["finred", "nows4", "badaccel", "baditer", "allgood"] {
+    assert_eq!(count(&suite, "ok \""), 7, "seven ok verdict sites (5 original scenarios + sealed-shape control + expect_red helper)");
+    assert_eq!(count(&suite, "bad \""), 7, "seven bad verdict sites");
+    for scenario in ["finred", "nows4", "badaccel", "baditer", "allgood", "sealedgood"] {
         assert_eq!(count(&suite, &format!("run_scenario {scenario}")), 1, "scenario {scenario} runs exactly once");
     }
-    assert_eq!(count(&suite, "RED at smp1"), 4, "four RED-expected scenario checks");
+    assert_eq!(count(&suite, "RED at smp1"), 5, "RED grep sites (helper plus four explicit scenario checks)");
     assert!(suite.contains("matrix-total-green=23/23"), "GREEN control expects 23/23");
     assert!(suite.contains("s10 matrix self-tests: $pass passed, $fail failed"), "summary line present");
-    for knob in ["STUB_FINALIZE_RC=1", "STUB_WS4_MODE=none", "STUB_WS4_MODE=badaccel", "STUB_ITER1=1"] {
+    for knob in ["STUB_FINALIZE_RC=1", "STUB_WS4_MODE=none", "STUB_WS4_MODE=badaccel", "STUB_ITER1=1", "STUB_WS4_DROP=", "2026-13-45T99:99:99Z"] {
         assert!(suite.contains(knob), "RED knob present: {knob}");
     }
 

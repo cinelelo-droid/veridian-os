@@ -97,7 +97,7 @@ fn lane8_wave27_overlap_edge_mirror_pin() {
 //      sit near u64::MAX, so the wrap is unreachable today; the
 //      helper also recomputes len with a plain shift instead of
 //      UntypedMemory::size checked_shl, so size_bits >= 64 would
-//      panic in debug rather than yield len 0. Recorded LOW latent.
+//      panic in debug rather than yield len 0. Graded LOW latent at wave-27; hardened wave-29 proc28 (saturating ends), reachable verdicts unchanged.
 // ---------------------------------------------------------------------
 
 #[test]
@@ -119,16 +119,16 @@ fn lane8_wave27_overlap_overflow_mirror_and_reachability_pin() {
     // Non-wrapping neighbours of the same shapes still hit.
     assert!(wrap_hit(0x10_0000, 0x1000, 0x10_0000, 0x10_0000, true), "ordinary contained frame still hits under mirror");
 
-    // Production binding: plain adds, no checked or wrapping guard,
+    // Production binding (wave-29 flip): saturating adds at both ends,
     // len recomputed by plain shift (not UntypedMemory::size).
     let space = source_pins::read_anchor("kernel/src/cap/space.rs");
     let helper = overlap_helper(&space);
-    assert!(helper.contains("phys < base + len") && helper.contains("base < phys + flen"), "production form is plain-add overlap");
+    assert!(helper.contains("phys < base.saturating_add(len)") && helper.contains("base < phys.saturating_add(flen)"), "production form is saturating overlap (wave-29 proc28)");
     assert!(helper.contains("1u64 << ut.size_bits()"), "range len recomputed by plain shift in helper");
     assert!(helper.contains("1u64 << frame.size_bits()"), "frame len recomputed by plain shift in helper");
-    for guarded in ["checked_add", "wrapping_add", "saturating_add"] {
-        assert!(!helper.contains(guarded), "helper carries no overflow guard: {guarded}");
-    }
+    assert_eq!(count(&helper, "saturating_add"), 2, "helper saturates both overlap ends (wave-29 proc28)");
+    assert!(!helper.contains("checked_add") && !helper.contains("wrapping_add"), "helper carries no other overflow guard");
+    assert!(!helper.contains("phys < base + len"), "plain-add overlap form is gone");
     assert!(!helper.contains("ut.size()"), "helper does not call the checked-shl UntypedMemory::size");
     let untyped = source_pins::read_anchor("kernel/src/cap/untyped.rs");
     assert!(untyped.contains("1u64.checked_shl(self.size_bits as u32).unwrap_or(0)"), "size() is the checked-shl path the helper bypasses");

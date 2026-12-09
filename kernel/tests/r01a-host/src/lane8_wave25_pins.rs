@@ -98,8 +98,9 @@ fn lane8_wave25_destroy_lock_scope_pin() {
 
 // ---------------------------------------------------------------------
 // (1b) Partial overlap, FLIPPED wave-27 proc26: the production
-//      predicate is now overlap-form (phys < base + len &&
-//      base < phys + flen), so head/tail-straddling mapped frames
+//      predicate is now saturating overlap-form (wave-29 proc28:
+//      phys < base.saturating_add(len) &&
+//      base < phys.saturating_add(flen)), so head/tail-straddling mapped frames
 //      are detected. Reachability was already blocked by retype
 //      (child extent provably inside parent, parents disjoint);
 //      the change is defense in depth with contained/disjoint
@@ -108,7 +109,9 @@ fn lane8_wave25_destroy_lock_scope_pin() {
 
 fn prod_overlap_mirror(frame_phys: u64, frame_len: u64, base: u64, len: u64, mapped: bool) -> bool {
     // Textually bound to untyped_has_mapped_frame by the pin below.
-    frame_phys < base + len && base < frame_phys + frame_len && mapped
+    frame_phys < base.saturating_add(len)
+        && base < frame_phys.saturating_add(frame_len)
+        && mapped
 }
 
 #[test]
@@ -123,7 +126,9 @@ fn lane8_wave25_partial_overlap_now_detected_pin() {
     // strict-containment form absent.
     let space = source_pins::read_anchor("kernel/src/cap/space.rs");
     let helper = window(&space, "fn untyped_has_mapped_frame(", "fn frame_has_live_mappings(");
-    assert!(helper.contains("phys < base + len") && helper.contains("base < phys + flen"), "production overlap expression (wave-27)");
+    assert!(helper.contains("phys < base.saturating_add(len)")
+        && helper.contains("base < phys.saturating_add(flen)"),
+        "production overlap expression (wave-29 saturating)");
     assert!(!helper.contains("phys >= base"), "no strict-containment predicate remains");
     // Why reachable shapes cannot straddle: retype places the child
     // at base + aligned watermark and refuses end past parent size.
