@@ -14,8 +14,8 @@
 use std::sync::{Arc, Mutex};
 
 use super::init_shell_filecmds::{
-    parse_cat, parse_ls, run_cat, run_ls, write_error, CatBackend, DirEntry, FileCmdError,
-    LsBackend, MAX_ENTRY_NAME,
+    parse_cat, parse_ls, run_cat, run_ls, write_conditional, write_error, CatBackend, DirEntry,
+    FileCmdError, LsBackend, MAX_ENTRY_NAME,
 };
 use veridian_vfs_proto::client::VfsClient;
 use veridian_vfs_proto::ipc::{
@@ -546,4 +546,214 @@ fn ls_with_two_paths_reports_usage_shape() {
         render_error(b"ls", b"", FileCmdError::Usage),
         b"Usage: ls [path]\r\n"
     );
+}
+
+// --- Wave-29 file-command display writer dispatch audit (Lane 1). ---
+//
+// The guest submit path (execute_command in init/src/main.rs) dispatches
+// ls/cat lines by parsing with parse_ls/parse_cat, then calling
+// write_conditional with a literal cmd on success or write_error with a
+// literal cmd and an empty path on failure. The emit closure there writes
+// bytes raw to the terminal, so display safety depends entirely on the
+// writers sanitizing variable bytes before emit. The pins below replay
+// that exact guest dispatch shape with hostile typed lines (control, DEL
+// and high bytes in the path argument, NUL, extra arguments) and assert
+// the emitted bytes are the constant lines only: typed controls never
+// reach the output writer. They also pin the reserved orchestration seam
+// (run_ls/run_cat): stored entry names sanitize as message text while
+// file data stays byte-verbatim. No production change resulted: the
+// writers were already wired into the guest dispatch as described.
+
+/// Replay the guest ls/cat dispatch from execute_command: parse the line,
+/// then conditional notice with the literal cmd on success, or the error
+/// writer with the literal cmd and an empty path on failure.
+fn wave29_guest_dispatch(cmd: &[u8], line: &[u8]) -> Vec<u8> {
+    let parsed = if cmd == b"cat" {
+        parse_cat(line)
+    } else {
+        parse_ls(line)
+    };
+    let mut out = Vec::new();
+    {
+        let mut emit = |chunk: &[u8]| out.extend_from_slice(chunk);
+        match parsed {
+            Ok(_) => write_conditional(&mut emit, cmd),
+            Err(e) => write_error(&mut emit, cmd, b"", e),
+        }
+    }
+    out
+}
+
+fn wave29_message_is_clean(out: &[u8]) -> bool {
+    out.iter()
+        .all(|&c| (0x20..=0x7E).contains(&c) || c == b'\r' || c == b'\n')
+}
+
+#[test]
+fn wave29_guest_ls_dispatch_never_emits_typed_controls() {
+    // Parseable hostile path: discarded by the dispatch, conditional only.
+    let out = wave29_guest_dispatch(b"ls", b"ls /a\x1b[2Jb\x07c\x80d\x7f\xff");
+    assert_eq!(
+        out,
+        b"ls: VFS unavailable in this build (guest end-to-end is conditional).\r\n"
+    );
+    assert!(wave29_message_is_clean(&out), "ls dispatch emitted raw controls");
+    // Bare ls takes the same conditional path.
+    let out = wave29_guest_dispatch(b"ls", b"ls");
+    assert_eq!(
+        out,
+        b"ls: VFS unavailable in this build (guest end-to-end is conditional).\r\n"
+    );
+    // NUL in path: InvalidPath shape with the empty guest path argument.
+    let out = wave29_guest_dispatch(b"ls", b"ls a\x00b\x1b");
+    assert_eq!(out, b"ls: : Invalid path\r\n");
+    assert!(wave29_message_is_clean(&out), "ls error emitted raw controls");
+    // Extra argument (hostile): usage shape, constant bytes only.
+    let out = wave29_guest_dispatch(b"ls", b"ls /a \x1b[2J");
+    assert_eq!(out, b"Usage: ls [path]\r\n");
+    assert!(wave29_message_is_clean(&out), "ls usage emitted raw controls");
+}
+
+#[test]
+fn wave29_guest_cat_dispatch_never_emits_typed_controls() {
+    let out = wave29_guest_dispatch(b"cat", b"cat /f\x1b[31m\x07\x80\xff");
+    assert_eq!(
+        out,
+        b"cat: VFS unavailable in this build (guest end-to-end is conditional).\r\n"
+    );
+    assert!(wave29_message_is_clean(&out), "cat dispatch emitted raw controls");
+    // Missing path: constant shape through the guest literal cmd.
+    let out = wave29_guest_dispatch(b"cat", b"cat");
+    assert_eq!(out, b"cat: missing path. Usage: cat <path>\r\n");
+    // NUL in path: InvalidPath shape with the empty guest path argument.
+    let out = wave29_guest_dispatch(b"cat", b"cat a\x00\x1bb");
+    assert_eq!(out, b"cat: : Invalid path\r\n");
+    assert!(wave29_message_is_clean(&out), "cat error emitted raw controls");
+    // Extra argument (hostile): usage shape, constant bytes only.
+    let out = wave29_guest_dispatch(b"cat", b"cat /a /b\x1b");
+    assert_eq!(out, b"Usage: cat <path>\r\n");
+    assert!(wave29_message_is_clean(&out), "cat usage emitted raw controls");
+}
+
+struct Wave29Ls {
+    entries: Vec<DirEntry>,
+    pos: usize,
+    closed: usize,
+}
+
+impl Wave29Ls {
+    fn entry(name: &[u8], is_dir: bool) -> DirEntry {
+        let mut entry = DirEntry {
+            name: [0u8; MAX_ENTRY_NAME],
+            name_len: name.len() as u8,
+            is_dir,
+        };
+        entry.name[..name.len()].copy_from_slice(name);
+        entry
+    }
+}
+
+impl LsBackend for Wave29Ls {
+    fn open_dir(&mut self, _path: &[u8]) -> Result<(), FileCmdError> {
+        Ok(())
+    }
+    fn next_entry(&mut self) -> Result<Option<DirEntry>, FileCmdError> {
+        let entry = self.entries.get(self.pos).copied();
+        if entry.is_some() {
+            self.pos += 1;
+        }
+        Ok(entry)
+    }
+    fn close(&mut self) {
+        self.closed += 1;
+    }
+}
+
+struct Wave29Cat {
+    data: Vec<u8>,
+    pos: usize,
+    closed: usize,
+}
+
+impl CatBackend for Wave29Cat {
+    fn open_file(&mut self, _path: &[u8]) -> Result<(), FileCmdError> {
+        Ok(())
+    }
+    fn read_chunk(&mut self, buf: &mut [u8]) -> Result<Option<usize>, FileCmdError> {
+        if self.pos >= self.data.len() {
+            return Ok(None);
+        }
+        let n = (self.data.len() - self.pos).min(buf.len());
+        buf[..n].copy_from_slice(&self.data[self.pos..self.pos + n]);
+        self.pos += n;
+        Ok(Some(n))
+    }
+    fn close(&mut self) {
+        self.closed += 1;
+    }
+}
+
+#[test]
+fn wave29_run_ls_sanitizes_stored_names_but_cat_data_stays_verbatim() {
+    // Same hostile bytes, two routes: as a stored entry name they are
+    // message text and render sanitized; as file data they are the
+    // payload cat exists to show and pass through byte-exact.
+    let hostile: &[u8] = b"a\x1b[2Jb\x07c\x80d\x7f\xff\x00e";
+    let mut ls = Wave29Ls {
+        entries: vec![Wave29Ls::entry(hostile, false), Wave29Ls::entry(b"d\x1b\x80", true)],
+        pos: 0,
+        closed: 0,
+    };
+    let mut out = Vec::new();
+    assert_eq!(
+        run_ls(&mut ls, b"/", &mut |chunk| out.extend_from_slice(chunk)),
+        Ok(())
+    );
+    assert_eq!(out, b"a?[2Jb?c?d???e\r\nd??/\r\n");
+    assert!(wave29_message_is_clean(&out), "run_ls emitted raw controls");
+    // Display only: the stored entry bytes themselves are untouched.
+    assert_eq!(ls.entries[0].name_bytes(), hostile);
+    assert_eq!(ls.closed, 1);
+
+    let mut cat = Wave29Cat {
+        data: hostile.to_vec(),
+        pos: 0,
+        closed: 0,
+    };
+    let mut data_out = Vec::new();
+    assert_eq!(
+        run_cat(&mut cat, b"/f", &mut |chunk| {
+            data_out.extend_from_slice(chunk)
+        }),
+        Ok(())
+    );
+    assert_eq!(data_out, hostile, "cat file data must stay byte-verbatim");
+    assert_eq!(cat.closed, 1);
+}
+
+#[test]
+fn wave29_vfs_rejects_control_byte_name_at_create() {
+    // Over the real VfsClient stack, path normalization refuses a name
+    // holding a control byte at create time, so such a stored name
+    // cannot arise through the public stack today. The fake-backend pin
+    // above covers the writer if storage ever holds one regardless.
+    let mut fs = ShellFs::new();
+    let pref = fs.path_ref(b"/a\x1b[2Jb");
+    let created = fs.client.open(
+        pref,
+        OpenFlags::RDWR | OpenFlags::CREATE,
+        FileMode::new_regular(0o644),
+    );
+    assert!(
+        matches!(created, Err(VfsError::InvalidPath)),
+        "hostile name create must be refused, got {created:?}"
+    );
+    assert_eq!(fs.open_fds(), 0);
+    // The refusal leaves the directory untouched and listable.
+    fs.write_file(b"/ok", b"hi");
+    let (out, result) = run_ls_cmd(&mut fs, b"ls");
+    assert_eq!(result, Ok(()));
+    assert_eq!(listing_lines(&out), vec!["ok"]);
+    assert!(wave29_message_is_clean(&out), "vfs listing emitted raw controls");
+    assert_eq!(fs.open_fds(), 0);
 }
