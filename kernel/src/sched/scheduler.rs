@@ -1304,21 +1304,43 @@ pub(crate) fn begin_switch_out_locked(
 }
 
 /// Return a thread that was claimed but never actually switched to.
+/// The caller must not hold CORE_QUEUES[cpu]; do_switch_inner holds
+/// it across the call and uses the locked variant instead (sec24).
 fn release_unentered_claim(idx: usize, cpu: usize) {
-    let identity = {
-        let mut thread = THREADS[idx].lock();
-        let Some(entry) = thread.as_mut() else { return };
-        if entry.tcb.state != ThreadState::Running
-            || entry.tcb.active_on_cpu != Some(cpu as u8)
-            || entry.tcb.switch_out.is_some()
-        {
-            return;
-        }
-        entry.tcb.active_on_cpu = None;
-        entry.tcb.state = ThreadState::Ready;
-        identity_of(entry, idx)
+    let Some(identity) = unclaim_to_ready(idx, cpu) else {
+        return;
     };
     let _ = enqueue_ready_identity(cpu, idx, identity);
+}
+
+/// Locked variant of release_unentered_claim for do_switch_inner,
+/// whose caller already holds CORE_QUEUES[cpu] (sec24): requeue
+/// through the checked linker on the held queue. Re-locking the
+/// same spin mutex would deadlock this CPU if an arm ever fires;
+/// arm A is reachable when a concurrent set_affinity moves the
+/// assignment between claim and revalidation.
+fn release_unentered_claim_locked(q: &mut CoreQueue, idx: usize, cpu: usize) {
+    let Some(identity) = unclaim_to_ready(idx, cpu) else {
+        return;
+    };
+    let _ = push_ready_checked_inner(q, cpu, idx, identity);
+}
+
+/// Shared guard and mutation for both release variants: only a
+/// thread still Running on cpu with no switch-out fence pending
+/// is returned to Ready. Any other shape is left untouched.
+fn unclaim_to_ready(idx: usize, cpu: usize) -> Option<TcbIdentity> {
+    let mut thread = THREADS[idx].lock();
+    let entry = thread.as_mut()?;
+    if entry.tcb.state != ThreadState::Running
+        || entry.tcb.active_on_cpu != Some(cpu as u8)
+        || entry.tcb.switch_out.is_some()
+    {
+        return None;
+    }
+    entry.tcb.active_on_cpu = None;
+    entry.tcb.state = ThreadState::Ready;
+    Some(identity_of(entry, idx))
 }
 
 fn cancel_switch_out_locked(entry: &mut ThreadEntry) -> bool {
@@ -2010,7 +2032,7 @@ fn do_switch_inner(
             }
         };
         if !valid {
-            release_unentered_claim(new_idx, cpu);
+            release_unentered_claim_locked(q, new_idx, cpu);
             new_idx = idle_idx;
             if new_idx == old_idx {
                 let mut thread = THREADS[old_idx].lock();
@@ -2051,12 +2073,12 @@ fn do_switch_inner(
         };
         if entry.tcb.state != ThreadState::SwitchingOut {
             drop(thread);
-            release_unentered_claim(new_idx, cpu);
+            release_unentered_claim_locked(q, new_idx, cpu);
             return None;
         }
         let Some(switch) = entry.tcb.switch_out else {
             drop(thread);
-            release_unentered_claim(new_idx, cpu);
+            release_unentered_claim_locked(q, new_idx, cpu);
             return None;
         };
         (

@@ -2244,8 +2244,8 @@ fn sec23_queued_implies_not_running_enqueue_census_pin() {
     // tail->idx take shape is not reachable from any caller.
     assert_eq!(
         sched.matches("push_ready_checked_inner(").count(),
-        18,
-        "checked enqueue census: def + 17 calls (sec23)"
+        19,
+        "checked enqueue census: def + 17 calls (sec23) + 1 locked release (sec24)"
     );
     assert_eq!(
         arch.matches("push_ready_checked_inner(").count(),
@@ -2442,18 +2442,168 @@ fn sec23_queued_implies_not_running_enqueue_census_pin() {
     let _ = client_drop;
 
     // release_unentered_claim census for the residual noted in
-    // the sec23 audit text: three call sites inside
-    // do_switch_inner (caller holds the queue lock) plus one in
-    // execute_switch's defensive cpu>=4 arm (no queue held).
+    // the sec23 audit text, resolved by sec24: the three sites
+    // inside do_switch_inner (caller holds the queue lock) now
+    // use the locked variant; the unlocked release remains only
+    // in execute_switch's defensive cpu>=4 arm (no queue held).
     let do_switch = between(&sched, "fn do_switch_inner(", "pub fn timer_tick(");
     assert_eq!(
         do_switch.matches("release_unentered_claim(new_idx, cpu);").count(),
-        3,
-        "three release sites under do_switch_inner (sec23 residual)"
+        0,
+        "no unlocked release under do_switch_inner (sec24 supersedes sec23 residual)"
     );
     assert_eq!(
         sched.matches("release_unentered_claim(new_idx, cpu);").count(),
-        4,
-        "four release sites total incl. execute_switch defensive arm (sec23)"
+        1,
+        "one unlocked release site total: execute_switch defensive arm (sec24)"
+    );
+}
+
+/// sec24 (Lane 7 wave-26): release_unentered_claim self-relock
+/// reachability, the sec23 residual. Every do_switch_inner
+/// caller holds CORE_QUEUES[cpu] across the call (yield_now,
+/// timer_tick, block_current, suspend_thread_identity Running
+/// arm, fastpath_switch), and the unlocked release requeues
+/// through enqueue_ready_identity, which locks the same
+/// spin::Mutex: any firing arm deadlocks that CPU. Arm A
+/// (destination revalidation) is demonstrated reachable: the
+/// release guard passes exactly when the thread is still
+/// Running + active here + switch_out none, so the failing
+/// revalidation conjunct must be assigned_cpu or dying; dying
+/// cannot be set on a Running thread (delete phase 1 refuses
+/// active targets), but set_affinity_identity snapshots
+/// state/is_active under the TCB lock, drops it, and its
+/// non-Ready setter writes assigned_cpu under only a
+/// generation+dying recheck, so a Suspended thread can be
+/// resumed and claimed between snapshot and setter and then
+/// have its assignment moved under the claim. Arms B/C (old
+/// fence broken) were not demonstrated reachable: the fence is
+/// installed by the same caller just before the call, cancel
+/// needs the same queue lock, and completion is epoch-guarded.
+/// The fix routes all three do_switch sites through a locked
+/// variant that requeues on the already-held queue via
+/// push_ready_checked_inner; the unlocked release survives
+/// only in execute_switch, whose callers have dropped the
+/// queue lock. Textual-inventory grade only: no boot claim.
+#[test]
+fn sec24_release_unentered_claim_locked_variant_pin() {
+    fn between<'a>(s: &'a str, start: &str, end: &str) -> &'a str {
+        let at = s.find(start).expect("slice start");
+        let rest = &s[at..];
+        let stop = rest.find(end).expect("slice end");
+        &rest[..stop]
+    }
+    let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+
+    // Fix shape: do_switch_inner uses only the locked variant.
+    let do_switch = between(&sched, "fn do_switch_inner(", "pub fn timer_tick(");
+    assert_eq!(
+        do_switch.matches("release_unentered_claim_locked(q, new_idx, cpu);").count(),
+        3,
+        "three locked release sites inside do_switch_inner (sec24)"
+    );
+    assert_eq!(
+        do_switch.matches("release_unentered_claim(new_idx, cpu);").count(),
+        0,
+        "no unlocked release under the caller-held queue lock (sec24)"
+    );
+
+    // Locked variant requeues on the held queue, never relocks.
+    let locked = between(
+        &sched,
+        "fn release_unentered_claim_locked(",
+        "fn cancel_switch_out_locked(",
+    );
+    assert!(
+        locked.contains("push_ready_checked_inner(q, cpu, idx, identity)"),
+        "locked release requeues via the checked linker on the held queue (sec24)"
+    );
+    assert!(
+        !locked.contains("enqueue_ready_identity"),
+        "locked release never takes the queue lock again (sec24)"
+    );
+
+    // Unlocked release survives once, in execute_switch, which
+    // every caller reaches only after dropping CORE_QUEUES.
+    assert_eq!(
+        sched.matches("release_unentered_claim(new_idx, cpu);").count(),
+        1,
+        "unlocked release census stays one (execute_switch only) (sec24)"
+    );
+    let exec = between(
+        &sched,
+        "fn execute_switch(pending: PendingSwitch)",
+        "fn interrupts_enabled()",
+    );
+    assert!(
+        exec.contains("release_unentered_claim(new_idx, cpu);"),
+        "execute_switch defensive arm keeps the unlocked release (sec24)"
+    );
+
+    // Reachability anchors for arm A: shared guard, claim
+    // publish, and the affinity snapshot-to-setter window.
+    let unclaim = between(
+        &sched,
+        "fn unclaim_to_ready(",
+        "fn cancel_switch_out_locked(",
+    );
+    for needle in [
+        "entry.tcb.state != ThreadState::Running",
+        "entry.tcb.active_on_cpu != Some(cpu as u8)",
+        "entry.tcb.switch_out.is_some()",
+        "entry.tcb.state = ThreadState::Ready;",
+    ] {
+        assert!(
+            unclaim.contains(needle),
+            "shared unclaim guard/mutation stays: {needle} (sec24)"
+        );
+    }
+    assert!(
+        do_switch.contains("entry.tcb.assigned_cpu as usize == cpu"),
+        "arm A revalidation checks assignment (sec24)"
+    );
+    let affinity = between(
+        &sched,
+        "pub fn set_affinity_identity(",
+        "pub fn migrate_thread_core(",
+    );
+    let snap_at = affinity
+        .find("state = entry.tcb.state;")
+        .expect("affinity state snapshot");
+    let guard_at = affinity
+        .find("state == ThreadState::Running || is_active")
+        .expect("affinity snapshot guard");
+    let setter_at = affinity
+        .find("entry.tcb.assigned_cpu = valid_cpu as u8;")
+        .expect("affinity assignment setter");
+    assert!(
+        snap_at < guard_at && guard_at < setter_at,
+        "affinity guards read the snapshot taken before the setter (sec24)"
+    );
+    assert!(
+        affinity.contains("is_active = entry.tcb.active_on_cpu.is_some();"),
+        "affinity snapshot captures active_on_cpu (sec24)"
+    );
+
+    // Arms B/C anchors: the fence is installed under the TCB
+    // lock and completion refuses stale epochs.
+    let begin = between(
+        &sched,
+        "pub(crate) fn begin_switch_out_locked(",
+        "fn release_unentered_claim(",
+    );
+    assert!(
+        begin.contains("entry.tcb.switch_out = Some(switch);")
+            && begin.contains("entry.tcb.state = ThreadState::SwitchingOut;"),
+        "begin_switch_out_locked installs the fence atomically (sec24)"
+    );
+    let complete = between(
+        &sched,
+        "pub(crate) fn complete_switch_out_record(",
+        "fn drain_push_mailbox(",
+    );
+    assert!(
+        complete.contains("switch.epoch != record.epoch"),
+        "completion epoch-guards stale records, restoring the fence (sec24)"
     );
 }
