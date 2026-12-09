@@ -49,6 +49,46 @@ VeridianOS Linux guest init reached
 [vision_agent] invalid argv pair
 """
 
+# Wave-37 census gap (Lane 6): boot_vfs_server notices and the
+# validate_console_and_shell step lines in init/src/main.rs. Every
+# literal below is present in that source body (pinned in
+# VfsShellNoticeTests) but has no BOOT_STEP_PATTERNS entry in
+# serial_log_markers.py, so a log carrying them earns no boot-step
+# credit and the verdict stays governed by the three core markers
+# plus the sidecar exit status, per the parser contract. The
+# NOT-started line is composed in source from a prefix print plus a
+# per-step suffix print; the fixture lines below are the composed
+# serial lines. Synthetic fixtures only.
+VFS_SHELL_NOTICES = "".join((
+    "[init] VFS server constructed and retained "
+    "(seam B2: no transport yet)\n",
+    "[init] VFS server task spawned "
+    "(seam B2: no transport or grant yet)\n",
+    "[init] VFS server NOT started: stopped at endpoint retype\n",
+    "[init] VFS server NOT started: stopped at "
+    "server construction failed\n",
+    "[init] VFS server NOT started: stopped at task spawn failed\n",
+    "[init] VFS server NOT started: stopped at "
+    "shell cap grant (seam B2)\n",
+    "[init] VFS server NOT started: stopped at "
+    "readiness publish (seam B2)\n",
+    "[init] VFS fallback: shell ls/cat report VFS unavailable "
+    "(explicit, by design)\n",
+    "[init] VFS server task spawned\n",
+    "[init] --- Phase 6: Console Server & Interactive Shell ---\n",
+    "[init] Help command verified!\n",
+    "[init] UNVERIFIED: no shell help output observed "
+    "(likely consumed by console-srv, expected behavior in "
+    "Phase 6)\n",
+    "[init] Telemetry command verified!\n",
+    "[init] UNVERIFIED: no shell telemetry output observed "
+    "(likely consumed by console-srv, expected behavior in "
+    "Phase 6)\n",
+    "[init] Console Server & Shell validation successful!\n",
+    "[init] Console Server & Shell validation UNVERIFIED "
+    "(shell ran; output went to console-srv); continuing\n",
+))
+
 
 def verdict_of(log, sidecar_text):
     parsed = slm.parse_serial_log(log)
@@ -847,6 +887,207 @@ class BootStepMarkerTests(unittest.TestCase):
         self.assertEqual(parsed["boot_markers_found"], 0)
 
 
+class VfsShellNoticeTests(unittest.TestCase):
+    def test_wave37_vfs_shell_literals_exist_in_init_source(self):
+        # Enumerated by grep of boot_vfs_server (init/src/main.rs
+        # around the constructed notice) and of
+        # validate_console_and_shell (the Phase 6 banner through
+        # the validation-successful tail, called immediately before
+        # boot_vfs_server in sender_loop). No invented literals:
+        # each composed fixture line's text must appear verbatim in
+        # init/src/main.rs. The NOT-started line is the exception
+        # in source shape only: it is printed as a prefix plus one
+        # per-step suffix, so both fragments are pinned separately.
+        root = Path(__file__).resolve().parent.parent
+        text = (root / "init/src/main.rs").read_text(encoding="utf-8")
+        for literal in (
+            "[init] VFS server constructed and retained "
+            "(seam B2: no transport yet)",
+            "[init] VFS server task spawned "
+            "(seam B2: no transport or grant yet)",
+            "[init] VFS server NOT started: stopped at ",
+            '"endpoint retype\\n"',
+            '"server construction failed\\n"',
+            '"task spawn failed\\n"',
+            '"shell cap grant (seam B2)\\n"',
+            '"readiness publish (seam B2)\\n"',
+            "[init] VFS fallback: shell ls/cat report VFS "
+            "unavailable (explicit, by design)",
+            "[init] VFS server task spawned",
+            "[init] --- Phase 6: Console Server & Interactive "
+            "Shell ---",
+            "[init] Help command verified!",
+            "[init] UNVERIFIED: no shell help output observed "
+            "(likely consumed by console-srv, expected behavior "
+            "in Phase 6)",
+            "[init] Telemetry command verified!",
+            "[init] UNVERIFIED: no shell telemetry output "
+            "observed (likely consumed by console-srv, expected "
+            "behavior in Phase 6)",
+            "[init] Console Server & Shell validation "
+            "successful!",
+            "[init] Console Server & Shell validation "
+            "UNVERIFIED (shell ran; output went to "
+            "console-srv); continuing",
+        ):
+            self.assertIn(literal, text, f"{literal!r} not in init main")
+        # Census gap, pinned both ways: no boot-step key names a
+        # VFS or shell notice, and no boot-step pattern matches
+        # any composed notice line.
+        for name in slm.BOOT_STEP_PATTERNS:
+            self.assertNotIn("vfs", name)
+            self.assertNotIn("shell", name)
+        for line in VFS_SHELL_NOTICES.splitlines():
+            for name, pat in slm.BOOT_STEP_PATTERNS.items():
+                self.assertFalse(
+                    pat.match(line),
+                    f"{name} must not match unpatterned notice: {line!r}",
+                )
+
+    def test_vfs_shell_notices_no_boot_credit_verdict_green(self):
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG + VFS_SHELL_NOTICES, GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(parsed["boot_status"], "absent")
+        self.assertEqual(verdict, "GREEN")
+        # With the full advisory census present, the notices add
+        # nothing: the found count stays at the census size.
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG + BOOT_LOG + VFS_SHELL_NOTICES, GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["boot_markers_found"], 22)
+        self.assertEqual(parsed["boot_status"], "complete")
+        self.assertEqual(verdict, "GREEN")
+
+    def test_vfs_shell_notices_cannot_rescue_missing_core_marker(self):
+        log = GREEN_LOG.replace(
+            "[R02BI3AF0] BSP-only before INIT\n", ""
+        ) + VFS_SHELL_NOTICES
+        verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 2)
+        self.assertFalse(parsed["markers"]["marker_r02bi3af0"])
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(verdict, "RED")
+
+    def test_vfs_shell_notices_sidecar_gates_still_apply(self):
+        verdict, _, _ = verdict_of(GREEN_LOG + VFS_SHELL_NOTICES, None)
+        self.assertEqual(verdict, "INCOMPLETE")
+        verdict, _, sidecar = verdict_of(
+            GREEN_LOG + VFS_SHELL_NOTICES,
+            "iter1_exit_status=1\niter1_timeout_status=not_timed_out\n",
+        )
+        self.assertEqual(sidecar["exit_status"], 1)
+        self.assertEqual(verdict, "RED")
+
+
+class MalformedMarkerTests(unittest.TestCase):
+    def test_truncated_core_marker_is_red(self):
+        for whole, truncated in (
+            (
+                "[R02BI3AF0] BSP-only before INIT\n",
+                "[R02BI3AF0] BSP-only before INI\n",
+            ),
+            (
+                "[R02BI3B] smp=1 semantics BspOnly mask=0x1 "
+                "zero AP targets\n",
+                "[R02BI3B] smp=1 semantics BspOnly mask=0x1 "
+                "zero AP target\n",
+            ),
+            (
+                "[R02BI1] topology frozen cpus=1 "
+                "compatibility=BspOnly\n",
+                "[R02BI1] topology frozen cpus=1 "
+                "compatibility=BspOnl\n",
+            ),
+        ):
+            with self.subTest(truncated=truncated):
+                verdict, parsed, _ = verdict_of(
+                    GREEN_LOG.replace(whole, truncated), GREEN_SIDECAR
+                )
+                self.assertEqual(parsed["markers_found"], 2)
+                self.assertEqual(verdict, "RED")
+
+    def test_truncated_advisory_and_new_notices_stay_green(self):
+        log = GREEN_LOG + (
+            "[KERN] VeridianOS boo\n"
+            "[loader] virtio-blk driver spawned successfully\n"
+            "[init] VFS server constructed and retained "
+            "(seam B2: no transport\n"
+            "[init] VFS server task spawned "
+            "(seam B2: no transport or grant\n"
+            "[init] VFS fallback: shell ls/cat report VFS "
+            "unavailable (explicit, by desig\n"
+            "[init] Console Server & Shell validation "
+            "successful\n"
+        )
+        verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(parsed["boot_status"], "absent")
+        self.assertEqual(verdict, "GREEN")
+
+    def test_marker_split_across_lines_not_counted(self):
+        core_split = GREEN_LOG.replace(
+            "[R02BI3AF0] BSP-only before INIT\n",
+            "[R02BI3AF0] BSP-only before\nINIT\n",
+        )
+        cases = (
+            ("core", core_split, "RED", 2, 0),
+            (
+                "boot",
+                GREEN_LOG + "[KERN] VeridianOS\nboot\n",
+                "GREEN",
+                3,
+                0,
+            ),
+            (
+                "vfs",
+                GREEN_LOG
+                + "[init] VFS server constructed and retained "
+                "(seam B2:\nno transport yet)\n",
+                "GREEN",
+                3,
+                0,
+            ),
+            (
+                "shell",
+                GREEN_LOG
+                + "[init] Console Server & Shell validation\n"
+                "successful!\n",
+                "GREEN",
+                3,
+                0,
+            ),
+        )
+        for label, log, want_verdict, want_markers, want_boot in cases:
+            with self.subTest(label=label):
+                verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+                self.assertEqual(parsed["markers_found"], want_markers)
+                self.assertEqual(parsed["boot_markers_found"], want_boot)
+                self.assertEqual(verdict, want_verdict)
+
+    def test_duplicate_markers_count_once(self):
+        verdict, parsed, _ = verdict_of(GREEN_LOG + GREEN_LOG, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(verdict, "GREEN")
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG + "[KERN] VeridianOS boot\n" * 3, GREEN_SIDECAR
+        )
+        self.assertTrue(parsed["boot_markers"]["boot_kern_boot"])
+        self.assertEqual(parsed["boot_markers_found"], 1)
+        self.assertEqual(parsed["boot_status"], "partial")
+        self.assertEqual(verdict, "GREEN")
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG + VFS_SHELL_NOTICES + VFS_SHELL_NOTICES,
+            GREEN_SIDECAR,
+        )
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(parsed["boot_markers_found"], 0)
+        self.assertEqual(verdict, "GREEN")
+
+
 class CliTests(unittest.TestCase):
     def run_cli(self, log_text, sidecar_text=None):
         tmp = tempfile.TemporaryDirectory()
@@ -896,6 +1137,14 @@ class CliTests(unittest.TestCase):
         self.assertIn(
             "boot_vision_agent_invalid_argv_pair=found", proc.stdout
         )
+
+    def test_cli_vfs_shell_notices_no_boot_credit(self):
+        proc = self.run_cli(GREEN_LOG + VFS_SHELL_NOTICES, GREEN_SIDECAR)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("verdict=GREEN", proc.stdout)
+        self.assertIn("markers_found=3/3", proc.stdout)
+        self.assertIn("boot_markers_found=0/22", proc.stdout)
+        self.assertIn("boot_status=absent", proc.stdout)
 
     def test_cli_red_exit_1_on_missing_marker(self):
         proc = self.run_cli(GREEN_LOG.replace("BSP-only before INIT\n", ""), GREEN_SIDECAR)
