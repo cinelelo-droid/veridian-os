@@ -51,6 +51,13 @@ static AGENT_MEM_NEXT_SOURCE: AtomicUsize = AtomicUsize::new(0);
 /// vision agent's frames (end ~2805) and the P8 init-image frames (3100+).
 const VIRTIO_DRIVER_AGENT_IDX: u64 = 3;
 const VIRTIO_DRIVER_FRAME_BASE: u64 = 2820;
+/// Argv block carried to the virtio-blk driver at CONFIGURE time:
+/// the kernel copies it during CONFIGURE and delivers it at START
+/// below the stack top (RDI = block pointer, RSI = block length).
+/// The driver `_start(_arg0, _arg1)` currently ignores the pair;
+/// carrying the program name gives the delivery path its first
+/// real init-side producer without changing driver behavior.
+const VIRTIO_BLK_ARGV: &[u8] = b"virtio-blk\0";
 
 pub fn spawn_virtio_driver(elf_data: &[u8]) {
     print("[loader] Spawning virtio-blk driver agent...\n");
@@ -203,8 +210,21 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
         current_frame_slot += 1;
     }
 
+    // First real argv producer for the CONFIGURE->START delivery
+    // path (wave-13): `VIRTIO_BLK_ARGV` is static init memory, so
+    // its address is stable and non-null for the CONFIGURE copy.
+    let arg_ptr = VIRTIO_BLK_ARGV.as_ptr() as u64;
+    let arg_len = VIRTIO_BLK_ARGV.len() as u64;
     if tcb_create(tcb_slot, VIRTIO_DRIVER_AGENT_IDX) == u64::MAX
-        || tcb_configure(tcb_slot, ehdr.e_entry, stack_top, vspace_phys, cnode_slot) == u64::MAX
+        || tcb_configure_with_args(
+            tcb_slot,
+            ehdr.e_entry,
+            stack_top,
+            vspace_phys,
+            cnode_slot,
+            arg_ptr,
+            arg_len,
+        ) == u64::MAX
         || tcb_set_priority(tcb_slot, 128) == u64::MAX
         || tcb_start(tcb_slot) == u64::MAX
     {

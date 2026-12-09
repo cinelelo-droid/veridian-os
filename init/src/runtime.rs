@@ -556,6 +556,41 @@ pub(crate) fn tcb_start(tcb_cptr: u64) -> u64 {
     unsafe { syscall(SYS_TCB_START, tcb_cptr, 0, 0, 0, 0) }
 }
 
+/// Configure a managed user thread carrying a user arg block:
+/// R9 = `arg_ptr`, R12 = `arg_len` through the seven-argument
+/// syscall (mirrors `libveridian::syscalls::tcb_configure_with_args`).
+/// The kernel length-gates `arg_len` (1..=256), copies the block
+/// from the caller's address space during CONFIGURE itself, and
+/// stores it in the target TCB; START then delivers it below the
+/// stack top with RDI = block pointer and RSI = block length
+/// (wave-13). `arg_ptr`/`arg_len` must name memory valid in the
+/// caller's address space at CONFIGURE time only — the kernel
+/// copy completes before this returns, so the buffer need not
+/// outlive the call. The legacy `tcb_configure` above keeps the
+/// exact (0, 0) no-args pair.
+pub(crate) fn tcb_configure_with_args(
+    tcb_cptr: u64,
+    entry: u64,
+    user_stack_top: u64,
+    vspace_root: u64,
+    cspace_root_cptr: u64,
+    arg_ptr: u64,
+    arg_len: u64,
+) -> u64 {
+    unsafe {
+        syscall7(
+            SYS_TCB_CONFIGURE,
+            tcb_cptr,
+            entry,
+            user_stack_top,
+            vspace_root,
+            cspace_root_cptr,
+            arg_ptr,
+            arg_len,
+        )
+    }
+}
+
 pub(crate) fn tcb_create(tcb_cptr: u64, user_arg0: u64) -> u64 {
     unsafe { syscall(SYS_TCB_CREATE, tcb_cptr, user_arg0, 0, 0, 0) }
 }

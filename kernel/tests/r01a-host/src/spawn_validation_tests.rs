@@ -2094,3 +2094,147 @@ fn arg_block_start_delivery_pin() {
         "admission must balance exactly once on every delivery path"
     );
 }
+
+// ---------------------------------------------------------------------
+// Lane 1 Wave-14 (shell12): init-side argv PRODUCER. The wave-13
+// START delivery (`deliver_arg_block_at_start`) previously had no
+// init-side caller carrying a block: `init/src/runtime.rs` only
+// offered the legacy zero-pair `tcb_configure` (wave-13 integrator
+// fix: syscall7 with explicit 0/0). These pins prove the new
+// `tcb_configure_with_args` wrapper passes `arg_ptr`/`arg_len`
+// through syscall7 (no 0/0 literals), the legacy wrapper still
+// passes the exact 0/0 pair, and the loader's virtio-blk driver
+// spawn is the one real caller: a static `b"virtio-blk\0"` buffer
+// in init memory, passed as non-null ptr variable + len variable.
+// The second loader spawn site (`spawn_agent`) stays legacy.
+// ---------------------------------------------------------------------
+
+fn window_from<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
+    let s = src.find(start).expect("window start anchor must exist");
+    let rest = &src[s..];
+    let e = rest.find(end).expect("window end anchor must exist");
+    &rest[..e]
+}
+
+fn normalized_ws(src: &str) -> String {
+    src.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Wrapper pin: `tcb_configure_with_args` issues SYS_TCB_CONFIGURE
+/// through syscall7 with the arg pair passed through by name —
+/// never the legacy 0/0 literals.
+#[test]
+fn init_tcb_configure_with_args_passes_arg_pair_pin() {
+    let runtime = crate::source_pins::read_anchor("init/src/runtime.rs");
+    let wrapper = window_from(
+        &runtime,
+        "pub(crate) fn tcb_configure_with_args(",
+        "pub(crate) fn tcb_create(",
+    );
+    assert!(
+        wrapper.contains("SYS_TCB_CONFIGURE"),
+        "with-args wrapper must configure the target TCB"
+    );
+    assert!(
+        wrapper.contains("syscall7("),
+        "with-args wrapper must use the seven-argument syscall (R9/R12)"
+    );
+    let norm = normalized_ws(wrapper);
+    assert!(
+        norm.contains("arg_ptr, arg_len, )"),
+        "with-args wrapper must pass arg_ptr/arg_len through verbatim"
+    );
+    assert!(
+        !norm.contains(", 0, 0,"),
+        "with-args wrapper must not carry the legacy 0/0 literals"
+    );
+}
+
+/// Legacy pin: `tcb_configure` still passes the exact explicit
+/// zero pair through syscall7 (the wave-13 integrator contract),
+/// unchanged by the with-args addition.
+#[test]
+fn init_legacy_tcb_configure_still_zero_pair_pin() {
+    let runtime = crate::source_pins::read_anchor("init/src/runtime.rs");
+    let wrapper = window_from(
+        &runtime,
+        "pub(crate) fn tcb_configure(",
+        "pub(crate) fn tcb_start(",
+    );
+    assert!(
+        wrapper.contains("syscall7("),
+        "legacy wrapper must keep the explicit syscall7 pair"
+    );
+    let norm = normalized_ws(wrapper);
+    assert!(
+        norm.contains(", 0, 0, )"),
+        "legacy wrapper must pass the exact 0/0 arg pair"
+    );
+    assert!(
+        !norm.contains("arg_ptr") && !norm.contains("arg_len"),
+        "legacy wrapper must not grow arg parameters"
+    );
+}
+
+/// Caller pin: the loader virtio-blk spawn passes a non-null ptr
+/// variable and a len variable bound to the static argv buffer,
+/// and no longer calls the legacy wrapper. The block fits the
+/// kernel MAX_ARG_BLOCK gate (10 bytes of program name + NUL).
+#[test]
+fn loader_virtio_blk_spawn_produces_argv_pin() {
+    let loader = crate::source_pins::read_anchor("init/src/loader.rs");
+    let spawn = window_from(
+        &loader,
+        "pub fn spawn_virtio_driver(",
+        "fn provision_zeroed_region(",
+    );
+    assert!(
+        loader.contains("const VIRTIO_BLK_ARGV: &[u8] = b\"virtio-blk\\0\";"),
+        "argv buffer must be the static virtio-blk program-name block"
+    );
+    assert!(
+        spawn.contains("let arg_ptr = VIRTIO_BLK_ARGV.as_ptr() as u64;"),
+        "arg pointer must come from the static buffer address"
+    );
+    assert!(
+        spawn.contains("let arg_len = VIRTIO_BLK_ARGV.len() as u64;"),
+        "arg length must come from the static buffer length"
+    );
+    assert!(
+        spawn.contains("tcb_configure_with_args("),
+        "virtio-blk spawn must configure through the with-args wrapper"
+    );
+    let call = window_from(spawn, "tcb_configure_with_args(", "== u64::MAX");
+    assert!(
+        call.contains("arg_ptr") && call.contains("arg_len"),
+        "virtio-blk CONFIGURE must pass the ptr/len variables"
+    );
+    assert!(
+        !spawn.contains("tcb_configure(tcb_slot"),
+        "virtio-blk spawn must not fall back to the legacy zero-pair call"
+    );
+    assert!(
+        b"virtio-blk\0".len() <= MAX_ARG_BLOCK,
+        "argv block must fit the kernel length gate"
+    );
+}
+
+/// Scope pin: exactly one loader caller is wired. The generic
+/// `spawn_agent` site keeps the legacy zero-pair wrapper, so the
+/// delivery path gains a producer without widening every spawn.
+#[test]
+fn loader_spawn_agent_stays_legacy_pin() {
+    let loader = crate::source_pins::read_anchor("init/src/loader.rs");
+    let agent_at = loader
+        .find("pub fn spawn_agent(")
+        .expect("spawn_agent must exist");
+    let agent = &loader[agent_at..];
+    assert!(
+        agent.contains("tcb_configure(tcb_slot"),
+        "spawn_agent must keep the legacy zero-pair CONFIGURE"
+    );
+    assert!(
+        !agent.contains("tcb_configure_with_args("),
+        "spawn_agent must not carry an arg block yet"
+    );
+}
