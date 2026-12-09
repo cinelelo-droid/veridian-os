@@ -1071,6 +1071,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
+            // Lane 3 Wave-4 residual gap 2: cap-only spawn admission. This
+            // door carries two capabilities: `tcb_cap` (creation authority,
+            // already WRITE-checked by `lookup_typed_cptr`) and
+            // `cspace_root` (the root installed on the child by
+            // `create_managed_user_thread`; `current_cspace_root` checks
+            // its CNode type but not its rights). `validate_caps` is the
+            // fail-closed rights leg for both, run before any thread slot
+            // is allocated. Entry admission cannot apply here: a managed
+            // thread is created Inactive with no entry point (RSI is the
+            // user arg0); entry evidence arrives at SYS_TCB_CONFIGURE.
+            if let Err(err) =
+                crate::sched::spawn::validate_caps(&[tcb_cap.clone(), cspace_root.clone()])
+            {
+                crate::serial_println!("[SYSCALL] SYS_TCB_CREATE: {}", err.reason());
+                return u64::MAX;
+            }
+
             let priority =
                 match crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| {
                     if tcb_obj.bound_thread().is_some() {

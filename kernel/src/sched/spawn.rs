@@ -32,8 +32,9 @@
 //!
 //! ## Production wiring (Lane 3 Wave-9) and residual gap
 //!
-//! Both process-creation doors now run this admission gate fail-closed
-//! BEFORE any thread commit:
+//! Both process-creation doors, plus the `SYS_TCB_CREATE` managed-thread
+//! door (cap-only; see the residual-gap note below), now run this
+//! admission gate fail-closed BEFORE any thread commit:
 //!
 //! - `loader::spawn_user_process` (direct init load): the ELF entry and
 //!   executable windows are pure-parsed by [`elf_entry_and_exec_windows`]
@@ -57,8 +58,27 @@
 //!   address/size scalars in rdi/rsi; the consumer passes 0/0). A future
 //!   process-create syscall carrying an argument block must call
 //!   `validate_request` itself.
-//! - `SYS_TCB_CREATE` managed threads have no entry point at creation
-//!   time (configured later), so entry admission cannot apply there.
+//! - `SYS_TCB_CREATE` managed threads (Lane 3 Wave-5 of the orch2
+//!   series): cap-only admission is wired at the syscall door
+//!   (`kernel/src/syscall/mod.rs`, single arm). The door carries two
+//!   capabilities — the unbound TCB authority cap (WRITE-checked by
+//!   `lookup_typed_cptr`) and the caller's CSpace root that
+//!   `create_managed_user_thread` installs on the child (type-checked
+//!   by `current_cspace_root`, rights previously unchecked) — and runs
+//!   [`validate_caps`] over both before any thread slot is allocated.
+//!   Rejection returns `u64::MAX` having allocated nothing. Entry
+//!   admission still cannot apply at CREATE: a managed thread is
+//!   created `Inactive` with a zeroed context and no entry point
+//!   (the RSI argument is the user arg0, not an entry). Entry evidence
+//!   arrives later at `SYS_TCB_CONFIGURE`, which supplies the entry
+//!   point and target VSpace and shape-checks the entry via
+//!   `validate_user_thread_entry`; that door must additionally supply
+//!   the target VSpace's executable windows and call
+//!   [`validate_entry_mapped`] before `configure_user_thread_identity`
+//!   — future work for the syscall owner. The bringup self-test's
+//!   direct `create_managed_user_thread` call bypasses this door with
+//!   a kernel-created root; funnel-level hardening remains with the
+//!   scheduler owner (see below).
 //! - Direct `create_user_thread` callers bypass the doors; today the
 //!   two doors above are its only callers. Funnel-level hardening is
 //!   left to the scheduler owner.

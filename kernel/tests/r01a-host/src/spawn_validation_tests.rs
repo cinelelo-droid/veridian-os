@@ -679,3 +679,146 @@ fn consumer_door_validates_before_allocation_pin() {
         "consumer door must validate the root cap"
     );
 }
+
+// ---------------------------------------------------------------------
+// Lane 3 orch2 Wave-5: SYS_TCB_CREATE cap-only admission. The door
+// (`kernel/src/syscall/mod.rs`, SYS_TCB_CREATE arm) cannot run on the
+// host, so these tests mirror its exact admission step —
+// `validate_caps` over the two capabilities the door actually carries,
+// before `create_managed_user_thread` claims a slot — over a
+// `SpawnTable` ledger, plus a source pin proving the call precedes
+// creation in production code. Door evidence, as found in the arm:
+// `tcb_cap` is `lookup_typed_cptr(..., Tcb, WRITE)` (authority over the
+// unbound TCB object) and `cspace_root` is `current_cspace_root()`
+// (CNode type checked there, rights NOT checked there; the root that
+// `create_managed_user_thread` installs on the child). Entry admission
+// cannot apply at CREATE (managed threads are created Inactive with no
+// entry point; RSI is the user arg0).
+// ---------------------------------------------------------------------
+
+/// Mirror of the production root cap: `create_root_cspace` mints
+/// `Capability::new(CapType::CNode, CapRights::ALL, root_cnode_id)`.
+fn door_root_cap() -> Capability {
+    Capability::new(CapType::CNode, CapRights::ALL, 0x42)
+}
+
+/// Mirror of the door's TCB authority cap after the WRITE rights leg of
+/// `lookup_typed_cptr`.
+fn door_tcb_cap() -> Capability {
+    Capability::new(CapType::Tcb, CapRights::WRITE, 0x1001)
+}
+
+/// TCB_CREATE door sequence mirror: validate the door-carried caps,
+/// then claim a ledger slot. The sentinel entry/args exist only so the
+/// host ledger can claim through `SpawnTable::spawn` (which re-runs the
+/// full `validate_request`); production claims a scheduler slot and
+/// has no entry or arg block at this door.
+fn tcb_create_door_spawn<const N: usize>(
+    table: &mut SpawnTable<N>,
+    door_caps: &[Capability],
+) -> Result<usize, SpawnError> {
+    validate_caps(door_caps)?;
+    table.spawn(&SpawnRequest {
+        entry: TEXT_BASE + 0x10,
+        args: &[1u8],
+        caps: door_caps,
+        exec_windows: &windows(),
+    })
+}
+
+/// Admitted path: WRITE TCB authority + ALL-rights CNode root (the only
+/// shapes the production lookups and `create_root_cspace` produce)
+/// passes cap-only admission and claims exactly one slot.
+#[test]
+fn tcb_create_door_admitted_path_claims_one_slot() {
+    let mut table = SpawnTable::<4>::new();
+    let door_caps = [door_tcb_cap(), door_root_cap()];
+    let slot =
+        tcb_create_door_spawn(&mut table, &door_caps).expect("door-shaped caps must be admitted");
+    assert_eq!(slot, 0);
+    assert_eq!((table.used(), table.free()), (1, 3));
+}
+
+/// Refused root (the new guard): `current_cspace_root` checks only the
+/// CNode type, so a rightless CNode root reached the door unchecked
+/// before this wiring. The seam refuses it before any slot is claimed.
+#[test]
+fn tcb_create_door_rightless_root_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let rightless_root = Capability::new(CapType::CNode, CapRights::NONE, 0x42);
+    let door_caps = [door_tcb_cap(), rightless_root];
+    assert_eq!(
+        tcb_create_door_spawn(&mut table, &door_caps),
+        Err(SpawnError::InvalidCap),
+        "rightless CSpace root must be refused at the TCB_CREATE seam"
+    );
+    assert_eq!(counts(&table), before, "refused root must leak no slot");
+}
+
+/// Refused root: a null root cap is refused by the same seam leg
+/// (defense in depth behind the CNode type check).
+#[test]
+fn tcb_create_door_null_root_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let door_caps = [door_tcb_cap(), Capability::null()];
+    assert_eq!(
+        tcb_create_door_spawn(&mut table, &door_caps),
+        Err(SpawnError::InvalidCap)
+    );
+    assert_eq!(counts(&table), before, "null root must leak no slot");
+}
+
+/// Refused authority: re-checked at the seam even though
+/// `lookup_typed_cptr` already requires WRITE, so the door does not
+/// depend on lookup internals for its admission leg.
+#[test]
+fn tcb_create_door_rightless_tcb_authority_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let rightless_tcb = Capability::new(CapType::Tcb, CapRights::NONE, 0x1001);
+    let door_caps = [rightless_tcb, door_root_cap()];
+    assert_eq!(
+        tcb_create_door_spawn(&mut table, &door_caps),
+        Err(SpawnError::InvalidCap)
+    );
+    assert_eq!(
+        counts(&table),
+        before,
+        "refused authority must leak no slot"
+    );
+}
+
+/// Source pin: the SYS_TCB_CREATE arm validates caps (fail-closed,
+/// `u64::MAX` return) before `create_managed_user_thread` allocates
+/// the thread slot.
+#[test]
+fn tcb_create_door_validates_caps_before_creation_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let arm_at = src
+        .find("SYS_TCB_CREATE =>")
+        .expect("SYS_TCB_CREATE arm must exist");
+    let rest = &src[arm_at..];
+    let arm_end = rest
+        .find("SYS_PROCESS_EXIT =>")
+        .expect("next arm after SYS_TCB_CREATE must remain SYS_PROCESS_EXIT");
+    let arm = &rest[..arm_end];
+    let val_at = arm
+        .find("spawn::validate_caps(")
+        .expect("TCB_CREATE door must call spawn cap admission");
+    let create_at = arm
+        .find("create_managed_user_thread(")
+        .expect("TCB_CREATE door must create the managed thread");
+    assert!(
+        val_at < create_at,
+        "cap admission must precede managed-thread creation (allocation)"
+    );
+    let fail_at = arm[val_at..]
+        .find("return u64::MAX")
+        .expect("cap refusal must fail closed with u64::MAX");
+    assert!(
+        arm[..val_at + fail_at].contains("err.reason()"),
+        "cap refusal must report the spn- reason"
+    );
+}
