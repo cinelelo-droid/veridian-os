@@ -391,6 +391,67 @@ than relocated to honor a larger alignment), and the fixed
 cmdline. No boot is claimed: with no QEMU binary (B10) there is
 still no observed serial run.
 
+**Disposition (Lane 4 Wave-9 follow-up, branch
+`orch2/lane4-linuxboot8`): B3 entry relocation fixed at source
+level; supersedes the Wave-8 fail-closed fixed-GPA sentence
+above.** `linux_guest_kernel_load_gpa` in `linux_boot.rs` chooses
+the load GPA as `align_up(0x0100_0000, kernel_alignment)` (the
+alignment is already validated a nonzero power of two by `parse`;
+an absent alignment — protocol < 0x0205, reported 0 — loads at the
+base GPA unchanged). The only relocation refusal is typed
+`InvalidBzImage` ("kernel_alignment load address exceeds guest
+RAM") when `aligned_gpa + span` exceeds guest RAM end, where the
+span is `max(protected_mode_size, init_size)` (a zero `init_size`
+means unspecified, so the loaded protected bytes bound the span)
+and the RAM end is the bound the VMX layout already uses
+(128 MiB: `LINUX_GUEST_RAM_SIZE`, `GuestMemory` `total_size` /
+`contains_range` end <= total; an end exactly at RAM end fits).
+`validate_linux_guest_entry_alignment` remains as a wrapper over
+the new function, so `kernel/build.rs` needed no change: it still
+validates the header only, through the same shared gate, and a
+huge alignment now fails the build with the RAM-end reason
+instead of the Wave-8 not-honored reason. In `vmx.rs`,
+`build_prepared_linux_guest` loads the protected payload and sets
+`code32_entry` / `layout.kernel_gpa` (and through the layout, the
+boot-params `code32_start`) at the relocated GPA, and
+`validate_linux_layout` takes the chosen GPA for its range,
+u32-bounds, and overlap checks (a relocated kernel overlapping
+the fixed initramfs GPA is still refused there, typed). The SVM
+path inherits the relocation unchanged through the shared
+preparation and layout. The committed Alpine payload
+(`kernel_alignment` 0x0100_0000) keeps the base GPA. Host pins:
+the Wave-8 fail-closed test is rewritten as relocation (32 MiB
+alignment -> GPA 0x0200_0000, both `validate_linux_payload`
+sources, dividing alignments, absent alignment, hand-built
+non-power-of-two, repo payload base GPA) plus one new RAM-end
+test (huge alignments 0x0800_0000/0x4000_0000/0x8000_0000 refuse
+typed through both sources; exact RAM-end span accepted, one
+byte past refused). Gates, run from `/tmp` for host tests with
+`CARGO_BUILD_JOBS=3
+CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`:
+
+```text
+cargo test --manifest-path …/kernel/tests/r01a-host/Cargo.toml linux
+  (RUST_MIN_STACK=67108864) → 63 passed; 0 failed (62 baseline + 1 net new)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke,linux-guest-embedded-payload (no env vars)
+  → Finished
+cargo check … (same features, VERIDIAN_LINUX_BZIMAGE=<alignment 0x4000_0000>) \
+  → build script exit 101, "kernel_alignment load address exceeds guest RAM"
+cargo check … VERIDIAN_LINUX_BZIMAGE=<alignment 0x0200_0000 copy>
+  → Finished (relocated load accepted at the shared build gate)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features hypervisor-linux-smoke
+  → Finished
+```
+
+Remaining B3 items after this slice: `vmx.rs` boot-params
+population (no ACPI RSDP/XSDP pointer, no `init_size` or
+cmdline-size field written), the fixed cmdline, and the
+build-time size caps (still the conservative base-window caps,
+unchanged). No boot is claimed: with no QEMU binary (B10) there
+is still no observed serial run.
+
 ### B4 — VMX exit handling stops at the first unsupported event
 
 - **HLT stops the run** (`vmx.rs:2938-2950`: `VmExitAction::Stop`,
@@ -668,8 +729,10 @@ source/build level only.
    for protocol/`code32_start`/`kernel_alignment` parity) and the
    KVM script; `/init` presence is enforced by the strict newc
    parser in `linux_boot.rs` (Wave-5). Payload-range/`init_size`
-   bounds and fail-closed entry alignment are enforced by the
-   shared parse/validate vocabulary (Wave-8, B3 parse/entry
+   bounds and entry alignment (fail-closed at the fixed GPA in
+   Wave-8, by relocation to `align_up(base, kernel_alignment)` in
+   Wave-9, refusing only past guest RAM end) are enforced by the
+   shared parse/validate vocabulary (Wave-8/9, B3 parse/entry
    slice); boot-params population remains under B3, runtime proof
    under B10.
 4. **Machine description:** minimal ACPI RSDP (or DT) in the zero

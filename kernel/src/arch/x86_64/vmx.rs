@@ -15,9 +15,9 @@
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr};
 use crate::mm::pmm::PMM;
 use super::linux_boot::{
-    BzImageHeader, LinuxBootError, LinuxPayload, LinuxPayloadSource, linux_line_is_init_reached,
-    validate_linux_payload, BZ_BOOT_FLAG_OFF, BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF,
-    BZ_LOADFLAGS_OFF, BZ_SETUP_SECTS_OFF,
+    BzImageHeader, LinuxBootError, LinuxPayload, LinuxPayloadSource, linux_guest_kernel_load_gpa,
+    linux_line_is_init_reached, validate_linux_payload, BZ_BOOT_FLAG_OFF, BZ_CODE32_START_OFF,
+    BZ_HEADER_MAGIC_OFF, BZ_LOADFLAGS_OFF, BZ_SETUP_SECTS_OFF,
 };
 use core::arch::asm;
 use core::cmp::min;
@@ -268,6 +268,9 @@ const LINUX_GUEST_RAM_SIZE: u64 = (LINUX_GUEST_RAM_MIB as u64) * 1024 * 1024;
 const LINUX_GUEST_CHUNK_SIZE: u64 = (LINUX_GUEST_CHUNK_MIB as u64) * 1024 * 1024;
 const LINUX_BOOT_PARAMS_GPA: u64 = 0x0009_0000;
 const LINUX_CMDLINE_GPA: u64 = 0x0009_8000;
+/// Base kernel GPA before `kernel_alignment` relocation; the load
+/// GPA actually used is `linux_guest_kernel_load_gpa` (blocker B3),
+/// which aligns this base up and refuses past guest RAM end.
 const LINUX_KERNEL_GPA: u64 = 0x0100_0000;
 const LINUX_INITRAMFS_GPA: u64 = 0x0400_0000;
 const LINUX_STACK_TOP_GPA: u64 = 0x0008_0000;
@@ -1370,6 +1373,7 @@ fn validate_no_overlap(a: LinuxPayloadRange, b: LinuxPayloadRange) -> Result<(),
 
 fn validate_linux_layout(
     memory: &GuestMemory,
+    kernel_gpa: u64,
     protected_payload_len: usize,
     initramfs: Option<&[u8]>,
 ) -> Result<(), VmxError> {
@@ -1377,7 +1381,7 @@ fn validate_linux_layout(
     if protected_payload_len == 0 {
         return Err(VmxError::InvalidLinuxPayload("protected payload is empty"));
     }
-    if LINUX_KERNEL_GPA > u32::MAX as u64 {
+    if kernel_gpa > u32::MAX as u64 {
         return Err(VmxError::InvalidLinuxPayload(
             "kernel GPA exceeds boot protocol",
         ));
@@ -1399,7 +1403,7 @@ fn validate_linux_layout(
     let fixed = [
         LinuxPayloadRange::new("boot params", LINUX_BOOT_PARAMS_GPA, PAGE_SIZE as usize),
         LinuxPayloadRange::new("cmdline", LINUX_CMDLINE_GPA, LINUX_CMDLINE.len()),
-        LinuxPayloadRange::new("kernel", LINUX_KERNEL_GPA, protected_payload_len),
+        LinuxPayloadRange::new("kernel", kernel_gpa, protected_payload_len),
         LinuxPayloadRange::new("stack", stack_base, PAGE_SIZE as usize),
     ];
 
@@ -1543,10 +1547,19 @@ fn build_prepared_linux_guest(
     validate_linux_payload(payload)?;
     let header = BzImageHeader::parse(payload.bz_image)?;
     let protected_payload = &payload.bz_image[header.protected_mode_offset..];
-    validate_linux_layout(&memory, protected_payload.len(), payload.initramfs)?;
+    // Honor kernel_alignment by relocation (blocker B3): both the
+    // load and the entry point use the aligned GPA; validation has
+    // already refused a relocated span past guest RAM end.
+    let kernel_gpa = linux_guest_kernel_load_gpa(&header)?;
+    validate_linux_layout(
+        &memory,
+        kernel_gpa,
+        protected_payload.len(),
+        payload.initramfs,
+    )?;
 
-    let code32_entry = LINUX_KERNEL_GPA;
-    memory.load_at_gpa(LINUX_KERNEL_GPA, protected_payload)?;
+    let code32_entry = kernel_gpa;
+    memory.load_at_gpa(kernel_gpa, protected_payload)?;
     memory.load_at_gpa(LINUX_CMDLINE_GPA, LINUX_CMDLINE)?;
 
     let (initramfs_gpa, initramfs_size) = if let Some(initramfs) = payload.initramfs {
@@ -1561,7 +1574,7 @@ fn build_prepared_linux_guest(
         boot_params_gpa: LINUX_BOOT_PARAMS_GPA,
         cmdline_gpa: LINUX_CMDLINE_GPA,
         cmdline_len: LINUX_CMDLINE.len() as u64,
-        kernel_gpa: LINUX_KERNEL_GPA,
+        kernel_gpa,
         kernel_size: protected_payload.len() as u64,
         initramfs_gpa,
         initramfs_size,
