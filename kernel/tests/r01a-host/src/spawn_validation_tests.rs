@@ -2930,3 +2930,400 @@ fn arg_block_recheck_chain_before_layout_copy_clear_pin() {
         "no recheck refusal may touch frame, context, block, or length"
     );
 }
+
+// ---------------------------------------------------------------------
+// Lane 3 wave-16 (proc15): delivery admission balance and store
+// atomicity. Source-order pins in the delivery-fn window and the
+// CONFIGURE commit Ok branch: the probe-early-Ok path never begins
+// admission; once begun, every exit passes the single post-EDIT
+// admission end exactly once via the captured result; the
+// CONFIGURE block/length stores are adjacent under one THREAD lock
+// hold; the delivery frame rewrite (switch_ctx rebuild, context
+// rsp/rdi/rsi, block zero, length clear) sits inside the single
+// EDIT+THREAD hold with no lock drop inside the window.
+// ---------------------------------------------------------------------
+
+/// Admission balance (probe leg): the probe slice before the
+/// admission guard carries neither `begin` nor `end` and no
+/// refusal — a non-pending target takes the sole
+/// `_ => return Ok(())` fallback untouched, so the legacy start
+/// path runs with the admission counter never moved.
+#[test]
+fn arg_block_delivery_probe_never_begins_admission_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let window = deliver_fn_window(&src);
+    let begin_at = window
+        .find("vspace_thread_admission_begin(vspace)")
+        .expect("delivery must take the admission guard after the probe");
+    let probe = &window[..begin_at];
+    assert!(
+        !probe.contains("vspace_thread_admission_begin")
+            && !probe.contains("vspace_thread_admission_end"),
+        "probe-early-Ok path must never call admission begin or end"
+    );
+    assert_eq!(
+        probe.matches("return Ok(())").count(),
+        1,
+        "probe must carry exactly one Ok fallback before admission"
+    );
+    assert!(
+        probe.contains("_ => return Ok(()),") && !probe.contains("return Err("),
+        "probe fallback must yield Ok untouched and refuse nothing"
+    );
+    assert_eq!(
+        window
+            .matches("vspace_thread_admission_begin(vspace)")
+            .count(),
+        1,
+        "delivery must begin admission at exactly one site"
+    );
+    assert_eq!(
+        window
+            .matches("vspace_thread_admission_end(vspace)")
+            .count(),
+        1,
+        "delivery must end admission at exactly one site"
+    );
+}
+
+/// Admission balance (held leg): once `begin` succeeds, every exit
+/// passes `end` exactly once. The sole pre-result return is the
+/// begin-failure guard itself (begin refused, so nothing is held
+/// to end); the EDIT closure's three refusals and the copy `?`
+/// return only into the captured `result`, the closure close
+/// precedes the single `end`, and the tail expression is that
+/// captured `result` — no direct return between the held begin
+/// and `end` can skip the balance.
+#[test]
+fn arg_block_delivery_admission_end_once_every_exit_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let window = deliver_fn_window(&src);
+    let begin_at = window
+        .find("vspace_thread_admission_begin(vspace)")
+        .expect("delivery must take the admission guard after the probe");
+    let result_at = window
+        .find("let result: Result<(), &'static str> =")
+        .expect("delivery must capture the EDIT closure outcome as result");
+    let edit_at = window
+        .find("with_page_table_edit_locked")
+        .expect("delivery must take the page-table EDIT lock");
+    let end_at = window
+        .find("vspace_thread_admission_end(vspace)")
+        .expect("delivery must end admission after the EDIT span");
+    let (_, _, clear_at) = layout_copy_clear(window);
+    let close_at = window[clear_at..]
+        .find("});")
+        .expect("EDIT closure must close before admission end")
+        + clear_at;
+
+    assert!(
+        window.contains(
+            "let result: Result<(), &'static str> =\n        crate::mm::vmm::with_page_table_edit_locked(|| {"
+        ),
+        "delivery outcome must be captured from the EDIT closure"
+    );
+    assert!(
+        begin_at < result_at && result_at < edit_at && edit_at < close_at && close_at < end_at,
+        "order must be begin, captured result, EDIT span, closure close, end"
+    );
+    let begin_slice = &window[begin_at..result_at];
+    assert_eq!(
+        begin_slice.matches("return Err(").count(),
+        1,
+        "the only pre-result return must be the begin-failure guard"
+    );
+    assert!(
+        begin_slice.contains("return Err(\"VSpace is being destroyed\");")
+            && !begin_slice.contains("vspace_thread_admission_end")
+            && !begin_slice.contains("with_page_table_edit_locked"),
+        "begin-failure must refuse before admission is held or EDIT taken"
+    );
+    let held = &window[result_at..end_at];
+    assert_eq!(
+        held.matches("return Err(").count(),
+        3,
+        "held slice must carry only the three closure refusals into result"
+    );
+    for needle in [
+        "_ => return Err(\"thread changed while starting\"),",
+        "return Err(\"thread changed while starting\");",
+        "None => return Err(\"arg block does not fit user stack\"),",
+        ".map_err(|_| \"arg block delivery copy failed\")?;",
+    ] {
+        assert!(
+            held.contains(needle),
+            "every held refusal leg must flow through result: {needle}"
+        );
+    }
+    assert_eq!(
+        window.matches("return Err(").count(),
+        4,
+        "delivery refusals must be begin-failure plus the three closure legs"
+    );
+    assert!(
+        !window[close_at..end_at].contains("return"),
+        "no return may sit between the closure close and admission end"
+    );
+    let tail = window[end_at + "vspace_thread_admission_end(vspace)".len()..].trim_start();
+    assert!(
+        tail.starts_with(';') && tail[1..].trim_start().starts_with("result"),
+        "admission end must be followed by the captured result tail"
+    );
+    assert!(
+        !window[edit_at..close_at].contains("vspace_thread_admission_end")
+            && !window[edit_at..close_at].contains("vspace_thread_admission_begin"),
+        "admission end must sit after the EDIT span, never inside the closure"
+    );
+}
+
+/// CONFIGURE store atomicity: on the commit Ok branch the block
+/// and length stores are adjacent lines inside the single
+/// `with_tcb_mut` closure — no lock drop, allocation, or copy
+/// between them — and `with_tcb_mut` itself takes the THREAD lock
+/// exactly once across the closure call, so no observer under
+/// that lock can see the new block with the old length (or the
+/// reverse). The generation guard precedes the stores inside the
+/// same hold and stores nothing when it fires.
+#[test]
+fn configure_arg_block_store_atomic_same_lock_hold_pin() {
+    let arm_src = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let arm = window_from(&arm_src, "SYS_TCB_CONFIGURE =>", "SYS_TCB_START =>");
+    let commit_at = arm
+        .find("configure_user_thread_identity_checked(")
+        .expect("CONFIGURE identity commit must exist");
+    let ok_at = arm[commit_at..]
+        .find("Ok(()) => {")
+        .expect("commit Ok branch must exist")
+        + commit_at;
+    let err_at = arm[ok_at..]
+        .find("Err(err) => {")
+        .expect("commit Err branch must exist")
+        + ok_at;
+    let ok_branch = &arm[ok_at..err_at];
+    assert_eq!(
+        ok_branch
+            .matches("scheduler::with_tcb_mut(target_idx, |tcb| {")
+            .count(),
+        1,
+        "Ok branch must store through exactly one with_tcb_mut hold"
+    );
+    let with_at = ok_at
+        + ok_branch
+            .find("scheduler::with_tcb_mut(target_idx, |tcb| {")
+            .expect("Ok-branch store must sit under with_tcb_mut");
+    let store_at = arm
+        .find("tcb.arg_block = arg_block;")
+        .expect("Ok branch must store the block local in the TCB");
+    let len_store_at = arm
+        .find("tcb.arg_block_len = arg_block_len;")
+        .expect("Ok branch must store the length local in the TCB");
+    let len_end = len_store_at + "tcb.arg_block_len = arg_block_len;".len();
+    assert_eq!(
+        arm.matches("tcb.arg_block = arg_block;").count(),
+        1,
+        "the CONFIGURE block store must exist at exactly one site"
+    );
+    assert!(
+        commit_at < ok_at
+            && ok_at < with_at
+            && with_at < store_at
+            && store_at < len_store_at
+            && len_end < err_at,
+        "order must be commit, Ok branch, one lock hold, block store, length store"
+    );
+    let between_stores = &arm[store_at..len_store_at];
+    assert_eq!(
+        between_stores.trim_end(),
+        "tcb.arg_block = arg_block;",
+        "block and length stores must be adjacent statements"
+    );
+    for forbidden in [
+        "drop(",
+        ".lock()",
+        "Vec",
+        "vec!",
+        "Box::",
+        "copy_from_slice",
+        "copy_to_user",
+        "return",
+        "});",
+    ] {
+        assert!(
+            !between_stores.contains(forbidden),
+            "no lock drop, allocation, copy, or close may sit between the stores: {forbidden}"
+        );
+    }
+    let hold = &arm[with_at..len_end];
+    assert!(
+        hold.contains("tcb.generation != target_identity.generation"),
+        "the same hold must re-check generation before storing"
+    );
+    for forbidden in [
+        "drop(",
+        ".lock()",
+        "Vec<",
+        "vec!",
+        "Box::",
+        "copy_from_slice",
+    ] {
+        assert!(
+            !hold.contains(forbidden),
+            "the lock hold must not drop, relock, allocate, or copy: {forbidden}"
+        );
+    }
+    assert!(
+        !hold.contains("});"),
+        "the with_tcb_mut closure must still be open at the length store"
+    );
+    let close_at = arm[len_end..]
+        .find("});")
+        .expect("with_tcb_mut closure must close after the length store")
+        + len_end;
+    assert!(
+        len_end < close_at && close_at < err_at,
+        "the single lock hold must span both stores and close inside the Ok branch"
+    );
+
+    let sched = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let helper = window_from(
+        &sched,
+        "pub fn with_tcb_mut",
+        "/// Retrieve thread index by TID.",
+    );
+    assert_eq!(
+        helper.matches(".lock()").count(),
+        1,
+        "with_tcb_mut must take the THREAD lock exactly once"
+    );
+    let lock_at = helper
+        .find("let mut thread = THREADS.get(idx)?.lock();")
+        .expect("with_tcb_mut must lock the target THREAD slot");
+    let call_at = helper
+        .find("Some(f(&mut entry.tcb))")
+        .expect("with_tcb_mut must run the closure under that lock");
+    assert!(
+        lock_at < call_at && !helper.contains("drop("),
+        "the closure must run under the single lock with no explicit drop"
+    );
+}
+
+/// Delivery frame-rewrite atomicity: after the stored-plan copy
+/// succeeds, the switch_ctx rebuild, the context rsp/rdi/rsi
+/// writes, the block zero, and the length clear all land inside
+/// the same EDIT closure under the single under-EDIT THREAD lock
+/// — no drop, relock, admission, or EDIT release inside the
+/// rewrite window, and admission end runs only after the closure
+/// (and therefore both locks) has closed.
+#[test]
+fn arg_block_delivery_frame_rewrite_atomic_same_hold_pin() {
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let window = deliver_fn_window(&src);
+    let edit_at = window
+        .find("with_page_table_edit_locked")
+        .expect("delivery must take the page-table EDIT lock");
+    let thread_at = after_edit(window, "let mut thread = THREADS[thread_idx].lock();");
+    let copy_at = window
+        .find("copy_to_user_in_vspace(vspace, layout.block_ptr, &block[..len])")
+        .expect("delivery must copy via the stored-plan in-VSpace helper");
+    let switch_at = window
+        .find("entry_slot.switch_ctx = crate::arch::Context::new_user_thread(")
+        .expect("delivery must rebuild the frozen switch frame after the copy");
+    let rsp_at = window
+        .find("entry_slot.tcb.context.rsp = layout.new_rsp;")
+        .expect("delivery must rewrite context rsp to the block base");
+    let rdi_at = window
+        .find("entry_slot.tcb.context.rdi = layout.block_ptr;")
+        .expect("delivery must rewrite context rdi to the block pointer");
+    let rsi_at = window
+        .find("entry_slot.tcb.context.rsi = len as u64;")
+        .expect("delivery must rewrite context rsi to the block length");
+    let zero_at = window
+        .find("entry_slot.tcb.arg_block = [0; crate::sched::spawn::MAX_ARG_BLOCK];")
+        .expect("delivery must zero the stored block after the rewrite");
+    let clear_at = window
+        .find("entry_slot.tcb.arg_block_len = 0;")
+        .expect("delivery must clear the stored length after the rewrite");
+    let clear_end = clear_at + "entry_slot.tcb.arg_block_len = 0;".len();
+    let close_at = window[clear_at..]
+        .find("});")
+        .expect("EDIT closure must close after the length clear")
+        + clear_at;
+    let end_at = window
+        .find("vspace_thread_admission_end(vspace)")
+        .expect("delivery must end admission after the EDIT span");
+
+    assert!(
+        edit_at < thread_at
+            && thread_at < copy_at
+            && copy_at < switch_at
+            && switch_at < rsp_at
+            && rsp_at < rdi_at
+            && rdi_at < rsi_at
+            && rsi_at < zero_at
+            && zero_at < clear_at
+            && clear_end < close_at
+            && close_at < end_at,
+        "copy, frame rebuild, rsp/rdi/rsi, zero, and clear must share one EDIT+THREAD hold"
+    );
+    assert!(
+        window[copy_at..switch_at].contains(".map_err(|_| \"arg block delivery copy failed\")?;"),
+        "the copy must succeed with ? before any frame rewrite"
+    );
+    for (needle, label) in [
+        (
+            "entry_slot.switch_ctx = crate::arch::Context::new_user_thread(",
+            "switch_ctx rebuild",
+        ),
+        (
+            "entry_slot.tcb.context.rsp = layout.new_rsp;",
+            "context rsp",
+        ),
+        (
+            "entry_slot.tcb.context.rdi = layout.block_ptr;",
+            "context rdi",
+        ),
+        ("entry_slot.tcb.context.rsi = len as u64;", "context rsi"),
+        (
+            "entry_slot.tcb.arg_block = [0; crate::sched::spawn::MAX_ARG_BLOCK];",
+            "block zero",
+        ),
+        ("entry_slot.tcb.arg_block_len = 0;", "length clear"),
+    ] {
+        assert_eq!(
+            window.matches(needle).count(),
+            1,
+            "{label} must be written at exactly one site"
+        );
+    }
+    let switch_norm = normalized_ws(&window[switch_at..rsp_at]);
+    assert!(
+        switch_norm.contains("layout.new_rsp, layout.block_ptr, len as u64,"),
+        "switch rebuild must seed RSP/RDI/RSI from the delivery layout"
+    );
+    let rewrite = &window[switch_at..clear_end];
+    for forbidden in [
+        "drop(",
+        ".lock()",
+        "vspace_thread_admission",
+        "with_page_table_edit_locked",
+        "return",
+        "copy_to_user_in_vspace",
+    ] {
+        assert!(
+            !rewrite.contains(forbidden),
+            "no lock drop or release may sit inside the frame rewrite: {forbidden}"
+        );
+    }
+    let closure = &window[edit_at..close_at];
+    assert_eq!(
+        closure.matches("THREADS[thread_idx].lock()").count(),
+        1,
+        "the EDIT closure must take the target THREAD lock exactly once"
+    );
+    assert!(
+        !closure.contains("drop(")
+            && !closure.contains("vspace_thread_admission_end")
+            && !closure.contains("vspace_thread_admission_begin"),
+        "no drop or admission release may sit inside the EDIT+THREAD hold"
+    );
+}
