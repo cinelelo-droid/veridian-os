@@ -5488,6 +5488,9 @@ pub mod abi_gates;
 mod aud055_tests;
 
 #[cfg(test)]
+mod exit_notify_tests;
+
+#[cfg(test)]
 #[path = "../../../../init/src/grant_sources.rs"]
 mod init_grant_sources;
 
