@@ -22,7 +22,21 @@
 #   2. the SYS_* name sets are IDENTICAL (no twin drift);
 #   3. shared values are IDENTICAL (no silent renumbering);
 #   4. kernel numeric numbering is dense from 0 (append-only, never insert);
-#   5. INV-POSIX: no POSIX process/fd-model verb is a kernel SYS_* number.
+#   5. INV-POSIX: no POSIX process/fd-model verb is a kernel SYS_* number;
+#   6. wrapper↔number sync: every SYS_* referenced by
+#      libveridian/src/syscalls.rs exists in the twin (see convention below).
+#
+# WRAPPER↔NUMBER CONVENTION (Wave-3, Lane 9): wrappers map to numbers by
+# SYMBOL, never by literal. Each concrete wrapper passes exactly one SYS_*
+# constant — imported via `use veridian_shared::syscall_abi::*` (the shared
+# twin of the frozen pair), so wrapper values cannot drift independently —
+# as RAX, either directly in inline asm (`inout("rax") SYS_*`) or as the
+# first argument to the generic trampolines `syscall`/`syscall7` (which take
+# `num: u64` and carry no mapping themselves). Many-to-one is allowed
+# (SYS_RECV serves ipc_receive + ipc_receive_zero_copy; vspace_map_anon
+# aliases request_heap), so the gate checks ⊆, not bijection. Partial
+# coverage is expected in the scaffold era (26 of 50 numbers wrapped);
+# unwrapped numbers need no wrapper.
 #
 # Standalone: run from anywhere, no arguments. Needs python3.
 # Exit 0 = pass, 1 = violation.
@@ -31,14 +45,16 @@ set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 KERNEL_ABI="$ROOT/kernel/src/syscall/abi.rs"
 SHARED_ABI="$ROOT/shared/src/syscall_abi.rs"
+WRAPPERS="$ROOT/libveridian/src/syscalls.rs"
 
 fail() { echo "FAIL: $1"; exit 1; }
 
 [ -f "$KERNEL_ABI" ] || fail "kernel ABI source missing: $KERNEL_ABI"
 [ -f "$SHARED_ABI" ] || fail "shared ABI twin missing: $SHARED_ABI"
+[ -f "$WRAPPERS" ] || fail "libveridian wrappers missing: $WRAPPERS"
 command -v python3 >/dev/null 2>&1 || fail "python3 not found"
 
-python3 - "$KERNEL_ABI" "$SHARED_ABI" <<'EOF'
+python3 - "$KERNEL_ABI" "$SHARED_ABI" "$WRAPPERS" <<'EOF'
 import re, sys
 
 BANNED = ("OPEN OPENAT CREAT FORK VFORK CLONE DUP DUP2 DUP3 PIPE PIPE2 "
@@ -98,6 +114,49 @@ if bad:
               "POSIX verbs live only in user-space")
     sys.exit(1)
 
+wpath = sys.argv[3]
+try:
+    with open(wpath) as f:
+        wsrc = f.read()
+except OSError as e:
+    print(f"FAIL: cannot read {wpath}: {e}")
+    sys.exit(1)
+wcode = "\n".join(l.split("//")[0] for l in wsrc.splitlines())
+
+local = sorted({l.strip() for l in wcode.splitlines()
+                if re.match(r"pub const SYS_", l.strip())})
+if local:
+    for l in local:
+        print(f"FAIL: wrapper defines local {l.split()[2]} — "
+              "wrappers must import SYS_* from the shared twin only")
+    sys.exit(1)
+
+if "veridian_shared::syscall_abi" not in wsrc:
+    print("FAIL: wrappers do not import veridian_shared::syscall_abi "
+          "(wrapper values would not track the twin)")
+    sys.exit(1)
+
+wrefs = sorted(set(re.findall(r"SYS_[A-Za-z0-9_]+", wcode)))
+if not wrefs:
+    print("FAIL: no SYS_* references in wrappers — gate vacuous")
+    sys.exit(1)
+
+unknown = [n for n in wrefs if n not in kernel]
+if unknown:
+    for n in unknown:
+        print(f"FAIL: wrapper references {n}, absent from ABI twin "
+              "(wrapper↔number drift)")
+    sys.exit(1)
+
+bad_rax = re.findall(r'inout\("rax"\)\s*(\d+)\s*=>', wcode)
+bad_call = re.findall(r"syscall7?\(\s*(\d+)", wcode)
+if bad_rax or bad_call:
+    for v in sorted(set(bad_rax + bad_call)):
+        print(f"FAIL: numeric syscall number {v} in wrappers — "
+              "RAX must be symbolic (SYS_* or trampoline `num`)")
+    sys.exit(1)
+
 print(f"PASS: ABI twin in sync ({len(kernel)} SYS_* rows, "
-      f"numbering dense 0..{nums[-1]}, INV-POSIX clean)")
+      f"numbering dense 0..{nums[-1]}, INV-POSIX clean; "
+      f"{len(wrefs)} wrapper SYS_* refs resolve in twin)")
 EOF
