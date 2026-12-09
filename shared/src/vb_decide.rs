@@ -46,6 +46,10 @@
 //!   flag (the contract's `ATTACH` names the `export_id` only an
 //!   export mints), and `DETACH`/`DETACH_ACK` clear `attached`
 //!   (the contract's "close one attachment" / detach confirm).
+//!   Wave 14 enforces the §6 gate the earlier waves deferred:
+//!   `FuncReq` requires the attach-acknowledged flag (set only
+//!   by an accepted `AttachAck`, cleared by the detach pair),
+//!   refusing `VB_ERR_BAD_STATE` untouched before it.
 //!   No wire behaviour is decided (see the dispatch section).
 //! * [`route_class_family`] — class + function-family routing to a
 //!   handler id with one error variant per failure mode.
@@ -375,6 +379,10 @@ pub enum VbSessionEvent {
 ///   in `Ready` (wave 13: only once `exported` is set — see
 ///   [`dispatch`]) and no `DETACH`/`DETACH_ACK` dispatch has
 ///   cleared it since.
+/// * `attach_acknowledged` — an `ATTACH_ACK` dispatch (only, of
+///   the attach pair) was accepted in `Ready` and no
+///   `DETACH`/`DETACH_ACK` dispatch has cleared it since
+///   (wave 14; the flag [`dispatch`] gates `FuncReq` on).
 /// * `exported` — an `EXPORT` or `EXPORT_ACK` dispatch was accepted
 ///   in `Ready`.
 /// * `tagged` — a `FUNC_REQ` dispatch was accepted in `Ready`,
@@ -392,8 +400,11 @@ pub enum VbSessionEvent {
 /// wave-10 close-only choice on contract evidence): the
 /// contract defines `DETACH` as "close one attachment" and
 /// `DETACH_ACK` as the detach confirm, so an accepted
-/// `Detach`/`DetachAck` clears `attached` — and only
-/// `attached`: the contract has no un-export op (an export
+/// `Detach`/`DetachAck` clears `attached` and (wave 14)
+/// `attach_acknowledged` with it — closing the attachment
+/// closes its acknowledgement, so a post-detach `FuncReq`
+/// refuses bad-state until a fresh `AttachAck`:
+/// the contract has no un-export op (an export
 /// announcement and its ACK are the only export kinds), and
 /// `DETACH` names an `fh`, not an `export_id`, so `exported`
 /// (and `tagged`) survive a detach, leaving a re-`Attach`
@@ -407,6 +418,11 @@ pub struct VbReadySubState {
     /// in `Ready` since the last detach dispatch there (or
     /// session entry): currently attached, minimally.
     pub attached: bool,
+    /// An `ATTACH_ACK` was dispatched (accepted) in `Ready`
+    /// since the last detach dispatch there (or session
+    /// entry). An `ATTACH` dispatch alone (the request, not
+    /// its ACK) and either export dispatch never set this.
+    pub attach_acknowledged: bool,
     /// An export announcement or its ACK was dispatched in `Ready`.
     pub exported: bool,
     /// A FUNC request was accepted, or a FUNC response completed
@@ -419,13 +435,14 @@ impl VbReadySubState {
     /// state and on entering `Ready`.
     pub const EMPTY: Self = Self {
         attached: false,
+        attach_acknowledged: false,
         exported: false,
         tagged: false,
     };
 
     /// Whether every presence flag is clear.
     pub const fn is_clear(self) -> bool {
-        !self.attached && !self.exported && !self.tagged
+        !self.attached && !self.attach_acknowledged && !self.exported && !self.tagged
     }
 }
 
@@ -833,10 +850,10 @@ impl Default for VbSession {
 // reserved tag value refuses likewise, and a `FuncReq` arriving
 // at a full table refuses typed `VB_ERR_INFLIGHT_FULL` without
 // evicting the oldest entry. `BYE` clears the table as it leaves
-// Ready. Deliberately still NOT modeled: the §6 "FUNC_REQ before
-// ATTACH_ACK" gate is not enforced at skeleton level (the flags
-// record presence, they do not gate that pair), no handle or export id is
-// held, and direction is not enforced. HELLO itself is not a
+// Ready. Deliberately still NOT modeled at that wave: the §6
+// "FUNC_REQ before ATTACH_ACK" gate (enforced wave 14, below),
+// no handle or export id is held, and direction is not enforced.
+// HELLO itself is not a
 // dispatch op: it stays on the [`VbSession::on_hello`] path,
 // negotiation included.
 //
@@ -890,10 +907,36 @@ impl Default for VbSession {
 // `DETACH` on a dead `fh` is `VB_ERR_FUNCTION_UNKNOWN` — a
 // value judgement needing the handle this skeleton does not
 // hold — so a detach with nothing attached is an idempotent
-// clear, accepted like the stray `BYE_ACK` row. Still NOT
-// modeled: the §6 "FUNC_REQ before ATTACH_ACK" gate (wave-11
-// deferral stands — `FuncReq` correlation needs no attach
-// flag), direction, and handle/export *values*.
+// clear, accepted like the stray `BYE_ACK` row.
+//
+// Wave-14 FUNC_REQ/ATTACH_ACK gate (modeled here): §6 names
+// "FUNC_REQ before ATTACH_ACK" a `VB_ERR_BAD_STATE` case, so
+// in `Ready` a `FuncReq` requires the attach-acknowledged
+// flag — set ONLY by an accepted `AttachAck` dispatch (the
+// ACK receipt: an `Attach` send sets `attached` but never
+// this flag, and neither export kind touches it) and cleared
+// with `attached` by the detach pair. Before it, `FuncReq`
+// refuses `BadState { VB_ERR_BAD_STATE }` — the wave-13
+// attach gate's refusal — with state, flags, the FUNC table
+// and the ping slot all untouched; the gate is checked
+// before the correlation identity (reserved-tag, duplicate,
+// full), exactly as the session state is checked before the
+// op kind, so a pre-ACK `FuncReq` never reaches correlation
+// at all. DESIGN DECISION (precedence): on an acknowledged
+// session the wave-11 order below the gate is unchanged
+// (reserved, then duplicate, then full). No symmetric ack
+// gate on `FuncResp`: §6 names only `FUNC_REQ` (its
+// dead-`fh` case likewise names `FUNC_REQ`/`DETACH`, not the
+// response), and a response already refuses typed
+// `VB_ERR_REQ_UNKNOWN` when its tag matches no in-flight
+// request — which, the request being gated, cannot have been
+// recorded pre-ACK. A response matching a request recorded
+// while acknowledged therefore still completes even after a
+// detach cleared the acknowledgement (the wave-13 detach
+// leaves outstanding entries standing, and completing an
+// issued request is not initiating one). Still NOT modeled:
+// direction enforcement and handle/export *values* (the
+// skeleton holds flags, never an `fh` or `export_id`).
 
 /// One non-HELLO op kind a session can dispatch: every `(class, op)`
 /// pair the contract defines beyond HELLO — the twelve CTL kinds
@@ -915,16 +958,22 @@ pub enum VbDispatchOp {
     /// CTL `ATTACH` (A→C): request an attachment, naming an
     /// `export_id`. In `Ready` it requires the `exported`
     /// flag — an export dispatch must precede it (wave 13;
-    /// see [`dispatch`]).
+    /// see [`dispatch`]). Accepted it sets `attached` only:
+    /// sending the request is not its acknowledgement
+    /// (wave 14).
     Attach,
     /// CTL `ATTACH_ACK` (C→A): the epoch-scoped function handle.
-    /// Gated on `exported` exactly like `Attach` (wave 13).
+    /// Gated on `exported` exactly like `Attach` (wave 13);
+    /// accepted it alone sets `attach_acknowledged`, the flag
+    /// `FuncReq` requires (wave 14).
     AttachAck,
     /// CTL `DETACH` (either direction): close one attachment.
-    /// Accepted in `Ready` it clears `attached` (wave 13).
+    /// Accepted in `Ready` it clears `attached` (wave 13)
+    /// and `attach_acknowledged` (wave 14).
     Detach,
     /// CTL `DETACH_ACK` (either direction): detach confirm.
-    /// Accepted in `Ready` it clears `attached` (wave 13).
+    /// Accepted in `Ready` it clears `attached` (wave 13)
+    /// and `attach_acknowledged` (wave 14).
     DetachAck,
     /// CTL `BYE` (either direction): orderly teardown. Dispatching
     /// it in `Ready` moves the session to awaiting the confirm
@@ -959,9 +1008,11 @@ pub enum VbDispatchOp {
     },
     /// FUNC `FUNC_REQ` (A→C): function request, fh-routed; the
     /// payload beyond the handle is family-owned and opaque here.
-    /// Carries the request id (the frame tag) [`dispatch`]
-    /// records as outstanding when the dispatch is accepted in
-    /// `Ready`.
+    /// In `Ready` it requires `attach_acknowledged` (wave 14:
+    /// an accepted `AttachAck` must precede it — §6's
+    /// "FUNC_REQ before ATTACH_ACK" case). Carries the request
+    /// id (the frame tag) [`dispatch`] records as outstanding
+    /// when the dispatch is accepted in `Ready`.
     FuncReq {
         /// Correlation id of this request (the frame tag). The
         /// reserved tag value is refused (see
@@ -1173,7 +1224,10 @@ pub enum VbDispatchError {
     /// only legal dispatch there; or, in
     /// [`VbSessionState::Ready`], an `Attach`/`AttachAck`
     /// dispatched before any `Export`/`ExportAck` set the
-    /// `exported` flag (wave 13 ordering). `code` is always
+    /// `exported` flag (wave 13 ordering); or, in `Ready`, a
+    /// `FuncReq` dispatched before any `AttachAck` set the
+    /// `attach_acknowledged` flag (wave 14 — §6's "FUNC_REQ
+    /// before ATTACH_ACK" case). `code` is always
     /// `VB_ERR_BAD_STATE`.
     BadState {
         /// §6 refusal code: `VB_ERR_BAD_STATE`.
@@ -1255,13 +1309,15 @@ pub enum VbDispatchError {
 /// | `AwaitingHello` | any of [`VbDispatchOp::ALL`] | `Err(BadState)` | `AwaitingHello` |
 /// | `Ready` | `Bye` | `Ok(ByeAccepted)` | `AwaitingByeAck` |
 /// | `Ready` | `Export`/`ExportAck` | `Ok(Accepted)` | `Ready`, `exported` set |
-/// | `Ready` | `Attach`/`AttachAck`, `exported` set | `Ok(Accepted)` | `Ready`, `attached` set |
+/// | `Ready` | `Attach`, `exported` set | `Ok(Accepted)` | `Ready`, `attached` set |
+/// | `Ready` | `AttachAck`, `exported` set | `Ok(Accepted)` | `Ready`, `attached` + ack set |
 /// | `Ready` | `Attach`/`AttachAck`, not exported | `Err(BadState)` | `Ready`, unchanged |
-/// | `Ready` | `Detach`/`DetachAck` | `Ok(Accepted)` | `Ready`, `attached` cleared |
-/// | `Ready` | `FuncReq{id}`, fresh id, not full | `Ok(Accepted)` | `Ready`, `tagged`, `id` recorded |
-/// | `Ready` | `FuncReq{id}`, `id` outstanding | `Err(DuplicateRequest)` | `Ready`, unchanged |
-/// | `Ready` | `FuncReq{0}` (reserved tag) | `Err(InvalidRequestId)` | `Ready`, unchanged |
-/// | `Ready` | `FuncReq{id}`, table full | `Err(InflightFull)` | `Ready`, unchanged (no eviction) |
+/// | `Ready` | `Detach`/`DetachAck` | `Ok(Accepted)` | `Ready`, `attached` + ack cleared |
+/// | `Ready` | `FuncReq{id}`, not attach-acknowledged | `Err(BadState)` | `Ready`, unchanged |
+/// | `Ready` | `FuncReq{id}`, acked, fresh id, not full | `Ok(Accepted)` | `Ready`, `tagged`, `id` recorded |
+/// | `Ready` | `FuncReq{id}`, acked, `id` outstanding | `Err(DuplicateRequest)` | `Ready`, unchanged |
+/// | `Ready` | `FuncReq{0}`, acked (reserved tag) | `Err(InvalidRequestId)` | `Ready`, unchanged |
+/// | `Ready` | `FuncReq{id}`, acked, table full | `Err(InflightFull)` | `Ready`, unchanged (no eviction) |
 /// | `Ready` | `FuncResp{id}`, `id` outstanding | `Ok(FuncRespCompleted)` | `Ready`, `tagged`, `id` removed |
 /// | `Ready` | `FuncResp{id}`, no matching `id` | `Err(UnknownRequest)` | `Ready`, unchanged |
 /// | `Ready` | `Ping{tag,nonce}`, slot empty, tag nonzero | `Ok(Accepted)` | `Ready`, pair recorded |
@@ -1307,10 +1363,18 @@ pub enum VbDispatchError {
 /// earlier dispatches on the same session (a refused attach
 /// sets nothing and disturbs neither outstanding table), while
 /// an accepted `Detach`/`DetachAck` clears `attached` and
-/// leaves `exported`/`tagged` standing. Direction and
+/// leaves `exported`/`tagged` standing. Wave 14 adds the
+/// FUNC_REQ-before-ATTACH_ACK row: within `Ready` the
+/// `FuncReq` gate reads `attach_acknowledged`, checked before
+/// the correlation precedence above (reserved, duplicate,
+/// full — unchanged on an acknowledged session), so a refused
+/// pre-ACK `FuncReq` records nothing and leaves flags, the
+/// FUNC table and the ping slot untouched; `FuncResp` carries
+/// no ack gate (see the dispatch section note). Direction and
 /// handle/export *values* are deferred with the transport
 /// (dispatch section note); the request-id and liveness
-/// *pairing*, and the attach/export *order*, are not.
+/// *pairing*, the attach/export *order*, and the
+/// attach-acknowledgement *gate* are not.
 pub const fn dispatch(
     session: &mut VbSession,
     op: VbDispatchOp,
@@ -1336,12 +1400,14 @@ pub const fn dispatch(
                     session.sub_state.exported = true;
                     Ok(VbDispatchEvent::Accepted { op, negotiated })
                 }
-                VbDispatchOp::Attach | VbDispatchOp::AttachAck => {
+                VbDispatchOp::Attach => {
                     // Wave-13 ordering: an attach names the
                     // export_id only an export mints, so it
                     // requires `exported` — refused bad-state
                     // (nothing set, tables untouched) until an
                     // Export/ExportAck dispatch preceded it.
+                    // Wave 14: the send sets `attached` alone;
+                    // it never sets `attach_acknowledged`.
                     if session.sub_state.exported {
                         session.sub_state.attached = true;
                         Ok(VbDispatchEvent::Accepted { op, negotiated })
@@ -1351,16 +1417,41 @@ pub const fn dispatch(
                         })
                     }
                 }
+                VbDispatchOp::AttachAck => {
+                    // Wave-13 ordering gate as for `Attach`;
+                    // wave 14: the ACK receipt alone also sets
+                    // `attach_acknowledged` (the FuncReq gate).
+                    if session.sub_state.exported {
+                        session.sub_state.attached = true;
+                        session.sub_state.attach_acknowledged = true;
+                        Ok(VbDispatchEvent::Accepted { op, negotiated })
+                    } else {
+                        Err(VbDispatchError::BadState {
+                            code: VB_ERR_BAD_STATE,
+                        })
+                    }
+                }
                 VbDispatchOp::Detach | VbDispatchOp::DetachAck => {
                     // Wave-13 clearing: close-one-attachment /
-                    // its confirm clear `attached` only;
+                    // its confirm clear `attached`; wave 14
+                    // clears `attach_acknowledged` with it.
                     // `exported` and `tagged` stand (no
                     // un-export op exists; detach names an fh).
                     session.sub_state.attached = false;
+                    session.sub_state.attach_acknowledged = false;
                     Ok(VbDispatchEvent::Accepted { op, negotiated })
                 }
                 VbDispatchOp::FuncReq { request_id } => {
-                    if request_id == VB_TAG_NONE {
+                    if !session.sub_state.attach_acknowledged {
+                        // Wave-14 gate (§6 "FUNC_REQ before
+                        // ATTACH_ACK"): checked before the
+                        // correlation identity, like state
+                        // before op kind — refused bad-state
+                        // with flags and both tables untouched.
+                        Err(VbDispatchError::BadState {
+                            code: VB_ERR_BAD_STATE,
+                        })
+                    } else if request_id == VB_TAG_NONE {
                         Err(VbDispatchError::InvalidRequestId {
                             request_id,
                             code: VB_ERR_BAD_STATE,
@@ -2454,6 +2545,18 @@ mod tests {
         session
     }
 
+    /// Ready with the wave-14 acknowledgement in place: an
+    /// export, then the `AttachAck` that alone sets
+    /// `attach_acknowledged` — the legal prefix of every
+    /// accepted `FuncReq` (the gate itself is pinned below).
+    fn acked_ready_session() -> VbSession {
+        let mut session = ready_session();
+        let _ = dispatch(&mut session, VbDispatchOp::Export);
+        let _ = dispatch(&mut session, VbDispatchOp::AttachAck);
+        assert!(session.ready_sub_state().attach_acknowledged);
+        session
+    }
+
     #[test]
     fn dispatch_enumeration_is_exactly_the_non_hello_contract_ops() {
         // Independent oracle: the contract (class, op) table stated
@@ -2592,6 +2695,10 @@ mod tests {
         // `AttachAck` on a fresh session precede any export, so
         // they refuse `BadState` (ordering pinned below);
         // `Export`/`ExportAck` accept and set `exported`.
+        // Wave-14 exception: the representative `FuncReq{id:1}`
+        // on a fresh session precedes any `AttachAck`, so it
+        // refuses `BadState` too (the gate pinned below); its
+        // accepting cell needs the acknowledgement first.
         let granted = VbHelloNegotiated {
             version: 1,
             features: 0,
@@ -2636,16 +2743,21 @@ mod tests {
                 assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
                 assert_eq!(session.outstanding_ping(), None);
                 assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
-            } else if matches!(op, VbDispatchOp::Attach | VbDispatchOp::AttachAck) {
-                // Wave-13 ordering cell: fresh Ready has no
+            } else if matches!(
+                op,
+                VbDispatchOp::Attach | VbDispatchOp::AttachAck | VbDispatchOp::FuncReq { .. }
+            ) {
+                // Wave-13 ordering cells: fresh Ready has no
                 // export yet, so the attach pair refuses
-                // bad-state and sets nothing.
+                // bad-state and sets nothing. Wave-14 gate
+                // cell: fresh Ready has no acknowledgement
+                // yet, so `FuncReq` refuses bad-state too.
                 assert_eq!(
                     result,
                     Err(VbDispatchError::BadState {
                         code: VB_ERR_BAD_STATE,
                     }),
-                    "{op:?} in fresh Ready before any export"
+                    "{op:?} in fresh Ready before its gate op"
                 );
                 assert!(session.is_ready());
                 assert_eq!(session.negotiated(), Some(granted));
@@ -2907,6 +3019,12 @@ mod tests {
         // `AttachAck` in fresh Ready precede any export and
         // refuse `BadState` there (their accepting cells need
         // an exported flag first — pinned below).
+        // Wave 14 gate cell: the representative `FuncReq{id:1}`
+        // in fresh Ready precedes any `AttachAck` and refuses
+        // `BadState` there (its accepting cell needs the
+        // acknowledgement first — pinned below). `FuncResp`
+        // carries no ack gate, so its cell stays
+        // `UnknownRequest` above.
         let granted = VbHelloNegotiated {
             version: 1,
             features: 0,
@@ -2981,9 +3099,15 @@ mod tests {
                 Err(VbDispatchError::BadState { code }) => {
                     // The wave-13 ordering cells in this
                     // fresh-session matrix: Attach/AttachAck
-                    // with nothing exported yet.
+                    // with nothing exported yet. The wave-14
+                    // gate cell: FuncReq with no AttachAck yet.
                     assert!(
-                        matches!(op, VbDispatchOp::Attach | VbDispatchOp::AttachAck),
+                        matches!(
+                            op,
+                            VbDispatchOp::Attach
+                                | VbDispatchOp::AttachAck
+                                | VbDispatchOp::FuncReq { .. }
+                        ),
                         "ready {op:?}: unexpected bad-state cell"
                     );
                     assert_eq!(code, VB_ERR_BAD_STATE);
@@ -3034,9 +3158,9 @@ mod tests {
             assert_eq!(closed.state(), VbSessionState::Closed);
         }
         assert_eq!(bad_state, 14);
-        assert_eq!(accepted, 9);
+        assert_eq!(accepted, 8);
         assert_eq!(bye_accepted, 1);
-        assert_eq!(ready_bad_state, 2);
+        assert_eq!(ready_bad_state, 3);
         assert_eq!(unknown_request, 2);
         assert_eq!(awaiting_bad_state, 13);
         assert_eq!(bye_ack_accepted, 1);
@@ -3100,15 +3224,26 @@ mod tests {
         const FUNC_RESP_COMPLETED: Result<VbDispatchEvent, VbDispatchError> = {
             let mut session = VbSession::new();
             let _ = session.on_hello(VbHello::new(1, 1, 0));
+            // Wave 14: the export + AttachAck prefix the
+            // FuncReq gate requires (a bare FuncReq refuses).
+            let _ = dispatch(&mut session, VbDispatchOp::Export);
+            let _ = dispatch(&mut session, VbDispatchOp::AttachAck);
             let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 });
             dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 })
         };
         const OUTSTANDING_AFTER_BYE: usize = {
             let mut session = VbSession::new();
             let _ = session.on_hello(VbHello::new(1, 1, 0));
+            let _ = dispatch(&mut session, VbDispatchOp::Export);
+            let _ = dispatch(&mut session, VbDispatchOp::AttachAck);
             let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 });
             let _ = dispatch(&mut session, VbDispatchOp::Bye);
             session.func_correlation().len()
+        };
+        const FUNC_REQ_BEFORE_ATTACH_ACK: Result<VbDispatchEvent, VbDispatchError> = {
+            let mut session = VbSession::new();
+            let _ = session.on_hello(VbHello::new(1, 1, 0));
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 })
         };
         const PONG_COMPLETED: Result<VbDispatchEvent, VbDispatchError> = {
             let mut session = VbSession::new();
@@ -3158,9 +3293,16 @@ mod tests {
             SUB_STATE,
             VbReadySubState {
                 attached: true,
+                attach_acknowledged: false,
                 exported: true,
                 tagged: false,
             }
+        );
+        assert_eq!(
+            FUNC_REQ_BEFORE_ATTACH_ACK,
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            })
         );
         assert_eq!(
             ATTACH_BEFORE_EXPORT,
@@ -3199,18 +3341,19 @@ mod tests {
     fn dispatch_sub_state_flags_set_only_by_their_ops_in_ready() {
         // Oracle table stated by hand: each Ready dispatch on a
         // fresh session leaves exactly its family's flag set (the
-        // three attach/export/tag ops that accept on a fresh
-        // session: Export/ExportAck/FuncReq), leaves every flag
-        // clear for the flag-free kinds, clears flags on BYE,
-        // and — waves 11–13 — the fresh-session `FuncResp` and
-        // `Pong` refuse unknown-request and the `Attach` pair
-        // refuses bad-state (nothing exported yet), so those
-        // four set nothing. The tally pins the partition:
-        // 3 setting ops, 10 neutral rows (6 flag-free incl. the
+        // two ops that accept and set on a fresh session:
+        // Export/ExportAck), leaves every flag clear for the
+        // flag-free kinds, clears flags on BYE, and — waves
+        // 11–14 — the fresh-session `FuncResp` and `Pong`
+        // refuse unknown-request, the `Attach` pair refuses
+        // bad-state (nothing exported yet) and `FuncReq`
+        // refuses bad-state (no AttachAck yet), so those five
+        // set nothing. The tally pins the partition:
+        // 2 setting ops, 11 neutral rows (6 flag-free incl. the
         // accepted `Ping` + the refused `FuncResp`/`Pong`/
-        // `Attach`/`AttachAck`), 1 BYE. The Detach pair is
-        // neutral here only because a fresh session has nothing
-        // attached to clear (its clearing cell is below).
+        // `Attach`/`AttachAck`/`FuncReq`), 1 BYE. The Detach
+        // pair is neutral here only because a fresh session
+        // has nothing attached to clear (its cells are below).
         let granted = VbHelloNegotiated {
             version: 1,
             features: 0,
@@ -3231,17 +3374,16 @@ mod tests {
                     setting += 1;
                     VbReadySubState {
                         attached: false,
+                        attach_acknowledged: false,
                         exported: true,
                         tagged: false,
                     }
                 }
                 VbDispatchOp::FuncReq { .. } => {
-                    setting += 1;
-                    VbReadySubState {
-                        attached: false,
-                        exported: false,
-                        tagged: true,
-                    }
+                    // Wave 14: fresh session, no AttachAck
+                    // yet — the gate refuses and sets nothing.
+                    neutral += 1;
+                    VbReadySubState::EMPTY
                 }
                 VbDispatchOp::FuncResp { .. } | VbDispatchOp::Pong { .. } => {
                     // Fresh session: nothing outstanding, so the
@@ -3276,13 +3418,16 @@ mod tests {
                     "{op:?} in fresh Ready"
                 );
                 assert!(session.is_ready(), "{op:?} stays Ready");
-            } else if matches!(op, VbDispatchOp::Attach | VbDispatchOp::AttachAck) {
+            } else if matches!(
+                op,
+                VbDispatchOp::Attach | VbDispatchOp::AttachAck | VbDispatchOp::FuncReq { .. }
+            ) {
                 assert_eq!(
                     result,
                     Err(VbDispatchError::BadState {
                         code: VB_ERR_BAD_STATE,
                     }),
-                    "{op:?} in fresh Ready (nothing exported)"
+                    "{op:?} in fresh Ready (its gate op not yet dispatched)"
                 );
                 assert!(session.is_ready(), "{op:?} stays Ready");
             } else {
@@ -3297,8 +3442,8 @@ mod tests {
                 assert!(session.is_ready(), "{op:?} stays Ready");
             }
         }
-        assert_eq!(setting, 3);
-        assert_eq!(neutral, 10);
+        assert_eq!(setting, 2);
+        assert_eq!(neutral, 11);
         assert_eq!(bye_rows, 1);
         assert_eq!(setting + neutral + bye_rows, 14);
     }
@@ -3306,11 +3451,13 @@ mod tests {
     #[test]
     fn dispatch_sub_state_flags_accumulate_and_survive_refusals_in_ready() {
         // Flags accumulate across dispatches on one session (in
-        // the wave-13 order: export before attach), are
-        // untouched by flag-free kinds and by a refused second
-        // HELLO, and the detach pair clears `attached` only
-        // (wave 13 — see VbReadySubState), after which a
-        // re-attach is legal on the standing export.
+        // the wave-13 order: export before attach; wave 14:
+        // AttachAck before FuncReq), are untouched by flag-free
+        // kinds and by a refused second HELLO, and the detach
+        // pair clears `attached` and `attach_acknowledged`
+        // (waves 13–14 — see VbReadySubState), after which a
+        // re-attach is legal on the standing export. An
+        // `Attach` send alone never restores the ack.
         let granted = VbHelloNegotiated {
             version: 1,
             features: 0,
@@ -3322,14 +3469,20 @@ mod tests {
             session.ready_sub_state(),
             VbReadySubState {
                 attached: false,
+                attach_acknowledged: false,
                 exported: true,
                 tagged: false,
             }
         );
         let _ = dispatch(&mut session, VbDispatchOp::Attach);
+        // Wave 14: the send sets `attached` but not the ack.
+        assert!(session.ready_sub_state().attached);
+        assert!(!session.ready_sub_state().attach_acknowledged);
+        let _ = dispatch(&mut session, VbDispatchOp::AttachAck);
         let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 3 });
         let all = VbReadySubState {
             attached: true,
+            attach_acknowledged: true,
             exported: true,
             tagged: true,
         };
@@ -3343,10 +3496,18 @@ mod tests {
             let _ = dispatch(&mut session, op);
             assert_eq!(session.ready_sub_state(), all, "{op:?} leaves flags");
         }
-        // DETACH clears `attached` only: exported and tagged
-        // stand, and the export still enables a re-attach.
+        // DETACH clears `attached` and the ack: exported and
+        // tagged stand, and the export still enables a
+        // re-attach (whose send alone does not restore the ack).
         let detached = VbReadySubState {
             attached: false,
+            attach_acknowledged: false,
+            exported: true,
+            tagged: true,
+        };
+        let attached_unacked = VbReadySubState {
+            attached: true,
+            attach_acknowledged: false,
             exported: true,
             tagged: true,
         };
@@ -3357,7 +3518,11 @@ mod tests {
                 negotiated: granted,
             })
         );
-        assert_eq!(session.ready_sub_state(), detached, "Detach clears attached");
+        assert_eq!(
+            session.ready_sub_state(),
+            detached,
+            "Detach clears attached and the ack"
+        );
         assert_eq!(
             dispatch(&mut session, VbDispatchOp::Attach),
             Ok(VbDispatchEvent::Accepted {
@@ -3366,7 +3531,11 @@ mod tests {
             }),
             "re-attach on the standing export, no new Export"
         );
-        assert_eq!(session.ready_sub_state(), all);
+        assert_eq!(
+            session.ready_sub_state(),
+            attached_unacked,
+            "re-Attach send alone does not restore the ack"
+        );
         assert_eq!(
             dispatch(&mut session, VbDispatchOp::DetachAck),
             Ok(VbDispatchEvent::Accepted {
@@ -3419,10 +3588,10 @@ mod tests {
         assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
         assert!(session.ready_sub_state().is_clear());
         // Closed the same way: set every flag (export before
-        // attach, wave 13), close, then no dispatch can set
-        // anything again.
+        // attach, wave 13; AttachAck before FuncReq, wave 14),
+        // close, then no dispatch can set anything again.
         let _ = dispatch(&mut session, VbDispatchOp::Export);
-        let _ = dispatch(&mut session, VbDispatchOp::Attach);
+        let _ = dispatch(&mut session, VbDispatchOp::AttachAck);
         let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 1 });
         assert!(!session.ready_sub_state().is_clear());
         assert_eq!(session.close(), VbSessionEvent::Closed);
@@ -3447,6 +3616,7 @@ mod tests {
         // session likewise holds no flags.
         let all = VbReadySubState {
             attached: true,
+            attach_acknowledged: true,
             exported: true,
             tagged: true,
         };
@@ -3468,7 +3638,7 @@ mod tests {
 
         let mut closed = ready_session();
         let _ = dispatch(&mut closed, VbDispatchOp::Export);
-        let _ = dispatch(&mut closed, VbDispatchOp::Attach);
+        let _ = dispatch(&mut closed, VbDispatchOp::AttachAck);
         let _ = dispatch(&mut closed, VbDispatchOp::FuncReq { request_id: 9 });
         assert_eq!(closed.ready_sub_state(), all);
         assert_eq!(closed.close(), VbSessionEvent::Closed);
@@ -3497,7 +3667,10 @@ mod tests {
         assert_eq!(VB_ERR_BAD_STATE, 5);
         for blocked in [VbDispatchOp::Attach, VbDispatchOp::AttachAck] {
             let mut session = ready_session();
-            let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 });
+            // Wave 14: a FuncReq here would itself refuse the
+            // gate (no AttachAck yet), so only the liveness
+            // slot can be outstanding pre-export; the FUNC
+            // table is asserted untouched-empty below.
             let _ = dispatch(&mut session, VbDispatchOp::Ping { tag: 3, nonce: 4 });
             assert_eq!(
                 dispatch(&mut session, blocked),
@@ -3510,14 +3683,14 @@ mod tests {
             assert_eq!(session.negotiated(), Some(granted));
             assert_eq!(
                 session.ready_sub_state(),
-                VbReadySubState {
-                    attached: false,
-                    exported: false,
-                    tagged: true,
-                },
-                "refused attach sets attached/exported flags: no"
+                VbReadySubState::EMPTY,
+                "refused attach sets no flag"
             );
-            assert!(session.is_func_request_outstanding(7), "table untouched");
+            assert_eq!(
+                session.func_correlation(),
+                VbFuncCorrelation::EMPTY,
+                "FUNC table untouched"
+            );
             assert_eq!(
                 session.outstanding_ping(),
                 Some(VbPingOutstanding { tag: 3, nonce: 4 }),
@@ -3534,6 +3707,12 @@ mod tests {
                 "{blocked:?} after Export"
             );
             assert!(session.ready_sub_state().attached);
+            // Wave 14: only the ACK kind sets the ack flag.
+            assert_eq!(
+                session.ready_sub_state().attach_acknowledged,
+                blocked == VbDispatchOp::AttachAck,
+                "{blocked:?} ack flag"
+            );
         }
         // ExportAck alone also satisfies the gate (the flag is
         // what gates, whichever export kind set it).
@@ -3550,6 +3729,7 @@ mod tests {
             ack_first.ready_sub_state(),
             VbReadySubState {
                 attached: true,
+                attach_acknowledged: true,
                 exported: true,
                 tagged: false,
             }
@@ -3574,18 +3754,20 @@ mod tests {
     #[test]
     fn dispatch_detach_clears_attached_only() {
         // Detach clearing: accepted Detach/DetachAck clear
-        // `attached` and nothing else — `exported` stands (no
-        // un-export op exists), `tagged` stands, outstanding
-        // FuncReq/Ping entries are untouched, and a re-attach
-        // needs no new export. A detach with nothing attached
-        // (never attached, or exported-but-unattached) is an
-        // idempotent accepted clear, never a refusal.
+        // `attached` and (wave 14) `attach_acknowledged` —
+        // `exported` stands (no un-export op exists), `tagged`
+        // stands, outstanding FuncReq/Ping entries are
+        // untouched, and a re-attach needs no new export. A
+        // detach with nothing attached (never attached, or
+        // exported-but-unattached) is an idempotent accepted
+        // clear, never a refusal.
         let granted = VbHelloNegotiated {
             version: 1,
             features: 0,
         };
         let exported_only = VbReadySubState {
             attached: false,
+            attach_acknowledged: false,
             exported: true,
             tagged: true,
         };
@@ -3598,6 +3780,7 @@ mod tests {
             session.ready_sub_state(),
             VbReadySubState {
                 attached: true,
+                attach_acknowledged: true,
                 exported: true,
                 tagged: true,
             }
@@ -3649,6 +3832,148 @@ mod tests {
         );
     }
 
+    // ── FUNC_REQ before ATTACH_ACK gate (wave 14) ──
+
+    #[test]
+    fn dispatch_func_req_before_attach_ack_refused_bad_state() {
+        // The §6 gate: in Ready a `FuncReq` requires the
+        // attach-acknowledged flag, set ONLY by an accepted
+        // `AttachAck` (not by an `Attach` send, not by either
+        // export) and cleared by the detach pair. Before it,
+        // `FuncReq` refuses `BadState{VB_ERR_BAD_STATE}` (the
+        // wave-13 attach gate's refusal) with state, flags,
+        // FUNC table and ping slot untouched — checked before
+        // the correlation identity, so even the reserved tag
+        // and a duplicate id refuse plain bad-state pre-ACK.
+        // `FuncResp` carries no ack gate (§6 names only
+        // `FUNC_REQ`): unmatched it refuses unknown-request,
+        // and a response to a request recorded while acked
+        // still completes after a detach.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        assert_eq!(VB_OP_FUNC_REQ, 0x0001);
+        assert_eq!(VB_OP_ATTACH_ACK, 0x0006);
+        let refused = Err(VbDispatchError::BadState {
+            code: VB_ERR_BAD_STATE,
+        });
+
+        // Fresh Ready (ping outstanding): refused, nothing moves.
+        // The symmetric FuncResp cell: unknown-request, no gate.
+        let mut session = ready_session();
+        let _ = dispatch(&mut session, VbDispatchOp::Ping { tag: 3, nonce: 4 });
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 7,
+                code: VB_ERR_REQ_UNKNOWN,
+            }),
+            "FuncResp has no ack gate: correlation decides"
+        );
+        for request_id in [7u32, VB_TAG_NONE] {
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::FuncReq { request_id }),
+                refused,
+                "FuncReq{{request_id: {request_id}}} before any AttachAck"
+            );
+            assert!(session.is_ready());
+            assert_eq!(session.negotiated(), Some(granted));
+            assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
+            assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+            assert_eq!(
+                session.outstanding_ping(),
+                Some(VbPingOutstanding { tag: 3, nonce: 4 }),
+                "ping slot untouched by the gate refusal"
+            );
+        }
+        // Export alone, then Attach alone: still unacknowledged.
+        let _ = dispatch(&mut session, VbDispatchOp::Export);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            refused,
+            "Export does not set the ack"
+        );
+        let _ = dispatch(&mut session, VbDispatchOp::Attach);
+        assert!(session.ready_sub_state().attached);
+        assert!(!session.ready_sub_state().attach_acknowledged);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            refused,
+            "Attach send does not set the ack"
+        );
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        // AttachAck alone (of the attach pair) opens the gate.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::AttachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::AttachAck,
+                negotiated: granted,
+            })
+        );
+        assert!(session.ready_sub_state().attach_acknowledged);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 7 },
+                negotiated: granted,
+            }),
+            "FuncReq after AttachAck"
+        );
+        assert!(session.is_func_request_outstanding(7));
+
+        // Detach clears the ack (exported/tagged and the
+        // outstanding entry stand): new requests refuse the
+        // gate again — duplicate id included — while the
+        // in-flight response still completes; a fresh
+        // AttachAck on the standing export re-opens the gate.
+        let _ = dispatch(&mut session, VbDispatchOp::Detach);
+        assert!(!session.ready_sub_state().attach_acknowledged);
+        assert!(!session.ready_sub_state().attached);
+        for request_id in [9u32, 7] {
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::FuncReq { request_id }),
+                refused,
+                "FuncReq{{request_id: {request_id}}} after Detach"
+            );
+            assert!(session.is_func_request_outstanding(7), "table untouched");
+            assert_eq!(
+                session.outstanding_ping(),
+                Some(VbPingOutstanding { tag: 3, nonce: 4 })
+            );
+        }
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 7,
+                negotiated: granted,
+            }),
+            "completion of a request recorded while acked"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            refused,
+            "still unacknowledged after the completion"
+        );
+        let _ = dispatch(&mut session, VbDispatchOp::AttachAck);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 7 },
+                negotiated: granted,
+            }),
+            "re-acknowledged on the standing export"
+        );
+        // Pre-HELLO the same refusal arrives on state alone.
+        let mut pre = VbSession::new();
+        assert_eq!(
+            dispatch(&mut pre, VbDispatchOp::FuncReq { request_id: 7 }),
+            refused
+        );
+        assert_eq!(pre.func_correlation(), VbFuncCorrelation::EMPTY);
+    }
+
     // ── FUNC correlation pairing (wave 11) ──
 
     #[test]
@@ -3658,11 +3983,13 @@ mod tests {
         // A second FuncResp for the same id is a duplicate and
         // refuses unknown-request, as does a never-recorded id;
         // neither refusal disturbs the table or the flags.
+        // Wave 14: the session is acknowledged first (the
+        // gate's own cells are pinned in the next section).
         let granted = VbHelloNegotiated {
             version: 1,
             features: 0,
         };
-        let mut session = ready_session();
+        let mut session = acked_ready_session();
         assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
         assert!(!session.is_func_request_outstanding(7));
         assert_eq!(
@@ -3724,7 +4051,7 @@ mod tests {
         // The reserved tag value on FuncReq refuses bad-state too;
         // on FuncResp it matches nothing and refuses
         // unknown-request. Refusals record nothing.
-        let mut session = ready_session();
+        let mut session = acked_ready_session();
         let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 });
         assert_eq!(
             dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
@@ -3769,7 +4096,7 @@ mod tests {
             version: 1,
             features: 0,
         };
-        let mut session = ready_session();
+        let mut session = acked_ready_session();
         for id in 1..=8u32 {
             assert_eq!(
                 dispatch(&mut session, VbDispatchOp::FuncReq { request_id: id }),
@@ -3842,7 +4169,7 @@ mod tests {
         assert!(pre.is_ready());
         assert_eq!(pre.func_correlation(), VbFuncCorrelation::EMPTY);
 
-        let mut session = ready_session();
+        let mut session = acked_ready_session();
         let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 1 });
         let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 2 });
         assert_eq!(session.func_correlation().len(), 2);
@@ -3870,7 +4197,7 @@ mod tests {
         assert!(session.is_closed());
         assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
 
-        let mut closed = ready_session();
+        let mut closed = acked_ready_session();
         let _ = dispatch(&mut closed, VbDispatchOp::FuncReq { request_id: 3 });
         assert_eq!(closed.func_correlation().len(), 1);
         assert_eq!(closed.close(), VbSessionEvent::Closed);
