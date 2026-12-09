@@ -558,6 +558,45 @@ init LINK exit 0 (ELF 336120 B); lane6 fixtures 16 + 42 + 28
 PASS; D1 pin fresh `e4af856c...5f4a` 8388608 B. TESTED only —
 still nothing BOOTED (QEMU absent). Disk 11G free (86%).
 
+## Wave 17 (base 3565bb746, integrated tip 21b072572)
+
+All 9 lanes APPROVE, merged low-to-high risk. Lane 1
+`orch2/lane1-shell15` shared `libveridian::log_delivered_argv`
+helper (single 256 mirror) + registry becomes second argv
+consumer; driver delegates byte-identically; llm/vision stay
+no-arg. Lane 2 `orch2/lane2-vfs15` truncation sweep: no path
+still truncates silently (wave-15/16 guards) — direct-transport
+cap matrix +6 pins, production untouched. Lane 3
+`orch2/lane3-proc16` `arg_delivery_layout` exhaustive oracle
+grid (100 cells agree, no defect). Lane 4
+`orch2/lane4-linuxboot16` FADT IMPLEMENTED (wave-16 STOP
+resolved): shared PM-timer consts, 220B FACP rev2 stamping
+0xc108, RSDT entry[0]=FADT, VMX PIO arm mirroring SVM
+increment-per-read semantics, placement validators threaded.
+Lane 5 `orch2/lane5-bridge16` `VbSession::export_id()` accessor
+(Ready-gated, skeleton-local). Lane 6 `orch2/lane6-boot16`
+virtio-blk argv serial markers (+2, count 16). Lane 7
+`orch2/lane7-sec15` FIRST guard-held copy site (fault-snapshot;
+census 8 accessor + 1 guard in mod.rs). Lane 8
+`orch2/lane8-verify16` wave-16 independent verification 7/7
+APPROVE + 12 pins. Lane 9 `orch2/lane9-ci15` clean first-attempt
+matrix on base. Integrator pin fixes: EDIT census (wave11/
+wave13/wave16), FADT-implemented legs, markers 14->16 plus
+optional `acpi_fadt` pattern suffix (L4 changed the vmx layout
+line), helper-delegation legs (driver/registry), python literal
+locations moved to libveridian helper. One phantom stale-target
+full run (15 failures incl. ipc_*) cleared on rerun after pin
+edits; final full run exit 0.
+
+Architect gates on integrated tip (independent): r01a-host
+1757 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1350 passed; shared vb_decide 62 passed;
+abi-freeze/slots/inv-sym PASS; kernel build exit 0 (ELF
+12439752 B); init LINK exit 0 (ELF 336120 B, sha256
+9a7c1334... byte-identical); lane6 fixtures 16 + 42 + 29 PASS;
+D1 pin fresh `e4af856c...5f4a` 8388608 B. TESTED only — still
+nothing BOOTED (QEMU absent). Disk 9.7G free (88%).
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
