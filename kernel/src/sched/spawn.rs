@@ -73,12 +73,13 @@
 //!   direct `create_managed_user_thread` call bypasses this door with
 //!   a kernel-created root; funnel-level hardening remains with the
 //!   scheduler owner (see below).
-//! - `SYS_TCB_CONFIGURE` (Lane 3 proc5): entry-window admission is
-//!   wired at the syscall door, single arm, before any stack
-//!   allocation and before `configure_user_thread_identity` commits
-//!   the entry. The door already resolves the target VSpace root
-//!   (the target's own root, or a caller-owned explicit root checked
-//!   by `decode_vspace_root_for_caller`), and that root is walkable
+//! - `SYS_TCB_CONFIGURE` (Lane 3 proc5, narrowed proc6):
+//!   entry-window admission is wired at the syscall door, single
+//!   arm, before any stack allocation and before
+//!   `configure_user_thread_identity` commits the entry. The door
+//!   already resolves the target VSpace root (the target's own
+//!   root, or a caller-owned explicit root checked by
+//!   `decode_vspace_root_for_caller`), and that root is walkable
 //!   allocation-free: the CONFIGURE arm holds
 //!   `vspace_thread_admission_begin` (which refuses a destroying
 //!   VSpace and blocks teardown) while
@@ -89,12 +90,27 @@
 //!   Rejection returns `u64::MAX` having allocated nothing and
 //!   committed no identity. Consequence: the entry must already be
 //!   mapped executable+user in the target VSpace at CONFIGURE time;
-//!   mapping it afterwards, before START, no longer admits. Residual
-//!   gap: the walk and the identity commit are serialised only
-//!   against VSpace teardown, not against a concurrent unmap/remap
-//!   of the entry page by the VSpace owner between walk and commit
-//!   (a future door must hold the page-table edit lock across both,
-//!   or re-walk inside `configure_user_thread_identity`).
+//!   mapping it afterwards, before START, no longer admits. That
+//!   first walk is separated from the commit by stack provisioning,
+//!   so immediately before the commit the arm re-walks
+//!   `inspect_page(entry)` under a fresh admission guard and
+//!   re-validates (Lane 3 proc6, arm-only): the fresh walked levels
+//!   must match the first walk with accessed/dirty bits masked out
+//!   (every other bit is mapping identity) and the fresh window
+//!   must re-pass [`validate_entry_mapped`]. Any divergence
+//!   (unmapped, remapped, supervisor, or NX) refuses fail-closed
+//!   with zero identity change, releasing an auto-provisioned
+//!   stack exactly as commit failure does. Narrowed residual gap:
+//!   the remaining window is between the final re-walk's
+//!   `vspace_thread_admission_end` in the arm and the identity
+//!   commit inside `configure_user_thread_identity` (including
+//!   inside the funnel, after its own admission begin): the
+//!   admission guard serialises only VSpace teardown, never owner
+//!   unmap/remap, so a concurrent unmap/remap of the entry page by
+//!   the VSpace owner in that window still races the commit.
+//!   Closing it fully needs the page-table edit lock held across
+//!   the final re-walk and the funnel commit, or a re-walk inside
+//!   `configure_user_thread_identity` (scheduler owner).
 //! - Direct `create_user_thread` callers bypass the doors; today the
 //!   two doors above are its only callers. Funnel-level hardening is
 //!   left to the scheduler owner.

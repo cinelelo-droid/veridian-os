@@ -824,17 +824,20 @@ fn tcb_create_door_validates_caps_before_creation_pin() {
 }
 
 // ---------------------------------------------------------------------
-// Lane 3 proc5: SYS_TCB_CONFIGURE entry-window admission. The door
-// (`kernel/src/syscall/mod.rs`, SYS_TCB_CONFIGURE arm) cannot run on
-// the host, so these tests mirror its exact admission step — derive
-// the entry page's exec window from the walked PTE levels, validate
-// it fail-closed, and only then claim/commit — over a `SpawnTable`
-// ledger, plus a source pin proving the call precedes stack
-// allocation and `configure_user_thread_identity` in production
-// code. Door evidence, as found in the arm: the target VSpace root
-// is resolved before this step (target's own root, or a
-// caller-owned explicit root), and `inspect_page` walks it
-// allocation-free under `vspace_thread_admission_begin`.
+// Lane 3 proc5 + proc6: SYS_TCB_CONFIGURE entry-window admission
+// and TOCTOU re-walk. The door (`kernel/src/syscall/mod.rs`,
+// SYS_TCB_CONFIGURE arm) cannot run on the host, so these tests
+// mirror its exact admission steps — derive the entry page's exec
+// window from the walked PTE levels, validate it fail-closed, and
+// (proc6) immediately before committing, re-walk and diverge-check
+// a second time — over a `SpawnTable` ledger, plus a source pin
+// proving the calls precede stack allocation and
+// `configure_user_thread_identity` in production code, and that the
+// re-walk sits between the allocation and the commit. Door
+// evidence, as found in the arm: the target VSpace root is resolved
+// before this step (target's own root, or a caller-owned explicit
+// root), and `inspect_page` walks it allocation-free under
+// `vspace_thread_admission_begin`.
 // ---------------------------------------------------------------------
 
 /// Present + user + executable level (the shape every level of a
@@ -847,32 +850,70 @@ const LVL_SUP_EXEC: u64 = PTE_PRESENT;
 /// Absent level.
 const LVL_ABSENT: u64 = 0;
 
-/// Door sequence mirror: derive the window from the walk, validate
-/// against zero-or-one windows exactly as production, then claim a
-/// ledger slot. The sentinel args/caps exist only so the host ledger
+/// Accessed/dirty bits the CPU may set with no owner edit; the
+/// proc6 divergence check masks them out (every other bit is
+/// mapping identity), mirroring the production `AD_MASK`.
+const LVL_AD_MASK: u64 = (1 << 5) | (1 << 6);
+
+/// Door sequence mirror (proc6): first walk derives the window and
+/// validates exactly as production; then, immediately before the
+/// commit-equivalent claim, a fresh re-walk must match the first
+/// (accessed/dirty masked) and re-validate. Any divergence refuses
+/// with nothing claimed, as production refuses with no identity
+/// change. The sentinel args/caps exist only so the host ledger
 /// can claim through `SpawnTable::spawn`; production commits thread
 /// identity, not a ledger slot.
+fn tcb_configure_door_spawn_rewalk<const N: usize>(
+    table: &mut SpawnTable<N>,
+    entry: u64,
+    first_levels: &[u64],
+    second_levels: &[u64],
+) -> Result<usize, SpawnError> {
+    let first_window = exec_window_for_pte_walk(entry, first_levels);
+    let mut first_windows = [ExecWindow { base: 0, len: 0 }; 1];
+    let first_n = match first_window {
+        Some(w) => {
+            first_windows[0] = w;
+            1
+        }
+        None => 0,
+    };
+    validate_entry_mapped(entry, &first_windows[..first_n])?;
+    let second_window = exec_window_for_pte_walk(entry, second_levels);
+    let unchanged = second_window == first_window
+        && second_levels.len() == first_levels.len()
+        && first_levels
+            .iter()
+            .zip(second_levels.iter())
+            .all(|(a, b)| a & !LVL_AD_MASK == b & !LVL_AD_MASK);
+    if !unchanged {
+        return Err(SpawnError::EntryPointUnmapped);
+    }
+    let mut second_windows = [ExecWindow { base: 0, len: 0 }; 1];
+    let second_n = match second_window {
+        Some(w) => {
+            second_windows[0] = w;
+            1
+        }
+        None => 0,
+    };
+    validate_entry_mapped(entry, &second_windows[..second_n])?;
+    table.spawn(&SpawnRequest {
+        entry,
+        args: &[1u8],
+        caps: &[good_cap()],
+        exec_windows: &second_windows[..second_n],
+    })
+}
+
+/// Single-walk door mirror for the pre-proc6 cases: both walks see
+/// the same levels (no concurrent owner edit in between).
 fn tcb_configure_door_spawn<const N: usize>(
     table: &mut SpawnTable<N>,
     entry: u64,
     levels: &[u64],
 ) -> Result<usize, SpawnError> {
-    let window = exec_window_for_pte_walk(entry, levels);
-    let mut windows = [ExecWindow { base: 0, len: 0 }; 1];
-    let n = match window {
-        Some(w) => {
-            windows[0] = w;
-            1
-        }
-        None => 0,
-    };
-    validate_entry_mapped(entry, &windows[..n])?;
-    table.spawn(&SpawnRequest {
-        entry,
-        args: &[1u8],
-        caps: &[good_cap()],
-        exec_windows: &windows[..n],
-    })
+    tcb_configure_door_spawn_rewalk(table, entry, levels, levels)
 }
 
 /// Admitted path: a four-level user+executable walk derives exactly
@@ -984,10 +1025,89 @@ fn tcb_configure_door_malformed_entry_allocates_nothing() {
     assert_eq!(counts(&table), before);
 }
 
+/// Refused (proc6 mutation): the first walk admitted, but the
+/// re-walk's leaf went NX between provisioning and commit —
+/// refuse with nothing claimed, as production refuses with zero
+/// identity change.
+#[test]
+fn tcb_configure_door_rewalk_nx_mutation_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let first = [LVL_USER_EXEC; 4];
+    let second = [LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_NX];
+    assert_eq!(
+        tcb_configure_door_spawn_rewalk(&mut table, TEXT_BASE + 0x10, &first, &second),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+    assert_eq!(counts(&table), before);
+}
+
+/// Refused (proc6 mutation): the entry page was unmapped between
+/// the first walk and the re-walk.
+#[test]
+fn tcb_configure_door_rewalk_unmapped_mutation_allocates_nothing() {
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    let first = [LVL_USER_EXEC; 4];
+    let second = [LVL_USER_EXEC, LVL_USER_EXEC, LVL_USER_EXEC, LVL_ABSENT];
+    assert_eq!(
+        tcb_configure_door_spawn_rewalk(&mut table, TEXT_BASE + 0x10, &first, &second),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+    assert_eq!(counts(&table), before);
+}
+
+/// Refused (proc6 mutation): the entry page was remapped to a
+/// different frame with identical flags. Re-validation alone would
+/// pass (the premise assert proves it), so only the divergence
+/// check refuses — with nothing claimed.
+#[test]
+fn tcb_configure_door_rewalk_remap_mutation_allocates_nothing() {
+    let entry = TEXT_BASE + 0x10;
+    let first = [LVL_USER_EXEC; 4];
+    let second = [
+        LVL_USER_EXEC,
+        LVL_USER_EXEC,
+        LVL_USER_EXEC,
+        LVL_USER_EXEC | 0x0020_0000,
+    ];
+    assert_eq!(
+        exec_window_for_pte_walk(entry, &second),
+        exec_window_for_pte_walk(entry, &first),
+        "premise: remapped walk re-validates cleanly on its own"
+    );
+    let mut table = SpawnTable::<4>::new();
+    let before = counts(&table);
+    assert_eq!(
+        tcb_configure_door_spawn_rewalk(&mut table, entry, &first, &second),
+        Err(SpawnError::EntryPointUnmapped)
+    );
+    assert_eq!(counts(&table), before);
+}
+
+/// Admitted (proc6 precision): accessed/dirty bits set by the CPU
+/// between the walks are not an owner edit — the masked divergence
+/// check still admits and claims exactly one slot.
+#[test]
+fn tcb_configure_door_rewalk_ad_bits_only_admitted() {
+    let mut table = SpawnTable::<4>::new();
+    let first = [LVL_USER_EXEC; 4];
+    let second = [LVL_USER_EXEC | LVL_AD_MASK; 4];
+    assert_eq!(
+        tcb_configure_door_spawn_rewalk(&mut table, TEXT_BASE + 0x10, &first, &second),
+        Ok(0)
+    );
+    assert_eq!((table.used(), table.free()), (1, 3));
+}
+
 /// Source pin: the SYS_TCB_CONFIGURE arm walks the resolved target
 /// VSpace under the teardown admission guard and validates the entry
 /// window (fail-closed, `u64::MAX`) before the auto-provisioned-stack
 /// allocation and before `configure_user_thread_identity` commits.
+/// Proc6 shape: after that allocation, immediately before the
+/// commit, the arm re-walks under a fresh admission guard and
+/// re-validates; a re-walk refusal releases any provisioned stack
+/// before returning `u64::MAX`, so no identity commits on divergence.
 #[test]
 fn tcb_configure_door_validates_entry_before_alloc_and_commit_pin() {
     let src = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
@@ -999,22 +1119,34 @@ fn tcb_configure_door_validates_entry_before_alloc_and_commit_pin() {
         .find("SYS_TCB_START =>")
         .expect("next arm after SYS_TCB_CONFIGURE must remain SYS_TCB_START");
     let arm = &rest[..arm_end];
-    let begin_at = arm
-        .find("vspace_thread_admission_begin(vspace_root)")
-        .expect("CONFIGURE door must take the VSpace admission guard");
-    let walk_at = arm
-        .find("inspect_page(VirtAddr::new(entry_point))")
-        .expect("CONFIGURE door must walk the target VSpace for the entry");
-    let end_at = arm
-        .find("vspace_thread_admission_end(vspace_root)")
-        .expect("CONFIGURE door must release the admission guard");
+    let begins: Vec<usize> = arm
+        .match_indices("vspace_thread_admission_begin(vspace_root)")
+        .map(|(i, _)| i)
+        .collect();
+    let walks: Vec<usize> = arm
+        .match_indices("inspect_page(VirtAddr::new(entry_point))")
+        .map(|(i, _)| i)
+        .collect();
+    let ends: Vec<usize> = arm
+        .match_indices("vspace_thread_admission_end(vspace_root)")
+        .map(|(i, _)| i)
+        .collect();
     assert!(
-        begin_at < walk_at && walk_at < end_at,
-        "the walk must sit inside the admission guard"
+        begins.len() >= 2 && walks.len() >= 2 && ends.len() >= 2,
+        "CONFIGURE door must walk twice, each time under a fresh admission guard (proc6 re-walk)"
     );
-    let val_at = arm
-        .find("spawn::validate_entry_mapped(")
-        .expect("CONFIGURE door must call spawn entry admission");
+    assert!(
+        begins[0] < walks[0] && walks[0] < ends[0],
+        "the first walk must sit inside its admission guard"
+    );
+    let vals: Vec<usize> = arm
+        .match_indices("spawn::validate_entry_mapped(")
+        .map(|(i, _)| i)
+        .collect();
+    assert!(
+        vals.len() >= 2,
+        "CONFIGURE door must validate the first walk and re-validate the re-walk"
+    );
     let alloc_at = arm
         .find("pmm.allocate(0)")
         .expect("CONFIGURE auto-provisioned stack allocation must exist");
@@ -1022,18 +1154,41 @@ fn tcb_configure_door_validates_entry_before_alloc_and_commit_pin() {
         .find("configure_user_thread_identity(")
         .expect("CONFIGURE identity commit must exist");
     assert!(
-        val_at < alloc_at,
+        vals[0] < alloc_at,
         "entry admission must precede any stack allocation (allocation-free refusal)"
     );
     assert!(
-        val_at < commit_at,
+        vals[0] < commit_at,
         "entry admission must precede the identity commit"
     );
-    let fail_at = arm[val_at..]
+    assert!(
+        alloc_at < begins[1]
+            && begins[1] < walks[1]
+            && walks[1] < ends[1]
+            && ends[1] < vals[1]
+            && vals[1] < commit_at,
+        "proc6 re-walk must sit after the allocation and immediately before the identity commit"
+    );
+    let fail_at = arm[vals[0]..]
         .find("return u64::MAX")
         .expect("entry refusal must fail closed with u64::MAX");
     assert!(
-        arm[..val_at + fail_at].contains("err.reason()"),
+        arm[..vals[0] + fail_at].contains("err.reason()"),
         "entry refusal must report the spn- reason"
+    );
+    let seg = &arm[vals[1]..commit_at];
+    let rel_at = seg
+        .find("release_provisioned_user_stack(vspace_root, phys, va)")
+        .expect("re-walk refusal must release any provisioned stack");
+    let ret_at = seg
+        .find("return u64::MAX")
+        .expect("re-walk refusal must fail closed with u64::MAX");
+    assert!(
+        rel_at < ret_at,
+        "provisioned stack must be released before the re-walk refusal returns"
+    );
+    assert!(
+        seg[..ret_at].contains("err.reason()"),
+        "re-walk refusal must report the spn- reason"
     );
 }

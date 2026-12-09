@@ -1837,9 +1837,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // user, executable), and run spawn admission over it.
             // A destroyed/destroying VSpace, an unmapped entry, or a
             // supervisor/NX level refuses with nothing allocated and
-            // no identity committed. Residual gap (see sched::spawn
-            // module docs): a concurrent owner unmap/remap between
-            // this walk and the identity commit is not serialised.
+            // no identity committed. The commit is separated from
+            // this walk by stack provisioning, so the arm re-walks
+            // immediately before the commit below (Lane 3 proc6);
+            // the narrowed residual gap is documented in
+            // sched::spawn module docs.
             if !crate::mm::vmm::vspace_thread_admission_begin(vspace_root) {
                 crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: VSpace is being destroyed");
                 return u64::MAX;
@@ -1963,6 +1965,91 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     .map(|phys| (tcb.vspace_root, phys, tcb.provisioned_user_stack_va))
             })
             .unwrap_or(None);
+
+            // Lane 3 proc6: TOCTOU narrowing (arm-only). The first
+            // walk above is separated from the identity commit by
+            // stack provisioning, so a concurrent owner
+            // unmap/remap of the entry page in between would race
+            // the commit. Immediately before the commit, re-walk
+            // the entry under a fresh admission guard and
+            // re-validate: the fresh walked levels must match the
+            // first walk (accessed/dirty bits masked out — the CPU
+            // may set them without any owner edit) and the fresh
+            // exec window must re-pass spawn admission. Any
+            // divergence (unmapped, remapped, supervisor, or NX)
+            // refuses fail-closed with zero identity change; a
+            // stack provisioned above is released, mirroring the
+            // commit-failure cleanup below. Residual gap (see
+            // sched::spawn module docs): the window between this
+            // final re-walk and the commit inside the funnel is
+            // still serialised only against VSpace teardown.
+            let reinspection = if crate::mm::vmm::vspace_thread_admission_begin(vspace_root) {
+                let walked = PageTableManager::new_for_process(vspace_root)
+                    .inspect_page(VirtAddr::new(entry_point));
+                crate::mm::vmm::vspace_thread_admission_end(vspace_root);
+                Some(walked)
+            } else {
+                None
+            };
+            let mut re_walk_levels = [0u64; 4];
+            let mut re_walk_level_count = 0usize;
+            if let Some(re) = &reinspection {
+                re_walk_levels[re_walk_level_count] = re.pml4e;
+                re_walk_level_count += 1;
+                if let Some(pdpte) = re.pdpte {
+                    re_walk_levels[re_walk_level_count] = pdpte;
+                    re_walk_level_count += 1;
+                }
+                if let Some(pde) = re.pde {
+                    re_walk_levels[re_walk_level_count] = pde;
+                    re_walk_level_count += 1;
+                }
+                if let Some(pte) = re.pte {
+                    re_walk_levels[re_walk_level_count] = pte;
+                    re_walk_level_count += 1;
+                }
+            }
+            let re_entry_window = crate::sched::spawn::exec_window_for_pte_walk(
+                entry_point,
+                &re_walk_levels[..re_walk_level_count],
+            );
+            // Accessed (bit 5) / dirty (bit 6) may be set by the CPU
+            // without an owner edit; every other bit is mapping
+            // identity (present/user/NX plus table/frame addresses).
+            const AD_MASK: u64 = (1 << 5) | (1 << 6);
+            let walk_unchanged = reinspection.is_some()
+                && re_walk_level_count == walk_level_count
+                && re_entry_window == entry_window
+                && (0..walk_level_count)
+                    .all(|i| re_walk_levels[i] & !AD_MASK == walk_levels[i] & !AD_MASK);
+            let mut re_entry_windows = [crate::sched::spawn::ExecWindow { base: 0, len: 0 }; 1];
+            let re_entry_window_count = match re_entry_window {
+                Some(window) => {
+                    re_entry_windows[0] = window;
+                    1
+                }
+                None => 0,
+            };
+            let revalidation = crate::sched::spawn::validate_entry_mapped(
+                entry_point,
+                &re_entry_windows[..re_entry_window_count],
+            );
+            if !walk_unchanged || revalidation.is_err() {
+                // Clean up provisioned stack, as on commit failure.
+                if let Some((phys, va)) = provisioned {
+                    release_provisioned_user_stack(vspace_root, phys, va);
+                }
+                let reason = if reinspection.is_none() {
+                    "VSpace is being destroyed"
+                } else {
+                    match revalidation {
+                        Err(err) => err.reason(),
+                        Ok(()) => crate::sched::spawn::SpawnError::EntryPointUnmapped.reason(),
+                    }
+                };
+                crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", reason);
+                return u64::MAX;
+            }
 
             match scheduler::configure_user_thread_identity(
                 target_idx,
