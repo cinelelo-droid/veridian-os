@@ -61,6 +61,11 @@
 //!   session-local counter starting at `1`, stable across
 //!   re-export and detach, cleared to `0` on every Ready exit
 //!   — a skeleton-local value only, carried by no payload.
+//!   Wave 17 adds the accessor surface for that value:
+//!   [`VbSession::export_id`] reports the held sub-state value
+//!   in `Ready` and `0` in every other state — still
+//!   skeleton-local, not a wire value (the contract's `u32`
+//!   wire field stays deferred with the codec).
 //!   No wire behaviour is decided (see the dispatch section).
 //! * [`route_class_family`] — class + function-family routing to a
 //!   handler id with one error variant per failure mode.
@@ -712,6 +717,31 @@ impl VbSession {
     /// partial presence to read back).
     pub const fn ready_sub_state(self) -> VbReadySubState {
         self.sub_state
+    }
+
+    /// The skeleton-local export id (wave 17).
+    ///
+    /// In [`VbSessionState::Ready`] this is the held
+    /// [`VbReadySubState::export_id`] value: `0` before the
+    /// first accepted export dispatch, otherwise the value
+    /// that dispatch minted (see [`VbReadySubState::export_id`]
+    /// for the mint-once semantics). In every other state
+    /// ([`VbSessionState::AwaitingHello`],
+    /// [`VbSessionState::AwaitingByeAck`] and
+    /// [`VbSessionState::Closed`]) this is `0`: no export has
+    /// minted there, or the Ready exit has cleared the held
+    /// value (the sub-state is held at
+    /// [`VbReadySubState::EMPTY`] outside `Ready`).
+    ///
+    /// Skeleton-local only — not a wire value: no payload
+    /// carries this `u64`, and the contract's `u32` wire field
+    /// for the epoch-scoped export id stays deferred with the
+    /// codec.
+    pub fn export_id(&self) -> u64 {
+        match self.state {
+            VbSessionState::Ready { .. } => self.sub_state.export_id,
+            _ => 0,
+        }
     }
 
     /// The outstanding FUNC request table. Meaningful only in
@@ -5021,5 +5051,99 @@ mod tests {
         assert!(refused.is_closed());
         assert_eq!(refused.ready_sub_state(), VbReadySubState::EMPTY);
         assert_eq!(refused.ready_sub_state().export_id, 0);
+    }
+
+    // ── export_id accessor (wave 17) ──
+
+    #[test]
+    fn session_export_id_accessor_reports_minted_value_only_in_ready() {
+        // Wave-17 accessor surface over the wave-16 mint:
+        // `VbSession::export_id` reports the held sub-state
+        // value in `Ready` (`0` pre-export, the minted `1`
+        // after the first accepted `Export` or `ExportAck`,
+        // stable through re-export and detach/re-attach) and
+        // `0` in every other state (`AwaitingHello`,
+        // `AwaitingByeAck` after BYE, and `Closed` by BYE_ACK,
+        // close or version refusal). No sub-state literal
+        // changes: the accessor only reads the wave-16 value.
+        let mut fresh = VbSession::new();
+        assert_eq!(fresh.state(), VbSessionState::AwaitingHello);
+        assert_eq!(fresh.export_id(), 0, "AwaitingHello reports 0");
+        assert_eq!(
+            dispatch(&mut fresh, VbDispatchOp::Export),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(
+            fresh.export_id(),
+            0,
+            "refused pre-HELLO Export: accessor still 0"
+        );
+
+        let mut session = ready_session();
+        assert!(session.is_ready());
+        assert_eq!(session.export_id(), 0, "Ready pre-export reports 0");
+        assert_eq!(session.export_id(), session.ready_sub_state().export_id);
+        let _ = dispatch(&mut session, VbDispatchOp::Export);
+        assert_eq!(session.export_id(), 1, "first Export mints 1 via accessor");
+        assert_eq!(session.export_id(), session.ready_sub_state().export_id);
+        let _ = dispatch(&mut session, VbDispatchOp::ExportAck);
+        assert_eq!(session.export_id(), 1, "re-export does not remint via accessor");
+        // Stable through detach and re-attach.
+        let _ = dispatch(&mut session, VbDispatchOp::Attach);
+        assert_eq!(session.export_id(), 1, "Attach preserves the accessor value");
+        for op in [VbDispatchOp::Detach, VbDispatchOp::DetachAck] {
+            let _ = dispatch(&mut session, op);
+            assert_eq!(
+                session.export_id(),
+                1,
+                "{op:?} leaves the accessor value standing"
+            );
+            assert!(session.ready_sub_state().exported);
+            assert!(!session.ready_sub_state().attached);
+        }
+        let _ = dispatch(&mut session, VbDispatchOp::Attach);
+        assert!(session.ready_sub_state().attached);
+        assert_eq!(session.export_id(), 1, "re-Attach preserves the accessor value");
+        let _ = dispatch(&mut session, VbDispatchOp::AttachAck);
+        assert_eq!(session.export_id(), 1, "re-AttachAck preserves the accessor value");
+        // Borrowed read (the `&self` receiver) agrees.
+        let borrowed: &VbSession = &session;
+        assert_eq!(borrowed.export_id(), 1, "borrowed accessor read agrees");
+        // BYE leaves Ready: AwaitingByeAck reports 0; the
+        // BYE_ACK confirm closes at 0.
+        let _ = dispatch(&mut session, VbDispatchOp::Bye);
+        assert!(session.is_awaiting_bye_ack());
+        assert_eq!(session.export_id(), 0, "AwaitingByeAck after BYE reports 0");
+        let _ = dispatch(&mut session, VbDispatchOp::ByeAck);
+        assert!(session.is_closed());
+        assert_eq!(session.export_id(), 0, "Closed after BYE_ACK reports 0");
+
+        // ExportAck first also mints 1 via the accessor;
+        // close() from Ready clears it to 0.
+        let mut ack_first = ready_session();
+        let _ = dispatch(&mut ack_first, VbDispatchOp::ExportAck);
+        assert_eq!(ack_first.export_id(), 1, "first ExportAck mints 1 via accessor");
+        let _ = dispatch(&mut ack_first, VbDispatchOp::Export);
+        assert_eq!(ack_first.export_id(), 1, "then Export does not remint via accessor");
+        assert_eq!(ack_first.close(), VbSessionEvent::Closed);
+        assert!(ack_first.is_closed());
+        assert_eq!(ack_first.export_id(), 0, "Closed after close reports 0");
+
+        // Version-refusal entry is Closed at 0, and a later
+        // perfect HELLO cannot reopen it into a minted Ready.
+        let mut refused = VbSession::new();
+        assert_eq!(
+            refused.on_hello(VbHello::new(0, 0, 0)),
+            VbSessionEvent::HelloRefused {
+                error: VbVersionError::PeerBelowMin,
+                code: VB_ERR_UNSUPPORTED_VERSION,
+            }
+        );
+        assert!(refused.is_closed());
+        assert_eq!(refused.export_id(), 0, "version-refused Closed reports 0");
+        assert_eq!(refused.on_hello(VbHello::new(1, 1, 0)), VbSessionEvent::Closed);
+        assert_eq!(refused.export_id(), 0, "Closed never reopens into a minted id");
     }
 }
