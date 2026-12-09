@@ -251,8 +251,11 @@ fn lane8_wave25_submit_raw_emit_census_pin() {
     // Guest callers feed the closures literals only.
     assert_eq!(count(&exec, "shell_filecmds::write_conditional(&mut emit, b\"ls\")"), 1);
     assert_eq!(count(&exec, "shell_filecmds::write_conditional(&mut emit, b\"cat\")"), 1);
-    assert_eq!(count(&exec, "shell_filecmds::write_error(&mut emit, b\"ls\", b\"\", e)"), 1, "ls error path arg is the empty literal");
-    assert_eq!(count(&exec, "shell_filecmds::write_error(&mut emit, b\"cat\", b\"\", e)"), 1, "cat error path arg is the empty literal");
+    // Wave-30 flip: error path arg is the shown token (second
+    // space-split token), rendered sanitized by write_error.
+    assert_eq!(count(&exec, "shell_filecmds::write_error(&mut emit, b\"ls\", shown, e)"), 1, "ls error path arg is the shown token (wave-30)");
+    assert_eq!(count(&exec, "shell_filecmds::write_error(&mut emit, b\"cat\", shown, e)"), 1, "cat error path arg is the shown token (wave-30)");
+    assert_eq!(count(&exec, "let shown: &[u8] = {"), 2, "shown token extracted in ls and cat branches");
     // Wave-26: write_error path emission is sanitized via
     // emit_display; no verbatim path embed remains in the writers.
     let fc = source_pins::read_anchor("init/src/shell_filecmds.rs");
