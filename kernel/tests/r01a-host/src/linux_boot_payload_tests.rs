@@ -8,10 +8,15 @@
 //! Guest boot execution stays CONDITIONAL — nothing here claims a boot.
 
 use super::linux_boot::{
-    BzImageHeader, LinuxBootError, LinuxPayload, MOCK_BZIMAGE, BZ_BOOT_FLAG_OFF,
-    BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF, BZ_SETUP_SECTS_OFF, BZ_VERSION_OFF,
-    INITRAMFS_NEWC_MAGIC, INITRAMFS_TRAILER, LINUX_INIT_GUEST_MARKER, LINUX_INIT_KERNEL_MARKER,
-    LINUX_INIT_MARKERS, linux_line_is_init_reached,
+    BzImageHeader, LinuxBootError, LinuxPayload, LinuxPayloadSelection,
+    LinuxPayloadSelectionError, MOCK_BZIMAGE, BZ_BOOT_FLAG_OFF, BZ_CODE32_START_OFF,
+    BZ_HEADER_MAGIC_OFF, BZ_SETUP_SECTS_OFF, BZ_VERSION_OFF, INITRAMFS_NEWC_MAGIC,
+    INITRAMFS_TRAILER, LINUX_GUEST_INITRAMFS_GPA, LINUX_GUEST_KERNEL_GPA, LINUX_GUEST_RAM_SIZE,
+    LINUX_INIT_GUEST_MARKER, LINUX_INIT_KERNEL_MARKER, LINUX_INIT_MARKERS,
+    LINUX_PAYLOAD_BZIMAGE_ENV, LINUX_PAYLOAD_DEFAULT_BZIMAGE_REL,
+    LINUX_PAYLOAD_DEFAULT_INITRAMFS_REL, LINUX_PAYLOAD_INITRAMFS_ENV,
+    LINUX_PAYLOAD_MAX_INITRAMFS_BYTES, LINUX_PAYLOAD_MAX_PROTECTED_BYTES,
+    linux_line_is_init_reached, resolve_linux_payload_selection, validate_linux_payload_sizes,
 };
 
 fn good_image() -> [u8; 4096] {
@@ -366,5 +371,331 @@ fn repo_payload_init_emits_the_guest_marker() {
             .windows(LINUX_INIT_GUEST_MARKER.len())
             .any(|w| w == LINUX_INIT_GUEST_MARKER),
         "repo payload /init contains the guest init marker"
+    );
+}
+
+// Lane 4 (blocker B1): payload selection has one definition in
+// linux_boot.rs, shared by kernel/build.rs via include!. The resolver is
+// pure (env values + existence probe are injected), so the full matrix
+// runs on the host: env set/unset, default present/absent, oversize.
+
+const ENV_BZ: &str = "/env/bzImage";
+const ENV_INIT: &str = "/env/initramfs.cpio";
+const DEFAULT_BZ: &str = "/kernel/payloads/linux/bzImage";
+const DEFAULT_INIT: &str = "/kernel/payloads/linux/initramfs.cpio";
+
+fn exists_among<'a>(present: &'a [&'a str]) -> impl Fn(&str) -> bool + 'a {
+    move |path| present.contains(&path)
+}
+
+#[test]
+fn selection_env_both_set_wins_over_defaults() {
+    let selection = resolve_linux_payload_selection(
+        Some(ENV_BZ),
+        Some(ENV_INIT),
+        DEFAULT_BZ,
+        DEFAULT_INIT,
+        exists_among(&[ENV_BZ, ENV_INIT, DEFAULT_BZ, DEFAULT_INIT]),
+    )
+    .expect("both env vars set and present must select env paths");
+    assert_eq!(
+        selection,
+        LinuxPayloadSelection::Env {
+            bzimage: ENV_BZ,
+            initramfs: ENV_INIT
+        }
+    );
+    assert!(selection.from_env());
+    assert_eq!(selection.bzimage(), ENV_BZ);
+    assert_eq!(selection.initramfs(), ENV_INIT);
+}
+
+#[test]
+fn selection_env_missing_file_is_refused_by_name() {
+    // bzImage env path missing (initramfs env path present).
+    assert_eq!(
+        resolve_linux_payload_selection(
+            Some(ENV_BZ),
+            Some(ENV_INIT),
+            DEFAULT_BZ,
+            DEFAULT_INIT,
+            exists_among(&[ENV_INIT]),
+        ),
+        Err(LinuxPayloadSelectionError::EnvPathMissing {
+            env_var: LINUX_PAYLOAD_BZIMAGE_ENV,
+            path: ENV_BZ
+        })
+    );
+    // Initramfs env path missing (bzImage env path present).
+    assert_eq!(
+        resolve_linux_payload_selection(
+            Some(ENV_BZ),
+            Some(ENV_INIT),
+            DEFAULT_BZ,
+            DEFAULT_INIT,
+            exists_among(&[ENV_BZ]),
+        ),
+        Err(LinuxPayloadSelectionError::EnvPathMissing {
+            env_var: LINUX_PAYLOAD_INITRAMFS_ENV,
+            path: ENV_INIT
+        })
+    );
+}
+
+#[test]
+fn selection_single_env_var_is_incomplete_never_mixed_with_default() {
+    // Even with both defaults present, one env var alone is an error
+    // naming the missing var; env and default halves are never mixed.
+    assert_eq!(
+        resolve_linux_payload_selection(
+            Some(ENV_BZ),
+            None,
+            DEFAULT_BZ,
+            DEFAULT_INIT,
+            exists_among(&[ENV_BZ, DEFAULT_BZ, DEFAULT_INIT]),
+        ),
+        Err(LinuxPayloadSelectionError::IncompleteEnv {
+            missing_env_var: LINUX_PAYLOAD_INITRAMFS_ENV
+        })
+    );
+    assert_eq!(
+        resolve_linux_payload_selection(
+            None,
+            Some(ENV_INIT),
+            DEFAULT_BZ,
+            DEFAULT_INIT,
+            exists_among(&[ENV_INIT, DEFAULT_BZ, DEFAULT_INIT]),
+        ),
+        Err(LinuxPayloadSelectionError::IncompleteEnv {
+            missing_env_var: LINUX_PAYLOAD_BZIMAGE_ENV
+        })
+    );
+}
+
+#[test]
+fn selection_defaults_used_when_env_unset_and_present() {
+    let selection = resolve_linux_payload_selection(
+        None,
+        None,
+        DEFAULT_BZ,
+        DEFAULT_INIT,
+        exists_among(&[DEFAULT_BZ, DEFAULT_INIT]),
+    )
+    .expect("unset env plus present defaults must select the defaults");
+    assert_eq!(
+        selection,
+        LinuxPayloadSelection::Default {
+            bzimage: DEFAULT_BZ,
+            initramfs: DEFAULT_INIT
+        }
+    );
+    assert!(!selection.from_env());
+}
+
+#[test]
+fn selection_no_payload_when_env_unset_and_defaults_absent() {
+    assert_eq!(
+        resolve_linux_payload_selection(
+            None,
+            None,
+            DEFAULT_BZ,
+            DEFAULT_INIT,
+            exists_among(&[]),
+        ),
+        Err(LinuxPayloadSelectionError::NoPayload)
+    );
+    // A half-present default payload is still NoPayload, never a mix.
+    for present in [&[DEFAULT_BZ][..], &[DEFAULT_INIT][..]] {
+        assert_eq!(
+            resolve_linux_payload_selection(
+                None,
+                None,
+                DEFAULT_BZ,
+                DEFAULT_INIT,
+                exists_among(present),
+            ),
+            Err(LinuxPayloadSelectionError::NoPayload)
+        );
+    }
+}
+
+#[test]
+fn selection_empty_env_value_counts_as_unset() {
+    // `VAR=` falls back to the defaults rather than naming "".
+    let selection = resolve_linux_payload_selection(
+        Some(""),
+        Some(""),
+        DEFAULT_BZ,
+        DEFAULT_INIT,
+        exists_among(&[DEFAULT_BZ, DEFAULT_INIT]),
+    )
+    .expect("empty env values must count as unset");
+    assert!(!selection.from_env());
+    // One empty plus one set is incomplete, naming the empty one.
+    assert_eq!(
+        resolve_linux_payload_selection(
+            Some(ENV_BZ),
+            Some(""),
+            DEFAULT_BZ,
+            DEFAULT_INIT,
+            exists_among(&[ENV_BZ, DEFAULT_BZ, DEFAULT_INIT]),
+        ),
+        Err(LinuxPayloadSelectionError::IncompleteEnv {
+            missing_env_var: LINUX_PAYLOAD_INITRAMFS_ENV
+        })
+    );
+    assert_eq!(
+        resolve_linux_payload_selection(
+            Some(""),
+            Some(""),
+            DEFAULT_BZ,
+            DEFAULT_INIT,
+            exists_among(&[]),
+        ),
+        Err(LinuxPayloadSelectionError::NoPayload)
+    );
+}
+
+#[test]
+fn payload_size_caps_accept_at_limit_and_refuse_over() {
+    // The caps are the fixed-layout windows in bytes: 48 MiB between the
+    // kernel and initramfs GPAs, 64 MiB from the initramfs GPA to the
+    // top of the 128 MiB guest RAM.
+    assert_eq!(LINUX_GUEST_KERNEL_GPA, 0x0100_0000);
+    assert_eq!(LINUX_GUEST_INITRAMFS_GPA, 0x0400_0000);
+    assert_eq!(LINUX_GUEST_RAM_SIZE, 128 * 1024 * 1024);
+    assert_eq!(LINUX_PAYLOAD_MAX_PROTECTED_BYTES, 48 * 1024 * 1024);
+    assert_eq!(LINUX_PAYLOAD_MAX_INITRAMFS_BYTES, 64 * 1024 * 1024);
+
+    validate_linux_payload_sizes(
+        LINUX_PAYLOAD_MAX_PROTECTED_BYTES,
+        LINUX_PAYLOAD_MAX_INITRAMFS_BYTES,
+    )
+    .expect("payloads exactly at the caps must be accepted");
+    assert_eq!(
+        validate_linux_payload_sizes(LINUX_PAYLOAD_MAX_PROTECTED_BYTES + 1, 0),
+        Err(LinuxPayloadSelectionError::OversizeBzImage {
+            protected_bytes: LINUX_PAYLOAD_MAX_PROTECTED_BYTES + 1
+        })
+    );
+    assert_eq!(
+        validate_linux_payload_sizes(0, LINUX_PAYLOAD_MAX_INITRAMFS_BYTES + 1),
+        Err(LinuxPayloadSelectionError::OversizeInitramfs {
+            initramfs_bytes: LINUX_PAYLOAD_MAX_INITRAMFS_BYTES + 1
+        })
+    );
+}
+
+#[test]
+fn repo_payload_fits_the_size_caps() {
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    let header = BzImageHeader::parse(&bz_image).expect("repo bzImage must parse");
+    validate_linux_payload_sizes(
+        header.protected_mode_size as u64,
+        std::fs::metadata(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../payloads/linux/initramfs.cpio"
+        ))
+        .expect("repo initramfs must stat")
+        .len(),
+    )
+    .expect("repo payload must fit the guest layout caps");
+}
+
+#[test]
+fn payload_selection_vocabulary_is_single_sourced() {
+    // The shared constants carry the exact env names and default paths.
+    assert_eq!(LINUX_PAYLOAD_BZIMAGE_ENV, "VERIDIAN_LINUX_BZIMAGE");
+    assert_eq!(LINUX_PAYLOAD_INITRAMFS_ENV, "VERIDIAN_LINUX_INITRAMFS");
+    assert_eq!(LINUX_PAYLOAD_DEFAULT_BZIMAGE_REL, "payloads/linux/bzImage");
+    assert_eq!(
+        LINUX_PAYLOAD_DEFAULT_INITRAMFS_REL,
+        "payloads/linux/initramfs.cpio"
+    );
+
+    let build_rs = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../build.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read kernel/build.rs: {e}"));
+    // build.rs includes linux_boot.rs verbatim and resolves through the
+    // shared resolver; it defines none of the selection vocabulary.
+    assert!(
+        build_rs.contains("src/arch/x86_64/linux_boot.rs"),
+        "build.rs must include the shared linux_boot.rs module"
+    );
+    assert!(
+        build_rs.contains("resolve_linux_payload_selection"),
+        "build.rs must select through the shared resolver"
+    );
+    assert!(
+        build_rs.contains("validate_linux_payload_sizes"),
+        "build.rs must refuse oversize payloads through the shared caps"
+    );
+    for name in [
+        "LINUX_PAYLOAD_BZIMAGE_ENV",
+        "LINUX_PAYLOAD_INITRAMFS_ENV",
+        "LINUX_PAYLOAD_DEFAULT_BZIMAGE_REL",
+        "LINUX_PAYLOAD_DEFAULT_INITRAMFS_REL",
+    ] {
+        assert!(
+            !build_rs.contains(&format!("const {name}")),
+            "build.rs must not redefine {name}; linux_boot.rs owns it"
+        );
+    }
+    // The failures the build script can emit carry the env names.
+    assert!(build_rs.contains("LINUX_PAYLOAD_BZIMAGE_ENV"));
+    assert!(build_rs.contains("LINUX_PAYLOAD_INITRAMFS_ENV"));
+
+    // The KVM runner (workspace-root relative) defaults to kernel/ + the
+    // shared relative paths, matching the build-side default.
+    let runner = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../tools/run-qemu-linux-kvm.sh"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read run-qemu-linux-kvm.sh: {e}"));
+    assert!(
+        runner.contains(&format!(
+            "kernel/{}",
+            LINUX_PAYLOAD_DEFAULT_BZIMAGE_REL
+        )),
+        "KVM runner bzImage default must be kernel/ + the shared default"
+    );
+    assert!(
+        runner.contains(&format!(
+            "kernel/{}",
+            LINUX_PAYLOAD_DEFAULT_INITRAMFS_REL
+        )),
+        "KVM runner initramfs default must be kernel/ + the shared default"
+    );
+    assert!(
+        !runner.contains("target/linux-guest/"),
+        "stale target/linux-guest/ defaults must be gone from the KVM runner"
+    );
+
+    // The layout mirrors in linux_boot.rs must match the authoritative
+    // VMX layout constants they are derived from (blocker B3 owns the
+    // layout; drift here would silently change the build-time caps).
+    let vmx = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/arch/x86_64/vmx.rs"
+    ))
+    .unwrap_or_else(|e| panic!("cannot read vmx.rs: {e}"));
+    assert!(
+        vmx.contains("const LINUX_GUEST_RAM_MIB: usize = 128;"),
+        "vmx guest RAM must stay 128 MiB to match LINUX_GUEST_RAM_SIZE"
+    );
+    assert!(
+        vmx.contains("const LINUX_KERNEL_GPA: u64 = 0x0100_0000;"),
+        "vmx kernel GPA must stay 0x0100_0000 to match the payload caps"
+    );
+    assert!(
+        vmx.contains("const LINUX_INITRAMFS_GPA: u64 = 0x0400_0000;"),
+        "vmx initramfs GPA must stay 0x0400_0000 to match the payload caps"
     );
 }

@@ -8,8 +8,8 @@ build_mode="debug"
 memory_mib=256
 mode=""
 linux_guest_debug=0
-linux_kernel_path="target/linux-guest/bzImage"
-linux_initramfs_path="target/linux-guest/initramfs.cpio"
+linux_kernel_path="kernel/payloads/linux/bzImage"
+linux_initramfs_path="kernel/payloads/linux/initramfs.cpio"
 disable_multiprocess=0
 enable_multiprocess=0
 probe_timeout_s=75
@@ -25,8 +25,8 @@ Usage:
   tools/run-qemu-linux-kvm.sh --userland-kv-smoke [--accel kvm|tcg]
 
 Options:
-  --linux-kernel-path PATH      bzImage path (default: target/linux-guest/bzImage)
-  --linux-initramfs-path PATH   initramfs.cpio path (default: target/linux-guest/initramfs.cpio)
+  --linux-kernel-path PATH      bzImage path (default: kernel/payloads/linux/bzImage)
+  --linux-initramfs-path PATH   initramfs.cpio path (default: kernel/payloads/linux/initramfs.cpio)
   --memory MiB                  QEMU RAM in MiB (default: 256)
   --release                     Build release artifacts
   --probe-timeout SECONDS       Probe timeout before LinuxGuestSmoke (default: 75)
