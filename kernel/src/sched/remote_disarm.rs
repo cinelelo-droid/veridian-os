@@ -5,12 +5,16 @@
 //! on the revoker's own CPU (`scheduler::refresh_current_io_ports` covers
 //! the local leg). A victim thread mid-timeslice on *another* CPU keeps the
 //! stale bitmap — hardware `IN`/`OUT` still passes — until its next dispatch.
-//! Decision memo `docs/tracku/FGC2-REMOTE-DISARM-DECISION.md` (design D1′)
-//! rules: send the existing targeted reschedule/kick IPI
-//! (`VCPU_KICK_IPI_VECTOR = 254`) to each affected CPU and let the dispatch
-//! rebuild that already exists (`scheduler.rs` switch path) install the
-//! post-sweep ranges. No second bitmap derivation, no new vector, no new
-//! handler lock discipline.
+//! Design D1-prime (this module header is the in-tree record; there is no
+//! standalone decision memo in-tree): send the existing targeted
+//! reschedule/preemption IPI — vector 250 (`send_preemption_ipi` in
+//! `arch/x86_64/smp.rs`, IDT entry in `arch/x86_64/idt.rs`) — to each
+//! affected CPU and let the dispatch rebuild that already exists
+//! (`scheduler.rs` switch path) install the post-sweep ranges. No second
+//! bitmap derivation, no new vector, no new handler lock discipline.
+//! Vector 254 is reserved as a future allocation and is NOT wired to any
+//! handler in-tree; no `VCPU_KICK_IPI_VECTOR` constant exists. Do not cite
+//! 254 as the kick vector.
 //!
 //! This module is the host-testable *protocol* half of D1-prime: a pure,
 //! hardware-free state machine (same pattern as `sched::lifetime` and the
@@ -74,7 +78,9 @@
 //!
 //! Until that gate runs, F-GC-2 remote stays OPEN (known-open with a named
 //! gate, per the AUD-055 precedent); this model must not be mistaken for
-//! the fix.
+//! the fix. Merging this host-testable state machine does NOT close
+//! F-GC-2 remote: the kick sender, dispatch ACK, and timeout driver are
+//! not wired, so no cross-CPU disarm happens on SMP hardware yet.
 //!
 //! This module is hardware-free so the host harness exercises the same
 //! policy the runtime wiring will use.
