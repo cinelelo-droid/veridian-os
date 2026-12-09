@@ -80,7 +80,13 @@
 //!   the specialized correlation cells, and the session
 //!   HELLO/non-HELLO grid), with snapshot proof that refused
 //!   dispatches mutate nothing — test-only, no behaviour
-//!   change and no production defect found.
+//!   change and no production defect found. Wave 23 pins the
+//!   detach lifecycle corners: an accepted `Detach`/
+//!   `DetachAck` now also forgets the FUNC table and the ping
+//!   slot (the wave-13/14 detach-survival decision reversed),
+//!   so a late `FuncResp`/`Pong` refuses
+//!   `VB_ERR_REQ_UNKNOWN` untouched and the same id is fresh
+//!   after a re-`AttachAck`.
 //!   No wire behaviour is decided (see the dispatch section).
 //! * [`route_class_family`] — class + function-family routing to a
 //!   handler id with one error variant per failure mode.
@@ -445,8 +451,11 @@ pub enum VbSessionEvent {
 /// `DETACH` names an `fh`, not an `export_id`, so `exported`,
 /// `export_id` (wave 16: the minted value stands, exactly as the
 /// flag does) and `tagged` survive a detach, leaving a re-`Attach`
-/// legal without a new `Export`. A completed `FuncResp` sets
-/// `tagged` like its request counterpart. Outside `Ready` the
+/// legal without a new `Export`; wave 23 adds that the detach
+/// pair forgets the FUNC table and the ping slot beside this
+/// sub-state (the flags above still stand). A completed
+/// `FuncResp` sets `tagged` like its request counterpart.
+/// Outside `Ready` the
 /// held value is always [`VbReadySubState::EMPTY`], so reading
 /// it in any other state reports no presence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -528,8 +537,9 @@ pub const VB_FUNC_OUTSTANDING_CAP: usize = 8;
 /// contract reserves that tag value as unattributable, and
 /// request ops never carry it, so it can never be an outstanding
 /// id. The table is mutated only by [`dispatch`] in `Ready`
-/// (record on `FuncReq`, remove on a completing `FuncResp`) and
-/// is cleared when the session leaves `Ready` — on a dispatched
+/// (record on `FuncReq`, remove on a completing `FuncResp`,
+/// forgotten by an accepted `Detach`/`DetachAck` — wave 23)
+/// and is cleared when the session leaves `Ready` — on a dispatched
 /// `BYE` into [`VbSessionState::AwaitingByeAck`], on the
 /// confirming `BYE_ACK`, and on [`VbSession::close`] alike.
 /// Outside `Ready` the held value is always
@@ -637,7 +647,9 @@ impl VbFuncCorrelation {
 /// refuses typed, never silently replaces the outstanding ping.
 /// The slot is cleared when the session leaves `Ready` — on a
 /// dispatched `BYE` into [`VbSessionState::AwaitingByeAck`], on
-/// the confirming `BYE_ACK`, and on [`VbSession::close`] alike.
+/// the confirming `BYE_ACK`, and on [`VbSession::close`] alike —
+/// and forgotten by an accepted `Detach`/`DetachAck` inside
+/// `Ready` (wave 23).
 /// Outside `Ready` no ping is outstanding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VbPingOutstanding {
@@ -1000,8 +1012,10 @@ impl Default for VbSession {
 // a second announcement names a second function). Symmetrically
 // the detach pair now clears: `DETACH` is "close one
 // attachment" and `DETACH_ACK` its confirm, so an accepted
-// `Detach`/`DetachAck` clears `attached` only (see
-// [`VbReadySubState`]); it is not gated on `attached`, because
+// `Detach`/`DetachAck` clears `attached` (wave 14:
+// `attach_acknowledged` with it; wave 23: the FUNC table and
+// ping slot are forgotten too — see [`VbReadySubState`]); it
+// is not gated on `attached`, because
 // `DETACH` on a dead `fh` is `VB_ERR_FUNCTION_UNKNOWN` — a
 // value judgement needing the handle this skeleton does not
 // hold — so a detach with nothing attached is an idempotent
@@ -1028,11 +1042,12 @@ impl Default for VbSession {
 // response), and a response already refuses typed
 // `VB_ERR_REQ_UNKNOWN` when its tag matches no in-flight
 // request — which, the request being gated, cannot have been
-// recorded pre-ACK. A response matching a request recorded
-// while acknowledged therefore still completes even after a
-// detach cleared the acknowledgement (the wave-13 detach
-// leaves outstanding entries standing, and completing an
-// issued request is not initiating one). Still NOT modeled:
+// recorded pre-ACK. The wave-14 decision that such a response
+// still completes after a detach (entries standing) is
+// REVERSED in wave 23: the detach pair forgets the FUNC table
+// and ping slot, so a late response refuses
+// `VB_ERR_REQ_UNKNOWN` untouched and the id is fresh after a
+// re-AttachAck. Still NOT modeled:
 // direction enforcement and handle *values* (the skeleton
 // holds flags and, since wave 16, the skeleton-local
 // `export_id` — never an `fh`).
@@ -1093,12 +1108,14 @@ pub enum VbDispatchOp {
     AttachAck,
     /// CTL `DETACH` (either direction): close one attachment.
     /// Accepted in `Ready` it clears `attached` (wave 13)
-    /// and `attach_acknowledged` (wave 14); `exported` and
+    /// and `attach_acknowledged` (wave 14) and forgets the
+    /// FUNC table and ping slot (wave 23); `exported` and
     /// `export_id` stand (wave 16).
     Detach,
     /// CTL `DETACH_ACK` (either direction): detach confirm.
     /// Accepted in `Ready` it clears `attached` (wave 13)
-    /// and `attach_acknowledged` (wave 14); `exported` and
+    /// and `attach_acknowledged` (wave 14) and forgets the
+    /// FUNC table and ping slot (wave 23); `exported` and
     /// `export_id` stand (wave 16).
     DetachAck,
     /// CTL `BYE` (either direction): orderly teardown. Dispatching
@@ -1439,7 +1456,7 @@ pub enum VbDispatchError {
 /// | `Ready` | `Attach`, `exported` set | `Ok(Accepted)` | `Ready`, `attached` set |
 /// | `Ready` | `AttachAck`, `exported` set | `Ok(Accepted)` | `Ready`, `attached` + ack set |
 /// | `Ready` | `Attach`/`AttachAck`, not exported | `Err(BadState)` | `Ready`, unchanged |
-/// | `Ready` | `Detach`/`DetachAck` | `Ok(Accepted)` | `Ready`, `attached` + ack cleared |
+/// | `Ready` | `Detach`/`DetachAck` | `Ok(Accepted)` | `Ready`, `attached` + ack cleared, FUNC + ping forgotten (wave 23) |
 /// | `Ready` | `FuncReq{id}`, not attach-acknowledged | `Err(BadState)` | `Ready`, unchanged |
 /// | `Ready` | `FuncReq{id}`, acked, fresh id, not full | `Ok(Accepted)` | `Ready`, `tagged`, `id` recorded |
 /// | `Ready` | `FuncReq{id}`, acked, `id` outstanding | `Err(DuplicateRequest)` | `Ready`, unchanged |
@@ -1490,7 +1507,8 @@ pub enum VbDispatchError {
 /// earlier dispatches on the same session (a refused attach
 /// sets nothing and disturbs neither outstanding table), while
 /// an accepted `Detach`/`DetachAck` clears `attached` and
-/// leaves `exported`/`tagged` standing. Wave 14 adds the
+/// leaves `exported`/`tagged` standing (wave 23: it also
+/// forgets the FUNC table and ping slot). Wave 14 adds the
 /// FUNC_REQ-before-ATTACH_ACK row: within `Ready` the
 /// `FuncReq` gate reads `attach_acknowledged`, checked before
 /// the correlation precedence above (reserved, duplicate,
@@ -1605,9 +1623,16 @@ pub const fn dispatch(
                     // clears `attach_acknowledged` with it.
                     // `exported`, the wave-16 `export_id` and
                     // `tagged` stand (no un-export op exists;
-                    // detach names an fh).
+                    // detach names an fh). Wave 23: the detach
+                    // pair also forgets the outstanding FUNC
+                    // table and the liveness slot, like `BYE` —
+                    // a late `FuncResp`/`Pong` for a forgotten
+                    // id then refuses `VB_ERR_REQ_UNKNOWN`, and
+                    // the same id is fresh after a re-AttachAck.
                     session.sub_state.attached = false;
                     session.sub_state.attach_acknowledged = false;
+                    session.func_correlation.clear();
+                    session.ping_outstanding = None;
                     Ok(VbDispatchEvent::Accepted { op, negotiated })
                 }
                 VbDispatchOp::FuncReq { request_id } => {
@@ -4292,12 +4317,13 @@ mod tests {
     }
 
     #[test]
-    fn dispatch_detach_clears_attached_only() {
+    fn dispatch_detach_clears_attached_and_forgets_correlation() {
         // Detach clearing: accepted Detach/DetachAck clear
         // `attached` and (wave 14) `attach_acknowledged` —
         // `exported` stands (no un-export op exists), `tagged`
-        // stands, outstanding FuncReq/Ping entries are
-        // untouched, and a re-attach needs no new export. A
+        // stands, and (wave 23) outstanding FuncReq/Ping
+        // entries are forgotten; a re-attach needs no new
+        // export. A
         // detach with nothing attached (never attached, or
         // exported-but-unattached) is an idempotent accepted
         // clear, never a refusal.
@@ -4335,11 +4361,12 @@ mod tests {
             })
         );
         assert_eq!(session.ready_sub_state(), exported_only);
-        assert!(session.is_func_request_outstanding(7), "detach touches no table");
-        assert_eq!(
-            session.outstanding_ping(),
-            Some(VbPingOutstanding { tag: 3, nonce: 4 })
+        assert!(
+            !session.is_func_request_outstanding(7),
+            "detach forgets the FUNC table (wave 23)"
         );
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(session.outstanding_ping(), None, "detach forgets the ping");
         // Second detach in a row: still accepted, still clear.
         assert_eq!(
             dispatch(&mut session, VbDispatchOp::DetachAck),
@@ -4389,8 +4416,9 @@ mod tests {
         // and a duplicate id refuse plain bad-state pre-ACK.
         // `FuncResp` carries no ack gate (§6 names only
         // `FUNC_REQ`): unmatched it refuses unknown-request,
-        // and a response to a request recorded while acked
-        // still completes after a detach.
+        // and (wave 23) a response to a request recorded while
+        // acked refuses unknown-request after a detach, which
+        // forgets the outstanding entry.
         let granted = VbHelloNegotiated {
             version: 1,
             features: 0,
@@ -4465,11 +4493,12 @@ mod tests {
         );
         assert!(session.is_func_request_outstanding(7));
 
-        // Detach clears the ack (exported/tagged and the
-        // outstanding entry stand): new requests refuse the
-        // gate again — duplicate id included — while the
-        // in-flight response still completes; a fresh
-        // AttachAck on the standing export re-opens the gate.
+        // Detach clears the ack (exported/tagged stand, the
+        // outstanding entry and ping are forgotten — wave 23):
+        // new requests refuse the gate again, the late
+        // in-flight response refuses unknown-request, and a
+        // fresh AttachAck on the standing export re-opens the
+        // gate with the same id fresh.
         let _ = dispatch(&mut session, VbDispatchOp::Detach);
         assert!(!session.ready_sub_state().attach_acknowledged);
         assert!(!session.ready_sub_state().attached);
@@ -4479,24 +4508,24 @@ mod tests {
                 refused,
                 "FuncReq{{request_id: {request_id}}} after Detach"
             );
-            assert!(session.is_func_request_outstanding(7), "table untouched");
-            assert_eq!(
-                session.outstanding_ping(),
-                Some(VbPingOutstanding { tag: 3, nonce: 4 })
+            assert!(
+                !session.is_func_request_outstanding(7),
+                "table forgotten at Detach, gate refusal records nothing"
             );
+            assert_eq!(session.outstanding_ping(), None);
         }
         assert_eq!(
             dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 }),
-            Ok(VbDispatchEvent::FuncRespCompleted {
+            Err(VbDispatchError::UnknownRequest {
                 request_id: 7,
-                negotiated: granted,
+                code: VB_ERR_REQ_UNKNOWN,
             }),
-            "completion of a request recorded while acked"
+            "late response after Detach forgot the entry"
         );
         assert_eq!(
             dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
             refused,
-            "still unacknowledged after the completion"
+            "still unacknowledged after the late response"
         );
         let _ = dispatch(&mut session, VbDispatchOp::AttachAck);
         assert_eq!(
@@ -5958,8 +5987,8 @@ mod tests {
     }
 
     /// Detach cleared the attachment and its acknowledgement;
-    /// the outstanding FUNC entry survives the detach
-    /// (wave-13/14: only the flags clear).
+    /// the outstanding FUNC entry is forgotten by the detach
+    /// (wave 23: flags clear, exported/tagged stand).
     fn subgrid_ready_detached() -> VbSession {
         let mut session = subgrid_ready_acked_func();
         let _ = dispatch(&mut session, VbDispatchOp::Detach);
@@ -6001,7 +6030,7 @@ mod tests {
         // attached-not-acked, attach-acknowledged, acked with
         // a FUNC outstanding, acked with the FUNC completed
         // (`tagged` standing, table empty), detached with the
-        // FUNC entry surviving, ping-only, and fully dirty;
+        // FUNC entry forgotten at detach, ping-only, and fully dirty;
         // awaiting the BYE confirm and `Closed` from the
         // dirty session (strongest origins).
         let states: [(&str, fn() -> VbSession); 12] = [
@@ -6343,8 +6372,8 @@ mod tests {
             detached.ready_sub_state(),
             want(false, false, true, true, 1)
         );
-        assert_eq!(detached.func_correlation().len(), 1);
-        assert!(detached.is_func_request_outstanding(7));
+        assert_eq!(detached.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert!(!detached.is_func_request_outstanding(7));
 
         let ping_only = subgrid_ready_ping_only();
         assert_eq!(ping_only.ready_sub_state(), VbReadySubState::EMPTY);
@@ -6382,9 +6411,10 @@ mod tests {
             want(true, true, true, false, 1)
         );
 
-        // FuncResp completes even after detach cleared the
-        // acknowledgement (no ack gate on the response);
-        // a post-detach FuncReq still refuses untouched.
+        // FuncResp refuses unknown-request after detach forgot
+        // the entry (wave 23; no ack gate on the response, the
+        // correlation itself is gone); a post-detach FuncReq
+        // still refuses the ack gate untouched.
         let mut detached_resp = subgrid_ready_detached();
         assert_eq!(
             dispatch(&mut detached_resp, VbDispatchOp::FuncReq { request_id: 10 }),
@@ -6396,15 +6426,12 @@ mod tests {
             detached_resp.ready_sub_state(),
             want(false, false, true, true, 1)
         );
-        assert_eq!(detached_resp.func_correlation().len(), 1);
+        assert_eq!(detached_resp.func_correlation(), VbFuncCorrelation::EMPTY);
         assert_eq!(
             dispatch(&mut detached_resp, VbDispatchOp::FuncResp { request_id: 7 }),
-            Ok(VbDispatchEvent::FuncRespCompleted {
+            Err(VbDispatchError::UnknownRequest {
                 request_id: 7,
-                negotiated: VbHelloNegotiated {
-                    version: 1,
-                    features: 0,
-                },
+                code: VB_ERR_REQ_UNKNOWN,
             })
         );
         assert_eq!(
@@ -6917,7 +6944,7 @@ mod tests {
         refused_cell!(ready_session(), VbDispatchOp::FuncReq { request_id: 0 },
             Err(VbDispatchError::BadState { code: VB_ERR_BAD_STATE }),
             "fresh FuncReq{0} gate beats invalid");
-        // Post-detach gate refusal preserves the surviving entry.
+        // Post-detach gate refusal preserves the forgotten (empty) tables.
         refused_cell!(subgrid_ready_detached(), VbDispatchOp::FuncReq { request_id: 10 },
             Err(VbDispatchError::BadState { code: VB_ERR_BAD_STATE }),
             "detached FuncReq{10} gate");
@@ -7498,5 +7525,258 @@ mod tests {
         assert_eq!(b.outstanding_ping(), None);
         assert!(b.is_func_request_outstanding(6));
         assert_eq!(b.func_correlation().len(), 1);
+    }
+
+    // ── Session-lifecycle corners after Detach (wave 23) ──
+
+    #[test]
+    fn detach_then_func_resp_is_unknown_request_zero_mutation() {
+        // Pin (1): an id outstanding at Detach is forgotten by
+        // the detach pair (both flavours), so its late FuncResp
+        // refuses `UnknownRequest{VB_ERR_REQ_UNKNOWN}` (exact
+        // code 9) and the post-detach snapshot is untouched.
+        assert_eq!(VB_ERR_REQ_UNKNOWN, 9);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        for detach_op in [VbDispatchOp::Detach, VbDispatchOp::DetachAck] {
+            let mut session = acked_ready_session();
+            let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 });
+            let _ = dispatch(&mut session, VbDispatchOp::Ping { tag: 3, nonce: 4 });
+            assert!(session.is_func_request_outstanding(7));
+            assert_eq!(
+                session.outstanding_ping(),
+                Some(VbPingOutstanding { tag: 3, nonce: 4 })
+            );
+            assert_eq!(
+                dispatch(&mut session, detach_op),
+                Ok(VbDispatchEvent::Accepted {
+                    op: detach_op,
+                    negotiated: granted,
+                })
+            );
+            assert_eq!(
+                session.func_correlation(),
+                VbFuncCorrelation::EMPTY,
+                "{detach_op:?} forgets the outstanding FUNC table"
+            );
+            assert!(!session.is_func_request_outstanding(7));
+            assert_eq!(
+                session.outstanding_ping(),
+                None,
+                "{detach_op:?} forgets the outstanding ping"
+            );
+            assert_eq!(
+                session.ready_sub_state(),
+                VbReadySubState {
+                    attached: false,
+                    attach_acknowledged: false,
+                    exported: true,
+                    tagged: true,
+                    export_id: 1,
+                }
+            );
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 }),
+                Err(VbDispatchError::UnknownRequest {
+                    request_id: 7,
+                    code: VB_ERR_REQ_UNKNOWN,
+                }),
+                "late FuncResp{{7}} after {detach_op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("FuncResp{{7}} after {detach_op:?}"),
+            );
+        }
+    }
+
+    #[test]
+    fn replayed_pong_after_completion_is_unknown_request_zero_mutation() {
+        // Pin (2): replaying the exact tag + nonce of an already
+        // completed Pong matches nothing (the slot was freed by
+        // the completion) and refuses
+        // `UnknownRequest{VB_ERR_REQ_UNKNOWN}` (exact code 9)
+        // with the post-completion snapshot untouched.
+        assert_eq!(VB_ERR_REQ_UNKNOWN, 9);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = ready_session();
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 11, nonce: 77 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Ping { tag: 11, nonce: 77 },
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 11, nonce: 77 }),
+            Ok(VbDispatchEvent::PongCompleted {
+                tag: 11,
+                nonce: 77,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.outstanding_ping(), None);
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 11, nonce: 77 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 11,
+                code: VB_ERR_REQ_UNKNOWN,
+            }),
+            "replayed Pong{{11,77}}"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("replayed Pong{{11,77}}"),
+        );
+    }
+
+    #[test]
+    fn pong_after_detach_is_unknown_request_zero_mutation() {
+        // Pin (3): a ping outstanding at Detach is forgotten by
+        // the detach pair (both flavours), so its late Pong —
+        // tag and nonce both as recorded — refuses
+        // `UnknownRequest{VB_ERR_REQ_UNKNOWN}` (exact code 9,
+        // the refusal carrying the Pong's tag) with the
+        // post-detach snapshot untouched.
+        assert_eq!(VB_ERR_REQ_UNKNOWN, 9);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        for detach_op in [VbDispatchOp::Detach, VbDispatchOp::DetachAck] {
+            let mut session = acked_ready_session();
+            let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 });
+            let _ = dispatch(&mut session, VbDispatchOp::Ping { tag: 3, nonce: 4 });
+            assert_eq!(
+                session.outstanding_ping(),
+                Some(VbPingOutstanding { tag: 3, nonce: 4 })
+            );
+            assert_eq!(
+                dispatch(&mut session, detach_op),
+                Ok(VbDispatchEvent::Accepted {
+                    op: detach_op,
+                    negotiated: granted,
+                })
+            );
+            assert_eq!(session.outstanding_ping(), None);
+            assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::Pong { tag: 3, nonce: 4 }),
+                Err(VbDispatchError::UnknownRequest {
+                    request_id: 3,
+                    code: VB_ERR_REQ_UNKNOWN,
+                }),
+                "late Pong{{3,4}} after {detach_op:?}"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("Pong{{3,4}} after {detach_op:?}"),
+            );
+        }
+    }
+
+    #[test]
+    fn detach_then_reattach_same_func_id_issues_fresh_accepted() {
+        // Pin (4): Detach forgets the FUNC correlation, so no
+        // stale entry survives into the next attachment: a
+        // second HELLO refuses bad-state untouched, an Attach
+        // send alone does not re-open the FuncReq gate, and
+        // after the fresh AttachAck the same id issues a fresh
+        // `Accepted` (never `DuplicateRequest`).
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = acked_ready_session();
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 });
+        let _ = dispatch(&mut session, VbDispatchOp::Ping { tag: 3, nonce: 4 });
+        assert!(session.is_func_request_outstanding(7));
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Detach),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Detach,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(session.outstanding_ping(), None);
+        // A second HELLO in Ready refuses bad-state (exact code
+        // 5), snapshot untouched: it neither reopens nor
+        // renegotiates the detached session.
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::RefusedBadState {
+                code: VB_ERR_BAD_STATE,
+            }
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("second HELLO after Detach"),
+        );
+        // Attach send alone does not set the acknowledgement:
+        // the same id still refuses the gate, untouched.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Attach),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Attach,
+                negotiated: granted,
+            })
+        );
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            })
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("FuncReq{{7}} after Attach only"),
+        );
+        // The fresh AttachAck re-opens the gate and the same id
+        // is fresh: Accepted, recorded, exactly once.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::AttachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::AttachAck,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 7 },
+                negotiated: granted,
+            }),
+            "same id after Detach + re-AttachAck is fresh, not duplicate"
+        );
+        assert!(session.is_func_request_outstanding(7));
+        assert_eq!(session.func_correlation().len(), 1);
+        assert_eq!(
+            session.ready_sub_state(),
+            VbReadySubState {
+                attached: true,
+                attach_acknowledged: true,
+                exported: true,
+                tagged: true,
+                export_id: 1,
+            }
+        );
+        assert_eq!(session.outstanding_ping(), None);
     }
 }
