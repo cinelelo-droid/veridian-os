@@ -2,51 +2,22 @@
 #![no_main]
 
 use core::panic::PanicInfo;
-use libveridian::ipc::{LookupRequest, OP_LOOKUP, OP_REGISTER, RegisterRequest, ServiceName};
+use libveridian::ipc::{LookupRequest, OP_LOOKUP, OP_REGISTER, RegisterRequest};
 use libveridian::syscalls::{ipc_receive, ipc_reply_recv, print};
 use libveridian::types::{
     CHILD_CSPACE_REGISTRY_SLOT, CapRights, CapType, Capability, MessageRegisters, RecvOutput,
 };
 
+mod table;
+
+use table::ServiceTable;
+
 const MAX_SERVICES: usize = 32;
-
-struct Registry {
-    services: [(ServiceName, u64); MAX_SERVICES],
-    count: usize,
-}
-
-impl Registry {
-    const fn new() -> Self {
-        Self {
-            services: [(ServiceName([0; 32]), 0); MAX_SERVICES],
-            count: 0,
-        }
-    }
-
-    fn register(&mut self, name: ServiceName, cap: u64) -> bool {
-        if self.count >= MAX_SERVICES {
-            return false;
-        }
-        self.services[self.count] = (name, cap);
-        self.count += 1;
-        true
-    }
-
-    fn lookup(&self, name: &ServiceName) -> Option<u64> {
-        let target = name.to_str();
-        for i in 0..self.count {
-            if self.services[i].0.to_str() == target {
-                return Some(self.services[i].1);
-            }
-        }
-        None
-    }
-}
 
 #[unsafe(no_mangle)]
 pub extern "C" fn _start() -> ! {
     let endpoint = CHILD_CSPACE_REGISTRY_SLOT;
-    let mut registry = Registry::new();
+    let mut registry = ServiceTable::<MAX_SERVICES>::new();
     let mut out = RecvOutput::new();
 
     // Initial receive (no reply)
@@ -82,7 +53,7 @@ pub extern "C" fn _start() -> ! {
                 if let Some(req) = RegisterRequest::from_message(&msg) {
                     if out.extra_caps_count > 0 {
                         let cap_cptr = out.cap_slots[0];
-                        if !registry.register(req.name, cap_cptr) {
+                        if !registry.register(req.name.into_words(), cap_cptr) {
                             status = 3; // REGISTRY_FULL
                         }
                     } else {
@@ -94,7 +65,7 @@ pub extern "C" fn _start() -> ! {
             }
             OP_LOOKUP => {
                 if let Some(req) = LookupRequest::from_message(&msg) {
-                    if let Some(cap) = registry.lookup(&req.name) {
+                    if let Some(cap) = registry.lookup(&req.name.into_words()) {
                         status = 0; // OK
                         reply_cap = Some(cap);
                     } else {
