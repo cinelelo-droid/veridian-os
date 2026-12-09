@@ -4079,4 +4079,185 @@ mod tests {
         assert!(eof.header.result.is_ok());
         assert_eq!(eof.bytes, 0);
     }
+
+    // -- Long-file read path: standalone reads past the 4096 cap ---------
+    //
+    // Wave-18 adjudicated exception (see the `D1BlockDriver` docs):
+    // larger D1 files remain available through the standalone
+    // read-only `BlockVfsTransport`; only the writable `VfsServer`
+    // seam caps file contents at `VFS_MOCK_MAX_FILE_SIZE` (4096).
+    // `send_read` clamps `min(available, buf.len)` per sector with
+    // exact copies, so a >4096 image entry must read back in full
+    // through the standalone transport even though `seed` refuses
+    // it. The pins below construct >4096 entries directly in the
+    // sector image (the `image` helper), pin the `seed` refusal at
+    // the writable seam, and assert full-count, content-identical
+    // standalone reads with honest cursor and EOF behavior.
+
+    fn long_file_pattern(n: usize) -> Vec<u8> {
+        // Position-sensitive bytes: the sector term makes any
+        // one-sector skip or repeat visible to a full comparison.
+        (0..n)
+            .map(|i| {
+                ((i.wrapping_mul(37) ^ (i >> 4) ^ ((i / D1_SECTOR_SIZE).wrapping_mul(101))) & 0xFF)
+                    as u8
+            })
+            .collect()
+    }
+
+    #[test]
+    fn block_longfile_seed_refuses_5000b_and_8192b_entries() {
+        assert_eq!(VFS_MOCK_MAX_FILE_SIZE, 4096);
+        for size in [5000usize, 8192] {
+            let data = long_file_pattern(size);
+            // The image parses (the standalone transport accepts
+            // it); only the writable seeding seam refuses.
+            let driver = D1BlockDriver::new(image(&[(b"big", 1, &data)])).unwrap();
+            let mut fs = InMemoryMockFs::new();
+            assert_eq!(
+                driver.seed(&mut fs).err(),
+                Some(VfsError::FileTooLarge),
+                "size {size}"
+            );
+            assert!(fs.lookup(&npb("/big")).is_err(), "size {size}");
+        }
+
+        // Seeding stops at the oversize entry: an earlier entry in
+        // the same image has already landed byte-identically.
+        let small = long_file_pattern(300);
+        let big = long_file_pattern(5000);
+        let driver =
+            D1BlockDriver::new(image(&[(b"small", 1, &small), (b"big", 2, &big)])).unwrap();
+        let mut fs = InMemoryMockFs::new();
+        assert_eq!(driver.seed(&mut fs).err(), Some(VfsError::FileTooLarge));
+        assert_eq!(fs_read(&fs, "/small"), small);
+        assert!(fs.lookup(&npb("/big")).is_err());
+    }
+
+    #[test]
+    fn block_longfile_standalone_read_5000b_full_count_across_sectors() {
+        let data = long_file_pattern(5000);
+        let mut transport = transport(image(&[(b"long", 1, &data)]));
+        let handle = open(&mut transport, b"long").handle;
+        assert_eq!(cap_stat_size(&mut transport, handle), 5000);
+
+        // Incremental reads cross the 4096 cap and nine sector
+        // boundaries with the cursor advancing by each count.
+        let mut gathered: Vec<u8> = Vec::new();
+        let mut chunk = [0u8; 1000];
+        for expected_cursor in [1000i64, 2000, 3000, 4000, 5000] {
+            let response = read(&mut transport, handle, &mut chunk);
+            assert!(response.header.result.is_ok());
+            assert_eq!(response.bytes, 1000);
+            gathered.extend_from_slice(&chunk);
+            assert_eq!(
+                seek(&mut transport, handle, 0, SeekWhence::Cur).offset,
+                expected_cursor
+            );
+        }
+        assert_eq!(gathered, data);
+
+        // EOF re-read: honest zero, buffer untouched.
+        let mut eof_buf = [0xEEu8; 16];
+        let eof = read(&mut transport, handle, &mut eof_buf);
+        assert!(eof.header.result.is_ok());
+        assert_eq!(eof.bytes, 0);
+        assert!(eof_buf.iter().all(|&byte| byte == 0xEE));
+
+        // Single-shot exact-size read returns the full 5000 bytes:
+        // the standalone path is not clamped to the 4096 server cap.
+        assert_eq!(seek(&mut transport, handle, 0, SeekWhence::Set).offset, 0);
+        let mut out = vec![0xEEu8; 5000];
+        let response = read(&mut transport, handle, &mut out);
+        assert!(response.header.result.is_ok());
+        assert_eq!(response.bytes, 5000);
+        assert_eq!(out, data);
+        assert_eq!(
+            seek(&mut transport, handle, 0, SeekWhence::Cur).offset,
+            5000
+        );
+        let mut again = [0xEEu8; 16];
+        let eof = read(&mut transport, handle, &mut again);
+        assert!(eof.header.result.is_ok());
+        assert_eq!(eof.bytes, 0);
+        assert!(again.iter().all(|&byte| byte == 0xEE));
+
+        // A seek straddling the cap boundary reads across it exactly.
+        assert_eq!(
+            seek(&mut transport, handle, 4090, SeekWhence::Set).offset,
+            4090
+        );
+        let mut window = [0u8; 20];
+        let response = read(&mut transport, handle, &mut window);
+        assert_eq!(response.bytes, 20);
+        assert_eq!(&window, &data[4090..4110]);
+    }
+
+    #[test]
+    fn block_longfile_standalone_read_8192b_exact_full_count() {
+        // Exactly two cap lengths (16 data sectors): the oversize
+        // read buffer returns the full 8192 bytes, no byte past the
+        // count is touched, and the EOF re-read is an honest zero.
+        let data = long_file_pattern(8192);
+        let mut transport = transport(image(&[(b"exact8k", 1, &data)]));
+        let handle = open(&mut transport, b"exact8k").handle;
+        assert_eq!(cap_stat_size(&mut transport, handle), 8192);
+
+        let mut out = vec![0xEEu8; 8193];
+        let response = read(&mut transport, handle, &mut out);
+        assert!(response.header.result.is_ok());
+        assert_eq!(response.bytes, 8192);
+        assert_eq!(&out[..8192], data.as_slice());
+        assert_eq!(out[8192], 0xEE, "byte past the count must be untouched");
+        assert_eq!(
+            seek(&mut transport, handle, 0, SeekWhence::Cur).offset,
+            8192
+        );
+
+        let mut again = [0xEEu8; 32];
+        let eof = read(&mut transport, handle, &mut again);
+        assert!(eof.header.result.is_ok());
+        assert_eq!(eof.bytes, 0);
+        assert!(again.iter().all(|&byte| byte == 0xEE));
+    }
+
+    #[test]
+    fn block_longfile_4096_exact_read_identity_and_flush_roundtrip() {
+        // Exact-cap identity through the standalone transport with
+        // an exact-size buffer (the oversize-buffer leg is pinned
+        // by `block_cap_boundary_direct_oversize_read_short_reads_4096`).
+        let data = long_file_pattern(4096);
+        let mut standalone = transport(image(&[(b"cap", 1, &data)]));
+        let handle = open(&mut standalone, b"cap").handle;
+        let mut out = vec![0u8; 4096];
+        let response = read(&mut standalone, handle, &mut out);
+        assert!(response.header.result.is_ok());
+        assert_eq!(response.bytes, 4096);
+        assert_eq!(out, data);
+        assert_eq!(
+            seek(&mut standalone, handle, 0, SeekWhence::Cur).offset,
+            4096
+        );
+        let mut eof_buf = [0xEEu8; 8];
+        let eof = read(&mut standalone, handle, &mut eof_buf);
+        assert!(eof.header.result.is_ok());
+        assert_eq!(eof.bytes, 0);
+        assert!(eof_buf.iter().all(|&byte| byte == 0xEE));
+
+        // The writable seam accepts the exact-cap file: seed/flush
+        // round-trips it byte-identically and the flushed sectors
+        // read back identically through the standalone transport.
+        let mut driver = D1BlockDriver::new(image(&[(b"cap", 1, &data)])).unwrap();
+        let mut fs = InMemoryMockFs::new();
+        driver.seed(&mut fs).unwrap();
+        assert_eq!(fs_read(&fs, "/cap"), data);
+        driver.flush(&fs).unwrap();
+        let mut reopened = transport(driver.sectors().clone());
+        let handle = open(&mut reopened, b"cap").handle;
+        let mut out2 = vec![0u8; 4096];
+        let response = read(&mut reopened, handle, &mut out2);
+        assert!(response.header.result.is_ok());
+        assert_eq!(response.bytes, 4096);
+        assert_eq!(out2, data);
+    }
 }
