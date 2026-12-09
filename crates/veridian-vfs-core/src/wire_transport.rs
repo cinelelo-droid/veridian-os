@@ -4694,4 +4694,117 @@ mod tests {
         assert!(r2.header.result.is_ok());
         assert_eq!(r2.bytes, 0);
     }
+
+    /// Guest-ceiling pin (wave 32 lane 2): the init guest runtime
+    /// send_words guard rejects more than 8 words in one send
+    /// (init/src/runtime.rs).  Every host wire message is already a
+    /// sequence of 64-byte frames, and each frame converts to
+    /// exactly 8 words, so an oversize payload crosses as many
+    /// legal per-send frames and never needs one oversize send.
+    /// This pins the value tie between the host frame size and the
+    /// guest ceiling, and proves the three maximal host messages
+    /// (two-path request at both path caps, data payload at the
+    /// data-plane cap, reply at the reply cap) are frame sequences
+    /// whose every frame is one legal 8-word send.
+    #[test]
+    fn wire_frames_respect_guest_eight_word_send_ceiling() {
+        assert_eq!(crate::wire_codec::WIRE_FRAME_WORDS, 8);
+        assert_eq!(WIRE_FRAME_BYTES, 64);
+
+        fn assert_each_frame_is_one_legal_send(msg: &[u8], label: &str) -> usize {
+            assert_eq!(msg.len() % WIRE_FRAME_BYTES, 0, "{label}");
+            let mut frames = 0usize;
+            for frame in msg.chunks(WIRE_FRAME_BYTES) {
+                let words = frame_to_words(frame).unwrap();
+                assert_eq!(words.len(), 8, "{label}");
+                let mut back = [0u8; WIRE_FRAME_BYTES];
+                words_to_frame(&words, &mut back).unwrap();
+                assert_eq!(&back, frame, "{label}");
+                frames += 1;
+            }
+            frames
+        }
+
+        // Maximal two-path request: both paths at the 4096 cap.
+        let first = path_pattern(WIRE_MAX_PATH_LEN);
+        let second = path_pattern(WIRE_MAX_PATH_LEN);
+        let wire = WireRequest {
+            opcode: VfsOpcode::Rename,
+            request_id: 7,
+            pid: ProcessId::new(1),
+            handle: VfsHandle::INVALID,
+            aux0: 0,
+            aux1: 0,
+            path: &first,
+        };
+        let mut req_buf = vec![0xEEu8; WIRE_REQUEST_BUF_BYTES];
+        let req_len = encode_request_two_path(&mut req_buf, &wire, &second).unwrap();
+        assert_eq!(req_len, WIRE_REQUEST_BUF_BYTES);
+        let req_frames =
+            assert_each_frame_is_one_legal_send(&req_buf[..req_len], "max request");
+        assert_eq!(req_frames, 130, "max request spans many sends");
+
+        // Maximal data payload: 4096 bytes in 129 frames.
+        let data_msg = encode_data_ok(&data_pattern(WIRE_DATA_MAX_LEN));
+        assert_eq!(data_msg.len(), WIRE_DATA_BUF_BYTES);
+        let data_frames =
+            assert_each_frame_is_one_legal_send(&data_msg, "max data");
+        assert_eq!(data_frames, 129, "max data spans many sends");
+
+        // Maximal reply payload at the framing cap.
+        let mut reply_buf = vec![0xEEu8; WIRE_REPLY_BUF_BYTES];
+        let reply_len = encode_reply(
+            &mut reply_buf,
+            VfsOpcode::ReadDir,
+            9,
+            ProcessId::new(1),
+            VfsResultCode(0),
+            ReadDirResponse::payload_size(),
+            &data_pattern(WIRE_REPLY_MAX_PAYLOAD),
+        )
+        .unwrap();
+        assert_eq!(reply_len, WIRE_REPLY_BUF_BYTES);
+        let reply_frames =
+            assert_each_frame_is_one_legal_send(&reply_buf[..reply_len], "max reply");
+        assert_eq!(reply_frames, 5, "max reply spans several sends");
+    }
+
+    /// Chunk-ordering pin (wave 32 lane 2): the sequential data
+    /// plane has no chunk ids, so a duplicated chunk (chunk 0
+    /// delivered again in chunk 1's position) or swapped chunks
+    /// surface as a wrong-offset refusal, never as silently
+    /// reordered bytes.  Truncated streams are pinned by the
+    /// every-prefix loop in the hostile-fields test above.
+    #[test]
+    fn wire_data_duplicate_and_swapped_chunks_refused() {
+        let payload = data_pattern(200);
+        let good = encode_data_ok(&payload);
+        assert_eq!(good.len(), 576);
+        let mut out = [0u8; 200];
+        assert_eq!(decode_data(&good, &mut out).unwrap(), 200);
+        assert_eq!(out, payload[..]);
+
+        // Chunk pair layout: chunk i header frame at 64 + i*128,
+        // payload frame right after it.  Duplicate chunk 0 over
+        // chunk 1 (frames 64..192 copied to 192..320): the header
+        // offset 0 mismatches the sequential position 64.
+        let mut dup = good.clone();
+        dup[192..320].copy_from_slice(&good[64..192]);
+        assert_eq!(
+            decode_data(&dup, &mut out),
+            Err(VfsError::InvalidInput),
+            "duplicated chunk"
+        );
+
+        // Swap chunks 1 and 2 (192..320 with 320..448): the first
+        // swapped header carries offset 128 at position 64.
+        let mut swapped = good.clone();
+        swapped[192..320].copy_from_slice(&good[320..448]);
+        swapped[320..448].copy_from_slice(&good[192..320]);
+        assert_eq!(
+            decode_data(&swapped, &mut out),
+            Err(VfsError::InvalidInput),
+            "swapped chunks"
+        );
+    }
 }
