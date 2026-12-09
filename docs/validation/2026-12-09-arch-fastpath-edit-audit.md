@@ -1253,3 +1253,107 @@ veridian-kernel`) exit 0; filtered `push_recv` 5/5,
 Evidence grade: TESTED (host pins + kernel check), never
 booted; QEMU absent. SMP boot validation (sec12 step 7)
 remains owed.
+
+## Lane 7 sec24 append: release_unentered_claim self-relock reachable (arm A), locked variant landed
+
+Branch `orch2/lane7-sec24` from `8d7163eff` (wave-25 tip).
+Resolves the sec23 residual above. Line numbers are post-fix
+at this base unless marked pre-fix. **Verdict: reachable for
+arm A; fixed minimally in `scheduler.rs` only.**
+
+**Lock-state table.** `CORE_QUEUES` is
+`[spin::Mutex<CoreQueue>; 4]` (`scheduler.rs:178`, pre-fix):
+non-reentrant, so any re-lock by the holder deadlocks that
+CPU. Every `do_switch_inner` caller holds
+`CORE_QUEUES[cpu]` across the call: `yield_now` (`:2314`
+post-fix, via `reschedule_current_inner`), `timer_tick`
+try_lock (`:2128` pre-fix) via `timer_tick_inner` ->
+`reschedule_current_inner`, `block_current` (`:2329`),
+`suspend_thread_identity` Running arm (`:2791`, same-cpu
+guarded), `fastpath_switch` (`:3891`). The unlocked
+`release_unentered_claim` requeued via
+`enqueue_ready_identity`, which locks `CORE_QUEUES[cpu]`
+(`:1433` post-fix): any firing do_switch arm self-relocks.
+The fourth site, `execute_switch` `:4417` post-fix (defensive
+cpu>=4 arm), runs after every caller has dropped the queue
+lock (`yield_now`/`block_current`/`fastpath_switch` scoped
+blocks, `suspend_thread_identity` loop exit, `timer_tick`
+scope end) and stays unlocked-correct.
+
+**Arm A (destination revalidation, sites pre-fix
+`:2013,2054,2059`; post-fix `:2035,2076,2081`) — REACHABLE.**
+The release guard (shared `unclaim_to_ready`, `:1332`)
+proceeds only for Running + active-on-this-cpu +
+switch_out-none, so a firing arm A reaches the re-lock only
+when the failing conjunct is `assigned_cpu` or `!dying`
+(`:2027`). Dying is excluded: the only setter is delete
+phase 1 (`:3741`, pre-fix `:3719`), gated by
+`delete_admissible` refusing Running/active targets, and it
+publishes Inactive in the same critical section, which the
+release guard would refuse anyway. Assignment is not
+excluded: `set_affinity_identity` (`:2914`) snapshots
+state/is_active/assigned under the TCB lock (`:2943`),
+drops it, and its non-Ready branch guards only on the
+snapshot (`:3021`) before writing `assigned_cpu` (`:3030`)
+under a generation+dying recheck only. A Suspended thread
+(snapshot passes: not Ready/Blocked/Running/active) can be
+resumed (`:2895` post-fix Ready publish under the queue
+lock) and claimed (`state=Running`, `active=Some(cpu)`,
+assigned==cpu) by a queue-lock holder on cpuA between the
+snapshot and the setter; the setter on cpuB then moves the
+assignment under the claim, arm A fires, the guard passes,
+and the old code re-locked the held spin mutex. Other
+arm-A mutators were excluded by census: wake arms refuse
+Running (timer/unblock state matches), remote
+`begin_switch_out` needs `active==its cpu` plus that cpu's
+queue lock, mailbox drain (`:1639` post-fix) needs
+Ready+migrating, and entry deletion needs the phase-1
+Inactive publish first.
+
+**Arms B/C (old fence broken) — not demonstrated reachable.**
+Non-idle callers install the fence via
+`begin_switch_out_locked` (`switch_out=Some` +
+`state=SwitchingOut` atomically, pre-fix `:1298-1299`) in
+the same queue-lock hold just before claiming. Between
+install and check, the only fence removers are
+`cancel_switch_out_locked` callers (same-cpu do_switch arms
+and the fastpath else-arm, all queue-lock serialized;
+`execute_switch` cpu>=4 cancel needs a published
+PendingSwitch for the current epoch, which cannot exist
+yet) and `complete_switch_out_record`, which restores the
+fence on epoch mismatch. Idle-old calls skip B/C entirely.
+The locked variant covers these sites regardless.
+
+**Fix.** `release_unentered_claim` (unlocked, `:1309`) and
+new `release_unentered_claim_locked` (`:1322`) share
+`unclaim_to_ready` (`:1332`); all three do_switch sites use
+the locked variant, which requeues via
+`push_ready_checked_inner(q, ...)` on the already-held
+queue (no IPI is lost: every do_switch caller's cpu is its
+current cpu, suspend's Running arm included). Mirrors the
+resume/migrate already-locked checked-linker pattern.
+Failing-pin-first: the sec24 pin failed pre-fix (0 locked
+sites), passes post-fix; the sec23 census pin was updated
+for the one new checked-linker call and the release census
+(3+1 unlocked becomes 0+1, locked 3).
+
+**Residual (documented, not fixed here).** The affinity
+snapshot-to-setter gap itself remains: after the fix, the
+raced interleaving above leaves the thread Ready with the
+new assignment but queued nowhere (the checked linker
+refuses the assignment mismatch), instead of deadlocking
+the CPU. Closing it needs a state/active recheck under the
+TCB lock at the setter (`:3024` post-fix region); recorded
+for the integrator as a separate lane item.
+
+Pins: `sec24_release_unentered_claim_locked_variant_pin`
+new (locked census 3+0 in do_switch, unlocked census 1 in
+execute_switch, locked body checked-linker-only, shared
+guard needles, affinity snapshot<guard<setter order, fence
+install + epoch-guard anchors). Gates observed: kernel
+check from `/tmp` (`cargo check -p veridian-kernel` via
+`--manifest-path`) exit 0; filtered `sec24` 1/1, `sec23`
+1/1, `push_recv` 6/6, `usercopy_plan` 40/40 host tests pass
+(`CARGO_TARGET_DIR=/home/leonardo/veridian-os/target`,
+`RUST_MIN_STACK=67108864`). Evidence grade: TESTED only;
+no QEMU on host, never booted.
