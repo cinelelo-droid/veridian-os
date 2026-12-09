@@ -7415,3 +7415,162 @@ fn process_exit_mapped_refusal_preflight_pin() {
         "the mapped-frame refusal must precede every object free"
     );
 }
+
+// ---------------------------------------------------------------------
+// Wave-27 Lane 3 (proc26): partial-overlap hardening of
+// untyped_has_mapped_frame (Lane 8 wave-25 LOW). The old predicate
+// required strict containment (phys >= base and phys + flen <=
+// base + len), so a mapped frame straddling either edge of a
+// candidate untyped range missed the destroy refusal and its phys
+// could return to the PMM under a live PTE. Reachability was
+// re-falsified harder, links pinned below: (1) the only FrameObject
+// mints in the registry are the Frame and IoMem arms of
+// retype_into_slot, both fed by UntypedMemory::retype, which refuses
+// any child extent past the parent end and places the child at
+// parent base plus the aligned watermark, so every frame is fully
+// contained in its parent untyped; (2) Frame and IoMem retype force
+// count 1 at size_bits 12, so no frame is larger than one page and
+// no engulfing mint exists; (3) phys_base and size_bits have no
+// post-mint setters (field census: no assignments outside the two
+// mint sites), and with_frame_mut closures only add or remove
+// mappings; (4) untypeds are minted only by create_root_cspace (no
+// nested untyped retype: validate_retype_request rejects Untyped),
+// six construction sites, the PMM-backed ones buddy-disjoint by
+// pop-from-free-list allocation, the reserved one a 4 KiB subset of
+// the first non-usable boot region, the framebuffer one rounded up
+// to a power of two (the one mint whose range can extend past its
+// source region, still MMIO side). So no reachable frame partially
+// overlaps a candidate untyped today. The hardening to overlap form
+// (phys < base + len and base < phys + flen) is defense in depth: it
+// catches head, tail, and engulfing straddles at predicate level
+// while preserving every contained and disjoint verdict, proven by
+// the mirror grid below (containment implies overlap; disjoint
+// implies no overlap; adjacency on either side stays clear).
+// ---------------------------------------------------------------------
+
+/// Mirror demonstration plus production source pin for the overlap
+/// hardening of untyped_has_mapped_frame.
+#[test]
+fn arg_block_cspace_destroy_untyped_overlap_hardening_pin() {
+    // Old containment mirror: straddles miss, contained hits.
+    let old_hit = |phys: u64, flen: u64, base: u64, len: u64, mapped: bool| {
+        phys >= base && phys + flen <= base + len && mapped
+    };
+    // New overlap mirror: any shared byte hits, adjacency clears.
+    let new_hit = |phys: u64, flen: u64, base: u64, len: u64, mapped: bool| {
+        phys < base + len && base < phys + flen && mapped
+    };
+    let (base, len) = (0x10_0000u64, 0x10_0000u64); // [1 MiB, 2 MiB)
+    // Defect at predicate level, pre-fix shape: both straddles and
+    // the engulfing frame miss containment.
+    assert!(!old_hit(0x1F_F800, 0x1000, base, len, true), "old form misses tail straddle");
+    assert!(!old_hit(0x0F_F800, 0x1000, base, len, true), "old form misses head straddle");
+    assert!(!old_hit(0x0F_F800, 0x20_0000, base, len, true), "old form misses engulfing frame");
+    // Hardened form: straddles and engulfing now detected.
+    assert!(new_hit(0x1F_F800, 0x1000, base, len, true), "overlap form catches tail straddle");
+    assert!(new_hit(0x0F_F800, 0x1000, base, len, true), "overlap form catches head straddle");
+    assert!(new_hit(0x0F_F800, 0x20_0000, base, len, true), "overlap form catches engulfing frame");
+    // Semantics preserved on contained and disjoint shapes.
+    assert!(new_hit(0x18_0000, 0x1000, base, len, true), "contained mapped frame still detected");
+    assert!(new_hit(base, len, base, len, true), "exact-fit frame still detected");
+    assert!(!new_hit(0x20_0000, 0x1000, base, len, true), "adjacent-after frame still clear");
+    assert!(!new_hit(0x0F_F000, 0x1000, base, len, true), "adjacent-before frame still clear");
+    assert!(!new_hit(0x30_0000, 0x1000, base, len, true), "far disjoint frame still clear");
+    assert!(!new_hit(0x18_0000, 0x1000, base, len, false), "unmapped contained frame still ignored");
+    assert!(!new_hit(0x1F_F800, 0x1000, base, len, false), "unmapped straddle still ignored");
+    // Grid proof of the preservation directions: containment always
+    // implies overlap (nothing previously caught is missed), and
+    // disjointness always implies no overlap (nothing newly caught
+    // was disjoint).
+    for &glen in &[0x1000u64, 0x1_0000, 0x10_0000] {
+        for &gflen in &[0x1000u64, 0x8000, 0x20_0000] {
+            let mut off: i128 = -(0x20_0000) - 0x1000;
+            while off <= 0x20_0000 + 0x1000 {
+                let phys = base as i128 + off;
+                let (b128, l128, f128) = (base as i128, glen as i128, gflen as i128);
+                let old = phys >= b128 && phys + f128 <= b128 + l128;
+                let new = phys < b128 + l128 && b128 < phys + f128;
+                let disjoint = phys + f128 <= b128 || b128 + l128 <= phys;
+                assert!(!old || new, "containment must imply overlap (phys {phys:#x} flen {gflen:#x} len {glen:#x})");
+                assert!(!disjoint || !new, "disjoint must imply no overlap (phys {phys:#x} flen {gflen:#x} len {glen:#x})");
+                off += 0x800;
+            }
+        }
+    }
+
+    // Production binding: helper carries the overlap form, the
+    // containment form is gone from it, and the live-mapping
+    // conjunct survives.
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    let helper = window_from(
+        &space,
+        "fn untyped_has_mapped_frame(&self, untyped_id: u64) -> bool",
+        "fn frame_has_live_mappings(&self, frame_id: u64) -> bool",
+    );
+    assert!(
+        helper.contains("phys < base + len") && helper.contains("base < phys + flen"),
+        "production predicate must use overlap form"
+    );
+    assert!(
+        !helper.contains("phys >= base") && !helper.contains("phys + flen <= base + len"),
+        "strict containment form must be gone from the helper"
+    );
+    assert!(
+        helper.contains(".mappings()") && helper.contains("any(|slot| slot.is_some())"),
+        "helper must still require a live mapping slot"
+    );
+
+    // Reachability links (1)-(4) from the header, source-pinned.
+    assert_eq!(
+        space.matches("alloc_frame(FrameObject {").count(),
+        2,
+        "the registry FrameObject is minted only by the Frame and IoMem retype arms"
+    );
+    assert_eq!(
+        space.matches("phys_base: retyped.phys_base,").count(),
+        3,
+        "Frame, IoMem, and Tcb mints take phys from UntypedMemory::retype output (the Tcb arm stores it as _phys_base)"
+    );
+    let validate = window_from(
+        &space,
+        "fn validate_retype_request(",
+        "fn create_root_cspace(",
+    );
+    assert_eq!(
+        validate.matches("if count != 1 {").count(),
+        6,
+        "every supported retype kind forces count 1 (no multi-object frame mint)"
+    );
+    assert!(
+        validate.contains("Frame retype expects size_bits=12")
+            && validate.contains("IoMem retype expects size_bits=12")
+            && validate.contains("object type not supported by SYS_RETYPE"),
+        "Frame and IoMem mints are single 4 KiB pages; Untyped retype is rejected (no nested untypeds)"
+    );
+    let untyped = crate::source_pins::read_anchor("kernel/src/cap/untyped.rs");
+    let retype = window_from(&untyped, "pub fn retype(", "pub fn reset(");
+    assert!(
+        retype.contains("end > self.size()")
+            && retype.contains("self.base.as_u64() + aligned_watermark"),
+        "retype confines every child extent inside its parent untyped"
+    );
+    assert_eq!(
+        space.matches("UntypedMemory::new(").count(),
+        6,
+        "untypeds are minted only at the six create_root_cspace sites (buddy-disjoint PMM blocks, one reserved-region page, one framebuffer range)"
+    );
+    let root = window_from(
+        &space,
+        "fn create_root_cspace(",
+        "fn retype_into_slot(",
+    );
+    assert!(
+        root.contains(".allocate(BOOTSTRAP_UNTYPED_ORDER)")
+            && root.contains(".allocate(FRAME_UNTYPED_ORDER)"),
+        "PMM-backed untypeds come from buddy allocation, disjoint by pop-from-free-list"
+    );
+    assert!(
+        !space.contains("frame.phys_base =") && !space.contains("frame.size_bits ="),
+        "no post-mint writes to frame phys_base or size_bits exist"
+    );
+}
