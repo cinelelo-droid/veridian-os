@@ -6008,3 +6008,10 @@ mod lane8_wave29_pins;
 // boot-params offset recount, detach clear census (see header).
 #[cfg(test)]
 mod lane8_wave30_pins;
+
+// Lane 8 Wave-31 (fresh verification of 1b2cc7566): dedupe mirror
+// and Phase-3 counting, mask precedence and switch-out fallback
+// census, seam census recount, harness ok-site recount, BYE
+// erasure spot recount (see header).
+#[cfg(test)]
+mod lane8_wave31_pins;
