@@ -4363,7 +4363,7 @@ fn console_server_main() -> ! {
     let fb_pages = 1000usize;
     let mut page_idx = 0usize;
     while page_idx < fb_pages {
-        let ut_slot = 21;
+        let ut_slot = CHILD_CON_FB_UNTYPED_SLOT;
         let dest_slot = 100 + page_idx;
         let ret = console_srv_syscall(SYS_RETYPE, ut_slot, dest_slot as u64, CAP_TYPE_IOMEM, 12, 1);
         if ret == u64::MAX {
@@ -5283,7 +5283,9 @@ fn validate_console_and_shell() -> bool {
     if cnode_copy(CPTR_SHELL_NOTIF, CPTR_CON_CSPACE_ROOT, 11) == u64::MAX {
         con_fail!("[init] console copy shell_notif failed\n");
     }
-    if cnode_copy(21, CPTR_CON_CSPACE_ROOT, 21) == u64::MAX {
+    // Source slot 21 is the kernel-owned UEFI framebuffer untyped (root
+    // cnode namespace); dest is the init-owned console-child slot (S4).
+    if cnode_copy(21, CPTR_CON_CSPACE_ROOT, CHILD_CON_FB_UNTYPED_SLOT) == u64::MAX {
         con_fail!("[init] console copy framebuffer untyped failed\n");
     }
 

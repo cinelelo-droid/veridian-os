@@ -45,6 +45,15 @@ pub(crate) const ECHO_SERVICE_ENDPOINT_SLOT: u64 = 2; // Was 1, now 2 because 1 
 pub(crate) const ECHO_SENDONLY_ENDPOINT_SLOT: u64 = 3;
 pub(crate) const ECHO_SERVICE_NEGATIVE_PROBE_CPTR: u64 = CPTR_FAULT_ENDPOINT;
 
+// Console-child framebuffer slot (test-local, init-owned child-side
+// convention). The kernel exposes the UEFI framebuffer untyped at ROOT
+// slot 21 (kernel/src/cap/space.rs); init copies it into the console
+// child's slot 21 and the console payload retypes IoMem frames from it.
+// Keep the spawn-side dest and the payload use on this symbol (value
+// pinned by tools/check-cspace-slots.sh, S4). The root-side source stays
+// a raw literal: that namespace is kernel-owned, not init's to name.
+pub(crate) const CHILD_CON_FB_UNTYPED_SLOT: u64 = 21;
+
 // Phase 5 Registry Service slots
 pub(crate) const CPTR_REGISTRY_ENDPOINT: u64 = 51;
 pub(crate) const CPTR_REGISTRY_TCB: u64 = 52;
