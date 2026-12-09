@@ -5936,3 +5936,11 @@ mod lane8_wave19_pins;
 // cite + unprinted suffixes, EDIT census 5+4 (see module header).
 #[cfg(test)]
 mod lane8_wave20_pins;
+
+// Lane 8 Wave-21 (fresh verification of 320fff5a0): sec19 fastpath
+// try-EDIT scope falsification (push_ready order, asm order, restore
+// census, push_recv blocking exception), ESP registry pin rebuild
+// match, fs_mock >64 name refusal recount, layout acpi chain
+// literal/GPA/markers (see module header).
+#[cfg(test)]
+mod lane8_wave21_pins;
