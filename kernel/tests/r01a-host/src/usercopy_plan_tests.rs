@@ -4808,3 +4808,214 @@ fn sec37_all_rights_blast_radius_census_pin() {
         "shell runs on own cspace root (sec37)"
     );
 }
+
+/// sec38 (Lane 7 wave-40): F1 follow-through — the server task
+/// inherits the init cspace through two kernel legs, pinned from
+/// bodies. Leg one is CREATE: the SYS_TCB_CREATE arm reads the
+/// caller current cspace and vspace roots and the managed-thread
+/// creator installs both on the fresh TCB, so a new thread starts
+/// on its creator roots. Leg two is CONFIGURE keep: a zero vspace
+/// root (R10) re-reads the target current vspace and refuses when
+/// it is zero, and a zero cspace root (R8) becomes a None override
+/// that the identity funnel skips, leaving the CREATE-installed
+/// cspace untouched; only a nonzero cspace argument (READ-checked
+/// CNode) replaces it. The boot spawn runs retype, create,
+/// configure with entry plus three zeros, start, so the server
+/// first runs on the init roots and every later syscall from it
+/// resolves through the stored root. Slot census on that shared
+/// root: slot 1 bootstrap untyped (ALL), slot 2100 server TCB
+/// (ALL), slot 2101 request endpoint (ALL), slot 2102 reply
+/// endpoint (ALL once the grant step retypes it). The serve loop
+/// uses only 2101 (two receives) and 2102 (one send); slots 1 and
+/// 2100 are reachable but unused there. Spawn precedes the 2102
+/// retype in plan order, so the reply slot binds late through the
+/// shared root. No server cspace root exists in main.rs today.
+#[test]
+fn sec38_server_task_inherited_cspace_slot_census_pin() {
+    let boot = source_pins::read_anchor("init/src/vfs_boot.rs");
+    let main = source_pins::read_anchor("init/src/main.rs");
+    let runtime = source_pins::read_anchor("init/src/runtime.rs");
+    let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let helpers = source_pins::read_anchor("kernel/src/syscall/helpers.rs");
+    let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+
+    fn between<'a>(s: &'a str, start: &str, end: &str) -> &'a str {
+        let at = s.find(start).expect("slice start (sec38)");
+        let rest = &s[at..];
+        let stop = rest.find(end).expect("slice end (sec38)");
+        &rest[..stop]
+    }
+    fn flat(s: &str) -> String {
+        s.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+    fn ord(s: &str, first: &str, second: &str, label: &str) {
+        let a = s.find(first).expect("first needle (sec38)");
+        let b = s.find(second).expect("second needle (sec38)");
+        assert!(a < b, "order holds: {label} (sec38)");
+    }
+
+    // Leg one, CREATE: caller roots are read in the arm and
+    // installed on the fresh managed thread by the creator.
+    let create_arm = between(&sys, "SYS_TCB_CREATE => {", "SYS_PROCESS_EXIT => {");
+    for needle in [
+        "let cspace_root = match current_cspace_root() {",
+        "let vspace_root = match current_vspace_root() {",
+        "scheduler::create_managed_user_thread(",
+    ] {
+        assert!(create_arm.contains(needle), "create arm shape: {needle} (sec38)");
+    }
+    let managed_at = sched
+        .find("pub fn create_managed_user_thread(")
+        .expect("managed creator (sec38)");
+    let managed = &sched[managed_at..(managed_at + 1400).min(sched.len())];
+    for needle in ["tcb.vspace_root = vspace_root;", "tcb.set_cspace(cspace_root);"] {
+        assert!(managed.contains(needle), "creator installs caller roots: {needle} (sec38)");
+    }
+
+    // Leg two, CONFIGURE keep: zero vspace re-reads the target
+    // current vspace, zero cspace yields a None override.
+    for needle in [
+        "(0 => keep target current vspace)",
+        "(0 => keep target current cspace root)",
+    ] {
+        assert!(sys.contains(needle), "zero-root header: {needle} (sec38)");
+    }
+    let vspace_keep = between(
+        &sys,
+        "let vspace_root = if frame.r10 == 0 {",
+        "let cspace_root_override = if frame.r8 == 0 {",
+    );
+    for needle in ["tcb.vspace_root", "target thread has no VSpace root"] {
+        assert!(vspace_keep.contains(needle), "keep-current vspace leg: {needle} (sec38)");
+    }
+    assert!(
+        !vspace_keep.contains("decode_vspace_root_for_caller(frame.r10, caller_root)")
+            || vspace_keep.find("tcb.vspace_root").expect("keep read (sec38)")
+                < vspace_keep
+                    .find("decode_vspace_root_for_caller(frame.r10, caller_root)")
+                    .expect("decode leg (sec38)"),
+        "zero branch reads current vspace before decode leg (sec38)"
+    );
+    let cspace_keep = between(
+        &sys,
+        "let cspace_root_override = if frame.r8 == 0 {",
+        "let (final_stack_top, provisioned) = if user_stack_top == 0 {",
+    );
+    assert!(cspace_keep.contains("None"), "zero cspace is None override (sec38)");
+    assert!(
+        cspace_keep
+            .contains("lookup_typed_cptr(frame.r8, CapType::CNode, CapRights::READ)"),
+        "nonzero cspace override is READ-checked CNode (sec38)"
+    );
+
+    // Funnel commit: vspace always assigned, cspace only when an
+    // override cap is present; None keeps the CREATE-installed root.
+    let funnel = between(
+        &sched,
+        "fn configure_user_thread_identity_inner(\n    thread_idx: usize,",
+        "/// Start thread execution.",
+    );
+    ord(
+        &funnel,
+        "entry_slot.tcb.vspace_root = vspace;",
+        "if let Some(root_cap) = cspace_root {",
+        "vspace assign before cspace override guard",
+    );
+    assert!(
+        funnel.contains("entry_slot.tcb.set_cspace(root_cap);"),
+        "funnel installs override cspace (sec38)"
+    );
+
+    // Stored root governs every later syscall from the thread.
+    assert!(
+        helpers.contains("tcb.cspace_root.clone()"),
+        "current root read from stored TCB cspace (sec38)"
+    );
+
+    // Spawn shape: retype, create, zero-root configure, start, in
+    // that order; no server cspace root token exists in main.rs.
+    let win = between(&main, "fn boot_vfs_server() {", "fn sender_loop(");
+    ord(
+        &win,
+        "retype_tcb(vfs_boot::CPTR_VFS_TCB)",
+        "tcb_create(vfs_boot::CPTR_VFS_TCB, 7)",
+        "retype before create",
+    );
+    ord(
+        &win,
+        "tcb_create(vfs_boot::CPTR_VFS_TCB, 7)",
+        "tcb_configure(",
+        "create before configure",
+    );
+    ord(&win, "tcb_configure(", "tcb_start(vfs_boot::CPTR_VFS_TCB)", "configure before start");
+    let cfg_at = win.find("tcb_configure(").expect("server configure (sec38)");
+    let cfg_flat = flat(&win[cfg_at..(cfg_at + 400).min(win.len())]);
+    assert!(
+        cfg_flat.contains("vfs_server_thread_entryas*const()asu64,0,0,0"),
+        "server configure passes zero vspace and cspace roots (sec38)"
+    );
+    assert!(
+        !cfg_flat.contains("CSPACE") && !cfg_flat.contains("2001"),
+        "server configure names no cspace root (sec38)"
+    );
+    assert!(
+        main.contains("keyboard-driver pattern: init vspace/cspace inherited"),
+        "documented inheritance pattern at spawn (sec38)"
+    );
+    assert!(
+        !main.contains("SERVER_CSPACE"),
+        "no dedicated server cspace root today (sec38)"
+    );
+
+    // Slot census on the shared init root: consts for 2100, 2101,
+    // 2102 and bootstrap untyped slot 1.
+    for needle in [
+        "pub const CPTR_VFS_TCB: u64 = 2100;",
+        "pub const CPTR_VFS_ENDPOINT: u64 = 2101;",
+        "pub const CPTR_VFS_REPLY_ENDPOINT: u64 = 2102;",
+    ] {
+        assert!(boot.contains(needle), "boot slot const: {needle} (sec38)");
+    }
+    assert!(
+        runtime.contains("const CPTR_BOOTSTRAP_UNTYPED: u64 = 1;"),
+        "bootstrap untyped root slot 1 (sec38)"
+    );
+
+    // Serve window census: receives on 2101 twice, sends on 2102
+    // once, and touches neither slot 1 nor slot 2100.
+    let serve = between(
+        &main,
+        "fn vfs_server_serve_one() {",
+        "extern \"C\" fn vfs_server_thread_entry",
+    );
+    assert_eq!(
+        serve.matches("recv_word(vfs_boot::CPTR_VFS_ENDPOINT").count(),
+        2,
+        "serve receives on root slot 2101 twice (sec38)"
+    );
+    assert_eq!(
+        serve.matches("send_words(vfs_boot::CPTR_VFS_REPLY_ENDPOINT").count(),
+        1,
+        "serve sends on root slot 2102 once (sec38)"
+    );
+    assert!(
+        !serve.contains("CPTR_VFS_TCB") && !serve.contains("CPTR_BOOTSTRAP_UNTYPED"),
+        "serve window unused slots 2100 and 1 stay untouched (sec38)"
+    );
+
+    // Plan order: the task spawns before the grant step retypes
+    // slot 2102, so the reply slot binds late through the shared
+    // root; receive needs READ and send needs WRITE, which fixes
+    // the attenuated rights a dedicated server cspace would mint.
+    ord(
+        &win,
+        "tcb_create(vfs_boot::CPTR_VFS_TCB, 7)",
+        "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)",
+        "spawn before reply endpoint retype",
+    );
+    assert!(
+        sys.contains("lookup_typed_cptr(frame.rdi, CapType::Endpoint, CapRights::READ)")
+            && sys.contains("lookup_typed_cptr(frame.rdi, CapType::Endpoint, CapRights::WRITE)"),
+        "recv READ and send WRITE rights legs (sec38)"
+    );
+}

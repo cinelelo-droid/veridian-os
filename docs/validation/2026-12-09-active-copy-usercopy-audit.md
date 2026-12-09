@@ -609,3 +609,95 @@ design (no fix to fail first). Gates, all host-side from /tmp
 with the shared target dir: cargo check init clean; sec37 and
 sec36 each pass. Nothing booted; QEMU absent. Ceiling: TESTED
 (host pins only).
+
+## sec38 (Lane 7 wave-40): F1 follow-through, server cspace inheritance
+
+Base: 9d8933df8. Branch: orch2/lane7-sec38. Whole-body read of
+the SYS_TCB_CREATE arm and the managed-thread creator, the
+SYS_TCB_CONFIGURE zero-root resolution and the identity funnel
+commit, the current-root helpers, the boot spawn and serve
+bodies in init/src/main.rs, and the slot constants in
+init/src/vfs_boot.rs and init/src/runtime.rs. Verdict: pins
+only, no code change this wave; main.rs and vfs_boot.rs
+untouched (Lane 1 owns). This section follows through on the
+sec37 flag F1 and pins the exact mechanism, the reachable slot
+census, and the mitigation options.
+
+Zero-root semantics, both legs. Leg one is CREATE, which sec37
+left implicit: the SYS_TCB_CREATE arm reads the caller current
+cspace root (kernel/src/syscall/mod.rs:1068) and vspace root
+(line 1075) and passes both to the managed-thread creator
+(line 1118), which installs them on the fresh TCB
+(kernel/src/sched/scheduler.rs:1889-1890). Leg two is
+CONFIGURE keep: the arm header states the rule at lines
+1758-1759, a zero vspace root (R10) at line 1812 re-reads the
+target TCB current vspace_root and refuses when it is zero,
+and a zero cspace root (R8) at line 2004 becomes a None
+override while a nonzero argument must pass a READ-checked
+CNode lookup. The funnel commit mirrors the split: vspace is
+assigned unconditionally and cspace only inside the Some
+guard (scheduler.rs:3362-3364), so None leaves the
+CREATE-installed cspace untouched. Every later syscall from
+the thread resolves CPtrs against that stored root
+(kernel/src/syscall/helpers.rs:13-22), which is what makes
+keep equal to inherit in practice.
+
+Slot census on the shared init root. The spawn runs retype,
+create, configure with the entry plus three zero arguments,
+then start (init/src/main.rs:2351-2360, pattern named at line
+2342; wrapper in init/src/runtime.rs:529-553), so the server
+first runs on the init vspace and cspace and reaches the
+whole init root by slot: slot 1, the bootstrap untyped cap
+with ALL rights (init/src/runtime.rs:5), slot 2100, the
+server TCB cap with ALL rights, slot 2101, the request
+endpoint with ALL rights, and slot 2102, the reply endpoint
+with ALL rights once the grant step retypes it
+(init/src/vfs_boot.rs:90, 93, 102; ALL assignment pinned in
+sec37). Used versus reachable: the serve loop receives on
+slot 2101 twice and sends on slot 2102 once
+(init/src/main.rs:2167, 2187, 2250) and touches neither slot
+1 nor slot 2100, but both stay addressable from server scope,
+slot 1 with full retype authority over the bootstrap untyped
+and slot 2100 with WRITE over its own TCB. Plan order matters
+for any fix: spawn precedes the grant-step retype of slot
+2102 (Step order in vfs_boot.rs PLAN, executor at
+main.rs:2392), so today the reply slot binds late through the
+shared root.
+
+Mitigation options (documented only; the change, if taken,
+belongs in main.rs as a Lane 1 decision). Option A, dedicated
+server cspace: retype a small CNode in the init root as the
+server root before spawn, mint a READ-only copy of the slot
+2101 parent and a WRITE-only copy of the slot 2102 parent
+into it (receive is READ-checked and send is WRITE-checked
+in the kernel arms, so those two rights suffice; mint
+attenuates and needs GRANT on the ALL parents init holds),
+then pass the server root cap as the nonzero cspace argument
+at configure so the funnel replaces the CREATE-installed init
+root before start. The slot 2102 mint must sequence after its
+retype, either by retyping before spawn or by minting during
+the grant step into the already-running server cspace. This
+closes slots 1, 2100, and every other init root slot to the
+server while leaving the inherited vspace, and therefore
+init memory including the server statics, shared; a dedicated
+vspace would additionally need code and data mapping work.
+Option B, slot scoping inside the shared cspace: not an
+isolation mechanism, because lookup resolves any slot of the
+one root object and discipline alone cannot hide slot 1 or
+2100. Partial variants only shrink the worst cap: deleting
+or moving the bootstrap untyped slot after the last boot
+retype removes retype authority but breaks any later init
+retype that still sources it, and rights cannot be attenuated
+in place on an existing cap. Option C, keep the documented
+full-trust inheritance (keyboard-driver precedent): defensible
+only while the server task is trusted exactly as init, which
+is the sec37 F1 flag restated. No server cspace root exists
+in main.rs today (no SERVER_CSPACE token), so option A is a
+new root slot plus two mints plus one nonzero configure
+argument, all inside the Lane 1 boot body.
+
+Pins: sec38_server_task_inherited_cspace_slot_census_pin
+passes at base by design (no fix to fail first). Gates, all
+host-side from /tmp with the shared target dir: cargo check
+init clean; sec38 and sec37 each 1 pass. Nothing booted;
+QEMU absent. Ceiling: TESTED (host pins only).
