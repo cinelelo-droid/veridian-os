@@ -3931,4 +3931,152 @@ mod tests {
         assert_eq!(driver.flush(&fs7).err(), Some(VfsError::Unsupported));
         assert_eq!(driver.sectors().as_slice(), before.as_slice());
     }
+
+    // -- cap boundary: direct block transport pins (cap sweep) ----------
+    //
+    // Direct-transport counterparts of the wave-17
+    // `*_cap_boundary_direct_*` pins in inprocess_transport.rs and
+    // wire_transport.rs: typed `send_write`/`send_read` calls with no
+    // client layer. Audit of every staging `min`/copy in the
+    // production paths above against the 4096 production cap
+    // (`VFS_MOCK_MAX_FILE_SIZE`) found no silent truncation:
+    //
+    // * `BlockVfsTransport::send_read` clamps with
+    //   `min(available, buf.len)` and returns the honest count,
+    //   advancing the cursor by exactly that count; the per-sector
+    //   chunk copy is exact. There is no fixed staging buffer and
+    //   no blind 4096 clamp (larger D1 files stay readable through
+    //   the standalone read-only transport, per the
+    //   `D1BlockDriver` docs), so the 4096 leg below pins the
+    //   file-remainder bound and the small-file leg distinguishes
+    //   it from a blind cap clamp.
+    // * `BlockVfsTransport::send_write` refuses unconditionally
+    //   `ReadOnly` with zero bytes and no copy at all. That typed
+    //   refusal precedes any cap check, so an oversize contained
+    //   write here refuses `ReadOnly` (stronger than the writable
+    //   transports' staging `FileTooLarge`), never a truncated
+    //   success. The `FileTooLarge` leg of the matrix lives at the
+    //   writable-driver seam: `D1BlockDriver::seed` refuses an
+    //   entry over the cap pre-copy (pinned below; the pre-existing
+    //   `block_driver_seed_rejects_entry_over_mock_file_limit`
+    //   covers the same site).
+    // * `D1BlockDriver::seed`'s sector copy is
+    //   `min(512, remaining)` exact per sector after the pre-copy
+    //   cap refusal; `flush` reads into an `entry.size` buffer,
+    //   truncates to the returned count and records the actual
+    //   length in the superblock (entries are capped at 4096 by
+    //   the filesystem upstream), with exact `chunks(512)` copies;
+    //   the readdir name copy is exact at `<= 64` bytes.
+
+    fn cap_boundary_pattern(n: usize) -> Vec<u8> {
+        (0..n)
+            .map(|i| {
+                if i % 64 == 0 {
+                    b'/'
+                } else {
+                    b'a' + ((i / 64 + i % 64) % 26) as u8
+                }
+            })
+            .collect()
+    }
+
+    fn cap_stat_size<F>(transport: &mut BlockVfsTransport<F>, handle: VfsHandle) -> u64
+    where
+        F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+    {
+        let stat = transport.send_stat(&StatRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Stat, 960, PID, StatRequest::payload_size()),
+            handle,
+        });
+        assert!(stat.header.result.is_ok());
+        stat.stat.size
+    }
+
+    #[test]
+    fn block_cap_boundary_direct_oversize_write_refuses_typed_zero_bytes() {
+        // Contained oversize write (4097 B in a real caller slice):
+        // the read-only D1 transport refuses typed `ReadOnly` before
+        // any cap staging, with zero bytes written and file size,
+        // cursor, caller buffer, and sector bytes unchanged. No
+        // truncation-to-cap success is possible at this seam.
+        let data = cap_boundary_pattern(4096);
+        let (mut transport, sectors, _reads) = shared_transport(image(&[(b"cap", 1, &data)]));
+        let snapshot = sectors.borrow().clone();
+        let handle = open(&mut transport, b"cap").handle;
+        assert_eq!(seek(&mut transport, handle, 10, SeekWhence::Set).offset, 10);
+
+        let payload = cap_boundary_pattern(4097);
+        let payload_before = payload.clone();
+        let response = write_attempt(&mut transport, handle, &payload);
+        assert_eq!(error(response.header), Some(VfsError::ReadOnly));
+        assert_eq!(response.bytes, 0);
+        assert_eq!(payload, payload_before);
+        assert_eq!(cap_stat_size(&mut transport, handle), 4096);
+        assert_eq!(seek(&mut transport, handle, 0, SeekWhence::Cur).offset, 10);
+        assert_eq!(*sectors.borrow(), snapshot);
+    }
+
+    #[test]
+    fn block_cap_boundary_seed_oversize_entry_refuses_file_too_large() {
+        // The writable driver seam carries the literal cap leg: a
+        // 4097-byte D1 entry parses as an image but `seed` refuses
+        // `FileTooLarge` pre-copy, and no file lands in the fs.
+        assert_eq!(VFS_MOCK_MAX_FILE_SIZE, 4096);
+        let big = cap_boundary_pattern(4097);
+        let driver = D1BlockDriver::new(image(&[(b"big", 1, &big)])).unwrap();
+        let mut fs = InMemoryMockFs::new();
+        assert_eq!(driver.seed(&mut fs).err(), Some(VfsError::FileTooLarge));
+        assert!(fs.lookup(&npb("/big")).is_err());
+    }
+
+    #[test]
+    fn block_cap_boundary_direct_oversize_read_short_reads_4096() {
+        // Exact-cap file, oversize read buffer: honest short read
+        // at the file remainder (4096), prefix-identical, no byte
+        // past the count touched, cursor advanced by the count,
+        // and an EOF re-read returns zero (not a refusal).
+        let data = cap_boundary_pattern(4096);
+        let mut transport = transport(image(&[(b"cap", 1, &data)]));
+        let handle = open(&mut transport, b"cap").handle;
+
+        let mut out = vec![0xEEu8; 4097];
+        let response = read(&mut transport, handle, &mut out);
+        assert!(response.header.result.is_ok());
+        assert_eq!(response.bytes, 4096);
+        assert_eq!(&out[..4096], data.as_slice());
+        assert_eq!(out[4096], 0xEE, "byte past the count must be untouched");
+        assert_eq!(
+            seek(&mut transport, handle, 0, SeekWhence::Cur).offset,
+            4096
+        );
+
+        let mut again = vec![0xEEu8; 4097];
+        let eof = read(&mut transport, handle, &mut again);
+        assert!(eof.header.result.is_ok());
+        assert_eq!(eof.bytes, 0);
+        assert!(again.iter().all(|&byte| byte == 0xEE));
+    }
+
+    #[test]
+    fn block_cap_boundary_direct_oversize_read_small_file_returns_remainder() {
+        // Oversize buffer over a small (300 B) file: the honest
+        // count is the file remainder (300), never a blind cap
+        // clamp (4096).
+        let data = cap_boundary_pattern(4096);
+        let mut transport = transport(image(&[(b"cap", 1, &data[..300])]));
+        let handle = open(&mut transport, b"cap").handle;
+
+        let mut out = vec![0xEEu8; 4097];
+        let response = read(&mut transport, handle, &mut out);
+        assert!(response.header.result.is_ok());
+        assert_eq!(response.bytes, 300);
+        assert_eq!(&out[..300], &data[..300]);
+        assert!(out[300..].iter().all(|&byte| byte == 0xEE));
+        assert_eq!(seek(&mut transport, handle, 0, SeekWhence::Cur).offset, 300);
+
+        let mut again = vec![0xEEu8; 4097];
+        let eof = read(&mut transport, handle, &mut again);
+        assert!(eof.header.result.is_ok());
+        assert_eq!(eof.bytes, 0);
+    }
 }
