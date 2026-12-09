@@ -485,11 +485,15 @@ fn plan_overflow_has_own_helpers_match_arm_pin() {
     );
 }
 
-/// The `copy_to_user_in_vspace` residual doc must state the exact
-/// lock guarantee (Lane 8 Wave-5 observation 3): peer mutation,
-/// destruction, and reuse are excluded by the THREADS lock; an
-/// independent unmap by a capability holder is not excluded and
-/// remains residual, same class as the active-space copy.
+/// The `copy_to_user_in_vspace` doc must state the exact lock
+/// guarantee: peer mutation, destruction, and reuse are excluded
+/// by the peer THREADS lock, and since Lane 7 sec9 the former
+/// independent-unmap residual (`SYS_FRAME_UNMAP`, same class as
+/// the active-space copy) is closed for funnel editors by the
+/// caller-held EDIT guard taken before the peer THREADS lock
+/// (sec7 fix (a)). The historical phrases stay in the doc,
+/// framed as the former window, so the Lane 8 Wave-7 doc pin
+/// keeps holding without restating a live residual.
 #[test]
 fn usercopy_doc_states_exact_lock_guarantee_pin() {
     let src = source_pins::read_anchor("kernel/src/mm/usercopy.rs");
@@ -505,6 +509,8 @@ fn usercopy_doc_states_exact_lock_guarantee_pin() {
         "independent unmap of the peer frame by a capability holder",
         "SYS_FRAME_UNMAP",
         "same class as the active-space `copy_to_user`",
+        "is closed for the funnel-editor class",
+        "acquire the page-table edit lock BEFORE the peer THREADS lock",
     ] {
         assert!(normalized.contains(needle), "usercopy doc must state: {needle}");
     }
@@ -512,16 +518,21 @@ fn usercopy_doc_states_exact_lock_guarantee_pin() {
         !normalized.contains("which production excludes"),
         "the overstated exclusion sentence must not return"
     );
+    assert!(
+        !normalized.contains("remains a residual, in the same class"),
+        "the closed funnel-editor window must not be restated as live"
+    );
 }
 
-/// Wave-8 (Lane 7 sec6): no sound mitigation for the post-recheck
-/// unmap window fits the `usercopy`/`helpers` scope, so the residual
-/// doc states the exact remaining window and why the candidate
-/// mitigations are unsound or out of scope. This pin holds that
-/// wording exact, and pins the factual basis in `vmm.rs`: the edit
-/// lock that would close the window is private there and is taken
-/// by both `map_page` and `unmap_page` (the funnel every user-space
-/// edit passes through), so closing the window is vmm-lane work.
+/// Lane 7 sec9: the post-recheck unmap window is closed for the
+/// funnel-editor class by the caller-held EDIT guard (sec7 fix
+/// (a): EDIT acquired before the peer THREADS lock at both
+/// syscall copy sites, spanning pass-2a re-validation and the
+/// pass-2b write loop). This pin holds the closed-window doc
+/// wording exact, and keeps pinning the factual basis in
+/// `vmm.rs`: the edit lock stays the private vmm static taken by
+/// both funnels plus the crate-private accessor — privacy and
+/// the funnel takes are unchanged by the copy-side hold.
 #[test]
 fn usercopy_residual_window_exact_and_edit_lock_private_pin() {
     let src = source_pins::read_anchor("kernel/src/mm/usercopy.rs");
@@ -533,20 +544,21 @@ fn usercopy_residual_window_exact_and_edit_lock_private_pin() {
         .collect::<Vec<_>>()
         .join(" ");
     for needle in [
-        "The window opens when",
-        "per chunk until that chunk's `copy_nonoverlapping`",
-        "land between an earlier chunk's write and a later chunk's write",
-        "No sound mitigation fits the `usercopy`/`helpers` scope",
-        "does not close the window: the unmap path never takes that lock",
-        "leave a written prefix, breaking the all-or-nothing contract",
-        "would invert an existing lock order",
-        "`caller_has_tcb_write_cap_for_vspace` takes `THREADS` under `CAP_SPACE`",
-        "`PAGE_TABLE_EDIT_LOCK` across re-validation and execution",
-        "that lock is private to `mm/vmm.rs`",
-        "is accepted and bounded to the frozen destinations",
+        "Edit-lock hold closing the post-recheck window",
+        "no funnel mutation can land between re-validation and execution",
+        "former residual window",
+        "is closed for the funnel-editor class",
+        "Precondition (sec7 B1): callers MUST hold the edit lock",
+        "close an AB-BA cycle against the shootdown sweep",
+        "`EDIT -> THREADS` in `mark_inactive_threads_stale`",
+        "the copy path itself takes no lock, allocates nothing, sleeps never",
     ] {
-        assert!(normalized.contains(needle), "residual doc must state: {needle}");
+        assert!(normalized.contains(needle), "closed-window doc must state: {needle}");
     }
+    assert!(
+        !normalized.contains("is accepted and bounded to the frozen destinations"),
+        "the deferred-window acceptance must not return after sec9"
+    );
 
     let vmm = source_pins::read_anchor("kernel/src/mm/vmm.rs");
     let vmm_normalized: String = vmm.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -694,5 +706,89 @@ fn with_frame_mut_holds_cap_space_across_closure_pin() {
     assert!(
         n[start..end].contains("let mut space = CAP_SPACE.lock();"),
         "with_frame_mut must hold CAP_SPACE across the frame closure"
+    );
+}
+
+/// Lane 7 sec9 (sec7 B1 fix (a) on the copy side): both syscall
+/// copy sites acquire EDIT before the peer THREADS lock, so the
+/// caller-held guard spans the in-vspace copy's pass-2a
+/// re-validation and pass-2b execution (`EDIT -> THREADS`,
+/// matching the shootdown sweep edge). The copy core itself
+/// takes no lock (a `THREADS -> EDIT` re-take inside would
+/// deadlock against the sweep), the helper between syscall and
+/// copy takes no lock either, and copy-failure logging happens
+/// after both guards drop (no serial under EDIT).
+#[test]
+fn usercopy_edit_held_before_peer_threads_at_both_copy_sites_pin() {
+    let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    assert_eq!(
+        sys.matches("with_page_table_edit_locked").count(),
+        2,
+        "exactly the two copy sites may take EDIT in syscall/mod.rs"
+    );
+    // Each copy call sits after its site's EDIT acquisition, which
+    // precedes that site's peer with_tcb_mut in source order.
+    let mut sites = sys.match_indices("write_recv_output_to_vspace(");
+    let first = sites.next().expect("SYS_CALL copy site").0;
+    let second = sites.next().expect("SYS_REPLY_RECV copy site").0;
+    assert!(sites.next().is_none(), "exactly two production copy call sites");
+    for (site, peer) in [(first, "with_tcb_mut(rx_idx"), (second, "with_tcb_mut(tx_idx")] {
+        let back = &sys[site.saturating_sub(4000)..site];
+        let edit_at = back
+            .rfind("with_page_table_edit_locked")
+            .expect("EDIT acquisition must precede the copy site");
+        let lock_at = back.rfind(peer).expect("peer THREADS acquisition");
+        assert!(
+            edit_at < lock_at,
+            "site must take EDIT before peer THREADS (sec7 fix (a)): {peer}"
+        );
+    }
+    // No copy-failure serial between EDIT acquisition and copy:
+    // logging is deferred until after the guards drop.
+    for site in [first, second] {
+        let edit_at = sys[..site]
+            .rfind("with_page_table_edit_locked")
+            .expect("EDIT acquisition before copy");
+        let window = &sys[edit_at..site];
+        assert!(
+            !window.contains("copy_to_user failed"),
+            "no copy-failure logging may run under EDIT before the copy"
+        );
+    }
+
+    // Helper leg: builds the output and calls the copy core
+    // without taking EDIT itself (single guard, held by syscall).
+    let helpers = source_pins::read_anchor("kernel/src/syscall/helpers.rs");
+    assert!(
+        helpers.contains("crate::mm::usercopy::copy_to_user_in_vspace(vspace_root, user_ptr, bytes)"),
+        "helper must call the in-vspace copy core"
+    );
+    assert!(
+        !helpers.contains("with_page_table_edit_locked"),
+        "helper must not re-take EDIT (non-re-entrant)"
+    );
+
+    // Core leg: re-validation precedes execution, and the body
+    // takes no lock — EDIT is the caller's guard, not a re-take.
+    let uc = source_pins::read_anchor("kernel/src/mm/usercopy.rs");
+    let start = uc
+        .find("pub fn copy_to_user_in_vspace(")
+        .expect("copy_to_user_in_vspace definition");
+    let end = uc[start..]
+        .find("pub fn validate_user_window")
+        .expect("copy_to_user_in_vspace end anchor")
+        + start;
+    let body = &uc[start..end];
+    let validate_at = body
+        .find("validate_vspace_plan(&plan")
+        .expect("pass-2a re-validation must exist");
+    let execute_at = body.find("copy_nonoverlapping").expect("chunk execution");
+    assert!(
+        validate_at < execute_at,
+        "re-validation must precede chunk execution under the held EDIT guard"
+    );
+    assert!(
+        !body.contains(".lock()") && !body.contains("with_page_table_edit_locked"),
+        "copy core must take no lock (caller holds EDIT before THREADS)"
     );
 }
