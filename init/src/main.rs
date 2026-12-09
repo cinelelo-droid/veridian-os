@@ -2125,6 +2125,22 @@ fn init_heap_once() {
     }
 }
 
+static mut VFS_SERVER_RETAINED: Option<veridian_vfs_proto::server::VfsServer> = None;
+
+/// VFS server task entry (wave32): same vspace/cspace as init
+/// (keyboard-driver pattern), blocks receiving on the VFS endpoint.
+/// No client can send yet (seam B2 transport and B4 grant pending),
+/// so dispatch lands with the guest transport; until then the task
+/// retains the configured server and waits.
+extern "C" fn vfs_server_thread_entry() -> ! {
+    let _retained = unsafe { (*core::ptr::addr_of!(VFS_SERVER_RETAINED)).is_some() };
+    loop {
+        let mut out = RecvOutput::new();
+        let _ = recv_word(vfs_boot::CPTR_VFS_ENDPOINT, &mut out);
+        yield_now();
+    }
+}
+
 /// Boot-section VFS wiring (Lane 1): run the `vfs_boot` plan up to the
 /// remaining seam. Non-fatal by contract: any stop prints the explicit
 /// fallback line and boot continues; shell `ls`/`cat` keep printing the
@@ -2148,6 +2164,7 @@ fn boot_vfs_server() {
     init_heap_once();
 
     let mut state = BootState::Unwired;
+    let mut retained_server: Option<VfsServer> = None;
     for step in vfs_boot::PLAN {
         let outcome = match step {
             Step::RetypeEndpoint => {
@@ -2160,8 +2177,8 @@ fn boot_vfs_server() {
             // Seam B1 cleared: the dependency is linked and the heap was
             // initialized above, so construct and configure for real —
             // the same sequence as the r01a ShellFs host stack. The
-            // server drops at the end of this step: without a transport
-            // (B2) there is no task to hand it to yet.
+            // server is retained for the spawn step below: the task
+            // blocks receiving on the endpoint (dispatch lands with B2).
             Step::ConstructServer => {
                 let mut server = VfsServer::new();
                 let pid = ProcessId::new(vfs_boot::VFS_CLIENT_PID);
@@ -2189,16 +2206,46 @@ fn boot_vfs_server() {
                     )
                 })();
                 if configured.is_ok() {
-                    print("[init] VFS server constructed (no task yet: seam B2)\n");
+                    retained_server = Some(server);
+                    print("[init] VFS server constructed and retained (seam B2: no transport yet)\n");
                     StepOutcome::Ok
                 } else {
                     StepOutcome::Failed
                 }
             }
-            // Seam B2 (see vfs_boot.rs): no guest IPC transport exists,
-            // so no task can serve requests yet. Steps past the seam
-            // report SeamBlocked defensively if ever reached.
-            Step::SpawnTask | Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked,
+            // Spawn the retained server on its own task
+            // (keyboard-driver pattern: init vspace/cspace inherited,
+            // no payload copy). The entry blocks receiving on the VFS
+            // endpoint; dispatch lands with the guest transport (B2).
+            Step::SpawnTask => match retained_server.take() {
+                Some(server) => {
+                    unsafe {
+                        *core::ptr::addr_of_mut!(VFS_SERVER_RETAINED) = Some(server);
+                    }
+                    let spawned = retype_tcb(vfs_boot::CPTR_VFS_TCB) != u64::MAX
+                        && tcb_create(vfs_boot::CPTR_VFS_TCB, 7) != u64::MAX
+                        && tcb_configure(
+                            vfs_boot::CPTR_VFS_TCB,
+                            vfs_server_thread_entry as *const () as u64,
+                            0,
+                            0,
+                            0,
+                        ) != u64::MAX
+                        && tcb_start(vfs_boot::CPTR_VFS_TCB) != u64::MAX;
+                    if spawned {
+                        print("[init] VFS server task spawned (seam B2: no transport or grant yet)\n");
+                        StepOutcome::Ok
+                    } else {
+                        StepOutcome::Failed
+                    }
+                }
+                None => StepOutcome::Failed,
+            },
+            // Seam B2/B4 (see vfs_boot.rs): no guest transport exists
+            // and the shell thread was deleted by validation cleanup,
+            // so no grant target or client exists yet. Readiness is
+            // published last and stays blocked behind the grant.
+            Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked,
         };
         state = vfs_boot::advance(state, step, outcome);
         if let BootState::Fallback(stopped) = state {
@@ -2206,7 +2253,7 @@ fn boot_vfs_server() {
             print(match stopped {
                 Step::RetypeEndpoint => "endpoint retype\n",
                 Step::ConstructServer => "server construction failed\n",
-                Step::SpawnTask => "task spawn (seam B2)\n",
+                Step::SpawnTask => "task spawn failed\n",
                 Step::GrantShellCap => "shell cap grant (seam B2/B4)\n",
                 Step::MarkReady => "readiness publish (seam B2)\n",
             });

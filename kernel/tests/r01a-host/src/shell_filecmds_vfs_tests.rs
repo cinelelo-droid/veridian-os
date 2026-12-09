@@ -810,9 +810,11 @@ fn wave30_guest_error_slot_renders_sanitized_typed_path() {
 // (plus the virtio-blk driver only when its ELF is staged), and the
 // sender-loop validation phases spawn and tear down their test
 // threads. The VFS boot executor retypes the endpoint and constructs
-// and configures a server, then drops it: the spawn step is hard
-// seam-blocked, no TCB is ever created for the VFS slot, and the
-// shell cap grant never runs. The shell payload itself holds only
+// and configures a server, retains it, and spawns the server task on
+// CPTR_VFS_TCB receiving on the endpoint (wave32): the spawn step runs
+// for real, but the shell cap grant and readiness steps stay
+// seam-blocked, so no client can reach the task and routing stays
+// conditional. The shell payload itself holds only
 // print/wait/signal/yield doors, and its thread is deleted by the
 // console/shell validation cleanup before the VFS boot step runs.
 // These pins fix that census so a future wiring change must update
@@ -833,7 +835,7 @@ fn wave31_slice<'a>(src: &'a str, start_pat: &str, end_pat: &str) -> &'a str {
 }
 
 #[test]
-fn wave31_boot_starts_agents_but_no_vfs_task() {
+fn wave31_boot_starts_agents_and_retained_vfs_task() {
     let src = wave31_main_src();
     // Started components on the tx boot path (initramfs present):
     // registry (idx 0), llm (idx 1), vision (idx 2), and the
@@ -843,18 +845,21 @@ fn wave31_boot_starts_agents_but_no_vfs_task() {
     assert!(src.contains("spawn_agent(agent_data, None, 2, false)"));
     assert!(src.contains("find_file(\"virtio_blk_driver.elf\")"));
     assert!(src.contains("spawn_virtio_driver(driver_data);"));
-    // No VFS server task exists in boot: the executor arm for the
-    // spawn, grant and ready steps is seam-blocked unconditionally,
-    // and no code path creates, configures or starts a VFS TCB or
-    // ever names the shell grant slot in the guest binary source.
+    // Wave32 delta: the spawn step now runs for real (retained server
+    // task on CPTR_VFS_TCB, keyboard-driver pattern), while the grant
+    // and ready steps stay seam-blocked unconditionally and no code
+    // names the shell grant slot in the guest binary source.
     let boot = wave31_slice(&src, "fn boot_vfs_server()", "fn sender_loop");
     assert!(boot.contains(
+        "Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"
+    ));
+    assert!(!boot.contains(
         "Step::SpawnTask | Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"
     ));
-    assert!(!boot.contains("tcb_create"), "VFS boot must not create a task yet");
-    assert!(!boot.contains("tcb_start"), "VFS boot must not start a task yet");
-    assert!(!boot.contains("CPTR_VFS_TCB"), "VFS TCB slot must stay unused in boot");
-    assert!(!src.contains("CPTR_VFS_TCB"), "main.rs must never reference the VFS TCB slot");
+    assert!(boot.contains("tcb_create(vfs_boot::CPTR_VFS_TCB, 7)"), "VFS boot must create the server TCB");
+    assert!(boot.contains("tcb_start(vfs_boot::CPTR_VFS_TCB)"), "VFS boot must start the server task");
+    assert!(boot.contains("CPTR_VFS_TCB"), "VFS TCB slot must be used by the spawn step");
+    assert!(src.contains("CPTR_VFS_TCB"), "main.rs must reference the VFS TCB slot for the spawn step");
     assert!(
         !src.contains("SHELL_VFS_ENDPOINT_SLOT"),
         "shell VFS grant slot must stay unreferenced until the grant step lands"
@@ -958,4 +963,50 @@ fn wave31_guest_success_always_conditional_even_when_host_fs_serves() {
         guest_cat,
         b"cat: VFS unavailable in this build (guest end-to-end is conditional).\r\n"
     );
+}
+
+// Wave32: minimal retained VFS server task wiring. The spawn step
+// retains the configured server (no drop on the success path), creates
+// and starts a task on CPTR_VFS_TCB following the keyboard-driver
+// pattern (init vspace/cspace inherited), and the task entry receives
+// on CPTR_VFS_ENDPOINT. Grant and readiness stay seam-blocked and the
+// shell grant slot stays unreferenced, so routing cannot flip and no
+// client door exists yet.
+
+#[test]
+fn wave32_retained_server_task_spawns_before_ready_block() {
+    let src = wave31_main_src();
+    let boot = wave31_slice(&src, "fn boot_vfs_server()", "fn sender_loop");
+    // Retention: the configured server moves into the retained slot on
+    // the success path instead of dropping at the end of construction.
+    assert!(boot.contains("retained_server = Some(server)"), "configured server must be retained, not dropped");
+    assert!(boot.contains("VFS_SERVER_RETAINED"), "spawn step must publish the retained server");
+    assert!(!boot.contains("drop(server)"), "success path must not drop the configured server");
+    assert!(!boot.contains("drop(retained_server)"), "success path must not drop the retained server");
+    // Spawn shape: retype, create, configure with the server entry,
+    // start. All existing helpers (keyboard-driver pattern); no new
+    // syscall door is introduced by boot.
+    assert!(boot.contains("retype_tcb(vfs_boot::CPTR_VFS_TCB)"), "spawn step must retype the VFS TCB slot");
+    assert!(boot.contains("tcb_create(vfs_boot::CPTR_VFS_TCB, 7)"), "spawn step must create the VFS TCB");
+    assert!(boot.contains("vfs_server_thread_entry as *const () as u64"), "spawn step must configure the server entry");
+    assert!(boot.contains("tcb_start(vfs_boot::CPTR_VFS_TCB)"), "spawn step must start the server task");
+    // Readiness stays last and blocked: task start precedes the
+    // grant/ready seam arm in source order, grant wiring is absent,
+    // and the shell grant slot is still unreferenced in guest source.
+    let start_pos = boot.find("tcb_start(vfs_boot::CPTR_VFS_TCB)").expect("task start missing in boot");
+    let seam_pos = boot
+        .find("Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked")
+        .expect("grant/ready seam arm missing in boot");
+    assert!(start_pos < seam_pos, "task start must precede the blocked ready step");
+    assert!(!boot.contains("SHELL_VFS_ENDPOINT_SLOT"), "grant step must stay out of boot wiring");
+    assert!(!src.contains("SHELL_VFS_ENDPOINT_SLOT"), "shell grant slot must stay unreferenced until the grant step lands");
+}
+
+#[test]
+fn wave32_vfs_server_entry_receives_on_vfs_endpoint() {
+    let src = wave31_main_src();
+    let entry = wave31_slice(&src, "fn vfs_server_thread_entry", "fn boot_vfs_server()");
+    assert!(entry.contains("recv_word(vfs_boot::CPTR_VFS_ENDPOINT"), "server entry must receive on the VFS endpoint");
+    assert!(entry.contains("VFS_SERVER_RETAINED"), "server entry must own the retained server");
+    assert!(src.contains("static mut VFS_SERVER_RETAINED"), "retained server storage must be a static slot");
 }

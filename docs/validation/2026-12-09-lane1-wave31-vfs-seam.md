@@ -132,3 +132,29 @@ print/wait/signal/yield, shell deletion before the VFS boot step,
 and the parse-then-writers dispatch shape with no backend or IPC
 edge. A wiring change that lands any seam step must update these
 pins deliberately in the same commit.
+
+## Wave32 delta: retained server task spawn landed
+
+The SpawnTask step now runs for real in boot_vfs_server. The
+configured server is retained instead of dropped (static slot
+VFS_SERVER_RETAINED), a TCB is retyped, created and configured on
+CPTR_VFS_TCB (2100) following the keyboard-driver pattern (init
+vspace/cspace inherited, no payload copy, existing helpers only),
+and started before any later step. The entry blocks receiving on
+CPTR_VFS_ENDPOINT (2101). No dispatch happens yet: with no guest
+transport and no shell grant, no client can send, so the task only
+retains the server and waits.
+
+Unchanged by design: GrantShellCap and MarkReady stay seam-blocked
+(the shell thread is deleted by validation cleanup before the VFS
+boot step, so no live shell cspace exists to grant into), the shell
+grant slot 12 stays unreferenced in guest source, readiness is
+never marked, and routing stays Conditional. Remaining seam steps,
+in order: guest transport plus server-side dispatch loop (B2),
+long-lived shell plus slot-12 grant (B4), then readiness last.
+
+Wave-32 pins appended to shell_filecmds_vfs_tests.rs fix the
+retained-task shape (retention on the success path, spawn call
+shape, task start before the blocked ready step, entry receiving
+on the endpoint), and the wave-31 boot census pin was updated
+deliberately in the same commit.
