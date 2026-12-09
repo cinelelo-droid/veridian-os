@@ -199,7 +199,10 @@ pub const fn class_servable_at(version: u16, func_class: u16) -> bool {
 pub const fn export_permitted(version: u16, func_class: u16) -> Result<(), u32> {
     if class_servable_at(version, func_class) {
         Ok(())
-    } else if func_class == LDA_FUNC_CLASS_PROC || func_class == 1 || func_class == 2 {
+    } else if func_class == LDA_FUNC_CLASS_PROC
+        || func_class == crate::vbridge_contract::VB_FUNC_CLASS_BLK
+        || func_class == crate::vbridge_contract::VB_FUNC_CLASS_NET
+    {
         // A real class, wrong version for it.
         Err(crate::vbridge_contract::VB_ERR_UNSUPPORTED_VERSION)
     } else {
