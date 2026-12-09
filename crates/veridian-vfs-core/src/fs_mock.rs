@@ -77,6 +77,9 @@ pub const VFS_MOCK_MAX_OPEN_FILES: usize = 128;
 pub const VFS_MOCK_MAX_FILE_SIZE: usize = crate::memory::VFS_MAX_MOCK_REGION_SIZE;
 
 /// Maximum length of a file or directory name.
+///
+/// Names over this limit refuse with [`VfsError::PathTooLong`] —
+/// never silently truncated to a 64-byte alias.
 pub const VFS_MOCK_MAX_NAME_LEN: usize = 64;
 
 /// Maximum number of child entries in a directory.
@@ -206,7 +209,10 @@ impl MockFsNode {
         mode: FileMode,
         owner: PrincipalId,
         group: GroupId,
-    ) -> Self {
+    ) -> VfsResult<Self> {
+        if name.len() > VFS_MOCK_MAX_NAME_LEN {
+            return Err(VfsError::PathTooLong);
+        }
         let mut node = Self {
             parent_id: parent,
             kind: MockNodeKind::Directory,
@@ -217,10 +223,9 @@ impl MockFsNode {
             group,
             ..Default::default()
         };
-        let copy_len = name.len().min(VFS_MOCK_MAX_NAME_LEN);
-        node.name[..copy_len].copy_from_slice(&name[..copy_len]);
-        node.name_len = copy_len as u16;
-        node
+        node.name[..name.len()].copy_from_slice(name);
+        node.name_len = name.len() as u16;
+        Ok(node)
     }
 
     fn make_file(
@@ -229,7 +234,10 @@ impl MockFsNode {
         mode: FileMode,
         owner: PrincipalId,
         group: GroupId,
-    ) -> Self {
+    ) -> VfsResult<Self> {
+        if name.len() > VFS_MOCK_MAX_NAME_LEN {
+            return Err(VfsError::PathTooLong);
+        }
         let mut node = Self {
             parent_id: parent,
             kind: MockNodeKind::File,
@@ -240,10 +248,9 @@ impl MockFsNode {
             group,
             ..Default::default()
         };
-        let copy_len = name.len().min(VFS_MOCK_MAX_NAME_LEN);
-        node.name[..copy_len].copy_from_slice(&name[..copy_len]);
-        node.name_len = copy_len as u16;
-        node
+        node.name[..name.len()].copy_from_slice(name);
+        node.name_len = name.len() as u16;
+        Ok(node)
     }
 
     fn name_as_bytes(&self) -> &[u8] {
@@ -471,7 +478,7 @@ impl InMemoryMockFs {
         let (parent_id, name) = self.find_parent_and_name(path)?;
         self.check_dir_has_room(parent_id)?;
         let id = self.alloc_node()?;
-        let mut node = MockFsNode::make_dir(parent_id, name, mode, owner, group);
+        let mut node = MockFsNode::make_dir(parent_id, name, mode, owner, group)?;
         node.id = id;
         self.nodes[id.0 as usize] = Some(node);
         self.add_child(parent_id, id)?;
@@ -499,7 +506,7 @@ impl InMemoryMockFs {
         let (parent_id, name) = self.find_parent_and_name(path)?;
         self.check_dir_has_room(parent_id)?;
         let id = self.alloc_node()?;
-        let mut node = MockFsNode::make_file(parent_id, name, mode, owner, group);
+        let mut node = MockFsNode::make_file(parent_id, name, mode, owner, group)?;
         node.id = id;
         // Allocate data slot if initial_data is non-empty.
         if !initial_data.is_empty() {
@@ -808,6 +815,7 @@ impl InMemoryMockFs {
     /// * `NotFound` if `old_path` does not exist or `new_path`'s parent does not exist.
     /// * `AlreadyExists` if `new_path` already exists.
     /// * `NotDirectory` if the new parent is not a directory.
+    /// * `PathTooLong` if the target name exceeds `VFS_MOCK_MAX_NAME_LEN`.
     /// * `InvalidPath` if trying to rename a directory into itself.
     pub fn rename(
         &mut self,
@@ -855,13 +863,14 @@ impl InMemoryMockFs {
             Self::remove_child(old_parent, old_id);
         }
 
-        // Update node's name and parent.
+        // Update node's name and parent. `find_parent_and_name` above
+        // already refused a >64-byte target name with `PathTooLong`
+        // before any mutation, so this copy is exact — never truncated.
         {
             let node = self.get_node_mut(old_id)?;
             node.parent_id = new_parent_id;
-            let copy_len = new_name.len().min(VFS_MOCK_MAX_NAME_LEN);
-            node.name[..copy_len].copy_from_slice(&new_name[..copy_len]);
-            node.name_len = copy_len as u16;
+            node.name[..new_name.len()].copy_from_slice(new_name);
+            node.name_len = new_name.len() as u16;
         }
 
         // Add to new parent's children.
@@ -954,7 +963,7 @@ impl InMemoryMockFs {
         }
         let name = comps[comp_count - 1];
         if name.len() > VFS_MOCK_MAX_NAME_LEN {
-            return Err(VfsError::InvalidInput);
+            return Err(VfsError::PathTooLong);
         }
         Ok((parent_id, name))
     }
@@ -2960,5 +2969,136 @@ mod tests {
         assert_eq!(fs.len(), nodes_before);
         assert!(fs.exists(&np("/dir1/file")));
         assert!(fs.exists(&np("/dir2/file")));
+    }
+
+    // -- >64-byte name refusal pins (wave-20 flag) --------------------------
+    //
+    // A mock-fs name over `VFS_MOCK_MAX_NAME_LEN` (64) must refuse
+    // typed with `PathTooLong` and create no node (in particular no
+    // silently truncated 64-byte alias); exactly 64 bytes works.
+
+    #[test]
+    fn test_create_file_65char_name_refused_typed_no_node_no_alias() {
+        let mut fs = InMemoryMockFs::new();
+        // 64 x 'a' + 'b': a truncated copy would alias the 64-'a' name.
+        let name65 = std::format!("{}b", "a".repeat(64));
+        assert_eq!(name65.len(), 65);
+        let result = fs.create_file(
+            &np(&std::format!("/{name65}")),
+            FileMode::new_regular(0o644),
+            b"",
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+        );
+        assert_eq!(result, Err(VfsError::PathTooLong));
+        assert_eq!(fs.len(), 1);
+        assert!(fs.lookup(&np(&std::format!("/{name65}"))).is_err());
+        assert!(fs
+            .lookup(&np(&std::format!("/{}", "a".repeat(64))))
+            .is_err());
+        assert_eq!(fs.read_dir_entry(MockNodeId::new(1), 0).unwrap(), None);
+    }
+
+    #[test]
+    fn test_create_dir_65char_name_refused_typed_no_node_no_alias() {
+        let mut fs = InMemoryMockFs::new();
+        let name65 = std::format!("{}b", "a".repeat(64));
+        let result = fs.create_dir(
+            &np(&std::format!("/{name65}")),
+            FileMode::new_directory(0o755),
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+        );
+        assert_eq!(result, Err(VfsError::PathTooLong));
+        assert_eq!(fs.len(), 1);
+        assert!(fs.lookup(&np(&std::format!("/{name65}"))).is_err());
+        assert!(fs
+            .lookup(&np(&std::format!("/{}", "a".repeat(64))))
+            .is_err());
+    }
+
+    #[test]
+    fn test_rename_to_65char_name_refused_typed_unchanged() {
+        let mut fs = InMemoryMockFs::new();
+        fs.create_file(
+            &np("/old"),
+            FileMode::new_regular(0o644),
+            b"",
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+        )
+        .unwrap();
+        let name65 = std::format!("{}b", "a".repeat(64));
+        assert_eq!(
+            fs.rename(&np("/old"), &np(&std::format!("/{name65}"))),
+            Err(VfsError::PathTooLong)
+        );
+        assert!(fs.exists(&np("/old")));
+        assert!(fs.lookup(&np(&std::format!("/{name65}"))).is_err());
+        assert!(fs
+            .lookup(&np(&std::format!("/{}", "a".repeat(64))))
+            .is_err());
+        assert_eq!(fs.len(), 2);
+    }
+
+    #[test]
+    fn test_make_constructors_refuse_65char_name_typed() {
+        // The flagged constructors themselves refuse typed (defence in
+        // depth behind `find_parent_and_name`): no truncated node.
+        let name65 = [b'a'; 65];
+        assert_eq!(
+            MockFsNode::make_file(
+                MockNodeId::new(1),
+                &name65,
+                FileMode::new_regular(0o644),
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            ),
+            Err(VfsError::PathTooLong)
+        );
+        assert_eq!(
+            MockFsNode::make_dir(
+                MockNodeId::new(1),
+                &name65,
+                FileMode::new_directory(0o755),
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            ),
+            Err(VfsError::PathTooLong)
+        );
+        // Exactly 64 bytes constructs whole, byte-identical.
+        let name64 = [b'a'; 64];
+        let f = MockFsNode::make_file(
+            MockNodeId::new(1),
+            &name64,
+            FileMode::new_regular(0o644),
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+        )
+        .unwrap();
+        assert_eq!(f.name_len, 64);
+        assert_eq!(f.name_as_bytes(), &name64[..]);
+    }
+
+    #[test]
+    fn test_name_exactly_64chars_created_and_found_whole() {
+        let mut fs = InMemoryMockFs::new();
+        let name64 = "a".repeat(64);
+        let id = fs
+            .create_file(
+                &np(&std::format!("/{name64}")),
+                FileMode::new_regular(0o644),
+                b"data",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        assert_eq!(fs.lookup(&np(&std::format!("/{name64}"))).unwrap(), id);
+        let node = fs.get_node(id).unwrap();
+        assert_eq!(node.name_len, 64);
+        assert_eq!(node.name_as_bytes(), name64.as_bytes());
+        let entry = fs.read_dir_entry(MockNodeId::new(1), 0).unwrap().unwrap();
+        assert_eq!(entry.name_len, 64);
+        assert_eq!(&entry.name[..64], name64.as_bytes());
     }
 }
