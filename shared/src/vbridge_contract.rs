@@ -20,13 +20,50 @@
 //!
 //! `no_std`-clean and dependency-free, like the origin file (the crate
 //! root already declares `#![no_std]`; nothing is imported here).
+//!
+//! PORT (`orch2/lane5-bridge2`, from `origin/alpha/l5-linux-bridge`
+//! tip `efd2a227491ef6bcb11a641bd5a8dd2efc2147fe`): section audit of
+//! that file against this one. Already present here: the version
+//! window, classes, function classes, frame bounds, and the §6 ERR
+//! taxonomy. Ported by this lane (the next missing constants-only
+//! section, §2 transport binding and framing): the vsock binding
+//! triple, the frame magic, the v1 features mask, and the
+//! unattributable-tag value — values and docs verbatim from alpha,
+//! constants only (no codec parses anything with them). Still missing
+//! after this lane, deliberately not ported here: the §5 CTL/FUNC op
+//! codes and §5.1 BYE reasons (constants, but the next tranche), and
+//! the alpha Codec section (`VbHeader`, header encode/decode, the op
+//! table and its validators, negotiation functions), which exceeds
+//! the constants boundary — it is a wire/codec decision surface, and
+//! this line already carries pure decision cores in
+//! `vb_decide`/`vb_frame_bounds`; duplicating a codec here would
+//! decide wire behaviour the ADR-0016 deferral keeps closed. The
+//! alpha file's bare single-value version constant is intentionally
+//! NOT ported: the canonical window below is [`VB_VERSION_MIN`] /
+//! [`VB_VERSION_MAX`], and no bare name may be reintroduced.
+
+// ── Binding (§2) — AF_VSOCK-over-virtio-vsock ────────────────────────
+
+/// The vsock port `vbridge` connects to on the host side.
+pub const VB_VSOCK_PORT: u32 = 1024;
+/// Host (`vmm`) context id.
+pub const VB_VSOCK_HOST_CID: u32 = 2;
+/// Guest (`vbridge`) context id.
+pub const VB_VSOCK_GUEST_CID: u32 = 3;
 
 // ── Version window (§1) — frozen at v1, window [1,1] ────────────────
+
+/// Frame magic — the wire bytes `b"VB1\0"`. A header whose first word
+/// differs is not VB1: `VB_ERR_MALFORMED` then close.
+pub const VB_MAGIC: u32 = u32::from_le_bytes(*b"VB1\0");
 
 /// Inclusive version window this implementation accepts. Widening a
 /// bound is a contract revision, never a silent edit.
 pub const VB_VERSION_MIN: u16 = 1;
 pub const VB_VERSION_MAX: u16 = 1;
+/// Feature bits defined at v1 — none; HELLO_ACK features are the
+/// request ∩ this mask (unknown bits masked, never granted).
+pub const VB_FEATURES_V1: u32 = 0;
 
 // ── Classes (§5) — op spaces are per-class ───────────────────────────
 
@@ -59,6 +96,9 @@ pub const VB_ERR_DETAIL_MAX: u32 = 256;
 /// Outstanding request-tags a sender may hold; past this a request is
 /// `VB_ERR_INFLIGHT_FULL`, never a drop.
 pub const VB_MAX_INFLIGHT: u32 = 64;
+/// `tag` value for an ERR that cannot attribute a request; request ops
+/// never carry it.
+pub const VB_TAG_NONE: u32 = 0;
 
 // ── ERR taxonomy (§6) — closed space, contiguous 1..=VB_ERR_COUNT ────
 
@@ -129,5 +169,24 @@ mod tests {
         // the two v1 function-class allocations
         assert_eq!(VB_FUNC_CLASS_BLK, 1);
         assert_eq!(VB_FUNC_CLASS_NET, 2);
+    }
+
+    #[test]
+    fn s2_binding_magic_features_and_tag_are_literal() {
+        // Binding (§2): vsock port and the host/guest context ids.
+        assert_eq!(VB_VSOCK_PORT, 1024);
+        assert_eq!(VB_VSOCK_HOST_CID, 2);
+        assert_eq!(VB_VSOCK_GUEST_CID, 3);
+        assert_ne!(VB_VSOCK_HOST_CID, VB_VSOCK_GUEST_CID);
+        assert_ne!(VB_VSOCK_PORT, VB_VSOCK_HOST_CID);
+        assert_ne!(VB_VSOCK_PORT, VB_VSOCK_GUEST_CID);
+        // Frame magic is exactly the wire bytes `VB1\0` in LE order.
+        assert_eq!(VB_MAGIC, u32::from_le_bytes(*b"VB1\0"));
+        assert_eq!(VB_MAGIC.to_le_bytes(), *b"VB1\0");
+        // v1 defines no feature bits: any offered set masks to none.
+        assert_eq!(VB_FEATURES_V1, 0);
+        assert_eq!(u32::MAX & VB_FEATURES_V1, 0);
+        // The unattributable tag is reserved zero; request tags differ.
+        assert_eq!(VB_TAG_NONE, 0);
     }
 }

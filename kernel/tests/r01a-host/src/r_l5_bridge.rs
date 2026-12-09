@@ -260,4 +260,68 @@ mod tests {
         // Wide/straddling windows clamp to the frozen version.
         assert_eq!(negotiate_version(0, u16::MAX), Ok(1));
     }
+
+    // ── 5. §2 completion + dropped-symbol proof (orch2/lane5-bridge2) ──
+
+    /// The §2 constants ported from alpha are literal host-side: the
+    /// vsock binding triple, the frame magic bytes, the empty v1
+    /// features mask, and the reserved unattributable tag. Constants
+    /// only — no codec is pinned or implied here.
+    #[test]
+    fn vb1_s2_binding_and_frame_constants_are_literal() {
+        assert_eq!(vb::VB_VSOCK_PORT, 1024);
+        assert_eq!(vb::VB_VSOCK_HOST_CID, 2);
+        assert_eq!(vb::VB_VSOCK_GUEST_CID, 3);
+        assert_ne!(vb::VB_VSOCK_HOST_CID, vb::VB_VSOCK_GUEST_CID);
+        assert_eq!(vb::VB_MAGIC, u32::from_le_bytes(*b"VB1\0"));
+        assert_eq!(vb::VB_MAGIC.to_le_bytes(), *b"VB1\0");
+        assert_eq!(vb::VB_FEATURES_V1, 0);
+        assert_eq!(u32::MAX & vb::VB_FEATURES_V1, 0);
+        assert_eq!(vb::VB_TAG_NONE, 0);
+        // Source anchors: the ported definitions have not drifted.
+        let contract_src = read_anchor(VB_CONTRACT_RS);
+        for anchor in [
+            "pub const VB_VSOCK_PORT: u32 = 1024;",
+            "pub const VB_VSOCK_HOST_CID: u32 = 2;",
+            "pub const VB_VSOCK_GUEST_CID: u32 = 3;",
+            "pub const VB_FEATURES_V1: u32 = 0;",
+            "pub const VB_TAG_NONE: u32 = 0;",
+        ] {
+            assert!(contract_src.contains(anchor), "missing §2 anchor: {anchor}");
+        }
+    }
+
+    /// Grep-proof pin (canonical files): the dropped bare
+    /// single-value version name has no definition or user in the
+    /// contract surface, and the LDD module defines no local
+    /// error-code aliases (its refusals name the canonical
+    /// `vbridge_contract` codes). Needles are assembled from
+    /// fragments so this test file itself carries neither dropped
+    /// spelling as a contiguous token.
+    #[test]
+    fn dropped_bare_version_and_ldd_aliases_have_no_users() {
+        let bare_version = concat!("VB_", "VERSION");
+        let bare_def = format!("pub const {bare_version}:");
+        let contract_src = read_anchor(VB_CONTRACT_RS);
+        assert!(
+            !contract_src.contains(&bare_def),
+            "bare single-value version constant reintroduced"
+        );
+        // Every version-window name in the surface is a _MIN/_MAX
+        // name: no bare word token survives.
+        for token in contract_src.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')) {
+            assert_ne!(token, bare_version, "bare version token present");
+        }
+        let ldd_src = read_anchor("shared/src/ldd_app_contract.rs");
+        let alias_def = concat!("pub const ", "VB_ERR_");
+        assert!(
+            !ldd_src.contains(alias_def),
+            "ldd module redefines a local VB_ERR alias"
+        );
+        let alias_path = concat!("ldd_app_contract::", "VB_ERR");
+        assert!(
+            !ldd_src.contains(alias_path),
+            "ldd module spells its own alias path"
+        );
+    }
 }
