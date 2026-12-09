@@ -1607,11 +1607,13 @@ fn tcb_configure_edit_before_thread_closes_funnel_window_pin() {
 // now also backing `validate_request`) land here with the full
 // admission matrix: empty refused fail-closed, oversized refused
 // typed, exactly-at-cap accepted, precedence entry > args > caps,
-// and zero ledger change on refusal. Production carriage still
-// needs an ABI row (no spawn syscall exists; boot doors pass
-// scalars, the manifest and `create_user_thread` carry no block),
-// so the final pin proves no production door fabricates a block
-// today — flip it in the same change that lands real carriage.
+// and zero ledger change on refusal. Lane 3 proc11 lands real
+// carriage as a SYS_TCB_CONFIGURE extension (R9/R12; zero pair =
+// no args, exact pre-extension behavior): the final pin flips to
+// carriage-present — the CONFIGURE arm runs len gate -> copy-in ->
+// full door-form before allocation/commit and stores the block in
+// the TCB, while the boot doors and SYS_TCB_CREATE still fabricate
+// no block.
 // ---------------------------------------------------------------------
 
 /// Length leg boundaries: 0 refuses EmptyArgBlock, 1 and exactly
@@ -1785,13 +1787,16 @@ fn arg_block_door_form_plumbing_pin() {
     );
 }
 
-/// Residual pin (proc10): no production door carries arg bytes yet —
-/// the loader, consumer, SYS_TCB_CREATE and SYS_TCB_CONFIGURE doors
-/// must not call the args legs (carriage is ABI-blocked; see the
-/// spawn.rs residual-gap note). Landing real carriage flips this pin
-/// in the same change.
+/// Carriage pin (proc11, flipped from the proc10 residual pin): the
+/// loader, consumer and SYS_TCB_CREATE doors still fabricate no arg
+/// block (scalars only), while the SYS_TCB_CONFIGURE arm carries one
+/// via its R9/R12 extension — zero pair = no args, otherwise the
+/// length gate runs BEFORE the copy-in, the full door-form runs
+/// before allocation/commit, and the admitted block is stored in
+/// the target TCB on the commit Ok branch (see the spawn.rs
+/// residual-gap note).
 #[test]
-fn arg_block_carriage_still_abi_blocked_pin() {
+fn arg_block_carriage_via_tcb_configure_pin() {
     let loader = crate::source_pins::read_anchor("kernel/src/loader/mod.rs");
     let loader_at = loader
         .find("pub fn spawn_user_process")
@@ -1813,19 +1818,68 @@ fn arg_block_carriage_still_abi_blocked_pin() {
         "consumer door carries no arg block yet (rdi/rsi = 0/0)"
     );
     let syscall = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
-    for (arm_name, next_arm) in [
-        ("SYS_TCB_CREATE =>", "SYS_PROCESS_EXIT =>"),
-        ("SYS_TCB_CONFIGURE =>", "SYS_TCB_START =>"),
-    ] {
-        let arm_at = syscall.find(arm_name).expect("door arm must exist");
+    // SYS_TCB_CREATE still carries no block (cap-only admission).
+    {
+        let arm_at = syscall
+            .find("SYS_TCB_CREATE =>")
+            .expect("SYS_TCB_CREATE arm must exist");
         let rest = &syscall[arm_at..];
-        let arm_end = rest.find(next_arm).expect("next arm must exist");
+        let arm_end = rest
+            .find("SYS_PROCESS_EXIT =>")
+            .expect("next arm after SYS_TCB_CREATE must exist");
         let arm = &rest[..arm_end];
         assert!(
             !arm.contains("validate_args(")
                 && !arm.contains("validate_entry_args_and_caps(")
                 && !arm.contains("validate_arg_block_len("),
-            "{arm_name} carries no arg block yet (ABI-blocked carriage)"
+            "SYS_TCB_CREATE still carries no arg block (cap-only door)"
+        );
+    }
+    // SYS_TCB_CONFIGURE carries via R9/R12 (proc11): zero-pair guard
+    // first, then len gate BEFORE copy-in, full door-form BEFORE
+    // the stack allocation and the identity commit, and the TCB
+    // store on the commit Ok branch only.
+    {
+        let arm_at = syscall
+            .find("SYS_TCB_CONFIGURE =>")
+            .expect("SYS_TCB_CONFIGURE arm must exist");
+        let rest = &syscall[arm_at..];
+        let arm_end = rest
+            .find("SYS_TCB_START =>")
+            .expect("next arm after SYS_TCB_CONFIGURE must remain SYS_TCB_START");
+        let arm = &rest[..arm_end];
+        let guard_at = arm
+            .find("frame.r9 == 0 && frame.r12 == 0")
+            .expect("CONFIGURE arm must treat the zero pair as no-args");
+        let len_at = arm
+            .find("spawn::validate_arg_block_len(")
+            .expect("CONFIGURE arm must run the pre-copy length gate");
+        let copy_at = arm
+            .find("usercopy::copy_from_user(")
+            .expect("CONFIGURE arm must copy the block in via usercopy");
+        let door_at = arm
+            .find("spawn::validate_entry_args_and_caps(")
+            .expect("CONFIGURE arm must run the full door-form admission");
+        let alloc_at = arm
+            .find("pmm.allocate(0)")
+            .expect("CONFIGURE auto-provisioned stack allocation must exist");
+        let commit_at = arm
+            .find("configure_user_thread_identity_checked(")
+            .expect("CONFIGURE identity commit must exist");
+        let store_at = arm
+            .find("tcb.arg_block = arg_block;")
+            .expect("CONFIGURE arm must store the admitted block in the TCB");
+        assert!(
+            guard_at < len_at && len_at < copy_at && copy_at < door_at,
+            "carriage sequence must be zero-pair guard, len gate before copy-in, then full door-form"
+        );
+        assert!(
+            door_at < alloc_at && door_at < commit_at,
+            "full door-form admission must precede allocation and commit (nothing allocated on refusal)"
+        );
+        assert!(
+            commit_at < store_at,
+            "the TCB store must land on the commit Ok branch, after the identity commit"
         );
     }
 }

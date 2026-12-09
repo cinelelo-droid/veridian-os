@@ -1748,6 +1748,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // RDX = user stack top
             // R10 = vspace root phys (0 => keep target current vspace)
             // R8  = cspace root CPtr (0 => keep target current cspace root)
+            // R9  = user arg-block ptr, R12 = arg-block len (Lane 3
+            //       proc11 carriage extension; zero pair = no args,
+            //       the exact pre-extension behavior)
             let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
                 Ok(cap) => cap,
                 Err(err) => {
@@ -1886,6 +1889,56 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             ) {
                 crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err.reason());
                 return u64::MAX;
+            }
+
+            // Lane 3 proc11: argv carriage (CONFIGURE extension,
+            // R9 = arg-block ptr, R12 = arg-block len). Zero pair =
+            // no args: skip carriage entirely, exactly the
+            // pre-extension behavior every existing caller relies
+            // on. A carried block runs the proc10 door sequence
+            // BEFORE any allocation (stack provisioning below) and
+            // before the identity commit: (1) the length leg gates
+            // the supplied length before any byte is copied (empty
+            // or oversized refuses typed; never truncate-copied);
+            // (2) exactly that many bytes copy in from the caller's
+            // address space via `mm::usercopy`; (3) the full
+            // door-form admission (entry, args, caps — the caps leg
+            // over the already WRITE-checked TCB authority cap)
+            // re-validates before commit; (4) on commit the Ok
+            // branch below stores the block in the target TCB for
+            // START delivery (a zero-pair reconfigure clears it).
+            let arg_block_carried = !(frame.r9 == 0 && frame.r12 == 0);
+            let mut arg_block = [0u8; crate::sched::spawn::MAX_ARG_BLOCK];
+            let mut arg_block_len = 0usize;
+            if arg_block_carried {
+                if let Err(err) = crate::sched::spawn::validate_arg_block_len(frame.r12 as usize)
+                {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err.reason());
+                    return u64::MAX;
+                }
+                if frame.r9 == 0 {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_CONFIGURE: arg-block ptr is null with non-zero length"
+                    );
+                    return u64::MAX;
+                }
+                arg_block_len = frame.r12 as usize;
+                if let Err(err) = crate::mm::usercopy::copy_from_user(
+                    frame.r9,
+                    &mut arg_block[..arg_block_len],
+                ) {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
+                    return u64::MAX;
+                }
+                if let Err(err) = crate::sched::spawn::validate_entry_args_and_caps(
+                    entry_point,
+                    &arg_block[..arg_block_len],
+                    &[tcb_cap.clone()],
+                    &entry_windows[..entry_window_count],
+                ) {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err.reason());
+                    return u64::MAX;
+                }
             }
 
             let cspace_root_override = if frame.r8 == 0 {
@@ -2087,6 +2140,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             tcb.provisioned_user_stack = None;
                             tcb.provisioned_user_stack_va = 0;
                         }
+                        // Proc11 carriage store (commit succeeded):
+                        // retain the admitted block for START
+                        // delivery; zero-pair reconfigures clear any
+                        // previously carried block.
+                        tcb.arg_block = arg_block;
+                        tcb.arg_block_len = arg_block_len;
                     });
 
                     // Return provisioned stack top (or 0 for manually-specified stacks).
