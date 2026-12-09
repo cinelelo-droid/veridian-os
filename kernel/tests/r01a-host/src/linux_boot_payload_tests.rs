@@ -19,18 +19,22 @@ use super::linux_boot::{
     LINUX_GUEST_INITRAMFS_GPA, LINUX_GUEST_BIOS_WINDOW_END, LINUX_GUEST_BIOS_WINDOW_START,
     LINUX_GUEST_ACPI_PM_TIMER_BLOCK_BASE_PORT, LINUX_GUEST_ACPI_PM_TIMER_PORT,
     LINUX_GUEST_DSDT_GPA, LINUX_GUEST_DSDT_LEN,
+    LINUX_GUEST_FACS_GPA, LINUX_GUEST_FACS_LEN,
     LINUX_GUEST_FADT_GPA, LINUX_GUEST_FADT_LEN, LINUX_GUEST_MADT_GPA, LINUX_GUEST_MADT_LEN,
     LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN,
     LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN, LINUX_GUEST_XSDT_GPA, LINUX_GUEST_XSDT_LEN,
     LINUX_DSDT_REVISION, LINUX_DSDT_SIGNATURE,
+    LINUX_FACS_HARDWARE_SIGNATURE, LINUX_FACS_SIGNATURE,
     LINUX_FADT_REVISION, LINUX_FADT_SIGNATURE,
     LINUX_MADT_FLAGS, LINUX_MADT_LAPIC_ADDRESS, LINUX_MADT_REVISION, LINUX_MADT_SIGNATURE,
     LINUX_RSDP_OEMID, LINUX_RSDP_REVISION, LINUX_RSDP_SIGNATURE, LINUX_RSDT_CREATOR_ID,
     LINUX_RSDT_OEM_TABLE_ID, LINUX_RSDT_REVISION, LINUX_RSDT_SIGNATURE, LINUX_XSDT_REVISION,
-    LINUX_XSDT_SIGNATURE, build_linux_guest_dsdt, build_linux_guest_fadt,
+    LINUX_XSDT_SIGNATURE, build_linux_guest_dsdt, build_linux_guest_facs,
+    build_linux_guest_fadt,
     build_linux_guest_madt,
     build_linux_guest_rsdp, build_linux_guest_rsdt, build_linux_guest_xsdt,
-    validate_linux_guest_dsdt_placement, validate_linux_guest_fadt_placement,
+    validate_linux_guest_dsdt_placement, validate_linux_guest_facs_placement,
+    validate_linux_guest_fadt_placement,
     validate_linux_guest_madt_placement,
     validate_linux_guest_rsdp_placement, validate_linux_guest_rsdt_placement,
     validate_linux_guest_xsdt_placement,
@@ -2954,6 +2958,10 @@ fn guest_rsdp_is_single_sourced_and_threaded_through_vmx() {
         "pub const LINUX_GUEST_DSDT_LEN: usize = 65;",
         "pub fn build_linux_guest_dsdt()",
         "pub fn validate_linux_guest_dsdt_placement(",
+        "pub const LINUX_GUEST_FACS_GPA: u64 = LINUX_GUEST_DSDT_GPA + 72;",
+        "pub const LINUX_GUEST_FACS_LEN: usize = 36;",
+        "pub fn build_linux_guest_facs()",
+        "pub fn validate_linux_guest_facs_placement(",
     ] {
         assert!(linux_boot.contains(needle), "linux_boot.rs must own {needle}");
     }
@@ -3023,6 +3031,28 @@ fn guest_rsdp_is_single_sourced_and_threaded_through_vmx() {
         "vmx layout gate must carry the DSDT range against the fixed low ranges"
     );
     assert!(
+        vmx.contains("memory.load_at_gpa(LINUX_GUEST_FACS_GPA, &build_linux_guest_facs())?;"),
+        "vmx prepare must load the shared FACS bytes at the shared GPA"
+    );
+    assert!(
+        vmx.contains(
+            "LinuxPayloadRange::new(\"acpi facs\", LINUX_GUEST_FACS_GPA, LINUX_GUEST_FACS_LEN)"
+        ),
+        "vmx layout gate must carry the FACS range against the fixed low ranges"
+    );
+    assert!(
+        vmx.contains("acpi_facs_gpa"),
+        "vmx layout must record the FACS GPA field"
+    );
+    assert!(
+        !vmx.contains("acpi_facs="),
+        "the layout serial line must not print the FACS GPA this wave (unprinted-field pattern)"
+    );
+    assert!(
+        vmx.contains("acpi_dsdt={:#x}\""),
+        "the layout serial line must still end at the DSDT GPA field"
+    );
+    assert!(
         vmx.contains("acpi_dsdt_gpa"),
         "vmx layout must record the DSDT GPA field"
     );
@@ -3037,6 +3067,14 @@ fn guest_rsdp_is_single_sourced_and_threaded_through_vmx() {
     assert!(
         !vmx.contains("b\"XSDT\""),
         "vmx.rs must not redefine the XSDT signature; linux_boot.rs owns it"
+    );
+    assert!(
+        !vmx.contains("const LINUX_GUEST_FACS_GPA"),
+        "vmx.rs must not redefine the FACS GPA; linux_boot.rs owns it"
+    );
+    assert!(
+        !vmx.contains("b\"FACS\""),
+        "vmx.rs must not redefine the FACS signature; linux_boot.rs owns it"
     );
     assert!(
         !vmx.contains("const LINUX_GUEST_DSDT_GPA"),
@@ -3482,21 +3520,21 @@ fn guest_fadt_bytes_parse_to_the_shared_pm_timer() {
         "X_PM_TMR_BLK GAS address stamps the same register port"
     );
     // Internal pointers (ACPI FADT field order): FIRMWARE_CTRL/FACS
-    // (offset 36) stays zero — the legal "absent" encoding, no FACS
-    // table demanded beside the DSDT — while the DSDT field
-    // (offset 40) stamps the DSDT GPA (Wave-19 flip of the former
-    // zero pin; checksum byte 75 -> 124, independently recomputed
-    // in the DSDT linkage test below).
+    // (offset 36) stamps the FACS GPA (Wave-23 flip of the former
+    // zero pin) and the DSDT field (offset 40) stamps the DSDT GPA
+    // (Wave-19 flip; checksum byte 75 -> 124 -> 100, independently
+    // recomputed in the linkage test below).
     assert_eq!(
-        u32::from_le_bytes(fadt[36..40].try_into().unwrap()), 0,
-        "FIRMWARE_CTRL zero: no FACS fabricated"
+        u32::from_le_bytes(fadt[36..40].try_into().unwrap()) as u64,
+        LINUX_GUEST_FACS_GPA,
+        "FIRMWARE_CTRL field stamps the FACS GPA"
     );
     assert_eq!(
         u32::from_le_bytes(fadt[40..44].try_into().unwrap()) as u64,
         LINUX_GUEST_DSDT_GPA,
         "DSDT field stamps the DSDT GPA"
     );
-    assert_eq!(fadt[9], 124, "independent recompute: FADT checksum byte with DSDT stamp");
+    assert_eq!(fadt[9], 100, "independent recompute: FADT checksum byte with FACS+DSDT stamps");
     let sum: u8 = fadt.iter().fold(0u8, |acc, &b| acc.wrapping_add(b));
     assert_eq!(sum, 0, "whole-table checksum");
     // The real parser accepts the built bytes and reports the shared
@@ -4339,33 +4377,35 @@ fn guest_dsdt_bytes_are_minimal_truthful_definition_block() {
 }
 
 #[test]
-fn guest_fadt_dsdt_linkage_is_exact_and_facs_stays_absent() {
+fn guest_fadt_dsdt_facs_linkage_is_exact_and_roots_unchanged() {
     use super::fadt::parse_fadt_pm_timer;
     let dsdt = build_linux_guest_dsdt();
     let fadt = build_linux_guest_fadt();
-    // FADT -> DSDT linkage, both directions: the field stamps the
-    // exact load GPA and the checksum still validates.
+    // FADT -> DSDT/FACS linkage, both directions: the fields stamp
+    // the exact load GPAs and the checksum still validates.
     assert_eq!(
         u32::from_le_bytes(fadt[40..44].try_into().unwrap()) as u64,
         LINUX_GUEST_DSDT_GPA,
         "FADT DSDT field (offset 40) must point exactly at the DSDT GPA"
     );
-    assert_eq!(fadt[9], 124, "independent recompute: FADT checksum byte with DSDT stamp");
+    assert_eq!(fadt[9], 100, "independent recompute: FADT checksum byte with FACS+DSDT stamps");
     let whole: u8 = fadt.iter().fold(0u8, |a, &b| a.wrapping_add(b));
-    assert_eq!(whole, 0, "FADT whole-table checksum after the stamp");
-    // FACS stays absent: FIRMWARE_CTRL (offset 36) zero is the
-    // legal encoding and no FACS table is fabricated or loaded.
+    assert_eq!(whole, 0, "FADT whole-table checksum after the stamps");
+    // FACS wired (Wave-23 flip of the former zero pin): the
+    // FIRMWARE_CTRL field (offset 36) stamps the FACS GPA.
     assert_eq!(
-        u32::from_le_bytes(fadt[36..40].try_into().unwrap()), 0,
-        "FIRMWARE_CTRL zero: FACS absent beside the DSDT"
+        u32::from_le_bytes(fadt[36..40].try_into().unwrap()) as u64,
+        LINUX_GUEST_FACS_GPA,
+        "FIRMWARE_CTRL field (offset 36) must point exactly at the FACS GPA"
     );
-    // The PM-timer parser is unaffected by the stamp: it accepts
+    // The PM-timer parser is unaffected by the stamps: it accepts
     // the built FADT and reports the same shared timer. Zeroing
-    // the field (checksum fixed) parses identically, proving the
-    // parser never reads offset 40.
+    // both fields (checksum fixed) parses identically, proving the
+    // parser never reads offsets 36/40.
     let d = parse_fadt_pm_timer(&fadt).expect("stamped FADT must still parse");
     assert_eq!(d.address, LINUX_GUEST_ACPI_PM_TIMER_PORT as u64);
     let mut unstamped = fadt;
+    unstamped[36..40].copy_from_slice(&0u32.to_le_bytes());
     unstamped[40..44].copy_from_slice(&0u32.to_le_bytes());
     unstamped[9] = 0;
     let s: u8 = unstamped.iter().fold(0u8, |a, &b| a.wrapping_add(b));
@@ -4403,6 +4443,30 @@ fn guest_fadt_dsdt_linkage_is_exact_and_facs_stays_absent() {
         LINUX_GUEST_DSDT_GPA,
         "XSDT entry[1] is the MADT, not the DSDT"
     );
+    // The FACS is likewise not a root entry (RSDT unchanged): the
+    // FADT FIRMWARE_CTRL field is the only channel to it.
+    let facs = build_linux_guest_facs();
+    assert_ne!(
+        u32::from_le_bytes(rsdt[36..40].try_into().unwrap()) as u64,
+        LINUX_GUEST_FACS_GPA,
+        "RSDT entry[0] is the FADT, not the FACS"
+    );
+    assert_ne!(
+        u32::from_le_bytes(rsdt[40..44].try_into().unwrap()) as u64,
+        LINUX_GUEST_FACS_GPA,
+        "RSDT entry[1] is the MADT, not the FACS"
+    );
+    assert_ne!(
+        u64::from_le_bytes(xsdt[36..44].try_into().unwrap()),
+        LINUX_GUEST_FACS_GPA,
+        "XSDT entry[0] is the FADT, not the FACS"
+    );
+    assert_ne!(
+        u64::from_le_bytes(xsdt[44..52].try_into().unwrap()),
+        LINUX_GUEST_FACS_GPA,
+        "XSDT entry[1] is the MADT, not the FACS"
+    );
+    assert_eq!(&facs[0..4], LINUX_FACS_SIGNATURE.as_slice());
     assert_eq!(&dsdt[0..4], LINUX_DSDT_SIGNATURE.as_slice());
     // Parser-source pins: the SDT/catalogue acceptance is generic
     // (no DSDT const, unknown signatures not rejected), neither
@@ -4560,6 +4624,240 @@ fn guest_dsdt_placement_refuses_collisions_typed() {
     );
     assert_eq!(
         validate_linux_guest_dsdt_placement(
+            LINUX_GUEST_KERNEL_GPA,
+            4096,
+            Some((u64::MAX - 8, 16)),
+        ),
+        exceeds
+    );
+}
+
+// Lane 4 (Wave-23, blocker B3 remainder): FACS behind the FADT.
+// The FADT FIRMWARE_CTRL field (offset 36), honestly zero through
+// Wave-22, now stamps the FACS GPA. Verify-first inventory, read
+// before any edit: (1) the in-tree FADT PM-timer parser
+// (`acpi/fadt.rs`) reads only offsets 76/91/112/208, so stamping
+// offset 36 cannot disturb it (pinned by the linkage test above);
+// (2) no in-tree body consumes a FACS at all (repo search: only
+// comments/docs named FACS), so the honestly-zero waking fields
+// below fabricate no machine behaviour; (3) the FACS layout has
+// no dedicated checksum field (offset 9 is byte 1 of Hardware
+// Signature), so the builder solves that byte as the checksum
+// adjuster and the whole 36-byte sum is 0 mod 256. The FACS is
+// never an RSDT/XSDT entry (roots unchanged); guest firmware-
+// waking consumption stays unobserved (B10).
+
+#[test]
+fn guest_facs_bytes_are_minimal_truthful_waking_table() {
+    let facs = build_linux_guest_facs();
+    assert_eq!(LINUX_GUEST_FACS_LEN, 36);
+    assert_eq!(facs.len(), 36);
+    // Independently recomputed bytes from the field spec alone:
+    // signature, length, Hardware Signature low byte 0x56 with
+    // byte 9 solved as the checksum adjuster, every other field
+    // (firmware waking vector incl. the 64-bit form, global lock,
+    // flags, reserved) zero.
+    let mut expected = [0u8; 36];
+    expected[0..4].copy_from_slice(b"FACS");
+    expected[4..8].copy_from_slice(&36u32.to_le_bytes());
+    expected[8] = 0x56;
+    let sum: u8 = expected.iter().fold(0u8, |a, &b| a.wrapping_add(b));
+    expected[9] = 0u8.wrapping_sub(sum);
+    assert_eq!(facs, expected, "built FACS must equal the field-spec construction");
+    assert_eq!(&facs[0..4], b"FACS", "signature field");
+    assert_eq!(&facs[0..4], LINUX_FACS_SIGNATURE.as_slice());
+    assert_eq!(
+        u32::from_le_bytes(facs[4..8].try_into().unwrap()),
+        36,
+        "declared length equals the slice length"
+    );
+    assert_eq!(
+        u32::from_le_bytes(facs[8..12].try_into().unwrap()),
+        LINUX_FACS_HARDWARE_SIGNATURE,
+        "Hardware Signature stamps the documented constant"
+    );
+    assert_eq!(LINUX_FACS_HARDWARE_SIGNATURE, 0x0000_6956);
+    assert_eq!(facs[9], 105, "independent recompute: checksum adjuster byte (offset 9)");
+    let whole: u8 = facs.iter().fold(0u8, |a, &b| a.wrapping_add(b));
+    assert_eq!(whole, 0, "whole-table checksum: 36-byte sum is 0 mod 256");
+    // Firmware waking vectors zero (32-bit at 12, 64-bit at 28):
+    // no wake is advertised, mirroring the single-vCPU launch with
+    // no S3 resume path in either backend.
+    assert_eq!(
+        u32::from_le_bytes(facs[12..16].try_into().unwrap()),
+        0,
+        "firmware waking vector zero"
+    );
+    assert_eq!(
+        u64::from_le_bytes(facs[28..36].try_into().unwrap()),
+        0,
+        "64-bit firmware waking vector zero"
+    );
+    // Reserved/platform fields zero: Hardware Signature upper
+    // bytes, global lock (16), reserved (17..20), flags (20..28).
+    assert_eq!(&facs[10..12], &[0, 0], "Hardware Signature upper bytes zero");
+    assert!(facs[16..36].iter().all(|&b| b == 0), "global lock/flags/reserved zero");
+}
+
+#[test]
+fn guest_acpi_gpa_chain_arithmetic_includes_facs_without_overlap() {
+    // Exact chain values, each step the documented slot rule.
+    assert_eq!(LINUX_GUEST_RSDP_GPA, 0x000E_0000);
+    assert_eq!(LINUX_GUEST_RSDT_GPA, 0x000E_0030);
+    assert_eq!(LINUX_GUEST_FADT_GPA, 0x000E_0060);
+    assert_eq!(LINUX_GUEST_MADT_GPA, 0x000E_0140);
+    assert_eq!(LINUX_GUEST_XSDT_GPA, 0x000E_0180);
+    assert_eq!(LINUX_GUEST_DSDT_GPA, 0x000E_01C0);
+    assert_eq!(LINUX_GUEST_FACS_GPA, 0x000E_0208);
+    // Slot arithmetic: 16-byte slots for RSDT..DSDT; the FACS slot
+    // is the first 8-byte-aligned GPA after the DSDT range
+    // (0xE01C0 + 65 = 0xE0201, rounded up to 0xE0208).
+    let align16 = |v: u64| (v + 15) & !15;
+    assert_eq!(LINUX_GUEST_RSDT_GPA, align16(LINUX_GUEST_RSDP_GPA + LINUX_GUEST_RSDP_LEN as u64));
+    assert_eq!(LINUX_GUEST_FADT_GPA, align16(LINUX_GUEST_RSDT_GPA + LINUX_GUEST_RSDT_LEN as u64));
+    assert_eq!(LINUX_GUEST_MADT_GPA, align16(LINUX_GUEST_FADT_GPA + LINUX_GUEST_FADT_LEN as u64));
+    assert_eq!(LINUX_GUEST_XSDT_GPA, align16(LINUX_GUEST_MADT_GPA + LINUX_GUEST_MADT_LEN as u64));
+    assert_eq!(LINUX_GUEST_DSDT_GPA, align16(LINUX_GUEST_XSDT_GPA + LINUX_GUEST_XSDT_LEN as u64));
+    assert_eq!(
+        LINUX_GUEST_FACS_GPA,
+        (LINUX_GUEST_DSDT_GPA + LINUX_GUEST_DSDT_LEN as u64 + 7) & !7,
+        "FACS GPA is the first 8-byte-aligned GPA after the DSDT range"
+    );
+    assert_eq!(LINUX_GUEST_FACS_GPA % 8, 0, "8-byte aligned slot");
+    // The whole ACPI chain is pairwise disjoint and wholly inside
+    // the BIOS scan window and guest RAM.
+    let chain: [(u64, u64); 7] = [
+        (LINUX_GUEST_RSDP_GPA, LINUX_GUEST_RSDP_LEN as u64),
+        (LINUX_GUEST_RSDT_GPA, LINUX_GUEST_RSDT_LEN as u64),
+        (LINUX_GUEST_FADT_GPA, LINUX_GUEST_FADT_LEN as u64),
+        (LINUX_GUEST_MADT_GPA, LINUX_GUEST_MADT_LEN as u64),
+        (LINUX_GUEST_XSDT_GPA, LINUX_GUEST_XSDT_LEN as u64),
+        (LINUX_GUEST_DSDT_GPA, LINUX_GUEST_DSDT_LEN as u64),
+        (LINUX_GUEST_FACS_GPA, LINUX_GUEST_FACS_LEN as u64),
+    ];
+    for (start, len) in chain {
+        assert!(start >= LINUX_GUEST_BIOS_WINDOW_START, "chain range inside BIOS window");
+        assert!(start + len <= LINUX_GUEST_BIOS_WINDOW_END, "chain range inside BIOS window");
+        assert!(start + len <= LINUX_GUEST_RAM_END, "chain range inside guest RAM");
+    }
+    for i in 0..chain.len() {
+        for j in (i + 1)..chain.len() {
+            let (a_start, a_len) = chain[i];
+            let (b_start, b_len) = chain[j];
+            assert!(
+                a_start + a_len <= b_start || b_start + b_len <= a_start,
+                "ACPI chain ranges {i} and {j} must not overlap"
+            );
+        }
+    }
+}
+
+#[test]
+fn guest_facs_placement_clears_composed_gpas_as_they_drift_upward() {
+    let initramfs_len = good_initramfs_bytes().len() as u64;
+    let mut headers = vec![BzImageHeader::parse(&MOCK_BZIMAGE).expect("mock must parse")];
+    for alignment in [1u32, 0x1000, 0x0100_0000, 0x0200_0000, 0x0400_0000] {
+        let mut img = good_image();
+        set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, alignment);
+        headers.push(
+            BzImageHeader::parse(&img)
+                .unwrap_or_else(|e| panic!("alignment {alignment:#x} must parse: {e:?}")),
+        );
+    }
+    let bz_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../payloads/linux/bzImage"
+    );
+    let bz_image = std::fs::read(bz_path)
+        .unwrap_or_else(|e| panic!("cannot read repo bzImage {bz_path}: {e}"));
+    headers.push(BzImageHeader::parse(&bz_image).expect("repo bzImage must parse"));
+    for header in &headers {
+        let (kernel_gpa, initramfs_gpa) =
+            linux_guest_payload_load_gpas(header, initramfs_len)
+                .expect("composed GPAs must fit guest RAM");
+        let span = core::cmp::max(
+            header.protected_mode_size as u64,
+            u64::from(header.init_size),
+        );
+        assert_eq!(
+            validate_linux_guest_facs_placement(
+                kernel_gpa,
+                span,
+                Some((initramfs_gpa, initramfs_len)),
+            ),
+            Ok(()),
+            "composed ranges must clear the FACS range"
+        );
+        assert_eq!(
+            validate_linux_guest_facs_placement(kernel_gpa, span, None),
+            Ok(())
+        );
+    }
+    super::linux_boot::validate_linux_payload(LinuxPayload::mock())
+        .expect("mock payload must validate with FACS placement gate");
+    let mut img = good_image();
+    set_u32(&mut img, BZ_KERNEL_ALIGNMENT_OFF, 0x0400_0000);
+    let relocated: &'static [u8] = Box::leak(Box::new(img));
+    super::linux_boot::validate_linux_payload(LinuxPayload::embedded(
+        relocated,
+        Some(leak_bytes(good_initramfs_bytes())),
+    ))
+    .expect("relocated embedded payload must validate with FACS placement gate");
+}
+
+#[test]
+fn guest_facs_placement_refuses_collisions_typed() {
+    let collides = Err(LinuxBootError::InvalidLinuxPayload(
+        "acpi FACS placement collides with guest payload",
+    ));
+    let exceeds = Err(LinuxBootError::InvalidLinuxPayload(
+        "acpi FACS placement exceeds guest RAM",
+    ));
+    // Kernel range inside the FACS, and straddling the FACS start.
+    assert_eq!(
+        validate_linux_guest_facs_placement(LINUX_GUEST_FACS_GPA, 4096, None),
+        collides
+    );
+    assert_eq!(
+        validate_linux_guest_facs_placement(LINUX_GUEST_FACS_GPA - 0x100, 0x200, None),
+        collides
+    );
+    // Initramfs range straddling the FACS end.
+    assert_eq!(
+        validate_linux_guest_facs_placement(
+            LINUX_GUEST_KERNEL_GPA,
+            4096,
+            Some((LINUX_GUEST_FACS_GPA + 16, 4096)),
+        ),
+        collides
+    );
+    // Ranges ending exactly at the FACS start (the DSDT tail slot)
+    // or starting exactly at its end are disjoint, not collisions.
+    let facs_end = LINUX_GUEST_FACS_GPA + LINUX_GUEST_FACS_LEN as u64;
+    assert_eq!(
+        validate_linux_guest_facs_placement(LINUX_GUEST_FACS_GPA - 0x1000, 0x1000, None),
+        Ok(())
+    );
+    assert_eq!(
+        validate_linux_guest_facs_placement(
+            LINUX_GUEST_KERNEL_GPA,
+            4096,
+            Some((facs_end, 4096)),
+        ),
+        Ok(())
+    );
+    // An empty range collides with nothing.
+    assert_eq!(
+        validate_linux_guest_facs_placement(LINUX_GUEST_FACS_GPA, 0, Some((LINUX_GUEST_FACS_GPA, 0))),
+        Ok(())
+    );
+    // Overflowing range ends refuse typed, never wrap into a pass.
+    assert_eq!(
+        validate_linux_guest_facs_placement(u64::MAX - 8, 16, None),
+        exceeds
+    );
+    assert_eq!(
+        validate_linux_guest_facs_placement(
             LINUX_GUEST_KERNEL_GPA,
             4096,
             Some((u64::MAX - 8, 16)),
