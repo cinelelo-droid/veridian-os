@@ -1435,3 +1435,82 @@ fn tcb_configure_funnel_rewalk_before_commit_pin() {
         "CONFIGURE arm must pass the first walk's levels as the funnel baseline"
     );
 }
+
+// ---------------------------------------------------------------------
+// Lane 3 proc8: edit-lock audit STOP. Holding the edit lock across
+// the funnel inspect+commit in the prescribed order (admission,
+// then THREAD, then edit) inverts against the shootdown stale
+// sweep: `map_page`/`unmap_page` hold `PAGE_TABLE_EDIT_LOCK`
+// across `flush_vspace_invalidations_batched`, whose success path
+// drops `TLB_COORDINATOR` and then locks every `THREADS[idx]` in
+// `mark_inactive_threads_stale` — an existing edit-to-THREADS
+// edge. No accessor landed; the proc7 funnel re-walk remains the
+// mitigation and the residual window stays open (see the proc8
+// audit in kernel/src/sched/spawn.rs).
+// ---------------------------------------------------------------------
+
+/// Source pin (proc8): the audit verdict is recorded, the edit
+/// lock stays private with exactly its two map/unmap acquisition
+/// sites, the flush success path drops the coordinator before the
+/// THREADS sweep, and the funnel holds no edit lock.
+#[test]
+fn tcb_configure_edit_lock_audit_inversion_pin() {
+    let spawn = crate::source_pins::read_anchor("kernel/src/sched/spawn.rs");
+    let spawn_norm: String = spawn.split_whitespace().collect::<Vec<_>>().join(" ");
+    for needle in [
+        "Lane 3 proc8 audited closing that window by holding",
+        "`mark_inactive_threads_stale`, which locks every",
+        "an existing edit-to-THREADS edge.",
+        "would close an AB-BA cycle against that sweep and deadlock",
+        "No accessor was added.",
+        "this window remains open.",
+    ] {
+        assert!(spawn_norm.contains(needle), "proc8 audit doc must state: {needle}");
+    }
+
+    let vmm = crate::source_pins::read_anchor("kernel/src/mm/vmm.rs");
+    let vmm_norm: String = vmm.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        vmm_norm.contains("static PAGE_TABLE_EDIT_LOCK: Mutex<()> = Mutex::new(());"),
+        "the page-table edit lock must remain the private vmm static"
+    );
+    assert!(
+        !vmm_norm.contains("with_page_table_edit_locked"),
+        "proc8 landed no edit-lock accessor (audit STOP)"
+    );
+    assert_eq!(
+        vmm_norm.matches("PAGE_TABLE_EDIT_LOCK.lock()").count(),
+        2,
+        "map_page and unmap_page must remain the only edit-lock acquisition sites"
+    );
+
+    let tlb = crate::source_pins::read_anchor("kernel/src/mm/tlb.rs");
+    let drop_at = tlb
+        .find("drop(_serial);")
+        .expect("flush success path must drop the TLB coordinator before the sweep");
+    let sweep_at = tlb
+        .find("mark_inactive_threads_stale(pml4);")
+        .expect("flush success path must call the stale sweep");
+    assert!(
+        drop_at < sweep_at,
+        "coordinator must drop before the THREADS stale sweep (edit-to-THREADS edge)"
+    );
+    assert!(
+        tlb.contains("THREADS[idx].lock()"),
+        "the stale sweep must lock THREADS under the caller-held edit lock"
+    );
+
+    let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let inner_at = src
+        .find("fn configure_user_thread_identity_inner(")
+        .expect("funnel inner must exist");
+    let rest = &src[inner_at..];
+    let inner_end = rest
+        .find("/// Start thread execution.")
+        .expect("funnel inner must precede start_thread docs");
+    let inner = &rest[..inner_end];
+    assert!(
+        !inner.contains("with_page_table_edit_locked") && !inner.contains("PAGE_TABLE_EDIT_LOCK"),
+        "the funnel must not hold the edit lock (proc8 audit STOP)"
+    );
+}
