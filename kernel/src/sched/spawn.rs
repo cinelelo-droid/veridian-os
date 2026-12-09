@@ -67,18 +67,34 @@
 //!   by `current_cspace_root`, rights previously unchecked) — and runs
 //!   [`validate_caps`] over both before any thread slot is allocated.
 //!   Rejection returns `u64::MAX` having allocated nothing. Entry
-//!   admission still cannot apply at CREATE: a managed thread is
-//!   created `Inactive` with a zeroed context and no entry point
-//!   (the RSI argument is the user arg0, not an entry). Entry evidence
-//!   arrives later at `SYS_TCB_CONFIGURE`, which supplies the entry
-//!   point and target VSpace and shape-checks the entry via
-//!   `validate_user_thread_entry`; that door must additionally supply
-//!   the target VSpace's executable windows and call
-//!   [`validate_entry_mapped`] before `configure_user_thread_identity`
-//!   — future work for the syscall owner. The bringup self-test's
+//!   admission cannot apply at CREATE: a managed thread is created
+//!   `Inactive` with a zeroed context and no entry point (the RSI
+//!   argument is the user arg0, not an entry). The bringup self-test's
 //!   direct `create_managed_user_thread` call bypasses this door with
 //!   a kernel-created root; funnel-level hardening remains with the
 //!   scheduler owner (see below).
+//! - `SYS_TCB_CONFIGURE` (Lane 3 proc5): entry-window admission is
+//!   wired at the syscall door, single arm, before any stack
+//!   allocation and before `configure_user_thread_identity` commits
+//!   the entry. The door already resolves the target VSpace root
+//!   (the target's own root, or a caller-owned explicit root checked
+//!   by `decode_vspace_root_for_caller`), and that root is walkable
+//!   allocation-free: the CONFIGURE arm holds
+//!   `vspace_thread_admission_begin` (which refuses a destroying
+//!   VSpace and blocks teardown) while
+//!   `PageTableManager::inspect_page` performs the read-only walk,
+//!   then derives the entry page's [`ExecWindow`] via
+//!   [`exec_window_for_pte_walk`] (every walked level present, user,
+//!   and executable) and runs [`validate_entry_mapped`] over it.
+//!   Rejection returns `u64::MAX` having allocated nothing and
+//!   committed no identity. Consequence: the entry must already be
+//!   mapped executable+user in the target VSpace at CONFIGURE time;
+//!   mapping it afterwards, before START, no longer admits. Residual
+//!   gap: the walk and the identity commit are serialised only
+//!   against VSpace teardown, not against a concurrent unmap/remap
+//!   of the entry page by the VSpace owner between walk and commit
+//!   (a future door must hold the page-table edit lock across both,
+//!   or re-walk inside `configure_user_thread_identity`).
 //! - Direct `create_user_thread` callers bypass the doors; today the
 //!   two doors above are its only callers. Funnel-level hardening is
 //!   left to the scheduler owner.
@@ -193,6 +209,48 @@ pub const fn entry_shape_valid(entry: u64) -> bool {
 /// Validate one initial capability: non-null type and non-empty rights.
 pub const fn init_cap_valid(cap: &Capability) -> bool {
     cap.cap_type as u8 != CapType::Null as u8 && !cap.rights.is_empty()
+}
+
+/// PTE present bit (mirrors `crate::mm::vmm::PageFlags::PRESENT`).
+pub const PTE_PRESENT: u64 = 1 << 0;
+/// PTE user/supervisor bit (mirrors `PageFlags::USER`).
+pub const PTE_USER: u64 = 1 << 2;
+/// PTE no-execute bit (mirrors `PageFlags::NO_EXECUTE`).
+pub const PTE_NO_EXECUTE: u64 = 1 << 63;
+/// Page size of the single entry-page window a walk derives.
+pub const ENTRY_PAGE_SIZE: u64 = 4096;
+
+/// Derive the entry page's executable window from a page-table walk
+/// (`SYS_TCB_CONFIGURE` evidence; this module never touches page
+/// tables — the caller supplies the raw entries). `levels` are the
+/// walked entries from PML4E down to the leaf, in walk order (two
+/// entries for a 1 GiB leaf, three for a 2 MiB leaf, four for a
+/// 4 KiB leaf; at most four). The window is admitted only when the
+/// entry is well-formed and EVERY level is present, user-accessible,
+/// and executable — the x86-64 effective-permission rule, so a
+/// supervisor or NX intermediate level refuses exactly like a
+/// supervisor or NX leaf. The window is the single 4 KiB page holding
+/// the entry (for a huge leaf, that page is inside the huge mapping),
+/// which is all [`validate_entry_mapped`] needs: it refuses any
+/// entry outside every supplied window. `None` is fail-closed: the
+/// caller validates against zero windows and reports
+/// [`SpawnError::EntryPointUnmapped`]. Allocation-free.
+pub fn exec_window_for_pte_walk(entry: u64, levels: &[u64]) -> Option<ExecWindow> {
+    if !entry_shape_valid(entry) || levels.is_empty() || levels.len() > 4 {
+        return None;
+    }
+    let mut seen = 0usize;
+    while seen < levels.len() {
+        let level = levels[seen];
+        if level & PTE_PRESENT == 0 || level & PTE_USER == 0 || level & PTE_NO_EXECUTE != 0 {
+            return None;
+        }
+        seen += 1;
+    }
+    Some(ExecWindow {
+        base: entry & !(ENTRY_PAGE_SIZE - 1),
+        len: ENTRY_PAGE_SIZE,
+    })
 }
 
 /// Checks 1–2: entry-point shape, then executable-window coverage.
