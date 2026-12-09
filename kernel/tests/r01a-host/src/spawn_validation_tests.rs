@@ -6801,3 +6801,205 @@ fn provisioned_stack_release_is_edit_funnel_pin() {
         "release order must be funnel unmap before PMM free"
     );
 }
+
+/// Wave-24 Lane 3 (proc23): close-out of the wave-23 theoretical
+/// cspace residual. Claim under test: during arg-block delivery a
+/// destination page Frame/untyped-capped in a TCB-less cspace could
+/// be PMM-freed via `destroy_cspace` (CAP_SPACE only, no EDIT) while
+/// delivery copies into it. For the AUTO-PROVISIONED destination
+/// (`user_stack_top == 0` at CONFIGURE, the only shape delivery is
+/// claimed against here) the census below shows no reachable mint:
+/// exactly one `CapType::Frame` capability construction exists in
+/// production code (the retype arm), every other Frame-cap path
+/// clones/mints a pre-existing cap, and the syscall/loader/consumer
+/// doors mint none. Pins (1)-(3) are append-only; no production fix
+/// (no reachable shape demonstrated for this destination).
+#[test]
+fn arg_block_provisioned_dest_frame_mint_census_pin() {
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    assert_eq!(
+        space.matches("Capability::new(CapType::Frame").count(),
+        1,
+        "exactly one Frame capability construction may exist (the retype arm)"
+    );
+    assert_eq!(
+        space.matches("self.alloc_frame(FrameObject {").count(),
+        2,
+        "FrameObject allocation must stay the retype Frame+IoMem pair"
+    );
+    let mint = window_from(
+        &space,
+        "let frame_id = self.alloc_frame(FrameObject {",
+        "self.insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone())?",
+    );
+    assert!(
+        mint.contains("phys_base: retyped.phys_base,")
+            && mint.contains("owner_cspace_root: root_cnode_id,")
+            && mint.contains("Capability::new(CapType::Frame, CapRights::ALL, frame_id)")
+            && mint.contains("Capability::new(CapType::IoMem, CapRights::ALL, frame_id)"),
+        "the sole Frame mint must take the retyped untyped phys under the retyping root"
+    );
+
+    for rel in [
+        "kernel/src/syscall/mod.rs",
+        "kernel/src/loader/mod.rs",
+        "kernel/src/component/consumer.rs",
+    ] {
+        let src = crate::source_pins::read_anchor(rel);
+        assert_eq!(
+            src.matches("Capability::new(CapType::Frame").count(),
+            0,
+            "{rel} must never construct a Frame capability"
+        );
+    }
+    let dead = crate::source_pins::read_anchor("kernel/src/object/kernel_object.rs");
+    assert!(
+        dead.contains("#[allow(dead_code)]\n#[derive(Debug)]\npub struct FrameObject {"),
+        "the duplicate kernel_object FrameObject must stay dead code, never a mint site"
+    );
+
+    let capability = crate::source_pins::read_anchor("kernel/src/cap/capability.rs");
+    let mint_fn = window_from(
+        &capability,
+        "pub fn mint(&self, new_rights: CapRights, badge: u64)",
+        "pub fn has_right",
+    );
+    assert!(
+        mint_fn.contains("cap_type: self.cap_type,"),
+        "Capability::mint must preserve the source type (clone path presupposes a minted cap)"
+    );
+    let copy = window_from(
+        &space,
+        "fn copy_cap_to_cnode_slot(",
+        "fn mint_cap_to_cnode_slot(",
+    );
+    assert!(
+        copy.contains(".mint(source_cap.rights, source_cap.badge)"),
+        "copy must derive from an existing source cap, never allocate a FrameObject"
+    );
+    let ipc = window_from(
+        &space,
+        "pub(crate) fn deposit_ipc_caps_transactional(",
+        "pub(crate) fn test_create_cnode",
+    );
+    assert!(
+        !ipc.contains("alloc_frame"),
+        "IPC deposit must only clone pre-minted caps, never allocate a FrameObject"
+    );
+}
+
+/// Pin (2): a retyped Frame phys always lies inside its source
+/// untyped, and every production untyped is either a PMM block
+/// (buddy-disjoint from the live provisioned stack page) or a static
+/// non-Usable/FB base that the usable-RAM gate refuses for Frame
+/// retype — so no Frame cap can ever name the provisioned page.
+#[test]
+fn arg_block_provisioned_dest_retype_containment_pin() {
+    let untyped = crate::source_pins::read_anchor("kernel/src/cap/untyped.rs");
+    let retype = window_from(&untyped, "pub fn retype(", "pub fn reset(");
+    let bounds_at = retype
+        .find("end > self.size()")
+        .expect("retype must bounds-check against the untyped size");
+    let phys_at = retype
+        .find("PhysAddr::new(self.base.as_u64() + aligned_watermark)")
+        .expect("retype phys must derive from the untyped base plus watermark");
+    assert!(
+        bounds_at < phys_at,
+        "the size bounds check must precede the phys derivation"
+    );
+
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    let into_slot = window_from(&space, "fn retype_into_slot(", "fn resolve_dest_cnode(");
+    let gate_at = into_slot
+        .find("is_address_in_usable_ram(target_phys, total_size)")
+        .expect("retype must gate on usable RAM before carving");
+    let carve_at = into_slot
+        .find("untyped.retype(object_type, object_size_bits, count)")
+        .expect("retype must carve through the untyped watermark");
+    assert!(
+        gate_at < carve_at
+            && into_slot.contains("Non-RAM/Reserved memory can only be retyped to normal kernel objects")
+            && into_slot.contains("Usable RAM cannot be retyped to IoMem"),
+        "Frame retype must refuse non-RAM phys and IoMem must refuse usable RAM"
+    );
+
+    let root = window_from(&space, "fn create_root_cspace(", "fn retype_into_slot(");
+    assert!(
+        root.contains("allocate(BOOTSTRAP_UNTYPED_ORDER)")
+            && root.contains("allocate(FRAME_UNTYPED_ORDER)")
+            && root.contains(
+                "region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable"
+            )
+            && root.contains("fb_info.address"),
+        "untypeds must come only from PMM blocks or static non-Usable/FB bases"
+    );
+
+    let pmm = crate::source_pins::read_anchor("kernel/src/mm/pmm.rs");
+    let alloc = window_from(&pmm, "pub fn allocate_with_color(", "pub fn free(&mut self");
+    assert!(
+        alloc.contains("pop_free_from_color"),
+        "PMM allocate must pop a disjoint buddy free-list block"
+    );
+
+    let tcb = crate::source_pins::read_anchor("kernel/src/sched/tcb.rs");
+    assert!(
+        tcb.contains("pub provisioned_user_stack: Option<PhysAddr>,"),
+        "the provisioned stack must stay a bare PMM phys on the TCB, not a capability"
+    );
+    let arm = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    assert!(
+        arm.contains("tcb.provisioned_user_stack = Some(phys);"),
+        "CONFIGURE must store the provisioned phys bare, with no cap mint"
+    );
+}
+
+/// Pin (3): `destroy_cspace` frees PMM only for objects harvested
+/// from cleared cap slots (a Frame-capped phys with no mapping
+/// consult), and neither map door can place a Frame page over the
+/// already-mapped provisioned VA — so the delivery destination can
+/// never become a destroy candidate. Residual (stated, not pinned
+/// away): the MANUAL stack path (`user_stack_top != 0`) takes a
+/// configurator-chosen VA that may be Frame-mapped; this census
+/// covers only the auto-provisioned destination.
+#[test]
+fn arg_block_provisioned_dest_destroy_candidate_exclusion_pin() {
+    let arm = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let frame_map = window_from(&arm, "SYS_FRAME_MAP => {", "SYS_FRAME_UNMAP => {");
+    assert!(
+        frame_map.contains("current_vspace_root()")
+            && frame_map.contains("vmm.translate(user_vaddr).is_some()")
+            && frame_map.contains("\"virtual address already mapped\""),
+        "SYS_FRAME_MAP must refuse an already-mapped VA in the caller's own VSpace"
+    );
+    let vspace_map = window_from(
+        &arm,
+        "SYS_VSPACE_MAP_FRAME => {",
+        "SYS_IOPORT_ENABLE => {",
+    );
+    assert!(
+        vspace_map.contains("vmm.translate(VirtAddr::new(user_vaddr)).is_some()")
+            && vspace_map.contains("\"virtual address already mapped\""),
+        "SYS_VSPACE_MAP_FRAME must refuse an already-mapped VA in the target VSpace"
+    );
+
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    let destroy = window_from(&space, "pub fn destroy_cspace(", "impl CapabilitySpace {");
+    assert!(
+        destroy.contains("(cap.cap_type, cap.object_ref)")
+            && destroy.contains("frame.phys_base()")
+            && !destroy.contains(".mappings()"),
+        "destroy must harvest PMM frees only from cleared cap slots, never from mappings"
+    );
+
+    let sched = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let deliver = window_from(
+        &sched,
+        "fn deliver_arg_block_at_start(",
+        "pub fn fault_reply_thread(",
+    );
+    assert!(
+        deliver.contains("entry_slot.tcb.context.rsp")
+            && deliver.contains("copy_to_user_in_vspace(vspace, layout.block_ptr"),
+        "delivery must target the configured rsp page (the provisioned page on this shape)"
+    );
+}
