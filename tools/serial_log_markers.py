@@ -16,14 +16,18 @@ and the audit has no guest call site at the pin (runbook sec.4/5).
 
 Boot-step lines (BOOT_STEP_PATTERNS, boot_status) are likewise advisory:
 they cover kernel/init and Linux-guest steps whose serial literals landed
-or changed in waves 10-14 (SYS_TCB_CONFIGURE argv carriage, its wave-13
+or changed in waves 10-15 (SYS_TCB_CONFIGURE argv carriage, its wave-13
 proc12 caller-space copy-in failure lines, the SYS_TCB_START error
 surfacing, and the SYS_CALL/SYS_REPLY_RECV copy_to_user reports in
 kernel/src/syscall/mod.rs; the InitReached vocabulary and guest-prep
-entry on the relocated-GPA Linux path; and the wave-14 `[HYP-LINUX]
-layout` line's new `acpi_rsdp=` suffix in kernel/src/arch/x86_64/vmx.rs,
-which reports the guest RSDP load GPA from the shared Linux-guest
-preparation). They are profile-dependent --
+entry on the relocated-GPA Linux path; the wave-14 `[HYP-LINUX] layout`
+line's `acpi_rsdp=` suffix in kernel/src/arch/x86_64/vmx.rs, which
+reports the guest RSDP load GPA from the shared Linux-guest
+preparation; and that line's wave-15 `acpi_rsdt=` suffix reporting the
+guest RSDT GPA). Wave-15 also added the init `AGENT_ARGV` block (never
+printed) and removed the sec13 `[FASTPATH]` reply-chain and
+`lookup_slot_cap` debug prints; neither is patterned. They are
+profile-dependent --
 a native smp=1 log never carries the Linux-guest lines and a healthy
 boot never carries the
 failure-path syscall lines -- so requiring them would false-RED healthy
@@ -70,7 +74,8 @@ MARKER_PATTERNS = {
 #   boot_vmx_guest_prep     kernel/src/arch/x86_64/vmx.rs guest-prep entry
 #   boot_vmx_linux_layout_acpi_rsdp  kernel/src/arch/x86_64/vmx.rs
 #                                 "[HYP-LINUX] layout ... acpi_rsdp={:#x}"
-#                                 (wave-14 RSDP load GPA suffix)
+#                                 " acpi_rsdt={:#x}" (wave-14 RSDP GPA
+#                                 suffix, wave-15 RSDT GPA suffix)
 BOOT_STEP_PATTERNS = {
     "boot_kern_boot": re.compile(r"^\[KERN\] VeridianOS boot[ \t]*$"),
     "boot_init_loader_virtio_spawned": re.compile(
@@ -114,13 +119,17 @@ BOOT_STEP_PATTERNS = {
         r"^\[SVM DEBUG\] build_prepared_linux_guest entry[ \t]*$"
     ),
     # Wave-14: the pre-existing [HYP-LINUX] layout line gained an
-    # " acpi_rsdp={:#x}" suffix reporting LINUX_GUEST_RSDP_GPA. The
-    # suffix is required so the pre-wave-14 layout line (no acpi_rsdp
-    # field) does not count.
+    # " acpi_rsdp={:#x}" suffix reporting LINUX_GUEST_RSDP_GPA.
+    # Wave-15: the same line gained a further " acpi_rsdt={:#x}"
+    # suffix reporting LINUX_GUEST_RSDT_GPA (vmx.rs:1687 at the
+    # wave-15 pin). Both suffixes are required so the pre-wave-14
+    # line (no acpi_rsdp field) and the wave-14 line (no acpi_rsdt
+    # field) do not count. The wave-14 key name is retained.
     "boot_vmx_linux_layout_acpi_rsdp": re.compile(
         r"^\[HYP-LINUX\] layout boot_params=0x[0-9a-fA-F]+ "
         r"cmdline=0x[0-9a-fA-F]+\+\d+ kernel=0x[0-9a-fA-F]+\+\d+ "
-        r"initramfs=.+\+\d+ acpi_rsdp=0x[0-9a-fA-F]+[ \t]*$"
+        r"initramfs=.+\+\d+ acpi_rsdp=0x[0-9a-fA-F]+ "
+        r"acpi_rsdt=0x[0-9a-fA-F]+[ \t]*$"
     ),
 }
 
