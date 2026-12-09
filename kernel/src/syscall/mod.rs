@@ -524,9 +524,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // committed — the caps REMAIN in the receiver's
                     // CSpace; the message is lost; the receiver gets the
                     // typed error instead of a silent drop.
-                    if let Err(err) =
+                    // Lane 7 sec11: EDIT-before-copy (no lock held here;
+                    // result captured, logged/returned after drop).
+                    let copy_result = crate::mm::vmm::with_page_table_edit_locked(|| {
                         write_recv_output(out_ptr, sender_tid, &message, &cap_slots, cap_count)
-                    {
+                    });
+                    if let Err(err) = copy_result {
                         crate::serial_println!(
                             "[SYSCALL] SYS_RECV: copyout failed after commit: {}",
                             err
@@ -662,13 +665,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     );
                     // C3 (PLAN-PHASE7 7.4): typed copyout-after-commit
                     // error (contract documented in shared/src/syscall_abi.rs).
-                    if let Err(err) = write_recv_output(
-                        out_ptr,
-                        sender_tid,
-                        &pending.message,
-                        &pending.cap_slots,
-                        pending.cap_count,
-                    ) {
+                    // Lane 7 sec11: EDIT-before-copy (no lock held here;
+                    // COPYOUT_BEGIN/END stay outside the guard, and the
+                    // early return still precedes COPYOUT_END).
+                    let copy_result = crate::mm::vmm::with_page_table_edit_locked(|| {
+                        write_recv_output(
+                            out_ptr,
+                            sender_tid,
+                            &pending.message,
+                            &pending.cap_slots,
+                            pending.cap_count,
+                        )
+                    });
+                    if let Err(err) = copy_result {
                         crate::serial_println!(
                             "[SYSCALL] SYS_RECV: copyout failed after commit: {}",
                             err
@@ -2646,7 +2655,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
-            match write_fault_snapshot_output(frame.rsi, snapshot) {
+            // Lane 7 sec11: EDIT-before-copy (no lock held here;
+            // result captured, logged after the guard drops).
+            let copy_result = crate::mm::vmm::with_page_table_edit_locked(|| {
+                write_fault_snapshot_output(frame.rsi, snapshot)
+            });
+            match copy_result {
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: {}", err);
@@ -3952,9 +3966,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                                 let rx_out_ptr = frame.r14;
                                 if rx_out_ptr != 0 {
-                                    if let Err(err) = write_recv_output(
-                                        rx_out_ptr, next_tid, &msg, &cap_slots, cap_count,
-                                    ) {
+                                    // Lane 7 sec11: EDIT-before-copy (no lock
+                                    // held here; logged after the guard drops).
+                                    let copy_result =
+                                        crate::mm::vmm::with_page_table_edit_locked(|| {
+                                            write_recv_output(
+                                                rx_out_ptr, next_tid, &msg, &cap_slots, cap_count,
+                                            )
+                                        });
+                                    if let Err(err) = copy_result {
                                         crate::serial_println!(
                                             "[SYSCALL] SYS_REPLY_RECV chained copy_to_user failed: {}",
                                             err
@@ -4117,13 +4137,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     let sender_tid =
                                         scheduler::with_tcb_mut(pending.sender_idx, |tcb| tcb.tid)
                                             .unwrap_or(0);
-                                    if let Err(err) = write_recv_output(
-                                        rx_out_ptr,
-                                        sender_tid,
-                                        &pending.message,
-                                        &cap_slots,
-                                        cap_count,
-                                    ) {
+                                    // Lane 7 sec11: EDIT-before-copy (sender_tid
+                                    // lookup completed above; logged after drop).
+                                    let copy_result =
+                                        crate::mm::vmm::with_page_table_edit_locked(|| {
+                                            write_recv_output(
+                                                rx_out_ptr,
+                                                sender_tid,
+                                                &pending.message,
+                                                &cap_slots,
+                                                cap_count,
+                                            )
+                                        });
+                                    if let Err(err) = copy_result {
                                         crate::serial_println!(
                                             "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
                                             err
@@ -4222,9 +4248,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         if rx_out_ptr != 0 {
                             let sender_tid =
                                 scheduler::with_tcb_mut(sender_idx, |tcb| tcb.tid).unwrap_or(0);
-                            if let Err(err) = write_recv_output(
-                                rx_out_ptr, sender_tid, &message, &cap_slots, cap_count,
-                            ) {
+                            // Lane 7 sec11: EDIT-before-copy (sender_tid
+                            // lookup completed above; logged after drop).
+                            let copy_result =
+                                crate::mm::vmm::with_page_table_edit_locked(|| {
+                                    write_recv_output(
+                                        rx_out_ptr, sender_tid, &message, &cap_slots, cap_count,
+                                    )
+                                });
+                            if let Err(err) = copy_result {
                                 crate::serial_println!(
                                     "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
                                     err

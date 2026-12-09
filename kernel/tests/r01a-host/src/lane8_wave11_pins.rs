@@ -30,12 +30,13 @@ fn find_after(src: &str, from: usize, needle: &str) -> usize {
 /// Both peer-copy sites take EDIT before the peer THREADS lock, the
 /// copy runs inside that span, its error is captured inside the span
 /// and logged only after the guard drops (no serial under EDIT, and
-/// the no-VSpace arm is likewise deferred). Exactly two EDIT takes
-/// and two in-vspace copy calls exist in `syscall/mod.rs` for the
-/// peer-copy direction. Lane 3 proc12 adds a third EDIT take earlier
-/// in file order (the CONFIGURE arg copy-in, same EDIT -> THREADS
-/// edge with the caller as source-owner); the peer-copy legs below
-/// therefore index the last two EDIT takes.
+/// the no-VSpace arm is likewise deferred). Exactly two
+/// in-vspace copy calls exist in `syscall/mod.rs` for the
+/// peer-copy direction. Lane 3 proc12 adds the CONFIGURE arg
+/// copy-in take (same EDIT -> THREADS edge with the caller as
+/// source-owner) and sec11 adds six active-copy takes; nine
+/// EDIT takes total. The peer-copy legs below therefore select,
+/// per site, the last EDIT take preceding that site's copy call.
 #[test]
 fn lane8_wave11_usercopy_edit_span_both_sites_pin() {
     let sys = source_pins::read_anchor("kernel/src/syscall/mod.rs");
@@ -45,14 +46,18 @@ fn lane8_wave11_usercopy_edit_span_both_sites_pin() {
         .collect();
     assert_eq!(
         edits.len(),
-        3,
-        "exactly the CONFIGURE copy-in (proc12) plus the two peer-copy sites take EDIT"
+        9,
+        "exactly nine EDIT takes (2 sec9 peer + 1 proc12 copy-in + 6 sec11 active)"
     );
     assert_eq!(
         sys.matches("write_recv_output_to_vspace(").count(),
         2,
         "exactly two production in-vspace copy call sites"
     );
+    let copy_sites: Vec<usize> = sys
+        .match_indices("write_recv_output_to_vspace(")
+        .map(|(i, _)| i)
+        .collect();
     for (i, (peer, no_vspace_log)) in [
         ("with_tcb_mut(rx_idx", "receiver has no VSpace"),
         ("with_tcb_mut(tx_idx", "target has no VSpace"),
@@ -60,9 +65,15 @@ fn lane8_wave11_usercopy_edit_span_both_sites_pin() {
     .iter()
     .enumerate()
     {
-        // edits[0] is the proc12 CONFIGURE copy-in take (earlier in
-        // file order); the peer-copy sites are the last two takes.
-        let edit = edits[i + 1];
+        // The peer-copy take is the last EDIT acquisition before
+        // this site's copy call (sec11 takes precede/follow in
+        // file order and must not be assumed positional).
+        let copy_at = copy_sites[i];
+        let edit = edits
+            .iter()
+            .rposition(|e| *e < copy_at)
+            .map(|k| edits[k])
+            .expect("EDIT acquisition must precede the copy site");
         let threads = find_after(&sys, edit, peer);
         let copy = find_after(&sys, threads, "write_recv_output_to_vspace(");
         let capture = find_after(&sys, copy, "copy_err = Some(err)");
