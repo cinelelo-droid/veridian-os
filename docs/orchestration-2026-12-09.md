@@ -918,6 +918,64 @@ ESP --check-pin MATCH (15677440 B). TESTED only — still
 nothing BOOTED (QEMU absent). Disk 8.2G free (90%) — lanes
 must keep temps minimal.
 
+## Wave 25 (base e64619a43, integrated tip 1c9730b35)
+
+All 9 lanes reviewed APPROVE (Lane 6 zero-edit audit
+APPROVED; Lane 8 REQUEST-CHANGES tests-only on mirror-pin
+strength, closed by its own structure pin), merged
+low-to-high risk with NO integrator pin fixes needed. Lane 3
+`orch2/lane3-proc24` DEMONSTRATED and FIXED a real reachable
+shape: a manual-stack (user_stack_top != 0) destination page
+sole Frame copy held in a TCB-less cspace could be PMM-freed
+by destroy_cspace while still mapped, and arg-block delivery
+would copy through the live PTE into freed phys — destroy_cspace
+now refuses fail-closed ("frame still mapped (unmap before
+cspace destroy)") for mapped Frame candidates and frames
+inside candidate untypeds, placed with the post-clear TCB
+preflight; architect verified placement and exit-door Err
+handling (exit cancels cleanly, slots-cleared recovery mirrors
+TCB precedent). Lane 1 `orch2/lane1-shell23` submit-path echo
+FIXED: fallback-stored control/high bytes in the echo payload
+and Unknown-command line now render via
+shell_write_display_byte ('?' outside 0x20..=0x7E); dispatch
+and tokenization byte-identical (no panic/hang/mis-dispatch
+demonstrated). Init ELF now 336192 B sha256 edde5e0f...
+Lane 2 `orch2/lane2-vfs23` downward name_len alias
+characterized: shrunk stored length aliases the prefix
+exactly like a legitimate rename; writer census shows no
+non-holder incoherent shrinker — threat model documented at
+name_as_bytes, no production change. Lane 4
+`orch2/lane4-linuxboot24` boot_params field map pinned
+(mock + repo pages, stamped/verbatim/zero regions); no
+in-tree size/offset mismatch demonstrated, no production
+change. Lane 5 `orch2/lane5-bridge24` AwaitingByeAck op-grid
+(13 ops refuse BadState zero-mutation from a forged dirty
+state; ByeAck confirm erases; refused Detach/DetachAck do
+not fire wave-23 forgetfulness). Lane 6 `orch2/lane6-boot24`
+zero-edit cite audit: all current cites exact at base
+(payload-validated print located at vmx.rs:1724, uncited).
+Lane 7 `orch2/lane7-sec23` queued-implies-blocked invariant:
+no counterexample (enqueue gates + wake deferral + dedup);
+residual documented — release_unentered_claim CORE_QUEUES
+self-relock shape at 3 do_switch_inner sites, reachability
+undemonstrated. Lane 8 `orch2/lane8-verify24` adversarial
+verify of wave 24: repaint PASS (+mirror-pin strengthening),
+FACS print PASS (independent python probes), Frame census
+PASS (+LOW cap/mod.rs dummy wording), push_recv recount
+PASS. Lane 9 `orch2/lane9-ci23` matrix on base (two
+stale-binary phantoms cleared by sanctioned per-package
+cleans, recorded verbatim).
+
+Architect gates on integrated tip (independent): r01a-host
+1935 passed / 0 failed / 19 ignored + 19 doctests;
+veridian-vfs-core 1372 passed; shared vb_decide 89 passed;
+abi-freeze/slots/inv-sym PASS; kernel build exit 0 (ELF
+12481448 B); init LINK exit 0 (ELF 336192 B, sha256
+edde5e0f...); lane6 fixtures 16 + 42 + 33 PASS; D1 pin fresh
+`e4af856c...5f4a` 8388608 B; ESP --check-pin MATCH
+(15677440 B). TESTED only — still nothing BOOTED (QEMU
+absent). Disk 8.4G free (89%).
+
 ## Native Alpha criteria status (solo-integration line)
 
 Not yet re-demonstrated on this line/host. Alpha-line evidence
