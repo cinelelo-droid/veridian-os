@@ -1007,10 +1007,11 @@ mod tests {
     /// Dispatch matrix host-side: every non-HELLO kind the contract
     /// names (twelve CTL past HELLO plus the FUNC pair, each mapped
     /// here to its canonical `(class, op)` constants) × every session
-    /// state. AwaitingHello refuses bad-state consuming nothing,
-    /// Ready accepts carrying the held negotiation verbatim, Closed
-    /// refuses terminally — and BYE is the one Ready dispatch that
-    /// moves state, landing in Closed.
+    /// state (14 × 4 since wave 10). AwaitingHello refuses bad-state
+    /// consuming nothing, Ready accepts carrying the held negotiation
+    /// verbatim, Closed refuses terminally — and BYE is the one
+    /// Ready dispatch that moves state, landing in AwaitingByeAck,
+    /// from which only BYE_ACK accepts (into Closed).
     #[test]
     fn vb1_dispatch_every_op_every_state_host_side() {
         use crate::vb_decide::{
@@ -1074,8 +1075,15 @@ mod tests {
                         negotiated: granted,
                     })
                 );
-                assert_eq!(session.state(), VbSessionState::Closed);
-                assert_eq!(session.negotiated(), None);
+                assert_eq!(
+                    session.state(),
+                    VbSessionState::AwaitingByeAck {
+                        version: 1,
+                        features: 0,
+                    }
+                );
+                assert_eq!(session.negotiated(), Some(granted));
+                assert!(session.is_awaiting_bye_ack());
             } else {
                 assert_eq!(
                     dispatch(&mut session, op),
@@ -1086,6 +1094,44 @@ mod tests {
                     "{op:?} in Ready"
                 );
                 assert_eq!(session.negotiated(), Some(granted));
+            }
+
+            // AwaitingByeAck row (wave 10): only BYE_ACK accepts,
+            // into terminal Closed; the other 13 kinds — a
+            // duplicate BYE included — refuse bad-state unchanged.
+            let mut awaiting_bye_ack = ready();
+            assert_eq!(
+                dispatch(&mut awaiting_bye_ack, VbDispatchOp::Bye),
+                Ok(VbDispatchEvent::ByeAccepted {
+                    negotiated: granted,
+                })
+            );
+            if op == VbDispatchOp::ByeAck {
+                assert_eq!(
+                    dispatch(&mut awaiting_bye_ack, op),
+                    Ok(VbDispatchEvent::ByeAckAccepted {
+                        negotiated: granted,
+                    }),
+                    "{op:?} confirming BYE"
+                );
+                assert_eq!(awaiting_bye_ack.state(), VbSessionState::Closed);
+                assert_eq!(awaiting_bye_ack.negotiated(), None);
+            } else {
+                assert_eq!(
+                    dispatch(&mut awaiting_bye_ack, op),
+                    Err(VbDispatchError::BadState {
+                        code: vb::VB_ERR_BAD_STATE,
+                    }),
+                    "{op:?} while awaiting BYE_ACK"
+                );
+                assert_eq!(
+                    awaiting_bye_ack.state(),
+                    VbSessionState::AwaitingByeAck {
+                        version: 1,
+                        features: 0,
+                    }
+                );
+                assert_eq!(awaiting_bye_ack.negotiated(), Some(granted));
             }
 
             let mut closed = ready();
@@ -1137,11 +1183,221 @@ mod tests {
             "pub enum VbDispatchEvent",
             "pub enum VbDispatchError",
             "pub const fn dispatch(",
+            "AwaitingByeAck",
+            "ByeAckAccepted",
+            "pub struct VbReadySubState",
+            "pub const fn ready_sub_state(",
+            "pub const fn is_awaiting_bye_ack(",
         ] {
             assert!(
                 surface.contains(anchor),
                 "missing dispatch anchor in the non-test surface: {anchor}"
             );
         }
+    }
+
+    // ── 12. BYE confirm ordering + attach/export/tag sub-state (wave 10) ──
+
+    /// BYE ordering host-side: BYE in Ready lands in AwaitingByeAck
+    /// holding the grant (not Closed as in wave 9); every other
+    /// kind there — duplicate BYE included — refuses bad-state;
+    /// BYE_ACK closes terminally. Unclassified session arrivals in
+    /// the awaiting state refuse bad-state too, and a BYE_ACK with
+    /// no BYE outstanding in Ready stays a plain Accepted row.
+    #[test]
+    fn vb1_dispatch_bye_awaits_bye_ack_host_side() {
+        use crate::vb_decide::{
+            VbDispatchError, VbDispatchEvent, VbDispatchOp, VbHello, VbHelloNegotiated,
+            VbSession, VbSessionEvent, VbSessionState, dispatch,
+        };
+
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let awaiting = VbSessionState::AwaitingByeAck {
+            version: 1,
+            features: 0,
+        };
+        let ready = || {
+            let mut session = VbSession::new();
+            assert_eq!(
+                session.on_hello(VbHello::new(1, 1, u32::MAX)),
+                VbSessionEvent::HelloAccepted(granted)
+            );
+            session
+        };
+
+        // Stray BYE_ACK in Ready (no BYE outstanding): Accepted,
+        // still Ready — the ordering binds only after a BYE.
+        let mut stray = ready();
+        assert_eq!(
+            dispatch(&mut stray, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::ByeAck,
+                negotiated: granted,
+            })
+        );
+        assert!(stray.is_ready());
+
+        let mut session = ready();
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Bye),
+            Ok(VbDispatchEvent::ByeAccepted {
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.state(), awaiting);
+        assert!(!session.is_ready() && !session.is_closed());
+        assert_eq!(session.negotiated(), Some(granted));
+        // Unclassified arrivals refuse bad-state, await intact.
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::RefusedBadState {
+                code: vb::VB_ERR_BAD_STATE,
+            }
+        );
+        assert_eq!(
+            session.on_non_hello(),
+            VbSessionEvent::RefusedBadState {
+                code: vb::VB_ERR_BAD_STATE,
+            }
+        );
+        assert_eq!(session.state(), awaiting);
+        // Duplicate BYE refused bad-state like every non-confirm.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Bye),
+            Err(VbDispatchError::BadState {
+                code: vb::VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(session.state(), awaiting);
+        // The confirm closes terminally.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.state(), VbSessionState::Closed);
+        assert_eq!(session.negotiated(), None);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Err(VbDispatchError::TerminalClosed {
+                code: vb::VB_ERR_BAD_STATE,
+            })
+        );
+    }
+
+    /// Attach/export/tag sub-state host-side: the typed flags start
+    /// clear on entering Ready, are set only by dispatching their
+    /// ops in Ready (Attach/AttachAck, Export/ExportAck,
+    /// FuncReq/FuncResp — six setting ops, seven neutral, BYE
+    /// clears), can never be set pre-HELLO, and are cleared on
+    /// leaving Ready by close or by the BYE pair.
+    #[test]
+    fn vb1_dispatch_sub_state_flags_host_side() {
+        use crate::vb_decide::{
+            VbDispatchError, VbDispatchOp, VbHello, VbHelloNegotiated, VbReadySubState,
+            VbSession, VbSessionEvent, dispatch,
+        };
+
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let ready = || {
+            let mut session = VbSession::new();
+            assert_eq!(
+                session.on_hello(VbHello::new(1, 1, u32::MAX)),
+                VbSessionEvent::HelloAccepted(granted)
+            );
+            assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
+            session
+        };
+
+        // Per-op oracle, tallied like the shared matrix: exactly
+        // the six family ops set exactly their own flag.
+        let (mut setting, mut neutral) = (0u32, 0u32);
+        for op in VbDispatchOp::ALL {
+            let mut session = ready();
+            let _ = dispatch(&mut session, op);
+            let want = match op {
+                VbDispatchOp::Attach | VbDispatchOp::AttachAck => {
+                    setting += 1;
+                    VbReadySubState {
+                        attached: true,
+                        exported: false,
+                        tagged: false,
+                    }
+                }
+                VbDispatchOp::Export | VbDispatchOp::ExportAck => {
+                    setting += 1;
+                    VbReadySubState {
+                        attached: false,
+                        exported: true,
+                        tagged: false,
+                    }
+                }
+                VbDispatchOp::FuncReq | VbDispatchOp::FuncResp => {
+                    setting += 1;
+                    VbReadySubState {
+                        attached: false,
+                        exported: false,
+                        tagged: true,
+                    }
+                }
+                _ => {
+                    neutral += 1;
+                    VbReadySubState::EMPTY
+                }
+            };
+            assert_eq!(session.ready_sub_state(), want, "{op:?}");
+        }
+        assert_eq!(setting, 6);
+        assert_eq!(neutral, 8, "seven neutral kinds plus BYE (clearing)");
+
+        // Never settable pre-HELLO: refusals set nothing, and the
+        // later HELLO enters Ready still clear.
+        let mut awaiting = VbSession::new();
+        for op in [
+            VbDispatchOp::Attach,
+            VbDispatchOp::Export,
+            VbDispatchOp::FuncReq,
+        ] {
+            assert_eq!(
+                dispatch(&mut awaiting, op),
+                Err(VbDispatchError::BadState {
+                    code: vb::VB_ERR_BAD_STATE,
+                }),
+                "{op:?} pre-HELLO"
+            );
+            assert_eq!(awaiting.ready_sub_state(), VbReadySubState::EMPTY);
+        }
+
+        // Accumulate, then both leaving-Ready paths clear.
+        let all = VbReadySubState {
+            attached: true,
+            exported: true,
+            tagged: true,
+        };
+        let mut session = ready();
+        for op in [
+            VbDispatchOp::Attach,
+            VbDispatchOp::ExportAck,
+            VbDispatchOp::FuncResp,
+        ] {
+            let _ = dispatch(&mut session, op);
+        }
+        assert_eq!(session.ready_sub_state(), all);
+        let _ = dispatch(&mut session, VbDispatchOp::Bye);
+        assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
+        assert!(session.is_awaiting_bye_ack());
+
+        let mut closed = ready();
+        let _ = dispatch(&mut closed, VbDispatchOp::AttachAck);
+        assert!(!closed.ready_sub_state().is_clear());
+        assert_eq!(closed.close(), VbSessionEvent::Closed);
+        assert_eq!(closed.ready_sub_state(), VbReadySubState::EMPTY);
     }
 }
