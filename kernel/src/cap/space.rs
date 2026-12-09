@@ -1703,12 +1703,16 @@ pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'stati
                     // a freed untyped edge must read covered, or its
                     // phys takes a second PMM free over pages the
                     // wholesale range free already returned. Contained
-                    // and disjoint verdicts are unchanged.
+                    // and disjoint verdicts are unchanged. Ends
+                    // saturate at MAX (wave-29 proc28): reachable
+                    // ends never overflow, so verdicts are unchanged
+                    // there, and a wrapped plain end near MAX would
+                    // invert this check into a second free.
                     let covered = untyped_ranges
                         .iter()
                         .any(|&(base, ulen)| {
-                            phys.as_u64() < base + ulen
-                                && base < phys.as_u64() + len
+                            phys.as_u64() < base.saturating_add(ulen)
+                                && base < phys.as_u64().saturating_add(len)
                         });
                     space.frames[(obj_id - 1) as usize] = None;
                     report.frames += 1;
@@ -1761,9 +1765,13 @@ impl CapabilitySpace {
             // are retype-confined inside their parent untyped, so this
             // is defense in depth; contained and disjoint verdicts are
             // unchanged (containment implies overlap, disjoint and
-            // adjacent ranges overlap nothing).
-            phys < base + len
-                && base < phys + flen
+            // adjacent ranges overlap nothing). Ends saturate at
+            // MAX (wave-29 proc28): reachable ends never overflow,
+            // so verdicts are unchanged there, and a wrapped plain
+            // end near MAX would invert this check into a missed
+            // mapped frame.
+            phys < base.saturating_add(len)
+                && base < phys.saturating_add(flen)
                 && frame.mappings().iter().any(|slot| slot.is_some())
         })
     }
