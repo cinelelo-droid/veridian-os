@@ -5888,3 +5888,11 @@ mod lane8_wave13_pins;
 // spot-checks (see the module header).
 #[cfg(test)]
 mod lane8_wave14_pins;
+
+// Lane 8 Wave-15 (fresh verification of 760849380): spawn_agent
+// argv producer, 4097 layering + r01a storage split, race-contract
+// chain truthfulness, empty RSDT (bytes/parser/placement),
+// substate clearing completeness, markers14 drift, serial
+// quieting (see the module header).
+#[cfg(test)]
+mod lane8_wave15_pins;
