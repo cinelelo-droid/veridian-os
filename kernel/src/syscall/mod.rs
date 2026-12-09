@@ -2958,7 +2958,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                         unsafe { core::ptr::read_volatile(&frame.rax) }
                     } else if rx_frame.rax == SYS_REPLY_RECV {
-                        // Fastpath direct copy for SYS_REPLY_RECV
+                        // Fastpath direct copy for SYS_REPLY_RECV.
+                        // Frame-path scoped by design, so intentionally
+                        // untraced: this handoff stages no pending_ipc (the
+                        // Blocked resume takes None and returns the frame
+                        // written here), leaving no staged state for
+                        // PENDING_BEFORE/AFTER_SET to bracket and no
+                        // TRANSFER_COMMIT to emit (that marker brackets the
+                        // deposit-then-stage commit of the pending path; a
+                        // lone COMMIT here would break its 1:1 pairing).
+                        // The frame write and the Ready publish below commit
+                        // atomically under the peer TCB lock (T5).
                         let sender_tid =
                             scheduler::with_tcb_mut(sender_idx, |tcb| tcb.tid).unwrap_or(0);
                         let (cap_slots, cap_count) =
