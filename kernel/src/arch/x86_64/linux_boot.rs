@@ -26,12 +26,26 @@ pub const BZ_HEADER_MAGIC_OFF: usize = 0x0202;
 pub const BZ_VERSION_OFF: usize = 0x0206;
 pub const BZ_LOADFLAGS_OFF: usize = 0x0211;
 pub const BZ_CODE32_START_OFF: usize = 0x0214;
+pub const BZ_KERNEL_ALIGNMENT_OFF: usize = 0x0230;
 pub const BZ_MIN_HEADER_SIZE: usize = 0x0218;
 pub const BZ_DEFAULT_SETUP_SECTS: usize = 4;
+
+/// Lowest boot protocol whose header carries the `kernel_alignment`
+/// field at [`BZ_KERNEL_ALIGNMENT_OFF`]. Older protocols have no such
+/// field; the parsed value is then reported as 0 (absent).
+pub const BZ_MIN_PROTOCOL_WITH_KERNEL_ALIGNMENT: u16 = 0x0205;
 pub const INITRAMFS_NEWC_MAGIC: &[u8] = b"070701";
 pub const INITRAMFS_TRAILER: &[u8] = b"TRAILER!!!";
 pub const MOCK_BZIMAGE_SETUP_SECTS: usize = 4;
 pub const MOCK_BZIMAGE_PROTECTED_OFFSET: usize = (MOCK_BZIMAGE_SETUP_SECTS + 1) * 512;
+/// The mock's `code32_start` names its first protected-mode byte, so
+/// the header passes the same `code32_start` sanity as a real image
+/// (the VMX path overwrites the boot-params field with the kernel GPA
+/// regardless; see `vmx.rs` `write_linux_boot_params`).
+pub const MOCK_BZIMAGE_CODE32_START: u32 = MOCK_BZIMAGE_PROTECTED_OFFSET as u32;
+/// Power-of-two load alignment carried by the mock header (protocol
+/// 0x020f, so the field is present and must validate).
+pub const MOCK_BZIMAGE_KERNEL_ALIGNMENT: u32 = 0x1000;
 pub const MOCK_BZIMAGE: [u8; 4096] = {
     let mut image = [0u8; 4096];
     image[BZ_SETUP_SECTS_OFF] = MOCK_BZIMAGE_SETUP_SECTS as u8;
@@ -44,10 +58,16 @@ pub const MOCK_BZIMAGE: [u8; 4096] = {
     image[BZ_VERSION_OFF] = 0x0f;
     image[BZ_VERSION_OFF + 1] = 0x02;
     image[BZ_LOADFLAGS_OFF] = 0x01;
-    image[BZ_CODE32_START_OFF] = 0x00;
-    image[BZ_CODE32_START_OFF + 1] = 0x00;
-    image[BZ_CODE32_START_OFF + 2] = 0x00;
-    image[BZ_CODE32_START_OFF + 3] = 0x01;
+    let code32 = MOCK_BZIMAGE_CODE32_START.to_le_bytes();
+    image[BZ_CODE32_START_OFF] = code32[0];
+    image[BZ_CODE32_START_OFF + 1] = code32[1];
+    image[BZ_CODE32_START_OFF + 2] = code32[2];
+    image[BZ_CODE32_START_OFF + 3] = code32[3];
+    let alignment = MOCK_BZIMAGE_KERNEL_ALIGNMENT.to_le_bytes();
+    image[BZ_KERNEL_ALIGNMENT_OFF] = alignment[0];
+    image[BZ_KERNEL_ALIGNMENT_OFF + 1] = alignment[1];
+    image[BZ_KERNEL_ALIGNMENT_OFF + 2] = alignment[2];
+    image[BZ_KERNEL_ALIGNMENT_OFF + 3] = alignment[3];
     image[MOCK_BZIMAGE_PROTECTED_OFFSET] = 0xf4;
     image
 };
@@ -126,6 +146,9 @@ pub struct BzImageHeader {
     pub protocol_version: u16,
     pub loadflags: u8,
     pub code32_start: u32,
+    /// `kernel_alignment` field value, or 0 when the boot protocol
+    /// predates the field (< [`BZ_MIN_PROTOCOL_WITH_KERNEL_ALIGNMENT`]).
+    pub kernel_alignment: u32,
     pub protected_mode_offset: usize,
     pub protected_mode_size: usize,
 }
@@ -147,6 +170,24 @@ impl BzImageHeader {
             return Err(LinuxBootError::InvalidBzImage("unsupported boot protocol"));
         }
 
+        // `kernel_alignment` exists only from protocol 0x0205 on. A
+        // header claiming that protocol must actually contain the
+        // field (bounds-checked, typed refusal, never a panic); when
+        // present it must be a nonzero power of two. Older protocols
+        // report 0 (absent) and skip both checks.
+        let kernel_alignment = if protocol_version >= BZ_MIN_PROTOCOL_WITH_KERNEL_ALIGNMENT {
+            if image.len() < BZ_KERNEL_ALIGNMENT_OFF + 4 {
+                return Err(LinuxBootError::InvalidBzImage("header too small"));
+            }
+            let alignment = read_u32(image, BZ_KERNEL_ALIGNMENT_OFF);
+            if alignment == 0 || !alignment.is_power_of_two() {
+                return Err(LinuxBootError::InvalidBzImage("invalid kernel_alignment"));
+            }
+            alignment
+        } else {
+            0
+        };
+
         let setup_sects = match image[BZ_SETUP_SECTS_OFF] as usize {
             0 => BZ_DEFAULT_SETUP_SECTS,
             value => value,
@@ -162,22 +203,43 @@ impl BzImageHeader {
         if code32_start == 0 {
             return Err(LinuxBootError::InvalidBzImage("code32_start is zero"));
         }
+        // Fail-closed sanity against the payload actually supplied: a
+        // `code32_start` at or beyond the end of the image cannot name
+        // a byte of this payload. (Guest preparation enters at the
+        // kernel GPA regardless; this guards the header vocabulary,
+        // it does not select the entry point — blocker B3.)
+        if u64::from(code32_start) >= image.len() as u64 {
+            return Err(LinuxBootError::InvalidBzImage("code32_start beyond image"));
+        }
 
         Ok(Self {
             setup_sects,
             protocol_version,
             loadflags: image[BZ_LOADFLAGS_OFF],
             code32_start,
+            kernel_alignment,
             protected_mode_offset,
             protected_mode_size: image.len() - protected_mode_offset,
         })
     }
 }
 
+/// Full payload validation (blocker B2): the bzImage boot header is
+/// parsed here — bounds-checked, with typed `InvalidBzImage` refusals
+/// for truncated headers, boot protocol below 0x0200, a missing
+/// protected-mode payload, a zero or beyond-image `code32_start`, and
+/// a missing/invalid `kernel_alignment` when the protocol carries the
+/// field — and the Embedded source additionally requires a strict
+/// uncompressed-newc initramfs (see [`validate_linux_initramfs`]). The
+/// Mock source still skips only the initramfs check; its header is
+/// parsed like any other. Guest preparation may re-parse to recover
+/// the header values, but validation no longer depends on it to catch
+/// a corrupt header.
 pub fn validate_linux_payload(payload: LinuxPayload) -> Result<(), LinuxBootError> {
     if payload.bz_image.is_empty() {
         return Err(LinuxBootError::InvalidLinuxPayload("bzImage is empty"));
     }
+    BzImageHeader::parse(payload.bz_image)?;
     match payload.source {
         LinuxPayloadSource::Embedded => match payload.initramfs {
             Some(initramfs) => validate_linux_initramfs(initramfs)?,

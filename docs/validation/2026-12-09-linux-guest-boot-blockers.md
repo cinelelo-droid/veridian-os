@@ -212,6 +212,51 @@ The full r01a suite was not run this lane (filtered run per the
 wave disk budget; Lane 9 runs the full matrix). No boot is claimed:
 with no QEMU binary (B10) there is still no observed serial run.
 
+**Disposition (Lane 4 Wave-6 follow-up, branch
+`orch2/lane4-linuxboot5`): bzImage-header slice fixed at source
+level; runtime proof still pending (B10).**
+`validate_linux_payload` in `kernel/src/arch/x86_64/linux_boot.rs`
+now parses the bzImage boot header itself via
+`BzImageHeader::parse` (both Mock and Embedded sources; only the
+Mock initramfs bypass remains), so a corrupt header is refused by
+the validator with the same typed `InvalidBzImage` error guest
+preparation produces, instead of passing validation and failing
+only at the separate parse call (the Wave-6 characterization pin
+`payload_validation_does_not_parse_the_bzimage_header` is replaced
+by `payload_validation_parses_the_bzimage_header`). `parse` remains
+bounds-checked throughout (no panics on truncated input) and now
+also refuses, fail-closed: boot protocol below `0x0200` (unchanged);
+a header truncated inside the `kernel_alignment` field at offset
+`0x0230` when the protocol claims the field (protocol `>= 0x0205`,
+typed "header too small"); a `kernel_alignment` that is zero or not
+a power of two when the field is present ("invalid
+kernel_alignment"; pre-`0x0205` protocols report it absent as 0);
+and a `code32_start` at or beyond the end of the supplied image
+("code32_start beyond image", in addition to the existing zero
+check). The mock image now carries an in-image `code32_start`
+(first protected byte) and a valid power-of-two alignment so the
+good mock path still passes the same gates as a real image; the
+VMX path still overwrites the boot-params `code32_start` with the
+kernel GPA and enters there (B3 unchanged). The committed Alpine
+bzImage (protocol `0x020f`, `setup_sects` 29, `code32_start`
+`0x0010_0000`, `kernel_alignment` `0x0100_0000`) passes by direct
+parse test and in the full repo payload pair. Host pins: 6 new
+tests in `linux_boot_payload_tests.rs` (`code32_start` boundary,
+alignment power-of-two matrix, pre/post-`0x0205` field presence,
+truncated alignment field, validator-level typed refusals for bad
+protocol / beyond-image `code32_start` / truncated / invalid
+alignment, repo bzImage direct parse + pair validation + real-header
+mutations) plus updated mock/minimum-size/characterization pins.
+B1 selection/size-cap machinery and the Wave-5 strict initramfs
+validator are untouched. Remaining B2 gaps: `kernel/build.rs`
+still lacks build-time protocol / `code32_start` /
+`kernel_alignment` parity (a payload can pass the build and fail
+guest preparation; build.rs is outside this slice's owned files),
+and `parse` still does not check `payload_offset`/`payload_length`
+or `init_size`, nor select the entry from `kernel_alignment`
+(B3). No boot is claimed: with no QEMU binary (B10) there is still
+no observed serial run.
+
 ### B3 — Boot-params and entry assume one specific payload shape
 
 - Fixed GPAs: kernel `0x0100_0000`, initramfs `0x0400_0000`, RAM cap
