@@ -1980,3 +1980,597 @@ fn wave27_boundary_source_pins_bind_guest_copies() {
         "repaint cursor reposition must run exactly to editor.cursor()"
     );
 }
+
+// --- Wave-28 exhaustive two-layer byte classification (Lane 1, shell26). ---
+//
+// Every byte value 0x00..=0xFF is classified at BOTH layers on a primed
+// editor holding "ab" with the cursor at the end: the feed layer
+// (feed_byte at ground) and the routing layer (route_byte, the exact
+// call the guest shell_main makes). The documented contract splits the
+// byte space into disjoint classes:
+// - editor-handled with an action: Ctrl-A home (0x01), Ctrl-E end
+//   (0x05), Ctrl-C abort (0x03), Ctrl-L clear-screen (0x0C), erase
+//   (0x08 and 0x7F), submit (0x0A and 0x0D), escape begin (0x1B), and
+//   printable insert (0x20..=0x7E). That is 9 control bytes plus 95
+//   printables = 104 bytes. Boundary no-ops in this class (Ctrl-E at
+//   end, erase at cursor 0, insert at LINE_MAX) return no event yet
+//   stay editor-owned, because route_byte keeps its own handled set.
+// - declined at ground: the other 24 C0 controls (including Tab 0x09)
+//   and all high bytes 0x80..=0xFF, 152 bytes total. feed_byte ignores
+//   them (never stored by the model); route_byte fallback-stores them
+//   verbatim at end of line (or drops them when the line is full), with
+//   the cursor unmoved. ESC (0x1B) is never fallback-stored.
+// The cross-layer partition claim: at ground the editor-handled set and
+// the fallback-stored set are disjoint and cover all 256 values, and
+// inside escape sequences route_byte never falls back at all, so a
+// byte the model swallows as framing can never leak into storage.
+
+fn wave28_primed_ab_end() -> LineEditor {
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"ab");
+    assert_eq!(ed.cursor(), 2);
+    ed
+}
+
+fn wave28_primed_history_ab_mid() -> LineEditor {
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"old");
+    assert_eq!(submit(&mut ed), b"old");
+    typed(&mut ed, b"ab");
+    let ev = ed.feed(LEFT);
+    assert!(ev.line_changed);
+    assert_eq!(ed.line(), b"ab");
+    assert_eq!(ed.cursor(), 1);
+    assert_eq!(ed.history_len(), 1);
+    ed
+}
+
+fn wave28_full() -> LineEditor {
+    let mut ed = LineEditor::new();
+    for _ in 0..LINE_MAX {
+        ed.feed_byte(b'a');
+    }
+    assert_eq!(ed.len(), LINE_MAX);
+    assert_eq!(ed.cursor(), LINE_MAX);
+    ed
+}
+
+fn wave28_submitted_bytes(ed: &LineEditor) -> Option<Vec<u8>> {
+    ed.submitted().map(|s| s.to_vec())
+}
+
+fn wave28_assert_same_editor(a: &LineEditor, b: &LineEditor, label: &str) {
+    assert_eq!(a.line(), b.line(), "{label}: line diverged");
+    assert_eq!(a.cursor(), b.cursor(), "{label}: cursor diverged");
+    assert_eq!(
+        a.has_pending_escape(),
+        b.has_pending_escape(),
+        "{label}: pending-escape diverged"
+    );
+    assert_eq!(
+        wave28_submitted_bytes(a),
+        wave28_submitted_bytes(b),
+        "{label}: submitted diverged"
+    );
+    assert_eq!(a.history_len(), b.history_len(), "{label}: history diverged");
+    for i in 0..a.history_len() {
+        assert_eq!(a.history_entry(i), b.history_entry(i), "{label}: entry {i}");
+    }
+    assert!(a.check_invariant() && b.check_invariant(), "{label}: invariant");
+}
+
+fn wave28_none() -> KeyEvent {
+    KeyEvent {
+        line_changed: false,
+        submitted: false,
+        aborted: false,
+        clear_screen: false,
+    }
+}
+
+// Postconditions of one grounded byte fed to the primed editor holding
+// "ab" with cursor 2 and empty history. Groups are the documented
+// classes; the declined group must be a pure no-op at this layer.
+fn wave28_check_primed_ab_action(b: u8, ev: KeyEvent, ed: &LineEditor) {
+    let changed_only = KeyEvent {
+        line_changed: true,
+        submitted: false,
+        aborted: false,
+        clear_screen: false,
+    };
+    match b {
+        0x01 => {
+            assert_eq!(ev, changed_only, "Ctrl-A on primed line");
+            assert_eq!(ed.cursor(), 0);
+            assert_eq!(ed.line(), b"ab");
+            assert!(!ed.has_pending_escape());
+        }
+        0x05 => {
+            // Already at end: boundary no-op, still in the handled class.
+            assert_eq!(ev, wave28_none(), "Ctrl-E at end on primed line");
+            assert_eq!(ed.cursor(), 2);
+            assert_eq!(ed.line(), b"ab");
+            assert!(!ed.has_pending_escape());
+        }
+        0x03 => {
+            assert_eq!(
+                ev,
+                KeyEvent {
+                    line_changed: true,
+                    aborted: true,
+                    ..wave28_none()
+                },
+                "Ctrl-C on primed line"
+            );
+            assert!(ed.line().is_empty());
+            assert_eq!(ed.cursor(), 0);
+            assert_eq!(ed.history_len(), 0);
+        }
+        0x0C => {
+            assert_eq!(
+                ev,
+                KeyEvent {
+                    clear_screen: true,
+                    ..wave28_none()
+                },
+                "Ctrl-L on primed line"
+            );
+            assert_eq!(ed.line(), b"ab");
+            assert_eq!(ed.cursor(), 2);
+        }
+        0x08 | 0x7F => {
+            assert_eq!(ev, changed_only, "erase on primed line");
+            assert_eq!(ed.line(), b"a");
+            assert_eq!(ed.cursor(), 1);
+        }
+        b'\n' | b'\r' => {
+            assert_eq!(
+                ev,
+                KeyEvent {
+                    line_changed: true,
+                    submitted: true,
+                    ..wave28_none()
+                },
+                "Enter on primed line"
+            );
+            assert_eq!(wave28_submitted_bytes(ed), Some(b"ab".to_vec()));
+            assert!(ed.line().is_empty());
+            assert_eq!(ed.cursor(), 0);
+            assert_eq!(ed.history_len(), 1);
+            assert_eq!(ed.history_entry(0).unwrap(), b"ab");
+        }
+        0x1B => {
+            assert_eq!(ev, wave28_none(), "ESC begin on primed line");
+            assert_eq!(ed.line(), b"ab");
+            assert_eq!(ed.cursor(), 2);
+            assert!(ed.has_pending_escape());
+        }
+        _ if (0x20..=0x7E).contains(&b) => {
+            assert_eq!(ev, changed_only, "printable insert 0x{b:02x}");
+            let mut want = b"ab".to_vec();
+            want.push(b);
+            assert_eq!(ed.line(), want.as_slice(), "inserted byte 0x{b:02x}");
+            assert_eq!(ed.cursor(), 3);
+            assert!(!ed.has_pending_escape());
+        }
+        _ => {
+            assert_eq!(ev, wave28_none(), "declined byte 0x{b:02x} at ground");
+            assert_eq!(ed.line(), b"ab", "declined byte 0x{b:02x} stored by feed");
+            assert_eq!(ed.cursor(), 2);
+            assert!(!ed.has_pending_escape());
+            assert_eq!(wave28_submitted_bytes(ed), None);
+            assert_eq!(ed.history_len(), 0);
+        }
+    }
+}
+
+#[test]
+fn wave28_ground_table_feed_and_route_partition_exhaustive() {
+    // All 256 byte values, both layers, on the primed editor. A handled
+    // byte must route Editor with the identical event and post-state the
+    // feed layer produced; a declined byte must be ignored by feed and
+    // fallback-stored by route. The two sets must partition the space:
+    // 104 handled, 152 declined, no overlap, no gap.
+    let mut handled_count = 0usize;
+    let mut declined_count = 0usize;
+    for b in 0u8..=0xFF {
+        let handled = matches!(b, 0x01 | 0x03 | 0x05 | 0x08 | 0x0C | 0x7F | b'\n' | b'\r' | 0x1B)
+            || (0x20..=0x7E).contains(&b);
+        let mut fed = wave28_primed_ab_end();
+        let fev = fed.feed_byte(b);
+        wave28_check_primed_ab_action(b, fev, &fed);
+        let mut routed = wave28_primed_ab_end();
+        let route = routed.route_byte(b);
+        if handled {
+            handled_count += 1;
+            match route {
+                KeyRoute::Editor(ev) => {
+                    assert_eq!(ev, fev, "byte 0x{b:02x} route event vs feed event");
+                }
+                other => panic!("handled byte 0x{b:02x} routed to {other:?}, want Editor"),
+            }
+            wave28_assert_same_editor(&fed, &routed, "ground partition");
+        } else {
+            declined_count += 1;
+            assert_eq!(
+                route,
+                KeyRoute::FallbackAppended,
+                "declined byte 0x{b:02x} must fall back"
+            );
+            let mut want = b"ab".to_vec();
+            want.push(b);
+            assert_eq!(routed.line(), want.as_slice(), "fallback store 0x{b:02x}");
+            assert_eq!(routed.cursor(), 2, "fallback must not move cursor");
+            assert!(!routed.has_pending_escape());
+            assert_eq!(routed.history_len(), 0);
+            assert_eq!(fev, wave28_none(), "declined byte 0x{b:02x} handled by feed");
+        }
+        assert!(fed.check_invariant() && routed.check_invariant());
+        assert!(!fed.line().contains(&0x1B), "ESC stored by feed for 0x{b:02x}");
+        assert!(!routed.line().contains(&0x1B), "ESC stored by route for 0x{b:02x}");
+    }
+    assert_eq!(handled_count, 104, "handled class size");
+    assert_eq!(declined_count, 152, "declined class size");
+    assert_eq!(handled_count + declined_count, 256);
+}
+
+#[test]
+fn wave28_boundary_variants_stay_editor_owned_wave28() {
+    // Empty line: every handled control stays editor-owned at route
+    // even when its event is none (home, end, erase) or flag-only
+    // (abort with no line change, clear-screen, empty submit, ESC).
+    for b in [0x01u8, 0x03, 0x05, 0x08, 0x0C, b'\n', b'\r', 0x1B, 0x7F] {
+        let mut fed = LineEditor::new();
+        let fev = fed.feed_byte(b);
+        let want = match b {
+            0x03 => KeyEvent {
+                aborted: true,
+                ..wave28_none()
+            },
+            0x0C => KeyEvent {
+                clear_screen: true,
+                ..wave28_none()
+            },
+            b'\n' | b'\r' => KeyEvent {
+                line_changed: true,
+                submitted: true,
+                ..wave28_none()
+            },
+            _ => wave28_none(),
+        };
+        assert_eq!(fev, want, "empty-line feed 0x{b:02x}");
+        let mut routed = LineEditor::new();
+        assert_eq!(
+            routed.route_byte(b),
+            KeyRoute::Editor(want),
+            "empty-line route 0x{b:02x} must stay editor-owned"
+        );
+        wave28_assert_same_editor(&fed, &routed, "empty boundary");
+        assert!(!routed.line().contains(&b) || b == b'\n' || b == b'\r');
+    }
+    // Cursor at 0 on a non-empty line: home and both erase keys are
+    // editor no-ops. The legacy fallback must not pop the tail byte
+    // nor store the control byte itself.
+    for b in [0x01u8, 0x08, 0x7F] {
+        let mut fed = wave28_primed_ab_end();
+        fed.feed_byte(0x01);
+        assert_eq!(fed.feed_byte(b), wave28_none(), "cursor-0 feed 0x{b:02x}");
+        assert_eq!(fed.line(), b"ab");
+        assert_eq!(fed.cursor(), 0);
+        let mut routed = wave28_primed_ab_end();
+        routed.feed_byte(0x01);
+        assert_eq!(
+            routed.route_byte(b),
+            KeyRoute::Editor(wave28_none()),
+            "cursor-0 route 0x{b:02x}"
+        );
+        assert_eq!(routed.line(), b"ab");
+        assert_eq!(routed.cursor(), 0);
+    }
+    // End from cursor 0 does move and reports the change at both layers.
+    let mut fed = wave28_primed_ab_end();
+    fed.feed_byte(0x01);
+    let fev = fed.feed_byte(0x05);
+    assert!(fev.line_changed && fed.cursor() == 2);
+    let mut routed = wave28_primed_ab_end();
+    routed.feed_byte(0x01);
+    assert_eq!(routed.route_byte(0x05), KeyRoute::Editor(fev));
+    wave28_assert_same_editor(&fed, &routed, "end-from-home");
+}
+
+#[test]
+fn wave28_full_line_table_fallback_full_partition_exhaustive() {
+    // All 256 bytes again on a full 128-byte line. Handled bytes stay
+    // editor-owned with the same event at both layers (insert is a
+    // no-op, erase frees a byte, submit commits 128 bytes); every
+    // declined byte routes FallbackFull and is stored by neither layer.
+    let mut full_count = 0usize;
+    let mut editor_count = 0usize;
+    for b in 0u8..=0xFF {
+        let handled = matches!(b, 0x01 | 0x03 | 0x05 | 0x08 | 0x0C | 0x7F | b'\n' | b'\r' | 0x1B)
+            || (0x20..=0x7E).contains(&b);
+        let mut fed = wave28_full();
+        let fev = fed.feed_byte(b);
+        let mut routed = wave28_full();
+        let route = routed.route_byte(b);
+        if handled {
+            editor_count += 1;
+            assert_eq!(route, KeyRoute::Editor(fev), "full-line route 0x{b:02x}");
+            wave28_assert_same_editor(&fed, &routed, "full-line partition");
+            match b {
+                0x01 => {
+                    assert!(fev.line_changed && routed.cursor() == 0 && routed.len() == LINE_MAX);
+                }
+                0x05 => {
+                    assert_eq!(fev, wave28_none());
+                    assert_eq!(routed.cursor(), LINE_MAX);
+                }
+                0x03 => {
+                    assert!(fev.aborted && fev.line_changed && routed.is_empty());
+                }
+                0x0C => {
+                    assert!(fev.clear_screen && routed.len() == LINE_MAX);
+                }
+                0x08 | 0x7F => {
+                    assert!(fev.line_changed);
+                    assert_eq!(routed.len(), LINE_MAX - 1);
+                    assert_eq!(routed.cursor(), LINE_MAX - 1);
+                }
+                b'\n' | b'\r' => {
+                    assert!(fev.submitted && fev.line_changed);
+                    assert_eq!(wave28_submitted_bytes(&routed).unwrap().len(), LINE_MAX);
+                    assert_eq!(routed.history_len(), 1);
+                    assert!(routed.is_empty());
+                }
+                0x1B => {
+                    assert_eq!(fev, wave28_none());
+                    assert!(routed.has_pending_escape() && routed.len() == LINE_MAX);
+                }
+                _ => {
+                    // Printable insert at capacity: owned no-op.
+                    assert_eq!(fev, wave28_none(), "full insert 0x{b:02x}");
+                    assert_eq!(routed.len(), LINE_MAX);
+                    assert!(routed.line().iter().all(|&c| c == b'a'));
+                }
+            }
+        } else {
+            full_count += 1;
+            assert_eq!(fev, wave28_none(), "full-line feed declined 0x{b:02x}");
+            assert_eq!(fed.len(), LINE_MAX);
+            assert_eq!(
+                route,
+                KeyRoute::FallbackFull,
+                "declined byte 0x{b:02x} at full line"
+            );
+            assert_eq!(routed.len(), LINE_MAX);
+            assert!(routed.line().iter().all(|&c| c == b'a'));
+            assert_eq!(routed.cursor(), LINE_MAX);
+            assert!(!routed.has_pending_escape());
+        }
+        assert!(fed.check_invariant() && routed.check_invariant());
+        assert!(!routed.line().contains(&0x1B));
+    }
+    assert_eq!(editor_count, 104, "handled at full line");
+    assert_eq!(full_count, 152, "fallback-full at full line");
+}
+
+#[test]
+fn wave28_ground_framing_lookalikes_insert_literally_wave28() {
+    // At ground the framing lookalikes are ordinary printables: they
+    // insert literally through both layers and open no sequence. Only
+    // a preceding ESC gives them framing meaning (next test).
+    for b in [b'[', b'O', b'A', b'B', b'C', b'D'] {
+        let mut fed = LineEditor::new();
+        let fev = fed.feed_byte(b);
+        assert!(fev.line_changed && !fed.has_pending_escape(), "feed lookalike 0x{b:02x}");
+        assert_eq!(fed.line(), &[b]);
+        assert_eq!(fed.cursor(), 1);
+        let mut routed = LineEditor::new();
+        assert_eq!(routed.route_byte(b), KeyRoute::Editor(fev));
+        assert_eq!(routed.line(), &[b]);
+        assert!(!routed.has_pending_escape());
+    }
+    // A literal bracket-A pair typed at ground is data, not Up recall:
+    // history stays empty and no recall detaches anything.
+    let mut routed = LineEditor::new();
+    routed.route_byte(b'[');
+    routed.route_byte(b'A');
+    assert_eq!(routed.line(), b"[A");
+    assert_eq!(routed.history_len(), 0);
+    assert!(!routed.is_browsing());
+    assert!(routed.check_invariant());
+}
+
+#[test]
+fn wave28_esc_state_every_byte_editor_owned_and_matches_feed() {
+    // Second byte after a lone ESC, all 256 values. Escape traffic is
+    // editor-owned by construction, so route must never fall back here
+    // even for the 152 ground-declined bytes: the ESC drops, the byte
+    // is reprocessed as a fresh keystroke, and a declined byte is
+    // swallowed (line untouched), never fallback-stored. The bracket
+    // and O open a pending CSI or SS3 instead of inserting.
+    for b in 0u8..=0xFF {
+        let mut routed = wave28_primed_ab_end();
+        assert_eq!(routed.route_byte(0x1B), KeyRoute::Editor(wave28_none()));
+        assert!(routed.has_pending_escape());
+        let mut fed = wave28_primed_ab_end();
+        assert_eq!(fed.feed_byte(0x1B), wave28_none());
+        let fev = fed.feed_byte(b);
+        let route = routed.route_byte(b);
+        match route {
+            KeyRoute::Editor(ev) => assert_eq!(ev, fev, "ESC-state byte 0x{b:02x}"),
+            other => panic!("ESC-state byte 0x{b:02x} fell back: {other:?}"),
+        }
+        wave28_assert_same_editor(&fed, &routed, "esc-state");
+        if b == b'[' || b == b'O' {
+            assert_eq!(fev, wave28_none(), "ESC-state opener 0x{b:02x}");
+            assert!(routed.has_pending_escape(), "opener 0x{b:02x} must stay pending");
+            assert_eq!(routed.line(), b"ab");
+            assert_eq!(routed.cursor(), 2);
+        } else {
+            // Every other byte lands exactly as the grounded action on
+            // the same primed editor (ESC restarts pending, handled
+            // bytes act, declined bytes are swallowed no-ops).
+            wave28_check_primed_ab_action(b, fev, &fed);
+        }
+        assert!(!routed.line().contains(&0x1B));
+    }
+}
+
+#[test]
+fn wave28_csi_state_every_byte_editor_owned_and_matches_feed() {
+    // Third byte inside a CSI (ESC [ then b), all 256 values, on a
+    // primed editor with history "old", line "ab", cursor 1. Route is
+    // always Editor and identical to feed. Class contract: parameter
+    // bytes 0x20..=0x3F stay pending and swallow printables that would
+    // insert at ground; final bytes 0x40..=0x7E dispatch only A, B, C,
+    // D and swallow the rest without inserting; ESC restarts pending;
+    // other C0 bytes abort the CSI and reprocess as fresh keystrokes;
+    // DEL and high bytes abort and swallow (DEL does not erase here).
+    for b in 0u8..=0xFF {
+        let mut routed = wave28_primed_history_ab_mid();
+        assert_eq!(routed.route_byte(0x1B), KeyRoute::Editor(wave28_none()));
+        assert_eq!(routed.route_byte(b'['), KeyRoute::Editor(wave28_none()));
+        assert!(routed.has_pending_escape());
+        let mut fed = wave28_primed_history_ab_mid();
+        fed.feed_byte(0x1B);
+        fed.feed_byte(b'[');
+        let fev = fed.feed_byte(b);
+        let route = routed.route_byte(b);
+        match route {
+            KeyRoute::Editor(ev) => assert_eq!(ev, fev, "CSI-state byte 0x{b:02x}"),
+            other => panic!("CSI-state byte 0x{b:02x} fell back: {other:?}"),
+        }
+        wave28_assert_same_editor(&fed, &routed, "csi-state");
+        if (0x20..=0x3F).contains(&b) {
+            assert_eq!(fev, wave28_none(), "CSI param 0x{b:02x}");
+            assert!(routed.has_pending_escape(), "CSI param 0x{b:02x} must stay pending");
+            assert_eq!(routed.line(), b"ab");
+            assert_eq!(routed.cursor(), 1);
+        } else if (0x40..=0x7E).contains(&b) {
+            assert!(!routed.has_pending_escape(), "CSI final 0x{b:02x} must close");
+            match b {
+                b'A' => {
+                    assert!(fev.line_changed);
+                    assert_eq!(routed.line(), b"old");
+                    assert_eq!(routed.cursor(), 3);
+                    assert!(routed.is_browsing());
+                }
+                b'B' => {
+                    assert_eq!(fev, wave28_none());
+                    assert_eq!(routed.line(), b"ab");
+                    assert_eq!(routed.cursor(), 1);
+                }
+                b'C' => {
+                    assert!(fev.line_changed);
+                    assert_eq!(routed.line(), b"ab");
+                    assert_eq!(routed.cursor(), 2);
+                }
+                b'D' => {
+                    assert!(fev.line_changed);
+                    assert_eq!(routed.line(), b"ab");
+                    assert_eq!(routed.cursor(), 0);
+                }
+                _ => {
+                    assert_eq!(fev, wave28_none(), "unknown CSI final 0x{b:02x}");
+                    assert_eq!(routed.line(), b"ab", "final 0x{b:02x} must not insert");
+                    assert_eq!(routed.cursor(), 1);
+                }
+            }
+        } else if b == 0x1B {
+            assert_eq!(fev, wave28_none());
+            assert!(routed.has_pending_escape());
+            assert_eq!(routed.line(), b"ab");
+            assert_eq!(routed.cursor(), 1);
+        } else if b < 0x20 {
+            // CSI aborted, byte reprocessed at ground: identical to a
+            // parallel grounded feed on the same primed editor. Tab
+            // lands as a swallowed no-op, still Editor, never stored.
+            let mut ground = wave28_primed_history_ab_mid();
+            let gev = ground.feed_byte(b);
+            assert_eq!(fev, gev, "CSI reprocess 0x{b:02x}");
+            wave28_assert_same_editor(&ground, &routed, "csi-reprocess");
+            assert!(!routed.has_pending_escape());
+        } else {
+            // DEL (0x7F) and high bytes: abort and swallow.
+            assert_eq!(fev, wave28_none(), "CSI swallow 0x{b:02x}");
+            assert!(!routed.has_pending_escape());
+            assert_eq!(routed.line(), b"ab", "CSI swallow 0x{b:02x} must not store");
+            assert_eq!(routed.cursor(), 1);
+        }
+        assert!(!routed.line().contains(&0x1B));
+    }
+}
+
+#[test]
+fn wave28_ss3_state_every_byte_editor_owned_and_matches_feed() {
+    // Third byte inside an SS3 (ESC O then b), all 256 values, same
+    // primed editor as the CSI sweep. Route is always Editor and
+    // identical to feed. A, B, C, D dispatch as arrows; ESC restarts
+    // pending; other C0 bytes abort and reprocess at ground; every
+    // remaining byte (unknown finals, DEL, high bytes) aborts and is
+    // swallowed as framing, never inserted and never fallback-stored.
+    for b in 0u8..=0xFF {
+        let mut routed = wave28_primed_history_ab_mid();
+        assert_eq!(routed.route_byte(0x1B), KeyRoute::Editor(wave28_none()));
+        assert_eq!(routed.route_byte(b'O'), KeyRoute::Editor(wave28_none()));
+        assert!(routed.has_pending_escape());
+        let mut fed = wave28_primed_history_ab_mid();
+        fed.feed_byte(0x1B);
+        fed.feed_byte(b'O');
+        let fev = fed.feed_byte(b);
+        let route = routed.route_byte(b);
+        match route {
+            KeyRoute::Editor(ev) => assert_eq!(ev, fev, "SS3-state byte 0x{b:02x}"),
+            other => panic!("SS3-state byte 0x{b:02x} fell back: {other:?}"),
+        }
+        wave28_assert_same_editor(&fed, &routed, "ss3-state");
+        match b {
+            b'A' => {
+                assert!(fev.line_changed);
+                assert_eq!(routed.line(), b"old");
+                assert_eq!(routed.cursor(), 3);
+                assert!(routed.is_browsing());
+                assert!(!routed.has_pending_escape());
+            }
+            b'B' => {
+                assert_eq!(fev, wave28_none());
+                assert_eq!(routed.line(), b"ab");
+                assert_eq!(routed.cursor(), 1);
+                assert!(!routed.has_pending_escape());
+            }
+            b'C' => {
+                assert!(fev.line_changed);
+                assert_eq!(routed.line(), b"ab");
+                assert_eq!(routed.cursor(), 2);
+                assert!(!routed.has_pending_escape());
+            }
+            b'D' => {
+                assert!(fev.line_changed);
+                assert_eq!(routed.line(), b"ab");
+                assert_eq!(routed.cursor(), 0);
+                assert!(!routed.has_pending_escape());
+            }
+            0x1B => {
+                assert_eq!(fev, wave28_none());
+                assert!(routed.has_pending_escape());
+                assert_eq!(routed.line(), b"ab");
+                assert_eq!(routed.cursor(), 1);
+            }
+            0x00..=0x1F => {
+                let mut ground = wave28_primed_history_ab_mid();
+                let gev = ground.feed_byte(b);
+                assert_eq!(fev, gev, "SS3 reprocess 0x{b:02x}");
+                wave28_assert_same_editor(&ground, &routed, "ss3-reprocess");
+                assert!(!routed.has_pending_escape());
+            }
+            _ => {
+                assert_eq!(fev, wave28_none(), "SS3 swallow 0x{b:02x}");
+                assert_eq!(routed.line(), b"ab", "SS3 swallow 0x{b:02x} must not insert");
+                assert_eq!(routed.cursor(), 1);
+                assert!(!routed.has_pending_escape());
+            }
+        }
+        assert!(!routed.line().contains(&0x1B));
+    }
+}
