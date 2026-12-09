@@ -1795,6 +1795,37 @@ validator-read field left zero) was found, so `linux_boot.rs` and
 both `hypervisor-linux-smoke` feature combinations. TESTED only;
 no boot is claimed (B10 unchanged).
 
+**Wave-31 refusal atomicity and cmdline boundary audit
+(`orch2/lane4-linuxboot30`): pins only, no production change.**
+Every refusal branch of `populate_linux_boot_params_fields`
+(page too small, both protocol floors, empty cmdline, cmdline
+GPA and size past `u32::MAX`, initramfs GPA, empty, and size
+past `u32::MAX`) was driven on a patterned non-uniform page and
+byte-compared against its pre-call snapshot: all nine branches
+leave every byte unchanged, and a valid call on a refused page
+still publishes. The `BzImageHeader::parse` payload-range
+branches (zero offset, zero length, range overflow, beyond
+image) and the `linux_guest_cmdline` branches (window, NUL
+termination, interior NUL, UTF-8) likewise leave the setup
+bytes unchanged. Source order pins the composition: the vmx
+builder runs payload validation, parse, cmdline selection, and
+layout validation before its first guest load, writes the
+boot-params page last, and the writer loads that page exactly
+once after the population helper, so a population refusal
+discards the local page. The cmdline window grid at limit
+minus one, exact limit, and limit plus one (limit is the
+4096-byte window including the terminating NUL, the same bound
+as the vmx one-page validator) accepts 4095 and 4096 with
+`cmdline_size` stamped at exactly that length including the
+NUL, and refuses 4097 with no partial stamp; interior NUL
+refuses at both accepted lengths. No refusal branch was
+demonstrated to write before refusing, so `linux_boot.rs` and
+`vmx.rs` are unchanged; 4 new tests pin the audit. Gates:
+`linux` 136 passed, `cmdline` 18 passed, `boot_params` 19
+passed, `wave30` 6 passed; `cargo check` finished for both
+`hypervisor-linux-smoke` feature combinations. TESTED only;
+no boot is claimed (B10 unchanged).
+
 ## Host verification added this lane (Wave-6)
 
 Production code unchanged. Tests only:
