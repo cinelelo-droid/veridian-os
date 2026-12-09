@@ -19,6 +19,7 @@ use runtime::*;
 use veridian_shared::syscall_abi::*;
 
 mod grant_sources;
+mod shell_verify;
 mod loader;
 mod registry_srv;
 mod tar;
@@ -5580,24 +5581,32 @@ fn validate_console_and_shell() -> bool {
     }
 
     print("[init] TTY Output from Shell:\n");
-    let mut received_help = false;
+    // Accumulate the whole drained window: matching each single byte against
+    // a multi-byte marker (the old `s.contains("help")` here) can never hit,
+    // so the gate always warned and certified anyway. See shell_verify.
+    let mut help_bytes = [0u8; 512];
+    let mut help_len = 0usize;
     while let Some(c) = shmem_pop(shell_c2p) {
         let mut buf = [0u8; 2];
         buf[0] = c as u8;
+        if help_len < help_bytes.len() {
+            help_bytes[help_len] = buf[0];
+            help_len += 1;
+        }
         if let Ok(s) = core::str::from_utf8(&buf[0..1]) {
             print(s);
-            if s.contains("help") || s.contains("echo") {
-                received_help = true;
-            }
         }
     }
+    let received_help = shell_verify::bytes_contain(&help_bytes[..help_len], b"help")
+        || shell_verify::bytes_contain(&help_bytes[..help_len], b"echo");
 
-    if !received_help {
+    if received_help {
+        print("[init] Help command verified!\n");
+    } else {
         print(
-            "[init] WARNING: Shell output consumed by console-srv (expected behavior in Phase 6)\n",
+            "[init] UNVERIFIED: no shell help output observed (likely consumed by console-srv, expected behavior in Phase 6)\n",
         );
     }
-    print("[init] ✓ Help command verified!\n");
 
     print("[init] Sending simulated command: 'mem\\n'...\n");
     con_simulate_type(CPTR_CON_NOTIF, "mem\n");
@@ -5607,27 +5616,39 @@ fn validate_console_and_shell() -> bool {
     }
 
     print("[init] TTY Output from Shell:\n");
-    let mut received_mem = false;
+    let mut mem_bytes = [0u8; 512];
+    let mut mem_len = 0usize;
     let shell_c2p = unsafe { &raw mut (*shell_shmem_init).c2p as *mut ShmemQueue };
     while let Some(c) = shmem_pop(shell_c2p) {
         let mut buf = [0u8; 2];
         buf[0] = c as u8;
+        if mem_len < mem_bytes.len() {
+            mem_bytes[mem_len] = buf[0];
+            mem_len += 1;
+        }
         if let Ok(s) = core::str::from_utf8(&buf[0..1]) {
             print(s);
-            if s.contains("Telemetry") || s.contains("System") {
-                received_mem = true;
-            }
         }
     }
+    let received_mem = shell_verify::bytes_contain(&mem_bytes[..mem_len], b"Telemetry")
+        || shell_verify::bytes_contain(&mem_bytes[..mem_len], b"System");
 
-    if !received_mem {
+    if received_mem {
+        print("[init] Telemetry command verified!\n");
+    } else {
         print(
-            "[init] WARNING: Shell output consumed by console-srv (expected behavior in Phase 6)\n",
+            "[init] UNVERIFIED: no shell telemetry output observed (likely consumed by console-srv, expected behavior in Phase 6)\n",
         );
     }
-    print("[init] ✓ Telemetry command verified!\n");
 
-    print("[init] Console Server & Shell validation successful!\n");
+    if received_help && received_mem {
+        print("[init] Console Server & Shell validation successful!\n");
+    } else {
+        // Control flow is unchanged on purpose: console-srv races init for
+        // c2p bytes, so absence here is "no evidence", not proof of failure.
+        // Never certify what was not observed.
+        print("[init] Console Server & Shell validation UNVERIFIED (shell ran; output went to console-srv); continuing\n");
+    }
 
     // Clean up
     KB_SHMEM_PTR.store(0, Ordering::Release);
