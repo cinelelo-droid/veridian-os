@@ -96,7 +96,7 @@ fn lane8_wave43_sec_step_a_handle_payload_parse_shape_pin() {
     assert_eq!(count(&try_recv, "payload_bytes.copy_from_slice(&dec.payload[..8]);"), 1, "payload[..8] copy census");
     assert_eq!(count(&try_recv, "u64::from_le_bytes(payload_bytes)"), 1, "payload LE parse census");
     let outcome = window(&main, "enum ShellVfsRecvOutcome", "/// Receive one reply frame");
-    assert_eq!(count(&outcome, "handle"), 0, "Decoded gains the handle field only in the implementation step");
+    assert_eq!(count(&outcome, "handle"), 7, "Decoded open_handle field landed (wave43 implementation step)");
 }
 
 // ---------------------------------------------------------------------
@@ -108,13 +108,13 @@ fn lane8_wave43_sec_step_a_handle_payload_parse_shape_pin() {
 #[test]
 fn lane8_wave43_sec_step_b_send_door_blast_radius_pin() {
     let main = source_pins::read_anchor("init/src/main.rs");
-    assert_eq!(count(&main, "shell_vfs_try_send("), 3, "try_send definition plus two call sites census");
-    assert_eq!(count(&main, "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::ReadDir, path)"), 1, "ls ReadDir call census");
-    assert_eq!(count(&main, "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Open, path)"), 1, "cat Open call census");
+    assert_eq!(count(&main, "shell_vfs_try_send("), 5, "try_send definition plus four call sites census (wave43)");
+    assert_eq!(count(&main, "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::ReadDir, path, veridian_vfs_proto::types::VfsHandle::new(0), 0)"), 1, "ls ReadDir call census (wave43 zero params)");
+    assert_eq!(count(&main, "shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Open, path, veridian_vfs_proto::types::VfsHandle::new(0), veridian_vfs_proto::types::OpenFlags::RDONLY.raw() as u64)"), 1, "cat Open call census (wave43 RDONLY retained at caller)");
 
     let send = window(&main, "fn shell_vfs_try_send(", "/// Receive-output mirror");
-    assert_eq!(count(&send, "handle: veridian_vfs_proto::types::VfsHandle::new(0),"), 1, "try_send hardcoded zero handle census");
-    assert_eq!(count(&send, "OpenFlags::RDONLY.raw() as u64,"), 1, "try_send Open RDONLY aux census");
+    assert_eq!(count(&send, "handle: veridian_vfs_proto::types::VfsHandle,"), 1, "try_send handle parameter census (wave43 caller-supplied passthrough)");
+    assert_eq!(count(&send, "OpenFlags::RDONLY.raw() as u64,"), 0, "try_send Open RDONLY aux census (wave43: moved to cat Open caller, main-wide 1)");
     assert_eq!(count(&send, "SYS_WAIT"), 0, "try_send never waits");
     assert_eq!(count(&send, "SYS_SIGNAL"), 0, "try_send never signals");
     assert_eq!(count(&send, "SYS_YIELD"), 0, "try_send never yields");
@@ -211,7 +211,7 @@ fn lane8_wave43_sec_step_e_notice_fallback_pin() {
     let exec = window(&main, "fn execute_command", "fn shell_main");
     let cat = &exec[exec.find("parse_cat").expect("cat anchor")..];
     assert_eq!(count(&cat, "write_conditional(&mut emit, b\"cat\")"), 1, "cat conditional notice census");
-    assert_eq!(count(&cat, "printed"), 0, "cat has no printed gate at base");
+    assert_eq!(count(&cat, "printed"), 3, "cat printed gate landed (wave43, ls template mirrored)");
     let ls = window(&exec, "parse_ls(line)", "parse_cat(line)");
     assert_eq!(count(&ls, "let mut printed = false;"), 1, "ls printed gate definition census");
     assert_eq!(count(&ls, "printed = true;"), 1, "ls printed gate set census");
