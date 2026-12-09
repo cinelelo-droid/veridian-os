@@ -304,6 +304,20 @@ impl VfsTransport for InProcessVfsTransport {
             return mk_err_write(e, req.header.request_id, req.header.pid);
         }
 
+        // Refuse a well-formed oversize write buffer at staging with
+        // FileTooLarge (mirroring wire staging): the cap-sized copy
+        // below must never silently truncate the tail. Uncontained
+        // buffers already refused InvalidBuffer above; writes within
+        // the cap whose end offset crosses it still refuse
+        // FileTooLarge at the filesystem.
+        if req.buf.len as usize > VFS_MOCK_MAX_FILE_SIZE {
+            return mk_err_write(
+                VfsError::FileTooLarge,
+                req.header.request_id,
+                req.header.pid,
+            );
+        }
+
         // Copy data from mock user memory into a temporary buffer.
         let max_len = core::cmp::min(req.buf.len as usize, VFS_MOCK_MAX_FILE_SIZE);
         let mut temp = [0u8; VFS_MOCK_MAX_FILE_SIZE];
@@ -4675,5 +4689,143 @@ mod tests {
             target_client.claim_handle(delivery_id),
             Err(VfsError::NotFound)
         );
+    }
+
+    // -- cap boundary: direct inprocess transport (wave 16) ---------------
+    //
+    // Direct-transport counterpart of `wire_client_cap_boundary_matrix`
+    // (wire_transport.rs). Layering at the 4096 production cap: region
+    // validation refuses uncontained buffers (`InvalidBuffer`); a
+    // well-formed oversize write buffer refuses `FileTooLarge` at
+    // transport staging (never truncated); the filesystem refuses
+    // offset-crossing writes with `FileTooLarge`; reads that validate
+    // short-read at the cap. Oversize staging is possible only because
+    // `cfg(test)` region storage (8192) exceeds the cap (see
+    // memory.rs); production registration still refuses both.
+
+    fn cap_boundary_pattern<const N: usize>() -> [u8; N] {
+        let mut out = [0u8; N];
+        for (i, b) in out.iter_mut().enumerate() {
+            *b = if i % 64 == 0 {
+                b'/'
+            } else {
+                b'a' + ((i / 64 + i % 64) % 26) as u8
+            };
+        }
+        out
+    }
+
+    fn cap_boundary_client() -> (VfsClient<InProcessVfsTransport>, FileDescriptor) {
+        let (server, pid) = make_server();
+        let mut memory = MockUserMemory::new();
+        memory.register_readonly(0x1000, b"/cap").unwrap();
+        memory.register_writable(0x2000, 4096).unwrap();
+        memory
+            .register_readonly(0x3000, &cap_boundary_pattern::<4096>())
+            .unwrap();
+        memory.register_readonly(0x3100, b"XY").unwrap();
+        memory
+            .register_readonly(0x8000, &cap_boundary_pattern::<4097>())
+            .unwrap();
+        memory.register_writable(0x9000, 8192).unwrap();
+        let mut client = VfsClient::new(pid, InProcessVfsTransport::new(server, memory));
+        let fd = client
+            .open(
+                PathRef::new(0x1000, 4),
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                FileMode::new_regular(0o644),
+            )
+            .unwrap();
+        (client, fd)
+    }
+
+    #[test]
+    fn inprocess_cap_boundary_contained_4097_write_refuses_file_too_large() {
+        let (mut client, fd) = cap_boundary_client();
+        // Well-formed oversize write (4097 B inside the oversize test
+        // region): refused typed at transport staging; nothing is
+        // written or truncated, file and offset untouched.
+        assert_eq!(
+            client.write(fd, BufferRef::new(0x8000, 4097)),
+            Err(crate::error::VfsError::FileTooLarge)
+        );
+        assert_eq!(client.stat(fd).unwrap().size, 0);
+        assert_eq!(client.seek(fd, 0, SeekWhence::Cur).unwrap(), 0);
+        client.close(fd).unwrap();
+    }
+
+    #[test]
+    fn inprocess_cap_boundary_uncontained_4097_write_refuses_invalid_buffer() {
+        let (mut client, fd) = cap_boundary_client();
+        // Genuinely uncontained 4097-byte buffer (no region covers
+        // 0x3000..0x3000+4097): region validation refuses
+        // InvalidBuffer before any cap check.
+        assert_eq!(
+            client.write(fd, BufferRef::new(0x3000, 4097)),
+            Err(crate::error::VfsError::InvalidBuffer)
+        );
+        assert_eq!(client.stat(fd).unwrap().size, 0);
+        assert_eq!(client.seek(fd, 0, SeekWhence::Cur).unwrap(), 0);
+        client.close(fd).unwrap();
+    }
+
+    #[test]
+    fn inprocess_cap_boundary_exactly_4096_write_identity() {
+        let (mut client, fd) = cap_boundary_client();
+        assert_eq!(
+            client.write(fd, BufferRef::new(0x3000, 4096)).unwrap(),
+            4096
+        );
+        assert_eq!(client.stat(fd).unwrap().size, 4096);
+        assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+        assert_eq!(client.read(fd, BufferRef::new(0x2000, 4096)).unwrap(), 4096);
+        let np = client
+            .transport_mut()
+            .memory()
+            .read_path(PathRef::new(0x2000, 4096))
+            .unwrap();
+        assert_eq!(np.as_bytes(), &cap_boundary_pattern::<4096>()[..]);
+        client.close(fd).unwrap();
+    }
+
+    #[test]
+    fn inprocess_cap_boundary_oversize_read_short_reads_4096() {
+        let (mut client, fd) = cap_boundary_client();
+        assert_eq!(
+            client.write(fd, BufferRef::new(0x3000, 4096)).unwrap(),
+            4096
+        );
+        assert_eq!(client.seek(fd, 0, SeekWhence::Set).unwrap(), 0);
+        // Oversize read buffer (4097 B inside the oversize writable
+        // test region): short read at the 4096 cap, never a refusal.
+        assert_eq!(client.read(fd, BufferRef::new(0x9000, 4097)).unwrap(), 4096);
+        assert_eq!(client.seek(fd, 0, SeekWhence::Cur).unwrap(), 4096);
+        let np = client
+            .transport_mut()
+            .memory()
+            .read_path(PathRef::new(0x9000, 4096))
+            .unwrap();
+        assert_eq!(np.as_bytes(), &cap_boundary_pattern::<4096>()[..]);
+        client.close(fd).unwrap();
+    }
+
+    #[test]
+    fn inprocess_cap_boundary_crossing_write_refuses_file_too_large() {
+        let (mut client, fd) = cap_boundary_client();
+        assert_eq!(
+            client.write(fd, BufferRef::new(0x3000, 4096)).unwrap(),
+            4096
+        );
+        // Crossing by one (seek 4095, len 2): each side is within
+        // the cap, the end offset is not — the filesystem refuses
+        // FileTooLarge and the offset does not advance.
+        assert_eq!(client.seek(fd, 4095, SeekWhence::Set).unwrap(), 4095);
+        assert_eq!(
+            client.write(fd, BufferRef::new(0x3100, 2)),
+            Err(crate::error::VfsError::FileTooLarge)
+        );
+        assert_eq!(client.seek(fd, 0, SeekWhence::Cur).unwrap(), 4095);
+        assert_eq!(client.stat(fd).unwrap().size, 4096);
+        client.close(fd).unwrap();
     }
 }
