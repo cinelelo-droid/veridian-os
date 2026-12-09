@@ -471,7 +471,7 @@ fn lane8_wave14_rsdp_bytes_independent_recompute_pin() {
     expected[0..8].copy_from_slice(b"RSD PTR ");
     expected[9..15].copy_from_slice(b"VERIDN");
     expected[15] = 2;
-    expected[0x10..0x14].copy_from_slice(&LINUX_GUEST_RSDT_GPA.to_le_bytes());
+    expected[0x10..0x14].copy_from_slice(&(LINUX_GUEST_RSDT_GPA as u32).to_le_bytes());
     expected[0x14..0x18].copy_from_slice(&36u32.to_le_bytes());
     let sum20: u8 = expected[..20].iter().fold(0u8, |a, &b| a.wrapping_add(b));
     expected[8] = 0u8.wrapping_sub(sum20);
@@ -492,7 +492,7 @@ fn lane8_wave14_rsdp_bytes_independent_recompute_pin() {
     );
     assert_eq!(
         &rsdp[0x10..0x14],
-        &LINUX_GUEST_RSDT_GPA.to_le_bytes(),
+        &(LINUX_GUEST_RSDT_GPA as u32).to_le_bytes(),
         "RSDT address stamped (wave-15: empty RSDT)"
     );
     assert_eq!(LINUX_GUEST_RSDT_GPA, 0x000E_0030);
