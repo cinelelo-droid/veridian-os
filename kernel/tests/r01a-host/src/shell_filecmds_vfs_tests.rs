@@ -800,3 +800,162 @@ fn wave30_guest_error_slot_renders_sanitized_typed_path() {
     assert_eq!(out, b"Usage: ls [path]\r\n");
     assert!(wave29_message_is_clean(&out), "ls usage emitted raw controls");
 }
+
+// --- Wave-31: boot-time VFS reachability census (Lane 1). ---
+//
+// Question: at guest submit time, is any real filesystem service
+// reachable from the shell through an existing syscall or IPC door
+// that the conditional ls/cat notice bypasses? Answer pinned below:
+// no. The _start boot path spawns the registry, llm and vision agents
+// (plus the virtio-blk driver only when its ELF is staged), and the
+// sender-loop validation phases spawn and tear down their test
+// threads. The VFS boot executor retypes the endpoint and constructs
+// and configures a server, then drops it: the spawn step is hard
+// seam-blocked, no TCB is ever created for the VFS slot, and the
+// shell cap grant never runs. The shell payload itself holds only
+// print/wait/signal/yield doors, and its thread is deleted by the
+// console/shell validation cleanup before the VFS boot step runs.
+// These pins fix that census so a future wiring change must update
+// them deliberately. Seam spec: docs/validation note for lane1 wave31.
+
+fn wave31_main_src() -> String {
+    crate::source_pins::read_anchor("init/src/main.rs")
+}
+
+fn wave31_slice<'a>(src: &'a str, start_pat: &str, end_pat: &str) -> &'a str {
+    let start = src
+        .find(start_pat)
+        .unwrap_or_else(|| panic!("slice start missing: {start_pat}"));
+    let end_rel = src[start..]
+        .find(end_pat)
+        .unwrap_or_else(|| panic!("slice end missing: {end_pat}"));
+    &src[start..start + end_rel]
+}
+
+#[test]
+fn wave31_boot_starts_agents_but_no_vfs_task() {
+    let src = wave31_main_src();
+    // Started components on the tx boot path (initramfs present):
+    // registry (idx 0), llm (idx 1), vision (idx 2), and the
+    // virtio-blk driver only when its ELF was staged into the image.
+    assert!(src.contains("spawn_agent(registry_data, None, 0, true)"));
+    assert!(src.contains("spawn_agent(agent_data, safetensors_data, 1, false)"));
+    assert!(src.contains("spawn_agent(agent_data, None, 2, false)"));
+    assert!(src.contains("find_file(\"virtio_blk_driver.elf\")"));
+    assert!(src.contains("spawn_virtio_driver(driver_data);"));
+    // No VFS server task exists in boot: the executor arm for the
+    // spawn, grant and ready steps is seam-blocked unconditionally,
+    // and no code path creates, configures or starts a VFS TCB or
+    // ever names the shell grant slot in the guest binary source.
+    let boot = wave31_slice(&src, "fn boot_vfs_server()", "fn sender_loop");
+    assert!(boot.contains(
+        "Step::SpawnTask | Step::GrantShellCap | Step::MarkReady => StepOutcome::SeamBlocked"
+    ));
+    assert!(!boot.contains("tcb_create"), "VFS boot must not create a task yet");
+    assert!(!boot.contains("tcb_start"), "VFS boot must not start a task yet");
+    assert!(!boot.contains("CPTR_VFS_TCB"), "VFS TCB slot must stay unused in boot");
+    assert!(!src.contains("CPTR_VFS_TCB"), "main.rs must never reference the VFS TCB slot");
+    assert!(
+        !src.contains("SHELL_VFS_ENDPOINT_SLOT"),
+        "shell VFS grant slot must stay unreferenced until the grant step lands"
+    );
+}
+
+#[test]
+fn wave31_shell_doors_are_print_wait_signal_yield_only() {
+    let src = wave31_main_src();
+    // The whole shell payload section (syscall wrapper through the
+    // payload entry) holds exactly four shell_syscall call sites:
+    // print, wait, signal, yield. No send/call/recv door exists for
+    // the shell to reach any server, VFS or otherwise.
+    let shell = wave31_slice(&src, "fn shell_syscall", "fn shell_entry");
+    assert_eq!(shell.matches("shell_syscall(SYS_").count(), 4);
+    for door in [
+        "shell_syscall(SYS_PRINT",
+        "shell_syscall(SYS_WAIT",
+        "shell_syscall(SYS_SIGNAL",
+        "shell_syscall(SYS_YIELD",
+    ] {
+        assert!(shell.contains(door), "shell door missing: {door}");
+    }
+    for absent in ["SYS_SEND", "SYS_CALL", "SYS_RECV", "SYS_REPLY_RECV"] {
+        assert!(!shell.contains(absent), "shell section must not hold {absent}");
+    }
+}
+
+#[test]
+fn wave31_shell_thread_is_deleted_before_vfs_boot_step() {
+    let src = wave31_main_src();
+    // Lifetime census: the validation cleanup suspends and deletes
+    // the shell (and console) TCB and revokes the shell cspace, and
+    // validation runs that cleanup after starting the shell thread.
+    // The VFS boot call follows validation in sender_loop, so at the
+    // moment the grant step would run there is no live shell cspace
+    // to grant into. Granting becomes meaningful only once the shell
+    // is a long-lived production task.
+    let cleanup = wave31_slice(&src, "fn cleanup_console_and_shell_resources", "fn con_simulate_type");
+    assert!(cleanup.contains("tcb_delete(CPTR_SHELL_TCB)"));
+    assert!(cleanup.contains("tcb_delete(CPTR_CON_TCB)"));
+    assert!(cleanup.contains("cnode_revoke(CPTR_SHELL_CSPACE_ROOT)"));
+    let validate = wave31_slice(&src, "fn validate_console_and_shell()", "#[panic_handler]");
+    let start_pos = validate
+        .find("tcb_start(CPTR_SHELL_TCB)")
+        .expect("shell start missing in validation");
+    // The failure macro near the top of the function names the same
+    // cleanup helper, so search only after the shell start: the
+    // post-test cleanup call must follow it.
+    let cleanup_pos = validate[start_pos..]
+        .find("cleanup_console_and_shell_resources(")
+        .expect("cleanup call missing after shell start in validation");
+    assert!(cleanup_pos > 0, "cleanup must follow the shell start");
+}
+
+#[test]
+fn wave31_execute_command_ls_cat_shape_is_parse_then_writers_only() {
+    let src = wave31_main_src();
+    // Dispatch shape census: both branches parse for real, then the
+    // conditional writer on success or the error writer on failure.
+    // No orchestration backend and no IPC syscall is consulted, so
+    // the notice cannot be bypassing a reachable service: there is
+    // no call edge from execute_command to any server at all.
+    let exec = wave31_slice(&src, "fn execute_command", "fn shell_main");
+    assert!(exec.contains("shell_filecmds::parse_ls(line)"));
+    assert!(exec.contains("shell_filecmds::parse_cat(line)"));
+    assert!(exec.contains("write_conditional(&mut emit, b\"ls\")"));
+    assert!(exec.contains("write_conditional(&mut emit, b\"cat\")"));
+    assert!(exec.contains("shell_filecmds::write_error(&mut emit, b\"ls\", shown, e)"));
+    assert!(exec.contains("shell_filecmds::write_error(&mut emit, b\"cat\", shown, e)"));
+    assert!(!exec.contains("run_ls"), "guest dispatch must not run the ls backend yet");
+    assert!(!exec.contains("run_cat"), "guest dispatch must not run the cat backend yet");
+    assert!(!exec.contains("SYS_SEND"), "guest dispatch must not send IPC yet");
+    assert!(!exec.contains("SYS_CALL"), "guest dispatch must not call IPC yet");
+}
+
+#[test]
+fn wave31_guest_success_always_conditional_even_when_host_fs_serves() {
+    // Capability vs reachability split: the host stack proves the
+    // same commands succeed over the real client surface, while the
+    // guest dispatch replay still answers with the conditional
+    // notice on every parse success. The gap is boot reachability
+    // (no task, no transport, no grant, no live shell), never the
+    // parser or the backend surface.
+    let mut fs = ShellFs::new();
+    fs.write_file(b"/a", b"hello");
+    let (out, result) = run_ls_cmd(&mut fs, b"ls");
+    assert_eq!(result, Ok(()));
+    assert_eq!(listing_lines(&out), vec!["a"]);
+    let (total, _chunks, result) = run_cat_cmd(&mut fs, b"cat /a");
+    assert_eq!(result, Ok(()));
+    assert_eq!(total, 5);
+    assert_eq!(fs.open_fds(), 0);
+    let guest_ls = wave29_guest_dispatch(b"ls", b"ls /");
+    assert_eq!(
+        guest_ls,
+        b"ls: VFS unavailable in this build (guest end-to-end is conditional).\r\n"
+    );
+    let guest_cat = wave29_guest_dispatch(b"cat", b"cat /a");
+    assert_eq!(
+        guest_cat,
+        b"cat: VFS unavailable in this build (guest end-to-end is conditional).\r\n"
+    );
+}
