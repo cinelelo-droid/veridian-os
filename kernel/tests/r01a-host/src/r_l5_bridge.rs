@@ -1011,7 +1011,10 @@ mod tests {
     /// consuming nothing, Ready accepts carrying the held negotiation
     /// verbatim, Closed refuses terminally — and BYE is the one
     /// Ready dispatch that moves state, landing in AwaitingByeAck,
-    /// from which only BYE_ACK accepts (into Closed).
+    /// from which only BYE_ACK accepts (into Closed). Wave 11 adds
+    /// the correlation cell: the representative `FuncResp{id:1}` in
+    /// fresh Ready matches nothing outstanding, so it refuses
+    /// unknown-request there (its completing cell is pinned in §13).
     #[test]
     fn vb1_dispatch_every_op_every_state_host_side() {
         use crate::vb_decide::{
@@ -1036,8 +1039,16 @@ mod tests {
             (VbDispatchOp::Err, vb::VB_CLASS_CTL, vb::VB_OP_ERR),
             (VbDispatchOp::Ping, vb::VB_CLASS_CTL, vb::VB_OP_PING),
             (VbDispatchOp::Pong, vb::VB_CLASS_CTL, vb::VB_OP_PONG),
-            (VbDispatchOp::FuncReq, vb::VB_CLASS_FUNC, vb::VB_OP_FUNC_REQ),
-            (VbDispatchOp::FuncResp, vb::VB_CLASS_FUNC, vb::VB_OP_FUNC_RESP),
+            (
+                VbDispatchOp::FuncReq { request_id: 1 },
+                vb::VB_CLASS_FUNC,
+                vb::VB_OP_FUNC_REQ,
+            ),
+            (
+                VbDispatchOp::FuncResp { request_id: 1 },
+                vb::VB_CLASS_FUNC,
+                vb::VB_OP_FUNC_RESP,
+            ),
         ];
         assert_eq!(rows.len(), 14);
         assert_eq!(VbDispatchOp::ALL.len(), rows.len());
@@ -1084,6 +1095,21 @@ mod tests {
                 );
                 assert_eq!(session.negotiated(), Some(granted));
                 assert!(session.is_awaiting_bye_ack());
+            } else if matches!(op, VbDispatchOp::FuncResp { .. }) {
+                // Wave-11 correlation cell: nothing outstanding
+                // on a fresh session, so the response refuses
+                // unknown-request and records nothing.
+                assert_eq!(
+                    dispatch(&mut session, op),
+                    Err(VbDispatchError::UnknownRequest {
+                        request_id: 1,
+                        code: vb::VB_ERR_REQ_UNKNOWN,
+                    }),
+                    "{op:?} in fresh Ready"
+                );
+                assert!(session.is_ready());
+                assert_eq!(session.negotiated(), Some(granted));
+                assert!(session.func_correlation().is_empty());
             } else {
                 assert_eq!(
                     dispatch(&mut session, op),
@@ -1094,6 +1120,10 @@ mod tests {
                     "{op:?} in Ready"
                 );
                 assert_eq!(session.negotiated(), Some(granted));
+                if matches!(op, VbDispatchOp::FuncReq { .. }) {
+                    assert!(session.is_func_request_outstanding(1));
+                    assert_eq!(session.func_correlation().len(), 1);
+                }
             }
 
             // AwaitingByeAck row (wave 10): only BYE_ACK accepts,
@@ -1188,6 +1218,12 @@ mod tests {
             "pub struct VbReadySubState",
             "pub const fn ready_sub_state(",
             "pub const fn is_awaiting_bye_ack(",
+            "pub const VB_FUNC_OUTSTANDING_CAP",
+            "pub struct VbFuncCorrelation",
+            "pub const fn func_correlation(",
+            "FuncRespCompleted",
+            "UnknownRequest",
+            "InflightFull",
         ] {
             assert!(
                 surface.contains(anchor),
@@ -1291,10 +1327,12 @@ mod tests {
 
     /// Attach/export/tag sub-state host-side: the typed flags start
     /// clear on entering Ready, are set only by dispatching their
-    /// ops in Ready (Attach/AttachAck, Export/ExportAck,
-    /// FuncReq/FuncResp — six setting ops, seven neutral, BYE
-    /// clears), can never be set pre-HELLO, and are cleared on
-    /// leaving Ready by close or by the BYE pair.
+    /// ops in Ready (Attach/AttachAck, Export/ExportAck, FuncReq —
+    /// five setting ops on a fresh session; the fresh-session
+    /// FuncResp refuses unknown-request in wave 11 and sets
+    /// nothing, joining the seven neutral kinds; BYE clears), can
+    /// never be set pre-HELLO, and are cleared on leaving Ready by
+    /// close or by the BYE pair.
     #[test]
     fn vb1_dispatch_sub_state_flags_host_side() {
         use crate::vb_decide::{
@@ -1317,7 +1355,8 @@ mod tests {
         };
 
         // Per-op oracle, tallied like the shared matrix: exactly
-        // the six family ops set exactly their own flag.
+        // the five fresh-session-accepted family ops set exactly
+        // their own flag (the sixth, FuncResp, refuses).
         let (mut setting, mut neutral) = (0u32, 0u32);
         for op in VbDispatchOp::ALL {
             let mut session = ready();
@@ -1339,7 +1378,7 @@ mod tests {
                         tagged: false,
                     }
                 }
-                VbDispatchOp::FuncReq | VbDispatchOp::FuncResp => {
+                VbDispatchOp::FuncReq { .. } => {
                     setting += 1;
                     VbReadySubState {
                         attached: false,
@@ -1347,6 +1386,11 @@ mod tests {
                         tagged: true,
                     }
                 }
+                VbDispatchOp::FuncResp { .. } => {
+                    neutral += 1;
+                    VbReadySubState::EMPTY
+                }
+                VbDispatchOp::Bye => VbReadySubState::EMPTY,
                 _ => {
                     neutral += 1;
                     VbReadySubState::EMPTY
@@ -1354,8 +1398,11 @@ mod tests {
             };
             assert_eq!(session.ready_sub_state(), want, "{op:?}");
         }
-        assert_eq!(setting, 6);
-        assert_eq!(neutral, 8, "seven neutral kinds plus BYE (clearing)");
+        assert_eq!(setting, 5);
+        assert_eq!(
+            neutral, 8,
+            "seven neutral kinds plus the refused fresh-session FuncResp, BYE aside"
+        );
 
         // Never settable pre-HELLO: refusals set nothing, and the
         // later HELLO enters Ready still clear.
@@ -1363,7 +1410,7 @@ mod tests {
         for op in [
             VbDispatchOp::Attach,
             VbDispatchOp::Export,
-            VbDispatchOp::FuncReq,
+            VbDispatchOp::FuncReq { request_id: 1 },
         ] {
             assert_eq!(
                 dispatch(&mut awaiting, op),
@@ -1385,7 +1432,7 @@ mod tests {
         for op in [
             VbDispatchOp::Attach,
             VbDispatchOp::ExportAck,
-            VbDispatchOp::FuncResp,
+            VbDispatchOp::FuncReq { request_id: 4 },
         ] {
             let _ = dispatch(&mut session, op);
         }
@@ -1399,5 +1446,144 @@ mod tests {
         assert!(!closed.ready_sub_state().is_clear());
         assert_eq!(closed.close(), VbSessionEvent::Closed);
         assert_eq!(closed.ready_sub_state(), VbReadySubState::EMPTY);
+    }
+
+    // ── 13. FUNC correlation pairing (wave 11) ──
+
+    /// FUNC correlation host-side: an accepted FuncReq records
+    /// its id in the bounded (8) outstanding table beside Ready
+    /// (the Ready variant still carries only version+features);
+    /// a matching FuncResp completes it with the id on the
+    /// event; unknown and duplicate response ids refuse
+    /// `VB_ERR_REQ_UNKNOWN`; a duplicate request id and the
+    /// reserved tag refuse `VB_ERR_BAD_STATE`; a ninth distinct
+    /// id refuses `VB_ERR_INFLIGHT_FULL` with the oldest entry
+    /// still present (no silent eviction); BYE clears the table
+    /// into AwaitingByeAck.
+    #[test]
+    fn vb1_dispatch_func_correlation_host_side() {
+        use crate::vb_decide::{
+            VB_FUNC_OUTSTANDING_CAP, VbDispatchError, VbDispatchEvent, VbDispatchOp,
+            VbFuncCorrelation, VbHello, VbHelloNegotiated, VbSession, VbSessionEvent,
+            VbSessionState, dispatch,
+        };
+
+        assert_eq!(VB_FUNC_OUTSTANDING_CAP, 8);
+        assert_eq!(vb::VB_ERR_REQ_UNKNOWN, 9);
+        assert_eq!(vb::VB_ERR_INFLIGHT_FULL, 10);
+        assert_eq!(vb::VB_TAG_NONE, 0);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let ready = || {
+            let mut session = VbSession::new();
+            assert_eq!(
+                session.on_hello(VbHello::new(1, 1, u32::MAX)),
+                VbSessionEvent::HelloAccepted(granted)
+            );
+            session
+        };
+
+        // Record, complete, duplicate-response refused.
+        let mut session = ready();
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 7 },
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            session.state(),
+            VbSessionState::Ready {
+                version: 1,
+                features: 0,
+            },
+            "Ready shape unchanged: version+features only"
+        );
+        assert!(session.is_func_request_outstanding(7));
+        assert_eq!(session.func_correlation().len(), 1);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Err(VbDispatchError::DuplicateRequest {
+                request_id: 7,
+                code: vb::VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 0 }),
+            Err(VbDispatchError::InvalidRequestId {
+                request_id: vb::VB_TAG_NONE,
+                code: vb::VB_ERR_BAD_STATE,
+            })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 99 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 99,
+                code: vb::VB_ERR_REQ_UNKNOWN,
+            })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 7,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 7,
+                code: vb::VB_ERR_REQ_UNKNOWN,
+            }),
+            "duplicate response after completion"
+        );
+
+        // Full table: fail-closed, oldest never evicted.
+        let mut session = ready();
+        for id in 1..=8u32 {
+            let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: id });
+        }
+        assert_eq!(session.func_correlation().len(), 8);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 9 }),
+            Err(VbDispatchError::InflightFull {
+                request_id: 9,
+                code: vb::VB_ERR_INFLIGHT_FULL,
+            })
+        );
+        assert!(session.is_func_request_outstanding(1), "oldest not evicted");
+        assert!(!session.is_func_request_outstanding(9));
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 1 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 1,
+                negotiated: granted,
+            })
+        );
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 9 });
+        assert!(session.is_func_request_outstanding(9));
+
+        // BYE clears the table into AwaitingByeAck.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Bye),
+            Ok(VbDispatchEvent::ByeAccepted {
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_awaiting_bye_ack());
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert!(!session.is_func_request_outstanding(9));
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 9 }),
+            Err(VbDispatchError::BadState {
+                code: vb::VB_ERR_BAD_STATE,
+            }),
+            "state-first in AwaitingByeAck, not unknown-request"
+        );
     }
 }
