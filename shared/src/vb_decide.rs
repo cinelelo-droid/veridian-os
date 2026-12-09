@@ -14103,4 +14103,340 @@ mod tests {
         assert_eq!(session.export_id(), 0);
         assert_eq!(session.next_export_id, 2);
     }
+
+    // ── Err-kind cells across states (wave-40 lane 5) ──
+    //
+    // The wave-20 grid and the purity pin already cover the
+    // public Err cells: fresh AwaitingHello, clean and dirty
+    // Ready, public AwaitingByeAck with its confirm leg, and
+    // Closed from close plus the forged dirty Closed. The
+    // cells below are the ones neither reaches: a forged
+    // dirty AwaitingHello, Err repeats in dirty Ready with
+    // completion legs after them, the full dirty chain
+    // Ready to AwaitingByeAck to Closed with an Err cell at
+    // every stop, Closed entered by a version refusal, and
+    // the confirm landing after an Err refusal on the forged
+    // dirty AwaitingByeAck.
+
+    #[test]
+    fn err_op_in_forged_dirty_awaiting_hello_refuses_then_hello_accepts_fresh() {
+        // Forged white-box: every public AwaitingHello is
+        // clean, so no public leg can show dirty beside-state
+        // fields standing here. State is checked first, so
+        // Err refuses bad-state and the held dirty fields,
+        // counter included, stand untouched; the refusal
+        // consumes nothing, so the HELLO that follows still
+        // accepts and enters Ready fresh.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = dirty_ready_session();
+        session.state = VbSessionState::AwaitingHello;
+        assert_eq!(session.state(), VbSessionState::AwaitingHello);
+        assert_eq!(session.negotiated(), None);
+        assert_dirty_beside_states(&session);
+        assert_eq!(session.export_id(), 0);
+        assert_eq!(session.ready_sub_state().export_id, 1);
+        assert_eq!(session.next_export_id, 2);
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Err),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "Err in forged dirty AwaitingHello"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("Err in forged dirty AwaitingHello"),
+        );
+        assert_eq!(session.state(), VbSessionState::AwaitingHello);
+        assert_dirty_beside_states(&session);
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, u32::MAX)),
+            VbSessionEvent::HelloAccepted(granted),
+            "Err refusal consumed nothing: HELLO still accepts"
+        );
+        assert!(session.is_ready());
+        assert_eq!(session.negotiated(), Some(granted));
+        assert_beside_states_empty(&session);
+        assert_eq!(session.export_id(), 0);
+        assert_eq!(session.next_export_id, 1, "Ready entry re-arms the mint");
+    }
+
+    #[test]
+    fn err_op_repeated_in_dirty_ready_consumes_nothing_so_completions_land() {
+        // Two sequential Err dispatches on the dirty fixture
+        // each take the catch-all Accepted row with the held
+        // negotiation verbatim and zero mutation; the
+        // confirm legs after them prove nothing was consumed:
+        // the outstanding FuncResp and the matching Pong
+        // still complete, and a third Err still accepts.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = dirty_ready_session();
+        for repeat in 1..=2 {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::Err),
+                Ok(VbDispatchEvent::Accepted {
+                    op: VbDispatchOp::Err,
+                    negotiated: granted,
+                }),
+                "Err repeat #{repeat} in Ready dirty"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("Err repeat #{repeat} in Ready dirty"),
+            );
+            assert!(session.is_ready());
+            assert_dirty_beside_states(&session);
+        }
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 7,
+                negotiated: granted,
+            }),
+            "FuncResp leg after Err repeats"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 3, nonce: 4 }),
+            Ok(VbDispatchEvent::PongCompleted {
+                tag: 3,
+                nonce: 4,
+                negotiated: granted,
+            }),
+            "Pong leg after Err repeats"
+        );
+        assert!(!session.is_func_request_outstanding(7));
+        assert!(session.is_func_request_outstanding(8));
+        assert_eq!(session.func_correlation().len(), 1);
+        assert_eq!(session.outstanding_ping(), None);
+        assert_eq!(
+            session.ready_sub_state(),
+            VbReadySubState {
+                attached: true,
+                attach_acknowledged: true,
+                exported: true,
+                tagged: true,
+                export_id: 1,
+            }
+        );
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Err),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Err,
+                negotiated: granted,
+            }),
+            "Err again after completions in Ready dirty"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("Err again after completions in Ready dirty"),
+        );
+    }
+
+    #[test]
+    fn err_op_chains_dirty_ready_awaiting_bye_ack_closed_with_confirm_legs() {
+        // One dirty session walked through every state with
+        // an Err cell at each stop: Accepted untouched in
+        // Ready, Bye lands the confirm state erased, Err
+        // refuses bad-state there untouched, the ByeAck
+        // confirm still lands to Closed, and Err in that
+        // Closed refuses terminal-closed untouched.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let awaiting = VbSessionState::AwaitingByeAck {
+            version: 1,
+            features: 0,
+        };
+        let mut session = dirty_ready_session();
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Err),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Err,
+                negotiated: granted,
+            }),
+            "Err in Ready dirty (chain head)"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("Err in Ready dirty (chain head)"),
+        );
+        assert_dirty_beside_states(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Bye),
+            Ok(VbDispatchEvent::ByeAccepted {
+                negotiated: granted,
+            }),
+            "Bye leg after Ready Err"
+        );
+        assert_eq!(session.state(), awaiting);
+        assert_eq!(session.negotiated(), Some(granted));
+        assert_beside_states_empty(&session);
+        assert_eq!(session.next_export_id, 2, "BYE never re-arms the counter");
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Err),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "Err in AwaitingByeAck (chain middle)"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("Err in AwaitingByeAck (chain middle)"),
+        );
+        assert_eq!(session.state(), awaiting);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            }),
+            "ByeAck confirm leg after AwaitingByeAck Err"
+        );
+        assert_eq!(session.state(), VbSessionState::Closed);
+        assert!(session.is_closed());
+        assert_eq!(session.negotiated(), None);
+        assert_beside_states_empty(&session);
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Err),
+            Err(VbDispatchError::TerminalClosed {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "Err in Closed via the confirm (chain tail)"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("Err in Closed via the confirm (chain tail)"),
+        );
+        assert_eq!(session.state(), VbSessionState::Closed);
+        assert_eq!(session.next_export_id, 2);
+    }
+
+    #[test]
+    fn err_op_in_closed_via_version_refusal_refuses_terminal_closed() {
+        // The version-refusal entry into Closed is a
+        // distinct origin from close and from the BYE_ACK
+        // confirm: Err there refuses terminal-closed with
+        // the bad-state code, snapshot untouched, and the
+        // terminal state holds -- a perfect HELLO cannot
+        // reopen it and a second Err refuses identically.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let mut session = VbSession::new();
+        assert_eq!(
+            session.on_hello(VbHello::new(2, 2, 0)),
+            VbSessionEvent::HelloRefused {
+                error: VbVersionError::PeerAboveMax,
+                code: VB_ERR_UNSUPPORTED_VERSION,
+            },
+            "version refusal is the Closed entry under test"
+        );
+        assert!(session.is_closed());
+        assert_eq!(session.negotiated(), None);
+        assert_beside_states_empty(&session);
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Err),
+            Err(VbDispatchError::TerminalClosed {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "Err in Closed via version refusal"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("Err in Closed via version refusal"),
+        );
+        assert_eq!(session.state(), VbSessionState::Closed);
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::Closed,
+            "Closed via refusal never reopens"
+        );
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Err),
+            Err(VbDispatchError::TerminalClosed {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "Err again in Closed via version refusal"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("Err again in Closed via version refusal"),
+        );
+        assert_eq!(session.state(), VbSessionState::Closed);
+        assert_beside_states_empty(&session);
+    }
+
+    #[test]
+    fn err_op_in_forged_dirty_awaiting_bye_ack_then_confirm_erases() {
+        // The forged dirty AwaitingByeAck purity leg stops
+        // at the refusal; here the confirm leg follows it on
+        // the same session: Err refuses bad-state with the
+        // dirty triple and counter standing, then the ByeAck
+        // dispatch still lands, closing terminally and
+        // erasing every beside-state it found dirty.
+        assert_eq!(VB_ERR_BAD_STATE, 5);
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = forged_dirty_awaiting_bye_ack_session();
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Err),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "Err in forged dirty AwaitingByeAck"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("Err in forged dirty AwaitingByeAck"),
+        );
+        assert_eq!(
+            session.state(),
+            VbSessionState::AwaitingByeAck {
+                version: 1,
+                features: 0,
+            }
+        );
+        assert_eq!(session.negotiated(), Some(granted));
+        assert_dirty_beside_states(&session);
+        assert_eq!(session.next_export_id, 2);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            }),
+            "ByeAck confirm leg after forged dirty Err"
+        );
+        assert_eq!(session.state(), VbSessionState::Closed);
+        assert!(session.is_closed());
+        assert_eq!(session.negotiated(), None);
+        assert_beside_states_empty(&session);
+        assert_eq!(session.export_id(), 0);
+        assert_eq!(session.next_export_id, 2);
+    }
 }
