@@ -253,8 +253,12 @@ impl MockFsNode {
         Ok(node)
     }
 
-    fn name_as_bytes(&self) -> &[u8] {
-        &self.name[..self.name_len as usize]
+    fn name_as_bytes(&self) -> Option<&[u8]> {
+        // Fields are reachable via public `get_node_mut`, so a stored
+        // `name_len` past the 64-byte storage must not panic on slice
+        // or truncate-compare (which could alias-match a real name).
+        // `None` is a no-match; `read_dir_entry` refuses typed instead.
+        self.name.get(..self.name_len as usize)
     }
 
     pub(crate) fn is_directory(&self) -> bool {
@@ -919,7 +923,7 @@ impl InMemoryMockFs {
         for child_opt in &parent.children {
             if let Some(child_id) = *child_opt {
                 if let Ok(child) = self.get_node(child_id) {
-                    if child.name_as_bytes() == name {
+                    if child.name_as_bytes() == Some(name) {
                         return Some(child_id);
                     }
                 }
@@ -3088,7 +3092,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(f.name_len, 64);
-        assert_eq!(f.name_as_bytes(), &name64[..]);
+        assert_eq!(f.name_as_bytes(), Some(&name64[..]));
     }
 
     #[test]
@@ -3107,7 +3111,7 @@ mod tests {
         assert_eq!(fs.lookup(&np(&std::format!("/{name64}"))).unwrap(), id);
         let node = fs.get_node(id).unwrap();
         assert_eq!(node.name_len, 64);
-        assert_eq!(node.name_as_bytes(), name64.as_bytes());
+        assert_eq!(node.name_as_bytes(), Some(name64.as_bytes()));
         let entry = fs.read_dir_entry(MockNodeId::new(1), 0).unwrap().unwrap();
         assert_eq!(entry.name_len, 64);
         assert_eq!(&entry.name[..64], name64.as_bytes());
@@ -3140,6 +3144,82 @@ mod tests {
         assert_eq!(
             fs.read_dir_entry(MockNodeId::new(1), 0),
             Err(VfsError::InvalidInput)
+        );
+    }
+
+    // -- corrupt stored name_len lookup pin (wave-23 audit) --------------
+    //
+    // `read_dir_entry` refuses an oversized stored `name_len` typed,
+    // but the lookup/comparison path (`find_child`, behind `lookup`,
+    // `lookup_authorized`, `exists`, and `find_parent_and_name`)
+    // sliced `&name[..name_len]` unchecked, so corrupting `name_len`
+    // through the public `get_node_mut` panicked any lookup. An
+    // oversized stored name must be a typed miss (`NotFound`/`None`)
+    // and must never truncate-compare: a corrupted 64-byte name
+    // must not alias-match the real 64-byte query.
+
+    #[test]
+    fn test_lookup_oversized_stored_name_len_is_miss_never_panic_never_alias() {
+        let mut fs = InMemoryMockFs::new();
+        let name64 = "a".repeat(64);
+        let id = fs
+            .create_file(
+                &np(&std::format!("/{name64}")),
+                FileMode::new_regular(0o644),
+                b"",
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        assert_eq!(fs.lookup(&np(&std::format!("/{name64}"))).unwrap(), id);
+        // One past storage, then far past storage: both must miss.
+        for corrupt in [(VFS_MOCK_MAX_NAME_LEN + 1) as u16, u16::MAX] {
+            fs.get_node_mut(id).unwrap().name_len = corrupt;
+            assert_eq!(fs.find_child(MockNodeId::new(1), name64.as_bytes()), None);
+            assert_eq!(
+                fs.lookup(&np(&std::format!("/{name64}"))),
+                Err(VfsError::NotFound)
+            );
+            assert!(!fs.exists(&np(&std::format!("/{name64}"))));
+            assert_eq!(
+                fs.lookup_authorized(
+                    &np(&std::format!("/{name64}")),
+                    &crate::security::VfsCredentials::new(
+                        SYSTEM_PRINCIPAL_ID,
+                        SYSTEM_GROUP_ID,
+                        crate::security::VfsRights::ALL,
+                    ),
+                ),
+                Err(VfsError::NotFound)
+            );
+        }
+    }
+
+    #[test]
+    fn test_lookup_oversized_stored_name_len_on_parent_is_miss_never_panic() {
+        let mut fs = InMemoryMockFs::new();
+        let dir = fs
+            .create_dir(
+                &np("/dir"),
+                FileMode::new_directory(0o755),
+                SYSTEM_PRINCIPAL_ID,
+                SYSTEM_GROUP_ID,
+            )
+            .unwrap();
+        fs.create_file(
+            &np("/dir/child"),
+            FileMode::new_regular(0o644),
+            b"",
+            SYSTEM_PRINCIPAL_ID,
+            SYSTEM_GROUP_ID,
+        )
+        .unwrap();
+        fs.get_node_mut(dir).unwrap().name_len = u16::MAX;
+        // Intermediate-component miss (find_parent_and_name path too).
+        assert_eq!(fs.lookup(&np("/dir/child")), Err(VfsError::NotFound));
+        assert_eq!(
+            fs.rename(&np("/dir/child"), &np("/moved")),
+            Err(VfsError::NotFound)
         );
     }
 }
