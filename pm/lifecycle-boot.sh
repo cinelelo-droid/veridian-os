@@ -123,7 +123,7 @@ if [[ "$do_build" -eq 1 ]]; then
     say "building bootloader + kernel + init + manifest members (release)"
     cargo build --release -p veridian-bootloader --target x86_64-unknown-uefi >>"$boot_dir/build.log" 2>&1 \
         || die_harness "bootloader build failed (see $boot_dir/build.log)"
-    RUSTFLAGS="" cargo build --release -p veridian-kernel --target x86_64-unknown-none --features "$kernel_features" >>"$boot_dir/build.log" 2>&1 \
+    env -u RUSTFLAGS cargo build --release -p veridian-kernel --target x86_64-unknown-none --features "$kernel_features" >>"$boot_dir/build.log" 2>&1 \
         || die_harness "kernel build failed (see $boot_dir/build.log)"
     RUSTFLAGS="$INIT_RUSTFLAGS" cargo build --release -p init --target x86_64-unknown-none ${init_features:+--features "$init_features"} >>"$boot_dir/build.log" 2>&1 \
         || die_harness "init build failed (see $boot_dir/build.log)"
@@ -175,8 +175,14 @@ rm -f "${serial_base}.in" "${serial_base}.out"
 mkfifo "${serial_base}.in" "${serial_base}.out"
 exec 8<>"${serial_base}.in"
 
+# KVM + intel-iommu intremap: QEMU refuses kernel-irqchip=on with
+# interrupt remapping and exits before any serial output — use
+# split under KVM (L15 finding, L9 9.2 fix in check-boot-smoke.sh).
+machine_prop="q35"
+[[ "$accel" == "kvm" ]] && machine_prop="q35,kernel-irqchip=split"
+
 qemu-system-x86_64 \
-    -accel "$accel" -cpu max -machine q35 -m "${memory_mib}M" -smp 1 \
+    -accel "$accel" -cpu max -machine "$machine_prop" -m "${memory_mib}M" -smp 1 \
     -no-reboot -no-shutdown \
     -device "intel-iommu,$iommu_props" \
     -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on \
