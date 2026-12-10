@@ -698,11 +698,16 @@ impl PageTableManager {
     ///   mut accessor, whichever door the writer reaches the tables
     ///   through. F-CVU-REV-1 (corr-w25-corr-vu): the earlier
     ///   twin-only enumeration was false; the complete set:
-    ///   * twins -- `map_page_no_flush`/`unmap_page_no_flush` take
-    ///     no lock of their own: amd_vi.rs:581, intel_vtd.rs:1764,
-    ///     mm/mod.rs:176/181/336 (direct-map setup,
-    ///     LAPIC/IOAPIC/HPET/IOMMU MMIO windows), and pci::ecam's
-    ///     map_ecam_page (the ECAM config-window map/unmap);
+    ///   * twins -- L7/7.1 (leo7 F-5): `map_page_no_flush` now takes
+    ///     `PAGE_TABLE_EDIT_LOCK` internally like `map_page` (order
+    ///     CAP_SPACE -> EDIT -> PMM), so its callers -- amd_vi.rs:672,
+    ///     intel_vtd.rs:1896, mm/mod.rs:194/199/372 (direct-map setup,
+    ///     LAPIC/IOAPIC/HPET/IOMMU MMIO windows) -- install under EDIT
+    ///     through the door itself. The one caller already holding
+    ///     EDIT across gate->install->shootdown, pci::ecam's
+    ///     map_ecam_page, uses `map_page_no_flush_locked` instead.
+    ///     `unmap_page_no_flush` still takes no lock of its own; its
+    ///     sole caller is the ECAM rollback, already under EDIT;
     ///   * raw journaled workers -- `map_page_install`/
     ///     `rollback_install` take no lock either: `map_mmio_region`'s
     ///     install loop and `rollback_mmio_installs`, both under
@@ -1004,7 +1009,30 @@ impl PageTableManager {
     ///
     /// This is useful during early boot before the Local APIC direct-map
     /// mapping exists, because the normal shootdown path reads the LAPIC ID.
+    ///
+    /// L7/7.1 (leo7 F-5): takes `PAGE_TABLE_EDIT_LOCK` itself, like
+    /// `map_page`, so no caller can reach the install walk unlocked.
+    /// Lock order is CAP_SPACE -> EDIT -> PMM: a caller already holding
+    /// CAP_SPACE keeps it outermost, and the PMM is taken leafward
+    /// inside the walk (`alloc_table_journaled`). A caller that
+    /// already holds EDIT across a gate->install->shootdown sequence
+    /// must use `map_page_no_flush_locked` instead — taking the
+    /// (non-reentrant) lock again would self-deadlock.
     pub fn map_page_no_flush(
+        &mut self,
+        virt: VirtAddr,
+        phys: PhysAddr,
+        flags: PageFlags,
+    ) -> Result<(), &'static str> {
+        let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+        self.map_page_no_flush_locked(virt, phys, flags)
+    }
+
+    /// The install half of `map_page_no_flush` for callers that
+    /// already hold `PAGE_TABLE_EDIT_LOCK` (the ECAM door's single
+    /// gate->install->shootdown->rollback hold). The caller owns the
+    /// serialization; this leg must never re-take the lock.
+    pub(crate) fn map_page_no_flush_locked(
         &mut self,
         virt: VirtAddr,
         phys: PhysAddr,
@@ -2269,6 +2297,42 @@ pub fn self_test() {
         }
 
         crate::serial_println!("[VMM]   ✓ Map → write → translate → unmap cycle OK");
+    }
+
+    // Test 4 (L7/7.1, leo7 F-5): the no-flush door takes
+    // PAGE_TABLE_EDIT_LOCK itself. Runs under VMM.lock() exactly like
+    // the boot/MMIO callers (mm/mod.rs, IOMMU): a door that forgot the
+    // lock, or re-took a lock its caller held, would hang or corrupt
+    // here instead of failing silently. PML4 index 508 is fresh —
+    // the F-20-9 leg below owns 509, Test 3 owns 510.
+    {
+        let test_virt = VirtAddr::new(0xFFFF_FC00_0000_0000);
+        let test_phys = {
+            let mut pmm = PMM.lock();
+            pmm.allocate(0)
+                .expect("[VMM] Self-test: failed to allocate frame (no-flush leg)")
+        };
+        {
+            let mut vmm = VMM.lock();
+            vmm.map_page_no_flush(test_virt, test_phys, PageFlags::KERNEL_DATA)
+                .expect("[VMM] Self-test: map_page_no_flush failed");
+            let translated = vmm
+                .translate(test_virt)
+                .expect("[VMM] Self-test: no-flush translate failed");
+            assert_eq!(
+                translated, test_phys,
+                "[VMM] Self-test: no-flush translate returned wrong phys addr"
+            );
+            let old_phys = vmm
+                .unmap_page(test_virt)
+                .expect("[VMM] Self-test: no-flush unmap failed");
+            assert_eq!(old_phys, test_phys);
+        }
+        let mut pmm = PMM.lock();
+        let _ = pmm
+            .free(test_phys, 0)
+            .expect("[VMM] Self-test: free (no-flush leg)");
+        crate::serial_println!("[VMM]   ✓ map_page_no_flush under EDIT lock cycle OK");
     }
 
     // F-20-9 (bringup-self-tests): a forced shootdown timeout must fail

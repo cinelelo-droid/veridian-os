@@ -320,6 +320,8 @@ fn config_phys(entry: &McfgEntry, bdf: Bdf, offset: u16) -> Result<u64, PciError
 /// between the gate and this install, nor install under a timeout
 /// rollback. The remote IPI handler is lock-free (`mov cr3,cr3` + ack),
 /// so holding the edit lock through the shootdown cannot deadlock.
+/// L7/7.1: the install leg is `map_page_no_flush_locked` — the plain
+/// door now takes EDIT itself and would self-deadlock under this hold.
 /// R-MM-RRC-1-3 (a-mm-rrc-corr): install refusal (page-table OOM) and
 /// shootdown timeout surface as `PciError::EcamTransient` — a
 /// transient retryable failure, distinct from `EcamOverflow`, which
@@ -352,7 +354,7 @@ fn map_ecam_page(phys: u64) -> Result<(), PciError> {
     let _page_table_edit = crate::mm::vmm::PAGE_TABLE_EDIT_LOCK.lock();
     let changed = vmm.leaf_differs(virt, PhysAddr::new(page_phys), flags);
     if changed {
-        vmm.map_page_no_flush(virt, PhysAddr::new(page_phys), flags)
+        vmm.map_page_no_flush_locked(virt, PhysAddr::new(page_phys), flags)
             .map_err(|_| PciError::EcamTransient)?;
     }
     let root = vmm.root_phys();

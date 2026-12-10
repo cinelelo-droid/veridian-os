@@ -39,17 +39,26 @@ fazer; `86c0d011c` (consola reclama Display) já entrou, mas
 `wiring.rs:252-265` mantém a ordem documentada. Fica registado, sem dono
 nesta fila.
 
-## 7.1 — `map_page_no_flush` sob `PAGE_TABLE_EDIT_LOCK` (WIP)
+## 7.1 — `map_page_no_flush` sob `PAGE_TABLE_EDIT_LOCK` (implementado)
 
-Estado lido no código atual (`kernel/src/mm/vmm.rs:1007`): `map_page_no_flush`
-não toma o lock; `map_page` toma (`:1036`). Chamadores: `pci/ecam.rs:355`
-(já sob EDIT+VMM — deadlock se o lock for tomado dentro sem variante
-`_locked`), `mm/mod.rs:194,199` (boot, só VMM), `mm/mod.rs:372` (HPET, só
-VMM), `iommu/amd_vi.rs:672` (só VMM), `iommu/intel_vtd.rs:1896` (VMM breve).
-Plano: lock dentro de `map_page_no_flush` (ordem CAP_SPACE -> EDIT -> PMM,
-o PMM é tomado dentro do walk em `alloc_table_journaled`), variante
-`map_page_no_flush_locked` para o ECAM, doc de `table_at_mut` e pin
-`corr_rev3_coverage_contract_honest` realinhados com nota Re-aim (L7).
+- `kernel/src/mm/vmm.rs`: `map_page_no_flush` toma `PAGE_TABLE_EDIT_LOCK`
+  ele próprio (como `map_page`); ordem CAP_SPACE -> EDIT -> PMM (o PMM é
+  tomado dentro do walk em `alloc_table_journaled`/`rollback_install`).
+  Novo `map_page_no_flush_locked` (pub(crate)) para quem já segura EDIT.
+- `kernel/src/pci/ecam.rs`: `map_ecam_page` usa a variante `_locked` — o
+  seu hold único gate->install->shootdown->rollback (VMM+EDIT) continua
+  intacto; sem isto, o door passaria a auto-bloquear.
+- Chamadores restantes (boot LAPIC/IOAPIC `mm/mod.rs`, HPET, AMD-Vi,
+  VT-d) passam a instalar sob EDIT através do door, sem mudança de código.
+- Doc de `table_at_mut` reescrita para a nova cobertura; pin
+  `corr_rev3_coverage_contract_honest` realinhado com nota Re-aim (L7).
+- Teste de comportamento: perna nova em `vmm::self_test` (corre em cada
+  boot via `mm/mod.rs` step 7) — mapa via `map_page_no_flush` sob
+  `VMM.lock()`, verifica `translate`, desmapa e liberta. Sem teste novo
+  de contagem de strings (R2).
+- Evidência: IMPLEMENTED. Build/boot locais bloqueados por disco (abaixo);
+  runtime só via tcg-smoke do CI neste push (TCG-CI), a confirmar pelo
+  arquitecto/L8 — pronto para revisão L8 neste estado.
 
 Disco: `/` com ~1,6 GB livres a 2026-12-10 ~10h (limite plano-v2 s0.6:
 <5 GB para tudo). Worktree esparso sem `kernel/logs` (4,9 GB tracked por
