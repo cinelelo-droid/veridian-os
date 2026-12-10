@@ -1,6 +1,7 @@
 # L7 Segurança — revisão 7.4 e estado 7.1 (2026-12-10, orch3)
 
-Ramo: `orch3/lane7-sec` @ `5eb7e7b75` + este commit. Base: `origin/integration-next`.
+Ramo: `orch3/lane7-sec` @ `2c1aa7aaf` (7.1) + merge `f94596a9e` de
+`origin/integration-next` + este commit de evidência. Base: `integration-next`.
 
 ## 7.4 — Os 2 commits de `alpha/l7-sec` (derivação do framebuffer)
 
@@ -14,6 +15,9 @@ Veredicto: **REJECT do merge do ramo; APPROVE do conteúdo (já integrado).**
   cherry-pick `5da9e1638`, patch-id `50528d7e419aa9ebf46651a5aadd135a5d3169be`
   nos dois. Ambos são ancestores de `origin/integration-next`
   (`git merge-base --is-ancestor` = sim para os dois cherry-picks).
+  Re-verificado nesta ronda: patch-ids recomputados iguais, originais
+  não-ancestores, e o ramo está exactamente 2 commits à frente do
+  merge-base `1579f3966` — o merge só duplicaria conteúdo já integrado.
 
 Razões para aprovar o conteúdo (revisão do código atual, não do ramo):
 
@@ -56,11 +60,27 @@ nesta fila.
   boot via `mm/mod.rs` step 7) — mapa via `map_page_no_flush` sob
   `VMM.lock()`, verifica `translate`, desmapa e liberta. Sem teste novo
   de contagem de strings (R2).
-- Evidência: IMPLEMENTED. Build/boot locais bloqueados por disco (abaixo);
-  runtime só via tcg-smoke do CI neste push (TCG-CI), a confirmar pelo
-  arquitecto/L8 — pronto para revisão L8 neste estado.
+- Evidência (verificado nesta ronda, disco já >8 GB livres):
+  TESTED — pin realinhado verde:
+  `cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib corr_rev3_coverage_contract_honest`
+  (cwd neutro `/tmp` + `R01A_HOST_REPO_ROOT`, o workaround E0152 do CI em
+  `host.yml`; com `CARGO_TARGET_DIR=target-kernel` o host test falha com
+  core duplicado do build-std do kernel, por isso o target de grupo só
+  foi usado no build do kernel) -> `1 passed`.
+  BUILT+BOOTED (TCG-local) — boot smoke PASS em `f94596a9e`:
+  `tools/with-qemu-slot.sh 4` (slot 4; o wrapper ainda não está em
+  `integration-next`, usou-se a cópia idêntica de `orch3/lane9-ci` em
+  `/tmp/with-qemu-slot-l7.sh`, flock `/tmp/veridian-qemu-4.lock`)
+  `tools/check-boot-smoke.sh` com
+  `CARGO_TARGET_DIR=/home/leonardo/veridian-os/target-kernel CARGO_BUILD_JOBS=3 RUN_ROOT=.../target-kernel/runs-l7`
+  -> `PASS — boot smoke markers verified (mode=claimed)`;
+  log `runs-l7/boot-smoke-20261210-104150/serial.log:99-100`
+  (`map_page_no_flush under EDIT lock cycle OK`, `[VMM] All self-tests passed`).
+  TCG-CI: run `48527254755` para `f94596a9e` em curso à hora da escrita
+  (conclusão não verificada aqui; sem `gh` neste host).
+  Pronto para revisão L8. Chamadores revistos um a um: nenhum outro
+  segura EDIT ou PMM ao entrar no door (ECAM era o único sob EDIT).
 
-Disco: `/` com ~1,6 GB livres a 2026-12-10 ~10h (limite plano-v2 s0.6:
-<5 GB para tudo). Worktree esparso sem `kernel/logs` (4,9 GB tracked por
-checkout) para caber. Sem builds/boots locais neste estado; evidência de
-runtime via CI tcg-smoke do push (TCG-CI) quando aplicável.
+Disco: `/` com ~21 GB livres após o boot (limites plano-v2 s0.6: <8 GB
+parar builds/boots, <5 GB parar tudo). O target do teste host
+(`kernel/tests/r01a-host/target`, 3,3 GB) foi apagado após a corrida.
