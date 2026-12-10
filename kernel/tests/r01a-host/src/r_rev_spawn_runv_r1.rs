@@ -158,9 +158,13 @@ mod tests {
         // Re-aim (corr-probe-death-siblings): the dead-tid reclaim
         // epoch end is retired — its journal and lapse are gone; the
         // HELLO bind + CLOSE ends remain.
+        // Re-aim (lane14): F-E2E-SH-1 re-armed the dead-epoch reclaim
+        // behind the registry-proven-death oracle (spawn_door.rs:1102,
+        // registry_probe_dead); the retired-journal absence pin is
+        // superseded by a positive gate pin.
         assert!(
-            !door.contains("pm epoch reclaimed dead-tid"),
-            "retired reclaim journal returned"
+            door.contains("registry_probe_dead(bound_tid)"),
+            "dead-epoch reclaim lost its registry-proven-death gate"
         );
         assert_eq!(
             door.matches("pull.lapse();\n                            stage.lapse();")
@@ -168,11 +172,11 @@ mod tests {
                 + door
                     .matches("pull.lapse();\n                        stage.lapse();")
                     .count(),
-            2,
-            "HELLO bind + CLOSE must each lapse the stage"
+            3, /* Re-aim (lane14): 2 -> 3, F-E2E-SH-1 reclaim epoch end lapses pull+stage too (spawn_door.rs:1133,1145,1163 pairs) */
+            "HELLO bind + reclaim + CLOSE must each lapse the stage"
         );
         // Exact census — the corrective's six sites and no more.
-        assert_eq!(door.matches("stage.lapse()").count(), 6);
+        assert_eq!(door.matches("stage.lapse()").count(), 7); /* Re-aim (lane14): 6 -> 7, reclaim arm lapse site restored with F-E2E-SH-1 re-arm */
         // Owner-ERR and commit-leg preservation.
         assert!(door.contains(
             "stage.lapse();\n        sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED)"

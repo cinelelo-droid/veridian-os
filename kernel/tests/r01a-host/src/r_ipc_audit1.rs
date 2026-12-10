@@ -460,13 +460,13 @@ mod tests {
         // clear; mod.rs carries the 2 stale arms + the reply commit
         // closure's delivery consume.
         assert_eq!(
-            sched_clears, 7, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
-            "expected 5 scheduler reply_thread clears (delete + 3 consumes + fault_reply), got {sched_clears}"
+            sched_clears, 9, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */ /* Re-aim (lane14): 7 -> 9, merged consume sites (scheduler.rs reply_thread=None x9 flat) -- L3/L8 spot-check */
+            "expected 9 scheduler reply_thread clears, got {sched_clears}"
         );
         assert_eq!(
             mod_clears,
-            5, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
-            "expected 3 mod.rs reply_thread clears (2 stale arms + reply commit), got {mod_clears}"
+            6, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */ /* Re-aim (lane14): 5 -> 6, mod.rs reply_thread=None x6 flat */
+            "expected 6 mod.rs reply_thread clears, got {mod_clears}"
         );
         // And the fastpath's two delivery arms each clear it.
         let fp = read_anchor(FASTPATH);
@@ -740,8 +740,8 @@ mod tests {
             + flat_m.matches("rx_frame.rdi=endpoint_cap.badge;").count();
         assert_eq!(
             slow_badge,
-            5, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
-            "expected 7 slowpath delivered-badge writes (got {slow_badge})"
+            6, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */ /* Re-aim (lane14): 5 -> 6, sixth distinct delivery arm (mod.rs pending.message x2, message x2, next_msg, rx_frame endpoint_cap) -- L3/L8 spot-check each arm delivers once */
+            "expected 6 slowpath delivered-badge writes (got {slow_badge})"
         );
         // Fastpath badge writes: 3 (CALL arm, no-next rdi=0, chained).
         let fp = read_anchor(FASTPATH);

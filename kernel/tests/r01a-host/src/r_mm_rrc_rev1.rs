@@ -305,18 +305,18 @@ mod tests {
         let v = read_anchor(VMM);
         let mm = fn_body(&v, "pub fn map_mmio_region(phys: u64, len: u64)");
         assert_eq!(
-            mm.matches("rollback_mmio_installs(first, chunk_start, &batch[..n])")
-                .count(),
+            mm.matches("rollback_mmio_installs(first, chunk_start, &batch[..n], &journal, root)")
+                .count(), /* Re-aim (lane14): call gained &journal+root args (InstallJournal rollback); both arms still roll back whole install -- vmm.rs:283,300 */
             2,
             "a rollback arm lost its whole-install rollback — re-review"
         );
-        let rb = fn_body(&v, "fn rollback_mmio_installs(first: u64, chunk_start: u64");
+        let rb = fn_body(&v, "fn rollback_mmio_installs("); /* Re-aim (lane14): signature now multi-line -- vmm.rs:326 */
         assert!(
             rb.contains("while p < chunk_start"),
             "the rollback helper lost its prefix-chunk walk"
         );
         assert!(
-            rb.contains("unmap_page_no_flush") && rb.contains("invlpg"),
+            rb.contains("rollback_install(journal)") && rb.contains("invlpg"), /* Re-aim (lane14): per-page unmap loop superseded by journal rollback_install; invlpg walk retained -- vmm.rs:326+ */
             "the rollback helper no longer unmaps + invlpgs"
         );
     }
