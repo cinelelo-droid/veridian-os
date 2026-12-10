@@ -98,9 +98,17 @@ pub(crate) const CHILD_SRV_SIGNAL_NOTIF_SLOT: u64 = 11;
 // and needs no caps or untyped frames for its heap: the window is the
 // static `.bss` array `INIT_HEAP` in the `main.rs` boot section, already
 // mapped RW inside the init image PT_LOAD. No root-cspace slots are
-// consumed. Size mirrors the smaller agent heap (`VISION_HEAP_SIZE`)
-// with over 10x headroom over the measured construction footprint.
-pub(crate) const INIT_HEAP_SIZE: u64 = 2 * 1024 * 1024;
+// consumed.
+//
+// Size bound (boot-fix 2026-12-10): the kernel ELF loader admits at most
+// `MAX_LOADED_PAGES` = 512 pages for the WHOLE image, summed over every
+// PT_LOAD (kernel/src/loader/elf.rs). The former 2 MiB window alone was
+// 512 pages, so the RW segment reached 522 pages and every boot of this
+// init panicked in `spawn_user_process` ("PT_LOAD segment too large") --
+// observed under QEMU TCG on b7e0cbf0c. 1 MiB (256 pages) keeps ~5x
+// headroom over the measured construction footprint and leaves the image
+// well under the loader cap; `init_image_fits_loader_cap` in r01a pins it.
+pub(crate) const INIT_HEAP_SIZE: u64 = 1024 * 1024;
 
 // Phase 7 dedicated slots (start from 48 to avoid conflicts)
 pub(crate) const CPTR_P7_FAULT_ENDPOINT: u64 = 80;

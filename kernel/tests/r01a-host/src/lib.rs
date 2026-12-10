@@ -7439,6 +7439,11 @@ mod lane8_wave5_pins;
 #[cfg(test)]
 mod lane8_wave6_pins;
 
+// Boot fix 2026-12-10: init heap window vs the kernel ELF loader
+// page cap (see the module header).
+#[cfg(test)]
+mod boot_init_image_cap;
+
 // Lane 8 Wave-7 (fresh verification of 560f9bec9): CONFIGURE re-walk
 // pair-2 guard balance + masked equality, wire_codec hostile decode,
 // PlanOverflow exhaustiveness, build.rs shared-parse parity (see the
