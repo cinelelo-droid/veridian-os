@@ -9,3 +9,13 @@
 - ESP guardado em `target/runs/boot-smoke-20261210-091556/esp`; artefactos em `target-boot/`.
 - L9: `tools/boot-campaign.sh` + `tools/with-qemu-slot.sh` em `orch3/lane9-ci` @ `bbf9ffb1e` (commit e push feitos), com pré-voo de artefactos para `--esp` (o smoke volta a montar o ESP a partir de `CARGO_TARGET_DIR` a cada boot).
 - Campanha N=3 sobre o ESP do gate (`boot-campaign.sh --esp … --timeout 180`, slot 3): 0/3 pass; as três falhas são `banner-no-prompt+busy-streak` (suppressed 952/910/1279), todas a parar no banner sem “tmpfs epoch bound”. Com o gate, são 0/4 boots locais no pin — determinístico neste host, contra 45/46 no CI da família. Sumário: `target-boot/campaigns/e6112a403525-20261210-093348/campaign-summary.txt`. Passo 0.4 continua aberto pelo gate (vermelho = P0 conhecido, dono L6).
+
+## Batch 1 — checkpoint 1 @ `16b0ba382` (após merges, pré-dashboard)
+
+- Smoke do tip: campanha N=3 `--esp` slot 3 TCG-local (`target-boot/campaigns/16b0ba38240d-20261210-102725`): 0/3 pass, 3× `banner-no-prompt+busy-streak` = P0 conhecido (dono L6); sem reversão. Runtime = base `5eb7e7b75` (merges só docs).
+- Entrou L5 `orch3/lane5-bridge`@`0ea2ed18d` → merge `717ed3fee` (mapa bridge Task 5.1; sem runtime).
+- Entrou L15 `orch3/lane15-kvm`@`aebc605cd` → merge `09fa06dd0` (KVM smp1/2/4: APs online limpos, P0 reproduz em KVM; defeito irqchip L9 registado).
+- Entrou L17 `orch3/lane17-docs`@`75f5bb896` → merge `16b0ba382` (QUICKSTART + snapshot aceitação; CI success run 48523866406).
+- Não entrou L7 `orch3/lane7-sec`@`2c1aa7aaf` (kernel 7.1): sem veredito L8 (intake vazio @`522c011cb`) e CI run 48520418652 failure com logs ilegíveis (403) — review L8 pedida, ramo intacto.
+- L2 Task 2.2: **APPROVED opção A** — `disk:` persistente novo, ordem dados→superblock, perna D3/blk sem ops novas, VRD1FS read-only intocado; 2.3 = núcleo+testes → domínio → costura shell com L1 → 2 boots com L9. Ramo L2 não mergeado (wip; boot fresco 2.1 pendente de disco).
+- Bloqueadores: disco 1,1G livres (< limiar 5G) impede builds/boots frescos em todas as lanes bloqueadas; P0 L6 aberto; batch0 L9 (`098131fb7`, campanha+slot) por integrar.
