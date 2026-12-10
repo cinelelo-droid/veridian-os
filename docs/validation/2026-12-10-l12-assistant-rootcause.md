@@ -86,7 +86,42 @@ domain spawn is refused:
 - Recommendation: (a) for the smoke gate now; keep (b)/(c) as separate
   reviewed items. The fail-closed refusal itself is correct behaviour.
 
-## Boot reproduction
+## Boot reproduction (slot 3, TCG-local, 2026-12-10)
 
-Pending — appended after the slot-3 run (see commit history on
-`orch3/lane12-ai`).
+Command (lane worktree on `orch3/lane12-ai` @ `2a27b67f0`):
+
+```
+CARGO_TARGET_DIR=/home/leonardo/veridian-os/target-boot CARGO_BUILD_JOBS=3 \
+RUN_ROOT=/home/leonardo/wt/orch3-lane12/runs-l12 \
+tools/with-qemu-slot.sh 3 -- tools/check-boot-smoke.sh --with-assistant \
+  --log runs-l12/l12-assist-256.log
+```
+
+(`with-qemu-slot.sh` taken from the L9 worktree — it is not yet merged
+to `integration-next`; it is a plain `flock /tmp/veridian-qemu-3.lock`
+wrapper, used here with slot 3 as assigned.)
+
+Observed in `runs-l12/l12-assist-256.log` (725 lines):
+
+```
+405:[CAP] agent-mem pool carve stopped: 16/72 slots filled
+451:[loader] Spawning driver domain 'assistant.elf'...
+622:[loader] agent-memory untypeds exhausted at grant page 16384 grant_bytes=100663296 abi_pool_bytes=301989888
+624:[loader] memory grant provisioning failed grant_bytes=100663296 abi_pool_bytes=301989888; spawn denied (host ADR-0005 carve may be below ABI — see [CAP] agent-mem pool carve stopped)
+643:[init] domain 'assistant.elf' spawn refused (see [loader] reason)
+```
+
+16 carved slots = 64 MiB; page 16384 = 64 MiB into the 96 MiB grant —
+provisioning exhausts the cursor exactly where the carve stopped, as
+the code predicts. The smoke verdict is BOOT-FAIL with
+`FORBIDDEN line: 624:[loader] memory grant provisioning failed ...`
+(the line is forbidden in `--with-assistant` mode, where provisioning
+must succeed); the harness then stops QEMU, so later prompt markers
+are absent. This is not the known P0 signature (no `[CONSOLE] ERR
+streak` in the log; termination is the harness forbidden-line abort).
+
+Evidence class: reproduction BOOTED (guest reached the assistant
+spawn); root cause IMPLEMENTED (source-inspected) + TESTED by boot
+observation at 256 MiB. A 512 MiB control run follows in this file's
+history; until it lands, "serves at 512 MiB" rests on the Lane 6
+report in `docs/ALPHA-ACCEPTANCE.md:44`.
