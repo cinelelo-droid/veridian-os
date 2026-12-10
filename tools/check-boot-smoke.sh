@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
-# check-boot-smoke.sh — TCG boot-smoke gate (feat/tcg-gate, OPTIONAL).
+# check-boot-smoke.sh — boot-smoke gate (feat/tcg-gate, OPTIONAL).
+# Default accel is TCG (evidence labelled TCG-local); --accel kvm runs
+# the same image/markers under KVM where /dev/kvm is accessible
+# (evidence labelled KVM-local). The accel never changes markers.
 #
 # The lane program's host gates (r01a-host pins, check-abi-freeze, cargo
 # check/test) all validate source shape — they cannot see runtime shape.
 # Three consecutive critical findings (PM_PACK_SCRATCH_SLOT collision,
 # GRANT-less sentinel, slot-498 dual claim) were runtime-only and
 # invisible to every host gate. This script closes that gap: it boots
-# the real image under QEMU TCG (no KVM needed) on the default manifest
+# the real image under QEMU (TCG by default, no KVM needed; --accel kvm
+# optional) on the default manifest
 # profile, captures the serial wire, and asserts the bring-up actually
 # happened.
 #
@@ -66,7 +70,7 @@
 # Usage: tools/check-boot-smoke.sh [--timeout S] [--features F]
 #        [--init-features F] [--with-assistant] [--skip-build]
 #        [--esp DIR] [--disk IMG] [--log PATH] [--memory MiB]
-#        [--display] [--keep] [-h|--help]
+#        [--accel tcg|kvm] [--display] [--keep] [-h|--help]
 #        [--echo-readback] (also available via check-echo-readback.sh)
 #
 # NOT wired into check-abi-freeze or CI — TCG runtime cost + QEMU
@@ -91,6 +95,7 @@ keep_artifacts=0
 show_display=0
 echo_readback=0
 memory_mib=256
+accel="${SMOKE_ACCEL:-tcg}"
 esp_dir=""
 blk_disk=""
 log_path=""
@@ -103,7 +108,7 @@ EXIT_BOOT_FAIL=2
 EXIT_HARNESS_FAIL=3
 
 usage() {
-    sed -n '2,60p' "$0"
+    sed -n '2,74p' "$0"
     exit "${1:-0}"
 }
 
@@ -118,6 +123,7 @@ while [[ $# -gt 0 ]]; do
         --disk)           blk_disk="$2"; shift 2 ;;
         --log)            log_path="$2"; shift 2 ;;
         --memory)         memory_mib="$2"; shift 2 ;;
+        --accel)          accel="$2"; shift 2 ;;
         --display)        show_display=1; shift ;;
         --echo-readback)  echo_readback=1; shift ;;
         --keep)           keep_artifacts=1; shift ;;
@@ -382,7 +388,16 @@ FORBIDDEN_PATTERNS=(
 for _numeric in timeout_s probe_window_s probe_retry_s memory_mib; do
     [[ "${!_numeric}" =~ ^[0-9]+$ ]] || die_harness "non-numeric ${_numeric}=${!_numeric}"
 done
+[[ "$accel" == "tcg" || "$accel" == "kvm" ]] || die_harness "--accel must be tcg|kvm (got: $accel)"
+evidence_label="TCG-local"
+[[ "$accel" == "kvm" ]] && evidence_label="KVM-local"
 command -v qemu-system-x86_64 >/dev/null || die_harness "qemu-system-x86_64 not found"
+if [[ "$accel" == "kvm" ]]; then
+    [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]] \
+        || die_harness "--accel kvm but /dev/kvm is not a readable+writable char device"
+    qemu-system-x86_64 -accel help 2>&1 | grep -qE '^[[:space:]]*kvm([[:space:]]|$)' \
+        || die_harness "--accel kvm but this qemu-system-x86_64 lists no kvm accelerator"
+fi
 command -v python3 >/dev/null            || die_harness "python3 not found"
 [[ "$echo_readback" -eq 0 || -f tools/verify-echo-readback.py ]] || die_harness "echo serial verifier missing"
 objcopy="$(command -v llvm-objcopy || command -v objcopy || true)"
@@ -409,6 +424,7 @@ say "run dir: $boot_dir"
 say "kernel features: $kernel_features"
 say "init features:   $init_features"
 say "timeout:         ${timeout_s}s"
+say "accel:           $accel (evidence: $evidence_label)"
 
 # --- build ------------------------------------------------------------
 AGENT_RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker"
@@ -493,7 +509,7 @@ if [[ ! -f "$blk_disk" ]]; then
         || die_harness "build_d1_disk failed"
 fi
 
-# --- boot under TCG ---------------------------------------------------
+# --- boot under $accel (TCG default / KVM optional) -------------------
 # `-chardev pipe` backend — com1.out carries the guest's TX stream
 # (kernel serial while unclaimed + the console domain's UART writes),
 # com1.in accepts injected command bytes (guest RX). QEMU opens .in
@@ -513,7 +529,7 @@ if qemu-system-x86_64 -device intel-iommu,help 2>&1 | grep -q "dma-translation";
 fi
 
 qemu_args=(
-    -accel tcg
+    -accel "$accel"
     -cpu max
     -machine q35
     -m "${memory_mib}M"
@@ -550,14 +566,16 @@ qemu_args+=("${ovmf_args[@]}")
     else
         echo "TREE: clean"
     fi
-    echo "FLAGS: timeout=$timeout_s skip_build=$skip_build keep=$keep_artifacts memory=${memory_mib}M display=$show_display echo_readback=$echo_readback esp=$esp_dir disk=$blk_disk"
+    echo "FLAGS: timeout=$timeout_s skip_build=$skip_build keep=$keep_artifacts memory=${memory_mib}M display=$show_display echo_readback=$echo_readback accel=$accel esp=$esp_dir disk=$blk_disk"
+    echo "ACCEL: $accel"
+    echo "EVIDENCE: $evidence_label"
     echo "COMMAND: qemu-system-x86_64 ${qemu_args[*]}"
     echo "TIMEOUT: ${timeout_s}s"
     echo "FEATURES: kernel=$kernel_features init=$init_features assistant=$with_assistant"
     echo "serial_backend=-chardev pipe,id=com1,path=$serial_base (-serial chardev:com1)"
 } >> "$cmd_side"
 
-say "booting under TCG (log: $log_path)"
+say "booting under $accel [$evidence_label] (log: $log_path)"
 : > "$log_path"
 qemu-system-x86_64 "${qemu_args[@]}" &
 qpid=$!
@@ -1006,7 +1024,7 @@ fi
 
 if [[ "$fail" -eq 0 ]]; then
     echo "VERDICT: PASS" >> "$cmd_side"
-    say "PASS — boot smoke markers verified (mode=$claim_mode), no forbidden lines"
+    say "PASS — boot smoke markers verified (mode=$claim_mode, accel=$accel [$evidence_label]), no forbidden lines"
     [[ "$keep_artifacts" -eq 0 ]] && rm -rf "$initramfs_dir"
     exit $EXIT_PASS
 fi

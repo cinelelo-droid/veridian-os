@@ -34,6 +34,14 @@
 # must be clean, otherwise the built image is not the labelled SHA and
 # the campaign aborts as a harness failure. In --esp mode a dirty tree
 # is allowed (the image is prebuilt) and HEAD is recorded alongside.
+# Untracked build outputs under the effective CARGO_TARGET_DIR (and the
+# in-tree group defaults target-boot/ and target/) do not count as a
+# dirty tree: they are outputs, not source (fix for the 9.1 clean-tree
+# test, 2026-12-10; tracked changes always count).
+#
+# --accel tcg|kvm (default tcg) is forwarded to check-boot-smoke.sh and
+# labelled in the summary as TCG-local or KVM-local evidence; the accel
+# never changes the marker set.
 #
 # Output (default: <CARGO_TARGET_DIR>/campaigns/<sha12>-<stamp>/):
 #   campaign-summary.txt   counts, rate, signature table, failure list
@@ -60,6 +68,7 @@
 # Usage:
 #   tools/boot-campaign.sh --sha <sha> -n <N> [--esp DIR] [--out DIR]
 #                          [--timeout S] [--memory MiB] [--slot 1-4]
+#                          [--accel tcg|kvm]
 # CARGO_TARGET_DIR defaults to <root>/target-boot (plan §3.5 group dir
 # for L6/L9) and is exported to the smoke runs; CARGO_BUILD_JOBS is
 # inherited from the caller (plan budget: 3).
@@ -75,6 +84,32 @@ slot_tool="$project_root/tools/with-qemu-slot.sh"
 say() { echo "[boot-campaign] $*"; }
 die_harness() { say "HARNESS-FAIL: $*" >&2; exit 3; }
 
+# tree_dirty_after_build_outputs — `git status --porcelain` minus
+# untracked entries under build-output dirs: the effective
+# CARGO_TARGET_DIR when it sits inside the tree, plus the in-tree
+# group defaults target-boot/ and target/. Tracked changes always
+# count. (9.1 defect: a leftover untracked wt/target-boot/ made a
+# clean tree read dirty while CARGO_TARGET_DIR pointed at the shared
+# external group dir.)
+tree_dirty_after_build_outputs() {
+    local line path cargo_rel=""
+    if [[ "${CARGO_TARGET_DIR:-}" == "$project_root"/* ]]; then
+        cargo_rel="${CARGO_TARGET_DIR#$project_root/}"
+    fi
+    while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        if [[ "$line" == "?? "* ]]; then
+            path="${line:3}"
+            path="${path#[\"}"; path="${path%\"}"
+            if [[ -n "$cargo_rel" && ( "$path" == "$cargo_rel/"* || "$path" == "$cargo_rel" ) ]]; then
+                continue
+            fi
+            [[ "$path" == target-boot/* || "$path" == target/* || "$path" == target-boot || "$path" == target ]] && continue
+        fi
+        printf '%s\n' "$line"
+    done < <(git status --porcelain)
+}
+
 n=50
 sha_arg=""
 esp_arg=""
@@ -82,8 +117,9 @@ out_arg=""
 timeout_s=""
 memory_mib=""
 slot=3
+accel="tcg"
 
-usage() { sed -n '2,55p' "$0"; exit "${1:-0}"; }
+usage() { sed -n '2,74p' "$0"; exit "${1:-0}"; }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -94,6 +130,7 @@ while [[ $# -gt 0 ]]; do
         --timeout)    timeout_s="$2"; shift 2 ;;
         --memory)     memory_mib="$2"; shift 2 ;;
         --slot)       slot="$2"; shift 2 ;;
+        --accel)      accel="$2"; shift 2 ;;
         -h|--help)    usage 0 ;;
         *) echo "boot-campaign: unknown flag $1" >&2; usage 3 ;;
     esac
@@ -101,6 +138,9 @@ done
 
 [[ "$n" =~ ^[1-9][0-9]*$ ]] || die_harness "-n must be a positive integer (got: $n)"
 [[ "$slot" =~ ^[1-4]$ ]] || die_harness "--slot must be 1..4 (got: $slot)"
+[[ "$accel" == "tcg" || "$accel" == "kvm" ]] || die_harness "--accel must be tcg|kvm (got: $accel)"
+evidence_label="TCG-local"
+[[ "$accel" == "kvm" ]] && evidence_label="KVM-local"
 [[ -x "$smoke" ]] || die_harness "smoke script not executable: $smoke"
 [[ -x "$slot_tool" ]] || die_harness "slot wrapper not executable: $slot_tool"
 command -v git >/dev/null 2>&1 || die_harness "git not found"
@@ -135,8 +175,9 @@ if [[ -n "$esp_arg" ]]; then
 else
     [[ "$campaign_sha" == "$head_sha" ]] \
         || die_harness "build mode requires --sha == HEAD ($head_sha), got $campaign_sha; pass --esp for a prebuilt image of another SHA"
-    [[ -z "$(git status --porcelain)" ]] \
-        || die_harness "dirty tree in build mode: the image would not be $campaign_sha (commit/stash, or use --esp)"
+    dirty_tree="$(tree_dirty_after_build_outputs)"
+    [[ -z "$dirty_tree" ]] \
+        || die_harness "dirty tree in build mode: the image would not be $campaign_sha (commit/stash, or use --esp); status: $dirty_tree"
 fi
 
 stamp="$(date +%Y%m%d-%H%M%S)"
@@ -149,7 +190,7 @@ printf 'run\tclass\texit\tduration_s\tmode\n' > "$results_tsv"
 printf '' > "$failures_txt"
 
 start_iso="$(date -Is)"
-say "campaign sha=${campaign_sha} head=${head_sha} n=${n} slot=${slot} mode=$([[ $build_mode -eq 1 ]] && echo build || echo esp)"
+say "campaign sha=${campaign_sha} head=${head_sha} n=${n} slot=${slot} accel=${accel} [${evidence_label}] mode=$([[ $build_mode -eq 1 ]] && echo build || echo esp)"
 say "esp: ${esp:-<built by boot 1>}"
 say "out: $out"
 
@@ -187,7 +228,7 @@ write_summary() {
     local end_iso rate
     end_iso="$(date -Is)"
     if [[ $completed -gt 0 ]]; then
-        rate="$(awk -v p="$pass_n" -v c="$completed" 'BEGIN{printf "%.1f%%", 100*p/c}')"
+        rate="$(LC_ALL=C awk -v p="$pass_n" -v c="$completed" 'BEGIN{printf "%.1f%%", 100*p/c}')"
     else
         rate="n/a"
     fi
@@ -197,6 +238,8 @@ write_summary() {
         echo "head_sha: $head_sha"
         echo "esp: ${built_esp:-$esp}"
         echo "slot: $slot"
+        echo "accel: $accel"
+        echo "evidence: $evidence_label"
         echo "started: $start_iso"
         echo "finished: $end_iso"
         echo "requested_boots: $n"
@@ -240,6 +283,7 @@ run_one() {
     fi
     [[ -n "$timeout_s" ]] && smoke_args+=(--timeout "$timeout_s")
     [[ -n "$memory_mib" ]] && smoke_args+=(--memory "$memory_mib")
+    smoke_args+=(--accel "$accel")
 
     local t0 t1 rc dur cls boot_dir cmd_txt
     t0="$(date +%s)"
