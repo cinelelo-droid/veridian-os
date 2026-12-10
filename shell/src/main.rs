@@ -1196,14 +1196,98 @@ fn resolve_ns(name: &str) -> (&'static str, &str) {
     }
 }
 
+/// L6 task 6.1 counters: `vfs_hello` with per-reply-class counts.
+/// Prints one summary line when the loop exits after retries, plus
+/// progress markers at attempts 8/32/128 while still blocked.
+/// Passing first-try boots stay silent.
+fn vfs_hello_counted(ep: u64, service: &str) -> bool {
+    let (mut n_max, mut n_timeout, mut n_other) = (0u64, 0u64, 0u64);
+    for i in 0..LOOKUP_RETRIES {
+        let r = call_words(ep, &[D3_VFS_HELLO, 0, 0, 0, 0, 0, 0, 0]);
+        if r == D3_OP_ACK {
+            if i > 0 {
+                print("[SHELL] fs_open ");
+                print(service);
+                print(" hello attempts=");
+                print_dec(i as u64 + 1);
+                print(" max=");
+                print_dec(n_max);
+                print(" timeout=");
+                print_dec(n_timeout);
+                print(" other=");
+                print_dec(n_other);
+                print("\n");
+            }
+            return true;
+        }
+        if r == u64::MAX {
+            n_max += 1;
+        } else if r == u64::MAX - 1 {
+            n_timeout += 1;
+        } else {
+            n_other += 1;
+        }
+        if i == 7 || i == 31 || i == 127 {
+            print("[SHELL] fs_open ");
+            print(service);
+            print(" hello attempts=");
+            print_dec(i as u64 + 1);
+            print(" max=");
+            print_dec(n_max);
+            print(" timeout=");
+            print_dec(n_timeout);
+            print(" other=");
+            print_dec(n_other);
+            print(" blocked\n");
+        }
+        yield_now();
+    }
+    print("[SHELL] fs_open ");
+    print(service);
+    print(" hello exhausted max=");
+    print_dec(n_max);
+    print(" timeout=");
+    print_dec(n_timeout);
+    print(" other=");
+    print_dec(n_other);
+    print("\n");
+    false
+}
+
 /// lookup + HELLO on a D3_VFS provider - `Some(ep)` is a bound epoch.
 #[inline(never)]
 fn fs_open(service: &str) -> Option<u64> {
-    let ep = lookup_service(REG, service, LOOKUP_RETRIES);
+    // L6 task 6.1 counters: the lookup runs as 32 rounds of 8
+    // deadline-armed attempts (the same 256 total) so a blocked
+    // lookup leaves wire evidence instead of silence. Passing
+    // first-round boots print nothing here.
+    let mut ep = u64::MAX;
+    let mut rounds = 0u32;
+    while rounds < 32 {
+        ep = lookup_service(REG, service, 8);
+        rounds += 1;
+        if ep != u64::MAX {
+            break;
+        }
+        if rounds == 8 || rounds == 32 {
+            print("[SHELL] fs_open ");
+            print(service);
+            print(" lookup rounds=");
+            print_dec(rounds as u64);
+            print(" blocked\n");
+        }
+    }
     if ep == u64::MAX {
         return None;
     }
-    if !vfs_hello(ep) {
+    if rounds > 1 {
+        print("[SHELL] fs_open ");
+        print(service);
+        print(" lookup rounds=");
+        print_dec(rounds as u64);
+        print("\n");
+    }
+    if !vfs_hello_counted(ep, service) {
         userland_rt::d3_epoch_forget(ep);
         let _ = cnode_revoke(ep);
         return None;
