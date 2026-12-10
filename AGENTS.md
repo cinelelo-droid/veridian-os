@@ -35,7 +35,7 @@ Factos medidos (10/12/2026) que decidem a escolha:
 
 | Gate | Estado no pin | Notas |
 |---|---|---|
-| Boot smoke TCG (`tools/check-boot-smoke.sh`) | **BOOTED, intermitente** | CI desde 01/12: 44 sucessos / 8 falhas / 10 cancelados. Falha típica: banner `veridian shell (u4)` sem prompt, `[CONSOLE] ERR streak suppressed=897` (run 48066270212, mesma árvore que passou noutro run). |
+| Boot smoke TCG (`tools/check-boot-smoke.sh`) | **BOOTED, intermitente** | CI da família `integration-next`/`alpha/*` desde 01/12: 45 sucessos / 1 falha / 2 cancelados. A falha: banner `veridian shell (u4)` sem prompt, `[CONSOLE] ERR streak suppressed=897` (run 48066270212, mesma árvore que passou noutro run). As restantes falhas de dezembro noutros ramos eram regressões reais ou de infraestrutura, não esta intermitência. |
 | Suíte host r01a | **vermelha (preexistente)** | 1474 falhas no pin; maioria pins de censo desatualizados, não classificados. |
 | Shell interativa com input humano | não demonstrado | só sessões por script |
 | Repetição / soak (5/5) | não executado | |
@@ -67,6 +67,11 @@ BOOTED — INTERACTIVELY VALIDATED.
 
 ## 4. Lanes e tarefas iniciais
 
+**Plano do dia 10/12/2026 (substitui as tarefas iniciais abaixo onde diferir):**
+[`docs/orchestration/2026-12-10-plano.md`](docs/orchestration/2026-12-10-plano.md)
+— objetivos do dia, passo 0 de ambiente (disco, QEMU, KVM), lanes 1–9 e
+lanes opcionais 10–18, propriedade de ficheiros e cadência de merge.
+
 | Lane | Ramo | Tarefa inicial (prioridade) | Âmbito de ficheiros |
 |---|---|---|---|
 | 1 Shell | `orch3/lane1-shell` | P1: sessão interativa com input real (serial/teclado) robusta; line editing; produzir evidência de sessão humana reproduzível. Avaliar o port do line editing/CSI do solo (`e058254b6`). | `shell/`, `console/` |
@@ -74,7 +79,7 @@ BOOTED — INTERACTIVELY VALIDATED.
 | 3 Processos | `orch3/lane3-proc` | P1: caminho kill/terminate observado em boot; limpeza de recursos. Avaliar ports do solo: admissão de spawn (`kernel/src/sched/spawn.rs`), restart-safety do registry, libertação de IRQ na morte de thread (`4531a4be9`). | `pm/`, `registry/`, `kernel/src/sched/` (coordenar com L6/L7) |
 | 4 Linux boot | `orch3/lane4-linuxboot` | P2: inventário de bloqueios até `/init` e preparação testável; validação marcada BLOCKED sem KVM. Reaproveitar o inventário B1–B10 do solo (`7434df9c5`). | ficheiros do driver domain Linux, `tools/run-qemu-linux-kvm.sh` |
 | 5 Bridge | `orch3/lane5-bridge` | P2: contrato vbridge só com consumidor real; avaliar o `shared/src/vbridge_contract.rs` do solo. Coordena com L4. | `shared/src/vb*`, bridge |
-| 6 Boot | `orch3/lane6-boot` | **P0: bloqueio intermitente antes do prompt** (CI ~85%). Reproduzir em ciclo TCG, encontrar a causa raiz, corrigir; depois campanha 5/5 e 20/20. Também o spam `[TLB] stale-sweep ring full`. | `console/`, `kernel/src/` conforme a causa |
+| 6 Boot | `orch3/lane6-boot` | **P0: bloqueio intermitente antes do prompt** (~1 em 46 no CI). Reproduzir em ciclo TCG, encontrar a causa raiz, corrigir; depois campanha 5/5 e 20/20. Também o spam `[TLB] stale-sweep ring full`. | `console/`, `kernel/src/` conforme a causa |
 | 7 Segurança | `orch3/lane7-sec` | P1: port leo7 itens 4–5 (`map_page_no_flush` sob `PAGE_TABLE_EDIT_LOCK`; modelo R2 `cas_or_classify_progress`), ver `docs/PORT-FROM-LEO7-PHASE8.md`; F-GC-2 perna remota. | `kernel/src/mm/vmm.rs`, `kernel/src/iommu/`, `kernel/src/arch/x86_64/bootstrap_slot.rs` |
 | 8 Verificação | `orch3/lane8-verify` | P1: pôr o gate host r01a verde — classificar as 1474 falhas (pin obsoleto vs defeito real), realinhar o que for obsoleto, abrir tarefa para cada defeito real. Rever as contribuições da L7. | `kernel/tests/r01a-host/` |
 | 9 CI | `orch3/lane9-ci` | P2: campanha de repetição automatizada (N boots por SHA com taxa de sucesso), tcg-smoke como verificação obrigatória de `integration-next`, imagem reproduzível. | `.github/workflows/`, `tools/` |
