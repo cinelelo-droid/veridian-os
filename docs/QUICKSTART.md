@@ -1,197 +1,133 @@
-# QUICKSTART — boot the OS in one command (Track U.10)
+# QUICKSTART — clone to a live shell in ≤5 commands (integration-next)
 
-VeridianOS is an x86_64 capability-based microkernel (`no_std` Rust) with a
-native service-domain userland: registry, a virtio-blk driver, a vfs server,
-a tmpfs write provider, a serial console, a shell, and an assistant service
-all run as separate ring-3 domains behind the pm spawn door. One scripted
-TCG boot takes the image from the bootloader banner to a live `veridian>`
-prompt on COM1 — `tools/run-userland-tcg.sh` is that boot, and it is the
-core of this document.
+Base branch: **`integration-next`** — the only line measured to boot to the
+shell under QEMU/TCG (see `AGENTS.md` §1). The GitHub default branch
+(`solo-integration`) does **not** boot at its tip; do not build on it.
+Evidence classes used below: IMPLEMENTED · BUILT · TESTED · BOOTED ·
+INTERACTIVELY VALIDATED (TCG-CI / TCG-local / KVM-local always labelled).
+
+## The 5 commands
+
+```sh
+# 1. Clone the right branch (skip if you already have a checkout)
+git clone -b integration-next git@github-cinelelo:cinelelo-droid/veridian-os.git veridian-os
+cd veridian-os
+
+# 2. Host prerequisites (once; see table below if already installed)
+sudo apt-get install -y qemu-system-x86 ovmf binutils   # QEMU + OVMF 4M firmware
+rustup target add x86_64-unknown-uefi --toolchain nightly-2026-09-02
+
+# 3. Build, boot and sit at the shell — you type, Ctrl-] detaches
+tools/run-userland-tcg.sh --interactive --run-root /tmp/veridian-run
+```
+
+That is clone → interactive session in three commands (two are one-time
+prerequisite installs). At the `veridian> ` prompt try:
+
+```
+help
+ls
+cat hello.txt
+run bye 7
+ps
+```
+
+`--run-root DIR` puts log/esp/ovmf/disks/target under one per-run root
+(`tools/run-userland-tcg.sh:222`); without it, `--log` and `--esp` are both
+required (`tools/run-userland-tcg.sh:230`). Add `--memory 512` to also stage
+the optional `assistant` service and its model: at the default 256 MiB the
+runner refuses the assistant's 96 MiB grant and drops it with a typed line
+(`tools/run-userland-tcg.sh:187`), and `run ask` then reports the typed
+absence. The guest never halts: `quit` parks the shell epoch, Ctrl-] (0x1d)
+detaches you, and the runner kills QEMU when the attach exits
+(`tools/serial-attach.py:10`, `tools/run-userland-tcg.sh:1701`).
 
 ## Prerequisites
 
-- **Host platform.** The runner is POSIX-only: it needs a POSIX shell with
-  `mkfifo` (the COM1 backend is a `-chardev pipe` FIFO pair), a QEMU whose
-  firmware sits under `/usr/share/OVMF` (or `/usr/share/qemu/OVMF.fd`), and
-  `qemu-system-x86_64` on `PATH`. On Windows, run the command inside WSL
-  (Ubuntu); Git Bash cannot provide the FIFO backend or the OVMF paths, and the
-  Windows QEMU installer does not export `qemu-system-x86_64`. Use `bash`, not
-  `sh` — the script uses `set -euo pipefail` and arrays. Under WSL with the
-  repo on `/mnt/c`, also keep `--log` on the Linux filesystem
-  (`--log /tmp/boot.log`, then copy it back): the COM1 backend is a FIFO pair
-  derived from that path (`${log_path%.log}.com1`), and drvfs cannot create
-  FIFOs — the run dies with `mkfifo: … Operation not supported` after a
-  successful build.
+| Need | How to get it | Verified on the orch3 host (2026-12-10) |
+|---|---|---|
+| `qemu-system-x86_64` | `qemu-system-x86` package | 8.2.2 at `/usr/bin/qemu-system-x86_64` |
+| OVMF 4M pair | `ovmf` package | `/usr/share/OVMF/OVMF_CODE_4M.fd` + `OVMF_VARS_4M.fd` present |
+| Pinned Rust | `rustup` + repo `rust-toolchain.toml` (`nightly-2026-09-02`, components rust-src/llvm-tools-preview/rustfmt/clippy, target `x86_64-unknown-none`) | toolchain installed under `~/.rustup/toolchains/` |
+| UEFI target for the bootloader | `rustup target add x86_64-unknown-uefi --toolchain nightly-2026-09-02` (not in `rust-toolchain.toml`; CI adds it in `.github/workflows/tcg-smoke.yml:66`) | — (install step 2) |
+| Host tools | `python3`, `tar`, `mkfifo`, `timeout`, `sha256sum`, `objcopy`/`llvm-objcopy` | `python3` 3.12.3; the runner checks each and dies naming the missing one (`tools/run-userland-tcg.sh:213`) |
 
-- **rustup + the pinned toolchain.** `rust-toolchain.toml` selects
-  `nightly-2026-09-02` inside the repo (rust-src + llvm-tools-preview +
-  rustfmt + clippy). If it is missing:
-  `rustup toolchain install nightly-2026-09-02 --component rust-src,llvm-tools-preview,rustfmt,clippy`
-- **Rust targets** (on that toolchain): `x86_64-unknown-none` — the kernel
-  and every userland ELF, declared in `rust-toolchain.toml` — and
-  `x86_64-unknown-uefi` — the bootloader:
-  `rustup target add x86_64-unknown-uefi --toolchain nightly-2026-09-02`.
-- **`qemu-system-x86_64`** (6.2 verified). TCG only — the runner pins
-  `-accel tcg -cpu max -smp 1`; `dma-translation` is probed off the
-  build's `-device intel-iommu,help` output, `intremap` passed explicit.
-- **OVMF firmware** (`ovmf` package): the runner looks for
-  `/usr/share/OVMF/OVMF_CODE_4M.fd` + `OVMF_VARS_4M.fd`, then the
-  unversioned names, then a combined `OVMF.fd`.
-- **Host tools**: `python3` (`tools/manifest.py` roster +
-  `tools/build_d1_disk.py`), `tar`, `mkfifo`, `timeout`, `sha256sum`,
-  `llvm-objcopy` or `objcopy`.
-- **`assist_engine/fixtures/stories260k.gguf`** present in the tree for the
-  `run ask` / `ask` legs (tracked in-repo — the D1 disk embeds it as
-  `model.gguf`). The `--no-assistant` profile stages without it and both
-  ask legs report the wire's typed absence — still honest evidence.
+POSIX only: the COM1 backend is a `-chardev pipe` FIFO pair, so the runner
+needs `mkfifo` and a POSIX shell (`bash`, not `sh`). No KVM is required —
+the runner pins `-cpu max -smp 1`; your accel choice is labelled evidence,
+here TCG-local.
 
-## The one command
+## The scripted gate (the same image, nobody typing)
 
 ```sh
-tools/run-userland-tcg.sh --log kernel/logs/track-u10-boot.log --esp /tmp/veridian-esp
+tools/check-boot-smoke.sh            # build + boot + assert bring-up markers
+tools/check-boot-smoke.sh --keep     # keep the run dir (ESP + serial.log)
 ```
 
-`--log` (serial log base — the guest's COM1 drains into it verbatim) and
-`--esp` (a scratch ESP dir) are required; `--run-root DIR` places
-log/esp/ovmf/disks/target under one root instead. See
-`tools/run-userland-tcg.sh --help` for the remaining knobs (`--no-assistant`,
-`--repeat`, `--timeout`, `--memory`, `--debug`).
+Exit codes (`tools/check-boot-smoke.sh:60`): `0` PASS, `2` BOOT-FAIL (a
+marker went missing, a forbidden line fired, or QEMU died early), `3`
+HARNESS-FAIL (build/tooling/environment). A pass proves, in order: the
+pre-claim init spine (initramfs → registry → virtio-blk → vfs → console),
+then on the claimed UART the `U3WIRE` banner, the `veridian> ` prompt, and
+the injected `ls` / `ps` / `run bye 7` / `run nosuchprobe` legs
+(`tools/check-boot-smoke.sh:13`). The full scripted userland tour (every
+manifest member exercised) is the same runner without `--interactive`:
+`tools/run-userland-tcg.sh --run-root /tmp/veridian-run` — designed exit is
+the outer timeout (default 1500 s), status 124 expected.
 
-The script then:
+Host-only gate, no boot: `tools/check-all.sh` (offline; host suites +
+manifest-feature compile gate). It proves nothing boots.
 
-1. builds the bootloader (uefi), the kernel, and `init` for
-   `x86_64-unknown-none`, then every member `manifest/userland.toml`
-   declares — the tar member list is `tools/manifest.py members`' output,
-   never a script-local list;
-2. builds the D1 VRD1FS disk (with `model.gguf` when the assistant member
-   is staged);
-3. boots QEMU-TCG (q35, intel-iommu, virtio-blk, `-m 256`, `-smp 1`,
-   COM1 on a `-chardev pipe` pair);
-4. injects a fixed command script into the guest's RX FIFO — every send
-   gated on the next `[SHELL] cmd=` marker or a leg's completion marker,
-   never wall-clock, so TCG jitter cannot desync it;
-5. scans the log for ordered marker chains (boot → service domains →
-   console claim → prompt → every command → the exit legs), causality
-   order pairs, fail patterns, and count-pinned corroboration — the
-   verdict lands in `<log-base>.cmd.txt` (`iter1_marker_chains=
-   all_present_in_order`, `exit_status=0`).
+## Known blockers — execution record for this host (2026-12-10, lane17)
 
-The designed exit is the outer `timeout` (default 1500 s — the
-assistant's ~150k-word staging leg sets the floor): `quit` parks the
-shell's console epoch, it does not halt the machine. Expect the run to
-take minutes under TCG, not seconds.
+This quickstart was executed end-to-end on the orch3 host at
+`integration-next` @ `5eb7e7b75`. It stops at two points, in this order:
 
-## What the boot produces (verbatim shapes in the log)
+1. **Disk — a full checkout needs headroom this host does not have.**
+   `git worktree add … origin/integration-next` failed with
+   exit 128, `Sem espaço livre no dispositivo`, after writing part of
+   `kernel/logs/r21-2/…`: the tracked tree is 4928 MB of which
+   `kernel/logs/` alone is 4816 MB (measured with `git ls-tree -r -l`),
+   while the host had 1.3 GB free (99% on `/`). Workaround used for this
+   lane: sparse checkout excluding `kernel/logs/` (132 MB) — builds and
+   boots were **not** attempted: plano-v2 §0.6 stops builds/boots below
+   8 GB free and everything below 5 GB. Free disk (or exclude
+   `kernel/logs/`) before step 3.
+2. **P0 — local TCG boot red at the pin (known signature).** While the P0
+   (lane6) is open, a local TCG boot on this host reproducibly stops at
+   the banner `veridian shell (u4)` with no `veridian> ` prompt and
+   `[CONSOLE] ERR streak suppressed≈1000` (0 of 4 local boots at the pin;
+   plano-v2 §1) — the shell blocks in `fs_open("tmpfs")` during rc boot.
+   That signature is the known P0, not a quickstart error: use the CI leg
+   as runtime evidence meanwhile (label it **TCG-CI**: `.github/workflows/
+   tcg-smoke.yml` runs `tools/check-boot-smoke.sh --timeout 1200` on every
+   push, any branch).
 
-| Step | What lands on COM1 |
-|---|---|
-| banner | `[BOOT] VeridianOS Bootloader v0.1.0` → `[KERN] VeridianOS boot` → the Phase-V transition banner → `[init] Initramfs loaded successfully at ring 3!` |
-| services spawn (manifest order) | `registry.elf` probe → `blk_driver.elf'…`/`'blk' plumbed` → `assistant.elf` → `vfs_server.elf` → `console.elf` → `tmpfs.elf` → `shell.elf`, each `'<name>' plumbed` after its DDENV corroboration; then `[SPAWN] door thread armed` + `[SPAWN] registered as pm` |
-| console claim | `[CONSOLE] uart ioport enabled` → `irq4 bound` → `irq4 armed` → `irq4 fired` on the first injected LF |
-| prompt | `[SHELL] prompt up`; every reply ends with `veridian> ` |
-| `help` | `commands: help echo ls cat stat tail write append rm ask run kill status ps domains mounts hello quit` + the per-verb help rows |
-| `ls` | `[SHELL] ls ns=vfs entries=5` and `[SHELL] ls ns=tmpfs entries=0` — both providers enumerate |
-| `cat hello.txt` | `VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk` verbatim (56 bytes off the blk provider) |
-| `run fetch` | `[SPAWN] run fetch -> band 0`; the spawned `user-fetch.elf` reads hello.txt while the shell holds its own vfs session: `[FETCH] ns=vfs path=hello.txt bytes=56` → `[FETCH] exit` |
-| `run ask` | after the assistant's model stages (`[ASSIST] serving door=97`): `[ASK] sid=` → `[ASK] emitted=<tokens>` → `[ASK] exit` |
-| `run bench` | `[BENCH] iters=4096` → `[BENCH] done` → `[BENCH] exit` |
-| `ask Once upon a time` | the shell's own ASSIST session: `[SHELL] ask sid=` → generated token bytes on the console → `[SHELL] ask done bytes=` — real tokens off the staged model, not the spawned demo |
-| `ps` | `processes (pm door LIST):` then `  pid N live <name>` / `exit` / `kill` rows — init + the service bands + the spawned programs — plus the `spawn bands used=L/T` footer |
-| `write tmp:hello.tmp AABBCCDD` + `cat tmp:hello.tmp` | the tmpfs write path: `[SHELL] write name=tmp:hello.tmp bytes=8`, the 8 bytes back verbatim |
-| `write blk:ro.tmp` | typed `read-only` — the blk provider stays read-only forever (R-U-4) |
-| `run missing` / `run registry` | both typed `no-such-program` — M-U-1a binds `run` to `user-<name>.elf` members only, so a service ELF can never be spawned |
-| `cat nosuch.txt` | typed `not-found` |
-| `run bye` | `[BYE] alive` → `[BYE] exit` — SYS_PROCESS_EXIT; its dead band is reaped by the next RUN's lazy sweep |
-| `run filereader` | binds vfs+tmpfs epochs while the shell holds its own sessions: `[FR] bound vfs=1 tmpfs=1` → `[FR] vfs hello.txt bytes=56` → `[FR] parking epochs-held vfs+tmpfs` (parks, never exits — a live band) |
-| `run hello` | `[HELLO] alive` → `[HELLO] done` → parks live — two of the four spawn bands held at once |
-| `kill <pid>` | `[SPAWN] killed band 0` → `killed pid=N`; the next `ps` serves the `  pid N kill hello` killed-state row beside filereader's still-parked `live` row |
-| `quit` | `console epoch released`, `[SHELL] parked` — park, not shutdown |
+Everything before those two points was executed and observed on this host:
+prerequisite probes (QEMU 8.2.2, OVMF 4M pair, pinned toolchain, python3
+3.12.3), `python3 tools/manifest.py check` → `all 21 expected members
+declared` (exit 0), and both runners' `--help` (exit 0). So: clone and
+prerequisites are TESTED here; build+boot are BLOCKED on disk, and behind
+the disk, on the P0.
 
-Kernel SYS_PRINT writes share COM1 — `[SCHED] IPC_TIMEOUT_ARMED …`
-lines interleave mid-string inside console writes (the named n-U-2
-hygiene carry: kernel debug prints vs the domain-claimed UART). That is
-the documented evidence shape, not corruption.
+## Orch3 host budget notes (this host only)
 
-## Adding a program to the image
+- Cargo: `export CARGO_TARGET_DIR=/home/leonardo/veridian-os/target-native
+  CARGO_BUILD_JOBS=3` (at most 3 cargo builds host-wide; expect lock waits);
+  the runner defaults `CARGO_TARGET_DIR` to `$run_root/target` when
+  `--run-root` is given (`tools/run-userland-tcg.sh:226`).
+- QEMU slots: lanes boot only through `tools/with-qemu-slot.sh <slot>`
+  with a per-run `RUN_ROOT`. **That wrapper is not on `integration-next`
+  yet** — it lives on `orch3/lane9-ci` (`tools/with-qemu-slot.sh`,
+  `bbf9ffb1e` lineage). Lane17's slot is 1 (native group).
 
-A program is a `no_std` crate on `userland_rt` (entry trampoline, DDENV
-corroboration, the door-call helpers — `docs/USERLAND.md` has the crate
-shape) plus one `[[member]]` table in `manifest/userland.toml`:
+## Honest boundary
 
-```toml
-[[member]]
-name = "mine"
-kind = "program"          # services boot-spawn; programs only run via `run`
-elf = "user-mine.elf"     # the initramfs staging name — M-U-1a bound
-package = "mine"          # the cargo package the runner builds
-run = "mine"              # the pm-door operand: `run mine` → user-mine.elf
-```
-
-then `"user/mine"` joins the root workspace `members`,
-`python3 tools/manifest.py check` validates the roster, and the next run
-stages it — `run mine` resolves it door-side.
-
-Before spending an image build on it, `tools/check-manifest-features.sh`
-compiles **every** declared member in the configuration the image uses
-(`cargo check` per member, the manifest's own `--features`, plus kernel,
-`init` and the UEFI bootloader) and exits non-zero naming any member that
-does not build:
-
-```
-tools/check-manifest-features.sh --offline
-  ... ok vfs_server ...  members checked: 20
-RESULT: PASS -- every declared member compiles in its declared configuration
-```
-
-It does not link and does not replace the runner — it exists so a broken
-member is found in ~90 s instead of inside a 20-minute image build.
-
-## One command before review
-
-`tools/check-all.sh` is the local gate: offline by default, dependency-free
-(bash + the pinned toolchain + `python3`), and it prints one summary.
-
-```
-$ tools/check-all.sh
-[GATE] toolchain: nightly-2026-09-02
-====================== gate summary ======================
-  ok   crate crates/veridian-vfs-core  (1195 passed, 0 failed across 3 test target(s))
-  ok   crate crates/tmpfs-core         (24 passed, 0 failed across 2 test target(s))
-  ok   crate crates/vfs-server-core    (22 passed, 0 failed across 2 test target(s))
-  ok   crate crates/virtio-blk-core    (12 passed, 0 failed across 2 test target(s))
-  ok   crate crates/microtensor-core   (63 passed, 0 failed across 2 test target(s))
-  ok   crate crates/microtensor-kv-cache (15 passed, 0 failed across 2 test target(s))
-  ok   manifest-features
-RESULT: PASS -- host invariants, host suites and the manifest-feature gate all green
-```
-
-Stages: the kernel host invariants (`kernel/tests/r01a-host --lib`, where the
-INV-SYM pins live), every standalone host suite from a neutral cwd, then
-`tools/check-manifest-features.sh`. `--skip-host-suite` shortens the edit
-loop, `--with-abi-freeze` adds the provenance guard (it needs full git
-history, so CI runs it as its own job), `--keep-going` reports every stage
-instead of stopping at the first failure.
-
-The r01a-host suite needs `std::os::unix` (`src/r42_3.rs`,
-`src/r_e2e_shell_lifecycle.rs`), so on Windows it auto-skips with a loud
-note rather than failing on a platform fact; `--require-host-suite` makes
-that a hard failure, and CI (`.github/workflows/host.yml`, ubuntu) runs it.
-
-CI mirrors the same set: `.github/workflows/host.yml` carries a
-`manifest-features` job and lists the three `alpha/l2-vfs` cores in its
-`crate-tests` matrix.
-
-## The honest boundary
-
-- **T-class evidence**: the boot is *scripted* — command bytes injected
-  into COM1 by the runner, not a human typing. What is proven is that
-  the whole declared userland answers real wire traffic end-to-end
-  under QEMU TCG, in one session, marker-chained.
-- **TCG only** — `-accel tcg -cpu max`, `-smp 1`, 256 MiB. No KVM, no
-  hardware claims, no performance claims (`bench` prints TSC for
-  information only).
-- **The guest never halts** — `quit` parks the epoch; the outer
-  `timeout` is the designed exit (status 124 is expected).
-- **K-track items stay K** — console-over-vsock and the Linux parity
-  client (U9) are parked behind their LDD prerequisites; nothing in
-  this run exercises or claims them.
+- Scripted legs inject bytes into COM1; they are BOOTED evidence, never
+  INTERACTIVELY VALIDATED. Only a human session (step 3, typed by the user)
+  can earn that class, and only once the P0 stops the boot before the
+  prompt on this host.
+- TCG only in this document: `-accel tcg -cpu max -smp 1`, 256 MiB (512
+  with the assistant). No KVM or hardware claims.
+- Programs are added via `manifest/userland.toml` + `tools/manifest.py
+  check`; see `docs/USERLAND.md` for the crate shape.
