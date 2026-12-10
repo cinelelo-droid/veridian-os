@@ -19,6 +19,20 @@ claim is recorded, not borrowed.
 > **Snapshot** branch `alpha/l2-vfs` @ `494a0632c`; captures dated 2026-12-03/04;
 > integrator-reported merges `5a8ed5fcd`, `33988f921`, `a54c6df4f` (not visible
 > from this worktree — the remote is unreachable, so they are reported, not seen).
+>
+> **Orch3 update (lane17, 2026-12-10).** The base line is now
+> `integration-next` @ `5eb7e7b75` (pin `11936d924`, `AGENTS.md` §1–2); the
+> rows below predate that pin and are kept as the last measured evidence,
+> not re-verified here. At the pin the boot smoke is BOOTED but
+> intermittent: TCG-CI passes ~45/46 on this branch family, while local
+> TCG on the orch3 host is deterministically red 0/4 with the P0 signature
+> (banner `veridian shell (u4)`, no prompt, `[CONSOLE] ERR streak
+> suppressed≈1000`; plano-v2 §1, owner lane6). Rows 1, 7 and 8 therefore
+> rest on TCG-CI evidence until the P0 lands; row 2 stays UNVERIFIED (no
+> human session exists yet — the procedure is `docs/QUICKSTART.md` step 3).
+> Clone-to-shell was executed on this host only as far as the disk blocker
+> recorded in `docs/QUICKSTART.md` (1.3 GB free at execution; full checkout
+> needs ~4.9 GB, of which tracked `kernel/logs/` is 4816 MB).
 
 | # | Criterion | Class | Evidence: path · commit · run | Reproduce | Repetition |
 |---|---|---|---|---|---|
