@@ -67,10 +67,13 @@ BOOTED — INTERACTIVELY VALIDATED.
 
 ## 4. Lanes e tarefas iniciais
 
-**Plano do dia 10/12/2026 (substitui as tarefas iniciais abaixo onde diferir):**
-[`docs/orchestration/2026-12-10-plano.md`](docs/orchestration/2026-12-10-plano.md)
-— objetivos do dia, passo 0 de ambiente (disco, QEMU, KVM), lanes 1–9 e
-lanes opcionais 10–18, propriedade de ficheiros e cadência de merge.
+**Plano em vigor — sessão longa de 10/12/2026 (≥ 6 h):**
+[`docs/orchestration/2026-12-10-plano-v2.md`](docs/orchestration/2026-12-10-plano-v2.md)
+— regras de duração, gate de runtime até o P0 ser corrigido, filas de 5–6
+tarefas por lane (1–18), reserva global e checkpoints. Substitui as tarefas
+iniciais abaixo e as secções 2, 4, 5 e 7 do plano v1
+([`2026-12-10-plano.md`](docs/orchestration/2026-12-10-plano.md)), cujas regras
+R1–R6, orçamento de recursos e propriedade de ficheiros continuam em vigor.
 
 | Lane | Ramo | Tarefa inicial (prioridade) | Âmbito de ficheiros |
 |---|---|---|---|
