@@ -528,10 +528,18 @@ if qemu-system-x86_64 -device intel-iommu,help 2>&1 | grep -q "dma-translation";
     iommu_props="dma-translation=on,$iommu_props"
 fi
 
+# KVM + intel-iommu intremap: QEMU refuses kernel-irqchip=on with
+# interrupt remapping ("Interrupt Remapping cannot work with
+# kernel-irqchip=on, please use 'split|off'") and exits before any
+# serial output — use split under KVM (found by L15, fixed here in
+# 9.2). TCG keeps the plain q35 machine prop unchanged.
+machine_prop="q35"
+[[ "$accel" == "kvm" ]] && machine_prop="q35,kernel-irqchip=split"
+
 qemu_args=(
     -accel "$accel"
     -cpu max
-    -machine q35
+    -machine "$machine_prop"
     -m "${memory_mib}M"
     -smp 1
     -no-reboot
