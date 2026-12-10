@@ -1,0 +1,32 @@
+#!/bin/sh
+# /init — the L16 payload persona (staged by tools/build-linux-payload.sh).
+#
+# Mounts the kernel filesystems, banners on the console, runs the two
+# payload proofs (static busybox applet, freshly compiled static
+# payload-test), then either drops to a shell (cmdline `l16-shell`) or
+# powers off (the default, so a direct -kernel/-initrd QEMU boot test
+# terminates on its own under -no-reboot). Distinct from the r38-6
+# rootfs-overlay/init persona: this init names its own markers so the
+# L16 boot evidence cannot be confused with the Buildroot recipe's.
+
+mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+mount -t proc proc /proc 2>/dev/null || true
+mount -t sysfs sysfs /sys 2>/dev/null || true
+mount -t tmpfs tmpfs /tmp 2>/dev/null || true
+
+echo "[L16-PAYLOAD] /init reached" > /dev/console 2>/dev/null || true
+echo "[L16-PAYLOAD] /init reached"
+
+/bin/busybox echo "[L16-PAYLOAD] busybox ok"
+echo "[L16-PAYLOAD] busybox rc=$?"
+
+/usr/bin/payload-test
+echo "[L16-PAYLOAD] payload-test rc=$?"
+
+if grep -qw l16-shell /proc/cmdline 2>/dev/null; then
+    echo "[L16-PAYLOAD] l16-shell requested; exec /bin/sh"
+    exec /bin/sh < /dev/console > /dev/console 2>&1
+fi
+
+echo "[L16-PAYLOAD] poweroff"
+poweroff -f 2>/dev/null || while true; do sleep 60; done
