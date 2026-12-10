@@ -3,6 +3,16 @@
 Para decisão do arquitecto no checkpoint 1 (plano-v2 §6, +2:00).
 **Não implementar antes dessa decisão** (item 2.3).
 
+**Decisão (checkpoint 1, Batch 1): opção A APROVADA** — dashboard
+`docs/orchestration/2026-12-10-dashboard.md` @ `47aae8ee6`: "`disk:`
+persistente novo, ordem dados→superblock, perna D3/blk sem ops novas,
+VRD1FS read-only intocado; 2.3 = núcleo+testes → domínio → costura
+shell com L1 → 2 boots com L9". O item 2.3 **não** arrancou nesta
+ronda (instrução da ronda: só 2.1–2.2; 2.3 é a fila seguinte).
+Factos abaixo re-inspecionados em `6020ea7d0` (código idêntico a
+`5eb7e7b75` nos caminhos citados) e matriz 2.1 agora observada em
+boot fresco (`docs/validation/2026-12-10-l2-boot-matrix.md`).
+
 ## Factos (inspecionados em `5eb7e7b75`)
 
 1. Hoje não existe namespace ao mesmo tempo gravável, persistente e
@@ -111,8 +121,10 @@ disciplina dos dois suportes atuais).
   `cat disk:t1` devolve o conteúdo; `rm disk:t1`; `ls disk:` vazio.
   Evidência rotulada TCG-CI ou KVM-local conforme o regime do gate.
 
-## Decisão pedida
+## Decisão pedida — DECIDIDA
 
-Aprovar A (recomendado) / B / C-degrau+ A / rejeitar com alternativa.
-Com A aprovada, o sized 2.3 arranca pela ordem: núcleo+testes host →
-domínio → costura na shell com a L1 → cenário de 2 boots com a L9 (2.5).
+Aprovada a opção A no checkpoint 1 (Batch 1, ver topo). O item 2.3
+(3 h) arranca pela ordem: núcleo `blkfs-core` + testes host →
+domínio `blkfs` → costura do prefixo `disk:` na shell com a L1
+(dona de `shell/`) → cenário de 2 boots com a L9 (item 2.5). Nada
+disto foi implementado nesta ronda (2.1–2.2 apenas, por instrução).
