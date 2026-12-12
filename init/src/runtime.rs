@@ -4,6 +4,7 @@ use veridian_shared::syscall_abi::*;
 // -- Local constants --
 pub(crate) const CPTR_BOOTSTRAP_UNTYPED: u64 = 1;
 pub(crate) const CPTR_FRAME_UNTYPED: u64 = 23;
+pub(crate) const CPTR_LOADER_IMAGE_UNTYPED: u64 = 29;
 pub(crate) const CPTR_IPC_ENDPOINT: u64 = 11;
 pub(crate) const CPTR_AUX_CNODE: u64 = 16;
 pub(crate) const CPTR_AUX_FRAME: u64 = 4;

@@ -23,6 +23,7 @@ const ROOT_UNTYPED_SLOT: usize = 1;
 const ROOT_IOPORT_SLOT: usize = 2;
 const ROOT_INTERRUPT_SLOT: usize = 3;
 const ROOT_FRAME_UNTYPED_SLOT: usize = 23;
+const ROOT_LOADER_IMAGE_UNTYPED_SLOT: usize = 29;
 const ROOT_POLICY_SLOT: usize = 30;
 // 4 MiB pools: PMM fragmentation at INIT bootstrap time cannot guarantee an
 // order-11 (8 MiB) buddy block, so orders stay at the buddy-safe maximum.
@@ -573,6 +574,21 @@ impl CapabilitySpace {
             .alloc_untyped(UntypedMemory::new(frame_ut_base, frame_ut_size_bits))?;
         let frame_ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, frame_ut_id);
         self.insert_cap_slot(root_cnode_id, ROOT_FRAME_UNTYPED_SLOT, frame_ut_cap)?;
+
+        // Second 4 MiB pool for loader image frames (PT_LOAD, safetensors,
+        // scratch, and stacks). Slot 23 stays the validation-frame untyped.
+        let image_ut_base = crate::mm::pmm::PMM
+            .lock()
+            .allocate(FRAME_UNTYPED_ORDER)
+            .ok_or("failed to allocate loader image untyped memory")?;
+        let image_ut_id = self
+            .alloc_untyped(UntypedMemory::new(image_ut_base, frame_ut_size_bits))?;
+        let image_ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, image_ut_id);
+        self.insert_cap_slot(
+            root_cnode_id,
+            ROOT_LOADER_IMAGE_UNTYPED_SLOT,
+            image_ut_cap,
+        )?;
 
         // ADR-0005 memory-grant pool: five buddy-safe 4 MiB untypeds the
         // loader uses to pre-provision child heaps and worker stacks, so
