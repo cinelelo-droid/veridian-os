@@ -11,7 +11,7 @@ use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering, fence};
 use libveridian::ipc::{OP_PROCESS, OP_REGISTER, RegisterRequest, ServiceName};
 use libveridian::syscalls::{
     ipc_call, ipc_receive, print, set_affinity, signal, tcb_configure, tcb_create, tcb_start,
-    thread_arg0, vspace_map_frame, wait, yield_now,
+    thread_arg0, vspace_map_frame, wait, yield_now, MAX_ARG_BLOCK,
 };
 use libveridian::types::{
     CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT, CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT,
@@ -35,6 +35,7 @@ const SCALE_PER_TENSOR: usize = 0;
 const SCALE_PER_GROUP: usize = 1;
 const AP_CPU_MASK: u64 = 0b1110;
 const SMP_SMOKE_DIM: usize = 8;
+const BENCH_ARGV_NEEDLE: &[u8] = b"bench";
 
 static WORKERS_STARTED: AtomicUsize = AtomicUsize::new(0);
 static WORKER_READY_BITS: AtomicU64 = AtomicU64::new(0);
@@ -84,7 +85,8 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
 
     kv_cache_smoke::run_kv_cache_smoke();
     microtensor_core_smoke::run_microtensor_core_smoke();
-    run_microtensor_validation();
+    let run_square_benches = argv_contains_bench(arg_ptr, arg_len);
+    run_microtensor_validation(run_square_benches);
 
     register_with_naming_server();
     wait_for_vision_agent();
@@ -95,7 +97,30 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
     }
 }
 
-fn run_microtensor_validation() {
+fn argv_contains_bench(arg_ptr: u64, arg_len: u64) -> bool {
+    if arg_ptr == 0 && arg_len == 0 {
+        return false;
+    }
+    if arg_ptr == 0 || arg_len == 0 || arg_len > MAX_ARG_BLOCK as u64 {
+        return false;
+    }
+    let len = arg_len as usize;
+    // SAFETY: same bounds as `log_delivered_argv`.
+    let bytes = unsafe { core::slice::from_raw_parts(arg_ptr as *const u8, len) };
+    let scan_len = if bytes[len - 1] == 0 { len - 1 } else { len };
+    bytes_contains_substring(&bytes[..scan_len], BENCH_ARGV_NEEDLE)
+}
+
+fn bytes_contains_substring(haystack: &[u8], needle: &[u8]) -> bool {
+    if needle.is_empty() || haystack.len() < needle.len() {
+        return false;
+    }
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
+}
+
+fn run_microtensor_validation(run_square_benches: bool) {
     print("[llm_agent] Initializing MicroTensor validation...\n");
 
     let shape = alloc::vec![16, 16];
@@ -165,12 +190,6 @@ fn run_microtensor_validation() {
 
     let mut smp_f32_result = microtensor::Tensor::zeros(alloc::vec![SMP_SMOKE_DIM, SMP_SMOKE_DIM]);
     let mut smp_int4_result = microtensor::Tensor::zeros(alloc::vec![SMP_SMOKE_DIM, SMP_SMOKE_DIM]);
-    let bench32_a = make_bench_tensor(32, 0.25);
-    let bench32_b = make_bench_tensor(32, 0.75);
-    let bench64_a = make_bench_tensor(64, 0.25);
-    let bench64_b = make_bench_tensor(64, 0.75);
-    let bench256_a = make_bench_tensor(256, 0.25);
-    let bench256_b = make_bench_tensor(256, 0.75);
 
     if let Some((backend_name, cycles)) = run_smp_f32(
         &smp_a,
@@ -207,9 +226,19 @@ fn run_microtensor_validation() {
         }
     }
 
-    run_square_bench("bench_32", &bench32_a, &bench32_b);
-    run_square_bench("bench_64", &bench64_a, &bench64_b);
-    run_square_bench("bench_256", &bench256_a, &bench256_b);
+    if run_square_benches {
+        let bench32_a = make_bench_tensor(32, 0.25);
+        let bench32_b = make_bench_tensor(32, 0.75);
+        let bench64_a = make_bench_tensor(64, 0.25);
+        let bench64_b = make_bench_tensor(64, 0.75);
+        let bench256_a = make_bench_tensor(256, 0.25);
+        let bench256_b = make_bench_tensor(256, 0.75);
+        run_square_bench("bench_32", &bench32_a, &bench32_b);
+        run_square_bench("bench_64", &bench64_a, &bench64_b);
+        run_square_bench("bench_256", &bench256_a, &bench256_b);
+    } else {
+        print("[llm_agent] square benches deferred on boot argv\n");
+    }
 
     print("[llm_agent] Zero-Copy Math Success! Shape: [16, 16]\n");
 }
