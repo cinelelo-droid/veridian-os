@@ -49,3 +49,9 @@ Implementado (BUILT, host TESTED; **não** BOOTED):
 - `shell/src/main.rs` (só namespace): `resolve_ns` `disk:` → `blkfs`; `ls disk:`. Bare `ls` inalterado (smoke default intacto).
 
 BLOQUEADO: o `blk` é single-requester (`busy` a HELLO de outro tid) e o `vfs_server` mantém o epoch para sempre desde o mount. Para o `blkfs` partilhar a perna blk, o `vfs_server` tem de passar a lease por acesso (HELLO…CLOSE à volta de `domain_read_range`/`domain_write_range` + CLOSE após o HELLO de arranque; ~40 linhas). A edição foi recusada pelo classificador de permissões desta sessão (toca no caminho de leitura do VRD1FS); precisa de autorização explícita do utilizador/arquitecto. Sem ela, `blkfs` não consegue aceder ao disco e o boot de 2 passagens não pode ser executado. Alternativa sem tocar no vfs: nenhuma sem alterar o contrato do `blk` (mais invasivo).
+
+## Estágio 3 — validação em boot (pendente da fila do slot 3)
+
+- Lease no vfs aplicado pelo arquitecto (`f252fef5ae`). ELF do `vfs_server` medido: 14 páginas PT_LOAD (+4 stack +1 DDENV = 19 de 43 slots): cabe com folga.
+- `tools/check-boot-smoke.sh`: flags opcionais `--build-only` (constrói e prepara ESP/disco sem arrancar) e `--disk-probe write|read` (`echo DISKPERSIST-OK-7 > disk:f` + `cat disk:f`, ou só o `cat`). Caminho default inalterado.
+- Build completo com `blkfs` OK (20 membros do initramfs) em `target/l2esp`. Execução em fila no slot 3 (atrás de L12/L1): `/tmp/claude-0/s/852490785863/scratchpad/run3.sh` (default → boot1 write → boot2 read, mesmo disco `target/l2disk.img`); estado em `.../scratchpad/r.status`. **Resultados ainda não obtidos nesta data.**

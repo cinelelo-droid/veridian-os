@@ -94,6 +94,8 @@ skip_build=0
 keep_artifacts=0
 show_display=0
 echo_readback=0
+build_only=0
+disk_probe=""
 memory_mib=256
 accel="${SMOKE_ACCEL:-tcg}"
 esp_dir=""
@@ -126,6 +128,8 @@ while [[ $# -gt 0 ]]; do
         --accel)          accel="$2"; shift 2 ;;
         --display)        show_display=1; shift ;;
         --echo-readback)  echo_readback=1; shift ;;
+        --build-only)     build_only=1; shift ;;
+        --disk-probe)     disk_probe="$2"; shift 2 ;;
         --keep)           keep_artifacts=1; shift ;;
         -h|--help)        usage 0 ;;
         *) echo "check-boot-smoke: unknown flag $1" >&2; usage 3 ;;
@@ -509,6 +513,11 @@ if [[ ! -f "$blk_disk" ]]; then
         || die_harness "build_d1_disk failed"
 fi
 
+if [[ "$build_only" -eq 1 ]]; then
+    say "build-only: ESP=$esp_dir disk=$blk_disk (no boot)"
+    exit 0
+fi
+
 # --- boot under $accel (TCG default / KVM optional) -------------------
 # `-chardev pipe` backend — com1.out carries the guest's TX stream
 # (kernel serial while unclaimed + the console domain's UART writes),
@@ -710,6 +719,17 @@ probe_bogus_answered() { grep -aqE "${PROBE_BOGUS_LINE}[[:space:]]*$" "$log_path
 deadline=$(( $(date +%s) + timeout_s ))
 verdict=""
 claim_mode="pending"
+# L2 2.3 persistence probe (optional, off by default): `--disk-probe write`
+# injects `echo $DISK_PROBE_TEXT > disk:f` + `cat disk:f`; `--disk-probe read`
+# injects only the `cat disk:f` (second boot, same disk image).
+DISK_PROBE_TEXT="DISKPERSIST-OK-7"
+disk_stage=""
+disk_deadline=0
+disk_next=0
+disk_probe_answered() {
+    wire_has_marker "[SHELL] cat name=disk:f approx-bytes=" \
+        && grep -aqE "^${DISK_PROBE_TEXT}[[:space:]]*$" "$log_path"
+}
 probes_sent=0
 probe_deadline=0
 probe_next=0
@@ -812,7 +832,30 @@ while [[ $(date +%s) -lt $deadline ]]; do
         if [[ "$probes_sent" -eq 1 ]] && probe_ls_answered && wire_has "$PROBE_PS_MARKER" \
             && probe_ps_rows_answered && probe_ps_census_bounded \
             && probe_run_answered && probe_bogus_answered; then
-            if [[ "$echo_readback" -eq 0 ]]; then
+            if [[ -n "$disk_probe" ]]; then
+                if [[ -z "$disk_stage" ]]; then
+                    disk_stage="sent"
+                    disk_deadline=$(( now_s + probe_window_s ))
+                    disk_next=$(( now_s + probe_retry_s ))
+                    if [[ "$disk_probe" == "write" ]]; then
+                        printf 'echo %s > disk:f\n' "$DISK_PROBE_TEXT" >&8 || true
+                        sleep 20
+                    fi
+                    printf 'cat disk:f\n' >&8 || true
+                    echo "disk_probe=$disk_probe injected" >> "$cmd_side"
+                    say "disk probe injected ($disk_probe)"
+                elif disk_probe_answered; then
+                    say "disk probe answered ($disk_probe)"
+                    verdict="markers-complete"
+                    break
+                elif [[ "$now_s" -ge "$disk_deadline" ]]; then
+                    verdict="disk-probe-unanswered"
+                    break
+                elif [[ "$now_s" -ge "$disk_next" ]]; then
+                    disk_next=$(( now_s + probe_retry_s ))
+                    printf 'cat disk:f\n' >&8 || true
+                fi
+            elif [[ "$echo_readback" -eq 0 ]]; then
                 verdict="markers-complete"
                 break
             fi
@@ -873,7 +916,7 @@ while [[ $(date +%s) -lt $deadline ]]; do
             fi
         fi
         if [[ "$probe_deadline" -gt 0 && $(date +%s) -ge $probe_deadline ]]; then
-            if [[ -z "$echo_stage" ]]; then
+            if [[ -z "$echo_stage" && -z "$disk_stage" ]]; then
                 verdict="probes-unanswered"
                 break
             fi
@@ -1027,6 +1070,11 @@ if [[ "$verdict" == "probes-unanswered" ]]; then
     fail=1
 fi
 if [[ "$echo_readback" -eq 1 && "$verdict" != "echo-readback-complete" ]]; then
+    fail=1
+fi
+if [[ "$verdict" == "disk-probe-unanswered" ]]; then
+    say "disk probe ($disk_probe) unanswered for ${probe_window_s}s"
+    echo "disk_probe_fail=1" >> "$cmd_side"
     fail=1
 fi
 
