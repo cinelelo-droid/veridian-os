@@ -9,6 +9,7 @@ license.workspace = true
 libveridian = { path = '../libveridian' }
 veridian-shared = { path = '../shared' }
 userland_rt = { path = '../userland_rt' }
+line-edit = { path = '../crates/line-edit' }
 
 [features]
 # F-L1-RXTRACE-1: opt-in per-byte RX diagnostics (`[CONSOLE] rx byte=0x..`).

@@ -295,23 +295,17 @@ fn con_hello(con: u64) -> bool {
 /// the console itself is the suspect channel there, so the marker
 /// goes via SYS_PRINT.
 fn con_read_line(con: u64, buf: &mut [u8]) -> usize {
-    let mut len = 0usize;
-    // F-SHELL-1-1: a byte past `buf`'s bound is refused, never
-    // silently dropped — the rx worker echoes it before we can gate
-    // it, so the refusal arm erases that echo (`\x08 \x08`, the same
-    // write backspace carries) and arms `over`: the screen never
-    // shows bytes the dispatcher did not accept, and Enter on an
-    // over-cap line prints `line too long` + returns `usize::MAX`
-    // (the refusal verdict — never a buffer length). Any erased byte
-    // disarms: enough backspaces recover the line under the cap.
-    let mut over = false;
+    // L1 (1.2): the line discipline is `line_edit::LineEditor`
+    // (host-tested): cursor movement (Left/Right/Home/End/Delete,
+    // ^A/^E), mid-line insert/erase with tail redraw, ESC key reports
+    // consumed (Up/Down are consumed, no history), over-cap bytes
+    // refused with an un-echo + BEL (the line never shows bytes the
+    // dispatcher did not accept), ^C/^U/^L, CRLF/LFCR pair-tail
+    // suppression through `LAST_TERM`. The console echoes only
+    // printable bytes and line breaks; every other terminal update
+    // is written from here.
+    let mut ed = line_edit::LineEditor::new(PROMPT, unsafe { LAST_TERM });
     let mut err_streak = 0u32;
-    // e2e-platform: `esc` swallows the tail of an ESC-initiated key
-    // report (CSI `ESC [`, SS3 `ESC O` -- arrows, Home/End/Del,
-    // F-keys) so a terminal's keys never land as line bytes. The
-    // console's rx echo already suppressed the same bytes from the
-    // wire; here they only drop out of the buffer.
-    let mut esc = 0u8;
     loop {
         let byte = match con_read(con) {
             ConRead::Byte(b) => {
@@ -341,93 +335,20 @@ fn con_read_line(con: u64, buf: &mut [u8]) -> usize {
                 continue;
             }
         };
-        // e2e-platform: state legs ahead of the byte match.
-        if esc != 0 {
-            // Inside a key report: CSI/SS3 runs to its final byte
-            // (0x40..=0x7e); a second ESC re-arms.
-            esc = if esc == 1 {
-                if byte == 0x1b {
-                    1
-                } else if byte == b'[' || byte == b'O' {
-                    2
-                } else {
-                    0
-                }
-            } else if (0x40..=0x7e).contains(&byte) {
-                0
-            } else {
-                2
-            };
-            continue;
+        let mut out = line_edit::Out::new();
+        let ev = ed.feed(buf, byte, &mut out);
+        unsafe { LAST_TERM = ed.last_term() };
+        if !out.is_empty() {
+            let _ = con_write(con, out.as_slice());
         }
-        // The tail of a `\r\n`/`\n\r` pair ends no second line --
-        // swallow it once while the fresh line is still empty.
-        if len == 0 {
-            let tail = unsafe { LAST_TERM };
-            if (tail == b'\r' && byte == b'\n') || (tail == b'\n' && byte == b'\r') {
-                unsafe { LAST_TERM = 0 };
-                continue;
-            }
-        }
-        if byte == b'\r' || byte == b'\n' {
-            unsafe { LAST_TERM = byte };
-        }
-        match byte {
-            b'\r' | b'\n' => {
-                if over {
-                    refuse_line(con, "line too long");
-                    return usize::MAX;
-                }
-                return len;
-            }
-            0x08 | 0x7f => {
-                if len > 0 {
-                    len -= 1;
-                    over = false;
-                    let _ = con_write(con, b"\x08 \x08");
-                }
-            }
-            // e2e-platform: the interactive legs a cooked tty
-            // carries -- abort, kill-line, repaint, and the ESC arm
-            // for key-report sequences.
-            0x03 => {
-                // ^C -- abort the line on the refusal verdict; the
-                // caller re-prompts (the over-cap Enter's shape).
-                let _ = con_write(con, b"^C\r\n");
+        match ev {
+            line_edit::Event::Pending => {}
+            line_edit::Event::Done(n) => return n,
+            line_edit::Event::Refuse => {
+                refuse_line(con, "line too long");
                 return usize::MAX;
             }
-            0x15 => {
-                // ^U -- kill the buffered text, echo-erasing each
-                // stored byte like backspace does.
-                while len > 0 {
-                    len -= 1;
-                    over = false;
-                    let _ = con_write(con, b"\x08 \x08");
-                }
-            }
-            0x0c => {
-                // ^L -- clear + redraw the prompt and partial line.
-                let _ = con_write(con, b"\x1b[2J\x1b[H");
-                let _ = con_write(con, PROMPT);
-                if len > 0 {
-                    let _ = con_write(con, &buf[..len]);
-                }
-            }
-            0x1b => {
-                // ESC -- head of a CSI/SS3 key report; the state leg
-                // above swallows the sequence's remaining bytes.
-                esc = 1;
-            }
-            0x20..=0x7e => {
-                if len < buf.len() {
-                    buf[len] = byte;
-                    len += 1;
-                } else {
-                    over = true;
-                    let _ = con_write(con, b"\x08 \x08");
-                }
-            }
-            _ => {}
+            line_edit::Event::Abort => return usize::MAX,
         }
     }
 }

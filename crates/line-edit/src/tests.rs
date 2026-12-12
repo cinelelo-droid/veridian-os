@@ -1,0 +1,327 @@
+extern crate std;
+use super::*;
+use std::vec::Vec;
+
+const PROMPT: &[u8] = b"veridian> ";
+
+/// Minimal terminal: one row, overwrite mode, BS moves left, CRLF
+/// starts a fresh row (history kept), `ESC[2J ESC[H` clears.
+struct Term {
+    rows: Vec<Vec<u8>>,
+    col: usize,
+    bells: usize,
+}
+
+impl Term {
+    fn new() -> Self {
+        Term { rows: std::vec![Vec::new()], col: 0, bells: 0 }
+    }
+    fn put(&mut self, b: u8) {
+        let row = self.rows.last_mut().unwrap();
+        while row.len() < self.col {
+            row.push(b' ');
+        }
+        if self.col < row.len() {
+            row[self.col] = b;
+        } else {
+            row.push(b);
+        }
+        self.col += 1;
+    }
+    fn feed(&mut self, bytes: &[u8]) {
+        let mut i = 0;
+        while i < bytes.len() {
+            let b = bytes[i];
+            if b == 0x1b && bytes[i..].starts_with(b"\x1b[2J\x1b[H") {
+                self.rows = std::vec![Vec::new()];
+                self.col = 0;
+                i += 7;
+                continue;
+            }
+            match b {
+                0x08 => self.col = self.col.saturating_sub(1),
+                0x07 => self.bells += 1,
+                b'\r' => self.col = 0,
+                b'\n' => {
+                    self.rows.push(Vec::new());
+                    self.col = 0;
+                }
+                0x20..=0x7e => self.put(b),
+                other => panic!("raw control byte reached the wire: {other:#x}"),
+            }
+            i += 1;
+        }
+    }
+    fn screen_line(&self) -> std::string::String {
+        let r = self.rows.last().unwrap();
+        std::string::String::from_utf8(r.clone()).unwrap().trim_end().into()
+    }
+}
+
+/// Console + shell wired together as on the guest: the console echoes
+/// first, then the shell edits. Returns (events, line, term).
+struct Session {
+    echo: EchoState,
+    ed: LineEditor,
+    buf: [u8; 128],
+    term: Term,
+}
+
+impl Session {
+    fn new() -> Self {
+        let mut term = Term::new();
+        term.feed(PROMPT);
+        Session { echo: EchoState::new(), ed: LineEditor::new(PROMPT, 0), buf: [0; 128], term }
+    }
+    fn send(&mut self, bytes: &[u8]) -> Vec<Event> {
+        let mut evs = Vec::new();
+        for &b in bytes {
+            let mut o = Out::new();
+            self.echo.echo(b, &mut o);
+            self.term.feed(o.as_slice());
+            let mut o = Out::new();
+            let ev = self.ed.feed(&mut self.buf, b, &mut o);
+            self.term.feed(o.as_slice());
+            if ev != Event::Pending {
+                evs.push(ev);
+            }
+        }
+        evs
+    }
+    fn line(&self) -> std::string::String {
+        std::string::String::from_utf8(self.buf[..self.ed.len()].to_vec()).unwrap()
+    }
+    /// screen (after prompt) must equal the line the shell holds
+    fn assert_synced(&self) {
+        let s = self.term.screen_line();
+        assert_eq!(s, std::format!("veridian> {}", self.line()).trim_end());
+        assert_eq!(self.term.col, PROMPT.len() + self.ed.cursor());
+    }
+}
+
+#[test]
+fn plain_typing_and_enter() {
+    let mut s = Session::new();
+    assert!(s.send(b"ps").is_empty());
+    s.assert_synced();
+    assert_eq!(s.send(b"\r"), [Event::Done(2)]);
+    assert_eq!(s.line(), "ps");
+}
+
+#[test]
+fn left_arrow_inserts_at_cursor_d1() {
+    let mut s = Session::new();
+    s.send(b"ps\x1b[DX");
+    assert_eq!(s.line(), "pXs");
+    s.assert_synced();
+    assert_eq!(s.send(b"\n"), [Event::Done(3)]);
+}
+
+#[test]
+fn right_home_end_delete() {
+    let mut s = Session::new();
+    s.send(b"abcdef");
+    s.send(b"\x1b[H"); // home
+    assert_eq!(s.ed.cursor(), 0);
+    s.assert_synced();
+    s.send(b"\x1b[C\x1b[C"); // right x2
+    assert_eq!(s.ed.cursor(), 2);
+    s.send(b"\x1b[3~"); // delete 'c'
+    assert_eq!(s.line(), "abdef");
+    s.assert_synced();
+    s.send(b"\x1b[F"); // end
+    assert_eq!(s.ed.cursor(), 5);
+    s.send(b"\x1bOH"); // SS3 home
+    assert_eq!(s.ed.cursor(), 0);
+    s.send(b"\x1b[4~");
+    assert_eq!(s.ed.cursor(), 5);
+    s.send(b"\x01\x05"); // ^A ^E
+    assert_eq!(s.ed.cursor(), 5);
+    s.assert_synced();
+}
+
+#[test]
+fn arrow_edges_do_not_move_or_corrupt() {
+    let mut s = Session::new();
+    s.send(b"\x1b[D\x1b[Cab\x1b[C"); // left/right on empty, right at end
+    assert_eq!(s.line(), "ab");
+    s.assert_synced();
+    s.send(b"\x1b[A\x1b[B\x1b[5~\x1b[15~\x1bOP"); // up/down/pgup/F5/F1 consumed
+    assert_eq!(s.line(), "ab");
+    s.assert_synced();
+}
+
+#[test]
+fn backspace_mid_line_redraws_tail() {
+    let mut s = Session::new();
+    s.send(b"abcd\x1b[D\x1b[D\x7f");
+    assert_eq!(s.line(), "acd");
+    assert_eq!(s.ed.cursor(), 1);
+    s.assert_synced();
+    s.send(b"\x1b[D\x7f\x7f"); // underflow at 0 is a no-op
+    assert_eq!(s.line(), "acd");
+    s.assert_synced();
+}
+
+#[test]
+fn control_bytes_never_reach_the_wire_d2() {
+    // Term::feed panics on any raw control byte.
+    let mut s = Session::new();
+    s.send(b"px\x7fs");
+    assert_eq!(s.line(), "ps");
+    s.send(b"\x08\x08\x7f\x7f"); // erase beyond empty
+    assert_eq!(s.line(), "");
+    s.send(b"junk\x15");
+    assert_eq!(s.line(), "");
+    s.assert_synced();
+    s.send(b"\t\x00\x80\xff\x02\x04");
+    assert_eq!(s.line(), "");
+    s.assert_synced();
+}
+
+#[test]
+fn ctrl_c_aborts_and_echoes_caret() {
+    let mut s = Session::new();
+    s.send(b"garbage");
+    assert_eq!(s.send(b"\x03"), [Event::Abort]);
+    assert_eq!(s.term.rows[s.term.rows.len() - 2].as_slice(), b"veridian> garbage^C");
+}
+
+#[test]
+fn kill_line_mid_cursor() {
+    let mut s = Session::new();
+    s.send(b"hello world\x1b[D\x1b[D\x1b[D");
+    s.send(b"\x15");
+    assert_eq!(s.line(), "");
+    s.assert_synced();
+    assert_eq!(s.term.screen_line(), "veridian>");
+}
+
+#[test]
+fn repaint_keeps_line_and_cursor() {
+    let mut s = Session::new();
+    s.send(b"ps -a\x1b[D\x1b[D");
+    s.send(b"\x0c");
+    assert_eq!(s.line(), "ps -a");
+    s.assert_synced();
+    assert_eq!(s.term.rows.len(), 1);
+}
+
+#[test]
+fn over_cap_refuses_byte_and_enter_d4() {
+    let mut s = Session::new();
+    let long = [b'a'; 140];
+    s.send(&long);
+    assert_eq!(s.ed.len(), 128);
+    s.assert_synced(); // screen never shows refused bytes
+    assert_eq!(s.term.bells, 12);
+    assert_eq!(s.send(b"\r"), [Event::Refuse]);
+}
+
+#[test]
+fn over_cap_recovers_after_erase() {
+    let mut s = Session::new();
+    s.send(&[b'a'; 140]);
+    s.send(&[0x7f; 15]);
+    s.assert_synced();
+    assert_eq!(s.send(b"\r"), [Event::Done(113)]);
+}
+
+#[test]
+fn over_cap_midline_insert_refused_cleanly() {
+    let mut s = Session::new();
+    s.send(&[b'a'; 128]);
+    s.send(b"\x1b[D\x1b[DX");
+    assert_eq!(s.ed.len(), 128);
+    s.assert_synced();
+}
+
+#[test]
+fn crlf_and_lfcr_pairs_dispatch_once() {
+    for term in [&b"\r\n"[..], b"\n\r", b"\r", b"\n"] {
+        let mut buf = [0u8; 128];
+        let mut o = Out::new();
+        let mut ed1 = LineEditor::new(PROMPT, 0);
+        let mut evs = Vec::new();
+        for &b in b"ps".iter().chain(&term[..1]) {
+            let ev = ed1.feed(&mut buf, b, &mut o);
+            if ev != Event::Pending {
+                evs.push(ev);
+            }
+        }
+        // next line starts with the pair tail (if any) then `ls\n`
+        let mut ed2 = LineEditor::new(PROMPT, ed1.last_term());
+        let mut e2 = Vec::new();
+        for &b in term[1..].iter().chain(b"ls\n") {
+            let ev = ed2.feed(&mut buf, b, &mut o);
+            if ev != Event::Pending {
+                e2.push(ev);
+            }
+        }
+        assert_eq!(evs, [Event::Done(2)], "first line for {term:?}");
+        assert_eq!(e2, [Event::Done(2)], "second line for {term:?}");
+    }
+}
+
+#[test]
+fn pair_echo_draws_one_break_both_orders() {
+    for (inp, breaks) in [(&b"\r\n"[..], 1), (b"\n\r", 1), (b"\r", 1), (b"\n", 1), (b"\r\r", 2), (b"\n\n", 2)] {
+        let mut e = EchoState::new();
+        let mut o = Out::new();
+        for &b in inp {
+            e.echo(b, &mut o);
+        }
+        assert_eq!(o.as_slice().len(), 2 * breaks, "{inp:?}");
+    }
+}
+
+#[test]
+fn lone_esc_does_not_swallow_enter() {
+    let mut s = Session::new();
+    s.send(b"ps\x1b");
+    assert_eq!(s.send(b"\r"), [Event::Done(2)]);
+    let mut s = Session::new();
+    s.send(b"ps\x1b[1;");
+    assert_eq!(s.send(b"\r"), [Event::Done(2)]);
+    assert_eq!(s.line(), "ps");
+}
+
+#[test]
+fn alt_key_and_double_esc_dropped() {
+    let mut s = Session::new();
+    s.send(b"a\x1bxb\x1b\x1b[Dc");
+    assert_eq!(s.line(), "acb");
+    s.assert_synced();
+}
+
+#[test]
+fn paste_burst_through_ring_model_d3() {
+    // Model the console ring: echo only what the ring accepts, so the
+    // screen can never show a byte the shell did not receive.
+    const CAP: usize = 16;
+    let mut ring: Vec<u8> = Vec::new();
+    let mut echo = EchoState::new();
+    let mut term = Term::new();
+    term.feed(PROMPT);
+    let paste = b"echo 0123456789abcdef";
+    let mut accepted = Vec::new();
+    for &b in paste {
+        if ring.len() < CAP {
+            let mut o = Out::new();
+            echo.echo(b, &mut o);
+            term.feed(o.as_slice());
+            ring.push(b);
+            accepted.push(b);
+        }
+    }
+    // shell drains the ring afterwards
+    let mut ed = LineEditor::new(PROMPT, 0);
+    let mut buf = [0u8; 128];
+    let mut o = Out::new();
+    for &b in &ring {
+        ed.feed(&mut buf, b, &mut o);
+    }
+    term.feed(o.as_slice());
+    assert_eq!(&buf[..ed.len()], &accepted[..]);
+    assert_eq!(term.screen_line().as_bytes(), [PROMPT.trim_ascii_end(), b" ", &accepted[..]].concat());
+}

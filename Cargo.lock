@@ -121,6 +121,7 @@ name = "console"
 version = "0.1.0"
 dependencies = [
  "libveridian",
+ "line-edit",
  "userland_rt",
  "veridian-shared",
 ]
@@ -290,6 +291,10 @@ dependencies = [
  "linked_list_allocator",
  "veridian-shared",
 ]
+
+[[package]]
+name = "line-edit"
+version = "0.1.0"
 
 [[package]]
 name = "linked_list_allocator"
@@ -465,6 +470,7 @@ name = "shell"
 version = "0.1.0"
 dependencies = [
  "libveridian",
+ "line-edit",
  "userland_rt",
  "veridian-shared",
 ]
