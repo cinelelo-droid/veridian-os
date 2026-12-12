@@ -19,3 +19,11 @@
 - Não entrou L7 `orch3/lane7-sec`@`2c1aa7aaf` (kernel 7.1): sem veredito L8 (intake vazio @`522c011cb`) e CI run 48520418652 failure com logs ilegíveis (403) — review L8 pedida, ramo intacto.
 - L2 Task 2.2: **APPROVED opção A** — `disk:` persistente novo, ordem dados→superblock, perna D3/blk sem ops novas, VRD1FS read-only intocado; 2.3 = núcleo+testes → domínio → costura shell com L1 → 2 boots com L9. Ramo L2 não mergeado (wip; boot fresco 2.1 pendente de disco).
 - Bloqueadores: disco 1,1G livres (< limiar 5G) impede builds/boots frescos em todas as lanes bloqueadas; P0 L6 aberto; batch0 L9 (`098131fb7`, campanha+slot) por integrar.
+
+## Sessão 12/12 — lotes 2 e 3 (arquitecto, contentor 4 vCPU, sem KVM)
+
+- Lote 2 (`3593db326`, `1101b2af5`): entraram 12 ramos de docs/ferramentas (L1, L2, L3 `pm/lifecycle-boot.sh`, L4, L8, L9 `--accel kvm` + campanha + slots, L10, L11, L12, L15, L16 construtor do payload Linux, L18) e a L14 (r01a metade B: 77 pins realinhados, cada um verificado no código).
+- Lote 3 (`5da00d111`, `2aefb30b2`, `752a82a5b`): L7 `map_page_no_flush` sob `PAGE_TABLE_EDIT_LOCK` (leo7 F-5). Revisão L8: APPROVE com 3 ajustes (comentário PML4 504, `debug_assert` no `_locked`), aplicados. Gate: smoke PASS TCG-local na árvore integrada. `KERNEL_SRC_LOC` realinhado 177_389 → 177_458.
+- Não entrou: `orch3/lane6-boot` (contadores de diagnóstico; P0 em curso).
+- Em curso: L6 P0 (Opus), L1 defeitos de input, L2 núcleo de persistência, L12 `assistant` em boot (Sonnet).
+- P0 neste contentor: o smoke da L7 passou à primeira (o P0 reproduzia-se no host dos lanes com host parado).
