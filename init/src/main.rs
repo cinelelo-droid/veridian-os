@@ -2428,9 +2428,27 @@ fn boot_vfs_server() {
                     )
                 })();
                 if configured.is_ok() {
-                    retained_server = Some(server);
-                    print("[init] VFS server constructed and retained\n");
-                    StepOutcome::Ok
+                    use veridian_vfs_proto::types::FileMode;
+                    let boot_seed = normalize_path_bytes(b"/boot.txt").and_then(|path| {
+                        server
+                            .get_driver_and_fs_mut(driver_id)
+                            .and_then(|(_, fs)| {
+                                fs.create_file(
+                                    &path,
+                                    FileMode::new_regular(0o644),
+                                    b"A",
+                                    SYSTEM_PRINCIPAL_ID,
+                                    SYSTEM_GROUP_ID,
+                                )
+                            })
+                    });
+                    if boot_seed.is_ok() {
+                        retained_server = Some(server);
+                        print("[init] VFS server constructed and retained\n");
+                        StepOutcome::Ok
+                    } else {
+                        StepOutcome::Failed
+                    }
                 } else {
                     StepOutcome::Failed
                 }
@@ -2845,6 +2863,7 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
     // B1/B2) and leaves shell ls/cat on the explicit conditional
     // fallback.
     boot_vfs_server();
+    shell_boot_cat_observe();
 
     // -- Phase 9: Steady-state continuous transmission (Echo / Ping-Pong) --
     print("[init-tx] sender online\n");
@@ -5986,6 +6005,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                 // failure before the first print keeps the
                 // conditional notice below byte-identical.
                 let mut printed = false;
+                let mut cat_first_byte_logged = false;
                 let outcome = shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Open, path, veridian_vfs_proto::types::VfsHandle::new(0), veridian_vfs_proto::types::OpenFlags::RDONLY.raw() as u64);
                 if matches!(outcome, ShellVfsSendOutcome::Sent { .. }) {
                     if let ShellVfsRecvOutcome::Decoded {
@@ -6013,6 +6033,25 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                                             unsafe { &*core::ptr::addr_of!(SHELL_VFS_DATA_BUF) };
                                         let mut i = 0usize;
                                         while i < data_len {
+                                            if !cat_first_byte_logged {
+                                                cat_first_byte_logged = true;
+                                                // `print` lives in init `.text`, which is not
+                                                // copied into the shell vspace. `shell_print`
+                                                // is in `.shell.text`.
+                                                if data_buf[i] == 0x41 {
+                                                    shell_print(
+                                                        &raw const *b"[shell] cat byte: A\n"
+                                                            as *const u8,
+                                                        20,
+                                                    );
+                                                } else {
+                                                    shell_print(
+                                                        &raw const *b"[shell] cat byte: ?\n"
+                                                            as *const u8,
+                                                        20,
+                                                    );
+                                                }
+                                            }
                                             shell_write_char(shell_shmem, data_buf[i]);
                                             i += 1;
                                         }
@@ -6330,6 +6369,32 @@ fn cleanup_console_and_shell_resources(
     }
     if shell_cspace {
         let _ = cnode_revoke(CPTR_SHELL_CSPACE_ROOT);
+    }
+}
+
+fn shell_boot_cat_observe() {
+    // Console resources are already revoked when this runs. The shell
+    // task, its shmem frame (still mapped here at 0x9300_0000), and
+    // CPTR_SHELL_NOTIF stay live. Push the line into the shell input
+    // queue and signal that notification, which is the object the
+    // shell waits on.
+    let shell_shmem = 0x9300_0000 as *mut SharedBuffer;
+    let q = unsafe { &raw mut (*shell_shmem).p2c as *mut ShmemQueue };
+    let cmd = b"cat /boot.txt\n";
+    let mut i = 0usize;
+    while i < cmd.len() {
+        while !shmem_push(q, cmd[i] as u64) {
+            yield_now();
+        }
+        i += 1;
+    }
+    unsafe {
+        syscall(SYS_SIGNAL, CPTR_SHELL_NOTIF, 0x1, 0, 0, 0);
+    }
+    let mut n = 0;
+    while n < 40 {
+        yield_now();
+        n += 1;
     }
 }
 
