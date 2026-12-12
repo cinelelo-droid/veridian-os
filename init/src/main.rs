@@ -110,13 +110,20 @@ fn cross_root_frame_worker() -> ! {
 
 fn cross_worker_call(command: u64) -> Option<u64> {
     let payload = [command];
-    if send_words(CPTR_CROSS_ENDPOINT, CROSS_REQ_LABEL, &payload) == u64::MAX {
+    let sent = send_words(CPTR_CROSS_ENDPOINT, CROSS_REQ_LABEL, &payload);
+    if sent == u64::MAX {
+        print("[init-tx] cross-root send returned MAX\n");
+        return None;
+    }
+    if sent == u64::MAX - 1 {
+        print("[init-tx] cross-root send timed out\n");
         return None;
     }
 
     let mut out = RecvOutput::new();
     let _ = recv_word(CPTR_CROSS_ENDPOINT, &mut out);
     if out.label != CROSS_RESP_LABEL || out.length < 2 || out.words[0] != CROSS_RESP_MAGIC {
+        print("[init-tx] cross-root reply mismatch\n");
         return None;
     }
     Some(out.words[1])
