@@ -55,3 +55,7 @@ BLOQUEADO: o `blk` é single-requester (`busy` a HELLO de outro tid) e o `vfs_se
 - Lease no vfs aplicado pelo arquitecto (`f252fef5ae`). ELF do `vfs_server` medido: 14 páginas PT_LOAD (+4 stack +1 DDENV = 19 de 43 slots): cabe com folga.
 - `tools/check-boot-smoke.sh`: flags opcionais `--build-only` (constrói e prepara ESP/disco sem arrancar) e `--disk-probe write|read` (`echo DISKPERSIST-OK-7 > disk:f` + `cat disk:f`, ou só o `cat`). Caminho default inalterado.
 - Build completo com `blkfs` OK (20 membros do initramfs) em `target/l2esp`. Execução em fila no slot 3 (atrás de L12/L1): `/tmp/claude-0/s/852490785863/scratchpad/run3.sh` (default → boot1 write → boot2 read, mesmo disco `target/l2disk.img`); estado em `.../scratchpad/r.status`. **Resultados ainda não obtidos nesta data.**
+
+### Achado do 1.º boot (blkfs) e correção
+
+Boot com o `blkfs` (smoke, TCG-local): `[#PF-EMERG] cr2=rsp=0x7ffffffebfc8` — **estouro de stack** (4 páginas) do domínio `blkfs` antes de qualquer `[BLKFS]`; thread parqueada (`USERFAULT ... parking thread`), shell e restantes domínios arrancaram (o smoke default chegou a injetar probes). Causa: buffers de ~3,5 KiB e tabelas de 64 entradas copiados por valor no mount/format. Correção (`blkfs-core`): `MAX_FILES_LIMIT` 64 → 16 (slot ≤ 2 setores, buffers ≤ 1 KiB); testes realinhados (17 + 5 passam). Boots de validação re-enfileirados no slot 3 com o ESP reconstruído (`run3.sh`).

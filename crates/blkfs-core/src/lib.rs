@@ -25,13 +25,14 @@
 
 pub const SECTOR: usize = 512;
 pub const NAME_MAX: usize = 32;
-pub const MAX_FILES_LIMIT: usize = 64;
+pub const MAX_FILES_LIMIT: usize = 16;
 pub const MAGIC: [u8; 8] = *b"VBLKFS2\0";
 pub const VERSION: u32 = 1;
 const HEADER: usize = 40;
 const ENTRY: usize = 48;
-/// Tamanho maximo do slot em bytes (64 entradas): 40 + 64*48 = 3112 -> 7 setores.
-const SLOT_BUF: usize = 7 * SECTOR;
+/// Tamanho maximo do slot (16 entradas): 40 + 16*48 = 808 -> 2 setores. Mantido
+/// pequeno de proposito: o dominio corre com stack de 4 paginas.
+const SLOT_BUF: usize = 2 * SECTOR;
 
 /// Dispositivo de blocos (setores de 512 B), endereco relativo a regiao.
 pub trait BlockDev {
@@ -441,7 +442,7 @@ fn slot_sectors_hint<D: BlockDev>(dev: &mut D, hdr: &mut [u8; SECTOR]) -> Result
             }
         }
     }
-    if ss == 0 || ss > 7 { return Ok(None); }
+    if ss == 0 || ss > 2 { return Ok(None); }
     Ok(Some(ss))
 }
 

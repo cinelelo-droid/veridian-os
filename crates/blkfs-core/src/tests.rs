@@ -193,7 +193,7 @@ fn crash_between_data_and_superblock_keeps_previous_state() {
 fn crash_in_every_write_position_is_consistent() {
     // Sequencia: create, write(grande, multi-setor), delete. Crash em cada escrita k.
     for k in 0..12 {
-        let mut fs = fresh(256, 20); // tabela de 2 setores: commit nao atomico por setor
+        let mut fs = fresh(256, 12); // tabela de 2 setores: commit nao atomico por setor
         fs.create(b"keep").unwrap();
         fs.write(b"keep", 0, b"KEEP").unwrap();
         fs.dev_mut().writes = 0;
@@ -213,7 +213,7 @@ fn crash_in_every_write_position_is_consistent() {
 
 #[test]
 fn torn_commit_falls_back_to_other_slot() {
-    let mut fs = fresh(256, 20);
+    let mut fs = fresh(256, 12);
     // 10 ficheiros de enchimento: a entrada seguinte cai no 2.o setor da tabela
     for i in 0..10u8 { fs.create(&[b'f', b'0' + i]).unwrap(); }
     fs.create(b"a").unwrap();
@@ -267,7 +267,7 @@ fn unformatted_and_bad_geometry_refused() {
     }
     assert!(matches!(BlkFs::format(Mock::new(3), 8), Err((_, FsError::BadGeometry))));
     assert!(matches!(BlkFs::format(Mock::new(256), 0), Err((_, FsError::BadGeometry))));
-    assert!(matches!(BlkFs::format(Mock::new(256), 65), Err((_, FsError::BadGeometry))));
+    assert!(matches!(BlkFs::format(Mock::new(256), 17), Err((_, FsError::BadGeometry))));
 }
 
 #[test]
