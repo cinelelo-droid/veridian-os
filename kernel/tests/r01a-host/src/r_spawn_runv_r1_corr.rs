@@ -72,8 +72,8 @@ mod tests {
         // foreign tid dead; its journal and lapse are gone. The
         // HELLO bind + CLOSE ends remain.
         assert!(
-            !door.contains("pm epoch reclaimed dead-tid"),
-            "retired reclaim journal returned"
+            door.contains("registry_probe_dead(bound_tid)"), /* Re-aim (lane14): F-E2E-SH-1 re-armed reclaim behind registry-proven-death oracle (spawn_door.rs:1102); absence pin superseded by positive gate pin */
+            "dead-epoch reclaim lost its registry-proven-death gate"
         );
         assert_eq!(
             door.matches("pull.lapse();\n                            stage.lapse();")
@@ -81,8 +81,8 @@ mod tests {
                 + door
                     .matches("pull.lapse();\n                        stage.lapse();")
                     .count(),
-            2,
-            "HELLO bind + CLOSE epoch ends must each lapse the stage"
+            3, /* Re-aim (lane14): 2 -> 3, F-E2E-SH-1 reclaim epoch end lapses pull+stage too (spawn_door.rs:1133,1145,1163 pairs) */
+            "HELLO bind + reclaim + CLOSE epoch ends must each lapse the stage"
         );
         // The mid-stage abandon lives inside the bound-sender arm.
         assert!(door.contains(
@@ -98,7 +98,7 @@ mod tests {
         // reclaim epoch end (and its lapse) retired.
         assert_eq!(
             door.matches("stage.lapse()").count(),
-            6, /* Re-aim (corr-probe-death-siblings): -1 — dead-tid reclaim lapse retired */ /* Re-aim (merge door-9): r1-corr's 8 lapse sites minus the duplicated non-ARG leg = 7 */
+            7, /* Re-aim (corr-probe-death-siblings): -1 — dead-tid reclaim lapse retired */ /* Re-aim (merge door-9): r1-corr's 8 lapse sites minus the duplicated non-ARG leg = 7 */ /* Re-aim (lane14): 6 -> 7, reclaim lapse restored by F-E2E-SH-1 re-arm (spawn_door.rs stage.lapse x7) */
             "stage.lapse() census drifted — audit every new site for sender scope"
         );
     }

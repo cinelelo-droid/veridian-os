@@ -236,12 +236,12 @@ mod tests {
         let fp = flat(&read_anchor(FASTPATH));
         assert_eq!(
             sys.matches("tcb.reply_thread=None;").count(),
-            5, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
+            6, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */ /* Re-aim (lane14): 5 -> 6, mod.rs tcb.reply_thread=None x6 flat -- L3/L8 spot-check */
             "slowpath reply_link consume census drifted"
         );
         assert_eq!(
             sched.matches("tcb.reply_thread=None;").count(),
-            6, /* Re-aim (merge-corr-ipc-fase3): reply envelope adds clear sites */
+            8, /* Re-aim (merge-corr-ipc-fase3): reply envelope adds clear sites */ /* Re-aim (lane14): 6 -> 8, scheduler.rs tcb.reply_thread=None x8 flat */
             "scheduler-side reply_link consume census drifted"
         );
         assert_eq!(

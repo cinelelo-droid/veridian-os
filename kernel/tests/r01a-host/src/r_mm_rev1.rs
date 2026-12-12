@@ -358,15 +358,15 @@ mod tests {
         // rollback_mmio_installs — the install and shootdown arms both
         // call it, and the helper carries both unmap+invlpg loops.
         assert!(
-            mm.matches("rollback_mmio_installs(first, chunk_start, &batch[..n])")
-                .count()
+            mm.matches("rollback_mmio_installs(first, chunk_start, &batch[..n], &journal, root)")
+                .count() /* Re-aim (lane14): call gained &journal+root (InstallJournal); both arms retained -- vmm.rs:283,300 */
                 == 2,
             "a rollback arm (install / shootdown) lost its whole-install rollback"
         );
-        let rb = fn_body(&v, "fn rollback_mmio_installs(first: u64, chunk_start: u64");
+        let rb = fn_body(&v, "fn rollback_mmio_installs("); /* Re-aim (lane14): signature now multi-line -- vmm.rs:326 */
         assert!(
-            rb.matches("unmap_page_no_flush(v)").count() == 2 && rb.contains("invlpg [{}]"),
-            "rollback_mmio_installs lost a per-page unmap + invlpg loop"
+            rb.matches("rollback_install(journal)").count() == 1 /* Re-aim (lane14): per-page unmap loop superseded by journal rollback -- vmm.rs:326+ */ && rb.contains("invlpg [{}]"),
+            "rollback_mmio_installs lost its journal rollback + invlpg loop"
         );
         assert!(
             mm.contains("Err(\"map_mmio_region: TLB shootdown failed; rolled back\")"),
