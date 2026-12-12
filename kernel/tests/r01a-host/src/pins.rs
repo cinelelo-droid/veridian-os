@@ -24,7 +24,8 @@
 /// - `ASM`: lines containing `asm!` (a line counts once).
 pub const KERNEL_SRC_FILES: usize = 252;
 /* Re-aim (lane14): 177_259 -> 177_389, leo7 port (7a80412e9, f1518207c) merged after the pins migration; recount verified by independent walk of kernel/src */
-pub const KERNEL_SRC_LOC: usize = 177_389;
+/* Re-aim (architect, batch3): 177_389 -> 177_458, lane7 map_page_no_flush EDIT lock + L8 follow-ups (wc -l of kernel/src/**/*.rs) */
+pub const KERNEL_SRC_LOC: usize = 177_458;
 /* Re-aim (lane14): 846 -> 847, leo7 zero_owned_frame_4k unsafe block in mm::usercopy */
 pub const KERNEL_SRC_UNSAFE: usize = 847;
 pub const KERNEL_SRC_ASM: usize = 176;
