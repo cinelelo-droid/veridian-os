@@ -13,6 +13,8 @@
 #   UNKNOWN (fail-closed) when qemu is not found or the kernel release
 #   cannot be determined -- never guess a backend.
 #   detect_boot_accel [qemu-bin] -> kvm | tcg | UNKNOWN (same probes).
+#   boot_qemu_cpu_model [qemu-bin] -> host,migratable=off | qemu64 | UNKNOWN
+#     (kvm/tcg/UNKNOWN from detect_boot_accel; TCG never uses host CPU).
 #
 # Probe-path overrides (fixture tests; production defaults shown):
 #   BOOT_BACKEND_QEMU_BIN=qemu-system-x86_64
@@ -45,6 +47,16 @@ _boot_backend_accel() {
 
 detect_boot_accel() {
     _boot_backend_accel "${1:-}"
+}
+
+boot_qemu_cpu_model() {
+    local accel
+    accel="$(_boot_backend_accel "${1:-}")"
+    case "$accel" in
+        kvm) echo "host,migratable=off" ;;
+        tcg) echo "qemu64" ;;
+        *) echo "UNKNOWN" ;;
+    esac
 }
 
 detect_boot_backend() {

@@ -7,6 +7,9 @@
 use crate::mm::address::{PhysAddr, VirtAddr, PAGE_SIZE};
 use crate::mm::vmm::{PageFlags, PageTableManager};
 use crate::serial_println;
+use spin::Mutex;
+
+const MAX_LOADED_PAGES: usize = 2048;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -50,6 +53,19 @@ struct LoadedPage {
     phys: PhysAddr,
     flags: PageFlags,
 }
+
+struct OverlapTable {
+    pages: [Option<LoadedPage>; MAX_LOADED_PAGES],
+    count: usize,
+}
+
+static ELF_OVERLAP_TABLE: Mutex<OverlapTable> = Mutex::new(OverlapTable {
+    pages: [const { None }; MAX_LOADED_PAGES],
+    count: 0,
+});
+
+/// Serializes `load_elf` so only one overlap table is in use at a time.
+static ELF_LOAD_SERIAL: Mutex<()> = Mutex::new(());
 
 fn segment_page_flags(p_flags: u32) -> PageFlags {
     let mut flags = PageFlags::USER | PageFlags::PRESENT | PageFlags::ACCESSED;
@@ -131,11 +147,11 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
 
     let mut vspace = PageTableManager::new_for_process(pml4_phys);
 
-    // Use stack array to track loaded pages and avoid dynamic allocation
-    const MAX_LOADED_PAGES: usize = 512;
-    let mut loaded_pages: [Option<LoadedPage>; MAX_LOADED_PAGES] =
-        [const { None }; MAX_LOADED_PAGES];
-    let mut loaded_pages_count = 0;
+    let _load_serial = ELF_LOAD_SERIAL.lock();
+    {
+        let mut table = ELF_OVERLAP_TABLE.lock();
+        table.count = 0;
+    }
 
     for i in 0..phdr_num {
         let entry_start = phdr_offset.checked_add(i.checked_mul(phdr_size)?)?;
@@ -209,56 +225,97 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
                     & !(PAGE_SIZE as u64 - 1);
                 let vaddr = VirtAddr(vaddr_page);
 
-                let mut existing_idx = None;
-                for idx in 0..loaded_pages_count {
-                    if let Some(ref p) = loaded_pages[idx] {
-                        if p.vaddr_page == vaddr_page {
-                            existing_idx = Some(idx);
-                            break;
-                        }
-                    }
+                enum PagePlan {
+                    Existing {
+                        idx: usize,
+                        phys: PhysAddr,
+                        merged_flags: PageFlags,
+                        needs_remap: bool,
+                    },
+                    New,
                 }
 
-                let phys = if let Some(idx) = existing_idx {
-                    let existing = loaded_pages[idx].as_mut().unwrap();
-                    let merged_flags = merge_page_flags(existing.flags, seg_flags)?;
-                    if merged_flags.bits() != existing.flags.bits() {
+                let plan = {
+                    let table = ELF_OVERLAP_TABLE.lock();
+                    let mut existing_idx = None;
+                    for idx in 0..table.count {
+                        if let Some(ref p) = table.pages[idx] {
+                            if p.vaddr_page == vaddr_page {
+                                existing_idx = Some(idx);
+                                break;
+                            }
+                        }
+                    }
+
+                    if let Some(idx) = existing_idx {
+                        let existing = table.pages[idx].as_ref().unwrap();
+                        let merged_flags = match merge_page_flags(existing.flags, seg_flags) {
+                            Some(f) => f,
+                            None => return None,
+                        };
+                        let needs_remap = merged_flags.bits() != existing.flags.bits();
+                        PagePlan::Existing {
+                            idx,
+                            phys: existing.phys,
+                            merged_flags,
+                            needs_remap,
+                        }
+                    } else {
+                        PagePlan::New
+                    }
+                };
+
+                let phys = match plan {
+                    PagePlan::Existing {
+                        idx,
+                        phys,
+                        merged_flags,
+                        needs_remap,
+                    } => {
+                        if needs_remap {
+                            vspace
+                                .map_page(vaddr, phys, merged_flags)
+                                .expect("Failed to remap ELF segment page");
+                        }
+                        let mut table = ELF_OVERLAP_TABLE.lock();
+                        table.pages[idx].as_mut().unwrap().flags = merged_flags;
+                        phys
+                    }
+                    PagePlan::New => {
+                        let frame = crate::mm::pmm::PMM
+                            .lock()
+                            .allocate_with_color(0, cache_color)
+                            .expect("Failed to allocate physical frame for ELF segment");
+
+                        let direct_ptr = frame
+                            .as_u64()
+                            .checked_add(crate::mm::address::DIRECT_MAP_OFFSET)?
+                            as *mut u8;
+                        unsafe {
+                            core::ptr::write_bytes(direct_ptr, 0, PAGE_SIZE as usize);
+                        }
+
                         vspace
-                            .map_page(vaddr, existing.phys, merged_flags)
-                            .expect("Failed to remap ELF segment page");
-                        existing.flags = merged_flags;
-                    }
-                    existing.phys
-                } else {
-                    let frame = crate::mm::pmm::PMM
-                        .lock()
-                        .allocate_with_color(0, cache_color)
-                        .expect("Failed to allocate physical frame for ELF segment");
+                            .map_page(vaddr, frame, seg_flags)
+                            .expect("Failed to map ELF segment page");
 
-                    let direct_ptr = frame
-                        .as_u64()
-                        .checked_add(crate::mm::address::DIRECT_MAP_OFFSET)?
-                        as *mut u8;
-                    unsafe {
-                        core::ptr::write_bytes(direct_ptr, 0, PAGE_SIZE as usize);
+                        let mut table = ELF_OVERLAP_TABLE.lock();
+                        if table.count >= MAX_LOADED_PAGES {
+                            serial_println!(
+                                "[ELF] loaded_pages array capacity exceeded (max {} pages)",
+                                MAX_LOADED_PAGES
+                            );
+                            return None;
+                        }
+                        let slot = table.count;
+                        table.pages[slot] = Some(LoadedPage {
+                            vaddr_page,
+                            phys: frame,
+                            flags: seg_flags,
+                        });
+                        table.count += 1;
+                        frame
                     }
-
-                    vspace
-                        .map_page(vaddr, frame, seg_flags)
-                        .expect("Failed to map ELF segment page");
-                    if loaded_pages_count >= MAX_LOADED_PAGES {
-                        serial_println!(
-                            "[ELF] loaded_pages array capacity exceeded (max 512 pages)"
-                        );
-                        return None;
-                    }
-                    loaded_pages[loaded_pages_count] = Some(LoadedPage {
-                        vaddr_page,
-                        phys: frame,
-                        flags: seg_flags,
-                    });
-                    loaded_pages_count += 1;
-                    frame
                 };
 
                 // Copy the segment slice that intersects this page.

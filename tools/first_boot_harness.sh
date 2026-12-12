@@ -15,8 +15,9 @@
 # Present: delegates to the runbook profile
 #   tools/phase2_boot_run.sh run --smp 1 --run-id <id> --out <DIR>
 # (which builds the ESP and runs `timeout --foreground 90s
-# qemu-system-x86_64 -accel kvm -cpu host,migratable=off -machine q35
-# -m 256M ...`). That present path is UNVERIFIED on the authoring host
+# qemu-system-x86_64 -accel kvm|tcg -cpu host,migratable=off|qemu64
+# -machine q35 -m 256M ...` per boot_backend.sh probes). That present path
+# is UNVERIFIED on the authoring host
 # (no QEMU there; runbook sec.3) -- this script says so on every present
 # run, and --check-only exercises detection only.
 #
@@ -118,7 +119,7 @@ if [[ "$dry_run" -eq 1 ]]; then
             echo "missing: $item"
         done
     fi
-    echo "profile=tools/phase2_boot_run.sh run --smp 1 (timeout 90s, -accel kvm, q35, 256M)"
+    echo "profile=tools/phase2_boot_run.sh run --smp 1 (timeout 90s, -accel ${accel_label}, q35, 256M)"
     echo "command=$runner run --smp $smp --run-id ${run_id:-<cell>-<runNN>} --out ${out:-<DIR>}"
     if [[ ${#missing[@]} -gt 0 ]]; then
         echo "install: sudo apt install qemu-system-x86 ovmf"
@@ -148,7 +149,8 @@ echo "qemu=$qemu_path"
 echo "qemu_version=$("$qemu_path" --version 2>/dev/null | head -n 1)"
 echo "backend=$(detect_boot_backend "$qemu_path")"
 echo "ovmf=$ovmf_desc"
-echo "profile=tools/phase2_boot_run.sh run --smp 1 (timeout 90s, -accel kvm, q35, 256M)"
+accel_label="$(detect_boot_accel "$qemu_path")"
+echo "profile=tools/phase2_boot_run.sh run --smp 1 (timeout 90s, -accel ${accel_label}, q35, 256M)"
 echo "NOTE=present path UNVERIFIED on authoring host (no QEMU there, runbook sec.3); delegation below is unobserved"
 
 if [[ "$check_only" -eq 1 ]]; then

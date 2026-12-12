@@ -95,15 +95,15 @@ append_sidecar() {
     # Backend provenance: the finished run's own sidecar wins; otherwise
     # detect live. accel follows the backend suffix; anything else is
     # fail-closed UNKNOWN (never the historical hardcoded WSL2-KVM).
-    local backend_label accel_label env_string
+    local backend_label accel_label cpu_label env_string
     backend_label="$(grep -m1 '^backend=' "$sidecar" 2>/dev/null | cut -d= -f2- || true)"
     [[ -n "$backend_label" ]] || backend_label="$(detect_boot_backend)"
     case "$backend_label" in
-        *-KVM) accel_label="kvm" ;;
-        *-TCG) accel_label="tcg" ;;
-        *) backend_label="UNKNOWN"; accel_label="UNKNOWN" ;;
+        *-KVM) accel_label="kvm"; cpu_label="host,migratable=off" ;;
+        *-TCG) accel_label="tcg"; cpu_label="qemu64" ;;
+        *) backend_label="UNKNOWN"; accel_label="UNKNOWN"; cpu_label="UNKNOWN" ;;
     esac
-    env_string="WS4-CANON-1|qemu=${qemu_ver}|accel=${accel_label}|cpu=host,migratable=off|machine=q35|mem=256M|smp=${smp}|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=${backend_label}|host=${host_kernel}"
+    env_string="WS4-CANON-1|qemu=${qemu_ver}|accel=${accel_label}|cpu=${cpu_label}|machine=q35|mem=256M|smp=${smp}|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=${backend_label}|host=${host_kernel}"
     {
         echo "ws4_run_id=${run_id}"
         echo "ws4_runner_exit=${runner_rc}"

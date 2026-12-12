@@ -488,6 +488,20 @@ else
     bad "detect_boot_accel grid (absent=$accel_unknown vmx=$accel_vmx)"
 fi
 
+cpu_kvm=$(BOOT_BACKEND_KVM_DEV="$TMP/fake-kvm" \
+    BOOT_BACKEND_CPUINFO="$TMP/cpuinfo-svm" bash -c \
+    'source "$1"; boot_qemu_cpu_model "$2"' _ "$ROOT/tools/boot_backend.sh" "$TMP/bin/qemu-system-x86_64" 2>&1)
+cpu_tcg=$(BOOT_BACKEND_KVM_DEV="$TMP/no-such-kvm" bash -c \
+    'source "$1"; boot_qemu_cpu_model "$2"' _ "$ROOT/tools/boot_backend.sh" "$TMP/bin/qemu-system-x86_64" 2>&1)
+cpu_unknown=$(BOOT_BACKEND_KVM_DEV="$TMP/fake-kvm" \
+    BOOT_BACKEND_CPUINFO="$TMP/cpuinfo-svm" bash -c \
+    'source "$1"; boot_qemu_cpu_model "$2"' _ "$ROOT/tools/boot_backend.sh" "/nonexistent/qemu-system-x86_64" 2>&1)
+if [[ "$cpu_kvm" == "host,migratable=off" && "$cpu_tcg" == "qemu64" && "$cpu_unknown" == "UNKNOWN" ]]; then
+    ok "boot_qemu_cpu_model: kvm+svm -> host,migratable=off, missing kvm dev -> qemu64, absent qemu -> UNKNOWN"
+else
+    bad "boot_qemu_cpu_model grid (kvm=$cpu_kvm tcg=$cpu_tcg absent=$cpu_unknown)"
+fi
+
 # 25. append_sidecar producer fixture: extract the function block
 #     verbatim from phase2_boot_run.sh and evaluate it under a stub
 #     env (temp run dir, chosen runner rc, stub detect_boot_backend,
@@ -567,6 +581,7 @@ sidecar_case() {
 }
 
 S10_RECORDED_RE='^ws4_recorded_at=[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$'
+S10_WS4_ENV_CPU_RE='(host,migratable=off|qemu64|UNKNOWN)'
 
 check_sidecar_case() {
     # env_string mirror below is copied from tools/s10_matrix.sh run_tier
@@ -575,9 +590,15 @@ check_sidecar_case() {
     # $7 want accel $8 want backend $9 qemu ${10} host
     local label="$1" f="$2" S="$3" want_rc="$4" want_ns="$5" want_ms="$6" \
         want_accel="$7" want_backend="$8" qemu_c="$9" host_c="${10}"
-    local env_accel="" env_backend=""
+    local env_accel="" env_backend="" want_cpu=""
     env_accel="$(grep -m1 '^ws4_env_string=' "$f" 2>/dev/null | tr '|' '\n' | sed -n 's/^accel=//p' | head -n 1)"
     env_backend="$(grep -m1 '^ws4_env_string=' "$f" 2>/dev/null | tr '|' '\n' | sed -n 's/^backend=//p' | head -n 1)"
+    case "$want_accel" in
+        kvm) want_cpu="host,migratable=off" ;;
+        tcg) want_cpu="qemu64" ;;
+        UNKNOWN) want_cpu="UNKNOWN" ;;
+        *) want_cpu="INVALID" ;;
+    esac
     if grep -q "^ws4_run_id=smp$S-m$" "$f" \
         && grep -qE '^ws4_runner_exit=[0-9]+$' "$f" \
         && grep -qxF "ws4_runner_exit=$want_rc" "$f" \
@@ -587,8 +608,8 @@ check_sidecar_case() {
         && grep -qxF "ws4_wall_time_ms=$want_ms" "$f" \
         && grep -qE "$S10_RECORDED_RE" "$f" \
         && grep -qxF 'ws4_recorded_at=2026-01-01T00:01:30Z' "$f" \
-        && grep -qE "^ws4_env_string=WS4-CANON-1[|]qemu=[^|]+[|]accel=(kvm|tcg|UNKNOWN)[|]cpu=host,migratable=off[|]machine=q35[|]mem=256M[|]smp=$S[|]features=r02b-i3ar2-linearizable[|]timeout=90s[|]ovmf=4M[|]backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)[|]host=[^|]+$" "$f" \
-        && grep -qxF "ws4_env_string=WS4-CANON-1|qemu=$qemu_c|accel=$want_accel|cpu=host,migratable=off|machine=q35|mem=256M|smp=$S|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=$want_backend|host=$host_c" "$f" \
+        && grep -qE "^ws4_env_string=WS4-CANON-1[|]qemu=[^|]+[|]accel=(kvm|tcg|UNKNOWN)[|]cpu=${S10_WS4_ENV_CPU_RE}[|]machine=q35[|]mem=256M[|]smp=$S[|]features=r02b-i3ar2-linearizable[|]timeout=90s[|]ovmf=4M[|]backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)[|]host=[^|]+$" "$f" \
+        && grep -qxF "ws4_env_string=WS4-CANON-1|qemu=$qemu_c|accel=$want_accel|cpu=$want_cpu|machine=q35|mem=256M|smp=$S|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=$want_backend|host=$host_c" "$f" \
         && { case "$env_accel/$env_backend" in kvm/*-KVM|tcg/*-TCG|UNKNOWN/UNKNOWN) true ;; *) false ;; esac; }; then
         ok "$label"
     else
@@ -627,7 +648,7 @@ sidecar_case fookvm 2 smp2-m FOO-KVM FOO-KVM timefile 124 "8.2.2" "6.8.0-test"
 # canonical s10 mirror from tools/s10_matrix.sh rejects it: backend must
 # be one of the five canonical labels at its field boundary.
 if grep -qxF "ws4_env_string=WS4-CANON-1|qemu=8.2.2|accel=kvm|cpu=host,migratable=off|machine=q35|mem=256M|smp=2|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=FOO-KVM|host=6.8.0-test" "$SIDECAR_CASE_FILE" \
-    && ! grep -qE "^ws4_env_string=WS4-CANON-1[|]qemu=[^|]+[|]accel=(kvm|tcg|UNKNOWN)[|]cpu=host,migratable=off[|]machine=q35[|]mem=256M[|]smp=2[|]features=r02b-i3ar2-linearizable[|]timeout=90s[|]ovmf=4M[|]backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)[|]host=[^|]+$" "$SIDECAR_CASE_FILE"; then
+    && ! grep -qE "^ws4_env_string=WS4-CANON-1[|]qemu=[^|]+[|]accel=(kvm|tcg|UNKNOWN)[|]cpu=${S10_WS4_ENV_CPU_RE}[|]machine=q35[|]mem=256M[|]smp=2[|]features=r02b-i3ar2-linearizable[|]timeout=90s[|]ovmf=4M[|]backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)[|]host=[^|]+$" "$SIDECAR_CASE_FILE"; then
     ok "append_sidecar: non-canonical FOO-KVM preserved verbatim by writer but rejected RED by canonical s10 mirror"
 else
     bad "append_sidecar: FOO-KVM writer preservation or canonical s10 mirror rejection missing"
