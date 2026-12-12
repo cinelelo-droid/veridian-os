@@ -53,7 +53,7 @@ use libveridian::types::{
 };
 use veridian_shared::d3_contract::{
     D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_ACK, D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR,
-    D3_OP_HELLO,
+    D3_OP_CLOSE, D3_OP_HELLO,
     D3_OP_LOAD_RANGE, D3_OP_NEXT, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE,
 };
 use veridian_shared::slot_layout::{
@@ -296,6 +296,11 @@ fn domain_boot(s: ServiceSlots) -> ! {
         park();
     }
     print("[VFS] blk provider endpoint ok\n");
+    // L2 lease (2026-12-12): the blk provider is single-requester. The
+    // vfs no longer holds the epoch for its lifetime -- every range op
+    // opens and closes its own (blk_lease_open/close below), so another
+    // provider client (blkfs) can share the disk between vfs requests.
+    blk_lease_close(blk_ep);
 
     // 3. Mount the fixed-layout FS THROUGH the looked-up door — the
     //    provider hops are direct reply-bound SYS_CALL/D3_OP_NEXT legs
@@ -542,7 +547,40 @@ fn reply_one(ep: u64, word: u64, out: &mut [u64; 16]) -> u64 {
 // a dropped reply means the provider may have advanced its stream
 // cursor, so the only idempotent re-drive is the whole range.
 
+/// L2 lease: open a blk epoch for one range op. A foreign open epoch
+/// answers `busy` (D3_OP_ERR) -- bounded yield-retry, same budget as
+/// every other provider leg. A same-sender re-HELLO is resend-safe.
+fn blk_lease_open(ep: u64) -> bool {
+    for _ in 0..PROVIDER_RETRIES {
+        if call_words(ep, &[D3_OP_HELLO, 0, 0, 0, 0, 0, 0, 0]) == D3_OP_ACK {
+            return true;
+        }
+        yield_now();
+    }
+    false
+}
+
+/// L2 lease: close our epoch. CLOSE is idempotent (ACK with no open
+/// session), so a retried CLOSE after a dropped ACK converges.
+fn blk_lease_close(ep: u64) {
+    for _ in 0..PROVIDER_RETRIES {
+        if call_words(ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]) == D3_OP_ACK {
+            return;
+        }
+        yield_now();
+    }
+}
+
 fn domain_read_range(ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsResult<()> {
+    if !blk_lease_open(ep) {
+        return Err(VfsError::IoError);
+    }
+    let r = domain_read_range_leased(ep, lba, count, buf);
+    blk_lease_close(ep);
+    r
+}
+
+fn domain_read_range_leased(ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsResult<()> {
     // class3-corr (F-C3C-2): refuse a count whose byte extent wraps —
     // `count * 512` was unchecked; a wrapped stream bound would
     // truncate the pull and desync the provider cursor forever.
@@ -607,6 +645,15 @@ fn domain_write_range(ep: u64, lba: u64, data: &[u8]) -> VfsResult<()> {
     if data.is_empty() || data.len() % 512 != 0 {
         return Err(VfsError::IoError);
     }
+    if !blk_lease_open(ep) {
+        return Err(VfsError::IoError);
+    }
+    let r = domain_write_range_leased(ep, lba, data);
+    blk_lease_close(ep);
+    r
+}
+
+fn domain_write_range_leased(ep: u64, lba: u64, data: &[u8]) -> VfsResult<()> {
     let mut off = 0usize;
     while off < data.len() {
         let mut msg = [0u64; 8];
