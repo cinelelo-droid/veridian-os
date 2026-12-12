@@ -190,6 +190,7 @@ jobs:
           # alpha/l2-vfs: the D3 serve-op cores and the blk admission rules
           # became host-testable libraries; their suites are part of the gate.
           - crates/tmpfs-core
+          - crates/blkfs-core
           - crates/vfs-server-core
           - crates/virtio-blk-core
     steps:
