@@ -275,6 +275,7 @@ PROBE_PS_ROWS=(
     "vfs_server"
     "console"
     "tmpfs"
+    "blkfs"
     "shell"
     "bootcheck"
 )

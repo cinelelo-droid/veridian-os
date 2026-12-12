@@ -127,7 +127,11 @@ fn raw_write(ep: u64, lba: u64, data: &[u8; 512]) -> bool {
             let base = off + i * 8;
             let mut wb = [0u8; 8];
             let take = 512usize.saturating_sub(base).min(8);
-            wb[..take].copy_from_slice(&data[base..base + take]);
+            // base pode passar de 512 no ultimo chunk (off=480, i=5): fatia vazia
+            // em indice > len entra em panic -- so copia se houver bytes.
+            if take > 0 {
+                wb[..take].copy_from_slice(&data[base..base + take]);
+            }
             msg[2 + i] = u64::from_le_bytes(wb);
         }
         let mut acked = false;

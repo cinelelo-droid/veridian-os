@@ -63,3 +63,9 @@ Boot com o `blkfs` (smoke, TCG-local): `[#PF-EMERG] cr2=rsp=0x7ffffffebfc8` — 
 ### 2.º achado: contenção do lease (vfs x blkfs)
 
 Com a stack corrigida o `blkfs` arrancou (`[BLKFS] alive`, `blk door resolved`) mas falhou `FAIL reason=mount` (linha proibida do smoke) enquanto o vfs fazia mount: o blk lapsa o cursor de pull em QUALQUER op != NEXT, logo o HELLO `busy` de um requester em polling destrói o pull em curso do outro (aprox. 35 `[D3] ERR op=0x30 reason=busy`). Correção no lado do blkfs: recuo de 256 yields entre sondagens de HELLO, 200 ciclos lease+op completos por setor. Se o vfs continuar a sondar sem recuo e isto não bastar, a alteração pedida ao `vfs_server` é: em `blk_lease_open`, após cada resposta != ACK, fazer `for _ in 0..256 { yield_now(); }` em vez de um único `yield_now()` (e subir o limite de tentativas para ~20000).
+
+### 3.º achado e estado dos boots (slot 1)
+
+- Com a correção do blk (`9c363fcfd4`) a contenção de lease desapareceu, mas o `blkfs` entrou em `[BLKFS] PANIC` no format: `raw_write` fatiava `data[base..base+0]` com `base=520 > 512` (último chunk, off=480 i=5). Corrigido (`if take > 0`). (O mesmo padrão existe em `vfs_server::domain_write_range`, não exercido hoje porque o vfs nunca escreve; aviso ao arquitecto.)
+- Boot TCG-local com o ESP corrigido: `[BLKFS] alive` → `blk door resolved` → `formatted region` → `region lba=8192 sectors=8192 files=8 cap=523776` → `blkfs registered` → `serving door=97`; `[SHELL] prompt up`; probes: `ls` (vfs=4, tmpfs=0), `ps` com `pid 6 live blkfs`, `run bye 7` → `exited code=7`, `run nosuchprobe` → PASS. O smoke exigia o census exacto de `ps`: `blkfs` acrescentado a `PROBE_PS_ROWS` (nova linha viva por omissão).
+- Classe: BOOTED (arranque, formato, registo e serviço do blkfs; smoke default ainda sem veredito `PASS` final no momento deste relatório). 2 boots de persistência: pendentes.
