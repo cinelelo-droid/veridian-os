@@ -55,17 +55,26 @@ impl Notification {
     }
 
     fn pop_wait(&mut self) -> Option<TcbIdentity> {
-        loop {
+        // Notification and endpoint queues share prev_blocked/next_blocked.
+        // Only a BlockedOnNotification head is a waiter. Any other head is
+        // unlinked and skipped so a signal cannot finish an endpoint receive.
+        for _ in 0..MAX_THREADS {
             let idx = self.head?;
 
-            let (next, dying, generation) = match THREADS[idx].lock().as_ref() {
-                Some(entry) => (entry.tcb.next_blocked, entry.tcb.dying, entry.tcb.generation),
+            let (next, dying, generation, waiting) = match THREADS[idx].lock().as_ref() {
+                Some(entry) => (
+                    entry.tcb.next_blocked,
+                    entry.tcb.dying,
+                    entry.tcb.generation,
+                    entry.tcb.state == ThreadState::BlockedOnNotification,
+                ),
                 None => {
                     self.head = None;
                     self.tail = None;
                     return None;
                 }
             };
+            let next = if next == Some(idx) { None } else { next };
 
             if let Some(next_idx) = next {
                 if let Some(ref mut entry) = *THREADS[next_idx].lock() {
@@ -82,11 +91,14 @@ impl Notification {
                 entry.tcb.next_blocked = None;
             }
 
-            if dying {
+            if dying || !waiting {
                 continue;
             }
             return Some(TcbIdentity::new(idx, generation));
         }
+        self.head = None;
+        self.tail = None;
+        None
     }
 
     pub fn remove_thread(&mut self, thread_idx: usize) -> bool {

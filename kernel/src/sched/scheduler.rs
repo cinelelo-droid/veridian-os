@@ -2530,6 +2530,13 @@ pub fn unblock_thread_exact(thread_idx: usize, generation: u64) -> bool {
             ThreadState::BlockedOnSend
             | ThreadState::BlockedOnReceive
             | ThreadState::BlockedOnNotification => {
+                // An endpoint receive becomes runnable only after the reply
+                // has been stored. A notification signal must not finish it.
+                if entry.tcb.state == ThreadState::BlockedOnReceive
+                    && entry.tcb.pending_ipc.is_none()
+                {
+                    return false;
+                }
                 if entry.tcb.active_on_cpu.is_some() {
                     // The endpoint published the wait state but block_current
                     // has not installed the SwitchingOut fence yet. Defer the
