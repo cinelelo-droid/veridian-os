@@ -51,7 +51,10 @@
 //! earliest of: the pull reaching the staged end — the `D3_OP_NEXT`
 //! whose offset sits at/past `len` replies `D3_OP_DONE`, and a lapsed
 //! cursor is exactly that state, so an idle NEXT is always DONE; the
-//! arrival of any op that is not `D3_OP_NEXT` — the stream is thereby
+//! arrival of any op that is not `D3_OP_NEXT` from the bound rider set
+//! (or any op while no epoch is open; amended 2026-12-12, L2 lease: a
+//! foreign-tid op is refused `busy` and changes no state — it does NOT
+//! lapse the bound requester's pull) — the stream is thereby
 //! abandoned, and the arriving op is dispatched on its own merits,
 //! never answered with residual stream words; any `D3_OP_ERR` reply;
 //! `D3_OP_CLOSE`; or the epoch otherwise ending. A lapsed cursor
