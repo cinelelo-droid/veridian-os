@@ -56,18 +56,33 @@ impl Notification {
 
     fn pop_wait(&mut self) -> Option<TcbIdentity> {
         // Notification and endpoint queues share prev_blocked/next_blocked.
-        // Only a BlockedOnNotification head is a waiter. Any other head is
-        // unlinked and skipped so a signal cannot finish an endpoint receive.
+        // A waiter is BlockedOnNotification, or SwitchingOut toward that
+        // state: block_current publishes SwitchingOut before completion
+        // records BlockedOnNotification, and a signal in that window must
+        // still hand the identity to unblock_thread_exact so the wake is
+        // deferred on the switch fence. Any other head is unlinked and
+        // skipped so a signal cannot finish an endpoint receive.
         for _ in 0..MAX_THREADS {
             let idx = self.head?;
 
             let (next, dying, generation, waiting) = match THREADS[idx].lock().as_ref() {
-                Some(entry) => (
-                    entry.tcb.next_blocked,
-                    entry.tcb.dying,
-                    entry.tcb.generation,
-                    entry.tcb.state == ThreadState::BlockedOnNotification,
-                ),
+                Some(entry) => {
+                    let switching_to_notification = entry.tcb.state == ThreadState::SwitchingOut
+                        && entry
+                            .tcb
+                            .switch_out
+                            .map(|switch| {
+                                switch.target.state() == ThreadState::BlockedOnNotification
+                            })
+                            .unwrap_or(false);
+                    (
+                        entry.tcb.next_blocked,
+                        entry.tcb.dying,
+                        entry.tcb.generation,
+                        entry.tcb.state == ThreadState::BlockedOnNotification
+                            || switching_to_notification,
+                    )
+                }
                 None => {
                     self.head = None;
                     self.tail = None;
