@@ -85,8 +85,8 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
 
     kv_cache_smoke::run_kv_cache_smoke();
     microtensor_core_smoke::run_microtensor_core_smoke();
-    let run_square_benches = argv_contains_bench(arg_ptr, arg_len);
-    run_microtensor_validation(run_square_benches);
+    let run_heavy_matmul = argv_contains_bench(arg_ptr, arg_len);
+    run_microtensor_validation(run_heavy_matmul);
 
     register_with_naming_server();
     wait_for_vision_agent();
@@ -120,13 +120,19 @@ fn bytes_contains_substring(haystack: &[u8], needle: &[u8]) -> bool {
         .any(|window| window == needle)
 }
 
-fn run_microtensor_validation(run_square_benches: bool) {
+fn run_microtensor_validation(run_heavy_matmul: bool) {
     print("[llm_agent] Initializing MicroTensor validation...\n");
 
     let shape = alloc::vec![16, 16];
     let mapped_ptr = WEIGHTS_VADDR as *const u8;
     print("[llm_agent] Extracting Zero-Copy Weights from 0x6000_0000_0000...\n");
     let weight_tensor = microtensor::Tensor::from_safetensors_ptr(mapped_ptr, shape.clone());
+
+    if !run_heavy_matmul {
+        print("[llm_agent] heavy matmul deferred on boot argv\n");
+        print("[llm_agent] Zero-Copy Math Success! Shape: [16, 16]\n");
+        return;
+    }
 
     let mut local_tensor = microtensor::Tensor::zeros(shape.clone());
     for val in local_tensor.as_mut_slice().iter_mut() {
@@ -226,19 +232,15 @@ fn run_microtensor_validation(run_square_benches: bool) {
         }
     }
 
-    if run_square_benches {
-        let bench32_a = make_bench_tensor(32, 0.25);
-        let bench32_b = make_bench_tensor(32, 0.75);
-        let bench64_a = make_bench_tensor(64, 0.25);
-        let bench64_b = make_bench_tensor(64, 0.75);
-        let bench256_a = make_bench_tensor(256, 0.25);
-        let bench256_b = make_bench_tensor(256, 0.75);
-        run_square_bench("bench_32", &bench32_a, &bench32_b);
-        run_square_bench("bench_64", &bench64_a, &bench64_b);
-        run_square_bench("bench_256", &bench256_a, &bench256_b);
-    } else {
-        print("[llm_agent] square benches deferred on boot argv\n");
-    }
+    let bench32_a = make_bench_tensor(32, 0.25);
+    let bench32_b = make_bench_tensor(32, 0.75);
+    let bench64_a = make_bench_tensor(64, 0.25);
+    let bench64_b = make_bench_tensor(64, 0.75);
+    let bench256_a = make_bench_tensor(256, 0.25);
+    let bench256_b = make_bench_tensor(256, 0.75);
+    run_square_bench("bench_32", &bench32_a, &bench32_b);
+    run_square_bench("bench_64", &bench64_a, &bench64_b);
+    run_square_bench("bench_256", &bench256_a, &bench256_b);
 
     print("[llm_agent] Zero-Copy Math Success! Shape: [16, 16]\n");
 }

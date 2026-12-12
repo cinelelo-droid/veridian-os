@@ -590,9 +590,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         Some(resumed_idx),
                     );
                     let Some(pending) = pending else {
-                        // Woken up without pending IPC. Might be fastpath direct copy
-                        // or other valid wake up. Preserve the frame.
-                        return unsafe { core::ptr::read_volatile(&frame.rax) };
+                        // No copyout ran. frame.rax is still the SYS_RECV
+                        // number, and userspace stores that as word0 of a
+                        // zeroed RecvOutput. That is not a message.
+                        return u64::MAX;
                     };
 
                     let is_syscall = scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
@@ -3280,9 +3281,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // staged copy instead of tcb.ipc_badge.
             msg.badge = endpoint_cap.badge;
 
-            let receiver =
-                crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| ep.pop_recv())
-                    .flatten();
+            let receiver = crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                // Same rule as IpcEndpoint::send: the caller is not a
+                // receiver of its own send. Unlink that head and keep walking.
+                let mut hops = 0;
+                loop {
+                    if hops >= scheduler::MAX_THREADS {
+                        break None;
+                    }
+                    hops += 1;
+                    match ep.pop_recv() {
+                        Some(peer) if peer.idx == sender_idx => continue,
+                        other => break other,
+                    }
+                }
+            })
+            .flatten();
 
             if let Some(crate::ipc::endpoint::PoppedPeer {
                 idx: rx_idx,

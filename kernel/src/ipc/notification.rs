@@ -55,17 +55,41 @@ impl Notification {
     }
 
     fn pop_wait(&mut self) -> Option<TcbIdentity> {
-        loop {
+        // Notification and endpoint queues share prev_blocked/next_blocked.
+        // A waiter is BlockedOnNotification, or SwitchingOut toward that
+        // state: block_current publishes SwitchingOut before completion
+        // records BlockedOnNotification, and a signal in that window must
+        // still hand the identity to unblock_thread_exact so the wake is
+        // deferred on the switch fence. Any other head is unlinked and
+        // skipped so a signal cannot finish an endpoint receive.
+        for _ in 0..MAX_THREADS {
             let idx = self.head?;
 
-            let (next, dying, generation) = match THREADS[idx].lock().as_ref() {
-                Some(entry) => (entry.tcb.next_blocked, entry.tcb.dying, entry.tcb.generation),
+            let (next, dying, generation, waiting) = match THREADS[idx].lock().as_ref() {
+                Some(entry) => {
+                    let switching_to_notification = entry.tcb.state == ThreadState::SwitchingOut
+                        && entry
+                            .tcb
+                            .switch_out
+                            .map(|switch| {
+                                switch.target.state() == ThreadState::BlockedOnNotification
+                            })
+                            .unwrap_or(false);
+                    (
+                        entry.tcb.next_blocked,
+                        entry.tcb.dying,
+                        entry.tcb.generation,
+                        entry.tcb.state == ThreadState::BlockedOnNotification
+                            || switching_to_notification,
+                    )
+                }
                 None => {
                     self.head = None;
                     self.tail = None;
                     return None;
                 }
             };
+            let next = if next == Some(idx) { None } else { next };
 
             if let Some(next_idx) = next {
                 if let Some(ref mut entry) = *THREADS[next_idx].lock() {
@@ -82,11 +106,14 @@ impl Notification {
                 entry.tcb.next_blocked = None;
             }
 
-            if dying {
+            if dying || !waiting {
                 continue;
             }
             return Some(TcbIdentity::new(idx, generation));
         }
+        self.head = None;
+        self.tail = None;
+        None
     }
 
     pub fn remove_thread(&mut self, thread_idx: usize) -> bool {
@@ -160,8 +187,17 @@ impl Notification {
             self.word = 0;
             Some(val)
         } else {
+            // A signal pops a waiter, drops the capability lock, then calls
+            // wait again. Another CPU can consume the word in that window.
+            // The popped thread may still be SwitchingOut toward
+            // BlockedOnNotification. Overwriting that state makes
+            // complete_switch_out_record treat the fence as stale and the
+            // outgoing CPU never publishes the context. Leave SwitchingOut
+            // alone and only re-queue the waiter.
             if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
-                entry.tcb.state = ThreadState::BlockedOnNotification;
+                if entry.tcb.state != ThreadState::SwitchingOut {
+                    entry.tcb.state = ThreadState::BlockedOnNotification;
+                }
             }
             self.push_wait(thread_idx);
             None
