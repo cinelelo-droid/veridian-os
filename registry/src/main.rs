@@ -29,6 +29,8 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
     // Initial receive (no reply)
     ipc_receive(endpoint, &mut out);
 
+    let mut consecutive_reply_failures = 0u32;
+
     loop {
         let mut reply_msg = MessageRegisters::empty();
 
@@ -89,7 +91,9 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
         if status != 0 {
             // Very hacky debug prints
             print("[registry] Returning error status! Words: ");
-            if status == 2 {
+            if status == 1 {
+                print("NOT_FOUND\n");
+            } else if status == 2 {
                 print("BAD_REQUEST\n");
             } else if status == 3 {
                 print("REGISTRY_FULL\n");
@@ -116,9 +120,16 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
 
         let rr = ipc_reply_recv(endpoint, &reply_msg, &mut out, 0);
         if rr == u64::MAX {
-            print("[registry] ipc_reply_recv failed; server loop ending\n");
-            break;
+            consecutive_reply_failures += 1;
+            if consecutive_reply_failures >= 8 {
+                print("[registry] ipc_reply_recv failed; server loop ending\n");
+                break;
+            }
+            print("[registry] ipc_reply_recv failed; receiving again\n");
+            ipc_receive(endpoint, &mut out);
+            continue;
         }
+        consecutive_reply_failures = 0;
     }
 
     // Server contract broken: idle instead of returning from a `!` entry.
