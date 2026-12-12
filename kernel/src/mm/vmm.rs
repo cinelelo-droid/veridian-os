@@ -1038,6 +1038,8 @@ impl PageTableManager {
         phys: PhysAddr,
         flags: PageFlags,
     ) -> Result<(), &'static str> {
+        // Caller contract: PAGE_TABLE_EDIT_LOCK is already held (L8 review).
+        debug_assert!(PAGE_TABLE_EDIT_LOCK.is_locked());
         // F-VMM-2: the journal rides every direct caller for free — any
         // Err unwinds the intermediate tables the walk already published
         // (the old `?` propagation orphaned them on the walk).
@@ -2301,10 +2303,11 @@ pub fn self_test() {
 
     // Test 4 (L7/7.1, leo7 F-5): the no-flush door takes
     // PAGE_TABLE_EDIT_LOCK itself. Runs under VMM.lock() exactly like
-    // the boot/MMIO callers (mm/mod.rs, IOMMU): a door that forgot the
-    // lock, or re-took a lock its caller held, would hang or corrupt
-    // here instead of failing silently. PML4 index 508 is fresh —
-    // the F-20-9 leg below owns 509, Test 3 owns 510.
+    // the boot/MMIO callers (mm/mod.rs, IOMMU): a door that re-took a
+    // lock its caller already held would self-deadlock here (smoke
+    // check only -- a door that FORGOT the lock is not detected; the
+    // r01a pin covers that shape). 0xFFFF_FC00_0000_0000 is PML4
+    // index 504, which is free: Test 3 and the F-20-9 leg use 508.
     {
         let test_virt = VirtAddr::new(0xFFFF_FC00_0000_0000);
         let test_phys = {
