@@ -187,8 +187,17 @@ impl Notification {
             self.word = 0;
             Some(val)
         } else {
+            // A signal pops a waiter, drops the capability lock, then calls
+            // wait again. Another CPU can consume the word in that window.
+            // The popped thread may still be SwitchingOut toward
+            // BlockedOnNotification. Overwriting that state makes
+            // complete_switch_out_record treat the fence as stale and the
+            // outgoing CPU never publishes the context. Leave SwitchingOut
+            // alone and only re-queue the waiter.
             if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
-                entry.tcb.state = ThreadState::BlockedOnNotification;
+                if entry.tcb.state != ThreadState::SwitchingOut {
+                    entry.tcb.state = ThreadState::BlockedOnNotification;
+                }
             }
             self.push_wait(thread_idx);
             None
