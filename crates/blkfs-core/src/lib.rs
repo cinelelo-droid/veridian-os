@@ -348,6 +348,19 @@ impl<D: BlockDev> BlkFs<D> {
         Ok(())
     }
 
+    /// Trunca para 0 (semantica CREATE-sobre-existente do tmpfs): commit da
+    /// tabela; os dados antigos ficam orfaos. A geracao do slot nao muda.
+    pub fn truncate(&mut self, name: &[u8]) -> Result<FileInfo, FsError> {
+        name_check(name)?;
+        let i = self.find(name).ok_or(FsError::NotFound)?;
+        let old = self.table[i].len;
+        if old != 0 {
+            self.table[i].len = 0;
+            if let Err(e) = self.commit() { self.table[i].len = old; return Err(e); }
+        }
+        Ok(FileInfo { slot: i, len: 0, fgen: self.table[i].fgen })
+    }
+
     /// Le ate `buf.len()` bytes a partir de `offset`; devolve o n.o lido (0 em EOF).
     pub fn read(&mut self, name: &[u8], offset: u32, buf: &mut [u8]) -> Result<usize, FsError> {
         let info = self.lookup(name)?;

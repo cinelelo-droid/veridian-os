@@ -78,6 +78,13 @@ package = "tmpfs"
 note = "RAM write-path provider on the same D3_VFS wire"
 
 [[member]]
+name = "blkfs"
+kind = "service"
+elf = "blkfs.elf"
+package = "blkfs"
+note = "L2 2.3 -- persistent disk: provider (D3_VFS over a blk region, blkfs-core D2 format)"
+
+[[member]]
 name = "console"
 kind = "service"
 elf = "console.elf"

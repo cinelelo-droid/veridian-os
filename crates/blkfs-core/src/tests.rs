@@ -311,3 +311,17 @@ fn io_error_on_read_is_typed() {
     let mut b = [0u8; 1];
     assert_eq!(fs.read(b"a", 0, &mut b), Err(FsError::Io));
 }
+
+#[test]
+fn truncate_resets_len_and_persists() {
+    let mut fs = fresh(256, 8);
+    let a = fs.create(b"t").unwrap();
+    fs.write(b"t", 0, b"data").unwrap();
+    let i = fs.truncate(b"t").unwrap();
+    assert_eq!((i.slot, i.len, i.fgen), (a.slot, 0, a.fgen));
+    let mut fs = remount(fs);
+    assert_eq!(fs.lookup(b"t").unwrap().len, 0);
+    fs.write(b"t", 0, b"new").unwrap();
+    assert_eq!(readall(&mut fs, b"t"), b"new");
+    assert_eq!(fs.truncate(b"zz"), Err(FsError::NotFound));
+}

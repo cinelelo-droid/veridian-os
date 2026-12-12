@@ -34,3 +34,18 @@ TESTED (host) + BUILT (x86_64-unknown-none). **Não** BOOTED / INTERACTIVELY VAL
 2. Costura `disk:` na shell (`resolve_ns`, `u14_write_gate`, etiqueta de `ls`) — pedido à L1.
 3. Cenário de 2 boots (write → desligar → arrancar → cat; rm; ls vazio) — com L9 (item 2.5).
 4. Limites a decidir: escrita D3 ≤40 B por pedido (o domínio faz write por pedido; cada WRITE que cresce custa 1 commit = `slot_sectors` escritas; aceitável, otimizável com cache de commit só se a ordem for preservada).
+
+## Estágio 2/3 (parcial) — domínio `blkfs`, `disk:` na shell
+
+Baseline: smoke default em `integration-next` fundido (`1101b2af54`+) = **PASS** (TCG-local, claimed, build completo ~25 min).
+
+Nota de limite (arquitecto): o overwrite in-place (WRITE por cima sem crescer) NÃO é atómico — um crash a meio pode deixar setores parcialmente novos; só o append/commit da tabela é protegido pela ordem dados → superblock.
+
+Implementado (BUILT, host TESTED; **não** BOOTED):
+- `crates/blkfs-core`: + `truncate()` (semântica CREATE-sobre-existente do tmpfs). 17 testes host.
+- `crates/blkfs-svc`: arms D3_VFS (HELLO/CLOSE, OPEN, CREATE, READ, READ_BULK, WRITE ≤40 B, CLOSE, LS, STAT, SEEK, DELETE; sem ATTR) sobre `BlkFs` via ganchos de setor; `mount_or_format()` (sem magic nos 2 cabeçalhos → formata; superblock corrompido → falha fechado). 5 testes host (formato→escrever→ler→“2.º boot”/remount→apagar, fd obsoleto, recusas tipadas, tecto por ficheiro, região corrompida).
+- `blkfs/` (domínio): região LBA 8192..16383 da imagem de 8 MiB (imagem byte-idêntica), perna D3/blk com lease HELLO…CLOSE por setor, regista `blkfs`. ELF: 14 páginas PT_LOAD (spec stage_span 1460..1495).
+- `init/src/loader.rs`: spec `blkfs.elf` (slots 990..998, stage 1460..1495), `manifest/userland.toml`, `tools/manifest.py`.
+- `shell/src/main.rs` (só namespace): `resolve_ns` `disk:` → `blkfs`; `ls disk:`. Bare `ls` inalterado (smoke default intacto).
+
+BLOQUEADO: o `blk` é single-requester (`busy` a HELLO de outro tid) e o `vfs_server` mantém o epoch para sempre desde o mount. Para o `blkfs` partilhar a perna blk, o `vfs_server` tem de passar a lease por acesso (HELLO…CLOSE à volta de `domain_read_range`/`domain_write_range` + CLOSE após o HELLO de arranque; ~40 linhas). A edição foi recusada pelo classificador de permissões desta sessão (toca no caminho de leitura do VRD1FS); precisa de autorização explícita do utilizador/arquitecto. Sem ela, `blkfs` não consegue aceder ao disco e o boot de 2 passagens não pode ser executado. Alternativa sem tocar no vfs: nenhuma sem alterar o contrato do `blk` (mais invasivo).
