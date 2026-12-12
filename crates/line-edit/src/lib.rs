@@ -19,11 +19,13 @@ mod echo;
 mod editor;
 mod esc;
 mod out;
+mod pushback;
 
 pub use echo::EchoState;
 pub use editor::{Event, LineEditor};
 pub use esc::{Esc, EscParser, Key};
 pub use out::Out;
+pub use pushback::Pushback;
 
 #[cfg(test)]
 mod tests;

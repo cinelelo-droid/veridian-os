@@ -46,19 +46,25 @@ mod tests {
     #[test]
     fn shell_line_discipline_literals() {
         let src = read_anchor(SHELL);
+        // Re-aim (L1 1.2): the arm literals moved to crates/line-edit
+        // (editor.rs / esc.rs); the shell keeps LAST_TERM + the verdicts.
+        for needle in ["LAST_TERM", "usize::MAX", "line_edit::LineEditor::new(PROMPT,"] {
+            assert!(src.contains(needle), "shell missing `{needle}`");
+        }
+        let ed = read_anchor("crates/line-edit/src/editor.rs");
         for needle in [
-            "LAST_TERM",
-            "usize::MAX",
             "\"^C\\r\\n\"",
             "\\x08 \\x08",
             "\\x1b[2J\\x1b[H",
             "0x03 =>",
             "0x15 =>",
             "0x0c =>",
-            "0x1b =>",
-            "esc = 1;",
         ] {
-            assert!(src.contains(needle), "shell missing `{needle}`");
+            assert!(ed.contains(needle), "line-edit editor missing `{needle}`");
+        }
+        let esc = read_anchor("crates/line-edit/src/esc.rs");
+        for needle in ["0x1b", "b'['", "b'O'"] {
+            assert!(esc.contains(needle), "line-edit esc parser missing `{needle}`");
         }
     }
 
@@ -68,8 +74,8 @@ mod tests {
         let src = read_anchor(CONSOLE);
         for needle in [
             "fn rx_echo(byte: u8)",
-            "ECHO_TERM",
-            "ECHO_ESC",
+            // Re-aim (L1 1.2): ECHO_TERM/ECHO_ESC -> line_edit::EchoState
+            "static mut ECHO: line_edit::EchoState",
             "rx_echo(byte)",
             "const READ_POLL_BOUND: u32 = 1 << 15;",
             "fn door_write(door: u64",

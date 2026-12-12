@@ -325,3 +325,46 @@ fn paste_burst_through_ring_model_d3() {
     assert_eq!(&buf[..ed.len()], &accepted[..]);
     assert_eq!(term.screen_line().as_bytes(), [PROMPT.trim_ascii_end(), b" ", &accepted[..]].concat());
 }
+
+#[test]
+fn pushback_is_fifo_and_bounded() {
+    let mut p: Pushback<4> = Pushback::new();
+    assert_eq!(p.take(), None);
+    for b in b"abcd" {
+        assert!(p.put(*b));
+    }
+    assert!(!p.put(b'e')); // full: refused, not overwritten
+    assert_eq!(p.take(), Some(b'a'));
+    assert!(p.put(b'e')); // wraps
+    let mut got = Vec::new();
+    while let Some(b) = p.take() {
+        got.push(b);
+    }
+    assert_eq!(got, b"bcde");
+    assert!(p.is_empty());
+}
+
+#[test]
+fn type_ahead_survives_interrupt_poll() {
+    // wait loop reads: 'p','s',^C,'l','s' -> ^C consumed, the rest
+    // (in order) feeds the next line.
+    let mut p: Pushback<16> = Pushback::new();
+    let mut interrupted = false;
+    for &b in b"ps\x03ls\n" {
+        if b == 0x03 {
+            interrupted = true;
+        } else {
+            p.put(b);
+        }
+    }
+    assert!(interrupted);
+    let mut ed = LineEditor::new(PROMPT, 0);
+    let mut buf = [0u8; 128];
+    let mut o = Out::new();
+    let mut ev = Event::Pending;
+    while let Some(b) = p.take() {
+        ev = ed.feed(&mut buf, b, &mut o);
+    }
+    assert_eq!(ev, Event::Done(4));
+    assert_eq!(&buf[..4], b"psls");
+}

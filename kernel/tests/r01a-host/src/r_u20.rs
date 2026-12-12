@@ -206,15 +206,23 @@ mod tests {
             "ConRead::None=>{for_in0..RX_POLL_SPINS",
             "ConRead::Err(code)=>{",
             "[SHELL]con_readERR=",
-            // Re-aim (a-shell-corr): the CR/LF arm gained the
-            // over-cap refusal — `return len` now sits behind the
-            // `if over` guard inside the same arm.
-            "b'\\r'|b'\\n'=>{ifover{refuse_line(con,\"linetoolong\");returnusize::MAX;}returnlen;}",
-            "0x08|0x7f=>{",
-            "\\x08\\x08",
-            "0x20..=0x7e=>{",
+            // Re-aim (L1 1.2): CR/LF / erase / printable arms moved to
+            // crates/line-edit (checked below); the shell body maps the
+            // editor's events to the caller verdicts.
+            "line_edit::Event::Done(n)=>returnn,",
+            "line_edit::Event::Refuse=>{refuse_line(con,\"linetoolong\");returnusize::MAX;}",
+            "line_edit::Event::Abort=>returnusize::MAX,",
         ] {
             assert!(body.contains(tok), "con_read_line missing `{tok}`");
+        }
+        let ed = flat(&read_anchor("crates/line-edit/src/editor.rs"));
+        for tok in [
+            "b'\\r'|b'\\n'=>{ifself.over{returnEvent::Refuse;}returnEvent::Done(self.len);}",
+            "0x08|0x7f=>{",
+            "\\x08\\x08",
+            "0x20..=0x7e=>self.insert(buf,byte,out),",
+        ] {
+            assert!(ed.contains(tok), "line-edit editor missing `{tok}`");
         }
         // rust_entry's loop now calls it — and no longer carries
         // its own read_err_streak (the extraction is real).
