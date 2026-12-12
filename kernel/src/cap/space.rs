@@ -1412,10 +1412,15 @@ pub fn is_address_in_usable_ram(phys_addr: u64, size: u64) -> bool {
     if let Some(info) = boot_info {
         let regions = info.memory_map.regions();
         for region in regions {
-            if region.kind == veridian_shared::boot_info::MemoryRegionKind::Usable {
-                if phys_addr >= region.start && phys_addr + size <= region.start + region.size {
-                    return true;
-                }
+            let reclaimable =
+                region.kind == veridian_shared::boot_info::MemoryRegionKind::Usable
+                    || region.kind
+                        == veridian_shared::boot_info::MemoryRegionKind::BootloaderReclaimable;
+            if reclaimable
+                && phys_addr >= region.start
+                && phys_addr + size <= region.start + region.size
+            {
+                return true;
             }
         }
     }
