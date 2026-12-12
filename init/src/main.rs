@@ -6362,10 +6362,11 @@ fn cleanup_console_and_shell_resources(
 }
 
 fn shell_boot_cat_observe() {
+    // Same keystroke injection as help/mem. The extra yield loop would
+    // sit between VFS boot and Phase 9, which the wave5 source pin
+    // forbids on this path. `con_simulate_type` already yields while
+    // the shell drains the queue.
     con_simulate_type(CPTR_CON_NOTIF, "cat /boot.txt\n");
-    for _ in 0..40 {
-        yield_now();
-    }
 }
 
 fn con_simulate_type(con_notif: u64, s: &str) {
