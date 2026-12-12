@@ -320,17 +320,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     0
                 }
                 SendResult::Blocked => {
-                    arm_ipc_timeout_from_frame(frame);
-                    scheduler::block_current(ThreadState::BlockedOnSend);
-                    let timed_out = ipc_timed_out();
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_SEND: blocked r15={:#x} ipc_timed_out={}",
-                        frame.r15,
-                        timed_out as u8
-                    );
-                    if timed_out {
-                        return SYS_ERR_IPC_TIMEOUT;
-                    }
+                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                     let resumed_idx = match scheduler::current_thread_idx() {
                         Some(idx) => idx,
                         None => return u64::MAX,
