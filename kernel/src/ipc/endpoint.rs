@@ -498,33 +498,40 @@ impl IpcEndpoint {
 
     pub fn send(&mut self, sender_idx: usize, msg: MessageRegisters, badge: u64) -> SendResult {
         self.last_delivered = None;
-        if let Some(receiver) = self.pop_recv() {
-            // Receiver is waiting — deliver directly
+        // A thread still queued as BlockedOnReceive must not receive its own
+        // send. pop_recv unlinks that head; keep walking. If nobody else is
+        // waiting, fall through and block.
+        for _ in 0..MAX_THREADS {
+            let Some(receiver) = self.pop_recv() else {
+                break;
+            };
+            if receiver.idx == sender_idx {
+                continue;
+            }
             let mut delivered_msg = msg;
             delivered_msg.badge = badge;
             self.last_delivered = Some(receiver);
-            SendResult::Delivered {
+            return SendResult::Delivered {
                 receiver_idx: receiver.idx,
                 receiver_generation: receiver.generation,
                 delivered_msg,
-            }
-        } else {
-            // No receiver — queue the sender. This early blocked publication
-            // is fenced by block_current's SwitchingOut handoff; wakes that
-            // arrive meanwhile are deferred until the context is saved.
-            if let Some(ref mut entry) = *THREADS[sender_idx].lock() {
-                // The queued copy must carry the same badge the rendezvous
-                // path stamps on delivery: chained readers (SYS_REPLY_RECV)
-                // re-read the staged copy instead of ipc_badge.
-                let mut queued = msg;
-                queued.badge = badge;
-                entry.tcb.ipc_message = queued;
-                entry.tcb.ipc_badge = badge;
-                entry.tcb.state = ThreadState::BlockedOnSend;
-            }
-            self.push_send(sender_idx);
-            SendResult::Blocked
+            };
         }
+        // No receiver — queue the sender. This early blocked publication
+        // is fenced by block_current's SwitchingOut handoff; wakes that
+        // arrive meanwhile are deferred until the context is saved.
+        if let Some(ref mut entry) = *THREADS[sender_idx].lock() {
+            // The queued copy must carry the same badge the rendezvous
+            // path stamps on delivery: chained readers (SYS_REPLY_RECV)
+            // re-read the staged copy instead of ipc_badge.
+            let mut queued = msg;
+            queued.badge = badge;
+            entry.tcb.ipc_message = queued;
+            entry.tcb.ipc_badge = badge;
+            entry.tcb.state = ThreadState::BlockedOnSend;
+        }
+        self.push_send(sender_idx);
+        SendResult::Blocked
     }
 
     /// Receive a message from this endpoint.

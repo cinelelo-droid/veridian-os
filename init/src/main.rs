@@ -123,7 +123,13 @@ fn cross_worker_call(command: u64) -> Option<u64> {
     let mut out = RecvOutput::new();
     let _ = recv_word(CPTR_CROSS_ENDPOINT, &mut out);
     if out.label != CROSS_RESP_LABEL || out.length < 2 || out.words[0] != CROSS_RESP_MAGIC {
-        print("[init-tx] cross-root reply mismatch\n");
+        print("[init-tx] cross-root reply mismatch label=");
+        print_u64(out.label);
+        print(" length=");
+        print_u64(out.length);
+        print(" word0=");
+        print_u64(out.words[0]);
+        print("\n");
         return None;
     }
     Some(out.words[1])

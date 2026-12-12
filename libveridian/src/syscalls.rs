@@ -17,6 +17,7 @@ pub unsafe fn syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg5
             inout("r10") arg4 => _,
             inout("r8") arg5 => _,
             inout("r9") 0u64 => _,
+            in("r15") 0u64,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -49,6 +50,7 @@ pub unsafe fn syscall7(
             inout("r8") arg5 => _,
             inout("r9") arg6 => _,
             inout("r12") arg7 => _,
+            in("r15") 0u64,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -113,6 +115,7 @@ pub fn ipc_receive(endpoint: u64, out: &mut RecvOutput) -> u64 {
             inout("rsi") 0u64 => _sender_tid,
             inout("rdx") 0u64 => _label,
             inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") 0u64,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
