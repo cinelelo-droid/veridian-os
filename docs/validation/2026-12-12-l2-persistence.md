@@ -59,3 +59,7 @@ BLOQUEADO: o `blk` é single-requester (`busy` a HELLO de outro tid) e o `vfs_se
 ### Achado do 1.º boot (blkfs) e correção
 
 Boot com o `blkfs` (smoke, TCG-local): `[#PF-EMERG] cr2=rsp=0x7ffffffebfc8` — **estouro de stack** (4 páginas) do domínio `blkfs` antes de qualquer `[BLKFS]`; thread parqueada (`USERFAULT ... parking thread`), shell e restantes domínios arrancaram (o smoke default chegou a injetar probes). Causa: buffers de ~3,5 KiB e tabelas de 64 entradas copiados por valor no mount/format. Correção (`blkfs-core`): `MAX_FILES_LIMIT` 64 → 16 (slot ≤ 2 setores, buffers ≤ 1 KiB); testes realinhados (17 + 5 passam). Boots de validação re-enfileirados no slot 3 com o ESP reconstruído (`run3.sh`).
+
+### 2.º achado: contenção do lease (vfs x blkfs)
+
+Com a stack corrigida o `blkfs` arrancou (`[BLKFS] alive`, `blk door resolved`) mas falhou `FAIL reason=mount` (linha proibida do smoke) enquanto o vfs fazia mount: o blk lapsa o cursor de pull em QUALQUER op != NEXT, logo o HELLO `busy` de um requester em polling destrói o pull em curso do outro (aprox. 35 `[D3] ERR op=0x30 reason=busy`). Correção no lado do blkfs: recuo de 256 yields entre sondagens de HELLO, 200 ciclos lease+op completos por setor. Se o vfs continuar a sondar sem recuo e isto não bastar, a alteração pedida ao `vfs_server` é: em `blk_lease_open`, após cada resposta != ACK, fazer `for _ in 0..256 { yield_now(); }` em vez de um único `yield_now()` (e subir o limite de tentativas para ~20000).

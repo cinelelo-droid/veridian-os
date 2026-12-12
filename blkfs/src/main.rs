@@ -36,7 +36,10 @@ const REGION_SECTORS: u32 = 8192;
 const BLK_LOOKUP_RETRIES: u32 = 4096;
 const PROVIDER_RETRIES: u32 = 16;
 /// Tentativas de lease quando o blk responde `busy` (vfs a meio de uma leitura).
-const LEASE_RETRIES: u32 = 200_000;
+const LEASE_RETRIES: u32 = 20_000;
+const BUSY_BACKOFF_YIELDS: u32 = 256;
+/// Ciclos lease+op completos antes de desistir (interferencia de pulls).
+const OP_ATTEMPTS: u32 = 200;
 
 #[panic_handler]
 fn panic_handler(_info: &PanicInfo) -> ! {
@@ -66,7 +69,12 @@ fn lease_open(ep: u64) -> bool {
         if call_words(ep, &[D3_OP_HELLO, 0, 0, 0, 0, 0, 0, 0]) == D3_OP_ACK {
             return true;
         }
-        yield_now();
+        // Um HELLO `busy` abandona o pull em curso do outro requester (o blk
+        // lapsa o cursor em qualquer op != NEXT): recuar muito entre sondagens
+        // para o titular do lease acabar a sua leitura/escrita.
+        for _ in 0..BUSY_BACKOFF_YIELDS {
+            yield_now();
+        }
     }
     false
 }
@@ -146,22 +154,34 @@ fn raw_write(ep: u64, lba: u64, data: &[u8; 512]) -> bool {
 
 fn hook_read(lba: u32, buf: &mut [u8; 512]) -> Result<(), ()> {
     let ep = blk_ep();
-    if !lease_open(ep) {
-        return Err(());
+    for _ in 0..OP_ATTEMPTS {
+        if !lease_open(ep) {
+            continue;
+        }
+        let ok = raw_read(ep, REGION_BASE_LBA + lba as u64, buf);
+        lease_close(ep);
+        if ok {
+            return Ok(());
+        }
+        yield_now();
     }
-    let ok = raw_read(ep, REGION_BASE_LBA + lba as u64, buf);
-    lease_close(ep);
-    if ok { Ok(()) } else { Err(()) }
+    Err(())
 }
 
 fn hook_write(lba: u32, buf: &[u8; 512]) -> Result<(), ()> {
     let ep = blk_ep();
-    if !lease_open(ep) {
-        return Err(());
+    for _ in 0..OP_ATTEMPTS {
+        if !lease_open(ep) {
+            continue;
+        }
+        let ok = raw_write(ep, REGION_BASE_LBA + lba as u64, buf);
+        lease_close(ep);
+        if ok {
+            return Ok(());
+        }
+        yield_now();
     }
-    let ok = raw_write(ep, REGION_BASE_LBA + lba as u64, buf);
-    lease_close(ep);
-    if ok { Ok(()) } else { Err(()) }
+    Err(())
 }
 
 #[unsafe(no_mangle)]
