@@ -6035,10 +6035,21 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                                         while i < data_len {
                                             if !cat_first_byte_logged {
                                                 cat_first_byte_logged = true;
+                                                // `print` lives in init `.text`, which is not
+                                                // copied into the shell vspace. `shell_print`
+                                                // is in `.shell.text`.
                                                 if data_buf[i] == 0x41 {
-                                                    print("[shell] cat byte: A\n");
+                                                    shell_print(
+                                                        &raw const *b"[shell] cat byte: A\n"
+                                                            as *const u8,
+                                                        20,
+                                                    );
                                                 } else {
-                                                    print("[shell] cat byte: ?\n");
+                                                    shell_print(
+                                                        &raw const *b"[shell] cat byte: ?\n"
+                                                            as *const u8,
+                                                        20,
+                                                    );
                                                 }
                                             }
                                             shell_write_char(shell_shmem, data_buf[i]);
@@ -6362,11 +6373,29 @@ fn cleanup_console_and_shell_resources(
 }
 
 fn shell_boot_cat_observe() {
-    // Same keystroke injection as help/mem. The extra yield loop would
-    // sit between VFS boot and Phase 9, which the wave5 source pin
-    // forbids on this path. `con_simulate_type` already yields while
-    // the shell drains the queue.
-    con_simulate_type(CPTR_CON_NOTIF, "cat /boot.txt\n");
+    // Console resources are already revoked when this runs. The shell
+    // task, its shmem frame (still mapped here at 0x9300_0000), and
+    // CPTR_SHELL_NOTIF stay live. Push the line into the shell input
+    // queue and signal that notification, which is the object the
+    // shell waits on.
+    let shell_shmem = 0x9300_0000 as *mut SharedBuffer;
+    let q = unsafe { &raw mut (*shell_shmem).p2c as *mut ShmemQueue };
+    let cmd = b"cat /boot.txt\n";
+    let mut i = 0usize;
+    while i < cmd.len() {
+        while !shmem_push(q, cmd[i] as u64) {
+            yield_now();
+        }
+        i += 1;
+    }
+    unsafe {
+        syscall(SYS_SIGNAL, CPTR_SHELL_NOTIF, 0x1, 0, 0, 0);
+    }
+    let mut n = 0;
+    while n < 40 {
+        yield_now();
+        n += 1;
+    }
 }
 
 fn con_simulate_type(con_notif: u64, s: &str) {
