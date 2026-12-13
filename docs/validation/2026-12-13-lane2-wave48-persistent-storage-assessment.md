@@ -1345,10 +1345,13 @@ Consequences that must be designed, not discovered:
    rename-edge pins), so replace-by-rename needs unlink first,
    reopening a worse window, and burns one of 6 file slots.
 
-Decision needed (architect): accept option 1 semantics for the
-slice, with option 3 recorded as the D2-era follow-on. Recommendation:
-yes — the slice proves durability, not atomic replace, and the
-rendering qualifier keeps it honest.
+**Decision recorded (architect, 2026-12-13):** option 1
+(preflight + two-step honest rendering) is the slice default.
+Option 3 (`ReplaceFile` atomic replace) is accepted as the
+post-slice follow-on, with D2 — it must not gate the two-boot
+proof. The slice proves durability, not atomic replace, and the
+`(file truncated)` rendering qualifier keeps the two durability
+points honest until `ReplaceFile` lands.
 
 ### 11.3 Reply semantics per stage (what the user may conclude)
 
@@ -1398,10 +1401,13 @@ bare `I/O error` forever invites retry loops. Options: (a) new
 churn); (b) shell-side latch — after the first Write `Io`, later
 writes render `write: <path>: I/O error (persistence unavailable; reboot required)`
 without sending. (b) is wrong if the first `Io` was transient
-device error with a healthy sink. Recommendation: (a) at slice
-implementation time if census cost is acceptable, else bare `Io`
-plus the boot-log/`persistence=` line as the diagnostic, recorded
-as a known wart. Decision needed (architect).
+device error with a healthy sink. **Decision recorded
+(architect, 2026-12-13):** option (a) accepted — a new
+`VfsError` code for persistence-down / poisoned sink lands at
+slice implementation time, with its census cost paid then; the
+bare-`Io` wart (option b / shell-side latch) is rejected. The
+mapping table above gains the new code when it is allocated;
+until then poison still renders `Io` in the current tree.
 
 Path display follows existing discipline: `emit_display` sanitizes
 the typed path token (control bytes render `?`), reason strings are
@@ -1425,10 +1431,15 @@ verb, with two persistence caveats:
   `write: /note.txt: written to volatile mock filesystem (not persistent)`.
   That requires the mode to reach the shell: either init passes it
   in the grant/bootstrap, or the server answers a mode query.
-  Decision needed (architect/Lane 1): channel choice. What is not
-  acceptable is silent success indistinguishable from durable
-  success. In seed-failed mode this does not arise: mutations
-  refuse `ReadOnly` (11.4) and nothing succeeds.
+  **Decision recorded (architect, 2026-12-13):** the mock-mode
+  volatile warning is required — silent success indistinguishable
+  from durable success is not acceptable in the slice. Channel
+  choice (init→shell bootstrap flag recommended over a new query
+  opcode) is settled with Lane 1 at implementation; whichever
+  channel lands, the first successful mock-mode write per boot
+  renders the volatile warning above. In seed-failed mode this
+  does not arise: mutations refuse `ReadOnly` (11.4) and nothing
+  succeeds.
 - **Flush not negotiated (8.4):** success means ordered writes
   reached the device, durability best-effort. No per-write caveat
   line (it would train ignoring); the boot log records
@@ -1505,10 +1516,20 @@ to shell (11.5); (5) two-boot proof. Steps 1–2 must not wait for
 persistence: the verb is correct against the mock, and mock-mode
 honesty (11.5) is the only persistence-specific shell behaviour.
 
-Decisions for the architect, with recommendations recorded above:
-atomicity option 1 vs 3 timing (11.2, recommend 1 now / 3 with D2);
-poisoned-sink code vs wart (11.4, recommend new code if census
-allows); mock-mode channel (11.5, recommend init→shell bootstrap
-flag over a new query opcode); empty-text `Usage` (11.6, recommend
-as stated). Status: planned, host-TESTED at best when implemented,
-nothing BOOTED by this section.
+**Architect decisions recorded (2026-12-13):**
+
+- Atomicity (11.2): preflight + two-step honest rendering is the
+  slice default; `ReplaceFile` atomic replace is accepted as the
+  post-slice follow-on, with D2, and does not gate the two-boot
+  proof.
+- Poisoned sink (11.4): new `VfsError` code for
+  persistence-down accepted for slice implementation; bare-`Io`
+  wart and shell-side latch rejected.
+- Mock mode (11.5): volatile warning on first successful
+  mock-mode write per boot is required; silent success is not
+  acceptable. Channel (init→shell bootstrap flag recommended
+  over a new query opcode) settled with Lane 1 at implementation.
+
+Still open: empty-text `Usage` (11.6, recommend as stated).
+Status: planned, host-TESTED at best when implemented, nothing
+BOOTED by this section.
