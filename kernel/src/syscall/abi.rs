@@ -1576,6 +1576,7 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
 #[path = "irq_mask.rs"]
 mod irq_mask;
 
+
 #[cfg(target_os = "none")]
 pub(crate) fn mask_unbound_irq_line(irq: u16) {
     if irq >= crate::arch::x86_64::ioapic::MAX_IRQ_LINE {
@@ -1698,3 +1699,7 @@ pub(crate) struct RecvOutput {
     /// CPtr slots where transferred caps were deposited in receiver's CSpace.
     pub(crate) cap_slots: [u64; 3],
 }
+
+// Host builds have no IOAPIC: no-op stub, see irq_mask.rs.
+#[cfg(not(target_os = "none"))]
+pub(crate) use irq_mask::mask_unbound_irq_line;

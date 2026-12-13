@@ -176,7 +176,7 @@ mod tests {
         assert_eq!(SCOPE.len(), 15, "scope file count drifted");
         // Re-aim (s06/mem): spine grew after the audit -- 27,388 live at the
         // S06 tip (the doc's 24,928 is the audit-point snapshot).
-        assert_eq!(total, 27_545 /* Re-aim (lane8): 27_388 -> 27_545 */, "scope line census drifted");
+        assert_eq!(total, 27_550 /* Re-aim (orch4): 27_545 -> 27_550 (+5 abi.rs host stub re-export) */ /* Re-aim (lane8): 27_388 -> 27_545 */, "scope line census drifted");
     }
 
     /// F-IRQ-1 (M): the dead-notification evict sweep inside
@@ -470,7 +470,7 @@ mod tests {
         assert_eq!(mine, 12, "10 defect pins + 2 self-referential needles");
         // Re-aim (s06/mem): sibling base 1_717 (live 1,729 total - own 12).
         assert_eq!(sites, 1_717 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 177_572 /* Re-aim (p8): 177_554 -> 177_572 (+15 bootstrap_slot R2, +3 vmexit_stub cld) */ /* Re-aim (lane8): 177_232 -> 177_554 */, "kernel/src total loc");
+        assert_eq!(dir_loc("kernel/src"), 177_584 /* Re-aim (orch4): 177_572 -> 177_584 (host mask_unbound_irq_line stub: +7 irq_mask.rs, +5 abi.rs) */ /* Re-aim (p8): 177_554 -> 177_572 (+15 bootstrap_slot R2, +3 vmexit_stub cld) */ /* Re-aim (lane8): 177_232 -> 177_554 */, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

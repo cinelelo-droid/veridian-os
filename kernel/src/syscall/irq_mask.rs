@@ -14,3 +14,10 @@ pub(crate) fn mask_if_unbound<T, E, const N: usize>(
     mask(irq)?;
     Ok(true)
 }
+
+/// Host builds (`cargo check` on the host target, CI `host.yml`) have no
+/// IOAPIC, so the INTx mask is a no-op there. This keeps the CNODE_REVOKE
+/// and INTERRUPT_BIND call sites, which are frozen syscall bodies,
+/// unconditional.
+#[cfg(not(target_os = "none"))]
+pub(crate) fn mask_unbound_irq_line(_irq: u16) {}

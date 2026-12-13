@@ -3999,7 +3999,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 );
                 // F-E2E-SVC-2: the line is shared across bindings — mask
                 // only once no live binding remains on it.
-                #[cfg(target_os = "none")] abi::mask_unbound_irq_line(dead_irq);
+                abi::mask_unbound_irq_line(dead_irq);
             }
             result
         }
@@ -5021,7 +5021,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 );
                 // F-E2E-SVC-2: the line is shared across bindings — mask
                 // only once no live binding remains on it.
-                #[cfg(target_os = "none")] abi::mask_unbound_irq_line(dead_irq);
+                abi::mask_unbound_irq_line(dead_irq);
             }
 
             // m-4 (26.9): recheck + dedupe + insert + program under ONE
