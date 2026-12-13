@@ -423,3 +423,193 @@ a silent codec choice:
 - False confidence: a green codec is host-TESTED only. Nothing in
   this plan makes Linux boot, a guest daemon run, or an
   application execute; those remain ADR-0016-gated runtime legs.
+
+## 10. Decision resolution pass (wave48 prep 2, evidence only)
+
+Each §7 decision checked against the contract
+(`shared/src/vbridge_contract.rs`), the session core
+(`shared/src/vb_decide.rs`), the length validators
+(`shared/src/vb_frame_bounds.rs`) and repo precedents
+(`shared/src/ldd_app_contract.rs`, VFS wire codec). No code
+changed; citations are file + symbol/line region at lane tip
+`a4db713b8`.
+
+**Count: 7 RESOLVED-BY-EVIDENCE, 7 STILL-OPEN** (several of the
+open ones have resolved sub-parts, noted per item).
+
+### Resolved
+
+1. **Payload endianness — RESOLVED: little-endian throughout.**
+   Header is explicitly "16-byte LE header"
+   (`vbridge_contract.rs` §2), `VB_MAGIC` is
+   `u32::from_le_bytes(*b"VB1\0")`, and every payload codec in
+   the repo is LE: `ldd_app_contract.rs` (`r16`/`r32`,
+   `to_le_bytes` throughout) and the VFS wire codec
+   (`crates/veridian-vfs-core/src/wire_codec.rs`). The only
+   big-endian code in tree is DTB parsing
+   (`kernel/src/platform/adapters/dtb*.rs`), an external spec.
+   No payload field needs a byte-order ruling.
+2. **Exact length vs slack — RESOLVED: exact consumption at
+   the codec; slack is MALFORMED.** The family codec precedent
+   is explicit: `decode_exec_req` in `ldd_app_contract.rs`
+   requires the payload "consumed **exactly** — trailing bytes
+   are `LDA_ST_MALFORMED`, never ignored (the §4 `EXPORT`
+   exact-consumption rule, applied here)", and fixed layouts
+   there decode with `p.len() != N` refusals (EXEC resp 8,
+   STATUS req 4, STATUS resp 12). The wave-47 length
+   validator allowing trailing slack is a lengths-only
+   pre-check, not acceptance: the contract header itself
+   reserves "exact fixed-layout lengths, reserved fields and
+   echo checks" as codec work. So fixed-layout ops require
+   exactly their layout size, EXPORT/ERR require
+   `prefix + tail == payload_len`, and the validator's slack
+   window must not be read as wire legality.
+3. **Reserved fields — RESOLVED: nonzero is MALFORMED; only
+   one exists.** §6 defines `VB_ERR_MALFORMED` to include
+   "nonzero reserved", and the sole reserved field in the
+   §5 layouts is HELLO_ACK `reserved:u16=0`. Repo precedent
+   agrees: VFS `InvalidReservedField` ("reserved field is
+   non-zero", `crates/veridian-vfs-core/src/error.rs`) with
+   validate-rejects-nonzero pins in `ipc.rs`. Unknown HELLO
+   feature bits are a different mechanism — masked, never
+   granted (`VB_FEATURES_V1`) — not a reserved-field case.
+   Allocating the HELLO_ACK field later is a version-window
+   revision, not a v1 tolerance.
+5. **Validation-vs-state ordering — RESOLVED: length/op-space
+   validation first.** The composed precedence (§5 op-space →
+   §2 oversize → tail cap → fit) is pinned in
+   `vb_frame_bounds.rs` and documented in the contract header
+   as first-refusal-wins, with reversing it named a contract
+   revision. Dispatch state checks (`AwaitingHello` →
+   `BadState`) only see frames that already passed length
+   validation, so malformed pre-HELLO traffic reports
+   MALFORMED/UNKNOWN_* by construction. This is existing
+   pinned behaviour, not a new choice.
+11. **FUNC envelope checks — RESOLVED: codec checks shape,
+    session/family judges values.** `fh` nonzero is stated in
+    the ATTACH_ACK layout (codec-level, like the nonzero
+    `export_id` in EXPORT_ACK). Dead-`fh`
+    `VB_ERR_FUNCTION_UNKNOWN` is explicitly a value judgement
+    the skeleton cannot make ("a value judgement needing the
+    handle this skeleton does not hold", detach note in
+    `vb_decide.rs`; handle values deferred with the
+    transport), so it belongs to the session/family layer
+    that owns the fh table, never the pure codec. `func_op`/
+    `status`/`args`/`body` are contract-stated family-owned
+    and opaque — codec pass-through, no v1 validation.
+13. **Timeouts — RESOLVED: none at v1.** Dispatch defines no
+    timeout or abandonment; an outstanding FuncReq never
+    expires across unrelated ops (module header and
+    `func_request_never_expires_across_unrelated_ops` pin,
+    wave 47), forgotten only at epoch end
+    (detach/BYE/close). `VB_ERR_FAULT` epoch-abandoned is a
+    local-surface code. Any wire/session timeout would be new
+    behaviour requiring its own ruling; the codec must not
+    invent one.
+14. **Op table — RESOLVED: keep the match validators, no
+    table constant.** Membership and minima already exist as
+    total `const fn`s (`class_known`/`op_known`/
+    `op_min_payload`/`check_op_payload` in `vb_decide.rs`,
+    exhaustively pinned), and the composed validator builds
+    on them. A closed op-table constant would duplicate that
+    truth and invite drift; the deferred-inventory pin naming
+    a table should be updated to name the validators when the
+    codec lands, in the same change.
+
+### Still open (with resolved sub-parts and recommendations)
+
+4. **Close disposition — PARTIALLY RESOLVED.** Resolved:
+   close is stated only for bad magic, oversize and
+   unsupported version, each "ERR then close"
+   (`vbridge_contract.rs` VB_MAGIC, VB_MAX_PAYLOAD,
+   VB_ERR_UNSUPPORTED_VERSION); dispatch refusals in `Ready`
+   leave state unchanged and the session continues (pinned
+   refusal table in `vb_decide.rs`), and a refused second
+   HELLO cannot renegotiate or close a Ready session. Open:
+   whether codec-level MALFORMED (exact-length, reserved,
+   echo) closes or continues, and the `orig_class`/`orig_op`
+   values in an ERR for an unattributable frame (tag is
+   resolved: `VB_TAG_NONE`). Recommendation: MALFORMED
+   continues with ERR (only the three stated closes close —
+   no resync exists, but frame boundaries survive a
+   well-framed bad payload); unattributable ERR carries
+   `orig_class`/`orig_op` as received, zero if unparseable.
+6. **Direction enforcement — OPEN.** Resolved: per-op
+   directions are contract-stated (§5 C→A/A→C/either) and
+   direction violation is a `VB_ERR_BAD_STATE` case (§6);
+   either-direction ops (DETACH/BYE/PING/PONG/ERR and acks)
+   may be initiated by both roles. Open: enforcement home.
+   The skeleton explicitly does not enforce direction
+   ("direction is not enforced", deferred with the
+   transport). Recommendation: session/transport layer with
+   an explicit role parameter, not the pure codec — the
+   codec stays role-agnostic and total, mirroring how handle
+   values are deferred.
+7. **Tag allocation — PARTIALLY RESOLVED.** Resolved: tag 0
+   is reserved (`VB_TAG_NONE`, request ops never carry it);
+   duplicate outstanding tag refuses (tag-reuse
+   `VB_ERR_BAD_STATE`); Ping and FuncReq tag identity is
+   per-pair, same tag completes independently (wave-47 pin);
+   sender ceiling `VB_MAX_INFLIGHT = 64` vs receiver FUNC
+   cap `VB_FUNC_OUTSTANDING_CAP = 8` is documented in
+   `vb_decide.rs` as deliberately stricter receiver-side,
+   refusal typed `VB_ERR_INFLIGHT_FULL` without eviction.
+   Open: counter ownership/starting value and reuse policy
+   after completion. Recommendation: per-sender monotonic
+   counter starting at 1, wrap skipping 0 and outstanding
+   tags; reuse after completion allowed (only outstanding
+   duplicates refuse, as pinned). Whether 64/8 converge is a
+   contract question — current evidence says the asymmetry
+   is intentional and safe (typed refusal, never a drop).
+8. **Epoch and minting authority — PARTIALLY RESOLVED.**
+   Resolved: epoch is A's (HELLO_ACK A→C carries "A's session
+   epoch"); `export_id` is minted by A at EXPORT_ACK,
+   epoch-scoped, nonzero; `fh` is minted by C in ATTACH_ACK,
+   epoch-scoped, nonzero; skeleton export counter starts at
+   1, stable per epoch, re-armed on fresh session (wave-16
+   pins) — but explicitly skeleton-local `u64`, not the
+   wire `u32`. Open: epoch value source (per-boot counter,
+   random, persistent), fh table ownership/lifetime across
+   detach/BYE, and reconciling skeleton mint with wire mint
+   so exactly one authority mints. Recommendation: epoch =
+   A-side monotonic session counter (never reused within a
+   boot; persistence is a separate ruling), fh table owned
+   by C's session layer, cleared at epoch end like the
+   correlation tables.
+9. **EXPORT name semantics — PARTIALLY RESOLVED.** Resolved:
+   ATTACH names `export_id` only (layout), never the name;
+   empty name is syntactically admissible (validator pins
+   zero-name exact fit; `name_len` cap 32 is the only stated
+   bound); a second EXPORT announcement is accepted in
+   Ready ("a second announcement names a second function",
+   wave-13 note) though the skeleton holds one export_id.
+   Open: charset/encoding, NUL bytes, duplicate name +
+   func_class semantics at the registry layer.
+   Recommendation: treat name as opaque bytes at codec
+   level (length only), reject embedded NUL at session
+   layer following `ldd_app_contract` path/arg precedent
+   (NUL-bearing → malformed), duplicate handling decided by
+   the registry owner, not the codec.
+10. **ERR detail policy — OPEN.** Resolved: detail is
+    optional, capped at `VB_ERR_DETAIL_MAX = 256`, tail-fit
+    validated; inbound ERR is a dispatchable op in Ready and
+    refused BadState pre-HELLO like everything else. Open:
+    content policy and inbound surfacing. Recommendation:
+    send empty detail always at v1 (no information leak to a
+    hostile peer, per the `ldd_app_contract` hostile-guest
+    note); inbound detail dropped after length validation,
+    code + orig_class/op surfaced/logged — never parsed as
+    UTF-8, never echoed.
+12. **Stream behaviour — PARTIALLY RESOLVED.** Resolved: no
+    stream resync is defined; oversize declared `len` is
+    ERR-then-close from the header alone, bounding buffered
+    bytes by `VB_MAX_FRAME` if header-first refusal is
+    adopted; bad magic closes. Open: EOF mid-header/
+    mid-payload, half-close, write backpressure.
+    Recommendation: EOF at a frame boundary is orderly close
+    (equivalent to BYE without confirm); EOF mid-frame is
+    abrupt close with no ERR (peer is gone; nothing to
+    attribute), outstanding requests surface as
+    epoch-abandoned `VB_ERR_FAULT` locally; half-close
+    treated as EOF; backpressure is transport-owned, codec
+    remains allocation-free and stateless per frame.
