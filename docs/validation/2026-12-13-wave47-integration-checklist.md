@@ -52,7 +52,7 @@ re-check every tip before merging; do not merge from this table):
      accel fixtures). Re-derive after Lane 6×9 merge.
   2. `fixtures-s10` — expect 29 passed.
   3. `fixtures-phase4-esp` — expect pass=76 fail=0.
-  4. `fixtures-serial` — expect 69 tests OK. NOTE: Lane 1/7 init
+  4. `fixtures-serial` — expect 76 tests OK. NOTE: Lane 1/7 init
      changes may legitimately move serial literals; any change must
      be explained per-literal, not blanket-flipped.
   5. `abi-freeze` — PASS (53 SYS_* rows, dense 0..50).

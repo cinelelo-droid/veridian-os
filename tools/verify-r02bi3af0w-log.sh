@@ -26,7 +26,12 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 pass() { echo "PASS: $*"; }
 warn() { echo "WARN: $*" >&2; }
 
-has() { grep -Fq "$1" "$log"; }
+has(){ grep -Fq "$1" "$log"; }
+# Positive evidence must anchor at line start: a substring match lets one
+# echoed/quoted line containing every marker forge a PASS. Forbidden/
+# unexpected checks keep substring has() (fail-closed). Real serial
+# markers are emitted at line start (verified in kernel/logs).
+has_anchor(){ awk -v m="$1" 'index($0,m)==1{f=1} END{exit !f}' "$log"; }
 
 # Emit log lines until the first line containing the marker (inclusive).
 prefix_until_marker() {
@@ -45,7 +50,7 @@ case "$mode" in
       '[R02BI3AF0W] PM timer watchdog ready' \
       '[R02BI3AF0W] prerequisite protocol passed'
     do
-      has "$m" || fail "missing success marker: $m"
+      has_anchor "$m" || fail "missing success marker: $m"
     done
     has '[R02BI3AF0W] watchdog rejected' && fail "unexpected rejection"
 
@@ -65,8 +70,8 @@ case "$mode" in
     pass "F.0W success markers present; no INIT/SIPI/HPET-write before WatchdogReady"
     ;;
   reject)
-    has '[R02BI3AF0W] watchdog rejected reason=' || fail "missing rejection"
-    has '[R02BI3AF0W] BSP-only before INIT' || fail "missing BSP-only"
+    has_anchor '[R02BI3AF0W] watchdog rejected reason=' || fail "missing rejection"
+    has_anchor '[R02BI3AF0W] BSP-only before INIT' || fail "missing BSP-only"
     has '[R02BI3AF0W] prerequisite protocol passed' && fail "protocol passed on reject path"
     for bad in 'HPET write' 'INIT_SENT' 'SIPI_SENT' 'AP attempt published'; do
       has "$bad" && fail "forbidden on reject path: $bad"
