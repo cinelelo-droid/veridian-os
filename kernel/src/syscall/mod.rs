@@ -713,10 +713,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             return u64::MAX;
                         }
                     } else if !fault_sender {
-                        scheduler::unblock_thread_exact(
-                            pending.sender_idx,
-                            pending.sender_generation,
-                        );
+                        // A later SYS_SEND from the same thread is a queued
+                        // frame and must stay blocked.
                     }
 
                     let Some(sender_tid) = thread_tid(pending.sender_idx) else {
