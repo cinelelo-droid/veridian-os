@@ -4724,6 +4724,8 @@ const CPTR_SHELL_STACK_FRAME_BASE: u64 = 2080;
 const SHELL_STACK_PAGES: usize = 4;
 const SHELL_STACK_BASE: u64 = 0x6fff_0000;
 const CPTR_SHELL_MEMOPS_FRAME: u64 = 2090;
+const CPTR_SHELL_VFS_BUF_FRAME_BASE: u64 = 2091;
+const CPTR_SHELL_VFS_BUF_FRAME_LIMIT: u64 = 2104;
 const CPTR_SHELL_RODATA_FRAME_BASE: u64 = 2200;
 const SHELL_RODATA_MAX_PAGES: usize = 160;
 
@@ -7191,6 +7193,66 @@ fn validate_console_and_shell() -> bool {
         if vspace_map_frame(frame_slot, shell_vspace, target_vaddr, FRAME_MAP_WRITE) == u64::MAX {
             con_fail!("[init] shell stack vspace map failed\n");
         }
+    }
+
+    // Private frames at the shell VFS buffer VAs. Init keeps its own
+    // .bss pages; these are new frames in the shell vspace only.
+    let mut buf_pages = [0u64; 8];
+    let mut buf_page_count = 0usize;
+    let buf_ranges = [
+        (
+            core::ptr::addr_of!(SHELL_VFS_DATA_BUF) as u64,
+            SHELL_VFS_DATA_BUF_BYTES as u64,
+        ),
+        (
+            core::ptr::addr_of!(SHELL_VFS_TRAILER_BUF) as u64,
+            SHELL_VFS_TRAILER_BUF_BYTES as u64,
+        ),
+    ];
+    let mut range_idx = 0usize;
+    while range_idx < buf_ranges.len() {
+        let (base, len) = buf_ranges[range_idx];
+        range_idx += 1;
+        if len == 0 {
+            continue;
+        }
+        let end = base + len;
+        let mut page = base & !0xfff;
+        while page < end {
+            let mut seen = false;
+            let mut seen_idx = 0usize;
+            while seen_idx < buf_page_count {
+                if buf_pages[seen_idx] == page {
+                    seen = true;
+                    break;
+                }
+                seen_idx += 1;
+            }
+            if !seen {
+                if buf_page_count >= buf_pages.len() {
+                    con_fail!("[init] shell vfs buf pages out of bounds\n");
+                }
+                buf_pages[buf_page_count] = page;
+                buf_page_count += 1;
+            }
+            page += 0x1000;
+        }
+    }
+    let mut buf_idx = 0usize;
+    while buf_idx < buf_page_count {
+        let frame_slot = CPTR_SHELL_VFS_BUF_FRAME_BASE + buf_idx as u64;
+        if frame_slot >= CPTR_SHELL_VFS_BUF_FRAME_LIMIT {
+            con_fail!("[init] shell vfs buf slots exhausted\n");
+        }
+        if retype_phase6_frame(frame_slot) == u64::MAX {
+            con_fail!("[init] shell vfs buf frame retype failed\n");
+        }
+        if vspace_map_frame(frame_slot, shell_vspace, buf_pages[buf_idx], FRAME_MAP_WRITE)
+            == u64::MAX
+        {
+            con_fail!("[init] shell vfs buf vspace map failed\n");
+        }
+        buf_idx += 1;
     }
 
     let shell_stack = tcb_configure(
