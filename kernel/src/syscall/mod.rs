@@ -837,6 +837,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return Err("frame already mapped at target virtual address");
                 }
 
+                // Wave47 lane3: refuse before installing the PTE
+                // when no mapping-metadata slot is free; a mapping
+                // recorded nowhere is invisible to unmap/teardown.
+                if !frame_obj.has_free_mapping_slot() {
+                    return Err("frame mapping metadata table full");
+                }
                 let mut vmm = PageTableManager::new_for_process(vspace_root);
                 if vmm.translate(user_vaddr).is_some() {
                     return Err("virtual address already mapped");
@@ -844,7 +850,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                 vmm.map_page(user_vaddr, frame_obj.phys_base(), page_flags)
                     .map_err(|_| "page table allocation failed")?;
-                frame_obj.add_mapping(vspace_root, user_vaddr.as_u64(), frame.rdx, caller_root);
+                if !frame_obj.add_mapping(vspace_root, user_vaddr.as_u64(), frame.rdx, caller_root)
+                {
+                    // Unreachable after the precheck under the
+                    // CAP_SPACE lock; roll the PTE back rather
+                    // than leave an unrecorded mapping.
+                    let _ = vmm.unmap_page(user_vaddr);
+                    return Err("frame mapping metadata table full");
+                }
                 Ok(())
             });
 
@@ -2013,63 +2026,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
-            // ── Auto-provision user stack when stack_top == 0 ────────
-            let (final_stack_top, provisioned) = if user_stack_top == 0 {
-                // Deterministic per-thread stack VA: descending from 0x7FFE_FFFF_0000
-                // Each thread gets 2 pages of VA spacing (1 page stack + 1 page guard).
-                let stack_va_base =
-                    0x7FFE_FFFF_0000u64.wrapping_sub((target_idx as u64) * 2 * PAGE_SIZE);
-                let stack_va = VirtAddr::new(stack_va_base - PAGE_SIZE);
-
-                // Allocate a physical frame for the stack.
-                let stack_phys = {
-                    let mut pmm = crate::mm::pmm::PMM.lock();
-                    match pmm.allocate(0) {
-                        Some(phys) => phys,
-                        None => {
-                            crate::serial_println!(
-                                "[SYSCALL] SYS_TCB_CONFIGURE: out of memory for auto-provisioned stack"
-                            );
-                            return u64::MAX;
-                        }
-                    }
-                };
-
-                // Map into the target's VSpace.
-                let mut vmm = PageTableManager::new_for_process(vspace_root);
-                if vmm
-                    .map_page(
-                        stack_va,
-                        stack_phys,
-                        PageFlags::PRESENT
-                            | PageFlags::WRITABLE
-                            | PageFlags::USER
-                            | PageFlags::NO_EXECUTE,
-                    )
-                    .is_err()
-                {
-                    crate::serial_println!("[SYSCALL] stack map: page table OOM");
-                    crate::mm::pmm::PMM.lock().free(stack_phys, 0);
-                    return u64::MAX;
-                }
-
-                // Zero the page via direct map.
-                unsafe {
-                    let ptr = (stack_phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
-                    core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
-                }
-
-                let provisioned_top = stack_va.as_u64() + PAGE_SIZE; // top of the 4 KiB page
-                crate::serial_println!(
-                    "[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA {:#x}, top {:#x}",
-                    stack_va.as_u64(),
-                    provisioned_top,
-                );
-                (provisioned_top, Some((stack_phys, stack_va.as_u64())))
-            } else {
-                (user_stack_top, None)
-            };
-
+            // Previous provisioned stack, read BEFORE provisioning
+            // (wave47 lane3): the deterministic stack VA means a
+            // reconfigure targets the same VA, and provisioning
+            // over the live previous mapping then releasing the
+            // previous stack unmapped the NEW stack and leaked
+            // its frame (and a commit refusal after the overwrite
+            // destroyed the previous mapping too). Reuse the
+            // previous frame in place; refuse to overwrite any
+            // other live mapping at the auto-stack VA.
             let previous_provisioned = scheduler::with_tcb_mut(target_idx, |tcb| {
                 if tcb.generation != target_identity.generation || tcb.dying {
                     return None;
@@ -2078,6 +2043,59 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     .map(|phys| (tcb.vspace_root, phys, tcb.provisioned_user_stack_va))
             })
             .unwrap_or(None);
+
+            // ── Auto-provision user stack when stack_top == 0 ────────
+            let (final_stack_top, provisioned, reused_previous_stack) = if user_stack_top == 0 {
+                // Deterministic per-thread stack VA: descending from 0x7FFE_FFFF_0000
+                // Each thread gets 2 pages of VA spacing (1 page stack + 1 page guard).
+                let stack_va_base =
+                    0x7FFE_FFFF_0000u64.wrapping_sub((target_idx as u64) * 2 * PAGE_SIZE);
+                let stack_va = VirtAddr::new(stack_va_base - PAGE_SIZE);
+                let provisioned_top = stack_va.as_u64() + PAGE_SIZE;
+
+                if let Some((old_vspace, old_phys, old_va)) = previous_provisioned {
+                    if old_vspace == vspace_root && old_va == stack_va.as_u64() {
+                        // Reuse in place: zero for the fresh entry,
+                        // ownership stays with the existing record;
+                        // refusal cleanup below must not release it.
+                        unsafe {
+                            let ptr = (old_phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
+                            core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
+                        }
+                        (provisioned_top, Some((old_phys, old_va)), true)
+                    } else if PageTableManager::new_for_process(vspace_root)
+                        .translate(stack_va)
+                        .is_some()
+                    {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_TCB_CONFIGURE: auto-stack VA already mapped"
+                        );
+                        return u64::MAX;
+                    } else {
+                        let stack_phys = match provision_stack_frame(vspace_root, stack_va) {
+                        Ok(phys) => phys,
+                        Err(code) => return code,
+                    };
+                        (provisioned_top, Some((stack_phys, stack_va.as_u64())), false)
+                    }
+                } else if PageTableManager::new_for_process(vspace_root)
+                    .translate(stack_va)
+                    .is_some()
+                {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_CONFIGURE: auto-stack VA already mapped"
+                    );
+                    return u64::MAX;
+                } else {
+                    let stack_phys = match provision_stack_frame(vspace_root, stack_va) {
+                        Ok(phys) => phys,
+                        Err(code) => return code,
+                    };
+                    (provisioned_top, Some((stack_phys, stack_va.as_u64())), false)
+                }
+            } else {
+                (user_stack_top, None, false)
+            };
 
             // Lane 3 proc6: TOCTOU narrowing (arm-only). The first
             // walk above is separated from the identity commit by
@@ -2149,8 +2167,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             );
             if !walk_unchanged || revalidation.is_err() {
                 // Clean up provisioned stack, as on commit failure.
-                if let Some((phys, va)) = provisioned {
-                    release_provisioned_user_stack(vspace_root, phys, va);
+                if !reused_previous_stack {
+                    if let Some((phys, va)) = provisioned {
+                        release_provisioned_user_stack(vspace_root, phys, va);
+                    }
                 }
                 let reason = if reinspection.is_none() {
                     "VSpace is being destroyed"
@@ -2180,12 +2200,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 &walk_levels[..walk_level_count],
             ) {
                 Ok(()) => {
-                    if let Some((old_vspace, old_phys, old_va)) = previous_provisioned {
-                        let replaced = provisioned
+                    if !reused_previous_stack {
+                        if let Some((old_vspace, old_phys, old_va)) = previous_provisioned {
+                            let replaced = provisioned
                             .map(|(new_phys, new_va)| new_phys == old_phys && new_va == old_va)
                             .unwrap_or(false);
-                        if !replaced {
-                            release_provisioned_user_stack(old_vspace, old_phys, old_va);
+                            if !replaced {
+                                release_provisioned_user_stack(old_vspace, old_phys, old_va);
+                            }
                         }
                     }
 
@@ -2216,9 +2238,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 }
                 Err(err) => {
-                    // Clean up provisioned stack on configure failure.
-                    if let Some((phys, va)) = provisioned {
-                        release_provisioned_user_stack(vspace_root, phys, va);
+                    // Clean up provisioned stack on configure
+                    // failure (never a reused previous stack: the
+                    // existing record still owns it).
+                    if !reused_previous_stack {
+                        if let Some((phys, va)) = provisioned {
+                            release_provisioned_user_stack(vspace_root, phys, va);
+                        }
                     }
                     crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
                     return u64::MAX;
@@ -3002,9 +3028,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 }
 
+                // Wave47 lane3: same metadata-full refusal as
+                // SYS_FRAME_MAP, before the PTE is installed.
+                if !frame_obj.has_free_mapping_slot() {
+                    return Err("frame mapping metadata table full");
+                }
                 vmm.map_page(VirtAddr::new(user_vaddr), frame_phys, final_pte_flags)
                     .map_err(|_| "page table allocation failed")?;
-                frame_obj.add_mapping(target_vspace, user_vaddr, map_flags, caller_root);
+                if !frame_obj.add_mapping(target_vspace, user_vaddr, map_flags, caller_root) {
+                    let _ = vmm.unmap_page(VirtAddr::new(user_vaddr));
+                    return Err("frame mapping metadata table full");
+                }
 
                 Ok(())
             });
@@ -4562,28 +4596,49 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let num_pages = size / PAGE_SIZE;
             let mut vmm = PageTableManager::new_for_process(caller_root);
 
+            // Wave47 lane3: a refusal mid-range rolls back every
+            // page mapped so far (unmap + free); previously the
+            // partial range stayed mapped with no metadata naming
+            // its frames, reclaimable only by VSpace teardown.
+            let mut mapped_pages = 0u64;
+            let mut refusal: Option<&str> = None;
             for i in 0..num_pages {
                 let v = user_vaddr + i * PAGE_SIZE;
                 if vmm.translate(VirtAddr::new(v)).is_some() {
-                    crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: vaddr already mapped");
-                    return u64::MAX;
+                    refusal = Some("vaddr already mapped");
+                    break;
                 }
                 let phys = match crate::mm::pmm::PMM.lock().allocate(0) {
                     Some(p) => p,
                     None => {
-                        crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: OOM");
-                        return u64::MAX;
+                        refusal = Some("OOM");
+                        break;
                     }
                 };
                 if vmm
                     .map_page(VirtAddr::new(v), phys, pte_flags)
                     .is_err()
                 {
-                    crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: page table OOM");
                     // Free the data frame we just allocated but couldn't map.
                     crate::mm::pmm::PMM.lock().free(phys, 0);
-                    return u64::MAX;
+                    refusal = Some("page table OOM");
+                    break;
                 }
+                mapped_pages += 1;
+            }
+            if let Some(reason) = refusal {
+                for i in 0..mapped_pages {
+                    let v = VirtAddr::new(user_vaddr + i * PAGE_SIZE);
+                    // Free only on a proven unmap: a shootdown
+                    // failure leaves stale translations, so the
+                    // frame must not be reused (same rule as
+                    // SYS_FRAME_UNMAP).
+                    if let Ok(phys) = vmm.unmap_page(v) {
+                        crate::mm::pmm::PMM.lock().free(phys, 0);
+                    }
+                }
+                crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: {}", reason);
+                return u64::MAX;
             }
                 0
             }

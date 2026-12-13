@@ -652,3 +652,208 @@ fn wave47_retype_refusal_rolls_back_watermark_and_registry() {
         assert!(free.contains(table), "free covers {table} (wave47)");
     }
 }
+
+// --------------------------------------------------------------------
+// Wave47 lane3, second task: leak-on-refusal in the admission
+// paths adjacent to retype. Findings, all fixed in production:
+// (1) create_root_cspace orphaned the root CNode, PMM blocks,
+//     untyped registry entries, and CDT roots on any mid-sequence
+//     refusal; MMIO/framebuffer insert refusals leaked registry
+//     entries even on the success path.
+// (2) Both frame-map doors installed the PTE before recording
+//     mapping metadata, and add_mapping silently dropped the
+//     record when the 4-slot table was full — an unrecorded
+//     mapping invisible to unmap/teardown.
+// (3) copy/mint leaked the derived CDT node on insert refusal;
+//     move dropped the removed cap if the destination vanished;
+//     IPC deposit leaked derived nodes on a mid-loop refusal.
+//     (Prechecks under CAP_SPACE made these unreachable; the
+//     rollback is now structural.)
+// (4) SYS_VSPACE_MAP_ANON left the partial range mapped on a
+//     mid-range refusal, frames named by no metadata.
+// (5) TCB_CONFIGURE reconfigure provisioned over the live
+//     previous stack mapping at the deterministic VA, then
+//     releasing the previous stack unmapped the new one and
+//     leaked its frame; it also overwrote any other live
+//     mapping at that VA without checking.
+// Clean dispositions, no change: endpoint/notification retype
+// variants share the rolled-back retype_into_slot; component
+// consumer spawn rolls back CSpace/VSpace/stack on every refusal;
+// TCB start allocates nothing; map_page intermediate-table growth
+// on OOM stays linked and reusable by the owning VSpace.
+// --------------------------------------------------------------------
+
+fn wave47_window<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
+    let s = src.find(start).expect("wave47 window start missing");
+    let rest = &src[s..];
+    let e = rest.find(end).expect("wave47 window end missing");
+    &rest[..e]
+}
+
+#[test]
+fn wave47_create_root_cspace_rolls_back_on_refusal() {
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    let root = wave47_window(&space, "fn create_root_cspace(", "fn retype_into_slot(");
+    // Every PMM allocation is tracked before the next fallible
+    // step: bootstrap + frame + five agent blocks = 7 tracked
+    // pushes into an 8-slot table.
+    assert_eq!(
+        root.matches("pmm_blocks[pmm_count] =").count(),
+        3,
+        "bootstrap, frame, and agent-loop PMM tracking sites (wave47)"
+    );
+    assert!(root.contains("let mut pmm_blocks = [(PhysAddr::ZERO, 0usize); 8];"));
+    // Rollback gated on refusal, in ownership order: slot clear
+    // + CDT revoke, untyped registry, PMM, root CNode.
+    let gate = root
+        .find("if constructed.is_err()")
+        .expect("rollback gate missing (wave47)");
+    let rollback = &root[gate..];
+    let order = [
+        "cdt.revoke(cap.cdt_node);",
+        "self.untypeds[(id - 1) as usize] = None;",
+        "crate::mm::pmm::PMM.lock().free(base, order);",
+        "self.cnodes[(root_cnode_id - 1) as usize] = None;",
+    ];
+    let mut cursor = 0usize;
+    for leg in order {
+        let pos = rollback[cursor..]
+            .find(leg)
+            .unwrap_or_else(|| panic!("rollback leg missing or out of order: {leg}"))
+            + cursor;
+        cursor = pos + leg.len();
+    }
+    // MMIO/framebuffer insert refusals free the registry entry
+    // immediately (success-path leak), and reserved phys is
+    // never PMM-freed: the only PMM free in the function is the
+    // tracked-block rollback.
+    assert_eq!(
+        root.matches("self.untypeds[(ut_id - 1) as usize] = None;")
+            .count(),
+        2,
+        "MMIO and framebuffer insert-refusal registry frees (wave47)"
+    );
+    assert_eq!(
+        root.matches("PMM.lock().free(").count(),
+        1,
+        "only tracked PMM blocks are freed (wave47)"
+    );
+}
+
+#[test]
+fn wave47_frame_map_refuses_before_pte_when_metadata_full() {
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    assert!(
+        space.contains("pub(crate) fn has_free_mapping_slot(&self) -> bool"),
+        "metadata-full precheck exists (wave47)"
+    );
+    assert!(
+        space.contains(") -> bool {\n        let mapping = FrameMapping {"),
+        "add_mapping reports refusal instead of dropping silently (wave47)"
+    );
+    let sys = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    for (door, end) in [
+        ("SYS_FRAME_MAP => {", "SYS_FRAME_UNMAP => {"),
+        ("SYS_VSPACE_MAP_FRAME => {", "SYS_IOPORT_ENABLE => {"),
+    ] {
+        let arm = wave47_window(&sys, door, end);
+        let precheck = arm
+            .find("if !frame_obj.has_free_mapping_slot()")
+            .expect("metadata precheck missing (wave47)");
+        let map = arm.find(".map_page(").expect("map_page missing");
+        let record = arm
+            .find("if !frame_obj.add_mapping(")
+            .expect("checked add_mapping missing (wave47)");
+        assert!(
+            precheck < map && map < record,
+            "{door}: precheck, map, checked record ordering (wave47)"
+        );
+        assert!(
+            arm.contains("frame mapping metadata table full"),
+            "{door}: typed refusal (wave47)"
+        );
+    }
+}
+
+#[test]
+fn wave47_copy_mint_move_deposit_refusal_rollback() {
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    // Copy and mint both revoke the derived node on insert refusal.
+    assert_eq!(
+        space.matches("CDT.lock().revoke(derived_node);").count(),
+        2,
+        "copy and mint derived-node rollback (wave47)"
+    );
+    let mv = wave47_window(
+        &space,
+        "fn move_cap_between_slots(",
+        "fn ioport_ranges_for_root(",
+    );
+    assert!(
+        mv.contains("root_cnode.insert(source_slot, cap);"),
+        "move restores the removed cap on destination refusal (wave47)"
+    );
+    let deposit = wave47_window(
+        &space,
+        "fn deposit_ipc_caps_transactional(",
+        "fn test_create_cnode(",
+    );
+    assert!(
+        deposit.contains("let Some(node) = derived else {"),
+        "deposit derive refusal is handled, not `?`-leaked (wave47)"
+    );
+    assert!(
+        deposit.contains("failed to derive IPC capability CDT node"),
+        "deposit refusal reason preserved (wave47)"
+    );
+}
+
+#[test]
+fn wave47_map_anon_and_stack_reconfigure_rollback() {
+    let sys = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let anon = wave47_window(&sys, "SYS_VSPACE_MAP_ANON => {", "SYS_VIRTIO_SETUP_QUEUE => {");
+    assert!(
+        anon.contains("let mut mapped_pages = 0u64;"),
+        "map-anon tracks the partial range (wave47)"
+    );
+    let rollback = anon
+        .find("for i in 0..mapped_pages {")
+        .expect("map-anon rollback loop missing (wave47)");
+    let unmap = anon[rollback..]
+        .find("if let Ok(phys) = vmm.unmap_page(v) {")
+        .expect("map-anon rollback unmaps before freeing (wave47)");
+    assert!(unmap > 0);
+    // Stack reconfigure: previous read before provisioning,
+    // reuse in place, overwrite refusal, cleanup respects reuse.
+    let arm = wave47_window(&sys, "SYS_TCB_CONFIGURE => {", "SYS_TCB_START => {");
+    let prev = arm
+        .find("let previous_provisioned =")
+        .expect("previous stack read missing (wave47)");
+    let provision = arm
+        .find("provision_stack_frame(vspace_root, stack_va)")
+        .expect("stack provisioning call missing (wave47)");
+    assert!(
+        prev < provision,
+        "previous stack read precedes provisioning (wave47)"
+    );
+    assert_eq!(
+        arm.matches("auto-stack VA already mapped").count(),
+        2,
+        "both overwrite-refusal legs (wave47)"
+    );
+    assert_eq!(
+        arm.matches("if !reused_previous_stack {").count(),
+        3,
+        "re-walk, commit-Ok, and commit-Err legs respect reuse (wave47)"
+    );
+    let helpers = crate::source_pins::read_anchor("kernel/src/syscall/helpers.rs");
+    let release = wave47_window(
+        &helpers,
+        "pub(super) fn release_provisioned_user_stack(",
+        "pub(super) fn bound_tcb_identity(",
+    );
+    assert!(
+        release.contains("Ok(unmapped) if unmapped == stack_phys => {}"),
+        "release verifies the unmapped frame before freeing (wave47)"
+    );
+}
