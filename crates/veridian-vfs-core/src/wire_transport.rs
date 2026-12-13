@@ -10730,4 +10730,233 @@ mod tests {
         assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
         queue_raw_assert_drained(&t);
     }
+
+    // Path traversal / normalisation at the wire level through
+    // the queue serve path. Path normalisation is unit-pinned in
+    // path.rs, but no queued frame had ever carried `..`, `.`,
+    // duplicate slashes, a relative path, or a malformed path:
+    // this pins that the serve path normalises (and clamps at
+    // the root) instead of resolving raw components, so no
+    // wire path can escape the namespace root.
+    #[test]
+    fn serve_queue_path_traversal_clamped_and_malformed_refused() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let dir_mode = FileMode::new_directory(0o755);
+        let file_mode = FileMode::new_regular(0o644);
+
+        // One queued Open; returns the raw reply, drained.
+        fn open_op(
+            t: &mut QueueServeTransport,
+            pid: ProcessId,
+            rid: u64,
+            flags: OpenFlags,
+            mode: FileMode,
+            path: &[u8],
+        ) -> QueueRawReply {
+            let frame = serve_frame(
+                VfsOpcode::Open,
+                rid,
+                pid,
+                VfsHandle::INVALID,
+                u64::from(flags.raw()),
+                u64::from(mode.raw()),
+                path,
+                None,
+            );
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.opcode, VfsOpcode::Open);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, pid);
+            queue_raw_assert_drained(t);
+            r
+        }
+
+        fn close_op(t: &mut QueueServeTransport, pid: ProcessId, rid: u64, h: VfsHandle) {
+            let frame = serve_frame(VfsOpcode::Close, rid, pid, h, 0, 0, b"", None);
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+            queue_raw_assert_drained(t);
+        }
+
+        // Setup: /qt/keep = HELLO, /top = WORLD, both closed.
+        let frame = serve_frame(
+            VfsOpcode::Mkdir,
+            6601,
+            pid,
+            VfsHandle::INVALID,
+            0,
+            u64::from(dir_mode.raw()),
+            b"/qt",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        queue_raw_assert_drained(&t);
+        let hk = queue_raw_create_file(&mut t, pid, 6602, b"/qt/keep");
+        queue_raw_write_trailer(&mut t, pid, 6603, hk, b"HELLO");
+        close_op(&mut t, pid, 6604, hk);
+        let ht = queue_raw_create_file(&mut t, pid, 6605, b"/top");
+        queue_raw_write_trailer(&mut t, pid, 6606, ht, b"WORLD");
+        close_op(&mut t, pid, 6607, ht);
+
+        // Traversal spellings that normalise inside the root all
+        // open the same file and read the same bytes: `..`
+        // cancelling a component, `..` clamped at the root
+        // (once and repeatedly), duplicate slashes, `.`
+        // components, a trailing slash on a file, and a relative
+        // path resolved against the namespace root.
+        let mut rid = 6610u64;
+        for (path, expected) in [
+            (b"/qt/../top".as_slice(), b"WORLD".as_slice()),
+            (b"/../top".as_slice(), b"WORLD".as_slice()),
+            (b"/qt/../../top".as_slice(), b"WORLD".as_slice()),
+            (b"//qt///keep".as_slice(), b"HELLO".as_slice()),
+            (b"/qt/./keep".as_slice(), b"HELLO".as_slice()),
+            (b"/qt/keep/.".as_slice(), b"HELLO".as_slice()),
+            (b"/qt/keep/".as_slice(), b"HELLO".as_slice()),
+            (b"qt/keep".as_slice(), b"HELLO".as_slice()),
+            (b"./qt/keep".as_slice(), b"HELLO".as_slice()),
+        ] {
+            let r = open_op(&mut t, pid, rid, OpenFlags::RDONLY, file_mode, path);
+            assert_eq!(
+                r.result.raw(),
+                VfsResultCode::SUCCESS.raw(),
+                "path {path:?} must normalise inside the root"
+            );
+            let h = VfsHandle::new(get_u64(&r.payload, 0));
+            assert_ne!(h, VfsHandle::INVALID);
+            assert_eq!(
+                queue_raw_read_content(&mut t, pid, rid + 1, h, 5),
+                expected.to_vec(),
+                "path {path:?} must resolve to the expected file"
+            );
+            close_op(&mut t, pid, rid + 3, h);
+            rid += 10;
+        }
+
+        // A create spelled with excess `..` clamps at the root:
+        // it lands at /evil (visible under that exact name), it
+        // does not escape anywhere else.
+        let r = open_op(
+            &mut t,
+            pid,
+            6710,
+            OpenFlags::RDWR | OpenFlags::CREATE,
+            file_mode,
+            b"/qt/../../evil",
+        );
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let he = VfsHandle::new(get_u64(&r.payload, 0));
+        close_op(&mut t, pid, 6711, he);
+        let r = open_op(&mut t, pid, 6712, OpenFlags::RDONLY, file_mode, b"/evil");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let he = VfsHandle::new(get_u64(&r.payload, 0));
+        close_op(&mut t, pid, 6713, he);
+        let frame = serve_frame(
+            VfsOpcode::Unlink,
+            6714,
+            pid,
+            VfsHandle::INVALID,
+            0,
+            0,
+            b"/../evil",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        queue_raw_assert_drained(&t);
+        let r = open_op(&mut t, pid, 6715, OpenFlags::RDONLY, file_mode, b"/evil");
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+
+        // Malformed wire paths are refused InvalidPath (the
+        // legacy normalisation view) and create nothing:
+        // leading relative `..` (would escape its base), a lone
+        // `.`, the empty path, an embedded NUL, a control byte,
+        // an overlong component (256 > 255), and too many
+        // components (129 > 128).
+        let overlong_component = {
+            let mut p = vec![b'/'];
+            p.extend_from_slice(&[b'a'; 256]);
+            p
+        };
+        let too_many_components = {
+            let mut p = Vec::new();
+            for _ in 0..129 {
+                p.extend_from_slice(b"/a");
+            }
+            p
+        };
+        let mut rid = 6720u64;
+        for path in [
+            b"../top".as_slice(),
+            b"qt/../../top".as_slice(),
+            b".".as_slice(),
+            b"".as_slice(),
+            b"/qt/\0keep".as_slice(),
+            b"/qt/\x01keep".as_slice(),
+            overlong_component.as_slice(),
+            too_many_components.as_slice(),
+        ] {
+            let r = open_op(
+                &mut t,
+                pid,
+                rid,
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                file_mode,
+                path,
+            );
+            assert_eq!(
+                r.result.raw(),
+                VfsError::InvalidPath.to_result_code().raw(),
+                "malformed path {path:?} must be refused"
+            );
+            rid += 1;
+        }
+
+        // Boundary: a 255-byte component is syntactically valid,
+        // so it reaches lookup and is NotFound, not InvalidPath.
+        let max_component = {
+            let mut p = vec![b'/'];
+            p.extend_from_slice(&[b'b'; 255]);
+            p
+        };
+        let r = open_op(
+            &mut t,
+            pid,
+            6740,
+            OpenFlags::RDONLY,
+            file_mode,
+            &max_component,
+        );
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+
+        // Zero mutation from every refusal above: both setup
+        // files still read back byte-identical.
+        let r = open_op(&mut t, pid, 6741, OpenFlags::RDONLY, file_mode, b"/qt/keep");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let h = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 6742, h, 5),
+            b"HELLO".to_vec()
+        );
+        close_op(&mut t, pid, 6744, h);
+        let r = open_op(&mut t, pid, 6745, OpenFlags::RDONLY, file_mode, b"/top");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let h = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 6746, h, 5),
+            b"WORLD".to_vec()
+        );
+        close_op(&mut t, pid, 6748, h);
+    }
 }
