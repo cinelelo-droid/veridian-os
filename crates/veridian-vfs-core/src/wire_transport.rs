@@ -10959,4 +10959,208 @@ mod tests {
         );
         close_op(&mut t, pid, 6748, h);
     }
+
+    // Rename edge semantics at the wire level through the queue
+    // serve path. Rename onto an existing target, into a
+    // directory's own subtree, from a missing source, and to a
+    // malformed path are pinned at the fs_mock/inprocess layers,
+    // but no queued two-path frame had ever carried them: this
+    // pins that the serve path refuses each with the typed error
+    // and zero mutation, while cross-directory, clamped-
+    // traversal, and same-path-different-spelling renames work.
+    #[test]
+    fn serve_queue_rename_edges_refused_zero_mutation_cross_dir_ok() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+
+        fn rename_op(
+            t: &mut QueueServeTransport,
+            pid: ProcessId,
+            rid: u64,
+            old: &[u8],
+            new: &[u8],
+        ) -> QueueRawReply {
+            let frame = serve_frame(
+                VfsOpcode::Rename,
+                rid,
+                pid,
+                VfsHandle::INVALID,
+                0,
+                0,
+                old,
+                Some(new),
+            );
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.opcode, VfsOpcode::Rename);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, pid);
+            assert_eq!(r.payload_size, 0);
+            queue_raw_assert_drained(t);
+            r
+        }
+
+        fn mkdir_op(t: &mut QueueServeTransport, pid: ProcessId, rid: u64, path: &[u8]) {
+            let frame = serve_frame(
+                VfsOpcode::Mkdir,
+                rid,
+                pid,
+                VfsHandle::INVALID,
+                0,
+                u64::from(FileMode::new_directory(0o755).raw()),
+                path,
+                None,
+            );
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+            queue_raw_assert_drained(t);
+        }
+
+        // Open RDONLY and read 5 bytes; None when the open is
+        // refused (with the typed error checked by the caller
+        // through open_result).
+        fn open_result(
+            t: &mut QueueServeTransport,
+            pid: ProcessId,
+            rid: u64,
+            path: &[u8],
+        ) -> QueueRawReply {
+            let frame = serve_frame(
+                VfsOpcode::Open,
+                rid,
+                pid,
+                VfsHandle::INVALID,
+                u64::from(OpenFlags::RDONLY.raw()),
+                u64::from(FileMode::new_regular(0o644).raw()),
+                path,
+                None,
+            );
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.request_id, rid);
+            queue_raw_assert_drained(t);
+            r
+        }
+
+        fn read5(t: &mut QueueServeTransport, pid: ProcessId, rid: u64, path: &[u8]) -> Vec<u8> {
+            let r = open_result(t, pid, rid, path);
+            assert_eq!(
+                r.result.raw(),
+                VfsResultCode::SUCCESS.raw(),
+                "path {path:?} must open"
+            );
+            let h = VfsHandle::new(get_u64(&r.payload, 0));
+            let content = queue_raw_read_content(t, pid, rid + 1, h, 5);
+            let frame = serve_frame(VfsOpcode::Close, rid + 3, pid, h, 0, 0, b"", None);
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+            queue_raw_assert_drained(t);
+            content
+        }
+
+        // Setup: /qr/a = HELLO, /qr/b = WORLD, /qr/sub and
+        // /other directories, everything closed.
+        mkdir_op(&mut t, pid, 6801, b"/qr");
+        mkdir_op(&mut t, pid, 6802, b"/qr/sub");
+        mkdir_op(&mut t, pid, 6803, b"/other");
+        let ha = queue_raw_create_file(&mut t, pid, 6804, b"/qr/a");
+        queue_raw_write_trailer(&mut t, pid, 6805, ha, b"HELLO");
+        let hb = queue_raw_create_file(&mut t, pid, 6806, b"/qr/b");
+        queue_raw_write_trailer(&mut t, pid, 6807, hb, b"WORLD");
+        for (rid, h) in [(6808u64, ha), (6809, hb)] {
+            let frame = serve_frame(VfsOpcode::Close, rid, pid, h, 0, 0, b"", None);
+            queue_raw_send(&mut t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(&mut t);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+            queue_raw_assert_drained(&t);
+        }
+
+        // Onto an existing target is AlreadyExists in every
+        // type combination: file->file, file->dir, dir->file.
+        for (rid, old, new) in [
+            (6810u64, b"/qr/a".as_slice(), b"/qr/b".as_slice()),
+            (6811, b"/qr/a".as_slice(), b"/other".as_slice()),
+            (6812, b"/other".as_slice(), b"/qr/a".as_slice()),
+        ] {
+            let r = rename_op(&mut t, pid, rid, old, new);
+            assert_eq!(
+                r.result.raw(),
+                VfsError::AlreadyExists.to_result_code().raw(),
+                "rename {old:?} -> {new:?} must refuse AlreadyExists"
+            );
+        }
+
+        // A directory into its own subtree is InvalidPath, and
+        // that refusal wins over AlreadyExists when the target
+        // inside the subtree also exists.
+        let r = rename_op(&mut t, pid, 6813, b"/qr", b"/qr/sub/qr2");
+        assert_eq!(r.result.raw(), VfsError::InvalidPath.to_result_code().raw());
+        let r = rename_op(&mut t, pid, 6814, b"/qr", b"/qr/sub");
+        assert_eq!(r.result.raw(), VfsError::InvalidPath.to_result_code().raw());
+
+        // Missing source, missing destination parent, and a
+        // destination parent that is a file.
+        let r = rename_op(&mut t, pid, 6815, b"/qr/nope", b"/qr/c");
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        let r = open_result(&mut t, pid, 6816, b"/qr/c");
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        let r = rename_op(&mut t, pid, 6817, b"/qr/a", b"/missing/c");
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        let r = rename_op(&mut t, pid, 6818, b"/qr/a", b"/qr/b/c");
+        assert_eq!(
+            r.result.raw(),
+            VfsError::NotDirectory.to_result_code().raw()
+        );
+
+        // Malformed source or destination is InvalidPath, as is
+        // renaming the root or renaming onto the root.
+        for (rid, old, new) in [
+            (6820u64, b"../a".as_slice(), b"/qr/c".as_slice()),
+            (6821, b"/qr/a".as_slice(), b"../evil".as_slice()),
+            (6822, b"/qr/a".as_slice(), b"".as_slice()),
+            (6823, b"/qr/\0a".as_slice(), b"/qr/c".as_slice()),
+            (6824, b"/".as_slice(), b"/root2".as_slice()),
+            (6825, b"/qr/a".as_slice(), b"/".as_slice()),
+        ] {
+            let r = rename_op(&mut t, pid, rid, old, new);
+            assert_eq!(
+                r.result.raw(),
+                VfsError::InvalidPath.to_result_code().raw(),
+                "rename {old:?} -> {new:?} must refuse InvalidPath"
+            );
+        }
+
+        // Zero mutation from every refusal above.
+        assert_eq!(read5(&mut t, pid, 6830, b"/qr/a"), b"HELLO".to_vec());
+        assert_eq!(read5(&mut t, pid, 6840, b"/qr/b"), b"WORLD".to_vec());
+
+        // Cross-directory rename succeeds and moves the content.
+        let r = rename_op(&mut t, pid, 6850, b"/qr/a", b"/other/a");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let r = open_result(&mut t, pid, 6851, b"/qr/a");
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        assert_eq!(read5(&mut t, pid, 6860, b"/other/a"), b"HELLO".to_vec());
+
+        // Same path under a different spelling is a no-op
+        // success, content intact.
+        let r = rename_op(&mut t, pid, 6870, b"/other/a", b"/other/./a");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(read5(&mut t, pid, 6880, b"/other/a"), b"HELLO".to_vec());
+
+        // A destination spelled with excess `..` clamps at the
+        // root: /qr/b lands at /moved, never outside.
+        let r = rename_op(&mut t, pid, 6890, b"/qr/b", b"/qr/../../moved");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let r = open_result(&mut t, pid, 6891, b"/qr/b");
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        assert_eq!(read5(&mut t, pid, 6900, b"/moved"), b"WORLD".to_vec());
+    }
 }
