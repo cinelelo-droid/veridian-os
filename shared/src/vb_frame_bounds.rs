@@ -34,6 +34,10 @@ pub enum VbBoundErr {
     NameOversize,
     /// Outstanding-tag count `> VB_MAX_INFLIGHT`.
     InflightFull,
+    /// Declared variable tail does not fit the payload carrying it:
+    /// `prefix_len + tail_len > payload_len` (cross-field; no single
+    /// length bound above can see this).
+    TailExceedsPayload,
 }
 
 /// ERR optional-detail length check: `len <= VB_ERR_DETAIL_MAX`.
@@ -78,6 +82,61 @@ pub const fn check_inflight(count: u32) -> Result<(), VbBoundErr> {
         Err(VbBoundErr::InflightFull)
     } else {
         Ok(())
+    }
+}
+
+// ── Cross-field tail fit (wave 47, lane 5) ────────────────────────
+//
+// The single-length checks above cannot see a declared variable tail
+// that overruns the payload carrying it: a 32-byte EXPORT name inside
+// a 4-byte payload passes `check_name_len`, `check_payload_len` and
+// the §5 minimum alike. The validators below close that gap as pure
+// length arithmetic — still no bytes, no parsing, no codec (ADR-0016
+// unchanged); a future codec/call site composes them with the §2
+// bounds here and `vb_decide::check_op_payload` (§5 minimum).
+
+/// EXPORT fixed prefix: `{func_class:u16, name_len:u16}` before
+/// `name[name_len]` (contract layout on `VB_OP_EXPORT`).
+pub const VB_EXPORT_PREFIX_LEN: u32 = 4;
+
+/// ERR fixed prefix: `{code:u32, orig_class:u16, orig_op:u16}` before
+/// `detail[..]` (contract layout on `VB_OP_ERR`).
+pub const VB_ERR_PREFIX_LEN: u32 = 8;
+
+/// Cross-field fit: the declared tail fits the payload carrying it,
+/// `prefix_len + tail_len <= payload_len`. Overflow-safe for any
+/// `u32` inputs (no addition is performed). This checks fit only —
+/// tail caps ([`check_name_len`]/[`check_err_detail_len`]), the
+/// payload bound ([`check_payload_len`]) and the §5 minimum stay
+/// their own checks, to be composed by the caller.
+pub const fn check_tail_fit(
+    prefix_len: u32,
+    tail_len: u32,
+    payload_len: u32,
+) -> Result<(), VbBoundErr> {
+    if prefix_len > payload_len || tail_len > payload_len - prefix_len {
+        Err(VbBoundErr::TailExceedsPayload)
+    } else {
+        Ok(())
+    }
+}
+
+/// EXPORT composition: name cap (§2) then cross-field fit against
+/// the payload. Cap refusal wins, so an over-cap name is reported
+/// as [`VbBoundErr::NameOversize`] even if it also would not fit.
+pub const fn check_export_name_fit(name_len: u32, payload_len: u32) -> Result<(), VbBoundErr> {
+    match check_name_len(name_len) {
+        Ok(()) => check_tail_fit(VB_EXPORT_PREFIX_LEN, name_len, payload_len),
+        Err(e) => Err(e),
+    }
+}
+
+/// ERR composition: detail cap (§2) then cross-field fit against
+/// the payload. Cap refusal wins, as above.
+pub const fn check_err_detail_fit(detail_len: u32, payload_len: u32) -> Result<(), VbBoundErr> {
+    match check_err_detail_len(detail_len) {
+        Ok(()) => check_tail_fit(VB_ERR_PREFIX_LEN, detail_len, payload_len),
+        Err(e) => Err(e),
     }
 }
 
@@ -156,9 +215,10 @@ mod tests {
     // `[op_min_payload, VB_MAX_PAYLOAD]`, nor that the op check
     // alone does NOT refuse oversize. These tests pin the composed
     // window over every known (class, op) — HELLO plus every
-    // dispatchable kind — and the variable-tail cross-field gap
-    // no single validator catches (deferred-codec responsibility,
-    // ADR-0016; pinned here so it cannot be mistaken for covered).
+    // dispatchable kind — and the variable-tail cross-field fit
+    // no single validator catches, now closed by `check_tail_fit`
+    // and its EXPORT/ERR wrappers above (still pure lengths;
+    // codec stays deferred per ADR-0016).
 
     use crate::vb_decide::{
         VB_FUNC_OUTSTANDING_CAP, VbDispatchOp, VbOpError, check_op_payload, op_min_payload,
@@ -229,31 +289,136 @@ mod tests {
     }
 
     #[test]
-    fn variable_tail_caps_fit_payload_but_cross_field_fit_is_unchecked() {
+    fn variable_tail_cross_field_fit_now_refused() {
         // Largest legitimate EXPORT / ERR payloads (fixed prefix +
-        // capped tail) sit far inside the payload bound.
+        // capped tail) sit far inside the payload bound. The fixed
+        // prefixes are exactly the §5 minima (tail may be empty).
         let export_min = op_min_payload(VB_CLASS_CTL, VB_OP_EXPORT).unwrap();
         let err_min = op_min_payload(VB_CLASS_CTL, VB_OP_ERR).unwrap();
+        assert_eq!(VB_EXPORT_PREFIX_LEN, export_min);
+        assert_eq!(VB_ERR_PREFIX_LEN, err_min);
         assert_eq!(export_min + VB_NAME_MAX, 36);
         assert_eq!(err_min + VB_ERR_DETAIL_MAX, 264);
         assert_eq!(check_payload_len(export_min + VB_NAME_MAX), Ok(()));
         assert_eq!(check_payload_len(err_min + VB_ERR_DETAIL_MAX), Ok(()));
-        // GAP PIN (not a pass claim): a max-length name/detail
-        // declared inside a minimum-length payload passes every
-        // individual validator — no pure check here or in
-        // vb_decide verifies the tail fits the payload carrying
-        // it. The deferred codec / future call site must compose
-        // `prefix + tail_len <= payload_len`; until then this
-        // cross-field refusal does not exist.
+        // A max-length name/detail declared inside a minimum-length
+        // payload still passes every individual validator (§2 caps,
+        // §5 minimum) — but the cross-field fit check now refuses
+        // it typed, closing the gap this test previously pinned.
         assert_eq!(check_name_len(VB_NAME_MAX), Ok(()));
         assert_eq!(
             check_op_payload(VB_CLASS_CTL, VB_OP_EXPORT, export_min),
             Ok(())
         );
-        assert!(export_min < VB_NAME_MAX, "name cannot fit min payload");
+        assert_eq!(
+            check_export_name_fit(VB_NAME_MAX, export_min),
+            Err(VbBoundErr::TailExceedsPayload)
+        );
         assert_eq!(check_err_detail_len(VB_ERR_DETAIL_MAX), Ok(()));
         assert_eq!(check_op_payload(VB_CLASS_CTL, VB_OP_ERR, err_min), Ok(()));
-        assert!(err_min < VB_ERR_DETAIL_MAX, "detail cannot fit min payload");
+        assert_eq!(
+            check_err_detail_fit(VB_ERR_DETAIL_MAX, err_min),
+            Err(VbBoundErr::TailExceedsPayload)
+        );
+        // Fully composed (§5 min + §2 payload bound + fit) the
+        // largest legitimate payloads pass every check.
+        for (op, payload) in [
+            (VB_OP_EXPORT, export_min + VB_NAME_MAX),
+            (VB_OP_ERR, err_min + VB_ERR_DETAIL_MAX),
+        ] {
+            assert_eq!(check_op_payload(VB_CLASS_CTL, op, payload), Ok(()));
+            assert_eq!(check_payload_len(payload), Ok(()));
+        }
+        assert_eq!(
+            check_export_name_fit(VB_NAME_MAX, export_min + VB_NAME_MAX),
+            Ok(())
+        );
+        assert_eq!(
+            check_err_detail_fit(VB_ERR_DETAIL_MAX, err_min + VB_ERR_DETAIL_MAX),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn tail_fit_boundaries_exact_one_over_zero_and_overflow() {
+        // Exact fit passes; one byte over refuses typed.
+        assert_eq!(check_tail_fit(4, 32, 36), Ok(()));
+        assert_eq!(
+            check_tail_fit(4, 32, 35),
+            Err(VbBoundErr::TailExceedsPayload)
+        );
+        assert_eq!(
+            check_tail_fit(4, 33, 36),
+            Err(VbBoundErr::TailExceedsPayload)
+        );
+        // Zero tail: payload need only carry the prefix.
+        assert_eq!(check_tail_fit(4, 0, 4), Ok(()));
+        assert_eq!(check_tail_fit(0, 0, 0), Ok(()));
+        assert_eq!(check_tail_fit(4, 0, 3), Err(VbBoundErr::TailExceedsPayload));
+        // Prefix alone overrunning the payload refuses even with
+        // an empty tail; trailing slack beyond the tail is fine
+        // (fit is a floor on payload length, not equality).
+        assert_eq!(check_tail_fit(4, 1, 64), Ok(()));
+        // Type maxima: no overflow, always a typed refusal unless
+        // the payload genuinely carries prefix + tail.
+        assert_eq!(check_tail_fit(u32::MAX, 0, u32::MAX), Ok(()));
+        assert_eq!(
+            check_tail_fit(u32::MAX, 1, u32::MAX),
+            Err(VbBoundErr::TailExceedsPayload)
+        );
+        assert_eq!(
+            check_tail_fit(4, u32::MAX, u32::MAX),
+            Err(VbBoundErr::TailExceedsPayload)
+        );
+        assert_eq!(check_tail_fit(0, u32::MAX, u32::MAX), Ok(()));
+    }
+
+    #[test]
+    fn tail_fit_wrappers_cap_precedence_and_boundaries() {
+        // EXPORT: exact fit / one over / zero name.
+        assert_eq!(check_export_name_fit(32, 36), Ok(()));
+        assert_eq!(
+            check_export_name_fit(32, 35),
+            Err(VbBoundErr::TailExceedsPayload)
+        );
+        assert_eq!(check_export_name_fit(0, VB_EXPORT_PREFIX_LEN), Ok(()));
+        assert_eq!(
+            check_export_name_fit(0, VB_EXPORT_PREFIX_LEN - 1),
+            Err(VbBoundErr::TailExceedsPayload)
+        );
+        // Over-cap name reports the cap, even in a payload that
+        // could carry it and in one that could not.
+        assert_eq!(
+            check_export_name_fit(VB_NAME_MAX + 1, 4096),
+            Err(VbBoundErr::NameOversize)
+        );
+        assert_eq!(
+            check_export_name_fit(u32::MAX, 4),
+            Err(VbBoundErr::NameOversize)
+        );
+        // ERR: exact fit / one over / zero detail / cap precedence.
+        assert_eq!(check_err_detail_fit(256, 264), Ok(()));
+        assert_eq!(
+            check_err_detail_fit(256, 263),
+            Err(VbBoundErr::TailExceedsPayload)
+        );
+        assert_eq!(check_err_detail_fit(0, VB_ERR_PREFIX_LEN), Ok(()));
+        assert_eq!(
+            check_err_detail_fit(0, VB_ERR_PREFIX_LEN - 1),
+            Err(VbBoundErr::TailExceedsPayload)
+        );
+        assert_eq!(
+            check_err_detail_fit(VB_ERR_DETAIL_MAX + 1, 4096),
+            Err(VbBoundErr::ErrDetailOversize)
+        );
+        // Fit alone does not enforce the payload bound: a fitting
+        // tail in an oversize payload passes here and is refused
+        // by check_payload_len in composition.
+        assert_eq!(check_export_name_fit(32, VB_MAX_PAYLOAD + 1), Ok(()));
+        assert_eq!(
+            check_payload_len(VB_MAX_PAYLOAD + 1),
+            Err(VbBoundErr::PayloadOversize)
+        );
     }
 
     #[test]
