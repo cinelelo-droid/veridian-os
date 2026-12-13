@@ -1,12 +1,21 @@
-# Lane 5 (Bridge) wave48 prep — freeze index and open decisions
+# Lane 5 (Bridge) wave48 prep — freeze index and architect decisions
 
 Freeze point: `orch47/lane5` at `5dd6e1757`, on top of the wave47
-freeze `f0093a3b8`. Doc-only; no code changed in any prep task.
+freeze `f0093a3b8`; this index itself landed at `f22483061`.
+Doc-only; no code changed in any prep task.
 Status honest: host-TESTED at most, nothing BOOTED, no Linux app
 executed, codec still deferred under ADR-0016 (precondition in the
 plan §0: deferral stands until Native Alpha boots). This index is
 the single entry point for the architect; detail lives in the docs
 below, which remain the evidence.
+
+**Architect ruling recorded (2026-12-13):** the architect accepted
+the lane recommendations for D4, D6–D10 and D12, plus the
+ERR-correlation smaller item. Section 3 records each decision as
+ruled, not merely recommended. **Stage 1 of plan §8 (header type +
+golden header vectors) is UNBLOCKED** as a design matter — no open
+decision gates it; the ADR-0016 boot precondition in plan §0 still
+governs when codec code may land.
 
 ## 1. Prep document index
 
@@ -21,13 +30,13 @@ Wave48 prep docs (this freeze):
 
 | Doc | Commits | Contents |
 |---|---|---|
-| `2026-12-13-lane5-wave48-adr0016-codec-plan.md` (615 lines) | `a4db713b8` (plan), `c9c77444f` (§10 decision-resolution pass) | §0 preconditions/non-goals; §1 frozen wire facts (vsock CID 2/3 port 1024, 16-byte LE header, `VB_MAX_PAYLOAD` 64 KiB / `VB_MAX_FRAME` 65552, 15 ops, closed §6 ERR space 1..=11); §2 codec home (`shared/src/vb_codec.rs`, `no_std`, allocation-free, total); §3 decode pipeline/call order composing `check_op_frame_lengths`; §4 §6 mappings already implemented; §5 session integration points; §6 test strategy; §7 the 14 decisions; §8 staged order (header → validator → fixed payloads HELLO-first → tails/FUNC → session composition → stream adapter → guest wiring last); §9 risks; §10 resolution pass: 7 of 14 decisions resolved by repo evidence, 7 still open with recommendations |
+| `2026-12-13-lane5-wave48-adr0016-codec-plan.md` (615 lines) | `a4db713b8` (plan), `c9c77444f` (§10 decision-resolution pass) | §0 preconditions/non-goals; §1 frozen wire facts (vsock CID 2/3 port 1024, 16-byte LE header, `VB_MAX_PAYLOAD` 64 KiB / `VB_MAX_FRAME` 65552, 15 ops, closed §6 ERR space 1..=11); §2 codec home (`shared/src/vb_codec.rs`, `no_std`, allocation-free, total); §3 decode pipeline/call order composing `check_op_frame_lengths`; §4 §6 mappings already implemented; §5 session integration points; §6 test strategy; §7 the 14 decisions; §8 staged order (header → validator → fixed payloads HELLO-first → tails/FUNC → session composition → stream adapter → guest wiring last); §9 risks; §10 resolution pass: 7 of 14 decisions resolved by repo evidence, 7 then open with recommendations (since ruled by the architect — §3 below) |
 | `2026-12-13-lane5-wave48-hello-golden-vectors.md` (818 lines) | `e2841e6ba` (prep 3), `db411ecb4` (prep 4), `f51ea400d` (prep 5), `5dd6e1757` (prep 6) | Byte-exact vectors, hand-checked and recomputed with independent `struct.pack`; ready-to-paste Rust constants throughout. Prep 3: HELLO/HELLO_ACK accept A1–A4 + refusals R1–R12 with refusing layer and §6 code. Prep 4: EXPORT/ERR/FUNC_REQ accept + refusals incl. tail-fit, cap-beats-fit precedence, payload-ceiling construction. Prep 5: scripted session S1–S10 (226 bytes, HELLO→BYE_ACK) with per-step transitions + negative permutations N1–N7. Prep 6: second script T1–T21 (470 bytes, DETACH/PING/PONG/ERR, ERR no-consume pinned) + negatives M1–M10 + byte refusals MR1–MR4 |
 
 Reading order for the architect: this index → plan §7+§10
 (decisions) → plan §8 (staged order) → vectors as needed when
-each stage lands. The vectors deliberately pin codes and bytes,
-never the open dispositions listed in §3 below.
+each stage lands. The vectors deliberately pin codes and bytes;
+the dispositions they left open are now ruled in §3 below.
 
 ## 2. Resolved by evidence (no ruling needed)
 
@@ -56,14 +65,18 @@ From plan §10, each with file/symbol citations there:
     deferred-inventory pin wording in the same change that lands
     the codec.
 
-## 3. Open decisions for the architect (consolidated)
+## 3. Architect decisions (consolidated, ruled 2026-12-13)
 
-Seven of the plan's fourteen remain open, plus five smaller items
-surfaced by the vector work. Each carries the lane recommendation;
-none is approved by these docs. "Blocks" names the earliest
-implementation stage (plan §8) that needs the ruling.
+Seven of the plan's fourteen were open at freeze, plus smaller
+items surfaced by the vector work. **The architect accepted the
+lane recommendation in every case below** (D4, D6–D10, D12 and the
+ERR-correlation item); each entry now records the ruling, with the
+original recommendation text retained as its rationale. "Blocks"
+names the earliest implementation stage (plan §8) that needed the
+ruling — with all rulings recorded, no stage is decision-blocked;
+stage 1 is unblocked (ADR-0016 boot precondition aside, plan §0).
 
-### D4. Close disposition per refusal — blocks stage 2
+### D4. Close disposition per refusal — DECIDED (was: blocks stage 2)
 
 Resolved sub-parts: close is contract-stated only for bad magic,
 oversize, unsupported version (each ERR-then-close); `Ready`
@@ -72,25 +85,27 @@ cannot renegotiate or close. Open: whether codec-level MALFORMED
 (exact-length, reserved, echo) closes or continues, and
 `orig_class`/`orig_op` in an ERR for an unattributable frame
 (tag is resolved: `VB_TAG_NONE`).
-**Recommendation:** MALFORMED continues with ERR (only the three
-stated closes close; frame boundaries survive a well-framed bad
-payload, and there is no resync to protect); unattributable ERR
-carries `orig_class`/`orig_op` as received, zero if unparseable.
-Vectors R3–R8/R11/R12, ER/XR/FR refusals and MR1–MR4 pin the
-code only, not disposition, until this is ruled.
+**Decision:** MALFORMED continues with ERR — only the three
+contractual closes (bad magic, oversize, unsupported version)
+close the session. Rationale as recommended: frame boundaries
+survive a well-framed bad payload, and there is no resync to
+protect. Unattributable ERR carries `orig_class`/`orig_op` as
+received, zero if unparseable. Vectors R3–R8/R11/R12, ER/XR/FR
+refusals and MR1–MR4 pinned the code only; their disposition is
+now: ERR reply, session continues.
 
-### D6. Direction enforcement home — blocks stage 4
+### D6. Direction enforcement home — DECIDED (was: blocks stage 4)
 
 Resolved: per-op directions are contract-stated, violation is
 `VB_ERR_BAD_STATE`, either-direction ops may be initiated by
 both roles, skeleton does not enforce. Open: codec (role
 parameter) vs session/transport.
-**Recommendation:** session/transport layer with explicit role;
-codec stays role-agnostic and total, mirroring deferred handle
-values. Both session scripts are direction-legal under any
-placement.
+**Decision:** direction is enforced in the session/transport
+layer with an explicit role; the codec stays role-agnostic and
+total, mirroring deferred handle values. Both session scripts are
+direction-legal under this placement.
 
-### D7. Tag allocation — blocks stage 4
+### D7. Tag allocation — DECIDED (was: blocks stage 4)
 
 Resolved: tag 0 reserved (`VB_TAG_NONE`, request ops never carry
 it); duplicate outstanding tag refuses; Ping/FuncReq tag identity
@@ -102,13 +117,15 @@ for EXPORT_ACK/ATTACH_ACK/BYE_ACK/DETACH_ACK (contract-explicit
 only for HELLO_ACK/FUNC_RESP/PONG/ERR; scripts assume echo as
 convention), and whether `tag = 0` on HELLO is codec MALFORMED
 or session-judged (no vector yet).
-**Recommendation:** per-sender monotonic counter from 1, wrap
-skipping 0 and outstanding tags, reuse after completion allowed;
-ACKs echo the request tag uniformly; `tag = 0` on any request
-op including HELLO is codec MALFORMED under D4's disposition.
-Keep 64/8 asymmetry unless the contract is revised.
+**Decision:** per-sender monotonic counter from 1, wrap skipping
+0 and outstanding tags, reuse after completion allowed; ACKs echo
+the request tag uniformly (including EXPORT_ACK/ATTACH_ACK/
+BYE_ACK/DETACH_ACK, settling the script convention as contract);
+`tag = 0` on any request op including HELLO is codec MALFORMED
+under D4's disposition (ERR reply, session continues). The 64/8
+inflight asymmetry stands unless the contract is revised.
 
-### D8. Epoch and minting authority — blocks stage 4
+### D8. Epoch and minting authority — DECIDED (was: blocks stage 4)
 
 Resolved: epoch is A's; `export_id` minted by A at EXPORT_ACK,
 `fh` minted by C at ATTACH_ACK, both epoch-scoped nonzero;
@@ -117,12 +134,13 @@ Open: epoch value source, fh table ownership/lifetime across
 detach/BYE, reconciling skeleton mint with wire mint so exactly
 one authority mints. Script values (epoch/export_id/fh = 1) are
 examples, not contract.
-**Recommendation:** epoch = A-side monotonic session counter,
-never reused within a boot (persistence is a separate ruling);
-fh table owned by C's session layer, cleared at epoch end like
-the correlation tables.
+**Decision:** epoch is an A-side monotonic session counter, never
+reused within a boot (persistence across boots remains a separate
+ruling); the fh table is owned by C's session layer and cleared at
+epoch end like the correlation tables. Exactly one authority mints
+each value: A mints epoch and `export_id`, C mints `fh`.
 
-### D9. EXPORT name semantics — blocks stage 3 (tails)
+### D9. EXPORT name semantics — DECIDED (was: blocks stage 3, tails)
 
 Resolved: ATTACH names `export_id` only; empty name admissible;
 second EXPORT announcement accepted in Ready. Open:
@@ -131,42 +149,43 @@ registry layer; also `func_class=3` (PROC) refusal code at v1 is
 accepter layering (`export_permitted` judges
 UNSUPPORTED_VERSION, v1 accepter refuses UNKNOWN_OP) — frame
 decodes cleanly either way.
-**Recommendation:** name opaque bytes at codec level (length
-only, cap 32); embedded NUL rejected at session layer per LDD
-path/arg precedent; duplicates decided by registry owner, not
-codec.
+**Decision:** the EXPORT name is opaque bytes at codec level
+(length only, cap 32); embedded NUL is refused at the session
+layer per the LDD path/arg precedent; duplicate name+func_class
+handling is decided by the registry owner, not the codec.
 
-### D10. ERR detail policy — blocks stage 3 (tails)
+### D10. ERR detail policy — DECIDED (was: blocks stage 3, tails)
 
 Resolved: detail optional, cap 256, tail-fit validated; inbound
 ERR dispatchable in Ready, BadState pre-HELLO. Open: content
 policy and inbound surfacing; disposition of unparseable inbound
 ERR (XR3/XR4) rides on D4.
-**Recommendation:** send empty detail always at v1 (no leak to a
-hostile peer; vector X2 is that shape); inbound detail dropped
-after length validation, code + orig_class/op surfaced/logged,
+**Decision:** send empty ERR detail always at v1 (no leak to a
+hostile peer; vector X2 is that shape); inbound detail is dropped
+after length validation — code + orig_class/op surfaced/logged,
 never parsed as UTF-8, never echoed.
 
-### D12. Stream behaviour — blocks stage 5
+### D12. Stream behaviour — DECIDED (was: blocks stage 5)
 
 Resolved: no resync; oversize declared `len` is ERR-then-close
 from the header alone, bounding buffering by `VB_MAX_FRAME`
 under header-first refusal; bad magic closes. Open: EOF
 mid-header/mid-payload, half-close, write backpressure.
-**Recommendation:** EOF at frame boundary = orderly close
-(BYE-equivalent without confirm); EOF mid-frame = abrupt close,
-no ERR, outstanding requests surface locally as epoch-abandoned
-`VB_ERR_FAULT`; half-close treated as EOF; backpressure
-transport-owned, codec allocation-free per frame.
+**Decision:** EOF at a frame boundary is an orderly close
+(BYE-equivalent without confirm); EOF mid-frame is an abrupt
+close with no ERR, outstanding requests surfacing locally as
+epoch-abandoned `VB_ERR_FAULT`; half-close is treated as EOF;
+backpressure is transport-owned, codec allocation-free per
+frame.
 
 ### Smaller items from the vector work
 
-- **ERR correlation consumption:** skeleton pins ERR does not
-  complete the correlation it answers (script T10/T11). Changing
-  that is session semantics, not codec; ruling needed before
-  stage 4 session composition tests freeze.
-  **Recommendation:** keep no-consume at v1 (already pinned,
-  zero-mutation ERR is the safer hostile-peer behaviour).
+- **ERR correlation consumption: DECIDED — ERR does not consume
+  correlation.** The skeleton pins ERR does not complete the
+  correlation it answers (script T10/T11), and the architect
+  ruled that stands at v1: zero-mutation ERR is the safer
+  hostile-peer behaviour. Stage 4 session composition tests may
+  freeze on no-consume.
 - **DETACH on dead/unknown fh, `fh = 0` on DETACH:** contract
   names dead-fh DETACH `FUNCTION_UNKNOWN = 7`, a value judgement
   the value-free skeleton cannot make (accepts DETACH
@@ -186,7 +205,15 @@ and byte vectors for every op family and both session scripts.
 Nothing here is implemented, wired, or observed at runtime; the
 codec remains ADR-0016-deferred, dispatch still carries no
 lengths, and there is still no call site for the wave47
-validators. Next action is the architect's: rule D4/D6–D10/D12
-(or accept the recommendations), then stage 1 of plan §8
-(header type + golden header vectors) can land as its own green
-change with exact census flips.
+validators.
+
+**Architect ruling (2026-12-13): D4, D6–D10, D12 and the
+ERR-correlation item are decided as recorded in §3 — every lane
+recommendation accepted.** No open decision blocks any stage;
+**stage 1 of plan §8 (header type + golden header vectors) is
+UNBLOCKED** and can land as its own green change with exact
+census flips, subject only to the ADR-0016 precondition (plan
+§0: deferral stands until Native Alpha boots) governing when
+codec code may land at all. The two remaining smaller items
+(DETACH dead-fh/`fh = 0`, DETACH_ACK idempotence under D6) ride
+on D8/D6 implementation and do not block stage 1.
