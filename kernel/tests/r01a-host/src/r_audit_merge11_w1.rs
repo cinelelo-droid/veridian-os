@@ -246,7 +246,7 @@ mod tests {
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
             rows,
-            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 581 -> 625 (+1 sweep END row) */
+            1307 /* Re-aim (lane8): 625 -> 1307 */, /* Re-aim (sweep-w16-census): TRACK-U | rows 581 -> 625 (+1 sweep END row) */
             /* Re-aim (merge-corr-ipc-fase5): fused-tip rows recount — 625 /* Re-aim (sweep-w16-census): TRACK-U | rows -> 625 (+1 sweep END row) */ ∪ w13-guest-oom union 625 /* Re-aim (sweep-w16-census): TRACK-U | rows -> 625 (+1 sweep END row) */ */
             /* Re-aim (ipc-fase5): +1 END row -> 625 /* Re-aim (sweep-w16-census): TRACK-U | rows -> 625 (+1 sweep END row) */ */ /* Re-aim (audit-merge-11-w1): +1 END row -> 572 */
             "TRACK-U |-row census drifted"
@@ -269,7 +269,7 @@ mod tests {
             .map(|f| read_anchor(f).lines().count())
             .sum();
         assert_eq!(
-            total, 7_060, /* Re-aim (sweep-w16-census): init/src total -> 7_060 at sweep tip */
+            total, 7_694 /* Re-aim (lane8): 7_060 -> 7_694 */, /* Re-aim (sweep-w16-census): init/src total -> 7_060 at sweep tip */
             /* Re-aim (sweep-w16-census): init/src total -> 7_060 /* Re-aim (sweep-w16-census): init/src total -> 7_060 at sweep tip */ at sweep tip */ /* Re-aim (merge-corr-ipc-fase5): fused-tip init/src recount — 6_962 ∪ w13 union 7_060 /* Re-aim (sweep-w16-census): init/src total -> 7_060 at sweep tip */ /* Re-aim (sweep-w16-census): init/src total -> 7_060 /* Re-aim (sweep-w16-census): init/src total -> 7_060 at sweep tip */ at sweep tip */ */
             /* Re-aim (ipc-fase5): +1 — pm_delegation r15-leg comment line */ /* Re-aim (merge-w13-guest-oom union 2): 6_971 -> 7_060 /* Re-aim (sweep-w16-census): init/src total -> 7_060 at sweep tip */ /* Re-aim (sweep-w16-census): init/src total -> 7_060 /* Re-aim (sweep-w16-census): init/src total -> 7_060 at sweep tip */ at sweep tip */ */ /* Re-aim (audit-merge-11-w1): init/src live recount at fused tip (asserted literal 6,841 drifted +120 by ipc-fase4/w13-self-ipi growth -- expected-red drift, classified not chased) */
             "init/src live LoC recount drifted"

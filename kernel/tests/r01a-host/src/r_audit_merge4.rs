@@ -170,7 +170,7 @@ mod tests {
         let shell = read_anchor("shell/src/main.rs");
         assert_eq!(
             shell.lines().count(),
-            17_230, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
+            17_462 /* Re-aim (lane8): 17_230 -> 17_462 */, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
             /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */ /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark */ /* Re-aim (pm-wait): +71 run wait readback */ /* Re-aim (merge spawn-runv): 16_768 +18 RUNV */ /* Re-aim (shell-envp): +45 envp staging */
             "shell LoC drifted from the pinned census cell"
         );

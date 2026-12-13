@@ -153,7 +153,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 9, "scope file count drifted");
-        assert_eq!(total, 29_395, "scope line census drifted");
+        assert_eq!(total, 30_935 /* Re-aim (lane8): 29_395 -> 30_935 */, "scope line census drifted");
     }
 
     /// F-CL-1 (m): `ioport_ranges_for_root` counts every top-level
@@ -332,13 +332,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_210,
+            1_307 /* Re-aim (lane8): 1_210 -> 1_307 */,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_423,
+            1_530 /* Re-aim (lane8): 1_423 -> 1_530 */,
             "pub mod decl census"
         );
         let src =

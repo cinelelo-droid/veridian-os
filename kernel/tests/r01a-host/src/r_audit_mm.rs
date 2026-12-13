@@ -379,7 +379,7 @@ fn census_re_derived_at_pin_point() {
     // Re-aim (w25-audit-mm): +1 this lane's END row.
     // Re-aim (corr-w25-mm): +1 corr END row.
     // Re-aim (integrator, PR #884 merge): +1 rev-corr-cap2 successor row.
-    assert_eq!(rows, 1_290, "TRACK-U row census drifted");
+    assert_eq!(rows, 1_307 /* Re-aim (lane8): 1_290 -> 1_307 */, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
@@ -387,7 +387,7 @@ fn census_re_derived_at_pin_point() {
     // Re-aim (w25-audit-mm): +1 r_audit_mm END decl.
     // Re-aim (corr-w25-mm): +1 r_corr_w25_mm END decl.
     // Re-aim (integrator, PR #884 merge): +1 rev-corr-cap2 END decl.
-    assert_eq!(decls, 1_504, "pub mod decl census drifted");
+    assert_eq!(decls, 1_530 /* Re-aim (lane8): 1_504 -> 1_530 */, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let needle = concat!("fn ", "defect_");

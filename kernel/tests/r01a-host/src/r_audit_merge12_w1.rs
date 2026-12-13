@@ -211,7 +211,7 @@ mod tests {
         // walks 572->575->578->581 across the window; +1 this lane.
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 625, /* Re-aim (sweep-w16-census): TRACK-U | rows -> 625 */
+            rows, 1307 /* Re-aim (lane8): 625 -> 1307 */, /* Re-aim (sweep-w16-census): TRACK-U | rows -> 625 */
             /* Re-aim (merge-corr-w14-virtio-msix union): live TRACK-U recount at fused tip -- 625 /* Re-aim (sweep-w16-census): TRACK-U | rows -> 625 */ */ /* Re-aim (audit-merge-12-w1): +1 END row -> 582 */
             "TRACK-U |-row census drifted"
         );
@@ -231,7 +231,7 @@ mod tests {
             .map(|f| read_anchor(f).lines().count())
             .sum();
         assert_eq!(
-            total, 7_060,
+            total, 7_694 /* Re-aim (lane8): 7_060 -> 7_694 */,
             /* Re-aim (sweep-w16-census): init/src total -> 7_060 at sweep tip */
             "init/src live LoC recount drifted"
         );

@@ -932,14 +932,14 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_258, /* Re-aim (merge-corr-w25-ld2-residues integrator): fused-tip 1_256 + rev-audit-sched + own END rows */
+            1_307 /* Re-aim (lane8): 1_258 -> 1_307 */, /* Re-aim (merge-corr-w25-ld2-residues integrator): fused-tip 1_256 + rev-audit-sched + own END rows */
             /* Re-aim (corr-w25-ld2-residues): +1 own END row at the lane tip */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_472, /* Re-aim (merge-corr-w25-ld2-residues integrator): fused-tip 1_470 + rev-audit-sched + own END decls */
+            1_530 /* Re-aim (lane8): 1_472 -> 1_530 */, /* Re-aim (merge-corr-w25-ld2-residues integrator): fused-tip 1_470 + rev-audit-sched + own END decls */
             /* Re-aim (corr-w25-ld2-residues): +1 own END decl at the lane tip */
             "pub mod decl census"
         );

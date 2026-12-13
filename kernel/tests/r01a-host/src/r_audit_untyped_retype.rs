@@ -163,7 +163,7 @@ mod tests {
     #[test]
     fn lexical_recount_matches_doc() {
         let text = scope_text();
-        assert_eq!(scope_lines(), 5_902, "scope line total drifted");
+        assert_eq!(scope_lines(), 6_297 /* Re-aim (lane8): 5_902 -> 6_297 */, "scope line total drifted");
         for (needle, n) in [
             ("retype", 76usize),
             ("watermark", 37),

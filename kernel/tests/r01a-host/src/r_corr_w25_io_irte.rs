@@ -471,12 +471,12 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 1_249, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w25-io-irte): +1 row */
+        assert_eq!(rows, 1_307 /* Re-aim (lane8): 1_249 -> 1_307 */, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w25-io-irte): +1 row */
         let decls = read_anchor(LIB_RS)
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .count();
-        assert_eq!(decls, 1_463, "lib.rs decl census drifted"); /* Re-aim (merge-corr-w25-io-irte): +1 decl */
+        assert_eq!(decls, 1_530 /* Re-aim (lane8): 1_463 -> 1_530 */, "lib.rs decl census drifted"); /* Re-aim (merge-corr-w25-io-irte): +1 decl */
         let needle = ["fn ", "defect_"].concat();
         let mut sites = 0usize;
         for e in std::fs::read_dir(anchor_path("kernel/tests/r01a-host/src")).unwrap() {

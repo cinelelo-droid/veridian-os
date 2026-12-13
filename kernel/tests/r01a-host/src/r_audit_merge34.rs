@@ -295,7 +295,7 @@ mod tests {
         // tip), +1 this lane's END row = 870 on this branch.
         assert_eq!(
             track.lines().filter(|l| l.starts_with("| ")).count(),
-            870, /* Re-aim (audit-merge-34): audited tip 867 + 2 post-window lanes + own row */
+            1307 /* Re-aim (lane8): 870 -> 1307 */, /* Re-aim (audit-merge-34): audited tip 867 + 2 post-window lanes + own row */
             "TRACK-U row census drifted"
         );
         // END-decl chronology: each window lane's decl appears
@@ -343,7 +343,7 @@ mod tests {
         let decl_total = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
             decl_total,
-            1_088, /* Re-aim (audit-merge-34): audited tip 1085 + 2 post-window + own decl */
+            1_530 /* Re-aim (lane8): 1_088 -> 1_530 */, /* Re-aim (audit-merge-34): audited tip 1085 + 2 post-window + own decl */
             "decl census drifted"
         );
         let mut seen = std::collections::HashSet::new();

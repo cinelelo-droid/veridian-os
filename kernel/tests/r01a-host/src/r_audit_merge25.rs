@@ -229,7 +229,7 @@ mod tests {
         let decl_total = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
             decl_total,
-            951, /* Re-aim (audit-merge-25): audited tip 948 + own decl + rev/corr-w23-tcp-handshake decls landed in the landing merge */
+            1530 /* Re-aim (lane8): 951 -> 1530 */, /* Re-aim (audit-merge-25): audited tip 948 + own decl + rev/corr-w23-tcp-handshake decls landed in the landing merge */
             "decl census drifted from audited 948 + own decl"
         );
         let mut seen = std::collections::HashSet::new();

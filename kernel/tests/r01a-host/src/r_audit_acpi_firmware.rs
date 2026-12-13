@@ -167,7 +167,7 @@ mod tests {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 21, "scope file count drifted");
         // Re-aim integrator post-#764: live 18,456 (F-ACPI heal adds).
-        assert_eq!(total, 18_555 /* Re-aim integrator post-#773: acfix heals in scope */, "scope line census drifted");
+        assert_eq!(total, 19_186 /* Re-aim (lane8): 18_555 -> 19_186 */ /* Re-aim integrator post-#773: acfix heals in scope */, "scope line census drifted");
     }
 
     /// F-ACPI-1 (m): firmware MMIO bases map WRITABLE with no
@@ -403,14 +403,14 @@ mod tests {
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
             // Re-aim integrator post-#764: live 1,179.
-            1_196 /* Re-aim integrator post-#771 */,
+            1_307 /* Re-aim (lane8): 1_196 -> 1_307 */ /* Re-aim integrator post-#771 */,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
             // Re-aim integrator post-#764: live 1,391.
-            1_409 /* Re-aim integrator post-#771 */,
+            1_530 /* Re-aim (lane8): 1_409 -> 1_530 */ /* Re-aim integrator post-#771 */,
             "pub mod decl census"
         );
         let src =

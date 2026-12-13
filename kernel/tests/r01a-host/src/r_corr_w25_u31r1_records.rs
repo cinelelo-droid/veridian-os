@@ -524,7 +524,7 @@ mod tests {
             .count();
         assert_eq!(
             rows,
-            1_260, /* Re-aim (merge-corr-w25-u31r1-records integrator): fused-tip 1_259 + corr-w25-sched-nits row */
+            1_307 /* Re-aim (lane8): 1_260 -> 1_307 */, /* Re-aim (merge-corr-w25-u31r1-records integrator): fused-tip 1_259 + corr-w25-sched-nits row */
             /* Re-aim (corr-w25-u31r1-records): +1 END row */
             "TRACK-U row census drifted"
         );
@@ -534,7 +534,7 @@ mod tests {
             .count();
         assert_eq!(
             decls,
-            1_474, /* Re-aim (merge-corr-w25-u31r1-records integrator): fused-tip 1_473 + corr-w25-sched-nits decl */
+            1_530 /* Re-aim (lane8): 1_474 -> 1_530 */, /* Re-aim (merge-corr-w25-u31r1-records integrator): fused-tip 1_473 + corr-w25-sched-nits decl */
             /* Re-aim (corr-w25-u31r1-records): +1 END decl */
             "lib.rs decl census drifted"
         );

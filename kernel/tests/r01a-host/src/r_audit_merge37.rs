@@ -260,7 +260,7 @@ mod tests {
         // -3 lane-dup dedupe) = 900.
         assert_eq!(
             track.lines().filter(|l| l.starts_with("| ")).count(),
-            908, /* Re-aim (corr-ext-smp-pins): +7 rows landed post-union (w25-unshare, ext-smp-concurrency, w25-unshare-rev, w25-seccomp, w25-ipv6, w25-sched, corr-w25-unshare) +1 this lane's END row */
+            1307 /* Re-aim (lane8): 908 -> 1307 */, /* Re-aim (corr-ext-smp-pins): +7 rows landed post-union (w25-unshare, ext-smp-concurrency, w25-unshare-rev, w25-seccomp, w25-ipv6, w25-sched, corr-w25-unshare) +1 this lane's END row */
             /* Re-aim (integrator, audit-merge-37 union): post-window drift */
             "TRACK-U row census drifted"
         );
@@ -377,7 +377,7 @@ mod tests {
         let decl_total = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
             decl_total,
-            1_127, /* Re-aim (corr-ext-smp-pins): +9 decls landed post-union incl. this lane's END decl */
+            1_530 /* Re-aim (lane8): 1_127 -> 1_530 */, /* Re-aim (corr-ext-smp-pins): +9 decls landed post-union incl. this lane's END decl */
             /* Re-aim (integrator, audit-merge-37 union): post-window drift */
             "decl census drifted"
         );

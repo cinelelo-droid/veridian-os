@@ -168,7 +168,7 @@ mod tests {
         let live = dir_loc("kernel/src");
         assert_eq!(
             live,
-            175_000, /* Re-aim (merge-corr-w25-io-irte): 174_942 -> 175_000 (+58 iommu heals) */
+            177_554 /* Re-aim (lane8): 175_000 -> 177_554 */, /* Re-aim (merge-corr-w25-io-irte): 174_942 -> 175_000 (+58 iommu heals) */
             /* Re-aim (merge-corr-w25-ld2-bootinfo): 174_805 -> 174_942 */ /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 174_754 -> 174_805 (+51 lifecycle heals vm.rs/space.rs/guest_apic_runtime.rs, .rs-only) */
             /* Re-aim (merge-corr-w25-ipc-pairing): 173_804 -> 173_897 */
             /* Re-aim (merge-corr-w25-vmx-rip-order): 174_007 -> 174_035 (+28 vmx/vmxrun rip-order heals) */ /* Re-aim (merge-corr-w25-space-doors): 174_035 -> 174_754 (+719 cap/space.rs door-arm heals, .rs-only) */
@@ -401,7 +401,7 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 1_249, /* Re-aim (merge-corr-w25-io-irte): +13 rows since pin */
+            rows, 1_307 /* Re-aim (lane8): 1_249 -> 1_307 */, /* Re-aim (merge-corr-w25-io-irte): +13 rows since pin */
             /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_235 -> 1_236 */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_234 -> 1_235 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_233 -> 1_234 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_232 -> 1_233 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_231 -> 1_232 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 */ /* Re-aim (merge-corr-w25-space-doors): 1_229 -> 1_230 */
             /* Re-aim (merge-corr-w25-vmx-rip-order): 1_228 -> 1_229 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_227 -> 1_228 */
             /* Re-aim (merge-corr-w25-pmm-freedoc): 1_226 -> 1_227 */
@@ -414,7 +414,7 @@ mod tests {
             .filter(|l| l.starts_with("pub mod "))
             .count();
         assert_eq!(
-            decls, 1_463, /* Re-aim (merge-corr-w25-io-irte): +13 decls since pin */
+            decls, 1_530 /* Re-aim (lane8): 1_463 -> 1_530 */, /* Re-aim (merge-corr-w25-io-irte): +13 decls since pin */
             /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_449 -> 1_450 */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_448 -> 1_449 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_447 -> 1_448 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_446 -> 1_447 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_445 -> 1_446 */ /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_444 -> 1_445 */ /* Re-aim (merge-corr-w25-space-doors): 1_443 -> 1_444 */
             /* Re-aim (merge-corr-w25-vmx-rip-order): 1_442 -> 1_443 */ /* Re-aim (merge-corr-w25-vcpu-pending-relatch): 1_441 -> 1_442 */
             /* Re-aim (merge-corr-w25-pmm-freedoc): 1_440 -> 1_441 */

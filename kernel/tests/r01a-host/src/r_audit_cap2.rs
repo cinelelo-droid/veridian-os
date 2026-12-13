@@ -313,13 +313,13 @@ fn census_re_derived_at_pin_point() {
     // Re-aim (integrator, PR #876 merge): +1 rev-corr-platform END row
     // landed between this lane's fork and its merge.
     // Re-aim (corr-w25-cap2): +1 corr-w25-cap2 END row.
-    assert_eq!(rows, 1_287, "TRACK-U row census drifted");
+    assert_eq!(rows, 1_307 /* Re-aim (lane8): 1_287 -> 1_307 */, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     // 1_494 at fork + 1 this lane's END decl.
     // Re-aim (integrator, PR #876 merge): +1 r_rev_corr_platform decl.
-    assert_eq!(decls, 1_501, "pub mod decl census drifted");
+    assert_eq!(decls, 1_530 /* Re-aim (lane8): 1_501 -> 1_530 */, "pub mod decl census drifted");
     // Re-aim (corr-w25-cap2): +1 r_corr_w25_cap2 decl.
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");

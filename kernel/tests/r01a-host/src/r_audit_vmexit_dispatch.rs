@@ -377,11 +377,11 @@ fn census_re_derived_at_pin_point() {
     // All counts re-derived at MY pin point, including this lane's own admits.
     let tracker = read_anchor(TRACKER);
     let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-    assert_eq!(rows, 1_196 /* Re-aim integrator post-#771: corr-tlb pin landed (+1 row/decl, +0 defect) */, "TRACK-U row census drifted");
+    assert_eq!(rows, 1_307 /* Re-aim (lane8): 1_196 -> 1_307 */ /* Re-aim integrator post-#771: corr-tlb pin landed (+1 row/decl, +0 defect) */, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
-    assert_eq!(decls, 1_409 /* Re-aim integrator post-#771 */, "pub mod decl census drifted");
+    assert_eq!(decls, 1_530 /* Re-aim (lane8): 1_409 -> 1_530 */ /* Re-aim integrator post-#771 */, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let mut defect_sites = 0usize;

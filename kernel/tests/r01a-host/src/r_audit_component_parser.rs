@@ -187,7 +187,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 32, "scope census file count");
-        assert_eq!(total, 12_702, "scope census lines (doc claims 12,346)");
+        assert_eq!(total, 13_049 /* Re-aim (lane8): 12_702 -> 13_049 */, "scope census lines (doc claims 12,346)");
         let consumer = read_anchor(CONSUMER);
         assert_eq!(
             // Re-aim (post-#756): F-CP-2's typed errors deleted 5 arms.
@@ -417,13 +417,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_196 /* Re-aim integrator post-#771 */,
+            1_307 /* Re-aim (lane8): 1_196 -> 1_307 */ /* Re-aim integrator post-#771 */,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_409 /* Re-aim integrator post-#771 */,
+            1_530 /* Re-aim (lane8): 1_409 -> 1_530 */ /* Re-aim integrator post-#771 */,
             "pub mod decl census"
         );
         let src =

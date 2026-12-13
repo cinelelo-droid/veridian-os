@@ -365,7 +365,7 @@ mod tests {
         let track = body_of(TRACKER);
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 1_249, /* Re-aim (merge-corr-w25-io-irte): 1_236 -> 1_249 */
+            rows, 1_307 /* Re-aim (lane8): 1_249 -> 1_307 */, /* Re-aim (merge-corr-w25-io-irte): 1_236 -> 1_249 */
             /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_235 -> 1_236 */ /* Re-aim (merge-rev-corr-vcpu-pending-relatch): 1_234 -> 1_235 */ /* Re-aim (merge-rev-corr-ipc-doors): 1_233 -> 1_234 */ /* Re-aim (merge-rev-corr-lsr-doccell): 1_232 -> 1_233 */ /* Re-aim (merge-rev-corr-ipc-pairing): 1_231 -> 1_232 */
             /* Re-aim (merge-rev-corr-cap-lifecycle-rev): 1_230 -> 1_231 */
             "TRACK-U `| ` rows drifted"

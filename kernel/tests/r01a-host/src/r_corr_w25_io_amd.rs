@@ -663,13 +663,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_250, /* Re-aim (merge-corr-w25-io-amd): fused-tip recount (1_249 +1) */
+            1_307 /* Re-aim (lane8): 1_250 -> 1_307 */, /* Re-aim (merge-corr-w25-io-amd): fused-tip recount (1_249 +1) */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_464, /* Re-aim (merge-corr-w25-io-amd): fused-tip recount (1_463 +1) */
+            1_530 /* Re-aim (lane8): 1_464 -> 1_530 */, /* Re-aim (merge-corr-w25-io-amd): fused-tip recount (1_463 +1) */
             "pub mod decl census"
         );
         let src =

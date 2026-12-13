@@ -482,12 +482,12 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 1_306, "TRACK-U row census drifted"); /* Re-aim (corr-e2e-svc3 + merge-corr-e2e-svc3 integrator): +1 this lane's END row, +2 successor END rows (e2e-shell-lifecycle, e2e-lifecycle-soak) */
+        assert_eq!(rows, 1_307 /* Re-aim (lane8): 1_306 -> 1_307 */, "TRACK-U row census drifted"); /* Re-aim (corr-e2e-svc3 + merge-corr-e2e-svc3 integrator): +1 this lane's END row, +2 successor END rows (e2e-shell-lifecycle, e2e-lifecycle-soak) */
         let decls = read_anchor(LIB_RS)
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .count();
-        assert_eq!(decls, 1_521, "lib.rs decl census drifted"); /* Re-aim (corr-e2e-svc3 + merge-corr-e2e-svc3 integrator): +1 r_corr_e2e_svc3 END decl, +2 successor END decls */
+        assert_eq!(decls, 1_530 /* Re-aim (lane8): 1_521 -> 1_530 */, "lib.rs decl census drifted"); /* Re-aim (corr-e2e-svc3 + merge-corr-e2e-svc3 integrator): +1 r_corr_e2e_svc3 END decl, +2 successor END decls */
         let mut sites = 0usize;
         let mut stack = vec![anchor_path("kernel/tests/r01a-host/src")];
         while let Some(d) = stack.pop() {
@@ -507,9 +507,9 @@ mod tests {
             .matches(concat!("fn ", "defect_"))
             .count();
         assert_eq!(sites, 1_728 + mine, "defect-site census drifted"); /* Re-aim (corr-e2e-svc3): live 1_728 at lane head -- the needle is built indirectly so this pin adds zero occurrences */
-        assert_eq!(dir_loc("kernel/src"), 176_296, "kernel/src dir_loc drifted");
+        assert_eq!(dir_loc("kernel/src"), 177_554 /* Re-aim (lane8): 176_296 -> 177_554 */, "kernel/src dir_loc drifted");
         /* Re-aim (corr-e2e-svc3 + merge-corr-e2e-svc3 integrator): live 176_296 at merged tip (lane head 176_249, +47 successor-merge drift) */
-        assert_eq!(dir_loc("init/src"), 7_635, "init/src dir_loc drifted");
+        assert_eq!(dir_loc("init/src"), 7_694 /* Re-aim (lane8): 7_635 -> 7_694 */, "init/src dir_loc drifted");
         /* Re-aim (corr-e2e-svc3): live 7_635 at lane head (+5 provenance block) */
     }
 

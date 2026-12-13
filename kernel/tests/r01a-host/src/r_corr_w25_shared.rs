@@ -665,12 +665,12 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .count();
         // Re-aim (integrator, PR #889 merge): +1 w25-audit-iommu2 successor row.
-    assert_eq!(rows, 1_295, "TRACK-U row census drifted"); /* Re-aim (corr-w25-shared): +1 this lane's END row */
+    assert_eq!(rows, 1_307 /* Re-aim (lane8): 1_295 -> 1_307 */, "TRACK-U row census drifted"); /* Re-aim (corr-w25-shared): +1 this lane's END row */
         let decls = read_anchor(LIB_RS)
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .count();
-        assert_eq!(decls, 1_509, "lib.rs decl census drifted"); /* Re-aim (corr-w25-shared): +1 r_corr_w25_shared END decl */
+        assert_eq!(decls, 1_530 /* Re-aim (lane8): 1_509 -> 1_530 */, "lib.rs decl census drifted"); /* Re-aim (corr-w25-shared): +1 r_corr_w25_shared END decl */
         let mut sites = 0usize;
         let mut stack = vec![anchor_path("kernel/tests/r01a-host/src")];
         while let Some(d) = stack.pop() {

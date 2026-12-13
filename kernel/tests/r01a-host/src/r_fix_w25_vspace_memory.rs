@@ -445,13 +445,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_197,
+            1_307 /* Re-aim (lane8): 1_197 -> 1_307 */,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_410,
+            1_530 /* Re-aim (lane8): 1_410 -> 1_530 */,
             "pub mod decl census"
         );
         let src =

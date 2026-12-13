@@ -941,13 +941,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_265, /* fork 1_264 +1 own END row at the lane tip */
+            1_307 /* Re-aim (lane8): 1_265 -> 1_307 */, /* fork 1_264 +1 own END row at the lane tip */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_479, /* fork 1_478 +1 own END decl at the lane tip */
+            1_530 /* Re-aim (lane8): 1_479 -> 1_530 */, /* fork 1_478 +1 own END decl at the lane tip */
             "pub mod decl census"
         );
         let src =

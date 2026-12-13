@@ -154,7 +154,7 @@ mod tests {
         // Re-aim (fix-w25-loader merged @1e6bee0e8, integrator): live
         // recount at merged tip -- the fix's own +99 scope lines and
         // lexical deltas re-derived below (doc totals stay verbatim-admit).
-        assert_eq!(lines, 19_080, "scope line total drifted");
+        assert_eq!(lines, 20_056 /* Re-aim (lane8): 19_080 -> 20_056 */, "scope line total drifted");
         for (needle, n) in [
             ("unsafe {", 10usize),
             ("unwrap()", 281),

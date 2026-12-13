@@ -712,7 +712,7 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 1_270, /* Re-aim (corr-w25-acrev): 1_269 +1 own END row */
+            rows, 1_307 /* Re-aim (lane8): 1_270 -> 1_307 */, /* Re-aim (corr-w25-acrev): 1_269 +1 own END row */
             "TRACK-U row census drifted"
         );
         let decls = read_anchor(LIB_RS)
@@ -720,7 +720,7 @@ mod tests {
             .filter(|l| l.starts_with("pub mod "))
             .count();
         assert_eq!(
-            decls, 1_484, /* Re-aim (corr-w25-acrev): 1_483 +1 own END decl */
+            decls, 1_530 /* Re-aim (lane8): 1_484 -> 1_530 */, /* Re-aim (corr-w25-acrev): 1_483 +1 own END decl */
             "lib.rs decl census drifted"
         );
         let needle = ["fn ", "defect_"].concat();

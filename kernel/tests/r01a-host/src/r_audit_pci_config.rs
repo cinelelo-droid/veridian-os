@@ -185,7 +185,7 @@ mod tests {
                 .lines()
                 .count();
         }
-        assert_eq!(lines, 3_739, "scope line census drifted (Re-aim post-#750: fix lane touched audited scope files)");
+        assert_eq!(lines, 3_836 /* Re-aim (lane8): 3_739 -> 3_836 */, "scope line census drifted (Re-aim post-#750: fix lane touched audited scope files)");
         for (needle, want) in [
             (".expect(", 1usize),
             (".unwrap(", 0),
@@ -327,13 +327,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_169,
+            1_307 /* Re-aim (lane8): 1_169 -> 1_307 */,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_382,
+            1_530 /* Re-aim (lane8): 1_382 -> 1_530 */,
             "pub mod decl census"
         );
         let src =

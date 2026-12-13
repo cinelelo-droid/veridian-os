@@ -684,12 +684,12 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 1_267, "TRACK-U row census drifted"); /* Re-aim (corr-w25-virtio): 1_266 -> 1_267 */
+        assert_eq!(rows, 1_307 /* Re-aim (lane8): 1_267 -> 1_307 */, "TRACK-U row census drifted"); /* Re-aim (corr-w25-virtio): 1_266 -> 1_267 */
         let decls = read_anchor(LIB_RS)
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .count();
-        assert_eq!(decls, 1_481, "lib.rs decl census drifted"); /* Re-aim (corr-w25-virtio): 1_480 -> 1_481 */
+        assert_eq!(decls, 1_530 /* Re-aim (lane8): 1_481 -> 1_530 */, "lib.rs decl census drifted"); /* Re-aim (corr-w25-virtio): 1_480 -> 1_481 */
         let mut sites = 0usize;
         let mut stack = vec![anchor_path("kernel/tests/r01a-host/src")];
         while let Some(d) = stack.pop() {

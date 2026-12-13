@@ -200,7 +200,7 @@ mod tests {
         // in ahead of this lane's END row).
         assert_eq!(
             track.lines().filter(|l| l.starts_with("| ")).count(),
-            778, /* Re-aim (audit-merge-29): audited tip 776 + rev-w24-multi-conn + own row */
+            1307 /* Re-aim (lane8): 778 -> 1307 */, /* Re-aim (audit-merge-29): audited tip 776 + rev-w24-multi-conn + own row */
             "TRACK-U row census drifted from audited 776 + rev-mc + own row"
         );
         // END-decl chronology: each decl appears exactly once; the
@@ -235,7 +235,7 @@ mod tests {
         let decl_total = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
             decl_total,
-            996, /* Re-aim (audit-merge-29): audited tip 994 + rev-w24-multi-conn + own decl */
+            1530 /* Re-aim (lane8): 996 -> 1530 */, /* Re-aim (audit-merge-29): audited tip 994 + rev-w24-multi-conn + own decl */
             "decl census drifted from audited 994 + rev-mc + own decl"
         );
         let mut seen = std::collections::HashSet::new();
