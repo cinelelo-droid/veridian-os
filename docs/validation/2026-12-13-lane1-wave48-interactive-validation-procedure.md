@@ -67,7 +67,7 @@ shell today.
 
 ## 2. Driving options
 
-### A. QEMU monitor `sendkey` + `screendump` (works today, no code)
+### A. QEMU monitor `sendkey` + `screendump` (architect decision: first, for the claim)
 
 Runner changes needed (Lane 6/9 scope, not this lane):
 `-display none` stays, add `-monitor unix:<sock>,server,nowait`
@@ -85,7 +85,7 @@ claim then rests on the OCR step. Mitigations in §6 (unique
 nonce token, prompt-return counting, negative controls) are
 mandatory if this route is used for the claim.
 
-### B. Serial mirror + serial input (recommended for the claim)
+### B. Serial mirror + serial input (later, after Lane 7 review)
 
 Small, deliberate guest change (future lane task, design here):
 mirror shell output bytes to SYS_PRINT (serial) **and** accept
@@ -110,12 +110,14 @@ validation profile, must be labelled in the sidecar.
 Valid for a demo, not for the claim: no reproducible artifact,
 no anchored evidence. Record as demonstration only.
 
-**Recommendation:** run A once as soon as bootstrap passes (it
+**Architect decision (2026-12-13):** Route A
+(`sendkey`+`screendump`) goes first and carries the first
+INTERACTIVELY VALIDATED claim, with the full §6 anti-forgery
+set plus retained screendumps a reviewer can eyeball — it
 needs no guest change and proves the PS/2→console→shell→FB
-chain end to end), but reserve the INTERACTIVELY VALIDATED
-claim for B (byte-exact serial transcript), or A with the full
-§6 anti-forgery set plus retained screendumps a reviewer can
-eyeball. Decide before the run, not after seeing results.
+chain end to end. Route B (serial mirror/input) comes later,
+only after Lane 7 authority review of the serial input path;
+it is not a precondition for the first claim.
 
 ## 3. Preconditions (all must hold, checked from serial log)
 
@@ -175,18 +177,21 @@ in output **only** because the shell echoed it.
 
 Note on step 6/7: with an empty mock FS and today's collapse,
 the conditional notice is the **expected** output and must not
-be reported as VFS success. Variant 1 can validate
-interactivity of the shell itself; it cannot validate VFS
-file operations. Claiming otherwise is the exact overclaim
-this procedure exists to prevent.
+be reported as VFS success. **Architect decision
+(2026-12-13): Variant 1 carries the label
+shell-interactivity only** — it validates interactivity of
+the shell itself, never VFS file operations; VFS
+interactivity is claimed separately at Variant 2, with
+scoped wording per §6.7. Claiming otherwise is the exact
+overclaim this procedure exists to prevent.
 
 ### Variant 2 — post-write-door (the Native Alpha script)
 
 Requires write-door (c)+(d)+arm landed; typed errors
 recommended first (plan order). Empty-text rule: `Usage`
-(architect decision, Lane 2 §11.6) — note the write-door
-plan's D3 recommended legal empty write; the Lane 2 ruling
-wins, plan doc needs the correction before implementation.
+(architect decision, Lane 2 §11.6); the write-door plan's D3
+has been corrected to match (empty write = `Usage`, never a
+legal zero-byte write / accidental truncate).
 
 | # | Send | Expected | Proves |
 |---|---|---|---|
@@ -254,18 +259,22 @@ BOOTED (or TESTED) with the gap named.
 | Prompt never returns after a command | wedged door/loop | bounds CAT/LS; server task state |
 | Output correct once, second run differs | intermitency (RUN-01 class) | keep both logs; do not cherry-pick |
 
-## 8. Decisions for the architect
+## 8. Architect decisions (ruled 2026-12-13)
 
-1. Route for the claim: A-with-full-§6 vs B serial mirror
-   (recommended B; A as immediate smoke).
-2. If B: mirror/input behind which profile flag, and Lane 7
-   authority review of serial input path.
-3. Whether Variant 1 alone (no VFS file ops) may carry the
-   INTERACTIVELY VALIDATED label for the shell, with VFS
-   interactivity claimed separately at Variant 2
-   (recommended: yes, scoped wording per §6.7).
+1. **Route A first for the claim:** QEMU monitor
+   `sendkey`+`screendump` with the full §6 anti-forgery set
+   carries the first INTERACTIVELY VALIDATED claim.
+2. **Route B later:** serial mirror/input only after Lane 7
+   authority review of the serial input path (profile flag,
+   console-server entry, off in release unless explicitly
+   enabled, sidecar-labelled); not a precondition for the
+   first claim.
+3. **Variant 1 label = shell-interactivity only:** no VFS
+   file-operations claim from Variant 1; VFS interactivity
+   claimed separately at Variant 2, scoped wording per §6.7.
 4. Per-command timeouts and key delay defaults for TCG vs KVM
-   (suggested §4; tune from first real run timings, record).
+   remain as suggested in §4; tune from first real run
+   timings and record them.
 
 Honest status: procedure designed, not executed. Shell
 behaviour remains TESTED (host) + BOOTED (task started,

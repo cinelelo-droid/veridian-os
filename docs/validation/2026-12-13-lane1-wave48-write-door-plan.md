@@ -72,9 +72,11 @@ Recommended: **`write <path> <text...>`**
   spaces are payload; line editor already strips leading spaces
   and, except for `echo `, trailing spaces — see D2).
 - `write` alone → `MissingPath`; `write <path>` with no text →
-  decision D3 (empty write vs `Usage`). Recommendation:
-  **empty text is a legal zero-byte write** (creates/truncates
-  per D4, exercises the `aux0 == 0` / `None` path), not usage.
+  **`Usage`** (decision D3, architect ruling per Lane 2
+  §11.6: empty write = `Usage`, never a legal zero-byte
+  write — an accidental truncate must be impossible; empty
+  file creation waits for a `touch` verb or `--` convention).
+  Nothing is opened, truncated or sent on this path.
 - `check_path` applied to path exactly as ls/cat (control bytes
   → `InvalidPath`, distinct line, never sent).
 - Text bytes: typed line only, so no NUL/control except what
@@ -98,7 +100,9 @@ Decisions to flag for integrator/product:
   exception to `write ` lines (payload verbatim, consistent)
   or accept stripped payload. Recommendation: extend
   exception, pin it; surprise data loss is worse.
-- **D3** empty text legal (above).
+- **D3** empty text = `Usage` (above; architect ruling,
+  Lane 2 §11.6 — supersedes this plan's earlier legal
+  zero-byte-write recommendation).
 - **D4** Open flags: `WRONLY|CREATE|TRUNC` (replace file,
   create if missing — least surprising for a shell write verb)
   vs `WRONLY|CREATE|APPEND` vs `WRONLY` alone (fail if
@@ -171,10 +175,12 @@ the four existing call shapes' semantics:
 - Partial-send failure mid-trailer → `Unavailable`; the
   server side must tolerate a truncated trailer without
   wedging (see §5 failure table). No retry in v1.
-- `aux0 == 0` (empty text, D3): send **no trailer**,
-  mirroring serve's `None if want == 0` acceptance and the
-  Read side's Ok-only trailer. Pin this choice; alternative
-  (empty trailer) also decodes but adds a leg for nothing.
+- `aux0 == 0` never arises from the shell verb: empty text
+  is refused as `Usage` at parse time (D3), before any Open
+  or frame is sent, so no zero-byte Write reaches the door.
+  Serve's `None if want == 0` acceptance stays as defence in
+  depth for other/future clients; pin that the shell arm
+  cannot emit it.
 
 Reply outcome change (spec e/f): add `bytes_written: u64`
 (or reuse `data_len` — **not recommended**, it means Read
@@ -302,7 +308,8 @@ arm structure:
 ## 8. Test strategy
 
 1. **Host unit** (`shell_filecmds` tests): parse_write matrix
-   (bare, missing path, empty text, verbatim interior/trailing
+   (bare, missing path, empty text → `Usage` with no
+   Open/frames sent, verbatim interior/trailing
    spaces per D2, control-byte path → InvalidPath, text with
    spaces), run_write dishonest backends (short-write,
    zero-progress, always-full bound), error rendering.
@@ -352,7 +359,8 @@ beyond D9 review, commit on lane branch, integrator merges.
 ## 10. Decisions summary
 
 D1 verb syntax `write <path> <text...>` · D2 trailing-space
-payload exception · D3 empty text legal · D4 flags
+payload exception · D3 empty text = `Usage` (architect
+ruling, Lane 2 §11.6) · D4 flags
 `WRONLY|CREATE|TRUNC` · D5 silent success · D6 short-write
 continue-to-bound · D7 reuse trailer buffer · D8 decode-fail
 no-reply · D9 VFS rights review for shell pid before enable.
