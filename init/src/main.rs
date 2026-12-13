@@ -115,8 +115,21 @@ fn cross_worker_call(command: u64) -> Option<u64> {
     }
 
     let mut out = RecvOutput::new();
-    let _ = recv_word(CPTR_CROSS_ENDPOINT, &mut out);
+    let recv_ret = recv_word(CPTR_CROSS_ENDPOINT, &mut out);
     if out.label != CROSS_RESP_LABEL || out.length < 2 || out.words[0] != CROSS_RESP_MAGIC {
+        print("[init-tx] cross-root resp mismatch cmd=");
+        print_u64(command);
+        print(" ret=");
+        print_u64(recv_ret);
+        print(" label=");
+        print_u64(out.label);
+        print(" len=");
+        print_u64(out.length);
+        print(" w0=");
+        print_u64(out.words[0]);
+        print(" w1=");
+        print_u64(out.words[1]);
+        print("\n");
         return None;
     }
     Some(out.words[1])

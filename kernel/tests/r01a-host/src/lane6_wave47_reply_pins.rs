@@ -80,3 +80,20 @@ fn wave47_syscall_wrappers_pin_r15_timeout_zero() {
     assert!(block.contains("remove_thread_from_ipc_queues(idx)"));
     assert!(!block.contains("let _ = timeout_won;"));
 }
+
+#[test]
+fn wave47_sys_recv_plain_sender_wake_requires_blocked_on_send() {
+    // Boot evidence (boot47-out10): cross-root worker resp2 never
+    // arrived; init SYS_RECV woke with no pending. Caller trace:
+    // SYS_RECV resumed-pending unblocked pending.sender (init)
+    // although its rendezvous SYS_SEND had already returned and
+    // it was BlockedOnReceive awaiting the reply.
+    let src = source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    // SYS_RECV immediate + resumed, SYS_REPLY_RECV chained +
+    // immediate: every plain-sender wake is state-guarded.
+    assert!(
+        count(&src, "&& tcb.state == ThreadState::BlockedOnSend") >= 4,
+        "all plain-sender wakes are state-guarded"
+    );
+    assert!(src.contains("waking it is spurious (no pending IPC,"));
+}

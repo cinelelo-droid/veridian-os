@@ -513,7 +513,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         if !receiver_ok {
                             return u64::MAX;
                         }
-                    } else {
+                    } else if scheduler::with_tcb_mut(sender_idx, |tcb| {
+                        tcb.generation == sender_generation
+                            && !tcb.dying
+                            && tcb.state == ThreadState::BlockedOnSend
+                    })
+                    .unwrap_or(false)
+                    {
                         scheduler::unblock_thread_exact(sender_idx, sender_generation);
                     }
 
@@ -661,7 +667,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         if !reply_ok {
                             return u64::MAX;
                         }
-                    } else {
+                    } else if scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
+                        tcb.generation == pending.sender_generation
+                            && !tcb.dying
+                            && tcb.state == ThreadState::BlockedOnSend
+                    })
+                    .unwrap_or(false)
+                    {
+                        // Only a sender still parked in SYS_SEND may
+                        // be woken. A rendezvous SYS_SEND already
+                        // returned; its thread may now be
+                        // BlockedOnReceive awaiting the reply, and
+                        // waking it is spurious (no pending IPC,
+                        // stale endpoint queue entry).
                         scheduler::unblock_thread_exact(
                             pending.sender_idx,
                             pending.sender_generation,
@@ -4211,7 +4229,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             );
                                         }
                                     });
-                                } else {
+                                } else if scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
+                                    tcb.generation == pending.sender_generation
+                                        && !tcb.dying
+                                        && tcb.state == ThreadState::BlockedOnSend
+                                })
+                                .unwrap_or(false)
+                                {
+                                    // Plain sender wake only while still
+                                    // parked in SYS_SEND (see SYS_RECV).
                                     scheduler::unblock_thread_exact(pending.sender_idx, pending.sender_generation);
                                 }
 
@@ -4401,7 +4427,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         tcb.set_reply_target(resumed_idx, resumed_generation);
                                     }
                                 });
-                            } else {
+                            } else if scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
+                                tcb.generation == pending.sender_generation
+                                    && !tcb.dying
+                                    && tcb.state == ThreadState::BlockedOnSend
+                            })
+                            .unwrap_or(false)
+                            {
                                 scheduler::unblock_thread_exact(pending.sender_idx, pending.sender_generation);
                             }
 
