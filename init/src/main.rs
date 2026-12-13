@@ -4606,7 +4606,8 @@ const CPTR_SHELL_CSPACE_ROOT: u64 = 2001;
 const CPTR_SHELL_NOTIF: u64 = 2002;
 const CPTR_SHELL_SHMEM_FRAME: u64 = 2003;
 const CPTR_SHELL_CODE_FRAME_BASE: u64 = 2010;
-const SHELL_CODE_MAX_PAGES: usize = 10;
+const SHELL_CODE_MAX_PAGES: usize = 24;
+const CPTR_SHELL_MEMOPS_FRAME: u64 = 2090;
 const CPTR_SHELL_RODATA_FRAME_BASE: u64 = 2200;
 const SHELL_RODATA_MAX_PAGES: usize = 160;
 
@@ -6680,6 +6681,40 @@ fn validate_console_and_shell() -> bool {
         if vspace_map_frame(frame_slot, shell_vspace, target_vaddr, FRAME_MAP_EXEC) == u64::MAX {
             con_fail!("[init] shell code vspace map failed\n");
         }
+    }
+
+    // LineEditor calls the echo-payload memset. memcpy sits on the same
+    // page. Map that one page into the shell vspace only.
+    let memset_addr: u64;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {mem_sym}]",
+            out = out(reg) memset_addr,
+            mem_sym = sym memset,
+            options(nostack, preserves_flags)
+        );
+    }
+    let memops_page = memset_addr & !0xfff;
+    if retype_phase6_frame(CPTR_SHELL_MEMOPS_FRAME) == u64::MAX {
+        con_fail!("[init] shell memops frame retype failed\n");
+    }
+    if frame_map(CPTR_SHELL_MEMOPS_FRAME, TEST_FRAME_VADDR, FRAME_MAP_WRITE) == u64::MAX {
+        con_fail!("[init] shell memops frame local map failed\n");
+    }
+    unsafe {
+        copy_page(TEST_FRAME_VADDR as *mut u8, memops_page as *const u8);
+    }
+    if frame_unmap(CPTR_SHELL_MEMOPS_FRAME) == u64::MAX {
+        con_fail!("[init] shell memops frame local unmap failed\n");
+    }
+    if vspace_map_frame(
+        CPTR_SHELL_MEMOPS_FRAME,
+        shell_vspace,
+        memops_page,
+        FRAME_MAP_EXEC,
+    ) == u64::MAX
+    {
+        con_fail!("[init] shell memops vspace map failed\n");
     }
 
     // Copy parent's .rodata pages to console server
