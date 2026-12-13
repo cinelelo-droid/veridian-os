@@ -2332,8 +2332,15 @@ impl LinuxPicPitState {
 
     /// PIC1 command-port write (0x20). Only ICW1 (bit 4 set)
     /// changes state: it starts an init sequence (ICW2 next,
-    /// ICW3 unless SNGL, ICW4 if IC4) and resets the mask,
-    /// as real 8259 hardware does on ICW1.
+    /// ICW3 unless SNGL, ICW4 if IC4) and resets the mask.
+    /// Deliberate divergence from the Intel 8259 datasheet,
+    /// which clears the IMR (0x00) on ICW1: we reset to
+    /// all-masked (0xff), fail-closed. The only consumer of
+    /// this mask is the synthetic HLT timer wake, which must
+    /// never fire before the guest has finished PIC init and
+    /// written its real mask — Linux `init_8259A` writes the
+    /// cached mask right after ICW4, so 0xff costs nothing
+    /// and a guest that halts mid-init stays stopped.
     pub fn pic1_cmd_write(&mut self, value: u8) {
         if value & 0x10 != 0 {
             self.icw_stage = 1;

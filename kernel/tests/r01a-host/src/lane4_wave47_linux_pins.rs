@@ -92,7 +92,11 @@ fn lane4_wave47_pic_icw_sequence() {
     assert_eq!(s.pic1_mask, 0x20);
     assert_eq!(s.pic1_base, LINUX_PIC1_DEFAULT_BASE);
     // Real remap: ICW1 then ICW2, low bits masked off.
-    // ICW1 resets the mask to all-masked (8259 behaviour).
+    // ICW1 resets the mask to all-masked: deliberate
+    // fail-closed divergence from the Intel datasheet
+    // (which clears the IMR to 0x00), so the synthetic
+    // HLT wake cannot fire mid-PIC-init; Linux writes its
+    // real mask right after ICW4.
     s.pic1_cmd_write(0x11);
     assert_eq!(s.pic1_mask, 0xff);
     assert_eq!(s.pic1_data_write(0x23), LinuxPic1DataWrite::VectorBase);
@@ -139,9 +143,13 @@ fn lane4_wave47_vmx_wiring_census() {
         ".pic1_cmd_write(io.value_from_rax(frame.rax) as u8)",
         ".pic1_data_write(io.value_from_rax(frame.rax) as u8)",
         "state.linux_pio.pic_pit.pit_ch0_write()",
+        // PIT_CMD ch0 lo/hi resets the latch, SVM parity.
+        "state.linux_pio.pic_pit.pit_ch0_reset_latch()",
         "timer_wake_vector(guest_rflags)",
         "linux_vmx_entry_intr_info(vector)",
         "\"entry_intr_clear\"",
+        // Armed injection cleared if RIP advance fails.
+        "\"entry_intr_clear_advance_fail\"",
         "\"entry_intr_timer\"",
         "[VM][LINUX] HLT wake by timer irq",
     ] {
@@ -215,6 +223,18 @@ fn lane4_wave47_svm_shared_pic_pit() {
     s.pit_ch0_reset_latch();
     assert!(s.pit_ch0_write() == false);
     assert!(s.pit_ch0_write());
+    // cmd->lo->cmd->lo on a fresh state must NOT mark the
+    // timer programmed: no hi byte was ever written. This
+    // is the sequence the VMX PIT_CMD arm now resets on,
+    // matching SVM (lane8 ressalva).
+    let mut s = LinuxPicPitState::new();
+    s.pit_ch0_reset_latch(); // PIT_CMD ch0 lo/hi
+    assert!(s.pit_ch0_write() == false); // lo
+    s.pit_ch0_reset_latch(); // PIT_CMD again
+    assert!(s.pit_ch0_write() == false); // lo again, not hi
+    assert!(!s.pit_ch0_programmed);
+    assert!(s.pit_ch0_write()); // real hi completes pair
+    assert!(s.pit_ch0_programmed);
 }
 
 // (6) Exit reporting (task 3): first-unsupported state and

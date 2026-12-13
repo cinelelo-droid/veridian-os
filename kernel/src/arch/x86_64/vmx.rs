@@ -2206,7 +2206,17 @@ fn emulate_linux_pio(io: &PortIoExit, frame: &mut VmExitFrame) -> bool {
             if io.is_input {
                 io.write_rax(&mut frame.rax, state.linux_pio.pit_command as u32);
             } else {
-                state.linux_pio.pit_command = io.value_from_rax(frame.rax) as u8;
+                let val = io.value_from_rax(frame.rax) as u8;
+                state.linux_pio.pit_command = val;
+                // Parity with SVM: a channel-0 lo/hi command
+                // starts a fresh reload pair, so cmd->lo->
+                // cmd->lo cannot mark the timer programmed
+                // without a hi byte ever being written.
+                let channel = (val >> 6) & 3;
+                let access_mode = (val >> 4) & 3;
+                if channel == 0 && access_mode == 3 {
+                    state.linux_pio.pic_pit.pit_ch0_reset_latch();
+                }
             }
             true
         }
@@ -3178,14 +3188,26 @@ pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
                             "entry_intr_timer",
                         )
                     };
-                    if injected.is_ok()
-                        && advance_guest_rip_by(ctx.guest_rip, ctx.instruction_len).is_ok()
-                    {
-                        crate::serial_println!(
-                            "[VM][LINUX] HLT wake by timer irq vector={:#x}",
-                            vector
-                        );
-                        return VmExitAction::Resume;
+                    if injected.is_ok() {
+                        if advance_guest_rip_by(ctx.guest_rip, ctx.instruction_len).is_ok() {
+                            crate::serial_println!(
+                                "[VM][LINUX] HLT wake by timer irq vector={:#x}",
+                                vector
+                            );
+                            return VmExitAction::Resume;
+                        }
+                        // Injection armed but RIP did not advance:
+                        // clear the field before Stop so a later
+                        // plain resume cannot deliver a stale
+                        // vector (the per-exit clear only runs
+                        // after a successful entry).
+                        let _ = unsafe {
+                            vmwrite_checked(
+                                VMCS_CTRL_VM_ENTRY_INTR_INFO,
+                                0,
+                                "entry_intr_clear_advance_fail",
+                            )
+                        };
                     }
                 }
             }
