@@ -360,3 +360,349 @@ files, metadata, journaling, multi-writer, performance.
 Decision needed from the architect before implementation: Option A
 vs B (section 3), and whether D2 format work (generation/checksum)
 rides along with the first slice or follows it.
+**Decided 2026-12-13: Option B, D2 follows. See section 8.**
+
+## 8. Option B detailed design (architect decision, 2026-12-13)
+
+**Decision recorded:** Option B — the virtio-blk driver becomes a
+sector RPC service; DMA/device authority stays in the driver task.
+D2 (generation/checksum) follows after the first slice, not with it;
+the slice ships with D1 ordering rules (data before superblock,
+superblock last) and parser-strict seed as its only crash story,
+explicitly labelled as such.
+
+### 8.1 Topology and capabilities
+
+Three tasks, two new endpoints, no new authority in the VFS server
+beyond a send cap and a receive cap:
+
+```
+shell ──(existing VFS door, locals 12/13)──▶ VFS server task
+VFS server ──(sector RPC request, local 3)──▶ virtio-blk driver task
+VFS server ◀─(sector RPC reply,   local 4)── virtio-blk driver task
+virtio-blk driver ──(VirtioDevice cap, broker/IOMMU)──▶ device
+```
+
+- Init root slots: next free block after the VFS block
+  (2100 TCB / 2101 request / 2102 reply / 2103 server root) —
+  **2104 = sector request endpoint parent, 2105 = sector reply
+  endpoint parent**, single-sourced in `init/src/vfs_boot.rs`
+  beside the existing constants, same next-free justification.
+  Parents stay in the init root as mint sources, exactly as
+  2101/2102 do today.
+- VFS server locals (dedicated root 2103, radix 6): local 1 recv
+  READ and local 2 send WRITE unchanged; **local 3 =
+  `VFS_SERVER_SECTOR_SEND_SLOT`** (WRITE-only mint of 2104),
+  **local 4 = `VFS_SERVER_SECTOR_RECV_SLOT`** (READ-only mint of
+  2105). The server root still holds no device, DMA, TCB, or
+  untyped cap — the least-privilege property wave46 F1 bought is
+  preserved; the server can ask for sectors, nothing more.
+- Driver locals: the driver cspace is the loader agent canon
+  (radix 12, `CHILD_CSPACE_*` in `libveridian/src/types.rs`;
+  device at 320, registry at 1, self endpoint at 3). Add
+  **`CHILD_CSPACE_SECTOR_RECV_SLOT`** (READ-only mint of 2104) and
+  **`CHILD_CSPACE_SECTOR_SEND_SLOT`** (WRITE-only mint of 2105) at
+  the next free canon slots, checked by
+  `tools/check-cspace-slots.sh`. The driver gains no cap it did
+  not have except the two endpoint halves; it cannot reach the
+  shell, the VFS door, or any TCB.
+- Rights: WRITE-only / READ-only mints, **no GRANT anywhere** in
+  the seam (wave47 Lane 7 grant discipline). Neither side can
+  re-mint or delegate the channel.
+- Badges: request mint badge = **`SECTOR_RPC_BADGE_VFS = 1`**
+  (nonzero, so the driver can distinguish the VFS server from a
+  badge-0 forgery and from future clients, which get distinct
+  badges); reply mint badge 0 (only the driver sends on it; the
+  server accepts replies only while a request is outstanding —
+  see 8.3). This deliberately does **not** copy the shell grant's
+  badge 0: the sector service is a device authority boundary and
+  the driver must be able to refuse other senders by badge, not
+  by trust. Driver refuses (typed `BadBadge`, no device touch)
+  any request whose badge is not a known client badge.
+- Single client, single outstanding request in the slice. The
+  driver serves one RPC at a time, in arrival order; the server
+  issues sector RPCs only from its serve loop / construction,
+  never concurrently with itself. Multi-client arbitration is a
+  D2-era question.
+
+### 8.2 RPC protocol
+
+IPC messages carry a label + 8 words (`IPC_MAX_DATA_WORDS = 8`,
+`shared/src/syscall_abi.rs:251`). A 512 B sector is 64 words =
+8 data frames. The protocol mirrors the existing VFS wire door
+(header frame, then data frames, drain discipline) rather than
+inventing a shared-memory channel: no frame cap crosses, no
+mapping lifetime to manage, and the framing failure modes are the
+ones wave47 already pinned on the VFS door.
+
+Labels (new namespace, single-sourced in `shared/src/g3_contract.rs`
+beside the block opcodes, or a new `sector_rpc` module in
+`shared/` if the contract file should stay device-only — decide at
+implementation; constants, not literals, either way):
+
+| Label | Direction | Meaning |
+|---|---|---|
+| `SECTOR_RPC_HELLO` | server → driver | readiness/capacity probe |
+| `SECTOR_RPC_READ` | server → driver | read one sector |
+| `SECTOR_RPC_WRITE` | server → driver | write one sector (header + 8 data frames) |
+| `SECTOR_RPC_FLUSH` | server → driver | device flush/barrier |
+| `SECTOR_RPC_REPLY` | driver → server | reply header (+ 8 data frames for READ) |
+
+Request header frame (8 words, all frames exactly 8 words like
+the VFS door; a short frame is a protocol refusal, drained):
+
+- word0: magic/version `SECTOR_RPC_MAGIC` (version in low byte;
+  unknown version → `BadVersion`, no device touch)
+- word1: request id (server-chosen, monotonic per boot, nonzero;
+  echoed in reply; server accepts only the outstanding id)
+- word2: op (HELLO/READ/WRITE/FLUSH; must match the label —
+  label/op mismatch → `BadOp`)
+- word3: LBA (READ/WRITE; ignored-zero for HELLO/FLUSH, nonzero
+  there → `BadOp`, strict like the VFS wire)
+- word4: sector count — **must be 1** in the slice (multi-sector
+  is a later extension; count ≠ 1 → `BadCount`)
+- words5-7: reserved, must be zero (nonzero → `BadReserved`,
+  the wave47 reserved-field discipline)
+
+WRITE data frames: 8 frames × 8 words, little-endian word order,
+sector bytes verbatim. The driver reassembles into its DMA
+buffer only after the header validates (badge, version, op, LBA
+bounds, count); a data-frame shortfall/timeout aborts the RPC
+with **no device write issued** — partial sectors never reach
+the device.
+
+Reply header frame:
+
+- word0: magic/version echo
+- word1: request id echo
+- word2: status (0 = ok; typed refusals: `BadBadge`,
+  `BadVersion`, `BadOp`, `BadCount`, `BadReserved`, `LbaOutOfRange`,
+  `DeviceError`, `NotReady`, `Unsupported`)
+- word3: capacity in sectors (HELLO reply; also present on every
+  reply so the server can re-bound without a second probe)
+- word4: flags (bit0 = flush supported/negotiated, bit1 =
+  write supported; others reserved-zero)
+- words5-7: reserved zero
+
+READ reply data frames follow the header only on status ok:
+8 frames × 8 words. On any refusal, no data frames follow and
+the server must not wait for them (status in header decides,
+same rule as the VFS trailer).
+
+Bounds enforced driver-side, before device touch:
+
+- `LBA < capacity` (capacity from virtio-blk config space, read
+  at driver init — closing G7; if capacity read fails, driver
+  reports `NotReady` forever rather than guessing).
+- One sector per RPC; LBA+count overflow impossible by count=1.
+- The driver never writes LBA ranges it was not asked for; there
+  is no "write image" op — the server diffs and asks per sector
+  (8.4), so a compromised server can corrupt the filesystem
+  image (it owns the format) but cannot reach other devices,
+  other memory, or LBAs beyond the disk. That is the intended
+  authority shape: format authority in the server, device
+  authority in the driver.
+
+Timeouts: server waits on reply with the same bounded-wait
+discipline as the shell door; expiry is a flush/seed failure
+(8.5), never a retry-with-different-data. Driver polling timeout
+on the device maps to `DeviceError`. No unbounded waits on
+either side (wave47 shell-bound precedent).
+
+### 8.3 Server-side seam (`SectorSink`)
+
+In `crates/veridian-vfs-core/src/block_transport.rs`:
+
+- New trait `SectorSink` (host-testable, `no_std`):
+  `read_sector(lba, &mut [u8;512]) -> VfsResult<()>`,
+  `write_sector(lba, &[u8;512]) -> VfsResult<()>`,
+  `flush() -> VfsResult<()>`, `capacity_sectors() -> u64`.
+  Guest implementation in init wraps the RPC; host tests use a
+  `Vec`-backed sink with fault injection (fail Nth write, fail
+  flush, short capacity).
+- `D1BlockDriver` keeps owning the in-RAM `D1SectorImage` as the
+  **committed** image. `flush()` gains a sink parameter (or the
+  driver holds an optional sink): compute the new layout into a
+  candidate image (existing validation first — unrepresentable
+  filesystem refuses before any RPC), diff candidate vs
+  committed, write back changed sectors (8.4), and only on full
+  success replace committed := candidate. On any sink failure,
+  committed is unchanged and `flush` returns the error into the
+  existing `flush_or_rollback` (server.rs:541), which restores
+  the filesystem snapshot — the three views (fs, committed
+  image, device) can diverge only in the device, and only in
+  the bounded ways 8.5 enumerates.
+- Seed path: `register_block_driver` variant taking a sink:
+  HELLO for capacity, read sector 0, parse superblock (existing
+  strict parser), read only the extents the superblock names
+  (≤49 sectors at D1 caps — never the whole 8 MiB), build the
+  committed image, seed the mock fs. Any failure → registration
+  rollback (existing behaviour) and boot fallback (8.6). Extents
+  beyond capacity → seed refusal, not truncation.
+- Image length vs device: candidate image may be shorter than
+  the device (layout truncates); sectors beyond the candidate
+  length that were previously written are **zeroed via write-back
+  if they differ from the committed image's tail**, or left
+  stale-but-unreferenced if beyond both — parser ignores
+  unreferenced sectors, and the diff rule (8.4) defines exactly
+  which. The committed image length is the layout length, never
+  the device size; capacity only bounds LBAs.
+
+### 8.4 Write-back order
+
+For one flush (one accepted VFS mutation):
+
+1. Validate + lay out candidate image in RAM (no RPC yet).
+2. Diff candidate vs committed sector-by-sector.
+3. Write changed **data sectors (LBA ≥ 1) first**, ascending LBA.
+4. `FLUSH` (if negotiated) — data durable before metadata.
+5. Write **superblock sector 0 last**, only if changed.
+6. `FLUSH` again (if negotiated).
+7. Commit candidate in RAM; return ok; VFS mutation replies
+   success to the shell.
+
+If flush is not negotiated (feature absent), steps 4/6 are
+skipped and the ordering is best-effort — recorded in the reply
+flags and in boot log, never silently assumed. QEMU raw files
+honour flush; the proof (8.7) runs there.
+
+Rationale: superblock-last is the D1 crash story. A crash before
+step 5 leaves the old directory pointing at possibly-new data
+sectors (stale-or-new contents, parseable). A crash during step
+5 can tear the superblock — undetectable beyond parser
+strictness until D2 checksum/generation; that residual is
+accepted for the slice and stated in the boot log/docs, per the
+architect decision.
+
+### 8.5 Failure and rollback semantics
+
+| Failure point | Device state | Server response |
+|---|---|---|
+| Validation refusal (unrepresentable fs) | untouched | existing `Unsupported`, fs rollback |
+| Data-sector write refused/`DeviceError` mid-diff | some data sectors new, superblock old | flush error → fs snapshot rollback; committed image unchanged; next flush re-diffs from committed, so partially written sectors are rewritten or superseded — self-healing |
+| Flush (barrier) failure after data writes | unknown durability, superblock not yet written | same rollback; do not proceed to superblock |
+| Superblock write failure | data new, superblock old or torn | rollback; if torn, next seed fails closed (parser) and boot falls back loudly — data loss is possible, silent corruption is not claimed away |
+| RPC timeout / driver dead | unknown | rollback; server marks sink **poisoned**: subsequent mutations refuse `Io` immediately (no repeated timeouts), reads continue from RAM fs; boot log + shell notice say persistence is down. Recovery is reboot-only in the slice |
+| Reply id/badge/status mismatch | unknown | treat as `DeviceError`, poison sink, drain reply endpoint to a bounded frame count before next RPC (never let a stale reply satisfy a later request) |
+| Seed failure at boot | untouched (reads only) | no block driver registered; fallback per 8.6 |
+
+Invariants: a VFS mutation replies success to the shell **only
+after** write-back completes (write-through, inherited from
+today's flush-on-mutation); a refused mutation persists
+nothing; the RAM filesystem never shows bytes the device
+refused. There is no write cache, no delayed flush, no fsync
+opcode in the slice — durability point = mutation reply. If a
+sync opcode is added later (section 5), it must not weaken
+this default.
+
+### 8.6 Boot registration sequence
+
+Order is load-bearing; every step fail-closed, mirroring the
+existing `vfs_boot::PLAN` shape. New steps slot into the plan
+rather than a side path:
+
+1. **Driver spawn** (existing loader path, only if ELF present):
+   broker bind, device negotiation, capacity read, then driver
+   enters RPC serve loop and prints its ready marker
+   (`[sector] ready capacity=<n> flush=<0|1>` anchored line).
+   Driver absent/ELF missing → persistence unavailable, plan
+   continues to today's mock-only boot, log says so.
+2. **Retype sector endpoints** 2104/2105 (init root), mint
+   driver locals (recv READ badge-agnostic parent, send WRITE)
+   and server locals 3/4 (send WRITE badge
+   `SECTOR_RPC_BADGE_VFS`, recv READ) — mints happen in the
+   spawn steps of each task, before configure, exactly like
+   locals 1/2; any mint refusal fails that task's spawn closed.
+3. **HELLO probe** from init (or from server construction):
+   bounded wait for driver ready + HELLO reply with capacity.
+   Timeout/refusal → mock-only fallback, loudly logged; never
+   block boot unboundedly on the driver.
+4. **ConstructServer with sink**: seed via RPC reads (8.3),
+   `register_block_driver` with sink, mount. Seed refusal
+   (bad superblock, extent beyond capacity, RPC failure) →
+   **do not** fall back to an empty writable mock over a disk
+   that may hold data: mount nothing writable; serve the
+   existing conditional-unavailable behaviour, or a read-only
+   empty root if the plan prefers — decision at implementation,
+   but silent empty-writable is explicitly forbidden (it would
+   let a later flush overwrite a recoverable image).
+   Distinguish "no disk / driver absent" (mock fallback OK,
+   today's behaviour) from "disk present but seed failed"
+   (fail closed, no writable root).
+5. **SpawnTask / GrantShellCap / MarkReady**: unchanged, after
+   construction. Shell grant only after the server task with
+   locals 1-4 is started.
+6. Boot log records the persistence mode in one anchored line:
+   `persistence=sector-rpc capacity=<n> flush=<0|1>` or
+   `persistence=none reason=<absent|seed-failed|probe-timeout>`.
+   Evidence parsers judge that line, not prose.
+
+Deadlock check: driver serve loop waits only on its recv
+endpoint and the device; server construction waits only on RPC
+replies with bounded waits; init waits on neither unboundedly.
+The shell cannot send VFS requests before grant (step 5), so no
+mutation can race seeding.
+
+### 8.7 Two-boot proof procedure
+
+Harness: Lane 6 runner keep-disk mode (section 4 step 2) plus a
+scripted shell session. Image paths: pinned fixture
+(`image-sha256.pin`, read tests, regenerated freely) and kept
+data disk (persistence test, built once from the fixture, never
+regenerated) are different files; the test asserts the fixture
+digest is untouched at the end.
+
+Boot 1 (kept image = fresh copy of pinned fixture):
+
+1. Boot; assert anchored markers: driver ready, persistence
+   mode line `persistence=sector-rpc`, VFS ready, shell prompt.
+2. `ls /` shows the fixture files; `cat /hello.txt` byte-exact.
+3. `write /note.txt <known text>` (Lane 1 verb) → success reply.
+4. `cat /note.txt` byte-exact in the same boot.
+5. Clean shutdown if available, else kill QEMU after the write
+   reply (durability point is the reply, 8.5 — kill-after-reply
+   is the honest test, not a shortcut).
+
+Boot 2 (same kept image file, no regeneration):
+
+6. Boot; same markers; `ls /` includes `note.txt`;
+   `cat /note.txt` byte-exact vs boot 1 text.
+7. Host-side independent check: parse the kept image with D1
+   rules (`BlockVfsTransport` host test or the Python builder's
+   parser) and assert `note.txt` contents — guest claims alone
+   are not evidence (wave47 anchored-evidence discipline).
+8. Negative control: boot the pinned fixture image (not the
+   kept one) and assert `note.txt` is absent — proves the bytes
+   came from the kept disk, not the initramfs or RAM.
+
+Failure-injection variants (host tests, not guest): fail the
+Nth sector write for N in 1..=diff-size, assert fs rollback,
+committed image unchanged, and device image still parseable
+with old superblock; fail superblock write; fail flush;
+capacity smaller than extents at seed. Guest-level power-cut
+mid-write is out of scope until D2.
+
+Success criteria for the slice, all required: two-boot proof
+green on TCG, host fault-injection suite green, check-all
+gates green, persistence-mode log line present in both boots,
+fixture pin untouched. Anything less is reported as TESTED
+host-side only, not persistence demonstrated.
+
+### 8.8 Implementation order (lane-sized steps)
+
+1. `SectorSink` trait + diff write-back in `block_transport.rs`
+   with fault-injecting host sink (Lane 2). No guest change.
+2. Driver `write_sector` + `VIRTIO_BLK_T_OUT`/`FLUSH` constants
+   + capacity read + scratch-LBA self-test (driver lane).
+3. RPC constants + driver serve loop + badge refusal
+   (driver lane), host-pinned framing.
+4. Init wiring: slots 2104/2105, locals 3/4, HELLO probe,
+   seed-at-construction, fallback split (absent vs seed-failed)
+   (Lane 2/6).
+5. Runner keep-disk + two-boot harness (Lane 6), shell `write`
+   verb (Lane 1), anchored markers + check-all INCOMPLETE→PASS
+   (Lane 9), authority review of the seam (Lane 7/8).
+
+Each step lands with its own tests; the slice is demonstrable
+only after step 5, and no step claims persistence before the
+two-boot proof runs.
