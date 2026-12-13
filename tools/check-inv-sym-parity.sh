@@ -40,6 +40,21 @@ set -uo pipefail
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$project_root"
 
+# Toolchain pin: cargo runs from a neutral directory below (to escape the
+# repo-root .cargo/config.toml), which also escapes rust-toolchain.toml
+# discovery — on a fresh host with no rustup default configured, the rustup
+# proxy then fails with "no default toolchain configured" before the gate
+# measures anything. Export the repo's pinned channel explicitly so the
+# checker builds with the same toolchain as every other gate. An explicit
+# caller-provided RUSTUP_TOOLCHAIN wins; a non-rustup cargo ignores the var.
+if [[ -z "${RUSTUP_TOOLCHAIN:-}" && -f "$project_root/rust-toolchain.toml" ]]; then
+    pinned_channel="$(sed -n 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' \
+        "$project_root/rust-toolchain.toml" | head -n 1)"
+    if [[ -n "$pinned_channel" ]]; then
+        export RUSTUP_TOOLCHAIN="$pinned_channel"
+    fi
+fi
+
 checker_manifest="$project_root/conformance/parity/Cargo.toml"
 manifest="$project_root/conformance/parity/pairs.txt"
 negative_manifest="$project_root/conformance/parity/pairs-negative.txt"
