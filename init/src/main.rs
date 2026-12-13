@@ -3499,7 +3499,9 @@ extern "C" fn ai_daemon_entry() -> ! {
             }
 
             let diff = max_val - min_val;
-            if max_val > 5 && (diff * 100) / max_val > 30 {
+            // A core that has never switched is not online. Leave the
+            // thread on core 0 instead of sending it a migrate IPI.
+            if max_val > 5 && (diff * 100) / max_val > 30 && cores[min_idx] != 0 {
                 print("[AI-DAEMON] Core imbalance detected, migrating TID ");
                 print_u64(rx_tid);
                 print(" to Core ");
@@ -5048,6 +5050,15 @@ static SHELL_PAYLOAD_START: u8 = 0;
 #[unsafe(link_section = ".shell.text")]
 static SHELL_ONLINE: [u8; 15] = *b"[shell] online\n";
 
+#[unsafe(link_section = ".rodata")]
+static SHELL_CAT_SEND: [u8; 17] = *b"[shell] cat send\n";
+
+#[unsafe(link_section = ".rodata")]
+static SHELL_CAT_SENT: [u8; 17] = *b"[shell] cat sent\n";
+
+#[unsafe(link_section = ".rodata")]
+static SHELL_CAT_UNAVAIL: [u8; 20] = *b"[shell] cat unavail\n";
+
 /// Raw pointer to SHELL_ONLINE via LEA to avoid .as_ptr() calling .text.
 #[inline(always)]
 #[unsafe(link_section = ".shell.text")]
@@ -5062,6 +5073,51 @@ fn shell_online_ptr() -> (*const u8, usize) {
         );
     }
     (ptr as *const u8, 15usize)
+}
+
+#[inline(always)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_cat_send_ptr() -> (*const u8, usize) {
+    let ptr: u64;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {sym}]",
+            out = out(reg) ptr,
+            sym = sym SHELL_CAT_SEND,
+            options(nostack, preserves_flags)
+        );
+    }
+    (ptr as *const u8, 17usize)
+}
+
+#[inline(always)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_cat_sent_ptr() -> (*const u8, usize) {
+    let ptr: u64;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {sym}]",
+            out = out(reg) ptr,
+            sym = sym SHELL_CAT_SENT,
+            options(nostack, preserves_flags)
+        );
+    }
+    (ptr as *const u8, 17usize)
+}
+
+#[inline(always)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_cat_unavail_ptr() -> (*const u8, usize) {
+    let ptr: u64;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {sym}]",
+            out = out(reg) ptr,
+            sym = sym SHELL_CAT_UNAVAIL,
+            options(nostack, preserves_flags)
+        );
+    }
+    (ptr as *const u8, 20usize)
 }
 
 #[inline(never)]
@@ -6034,8 +6090,12 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                 // conditional notice below byte-identical.
                 let mut printed = false;
                 let mut cat_first_byte_logged = false;
+                let (cat_send_ptr, cat_send_len) = shell_cat_send_ptr();
+                shell_print(cat_send_ptr, cat_send_len);
                 let outcome = shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Open, path, veridian_vfs_proto::types::VfsHandle::new(0), veridian_vfs_proto::types::OpenFlags::RDONLY.raw() as u64);
                 if matches!(outcome, ShellVfsSendOutcome::Sent { .. }) {
+                    let (cat_sent_ptr, cat_sent_len) = shell_cat_sent_ptr();
+                    shell_print(cat_sent_ptr, cat_sent_len);
                     if let ShellVfsRecvOutcome::Decoded {
                         result_code,
                         open_handle,
@@ -6097,6 +6157,9 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                             }
                         }
                     }
+                } else {
+                    let (cat_unavail_ptr, cat_unavail_len) = shell_cat_unavail_ptr();
+                    shell_print(cat_unavail_ptr, cat_unavail_len);
                 }
                 if !printed {
                     shell_filecmds::write_conditional(&mut emit, b"cat")
