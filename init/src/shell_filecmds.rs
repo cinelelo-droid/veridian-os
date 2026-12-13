@@ -27,6 +27,15 @@ pub const MAX_ENTRY_NAME: usize = 64;
 // Scratch buffer size for one `cat` chunk.
 pub const CAT_CHUNK: usize = 128;
 
+// Numeric bound on `cat` Read iterations (wave43 residual): the loop
+// otherwise ends only on a short/zero read, so a dishonest server
+// answering every Read with a full buffer would loop forever and the
+// shell would never return to the prompt. 2048 reads is far above any
+// honest file the current VFS can hold (mock cap 4096 bytes, one wire
+// buffer), while still guaranteeing termination. Shared by the host
+// orchestration below and the guest loop in `main.rs`.
+pub const CAT_MAX_READS: usize = 2048;
+
 // Help lines for the guest `help` output (lengths taken via `.len()`).
 pub const HELP_LS: &[u8] = b"  ls [path]     List directory entries (VFS conditional)\r\n";
 pub const HELP_CAT: &[u8] = b"  cat <path>    Show file contents (VFS conditional)\r\n";
@@ -244,17 +253,25 @@ pub fn run_cat<B: CatBackend>(
         return Err(e);
     }
     let mut buf = [0u8; CAT_CHUNK];
-    let result = loop {
+    // Bounded by CAT_MAX_READS: exhausting the budget without seeing
+    // EOF is an I/O error, never an infinite loop (wave43 residual).
+    let mut result = Err(FileCmdError::Io);
+    for _ in 0..CAT_MAX_READS {
         match backend.read_chunk(&mut buf) {
-            Err(e) => break Err(e),
-            Ok(None) => break Ok(()),
-            Ok(Some(0)) => break Ok(()),
+            Err(e) => {
+                result = Err(e);
+                break;
+            }
+            Ok(None) | Ok(Some(0)) => {
+                result = Ok(());
+                break;
+            }
             Ok(Some(n)) => {
                 let n = n.min(buf.len());
                 emit(&buf[..n]);
             }
         }
-    };
+    }
     backend.close();
     result
 }
@@ -585,6 +602,75 @@ mod tests {
             Err(FileCmdError::NotFound)
         );
         assert_eq!(n, 0);
+        assert_eq!(backend.closed, 1);
+    }
+
+    /// Dishonest backend: every Read returns a full buffer, never EOF,
+    /// unless `full_reads` caps how many full chunks precede EOF.
+    struct AlwaysFullCat {
+        full_reads: usize,
+        reads: usize,
+        closed: usize,
+    }
+
+    impl CatBackend for AlwaysFullCat {
+        fn open_file(&mut self, _path: &[u8]) -> Result<(), FileCmdError> {
+            Ok(())
+        }
+
+        fn read_chunk(&mut self, buf: &mut [u8]) -> Result<Option<usize>, FileCmdError> {
+            self.reads += 1;
+            if self.reads > self.full_reads {
+                return Ok(None);
+            }
+            for b in buf.iter_mut() {
+                *b = b'x';
+            }
+            Ok(Some(buf.len()))
+        }
+
+        fn close(&mut self) {
+            self.closed += 1;
+        }
+    }
+
+    #[test]
+    fn run_cat_always_full_server_terminates_at_bound() {
+        // Wave43 residual: without CAT_MAX_READS this never returns.
+        let mut backend = AlwaysFullCat {
+            full_reads: usize::MAX,
+            reads: 0,
+            closed: 0,
+        };
+        let mut emitted = 0usize;
+        let mut emit = |chunk: &[u8]| {
+            emitted += chunk.len();
+        };
+        assert_eq!(
+            run_cat(&mut backend, b"/f", &mut emit),
+            Err(FileCmdError::Io)
+        );
+        assert_eq!(backend.reads, CAT_MAX_READS);
+        assert_eq!(emitted, CAT_MAX_READS * CAT_CHUNK);
+        assert_eq!(backend.closed, 1);
+    }
+
+    #[test]
+    fn run_cat_eof_within_bound_still_succeeds() {
+        // Full chunks up to one short of the bound, then EOF: the EOF
+        // read itself is inside the budget, so this is a clean cat.
+        let mut backend = AlwaysFullCat {
+            full_reads: CAT_MAX_READS - 1,
+            reads: 0,
+            closed: 0,
+        };
+        let mut emitted = 0usize;
+        let mut emit = |chunk: &[u8]| {
+            emitted += chunk.len();
+        };
+        assert_eq!(run_cat(&mut backend, b"/f", &mut emit), Ok(()));
+        assert_eq!(backend.reads, CAT_MAX_READS);
+        assert_eq!(emitted, (CAT_MAX_READS - 1) * CAT_CHUNK);
         assert_eq!(backend.closed, 1);
     }
 

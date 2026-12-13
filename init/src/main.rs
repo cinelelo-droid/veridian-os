@@ -5995,7 +5995,16 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                     } = shell_vfs_try_recv()
                     {
                         if result_code.raw() == 0 && open_handle.is_valid() {
+                            // Wave47: numeric Read bound (wave43
+                            // residual) — a dishonest always-full
+                            // server must not loop forever; exhausting
+                            // the budget falls through to Close below.
+                            let mut reads = 0usize;
                             loop {
+                                if reads >= shell_filecmds::CAT_MAX_READS {
+                                    break;
+                                }
+                                reads += 1;
                                 let read_outcome = shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Read, &[], open_handle, SHELL_VFS_DATA_BUF_BYTES as u64);
                                 if !matches!(read_outcome, ShellVfsSendOutcome::Sent { .. }) {
                                     break;
