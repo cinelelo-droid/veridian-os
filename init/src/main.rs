@@ -32,13 +32,16 @@ mod tar;
 unsafe extern "C" {
     static __rodata_start: u8;
     static __rodata_end: u8;
-    static __init_image_end: u8;
 }
 
 const INIT_IMAGE_BASE: u64 = 0x400000;
-// Keep these outside loader.rs FRAME_ALLOC_START ranges used by initramfs agents.
-const P8_INIT_IMAGE_FRAME_BASE: u64 = 3100;
-const VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700;
+// Text and rodata only. Slot 3100 is already occupied, and a full image
+// copy runs through the LLM worker caps and off the 4096-slot root.
+// Text 3640..4051 sits past the LLM notifications at 3600. Rodata
+// 2806..2878 sits past vision's frames; virtio's 2820 window is unused
+// in this initramfs. Both pager tests share these bases.
+const INIT_IMAGE_TEXT_FRAME_BASE: u64 = 3640;
+const INIT_IMAGE_RODATA_FRAME_BASE: u64 = 2806;
 const CROSS_REQ_LABEL: u64 = 0xC300;
 const CROSS_RESP_LABEL: u64 = 0xC301;
 const R01B3_REQ_LABEL: u64 = 0x5230_3142_335F_5251;
@@ -1028,65 +1031,66 @@ unsafe fn copy_page(dst: *mut u8, src: *const u8) {
     }
 }
 
-fn init_image_page_count() -> u64 {
-    let image_end = core::ptr::addr_of!(__init_image_end) as u64;
-    let image_end_page = (image_end + 0xfff) & !0xfff;
-    (image_end_page - INIT_IMAGE_BASE) / 0x1000
-}
-
-fn map_init_image_into_vspace(
-    test_vspace: u64,
-    error_prefix: &'static str,
-    base_slot: u64,
-) -> Option<u64> {
-    let page_count = init_image_page_count();
+fn init_image_ranges() -> [(u64, u64, u64, u64); 2] {
     let rodata_start = core::ptr::addr_of!(__rodata_start) as u64;
     let rodata_end = core::ptr::addr_of!(__rodata_end) as u64;
-
-    for page_idx in 0..page_count {
-        let vaddr = INIT_IMAGE_BASE + (page_idx * 0x1000);
-        let frame_slot = base_slot + page_idx;
-        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX {
-            print(error_prefix);
-            print("failed to retype init image frame\n");
-            return None;
-        }
-        if frame_map(frame_slot, PAGER_TEMP_VADDR, FRAME_MAP_WRITE) == u64::MAX {
-            print(error_prefix);
-            print("failed to map init image frame locally\n");
-            return None;
-        }
-        unsafe {
-            let src = vaddr as *const u8;
-            let dst = PAGER_TEMP_VADDR as *mut u8;
-            copy_page(dst, src);
-        }
-        if frame_unmap(frame_slot) == u64::MAX {
-            print(error_prefix);
-            print("failed to unmap init image frame locally\n");
-            return None;
-        }
-
-        let map_flags = if vaddr < rodata_start {
-            FRAME_MAP_EXEC
-        } else if vaddr < rodata_end {
-            0
-        } else {
-            FRAME_MAP_WRITE
-        };
-        if vspace_map_frame(frame_slot, test_vspace, vaddr, map_flags) == u64::MAX {
-            print(error_prefix);
-            print("failed to map init image frame into test VSpace\n");
-            return None;
-        }
-    }
-
-    Some(page_count)
+    let rodata_start_page = rodata_start & !0xfff;
+    let rodata_end_page = (rodata_end + 0xfff) & !0xfff;
+    let text_pages = rodata_start_page.saturating_sub(INIT_IMAGE_BASE) / 0x1000;
+    let rodata_pages = rodata_end_page.saturating_sub(rodata_start_page) / 0x1000;
+    [
+        (
+            INIT_IMAGE_BASE,
+            INIT_IMAGE_TEXT_FRAME_BASE,
+            text_pages,
+            FRAME_MAP_EXEC,
+        ),
+        (rodata_start_page, INIT_IMAGE_RODATA_FRAME_BASE, rodata_pages, 0),
+    ]
 }
 
-fn revoke_init_image_frames(page_count: u64, base_slot: u64) {
-    for page_idx in 0..page_count {
-        cnode_revoke(base_slot + page_idx);
+fn map_init_image_into_vspace(test_vspace: u64, error_prefix: &'static str) -> bool {
+    for (vaddr_base, slot_base, page_count, map_flags) in init_image_ranges() {
+        for page_idx in 0..page_count {
+            let vaddr = vaddr_base + (page_idx * 0x1000);
+            let frame_slot = slot_base + page_idx;
+            if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX {
+                print(error_prefix);
+                print("failed to retype init image frame slot ");
+                print_u64(frame_slot);
+                print("\n");
+                return false;
+            }
+            if frame_map(frame_slot, PAGER_TEMP_VADDR, FRAME_MAP_WRITE) == u64::MAX {
+                print(error_prefix);
+                print("failed to map init image frame locally\n");
+                return false;
+            }
+            unsafe {
+                let src = vaddr as *const u8;
+                let dst = PAGER_TEMP_VADDR as *mut u8;
+                copy_page(dst, src);
+            }
+            if frame_unmap(frame_slot) == u64::MAX {
+                print(error_prefix);
+                print("failed to unmap init image frame locally\n");
+                return false;
+            }
+            if vspace_map_frame(frame_slot, test_vspace, vaddr, map_flags) == u64::MAX {
+                print(error_prefix);
+                print("failed to map init image frame into test VSpace\n");
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn revoke_init_image_frames() {
+    for (_, slot_base, page_count, _) in init_image_ranges() {
+        for page_idx in 0..page_count {
+            cnode_revoke(slot_base + page_idx);
+        }
     }
 }
 
@@ -3686,14 +3690,9 @@ fn validate_demand_paging() -> bool {
         return false;
     }
 
-    let init_image_pages = match map_init_image_into_vspace(
-        test_vspace,
-        "[init] demand paging: ",
-        P8_INIT_IMAGE_FRAME_BASE,
-    ) {
-        Some(pages) => pages,
-        None => return false,
-    };
+    if !map_init_image_into_vspace(test_vspace, "[init] demand paging: ") {
+        return false;
+    }
 
     if retype_tcb(CPTR_P8_TEST_TCB) == u64::MAX {
         print("[init] demand paging: failed to retype test TCB\n");
@@ -3814,7 +3813,7 @@ fn validate_demand_paging() -> bool {
     cnode_revoke(CPTR_P8_FRAME);
     cnode_revoke(CPTR_P8_NOTIFICATION);
     cnode_revoke(CPTR_P8_FAULT_ENDPOINT);
-    revoke_init_image_frames(init_image_pages, P8_INIT_IMAGE_FRAME_BASE);
+    revoke_init_image_frames();
 
     true
 }
@@ -4103,14 +4102,9 @@ fn validate_vm_pager_exception_ipc() -> bool {
         return false;
     }
 
-    let init_image_pages = match map_init_image_into_vspace(
-        test_vspace,
-        "[init] VM Pager: ",
-        VM_PAGER_INIT_IMAGE_FRAME_BASE,
-    ) {
-        Some(pages) => pages,
-        None => return false,
-    };
+    if !map_init_image_into_vspace(test_vspace, "[init] VM Pager: ") {
+        return false;
+    }
 
     if retype_tcb(CPTR_P5_TEST_TCB) == u64::MAX {
         print("[init] VM Pager: failed to retype test TCB\n");
@@ -4244,7 +4238,7 @@ fn validate_vm_pager_exception_ipc() -> bool {
     cnode_revoke(CPTR_P5_FRAME);
     cnode_revoke(CPTR_P5_NOTIFICATION);
     cnode_revoke(CPTR_PAGER_ENDPOINT);
-    revoke_init_image_frames(init_image_pages, VM_PAGER_INIT_IMAGE_FRAME_BASE);
+    revoke_init_image_frames();
 
     true
 }
