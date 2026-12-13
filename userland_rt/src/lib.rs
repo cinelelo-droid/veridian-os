@@ -1260,20 +1260,34 @@ pub const SPAWN_WAIT_POLLS: u32 = 256;
 /// the pm-designated caller-class gate, so any bound holder —
 /// shell's `run` or a spawned-and-waiting parent — may wait.
 pub fn spawn_wait(ep: u64, pid: u64) -> SpawnWait {
+    spawn_wait_with(ep, pid, &mut || false).unwrap_or(SpawnWait::Lapsed)
+}
+
+/// `spawn_wait` with an interrupt leg (L1 1.3): `interrupt` runs before
+/// every poll; when it returns true the wait stops and `None` comes
+/// back (the caller owns the epoch and decides what to do, e.g. KILL).
+pub fn spawn_wait_with(
+    ep: u64,
+    pid: u64,
+    interrupt: &mut dyn FnMut() -> bool,
+) -> Option<SpawnWait> {
     for _ in 0..SPAWN_WAIT_POLLS {
+        if interrupt() {
+            return None;
+        }
         let reply = call_words(
             ep,
             &[spawn_contract::SPAWN_OP_STATUS, pid, 0, 0, 0, 0, 0, 0],
         );
         if is_lapse_word(reply) {
-            return SpawnWait::Lapsed;
+            return Some(SpawnWait::Lapsed);
         }
         let (class, payload) = spawn_contract::spawn_reply_split(reply);
         if class == spawn_contract::SPAWN_OP_ERR {
-            return SpawnWait::Refused(payload);
+            return Some(SpawnWait::Refused(payload));
         }
         if class != spawn_contract::SPAWN_OP_ACK {
-            return SpawnWait::Lapsed;
+            return Some(SpawnWait::Lapsed);
         }
         // The ACK arms the one-row pull — `SPAWN_ROW_WORDS` exactly.
         let mut row = [0u64; spawn_contract::SPAWN_ROW_WORDS];
@@ -1290,30 +1304,30 @@ pub fn spawn_wait(ep: u64, pid: u64) -> SpawnWait {
             PullDrain::Done { tail, .. } => {
                 let (tc, tcode) = spawn_contract::spawn_reply_split(tail);
                 if tc == spawn_contract::SPAWN_OP_ERR {
-                    return SpawnWait::Refused(tcode);
+                    return Some(SpawnWait::Refused(tcode));
                 }
                 if tc != spawn_contract::SPAWN_OP_DONE {
-                    return SpawnWait::Lapsed;
+                    return Some(SpawnWait::Lapsed);
                 }
                 let state = row[1] & 0xFFFF_FFFF;
                 let code = row[1] >> 32;
                 if state == spawn_contract::SPAWN_STATE_EXITED {
-                    return SpawnWait::Exited(code);
+                    return Some(SpawnWait::Exited(code));
                 }
                 if state == spawn_contract::SPAWN_STATE_KILLED {
-                    return SpawnWait::Killed(code);
+                    return Some(SpawnWait::Killed(code));
                 }
                 if state == spawn_contract::SPAWN_STATE_FAULTED {
-                    return SpawnWait::Faulted(code);
+                    return Some(SpawnWait::Faulted(code));
                 }
                 // `live` (or an unlisted class) — not terminal;
                 // yield and repoll.
             }
             PullDrain::Ambiguous { .. }
             | PullDrain::Overrun { .. }
-            | PullDrain::Lapsed { .. } => return SpawnWait::Lapsed,
+            | PullDrain::Lapsed { .. } => return Some(SpawnWait::Lapsed),
         }
         yield_now();
     }
-    SpawnWait::Running
+    Some(SpawnWait::Running)
 }

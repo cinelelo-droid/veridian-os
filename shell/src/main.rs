@@ -57,9 +57,8 @@ use veridian_shared::spawn_contract as sc;
 use userland_rt::{
     call_words, corroborate_ddenv_zero, d3_pull_word, entry_rdi, halt, lookup_service,
     next_word, park, print_dec, print_hex, pull_bounded, register_service,
-    spawn_pull_word, toolcall, PullDrain, PullWord, SpawnWait, SPAWN_WAIT_POLLS,
+    spawn_pull_word, spawn_wait_with, toolcall, PullDrain, PullWord, SpawnWait,
 };
-use veridian_shared::syscall_abi::is_lapse_word;
 
 #[panic_handler]
 fn panic_handler(_info: &PanicInfo) -> ! {
@@ -738,84 +737,20 @@ fn fg_interrupt_requested(con: u64) -> bool {
     }
 }
 
-/// `spawn_wait` with an interrupt leg (userland_rt's helper cannot
-/// poll the console). Same STATUS/NEXT legs and verdict mapping; after
-/// each non-terminal poll the console is read once. On ^C the child is
-/// killed on the same bound epoch (`SPAWN_OP_KILL`, the `kill` verb's
-/// own call) and the verdict printed is `killed pid=N` / the typed
-/// refusal. Returns `None` when interrupted (already reported).
+/// `userland_rt::spawn_wait_with` + the ^C leg: the console is read
+/// once before each STATUS poll; on ^C the child is killed on the same
+/// bound epoch (`pm_kill_report`, the `kill` verb's own call). Returns
+/// `None` when interrupted (already reported).
 fn pm_wait_interruptible(con: u64, ep: u64, pid: u64) -> Option<SpawnWait> {
-    for _ in 0..SPAWN_WAIT_POLLS {
-        if fg_interrupt_requested(con) {
+    match spawn_wait_with(ep, pid, &mut || fg_interrupt_requested(con)) {
+        Some(w) => Some(w),
+        None => {
             con_write(con, b"^C\r\n");
-            let reply = call_words(ep, &[sc::SPAWN_OP_KILL, pid, 0, 0, 0, 0, 0, 0]);
-            let (class, payload) = sc::spawn_reply_split(reply);
-            if class == sc::SPAWN_OP_ACK {
-                let mut tail = [0u8; 48];
-                let n = build_dec_tail(&mut tail, b"killed pid=", payload);
-                tail[n] = b'\r';
-                tail[n + 1] = b'\n';
-                con_write(con, &tail[..n + 2]);
-            } else {
-                let mut tail = [0u8; 48];
-                let n = build_dec_tail(&mut tail, b"kill pid=", pid);
-                let n = push_str(&mut tail, n, b": ");
-                con_write(con, &tail[..n]);
-                pm_err_tag(con, payload);
-                con_write(con, b"\r\n");
-            }
+            pm_kill_report(con, ep, pid);
             fail();
-            return None;
+            None
         }
-        let reply = call_words(ep, &[sc::SPAWN_OP_STATUS, pid, 0, 0, 0, 0, 0, 0]);
-        if is_lapse_word(reply) {
-            return Some(SpawnWait::Lapsed);
-        }
-        let (class, payload) = sc::spawn_reply_split(reply);
-        if class == sc::SPAWN_OP_ERR {
-            return Some(SpawnWait::Refused(payload));
-        }
-        if class != sc::SPAWN_OP_ACK {
-            return Some(SpawnWait::Lapsed);
-        }
-        let mut row = [0u64; sc::SPAWN_ROW_WORDS];
-        match pull_bounded(
-            || pm_next(ep),
-            sc::SPAWN_ROW_WORDS,
-            spawn_pull_word,
-            |i, w| {
-                if let Some(slot) = row.get_mut(i) {
-                    *slot = w;
-                }
-            },
-        ) {
-            PullDrain::Done { tail, .. } => {
-                let (tc, tcode) = sc::spawn_reply_split(tail);
-                if tc == sc::SPAWN_OP_ERR {
-                    return Some(SpawnWait::Refused(tcode));
-                }
-                if tc != sc::SPAWN_OP_DONE {
-                    return Some(SpawnWait::Lapsed);
-                }
-                let state = row[1] & 0xFFFF_FFFF;
-                let code = row[1] >> 32;
-                if state == sc::SPAWN_STATE_EXITED {
-                    return Some(SpawnWait::Exited(code));
-                }
-                if state == sc::SPAWN_STATE_KILLED {
-                    return Some(SpawnWait::Killed(code));
-                }
-                if state == sc::SPAWN_STATE_FAULTED {
-                    return Some(SpawnWait::Faulted(code));
-                }
-            }
-            PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } | PullDrain::Lapsed { .. } => {
-                return Some(SpawnWait::Lapsed);
-            }
-        }
-        let _ = yield_now();
     }
-    Some(SpawnWait::Running)
 }
 
 /// Wave-B3 run verdict — `wait pid=N <class> [code=C]` in ONE write
@@ -877,16 +812,9 @@ fn pm_wait_report(con: u64, ep: u64, pid: u64) {
     }
 }
 
-/// `kill <pid>` - pm door KILL: terminate a spawned program domain.
-fn cmd_kill(con: u64, arg: Option<&[u8]>) {
-    let Some(pid) = parse_pid(arg) else {
-        refuse_line(con, "kill <pid> - pm door: terminate a spawned program");
-        return;
-    };
-    let Some(ep) = pm_open() else {
-        refuse_line(con, "pm: door absent or epoch busy");
-        return;
-    };
+/// pm door KILL on a bound epoch + the one-write verdict: `killed
+/// pid=N` or `kill N: <tag>` (shared by `kill` and the ^C leg of `run`).
+fn pm_kill_report(con: u64, ep: u64, pid: u64) {
     let reply = call_words(ep, &[sc::SPAWN_OP_KILL, pid, 0, 0, 0, 0, 0, 0]);
     let (class, payload) = sc::spawn_reply_split(reply);
     if class == sc::SPAWN_OP_ACK {
@@ -903,6 +831,19 @@ fn cmd_kill(con: u64, arg: Option<&[u8]>) {
         pm_err_tag(con, payload);
         con_write(con, b"\r\n");
     }
+}
+
+/// `kill <pid>` - pm door KILL: terminate a spawned program domain.
+fn cmd_kill(con: u64, arg: Option<&[u8]>) {
+    let Some(pid) = parse_pid(arg) else {
+        refuse_line(con, "kill <pid> - pm door: terminate a spawned program");
+        return;
+    };
+    let Some(ep) = pm_open() else {
+        refuse_line(con, "pm: door absent or epoch busy");
+        return;
+    };
+    pm_kill_report(con, ep, pid);
     pm_close(ep);
 }
 

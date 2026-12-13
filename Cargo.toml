@@ -65,6 +65,11 @@ opt-level = "z"
 [profile.release.package.shell]
 opt-level = "z"
 
+# L1 (1.2): the line editor is linked into the shell, whose staging span is
+# page-exact -- build it size-optimized like its host.
+[profile.release.package.line-edit]
+opt-level = "z"
+
 # U19 (A-U19-SHELLVARS carry): the e8b4fae4 union — U18's chaining
 # verbs plus G15's nine OBSERVATION verbs inside toolcall.rs — grew
 # the shell's staged demand to 63 over its 60-slot span (the shell
