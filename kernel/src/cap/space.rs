@@ -2200,6 +2200,57 @@ enum ClaimSlot {
 /// encodings apart (`release_swept_handoff_latch`).
 const CLAIM_HANDLE_TAG: u64 = 1 << 48;
 
+/// F-VIO-1 residue (lane devhandle): the handoff table frees a revoked
+/// slot for reuse (`teardown_device`), but a working `VirtioDevice`
+/// handle carries only the raw table index in `object_ref` -- the CDT
+/// is NOT walked on teardown, so a stale cap stays live and would
+/// resolve to whatever device re-registers at that index. The handle's
+/// identity is therefore re-proved at every resolve: the cap's claim
+/// binding (when present) must name the device (PCI BDF) the entry now
+/// holds, and the bound claim generation must still be the live one.
+/// Tagged-inert
+/// claim handles (`CLAIM_HANDLE_TAG`) carry the packed target, not an
+/// index, and always pass. A non-PCI binding or a vacant slot refuses.
+#[cfg(any(feature = "virtio", test))]
+pub(crate) fn virtio_handle_names_live_entry(cap: &Capability) -> bool {
+    if cap.cap_type != CapType::VirtioDevice {
+        return false;
+    }
+    if cap.object_ref & CLAIM_HANDLE_TAG != 0 {
+        return true;
+    }
+    // An unbound edge carries no claim identity to compare (production
+    // mints -- SYS_VIRTIO_BIND and the claim mint -- always bind; the
+    // claim-gated doors `device_cfg`/`msi_bind` additionally refuse an
+    // unbound cap outright), so the index-only legacy resolve stands.
+    let Some((bound_dev, bound_gen)) = (if cap.cdt_node == CDT_NODE_NONE {
+        None
+    } else {
+        ownership::binding_of(cap.cdt_node, cap.cdt_gen)
+    }) else {
+        return true;
+    };
+    let DeviceId::Pci(bound) = bound_dev else {
+        return false;
+    };
+    if ownership::owner_of(&DeviceId::Pci(bound)).map(|(g, _)| g) != Some(bound_gen) {
+        return false;
+    }
+    crate::virtio::handoff::with_entry(cap.object_ref, |e| {
+        e.bdf.segment == bound.segment()
+            && e.bdf.bus == bound.bus()
+            && e.bdf.device == bound.device()
+            && e.bdf.function == bound.function()
+    })
+    .unwrap_or(false)
+}
+
+/// Non-virtio profiles never mint an index-bearing handle.
+#[cfg(not(any(feature = "virtio", test)))]
+pub(crate) fn virtio_handle_names_live_entry(_cap: &Capability) -> bool {
+    true
+}
+
 /// Largest IoMem set a claim can mint: 33.3 bound the PAGE count
 /// (every chunk was a page); A-38-1 re-expresses the bound as the
 /// CHUNK count of the admitted-granule decomposition
@@ -5048,6 +5099,11 @@ impl CapabilitySpace {
         // live, and be owned by the caller's root -- foreign roots and
         // dead generations refuse here even though the cap above reads
         // healthy.
+        if !virtio_handle_names_live_entry(&cap) {
+            return Err(ClaimError::CapPlumbing(
+                "device cfg handle is stale (slot reused)",
+            ));
+        }
         let (device, bound_gen) = ownership::binding_of(cap.cdt_node, cap.cdt_gen)
             .ok_or(ClaimError::CapPlumbing("device cfg cap is not claim-bound"))?;
         let caller_packed = ownership::pack_owner_root(root_cnode.id, root_cnode.generation);
@@ -5554,6 +5610,11 @@ impl CapabilitySpace {
         }
         // Owner match (the device_cfg gate): the cap's bound claim must
         // name THIS device, be live, and be owned by the caller's root.
+        if !virtio_handle_names_live_entry(&cap) {
+            return Err(MsiBindError::CapPlumbing(
+                "MSI bind handle is stale (slot reused)",
+            ));
+        }
         let (device, bound_gen) = ownership::binding_of(cap.cdt_node, cap.cdt_gen)
             .ok_or(MsiBindError::CapPlumbing("MSI bind cap is not claim-bound"))?;
         let caller_packed = ownership::pack_owner_root(root_cnode.id, root_cnode.generation);
@@ -7634,6 +7695,13 @@ impl CapabilitySpace {
                     "device cap is not a VirtioDevice",
                 ));
             }
+            // F-VIO-1 residue: a handle whose slot was freed and reused names a
+            // different device -- refuse it (see `virtio_handle_names_live_entry`).
+            if !virtio_handle_names_live_entry(&device_cap) {
+                return Err(DmaDomainError::InvalidState(
+                    "VirtioDevice handle is stale (slot reused)",
+                ));
+            }
             if !device_cap.has_right(CapRights::READ) {
                 return Err(DmaDomainError::NoAuthority);
             }
@@ -8075,6 +8143,13 @@ impl CapabilitySpace {
                     "device cap is not a VirtioDevice",
                 ));
             }
+            // F-VIO-1 residue: a handle whose slot was freed and reused names a
+            // different device -- refuse it (see `virtio_handle_names_live_entry`).
+            if !virtio_handle_names_live_entry(&device_cap) {
+                return Err(DmaDomainError::InvalidState(
+                    "VirtioDevice handle is stale (slot reused)",
+                ));
+            }
             if !device_cap.has_right(CapRights::READ) {
                 return Err(DmaDomainError::NoAuthority);
             }
@@ -8292,6 +8367,13 @@ impl CapabilitySpace {
                     "device cap is not a VirtioDevice",
                 ));
             }
+            // F-VIO-1 residue: a handle whose slot was freed and reused names a
+            // different device -- refuse it (see `virtio_handle_names_live_entry`).
+            if !virtio_handle_names_live_entry(&device_cap) {
+                return Err(DmaDomainError::InvalidState(
+                    "VirtioDevice handle is stale (slot reused)",
+                ));
+            }
             if !device_cap.has_right(CapRights::READ) {
                 return Err(DmaDomainError::NoAuthority);
             }
@@ -8388,6 +8470,13 @@ impl CapabilitySpace {
             if device_cap.cap_type != CapType::VirtioDevice {
                 return Err(DmaDomainError::InvalidArgument(
                     "device cap is not a VirtioDevice",
+                ));
+            }
+            // F-VIO-1 residue: a handle whose slot was freed and reused names a
+            // different device -- refuse it (see `virtio_handle_names_live_entry`).
+            if !virtio_handle_names_live_entry(&device_cap) {
+                return Err(DmaDomainError::InvalidState(
+                    "VirtioDevice handle is stale (slot reused)",
                 ));
             }
             if !device_cap.has_right(CapRights::READ) {
@@ -10294,6 +10383,13 @@ impl CapabilitySpace {
                     "device cap is not a VirtioDevice",
                 ));
             }
+            // F-VIO-1 residue: a handle whose slot was freed and reused names a
+            // different device -- refuse it (see `virtio_handle_names_live_entry`).
+            if !virtio_handle_names_live_entry(&device_cap) {
+                return Err(DmaDomainError::InvalidState(
+                    "VirtioDevice handle is stale (slot reused)",
+                ));
+            }
             if !device_cap.has_right(CapRights::READ) {
                 return Err(DmaDomainError::NoAuthority);
             }
@@ -10559,6 +10655,13 @@ impl CapabilitySpace {
             if device_cap.cap_type != CapType::VirtioDevice {
                 return Err(DmaDomainError::InvalidArgument(
                     "device cap is not a VirtioDevice",
+                ));
+            }
+            // F-VIO-1 residue: a handle whose slot was freed and reused names a
+            // different device -- refuse it (see `virtio_handle_names_live_entry`).
+            if !virtio_handle_names_live_entry(&device_cap) {
+                return Err(DmaDomainError::InvalidState(
+                    "VirtioDevice handle is stale (slot reused)",
                 ));
             }
             if !device_cap.has_right(CapRights::READ) {

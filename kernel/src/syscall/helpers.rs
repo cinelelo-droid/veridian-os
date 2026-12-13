@@ -49,6 +49,13 @@ pub(super) fn lookup_typed_cptr(
     if !cap.has_right(required_right) {
         return Err("capability rights check failed");
     }
+    // F-VIO-1 residue: a VirtioDevice handle whose handoff slot was
+    // freed and reused must not resolve to the new device.
+    if expected_type == CapType::VirtioDevice
+        && !crate::cap::space::virtio_handle_names_live_entry(&cap)
+    {
+        return Err("virtio device handle is stale");
+    }
     Ok(cap)
 }
 

@@ -139,7 +139,7 @@ mod tests {
         /* Re-aim (merge-audit-space-doors): 17,913->17,979 (+66 lines landed
         by the corr-w25-fix-cap-lifecycle-rev / corr-w25-lsr-doccell heals
         after this lane's base). */
-        assert_eq!(total, 19_122 /* Re-aim (lane8): 18_717 -> 19_122 */, /* Re-aim (merge-corr-w25-ld2-bootinfo): 18_698 -> 18_717 (+19) */ "scope line census drifted"); /* Re-aim (merge-corr-w25-space-doors): 17_979 -> 18_698 (+719 space.rs heals) */
+        assert_eq!(total, 19_225 /* Re-aim (orch4-dev): 19_122 -> 19_225 */ /* Re-aim (lane8): 18_717 -> 19_122 */, /* Re-aim (merge-corr-w25-ld2-bootinfo): 18_698 -> 18_717 (+19) */ "scope line census drifted"); /* Re-aim (merge-corr-w25-space-doors): 17_979 -> 18_698 (+719 space.rs heals) */
     }
 
     /// F-SD-1 (m): `vcpu_create` and `sharedframe_derive` run
