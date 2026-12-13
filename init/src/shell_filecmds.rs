@@ -36,6 +36,17 @@ pub const CAT_CHUNK: usize = 128;
 // orchestration below and the guest loop in `main.rs`.
 pub const CAT_MAX_READS: usize = 2048;
 
+// Numeric bound on `ls` entry iterations, the `run_ls` analogue of
+// CAT_MAX_READS: the loop otherwise ends only on `Ok(None)`, so a
+// dishonest server streaming entries forever would loop forever and
+// the shell would never return to the prompt. 2048 iterations is far
+// above any honest directory the current VFS can hold (D1 image cap
+// is 6 entries), while still guaranteeing termination. The guest `ls`
+// arm in `main.rs` issues a single ReadDir and prints at most one
+// entry, so it has no loop to bound; this guards the host
+// orchestration and any future guest streaming binding.
+pub const LS_MAX_ENTRIES: usize = 2048;
+
 // Help lines for the guest `help` output (lengths taken via `.len()`).
 pub const HELP_LS: &[u8] = b"  ls [path]     List directory entries (VFS conditional)\r\n";
 pub const HELP_CAT: &[u8] = b"  cat <path>    Show file contents (VFS conditional)\r\n";
@@ -228,13 +239,22 @@ pub fn run_ls<B: LsBackend>(
         backend.close();
         return Err(e);
     }
-    let result = loop {
+    // Bounded by LS_MAX_ENTRIES: exhausting the budget without seeing
+    // end-of-directory is an I/O error, never an infinite loop.
+    let mut result = Err(FileCmdError::Io);
+    for _ in 0..LS_MAX_ENTRIES {
         match backend.next_entry() {
-            Err(e) => break Err(e),
-            Ok(None) => break Ok(()),
+            Err(e) => {
+                result = Err(e);
+                break;
+            }
+            Ok(None) => {
+                result = Ok(());
+                break;
+            }
             Ok(Some(entry)) => write_ls_entry(emit, entry.name_bytes(), entry.is_dir),
         }
-    };
+    }
     backend.close();
     result
 }
@@ -517,6 +537,77 @@ mod tests {
             assert_eq!(run_ls(&mut backend, b"/", emit), Err(FileCmdError::Io));
         });
         assert_eq!(&out[..len], b"a\r\n");
+        assert_eq!(backend.closed, 1);
+    }
+
+    /// Dishonest backend: every call yields another entry, never
+    /// end-of-directory, unless `entries` caps how many precede it.
+    struct AlwaysStreamingLs {
+        entries: usize,
+        calls: usize,
+        closed: usize,
+    }
+
+    impl LsBackend for AlwaysStreamingLs {
+        fn open_dir(&mut self, _path: &[u8]) -> Result<(), FileCmdError> {
+            Ok(())
+        }
+
+        fn next_entry(&mut self) -> Result<Option<DirEntry>, FileCmdError> {
+            self.calls += 1;
+            if self.calls > self.entries {
+                return Ok(None);
+            }
+            let mut entry = DirEntry {
+                name: [0u8; MAX_ENTRY_NAME],
+                name_len: 1,
+                is_dir: false,
+            };
+            entry.name[0] = b'x';
+            Ok(Some(entry))
+        }
+
+        fn close(&mut self) {
+            self.closed += 1;
+        }
+    }
+
+    #[test]
+    fn run_ls_always_streaming_server_terminates_at_bound() {
+        // Without LS_MAX_ENTRIES this never returns.
+        let mut backend = AlwaysStreamingLs {
+            entries: usize::MAX,
+            calls: 0,
+            closed: 0,
+        };
+        let mut emitted = 0usize;
+        let mut emit = |chunk: &[u8]| {
+            emitted += chunk.len();
+        };
+        assert_eq!(run_ls(&mut backend, b"/", &mut emit), Err(FileCmdError::Io));
+        assert_eq!(backend.calls, LS_MAX_ENTRIES);
+        // Each entry emits "x\r\n".
+        assert_eq!(emitted, LS_MAX_ENTRIES * 3);
+        assert_eq!(backend.closed, 1);
+    }
+
+    #[test]
+    fn run_ls_end_within_bound_still_succeeds() {
+        // Entries up to one short of the bound, then end-of-directory:
+        // the terminating call itself is inside the budget, so this is
+        // a clean listing.
+        let mut backend = AlwaysStreamingLs {
+            entries: LS_MAX_ENTRIES - 1,
+            calls: 0,
+            closed: 0,
+        };
+        let mut emitted = 0usize;
+        let mut emit = |chunk: &[u8]| {
+            emitted += chunk.len();
+        };
+        assert_eq!(run_ls(&mut backend, b"/", &mut emit), Ok(()));
+        assert_eq!(backend.calls, LS_MAX_ENTRIES);
+        assert_eq!(emitted, (LS_MAX_ENTRIES - 1) * 3);
         assert_eq!(backend.closed, 1);
     }
 
