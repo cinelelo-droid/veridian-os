@@ -1469,7 +1469,9 @@ wait for the prompt, not for a success string.
   (`write /note.txt` with no remainder) is `Usage`, not truncate:
   truncating by accident must not be one missing argument away.
   Explicit empty-file creation waits for a `touch`-shaped verb or
-  a `--` convention; decision recorded, not improvised.
+  a `--` convention. **Architect decision recorded
+  (2026-12-13): empty write text = `Usage`, never truncate by
+  accident.**
 - No append verb in the slice: `write` always replaces. Append
   would need seek-to-end + write as two mutations with the same
   two-durability-point analysis, and is deferred with atomic
@@ -1529,7 +1531,10 @@ honesty (11.5) is the only persistence-specific shell behaviour.
   mock-mode write per boot is required; silent success is not
   acceptable. Channel (init→shell bootstrap flag recommended
   over a new query opcode) settled with Lane 1 at implementation.
+- Empty text (11.6): `write <path>` with no text remainder is
+  `Usage`, never a truncate; empty-file creation waits for a
+  `touch`-shaped verb or a `--` convention.
 
-Still open: empty-text `Usage` (11.6, recommend as stated).
-Status: planned, host-TESTED at best when implemented, nothing
-BOOTED by this section.
+No decisions in this section remain open. Status: planned,
+host-TESTED at best when implemented, nothing BOOTED by this
+section.
