@@ -13912,7 +13912,7 @@ const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
-    con_line(con, "  help|? - this list; hello - greeting row; pwd - namespace root; mounts - provider status");
+    con_line(con, "  help|? - this list; ed = edit; exit = quit; hello - greeting row; pwd - namespace root; mounts - provider status");
     con_line(con, "  ls [tmp:|blk:|<name>..] - enumerate (D3_VFS v2); bare = every registered namespace");
     con_line(con, "  cat/stat <name> / tail [-n N] <name> - read path (bare=blk, tmp:=tmpfs)");
     con_line(con, "  write/append/rm tmp:<file> / echo <text> [> tmp:f|>> tmp:f] - tmpfs write path (blk:=ro)");
@@ -13944,7 +13944,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  $(cmd) - command substitution: splice cmd's output into the line (<=4KiB, one level)");
     con_line(con, "  $((expr)) / expr E / let n=e - i64 arithmetic on ONE evaluator: + - * / % ( ) cmp && || (arith:<tag> refusals)");
     con_line(con, "  tmp:* tmp:? tmp:[a-z] - glob tmpfs names after $-expansion (quote suppresses; sorted)");
-    con_line(con, "  edit|ed <tmp:path> - line editor (ed-subset: p l N a i d s/OLD/NEW w q = $)");
+    con_line(con, "  edit <tmp:path> - line editor (ed-subset: p l N a i d s/OLD/NEW w q = $)");
     con_line(con, "  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)");
     con_line(con, "  if C; then L; [else L;] fi / for N in W..; do L; done / while C; do L; done");
     con_line(con, "  case W in PAT[|PAT]..) L ;; .. esac - glob dispatch, first match wins (in-closers: ;;)");
