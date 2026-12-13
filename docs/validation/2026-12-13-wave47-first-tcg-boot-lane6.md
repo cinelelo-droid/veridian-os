@@ -62,3 +62,28 @@ BootInfo region kinds (Lane 3 / security review).
   repo `build-std` config with `RUSTUP_AUTO_INSTALL=0` and toolchain
   `bin/` first in PATH.
 - Fixtures: `tools/test_first_boot_harness.sh` 63 passed, 0 failed.
+
+## Update: SYS_RETYPE blocker fixed, init past bootstrap (run boot47-out4)
+
+Fix `5c1e9428b`: untyped provenance recorded at mint (PMM = RAM,
+slot20/framebuffer = device; device yields only IoMem, RAM never
+yields IoMem) plus deny-wins RAM classification
+(`ram_range_is_pmm_owned`: contained in Usable/BootloaderReclaimable,
+no overlap with any other label or reserved_ranges/kernel image,
+sub-1 MiB/overflow refused; AcpiReclaimable stays non-RAM). Same
+predicate at SYS_VSPACE_MAP_FRAME. Slot20 selection skips
+BootloaderReclaimable. Host pins: negative table + provenance census,
+5 passed / 0 failed filtered.
+
+TCG re-run 300 s (`--run-root boot47-out4 --smp 1 --timeout 300`,
+accel=tcg cpu=max): serial 301 lines, sha256
+`6477e29f2b81887b1f28ca849198ca0905c42fbdc0b11afec1045ebd58607af0`.
+`[init-tx] bootstrap IPC endpoint ready` and
+`[init-rx] bootstrap IPC endpoint ready` observed; no Non-RAM
+refusal. Init proceeded through validation paths, spawned
+llm_agent/registry/vision_agent, LLM KV/microtensor/f32/int4/SMP
+validations passed, and was in `bench_256 matmul` when the 300 s
+timeout (exit 124, timeout-idle after progress, not a pass) ended
+the run. Registry lookup/reply errors and cross-root worker unmap
+failure observed mid-boot are next blockers. Still BOOTED, not
+INTERACTIVELY VALIDATED (no shell interaction observed).
