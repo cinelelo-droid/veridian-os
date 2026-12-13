@@ -1539,19 +1539,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
-            let target_idx = match scheduler::thread_idx_by_tid(frame.rsi) {
-                Some(idx) => idx,
+            // Identity is captured under the same slot lock that
+            // matched the TID: re-reading the generation from the
+            // bare index afterwards could bind a recycled slot's
+            // new occupant under the requested TID (wave47 ABA fix).
+            let target_identity = match scheduler::thread_identity_by_tid(frame.rsi) {
+                Some(identity) => identity,
                 None => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: target tid not found");
                     return u64::MAX;
                 }
-            };
-
-            let target_identity = match scheduler::with_tcb_mut(target_idx, |tcb| {
-                TcbIdentity::new(target_idx, tcb.generation)
-            }) {
-                Some(identity) => identity,
-                None => return u64::MAX,
             };
             let caller_root = match current_cspace_root() {
                 Ok(root) => root.object_ref,
@@ -4509,8 +4506,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
             let target_tid = frame.rsi;
             let target_cpu = frame.rdx as usize;
-            let target_idx = match scheduler::thread_idx_by_tid(target_tid) {
-                Some(idx) => idx,
+            // Resolve TID -> (index, generation) atomically at the
+            // scan, then migrate through the identity doors. The old
+            // bare-index path re-read the generation from whoever
+            // occupied the slot at mutation time, so a recycled slot
+            // migrated the wrong thread (wave47 ABA fix).
+            let target_identity = match scheduler::thread_identity_by_tid(target_tid) {
+                Some(identity) => identity,
                 None => {
                     crate::serial_println!(
                         "[SYSCALL] SYS_TCB_MIGRATE: Target thread not found for TID {}",
@@ -4519,10 +4521,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let result = if scheduler::current_thread_idx() == Some(target_idx) {
-                scheduler::request_current_thread_migration(target_idx, target_cpu)
+            let result = if scheduler::current_thread_idx() == Some(target_identity.index) {
+                scheduler::request_current_thread_migration(target_identity, target_cpu)
             } else {
-                scheduler::migrate_thread_core(target_idx, target_cpu)
+                scheduler::migrate_thread_core_identity(
+                    target_identity.index,
+                    target_identity.generation,
+                    target_cpu,
+                )
             };
             match result {
                 Ok(()) => 0,
@@ -5751,31 +5757,29 @@ fn sys_policy_inject(
         return Err("Policy rules budget cannot exceed period");
     }
 
-    // 4. Deterministically apply changes
-    let target_idx =
-        scheduler::thread_idx_by_tid(rules.target_tid).ok_or("Target thread not found")?;
+    // 4. Resolve the target TID to a stable identity and apply the
+    //    policy atomically through the scheduler door. The old path
+    //    mutated sched_ctx on the bare index's current occupant and
+    //    ran the identity-checked priority leg afterwards: recycled
+    //    slots got another thread's budget, dying occupants got a
+    //    partial application plus an error, and an emptied slot
+    //    returned silent Ok (wave47 ABA fix).
+    let target_identity = scheduler::thread_identity_by_tid(rules.target_tid)
+        .ok_or("Target thread not found")?;
+    let new_pri = scheduler::apply_policy_identity(
+        target_identity,
+        rules.new_budget,
+        rules.new_period,
+        rules.priority_cap,
+    )?;
 
-    let mut thread = scheduler::THREADS[target_idx].lock();
-    if let Some(ref mut entry) = *thread {
-        let generation = entry.tcb.generation;
-        entry.sched_ctx.budget = rules.new_budget;
-        entry.sched_ctx.period = rules.new_period;
-        entry.sched_ctx.remaining = rules.new_budget.min(entry.sched_ctx.remaining);
-
-        // Safely set priority with cap
-        let old_pri = entry.tcb.priority;
-        let new_pri = old_pri.min(rules.priority_cap);
-        drop(thread); // Release thread lock before set_thread_priority because it locks it internally
-        scheduler::set_thread_priority_identity(target_idx, generation, new_pri)?;
-
-        crate::serial_println!(
-            "[POLICY] AI policy applied to thread {} (idx {}): budget={}, period={}, priority={}",
-            rules.target_tid,
-            target_idx,
-            rules.new_budget,
-            rules.new_period,
-            new_pri
-        );
-    }
+    crate::serial_println!(
+        "[POLICY] AI policy applied to thread {} (idx {}): budget={}, period={}, priority={}",
+        rules.target_tid,
+        target_identity.index,
+        rules.new_budget,
+        rules.new_period,
+        new_pri
+    );
     Ok(())
 }

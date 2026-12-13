@@ -897,3 +897,155 @@ fn wave47_stack_reuse_verifies_live_pte_before_zeroing() {
         "stale-PTE refusal returns before zeroing (wave47)"
     );
 }
+
+#[test]
+fn wave47_policy_migrate_resolve_tid_to_identity_atomically() {
+    // Lane 3 prep3 ABA defect: SYS_POLICY_INJECT and SYS_TCB_MIGRATE
+    // resolved target_tid to a bare index, then acted on whoever
+    // occupied the slot at mutation time. A recycled slot received
+    // another thread's budget/migration; a dying occupant got the
+    // budget mutated and then an error from the priority leg
+    // (partial application); an emptied slot returned silent Ok.
+    // The scan must capture (index, generation) under the same slot
+    // lock that matched the TID, and every mutation door must
+    // revalidate generation + !dying under lock before moving a
+    // field.
+    let sched = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let sys = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+
+    // The bare-index TID resolver is gone from both files; the
+    // identity resolver is the only TID door.
+    assert_eq!(
+        sched.matches("thread_idx_by_tid").count() + sys.matches("thread_idx_by_tid").count(),
+        0,
+        "bare-index TID resolver removed (wave47 ABA)"
+    );
+    let scan = wave47_window(
+        &sched,
+        "pub fn thread_identity_by_tid(",
+        "fn timer_tick_inner(",
+    );
+    let tid_match = scan
+        .find("if entry.tcb.tid == tid {")
+        .expect("scan matches TID under slot lock (wave47 ABA)");
+    let capture = scan
+        .find("return Some(TcbIdentity::new(idx, entry.tcb.generation));")
+        .expect("scan captures generation with the TID match (wave47 ABA)");
+    assert!(
+        tid_match < capture,
+        "generation captured inside the TID-match arm (wave47 ABA)"
+    );
+
+    // Policy: one atomic scheduler door. Generation + !dying are
+    // revalidated before the first sched_ctx write, and the
+    // priority cap commits in the same critical section -- no
+    // budget-then-priority split across locks.
+    let apply = wave47_window(
+        &sched,
+        "pub fn apply_policy_identity(",
+        "/// Suspend thread execution.",
+    );
+    let revalidate = apply
+        .find("if !identity.matches(thread_idx, entry.tcb.generation) || entry.tcb.dying {")
+        .expect("apply revalidates identity + !dying under lock (wave47 ABA)");
+    let budget_write = apply
+        .find("entry.sched_ctx.budget = new_budget;")
+        .expect("apply writes budget (wave47 ABA)");
+    let priority_write = apply
+        .find("entry.tcb.priority = new_priority;")
+        .expect("apply writes capped priority (wave47 ABA)");
+    assert!(
+        revalidate < budget_write && budget_write < priority_write,
+        "revalidation precedes budget and priority commit (wave47 ABA)"
+    );
+    // Refusal is an error, never silent Ok, and a failed ready
+    // relink rolls the fields back before refusing.
+    assert!(
+        apply.contains("return Err(\"stale thread identity\");"),
+        "stale/dying policy target refuses (wave47 ABA)"
+    );
+    let rollback = apply
+        .find("entry.sched_ctx.budget = old_budget;")
+        .expect("relink failure rolls budget back (wave47 ABA)");
+    let refuse = apply
+        .find("return Err(\"thread changed while applying policy\");")
+        .expect("relink failure refuses (wave47 ABA)");
+    assert!(
+        rollback < refuse,
+        "rollback precedes the relink refusal (wave47 ABA)"
+    );
+
+    // sys_policy_inject goes through identity + the atomic door and
+    // no longer touches THREADS/sched_ctx directly.
+    let inject = wave47_window(&sys, "fn sys_policy_inject(", "\n}\n");
+    assert_eq!(
+        inject.matches("scheduler::thread_identity_by_tid(rules.target_tid)").count(),
+        1,
+        "policy inject resolves TID to identity once (wave47 ABA)"
+    );
+    assert_eq!(
+        inject.matches("scheduler::apply_policy_identity(").count(),
+        1,
+        "policy inject uses the atomic door once (wave47 ABA)"
+    );
+    assert_eq!(
+        inject.matches(".sched_ctx").count(),
+        0,
+        "policy inject never mutates sched_ctx directly (wave47 ABA)"
+    );
+    assert_eq!(
+        inject.matches("set_thread_priority_identity").count(),
+        0,
+        "no separate priority leg after budget mutation (wave47 ABA)"
+    );
+
+    // Migrate: both legs take the scanned identity; the other-thread
+    // leg calls the identity door, not the bare-index wrapper.
+    let mig_arm = wave47_window(&sys, "SYS_TCB_MIGRATE => {", "SYS_SET_AFFINITY => {");
+    assert_eq!(
+        mig_arm.matches("scheduler::thread_identity_by_tid(target_tid)").count(),
+        1,
+        "migrate resolves TID to identity once (wave47 ABA)"
+    );
+    assert!(
+        mig_arm.contains("scheduler::request_current_thread_migration(target_identity, target_cpu)"),
+        "self-migration takes the scanned identity (wave47 ABA)"
+    );
+    assert!(
+        mig_arm.contains("scheduler::migrate_thread_core_identity("),
+        "other-thread migration uses the identity door (wave47 ABA)"
+    );
+    assert_eq!(
+        mig_arm.matches("scheduler::migrate_thread_core(target").count(),
+        0,
+        "bare-index migrate wrapper not used by the syscall (wave47 ABA)"
+    );
+
+    // Self-migration revalidates generation + !dying under the slot
+    // lock before recording the pending target.
+    let self_mig = wave47_window(
+        &sched,
+        "pub fn request_current_thread_migration(",
+        "/// Configure user thread execution context.",
+    );
+    let self_revalidate = self_mig
+        .find("if !identity.matches(thread_idx, entry.tcb.generation) || entry.tcb.dying {")
+        .expect("self-migration revalidates identity + !dying (wave47 ABA)");
+    let record = self_mig
+        .find("entry.tcb.pending_migration_target = Some(target_cpu as u8);")
+        .expect("self-migration records pending target (wave47 ABA)");
+    assert!(
+        self_revalidate < record,
+        "self-migration revalidation precedes recording (wave47 ABA)"
+    );
+
+    // SYS_TCB_BIND_THREAD shared the shape (generation re-read from
+    // the bare index after the scan); it resolves identity at the
+    // scan now too.
+    let bind_arm = wave47_window(&sys, "SYS_TCB_BIND_THREAD => {", "SYS_TCB_SET_PRIORITY => {");
+    assert_eq!(
+        bind_arm.matches("scheduler::thread_identity_by_tid(frame.rsi)").count(),
+        1,
+        "bind-thread resolves TID to identity at the scan (wave47 ABA)"
+    );
+}

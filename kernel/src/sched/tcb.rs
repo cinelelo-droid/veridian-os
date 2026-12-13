@@ -311,7 +311,7 @@ static NEXT_GENERATION: core::sync::atomic::AtomicU64 = core::sync::atomic::Atom
 impl Tcb {
     /// Placeholder TID sentinel. Real thread IDs are allocated from `NEXT_TID`
     /// which starts at 1, so 0 can never collide with a real TCB. A reserved
-    /// slot with this TID is invisible to `thread_idx_by_tid` and to any scan
+    /// slot with this TID is invisible to `thread_identity_by_tid` and to any scan
     /// that only searches for a matching positive TID.
     pub const PLACEHOLDER_TID: u64 = 0;
 
