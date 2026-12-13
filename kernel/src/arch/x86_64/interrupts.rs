@@ -553,7 +553,7 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
     };
 
     let send_result = crate::cap::space::with_endpoint_mut(fault_handler.object_ref, |ep| {
-        ep.send(current_idx, msg, 0)
+        ep.send_fault(current_idx, msg, 0)
     });
 
     match send_result {
@@ -568,8 +568,11 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
             .unwrap_or(0);
             let stored = crate::sched::scheduler::with_tcb_mut(receiver_idx, |tcb| {
                 if tcb.generation != receiver_generation
-                    || !tcb.state.accepts_wake()
                     || tcb.dying
+                    || !crate::ipc::endpoint::IpcEndpoint::is_recv_waiter(
+                        tcb.state,
+                        tcb.switch_out.as_ref(),
+                    )
                 {
                     return false;
                 }

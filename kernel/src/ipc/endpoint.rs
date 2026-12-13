@@ -7,6 +7,7 @@
 //! Uses zero-dynamic-allocation intrusive list queue.
 
 use super::message::MessageRegisters;
+use crate::sched::lifetime::{SwitchOut, SwitchTarget};
 use crate::sched::scheduler::{ThreadEntry, MAX_THREADS, THREADS};
 use crate::sched::tcb::ThreadState;
 
@@ -33,16 +34,34 @@ pub struct IpcEndpoint {
 }
 
 impl IpcEndpoint {
-    /// A recv-queue head is deliverable only while it is blocked in receive.
-    /// Running, ready, or any other state is a stale head: the send must
-    /// unlink it and keep walking, the same way a dying head is skipped.
-    fn is_recv_waiter(state: ThreadState) -> bool {
-        state == ThreadState::BlockedOnReceive
+    fn switching_toward(switch_out: Option<&SwitchOut>, target: ThreadState) -> bool {
+        matches!(
+            switch_out.map(|switch| switch.target),
+            Some(SwitchTarget::Blocked(state)) if state == target
+        )
     }
 
-    /// A send-queue head is deliverable only while it is blocked in send.
-    fn is_send_waiter(state: ThreadState) -> bool {
-        state == ThreadState::BlockedOnSend
+    /// A recv-queue head is deliverable while it is blocked in receive, or
+    /// already switching toward that wait. A `SwitchingOut` receiver has
+    /// entered recv and must not be skipped.
+    pub(crate) fn is_recv_waiter(state: ThreadState, switch_out: Option<&SwitchOut>) -> bool {
+        state == ThreadState::BlockedOnReceive
+            || (state == ThreadState::SwitchingOut
+                && Self::switching_toward(switch_out, ThreadState::BlockedOnReceive))
+    }
+
+    /// A fault sender stays queued until `tcb_fault_reply`. It is not a
+    /// `BlockedOnSend` rendezvous and must not be woken by `SYS_RECV`.
+    pub(crate) fn is_fault_sender(state: ThreadState, switch_out: Option<&SwitchOut>) -> bool {
+        state == ThreadState::Faulted
+            || (state == ThreadState::SwitchingOut
+                && Self::switching_toward(switch_out, ThreadState::Faulted))
+    }
+
+    /// A send-queue head is deliverable while it is blocked in send, or while
+    /// a fault send has published `Faulted` (including the switch toward it).
+    fn is_send_waiter(state: ThreadState, switch_out: Option<&SwitchOut>) -> bool {
+        state == ThreadState::BlockedOnSend || Self::is_fault_sender(state, switch_out)
     }
 
     /// Create a new empty endpoint.
@@ -125,7 +144,7 @@ impl IpcEndpoint {
                     entry.tcb.next_blocked,
                     entry.tcb.dying,
                     entry.tcb.generation,
-                    !Self::is_send_waiter(entry.tcb.state),
+                    !Self::is_send_waiter(entry.tcb.state, entry.tcb.switch_out.as_ref()),
                 )
             } else {
                 self.send_head = None;
@@ -247,7 +266,7 @@ impl IpcEndpoint {
                     entry.tcb.next_blocked,
                     entry.tcb.dying,
                     entry.tcb.generation,
-                    !Self::is_recv_waiter(entry.tcb.state),
+                    !Self::is_recv_waiter(entry.tcb.state, entry.tcb.switch_out.as_ref()),
                 )
             } else {
                 self.recv_head = None;
@@ -497,6 +516,29 @@ impl IpcEndpoint {
     }
 
     pub fn send(&mut self, sender_idx: usize, msg: MessageRegisters, badge: u64) -> SendResult {
+        self.send_with_block_state(sender_idx, msg, badge, ThreadState::BlockedOnSend)
+    }
+
+    /// Queue a faulting sender without publishing `BlockedOnSend`.
+    /// `block_current(Faulted)` accepts `Running` or `Faulted` only, so the
+    /// parked state is `Faulted`. The message is still stored and the sender
+    /// is still queued for a later `pop_send`.
+    pub fn send_fault(
+        &mut self,
+        sender_idx: usize,
+        msg: MessageRegisters,
+        badge: u64,
+    ) -> SendResult {
+        self.send_with_block_state(sender_idx, msg, badge, ThreadState::Faulted)
+    }
+
+    fn send_with_block_state(
+        &mut self,
+        sender_idx: usize,
+        msg: MessageRegisters,
+        badge: u64,
+        block_state: ThreadState,
+    ) -> SendResult {
         self.last_delivered = None;
         // A thread still queued as BlockedOnReceive must not receive its own
         // send. pop_recv unlinks that head; keep walking. If nobody else is
@@ -528,7 +570,7 @@ impl IpcEndpoint {
             queued.badge = badge;
             entry.tcb.ipc_message = queued;
             entry.tcb.ipc_badge = badge;
-            entry.tcb.state = ThreadState::BlockedOnSend;
+            entry.tcb.state = block_state;
         }
         self.push_send(sender_idx);
         SendResult::Blocked
