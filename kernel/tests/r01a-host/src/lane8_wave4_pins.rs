@@ -88,7 +88,11 @@ fn wave4_root_cap_constructed_cnode_all_rights_pin() {
     let fn_at = src
         .find("fn create_root_cspace")
         .expect("root CSpace constructor must exist");
-    let window = &src[fn_at..(fn_at + 1200).min(src.len())];
+    // Wave47 lane3 rollback tracking preamble (root_id/PMM/
+    // untyped ledgers + closure) pushes the root_cap build to
+    // ~1463 bytes in and the Minimal split to ~2485; the old
+    // 1200-byte window no longer reaches either.
+    let window = &src[fn_at..(fn_at + 4000).min(src.len())];
     let built = window
         .find("Capability::new(CapType::CNode, CapRights::ALL, root_cnode_id)")
         .expect("returned root cap must be CNode + CapRights::ALL");

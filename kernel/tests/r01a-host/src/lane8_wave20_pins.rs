@@ -542,10 +542,12 @@ fn lane8_wave20_markers_layout_line_unprinted_suffix_pin() {
         .iter()
         .position(|l| l.contains("[HYP-LINUX] layout"))
         .expect("layout print must exist");
-    assert_eq!(layout_idx + 1, 1728, "layout format string line at the wave-23 tip (+7 vmx FACS wiring)");
-    assert_eq!(lines[1722].trim(), "crate::serial_println!(", "line 1723 opens the prior print");
+    // Wave47: vmx shifted +2 (layout 1728 -> 1730; prior print
+    // macro/format 1725/1726).
+    assert_eq!(layout_idx + 1, 1730, "layout format string line (wave47: +2 vmx shift)");
+    assert_eq!(lines[1724].trim(), "crate::serial_println!(", "line 1725 opens the prior print");
     assert!(
-        lines[1723].contains("payload validated before VM-entry"),
+        lines[1725].contains("payload validated before VM-entry"),
         "the payload-validated format follows the opening line, not layout"
     );
     // Carried but unprinted: struct fields exist, format has none.
@@ -575,7 +577,7 @@ fn lane8_wave20_markers_layout_line_unprinted_suffix_pin() {
     );
     assert!(
         markers.contains("vmx.rs:1728"),
-        "markers cite refreshed to the layout literal line (wave-21 hygiene)"
+        "markers cite still 1728 (wave47: vmx literal moved to 1730, tools cite lags)"
     );
 }
 

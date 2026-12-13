@@ -10,7 +10,7 @@
 //! off-by-one guest drift would pass it silently — the structure pin
 //! below closes that gap (REQUEST-CHANGES for Lane 1's pin strength;
 //! no production defect demonstrated). (2) FACS print (Lane 4):
-//! source shape of the `vmx.rs:1728` layout literal and the markers
+//! source shape of the `vmx.rs:1730` (wave47) layout literal and the markers
 //! pattern tail, pattern census (BOOT_STEP 22); the regex semantics
 //! were probed independently in python (see wave-24 verify doc).
 //! (3) Frame-mint census recount (Lane 3): `Capability::new(
@@ -209,11 +209,22 @@ fn lane8_wave24_repaint_branch_structure_binding_pin() {
         gate < pass && pass < els && els < subst,
         "branch order: printable passes c, else substitutes '?'"
     );
-    assert_eq!(count(repaint, "shell_write_char(shell_shmem, b'?');"), 1);
-    assert_eq!(count(repaint, "shell_write_char(shell_shmem, c);"), 1);
+    // Wave47: cursor reposition rewrites prompt + line[..cursor]
+    // through a second identical sanitize branch, so each arm
+    // appears twice (head walk + cursor walk), never raw.
+    let gate2 = find_after(repaint, subst, "if c >= 0x20 && c <= 0x7E {");
+    let pass2 = find_after(repaint, gate2, "shell_write_char(shell_shmem, c);");
+    let els2 = find_after(repaint, pass2, "} else {");
+    let subst2 = find_after(repaint, els2, "shell_write_char(shell_shmem, b'?');");
+    assert!(
+        subst < gate2 && gate2 < pass2 && pass2 < els2 && els2 < subst2,
+        "second branch order: printable passes c, else substitutes '?' (wave47)"
+    );
+    assert_eq!(count(repaint, "shell_write_char(shell_shmem, b'?');"), 2);
+    assert_eq!(count(repaint, "shell_write_char(shell_shmem, c);"), 2);
     assert!(
         repaint.contains("while tail < prev_len")
-            && repaint.contains("while col < editor.cursor()"),
+            && repaint.contains("while col < editor.cursor() && col < line.len()"),
         "tail-erase and cursor loops stay len/cursor based"
     );
     assert!(
@@ -254,12 +265,12 @@ fn lane8_wave24_facs_print_source_shape_pin() {
         dsdt_arg < facs_arg,
         "dsdt GPA arg precedes final facs GPA arg"
     );
-    // Cite stays honest: the format string is still on vmx.rs:1728.
+    // Wave47: vmx shifted +2; format string now on vmx.rs:1730.
     let line_no = vmx
         .lines()
         .position(|l| l.contains("[HYP-LINUX] layout boot_params="))
         .expect("layout line");
-    assert_eq!(line_no + 1, 1728, "layout literal cite vmx.rs:1728");
+    assert_eq!(line_no + 1, 1730, "layout literal cite vmx.rs:1730 (wave47)");
 
     let markers = source_pins::read_anchor("tools/serial_log_markers.py");
     let pat_start = markers
@@ -331,15 +342,24 @@ fn lane8_wave24_frame_mint_census_recount_pin() {
         1,
         "single alloc_frame definition"
     );
+    // Wave47 lane3 rollback: insert is now an if-let whose Err
+    // arm frees the retyped object before returning the error
+    // (watermark rollback in the caller); window runs to Ok.
     let mint = window(
         &space,
         "let frame_id = self.alloc_frame(FrameObject {",
-        "self.insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone())?",
+        "Ok(new_cap)",
     );
     assert!(
         mint.contains("Capability::new(CapType::Frame, CapRights::ALL, frame_id)")
             && mint.contains("Capability::new(CapType::IoMem, CapRights::ALL, frame_id)"),
         "the pair mints Frame+IoMem sharing one frame_id"
+    );
+    assert!(
+        mint.contains("if let Err(err) = self.insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone()) {")
+            && mint.contains("self.free_retyped_object(new_cap.cap_type, new_cap.object_ref);")
+            && mint.contains("return Err(err);"),
+        "insert refusal frees the minted object and returns Err (wave47 rollback)"
     );
     for rel in [
         "kernel/src/syscall/mod.rs",

@@ -2041,15 +2041,19 @@ mod tests {
         // node. The second mint targets pre-occupied slot 13 and
         // refuses, leaving the first child and the slot 13 occupant
         // field-for-field intact with the CDT count unchanged after
-        // the refusal. The refusal needs no cleanup because both
+        // the refusal. That refusal needs no cleanup because both
         // mint bodies check the destination slot empty BEFORE
         // minting the child or deriving its CDT node (source-order
-        // pin below), so a refused mint derives nothing. No rollback
-        // helper exists in the kernel mint path: the searched helper
-        // names are rollback, unwind, undo, revert, cleanup and
-        // compensating cleanup, plus revoke as the only
-        // cleanup-shaped primitive in space.rs (revoke_cap_in_slot
-        // and CDT revoke), none of which appears in either mint body.
+        // pin below), so a refused mint derives nothing. Wave47
+        // lane3 added the one cleanup the precheck cannot cover:
+        // if the final insert itself refuses, each body revokes
+        // exactly the derived node it just created
+        // (`CDT.lock().revoke(derived_node)`) and returns the
+        // insert error, so no partial grant leaks a CDT node and
+        // no landed cap is touched. The pin below allows that
+        // exact rollback revoke — and only that shape: no other
+        // revoke, and no unwind/undo/revert/cleanup/compensating
+        // helper token, appears in either mint body.
         let _serial = TEST_LOCK.lock().expect("test lock");
         CDT.lock().init(2048);
         let (mut space, root, foreign) = grant_fixture37();
@@ -2177,8 +2181,10 @@ mod tests {
 
         // Source-order pin: in both the copy and mint bodies of
         // space.rs, the destination empty check precedes the child
-        // mint, the CDT derive and the insert, and neither body
-        // carries any rollback-style cleanup token.
+        // mint, the CDT derive and the insert; the derived node is
+        // captured before the insert; and the only cleanup either
+        // body carries is the exact wave47 rollback revoke of
+        // that derived node on insert refusal.
         let src = super::source_pins::read_anchor("kernel/src/cap/space.rs");
         let region_start = src
             .find("fn copy_cap_to_cnode_slot(")
@@ -2212,25 +2218,60 @@ mod tests {
                 mint < derive && derive < insert,
                 "derive precedes insert in mint body"
             );
+            // Exact wave47 rollback shape, and nothing wider: the
+            // derived node is captured after the derive and before
+            // the insert, the insert refusal revokes exactly that
+            // node and returns the insert error, and success falls
+            // through to Ok with no revoke. A partial grant can
+            // therefore leak neither a cap (insert refused) nor
+            // its CDT node (revoked), and the rollback can never
+            // name a landed cap, the parent, or any other node.
+            let capture = body
+                .find("let derived_node = child.cdt_node;")
+                .expect("derived node capture");
+            let rollback = body
+                .find(
+                    "if let Err(err) = self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, child) {\n            CDT.lock().revoke(derived_node);\n            return Err(err);\n        }\n        Ok(())",
+                )
+                .expect("exact insert-refusal rollback revoke shape");
+            assert!(
+                derive < capture && capture < rollback && rollback < insert,
+                "capture precedes the insert-refusal rollback, whose if-let carries the insert"
+            );
+            assert_eq!(
+                body.matches("revoke").count(),
+                1,
+                "exactly one revoke in mint body: the derived-node rollback"
+            );
+            assert_eq!(
+                body.matches("CDT.lock().revoke(derived_node);").count(),
+                1,
+                "the sole revoke names the derived node, nothing else"
+            );
             let lowered = body.to_lowercase();
-            for token in [
-                "rollback",
-                "unwind",
-                "undo",
-                "revert",
-                "cleanup",
-                "compensat",
-                "revoke",
-            ] {
+            for token in ["unwind", "undo", "revert", "cleanup", "compensat"] {
                 assert!(
                     !lowered.contains(token),
-                    "no rollback-style helper token in mint body: {token}"
+                    "no other rollback-style helper token in mint body: {token}"
                 );
             }
+            // "rollback" may appear only as the wave47 comment
+            // naming this exact shape (mint body), never as a
+            // helper call.
+            assert!(
+                lowered.matches("rollback").count() <= 1
+                    && !lowered.contains("rollback("),
+                "rollback in mint body is comment-only, no rollback helper"
+            );
         }
-        // File-wide: space.rs defines no rollback-style helper at all.
+        // File-wide scope note: wave47 lane3 refusal cleanup also
+        // landed in create_root_cspace and retype (rollback /
+        // cleanup / undo comments there), so the old file-wide
+        // token ban is narrowed to the mint bodies above. The
+        // helper-name tokens with no legitimate use anywhere in
+        // space.rs stay banned file-wide.
         let lowered_src = src.to_lowercase();
-        for token in ["rollback", "unwind", "undo", "revert", "cleanup", "compensat"] {
+        for token in ["unwind", "revert", "compensat"] {
             assert_eq!(
                 lowered_src.matches(token).count(),
                 0,

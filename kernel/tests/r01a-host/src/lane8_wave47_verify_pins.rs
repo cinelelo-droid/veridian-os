@@ -5,8 +5,9 @@
 //! separately; these pins close the remaining gaps in one
 //! place: (1) the full SpawnTask short-circuit chain order
 //! (reply retype < root retype radix 6 < READ mint local 1
-//! badge 0 < WRITE mint local 2 badge 0 < TCB retype/create
-//! < configure vspace 0 root 2103-const < start), (2) the
+//! badge 0 < WRITE mint local 2 badge 0 < explicit stack setup
+//! < TCB retype/create < configure explicit stack end, vspace
+//! 0, root 2103-const < start), (2) the
 //! serve window touching no init-root parent slot, and
 //! (3) the grant arm no longer retyping the reply parent.
 //! Test-only; TESTED only, never BOOTED (QEMU absent).
@@ -44,6 +45,7 @@ fn lane8_wave47_verify_spawn_chain_order_and_fail_closed_pin() {
         "retype_cnode_into(",
         "cnode_mint(\n                                vfs_boot::CPTR_VFS_ENDPOINT,",
         "cnode_mint(\n                                vfs_boot::CPTR_VFS_REPLY_ENDPOINT,",
+        "setup_vfs_server_stack()",
         "retype_tcb(vfs_boot::CPTR_VFS_TCB)",
         "tcb_create(vfs_boot::CPTR_VFS_TCB, 7)",
         "tcb_configure(",
@@ -57,9 +59,10 @@ fn lane8_wave47_verify_spawn_chain_order_and_fail_closed_pin() {
             pair[1]
         );
     }
-    // One short-circuit chain: 8 steps joined by 7 &&, each
-    // guarded against u64::MAX, failure maps to Failed (the
-    // state machine turns that into Fallback(SpawnTask)).
+    // One short-circuit chain: 9 steps joined by 8 &&; 8 are
+    // guarded against u64::MAX and setup_vfs_server_stack is
+    // the bool leg, failure maps to Failed (the state machine
+    // turns that into Fallback(SpawnTask)).
     assert_eq!(
         count(spawn, "!= u64::MAX"),
         8,
@@ -67,8 +70,8 @@ fn lane8_wave47_verify_spawn_chain_order_and_fail_closed_pin() {
     );
     assert_eq!(
         count(spawn, "&&"),
-        7,
-        "spawn chain short-circuit census (wave47)"
+        8,
+        "spawn chain short-circuit census (wave47: + explicit stack setup leg)"
     );
     assert_eq!(
         count(spawn, "StepOutcome::Failed"),
@@ -80,11 +83,12 @@ fn lane8_wave47_verify_spawn_chain_order_and_fail_closed_pin() {
         1,
         "spawn success outcome census (wave47)"
     );
-    // Configure shape: entry, stack 0, vspace 0, F1 root const.
+    // Configure shape: entry, explicit stack end
+    // (VFS_STACK_BASE + VFS_STACK_PAGES*4096), vspace 0, F1 root.
     let f = flat(spawn);
     assert!(
-        f.contains("tcb_configure(vfs_boot::CPTR_VFS_TCB,vfs_server_thread_entryas*const()asu64,0,0,vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT,)"),
-        "configure vspace-zero cspace-F1-root shape (wave47 verify)"
+        f.contains("tcb_configure(vfs_boot::CPTR_VFS_TCB,vfs_server_thread_entryas*const()asu64,vfs_boot::VFS_STACK_BASE+(vfs_boot::VFS_STACK_PAGESasu64)*4096,0,vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT,)"),
+        "configure explicit-stack vspace-zero cspace-F1-root shape (wave47 verify)"
     );
     assert!(
         f.contains("retype_cnode_into(vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT,6,)"),

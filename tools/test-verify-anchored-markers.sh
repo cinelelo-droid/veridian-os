@@ -139,7 +139,7 @@ has_marker kernel/logs/phase3/boots/amd/run01.log '[PHASE3] iommu roundtrip PASS
 grep -q "index(\$0,\"\[IOMMU\]\")==1" tools/validate_phase3.sh; check "phase3 te token anchored to IOMMU line" 0 $?
 grep -qF "'^\[CM\] booted" tools/validate_phase6.sh; check "phase6 CM marker anchored" 0 $?
 grep -q "'^test result: ok'" tools/validate_phase6.sh; check "phase6 test-result anchored" 0 $?
-grep -q "'^\\\\\[SVM\\\\\] CPUID" tools/run-qemu-linux-kvm.sh; check "linux probe SVM line anchored" 0 $?
+grep -q "'^\\\\\[SVM\\\\\] CPUID" tools/linux_kvm_vendor.sh; check "linux probe SVM line anchored" 0 $?
 printf 'echo [SVM] CPUID 0x8000000A decoded: np=true nrips=true\n' > "$tmp/forgedprobe.log"
 grep -q '^\[SVM\] CPUID 0x8000000A decoded: .*np=true' "$tmp/forgedprobe.log"; check "linux probe forged echo refused" 1 $?
 printf '[SVM] CPUID 0x8000000A decoded: revision=1 np=true nrips=true\n' > "$tmp/realprobe.log"

@@ -2240,14 +2240,35 @@ fn sec23_queued_implies_not_running_enqueue_census_pin() {
     let arch = source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
     let lifetime = source_pins::read_anchor("kernel/src/sched/lifetime.rs");
 
-    // Census: one definition + seventeen checked call sites in
+    // Census: one definition + nineteen checked call sites in
     // scheduler.rs, one more in the arch fastpath; the unchecked
     // back-linker is definition-only (dead), so its nested
     // tail->idx take shape is not reachable from any caller.
+    // Wave47 derivation of the +2: apply_policy_identity relinks
+    // a Ready thread after its priority change and relinks again
+    // on the rollback leg when the relink refuses — both through
+    // the checked linker, both Ready-gated (pinned below), so
+    // queued-implies-not-running is preserved, not bypassed.
     assert_eq!(
         sched.matches("push_ready_checked_inner(").count(),
-        19,
-        "checked enqueue census: def + 17 calls (sec23) + 1 locked release (sec24)"
+        21,
+        "checked enqueue census: def + 17 calls (sec23) + 1 locked release (sec24) + 2 apply_policy relink/rollback (wave47)"
+    );
+    let apply_policy = between(
+        &sched,
+        "pub fn apply_policy_identity(",
+        "pub fn suspend_thread(",
+    );
+    assert_eq!(
+        apply_policy.matches("push_ready_checked_inner(").count(),
+        2,
+        "apply_policy_identity holds exactly the wave47 relink + rollback-relink checked enqueues (sec23)"
+    );
+    assert!(
+        apply_policy.contains("if was_ready && new_priority != old_priority {")
+            && apply_policy.contains("entry.tcb.state == ThreadState::Ready && !entry.tcb.dying")
+            && apply_policy.contains("if restore_ready {"),
+        "both wave47 apply_policy enqueues are Ready-gated before the checked linker (sec23)"
     );
     assert_eq!(
         arch.matches("push_ready_checked_inner(").count(),
@@ -4311,9 +4332,13 @@ fn sec34_do_switch_release_mask_coherence_pin() {
 /// the result registers and returns the message word; neither new
 /// write returns the typed copyout error the SYS_RECV arm returns,
 /// matching every REPLY_RECV sibling. Sender unblock precedes the
-/// copy in both new writes, exactly as in the immediate and pending
-/// siblings; only the chained sibling copies before it unblocks its
-/// next client. The one upfront-validation difference is arm-level
+/// copy in the new immediate write, exactly as in the immediate
+/// sibling; the wave47 lane6 wake fix flipped the new pending
+/// write — a SYS_CALL sender is parked BlockedOnReceive with its
+/// reply target set before the copy and a plain rendezvous sender
+/// is never woken there at all, so no pending-sender unblock
+/// precedes (or follows) that copy. Only the chained sibling
+/// copies before it unblocks its next client. The one upfront-validation difference is arm-level
 /// and pre-existing: SYS_RECV validates its output pointer before
 /// dequeue, while no REPLY_RECV completion does; the new writes skip
 /// nothing their siblings perform. Pins only, no kernel change
@@ -4385,8 +4410,14 @@ fn sec35_reply_recv_new_writes_validation_parity_pin() {
         "new immediate unblocks sender before the copy (sec35)"
     );
 
-    // New no-reply-target pending resume: same shape on the pending
-    // message, unblock before copy, registers after the serial.
+    // New no-reply-target pending resume: same copy shape on the
+    // pending message, registers after the serial — but wave47
+    // lane6 flipped the wake ordering: the SYS_CALL sender is
+    // parked (BlockedOnReceive + reciprocal reply target) before
+    // the copy, a plain rendezvous sender is never woken here,
+    // and no pending-sender unblock exists anywhere in the arm.
+    // The copy therefore never races a woken sender, which is
+    // strictly stronger than the old unblock-before-copy shape.
     let new_pend = "let rx_out_ptr = frame.r14;\n                            if rx_out_ptr != 0 {\n                                let sender_tid = scheduler::with_tcb_mut(pending.sender_idx, |tcb| tcb.tid)\n                                    .unwrap_or(0);\n                                let copy_result =\n                                    crate::mm::vmm::with_page_table_edit_locked(|| {\n                                        write_recv_output(";
     assert!(reply.contains(new_pend), "new pending write shape (sec35)");
     let pend_at = reply.find(new_pend).expect("new pending (sec35)");
@@ -4399,14 +4430,31 @@ fn sec35_reply_recv_new_writes_validation_parity_pin() {
     );
     assert!(
         reply.contains(
-            "scheduler::unblock_thread_exact(pending.sender_idx, pending.sender_generation);\n                            }\n\n                            let rx_out_ptr = frame.r14;"
+            "// Plain rendezvous sender: never wake here (see SYS_RECV).\n\n                            let rx_out_ptr = frame.r14;"
         ),
-        "new pending unblocks sender before the copy (sec35)"
+        "new pending never wakes the plain sender before the copy (sec35, wave47 wake fix)"
+    );
+    assert_eq!(
+        reply
+            .matches("unblock_thread_exact(pending.sender_idx")
+            .count(),
+        0,
+        "no pending-sender unblock anywhere in the REPLY_RECV arm (sec35, wave47 wake fix)"
+    );
+    // The parking leg that replaced the unblock sits immediately
+    // before that copy: generation/dying recheck, then
+    // BlockedOnReceive plus the reciprocal reply target.
+    let park = "scheduler::with_tcb_mut(pending.sender_idx, |tcb| {\n                                    if tcb.generation == pending.sender_generation && !tcb.dying {\n                                        tcb.state = ThreadState::BlockedOnReceive;\n                                        tcb.set_reply_target(resumed_idx, resumed_generation);\n                                    }\n                                });";
+    let park_at = reply.find(park).expect("pending sender parking leg (sec35)");
+    assert!(
+        park_at < pend_at,
+        "pending SYS_CALL sender is parked before the copy, not unblocked (sec35, wave47 wake fix)"
     );
 
     // Chained sibling contrast: guard-held EDIT, copy before the
-    // next-client unblock. The new writes follow the immediate and
-    // pending partition (unblock first), not the chained one.
+    // next-client unblock. The new immediate follows the immediate
+    // partition (unblock first); the new pending parks instead
+    // (wave47) — neither follows the chained copy-then-unblock.
     let chained = "let _edit = crate::mm::vmm::lock_page_table_edit();\n                                    let copy_result = write_recv_output(";
     assert!(reply.contains(chained), "chained guard-held copy (sec35)");
     let chained_at = reply.find(chained).expect("chained (sec35)");
@@ -4748,11 +4796,11 @@ fn sec37_all_rights_blast_radius_census_pin() {
         "endpoint retype sources bootstrap untyped (sec37)"
     );
 
-    // Boot body whole window (wave39 flip; wave46 flip): endpoint
-    // and reply parents retyped (reply in SpawnTask), server
-    // root retyped and locals minted, server configured with
-    // zero vspace and the dedicated cspace root, grant mints
-    // slots 12/13.
+    // Boot body whole window (wave39 flip; wave46 flip; wave47
+    // explicit stack): endpoint and reply parents retyped (reply
+    // in SpawnTask), server root retyped and locals minted,
+    // server configured with its explicit VFS stack top, zero
+    // vspace and the dedicated cspace root, grant mints 12/13.
     let win = between(&main, "fn boot_vfs_server() {", "fn sender_loop(");
     for needle in [
         "retype_endpoint(vfs_boot::CPTR_VFS_ENDPOINT)",
@@ -4766,10 +4814,14 @@ fn sec37_all_rights_blast_radius_census_pin() {
     }
     assert_eq!(win.matches("cnode_mint(").count(), 4, "mint census in boot body (sec37: wave39 grant mints 2 + wave46 server-local mints 2)");
     let cfg_at = win.find("tcb_configure(").expect("server configure (sec37)");
-    let cfg_flat = flat(&win[cfg_at..(cfg_at + 400).min(win.len())]);
+    let cfg_flat = flat(&win[cfg_at..(cfg_at + 600).min(win.len())]);
     assert!(
-        cfg_flat.contains("vfs_server_thread_entryas*const()asu64,0,0,vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT"),
-        "server configure zero vspace + dedicated cspace root (sec37, wave46 flip)"
+        cfg_flat.contains("vfs_server_thread_entryas*const()asu64,vfs_boot::VFS_STACK_BASE+(vfs_boot::VFS_STACK_PAGESasu64)*4096,0,vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT"),
+        "server configure explicit VFS stack top + zero vspace + dedicated cspace root (sec37, wave47 stack flip)"
+    );
+    assert!(
+        win.contains("setup_vfs_server_stack()"),
+        "explicit VFS stack is provisioned before configure (sec37, wave47)"
     );
     for needle in [
         "(0 => keep target current vspace)",
@@ -4903,7 +4955,7 @@ fn sec38_server_task_inherited_cspace_slot_census_pin() {
     let cspace_keep = between(
         &sys,
         "let cspace_root_override = if frame.r8 == 0 {",
-        "let (final_stack_top, provisioned) = if user_stack_top == 0 {",
+        "let (final_stack_top, provisioned, reused_previous_stack) = if user_stack_top == 0 {",
     );
     assert!(cspace_keep.contains("None"), "zero cspace is None override (sec38)");
     assert!(
@@ -4953,10 +5005,10 @@ fn sec38_server_task_inherited_cspace_slot_census_pin() {
     );
     ord(&win, "tcb_configure(", "tcb_start(vfs_boot::CPTR_VFS_TCB)", "configure before start");
     let cfg_at = win.find("tcb_configure(").expect("server configure (sec38)");
-    let cfg_flat = flat(&win[cfg_at..(cfg_at + 400).min(win.len())]);
+    let cfg_flat = flat(&win[cfg_at..(cfg_at + 600).min(win.len())]);
     assert!(
-        cfg_flat.contains("vfs_server_thread_entryas*const()asu64,0,0,vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT"),
-        "server configure passes zero vspace and the dedicated cspace root (sec38, wave46 flip)"
+        cfg_flat.contains("vfs_server_thread_entryas*const()asu64,vfs_boot::VFS_STACK_BASE+(vfs_boot::VFS_STACK_PAGESasu64)*4096,0,vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT"),
+        "server configure passes explicit VFS stack top, zero vspace and the dedicated cspace root (sec38, wave47 stack flip)"
     );
     assert!(
         cfg_flat.contains("CPTR_VFS_SERVER_CSPACE_ROOT") && !cfg_flat.contains("2001"),

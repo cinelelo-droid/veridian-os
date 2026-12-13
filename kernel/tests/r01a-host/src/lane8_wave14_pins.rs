@@ -660,10 +660,13 @@ fn lane8_wave14_funcreq_ack_gate_and_precedence_pin() {
     assert!(!fresh.ready_sub_state().attach_acknowledged);
 
     let decide = source_pins::read_anchor("shared/src/vb_decide.rs");
+    // Wave47 derivation: 3 set sites = 1 prod AttachAck arm +
+    // wave42 forged-table restore + wave47 forged ack-only test;
+    // no second production setter (forgery stays test-only).
     assert_eq!(
         decide.matches("attach_acknowledged = true").count(),
-        2,
-        "ack set sites: prod AttachAck arm + wave42 forged-table test only"
+        3,
+        "ack set sites: prod AttachAck arm + wave42/wave47 forged-table tests only"
     );
     assert_eq!(
         decide.matches("attach_acknowledged = false").count(),

@@ -142,6 +142,6 @@ fn lane8_wave45_census_shell_write_char_data_loop_pin() {
     assert_eq!(count(&ls_arm, "while i < data_len"), 0, "ls-arm data-loop bound census");
     assert_eq!(count(&ec, "shell_write_char"), 4, "shell_write_char census in execute_command window");
     assert_eq!(count(&main, "fn shell_write_char"), 1, "shell_write_char definition census file-wide in main");
-    assert_eq!(count(&main, "shell_write_char"), 14, "shell_write_char naming census file-wide in main (definition plus 13 calls)");
+    assert_eq!(count(&main, "shell_write_char"), 15, "shell_write_char naming census file-wide in main (definition plus 13 calls plus 1 cat comment mention, wave47)");
     assert!(idx(&cat_arm, "shell_write_char(shell_shmem, data_buf[i]);") < idx(&cat_arm, "printed = true;"), "order: verbatim data loop before printed set");
 }

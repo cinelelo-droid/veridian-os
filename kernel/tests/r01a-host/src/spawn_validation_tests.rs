@@ -3222,7 +3222,9 @@ fn configure_arg_block_store_atomic_same_lock_hold_pin() {
     let helper = window_from(
         &sched,
         "pub fn with_tcb_mut",
-        "/// Retrieve thread index by TID.",
+        // Wave47 lane3 TID-ABA fix renamed the next helper's doc;
+        // the with_tcb_mut body above it is unchanged.
+        "/// Resolve a TID to the stable identity of its current occupant.",
     );
     assert_eq!(
         helper.matches(".lock()").count(),
@@ -6846,7 +6848,10 @@ fn arg_block_provisioned_dest_frame_mint_census_pin() {
     let mint = window_from(
         &space,
         "let frame_id = self.alloc_frame(FrameObject {",
-        "self.insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone())?",
+        // Wave47 lane3 retype refusal cleanup: the insert is now
+        // an if-let whose Err leg frees the retyped object; the
+        // Frame+IoMem mint window above it is unchanged.
+        "if let Err(err) = self.insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone()) {",
     );
     assert!(
         mint.contains("phys_base: retyped.phys_base,")
@@ -7026,7 +7031,10 @@ fn arg_block_provisioned_dest_destroy_candidate_exclusion_pin() {
 // below, link by link, all sequential (no race needed):
 // (1) CONFIGURE accepts any canonical 16-byte-aligned stack top
 //     with no mapped/ownership check (`validate_user_stack_top`);
-//     the manual arm stores it bare (`provisioned = None`).
+//     the manual arm stores it bare (`provisioned = None`, and
+//     wave47's reuse flag false — no previous provisioned stack
+//     is claimed or released on this arm; the auto arm alone
+//     calls `provision_stack_frame`).
 // (2) Either map door may place a Frame page at that VA in the
 //     peer VSpace: owner-or-REVOKE authority, foreign-VSpace decode
 //     via registration-owner or WRITE-TCB-cap legs, already-mapped
@@ -7080,8 +7088,13 @@ fn arg_block_manual_dest_frame_free_while_mapped_shape_pin() {
 
     let arm = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
     assert!(
-        arm.contains("(user_stack_top, None)"),
-        "the manual CONFIGURE arm must store the stack top bare, with no provisioned phys"
+        arm.contains("(user_stack_top, None, false)"),
+        "the manual CONFIGURE arm must store the stack top bare, with no provisioned phys and no reuse claim (wave47 provision_stack_frame shape)"
+    );
+    assert_eq!(
+        arm.matches("provision_stack_frame(vspace_root, stack_va)").count(),
+        2,
+        "provision_stack_frame is called only by the two auto-provision legs, never the manual arm (wave47)"
     );
     let frame_map = window_from(&arm, "SYS_FRAME_MAP => {", "SYS_FRAME_UNMAP => {");
     assert!(
@@ -7568,8 +7581,24 @@ fn arg_block_cspace_destroy_untyped_overlap_hardening_pin() {
             && retype.contains("self.base.as_u64() + aligned_watermark"),
         "retype confines every child extent inside its parent untyped"
     );
+    // Wave47 provenance split: the six create_root_cspace sites
+    // divide into three PMM-backed `new` mints (bootstrap, frame,
+    // agent-memory loop) and three device `new_device` mints
+    // (reserved-region page, its fallback, framebuffer range).
+    // Total stays six; neither constructor may appear elsewhere.
     assert_eq!(
         space.matches("UntypedMemory::new(").count(),
+        3,
+        "PMM-backed untypeds are minted only at the three create_root_cspace new sites (bootstrap, frame, agent-memory)"
+    );
+    assert_eq!(
+        space.matches("UntypedMemory::new_device(").count(),
+        3,
+        "device untypeds are minted only at the three create_root_cspace new_device sites (reserved page, fallback, framebuffer)"
+    );
+    assert_eq!(
+        space.matches("UntypedMemory::new(").count()
+            + space.matches("UntypedMemory::new_device(").count(),
         6,
         "untypeds are minted only at the six create_root_cspace sites (buddy-disjoint PMM blocks, one reserved-region page, one framebuffer range)"
     );
@@ -8019,8 +8048,22 @@ fn arg_block_cspace_destroy_untyped_range_cap_preflight_pin() {
     // not a pins-only proof. Mint sites, registry and candidate
     // bounds, no Untyped retype, copy duplicates only, IPC deposit
     // passes Untyped caps three at a time with no type refusal.
+    // Wave47 provenance split (see the overlap-hardening pin):
+    // three PMM-backed `new` sites plus three device
+    // `new_device` sites, six create_root_cspace mints total.
     assert_eq!(
         space.matches("UntypedMemory::new(").count(),
+        3,
+        "distinct PMM-backed untypeds are minted only at the three create_root_cspace new sites"
+    );
+    assert_eq!(
+        space.matches("UntypedMemory::new_device(").count(),
+        3,
+        "distinct device untypeds are minted only at the three create_root_cspace new_device sites"
+    );
+    assert_eq!(
+        space.matches("UntypedMemory::new(").count()
+            + space.matches("UntypedMemory::new_device(").count(),
         6,
         "distinct untypeds are minted only at the six create_root_cspace sites"
     );

@@ -3750,10 +3750,20 @@ fn fadt_parser_requirements_and_backend_pm_divergence_are_pinned() {
         "/../../src/arch/x86_64/vmx.rs"
     ))
     .unwrap_or_else(|e| panic!("cannot read vmx.rs: {e}"));
+    // Wave47 lane4: combined PIC command arm split (PIC1 tracks
+    // ICW1/ICW2); PIC data ports and PIT_CMD explicit size-1 arms.
+    assert!(
+        !vmx.contains("PIC1_CMD | PIC2_CMD if io.size == 1 => {"),
+        "combined PIC whitelist arm gone (wave47)"
+    );
     for needle in [
         "fn emulate_linux_pio(io: &PortIoExit, frame: &mut VmExitFrame) -> bool {",
-        "PIC1_CMD | PIC2_CMD if io.size == 1 => {",
+        "PIC1_CMD if io.size == 1 => {",
+        "PIC2_CMD if io.size == 1 => {",
+        "PIC1_DATA if io.size == 1 => {",
+        "PIC2_DATA if io.size == 1 => {",
         "PIT_CH0..=PIT_CH2 if io.size == 1 => {",
+        "PIT_CMD if io.size == 1 => {",
         "LINUX_GUEST_ACPI_PM_TIMER_PORT..=LINUX_GUEST_ACPI_PM_TIMER_PORT_LAST",
         "state.linux_pio.acpi_pm_timer =",
         "state.linux_pio.acpi_pm_timer.wrapping_add(1) & 0x00ffffff;",

@@ -218,10 +218,13 @@ fn lane8_wave36_closed_terminal_pin() {
 // is running the fixture and grepping RESULT (live run
 // recorded in the verify doc). Here the fixture anchors are
 // pinned textually. The harness derivation stays textual
-// and still derives 62: 25 ok sites, of which the rc-loop
-// site runs 7 times, the grid site runs once per
-// check_backend call (24), and the sidecar site runs once
-// per writer case (9), leaving 22 singles.
+// and still derives 62 at wave36; wave47 adds 4 single-run
+// --accel sites (harness bogus, harness dry-run tcg, base
+// runner bogus, base runner --help), so it now derives 66:
+// 29 ok sites, of which the rc-loop site runs 7 times, the
+// grid site runs once per check_backend call (24), and the
+// sidecar site runs once per writer case (9), leaving 26
+// singles.
 // ---------------------------------------------------------------------
 
 #[test]
@@ -255,7 +258,7 @@ fn lane8_wave36_derivation_recount_pin() {
             grid_calls += 1;
         }
     }
-    assert_eq!(ok_sites, 25, "textual ok site census");
+    assert_eq!(ok_sites, 29, "textual ok site census (wave47: +4 --accel singles)");
     assert_eq!(count(&harness, "check_sidecar_case \"append_sidecar:"), 9, "sidecar writer case census");
     assert_eq!(sidecar_site, 1, "sidecar loop ok site census");
     assert_eq!(rc_site, 1, "rc loop ok site census");
@@ -269,6 +272,6 @@ fn lane8_wave36_derivation_recount_pin() {
     assert_eq!(vals.len(), 7, "rc loop iteration census");
 
     let singles = ok_sites - rc_site - grid_site - sidecar_site;
-    assert_eq!(singles, 22, "single-run ok site census");
-    assert_eq!(singles + vals.len() + grid_calls + 9, 62, "derived harness execution census cross-check");
+    assert_eq!(singles, 26, "single-run ok site census (wave47: 22 + 4 --accel)");
+    assert_eq!(singles + vals.len() + grid_calls + 9, 66, "derived harness execution census cross-check (wave47: 62 + 4 --accel singles)");
 }

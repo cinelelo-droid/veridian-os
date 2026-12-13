@@ -112,9 +112,13 @@ fn lane8_wave41_server_cspace_current_census_pin() {
 
     let cfg_at = idx(&win, "tcb_configure(");
     let cfg_flat = flat(&win[cfg_at..(cfg_at + 400).min(win.len())]);
+    // Wave47 lane6: explicit VFS stack (setup_vfs_server_stack
+    // retypes/maps VFS_STACK_PAGES frames at VFS_STACK_BASE), so
+    // stack_top is the stack end, not the auto-provisioned 0;
+    // vspace stays 0 (keep init vspace), cspace is the F1 root.
     assert!(
-        cfg_flat.contains("vfs_server_thread_entryas*const()asu64,0,0,vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT"),
-        "server configure passes zero vspace and the dedicated server cspace root (wave46 flip)"
+        cfg_flat.contains("vfs_server_thread_entryas*const()asu64,vfs_boot::VFS_STACK_BASE+(vfs_boot::VFS_STACK_PAGESasu64)*4096,0,vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT"),
+        "server configure passes explicit stack end, zero vspace and the dedicated server cspace root (wave46 flip, wave47 stack)"
     );
     assert!(
         main.contains("CPTR_VFS_SERVER_CSPACE_ROOT"),
@@ -204,11 +208,11 @@ fn lane8_wave41_nonzero_cspace_configure_path_pin() {
     );
     assert!(
         idx(&arm, "let cspace_root_override")
-            < idx(&arm, "let (final_stack_top, provisioned)"),
+            < idx(&arm, "let (final_stack_top, provisioned, reused_previous_stack)"),
         "order: override resolved before stack provisioning (wave41 path)"
     );
     assert!(
-        idx(&arm, "let (final_stack_top, provisioned)")
+        idx(&arm, "let (final_stack_top, provisioned, reused_previous_stack)")
             < idx(&arm, "configure_user_thread_identity_checked("),
         "order: provisioning before identity commit (wave41 path)"
     );

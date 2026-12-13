@@ -138,7 +138,7 @@ run_case 19 "mid-line forged capability strings refused (anchoring)" 1 "probe di
 amd_probe="$tmp/probe-amd.log"
 cat > "$amd_probe" <<'EOF'
 [HYP] CPU vendor=AuthenticAMD
-[HYP] CPUID 0x8000000A decoded: svm=true np=true nrips=true
+[SVM] CPUID 0x8000000A decoded: revision=0x1 asid_count=1 np=true nrips=true decode_assist=false
 [HYP] selected backend=SVM
 [HYP] probe complete: HypervisorCapabilities { }
 EOF

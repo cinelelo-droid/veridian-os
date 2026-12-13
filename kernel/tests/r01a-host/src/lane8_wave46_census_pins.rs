@@ -127,6 +127,9 @@ fn lane8_wave46_census_boot_retype_cnode_pin() {
     assert_eq!(count(&main, BOOT_VFS), 1, "boot_vfs_server definition census file-wide in main");
     assert_eq!(count(&boot, "retype_cnode_into"), 1, "boot-window retype_cnode_into naming census (F1 server root)");
     assert_eq!(count(&boot, "retype_cnode_into("), 1, "boot-window retype_cnode_into call-site census (F1 server root)");
-    assert_eq!(count(&main, "retype_cnode_into"), 8, "retype_cnode_into naming census file-wide in main (F1 + wave47 init-image child cnode)");
-    assert_eq!(count(&main, "retype_cnode_into("), 8, "retype_cnode_into call-site census file-wide in main (F1 + wave47 init-image child cnode)");
+    // 10 sites: init-image, test-registry, echo x2, F1 server
+    // root, AI root + KB root (wave47 lane7 dedicated roots),
+    // shmem, console, shell.
+    assert_eq!(count(&main, "retype_cnode_into"), 10, "retype_cnode_into naming census file-wide in main (F1 + wave47 init-image/AI/KB roots)");
+    assert_eq!(count(&main, "retype_cnode_into("), 10, "retype_cnode_into call-site census file-wide in main (F1 + wave47 init-image/AI/KB roots)");
 }

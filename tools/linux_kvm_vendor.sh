@@ -84,10 +84,11 @@ linux_kvm_probe_gate() {
     local probe_log="$2"
     case "$vendor" in
         amd)
-            # Historical greps/messages, unchanged.
-            grep -q 'CPUID 0x8000000A decoded: .*np=true' "$probe_log" \
+            # Anchored at line start (wave47 Lane 9 evidence rule);
+            # messages unchanged from historical gate.
+            grep -q '^\[SVM\] CPUID 0x8000000A decoded: .*np=true' "$probe_log" \
                 || die "probe did not confirm np=true"
-            grep -q 'CPUID 0x8000000A decoded: .*nrips=true' "$probe_log" \
+            grep -q '^\[SVM\] CPUID 0x8000000A decoded: .*nrips=true' "$probe_log" \
                 || die "probe did not confirm nrips=true; LinuxGuestSmoke not attempted"
             ;;
         intel)

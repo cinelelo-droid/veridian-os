@@ -145,9 +145,12 @@ fn lane8_wave43_f1_cspace_creation_caps_pin() {
         assert!(cnode.contains(needle), "cnode cap const: {needle} (wave43 caps)");
     }
 
+    // Anchor at validate_retype_request: wave47 lane3 rollback
+    // added an earlier CapType::CNode arm in
+    // free_retyped_object, which would shadow the retype arm.
     let cnode_arm = window(
         &space,
-        "CapType::CNode => {",
+        "fn validate_retype_request(",
         "CapType::Tcb => {",
     );
     assert!(

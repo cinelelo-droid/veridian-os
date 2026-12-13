@@ -47,9 +47,11 @@ fn idx(src: &str, needle: &str) -> usize {
 // request-endpoint recvs (first frame plus batch frames),
 // one serve_wire_request dispatch, one reply-endpoint send,
 // and ten refusal yields. The entry window runs from
-// vfs_server_thread_entry to boot_vfs_server: one loop, one
-// serve_one delegation, one yield, zero returns, in loop,
-// delegation, yield order.
+// vfs_server_thread_entry to the Boot-section doc comment
+// (wave47: setup_vfs_server_stack now sits between entry and
+// boot_vfs_server; its two `return false` legs and doc
+// "returns" are not entry returns): one loop, one serve_one
+// delegation, one yield, zero returns, in that order.
 // ---------------------------------------------------------------------
 
 #[test]
@@ -62,7 +64,7 @@ fn lane8_wave37_entry_loop_census_pin() {
     assert_eq!(count(&serve, "yield_now();"), 15, "serve_one refusal yield census (wave40: +5 trailer-leg)");
     assert_eq!(count(&serve, "addr_of_mut!(VFS_SERVER_RETAINED)"), 1, "serve_one retained read census");
 
-    let entry = window(&main, "fn vfs_server_thread_entry()", "fn boot_vfs_server()");
+    let entry = window(&main, "fn vfs_server_thread_entry()", "/// Boot-section VFS wiring");
     assert_eq!(count(&entry, "loop {"), 1, "entry loop census");
     assert_eq!(count(&entry, "vfs_server_serve_one()"), 1, "entry delegation census");
     assert_eq!(count(&entry, "yield_now();"), 1, "entry yield census");
@@ -135,7 +137,7 @@ fn lane8_wave37_reply_endpoint_const_pin() {
 #[test]
 fn lane8_wave37_serial_suite_recount_pin() {
     let suite = source_pins::read_anchor("tools/test_serial_log_markers.py");
-    assert_eq!(count(&suite, "def test_"), 69, "serial suite test definition census (wave45: +3 write-error notices)");
+    assert_eq!(count(&suite, "def test_"), 76, "serial suite test definition census (wave45: +3 write-error notices, wave47: +3 pre-write-door +4 LF-only splitting)");
     assert_eq!(count(&suite, "def test_wave37_vfs_shell_literals_exist_in_init_source"), 1, "wave37 serial literals test census");
 }
 

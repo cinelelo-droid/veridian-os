@@ -146,11 +146,18 @@ fn lane8_wave29_saturating_overlap_max_start_pin() {
         );
     }
 
-    // Production census: exactly four saturating ends in the whole
-    // file, two per site, each conjunct once, no plain-add end
-    // left at either site, and the wave-29 proc28 note at both.
+    // Production census: four saturating overlap ends (two per
+    // site, each conjunct once, no plain-add end left at either
+    // site, wave-29 proc28 note at both) plus, wave47, one
+    // saturating kernel-image reserved end in
+    // is_address_in_usable_ram: 5 whole-file.
     let space = source_pins::read_anchor("kernel/src/cap/space.rs");
-    assert_eq!(count(&space, "saturating_add"), 4, "whole-file saturating-end census");
+    assert_eq!(count(&space, "saturating_add"), 5, "whole-file saturating census (wave47: 4 overlap + 1 kernel-image end)");
+    assert_eq!(
+        count(&space, "info.kernel_phys_start.saturating_add(info.kernel_size)"),
+        1,
+        "kernel-image reserved end census (wave47)"
+    );
     assert_eq!(count(&space, "wave-29 proc28"), 2, "proc28 note at both sites");
     for conjunct in [
         "phys.as_u64() < base.saturating_add(ulen)",

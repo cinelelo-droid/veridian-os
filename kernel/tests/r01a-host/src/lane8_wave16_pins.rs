@@ -283,7 +283,11 @@ fn lane8_wave16_configure_store_adjacent_same_hold_pin() {
     let close_at = find_after(arm, len_end, "});");
     assert!(len_end < close_at && close_at < err_at, "hold spans both stores inside Ok branch");
     let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
-    let helper = window(&sched, "pub fn with_tcb_mut", "/// Retrieve thread index by TID.");
+    // Wave47 lane3 identity: the bare-index TID lookup is gone;
+    // the next item resolves a TID to (index, generation).
+    assert!(!sched.contains("/// Retrieve thread index by TID."), "bare-index TID lookup removed (wave47)");
+    assert!(sched.contains("pub fn thread_identity_by_tid(tid: u64) -> Option<TcbIdentity>"), "identity TID lookup (wave47)");
+    let helper = window(&sched, "pub fn with_tcb_mut", "/// Resolve a TID to the stable identity");
     assert_eq!(count(helper, ".lock()"), 1, "with_tcb_mut locks exactly once");
     let lock_at = helper.find("let mut thread = THREADS.get(idx)?.lock();").expect("slot lock");
     let call_at = helper.find("Some(f(&mut entry.tcb))").expect("closure call under lock");
@@ -428,8 +432,20 @@ fn lane8_wave16_fadt_stop_no_shared_pm_device_pin() {
         "vmx PM timer must mirror the SVM increment-per-read 24-bit semantics (wave-17)"
     );
     assert!(vmx.contains("fn emulate_linux_pio(io: &PortIoExit, frame: &mut VmExitFrame) -> bool {"), "VMX PIO whitelist fn");
-    assert!(vmx.contains("PIC1_CMD | PIC2_CMD if io.size == 1 => {"), "PIC stub arm");
-    assert!(vmx.contains("PIT_CH0..=PIT_CH2 if io.size == 1 => {"), "PIT stub arm");
+    // Wave47 lane4 PIC/PIT: combined PIC command arm split so
+    // PIC1 tracks ICW1/ICW2; data ports and PIT_CMD are explicit
+    // size-1 whitelist arms, unknown ports still fall to Stop.
+    assert!(!vmx.contains("PIC1_CMD | PIC2_CMD if io.size == 1 => {"), "combined PIC stub arm gone (wave47)");
+    for arm in [
+        "PIC1_CMD if io.size == 1 => {",
+        "PIC2_CMD if io.size == 1 => {",
+        "PIC1_DATA if io.size == 1 => {",
+        "PIC2_DATA if io.size == 1 => {",
+        "PIT_CH0..=PIT_CH2 if io.size == 1 => {",
+        "PIT_CMD if io.size == 1 => {",
+    ] {
+        assert!(vmx.contains(arm), "PIC/PIT whitelist arm: {arm}");
+    }
     assert!(vmx.contains("_ => false,"), "unknown PIO port refused by whitelist");
     assert!(vmx.contains("return VmExitAction::Stop;"), "unknown IO stops the run");
     assert!(vmx.contains("memory.load_at_gpa(LINUX_GUEST_RSDT_GPA, &build_linux_guest_rsdt())?;"), "RSDT loaded (wave-17: carrying the FADT entry)");

@@ -149,10 +149,14 @@ fn lane7_wave47_sec_ai_kb_dedicated_roots_pin() {
         1,
         "KB wait local (wave47)"
     );
+    // Two ack sites, both on the KB-local slot 2: the pre-wait
+    // unmask (SYS_INTERRUPT_BIND leaves the IOAPIC entry masked;
+    // without it the first IRQ1 never arrives) plus the per-IRQ
+    // ack at the loop tail. Neither names the init slot (below).
     assert_eq!(
         count(kb_entry, "syscall(SYS_IRQ_ACK, KB_IRQ_SLOT,"),
-        1,
-        "KB ack local (wave47)"
+        2,
+        "KB ack local: pre-wait unmask + per-IRQ ack (wave47)"
     );
     assert_eq!(
         count(kb_entry, "CPTR_KB_NOTIF"),

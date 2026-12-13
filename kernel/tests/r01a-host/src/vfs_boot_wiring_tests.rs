@@ -350,8 +350,12 @@ fn wave46_spawn_builds_dedicated_server_cspace_before_configure() {
         "reply parent minted WRITE-only badge 0 into server local 2 (wave46)"
     );
     assert!(
-        flat.contains("tcb_configure(vfs_boot::CPTR_VFS_TCB,vfs_server_thread_entryas*const()asu64,0,0,vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT,)"),
-        "configure keeps vspace zero and installs the server root as cspace (wave46)"
+        flat.contains("tcb_configure(vfs_boot::CPTR_VFS_TCB,vfs_server_thread_entryas*const()asu64,vfs_boot::VFS_STACK_BASE+(vfs_boot::VFS_STACK_PAGESasu64)*4096,0,vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT,)"),
+        "configure passes the explicit VFS stack top, keeps vspace zero and installs the server root as cspace (wave46 root, wave47 stack)"
+    );
+    assert!(
+        spawn.contains("setup_vfs_server_stack()"),
+        "explicit VFS stack provisioned inside the spawn chain before configure (wave47)"
     );
     // Serve census: two receives on the recv local, two sends on
     // the send local, and no parent/root slot naming at all.
@@ -428,7 +432,8 @@ fn clear_screen_writes_all_seven_bytes() {
 // Wave46 landed the dedicated server cspace; its runtime legs
 // (untyped/pool headroom at the boot instant, refusal paths) stayed
 // code-proven only. These pins bound them from the production
-// bodies: the eight-leg short-circuit census, the worst-case
+// bodies: the nine-leg short-circuit census (explicit VFS stack
+// leg included), the worst-case
 // untyped/pool/CDT consumption arithmetic, and the kernel retype
 // refusal cleanup (watermark rollback + registry free) that keeps
 // a refused spawn leg from permanently draining admission
@@ -453,19 +458,23 @@ fn wave47_spawn_arm() -> String {
 }
 
 #[test]
-fn wave47_spawn_chain_eight_legs_one_short_circuit_join() {
+fn wave47_spawn_chain_nine_legs_one_short_circuit_join() {
     // Admission order is load-bearing and total: reply-parent
-    // retype, server-root retype, recv mint, send mint, TCB
-    // retype, TCB create, configure, start. One `&&` join means
-    // the first refusal short-circuits every later leg — in
-    // particular configure/start can never run on a half-built
-    // root, and no leg runs twice.
+    // retype, server-root retype, recv mint, send mint, explicit
+    // VFS stack setup (wave47 lane6: the server no longer rides
+    // the auto-provisioned stack), TCB retype, TCB create,
+    // configure with the explicit stack top, start. One `&&`
+    // join means the first refusal short-circuits every later
+    // leg — in particular configure/start can never run on a
+    // half-built root or an unprovisioned stack, and no leg
+    // runs twice.
     let spawn = wave47_spawn_arm();
     let legs = [
         "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)",
         "retype_cnode_into(",
         "vfs_boot::VFS_SERVER_RECV_SLOT",
         "vfs_boot::VFS_SERVER_SEND_SLOT",
+        "setup_vfs_server_stack()",
         "retype_tcb(vfs_boot::CPTR_VFS_TCB)",
         "tcb_create(vfs_boot::CPTR_VFS_TCB, 7)",
         "tcb_configure(",
@@ -479,13 +488,15 @@ fn wave47_spawn_chain_eight_legs_one_short_circuit_join() {
             + cursor;
         cursor = pos + leg.len();
     }
-    // Eight legs, seven short-circuit joins, eight refusal
-    // comparisons against the u64::MAX sentinel.
-    assert_eq!(spawn.matches("&&").count(), 7, "spawn join census (wave47)");
+    // Nine legs, eight short-circuit joins, eight refusal
+    // comparisons against the u64::MAX sentinel — the stack leg
+    // returns bool, so it is refusal-checked by the join itself
+    // rather than a ninth sentinel comparison.
+    assert_eq!(spawn.matches("&&").count(), 8, "spawn join census (wave47)");
     assert_eq!(
         spawn.matches("!= u64::MAX").count(),
         8,
-        "every spawn leg refusal-checked (wave47)"
+        "every sentinel spawn leg refusal-checked; stack leg is bool (wave47)"
     );
     // The retained server is published before the chain runs, so a
     // started entry always finds it; on refusal the plan is

@@ -131,7 +131,7 @@ fn lane8_wave38_frame_count_source_pin() {
 #[test]
 fn lane8_wave38_serial_suite_recount_pin() {
     let suite = source_pins::read_anchor("tools/test_serial_log_markers.py");
-    assert_eq!(count(&suite, "def test_"), 69, "serial suite test definition census (wave45: +3 write-error notices)");
+    assert_eq!(count(&suite, "def test_"), 76, "serial suite test definition census (wave45: +3 write-error notices, wave47: +3 pre-write-door +4 LF-only splitting)");
     assert_eq!(count(&suite, "def test_wave38_census_keys_and_earn_coverage"), 1, "wave38 census keys test census");
     assert_eq!(count(&suite, "def test_wave38_unpatterned_kernel_init_literals_no_credit"), 1, "wave38 unpatterned literals test census");
 }
@@ -146,7 +146,7 @@ fn lane8_wave38_serial_suite_recount_pin() {
 #[test]
 fn lane8_wave38_vb_decide_recount_pin() {
     let vb = source_pins::read_anchor("shared/src/vb_decide.rs");
-    assert_eq!(count(&vb, "#[test]"), 155, "vb_decide source test census (wave39: +3, wave40: +5 Err, wave41: +2, wave42: +2, wave43: +2, wave44: +2, wave45: +2, wave46: +5)");
+    assert_eq!(count(&vb, "#[test]"), 168, "vb_decide source test census (wave39: +3, wave40: +5 Err, wave41: +2, wave42: +2, wave43: +2, wave44: +2, wave45: +2, wave46: +5, wave47: +13)");
 }
 
 // ---------------------------------------------------------------------
@@ -177,6 +177,6 @@ fn lane8_wave38_data_leg_pin() {
     assert_eq!(count(&write_arm, "VfsError::InvalidMessageSize"), 1, "Write refuse census");
 
     let guest = &wt[idx(&wt, "fn serve_frame_only_guest_shape_write_refused_read_zero_stage()")..];
-    assert_eq!(count(&guest, "VfsError::InvalidMessageSize.to_result_code().raw()"), 2, "guest Write refuse assertion census (wave38 guest-shape + wave46 integrated missing-trailer)");
+    assert_eq!(count(&guest, "VfsError::InvalidMessageSize.to_result_code().raw()"), 3, "guest Write refuse assertion census (wave38 guest-shape + wave46 integrated missing-trailer + wave47 trailer-length mismatch loop site)");
     assert_eq!(count(&guest, "r.outcome.data_len, 0"), 3, "guest zero-stage data length assertions census");
 }

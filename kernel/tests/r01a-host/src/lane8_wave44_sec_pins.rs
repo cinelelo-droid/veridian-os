@@ -164,8 +164,9 @@ fn lane8_wave44_sec_data_len_overrun_pin() {
 fn lane8_wave44_sec_strand_paths_cat_breaks_pin() {
     let main = source_pins::read_anchor("init/src/main.rs");
     let cat = cat_arm(&main);
-    assert_eq!(count(&cat, "break"), 4, "cat arm break census (send refusal, zero/oversize, short EOF, recv refusal)");
+    assert_eq!(count(&cat, "break"), 5, "cat arm break census (wave47 CAT_MAX_READS budget, send refusal, zero/oversize, short EOF, recv refusal; all fall through to Close)");
     assert_eq!(count(&cat, "return"), 0, "cat arm never returns early census");
+    assert_eq!(count(&cat, "reads >= shell_filecmds::CAT_MAX_READS"), 1, "cat numeric Read bound census (wave47)");
     assert_eq!(count(&cat, "let _ = shell_vfs_try_recv();"), 1, "cat Close reply drain census");
     assert!(idx(&cat, "VfsOpcode::Close, &[]") < idx(&cat, "let _ = shell_vfs_try_recv();"), "Close send before its drain");
     assert!(idx(&cat, "let _ = shell_vfs_try_recv();") < idx(&cat, "write_conditional"), "Close drain before notice guard");

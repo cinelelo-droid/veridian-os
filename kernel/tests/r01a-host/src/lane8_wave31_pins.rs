@@ -560,7 +560,9 @@ fn lane8_wave31_harness_recount_pin() {
             ok_sites += 1;
         }
     }
-    assert_eq!(ok_sites, 25, "textual ok site census (wave35: inline FOO-KVM mirror-rejection ok)");
+    // Wave47 lane9: +4 accel singles (--accel bogus, dry-run
+    // tcg, base-runner bogus, base-runner --help): 25 -> 29.
+    assert_eq!(ok_sites, 29, "textual ok site census (wave47: +4 accel singles)");
     assert_eq!(count(&harness, "ok() {"), 1, "ok helper definition census");
     assert_eq!(count(&harness, "bad() {"), 1, "bad helper definition census");
     assert_eq!(count(&harness, "first-boot harness self-tests: $pass passed, $fail failed"), 1, "summary line census");
@@ -571,7 +573,7 @@ fn lane8_wave31_harness_recount_pin() {
     let vals: Vec<&str> = harness[list_start..list_end].split_whitespace().collect();
     assert_eq!(vals, vec!["0", "1", "77", "124", "126", "127", "2"], "runner rc list literal");
     assert_eq!(vals.len(), 7, "loop iteration census");
-    assert_eq!(ok_sites - 3 + vals.len() + 24 + 9, 62, "derived harness execution census: 22 singles plus 7 rc-loop runs plus 24 grid cases plus 9 sidecar-function cases (wave35: FOO-KVM case is an inline single)");
+    assert_eq!(ok_sites - 3 + vals.len() + 24 + 9, 66, "derived harness execution census: 26 singles plus 7 rc-loop runs plus 24 grid cases plus 9 sidecar-function cases (wave47: +4 accel singles)");
     assert_eq!(count(&harness, "runner rc $want_rc -> harness rc $want_rc via exec (no collapse)"), 1, "loop ok site census");
     assert_eq!(count(&harness, "check_backend \"backend fn:"), 24, "derivation grid case census (wave32 section 24)");
     assert_eq!(count(&harness, "STUB_RUNNER_RC=\"$want_rc\""), 1, "stub rc wiring census");

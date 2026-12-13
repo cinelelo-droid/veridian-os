@@ -56,10 +56,14 @@ fn idx(src: &str, needle: &str) -> usize {
 fn lane8_wave32_retained_shape_pin() {
     let main = source_pins::read_anchor("init/src/main.rs");
     let boot = window(&main, "fn boot_vfs_server()", "fn sender_loop");
+    // Wave47: setup_vfs_server_stack (with its own returns) now
+    // sits between entry and boot_vfs_server; entry window ends
+    // at that helper's doc so "entry never returns" stays exact.
+    assert_eq!(count(&main, "fn setup_vfs_server_stack() -> bool {"), 1, "vfs stack setup helper census (wave47)");
     let entry = window(
         &main,
         "fn vfs_server_thread_entry()",
-        "fn boot_vfs_server()",
+        "/// Boot-section VFS wiring",
     );
     let spawn = window(
         &boot,
@@ -508,7 +512,8 @@ fn lane8_wave32_harness_derivation_pin() {
             grid_calls += 1;
         }
     }
-    assert_eq!(ok_sites, 25, "textual ok site census (wave35: inline FOO-KVM mirror-rejection ok)");
+    // Wave47 lane9: +4 accel singles: 25 -> 29 ok sites.
+    assert_eq!(ok_sites, 29, "textual ok site census (wave47: +4 accel singles)");
     assert_eq!(count(&harness, "check_sidecar_case \"append_sidecar:"), 9, "sidecar writer case census (wave35: FOO-KVM case inlined)");
     assert_eq!(sidecar_site, 1, "sidecar loop ok site census (wave33)");
     assert_eq!(rc_site, 1, "rc loop ok site census");
@@ -531,6 +536,6 @@ fn lane8_wave32_harness_derivation_pin() {
     assert_eq!(count(&harness, "runner not executable"), 1, "missing-runner guard census");
 
     let singles = ok_sites - rc_site - grid_site - sidecar_site;
-    assert_eq!(singles, 22, "single-run ok site census (wave35: inline FOO-KVM ok is a single)");
-    assert_eq!(singles + vals.len() + grid_calls + 9, 62, "derived harness execution census: 22 singles + 7 rc-loop + 24 grid + 9 sidecar-function cases (wave35)");
+    assert_eq!(singles, 26, "single-run ok site census (wave47: 22 + 4 accel singles)");
+    assert_eq!(singles + vals.len() + grid_calls + 9, 66, "derived harness execution census: 26 singles + 7 rc-loop + 24 grid + 9 sidecar-function cases (wave47)");
 }

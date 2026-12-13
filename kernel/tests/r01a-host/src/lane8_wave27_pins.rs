@@ -141,7 +141,13 @@ fn lane8_wave27_overlap_overflow_mirror_and_reachability_pin() {
     assert!(root.contains("(12 + FRAME_UNTYPED_ORDER) as u8"), "frame and agent mints size_bits is 22");
     assert_eq!(count(&root, "let size_bits = 12;"), 2, "reserved-region and fallback mints are literal 4 KiB");
     assert!(root.contains("size.next_power_of_two().trailing_zeros()"), "framebuffer mint rounds size up to a power of two");
-    assert_eq!(count(&space, "UntypedMemory::new("), 6, "six untyped mints total, all inside create_root_cspace");
+    // Wave47 provenance split: 6 mints = 3 RAM `new` (bootstrap,
+    // frame, agent-pool loop) + 3 device `new_device` (slot-20
+    // reserved, slot-20 fallback, framebuffer), all in root.
+    assert_eq!(count(&space, "UntypedMemory::new("), 3, "RAM untyped mints (wave47 provenance split)");
+    assert_eq!(count(&space, "UntypedMemory::new_device("), 3, "device untyped mints (wave47 provenance split)");
+    assert_eq!(count(&root, "UntypedMemory::new("), 3, "RAM mints inside create_root_cspace");
+    assert_eq!(count(&root, "UntypedMemory::new_device("), 3, "device mints inside create_root_cspace");
     // Frame flen census: both frame kinds force size_bits 12.
     let validate = window(&space, "fn validate_retype_request(", "fn create_root_cspace(");
     assert!(validate.contains("Frame retype expects size_bits=12"), "Frame mint forced to 4 KiB");

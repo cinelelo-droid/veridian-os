@@ -122,5 +122,5 @@ fn lane8_wave43_census_shell_write_char_cat_ls_pin() {
     assert_eq!(count(&ec, "shell_write_char"), 4, "shell_write_char census in execute_command window (wave43)");
     assert_eq!(count(&ec, "shell_write_char(shell_shmem, chunk[i])"), 2, "emit-closure call census in execute_command window");
     assert_eq!(count(&main, "fn shell_write_char"), 1, "shell_write_char definition census file-wide in main");
-    assert_eq!(count(&main, "shell_write_char"), 14, "shell_write_char naming census file-wide in main (definition plus 13 calls, wave43)");
+    assert_eq!(count(&main, "shell_write_char"), 15, "shell_write_char naming census file-wide in main (definition plus 13 calls plus 1 cat comment mention, wave47)");
 }

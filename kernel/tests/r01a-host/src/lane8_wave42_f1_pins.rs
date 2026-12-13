@@ -112,7 +112,7 @@ fn lane8_wave42_f1_current_census_pin() {
         "slot 2103 free in runtime (wave42 census)"
     );
 
-    // Arm-local sequencing: the zero-root configure sits inside
+    // Arm-local sequencing: the F1-root configure sits inside
     // the SpawnTask arm; the reply retype sits inside the later
     // GrantShellCap arm. Any future move must flip this pin.
     let spawn_at = idx(&main, "Step::SpawnTask =>");
@@ -121,7 +121,7 @@ fn lane8_wave42_f1_current_census_pin() {
     let reply_at = idx(&main, "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)");
     assert!(
         spawn_at < cfg_at && cfg_at < grant_at,
-        "zero-root configure inside SpawnTask arm (wave42 census)"
+        "F1-root configure inside SpawnTask arm (wave42 census, wave46 flip)"
     );
     assert!(
         reply_at < cfg_at && cfg_at < grant_at,
@@ -129,9 +129,12 @@ fn lane8_wave42_f1_current_census_pin() {
     );
 
     let cfg_flat = flat(&main[cfg_at..(cfg_at + 400).min(main.len())]);
+    // Wave47 lane6: stack_top is the explicit stack end
+    // (VFS_STACK_BASE + VFS_STACK_PAGES*4096, frames mapped by
+    // setup_vfs_server_stack), vspace 0, cspace the F1 root.
     assert!(
-        cfg_flat.contains("vfs_server_thread_entryas*const()asu64,0,0,vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT"),
-        "server configure passes stack 0, vspace 0, dedicated cspace root (wave46 flip)"
+        cfg_flat.contains("vfs_server_thread_entryas*const()asu64,vfs_boot::VFS_STACK_BASE+(vfs_boot::VFS_STACK_PAGESasu64)*4096,0,vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT"),
+        "server configure passes explicit stack end, vspace 0, dedicated cspace root (wave46 flip, wave47 stack)"
     );
 }
 
@@ -196,11 +199,11 @@ fn lane8_wave42_f1_configure_arg_semantics_pin() {
     );
     assert!(
         idx(&arm, "let cspace_root_override")
-            < idx(&arm, "let (final_stack_top, provisioned)"),
+            < idx(&arm, "let (final_stack_top, provisioned, reused_previous_stack)"),
         "order: override resolved before stack provisioning (wave42 args)"
     );
     assert!(
-        idx(&arm, "let (final_stack_top, provisioned)")
+        idx(&arm, "let (final_stack_top, provisioned, reused_previous_stack)")
             < idx(&arm, "configure_user_thread_identity_checked("),
         "order: provisioning before identity commit (wave42 args)"
     );

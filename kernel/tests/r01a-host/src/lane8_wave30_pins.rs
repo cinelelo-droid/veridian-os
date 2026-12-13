@@ -421,9 +421,19 @@ fn lane8_wave30_shown_token_vs_split_args_pin() {
                     assert!(!third, "real ls Ok has no third token for {line:?}");
                 }
                 Err(e) => {
-                    assert_eq!(e, FileCmdError::Usage, "real ls refusal kind for {line:?}");
+                    // Wave47 lane1 control-byte rule: split_args
+                    // third-token Usage wins first; else a
+                    // control-bearing path refuses InvalidPath.
+                    let control_path = want_second
+                        .is_some_and(|p| p.iter().any(|&b| b < 0x20));
+                    let want_err = if !third && control_path {
+                        FileCmdError::InvalidPath
+                    } else {
+                        FileCmdError::Usage
+                    };
+                    assert_eq!(e, want_err, "real ls refusal kind for {line:?}");
                     assert!(
-                        third || verb != b"ls",
+                        third || control_path || verb != b"ls",
                         "real ls refusal predicted for {line:?}"
                     );
                 }
@@ -445,6 +455,15 @@ fn lane8_wave30_shown_token_vs_split_args_pin() {
                             e,
                             FileCmdError::Usage,
                             "real cat third-token refusal for {line:?}"
+                        );
+                    } else if want_second
+                        .is_some_and(|p| p.iter().any(|&b| b < 0x20))
+                    {
+                        // Wave47 lane1: control-bearing cat path.
+                        assert_eq!(
+                            e,
+                            FileCmdError::InvalidPath,
+                            "real cat control-path refusal for {line:?}"
                         );
                     } else {
                         assert_eq!(

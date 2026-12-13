@@ -404,7 +404,8 @@ fn lane8_wave34_serve_seek_parity_pin() {
 // are the interactive path, not scaffolding; the KB bridge
 // globals are no longer cleared either). Census: one
 // definition, three textual call sites (definition, macro,
-// tail), 52 con_fail invocations (48 + 4 runtime-helper).
+// tail), 55 con_fail invocations (wave47: 52 + shell-stack
+// retype/map + KB console notif copy; 4 runtime-helper subset).
 // ---------------------------------------------------------------------
 
 #[test]
@@ -492,15 +493,24 @@ fn lane8_wave34_b4_retention_census_pin() {
     );
     assert_eq!(count(&mac, "return false;"), 1, "macro return-false census");
     assert_eq!(count(&mac, "retained"), 0, "macro retains nothing");
+    // Wave47 derivation: 55 = prior 52 + shell-stack frame
+    // retype + shell-stack frame map + KB console notif copy.
+    for label in [
+        "shell stack frame retype failed",
+        "shell stack frame map failed",
+        "KB console notif copy failed",
+    ] {
+        assert_eq!(count(&validate, label), 1, "wave47 con_fail label census {label}");
+    }
     assert_eq!(
         count(&validate, "con_fail!(\""),
-        52,
-        "con_fail invocation census in validate"
+        55,
+        "con_fail invocation census in validate (wave47)"
     );
     assert_eq!(
         count(&main, "con_fail!(\""),
-        52,
-        "file-wide con_fail census matches validate window"
+        55,
+        "file-wide con_fail census matches validate window (wave47)"
     );
 
     // Success tail: from its opening comment (the kb clears
