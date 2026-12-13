@@ -1258,3 +1258,257 @@ D1 row it supersedes:
   whose assertions would fail if that row's semantics changed.
   The implementing commit lists the mapping row → test name in
   its summary doc, the way wave47 lane summaries did.
+
+## 11. Shell `write` verb × persistence interaction (wave48 prep 5)
+
+Design only. This section is the Lane 2 (VFS/persistence) half of the
+shell writer; the door mechanics are Lane 1's wave48 write-door plan
+(send leg, server trailer leg, guest arm) and the typed-error
+rendering shape is Lane 1's typed-guest-errors plan. Neither is in
+this branch; this section states what the persistence stack requires
+of them so the two halves compose without either lane guessing.
+Base facts in this tree: shell verbs are `help/echo/mem/ps/cap/ls/cat`
+(`init/src/main.rs` dispatch, `init/src/shell_filecmds.rs` parsing);
+`FileCmdError` has no `NoSpace`/`FileTooLarge`/`ReadOnly` variant and
+`write_error` folds everything unlisted into `I/O error`; guest
+`ls`/`cat` arms test only `result_code.raw() == 0` and collapse every
+typed server refusal into the conditional `VFS unavailable` notice.
+The server side already distinguishes the codes this section needs
+(`crates/veridian-vfs-core/src/error.rs`): `FileTooLarge = -9`,
+`NoSpace = -10`, `ReadOnly = -11`, `AlreadyExists = -3`,
+`PermissionDenied = -2`, `IsDirectory = -5`, `NotDirectory = -4`,
+`NotFound = -1`, `InvalidPath = -18`, `IoError = -7`,
+`Unsupported = -8`.
+
+### 11.1 The verb and its two durability points (the core problem)
+
+Proposed surface (Lane 1 plan, adopted here): `write <path> <text...>`
+with the remainder verbatim, one wire chunk in the guest (line cap
+128), open flags `WRONLY|CREATE|TRUNC`, then one Write with trailer,
+then Close. Under write-through (8.5: durability point = mutation
+reply, no cache, no fsync opcode) that sequence is **two** durable
+mutations, not one:
+
+1. `Open(CREATE|TRUNC)` — creates and/or truncates, flushed and
+   replied before any text moves. This is durability point 1.
+2. `Write(handle, text)` — flushed and replied. Durability point 2.
+3. `Close` — no mutation, no flush, no durability meaning.
+
+Consequences that must be designed, not discovered:
+
+- If step 2 refuses (e.g. `NoSpace` for a data slot, sink poisoned
+  between the two replies), the file is already durably empty (or
+  newly created empty). The error line must not claim or imply
+  "nothing changed". Either the rendering says so
+  (`write: /note.txt: No space left on device (file truncated)`) or
+  the semantics change so it cannot happen (11.2).
+- A crash/power loss between the two replies leaves the same
+  durably-empty file. That is the D1 crash story applied at verb
+  granularity: parseable, never torn, but the old contents are gone
+  before the new ones were accepted. For a notes file that is
+  acceptable; the plan must say it out loud rather than let
+  "write-through" sound atomic.
+- Short write (`bytes_written != text_len` in the Write reply) is a
+  failure of the verb even if the code is 0. With one chunk it
+  should be unreachable; the guest arm treats mismatch as `Io` and
+  still closes/drains. It never retries silently — a retry would be
+  a third mutation with its own durability point.
+
+### 11.2 Atomicity options, in order of preference
+
+1. **Preflight + honest two-step (slice default).** Before opening,
+   the shell refuses what it can prove locally: text longer than
+   the 4 KiB file cap → `FileTooLarge` with zero frames sent (in
+   the guest the 128-byte line cap makes this unreachable, but the
+   host `run_write` layer needs it for chunked callers). Everything
+   else (slots, nodes, representability, sink health) is only
+   knowable server-side, so preflight narrows but does not close
+   the empty-file window. Rendering carries the `(file truncated)`
+   qualifier whenever Open succeeded and Write refused. Zero
+   protocol change; lands with the slice.
+2. **Server-side admission at Open.** `Open(CREATE|TRUNC)` could
+   take the intended final size (aux field) and refuse `NoSpace`
+   before truncating if the write cannot be admitted. This closes
+   the capacity window but not sink failure mid-Write, and it
+   spends protocol surface on a hint the server must not trust for
+   the actual Write bound. Not recommended for the slice; revisit
+   if empty-file-on-refusal proves confusing in practice.
+3. **Atomic replace opcode (post-slice).** One request
+   `ReplaceFile(path, trailer)` = one server mutation = one
+   `flush_or_rollback` = one durability point; refusal persists
+   nothing, crash leaves old or new exactly (D1) / generation-exact
+   (D2). This is the correct long-term shape and the natural
+   companion to D2, but it is a protocol addition (opcode, census,
+   wire pins) and must not gate the two-boot proof. Temp-file +
+   rename is **not** a substitute with current semantics: rename
+   onto an existing path refuses `AlreadyExists` (wave47 Lane 2
+   rename-edge pins), so replace-by-rename needs unlink first,
+   reopening a worse window, and burns one of 6 file slots.
+
+Decision needed (architect): accept option 1 semantics for the
+slice, with option 3 recorded as the D2-era follow-on. Recommendation:
+yes — the slice proves durability, not atomic replace, and the
+rendering qualifier keeps it honest.
+
+### 11.3 Reply semantics per stage (what the user may conclude)
+
+| Stage outcome | Durable state | Shell rendering |
+|---|---|---|
+| Parse refusal (`Usage`/`MissingPath`/`InvalidPath`) | untouched, zero frames | existing `write_error` lines, `Usage: write <path> <text>` |
+| Transport unavailable (no grant / send refused) | untouched | conditional notice byte-identical to `ls`/`cat`: `write: VFS unavailable in this build (guest end-to-end is conditional).` |
+| Open typed refusal | untouched (admission precedes mutation; `CREATE\|EXCL` precedent in `server.rs`) | typed line per 11.4, no qualifier |
+| Open ok, Write typed refusal | **file created/truncated durably** | typed line + ` (file truncated)` qualifier |
+| Open ok, Write ok, bytes == len | **text durable** (write-through; barrier-honoured iff flush negotiated, 8.4) | success rendering per 11.5 |
+| Open ok, Write ok, bytes != len | partial text durable | `I/O error (short write)` + qualifier; never success |
+| Close refusal after Write ok | text durable (Close mutates nothing) | success rendering; Close outcome never downgrades a durable write |
+| Reply decode failure / desync at any stage | unknown for that stage; earlier stages stand | conditional notice only if no Decoded answer was obtained (Lane 1 typed-error invariant); otherwise `I/O error` |
+
+Two rules bind every row: success is rendered only after the Write
+reply, never after Open; and no rendering claims durability the
+stack did not achieve (11.5 for mock mode and unnegotiated flush).
+
+### 11.4 Error rendering: new variants and exact strings
+
+`FileCmdError` gains `AlreadyExists`, `NoSpace`, `FileTooLarge`,
+`ReadOnly` (Lane 1 typed-error plan already proposes these four;
+this section fixes their persistence meanings) and `write_error`'s
+reason match becomes exhaustive — the current `_ => I/O error` fold
+is exactly how `NoSpace` would silently become a generic failure.
+Mapping is a pure raw-`i32` function in `shell_filecmds.rs`
+(no VFS-crate dependency, preserving its host-pin property):
+
+| Server code | Variant | Rendered line (`write` verb) | Persistence meaning |
+|---|---|---|---|
+| `-10 NoSpace` | `NoSpace` | `write: <path>: No space left on device` | dir entries (8), data slots (8), nodes (14), or device capacity exhausted; refusal atomic per mutation, zero partial bytes (wave47 capacity pins) |
+| `-9 FileTooLarge` | `FileTooLarge` | `write: <path>: File too large` | final size over 4 KiB cap; shell preflight normally catches it before Open |
+| `-11 ReadOnly` | `ReadOnly` | `write: <path>: Read-only file system` | seed-failed mount (8.6: disk present, no writable root) or read-only block profile; distinct from unavailable — the disk is there, writing is refused |
+| `-3 AlreadyExists` | `AlreadyExists` | `write: <path>: File exists` | only reachable if flags change to `CREATE\|EXCL`; pinned now so the mapping is total |
+| `-2 PermissionDenied` | `Denied` | `write: <path>: Permission denied` | handle/mode rights (e.g. Write on RDONLY handle — unreachable from this verb, reachable from host layer) |
+| `-5 IsDirectory` / `-4 NotDirectory` / `-1 NotFound` | existing | existing strings | target is a directory; parent component is a file; parent missing (create does not make parents) |
+| `-18 InvalidPath` | `InvalidPath` | `write: <path>: Invalid path` | server-side path refusal beyond shell `check_path` |
+| `-8 Unsupported` | `NoSpace` (fold) | `No space left on device` | D1 representability refusal at flush validation (unrepresentable fs) is capacity-shaped from the user's seat; folding is deliberate and documented here, not an accident of the `_` arm |
+| `-7 IoError` | `Io` | `write: <path>: I/O error` | device error, barrier failure, or poisoned sink (8.5). Poison is reboot-only recovery; see below |
+| unknown / positive | `Io` | `I/O error` | never the conditional notice once a Decoded answer exists |
+
+Poisoned-sink rendering needs one distinction the codes do not yet
+carry: after a timeout/driver death, every later mutation refuses
+`Io` immediately while reads keep working. Rendering that as a
+bare `I/O error` forever invites retry loops. Options: (a) new
+`VfsError` code for persistence-down (protocol addition, census
+churn); (b) shell-side latch — after the first Write `Io`, later
+writes render `write: <path>: I/O error (persistence unavailable; reboot required)`
+without sending. (b) is wrong if the first `Io` was transient
+device error with a healthy sink. Recommendation: (a) at slice
+implementation time if census cost is acceptable, else bare `Io`
+plus the boot-log/`persistence=` line as the diagnostic, recorded
+as a known wart. Decision needed (architect).
+
+Path display follows existing discipline: `emit_display` sanitizes
+the typed path token (control bytes render `?`), reason strings are
+byte-exact constants, CRLF terminator. The `(file truncated)`
+qualifier, when present, goes after the reason, before CRLF:
+`write: /note.txt: No space left on device (file truncated)\r\n`.
+
+### 11.5 Success rendering and the mock-mode honesty problem
+
+Unix-silent success is the Lane 1 default and is right for the
+verb, with two persistence caveats:
+
+- **Mock fallback (`persistence=none reason=absent`, 8.6):** the
+  write succeeds in RAM and evaporates at reboot. Silent success
+  there teaches the user a durability the system did not provide —
+  the exact failure mode this stack's evidence discipline exists
+  to prevent. The shell must know the mode. Cheapest honest
+  channel: the boot banner already prints the anchored
+  `persistence=` line; the shell additionally renders, on the
+  first successful write per boot in mock mode only,
+  `write: /note.txt: written to volatile mock filesystem (not persistent)`.
+  That requires the mode to reach the shell: either init passes it
+  in the grant/bootstrap, or the server answers a mode query.
+  Decision needed (architect/Lane 1): channel choice. What is not
+  acceptable is silent success indistinguishable from durable
+  success. In seed-failed mode this does not arise: mutations
+  refuse `ReadOnly` (11.4) and nothing succeeds.
+- **Flush not negotiated (8.4):** success means ordered writes
+  reached the device, durability best-effort. No per-write caveat
+  line (it would train ignoring); the boot log records
+  `flush=0`, and the two-boot proof runs where flush is honoured.
+  The verb never prints the word "saved"/"durable" in any mode.
+
+For the two-boot proof (8.7) silent success is sufficient: proof
+is `cat` byte-exact in boot 2 plus host-side image parse, judged
+by anchored markers, not by shell prose. Scripted sessions must
+wait for the prompt, not for a success string.
+
+### 11.6 Interaction with existing verbs and limits
+
+- `cat` after `write` in the same boot reads RAM state, which
+  write-through keeps identical to committed device state; a
+  same-boot readback proves nothing about durability and test
+  scripts must not present it as such (8.7 negative control).
+- `ls` shows the created file immediately; directory mutation is
+  the Open's flush, so a crash after Open-ok shows the empty file
+  in boot 2 — consistent with 11.1, and the proof's kill-after-reply
+  point is after the **Write** reply specifically.
+- Caps the verb can hit, all rendered per 11.4: 6 files on disk
+  (D1 layout), 8 dir entries / 8 data slots / 14 nodes (mock
+  caps), 4 KiB per file, 128-byte guest line (text ≤ ~120 bytes
+  after verb+path in the slice; larger writes are host-layer only
+  until a chunked guest sender exists). `write` with empty text
+  (`write /note.txt` with no remainder) is `Usage`, not truncate:
+  truncating by accident must not be one missing argument away.
+  Explicit empty-file creation waits for a `touch`-shaped verb or
+  a `--` convention; decision recorded, not improvised.
+- No append verb in the slice: `write` always replaces. Append
+  would need seek-to-end + write as two mutations with the same
+  two-durability-point analysis, and is deferred with atomic
+  replace (11.2 option 3).
+
+### 11.7 Test plan (host first, guest proof last)
+
+Host (Lane 1 + Lane 2 suites, no QEMU):
+
+- `parse_write` table: verbatim remainder incl. interior/trailing
+  spaces per Lane 1 decision, missing text → `Usage`, control-byte
+  path → `InvalidPath`, over-cap text → `FileTooLarge` preflight
+  with zero backend calls.
+- Mapping totality: every `VfsError` code `-1..-48, -99` maps to
+  exactly one rendered string; the four new variants render
+  byte-exact; unknown/positive → `Io`, never conditional.
+- Stage table (11.3) against a scripted backend: Open refusal
+  (no qualifier), Write refusal after Open ok (qualifier present,
+  backend shows truncated file), short write, Close refusal after
+  Write ok (success stands), transport unavailable (conditional
+  byte-identical).
+- Persistence composition against `FaultSink` (section 10):
+  fail-Nth-write during the verb's Write flush renders `Io`/
+  `NoSpace` as mapped, RAM fs rolled back to post-truncate state
+  (not pre-verb state — pinning 11.1 honestly), re-seed shows
+  empty file; poisoned sink second write refuses immediately.
+- Mock-mode notice: first-write volatile line renders once, only
+  in mock mode, never in sector-rpc mode.
+
+Guest (Lane 6 harness, after integration): two-boot proof per 8.7
+with `write /note.txt <text>` in boot 1, kill after Write reply,
+`cat /note.txt` byte-exact in boot 2, host image parse, fixture
+negative control; plus one scripted refusal boot (seed-failed
+image) asserting `Read-only file system` rendering and no writable
+fallback. No durability claim from same-boot readback.
+
+### 11.8 Implementation order and decisions
+
+Order: (1) Lane 1 typed-error layer (variants, mapping, exhaustive
+`write_error`) — independently landable, fixes `ls`/`cat` collapse
+too; (2) Lane 1 write door + guest arm with 11.3 stage semantics;
+(3) Lane 2 sink/RPC + registration (8.8 steps); (4) mode channel
+to shell (11.5); (5) two-boot proof. Steps 1–2 must not wait for
+persistence: the verb is correct against the mock, and mock-mode
+honesty (11.5) is the only persistence-specific shell behaviour.
+
+Decisions for the architect, with recommendations recorded above:
+atomicity option 1 vs 3 timing (11.2, recommend 1 now / 3 with D2);
+poisoned-sink code vs wart (11.4, recommend new code if census
+allows); mock-mode channel (11.5, recommend init→shell bootstrap
+flag over a new query opcode); empty-text `Usage` (11.6, recommend
+as stated). Status: planned, host-TESTED at best when implemented,
+nothing BOOTED by this section.
