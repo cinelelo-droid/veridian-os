@@ -340,6 +340,11 @@ spawn_one() {
         kill -0 "$qpid" 2>/dev/null || fail_step "spawn-qemu-exited"
         line="$(tail -c +"$((o + 1))" "$log_path" | grep -aoE "spawned [a-z0-9_]+ pid=[0-9]+" | head -1)"
         if [[ -n "$line" ]]; then SPAWN_PID="${line##*=}"; return 0; fi
+        # The ACK line is composed over several con_writes and can be
+        # split by interleaved service output (seen: `spawned h[registry]...
+        # ello pid=46`); the wait verdict is one atomic write — fall back.
+        line="$(tail -c +"$((o + 1))" "$log_path" | grep -aoE "wait pid=[0-9]+ (running|exited|killed|faulted)" | head -1)"
+        if [[ -n "$line" ]]; then line="${line#wait pid=}"; SPAWN_PID="${line%% *}"; return 0; fi
         line="$(tail -c +"$((o + 1))" "$log_path" | grep -aoE "leg run-[a-z-]+: PASS" | head -1)"
         if [[ -n "$line" ]]; then line="${line#leg run-}"; SPAWN_REFUSAL="${line%%:*}"; return 1; fi
         sleep 1

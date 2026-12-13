@@ -788,8 +788,8 @@ lifecycle_probe_run() {
     lp_fail() { echo "lifecycle_probe_fail=$1" >> "$cmd_side"; say "lifecycle-probe FAIL at $1"; return 1; }
     o="$(wc -c < "$log_path" | tr -d ' ')"
     printf 'run hello\n' >&8
-    lp_wait "spawned hello pid=" "$o" || { lp_fail run-hello; return 1; }
-    pid="$(tail -c +"$((o + 1))" "$log_path" | grep -aoE "spawned hello pid=[0-9]+" | head -1 | grep -oE "[0-9]+$")"
+    lp_wait "wait pid=" "$o" || { lp_fail run-hello; return 1; }
+    pid="$(tail -c +"$((o + 1))" "$log_path" | grep -aoE "wait pid=[0-9]+ running" | head -1 | grep -oE "[0-9]+")"
     [[ -n "$pid" ]] || { lp_fail hello-pid; return 1; }
     o="$(wc -c < "$log_path" | tr -d ' ')"
     printf 'ps\n' >&8
@@ -802,9 +802,8 @@ lifecycle_probe_run() {
     lp_wait "pid $pid kill hello" "$o" || { lp_fail ps-killed; return 1; }
     o="$(wc -c < "$log_path" | tr -d ' ')"
     printf 'run bye 7\n' >&8
-    lp_wait "spawned bye pid=" "$o" || { lp_fail relaunch; return 1; }
-    kpid="$(tail -c +"$((o + 1))" "$log_path" | grep -aoE "spawned bye pid=[0-9]+" | head -1 | grep -oE "[0-9]+$")"
-    lp_wait "wait pid=$kpid exited code=7" "$o" || { lp_fail relaunch-exit7; return 1; }
+    lp_wait "exited code=7" "$o" || { lp_fail relaunch-exit7; return 1; }
+    kpid="$(tail -c +"$((o + 1))" "$log_path" | grep -aoE "wait pid=[0-9]+ exited code=7" | head -1 | grep -oE "[0-9]+" | head -1)"
     echo "lifecycle_probe=PASS hello=$pid relaunch=$kpid" >> "$cmd_side"
     say "lifecycle-probe PASS: hello pid=$pid live, killed, relaunch bye pid=$kpid exited 7"
     return 0
