@@ -49,9 +49,9 @@ done
 mkdir -p "$rr/logs"
 {
     echo '[R02BI3B] smp=1 semantics BspOnly mask=0x1 zero AP targets'
-    echo 'PHASE2. platform manifest frozen'
-    echo 'device broker initialized'
-    echo 'reservation self-test passed'
+    echo '[PHASE2] platform manifest frozen ioapics=1 mask=0x1 installed=true'
+    echo '[PHASE2] device broker initialized devices=1'
+    echo '[PMM] reservation self-test passed (17 ranges)'
 } >"$rr/logs/r02bi3ar2-smp${smp}.log"
 {
     echo 'timestamp_start=2026-01-01T00:00:00+00:00'
@@ -80,9 +80,9 @@ if [[ "$mode" == "run" ]]; then
     mkdir -p "$out/logs"
     {
         echo '[R02BI3B] smp=1 semantics BspOnly mask=0x1 zero AP targets'
-        echo 'PHASE2. platform manifest frozen'
-        echo 'device broker initialized'
-        echo 'reservation self-test passed'
+        echo '[PHASE2] platform manifest frozen ioapics=1 mask=0x1 installed=true'
+        echo '[PHASE2] device broker initialized devices=1'
+        echo '[PMM] reservation self-test passed (17 ranges)'
     } >"$out/logs/r02bi3ar2-smp${smp}.log"
     {
         echo 'timestamp_start=2026-01-01T00:00:00+00:00'
@@ -106,6 +106,7 @@ if [[ -n "${STUB_WS4_ACCEL:-}" ]]; then
     accel="$STUB_WS4_ACCEL"
 fi
 env_backend="${STUB_WS4_ENV_BACKEND:-${STUB_BACKEND:-LINUX-KVM}}"
+case "$accel" in kvm) stub_cpu="host,migratable=off" ;; tcg) stub_cpu="max" ;; *) stub_cpu="UNKNOWN" ;; esac
 drop_list=" ${STUB_WS4_DROP:-} "
 drop_list="${drop_list//,/ }"
 emit_ws4() {
@@ -120,7 +121,7 @@ if [[ "$ws4_mode" != "none" ]]; then
         emit_ws4 runner_exit "ws4_runner_exit=${STUB_WS4_RUNNER_EXIT:-${runner_rc:-124}}"
         emit_ws4 wall_time_ns "ws4_wall_time_ns=${STUB_WS4_NS:-90000000000}"
         emit_ws4 wall_time_ms "ws4_wall_time_ms=${STUB_WS4_MS:-90000}"
-        emit_ws4 env_string "ws4_env_string=WS4-CANON-1|qemu=${STUB_WS4_QEMU:-8.2.2}|accel=${accel}|cpu=host,migratable=off|machine=q35|mem=256M|smp=${smp}|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=${env_backend}|host=${STUB_WS4_HOST:-6.8.0-test}"
+        emit_ws4 env_string "ws4_env_string=WS4-CANON-1|qemu=${STUB_WS4_QEMU:-8.2.2}|accel=${accel}|cpu=${stub_cpu}|machine=q35|mem=256M|smp=${smp}|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=${env_backend}|host=${STUB_WS4_HOST:-6.8.0-test}"
         emit_ws4 recorded_at "ws4_recorded_at=${STUB_WS4_RECORDED_AT:-2026-01-01T00:01:30Z}"
     } >>"$sidecar"
 fi

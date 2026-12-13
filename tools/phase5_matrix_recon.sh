@@ -32,7 +32,8 @@ MARKERS=(
 
 verify_log() {
   local log="$1" m bad=0
-  for m in "${MARKERS[@]}"; do grep -qF "$m" "$log" || bad=1; done
+  # Positive markers anchor at line start (echoed/quoted lines must not pass).
+  for m in "${MARKERS[@]}"; do awk -v m="$m" 'index($0,m)==1{f=1} END{exit !f}' "$log" || bad=1; done
   grep -q "#PF DEBUG" "$log" && bad=1
   return $bad
 }

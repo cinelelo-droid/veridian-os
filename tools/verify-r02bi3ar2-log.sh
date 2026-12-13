@@ -72,6 +72,11 @@ done
 fail(){ echo "FAIL: $*" >&2; exit 1; }
 pass(){ echo "PASS: $*"; }
 has(){ grep -Fq "$1" "$log"; }
+# Positive evidence must anchor at line start: one echoed/quoted line
+# containing every marker must not pass. Forbidden checks keep
+# substring has() (fail-closed).
+has_anchor(){ awk -v m="$1" 'index($0,m)==1{f=1} END{exit !f}' "$log"; }
+has_token_on(){ awk -v p="$1" -v t="$2" 'index($0,p)==1 && index($0,t)>0{f=1} END{exit !f}' "$log"; }
 
 # Panic / hard faults forbidden except explicit post-INIT terminal mode.
 if [[ "$mode" != "PostInitTerminal" && "$mode" != "post-init-terminal" ]]; then
@@ -132,7 +137,7 @@ verify_quadruple_order() {
       if (first_epoch[id] == "") { first_epoch[id]=ep; }
       else if (first_epoch[id] != ep) { print "inconsistent attempt_epoch for logical_id " id; fail=1; }
     }
-    /\[R02BI3AR2\] AP Online arbitration won/ {
+    /^\[R02BI3AR2\] AP Online arbitration won/ {
       id = match_id(); ep = match_epoch();
       if (id == "") { print "missing logical_id in won marker"; fail=1; next; }
       ep_ok(id, ep);
@@ -145,7 +150,7 @@ verify_quadruple_order() {
       won_count++;
       n_aps++;
     }
-    /\[R02BI3AR2\] Online commit completed/ {
+    /^\[R02BI3AR2\] Online commit completed/ {
       id = match_id(); ep = match_epoch();
       if (id == "") { print "missing logical_id in commit marker"; fail=1; next; }
       ep_ok(id, ep);
@@ -154,14 +159,14 @@ verify_quadruple_order() {
       next_expected[id]="mask";
       commit_count++;
     }
-    /\[R02BI3AR2\] online mask updated/ {
+    /^\[R02BI3AR2\] online mask updated/ {
       id = match_id(); ep = match_epoch();
       if (id == "") { print "missing logical_id in mask marker"; fail=1; next; }
       ep_ok(id, ep);
       if (next_expected[id] != "mask") { print "effect/mask before commit (logical_id " id ")"; fail=1; }
       next_expected[id]="honor";
     }
-    /\[R02BI3AR2\] AP deadline honored/ {
+    /^\[R02BI3AR2\] AP deadline honored/ {
       id = match_id(); ep = match_epoch();
       if (id == "") { print "missing logical_id in honored marker"; fail=1; next; }
       ep_ok(id, ep);
@@ -194,19 +199,19 @@ verify_quadruple_order() {
 
 # --- Calibration + HPET restore before first INIT (reuse I.3A-F ordering) ---
 check_calibration() {
-  has '[R02BI3AF] frequency source selected source=' || fail "missing frequency source"
-  has 'frequency_hz=' || fail "missing frequency_hz"
-  if has 'source=hpet-calibrated'; then
-    has '[R02BI3AF] HPET configuration restore verified' || fail "missing restore verified"
-    restore_line=$(grep -n 'HPET configuration restore verified' "$log" | head -1 | cut -d: -f1)
-    if grep -qE 'INIT deadline honored|stage=InitSent' "$log"; then
-      init_line=$(grep -nE 'INIT deadline honored|stage=InitSent' "$log" | head -1 | cut -d: -f1)
+  has_anchor '[R02BI3AF] frequency source selected source=' || fail "missing frequency source"
+  has_token_on '[R02BI3AF] frequency source selected' 'frequency_hz=' || fail "missing frequency_hz"
+  if has_token_on '[R02BI3AF] frequency source selected' 'source=hpet-calibrated'; then
+    has_anchor '[R02BI3AF] HPET configuration restore verified' || fail "missing restore verified"
+    restore_line=$(grep -n '^\[R02BI3AF\] HPET configuration restore verified' "$log" | head -1 | cut -d: -f1)
+    if grep -qE '^\[R02BI3A\].*(INIT deadline honored|stage=InitSent)' "$log"; then
+      init_line=$(grep -nE '^\[R02BI3A\].*(INIT deadline honored|stage=InitSent)' "$log" | head -1 | cut -d: -f1)
       [[ "$restore_line" -lt "$init_line" ]] || fail "INIT before HPET restore"
     fi
   else
-    has 'source=cpuid-0x15' || has 'source=cpuid-0x16' || fail "unknown frequency source"
+    has_token_on '[R02BI3AF] frequency source selected' 'source=cpuid-0x15' || has_token_on '[R02BI3AF] frequency source selected' 'source=cpuid-0x16' || fail "unknown frequency source"
   fi
-  has '[R02BI3AF] calibration protocol passed' || fail "missing calibration protocol passed"
+  has_anchor '[R02BI3AF] calibration protocol passed' || fail "missing calibration protocol passed"
   has 'calibration rejected' && fail "unexpected calibration rejected"
   has 'restore unproven' && fail "unexpected restore unproven"
   has 'clock unavailable' && fail "unexpected clock unavailable"
@@ -253,7 +258,7 @@ case "$mode" in
 
     # Exact AP count == number of distinct suffixed won markers.
     set +e
-    actual_count=$(grep -cE '\[R02BI3AR2\] AP Online arbitration won' "$log")
+    actual_count=$(grep -cE '^\[R02BI3AR2\] AP Online arbitration won' "$log")
     set -e
     [[ "$actual_count" == "$expect_aps" ]] || fail "AP won count actual=$actual_count expected=$expect_aps"
 
@@ -261,25 +266,25 @@ case "$mode" in
     ;;
 
   PostInitTerminal|post-init-terminal)
-    has '[R02BI3AF] frequency source selected source=' || fail "missing frequency source"
+    has_anchor '[R02BI3AF] frequency source selected source=' || fail "missing frequency source"
     check_calibration
-    has 'BSP terminal arbitration won' || fail "missing terminal arbitration marker"
-    has 'post-INIT deadline timeout is terminal' || fail "missing terminal span marker"
+    has_anchor '[R02BI3AR2] BSP terminal arbitration won' || fail "missing terminal arbitration marker"
+    has_anchor '[R02BI3AR2] post-INIT deadline timeout is terminal' || fail "missing terminal span marker"
     # After terminal, only exact late rejection is permitted.
     has 'AP Online arbitration won' && fail "authorization after terminal"
     has 'Online commit completed' && fail "commit after terminal"
     has 'final online mask' && fail "final mask after terminal"
     if [[ -n "$expect_previous" ]]; then
-      has "previous=$expect_previous" || has "prior=$expect_previous" \
+      has_token_on '[R02BI3AR2] BSP terminal arbitration won' "previous=$expect_previous" || has_token_on '[R02BI3AR2] BSP terminal arbitration won' "prior=$expect_previous" \
         || fail "missing expected previous state: $expect_previous"
     fi
     pass "R2 PostInitTerminal${expect_previous:+ previous=$expect_previous}"
     ;;
 
   PreInitRejectedRestored|pre-init-rejected-restored)
-    has 'calibration rejected reason=' || fail "missing calibration reject"
-    has 'restore=verified' || fail "missing verified restore"
-    has 'BSP-only before INIT' || fail "missing BSP-only"
+    has_anchor '[R02BI3AF] calibration rejected reason=' || fail "missing calibration reject"
+    has_token_on '[R02BI3AF] calibration rejected' 'restore=verified' || fail "missing verified restore"
+    has_token_on '[R02BI3AF] calibration rejected' 'BSP-only before INIT' || fail "missing BSP-only"
     # `bootstrap clock unavailable error=CalibrationFailed` is the legitimate
     # downstream report of a calibration-unstable rejection (the R02BI3A layer
     # reports no clock after the rejection), so it is permitted here — matching
@@ -292,11 +297,11 @@ case "$mode" in
 
   ProductionProfile|production-profile)
     [[ -n "$profile" ]] || fail "ProductionProfile requires --profile"
-    has '[R02BI3AF] frequency source selected source=' || fail "missing frequency source"
+    has_anchor '[R02BI3AF] frequency source selected source=' || fail "missing frequency source"
     check_calibration
     case "$profile" in
       r02b-i3ar2-linearizable)
-        has 'final online mask' || fail "missing final online mask for profile $profile"
+        has_anchor '[R02BI3AR2] final online mask' || fail "missing final online mask for profile $profile"
         ;;
       *)
         fail "unknown production profile: $profile"

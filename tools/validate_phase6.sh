@@ -65,7 +65,7 @@ fi
 # --- 04: r01a-host suite ---------------------------------------------------
 R01A_LOG="$(mktemp)"
 (cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path "$WT/kernel/tests/r01a-host/Cargo.toml" --no-fail-fast -- --test-threads=1 >"$R01A_LOG" 2>&1)
-if grep -q 'test result: ok' "$R01A_LOG" && ! grep -q 'test result: FAILED' "$R01A_LOG"; then
+if grep -q '^test result: ok' "$R01A_LOG" && ! grep -q 'test result: FAILED' "$R01A_LOG"; then
   ok 04 "r01a-host suite green (0 failed)"
 else
   bad 04 "r01a-host suite green (0 failed)"
@@ -74,7 +74,7 @@ fi
 # --- 05: phase5 component suites ------------------------------------------
 P5_LOG="$(mktemp)"
 (cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path "$WT/kernel/tests/phase5-component-manifest/Cargo.toml" --no-fail-fast -- --test-threads=1 >"$P5_LOG" 2>&1)
-GREEN_LINES="$(grep -c 'test result: ok' "$P5_LOG")"
+GREEN_LINES="$(grep -c '^test result: ok' "$P5_LOG")"
 FAILED_LINES="$(grep -c 'test result: FAILED' "$P5_LOG")"
 if [ "$FAILED_LINES" = "0" ] && [ "$GREEN_LINES" -ge 2 ]; then
   ok 05 "phase5 component suite green (lib + integration, 0 failed)"
@@ -94,7 +94,7 @@ fi
 # --- 07: broker delivery invariants ---------------------------------------
 BROKER_LOG="$(mktemp)"
 (cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path "$WT/kernel/tests/r01a-host/Cargo.toml" --no-fail-fast -- --test-threads=1 broker_delivery >"$BROKER_LOG" 2>&1)
-if grep -q 'test result: ok' "$BROKER_LOG" && ! grep -q 'test result: FAILED' "$BROKER_LOG"; then
+if grep -q '^test result: ok' "$BROKER_LOG" && ! grep -q 'test result: FAILED' "$BROKER_LOG"; then
   ok 07 "broker delivery (INV-SYM) invariants green"
 else
   bad 07 "broker delivery (INV-SYM) invariants green"
@@ -103,7 +103,7 @@ fi
 # --- 08: component gates (R-14 + collection + resolution) ------------------
 COMP_LOG="$(mktemp)"
 (cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path "$WT/kernel/tests/phase5-component-manifest/Cargo.toml" --no-fail-fast -- --test-threads=1 component::collection component::consumer >"$COMP_LOG" 2>&1)
-if grep -q 'test result: ok' "$COMP_LOG" && ! grep -q 'test result: FAILED' "$COMP_LOG"; then
+if grep -q '^test result: ok' "$COMP_LOG" && ! grep -q 'test result: FAILED' "$COMP_LOG"; then
   ok 08 "component gates green (R-14, collection, consumer resolution)"
 else
   bad 08 "component gates green (R-14, collection, consumer resolution)"
@@ -140,12 +140,12 @@ fi
 # --- 11/12: boot evidence markers ------------------------------------------
 RT_EV="$WT/kernel/logs/solo-integration/roottask-boot.cmd.txt"
 PS_EV="$WT/kernel/logs/solo-integration/provider-swap-boot.cmd.txt"
-if [ -f "$RT_EV" ] && grep -q '\[CM\] booted 1 component(s)' "$RT_EV" && grep -q '\[RT\] retype ok' "$RT_EV"; then
+if [ -f "$RT_EV" ] && grep -q '^\[CM\] booted 1 component(s)' "$RT_EV" && grep -q '^\[RT\] retype ok' "$RT_EV"; then
   ok 11 "S4-tail boot evidence markers present"
 else
   bad 11 "S4-tail boot evidence markers present"
 fi
-if [ -f "$PS_EV" ] && grep -q '\[CM\] booted 2 component(s)' "$PS_EV" && grep -q '\[PS\] retype ok' "$PS_EV"; then
+if [ -f "$PS_EV" ] && grep -q '^\[CM\] booted 2 component(s)' "$PS_EV" && grep -q '^\[PS\] retype ok' "$PS_EV"; then
   ok 12 "S6-close boot evidence markers present"
 else
   bad 12 "S6-close boot evidence markers present"

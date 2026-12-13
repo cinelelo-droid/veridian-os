@@ -12,6 +12,17 @@ RR="${RR:-/mnt/c/Users/leo1l/.gemini/antigravity/scratch/p2-runroot}"
 MROOT="${MROOT:-kernel/logs/phase2/s10/matrix}"
 RED=0
 
+# Positive log markers anchor at line start (echoed/quoted lines must
+# not pass); #PF DEBUG stays substring (fail-closed).
+verify_log_markers() {
+    local log="$1" WRC=0
+    grep -q "#PF DEBUG" "$log" && WRC=1
+    grep -q "^\[PHASE2\] platform manifest frozen" "$log" || WRC=1
+    grep -q "^\[PHASE2\] device broker initialized" "$log" || WRC=1
+    grep -q "^\[PMM\] reservation self-test passed" "$log" || WRC=1
+    return $WRC
+}
+
 run_tier() {
     local S=$1 COUNT=$2
     local T=$MROOT/smp$S
@@ -67,21 +78,19 @@ run_tier() {
         # env_string is one anchored line (never a loose fragment
         # alternation): backend must be a canonical label at its field
         # boundary, so FOO-KVM-style prefixes fail even when accel agrees.
-        grep -qE "^ws4_env_string=WS4-CANON-1[|]qemu=[^|]+[|]accel=(kvm|tcg|UNKNOWN)[|]cpu=host,migratable=off[|]machine=q35[|]mem=256M[|]smp=$S[|]features=r02b-i3ar2-linearizable[|]timeout=90s[|]ovmf=4M[|]backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)[|]host=[^|]+$" "$SC" 2>/dev/null || WRC=1
-        local env_accel env_backend
+        grep -qE "^ws4_env_string=WS4-CANON-1[|]qemu=[^|]+[|]accel=(kvm|tcg|UNKNOWN)[|]cpu=(host,migratable=off|max|UNKNOWN)[|]machine=q35[|]mem=256M[|]smp=$S[|]features=r02b-i3ar2-linearizable[|]timeout=90s[|]ovmf=4M[|]backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)[|]host=[^|]+$" "$SC" 2>/dev/null || WRC=1
+        local env_accel env_backend env_cpu
         env_accel="$(grep -m1 '^ws4_env_string=' "$SC" 2>/dev/null | tr '|' '\n' | sed -n 's/^accel=//p' | head -n 1)"
         env_backend="$(grep -m1 '^ws4_env_string=' "$SC" 2>/dev/null | tr '|' '\n' | sed -n 's/^backend=//p' | head -n 1)"
-        case "$env_accel/$env_backend" in
-            kvm/WSL2-KVM|kvm/LINUX-KVM) ;;
-            tcg/WSL2-TCG|tcg/LINUX-TCG) ;;
-            UNKNOWN/UNKNOWN) ;;
+        env_cpu="$(grep -m1 '^ws4_env_string=' "$SC" 2>/dev/null | tr '|' '\n' | sed -n 's/^cpu=//p' | head -n 1)"
+        case "$env_accel/$env_backend/$env_cpu" in
+            kvm/WSL2-KVM/host,migratable=off|kvm/LINUX-KVM/host,migratable=off) ;;
+            tcg/WSL2-TCG/max|tcg/LINUX-TCG/max) ;;
+            UNKNOWN/UNKNOWN/UNKNOWN) ;;
             *) WRC=1 ;;
         esac
         # hard invariants for every run
-        grep -q "#PF DEBUG" "$T/$NN.log" && WRC=1
-        grep -q "PHASE2. platform manifest frozen" "$T/$NN.log" || WRC=1
-        grep -q "device broker initialized" "$T/$NN.log" || WRC=1
-        grep -q "reservation self-test passed" "$T/$NN.log" || WRC=1
+        verify_log_markers "$T/$NN.log" || WRC=1
         if [[ $WRC -ne 0 ]]; then
             echo "RED at smp$S $NN (rc=$WRC) — matrix aborted (stop-on-red)" | tee -a "$MROOT/RESULT.txt"
             return 1

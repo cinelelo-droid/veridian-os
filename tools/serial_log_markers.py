@@ -271,9 +271,23 @@ SIDECAR_KEYS = ("iter1_exit_status", "exit_status")
 SIDECAR_TIMEOUT_KEYS = ("iter1_timeout_status", "timeout_status")
 
 
+def _split_lines(text):
+    """Split on LF only, stripping one trailing CR per line (CRLF logs).
+
+    Deliberately not str.splitlines(): that also splits on VT, FF,
+    FS/GS/RS, NEL and U+2028/U+2029, so garbage bytes containing one
+    of those separators could forge an anchored marker line out of a
+    longer physical line and turn RED evidence GREEN. Serial logs are
+    LF- or CRLF-terminated; anything else stays part of its line and
+    fails the anchored patterns (fail closed).
+    """
+    return [line[:-1] if line.endswith("\r") else line
+            for line in text.split("\n")]
+
+
 def parse_serial_log(text):
     """Return marker/boot-step presence and [PTE-AUDIT] findings."""
-    lines = text.splitlines()
+    lines = _split_lines(text)
     markers = {
         name: any(pat.match(line) for line in lines)
         for name, pat in MARKER_PATTERNS.items()
@@ -339,7 +353,7 @@ def parse_serial_log(text):
 def parse_sidecar(text):
     """Parse key=value sidecar text; iter1_* keys win over overall keys."""
     fields = {}
-    for line in text.splitlines():
+    for line in _split_lines(text):
         if "=" in line:
             key, _, value = line.partition("=")
             fields[key.strip()] = value.strip()

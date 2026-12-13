@@ -13,6 +13,20 @@ rm -f "$MROOT/RESULT.txt" "$MROOT/MANIFEST.sha256"
 
 export PATH="$PATH:$HOME/.cargo/bin"
 
+# Positive markers anchor at line start (echoed/quoted lines must not pass).
+verify_log() {
+    local LOG="$1" WRC=0
+    grep -q "^\[PHASE4\] virtio-pci transport initialized" "$LOG" || WRC=1
+    grep -q "^\[PHASE4\] broker provisioned virtio-blk" "$LOG" || WRC=1
+    grep -q "^\[PHASE4\] capability handoff complete" "$LOG" || WRC=1
+    grep -q "^\[PHASE4\] ring-3 driver active" "$LOG" || WRC=1
+    grep -q "^\[PHASE4\] dma translation verified" "$LOG" || WRC=1
+    grep -q "^\[PHASE4\] single round-trip PASS" "$LOG" || WRC=1
+    grep -q "^\[PHASE4\] clean shutdown / revocation PASS" "$LOG" || WRC=1
+    grep -q "#PF DEBUG" "$LOG" && WRC=1
+    return $WRC
+}
+
 run_tier() {
     local S=$1 COUNT=$2
     local T="$MROOT/smp$S"
@@ -44,14 +58,7 @@ run_tier() {
 
         local WRC=0
         # Invariants: 7 Phase 4 markers present, zero #PF debug
-        grep -q "\[PHASE4\] virtio-pci transport initialized" "$LOG" || WRC=1
-        grep -q "\[PHASE4\] broker provisioned virtio-blk" "$LOG" || WRC=1
-        grep -q "\[PHASE4\] capability handoff complete" "$LOG" || WRC=1
-        grep -q "\[PHASE4\] ring-3 driver active" "$LOG" || WRC=1
-        grep -q "\[PHASE4\] dma translation verified" "$LOG" || WRC=1
-        grep -q "\[PHASE4\] single round-trip PASS" "$LOG" || WRC=1
-        grep -q "\[PHASE4\] clean shutdown / revocation PASS" "$LOG" || WRC=1
-        grep -q "#PF DEBUG" "$LOG" && WRC=1
+        verify_log "$LOG" || WRC=1
 
         if [[ $WRC -ne 0 ]]; then
             echo "RED at smp$S $NN (rc=$WRC) — matrix aborted (stop-on-red)" | tee -a "$MROOT/RESULT.txt"

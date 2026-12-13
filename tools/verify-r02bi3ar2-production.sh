@@ -56,6 +56,11 @@ log="$tmp_log"
 fail(){ echo "FAIL: $*" >&2; exit 1; }
 pass(){ echo "PASS: $*"; }
 has(){ grep -Fq "$1" "$log"; }
+# Positive evidence must anchor at line start: a substring match lets one
+# echoed/quoted line containing every marker forge a PASS. Forbidden/
+# unexpected checks keep substring has() (fail-closed). Real serial
+# markers are emitted at line start (verified in kernel/logs).
+has_anchor(){ awk -v m="$1" 'index($0,m)==1{f=1} END{exit !f}' "$log"; }
 
 case "$profile" in
   r01c2-smp-migration)
@@ -67,7 +72,7 @@ case "$profile" in
     # compiled out of this build, so this is the pre-existing documented state,
     # unchanged by R2. Assert the documented reachable state: fixture registered
     # with no fault/panic.
-    has '[R01C2] fixture registered' || fail "missing documented reachable marker: fixture registered"
+    has_anchor '[R01C2] fixture registered' || fail "missing documented reachable marker: fixture registered"
     for bad in '#PF' '#UD' 'panic' 'KERNEL PANIC'; do
       has "$bad" && fail "forbidden: $bad"
     done
@@ -84,7 +89,7 @@ case "$profile" in
       '[R01D] concurrent requests serialized safely' \
       '[R01D] all TLB acknowledgment tests passed'
     do
-      has "$m" || fail "missing marker: $m"
+      has_anchor "$m" || fail "missing marker: $m"
     done
     for bad in 'KERNEL PANIC' '#PF DEBUG' '#UD' 'TLB.*failed' 'TimedOut'; do
       grep -Eq "$bad" "$log" && fail "forbidden: $bad"
@@ -93,9 +98,9 @@ case "$profile" in
     ;;
 
   r01d-tlb-ack-timeout)
-    has '[R01D] timeout prevented unsafe reclamation' || fail "missing timeout-prevention marker"
-    has '[R01D] controlled timeout leaves reclamation forbidden; halting by contract' || fail "missing controlled-halt marker"
-    has 'KERNEL PANIC' || fail "missing KERNEL PANIC (terminal timeout)"
+    has_anchor '[R01D] timeout prevented unsafe reclamation' || fail "missing timeout-prevention marker"
+    has_anchor '[R01D] controlled timeout leaves reclamation forbidden; halting by contract' || fail "missing controlled-halt marker"
+    has_anchor 'KERNEL PANIC' || fail "missing KERNEL PANIC (terminal timeout)"
     pass "production r01d-tlb-ack-timeout"
     ;;
 
@@ -109,7 +114,7 @@ case "$profile" in
       '[llm_agent] Booting...' \
       '[vision_agent] Booting...'
     do
-      has "$m" || fail "missing marker: $m"
+      has_anchor "$m" || fail "missing marker: $m"
     done
     for bad in '#PF' '#UD' 'panic' 'timeout'; do
       has "$bad" && fail "forbidden: $bad"

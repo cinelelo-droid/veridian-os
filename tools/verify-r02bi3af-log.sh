@@ -49,6 +49,16 @@ done
 fail(){ echo "FAIL: $*" >&2; exit 1; }
 pass(){ echo "PASS: $*"; }
 has(){ grep -Fq "$1" "$log"; }
+# Positive evidence must anchor at line start: one echoed/quoted line
+# containing every marker must not forge a PASS. Forbidden/unexpected
+# checks keep substring has() (fail-closed).
+has_anchor(){ awk -v m="$1" 'index($0,m)==1{f=1} END{exit !f}' "$log"; }
+# Mid-line token (frequency_hz=, restore=verified, BSP-only) counts only
+# on a line that itself starts with the anchored [R02BI3AF] marker prefix
+# (BSP-only also emitted under [R02BI3AF0] in real logs).
+has_af_token(){ awk -v t="$1" 'index($0,"[R02BI3AF]")==1 && index($0,t)>0{f=1} END{exit !f}' "$log"; }
+has_bsp_only(){ awk '(index($0,"[R02BI3AF]")==1 || index($0,"[R02BI3AF0]")==1) && index($0,"BSP-only before INIT")>0{f=1} END{exit !f}' "$log"; }
+has_init_evidence(){ grep -qE '^\[(R02BI3A|R02A1)\].*(INIT deadline honored|stage=InitSent)' "$log"; }
 
 # Panic / hard faults forbidden except explicit post-INIT terminal mode.
 if [[ "$mode" != "PostInitTerminal" && "$mode" != "post-init-terminal" ]]; then
@@ -73,8 +83,8 @@ normalize_mask() {
 count_ap_online() {
   # Exclusive I.3A AP Online honor line — does not count BSP OnlinePublished.
   # Zero matches is a valid count (smp=1), not a soft-skipped check.
-  if grep -q 'AP progress deadlines honored .* stage=Online' "$log"; then
-    grep -c 'AP progress deadlines honored .* stage=Online' "$log"
+  if grep -q '^\[R02BI3A\] AP progress deadlines honored .* stage=Online' "$log"; then
+    grep -c '^\[R02BI3A\] AP progress deadlines honored .* stage=Online' "$log"
   else
     printf '0'
   fi
@@ -82,11 +92,11 @@ count_ap_online() {
 
 last_userland_mask() {
   # Last topology publication before userland.
-  if ! grep -qE 'OBSERVE_BEFORE_USERLAND selected_mask=0x[0-9a-fA-F]+' "$log"; then
+  if ! grep -qE '^\[R02A1\] OBSERVE_BEFORE_USERLAND selected_mask=0x[0-9a-fA-F]+' "$log"; then
     return 1
   fi
   local line
-  line=$(grep -E 'OBSERVE_BEFORE_USERLAND selected_mask=0x[0-9a-fA-F]+' "$log" | tail -1)
+  line=$(grep -E '^\[R02A1\] OBSERVE_BEFORE_USERLAND selected_mask=0x[0-9a-fA-F]+' "$log" | tail -1)
   printf '%s' "$line" | grep -oE 'selected_mask=0x[0-9a-fA-F]+' | head -1 | cut -d= -f2
 }
 
@@ -116,7 +126,7 @@ assert_exact_mask() {
     elif [[ "$seen" != "$nm" ]]; then
       fail "contradictory OBSERVE_BEFORE_USERLAND masks: $seen vs $nm"
     fi
-  done < <(grep -oE 'OBSERVE_BEFORE_USERLAND selected_mask=0x[0-9a-fA-F]+' "$log" | sed 's/.*selected_mask=//')
+  done < <(grep -oE '^\[R02A1\] OBSERVE_BEFORE_USERLAND selected_mask=0x[0-9a-fA-F]+' "$log" | sed 's/.*selected_mask=//')
 }
 
 case "$mode" in
@@ -124,30 +134,30 @@ case "$mode" in
     [[ -n "$expect_aps" ]] || fail "Success requires --expect-aps"
     [[ -n "$expect_mask" ]] || fail "Success requires --expect-mask"
 
-    has '[R02BI3AF] frequency source selected source=' || fail "missing frequency source"
-    has 'frequency_hz=' || fail "missing frequency_hz"
+    has_anchor '[R02BI3AF] frequency source selected source=' || fail "missing frequency source"
+    has_af_token 'frequency_hz=' || fail "missing frequency_hz"
 
-    if has 'source=hpet-calibrated'; then
-      has '[R02BI3AF] HPET calibration required' || fail "missing HPET required"
-      has '[R02BI3AF] temporary HPET calibration transaction entered' || fail "missing txn"
-      has '[R02BI3AF] calibration samples stable samples=5' || fail "missing stable samples=5"
-      has '[R02BI3AF] HPET configuration restore verified' || fail "missing restore verified"
+    if has_af_token 'source=hpet-calibrated'; then
+      has_anchor '[R02BI3AF] HPET calibration required' || fail "missing HPET required"
+      has_anchor '[R02BI3AF] temporary HPET calibration transaction entered' || fail "missing txn"
+      has_anchor '[R02BI3AF] calibration samples stable samples=5' || fail "missing stable samples=5"
+      has_anchor '[R02BI3AF] HPET configuration restore verified' || fail "missing restore verified"
       # Frequency non-zero in hpet-calibrated selection line
-      grep -E 'source=hpet-calibrated frequency_hz=[1-9][0-9]*' "$log" >/dev/null \
+      grep -E '^\[R02BI3AF\] frequency source selected source=hpet-calibrated frequency_hz=[1-9][0-9]*' "$log" >/dev/null \
         || fail "zero or missing calibrated frequency"
       # Restore before first INIT honor / InitSent (when INIT appears).
-      restore_line=$(grep -n 'HPET configuration restore verified' "$log" | head -1 | cut -d: -f1)
-      if grep -qE 'INIT deadline honored|stage=InitSent' "$log"; then
-        init_line=$(grep -nE 'INIT deadline honored|stage=InitSent' "$log" | head -1 | cut -d: -f1)
+      restore_line=$(grep -n '^\[R02BI3AF\] HPET configuration restore verified' "$log" | head -1 | cut -d: -f1)
+      if has_init_evidence; then
+        init_line=$(grep -nE '^\[(R02BI3A|R02A1)\].*(INIT deadline honored|stage=InitSent)' "$log" | head -1 | cut -d: -f1)
         [[ "$restore_line" -lt "$init_line" ]] || fail "INIT before restore"
       fi
-    elif has 'source=cpuid-0x15' || has 'source=cpuid-0x16'; then
+    elif has_af_token 'source=cpuid-0x15' || has_af_token 'source=cpuid-0x16'; then
       :
     else
       fail "unknown frequency source"
     fi
 
-    has '[R02BI3AF] calibration protocol passed' || fail "missing protocol passed"
+    has_anchor '[R02BI3AF] calibration protocol passed' || fail "missing protocol passed"
     has 'calibration rejected' && fail "unexpected reject"
     has 'restore unproven' && fail "unexpected restore unproven"
     has 'clock unavailable' && fail "unexpected clock unavailable"
@@ -160,9 +170,9 @@ case "$mode" in
     ;;
 
   PreInitRejectedRestored|pre-init-rejected-restored|RejectedRestored)
-    has '[R02BI3AF] calibration rejected reason=' || fail "missing reject"
-    has 'restore=verified' || fail "missing verified restore"
-    has 'BSP-only before INIT' || fail "missing BSP-only"
+    has_anchor '[R02BI3AF] calibration rejected reason=' || fail "missing reject"
+    has_af_token 'restore=verified' || fail "missing verified restore"
+    has_bsp_only || fail "missing BSP-only"
     has 'restore unproven' && fail "unexpected restore unproven"
     has 'INIT deadline honored' && fail "unexpected INIT"
     has 'SIPI deadline honored' && fail "unexpected SIPI"
@@ -172,8 +182,8 @@ case "$mode" in
     ;;
 
   RestoreUnproven|restore-unproven)
-    has '[R02BI3AF] calibration restore unproven' || fail "missing restore unproven"
-    has 'BSP-only before INIT' || fail "missing BSP-only"
+    has_anchor '[R02BI3AF] calibration restore unproven' || fail "missing restore unproven"
+    has_bsp_only || fail "missing BSP-only"
     has 'restore=verified' && fail "unexpected verified restore path"
     has 'INIT deadline honored' && fail "unexpected INIT"
     has 'SIPI deadline honored' && fail "unexpected SIPI"
@@ -183,17 +193,17 @@ case "$mode" in
     ;;
 
   PostInitTerminal|post-init-terminal)
-    has '[R02BI3AF] frequency source selected source=' || fail "missing frequency"
+    has_anchor '[R02BI3AF] frequency source selected source=' || fail "missing frequency"
     # Prefer HPET path evidence when present
-    if has 'source=hpet-calibrated'; then
-      has '[R02BI3AF] HPET configuration restore verified' || fail "missing restore before INIT"
-      restore_line=$(grep -n 'HPET configuration restore verified' "$log" | head -1 | cut -d: -f1)
-      grep -qE 'INIT deadline honored|stage=InitSent' "$log" || fail "missing INIT for post-INIT fault"
-      init_line=$(grep -nE 'INIT deadline honored|stage=InitSent' "$log" | head -1 | cut -d: -f1)
+    if has_af_token 'source=hpet-calibrated'; then
+      has_anchor '[R02BI3AF] HPET configuration restore verified' || fail "missing restore before INIT"
+      restore_line=$(grep -n '^\[R02BI3AF\] HPET configuration restore verified' "$log" | head -1 | cut -d: -f1)
+      has_init_evidence || fail "missing INIT for post-INIT fault"
+      init_line=$(grep -nE '^\[(R02BI3A|R02A1)\].*(INIT deadline honored|stage=InitSent)' "$log" | head -1 | cut -d: -f1)
       [[ "$restore_line" -lt "$init_line" ]] || fail "INIT before restore"
     fi
     if [[ -n "$expect_stage" ]]; then
-      has "$expect_stage" || fail "missing expected stage token: $expect_stage"
+      awk -v t="$expect_stage" 'index($0,"[")==1 && index($0,t)>0{f=1} END{exit !f}' "$log" || fail "missing expected stage token: $expect_stage"
     fi
     pass "I.3A-F PostInitTerminal"
     ;;

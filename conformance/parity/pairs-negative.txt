@@ -17,6 +17,23 @@
 #   The mutant must fail the three lapse legs. This is a *negative control*,
 #   never a parity claim: the pair is registered here, not in `pairs.txt`.
 #
+# STATE ON THIS TREE (solo-integration, wave47): the whole
+# `conformance/assist` crate is ABSENT here — this manifest was ported with
+# the parity gate (48307b287) but the suite, its pinned table and the mutant
+# table were not, so the regeneration command above cannot run on this line
+# and `--self-test` reports MISSING-NEGATIVE-CONTROL (exit 2). The tables
+# must not be fabricated or copied in without the suite that produces them.
+# What the assist lane must land to clear it, in order:
+#   1. `conformance/assist` itself (ASSIST-CONF v2 runner + contract model,
+#      incl. `Mutation::StickyPull` and the `assist-conf` bin);
+#   2. `conformance/assist/expected/model.txt` pinned from that model
+#      (clearing the `tool-tag-grammar` drift below in the model, not by
+#      regenerating the pin to match a red);
+#   3. `conformance/assist/expected/model-mutant-sticky-pull.txt` from
+#      `cargo run --manifest-path conformance/assist/Cargo.toml --bin
+#      assist-conf -- --mutation sticky-pull`;
+#   4. then `--self-test` must show this pair DIVERGENT with findings>=1.
+#
 # WHAT THE DIFF CONTAINS TODAY (honest superset):
 #   4 findings, not 3. `abort-lapses-pull`, `err-lapses-pull` and
 #   `reset-clears-state` are the injected clause; `tool-tag-grammar` is a

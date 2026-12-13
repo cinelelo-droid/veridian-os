@@ -23,9 +23,13 @@
 #
 # Exit codes (identical to the checker's, so CI needs no translation):
 #   0  every pair IDENTICAL and the checker's tests pass
-#   1  a pair DIVERGENT (or the checker's tests fail, or --self-test failed)
-#   2  unusable input — unreadable/malformed table, two different suites, or a
-#      manifest line that does not name an existing table
+#   1  a pair DIVERGENT (or the checker's tests fail, or --self-test found a
+#      mutant/negative pair the checker did not discriminate)
+#   2  unusable input — unreadable/malformed table, two different suites, a
+#      manifest line that does not name an existing table, or a declared
+#      negative-control table that is missing from the tree (labelled
+#      MISSING-NEGATIVE-CONTROL; the discrimination legs may all have passed,
+#      but a control that cannot run is not a control — see pairs-negative.txt)
 #
 # `--self-test` is the reason this is a gate and not a formality: for every
 # manifest pair it builds two mutated copies of the first table — a flipped
@@ -39,6 +43,30 @@ set -uo pipefail
 
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$project_root"
+
+# Toolchain pin: cargo runs from a neutral directory below (to escape the
+# repo-root .cargo/config.toml), which also escapes rust-toolchain.toml
+# discovery — on a fresh host with no rustup default configured, the rustup
+# proxy then fails with "no default toolchain configured" before the gate
+# measures anything. Export the repo's pinned channel explicitly so the
+# checker builds with the same toolchain as every other gate. An explicit
+# caller-provided RUSTUP_TOOLCHAIN wins; a non-rustup cargo ignores the var.
+if [[ -z "${RUSTUP_TOOLCHAIN:-}" && -f "$project_root/rust-toolchain.toml" ]]; then
+    pinned_channel="$(sed -n 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' \
+        "$project_root/rust-toolchain.toml" | head -n 1)"
+    if [[ -n "$pinned_channel" ]]; then
+        export RUSTUP_TOOLCHAIN="$pinned_channel"
+    fi
+fi
+
+# Cargo discovery: a fresh shell may not have the rustup bin dir on PATH
+# even though the toolchain is installed (check-all run 2026-12-13 failed
+# this gate with exit 127 "cargo: command not found" while every other
+# gate passed). Fall back to the standard rustup location; if cargo is
+# genuinely absent the gate still fails closed below.
+if ! command -v cargo >/dev/null 2>&1 && [[ -x "$HOME/.cargo/bin/cargo" ]]; then
+    export PATH="$HOME/.cargo/bin:$PATH"
+fi
 
 checker_manifest="$project_root/conformance/parity/Cargo.toml"
 manifest="$project_root/conformance/parity/pairs.txt"
@@ -212,6 +240,7 @@ PY
         fi
     done
     # Declared negative-control pairs: real tables that must diverge.
+    missing_negative=0
     if [[ -f "$negative_manifest" ]]; then
         while IFS= read -r line; do
             line="${line%%#*}"
@@ -226,8 +255,8 @@ PY
             [[ "$b" = /* ]] || b="$project_root/$b"
             for path in "$a" "$b"; do
                 if [[ ! -f "$path" ]]; then
-                    echo "   $fn: negative pair names a missing table: $path" >&2
-                    failures=$((failures + 1))
+                    echo "   $fn: MISSING-NEGATIVE-CONTROL table: ${path#"$project_root"/}" >&2
+                    missing_negative=$((missing_negative + 1))
                 fi
             done
             [[ -f "$a" && -f "$b" ]] || continue
@@ -247,7 +276,18 @@ PY
     echo
     if (( failures > 0 )); then
         echo "FAIL: gate self-test — $failures check(s) did not catch what they must" >&2
+        (( missing_negative > 0 )) && \
+            echo "FAIL: gate self-test — additionally $missing_negative declared negative-control table(s) missing (MISSING-NEGATIVE-CONTROL)" >&2
         exit 1
+    fi
+    if (( missing_negative > 0 )); then
+        # Distinct from a discrimination failure: every mutant leg above was
+        # caught, but a declared control could not run at all because its
+        # tables are absent from the tree. That is unusable input (exit 2),
+        # not evidence the checker is blind — and not a pass either. What the
+        # owning lane must land is documented in pairs-negative.txt.
+        echo "FAIL: gate self-test — MISSING-NEGATIVE-CONTROL: $missing_negative declared table(s) absent from the tree; discrimination legs passed but the declared control did not run (see conformance/parity/pairs-negative.txt)" >&2
+        exit 2
     fi
     echo "PASS: gate self-test — every listed function is discriminated (1 divergent, 2 refused, negative pairs divergent)"
     exit 0

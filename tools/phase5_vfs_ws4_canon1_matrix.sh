@@ -24,21 +24,21 @@ FEAT="r02b-i3ar2-linearizable"
 # Markers per closure_boot_matrix.sh
 verify_smp1() {
   local log="$1"
-  grep -qF '[R02BI3B] smp=1 semantics BspOnly mask=0x1 zero AP targets' "$log" || return 1
-  grep -qF '[R02BI3AF0] BSP-only before INIT' "$log" || return 1
+  grep -qE '^\[R02BI3B\] smp=1 semantics BspOnly mask=0x1 zero AP targets' "$log" || return 1
+  grep -qE '^\[R02BI3AF0\] BSP-only before INIT' "$log" || return 1
   grep -Eq '^\[R02BI1\] topology frozen .*compatibility=BspOnly[[:space:]]*$' "$log" || return 1
   return 0
 }
 verify_smp2() {
   local log="$1"
-  grep -qF '[R02BI3AR2] final online mask mask=0x3 expected_aps=1' "$log" || return 1
+  grep -qE '^\[R02BI3AR2\] final online mask mask=0x3 expected_aps=1([[:space:]]|$)' "$log" || return 1
   grep -qE '^\[R02BI3AR2\] Online commit completed' "$log" || return 1
   grep -qE '^\[R02BI3AR2\] AP deadline honored' "$log" || return 1
   return 0
 }
 verify_smp4() {
   local log="$1"
-  grep -qF '[R02BI3AR2] final online mask mask=0xf expected_aps=3' "$log" || return 1
+  grep -qE '^\[R02BI3AR2\] final online mask mask=0xf expected_aps=3([[:space:]]|$)' "$log" || return 1
   grep -qE '^\[R02BI3AR2\] Online commit completed' "$log" || return 1
   grep -qE '^\[R02BI3AR2\] AP deadline honored' "$log" || return 1
   return 0

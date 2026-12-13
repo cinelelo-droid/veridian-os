@@ -30,17 +30,12 @@ done
 log="$(cat "$log_path")"
 
 contains() { [[ "$log" == *"$1"* ]]; }
-count_matches() {
-    # Count non-overlapping occurrences of fixed string
-    local s="$1"
-    local n=0
-    local rest="$log"
-    while [[ "$rest" == *"$s"* ]]; do
-        n=$((n + 1))
-        rest="${rest#*"$s"}"
-    done
-    printf '%s' "$n"
-}
+# Positive evidence must anchor at line start: one echoed/quoted line
+# containing every marker must not pass. Forbidden checks keep
+# substring contains() (fail-closed).
+has_anchor() { awk -v m="$1" 'index($0,m)==1{f=1} END{exit !f}' "$log_path"; }
+count_anchor() { awk -v m="$1" 'index($0,m)==1{n++} END{print n+0}' "$log_path"; }
+has_bsp_only() { awk '(index($0,"[R02BI3A]")==1 || index($0,"[R02BI3AF0]")==1 || index($0,"[R02BI3AF]")==1) && index($0,"BSP-only before INIT")>0{f=1} END{exit !f}' "$log_path"; }
 
 case "$mode" in
     Success)
@@ -59,23 +54,23 @@ case "$mode" in
         contains 'KERNEL PANIC' && die "unexpected kernel panic"
         missing=()
         for m in "${required[@]}"; do
-            contains "$m" || missing+=("$m")
+            has_anchor "$m" || missing+=("$m")
         done
         if [[ ${#missing[@]} -gt 0 ]]; then
             die "missing markers: ${missing[*]}"
         fi
-        online="$(count_matches '[R02BI2] AP online acknowledged')"
+        online="$(count_anchor '[R02BI2] AP online acknowledged')"
         [[ "$online" -eq "$expected_attempts" ]] || die "expected $expected_attempts AP acknowledgments, saw $online"
         ;;
     PreInitFallback)
         required=(
             '[R02BI3A] bootstrap clock unavailable'
-            'BSP-only before INIT'
         )
         missing=()
         for m in "${required[@]}"; do
-            contains "$m" || missing+=("$m")
+            has_anchor "$m" || missing+=("$m")
         done
+        has_bsp_only || missing+=('BSP-only before INIT (anchored)')
         if [[ ${#missing[@]} -gt 0 ]]; then
             die "missing markers: ${missing[*]}"
         fi
@@ -88,11 +83,11 @@ case "$mode" in
     TerminalFailure)
         required=(
             '[R02BI3A] bootstrap timeout classified'
-            'KERNEL PANIC'
+            '║            KERNEL PANIC'
         )
         missing=()
         for m in "${required[@]}"; do
-            contains "$m" || missing+=("$m")
+            has_anchor "$m" || missing+=("$m")
         done
         if [[ ${#missing[@]} -gt 0 ]]; then
             die "missing markers: ${missing[*]}"

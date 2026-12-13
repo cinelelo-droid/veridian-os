@@ -42,7 +42,12 @@ F=FAIL
 # --- marker helpers ---------------------------------------------------------
 regex_escape() { printf '%s' "$1" | sed 's/[][(){}.*+?^$|\\]/\\&/g'; }
 line_exact() { grep -Ec "^$(regex_escape "$2")[[:space:]]*$" "$1" 2>/dev/null; }
-has_marker() { grep -qF "$2" "$1" 2>/dev/null; }
+# Positive log evidence must be anchored at line start (wave47 forgery
+# sweep): a substring match lets one forged echo line carrying every
+# marker pass as boot evidence. has_substr is only for absence/forbidden
+# checks, which stay fail-closed substring.
+has_marker() { awk -v m="$2" 'index($0,m)==1{f=1} END{exit !f}' "$1" 2>/dev/null; }
+has_substr() { grep -qF "$2" "$1" 2>/dev/null; }
 
 # --- 1 lineage -------------------------------------------------------------
 br=$(git -C "$WT" rev-parse --abbrev-ref HEAD 2>/dev/null)
@@ -125,7 +130,7 @@ has_marker "$BA/amd/run01.log" '[PHASE3] iommu roundtrip PASS' && amd_rt=1
 grep -qE '#PF DEBUG' "$BA/amd/run01.log" 2>/dev/null && amd_pf=1
 has_marker "$BA/intel/run01.log" '[PHASE3] iommu roundtrip PASS' && intel_rt=1
 grep -qE '#PF DEBUG' "$BA/intel/run01.log" 2>/dev/null && intel_pf=1
-te_amd=0; has_marker "$BA/amd/run01.log" 'te_enabled_units=1' && te_amd=1
+te_amd=0; awk 'index($0,"[IOMMU]")==1 && index($0,"te_enabled_units=1"){f=1} END{exit !f}' "$BA/amd/run01.log" 2>/dev/null && te_amd=1
 t=$P
 { [ "$amd_rt" -eq 1 ] && [ "$intel_rt" -eq 1 ] && [ "$amd_pf" -eq 0 ] && [ "$intel_pf" -eq 0 ] && [ "$te_amd" -eq 1 ]; } \
   || { t=$F; fail=1; }
