@@ -118,11 +118,11 @@
 
 use crate::vbridge_contract::{
     VB_BYE_RESET, VB_BYE_SHUTDOWN, VB_CLASS_CTL, VB_CLASS_FUNC, VB_ERR_BAD_STATE,
-    VB_ERR_INFLIGHT_FULL, VB_ERR_REQ_UNKNOWN, VB_ERR_UNSUPPORTED_VERSION, VB_FEATURES_V1,
-    VB_FUNC_CLASS_BLK, VB_FUNC_CLASS_NET, VB_OP_ATTACH, VB_OP_ATTACH_ACK, VB_OP_BYE,
-    VB_OP_BYE_ACK, VB_OP_DETACH, VB_OP_DETACH_ACK, VB_OP_ERR, VB_OP_EXPORT, VB_OP_EXPORT_ACK,
-    VB_OP_FUNC_REQ, VB_OP_FUNC_RESP, VB_OP_HELLO, VB_OP_HELLO_ACK, VB_OP_PING, VB_OP_PONG,
-    VB_TAG_NONE, VB_VERSION_MAX, VB_VERSION_MIN,
+    VB_ERR_INFLIGHT_FULL, VB_ERR_REQ_UNKNOWN, VB_ERR_UNKNOWN_CLASS, VB_ERR_UNKNOWN_OP,
+    VB_ERR_UNSUPPORTED_VERSION, VB_FEATURES_V1, VB_FUNC_CLASS_BLK, VB_FUNC_CLASS_NET, VB_OP_ATTACH,
+    VB_OP_ATTACH_ACK, VB_OP_BYE, VB_OP_BYE_ACK, VB_OP_DETACH, VB_OP_DETACH_ACK, VB_OP_ERR,
+    VB_OP_EXPORT, VB_OP_EXPORT_ACK, VB_OP_FUNC_REQ, VB_OP_FUNC_RESP, VB_OP_HELLO, VB_OP_HELLO_ACK,
+    VB_OP_PING, VB_OP_PONG, VB_TAG_NONE, VB_VERSION_MAX, VB_VERSION_MIN,
 };
 
 // ── Version negotiation ──────────────────────────────────────────────
@@ -1848,6 +1848,30 @@ pub const fn route_class_family(class: u16, family: u16) -> Result<VbHandler, Vb
     }
 }
 
+/// The §6 ERR code a routing refusal answers with. Unlike the
+/// dispatch/session refusals, [`VbRouteError`] carries no `code`
+/// field, so without this mapping a future codec would re-derive
+/// it at the call site. `UnknownClass` is the contract's
+/// `VB_ERR_UNKNOWN_CLASS` ("`class` undefined at the negotiated
+/// version"). The two family failures are `VB_ERR_UNKNOWN_OP`:
+/// §6 defines that code for an op undefined for the
+/// (class, version) pair, "a reserved `func_class` EXPORT
+/// included", and the v1 accepter likewise refuses a
+/// `func_class` it does not know with `VB_ERR_UNKNOWN_OP` (see
+/// `ldd_app_contract::export_permitted`); a known family under a
+/// class that does not serve it is the same pair-undefined case.
+/// It is not `VB_ERR_FUNCTION_UNKNOWN` (unknown export-id / dead
+/// fh) nor `VB_ERR_BAD_STATE` (legal op, illegal state — routing
+/// judges no state). No wildcard arm: a new refusal variant
+/// breaks compilation until its §6 code is decided, mirroring
+/// [`vb_version_error_code`].
+pub const fn vb_route_error_code(error: VbRouteError) -> u32 {
+    match error {
+        VbRouteError::UnknownClass => VB_ERR_UNKNOWN_CLASS,
+        VbRouteError::UnknownFamily | VbRouteError::FamilyNotInClass => VB_ERR_UNKNOWN_OP,
+    }
+}
+
 // ── §5 op-space validators (pure predicates, no codec) ───────────────
 //
 // AUTHORED-IN-PLACE (wave-4 follow-up): the alpha contract's pure
@@ -2318,6 +2342,45 @@ mod tests {
         assert!(errs.contains(&VbRouteError::UnknownClass));
         assert!(errs.contains(&VbRouteError::UnknownFamily));
         assert!(errs.contains(&VbRouteError::FamilyNotInClass));
+    }
+
+    #[test]
+    fn route_error_code_table_is_exhaustive() {
+        // Every VbRouteError variant pinned to its §6 code, inside
+        // the closed 1..=VB_ERR_COUNT space, const-evaluable.
+        let table = [
+            (VbRouteError::UnknownClass, VB_ERR_UNKNOWN_CLASS, 3),
+            (VbRouteError::UnknownFamily, VB_ERR_UNKNOWN_OP, 4),
+            (VbRouteError::FamilyNotInClass, VB_ERR_UNKNOWN_OP, 4),
+        ];
+        for (error, code, literal) in table {
+            assert_eq!(vb_route_error_code(error), code);
+            assert_eq!(vb_route_error_code(error), literal);
+            assert!(
+                (1..=crate::vbridge_contract::VB_ERR_COUNT).contains(&vb_route_error_code(error))
+            );
+        }
+        const CODE: u32 = vb_route_error_code(VbRouteError::UnknownFamily);
+        assert_eq!(CODE, VB_ERR_UNKNOWN_OP);
+    }
+
+    #[test]
+    fn route_refusals_answer_their_section6_code_end_to_end() {
+        // Each refusal reachable through route_class_family maps
+        // to the documented code; routable pairs carry no code.
+        assert_eq!(
+            vb_route_error_code(route_class_family(2, VB_FUNC_CLASS_BLK).unwrap_err()),
+            VB_ERR_UNKNOWN_CLASS
+        );
+        assert_eq!(
+            vb_route_error_code(route_class_family(VB_CLASS_FUNC, 3).unwrap_err()),
+            VB_ERR_UNKNOWN_OP
+        );
+        assert_eq!(
+            vb_route_error_code(route_class_family(VB_CLASS_CTL, VB_FUNC_CLASS_BLK).unwrap_err()),
+            VB_ERR_UNKNOWN_OP
+        );
+        assert!(route_class_family(VB_CLASS_FUNC, VB_FUNC_CLASS_BLK).is_ok());
     }
 
     #[test]
