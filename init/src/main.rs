@@ -2268,11 +2268,13 @@ fn vfs_server_serve_one() {
         }
         got += 1;
     }
+    print("[vfs] got\n");
     let dec = match veridian_vfs_proto::wire_codec::decode_request(&req_buf[..frames * WIRE_FRAME_BYTES]) {
         Ok(d) => d,
         Err(_) => {
             // Undecodable frames get no reply and no dispatch;
             // decoding precedes any server mutation.
+            print("[vfs] dec err\n");
             yield_now();
             return;
         }
@@ -2292,13 +2294,16 @@ fn vfs_server_serve_one() {
     let outcome = {
         let server = unsafe { &mut *core::ptr::addr_of_mut!(VFS_SERVER_RETAINED) };
         match server {
-            Some(srv) => veridian_vfs_proto::wire_transport::serve_wire_request(
-                srv,
-                &dec,
-                None,
-                data_out,
-                reply_buf,
-            ),
+            Some(srv) => {
+                print("[vfs] serve\n");
+                veridian_vfs_proto::wire_transport::serve_wire_request(
+                    srv,
+                    &dec,
+                    None,
+                    data_out,
+                    reply_buf,
+                )
+            }
             None => {
                 yield_now();
                 return;
