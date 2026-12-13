@@ -126,6 +126,9 @@ pub mod walk;
 pub mod wire_codec;
 pub mod wire_transport;
 
+#[cfg(test)]
+mod boot_txt_read;
+
 // ---------------------------------------------------------------------------
 // Re-exports for convenience
 // ---------------------------------------------------------------------------
