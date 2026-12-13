@@ -187,6 +187,24 @@ pub const fn negotiate_version(peer_min: u16, peer_max: u16) -> Result<u16, VbVe
     negotiate_version_in(peer_min, peer_max, VB_VERSION_MIN, VB_VERSION_MAX)
 }
 
+/// The §6 ERR code a HELLO version refusal answers with. The
+/// contract gives every version failure the same wire answer —
+/// `ERR(VB_ERR_UNSUPPORTED_VERSION)` then close, whatever the
+/// typed cause — so all four [`VbVersionError`] variants map to
+/// that one code; the variant stays available locally for
+/// diagnostics and never reaches the wire. No wildcard arm: a
+/// new refusal variant breaks compilation until its §6 code is
+/// decided, mirroring the frame-length mapping in
+/// `vb_frame_bounds`.
+pub const fn vb_version_error_code(error: VbVersionError) -> u32 {
+    match error {
+        VbVersionError::NoOverlap
+        | VbVersionError::InvertedWindow
+        | VbVersionError::PeerBelowMin
+        | VbVersionError::PeerAboveMax => VB_ERR_UNSUPPORTED_VERSION,
+    }
+}
+
 /// HELLO feature negotiation: the offered set intersected with what
 /// v1 defines ([`VB_FEATURES_V1`]). Unknown bits are masked — never
 /// granted, never fatal.
@@ -870,7 +888,7 @@ impl VbSession {
                         self.ping_outstanding = None;
                         VbSessionEvent::HelloRefused {
                             error,
-                            code: VB_ERR_UNSUPPORTED_VERSION,
+                            code: vb_version_error_code(error),
                         }
                     }
                 }
@@ -16101,5 +16119,60 @@ mod tests {
             "unknown only once both copies are gone"
         );
         assert_refusal_mutated_nothing(&before, &session, format_args!("third FuncResp"));
+    }
+
+    // -- HELLO version-refusal §6 mapping (wave 47) --
+
+    #[test]
+    fn version_error_code_table_is_exhaustive_unsupported_version() {
+        // Every typed cause answers the same §6 code on the wire:
+        // ERR(VB_ERR_UNSUPPORTED_VERSION) then close. The variant
+        // is local diagnostics only.
+        for error in [
+            VbVersionError::NoOverlap,
+            VbVersionError::InvertedWindow,
+            VbVersionError::PeerBelowMin,
+            VbVersionError::PeerAboveMax,
+        ] {
+            assert_eq!(vb_version_error_code(error), VB_ERR_UNSUPPORTED_VERSION);
+            assert_eq!(vb_version_error_code(error), 2);
+            assert!((1..=crate::vbridge_contract::VB_ERR_COUNT)
+                .contains(&vb_version_error_code(error)));
+        }
+        const CODE: u32 = vb_version_error_code(VbVersionError::PeerAboveMax);
+        assert_eq!(CODE, VB_ERR_UNSUPPORTED_VERSION);
+    }
+
+    #[test]
+    fn hello_refusal_event_code_is_the_mapped_version_code() {
+        // Each refusal reachable through the frozen [1,1] window:
+        // the session event carries exactly the mapped code, the
+        // session closes terminally, and no grant is readable.
+        for (hello, want) in [
+            (VbHello::new(2, 1, u32::MAX), VbVersionError::InvertedWindow),
+            (VbHello::new(0, 0, u32::MAX), VbVersionError::PeerBelowMin),
+            (VbHello::new(2, 2, u32::MAX), VbVersionError::PeerAboveMax),
+        ] {
+            let mut session = VbSession::new();
+            assert_eq!(
+                session.on_hello(hello),
+                VbSessionEvent::HelloRefused {
+                    error: want,
+                    code: vb_version_error_code(want),
+                }
+            );
+            assert_eq!(session.state(), VbSessionState::Closed);
+            assert_eq!(session.negotiated(), None);
+        }
+        // NoOverlap is unreachable through the frozen window; it
+        // still maps through the explicit-window entry.
+        assert_eq!(
+            negotiate_hello_in(1, 1, 2, 1, u32::MAX),
+            Err(VbVersionError::NoOverlap)
+        );
+        assert_eq!(
+            vb_version_error_code(VbVersionError::NoOverlap),
+            VB_ERR_UNSUPPORTED_VERSION
+        );
     }
 }
