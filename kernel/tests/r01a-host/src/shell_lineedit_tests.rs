@@ -1132,14 +1132,15 @@ fn wave25_tab_inside_token_is_unknown_not_separator() {
 #[test]
 fn wave25_fallback_bytes_in_path_arg_parse_verbatim() {
     // Space-separated path args reach parse_ls/parse_cat verbatim;
-    // only NUL is rejected (no panic on Tab/C0/high shapes).
+    // NUL and other control bytes (< 0x20, wave47, mirroring the VFS
+    // server) are rejected as InvalidPath; high bytes parse.
     // Fallback appends at end (see above), so the stored path arg
     // carries the fallback byte in its tail, still inside the token.
     let mut ed = LineEditor::new();
     let line = routed_line_submit(&mut ed, b"ls /a\tb");
     assert_eq!(line, b"ls /ab\t");
     assert_eq!(dispatch_outcome(&line), "ls");
-    assert_eq!(parse_ls(&line), Ok(b"/ab\t".as_slice()));
+    assert_eq!(parse_ls(&line), Err(FileCmdError::InvalidPath));
     let mut ed = LineEditor::new();
     let line = routed_line_submit(&mut ed, b"cat /a\x80b");
     assert_eq!(line, b"cat /ab\x80");
@@ -2841,4 +2842,73 @@ fn wave47_mem_telemetry_layout_and_digit_bound_pinned() {
         }
         assert_eq!(20 - idx, digits, "digit count for {val}");
     }
+}
+
+#[test]
+fn wave47_error_messages_are_distinct_and_accurate() {
+    // Audit (wave47): each failure class renders its own accurate
+    // line. The one genuine gap was control bytes in a path: the
+    // shell parser accepted them (only NUL refused), the VFS server
+    // refuses < 0x20, and the guest collapsed that refusal into the
+    // conditional "VFS unavailable" notice. check_path now mirrors
+    // the server rule, so the distinct Invalid path line renders.
+    for (line, cmd, shown, want) in [
+        (
+            &b"ls /a\tb"[..],
+            &b"ls"[..],
+            &b"/a\tb"[..],
+            &b"ls: /a?b: Invalid path\r\n"[..],
+        ),
+        (
+            &b"cat /a\x01b"[..],
+            &b"cat"[..],
+            &b"/a\x01b"[..],
+            &b"cat: /a?b: Invalid path\r\n"[..],
+        ),
+        (
+            &b"cat"[..],
+            &b"cat"[..],
+            &b""[..],
+            &b"cat: missing path. Usage: cat <path>\r\n"[..],
+        ),
+        (
+            &b"ls /a /b"[..],
+            &b"ls"[..],
+            &b"/a"[..],
+            &b"Usage: ls [path]\r\n"[..],
+        ),
+        (
+            &b"cat /a /b"[..],
+            &b"cat"[..],
+            &b"/a"[..],
+            &b"Usage: cat <path>\r\n"[..],
+        ),
+    ] {
+        let parsed = if cmd == b"cat" {
+            parse_cat(line)
+        } else {
+            parse_ls(line)
+        };
+        let err = parsed.expect_err("line must refuse");
+        let out = fc_collect(|emit| write_error(emit, cmd, shown, err));
+        assert_eq!(out, want, "line {line:?}");
+    }
+    // Backend reasons stay pairwise distinct (missing vs permission
+    // vs is-directory vs not-directory vs I/O), each naming the path.
+    let mut seen: Vec<Vec<u8>> = Vec::new();
+    for err in [
+        FileCmdError::NotFound,
+        FileCmdError::Denied,
+        FileCmdError::IsDirectory,
+        FileCmdError::NotDirectory,
+        FileCmdError::Io,
+    ] {
+        let out = fc_collect(|emit| write_error(emit, b"cat", b"/x", err));
+        assert!(out.starts_with(b"cat: /x: "), "{err:?}: {out:?}");
+        assert!(!seen.contains(&out), "duplicate message for {err:?}");
+        seen.push(out);
+    }
+    // Unknown verbs and echo stay on their own dispatch arms.
+    assert_eq!(dispatch_outcome(b"frobnicate /x"), "unknown");
+    assert_eq!(dispatch_outcome(b"echo hi"), "echo-msg");
 }

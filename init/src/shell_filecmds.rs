@@ -58,7 +58,7 @@ pub enum FileCmdError {
     Usage,
     /// `cat` without a path argument.
     MissingPath,
-    /// Path contains NUL or is otherwise unusable.
+    /// Path contains NUL/control bytes or is otherwise unusable.
     InvalidPath,
     /// No such file or directory.
     NotFound,
@@ -113,7 +113,13 @@ fn split_args(line: &[u8]) -> Result<(&[u8], Option<&[u8]>), FileCmdError> {
 }
 
 fn check_path(path: &[u8]) -> Result<(), FileCmdError> {
-    if path.contains(&0) {
+    // Mirror the VFS server's path rule (normalize_inner rejects NUL
+    // and every ASCII control byte < 0x20): a control-bearing path
+    // refused here renders the distinct "Invalid path" line instead
+    // of being sent, refused by the server, and collapsing into the
+    // guest conditional notice. DEL/high bytes stay parseable, as
+    // the server accepts them.
+    if path.iter().any(|&b| b < 0x20) {
         return Err(FileCmdError::InvalidPath);
     }
     Ok(())
@@ -343,6 +349,11 @@ mod tests {
     #[test]
     fn ls_nul_path_is_invalid() {
         assert_eq!(parse_ls(b"ls a\x00b"), Err(FileCmdError::InvalidPath));
+        // Control bytes share the server's < 0x20 rejection; DEL and
+        // high bytes remain parseable, matching normalize_inner.
+        assert_eq!(parse_ls(b"ls /a\tb"), Err(FileCmdError::InvalidPath));
+        assert_eq!(parse_cat(b"cat /a\x1bb"), Err(FileCmdError::InvalidPath));
+        assert_eq!(parse_ls(b"ls /a\x7f\x80"), Ok(b"/a\x7f\x80".as_slice()));
     }
 
     #[test]
