@@ -55,3 +55,8 @@ Próximas prioridades: classificar as 2 falhas da campanha (run-003/006), a prov
 - Correção do arquitecto: `check-boot-smoke.sh --lifecycle-probe` saía com 1 (sem veredicto) depois de "lifecycle-probe PASS" já em `31004839c` — o `hello` do próprio probe contava como linha estranha no censo do `ps`, e a função do censo devolvia ≠0 sob `set -e`+`pipefail`. Agora PASS.
 - Gate: smoke PASS ×4, `--lifecycle-probe` PASS; **campanha N=20 no topo `49c13f57f`: 20/20 PASS (100 %), TCG-local**, `docs/validation/orch4-campaign-1213/`. A r01a completa: só as 2 falhas esperadas `zero_unowned_production_bytes` a mais antes do merge.
 - Abertos: as 2 falhas `other` da campanha L10 não reapareceram (logs no host antigo); prova de input 4 continua sem reprodução.
+
+## Sessão 13/12 (noite) — lote 12 (orch4)
+
+- Entraram: triagem r01a por classes (18 falhas de comportamento, todas fixtures obsoletas, corrigidas; `docs/validation/2026-12-13-r01a-triagem-classes.md`); erros de `disk:` legíveis na shell + `--disk-probe errors`; `help`/`usage:` coerentes com os comandos reais; `--svc-kill-probe` (o pm recusa matar serviços com `not-spawned`, a shell continua usável); **segurança: handle `VirtioDevice` antigo resolvia o dispositivo novo depois de o slot da tabela de handoff ser reutilizado** (resíduo F-VIO-1) — agora recusado em `device_cfg`, `msi_bind`, portas DMA e `SYS_VIRTIO_*` (`docs/validation/2026-12-13-handle-dispositivo.md`).
+- Gate: smoke ×2, `--lifecycle-probe`, `--svc-kill-probe`, `--disk-probe` write→read (e errors→read) no mesmo disco: PASS; abi-freeze PASS; campanha N=20 em `13b96da40`: 20/20; r01a 1480 → 1444 falhas, nenhuma nova de conteúdo.
