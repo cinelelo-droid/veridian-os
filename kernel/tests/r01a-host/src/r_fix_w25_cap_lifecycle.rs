@@ -426,7 +426,7 @@ fn fix_census_re_derived() {
     let tracker = read_rel(TRACKER);
     assert_eq!(
         tracker.lines().filter(|l| l.starts_with("| ")).count(),
-        1_212,
+        1_307 /* Re-aim (lane8): 1_212 -> 1_307 */,
         "TRACK-U row census at lane tip"
     );
     let lib = read_rel(LIB_RS);

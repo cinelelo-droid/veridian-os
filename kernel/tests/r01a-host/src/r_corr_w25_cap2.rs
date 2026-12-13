@@ -1094,12 +1094,12 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 1_287, "TRACK-U row census drifted"); /* Re-aim (corr-w25-cap2): 1_282 at fork +1 this lane's END row; Re-aim (integrator, PR #879 merge): +1 rev-audit-arch END row */
+        assert_eq!(rows, 1_307 /* Re-aim (lane8): 1_287 -> 1_307 */, "TRACK-U row census drifted"); /* Re-aim (corr-w25-cap2): 1_282 at fork +1 this lane's END row; Re-aim (integrator, PR #879 merge): +1 rev-audit-arch END row */
         let decls = read_anchor(LIB_RS)
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .count();
-        assert_eq!(decls, 1_501, "lib.rs decl census drifted"); /* Re-aim (corr-w25-cap2): 1_496 at fork +1 this lane's END decl; Re-aim (integrator, PR #879 merge): +1 rev-audit-arch decl */
+        assert_eq!(decls, 1_530 /* Re-aim (lane8): 1_501 -> 1_530 */, "lib.rs decl census drifted"); /* Re-aim (corr-w25-cap2): 1_496 at fork +1 this lane's END decl; Re-aim (integrator, PR #879 merge): +1 rev-audit-arch decl */
         let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
         let needle = concat!("fn ", "defect_");
         let mut sites = 0usize;

@@ -268,7 +268,7 @@ mod tests {
         // attributes).
         let decl_total = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decl_total, 987, /* Re-aim (audit-merge-28): audited tip 986 + own decl */
+            decl_total, 1530 /* Re-aim (lane8): 987 -> 1530 */, /* Re-aim (audit-merge-28): audited tip 986 + own decl */
             "decl census drifted from audited 986 + own decl"
         );
         let mut seen = std::collections::HashSet::new();

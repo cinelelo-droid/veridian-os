@@ -211,7 +211,7 @@ mod tests {
         ));
         assert_eq!(
             table.matches("service:Some(").count(),
-            6,
+            7 /* Re-aim (lane8): 6 -> 7 */,
             "six specs carry a service block (27.3 blk + 28.1 vfs + G3 assistant + U.3 console + U.4 shell + U.6 tmpfs)"
         );
         assert_eq!(

@@ -153,7 +153,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 16, "scope file count drifted");
-        assert_eq!(total, 31_829 /* Re-aim integrator post-#780 */, "scope line census drifted");
+        assert_eq!(total, 33_963 /* Re-aim (lane8): 31_829 -> 33_963 */ /* Re-aim integrator post-#780 */, "scope line census drifted");
     }
 
     /// F-FE-1 (M): the `Blocked` arm of the fault forward withdraws
@@ -388,13 +388,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_196, /* Re-aim integrator post-#775 */
+            1_307 /* Re-aim (lane8): 1_196 -> 1_307 */, /* Re-aim integrator post-#775 */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_409, /* Re-aim integrator post-#775 */
+            1_530 /* Re-aim (lane8): 1_409 -> 1_530 */, /* Re-aim integrator post-#775 */
             "pub mod decl census"
         );
         let src =

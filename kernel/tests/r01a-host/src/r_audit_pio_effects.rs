@@ -138,7 +138,7 @@ mod tests {
                 .lines()
                 .count();
         }
-        assert_eq!(lines, 70_408, "scope line total drifted");
+        assert_eq!(lines, 72_876 /* Re-aim (lane8): 70_408 -> 72_876 */, "scope line total drifted");
         for (needle, n) in [
             ("vcpu_reg_write", 16usize),
             ("vcpu_reg_read", 57),

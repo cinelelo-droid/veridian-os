@@ -103,7 +103,7 @@ mod tests {
         // space.rs -- the two domain-fault owner-signal arms carry the
         // resolved generation through a gen-exact stamp+wake, F-IE-1),
         // generation 393 -> 405 (+12).
-        assert_eq!(lines, 19_210, "scope line total drifted");
+        assert_eq!(lines, 21_063 /* Re-aim (lane8): 19_210 -> 21_063 */, "scope line total drifted");
         for (needle, n) in [
             ("unsafe {", 27usize),
             ("unwrap()", 10),

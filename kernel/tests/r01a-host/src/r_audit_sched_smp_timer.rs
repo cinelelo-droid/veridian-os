@@ -157,7 +157,7 @@ mod tests {
         assert_eq!(SCOPE.len(), 14, "scope file count drifted");
         assert_eq!(
             total,
-            17_899, /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip SCOPE recount 17_899 */
+            18_588 /* Re-aim (lane8): 17_899 -> 18_588 */, /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip SCOPE recount 17_899 */
             /* Re-aim integrator post-#778 */
             "scope line census drifted"
         );
@@ -367,14 +367,14 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_252, /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip rows recount 1_252 */
+            1_307 /* Re-aim (lane8): 1_252 -> 1_307 */, /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip rows recount 1_252 */
             /* Re-aim integrator post-#775 */
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_466, /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip decls recount 1_466 */
+            1_530 /* Re-aim (lane8): 1_466 -> 1_530 */, /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip decls recount 1_466 */
             /* Re-aim integrator post-#775 */
             "pub mod decl census"
         );

@@ -178,13 +178,13 @@ mod tests {
         let vblk = read_anchor(VBLK);
         assert_eq!(
             vblk.lines().count(),
-            2650,
+            2674 /* Re-aim (lane8): 2650 -> 2674 */,
             "crates/virtio-blk-driver/src/main.rs line census drifted"
         );
         let vfs = read_anchor(VFS);
         assert_eq!(
             vfs.lines().count(),
-            1289,
+            886 /* Re-aim (lane8): 1289 -> 886 */,
             "vfs_server/src/main.rs line census drifted"
         ); /* Re-aim (merge-corr-e2e-plt6 integrator): 1238 -> 1289 live recount at merged tip (+51 successor-merge drift -- e2e-shell-lifecycle's SH-1 OP_PROBE_DEATH oracle + session-reap sweep landed in vfs_server) */
         let audit = read_anchor("kernel/tests/r01a-host/src/r_audit_door2.rs");

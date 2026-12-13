@@ -581,11 +581,11 @@ mod r_corr_w25_vcpu_lifecycle_order {
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         // Re-aim (corr-w25-vcpu-lifecycle-order): 1_227 at fork + 1 row.
-        assert_eq!(rows, 1_236, /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_228 -> 1_236 (+8 lane rows landed between fork and merge) */ "TRACK-U `| ` row census drifted");
+        assert_eq!(rows, 1_307 /* Re-aim (lane8): 1_236 -> 1_307 */, /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_228 -> 1_236 (+8 lane rows landed between fork and merge) */ "TRACK-U `| ` row census drifted");
         let lib = read_anchor(LIB_RS);
         let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         // Re-aim (corr-w25-vcpu-lifecycle-order): 1_441 at fork + 1 decl.
-        assert_eq!(decls, 1_450, /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_442 -> 1_450 (+8 lane decls landed between fork and merge) */ "pub mod decl census drifted");
+        assert_eq!(decls, 1_530 /* Re-aim (lane8): 1_450 -> 1_530 */, /* Re-aim (merge-corr-w25-vcpu-lifecycle-order): 1_442 -> 1_450 (+8 lane decls landed between fork and merge) */ "pub mod decl census drifted");
         let src_dir = anchor_path("kernel/tests/r01a-host/src");
         let needle = ["f", "n", " ", "d", "e", "f", "e", "c", "t", "_"].concat();
         let mut sites = 0usize;

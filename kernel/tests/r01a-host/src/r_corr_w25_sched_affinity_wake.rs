@@ -555,7 +555,7 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 1_252,
+            rows, 1_307 /* Re-aim (lane8): 1_252 -> 1_307 */,
             /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip recount (1_251 +1) */
             "TRACK-U row census drifted"
         );
@@ -564,7 +564,7 @@ mod tests {
             .filter(|l| l.starts_with("pub mod "))
             .count();
         assert_eq!(
-            decls, 1_466,
+            decls, 1_530 /* Re-aim (lane8): 1_466 -> 1_530 */,
             /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip recount (1_465 +1) */
             "lib.rs decl census drifted"
         );

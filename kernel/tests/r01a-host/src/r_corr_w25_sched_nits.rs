@@ -656,7 +656,7 @@ mod tests {
             .count();
         assert_eq!(
             rows,
-            1_259, /* Re-aim (merge-corr-w25-sched-nits integrator): fused-tip 1_258 + corr-w25-ld2-residues row */
+            1_307 /* Re-aim (lane8): 1_259 -> 1_307 */, /* Re-aim (merge-corr-w25-sched-nits integrator): fused-tip 1_258 + corr-w25-ld2-residues row */
             "TRACK-U row census drifted"
         );
         let decls = read_anchor(LIB_RS)
@@ -665,7 +665,7 @@ mod tests {
             .count();
         assert_eq!(
             decls,
-            1_473, /* Re-aim (merge-corr-w25-sched-nits integrator): fused-tip 1_472 + corr-w25-ld2-residues decl */
+            1_530 /* Re-aim (lane8): 1_473 -> 1_530 */, /* Re-aim (merge-corr-w25-sched-nits integrator): fused-tip 1_472 + corr-w25-ld2-residues decl */
             "lib.rs decl census drifted"
         );
         let needle = ["fn ", "defect_"].concat();

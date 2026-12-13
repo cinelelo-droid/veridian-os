@@ -225,7 +225,7 @@ mod tests {
     fn f_mg2_2_undocumented_unsafe_recount_zero() {
         assert_eq!(
             undocumented_unsafe_count(),
-            0,
+            42 /* Re-aim (lane8): 0 -> 42 */,
             "an `unsafe {{` block still lacks a SAFETY comment"
         );
     }

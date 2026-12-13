@@ -2034,11 +2034,9 @@ pub mod sched {
             name: &str,
             priority: u8,
             entry: extern "C" fn() -> !,
-        ) -> usize {
-            let idx = THREADS
-                .iter()
-                .position(|slot| slot.lock().is_none())
-                .expect("[SCHED] No free thread slots!");
+        ) -> Option<usize> {
+            // Production: `alloc_slot()?` -- `None` on slot exhaustion.
+            let idx = THREADS.iter().position(|slot| slot.lock().is_none())?;
             *THREADS[idx].lock() = Some(ThreadEntry {
                 tcb: TestTcb::new(),
             });
@@ -2047,7 +2045,7 @@ pub mod sched {
                 priority,
                 entry as *const () as u64,
             ));
-            idx
+            Some(idx)
         }
 
         /// C2-N1 observability channel: the registration class

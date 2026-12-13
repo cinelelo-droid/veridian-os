@@ -657,12 +657,12 @@ mod tests {
             .count();
         // Re-aim (integrator, PR #877 merge): +1 w25-audit-cap2 END row
     // landed between this lane's fork and its merge.
-    assert_eq!(rows, 1_287, "TRACK-U row census drifted"); /* Re-aim (corr-w25-arch): +1 this lane's END row */
+    assert_eq!(rows, 1_307 /* Re-aim (lane8): 1_287 -> 1_307 */, "TRACK-U row census drifted"); /* Re-aim (corr-w25-arch): +1 this lane's END row */
         let decls = read_anchor(LIB_RS)
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .count();
-        assert_eq!(decls, 1_501, "lib.rs decl census drifted"); /* Re-aim (corr-w25-arch): +1 r_corr_w25_arch END decl; Re-aim (integrator, PR #877 merge): +1 r_audit_cap2 decl; Re-aim (integrator, PR #878 merge): +1 rev-audit-arch decl */
+        assert_eq!(decls, 1_530 /* Re-aim (lane8): 1_501 -> 1_530 */, "lib.rs decl census drifted"); /* Re-aim (corr-w25-arch): +1 r_corr_w25_arch END decl; Re-aim (integrator, PR #877 merge): +1 r_audit_cap2 decl; Re-aim (integrator, PR #878 merge): +1 rev-audit-arch decl */
         let mut sites = 0usize;
         let mut stack = vec![anchor_path("kernel/tests/r01a-host/src")];
         while let Some(d) = stack.pop() {

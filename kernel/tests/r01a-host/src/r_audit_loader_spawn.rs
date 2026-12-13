@@ -167,7 +167,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 11, "scope file count drifted");
-        assert_eq!(total, 5_960, "scope line census drifted");
+        assert_eq!(total, 6_386 /* Re-aim (lane8): 5_960 -> 6_386 */, "scope line census drifted");
     }
 
     /// F-LS-1 (M): `SYS_TCB_CONFIGURE` resolves the r8 cspace-root
@@ -384,13 +384,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_196,
+            1_307 /* Re-aim (lane8): 1_196 -> 1_307 */,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_409,
+            1_530 /* Re-aim (lane8): 1_409 -> 1_530 */,
             "pub mod decl census"
         );
         let src =

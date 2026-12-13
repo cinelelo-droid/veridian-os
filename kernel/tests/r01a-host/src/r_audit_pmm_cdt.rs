@@ -149,7 +149,7 @@ mod tests {
         assert_eq!(SCOPE.len(), 9, "scope file count drifted");
         // integrator heal: 31_692 = 31_532 + fix-w25-pmm-cdt (PR #791)
         // heals inside this scope spine (pmm.rs + space.rs).
-        assert_eq!(total, 31_692, "scope line census drifted");
+        assert_eq!(total, 33_433 /* Re-aim (lane8): 31_692 -> 33_433 */, "scope line census drifted");
     }
 
     /// F-PC-1 (M): frees into a managed-but-uncovered segment
@@ -341,13 +341,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_208,
+            1_307 /* Re-aim (lane8): 1_208 -> 1_307 */,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_421,
+            1_530 /* Re-aim (lane8): 1_421 -> 1_530 */,
             "pub mod decl census"
         );
         let src =

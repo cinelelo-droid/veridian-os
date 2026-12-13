@@ -113,7 +113,7 @@ mod tests {
         // Re-aim (corr-w25-virtio-dev-rev, F-VR-5): 60,737 -> 60,771
         // (+34 = the w25in_stage replay-journal consult in the
         // linux_leg `in` leg).
-        assert_eq!(lines, 60_771, "scope line total drifted");
+        assert_eq!(lines, 62_056 /* Re-aim (lane8): 60_771 -> 62_056 */, "scope line total drifted");
         for (needle, n) in [
             ("forbid(unsafe_code)", 22usize),
             ("unsafe {", 354),

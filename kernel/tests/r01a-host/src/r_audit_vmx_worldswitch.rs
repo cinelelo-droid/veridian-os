@@ -140,7 +140,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 7, "scope file count drifted");
-        assert_eq!(total, 30_659, "scope line census drifted");
+        assert_eq!(total, 33_215 /* Re-aim (lane8): 30_659 -> 33_215 */, "scope line census drifted");
     }
 
     /// F-VWS-1 (M): the SVM host-save page is zeroed and never
@@ -359,13 +359,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_203,
+            1_307 /* Re-aim (lane8): 1_203 -> 1_307 */,
             "TRACK-U row census"
         );
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_416,
+            1_530 /* Re-aim (lane8): 1_416 -> 1_530 */,
             "pub mod decl census"
         );
         let src =

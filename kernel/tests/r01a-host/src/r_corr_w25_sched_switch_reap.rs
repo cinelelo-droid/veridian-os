@@ -553,7 +553,7 @@ mod r_corr_w25_sched_switch_reap {
         // fused-tip re-derive: 1_249 sibling tip (ld2-bootinfo +
         // io-irte END rows merged) + this lane's row.
         assert_eq!(
-            rows, 1_252, /* Re-aim (merge-corr-w25-sched-affinity-wake): +1 row */
+            rows, 1_307 /* Re-aim (lane8): 1_252 -> 1_307 */, /* Re-aim (merge-corr-w25-sched-affinity-wake): +1 row */
             /* Re-aim (merge-corr-w25-sched-switch-reap): fused-tip recount (1_250 +1) */
             "TRACK-U `| ` row census drifted"
         );
@@ -563,7 +563,7 @@ mod r_corr_w25_sched_switch_reap {
         // fused-tip re-derive: 1_463 sibling tip (two merged lane
         // decls) + this lane's decl.
         assert_eq!(
-            decls, 1_466,
+            decls, 1_530 /* Re-aim (lane8): 1_466 -> 1_530 */,
             /* Re-aim (merge-corr-w25-sched-affinity-wake): +1 decl */ /* Re-aim (merge-corr-w25-sched-switch-reap): fused-tip recount (1_464 +1) */
             "pub mod decl census drifted"
         );

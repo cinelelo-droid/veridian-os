@@ -344,7 +344,7 @@ mod tests {
     fn decl_census() {
         let lib = read_anchor(LIB);
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
-        assert_eq!(decls.len(), 1_529, "pub mod decl census"); /* heal (s06-l8, live recount): 1_133 -> 1_529; sorted-unique verified */
+        assert_eq!(decls.len(), 1_530 /* Re-aim (lane8): 1_529 -> 1_530 */, "pub mod decl census"); /* heal (s06-l8, live recount): 1_133 -> 1_529; sorted-unique verified */
         // No duplicate decls.
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();

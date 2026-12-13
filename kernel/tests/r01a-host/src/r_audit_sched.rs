@@ -188,7 +188,7 @@ mod tests {
             total += wc_loc(f);
         }
         assert_eq!(
-            total, 9_242,
+            total, 9_689 /* Re-aim (lane8): 9_242 -> 9_689 */,
             /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip recount 9_242 */
             "kernel/src/sched/ dir_loc == 9,242"
         );
@@ -433,7 +433,7 @@ mod tests {
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
             rows,
-            1_252, /* Re-aim (merge-corr-w25-sched-affinity-wake): +3 merges (io-amd, switch-reap, affinity-wake) */
+            1_307 /* Re-aim (lane8): 1_252 -> 1_307 */, /* Re-aim (merge-corr-w25-sched-affinity-wake): +3 merges (io-amd, switch-reap, affinity-wake) */
             /* Re-aim (merge-corr-w25-io-irte): +1 row */ /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 row */
             /* Re-aim (merge-w25-audit-sched): +1 newer row */
             "TRACK-U `| ` rows == 1,247 at lane tip"

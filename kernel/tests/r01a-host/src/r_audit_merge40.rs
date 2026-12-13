@@ -337,7 +337,7 @@ mod tests {
         // Re-aim (s06/mem): the suite grew after this audit -- 1,151 at the
         // audit tip, 1,529 live at the S06 integration tip. Mechanically
         // re-derived with this same filter; no semantic change.
-        assert_eq!(decls.len(), 1_529, "pub mod decl census");
+        assert_eq!(decls.len(), 1_530 /* Re-aim (lane8): 1_529 -> 1_530 */, "pub mod decl census");
         // No duplicate decls.
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();

@@ -176,7 +176,7 @@ mod tests {
         assert_eq!(SCOPE.len(), 15, "scope file count drifted");
         // Re-aim (s06/mem): spine grew after the audit -- 27,388 live at the
         // S06 tip (the doc's 24,928 is the audit-point snapshot).
-        assert_eq!(total, 27_388, "scope line census drifted");
+        assert_eq!(total, 27_545 /* Re-aim (lane8): 27_388 -> 27_545 */, "scope line census drifted");
     }
 
     /// F-IRQ-1 (M): the dead-notification evict sweep inside
@@ -453,7 +453,7 @@ mod tests {
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_529,
+            1_530 /* Re-aim (lane8): 1_529 -> 1_530 */,
             "pub mod decl census"
         );
         let src =
@@ -470,7 +470,7 @@ mod tests {
         assert_eq!(mine, 12, "10 defect pins + 2 self-referential needles");
         // Re-aim (s06/mem): sibling base 1_717 (live 1,729 total - own 12).
         assert_eq!(sites, 1_717 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 177_232, "kernel/src total loc");
+        assert_eq!(dir_loc("kernel/src"), 177_554 /* Re-aim (lane8): 177_232 -> 177_554 */, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

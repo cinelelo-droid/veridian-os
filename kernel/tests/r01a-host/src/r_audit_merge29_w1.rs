@@ -256,7 +256,7 @@ mod tests {
         let lib = read_anchor(LIB);
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
         // verbatim-admit-drift class: 1,369 = 1,368 audited + own decl.
-        assert_eq!(decls.len(), 1523 /* Re-aim (s06/r01a-lo): live decl census */, "pub mod decl census");
+        assert_eq!(decls.len(), 1530 /* Re-aim (lane8): 1523 -> 1530 */ /* Re-aim (s06/r01a-lo): live decl census */, "pub mod decl census");
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
         for w in sorted.windows(2) {

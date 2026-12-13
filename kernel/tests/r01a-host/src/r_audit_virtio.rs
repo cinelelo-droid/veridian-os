@@ -159,7 +159,7 @@ fn lexical_spine_recount() {
     assert_eq!(spine, 8_687, "spine census drifted");
     let virtio = dir_loc(&repo_root().join("kernel/src/virtio"));
     // Re-aim (corr-w25-virtio): 15_354 -> 15_433 (same +79).
-    assert_eq!(virtio, 15_433, "virtio dir_loc census drifted");
+    assert_eq!(virtio, 15_440 /* Re-aim (lane8): 15_433 -> 15_440 */, "virtio dir_loc census drifted");
 }
 
 #[test]
@@ -374,14 +374,14 @@ fn census_re_derived_at_pin_point() {
     // rows fused after fork -> +2 live.
     // Re-aim (corr-w25-virtio): 1_265 -> 1_267 (+1 fused
     // rev-corr-u31r1-records row, +1 this lane's END row).
-    assert_eq!(rows, 1_267, "TRACK-U row census drifted");
+    assert_eq!(rows, 1_307 /* Re-aim (lane8): 1_267 -> 1_307 */, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
     // Re-aim (integrator): same two fused END decls -> +2 live.
     // Re-aim (corr-w25-virtio): 1_479 -> 1_481 (+1 fused
     // rev-corr-u31r1-records decl, +1 this lane's END decl).
-    assert_eq!(decls, 1_481, "pub mod decl census drifted");
+    assert_eq!(decls, 1_530 /* Re-aim (lane8): 1_481 -> 1_530 */, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let mut defect_sites = 0usize;

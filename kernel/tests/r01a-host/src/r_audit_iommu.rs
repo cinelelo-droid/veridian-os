@@ -158,7 +158,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 14, "scope file count drifted");
-        assert_eq!(total, 9_384, "scope line census drifted"); /* Re-aim (merge-corr-w25-io-irte): 9_326 -> 9_384 */
+        assert_eq!(total, 9_581 /* Re-aim (lane8): 9_384 -> 9_581 */, "scope line census drifted"); /* Re-aim (merge-corr-w25-io-irte): 9_326 -> 9_384 */
     }
 
     /// F-IO-1 (m): `enable_unit_ir` runs `IrEnable::run(regs)` --
@@ -339,7 +339,7 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_249, /* Re-aim (merge-corr-w25-io-irte): +1 row */
+            1_307 /* Re-aim (lane8): 1_249 -> 1_307 */, /* Re-aim (merge-corr-w25-io-irte): +1 row */
             /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 row */ /* Re-aim (merge-w25-audit-sched): 1_246 -> 1_247 */
             /* Re-aim (merge-rev-corr-u31-rev1): 1_245 -> 1_246 */ /* Re-aim (merge-w25-audit-iommu): 1_244 -> 1_245 */ /* Re-aim (w25-audit-iommu): 1_243 pre-lane +1 this row */
             "TRACK-U row census"
@@ -347,7 +347,7 @@ mod tests {
         let lib = read_anchor(LIB);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_463, /* Re-aim (merge-corr-w25-io-irte): +1 decl */
+            1_530 /* Re-aim (lane8): 1_463 -> 1_530 */, /* Re-aim (merge-corr-w25-io-irte): +1 decl */
             /* Re-aim (merge-corr-w25-ld2-bootinfo): +1 decl */ /* Re-aim (merge-w25-audit-sched): 1_460 -> 1_461 */
             /* Re-aim (merge-rev-corr-u31-rev1): 1_459 -> 1_460 */ /* Re-aim (merge-w25-audit-iommu): 1_458 -> 1_459 */ /* Re-aim (w25-audit-iommu): 1_457 pre-lane +1 this decl */
             "pub mod decl census"

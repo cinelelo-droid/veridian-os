@@ -340,7 +340,7 @@ mod tests {
         repairs grew the surface to 17,212 lines. */
         assert_eq!(
             text.lines().count(),
-            17230, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
+            17462 /* Re-aim (lane8): 17230 -> 17462 */, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
             "shell/src/main.rs LoC drifted"
         );
         let r = read_anchor(REPORT);

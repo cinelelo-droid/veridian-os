@@ -713,12 +713,12 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 1_300, "TRACK-U row census drifted"); /* Re-aim (integrator, PR #891 merge): +1 w25-audit-guestctl row via sibling merge 398b816a5 over the lane's 1_299 */
+        assert_eq!(rows, 1_307 /* Re-aim (lane8): 1_300 -> 1_307 */, "TRACK-U row census drifted"); /* Re-aim (integrator, PR #891 merge): +1 w25-audit-guestctl row via sibling merge 398b816a5 over the lane's 1_299 */
         let decls = read_anchor(LIB_RS)
             .lines()
             .filter(|l| l.starts_with("pub mod "))
             .count();
-        assert_eq!(decls, 1_515, "lib.rs decl census drifted"); /* Re-aim (integrator, PR #891 merge): +1 r_w25_audit_guestctl END decl via sibling merge 398b816a5 over the lane's 1_514 */
+        assert_eq!(decls, 1_530 /* Re-aim (lane8): 1_515 -> 1_530 */, "lib.rs decl census drifted"); /* Re-aim (integrator, PR #891 merge): +1 r_w25_audit_guestctl END decl via sibling merge 398b816a5 over the lane's 1_514 */
         let mut sites = 0usize;
         let mut stack = vec![anchor_path("kernel/tests/r01a-host/src")];
         while let Some(d) = stack.pop() {
