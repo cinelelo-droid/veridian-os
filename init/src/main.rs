@@ -4599,7 +4599,7 @@ const CPTR_CON_KB_SHMEM_FRAME: u64 = 1003;
 const CPTR_CON_CODE_FRAME_BASE: u64 = 1010;
 const CON_CODE_MAX_PAGES: usize = 12;
 const CPTR_CON_RODATA_FRAME_BASE: u64 = 1030;
-const CON_RODATA_MAX_PAGES: usize = 64;
+const CON_RODATA_MAX_PAGES: usize = 160;
 
 const CPTR_SHELL_TCB: u64 = 2000;
 const CPTR_SHELL_CSPACE_ROOT: u64 = 2001;
@@ -4607,8 +4607,8 @@ const CPTR_SHELL_NOTIF: u64 = 2002;
 const CPTR_SHELL_SHMEM_FRAME: u64 = 2003;
 const CPTR_SHELL_CODE_FRAME_BASE: u64 = 2010;
 const SHELL_CODE_MAX_PAGES: usize = 10;
-const CPTR_SHELL_RODATA_FRAME_BASE: u64 = 2030;
-const SHELL_RODATA_MAX_PAGES: usize = 64;
+const CPTR_SHELL_RODATA_FRAME_BASE: u64 = 2200;
+const SHELL_RODATA_MAX_PAGES: usize = 160;
 
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".console_srv.text.start")]

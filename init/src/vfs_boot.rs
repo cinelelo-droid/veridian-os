@@ -94,8 +94,8 @@
 /// stay reachable), but it runs under its own dedicated cspace root
 /// ([`CPTR_VFS_SERVER_CSPACE_ROOT`], configured at spawn) instead of
 /// inheriting this root. 2100 sits clear of the shell block
-/// (2000..=2093: TCB/cspace/notif/shmem-frame + code/rodata bases in
-/// `main.rs`) and of every other root slot in `runtime.rs`.
+/// (2000..=2019: TCB/cspace/notif/shmem-frame + code in `main.rs`;
+/// rodata at 2200..=2359) and of every other root slot in `runtime.rs`.
 pub const CPTR_VFS_TCB: u64 = 2100;
 /// Init root-cspace slot for the VFS service endpoint the server thread
 /// receives on.
@@ -114,7 +114,7 @@ pub const CPTR_VFS_REPLY_ENDPOINT: u64 = 2102;
 /// Init root-cspace slot for the VFS server task's own dedicated
 /// cspace root (wave46 F1). Next free slot after the contiguous
 /// 2100/2101/2102 block, same next-free class the shell slots
-/// below use; clear of the shell block (2000..=2093) and inside
+/// below use; clear of shell rodata at 2200..=2359 and inside
 /// the radix-12 init root. Retyped as a CNode by the spawn step
 /// at radix 6 (64 slots: the kernel-bounded [4..12] range, the
 /// shell/echo/shmem dedicated-root precedent; radix 4 would be

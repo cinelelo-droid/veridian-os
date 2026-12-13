@@ -18,7 +18,7 @@
 //! CHAIN (file + symbol):
 //! - Root slot class: `init/src/vfs_boot.rs` VFS block is the
 //!   contiguous run 2100 TCB / 2101 endpoint / 2102 reply,
-//!   sited "clear of the shell block (2000..=2093...)". The
+//!   sited "clear of the shell block" with rodata at 2200..=2359. The
 //!   next integer, 2103, is free in every init source (census
 //!   pin 1) and fits the radix-12 init root (wave43). That is
 //!   the same next-free class the same file already uses for
@@ -116,8 +116,8 @@ fn lane8_wave45_f1_server_root_slot_2103_next_free_pin() {
         assert!(boot.contains(needle), "VFS block const: {needle} (wave45 root slot)");
     }
     assert!(
-        boot.contains("2100 sits clear of the shell block") && boot.contains("2000..=2093"),
-        "VFS block siting wording: clear of shell block 2000..=2093 (wave45 root slot)"
+        boot.contains("2100 sits clear of the shell block") && boot.contains("2200..=2359"),
+        "VFS block siting wording: shell rodata at 2200..=2359 (wave45 root slot)"
     );
     // Precedent wording for the choice class, same file.
     assert!(
