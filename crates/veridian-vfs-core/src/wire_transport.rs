@@ -7075,6 +7075,12 @@ mod tests {
             let mut req = vec![0u8; WIRE_FRAME_BYTES];
             self.queue.recv_frame(&mut req)?;
             let frames = get_u32(&req, 60) as usize;
+            // Mirror the guest serve loop bound (init
+            // VFS_SERVER_MAX_FRAMES): a hostile frame_count is
+            // refused before it can size the reassembly buffer.
+            if frames == 0 || frames > WIRE_REQUEST_BUF_BYTES / WIRE_FRAME_BYTES {
+                return Err(VfsError::InvalidMessageSize);
+            }
             req.resize(frames * WIRE_FRAME_BYTES, 0);
             for chunk in req[WIRE_FRAME_BYTES..].chunks_mut(WIRE_FRAME_BYTES) {
                 self.queue.recv_frame(chunk)?;
@@ -11571,5 +11577,178 @@ mod tests {
         assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
         let r = mkdir_result(&mut t, pid, 8076, b"/a/b/c/d");
         assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+    }
+
+    // Malformed wire frames at the queue serve boundary (wave47
+    // lane2, ninth task): unknown opcodes, oversized path_len,
+    // lying frame_count, unbound pid and trailer length
+    // mismatches had decode/serve-level pins, but no raw queue
+    // batch had carried them through the pump. Every leg must
+    // fail closed -- typed refusal, no reply or a typed error
+    // reply, zero fs mutation -- and the queue must recover: a
+    // torn batch's leftover frame is consumed as a refused
+    // header by the next pump, never dispatched, and a
+    // well-formed exchange succeeds afterwards. The pump now
+    // bounds frame_count like the guest serve loop
+    // (1..=130 frames) before sizing its reassembly buffer; a
+    // hostile u32::MAX count previously sized a 256 GiB resize.
+    #[test]
+    fn serve_queue_malformed_wire_frames_refused_fail_closed_no_desync() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let h = queue_raw_create_hello(&mut t, pid, 9000, b"/mf");
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 9002, h), 5);
+
+        fn create_frame(pid: ProcessId, rid: u64, path: &[u8]) -> Vec<u8> {
+            serve_frame(
+                VfsOpcode::Open,
+                rid,
+                pid,
+                VfsHandle::INVALID,
+                u64::from((OpenFlags::RDWR | OpenFlags::CREATE).raw()),
+                u64::from(FileMode::new_regular(0o644).raw()),
+                path,
+                None,
+            )
+        }
+
+        fn probe_missing(t: &mut QueueServeTransport, pid: ProcessId, rid: u64, path: &[u8]) {
+            let frame = serve_frame(
+                VfsOpcode::Open,
+                rid,
+                pid,
+                VfsHandle::INVALID,
+                u64::from(OpenFlags::RDONLY.raw()),
+                0,
+                path,
+                None,
+            );
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+            queue_raw_assert_drained(t);
+        }
+
+        // Unknown opcode (99 and 0): decode refuses before
+        // dispatch, no reply is queued, nothing is created.
+        for (rid, raw_op) in [(9010u64, 99u16), (9011, 0)] {
+            let mut frame = create_frame(pid, rid, b"/evil");
+            put_u16(&mut frame, 6, raw_op);
+            queue_raw_send(&mut t, &frame);
+            assert_eq!(t.pump(None), Err(VfsError::InvalidOpcode));
+            queue_raw_assert_drained(&t);
+        }
+        probe_missing(&mut t, pid, 9012, b"/evil");
+
+        // Oversized path_len (cap + 1 and u32::MAX): refused
+        // PathTooLong at decode, before any path slicing.
+        for (rid, path_len) in [(9020u64, (WIRE_MAX_PATH_LEN + 1) as u32), (9021, u32::MAX)] {
+            let mut frame = create_frame(pid, rid, b"/evil2");
+            put_u32(&mut frame, 56, path_len);
+            queue_raw_send(&mut t, &frame);
+            assert_eq!(t.pump(None), Err(VfsError::PathTooLong));
+            queue_raw_assert_drained(&t);
+        }
+        probe_missing(&mut t, pid, 9022, b"/evil2");
+
+        // Lying frame_count: 0, below the implied 2, past the
+        // 130-frame staging cap, and u32::MAX. The pump refuses
+        // after the header frame; the leftover path frame is
+        // consumed by the next pump as a header whose own
+        // frame_count field is zero, refused the same way, and
+        // never dispatched.
+        for (rid, frames) in [(9030u64, 0u32), (9031, 1), (9032, 131), (9033, u32::MAX)] {
+            let mut frame = create_frame(pid, rid, b"/evil3");
+            put_u32(&mut frame, 60, frames);
+            queue_raw_send(&mut t, &frame);
+            assert_eq!(t.pump(None), Err(VfsError::InvalidMessageSize));
+            assert_eq!(t.queue.queued_frames(), 1, "path frame left over");
+            assert_eq!(t.pump(None), Err(VfsError::InvalidMessageSize));
+            queue_raw_assert_drained(&t);
+        }
+        probe_missing(&mut t, pid, 9034, b"/evil3");
+
+        // Unbound pid (999 and 0): typed ProcessNotBound error
+        // reply echoing the rid/pid label, INVALID handle,
+        // nothing created.
+        for (rid, bad_pid) in [(9040u64, ProcessId::new(999)), (9041, ProcessId::new(0))] {
+            let frame = create_frame(bad_pid, rid, b"/evil4");
+            queue_raw_send(&mut t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(&mut t);
+            assert_eq!(r.opcode, VfsOpcode::Open);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, bad_pid);
+            assert_eq!(
+                r.result.raw(),
+                VfsError::ProcessNotBound.to_result_code().raw()
+            );
+            assert_eq!(r.payload_size, 0);
+            assert_eq!(VfsHandle::new(get_u64(&r.payload, 0)), VfsHandle::INVALID);
+            queue_raw_assert_drained(&t);
+        }
+        probe_missing(&mut t, pid, 9042, b"/evil4");
+
+        // Request id zero is a valid stateless label: served
+        // normally and echoed verbatim.
+        let frame = serve_frame(VfsOpcode::Stat, 0, pid, h, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.request_id, 0);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 8), 5);
+        queue_raw_assert_drained(&t);
+
+        // Trailer length mismatch against aux0, both ways:
+        // typed InvalidMessageSize error reply, zero mutation.
+        for (rid, aux0, payload) in [(9050u64, 5u64, &b"HEL"[..]), (9051, 3, &b"HELLO"[..])] {
+            let frame = serve_frame(VfsOpcode::Write, rid, pid, h, aux0, 0, b"", None);
+            queue_raw_send(&mut t, &frame);
+            queue_raw_send(&mut t, &encode_data_ok(payload));
+            t.pump(Some(payload.len())).unwrap();
+            let r = queue_raw_reply(&mut t);
+            assert_eq!(r.opcode, VfsOpcode::Write);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(
+                r.result.raw(),
+                VfsError::InvalidMessageSize.to_result_code().raw()
+            );
+            assert_eq!(r.payload_size, 0);
+            assert_eq!(get_u64(&r.payload, 0), 0);
+            queue_raw_assert_drained(&t);
+        }
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 9052, h), 5);
+
+        // Trailer header total_len lies (4 for a 5-byte chunk,
+        // and u32::MAX): decode_data refuses in the pump before
+        // dispatch, no reply queued, queue drained.
+        for (rid, total_len) in [(9060u64, 4u32), (9061, u32::MAX)] {
+            let frame = serve_frame(VfsOpcode::Write, rid, pid, h, 5, 0, b"", None);
+            queue_raw_send(&mut t, &frame);
+            let mut trailer = encode_data_ok(b"HELLO");
+            put_u32(&mut trailer, 4, total_len);
+            queue_raw_send(&mut t, &trailer);
+            assert_eq!(t.pump(Some(5)), Err(VfsError::InvalidMessageSize));
+            queue_raw_assert_drained(&t);
+        }
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 9062, h), 5);
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 9063, h, 5),
+            b"HELLO".to_vec()
+        );
+
+        // Recovery: a well-formed write still lands after every
+        // malformed batch above -- no desync, no leaked state.
+        queue_raw_seek_set(&mut t, pid, 9070, h, 5);
+        queue_raw_write_trailer(&mut t, pid, 9071, h, b"!");
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 9072, h), 6);
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 9073, h, 6),
+            b"HELLO!".to_vec()
+        );
+        queue_raw_assert_drained(&t);
     }
 }
