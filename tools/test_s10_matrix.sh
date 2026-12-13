@@ -49,9 +49,9 @@ done
 mkdir -p "$rr/logs"
 {
     echo '[R02BI3B] smp=1 semantics BspOnly mask=0x1 zero AP targets'
-    echo 'PHASE2. platform manifest frozen'
-    echo 'device broker initialized'
-    echo 'reservation self-test passed'
+    echo '[PHASE2] platform manifest frozen ioapics=1 mask=0x1 installed=true'
+    echo '[PHASE2] device broker initialized devices=1'
+    echo '[PMM] reservation self-test passed (17 ranges)'
 } >"$rr/logs/r02bi3ar2-smp${smp}.log"
 {
     echo 'timestamp_start=2026-01-01T00:00:00+00:00'
@@ -80,9 +80,9 @@ if [[ "$mode" == "run" ]]; then
     mkdir -p "$out/logs"
     {
         echo '[R02BI3B] smp=1 semantics BspOnly mask=0x1 zero AP targets'
-        echo 'PHASE2. platform manifest frozen'
-        echo 'device broker initialized'
-        echo 'reservation self-test passed'
+        echo '[PHASE2] platform manifest frozen ioapics=1 mask=0x1 installed=true'
+        echo '[PHASE2] device broker initialized devices=1'
+        echo '[PMM] reservation self-test passed (17 ranges)'
     } >"$out/logs/r02bi3ar2-smp${smp}.log"
     {
         echo 'timestamp_start=2026-01-01T00:00:00+00:00'

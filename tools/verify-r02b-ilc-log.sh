@@ -32,14 +32,12 @@ done
 log="$(cat "$log_path")"
 
 contains() { [[ "$log" == *"$1"* ]]; }
-count_matches() {
-    local s="$1" n=0 rest="$log"
-    while [[ "$rest" == *"$s"* ]]; do
-        n=$((n + 1))
-        rest="${rest#*"$s"}"
-    done
-    printf '%s' "$n"
-}
+# Positive evidence must anchor at line start: one echoed/quoted line
+# containing every marker must not pass. Forbidden checks keep
+# substring contains() (fail-closed).
+has_anchor() { awk -v m="$1" 'index($0,m)==1{f=1} END{exit !f}' "$log_path"; }
+count_anchor() { awk -v m="$1" 'index($0,m)==1{n++} END{print n+0}' "$log_path"; }
+count_token_on() { awk -v p="$1" -v t="$2" 'index($0,p)==1 && index($0,t)>0{n++} END{print n+0}' "$log_path"; }
 
 # Forbidden modern / foreign composition markers.
 forbidden=(
@@ -79,13 +77,13 @@ esac
 
 case "$mode" in
     SnapshotRejected)
-        contains '[R02BILC] selected-target snapshot rejected' \
+        has_anchor '[R02BILC] selected-target snapshot rejected' \
             || die "missing snapshot rejected marker"
         contains '[R02BILC] selected-target protocol passed' \
             && die "rejected snapshot must not report protocol passed"
-        boots="$(count_matches 'Booting AP Core')"
+        boots="$(count_anchor '[SMP] Booting AP Core')"
         [[ "$boots" -eq 0 ]] || die "snapshot reject must not boot APs; saw $boots"
-        attempts="$(count_matches 'Booting AP Core')"
+        attempts="$(count_anchor '[SMP] Booting AP Core')"
         [[ "$attempts" -eq 0 ]] || die "unexpected AP boot attempts after reject"
         printf '[R02BILC verifier] PASS mode=SnapshotRejected %s\n' "$log_path"
         exit 0
@@ -98,34 +96,24 @@ case "$mode" in
 esac
 
 # Required ILC markers
-contains '[R02BILC] A.1 selected-target snapshot mask=' \
+has_anchor '[R02BILC] A.1 selected-target snapshot mask=' \
     || die "missing selected-target snapshot marker"
-contains "mask=${expected_mask}" || contains "mask=$expected_mask" \
-    || die "snapshot mask marker missing expected $expected_mask"
-
-# Extract target_count from snapshot line if present
-if contains "target_count=${expected_targets}"; then
-    :
-elif contains "target_count=$expected_targets"; then
-    :
-else
-    # allow hex formatting variants for mask line; require target_count nearby
-    if ! grep -E "selected-target snapshot mask=.*target_count=${expected_targets}" "$log_path" >/dev/null; then
-        die "expected target_count=$expected_targets in snapshot marker"
-    fi
-fi
+# mask= and target_count= must be whole tokens on the anchored snapshot
+# line itself (mask=0x1 inside mask=0x10 must not satisfy smp=1).
+grep -Eq "^\[R02BILC\] A\.1 selected-target snapshot mask=${expected_mask}([[:space:]]|$).*target_count=${expected_targets}([[:space:]]|$)" "$log_path" \
+    || die "snapshot line missing mask=$expected_mask target_count=$expected_targets"
 
 # Selected-target list markers (cardinality proof).
 case "$smp" in
     1)
-        contains '[R02BILC] no AP targets selected; BSP-only topology' \
+        has_anchor '[R02BILC] no AP targets selected; BSP-only topology' \
             || die "smp=1 missing BSP-only topology marker"
         contains 'Booting AP Core 1' && die "smp=1 must not boot logical 1"
         contains 'selected AP target logical=' \
             && die "smp=1 must not list AP targets"
         ;;
     2)
-        contains '[R02BILC] selected AP target logical=1' \
+        grep -Eq '^\[R02BILC\] selected AP target logical=1([[:space:]]|$)' "$log_path" \
             || die "smp=2 missing selected AP target logical=1"
         contains 'selected AP target logical=2' \
             && die "smp=2 must not select logical 2"
@@ -135,15 +123,15 @@ case "$smp" in
         contains 'Booting AP Core 3' && die "smp=2 must not boot logical 3"
         ;;
     4)
-        contains 'selected AP target logical=1' || die "smp=4 missing logical 1 target"
-        contains 'selected AP target logical=2' || die "smp=4 missing logical 2 target"
-        contains 'selected AP target logical=3' || die "smp=4 missing logical 3 target"
+        grep -Eq '^\[R02BILC\] selected AP target logical=1([[:space:]]|$)' "$log_path" || die "smp=4 missing logical 1 target"
+        grep -Eq '^\[R02BILC\] selected AP target logical=2([[:space:]]|$)' "$log_path" || die "smp=4 missing logical 2 target"
+        grep -Eq '^\[R02BILC\] selected AP target logical=3([[:space:]]|$)' "$log_path" || die "smp=4 missing logical 3 target"
         ;;
 esac
 
-boots="$(count_matches 'Booting AP Core')"
-init_c="$(count_matches 'stage=InitSent')"
-sipi_c="$(count_matches 'stage=SipiSent')"
+boots="$(count_anchor '[SMP] Booting AP Core')"
+init_c="$(count_token_on '[R02BI3A]' 'stage=InitSent')"
+sipi_c="$(count_token_on '[R02BI3A]' 'stage=SipiSent')"
 
 if [[ "$mode" == "TargetSelectionOnly" ]]; then
     # Cardinality proven by snapshot markers. Boots may stop early on ILD timeout.
@@ -155,8 +143,8 @@ if [[ "$mode" == "TargetSelectionOnly" ]]; then
             || die "boots $boots exceed selected targets $expected_attempts"
         [[ "$boots" -ge 1 ]] || die "TargetSelectionOnly expected at least one boot attempt"
     fi
-    contains '[R02BILC] selected-target protocol passed' \
-        || contains 'selected-target snapshot mask=' \
+    has_anchor '[R02BILC] selected-target protocol passed' \
+        || has_anchor '[R02BILC] A.1 selected-target snapshot mask=' \
         || die "missing ILC selection markers"
     printf '[R02BILC verifier] PASS mode=TargetSelectionOnly smp=%s targets=%s boots=%s %s\n' \
         "$smp" "$expected_targets" "$boots" "$log_path"
@@ -164,7 +152,7 @@ if [[ "$mode" == "TargetSelectionOnly" ]]; then
 fi
 
 # Full Success mode: complete protocol without panic/timeout.
-contains '[R02BILC] selected-target protocol passed' \
+has_anchor '[R02BILC] selected-target protocol passed' \
     || die "missing selected-target protocol passed"
 [[ "$boots" -eq "$expected_attempts" ]] \
     || die "expected $expected_attempts AP boots, saw $boots"
@@ -172,7 +160,7 @@ contains '[R02BILC] selected-target protocol passed' \
 if [[ "$expected_attempts" -eq 0 ]]; then
     [[ "$init_c" -eq 0 ]] || die "smp=1 must have zero InitSent stage notes, saw $init_c"
     [[ "$sipi_c" -eq 0 ]] || die "smp=1 must have zero SipiSent stage notes, saw $sipi_c"
-    contains 'target iteration complete attempts=0' \
+    has_anchor '[R02BILC] target iteration complete attempts=0' \
         || die "smp=1 missing attempts=0 marker"
     contains 'KERNEL PANIC' && die "smp=1 unexpected kernel panic"
     contains '[SMP] ERROR: Timeout booting AP' \

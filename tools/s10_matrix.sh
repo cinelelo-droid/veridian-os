@@ -12,6 +12,17 @@ RR="${RR:-/mnt/c/Users/leo1l/.gemini/antigravity/scratch/p2-runroot}"
 MROOT="${MROOT:-kernel/logs/phase2/s10/matrix}"
 RED=0
 
+# Positive log markers anchor at line start (echoed/quoted lines must
+# not pass); #PF DEBUG stays substring (fail-closed).
+verify_log_markers() {
+    local log="$1" WRC=0
+    grep -q "#PF DEBUG" "$log" && WRC=1
+    grep -q "^\[PHASE2\] platform manifest frozen" "$log" || WRC=1
+    grep -q "^\[PHASE2\] device broker initialized" "$log" || WRC=1
+    grep -q "^\[PMM\] reservation self-test passed" "$log" || WRC=1
+    return $WRC
+}
+
 run_tier() {
     local S=$1 COUNT=$2
     local T=$MROOT/smp$S
@@ -79,10 +90,7 @@ run_tier() {
             *) WRC=1 ;;
         esac
         # hard invariants for every run
-        grep -q "#PF DEBUG" "$T/$NN.log" && WRC=1
-        grep -q "PHASE2. platform manifest frozen" "$T/$NN.log" || WRC=1
-        grep -q "device broker initialized" "$T/$NN.log" || WRC=1
-        grep -q "reservation self-test passed" "$T/$NN.log" || WRC=1
+        verify_log_markers "$T/$NN.log" || WRC=1
         if [[ $WRC -ne 0 ]]; then
             echo "RED at smp$S $NN (rc=$WRC) — matrix aborted (stop-on-red)" | tee -a "$MROOT/RESULT.txt"
             return 1
