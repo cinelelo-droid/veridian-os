@@ -959,3 +959,302 @@ QEMU raw in the proof).
 No D2 claim before step 5 runs; until then D2 is host-TESTED
 design + code at most, and the slice's accepted residuals
 (8.4/8.5) remain the honest statement for D1.
+
+## 10. Host-side fault-injection test plan (`SectorSink` / `flush_or_rollback`)
+
+Design only; no code in this commit. This section is the test
+contract for implementation step 1 of 8.8 (and step 2 of 9.7 for
+the D2 rows). It exists so the fault-injection suite is written
+against the failure semantics of 8.5/9.4 as specified, not
+reverse-engineered from whatever the implementation happens to
+do. Where a row's expected behaviour is a residual the design
+explicitly accepts (D1 torn superblock, D1 old-directory-over-
+new-data), the test pins the residual as documented behaviour —
+it must never be written to imply the residual is closed.
+
+### 10.1 Harness: `FaultSink`
+
+Host-only, in `block_transport.rs` tests (or a `#[cfg(test)]`
+module beside it). No guest code, no RPC: the sink is the seam,
+so every failure below is injected at the exact boundary the
+guest RPC implementation will also fail at.
+
+```text
+struct FaultSink {
+    sectors: Vec<[u8; 512]>,        // the "device"
+    capacity: u64,                   // may be < sectors.len() (short-capacity cases)
+    log: Vec<SinkOp>,                // every call, in order: Read(lba)/Write(lba)/Flush
+    faults: FaultScript,             // armed faults, consumed as specified
+    poisoned_expected: bool,         // set by test, asserted by harness helper
+}
+enum Fault {
+    FailWriteAt { nth: usize, err: VfsError },   // Nth write_sector call (1-based) errors, sector untouched
+    FailFlushAt { nth: usize, err: VfsError },   // Nth flush() call errors
+    FailReadAt  { nth: usize, err: VfsError },   // seed-path failures
+    TearWriteAt { nth: usize, keep_prefix: usize }, // write "succeeds" (Ok) but only first
+                                                    // keep_prefix bytes land; rest keep old bytes
+    DropWriteAt { nth: usize },                  // write returns Ok, nothing lands
+                                                    // (device lies; cache-loss model)
+    TimeoutAt   { nth_write: usize },            // write errors IoError AND sink must be
+                                                    // treated as poisoned by the caller
+}
+```
+
+Rules for the harness itself:
+
+- Faults are armed per test, counted from the first sink call
+  after arming (seed reads do not consume write ordinals; the
+  log is cleared or ordinal bases recorded after seed).
+- `TearWriteAt`/`DropWriteAt` return `Ok(())` — they model a
+  device that acknowledged and then lost/tore the sector. The
+  server cannot detect them in-band; only re-seed assertions
+  observe them. This is deliberate: it keeps "refused write"
+  (detectable, rollback) and "lost write" (undetectable until
+  reboot, D2 territory) as separate test families.
+- Every test asserts the **call log** as well as state: exact
+  sequence of `Write(lba)`/`Flush` the design mandates (8.4
+  order for D1, 9.3 order for D2). A flush that reaches the
+  right state by the wrong order is a failure — ordering is
+  the crash argument.
+- Fixtures: build the committed image through the existing
+  layout code from a known file set (never hand-assembled
+  bytes), seed server + driver from it through the sink, then
+  perform one mutation whose candidate diff is known exactly.
+  Two canonical mutations cover most rows:
+  - **M1 (data+superblock diff):** create/write a new file —
+    candidate differs in ≥1 data sector and in sector 0.
+  - **M2 (data-only diff):** rewrite an existing file's bytes
+    in place, same length — candidate differs only in data
+    sector(s), superblock byte-identical (asserts superblock
+    is *not* rewritten when unchanged, 8.4 step 5).
+  A third, **M3 (shrink)**, deletes a file so the candidate
+  image is shorter than committed (tail-sector rule, 8.3).
+
+### 10.2 Assertion vocabulary (the three views)
+
+Every row below asserts all applicable views; "rollback" alone
+is not an assertion.
+
+- **FS view:** after the refused mutation, reading every file
+  through `VfsServer` yields the pre-mutation contents exactly;
+  the mutation's reply/error is the typed error named in the
+  row; a subsequent unrelated mutation still works (or refuses
+  `IoError` immediately, if poisoned — row says which).
+- **Committed view:** `D1BlockDriver` committed image is
+  byte-identical to pre-mutation (expose a test accessor or
+  compare via a following no-op flush producing an empty diff:
+  zero `Write` calls in the log).
+- **Device view:** sink sectors equal the exact expected mix
+  (old superblock + named new data sectors, etc.), and —
+  the load-bearing one — **re-seed from the sink sectors into
+  a fresh server** yields a parseable filesystem whose contents
+  equal the row's stated generation (old, new, or
+  old-directory-over-new-data for the D1 residual row).
+  Re-seed is how host tests observe "next boot" without QEMU.
+- **Log view:** exact sink call sequence up to the failure
+  point, and *no further calls* after it (no superblock write
+  after a data failure, no second flush after a barrier
+  failure, no retry with different data ever).
+
+### 10.3 D1 matrix — fail the Nth write (the core sweep)
+
+For mutation M1 with diff size `k` data sectors + superblock
+(total writes `k+1`), for each `N in 1..=k+1`, arm
+`FailWriteAt { nth: N, err: IoError }`, perform M1, assert:
+
+| N | Log view | FS + committed | Device + re-seed |
+|---|---|---|---|
+| `1..=k` (data write N fails) | writes `1..N` attempted in ascending LBA, then stop; no `Flush`, no sector-0 write | mutation errors `IoError`; FS = pre-mutation byte-exact; committed unchanged (no-op flush diff empty) | sectors `1..N-1` of the diff are new, sector 0 and the rest old; re-seed parses and yields **old directory**; file contents for extents overlapping written sectors may be new bytes under old names — assert exactly which, per fixture (D1 residual, pinned not hidden) |
+| `k+1` (superblock write fails) | all k data writes, `Flush`, sector-0 write attempted, stop; no second `Flush` | as above | all data new, sector 0 old; re-seed = old directory over new data, contents asserted exactly |
+
+Plus the sweep's boundary rows:
+
+- **N = k+2 (no fault fires):** control row — mutation
+  succeeds, log is exactly `Write(data…) Flush Write(0) Flush`,
+  re-seed yields new contents byte-exact. Proves the sweep's
+  ordinals count the real calls.
+- **Self-healing row:** after any `N <= k` failure, disarm
+  faults and repeat the identical mutation: it succeeds, and
+  its log writes exactly the sectors still differing from
+  committed (partially written sectors from the failed attempt
+  are rewritten iff their bytes differ from candidate — with
+  identical candidate they are already correct on device but
+  the diff is vs committed RAM image, so they *are* rewritten;
+  assert the log, this pins diff-vs-committed, not
+  diff-vs-device). Re-seed = new contents.
+- **M2 row:** data-only diff, fail its only write: log has no
+  sector-0 write attempt even in the control run; failure
+  leaves device byte-identical to committed; re-seed = old.
+- **M3 row (shrink):** delete-file mutation; assert tail
+  sectors beyond candidate length are handled per the 8.3 rule
+  (zeroed if they differ from committed tail, else untouched),
+  log order still data-then-superblock, and a failure mid-tail
+  -zeroing rolls back FS/committed with re-seed = old
+  directory (deleted file present, contents per overlap rule).
+
+Error-identity rows (same shape, different `err`): `NoSpace`
+and `ReadOnly` from the sink propagate as themselves, not
+folded to `IoError` — the shell's typed-error surface depends
+on it. One row each is enough; the sweep runs with `IoError`.
+
+### 10.4 Barrier (flush) failures
+
+Arm `FailFlushAt` on M1:
+
+| Point | Assertions |
+|---|---|
+| First barrier (after data, before superblock) fails | log stops at that `Flush`; **sector 0 never attempted**; FS/committed rolled back; device = new data + old superblock; re-seed = old directory (overlap contents asserted) |
+| Second barrier (after superblock) fails | log = full sequence; mutation still errors (durability unproven ⇒ no success reply, 8.5); FS/committed rolled back in RAM **even though device holds the complete new image**; re-seed yields **new** contents — pin this divergence explicitly: RAM says old, disk says new, next boot sees new. This is the row most likely to be "fixed" wrongly later; the test name must say so |
+| Flush not negotiated (flags bit0 = 0) | no `Flush` calls in log at all; write order unchanged; success path identical; boot-log/flags recording is guest-side, host asserts only the call sequence |
+
+### 10.5 Torn and dropped writes (device lies)
+
+These return `Ok`; the mutation replies success. Assertions
+are therefore only about re-seed (next boot) and about the
+design's stated residuals:
+
+| Fault | D1 expected (pinned residual) |
+|---|---|
+| `TearWriteAt` on a data sector, keep_prefix 256 | mutation succeeds; re-seed parses; affected file = new prefix + old suffix byte-exact; no detection claimed |
+| `TearWriteAt` on superblock (last write), keep_prefix 256 | mutation succeeds; re-seed outcome is whatever the strict parser does with half-old/half-new sector 0 — test asserts the *actual* parser verdict for the fixture (parse-with-mixed-entries or refuse) and names it undetectable-by-design until D2; if parser accepts, contents asserted exactly so a future parser change that alters this is a deliberate, visible diff |
+| `DropWriteAt` on superblock | mutation succeeds; re-seed = old directory over new data (same as 10.3 N=k+1 device state, but reached via success reply — pin the replied-but-lost case as the D1 durability residual) |
+| `DropWriteAt` on all writes (device discards everything) | mutation succeeds in RAM; re-seed = fully old filesystem; pin as flush-negotiation/device-trust boundary, not a server bug |
+
+### 10.6 Timeout, poison, and reply mismatch
+
+Host seam level (the RPC framing itself is driver-lane host
+tests; here the sink models its outcomes):
+
+- **Timeout on write N:** sink returns `IoError` via
+  `TimeoutAt`; assertions = 10.3 row N **plus** poison:
+  next mutation refuses `IoError` with **zero sink calls** in
+  log; reads (`cat`-equivalent server reads) still succeed
+  from RAM; a second mutation also refuses with zero calls
+  (no repeated timeouts). Poison is sticky for the server's
+  lifetime — assert no un-poison path exists in the slice.
+- **Timeout on flush barrier:** same poison assertions;
+  device state per 10.4 first-barrier row.
+- **Timeout during seed read:** registration fails, no driver
+  registered, server serves mock-only/absent behaviour per
+  8.6 distinction — host asserts registration error and that
+  no writable block backing exists (a mutation then behaves
+  as today's mock, and the test name records that guest-side
+  this case must be seed-failed-fail-closed, not mock
+  fallback, when a disk was present).
+- **Reply mismatch** is not expressible at the `SectorSink`
+  trait (it returns `VfsResult`, no ids); it belongs to the
+  guest RPC wrapper's host tests. Plan row for that suite:
+  wrong request-id echo, wrong badge, status-ok-but-short
+  data frames, and a stale reply arriving after timeout each
+  ⇒ `DeviceError`, sink poisoned, drain bounded, next RPC
+  never satisfied by the stale reply. Listed here so the row
+  is not lost between lanes; owner is the RPC implementation
+  step (8.8 step 3/4), not this suite.
+
+### 10.7 Seed-path failures
+
+| Case | Assertions |
+|---|---|
+| `FailReadAt` sector 0 | registration errors; zero writes in log; no driver registered |
+| `FailReadAt` on an extent sector (superblock ok) | registration errors; zero writes; partial seed state discarded (registering again with faults disarmed succeeds and contents exact) |
+| Capacity < superblock extent end (HELLO capacity small) | seed refusal before extent reads beyond capacity: log shows sector-0 read only, no read with `lba >= capacity` ever attempted |
+| Capacity = 0 / `NotReady` HELLO equivalent | registration errors; zero reads attempted beyond the probe equivalent |
+| Extent beyond candidate image but within capacity (corrupt superblock) | existing strict-parser refusal; zero writes; unchanged from today's D1 parser tests — one row proving the sink path reuses the same parser |
+| Seed succeeds, first mutation diff vs seeded committed | control: log writes only differing sectors (proves committed image came from device, not from layout of seeded fs alone) |
+
+### 10.8 Validation refusal and no-op rows (zero-RPC guarantees)
+
+- **Unrepresentable filesystem** (existing layout refusal,
+  e.g. file set exceeding D1 caps constructed host-side):
+  mutation/flush errors `Unsupported`; **log is empty** —
+  validation precedes any sink call (8.4 step 1). This row
+  guards against a future refactor diffing before validating.
+- **No-change flush** (mutation that rewrites identical
+  bytes, or explicit flush with clean fs): zero `Write`
+  calls; zero or one `Flush` per the implemented rule —
+  whichever is chosen, pin it; success reply.
+- **Read-only operations** (open/read/stat through server):
+  zero sink calls of any kind after seed. Persistence must
+  not tax or endanger reads.
+
+### 10.9 D2 rows (land with 9.7 step 2, same harness)
+
+Same `FaultSink`, D2 driver. The assertions strengthen —
+that strengthening *is* the D2 claim, so each row names the
+D1 row it supersedes:
+
+- **Fail Nth region write, N in 1..=48:** log stops at N, no
+  barrier, no slot write; FS/committed/generation unchanged;
+  device old slot + old region byte-identical; re-seed picks
+  old generation, contents exact. (Supersedes 10.3 overlap
+  caveat: no old-directory-over-new-data state exists.)
+- **Fail first barrier:** no slot write attempted; re-seed =
+  old generation exact.
+- **Fail slot write (commit point):** region fully written,
+  slot old; re-seed = old generation; retry succeeds and
+  writes the *other* slot/region pair (alternation asserted
+  in log LBAs), generation +1 exactly once across both
+  attempts.
+- **Fail second barrier:** mutation errors, RAM rolls back,
+  device holds complete new generation; re-seed picks new
+  generation — same pinned divergence as 10.4, now with
+  generation numbers asserted in the seed result.
+- **Torn slot write** (`TearWriteAt` on commit sector,
+  keep_prefix in {1, 255, 256, 496, 504, 511}): mutation
+  replies success (device lied); re-seed rejects torn slot
+  via checksum, picks old generation, contents exact, and
+  the seed result/log names the rejected slot. Every prefix
+  length must reject — a prefix that accidentally validates
+  is a checksum-coverage bug. (Supersedes 10.5 superblock
+  tear residual.)
+- **Torn region write:** re-seed picks old generation (slot
+  for torn region was never committed); contents exact.
+  Torn region + subsequently committed slot cannot co-occur
+  via `Ok`-returning tears only if the tear is in the region
+  and slot write is honest — that combination yields new
+  generation with torn file data, undetected (no data CRC,
+  9.1): pin as D2's stated residual, contents asserted
+  byte-exact, test name says residual.
+- **Slot-selection table (9.2):** one host test per row,
+  constructed by writing slot sectors directly into the sink:
+  higher gen wins; identical-gen identical bytes ok;
+  identical-gen differing bytes fail closed; one torn slot
+  picks other; both invalid fails closed with zero writes;
+  D1 slot A + invalid B seeds D1; D1 A + valid D2 B picks D2.
+- **Generation discipline:** N successful mutations ⇒
+  generation increases by exactly N, slots strictly
+  alternate, no-op flush bumps nothing and writes nothing;
+  failed mutation between successes bumps nothing.
+- **Migration rows (only if guest migration is required,
+  9.5):** fault at each migration step (region-B write,
+  barrier, slot-A write incl. tear, slot-B write) with
+  re-seed asserting the loud-never-silent table: D1 exact,
+  or D2 gen 1, or fail-closed — never a parseable mixture.
+
+### 10.10 Suite discipline
+
+- Deterministic, no timing: timeouts are scripted outcomes,
+  never sleeps. Whole suite runs in the existing
+  `veridian-vfs-proto --lib` host gate; census flip reported
+  with the implementing commit like every lane2 wave47 task.
+- Test names encode fault point and expected generation,
+  e.g. `sink_fail_data_write_2_of_3_rolls_back_old_superblock`,
+  `sink_fail_second_barrier_ram_old_disk_new`,
+  `d2_torn_slot_write_rejected_old_generation`. A reader must
+  be able to tell from the name whether the row pins a
+  guarantee or a residual; residual rows carry `_residual`
+  suffix.
+- The sweep (10.3, 10.9) is a loop over N inside one test per
+  mutation fixture, asserting per-N — not N copy-pasted tests.
+  Diff sizes stay small (k ≤ 3 data sectors) so the sweep is
+  exhaustive over failure points without being slow; one
+  max-size fixture (6 files × 4 KiB) runs the control row and
+  first/last failure points only.
+- No row may assert guest behaviour: poison *notice* text,
+  boot log lines, and fallback split are guest/CI evidence
+  (8.6/8.7). Host rows assert server/driver state only.
+- Success criterion for the suite as a whole: every 8.5 table
+  row and every 9.4 crash-case row has at least one host test
+  whose assertions would fail if that row's semantics changed.
+  The implementing commit lists the mapping row → test name in
+  its summary doc, the way wave47 lane summaries did.
