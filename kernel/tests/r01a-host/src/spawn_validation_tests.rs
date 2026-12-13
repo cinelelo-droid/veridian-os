@@ -6918,8 +6918,8 @@ fn arg_block_provisioned_dest_retype_containment_pin() {
         .expect("retype must carve through the untyped watermark");
     assert!(
         gate_at < carve_at
-            && into_slot.contains("Non-RAM/Reserved memory can only be retyped to normal kernel objects")
-            && into_slot.contains("Usable RAM cannot be retyped to IoMem"),
+            && into_slot.contains("retype_classification_refusal(source_is_device, object_type, in_usable)")
+            && space.contains("IoMem can only be retyped from non-RAM memory"),
         "Frame retype must refuse non-RAM phys and IoMem must refuse usable RAM"
     );
 
@@ -6927,10 +6927,7 @@ fn arg_block_provisioned_dest_retype_containment_pin() {
     assert!(
         root.contains("allocate(BOOTSTRAP_UNTYPED_ORDER)")
             && root.contains("allocate(FRAME_UNTYPED_ORDER)")
-            && root.contains(
-                "region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable"
-            )
-            && root.contains("BootloaderReclaimable")
+            && root.contains("slot20_region_eligible(region.kind)")
             && root.contains("fb_info.address"),
         "untypeds must come only from PMM blocks or static non-Usable/FB bases"
     );
@@ -8966,8 +8963,10 @@ fn wave47_retype_provenance_reclaimed_ram_pin() {
     let into_slot = window_from(&space, "fn retype_into_slot(", "fn resolve_dest_cnode(");
     assert!(
         into_slot.contains("source_is_device")
-            && into_slot.contains("device Untyped can only be retyped to IoMem")
-            && into_slot.contains("RAM Untyped cannot be retyped to IoMem"),
+            && into_slot
+                .contains("retype_classification_refusal(source_is_device, object_type, in_usable)")
+            && space.contains("device Untyped can only be retyped to IoMem")
+            && space.contains("RAM Untyped cannot be retyped to IoMem"),
         "retype must gate on untyped provenance before carving"
     );
     let gate = window_from(&space, "pub fn ram_range_is_pmm_owned(", "// ─── CSpace teardown");

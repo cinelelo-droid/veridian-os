@@ -599,16 +599,22 @@ impl CapabilitySpace {
         let policy_cap = Capability::new(CapType::Policy, CapRights::ALL, 0);
         self.insert_cap_slot(root_cnode_id, ROOT_POLICY_SLOT, policy_cap)?;
 
-        // Expose a Reserved/MMIO physical region as Untyped at slot 20
+        // Expose a Reserved/MMIO physical region as Untyped at slot 20.
+        // Selection is restricted to Mmio|Reserved (Lane 7 review):
+        // any wider set can hand IoMem over ACPI tables or the kernel
+        // image on another firmware map. Authority delta named: this
+        // restriction (with the earlier BootloaderReclaimable skip)
+        // changed slot 20's identity in the observed TCG boot from
+        // phys 0x0 to phys 0x800000 — the init-root holder lost IoMem
+        // reach to the old reclaimable-RAM page and gained it to the
+        // selected Reserved/MMIO page. The kind is logged so the
+        // selected page is identifiable from serial alone.
         let mut found_reserved = false;
         let boot_info = unsafe { crate::BOOT_INFO };
         if let Some(info) = boot_info {
             let regions = info.memory_map.regions();
             for region in regions {
-                if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable
-                        && region.kind
-                            != veridian_shared::boot_info::MemoryRegionKind::BootloaderReclaimable
-                    {
+                if slot20_region_eligible(region.kind) {
                     let base = region.start;
                     let size_bits = 12; // 4 KiB
                     if let Ok(ut_id) = self.alloc_untyped(UntypedMemory::new_device(
@@ -618,8 +624,8 @@ impl CapabilitySpace {
                         let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
                         if self.insert_cap_slot(root_cnode_id, 20, ut_cap).is_ok() {
                             crate::serial_println!(
-                                "[CAP] Created MMIO/Reserved Untyped at slot 20 for phys {0:#x}",
-                                base
+                                "[CAP] Created MMIO/Reserved Untyped at slot 20 for phys {0:#x} kind={1:?}",
+                                base, region.kind
                             );
                             found_reserved = true;
                             break;
@@ -708,25 +714,15 @@ impl CapabilitySpace {
         // bootstrap untyped allocated from reclaimed bootloader frames
         // (BootInfo BootloaderReclaimable, PMM-owned after reclaim) carve
         // normal kernel objects, while reserved/MMIO ranges stay refused.
-        if source_is_device && object_type != CapType::IoMem {
-            return Err("device Untyped can only be retyped to IoMem");
-        }
-        if !source_is_device && object_type == CapType::IoMem {
-            return Err("RAM Untyped cannot be retyped to IoMem");
-        }
         let total_size = (1u64 << object_size_bits)
             .checked_mul(count as u64)
             .ok_or("retype size overflow")?;
 
         let in_usable = is_address_in_usable_ram(target_phys, total_size);
-        if object_type == CapType::IoMem {
-            if in_usable {
-                return Err("Usable RAM cannot be retyped to IoMem");
-            }
-        } else {
-            if !in_usable {
-                return Err("Non-RAM/Reserved memory can only be retyped to normal kernel objects");
-            }
+        if let Some(err) =
+            retype_classification_refusal(source_is_device, object_type, in_usable)
+        {
+            return Err(err);
         }
 
         let retyped = {
@@ -1424,6 +1420,76 @@ pub fn bootstrap_untyped_slot() -> u64 {
     ROOT_UNTYPED_SLOT as u64
 }
 
+/// Slot-20 eligibility: only genuine device/reserved labels may
+/// back the hand-minted device Untyped. ACPI, kernel, framebuffer
+/// and reclaimable labels never qualify (Lane 7 review item 1).
+pub fn slot20_region_eligible(
+    kind: veridian_shared::boot_info::MemoryRegionKind,
+) -> bool {
+    use veridian_shared::boot_info::MemoryRegionKind as Kind;
+    matches!(kind, Kind::Mmio | Kind::Reserved)
+}
+
+/// Pure retype partition decision (Lane 7 checklist N7/N9/N12/N13):
+/// provenance first (device yields only IoMem, RAM never yields
+/// IoMem), then address classification must agree. `None` allows.
+pub fn retype_classification_refusal(
+    source_is_device: bool,
+    object_type: CapType,
+    in_ram: bool,
+) -> Option<&'static str> {
+    if source_is_device && object_type != CapType::IoMem {
+        return Some("device Untyped can only be retyped to IoMem");
+    }
+    if !source_is_device && object_type == CapType::IoMem {
+        return Some("RAM Untyped cannot be retyped to IoMem");
+    }
+    if object_type == CapType::IoMem {
+        if in_ram {
+            return Some("IoMem can only be retyped from non-RAM memory");
+        }
+    } else if !in_ram {
+        return Some("normal kernel objects can only be retyped from RAM memory");
+    }
+    None
+}
+
+/// Pure map-door partition decision (N14): Frame caps map RAM,
+/// IoMem caps map non-RAM, never the reverse.
+pub fn frame_map_classification_refusal(
+    cap_type: CapType,
+    is_ram: bool,
+) -> Option<&'static str> {
+    if is_ram {
+        if cap_type != CapType::Frame {
+            return Some("RAM page must be mapped with Frame cap");
+        }
+    } else if cap_type != CapType::IoMem {
+        return Some("MMIO page must be mapped with IoMem cap");
+    }
+    None
+}
+
+/// Cacheability class for a mapped frame page (N14): RAM is
+/// cacheable; non-RAM is write-combining only when requested,
+/// otherwise no-cache/write-through. Flags never cross.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrameMapCacheability {
+    Cacheable,
+    WriteCombining,
+    NoCacheWriteThrough,
+}
+
+pub fn frame_map_cacheability(is_ram: bool, write_combining: bool) -> FrameMapCacheability {
+    if is_ram {
+        FrameMapCacheability::Cacheable
+    } else if write_combining {
+        FrameMapCacheability::WriteCombining
+    } else {
+        FrameMapCacheability::NoCacheWriteThrough
+    }
+}
+
 /// Pure RAM classification (Lane 7 checklist §2): `[phys, phys+size)`
 /// is RAM iff it is non-empty, at/above 1 MiB (PMM never hands out the
 /// legacy area), wholly contained in a `Usable` or
@@ -1528,7 +1594,11 @@ pub fn is_address_in_usable_ram(phys_addr: u64, size: u64) -> bool {
 
 #[cfg(test)]
 mod ram_classification_tests {
-    use super::ram_range_is_pmm_owned;
+    use super::{
+        frame_map_cacheability, frame_map_classification_refusal, ram_range_is_pmm_owned,
+        retype_classification_refusal, slot20_region_eligible, FrameMapCacheability,
+    };
+    use super::CapType;
     use veridian_shared::boot_info::MemoryRegionKind as Kind;
 
     fn region(start: u64, size: u64, kind: Kind) -> (u64, u64, Kind) {
@@ -1604,6 +1674,70 @@ mod ram_classification_tests {
             4096
         ));
         assert!(!ram_range_is_pmm_owned(&[], &[], mib, 4096));
+    }
+
+    #[test]
+    fn wave47_retype_partition_negative_rows() {
+        // N7: slot 20 eligibility per label — Mmio|Reserved only.
+        for kind in [
+            Kind::Usable,
+            Kind::AcpiReclaimable,
+            Kind::AcpiNvs,
+            Kind::BootloaderReclaimable,
+            Kind::KernelAndModules,
+            Kind::Framebuffer,
+        ] {
+            assert!(!slot20_region_eligible(kind), "kind must not back slot 20");
+        }
+        assert!(slot20_region_eligible(Kind::Mmio));
+        assert!(slot20_region_eligible(Kind::Reserved));
+        // N7/N9: a device-provenance untyped refuses every normal
+        // object even over a RAM-classified range (e.g. a
+        // reclaimable-shaped page before/without PMM ownership:
+        // provenance, not the label, decides).
+        for ty in [
+            CapType::Endpoint,
+            CapType::Notification,
+            CapType::CNode,
+            CapType::Tcb,
+            CapType::Frame,
+        ] {
+            assert!(retype_classification_refusal(true, ty, true).is_some());
+            assert!(retype_classification_refusal(true, ty, false).is_some());
+            // Positive controls: RAM provenance + RAM range allows;
+            // RAM provenance + non-RAM range refuses (N1-N6 shape).
+            assert!(retype_classification_refusal(false, ty, true).is_none());
+            assert!(retype_classification_refusal(false, ty, false).is_some());
+        }
+        // N12: IoMem from RAM refuses under both provenances and
+        // both address classifications; only device+non-RAM allows.
+        assert!(retype_classification_refusal(false, CapType::IoMem, true).is_some());
+        assert!(retype_classification_refusal(false, CapType::IoMem, false).is_some());
+        assert!(retype_classification_refusal(true, CapType::IoMem, true).is_some());
+        assert!(retype_classification_refusal(true, CapType::IoMem, false).is_none());
+        // N13 is the Frame row above (device -> Frame refuses, so
+        // no Frame cap over device phys can exist to map).
+        // N14: map-door confusion both directions + cacheability.
+        assert!(frame_map_classification_refusal(CapType::IoMem, true).is_some());
+        assert!(frame_map_classification_refusal(CapType::Frame, false).is_some());
+        assert!(frame_map_classification_refusal(CapType::Frame, true).is_none());
+        assert!(frame_map_classification_refusal(CapType::IoMem, false).is_none());
+        assert_eq!(
+            frame_map_cacheability(true, true),
+            FrameMapCacheability::Cacheable
+        );
+        assert_eq!(
+            frame_map_cacheability(true, false),
+            FrameMapCacheability::Cacheable
+        );
+        assert_eq!(
+            frame_map_cacheability(false, true),
+            FrameMapCacheability::WriteCombining
+        );
+        assert_eq!(
+            frame_map_cacheability(false, false),
+            FrameMapCacheability::NoCacheWriteThrough
+        );
     }
 }
 

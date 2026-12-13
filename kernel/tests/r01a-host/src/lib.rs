@@ -7875,3 +7875,7 @@ mod lane8_wave46_census_pins;
 // OP_LOOKUP reply refused before the fix; see header).
 #[cfg(test)]
 mod lane6_wave47_reply_pins;
+// Lane 6 Wave-47: SYS_RETYPE Lane-7 review pins (census,
+// N17/N19 shape, slot-20 restriction; see header).
+#[cfg(test)]
+mod lane6_wave47_retype_pins;

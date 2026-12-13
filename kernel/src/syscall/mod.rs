@@ -2986,14 +2986,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 let frame_phys = frame_obj.phys_base();
                 let is_ram =
                     crate::cap::space::is_address_in_usable_ram(frame_phys.as_u64(), PAGE_SIZE);
-                if is_ram {
-                    if frame_cap.cap_type != CapType::Frame {
-                        return Err("RAM page must be mapped with Frame cap");
-                    }
-                } else {
-                    if frame_cap.cap_type != CapType::IoMem {
-                        return Err("MMIO page must be mapped with IoMem cap");
-                    }
+                if let Some(err) = crate::cap::space::frame_map_classification_refusal(
+                    frame_cap.cap_type,
+                    is_ram,
+                ) {
+                    return Err(err);
                 }
 
                 if frame_obj
@@ -3010,12 +3007,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return Err("virtual address already mapped");
                 }
 
-                // Adjust pte_flags for MMIO if not RAM
+                // Adjust pte_flags by cacheability class: RAM stays
+                // cacheable, non-RAM never does (N14).
                 let mut final_pte_flags = pte_flags;
-                if !is_ram {
-                    if (map_flags & FRAME_MAP_WC) != 0 {
+                match crate::cap::space::frame_map_cacheability(
+                    is_ram,
+                    (map_flags & FRAME_MAP_WC) != 0,
+                ) {
+                    crate::cap::space::FrameMapCacheability::Cacheable => {}
+                    crate::cap::space::FrameMapCacheability::WriteCombining => {
                         final_pte_flags = final_pte_flags | PageFlags::PAT;
-                    } else {
+                    }
+                    crate::cap::space::FrameMapCacheability::NoCacheWriteThrough => {
                         final_pte_flags =
                             final_pte_flags | PageFlags::NO_CACHE | PageFlags::WRITE_THROUGH;
                     }

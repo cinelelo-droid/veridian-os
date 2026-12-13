@@ -148,8 +148,8 @@ fn lane8_wave25_partial_overlap_now_detected_pin() {
 #[test]
 fn lane8_wave25_iomem_candidate_handling_pin() {
     let space = source_pins::read_anchor("kernel/src/cap/space.rs");
-    assert!(space.contains("Usable RAM cannot be retyped to IoMem"), "IoMem refused in usable RAM");
-    assert!(space.contains("Non-RAM/Reserved memory can only be retyped to normal kernel objects"), "Frame refused outside RAM");
+    assert!(space.contains("IoMem can only be retyped from non-RAM memory"), "IoMem refused in usable RAM");
+    assert!(space.contains("normal kernel objects can only be retyped from RAM memory"), "Frame refused outside RAM");
     let destroy = window(&space, "pub fn destroy_cspace(", "impl CapabilitySpace {");
     assert_eq!(count(destroy, "CapType::IoMem"), 0, "destroy never names IoMem: no free, no refusal needed");
     assert!(destroy.contains("CapType::Frame => space.frame_has_live_mappings(*obj_id)"), "Frame candidate checked by id");
@@ -160,7 +160,8 @@ fn lane8_wave25_iomem_candidate_handling_pin() {
     assert!(helper.contains("self.frames.iter().flatten().any("), "scan covers all frame objects");
     // VSPACE_MAP_FRAME is the IoMem mapping door (MMIO requires IoMem).
     let arm = source_pins::read_anchor("kernel/src/syscall/mod.rs");
-    assert!(arm.contains("MMIO page must be mapped with IoMem cap"), "MMIO mapping door requires IoMem cap");
+    assert!(arm.contains("frame_map_classification_refusal("), "MMIO mapping door uses classification helper");
+    assert!(space.contains("MMIO page must be mapped with IoMem cap"), "MMIO mapping door requires IoMem cap");
 }
 
 // ---------------------------------------------------------------------
