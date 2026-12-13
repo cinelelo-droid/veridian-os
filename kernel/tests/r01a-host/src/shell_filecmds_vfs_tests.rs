@@ -598,13 +598,18 @@ fn wave29_message_is_clean(out: &[u8]) -> bool {
 
 #[test]
 fn wave29_guest_ls_dispatch_never_emits_typed_controls() {
-    // Parseable hostile path: discarded by the dispatch, conditional only.
+    // Control-bearing path (wave47): parse refuses it like the VFS
+    // server (< 0x20), so dispatch renders the distinct Invalid
+    // path line with the token sanitized, not the conditional notice.
     let out = wave29_guest_dispatch(b"ls", b"ls /a\x1b[2Jb\x07c\x80d\x7f\xff");
+    assert_eq!(out, b"ls: /a?[2Jb?c?d??: Invalid path\r\n");
+    assert!(wave29_message_is_clean(&out), "ls dispatch emitted raw controls");
+    // DEL/high bytes stay parseable (server accepts them): conditional.
+    let out = wave29_guest_dispatch(b"ls", b"ls /a\x80d\x7f\xff");
     assert_eq!(
         out,
         b"ls: VFS unavailable in this build (guest end-to-end is conditional).\r\n"
     );
-    assert!(wave29_message_is_clean(&out), "ls dispatch emitted raw controls");
     // Bare ls takes the same conditional path.
     let out = wave29_guest_dispatch(b"ls", b"ls");
     assert_eq!(
@@ -624,12 +629,16 @@ fn wave29_guest_ls_dispatch_never_emits_typed_controls() {
 
 #[test]
 fn wave29_guest_cat_dispatch_never_emits_typed_controls() {
+    // Control-bearing path (wave47): distinct Invalid path line.
     let out = wave29_guest_dispatch(b"cat", b"cat /f\x1b[31m\x07\x80\xff");
+    assert_eq!(out, b"cat: /f?[31m???: Invalid path\r\n");
+    assert!(wave29_message_is_clean(&out), "cat dispatch emitted raw controls");
+    // DEL/high bytes stay parseable (server accepts them): conditional.
+    let out = wave29_guest_dispatch(b"cat", b"cat /f\x80\x7f\xff");
     assert_eq!(
         out,
         b"cat: VFS unavailable in this build (guest end-to-end is conditional).\r\n"
     );
-    assert!(wave29_message_is_clean(&out), "cat dispatch emitted raw controls");
     // Missing path: constant shape through the guest literal cmd.
     let out = wave29_guest_dispatch(b"cat", b"cat");
     assert_eq!(out, b"cat: missing path. Usage: cat <path>\r\n");

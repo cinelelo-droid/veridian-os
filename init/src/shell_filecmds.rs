@@ -27,6 +27,26 @@ pub const MAX_ENTRY_NAME: usize = 64;
 // Scratch buffer size for one `cat` chunk.
 pub const CAT_CHUNK: usize = 128;
 
+// Numeric bound on `cat` Read iterations (wave43 residual): the loop
+// otherwise ends only on a short/zero read, so a dishonest server
+// answering every Read with a full buffer would loop forever and the
+// shell would never return to the prompt. 2048 reads is far above any
+// honest file the current VFS can hold (mock cap 4096 bytes, one wire
+// buffer), while still guaranteeing termination. Shared by the host
+// orchestration below and the guest loop in `main.rs`.
+pub const CAT_MAX_READS: usize = 2048;
+
+// Numeric bound on `ls` entry iterations, the `run_ls` analogue of
+// CAT_MAX_READS: the loop otherwise ends only on `Ok(None)`, so a
+// dishonest server streaming entries forever would loop forever and
+// the shell would never return to the prompt. 2048 iterations is far
+// above any honest directory the current VFS can hold (D1 image cap
+// is 6 entries), while still guaranteeing termination. The guest `ls`
+// arm in `main.rs` issues a single ReadDir and prints at most one
+// entry, so it has no loop to bound; this guards the host
+// orchestration and any future guest streaming binding.
+pub const LS_MAX_ENTRIES: usize = 2048;
+
 // Help lines for the guest `help` output (lengths taken via `.len()`).
 pub const HELP_LS: &[u8] = b"  ls [path]     List directory entries (VFS conditional)\r\n";
 pub const HELP_CAT: &[u8] = b"  cat <path>    Show file contents (VFS conditional)\r\n";
@@ -38,7 +58,7 @@ pub enum FileCmdError {
     Usage,
     /// `cat` without a path argument.
     MissingPath,
-    /// Path contains NUL or is otherwise unusable.
+    /// Path contains NUL/control bytes or is otherwise unusable.
     InvalidPath,
     /// No such file or directory.
     NotFound,
@@ -93,7 +113,13 @@ fn split_args(line: &[u8]) -> Result<(&[u8], Option<&[u8]>), FileCmdError> {
 }
 
 fn check_path(path: &[u8]) -> Result<(), FileCmdError> {
-    if path.contains(&0) {
+    // Mirror the VFS server's path rule (normalize_inner rejects NUL
+    // and every ASCII control byte < 0x20): a control-bearing path
+    // refused here renders the distinct "Invalid path" line instead
+    // of being sent, refused by the server, and collapsing into the
+    // guest conditional notice. DEL/high bytes stay parseable, as
+    // the server accepts them.
+    if path.iter().any(|&b| b < 0x20) {
         return Err(FileCmdError::InvalidPath);
     }
     Ok(())
@@ -219,13 +245,22 @@ pub fn run_ls<B: LsBackend>(
         backend.close();
         return Err(e);
     }
-    let result = loop {
+    // Bounded by LS_MAX_ENTRIES: exhausting the budget without seeing
+    // end-of-directory is an I/O error, never an infinite loop.
+    let mut result = Err(FileCmdError::Io);
+    for _ in 0..LS_MAX_ENTRIES {
         match backend.next_entry() {
-            Err(e) => break Err(e),
-            Ok(None) => break Ok(()),
+            Err(e) => {
+                result = Err(e);
+                break;
+            }
+            Ok(None) => {
+                result = Ok(());
+                break;
+            }
             Ok(Some(entry)) => write_ls_entry(emit, entry.name_bytes(), entry.is_dir),
         }
-    };
+    }
     backend.close();
     result
 }
@@ -244,17 +279,25 @@ pub fn run_cat<B: CatBackend>(
         return Err(e);
     }
     let mut buf = [0u8; CAT_CHUNK];
-    let result = loop {
+    // Bounded by CAT_MAX_READS: exhausting the budget without seeing
+    // EOF is an I/O error, never an infinite loop (wave43 residual).
+    let mut result = Err(FileCmdError::Io);
+    for _ in 0..CAT_MAX_READS {
         match backend.read_chunk(&mut buf) {
-            Err(e) => break Err(e),
-            Ok(None) => break Ok(()),
-            Ok(Some(0)) => break Ok(()),
+            Err(e) => {
+                result = Err(e);
+                break;
+            }
+            Ok(None) | Ok(Some(0)) => {
+                result = Ok(());
+                break;
+            }
             Ok(Some(n)) => {
                 let n = n.min(buf.len());
                 emit(&buf[..n]);
             }
         }
-    };
+    }
     backend.close();
     result
 }
@@ -306,6 +349,11 @@ mod tests {
     #[test]
     fn ls_nul_path_is_invalid() {
         assert_eq!(parse_ls(b"ls a\x00b"), Err(FileCmdError::InvalidPath));
+        // Control bytes share the server's < 0x20 rejection; DEL and
+        // high bytes remain parseable, matching normalize_inner.
+        assert_eq!(parse_ls(b"ls /a\tb"), Err(FileCmdError::InvalidPath));
+        assert_eq!(parse_cat(b"cat /a\x1bb"), Err(FileCmdError::InvalidPath));
+        assert_eq!(parse_ls(b"ls /a\x7f\x80"), Ok(b"/a\x7f\x80".as_slice()));
     }
 
     #[test]
@@ -503,6 +551,77 @@ mod tests {
         assert_eq!(backend.closed, 1);
     }
 
+    /// Dishonest backend: every call yields another entry, never
+    /// end-of-directory, unless `entries` caps how many precede it.
+    struct AlwaysStreamingLs {
+        entries: usize,
+        calls: usize,
+        closed: usize,
+    }
+
+    impl LsBackend for AlwaysStreamingLs {
+        fn open_dir(&mut self, _path: &[u8]) -> Result<(), FileCmdError> {
+            Ok(())
+        }
+
+        fn next_entry(&mut self) -> Result<Option<DirEntry>, FileCmdError> {
+            self.calls += 1;
+            if self.calls > self.entries {
+                return Ok(None);
+            }
+            let mut entry = DirEntry {
+                name: [0u8; MAX_ENTRY_NAME],
+                name_len: 1,
+                is_dir: false,
+            };
+            entry.name[0] = b'x';
+            Ok(Some(entry))
+        }
+
+        fn close(&mut self) {
+            self.closed += 1;
+        }
+    }
+
+    #[test]
+    fn run_ls_always_streaming_server_terminates_at_bound() {
+        // Without LS_MAX_ENTRIES this never returns.
+        let mut backend = AlwaysStreamingLs {
+            entries: usize::MAX,
+            calls: 0,
+            closed: 0,
+        };
+        let mut emitted = 0usize;
+        let mut emit = |chunk: &[u8]| {
+            emitted += chunk.len();
+        };
+        assert_eq!(run_ls(&mut backend, b"/", &mut emit), Err(FileCmdError::Io));
+        assert_eq!(backend.calls, LS_MAX_ENTRIES);
+        // Each entry emits "x\r\n".
+        assert_eq!(emitted, LS_MAX_ENTRIES * 3);
+        assert_eq!(backend.closed, 1);
+    }
+
+    #[test]
+    fn run_ls_end_within_bound_still_succeeds() {
+        // Entries up to one short of the bound, then end-of-directory:
+        // the terminating call itself is inside the budget, so this is
+        // a clean listing.
+        let mut backend = AlwaysStreamingLs {
+            entries: LS_MAX_ENTRIES - 1,
+            calls: 0,
+            closed: 0,
+        };
+        let mut emitted = 0usize;
+        let mut emit = |chunk: &[u8]| {
+            emitted += chunk.len();
+        };
+        assert_eq!(run_ls(&mut backend, b"/", &mut emit), Ok(()));
+        assert_eq!(backend.calls, LS_MAX_ENTRIES);
+        assert_eq!(emitted, (LS_MAX_ENTRIES - 1) * 3);
+        assert_eq!(backend.closed, 1);
+    }
+
     struct FakeCat {
         chunks: [&'static [u8]; 4],
         count: usize,
@@ -585,6 +704,75 @@ mod tests {
             Err(FileCmdError::NotFound)
         );
         assert_eq!(n, 0);
+        assert_eq!(backend.closed, 1);
+    }
+
+    /// Dishonest backend: every Read returns a full buffer, never EOF,
+    /// unless `full_reads` caps how many full chunks precede EOF.
+    struct AlwaysFullCat {
+        full_reads: usize,
+        reads: usize,
+        closed: usize,
+    }
+
+    impl CatBackend for AlwaysFullCat {
+        fn open_file(&mut self, _path: &[u8]) -> Result<(), FileCmdError> {
+            Ok(())
+        }
+
+        fn read_chunk(&mut self, buf: &mut [u8]) -> Result<Option<usize>, FileCmdError> {
+            self.reads += 1;
+            if self.reads > self.full_reads {
+                return Ok(None);
+            }
+            for b in buf.iter_mut() {
+                *b = b'x';
+            }
+            Ok(Some(buf.len()))
+        }
+
+        fn close(&mut self) {
+            self.closed += 1;
+        }
+    }
+
+    #[test]
+    fn run_cat_always_full_server_terminates_at_bound() {
+        // Wave43 residual: without CAT_MAX_READS this never returns.
+        let mut backend = AlwaysFullCat {
+            full_reads: usize::MAX,
+            reads: 0,
+            closed: 0,
+        };
+        let mut emitted = 0usize;
+        let mut emit = |chunk: &[u8]| {
+            emitted += chunk.len();
+        };
+        assert_eq!(
+            run_cat(&mut backend, b"/f", &mut emit),
+            Err(FileCmdError::Io)
+        );
+        assert_eq!(backend.reads, CAT_MAX_READS);
+        assert_eq!(emitted, CAT_MAX_READS * CAT_CHUNK);
+        assert_eq!(backend.closed, 1);
+    }
+
+    #[test]
+    fn run_cat_eof_within_bound_still_succeeds() {
+        // Full chunks up to one short of the bound, then EOF: the EOF
+        // read itself is inside the budget, so this is a clean cat.
+        let mut backend = AlwaysFullCat {
+            full_reads: CAT_MAX_READS - 1,
+            reads: 0,
+            closed: 0,
+        };
+        let mut emitted = 0usize;
+        let mut emit = |chunk: &[u8]| {
+            emitted += chunk.len();
+        };
+        assert_eq!(run_cat(&mut backend, b"/f", &mut emit), Ok(()));
+        assert_eq!(backend.reads, CAT_MAX_READS);
+        assert_eq!(emitted, (CAT_MAX_READS - 1) * CAT_CHUNK);
         assert_eq!(backend.closed, 1);
     }
 

@@ -1132,14 +1132,15 @@ fn wave25_tab_inside_token_is_unknown_not_separator() {
 #[test]
 fn wave25_fallback_bytes_in_path_arg_parse_verbatim() {
     // Space-separated path args reach parse_ls/parse_cat verbatim;
-    // only NUL is rejected (no panic on Tab/C0/high shapes).
+    // NUL and other control bytes (< 0x20, wave47, mirroring the VFS
+    // server) are rejected as InvalidPath; high bytes parse.
     // Fallback appends at end (see above), so the stored path arg
     // carries the fallback byte in its tail, still inside the token.
     let mut ed = LineEditor::new();
     let line = routed_line_submit(&mut ed, b"ls /a\tb");
     assert_eq!(line, b"ls /ab\t");
     assert_eq!(dispatch_outcome(&line), "ls");
-    assert_eq!(parse_ls(&line), Ok(b"/ab\t".as_slice()));
+    assert_eq!(parse_ls(&line), Err(FileCmdError::InvalidPath));
     let mut ed = LineEditor::new();
     let line = routed_line_submit(&mut ed, b"cat /a\x80b");
     assert_eq!(line, b"cat /ab\x80");
@@ -2573,4 +2574,341 @@ fn wave28_ss3_state_every_byte_editor_owned_and_matches_feed() {
         }
         assert!(!routed.line().contains(&0x1B));
     }
+}
+
+// Wave47 (Lane 1): leading-space / spaces-only submit robustness.
+// Before this, "  help" and "  ls" submitted verbatim and fell to
+// Unknown in the guest exact-byte dispatch (while parse_ls itself
+// accepts leading spaces), and a spaces-only line echoed as an
+// Unknown command and polluted history. Submit now strips leading
+// spaces only; interior/trailing spacing stays verbatim.
+#[test]
+fn wave47_leading_spaces_stripped_at_submit() {
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"  help");
+    assert_eq!(submit(&mut ed), b"help");
+    assert_eq!(ed.history_len(), 1);
+    assert_eq!(ed.history_entry(0), Some(b"help".as_slice()));
+    // Routed path (guest wiring) behaves identically.
+    let mut ed = LineEditor::new();
+    assert_eq!(routed_line_submit(&mut ed, b"   ls /"), b"ls /");
+    // Interior and trailing spaces are payload, preserved verbatim.
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"  echo   hi  ");
+    assert_eq!(submit(&mut ed), b"echo   hi  ");
+}
+
+#[test]
+fn wave47_spaces_only_line_submits_empty_without_history() {
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"help");
+    assert_eq!(submit(&mut ed), b"help");
+    assert_eq!(ed.history_len(), 1);
+    typed(&mut ed, b"     ");
+    assert_eq!(submit(&mut ed), b"");
+    // No history pollution; recall still yields the real command.
+    assert_eq!(ed.history_len(), 1);
+    assert_eq!(ed.history_entry(0), Some(b"help".as_slice()));
+    assert!(ed.is_empty() && ed.cursor() == 0 && ed.check_invariant());
+    // A full 128-space line is likewise an empty submit, no panic.
+    let mut ed = LineEditor::new();
+    for _ in 0..200 {
+        ed.feed_byte(b' ');
+    }
+    assert_eq!(ed.len(), LINE_MAX);
+    assert_eq!(submit(&mut ed), b"");
+    assert_eq!(ed.history_len(), 0);
+}
+
+// Wave47 (Lane 1, trailing-space follow-up): exact-byte verbs with
+// trailing spaces ("help ", "mem ", "ps ", "cap ") submitted verbatim
+// and fell to Unknown in guest dispatch, while ls/cat parsers and the
+// "echo " prefix already tolerated them. Submit now strips trailing
+// spaces too — except on an "echo " line, where they are payload.
+#[test]
+fn wave47_trailing_spaces_stripped_at_submit() {
+    for (typed_line, want, outcome) in [
+        (b"help ".as_slice(), b"help".as_slice(), "help"),
+        (b"help    ".as_slice(), b"help".as_slice(), "help"),
+        (b"mem ".as_slice(), b"mem".as_slice(), "mem"),
+        (b"ps  ".as_slice(), b"ps".as_slice(), "ps"),
+        (b"cap ".as_slice(), b"cap".as_slice(), "cap"),
+        (b"ls ".as_slice(), b"ls".as_slice(), "ls"),
+        (b"ls /a   ".as_slice(), b"ls /a".as_slice(), "ls"),
+        (b"cat /f  ".as_slice(), b"cat /f".as_slice(), "cat"),
+        // Leading + trailing together canonicalize to the bare verb.
+        (b"  help  ".as_slice(), b"help".as_slice(), "help"),
+        // Unknown verbs canonicalize too; still Unknown, cleaner echo.
+        (b"foo   ".as_slice(), b"foo".as_slice(), "unknown"),
+    ] {
+        let mut ed = LineEditor::new();
+        typed(&mut ed, typed_line);
+        let submitted = submit(&mut ed);
+        assert_eq!(submitted, want, "submit of {typed_line:?}");
+        assert_eq!(dispatch_outcome(&submitted), outcome);
+        // History holds the canonical form, not the padded typing.
+        assert_eq!(ed.history_entry(0), Some(want));
+    }
+    // Routed path (guest wiring) behaves identically.
+    let mut ed = LineEditor::new();
+    assert_eq!(routed_line_submit(&mut ed, b"help "), b"help");
+}
+
+#[test]
+fn wave47_echo_trailing_spaces_are_payload_verbatim() {
+    // Payload trailing spaces survive submit byte-exact.
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"echo hi  ");
+    assert_eq!(submit(&mut ed), b"echo hi  ");
+    assert_eq!(ed.history_entry(0), Some(b"echo hi  ".as_slice()));
+    // "echo" + spaces only: payload is spaces, preserved (guest
+    // prints them), not collapsed to bare echo.
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"echo   ");
+    let submitted = submit(&mut ed);
+    assert_eq!(submitted, b"echo   ");
+    assert_eq!(dispatch_outcome(&submitted), "echo-msg");
+    // Leading strip still applies before the echo check.
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"  echo hi ");
+    assert_eq!(submit(&mut ed), b"echo hi ");
+    // A verb merely starting with "echo" is not payload-bearing.
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"echox  ");
+    assert_eq!(submit(&mut ed), b"echox");
+}
+
+#[test]
+fn wave47_help_lists_exactly_the_dispatchable_verbs() {
+    // Every help line in production, verbatim, in order. The ls/cat
+    // lines live in shell_filecmds (HELP_LS/HELP_CAT); the rest are
+    // literals in the guest help arm. Argument shapes in help must
+    // match dispatch: [msg]/[path] optional, <path> required, and
+    // help/mem/ps/cap take no argument at all.
+    let main = crate::source_pins::read_anchor("init/src/main.rs");
+    let help_start = main.find("Available commands:").expect("help header");
+    let help_end = main[help_start..]
+        .find("b\"echo \"")
+        .map(|i| help_start + i)
+        .expect("help arm end");
+    let help = &main[help_start..help_end];
+    for line in [
+        "  help          Show this help message\\r\\n",
+        "  echo [msg]    Echo the message back\\r\\n",
+        "  mem           Show memory and system telemetry\\r\\n",
+        "  ps            Show static threads layout\\r\\n",
+        "  cap           Show capability slots layout\\r\\n",
+    ] {
+        assert_eq!(help.matches(line).count(), 1, "help line {line:?}");
+    }
+    assert_eq!(
+        super::init_shell_filecmds::HELP_LS,
+        b"  ls [path]     List directory entries (VFS conditional)\r\n".as_slice()
+    );
+    assert_eq!(
+        super::init_shell_filecmds::HELP_CAT,
+        b"  cat <path>    Show file contents (VFS conditional)\r\n".as_slice()
+    );
+    // Each listed verb dispatches, in each form help advertises.
+    for (line, outcome) in [
+        (b"help".as_slice(), "help"),
+        (b"echo".as_slice(), "echo-bare"),
+        (b"echo hi".as_slice(), "echo-msg"),
+        (b"mem".as_slice(), "mem"),
+        (b"ps".as_slice(), "ps"),
+        (b"cap".as_slice(), "cap"),
+        (b"ls".as_slice(), "ls"),
+        (b"ls /".as_slice(), "ls"),
+        (b"cat /f".as_slice(), "cat"),
+    ] {
+        assert_eq!(dispatch_outcome(line), outcome, "dispatch {line:?}");
+    }
+    // No-arg verbs reject arguments (help shows none); cat's path is
+    // required by the parser even though the arm dispatches bare.
+    for line in [b"help x".as_slice(), b"mem x".as_slice(), b"ps x".as_slice(), b"cap x".as_slice()] {
+        assert_eq!(dispatch_outcome(line), "unknown", "arg form {line:?}");
+    }
+    assert_eq!(dispatch_outcome(b"cat"), "cat");
+    assert!(super::init_shell_filecmds::parse_cat(b"cat").is_err());
+    assert!(super::init_shell_filecmds::parse_ls(b"ls").is_ok());
+    // Nothing dispatchable is hidden from help: common unlisted
+    // verbs stay Unknown.
+    for line in [
+        b"clear".as_slice(),
+        b"exit".as_slice(),
+        b"quit".as_slice(),
+        b"version".as_slice(),
+        b"pwd".as_slice(),
+        b"cd /".as_slice(),
+        b"write /f x".as_slice(),
+        b"mkdir /d".as_slice(),
+        b"rm /f".as_slice(),
+    ] {
+        assert_eq!(dispatch_outcome(line), "unknown", "unlisted {line:?}");
+    }
+}
+
+#[test]
+fn wave47_ps_cap_output_is_honestly_labelled() {
+    // ps has no live source: no SYS_TCB enumeration/state/priority
+    // query in the ABI and the shell holds no other threads' TCB
+    // caps, so it must label itself static and must not print
+    // invented TID/PRIO rows. cap prints the init-known layout,
+    // including the VFS grant slots 12/13. mem is the live one
+    // (telemetry page counters).
+    let main = crate::source_pins::read_anchor("init/src/main.rs");
+    let ps_start = main.find("Static thread layout (expected, not live)").expect("ps header");
+    let cap_start = main.find("Shell capability slots (init-known layout)").expect("cap header");
+    let ls_start = main[cap_start..].find("b\"ls\"").map(|i| cap_start + i).expect("ls arm");
+    let ps = &main[ps_start..cap_start];
+    let cap = &main[cap_start..ls_start];
+    for line in [
+        "no thread-enumeration ABI yet",
+        "keyboard_driver",
+        "console_server",
+        "interactive_shell (this shell)",
+        "TID/PRIO/state need a kernel query ABI",
+    ] {
+        assert!(ps.contains(line), "ps line {line:?}");
+    }
+    for invented in ["Active system threads", "TID  PRIO", "128  idle", "140  init-tx"] {
+        assert!(!ps.contains(invented), "ps must not claim {invented:?}");
+    }
+    for line in [
+        "Slot 0:  CSpace Root (radix 6)",
+        "Slot 10/11: Wait / Console Signal Notif",
+        "Slot 12/13: VFS Endpoint / Reply (grant)",
+    ] {
+        assert!(cap.contains(line), "cap line {line:?}");
+    }
+    assert!(!cap.contains("Console Signal Endpoint"), "slot 11 is a notification");
+    // The ABI gap is documented at the ps arm for Lane 3.
+    assert!(main.contains("Lane 3 gap: a capability-gated thread query"));
+}
+
+#[test]
+fn wave47_mem_telemetry_layout_and_digit_bound_pinned() {
+    // mem reads TelemetryData directly at the fixed user VA. The page
+    // has no magic/version word, so pin the repr(C) layout the shell
+    // offsets assume, and pin that init defines the VA exactly once
+    // (shell arm + validators share it; kernel loader/vmm map the
+    // same VA read-only PRESENT|USER in every vspace).
+    use crate::syscall_abi::TelemetryData;
+    assert_eq!(core::mem::size_of::<TelemetryData>(), 64);
+    assert_eq!(core::mem::align_of::<TelemetryData>(), 8);
+    assert_eq!(core::mem::offset_of!(TelemetryData, context_switches), 0);
+    assert_eq!(core::mem::offset_of!(TelemetryData, syscall_count), 8);
+    assert_eq!(core::mem::offset_of!(TelemetryData, page_faults), 16);
+    assert_eq!(core::mem::offset_of!(TelemetryData, cpu_ticks), 24);
+    assert_eq!(
+        core::mem::offset_of!(TelemetryData, context_switches_cores),
+        32
+    );
+
+    let main = crate::source_pins::read_anchor("init/src/main.rs");
+    assert_eq!(
+        main.matches("const TELEMETRY_USER_VA: usize = 0x7FFF_FF00_0000;")
+            .count(),
+        1,
+        "telemetry VA defined once"
+    );
+    assert_eq!(
+        main.matches("TELEMETRY_USER_VA as *const TelemetryData")
+            .count(),
+        3,
+        "mem arm + two validators share the VA const"
+    );
+    assert_eq!(
+        main.matches("0x7FFF_FF00_0000 as *const TelemetryData")
+            .count(),
+        0,
+        "no raw telemetry VA literals left to drift"
+    );
+    // Compile-time layout asserts guard the guest build itself.
+    assert!(main.contains("offset_of!(TelemetryData, cpu_ticks) == 24"));
+
+    // shell_print_u64 formats into a 20-byte stack buffer counting
+    // down from idx 20. u64::MAX is exactly 20 digits, so the bound
+    // is tight but never underflows; pin the arithmetic mirror.
+    for (val, digits) in [(0u64, 1usize), (9, 1), (10, 2), (u64::MAX, 20)] {
+        let mut v = val;
+        let mut idx = 20usize;
+        if v == 0 {
+            idx -= 1;
+        }
+        while v > 0 {
+            idx -= 1;
+            v /= 10;
+        }
+        assert_eq!(20 - idx, digits, "digit count for {val}");
+    }
+}
+
+#[test]
+fn wave47_error_messages_are_distinct_and_accurate() {
+    // Audit (wave47): each failure class renders its own accurate
+    // line. The one genuine gap was control bytes in a path: the
+    // shell parser accepted them (only NUL refused), the VFS server
+    // refuses < 0x20, and the guest collapsed that refusal into the
+    // conditional "VFS unavailable" notice. check_path now mirrors
+    // the server rule, so the distinct Invalid path line renders.
+    for (line, cmd, shown, want) in [
+        (
+            &b"ls /a\tb"[..],
+            &b"ls"[..],
+            &b"/a\tb"[..],
+            &b"ls: /a?b: Invalid path\r\n"[..],
+        ),
+        (
+            &b"cat /a\x01b"[..],
+            &b"cat"[..],
+            &b"/a\x01b"[..],
+            &b"cat: /a?b: Invalid path\r\n"[..],
+        ),
+        (
+            &b"cat"[..],
+            &b"cat"[..],
+            &b""[..],
+            &b"cat: missing path. Usage: cat <path>\r\n"[..],
+        ),
+        (
+            &b"ls /a /b"[..],
+            &b"ls"[..],
+            &b"/a"[..],
+            &b"Usage: ls [path]\r\n"[..],
+        ),
+        (
+            &b"cat /a /b"[..],
+            &b"cat"[..],
+            &b"/a"[..],
+            &b"Usage: cat <path>\r\n"[..],
+        ),
+    ] {
+        let parsed = if cmd == b"cat" {
+            parse_cat(line)
+        } else {
+            parse_ls(line)
+        };
+        let err = parsed.expect_err("line must refuse");
+        let out = fc_collect(|emit| write_error(emit, cmd, shown, err));
+        assert_eq!(out, want, "line {line:?}");
+    }
+    // Backend reasons stay pairwise distinct (missing vs permission
+    // vs is-directory vs not-directory vs I/O), each naming the path.
+    let mut seen: Vec<Vec<u8>> = Vec::new();
+    for err in [
+        FileCmdError::NotFound,
+        FileCmdError::Denied,
+        FileCmdError::IsDirectory,
+        FileCmdError::NotDirectory,
+        FileCmdError::Io,
+    ] {
+        let out = fc_collect(|emit| write_error(emit, b"cat", b"/x", err));
+        assert!(out.starts_with(b"cat: /x: "), "{err:?}: {out:?}");
+        assert!(!seen.contains(&out), "duplicate message for {err:?}");
+        seen.push(out);
+    }
+    // Unknown verbs and echo stay on their own dispatch arms.
+    assert_eq!(dispatch_outcome(b"frobnicate /x"), "unknown");
+    assert_eq!(dispatch_outcome(b"echo hi"), "echo-msg");
 }
