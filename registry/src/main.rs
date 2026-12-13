@@ -89,7 +89,9 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
         if status != 0 {
             // Very hacky debug prints
             print("[registry] Returning error status! Words: ");
-            if status == 2 {
+            if status == 1 {
+                print("NOT_FOUND\n");
+            } else if status == 2 {
                 print("BAD_REQUEST\n");
             } else if status == 3 {
                 print("REGISTRY_FULL\n");

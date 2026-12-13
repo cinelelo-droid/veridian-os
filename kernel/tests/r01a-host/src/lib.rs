@@ -7871,3 +7871,7 @@ mod lane8_wave46_sec_pins;
 // TESTED only.
 #[cfg(test)]
 mod lane8_wave46_census_pins;
+// Lane 6 Wave-47: reciprocal reply-target pins (registry
+// OP_LOOKUP reply refused before the fix; see header).
+#[cfg(test)]
+mod lane6_wave47_reply_pins;

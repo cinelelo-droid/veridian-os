@@ -490,6 +490,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 return false;
                             }
                             tcb.state = ThreadState::BlockedOnReceive;
+                            // Reciprocal half of the reply pair:
+                            // SYS_REPLY_RECV requires the client to name
+                            // this server (reply_target_is), matching the
+                            // arch fastpath which sets both directions.
+                            tcb.set_reply_target(receiver_idx, receiver_generation);
                             true
                         })
                         .unwrap_or(false);
@@ -595,10 +600,24 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return unsafe { core::ptr::read_volatile(&frame.rax) };
                     };
 
+                    let resumed_generation =
+                        scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.generation)
+                            .unwrap_or(0);
+                    // A queued SYS_CALL sender is BlockedOnSend; a
+                    // rendezvous SYS_CALL sender already blocked
+                    // BlockedOnReceive naming this receiver. Both are
+                    // callers awaiting a reply — neither may be woken
+                    // as a plain send.
                     let is_syscall = scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
-                        if tcb.generation != pending.sender_generation
-                            || tcb.dying
-                            || tcb.state != ThreadState::BlockedOnSend
+                        if tcb.generation != pending.sender_generation || tcb.dying {
+                            return false;
+                        }
+                        if tcb.state != ThreadState::BlockedOnSend
+                            && !(tcb.state == ThreadState::BlockedOnReceive
+                                && tcb.reply_target_is(TcbIdentity::new(
+                                    resumed_idx,
+                                    resumed_generation,
+                                )))
                         {
                             return false;
                         }
@@ -614,19 +633,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                     if is_syscall {
                         let sender_ok = scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
-                            if tcb.generation != pending.sender_generation
-                                || tcb.dying
-                                || tcb.state != ThreadState::BlockedOnSend
+                            if tcb.generation != pending.sender_generation || tcb.dying {
+                                return false;
+                            }
+                            if tcb.state != ThreadState::BlockedOnSend
+                                && tcb.state != ThreadState::BlockedOnReceive
                             {
                                 return false;
                             }
                             tcb.state = ThreadState::BlockedOnReceive;
+                            tcb.set_reply_target(resumed_idx, resumed_generation);
                             true
                         })
                         .unwrap_or(false);
-                        let resumed_generation =
-                            scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.generation)
-                                .unwrap_or(0);
                         let reply_ok = sender_ok
                             && scheduler::with_tcb_mut(resumed_idx, |tcb| {
                                 if tcb.generation != resumed_generation || tcb.dying {
@@ -3384,6 +3403,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             Some(sender_idx),
                             Some(rx_idx),
                         );
+                        scheduler::with_tcb_mut(sender_idx, |tcb| {
+                            if tcb.generation == sender_generation {
+                                tcb.set_reply_target(rx_idx, rx_gen);
+                            }
+                        });
                         scheduler::unblock_thread_exact(rx_idx, rx_gen);
                         arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                         unsafe { core::ptr::read_volatile(&frame.rax) }
@@ -3503,6 +3527,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                         match frame_result {
                             Some(Some(true)) => {
+                                scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                    if tcb.generation == sender_generation {
+                                        tcb.set_reply_target(rx_idx, rx_gen);
+                                    }
+                                });
                                 scheduler::unblock_thread_exact(rx_idx, rx_gen);
                                 arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                                 unsafe { core::ptr::read_volatile(&frame.rax) }
@@ -4004,6 +4033,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     scheduler::with_tcb_mut(next_idx, |tcb| {
                                         if tcb.generation == next_gen && !tcb.dying {
                                             tcb.state = ThreadState::BlockedOnReceive;
+                                            tcb.set_reply_target(
+                                                server_idx,
+                                                server_generation,
+                                            );
                                         }
                                     });
                                 } else {
@@ -4085,6 +4118,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         return false;
                                     }
                                     tcb.state = ThreadState::BlockedOnReceive;
+                                    tcb.set_reply_target(server_idx, server_generation);
                                     true
                                 })
                                 .unwrap_or(false);
@@ -4158,11 +4192,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     scheduler::with_tcb_mut(resumed_idx, |tcb| {
                                         tcb.set_reply_target(pending.sender_idx, pending.sender_generation)
                                     });
+                                    let resumed_generation = scheduler::with_tcb_mut(
+                                        resumed_idx,
+                                        |tcb| tcb.generation,
+                                    )
+                                    .unwrap_or(0);
                                     scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
                                         if tcb.generation == pending.sender_generation
                                             && !tcb.dying
                                         {
                                             tcb.state = ThreadState::BlockedOnReceive;
+                                            tcb.set_reply_target(
+                                                resumed_idx,
+                                                resumed_generation,
+                                            );
                                         }
                                     });
                                 } else {
@@ -4274,6 +4317,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     return false;
                                 }
                                 tcb.state = ThreadState::BlockedOnReceive;
+                                tcb.set_reply_target(server_idx, server_generation);
                                 true
                             })
                             .unwrap_or(false);
@@ -4345,9 +4389,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 scheduler::with_tcb_mut(resumed_idx, |tcb| {
                                     tcb.set_reply_target(pending.sender_idx, pending.sender_generation)
                                 });
+                                let resumed_generation =
+                                    scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.generation)
+                                        .unwrap_or(0);
                                 scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
                                     if tcb.generation == pending.sender_generation && !tcb.dying {
                                         tcb.state = ThreadState::BlockedOnReceive;
+                                        tcb.set_reply_target(resumed_idx, resumed_generation);
                                     }
                                 });
                             } else {
