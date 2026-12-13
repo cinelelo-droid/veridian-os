@@ -627,3 +627,228 @@ Recommendations accepted; no open decision blocks stages 1–3.
    needs them first. Phase-1 names stay init-known static labels,
    honestly marked, with generation (decision 3) as the confusion
    guard until set-name is reconsidered on observed label drift.
+
+## 7. Prep-3 — scheduler / AI-policy interaction and stale generations
+
+Prep-3 addendum (base `c73fa970d`). Design only; no code in this
+document. This section records how the proposed `SYS_TCB_QUERY` (§6)
+interacts with the scheduler and the AI policy plane as they exist in
+this tree, and pins the stale-generation semantics the implementation
+must preserve. Every "existing" claim was verified in-tree at that SHA.
+
+### 7.0 Ground truth
+
+- **Priority model.** 256 levels, `0` lowest, `255` highest
+  (`kernel/src/sched/tcb.rs:178`), default `128`, idle `0`, per-core
+  ready queues with round-robin inside a level
+  (`kernel/src/sched/scheduler.rs:1-3,22`). `PRIO` in `ps` is this
+  `Tcb.priority` byte, nothing else: not a timeslice, not a budget,
+  not an effective/inherited priority (no priority inheritance exists
+  in this tree to report).
+- **Priority mutation paths.** `SYS_TCB_SET_PRIORITY` (WRITE TCB cap,
+  isolation-enforced) calls `set_thread_priority_identity` and then
+  mirrors the value into the cap object's stored priority.
+  `SYS_TCB_BIND_CURRENT`/`SYS_TCB_BIND_THREAD` do the reverse: binding
+  applies the cap object's stored priority to the scheduler TCB.
+  `SYS_POLICY_INJECT` (WRITE Policy cap) calls
+  `set_thread_priority_identity` with `min(old, priority_cap)` and does
+  **not** update the cap-object mirror. Consequence: the scheduler
+  `Tcb.priority` is the only authoritative value; the cap-object copy
+  can be stale after a policy injection, and a later rebind would
+  re-apply that stale value, silently undoing the cap. Query must read
+  the scheduler TCB (as §6.1 specifies), never the cap object, and
+  the mirror divergence is a pre-existing defect to fix or pin at
+  implementation time — `ps` must not become a second reader of the
+  stale copy.
+- **Requeue semantics.** `set_thread_priority_identity`
+  (`scheduler.rs:2733`) revalidates `(index, generation, !dying)`
+  under the thread lock, then under queue+thread locks; it requeues
+  only if the thread is `Ready`. A `Running` thread keeps running at
+  its new priority until the next reschedule decision; a blocked
+  thread's new priority takes effect when it next becomes Ready.
+  `ps` therefore reports the *configured* priority at query instant,
+  which may not yet have influenced placement. That is correct `ps`
+  semantics; do not render it as "effective priority".
+- **Budget/period is a separate axis, not in `ThreadInfoAbi` v1.**
+  `SchedContext` (`kernel/src/sched/sc.rs`) defaults to
+  budget=period=1000 (microseconds in `tick_elapsed`), replenished at
+  period boundaries; exhaustion preempts only if another thread is
+  ready. `ps` v1 deliberately does not expose budget/remaining:
+  `remaining` changes every tick, so a rendered value would be noise,
+  and the curated-grant disclosure argument (§2) was made for
+  tid/prio/state/cpu only. Consequence to document in the shell
+  header/help: a thread can look unremarkable in `ps` while being
+  budget-throttled by policy. Adding budget fields later is an
+  append-only `ThreadInfoAbi` extension plus a fresh disclosure
+  decision, not a silent widening.
+- **AI daemon behaviour today.** `ai_daemon_entry`
+  (`init/src/main.rs:3373`) polls telemetry; every 10000 context
+  switches it may migrate `RX_TID` to the least-loaded core
+  (`SYS_TCB_MIGRATE`, Policy cap) and unconditionally injects
+  `PolicyRules { target_tid: rx_tid, new_budget: 5, new_period: 10,
+  priority_cap: 150 }`. Three interactions with `ps` follow:
+  1. `priority_cap` only ever lowers (`min(old, cap)`); with the
+     default priority 128 the cap 150 is a no-op, and no path in the
+     daemon ever raises priority back. A `PRIO` drop observed in `ps`
+     after policy injection is sticky until an explicit
+     `SYS_TCB_SET_PRIORITY` (or the stale-mirror rebind above).
+  2. The budget injection is drastic relative to defaults
+     (5/10 vs 1000/1000, with `remaining` clamped to the new budget
+     and `period_start` not reset). The visible `ps` symptom is
+     state/cpu churn of the receiver thread, not a PRIO change;
+     operators must not read `ps` as a policy-effectiveness meter.
+  3. Migration changes `assigned_cpu` only for a non-running Ready
+     thread (or via the self-migration request path); `CPU` in `ps`
+     is `assigned_cpu` at query instant and can legitimately differ
+     between two consecutive `ps` runs with no error implied.
+- **Policy targeting is by TID, not by identity — known ABA window.**
+  `sys_policy_inject` and `SYS_TCB_MIGRATE` resolve
+  `thread_idx_by_tid(target_tid)` (which locks and releases each slot
+  while scanning) and then act on the returned index. TIDs are
+  monotonic from `NEXT_TID` (`tcb.rs:305`) and generations monotonic
+  from `NEXT_GENERATION` (`tcb.rs:309`), so a dead thread's TID is
+  never reissued short of `u64` wrap — the daemon cannot hit a
+  *different* thread with the same TID. But the index can be recycled
+  between the scan and the subsequent lock: `sys_policy_inject` does
+  not re-check `entry.tcb.tid == target_tid` (nor `!dying`) under the
+  lock before mutating `sched_ctx`, so in that window it can apply
+  budget/period to a new occupant, and if the occupant is dying the
+  priority leg then refuses after the budget leg already landed —
+  partial application with an error return. It also returns `Ok`
+  silently if the slot is empty at lock time. This is a pre-existing
+  policy-plane defect, not caused by query; it is recorded here
+  because `ps` will make its symptoms visible (wrong thread throttled,
+  GEN changed under a role label) and because the fix shape is the
+  same identity discipline query already mandates: resolve
+  `(index, generation)` once, revalidate tid+generation+`!dying`
+  under the lock, mutate budget and priority as one checked unit or
+  refuse before any mutation. Wave48 should fix or explicitly pin
+  this before claiming policy/`ps` coherence; query implementation
+  must not copy the tid-only pattern.
+- **Generation allocation.** Every real `Tcb::new` takes a fresh
+  generation from `NEXT_GENERATION` starting at 1; placeholder slots
+  have TID 0 and are invisible to `thread_idx_by_tid`. Generation is
+  therefore a per-occupant identity, not a per-role or per-slot
+  counter: two successive occupants of one slot have unrelated,
+  increasing generations, and `GEN` values are comparable only for
+  equality/change, never as an age or restart count for a role.
+
+### 7.1 Stale-generation semantics for query and rendering
+
+The grant in the shell root is a READ child of init's TCB cap object,
+whose bound identity is `(index, generation)` (`bound_tcb_identity`,
+`kernel/src/syscall/helpers.rs:342`). The semantics to implement and
+pin, case by case:
+
+1. **Thread dies, slot empty.** `bound_tcb_identity` refuses
+   (generation no longer current) or the handler's `with_tcb_mut`
+   re-check refuses. Query returns `u64::MAX`, no partial copy-out,
+   shell omits the row. Never render the last known row.
+2. **Thread dies, slot recycled by a new thread.** New occupant has a
+   new TID and a new generation; the bound identity still names the
+   old generation, so query refuses exactly as in case 1. The shell
+   must not see the new occupant under the old role label. This is
+   the core ABA guarantee and needs a negative pin: grant → kill →
+   respawn into the same slot → query refuses, row omitted.
+3. **Role respawned as a new TCB object.** Init's new parent cap is a
+   different object; the shell's old READ child still points at the
+   old object and keeps refusing. `ps` shows the role absent until
+   init re-grants into the same shell slot. There is no automatic
+   re-grant in v1 (init is not a long-lived server, §4); a respawned
+   system thread being invisible in `ps` is honest degradation, and
+   the header's curated-set labelling (§6.6 decision 1) must not
+   claim completeness. If respawn becomes routine, re-grant is a
+   lifecycle design (who mints, when, badge/slot discipline), not a
+   query change.
+4. **Cap object rebound to a new identity.** A holder with WRITE +
+   REVOKE can rebind the parent object (`SYS_TCB_BIND_THREAD`
+   rebind leg); the shell's READ child then resolves to the new
+   `(index, generation)` and query succeeds for a different thread
+   under the same slot label. This is the one path where `GEN`
+   visibly changes under a static role name — precisely why the
+   architect ruled GEN into v1 output (§6.6 decision 3). The shell
+   keeps no cross-invocation memory, so it cannot flag the change
+   itself; GEN is evidence for the operator and for transcript
+   comparison, not an in-shell alarm. Rebinding a granted parent is
+   an init-side authority act and should be treated as a grant-table
+   change (reviewed like one), not a routine operation.
+5. **Death races the query.** Bound-identity check passes, then the
+   thread dies before/during the handler: the `with_tcb_mut`
+   generation+`dying` re-check (§6.1) refuses, no copy-out. Death
+   *after* the snapshot copy but before copy-out to user is not an
+   error: the returned row was true at the snapshot instant, which is
+   the defined semantics of every row. State/prio/cpu may likewise
+   change immediately after a successful query (policy injection,
+   migration, blocking); `ps` is a sequence of per-thread instants,
+   never a globally atomic table (§2), and rendering must not sort
+   or annotate as if it were atomic (e.g. no "total ready" summary
+   computed across rows).
+6. **Dying but not yet reaped.** `dying == true` refuses even if the
+   generation still matches, mirroring snapshot and
+   `set_thread_priority_identity`. A thread in teardown is reported
+   absent, not as a zombie row; `ThreadState` has no zombie state to
+   render and inventing one in the shell would be fabrication.
+7. **Generation wrap.** `NEXT_GENERATION` is a `u64` fetch-add; wrap
+   to a previously bound generation is unreachable in practice and
+   explicitly out of scope, same as TID wrap. No shell-side handling.
+8. **Placeholder/reserved slots.** TID 0 placeholders never resolve
+   through a bound identity (no cap binds to them); if a grant were
+   ever minted against an unbound TCB object, query refuses
+   ("not bound") and the row omits. Grant code must only mint from
+   parents verified bound at stage-2 precondition time (§6.2).
+
+### 7.2 Interaction rules and implementation pins
+
+- Query is read-only and lock-light: it takes the thread lock once
+  (snapshot copy) plus the copy-out edit lock, exactly like
+  `FAULT_GET_SNAPSHOT`. It must not take core-queue locks, must not
+  requeue, wake, migrate, or replenish budget, and must not be
+  callable in a way that perturbs the scheduler it observes beyond
+  ordinary syscall cost. Pin: handler contains no scheduler mutator
+  call.
+- Priority changes by policy or set-priority between grant and query
+  are simply observed; there is no priority snapshot at grant time
+  and no shell-side caching across `ps` invocations. Each `ps` run
+  re-queries every slot.
+- The AI daemon itself is a curated row (ai_daemon, §6.6): its own
+  PRIO/state are queryable like any other, but query grants the shell
+  no policy authority — the Policy cap stays with the daemon
+  (slot-local, Lane 7 wave47), and READ TCB caps cannot inject,
+  migrate, or set priority (all WRITE/Policy gated). Negative pins:
+  shell READ cap refused by `SYS_TCB_SET_PRIORITY`,
+  `SYS_POLICY_INJECT`, `SYS_TCB_MIGRATE`, and cross-root
+  `FAULT_GET_SNAPSHOT`, while query succeeds — the full asymmetry
+  table in one test file.
+- If the policy ABA window (§7.0) is fixed in wave48, its pins belong
+  with the policy handler, not query: tid revalidated under lock,
+  dying refused before any `sched_ctx` mutation, empty slot is an
+  error not silent `Ok`, budget+priority applied atomically or not
+  at all. Until then, `ps` documentation must not claim the receiver
+  thread's budget state from PRIO/STATE alone.
+- Rendering pins to add in stage 3 (§6.3): refusal row omitted
+  (cases 1/2/6), GEN column rendered verbatim, unknown state
+  discriminant renders `?`, header labels curated set + init-known
+  names, empty table prints the honest no-grants line. No row is
+  ever rendered from cached or static data.
+
+### 7.3 Open items carried forward
+
+- Cap-object priority mirror divergence after policy injection
+  (§7.0): fix by mirroring in `sys_policy_inject` (needs the bound
+  cap object, which policy targeting by TID does not have — another
+  argument for identity-based policy targeting) or by making bind
+  not re-apply stored priority over a live thread. Decision needed
+  before either is coded; `ps` correctness does not depend on it
+  because query reads the scheduler TCB.
+- Budget visibility in `ps`: deferred (§7.0); revisit only with a
+  disclosure decision and an append-only ABI extension.
+- Re-grant on role respawn (§7.1 case 3): deferred until respawn of
+  curated system threads is a real lifecycle event, not a design
+  hypothetical.
+- Policy ABA/partial-application fix (§7.0): recommended wave48,
+  owned by the policy plane, not by query stages 1–3; query must not
+  be blocked on it, and must not inherit its pattern.
+
+Status: design only, host-TESTED at most for the facts cited, nothing
+BOOTED by this section. Guest `ps` claims still require the Lane 6
+TCG transcript after stages 1–3 land.
