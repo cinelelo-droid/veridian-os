@@ -61,8 +61,9 @@
 
 use crate::vb_decide::{VbOpError, check_op_payload, op_min_payload};
 use crate::vbridge_contract::{
-    VB_CLASS_CTL, VB_ERR_DETAIL_MAX, VB_HDR_LEN, VB_MAX_FRAME, VB_MAX_INFLIGHT, VB_MAX_PAYLOAD,
-    VB_NAME_MAX, VB_OP_ERR, VB_OP_EXPORT,
+    VB_CLASS_CTL, VB_ERR_DETAIL_MAX, VB_ERR_INFLIGHT_FULL, VB_ERR_MALFORMED, VB_ERR_OVERSIZE,
+    VB_ERR_UNKNOWN_CLASS, VB_ERR_UNKNOWN_OP, VB_HDR_LEN, VB_MAX_FRAME, VB_MAX_INFLIGHT,
+    VB_MAX_PAYLOAD, VB_NAME_MAX, VB_OP_ERR, VB_OP_EXPORT,
 };
 
 /// Compile-time pin: the frame bound is exactly header + max payload.
@@ -267,6 +268,57 @@ pub const fn check_op_frame_lengths(
     match check_tail_fit(prefix_len, tail_len, payload_len) {
         Ok(()) => Ok(()),
         Err(e) => Err(VbFrameLenErr::Bound(e)),
+    }
+}
+
+// ── §6 ERR mapping (wave 47, lane 5) ──────────────────────────────
+//
+// The mapping below was previously documented only in prose (module
+// header here and in `vbridge_contract`); a future codec would have
+// had to re-derive it at the call site, with nothing stopping drift.
+// These pure functions are that mapping, exhaustive by construction:
+// no wildcard arm, so a new refusal variant fails compilation until
+// its §6 code is decided. Dispatch is untouched — it carries no
+// lengths and never produces these errors.
+
+/// §6 ERR code for a §5 op-space refusal.
+pub const fn vb_op_error_code(e: VbOpError) -> u32 {
+    match e {
+        VbOpError::UnknownClass => VB_ERR_UNKNOWN_CLASS,
+        VbOpError::UnknownOp => VB_ERR_UNKNOWN_OP,
+        // `len` below the op's minimum: the contract's parse-failure
+        // case.
+        VbOpError::PayloadBelowMin => VB_ERR_MALFORMED,
+    }
+}
+
+/// §6 ERR code for a §2 bound refusal. Covers every [`VbBoundErr`],
+/// including the two [`check_op_frame_lengths`] never produces
+/// (`FrameOversize`, `InflightFull`) so callers of the individual
+/// checks map through the same table.
+pub const fn vb_bound_err_code(e: VbBoundErr) -> u32 {
+    match e {
+        // Declared `len > VB_MAX_PAYLOAD`: ERR then close (§2).
+        VbBoundErr::PayloadOversize => VB_ERR_OVERSIZE,
+        // Whole frame past header + max payload is the same §2
+        // oversize refusal.
+        VbBoundErr::FrameOversize => VB_ERR_OVERSIZE,
+        // "Field past its bound" (§6 `VB_ERR_MALFORMED`).
+        VbBoundErr::NameOversize => VB_ERR_MALFORMED,
+        VbBoundErr::ErrDetailOversize => VB_ERR_MALFORMED,
+        VbBoundErr::TailExceedsPayload => VB_ERR_MALFORMED,
+        // Past `VB_MAX_INFLIGHT`: a typed refusal, never a drop.
+        VbBoundErr::InflightFull => VB_ERR_INFLIGHT_FULL,
+    }
+}
+
+/// §6 ERR code for a composed-validator refusal — the single
+/// mapping a future codec applies to [`check_op_frame_lengths`]
+/// failures before answering ERR.
+pub const fn vb_frame_len_err_code(e: VbFrameLenErr) -> u32 {
+    match e {
+        VbFrameLenErr::Op(op) => vb_op_error_code(op),
+        VbFrameLenErr::Bound(bound) => vb_bound_err_code(bound),
     }
 }
 
@@ -707,6 +759,70 @@ mod tests {
         const CHECK: Result<(), VbFrameLenErr> =
             check_op_frame_lengths(VB_CLASS_CTL, VB_OP_EXPORT, 36, 32);
         assert_eq!(CHECK, Ok(()));
+    }
+
+    #[test]
+    fn section6_err_mapping_is_exhaustive_over_every_variant() {
+        use crate::vbridge_contract::VB_ERR_COUNT;
+        // Every VbOpError variant (3) and every VbBoundErr variant
+        // (6), each pinned to its documented §6 code. The match in
+        // the mapping functions has no wildcard, so a new variant
+        // cannot compile unmapped; this table pins the values.
+        let op_table = [
+            (VbOpError::UnknownClass, VB_ERR_UNKNOWN_CLASS),
+            (VbOpError::UnknownOp, VB_ERR_UNKNOWN_OP),
+            (VbOpError::PayloadBelowMin, VB_ERR_MALFORMED),
+        ];
+        for (e, code) in op_table {
+            assert_eq!(vb_op_error_code(e), code);
+            assert_eq!(vb_frame_len_err_code(VbFrameLenErr::Op(e)), code);
+            assert!((1..=VB_ERR_COUNT).contains(&code));
+        }
+        let bound_table = [
+            (VbBoundErr::PayloadOversize, VB_ERR_OVERSIZE),
+            (VbBoundErr::FrameOversize, VB_ERR_OVERSIZE),
+            (VbBoundErr::NameOversize, VB_ERR_MALFORMED),
+            (VbBoundErr::ErrDetailOversize, VB_ERR_MALFORMED),
+            (VbBoundErr::TailExceedsPayload, VB_ERR_MALFORMED),
+            (VbBoundErr::InflightFull, VB_ERR_INFLIGHT_FULL),
+        ];
+        for (e, code) in bound_table {
+            assert_eq!(vb_bound_err_code(e), code);
+            assert_eq!(vb_frame_len_err_code(VbFrameLenErr::Bound(e)), code);
+            assert!((1..=VB_ERR_COUNT).contains(&code));
+        }
+        // Const-evaluable like every other validator here.
+        const CODE: u32 =
+            vb_frame_len_err_code(VbFrameLenErr::Bound(VbBoundErr::TailExceedsPayload));
+        assert_eq!(CODE, VB_ERR_MALFORMED);
+    }
+
+    #[test]
+    fn section6_codes_of_composed_validator_refusals() {
+        // End to end: each refusal layer of check_op_frame_lengths
+        // answers with its §6 code.
+        let code = |class, op, payload, tail| {
+            vb_frame_len_err_code(check_op_frame_lengths(class, op, payload, tail).unwrap_err())
+        };
+        // Unknown class / unknown op / below minimum.
+        assert_eq!(code(0x7777, VB_OP_PING, 8, 0), VB_ERR_UNKNOWN_CLASS);
+        assert_eq!(code(VB_CLASS_CTL, 0x7777, 8, 0), VB_ERR_UNKNOWN_OP);
+        assert_eq!(code(VB_CLASS_CTL, VB_OP_EXPORT, 3, 0), VB_ERR_MALFORMED);
+        // Payload oversize (known op, at/above minimum).
+        assert_eq!(
+            code(VB_CLASS_CTL, VB_OP_PING, VB_MAX_PAYLOAD + 1, 0),
+            VB_ERR_OVERSIZE
+        );
+        // Tail over cap, and tail within cap but not fitting.
+        assert_eq!(
+            code(VB_CLASS_CTL, VB_OP_EXPORT, 36, VB_NAME_MAX + 1),
+            VB_ERR_MALFORMED
+        );
+        assert_eq!(code(VB_CLASS_CTL, VB_OP_EXPORT, 4, 32), VB_ERR_MALFORMED);
+        assert_eq!(
+            code(VB_CLASS_CTL, VB_OP_ERR, 8, VB_ERR_DETAIL_MAX),
+            VB_ERR_MALFORMED
+        );
     }
 
     #[test]
