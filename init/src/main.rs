@@ -2233,6 +2233,9 @@ fn vfs_server_serve_one() {
         yield_now();
         return;
     }
+    print("[vfs] req ");
+    print_u64(out.words[7] >> 32);
+    print("\n");
     // First frame header: frame count in the high half of word 7
     // (bytes 60 to 64 of the frame, per wire_codec).
     let frames = (out.words[7] >> 32) as usize;
@@ -2305,11 +2308,13 @@ fn vfs_server_serve_one() {
     let outcome = match outcome {
         Ok(o) => o,
         Err(_) => {
+            print("[vfs] serve err\n");
             yield_now();
             return;
         }
     };
     let reply_frames = outcome.reply_len / WIRE_FRAME_BYTES;
+    print("[vfs] reply\n");
     let mut sent = 0usize;
     while sent < reply_frames {
         let off = sent * WIRE_FRAME_BYTES;
@@ -5084,6 +5089,9 @@ static SHELL_CAT_SENT: [u8; 17] = *b"[shell] cat sent\n";
 #[unsafe(link_section = ".rodata")]
 static SHELL_CAT_UNAVAIL: [u8; 20] = *b"[shell] cat unavail\n";
 
+#[unsafe(link_section = ".rodata")]
+static SHELL_CAT_RECV: [u8; 17] = *b"[shell] cat recv\n";
+
 /// Raw pointer to SHELL_ONLINE via LEA to avoid .as_ptr() calling .text.
 #[inline(always)]
 #[unsafe(link_section = ".shell.text")]
@@ -5143,6 +5151,21 @@ fn shell_cat_unavail_ptr() -> (*const u8, usize) {
         );
     }
     (ptr as *const u8, 20usize)
+}
+
+#[inline(always)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_cat_recv_ptr() -> (*const u8, usize) {
+    let ptr: u64;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {sym}]",
+            out = out(reg) ptr,
+            sym = sym SHELL_CAT_RECV,
+            options(nostack, preserves_flags)
+        );
+    }
+    (ptr as *const u8, 17usize)
 }
 
 #[inline(never)]
@@ -6121,6 +6144,8 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                 if matches!(outcome, ShellVfsSendOutcome::Sent { .. }) {
                     let (cat_sent_ptr, cat_sent_len) = shell_cat_sent_ptr();
                     shell_print(cat_sent_ptr, cat_sent_len);
+                    let (cat_recv_ptr, cat_recv_len) = shell_cat_recv_ptr();
+                    shell_print(cat_recv_ptr, cat_recv_len);
                     if let ShellVfsRecvOutcome::Decoded {
                         result_code,
                         open_handle,
