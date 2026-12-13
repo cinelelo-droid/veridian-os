@@ -575,7 +575,7 @@ fn push_dec_lim(buf: &mut [u8], n: usize, v: u64, clip: &mut bool) -> usize {
 #[inline(never)]
 fn cmd_run(con: u64, arg: Option<&str>) {
     let Some(arg) = arg else {
-        refuse_line(con, "run <name> [args...] - spawn user-<name>.elf through the pm door");
+        refuse_line(con, "usage: run [--bare] <name> [args...]");
         return;
     };
     let arg = arg.trim();
@@ -592,7 +592,7 @@ fn cmd_run(con: u64, arg: Option<&str>) {
         None => (arg, ""),
     };
     if bare && (name.is_empty() || !tail.is_empty()) {
-        refuse_line(con, "run --bare <name> - spawn with no argv/envp through the pm door");
+        refuse_line(con, "usage: run --bare <name>");
         return;
     }
     // corr/shell-envp-r2 (R-SER1-1): the name and every argv token
@@ -837,7 +837,7 @@ fn pm_kill_report(con: u64, ep: u64, pid: u64) {
 /// `kill <pid>` - pm door KILL: terminate a spawned program domain.
 fn cmd_kill(con: u64, arg: Option<&[u8]>) {
     let Some(pid) = parse_pid(arg) else {
-        refuse_line(con, "kill <pid> - pm door: terminate a spawned program");
+        refuse_line(con, "usage: kill <pid>");
         return;
     };
     let Some(ep) = pm_open() else {
@@ -851,7 +851,7 @@ fn cmd_kill(con: u64, arg: Option<&[u8]>) {
 /// `status <pid>` - pm door STATUS: one proc row, sweep-fresh.
 fn cmd_status(con: u64, arg: Option<&[u8]>) {
     let Some(pid) = parse_pid(arg) else {
-        refuse_line(con, "status <pid> - pm door: one proc row (sweep-fresh)");
+        refuse_line(con, "usage: status <pid>");
         return;
     };
     let Some(ep) = pm_open() else {
@@ -13912,7 +13912,8 @@ const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
-    con_line(con, "  ls / ls tmp: / ls blk: - enumerate (D3_VFS v2)");
+    con_line(con, "  help|? - this list; hello - greeting row; pwd - namespace root; mounts - provider status");
+    con_line(con, "  ls [tmp:|blk:|<name>..] - enumerate (D3_VFS v2); bare = every registered namespace");
     con_line(con, "  cat/stat <name> / tail [-n N] <name> - read path (bare=blk, tmp:=tmpfs)");
     con_line(con, "  write/append/rm tmp:<file> / echo <text> [> tmp:f|>> tmp:f] - tmpfs write path (blk:=ro)");
     con_line(con, "  cp/mv <src> tmp:<file> - copy/move (no clobber; mv deletes src)");
@@ -13943,7 +13944,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  $(cmd) - command substitution: splice cmd's output into the line (<=4KiB, one level)");
     con_line(con, "  $((expr)) / expr E / let n=e - i64 arithmetic on ONE evaluator: + - * / % ( ) cmp && || (arith:<tag> refusals)");
     con_line(con, "  tmp:* tmp:? tmp:[a-z] - glob tmpfs names after $-expansion (quote suppresses; sorted)");
-    con_line(con, "  edit <tmp:path> - line editor (ed-subset: p l N a i d s/OLD/NEW w q = $)");
+    con_line(con, "  edit|ed <tmp:path> - line editor (ed-subset: p l N a i d s/OLD/NEW w q = $)");
     con_line(con, "  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)");
     con_line(con, "  if C; then L; [else L;] fi / for N in W..; do L; done / while C; do L; done");
     con_line(con, "  case W in PAT[|PAT]..) L ;; .. esac - glob dispatch, first match wins (in-closers: ;;)");
@@ -13957,11 +13958,12 @@ fn cmd_help(con: u64) {
     con_line(con, "  getopts <spec> <name> [args] - option scan into vars: OPTIND/OPTARG, ':' silent + '?' reporting");
     con_line(con, "  od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N n] [-j n] / hexdump|xxd [-C] / strings [-n N] [-t x|d|o|n] <name> - byte views");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
-    con_line(con, "  run <name> [args] - pm door: spawn name.elf, wait for its exit code");
+    con_line(con, "  tool|toolrep|toolseq <call|text> - run a [[tool:..]] call / repeat it / walk a tag sequence");
+    con_line(con, "  run [--bare] <name> [args] - pm door: spawn name.elf, wait for its exit code");
     con_line(con, "  kill <pid> - pm door: terminate a spawned program");
     con_line(con, "  status <pid> - pm door: one proc row (sweep-fresh)");
     con_line(con, "  ps/domains - pm door LIST + band budget; probe fallback");
-    con_line(con, "  quit - release the console epoch and park (not a shutdown)");
+    con_line(con, "  quit|exit - release the console epoch and park (not a shutdown)");
 }
 
 #[inline(never)]
@@ -14145,8 +14147,15 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
     print(name);
     print("\n");
     match name {
-        "help" | "?" => cmd_help(con),
+        "help" | "?" => {
+            if arg.is_some_and(|a| !a.is_empty()) {
+                refuse_line(con, "usage: help");
+            } else {
+                cmd_help(con)
+            }
+        }
         "echo" => cmd_echo(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "hello" if arg.is_some_and(|a| !a.is_empty()) => refuse_line(con, "usage: hello"),
         "hello" => con_line(con, "hello from shell.elf - native userland"),
         "ls" => cmd_ls(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "cat" => cmd_cat(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
@@ -14296,6 +14305,12 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "run" => cmd_run(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "kill" => cmd_kill(con, arg),
         "status" => cmd_status(con, arg),
+        "ps" | "domains" | "mounts" | "pwd" | "quit" | "exit"
+            if arg.is_some_and(|a| !a.is_empty()) =>
+        {
+            con_write(con, b"usage: ");
+            refuse_line(con, name);
+        }
         "ps" | "domains" => cmd_ps(con),
         "mounts" => cmd_mounts(con),
         "pwd" => cmd_pwd(con),
