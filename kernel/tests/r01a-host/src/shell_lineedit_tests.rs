@@ -2784,3 +2784,61 @@ fn wave47_ps_cap_output_is_honestly_labelled() {
     // The ABI gap is documented at the ps arm for Lane 3.
     assert!(main.contains("Lane 3 gap: a capability-gated thread query"));
 }
+
+#[test]
+fn wave47_mem_telemetry_layout_and_digit_bound_pinned() {
+    // mem reads TelemetryData directly at the fixed user VA. The page
+    // has no magic/version word, so pin the repr(C) layout the shell
+    // offsets assume, and pin that init defines the VA exactly once
+    // (shell arm + validators share it; kernel loader/vmm map the
+    // same VA read-only PRESENT|USER in every vspace).
+    use crate::syscall_abi::TelemetryData;
+    assert_eq!(core::mem::size_of::<TelemetryData>(), 64);
+    assert_eq!(core::mem::align_of::<TelemetryData>(), 8);
+    assert_eq!(core::mem::offset_of!(TelemetryData, context_switches), 0);
+    assert_eq!(core::mem::offset_of!(TelemetryData, syscall_count), 8);
+    assert_eq!(core::mem::offset_of!(TelemetryData, page_faults), 16);
+    assert_eq!(core::mem::offset_of!(TelemetryData, cpu_ticks), 24);
+    assert_eq!(
+        core::mem::offset_of!(TelemetryData, context_switches_cores),
+        32
+    );
+
+    let main = crate::source_pins::read_anchor("init/src/main.rs");
+    assert_eq!(
+        main.matches("const TELEMETRY_USER_VA: usize = 0x7FFF_FF00_0000;")
+            .count(),
+        1,
+        "telemetry VA defined once"
+    );
+    assert_eq!(
+        main.matches("TELEMETRY_USER_VA as *const TelemetryData")
+            .count(),
+        3,
+        "mem arm + two validators share the VA const"
+    );
+    assert_eq!(
+        main.matches("0x7FFF_FF00_0000 as *const TelemetryData")
+            .count(),
+        0,
+        "no raw telemetry VA literals left to drift"
+    );
+    // Compile-time layout asserts guard the guest build itself.
+    assert!(main.contains("offset_of!(TelemetryData, cpu_ticks) == 24"));
+
+    // shell_print_u64 formats into a 20-byte stack buffer counting
+    // down from idx 20. u64::MAX is exactly 20 digits, so the bound
+    // is tight but never underflows; pin the arithmetic mirror.
+    for (val, digits) in [(0u64, 1usize), (9, 1), (10, 2), (u64::MAX, 20)] {
+        let mut v = val;
+        let mut idx = 20usize;
+        if v == 0 {
+            idx -= 1;
+        }
+        while v > 0 {
+            idx -= 1;
+            v /= 10;
+        }
+        assert_eq!(20 - idx, digits, "digit count for {val}");
+    }
+}

@@ -36,6 +36,24 @@ unsafe extern "C" {
 }
 
 const INIT_IMAGE_BASE: u64 = 0x400000;
+
+/// User VA of the kernel telemetry page (loader/vmm map it read-only
+/// PRESENT|USER in every process vspace). Single definition: the
+/// shell `mem` arm and the init validators must not drift apart.
+/// The page carries no magic/version word, so the layout asserts
+/// below are the drift guard: TelemetryData is repr(C) AtomicU64
+/// counters written by the kernel with fetch_add; aligned u64 reads
+/// cannot tear on x86-64, and the four counters are monotonic, so
+/// a non-atomic snapshot across fields can only skew, never invent.
+const TELEMETRY_USER_VA: usize = 0x7FFF_FF00_0000;
+const _: () = assert!(TELEMETRY_USER_VA % 4096 == 0);
+const _: () = assert!(core::mem::size_of::<TelemetryData>() == 64);
+const _: () = assert!(core::mem::align_of::<TelemetryData>() == 8);
+const _: () = assert!(core::mem::offset_of!(TelemetryData, context_switches) == 0);
+const _: () = assert!(core::mem::offset_of!(TelemetryData, syscall_count) == 8);
+const _: () = assert!(core::mem::offset_of!(TelemetryData, page_faults) == 16);
+const _: () = assert!(core::mem::offset_of!(TelemetryData, cpu_ticks) == 24);
+const _: () = assert!(core::mem::offset_of!(TelemetryData, context_switches_cores) == 32);
 // Keep these outside loader.rs FRAME_ALLOC_START ranges used by initramfs agents.
 const P8_INIT_IMAGE_FRAME_BASE: u64 = 3100;
 const VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700;
@@ -3373,7 +3391,7 @@ fn print_u64(mut val: u64) {
 extern "C" fn ai_daemon_entry() -> ! {
     print("[AI-DAEMON] Online in user space (Ring 3, no_std)\n");
 
-    let telemetry = 0x7FFF_FF00_0000 as *const TelemetryData;
+    let telemetry = TELEMETRY_USER_VA as *const TelemetryData;
     let mut last_switches = 0u64;
 
     loop {
@@ -3507,7 +3525,7 @@ fn validate_ai_daemon_and_telemetry() -> bool {
     print("[init] --- Phase 7 (Part 3): Telemetry & AI Control Plane ---\n");
 
     // 1. Verify shared telemetry page mapping
-    let telemetry = 0x7FFF_FF00_0000 as *const TelemetryData;
+    let telemetry = TELEMETRY_USER_VA as *const TelemetryData;
     let cs = unsafe {
         core::ptr::read_volatile(core::ptr::addr_of!((*telemetry).context_switches) as *const u64)
     };
@@ -5782,7 +5800,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"echo" as *const u8, 4) {
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"mem" as *const u8, 3) {
-        let telemetry = 0x7FFF_FF00_0000 as *const TelemetryData;
+        let telemetry = TELEMETRY_USER_VA as *const TelemetryData;
         let cs = unsafe { asm_read_u64(&raw const (*telemetry).context_switches as *const u64) };
         let sys = unsafe { asm_read_u64(&raw const (*telemetry).syscall_count as *const u64) };
         let pf = unsafe { asm_read_u64(&raw const (*telemetry).page_faults as *const u64) };
