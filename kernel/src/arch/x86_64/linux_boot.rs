@@ -2259,3 +2259,221 @@ fn slice_contains(haystack: &[u8], needle: &[u8]) -> bool {
     }
     false
 }
+
+/// Legacy PIC1 vector base before any ICW2 remap (IRQ0 = 0x08).
+pub const LINUX_PIC1_DEFAULT_BASE: u8 = 0x08;
+/// RFLAGS.IF bit: the guest can take a maskable interrupt.
+pub const LINUX_RFLAGS_IF: u64 = 1 << 9;
+
+/// Shared PIC1/PIT-channel-0 state for the Linux guest timer
+/// wake path (wave47 lane4).
+///
+/// Why this exists: the SVM backend already wakes a halted
+/// Linux guest by injecting IRQ0 when interrupts are enabled,
+/// IRQ0 is unmasked in PIC1, and PIT channel 0 was programmed
+/// (`svm.rs` HLT exit). The VMX backend instead stopped the
+/// guest on every HLT exit and tracked neither the PIC1
+/// vector base nor PIT programming, so an Intel host could
+/// never deliver the timer interrupt Linux idle/delay paths
+/// wait for — a concrete pre-`/init` blocker asymmetry. This
+/// type is the single host-testable definition of that state
+/// and decision; backends only feed it port writes and act
+/// on `timer_wake_vector`.
+///
+/// PIC1 init tracking is a real ICW sequence, not a value
+/// heuristic (the SVM backend's former heuristic
+/// misclassified mask writes such as 0xf8/0x20 as a vector
+/// base; both backends now feed this state): an ICW1
+/// command write (bit 4 set) starts the init sequence —
+/// ICW2 (vector base) next, then ICW3 when cascaded
+/// (ICW1 SNGL clear), then ICW4 when ICW1 IC4 is set, as
+/// Linux `init_8259A` writes them — and only after the
+/// sequence completes do data writes set the interrupt
+/// mask, until the next ICW1. EOI and other command
+/// writes do not disturb the sequence. PIT channel 0
+/// counts as programmed after the second data write (the
+/// lo/hi reload pair Linux writes), mirroring SVM.
+/// What a PIC1 data-port write was consumed as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinuxPic1DataWrite {
+    /// ICW2: vector base updated.
+    VectorBase,
+    /// ICW3/ICW4 init byte: neither base nor mask.
+    InitByte,
+    /// Interrupt mask updated.
+    Mask,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LinuxPicPitState {
+    pub pic1_mask: u8,
+    pub pic1_base: u8,
+    /// Init-sequence stage: 0 = data writes are the mask,
+    /// 1 = expecting ICW2, 2 = expecting ICW3, 3 = ICW4.
+    icw_stage: u8,
+    icw_need_icw3: bool,
+    icw_need_icw4: bool,
+    pit_ch0_latch_write: bool,
+    pub pit_ch0_programmed: bool,
+}
+
+impl LinuxPicPitState {
+    pub const fn new() -> Self {
+        Self {
+            pic1_mask: 0xff,
+            pic1_base: LINUX_PIC1_DEFAULT_BASE,
+            icw_stage: 0,
+            icw_need_icw3: false,
+            icw_need_icw4: false,
+            pit_ch0_latch_write: false,
+            pit_ch0_programmed: false,
+        }
+    }
+
+    /// PIC1 command-port write (0x20). Only ICW1 (bit 4 set)
+    /// changes state: it starts an init sequence (ICW2 next,
+    /// ICW3 unless SNGL, ICW4 if IC4) and resets the mask.
+    /// Deliberate divergence from the Intel 8259 datasheet,
+    /// which clears the IMR (0x00) on ICW1: we reset to
+    /// all-masked (0xff), fail-closed. The only consumer of
+    /// this mask is the synthetic HLT timer wake, which must
+    /// never fire before the guest has finished PIC init and
+    /// written its real mask — Linux `init_8259A` writes the
+    /// cached mask right after ICW4, so 0xff costs nothing
+    /// and a guest that halts mid-init stays stopped.
+    pub fn pic1_cmd_write(&mut self, value: u8) {
+        if value & 0x10 != 0 {
+            self.icw_stage = 1;
+            self.icw_need_icw3 = value & 0x02 == 0;
+            self.icw_need_icw4 = value & 0x01 != 0;
+            self.pic1_mask = 0xff;
+        }
+    }
+
+    /// PIC1 data-port write (0x21): ICW2 when an init
+    /// sequence is armed, otherwise the interrupt mask.
+    /// Reports what the write was consumed as — callers
+    /// use this only for logging.
+    pub fn pic1_data_write(&mut self, value: u8) -> LinuxPic1DataWrite {
+        match self.icw_stage {
+            1 => {
+                self.pic1_base = value & 0xf8;
+                self.icw_stage = if self.icw_need_icw3 {
+                    2
+                } else if self.icw_need_icw4 {
+                    3
+                } else {
+                    0
+                };
+                LinuxPic1DataWrite::VectorBase
+            }
+            2 => {
+                // ICW3 cascade wiring: not the mask.
+                self.icw_stage = if self.icw_need_icw4 { 3 } else { 0 };
+                LinuxPic1DataWrite::InitByte
+            }
+            3 => {
+                // ICW4 mode byte: not the mask.
+                self.icw_stage = 0;
+                LinuxPic1DataWrite::InitByte
+            }
+            _ => {
+                self.pic1_mask = value;
+                LinuxPic1DataWrite::Mask
+            }
+        }
+    }
+
+    /// PIT channel-0 data write (0x40): the second write
+    /// completes the reload pair and marks the timer
+    /// programmed. Returns true when this write completed
+    /// the pair (callers logging the reload value).
+    pub fn pit_ch0_write(&mut self) -> bool {
+        if self.pit_ch0_latch_write {
+            self.pit_ch0_programmed = true;
+            self.pit_ch0_latch_write = false;
+            true
+        } else {
+            self.pit_ch0_latch_write = true;
+            false
+        }
+    }
+
+    /// PIT command write selecting channel 0 lo/hi access:
+    /// the next data write starts a fresh reload pair.
+    /// Does not clear `pit_ch0_programmed` (a programmed
+    /// timer stays programmed across reprogramming).
+    pub fn pit_ch0_reset_latch(&mut self) {
+        self.pit_ch0_latch_write = false;
+    }
+
+    /// Vector to inject to wake a halted guest, or `None`
+    /// when the guest must stay stopped: interrupts disabled
+    /// in guest RFLAGS, IRQ0 masked in PIC1, or PIT channel
+    /// 0 never programmed. Same three gates as SVM.
+    pub fn timer_wake_vector(&self, guest_rflags: u64) -> Option<u8> {
+        if guest_rflags & LINUX_RFLAGS_IF == 0 {
+            return None;
+        }
+        if self.pic1_mask & 1 != 0 {
+            return None;
+        }
+        if !self.pit_ch0_programmed {
+            return None;
+        }
+        Some(self.pic1_base)
+    }
+}
+
+impl Default for LinuxPicPitState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// VMCS VM-entry interruption-information field encoding for
+/// a maskable external interrupt: valid (bit 31), type 0
+/// (external interrupt, bits 10:8), vector in bits 7:0, no
+/// error code (bit 11 clear). The caller must clear the
+/// field before the next VM entry that should not inject,
+/// or the same vector would be delivered again.
+pub fn linux_vmx_entry_intr_info(vector: u8) -> u32 {
+    (1 << 31) | u32::from(vector)
+}
+
+/// Guest-progress bits for the Linux smoke stop/budget log
+/// lines, shared by both backends so a serial capture alone
+/// distinguishes host exit-budget exhaustion (guest still
+/// making progress, no failure) from a guest failure or
+/// panic. Bit meanings are stable: append only.
+pub const LINUX_PROGRESS_UART: u32 = 1 << 0;
+pub const LINUX_PROGRESS_VERSION: u32 = 1 << 1;
+pub const LINUX_PROGRESS_INIT: u32 = 1 << 2;
+pub const LINUX_PROGRESS_PANIC: u32 = 1 << 3;
+pub const LINUX_PROGRESS_HLT: u32 = 1 << 4;
+
+pub const fn linux_progress_bits(
+    uart_output_seen: bool,
+    linux_version_seen: bool,
+    init_reached: bool,
+    guest_panic_seen: bool,
+    hlt_seen: bool,
+) -> u32 {
+    (if uart_output_seen {
+        LINUX_PROGRESS_UART
+    } else {
+        0
+    }) | (if linux_version_seen {
+        LINUX_PROGRESS_VERSION
+    } else {
+        0
+    }) | (if init_reached {
+        LINUX_PROGRESS_INIT
+    } else {
+        0
+    }) | (if guest_panic_seen {
+        LINUX_PROGRESS_PANIC
+    } else {
+        0
+    }) | (if hlt_seen { LINUX_PROGRESS_HLT } else { 0 })
+}

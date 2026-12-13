@@ -50,6 +50,13 @@ require_cmd() {
     command -v "$1" >/dev/null 2>&1 || die "$1 not found"
 }
 
+# Host-vendor branch (Intel VMX / AMD SVM): vendor_id is the branch key,
+# mirroring the kernel CPUID dispatch. See
+# docs/validation/2026-12-13-lane4-wave48-intel-vmx-runner-design.md.
+# shellcheck source=tools/linux_kvm_vendor.sh
+source "$project_root/tools/linux_kvm_vendor.sh"
+host_vendor=""
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --hypervisor-probe)
@@ -149,21 +156,21 @@ fi
 if [[ "$accel_backend" == "kvm" ]]; then
     [[ -e /dev/kvm ]] || die "HostKvmUnavailable: /dev/kvm was not found"
 
-    cpu_flags="$(grep -m1 '^flags' /proc/cpuinfo || true)"
-    for flag in svm npt nrip_save; do
-        grep -qw "$flag" <<<"$cpu_flags" || die "Missing host CPU flag: $flag"
-    done
+    # Fixture overrides (environment-only, never CLI flags; an attempt log
+    # containing an override line is not attempt evidence).
+    cpuinfo_path="${VERIDIAN_LINUX_KVM_CPUINFO:-/proc/cpuinfo}"
+    modules_path="${VERIDIAN_LINUX_KVM_MODULES:-/proc/modules}"
+    sys_module_path="${VERIDIAN_LINUX_KVM_SYS_MODULE:-/sys/module}"
+    [[ -z "${VERIDIAN_LINUX_KVM_CPUINFO:-}" ]] || log "[KVM] fixture override: cpuinfo=$cpuinfo_path"
+    [[ -z "${VERIDIAN_LINUX_KVM_MODULES:-}" ]] || log "[KVM] fixture override: modules=$modules_path"
+    [[ -z "${VERIDIAN_LINUX_KVM_SYS_MODULE:-}" ]] || log "[KVM] fixture override: sys_module=$sys_module_path"
+
+    host_vendor="$(linux_kvm_detect_vendor "$cpuinfo_path")"
+    log "[KVM] host vendor=$(linux_kvm_vendor_id "$cpuinfo_path") branch=$host_vendor"
+    linux_kvm_check_flags "$host_vendor" "$cpuinfo_path"
 
     log "[KVM] /dev/kvm present: true"
-    if [[ -r /proc/modules ]]; then
-        log "[KVM] modules:"
-        grep -E '^kvm|^kvm_amd' /proc/modules || true
-    fi
-    if [[ -r /sys/module/kvm_amd/parameters/nested ]]; then
-        log "[KVM] kvm_amd nested=$(cat /sys/module/kvm_amd/parameters/nested)"
-    fi
-    log "[KVM] cpu flags:"
-    grep -oE 'svm|npt|nrip_save' /proc/cpuinfo | sort -u
+    linux_kvm_log_host_state "$host_vendor" "$cpuinfo_path" "$modules_path" "$sys_module_path"
 fi
 
 release_args=()
@@ -507,9 +514,10 @@ run_qemu_until_kv_smoke_complete() {
 make_qemu_args() {
     local log_path="$1"
     find_ovmf_args
-    local cpu_model="host,+nx,+xsave,+svm,+npt,+nrip-save"
-    if [[ "$accel_backend" == "tcg" ]]; then
-        cpu_model="max"
+    local cpu_model
+    cpu_model="$(linux_kvm_cpu_model "$host_vendor" "$accel_backend")"
+    if [[ "$accel_backend" == "kvm" ]]; then
+        log "[KVM] cpu_model=$cpu_model"
     fi
     qemu_args=(
         -m "${memory_mib}M"
@@ -554,13 +562,20 @@ esac
 features_csv="$(join_features "${kernel_features[@]}")"
 
 if [[ "$mode" == "linux-guest-smoke" ]]; then
-    log "[GATE] Running KVM HypervisorProbe before LinuxGuestSmoke; Linux VMRUN requires nrips=true"
+    if [[ "$host_vendor" == "intel" ]]; then
+        log "[GATE] Running KVM HypervisorProbe before LinuxGuestSmoke; Linux VM-entry requires EPT + unrestricted guest"
+    else
+        log "[GATE] Running KVM HypervisorProbe before LinuxGuestSmoke; Linux VMRUN requires nrips=true"
+    fi
     build_disk "hypervisor"
     make_qemu_args "target/phase11_7i-linux-kvm-probe.log"
     run_qemu_until_probe_complete "target/phase11_7i-linux-kvm-probe.log" "$probe_timeout_s" "${qemu_args[@]}" || die "probe did not reach [HYP] probe complete"
-    grep -q 'CPUID 0x8000000A decoded: .*np=true' target/phase11_7i-linux-kvm-probe.log || die "probe did not confirm np=true"
-    grep -q 'CPUID 0x8000000A decoded: .*nrips=true' target/phase11_7i-linux-kvm-probe.log || die "probe did not confirm nrips=true; LinuxGuestSmoke not attempted"
-    log "[GATE] Probe confirmed np=true and nrips=true; launching LinuxGuestSmoke"
+    linux_kvm_probe_gate "$host_vendor" target/phase11_7i-linux-kvm-probe.log
+    if [[ "$host_vendor" == "intel" ]]; then
+        log "[GATE] Probe confirmed ept=true and unrestricted_guest=true; launching LinuxGuestSmoke"
+    else
+        log "[GATE] Probe confirmed np=true and nrips=true; launching LinuxGuestSmoke"
+    fi
 fi
 
 build_disk "$features_csv"

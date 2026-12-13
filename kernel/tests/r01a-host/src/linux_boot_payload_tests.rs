@@ -9203,8 +9203,11 @@ fn wave38_entry_if_clear_and_no_injected_event_pending() {
         assert!(vmcs.contains(needle), "vmcs linux entry must keep: {needle}");
     }
     // No hypervisor-injected event is pending at first entry.
-    // VMX writes VM_ENTRY_INTR_INFO exactly once, with 0, and a
-    // zero exception bitmap. SVM zeroes the whole VMCB and then
+    // VMX writes VM_ENTRY_INTR_INFO with 0 at entry setup and
+    // again to clear a stale timer injection before a plain
+    // resume (wave47 lane4); the only nonzero write is the
+    // HLT timer-wake injection. Zero exception bitmap. SVM
+    // zeroes the whole VMCB and then
     // sets INT_CTL to 0, so V_INTR carries no vector, priority,
     // or masking bit; the dry-run-only V_INTR masking stamp must
     // not leak into the Linux prepare.
@@ -9214,8 +9217,8 @@ fn wave38_entry_if_clear_and_no_injected_event_pending() {
     }
     assert_eq!(
         vmx.matches("VMCS_CTRL_VM_ENTRY_INTR_INFO, 0,").count(),
-        1,
-        "exactly one vm-entry interrupt-info write may exist, stamped 0"
+        2,
+        "vm-entry interrupt-info zero writes: entry stamp + stale-injection clear"
     );
     assert!(
         svm.contains("const SVM_V_INTR_MASKING: u32 = 1 << 24;"),
@@ -9231,22 +9234,23 @@ fn wave38_entry_if_clear_and_no_injected_event_pending() {
         "svm linux prepare must keep INT_CTL at 0"
     );
     // The sole SVM EVENTINJ write sits in the HLT exit handler,
-    // gated on the guest IF bit read back from the VMCB plus PIC
-    // unmask and PIT programming. It therefore cannot fire
-    // before the guest has run, halted, and enabled interrupts
-    // itself.
+    // gated on the shared timer-wake decision (guest IF read
+    // back from the VMCB, PIC1 IRQ0 unmasked, PIT programmed;
+    // wave47 lane4 unified SVM onto LinuxPicPitState). It
+    // therefore cannot fire before the guest has run, halted,
+    // and enabled interrupts itself.
     assert_eq!(
         svm.matches("0x0a8, eventinj").count(),
         1,
         "exactly one EVENTINJ write may exist"
     );
     let run = wave27_slice(&svm, "fn run_svm_linux_guest(", "fn handle_svm_linux_cpuid_exit(");
-    for needle in ["& (1 << 9)", "irq0_unmasked", "pit_ch0_programmed", "0x0a8, eventinj"] {
+    for needle in ["timer_wake_vector(vmcb.read_u64(VMCB_SAVE_RFLAGS)", "0x0a8, eventinj"] {
         assert!(run.contains(needle), "svm run loop must keep HLT gate: {needle}");
     }
     wave27_ordered(
         &run,
-        &["SVM_EXIT_HLT =>", "interrupts_enabled && irq0_unmasked", "0x0a8, eventinj"],
+        &["SVM_EXIT_HLT =>", "timer_wake_vector(", "0x0a8, eventinj"],
         "svm hlt injection gate",
     );
 }

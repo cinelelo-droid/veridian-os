@@ -1884,15 +1884,17 @@ impl SvmLinuxUartEvent {
 #[cfg(feature = "hypervisor-linux-smoke")]
 #[derive(Debug, Clone, Copy)]
 struct SvmLinuxPioState {
-    pic1_mask: u8,
-    pic1_base: u8,
+    /// Shared PIC1/PIT-ch0 state (wave47 lane4): real ICW
+    /// sequence + timer-wake decision, same state machine
+    /// the VMX backend feeds. Replaces the former SVM-local
+    /// value heuristic that misclassified mask writes such
+    /// as 0xf8/0x20 as a vector base.
+    pic_pit: super::linux_boot::LinuxPicPitState,
     pic2_mask: u8,
     pit_command: u8,
     pit_channel: [u8; 3],
     pit_ch0_latch: u16,
     pit_ch0_reload: u16,
-    pit_ch0_latch_write: bool,
-    pit_ch0_programmed: bool,
     cmos_index: u8,
     pci_config_address: u32,
     ps2_command: u8,
@@ -1905,15 +1907,12 @@ struct SvmLinuxPioState {
 impl SvmLinuxPioState {
     const fn new() -> Self {
         Self {
-            pic1_mask: 0xff,
-            pic1_base: 0x08,
+            pic_pit: super::linux_boot::LinuxPicPitState::new(),
             pic2_mask: 0xff,
             pit_command: 0,
             pit_channel: [0; 3],
             pit_ch0_latch: 0,
             pit_ch0_reload: 0,
-            pit_ch0_latch_write: false,
-            pit_ch0_programmed: false,
             cmos_index: 0,
             pci_config_address: 0,
             ps2_command: 0,
@@ -2137,9 +2136,11 @@ impl SvmLinuxGuest {
                 if io.is_input {
                     io.write_rax(&mut frame.rax, 0);
                 } else {
-                    let val = io.value_from_rax(frame.rax) as u8;
-                    // Note: Basic command tracking. We only really need ICW2 (base).
-                    // If Linux sends ICW1, ICW2 comes to DATA port. We assume standard init order.
+                    // Track ICW1 so the next data write is read
+                    // as the ICW2 vector base (shared state).
+                    self.pio
+                        .pic_pit
+                        .pic1_cmd_write(io.value_from_rax(frame.rax) as u8);
                 }
                 true
             }
@@ -2151,17 +2152,24 @@ impl SvmLinuxGuest {
             }
             PIC1_DATA if io.size == 1 => {
                 if io.is_input {
-                    io.write_rax(&mut frame.rax, self.pio.pic1_mask as u32);
+                    io.write_rax(&mut frame.rax, self.pio.pic_pit.pic1_mask as u32);
                 } else {
                     let val = io.value_from_rax(frame.rax) as u8;
-                    // Heuristic: If it's a vector base (e.g. 0x20 or 0x30), it's ICW2.
-                    // Mask is usually written later. We'll just track if it's typical vector base or mask.
-                    if (val & 7) == 0 && val >= 0x20 {
-                        self.pio.pic1_base = val;
-                        crate::serial_println!("[PIC] remap base={:#x}", val);
-                    } else {
-                        self.pio.pic1_mask = val;
-                        crate::serial_println!("[PIC] mask={:#x}", val);
+                    // Real ICW sequence via shared state: ICW2
+                    // only after ICW1; every other data write
+                    // is the mask, whatever its value (0xf8 and
+                    // 0x20 masks no longer remap the base).
+                    match self.pio.pic_pit.pic1_data_write(val) {
+                        super::linux_boot::LinuxPic1DataWrite::VectorBase => {
+                            crate::serial_println!(
+                                "[PIC] remap base={:#x}",
+                                self.pio.pic_pit.pic1_base
+                            );
+                        }
+                        super::linux_boot::LinuxPic1DataWrite::Mask => {
+                            crate::serial_println!("[PIC] mask={:#x}", val);
+                        }
+                        super::linux_boot::LinuxPic1DataWrite::InitByte => {}
                     }
                 }
                 true
@@ -2182,17 +2190,14 @@ impl SvmLinuxGuest {
                 } else {
                     let val = io.value_from_rax(frame.rax) as u8;
                     self.pio.pit_channel[channel] = val;
-                    if !self.pio.pit_ch0_latch_write {
-                        self.pio.pit_ch0_latch = val as u16;
-                        self.pio.pit_ch0_latch_write = true;
-                    } else {
+                    if self.pio.pic_pit.pit_ch0_write() {
                         self.pio.pit_ch0_reload = self.pio.pit_ch0_latch | ((val as u16) << 8);
-                        self.pio.pit_ch0_programmed = true;
-                        self.pio.pit_ch0_latch_write = false;
                         crate::serial_println!(
                             "[PIT] ch0 programmed reload={:#x}",
                             self.pio.pit_ch0_reload
                         );
+                    } else {
+                        self.pio.pit_ch0_latch = val as u16;
                     }
                 }
                 true
@@ -2216,7 +2221,7 @@ impl SvmLinuxGuest {
                     let channel = (val >> 6) & 3;
                     let access_mode = (val >> 4) & 3;
                     if channel == 0 && access_mode == 3 {
-                        self.pio.pit_ch0_latch_write = false;
+                        self.pio.pic_pit.pit_ch0_reset_latch();
                     }
                 }
                 true
@@ -2777,12 +2782,13 @@ fn run_svm_linux_guest(
             }
             SVM_EXIT_HLT => {
                 state.hlt_seen = true;
-                let interrupts_enabled =
-                    (vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0) & (1 << 9)) != 0;
-                let irq0_unmasked = (guest.pio.pic1_mask & 1) == 0;
-
-                if interrupts_enabled && irq0_unmasked && guest.pio.pit_ch0_programmed {
-                    let vector = guest.pio.pic1_base;
+                // Shared three-gate wake decision (IF, IRQ0
+                // unmasked, PIT programmed) — same as VMX.
+                if let Some(vector) = guest
+                    .pio
+                    .pic_pit
+                    .timer_wake_vector(vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0))
+                {
                     crate::serial_println!("[IRQ] inject irq=0 vector={:#x}", vector);
                     crate::serial_println!("[HLT] wake by timer irq");
 
@@ -2847,8 +2853,30 @@ fn run_svm_linux_guest(
     }
 
     let report = state.report();
+    if report.failure_reason == LINUX_FAIL_EXIT_LIMIT {
+        // Host budget exhaustion, not a guest failure: log
+        // how far the guest got, mirroring the VMX line, so
+        // a slow boot is distinguishable from a stuck one.
+        // Result precedence is unchanged (init/panic still
+        // outrank the limit in `result()`).
+        crate::serial_println!(
+            "[SVM][LINUX] exit budget exhausted: count={} limit={} last_exit={:#x} progress={:#x} uart_bytes={} uart_lines={}",
+            report.exit_count,
+            LINUX_MAX_EXITS,
+            report.last_exit_reason,
+            super::linux_boot::linux_progress_bits(
+                report.uart_output_seen,
+                report.linux_version_seen,
+                report.init_reached,
+                report.guest_panic_seen,
+                report.hlt_seen,
+            ),
+            report.uart_bytes,
+            report.uart_lines
+        );
+    }
     crate::serial_println!(
-        "[SVM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} npf={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} last_exit={:#x}",
+        "[SVM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} npf={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} last_exit={:#x} progress={:#x} first_port={:#x} first_msr={:#x} first_exit={:#x}",
         report.result,
         report.exit_count,
         report.cpuid_exits,
@@ -2860,7 +2888,17 @@ fn run_svm_linux_guest(
         report.uart_bytes,
         report.uart_lines,
         report.failure_reason,
-        report.last_exit_reason
+        report.last_exit_reason,
+        super::linux_boot::linux_progress_bits(
+            report.uart_output_seen,
+            report.linux_version_seen,
+            report.init_reached,
+            report.guest_panic_seen,
+            report.hlt_seen,
+        ),
+        report.first_unsupported_port,
+        report.first_unsupported_msr,
+        report.first_unknown_exit
     );
     let _ = caps;
     Ok(report)
@@ -2916,11 +2954,12 @@ fn handle_svm_linux_ioio_exit(
         state.fail(LINUX_FAIL_BAD_IO);
         state.record_first_unsupported_port(io.port);
         crate::serial_println!(
-            "[SVM][LINUX] unsupported string/rep IO port={:#x} in={} size={} rip={:#x}",
+            "[SVM][LINUX] unsupported string/rep IO port={:#x} in={} size={} rip={:#x} nrip={:#x}",
             io.port,
             io.is_input,
             io.size,
-            snapshot.rip
+            snapshot.rip,
+            snapshot.nrip
         );
         return Ok(false);
     }

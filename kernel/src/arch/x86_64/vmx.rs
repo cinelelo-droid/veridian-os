@@ -25,7 +25,9 @@ use super::linux_boot::{
     build_linux_guest_madt,
     build_linux_guest_rsdp, build_linux_guest_rsdt, build_linux_guest_xsdt,
     linux_guest_cmdline, linux_guest_initramfs_load_gpa, linux_guest_kernel_load_gpa,
-    linux_line_is_init_reached, linux_payload_cmdline, populate_linux_boot_params_fields,
+    linux_line_is_init_reached, linux_payload_cmdline, linux_progress_bits,
+    linux_vmx_entry_intr_info,
+    populate_linux_boot_params_fields, LinuxPicPitState,
     validate_linux_payload, BZ_BOOT_FLAG_OFF, BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF,
     BZ_LOADFLAGS_OFF, BZ_SETUP_SECTS_OFF,
 };
@@ -848,7 +850,7 @@ impl LinuxMsrState {
 
 #[derive(Debug, Clone, Copy)]
 struct LinuxPioState {
-    pic1_mask: u8,
+    pic_pit: LinuxPicPitState,
     pic2_mask: u8,
     pit_command: u8,
     pit_channel: [u8; 3],
@@ -861,7 +863,7 @@ struct LinuxPioState {
 impl LinuxPioState {
     const fn new() -> Self {
         Self {
-            pic1_mask: 0xff,
+            pic_pit: LinuxPicPitState::new(),
             pic2_mask: 0xff,
             pit_command: 0,
             pit_channel: [0; 3],
@@ -2150,7 +2152,20 @@ fn is_mtrr_msr(msr: u32) -> bool {
 fn emulate_linux_pio(io: &PortIoExit, frame: &mut VmExitFrame) -> bool {
     let mut state = BSP_HOST.lock();
     match io.port {
-        PIC1_CMD | PIC2_CMD if io.size == 1 => {
+        PIC1_CMD if io.size == 1 => {
+            if io.is_input {
+                io.write_rax(&mut frame.rax, 0);
+            } else {
+                // Track ICW1 so the next data write is read as
+                // the ICW2 vector base (wave47 lane4 timer wake).
+                state
+                    .linux_pio
+                    .pic_pit
+                    .pic1_cmd_write(io.value_from_rax(frame.rax) as u8);
+            }
+            true
+        }
+        PIC2_CMD if io.size == 1 => {
             if io.is_input {
                 io.write_rax(&mut frame.rax, 0);
             }
@@ -2158,9 +2173,12 @@ fn emulate_linux_pio(io: &PortIoExit, frame: &mut VmExitFrame) -> bool {
         }
         PIC1_DATA if io.size == 1 => {
             if io.is_input {
-                io.write_rax(&mut frame.rax, state.linux_pio.pic1_mask as u32);
+                io.write_rax(&mut frame.rax, state.linux_pio.pic_pit.pic1_mask as u32);
             } else {
-                state.linux_pio.pic1_mask = io.value_from_rax(frame.rax) as u8;
+                state
+                    .linux_pio
+                    .pic_pit
+                    .pic1_data_write(io.value_from_rax(frame.rax) as u8);
             }
             true
         }
@@ -2178,6 +2196,9 @@ fn emulate_linux_pio(io: &PortIoExit, frame: &mut VmExitFrame) -> bool {
                 io.write_rax(&mut frame.rax, state.linux_pio.pit_channel[channel] as u32);
             } else {
                 state.linux_pio.pit_channel[channel] = io.value_from_rax(frame.rax) as u8;
+                if channel == 0 {
+                    state.linux_pio.pic_pit.pit_ch0_write();
+                }
             }
             true
         }
@@ -2185,7 +2206,17 @@ fn emulate_linux_pio(io: &PortIoExit, frame: &mut VmExitFrame) -> bool {
             if io.is_input {
                 io.write_rax(&mut frame.rax, state.linux_pio.pit_command as u32);
             } else {
-                state.linux_pio.pit_command = io.value_from_rax(frame.rax) as u8;
+                let val = io.value_from_rax(frame.rax) as u8;
+                state.linux_pio.pit_command = val;
+                // Parity with SVM: a channel-0 lo/hi command
+                // starts a fresh reload pair, so cmd->lo->
+                // cmd->lo cannot mark the timer programmed
+                // without a hi byte ever being written.
+                let channel = (val >> 6) & 3;
+                let access_mode = (val >> 4) & 3;
+                if channel == 0 && access_mode == 3 {
+                    state.linux_pio.pic_pit.pit_ch0_reset_latch();
+                }
             }
             true
         }
@@ -2600,7 +2631,7 @@ pub fn launch_linux_guest_smoke() -> Result<LinuxGuestSmokeReport, VmxError> {
 
     let report = linux_report(true, true, false, 0);
     crate::serial_println!(
-        "[VM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} ept={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} last_exit={:#x}",
+        "[VM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} ept={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} last_exit={:#x} progress={:#x} first_port={:#x} first_msr={:#x} first_exit={:#x}",
         report.result,
         report.exit_count,
         report.cpuid_exits,
@@ -2612,7 +2643,17 @@ pub fn launch_linux_guest_smoke() -> Result<LinuxGuestSmokeReport, VmxError> {
         report.uart_bytes,
         report.uart_lines,
         report.failure_reason,
-        report.last_exit_reason
+        report.last_exit_reason,
+        linux_progress_bits(
+            report.uart_output_seen,
+            report.linux_version_seen,
+            report.init_reached,
+            report.guest_panic_seen,
+            report.hlt_seen,
+        ),
+        report.first_unsupported_port,
+        report.first_unsupported_msr,
+        report.first_unknown_exit
     );
     vmxoff_bsp()?;
     Ok(report)
@@ -2988,11 +3029,32 @@ pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
                 ctx.instruction_len
             );
         }
+        // A VM-entry injection set by a previous HLT wake is
+        // consumed by the entry that followed it; clear the
+        // field on every later exit so the timer vector is
+        // never re-delivered by a plain resume (wave47 lane4).
+        let _ = unsafe { vmwrite_checked(VMCS_CTRL_VM_ENTRY_INTR_INFO, 0, "entry_intr_clear") };
         if exit_count > LINUX_MAX_EXITS {
+            // Host budget exhaustion, not a guest failure:
+            // log how far the guest got (progress bits, UART
+            // volume) so the first KVM run can tell a slow
+            // boot from a stuck one. Result precedence is
+            // unchanged (init/panic still outrank the limit).
             crate::serial_println!(
-                "[VM][LINUX] VM-exit limit reached: count={} rip={:#x}",
+                "[VM][LINUX] exit budget exhausted: count={} limit={} reason={:#x} rip={:#x} progress={:#x} uart_bytes={} uart_lines={}",
                 exit_count,
-                ctx.guest_rip
+                LINUX_MAX_EXITS,
+                ctx.basic_reason,
+                ctx.guest_rip,
+                linux_progress_bits(
+                    LINUX_UART_SEEN.load(Ordering::Acquire),
+                    LINUX_VERSION_SEEN.load(Ordering::Acquire),
+                    LINUX_INIT_REACHED.load(Ordering::Acquire),
+                    LINUX_GUEST_PANIC_SEEN.load(Ordering::Acquire),
+                    LINUX_HLT_SEEN.load(Ordering::Acquire),
+                ),
+                LINUX_UART_BYTE_COUNT.load(Ordering::Acquire),
+                LINUX_UART_LINE_COUNT.load(Ordering::Acquire)
             );
             LINUX_FAILURE_REASON.store(LINUX_FAIL_EXIT_LIMIT, Ordering::Release);
             return VmExitAction::Stop;
@@ -3107,6 +3169,48 @@ pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
                 active_guest,
                 ctx.guest_rip
             );
+            if active_guest == GuestKind::Linux {
+                // Timer wake parity with SVM (wave47 lane4):
+                // inject IRQ0 and resume past the HLT when the
+                // guest can take it; otherwise stay stopped,
+                // exactly as before. Hardware/KVM validation
+                // of this path is BLOCKED on this host.
+                let guest_rflags = unsafe { vmread(VMCS_GUEST_RFLAGS) }.unwrap_or(0);
+                let wake = {
+                    let state = BSP_HOST.lock();
+                    state.linux_pio.pic_pit.timer_wake_vector(guest_rflags)
+                };
+                if let Some(vector) = wake {
+                    let injected = unsafe {
+                        vmwrite_checked(
+                            VMCS_CTRL_VM_ENTRY_INTR_INFO,
+                            u64::from(linux_vmx_entry_intr_info(vector)),
+                            "entry_intr_timer",
+                        )
+                    };
+                    if injected.is_ok() {
+                        if advance_guest_rip_by(ctx.guest_rip, ctx.instruction_len).is_ok() {
+                            crate::serial_println!(
+                                "[VM][LINUX] HLT wake by timer irq vector={:#x}",
+                                vector
+                            );
+                            return VmExitAction::Resume;
+                        }
+                        // Injection armed but RIP did not advance:
+                        // clear the field before Stop so a later
+                        // plain resume cannot deliver a stale
+                        // vector (the per-exit clear only runs
+                        // after a successful entry).
+                        let _ = unsafe {
+                            vmwrite_checked(
+                                VMCS_CTRL_VM_ENTRY_INTR_INFO,
+                                0,
+                                "entry_intr_clear_advance_fail",
+                            )
+                        };
+                    }
+                }
+            }
             VmExitAction::Stop
         }
         EXIT_REASON_RDMSR | EXIT_REASON_WRMSR => {
@@ -3129,11 +3233,12 @@ pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
         }
         _ => {
             crate::serial_println!(
-                "[HYP] VM-exit unknown guest={:?} reason={:#x} qual={:#x} rip={:#x}",
+                "[HYP] VM-exit unknown guest={:?} reason={:#x} qual={:#x} rip={:#x} len={}",
                 active_guest,
                 ctx.reason,
                 ctx.qualification,
-                ctx.guest_rip
+                ctx.guest_rip,
+                ctx.instruction_len
             );
             if active_guest == GuestKind::Linux {
                 LINUX_FAILURE_REASON.store(LINUX_FAIL_UNKNOWN_EXIT, Ordering::Release);
@@ -3163,15 +3268,20 @@ fn handle_port_io_exit(
 
     if ctx.instruction_len == 0 || io.is_string || io.is_rep {
         crate::serial_println!(
-            "[HYP] VM-exit unsupported IO guest={:?} rip={:#x} port={:#x} size={} string={} rep={} qual={:#x}",
+            "[HYP] VM-exit unsupported IO guest={:?} rip={:#x} port={:#x} in={} size={} string={} rep={} qual={:#x} len={}",
             active_guest,
             ctx.guest_rip,
             io.port,
+            io.is_input,
             io.size,
             io.is_string,
             io.is_rep,
-            ctx.qualification
+            ctx.qualification,
+            ctx.instruction_len
         );
+        if active_guest == GuestKind::Linux {
+            record_first_marker(&LINUX_FIRST_UNSUPPORTED_PORT, io.port as u64);
+        }
         record_bad_io(active_guest);
         return VmExitAction::Stop;
     }
