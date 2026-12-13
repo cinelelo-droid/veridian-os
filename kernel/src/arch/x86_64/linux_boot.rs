@@ -2259,3 +2259,118 @@ fn slice_contains(haystack: &[u8], needle: &[u8]) -> bool {
     }
     false
 }
+
+/// Legacy PIC1 vector base before any ICW2 remap (IRQ0 = 0x08).
+pub const LINUX_PIC1_DEFAULT_BASE: u8 = 0x08;
+/// RFLAGS.IF bit: the guest can take a maskable interrupt.
+pub const LINUX_RFLAGS_IF: u64 = 1 << 9;
+
+/// Shared PIC1/PIT-channel-0 state for the Linux guest timer
+/// wake path (wave47 lane4).
+///
+/// Why this exists: the SVM backend already wakes a halted
+/// Linux guest by injecting IRQ0 when interrupts are enabled,
+/// IRQ0 is unmasked in PIC1, and PIT channel 0 was programmed
+/// (`svm.rs` HLT exit). The VMX backend instead stopped the
+/// guest on every HLT exit and tracked neither the PIC1
+/// vector base nor PIT programming, so an Intel host could
+/// never deliver the timer interrupt Linux idle/delay paths
+/// wait for — a concrete pre-`/init` blocker asymmetry. This
+/// type is the single host-testable definition of that state
+/// and decision; backends only feed it port writes and act
+/// on `timer_wake_vector`.
+///
+/// PIC1 init tracking is a real ICW sequence, not the SVM
+/// backend's value heuristic (which misclassifies mask writes
+/// such as 0xf8 as a vector base): an ICW1 command write
+/// (bit 4 set) arms `expecting_icw2`, the next data-port
+/// write is the vector base, and every later data write is
+/// the interrupt mask until the next ICW1. EOI and other
+/// command writes do not disturb the sequence. PIT channel 0
+/// counts as programmed after the second data write (the
+/// lo/hi reload pair Linux writes), mirroring SVM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LinuxPicPitState {
+    pub pic1_mask: u8,
+    pub pic1_base: u8,
+    expecting_icw2: bool,
+    pit_ch0_latch_write: bool,
+    pub pit_ch0_programmed: bool,
+}
+
+impl LinuxPicPitState {
+    pub const fn new() -> Self {
+        Self {
+            pic1_mask: 0xff,
+            pic1_base: LINUX_PIC1_DEFAULT_BASE,
+            expecting_icw2: false,
+            pit_ch0_latch_write: false,
+            pit_ch0_programmed: false,
+        }
+    }
+
+    /// PIC1 command-port write (0x20). Only ICW1 (bit 4 set)
+    /// changes state: it starts an init sequence whose next
+    /// data-port write is ICW2, the vector base.
+    pub fn pic1_cmd_write(&mut self, value: u8) {
+        if value & 0x10 != 0 {
+            self.expecting_icw2 = true;
+        }
+    }
+
+    /// PIC1 data-port write (0x21): ICW2 when an init
+    /// sequence is armed, otherwise the interrupt mask.
+    pub fn pic1_data_write(&mut self, value: u8) {
+        if self.expecting_icw2 {
+            self.pic1_base = value & 0xf8;
+            self.expecting_icw2 = false;
+        } else {
+            self.pic1_mask = value;
+        }
+    }
+
+    /// PIT channel-0 data write (0x40): the second write
+    /// completes the reload pair and marks the timer
+    /// programmed, exactly as the SVM stub tracks it.
+    pub fn pit_ch0_write(&mut self) {
+        if self.pit_ch0_latch_write {
+            self.pit_ch0_programmed = true;
+            self.pit_ch0_latch_write = false;
+        } else {
+            self.pit_ch0_latch_write = true;
+        }
+    }
+
+    /// Vector to inject to wake a halted guest, or `None`
+    /// when the guest must stay stopped: interrupts disabled
+    /// in guest RFLAGS, IRQ0 masked in PIC1, or PIT channel
+    /// 0 never programmed. Same three gates as SVM.
+    pub fn timer_wake_vector(&self, guest_rflags: u64) -> Option<u8> {
+        if guest_rflags & LINUX_RFLAGS_IF == 0 {
+            return None;
+        }
+        if self.pic1_mask & 1 != 0 {
+            return None;
+        }
+        if !self.pit_ch0_programmed {
+            return None;
+        }
+        Some(self.pic1_base)
+    }
+}
+
+impl Default for LinuxPicPitState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// VMCS VM-entry interruption-information field encoding for
+/// a maskable external interrupt: valid (bit 31), type 0
+/// (external interrupt, bits 10:8), vector in bits 7:0, no
+/// error code (bit 11 clear). The caller must clear the
+/// field before the next VM entry that should not inject,
+/// or the same vector would be delivered again.
+pub fn linux_vmx_entry_intr_info(vector: u8) -> u32 {
+    (1 << 31) | u32::from(vector)
+}

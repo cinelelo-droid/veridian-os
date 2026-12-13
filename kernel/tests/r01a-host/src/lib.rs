@@ -7867,3 +7867,11 @@ mod lane8_wave46_sec_pins;
 // TESTED only.
 #[cfg(test)]
 mod lane8_wave46_census_pins;
+// Lane 4 Wave-47: Linux timer-wake parity. VMX stopped the
+// Linux guest on every HLT and tracked no PIC base/PIT
+// state while SVM injected IRQ0; shared LinuxPicPitState
+// + wake decision + VM-entry encoding pinned behaviorally,
+// VMX wiring by census. TESTED only; KVM validation
+// BLOCKED (no /dev/kvm, guest never booted to /init).
+#[cfg(test)]
+mod lane4_wave47_linux_pins;
