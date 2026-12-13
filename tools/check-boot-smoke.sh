@@ -775,6 +775,10 @@ probe_run_answered() {
 }
 probe_bogus_answered() { grep -aqE "${PROBE_BOGUS_LINE}[[:space:]]*$" "$log_path"; }
 
+# NOTE (L1 flake fix): never `tail ... | grep -q` under `set -o pipefail`:
+# grep -q exits on the first match, tail takes SIGPIPE and the pipeline
+# reports 141 (measured: 90/3000 false "unanswered" on a 19 KB tail) --
+# read the tail through process substitution instead.
 # L1 (1.2) input-edit probe -- scripted check of the fixed line
 # discipline on the same injection path (claimed mode, after the
 # shell-probe legs answered). Five legs, each answered by a SOLE
@@ -817,7 +821,7 @@ edit_leg_answered() {
         1) grep -aqE '^L1ED1[[:space:]]*$' "$log_path" ;;
         2) grep -aqE '^L1ED2[[:space:]]*$' "$log_path" ;;
         3) grep -aqE "^${EDIT_Q120}[[:space:]]*\$" "$log_path" ;;
-        4) tail -c +$((edit_offset + 1)) "$log_path" | grep -aqE 'line too long' ;;
+        4) grep -aqE 'line too long' < <(tail -c +$((edit_offset + 1)) "$log_path") ;;
         5) edit_leg5_answered ;;
     esac
 }
@@ -835,7 +839,7 @@ edit_inject_missing() {
 }
 # D2 negative: raw control bytes on the wire after the probe window opened.
 edit_raw_control_hit() {
-    tail -c +$((edit_offset + 1)) "$log_path" | LC_ALL=C grep -aqP '[\x03\x15\x7f]'
+    LC_ALL=C grep -aqP '[\x03\x15\x7f]' < <(tail -c +$((edit_offset + 1)) "$log_path")
 }
 
 deadline=$(( $(date +%s) + timeout_s ))
@@ -865,7 +869,7 @@ lifecycle_probe_run() {
         local until=$(( $(date +%s) + win ))
         while [[ $(date +%s) -lt $until ]]; do
             kill -0 "$qpid" 2>/dev/null || return 1
-            tail -c +"$(( $2 + 1 ))" "$log_path" | grep -aqF -- "$1" && return 0
+            grep -aqF -- "$1" < <(tail -c +"$(( $2 + 1 ))" "$log_path") && return 0
             sleep 1
         done
         return 1
