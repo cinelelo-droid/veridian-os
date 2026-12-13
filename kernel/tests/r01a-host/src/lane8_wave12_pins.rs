@@ -47,7 +47,7 @@ fn window<'a>(src: &'a str, start_anchor: &str, end_anchor: &str) -> &'a str {
 
 /// CONFIGURE-arm ordering, source-pinned end to end: zero-pair
 /// guard < length gate < null-ptr refusal < copy-in < full
-/// door-form < stack allocation (`pmm.allocate(0)`) < identity
+/// door-form < stack allocation (`provision_stack_frame`, wave47) < identity
 /// commit < TCB store. The store sits on the commit `Ok` branch
 /// only, outside the carried block, so a zero-pair reconfigure
 /// stores the zeroed locals and thereby clears any prior block.
@@ -64,7 +64,7 @@ fn lane8_wave12_argv_ordering_guard_len_copy_door_alloc_store_pin() {
     let null_check = find_after(&arm, len_gate, "if frame.r9 == 0 {");
     let copy = find_after(&arm, null_check, "usercopy::copy_from_user_in_vspace(");
     let door = find_after(&arm, copy, "spawn::validate_entry_args_and_caps(");
-    let alloc = find_after(&arm, door, "pmm.allocate(0)");
+    let alloc = find_after(&arm, door, "provision_stack_frame(vspace_root, stack_va)");
     let commit = find_after(&arm, alloc, "configure_user_thread_identity_checked(");
     let ok_arm = find_after(&arm, commit, "Ok(()) => {");
     let err_arm = find_after(&arm, ok_arm, "Err(err) => {");

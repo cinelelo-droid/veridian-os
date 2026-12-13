@@ -91,13 +91,25 @@ impl FrameObject {
         &self.mappings
     }
 
+    /// True when a mapping-metadata slot is free. Frame-map
+    /// admission must check this BEFORE installing the PTE
+    /// (wave47 lane3): a mapping installed with no metadata slot
+    /// is invisible to unmap/revoke/teardown and can never be
+    /// reclaimed.
+    pub(crate) fn has_free_mapping_slot(&self) -> bool {
+        self.mappings.iter().any(|slot| slot.is_none())
+    }
+
+    /// Record a mapping; returns false (recording nothing) when
+    /// the metadata table is full. Callers that already installed
+    /// the PTE must roll it back on false — never drop silently.
     pub(crate) fn add_mapping(
         &mut self,
         vspace_root: PhysAddr,
         user_vaddr: u64,
         map_flags: u64,
         mapper_cspace_root: u64,
-    ) {
+    ) -> bool {
         let mapping = FrameMapping {
             vspace_root,
             user_vaddr,
@@ -107,9 +119,10 @@ impl FrameObject {
         for slot in self.mappings.iter_mut() {
             if slot.is_none() {
                 *slot = Some(mapping);
-                break;
+                return true;
             }
         }
+        false
     }
 
     pub(crate) fn remove_mapping_exact(&mut self, mapping: FrameMapping) -> bool {
@@ -199,6 +212,44 @@ impl CapabilitySpace {
             }
         }
         Err("capability space table full")
+    }
+
+    /// Undo a registry allocation whose capability was never
+    /// published (retype refusal cleanup, wave47 lane3). Dropping
+    /// a `CNode` entry also returns its slot block to the pool.
+    fn free_retyped_object(&mut self, object_type: CapType, id: u64) {
+        if id == 0 {
+            return;
+        }
+        let index = (id - 1) as usize;
+        match object_type {
+            CapType::Endpoint => {
+                if let Some(slot) = self.endpoints.get_mut(index) {
+                    *slot = None;
+                }
+            }
+            CapType::Notification => {
+                if let Some(slot) = self.notifications.get_mut(index) {
+                    *slot = None;
+                }
+            }
+            CapType::CNode => {
+                if let Some(slot) = self.cnodes.get_mut(index) {
+                    *slot = None;
+                }
+            }
+            CapType::Tcb => {
+                if let Some(slot) = self.tcbs.get_mut(index) {
+                    *slot = None;
+                }
+            }
+            CapType::Frame | CapType::IoMem => {
+                if let Some(slot) = self.frames.get_mut(index) {
+                    *slot = None;
+                }
+            }
+            _ => {}
+        }
     }
 
     fn get_object<T>(table: &[Option<T>], id: u64) -> Option<&T> {
@@ -538,131 +589,208 @@ impl CapabilitySpace {
         &mut self,
         profile: RootCspaceProfile,
     ) -> Result<Capability, &'static str> {
-        let root_cnode = CNode::new(ROOT_CNODE_RADIX_BITS, 0, 0)
-            .ok_or("failed to create root CNode (slots pool full)")?;
-        let root_cnode_id = self.alloc_cnode(root_cnode)?;
-        let root_cap = Capability::new(CapType::CNode, CapRights::ALL, root_cnode_id);
+        // Wave47 lane3 refusal cleanup: root construction allocates
+        // a registry CNode (slot-pool block), up to seven 4 MiB PMM
+        // blocks, untyped registry entries, and one CDT root per
+        // inserted cap, in sequence. Any refusal mid-sequence
+        // (pool/registry/CDT exhaustion, PMM OOM) previously
+        // orphaned everything allocated so far with no capability
+        // published; repeated spawn refusals would drain PMM and
+        // the registries admission depends on. Track every
+        // allocation and roll the whole construction back on
+        // refusal. MMIO/framebuffer untypeds (slots 20/21) name
+        // reserved phys, not PMM blocks: their registry entries
+        // roll back, their phys never returns to the PMM.
+        let mut root_id: Option<u64> = None;
+        let mut pmm_blocks = [(PhysAddr::ZERO, 0usize); 8];
+        let mut pmm_count = 0usize;
+        let mut untyped_ids = [0u64; 16];
+        let mut untyped_count = 0usize;
 
-        self.insert_cap_slot(root_cnode_id, ROOT_SELF_SLOT, root_cap.clone())?;
+        let constructed = (|| -> Result<Capability, &'static str> {
+            let root_cnode = CNode::new(ROOT_CNODE_RADIX_BITS, 0, 0)
+                .ok_or("failed to create root CNode (slots pool full)")?;
+            let root_cnode_id = self.alloc_cnode(root_cnode)?;
+            root_id = Some(root_cnode_id);
+            let root_cap = Capability::new(CapType::CNode, CapRights::ALL, root_cnode_id);
 
-        let ut_base = crate::mm::pmm::PMM
-            .lock()
-            .allocate(BOOTSTRAP_UNTYPED_ORDER)
-            .ok_or("failed to allocate bootstrap untyped memory")?;
-        let ut_size_bits = (12 + BOOTSTRAP_UNTYPED_ORDER) as u8;
-        let ut_id = self.alloc_untyped(UntypedMemory::new(ut_base, ut_size_bits))?;
-        let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
-        self.insert_cap_slot(root_cnode_id, ROOT_UNTYPED_SLOT, ut_cap)?;
+            self.insert_cap_slot(root_cnode_id, ROOT_SELF_SLOT, root_cap.clone())?;
 
-        // ADR-0005: Minimal roots stop here — authority beyond the self
-        // CNode and one bootstrap Untyped must arrive by explicit grant.
-        if profile == RootCspaceProfile::Minimal {
-            return Ok(root_cap);
-        }
+            let ut_base = crate::mm::pmm::PMM
+                .lock()
+                .allocate(BOOTSTRAP_UNTYPED_ORDER)
+                .ok_or("failed to allocate bootstrap untyped memory")?;
+            pmm_blocks[pmm_count] = (ut_base, BOOTSTRAP_UNTYPED_ORDER);
+            pmm_count += 1;
+            let ut_size_bits = (12 + BOOTSTRAP_UNTYPED_ORDER) as u8;
+            let ut_id = self.alloc_untyped(UntypedMemory::new(ut_base, ut_size_bits))?;
+            untyped_ids[untyped_count] = ut_id;
+            untyped_count += 1;
+            let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
+            self.insert_cap_slot(root_cnode_id, ROOT_UNTYPED_SLOT, ut_cap)?;
 
-        // Dedicated RAM Untyped for transient frame-heavy validation paths.
-        // This keeps the generic bootstrap Untyped available for endpoints,
-        // CNodes, TCBs, and loader-owned objects without requiring a PMM block
-        // larger than the current 4 MiB buddy maximum.
-        let frame_ut_base = crate::mm::pmm::PMM
-            .lock()
-            .allocate(FRAME_UNTYPED_ORDER)
-            .ok_or("failed to allocate frame untyped memory")?;
-        let frame_ut_size_bits = (12 + FRAME_UNTYPED_ORDER) as u8;
-        let frame_ut_id = self
-            .alloc_untyped(UntypedMemory::new(frame_ut_base, frame_ut_size_bits))?;
-        let frame_ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, frame_ut_id);
-        self.insert_cap_slot(root_cnode_id, ROOT_FRAME_UNTYPED_SLOT, frame_ut_cap)?;
+            // ADR-0005: Minimal roots stop here — authority beyond the self
+            // CNode and one bootstrap Untyped must arrive by explicit grant.
+            if profile == RootCspaceProfile::Minimal {
+                return Ok(root_cap);
+            }
 
-        // ADR-0005 memory-grant pool: five buddy-safe 4 MiB untypeds the
-        // loader uses to pre-provision child heaps and worker stacks, so
-        // children never need the uncapped anon-mapping concession.
-        for &slot in veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.iter() {
-            let base = crate::mm::pmm::PMM
+            // Dedicated RAM Untyped for transient frame-heavy validation paths.
+            // This keeps the generic bootstrap Untyped available for endpoints,
+            // CNodes, TCBs, and loader-owned objects without requiring a PMM block
+            // larger than the current 4 MiB buddy maximum.
+            let frame_ut_base = crate::mm::pmm::PMM
                 .lock()
                 .allocate(FRAME_UNTYPED_ORDER)
-                .ok_or("failed to allocate agent-memory untyped")?;
-            let id = self.alloc_untyped(UntypedMemory::new(base, frame_ut_size_bits))?;
-            let cap = Capability::new(CapType::Untyped, CapRights::ALL, id);
-            self.insert_cap_slot(root_cnode_id, slot as usize, cap)?;
-        }
+                .ok_or("failed to allocate frame untyped memory")?;
+            pmm_blocks[pmm_count] = (frame_ut_base, FRAME_UNTYPED_ORDER);
+            pmm_count += 1;
+            let frame_ut_size_bits = (12 + FRAME_UNTYPED_ORDER) as u8;
+            let frame_ut_id =
+                self.alloc_untyped(UntypedMemory::new(frame_ut_base, frame_ut_size_bits))?;
+            untyped_ids[untyped_count] = frame_ut_id;
+            untyped_count += 1;
+            let frame_ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, frame_ut_id);
+            self.insert_cap_slot(root_cnode_id, ROOT_FRAME_UNTYPED_SLOT, frame_ut_cap)?;
 
-        // Insert global IoPort capability (allows ports 0..65535)
-        let ioport_cap = Capability::new(CapType::IoPort, CapRights::ALL, 0xFFFF0000u64);
-        self.insert_cap_slot(root_cnode_id, ROOT_IOPORT_SLOT, ioport_cap)?;
+            // ADR-0005 memory-grant pool: five buddy-safe 4 MiB untypeds the
+            // loader uses to pre-provision child heaps and worker stacks, so
+            // children never need the uncapped anon-mapping concession.
+            for &slot in veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.iter() {
+                let base = crate::mm::pmm::PMM
+                    .lock()
+                    .allocate(FRAME_UNTYPED_ORDER)
+                    .ok_or("failed to allocate agent-memory untyped")?;
+                pmm_blocks[pmm_count] = (base, FRAME_UNTYPED_ORDER);
+                pmm_count += 1;
+                let id = self.alloc_untyped(UntypedMemory::new(base, frame_ut_size_bits))?;
+                untyped_ids[untyped_count] = id;
+                untyped_count += 1;
+                let cap = Capability::new(CapType::Untyped, CapRights::ALL, id);
+                self.insert_cap_slot(root_cnode_id, slot as usize, cap)?;
+            }
 
-        // Insert global Interrupt capability (allows IRQs 0..255)
-        let interrupt_cap = Capability::new(CapType::Interrupt, CapRights::ALL, 0xFF0000u64);
-        self.insert_cap_slot(root_cnode_id, ROOT_INTERRUPT_SLOT, interrupt_cap)?;
+            // Insert global IoPort capability (allows ports 0..65535)
+            let ioport_cap = Capability::new(CapType::IoPort, CapRights::ALL, 0xFFFF0000u64);
+            self.insert_cap_slot(root_cnode_id, ROOT_IOPORT_SLOT, ioport_cap)?;
 
-        // Insert global Policy manager capability
-        let policy_cap = Capability::new(CapType::Policy, CapRights::ALL, 0);
-        self.insert_cap_slot(root_cnode_id, ROOT_POLICY_SLOT, policy_cap)?;
+            // Insert global Interrupt capability (allows IRQs 0..255)
+            let interrupt_cap = Capability::new(CapType::Interrupt, CapRights::ALL, 0xFF0000u64);
+            self.insert_cap_slot(root_cnode_id, ROOT_INTERRUPT_SLOT, interrupt_cap)?;
 
-        // Expose a Reserved/MMIO physical region as Untyped at slot 20
-        let mut found_reserved = false;
-        let boot_info = unsafe { crate::BOOT_INFO };
-        if let Some(info) = boot_info {
-            let regions = info.memory_map.regions();
-            for region in regions {
-                if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
-                    let base = region.start;
-                    let size_bits = 12; // 4 KiB
+            // Insert global Policy manager capability
+            let policy_cap = Capability::new(CapType::Policy, CapRights::ALL, 0);
+            self.insert_cap_slot(root_cnode_id, ROOT_POLICY_SLOT, policy_cap)?;
+
+            // Expose a Reserved/MMIO physical region as Untyped at slot 20
+            let mut found_reserved = false;
+            let boot_info = unsafe { crate::BOOT_INFO };
+            if let Some(info) = boot_info {
+                let regions = info.memory_map.regions();
+                for region in regions {
+                    if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
+                        let base = region.start;
+                        let size_bits = 12; // 4 KiB
+                        if let Ok(ut_id) = self.alloc_untyped(UntypedMemory::new(
+                            crate::mm::address::PhysAddr::new(base),
+                            size_bits,
+                        )) {
+                            let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
+                            if self.insert_cap_slot(root_cnode_id, 20, ut_cap).is_ok() {
+                                untyped_ids[untyped_count] = ut_id;
+                                untyped_count += 1;
+                                crate::serial_println!(
+                                    "[CAP] Created MMIO/Reserved Untyped at slot 20 for phys {0:#x}",
+                                    base
+                                );
+                                found_reserved = true;
+                                break;
+                            }
+                            // Insert refused: free the registry entry
+                            // instead of leaking it on the success path.
+                            self.untypeds[(ut_id - 1) as usize] = None;
+                        }
+                    }
+                }
+            }
+            if !found_reserved {
+                let base = 0xFEC00000u64;
+                let size_bits = 12;
+                let ut_id = self.alloc_untyped(UntypedMemory::new(
+                    crate::mm::address::PhysAddr::new(base),
+                    size_bits,
+                ))?;
+                untyped_ids[untyped_count] = ut_id;
+                untyped_count += 1;
+                let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
+                self.insert_cap_slot(root_cnode_id, 20, ut_cap)?;
+                crate::serial_println!(
+                    "[CAP] Created fallback MMIO/Reserved Untyped at slot 20 for phys {0:#x}",
+                    base
+                );
+            }
+
+            // Expose the UEFI Framebuffer as Untyped at slot 21
+            if let Some(info) = boot_info {
+                if let Some(fb_info) = info.framebuffer {
+                    let base = fb_info.address;
+                    let size = fb_info.size;
+                    let size_bits = (size.next_power_of_two().trailing_zeros()) as u8;
                     if let Ok(ut_id) = self.alloc_untyped(UntypedMemory::new(
                         crate::mm::address::PhysAddr::new(base),
                         size_bits,
                     )) {
                         let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
-                        if self.insert_cap_slot(root_cnode_id, 20, ut_cap).is_ok() {
+                        if self.insert_cap_slot(root_cnode_id, 21, ut_cap).is_ok() {
+                            untyped_ids[untyped_count] = ut_id;
+                            untyped_count += 1;
                             crate::serial_println!(
-                                "[CAP] Created MMIO/Reserved Untyped at slot 20 for phys {0:#x}",
-                                base
+                                "[CAP] Created Framebuffer Untyped at slot 21 for phys {0:#x} (size_bits={1})",
+                                base,
+                                size_bits
                             );
-                            found_reserved = true;
-                            break;
+                        } else {
+                            self.untypeds[(ut_id - 1) as usize] = None;
                         }
                     }
                 }
             }
-        }
-        if !found_reserved {
-            let base = 0xFEC00000u64;
-            let size_bits = 12;
-            let ut_id = self.alloc_untyped(UntypedMemory::new(
-                crate::mm::address::PhysAddr::new(base),
-                size_bits,
-            ))?;
-            let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
-            self.insert_cap_slot(root_cnode_id, 20, ut_cap)?;
-            crate::serial_println!(
-                "[CAP] Created fallback MMIO/Reserved Untyped at slot 20 for phys {0:#x}",
-                base
-            );
-        }
 
-        // Expose the UEFI Framebuffer as Untyped at slot 21
-        if let Some(info) = boot_info {
-            if let Some(fb_info) = info.framebuffer {
-                let base = fb_info.address;
-                let size = fb_info.size;
-                let size_bits = (size.next_power_of_two().trailing_zeros()) as u8;
-                if let Ok(ut_id) = self.alloc_untyped(UntypedMemory::new(
-                    crate::mm::address::PhysAddr::new(base),
-                    size_bits,
-                )) {
-                    let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
-                    if self.insert_cap_slot(root_cnode_id, 21, ut_cap).is_ok() {
-                        crate::serial_println!(
-                            "[CAP] Created Framebuffer Untyped at slot 21 for phys {0:#x} (size_bits={1})",
-                            base,
-                            size_bits
-                        );
+            Ok(root_cap)
+        })();
+
+        if constructed.is_err() {
+            // Roll back in reverse ownership order: clear the root
+            // slots (revoking each inserted cap's CDT root), free
+            // the untyped registry entries, return the PMM blocks,
+            // then free the root CNode (dropping it returns its
+            // slot block to the pool).
+            if let Some(root_cnode_id) = root_id {
+                let mut cdt = CDT.lock();
+                if let Some(cnode) = self.cnode_mut(root_cnode_id) {
+                    for slot in 0..cnode.num_slots() {
+                        if let Some(cap) = cnode.remove(slot) {
+                            if cap.cdt_node != CDT_NODE_NONE {
+                                cdt.revoke(cap.cdt_node);
+                            }
+                        }
                     }
                 }
+                drop(cdt);
+            }
+            for &id in untyped_ids[..untyped_count].iter() {
+                if id != 0 {
+                    self.untypeds[(id - 1) as usize] = None;
+                }
+            }
+            for &(base, order) in pmm_blocks[..pmm_count].iter() {
+                crate::mm::pmm::PMM.lock().free(base, order);
+            }
+            if let Some(root_cnode_id) = root_id {
+                self.cnodes[(root_cnode_id - 1) as usize] = None;
             }
         }
-
-        Ok(root_cap)
+        constructed
     }
 
     fn retype_into_slot(
@@ -689,13 +817,13 @@ impl CapabilitySpace {
 
         Self::validate_retype_request(object_type, object_size_bits, count)?;
 
-        let target_phys = {
+        let (target_phys, watermark_before) = {
             let Some(untyped) = self.untyped(source_untyped_id) else {
                 return Err("invalid Untyped object");
             };
             let object_size = 1u64 << object_size_bits;
             let aligned_watermark = (untyped.watermark + object_size - 1) & !(object_size - 1);
-            untyped.base.as_u64() + aligned_watermark
+            (untyped.base.as_u64() + aligned_watermark, untyped.watermark)
         };
         let total_size = (1u64 << object_size_bits)
             .checked_mul(count as u64)
@@ -738,53 +866,72 @@ impl CapabilitySpace {
             }
         };
 
-        let new_cap = match object_type {
-            CapType::Endpoint => {
-                let endpoint_id = self.alloc_endpoint(IpcEndpoint::new())?;
-                Capability::new(CapType::Endpoint, CapRights::ALL, endpoint_id)
+        // Wave47 lane3 refusal cleanup: the untyped watermark has
+        // already advanced, so every fallible step below (registry
+        // or slot-pool exhaustion, CDT-root allocation inside the
+        // insert) must roll it back. Otherwise a refused retype
+        // permanently leaks untyped bytes with no capability to
+        // show for them, and repeated refusals drain the bootstrap
+        // untyped that spawn admission depends on. An allocated
+        // registry object whose insert refuses is freed as well,
+        // so no dead entry aliases the reclaimed physical range.
+        let constructed = (|| -> Result<Capability, &'static str> {
+            let new_cap = match object_type {
+                CapType::Endpoint => {
+                    let endpoint_id = self.alloc_endpoint(IpcEndpoint::new())?;
+                    Capability::new(CapType::Endpoint, CapRights::ALL, endpoint_id)
+                }
+                CapType::Notification => {
+                    let id = self.alloc_notification(Notification::new())?;
+                    Capability::new(CapType::Notification, CapRights::ALL, id)
+                }
+                CapType::CNode => {
+                    let cnode = CNode::new(object_size_bits, 0, 0)
+                        .ok_or("failed to create CNode (slots pool full)")?;
+                    let cnode_id = self.alloc_cnode(cnode)?;
+                    Capability::new(CapType::CNode, CapRights::ALL, cnode_id)
+                }
+                CapType::Tcb => {
+                    let tcb_id = self.alloc_tcb(TcbObject {
+                        _phys_base: retyped.phys_base,
+                        _size_bits: object_size_bits,
+                        priority: 128,
+                        bound_thread: None,
+                    })?;
+                    Capability::new(CapType::Tcb, CapRights::ALL, tcb_id)
+                }
+                CapType::Frame => {
+                    let frame_id = self.alloc_frame(FrameObject {
+                        phys_base: retyped.phys_base,
+                        size_bits: object_size_bits,
+                        owner_cspace_root: root_cnode_id,
+                        mappings: [None; MAX_MAPPINGS],
+                    })?;
+                    Capability::new(CapType::Frame, CapRights::ALL, frame_id)
+                }
+                CapType::IoMem => {
+                    let frame_id = self.alloc_frame(FrameObject {
+                        phys_base: retyped.phys_base,
+                        size_bits: object_size_bits,
+                        owner_cspace_root: root_cnode_id,
+                        mappings: [None; MAX_MAPPINGS],
+                    })?;
+                    Capability::new(CapType::IoMem, CapRights::ALL, frame_id)
+                }
+                _ => unreachable!("validated by validate_retype_request"),
+            };
+            if let Err(err) = self.insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone()) {
+                self.free_retyped_object(new_cap.cap_type, new_cap.object_ref);
+                return Err(err);
             }
-            CapType::Notification => {
-                let id = self.alloc_notification(Notification::new())?;
-                Capability::new(CapType::Notification, CapRights::ALL, id)
+            Ok(new_cap)
+        })();
+        if constructed.is_err() {
+            if let Some(untyped) = self.untyped_mut(source_untyped_id) {
+                untyped.watermark = watermark_before;
             }
-            CapType::CNode => {
-                let cnode = CNode::new(object_size_bits, 0, 0)
-                    .ok_or("failed to create CNode (slots pool full)")?;
-                let cnode_id = self.alloc_cnode(cnode)?;
-                Capability::new(CapType::CNode, CapRights::ALL, cnode_id)
-            }
-            CapType::Tcb => {
-                let tcb_id = self.alloc_tcb(TcbObject {
-                    _phys_base: retyped.phys_base,
-                    _size_bits: object_size_bits,
-                    priority: 128,
-                    bound_thread: None,
-                })?;
-                Capability::new(CapType::Tcb, CapRights::ALL, tcb_id)
-            }
-            CapType::Frame => {
-                let frame_id = self.alloc_frame(FrameObject {
-                    phys_base: retyped.phys_base,
-                    size_bits: object_size_bits,
-                    owner_cspace_root: root_cnode_id,
-                    mappings: [None; MAX_MAPPINGS],
-                })?;
-                Capability::new(CapType::Frame, CapRights::ALL, frame_id)
-            }
-            CapType::IoMem => {
-                let frame_id = self.alloc_frame(FrameObject {
-                    phys_base: retyped.phys_base,
-                    size_bits: object_size_bits,
-                    owner_cspace_root: root_cnode_id,
-                    mappings: [None; MAX_MAPPINGS],
-                })?;
-                Capability::new(CapType::IoMem, CapRights::ALL, frame_id)
-            }
-            _ => unreachable!("validated by validate_retype_request"),
-        };
-
-        self.insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone())?;
-        Ok(new_cap)
+        }
+        constructed
     }
 
     fn resolve_dest_cnode(
@@ -840,7 +987,15 @@ impl CapabilitySpace {
             .ok_or("failed to mint derived capability")?;
         child.cdt_node = Self::derive_cdt_node(source_cap.cdt_node)?;
 
-        self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, child)
+        // Wave47 lane3: a refused insert must not leak the derived
+        // CDT node (prechecks make this unreachable under the
+        // CAP_SPACE lock today; keep it structural, not assumed).
+        let derived_node = child.cdt_node;
+        if let Err(err) = self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, child) {
+            CDT.lock().revoke(derived_node);
+            return Err(err);
+        }
+        Ok(())
     }
 
     fn mint_cap_to_cnode_slot(
@@ -861,7 +1016,13 @@ impl CapabilitySpace {
             .ok_or("failed to mint derived capability")?;
         child.cdt_node = Self::derive_cdt_node(source_cap.cdt_node)?;
 
-        self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, child)
+        // Wave47 lane3: same derived-node rollback as copy.
+        let derived_node = child.cdt_node;
+        if let Err(err) = self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, child) {
+            CDT.lock().revoke(derived_node);
+            return Err(err);
+        }
+        Ok(())
     }
 
     /// Broker-mediated VirtIO capability delivery (Phase 4 G3): constructs the
@@ -928,9 +1089,14 @@ impl CapabilitySpace {
             .and_then(|cn| cn.remove(source_slot))
             .ok_or("failed to remove source capability")?;
 
-        let dest_cnode = self
-            .cnode_mut(dest_cnode_id)
-            .ok_or("invalid destination CNode object")?;
+        // Wave47 lane3: never drop the removed cap on a refusal
+        // after removal — restore it to the source slot.
+        let Some(dest_cnode) = self.cnode_mut(dest_cnode_id) else {
+            if let Some(root_cnode) = self.cnode_mut(root_cnode_id) {
+                root_cnode.insert(source_slot, cap);
+            }
+            return Err("invalid destination CNode object");
+        };
         dest_cnode.insert(dest_slot, cap);
         Ok(())
     }
@@ -1102,13 +1268,23 @@ impl CapabilitySpace {
             }
             for index in 0..count {
                 let cap = caps[index].as_ref().expect("validated IPC cap");
-                derived_nodes[index] = if cap.cdt_node == CDT_NODE_NONE {
+                let derived = if cap.cdt_node == CDT_NODE_NONE {
                     cdt.create_root()
-                        .ok_or("failed to allocate IPC capability CDT root")?
                 } else {
                     cdt.derive(cap.cdt_node)
-                        .ok_or("failed to derive IPC capability CDT node")?
                 };
+                // Wave47 lane3: capacity/validity prechecks make a
+                // mid-loop refusal unreachable today, but a `?`
+                // here would leak every node derived so far.
+                let Some(node) = derived else {
+                    for node in derived_nodes.iter().take(index).copied() {
+                        if node != CDT_NODE_NONE {
+                            cdt.revoke(node);
+                        }
+                    }
+                    return Err("failed to derive IPC capability CDT node");
+                };
+                derived_nodes[index] = node;
 
                 #[cfg(feature = "r01b-runtime-ipc")]
                 if index == 0 && super::ipc_test::take(super::ipc_test::DURING_CDT_PREPARE) {

@@ -422,3 +422,630 @@ fn clear_screen_writes_all_seven_bytes() {
         "clear-screen underwrite regressed: {call}"
     );
 }
+// --------------------------------------------------------------------
+// Wave47 lane3: F1 runtime-leg headroom / refusal pins.
+//
+// Wave46 landed the dedicated server cspace; its runtime legs
+// (untyped/pool headroom at the boot instant, refusal paths) stayed
+// code-proven only. These pins bound them from the production
+// bodies: the eight-leg short-circuit census, the worst-case
+// untyped/pool/CDT consumption arithmetic, and the kernel retype
+// refusal cleanup (watermark rollback + registry free) that keeps
+// a refused spawn leg from permanently draining admission
+// resources. TESTED only; nothing here is guest-observed.
+// --------------------------------------------------------------------
+
+fn wave47_spawn_arm() -> String {
+    let src = crate::source_pins::read_anchor("init/src/main.rs");
+    let boot_start = src
+        .find("fn boot_vfs_server()")
+        .expect("boot_vfs_server definition missing");
+    let sender_pos = src[boot_start..]
+        .find("fn sender_loop")
+        .map(|off| boot_start + off)
+        .expect("sender_loop missing");
+    let body = &src[boot_start..sender_pos];
+    let spawn = &body[body.find("Step::SpawnTask =>").expect("spawn arm missing")..];
+    spawn[..spawn
+        .find("Step::GrantShellCap =>")
+        .expect("grant arm missing")]
+        .to_string()
+}
+
+#[test]
+fn wave47_spawn_chain_eight_legs_one_short_circuit_join() {
+    // Admission order is load-bearing and total: reply-parent
+    // retype, server-root retype, recv mint, send mint, TCB
+    // retype, TCB create, configure, start. One `&&` join means
+    // the first refusal short-circuits every later leg — in
+    // particular configure/start can never run on a half-built
+    // root, and no leg runs twice.
+    let spawn = wave47_spawn_arm();
+    let legs = [
+        "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)",
+        "retype_cnode_into(",
+        "vfs_boot::VFS_SERVER_RECV_SLOT",
+        "vfs_boot::VFS_SERVER_SEND_SLOT",
+        "retype_tcb(vfs_boot::CPTR_VFS_TCB)",
+        "tcb_create(vfs_boot::CPTR_VFS_TCB, 7)",
+        "tcb_configure(",
+        "tcb_start(vfs_boot::CPTR_VFS_TCB)",
+    ];
+    let mut cursor = 0usize;
+    for leg in legs {
+        let pos = spawn[cursor..]
+            .find(leg)
+            .unwrap_or_else(|| panic!("spawn leg missing or out of order: {leg}"))
+            + cursor;
+        cursor = pos + leg.len();
+    }
+    // Eight legs, seven short-circuit joins, eight refusal
+    // comparisons against the u64::MAX sentinel.
+    assert_eq!(spawn.matches("&&").count(), 7, "spawn join census (wave47)");
+    assert_eq!(
+        spawn.matches("!= u64::MAX").count(),
+        8,
+        "every spawn leg refusal-checked (wave47)"
+    );
+    // The retained server is published before the chain runs, so a
+    // started entry always finds it; on refusal the plan is
+    // terminal Fallback (state machine pins above) and the shell
+    // grant below never runs — no client authority is minted for
+    // a server that did not start.
+    let retained = spawn
+        .find("VFS_SERVER_RETAINED")
+        .expect("retained server publish missing");
+    let first_leg = spawn
+        .find("retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)")
+        .expect("first spawn leg missing");
+    assert!(
+        retained < first_leg,
+        "server retained before spawn chain (wave47)"
+    );
+    assert!(
+        spawn.contains("StepOutcome::Failed"),
+        "spawn refusal maps to Failed, never Ok (wave47)"
+    );
+    // No init-side cleanup on refusal, by design: the chain does
+    // not track which legs landed, and revoking a slot whose
+    // retype refused as occupied would destroy a pre-existing
+    // cap. Partial objects stay inert in the init root (no shell
+    // grant, task never configured/started past the refusal
+    // point); resource reclamation on refusal is the kernel
+    // retype rollback pinned below.
+    for absent in ["cnode_revoke", "tcb_delete", "cnode_delete"] {
+        assert!(
+            !spawn.contains(absent),
+            "spawn arm must not blind-revoke on refusal: {absent} (wave47)"
+        );
+    }
+}
+
+#[test]
+fn wave47_spawn_untyped_pool_cdt_headroom_arithmetic() {
+    // Worst-case admission consumption of the F1 spawn chain,
+    // derived from the production size constants: reply endpoint
+    // 2^6 B, server root CNode radix 6 (2^6 B of untyped, 64 pool
+    // slots), TCB 2^11 B. The kernel aligns the watermark up to
+    // each object size, so simulate every starting residue modulo
+    // the largest object (TCB) for the true worst-case delta.
+    use crate::syscall_abi::{ENDPOINT_SIZE_BITS, TCB_SIZE_BITS};
+    let endpoint = 1u64 << ENDPOINT_SIZE_BITS;
+    let root = 1u64 << 6;
+    let tcb = 1u64 << TCB_SIZE_BITS;
+    assert_eq!((endpoint, root, tcb), (64, 64, 2048));
+    let align = |w: u64, size: u64| (w + size - 1) & !(size - 1);
+    let mut worst = 0u64;
+    for start in 0..tcb {
+        let mut w = start;
+        for size in [endpoint, root, tcb] {
+            w = align(w, size) + size;
+        }
+        worst = worst.max(w - start);
+    }
+    // 64 + 64 + alignment padding to 2048 + 2048, bounded by
+    // 4223 B worst case — about 0.101% of the 4 MiB bootstrap
+    // untyped (order 10). Spawn admission therefore fails on
+    // untyped only if earlier boot legs already consumed all but
+    // the last ~4 KiB, which is runtime state, not F1 cost.
+    assert_eq!(worst, 4223, "spawn untyped worst-case delta (wave47)");
+    assert!(
+        worst * 100 < (4 << 20),
+        "spawn delta under 1% of bootstrap untyped"
+    );
+    // Pool/registry/CDT legs: 64 of 65536 CNode pool slots, one
+    // registry entry each in the endpoint/CNode/TCB tables (256
+    // each), three CDT roots (one per retype insert) plus two
+    // derived nodes (server-local mints) of 2048. The shell grant
+    // behind a successful spawn adds two more derived nodes.
+    assert_eq!(1u64 << 6, 64);
+    assert!(64 * 100 < 65536, "server root under 0.1% of slot pool");
+    assert_eq!(
+        3 + 2 + 2,
+        7,
+        "CDT nodes: 3 roots + 2 server mints + 2 shell mints"
+    );
+    assert!(7 * 100 < 2048, "spawn+grant CDT use under 0.4% of CDT pool");
+    // Source anchors for the pool constants used above.
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    for needle in [
+        "const BOOTSTRAP_UNTYPED_ORDER: usize = 10;",
+        "const MAX_REGISTRY_ENDPOINTS: usize = 256;",
+        "const MAX_REGISTRY_CNODES: usize = 256;",
+        "const MAX_REGISTRY_TCBS: usize = 256;",
+    ] {
+        assert!(
+            space.contains(needle),
+            "pool constant anchor: {needle} (wave47)"
+        );
+    }
+    let cnode = crate::source_pins::read_anchor("kernel/src/cap/cnode.rs");
+    assert!(cnode.contains("const CNODE_POOL_SIZE: usize = 65536;"));
+    let cdt = crate::source_pins::read_anchor("kernel/src/cap/cdt.rs");
+    assert!(cdt.contains("pub const MAX_CDT_NODES: usize = 2048;"));
+}
+
+#[test]
+fn wave47_retype_refusal_rolls_back_watermark_and_registry() {
+    // Kernel admission cleanup: retype_into_slot consumes the
+    // untyped watermark before the fallible registry/slot-pool
+    // allocation and the CDT-root-assigning insert. A refusal
+    // there must restore the watermark and free the allocated
+    // registry object; otherwise each refused spawn leg leaks
+    // untyped bytes (and possibly a dead registry entry aliasing
+    // the leaked range) with no capability published.
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    let retype_start = space
+        .find("fn retype_into_slot(")
+        .expect("retype_into_slot missing");
+    let retype_end = space[retype_start..]
+        .find("fn resolve_dest_cnode(")
+        .map(|o| retype_start + o)
+        .expect("resolve_dest_cnode missing");
+    let retype = &space[retype_start..retype_end];
+    let snapshot = retype
+        .find("watermark_before")
+        .expect("watermark snapshot missing (wave47)");
+    let consume = retype
+        .find("untyped.retype(object_type, object_size_bits, count)")
+        .expect("untyped consumption missing");
+    let rollback = retype
+        .find("untyped.watermark = watermark_before;")
+        .expect("watermark rollback missing (wave47)");
+    assert!(
+        snapshot < consume && consume < rollback,
+        "snapshot, consume, rollback ordering (wave47)"
+    );
+    assert!(
+        retype.contains("if constructed.is_err()"),
+        "rollback gated on construction refusal (wave47)"
+    );
+    assert!(
+        retype.contains("self.free_retyped_object(new_cap.cap_type, new_cap.object_ref);"),
+        "insert refusal frees the registry object (wave47)"
+    );
+    // The insert still goes through the CDT-root-assigning path,
+    // exactly once.
+    assert_eq!(
+        retype
+            .matches("insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone())")
+            .count(),
+        1,
+        "retype insert census (wave47)"
+    );
+    // free_retyped_object covers every retypeable registry table.
+    let free_start = space
+        .find("fn free_retyped_object(")
+        .expect("free_retyped_object missing (wave47)");
+    let free_end = space[free_start..]
+        .find("fn get_object<")
+        .map(|o| free_start + o)
+        .expect("get_object missing");
+    let free = &space[free_start..free_end];
+    for table in [
+        "self.endpoints",
+        "self.notifications",
+        "self.cnodes",
+        "self.tcbs",
+        "self.frames",
+    ] {
+        assert!(free.contains(table), "free covers {table} (wave47)");
+    }
+}
+
+// --------------------------------------------------------------------
+// Wave47 lane3, second task: leak-on-refusal in the admission
+// paths adjacent to retype. Findings, all fixed in production:
+// (1) create_root_cspace orphaned the root CNode, PMM blocks,
+//     untyped registry entries, and CDT roots on any mid-sequence
+//     refusal; MMIO/framebuffer insert refusals leaked registry
+//     entries even on the success path.
+// (2) Both frame-map doors installed the PTE before recording
+//     mapping metadata, and add_mapping silently dropped the
+//     record when the 4-slot table was full — an unrecorded
+//     mapping invisible to unmap/teardown.
+// (3) copy/mint leaked the derived CDT node on insert refusal;
+//     move dropped the removed cap if the destination vanished;
+//     IPC deposit leaked derived nodes on a mid-loop refusal.
+//     (Prechecks under CAP_SPACE made these unreachable; the
+//     rollback is now structural.)
+// (4) SYS_VSPACE_MAP_ANON left the partial range mapped on a
+//     mid-range refusal, frames named by no metadata.
+// (5) TCB_CONFIGURE reconfigure provisioned over the live
+//     previous stack mapping at the deterministic VA, then
+//     releasing the previous stack unmapped the new one and
+//     leaked its frame; it also overwrote any other live
+//     mapping at that VA without checking.
+// Clean dispositions, no change: endpoint/notification retype
+// variants share the rolled-back retype_into_slot; component
+// consumer spawn rolls back CSpace/VSpace/stack on every refusal;
+// TCB start allocates nothing; map_page intermediate-table growth
+// on OOM stays linked and reusable by the owning VSpace.
+// --------------------------------------------------------------------
+
+fn wave47_window<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
+    let s = src.find(start).expect("wave47 window start missing");
+    let rest = &src[s..];
+    let e = rest.find(end).expect("wave47 window end missing");
+    &rest[..e]
+}
+
+#[test]
+fn wave47_create_root_cspace_rolls_back_on_refusal() {
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    let root = wave47_window(&space, "fn create_root_cspace(", "fn retype_into_slot(");
+    // Every PMM allocation is tracked before the next fallible
+    // step: bootstrap + frame + five agent blocks = 7 tracked
+    // pushes into an 8-slot table.
+    assert_eq!(
+        root.matches("pmm_blocks[pmm_count] =").count(),
+        3,
+        "bootstrap, frame, and agent-loop PMM tracking sites (wave47)"
+    );
+    assert!(root.contains("let mut pmm_blocks = [(PhysAddr::ZERO, 0usize); 8];"));
+    // Rollback gated on refusal, in ownership order: slot clear
+    // + CDT revoke, untyped registry, PMM, root CNode.
+    let gate = root
+        .find("if constructed.is_err()")
+        .expect("rollback gate missing (wave47)");
+    let rollback = &root[gate..];
+    let order = [
+        "cdt.revoke(cap.cdt_node);",
+        "self.untypeds[(id - 1) as usize] = None;",
+        "crate::mm::pmm::PMM.lock().free(base, order);",
+        "self.cnodes[(root_cnode_id - 1) as usize] = None;",
+    ];
+    let mut cursor = 0usize;
+    for leg in order {
+        let pos = rollback[cursor..]
+            .find(leg)
+            .unwrap_or_else(|| panic!("rollback leg missing or out of order: {leg}"))
+            + cursor;
+        cursor = pos + leg.len();
+    }
+    // MMIO/framebuffer insert refusals free the registry entry
+    // immediately (success-path leak), and reserved phys is
+    // never PMM-freed: the only PMM free in the function is the
+    // tracked-block rollback.
+    assert_eq!(
+        root.matches("self.untypeds[(ut_id - 1) as usize] = None;")
+            .count(),
+        2,
+        "MMIO and framebuffer insert-refusal registry frees (wave47)"
+    );
+    assert_eq!(
+        root.matches("PMM.lock().free(").count(),
+        1,
+        "only tracked PMM blocks are freed (wave47)"
+    );
+}
+
+#[test]
+fn wave47_frame_map_refuses_before_pte_when_metadata_full() {
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    assert!(
+        space.contains("pub(crate) fn has_free_mapping_slot(&self) -> bool"),
+        "metadata-full precheck exists (wave47)"
+    );
+    assert!(
+        space.contains(") -> bool {\n        let mapping = FrameMapping {"),
+        "add_mapping reports refusal instead of dropping silently (wave47)"
+    );
+    let sys = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    for (door, end) in [
+        ("SYS_FRAME_MAP => {", "SYS_FRAME_UNMAP => {"),
+        ("SYS_VSPACE_MAP_FRAME => {", "SYS_IOPORT_ENABLE => {"),
+    ] {
+        let arm = wave47_window(&sys, door, end);
+        let precheck = arm
+            .find("if !frame_obj.has_free_mapping_slot()")
+            .expect("metadata precheck missing (wave47)");
+        let map = arm.find(".map_page(").expect("map_page missing");
+        let record = arm
+            .find("if !frame_obj.add_mapping(")
+            .expect("checked add_mapping missing (wave47)");
+        assert!(
+            precheck < map && map < record,
+            "{door}: precheck, map, checked record ordering (wave47)"
+        );
+        assert!(
+            arm.contains("frame mapping metadata table full"),
+            "{door}: typed refusal (wave47)"
+        );
+    }
+}
+
+#[test]
+fn wave47_copy_mint_move_deposit_refusal_rollback() {
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    // Copy and mint both revoke the derived node on insert refusal.
+    assert_eq!(
+        space.matches("CDT.lock().revoke(derived_node);").count(),
+        2,
+        "copy and mint derived-node rollback (wave47)"
+    );
+    let mv = wave47_window(
+        &space,
+        "fn move_cap_between_slots(",
+        "fn ioport_ranges_for_root(",
+    );
+    assert!(
+        mv.contains("root_cnode.insert(source_slot, cap);"),
+        "move restores the removed cap on destination refusal (wave47)"
+    );
+    let deposit = wave47_window(
+        &space,
+        "fn deposit_ipc_caps_transactional(",
+        "fn test_create_cnode(",
+    );
+    assert!(
+        deposit.contains("let Some(node) = derived else {"),
+        "deposit derive refusal is handled, not `?`-leaked (wave47)"
+    );
+    assert!(
+        deposit.contains("failed to derive IPC capability CDT node"),
+        "deposit refusal reason preserved (wave47)"
+    );
+}
+
+#[test]
+fn wave47_map_anon_and_stack_reconfigure_rollback() {
+    let sys = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let anon = wave47_window(&sys, "SYS_VSPACE_MAP_ANON => {", "SYS_VIRTIO_SETUP_QUEUE => {");
+    assert!(
+        anon.contains("let mut mapped_pages = 0u64;"),
+        "map-anon tracks the partial range (wave47)"
+    );
+    let rollback = anon
+        .find("for i in 0..mapped_pages {")
+        .expect("map-anon rollback loop missing (wave47)");
+    let unmap = anon[rollback..]
+        .find("if let Ok(phys) = vmm.unmap_page(v) {")
+        .expect("map-anon rollback unmaps before freeing (wave47)");
+    assert!(unmap > 0);
+    // Stack reconfigure: previous read before provisioning,
+    // reuse in place, overwrite refusal, cleanup respects reuse.
+    let arm = wave47_window(&sys, "SYS_TCB_CONFIGURE => {", "SYS_TCB_START => {");
+    let prev = arm
+        .find("let previous_provisioned =")
+        .expect("previous stack read missing (wave47)");
+    let provision = arm
+        .find("provision_stack_frame(vspace_root, stack_va)")
+        .expect("stack provisioning call missing (wave47)");
+    assert!(
+        prev < provision,
+        "previous stack read precedes provisioning (wave47)"
+    );
+    assert_eq!(
+        arm.matches("auto-stack VA already mapped").count(),
+        2,
+        "both overwrite-refusal legs (wave47)"
+    );
+    assert_eq!(
+        arm.matches("if !reused_previous_stack {").count(),
+        3,
+        "re-walk, commit-Ok, and commit-Err legs respect reuse (wave47)"
+    );
+    let helpers = crate::source_pins::read_anchor("kernel/src/syscall/helpers.rs");
+    let release = wave47_window(
+        &helpers,
+        "pub(super) fn release_provisioned_user_stack(",
+        "pub(super) fn bound_tcb_identity(",
+    );
+    assert!(
+        release.contains("Ok(unmapped) if unmapped == stack_phys => {}"),
+        "release verifies the unmapped frame before freeing (wave47)"
+    );
+}
+
+#[test]
+fn wave47_stack_reuse_verifies_live_pte_before_zeroing() {
+    // Lane 8 ressalva: reuse previously trusted the provisioned
+    // record alone. If the VSpace owner unmapped/remapped the
+    // deterministic stack VA, zeroing old_phys could corrupt a
+    // frame now serving another purpose and the delivered stack
+    // top would name an unmapped/foreign page. The live
+    // translation must still resolve to the recorded frame
+    // before any zeroing; mismatch refuses with zero mutation.
+    let sys = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let arm = wave47_window(&sys, "SYS_TCB_CONFIGURE => {", "SYS_TCB_START => {");
+    assert_eq!(
+        arm.matches("previous auto-stack VA no longer maps the recorded frame")
+            .count(),
+        1,
+        "exactly one stale-PTE reuse refusal (wave47 lane8 ressalva)"
+    );
+    let check = arm
+        .find(".translate(stack_va)\n                            != Some(old_phys)")
+        .expect("live-PTE verification against recorded frame missing (wave47)");
+    let zero = arm
+        .find("core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);")
+        .expect("reuse zeroing missing (wave47)");
+    assert!(
+        check < zero,
+        "PTE verification precedes zeroing the recorded frame (wave47)"
+    );
+    // The refusal returns before the reuse tuple is produced and
+    // before any provisioning: no fresh frame is mapped over the
+    // unknown state and the previous record stays untouched.
+    let refusal = arm[check..]
+        .find("return u64::MAX;")
+        .expect("stale-PTE refusal must return u64::MAX (wave47)")
+        + check;
+    assert!(
+        refusal < zero,
+        "stale-PTE refusal returns before zeroing (wave47)"
+    );
+}
+
+#[test]
+fn wave47_policy_migrate_resolve_tid_to_identity_atomically() {
+    // Lane 3 prep3 ABA defect: SYS_POLICY_INJECT and SYS_TCB_MIGRATE
+    // resolved target_tid to a bare index, then acted on whoever
+    // occupied the slot at mutation time. A recycled slot received
+    // another thread's budget/migration; a dying occupant got the
+    // budget mutated and then an error from the priority leg
+    // (partial application); an emptied slot returned silent Ok.
+    // The scan must capture (index, generation) under the same slot
+    // lock that matched the TID, and every mutation door must
+    // revalidate generation + !dying under lock before moving a
+    // field.
+    let sched = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let sys = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+
+    // The bare-index TID resolver is gone from both files; the
+    // identity resolver is the only TID door.
+    assert_eq!(
+        sched.matches("thread_idx_by_tid").count() + sys.matches("thread_idx_by_tid").count(),
+        0,
+        "bare-index TID resolver removed (wave47 ABA)"
+    );
+    let scan = wave47_window(
+        &sched,
+        "pub fn thread_identity_by_tid(",
+        "fn timer_tick_inner(",
+    );
+    let tid_match = scan
+        .find("if entry.tcb.tid == tid {")
+        .expect("scan matches TID under slot lock (wave47 ABA)");
+    let capture = scan
+        .find("return Some(TcbIdentity::new(idx, entry.tcb.generation));")
+        .expect("scan captures generation with the TID match (wave47 ABA)");
+    assert!(
+        tid_match < capture,
+        "generation captured inside the TID-match arm (wave47 ABA)"
+    );
+
+    // Policy: one atomic scheduler door. Generation + !dying are
+    // revalidated before the first sched_ctx write, and the
+    // priority cap commits in the same critical section -- no
+    // budget-then-priority split across locks.
+    let apply = wave47_window(
+        &sched,
+        "pub fn apply_policy_identity(",
+        "/// Suspend thread execution.",
+    );
+    let revalidate = apply
+        .find("if !identity.matches(thread_idx, entry.tcb.generation) || entry.tcb.dying {")
+        .expect("apply revalidates identity + !dying under lock (wave47 ABA)");
+    let budget_write = apply
+        .find("entry.sched_ctx.budget = new_budget;")
+        .expect("apply writes budget (wave47 ABA)");
+    let priority_write = apply
+        .find("entry.tcb.priority = new_priority;")
+        .expect("apply writes capped priority (wave47 ABA)");
+    assert!(
+        revalidate < budget_write && budget_write < priority_write,
+        "revalidation precedes budget and priority commit (wave47 ABA)"
+    );
+    // Refusal is an error, never silent Ok, and a failed ready
+    // relink rolls the fields back before refusing.
+    assert!(
+        apply.contains("return Err(\"stale thread identity\");"),
+        "stale/dying policy target refuses (wave47 ABA)"
+    );
+    let rollback = apply
+        .find("entry.sched_ctx.budget = old_budget;")
+        .expect("relink failure rolls budget back (wave47 ABA)");
+    let refuse = apply
+        .find("return Err(\"thread changed while applying policy\");")
+        .expect("relink failure refuses (wave47 ABA)");
+    assert!(
+        rollback < refuse,
+        "rollback precedes the relink refusal (wave47 ABA)"
+    );
+
+    // sys_policy_inject goes through identity + the atomic door and
+    // no longer touches THREADS/sched_ctx directly.
+    let inject = wave47_window(&sys, "fn sys_policy_inject(", "\n}\n");
+    assert_eq!(
+        inject.matches("scheduler::thread_identity_by_tid(rules.target_tid)").count(),
+        1,
+        "policy inject resolves TID to identity once (wave47 ABA)"
+    );
+    assert_eq!(
+        inject.matches("scheduler::apply_policy_identity(").count(),
+        1,
+        "policy inject uses the atomic door once (wave47 ABA)"
+    );
+    assert_eq!(
+        inject.matches(".sched_ctx").count(),
+        0,
+        "policy inject never mutates sched_ctx directly (wave47 ABA)"
+    );
+    assert_eq!(
+        inject.matches("set_thread_priority_identity").count(),
+        0,
+        "no separate priority leg after budget mutation (wave47 ABA)"
+    );
+
+    // Migrate: both legs take the scanned identity; the other-thread
+    // leg calls the identity door, not the bare-index wrapper.
+    let mig_arm = wave47_window(&sys, "SYS_TCB_MIGRATE => {", "SYS_SET_AFFINITY => {");
+    assert_eq!(
+        mig_arm.matches("scheduler::thread_identity_by_tid(target_tid)").count(),
+        1,
+        "migrate resolves TID to identity once (wave47 ABA)"
+    );
+    assert!(
+        mig_arm.contains("scheduler::request_current_thread_migration(target_identity, target_cpu)"),
+        "self-migration takes the scanned identity (wave47 ABA)"
+    );
+    assert!(
+        mig_arm.contains("scheduler::migrate_thread_core_identity("),
+        "other-thread migration uses the identity door (wave47 ABA)"
+    );
+    assert_eq!(
+        mig_arm.matches("scheduler::migrate_thread_core(target").count(),
+        0,
+        "bare-index migrate wrapper not used by the syscall (wave47 ABA)"
+    );
+
+    // Self-migration revalidates generation + !dying under the slot
+    // lock before recording the pending target.
+    let self_mig = wave47_window(
+        &sched,
+        "pub fn request_current_thread_migration(",
+        "/// Configure user thread execution context.",
+    );
+    let self_revalidate = self_mig
+        .find("if !identity.matches(thread_idx, entry.tcb.generation) || entry.tcb.dying {")
+        .expect("self-migration revalidates identity + !dying (wave47 ABA)");
+    let record = self_mig
+        .find("entry.tcb.pending_migration_target = Some(target_cpu as u8);")
+        .expect("self-migration records pending target (wave47 ABA)");
+    assert!(
+        self_revalidate < record,
+        "self-migration revalidation precedes recording (wave47 ABA)"
+    );
+
+    // SYS_TCB_BIND_THREAD shared the shape (generation re-read from
+    // the bare index after the scan); it resolves identity at the
+    // scan now too.
+    let bind_arm = wave47_window(&sys, "SYS_TCB_BIND_THREAD => {", "SYS_TCB_SET_PRIORITY => {");
+    assert_eq!(
+        bind_arm.matches("scheduler::thread_identity_by_tid(frame.rsi)").count(),
+        1,
+        "bind-thread resolves TID to identity at the scan (wave47 ABA)"
+    );
+}

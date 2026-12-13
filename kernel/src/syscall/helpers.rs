@@ -248,6 +248,52 @@ pub(super) fn ensure_tcb_target_isolation(
     }
 }
 
+/// Allocate, map, and zero a fresh auto-provisioned user stack
+/// frame (wave47 lane3, extracted from SYS_TCB_CONFIGURE so the
+/// reuse/refusal legs share one provisioning path). Refusals
+/// free the allocated frame; `Err(u64::MAX)` is the syscall
+/// refusal value, propagated by the caller's `?`.
+pub(super) fn provision_stack_frame(
+    vspace_root: PhysAddr,
+    stack_va: VirtAddr,
+) -> Result<PhysAddr, u64> {
+    let stack_phys = {
+        let mut pmm = crate::mm::pmm::PMM.lock();
+        match pmm.allocate(0) {
+            Some(phys) => phys,
+            None => {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_TCB_CONFIGURE: out of memory for auto-provisioned stack"
+                );
+                return Err(u64::MAX);
+            }
+        }
+    };
+    let mut vmm = PageTableManager::new_for_process(vspace_root);
+    if vmm
+        .map_page(
+            stack_va,
+            stack_phys,
+            PageFlags::PRESENT | PageFlags::WRITABLE | PageFlags::USER | PageFlags::NO_EXECUTE,
+        )
+        .is_err()
+    {
+        crate::serial_println!("[SYSCALL] stack map: page table OOM");
+        crate::mm::pmm::PMM.lock().free(stack_phys, 0);
+        return Err(u64::MAX);
+    }
+    unsafe {
+        let ptr = (stack_phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
+        core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
+    }
+    crate::serial_println!(
+        "[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA {:#x}, top {:#x}",
+        stack_va.as_u64(),
+        stack_va.as_u64() + PAGE_SIZE,
+    );
+    Ok(stack_phys)
+}
+
 pub(super) fn release_provisioned_user_stack(
     vspace_root: PhysAddr,
     stack_phys: PhysAddr,
@@ -256,7 +302,21 @@ pub(super) fn release_provisioned_user_stack(
     if vspace_root != PhysAddr::ZERO && stack_va != 0 {
         let mut vmm = PageTableManager::new_for_process(vspace_root);
         match vmm.unmap_page(VirtAddr::new(stack_va)) {
-            Ok(_) => {}
+            Ok(unmapped) if unmapped == stack_phys => {}
+            Ok(unmapped) => {
+                // Wave47 lane3: the VA named a different frame
+                // than the provisioned record (stale record or
+                // remap). The PTE is gone either way; do not free
+                // the recorded frame on this evidence — it may
+                // still be mapped elsewhere.
+                crate::serial_println!(
+                    "[SYSCALL] release_provisioned_user_stack: stack VA {:#x} held {:#x}, expected {:#x}; frame NOT reclaimed",
+                    stack_va,
+                    unmapped.as_u64(),
+                    stack_phys.as_u64()
+                );
+                return;
+            }
             Err(crate::mm::vmm::UnmapError::NotMapped) => {
                 crate::serial_println!(
                     "[SYSCALL] release_provisioned_user_stack: stack VA {:#x} was not mapped",

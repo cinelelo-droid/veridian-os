@@ -1920,18 +1920,27 @@ where
     Some(f(&mut entry.tcb))
 }
 
-/// Retrieve thread index by TID.
+/// Resolve a TID to the stable identity of its current occupant.
+///
+/// The generation is captured under the same slot lock that matched
+/// the TID, so the returned `(index, generation)` names exactly the
+/// thread the scan saw. Callers must act through identity-checked
+/// doors: a bare index resolved from a TID is an ABA hazard, because
+/// the slot can be recycled by a different thread between the scan
+/// and the mutation (wave47 lane3 policy/migrate fix).
 ///
 /// Placeholder/reserved slots (tid == Tcb::PLACEHOLDER_TID) are never
-/// returned; they are not addressable as real threads.
-pub fn thread_idx_by_tid(tid: u64) -> Option<usize> {
+/// returned; they are not addressable as real threads. A dying
+/// occupant still resolves: the identity doors refuse it explicitly
+/// instead of the scan silently reporting "not found".
+pub fn thread_identity_by_tid(tid: u64) -> Option<TcbIdentity> {
     if tid == Tcb::PLACEHOLDER_TID {
         return None;
     }
     for idx in 0..MAX_THREADS {
         if let Some(entry) = &*THREADS[idx].lock() {
-            if entry.tcb.tid == tid && entry.tcb.tid != Tcb::PLACEHOLDER_TID {
-                return Some(idx);
+            if entry.tcb.tid == tid {
+                return Some(TcbIdentity::new(idx, entry.tcb.generation));
             }
         }
     }
@@ -2778,6 +2787,115 @@ pub fn set_thread_priority_identity(
     }
 }
 
+/// Apply an AI policy (budget, period, priority cap) to exactly the
+/// TCB occupant named by `identity`, atomically.
+///
+/// Wave47 lane3 ABA fix: `SYS_POLICY_INJECT` used to resolve the
+/// target TID to a bare index, mutate `sched_ctx` on whoever then
+/// occupied the slot, and only afterwards run the identity-checked
+/// priority leg. A recycled slot received another thread's budget;
+/// a dying occupant received the budget and then an error from the
+/// priority leg (partial application); an emptied slot returned
+/// silent `Ok`. Here generation and `!dying` are revalidated under
+/// the queue+thread locks before any field moves, budget/period/
+/// remaining and the capped priority commit in the same critical
+/// section, and a failed ready-queue relink rolls every field back
+/// (when the occupant is still the named one) before refusing.
+/// Returns the resulting priority.
+pub fn apply_policy_identity(
+    identity: TcbIdentity,
+    new_budget: u64,
+    new_period: u64,
+    priority_cap: u8,
+) -> Result<u8, &'static str> {
+    let thread_idx = identity.index;
+    if thread_idx >= MAX_THREADS {
+        return Err("invalid thread index");
+    }
+    loop {
+        let cpu = {
+            let thread = THREADS[thread_idx].lock();
+            match thread.as_ref() {
+                Some(entry)
+                    if identity.matches(thread_idx, entry.tcb.generation)
+                        && !entry.tcb.dying =>
+                {
+                    entry.tcb.assigned_cpu as usize
+                }
+                _ => return Err("stale thread identity"),
+            }
+        };
+
+        let mut q = CORE_QUEUES[cpu].lock();
+        // Snapshot-and-commit under the thread lock; the queue lock is
+        // already held so a Ready occupant cannot be claimed or
+        // relinked by another CPU while its priority changes.
+        let (old_budget, old_period, old_remaining, old_priority, new_priority, was_ready) = {
+            let mut thread = THREADS[thread_idx].lock();
+            let entry = thread.as_mut().ok_or("stale thread identity")?;
+            if !identity.matches(thread_idx, entry.tcb.generation) || entry.tcb.dying {
+                return Err("stale thread identity");
+            }
+            if entry.tcb.assigned_cpu as usize != cpu {
+                drop(thread);
+                drop(q);
+                continue;
+            }
+            let snapshot = (
+                entry.sched_ctx.budget,
+                entry.sched_ctx.period,
+                entry.sched_ctx.remaining,
+                entry.tcb.priority,
+            );
+            let new_priority = entry.tcb.priority.min(priority_cap);
+            entry.sched_ctx.budget = new_budget;
+            entry.sched_ctx.period = new_period;
+            entry.sched_ctx.remaining = new_budget.min(entry.sched_ctx.remaining);
+            entry.tcb.priority = new_priority;
+            (
+                snapshot.0,
+                snapshot.1,
+                snapshot.2,
+                snapshot.3,
+                new_priority,
+                entry.tcb.state == ThreadState::Ready,
+            )
+        };
+
+        if was_ready && new_priority != old_priority {
+            remove_from_ready_queues_inner(&mut q, thread_idx);
+            if !push_ready_checked_inner(&mut q, cpu, thread_idx, identity) {
+                // The occupant changed state (e.g. began dying) between
+                // the commit and the relink. Roll the policy fields
+                // back if this slot still holds the named occupant --
+                // a recycled slot's new thread was never touched --
+                // and relink it at its restored priority if it is
+                // still Ready, so refusal leaves no partial policy.
+                let restore_ready = {
+                    let mut thread = THREADS[thread_idx].lock();
+                    match thread.as_mut() {
+                        Some(entry)
+                            if identity.matches(thread_idx, entry.tcb.generation) =>
+                        {
+                            entry.sched_ctx.budget = old_budget;
+                            entry.sched_ctx.period = old_period;
+                            entry.sched_ctx.remaining = old_remaining;
+                            entry.tcb.priority = old_priority;
+                            entry.tcb.state == ThreadState::Ready && !entry.tcb.dying
+                        }
+                        _ => false,
+                    }
+                };
+                if restore_ready {
+                    let _ = push_ready_checked_inner(&mut q, cpu, thread_idx, identity);
+                }
+                return Err("thread changed while applying policy");
+            }
+        }
+        return Ok(new_priority);
+    }
+}
+
 /// Suspend thread execution.
 pub fn suspend_thread(thread_idx: usize) -> Result<(), &'static str> {
     let generation = THREADS
@@ -3151,9 +3269,10 @@ pub fn migrate_thread_core_identity(
 /// running TCB remains owned by its current CPU until `yield_now` or a timer
 /// reschedule has made it Ready and removed its active execution context.
 pub fn request_current_thread_migration(
-    thread_idx: usize,
+    identity: TcbIdentity,
     target_cpu: usize,
 ) -> Result<(), &'static str> {
+    let thread_idx = identity.index;
     if thread_idx >= MAX_THREADS || !placement::valid_cpu(target_cpu) {
         return Err("invalid self-migration target");
     }
@@ -3163,7 +3282,14 @@ pub fn request_current_thread_migration(
     }
 
     let mut thread = THREADS[thread_idx].lock();
-    let entry = thread.as_mut().ok_or("thread not found")?;
+    let entry = thread.as_mut().ok_or("stale thread identity")?;
+    // The TID scan that produced `identity` may predate a slot
+    // recycle: only the named occupant may be parked for migration,
+    // and a dying occupant refuses instead of recording a target
+    // nobody will honour.
+    if !identity.matches(thread_idx, entry.tcb.generation) || entry.tcb.dying {
+        return Err("stale thread identity");
+    }
     if entry.tcb.assigned_cpu as usize != cpu
         || entry.tcb.state != ThreadState::Running
         || entry.tcb.active_on_cpu != Some(cpu as u8)

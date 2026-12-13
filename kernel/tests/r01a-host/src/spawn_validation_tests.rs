@@ -1146,7 +1146,7 @@ fn tcb_configure_door_validates_entry_before_alloc_and_commit_pin() {
         "CONFIGURE door must validate the first walk and re-validate the re-walk"
     );
     let alloc_at = arm
-        .find("pmm.allocate(0)")
+        .find("provision_stack_frame(vspace_root, stack_va)")
         .expect("CONFIGURE auto-provisioned stack allocation must exist");
     let commit_at = arm
         .find("configure_user_thread_identity_checked(")
@@ -1893,7 +1893,7 @@ fn arg_block_carriage_via_tcb_configure_pin() {
             .find("spawn::validate_entry_args_and_caps(")
             .expect("CONFIGURE arm must run the full door-form admission");
         let alloc_at = arm
-            .find("pmm.allocate(0)")
+            .find("provision_stack_frame(vspace_root, stack_va)")
             .expect("CONFIGURE auto-provisioned stack allocation must exist");
         let commit_at = arm
             .find("configure_user_thread_identity_checked(")
@@ -6746,21 +6746,37 @@ fn cspace_destroy_refuses_tcb_and_never_touches_vspace_or_threads_pin() {
         "SYS_PROCESS_EXIT order must be sibling TCB deletes, then cspace destroy"
     );
 
+    // Wave47 lane3: provisioning moved to the shared helper so
+    // the reuse/refusal legs share one path; the PMM-direct
+    // alloc + funnel-map shape is pinned in the helper body,
+    // and the arm must call it with no Frame cap or retype.
     let prov = window_from(
         &arm,
         "Auto-provision user stack when stack_top == 0",
-        "let previous_provisioned",
+        "Lane 3 proc6: TOCTOU narrowing",
     );
-    let alloc_at = prov
+    assert!(
+        prov.contains("provision_stack_frame(vspace_root, stack_va)")
+            && !prov.contains("CapType::Frame")
+            && !prov.contains("retype"),
+        "auto-provision must call the PMM-direct helper, with no Frame cap or retype"
+    );
+    let helpers = crate::source_pins::read_anchor("kernel/src/syscall/helpers.rs");
+    let helper = window_from(
+        &helpers,
+        "pub(super) fn provision_stack_frame(",
+        "pub(super) fn release_provisioned_user_stack(",
+    );
+    let alloc_at = helper
         .find("match pmm.allocate(0) {")
         .expect("the auto-provisioned stack must be a PMM-direct frame");
-    let map_at = prov
+    let map_at = helper
         .find(".map_page(")
         .expect("the auto-provisioned stack must be funnel-mapped");
     assert!(
         alloc_at < map_at
-            && !prov.contains("CapType::Frame")
-            && !prov.contains("retype"),
+            && !helper.contains("CapType::Frame")
+            && !helper.contains("retype"),
         "auto-provision must allocate PMM-direct and funnel-map, with no Frame cap or retype"
     );
 }
