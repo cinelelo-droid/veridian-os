@@ -2657,6 +2657,29 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
         }
     }
 
+    // The loader mapped four pages at top 0x700000000000. boot_vfs_server's
+    // frame crosses that bottom. Twelve more pages in this vspace, kept
+    // through the VFS boot. The original four pages stay as they are.
+    const INIT_TX_STACK_FRAME_BASE: u64 = 4060;
+    const INIT_TX_STACK_PAGES: usize = 12;
+    const INIT_TX_STACK_MAP_TOP: u64 = 0x6fff_ffff_b000;
+    for page_idx in 0..INIT_TX_STACK_PAGES {
+        let frame_slot = INIT_TX_STACK_FRAME_BASE + page_idx as u64;
+        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX {
+            print("[init-tx] init stack frame retype failed\n");
+            loop {
+                yield_now();
+            }
+        }
+        let vaddr = INIT_TX_STACK_MAP_TOP - (page_idx as u64 * 0x1000);
+        if frame_map(frame_slot, vaddr, FRAME_MAP_WRITE) == u64::MAX {
+            print("[init-tx] init stack frame map failed\n");
+            loop {
+                yield_now();
+            }
+        }
+    }
+
     // -- Phase 1: Setup (existing tests) --
     if retype_tcb(CPTR_AUX_TCB) == u64::MAX {
         print("[init-tx] tcb retype failed\n");
