@@ -62,3 +62,46 @@ Pontos onde um byte pode ser descartado:
 
 Reproduzir sob carga controlada e, se falhar, preservar `--keep` e procurar
 `line too` partido ou `DBG clash>0` com o build de diagnóstico.
+
+---
+
+## Adenda (PT-PT) — suspeitas 1 e 2 resolvidas, carga controlada
+
+### Suspeita 1 — dois produtores no anel: **corrida real (por raciocínio de código)**
+`uart_drain_rx` é chamada pela thread IRQ (`rx_thread`, antes e depois do
+`irq_ack`) e pelo provider em `CONSOLE_OP_READ` com o anel vazio. O anel só é
+SPSC se houver um único produtor; aqui há dois, e `rx_push` faz
+`load head -> escrever RX_BUF[head] -> store head` sem exclusão. Com um
+preempt entre `inb(DATA)` e `rx_push` (ou entre o `load` e o `store`) a outra
+thread: (a) empurra bytes posteriores primeiro (reordenação), ou (b) lê o mesmo
+`head` e um byte sobrescreve o outro (byte perdido). `ECHO` (`EchoState`,
+`static mut`) também é partilhado sem protecção. A janela é pequena, daí
+`clash=0` nos 4 boots de diagnóstico — ausência de observação não é ausência de
+corrida. **Correcção na causa:** `DRAIN_BUSY: AtomicBool` com try-lock
+(`compare_exchange` Acquire / `store` Release); só o detentor drena, quem perde
+devolve 0 (o detentor já esvazia o FIFO; um byte tardio fica no FIFO para o
+próximo IRQ/poll, como já acontecia com o poll do provider). Os pontos de
+chamada e marcadores não mudaram. Pin de fonte novo:
+`r_uart_rx::rx_drain_single_producer_guard` (não executável aqui: `build-std`
+do workspace impede `cargo test` do r01a-host; verificado só por leitura).
+
+### Suspeita 2 — matcher contíguo: **frágil, corrigido**
+A perna 4 fazia `grep 'line too long'` sobre o log. O `SYS_PRINT` da thread IRQ
+(`[CONSOLE] irq4 fired` / `rx drained n=N`) vai directo ao fio e pode cair a meio
+da frase (`line too[CONSOLE] irq4 fired\n long`), dando "sem resposta" sem
+Enter perdido (e a re-injecção só agravava). Novo `edit_leg4_answered`: remove
+linhas completas `[TAG] ...\n` e só depois procura `line too long`; o texto da
+shell não é tocado, logo a prova (a shell recusou a linha) mantém-se. Testado
+com o caso partido sintético. Nos logs mantidos (`target/runs/*/serial.log`) não
+há nenhuma frase partida (`line too` == `line too long` em todos); logo a
+intercalação não foi vista, só é possível pelo código.
+
+### Suspeita 3 — carga
+Smoke com 3 loops de CPU a ocupar 3 dos 4 cores: 4/4 PASS (com as correcções).
+Falha original não reproduzida; sem prova de causa única, as duas correcções
+acima removem os dois mecanismos plausíveis.
+
+### Runs (com as alterações)
+- sem carga: 2/2 PASS (`--keep`)
+- com carga (3 cores): 4/4 PASS
+- total 6 boots.
