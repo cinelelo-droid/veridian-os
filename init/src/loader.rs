@@ -392,9 +392,12 @@ pub fn spawn_agent(
         return;
     }
 
-    // 4. Scratch Frame (for Zero-Copy IPC) — keeps REVOKE: the kernel
-    // requires it for cross-CSpace Frame cap transfers (the vision<->llm
-    // shared-frame protocol), and GRANT for the delegation itself.
+    // 4. Scratch Frame (for Zero-Copy IPC) — RW|GRANT|REVOKE exactly
+    // (wave47 lane7 grant-rights sweep): the kernel requires REVOKE for
+    // cross-CSpace Frame cap transfers (the vision<->llm shared-frame
+    // protocol) and GRANT for the delegation itself. Previously minted
+    // 0xFFFF_FFFF -- EXECUTE plus every undefined rights bit, which
+    // would silently acquire any future right assigned to those bits.
     let scratch_frame_slot = 301 + agent_idx * 10;
     if crate::runtime::retype_frame_4k_into(scratch_frame_slot) == u64::MAX {
         print("[loader] Failed to allocate Scratch Frame\n");
@@ -404,7 +407,9 @@ pub fn spawn_agent(
         scratch_frame_slot,
         cnode_slot,
         libveridian::types::CHILD_CSPACE_SCRATCH_FRAME_SLOT,
-        0xFFFF_FFFF,
+        libveridian::types::CapRights::RW.0
+            | libveridian::types::CapRights::GRANT.0
+            | libveridian::types::CapRights::REVOKE.0,
         0,
     ) == u64::MAX
     {

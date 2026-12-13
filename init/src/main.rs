@@ -1403,12 +1403,16 @@ fn validate_multi_process() -> bool {
         fail!("[init-tx] echo cspace self copy failed\n");
     }
 
-    // Slot 1: Registry Send-Only
+    // Slot 1: Registry Send-Only. WRITE only (wave47 lane7 grant-rights
+    // sweep): echo sends on this cap and transfers its send-only echo
+    // cap (slot 3, which keeps GRANT for that transfer); it never
+    // delegates the registry cap itself, so GRANT here was excess
+    // authority for a compromised echo to hand out registry access.
     if cnode_mint(
         CPTR_TEST_REGISTRY_ENDPOINT,
         CPTR_ECHO_CSPACE_ROOT,
         CHILD_CSPACE_REGISTRY_SLOT,
-        CAP_RIGHT_WRITE | CAP_RIGHT_GRANT,
+        CAP_RIGHT_WRITE,
         0,
     ) == u64::MAX
     {

@@ -351,3 +351,135 @@ fn lane7_wave47_sec_long_lived_authority_sweep_pin() {
         );
     }
 }
+
+#[test]
+fn lane7_wave47_sec_grant_rights_sweep_pin() {
+    // Third sweep (wave47): caps minted/copied with GRANT or WRITE
+    // beyond need. Kernel facts the disposition rests on: IPC cap
+    // transfer requires GRANT on the source cap
+    // (resolve_ipc_send_caps) and deposits it with rights unchanged
+    // (deposit_ipc_caps_transactional), and cross-CSpace Frame
+    // transfer additionally requires REVOKE. So GRANT is load-bearing
+    // exactly where a holder must delegate, and excess everywhere else.
+    //
+    // GENUINE EXCESS (fixed here):
+    //   * Agent scratch frame minted 0xFFFF_FFFF (EXECUTE + every
+    //     undefined bit; future rights would be silently acquired).
+    //     Now RW|GRANT|REVOKE exactly -- the vision->llm frame
+    //     delegation needs GRANT+REVOKE, mapping needs RW.
+    //   * Echo registry cap WRITE|GRANT: echo never delegates the
+    //     registry cap (it transfers its slot-3 send-only echo cap).
+    //     Now WRITE only.
+    //   * VirtioDevice broker policy RW+GRANT+REVOKE: every
+    //     VirtioDevice syscall gates READ/WRITE and the driver never
+    //     delegates the device cap. Now RW only.
+    //
+    // SAFE / LOAD-BEARING (pinned, not changed):
+    //   * Shell VFS grant: WRITE-only badge 0, reply READ-only, no
+    //     GRANT -- shell cannot re-mint or delegate (wave39/46).
+    //   * Echo send-only slot 3 WRITE|GRANT: transferred to the
+    //     registry at registration and redistributed on lookup;
+    //     deposited rights are unchanged, so GRANT must ride along.
+    //     Residual: lookup clients inherit GRANT and can re-delegate
+    //     the echo endpoint -- inherent to the single-cap chain until
+    //     the registry can mint attenuated copies.
+    //   * Agent self endpoint RW|GRANT: llm registers by transferring
+    //     it to the registry for lookup redistribution (same residual
+    //     as echo: clients inherit RW|GRANT). Vision/registry hold
+    //     the same generic spawn_agent shape.
+    //   * Registry endpoint: WRITE for clients/virtio, RW only for
+    //     the registry itself (recv + reply). Self TCB WRITE only.
+    //   * provider_svc/roottask: ADR-0005 minimal root, no GRANT
+    //     mints in either payload.
+    let loader = source_pins::read_anchor("init/src/loader.rs");
+    let main = source_pins::read_anchor("init/src/main.rs");
+    let vfs_boot = source_pins::read_anchor("init/src/vfs_boot.rs");
+    let syscall = source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let provider = source_pins::read_anchor("provider_svc/src/main.rs");
+    let roottask = source_pins::read_anchor("roottask/src/main.rs");
+
+    // Fixed: scratch frame exact rights, no all-bits mint in loader.
+    assert_eq!(count(&loader, "        0xFFFF_FFFF,"), 0, "no all-rights mint (wave47)");
+    assert_eq!(
+        count(
+            &loader,
+            "libveridian::types::CapRights::RW.0\n            | libveridian::types::CapRights::GRANT.0\n            | libveridian::types::CapRights::REVOKE.0,"
+        ),
+        1,
+        "scratch frame RW|GRANT|REVOKE (wave47)"
+    );
+
+    // Fixed: echo registry WRITE only; the one remaining
+    // WRITE|GRANT mint in init is the send-only echo cap itself.
+    assert_eq!(
+        count(&main, "CAP_RIGHT_WRITE | CAP_RIGHT_GRANT"),
+        1,
+        "only echo send-only keeps WRITE|GRANT (wave47)"
+    );
+    let echo = window(
+        &main,
+        "// Slot 1: Registry Send-Only",
+        "// Slot 3: Echo endpoint transferable",
+    );
+    assert_eq!(
+        count(echo, "CAP_RIGHT_GRANT"),
+        0,
+        "echo registry/full slots carry no GRANT mint (wave47)"
+    );
+
+    // Fixed: virtio broker policy RW only.
+    assert_eq!(
+        count(
+            &syscall,
+            "let rights = CapRights::READ | CapRights::WRITE;"
+        ),
+        1,
+        "virtio device policy RW (wave47)"
+    );
+    assert_eq!(
+        count(&syscall, "RW+GRANT+REVOKE"),
+        0,
+        "virtio excess policy spelling gone (wave47)"
+    );
+
+    // Safe: shell VFS rights are single-bit WRITE / READ, badge 0.
+    assert_eq!(
+        count(&vfs_boot, "pub const VFS_SHELL_GRANT_RIGHTS: u32 = 1 << 1;"),
+        1,
+        "shell VFS send WRITE-only (wave47)"
+    );
+    assert_eq!(
+        count(&vfs_boot, "pub const VFS_SHELL_REPLY_RIGHTS: u32 = 1 << 0;"),
+        1,
+        "shell VFS reply READ-only (wave47)"
+    );
+
+    // Load-bearing: agent self endpoint RW|GRANT (registration
+    // transfer), registry WRITE for clients / RW for registry,
+    // self TCB WRITE only -- exactly the loader census.
+    assert_eq!(
+        count(
+            &loader,
+            "libveridian::types::CapRights::RW.0 | libveridian::types::CapRights::GRANT.0,"
+        ),
+        1,
+        "agent self endpoint RW|GRANT (wave47)"
+    );
+    assert_eq!(
+        count(&loader, "let registry_rights = libveridian::types::CapRights::WRITE.0;"),
+        1,
+        "virtio registry WRITE (wave47)"
+    );
+    assert_eq!(
+        count(
+            &loader,
+            "libveridian::types::CapRights::RW.0\n    } else {\n        libveridian::types::CapRights::WRITE.0"
+        ),
+        1,
+        "registry RW / clients WRITE (wave47)"
+    );
+
+    // Safe: component payloads mint no GRANT authority.
+    assert_eq!(count(&provider, "GRANT"), 0, "provider no GRANT (wave47)");
+    assert_eq!(count(&roottask, "GRANT"), 0, "roottask no GRANT (wave47)");
+}
