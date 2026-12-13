@@ -10196,4 +10196,150 @@ mod tests {
         );
         queue_raw_assert_drained(&t);
     }
+
+    // Integrated queue serve Seek/Stat refusals (wave47 lane2,
+    // second task): negative-result seeks (Set/Cur/End) are
+    // refused InvalidInput with the offset unchanged, a seek
+    // beyond EOF succeeds and reads back zero bytes, and Seek
+    // and Stat on a closed handle are refused BadHandle -- all
+    // through the serve_frame queue path with a drained queue
+    // after each exchange. Read/Write/Close on closed handles
+    // were pinned in wave44/47; Seek and Stat were not, and no
+    // queue test drove a negative seek offset.
+    #[test]
+    fn serve_queue_seek_negative_and_closed_stat_refused_zero_mutation() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let h = queue_raw_create_file(&mut t, pid, 6301, b"/seekrefuse");
+        queue_raw_write_trailer(&mut t, pid, 6302, h, b"HELLO");
+        queue_raw_seek_set(&mut t, pid, 6303, h, 2);
+
+        // Negative-result seeks from offset 2 in a 5-byte file:
+        // Set -1, Cur -3 and End -6 all land before byte 0.
+        for (rid, offset, whence) in [
+            (6304u64, -1i64, SeekWhence::Set),
+            (6305, -3, SeekWhence::Cur),
+            (6306, -6, SeekWhence::End),
+        ] {
+            let frame = serve_frame(
+                VfsOpcode::Seek,
+                rid,
+                pid,
+                h,
+                offset as u64,
+                whence.raw() as u64,
+                b"",
+                None,
+            );
+            queue_raw_send(&mut t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(&mut t);
+            assert_eq!(r.opcode, VfsOpcode::Seek);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, pid);
+            assert_eq!(
+                r.result.raw(),
+                VfsError::InvalidInput.to_result_code().raw()
+            );
+            assert_eq!(r.payload_size, 0);
+            assert_eq!(get_u64(&r.payload, 0), 0);
+            queue_raw_assert_drained(&t);
+            // Refusal moved nothing.
+            assert_eq!(queue_raw_seek_cur(&mut t, pid, rid + 100, h), 2);
+        }
+
+        // Boundary: End -5 lands exactly on byte 0 and succeeds.
+        let frame = serve_frame(
+            VfsOpcode::Seek,
+            6310,
+            pid,
+            h,
+            (-5i64) as u64,
+            SeekWhence::End.raw() as u64,
+            b"",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Seek);
+        assert_eq!(r.request_id, 6310);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        queue_raw_assert_drained(&t);
+
+        // Beyond EOF is allowed: seek to 100 in a 5-byte file,
+        // then Read returns zero bytes with an empty trailer and
+        // the offset stays at 100.
+        queue_raw_seek_set(&mut t, pid, 6311, h, 100);
+        let frame = serve_frame(VfsOpcode::Read, 6312, pid, h, 5, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Read);
+        assert_eq!(r.request_id, 6312);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        let (total_len, chunk_count, decoded) = queue_raw_recv_trailer(&mut t);
+        assert_eq!(total_len, 0);
+        assert_eq!(chunk_count, 0);
+        assert!(decoded.is_empty());
+        queue_raw_assert_drained(&t);
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, 6313, h), 100);
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 6314, h), 5);
+
+        // Close, then Seek and Stat on the closed handle are
+        // refused BadHandle with zero payload.
+        let frame = serve_frame(VfsOpcode::Close, 6315, pid, h, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Close);
+        assert_eq!(r.request_id, 6315);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        queue_raw_assert_drained(&t);
+
+        for (rid, opcode, aux0, aux1) in [
+            (6316u64, VfsOpcode::Seek, 0u64, SeekWhence::Set.raw() as u64),
+            (6317, VfsOpcode::Stat, 0, 0),
+        ] {
+            let frame = serve_frame(opcode, rid, pid, h, aux0, aux1, b"", None);
+            queue_raw_send(&mut t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(&mut t);
+            assert_eq!(r.opcode, opcode);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, pid);
+            assert_eq!(r.result.raw(), VfsError::BadHandle.to_result_code().raw());
+            assert_eq!(r.payload_size, 0);
+            assert_eq!(get_u64(&r.payload, 0), 0);
+            queue_raw_assert_drained(&t);
+        }
+
+        // The file itself is untouched by every refusal above.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            6318,
+            pid,
+            VfsHandle::INVALID,
+            u64::from(OpenFlags::RDONLY.raw()),
+            0,
+            b"/seekrefuse",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Open);
+        assert_eq!(r.request_id, 6318);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let rh = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_ne!(rh, VfsHandle::INVALID);
+        queue_raw_assert_drained(&t);
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 6319, rh, 5),
+            b"HELLO".to_vec()
+        );
+        queue_raw_assert_drained(&t);
+    }
 }
