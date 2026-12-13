@@ -11364,4 +11364,212 @@ mod tests {
         let r = path_op(&mut t, pid, 7063, VfsOpcode::Rmdir, b"/");
         assert_eq!(r.result.raw(), VfsError::Busy.to_result_code().raw());
     }
+
+    // Integrated queue serve capacity caps (wave47 lane2, eighth
+    // task): the mock filesystem caps (8 dir entries, 8 data
+    // slots, 4096-byte files, 14 allocatable nodes) were pinned
+    // at fs_mock/inprocess/block seams, but no queue frame had
+    // ever carried a NoSpace refusal. This pins every cap
+    // through serve_frame + QueueServeTransport: refusals are
+    // typed, mutate nothing, leak no slot/node/dir entry, and
+    // freeing capacity makes the same operation succeed.
+    #[test]
+    fn serve_queue_capacity_caps_refused_no_space_zero_mutation_recovery() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+
+        fn raw_op(
+            t: &mut QueueServeTransport,
+            pid: ProcessId,
+            rid: u64,
+            opcode: VfsOpcode,
+            handle: VfsHandle,
+            aux0: u64,
+            aux1: u64,
+            path: &[u8],
+        ) -> QueueRawReply {
+            let frame = serve_frame(opcode, rid, pid, handle, aux0, aux1, path, None);
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.opcode, opcode);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, pid);
+            queue_raw_assert_drained(t);
+            r
+        }
+
+        fn mkdir_result(
+            t: &mut QueueServeTransport,
+            pid: ProcessId,
+            rid: u64,
+            path: &[u8],
+        ) -> QueueRawReply {
+            raw_op(
+                t,
+                pid,
+                rid,
+                VfsOpcode::Mkdir,
+                VfsHandle::INVALID,
+                0,
+                u64::from(FileMode::new_directory(0o755).raw()),
+                path,
+            )
+        }
+
+        fn create_result(
+            t: &mut QueueServeTransport,
+            pid: ProcessId,
+            rid: u64,
+            path: &[u8],
+        ) -> QueueRawReply {
+            raw_op(
+                t,
+                pid,
+                rid,
+                VfsOpcode::Open,
+                VfsHandle::INVALID,
+                u64::from((OpenFlags::RDWR | OpenFlags::CREATE).raw()),
+                u64::from(FileMode::new_regular(0o644).raw()),
+                path,
+            )
+        }
+
+        fn write_result(
+            t: &mut QueueServeTransport,
+            pid: ProcessId,
+            rid: u64,
+            h: VfsHandle,
+            payload: &[u8],
+        ) -> QueueRawReply {
+            let frame = serve_frame(
+                VfsOpcode::Write,
+                rid,
+                pid,
+                h,
+                payload.len() as u64,
+                0,
+                b"",
+                None,
+            );
+            queue_raw_send(t, &frame);
+            queue_raw_send(t, &encode_data_ok(payload));
+            t.pump(Some(payload.len())).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.opcode, VfsOpcode::Write);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, pid);
+            queue_raw_assert_drained(t);
+            r
+        }
+
+        // Dir-entry cap: /qc holds exactly 8 files; the 9th
+        // create and a mkdir inside the full dir are NoSpace.
+        let r = mkdir_result(&mut t, pid, 8001, b"/qc");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let names: [&[u8]; 8] = [
+            b"/qc/f0", b"/qc/f1", b"/qc/f2", b"/qc/f3", b"/qc/f4", b"/qc/f5", b"/qc/f6", b"/qc/f7",
+        ];
+        let mut handles = [VfsHandle::INVALID; 8];
+        for (i, name) in names.iter().enumerate() {
+            handles[i] = queue_raw_create_file(&mut t, pid, 8010 + i as u64, name);
+        }
+        let r = create_result(&mut t, pid, 8020, b"/qc/f8");
+        assert_eq!(r.result.raw(), VfsError::NoSpace.to_result_code().raw());
+        let r = mkdir_result(&mut t, pid, 8021, b"/qc/sub");
+        assert_eq!(r.result.raw(), VfsError::NoSpace.to_result_code().raw());
+        // Zero mutation: f8 was not created.
+        let r = raw_op(
+            &mut t,
+            pid,
+            8022,
+            VfsOpcode::Open,
+            VfsHandle::INVALID,
+            u64::from(OpenFlags::RDONLY.raw()),
+            0,
+            b"/qc/f8",
+        );
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+
+        // Data-slot cap: one byte in each of the 8 files takes
+        // every data slot; a write to a 9th (empty) file in the
+        // root is refused NoSpace with zero bytes, size and
+        // offset unchanged -- no partial write.
+        for (i, h) in handles.iter().enumerate() {
+            queue_raw_write_trailer(&mut t, pid, 8030 + i as u64, *h, b"X");
+        }
+        let h_extra = queue_raw_create_file(&mut t, pid, 8040, b"/extra");
+        let r = write_result(&mut t, pid, 8041, h_extra, b"Y");
+        assert_eq!(r.result.raw(), VfsError::NoSpace.to_result_code().raw());
+        assert_eq!(r.payload_size, 0);
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 8042, h_extra), 0);
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, 8043, h_extra), 0);
+
+        // File-size cap crossing via queue: seek to 4095 in f0
+        // (size 1) and write 2 bytes -- FileTooLarge, no partial
+        // byte lands, size and contents unchanged.
+        queue_raw_seek_set(&mut t, pid, 8050, handles[0], 4095);
+        let r = write_result(&mut t, pid, 8051, handles[0], b"YZ");
+        assert_eq!(
+            r.result.raw(),
+            VfsError::FileTooLarge.to_result_code().raw()
+        );
+        assert_eq!(r.payload_size, 0);
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 8052, handles[0]), 1);
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 8053, handles[0], 1),
+            b"X".to_vec()
+        );
+
+        // Recovery: closing and unlinking f7 frees its data
+        // slot, node and dir entry. The refused write now
+        // succeeds, and f8 can be created in /qc -- proving the
+        // earlier refusals leaked nothing.
+        let r = raw_op(&mut t, pid, 8060, VfsOpcode::Close, handles[7], 0, 0, b"");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let r = raw_op(
+            &mut t,
+            pid,
+            8061,
+            VfsOpcode::Unlink,
+            VfsHandle::INVALID,
+            0,
+            0,
+            b"/qc/f7",
+        );
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        queue_raw_write_trailer(&mut t, pid, 8062, h_extra, b"Y");
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 8063, h_extra), 1);
+        let h_f8 = queue_raw_create_file(&mut t, pid, 8064, b"/qc/f8");
+        let r = raw_op(&mut t, pid, 8065, VfsOpcode::Close, h_f8, 0, 0, b"");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+
+        // Node cap: 10 nodes are allocated (qc, f0..f6, extra,
+        // f8) of 14 allocatable; a 4-deep dir chain fills the
+        // table and the next mkdir is NoSpace. Removing the
+        // deepest dir makes the same mkdir succeed.
+        for (i, path) in [b"/a".as_slice(), b"/a/b", b"/a/b/c", b"/a/b/c/d"]
+            .iter()
+            .enumerate()
+        {
+            let r = mkdir_result(&mut t, pid, 8070 + i as u64, path);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        }
+        let r = mkdir_result(&mut t, pid, 8074, b"/a/b/c/d/e");
+        assert_eq!(r.result.raw(), VfsError::NoSpace.to_result_code().raw());
+        let r = raw_op(
+            &mut t,
+            pid,
+            8075,
+            VfsOpcode::Rmdir,
+            VfsHandle::INVALID,
+            0,
+            0,
+            b"/a/b/c/d",
+        );
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let r = mkdir_result(&mut t, pid, 8076, b"/a/b/c/d");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+    }
 }
