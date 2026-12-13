@@ -4401,19 +4401,11 @@ fn validate_keyboard_driver() -> bool {
         return false;
     }
 
-    // 2. Mint the specific Interrupt capability directly from CSPACE_INTERRUPT_SLOT to slot CPTR_KB_IRQ
-    let badge_irq = 0x0001_0001u64; // IRQ 1 (keyboard)
-    if cnode_mint(
-        CSPACE_INTERRUPT_SLOT,
-        CSPACE_SELF_SLOT,
-        CPTR_KB_IRQ,
-        CAP_RIGHT_READ | CAP_RIGHT_WRITE,
-        badge_irq,
-    ) == u64::MAX
-    {
-        print("[init] KB driver: failed to mint specific irq cap\n");
-        return false;
-    }
+    // 2. The specific Interrupt capability is minted directly into the
+    // driver's dedicated root in step 5 (below): an RW mint into the
+    // init root cannot be cnode_copy'd onward (copy requires GRANT on
+    // the source), and minting RW|GRANT then copying would hand the
+    // driver GRANT it must not hold.
 
     // 3. Since IRQ 1 is already bound to this notification in Phase 7 Part 1,
     // we do not need to bind it again.
@@ -4435,7 +4427,13 @@ fn validate_keyboard_driver() -> bool {
     // copied in at console setup). Never inherit the full init root.
     if retype_cnode_into(CPTR_KB_CSPACE_ROOT, 6) == u64::MAX
         || cnode_copy(CPTR_KB_NOTIF, CPTR_KB_CSPACE_ROOT, KB_NOTIF_SLOT) == u64::MAX
-        || cnode_copy(CPTR_KB_IRQ, CPTR_KB_CSPACE_ROOT, KB_IRQ_SLOT) == u64::MAX
+        || cnode_mint(
+            CSPACE_INTERRUPT_SLOT,
+            CPTR_KB_CSPACE_ROOT,
+            KB_IRQ_SLOT,
+            CAP_RIGHT_READ | CAP_RIGHT_WRITE,
+            0x0001_0001, // IRQ 1 (keyboard)
+        ) == u64::MAX
     {
         print("[init] KB driver: failed to build cspace root\n");
         return false;

@@ -130,11 +130,17 @@ fn lane7_wave47_sec_ai_kb_dedicated_roots_pin() {
                 "cnode_copy(CPTR_KB_NOTIF, CPTR_KB_CSPACE_ROOT, KB_NOTIF_SLOT)"
             )
     );
+    // IRQ cap is minted directly into the KB root (RW, no GRANT):
+    // an RW mint in the init root cannot be copied onward, and
+    // RW|GRANT + copy would hand the driver GRANT.
     assert!(
-        idx(
-            kb,
-            "cnode_copy(CPTR_KB_IRQ, CPTR_KB_CSPACE_ROOT, KB_IRQ_SLOT)"
-        ) < idx(kb, "CPTR_KB_CSPACE_ROOT,\n    );")
+        idx(kb, "CSPACE_INTERRUPT_SLOT,\n            CPTR_KB_CSPACE_ROOT,\n            KB_IRQ_SLOT,")
+            < idx(kb, "CPTR_KB_CSPACE_ROOT,\n    );")
+    );
+    assert_eq!(
+        count(kb, "cnode_copy(CPTR_KB_IRQ"),
+        0,
+        "KB irq never copied from init slot (wave47 integrated)"
     );
     assert!(idx(kb, "CPTR_KB_CSPACE_ROOT,\n    );") < idx(kb, "tcb_start(CPTR_KB_TCB)"));
 
