@@ -325,3 +325,27 @@ fn truncate_resets_len_and_persists() {
     assert_eq!(readall(&mut fs, b"t"), b"new");
     assert_eq!(fs.truncate(b"zz"), Err(FsError::NotFound));
 }
+
+/// L2 2.4: erros tipados em todas as operacoes que recebem nome, e
+/// recuperacao apos TooManyFiles (DELETE liberta o slot).
+#[test]
+fn l2_2_4_typed_errors_every_name_op() {
+    let mut fs = fresh(64, 2);
+    let long = [b'x'; 33];
+    assert_eq!(fs.lookup(&long).unwrap_err(), FsError::NameTooLong);
+    assert_eq!(fs.delete(&long), Err(FsError::NameTooLong));
+    assert_eq!(fs.truncate(&long).unwrap_err(), FsError::NameTooLong);
+    assert_eq!(fs.write(&long, 0, b"x"), Err(FsError::NameTooLong));
+    assert_eq!(fs.lookup(b"nope").unwrap_err(), FsError::NotFound);
+    assert_eq!(fs.delete(b"nope"), Err(FsError::NotFound));
+    assert_eq!(fs.truncate(b"nope").unwrap_err(), FsError::NotFound);
+    fs.create(b"a").unwrap();
+    fs.create(b"b").unwrap();
+    assert_eq!(fs.create(b"c"), Err(FsError::TooManyFiles));
+    fs.delete(b"a").unwrap();
+    fs.create(b"c").unwrap();
+    // o estado de erro nao e persistido: remount ve a/b/c coerente.
+    let mut fs = remount(fs);
+    assert_eq!(fs.lookup(b"a").unwrap_err(), FsError::NotFound);
+    assert!(fs.lookup(b"b").is_ok() && fs.lookup(b"c").is_ok());
+}

@@ -855,11 +855,21 @@ ask_sent=0
 # L2 2.3 persistence probe (optional, off by default): `--disk-probe write`
 # injects `echo $DISK_PROBE_TEXT > disk:f` + `cat disk:f`; `--disk-probe read`
 # injects only the `cat disk:f` (second boot, same disk image).
+# `--disk-probe errors` (L2 2.4): cat of a missing name, a 33-byte name and 9
+# creates; expects `cat: file not found`, `write: name too long`,
+# `write: too many files` as single lines on the wire.
 DISK_PROBE_TEXT="DISKPERSIST-OK-7"
 disk_stage=""
 disk_deadline=0
 disk_next=0
 disk_probe_answered() {
+    if [[ "$disk_probe" == "errors" ]]; then
+        # L2 2.4: the three typed one-line refusals on the wire.
+        grep -aqE '^cat: file not found' "$log_path" \
+            && grep -aqE '^write: name too long' "$log_path" \
+            && grep -aqE '^write: too many files' "$log_path"
+        return
+    fi
     wire_has_marker "[SHELL] cat name=disk:f approx-bytes=" \
         && grep -aqE "^${DISK_PROBE_TEXT}[[:space:]]*$" "$log_path"
 }
@@ -1077,11 +1087,24 @@ while [[ $(date +%s) -lt $deadline ]]; do
                     disk_stage="sent"
                     disk_deadline=$(( now_s + probe_window_s ))
                     disk_next=$(( now_s + probe_retry_s ))
-                    if [[ "$disk_probe" == "write" ]]; then
+                    if [[ "$disk_probe" == "errors" ]]; then
+                        # L2 2.4: not-found, name-too-long, then 9 creates
+                        # (table holds 8) -> too-many-files. The per-file
+                        # cap (~500 KiB) is host-tested: a 128-byte shell
+                        # line cannot fill it in a boot window.
+                        printf 'cat disk:nosuchfile\n' >&8 || true
+                        sleep 5
+                        printf 'write disk:%s x\n' "$(printf 'n%.0s' $(seq 1 33))" >&8 || true
+                        sleep 5
+                        for i in 1 2 3 4 5 6 7 8 9; do
+                            printf 'write disk:e%s x\n' "$i" >&8 || true
+                            sleep 8
+                        done
+                    elif [[ "$disk_probe" == "write" ]]; then
                         printf 'echo %s > disk:f\n' "$DISK_PROBE_TEXT" >&8 || true
                         sleep 20
                     fi
-                    printf 'cat disk:f\n' >&8 || true
+                    [[ "$disk_probe" == "errors" ]] || printf 'cat disk:f\n' >&8 || true
                     echo "disk_probe=$disk_probe injected" >> "$cmd_side"
                     say "disk probe injected ($disk_probe)"
                 elif disk_probe_answered; then
@@ -1093,7 +1116,7 @@ while [[ $(date +%s) -lt $deadline ]]; do
                     break
                 elif [[ "$now_s" -ge "$disk_next" ]]; then
                     disk_next=$(( now_s + probe_retry_s ))
-                    printf 'cat disk:f\n' >&8 || true
+                    [[ "$disk_probe" == "errors" ]] || printf 'cat disk:f\n' >&8 || true
                 fi
             elif [[ ( "$lifecycle_probe" -eq 1 || "$svc_kill_probe" -eq 1 ) && "$echo_readback" -eq 0 ]]; then
                 # L3 --lifecycle-probe owns the post-probe window; the

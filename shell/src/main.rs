@@ -1285,6 +1285,7 @@ fn fs_open(service: &str) -> Option<u64> {
     // F-SHELL-1-2: the bound epoch notes its provider so `vfs_bye`
     // can tell whether a close lands on a run-held session.
     userland_rt::d3_epoch_note(ep, service);
+    unsafe { DISK_NS = service == "blkfs"; }
     Some(ep)
 }
 
@@ -1292,6 +1293,52 @@ fn fs_open(service: &str) -> Option<u64> {
 /// v1 untyped ERR / syscall-failure sentinels)?
 fn fs_is_err(w: u64) -> bool {
     w & 0xffff_ffff == D3_OP_ERR || w == u64::MAX || w == u64::MAX - 1
+}
+
+/// L2 2.4: set by `fs_open` — true while the last-bound provider is the
+/// persistent `disk:` namespace (blkfs). Gates the plain-language error
+/// lines below; tmp:/blk: keep the `verb: err <tag>` alphabet.
+static mut DISK_NS: bool = false;
+
+/// Plain-language text for a typed D3 refusal on `disk:` (None = keep
+/// the generic `err <tag>` form). `no-space` and `file-too-large` are
+/// the same extent-full condition in the fixed-extent D2 format.
+fn disk_err_text(code: u64) -> Option<&'static [u8]> {
+    match code {
+        5 => Some(b"file not found"),
+        7 => Some(b"disk full"),
+        9 => Some(b"too many files"),
+        11 => Some(b"file too large"),
+        12 => Some(b"disk i/o error"),
+        _ => None,
+    }
+}
+
+/// `<verb>: <text>` on the console + the COM1 marker pinning the code.
+fn disk_err_print(con: u64, verb: &str, code: u64, text: &[u8]) {
+    fail();
+    con_write(con, verb.as_bytes());
+    con_write(con, b": ");
+    con_write(con, text);
+    con_write(con, b"\r\n");
+    print("[SHELL] ");
+    print(verb);
+    print(" err code=");
+    print_dec(code);
+    print(" tag=");
+    print(core::str::from_utf8(fs_err_tag(code)).unwrap_or("err"));
+    print("\n");
+}
+
+/// Name over the wire bound — one line, `disk:` gets the plain form.
+fn name_cap_refuse(con: u64, verb: &str, svc: &str) {
+    if svc == "blkfs" {
+        con_write(con, verb.as_bytes());
+        refuse_line(con, ": name too long");
+    } else {
+        con_write(con, verb.as_bytes());
+        refuse_line(con, ": name exceeds the 32-byte wire bound");
+    }
 }
 
 /// The closed ERR alphabet as printable tags - the log line and the
@@ -1319,8 +1366,13 @@ fn fs_err_tag(code: u64) -> &'static [u8] {
 /// a COM1 marker pinning the raw code. No-op on success-ish words.
 #[inline(never)]
 fn fs_err_show(con: u64, cmd: &str, w: u64) {
-    fail();
     let code = d3_vfs_err_code(w);
+    if unsafe { DISK_NS } {
+        if let Some(t) = disk_err_text(code) {
+            return disk_err_print(con, cmd, code, t);
+        }
+    }
+    fail();
     con_write(con, cmd.as_bytes());
     con_write(con, b": err ");
     con_write(con, fs_err_tag(code));
@@ -1798,7 +1850,7 @@ fn cmd_cat(con: u64, name: Option<&str>) {
     };
     let (svc, path) = resolve_ns(name);
     if path.len() > VFS_NAME_CAP || path.is_empty() {
-        refuse_line(con, "cat: name exceeds the 32-byte wire bound");
+        name_cap_refuse(con, "cat", svc);
         return;
     }
     let Some(ep) = fs_open(svc) else {
@@ -1851,7 +1903,7 @@ fn cmd_write(con: u64, arg: Option<&str>) {
         return;
     }
     if path.len() > VFS_NAME_CAP || path.is_empty() {
-        refuse_line(con, "write: name exceeds the 32-byte wire bound");
+        name_cap_refuse(con, "write", svc);
         return;
     }
     let Some(ep) = fs_open(svc) else {
@@ -1922,7 +1974,7 @@ fn cmd_append(con: u64, arg: Option<&str>) {
         return;
     }
     if path.len() > VFS_NAME_CAP || path.is_empty() {
-        refuse_line(con, "append: name exceeds the 32-byte wire bound");
+        name_cap_refuse(con, "append", svc);
         return;
     }
     let Some(ep) = fs_open(svc) else {
@@ -1993,7 +2045,7 @@ fn cmd_rm(con: u64, name: Option<&str>) {
         return;
     }
     if path.len() > VFS_NAME_CAP || path.is_empty() {
-        refuse_line(con, "rm: name exceeds the 32-byte wire bound");
+        name_cap_refuse(con, "rm", svc);
         return;
     }
     let Some(ep) = fs_open(svc) else {
@@ -2075,6 +2127,11 @@ fn split_two(arg: Option<&str>) -> Option<(&str, &str)> {
 /// for callers that hold the code rather than the raw word.
 #[inline(never)]
 fn u13_err(con: u64, verb: &str, code: u64) {
+    if unsafe { DISK_NS } {
+        if let Some(t) = disk_err_text(code) {
+            return disk_err_print(con, verb, code, t);
+        }
+    }
     fail();
     let tag = fs_err_tag(code);
     con_write(con, verb.as_bytes());

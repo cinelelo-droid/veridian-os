@@ -362,6 +362,7 @@ pub fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16])
                 Err(e) => {
                     err_marker(op, match e {
                         FsError::TooManyFiles => "too-many-files",
+                        FsError::NoSpace => "file-too-large",
                         FsError::Io => "device-io",
                         _ => "malformed",
                     });
