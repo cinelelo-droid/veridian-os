@@ -32,6 +32,10 @@ run bye 7
 ps
 ```
 
+`help` lists every implemented command with a one-line usage; a command
+with missing or wrong arguments answers `usage: <cmd> ...` and an unknown
+one answers `unknown command: <name> - try help`.
+
 `--run-root DIR` puts log/esp/ovmf/disks/target under one per-run root
 (`tools/run-userland-tcg.sh:222`); without it, `--log` and `--esp` are both
 required (`tools/run-userland-tcg.sh:230`). Add `--memory 512` to also stage
