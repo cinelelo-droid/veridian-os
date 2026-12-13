@@ -140,7 +140,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 7, "scope file count drifted");
-        assert_eq!(total, 33_215 /* Re-aim (lane8): 30_659 -> 33_215 */, "scope line census drifted");
+        assert_eq!(total, 33_218 /* Re-aim (p8): 33_215 -> 33_218 (+3 vmexit_stub cld) */ /* Re-aim (lane8): 30_659 -> 33_215 */, "scope line census drifted");
     }
 
     /// F-VWS-1 (M): the SVM host-save page is zeroed and never

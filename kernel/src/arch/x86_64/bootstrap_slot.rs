@@ -1076,7 +1076,19 @@ impl ApBootstrapControlR2 {
         predecessor: ApBootState,
         successor: ApBootState,
     ) -> Result<EpochStateWord, AdvanceRejected> {
+        // R2: same epoch, non-terminal word already at (or, if the loser was
+        // slow, past) `successor` on the commit chain means another helper
+        // performed this advance; report it as progress. Wrong-epoch,
+        // terminal and predecessor-mismatch rejections are unchanged.
+        let already_advanced = |w: EpochStateWord| {
+            w.epoch() == expected_epoch
+                && !w.is_terminal()
+                && w.state().is_at_or_past(successor)
+        };
         let current = self.state_word();
+        if already_advanced(current) {
+            return Ok(current);
+        }
         classify_advance(
             current,
             expected_epoch,
@@ -1094,6 +1106,9 @@ impl ApBootstrapControlR2 {
             Ok(_) => Ok(next_word),
             Err(observed) => {
                 let observed_word = EpochStateWord(observed);
+                if already_advanced(observed_word) {
+                    return Ok(observed_word);
+                }
                 classify_advance(
                     observed_word,
                     expected_epoch,

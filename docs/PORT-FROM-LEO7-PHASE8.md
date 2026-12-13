@@ -105,3 +105,27 @@ Limitações: a suíte host não inclui os ficheiros alterados (serve de
 não-regressão); não há teste de regressão dedicado a nenhum dos três ports;
 não houve execução em SMP (>1 CPU), KVM nem hardware real com várias unidades
 VT-d.
+
+## Port executado (ramo `lane/p8`) — item 5: R2 e residuais
+
+Base: `integration-next` @ `31004839c`. Ramo local `lane/p8`.
+
+| Alteração | Ficheiro |
+|---|---|
+| R2: `cas_or_classify_progress` devolve `Ok(word)` quando a palavra observada (antes do CAS ou após um CAS perdido) está na mesma época, não é terminal e já está em `successor` **ou além dele** na cadeia de commit (um helper lento pode ver a cadeia já completa — observado em corrida real como `WrongState{OnlineCommitted}`). Época errada, terminal, predecessor errado e transição inválida mantêm-se rejeitados. | `kernel/src/arch/x86_64/bootstrap_slot.rs` |
+| Teste do cenário 12 (`threaded_commit_duplicate_effects_advance_once`) estrito outra vez: os dois helpers têm de devolver `Committed{epoch}`. O r01a-host inclui o ficheiro de produção por `#[path]` (sem cópia espelhada). | `kernel/tests/r01a-host/src/lib.rs` |
+| `cld` defensivo no início de `vmexit_stub` (VMX). No `#VMEXIT` SVM o código continua inline em `svm_vmrun_stub`, sem chamada a Rust antes de regressar ao chamador, e o RFLAGS do host é reposto pelo hardware; não foi alterado. | `kernel/src/arch/x86_64/vmx.rs` |
+| `vcpu_run` declara `r10`; `vm_reset` declara `r8` e `r10` como clobbered. Leitura do kernel: o ramo lento repõe r8/r9/r10 da `SyscallFrame`; `SYS_VCPU_RUN` escreve rdx/r8/r9 e `SYS_VM_RESET` só rdx, portanto a declaração é defensiva (inofensiva). | `libveridian/src/syscalls.rs` |
+| Pins de contagem de linhas re-aimados (notas `Re-aim (p8)`): `LIBVERIDIAN_SYSCALLS_RS_LOC` 2367→2370, `r_audit_fault_entry` 33963→33966, `r_audit_vmx_worldswitch` 33215→33218, `r_audit_irq_ipi` 177554→177572. | `kernel/tests/r01a-host/src/` |
+
+Os chamadores de produção em `smp.rs` (`help_commit_chain`) tratam rejeição como "outro helper completa"; `Ok` é compatível (o ciclo seguinte vê `OnlineCommitted` e devolve `Committed`).
+
+### Gates executados
+
+- `cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib` (executado fora do worktree, por causa do `build-std` do `.cargo/config.toml`): base 14649 ok / 1472 falhados; `lane/p8` 14647 ok / 1474 falhados. Diferença de conjunto: só `r_rev_w21_{cf9_reset,console_open}::zero_unowned_production_bytes` (esperado: pins de âmbito falham com qualquer commit de produção sobre um merge). Nenhuma falha pré-existente foi corrigida. Listas em `/home/user/runs/p8-fail-{base,head}.txt`.
+- Cenário 12: 300/300 execuções verdes; filtro `r02bi` 108/108.
+- `cargo build -p veridian-kernel --target x86_64-unknown-none` (por omissão e com `r02b-i1-logical-topology`): sem erros; sem avisos novos nas linhas alteradas (o aviso de código morto em `cas_or_classify_progress` do bin é pré-existente).
+
+### Limitações
+
+Não foi feito boot QEMU nem execução SMP/KVM; o `cld` do `vmexit_stub` e os clobbers não têm teste de runtime. A comparação de falhas é por nome de teste.
