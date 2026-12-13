@@ -31,6 +31,19 @@
 //! 4. cross-field fit — `prefix + tail_len <= payload_len`, for
 //!    every op (trailing slack past prefix + tail is allowed).
 //!
+//! §6 ERR mapping for the caller: `Op(UnknownClass)` →
+//! `VB_ERR_UNKNOWN_CLASS`, `Op(UnknownOp)` → `VB_ERR_UNKNOWN_OP`,
+//! `Op(PayloadBelowMin)` → `VB_ERR_MALFORMED`,
+//! `Bound(PayloadOversize)` → `VB_ERR_OVERSIZE` (then close, per
+//! §2), and `Bound(NameOversize)` / `Bound(ErrDetailOversize)` /
+//! `Bound(TailExceedsPayload)` → `VB_ERR_MALFORMED` (the contract's
+//! "field past its bound" case). The contract
+//! ([`crate::vbridge_contract`]) states each length rule separately
+//! and no precedence for combined violations; the order above is
+//! the definition, recorded in that module's header as well. Note
+//! the consequence: oversize combined with an unknown class/op
+//! reports the op-space refusal first, not oversize-close.
+//!
 //! What stays deferred: reading `name_len`/detail (or any field)
 //! from actual wire bytes, framing, and the session machine —
 //! all ADR-0016. Until then nothing calls the composed entry:

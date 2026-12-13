@@ -1909,8 +1909,9 @@ pub const fn bye_reason_known(reason: u32) -> bool {
 /// for an undefined `(class, op)` — the caller maps that to
 /// `VB_ERR_UNKNOWN_OP`. Values verbatim from the alpha contract's
 /// `op_min_payload` (grep-pinned in the host tests). Variable tails
-/// keep their own caps elsewhere (`VB_NAME_MAX`, `VB_ERR_DETAIL_MAX`,
-/// `VB_MAX_PAYLOAD` in `vb_frame_bounds`).
+/// keep their own caps in `vbridge_contract` (`VB_NAME_MAX`,
+/// `VB_ERR_DETAIL_MAX`, `VB_MAX_PAYLOAD`), validated by
+/// `vb_frame_bounds::check_op_frame_lengths`.
 pub const fn op_min_payload(class: u16, op: u16) -> Option<u32> {
     Some(match (class, op) {
         (VB_CLASS_CTL, VB_OP_HELLO) => 8,
@@ -1955,8 +1956,12 @@ pub enum VbOpError {
 /// This is the length-taking twin of the alpha header validator,
 /// minus its header type: it consumes no bytes, so the codec stays
 /// deferred. The *upper* payload bound is not repeated here —
-/// `vb_frame_bounds::check_payload_len` still owns oversize; compose
-/// the two checks at the future call site.
+/// `vb_frame_bounds` owns oversize, tail caps and cross-field tail
+/// fit. New callers should not compose the layers by hand: the
+/// single composed entry is
+/// `vb_frame_bounds::check_op_frame_lengths`, which runs this §5
+/// check first (see that module for precedence and §6 mapping).
+/// This function remains the §5 layer on its own.
 pub const fn check_op_payload(class: u16, op: u16, len: u32) -> Result<(), VbOpError> {
     if !class_known(class) {
         return Err(VbOpError::UnknownClass);
