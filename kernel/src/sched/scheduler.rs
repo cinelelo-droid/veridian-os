@@ -2342,6 +2342,7 @@ pub fn block_current(state: ThreadState) {
     let irq_was_enabled = disable_interrupts();
     let cpu = crate::mm::tlb::current_cpu_index();
     let mut timeout_won = false;
+    let mut timeout_idx: Option<usize> = None;
     let pending = {
         let mut q = CORE_QUEUES[cpu].lock();
         if let Some(cur_idx) = q.current {
@@ -2363,6 +2364,7 @@ pub fn block_current(state: ThreadState) {
                         entry.tcb.ipc_timed_out = true;
                         entry.tcb.ipc_deadline = 0;
                         timeout_won = true;
+                        timeout_idx = Some(cur_idx);
                         // The endpoint already published the wait state. The
                         // timeout is the single observable result, so undo the
                         // early publication and discard an unobservable
@@ -2411,7 +2413,18 @@ pub fn block_current(state: ThreadState) {
         execute_switch(pending);
     }
     restore_interrupts(irq_was_enabled);
-    let _ = timeout_won;
+    // Timeout won before parking: the endpoint already queued
+    // this thread as a waiter, and no timer event will purge
+    // it (the deadline was consumed here, e.g. timer-queue
+    // push failure in arm_ipc_timeout). Purge with no
+    // scheduler lock held, exactly like timer_tick, so a
+    // later sender never pops a waiter that already returned
+    // SYS_ERR_IPC_TIMEOUT ("receiver slot reused" stale pop).
+    if timeout_won {
+        if let Some(idx) = timeout_idx {
+            crate::cap::space::remove_thread_from_ipc_queues(idx);
+        }
+    }
 }
 
 /// C1 (PLAN-PHASE7 7.4): arm the current thread's IPC-block timeout.

@@ -46,3 +46,37 @@ fn wave47_slowpath_call_delivery_sets_reciprocal_reply_target() {
     assert!(src.contains("tcb.state == ThreadState::BlockedOnReceive"));
     assert!(src.contains("resumed_idx,\n                                    resumed_generation,"));
 }
+
+#[test]
+fn wave47_vision_lookup_backoff_and_registry_silence() {
+    let vision = source_pins::read_anchor("vision_agent/src/main.rs");
+    assert!(vision.contains("let mut backoff_yields: u64 = 1;"));
+    assert!(vision.contains("backoff_yields = (backoff_yields * 2).min(1024);"));
+    let registry = source_pins::read_anchor("registry/src/main.rs");
+    // Poll-before-register must not print per request.
+    assert!(!registry.contains("print(\"OP_LOOKUP\\n\")"));
+    assert!(!registry.contains("print(\"NOT_FOUND\\n\")"));
+    assert!(registry.contains("if status != 0 && status != 1 {"));
+    assert!(registry.contains("[registry] OP_LOOKUP found"));
+    // Service registers/serves before self-benchmarking.
+    let llm = source_pins::read_anchor("llm_agent/src/main.rs");
+    let register = llm.find("register_with_naming_server();").unwrap();
+    let bench = llm.find("run_microtensor_validation();").unwrap();
+    assert!(register < bench, "llm registers before validation/bench");
+}
+
+#[test]
+fn wave47_syscall_wrappers_pin_r15_timeout_zero() {
+    // Kernel reads R15 as IPC timeout us (0 = forever); every
+    // libveridian syscall asm site must pin it, never garbage.
+    let src = source_pins::read_anchor("libveridian/src/syscalls.rs");
+    assert_eq!(count(&src, "\"syscall\""), 7);
+    assert_eq!(count(&src, "inout(\"r15\") 0u64 => _"), 7);
+    // block_current timeout-won purges the queued waiter.
+    let sched = source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+    let block = &sched[sched.find("pub fn block_current").unwrap()
+        ..sched.find("pub fn arm_ipc_timeout").unwrap()];
+    assert!(block.contains("timeout_idx = Some(cur_idx);"));
+    assert!(block.contains("remove_thread_from_ipc_queues(idx)"));
+    assert!(!block.contains("let _ = timeout_won;"));
+}

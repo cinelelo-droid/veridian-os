@@ -141,6 +141,13 @@ pub struct FramebufferInfo {
 pub struct BootInfo {
     pub memory_map: MemoryMap,
     pub framebuffer: Option<FramebufferInfo>,
+    // Parity with production shared BootInfo fields read by
+    // cap/space.rs is_address_in_usable_ram under cfg(not(test))
+    // in this harness include.
+    pub reserved_ranges: [(u64, u64); 24],
+    pub reserved_count: u32,
+    pub kernel_phys_start: u64,
+    pub kernel_size: u64,
 }
 
 pub static mut BOOT_INFO: Option<&'static BootInfo> = None;
