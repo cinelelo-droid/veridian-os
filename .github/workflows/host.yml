@@ -24,7 +24,7 @@ name: host
 
 on:
   push:
-    branches: [main, master, 'hoplite/**']
+    branches: [main, master, integration-next, 'hoplite/**']
   pull_request:
 
 permissions:
