@@ -1,8 +1,18 @@
 # Pre-push gate plan — one entry point for check-all + host suites + bare-metal builds
 
-Lane 9, wave48 prep (2026-12-13). **Plan only: no script is added by
-this document, nothing was run for it, and passing any gate named here
-is TESTED/BUILT evidence only — nothing here boots a guest.**
+Lane 9, wave48 prep (2026-12-13). **Tiers 0–1 implemented after this
+plan** (`tools/pre-push.sh --quick`, stub fixtures
+`tools/test_pre_push.sh` 24/24, real `--quick` PASS rc=0 in 1m33s at
+load ~6.4 on lane tip: tier0 48s, shared 10s/200 tests, vfs-proto
+35s/1430 tests — base counts on this branch). Default run reports
+tiers 2–3 INCOMPLETE (exit 2) until they land. Passing any gate named
+here is TESTED/BUILT evidence only — nothing here boots a guest.
+Correction measured during implementation: neutral CWD does **not**
+escape `.cargo/config.toml` build-std for workspace members, and
+neither does a scratch dir inside the repo (cargo config discovery
+walks manifest ancestors); tier 1 therefore uses a scratch copy
+outside the repo tree with a standalone manifest, artifacts in
+`target/gate-pre-push/cargo-host`.
 Base: `orch47/lane9` `70aad4f35`. Companion documents:
 `2026-12-13-wave47-integration-checklist.md` (the manual procedure this
 plan automates), `2026-12-13-lane9-wave47-anchored-evidence-sweep.md`.
