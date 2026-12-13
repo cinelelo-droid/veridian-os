@@ -32,6 +32,7 @@ mod tar;
 unsafe extern "C" {
     static __rodata_start: u8;
     static __rodata_end: u8;
+    static __shell_end: u8;
 }
 
 const INIT_IMAGE_BASE: u64 = 0x400000;
@@ -6649,7 +6650,7 @@ fn validate_console_and_shell() -> bool {
 
     // Copy shell code pages
     let shell_payload_start = shell_payload_start_addr();
-    let shell_payload_end = shell_payload_end_inclusive_addr() + 1;
+    let shell_payload_end = core::ptr::addr_of!(__shell_end) as u64;
     let shell_payload_pages = ((shell_payload_end - shell_payload_start + 0xFFF) / 0x1000) as usize;
     if shell_payload_pages == 0 || shell_payload_pages > SHELL_CODE_MAX_PAGES {
         con_fail!("[init] shell payload pages count out of bounds\n");
