@@ -73,3 +73,13 @@ Com a stack corrigida o `blkfs` arrancou (`[BLKFS] alive`, `blk door resolved`) 
 ### 4.º achado: corrida de arranque vfs x blkfs
 
 Smoke default com `blkfs`: **PASS** (rc=0, TCG-local, `ps` com `pid 6 live blkfs`). O boot 1 (disco novo, `--disk-probe write`) falhou com `[VFS] FAIL reason=blk-hello` (linha proibida): o `blkfs` a formatar segurava o lease enquanto o vfs, no HELLO de arranque, só tenta 16 vezes. Correção só no `blkfs`: antes de tocar no blk espera (sondagem lenta, limitada) que o `vfs` esteja registado (o vfs regista-se depois do seu mount). Sem alteração ao vfs_server.
+
+## Evidência final (SHA 59cd1b45db, TCG-local, slot 1, `tools/check-boot-smoke.sh --skip-build`)
+
+| Corrida | Resultado |
+|---|---|
+| smoke default (disco novo) | PASS (rc=0) — `ps` inclui `blkfs`; probes ls/ps/run OK |
+| boot 1 `--disk-probe write` (disco novo) | PASS — `[BLKFS] formatted region`; `echo DISKPERSIST-OK-7 > disk:f`; `cat disk:f` devolve `DISKPERSIST-OK-7` (`approx-bytes=17`) |
+| boot 2 `--disk-probe read` (MESMO disco, só `cat`) | PASS — `[BLKFS] mounted region` (não formatou); `cat disk:f` devolve `DISKPERSIST-OK-7` |
+
+Logs em `docs/validation/l2-persistence-logs/`. Classe: **BOOTED** (persistência entre 2 boots por sessão scriptada). INTERACTIVELY VALIDATED: não (input por script). Limites: sem `rm disk:f`/`ls disk:` vazio testado em boot; overwrite in-place não atómico; vfs tem o mesmo padrão de fatia vazia em `domain_write_range` (não exercido).
