@@ -2574,3 +2574,47 @@ fn wave28_ss3_state_every_byte_editor_owned_and_matches_feed() {
         assert!(!routed.line().contains(&0x1B));
     }
 }
+
+// Wave47 (Lane 1): leading-space / spaces-only submit robustness.
+// Before this, "  help" and "  ls" submitted verbatim and fell to
+// Unknown in the guest exact-byte dispatch (while parse_ls itself
+// accepts leading spaces), and a spaces-only line echoed as an
+// Unknown command and polluted history. Submit now strips leading
+// spaces only; interior/trailing spacing stays verbatim.
+#[test]
+fn wave47_leading_spaces_stripped_at_submit() {
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"  help");
+    assert_eq!(submit(&mut ed), b"help");
+    assert_eq!(ed.history_len(), 1);
+    assert_eq!(ed.history_entry(0), Some(b"help".as_slice()));
+    // Routed path (guest wiring) behaves identically.
+    let mut ed = LineEditor::new();
+    assert_eq!(routed_line_submit(&mut ed, b"   ls /"), b"ls /");
+    // Interior and trailing spaces are payload, preserved verbatim.
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"  echo   hi  ");
+    assert_eq!(submit(&mut ed), b"echo   hi  ");
+}
+
+#[test]
+fn wave47_spaces_only_line_submits_empty_without_history() {
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"help");
+    assert_eq!(submit(&mut ed), b"help");
+    assert_eq!(ed.history_len(), 1);
+    typed(&mut ed, b"     ");
+    assert_eq!(submit(&mut ed), b"");
+    // No history pollution; recall still yields the real command.
+    assert_eq!(ed.history_len(), 1);
+    assert_eq!(ed.history_entry(0), Some(b"help".as_slice()));
+    assert!(ed.is_empty() && ed.cursor() == 0 && ed.check_invariant());
+    // A full 128-space line is likewise an empty submit, no panic.
+    let mut ed = LineEditor::new();
+    for _ in 0..200 {
+        ed.feed_byte(b' ');
+    }
+    assert_eq!(ed.len(), LINE_MAX);
+    assert_eq!(submit(&mut ed), b"");
+    assert_eq!(ed.history_len(), 0);
+}

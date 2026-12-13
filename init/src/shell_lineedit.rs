@@ -26,7 +26,9 @@
 //! - Up (`ESC [ A`) / down (`ESC [ B`, SS3 aliases accepted) recall history.
 //! - `Enter` (`\n` / `\r`) reports [`KeyEvent::submitted`]; the submitted
 //!   bytes are readable via [`LineEditor::submitted`] until the next submit.
-//!   Non-empty lines are committed to history at submit time.
+//!   Leading spaces are stripped at submit (interior/trailing preserved),
+//!   so a spaces-only line submits empty. Non-empty lines are committed
+//!   to history at submit time.
 //! - Bytes outside these classes (other `C0` controls, `0x80..=0xFF`) are
 //!   ignored: high bytes are dropped rather than emitted, so the buffer
 //!   stays ASCII. A lone `ESC` followed by a non-CSI byte drops the `ESC`
@@ -352,7 +354,25 @@ impl LineEditor {
                 }
             }
             // Enter: submit; non-empty lines commit to history.
+            // Leading spaces (the only separator) are stripped first,
+            // so "  ls" dispatches like "ls" instead of falling to
+            // Unknown in the guest's exact-byte dispatch, and a
+            // spaces-only line submits empty: no Unknown echo, no
+            // history entry. Interior/trailing spaces are preserved
+            // verbatim (echo payloads keep their spacing).
             b'\n' | b'\r' => {
+                let mut start = 0;
+                while start < self.len && self.line[start] == b' ' {
+                    start += 1;
+                }
+                if start > 0 {
+                    let mut i = start;
+                    while i < self.len {
+                        self.line[i - start] = self.line[i];
+                        i += 1;
+                    }
+                    self.len -= start;
+                }
                 self.submit_len = self.len;
                 let mut i = 0;
                 while i < self.len {
