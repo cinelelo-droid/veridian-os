@@ -16543,4 +16543,209 @@ mod tests {
         assert_eq!(session.export_id(), 1, "one mint for the whole epoch");
         assert_eq!(session.next_export_id, 2);
     }
+
+    // -- BYE/close epoch composition (wave 47) --
+    //
+    // Each leg is pinned alone elsewhere (dirty BYE erasure,
+    // awaiting-confirm grid, closed grid, HELLO-after-BYE,
+    // forged re-entry mint); this pins their composition in
+    // one epoch: BYE with inflight+attached+exported, every
+    // op refused distinctly while the confirm is outstanding
+    // and again after it lands, HELLO never re-entering the
+    // same session, and a fresh session minting `1` again.
+
+    #[test]
+    fn bye_close_epoch_composition_refuses_each_phase_then_fresh_session_mints_one() {
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let awaiting = VbSessionState::AwaitingByeAck {
+            version: 1,
+            features: 0,
+        };
+        // Dirty epoch: attached+acknowledged+exported+tagged,
+        // FUNC 7 and 8 and ping {3,4} outstanding, id 1 held.
+        let mut session = dirty_ready_session();
+        assert_dirty_beside_states(&session);
+        assert_eq!(session.export_id(), 1);
+        assert_eq!(session.next_export_id, 2);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Bye),
+            Ok(VbDispatchEvent::ByeAccepted {
+                negotiated: granted,
+            }),
+            "BYE with inflight+attached+exported"
+        );
+        assert_eq!(session.state(), awaiting);
+        assert_eq!(
+            session.negotiated(),
+            Some(granted),
+            "grant held for confirm"
+        );
+        assert_beside_states_empty(&session);
+        assert_eq!(session.export_id(), 0);
+        assert_eq!(session.next_export_id, 2, "BYE never re-arms");
+
+        // Phase 1, confirm outstanding: every op but ByeAck —
+        // the erased inflight identities included — refuses
+        // BadState, distinctly not UnknownRequest (the erased
+        // table is never consulted) and not TerminalClosed
+        // (the confirm is still admissible). Zero mutation.
+        for op in [
+            VbDispatchOp::HelloAck,
+            VbDispatchOp::Export,
+            VbDispatchOp::ExportAck,
+            VbDispatchOp::Attach,
+            VbDispatchOp::AttachAck,
+            VbDispatchOp::Detach,
+            VbDispatchOp::DetachAck,
+            VbDispatchOp::Bye,
+            VbDispatchOp::Err,
+            VbDispatchOp::Ping { tag: 3, nonce: 4 },
+            VbDispatchOp::Pong { tag: 3, nonce: 4 },
+            VbDispatchOp::FuncReq { request_id: 7 },
+            VbDispatchOp::FuncResp { request_id: 7 },
+            VbDispatchOp::FuncResp { request_id: 8 },
+        ] {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "{op:?} while BYE confirm outstanding"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("{op:?} in AwaitingByeAck composition"),
+            );
+            assert_eq!(session.state(), awaiting, "{op:?}");
+            assert_eq!(session.negotiated(), Some(granted), "{op:?}");
+            assert_beside_states_empty(&session);
+            assert_eq!(session.next_export_id, 2, "{op:?}");
+        }
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::RefusedBadState {
+                code: VB_ERR_BAD_STATE,
+            },
+            "HELLO cannot shortcut the confirm"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("HELLO in AwaitingByeAck composition"),
+        );
+
+        // The confirm still lands after every refusal.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::ByeAck),
+            Ok(VbDispatchEvent::ByeAckAccepted {
+                negotiated: granted,
+            }),
+            "confirm after phase-1 refusals"
+        );
+        assert_eq!(session.state(), VbSessionState::Closed);
+        assert_eq!(session.negotiated(), None);
+        assert_beside_states_empty(&session);
+        assert_eq!(session.next_export_id, 2, "confirm never re-arms");
+
+        // Phase 2, closed: every op — ByeAck and the erased
+        // identities included — refuses TerminalClosed,
+        // distinctly from phase 1's BadState. Zero mutation.
+        for op in VbDispatchOp::ALL {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, op),
+                Err(VbDispatchError::TerminalClosed {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "{op:?} after BYE confirm"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("{op:?} in Closed composition"),
+            );
+        }
+        for op in [
+            VbDispatchOp::FuncResp { request_id: 7 },
+            VbDispatchOp::Pong { tag: 3, nonce: 4 },
+        ] {
+            assert_eq!(
+                dispatch(&mut session, op),
+                Err(VbDispatchError::TerminalClosed {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "erased {op:?} after BYE confirm"
+            );
+        }
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            session.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::Closed,
+            "HELLO never re-enters the same session"
+        );
+        assert_refusal_mutated_nothing(
+            &before,
+            &session,
+            format_args!("HELLO in Closed composition"),
+        );
+        assert_eq!(session.next_export_id, 2, "counter stays monotonic");
+
+        // Re-entry is a fresh session object: HELLO accepts
+        // erased, the first Export mints `1` again, and the
+        // old epoch's identities are fresh and completable.
+        let mut fresh = VbSession::new();
+        assert_eq!(
+            fresh.on_hello(VbHello::new(1, 1, 0)),
+            VbSessionEvent::HelloAccepted(granted)
+        );
+        assert_beside_states_empty(&fresh);
+        assert_eq!(fresh.export_id(), 0);
+        assert_eq!(fresh.next_export_id, 1, "fresh epoch counter re-armed");
+        for op in [
+            VbDispatchOp::Export,
+            VbDispatchOp::Attach,
+            VbDispatchOp::AttachAck,
+            VbDispatchOp::FuncReq { request_id: 7 },
+            VbDispatchOp::Ping { tag: 3, nonce: 4 },
+        ] {
+            assert_eq!(
+                dispatch(&mut fresh, op),
+                Ok(VbDispatchEvent::Accepted {
+                    op,
+                    negotiated: granted,
+                }),
+                "fresh epoch {op:?}"
+            );
+        }
+        assert_eq!(
+            dispatch(&mut fresh, VbDispatchOp::FuncResp { request_id: 7 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 7,
+                negotiated: granted,
+            }),
+            "fresh epoch completes the old id"
+        );
+        assert_eq!(
+            dispatch(&mut fresh, VbDispatchOp::Pong { tag: 3, nonce: 4 }),
+            Ok(VbDispatchEvent::PongCompleted {
+                tag: 3,
+                nonce: 4,
+                negotiated: granted,
+            }),
+            "fresh epoch completes the old ping pair"
+        );
+        assert_eq!(fresh.export_id(), 1, "fresh epoch mints 1 again");
+        assert_eq!(fresh.next_export_id, 2);
+        assert_eq!(fresh.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(fresh.outstanding_ping(), None);
+        // Epochs are independent: the closed session is unmoved.
+        assert_eq!(session.state(), VbSessionState::Closed);
+        assert_eq!(session.next_export_id, 2);
+    }
 }
