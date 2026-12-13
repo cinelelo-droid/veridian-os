@@ -470,7 +470,7 @@ mod tests {
         assert_eq!(mine, 12, "10 defect pins + 2 self-referential needles");
         // Re-aim (s06/mem): sibling base 1_717 (live 1,729 total - own 12).
         assert_eq!(sites, 1_717 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 177_554 /* Re-aim (lane8): 177_232 -> 177_554 */, "kernel/src total loc");
+        assert_eq!(dir_loc("kernel/src"), 177_572 /* Re-aim (p8): 177_554 -> 177_572 (+15 bootstrap_slot R2, +3 vmexit_stub cld) */ /* Re-aim (lane8): 177_232 -> 177_554 */, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

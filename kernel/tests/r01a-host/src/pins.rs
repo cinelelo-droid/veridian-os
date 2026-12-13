@@ -85,7 +85,7 @@ pub const CAPABILITY_RS_LOC: usize = 685;
 pub const CNODE_RS_LOC: usize = 248;
 pub const TRANSFER_POLICY_RS_LOC: usize = 9;
 pub const INIT_LOADER_RS_LOC: usize = 5_520;
-pub const LIBVERIDIAN_SYSCALLS_RS_LOC: usize = 2_367;
+pub const LIBVERIDIAN_SYSCALLS_RS_LOC: usize = 2_370; // Re-aim (p8): 2_367 -> 2_370 (+3 vcpu_run/vm_reset r8/r10 clobbers)
 /// The harness's own `lib.rs`, including the `mod pins;` declaration.
 pub const R01A_LIB_RS_LOC: usize = 32_268;
 /// `lib.rs`: lines starting with `pub mod r_`.
