@@ -4,6 +4,20 @@
 use core::panic::PanicInfo;
 use libveridian::ipc::{LookupRequest, OP_LOOKUP, OP_REGISTER, RegisterRequest};
 use libveridian::syscalls::{ipc_receive, ipc_reply_recv, log_delivered_argv, print};
+fn print_u64(mut v: u64) {
+    if v == 0 {
+        print("0");
+        return;
+    }
+    let mut buf = [0u8; 20];
+    let mut i = buf.len();
+    while v != 0 {
+        i -= 1;
+        buf[i] = b'0' + (v % 10) as u8;
+        v /= 10;
+    }
+    print(unsafe { core::str::from_utf8_unchecked(&buf[i..]) });
+}
 use libveridian::types::{
     CHILD_CSPACE_REGISTRY_SLOT, CapRights, CapType, Capability, MessageRegisters, RecvOutput,
 };
@@ -60,6 +74,9 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
                 if let Some(req) = RegisterRequest::from_message(&msg) {
                     if out.extra_caps_count > 0 {
                         let cap_cptr = out.cap_slots[0];
+                        print("[registry] register cap slot=");
+                        print_u64(cap_cptr);
+                        print("\n");
                         if !registry.register(req.name.into_words(), cap_cptr) {
                             status = 3; // REGISTRY_FULL
                         }
