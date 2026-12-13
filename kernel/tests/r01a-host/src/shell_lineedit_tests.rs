@@ -2618,3 +2618,61 @@ fn wave47_spaces_only_line_submits_empty_without_history() {
     assert_eq!(submit(&mut ed), b"");
     assert_eq!(ed.history_len(), 0);
 }
+
+// Wave47 (Lane 1, trailing-space follow-up): exact-byte verbs with
+// trailing spaces ("help ", "mem ", "ps ", "cap ") submitted verbatim
+// and fell to Unknown in guest dispatch, while ls/cat parsers and the
+// "echo " prefix already tolerated them. Submit now strips trailing
+// spaces too — except on an "echo " line, where they are payload.
+#[test]
+fn wave47_trailing_spaces_stripped_at_submit() {
+    for (typed_line, want, outcome) in [
+        (b"help ".as_slice(), b"help".as_slice(), "help"),
+        (b"help    ".as_slice(), b"help".as_slice(), "help"),
+        (b"mem ".as_slice(), b"mem".as_slice(), "mem"),
+        (b"ps  ".as_slice(), b"ps".as_slice(), "ps"),
+        (b"cap ".as_slice(), b"cap".as_slice(), "cap"),
+        (b"ls ".as_slice(), b"ls".as_slice(), "ls"),
+        (b"ls /a   ".as_slice(), b"ls /a".as_slice(), "ls"),
+        (b"cat /f  ".as_slice(), b"cat /f".as_slice(), "cat"),
+        // Leading + trailing together canonicalize to the bare verb.
+        (b"  help  ".as_slice(), b"help".as_slice(), "help"),
+        // Unknown verbs canonicalize too; still Unknown, cleaner echo.
+        (b"foo   ".as_slice(), b"foo".as_slice(), "unknown"),
+    ] {
+        let mut ed = LineEditor::new();
+        typed(&mut ed, typed_line);
+        let submitted = submit(&mut ed);
+        assert_eq!(submitted, want, "submit of {typed_line:?}");
+        assert_eq!(dispatch_outcome(&submitted), outcome);
+        // History holds the canonical form, not the padded typing.
+        assert_eq!(ed.history_entry(0), Some(want));
+    }
+    // Routed path (guest wiring) behaves identically.
+    let mut ed = LineEditor::new();
+    assert_eq!(routed_line_submit(&mut ed, b"help "), b"help");
+}
+
+#[test]
+fn wave47_echo_trailing_spaces_are_payload_verbatim() {
+    // Payload trailing spaces survive submit byte-exact.
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"echo hi  ");
+    assert_eq!(submit(&mut ed), b"echo hi  ");
+    assert_eq!(ed.history_entry(0), Some(b"echo hi  ".as_slice()));
+    // "echo" + spaces only: payload is spaces, preserved (guest
+    // prints them), not collapsed to bare echo.
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"echo   ");
+    let submitted = submit(&mut ed);
+    assert_eq!(submitted, b"echo   ");
+    assert_eq!(dispatch_outcome(&submitted), "echo-msg");
+    // Leading strip still applies before the echo check.
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"  echo hi ");
+    assert_eq!(submit(&mut ed), b"echo hi ");
+    // A verb merely starting with "echo" is not payload-bearing.
+    let mut ed = LineEditor::new();
+    typed(&mut ed, b"echox  ");
+    assert_eq!(submit(&mut ed), b"echox");
+}
