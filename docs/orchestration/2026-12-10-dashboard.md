@@ -27,3 +27,11 @@
 - Não entrou: `orch3/lane6-boot` (contadores de diagnóstico; P0 em curso).
 - Em curso: L6 P0 (Opus), L1 defeitos de input, L2 núcleo de persistência, L12 `assistant` em boot (Sonnet).
 - P0 neste contentor: o smoke da L7 passou à primeira (o P0 reproduzia-se no host dos lanes com host parado).
+
+## Sessão 12–13/12 — lotes 4 a 7 (arquitecto)
+
+- Lote 4 (`574c036e9`): L2 `crates/blkfs-core` (FS persistente, 16 testes host; overwrite in-place não atómico, documentado).
+- Lote 5 (`e7fc55b4d`, `3943317ff`): L12 `assistant` responde em boot (`--with-assistant`, 512 MiB, `[ASK] t1 emitted=80`, TCG-local). L2 `disk:` persistente: domínio `blkfs`, lease HELLO…CLOSE no `vfs_server` (autorizado pelo utilizador), driver blk já não lapsa o pull de quem tem a sessão por um op estrangeiro recusado (contrato D3 emendado). Gate: smoke + `--disk-probe write` + `--disk-probe read` no mesmo disco, PASS ×3.
+- Lote 6 (`7d3fd5339`): **P0 corrigido** (L6, F-L6-TICK-STARVE): o one-shot do LAPIC era reprogramado em cada troca e nunca disparava → relógio parado. Base 0/5 vs correção 10/10 sob `-icount shift=2`; 20/20 TCG normal.
+- Lote 7 (`cec0ef82a`): L1 defeitos de input D1–D5 + Ctrl-C em `run` (crate `line-edit`, 19 testes host; provas de input no smoke). O gate apanhou uma regressão de integração: `shell.elf` recusado (`staging demand 96 exceeds declared span 1340..1435`) — janela alargada para 1340..1445. Smoke ainda exigia provas de edição no modo `--disk-probe` — corrigido. Gate PASS ×3.
+- Em curso: L3 ciclo de vida (tabela de processos reciclável; 20 ciclos exit BOOTED), L8 suíte r01a não compila no topo + triagem A, L9 regressão `-icount` do P0, L1 sessão interativa (`tools/interactive-session.sh`).
