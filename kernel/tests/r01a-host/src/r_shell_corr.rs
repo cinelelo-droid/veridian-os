@@ -92,13 +92,25 @@ mod tests {
     fn f1_con_read_line_typed_refusal_anchors() {
         let shell = read_anchor(SHELL);
         let body = region(&shell, "fn con_read_line");
+        // Re-aim (L1): `letmutover=false;` -> delegation to line_edit; the
+        // over/erase/disarm arms live in crates/line-edit/src/editor.rs
+        // (checked below) and are exercised by its behaviour tests.
+        let ed = flat(&read_anchor("crates/line-edit/src/editor.rs"));
         for needle in [
-            "letmutover=false;",
-            "over=true;let_=con_write(con,b\"\\x08\\x08\");",
-            "0x08|0x7f=>{iflen>0{len-=1;over=false;",
-            "b'\\r'|b'\\n'=>{ifover{refuse_line(con,\"linetoolong\");returnusize::MAX;}returnlen;}",
-            // The pre-fix silent-drop posture is gone.
-            "0x20..=0x7e=>{iflen<buf.len(){buf[len]=byte;len+=1;}else{over=true;",
+            "self.over=true;",
+            "Event::Refuse",
+            "out.extend(b\"\\x08\\x08\");",
+            "0x08|0x7f=>{ifself.cur>0{",
+            "self.over=false;",
+            "b'\\r'|b'\\n'=>{ifself.over{returnEvent::Refuse;}returnEvent::Done(self.len);}",
+            "ifself.len>=buf.len(){",
+        ] {
+            assert!(ed.contains(needle), "line-edit editor lost `{needle}`");
+        }
+        for needle in [
+            "line_edit::LineEditor::new(PROMPT,",
+            "line_edit::Event::Refuse=>{refuse_line(con,\"linetoolong\");returnusize::MAX;}",
+            "line_edit::Event::Done(n)=>returnn,",
         ] {
             assert!(body.contains(needle), "con_read_line lost `{needle}`");
         }

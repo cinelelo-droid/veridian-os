@@ -143,67 +143,19 @@ fn uart_write_byte(byte: u8) -> bool {
 /// ~87µs on the wire; the bound covers a full FIFO drain with margin.
 const TX_SPIN_BOUND: u32 = 1 << 16;
 
-/// e2e-platform: the interactive echo policy -- the wire mirrors
-/// what a cooked tty would show for one drained byte.
-///   - `\r`/`\n` echo as exactly one CRLF pair: a terminal's Enter
-///     must drop the cursor to a fresh line, not just column 0, and
-///     the `\n` of a `\r\n` pair must not double the break;
-///   - bytes of an ESC-initiated sequence (CSI `ESC [`, SS3 `ESC O`
-///     -- arrow keys, Home/End/Del, F-keys) never echo: a real
-///     terminal would run them as cursor/screen commands and desync
-///     the display from the line the shell edits. The bytes still
-///     enter the ring; the line discipline drops the same sequence;
-///   - every other byte echoes verbatim -- the erase accounting the
-///     line discipline runs (`\x08 \x08` per backspace) stays 1:1.
-static mut ECHO_TERM: u8 = 0; // last line-terminator byte echoed
-static mut ECHO_ESC: u8 = 0; // 0: none, 1: ESC seen, 2: in CSI/SS3
+/// L1 (1.2): the interactive echo policy lives in `line_edit::EchoState`
+/// (host-tested): printable ASCII and one CRLF per line break echo;
+/// control bytes (DEL/BS/^C/^U/^L/TAB), ESC key reports and 8-bit
+/// bytes never echo -- the shell draws its own erase/cursor updates
+/// (D2). `rx_echo` is only called for bytes the ring accepted (D3), so
+/// the echo's ESC parser sees exactly the stream the shell's does.
+static mut ECHO: line_edit::EchoState = line_edit::EchoState::new();
 
 fn rx_echo(byte: u8) {
-    unsafe {
-        if ECHO_ESC != 0 {
-            ECHO_ESC = match ECHO_ESC {
-                1 => {
-                    if byte == 0x1b {
-                        1
-                    } else if byte == b'[' || byte == b'O' {
-                        2
-                    } else {
-                        0
-                    }
-                }
-                _ => {
-                    if (0x40..=0x7e).contains(&byte) {
-                        0
-                    } else {
-                        2
-                    }
-                }
-            };
-            return;
-        }
-        if byte == 0x1b {
-            ECHO_ESC = 1;
-            return;
-        }
-        match byte {
-            b'\r' => {
-                let _ = uart_write_byte(b'\r');
-                let _ = uart_write_byte(b'\n');
-                ECHO_TERM = b'\r';
-            }
-            b'\n' => {
-                if ECHO_TERM == b'\r' {
-                    ECHO_TERM = 0;
-                } else {
-                    let _ = uart_write_byte(b'\r');
-                    let _ = uart_write_byte(b'\n');
-                }
-            }
-            _ => {
-                ECHO_TERM = 0;
-                let _ = uart_write_byte(byte); // echo -- the wire sees the byte come back
-            }
-        }
+    let mut out = line_edit::Out::new();
+    unsafe { (&mut *(&raw mut ECHO)).echo(byte, &mut out) };
+    for &b in out.as_slice() {
+        let _ = uart_write_byte(b); // echo -- the wire sees the byte come back
     }
 }
 
@@ -213,8 +165,14 @@ fn uart_drain_rx() -> u32 {
     let mut n = 0u32;
     while inb(UART_BASE + UART_LSR) & LSR_DR != 0 {
         let byte = inb(UART_BASE + UART_DATA);
-        rx_push(byte);
-        rx_echo(byte);
+        // D3: echo only what the ring accepts -- a byte the shell will
+        // never receive must never show on the wire. The echo goes out
+        // BEFORE the push so the shell's own redraw (written after it
+        // reads the byte) is ordered behind the echo.
+        if rx_has_room() {
+            rx_echo(byte);
+            rx_push(byte);
+        }
         n += 1;
         // F-L1-RXTRACE-1: the per-byte diagnostic is a debug channel, not
         // session output. It is a SYS_PRINT (print_domain → always-wire,
@@ -240,10 +198,16 @@ fn uart_drain_rx() -> u32 {
 
 // ── RX ring (SPSC — rx thread produces, provider consumes) ─────────
 
-const RX_CAP: usize = 256;
+// D3: sized for a paste burst (a 400-byte paste used to overrun 256 and
+// drop mid-line); the shell drains it one READ at a time.
+const RX_CAP: usize = 2048;
 static mut RX_BUF: [u8; RX_CAP] = [0; RX_CAP];
 static RX_HEAD: AtomicUsize = AtomicUsize::new(0);
 static RX_TAIL: AtomicUsize = AtomicUsize::new(0);
+
+fn rx_has_room() -> bool {
+    (RX_HEAD.load(Ordering::Relaxed) + 1) % RX_CAP != RX_TAIL.load(Ordering::Acquire)
+}
 
 fn rx_push(byte: u8) {
     let head = RX_HEAD.load(Ordering::Relaxed);
