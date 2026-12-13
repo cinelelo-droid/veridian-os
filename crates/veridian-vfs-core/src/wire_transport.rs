@@ -10342,4 +10342,132 @@ mod tests {
         );
         queue_raw_assert_drained(&t);
     }
+
+    // Integrated queue serve stale-handle aliasing (wave47 lane2,
+    // third task): after Close, opening a DIFFERENT file must not
+    // resurrect the stale handle value, and every operation
+    // through the stale handle (Read, Write with trailer, Seek,
+    // Stat, Close) is refused BadHandle without touching either
+    // file. Stale rejection was pinned at the typed server level
+    // (test_server_stale_handle_rejected) and closed-handle
+    // refusals on the queue path in wave44/47, but no queue test
+    // closed, reopened another file, and then drove the stale
+    // handle -- the aliasing shape a guest could actually hit.
+    #[test]
+    fn serve_queue_stale_handle_after_close_reopen_refused_no_alias() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let ha = queue_raw_create_file(&mut t, pid, 6401, b"/stale-a");
+        queue_raw_write_trailer(&mut t, pid, 6402, ha, b"HELLO");
+
+        // Close file A; ha is stale from here on.
+        let frame = serve_frame(VfsOpcode::Close, 6403, pid, ha, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Close);
+        assert_eq!(r.request_id, 6403);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        queue_raw_assert_drained(&t);
+
+        // Open a different file B. Handle values are monotonic and
+        // never reused (only table slots recycle), so the fresh
+        // handle cannot alias the stale one.
+        let hb = queue_raw_create_file(&mut t, pid, 6404, b"/stale-b");
+        assert_ne!(hb, ha);
+        assert!(hb.raw() > ha.raw());
+        queue_raw_write_trailer(&mut t, pid, 6405, hb, b"WORLD");
+
+        // Stale Read: BadHandle, zero bytes, no data trailer.
+        let frame = serve_frame(VfsOpcode::Read, 6406, pid, ha, 5, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Read);
+        assert_eq!(r.request_id, 6406);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsError::BadHandle.to_result_code().raw());
+        assert_eq!(r.payload_size, 0);
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        queue_raw_assert_drained(&t);
+
+        // Stale Write with a well-formed trailer: BadHandle, and
+        // the trailer is consumed, not left queued.
+        let frame = serve_frame(VfsOpcode::Write, 6407, pid, ha, 5, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        queue_raw_send(&mut t, &encode_data_ok(b"PWNED"));
+        t.pump(Some(5)).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Write);
+        assert_eq!(r.request_id, 6407);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsError::BadHandle.to_result_code().raw());
+        assert_eq!(r.payload_size, 0);
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        queue_raw_assert_drained(&t);
+
+        // Stale Seek, Stat and Close: BadHandle, zero payload
+        // size. Seek/Stat refusals carry an 8-byte zeroed payload;
+        // the Close refusal payload is empty.
+        for (rid, opcode, aux0, aux1) in [
+            (6408u64, VfsOpcode::Seek, 0u64, SeekWhence::Set.raw() as u64),
+            (6409, VfsOpcode::Stat, 0, 0),
+            (6410, VfsOpcode::Close, 0, 0),
+        ] {
+            let frame = serve_frame(opcode, rid, pid, ha, aux0, aux1, b"", None);
+            queue_raw_send(&mut t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(&mut t);
+            assert_eq!(r.opcode, opcode);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, pid);
+            assert_eq!(r.result.raw(), VfsError::BadHandle.to_result_code().raw());
+            assert_eq!(r.payload_size, 0);
+            if opcode == VfsOpcode::Close {
+                assert!(r.payload.is_empty());
+            } else {
+                assert_eq!(get_u64(&r.payload, 0), 0);
+            }
+            queue_raw_assert_drained(&t);
+        }
+
+        // File B is untouched by every stale operation: size and
+        // offset still reflect only its own write, contents are
+        // still WORLD (the stale PWNED write landed nowhere).
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 6411, hb), 5);
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, 6412, hb), 5);
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 6413, hb, 5),
+            b"WORLD".to_vec()
+        );
+        queue_raw_assert_drained(&t);
+
+        // File A is likewise untouched: reopening it RDONLY reads
+        // back the original HELLO under yet another fresh handle.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            6415,
+            pid,
+            VfsHandle::INVALID,
+            u64::from(OpenFlags::RDONLY.raw()),
+            0,
+            b"/stale-a",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Open);
+        assert_eq!(r.request_id, 6415);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let rh = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_ne!(rh, ha);
+        assert_ne!(rh, hb);
+        queue_raw_assert_drained(&t);
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 6416, rh, 5),
+            b"HELLO".to_vec()
+        );
+        queue_raw_assert_drained(&t);
+    }
 }
