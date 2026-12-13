@@ -1,0 +1,13 @@
+[package]
+name = "blkfs-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Persistent flat filesystem core (disk: namespace, D2 format); no_std, host testable"
+
+[lib]
+name = "blkfs_core"
+path = "src/lib.rs"
+
+[dependencies]

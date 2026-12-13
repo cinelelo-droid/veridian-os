@@ -2542,6 +2542,19 @@ static UNACCOUNTED_TICK_US: [AtomicU64; CORE_QUEUE_COUNT] =
 static LAST_TICK_TSC: [AtomicU64; CORE_QUEUE_COUNT] =
     [const { AtomicU64::new(0) }; CORE_QUEUE_COUNT];
 
+/// L6 P0 (F-L6-TICK-STARVE) evidence counter: `execute_switch` re-arms of
+/// the LAPIC oneshot since the last timer tick that held the queue.
+/// Reset by every held `timer_tick`; `execute_switch` reports a starved
+/// tick (one line per 4x growth, from `TICK_STARVE_FIRST_REPORT`). Silent
+/// while ticks keep arriving; two relaxed atomics per switch. Kept after
+/// the fix as the tripwire for any future re-arm path that postpones the
+/// tick (post-claim the line lands in the UART held ring).
+static SWITCH_ARMS_SINCE_TICK: [AtomicU64; CORE_QUEUE_COUNT] =
+    [const { AtomicU64::new(0) }; CORE_QUEUE_COUNT];
+static TICK_STARVE_NEXT_REPORT: [AtomicU64; CORE_QUEUE_COUNT] =
+    [const { AtomicU64::new(TICK_STARVE_FIRST_REPORT) }; CORE_QUEUE_COUNT];
+const TICK_STARVE_FIRST_REPORT: u64 = 4096;
+
 /// fix-w25-sched-smp (F-SCHED-7): microseconds of the most recent
 /// post-lock tail (timer drain + migration reaper + execute_switch)
 /// that ran inside the NEXT armed interval. The next tick subtracts
@@ -2765,6 +2778,8 @@ pub fn timer_tick(_tick: u64) {
         // (failed arms included), so `carried` is subsumed on the
         // measured arm and only floors a degenerate delta / the first
         // tick before a watermark exists.
+        SWITCH_ARMS_SINCE_TICK[cpu].store(0, Ordering::Relaxed);
+        TICK_STARVE_NEXT_REPORT[cpu].store(TICK_STARVE_FIRST_REPORT, Ordering::Relaxed);
         let now = crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc();
         let prev = LAST_TICK_TSC[cpu].swap(now, Ordering::AcqRel);
         let carried = UNACCOUNTED_TICK_US[cpu].swap(0, Ordering::AcqRel);
@@ -3060,6 +3075,21 @@ pub fn schedule_next_timer(q: &mut CoreQueue) {
         }
     }
 
+    // F-L6-TICK-STARVE (lane 6, P0): never postpone a pending tick.
+    // `local_ticks` (and the published `sched_now_us`) advance only when
+    // the one-shot actually fires, and every arm restarts the LAPIC
+    // countdown. `execute_switch` re-arms on every switch with the
+    // incoming thread's full budget (a yield replenishes it) or a head
+    // delay measured from the stale `local_ticks`, so switches faster than
+    // the delay (top-priority threads yield-looping: init, console,
+    // bootcheck's reg-doomed observer) pushed the tick out forever: the
+    // clock froze, no armed IPC deadline could lapse, and the observer
+    // starved the registry indefinitely (shell wedged in
+    // `fs_open("tmpfs")`). Keep the earlier pending expiry instead; the
+    // tick paths always find the one-shot fired (count 0) and re-arm.
+    if delay != 0 && crate::arch::x86_64::oneshot_pending_within(delay) {
+        return;
+    }
     q.last_programmed_delay = delay;
     #[cfg(feature = "sched-clock-probe")]
     sclk::note_arm(delay, arm_src);
@@ -3221,6 +3251,40 @@ pub fn yield_now() {
         execute_switch(pending);
     }
     restore_interrupts(irq_was_enabled);
+}
+
+/// L6 P0 (F-L6-TICK-STARVE): one wire line when the switch re-arms since
+/// the last held tick cross the next report bound (4096, then x4). Runs
+/// in `execute_switch` outside any queue lock and only on a non-IRQ
+/// switch (syscall block/yield paths).
+fn tick_starve_report(cpu: usize, old_idx: usize, new_idx: usize) {
+    let n = SWITCH_ARMS_SINCE_TICK[cpu].load(Ordering::Relaxed);
+    let bound = TICK_STARVE_NEXT_REPORT[cpu].load(Ordering::Relaxed);
+    if n < bound {
+        return;
+    }
+    TICK_STARVE_NEXT_REPORT[cpu].store(bound.saturating_mul(4), Ordering::Relaxed);
+    let (local, head, timers, delay) = {
+        let q = CORE_QUEUES[cpu].lock();
+        (
+            q.local_ticks,
+            q.timer_queue.peek().map(|e| e.deadline).unwrap_or(0),
+            q.timer_queue.len(),
+            q.last_programmed_delay,
+        )
+    };
+    crate::serial_println!(
+        "[SCHED] TICK_STARVED cpu={} switch_arms_since_tick={} old={} new={} local={} published={} head={} timers={} last_delay={}",
+        cpu,
+        n,
+        old_idx,
+        new_idx,
+        local,
+        crate::syscall::sched_now_us(),
+        head,
+        timers,
+        delay
+    );
 }
 
 /// fix-w25-sched-smp (F-SCHED-4): vector-250 preemption IPI arm --
@@ -6976,6 +7040,10 @@ fn execute_switch(pending: PendingSwitch) {
         {
             let mut q = CORE_QUEUES[cpu].lock();
             schedule_next_timer(&mut q);
+        }
+        SWITCH_ARMS_SINCE_TICK[cpu].fetch_add(1, Ordering::Relaxed);
+        if !IN_IRQ_SWITCH[cpu].load(Ordering::Acquire) {
+            tick_starve_report(cpu, old_idx, new_idx);
         }
 
         if cfg!(debug_assertions) {

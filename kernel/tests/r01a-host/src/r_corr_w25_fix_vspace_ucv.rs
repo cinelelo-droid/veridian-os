@@ -286,10 +286,16 @@ mod tests {
     /// Re-derived from `kernel/src/mm/vmm.rs`: the doc names
     /// the VMM.lock() caller class verbatim
     /// (`VMM.lock() callers of the *_no_flush`), cites the
-    /// audited call sites, the falsified ecam.rs clause is
-    /// gone, and the twins still take no EDIT lock internally
-    /// (the chosen arm is doc honesty -- the mechanism was
-    /// already sound via same-tree disjointness).
+    /// audited call sites, and the falsified ecam.rs clause is
+    /// gone.
+    ///
+    /// Re-aim (L7, task 7.1 leo7 F-5): `map_page_no_flush` now takes
+    /// PAGE_TABLE_EDIT_LOCK internally (was: twins take no lock, doc-
+    /// honesty arm), with `map_page_no_flush_locked` as the no-re-take
+    /// leg for the caller already holding EDIT. `unmap_page_no_flush`
+    /// still takes no lock of its own. Call-site cites follow the
+    /// current tree (amd_vi.rs:672, intel_vtd.rs:1896,
+    /// mm/mod.rs:194/199/372).
     #[test]
     fn corr_rev3_coverage_contract_honest() {
         let vmm = read_anchor(VMM_RS);
@@ -298,9 +304,9 @@ mod tests {
             "doc does not name the VMM.lock() caller class"
         );
         for needle in [
-            "amd_vi.rs:581",
-            "intel_vtd.rs:1764",
-            "mm/mod.rs:176/181/336",
+            "amd_vi.rs:672",
+            "intel_vtd.rs:1896",
+            "mm/mod.rs:194/199/372",
             "PAGE_TABLE_EDIT_LOCK",
         ] {
             assert!(vmm.contains(needle), "coverage doc missing {needle}");
@@ -309,15 +315,17 @@ mod tests {
             !vmm.contains("ecam.rs"),
             "the falsified ecam.rs caller clause survives"
         );
-        // Doc-honesty arm confirmed: the twins keep taking no
-        // lock of their own (the contract is per-caller-class
-        // disjointness, not an internal EDIT hold).
+        // Re-aim (L7, task 7.1): the map twin takes EDIT internally;
+        // its _locked leg and the unmap twin take none of their own.
         let map_nf = span(&vmm, "fn map_page_no_flush", "\n    }\n");
+        let map_locked = span(&vmm, "fn map_page_no_flush_locked", "\n    }\n");
         let unmap_nf = span(&vmm, "fn unmap_page_no_flush", "\n    }\n");
         assert!(
-            !map_nf.contains("PAGE_TABLE_EDIT_LOCK.lock()")
+            map_nf.contains("PAGE_TABLE_EDIT_LOCK.lock()")
+                && !map_locked.contains("PAGE_TABLE_EDIT_LOCK.lock()")
                 && !unmap_nf.contains("PAGE_TABLE_EDIT_LOCK.lock()"),
-            "an internal EDIT hold appeared -- the doc arm moved"
+            "EDIT coverage moved: map twin must lock, _locked leg and \
+             unmap twin must not re-take"
         );
     }
 
