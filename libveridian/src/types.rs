@@ -27,6 +27,13 @@ pub const CHILD_CSPACE_VIRTIO_DEVICE_SLOT: u64 = 320;
 pub const CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT: u64 = 256;
 pub const CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT: u64 = 272;
 pub const CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT: u64 = 288;
+/// Dedicated cspace root for each LLM worker, minted READ-only into the
+/// parent agent so it can pass the root to `tcb_configure` without the
+/// worker inheriting the agent's full cspace (wave47 lane7). Worker-local
+/// authority is exactly start-notification READ + done-notification WRITE.
+pub const CHILD_CSPACE_LLM_WORKER_CSPACE_ROOT_BASE_SLOT: u64 = 304;
+pub const LLM_WORKER_START_NOTIF_LOCAL_SLOT: u64 = 1;
+pub const LLM_WORKER_DONE_NOTIF_LOCAL_SLOT: u64 = 2;
 pub const LLM_WORKER_COUNT: usize = 3;
 
 /// Core object types.

@@ -21,6 +21,11 @@
 //! (least-privilege / capability-isolation violation, same
 //! class as pre-F1 VFS server); not a kernel bug.
 //!
+//! Second sweep: LLM workers fixed the same way (dedicated roots,
+//! locals 1/2 = start READ / done WRITE); registry/llm/vision/virtio
+//! already spawn into fresh loader cnodes and roottask/provider_svc
+//! into ADR-0005 minimal roots -- safe by construction, pinned below.
+//!
 //! SAFE BY CONSTRUCTION (remaining 8 sites / 5 TCBs): all are
 //! short-lived init-internal validation threads, deleted in
 //! the same validate_* function, or (AUX_TCB_TEST) a configure
@@ -224,4 +229,125 @@ fn lane7_wave47_sec_remaining_zero_sites_disposition_pin() {
         0,
         "KB driver long-lived (wave47)"
     );
+}
+
+#[test]
+fn lane7_wave47_sec_long_lived_authority_sweep_pin() {
+    // Second sweep (wave47): every other long-lived authority holder.
+    // FIXED here: LLM workers (3, never deleted, `-> !`) were configured
+    // with cspace 0 and inherited the llm_agent root -- self TCB WRITE,
+    // registry WRITE, self endpoint RW|GRANT, scratch frame all-rights,
+    // every worker TCB/notification -- although a worker only waits its
+    // start notification and signals the done notification. Same
+    // least-privilege class as AI/KB; severity high if a worker (which
+    // runs matmul over job pointers) is compromised.
+    let loader = source_pins::read_anchor("init/src/loader.rs");
+    let llm = source_pins::read_anchor("llm_agent/src/main.rs");
+    let types = source_pins::read_anchor("libveridian/src/types.rs");
+    let consumer = source_pins::read_anchor("kernel/src/component/consumer.rs");
+    let main = source_pins::read_anchor("init/src/main.rs");
+
+    for needle in [
+        "pub const CHILD_CSPACE_LLM_WORKER_CSPACE_ROOT_BASE_SLOT: u64 = 304;",
+        "pub const LLM_WORKER_START_NOTIF_LOCAL_SLOT: u64 = 1;",
+        "pub const LLM_WORKER_DONE_NOTIF_LOCAL_SLOT: u64 = 2;",
+    ] {
+        assert_eq!(
+            count(&types, needle),
+            1,
+            "worker root const: {needle} (wave47)"
+        );
+    }
+
+    // Loader builds each worker root fail-closed: retype radix 6, mint
+    // start READ local 1, done WRITE local 2, root READ into agent.
+    let block = window(
+        &loader,
+        "if safetensors_data.is_some() {",
+        "let phoff = ehdr.e_phoff as usize;",
+    );
+    for needle in [
+        "let worker_cnode_root_base = 3618 + agent_idx * 32;",
+        "retype_cnode_into(worker_root_slot, 6)",
+        "libveridian::types::LLM_WORKER_START_NOTIF_LOCAL_SLOT,\n                    libveridian::types::CapRights::READ.0,",
+        "libveridian::types::LLM_WORKER_DONE_NOTIF_LOCAL_SLOT,\n                    libveridian::types::CapRights::WRITE.0,",
+        "libveridian::types::CHILD_CSPACE_LLM_WORKER_CSPACE_ROOT_BASE_SLOT + worker,\n                    libveridian::types::CapRights::READ.0,",
+        "Failed to build LLM worker cspace root",
+    ] {
+        assert_eq!(
+            count(block, needle),
+            1,
+            "worker root build: {needle} (wave47)"
+        );
+    }
+
+    // Agent configures workers with the dedicated root, never zero;
+    // worker entry authority is exactly locals 1/2.
+    assert_eq!(
+        count(
+            &llm,
+            "CHILD_CSPACE_LLM_WORKER_CSPACE_ROOT_BASE_SLOT + worker as u64,"
+        ),
+        1,
+        "worker configure dedicated root (wave47)"
+    );
+    let entry = window(
+        &llm,
+        "extern \"C\" fn microtensor_worker_entry() -> ! {",
+        "fn process_worker_job(",
+    );
+    assert_eq!(
+        count(entry, "LLM_WORKER_START_NOTIF_LOCAL_SLOT"),
+        1,
+        "worker wait local (wave47)"
+    );
+    assert_eq!(
+        count(entry, "LLM_WORKER_DONE_NOTIF_LOCAL_SLOT"),
+        1,
+        "worker signal local (wave47)"
+    );
+    assert_eq!(
+        count(entry, "CHILD_CSPACE_"),
+        0,
+        "worker entry names no agent slots (wave47)"
+    );
+    assert_eq!(
+        count(&llm, "tcb_delete("),
+        0,
+        "LLM workers long-lived (wave47)"
+    );
+
+    // SAFE BY CONSTRUCTION -- already dedicated roots, no init inheritance:
+    // registry/llm/vision via spawn_agent and virtio-blk via
+    // spawn_virtio_driver each get a fresh radix-12 cnode passed as the
+    // configure cspace; roottask/provider_svc (and exit/ipc components)
+    // get the ADR-0005 minimal root from the component consumer.
+    assert_eq!(
+        count(&loader, "retype_cnode_into(cnode_slot, 12)"),
+        2,
+        "agent+virtio dedicated roots (wave47)"
+    );
+    assert_eq!(
+        count(&loader, "cnode_slot,\n            arg_ptr,")
+            + count(&loader, "cnode_slot,\n        arg_ptr,"),
+        2,
+        "agent+virtio configure roots (wave47)"
+    );
+    assert_eq!(
+        count(&consumer, "create_minimal_root_cspace()"),
+        1,
+        "component minimal root (wave47)"
+    );
+    for call in [
+        "spawn_agent(registry_data, None, 0, true)",
+        "spawn_agent(agent_data, safetensors_data, 1, false)",
+        "spawn_agent(agent_data, None, 2, false)",
+        "spawn_virtio_driver(driver_data)",
+    ] {
+        assert_eq!(
+            count(&main, call),
+            1,
+            "long-lived spawn door: {call} (wave47)"
+        );
+    }
 }

@@ -415,6 +415,31 @@ pub fn spawn_agent(
     if safetensors_data.is_some() {
         let worker_tcb_root_base = 3500 + agent_idx * 32;
         let worker_notif_root_base = 3600 + agent_idx * 32;
+        // Wave47 lane7: each long-lived LLM worker gets a dedicated
+        // cspace root (init slots 3650..3652 for agent_idx 1) holding
+        // only its start notification (READ, local 1) and the shared
+        // done notification (WRITE, local 2). Previously workers were
+        // configured with cspace 0 and inherited the agent's full root
+        // (self TCB, registry, self endpoint GRANT, scratch frame with
+        // all rights, every worker TCB/notification).
+        let worker_cnode_root_base = 3618 + agent_idx * 32;
+        let done_notif_root_slot =
+            worker_notif_root_base + libveridian::types::LLM_WORKER_COUNT as u64;
+        if retype_notification(done_notif_root_slot) == u64::MAX {
+            print("[loader] Failed to allocate LLM done notification\n");
+            return;
+        }
+        if cnode_mint(
+            done_notif_root_slot,
+            cnode_slot,
+            libveridian::types::CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT,
+            libveridian::types::CapRights::RW.0,
+            0,
+        ) == u64::MAX
+        {
+            print("[loader] Failed to inject LLM done notification\n");
+            return;
+        }
         for worker in 0..libveridian::types::LLM_WORKER_COUNT as u64 {
             let root_tcb_slot = worker_tcb_root_base + worker;
             let child_tcb_slot = libveridian::types::CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT + worker;
@@ -452,27 +477,36 @@ pub fn spawn_agent(
                 print("[loader] Failed to inject LLM worker notification\n");
                 return;
             }
-        }
 
-        let done_notif_root_slot =
-            worker_notif_root_base + libveridian::types::LLM_WORKER_COUNT as u64;
-        if retype_notification(done_notif_root_slot) == u64::MAX {
-            print("[loader] Failed to allocate LLM done notification\n");
-            return;
-        }
-        if cnode_mint(
-            done_notif_root_slot,
-            cnode_slot,
-            libveridian::types::CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT,
-            libveridian::types::CapRights::RW.0,
-            0,
-        ) == u64::MAX
-        {
-            print("[loader] Failed to inject LLM done notification\n");
-            return;
+            let worker_root_slot = worker_cnode_root_base + worker;
+            if retype_cnode_into(worker_root_slot, 6) == u64::MAX
+                || cnode_mint(
+                    root_notif_slot,
+                    worker_root_slot,
+                    libveridian::types::LLM_WORKER_START_NOTIF_LOCAL_SLOT,
+                    libveridian::types::CapRights::READ.0,
+                    0,
+                ) == u64::MAX
+                || cnode_mint(
+                    done_notif_root_slot,
+                    worker_root_slot,
+                    libveridian::types::LLM_WORKER_DONE_NOTIF_LOCAL_SLOT,
+                    libveridian::types::CapRights::WRITE.0,
+                    0,
+                ) == u64::MAX
+                || cnode_mint(
+                    worker_root_slot,
+                    cnode_slot,
+                    libveridian::types::CHILD_CSPACE_LLM_WORKER_CSPACE_ROOT_BASE_SLOT + worker,
+                    libveridian::types::CapRights::READ.0,
+                    0,
+                ) == u64::MAX
+            {
+                print("[loader] Failed to build LLM worker cspace root\n");
+                return;
+            }
         }
     }
-
     let phoff = ehdr.e_phoff as usize;
     let phnum = ehdr.e_phnum as usize;
 

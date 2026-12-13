@@ -14,10 +14,11 @@ use libveridian::syscalls::{
     thread_arg0, vspace_map_frame, wait, yield_now,
 };
 use libveridian::types::{
-    CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT, CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT,
+    CHILD_CSPACE_LLM_WORKER_CSPACE_ROOT_BASE_SLOT, CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT,
     CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT, CHILD_CSPACE_REGISTRY_SLOT,
     CHILD_CSPACE_SELF_ENDPOINT_SLOT, CapRights, CapType, Capability, LLM_WORKER_COUNT,
-    MessageRegisters, RecvOutput,
+    LLM_WORKER_DONE_NOTIF_LOCAL_SLOT, LLM_WORKER_START_NOTIF_LOCAL_SLOT, MessageRegisters,
+    RecvOutput,
 };
 
 extern crate alloc;
@@ -259,7 +260,9 @@ fn init_smp_workers() -> usize {
             microtensor_worker_entry as *const () as u64,
             stack_top,
             0,
-            0,
+            // Dedicated worker root (wave47 lane7); never inherit the
+            // agent's full cspace.
+            CHILD_CSPACE_LLM_WORKER_CSPACE_ROOT_BASE_SLOT + worker as u64,
         ) == u64::MAX
         {
             print("[llm_agent] worker tcb_configure failed\n");
@@ -300,7 +303,7 @@ extern "C" fn microtensor_worker_entry() -> ! {
     let worker_idx = raw_idx.saturating_sub(1);
     let worker_bit = 1u64 << worker_idx;
     print("[llm_worker] started\n");
-    let start_notif = CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT + worker_idx as u64;
+    let start_notif = LLM_WORKER_START_NOTIF_LOCAL_SLOT;
     WORKER_IDLE_BITS.fetch_or(worker_bit, Ordering::Release);
     WORKER_READY_BITS.fetch_or(worker_bit, Ordering::Release);
     let _ = wait(start_notif);
@@ -320,7 +323,7 @@ extern "C" fn microtensor_worker_entry() -> ! {
         process_worker_job(worker_idx);
         JOB_DONE_BITS.fetch_or(1u64 << worker_idx, Ordering::Release);
         print("[llm_worker] done\n");
-        let signal_result = signal(CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT, 1u64 << worker_idx);
+        let signal_result = signal(LLM_WORKER_DONE_NOTIF_LOCAL_SLOT, 1u64 << worker_idx);
         if signal_result == u64::MAX {
             print("[llm_worker] done signal failed\n");
         }
