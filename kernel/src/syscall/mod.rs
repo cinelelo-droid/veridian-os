@@ -334,7 +334,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     0
                 }
                 SendResult::Blocked => {
-                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                    if extra_words == 7 {
+                        if let Some(idx) = scheduler::current_thread_idx() {
+                            crate::serial_println!("[ipc] send park idx={}", idx);
+                        }
+                    }
+                    arm_ipc_timeout_from_frame(frame);
+                    scheduler::block_current(ThreadState::BlockedOnSend);
+                    if ipc_timed_out() {
+                        return SYS_ERR_IPC_TIMEOUT;
+                    }
                     let resumed_idx = match scheduler::current_thread_idx() {
                         Some(idx) => idx,
                         None => return u64::MAX,
@@ -344,7 +353,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             .flatten()
                             .unwrap_or(0);
                     if resumed_error == 0 && extra_words == 7 {
-                        crate::serial_println!("[ipc] send resume");
+                        let resumed_state = scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.state)
+                            .unwrap_or(ThreadState::Inactive);
+                        crate::serial_println!(
+                            "[ipc] send resume idx={} state={:?}",
+                            resumed_idx,
+                            resumed_state
+                        );
                     }
                     resumed_error
                 }
@@ -427,6 +442,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     sender_generation,
                     message,
                 } => {
+                    if receiver_idx == 17 {
+                        crate::serial_println!("[ipc] recv took s={}", sender_idx);
+                    }
                     let Some(sender) = sender else {
                         crate::serial_println!("[SYSCALL] SYS_RECV: lost popped sender");
                         return u64::MAX;
@@ -564,6 +582,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         );
                         return SYS_ERR_IPC_COPYOUT;
                     }
+                    if receiver_idx == 17 {
+                        crate::serial_println!("[ipc] recv out");
+                    }
                     message.words[0]
                 }
                 ReceiveResult::Blocked => {
@@ -581,7 +602,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         None,
                         Some(receiver_idx),
                     );
-                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                    if receiver_idx == 17 {
+                        crate::serial_println!("[ipc] recv park");
+                    }
+                    arm_ipc_timeout_from_frame(frame);
+                    scheduler::block_current(ThreadState::BlockedOnReceive);
+                    if ipc_timed_out() {
+                        return SYS_ERR_IPC_TIMEOUT;
+                    }
                     let resumed_idx = match scheduler::current_thread_idx() {
                         Some(idx) => idx,
                         None => {

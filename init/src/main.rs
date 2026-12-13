@@ -2253,6 +2253,7 @@ fn vfs_server_serve_one() {
     while got < frames {
         let mut next = RecvOutput::new();
         print("[vfs] wait2\n");
+        print("[vfs] in2\n");
         let recv2 = recv_word(vfs_boot::VFS_SERVER_RECV_SLOT, &mut next);
         if recv2 == u64::MAX || next.length != 8 {
             print("[vfs] recv2 ");
