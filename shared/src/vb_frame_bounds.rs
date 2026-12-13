@@ -14,8 +14,10 @@
 //! `#![no_std]`); every validator is `const fn` so table bounds and
 //! static asserts can reuse them.
 
+use crate::vb_decide::{VbOpError, check_op_payload, op_min_payload};
 use crate::vbridge_contract::{
-    VB_ERR_DETAIL_MAX, VB_HDR_LEN, VB_MAX_FRAME, VB_MAX_INFLIGHT, VB_MAX_PAYLOAD, VB_NAME_MAX,
+    VB_CLASS_CTL, VB_ERR_DETAIL_MAX, VB_HDR_LEN, VB_MAX_FRAME, VB_MAX_INFLIGHT, VB_MAX_PAYLOAD,
+    VB_NAME_MAX, VB_OP_ERR, VB_OP_EXPORT,
 };
 
 /// Compile-time pin: the frame bound is exactly header + max payload.
@@ -140,6 +142,89 @@ pub const fn check_err_detail_fit(detail_len: u32, payload_len: u32) -> Result<(
     }
 }
 
+// ── Composed single-entry frame-length validator (wave 47) ───────
+//
+// No existing call site knows both a declared tail length and the
+// payload length: `vb_decide::dispatch` variants for EXPORT/ERR
+// carry no lengths at all, and the codec that would parse
+// `name_len`/`detail` off the wire stays deferred (ADR-0016). So
+// instead of wiring the fit checks into a call site that does not
+// exist, this is the one entry a future codec calls once it holds
+// `(class, op, payload_len, tail_len)` — still pure lengths, no
+// bytes read, no dispatch semantics decided here.
+
+/// Which layer of [`check_op_frame_lengths`] refused: the §5
+/// op-space checks or a §2 length bound. Kept distinct so the
+/// caller can map each to its §6 ERR code without re-deriving it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VbFrameLenErr {
+    /// §5 refusal: unknown class, unknown op, or payload below
+    /// the op's fixed-prefix minimum.
+    Op(VbOpError),
+    /// §2 refusal: payload oversize, tail over its cap, or a
+    /// declared tail that does not fit the payload.
+    Bound(VbBoundErr),
+}
+
+/// Validate every length a frame declares, in one call:
+/// `(class, op)` identity, `payload_len`, and `tail_len` — the
+/// declared variable-tail length beyond the op's fixed prefix
+/// (EXPORT `name_len`, ERR detail length, FUNC opaque args/body
+/// length; `0` for fixed-layout ops).
+///
+/// `class` is explicit because op numerics overlap per class by
+/// design (`(FUNC, 0x0001)` is FUNC_REQ, `(CTL, 0x0001)` HELLO),
+/// so a bare op cannot identify the layout being validated.
+///
+/// Precedence (first refusal wins, documented and pinned):
+/// 1. §5 op-space ([`check_op_payload`]): unknown class, then
+///    unknown op, then payload below the fixed-prefix minimum.
+/// 2. §2 payload bound ([`check_payload_len`]): oversize.
+/// 3. Tail cap, EXPORT/ERR only ([`check_name_len`] /
+///    [`check_err_detail_len`]): an over-cap tail is reported as
+///    the cap even if it also would not fit.
+/// 4. Cross-field fit ([`check_tail_fit`] with the op's minimum
+///    as prefix): `min + tail_len <= payload_len`. Applies to
+///    every op, so a nonzero declared tail on a fixed-layout op
+///    must still fit; trailing slack past prefix + tail is
+///    allowed, as the composed window already permits payloads
+///    above the minimum.
+///
+/// Valid inputs under the individual checks stay valid here; the
+/// only newly refused shapes are the cross-field ones no single
+/// check could see. Overflow-safe for any `u32` inputs.
+pub const fn check_op_frame_lengths(
+    class: u16,
+    op: u16,
+    payload_len: u32,
+    tail_len: u32,
+) -> Result<(), VbFrameLenErr> {
+    if let Err(e) = check_op_payload(class, op, payload_len) {
+        return Err(VbFrameLenErr::Op(e));
+    }
+    if let Err(e) = check_payload_len(payload_len) {
+        return Err(VbFrameLenErr::Bound(e));
+    }
+    // Step 1 passed, so the op is defined and has a minimum.
+    let prefix_len = match op_min_payload(class, op) {
+        Some(min) => min,
+        None => return Err(VbFrameLenErr::Op(VbOpError::UnknownOp)),
+    };
+    if class == VB_CLASS_CTL && op == VB_OP_EXPORT {
+        if let Err(e) = check_name_len(tail_len) {
+            return Err(VbFrameLenErr::Bound(e));
+        }
+    } else if class == VB_CLASS_CTL && op == VB_OP_ERR {
+        if let Err(e) = check_err_detail_len(tail_len) {
+            return Err(VbFrameLenErr::Bound(e));
+        }
+    }
+    match check_tail_fit(prefix_len, tail_len, payload_len) {
+        Ok(()) => Ok(()),
+        Err(e) => Err(VbFrameLenErr::Bound(e)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -223,7 +308,10 @@ mod tests {
     use crate::vb_decide::{
         VB_FUNC_OUTSTANDING_CAP, VbDispatchOp, VbOpError, check_op_payload, op_min_payload,
     };
-    use crate::vbridge_contract::{VB_CLASS_CTL, VB_OP_ERR, VB_OP_EXPORT, VB_OP_HELLO};
+    use crate::vbridge_contract::{
+        VB_CLASS_CTL, VB_CLASS_FUNC, VB_OP_DETACH_ACK, VB_OP_ERR, VB_OP_EXPORT, VB_OP_FUNC_REQ,
+        VB_OP_HELLO, VB_OP_PING,
+    };
 
     #[test]
     fn composed_length_window_is_exactly_min_to_max_payload_every_known_op() {
@@ -419,6 +507,161 @@ mod tests {
             check_payload_len(VB_MAX_PAYLOAD + 1),
             Err(VbBoundErr::PayloadOversize)
         );
+    }
+
+    #[test]
+    fn op_frame_lengths_window_every_known_op() {
+        // The composed entry accepts exactly the window the
+        // individual checks accept (tail 0): [min, VB_MAX_PAYLOAD]
+        // for HELLO plus every dispatchable kind, with typed
+        // refusals on both sides.
+        let mut pairs = [(VB_CLASS_CTL, VB_OP_HELLO); 15];
+        for (i, op) in VbDispatchOp::ALL.iter().enumerate() {
+            pairs[i + 1] = (op.class(), op.op());
+        }
+        for (class, op) in pairs {
+            let min = op_min_payload(class, op).expect("known op has a minimum");
+            assert_eq!(check_op_frame_lengths(class, op, min, 0), Ok(()));
+            assert_eq!(check_op_frame_lengths(class, op, VB_MAX_PAYLOAD, 0), Ok(()));
+            if min > 0 {
+                assert_eq!(
+                    check_op_frame_lengths(class, op, min - 1, 0),
+                    Err(VbFrameLenErr::Op(VbOpError::PayloadBelowMin))
+                );
+            }
+            assert_eq!(
+                check_op_frame_lengths(class, op, VB_MAX_PAYLOAD + 1, 0),
+                Err(VbFrameLenErr::Bound(VbBoundErr::PayloadOversize))
+            );
+            assert_eq!(
+                check_op_frame_lengths(class, op, u32::MAX, 0),
+                Err(VbFrameLenErr::Bound(VbBoundErr::PayloadOversize))
+            );
+        }
+        // §5 identity refusals beat §2 oversize: an undefined
+        // (class, op) is reported as such even with a forged
+        // oversize payload and tail.
+        assert_eq!(
+            check_op_frame_lengths(0xFFFF, VB_OP_HELLO, u32::MAX, u32::MAX),
+            Err(VbFrameLenErr::Op(VbOpError::UnknownClass))
+        );
+        assert_eq!(
+            check_op_frame_lengths(VB_CLASS_FUNC, VB_OP_EXPORT, u32::MAX, u32::MAX),
+            Err(VbFrameLenErr::Op(VbOpError::UnknownOp))
+        );
+    }
+
+    #[test]
+    fn op_frame_lengths_export_err_tail_families() {
+        // EXPORT: exact fit / one short / zero name at minimum.
+        assert_eq!(
+            check_op_frame_lengths(VB_CLASS_CTL, VB_OP_EXPORT, 36, VB_NAME_MAX),
+            Ok(())
+        );
+        assert_eq!(
+            check_op_frame_lengths(VB_CLASS_CTL, VB_OP_EXPORT, 35, VB_NAME_MAX),
+            Err(VbFrameLenErr::Bound(VbBoundErr::TailExceedsPayload))
+        );
+        assert_eq!(
+            check_op_frame_lengths(VB_CLASS_CTL, VB_OP_EXPORT, VB_EXPORT_PREFIX_LEN, 0),
+            Ok(())
+        );
+        // Cap beats fit; §5 minimum and §2 oversize both beat cap.
+        assert_eq!(
+            check_op_frame_lengths(VB_CLASS_CTL, VB_OP_EXPORT, 4096, VB_NAME_MAX + 1),
+            Err(VbFrameLenErr::Bound(VbBoundErr::NameOversize))
+        );
+        assert_eq!(
+            check_op_frame_lengths(
+                VB_CLASS_CTL,
+                VB_OP_EXPORT,
+                VB_EXPORT_PREFIX_LEN - 1,
+                VB_NAME_MAX + 1
+            ),
+            Err(VbFrameLenErr::Op(VbOpError::PayloadBelowMin))
+        );
+        assert_eq!(
+            check_op_frame_lengths(
+                VB_CLASS_CTL,
+                VB_OP_EXPORT,
+                VB_MAX_PAYLOAD + 1,
+                VB_NAME_MAX + 1
+            ),
+            Err(VbFrameLenErr::Bound(VbBoundErr::PayloadOversize))
+        );
+        // ERR: same family shape at its own prefix/cap.
+        assert_eq!(
+            check_op_frame_lengths(VB_CLASS_CTL, VB_OP_ERR, 264, VB_ERR_DETAIL_MAX),
+            Ok(())
+        );
+        assert_eq!(
+            check_op_frame_lengths(VB_CLASS_CTL, VB_OP_ERR, 263, VB_ERR_DETAIL_MAX),
+            Err(VbFrameLenErr::Bound(VbBoundErr::TailExceedsPayload))
+        );
+        assert_eq!(
+            check_op_frame_lengths(VB_CLASS_CTL, VB_OP_ERR, VB_ERR_PREFIX_LEN, 0),
+            Ok(())
+        );
+        assert_eq!(
+            check_op_frame_lengths(VB_CLASS_CTL, VB_OP_ERR, 4096, VB_ERR_DETAIL_MAX + 1),
+            Err(VbFrameLenErr::Bound(VbBoundErr::ErrDetailOversize))
+        );
+    }
+
+    #[test]
+    fn op_frame_lengths_fixed_and_opaque_tail_families() {
+        // Fixed-layout op: a declared nonzero tail must still
+        // fit past the prefix; slack beyond it is allowed.
+        assert_eq!(
+            check_op_frame_lengths(VB_CLASS_CTL, VB_OP_PING, 8, 1),
+            Err(VbFrameLenErr::Bound(VbBoundErr::TailExceedsPayload))
+        );
+        assert_eq!(
+            check_op_frame_lengths(VB_CLASS_CTL, VB_OP_PING, 9, 1),
+            Ok(())
+        );
+        assert_eq!(
+            check_op_frame_lengths(VB_CLASS_CTL, VB_OP_PING, VB_MAX_PAYLOAD, u32::MAX),
+            Err(VbFrameLenErr::Bound(VbBoundErr::TailExceedsPayload))
+        );
+        // Zero-minimum op: empty payload with empty tail is the
+        // exact fit; any declared tail needs payload to carry it.
+        assert_eq!(
+            check_op_frame_lengths(VB_CLASS_CTL, VB_OP_DETACH_ACK, 0, 0),
+            Ok(())
+        );
+        assert_eq!(
+            check_op_frame_lengths(VB_CLASS_CTL, VB_OP_DETACH_ACK, 0, 1),
+            Err(VbFrameLenErr::Bound(VbBoundErr::TailExceedsPayload))
+        );
+        assert_eq!(
+            check_op_frame_lengths(VB_CLASS_CTL, VB_OP_DETACH_ACK, 1, 1),
+            Ok(())
+        );
+        // FUNC opaque args: no cap beyond the payload bound, but
+        // the declared args length must fit past the 8-byte
+        // envelope prefix, up to the full payload window.
+        assert_eq!(
+            check_op_frame_lengths(VB_CLASS_FUNC, VB_OP_FUNC_REQ, 108, 100),
+            Ok(())
+        );
+        assert_eq!(
+            check_op_frame_lengths(VB_CLASS_FUNC, VB_OP_FUNC_REQ, 107, 100),
+            Err(VbFrameLenErr::Bound(VbBoundErr::TailExceedsPayload))
+        );
+        assert_eq!(
+            check_op_frame_lengths(
+                VB_CLASS_FUNC,
+                VB_OP_FUNC_REQ,
+                VB_MAX_PAYLOAD,
+                VB_MAX_PAYLOAD - 8
+            ),
+            Ok(())
+        );
+        // Const-evaluable like every other validator here.
+        const CHECK: Result<(), VbFrameLenErr> =
+            check_op_frame_lengths(VB_CLASS_CTL, VB_OP_EXPORT, 36, 32);
+        assert_eq!(CHECK, Ok(()));
     }
 
     #[test]
