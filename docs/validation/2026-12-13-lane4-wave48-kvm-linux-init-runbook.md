@@ -8,29 +8,40 @@ It changes no code. Companion: `docs/linux-boot-blockers-wave47.md`
 (blocker inventory) and
 `docs/validation/2026-12-13-lane4-wave47-linux-boot-summary.md`.
 
-## 0. Read this first: the runner is AMD/SVM-only today
+## 0. Runner vendor branch (landed wave48, fixture-tested)
 
 The kernel dispatches by CPU vendor (`hypervisor/mod.rs`:
 Intel+VMX → VMX backend, AMD+SVM → SVM backend, and
 `hypervisor-linux-smoke` pulls in `hypervisor` = VMX+SVM, so both
-backends are compiled). **The runner script is not symmetric:**
-`tools/run-qemu-linux-kvm.sh` hard-requires host flags
-`svm npt nrip_save`, logs `kvm_amd` nested state, launches QEMU with
-`-cpu host,+nx,+xsave,+svm,+npt,+nrip-save`, and gates the Linux run on
-an SVM probe (`np=true`, `nrips=true` from CPUID `0x8000000A`).
+backends are compiled). The runner now branches the same way, on the
+host `vendor_id` (never a CLI flag): `tools/linux_kvm_vendor.sh`,
+sourced by `tools/run-qemu-linux-kvm.sh`, fixture
+`tools/test_run_qemu_linux_kvm_vendor.sh` (23 design cases, 24/24
+asserts green at landing; design:
+`2026-12-13-lane4-wave48-intel-vmx-runner-design.md`).
 
-Consequences, decide before starting:
+- **AMD host with nested SVM:** unchanged path — flags
+  `svm npt nrip_save`, `-cpu host,+nx,+xsave,+svm,+npt,+nrip-save`,
+  probe gate `np=true` + `nrips=true`, `kvm_amd` nested logged
+  (log-only, as before).
+- **Intel host with nested VMX:** flags
+  `vmx ept vpid unrestricted_guest`, `-cpu host,+nx,+xsave,+vmx`,
+  `kvm_intel` nested must read `1`/`Y` (0/N or a missing parameter
+  file dies in preflight), probe gate on anchored lines
+  `[HYP] CPU vendor=GenuineIntel`, `[HYP] selected backend=VMX`,
+  `[HYP] CPUID VMX: supported, ... ept=true`,
+  `... unrestricted_guest=true`. The gate does not prove 4-level EPT
+  walk / write-back EPT type (`Ept::new()` can still refuse by name)
+  and the probe does not exercise VMXON — see design SS5.2.
+- Unknown vendor or vendor/flag mismatch dies in preflight; the gate
+  never accepts the other vendor's vocabulary. Every run logs
+  `host vendor=... branch=...` and `[KVM] cpu_model=...`; boot
+  evidence must name the exact runner SHA used. Fixture override env
+  vars (`VERIDIAN_LINUX_KVM_CPUINFO` etc.) are logged when set — a
+  log containing an override line is not attempt evidence.
 
-- **AMD host with nested SVM:** run as-is. This is the supported
-  first-attempt path.
-- **Intel host with nested VMX:** the script will die in preflight
-  (`Missing host CPU flag: svm`) even though the VMX backend exists.
-  Do **not** hack flags ad hoc during the attempt. First land a small
-  runner change (vendor branch: Intel requires `vmx`, `-cpu
-  host,+vmx`, `kvm_intel` nested check, VMX probe gate instead of the
-  SVM `np/nrips` gate), fixture-test it, then run this runbook.
-  Record that change as its own commit; the boot evidence must name
-  the exact runner SHA used.
+AMD remains the supported first-attempt path until an Intel attempt
+produces its own anchored evidence; no Intel attempt has been made.
 
 TCG is not a substitute at any point: it does not expose VMX/SVM to
 the guest, so the hypervisor smoke cannot run under it. `--accel tcg`
@@ -46,7 +57,7 @@ is rejected by the script for this mode, correctly.
   - AMD: `cat /sys/module/kvm_amd/parameters/nested` → `1` (or `Y`).
     If `0`, reload with `nested=1` (modprobe option / kernel cmdline
     `kvm_amd.nested=1`) and reboot/reload before continuing.
-  - Intel (after the runner change above):
+  - Intel:
     `cat /sys/module/kvm_intel/parameters/nested` → `1`/`Y`.
 - `qemu-system-x86_64` and OVMF installed. The script points at
   `.hoplite/setup.sh` for the pinned Ubuntu Noble QEMU/OVMF versions;
@@ -69,8 +80,9 @@ SHA and dirty state; evidence from a dirty tree must say so.
 git rev-parse HEAD
 git status --porcelain
 ls -l /dev/kvm
-grep -m1 '^flags' /proc/cpuinfo | tr ' ' '\n' | grep -E '^(svm|npt|nrip_save|vmx)$'
+grep -m1 '^flags' /proc/cpuinfo | tr ' ' '\n' | grep -E '^(svm|npt|nrip_save|vmx|ept|vpid|unrestricted_guest)$'
 cat /sys/module/kvm_amd/parameters/nested   # AMD path
+cat /sys/module/kvm_intel/parameters/nested # Intel path
 qemu-system-x86_64 --version
 rustc --version && cargo --version
 sha256sum kernel/payloads/linux/bzImage kernel/payloads/linux/initramfs.cpio

@@ -1,7 +1,8 @@
 # Intel VMX runner branch — design + fixture plan (wave48 prep2, Lane 4)
 
-Status: **design only.** No runner code changed by this document, no
-Intel attempt made, Linux has not booted to `/init` on either backend,
+Status: **implemented wave48** (`tools/linux_kvm_vendor.sh` +
+runner branch + `tools/test_run_qemu_linux_kvm_vendor.sh`, 23 cases /
+24 asserts green; runbook SS0 updated). No Intel attempt made, Linux has not booted to `/init` on either backend,
 KVM remains BLOCKED on the current host (no `/dev/kvm`). This is the
 change the KVM runbook
 ([2026-12-13-lane4-wave48-kvm-linux-init-runbook.md](2026-12-13-lane4-wave48-kvm-linux-init-runbook.md)
