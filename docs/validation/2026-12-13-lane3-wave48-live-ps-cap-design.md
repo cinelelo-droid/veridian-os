@@ -303,3 +303,311 @@ render itself.
 - **Name authority:** phase-1 names are init-known text; a renamed or
   respawned thread can make a label wrong while tid/state stay true.
   Generation in the row mitigates silent confusion; phase 2 removes it.
+
+## 6. Implementation plan — `SYS_TCB_QUERY = 51`, staged
+
+Prep-2 addendum (base `73e45147b`). Design only; no code in this
+document. Every "existing" claim below was re-verified in this tree at
+that SHA. Stage boundaries are chosen so each stage lands green on its
+own, is independently revertible, and never leaves a half-granted shell
+or a syscall number without a handler.
+
+### 6.0 Ground truth the plan is built on
+
+- ABI twins: `kernel/src/syscall/abi.rs:85` and
+  `shared/src/syscall_abi.rs:153` both end at `SYS_EXIT_WAIT = 50`;
+  numbering dense 0..=50. `tools/check-abi-freeze.sh` enforces identical
+  `SYS_*` name sets and values across the twins, kernel density from 0,
+  INV-POSIX verb ban, and wrapper↔number sync for
+  `libveridian/src/syscalls.rs` (subset check; unwrapped numbers are
+  allowed). The shared twin also carries the register-map table
+  (`shared/src/syscall_abi.rs:55-68`) that must gain a row.
+- Precedent handler: `SYS_TCB_FAULT_GET_SNAPSHOT`
+  (`kernel/src/syscall/mod.rs:2639`) — `lookup_typed_cptr(rdi, Tcb,
+  READ)`, reserved `rdx/r10/r8/r9/r12` must be zero,
+  `bound_tcb_identity` + generation re-check inside
+  `scheduler::with_tcb_mut`, `dying` refusal, copy-out via
+  `write_fault_snapshot_output` (`kernel/src/syscall/helpers.rs:430`)
+  under `lock_page_table_edit()`, `0`/`u64::MAX`. Its isolation leg is
+  `ensure_tcb_target_isolation(caller_root, target_root, &cap)`
+  (`helpers.rs:237`): same root or REVOKE.
+- Identity binding already exists and is stale-safe:
+  `bound_tcb_identity` (`helpers.rs:342`) resolves cap → bound thread
+  index + generation and refuses if the slot's current generation
+  differs. Query reuses it verbatim; no new identity machinery.
+- Live fields: `Tcb` (`kernel/src/sched/tcb.rs:152`) — `tid`,
+  `priority: u8`, `state: ThreadState` (closed `repr(u8)` 0..=9,
+  `kernel/src/sched/lifetime.rs:18`), `assigned_cpu: u8`,
+  `generation: u64`, `name: [u8; 32]` + `name_len` (never populated),
+  `dying: bool`.
+- Shell root: retyped radix 6 at `CPTR_SHELL_CSPACE_ROOT = 2001`
+  (`init/src/main.rs:4562,6464`), self-copy slot 0, wait/signal notifs
+  slots 10/11 (`CHILD_SRV_WAIT_NOTIF_SLOT`/`CHILD_SRV_SIGNAL_NOTIF_SLOT`,
+  canon S3 in `tools/check-cspace-slots.sh`), VFS grant slots 12/13
+  minted WRITE-only/READ-only badge 0 in `Step::GrantShellCap`
+  (`init/src/main.rs:2536`) with the wave41 partial-grant revoke
+  cleanup. Slots 16..=31 are free in this root today.
+- Grant mechanism precedent: `cnode_mint(src, dest_root, dest_slot,
+  rights, badge)` as used for the VFS grant and server locals; parents
+  keep ALL rights, children hold reduced rights and no GRANT.
+- System-thread TCB cptrs init holds: `CPTR_AI_TCB = 86`,
+  `CPTR_KB_TCB = 93`, `CPTR_SHMEM_TCB = 95` (`init/src/runtime.rs:112-123`),
+  `CPTR_CON_TCB = 1000`, `CPTR_SHELL_TCB = 2000`
+  (`init/src/main.rs:4553,4562`), `CPTR_VFS_TCB = 2100`
+  (`init/src/vfs_boot.rs:99`). Init-tx/init-rx are the bootstrap
+  threads themselves; whether init holds mintable TCB caps for them is
+  a stage-2 verification item, not an assumption (see §6.3).
+- `ps` arm today (`init/src/main.rs:5821`, this tree): fully hardcoded
+  rows including idle×4 and TID/PRIO values Lane 1 showed are
+  `tcb_create` user-args, not priorities. Lane 1's honesty relabel is
+  on `orch47/lane1`, not in this tree; integration order must not
+  regress it (§6.5).
+- Init-side wrapper precedent: `tcb_fault_get_snapshot`
+  (`init/src/runtime.rs:438`) — `syscall7(SYS_*, cptr, out_ptr, 0,0,0,0,0)`
+  with the number imported from the shared twin by symbol.
+
+### 6.1 Stage 1 — ABI twins + kernel handler + host pins (no shell change)
+
+Files, in one commit:
+
+1. `kernel/src/syscall/abi.rs`: append `pub const SYS_TCB_QUERY: u64 =
+   51;` after `SYS_EXIT_WAIT`, with the register contract in the doc
+   comment (RDI = TCB cptr READ, RSI = out_ptr `*mut ThreadInfoAbi`,
+   RDX/R10/R8/R9/R12 reserved zero, returns 0/`u64::MAX`).
+2. `shared/src/syscall_abi.rs`: same const, register-map table row,
+   and `ThreadInfoAbi` next to `FaultSnapshotAbi` (line 199):
+   `#[repr(C)]`, fields `tid, generation, state, priority,
+   assigned_cpu: u64`, `name: [u8; 32]`, `name_len: u64` — 80 bytes,
+   align 8. Const asserts: size 80, align 8, field offsets
+   0/8/16/24/32/40/72 (Lane 1 telemetry-assert precedent). Doc comment
+   states: `state` is the `ThreadState` discriminant 0..=9,
+   `name_len == 0` until `SYS_TCB_SET_NAME` (phase 2, §5) lands, and
+   the struct is append-only (new fields only at the end, size bump is
+   an ABI change).
+3. `kernel/src/syscall/mod.rs`: dispatch arm `SYS_TCB_QUERY` beside
+   `SYS_TCB_FAULT_GET_SNAPSHOT`, same shape with exactly two
+   deliberate deltas, both commented as decisions:
+   - **No `ensure_tcb_target_isolation` call.** In its place a named
+     comment: query is the single pinned cross-root READ exception;
+     returned fields are non-sensitive by construction (no registers,
+     fault data, roots, or IPC state beyond coarse `ThreadState`);
+     REVOKE is never required and never granted for this. The handler
+     must not call `thread_cspace_root_id` at all, so there is no
+     half-isolation to drift.
+   - **Snapshot read under `with_tcb_mut`**: refuse (`None`) on
+     generation mismatch or `dying`, exactly as the snapshot handler;
+     otherwise copy `tid/generation/state as u64/priority as
+     u64/assigned_cpu as u64/name/name_len as u64` into a
+     `ThreadInfoAbi`. `name_len` clamped to 32 defensively even though
+     no writer exists yet.
+   Reserved-nonzero, bad cap, wrong type, insufficient rights
+   (WRITE-only cap must refuse: `lookup_typed_cptr(..., READ)` — note
+   this means a cap holding WRITE but not READ cannot query; grants in
+   stage 2 are READ-only, and init's own ALL-rights parents also pass),
+   unbound/stale identity, null/bad out_ptr: all `u64::MAX`, no
+   partial copy-out. Copy-out via a new
+   `write_thread_info_output` in `helpers.rs` mirroring
+   `write_fault_snapshot_output` (null check, byte slice,
+   `copy_to_user`), called under `lock_page_table_edit()` with the
+   guard dropped before logging, same as the precedent.
+4. `init/src/runtime.rs`: `tcb_query(cptr, out: &mut ThreadInfoAbi)`
+   wrapper mirroring `tcb_fault_get_snapshot`, number by symbol from
+   the shared twin. No caller yet except stage-1 validation use
+   (below); dead-code warning handled the same way other unused
+   runtime wrappers are, or the wrapper lands in stage 2 — decide at
+   implementation time, do not suppress warnings silently.
+5. Optional `libveridian/src/syscalls.rs` wrapper: only if a
+   libveridian consumer is planned; the gate allows unwrapped numbers.
+   Default: skip in stage 1, add when an agent needs it.
+
+Host pins (r01a, new file `lane3_wave48_tcb_query_pins.rs` or the
+lane's current pin-file convention, registered in
+`kernel/tests/r01a-host/src/lib.rs`):
+
+- Twin parity/density is the existing gate; pin `SYS_TCB_QUERY == 51`
+  in both twins and that 51 is the dense successor of 50.
+- Handler decision pins (source-shape, following existing pin style):
+  READ lookup present, WRITE lookup absent in the arm; reserved-zero
+  check covers exactly `rdx/r10/r8/r9/r12`; generation+dying refusal
+  inside `with_tcb_mut`; copy-out under edit lock; and the negative
+  pair — `ensure_tcb_target_isolation` **absent** from the query arm
+  and **present** in snapshot/control arms (the asymmetry pin §2
+  requires; a future refactor that "helpfully" adds isolation to
+  query, or drops it from snapshot, goes red).
+- `ThreadInfoAbi` layout asserts exercised host-side (size/offsets/
+  align), `name_len` clamp pin if the clamp is a named helper.
+- Behavioural host test if the harness can drive the handler decision
+  core; if the handler is not host-callable (precedent: snapshot
+  handler is pin-tested, not unit-driven), say so in the commit and
+  rely on pins + stage-2 guest markers. Do not fabricate a behavioural
+  test the harness cannot run.
+
+Gates for stage 1: `tools/check-abi-freeze.sh`,
+`tools/check-cspace-slots.sh` (unchanged, must stay green), r01a
+filtered pins + full suite at integration, kernel bare-metal check.
+Rollback: revert the one commit; number 51 becomes unassigned again
+only if nothing shipped with it — once any guest binary calls 51, the
+number is burned and rollback means handler-returns-MAX, never reuse.
+
+### 6.2 Stage 2 — init grants into shell slots 16..=31 + slot canon
+
+Precondition check first (evidence, not assumption): enumerate which
+system threads init actually holds mintable TCB caps for at shell-setup
+time. Known cptrs (§6.0): AI 86, KB 93, shmem 95, console 1000, shell
+2000, VFS 2100 — but VFS spawn happens in the `vfs_boot` step machine
+and AI/KB spawn order relative to shell setup must be read, not
+guessed. Init-tx/init-rx/idle may have no mintable TCB cap in init's
+root at all; if so they are simply absent from the curated set and
+`ps` labelling must not claim them. The grant table is built from
+what is verified, in this order of preference: interactive_shell,
+console_server, keyboard_driver, vfs_server, ai_daemon, shmem,
+init-tx, init-rx. Cap the table at 16 rows (slots 16..=31).
+
+Implementation:
+
+1. Slot canon: define the range once, symbolically —
+   `SHELL_PS_TCB_BASE_SLOT = 16`, `SHELL_PS_TCB_MAX = 16` — in the
+   same canon home the shell slots already use (S3 lives in
+   `init/src/runtime.rs`; VFS shell slots live in `init/src/vfs_boot.rs`;
+   pick one home and say why; recommendation: `runtime.rs` beside S3,
+   since these are shell-root slots, not VFS slots). Extend
+   `tools/check-cspace-slots.sh` with a new canon section (S4):
+   base/max values pinned, range disjoint from 0/10/11/12/13 and
+   inside radix-6 capacity (16+16 ≤ 64), every use symbolic, no raw
+   16..=31 literals in mint dest or shell query position. The gate's
+   header comment gains the S4 paragraph in the same change.
+2. Grant code in shell setup (`init/src/main.rs`, after shell root
+   retype + notif copies, before shell `tcb_start`; exact anchor read
+   at implementation time): for each `(role, parent_cptr)` row,
+   `cnode_mint(parent_cptr, CPTR_SHELL_CSPACE_ROOT, 16 + i,
+   CAP_RIGHT_READ, 0)`. Badge 0 (identity is the slot, not the badge;
+   no badge discipline needed because the shell cannot delegate —
+   no GRANT in the mint, and mint/copy from a READ-only cap cannot
+   amplify). Fail-closed per row, not per table: a refused mint
+   leaves that slot empty, logs one anchored serial line
+   (`[init] ps grant <role> refused` — exact string pinned by
+   fixture), and shell start proceeds. A refused grant must never
+   block shell start and never be retried into a different slot
+   (slot↔role mapping is the contract the shell renders from).
+   Partial-table state is therefore normal and renderable.
+   Timing constraint: grants for threads spawned after shell setup
+   (VFS server, AI daemon depending on order) either move shell start
+   after those spawns, or grant in two phases with the shell started
+   last. Read the actual spawn order first; do not start the shell
+   and then mint into its root while it runs unless a pin proves the
+   shell cannot observe a half-built table mid-`ps` (it can: query
+   refusal on empty slot renders as omitted row, which is safe — but
+   the simpler contract is grants-complete-before-start; prefer it).
+3. Revocation story (document in code comment): init keeps the ALL-
+   rights parents; revoking a parent cascades through the CDT and
+   removes the shell's READ child (wave41 precedent). No new revoke
+   path needed. Thread death: cap stays, `bound_tcb_identity` refuses
+   on generation mismatch, row omits — no dangling-data path.
+4. Serial markers: one line per grant outcome or one summary line
+   (`[init] ps grants: N/16`) — summary preferred, anchored, fixture
+   added under Lane 9's anchored-marker discipline. Marker text is
+   evidence; do not emit it before the mints actually ran.
+
+Gates: `check-cspace-slots.sh` (new S4), r01a pins for grant shape
+(READ-only, badge 0, symbolic slots, fail-closed-per-row, no GRANT),
+init bare-metal build, serial fixture. Rollback: revert grants +
+canon; shell `ps` (stage 3) must already tolerate all-refusals, so
+stage 2 rollback after stage 3 lands degrades `ps` to header-only,
+never breaks the shell.
+
+### 6.3 Stage 3 — shell `ps` rendering
+
+Files: `init/src/main.rs` `ps` arm (and Lane 1's shell modules if
+integration has landed them by then — coordinate, do not fork the
+rendering logic).
+
+1. Replace hardcoded rows with: header (`System threads (live):` or
+   Lane 1's honest labelling updated to match reality — curated set,
+   names init-known until phase 2), column line
+   `TID PRIO STATE CPU NAME`, then per slot 16..=31: query into a
+   stack `ThreadInfoAbi`; on refusal omit the row; on success render
+   tid/prio/state-name/cpu + static role label for that slot. State
+   names: closed match on 0..=9 (`Inactive/Ready/Running/BlkSend/
+   BlkRecv/BlkNotif/Suspended/Faulted/BlkExcept/SwitchingOut`), unknown
+   discriminant renders `?` + number, never panics, never guesses.
+2. Rendering helpers host-testable where the shell code structure
+   allows (fabricated `ThreadInfoAbi` rows → exact output lines,
+   refusal omission, unknown-state row, generation shown or not —
+   decide: omit generation from v1 output, it is a confusion guard,
+   not user data; keep it in the struct). Census anchors: Lane 1's
+   help/ps pins and write-call counts will flip; flip them in the
+   same change with the reason recorded, per lane convention.
+3. Empty-table behaviour: if every query refuses (grants absent —
+   stage 2 rolled back, or all threads dead), print header + one
+   honest line (`no thread grants`), never the old static rows.
+   The static table is deleted, not kept as fallback: a fallback that
+   fabricates rows is exactly the dishonesty Lane 1 removed.
+4. `cap` arm in the same stage or immediately after: live radix via
+   existing `SYS_CSPACE_ROOT_RADIX` (verify number/wrapper at
+   implementation time) replacing the hardcoded "(radix 6)" claim;
+   slot list gains the 16..=31 ps-grant range as one line. Per-slot
+   probing (`SYS_CSPACE_SLOT_QUERY = 53`) stays a separate stage
+   (§5 stage 3b) — do not bundle a second new syscall into the `ps`
+   change.
+
+Gates: r01a shell pins + rendering tests, init build, serial fixture
+for any marker change. Guest claim: none until a TCG boot captures a
+real `ps` transcript (Lane 6 harness); until then TESTED at most.
+
+### 6.4 Stage 4 — phase 2 (separate decisions, not bundled)
+
+- `SYS_TCB_SET_NAME = 52`: WRITE-gated, isolation-enforced, ≤32-byte
+  copy into `Tcb.name`/`name_len`, init names threads after
+  `tcb_create`; then `ps` prefers kernel name when `name_len > 0` and
+  the static role table retires. Own ABI commit, own pins (WRITE-only,
+  cross-root refusal, length cap, NUL/control-byte policy — decide
+  explicitly; recommendation: printable ASCII + `-`/`_`, refuse
+  otherwise, mirroring VFS path control-byte refusal).
+- `SYS_CSPACE_SLOT_QUERY = 53`: own-root only, `{cap_type, rights,
+  badge}` out-struct, empty-slot refusal distinct from bad-slot
+  refusal only if the distinction leaks nothing (it is the caller's
+  own root; either is safe — pick one and pin it).
+- Neither number is reserved by stage 1; if another lane needs 52/53
+  first, this plan renumbers. Numbers are allocated at landing, not
+  by design docs.
+
+### 6.5 Integration and ordering constraints
+
+- Lane 1 `ps`/`cap` honesty work (`orch47/lane1`) and this plan touch
+  the same arms. Land Lane 1 first (honest static), then stage 3
+  replaces rendering on top; or stage 3 author rebases onto Lane 1's
+  text. Never merge a `ps` that prints invented rows again.
+- Lane 7 review required at stage 1 (isolation exception) and stage 2
+  (grant table): the exception is one handler, named and pinned;
+  grants are READ-only, badge 0, no GRANT, curated list reviewed
+  row by row. Authority delta statement for the commit: shell gains
+  read-only visibility of tid/prio/state/cpu for ≤16 init-chosen
+  threads; no control, no delegation, revocable via parent revoke.
+- Lane 8 verification: negative pins are the deliverable — snapshot
+  and every control op still refuse cross-root READ-only caps after
+  stage 1; query refuses WRITE-only, reserved-nonzero, stale
+  generation, dying thread, bad out_ptr.
+- Census flips expected: ABI count 51→52 numbers (gate text, any
+  pin counting SYS_*), r01a total +new pins, serial fixtures if
+  markers added, slot-canon gate S4. Each flip in the same commit as
+  its cause.
+- Boot evidence order: stage 1+2+3 can land host-TESTED; the first
+  guest `ps` transcript comes from Lane 6's TCG harness after the
+  SYS_RETYPE bootstrap blocker clears, and only then is `ps`
+  BOOTED/INTERACTIVELY VALIDATED. Do not let the design's existence
+  upgrade any claim.
+
+### 6.6 Open decisions for the architect
+
+1. Grant table membership and order (which of AI/VFS/shmem/init-tx/
+   init-rx are in the curated 16, given verified mintable caps and
+   spawn order) — stage 2 precondition evidence decides feasibility,
+   architect decides membership.
+2. Canon home for `SHELL_PS_TCB_*` (recommendation: `runtime.rs`
+   beside S3) and whether S4 also pins the shell's existing 0/10/11/
+   12/13 as one shell-root map (recommendation: yes, one map, one
+   gate section, prevents future slot collisions).
+3. Generation in `ps` output (recommendation: omit v1).
+4. Phase-2 name policy and whether 52/53 are worth it before Native
+   Alpha (recommendation: slot query yes if `cap` honesty is claimed,
+   set-name only on observed label drift).
