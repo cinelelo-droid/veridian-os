@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Fixture: positive serial markers must anchor at line start in the
-# verify-r02bi3af0e / verify-r02bi3af0w / verify-r02bi3ar2-production
+# verify-r02bi3af / verify-r02bi3af0e / verify-r02bi3af0w /
+# verify-r02bi3ar2-production
 # log verifiers. One echoed line containing every marker must NOT pass;
 # the same markers each at line start must pass.
 set -u
@@ -46,5 +47,29 @@ printf 'x [R01C2] fixture registered\n' > "$tmp/forgedprod.log"
 printf '[R01C2] fixture registered\n' > "$tmp/realprod.log"
 bash tools/verify-r02bi3ar2-production.sh --log "$tmp/forgedprod.log" --profile r01c2-smp-migration >/dev/null 2>&1; check "production forged prefix refused" 1 $?
 bash tools/verify-r02bi3ar2-production.sh --log "$tmp/realprod.log" --profile r01c2-smp-migration >/dev/null 2>&1; check "production anchored marker passes" 0 $?
+
+
+# verify-r02bi3af: Success + PreInitRejectedRestored, incl. mid-line
+# tokens (frequency_hz=, restore=verified) that count only on anchored
+# [R02BI3AF] lines.
+markersaf=(
+  '[R02BI3AF] HPET calibration required'
+  '[R02BI3AF] temporary HPET calibration transaction entered'
+  '[R02BI3AF] calibration samples stable samples=5'
+  '[R02BI3AF] HPET configuration restore verified'
+  '[R02BI3AF] frequency source selected source=hpet-calibrated frequency_hz=3704183335'
+  '[R02BI3AF] calibration protocol passed'
+  '[R02A1] OBSERVE_BEFORE_USERLAND selected_mask=0x1 online_mask=0x1 ready_mask=0x1'
+)
+printf 'echo %s\n' "${markersaf[*]}" > "$tmp/forgedaf.log"
+printf '%s\n' "${markersaf[@]}" > "$tmp/realaf.log"
+bash tools/verify-r02bi3af-log.sh --log "$tmp/forgedaf.log" --mode Success --expect-aps 0 --expect-mask 0x1 >/dev/null 2>&1; check "af forged echo line refused" 1 $?
+bash tools/verify-r02bi3af-log.sh --log "$tmp/realaf.log" --mode Success --expect-aps 0 --expect-mask 0x1 >/dev/null 2>&1; check "af anchored markers pass" 0 $?
+printf 'echo [R02BI3AF] calibration rejected reason=x restore=verified; BSP-only before INIT\n' > "$tmp/forgedaf2.log"
+printf '[R02BI3AF] calibration rejected reason=x restore=verified; BSP-only before INIT\n' > "$tmp/realaf2.log"
+bash tools/verify-r02bi3af-log.sh --log "$tmp/forgedaf2.log" --mode PreInitRejectedRestored >/dev/null 2>&1; check "af forged reject line refused" 1 $?
+bash tools/verify-r02bi3af-log.sh --log "$tmp/realaf2.log" --mode PreInitRejectedRestored >/dev/null 2>&1; check "af anchored reject line passes" 0 $?
+# Real captured log still passes Success (smp1: aps=0 mask=0x1).
+bash tools/verify-r02bi3af-log.sh --log kernel/logs/phase2/final/smp1/run01.log --mode Success --expect-aps 0 --expect-mask 0x1 >/dev/null 2>&1; check "af real smp1 log passes" 0 $?
 
 exit "$fail"
