@@ -758,6 +758,7 @@ fn run_r01d_concurrent_unmap_smoke(root: PhysAddr, flags: crate::mm::vmm::PageFl
             crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(3)
                 .expect("AP3 is inside the fixed logical profile"),
         )
+        .expect("R01D fixture pull-IPI target must resolve in the frozen topology");
     };
     for _ in 0..TLB_ACK_SPIN_LIMIT {
         if R01D_CONCURRENT_AP3_READY.load(Ordering::Acquire) {

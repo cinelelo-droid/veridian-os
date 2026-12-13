@@ -2320,41 +2320,68 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     crate::sched::scheduler::ap_idle_loop(cpu_id);
 }
 
+/// Resolve whether a logical CPU may receive a scheduler/runtime IPI under the
+/// current frozen topology (without touching the LAPIC).
 #[inline]
-pub unsafe fn send_preemption_ipi(logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId) {
+pub fn ipi_logical_target_resolvable(
+    logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId,
+) -> Result<(), crate::arch::x86_64::smp_bootstrap_model::ModelError> {
     #[cfg(feature = "r02b-i1-logical-topology")]
     {
-        unsafe { send_ipi_to_logical(logical, 250) }
-            .expect("scheduler IPI target must resolve in the frozen topology");
-        return;
+        let topology = r02bi1_topology()?;
+        let apic_id = topology.logical_to_apic(logical)?;
+        u8::try_from(apic_id)
+            .map_err(|_| crate::arch::x86_64::smp_bootstrap_model::ModelError::UnsupportedIcrTarget)?;
+        Ok(())
     }
     #[cfg(not(feature = "r02b-i1-logical-topology"))]
-    unsafe {
-        let cpu_id = logical.index();
-        while (lapic_read(0x300) & (1 << 12)) != 0 {
-            core::hint::spin_loop();
-        }
-        lapic_write(0x310, (cpu_id as u32) << 24);
-        lapic_write(0x300, 0x000040FA); // Fixed, Assert, Vector 250 (0xFA)
+    {
+        let _ = logical;
+        Ok(())
     }
 }
 
 #[inline]
-pub unsafe fn send_pull_task_ipi(logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId) {
+pub unsafe fn send_preemption_ipi(
+    logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId,
+) -> Result<(), crate::arch::x86_64::smp_bootstrap_model::ModelError> {
+    #[cfg(feature = "r02b-i1-logical-topology")]
+    {
+        unsafe { send_ipi_to_logical(logical, 250) }
+    }
+    #[cfg(not(feature = "r02b-i1-logical-topology"))]
+    {
+        unsafe {
+            let cpu_id = logical.index();
+            while (lapic_read(0x300) & (1 << 12)) != 0 {
+                core::hint::spin_loop();
+            }
+            lapic_write(0x310, (cpu_id as u32) << 24);
+            lapic_write(0x300, 0x000040FA); // Fixed, Assert, Vector 250 (0xFA)
+        }
+        Ok(())
+    }
+}
+
+#[inline]
+pub unsafe fn send_pull_task_ipi(
+    logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId,
+) -> Result<(), crate::arch::x86_64::smp_bootstrap_model::ModelError> {
     #[cfg(feature = "r02b-i1-logical-topology")]
     {
         unsafe { send_ipi_to_logical(logical, 252) }
-            .expect("scheduler pull-IPI target must resolve in the frozen topology");
-        return;
     }
     #[cfg(not(feature = "r02b-i1-logical-topology"))]
-    unsafe {
-        let cpu_id = logical.index();
-        while (lapic_read(0x300) & (1 << 12)) != 0 {
-            core::hint::spin_loop();
+    {
+        unsafe {
+            let cpu_id = logical.index();
+            while (lapic_read(0x300) & (1 << 12)) != 0 {
+                core::hint::spin_loop();
+            }
+            lapic_write(0x310, (cpu_id as u32) << 24);
+            lapic_write(0x300, 0x000040FC); // Fixed, Assert, Vector 252 (0xFC)
         }
-        lapic_write(0x310, (cpu_id as u32) << 24);
-        lapic_write(0x300, 0x000040FC); // Fixed, Assert, Vector 252 (0xFC)
+        Ok(())
     }
 }
 
