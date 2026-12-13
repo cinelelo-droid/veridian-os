@@ -857,3 +857,43 @@ fn wave47_map_anon_and_stack_reconfigure_rollback() {
         "release verifies the unmapped frame before freeing (wave47)"
     );
 }
+
+#[test]
+fn wave47_stack_reuse_verifies_live_pte_before_zeroing() {
+    // Lane 8 ressalva: reuse previously trusted the provisioned
+    // record alone. If the VSpace owner unmapped/remapped the
+    // deterministic stack VA, zeroing old_phys could corrupt a
+    // frame now serving another purpose and the delivered stack
+    // top would name an unmapped/foreign page. The live
+    // translation must still resolve to the recorded frame
+    // before any zeroing; mismatch refuses with zero mutation.
+    let sys = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+    let arm = wave47_window(&sys, "SYS_TCB_CONFIGURE => {", "SYS_TCB_START => {");
+    assert_eq!(
+        arm.matches("previous auto-stack VA no longer maps the recorded frame")
+            .count(),
+        1,
+        "exactly one stale-PTE reuse refusal (wave47 lane8 ressalva)"
+    );
+    let check = arm
+        .find(".translate(stack_va)\n                            != Some(old_phys)")
+        .expect("live-PTE verification against recorded frame missing (wave47)");
+    let zero = arm
+        .find("core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);")
+        .expect("reuse zeroing missing (wave47)");
+    assert!(
+        check < zero,
+        "PTE verification precedes zeroing the recorded frame (wave47)"
+    );
+    // The refusal returns before the reuse tuple is produced and
+    // before any provisioning: no fresh frame is mapped over the
+    // unknown state and the previous record stays untouched.
+    let refusal = arm[check..]
+        .find("return u64::MAX;")
+        .expect("stale-PTE refusal must return u64::MAX (wave47)")
+        + check;
+    assert!(
+        refusal < zero,
+        "stale-PTE refusal returns before zeroing (wave47)"
+    );
+}

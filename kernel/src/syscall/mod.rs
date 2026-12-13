@@ -2055,6 +2055,28 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                 if let Some((old_vspace, old_phys, old_va)) = previous_provisioned {
                     if old_vspace == vspace_root && old_va == stack_va.as_u64() {
+                        // Lane 8 ressalva (wave47): the record alone
+                        // does not prove the PTE still names the
+                        // recorded frame — the VSpace owner may have
+                        // unmapped or remapped the deterministic VA
+                        // since provisioning, in which case old_phys
+                        // may now serve another purpose and zeroing
+                        // it would corrupt a foreign frame, and the
+                        // delivered stack top would name an unmapped
+                        // or foreign page. Reuse only when the live
+                        // translation still resolves to the recorded
+                        // frame; otherwise refuse fail-closed with
+                        // zero mutation (record and mapping both
+                        // untouched) rather than provisioning over
+                        // an unknown state.
+                        if PageTableManager::new_for_process(vspace_root).translate(stack_va)
+                            != Some(old_phys)
+                        {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_TCB_CONFIGURE: previous auto-stack VA no longer maps the recorded frame; refusing reuse"
+                            );
+                            return u64::MAX;
+                        }
                         // Reuse in place: zero for the fresh entry,
                         // ownership stays with the existing record;
                         // refusal cleanup below must not release it.
