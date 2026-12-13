@@ -25,7 +25,7 @@
 #![no_main]
 
 use core::panic::PanicInfo;
-use core::sync::atomic::{AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::syscalls::{
     cnode_revoke, interrupt_bind, ioport_enable, irq_ack, print, signal, tcb_configure, tcb_create,
@@ -159,9 +159,30 @@ fn rx_echo(byte: u8) {
     }
 }
 
+/// Single-producer guard for the RX ring + `ECHO`. `uart_drain_rx` is
+/// reachable from two threads (IRQ rx worker, provider READ-poll on an
+/// empty ring); a preempt between `inb(DATA)` and `rx_push` let the other
+/// thread push later bytes first (reorder), or both read the same `head`
+/// (one byte overwritten), and `ECHO` is a non-atomic global. Only the
+/// holder drains; a loser returns 0 -- the holder is already emptying the
+/// FIFO, and a byte it misses stays in the FIFO for the next IRQ/poll.
+static DRAIN_BUSY: AtomicBool = AtomicBool::new(false);
+
 /// Drain the RX FIFO into the ring + echo each byte back on the wire.
-/// Returns the drained count.
+/// Returns the drained count (0 when another thread is draining).
 fn uart_drain_rx() -> u32 {
+    if DRAIN_BUSY
+        .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+        .is_err()
+    {
+        return 0;
+    }
+    let n = uart_drain_rx_exclusive();
+    DRAIN_BUSY.store(false, Ordering::Release);
+    n
+}
+
+fn uart_drain_rx_exclusive() -> u32 {
     let mut n = 0u32;
     while inb(UART_BASE + UART_LSR) & LSR_DR != 0 {
         let byte = inb(UART_BASE + UART_DATA);

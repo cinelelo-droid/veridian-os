@@ -822,12 +822,22 @@ edit_leg5_answered() {
              | grep -aoE 'pid=[0-9]+' | grep -aoE '[0-9]+' || true)
     return 1
 }
+# Leg 4: the console's IRQ thread SYS_PRINTs `[CONSOLE] ...\n` diagnostics
+# straight to the wire, so they can splice INTO the shell's answer
+# (`line too[CONSOLE] irq4 fired\n long`). Drop those whole diagnostic lines
+# (`[TAG] ...\n`) before matching; the shell's own text is untouched, so
+# the proof (the shell answered `line too long`) is unchanged.
+edit_leg4_answered() {
+    tail -c +$((edit_offset + 1)) "$log_path" \
+        | LC_ALL=C perl -0pe 's/\[[A-Z][A-Z0-9_-]*\] [^\n]*\n//g' \
+        | grep -aqE 'line too long'
+}
 edit_leg_answered() {
     case "$1" in
         1) grep -aqE '^L1ED1[[:space:]]*$' "$log_path" ;;
         2) grep -aqE '^L1ED2[[:space:]]*$' "$log_path" ;;
         3) grep -aqE "^${EDIT_Q120}[[:space:]]*\$" "$log_path" ;;
-        4) tail -c +$((edit_offset + 1)) "$log_path" | grep -aqE 'line too long' ;;
+        4) edit_leg4_answered ;;
         5) edit_leg5_answered ;;
     esac
 }
