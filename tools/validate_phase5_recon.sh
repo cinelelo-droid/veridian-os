@@ -40,7 +40,12 @@ P=PASS
 F=FAIL
 
 # --- marker helpers ---------------------------------------------------------
-has_marker() { grep -qF "$2" "$1" 2>/dev/null; }
+# Positive log evidence must be anchored at line start (wave47 forgery
+# sweep): a substring match lets one forged echo line carrying every
+# marker pass as boot evidence. has_substr is only for absence/forbidden
+# checks, which stay fail-closed substring.
+has_marker() { awk -v m="$2" 'index($0,m)==1{f=1} END{exit !f}' "$1" 2>/dev/null; }
+has_substr() { grep -qF "$2" "$1" 2>/dev/null; }
 
 # --- 1 lineage -------------------------------------------------------------
 br=$(git -C "$WT" rev-parse --abbrev-ref HEAD 2>/dev/null)
@@ -138,7 +143,7 @@ c102="$WT/kernel/logs/phase5/recon/boot/phase5-default-control.log"
 dm1=0; dm2=0; dm3=0
 has_marker "$c102" '[PMM] reservation self-test passed (17 ranges)' && dm1=1
 has_marker "$c102" '[init] Initramfs loaded successfully at ring 3!' && dm2=1
-has_marker "$c102" '[PHASE4]' || dm3=1
+has_substr "$c102" '[PHASE4]' || dm3=1
 t=$P; { [ "$dm1" -eq 1 ] && [ "$dm2" -eq 1 ] && [ "$dm3" -eq 1 ]; } || { t=$F; fail=1; }
 emit "10" "C-10.2 default-profile markers verified + zero Phase 4 leakage" "$t"
 

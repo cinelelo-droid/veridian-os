@@ -125,4 +125,24 @@ verify_log_markers "$tmp/forgeds10.log"; check "s10 matrix forged echo line refu
 verify_log_markers "$tmp/reals10.log"; check "s10 matrix anchored markers pass" 0 $?
 verify_log_markers kernel/logs/phase2/final/smp1/run01.log; check "s10 markers real smp1 log passes" 0 $?
 
+
+# --- wave47 sweep 2: validate_phase has_marker anchoring ---
+for vscript in tools/validate_phase3.sh tools/validate_phase4.sh tools/validate_phase5_recon.sh; do
+  eval "$(sed -n '/^has_marker() /p' "$vscript")"
+  printf 'echo [PHASE4] single round-trip PASS\n' > "$tmp/forgedv.log"
+  printf '[PHASE4] single round-trip PASS\n' > "$tmp/realv.log"
+  has_marker "$tmp/forgedv.log" '[PHASE4] single round-trip PASS'; check "$vscript has_marker forged echo refused" 1 $?
+  has_marker "$tmp/realv.log" '[PHASE4] single round-trip PASS'; check "$vscript has_marker anchored passes" 0 $?
+done
+has_marker kernel/logs/phase4/boot/phase4-g3-canon.log '[PHASE4] virtio-pci transport initialized'; check "phase4 real g3 log marker passes" 0 $?
+has_marker kernel/logs/phase3/boots/amd/run01.log '[PHASE3] iommu roundtrip PASS'; check "phase3 real amd log marker passes" 0 $?
+grep -q "index(\$0,\"\[IOMMU\]\")==1" tools/validate_phase3.sh; check "phase3 te token anchored to IOMMU line" 0 $?
+grep -qF "'^\[CM\] booted" tools/validate_phase6.sh; check "phase6 CM marker anchored" 0 $?
+grep -q "'^test result: ok'" tools/validate_phase6.sh; check "phase6 test-result anchored" 0 $?
+grep -q "'^\\\\\[SVM\\\\\] CPUID" tools/run-qemu-linux-kvm.sh; check "linux probe SVM line anchored" 0 $?
+printf 'echo [SVM] CPUID 0x8000000A decoded: np=true nrips=true\n' > "$tmp/forgedprobe.log"
+grep -q '^\[SVM\] CPUID 0x8000000A decoded: .*np=true' "$tmp/forgedprobe.log"; check "linux probe forged echo refused" 1 $?
+printf '[SVM] CPUID 0x8000000A decoded: revision=1 np=true nrips=true\n' > "$tmp/realprobe.log"
+grep -q '^\[SVM\] CPUID 0x8000000A decoded: .*np=true' "$tmp/realprobe.log"; check "linux probe anchored passes" 0 $?
+
 exit "$fail"

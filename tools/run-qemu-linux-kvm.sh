@@ -558,8 +558,8 @@ if [[ "$mode" == "linux-guest-smoke" ]]; then
     build_disk "hypervisor"
     make_qemu_args "target/phase11_7i-linux-kvm-probe.log"
     run_qemu_until_probe_complete "target/phase11_7i-linux-kvm-probe.log" "$probe_timeout_s" "${qemu_args[@]}" || die "probe did not reach [HYP] probe complete"
-    grep -q 'CPUID 0x8000000A decoded: .*np=true' target/phase11_7i-linux-kvm-probe.log || die "probe did not confirm np=true"
-    grep -q 'CPUID 0x8000000A decoded: .*nrips=true' target/phase11_7i-linux-kvm-probe.log || die "probe did not confirm nrips=true; LinuxGuestSmoke not attempted"
+    grep -q '^\[SVM\] CPUID 0x8000000A decoded: .*np=true' target/phase11_7i-linux-kvm-probe.log || die "probe did not confirm np=true"
+    grep -q '^\[SVM\] CPUID 0x8000000A decoded: .*nrips=true' target/phase11_7i-linux-kvm-probe.log || die "probe did not confirm nrips=true; LinuxGuestSmoke not attempted"
     log "[GATE] Probe confirmed np=true and nrips=true; launching LinuxGuestSmoke"
 fi
 
