@@ -5751,7 +5751,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"  ps            List active system threads\r\n" as *const u8,
+            &raw const *b"  ps            Show static threads layout\r\n" as *const u8,
             44,
         );
         shell_write_str(
@@ -5819,66 +5819,79 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         shell_print_u64(shell_shmem, ticks);
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"ps" as *const u8, 2) {
+        // Honesty (wave47): no SYS_TCB enumeration/state/priority
+        // query exists in the ABI (53 SYS_*; nearest is fault
+        // snapshot), and the shell holds no TCB caps for other
+        // threads, so ps cannot report live TID/PRIO/state. It
+        // prints the static expected layout init spawns, labelled
+        // as such. Lane 3 gap: a capability-gated thread query
+        // (tid, name, priority, state) or a telemetry-page thread
+        // table would let ps become live; mem already reads live
+        // counters from the telemetry page.
         shell_write_str(
             shell_shmem,
-            &raw const *b"Active system threads:\r\n" as *const u8,
-            24,
+            &raw const *b"Static thread layout (expected, not live):\r\n" as *const u8,
+            44,
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"  TID  PRIO  NAME\r\n" as *const u8,
+            &raw const *b"  no thread-enumeration ABI yet\r\n" as *const u8,
+            33,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  idle (per-core, kernel)\r\n" as *const u8,
+            27,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  init-tx / init-rx (bootstrap)\r\n" as *const u8,
+            33,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  keyboard_driver\r\n" as *const u8,
             19,
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"    0   128  idle\r\n" as *const u8,
-            19,
+            &raw const *b"  console_server\r\n" as *const u8,
+            18,
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"    1   128  idle\r\n" as *const u8,
-            19,
+            &raw const *b"  interactive_shell (this shell)\r\n" as *const u8,
+            34,
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"    2   128  idle\r\n" as *const u8,
-            19,
+            &raw const *b"  vfs_server (conditional grant)\r\n" as *const u8,
+            34,
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"    3   128  idle\r\n" as *const u8,
-            19,
+            &raw const *b"  ai_daemon\r\n" as *const u8,
+            13,
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"    8   140  init-tx\r\n" as *const u8,
-            22,
+            &raw const *b"  TID/PRIO/state need a kernel query ABI\r\n" as *const u8,
+            42,
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"    9   128  init-rx\r\n" as *const u8,
-            22,
-        );
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"   10     7  keyboard_driver\r\n" as *const u8,
-            30,
-        );
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"   11     8  console_server\r\n" as *const u8,
-            29,
-        );
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"   12     9  interactive_shell\r\n" as *const u8,
-            32,
+            &raw const *b"  (Lane 3: SYS_TCB enumeration query)\r\n" as *const u8,
+            39,
         );
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"cap" as *const u8, 3) {
+        // Init-known layout, not a live cspace probe (no cap
+        // inspection ABI): slot 0 self root radix 6, 10 wait notif,
+        // 11 console signal notif, 12/13 VFS endpoint/reply grant
+        // (vfs_boot SHELL_VFS_ENDPOINT_SLOT/REPLY_SLOT).
         shell_write_str(
             shell_shmem,
-            &raw const *b"Shell Process Capability Slots Layout:\r\n" as *const u8,
-            40,
+            &raw const *b"Shell capability slots (init-known layout):\r\n" as *const u8,
+            45,
         );
         shell_write_str(
             shell_shmem,
@@ -5887,13 +5900,13 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"  Slot 10: Shell Wait Notification\r\n" as *const u8,
-            36,
+            &raw const *b"  Slot 10/11: Wait / Console Signal Notif\r\n" as *const u8,
+            43,
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"  Slot 11: Console Signal Endpoint\r\n" as *const u8,
-            36,
+            &raw const *b"  Slot 12/13: VFS Endpoint / Reply (grant)\r\n" as *const u8,
+            44,
         );
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"ls" as *const u8, 2)
         || raw_starts_with(cmd_ptr, cmd_len, &raw const *b"ls " as *const u8, 3)

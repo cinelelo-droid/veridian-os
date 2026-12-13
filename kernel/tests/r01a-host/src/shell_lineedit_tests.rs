@@ -2695,7 +2695,7 @@ fn wave47_help_lists_exactly_the_dispatchable_verbs() {
         "  help          Show this help message\\r\\n",
         "  echo [msg]    Echo the message back\\r\\n",
         "  mem           Show memory and system telemetry\\r\\n",
-        "  ps            List active system threads\\r\\n",
+        "  ps            Show static threads layout\\r\\n",
         "  cap           Show capability slots layout\\r\\n",
     ] {
         assert_eq!(help.matches(line).count(), 1, "help line {line:?}");
@@ -2745,4 +2745,42 @@ fn wave47_help_lists_exactly_the_dispatchable_verbs() {
     ] {
         assert_eq!(dispatch_outcome(line), "unknown", "unlisted {line:?}");
     }
+}
+
+#[test]
+fn wave47_ps_cap_output_is_honestly_labelled() {
+    // ps has no live source: no SYS_TCB enumeration/state/priority
+    // query in the ABI and the shell holds no other threads' TCB
+    // caps, so it must label itself static and must not print
+    // invented TID/PRIO rows. cap prints the init-known layout,
+    // including the VFS grant slots 12/13. mem is the live one
+    // (telemetry page counters).
+    let main = crate::source_pins::read_anchor("init/src/main.rs");
+    let ps_start = main.find("Static thread layout (expected, not live)").expect("ps header");
+    let cap_start = main.find("Shell capability slots (init-known layout)").expect("cap header");
+    let ls_start = main[cap_start..].find("b\"ls\"").map(|i| cap_start + i).expect("ls arm");
+    let ps = &main[ps_start..cap_start];
+    let cap = &main[cap_start..ls_start];
+    for line in [
+        "no thread-enumeration ABI yet",
+        "keyboard_driver",
+        "console_server",
+        "interactive_shell (this shell)",
+        "TID/PRIO/state need a kernel query ABI",
+    ] {
+        assert!(ps.contains(line), "ps line {line:?}");
+    }
+    for invented in ["Active system threads", "TID  PRIO", "128  idle", "140  init-tx"] {
+        assert!(!ps.contains(invented), "ps must not claim {invented:?}");
+    }
+    for line in [
+        "Slot 0:  CSpace Root (radix 6)",
+        "Slot 10/11: Wait / Console Signal Notif",
+        "Slot 12/13: VFS Endpoint / Reply (grant)",
+    ] {
+        assert!(cap.contains(line), "cap line {line:?}");
+    }
+    assert!(!cap.contains("Console Signal Endpoint"), "slot 11 is a notification");
+    // The ABI gap is documented at the ps arm for Lane 3.
+    assert!(main.contains("Lane 3 gap: a capability-gated thread query"));
 }
