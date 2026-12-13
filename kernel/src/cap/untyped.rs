@@ -21,6 +21,14 @@ pub struct UntypedMemory {
     /// Current allocation watermark — next free offset from base.
     /// Monotonically increasing; never decreases until full revoke.
     pub(crate) watermark: u64,
+    /// Provenance: `true` for device/MMIO/framebuffer untypeds minted by
+    /// the kernel over non-RAM physical ranges; `false` for RAM untypeds
+    /// backed by a PMM allocation. Retype gating keys on this flag (the
+    /// seL4 device-untyped model), not only on the physical address:
+    /// PMM-owned RAM may sit in a BootInfo `BootloaderReclaimable` region
+    /// after the reclaim pass, so address classification alone would
+    /// refuse normal objects carved from legitimate PMM blocks.
+    device: bool,
 }
 
 /// Result of a retype operation.
@@ -63,13 +71,31 @@ impl core::fmt::Display for RetypeError {
 }
 
 impl UntypedMemory {
-    /// Create a new Untyped memory region.
+    /// Create a new RAM Untyped memory region (PMM-backed).
     pub fn new(base: PhysAddr, size_bits: u8) -> Self {
         Self {
             base,
             size_bits,
             watermark: 0,
+            device: false,
         }
+    }
+
+    /// Create a new device Untyped over a non-RAM physical range
+    /// (MMIO/reserved/framebuffer). Only IoMem may be retyped from it.
+    pub fn new_device(base: PhysAddr, size_bits: u8) -> Self {
+        Self {
+            base,
+            size_bits,
+            watermark: 0,
+            device: true,
+        }
+    }
+
+    /// Whether this untyped covers device/MMIO memory rather than RAM.
+    #[inline]
+    pub fn is_device(&self) -> bool {
+        self.device
     }
 
     /// Total size of this untyped region in bytes.

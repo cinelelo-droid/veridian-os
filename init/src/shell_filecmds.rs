@@ -18,6 +18,11 @@
 //! [`run_cat`]) is therefore exercised by the host tests and reserved for
 //! the future guest transport binding — not yet referenced by guest code.
 //! The allowance below covers exactly that pending binding.
+//!
+//! `#[inline(always)]` on the parse helpers is load-bearing: the guest
+//! shell runs from a copied `.shell.text` payload in its own vspace, so
+//! any call into init `.text` faults. Helpers the shell dispatch calls
+//! must inline into the payload (observed: `ls` I-fetch #PF in parse_ls).
 #![allow(dead_code)]
 
 // Maximum entry-name bytes copied into a [`DirEntry`]. Matches the VFS
@@ -102,6 +107,7 @@ pub trait CatBackend {
     fn close(&mut self);
 }
 
+#[inline(always)]
 fn split_args(line: &[u8]) -> Result<(&[u8], Option<&[u8]>), FileCmdError> {
     let mut parts = line.split(|&b| b == b' ').filter(|t| !t.is_empty());
     let verb = parts.next().unwrap_or(b"");
@@ -112,6 +118,7 @@ fn split_args(line: &[u8]) -> Result<(&[u8], Option<&[u8]>), FileCmdError> {
     Ok((verb, arg))
 }
 
+#[inline(always)]
 fn check_path(path: &[u8]) -> Result<(), FileCmdError> {
     // Mirror the VFS server's path rule (normalize_inner rejects NUL
     // and every ASCII control byte < 0x20): a control-bearing path
@@ -126,6 +133,7 @@ fn check_path(path: &[u8]) -> Result<(), FileCmdError> {
 }
 
 /// Parse a full `ls` command line. Bare `ls` lists `/`.
+#[inline(always)]
 pub fn parse_ls(line: &[u8]) -> Result<&[u8], FileCmdError> {
     let (verb, arg) = split_args(line)?;
     if verb != b"ls" {
@@ -141,6 +149,7 @@ pub fn parse_ls(line: &[u8]) -> Result<&[u8], FileCmdError> {
 }
 
 /// Parse a full `cat` command line. The path argument is required.
+#[inline(always)]
 pub fn parse_cat(line: &[u8]) -> Result<&[u8], FileCmdError> {
     let (verb, arg) = split_args(line)?;
     if verb != b"cat" {

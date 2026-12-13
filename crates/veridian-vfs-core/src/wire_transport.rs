@@ -265,6 +265,9 @@ pub fn encode_data(out: &mut [u8], payload: &[u8]) -> VfsResult<usize> {
 /// and an undersized `out`); `InvalidInput` for bad magic, wrong
 /// chunk offset, non-zero padding, or checksum mismatch;
 /// `InvalidReservedField` for non-zero reserved bytes.
+// inline(always): the guest shell calls this from its copied
+// `.shell.text` payload vspace, where init `.text` is not mapped.
+#[inline(always)]
 pub fn decode_data(input: &[u8], out: &mut [u8]) -> VfsResult<usize> {
     if input.len() < WIRE_FRAME_BYTES || !input.len().is_multiple_of(WIRE_FRAME_BYTES) {
         return Err(VfsError::InvalidMessageSize);
@@ -410,6 +413,8 @@ pub fn encode_reply(
 /// one encoded reply.  Lengths from the wire are bounds-checked with
 /// checked arithmetic before any slicing; truncation, trailing
 /// garbage, and hostile lengths are typed errors, never panics.
+// inline(always): see decode_data (shell payload vspace constraint).
+#[inline(always)]
 pub fn decode_reply(input: &[u8]) -> VfsResult<DecodedWireReply<'_>> {
     if input.len() < WIRE_FRAME_BYTES || !input.len().is_multiple_of(WIRE_FRAME_BYTES) {
         return Err(VfsError::InvalidMessageSize);

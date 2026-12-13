@@ -219,10 +219,20 @@ impl Default for FsPool {
 
 impl FsPool {
     pub fn new() -> Self {
-        const NONE: Option<InMemoryMockFs> = None;
-        Self {
-            fses: alloc::boxed::Box::new([NONE; VFS_MAX_DRIVERS]),
-        }
+        // Wave47: build the array in place on the heap;
+        // Box::new([NONE; N]) puts the whole array on the stack.
+        let mut fses =
+            alloc::boxed::Box::<[Option<InMemoryMockFs>; VFS_MAX_DRIVERS]>::new_uninit();
+        let ptr = fses.as_mut_ptr();
+        // SAFETY: every slot is written exactly once below before
+        // assume_init; no slot is read or dropped while uninit.
+        let fses = unsafe {
+            for i in 0..VFS_MAX_DRIVERS {
+                core::ptr::write(core::ptr::addr_of_mut!((*ptr)[i]), None);
+            }
+            fses.assume_init()
+        };
+        Self { fses }
     }
 
     /// Allocate a new filesystem at the given pool index.
@@ -1071,6 +1081,23 @@ impl DriverRegistry {
         }
     }
 
+    /// Heap-construct in place (wave47): see
+    /// `NamespaceTable::new_boxed` for why `Box::new(Self::new())`
+    /// is not stack-safe for these tables.
+    pub fn new_boxed() -> alloc::boxed::Box<Self> {
+        let mut boxed = alloc::boxed::Box::<Self>::new_uninit();
+        let ptr = boxed.as_mut_ptr();
+        // SAFETY: every field is written exactly once below before
+        // assume_init; no field is read or dropped while uninit.
+        unsafe {
+            for i in 0..VFS_MAX_DRIVERS {
+                core::ptr::write(core::ptr::addr_of_mut!((*ptr).drivers[i]), None);
+                core::ptr::write(core::ptr::addr_of_mut!((*ptr).fs_indices[i]), None);
+            }
+            boxed.assume_init()
+        }
+    }
+
     /// Return the number of registered drivers.
     pub fn len(&self) -> usize {
         self.drivers.iter().filter(|d| d.is_some()).count()
@@ -1332,6 +1359,22 @@ impl DelegationTable {
         Self {
             records: [NONE; VFS_MAX_DELEGATIONS],
             next_id: 1,
+        }
+    }
+
+    /// Heap-construct in place (wave47): see
+    /// `NamespaceTable::new_boxed`.
+    pub fn new_boxed() -> alloc::boxed::Box<Self> {
+        let mut boxed = alloc::boxed::Box::<Self>::new_uninit();
+        let ptr = boxed.as_mut_ptr();
+        // SAFETY: every field is written exactly once below before
+        // assume_init; no field is read or dropped while uninit.
+        unsafe {
+            for i in 0..VFS_MAX_DELEGATIONS {
+                core::ptr::write(core::ptr::addr_of_mut!((*ptr).records[i]), None);
+            }
+            core::ptr::write(core::ptr::addr_of_mut!((*ptr).next_id), 1);
+            boxed.assume_init()
         }
     }
 
@@ -1697,6 +1740,22 @@ impl OpenFileTable {
         Self {
             entries: [NONE; VFS_MAX_OPEN_FILES],
             next_handle: 1,
+        }
+    }
+
+    /// Heap-construct in place (wave47): see
+    /// `NamespaceTable::new_boxed`.
+    pub fn new_boxed() -> alloc::boxed::Box<Self> {
+        let mut boxed = alloc::boxed::Box::<Self>::new_uninit();
+        let ptr = boxed.as_mut_ptr();
+        // SAFETY: every field is written exactly once below before
+        // assume_init; no field is read or dropped while uninit.
+        unsafe {
+            for i in 0..VFS_MAX_OPEN_FILES {
+                core::ptr::write(core::ptr::addr_of_mut!((*ptr).entries[i]), None);
+            }
+            core::ptr::write(core::ptr::addr_of_mut!((*ptr).next_handle), 1);
+            boxed.assume_init()
         }
     }
 
@@ -2070,6 +2129,22 @@ impl HandleDeliveryTable {
         }
     }
 
+    /// Heap-construct in place (wave47): see
+    /// `NamespaceTable::new_boxed`.
+    pub fn new_boxed() -> alloc::boxed::Box<Self> {
+        let mut boxed = alloc::boxed::Box::<Self>::new_uninit();
+        let ptr = boxed.as_mut_ptr();
+        // SAFETY: every field is written exactly once below before
+        // assume_init; no field is read or dropped while uninit.
+        unsafe {
+            for i in 0..crate::security::VFS_MAX_HANDLE_DELIVERIES {
+                core::ptr::write(core::ptr::addr_of_mut!((*ptr).records[i]), None);
+            }
+            core::ptr::write(core::ptr::addr_of_mut!((*ptr).next_id), 1);
+            boxed.assume_init()
+        }
+    }
+
     fn prepare_allocation(&self) -> VfsResult<PreparedDeliveryAllocation> {
         if self.next_id == 0 {
             return Err(VfsError::InternalError);
@@ -2410,16 +2485,19 @@ impl VfsServer {
     /// Create a new empty VFS server.
     pub fn new() -> Self {
         Self {
-            namespace_table: alloc::boxed::Box::new(NamespaceTable::new()),
+            // Wave47: every large table is heap-constructed in
+            // place; Box::new(Table::new()) overflowed init's
+            // stack in the TCG boot (boot_vfs_server).
+            namespace_table: NamespaceTable::new_boxed(),
             mount_registry: MountRegistry::new(),
             process_namespaces: ProcessNamespaceMap::new(),
-            driver_registry: alloc::boxed::Box::new(DriverRegistry::new()),
-            open_files: alloc::boxed::Box::new(OpenFileTable::new()),
+            driver_registry: DriverRegistry::new_boxed(),
+            open_files: OpenFileTable::new_boxed(),
             fs_pool: FsPool::new(),
             block_slots: alloc::boxed::Box::new([false; VFS_MAX_DRIVERS]),
-            process_security: alloc::boxed::Box::new(ProcessSecurityMap::new()),
-            delegation_table: alloc::boxed::Box::new(DelegationTable::new()),
-            delivery_table: alloc::boxed::Box::new(HandleDeliveryTable::new()),
+            process_security: ProcessSecurityMap::new_boxed(),
+            delegation_table: DelegationTable::new_boxed(),
+            delivery_table: HandleDeliveryTable::new_boxed(),
         }
     }
 

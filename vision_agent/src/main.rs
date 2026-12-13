@@ -39,7 +39,11 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
 
     let mut llm_endpoint = u64::MAX;
 
-    // 1. Look up llm_agent from the Naming Server
+    // 1. Look up llm_agent from the Naming Server.
+    // Exponential yield backoff (1..=1024 yields): a tight
+    // lookup/yield ping-pong with the registry floods serial
+    // and starves the very agent we are waiting to register.
+    let mut backoff_yields: u64 = 1;
     loop {
         let mut lookup_msg = MessageRegisters::new();
         lookup_msg.words[0] = OP_LOOKUP;
@@ -62,8 +66,11 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
             print("[vision_agent] Found llm_agent at Naming Server!\n");
             break;
         } else {
-            // Not found yet, yield and retry
-            yield_now();
+            // Not found yet: back off, then retry.
+            for _ in 0..backoff_yields {
+                yield_now();
+            }
+            backoff_yields = (backoff_yields * 2).min(1024);
         }
     }
 

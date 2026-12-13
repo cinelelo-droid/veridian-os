@@ -172,6 +172,7 @@ impl VfsError {
         VfsResultCode(self as i32)
     }
 
+    #[inline(always)]
     pub const fn from_result_code(code: VfsResultCode) -> Option<Self> {
         match code.0 {
             -1 => Some(Self::NotFound),

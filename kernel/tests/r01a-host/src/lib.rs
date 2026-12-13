@@ -81,6 +81,10 @@ pub mod boot_info {
         LoaderData,
         BootServices,
         RuntimeServices,
+        AcpiNvs,
+        Mmio,
+        KernelAndModules,
+        Framebuffer,
     }
     #[derive(Clone, Copy)]
     pub struct MemoryRegion {
@@ -137,6 +141,13 @@ pub struct FramebufferInfo {
 pub struct BootInfo {
     pub memory_map: MemoryMap,
     pub framebuffer: Option<FramebufferInfo>,
+    // Parity with production shared BootInfo fields read by
+    // cap/space.rs is_address_in_usable_ram under cfg(not(test))
+    // in this harness include.
+    pub reserved_ranges: [(u64, u64); 24],
+    pub reserved_count: u32,
+    pub kernel_phys_start: u64,
+    pub kernel_size: u64,
 }
 
 pub static mut BOOT_INFO: Option<&'static BootInfo> = None;
@@ -7885,3 +7896,11 @@ mod lane8_wave47_verify_pins;
 // BLOCKED (no /dev/kvm, guest never booted to /init).
 #[cfg(test)]
 mod lane4_wave47_linux_pins;
+// Lane 6 Wave-47: reciprocal reply-target pins (registry
+// OP_LOOKUP reply refused before the fix; see header).
+#[cfg(test)]
+mod lane6_wave47_reply_pins;
+// Lane 6 Wave-47: SYS_RETYPE Lane-7 review pins (census,
+// N17/N19 shape, slot-20 restriction; see header).
+#[cfg(test)]
+mod lane6_wave47_retype_pins;

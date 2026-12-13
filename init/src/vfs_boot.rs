@@ -127,6 +127,18 @@ pub const CPTR_VFS_REPLY_ENDPOINT: u64 = 2102;
 /// (R8) before starting it. The parents stay at 2101/2102 in
 /// this root as mint sources (including for the shell grant).
 pub const CPTR_VFS_SERVER_CSPACE_ROOT: u64 = 2103;
+/// Init root-cspace slots for the VFS server task's explicit stack
+/// frames (2200..2232, clear of the 2100 block and the shell block).
+/// The kernel auto-provisioned stack is one 4 KiB page;
+/// `serve_wire_request` overflowed it on the first shell `ls`
+/// (observed #PF write at RSP in serve_wire_request), so the server
+/// task gets an explicit 128 KiB stack mapped RW/NX in the init
+/// (`serve_wire_request` alone reserves a 0x82e8-byte frame; a
+/// 32 KiB stack overflowed into the guard on the same `ls`).
+/// vspace (which it keeps), guard page below the base unmapped.
+pub const CPTR_VFS_STACK_FRAME_BASE: u64 = 2200;
+pub const VFS_STACK_PAGES: usize = 32;
+pub const VFS_STACK_BASE: u64 = 0x7FF1_0000_0000;
 
 /// Server-cspace local slot holding the minted request-endpoint
 /// cap (READ-only: the server task receives wire frames here).

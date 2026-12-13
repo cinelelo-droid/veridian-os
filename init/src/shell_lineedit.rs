@@ -295,6 +295,7 @@ impl LineEditor {
         KeyRoute::FallbackAppended
     }
 
+    #[inline(always)]
     fn feed_ground(&mut self, b: u8) -> KeyEvent {
         match b {
             // Ctrl-A: jump to start of line.
@@ -582,6 +583,7 @@ impl LineEditor {
         self.browse = Some(idx);
     }
 
+    #[inline(always)]
     fn history_up(&mut self) -> KeyEvent {
         if self.count == 0 {
             return KeyEvent::none();
@@ -610,6 +612,7 @@ impl LineEditor {
         }
     }
 
+    #[inline(always)]
     fn history_down(&mut self) -> KeyEvent {
         match self.browse {
             None => KeyEvent::none(),
@@ -639,6 +642,7 @@ impl LineEditor {
         }
     }
 
+    #[inline(always)]
     fn push_history(&mut self) {
         if self.count < HISTORY_CAP {
             let at = self.count;

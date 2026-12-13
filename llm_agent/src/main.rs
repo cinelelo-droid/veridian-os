@@ -84,12 +84,18 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
     print_u64(workers as u64);
     print("\n");
 
+    // Register and serve the vision transaction BEFORE the
+    // validation/bench suite: bench_256 alone outlives the
+    // TCG boot window, so registering after it meant the
+    // naming server only ever answered NOT_FOUND and vision
+    // polled for the whole boot. A service must be reachable
+    // before it benchmarks itself.
+    register_with_naming_server();
+    wait_for_vision_agent();
+
     kv_cache_smoke::run_kv_cache_smoke();
     microtensor_core_smoke::run_microtensor_core_smoke();
     run_microtensor_validation();
-
-    register_with_naming_server();
-    wait_for_vision_agent();
 
     print("[llm_agent] Zero-Copy IPC Transaction complete. Idling...\n");
     loop {

@@ -4,6 +4,20 @@
 use core::panic::PanicInfo;
 use libveridian::ipc::{LookupRequest, OP_LOOKUP, OP_REGISTER, RegisterRequest};
 use libveridian::syscalls::{ipc_receive, ipc_reply_recv, log_delivered_argv, print};
+fn print_u64(mut v: u64) {
+    if v == 0 {
+        print("0");
+        return;
+    }
+    let mut buf = [0u8; 20];
+    let mut i = buf.len();
+    while v != 0 {
+        i -= 1;
+        buf[i] = b'0' + (v % 10) as u8;
+        v /= 10;
+    }
+    print(unsafe { core::str::from_utf8_unchecked(&buf[i..]) });
+}
 use libveridian::types::{
     CHILD_CSPACE_REGISTRY_SLOT, CapRights, CapType, Capability, MessageRegisters, RecvOutput,
 };
@@ -45,13 +59,14 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
         let mut status = 0; // OK
         let mut reply_cap = None;
 
-        print("[registry] Received IPC! op=");
+        // No per-request serial prints: a client polling
+        // OP_LOOKUP before its service registers would flood
+        // serial and starve that service. Register, lookup
+        // success, and non-NOT_FOUND errors still log below.
         if msg.words[0] == OP_REGISTER {
-            print("OP_REGISTER\n");
-        } else if msg.words[0] == OP_LOOKUP {
-            print("OP_LOOKUP\n");
-        } else {
-            print("UNKNOWN_OP\n");
+            print("[registry] Received IPC! op=OP_REGISTER\n");
+        } else if msg.words[0] != OP_LOOKUP {
+            print("[registry] Received IPC! op=UNKNOWN_OP\n");
         }
 
         match msg.words[0] {
@@ -59,6 +74,9 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
                 if let Some(req) = RegisterRequest::from_message(&msg) {
                     if out.extra_caps_count > 0 {
                         let cap_cptr = out.cap_slots[0];
+                        print("[registry] register cap slot=");
+                        print_u64(cap_cptr);
+                        print("\n");
                         // Owner = sender's unforgeable registry badge
                         // (per-client mint, wave47 lane7); only the
                         // same badge may re-register its name.
@@ -78,6 +96,7 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
                 if let Some(req) = LookupRequest::from_message(&msg) {
                     if let Some(cap) = registry.lookup(&req.name.into_words()) {
                         status = 0; // OK
+                        print("[registry] OP_LOOKUP found\n");
                         reply_cap = Some(cap);
                     } else {
                         status = 1; // NOT_FOUND
@@ -91,8 +110,9 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
             }
         }
 
-        if status != 0 {
-            // Very hacky debug prints
+        if status != 0 && status != 1 {
+            // NOT_FOUND is the expected poll-before-register
+            // answer and stays silent (see above).
             print("[registry] Returning error status! Words: ");
             if status == 2 {
                 print("BAD_REQUEST\n");

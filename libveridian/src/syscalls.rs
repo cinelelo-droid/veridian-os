@@ -4,6 +4,12 @@ use crate::types::*;
 use veridian_shared::syscall_abi::*;
 
 /// Raw syscall invocation.
+///
+/// Every wrapper in this file pins R15 = 0: the kernel reads
+/// R15 as the IPC-block timeout in microseconds (0 = block
+/// forever). Leaving it unset armed a garbage deadline on
+/// blocking IPC, spuriously timing out receivers and leaving
+/// stale endpoint-queue entries ("receiver slot reused").
 #[inline(always)]
 pub unsafe fn syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg5: u64) -> u64 {
     let mut ret: u64;
@@ -17,6 +23,7 @@ pub unsafe fn syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg5
             inout("r10") arg4 => _,
             inout("r8") arg5 => _,
             inout("r9") 0u64 => _,
+            inout("r15") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -49,6 +56,7 @@ pub unsafe fn syscall7(
             inout("r8") arg5 => _,
             inout("r9") arg6 => _,
             inout("r12") arg7 => _,
+            inout("r15") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -91,6 +99,7 @@ pub fn ipc_send(endpoint: u64, msg: &MessageRegisters) {
             inout("r8") extra_ptr => _,
             inout("r9") extra_caps => _,
             inout("r12") cptrs_ptr => _,
+            inout("r15") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -113,6 +122,7 @@ pub fn ipc_receive(endpoint: u64, out: &mut RecvOutput) -> u64 {
             inout("rsi") 0u64 => _sender_tid,
             inout("rdx") 0u64 => _label,
             inout("r14") out as *mut RecvOutput as u64 => _,
+            inout("r15") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -163,6 +173,7 @@ pub fn ipc_call(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutput, win
             inout("r12") cptrs_ptr => out_cap_slots_ptr,
             inout("r13") window => _,
             inout("r14") out as *mut RecvOutput as u64 => _,
+            inout("r15") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -188,6 +199,7 @@ pub fn ipc_receive_zero_copy(endpoint: u64, out: &mut RecvOutput, window: *mut u
             inout("r10") 0u64 => _,
             inout("r8") 0u64 => _,
             inout("r9") 0u64 => _,
+            inout("r15") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -243,6 +255,7 @@ pub fn ipc_reply_recv(
             inout("r9") extra_caps => out.extra_caps_count,
             inout("r12") cptrs_ptr => out_cap_slots_ptr,
             inout("r14") out as *mut RecvOutput as u64 => _,
+            inout("r15") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
