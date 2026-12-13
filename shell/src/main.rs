@@ -515,6 +515,7 @@ fn pm_err_tag_str(code: u64) -> &'static [u8] {
         sc::SPAWN_ERR_NOT_SPAWNED => b"not-spawned",
         sc::SPAWN_ERR_ALREADY_EXITED => b"already-exited",
         sc::SPAWN_ERR_KILL_FAILED => b"kill-failed",
+        sc::SPAWN_ERR_PROC_TABLE_FULL => b"proc-table-full",
         _ => b"err",
     }
 }

@@ -21,7 +21,8 @@
 //! boot path records every row before the door thread starts, and the
 //! door thread is the only post-boot accessor — the same ordering the
 //! init slot map already relies on. Pure geometry — no syscalls, no
-//! allocation; the host harness mounts this file by `#[path]` and
+//! allocation (L3 3.2: when the table is full, `record` recycles the
+//! oldest dead pool row — see `recycle_oldest_dead`); the host harness mounts this file by `#[path]` and
 //! drives the record/row-word contract.
 
 /// Process-table capacity — registry + 3 agent kinds + 8
@@ -134,9 +135,6 @@ impl ProcTable {
     /// door's `decode_name` dirty-tail rule and the pack seed's
     /// first-NUL `name_len` both stop before one).
     pub fn record(&mut self, name: &str, band_base: u64, spawned: bool) -> u64 {
-        if self.len >= PROC_TABLE_MAX {
-            return 0;
-        }
         let stripped = name.strip_suffix(".elf").unwrap_or(name);
         if stripped.is_empty() {
             return 0;
@@ -145,6 +143,9 @@ impl ProcTable {
         let n = stripped.len().min(PROC_NAME_BYTES);
         field[..n].copy_from_slice(&stripped.as_bytes()[..n]);
         if !name_field_pull_safe(&field) {
+            return 0;
+        }
+        if self.len >= PROC_TABLE_MAX && !self.recycle_oldest_dead() {
             return 0;
         }
         let pid = self.next_pid;
@@ -159,6 +160,31 @@ impl ProcTable {
         };
         self.len += 1;
         pid
+    }
+
+    /// L3 3.2: the table was append-only, so a full table refused
+    /// every later RUN with `proc-table-full` after 13 spawns (7 seed
+    /// rows + 13 = PROC_TABLE_MAX) even with all pool bands free.
+    /// Drop the OLDEST row that is provably dead AND was minted by the
+    /// pool door (`spawned`, state != live). Seed rows and live rows
+    /// are never recycled; newer dead rows (whose exit code a `wait`
+    /// may still read) outlive older ones. Later rows shift down, so
+    /// order and monotone pids are preserved. False when none exists.
+    fn recycle_oldest_dead(&mut self) -> bool {
+        let Some(victim) = self.rows[..self.len]
+            .iter()
+            .position(|r| r.spawned && r.state != 1)
+        else {
+            return false;
+        };
+        let mut i = victim;
+        while i + 1 < self.len {
+            self.rows[i] = self.rows[i + 1];
+            i += 1;
+        }
+        self.len -= 1;
+        self.rows[self.len] = ProcRow::EMPTY;
+        true
     }
 
     /// One row's wire word `w` (`w < 6`): `[pid, state, name_w0..w3]`
@@ -306,5 +332,35 @@ pub(crate) fn mark_killed(band_base: u64, kernel_status: Option<u64>) {
         row.exit_status = kernel_status
             .map(|word| word & 0xFFFF_FFFF)
             .unwrap_or(veridian_shared::syscall_abi::EXIT_REASON_TCB_DELETE);
+    }
+}
+
+#[cfg(test)]
+mod recycle_tests {
+    use super::*;
+
+    #[test]
+    fn full_table_recycles_oldest_dead_pool_row_only() {
+        let mut t = ProcTable::new();
+        for i in 0..7 {
+            assert_eq!(t.record("seed", i, false), i + 1);
+        }
+        // 13 pool rows fill the table; all live -> next record refused.
+        for i in 0..13u64 {
+            assert_eq!(t.record("bye", 100 + i, true), 8 + i);
+        }
+        assert_eq!(t.record("bye", 200, true), 0);
+        // Seed rows are never recycled even when dead.
+        t.rows[0].state = 2;
+        assert_eq!(t.record("bye", 200, true), 0);
+        // Kill two pool rows: the OLDEST dead one (pid 9) goes.
+        t.rows[8].state = 2;
+        t.rows[9].state = 3;
+        let pid = t.record("hello", 201, true);
+        assert_eq!(pid, 21);
+        assert_eq!(t.len(), PROC_TABLE_MAX);
+        assert!(t.find(9).is_none());
+        assert!(t.find(10).is_some());
+        assert_eq!(t.row(PROC_TABLE_MAX - 1).pid, 21);
     }
 }
