@@ -4919,7 +4919,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         #[cfg(feature = "virtio")]
         crate::syscall::abi::SYS_VIRTIO_BIND => {
             // RDI = destination CNode CPtr (caller-owned), RSI = slot,
-            // R10 = device handle. Rights are fixed by policy (RW+GRANT+REVOKE).
+            // R10 = device handle. Rights are fixed by policy (RW only,
+            // wave47 lane7 grant-rights sweep): every VirtioDevice
+            // syscall gates on READ or WRITE and the driver never
+            // delegates the device cap, so GRANT+REVOKE were excess
+            // authority in a long-lived device driver.
             let dest_slot = match usize::try_from(frame.rsi) {
                 Ok(s) => s,
                 Err(_) => return u64::MAX,
@@ -4931,7 +4935,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             if lookup_typed_cptr(frame.rdi, CapType::CNode, CapRights::WRITE).is_err() {
                 return u64::MAX;
             }
-            let rights = CapRights::READ | CapRights::WRITE | CapRights::GRANT | CapRights::REVOKE;
+            let rights = CapRights::READ | CapRights::WRITE;
             let mut space = crate::cap::space::CAP_SPACE.lock();
             let outcome = space.bind_virtio_to_cnode_slot(
                 root.object_ref,

@@ -10,7 +10,7 @@ use libveridian::types::{
 
 mod table;
 
-use table::ServiceTable;
+use table::{RegisterOutcome, ServiceTable};
 
 const MAX_SERVICES: usize = 32;
 
@@ -59,8 +59,13 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
                 if let Some(req) = RegisterRequest::from_message(&msg) {
                     if out.extra_caps_count > 0 {
                         let cap_cptr = out.cap_slots[0];
-                        if !registry.register(req.name.into_words(), cap_cptr) {
-                            status = 3; // REGISTRY_FULL
+                        // Owner = sender's unforgeable registry badge
+                        // (per-client mint, wave47 lane7); only the
+                        // same badge may re-register its name.
+                        match registry.register(req.name.into_words(), cap_cptr, out.badge) {
+                            RegisterOutcome::Ok => {}
+                            RegisterOutcome::Full => status = 3, // REGISTRY_FULL
+                            RegisterOutcome::NotOwner => status = 5, // NOT_OWNER
                         }
                     } else {
                         status = 4; // MISSING_CAPABILITY
@@ -95,6 +100,8 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
                 print("REGISTRY_FULL\n");
             } else if status == 4 {
                 print("MISSING_CAPABILITY\n");
+            } else if status == 5 {
+                print("NOT_OWNER\n");
             } else {
                 print("UNKNOWN\n");
             }

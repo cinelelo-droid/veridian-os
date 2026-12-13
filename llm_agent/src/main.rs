@@ -14,10 +14,12 @@ use libveridian::syscalls::{
     thread_arg0, vspace_map_frame, wait, yield_now,
 };
 use libveridian::types::{
-    CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT, CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT,
+    CHILD_CSPACE_LLM_WORKER_CSPACE_ROOT_BASE_SLOT, CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT,
     CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT, CHILD_CSPACE_REGISTRY_SLOT,
-    CHILD_CSPACE_SELF_ENDPOINT_SLOT, CapRights, CapType, Capability, LLM_WORKER_COUNT,
-    MessageRegisters, RecvOutput,
+    CHILD_CSPACE_SELF_ENDPOINT_SEND_SLOT, CHILD_CSPACE_SELF_ENDPOINT_SLOT, CapRights, CapType,
+    Capability, LLM_WORKER_COUNT,
+    LLM_WORKER_DONE_NOTIF_LOCAL_SLOT, LLM_WORKER_START_NOTIF_LOCAL_SLOT, MessageRegisters,
+    RecvOutput,
 };
 
 extern crate alloc;
@@ -259,7 +261,9 @@ fn init_smp_workers() -> usize {
             microtensor_worker_entry as *const () as u64,
             stack_top,
             0,
-            0,
+            // Dedicated worker root (wave47 lane7); never inherit the
+            // agent's full cspace.
+            CHILD_CSPACE_LLM_WORKER_CSPACE_ROOT_BASE_SLOT + worker as u64,
         ) == u64::MAX
         {
             print("[llm_agent] worker tcb_configure failed\n");
@@ -300,7 +304,7 @@ extern "C" fn microtensor_worker_entry() -> ! {
     let worker_idx = raw_idx.saturating_sub(1);
     let worker_bit = 1u64 << worker_idx;
     print("[llm_worker] started\n");
-    let start_notif = CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT + worker_idx as u64;
+    let start_notif = LLM_WORKER_START_NOTIF_LOCAL_SLOT;
     WORKER_IDLE_BITS.fetch_or(worker_bit, Ordering::Release);
     WORKER_READY_BITS.fetch_or(worker_bit, Ordering::Release);
     let _ = wait(start_notif);
@@ -320,7 +324,7 @@ extern "C" fn microtensor_worker_entry() -> ! {
         process_worker_job(worker_idx);
         JOB_DONE_BITS.fetch_or(1u64 << worker_idx, Ordering::Release);
         print("[llm_worker] done\n");
-        let signal_result = signal(CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT, 1u64 << worker_idx);
+        let signal_result = signal(LLM_WORKER_DONE_NOTIF_LOCAL_SLOT, 1u64 << worker_idx);
         if signal_result == u64::MAX {
             print("[llm_worker] done signal failed\n");
         }
@@ -608,9 +612,13 @@ fn register_with_naming_server() {
     reg_msg.words[3] = req_words[2];
     reg_msg.words[4] = req_words[3];
     reg_msg.info.length = 5;
+    // Register the send-only mint (slot 4, WRITE|GRANT), never the RW
+    // self endpoint (slot 3): lookup clients inherit the registered
+    // cap's rights verbatim, so registering slot 3 would hand every
+    // client receive authority on this endpoint (wave47 lane7).
     reg_msg.cap_transfer[0] = Some(Capability {
         cap_type: CapType::Endpoint,
-        object_ref: CHILD_CSPACE_SELF_ENDPOINT_SLOT,
+        object_ref: CHILD_CSPACE_SELF_ENDPOINT_SEND_SLOT,
         rights: CapRights::ALL,
         badge: 0,
     });

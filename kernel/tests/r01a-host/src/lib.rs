@@ -7860,6 +7860,7 @@ mod lane8_wave46_boot_pins;
 // at e9891baf3 was 11 sites / 8 TCBs (see header).
 // Test-only; TESTED.
 #[cfg(test)]
+mod lane7_wave47_sec_pins;
 mod lane8_wave46_sec_pins;
 // Lane 8 Wave-46 (PRE-F1 baseline census, base e9891baf3):
 // VFS slot definitions in vfs_boot (2100/2101/2102 x1 each;

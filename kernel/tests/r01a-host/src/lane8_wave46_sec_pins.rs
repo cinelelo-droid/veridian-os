@@ -161,10 +161,10 @@ fn lane8_wave46_sec_tcb_configure_census_pin() {
         ("CPTR_AUX_TCB_MANAGED", true, true),
         ("CPTR_AUX_TCB_MANAGED", true, true),
         ("CPTR_P7_FAST_TCB", true, true),
-        ("CPTR_AI_TCB", true, true),
+        ("CPTR_AI_TCB", true, false),
         ("CPTR_P8_TEST_TCB", false, true),
         ("CPTR_P5_TEST_TCB", false, true),
-        ("CPTR_KB_TCB", true, true),
+        ("CPTR_KB_TCB", true, false),
         ("CPTR_SHMEM_TCB", false, false),
         ("CPTR_CON_TCB", false, false),
         ("CPTR_SHELL_TCB", false, false),
@@ -186,10 +186,10 @@ fn lane8_wave46_sec_tcb_configure_census_pin() {
 
     let all: Vec<&(String, bool, bool)> = m.iter().chain(l.iter()).collect();
     assert_eq!(all.len(), 20, "total configure census (wave46)");
-    assert_eq!(all.iter().filter(|r| r.2).count(), 10, "cspace-zero census (wave46, post-F1: VFS explicit)");
-    assert_eq!(all.iter().filter(|r| !r.2).count(), 10, "cspace-explicit census (wave46, post-F1)");
-    assert_eq!(all.iter().filter(|r| r.1 && r.2).count(), 8, "both-roots-zero census (wave46, post-F1)");
-    assert_eq!(all.iter().filter(|r| r.1 && !r.2).count(), 2, "vspace-zero/cspace-explicit census: cross worker + VFS server F1 root (wave46)");
+    assert_eq!(all.iter().filter(|r| r.2).count(), 8, "cspace-zero census (wave47: AI+KB dedicated roots)");
+    assert_eq!(all.iter().filter(|r| !r.2).count(), 12, "cspace-explicit census (wave47)");
+    assert_eq!(all.iter().filter(|r| r.1 && r.2).count(), 6, "both-roots-zero census (wave47)");
+    assert_eq!(all.iter().filter(|r| r.1 && !r.2).count(), 4, "vspace-zero/cspace-explicit census: cross + VFS F1 + AI + KB roots (wave47)");
     assert_eq!(all.iter().filter(|r| !r.1 && r.2).count(), 2, "vspace-explicit/cspace-zero census: P8+P5 test TCBs (wave46)");
 }
 
@@ -228,27 +228,25 @@ fn lane8_wave46_sec_vfs_zero_root_site_and_deny_pin() {
     // DENY arithmetic: cspace-zero sites are 10, not 1 (post-F1).
     let all = configure_calls(&main);
     let zero_cs: Vec<&(String, bool, bool)> = all.iter().filter(|r| r.2).collect();
-    assert_eq!(zero_cs.len(), 10, "cspace-zero sites deny single-zero-root claim (wave46, post-F1)");
+    assert_eq!(zero_cs.len(), 8, "cspace-zero sites deny single-zero-root claim (wave47)");
     assert!(zero_cs.len() != 1, "single-zero-root claim denied by census (wave46)");
     let distinct: BTreeSet<&str> = zero_cs.iter().map(|r| r.0.as_str()).collect();
-    assert_eq!(distinct.len(), 7, "distinct cspace-zero TCB census (wave46, post-F1: VFS left the set)");
+    assert_eq!(distinct.len(), 5, "distinct cspace-zero TCB census (wave47: AI+KB left the set)");
     for want in [
         "CPTR_AUX_TCB_MANAGED",
         "CPTR_AUX_TCB_TEST",
         "CPTR_P7_FAST_TCB",
-        "CPTR_AI_TCB",
         "CPTR_P8_TEST_TCB",
         "CPTR_P5_TEST_TCB",
-        "CPTR_KB_TCB",
     ] {
         assert!(distinct.contains(want), "cspace-zero TCB present: {want} (wave46)");
     }
     // Both-zero sites: 8 across 5 distinct TCBs post-F1 (P8/P5 excluded:
     // explicit vspace, zero cspace).
     let both0: Vec<&(String, bool, bool)> = all.iter().filter(|r| r.1 && r.2).collect();
-    assert_eq!(both0.len(), 8, "both-roots-zero sites (wave46, post-F1)");
+    assert_eq!(both0.len(), 6, "both-roots-zero sites (wave47)");
     let distinct_both0: BTreeSet<&str> = both0.iter().map(|r| r.0.as_str()).collect();
-    assert_eq!(distinct_both0.len(), 5, "distinct both-zero TCB census (wave46, post-F1)");
+    assert_eq!(distinct_both0.len(), 3, "distinct both-zero TCB census (wave47)");
 }
 
 // ---------------------------------------------------------------------

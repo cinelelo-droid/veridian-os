@@ -128,12 +128,17 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
         return;
     }
     let registry_rights = libveridian::types::CapRights::WRITE.0;
+    // Per-client registry badge (wave47 lane7): badge = agent_idx + 1
+    // (virtio driver idx 3 -> badge 4), never 0, so the registry can
+    // tell clients apart and only the owning badge may re-register a
+    // name. Previously every client shared badge 0 and any of them
+    // could replace any service binding (impersonation by re-register).
     if cnode_mint(
         CPTR_REGISTRY_ENDPOINT,
         cnode_slot,
         libveridian::types::CHILD_CSPACE_REGISTRY_SLOT,
         registry_rights,
-        0,
+        VIRTIO_DRIVER_AGENT_IDX + 1,
     ) == u64::MAX
     {
         print("[loader] Failed to inject Registry Endpoint\n");
@@ -356,7 +361,12 @@ pub fn spawn_agent(
         print("[loader] Failed to inject TCB\n");
         return;
     }
-    // 2. Registry endpoint
+    // 2. Registry endpoint. Per-client badge = agent_idx + 1 (registry
+    // 0 -> 1, llm 1 -> 2, vision 2 -> 3; wave47 lane7): the registry
+    // records the registering badge as name owner and refuses
+    // re-registration from any other badge, so a compromised client
+    // cannot hijack another service's name. Badge 0 is never minted
+    // to a registry client.
     let registry_rights = if is_registry {
         libveridian::types::CapRights::RW.0
     } else {
@@ -367,14 +377,20 @@ pub fn spawn_agent(
         cnode_slot,
         libveridian::types::CHILD_CSPACE_REGISTRY_SLOT,
         registry_rights,
-        0,
+        agent_idx + 1,
     ) == u64::MAX
     {
         print("[loader] Failed to inject Registry Endpoint\n");
         return;
     }
 
-    // 3. Self Endpoint (for incoming IPCs from other agents)
+    // 3. Self Endpoint (for incoming IPCs from other agents). RW only,
+    // NO GRANT (wave47 lane7): this cap is the service's receive
+    // authority and must never be delegated. Previously it was
+    // RW|GRANT and the llm agent registered THIS cap with the naming
+    // server; IPC deposit preserves rights, so every lookup client
+    // received RW|GRANT on the llm endpoint -- it could receive/steal
+    // requests addressed to llm and reply impersonating it.
     let self_endpoint_slot = 300 + agent_idx * 10;
     if crate::runtime::retype_endpoint(self_endpoint_slot) == u64::MAX {
         print("[loader] Failed to allocate Self Endpoint\n");
@@ -384,17 +400,37 @@ pub fn spawn_agent(
         self_endpoint_slot,
         cnode_slot,
         libveridian::types::CHILD_CSPACE_SELF_ENDPOINT_SLOT,
-        libveridian::types::CapRights::RW.0 | libveridian::types::CapRights::GRANT.0,
+        libveridian::types::CapRights::RW.0,
         0,
     ) == u64::MAX
     {
         print("[loader] Failed to inject Self Endpoint\n");
         return;
     }
+    // 3b. Send-only self-endpoint mint (WRITE|GRANT, badge 0) for
+    // naming-server registration, mirroring the echo slot-3 shape.
+    // Lookup clients inherit exactly this: send + re-delegate send,
+    // never receive. Badge 0 because one shared send cap cannot
+    // distinguish lookup clients to the service; identity of callers
+    // is not claimed from it.
+    if cnode_mint(
+        self_endpoint_slot,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_SELF_ENDPOINT_SEND_SLOT,
+        libveridian::types::CapRights::WRITE.0 | libveridian::types::CapRights::GRANT.0,
+        0,
+    ) == u64::MAX
+    {
+        print("[loader] Failed to inject Self Endpoint send cap\n");
+        return;
+    }
 
-    // 4. Scratch Frame (for Zero-Copy IPC) — keeps REVOKE: the kernel
-    // requires it for cross-CSpace Frame cap transfers (the vision<->llm
-    // shared-frame protocol), and GRANT for the delegation itself.
+    // 4. Scratch Frame (for Zero-Copy IPC) — RW|GRANT|REVOKE exactly
+    // (wave47 lane7 grant-rights sweep): the kernel requires REVOKE for
+    // cross-CSpace Frame cap transfers (the vision<->llm shared-frame
+    // protocol) and GRANT for the delegation itself. Previously minted
+    // 0xFFFF_FFFF -- EXECUTE plus every undefined rights bit, which
+    // would silently acquire any future right assigned to those bits.
     let scratch_frame_slot = 301 + agent_idx * 10;
     if crate::runtime::retype_frame_4k_into(scratch_frame_slot) == u64::MAX {
         print("[loader] Failed to allocate Scratch Frame\n");
@@ -404,7 +440,9 @@ pub fn spawn_agent(
         scratch_frame_slot,
         cnode_slot,
         libveridian::types::CHILD_CSPACE_SCRATCH_FRAME_SLOT,
-        0xFFFF_FFFF,
+        libveridian::types::CapRights::RW.0
+            | libveridian::types::CapRights::GRANT.0
+            | libveridian::types::CapRights::REVOKE.0,
         0,
     ) == u64::MAX
     {
@@ -415,6 +453,31 @@ pub fn spawn_agent(
     if safetensors_data.is_some() {
         let worker_tcb_root_base = 3500 + agent_idx * 32;
         let worker_notif_root_base = 3600 + agent_idx * 32;
+        // Wave47 lane7: each long-lived LLM worker gets a dedicated
+        // cspace root (init slots 3650..3652 for agent_idx 1) holding
+        // only its start notification (READ, local 1) and the shared
+        // done notification (WRITE, local 2). Previously workers were
+        // configured with cspace 0 and inherited the agent's full root
+        // (self TCB, registry, self endpoint GRANT, scratch frame with
+        // all rights, every worker TCB/notification).
+        let worker_cnode_root_base = 3618 + agent_idx * 32;
+        let done_notif_root_slot =
+            worker_notif_root_base + libveridian::types::LLM_WORKER_COUNT as u64;
+        if retype_notification(done_notif_root_slot) == u64::MAX {
+            print("[loader] Failed to allocate LLM done notification\n");
+            return;
+        }
+        if cnode_mint(
+            done_notif_root_slot,
+            cnode_slot,
+            libveridian::types::CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT,
+            libveridian::types::CapRights::RW.0,
+            0,
+        ) == u64::MAX
+        {
+            print("[loader] Failed to inject LLM done notification\n");
+            return;
+        }
         for worker in 0..libveridian::types::LLM_WORKER_COUNT as u64 {
             let root_tcb_slot = worker_tcb_root_base + worker;
             let child_tcb_slot = libveridian::types::CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT + worker;
@@ -452,27 +515,36 @@ pub fn spawn_agent(
                 print("[loader] Failed to inject LLM worker notification\n");
                 return;
             }
-        }
 
-        let done_notif_root_slot =
-            worker_notif_root_base + libveridian::types::LLM_WORKER_COUNT as u64;
-        if retype_notification(done_notif_root_slot) == u64::MAX {
-            print("[loader] Failed to allocate LLM done notification\n");
-            return;
-        }
-        if cnode_mint(
-            done_notif_root_slot,
-            cnode_slot,
-            libveridian::types::CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT,
-            libveridian::types::CapRights::RW.0,
-            0,
-        ) == u64::MAX
-        {
-            print("[loader] Failed to inject LLM done notification\n");
-            return;
+            let worker_root_slot = worker_cnode_root_base + worker;
+            if retype_cnode_into(worker_root_slot, 6) == u64::MAX
+                || cnode_mint(
+                    root_notif_slot,
+                    worker_root_slot,
+                    libveridian::types::LLM_WORKER_START_NOTIF_LOCAL_SLOT,
+                    libveridian::types::CapRights::READ.0,
+                    0,
+                ) == u64::MAX
+                || cnode_mint(
+                    done_notif_root_slot,
+                    worker_root_slot,
+                    libveridian::types::LLM_WORKER_DONE_NOTIF_LOCAL_SLOT,
+                    libveridian::types::CapRights::WRITE.0,
+                    0,
+                ) == u64::MAX
+                || cnode_mint(
+                    worker_root_slot,
+                    cnode_slot,
+                    libveridian::types::CHILD_CSPACE_LLM_WORKER_CSPACE_ROOT_BASE_SLOT + worker,
+                    libveridian::types::CapRights::READ.0,
+                    0,
+                ) == u64::MAX
+            {
+                print("[loader] Failed to build LLM worker cspace root\n");
+                return;
+            }
         }
     }
-
     let phoff = ehdr.e_phoff as usize;
     let phnum = ehdr.e_phnum as usize;
 

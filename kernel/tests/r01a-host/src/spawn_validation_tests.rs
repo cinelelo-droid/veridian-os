@@ -5080,7 +5080,7 @@ fn census_init_internal_entries_legacy_door_pin() {
         "shmem must enter through the legacy zero-pair door"
     );
     assert!(
-        init.contains("tcb_configure(CPTR_AI_TCB, ai_daemon_entry as *const () as u64, 0, 0, 0)"),
+        init.contains("tcb_configure(\n        CPTR_AI_TCB,\n        ai_daemon_entry as *const () as u64,"),
         "ai_daemon must enter through the legacy zero-pair door"
     );
     assert!(
