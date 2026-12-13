@@ -2328,6 +2328,17 @@ fn vfs_server_serve_one() {
     };
     let reply_frames = outcome.reply_len / WIRE_FRAME_BYTES;
     print("[vfs] reply\n");
+    let rc = u32::from_le_bytes([
+        reply_buf[32],
+        reply_buf[33],
+        reply_buf[34],
+        reply_buf[35],
+    ]);
+    print("[vfs] rc ");
+    print_u64(rc as u64);
+    print(" frames ");
+    print_u64(reply_frames as u64);
+    print("\n");
     let mut sent = 0usize;
     while sent < reply_frames {
         let off = sent * WIRE_FRAME_BYTES;
@@ -5161,6 +5172,18 @@ static SHELL_CAT_UNAVAIL: [u8; 20] = *b"[shell] cat unavail\n";
 #[unsafe(link_section = ".rodata")]
 static SHELL_CAT_RECV: [u8; 17] = *b"[shell] cat recv\n";
 
+#[unsafe(link_section = ".rodata")]
+static SHELL_CAT_OPEN: [u8; 17] = *b"[shell] cat open\n";
+
+#[unsafe(link_section = ".rodata")]
+static SHELL_CAT_NOPEN: [u8; 18] = *b"[shell] cat nopen\n";
+
+#[unsafe(link_section = ".rodata")]
+static SHELL_CAT_UNAV: [u8; 17] = *b"[shell] cat unav\n";
+
+#[unsafe(link_section = ".rodata")]
+static SHELL_CAT_DECF: [u8; 17] = *b"[shell] cat decf\n";
+
 /// Raw pointer to SHELL_ONLINE via LEA to avoid .as_ptr() calling .text.
 #[inline(always)]
 #[unsafe(link_section = ".shell.text")]
@@ -5231,6 +5254,66 @@ fn shell_cat_recv_ptr() -> (*const u8, usize) {
             "lea {out}, [rip + {sym}]",
             out = out(reg) ptr,
             sym = sym SHELL_CAT_RECV,
+            options(nostack, preserves_flags)
+        );
+    }
+    (ptr as *const u8, 17usize)
+}
+
+#[inline(always)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_cat_open_ptr() -> (*const u8, usize) {
+    let ptr: u64;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {sym}]",
+            out = out(reg) ptr,
+            sym = sym SHELL_CAT_OPEN,
+            options(nostack, preserves_flags)
+        );
+    }
+    (ptr as *const u8, 17usize)
+}
+
+#[inline(always)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_cat_nopen_ptr() -> (*const u8, usize) {
+    let ptr: u64;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {sym}]",
+            out = out(reg) ptr,
+            sym = sym SHELL_CAT_NOPEN,
+            options(nostack, preserves_flags)
+        );
+    }
+    (ptr as *const u8, 18usize)
+}
+
+#[inline(always)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_cat_unav_ptr() -> (*const u8, usize) {
+    let ptr: u64;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {sym}]",
+            out = out(reg) ptr,
+            sym = sym SHELL_CAT_UNAV,
+            options(nostack, preserves_flags)
+        );
+    }
+    (ptr as *const u8, 17usize)
+}
+
+#[inline(always)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_cat_decf_ptr() -> (*const u8, usize) {
+    let ptr: u64;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {sym}]",
+            out = out(reg) ptr,
+            sym = sym SHELL_CAT_DECF,
             options(nostack, preserves_flags)
         );
     }
@@ -6215,13 +6298,14 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                     shell_print(cat_sent_ptr, cat_sent_len);
                     let (cat_recv_ptr, cat_recv_len) = shell_cat_recv_ptr();
                     shell_print(cat_recv_ptr, cat_recv_len);
-                    if let ShellVfsRecvOutcome::Decoded {
-                        result_code,
-                        open_handle,
-                        ..
-                    } = shell_vfs_try_recv()
-                    {
-                        if result_code.raw() == 0 && open_handle.is_valid() {
+                    match shell_vfs_try_recv() {
+                        ShellVfsRecvOutcome::Decoded {
+                            result_code,
+                            open_handle,
+                            ..
+                        } if result_code.raw() == 0 && open_handle.is_valid() => {
+                            let (cat_open_ptr, cat_open_len) = shell_cat_open_ptr();
+                            shell_print(cat_open_ptr, cat_open_len);
                             loop {
                                 let read_outcome = shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Read, &[], open_handle, SHELL_VFS_DATA_BUF_BYTES as u64);
                                 if !matches!(read_outcome, ShellVfsSendOutcome::Sent { .. }) {
@@ -6274,6 +6358,18 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                             if matches!(close_outcome, ShellVfsSendOutcome::Sent { .. }) {
                                 let _ = shell_vfs_try_recv();
                             }
+                        }
+                        ShellVfsRecvOutcome::Decoded { .. } => {
+                            let (cat_nopen_ptr, cat_nopen_len) = shell_cat_nopen_ptr();
+                            shell_print(cat_nopen_ptr, cat_nopen_len);
+                        }
+                        ShellVfsRecvOutcome::Unavailable => {
+                            let (cat_unav_ptr, cat_unav_len) = shell_cat_unav_ptr();
+                            shell_print(cat_unav_ptr, cat_unav_len);
+                        }
+                        ShellVfsRecvOutcome::DecodeFailed => {
+                            let (cat_decf_ptr, cat_decf_len) = shell_cat_decf_ptr();
+                            shell_print(cat_decf_ptr, cat_decf_len);
                         }
                     }
                 } else {
