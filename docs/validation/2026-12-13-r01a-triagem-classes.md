@@ -1,5 +1,7 @@
 # Triagem das falhas host-suite r01a (2026-12-13)
 
+Resultado apos correcoes (2.a corrida completa): 14658 ok / 1463 falhas (22 corrigidas, 0 novas).
+
 Fonte: `cargo test --lib` da suite r01a-host no worktree `lane/triage`
 (base `1e5fcdd2c`). Resultado: 14637 ok / **1484 falhas** / 19 ignorados
 (log: `/home/user/runs/triage-full.log`; classificador:
