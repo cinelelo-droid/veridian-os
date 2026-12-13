@@ -1,0 +1,15 @@
+[package]
+name = "blkfs-svc"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Serve-side D3_VFS arms of the persistent disk: provider (host testable)"
+
+[lib]
+name = "blkfs_svc"
+path = "src/lib.rs"
+
+[dependencies]
+blkfs-core = { path = '../blkfs-core' }
+veridian-shared = { path = '../../shared' }

@@ -1189,6 +1189,9 @@ fn vfs_bye(ep: u64, fd: Option<u64>) {
 fn resolve_ns(name: &str) -> (&'static str, &str) {
     if let Some(rest) = name.strip_prefix("tmp:") {
         ("tmpfs", rest)
+    } else if let Some(rest) = name.strip_prefix("disk:") {
+        // L2 2.3: the persistent `disk:` namespace (blkfs domain).
+        ("blkfs", rest)
     } else if let Some(rest) = name.strip_prefix("blk:") {
         ("vfs", rest)
     } else {
@@ -1631,9 +1634,21 @@ fn cmd_ls(con: u64, name: Option<&str>) {
         let e = rest.bytes().position(|b| b == b' ').unwrap_or(rest.len());
         let one = &rest[..e];
         if !one.is_empty() {
-            if one == "tmp:" || one == "blk:" {
-                let svc = if one == "tmp:" { "tmpfs" } else { "vfs" };
-                let tag = if svc == "tmpfs" { "tmpfs" } else { "vfs" };
+            if one == "tmp:" || one == "blk:" || one == "disk:" {
+                let svc = if one == "tmp:" {
+                    "tmpfs"
+                } else if one == "disk:" {
+                    "blkfs"
+                } else {
+                    "vfs"
+                };
+                let tag = if svc == "tmpfs" {
+                    "tmpfs"
+                } else if svc == "blkfs" {
+                    "disk"
+                } else {
+                    "vfs"
+                };
                 let Some(ep) = fs_open(svc) else {
                     con_write(con, tag.as_bytes());
                     refuse_line(con, ": not registered");
