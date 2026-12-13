@@ -2,7 +2,12 @@
 # R0.2B-I.3A-R2 QEMU/KVM runtime runner (WSL-friendly).
 #
 # Builds kernel features into a temporary ESP under RUN_ROOT and boots with:
-#   -accel kvm -cpu host,migratable=off -machine q35
+#   -accel kvm -cpu host,migratable=off -machine q35   (KVM usable)
+#   -accel tcg -cpu max -machine q35                   (no /dev/kvm: TCG)
+# Accel is derived by tools/boot_backend.sh detect_boot_accel and can be
+# forced with VERIDIAN_QEMU_ACCEL=kvm|tcg; the CPU model with
+# VERIDIAN_QEMU_CPU. The sidecar records accel=/cpu= verbatim so a TCG
+# run can never masquerade as KVM evidence.
 #
 # Defaults to --features r02b-i3ar2-linearizable and --smp 1. Supports
 # --repeat N for multi-iteration evidence (each iteration writes its own serial
@@ -88,9 +93,25 @@ command -v uname >/dev/null || die "uname not found"
 command -v lscpu >/dev/null || die "lscpu not found"
 command -v uptime >/dev/null || die "uptime not found"
 
-[[ -e /dev/kvm ]] || die "HostKvmUnavailable: /dev/kvm not found"
-test -r /dev/kvm -a -w /dev/kvm || die "HostKvmUnavailable: /dev/kvm not accessible"
-grep -qEw 'svm|vmx' /proc/cpuinfo || die "host CPU missing svm/vmx"
+# Accel selection: KVM only when /dev/kvm is usable and the CPU exposes
+# svm/vmx (detect_boot_accel); otherwise TCG, so hosts without KVM (the
+# wave47 first-boot host included) can still boot. Forcing kvm on such a
+# host is a hard error instead of a silent downgrade.
+qemu_accel="${VERIDIAN_QEMU_ACCEL:-$(detect_boot_accel)}"
+case "$qemu_accel" in
+    kvm)
+        [[ -e /dev/kvm ]] || die "HostKvmUnavailable: /dev/kvm not found (VERIDIAN_QEMU_ACCEL=kvm forced)"
+        test -r /dev/kvm -a -w /dev/kvm || die "HostKvmUnavailable: /dev/kvm not accessible"
+        grep -qEw 'svm|vmx' /proc/cpuinfo || die "host CPU missing svm/vmx"
+        qemu_cpu="${VERIDIAN_QEMU_CPU:-host,migratable=off}"
+        ;;
+    tcg)
+        # TCG has no host CPU model; max exposes the widest feature set
+        # (incl. invtsc-class bits the kernel probes) under emulation.
+        qemu_cpu="${VERIDIAN_QEMU_CPU:-max}"
+        ;;
+    *) die "VERIDIAN_QEMU_ACCEL must be kvm or tcg (got: $qemu_accel)" ;;
+esac
 
 if [[ -n "$run_root" ]]; then
     mkdir -p "$run_root"/{logs,esp,ovmf,disks}
@@ -241,8 +262,8 @@ find_ovmf_args
 # KVM masks invtsc under the default migratable host model; migratable=off
 # unmasks the real host capability. Frequency still requires CPUID 0x15/0x16.
 qemu_args=(
-    -accel kvm
-    -cpu host,migratable=off
+    -accel "$qemu_accel"
+    -cpu "$qemu_cpu"
     -machine q35
     -m "${memory_mib}M"
     -smp "$smp"
@@ -272,6 +293,8 @@ backend_label="$(detect_boot_backend)"
     echo "timeout_s=$timeout_s"
     echo "repeat=$repeat_n"
     echo "backend=$backend_label"
+    echo "accel=$qemu_accel"
+    echo "cpu=$qemu_cpu"
     echo "host=$(uname -a)"
     echo "cpu_model=$cpu_model"
     echo "load_avg=$load_avg"

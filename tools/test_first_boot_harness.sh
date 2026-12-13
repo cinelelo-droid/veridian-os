@@ -652,6 +652,20 @@ fi
 rm -f "$MUT_SNIPPET"
 rm -rf "$TMP/sidecar25/mutant-rec"
 
+# 26. run-r02bi3ar2-kvm.sh TCG fallback (wave47): accel derived via
+# detect_boot_accel, TCG uses -cpu max, sidecar records accel=/cpu=, and
+# the old unconditional /dev/kvm hard-die is gone (forced-kvm still dies).
+RUNNER_R02="$ROOT/tools/run-r02bi3ar2-kvm.sh"
+if grep -qF 'qemu_accel="${VERIDIAN_QEMU_ACCEL:-$(detect_boot_accel)}"' "$RUNNER_R02" \
+    && grep -qF 'qemu_cpu="${VERIDIAN_QEMU_CPU:-max}"' "$RUNNER_R02" \
+    && grep -qF -- '-accel "$qemu_accel"' "$RUNNER_R02" \
+    && grep -qF 'echo "accel=$qemu_accel"' "$RUNNER_R02" \
+    && ! grep -qF 'die "HostKvmUnavailable: /dev/kvm not found"' "$RUNNER_R02"; then
+    ok "run-r02bi3ar2-kvm.sh: derived accel with TCG fallback, sidecar accel=/cpu= pinned"
+else
+    bad "run-r02bi3ar2-kvm.sh TCG fallback pins missing"
+fi
+
 echo
 echo "first-boot harness self-tests: $pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]
