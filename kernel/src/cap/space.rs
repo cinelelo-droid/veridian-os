@@ -605,10 +605,13 @@ impl CapabilitySpace {
         if let Some(info) = boot_info {
             let regions = info.memory_map.regions();
             for region in regions {
-                if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
+                if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable
+                        && region.kind
+                            != veridian_shared::boot_info::MemoryRegionKind::BootloaderReclaimable
+                    {
                     let base = region.start;
                     let size_bits = 12; // 4 KiB
-                    if let Ok(ut_id) = self.alloc_untyped(UntypedMemory::new(
+                    if let Ok(ut_id) = self.alloc_untyped(UntypedMemory::new_device(
                         crate::mm::address::PhysAddr::new(base),
                         size_bits,
                     )) {
@@ -628,7 +631,7 @@ impl CapabilitySpace {
         if !found_reserved {
             let base = 0xFEC00000u64;
             let size_bits = 12;
-            let ut_id = self.alloc_untyped(UntypedMemory::new(
+            let ut_id = self.alloc_untyped(UntypedMemory::new_device(
                 crate::mm::address::PhysAddr::new(base),
                 size_bits,
             ))?;
@@ -646,7 +649,7 @@ impl CapabilitySpace {
                 let base = fb_info.address;
                 let size = fb_info.size;
                 let size_bits = (size.next_power_of_two().trailing_zeros()) as u8;
-                if let Ok(ut_id) = self.alloc_untyped(UntypedMemory::new(
+                if let Ok(ut_id) = self.alloc_untyped(UntypedMemory::new_device(
                     crate::mm::address::PhysAddr::new(base),
                     size_bits,
                 )) {
@@ -689,14 +692,28 @@ impl CapabilitySpace {
 
         Self::validate_retype_request(object_type, object_size_bits, count)?;
 
-        let target_phys = {
+        let (target_phys, source_is_device) = {
             let Some(untyped) = self.untyped(source_untyped_id) else {
                 return Err("invalid Untyped object");
             };
             let object_size = 1u64 << object_size_bits;
             let aligned_watermark = (untyped.watermark + object_size - 1) & !(object_size - 1);
-            untyped.base.as_u64() + aligned_watermark
+            (
+                untyped.base.as_u64() + aligned_watermark,
+                untyped.is_device(),
+            )
         };
+        // Provenance gate (primary): device untypeds yield only IoMem;
+        // PMM-backed RAM untypeds never yield IoMem. This is what lets a
+        // bootstrap untyped allocated from reclaimed bootloader frames
+        // (BootInfo BootloaderReclaimable, PMM-owned after reclaim) carve
+        // normal kernel objects, while reserved/MMIO ranges stay refused.
+        if source_is_device && object_type != CapType::IoMem {
+            return Err("device Untyped can only be retyped to IoMem");
+        }
+        if !source_is_device && object_type == CapType::IoMem {
+            return Err("RAM Untyped cannot be retyped to IoMem");
+        }
         let total_size = (1u64 << object_size_bits)
             .checked_mul(count as u64)
             .ok_or("retype size overflow")?;
@@ -1407,19 +1424,187 @@ pub fn bootstrap_untyped_slot() -> u64 {
     ROOT_UNTYPED_SLOT as u64
 }
 
+/// Pure RAM classification (Lane 7 checklist §2): `[phys, phys+size)`
+/// is RAM iff it is non-empty, at/above 1 MiB (PMM never hands out the
+/// legacy area), wholly contained in a `Usable` or
+/// `BootloaderReclaimable` region, and intersects NO other-labelled
+/// region and NO caller-reserved range — deny wins on overlap, so a
+/// reclaimed span the PMM clipped out (reserved/other-label overlap)
+/// still refuses. `AcpiReclaimable` is never RAM (PMM never imports
+/// it). Overflow-safe on every range end.
+pub fn ram_range_is_pmm_owned(
+    regions: &[(u64, u64, veridian_shared::boot_info::MemoryRegionKind)],
+    reserved: &[(u64, u64)],
+    phys_addr: u64,
+    size: u64,
+) -> bool {
+    use veridian_shared::boot_info::MemoryRegionKind as Kind;
+    if size == 0 || phys_addr < 0x10_0000 {
+        return false;
+    }
+    let Some(end) = phys_addr.checked_add(size) else {
+        return false;
+    };
+    let overlaps = |start: u64, len: u64| -> bool {
+        match start.checked_add(len) {
+            Some(region_end) => phys_addr < region_end && start < end,
+            None => true, // wrapping region: deny
+        }
+    };
+    let mut contained = false;
+    for &(start, len, kind) in regions {
+        if matches!(kind, Kind::Usable | Kind::BootloaderReclaimable) {
+            if let Some(region_end) = start.checked_add(len) {
+                if phys_addr >= start && end <= region_end {
+                    contained = true;
+                }
+            }
+        } else if overlaps(start, len) {
+            return false;
+        }
+    }
+    if !contained {
+        return false;
+    }
+    for &(start, reserved_end) in reserved {
+        if reserved_end > start && phys_addr < reserved_end && start < end {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether `[phys_addr, phys_addr + size)` lies wholly inside RAM the
+/// PMM can own (see `ram_range_is_pmm_owned`). BootInfo absent/empty
+/// is false (fail-closed). The kernel image range is an explicit deny
+/// on top of BootInfo `reserved_ranges`.
 pub fn is_address_in_usable_ram(phys_addr: u64, size: u64) -> bool {
     let boot_info = unsafe { crate::BOOT_INFO };
     if let Some(info) = boot_info {
-        let regions = info.memory_map.regions();
-        for region in regions {
-            if region.kind == veridian_shared::boot_info::MemoryRegionKind::Usable {
-                if phys_addr >= region.start && phys_addr + size <= region.start + region.size {
-                    return true;
-                }
+        let mut regions = [(0u64, 0u64, veridian_shared::boot_info::MemoryRegionKind::Reserved);
+            256];
+        let mut count = 0usize;
+        for region in info.memory_map.regions() {
+            if count < regions.len() {
+                regions[count] = (region.start, region.size, region.kind);
+                count += 1;
             }
         }
+        // Host harness BootInfo stub lacks reserved/kernel fields; the
+        // production kernel build always has them.
+        #[cfg(not(test))]
+        let reserved = {
+            let reserved_count = core::cmp::min(
+                info.reserved_count as usize,
+                info.reserved_ranges.len(),
+            );
+            let mut reserved = [(0u64, 0u64); 25];
+            reserved[..reserved_count]
+                .copy_from_slice(&info.reserved_ranges[..reserved_count]);
+            reserved[reserved_count] = (
+                info.kernel_phys_start,
+                info.kernel_phys_start.saturating_add(info.kernel_size),
+            );
+            reserved
+        };
+        #[cfg(test)]
+        let reserved = [(0u64, 0u64); 25];
+        #[cfg(not(test))]
+        let reserved_len = core::cmp::min(
+            info.reserved_count as usize,
+            info.reserved_ranges.len(),
+        ) + 1;
+        #[cfg(test)]
+        let reserved_len = 0usize;
+        return ram_range_is_pmm_owned(
+            &regions[..count],
+            &reserved[..reserved_len],
+            phys_addr,
+            size,
+        );
     }
     false
+}
+
+#[cfg(test)]
+mod ram_classification_tests {
+    use super::ram_range_is_pmm_owned;
+    use veridian_shared::boot_info::MemoryRegionKind as Kind;
+
+    fn region(start: u64, size: u64, kind: Kind) -> (u64, u64, Kind) {
+        (start, size, kind)
+    }
+
+    #[test]
+    fn wave47_ram_classification_negative_table() {
+        let mib = 0x10_0000u64;
+        // Positive controls: Usable and reclaimed bootloader RAM.
+        assert!(ram_range_is_pmm_owned(&[region(mib, mib, Kind::Usable)], &[], mib, 4096));
+        assert!(ram_range_is_pmm_owned(
+            &[region(mib, mib, Kind::BootloaderReclaimable)],
+            &[],
+            mib,
+            4096
+        ));
+        // N1-N6: every non-RAM label refuses.
+        for kind in [
+            Kind::Reserved,
+            Kind::Mmio,
+            Kind::AcpiNvs,
+            Kind::AcpiReclaimable,
+            Kind::KernelAndModules,
+            Kind::Framebuffer,
+        ] {
+            assert!(
+                !ram_range_is_pmm_owned(&[region(mib, mib, kind)], &[], mib, 4096),
+                "non-RAM kind must not classify as RAM"
+            );
+        }
+        // N8/N11: deny wins — reserved/other-label overlap inside RAM.
+        assert!(!ram_range_is_pmm_owned(
+            &[region(mib, mib, Kind::BootloaderReclaimable)],
+            &[(mib, mib + 4096)],
+            mib,
+            4096
+        ));
+        assert!(!ram_range_is_pmm_owned(
+            &[
+                region(mib, mib, Kind::Usable),
+                region(mib, 4096, Kind::Reserved),
+            ],
+            &[],
+            mib,
+            4096
+        ));
+        // N10: straddle either direction refuses.
+        assert!(!ram_range_is_pmm_owned(
+            &[region(mib, 4096, Kind::Usable)],
+            &[],
+            mib + 2048,
+            4096
+        ));
+        assert!(!ram_range_is_pmm_owned(
+            &[region(mib + 4096, mib, Kind::Usable)],
+            &[],
+            mib + 2048,
+            4096
+        ));
+        // N15/N16/N20: overflow, zero size, sub-1MiB, empty map refuse.
+        assert!(!ram_range_is_pmm_owned(
+            &[region(mib, u64::MAX, Kind::Usable)],
+            &[],
+            u64::MAX - 1024,
+            4096
+        ));
+        assert!(!ram_range_is_pmm_owned(&[region(mib, mib, Kind::Usable)], &[], mib, 0));
+        assert!(!ram_range_is_pmm_owned(
+            &[region(0, mib, Kind::Usable)],
+            &[],
+            0,
+            4096
+        ));
+        assert!(!ram_range_is_pmm_owned(&[], &[], mib, 4096));
+    }
 }
 
 // ─── CSpace teardown (A2, PLAN-PHASE7 7.2) ──────────────────────────────

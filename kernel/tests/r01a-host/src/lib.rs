@@ -81,6 +81,10 @@ pub mod boot_info {
         LoaderData,
         BootServices,
         RuntimeServices,
+        AcpiNvs,
+        Mmio,
+        KernelAndModules,
+        Framebuffer,
     }
     #[derive(Clone, Copy)]
     pub struct MemoryRegion {

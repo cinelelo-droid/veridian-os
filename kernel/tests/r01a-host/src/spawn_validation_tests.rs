@@ -6930,6 +6930,7 @@ fn arg_block_provisioned_dest_retype_containment_pin() {
             && root.contains(
                 "region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable"
             )
+            && root.contains("BootloaderReclaimable")
             && root.contains("fb_info.address"),
         "untypeds must come only from PMM blocks or static non-Usable/FB bases"
     );
@@ -8952,3 +8953,46 @@ fn arg_block_cspace_destroy_root_cnode_accounting_pin() {
 }
 
 
+
+/// Wave47 lane6 pin: bootstrap retype from PMM-owned reclaimed RAM.
+/// PMM imports BootloaderReclaimable frames at reclaim, so a bootstrap
+/// untyped can sit outside BootInfo Usable; the retype gate must accept
+/// normal objects from PMM-backed (non-device) untypeds there, while
+/// device untypeds (slot20 MMIO/reserved, framebuffer) yield only IoMem
+/// and reserved/MMIO/NVS address ranges stay refused for normal objects.
+#[test]
+fn wave47_retype_provenance_reclaimed_ram_pin() {
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    let into_slot = window_from(&space, "fn retype_into_slot(", "fn resolve_dest_cnode(");
+    assert!(
+        into_slot.contains("source_is_device")
+            && into_slot.contains("device Untyped can only be retyped to IoMem")
+            && into_slot.contains("RAM Untyped cannot be retyped to IoMem"),
+        "retype must gate on untyped provenance before carving"
+    );
+    let gate = window_from(&space, "pub fn ram_range_is_pmm_owned(", "// ─── CSpace teardown");
+    assert!(
+        gate.contains("Kind::Usable")
+            && gate.contains("Kind::BootloaderReclaimable")
+            && gate.contains("checked_add"),
+        "RAM gate must include PMM-reclaimed bootloader RAM, overflow-safe"
+    );
+    let predicate = window_from(&space, "pub fn ram_range_is_pmm_owned(", "pub fn is_address_in_usable_ram(");
+    for refused in ["Reserved", "AcpiNvs", "Mmio", "Framebuffer", "AcpiReclaimable"] {
+        assert!(
+            !predicate.contains(&format!("Kind::{refused}")),
+            "RAM gate must not admit {refused} regions"
+        );
+    }
+    let root = window_from(&space, "fn create_root_cspace(", "fn retype_into_slot(");
+    assert_eq!(
+        root.matches("UntypedMemory::new_device(").count(),
+        3,
+        "slot20, fallback MMIO and framebuffer untypeds must be device-provenance"
+    );
+    let untyped = crate::source_pins::read_anchor("kernel/src/cap/untyped.rs");
+    assert!(
+        untyped.contains("pub fn new_device(") && untyped.contains("pub fn is_device("),
+        "untyped provenance flag must exist"
+    );
+}
