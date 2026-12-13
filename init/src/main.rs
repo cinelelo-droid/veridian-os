@@ -6419,9 +6419,14 @@ fn shell_boot_cat_observe() {
     unsafe {
         syscall(SYS_SIGNAL, CPTR_SHELL_NOTIF, 0x1, 0, 0, 0);
     }
+    // The console notification is revoked, so the shell's copied signal
+    // slot is empty and shell_write_char fills c2p. Drain it each yield
+    // or the repaint blocks at depth 128 and never runs the cat command.
+    let c2p = unsafe { &raw mut (*shell_shmem).c2p as *mut ShmemQueue };
     let mut n = 0;
-    while n < 40 {
+    while n < 400 {
         yield_now();
+        while shmem_pop(c2p).is_some() {}
         n += 1;
     }
 }
