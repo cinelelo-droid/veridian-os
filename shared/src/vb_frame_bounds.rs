@@ -146,4 +146,130 @@ mod tests {
             Err(VbBoundErr::InflightFull)
         );
     }
+
+    // ── Wave 47 (lane 5): §2 × §5 length-validator composition ──
+    //
+    // `vb_decide::check_op_payload` owns only the §5 minimum and
+    // documents that oversize stays here, to be composed at the
+    // future call site. That composition contract was unpinned:
+    // nothing proved the accepted window is exactly
+    // `[op_min_payload, VB_MAX_PAYLOAD]`, nor that the op check
+    // alone does NOT refuse oversize. These tests pin the composed
+    // window over every known (class, op) — HELLO plus every
+    // dispatchable kind — and the variable-tail cross-field gap
+    // no single validator catches (deferred-codec responsibility,
+    // ADR-0016; pinned here so it cannot be mistaken for covered).
+
+    use crate::vb_decide::{
+        VB_FUNC_OUTSTANDING_CAP, VbDispatchOp, VbOpError, check_op_payload, op_min_payload,
+    };
+    use crate::vbridge_contract::{VB_CLASS_CTL, VB_OP_ERR, VB_OP_EXPORT, VB_OP_HELLO};
+
+    #[test]
+    fn composed_length_window_is_exactly_min_to_max_payload_every_known_op() {
+        // HELLO owns the session path, not dispatch, but its §5
+        // minimum composes with the same §2 bounds.
+        let mut pairs = [(VB_CLASS_CTL, VB_OP_HELLO); 15];
+        for (i, op) in VbDispatchOp::ALL.iter().enumerate() {
+            pairs[i + 1] = (op.class(), op.op());
+        }
+        for (class, op) in pairs {
+            let min = op_min_payload(class, op).expect("known op has a minimum");
+            assert!(min <= VB_MAX_PAYLOAD, "min {min} exceeds payload bound");
+            // Both window edges pass all three composed checks.
+            for len in [min, VB_MAX_PAYLOAD] {
+                assert_eq!(check_op_payload(class, op, len), Ok(()));
+                assert_eq!(check_payload_len(len), Ok(()));
+                assert_eq!(check_frame_size(VB_HDR_LEN + len as usize), Ok(()));
+            }
+            // One below the minimum: §5 refuses, §2 bounds pass —
+            // the refusal is the op check's alone.
+            if min > 0 {
+                assert_eq!(
+                    check_op_payload(class, op, min - 1),
+                    Err(VbOpError::PayloadBelowMin)
+                );
+                assert_eq!(check_payload_len(min - 1), Ok(()));
+                assert_eq!(check_frame_size(VB_HDR_LEN + (min - 1) as usize), Ok(()));
+            }
+            // One past the payload bound: the op check alone still
+            // passes (it owns no upper bound — composition is
+            // mandatory), while both §2 checks refuse typed.
+            let over = VB_MAX_PAYLOAD + 1;
+            assert_eq!(check_op_payload(class, op, over), Ok(()));
+            assert_eq!(check_payload_len(over), Err(VbBoundErr::PayloadOversize));
+            assert_eq!(
+                check_frame_size(VB_HDR_LEN + over as usize),
+                Err(VbBoundErr::FrameOversize)
+            );
+        }
+    }
+
+    #[test]
+    fn type_maxima_refused_by_bounds_not_by_op_check() {
+        // A forged u32::MAX payload length satisfies every §5
+        // minimum; only the §2 bound refuses it. Same shape at
+        // every other bound's type maximum, each with its own
+        // distinct variant.
+        assert_eq!(
+            check_op_payload(VB_CLASS_CTL, VB_OP_HELLO, u32::MAX),
+            Ok(())
+        );
+        assert_eq!(
+            check_payload_len(u32::MAX),
+            Err(VbBoundErr::PayloadOversize)
+        );
+        assert_eq!(check_frame_size(usize::MAX), Err(VbBoundErr::FrameOversize));
+        assert_eq!(
+            check_err_detail_len(u32::MAX),
+            Err(VbBoundErr::ErrDetailOversize)
+        );
+        assert_eq!(check_name_len(u32::MAX), Err(VbBoundErr::NameOversize));
+        assert_eq!(check_inflight(u32::MAX), Err(VbBoundErr::InflightFull));
+    }
+
+    #[test]
+    fn variable_tail_caps_fit_payload_but_cross_field_fit_is_unchecked() {
+        // Largest legitimate EXPORT / ERR payloads (fixed prefix +
+        // capped tail) sit far inside the payload bound.
+        let export_min = op_min_payload(VB_CLASS_CTL, VB_OP_EXPORT).unwrap();
+        let err_min = op_min_payload(VB_CLASS_CTL, VB_OP_ERR).unwrap();
+        assert_eq!(export_min + VB_NAME_MAX, 36);
+        assert_eq!(err_min + VB_ERR_DETAIL_MAX, 264);
+        assert_eq!(check_payload_len(export_min + VB_NAME_MAX), Ok(()));
+        assert_eq!(check_payload_len(err_min + VB_ERR_DETAIL_MAX), Ok(()));
+        // GAP PIN (not a pass claim): a max-length name/detail
+        // declared inside a minimum-length payload passes every
+        // individual validator — no pure check here or in
+        // vb_decide verifies the tail fits the payload carrying
+        // it. The deferred codec / future call site must compose
+        // `prefix + tail_len <= payload_len`; until then this
+        // cross-field refusal does not exist.
+        assert_eq!(check_name_len(VB_NAME_MAX), Ok(()));
+        assert_eq!(
+            check_op_payload(VB_CLASS_CTL, VB_OP_EXPORT, export_min),
+            Ok(())
+        );
+        assert!(export_min < VB_NAME_MAX, "name cannot fit min payload");
+        assert_eq!(check_err_detail_len(VB_ERR_DETAIL_MAX), Ok(()));
+        assert_eq!(check_op_payload(VB_CLASS_CTL, VB_OP_ERR, err_min), Ok(()));
+        assert!(err_min < VB_ERR_DETAIL_MAX, "detail cannot fit min payload");
+    }
+
+    #[test]
+    fn inflight_contract_ceiling_is_looser_than_impl_correlation_cap() {
+        // §2 sender ceiling (64) vs this implementation's FUNC
+        // outstanding cap (8): dispatch refuses at the stricter
+        // cap long before the contract bound, and check_inflight
+        // alone would still accept counts dispatch never holds.
+        assert_eq!(VB_FUNC_OUTSTANDING_CAP, 8);
+        assert!((VB_FUNC_OUTSTANDING_CAP as u32) < VB_MAX_INFLIGHT);
+        assert_eq!(check_inflight(VB_FUNC_OUTSTANDING_CAP as u32), Ok(()));
+        assert_eq!(check_inflight(VB_FUNC_OUTSTANDING_CAP as u32 + 1), Ok(()));
+        assert_eq!(check_inflight(VB_MAX_INFLIGHT), Ok(()));
+        assert_eq!(
+            check_inflight(VB_MAX_INFLIGHT + 1),
+            Err(VbBoundErr::InflightFull)
+        );
+    }
 }
