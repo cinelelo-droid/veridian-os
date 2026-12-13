@@ -171,15 +171,25 @@ static DRAIN_BUSY: AtomicBool = AtomicBool::new(false);
 /// Drain the RX FIFO into the ring + echo each byte back on the wire.
 /// Returns the drained count (0 when another thread is draining).
 fn uart_drain_rx() -> u32 {
-    if DRAIN_BUSY
-        .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
-        .is_err()
-    {
-        return 0;
+    let mut n = 0u32;
+    loop {
+        if DRAIN_BUSY
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .is_err()
+        {
+            return n;
+        }
+        n += uart_drain_rx_exclusive();
+        DRAIN_BUSY.store(false, Ordering::Release);
+        // Lost-wakeup guard: a byte that landed after the holder's last
+        // LSR check, while a loser (whose IRQ is already acked) bailed,
+        // would otherwise sit in the FIFO until the next IRQ/poll -- the
+        // trailing Enter of a burst is exactly such a byte. Re-check
+        // after releasing and drain again if data is pending.
+        if inb(UART_BASE + UART_LSR) & LSR_DR == 0 {
+            return n;
+        }
     }
-    let n = uart_drain_rx_exclusive();
-    DRAIN_BUSY.store(false, Ordering::Release);
-    n
 }
 
 fn uart_drain_rx_exclusive() -> u32 {
