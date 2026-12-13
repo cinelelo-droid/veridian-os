@@ -839,6 +839,26 @@ pub fn lapic_set_oneshot(micros: u64) {
     }
 }
 
+/// F-L6-TICK-STARVE (lane 6, P0): true when this CPU's LAPIC one-shot is
+/// unmasked and still counting down with at most `micros` left, i.e. an
+/// arm of `micros` would fire no earlier than the tick already pending.
+/// `schedule_next_timer` uses it to never postpone a pending tick: a
+/// re-arm restarts the countdown, so re-arming on every context switch
+/// discarded the elapsed part of the interval and, with switches faster
+/// than the armed delay, the tick never fired at all.
+pub fn lapic_oneshot_pending_within(micros: u64) -> bool {
+    let ticks_per_10ms = LAPIC_TICKS_10MS.load(Ordering::SeqCst) as u64;
+    if micros == 0 || ticks_per_10ms == 0 {
+        return false;
+    }
+    // SAFETY: callee contract -- LAPIC MMIO window mapped; regs are LAPIC offsets.
+    let (lvt, current) = unsafe { (lapic_read(0x320), lapic_read(0x390)) };
+    if lvt & (1 << 16) != 0 || current == 0 {
+        return false;
+    }
+    u64::from(current) <= lapic_oneshot_count(micros, ticks_per_10ms).min(0xFFFF_FFFF)
+}
+
 /// Send Init and Startup IPIs to boot secondary cores sequentially.
 /// Legacy (non-R2) BSP AP boot path. Under the R2 feature this twin is compiled
 /// out and the R2 `boot_aps` (the linearizable epoch-state CAS path) runs
