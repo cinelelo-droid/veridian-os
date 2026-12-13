@@ -7075,6 +7075,12 @@ mod tests {
             let mut req = vec![0u8; WIRE_FRAME_BYTES];
             self.queue.recv_frame(&mut req)?;
             let frames = get_u32(&req, 60) as usize;
+            // Mirror the guest serve loop bound (init
+            // VFS_SERVER_MAX_FRAMES): a hostile frame_count is
+            // refused before it can size the reassembly buffer.
+            if frames == 0 || frames > WIRE_REQUEST_BUF_BYTES / WIRE_FRAME_BYTES {
+                return Err(VfsError::InvalidMessageSize);
+            }
             req.resize(frames * WIRE_FRAME_BYTES, 0);
             for chunk in req[WIRE_FRAME_BYTES..].chunks_mut(WIRE_FRAME_BYTES) {
                 self.queue.recv_frame(chunk)?;
@@ -10093,6 +10099,1655 @@ mod tests {
         assert_eq!(
             queue_raw_read_content(&mut t, pid, 6107, h, 5),
             b"HELLO".to_vec()
+        );
+        queue_raw_assert_drained(&t);
+    }
+
+    // Integrated queue serve dispatch refusals (wave47 lane2):
+    // a Write WITH a well-formed data trailer on a closed handle
+    // is refused BadHandle, a double Close is refused BadHandle,
+    // and a Write with trailer on an RDONLY handle is refused
+    // PermissionDenied -- all through the serve_frame queue path,
+    // with zero mutation and a fully drained queue after each
+    // refusal. Read-on-closed was pinned in wave44; the write
+    // side of the closed/read-only lifecycle was not.
+    #[test]
+    fn serve_queue_write_closed_and_rdonly_refused_zero_mutation() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let h = queue_raw_create_file(&mut t, pid, 6201, b"/refusewrite");
+        queue_raw_write_trailer(&mut t, pid, 6202, h, b"HELLO");
+
+        // Close the writer handle.
+        let frame = serve_frame(VfsOpcode::Close, 6203, pid, h, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Close);
+        assert_eq!(r.request_id, 6203);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 0);
+        queue_raw_assert_drained(&t);
+
+        // Write with a well-formed trailer on the closed handle:
+        // refused BadHandle, zero bytes reported, queue drained.
+        let frame = serve_frame(VfsOpcode::Write, 6204, pid, h, 5, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        queue_raw_send(&mut t, &encode_data_ok(b"WORLD"));
+        t.pump(Some(5)).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Write);
+        assert_eq!(r.request_id, 6204);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsError::BadHandle.to_result_code().raw());
+        assert_eq!(r.payload_size, 0);
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        queue_raw_assert_drained(&t);
+
+        // Double Close on the same handle: refused BadHandle.
+        let frame = serve_frame(VfsOpcode::Close, 6205, pid, h, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Close);
+        assert_eq!(r.request_id, 6205);
+        assert_eq!(r.result.raw(), VfsError::BadHandle.to_result_code().raw());
+        assert_eq!(r.payload_size, 0);
+        queue_raw_assert_drained(&t);
+
+        // Reopen RDONLY: the closed-handle write mutated nothing.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            6206,
+            pid,
+            VfsHandle::INVALID,
+            u64::from(OpenFlags::RDONLY.raw()),
+            0,
+            b"/refusewrite",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Open);
+        assert_eq!(r.request_id, 6206);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let rh = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_ne!(rh, VfsHandle::INVALID);
+        queue_raw_assert_drained(&t);
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 6207, rh), 5);
+
+        // Write with trailer on the RDONLY handle: refused
+        // PermissionDenied, offset and contents unchanged, and
+        // the handle remains usable for reading afterwards.
+        let frame = serve_frame(VfsOpcode::Write, 6208, pid, rh, 5, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        queue_raw_send(&mut t, &encode_data_ok(b"WORLD"));
+        t.pump(Some(5)).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Write);
+        assert_eq!(r.request_id, 6208);
+        assert_eq!(r.pid, pid);
+        assert_eq!(
+            r.result.raw(),
+            VfsError::PermissionDenied.to_result_code().raw()
+        );
+        assert_eq!(r.payload_size, 0);
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        queue_raw_assert_drained(&t);
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, 6209, rh), 0);
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 6210, rh, 5),
+            b"HELLO".to_vec()
+        );
+        queue_raw_assert_drained(&t);
+    }
+
+    // Integrated queue serve Seek/Stat refusals (wave47 lane2,
+    // second task): negative-result seeks (Set/Cur/End) are
+    // refused InvalidInput with the offset unchanged, a seek
+    // beyond EOF succeeds and reads back zero bytes, and Seek
+    // and Stat on a closed handle are refused BadHandle -- all
+    // through the serve_frame queue path with a drained queue
+    // after each exchange. Read/Write/Close on closed handles
+    // were pinned in wave44/47; Seek and Stat were not, and no
+    // queue test drove a negative seek offset.
+    #[test]
+    fn serve_queue_seek_negative_and_closed_stat_refused_zero_mutation() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let h = queue_raw_create_file(&mut t, pid, 6301, b"/seekrefuse");
+        queue_raw_write_trailer(&mut t, pid, 6302, h, b"HELLO");
+        queue_raw_seek_set(&mut t, pid, 6303, h, 2);
+
+        // Negative-result seeks from offset 2 in a 5-byte file:
+        // Set -1, Cur -3 and End -6 all land before byte 0.
+        for (rid, offset, whence) in [
+            (6304u64, -1i64, SeekWhence::Set),
+            (6305, -3, SeekWhence::Cur),
+            (6306, -6, SeekWhence::End),
+        ] {
+            let frame = serve_frame(
+                VfsOpcode::Seek,
+                rid,
+                pid,
+                h,
+                offset as u64,
+                whence.raw() as u64,
+                b"",
+                None,
+            );
+            queue_raw_send(&mut t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(&mut t);
+            assert_eq!(r.opcode, VfsOpcode::Seek);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, pid);
+            assert_eq!(
+                r.result.raw(),
+                VfsError::InvalidInput.to_result_code().raw()
+            );
+            assert_eq!(r.payload_size, 0);
+            assert_eq!(get_u64(&r.payload, 0), 0);
+            queue_raw_assert_drained(&t);
+            // Refusal moved nothing.
+            assert_eq!(queue_raw_seek_cur(&mut t, pid, rid + 100, h), 2);
+        }
+
+        // Boundary: End -5 lands exactly on byte 0 and succeeds.
+        let frame = serve_frame(
+            VfsOpcode::Seek,
+            6310,
+            pid,
+            h,
+            (-5i64) as u64,
+            SeekWhence::End.raw() as u64,
+            b"",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Seek);
+        assert_eq!(r.request_id, 6310);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        queue_raw_assert_drained(&t);
+
+        // Beyond EOF is allowed: seek to 100 in a 5-byte file,
+        // then Read returns zero bytes with an empty trailer and
+        // the offset stays at 100.
+        queue_raw_seek_set(&mut t, pid, 6311, h, 100);
+        let frame = serve_frame(VfsOpcode::Read, 6312, pid, h, 5, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Read);
+        assert_eq!(r.request_id, 6312);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        let (total_len, chunk_count, decoded) = queue_raw_recv_trailer(&mut t);
+        assert_eq!(total_len, 0);
+        assert_eq!(chunk_count, 0);
+        assert!(decoded.is_empty());
+        queue_raw_assert_drained(&t);
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, 6313, h), 100);
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 6314, h), 5);
+
+        // Close, then Seek and Stat on the closed handle are
+        // refused BadHandle with zero payload.
+        let frame = serve_frame(VfsOpcode::Close, 6315, pid, h, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Close);
+        assert_eq!(r.request_id, 6315);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        queue_raw_assert_drained(&t);
+
+        for (rid, opcode, aux0, aux1) in [
+            (6316u64, VfsOpcode::Seek, 0u64, SeekWhence::Set.raw() as u64),
+            (6317, VfsOpcode::Stat, 0, 0),
+        ] {
+            let frame = serve_frame(opcode, rid, pid, h, aux0, aux1, b"", None);
+            queue_raw_send(&mut t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(&mut t);
+            assert_eq!(r.opcode, opcode);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, pid);
+            assert_eq!(r.result.raw(), VfsError::BadHandle.to_result_code().raw());
+            assert_eq!(r.payload_size, 0);
+            assert_eq!(get_u64(&r.payload, 0), 0);
+            queue_raw_assert_drained(&t);
+        }
+
+        // The file itself is untouched by every refusal above.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            6318,
+            pid,
+            VfsHandle::INVALID,
+            u64::from(OpenFlags::RDONLY.raw()),
+            0,
+            b"/seekrefuse",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Open);
+        assert_eq!(r.request_id, 6318);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let rh = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_ne!(rh, VfsHandle::INVALID);
+        queue_raw_assert_drained(&t);
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 6319, rh, 5),
+            b"HELLO".to_vec()
+        );
+        queue_raw_assert_drained(&t);
+    }
+
+    // Integrated queue serve stale-handle aliasing (wave47 lane2,
+    // third task): after Close, opening a DIFFERENT file must not
+    // resurrect the stale handle value, and every operation
+    // through the stale handle (Read, Write with trailer, Seek,
+    // Stat, Close) is refused BadHandle without touching either
+    // file. Stale rejection was pinned at the typed server level
+    // (test_server_stale_handle_rejected) and closed-handle
+    // refusals on the queue path in wave44/47, but no queue test
+    // closed, reopened another file, and then drove the stale
+    // handle -- the aliasing shape a guest could actually hit.
+    #[test]
+    fn serve_queue_stale_handle_after_close_reopen_refused_no_alias() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let ha = queue_raw_create_file(&mut t, pid, 6401, b"/stale-a");
+        queue_raw_write_trailer(&mut t, pid, 6402, ha, b"HELLO");
+
+        // Close file A; ha is stale from here on.
+        let frame = serve_frame(VfsOpcode::Close, 6403, pid, ha, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Close);
+        assert_eq!(r.request_id, 6403);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        queue_raw_assert_drained(&t);
+
+        // Open a different file B. Handle values are monotonic and
+        // never reused (only table slots recycle), so the fresh
+        // handle cannot alias the stale one.
+        let hb = queue_raw_create_file(&mut t, pid, 6404, b"/stale-b");
+        assert_ne!(hb, ha);
+        assert!(hb.raw() > ha.raw());
+        queue_raw_write_trailer(&mut t, pid, 6405, hb, b"WORLD");
+
+        // Stale Read: BadHandle, zero bytes, no data trailer.
+        let frame = serve_frame(VfsOpcode::Read, 6406, pid, ha, 5, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Read);
+        assert_eq!(r.request_id, 6406);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsError::BadHandle.to_result_code().raw());
+        assert_eq!(r.payload_size, 0);
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        queue_raw_assert_drained(&t);
+
+        // Stale Write with a well-formed trailer: BadHandle, and
+        // the trailer is consumed, not left queued.
+        let frame = serve_frame(VfsOpcode::Write, 6407, pid, ha, 5, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        queue_raw_send(&mut t, &encode_data_ok(b"PWNED"));
+        t.pump(Some(5)).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Write);
+        assert_eq!(r.request_id, 6407);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsError::BadHandle.to_result_code().raw());
+        assert_eq!(r.payload_size, 0);
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        queue_raw_assert_drained(&t);
+
+        // Stale Seek, Stat and Close: BadHandle, zero payload
+        // size. Seek/Stat refusals carry an 8-byte zeroed payload;
+        // the Close refusal payload is empty.
+        for (rid, opcode, aux0, aux1) in [
+            (6408u64, VfsOpcode::Seek, 0u64, SeekWhence::Set.raw() as u64),
+            (6409, VfsOpcode::Stat, 0, 0),
+            (6410, VfsOpcode::Close, 0, 0),
+        ] {
+            let frame = serve_frame(opcode, rid, pid, ha, aux0, aux1, b"", None);
+            queue_raw_send(&mut t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(&mut t);
+            assert_eq!(r.opcode, opcode);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, pid);
+            assert_eq!(r.result.raw(), VfsError::BadHandle.to_result_code().raw());
+            assert_eq!(r.payload_size, 0);
+            if opcode == VfsOpcode::Close {
+                assert!(r.payload.is_empty());
+            } else {
+                assert_eq!(get_u64(&r.payload, 0), 0);
+            }
+            queue_raw_assert_drained(&t);
+        }
+
+        // File B is untouched by every stale operation: size and
+        // offset still reflect only its own write, contents are
+        // still WORLD (the stale PWNED write landed nowhere).
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 6411, hb), 5);
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, 6412, hb), 5);
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 6413, hb, 5),
+            b"WORLD".to_vec()
+        );
+        queue_raw_assert_drained(&t);
+
+        // File A is likewise untouched: reopening it RDONLY reads
+        // back the original HELLO under yet another fresh handle.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            6415,
+            pid,
+            VfsHandle::INVALID,
+            u64::from(OpenFlags::RDONLY.raw()),
+            0,
+            b"/stale-a",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Open);
+        assert_eq!(r.request_id, 6415);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let rh = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_ne!(rh, ha);
+        assert_ne!(rh, hb);
+        queue_raw_assert_drained(&t);
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 6416, rh, 5),
+            b"HELLO".to_vec()
+        );
+        queue_raw_assert_drained(&t);
+    }
+
+    // Functional directory lifecycle through the queue serve path:
+    // mkdir, create inside it, exhaustive readdir, rename,
+    // non-empty rmdir refusal, unlink, rmdir. Mkdir/Rmdir/Rename
+    // were previously exercised only via direct serve_call twins,
+    // never as queued frames with reply routing.
+    #[test]
+    fn serve_queue_directory_lifecycle_mkdir_readdir_rename_rmdir() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let dir_mode = FileMode::new_directory(0o755);
+
+        // One queued path operation with an empty-payload reply.
+        fn path_op(
+            t: &mut QueueServeTransport,
+            pid: ProcessId,
+            rid: u64,
+            opcode: VfsOpcode,
+            aux0: u64,
+            aux1: u64,
+            path: &[u8],
+            second: Option<&[u8]>,
+        ) -> QueueRawReply {
+            let frame = serve_frame(
+                opcode,
+                rid,
+                pid,
+                VfsHandle::INVALID,
+                aux0,
+                aux1,
+                path,
+                second,
+            );
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.opcode, opcode);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, pid);
+            queue_raw_assert_drained(t);
+            r
+        }
+
+        // Mkdir /qd succeeds; a duplicate is AlreadyExists.
+        let r = path_op(
+            &mut t,
+            pid,
+            6501,
+            VfsOpcode::Mkdir,
+            0,
+            u64::from(dir_mode.raw()),
+            b"/qd",
+            None,
+        );
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 0);
+        let r = path_op(
+            &mut t,
+            pid,
+            6502,
+            VfsOpcode::Mkdir,
+            0,
+            u64::from(dir_mode.raw()),
+            b"/qd",
+            None,
+        );
+        assert_eq!(
+            r.result.raw(),
+            VfsError::AlreadyExists.to_result_code().raw()
+        );
+
+        // Create in a missing parent directory is refused and
+        // creates nothing (the parent still does not open).
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            6503,
+            pid,
+            VfsHandle::INVALID,
+            u64::from((OpenFlags::RDWR | OpenFlags::CREATE).raw()),
+            u64::from(FileMode::new_regular(0o644).raw()),
+            b"/missing/x",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.request_id, 6503);
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        queue_raw_assert_drained(&t);
+
+        // Two files inside /qd, then close both.
+        let ha = queue_raw_create_file(&mut t, pid, 6504, b"/qd/a");
+        queue_raw_write_trailer(&mut t, pid, 6505, ha, b"HELLO");
+        let hb = queue_raw_create_file(&mut t, pid, 6506, b"/qd/b");
+        queue_raw_write_trailer(&mut t, pid, 6507, hb, b"WORLD");
+        for (rid, h) in [(6508u64, ha), (6509, hb)] {
+            let frame = serve_frame(VfsOpcode::Close, rid, pid, h, 0, 0, b"", None);
+            queue_raw_send(&mut t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(&mut t);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+            queue_raw_assert_drained(&t);
+        }
+
+        // Open /qd as a directory and read entries to exhaustion:
+        // exactly {a, b}, then end_of_dir with no entry, and a
+        // further ReadDir stays at end_of_dir.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            6510,
+            pid,
+            VfsHandle::INVALID,
+            u64::from((OpenFlags::RDONLY | OpenFlags::DIRECTORY).raw()),
+            u64::from(dir_mode.raw()),
+            b"/qd",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.request_id, 6510);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let dh = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_ne!(dh, VfsHandle::INVALID);
+        queue_raw_assert_drained(&t);
+
+        let mut names: Vec<Vec<u8>> = Vec::new();
+        let mut rid = 6511u64;
+        loop {
+            let frame = serve_frame(VfsOpcode::ReadDir, rid, pid, dh, 0, 0, b"", None);
+            queue_raw_send(&mut t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(&mut t);
+            assert_eq!(r.opcode, VfsOpcode::ReadDir);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+            assert_eq!(r.payload.len(), 88);
+            queue_raw_assert_drained(&t);
+            rid += 1;
+            if r.payload[80] != 0 {
+                let name_len = get_u16(&r.payload, 2) as usize;
+                names.push(r.payload[16..16 + name_len].to_vec());
+            }
+            if r.payload[81] != 0 {
+                break;
+            }
+            assert!(rid < 6520, "readdir must terminate");
+        }
+        names.sort();
+        assert_eq!(names, vec![b"a".to_vec(), b"b".to_vec()]);
+
+        // One more ReadDir past exhaustion: still end_of_dir.
+        let frame = serve_frame(VfsOpcode::ReadDir, rid, pid, dh, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload[80], 0);
+        assert_ne!(r.payload[81], 0);
+        queue_raw_assert_drained(&t);
+
+        let frame = serve_frame(VfsOpcode::Close, 6521, pid, dh, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        queue_raw_assert_drained(&t);
+
+        // Rename /qd/a to /qd/c through the two-path frame kind.
+        let r = path_op(
+            &mut t,
+            pid,
+            6522,
+            VfsOpcode::Rename,
+            0,
+            0,
+            b"/qd/a",
+            Some(b"/qd/c"),
+        );
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 0);
+
+        // Old name is gone; new name reads back HELLO.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            6523,
+            pid,
+            VfsHandle::INVALID,
+            u64::from(OpenFlags::RDONLY.raw()),
+            0,
+            b"/qd/a",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        queue_raw_assert_drained(&t);
+
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            6524,
+            pid,
+            VfsHandle::INVALID,
+            u64::from(OpenFlags::RDONLY.raw()),
+            0,
+            b"/qd/c",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let hc = VfsHandle::new(get_u64(&r.payload, 0));
+        queue_raw_assert_drained(&t);
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 6525, hc, 5),
+            b"HELLO".to_vec()
+        );
+        let frame = serve_frame(VfsOpcode::Close, 6527, pid, hc, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        queue_raw_assert_drained(&t);
+
+        // Rmdir of the non-empty directory is refused and the
+        // directory survives; after unlinking both files rmdir
+        // succeeds and the directory no longer opens.
+        let r = path_op(&mut t, pid, 6528, VfsOpcode::Rmdir, 0, 0, b"/qd", None);
+        assert_eq!(
+            r.result.raw(),
+            VfsError::DirectoryNotEmpty.to_result_code().raw()
+        );
+        for (rid, path) in [(6529u64, b"/qd/c".as_slice()), (6530, b"/qd/b".as_slice())] {
+            let r = path_op(&mut t, pid, rid, VfsOpcode::Unlink, 0, 0, path, None);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+            assert_eq!(r.payload_size, 0);
+        }
+        let r = path_op(&mut t, pid, 6531, VfsOpcode::Rmdir, 0, 0, b"/qd", None);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 0);
+
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            6532,
+            pid,
+            VfsHandle::INVALID,
+            u64::from((OpenFlags::RDONLY | OpenFlags::DIRECTORY).raw()),
+            u64::from(dir_mode.raw()),
+            b"/qd",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        queue_raw_assert_drained(&t);
+    }
+
+    // Path traversal / normalisation at the wire level through
+    // the queue serve path. Path normalisation is unit-pinned in
+    // path.rs, but no queued frame had ever carried `..`, `.`,
+    // duplicate slashes, a relative path, or a malformed path:
+    // this pins that the serve path normalises (and clamps at
+    // the root) instead of resolving raw components, so no
+    // wire path can escape the namespace root.
+    #[test]
+    fn serve_queue_path_traversal_clamped_and_malformed_refused() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let dir_mode = FileMode::new_directory(0o755);
+        let file_mode = FileMode::new_regular(0o644);
+
+        // One queued Open; returns the raw reply, drained.
+        fn open_op(
+            t: &mut QueueServeTransport,
+            pid: ProcessId,
+            rid: u64,
+            flags: OpenFlags,
+            mode: FileMode,
+            path: &[u8],
+        ) -> QueueRawReply {
+            let frame = serve_frame(
+                VfsOpcode::Open,
+                rid,
+                pid,
+                VfsHandle::INVALID,
+                u64::from(flags.raw()),
+                u64::from(mode.raw()),
+                path,
+                None,
+            );
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.opcode, VfsOpcode::Open);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, pid);
+            queue_raw_assert_drained(t);
+            r
+        }
+
+        fn close_op(t: &mut QueueServeTransport, pid: ProcessId, rid: u64, h: VfsHandle) {
+            let frame = serve_frame(VfsOpcode::Close, rid, pid, h, 0, 0, b"", None);
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+            queue_raw_assert_drained(t);
+        }
+
+        // Setup: /qt/keep = HELLO, /top = WORLD, both closed.
+        let frame = serve_frame(
+            VfsOpcode::Mkdir,
+            6601,
+            pid,
+            VfsHandle::INVALID,
+            0,
+            u64::from(dir_mode.raw()),
+            b"/qt",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        queue_raw_assert_drained(&t);
+        let hk = queue_raw_create_file(&mut t, pid, 6602, b"/qt/keep");
+        queue_raw_write_trailer(&mut t, pid, 6603, hk, b"HELLO");
+        close_op(&mut t, pid, 6604, hk);
+        let ht = queue_raw_create_file(&mut t, pid, 6605, b"/top");
+        queue_raw_write_trailer(&mut t, pid, 6606, ht, b"WORLD");
+        close_op(&mut t, pid, 6607, ht);
+
+        // Traversal spellings that normalise inside the root all
+        // open the same file and read the same bytes: `..`
+        // cancelling a component, `..` clamped at the root
+        // (once and repeatedly), duplicate slashes, `.`
+        // components, a trailing slash on a file, and a relative
+        // path resolved against the namespace root.
+        let mut rid = 6610u64;
+        for (path, expected) in [
+            (b"/qt/../top".as_slice(), b"WORLD".as_slice()),
+            (b"/../top".as_slice(), b"WORLD".as_slice()),
+            (b"/qt/../../top".as_slice(), b"WORLD".as_slice()),
+            (b"//qt///keep".as_slice(), b"HELLO".as_slice()),
+            (b"/qt/./keep".as_slice(), b"HELLO".as_slice()),
+            (b"/qt/keep/.".as_slice(), b"HELLO".as_slice()),
+            (b"/qt/keep/".as_slice(), b"HELLO".as_slice()),
+            (b"qt/keep".as_slice(), b"HELLO".as_slice()),
+            (b"./qt/keep".as_slice(), b"HELLO".as_slice()),
+        ] {
+            let r = open_op(&mut t, pid, rid, OpenFlags::RDONLY, file_mode, path);
+            assert_eq!(
+                r.result.raw(),
+                VfsResultCode::SUCCESS.raw(),
+                "path {path:?} must normalise inside the root"
+            );
+            let h = VfsHandle::new(get_u64(&r.payload, 0));
+            assert_ne!(h, VfsHandle::INVALID);
+            assert_eq!(
+                queue_raw_read_content(&mut t, pid, rid + 1, h, 5),
+                expected.to_vec(),
+                "path {path:?} must resolve to the expected file"
+            );
+            close_op(&mut t, pid, rid + 3, h);
+            rid += 10;
+        }
+
+        // A create spelled with excess `..` clamps at the root:
+        // it lands at /evil (visible under that exact name), it
+        // does not escape anywhere else.
+        let r = open_op(
+            &mut t,
+            pid,
+            6710,
+            OpenFlags::RDWR | OpenFlags::CREATE,
+            file_mode,
+            b"/qt/../../evil",
+        );
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let he = VfsHandle::new(get_u64(&r.payload, 0));
+        close_op(&mut t, pid, 6711, he);
+        let r = open_op(&mut t, pid, 6712, OpenFlags::RDONLY, file_mode, b"/evil");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let he = VfsHandle::new(get_u64(&r.payload, 0));
+        close_op(&mut t, pid, 6713, he);
+        let frame = serve_frame(
+            VfsOpcode::Unlink,
+            6714,
+            pid,
+            VfsHandle::INVALID,
+            0,
+            0,
+            b"/../evil",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        queue_raw_assert_drained(&t);
+        let r = open_op(&mut t, pid, 6715, OpenFlags::RDONLY, file_mode, b"/evil");
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+
+        // Malformed wire paths are refused InvalidPath (the
+        // legacy normalisation view) and create nothing:
+        // leading relative `..` (would escape its base), a lone
+        // `.`, the empty path, an embedded NUL, a control byte,
+        // an overlong component (256 > 255), and too many
+        // components (129 > 128).
+        let overlong_component = {
+            let mut p = vec![b'/'];
+            p.extend_from_slice(&[b'a'; 256]);
+            p
+        };
+        let too_many_components = {
+            let mut p = Vec::new();
+            for _ in 0..129 {
+                p.extend_from_slice(b"/a");
+            }
+            p
+        };
+        let mut rid = 6720u64;
+        for path in [
+            b"../top".as_slice(),
+            b"qt/../../top".as_slice(),
+            b".".as_slice(),
+            b"".as_slice(),
+            b"/qt/\0keep".as_slice(),
+            b"/qt/\x01keep".as_slice(),
+            overlong_component.as_slice(),
+            too_many_components.as_slice(),
+        ] {
+            let r = open_op(
+                &mut t,
+                pid,
+                rid,
+                OpenFlags::RDWR | OpenFlags::CREATE,
+                file_mode,
+                path,
+            );
+            assert_eq!(
+                r.result.raw(),
+                VfsError::InvalidPath.to_result_code().raw(),
+                "malformed path {path:?} must be refused"
+            );
+            rid += 1;
+        }
+
+        // Boundary: a 255-byte component is syntactically valid,
+        // so it reaches lookup and is NotFound, not InvalidPath.
+        let max_component = {
+            let mut p = vec![b'/'];
+            p.extend_from_slice(&[b'b'; 255]);
+            p
+        };
+        let r = open_op(
+            &mut t,
+            pid,
+            6740,
+            OpenFlags::RDONLY,
+            file_mode,
+            &max_component,
+        );
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+
+        // Zero mutation from every refusal above: both setup
+        // files still read back byte-identical.
+        let r = open_op(&mut t, pid, 6741, OpenFlags::RDONLY, file_mode, b"/qt/keep");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let h = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 6742, h, 5),
+            b"HELLO".to_vec()
+        );
+        close_op(&mut t, pid, 6744, h);
+        let r = open_op(&mut t, pid, 6745, OpenFlags::RDONLY, file_mode, b"/top");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let h = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 6746, h, 5),
+            b"WORLD".to_vec()
+        );
+        close_op(&mut t, pid, 6748, h);
+    }
+
+    // Rename edge semantics at the wire level through the queue
+    // serve path. Rename onto an existing target, into a
+    // directory's own subtree, from a missing source, and to a
+    // malformed path are pinned at the fs_mock/inprocess layers,
+    // but no queued two-path frame had ever carried them: this
+    // pins that the serve path refuses each with the typed error
+    // and zero mutation, while cross-directory, clamped-
+    // traversal, and same-path-different-spelling renames work.
+    #[test]
+    fn serve_queue_rename_edges_refused_zero_mutation_cross_dir_ok() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+
+        fn rename_op(
+            t: &mut QueueServeTransport,
+            pid: ProcessId,
+            rid: u64,
+            old: &[u8],
+            new: &[u8],
+        ) -> QueueRawReply {
+            let frame = serve_frame(
+                VfsOpcode::Rename,
+                rid,
+                pid,
+                VfsHandle::INVALID,
+                0,
+                0,
+                old,
+                Some(new),
+            );
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.opcode, VfsOpcode::Rename);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, pid);
+            assert_eq!(r.payload_size, 0);
+            queue_raw_assert_drained(t);
+            r
+        }
+
+        fn mkdir_op(t: &mut QueueServeTransport, pid: ProcessId, rid: u64, path: &[u8]) {
+            let frame = serve_frame(
+                VfsOpcode::Mkdir,
+                rid,
+                pid,
+                VfsHandle::INVALID,
+                0,
+                u64::from(FileMode::new_directory(0o755).raw()),
+                path,
+                None,
+            );
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+            queue_raw_assert_drained(t);
+        }
+
+        // Open RDONLY and read 5 bytes; None when the open is
+        // refused (with the typed error checked by the caller
+        // through open_result).
+        fn open_result(
+            t: &mut QueueServeTransport,
+            pid: ProcessId,
+            rid: u64,
+            path: &[u8],
+        ) -> QueueRawReply {
+            let frame = serve_frame(
+                VfsOpcode::Open,
+                rid,
+                pid,
+                VfsHandle::INVALID,
+                u64::from(OpenFlags::RDONLY.raw()),
+                u64::from(FileMode::new_regular(0o644).raw()),
+                path,
+                None,
+            );
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.request_id, rid);
+            queue_raw_assert_drained(t);
+            r
+        }
+
+        fn read5(t: &mut QueueServeTransport, pid: ProcessId, rid: u64, path: &[u8]) -> Vec<u8> {
+            let r = open_result(t, pid, rid, path);
+            assert_eq!(
+                r.result.raw(),
+                VfsResultCode::SUCCESS.raw(),
+                "path {path:?} must open"
+            );
+            let h = VfsHandle::new(get_u64(&r.payload, 0));
+            let content = queue_raw_read_content(t, pid, rid + 1, h, 5);
+            let frame = serve_frame(VfsOpcode::Close, rid + 3, pid, h, 0, 0, b"", None);
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+            queue_raw_assert_drained(t);
+            content
+        }
+
+        // Setup: /qr/a = HELLO, /qr/b = WORLD, /qr/sub and
+        // /other directories, everything closed.
+        mkdir_op(&mut t, pid, 6801, b"/qr");
+        mkdir_op(&mut t, pid, 6802, b"/qr/sub");
+        mkdir_op(&mut t, pid, 6803, b"/other");
+        let ha = queue_raw_create_file(&mut t, pid, 6804, b"/qr/a");
+        queue_raw_write_trailer(&mut t, pid, 6805, ha, b"HELLO");
+        let hb = queue_raw_create_file(&mut t, pid, 6806, b"/qr/b");
+        queue_raw_write_trailer(&mut t, pid, 6807, hb, b"WORLD");
+        for (rid, h) in [(6808u64, ha), (6809, hb)] {
+            let frame = serve_frame(VfsOpcode::Close, rid, pid, h, 0, 0, b"", None);
+            queue_raw_send(&mut t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(&mut t);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+            queue_raw_assert_drained(&t);
+        }
+
+        // Onto an existing target is AlreadyExists in every
+        // type combination: file->file, file->dir, dir->file.
+        for (rid, old, new) in [
+            (6810u64, b"/qr/a".as_slice(), b"/qr/b".as_slice()),
+            (6811, b"/qr/a".as_slice(), b"/other".as_slice()),
+            (6812, b"/other".as_slice(), b"/qr/a".as_slice()),
+        ] {
+            let r = rename_op(&mut t, pid, rid, old, new);
+            assert_eq!(
+                r.result.raw(),
+                VfsError::AlreadyExists.to_result_code().raw(),
+                "rename {old:?} -> {new:?} must refuse AlreadyExists"
+            );
+        }
+
+        // A directory into its own subtree is InvalidPath, and
+        // that refusal wins over AlreadyExists when the target
+        // inside the subtree also exists.
+        let r = rename_op(&mut t, pid, 6813, b"/qr", b"/qr/sub/qr2");
+        assert_eq!(r.result.raw(), VfsError::InvalidPath.to_result_code().raw());
+        let r = rename_op(&mut t, pid, 6814, b"/qr", b"/qr/sub");
+        assert_eq!(r.result.raw(), VfsError::InvalidPath.to_result_code().raw());
+
+        // Missing source, missing destination parent, and a
+        // destination parent that is a file.
+        let r = rename_op(&mut t, pid, 6815, b"/qr/nope", b"/qr/c");
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        let r = open_result(&mut t, pid, 6816, b"/qr/c");
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        let r = rename_op(&mut t, pid, 6817, b"/qr/a", b"/missing/c");
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        let r = rename_op(&mut t, pid, 6818, b"/qr/a", b"/qr/b/c");
+        assert_eq!(
+            r.result.raw(),
+            VfsError::NotDirectory.to_result_code().raw()
+        );
+
+        // Malformed source or destination is InvalidPath, as is
+        // renaming the root or renaming onto the root.
+        for (rid, old, new) in [
+            (6820u64, b"../a".as_slice(), b"/qr/c".as_slice()),
+            (6821, b"/qr/a".as_slice(), b"../evil".as_slice()),
+            (6822, b"/qr/a".as_slice(), b"".as_slice()),
+            (6823, b"/qr/\0a".as_slice(), b"/qr/c".as_slice()),
+            (6824, b"/".as_slice(), b"/root2".as_slice()),
+            (6825, b"/qr/a".as_slice(), b"/".as_slice()),
+        ] {
+            let r = rename_op(&mut t, pid, rid, old, new);
+            assert_eq!(
+                r.result.raw(),
+                VfsError::InvalidPath.to_result_code().raw(),
+                "rename {old:?} -> {new:?} must refuse InvalidPath"
+            );
+        }
+
+        // Zero mutation from every refusal above.
+        assert_eq!(read5(&mut t, pid, 6830, b"/qr/a"), b"HELLO".to_vec());
+        assert_eq!(read5(&mut t, pid, 6840, b"/qr/b"), b"WORLD".to_vec());
+
+        // Cross-directory rename succeeds and moves the content.
+        let r = rename_op(&mut t, pid, 6850, b"/qr/a", b"/other/a");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let r = open_result(&mut t, pid, 6851, b"/qr/a");
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        assert_eq!(read5(&mut t, pid, 6860, b"/other/a"), b"HELLO".to_vec());
+
+        // Same path under a different spelling is a no-op
+        // success, content intact.
+        let r = rename_op(&mut t, pid, 6870, b"/other/a", b"/other/./a");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(read5(&mut t, pid, 6880, b"/other/a"), b"HELLO".to_vec());
+
+        // A destination spelled with excess `..` clamps at the
+        // root: /qr/b lands at /moved, never outside.
+        let r = rename_op(&mut t, pid, 6890, b"/qr/b", b"/qr/../../moved");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let r = open_result(&mut t, pid, 6891, b"/qr/b");
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        assert_eq!(read5(&mut t, pid, 6900, b"/moved"), b"WORLD".to_vec());
+    }
+
+    #[test]
+    fn serve_queue_unlink_rmdir_while_open_deferred_reclaim_no_alias() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+
+        fn path_op(
+            t: &mut QueueServeTransport,
+            pid: ProcessId,
+            rid: u64,
+            opcode: VfsOpcode,
+            path: &[u8],
+        ) -> QueueRawReply {
+            let frame = serve_frame(opcode, rid, pid, VfsHandle::INVALID, 0, 0, path, None);
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.opcode, opcode);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, pid);
+            assert_eq!(r.payload_size, 0);
+            queue_raw_assert_drained(t);
+            r
+        }
+
+        fn open_result(
+            t: &mut QueueServeTransport,
+            pid: ProcessId,
+            rid: u64,
+            flags: OpenFlags,
+            path: &[u8],
+        ) -> QueueRawReply {
+            let frame = serve_frame(
+                VfsOpcode::Open,
+                rid,
+                pid,
+                VfsHandle::INVALID,
+                u64::from(flags.raw()),
+                u64::from(FileMode::new_regular(0o644).raw()),
+                path,
+                None,
+            );
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.request_id, rid);
+            queue_raw_assert_drained(t);
+            r
+        }
+
+        fn close_op(t: &mut QueueServeTransport, pid: ProcessId, rid: u64, h: VfsHandle) {
+            let frame = serve_frame(VfsOpcode::Close, rid, pid, h, 0, 0, b"", None);
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+            queue_raw_assert_drained(t);
+        }
+
+        // Setup: /qu/f = HELLO held open RDWR, /qu/d empty dir.
+        let frame = serve_frame(
+            VfsOpcode::Mkdir,
+            7001,
+            pid,
+            VfsHandle::INVALID,
+            0,
+            u64::from(FileMode::new_directory(0o755).raw()),
+            b"/qu",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        assert_eq!(
+            queue_raw_reply(&mut t).result.raw(),
+            VfsResultCode::SUCCESS.raw()
+        );
+        queue_raw_assert_drained(&t);
+        let frame = serve_frame(
+            VfsOpcode::Mkdir,
+            7002,
+            pid,
+            VfsHandle::INVALID,
+            0,
+            u64::from(FileMode::new_directory(0o755).raw()),
+            b"/qu/d",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        assert_eq!(
+            queue_raw_reply(&mut t).result.raw(),
+            VfsResultCode::SUCCESS.raw()
+        );
+        queue_raw_assert_drained(&t);
+        let h_old = queue_raw_create_file(&mut t, pid, 7003, b"/qu/f");
+        queue_raw_write_trailer(&mut t, pid, 7004, h_old, b"HELLO");
+
+        // Type confusion is refused both ways, zero mutation.
+        let r = path_op(&mut t, pid, 7010, VfsOpcode::Unlink, b"/qu");
+        assert_eq!(r.result.raw(), VfsError::IsDirectory.to_result_code().raw());
+        let r = path_op(&mut t, pid, 7011, VfsOpcode::Unlink, b"/qu/d");
+        assert_eq!(r.result.raw(), VfsError::IsDirectory.to_result_code().raw());
+        let r = path_op(&mut t, pid, 7012, VfsOpcode::Rmdir, b"/qu/f");
+        assert_eq!(
+            r.result.raw(),
+            VfsError::NotDirectory.to_result_code().raw()
+        );
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 7013, h_old, 5),
+            b"HELLO".to_vec()
+        );
+
+        // Unlink while open succeeds; the name is gone but the
+        // node lives until the last close (deferred reclaim).
+        let r = path_op(&mut t, pid, 7020, VfsOpcode::Unlink, b"/qu/f");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let r = open_result(&mut t, pid, 7021, OpenFlags::RDONLY, b"/qu/f");
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 7022, h_old), 5);
+        queue_raw_seek_set(&mut t, pid, 7023, h_old, 0);
+        queue_raw_write_trailer(&mut t, pid, 7024, h_old, b"WORLD!");
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 7025, h_old), 6);
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 7026, h_old, 6),
+            b"WORLD!".to_vec()
+        );
+
+        // Recreating the same name makes a distinct node: writes
+        // through the new handle never alias the unlinked one.
+        let h_new = queue_raw_create_file(&mut t, pid, 7030, b"/qu/f");
+        assert_ne!(h_new, h_old);
+        queue_raw_write_trailer(&mut t, pid, 7031, h_new, b"NEW!!");
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 7032, h_old, 6),
+            b"WORLD!".to_vec()
+        );
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 7034, h_new, 5),
+            b"NEW!!".to_vec()
+        );
+        close_op(&mut t, pid, 7036, h_old);
+        close_op(&mut t, pid, 7037, h_new);
+        let r = open_result(&mut t, pid, 7038, OpenFlags::RDONLY, b"/qu/f");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let h_re = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 7039, h_re, 5),
+            b"NEW!!".to_vec()
+        );
+        close_op(&mut t, pid, 7041, h_re);
+
+        // Rmdir while a directory handle is open: name removed,
+        // handle stays usable to end_of_dir, close reclaims.
+        let r = open_result(
+            &mut t,
+            pid,
+            7050,
+            OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+            b"/qu/d",
+        );
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let dh = VfsHandle::new(get_u64(&r.payload, 0));
+        let r = path_op(&mut t, pid, 7051, VfsOpcode::Rmdir, b"/qu/d");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let r = open_result(
+            &mut t,
+            pid,
+            7052,
+            OpenFlags::RDONLY | OpenFlags::DIRECTORY,
+            b"/qu/d",
+        );
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        let frame = serve_frame(VfsOpcode::ReadDir, 7053, pid, dh, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload[80], 0, "no entry in removed empty dir");
+        assert_ne!(r.payload[81], 0, "end_of_dir on removed dir handle");
+        queue_raw_assert_drained(&t);
+        close_op(&mut t, pid, 7054, dh);
+        let frame = serve_frame(VfsOpcode::ReadDir, 7055, pid, dh, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.result.raw(), VfsError::BadHandle.to_result_code().raw());
+        queue_raw_assert_drained(&t);
+
+        // Missing targets and the root are refused typed.
+        let r = path_op(&mut t, pid, 7060, VfsOpcode::Unlink, b"/qu/nope");
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        let r = path_op(&mut t, pid, 7061, VfsOpcode::Rmdir, b"/qu/nope");
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        // Root unlink reports IsDirectory at the serve layer
+        // (the root resolves as a directory before the fs_mock
+        // root guard); root rmdir reports Busy (mount point).
+        let r = path_op(&mut t, pid, 7062, VfsOpcode::Unlink, b"/");
+        assert_eq!(r.result.raw(), VfsError::IsDirectory.to_result_code().raw());
+        let r = path_op(&mut t, pid, 7063, VfsOpcode::Rmdir, b"/");
+        assert_eq!(r.result.raw(), VfsError::Busy.to_result_code().raw());
+    }
+
+    // Integrated queue serve capacity caps (wave47 lane2, eighth
+    // task): the mock filesystem caps (8 dir entries, 8 data
+    // slots, 4096-byte files, 14 allocatable nodes) were pinned
+    // at fs_mock/inprocess/block seams, but no queue frame had
+    // ever carried a NoSpace refusal. This pins every cap
+    // through serve_frame + QueueServeTransport: refusals are
+    // typed, mutate nothing, leak no slot/node/dir entry, and
+    // freeing capacity makes the same operation succeed.
+    #[test]
+    fn serve_queue_capacity_caps_refused_no_space_zero_mutation_recovery() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+
+        fn raw_op(
+            t: &mut QueueServeTransport,
+            pid: ProcessId,
+            rid: u64,
+            opcode: VfsOpcode,
+            handle: VfsHandle,
+            aux0: u64,
+            aux1: u64,
+            path: &[u8],
+        ) -> QueueRawReply {
+            let frame = serve_frame(opcode, rid, pid, handle, aux0, aux1, path, None);
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.opcode, opcode);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, pid);
+            queue_raw_assert_drained(t);
+            r
+        }
+
+        fn mkdir_result(
+            t: &mut QueueServeTransport,
+            pid: ProcessId,
+            rid: u64,
+            path: &[u8],
+        ) -> QueueRawReply {
+            raw_op(
+                t,
+                pid,
+                rid,
+                VfsOpcode::Mkdir,
+                VfsHandle::INVALID,
+                0,
+                u64::from(FileMode::new_directory(0o755).raw()),
+                path,
+            )
+        }
+
+        fn create_result(
+            t: &mut QueueServeTransport,
+            pid: ProcessId,
+            rid: u64,
+            path: &[u8],
+        ) -> QueueRawReply {
+            raw_op(
+                t,
+                pid,
+                rid,
+                VfsOpcode::Open,
+                VfsHandle::INVALID,
+                u64::from((OpenFlags::RDWR | OpenFlags::CREATE).raw()),
+                u64::from(FileMode::new_regular(0o644).raw()),
+                path,
+            )
+        }
+
+        fn write_result(
+            t: &mut QueueServeTransport,
+            pid: ProcessId,
+            rid: u64,
+            h: VfsHandle,
+            payload: &[u8],
+        ) -> QueueRawReply {
+            let frame = serve_frame(
+                VfsOpcode::Write,
+                rid,
+                pid,
+                h,
+                payload.len() as u64,
+                0,
+                b"",
+                None,
+            );
+            queue_raw_send(t, &frame);
+            queue_raw_send(t, &encode_data_ok(payload));
+            t.pump(Some(payload.len())).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.opcode, VfsOpcode::Write);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, pid);
+            queue_raw_assert_drained(t);
+            r
+        }
+
+        // Dir-entry cap: /qc holds exactly 8 files; the 9th
+        // create and a mkdir inside the full dir are NoSpace.
+        let r = mkdir_result(&mut t, pid, 8001, b"/qc");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let names: [&[u8]; 8] = [
+            b"/qc/f0", b"/qc/f1", b"/qc/f2", b"/qc/f3", b"/qc/f4", b"/qc/f5", b"/qc/f6", b"/qc/f7",
+        ];
+        let mut handles = [VfsHandle::INVALID; 8];
+        for (i, name) in names.iter().enumerate() {
+            handles[i] = queue_raw_create_file(&mut t, pid, 8010 + i as u64, name);
+        }
+        let r = create_result(&mut t, pid, 8020, b"/qc/f8");
+        assert_eq!(r.result.raw(), VfsError::NoSpace.to_result_code().raw());
+        let r = mkdir_result(&mut t, pid, 8021, b"/qc/sub");
+        assert_eq!(r.result.raw(), VfsError::NoSpace.to_result_code().raw());
+        // Zero mutation: f8 was not created.
+        let r = raw_op(
+            &mut t,
+            pid,
+            8022,
+            VfsOpcode::Open,
+            VfsHandle::INVALID,
+            u64::from(OpenFlags::RDONLY.raw()),
+            0,
+            b"/qc/f8",
+        );
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+
+        // Data-slot cap: one byte in each of the 8 files takes
+        // every data slot; a write to a 9th (empty) file in the
+        // root is refused NoSpace with zero bytes, size and
+        // offset unchanged -- no partial write.
+        for (i, h) in handles.iter().enumerate() {
+            queue_raw_write_trailer(&mut t, pid, 8030 + i as u64, *h, b"X");
+        }
+        let h_extra = queue_raw_create_file(&mut t, pid, 8040, b"/extra");
+        let r = write_result(&mut t, pid, 8041, h_extra, b"Y");
+        assert_eq!(r.result.raw(), VfsError::NoSpace.to_result_code().raw());
+        assert_eq!(r.payload_size, 0);
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 8042, h_extra), 0);
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, 8043, h_extra), 0);
+
+        // File-size cap crossing via queue: seek to 4095 in f0
+        // (size 1) and write 2 bytes -- FileTooLarge, no partial
+        // byte lands, size and contents unchanged.
+        queue_raw_seek_set(&mut t, pid, 8050, handles[0], 4095);
+        let r = write_result(&mut t, pid, 8051, handles[0], b"YZ");
+        assert_eq!(
+            r.result.raw(),
+            VfsError::FileTooLarge.to_result_code().raw()
+        );
+        assert_eq!(r.payload_size, 0);
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 8052, handles[0]), 1);
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 8053, handles[0], 1),
+            b"X".to_vec()
+        );
+
+        // Recovery: closing and unlinking f7 frees its data
+        // slot, node and dir entry. The refused write now
+        // succeeds, and f8 can be created in /qc -- proving the
+        // earlier refusals leaked nothing.
+        let r = raw_op(&mut t, pid, 8060, VfsOpcode::Close, handles[7], 0, 0, b"");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let r = raw_op(
+            &mut t,
+            pid,
+            8061,
+            VfsOpcode::Unlink,
+            VfsHandle::INVALID,
+            0,
+            0,
+            b"/qc/f7",
+        );
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        queue_raw_write_trailer(&mut t, pid, 8062, h_extra, b"Y");
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 8063, h_extra), 1);
+        let h_f8 = queue_raw_create_file(&mut t, pid, 8064, b"/qc/f8");
+        let r = raw_op(&mut t, pid, 8065, VfsOpcode::Close, h_f8, 0, 0, b"");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+
+        // Node cap: 10 nodes are allocated (qc, f0..f6, extra,
+        // f8) of 14 allocatable; a 4-deep dir chain fills the
+        // table and the next mkdir is NoSpace. Removing the
+        // deepest dir makes the same mkdir succeed.
+        for (i, path) in [b"/a".as_slice(), b"/a/b", b"/a/b/c", b"/a/b/c/d"]
+            .iter()
+            .enumerate()
+        {
+            let r = mkdir_result(&mut t, pid, 8070 + i as u64, path);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        }
+        let r = mkdir_result(&mut t, pid, 8074, b"/a/b/c/d/e");
+        assert_eq!(r.result.raw(), VfsError::NoSpace.to_result_code().raw());
+        let r = raw_op(
+            &mut t,
+            pid,
+            8075,
+            VfsOpcode::Rmdir,
+            VfsHandle::INVALID,
+            0,
+            0,
+            b"/a/b/c/d",
+        );
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let r = mkdir_result(&mut t, pid, 8076, b"/a/b/c/d");
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+    }
+
+    // Malformed wire frames at the queue serve boundary (wave47
+    // lane2, ninth task): unknown opcodes, oversized path_len,
+    // lying frame_count, unbound pid and trailer length
+    // mismatches had decode/serve-level pins, but no raw queue
+    // batch had carried them through the pump. Every leg must
+    // fail closed -- typed refusal, no reply or a typed error
+    // reply, zero fs mutation -- and the queue must recover: a
+    // torn batch's leftover frame is consumed as a refused
+    // header by the next pump, never dispatched, and a
+    // well-formed exchange succeeds afterwards. The pump now
+    // bounds frame_count like the guest serve loop
+    // (1..=130 frames) before sizing its reassembly buffer; a
+    // hostile u32::MAX count previously sized a 256 GiB resize.
+    #[test]
+    fn serve_queue_malformed_wire_frames_refused_fail_closed_no_desync() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let h = queue_raw_create_hello(&mut t, pid, 9000, b"/mf");
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 9002, h), 5);
+
+        fn create_frame(pid: ProcessId, rid: u64, path: &[u8]) -> Vec<u8> {
+            serve_frame(
+                VfsOpcode::Open,
+                rid,
+                pid,
+                VfsHandle::INVALID,
+                u64::from((OpenFlags::RDWR | OpenFlags::CREATE).raw()),
+                u64::from(FileMode::new_regular(0o644).raw()),
+                path,
+                None,
+            )
+        }
+
+        fn probe_missing(t: &mut QueueServeTransport, pid: ProcessId, rid: u64, path: &[u8]) {
+            let frame = serve_frame(
+                VfsOpcode::Open,
+                rid,
+                pid,
+                VfsHandle::INVALID,
+                u64::from(OpenFlags::RDONLY.raw()),
+                0,
+                path,
+                None,
+            );
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+            queue_raw_assert_drained(t);
+        }
+
+        // Unknown opcode (99 and 0): decode refuses before
+        // dispatch, no reply is queued, nothing is created.
+        for (rid, raw_op) in [(9010u64, 99u16), (9011, 0)] {
+            let mut frame = create_frame(pid, rid, b"/evil");
+            put_u16(&mut frame, 6, raw_op);
+            queue_raw_send(&mut t, &frame);
+            assert_eq!(t.pump(None), Err(VfsError::InvalidOpcode));
+            queue_raw_assert_drained(&t);
+        }
+        probe_missing(&mut t, pid, 9012, b"/evil");
+
+        // Oversized path_len (cap + 1 and u32::MAX): refused
+        // PathTooLong at decode, before any path slicing.
+        for (rid, path_len) in [(9020u64, (WIRE_MAX_PATH_LEN + 1) as u32), (9021, u32::MAX)] {
+            let mut frame = create_frame(pid, rid, b"/evil2");
+            put_u32(&mut frame, 56, path_len);
+            queue_raw_send(&mut t, &frame);
+            assert_eq!(t.pump(None), Err(VfsError::PathTooLong));
+            queue_raw_assert_drained(&t);
+        }
+        probe_missing(&mut t, pid, 9022, b"/evil2");
+
+        // Lying frame_count: 0, below the implied 2, past the
+        // 130-frame staging cap, and u32::MAX. The pump refuses
+        // after the header frame; the leftover path frame is
+        // consumed by the next pump as a header whose own
+        // frame_count field is zero, refused the same way, and
+        // never dispatched.
+        for (rid, frames) in [(9030u64, 0u32), (9031, 1), (9032, 131), (9033, u32::MAX)] {
+            let mut frame = create_frame(pid, rid, b"/evil3");
+            put_u32(&mut frame, 60, frames);
+            queue_raw_send(&mut t, &frame);
+            assert_eq!(t.pump(None), Err(VfsError::InvalidMessageSize));
+            assert_eq!(t.queue.queued_frames(), 1, "path frame left over");
+            assert_eq!(t.pump(None), Err(VfsError::InvalidMessageSize));
+            queue_raw_assert_drained(&t);
+        }
+        probe_missing(&mut t, pid, 9034, b"/evil3");
+
+        // Unbound pid (999 and 0): typed ProcessNotBound error
+        // reply echoing the rid/pid label, INVALID handle,
+        // nothing created.
+        for (rid, bad_pid) in [(9040u64, ProcessId::new(999)), (9041, ProcessId::new(0))] {
+            let frame = create_frame(bad_pid, rid, b"/evil4");
+            queue_raw_send(&mut t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(&mut t);
+            assert_eq!(r.opcode, VfsOpcode::Open);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, bad_pid);
+            assert_eq!(
+                r.result.raw(),
+                VfsError::ProcessNotBound.to_result_code().raw()
+            );
+            assert_eq!(r.payload_size, 0);
+            assert_eq!(VfsHandle::new(get_u64(&r.payload, 0)), VfsHandle::INVALID);
+            queue_raw_assert_drained(&t);
+        }
+        probe_missing(&mut t, pid, 9042, b"/evil4");
+
+        // Request id zero is a valid stateless label: served
+        // normally and echoed verbatim.
+        let frame = serve_frame(VfsOpcode::Stat, 0, pid, h, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.request_id, 0);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(get_u64(&r.payload, 8), 5);
+        queue_raw_assert_drained(&t);
+
+        // Trailer length mismatch against aux0, both ways:
+        // typed InvalidMessageSize error reply, zero mutation.
+        for (rid, aux0, payload) in [(9050u64, 5u64, &b"HEL"[..]), (9051, 3, &b"HELLO"[..])] {
+            let frame = serve_frame(VfsOpcode::Write, rid, pid, h, aux0, 0, b"", None);
+            queue_raw_send(&mut t, &frame);
+            queue_raw_send(&mut t, &encode_data_ok(payload));
+            t.pump(Some(payload.len())).unwrap();
+            let r = queue_raw_reply(&mut t);
+            assert_eq!(r.opcode, VfsOpcode::Write);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(
+                r.result.raw(),
+                VfsError::InvalidMessageSize.to_result_code().raw()
+            );
+            assert_eq!(r.payload_size, 0);
+            assert_eq!(get_u64(&r.payload, 0), 0);
+            queue_raw_assert_drained(&t);
+        }
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 9052, h), 5);
+
+        // Trailer header total_len lies (4 for a 5-byte chunk,
+        // and u32::MAX): decode_data refuses in the pump before
+        // dispatch, no reply queued, queue drained.
+        for (rid, total_len) in [(9060u64, 4u32), (9061, u32::MAX)] {
+            let frame = serve_frame(VfsOpcode::Write, rid, pid, h, 5, 0, b"", None);
+            queue_raw_send(&mut t, &frame);
+            let mut trailer = encode_data_ok(b"HELLO");
+            put_u32(&mut trailer, 4, total_len);
+            queue_raw_send(&mut t, &trailer);
+            assert_eq!(t.pump(Some(5)), Err(VfsError::InvalidMessageSize));
+            queue_raw_assert_drained(&t);
+        }
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 9062, h), 5);
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 9063, h, 5),
+            b"HELLO".to_vec()
+        );
+
+        // Recovery: a well-formed write still lands after every
+        // malformed batch above -- no desync, no leaked state.
+        queue_raw_seek_set(&mut t, pid, 9070, h, 5);
+        queue_raw_write_trailer(&mut t, pid, 9071, h, b"!");
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 9072, h), 6);
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 9073, h, 6),
+            b"HELLO!".to_vec()
         );
         queue_raw_assert_drained(&t);
     }
