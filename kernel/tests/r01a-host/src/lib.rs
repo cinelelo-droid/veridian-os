@@ -7867,3 +7867,10 @@ mod lane8_wave46_sec_pins;
 // TESTED only.
 #[cfg(test)]
 mod lane8_wave46_census_pins;
+// Lane 8 Wave-47: independent verification of wave46 F1
+// claims -- full SpawnTask chain order/fail-closed census,
+// serve window free of init-root parent slots, grant arm
+// without reply retype, census derivation arithmetic.
+// Test-only; TESTED only, no QEMU.
+#[cfg(test)]
+mod lane8_wave47_verify_pins;
