@@ -87,6 +87,18 @@
 //!   so a late `FuncResp`/`Pong` refuses
 //!   `VB_ERR_REQ_UNKNOWN` untouched and the same id is fresh
 //!   after a re-`AttachAck`.
+//!   Wave 47 (correlation review): dispatch defines no
+//!   timeout or abandonment of its own — an outstanding
+//!   `FuncReq` never expires across unrelated ops and is
+//!   forgotten only at epoch end (`Detach`/`DetachAck`,
+//!   `BYE`, close), after which a late `FuncResp` refuses
+//!   `VB_ERR_REQ_UNKNOWN`; the contract's epoch-abandoned
+//!   `VB_ERR_FAULT` is a local-surface code, not a dispatch
+//!   refusal. Tag identity is per pair kind at this layer
+//!   (the op distinguishes `FUNC_RESP` from `PONG`), so the
+//!   same tag value may be outstanding as a `Ping` and a
+//!   `FuncReq` concurrently and each completion consumes
+//!   only its own pair.
 //!   No wire behaviour is decided (see the dispatch section).
 //! * [`route_class_family`] — class + function-family routing to a
 //!   handler id with one error variant per failure mode.
@@ -16236,6 +16248,170 @@ mod tests {
         assert_eq!(
             vb_version_error_code(VbVersionError::NoOverlap),
             VB_ERR_UNSUPPORTED_VERSION
+        );
+    }
+
+    // -- FUNC correlation timeout/abandonment review (wave 47) --
+
+    #[test]
+    fn func_request_never_expires_across_unrelated_ops() {
+        // Dispatch defines no timeout: an outstanding FuncReq
+        // survives arbitrary unrelated accepted ops (liveness
+        // cycles, export/attach repeats, Err, other FUNC
+        // completions), keeps refusing its own duplicate, and
+        // still completes normally at the end. Abandonment is
+        // epoch end only (detach/BYE/close, pinned elsewhere);
+        // nothing silently evicts or expires the entry.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = acked_ready_session();
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 });
+        for cycle in 0..16u64 {
+            assert_eq!(
+                dispatch(
+                    &mut session,
+                    VbDispatchOp::Ping {
+                        tag: 100,
+                        nonce: cycle,
+                    }
+                ),
+                Ok(VbDispatchEvent::Accepted {
+                    op: VbDispatchOp::Ping {
+                        tag: 100,
+                        nonce: cycle,
+                    },
+                    negotiated: granted,
+                })
+            );
+            assert_eq!(
+                dispatch(
+                    &mut session,
+                    VbDispatchOp::Pong {
+                        tag: 100,
+                        nonce: cycle,
+                    }
+                ),
+                Ok(VbDispatchEvent::PongCompleted {
+                    tag: 100,
+                    nonce: cycle,
+                    negotiated: granted,
+                })
+            );
+            let _ = dispatch(&mut session, VbDispatchOp::Export);
+            let _ = dispatch(&mut session, VbDispatchOp::Attach);
+            let _ = dispatch(&mut session, VbDispatchOp::Err);
+            let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 8 });
+            let _ = dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 8 });
+            assert!(session.is_func_request_outstanding(7), "cycle {cycle}");
+            assert_eq!(session.func_correlation().len(), 1);
+        }
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Err(VbDispatchError::DuplicateRequest {
+                request_id: 7,
+                code: VB_ERR_BAD_STATE,
+            }),
+            "still duplicate, never silently abandoned"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 7,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+    }
+
+    #[test]
+    fn same_tag_ping_and_func_request_complete_independently() {
+        // Tag identity is per pair kind at dispatch level: the
+        // same value outstanding as Ping and FuncReq does not
+        // cross-complete. A FuncResp consumes only the FUNC
+        // entry, a Pong only the liveness slot, in either
+        // order; a response naming the other pair's tag alone
+        // refuses unknown and disturbs nothing.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        // FuncResp first, then Pong.
+        let mut session = acked_ready_session();
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 });
+        let _ = dispatch(&mut session, VbDispatchOp::Ping { tag: 7, nonce: 42 });
+        assert!(session.is_func_request_outstanding(7));
+        assert_eq!(
+            session.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 7, nonce: 42 })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 7,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            session.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 7, nonce: 42 }),
+            "FuncResp left the ping standing"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 7, nonce: 42 }),
+            Ok(VbDispatchEvent::PongCompleted {
+                tag: 7,
+                nonce: 42,
+                negotiated: granted,
+            })
+        );
+        // Pong first, then FuncResp; cross-only responses refuse.
+        let mut session = acked_ready_session();
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 9 });
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 9, nonce: 1 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 9,
+                code: VB_ERR_REQ_UNKNOWN,
+            }),
+            "Pong cannot complete a FuncReq"
+        );
+        assert!(session.is_func_request_outstanding(9));
+        let _ = dispatch(&mut session, VbDispatchOp::Ping { tag: 9, nonce: 1 });
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 9, nonce: 1 }),
+            Ok(VbDispatchEvent::PongCompleted {
+                tag: 9,
+                nonce: 1,
+                negotiated: granted,
+            })
+        );
+        assert!(
+            session.is_func_request_outstanding(9),
+            "Pong left the FuncReq standing"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 9 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 9,
+                negotiated: granted,
+            })
+        );
+        // FuncResp naming only a ping tag refuses unknown.
+        let mut session = acked_ready_session();
+        let _ = dispatch(&mut session, VbDispatchOp::Ping { tag: 11, nonce: 3 });
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 11 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 11,
+                code: VB_ERR_REQ_UNKNOWN,
+            }),
+            "FuncResp cannot complete a Ping"
+        );
+        assert_eq!(
+            session.outstanding_ping(),
+            Some(VbPingOutstanding { tag: 11, nonce: 3 })
         );
     }
 }
