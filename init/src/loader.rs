@@ -3554,6 +3554,47 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         platform_claim: None,
         aux_tcb: None,
     },
+    // blkfs (L2 2.3, option A): the persistent `disk:` provider -- a
+    // claims-free service domain exactly like tmpfs (`requests = &[]`,
+    // DDENV `device_count == 0`), serving the SAME D3_VFS wire from a
+    // reserved region of the `blk` disk (LBA 8192..16383) through the
+    // existing D3/blk leg (leased HELLO/CLOSE per sector access; the blk
+    // provider is single-requester). No arena in bss: the ELF is small.
+    // Slots (surveyed free, 2026-12-12): pair 990/991, service staging
+    // tail 992..997, anchor base 998 (declared, never minted); staging
+    // window 1460..1495 -- above the shell's 1340..1435 band, below the
+    // llm idx-1 floor (1500).
+    DriverDomainSpec {
+        elf_name: "blkfs.elf",
+        registry_door: false,
+        payload: None,
+        untyped_grants: None,
+        cnode_slot: 990,
+        tcb_slot: 991,
+        anchor_base: 998,
+        stage_span: SlotSpan {
+            base: 1460,
+            limit: 1495,
+        },
+        grant_untyped: true,
+        untyped_source: CPTR_BOOTSTRAP_UNTYPED,
+        claim_span: SlotSpan::EMPTY,
+        reserved_slot: None,
+        requests: &[],
+        sync: None,
+        service: Some(DomainServiceSpec {
+            name: "blkfs",
+            endpoint_slot: 992,
+            provider_tcb_slot: 993,
+            client_endpoint_slot: 994,
+            req_notif_slot: 995,
+            rsp_notif_slot: 996,
+            irq_notif_slot: 997,
+        }),
+        mem_grant: None,
+        platform_claim: None,
+        aux_tcb: None,
+    },
     // shell (Track U.4 / R-U-4, ARCH-DECISION-5): the native shell —
     // a claims-free service domain exactly like vfs/assistant
     // (`requests = &[]`, DDENV `device_count == 0`, no claim window,
@@ -3646,9 +3687,14 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         cnode_slot: 935,
         tcb_slot: 936,
         anchor_base: 943,
+        // Re-aim (architect batch7, 13/12): L1 line editor + L2 disk:
+        // seam + L6 fs_open counters carried the merged demand to 96
+        // ("staging demand 96 exceeds declared span 1340..1435; denied",
+        // TCG-local gate). The band extends to 1340..1445 inside the
+        // free 1436..1459 gap -- below blkfs's 1460..1495 window.
         stage_span: SlotSpan {
             base: 1340,
-            limit: 1435,
+            limit: 1445,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

@@ -1,0 +1,190 @@
+use crate::esc::{Esc, EscParser, Key};
+use crate::out::Out;
+
+/// What one input byte did to the line.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Event {
+    /// Line still being edited; flush `out`.
+    Pending,
+    /// Enter on an accepted line of this length.
+    Done(usize),
+    /// Enter on a line that had refused (over-cap) bytes: the caller
+    /// prints `line too long` and treats the line as refused.
+    Refuse,
+    /// ^C: the caller re-prompts. `out` already carries `^C\r\n`.
+    Abort,
+}
+
+/// Single-line editor with a cursor. The terminal cursor is assumed
+/// to sit at `cur` between calls and the console to have already
+/// echoed printable bytes at that position (that echo is why an
+/// insert needs a tail redraw and a refused byte needs an un-echo).
+pub struct LineEditor {
+    len: usize,
+    cur: usize,
+    over: bool,
+    esc: EscParser,
+    last_term: u8,
+    prompt: &'static [u8],
+}
+
+const BS: u8 = 0x08;
+
+impl LineEditor {
+    /// `last_term` is the previous line's terminator (0 if none):
+    /// the tail of a CRLF/LFCR pair ends no second line.
+    pub fn new(prompt: &'static [u8], last_term: u8) -> Self {
+        LineEditor { len: 0, cur: 0, over: false, esc: EscParser::new(), last_term, prompt }
+    }
+
+    pub fn last_term(&self) -> u8 {
+        self.last_term
+    }
+
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    pub fn cursor(&self) -> usize {
+        self.cur
+    }
+
+    fn erase_tail(&self, buf: &[u8], from: usize, out: &mut Out) {
+        // terminal cursor at `from`; line already shifted: redraw the
+        // tail, blank the stale last cell, return to `from`.
+        out.extend(&buf[from..self.len]);
+        out.push(b' ');
+        out.repeat(BS, self.len - from + 1);
+    }
+
+    fn delete_at(&mut self, buf: &mut [u8], at: usize) {
+        buf.copy_within(at + 1..self.len, at);
+        self.len -= 1;
+        self.over = false;
+    }
+
+    fn goto_end(&mut self, buf: &[u8], out: &mut Out) {
+        out.extend(&buf[self.cur..self.len]);
+        self.cur = self.len;
+    }
+
+    pub fn feed(&mut self, buf: &mut [u8], byte: u8, out: &mut Out) -> Event {
+        match self.esc.feed(byte) {
+            Esc::Eaten => return Event::Pending,
+            Esc::Key(k) => {
+                self.key(buf, k, out);
+                return Event::Pending;
+            }
+            Esc::Pass => {}
+        }
+        // The tail of a `\r\n` / `\n\r` pair ends no second line.
+        if self.len == 0 {
+            let t = self.last_term;
+            if (t == b'\r' && byte == b'\n') || (t == b'\n' && byte == b'\r') {
+                self.last_term = 0;
+                return Event::Pending;
+            }
+        }
+        if byte == b'\r' || byte == b'\n' {
+            self.last_term = byte;
+        }
+        match byte {
+            b'\r' | b'\n' => {
+                if self.over {
+                    return Event::Refuse;
+                }
+                return Event::Done(self.len);
+            }
+            0x08 | 0x7f => {
+                if self.cur > 0 {
+                    let at = self.cur - 1;
+                    self.delete_at(buf, at);
+                    self.cur = at;
+                    out.push(BS);
+                    self.erase_tail(buf, at, out);
+                }
+            }
+            0x03 => {
+                out.extend(b"^C\r\n");
+                return Event::Abort;
+            }
+            0x15 => {
+                // ^U: kill the whole line.
+                self.goto_end(buf, out);
+                while self.len > 0 {
+                    self.len -= 1;
+                    out.extend(b"\x08 \x08");
+                }
+                self.cur = 0;
+                self.over = false;
+            }
+            0x0c => {
+                out.extend(b"\x1b[2J\x1b[H");
+                out.extend(self.prompt);
+                out.extend(&buf[..self.len]);
+                out.repeat(BS, self.len - self.cur);
+            }
+            0x01 => self.key(buf, Key::Home, out),
+            0x05 => self.key(buf, Key::End, out),
+            0x20..=0x7e => self.insert(buf, byte, out),
+            _ => {}
+        }
+        Event::Pending
+    }
+
+    fn insert(&mut self, buf: &mut [u8], byte: u8, out: &mut Out) {
+        if self.len >= buf.len() {
+            // Refused: the console already echoed the byte. Un-echo
+            // it (overwriting the cell it hit), ring the bell, and
+            // remember the line is not what the user typed.
+            self.over = true;
+            if self.cur == self.len {
+                out.extend(b"\x08 \x08");
+            } else {
+                out.push(BS);
+                out.push(buf[self.cur]);
+                out.push(BS);
+            }
+            out.push(0x07);
+            return;
+        }
+        buf.copy_within(self.cur..self.len, self.cur + 1);
+        buf[self.cur] = byte;
+        self.len += 1;
+        self.cur += 1;
+        if self.cur < self.len {
+            out.extend(&buf[self.cur..self.len]);
+            out.repeat(BS, self.len - self.cur);
+        }
+    }
+
+    fn key(&mut self, buf: &mut [u8], k: Key, out: &mut Out) {
+        match k {
+            Key::Left => {
+                if self.cur > 0 {
+                    self.cur -= 1;
+                    out.push(BS);
+                }
+            }
+            Key::Right => {
+                if self.cur < self.len {
+                    out.push(buf[self.cur]);
+                    self.cur += 1;
+                }
+            }
+            Key::Home => {
+                out.repeat(BS, self.cur);
+                self.cur = 0;
+            }
+            Key::End => self.goto_end(buf, out),
+            Key::Delete => {
+                if self.cur < self.len {
+                    let at = self.cur;
+                    self.delete_at(buf, at);
+                    self.erase_tail(buf, at, out);
+                }
+            }
+            Key::Up | Key::Down | Key::Other => {}
+        }
+    }
+}

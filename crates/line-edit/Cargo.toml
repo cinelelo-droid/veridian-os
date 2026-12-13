@@ -1,0 +1,13 @@
+[package]
+name = "line-edit"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Pure line-editing and console-echo logic for the shell and console (host testable)"
+
+[lib]
+name = "line_edit"
+path = "src/lib.rs"
+
+[dependencies]

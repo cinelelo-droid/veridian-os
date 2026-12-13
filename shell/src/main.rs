@@ -57,8 +57,9 @@ use veridian_shared::spawn_contract as sc;
 use userland_rt::{
     call_words, corroborate_ddenv_zero, d3_pull_word, entry_rdi, halt, lookup_service,
     next_word, park, print_dec, print_hex, pull_bounded, register_service,
-    spawn_pull_word, spawn_wait, toolcall, PullDrain, PullWord, SpawnWait,
+    spawn_pull_word, toolcall, PullDrain, PullWord, SpawnWait, SPAWN_WAIT_POLLS,
 };
+use veridian_shared::syscall_abi::is_lapse_word;
 
 #[panic_handler]
 fn panic_handler(_info: &PanicInfo) -> ! {
@@ -238,6 +239,22 @@ fn fail() {
     unsafe { CMD_FAILED = true; }
 }
 
+/// L1 (1.3): bytes read from the console while a foreground `run`
+/// waited (type-ahead that was not ^C). `con_read_line` drains this
+/// before it asks the console, so the interrupt poll never eats input.
+static mut PUSHBACK: line_edit::Pushback<256> = line_edit::Pushback::new();
+
+fn pushback_take() -> Option<u8> {
+    unsafe { (&mut *(&raw mut PUSHBACK)).take() }
+}
+
+/// Keep a type-ahead byte for the next line read (full queue drops it).
+fn pushback_put(b: u8) {
+    unsafe {
+        let _ = (&mut *(&raw mut PUSHBACK)).put(b);
+    }
+}
+
 /// Print a refusal line and mark the command failed — the single
 /// emission shape for `usage:`/`<verb>: <class>`/`<verb>: no-such`
 /// refusals (the `*_err` helpers mark inside instead).
@@ -295,25 +312,22 @@ fn con_hello(con: u64) -> bool {
 /// the console itself is the suspect channel there, so the marker
 /// goes via SYS_PRINT.
 fn con_read_line(con: u64, buf: &mut [u8]) -> usize {
-    let mut len = 0usize;
-    // F-SHELL-1-1: a byte past `buf`'s bound is refused, never
-    // silently dropped — the rx worker echoes it before we can gate
-    // it, so the refusal arm erases that echo (`\x08 \x08`, the same
-    // write backspace carries) and arms `over`: the screen never
-    // shows bytes the dispatcher did not accept, and Enter on an
-    // over-cap line prints `line too long` + returns `usize::MAX`
-    // (the refusal verdict — never a buffer length). Any erased byte
-    // disarms: enough backspaces recover the line under the cap.
-    let mut over = false;
+    // L1 (1.2): the line discipline is `line_edit::LineEditor`
+    // (host-tested): cursor movement (Left/Right/Home/End/Delete,
+    // ^A/^E), mid-line insert/erase with tail redraw, ESC key reports
+    // consumed (Up/Down are consumed, no history), over-cap bytes
+    // refused with an un-echo + BEL (the line never shows bytes the
+    // dispatcher did not accept), ^C/^U/^L, CRLF/LFCR pair-tail
+    // suppression through `LAST_TERM`. The console echoes only
+    // printable bytes and line breaks; every other terminal update
+    // is written from here.
+    let mut ed = line_edit::LineEditor::new(PROMPT, unsafe { LAST_TERM });
     let mut err_streak = 0u32;
-    // e2e-platform: `esc` swallows the tail of an ESC-initiated key
-    // report (CSI `ESC [`, SS3 `ESC O` -- arrows, Home/End/Del,
-    // F-keys) so a terminal's keys never land as line bytes. The
-    // console's rx echo already suppressed the same bytes from the
-    // wire; here they only drop out of the buffer.
-    let mut esc = 0u8;
     loop {
-        let byte = match con_read(con) {
+        let byte = if let Some(b) = pushback_take() {
+            b
+        } else {
+            match con_read(con) {
             ConRead::Byte(b) => {
                 err_streak = 0;
                 b
@@ -340,94 +354,22 @@ fn con_read_line(con: u64, buf: &mut [u8]) -> usize {
                 }
                 continue;
             }
+            }
         };
-        // e2e-platform: state legs ahead of the byte match.
-        if esc != 0 {
-            // Inside a key report: CSI/SS3 runs to its final byte
-            // (0x40..=0x7e); a second ESC re-arms.
-            esc = if esc == 1 {
-                if byte == 0x1b {
-                    1
-                } else if byte == b'[' || byte == b'O' {
-                    2
-                } else {
-                    0
-                }
-            } else if (0x40..=0x7e).contains(&byte) {
-                0
-            } else {
-                2
-            };
-            continue;
+        let mut out = line_edit::Out::new();
+        let ev = ed.feed(buf, byte, &mut out);
+        unsafe { LAST_TERM = ed.last_term() };
+        if !out.is_empty() {
+            let _ = con_write(con, out.as_slice());
         }
-        // The tail of a `\r\n`/`\n\r` pair ends no second line --
-        // swallow it once while the fresh line is still empty.
-        if len == 0 {
-            let tail = unsafe { LAST_TERM };
-            if (tail == b'\r' && byte == b'\n') || (tail == b'\n' && byte == b'\r') {
-                unsafe { LAST_TERM = 0 };
-                continue;
-            }
-        }
-        if byte == b'\r' || byte == b'\n' {
-            unsafe { LAST_TERM = byte };
-        }
-        match byte {
-            b'\r' | b'\n' => {
-                if over {
-                    refuse_line(con, "line too long");
-                    return usize::MAX;
-                }
-                return len;
-            }
-            0x08 | 0x7f => {
-                if len > 0 {
-                    len -= 1;
-                    over = false;
-                    let _ = con_write(con, b"\x08 \x08");
-                }
-            }
-            // e2e-platform: the interactive legs a cooked tty
-            // carries -- abort, kill-line, repaint, and the ESC arm
-            // for key-report sequences.
-            0x03 => {
-                // ^C -- abort the line on the refusal verdict; the
-                // caller re-prompts (the over-cap Enter's shape).
-                let _ = con_write(con, b"^C\r\n");
+        match ev {
+            line_edit::Event::Pending => {}
+            line_edit::Event::Done(n) => return n,
+            line_edit::Event::Refuse => {
+                refuse_line(con, "line too long");
                 return usize::MAX;
             }
-            0x15 => {
-                // ^U -- kill the buffered text, echo-erasing each
-                // stored byte like backspace does.
-                while len > 0 {
-                    len -= 1;
-                    over = false;
-                    let _ = con_write(con, b"\x08 \x08");
-                }
-            }
-            0x0c => {
-                // ^L -- clear + redraw the prompt and partial line.
-                let _ = con_write(con, b"\x1b[2J\x1b[H");
-                let _ = con_write(con, PROMPT);
-                if len > 0 {
-                    let _ = con_write(con, &buf[..len]);
-                }
-            }
-            0x1b => {
-                // ESC -- head of a CSI/SS3 key report; the state leg
-                // above swallows the sequence's remaining bytes.
-                esc = 1;
-            }
-            0x20..=0x7e => {
-                if len < buf.len() {
-                    buf[len] = byte;
-                    len += 1;
-                } else {
-                    over = true;
-                    let _ = con_write(con, b"\x08 \x08");
-                }
-            }
-            _ => {}
+            line_edit::Event::Abort => return usize::MAX,
         }
     }
 }
@@ -780,6 +722,103 @@ fn cmd_run(con: u64, arg: Option<&str>) {
     pm_close(ep);
 }
 
+/// One console poll for the foreground wait: `true` on ^C. Any other
+/// byte is queued for the next line read (never eaten). Capture
+/// contexts (`$( )`, pipe stages) own the console wire: no poll there.
+fn fg_interrupt_requested(con: u64) -> bool {
+    if unsafe { PIPE_CAP || SUBST_CAP } {
+        return false;
+    }
+    match con_read(con) {
+        ConRead::Byte(0x03) => true,
+        ConRead::Byte(b) => {
+            pushback_put(b);
+            false
+        }
+        _ => false,
+    }
+}
+
+/// `spawn_wait` with an interrupt leg (userland_rt's helper cannot
+/// poll the console). Same STATUS/NEXT legs and verdict mapping; after
+/// each non-terminal poll the console is read once. On ^C the child is
+/// killed on the same bound epoch (`SPAWN_OP_KILL`, the `kill` verb's
+/// own call) and the verdict printed is `killed pid=N` / the typed
+/// refusal. Returns `None` when interrupted (already reported).
+fn pm_wait_interruptible(con: u64, ep: u64, pid: u64) -> Option<SpawnWait> {
+    for _ in 0..SPAWN_WAIT_POLLS {
+        if fg_interrupt_requested(con) {
+            con_write(con, b"^C\r\n");
+            let reply = call_words(ep, &[sc::SPAWN_OP_KILL, pid, 0, 0, 0, 0, 0, 0]);
+            let (class, payload) = sc::spawn_reply_split(reply);
+            if class == sc::SPAWN_OP_ACK {
+                let mut tail = [0u8; 48];
+                let n = build_dec_tail(&mut tail, b"killed pid=", payload);
+                tail[n] = b'\r';
+                tail[n + 1] = b'\n';
+                con_write(con, &tail[..n + 2]);
+            } else {
+                let mut tail = [0u8; 48];
+                let n = build_dec_tail(&mut tail, b"kill pid=", pid);
+                let n = push_str(&mut tail, n, b": ");
+                con_write(con, &tail[..n]);
+                pm_err_tag(con, payload);
+                con_write(con, b"\r\n");
+            }
+            fail();
+            return None;
+        }
+        let reply = call_words(ep, &[sc::SPAWN_OP_STATUS, pid, 0, 0, 0, 0, 0, 0]);
+        if is_lapse_word(reply) {
+            return Some(SpawnWait::Lapsed);
+        }
+        let (class, payload) = sc::spawn_reply_split(reply);
+        if class == sc::SPAWN_OP_ERR {
+            return Some(SpawnWait::Refused(payload));
+        }
+        if class != sc::SPAWN_OP_ACK {
+            return Some(SpawnWait::Lapsed);
+        }
+        let mut row = [0u64; sc::SPAWN_ROW_WORDS];
+        match pull_bounded(
+            || pm_next(ep),
+            sc::SPAWN_ROW_WORDS,
+            spawn_pull_word,
+            |i, w| {
+                if let Some(slot) = row.get_mut(i) {
+                    *slot = w;
+                }
+            },
+        ) {
+            PullDrain::Done { tail, .. } => {
+                let (tc, tcode) = sc::spawn_reply_split(tail);
+                if tc == sc::SPAWN_OP_ERR {
+                    return Some(SpawnWait::Refused(tcode));
+                }
+                if tc != sc::SPAWN_OP_DONE {
+                    return Some(SpawnWait::Lapsed);
+                }
+                let state = row[1] & 0xFFFF_FFFF;
+                let code = row[1] >> 32;
+                if state == sc::SPAWN_STATE_EXITED {
+                    return Some(SpawnWait::Exited(code));
+                }
+                if state == sc::SPAWN_STATE_KILLED {
+                    return Some(SpawnWait::Killed(code));
+                }
+                if state == sc::SPAWN_STATE_FAULTED {
+                    return Some(SpawnWait::Faulted(code));
+                }
+            }
+            PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } | PullDrain::Lapsed { .. } => {
+                return Some(SpawnWait::Lapsed);
+            }
+        }
+        let _ = yield_now();
+    }
+    Some(SpawnWait::Running)
+}
+
 /// Wave-B3 run verdict — `wait pid=N <class> [code=C]` in ONE write
 /// (each grep shape survives the SCHED interleave; the `wait` prefix
 /// keeps the verdict outside `killed pid=`/`state=live` grep space).
@@ -790,7 +829,13 @@ fn cmd_run(con: u64, arg: Option<&str>) {
 fn pm_wait_report(con: u64, ep: u64, pid: u64) {
     let mut line = [0u8; 96];
     let n = build_dec_tail(&mut line, b"wait pid=", pid);
-    match spawn_wait(ep, pid) {
+    // L1 (1.3): the wait polls the console between STATUS legs; ^C
+    // kills the child through the pm door and returns the prompt.
+    let waited = match pm_wait_interruptible(con, ep, pid) {
+        Some(w) => w,
+        None => return,
+    };
+    match waited {
         SpawnWait::Exited(code) => {
             let n = push_str(&mut line, n, b" exited code=");
             let n = push_dec(&mut line, n, code);
@@ -1190,6 +1235,9 @@ fn vfs_bye(ep: u64, fd: Option<u64>) {
 fn resolve_ns(name: &str) -> (&'static str, &str) {
     if let Some(rest) = name.strip_prefix("tmp:") {
         ("tmpfs", rest)
+    } else if let Some(rest) = name.strip_prefix("disk:") {
+        // L2 2.3: the persistent `disk:` namespace (blkfs domain).
+        ("blkfs", rest)
     } else if let Some(rest) = name.strip_prefix("blk:") {
         ("vfs", rest)
     } else {
@@ -1716,9 +1764,21 @@ fn cmd_ls(con: u64, name: Option<&str>) {
         let e = rest.bytes().position(|b| b == b' ').unwrap_or(rest.len());
         let one = &rest[..e];
         if !one.is_empty() {
-            if one == "tmp:" || one == "blk:" {
-                let svc = if one == "tmp:" { "tmpfs" } else { "vfs" };
-                let tag = if svc == "tmpfs" { "tmpfs" } else { "vfs" };
+            if one == "tmp:" || one == "blk:" || one == "disk:" {
+                let svc = if one == "tmp:" {
+                    "tmpfs"
+                } else if one == "disk:" {
+                    "blkfs"
+                } else {
+                    "vfs"
+                };
+                let tag = if svc == "tmpfs" {
+                    "tmpfs"
+                } else if svc == "blkfs" {
+                    "disk"
+                } else {
+                    "vfs"
+                };
                 let Some(ep) = fs_open(svc) else {
                     con_write(con, tag.as_bytes());
                     refuse_line(con, ": not registered");

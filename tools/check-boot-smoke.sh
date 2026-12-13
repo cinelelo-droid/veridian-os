@@ -91,10 +91,13 @@ kernel_features="${TCG_SMOKE_KERNEL_FEATURES:-r02b-i1-logical-topology,pci-progr
 init_features="${TCG_SMOKE_INIT_FEATURES:-$(python3 tools/manifest.py members 2>/dev/null | awk -F'|' '$1 == "init" {print $6}' || true)}"
 with_assistant=0
 lifecycle_probe=0
+lifecycle_ran=0
 skip_build=0
 keep_artifacts=0
 show_display=0
 echo_readback=0
+build_only=0
+disk_probe=""
 memory_mib=256
 memory_explicit=0
 accel="${SMOKE_ACCEL:-tcg}"
@@ -129,6 +132,8 @@ while [[ $# -gt 0 ]]; do
         --accel)          accel="$2"; shift 2 ;;
         --display)        show_display=1; shift ;;
         --echo-readback)  echo_readback=1; shift ;;
+        --build-only)     build_only=1; shift ;;
+        --disk-probe)     disk_probe="$2"; shift 2 ;;
         --keep)           keep_artifacts=1; shift ;;
         -h|--help)        usage 0 ;;
         *) echo "check-boot-smoke: unknown flag $1" >&2; usage 3 ;;
@@ -298,6 +303,7 @@ PROBE_PS_ROWS=(
     "vfs_server"
     "console"
     "tmpfs"
+    "blkfs"
     "shell"
     "bootcheck"
 )
@@ -566,6 +572,11 @@ if [[ ! -f "$blk_disk" ]]; then
         || die_harness "build_d1_disk failed"
 fi
 
+if [[ "$build_only" -eq 1 ]]; then
+    say "build-only: ESP=$esp_dir disk=$blk_disk (no boot)"
+    exit 0
+fi
+
 # --- boot under $accel (TCG default / KVM optional) -------------------
 # `-chardev pipe` backend — com1.out carries the guest's TX stream
 # (kernel serial while unclaimed + the console domain's UART writes),
@@ -764,10 +775,84 @@ probe_run_answered() {
 }
 probe_bogus_answered() { grep -aqE "${PROBE_BOGUS_LINE}[[:space:]]*$" "$log_path"; }
 
+# L1 (1.2) input-edit probe -- scripted check of the fixed line
+# discipline on the same injection path (claimed mode, after the
+# shell-probe legs answered). Five legs, each answered by a SOLE
+# output line of the shell's builtin `echo`:
+#   1 cursor    `cho L1ED1` Home `e` Enter       -> `L1ED1`  (D1)
+#   2 edit keys `ZZ` DEL DEL ^U `echo L1E` Left Right Up Down `D2`
+#               Enter                            -> `L1ED2`  (D1/D2)
+#   3 paste     `echo` + 120x`Q` in ONE write    -> 120x`Q`  (D3: no loss)
+#   4 over-cap  `echo` + 300x`R` in ONE write    -> `line too long` (D4)
+#   5 ^C in run `run hello` Enter ^C `echo L1ED5` Enter in ONE write
+#               -> `^C`, `killed pid=N` (pid bound to the `spawned hello`
+#               ACK), then the type-ahead `L1ED5` answers (1.3: the
+#               foreground wait is interrupted via the pm door, the
+#               prompt returns, type-ahead is not eaten)
+# Plus a wire-wide negative: no raw DEL/^U/^C byte after injection
+# (the console used to echo control bytes verbatim, D2).
+EDIT_Q120="$(printf 'Q%.0s' $(seq 1 120))"
+EDIT_R300="$(printf 'R%.0s' $(seq 1 300))"
+edit_leg_cmd() {
+    case "$1" in
+        1) printf 'cho L1ED1\033[He\n' ;;
+        2) printf 'ZZ\177\177\025echo L1E\033[D\033[C\033[A\033[BD2\n' ;;
+        3) printf 'echo %s\n' "$EDIT_Q120" ;;
+        4) printf 'echo %s\n' "$EDIT_R300" ;;
+        5) printf 'run hello\n\003echo L1ED5\n' ;;
+    esac
+}
+edit_leg5_answered() {
+    local pid
+    grep -aqE '^L1ED5[[:space:]]*$' "$log_path" || return 1
+    while read -r pid; do
+        [[ -n "$pid" ]] || continue
+        grep -aqE "^killed pid=${pid}[[:space:]]*$" "$log_path" && return 0
+    done < <(grep -aoE 'spawned hello pid=[0-9]+ state=live' "$log_path" \
+             | grep -aoE 'pid=[0-9]+' | grep -aoE '[0-9]+' || true)
+    return 1
+}
+edit_leg_answered() {
+    case "$1" in
+        1) grep -aqE '^L1ED1[[:space:]]*$' "$log_path" ;;
+        2) grep -aqE '^L1ED2[[:space:]]*$' "$log_path" ;;
+        3) grep -aqE "^${EDIT_Q120}[[:space:]]*\$" "$log_path" ;;
+        4) tail -c +$((edit_offset + 1)) "$log_path" | grep -aqE 'line too long' ;;
+        5) edit_leg5_answered ;;
+    esac
+}
+edit_all_answered() {
+    local n
+    for n in 1 2 3 4 5; do edit_leg_answered "$n" || return 1; done
+}
+edit_inject_missing() {
+    local n
+    for n in 1 2 3 4 5; do
+        edit_leg_answered "$n" && continue
+        edit_leg_cmd "$n" >&8 || true
+        sleep 2
+    done
+}
+# D2 negative: raw control bytes on the wire after the probe window opened.
+edit_raw_control_hit() {
+    tail -c +$((edit_offset + 1)) "$log_path" | LC_ALL=C grep -aqP '[\x03\x15\x7f]'
+}
+
 deadline=$(( $(date +%s) + timeout_s ))
 verdict=""
 claim_mode="pending"
 ask_sent=0
+# L2 2.3 persistence probe (optional, off by default): `--disk-probe write`
+# injects `echo $DISK_PROBE_TEXT > disk:f` + `cat disk:f`; `--disk-probe read`
+# injects only the `cat disk:f` (second boot, same disk image).
+DISK_PROBE_TEXT="DISKPERSIST-OK-7"
+disk_stage=""
+disk_deadline=0
+disk_next=0
+disk_probe_answered() {
+    wire_has_marker "[SHELL] cat name=disk:f approx-bytes=" \
+        && grep -aqE "^${DISK_PROBE_TEXT}[[:space:]]*$" "$log_path"
+}
 probes_sent=0
 # L3 3.6 (--lifecycle-probe only): after the default probes are answered,
 # drive the process lifecycle over the shell: run hello (live) -> ps (row)
@@ -817,6 +902,10 @@ lf_sent=0
 echo_stage=""
 echo_deadline=0
 echo_injection_offset=0
+edit_stage=""
+edit_deadline=0
+edit_next=0
+edit_offset=0
 while [[ $(date +%s) -lt $deadline ]]; do
     if ! kill -0 "$qpid" 2>/dev/null; then
         wait "$qpid" || true
@@ -921,13 +1010,57 @@ while [[ $(date +%s) -lt $deadline ]]; do
         if [[ "$probes_sent" -eq 1 ]] && probe_ls_answered && wire_has "$PROBE_PS_MARKER" \
             && probe_ps_rows_answered && probe_ps_census_bounded \
             && probe_run_answered && probe_bogus_answered && probe_assistant_answered; then
-            if [[ "$lifecycle_probe" -eq 1 ]]; then
+            if [[ "$lifecycle_probe" -eq 1 && "$lifecycle_ran" -eq 0 ]]; then
+                lifecycle_ran=1
                 lifecycle_probe_run || { verdict="lifecycle-probe-fail"; break; }
-                lifecycle_probe=0
             fi
-            if [[ "$echo_readback" -eq 0 ]]; then
+            if [[ -n "$disk_probe" ]]; then
+                if [[ -z "$disk_stage" ]]; then
+                    disk_stage="sent"
+                    disk_deadline=$(( now_s + probe_window_s ))
+                    disk_next=$(( now_s + probe_retry_s ))
+                    if [[ "$disk_probe" == "write" ]]; then
+                        printf 'echo %s > disk:f\n' "$DISK_PROBE_TEXT" >&8 || true
+                        sleep 20
+                    fi
+                    printf 'cat disk:f\n' >&8 || true
+                    echo "disk_probe=$disk_probe injected" >> "$cmd_side"
+                    say "disk probe injected ($disk_probe)"
+                elif disk_probe_answered; then
+                    say "disk probe answered ($disk_probe)"
+                    verdict="markers-complete"
+                    break
+                elif [[ "$now_s" -ge "$disk_deadline" ]]; then
+                    verdict="disk-probe-unanswered"
+                    break
+                elif [[ "$now_s" -ge "$disk_next" ]]; then
+                    disk_next=$(( now_s + probe_retry_s ))
+                    printf 'cat disk:f\n' >&8 || true
+                fi
+            elif [[ "$lifecycle_probe" -eq 1 && "$echo_readback" -eq 0 ]]; then
+                # L3 --lifecycle-probe owns the post-probe window; the
+                # input-edit legs (L1) are neither injected nor required.
                 verdict="markers-complete"
                 break
+            elif [[ "$echo_readback" -eq 0 ]]; then
+                if [[ -z "$edit_stage" ]]; then
+                    edit_stage="sent"
+                    edit_offset="$(wc -c < "$log_path" | tr -d ' ')"
+                    edit_deadline=$(( now_s + probe_window_s ))
+                    edit_next=$(( now_s + probe_retry_s ))
+                    echo "edit_probe_offset=$edit_offset" >> "$cmd_side"
+                    edit_inject_missing
+                    say "input-edit probes injected (cursor, edit keys, paste, over-cap)"
+                elif edit_all_answered; then
+                    verdict="markers-complete"
+                    break
+                elif [[ "$now_s" -ge "$edit_deadline" ]]; then
+                    verdict="edit-unanswered"
+                    break
+                elif [[ "$now_s" -ge "$edit_next" ]]; then
+                    edit_next=$(( now_s + probe_retry_s ))
+                    edit_inject_missing
+                fi
             fi
             if [[ -z "$echo_stage" ]]; then
                 echo_stage="export"
@@ -986,7 +1119,7 @@ while [[ $(date +%s) -lt $deadline ]]; do
             fi
         fi
         if [[ "$probe_deadline" -gt 0 && $(date +%s) -ge $probe_deadline ]]; then
-            if [[ -z "$echo_stage" ]]; then
+            if [[ -z "$echo_stage" && -z "$disk_stage" && -z "$edit_stage" ]]; then
                 verdict="probes-unanswered"
                 break
             fi
@@ -1094,6 +1227,23 @@ if [[ "$claim_mode" == "claimed" ]]; then
         fi
         fail=1
     fi
+    if [[ "$echo_readback" -eq 0 && -z "$disk_probe" && "$lifecycle_probe" -eq 0 ]]; then
+        # L1 (1.2): the input-edit legs (see edit_leg_cmd). Not injected
+        # in --disk-probe mode (that leg owns the post-probe window), so
+        # not required there either (architect merge, 13/12).
+        for _n in 1 2 3 4 5; do
+            if ! edit_leg_answered "$_n"; then
+                echo "marker_missing=input-edit leg $_n" >> "$cmd_side"
+                say "MISSING marker: input-edit probe leg $_n"
+                fail=1
+            fi
+        done
+        if edit_raw_control_hit; then
+            echo "raw_control_echo=1" >> "$cmd_side"
+            say "raw control byte (DEL/^U/^C) on the wire after input-edit injection"
+            fail=1
+        fi
+    fi
     if [[ "$echo_readback" -eq 1 ]] && { [[ "$verdict" != "echo-readback-complete" ]] \
         || ! python3 tools/verify-echo-readback.py "$log_path" --from-offset "$echo_injection_offset" --stage envp-recover; }; then
         echo "marker_missing=echo readback stage=${echo_stage:-pre-probe}" >> "$cmd_side"
@@ -1159,6 +1309,11 @@ if [[ "$verdict" == "probes-unanswered" ]]; then
     fail=1
 fi
 if [[ "$echo_readback" -eq 1 && "$verdict" != "echo-readback-complete" ]]; then
+    fail=1
+fi
+if [[ "$verdict" == "disk-probe-unanswered" ]]; then
+    say "disk probe ($disk_probe) unanswered for ${probe_window_s}s"
+    echo "disk_probe_fail=1" >> "$cmd_side"
     fail=1
 fi
 

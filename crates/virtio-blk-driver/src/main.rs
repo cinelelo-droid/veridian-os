@@ -2130,7 +2130,15 @@ mod d3b {
         let mut session_tid: u64 = 0;
         let mut w0 = recv_msg(door, &mut out);
         loop {
-            if w0 != d3::D3_OP_NEXT {
+            // L2 (2026-12-12, contract amendment): only an op from the
+            // recorded rider set -- or any op while no epoch is open --
+            // abandons the armed pull. A foreign-tid op is refused
+            // `busy` below and a refusal changes no state: before this,
+            // a second requester polling HELLO lapsed the bound
+            // requester's in-flight LOAD_RANGE pull on every attempt,
+            // so two provider clients (vfs + blkfs) starved each other.
+            let rider = !session_open || out[0] == session_tid || out[0] == blk_probe_tid();
+            if w0 != d3::D3_OP_NEXT && rider {
                 unsafe {
                     STREAM_LEN = 0;
                     STREAM_OFF = 0;

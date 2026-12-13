@@ -69,8 +69,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c4512299f36f043ab09a583e57bceb5a5aab7a73db1805848e8fef3c9e8c78b3"
 
 [[package]]
+name = "blkfs"
+version = "0.1.0"
+dependencies = [
+ "blkfs-svc",
+ "libveridian",
+ "userland_rt",
+ "veridian-shared",
+]
+
+[[package]]
 name = "blkfs-core"
 version = "0.1.0"
+
+[[package]]
+name = "blkfs-svc"
+version = "0.1.0"
+dependencies = [
+ "blkfs-core",
+ "veridian-shared",
+]
 
 [[package]]
 name = "block-buffer"
@@ -125,6 +143,7 @@ name = "console"
 version = "0.1.0"
 dependencies = [
  "libveridian",
+ "line-edit",
  "userland_rt",
  "veridian-shared",
 ]
@@ -294,6 +313,10 @@ dependencies = [
  "linked_list_allocator",
  "veridian-shared",
 ]
+
+[[package]]
+name = "line-edit"
+version = "0.1.0"
 
 [[package]]
 name = "linked_list_allocator"
@@ -469,6 +492,7 @@ name = "shell"
 version = "0.1.0"
 dependencies = [
  "libveridian",
+ "line-edit",
  "userland_rt",
  "veridian-shared",
 ]

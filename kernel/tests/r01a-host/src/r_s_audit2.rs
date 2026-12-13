@@ -162,18 +162,31 @@ mod tests {
         for needle in [
             "constLINE_CAP:usize=128;",
             "fncon_read_line(con:u64,buf:&mut[u8])->usize",
-            "0x20..=0x7e=>{iflen<buf.len(){buf[len]=byte;len+=1;}",
-            "0x08|0x7f=>{iflen>0{len-=1;",
+            // Re-aim (L1 1.2): the arms moved to crates/line-edit
+            // (`0x20..=0x7e=>`/`0x08|0x7f=>` -> editor.rs, checked in
+            // `f_shell_1_1_line_edit_arms` below); the shell body
+            // delegates and keeps the verdict mapping.
             "letlen=con_read_line(con,&mutline);",
-            // Re-aim (a-shell-corr): the fix's arms — the silent drop
-            // posture is gone for good.
-            "letmutover=false;",
-            // Re-aim (a-shell-corr): the fix's arms — the silent drop
-            "over=true;let_=con_write(con,b\"\\x08\\x08\");",
-            "b'\\r'|b'\\n'=>{ifover{refuse_line(con,\"linetoolong\");returnusize::MAX;}",
+            "line_edit::Event::Refuse=>{refuse_line(con,\"linetoolong\");returnusize::MAX;}",
             "iflen==usize::MAX{",
         ] {
             assert!(shell.contains(needle), "shell/src/main.rs lost `{needle}`");
+        }
+    }
+
+    /// Re-aim (L1 1.2): F-SHELL-1-1's arms now live in the line-edit
+    /// crate; its behaviour tests (crates/line-edit) cover the over-cap
+    /// refusal, un-echo and recovery by backspace.
+    #[test]
+    fn f_shell_1_1_line_edit_arms() {
+        let ed = flat(&read_anchor("crates/line-edit/src/editor.rs"));
+        for needle in [
+            "ifself.len>=buf.len(){",
+            "self.over=true;",
+            "0x08|0x7f=>{ifself.cur>0{",
+            "b'\\r'|b'\\n'=>{ifself.over{returnEvent::Refuse;}returnEvent::Done(self.len);}",
+        ] {
+            assert!(ed.contains(needle), "line-edit editor lost `{needle}`");
         }
     }
 
