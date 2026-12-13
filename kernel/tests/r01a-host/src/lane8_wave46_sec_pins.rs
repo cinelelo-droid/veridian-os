@@ -1,16 +1,25 @@
-//! Lane 8 Wave-46 (sec46): SYS_TCB_CONFIGURE census at base
-//! e9891baf3 -- every configure call site in init/src, its
-//! task (TCB argument), and whether the vspace-root (arg 4)
-//! and cspace-root (arg 5) arguments are literal zero
-//! (kernel: keep target current root) or explicit. Verdict
-//! on the single-zero-root claim: DENIED as stated. The VFS
-//! server site is one of eleven cspace-zero sites (nine
-//! both-roots-zero) across eight distinct TCBs; it is the
-//! only zero-root configure inside the boot_vfs_server
-//! SpawnTask arm. Post-F1 expected table is recorded in
-//! the wave notes only; no production change here.
-//! Baseline pin: serve path reaches parent slots 2101/2102
-//! via vfs_boot CPTR constants (renumber-flip baseline).
+//! Lane 8 Wave-46 (sec46): SYS_TCB_CONFIGURE census --
+//! every configure call site in init/src, its task (TCB
+//! argument), and whether the vspace-root (arg 4) and
+//! cspace-root (arg 5) arguments are literal zero
+//! (kernel: keep target current root) or explicit.
+//! Asserts are POST-F1 (flipped by the wave46 integrator
+//! when F1 landed): ten cspace-zero sites (eight
+//! both-roots-zero) across seven distinct TCBs, and the
+//! VFS server is no longer among them -- its SpawnTask
+//! configure passes the dedicated cspace root
+//! CPTR_VFS_SERVER_CSPACE_ROOT (2103, radix 6), and the
+//! serve path runs on server-local slots
+//! VFS_SERVER_RECV_SLOT (1) / VFS_SERVER_SEND_SLOT (2),
+//! never the init-root parents 2101/2102. Verdict on the
+//! single-zero-root claim remains DENIED as stated: ten
+//! cspace-zero sites, not one.
+//! Historical note: as first written at base e9891baf3
+//! (pre-F1) this file pinned eleven cspace-zero sites
+//! (nine both-roots-zero) across eight TCBs, with the VFS
+//! server the only zero-root configure in the
+//! boot_vfs_server SpawnTask arm and the serve path on
+//! parents 2101/2102; those baselines flipped with F1.
 //! Test-only; TESTED only, never BOOTED.
 
 use crate::source_pins;
