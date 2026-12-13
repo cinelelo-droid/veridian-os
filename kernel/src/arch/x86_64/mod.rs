@@ -149,6 +149,13 @@ pub fn last_oneshot_us(cpu: usize) -> u64 {
         .unwrap_or(0)
 }
 
+/// F-L6-TICK-STARVE: an arm of `micros` on this CPU would not fire
+/// earlier than the one-shot already counting down (see
+/// `smp::lapic_oneshot_pending_within`).
+pub fn oneshot_pending_within(micros: u64) -> bool {
+    smp::lapic_oneshot_pending_within(micros)
+}
+
 pub struct X86InterruptController;
 
 impl crate::arch::InterruptController for X86InterruptController {
