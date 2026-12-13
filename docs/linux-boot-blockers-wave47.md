@@ -52,11 +52,21 @@ that native userland blockers no longer mask guest work.
 4. **Fatal unknown exits.** Any unhandled exit reason,
    port, MSR, string/rep IO, or EPT/NPT access outside
    guest RAM stops the guest. Real Linux will probe
-   devices/MSRs this stub set may not cover; first KVM run
-   must log first-unsupported and iterate.
+   devices/MSRs this stub set may not cover. Reporting
+   audited wave47 task 3: both backends log rip + reason/
+   exitcode + qualification/exitinfo, port + direction +
+   size (string/rep included), MSR + RD/WR, and record
+   first-unsupported port/MSR/exit in the report and the
+   `stopped:` line. First KVM run iterates from that.
 5. **Exit budget.** 100,000 exits with unconditional IO
    exiting and serial console output may expire before
    `/init`; measure on first real run before raising.
+   Exhaustion now logs explicitly on both backends with
+   shared progress bits (UART/version/init/panic/HLT) and
+   UART volume, distinct from guest failure/panic (init/
+   panic still outrank the limit in the result). Note the
+   counting asymmetry: VMX stops before dispatching exit
+   100,001, SVM dispatches exit 100,000 then stops.
 6. **No periodic timer.** Wake injection is HLT-driven
    only; a guest that spins without HLT gets no tick.
    Acceptable for reaching `/init`, not for a usable

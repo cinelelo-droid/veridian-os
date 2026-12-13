@@ -2853,8 +2853,30 @@ fn run_svm_linux_guest(
     }
 
     let report = state.report();
+    if report.failure_reason == LINUX_FAIL_EXIT_LIMIT {
+        // Host budget exhaustion, not a guest failure: log
+        // how far the guest got, mirroring the VMX line, so
+        // a slow boot is distinguishable from a stuck one.
+        // Result precedence is unchanged (init/panic still
+        // outrank the limit in `result()`).
+        crate::serial_println!(
+            "[SVM][LINUX] exit budget exhausted: count={} limit={} last_exit={:#x} progress={:#x} uart_bytes={} uart_lines={}",
+            report.exit_count,
+            LINUX_MAX_EXITS,
+            report.last_exit_reason,
+            super::linux_boot::linux_progress_bits(
+                report.uart_output_seen,
+                report.linux_version_seen,
+                report.init_reached,
+                report.guest_panic_seen,
+                report.hlt_seen,
+            ),
+            report.uart_bytes,
+            report.uart_lines
+        );
+    }
     crate::serial_println!(
-        "[SVM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} npf={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} last_exit={:#x}",
+        "[SVM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} npf={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} last_exit={:#x} progress={:#x} first_port={:#x} first_msr={:#x} first_exit={:#x}",
         report.result,
         report.exit_count,
         report.cpuid_exits,
@@ -2866,7 +2888,17 @@ fn run_svm_linux_guest(
         report.uart_bytes,
         report.uart_lines,
         report.failure_reason,
-        report.last_exit_reason
+        report.last_exit_reason,
+        super::linux_boot::linux_progress_bits(
+            report.uart_output_seen,
+            report.linux_version_seen,
+            report.init_reached,
+            report.guest_panic_seen,
+            report.hlt_seen,
+        ),
+        report.first_unsupported_port,
+        report.first_unsupported_msr,
+        report.first_unknown_exit
     );
     let _ = caps;
     Ok(report)
@@ -2922,11 +2954,12 @@ fn handle_svm_linux_ioio_exit(
         state.fail(LINUX_FAIL_BAD_IO);
         state.record_first_unsupported_port(io.port);
         crate::serial_println!(
-            "[SVM][LINUX] unsupported string/rep IO port={:#x} in={} size={} rip={:#x}",
+            "[SVM][LINUX] unsupported string/rep IO port={:#x} in={} size={} rip={:#x} nrip={:#x}",
             io.port,
             io.is_input,
             io.size,
-            snapshot.rip
+            snapshot.rip,
+            snapshot.nrip
         );
         return Ok(false);
     }

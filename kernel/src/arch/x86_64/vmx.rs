@@ -25,7 +25,8 @@ use super::linux_boot::{
     build_linux_guest_madt,
     build_linux_guest_rsdp, build_linux_guest_rsdt, build_linux_guest_xsdt,
     linux_guest_cmdline, linux_guest_initramfs_load_gpa, linux_guest_kernel_load_gpa,
-    linux_line_is_init_reached, linux_payload_cmdline, linux_vmx_entry_intr_info,
+    linux_line_is_init_reached, linux_payload_cmdline, linux_progress_bits,
+    linux_vmx_entry_intr_info,
     populate_linux_boot_params_fields, LinuxPicPitState,
     validate_linux_payload, BZ_BOOT_FLAG_OFF, BZ_CODE32_START_OFF, BZ_HEADER_MAGIC_OFF,
     BZ_LOADFLAGS_OFF, BZ_SETUP_SECTS_OFF,
@@ -2620,7 +2621,7 @@ pub fn launch_linux_guest_smoke() -> Result<LinuxGuestSmokeReport, VmxError> {
 
     let report = linux_report(true, true, false, 0);
     crate::serial_println!(
-        "[VM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} ept={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} last_exit={:#x}",
+        "[VM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} ept={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} last_exit={:#x} progress={:#x} first_port={:#x} first_msr={:#x} first_exit={:#x}",
         report.result,
         report.exit_count,
         report.cpuid_exits,
@@ -2632,7 +2633,17 @@ pub fn launch_linux_guest_smoke() -> Result<LinuxGuestSmokeReport, VmxError> {
         report.uart_bytes,
         report.uart_lines,
         report.failure_reason,
-        report.last_exit_reason
+        report.last_exit_reason,
+        linux_progress_bits(
+            report.uart_output_seen,
+            report.linux_version_seen,
+            report.init_reached,
+            report.guest_panic_seen,
+            report.hlt_seen,
+        ),
+        report.first_unsupported_port,
+        report.first_unsupported_msr,
+        report.first_unknown_exit
     );
     vmxoff_bsp()?;
     Ok(report)
@@ -3014,10 +3025,26 @@ pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
         // never re-delivered by a plain resume (wave47 lane4).
         let _ = unsafe { vmwrite_checked(VMCS_CTRL_VM_ENTRY_INTR_INFO, 0, "entry_intr_clear") };
         if exit_count > LINUX_MAX_EXITS {
+            // Host budget exhaustion, not a guest failure:
+            // log how far the guest got (progress bits, UART
+            // volume) so the first KVM run can tell a slow
+            // boot from a stuck one. Result precedence is
+            // unchanged (init/panic still outrank the limit).
             crate::serial_println!(
-                "[VM][LINUX] VM-exit limit reached: count={} rip={:#x}",
+                "[VM][LINUX] exit budget exhausted: count={} limit={} reason={:#x} rip={:#x} progress={:#x} uart_bytes={} uart_lines={}",
                 exit_count,
-                ctx.guest_rip
+                LINUX_MAX_EXITS,
+                ctx.basic_reason,
+                ctx.guest_rip,
+                linux_progress_bits(
+                    LINUX_UART_SEEN.load(Ordering::Acquire),
+                    LINUX_VERSION_SEEN.load(Ordering::Acquire),
+                    LINUX_INIT_REACHED.load(Ordering::Acquire),
+                    LINUX_GUEST_PANIC_SEEN.load(Ordering::Acquire),
+                    LINUX_HLT_SEEN.load(Ordering::Acquire),
+                ),
+                LINUX_UART_BYTE_COUNT.load(Ordering::Acquire),
+                LINUX_UART_LINE_COUNT.load(Ordering::Acquire)
             );
             LINUX_FAILURE_REASON.store(LINUX_FAIL_EXIT_LIMIT, Ordering::Release);
             return VmExitAction::Stop;
@@ -3184,11 +3211,12 @@ pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
         }
         _ => {
             crate::serial_println!(
-                "[HYP] VM-exit unknown guest={:?} reason={:#x} qual={:#x} rip={:#x}",
+                "[HYP] VM-exit unknown guest={:?} reason={:#x} qual={:#x} rip={:#x} len={}",
                 active_guest,
                 ctx.reason,
                 ctx.qualification,
-                ctx.guest_rip
+                ctx.guest_rip,
+                ctx.instruction_len
             );
             if active_guest == GuestKind::Linux {
                 LINUX_FAILURE_REASON.store(LINUX_FAIL_UNKNOWN_EXIT, Ordering::Release);
@@ -3218,15 +3246,20 @@ fn handle_port_io_exit(
 
     if ctx.instruction_len == 0 || io.is_string || io.is_rep {
         crate::serial_println!(
-            "[HYP] VM-exit unsupported IO guest={:?} rip={:#x} port={:#x} size={} string={} rep={} qual={:#x}",
+            "[HYP] VM-exit unsupported IO guest={:?} rip={:#x} port={:#x} in={} size={} string={} rep={} qual={:#x} len={}",
             active_guest,
             ctx.guest_rip,
             io.port,
+            io.is_input,
             io.size,
             io.is_string,
             io.is_rep,
-            ctx.qualification
+            ctx.qualification,
+            ctx.instruction_len
         );
+        if active_guest == GuestKind::Linux {
+            record_first_marker(&LINUX_FIRST_UNSUPPORTED_PORT, io.port as u64);
+        }
         record_bad_io(active_guest);
         return VmExitAction::Stop;
     }

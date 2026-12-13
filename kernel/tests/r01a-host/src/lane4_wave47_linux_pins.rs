@@ -24,8 +24,9 @@
 //! `/init`. Nothing here claims Linux compatibility.
 
 use crate::linux_boot::{
-    LINUX_PIC1_DEFAULT_BASE, LINUX_RFLAGS_IF, LinuxPic1DataWrite, LinuxPicPitState,
-    linux_vmx_entry_intr_info,
+    LINUX_PIC1_DEFAULT_BASE, LINUX_PROGRESS_HLT, LINUX_PROGRESS_INIT, LINUX_PROGRESS_PANIC,
+    LINUX_PROGRESS_UART, LINUX_PROGRESS_VERSION, LINUX_RFLAGS_IF, LinuxPic1DataWrite,
+    LinuxPicPitState, linux_progress_bits, linux_vmx_entry_intr_info,
 };
 use crate::source_pins;
 
@@ -214,4 +215,93 @@ fn lane4_wave47_svm_shared_pic_pit() {
     s.pit_ch0_reset_latch();
     assert!(s.pit_ch0_write() == false);
     assert!(s.pit_ch0_write());
+}
+
+// (6) Exit reporting (task 3): first-unsupported state and
+// budget exhaustion must be triageable from the serial log
+// alone. Progress bits are behavioural; backend log wiring
+// is census-pinned (vmx.rs/svm.rs not mounted here).
+#[test]
+fn lane4_wave47_exit_reporting() {
+    // No progress: budget exhaustion with bits 0 is a guest
+    // that never produced output, distinct from one that
+    // reached version/init before the host budget ran out.
+    assert_eq!(linux_progress_bits(false, false, false, false, false), 0);
+    assert_eq!(
+        linux_progress_bits(true, false, false, false, false),
+        LINUX_PROGRESS_UART
+    );
+    assert_eq!(
+        linux_progress_bits(true, true, false, false, true),
+        LINUX_PROGRESS_UART | LINUX_PROGRESS_VERSION | LINUX_PROGRESS_HLT
+    );
+    assert_eq!(
+        linux_progress_bits(true, true, true, false, false),
+        LINUX_PROGRESS_UART | LINUX_PROGRESS_VERSION | LINUX_PROGRESS_INIT
+    );
+    // Panic bit is independent: panic-after-version is not
+    // budget exhaustion and must read differently.
+    assert_eq!(
+        linux_progress_bits(true, true, false, true, false),
+        LINUX_PROGRESS_UART | LINUX_PROGRESS_VERSION | LINUX_PROGRESS_PANIC
+    );
+    assert_eq!(
+        linux_progress_bits(true, true, true, true, true),
+        LINUX_PROGRESS_UART
+            | LINUX_PROGRESS_VERSION
+            | LINUX_PROGRESS_INIT
+            | LINUX_PROGRESS_PANIC
+            | LINUX_PROGRESS_HLT
+    );
+
+    let vmx = source_pins::read_anchor("kernel/src/arch/x86_64/vmx.rs");
+    for needle in [
+        // Budget line carries reason + progress + UART volume.
+        "[VM][LINUX] exit budget exhausted: count={} limit={} reason={:#x} rip={:#x} progress={:#x}",
+        // Unknown exit carries instruction length.
+        "[HYP] VM-exit unknown guest={:?} reason={:#x} qual={:#x} rip={:#x} len={}",
+        // String/rep IO carries direction and records the
+        // first unsupported port, at parity with SVM.
+        "port={:#x} in={} size={} string={} rep={} qual={:#x} len={}",
+        // Stopped line carries progress + first-unsupported.
+        "progress={:#x} first_port={:#x} first_msr={:#x} first_exit={:#x}",
+    ] {
+        assert_eq!(
+            vmx.matches(needle).count(),
+            1,
+            "vmx reporting once: {needle}"
+        );
+    }
+    // First-unsupported port recorded on both IO refusal
+    // paths (string/rep and unknown port), not just one.
+    assert_eq!(
+        vmx.matches("record_first_marker(&LINUX_FIRST_UNSUPPORTED_PORT, io.port as u64)")
+            .count(),
+        2,
+        "vmx first-port on both IO refusals"
+    );
+
+    let svm = source_pins::read_anchor("kernel/src/arch/x86_64/svm.rs");
+    for needle in [
+        // SVM now logs budget exhaustion explicitly, like VMX.
+        "[SVM][LINUX] exit budget exhausted: count={} limit={} last_exit={:#x} progress={:#x}",
+        // String/rep IO carries nrip like unknown-port does.
+        "[SVM][LINUX] unsupported string/rep IO port={:#x} in={} size={} rip={:#x} nrip={:#x}",
+        // Stopped line carries progress + first-unsupported.
+        "progress={:#x} first_port={:#x} first_msr={:#x} first_exit={:#x}",
+    ] {
+        assert_eq!(
+            svm.matches(needle).count(),
+            1,
+            "svm reporting once: {needle}"
+        );
+    }
+    // Both backends compute progress via the shared helper:
+    // VMX budget + stopped, SVM budget + stopped.
+    assert_eq!(vmx.matches("linux_progress_bits(").count(), 2);
+    assert_eq!(
+        svm.matches("super::linux_boot::linux_progress_bits(")
+            .count(),
+        2
+    );
 }

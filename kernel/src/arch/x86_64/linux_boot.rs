@@ -2433,3 +2433,40 @@ impl Default for LinuxPicPitState {
 pub fn linux_vmx_entry_intr_info(vector: u8) -> u32 {
     (1 << 31) | u32::from(vector)
 }
+
+/// Guest-progress bits for the Linux smoke stop/budget log
+/// lines, shared by both backends so a serial capture alone
+/// distinguishes host exit-budget exhaustion (guest still
+/// making progress, no failure) from a guest failure or
+/// panic. Bit meanings are stable: append only.
+pub const LINUX_PROGRESS_UART: u32 = 1 << 0;
+pub const LINUX_PROGRESS_VERSION: u32 = 1 << 1;
+pub const LINUX_PROGRESS_INIT: u32 = 1 << 2;
+pub const LINUX_PROGRESS_PANIC: u32 = 1 << 3;
+pub const LINUX_PROGRESS_HLT: u32 = 1 << 4;
+
+pub const fn linux_progress_bits(
+    uart_output_seen: bool,
+    linux_version_seen: bool,
+    init_reached: bool,
+    guest_panic_seen: bool,
+    hlt_seen: bool,
+) -> u32 {
+    (if uart_output_seen {
+        LINUX_PROGRESS_UART
+    } else {
+        0
+    }) | (if linux_version_seen {
+        LINUX_PROGRESS_VERSION
+    } else {
+        0
+    }) | (if init_reached {
+        LINUX_PROGRESS_INIT
+    } else {
+        0
+    }) | (if guest_panic_seen {
+        LINUX_PROGRESS_PANIC
+    } else {
+        0
+    }) | (if hlt_seen { LINUX_PROGRESS_HLT } else { 0 })
+}
