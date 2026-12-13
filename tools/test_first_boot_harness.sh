@@ -122,7 +122,7 @@ out=$(FIRST_BOOT_QEMU_BIN="$TMP/bin/qemu-system-x86_64" \
     bash "$H" --run-id cell-run01 --out "$TMP/boot-out" 2>&1)
 rc=$?
 if [[ $rc -eq 0 ]] && grep -q 'STUB_RUNNER_RAN' <<<"$out" \
-    && [[ "$(cat "$TMP/runner-args.txt" 2>/dev/null)" == $'run\n--smp\n1\n--run-id\ncell-run01\n--out\n'"$TMP/boot-out" ]]; then
+    && [[ "$(cat "$TMP/runner-args.txt" 2>/dev/null)" == $'run\n--smp\n1\n--accel\nauto\n--run-id\ncell-run01\n--out\n'"$TMP/boot-out" ]]; then
     ok "present run mode delegates profile argv to runner"
 else
     bad "runner delegation (rc=$rc)"; echo "$out" >&2
@@ -286,7 +286,7 @@ if [[ $rc -eq 0 ]] && grep -q '^STATUS=DRY-RUN$' <<<"$out" \
     && grep -q '^backend=WSL2-KVM$' <<<"$out" \
     && grep -q '^accel=kvm$' <<<"$out" \
     && grep -q '^profile=tools/phase2_boot_run.sh run --smp 1' <<<"$out" \
-    && grep -qF "command=$TMP/stub-runner.sh run --smp 1 --run-id cell-run01 --out $TMP/boot-out" <<<"$out" \
+    && grep -qF "command=$TMP/stub-runner.sh run --smp 1 --accel auto --run-id cell-run01 --out $TMP/boot-out" <<<"$out" \
     && ! grep -q '^qemu_version=' <<<"$out" \
     && [[ ! -e "$TMP/runner-args.txt" ]]; then
     ok "dry-run present-fake -> backend/accel/command/profile exit 0, nothing executed"
@@ -311,7 +311,7 @@ if [[ $rc -eq 0 ]] && grep -q '^STATUS=DRY-RUN$' <<<"$out" \
     && grep -q '^ovmf=UNKNOWN$' <<<"$out" \
     && grep -q 'missing: qemu-system-x86_64' <<<"$out" \
     && grep -qF 'sudo apt install qemu-system-x86 ovmf' <<<"$out" \
-    && grep -qF "command=$TMP/stub-runner.sh run --smp 1 --run-id cell-run01 --out $TMP/boot-out" <<<"$out" \
+    && grep -qF "command=$TMP/stub-runner.sh run --smp 1 --accel auto --run-id cell-run01 --out $TMP/boot-out" <<<"$out" \
     && [[ ! -e "$TMP/runner-args.txt" ]]; then
     ok "dry-run absent-real -> UNKNOWN fail-closed, command/profile, exit 0"
 else
@@ -575,7 +575,8 @@ check_sidecar_case() {
     # $7 want accel $8 want backend $9 qemu ${10} host
     local label="$1" f="$2" S="$3" want_rc="$4" want_ns="$5" want_ms="$6" \
         want_accel="$7" want_backend="$8" qemu_c="$9" host_c="${10}"
-    local env_accel="" env_backend=""
+    local env_accel="" env_backend="" want_cpu=""
+    case "$want_accel" in kvm) want_cpu="host,migratable=off" ;; tcg) want_cpu="max" ;; *) want_cpu="UNKNOWN" ;; esac
     env_accel="$(grep -m1 '^ws4_env_string=' "$f" 2>/dev/null | tr '|' '\n' | sed -n 's/^accel=//p' | head -n 1)"
     env_backend="$(grep -m1 '^ws4_env_string=' "$f" 2>/dev/null | tr '|' '\n' | sed -n 's/^backend=//p' | head -n 1)"
     if grep -q "^ws4_run_id=smp$S-m$" "$f" \
@@ -587,8 +588,8 @@ check_sidecar_case() {
         && grep -qxF "ws4_wall_time_ms=$want_ms" "$f" \
         && grep -qE "$S10_RECORDED_RE" "$f" \
         && grep -qxF 'ws4_recorded_at=2026-01-01T00:01:30Z' "$f" \
-        && grep -qE "^ws4_env_string=WS4-CANON-1[|]qemu=[^|]+[|]accel=(kvm|tcg|UNKNOWN)[|]cpu=host,migratable=off[|]machine=q35[|]mem=256M[|]smp=$S[|]features=r02b-i3ar2-linearizable[|]timeout=90s[|]ovmf=4M[|]backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)[|]host=[^|]+$" "$f" \
-        && grep -qxF "ws4_env_string=WS4-CANON-1|qemu=$qemu_c|accel=$want_accel|cpu=host,migratable=off|machine=q35|mem=256M|smp=$S|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=$want_backend|host=$host_c" "$f" \
+        && grep -qE "^ws4_env_string=WS4-CANON-1[|]qemu=[^|]+[|]accel=(kvm|tcg|UNKNOWN)[|]cpu=(host,migratable=off|max|UNKNOWN)[|]machine=q35[|]mem=256M[|]smp=$S[|]features=r02b-i3ar2-linearizable[|]timeout=90s[|]ovmf=4M[|]backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)[|]host=[^|]+$" "$f" \
+        && grep -qxF "ws4_env_string=WS4-CANON-1|qemu=$qemu_c|accel=$want_accel|cpu=$want_cpu|machine=q35|mem=256M|smp=$S|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=$want_backend|host=$host_c" "$f" \
         && { case "$env_accel/$env_backend" in kvm/*-KVM|tcg/*-TCG|UNKNOWN/UNKNOWN) true ;; *) false ;; esac; }; then
         ok "$label"
     else
@@ -627,7 +628,7 @@ sidecar_case fookvm 2 smp2-m FOO-KVM FOO-KVM timefile 124 "8.2.2" "6.8.0-test"
 # canonical s10 mirror from tools/s10_matrix.sh rejects it: backend must
 # be one of the five canonical labels at its field boundary.
 if grep -qxF "ws4_env_string=WS4-CANON-1|qemu=8.2.2|accel=kvm|cpu=host,migratable=off|machine=q35|mem=256M|smp=2|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=FOO-KVM|host=6.8.0-test" "$SIDECAR_CASE_FILE" \
-    && ! grep -qE "^ws4_env_string=WS4-CANON-1[|]qemu=[^|]+[|]accel=(kvm|tcg|UNKNOWN)[|]cpu=host,migratable=off[|]machine=q35[|]mem=256M[|]smp=2[|]features=r02b-i3ar2-linearizable[|]timeout=90s[|]ovmf=4M[|]backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)[|]host=[^|]+$" "$SIDECAR_CASE_FILE"; then
+    && ! grep -qE "^ws4_env_string=WS4-CANON-1[|]qemu=[^|]+[|]accel=(kvm|tcg|UNKNOWN)[|]cpu=(host,migratable=off|max|UNKNOWN)[|]machine=q35[|]mem=256M[|]smp=2[|]features=r02b-i3ar2-linearizable[|]timeout=90s[|]ovmf=4M[|]backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)[|]host=[^|]+$" "$SIDECAR_CASE_FILE"; then
     ok "append_sidecar: non-canonical FOO-KVM preserved verbatim by writer but rejected RED by canonical s10 mirror"
 else
     bad "append_sidecar: FOO-KVM writer preservation or canonical s10 mirror rejection missing"
@@ -651,6 +652,36 @@ else
 fi
 rm -f "$MUT_SNIPPET"
 rm -rf "$TMP/sidecar25/mutant-rec"
+
+# Section 26: --accel plumbing (wave47 TCG first boot). Harness validates
+# and forwards accel; base runner validates before any host probing.
+out=$(bash "$H" --accel bogus --check-only 2>&1); rc=$?
+if [[ $rc -eq 2 ]] && grep -q -- "--accel must be auto|kvm|tcg" <<<"$out"; then
+    ok "harness --accel bogus -> usage exit 2"
+else
+    bad "harness --accel bogus not rejected (rc=$rc)"; echo "$out" >&2
+fi
+out=$(env FIRST_BOOT_QEMU_BIN="$TMP/bin/qemu-system-x86_64" FIRST_BOOT_OVMF_DIRS="$TMP/ovmf" \
+    BOOT_BACKEND_KVM_DEV="$TMP/no-kvm" BOOT_BACKEND_CPUINFO="$TMP/cpuinfo-nosvm" \
+    bash "$H" --dry-run --accel tcg --run-id cell-run01 --out "$TMP/out" 2>&1); rc=$?
+if [[ $rc -eq 0 ]] && grep -q "profile=.*-accel tcg" <<<"$out" \
+    && grep -q "command=.*--accel tcg --run-id cell-run01" <<<"$out"; then
+    ok "harness --dry-run --accel tcg prints tcg profile and forwarded command"
+else
+    bad "harness --dry-run --accel tcg profile/command wrong (rc=$rc)"; echo "$out" >&2
+fi
+out=$(bash "$ROOT/tools/run-r02bi3ar2-kvm.sh" --accel bogus --run-root "$TMP/rr" 2>&1); rc=$?
+if [[ $rc -ne 0 ]] && grep -q -- "--accel must be auto|kvm|tcg" <<<"$out"; then
+    ok "base runner --accel bogus rejected before host probing"
+else
+    bad "base runner --accel bogus not rejected (rc=$rc)"; echo "$out" >&2
+fi
+out=$(bash "$ROOT/tools/run-r02bi3ar2-kvm.sh" --help 2>&1); rc=$?
+if [[ $rc -eq 0 ]] && grep -q -- "--accel auto|kvm|tcg" <<<"$out"; then
+    ok "base runner --help documents --accel auto|kvm|tcg"
+else
+    bad "base runner --help missing --accel (rc=$rc)"; echo "$out" >&2
+fi
 
 echo
 echo "first-boot harness self-tests: $pass passed, $fail failed"

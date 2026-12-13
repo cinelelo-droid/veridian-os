@@ -67,14 +67,15 @@ run_tier() {
         # env_string is one anchored line (never a loose fragment
         # alternation): backend must be a canonical label at its field
         # boundary, so FOO-KVM-style prefixes fail even when accel agrees.
-        grep -qE "^ws4_env_string=WS4-CANON-1[|]qemu=[^|]+[|]accel=(kvm|tcg|UNKNOWN)[|]cpu=host,migratable=off[|]machine=q35[|]mem=256M[|]smp=$S[|]features=r02b-i3ar2-linearizable[|]timeout=90s[|]ovmf=4M[|]backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)[|]host=[^|]+$" "$SC" 2>/dev/null || WRC=1
-        local env_accel env_backend
+        grep -qE "^ws4_env_string=WS4-CANON-1[|]qemu=[^|]+[|]accel=(kvm|tcg|UNKNOWN)[|]cpu=(host,migratable=off|max|UNKNOWN)[|]machine=q35[|]mem=256M[|]smp=$S[|]features=r02b-i3ar2-linearizable[|]timeout=90s[|]ovmf=4M[|]backend=(WSL2-KVM|WSL2-TCG|LINUX-KVM|LINUX-TCG|UNKNOWN)[|]host=[^|]+$" "$SC" 2>/dev/null || WRC=1
+        local env_accel env_backend env_cpu
         env_accel="$(grep -m1 '^ws4_env_string=' "$SC" 2>/dev/null | tr '|' '\n' | sed -n 's/^accel=//p' | head -n 1)"
         env_backend="$(grep -m1 '^ws4_env_string=' "$SC" 2>/dev/null | tr '|' '\n' | sed -n 's/^backend=//p' | head -n 1)"
-        case "$env_accel/$env_backend" in
-            kvm/WSL2-KVM|kvm/LINUX-KVM) ;;
-            tcg/WSL2-TCG|tcg/LINUX-TCG) ;;
-            UNKNOWN/UNKNOWN) ;;
+        env_cpu="$(grep -m1 '^ws4_env_string=' "$SC" 2>/dev/null | tr '|' '\n' | sed -n 's/^cpu=//p' | head -n 1)"
+        case "$env_accel/$env_backend/$env_cpu" in
+            kvm/WSL2-KVM/host,migratable=off|kvm/LINUX-KVM/host,migratable=off) ;;
+            tcg/WSL2-TCG/max|tcg/LINUX-TCG/max) ;;
+            UNKNOWN/UNKNOWN/UNKNOWN) ;;
             *) WRC=1 ;;
         esac
         # hard invariants for every run

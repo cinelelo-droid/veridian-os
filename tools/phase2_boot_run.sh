@@ -30,7 +30,7 @@ source "$project_root/tools/boot_backend.sh"
 
 mode="${1:?run|finalize}"; shift
 
-smp="" run_id="" out="" time_file="" runner_rc=""
+smp="" run_id="" out="" time_file="" runner_rc="" accel_req="auto"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --smp) smp="${2:?}"; shift 2 ;;
@@ -38,6 +38,7 @@ while [[ $# -gt 0 ]]; do
         --out) out="${2:?}"; shift 2 ;;
         --time-file) time_file="${2:?}"; shift 2 ;;
         --runner-rc) runner_rc="${2:?}"; shift 2 ;;
+        --accel) accel_req="${2:?}"; shift 2 ;;
         *) echo "[phase2_boot_run] unknown arg: $1" >&2; exit 2 ;;
     esac
 done
@@ -95,15 +96,15 @@ append_sidecar() {
     # Backend provenance: the finished run's own sidecar wins; otherwise
     # detect live. accel follows the backend suffix; anything else is
     # fail-closed UNKNOWN (never the historical hardcoded WSL2-KVM).
-    local backend_label accel_label env_string
+    local backend_label accel_label cpu_label env_string
     backend_label="$(grep -m1 '^backend=' "$sidecar" 2>/dev/null | cut -d= -f2- || true)"
     [[ -n "$backend_label" ]] || backend_label="$(detect_boot_backend)"
     case "$backend_label" in
-        *-KVM) accel_label="kvm" ;;
-        *-TCG) accel_label="tcg" ;;
-        *) backend_label="UNKNOWN"; accel_label="UNKNOWN" ;;
+        *-KVM) accel_label="kvm"; cpu_label="host,migratable=off" ;;
+        *-TCG) accel_label="tcg"; cpu_label="max" ;;
+        *) backend_label="UNKNOWN"; accel_label="UNKNOWN"; cpu_label="UNKNOWN" ;;
     esac
-    env_string="WS4-CANON-1|qemu=${qemu_ver}|accel=${accel_label}|cpu=host,migratable=off|machine=q35|mem=256M|smp=${smp}|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=${backend_label}|host=${host_kernel}"
+    env_string="WS4-CANON-1|qemu=${qemu_ver}|accel=${accel_label}|cpu=${cpu_label}|machine=q35|mem=256M|smp=${smp}|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=${backend_label}|host=${host_kernel}"
     {
         echo "ws4_run_id=${run_id}"
         echo "ws4_runner_exit=${runner_rc}"
@@ -137,7 +138,7 @@ case "$mode" in
     run)
         start_ns="$(date +%s%N)"
         set +e
-        "$project_root/tools/run-r02bi3ar2-kvm.sh" --run-root "$out" --smp "$smp"
+        "$project_root/tools/run-r02bi3ar2-kvm.sh" --run-root "$out" --smp "$smp" --accel "$accel_req"
         runner_rc=$?
         set -e
         append_sidecar   # uses runner_rc; wall from start_ns

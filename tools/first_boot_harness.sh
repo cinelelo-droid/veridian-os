@@ -15,8 +15,9 @@
 # Present: delegates to the runbook profile
 #   tools/phase2_boot_run.sh run --smp 1 --run-id <id> --out <DIR>
 # (which builds the ESP and runs `timeout --foreground 90s
-# qemu-system-x86_64 -accel kvm -cpu host,migratable=off -machine q35
-# -m 256M ...`). That present path is UNVERIFIED on the authoring host
+# qemu-system-x86_64 -accel <auto> -machine q35 -m 256M ...`; auto is
+# kvm/-cpu host,migratable=off when /dev/kvm is usable, else tcg/-cpu max,
+# runbook sec.2). That present path is UNVERIFIED on the authoring host
 # (no QEMU there; runbook sec.3) -- this script says so on every present
 # run, and --check-only exercises detection only.
 #
@@ -47,11 +48,12 @@ runner="${FIRST_BOOT_RUNNER:-$project_root/tools/phase2_boot_run.sh}"
 check_only=0
 dry_run=0
 smp=1
+accel_req="auto"
 run_id=""
 out=""
 
 usage() {
-    echo "usage: first_boot_harness.sh [--check-only] [--dry-run] [--smp 1] [--run-id ID --out DIR]" >&2
+    echo "usage: first_boot_harness.sh [--check-only] [--dry-run] [--smp 1] [--accel auto|kvm|tcg] [--run-id ID --out DIR]" >&2
 }
 
 while [[ $# -gt 0 ]]; do
@@ -59,12 +61,14 @@ while [[ $# -gt 0 ]]; do
         --check-only) check_only=1; shift ;;
         --dry-run) dry_run=1; shift ;;
         --smp) smp="${2:?}"; shift 2 ;;
+        --accel) accel_req="${2:?}"; shift 2 ;;
         --run-id) run_id="${2:?}"; shift 2 ;;
         --out) out="${2:?}"; shift 2 ;;
         *) echo "first_boot_harness: unknown arg: $1" >&2; usage; exit 2 ;;
     esac
 done
 [[ "$smp" == "1" ]] || { echo "first_boot_harness: only --smp 1 (runbook sec.2 first-boot profile)" >&2; exit 2; }
+case "$accel_req" in auto|kvm|tcg) ;; *) echo "first_boot_harness: --accel must be auto|kvm|tcg" >&2; exit 2 ;; esac
 
 missing=()
 qemu_path=""
@@ -118,8 +122,8 @@ if [[ "$dry_run" -eq 1 ]]; then
             echo "missing: $item"
         done
     fi
-    echo "profile=tools/phase2_boot_run.sh run --smp 1 (timeout 90s, -accel kvm, q35, 256M)"
-    echo "command=$runner run --smp $smp --run-id ${run_id:-<cell>-<runNN>} --out ${out:-<DIR>}"
+    echo "profile=tools/phase2_boot_run.sh run --smp 1 (timeout 90s, -accel $accel_req, q35, 256M)"
+    echo "command=$runner run --smp $smp --accel $accel_req --run-id ${run_id:-<cell>-<runNN>} --out ${out:-<DIR>}"
     if [[ ${#missing[@]} -gt 0 ]]; then
         echo "install: sudo apt install qemu-system-x86 ovmf"
     fi
@@ -148,7 +152,7 @@ echo "qemu=$qemu_path"
 echo "qemu_version=$("$qemu_path" --version 2>/dev/null | head -n 1)"
 echo "backend=$(detect_boot_backend "$qemu_path")"
 echo "ovmf=$ovmf_desc"
-echo "profile=tools/phase2_boot_run.sh run --smp 1 (timeout 90s, -accel kvm, q35, 256M)"
+echo "profile=tools/phase2_boot_run.sh run --smp 1 (timeout 90s, -accel $accel_req, q35, 256M)"
 echo "NOTE=present path UNVERIFIED on authoring host (no QEMU there, runbook sec.3); delegation below is unobserved"
 
 if [[ "$check_only" -eq 1 ]]; then
@@ -157,4 +161,4 @@ fi
 
 [[ -n "$run_id" && -n "$out" ]] || { echo "first_boot_harness: run mode needs --run-id and --out" >&2; usage; exit 2; }
 [[ -x "$runner" ]] || { echo "first_boot_harness: runner not executable: $runner" >&2; exit 2; }
-exec "$runner" run --smp "$smp" --run-id "$run_id" --out "$out"
+exec "$runner" run --smp "$smp" --accel "$accel_req" --run-id "$run_id" --out "$out"

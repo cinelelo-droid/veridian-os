@@ -2,7 +2,10 @@
 # R0.2B-I.3A-R2 QEMU/KVM runtime runner (WSL-friendly).
 #
 # Builds kernel features into a temporary ESP under RUN_ROOT and boots with:
-#   -accel kvm -cpu host,migratable=off -machine q35
+#   -accel kvm -cpu host,migratable=off -machine q35   (KVM host)
+#   -accel tcg -cpu max -machine q35                   (no /dev/kvm)
+# --accel auto (default) picks via tools/boot_backend.sh detect_boot_accel;
+# the sidecar records the accel/cpu actually used, never a KVM label on TCG.
 #
 # Defaults to --features r02b-i3ar2-linearizable and --smp 1. Supports
 # --repeat N for multi-iteration evidence (each iteration writes its own serial
@@ -33,6 +36,7 @@ esp_dir=""
 run_root="${RUN_ROOT:-}"
 skip_build=0
 display_none=1
+accel_req="auto"
 
 usage() {
     cat <<'USAGE'
@@ -51,6 +55,8 @@ Options:
   --skip-build          Reuse already-built ESP contents
   --release             Release build
   --show-display        Do not pass -display none
+  --accel auto|kvm|tcg  Accelerator (default: auto = kvm if /dev/kvm usable,
+                        else tcg with -cpu max; explicit kvm fail-closed)
 USAGE
 }
 
@@ -70,12 +76,14 @@ while [[ $# -gt 0 ]]; do
         --skip-build) skip_build=1; shift ;;
         --release) build_mode="release"; shift ;;
         --show-display) display_none=0; shift ;;
+        --accel) accel_req="${2:?}"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) die "unknown argument: $1" ;;
     esac
 done
 
 [[ "$repeat_n" =~ ^[0-9]+$ ]] && [[ "$repeat_n" -ge 1 ]] || die "--repeat must be a positive integer"
+case "$accel_req" in auto|kvm|tcg) ;; *) die "--accel must be auto|kvm|tcg" ;; esac
 
 export PATH="$PATH:$HOME/.cargo/bin"
 command -v cargo >/dev/null || die "cargo not found"
@@ -88,9 +96,18 @@ command -v uname >/dev/null || die "uname not found"
 command -v lscpu >/dev/null || die "lscpu not found"
 command -v uptime >/dev/null || die "uptime not found"
 
-[[ -e /dev/kvm ]] || die "HostKvmUnavailable: /dev/kvm not found"
-test -r /dev/kvm -a -w /dev/kvm || die "HostKvmUnavailable: /dev/kvm not accessible"
-grep -qEw 'svm|vmx' /proc/cpuinfo || die "host CPU missing svm/vmx"
+accel="$accel_req"
+[[ "$accel" == "auto" ]] && accel="$(detect_boot_accel)"
+case "$accel" in
+    kvm)
+        [[ -e /dev/kvm ]] || die "HostKvmUnavailable: /dev/kvm not found"
+        test -r /dev/kvm -a -w /dev/kvm || die "HostKvmUnavailable: /dev/kvm not accessible"
+        grep -qEw 'svm|vmx' /proc/cpuinfo || die "host CPU missing svm/vmx"
+        cpu_model_qemu="host,migratable=off"
+        ;;
+    tcg) cpu_model_qemu="max" ;;
+    *) die "accel detection failed (UNKNOWN); pass --accel kvm|tcg explicitly" ;;
+esac
 
 if [[ -n "$run_root" ]]; then
     mkdir -p "$run_root"/{logs,esp,ovmf,disks}
@@ -241,8 +258,8 @@ find_ovmf_args
 # KVM masks invtsc under the default migratable host model; migratable=off
 # unmasks the real host capability. Frequency still requires CPUID 0x15/0x16.
 qemu_args=(
-    -accel kvm
-    -cpu host,migratable=off
+    -accel "$accel"
+    -cpu "$cpu_model_qemu"
     -machine q35
     -m "${memory_mib}M"
     -smp "$smp"
@@ -272,6 +289,8 @@ backend_label="$(detect_boot_backend)"
     echo "timeout_s=$timeout_s"
     echo "repeat=$repeat_n"
     echo "backend=$backend_label"
+    echo "accel=$accel"
+    echo "cpu=$cpu_model_qemu"
     echo "host=$(uname -a)"
     echo "cpu_model=$cpu_model"
     echo "load_avg=$load_avg"
