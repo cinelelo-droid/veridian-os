@@ -2280,20 +2280,39 @@ pub const LINUX_RFLAGS_IF: u64 = 1 << 9;
 /// and decision; backends only feed it port writes and act
 /// on `timer_wake_vector`.
 ///
-/// PIC1 init tracking is a real ICW sequence, not the SVM
-/// backend's value heuristic (which misclassifies mask writes
-/// such as 0xf8 as a vector base): an ICW1 command write
-/// (bit 4 set) arms `expecting_icw2`, the next data-port
-/// write is the vector base, and every later data write is
-/// the interrupt mask until the next ICW1. EOI and other
-/// command writes do not disturb the sequence. PIT channel 0
+/// PIC1 init tracking is a real ICW sequence, not a value
+/// heuristic (the SVM backend's former heuristic
+/// misclassified mask writes such as 0xf8/0x20 as a vector
+/// base; both backends now feed this state): an ICW1
+/// command write (bit 4 set) starts the init sequence —
+/// ICW2 (vector base) next, then ICW3 when cascaded
+/// (ICW1 SNGL clear), then ICW4 when ICW1 IC4 is set, as
+/// Linux `init_8259A` writes them — and only after the
+/// sequence completes do data writes set the interrupt
+/// mask, until the next ICW1. EOI and other command
+/// writes do not disturb the sequence. PIT channel 0
 /// counts as programmed after the second data write (the
 /// lo/hi reload pair Linux writes), mirroring SVM.
+/// What a PIC1 data-port write was consumed as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinuxPic1DataWrite {
+    /// ICW2: vector base updated.
+    VectorBase,
+    /// ICW3/ICW4 init byte: neither base nor mask.
+    InitByte,
+    /// Interrupt mask updated.
+    Mask,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LinuxPicPitState {
     pub pic1_mask: u8,
     pub pic1_base: u8,
-    expecting_icw2: bool,
+    /// Init-sequence stage: 0 = data writes are the mask,
+    /// 1 = expecting ICW2, 2 = expecting ICW3, 3 = ICW4.
+    icw_stage: u8,
+    icw_need_icw3: bool,
+    icw_need_icw4: bool,
     pit_ch0_latch_write: bool,
     pub pit_ch0_programmed: bool,
 }
@@ -2303,42 +2322,82 @@ impl LinuxPicPitState {
         Self {
             pic1_mask: 0xff,
             pic1_base: LINUX_PIC1_DEFAULT_BASE,
-            expecting_icw2: false,
+            icw_stage: 0,
+            icw_need_icw3: false,
+            icw_need_icw4: false,
             pit_ch0_latch_write: false,
             pit_ch0_programmed: false,
         }
     }
 
     /// PIC1 command-port write (0x20). Only ICW1 (bit 4 set)
-    /// changes state: it starts an init sequence whose next
-    /// data-port write is ICW2, the vector base.
+    /// changes state: it starts an init sequence (ICW2 next,
+    /// ICW3 unless SNGL, ICW4 if IC4) and resets the mask,
+    /// as real 8259 hardware does on ICW1.
     pub fn pic1_cmd_write(&mut self, value: u8) {
         if value & 0x10 != 0 {
-            self.expecting_icw2 = true;
+            self.icw_stage = 1;
+            self.icw_need_icw3 = value & 0x02 == 0;
+            self.icw_need_icw4 = value & 0x01 != 0;
+            self.pic1_mask = 0xff;
         }
     }
 
     /// PIC1 data-port write (0x21): ICW2 when an init
     /// sequence is armed, otherwise the interrupt mask.
-    pub fn pic1_data_write(&mut self, value: u8) {
-        if self.expecting_icw2 {
-            self.pic1_base = value & 0xf8;
-            self.expecting_icw2 = false;
-        } else {
-            self.pic1_mask = value;
+    /// Reports what the write was consumed as — callers
+    /// use this only for logging.
+    pub fn pic1_data_write(&mut self, value: u8) -> LinuxPic1DataWrite {
+        match self.icw_stage {
+            1 => {
+                self.pic1_base = value & 0xf8;
+                self.icw_stage = if self.icw_need_icw3 {
+                    2
+                } else if self.icw_need_icw4 {
+                    3
+                } else {
+                    0
+                };
+                LinuxPic1DataWrite::VectorBase
+            }
+            2 => {
+                // ICW3 cascade wiring: not the mask.
+                self.icw_stage = if self.icw_need_icw4 { 3 } else { 0 };
+                LinuxPic1DataWrite::InitByte
+            }
+            3 => {
+                // ICW4 mode byte: not the mask.
+                self.icw_stage = 0;
+                LinuxPic1DataWrite::InitByte
+            }
+            _ => {
+                self.pic1_mask = value;
+                LinuxPic1DataWrite::Mask
+            }
         }
     }
 
     /// PIT channel-0 data write (0x40): the second write
     /// completes the reload pair and marks the timer
-    /// programmed, exactly as the SVM stub tracks it.
-    pub fn pit_ch0_write(&mut self) {
+    /// programmed. Returns true when this write completed
+    /// the pair (callers logging the reload value).
+    pub fn pit_ch0_write(&mut self) -> bool {
         if self.pit_ch0_latch_write {
             self.pit_ch0_programmed = true;
             self.pit_ch0_latch_write = false;
+            true
         } else {
             self.pit_ch0_latch_write = true;
+            false
         }
+    }
+
+    /// PIT command write selecting channel 0 lo/hi access:
+    /// the next data write starts a fresh reload pair.
+    /// Does not clear `pit_ch0_programmed` (a programmed
+    /// timer stays programmed across reprogramming).
+    pub fn pit_ch0_reset_latch(&mut self) {
+        self.pit_ch0_latch_write = false;
     }
 
     /// Vector to inject to wake a halted guest, or `None`

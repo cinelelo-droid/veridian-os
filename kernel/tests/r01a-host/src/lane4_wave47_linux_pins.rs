@@ -9,12 +9,14 @@
 //! timer interrupt Linux waits for before `/init`.
 //!
 //! Fix pinned here: shared `LinuxPicPitState` in
-//! `linux_boot.rs` (real ICW1/ICW2 sequence, not the SVM
-//! value heuristic), the three-gate `timer_wake_vector`
-//! decision, and the VM-entry interruption-info encoding.
-//! VMX wiring (PIO tracking, HLT inject+resume, stale
-//! injection clear) is pinned by source census because
-//! `vmx.rs` is not mounted in this harness.
+//! `linux_boot.rs` (real ICW1-ICW4 sequence), the
+//! three-gate `timer_wake_vector` decision, and the
+//! VM-entry interruption-info encoding. Both backends feed
+//! the shared state: VMX since the first lane4 task, SVM
+//! since the second (its value heuristic, which
+//! misclassified mask writes 0xf8/0x20 as a vector base,
+//! is deleted). Backend wiring is pinned by source census
+//! because `vmx.rs`/`svm.rs` are not mounted here.
 //!
 //! TESTED only. Hardware/KVM validation BLOCKED: no
 //! /dev/kvm on this host, QEMU TCG exposes no VMX/SVM to
@@ -22,7 +24,8 @@
 //! `/init`. Nothing here claims Linux compatibility.
 
 use crate::linux_boot::{
-    LINUX_PIC1_DEFAULT_BASE, LINUX_RFLAGS_IF, LinuxPicPitState, linux_vmx_entry_intr_info,
+    LINUX_PIC1_DEFAULT_BASE, LINUX_RFLAGS_IF, LinuxPic1DataWrite, LinuxPicPitState,
+    linux_vmx_entry_intr_info,
 };
 use crate::source_pins;
 
@@ -33,8 +36,11 @@ const IF_OFF: u64 = 0x2;
 /// unmasked, PIT ch0 programmed.
 fn ready() -> LinuxPicPitState {
     let mut s = LinuxPicPitState::new();
-    s.pic1_cmd_write(0x11); // ICW1
+    // Linux init_8259A master sequence: ICW1, ICW2, ICW3, ICW4.
+    s.pic1_cmd_write(0x11); // ICW1: cascade + ICW4
     s.pic1_data_write(0x20); // ICW2 vector base
+    s.pic1_data_write(0x04); // ICW3 cascade on IRQ2
+    s.pic1_data_write(0x01); // ICW4 8086 mode
     s.pic1_data_write(0xfe); // mask: IRQ0 unmasked
     s.pit_ch0_write();
     s.pit_ch0_write();
@@ -56,6 +62,8 @@ fn lane4_wave47_timer_wake_gates() {
     let mut s = LinuxPicPitState::new();
     s.pic1_cmd_write(0x11);
     s.pic1_data_write(0x20);
+    s.pic1_data_write(0x04);
+    s.pic1_data_write(0x01);
     s.pic1_data_write(0xfe);
     assert_eq!(s.timer_wake_vector(IF_ON), None);
     // Only the first PIT latch write: not yet programmed.
@@ -83,13 +91,26 @@ fn lane4_wave47_pic_icw_sequence() {
     assert_eq!(s.pic1_mask, 0x20);
     assert_eq!(s.pic1_base, LINUX_PIC1_DEFAULT_BASE);
     // Real remap: ICW1 then ICW2, low bits masked off.
+    // ICW1 resets the mask to all-masked (8259 behaviour).
     s.pic1_cmd_write(0x11);
-    s.pic1_data_write(0x23);
+    assert_eq!(s.pic1_mask, 0xff);
+    assert_eq!(s.pic1_data_write(0x23), LinuxPic1DataWrite::VectorBase);
     assert_eq!(s.pic1_base, 0x20);
-    // Next data write is the mask again.
-    s.pic1_data_write(0xfe);
+    // ICW3/ICW4 are init bytes, never the mask: ICW4 0x01
+    // must not mask IRQ0, ICW3 0x04 must not unmask it.
+    assert_eq!(s.pic1_data_write(0x04), LinuxPic1DataWrite::InitByte);
+    assert_eq!(s.pic1_mask, 0xff);
+    assert_eq!(s.pic1_data_write(0x01), LinuxPic1DataWrite::InitByte);
+    assert_eq!(s.pic1_mask, 0xff);
+    // Sequence complete: data writes are the mask again.
+    assert_eq!(s.pic1_data_write(0xfe), LinuxPic1DataWrite::Mask);
     assert_eq!(s.pic1_mask, 0xfe);
     assert_eq!(s.pic1_base, 0x20);
+    // Single-PIC ICW1 (SNGL, no ICW4): mask right after ICW2.
+    s.pic1_cmd_write(0x12);
+    s.pic1_data_write(0x30);
+    assert_eq!(s.pic1_base, 0x30);
+    assert_eq!(s.pic1_data_write(0xfe), LinuxPic1DataWrite::Mask);
 }
 
 // (3) VM-entry interruption-info encoding: valid bit,
@@ -138,4 +159,59 @@ fn lane4_wave47_vmx_wiring_census() {
         1,
         "svm wake unchanged"
     );
+}
+
+// (5) SVM wiring census + mask-misclassification regression:
+// the heuristic is gone, SVM feeds the shared state and
+// wakes via the shared decision; masks 0xf8/0x20 written
+// after a real remap stay masks and the wake vector stays
+// the ICW2 base.
+#[test]
+fn lane4_wave47_svm_shared_pic_pit() {
+    let svm = source_pins::read_anchor("kernel/src/arch/x86_64/svm.rs");
+    for needle in [
+        "pic_pit: super::linux_boot::LinuxPicPitState::new()",
+        ".pic1_cmd_write(io.value_from_rax(frame.rax) as u8)",
+        "match self.pio.pic_pit.pic1_data_write(val)",
+        "self.pio.pic_pit.pit_ch0_write()",
+        "self.pio.pic_pit.pit_ch0_reset_latch()",
+        ".timer_wake_vector(vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0))",
+    ] {
+        assert_eq!(svm.matches(needle).count(), 1, "svm wiring once: {needle}");
+    }
+    for gone in [
+        "Heuristic: If it's a vector base",
+        "(val & 7) == 0 && val >= 0x20",
+        "irq0_unmasked",
+        "pit_ch0_programmed",
+    ] {
+        assert_eq!(svm.matches(gone).count(), 0, "svm heuristic gone: {gone}");
+    }
+    // Behavioural: remap to 0x20, program PIT, then write
+    // masks the old heuristic read as bases.
+    let mut s = ready();
+    assert_eq!(s.timer_wake_vector(IF_ON), Some(0x20));
+    assert_eq!(s.pic1_data_write(0xf8), LinuxPic1DataWrite::Mask);
+    assert_eq!(s.pic1_base, 0x20);
+    assert_eq!(s.pic1_mask, 0xf8);
+    // 0xf8 leaves IRQ0 unmasked: wake still at 0x20, not 0xf8.
+    assert_eq!(s.timer_wake_vector(IF_ON), Some(0x20));
+    assert_eq!(s.pic1_data_write(0x20), LinuxPic1DataWrite::Mask);
+    assert_eq!(s.pic1_base, 0x20);
+    assert_eq!(s.pic1_mask, 0x20);
+    // Mask 0x28: old heuristic remapped base to 0x28 and
+    // kept mask 0xfe, waking at the wrong vector; now it
+    // is a mask (IRQ0 unmasked) and wake stays at 0x20.
+    assert_eq!(s.pic1_data_write(0x28), LinuxPic1DataWrite::Mask);
+    assert_eq!(s.pic1_base, 0x20);
+    assert_eq!(s.timer_wake_vector(IF_ON), Some(0x20));
+    // A mask that really masks IRQ0 stops the wake.
+    s.pic1_data_write(0x01);
+    assert_eq!(s.timer_wake_vector(IF_ON), None);
+    // PIT latch reset: reprogramming needs a fresh pair,
+    // but programmed stays set meanwhile.
+    assert!(s.pit_ch0_write() == false);
+    s.pit_ch0_reset_latch();
+    assert!(s.pit_ch0_write() == false);
+    assert!(s.pit_ch0_write());
 }

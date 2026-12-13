@@ -43,10 +43,12 @@ that native userland blockers no longer mask guest work.
    PIC base/PIT state. Wave47 adds shared
    `LinuxPicPitState`, VMX PIO tracking, HLT inject+resume
    and stale-injection clear. Needs KVM to validate.
-3. **SVM PIC heuristic.** SVM still classifies PIC1 data
-   writes by value (mask 0xf8/0x20 misread as vector base);
-   VMX now uses a real ICW sequence. Port the shared state
-   to SVM before trusting its wake vector.
+3. **SVM PIC heuristic (fixed wave47 task 2, unvalidated).**
+   SVM classified PIC1 data writes by value (mask 0xf8/0x20
+   misread as vector base). Both backends now feed the
+   shared `LinuxPicPitState` (full ICW1-ICW4 sequence,
+   ICW1 mask reset) and wake via `timer_wake_vector`.
+   Needs KVM to validate on either backend.
 4. **Fatal unknown exits.** Any unhandled exit reason,
    port, MSR, string/rep IO, or EPT/NPT access outside
    guest RAM stops the guest. Real Linux will probe
