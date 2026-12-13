@@ -422,3 +422,233 @@ fn clear_screen_writes_all_seven_bytes() {
         "clear-screen underwrite regressed: {call}"
     );
 }
+// --------------------------------------------------------------------
+// Wave47 lane3: F1 runtime-leg headroom / refusal pins.
+//
+// Wave46 landed the dedicated server cspace; its runtime legs
+// (untyped/pool headroom at the boot instant, refusal paths) stayed
+// code-proven only. These pins bound them from the production
+// bodies: the eight-leg short-circuit census, the worst-case
+// untyped/pool/CDT consumption arithmetic, and the kernel retype
+// refusal cleanup (watermark rollback + registry free) that keeps
+// a refused spawn leg from permanently draining admission
+// resources. TESTED only; nothing here is guest-observed.
+// --------------------------------------------------------------------
+
+fn wave47_spawn_arm() -> String {
+    let src = crate::source_pins::read_anchor("init/src/main.rs");
+    let boot_start = src
+        .find("fn boot_vfs_server()")
+        .expect("boot_vfs_server definition missing");
+    let sender_pos = src[boot_start..]
+        .find("fn sender_loop")
+        .map(|off| boot_start + off)
+        .expect("sender_loop missing");
+    let body = &src[boot_start..sender_pos];
+    let spawn = &body[body.find("Step::SpawnTask =>").expect("spawn arm missing")..];
+    spawn[..spawn
+        .find("Step::GrantShellCap =>")
+        .expect("grant arm missing")]
+        .to_string()
+}
+
+#[test]
+fn wave47_spawn_chain_eight_legs_one_short_circuit_join() {
+    // Admission order is load-bearing and total: reply-parent
+    // retype, server-root retype, recv mint, send mint, TCB
+    // retype, TCB create, configure, start. One `&&` join means
+    // the first refusal short-circuits every later leg — in
+    // particular configure/start can never run on a half-built
+    // root, and no leg runs twice.
+    let spawn = wave47_spawn_arm();
+    let legs = [
+        "retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)",
+        "retype_cnode_into(",
+        "vfs_boot::VFS_SERVER_RECV_SLOT",
+        "vfs_boot::VFS_SERVER_SEND_SLOT",
+        "retype_tcb(vfs_boot::CPTR_VFS_TCB)",
+        "tcb_create(vfs_boot::CPTR_VFS_TCB, 7)",
+        "tcb_configure(",
+        "tcb_start(vfs_boot::CPTR_VFS_TCB)",
+    ];
+    let mut cursor = 0usize;
+    for leg in legs {
+        let pos = spawn[cursor..]
+            .find(leg)
+            .unwrap_or_else(|| panic!("spawn leg missing or out of order: {leg}"))
+            + cursor;
+        cursor = pos + leg.len();
+    }
+    // Eight legs, seven short-circuit joins, eight refusal
+    // comparisons against the u64::MAX sentinel.
+    assert_eq!(spawn.matches("&&").count(), 7, "spawn join census (wave47)");
+    assert_eq!(
+        spawn.matches("!= u64::MAX").count(),
+        8,
+        "every spawn leg refusal-checked (wave47)"
+    );
+    // The retained server is published before the chain runs, so a
+    // started entry always finds it; on refusal the plan is
+    // terminal Fallback (state machine pins above) and the shell
+    // grant below never runs — no client authority is minted for
+    // a server that did not start.
+    let retained = spawn
+        .find("VFS_SERVER_RETAINED")
+        .expect("retained server publish missing");
+    let first_leg = spawn
+        .find("retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT)")
+        .expect("first spawn leg missing");
+    assert!(
+        retained < first_leg,
+        "server retained before spawn chain (wave47)"
+    );
+    assert!(
+        spawn.contains("StepOutcome::Failed"),
+        "spawn refusal maps to Failed, never Ok (wave47)"
+    );
+    // No init-side cleanup on refusal, by design: the chain does
+    // not track which legs landed, and revoking a slot whose
+    // retype refused as occupied would destroy a pre-existing
+    // cap. Partial objects stay inert in the init root (no shell
+    // grant, task never configured/started past the refusal
+    // point); resource reclamation on refusal is the kernel
+    // retype rollback pinned below.
+    for absent in ["cnode_revoke", "tcb_delete", "cnode_delete"] {
+        assert!(
+            !spawn.contains(absent),
+            "spawn arm must not blind-revoke on refusal: {absent} (wave47)"
+        );
+    }
+}
+
+#[test]
+fn wave47_spawn_untyped_pool_cdt_headroom_arithmetic() {
+    // Worst-case admission consumption of the F1 spawn chain,
+    // derived from the production size constants: reply endpoint
+    // 2^6 B, server root CNode radix 6 (2^6 B of untyped, 64 pool
+    // slots), TCB 2^11 B. The kernel aligns the watermark up to
+    // each object size, so simulate every starting residue modulo
+    // the largest object (TCB) for the true worst-case delta.
+    use crate::syscall_abi::{ENDPOINT_SIZE_BITS, TCB_SIZE_BITS};
+    let endpoint = 1u64 << ENDPOINT_SIZE_BITS;
+    let root = 1u64 << 6;
+    let tcb = 1u64 << TCB_SIZE_BITS;
+    assert_eq!((endpoint, root, tcb), (64, 64, 2048));
+    let align = |w: u64, size: u64| (w + size - 1) & !(size - 1);
+    let mut worst = 0u64;
+    for start in 0..tcb {
+        let mut w = start;
+        for size in [endpoint, root, tcb] {
+            w = align(w, size) + size;
+        }
+        worst = worst.max(w - start);
+    }
+    // 64 + 64 + alignment padding to 2048 + 2048, bounded by
+    // 4223 B worst case — about 0.101% of the 4 MiB bootstrap
+    // untyped (order 10). Spawn admission therefore fails on
+    // untyped only if earlier boot legs already consumed all but
+    // the last ~4 KiB, which is runtime state, not F1 cost.
+    assert_eq!(worst, 4223, "spawn untyped worst-case delta (wave47)");
+    assert!(
+        worst * 100 < (4 << 20),
+        "spawn delta under 1% of bootstrap untyped"
+    );
+    // Pool/registry/CDT legs: 64 of 65536 CNode pool slots, one
+    // registry entry each in the endpoint/CNode/TCB tables (256
+    // each), three CDT roots (one per retype insert) plus two
+    // derived nodes (server-local mints) of 2048. The shell grant
+    // behind a successful spawn adds two more derived nodes.
+    assert_eq!(1u64 << 6, 64);
+    assert!(64 * 100 < 65536, "server root under 0.1% of slot pool");
+    assert_eq!(
+        3 + 2 + 2,
+        7,
+        "CDT nodes: 3 roots + 2 server mints + 2 shell mints"
+    );
+    assert!(7 * 100 < 2048, "spawn+grant CDT use under 0.4% of CDT pool");
+    // Source anchors for the pool constants used above.
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    for needle in [
+        "const BOOTSTRAP_UNTYPED_ORDER: usize = 10;",
+        "const MAX_REGISTRY_ENDPOINTS: usize = 256;",
+        "const MAX_REGISTRY_CNODES: usize = 256;",
+        "const MAX_REGISTRY_TCBS: usize = 256;",
+    ] {
+        assert!(
+            space.contains(needle),
+            "pool constant anchor: {needle} (wave47)"
+        );
+    }
+    let cnode = crate::source_pins::read_anchor("kernel/src/cap/cnode.rs");
+    assert!(cnode.contains("const CNODE_POOL_SIZE: usize = 65536;"));
+    let cdt = crate::source_pins::read_anchor("kernel/src/cap/cdt.rs");
+    assert!(cdt.contains("pub const MAX_CDT_NODES: usize = 2048;"));
+}
+
+#[test]
+fn wave47_retype_refusal_rolls_back_watermark_and_registry() {
+    // Kernel admission cleanup: retype_into_slot consumes the
+    // untyped watermark before the fallible registry/slot-pool
+    // allocation and the CDT-root-assigning insert. A refusal
+    // there must restore the watermark and free the allocated
+    // registry object; otherwise each refused spawn leg leaks
+    // untyped bytes (and possibly a dead registry entry aliasing
+    // the leaked range) with no capability published.
+    let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+    let retype_start = space
+        .find("fn retype_into_slot(")
+        .expect("retype_into_slot missing");
+    let retype_end = space[retype_start..]
+        .find("fn resolve_dest_cnode(")
+        .map(|o| retype_start + o)
+        .expect("resolve_dest_cnode missing");
+    let retype = &space[retype_start..retype_end];
+    let snapshot = retype
+        .find("watermark_before")
+        .expect("watermark snapshot missing (wave47)");
+    let consume = retype
+        .find("untyped.retype(object_type, object_size_bits, count)")
+        .expect("untyped consumption missing");
+    let rollback = retype
+        .find("untyped.watermark = watermark_before;")
+        .expect("watermark rollback missing (wave47)");
+    assert!(
+        snapshot < consume && consume < rollback,
+        "snapshot, consume, rollback ordering (wave47)"
+    );
+    assert!(
+        retype.contains("if constructed.is_err()"),
+        "rollback gated on construction refusal (wave47)"
+    );
+    assert!(
+        retype.contains("self.free_retyped_object(new_cap.cap_type, new_cap.object_ref);"),
+        "insert refusal frees the registry object (wave47)"
+    );
+    // The insert still goes through the CDT-root-assigning path,
+    // exactly once.
+    assert_eq!(
+        retype
+            .matches("insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone())")
+            .count(),
+        1,
+        "retype insert census (wave47)"
+    );
+    // free_retyped_object covers every retypeable registry table.
+    let free_start = space
+        .find("fn free_retyped_object(")
+        .expect("free_retyped_object missing (wave47)");
+    let free_end = space[free_start..]
+        .find("fn get_object<")
+        .map(|o| free_start + o)
+        .expect("get_object missing");
+    let free = &space[free_start..free_end];
+    for table in [
+        "self.endpoints",
+        "self.notifications",
+        "self.cnodes",
+        "self.tcbs",
+        "self.frames",
+    ] {
+        assert!(free.contains(table), "free covers {table} (wave47)");
+    }
+}

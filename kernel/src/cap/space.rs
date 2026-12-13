@@ -201,6 +201,44 @@ impl CapabilitySpace {
         Err("capability space table full")
     }
 
+    /// Undo a registry allocation whose capability was never
+    /// published (retype refusal cleanup, wave47 lane3). Dropping
+    /// a `CNode` entry also returns its slot block to the pool.
+    fn free_retyped_object(&mut self, object_type: CapType, id: u64) {
+        if id == 0 {
+            return;
+        }
+        let index = (id - 1) as usize;
+        match object_type {
+            CapType::Endpoint => {
+                if let Some(slot) = self.endpoints.get_mut(index) {
+                    *slot = None;
+                }
+            }
+            CapType::Notification => {
+                if let Some(slot) = self.notifications.get_mut(index) {
+                    *slot = None;
+                }
+            }
+            CapType::CNode => {
+                if let Some(slot) = self.cnodes.get_mut(index) {
+                    *slot = None;
+                }
+            }
+            CapType::Tcb => {
+                if let Some(slot) = self.tcbs.get_mut(index) {
+                    *slot = None;
+                }
+            }
+            CapType::Frame | CapType::IoMem => {
+                if let Some(slot) = self.frames.get_mut(index) {
+                    *slot = None;
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn get_object<T>(table: &[Option<T>], id: u64) -> Option<&T> {
         if id == 0 {
             return None;
@@ -689,13 +727,13 @@ impl CapabilitySpace {
 
         Self::validate_retype_request(object_type, object_size_bits, count)?;
 
-        let target_phys = {
+        let (target_phys, watermark_before) = {
             let Some(untyped) = self.untyped(source_untyped_id) else {
                 return Err("invalid Untyped object");
             };
             let object_size = 1u64 << object_size_bits;
             let aligned_watermark = (untyped.watermark + object_size - 1) & !(object_size - 1);
-            untyped.base.as_u64() + aligned_watermark
+            (untyped.base.as_u64() + aligned_watermark, untyped.watermark)
         };
         let total_size = (1u64 << object_size_bits)
             .checked_mul(count as u64)
@@ -738,53 +776,72 @@ impl CapabilitySpace {
             }
         };
 
-        let new_cap = match object_type {
-            CapType::Endpoint => {
-                let endpoint_id = self.alloc_endpoint(IpcEndpoint::new())?;
-                Capability::new(CapType::Endpoint, CapRights::ALL, endpoint_id)
+        // Wave47 lane3 refusal cleanup: the untyped watermark has
+        // already advanced, so every fallible step below (registry
+        // or slot-pool exhaustion, CDT-root allocation inside the
+        // insert) must roll it back. Otherwise a refused retype
+        // permanently leaks untyped bytes with no capability to
+        // show for them, and repeated refusals drain the bootstrap
+        // untyped that spawn admission depends on. An allocated
+        // registry object whose insert refuses is freed as well,
+        // so no dead entry aliases the reclaimed physical range.
+        let constructed = (|| -> Result<Capability, &'static str> {
+            let new_cap = match object_type {
+                CapType::Endpoint => {
+                    let endpoint_id = self.alloc_endpoint(IpcEndpoint::new())?;
+                    Capability::new(CapType::Endpoint, CapRights::ALL, endpoint_id)
+                }
+                CapType::Notification => {
+                    let id = self.alloc_notification(Notification::new())?;
+                    Capability::new(CapType::Notification, CapRights::ALL, id)
+                }
+                CapType::CNode => {
+                    let cnode = CNode::new(object_size_bits, 0, 0)
+                        .ok_or("failed to create CNode (slots pool full)")?;
+                    let cnode_id = self.alloc_cnode(cnode)?;
+                    Capability::new(CapType::CNode, CapRights::ALL, cnode_id)
+                }
+                CapType::Tcb => {
+                    let tcb_id = self.alloc_tcb(TcbObject {
+                        _phys_base: retyped.phys_base,
+                        _size_bits: object_size_bits,
+                        priority: 128,
+                        bound_thread: None,
+                    })?;
+                    Capability::new(CapType::Tcb, CapRights::ALL, tcb_id)
+                }
+                CapType::Frame => {
+                    let frame_id = self.alloc_frame(FrameObject {
+                        phys_base: retyped.phys_base,
+                        size_bits: object_size_bits,
+                        owner_cspace_root: root_cnode_id,
+                        mappings: [None; MAX_MAPPINGS],
+                    })?;
+                    Capability::new(CapType::Frame, CapRights::ALL, frame_id)
+                }
+                CapType::IoMem => {
+                    let frame_id = self.alloc_frame(FrameObject {
+                        phys_base: retyped.phys_base,
+                        size_bits: object_size_bits,
+                        owner_cspace_root: root_cnode_id,
+                        mappings: [None; MAX_MAPPINGS],
+                    })?;
+                    Capability::new(CapType::IoMem, CapRights::ALL, frame_id)
+                }
+                _ => unreachable!("validated by validate_retype_request"),
+            };
+            if let Err(err) = self.insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone()) {
+                self.free_retyped_object(new_cap.cap_type, new_cap.object_ref);
+                return Err(err);
             }
-            CapType::Notification => {
-                let id = self.alloc_notification(Notification::new())?;
-                Capability::new(CapType::Notification, CapRights::ALL, id)
+            Ok(new_cap)
+        })();
+        if constructed.is_err() {
+            if let Some(untyped) = self.untyped_mut(source_untyped_id) {
+                untyped.watermark = watermark_before;
             }
-            CapType::CNode => {
-                let cnode = CNode::new(object_size_bits, 0, 0)
-                    .ok_or("failed to create CNode (slots pool full)")?;
-                let cnode_id = self.alloc_cnode(cnode)?;
-                Capability::new(CapType::CNode, CapRights::ALL, cnode_id)
-            }
-            CapType::Tcb => {
-                let tcb_id = self.alloc_tcb(TcbObject {
-                    _phys_base: retyped.phys_base,
-                    _size_bits: object_size_bits,
-                    priority: 128,
-                    bound_thread: None,
-                })?;
-                Capability::new(CapType::Tcb, CapRights::ALL, tcb_id)
-            }
-            CapType::Frame => {
-                let frame_id = self.alloc_frame(FrameObject {
-                    phys_base: retyped.phys_base,
-                    size_bits: object_size_bits,
-                    owner_cspace_root: root_cnode_id,
-                    mappings: [None; MAX_MAPPINGS],
-                })?;
-                Capability::new(CapType::Frame, CapRights::ALL, frame_id)
-            }
-            CapType::IoMem => {
-                let frame_id = self.alloc_frame(FrameObject {
-                    phys_base: retyped.phys_base,
-                    size_bits: object_size_bits,
-                    owner_cspace_root: root_cnode_id,
-                    mappings: [None; MAX_MAPPINGS],
-                })?;
-                Capability::new(CapType::IoMem, CapRights::ALL, frame_id)
-            }
-            _ => unreachable!("validated by validate_retype_request"),
-        };
-
-        self.insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone())?;
-        Ok(new_cap)
+        }
+        constructed
     }
 
     fn resolve_dest_cnode(
