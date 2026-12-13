@@ -160,7 +160,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
         let pages = ((end_page - start_page) / 4096) as u64;
         for p in 0..pages {
             let page_vaddr = start_page + p * 4096;
-            if retype_frame_4k_into(current_frame_slot) == u64::MAX
+            if retype_frame_4k_from_into(CPTR_LOADER_IMAGE_UNTYPED, current_frame_slot) == u64::MAX
                 || frame_map(
                     current_frame_slot,
                     scratch_base,
@@ -210,7 +210,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     let stack_start = stack_top - stack_pages * 4096;
     for p in 0..stack_pages {
         let page_vaddr = stack_start + p * 4096;
-        if retype_frame_4k_into(current_frame_slot) == u64::MAX {
+        if retype_frame_4k_from_into(CPTR_LOADER_IMAGE_UNTYPED, current_frame_slot) == u64::MAX {
             print("[loader] failed stack frame\n");
             return;
         }
@@ -396,7 +396,11 @@ pub fn spawn_agent(
     // requires it for cross-CSpace Frame cap transfers (the vision<->llm
     // shared-frame protocol), and GRANT for the delegation itself.
     let scratch_frame_slot = 301 + agent_idx * 10;
-    if crate::runtime::retype_frame_4k_into(scratch_frame_slot) == u64::MAX {
+    if crate::runtime::retype_frame_4k_from_into(
+        crate::runtime::CPTR_LOADER_IMAGE_UNTYPED,
+        scratch_frame_slot,
+    ) == u64::MAX
+    {
         print("[loader] Failed to allocate Scratch Frame\n");
         return;
     }
@@ -501,7 +505,9 @@ pub fn spawn_agent(
             for p in 0..pages {
                 let page_vaddr = start_page + p * 4096;
 
-                if retype_frame_4k_into(current_frame_slot) == u64::MAX {
+                if retype_frame_4k_from_into(CPTR_LOADER_IMAGE_UNTYPED, current_frame_slot)
+                    == u64::MAX
+                {
                     print("[loader] failed to allocate frame\n");
                     return;
                 }
@@ -576,7 +582,9 @@ pub fn spawn_agent(
         for p in 0..st_pages {
             let page_vaddr = st_base + (p as u64) * 4096;
 
-            if retype_frame_4k_into(current_frame_slot) == u64::MAX {
+            if retype_frame_4k_from_into(CPTR_LOADER_IMAGE_UNTYPED, current_frame_slot)
+                == u64::MAX
+            {
                 print("[loader] failed to allocate frame for safetensors\n");
                 return;
             }
@@ -624,7 +632,7 @@ pub fn spawn_agent(
 
     for p in 0..stack_pages {
         let page_vaddr = stack_start + p * 4096;
-        if retype_frame_4k_into(current_frame_slot) == u64::MAX {
+        if retype_frame_4k_from_into(CPTR_LOADER_IMAGE_UNTYPED, current_frame_slot) == u64::MAX {
             print("[loader] failed to allocate stack frame\n");
             return;
         }

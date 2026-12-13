@@ -7,6 +7,7 @@
 //! Uses zero-dynamic-allocation intrusive list queue.
 
 use super::message::MessageRegisters;
+use crate::sched::lifetime::{SwitchOut, SwitchTarget};
 use crate::sched::scheduler::{ThreadEntry, MAX_THREADS, THREADS};
 use crate::sched::tcb::ThreadState;
 
@@ -33,6 +34,36 @@ pub struct IpcEndpoint {
 }
 
 impl IpcEndpoint {
+    fn switching_toward(switch_out: Option<&SwitchOut>, target: ThreadState) -> bool {
+        matches!(
+            switch_out.map(|switch| switch.target),
+            Some(SwitchTarget::Blocked(state)) if state == target
+        )
+    }
+
+    /// A recv-queue head is deliverable while it is blocked in receive, or
+    /// already switching toward that wait. A `SwitchingOut` receiver has
+    /// entered recv and must not be skipped.
+    pub(crate) fn is_recv_waiter(state: ThreadState, switch_out: Option<&SwitchOut>) -> bool {
+        state == ThreadState::BlockedOnReceive
+            || (state == ThreadState::SwitchingOut
+                && Self::switching_toward(switch_out, ThreadState::BlockedOnReceive))
+    }
+
+    /// A fault sender stays queued until `tcb_fault_reply`. It is not a
+    /// `BlockedOnSend` rendezvous and must not be woken by `SYS_RECV`.
+    pub(crate) fn is_fault_sender(state: ThreadState, switch_out: Option<&SwitchOut>) -> bool {
+        state == ThreadState::Faulted
+            || (state == ThreadState::SwitchingOut
+                && Self::switching_toward(switch_out, ThreadState::Faulted))
+    }
+
+    /// A send-queue head is deliverable while it is blocked in send, or while
+    /// a fault send has published `Faulted` (including the switch toward it).
+    fn is_send_waiter(state: ThreadState, switch_out: Option<&SwitchOut>) -> bool {
+        state == ThreadState::BlockedOnSend || Self::is_fault_sender(state, switch_out)
+    }
+
     /// Create a new empty endpoint.
     pub const fn new() -> Self {
         Self {
@@ -61,6 +92,23 @@ impl IpcEndpoint {
             }
         }
 
+        // One pair of blocked links per TCB. Detach a previous membership
+        // on this endpoint before linking so a thread is not on both queues,
+        // and do not point a tail at itself.
+        let _ = Self::remove_from_queue(&mut self.send_head, &mut self.send_tail, thread_idx);
+        let _ = Self::remove_from_queue(&mut self.recv_head, &mut self.recv_tail, thread_idx);
+        if self.send_tail == Some(thread_idx) {
+            if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
+                if entry.tcb.next_blocked == Some(thread_idx) {
+                    entry.tcb.next_blocked = None;
+                }
+                if entry.tcb.prev_blocked == Some(thread_idx) {
+                    entry.tcb.prev_blocked = None;
+                }
+            }
+            return;
+        }
+
         if let Some(tail_idx) = self.send_tail {
             if let Some(ref mut entry) = *THREADS[tail_idx].lock() {
                 entry.tcb.next_blocked = Some(thread_idx);
@@ -83,23 +131,31 @@ impl IpcEndpoint {
     pub fn pop_send(&mut self) -> Option<PoppedPeer> {
         // T2: skip any dying thread at the head. Remove it from the queue and
         // continue to the next candidate. A dying peer is treated as absent.
-        // T4b: capture the peer's generation at pop time.
-        loop {
-            let idx = self.send_head?;
+        // A head that is already Running/Ready was woken without being
+        // unlinked; delivering it fails the sender. T4b: capture generation.
+        for _ in 0..MAX_THREADS {
+            let Some(idx) = self.send_head else {
+                return None;
+            };
 
-            let (next, is_dying, generation) = if let Some(ref entry) = *THREADS[idx].lock() {
+            let (next, is_dying, generation, stale) = if let Some(ref entry) = *THREADS[idx].lock()
+            {
                 (
                     entry.tcb.next_blocked,
                     entry.tcb.dying,
                     entry.tcb.generation,
+                    !Self::is_send_waiter(entry.tcb.state, entry.tcb.switch_out.as_ref()),
                 )
             } else {
                 self.send_head = None;
                 self.send_tail = None;
                 return None;
             };
+            // A self-loop is not a successor. Leaving the head on the popped
+            // thread makes the next send observe that same slot.
+            let next = if next == Some(idx) { None } else { next };
 
-            if is_dying {
+            if is_dying || stale {
                 if let Some(next_idx) = next {
                     if let Some(ref mut entry) = *THREADS[next_idx].lock() {
                         entry.tcb.prev_blocked = None;
@@ -108,6 +164,9 @@ impl IpcEndpoint {
                 } else {
                     self.send_head = None;
                     self.send_tail = None;
+                }
+                if self.send_tail == Some(idx) {
+                    self.send_tail = self.send_head;
                 }
                 if let Some(ref mut entry) = *THREADS[idx].lock() {
                     entry.tcb.prev_blocked = None;
@@ -133,6 +192,9 @@ impl IpcEndpoint {
 
             return Some(PoppedPeer { idx, generation });
         }
+        self.send_head = None;
+        self.send_tail = None;
+        None
     }
 
     pub fn push_recv(&mut self, thread_idx: usize) {
@@ -149,6 +211,23 @@ impl IpcEndpoint {
             } else {
                 return;
             }
+        }
+
+        // One pair of blocked links per TCB. Detach a previous membership
+        // on this endpoint before linking so a thread is not on both queues,
+        // and do not point a tail at itself.
+        let _ = Self::remove_from_queue(&mut self.recv_head, &mut self.recv_tail, thread_idx);
+        let _ = Self::remove_from_queue(&mut self.send_head, &mut self.send_tail, thread_idx);
+        if self.recv_tail == Some(thread_idx) {
+            if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
+                if entry.tcb.next_blocked == Some(thread_idx) {
+                    entry.tcb.next_blocked = None;
+                }
+                if entry.tcb.prev_blocked == Some(thread_idx) {
+                    entry.tcb.prev_blocked = None;
+                }
+            }
+            return;
         }
 
         if let Some(tail_idx) = self.recv_tail {
@@ -173,23 +252,32 @@ impl IpcEndpoint {
     pub fn pop_recv(&mut self) -> Option<PoppedPeer> {
         // T2: skip any dying thread at the head. Remove it from the queue and
         // continue to the next candidate. A dying peer is treated as absent.
-        // T4b: capture the peer's generation at pop time.
-        loop {
-            let idx = self.recv_head?;
+        // A head that is not BlockedOnReceive was woken without being
+        // unlinked; skip it and deliver to the next waiter. T4b: capture
+        // generation at pop time.
+        for _ in 0..MAX_THREADS {
+            let Some(idx) = self.recv_head else {
+                return None;
+            };
 
-            let (next, is_dying, generation) = if let Some(ref entry) = *THREADS[idx].lock() {
+            let (next, is_dying, generation, stale) = if let Some(ref entry) = *THREADS[idx].lock()
+            {
                 (
                     entry.tcb.next_blocked,
                     entry.tcb.dying,
                     entry.tcb.generation,
+                    !Self::is_recv_waiter(entry.tcb.state, entry.tcb.switch_out.as_ref()),
                 )
             } else {
                 self.recv_head = None;
                 self.recv_tail = None;
                 return None;
             };
+            // A self-loop is not a successor. Leaving the head on the popped
+            // thread makes the next send observe that same slot.
+            let next = if next == Some(idx) { None } else { next };
 
-            if is_dying {
+            if is_dying || stale {
                 if let Some(next_idx) = next {
                     if let Some(ref mut entry) = *THREADS[next_idx].lock() {
                         entry.tcb.prev_blocked = None;
@@ -198,6 +286,9 @@ impl IpcEndpoint {
                 } else {
                     self.recv_head = None;
                     self.recv_tail = None;
+                }
+                if self.recv_tail == Some(idx) {
+                    self.recv_tail = self.recv_head;
                 }
                 if let Some(ref mut entry) = *THREADS[idx].lock() {
                     entry.tcb.prev_blocked = None;
@@ -223,6 +314,9 @@ impl IpcEndpoint {
 
             return Some(PoppedPeer { idx, generation });
         }
+        self.recv_head = None;
+        self.recv_tail = None;
+        None
     }
 
     pub fn pop_recv_already_locked(
@@ -422,34 +516,64 @@ impl IpcEndpoint {
     }
 
     pub fn send(&mut self, sender_idx: usize, msg: MessageRegisters, badge: u64) -> SendResult {
+        self.send_with_block_state(sender_idx, msg, badge, ThreadState::BlockedOnSend)
+    }
+
+    /// Queue a faulting sender without publishing `BlockedOnSend`.
+    /// `block_current(Faulted)` accepts `Running` or `Faulted` only, so the
+    /// parked state is `Faulted`. The message is still stored and the sender
+    /// is still queued for a later `pop_send`.
+    pub fn send_fault(
+        &mut self,
+        sender_idx: usize,
+        msg: MessageRegisters,
+        badge: u64,
+    ) -> SendResult {
+        self.send_with_block_state(sender_idx, msg, badge, ThreadState::Faulted)
+    }
+
+    fn send_with_block_state(
+        &mut self,
+        sender_idx: usize,
+        msg: MessageRegisters,
+        badge: u64,
+        block_state: ThreadState,
+    ) -> SendResult {
         self.last_delivered = None;
-        if let Some(receiver) = self.pop_recv() {
-            // Receiver is waiting — deliver directly
+        // A thread still queued as BlockedOnReceive must not receive its own
+        // send. pop_recv unlinks that head; keep walking. If nobody else is
+        // waiting, fall through and block.
+        for _ in 0..MAX_THREADS {
+            let Some(receiver) = self.pop_recv() else {
+                break;
+            };
+            if receiver.idx == sender_idx {
+                continue;
+            }
             let mut delivered_msg = msg;
             delivered_msg.badge = badge;
             self.last_delivered = Some(receiver);
-            SendResult::Delivered {
+            return SendResult::Delivered {
                 receiver_idx: receiver.idx,
                 receiver_generation: receiver.generation,
                 delivered_msg,
-            }
-        } else {
-            // No receiver — queue the sender. This early blocked publication
-            // is fenced by block_current's SwitchingOut handoff; wakes that
-            // arrive meanwhile are deferred until the context is saved.
-            if let Some(ref mut entry) = *THREADS[sender_idx].lock() {
-                // The queued copy must carry the same badge the rendezvous
-                // path stamps on delivery: chained readers (SYS_REPLY_RECV)
-                // re-read the staged copy instead of ipc_badge.
-                let mut queued = msg;
-                queued.badge = badge;
-                entry.tcb.ipc_message = queued;
-                entry.tcb.ipc_badge = badge;
-                entry.tcb.state = ThreadState::BlockedOnSend;
-            }
-            self.push_send(sender_idx);
-            SendResult::Blocked
+            };
         }
+        // No receiver — queue the sender. This early blocked publication
+        // is fenced by block_current's SwitchingOut handoff; wakes that
+        // arrive meanwhile are deferred until the context is saved.
+        if let Some(ref mut entry) = *THREADS[sender_idx].lock() {
+            // The queued copy must carry the same badge the rendezvous
+            // path stamps on delivery: chained readers (SYS_REPLY_RECV)
+            // re-read the staged copy instead of ipc_badge.
+            let mut queued = msg;
+            queued.badge = badge;
+            entry.tcb.ipc_message = queued;
+            entry.tcb.ipc_badge = badge;
+            entry.tcb.state = block_state;
+        }
+        self.push_send(sender_idx);
+        SendResult::Blocked
     }
 
     /// Receive a message from this endpoint.

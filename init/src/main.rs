@@ -32,13 +32,17 @@ mod tar;
 unsafe extern "C" {
     static __rodata_start: u8;
     static __rodata_end: u8;
-    static __init_image_end: u8;
+    static __shell_end: u8;
 }
 
 const INIT_IMAGE_BASE: u64 = 0x400000;
-// Keep these outside loader.rs FRAME_ALLOC_START ranges used by initramfs agents.
-const P8_INIT_IMAGE_FRAME_BASE: u64 = 3100;
-const VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700;
+// Text and rodata only. Slot 3100 is already occupied, and a full image
+// copy runs through the LLM worker caps and off the 4096-slot root.
+// Text 3640..4051 sits past the LLM notifications at 3600. Rodata
+// 2806..2878 sits past vision's frames; virtio's 2820 window is unused
+// in this initramfs. Both pager tests share these bases.
+const INIT_IMAGE_TEXT_FRAME_BASE: u64 = 3640;
+const INIT_IMAGE_RODATA_FRAME_BASE: u64 = 2806;
 const CROSS_REQ_LABEL: u64 = 0xC300;
 const CROSS_RESP_LABEL: u64 = 0xC301;
 const R01B3_REQ_LABEL: u64 = 0x5230_3142_335F_5251;
@@ -110,13 +114,26 @@ fn cross_root_frame_worker() -> ! {
 
 fn cross_worker_call(command: u64) -> Option<u64> {
     let payload = [command];
-    if send_words(CPTR_CROSS_ENDPOINT, CROSS_REQ_LABEL, &payload) == u64::MAX {
+    let sent = send_words(CPTR_CROSS_ENDPOINT, CROSS_REQ_LABEL, &payload);
+    if sent == u64::MAX {
+        print("[init-tx] cross-root send returned MAX\n");
+        return None;
+    }
+    if sent == u64::MAX - 1 {
+        print("[init-tx] cross-root send timed out\n");
         return None;
     }
 
     let mut out = RecvOutput::new();
     let _ = recv_word(CPTR_CROSS_ENDPOINT, &mut out);
     if out.label != CROSS_RESP_LABEL || out.length < 2 || out.words[0] != CROSS_RESP_MAGIC {
+        print("[init-tx] cross-root reply mismatch label=");
+        print_u64(out.label);
+        print(" length=");
+        print_u64(out.length);
+        print(" word0=");
+        print_u64(out.words[0]);
+        print("\n");
         return None;
     }
     Some(out.words[1])
@@ -1015,65 +1032,83 @@ unsafe fn copy_page(dst: *mut u8, src: *const u8) {
     }
 }
 
-fn init_image_page_count() -> u64 {
-    let image_end = core::ptr::addr_of!(__init_image_end) as u64;
-    let image_end_page = (image_end + 0xfff) & !0xfff;
-    (image_end_page - INIT_IMAGE_BASE) / 0x1000
-}
-
-fn map_init_image_into_vspace(
-    test_vspace: u64,
-    error_prefix: &'static str,
-    base_slot: u64,
-) -> Option<u64> {
-    let page_count = init_image_page_count();
+fn init_image_ranges() -> [(u64, u64, u64, u64); 2] {
     let rodata_start = core::ptr::addr_of!(__rodata_start) as u64;
     let rodata_end = core::ptr::addr_of!(__rodata_end) as u64;
-
-    for page_idx in 0..page_count {
-        let vaddr = INIT_IMAGE_BASE + (page_idx * 0x1000);
-        let frame_slot = base_slot + page_idx;
-        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX {
-            print(error_prefix);
-            print("failed to retype init image frame\n");
-            return None;
-        }
-        if frame_map(frame_slot, PAGER_TEMP_VADDR, FRAME_MAP_WRITE) == u64::MAX {
-            print(error_prefix);
-            print("failed to map init image frame locally\n");
-            return None;
-        }
-        unsafe {
-            let src = vaddr as *const u8;
-            let dst = PAGER_TEMP_VADDR as *mut u8;
-            copy_page(dst, src);
-        }
-        if frame_unmap(frame_slot) == u64::MAX {
-            print(error_prefix);
-            print("failed to unmap init image frame locally\n");
-            return None;
-        }
-
-        let map_flags = if vaddr < rodata_start {
-            FRAME_MAP_EXEC
-        } else if vaddr < rodata_end {
-            0
-        } else {
-            FRAME_MAP_WRITE
-        };
-        if vspace_map_frame(frame_slot, test_vspace, vaddr, map_flags) == u64::MAX {
-            print(error_prefix);
-            print("failed to map init image frame into test VSpace\n");
-            return None;
-        }
-    }
-
-    Some(page_count)
+    let rodata_start_page = rodata_start & !0xfff;
+    let rodata_end_page = (rodata_end + 0xfff) & !0xfff;
+    let text_pages = rodata_start_page.saturating_sub(INIT_IMAGE_BASE) / 0x1000;
+    let rodata_pages = rodata_end_page.saturating_sub(rodata_start_page) / 0x1000;
+    [
+        (
+            INIT_IMAGE_BASE,
+            INIT_IMAGE_TEXT_FRAME_BASE,
+            text_pages,
+            FRAME_MAP_EXEC,
+        ),
+        (rodata_start_page, INIT_IMAGE_RODATA_FRAME_BASE, rodata_pages, 0),
+    ]
 }
 
-fn revoke_init_image_frames(page_count: u64, base_slot: u64) {
-    for page_idx in 0..page_count {
-        cnode_revoke(base_slot + page_idx);
+fn map_init_image_into_vspace(test_vspace: u64, error_prefix: &'static str) -> bool {
+    for (vaddr_base, slot_base, page_count, map_flags) in init_image_ranges() {
+        for page_idx in 0..page_count {
+            let vaddr = vaddr_base + (page_idx * 0x1000);
+            let frame_slot = slot_base + page_idx;
+            if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX {
+                print(error_prefix);
+                print("failed to retype init image frame slot ");
+                print_u64(frame_slot);
+                print("\n");
+                return false;
+            }
+            if frame_map(frame_slot, PAGER_TEMP_VADDR, FRAME_MAP_WRITE) == u64::MAX {
+                print(error_prefix);
+                print("failed to map init image frame locally\n");
+                return false;
+            }
+            unsafe {
+                let src = vaddr as *const u8;
+                let dst = PAGER_TEMP_VADDR as *mut u8;
+                copy_page(dst, src);
+            }
+            if frame_unmap(frame_slot) == u64::MAX {
+                print(error_prefix);
+                print("failed to unmap init image frame locally\n");
+                return false;
+            }
+            if vspace_map_frame(frame_slot, test_vspace, vaddr, map_flags) == u64::MAX {
+                print(error_prefix);
+                print("failed to map init image frame into test VSpace\n");
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn map_existing_init_image_into_vspace(test_vspace: u64, error_prefix: &'static str) -> bool {
+    for (vaddr_base, slot_base, page_count, map_flags) in init_image_ranges() {
+        for page_idx in 0..page_count {
+            let vaddr = vaddr_base + (page_idx * 0x1000);
+            let frame_slot = slot_base + page_idx;
+            if vspace_map_frame(frame_slot, test_vspace, vaddr, map_flags) == u64::MAX {
+                print(error_prefix);
+                print("failed to map existing init image frame slot ");
+                print_u64(frame_slot);
+                print("\n");
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn revoke_init_image_frames() {
+    for (_, slot_base, page_count, _) in init_image_ranges() {
+        for page_idx in 0..page_count {
+            cnode_revoke(slot_base + page_idx);
+        }
     }
 }
 
@@ -1438,7 +1473,7 @@ fn validate_multi_process() -> bool {
 
     for page_idx in 0..echo_pages {
         let frame_slot = CPTR_ECHO_CODE_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX {
             fail!("[init-tx] echo code frame retype failed\n");
         }
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
@@ -1468,7 +1503,7 @@ fn validate_multi_process() -> bool {
 
     for page_idx in 0..rodata_pages {
         let frame_slot = CPTR_TEST_ECHO_RODATA_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX {
             fail!("[init-tx] echo rodata frame retype failed\n");
         }
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
@@ -1614,7 +1649,7 @@ fn setup_r01b3_echo_service() -> bool {
         let frame_slot = CPTR_ECHO_CODE_FRAME_BASE + page_idx as u64;
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
         let target_vaddr = echo_start_page + (page_idx as u64 * 0x1000);
-        if retype_frame_4k_into(frame_slot) == u64::MAX
+        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX
             || frame_map(frame_slot, local_map, FRAME_MAP_WRITE) == u64::MAX
         {
             fail!("[R01B3] echo code frame setup failed\n");
@@ -1641,7 +1676,7 @@ fn setup_r01b3_echo_service() -> bool {
         let frame_slot = CPTR_TEST_ECHO_RODATA_FRAME_BASE + page_idx as u64;
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
         let target_vaddr = rodata_start_page + (page_idx as u64 * 0x1000);
-        if retype_frame_4k_into(frame_slot) == u64::MAX
+        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX
             || frame_map(frame_slot, local_map, FRAME_MAP_WRITE) == u64::MAX
         {
             fail!("[R01B3] echo rodata frame setup failed\n");
@@ -2198,6 +2233,9 @@ fn vfs_server_serve_one() {
         yield_now();
         return;
     }
+    print("[vfs] req ");
+    print_u64(out.words[7] >> 32);
+    print("\n");
     // First frame header: frame count in the high half of word 7
     // (bytes 60 to 64 of the frame, per wire_codec).
     let frames = (out.words[7] >> 32) as usize;
@@ -2214,7 +2252,15 @@ fn vfs_server_serve_one() {
     let mut got = 1usize;
     while got < frames {
         let mut next = RecvOutput::new();
-        if recv_word(vfs_boot::VFS_SERVER_RECV_SLOT, &mut next) == u64::MAX || next.length != 8 {
+        print("[vfs] wait2\n");
+        print("[vfs] in2\n");
+        let recv2 = recv_word(vfs_boot::VFS_SERVER_RECV_SLOT, &mut next);
+        if recv2 == u64::MAX || next.length != 8 {
+            print("[vfs] recv2 ");
+            print_u64(recv2);
+            print(" ");
+            print_u64(next.length);
+            print("\n");
             yield_now();
             return;
         }
@@ -2230,11 +2276,13 @@ fn vfs_server_serve_one() {
         }
         got += 1;
     }
+    print("[vfs] got\n");
     let dec = match veridian_vfs_proto::wire_codec::decode_request(&req_buf[..frames * WIRE_FRAME_BYTES]) {
         Ok(d) => d,
         Err(_) => {
             // Undecodable frames get no reply and no dispatch;
             // decoding precedes any server mutation.
+            print("[vfs] dec err\n");
             yield_now();
             return;
         }
@@ -2254,13 +2302,16 @@ fn vfs_server_serve_one() {
     let outcome = {
         let server = unsafe { &mut *core::ptr::addr_of_mut!(VFS_SERVER_RETAINED) };
         match server {
-            Some(srv) => veridian_vfs_proto::wire_transport::serve_wire_request(
-                srv,
-                &dec,
-                None,
-                data_out,
-                reply_buf,
-            ),
+            Some(srv) => {
+                print("[vfs] serve\n");
+                veridian_vfs_proto::wire_transport::serve_wire_request(
+                    srv,
+                    &dec,
+                    None,
+                    data_out,
+                    reply_buf,
+                )
+            }
             None => {
                 yield_now();
                 return;
@@ -2270,11 +2321,24 @@ fn vfs_server_serve_one() {
     let outcome = match outcome {
         Ok(o) => o,
         Err(_) => {
+            print("[vfs] serve err\n");
             yield_now();
             return;
         }
     };
     let reply_frames = outcome.reply_len / WIRE_FRAME_BYTES;
+    print("[vfs] reply\n");
+    let rc = u32::from_le_bytes([
+        reply_buf[32],
+        reply_buf[33],
+        reply_buf[34],
+        reply_buf[35],
+    ]);
+    print("[vfs] rc ");
+    print_u64(rc as u64);
+    print(" frames ");
+    print_u64(reply_frames as u64);
+    print("\n");
     let mut sent = 0usize;
     while sent < reply_frames {
         let off = sent * WIRE_FRAME_BYTES;
@@ -2428,9 +2492,27 @@ fn boot_vfs_server() {
                     )
                 })();
                 if configured.is_ok() {
-                    retained_server = Some(server);
-                    print("[init] VFS server constructed and retained\n");
-                    StepOutcome::Ok
+                    use veridian_vfs_proto::types::FileMode;
+                    let boot_seed = normalize_path_bytes(b"/boot.txt").and_then(|path| {
+                        server
+                            .get_driver_and_fs_mut(driver_id)
+                            .and_then(|(_, fs)| {
+                                fs.create_file(
+                                    &path,
+                                    FileMode::new_regular(0o644),
+                                    b"A",
+                                    SYSTEM_PRINCIPAL_ID,
+                                    SYSTEM_GROUP_ID,
+                                )
+                            })
+                    });
+                    if boot_seed.is_ok() {
+                        retained_server = Some(server);
+                        print("[init] VFS server constructed and retained\n");
+                        StepOutcome::Ok
+                    } else {
+                        StepOutcome::Failed
+                    }
                 } else {
                     StepOutcome::Failed
                 }
@@ -2463,8 +2545,89 @@ fn boot_vfs_server() {
                     unsafe {
                         *core::ptr::addr_of_mut!(VFS_SERVER_RETAINED) = Some(server);
                     }
-                    let spawned =
-                        retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT) != u64::MAX
+                    // Console cleanup revoked rodata slots 1030..=1053.
+                    // 24 pages in this vspace, which the server inherits.
+                    // A retype miss fails the spawn and does not start it.
+                    let mut vfs_stack_ok = true;
+                    let mut vfs_stack_page = 0u64;
+                    while vfs_stack_page < 24 {
+                        let slot = 1030 + vfs_stack_page;
+                        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, slot) == u64::MAX {
+                            print("[init] vfs stack frame retype failed slot ");
+                            print_u64(slot);
+                            print("\n");
+                            vfs_stack_ok = false;
+                            break;
+                        }
+                        if frame_map(slot, 0x6ffe_0000 + vfs_stack_page * 0x1000, FRAME_MAP_WRITE)
+                            == u64::MAX
+                        {
+                            print("[init] vfs stack frame map failed slot ");
+                            print_u64(slot);
+                            print("\n");
+                            vfs_stack_ok = false;
+                            break;
+                        }
+                        vfs_stack_page += 1;
+                    }
+                    // Twenty more pages flush under 0x6ffe0000. The top stays
+                    // 0x6fff8000. A retype miss fails the spawn.
+                    let mut vfs_stack_below = 0u64;
+                    while vfs_stack_ok && vfs_stack_below < 20 {
+                        let slot = 1054 + vfs_stack_below;
+                        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, slot) == u64::MAX {
+                            print("[init] vfs stack frame retype failed slot ");
+                            print_u64(slot);
+                            print("\n");
+                            vfs_stack_ok = false;
+                            break;
+                        }
+                        if frame_map(
+                            slot,
+                            0x6ffd_f000 - vfs_stack_below * 0x1000,
+                            FRAME_MAP_WRITE,
+                        ) == u64::MAX
+                        {
+                            print("[init] vfs stack frame map failed slot ");
+                            print_u64(slot);
+                            print("\n");
+                            vfs_stack_ok = false;
+                            break;
+                        }
+                        vfs_stack_below += 1;
+                    }
+                    // Nineteen pages flush under 0x6ffcc000, through 0x6ffb9000.
+                    // The top stays 0x6fff8000. Frame-untyped is tried first;
+                    // a miss falls back to the bootstrap untyped. A miss from
+                    // both, or a map miss, fails the spawn.
+                    let mut vfs_stack_flush = 0u64;
+                    while vfs_stack_ok && vfs_stack_flush < 19 {
+                        let slot = 1074 + vfs_stack_flush;
+                        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, slot) == u64::MAX
+                            && retype_frame_4k_from_into(CPTR_BOOTSTRAP_UNTYPED, slot) == u64::MAX
+                        {
+                            print("[init] vfs stack frame retype failed slot ");
+                            print_u64(slot);
+                            print("\n");
+                            vfs_stack_ok = false;
+                            break;
+                        }
+                        if frame_map(
+                            slot,
+                            0x6ffc_b000 - vfs_stack_flush * 0x1000,
+                            FRAME_MAP_WRITE,
+                        ) == u64::MAX
+                        {
+                            print("[init] vfs stack frame map failed slot ");
+                            print_u64(slot);
+                            print("\n");
+                            vfs_stack_ok = false;
+                            break;
+                        }
+                        vfs_stack_flush += 1;
+                    }
+                    let spawned = vfs_stack_ok
+                        && retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT) != u64::MAX
                             && retype_cnode_into(
                                 vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT,
                                 6,
@@ -2488,7 +2651,7 @@ fn boot_vfs_server() {
                             && tcb_configure(
                                 vfs_boot::CPTR_VFS_TCB,
                                 vfs_server_thread_entry as *const () as u64,
-                                0,
+                                0x6fff_8000,
                                 0,
                                 vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT,
                             ) != u64::MAX
@@ -2845,6 +3008,7 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
     // B1/B2) and leaves shell ls/cat on the explicit conditional
     // fallback.
     boot_vfs_server();
+    shell_boot_cat_observe();
 
     // -- Phase 9: Steady-state continuous transmission (Echo / Ping-Pong) --
     print("[init-tx] sender online\n");
@@ -3445,7 +3609,9 @@ extern "C" fn ai_daemon_entry() -> ! {
             }
 
             let diff = max_val - min_val;
-            if max_val > 5 && (diff * 100) / max_val > 30 {
+            // A core that has never switched is not online. Leave the
+            // thread on core 0 instead of sending it a migrate IPI.
+            if max_val > 5 && (diff * 100) / max_val > 30 && cores[min_idx] != 0 {
                 print("[AI-DAEMON] Core imbalance detected, migrating TID ");
                 print_u64(rx_tid);
                 print(" to Core ");
@@ -3654,14 +3820,9 @@ fn validate_demand_paging() -> bool {
         return false;
     }
 
-    let init_image_pages = match map_init_image_into_vspace(
-        test_vspace,
-        "[init] demand paging: ",
-        P8_INIT_IMAGE_FRAME_BASE,
-    ) {
-        Some(pages) => pages,
-        None => return false,
-    };
+    if !map_init_image_into_vspace(test_vspace, "[init] demand paging: ") {
+        return false;
+    }
 
     if retype_tcb(CPTR_P8_TEST_TCB) == u64::MAX {
         print("[init] demand paging: failed to retype test TCB\n");
@@ -3782,7 +3943,6 @@ fn validate_demand_paging() -> bool {
     cnode_revoke(CPTR_P8_FRAME);
     cnode_revoke(CPTR_P8_NOTIFICATION);
     cnode_revoke(CPTR_P8_FAULT_ENDPOINT);
-    revoke_init_image_frames(init_image_pages, P8_INIT_IMAGE_FRAME_BASE);
 
     true
 }
@@ -4071,14 +4231,9 @@ fn validate_vm_pager_exception_ipc() -> bool {
         return false;
     }
 
-    let init_image_pages = match map_init_image_into_vspace(
-        test_vspace,
-        "[init] VM Pager: ",
-        VM_PAGER_INIT_IMAGE_FRAME_BASE,
-    ) {
-        Some(pages) => pages,
-        None => return false,
-    };
+    if !map_existing_init_image_into_vspace(test_vspace, "[init] VM Pager: ") {
+        return false;
+    }
 
     if retype_tcb(CPTR_P5_TEST_TCB) == u64::MAX {
         print("[init] VM Pager: failed to retype test TCB\n");
@@ -4212,7 +4367,7 @@ fn validate_vm_pager_exception_ipc() -> bool {
     cnode_revoke(CPTR_P5_FRAME);
     cnode_revoke(CPTR_P5_NOTIFICATION);
     cnode_revoke(CPTR_PAGER_ENDPOINT);
-    revoke_init_image_frames(init_image_pages, VM_PAGER_INIT_IMAGE_FRAME_BASE);
+    revoke_init_image_frames();
 
     true
 }
@@ -4557,16 +4712,22 @@ const CPTR_CON_KB_SHMEM_FRAME: u64 = 1003;
 const CPTR_CON_CODE_FRAME_BASE: u64 = 1010;
 const CON_CODE_MAX_PAGES: usize = 12;
 const CPTR_CON_RODATA_FRAME_BASE: u64 = 1030;
-const CON_RODATA_MAX_PAGES: usize = 64;
+const CON_RODATA_MAX_PAGES: usize = 160;
 
 const CPTR_SHELL_TCB: u64 = 2000;
 const CPTR_SHELL_CSPACE_ROOT: u64 = 2001;
 const CPTR_SHELL_NOTIF: u64 = 2002;
 const CPTR_SHELL_SHMEM_FRAME: u64 = 2003;
 const CPTR_SHELL_CODE_FRAME_BASE: u64 = 2010;
-const SHELL_CODE_MAX_PAGES: usize = 10;
-const CPTR_SHELL_RODATA_FRAME_BASE: u64 = 2030;
-const SHELL_RODATA_MAX_PAGES: usize = 64;
+const SHELL_CODE_MAX_PAGES: usize = 24;
+const CPTR_SHELL_STACK_FRAME_BASE: u64 = 2080;
+const SHELL_STACK_PAGES: usize = 4;
+const SHELL_STACK_BASE: u64 = 0x6fff_0000;
+const CPTR_SHELL_MEMOPS_FRAME: u64 = 2090;
+const CPTR_SHELL_VFS_BUF_FRAME_BASE: u64 = 2091;
+const CPTR_SHELL_VFS_BUF_FRAME_LIMIT: u64 = 2104;
+const CPTR_SHELL_RODATA_FRAME_BASE: u64 = 2200;
+const SHELL_RODATA_MAX_PAGES: usize = 160;
 
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".console_srv.text.start")]
@@ -5001,6 +5162,30 @@ static SHELL_PAYLOAD_START: u8 = 0;
 #[unsafe(link_section = ".shell.text")]
 static SHELL_ONLINE: [u8; 15] = *b"[shell] online\n";
 
+#[unsafe(link_section = ".rodata")]
+static SHELL_CAT_SEND: [u8; 17] = *b"[shell] cat send\n";
+
+#[unsafe(link_section = ".rodata")]
+static SHELL_CAT_SENT: [u8; 17] = *b"[shell] cat sent\n";
+
+#[unsafe(link_section = ".rodata")]
+static SHELL_CAT_UNAVAIL: [u8; 20] = *b"[shell] cat unavail\n";
+
+#[unsafe(link_section = ".rodata")]
+static SHELL_CAT_RECV: [u8; 17] = *b"[shell] cat recv\n";
+
+#[unsafe(link_section = ".rodata")]
+static SHELL_CAT_OPEN: [u8; 17] = *b"[shell] cat open\n";
+
+#[unsafe(link_section = ".rodata")]
+static SHELL_CAT_NOPEN: [u8; 18] = *b"[shell] cat nopen\n";
+
+#[unsafe(link_section = ".rodata")]
+static SHELL_CAT_UNAV: [u8; 17] = *b"[shell] cat unav\n";
+
+#[unsafe(link_section = ".rodata")]
+static SHELL_CAT_DECF: [u8; 17] = *b"[shell] cat decf\n";
+
 /// Raw pointer to SHELL_ONLINE via LEA to avoid .as_ptr() calling .text.
 #[inline(always)]
 #[unsafe(link_section = ".shell.text")]
@@ -5015,6 +5200,126 @@ fn shell_online_ptr() -> (*const u8, usize) {
         );
     }
     (ptr as *const u8, 15usize)
+}
+
+#[inline(always)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_cat_send_ptr() -> (*const u8, usize) {
+    let ptr: u64;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {sym}]",
+            out = out(reg) ptr,
+            sym = sym SHELL_CAT_SEND,
+            options(nostack, preserves_flags)
+        );
+    }
+    (ptr as *const u8, 17usize)
+}
+
+#[inline(always)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_cat_sent_ptr() -> (*const u8, usize) {
+    let ptr: u64;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {sym}]",
+            out = out(reg) ptr,
+            sym = sym SHELL_CAT_SENT,
+            options(nostack, preserves_flags)
+        );
+    }
+    (ptr as *const u8, 17usize)
+}
+
+#[inline(always)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_cat_unavail_ptr() -> (*const u8, usize) {
+    let ptr: u64;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {sym}]",
+            out = out(reg) ptr,
+            sym = sym SHELL_CAT_UNAVAIL,
+            options(nostack, preserves_flags)
+        );
+    }
+    (ptr as *const u8, 20usize)
+}
+
+#[inline(always)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_cat_recv_ptr() -> (*const u8, usize) {
+    let ptr: u64;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {sym}]",
+            out = out(reg) ptr,
+            sym = sym SHELL_CAT_RECV,
+            options(nostack, preserves_flags)
+        );
+    }
+    (ptr as *const u8, 17usize)
+}
+
+#[inline(always)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_cat_open_ptr() -> (*const u8, usize) {
+    let ptr: u64;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {sym}]",
+            out = out(reg) ptr,
+            sym = sym SHELL_CAT_OPEN,
+            options(nostack, preserves_flags)
+        );
+    }
+    (ptr as *const u8, 17usize)
+}
+
+#[inline(always)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_cat_nopen_ptr() -> (*const u8, usize) {
+    let ptr: u64;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {sym}]",
+            out = out(reg) ptr,
+            sym = sym SHELL_CAT_NOPEN,
+            options(nostack, preserves_flags)
+        );
+    }
+    (ptr as *const u8, 18usize)
+}
+
+#[inline(always)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_cat_unav_ptr() -> (*const u8, usize) {
+    let ptr: u64;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {sym}]",
+            out = out(reg) ptr,
+            sym = sym SHELL_CAT_UNAV,
+            options(nostack, preserves_flags)
+        );
+    }
+    (ptr as *const u8, 17usize)
+}
+
+#[inline(always)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_cat_decf_ptr() -> (*const u8, usize) {
+    let ptr: u64;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {sym}]",
+            out = out(reg) ptr,
+            sym = sym SHELL_CAT_DECF,
+            options(nostack, preserves_flags)
+        );
+    }
+    (ptr as *const u8, 17usize)
 }
 
 #[inline(never)]
@@ -5986,15 +6291,23 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                 // failure before the first print keeps the
                 // conditional notice below byte-identical.
                 let mut printed = false;
+                let mut cat_first_byte_logged = false;
+                let (cat_send_ptr, cat_send_len) = shell_cat_send_ptr();
+                shell_print(cat_send_ptr, cat_send_len);
                 let outcome = shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Open, path, veridian_vfs_proto::types::VfsHandle::new(0), veridian_vfs_proto::types::OpenFlags::RDONLY.raw() as u64);
                 if matches!(outcome, ShellVfsSendOutcome::Sent { .. }) {
-                    if let ShellVfsRecvOutcome::Decoded {
-                        result_code,
-                        open_handle,
-                        ..
-                    } = shell_vfs_try_recv()
-                    {
-                        if result_code.raw() == 0 && open_handle.is_valid() {
+                    let (cat_sent_ptr, cat_sent_len) = shell_cat_sent_ptr();
+                    shell_print(cat_sent_ptr, cat_sent_len);
+                    let (cat_recv_ptr, cat_recv_len) = shell_cat_recv_ptr();
+                    shell_print(cat_recv_ptr, cat_recv_len);
+                    match shell_vfs_try_recv() {
+                        ShellVfsRecvOutcome::Decoded {
+                            result_code,
+                            open_handle,
+                            ..
+                        } if result_code.raw() == 0 && open_handle.is_valid() => {
+                            let (cat_open_ptr, cat_open_len) = shell_cat_open_ptr();
+                            shell_print(cat_open_ptr, cat_open_len);
                             loop {
                                 let read_outcome = shell_vfs_try_send(veridian_vfs_proto::ipc::VfsOpcode::Read, &[], open_handle, SHELL_VFS_DATA_BUF_BYTES as u64);
                                 if !matches!(read_outcome, ShellVfsSendOutcome::Sent { .. }) {
@@ -6013,6 +6326,25 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                                             unsafe { &*core::ptr::addr_of!(SHELL_VFS_DATA_BUF) };
                                         let mut i = 0usize;
                                         while i < data_len {
+                                            if !cat_first_byte_logged {
+                                                cat_first_byte_logged = true;
+                                                // `print` lives in init `.text`, which is not
+                                                // copied into the shell vspace. `shell_print`
+                                                // is in `.shell.text`.
+                                                if data_buf[i] == 0x41 {
+                                                    shell_print(
+                                                        &raw const *b"[shell] cat byte: A\n"
+                                                            as *const u8,
+                                                        20,
+                                                    );
+                                                } else {
+                                                    shell_print(
+                                                        &raw const *b"[shell] cat byte: ?\n"
+                                                            as *const u8,
+                                                        20,
+                                                    );
+                                                }
+                                            }
                                             shell_write_char(shell_shmem, data_buf[i]);
                                             i += 1;
                                         }
@@ -6029,7 +6361,22 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                                 let _ = shell_vfs_try_recv();
                             }
                         }
+                        ShellVfsRecvOutcome::Decoded { .. } => {
+                            let (cat_nopen_ptr, cat_nopen_len) = shell_cat_nopen_ptr();
+                            shell_print(cat_nopen_ptr, cat_nopen_len);
+                        }
+                        ShellVfsRecvOutcome::Unavailable => {
+                            let (cat_unav_ptr, cat_unav_len) = shell_cat_unav_ptr();
+                            shell_print(cat_unav_ptr, cat_unav_len);
+                        }
+                        ShellVfsRecvOutcome::DecodeFailed => {
+                            let (cat_decf_ptr, cat_decf_len) = shell_cat_decf_ptr();
+                            shell_print(cat_decf_ptr, cat_decf_len);
+                        }
                     }
+                } else {
+                    let (cat_unavail_ptr, cat_unavail_len) = shell_cat_unavail_ptr();
+                    shell_print(cat_unavail_ptr, cat_unavail_len);
                 }
                 if !printed {
                     shell_filecmds::write_conditional(&mut emit, b"cat")
@@ -6333,6 +6680,37 @@ fn cleanup_console_and_shell_resources(
     }
 }
 
+fn shell_boot_cat_observe() {
+    // Console resources are already revoked when this runs. The shell
+    // task, its shmem frame (still mapped here at 0x9300_0000), and
+    // CPTR_SHELL_NOTIF stay live. Push the line into the shell input
+    // queue and signal that notification, which is the object the
+    // shell waits on.
+    let shell_shmem = 0x9300_0000 as *mut SharedBuffer;
+    let q = unsafe { &raw mut (*shell_shmem).p2c as *mut ShmemQueue };
+    let cmd = b"cat /boot.txt\n";
+    let mut i = 0usize;
+    while i < cmd.len() {
+        while !shmem_push(q, cmd[i] as u64) {
+            yield_now();
+        }
+        i += 1;
+    }
+    unsafe {
+        syscall(SYS_SIGNAL, CPTR_SHELL_NOTIF, 0x1, 0, 0, 0);
+    }
+    // The console notification is revoked, so the shell's copied signal
+    // slot is empty and shell_write_char fills c2p. Drain it each yield
+    // or the repaint blocks at depth 128 and never runs the cat command.
+    let c2p = unsafe { &raw mut (*shell_shmem).c2p as *mut ShmemQueue };
+    let mut n = 0;
+    while n < 400 {
+        yield_now();
+        while shmem_pop(c2p).is_some() {}
+        n += 1;
+    }
+}
+
 fn con_simulate_type(con_notif: u64, s: &str) {
     let kb_shmem = 0x9100_0000 as *mut KbSharedBuffer;
     let q = unsafe { &mut (*kb_shmem).queue };
@@ -6351,6 +6729,28 @@ fn con_simulate_type(con_notif: u64, s: &str) {
 
 fn retype_phase6_frame(dest_cptr: u64) -> u64 {
     retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, dest_cptr)
+}
+
+/// Slot for page `page_idx` of the init `.text` prefix copied into the shell.
+/// Order is the free runs between the shell, VFS, rodata, vision, console,
+/// and phase-8 text caps. 332 pages, and no other slots.
+fn shell_text_prefix_slot(page_idx: u64) -> u64 {
+    const RANGES: [(u64, u64); 6] = [
+        (2104, 96),
+        (2360, 140),
+        (2034, 46),
+        (2084, 6),
+        (1190, 10),
+        (4052, 34),
+    ];
+    let mut rest = page_idx;
+    for (base, len) in RANGES {
+        if rest < len {
+            return base + rest;
+        }
+        rest -= len;
+    }
+    u64::MAX
 }
 
 fn validate_console_and_shell() -> bool {
@@ -6560,7 +6960,7 @@ fn validate_console_and_shell() -> bool {
 
     // Copy shell code pages
     let shell_payload_start = shell_payload_start_addr();
-    let shell_payload_end = shell_payload_end_inclusive_addr() + 1;
+    let shell_payload_end = core::ptr::addr_of!(__shell_end) as u64;
     let shell_payload_pages = ((shell_payload_end - shell_payload_start + 0xFFF) / 0x1000) as usize;
     if shell_payload_pages == 0 || shell_payload_pages > SHELL_CODE_MAX_PAGES {
         con_fail!("[init] shell payload pages count out of bounds\n");
@@ -6592,6 +6992,95 @@ fn validate_console_and_shell() -> bool {
         if vspace_map_frame(frame_slot, shell_vspace, target_vaddr, FRAME_MAP_EXEC) == u64::MAX {
             con_fail!("[init] shell code vspace map failed\n");
         }
+    }
+
+    // LineEditor calls the echo-payload memset. memcpy sits on the same
+    // page. Map that one page into the shell vspace only.
+    let memset_addr: u64;
+    unsafe {
+        core::arch::asm!(
+            "lea {out}, [rip + {mem_sym}]",
+            out = out(reg) memset_addr,
+            mem_sym = sym memset,
+            options(nostack, preserves_flags)
+        );
+    }
+    let memops_page = memset_addr & !0xfff;
+    if retype_phase6_frame(CPTR_SHELL_MEMOPS_FRAME) == u64::MAX {
+        con_fail!("[init] shell memops frame retype failed\n");
+    }
+    if frame_map(CPTR_SHELL_MEMOPS_FRAME, TEST_FRAME_VADDR, FRAME_MAP_WRITE) == u64::MAX {
+        con_fail!("[init] shell memops frame local map failed\n");
+    }
+    unsafe {
+        copy_page(TEST_FRAME_VADDR as *mut u8, memops_page as *const u8);
+    }
+    if frame_unmap(CPTR_SHELL_MEMOPS_FRAME) == u64::MAX {
+        con_fail!("[init] shell memops frame local unmap failed\n");
+    }
+    if vspace_map_frame(
+        CPTR_SHELL_MEMOPS_FRAME,
+        shell_vspace,
+        memops_page,
+        FRAME_MAP_EXEC,
+    ) == u64::MAX
+    {
+        con_fail!("[init] shell memops vspace map failed\n");
+    }
+
+    // Cat calls into init .text (EscState, the wire codec, shell_filecmds).
+    // Copy that prefix into the shell at the same VAs. The loader-image
+    // untyped supplies pages until it is empty; the frame untyped supplies
+    // the rest. A later frame-untyped miss keeps the pages already mapped.
+    const SHELL_TEXT_PREFIX_START: u64 = 0x400000;
+    const SHELL_TEXT_PREFIX_END: u64 = 0x54c000;
+    let prefix_pages = (SHELL_TEXT_PREFIX_END - SHELL_TEXT_PREFIX_START) / 0x1000;
+    let mut page_idx = 0u64;
+    let mut prefix_from_frame_untyped = false;
+    while page_idx < prefix_pages {
+        let frame_slot = shell_text_prefix_slot(page_idx);
+        let src = SHELL_TEXT_PREFIX_START + page_idx * 0x1000;
+        if frame_slot == u64::MAX {
+            print("[init] shell text prefix retype failed slot ");
+            print_u64(frame_slot);
+            print("\n");
+            con_fail!("[init] shell text prefix retype failed\n");
+        }
+        if !prefix_from_frame_untyped
+            && retype_frame_4k_from_into(CPTR_LOADER_IMAGE_UNTYPED, frame_slot) == u64::MAX
+        {
+            prefix_from_frame_untyped = true;
+        }
+        if prefix_from_frame_untyped
+            && retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX
+        {
+            print("[init] shell text prefix retype failed slot ");
+            print_u64(frame_slot);
+            print("\n");
+            break;
+        }
+        if frame_map(frame_slot, TEST_FRAME_VADDR, FRAME_MAP_WRITE) == u64::MAX {
+            print("[init] shell text prefix local map failed slot ");
+            print_u64(frame_slot);
+            print("\n");
+            con_fail!("[init] shell text prefix local map failed\n");
+        }
+        unsafe {
+            copy_page(TEST_FRAME_VADDR as *mut u8, src as *const u8);
+        }
+        if frame_unmap(frame_slot) == u64::MAX {
+            print("[init] shell text prefix local unmap failed slot ");
+            print_u64(frame_slot);
+            print("\n");
+            con_fail!("[init] shell text prefix local unmap failed\n");
+        }
+        if vspace_map_frame(frame_slot, shell_vspace, src, FRAME_MAP_EXEC) == u64::MAX {
+            print("[init] shell text prefix vspace map failed slot ");
+            print_u64(frame_slot);
+            print("\n");
+            con_fail!("[init] shell text prefix vspace map failed\n");
+        }
+        page_idx += 1;
     }
 
     // Copy parent's .rodata pages to console server
@@ -6692,10 +7181,84 @@ fn validate_console_and_shell() -> bool {
     }
     shell_tcb = true;
 
+    // LineEditor::new subtracts 0xaa8 from a caller frame that already
+    // fills the one-page auto stack. Four writable pages, shell vspace
+    // only. The kernel still leaves its own guard page unmapped.
+    for page_idx in 0..SHELL_STACK_PAGES {
+        let frame_slot = CPTR_SHELL_STACK_FRAME_BASE + page_idx as u64;
+        if retype_phase6_frame(frame_slot) == u64::MAX {
+            con_fail!("[init] shell stack frame retype failed\n");
+        }
+        let target_vaddr = SHELL_STACK_BASE + (page_idx as u64 * 0x1000);
+        if vspace_map_frame(frame_slot, shell_vspace, target_vaddr, FRAME_MAP_WRITE) == u64::MAX {
+            con_fail!("[init] shell stack vspace map failed\n");
+        }
+    }
+
+    // Private frames at the shell VFS buffer VAs. Init keeps its own
+    // .bss pages; these are new frames in the shell vspace only.
+    let mut buf_pages = [0u64; 8];
+    let mut buf_page_count = 0usize;
+    let buf_ranges = [
+        (
+            core::ptr::addr_of!(SHELL_VFS_DATA_BUF) as u64,
+            SHELL_VFS_DATA_BUF_BYTES as u64,
+        ),
+        (
+            core::ptr::addr_of!(SHELL_VFS_TRAILER_BUF) as u64,
+            SHELL_VFS_TRAILER_BUF_BYTES as u64,
+        ),
+    ];
+    let mut range_idx = 0usize;
+    while range_idx < buf_ranges.len() {
+        let (base, len) = buf_ranges[range_idx];
+        range_idx += 1;
+        if len == 0 {
+            continue;
+        }
+        let end = base + len;
+        let mut page = base & !0xfff;
+        while page < end {
+            let mut seen = false;
+            let mut seen_idx = 0usize;
+            while seen_idx < buf_page_count {
+                if buf_pages[seen_idx] == page {
+                    seen = true;
+                    break;
+                }
+                seen_idx += 1;
+            }
+            if !seen {
+                if buf_page_count >= buf_pages.len() {
+                    con_fail!("[init] shell vfs buf pages out of bounds\n");
+                }
+                buf_pages[buf_page_count] = page;
+                buf_page_count += 1;
+            }
+            page += 0x1000;
+        }
+    }
+    let mut buf_idx = 0usize;
+    while buf_idx < buf_page_count {
+        let frame_slot = CPTR_SHELL_VFS_BUF_FRAME_BASE + buf_idx as u64;
+        if frame_slot >= CPTR_SHELL_VFS_BUF_FRAME_LIMIT {
+            con_fail!("[init] shell vfs buf slots exhausted\n");
+        }
+        if retype_phase6_frame(frame_slot) == u64::MAX {
+            con_fail!("[init] shell vfs buf frame retype failed\n");
+        }
+        if vspace_map_frame(frame_slot, shell_vspace, buf_pages[buf_idx], FRAME_MAP_WRITE)
+            == u64::MAX
+        {
+            con_fail!("[init] shell vfs buf vspace map failed\n");
+        }
+        buf_idx += 1;
+    }
+
     let shell_stack = tcb_configure(
         CPTR_SHELL_TCB,
         shell_entry_addr(),
-        0,
+        0x6fff_4000,
         shell_vspace,
         CPTR_SHELL_CSPACE_ROOT,
     );

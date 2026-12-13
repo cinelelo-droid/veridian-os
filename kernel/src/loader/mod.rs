@@ -155,7 +155,10 @@ pub fn spawn_user_process(
     #[cfg(not(feature = "r01c2-smp-migration"))]
     let stack_tops = [VirtAddr(0x7000_0000_0000), VirtAddr(0x7000_0001_0000)];
     for &stack_top in &stack_tops {
-        map_user_stack(&mut vspace, stack_top, 4, cache_color);
+        // init-tx holds VfsServer::new (160 KiB) and MountRegistry::new
+        // (256 KiB) on top of boot_vfs_server. Later stacks stay at 4 pages.
+        let stack_pages = if stack_top.0 == 0x7000_0000_0000 { 256 } else { 4 };
+        map_user_stack(&mut vspace, stack_top, stack_pages, cache_color);
         serial_println!("[LOADER] User stack allocated at {:#x}", stack_top.0);
     }
 

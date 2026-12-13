@@ -85,6 +85,7 @@ pub struct KeyEvent {
 }
 
 impl KeyEvent {
+    #[unsafe(link_section = ".shell.text")]
     const fn none() -> Self {
         KeyEvent {
             line_changed: false,
@@ -94,6 +95,7 @@ impl KeyEvent {
         }
     }
 
+    #[unsafe(link_section = ".shell.text")]
     fn or(self, other: Self) -> Self {
         KeyEvent {
             line_changed: self.line_changed || other.line_changed,
@@ -152,6 +154,7 @@ pub struct LineEditor {
 
 impl LineEditor {
     /// Empty editor: blank line, no history, ground parser state.
+    #[unsafe(link_section = ".shell.text")]
     pub const fn new() -> Self {
         LineEditor {
             line: [0u8; LINE_MAX],
@@ -171,31 +174,37 @@ impl LineEditor {
     }
 
     /// Current line bytes (`len <= LINE_MAX` always).
+    #[unsafe(link_section = ".shell.text")]
     pub fn line(&self) -> &[u8] {
         &self.line[..self.len]
     }
 
     /// Current line length in bytes.
+    #[unsafe(link_section = ".shell.text")]
     pub fn len(&self) -> usize {
         self.len
     }
 
     /// True when the line holds no bytes.
+    #[unsafe(link_section = ".shell.text")]
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
 
     /// Cursor byte offset. Invariant: `0 <= cursor <= len` after every byte.
+    #[unsafe(link_section = ".shell.text")]
     pub fn cursor(&self) -> usize {
         self.cursor
     }
 
     /// Number of history entries held (`0 <= n <= HISTORY_CAP`).
+    #[unsafe(link_section = ".shell.text")]
     pub fn history_len(&self) -> usize {
         self.count
     }
 
     /// Oldest-to-newest history entry `i`, or `None` when out of range.
+    #[unsafe(link_section = ".shell.text")]
     pub fn history_entry(&self, i: usize) -> Option<&[u8]> {
         if i < self.count {
             Some(&self.entries[i][..self.entry_lens[i]])
@@ -205,12 +214,14 @@ impl LineEditor {
     }
 
     /// True while a recalled entry is displayed (before the first edit).
+    #[unsafe(link_section = ".shell.text")]
     pub fn is_browsing(&self) -> bool {
         self.browse.is_some()
     }
 
     /// True when a partial escape sequence is still buffered (a lone `ESC`
     /// or an unterminated CSI awaiting its final byte).
+    #[unsafe(link_section = ".shell.text")]
     pub fn has_pending_escape(&self) -> bool {
         self.esc != EscState::Ground
     }
@@ -218,11 +229,13 @@ impl LineEditor {
     /// Drop a buffered partial escape (treat a trailing lone `ESC` as a
     /// no-op). Normal feeds never need this; it exists for tests and for a
     /// guest idle-timeout flush.
+    #[unsafe(link_section = ".shell.text")]
     pub fn discard_pending_escape(&mut self) {
         self.esc = EscState::Ground;
     }
 
     /// Last submitted line bytes, while pending (until the next submit).
+    #[unsafe(link_section = ".shell.text")]
     pub fn submitted(&self) -> Option<&[u8]> {
         if self.submit_pending {
             Some(&self.submit[..self.submit_len])
@@ -232,11 +245,13 @@ impl LineEditor {
     }
 
     /// Debug invariant for tests: `cursor <= len <= LINE_MAX`.
+    #[unsafe(link_section = ".shell.text")]
     pub fn check_invariant(&self) -> bool {
         self.cursor <= self.len && self.len <= LINE_MAX
     }
 
     /// Feed one keystroke byte; returns its outcome.
+    #[unsafe(link_section = ".shell.text")]
     pub fn feed_byte(&mut self, b: u8) -> KeyEvent {
         match self.esc {
             EscState::Ground => self.feed_ground(b),
@@ -248,6 +263,7 @@ impl LineEditor {
 
     /// Feed a byte slice (a partial CSI may span calls); returns the OR of
     /// the per-byte outcomes.
+    #[unsafe(link_section = ".shell.text")]
     pub fn feed(&mut self, bytes: &[u8]) -> KeyEvent {
         let mut acc = KeyEvent::none();
         for &b in bytes {
@@ -268,6 +284,7 @@ impl LineEditor {
     /// hold in the guest. Boundary no-ops the editor recognizes
     /// (`Ctrl-A` at column 0, backspace at cursor 0, clamped movement,
     /// printable at [`LINE_MAX`]) are likewise editor-consumed.
+    #[unsafe(link_section = ".shell.text")]
     pub fn route_byte(&mut self, b: u8) -> KeyRoute {
         let pending_before = self.has_pending_escape();
         let ev = self.feed_byte(b);
@@ -291,6 +308,7 @@ impl LineEditor {
         KeyRoute::FallbackAppended
     }
 
+    #[unsafe(link_section = ".shell.text")]
     fn feed_ground(&mut self, b: u8) -> KeyEvent {
         match b {
             // Ctrl-A: jump to start of line.
@@ -402,6 +420,7 @@ impl LineEditor {
         }
     }
 
+    #[unsafe(link_section = ".shell.text")]
     fn feed_esc(&mut self, b: u8) -> KeyEvent {
         match b {
             b'[' => {
@@ -428,6 +447,7 @@ impl LineEditor {
         }
     }
 
+    #[unsafe(link_section = ".shell.text")]
     fn feed_csi(&mut self, b: u8) -> KeyEvent {
         match b {
             // Parameter / intermediate bytes: stay, emit nothing.
@@ -464,6 +484,7 @@ impl LineEditor {
         }
     }
 
+    #[unsafe(link_section = ".shell.text")]
     fn feed_ss3(&mut self, b: u8) -> KeyEvent {
         match b {
             b'A' => {
@@ -499,6 +520,7 @@ impl LineEditor {
         }
     }
 
+    #[unsafe(link_section = ".shell.text")]
     fn move_left(&mut self) -> KeyEvent {
         if self.cursor > 0 {
             self.cursor -= 1;
@@ -511,6 +533,7 @@ impl LineEditor {
         }
     }
 
+    #[unsafe(link_section = ".shell.text")]
     fn move_right(&mut self) -> KeyEvent {
         if self.cursor < self.len {
             self.cursor += 1;
@@ -525,10 +548,12 @@ impl LineEditor {
 
     /// First content edit after a recall detaches the line: later submit
     /// commits the edited line as a NEW entry, original preserved.
+    #[unsafe(link_section = ".shell.text")]
     fn detach(&mut self) {
         self.browse = None;
     }
 
+    #[unsafe(link_section = ".shell.text")]
     fn stash_draft(&mut self) {
         let mut i = 0;
         while i < self.len {
@@ -538,6 +563,7 @@ impl LineEditor {
         self.draft_len = self.len;
     }
 
+    #[unsafe(link_section = ".shell.text")]
     fn recall(&mut self, idx: usize) {
         let n = self.entry_lens[idx];
         let mut i = 0;
@@ -550,6 +576,7 @@ impl LineEditor {
         self.browse = Some(idx);
     }
 
+    #[unsafe(link_section = ".shell.text")]
     fn history_up(&mut self) -> KeyEvent {
         if self.count == 0 {
             return KeyEvent::none();
@@ -578,6 +605,7 @@ impl LineEditor {
         }
     }
 
+    #[unsafe(link_section = ".shell.text")]
     fn history_down(&mut self) -> KeyEvent {
         match self.browse {
             None => KeyEvent::none(),
@@ -607,6 +635,7 @@ impl LineEditor {
         }
     }
 
+    #[unsafe(link_section = ".shell.text")]
     fn push_history(&mut self) {
         if self.count < HISTORY_CAP {
             let at = self.count;
@@ -641,6 +670,7 @@ impl LineEditor {
 }
 
 impl Default for LineEditor {
+    #[unsafe(link_section = ".shell.text")]
     fn default() -> Self {
         Self::new()
     }

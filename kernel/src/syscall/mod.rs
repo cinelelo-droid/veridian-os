@@ -219,12 +219,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                     // T4c.1: revalidate the popped receiver before any deposit or
                     // state write. If the slot was reused, do not touch the new TCB.
-                    let revalidated =
-                        scheduler::with_tcb_mut(receiver.idx, |tcb| (tcb.generation, tcb.state));
-                    if !matches!(
-                        revalidated,
-                        Some((g, ThreadState::BlockedOnReceive)) if g == receiver.generation
-                    ) {
+                    let revalidated = scheduler::with_tcb_mut(receiver.idx, |tcb| {
+                        tcb.generation == receiver.generation
+                            && crate::ipc::endpoint::IpcEndpoint::is_recv_waiter(
+                                tcb.state,
+                                tcb.switch_out.as_ref(),
+                            )
+                    })
+                    .unwrap_or(false);
+                    if !revalidated {
                         crate::serial_println!(
                             "[SYSCALL] SYS_SEND: receiver slot {} reused before delivery",
                             receiver.idx
@@ -273,8 +276,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         scheduler::with_tcb_mut(sender_idx, |tcb| tcb.generation).unwrap_or(0);
                     let stored = scheduler::with_tcb_mut(receiver.idx, |tcb| {
                         if tcb.generation != receiver.generation
-                            || tcb.state != ThreadState::BlockedOnReceive
                             || tcb.dying
+                            || !crate::ipc::endpoint::IpcEndpoint::is_recv_waiter(
+                                tcb.state,
+                                tcb.switch_out.as_ref(),
+                            )
                         {
                             return false;
                         }
@@ -309,7 +315,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
-                    scheduler::unblock_thread_exact(receiver.idx, receiver.generation);
+                    let woke =
+                        scheduler::unblock_thread_exact(receiver.idx, receiver.generation);
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECEIVER_AFTER_WAKE",
@@ -317,17 +324,44 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
+                    if !woke {
+                        crate::serial_println!("[ipc] wake fail idx={}", receiver.idx);
+                        return u64::MAX;
+                    }
+                    if extra_words == 7 {
+                        crate::serial_println!("[ipc] send ok idx={}", receiver.idx);
+                    }
                     0
                 }
                 SendResult::Blocked => {
-                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                    if extra_words == 7 {
+                        if let Some(idx) = scheduler::current_thread_idx() {
+                            crate::serial_println!("[ipc] send park idx={}", idx);
+                        }
+                    }
+                    arm_ipc_timeout_from_frame(frame);
+                    scheduler::block_current(ThreadState::BlockedOnSend);
+                    if ipc_timed_out() {
+                        return SYS_ERR_IPC_TIMEOUT;
+                    }
                     let resumed_idx = match scheduler::current_thread_idx() {
                         Some(idx) => idx,
                         None => return u64::MAX,
                     };
-                    scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.pending_send_error.take())
-                        .flatten()
-                        .unwrap_or(0)
+                    let resumed_error =
+                        scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.pending_send_error.take())
+                            .flatten()
+                            .unwrap_or(0);
+                    if resumed_error == 0 && extra_words == 7 {
+                        let resumed_state = scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.state)
+                            .unwrap_or(ThreadState::Inactive);
+                        crate::serial_println!(
+                            "[ipc] send resume idx={} state={:?}",
+                            resumed_idx,
+                            resumed_state
+                        );
+                    }
+                    resumed_error
                 }
             }
         }
@@ -408,6 +442,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     sender_generation,
                     message,
                 } => {
+                    if receiver_idx == 17 {
+                        crate::serial_println!("[ipc] recv took s={}", sender_idx);
+                    }
                     let Some(sender) = sender else {
                         crate::serial_println!("[SYSCALL] SYS_RECV: lost popped sender");
                         return u64::MAX;
@@ -419,11 +456,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                     // T4c.4: revalidate the popped sender before any deposit or
                     // state write.
-                    let revalidated = scheduler::with_tcb_mut(sender_idx, |tcb| {
-                        tcb.generation == sender.generation
-                            && tcb.state == ThreadState::BlockedOnSend
+                    let (revalidated, fault_sender) = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                        if tcb.generation != sender.generation {
+                            return (false, false);
+                        }
+                        let fault_sender = crate::ipc::endpoint::IpcEndpoint::is_fault_sender(
+                            tcb.state,
+                            tcb.switch_out.as_ref(),
+                        );
+                        (
+                            tcb.state == ThreadState::BlockedOnSend || fault_sender,
+                            fault_sender,
+                        )
                     })
-                    .unwrap_or(false);
+                    .unwrap_or((false, false));
                     if !revalidated {
                         crate::serial_println!(
                             "[SYSCALL] SYS_RECV: sender slot {} reused before delivery",
@@ -448,7 +494,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     true
                                 })
                                 .unwrap_or(false);
-                                if stored {
+                                if stored && !fault_sender {
                                     scheduler::unblock_thread_exact(
                                         sender_idx,
                                         sender_generation,
@@ -508,7 +554,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         if !receiver_ok {
                             return u64::MAX;
                         }
-                    } else {
+                    } else if !fault_sender {
                         scheduler::unblock_thread_exact(sender_idx, sender_generation);
                     }
 
@@ -536,6 +582,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         );
                         return SYS_ERR_IPC_COPYOUT;
                     }
+                    if receiver_idx == 17 {
+                        crate::serial_println!("[ipc] recv out");
+                    }
                     message.words[0]
                 }
                 ReceiveResult::Blocked => {
@@ -553,7 +602,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         None,
                         Some(receiver_idx),
                     );
-                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                    if receiver_idx == 17 {
+                        crate::serial_println!("[ipc] recv park");
+                    }
+                    arm_ipc_timeout_from_frame(frame);
+                    scheduler::block_current(ThreadState::BlockedOnReceive);
+                    if ipc_timed_out() {
+                        return SYS_ERR_IPC_TIMEOUT;
+                    }
                     let resumed_idx = match scheduler::current_thread_idx() {
                         Some(idx) => idx,
                         None => {
@@ -582,6 +638,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     let pending =
                         scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
                             .and_then(|v| v);
+                    if pending.is_some() {
+                        crate::serial_println!("[ipc] recv back");
+                    } else {
+                        crate::serial_println!("[ipc] recv empty");
+                    }
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "PENDING_AFTER_TAKE",
@@ -590,9 +651,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         Some(resumed_idx),
                     );
                     let Some(pending) = pending else {
-                        // Woken up without pending IPC. Might be fastpath direct copy
-                        // or other valid wake up. Preserve the frame.
-                        return unsafe { core::ptr::read_volatile(&frame.rax) };
+                        // No copyout ran. frame.rax is still the SYS_RECV
+                        // number, and userspace stores that as word0 of a
+                        // zeroed RecvOutput. That is not a message.
+                        return u64::MAX;
                     };
 
                     let is_syscall = scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
@@ -612,6 +674,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     })
                     .unwrap_or(false);
 
+                    let fault_sender = scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
+                        tcb.generation == pending.sender_generation
+                            && crate::ipc::endpoint::IpcEndpoint::is_fault_sender(
+                                tcb.state,
+                                tcb.switch_out.as_ref(),
+                            )
+                    })
+                    .unwrap_or(false);
                     if is_syscall {
                         let sender_ok = scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
                             if tcb.generation != pending.sender_generation
@@ -642,11 +712,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         if !reply_ok {
                             return u64::MAX;
                         }
-                    } else {
-                        scheduler::unblock_thread_exact(
-                            pending.sender_idx,
-                            pending.sender_generation,
-                        );
+                    } else if !fault_sender {
+                        // A later SYS_SEND from the same thread is a queued
+                        // frame and must stay blocked.
                     }
 
                     let Some(sender_tid) = thread_tid(pending.sender_idx) else {
@@ -3280,9 +3348,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // staged copy instead of tcb.ipc_badge.
             msg.badge = endpoint_cap.badge;
 
-            let receiver =
-                crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| ep.pop_recv())
-                    .flatten();
+            let receiver = crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                // Same rule as IpcEndpoint::send: the caller is not a
+                // receiver of its own send. Unlink that head and keep walking.
+                let mut hops = 0;
+                loop {
+                    if hops >= scheduler::MAX_THREADS {
+                        break None;
+                    }
+                    hops += 1;
+                    match ep.pop_recv() {
+                        Some(peer) if peer.idx == sender_idx => continue,
+                        other => break other,
+                    }
+                }
+            })
+            .flatten();
 
             if let Some(crate::ipc::endpoint::PoppedPeer {
                 idx: rx_idx,
@@ -3292,10 +3373,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 // T4c.2: revalidate the popped receiver before setting reply_thread
                 // or accessing its saved SyscallFrame.
                 let tcb_snapshot = scheduler::with_tcb_mut(rx_idx, |tcb| {
-                    (tcb.is_migrating, tcb.generation, tcb.state)
+                    (
+                        tcb.is_migrating,
+                        tcb.generation,
+                        crate::ipc::endpoint::IpcEndpoint::is_recv_waiter(
+                            tcb.state,
+                            tcb.switch_out.as_ref(),
+                        ),
+                    )
                 });
                 let revalidated = match tcb_snapshot {
-                    Some((_, g, ThreadState::BlockedOnReceive)) if g == rx_gen => true,
+                    Some((_, g, true)) if g == rx_gen => true,
                     _ => false,
                 };
                 if !revalidated {
@@ -3319,8 +3407,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                 let rx_frame_addr = scheduler::with_tcb_mut(rx_idx, |tcb| {
                     if tcb.generation != rx_gen
-                        || tcb.state != ThreadState::BlockedOnReceive
                         || tcb.dying
+                        || !crate::ipc::endpoint::IpcEndpoint::is_recv_waiter(
+                            tcb.state,
+                            tcb.switch_out.as_ref(),
+                        )
                     {
                         return 0;
                     }
@@ -3359,8 +3450,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         );
                         let stored = scheduler::with_tcb_mut(rx_idx, |tcb| {
                             if tcb.generation != rx_gen
-                                || tcb.state != ThreadState::BlockedOnReceive
                                 || tcb.dying
+                                || !crate::ipc::endpoint::IpcEndpoint::is_recv_waiter(
+                                    tcb.state,
+                                    tcb.switch_out.as_ref(),
+                                )
                             {
                                 return false;
                             }

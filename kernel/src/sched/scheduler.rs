@@ -2341,7 +2341,7 @@ pub fn yield_now() {
 pub fn block_current(state: ThreadState) {
     let irq_was_enabled = disable_interrupts();
     let cpu = crate::mm::tlb::current_cpu_index();
-    let mut timeout_won = false;
+    let mut timed_out_idx: Option<usize> = None;
     let pending = {
         let mut q = CORE_QUEUES[cpu].lock();
         if let Some(cur_idx) = q.current {
@@ -2355,19 +2355,28 @@ pub fn block_current(state: ThreadState) {
                     );
                     // A deadline may expire between arm_ipc_timeout and this
                     // call; the timer event is already gone. Do not block.
-                    if is_ipc
-                        && (entry.tcb.ipc_timed_out
-                            || (entry.tcb.ipc_deadline != 0
-                                && q.local_ticks >= entry.tcb.ipc_deadline))
-                    {
+                    // A pending delivery already stored wins over that
+                    // deadline, the same rule the timer purge uses.
+                    let deadline_due = entry.tcb.ipc_timed_out
+                        || (entry.tcb.ipc_deadline != 0
+                            && q.local_ticks >= entry.tcb.ipc_deadline);
+                    let delivery_won = match entry.tcb.state {
+                        ThreadState::BlockedOnReceive => entry.tcb.pending_ipc.is_some(),
+                        ThreadState::BlockedOnSend => entry.tcb.pending_send_error.is_some(),
+                        _ => false,
+                    };
+                    if is_ipc && deadline_due && delivery_won {
+                        entry.tcb.ipc_deadline = 0;
+                        entry.tcb.ipc_timed_out = false;
+                    }
+                    if is_ipc && deadline_due && !delivery_won {
                         entry.tcb.ipc_timed_out = true;
                         entry.tcb.ipc_deadline = 0;
-                        timeout_won = true;
+                        timed_out_idx = Some(cur_idx);
                         // The endpoint already published the wait state. The
                         // timeout is the single observable result, so undo the
-                        // early publication and discard an unobservable
-                        // pending delivery (caps deposited by a transfer stay
-                        // per the C3 contract).
+                        // early publication. The waiter is unlinked after
+                        // CORE_QUEUES is dropped (CAP_SPACE must not nest).
                         if entry.tcb.state.is_blocked() {
                             entry.tcb.state = ThreadState::Running;
                         }
@@ -2407,11 +2416,13 @@ pub fn block_current(state: ThreadState) {
             None
         }
     };
+    if let Some(idx) = timed_out_idx {
+        crate::cap::space::remove_thread_from_ipc_queues(idx);
+    }
     if let Some(pending) = pending {
         execute_switch(pending);
     }
     restore_interrupts(irq_was_enabled);
-    let _ = timeout_won;
 }
 
 /// C1 (PLAN-PHASE7 7.4): arm the current thread's IPC-block timeout.
@@ -2519,6 +2530,13 @@ pub fn unblock_thread_exact(thread_idx: usize, generation: u64) -> bool {
             ThreadState::BlockedOnSend
             | ThreadState::BlockedOnReceive
             | ThreadState::BlockedOnNotification => {
+                // An endpoint receive becomes runnable only after the reply
+                // has been stored. A notification signal must not finish it.
+                if entry.tcb.state == ThreadState::BlockedOnReceive
+                    && entry.tcb.pending_ipc.is_none()
+                {
+                    return false;
+                }
                 if entry.tcb.active_on_cpu.is_some() {
                     // The endpoint published the wait state but block_current
                     // has not installed the SwitchingOut fence yet. Defer the

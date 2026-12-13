@@ -23,6 +23,7 @@ const ROOT_UNTYPED_SLOT: usize = 1;
 const ROOT_IOPORT_SLOT: usize = 2;
 const ROOT_INTERRUPT_SLOT: usize = 3;
 const ROOT_FRAME_UNTYPED_SLOT: usize = 23;
+const ROOT_LOADER_IMAGE_UNTYPED_SLOT: usize = 29;
 const ROOT_POLICY_SLOT: usize = 30;
 // 4 MiB pools: PMM fragmentation at INIT bootstrap time cannot guarantee an
 // order-11 (8 MiB) buddy block, so orders stay at the buddy-safe maximum.
@@ -574,6 +575,21 @@ impl CapabilitySpace {
         let frame_ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, frame_ut_id);
         self.insert_cap_slot(root_cnode_id, ROOT_FRAME_UNTYPED_SLOT, frame_ut_cap)?;
 
+        // Second 4 MiB pool for loader image frames (PT_LOAD, safetensors,
+        // scratch, and stacks). Slot 23 stays the validation-frame untyped.
+        let image_ut_base = crate::mm::pmm::PMM
+            .lock()
+            .allocate(FRAME_UNTYPED_ORDER)
+            .ok_or("failed to allocate loader image untyped memory")?;
+        let image_ut_id = self
+            .alloc_untyped(UntypedMemory::new(image_ut_base, frame_ut_size_bits))?;
+        let image_ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, image_ut_id);
+        self.insert_cap_slot(
+            root_cnode_id,
+            ROOT_LOADER_IMAGE_UNTYPED_SLOT,
+            image_ut_cap,
+        )?;
+
         // ADR-0005 memory-grant pool: five buddy-safe 4 MiB untypeds the
         // loader uses to pre-provision child heaps and worker stacks, so
         // children never need the uncapped anon-mapping concession.
@@ -599,13 +615,21 @@ impl CapabilitySpace {
         let policy_cap = Capability::new(CapType::Policy, CapRights::ALL, 0);
         self.insert_cap_slot(root_cnode_id, ROOT_POLICY_SLOT, policy_cap)?;
 
-        // Expose a Reserved/MMIO physical region as Untyped at slot 20
+        // Expose a Reserved/MMIO physical region as Untyped at slot 20.
+        // BootloaderReclaimable is RAM, and the first non-Usable region can
+        // be that reclaimable range. A 4 KiB window the RAM check accepts is
+        // not MMIO, and a shorter region cannot back the window.
         let mut found_reserved = false;
         let boot_info = unsafe { crate::BOOT_INFO };
         if let Some(info) = boot_info {
             let regions = info.memory_map.regions();
             for region in regions {
-                if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
+                if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable
+                    && region.kind
+                        != veridian_shared::boot_info::MemoryRegionKind::BootloaderReclaimable
+                    && region.size >= 4096
+                    && !is_address_in_usable_ram(region.start, 4096)
+                {
                     let base = region.start;
                     let size_bits = 12; // 4 KiB
                     if let Ok(ut_id) = self.alloc_untyped(UntypedMemory::new(
@@ -627,17 +651,19 @@ impl CapabilitySpace {
         }
         if !found_reserved {
             let base = 0xFEC00000u64;
-            let size_bits = 12;
-            let ut_id = self.alloc_untyped(UntypedMemory::new(
-                crate::mm::address::PhysAddr::new(base),
-                size_bits,
-            ))?;
-            let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
-            self.insert_cap_slot(root_cnode_id, 20, ut_cap)?;
-            crate::serial_println!(
-                "[CAP] Created fallback MMIO/Reserved Untyped at slot 20 for phys {0:#x}",
-                base
-            );
+            if !is_address_in_usable_ram(base, 4096) {
+                let size_bits = 12;
+                let ut_id = self.alloc_untyped(UntypedMemory::new(
+                    crate::mm::address::PhysAddr::new(base),
+                    size_bits,
+                ))?;
+                let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
+                self.insert_cap_slot(root_cnode_id, 20, ut_cap)?;
+                crate::serial_println!(
+                    "[CAP] Created fallback MMIO/Reserved Untyped at slot 20 for phys {0:#x}",
+                    base
+                );
+            }
         }
 
         // Expose the UEFI Framebuffer as Untyped at slot 21
@@ -1412,10 +1438,15 @@ pub fn is_address_in_usable_ram(phys_addr: u64, size: u64) -> bool {
     if let Some(info) = boot_info {
         let regions = info.memory_map.regions();
         for region in regions {
-            if region.kind == veridian_shared::boot_info::MemoryRegionKind::Usable {
-                if phys_addr >= region.start && phys_addr + size <= region.start + region.size {
-                    return true;
-                }
+            let reclaimable =
+                region.kind == veridian_shared::boot_info::MemoryRegionKind::Usable
+                    || region.kind
+                        == veridian_shared::boot_info::MemoryRegionKind::BootloaderReclaimable;
+            if reclaimable
+                && phys_addr >= region.start
+                && phys_addr + size <= region.start + region.size
+            {
+                return true;
             }
         }
     }

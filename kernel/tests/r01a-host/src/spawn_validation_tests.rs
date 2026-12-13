@@ -7556,8 +7556,8 @@ fn arg_block_cspace_destroy_untyped_overlap_hardening_pin() {
     );
     assert_eq!(
         space.matches("UntypedMemory::new(").count(),
-        6,
-        "untypeds are minted only at the six create_root_cspace sites (buddy-disjoint PMM blocks, one reserved-region page, one framebuffer range)"
+        7,
+        "untypeds are minted only at the seven create_root_cspace sites (buddy-disjoint PMM blocks, one reserved-region page, one framebuffer range)"
     );
     let root = window_from(
         &space,
@@ -7888,8 +7888,8 @@ fn arg_block_cspace_destroy_overlap_saturating_hardening_pin() {
 // passes vacuously, and frees only the root. So the overflow
 // asymmetry is partial-free plus leak, not double-free.
 // Reachability census (links pinned below): distinct untypeds are
-// minted only in create_root_cspace (six UntypedMemory::new sites;
-// Minimal mints 1, SystemManager at most 9), retype cannot mint an
+// minted only in create_root_cspace (seven UntypedMemory::new sites;
+// Minimal mints 1, SystemManager at most 10), retype cannot mint an
 // Untyped (validate_retype_request has no Untyped arm), and
 // copy/mint only duplicate an existing cap. But duplication plus
 // IPC extra-cap deposit (at most 3 per message, type rules cover
@@ -8007,8 +8007,8 @@ fn arg_block_cspace_destroy_untyped_range_cap_preflight_pin() {
     // passes Untyped caps three at a time with no type refusal.
     assert_eq!(
         space.matches("UntypedMemory::new(").count(),
-        6,
-        "distinct untypeds are minted only at the six create_root_cspace sites"
+        7,
+        "distinct untypeds are minted only at the seven create_root_cspace sites"
     );
     assert!(
         space.contains("const MAX_REGISTRY_UNTYPEDS: usize = 256;"),

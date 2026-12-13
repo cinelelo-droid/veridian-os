@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# R0.2B-I.3A-R2 QEMU/KVM runtime runner (WSL-friendly).
+# R0.2B-I.3A-R2 QEMU runtime runner (WSL-friendly).
 #
-# Builds kernel features into a temporary ESP under RUN_ROOT and boots with:
-#   -accel kvm -cpu host,migratable=off -machine q35
+# Builds kernel features into a temporary ESP under RUN_ROOT and boots with
+# host acceleration when probes allow, otherwise TCG (see boot_backend.sh):
+#   KVM: -accel kvm -cpu host,migratable=off -machine q35
+#   TCG: -accel tcg -cpu qemu64 -machine q35
 #
 # Defaults to --features r02b-i3ar2-linearizable and --smp 1. Supports
 # --repeat N for multi-iteration evidence (each iteration writes its own serial
@@ -88,9 +90,15 @@ command -v uname >/dev/null || die "uname not found"
 command -v lscpu >/dev/null || die "lscpu not found"
 command -v uptime >/dev/null || die "uptime not found"
 
-[[ -e /dev/kvm ]] || die "HostKvmUnavailable: /dev/kvm not found"
-test -r /dev/kvm -a -w /dev/kvm || die "HostKvmUnavailable: /dev/kvm not accessible"
-grep -qEw 'svm|vmx' /proc/cpuinfo || die "host CPU missing svm/vmx"
+accel="$(detect_boot_accel qemu-system-x86_64)"
+cpu_model="$(boot_qemu_cpu_model qemu-system-x86_64)"
+case "$accel" in
+    kvm|tcg) ;;
+    *) die "HostBootAccelUnknown: detect_boot_accel returned ${accel:-EMPTY}" ;;
+esac
+if [[ "$cpu_model" == "UNKNOWN" ]]; then
+    die "HostBootAccelUnknown: boot_qemu_cpu_model returned UNKNOWN (accel=$accel)"
+fi
 
 if [[ -n "$run_root" ]]; then
     mkdir -p "$run_root"/{logs,esp,ovmf,disks}
@@ -238,11 +246,11 @@ fi
 ovmf_args=()
 find_ovmf_args
 
-# KVM masks invtsc under the default migratable host model; migratable=off
-# unmasks the real host capability. Frequency still requires CPUID 0x15/0x16.
+# With KVM, migratable=off unmasks invtsc under the host CPU model; frequency
+# still requires CPUID 0x15/0x16. TCG uses qemu64 (never -cpu host).
 qemu_args=(
-    -accel kvm
-    -cpu host,migratable=off
+    -accel "$accel"
+    -cpu "$cpu_model"
     -machine q35
     -m "${memory_mib}M"
     -smp "$smp"
