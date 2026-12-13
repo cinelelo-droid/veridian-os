@@ -315,7 +315,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
-                    scheduler::unblock_thread_exact(receiver.idx, receiver.generation);
+                    let woke =
+                        scheduler::unblock_thread_exact(receiver.idx, receiver.generation);
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECEIVER_AFTER_WAKE",
@@ -323,6 +324,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
+                    if !woke {
+                        crate::serial_println!("[ipc] wake fail idx={}", receiver.idx);
+                        return u64::MAX;
+                    }
+                    if extra_words == 7 {
+                        crate::serial_println!("[ipc] send ok idx={}", receiver.idx);
+                    }
                     0
                 }
                 SendResult::Blocked => {
@@ -331,9 +339,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         Some(idx) => idx,
                         None => return u64::MAX,
                     };
-                    scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.pending_send_error.take())
-                        .flatten()
-                        .unwrap_or(0)
+                    let resumed_error =
+                        scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.pending_send_error.take())
+                            .flatten()
+                            .unwrap_or(0);
+                    if resumed_error == 0 && extra_words == 7 {
+                        crate::serial_println!("[ipc] send resume");
+                    }
+                    resumed_error
                 }
             }
         }
@@ -597,6 +610,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     let pending =
                         scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
                             .and_then(|v| v);
+                    if pending.is_some() {
+                        crate::serial_println!("[ipc] recv back");
+                    } else {
+                        crate::serial_println!("[ipc] recv empty");
+                    }
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "PENDING_AFTER_TAKE",
