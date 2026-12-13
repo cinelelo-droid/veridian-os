@@ -391,25 +391,34 @@ activity / no mutation where applicable:
   is a hardware DMA-isolation claim. AMD-Vi and physical hardware
   remain separate campaigns (HW-01).
 
-## 5. Architect decisions this review needs
+## 5. Architect decisions (recorded 2026-12-13)
 
-1. **G-DMA-3**: split the DMA window by permission now (multi-page,
-   authority ranges per region), or accept whole-page RW for the
-   first slice with completion validation as the stated mitigation?
-   Recommendation: accept for slice 1 only if G-DMA-1/2 close, and
-   schedule the split before any second device or queue.
-2. **Backend scope**: Intel VT-d only for the first durable write,
-   with AMD-Vi refusing writes until context programming lands?
-   Recommendation: yes — a refused write is recoverable, an
+1. **G-DMA-3 — split by permission preferred.** Split the DMA
+   window by permission (multi-page, authority ranges per region)
+   is the preferred design. Whole-page RW is not the preferred
+   first-slice shape; if implementation constraints force it
+   temporarily, that requires an explicit recorded residual and the
+   split scheduled before any second device or queue.
+2. **Refuse durable writes without programmed IOMMU hardware.**
+   A durable write must be refused when IOMMU hardware has not
+   actually been programmed for that device, judged per-BDF and
+   per-backend. Recorded/in-memory state alone is not sufficient:
+   Intel VT-d, AMD-Vi, or any other backend must either program
+   the device context/translation for the specific BDF or refuse
+   the durable write. A refused write is recoverable; an
    untranslated write is not.
-3. **Driver restart**: is rebind-after-death (G-DMA-8) in the first
-   slice, or does driver death poison storage until reboot?
-   Recommendation: poison-until-reboot for slice 1, stated in the
-   log line; restart is its own authority review.
-4. **Flush honesty**: if the QEMU device offers flush but the image
-   is a host file, durability is bounded by host fsync behaviour.
-   The two-boot proof must state what "durable" was actually
-   demonstrated against (kept image file, kill method).
+3. **Driver restart — poison until reboot for slice 1.** Driver
+   death poisons storage until reboot in the first slice, stated
+   in the log line. Rebind-after-death (G-DMA-8) is not in slice 1;
+   restart is its own authority review.
+4. **Flush absent = refuse persistence.** If flush is absent —
+   not offered by the device or not negotiated — persistence is
+   refused; the RPC `FLUSH` op and any durability claim must fail
+   closed rather than silently succeed. Where flush is present,
+   the two-boot proof must still state what "durable" was actually
+   demonstrated against (kept image file, kill method, host fsync
+   behaviour), because QEMU flush over a host file bounds the
+   claim.
 
 ## 6. Non-claims
 
