@@ -10470,4 +10470,264 @@ mod tests {
         );
         queue_raw_assert_drained(&t);
     }
+
+    // Functional directory lifecycle through the queue serve path:
+    // mkdir, create inside it, exhaustive readdir, rename,
+    // non-empty rmdir refusal, unlink, rmdir. Mkdir/Rmdir/Rename
+    // were previously exercised only via direct serve_call twins,
+    // never as queued frames with reply routing.
+    #[test]
+    fn serve_queue_directory_lifecycle_mkdir_readdir_rename_rmdir() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let dir_mode = FileMode::new_directory(0o755);
+
+        // One queued path operation with an empty-payload reply.
+        fn path_op(
+            t: &mut QueueServeTransport,
+            pid: ProcessId,
+            rid: u64,
+            opcode: VfsOpcode,
+            aux0: u64,
+            aux1: u64,
+            path: &[u8],
+            second: Option<&[u8]>,
+        ) -> QueueRawReply {
+            let frame = serve_frame(
+                opcode,
+                rid,
+                pid,
+                VfsHandle::INVALID,
+                aux0,
+                aux1,
+                path,
+                second,
+            );
+            queue_raw_send(t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(t);
+            assert_eq!(r.opcode, opcode);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.pid, pid);
+            queue_raw_assert_drained(t);
+            r
+        }
+
+        // Mkdir /qd succeeds; a duplicate is AlreadyExists.
+        let r = path_op(
+            &mut t,
+            pid,
+            6501,
+            VfsOpcode::Mkdir,
+            0,
+            u64::from(dir_mode.raw()),
+            b"/qd",
+            None,
+        );
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 0);
+        let r = path_op(
+            &mut t,
+            pid,
+            6502,
+            VfsOpcode::Mkdir,
+            0,
+            u64::from(dir_mode.raw()),
+            b"/qd",
+            None,
+        );
+        assert_eq!(
+            r.result.raw(),
+            VfsError::AlreadyExists.to_result_code().raw()
+        );
+
+        // Create in a missing parent directory is refused and
+        // creates nothing (the parent still does not open).
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            6503,
+            pid,
+            VfsHandle::INVALID,
+            u64::from((OpenFlags::RDWR | OpenFlags::CREATE).raw()),
+            u64::from(FileMode::new_regular(0o644).raw()),
+            b"/missing/x",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.request_id, 6503);
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        queue_raw_assert_drained(&t);
+
+        // Two files inside /qd, then close both.
+        let ha = queue_raw_create_file(&mut t, pid, 6504, b"/qd/a");
+        queue_raw_write_trailer(&mut t, pid, 6505, ha, b"HELLO");
+        let hb = queue_raw_create_file(&mut t, pid, 6506, b"/qd/b");
+        queue_raw_write_trailer(&mut t, pid, 6507, hb, b"WORLD");
+        for (rid, h) in [(6508u64, ha), (6509, hb)] {
+            let frame = serve_frame(VfsOpcode::Close, rid, pid, h, 0, 0, b"", None);
+            queue_raw_send(&mut t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(&mut t);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+            queue_raw_assert_drained(&t);
+        }
+
+        // Open /qd as a directory and read entries to exhaustion:
+        // exactly {a, b}, then end_of_dir with no entry, and a
+        // further ReadDir stays at end_of_dir.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            6510,
+            pid,
+            VfsHandle::INVALID,
+            u64::from((OpenFlags::RDONLY | OpenFlags::DIRECTORY).raw()),
+            u64::from(dir_mode.raw()),
+            b"/qd",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.request_id, 6510);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let dh = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_ne!(dh, VfsHandle::INVALID);
+        queue_raw_assert_drained(&t);
+
+        let mut names: Vec<Vec<u8>> = Vec::new();
+        let mut rid = 6511u64;
+        loop {
+            let frame = serve_frame(VfsOpcode::ReadDir, rid, pid, dh, 0, 0, b"", None);
+            queue_raw_send(&mut t, &frame);
+            t.pump(None).unwrap();
+            let r = queue_raw_reply(&mut t);
+            assert_eq!(r.opcode, VfsOpcode::ReadDir);
+            assert_eq!(r.request_id, rid);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+            assert_eq!(r.payload.len(), 88);
+            queue_raw_assert_drained(&t);
+            rid += 1;
+            if r.payload[80] != 0 {
+                let name_len = get_u16(&r.payload, 2) as usize;
+                names.push(r.payload[16..16 + name_len].to_vec());
+            }
+            if r.payload[81] != 0 {
+                break;
+            }
+            assert!(rid < 6520, "readdir must terminate");
+        }
+        names.sort();
+        assert_eq!(names, vec![b"a".to_vec(), b"b".to_vec()]);
+
+        // One more ReadDir past exhaustion: still end_of_dir.
+        let frame = serve_frame(VfsOpcode::ReadDir, rid, pid, dh, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload[80], 0);
+        assert_ne!(r.payload[81], 0);
+        queue_raw_assert_drained(&t);
+
+        let frame = serve_frame(VfsOpcode::Close, 6521, pid, dh, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        queue_raw_assert_drained(&t);
+
+        // Rename /qd/a to /qd/c through the two-path frame kind.
+        let r = path_op(
+            &mut t,
+            pid,
+            6522,
+            VfsOpcode::Rename,
+            0,
+            0,
+            b"/qd/a",
+            Some(b"/qd/c"),
+        );
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 0);
+
+        // Old name is gone; new name reads back HELLO.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            6523,
+            pid,
+            VfsHandle::INVALID,
+            u64::from(OpenFlags::RDONLY.raw()),
+            0,
+            b"/qd/a",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        queue_raw_assert_drained(&t);
+
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            6524,
+            pid,
+            VfsHandle::INVALID,
+            u64::from(OpenFlags::RDONLY.raw()),
+            0,
+            b"/qd/c",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let hc = VfsHandle::new(get_u64(&r.payload, 0));
+        queue_raw_assert_drained(&t);
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 6525, hc, 5),
+            b"HELLO".to_vec()
+        );
+        let frame = serve_frame(VfsOpcode::Close, 6527, pid, hc, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        queue_raw_assert_drained(&t);
+
+        // Rmdir of the non-empty directory is refused and the
+        // directory survives; after unlinking both files rmdir
+        // succeeds and the directory no longer opens.
+        let r = path_op(&mut t, pid, 6528, VfsOpcode::Rmdir, 0, 0, b"/qd", None);
+        assert_eq!(
+            r.result.raw(),
+            VfsError::DirectoryNotEmpty.to_result_code().raw()
+        );
+        for (rid, path) in [(6529u64, b"/qd/c".as_slice()), (6530, b"/qd/b".as_slice())] {
+            let r = path_op(&mut t, pid, rid, VfsOpcode::Unlink, 0, 0, path, None);
+            assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+            assert_eq!(r.payload_size, 0);
+        }
+        let r = path_op(&mut t, pid, 6531, VfsOpcode::Rmdir, 0, 0, b"/qd", None);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 0);
+
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            6532,
+            pid,
+            VfsHandle::INVALID,
+            u64::from((OpenFlags::RDONLY | OpenFlags::DIRECTORY).raw()),
+            u64::from(dir_mode.raw()),
+            b"/qd",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.result.raw(), VfsError::NotFound.to_result_code().raw());
+        queue_raw_assert_drained(&t);
+    }
 }
