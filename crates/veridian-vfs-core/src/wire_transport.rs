@@ -10096,4 +10096,104 @@ mod tests {
         );
         queue_raw_assert_drained(&t);
     }
+
+    // Integrated queue serve dispatch refusals (wave47 lane2):
+    // a Write WITH a well-formed data trailer on a closed handle
+    // is refused BadHandle, a double Close is refused BadHandle,
+    // and a Write with trailer on an RDONLY handle is refused
+    // PermissionDenied -- all through the serve_frame queue path,
+    // with zero mutation and a fully drained queue after each
+    // refusal. Read-on-closed was pinned in wave44; the write
+    // side of the closed/read-only lifecycle was not.
+    #[test]
+    fn serve_queue_write_closed_and_rdonly_refused_zero_mutation() {
+        let (srv, pid) = make_server();
+        let mut t = QueueServeTransport::new(srv, MockUserMemory::new());
+        let h = queue_raw_create_file(&mut t, pid, 6201, b"/refusewrite");
+        queue_raw_write_trailer(&mut t, pid, 6202, h, b"HELLO");
+
+        // Close the writer handle.
+        let frame = serve_frame(VfsOpcode::Close, 6203, pid, h, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Close);
+        assert_eq!(r.request_id, 6203);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        assert_eq!(r.payload_size, 0);
+        queue_raw_assert_drained(&t);
+
+        // Write with a well-formed trailer on the closed handle:
+        // refused BadHandle, zero bytes reported, queue drained.
+        let frame = serve_frame(VfsOpcode::Write, 6204, pid, h, 5, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        queue_raw_send(&mut t, &encode_data_ok(b"WORLD"));
+        t.pump(Some(5)).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Write);
+        assert_eq!(r.request_id, 6204);
+        assert_eq!(r.pid, pid);
+        assert_eq!(r.result.raw(), VfsError::BadHandle.to_result_code().raw());
+        assert_eq!(r.payload_size, 0);
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        queue_raw_assert_drained(&t);
+
+        // Double Close on the same handle: refused BadHandle.
+        let frame = serve_frame(VfsOpcode::Close, 6205, pid, h, 0, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Close);
+        assert_eq!(r.request_id, 6205);
+        assert_eq!(r.result.raw(), VfsError::BadHandle.to_result_code().raw());
+        assert_eq!(r.payload_size, 0);
+        queue_raw_assert_drained(&t);
+
+        // Reopen RDONLY: the closed-handle write mutated nothing.
+        let frame = serve_frame(
+            VfsOpcode::Open,
+            6206,
+            pid,
+            VfsHandle::INVALID,
+            u64::from(OpenFlags::RDONLY.raw()),
+            0,
+            b"/refusewrite",
+            None,
+        );
+        queue_raw_send(&mut t, &frame);
+        t.pump(None).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Open);
+        assert_eq!(r.request_id, 6206);
+        assert_eq!(r.result.raw(), VfsResultCode::SUCCESS.raw());
+        let rh = VfsHandle::new(get_u64(&r.payload, 0));
+        assert_ne!(rh, VfsHandle::INVALID);
+        queue_raw_assert_drained(&t);
+        assert_eq!(queue_raw_stat_size(&mut t, pid, 6207, rh), 5);
+
+        // Write with trailer on the RDONLY handle: refused
+        // PermissionDenied, offset and contents unchanged, and
+        // the handle remains usable for reading afterwards.
+        let frame = serve_frame(VfsOpcode::Write, 6208, pid, rh, 5, 0, b"", None);
+        queue_raw_send(&mut t, &frame);
+        queue_raw_send(&mut t, &encode_data_ok(b"WORLD"));
+        t.pump(Some(5)).unwrap();
+        let r = queue_raw_reply(&mut t);
+        assert_eq!(r.opcode, VfsOpcode::Write);
+        assert_eq!(r.request_id, 6208);
+        assert_eq!(r.pid, pid);
+        assert_eq!(
+            r.result.raw(),
+            VfsError::PermissionDenied.to_result_code().raw()
+        );
+        assert_eq!(r.payload_size, 0);
+        assert_eq!(get_u64(&r.payload, 0), 0);
+        queue_raw_assert_drained(&t);
+        assert_eq!(queue_raw_seek_cur(&mut t, pid, 6209, rh), 0);
+        assert_eq!(
+            queue_raw_read_content(&mut t, pid, 6210, rh, 5),
+            b"HELLO".to_vec()
+        );
+        queue_raw_assert_drained(&t);
+    }
 }
