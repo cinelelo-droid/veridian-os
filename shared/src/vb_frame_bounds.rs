@@ -10,6 +10,38 @@
 //! Codec, wire/session machine, and guest daemon stay deferred per
 //! ADR-0016 — this module never touches bytes on any wire.
 //!
+//! # For the future codec implementer
+//!
+//! When the ADR-0016 codec lands and can read a frame header plus
+//! the declared tail length off the wire (EXPORT `name_len`, ERR
+//! detail length, FUNC opaque args/body length; `0` for
+//! fixed-layout ops), call [`check_op_frame_lengths`] **once**,
+//! before dispatch, with `(class, op, payload_len, tail_len)`.
+//! That is the whole length-validation step: do not re-compose
+//! the individual checks at the call site. `class` must be passed
+//! explicitly because op numerics overlap per class by design.
+//!
+//! Refusal precedence inside that call (first refusal wins, each
+//! layer kept distinct in [`VbFrameLenErr`] for §6 ERR mapping):
+//! 1. §5 op-space — unknown class, unknown op, payload below the
+//!    op's fixed-prefix minimum;
+//! 2. §2 payload bound — oversize;
+//! 3. tail cap, EXPORT/ERR only — an over-cap tail reports the
+//!    cap even if it also would not fit;
+//! 4. cross-field fit — `prefix + tail_len <= payload_len`, for
+//!    every op (trailing slack past prefix + tail is allowed).
+//!
+//! What stays deferred: reading `name_len`/detail (or any field)
+//! from actual wire bytes, framing, and the session machine —
+//! all ADR-0016. Until then nothing calls the composed entry:
+//! `vb_decide::dispatch` carries no lengths at all (its
+//! EXPORT/ERR variants hold no `name_len`/detail), so there is
+//! no existing call site to wire, and dispatch semantics are
+//! unchanged by anything in this module. The narrower
+//! [`check_export_name_fit`]/[`check_err_detail_fit`] helpers
+//! remain for a caller that already knows it holds an EXPORT or
+//! ERR frame; new code should prefer the single entry above.
+//!
 //! `no_std`-clean and dependency-free (the crate root already declares
 //! `#![no_std]`); every validator is `const fn` so table bounds and
 //! static asserts can reuse them.
