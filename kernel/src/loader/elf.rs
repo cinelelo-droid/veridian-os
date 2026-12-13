@@ -132,7 +132,11 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
     let mut vspace = PageTableManager::new_for_process(pml4_phys);
 
     // Use stack array to track loaded pages and avoid dynamic allocation
-    const MAX_LOADED_PAGES: usize = 512;
+    // 2048 pages (8 MiB): debug-profile init needs 1006 pages
+    // (411 + 73 + 522, mostly BSS); the old 512 cap rejected it at
+    // first real TCG boot (wave47 2026-12-13, PT_LOAD too large ->
+    // spawn panic). Array stays well inside the 1 MiB kernel stack.
+    const MAX_LOADED_PAGES: usize = 2048;
     let mut loaded_pages: [Option<LoadedPage>; MAX_LOADED_PAGES] =
         [const { None }; MAX_LOADED_PAGES];
     let mut loaded_pages_count = 0;
@@ -248,7 +252,7 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
                         .expect("Failed to map ELF segment page");
                     if loaded_pages_count >= MAX_LOADED_PAGES {
                         serial_println!(
-                            "[ELF] loaded_pages array capacity exceeded (max 512 pages)"
+                            "[ELF] loaded_pages array capacity exceeded (max 2048 pages)"
                         );
                         return None;
                     }
