@@ -48,3 +48,10 @@ A segunda janela de 5 h esgotou-se por volta das 03:30 UTC; os subagentes parara
 - L9 — `--qemu-extra` / `--p0-icount` (regressão do P0 sob `-icount shift=2`) e CI: edição a meio no worktree, sem commit.
 - L10 — campanha concluída (acima); relatório escrito pelo arquitecto.
 Próximas prioridades: classificar as 2 falhas da campanha (run-003/006), a prova de input 4, os 3 candidatos da L8, a regressão `-icount` no CI, `host.yml` a correr em `integration-next` (hoje só corre em main/master/hoplite/**), e a sessão interativa humana (critério 2) com `tools/interactive-session.sh`.
+
+## Sessão 13/12 (tarde) — lote 11 (orch4, contentor 4 vCPU, sem KVM)
+
+- Entraram (ramo `claude/project-thread-9hmt9a`, PR para `integration-next`): P8 — item 5 da leo7 Phase 8 (modelo R2 `cas_or_classify_progress` com o teste do cenário 12 estrito outra vez, 300/300; `cld` no `vmexit_stub`; clobbers r8/r10 em `vcpu_run`/`vm_reset`); r01a — os 3 candidatos da L8 eram pins/fixtures obsoletos, realinhados (`docs/validation/2026-12-13-r01a-candidatos.md`); input — prova 4 não reproduzida em 7 boots, teste host do burst+Enter e nota (`docs/validation/2026-12-13-input-burst.md`); CI — `host.yml` corre em push para `integration-next`.
+- Correção do arquitecto: `check-boot-smoke.sh --lifecycle-probe` saía com 1 (sem veredicto) depois de "lifecycle-probe PASS" já em `31004839c` — o `hello` do próprio probe contava como linha estranha no censo do `ps`, e a função do censo devolvia ≠0 sob `set -e`+`pipefail`. Agora PASS.
+- Gate: smoke PASS ×4, `--lifecycle-probe` PASS; **campanha N=20 no topo `49c13f57f`: 20/20 PASS (100 %), TCG-local**, `docs/validation/orch4-campaign-1213/`. A r01a completa: só as 2 falhas esperadas `zero_unowned_production_bytes` a mais antes do merge.
+- Abertos: as 2 falhas `other` da campanha L10 não reapareceram (logs no host antigo); prova de input 4 continua sem reprodução.
