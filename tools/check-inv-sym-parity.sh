@@ -59,6 +59,15 @@ if [[ -z "${RUSTUP_TOOLCHAIN:-}" && -f "$project_root/rust-toolchain.toml" ]]; t
     fi
 fi
 
+# Cargo discovery: a fresh shell may not have the rustup bin dir on PATH
+# even though the toolchain is installed (check-all run 2026-12-13 failed
+# this gate with exit 127 "cargo: command not found" while every other
+# gate passed). Fall back to the standard rustup location; if cargo is
+# genuinely absent the gate still fails closed below.
+if ! command -v cargo >/dev/null 2>&1 && [[ -x "$HOME/.cargo/bin/cargo" ]]; then
+    export PATH="$HOME/.cargo/bin:$PATH"
+fi
+
 checker_manifest="$project_root/conformance/parity/Cargo.toml"
 manifest="$project_root/conformance/parity/pairs.txt"
 negative_manifest="$project_root/conformance/parity/pairs-negative.txt"
