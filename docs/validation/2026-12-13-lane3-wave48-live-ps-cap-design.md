@@ -524,17 +524,18 @@ rendering logic).
 1. Replace hardcoded rows with: header (`System threads (live):` or
    Lane 1's honest labelling updated to match reality — curated set,
    names init-known until phase 2), column line
-   `TID PRIO STATE CPU NAME`, then per slot 16..=31: query into a
+   `TID GEN PRIO STATE CPU NAME`, then per slot 16..=31: query into a
    stack `ThreadInfoAbi`; on refusal omit the row; on success render
-   tid/prio/state-name/cpu + static role label for that slot. State
+   tid/gen/prio/state-name/cpu + static role label for that slot. State
    names: closed match on 0..=9 (`Inactive/Ready/Running/BlkSend/
    BlkRecv/BlkNotif/Suspended/Faulted/BlkExcept/SwitchingOut`), unknown
    discriminant renders `?` + number, never panics, never guesses.
 2. Rendering helpers host-testable where the shell code structure
    allows (fabricated `ThreadInfoAbi` rows → exact output lines,
-   refusal omission, unknown-state row, generation shown or not —
-   decide: omit generation from v1 output, it is a confusion guard,
-   not user data; keep it in the struct). Census anchors: Lane 1's
+   refusal omission, unknown-state row, generation shown — architect
+   decision 2026-12-13: include generation in v1 `ps` output as a
+   `GEN` column, so a respawned thread is visibly distinct from its
+   predecessor under the same static role label). Census anchors: Lane 1's
    help/ps pins and write-call counts will flip; flip them in the
    same change with the reason recorded, per lane convention.
 3. Empty-table behaviour: if every query refuses (grants absent —
@@ -597,17 +598,32 @@ real `ps` transcript (Lane 6 harness); until then TESTED at most.
   BOOTED/INTERACTIVELY VALIDATED. Do not let the design's existence
   upgrade any claim.
 
-### 6.6 Open decisions for the architect
+### 6.6 Architect decisions (ruled 2026-12-13)
 
-1. Grant table membership and order (which of AI/VFS/shmem/init-tx/
-   init-rx are in the curated 16, given verified mintable caps and
-   spawn order) — stage 2 precondition evidence decides feasibility,
-   architect decides membership.
-2. Canon home for `SHELL_PS_TCB_*` (recommendation: `runtime.rs`
-   beside S3) and whether S4 also pins the shell's existing 0/10/11/
-   12/13 as one shell-root map (recommendation: yes, one map, one
-   gate section, prevents future slot collisions).
-3. Generation in `ps` output (recommendation: omit v1).
-4. Phase-2 name policy and whether 52/53 are worth it before Native
-   Alpha (recommendation: slot query yes if `cap` honesty is claimed,
-   set-name only on observed label drift).
+Recommendations accepted; no open decision blocks stages 1–3.
+
+1. **Grant table: curated system threads.** Membership is the
+   init-chosen system-thread set (preference order in §6.2:
+   interactive_shell, console_server, keyboard_driver, vfs_server,
+   ai_daemon, shmem, init-tx, init-rx), capped at 16 rows in slots
+   16..=31, built only from mintable TCB caps verified at stage-2
+   precondition evidence. Threads without a verified mintable cap are
+   absent, and `ps` labelling must not claim them; validation threads
+   and agents' workers are excluded unless a future grant-table change
+   adds them deliberately.
+2. **Canon S4 in `tools/check-cspace-slots.sh`.** `SHELL_PS_TCB_*`
+   constants live in `init/src/runtime.rs` beside S3; the gate gains
+   section S4 pinning base/max, disjointness from 0/10/11/12/13,
+   radix-6 capacity, and symbolic use — and S4 also pins the shell's
+   existing 0/10/11/12/13 as one shell-root map, one gate section, so
+   future slot collisions go red in one place.
+3. **Generation included.** `ThreadInfoAbi.generation` is rendered in
+   v1 `ps` output as a `GEN` column (§6.3), not omitted: a respawned
+   thread under the same static role label must be visibly distinct
+   from its predecessor.
+4. **`SYS_TCB_SET_NAME = 52` / `SYS_CSPACE_SLOT_QUERY = 53` deferred
+   post-Alpha.** Neither lands before Native Alpha; numbers are not
+   reserved by this plan and are allocated at landing if another lane
+   needs them first. Phase-1 names stay init-known static labels,
+   honestly marked, with generation (decision 3) as the confusion
+   guard until set-name is reconsidered on observed label drift.
