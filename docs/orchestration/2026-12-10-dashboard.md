@@ -37,3 +37,14 @@
 - Em curso: L3 ciclo de vida (tabela de processos reciclável; 20 ciclos exit BOOTED), L8 suíte r01a não compila no topo + triagem A, L9 regressão `-icount` do P0, L1 sessão interativa (`tools/interactive-session.sh`).
 - Lote 8 (`a75164f7c`): L3 ciclo de vida BOOTED — tabela de processos do `pm` deixou de ser append-only (o 14.º spawn falhava); 20/20 ciclos exit, 20/20 run+kill, esgotamento → `pool-exhausted` tipado → kill → respawn OK; `--lifecycle-probe` no smoke.
 - Lote 9 (`6e1deee42`): L1 `tools/interactive-session.sh` + `docs/INTERACTIVE-SESSION.md` (critério 2 pronto para o utilizador). Gate: prova de input 4 falhou 1/2 (Enter aparentemente perdido após rajada de 300 bytes) — intermitência registada, entregue à L1.
+- Lote 10 (`a38fdd579`): L8 — suíte r01a volta a compilar (`--no-run` compilava o alvo não-teste onde o espelho de `create_kernel_thread` divergia; produção intocada); falhas 1531 → 1494, nenhuma nova. Candidatos a regressão real por verificar: `badge_zero_census` (7 vs 6 detentores de badge 0), `fix_ld1_initramfs_map_rolls_back`, `r2_reap_drains_orphans`.
+- **Campanha L10 no topo `a75164f7c` (P0 + disk: + input + ciclo de vida): 18/20 boots PASS (90%), TCG-local**, 2 falhas com assinatura `other` (run-003, run-006) por classificar. Resumo e TSV em `docs/validation/l10-campaign-1213/`. Ainda não é o "boot fiável" do critério 1.
+
+## Fecho da sessão autónoma (13/12, 05:3x UTC)
+
+A segunda janela de 5 h esgotou-se por volta das 03:30 UTC; os subagentes pararam a meio:
+- L1 — intermitência da prova de input 4 (Enter perdido após rajada de 300 bytes): não começou a sério.
+- L8 — verificação dos 3 candidatos a regressão (Opus, só leitura): sem relatório.
+- L9 — `--qemu-extra` / `--p0-icount` (regressão do P0 sob `-icount shift=2`) e CI: edição a meio no worktree, sem commit.
+- L10 — campanha concluída (acima); relatório escrito pelo arquitecto.
+Próximas prioridades: classificar as 2 falhas da campanha (run-003/006), a prova de input 4, os 3 candidatos da L8, a regressão `-icount` no CI, `host.yml` a correr em `integration-next` (hoje só corre em main/master/hoplite/**), e a sessão interativa humana (critério 2) com `tools/interactive-session.sh`.

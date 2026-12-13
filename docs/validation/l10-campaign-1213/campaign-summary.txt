@@ -1,0 +1,21 @@
+boot-campaign summary
+campaign_sha: a75164f7c7212c40fcd6c9a9681a36bea514d91a
+head_sha: a75164f7c7212c40fcd6c9a9681a36bea514d91a
+esp: /home/user/tgt-l10/campaigns/l10-20/runs/run-001/runs-root/boot-smoke-20261213-011237/esp
+slot: 3
+accel: tcg
+evidence: TCG-local
+started: 2026-12-13T01:12:37+00:00
+finished: 2026-12-13T01:27:06+00:00
+requested_boots: 20
+completed_boots: 20
+pass: 18
+boot_fail: 2
+harness_fail: 0
+pass_rate: 90.0%
+failure_signatures:
+  other: 2
+failures (run class signature serial_log):
+run-003 boot-fail other /home/user/tgt-l10/campaigns/l10-20/runs/run-003/serial.log
+run-006 boot-fail other /home/user/tgt-l10/campaigns/l10-20/runs/run-006/serial.log
+results_tsv: /home/user/tgt-l10/campaigns/l10-20/results.tsv
