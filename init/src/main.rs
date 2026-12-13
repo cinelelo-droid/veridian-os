@@ -1086,6 +1086,23 @@ fn map_init_image_into_vspace(test_vspace: u64, error_prefix: &'static str) -> b
     true
 }
 
+fn map_existing_init_image_into_vspace(test_vspace: u64, error_prefix: &'static str) -> bool {
+    for (vaddr_base, slot_base, page_count, map_flags) in init_image_ranges() {
+        for page_idx in 0..page_count {
+            let vaddr = vaddr_base + (page_idx * 0x1000);
+            let frame_slot = slot_base + page_idx;
+            if vspace_map_frame(frame_slot, test_vspace, vaddr, map_flags) == u64::MAX {
+                print(error_prefix);
+                print("failed to map existing init image frame slot ");
+                print_u64(frame_slot);
+                print("\n");
+                return false;
+            }
+        }
+    }
+    true
+}
+
 fn revoke_init_image_frames() {
     for (_, slot_base, page_count, _) in init_image_ranges() {
         for page_idx in 0..page_count {
@@ -3813,7 +3830,6 @@ fn validate_demand_paging() -> bool {
     cnode_revoke(CPTR_P8_FRAME);
     cnode_revoke(CPTR_P8_NOTIFICATION);
     cnode_revoke(CPTR_P8_FAULT_ENDPOINT);
-    revoke_init_image_frames();
 
     true
 }
@@ -4102,7 +4118,7 @@ fn validate_vm_pager_exception_ipc() -> bool {
         return false;
     }
 
-    if !map_init_image_into_vspace(test_vspace, "[init] VM Pager: ") {
+    if !map_existing_init_image_into_vspace(test_vspace, "[init] VM Pager: ") {
         return false;
     }
 
