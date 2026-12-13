@@ -91,6 +91,7 @@ kernel_features="${TCG_SMOKE_KERNEL_FEATURES:-r02b-i1-logical-topology,pci-progr
 init_features="${TCG_SMOKE_INIT_FEATURES:-$(python3 tools/manifest.py members 2>/dev/null | awk -F'|' '$1 == "init" {print $6}' || true)}"
 with_assistant=0
 lifecycle_probe=0
+lifecycle_probe_extra_rows=""
 lifecycle_ran=0
 skip_build=0
 keep_artifacts=0
@@ -123,7 +124,7 @@ while [[ $# -gt 0 ]]; do
         --features)       kernel_features="$2"; shift 2 ;;
         --init-features)  init_features="$2"; shift 2 ;;
         --with-assistant) with_assistant=1; shift ;;
-        --lifecycle-probe) lifecycle_probe=1; shift ;;
+        --lifecycle-probe) lifecycle_probe=1; lifecycle_probe_extra_rows=hello; shift ;;
         --skip-build)     skip_build=1; shift ;;
         --esp)            esp_dir="$2"; shift 2 ;;
         --disk)           blk_disk="$2"; shift 2 ;;
@@ -388,12 +389,18 @@ probe_ps_census_extra() {
     while read -r name; do
         [[ -n "$name" ]] || continue
         ok=0
-        for n in "${PROBE_PS_ROWS[@]}" bye ask; do
+        # --lifecycle-probe spawns `hello` and lists it live before the
+        # kill leg (L3 3.6), so it is part of the census in that mode.
+        for n in "${PROBE_PS_ROWS[@]}" bye ask ${lifecycle_probe_extra_rows:-}; do
             [[ "$name" == "$n" ]] && { ok=1; break; }
         done
-        [[ "$ok" -eq 0 ]] && echo "$name"
+        if [[ "$ok" -eq 0 ]]; then echo "$name"; fi
     done < <(grep -aoE '  pid [0-9]+ live [^[:space:]]+' "$log_path" \
              | awk '{print $4}' | sort -u || true)
+    # Always succeed: the caller reads stdout. A non-zero status here
+    # (the last name matching) killed the script under `set -e` +
+    # `pipefail` inside `ps_extra="$(... | paste)"`, exiting 1 silently.
+    return 0
 }
 # n-TS2R1-2: the name-set bound detects foreign names, not foreign
 # rows — a live row under an extra/duplicate pid carrying a seeded
