@@ -4608,6 +4608,9 @@ const CPTR_SHELL_NOTIF: u64 = 2002;
 const CPTR_SHELL_SHMEM_FRAME: u64 = 2003;
 const CPTR_SHELL_CODE_FRAME_BASE: u64 = 2010;
 const SHELL_CODE_MAX_PAGES: usize = 24;
+const CPTR_SHELL_STACK_FRAME_BASE: u64 = 2080;
+const SHELL_STACK_PAGES: usize = 4;
+const SHELL_STACK_BASE: u64 = 0x6fff_0000;
 const CPTR_SHELL_MEMOPS_FRAME: u64 = 2090;
 const CPTR_SHELL_RODATA_FRAME_BASE: u64 = 2200;
 const SHELL_RODATA_MAX_PAGES: usize = 160;
@@ -6816,10 +6819,24 @@ fn validate_console_and_shell() -> bool {
     }
     shell_tcb = true;
 
+    // LineEditor::new subtracts 0xaa8 from a caller frame that already
+    // fills the one-page auto stack. Four writable pages, shell vspace
+    // only. The kernel still leaves its own guard page unmapped.
+    for page_idx in 0..SHELL_STACK_PAGES {
+        let frame_slot = CPTR_SHELL_STACK_FRAME_BASE + page_idx as u64;
+        if retype_phase6_frame(frame_slot) == u64::MAX {
+            con_fail!("[init] shell stack frame retype failed\n");
+        }
+        let target_vaddr = SHELL_STACK_BASE + (page_idx as u64 * 0x1000);
+        if vspace_map_frame(frame_slot, shell_vspace, target_vaddr, FRAME_MAP_WRITE) == u64::MAX {
+            con_fail!("[init] shell stack vspace map failed\n");
+        }
+    }
+
     let shell_stack = tcb_configure(
         CPTR_SHELL_TCB,
         shell_entry_addr(),
-        0,
+        0x6fff_4000,
         shell_vspace,
         CPTR_SHELL_CSPACE_ROOT,
     );
