@@ -45,13 +45,14 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
         let mut status = 0; // OK
         let mut reply_cap = None;
 
-        print("[registry] Received IPC! op=");
+        // No per-request serial prints: a client polling
+        // OP_LOOKUP before its service registers would flood
+        // serial and starve that service. Register, lookup
+        // success, and non-NOT_FOUND errors still log below.
         if msg.words[0] == OP_REGISTER {
-            print("OP_REGISTER\n");
-        } else if msg.words[0] == OP_LOOKUP {
-            print("OP_LOOKUP\n");
-        } else {
-            print("UNKNOWN_OP\n");
+            print("[registry] Received IPC! op=OP_REGISTER\n");
+        } else if msg.words[0] != OP_LOOKUP {
+            print("[registry] Received IPC! op=UNKNOWN_OP\n");
         }
 
         match msg.words[0] {
@@ -73,6 +74,7 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
                 if let Some(req) = LookupRequest::from_message(&msg) {
                     if let Some(cap) = registry.lookup(&req.name.into_words()) {
                         status = 0; // OK
+                        print("[registry] OP_LOOKUP found\n");
                         reply_cap = Some(cap);
                     } else {
                         status = 1; // NOT_FOUND
@@ -86,12 +88,11 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
             }
         }
 
-        if status != 0 {
-            // Very hacky debug prints
+        if status != 0 && status != 1 {
+            // NOT_FOUND is the expected poll-before-register
+            // answer and stays silent (see above).
             print("[registry] Returning error status! Words: ");
-            if status == 1 {
-                print("NOT_FOUND\n");
-            } else if status == 2 {
+            if status == 2 {
                 print("BAD_REQUEST\n");
             } else if status == 3 {
                 print("REGISTRY_FULL\n");
