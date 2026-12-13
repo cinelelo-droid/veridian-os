@@ -2516,8 +2516,33 @@ fn boot_vfs_server() {
                     unsafe {
                         *core::ptr::addr_of_mut!(VFS_SERVER_RETAINED) = Some(server);
                     }
-                    let spawned =
-                        retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT) != u64::MAX
+                    // Console cleanup revoked rodata slots 1030..=1053.
+                    // 24 pages in this vspace, which the server inherits.
+                    // A retype miss fails the spawn and does not start it.
+                    let mut vfs_stack_ok = true;
+                    let mut vfs_stack_page = 0u64;
+                    while vfs_stack_page < 24 {
+                        let slot = 1030 + vfs_stack_page;
+                        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, slot) == u64::MAX {
+                            print("[init] vfs stack frame retype failed slot ");
+                            print_u64(slot);
+                            print("\n");
+                            vfs_stack_ok = false;
+                            break;
+                        }
+                        if frame_map(slot, 0x6ffe_0000 + vfs_stack_page * 0x1000, FRAME_MAP_WRITE)
+                            == u64::MAX
+                        {
+                            print("[init] vfs stack frame map failed slot ");
+                            print_u64(slot);
+                            print("\n");
+                            vfs_stack_ok = false;
+                            break;
+                        }
+                        vfs_stack_page += 1;
+                    }
+                    let spawned = vfs_stack_ok
+                        && retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT) != u64::MAX
                             && retype_cnode_into(
                                 vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT,
                                 6,
@@ -2541,7 +2566,7 @@ fn boot_vfs_server() {
                             && tcb_configure(
                                 vfs_boot::CPTR_VFS_TCB,
                                 vfs_server_thread_entry as *const () as u64,
-                                0,
+                                0x6ffe_18000,
                                 0,
                                 vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT,
                             ) != u64::MAX
