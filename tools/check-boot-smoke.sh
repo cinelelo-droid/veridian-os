@@ -68,7 +68,7 @@
 #   3  HARNESS-FAIL — build/tooling/environment error before evidence.
 #
 # Usage: tools/check-boot-smoke.sh [--timeout S] [--features F]
-#        [--init-features F] [--with-assistant] [--lifecycle-probe] [--skip-build]
+#        [--init-features F] [--with-assistant] [--lifecycle-probe] [--svc-kill-probe] [--skip-build]
 #        [--esp DIR] [--disk IMG] [--log PATH] [--memory MiB]
 #        [--accel tcg|kvm] [--display] [--keep] [-h|--help]
 #        [--echo-readback] (also available via check-echo-readback.sh)
@@ -93,6 +93,8 @@ with_assistant=0
 lifecycle_probe=0
 lifecycle_probe_extra_rows=""
 lifecycle_ran=0
+svc_kill_probe=0
+svc_kill_ran=0
 skip_build=0
 keep_artifacts=0
 show_display=0
@@ -125,6 +127,7 @@ while [[ $# -gt 0 ]]; do
         --init-features)  init_features="$2"; shift 2 ;;
         --with-assistant) with_assistant=1; shift ;;
         --lifecycle-probe) lifecycle_probe=1; lifecycle_probe_extra_rows=hello; shift ;;
+        --svc-kill-probe) svc_kill_probe=1; shift ;;
         --skip-build)     skip_build=1; shift ;;
         --esp)            esp_dir="$2"; shift 2 ;;
         --disk)           blk_disk="$2"; shift 2 ;;
@@ -901,6 +904,50 @@ lifecycle_probe_run() {
     return 0
 }
 
+# L3 3.4 (--svc-kill-probe only): from the shell `kill` the system
+# services `tmpfs`, then `vfs_server` (pids read from `ps`), and prove
+# the shell stays usable after each: every follow-up command (`ls`,
+# `ls tmp:`, `ps`, `run bye 7`) must bring the prompt back. The kill
+# verdict itself (`killed pid=N` or a typed `kill N: <tag>`) is recorded
+# in the sidecar; either is acceptable, a wedge is not. Default path
+# (flag off) never calls it.
+svc_kill_probe_run() {
+    local win=$(( ${probe_window_s:-120} + 60 )) o svc pid verdict_line
+    sk_prompt() { # <label> <command...> : send, wait for the prompt to come back
+        local label="$1" cmd="$2" until n0
+        o="$(wc -c < "$log_path" | tr -d ' ')"
+        printf '%s\n' "$cmd" >&8
+        until=$(( $(date +%s) + win ))
+        while [[ $(date +%s) -lt $until ]]; do
+            kill -0 "$qpid" 2>/dev/null || { sk_fail "$label-qemu-died"; return 1; }
+            n0="$(tail -c +"$(( o + 1 ))" "$log_path" | grep -acF 'veridian> ' || true)"
+            [[ "$n0" -ge 1 ]] && return 0
+            sleep 1
+        done
+        sk_fail "$label-wedged"; return 1
+    }
+    sk_fail() { echo "svc_kill_probe_fail=$1" >> "$cmd_side"; say "svc-kill-probe FAIL at $1"; return 1; }
+    for svc in tmpfs vfs_server; do
+        sk_prompt "$svc-ps-before" ps || return 1
+        pid="$(tail -c +"$((o + 1))" "$log_path" | grep -aoE "pid [0-9]+ live $svc" | head -1 | awk '{print $2}')"
+        [[ -n "$pid" ]] || { sk_fail "$svc-pid-not-listed"; return 1; }
+        sk_prompt "$svc-kill" "kill $pid" || return 1
+        verdict_line="$(tail -c +"$((o + 1))" "$log_path" | grep -aE "killed pid=$pid|kill $pid: " | head -1 | tr -d '\r')"
+        [[ -n "$verdict_line" ]] || { sk_fail "$svc-kill-no-typed-verdict"; return 1; }
+        echo "svc_kill_${svc}=pid=$pid verdict=[$verdict_line]" >> "$cmd_side"
+        sk_prompt "$svc-ls" ls || return 1
+        sk_prompt "$svc-ls-tmp" "ls tmp:" || return 1
+        sk_prompt "$svc-ps-after" ps || return 1
+        sk_prompt "$svc-run-bye" "run bye 7" || return 1
+        tail -c +"$((o + 1))" "$log_path" | grep -aqE "wait pid=[0-9]+ exited code=7" \
+            || { sk_fail "$svc-run-bye-no-exit7"; return 1; }
+        say "svc-kill-probe: $svc pid=$pid -> [$verdict_line]; shell usable after"
+    done
+    echo "svc_kill_probe=PASS" >> "$cmd_side"
+    say "svc-kill-probe PASS"
+    return 0
+}
+
 probe_deadline=0
 probe_next=0
 probe_retries=0
@@ -1021,6 +1068,10 @@ while [[ $(date +%s) -lt $deadline ]]; do
                 lifecycle_ran=1
                 lifecycle_probe_run || { verdict="lifecycle-probe-fail"; break; }
             fi
+            if [[ "$svc_kill_probe" -eq 1 && "$svc_kill_ran" -eq 0 ]]; then
+                svc_kill_ran=1
+                svc_kill_probe_run || { verdict="svc-kill-probe-fail"; break; }
+            fi
             if [[ -n "$disk_probe" ]]; then
                 if [[ -z "$disk_stage" ]]; then
                     disk_stage="sent"
@@ -1044,7 +1095,7 @@ while [[ $(date +%s) -lt $deadline ]]; do
                     disk_next=$(( now_s + probe_retry_s ))
                     printf 'cat disk:f\n' >&8 || true
                 fi
-            elif [[ "$lifecycle_probe" -eq 1 && "$echo_readback" -eq 0 ]]; then
+            elif [[ ( "$lifecycle_probe" -eq 1 || "$svc_kill_probe" -eq 1 ) && "$echo_readback" -eq 0 ]]; then
                 # L3 --lifecycle-probe owns the post-probe window; the
                 # input-edit legs (L1) are neither injected nor required.
                 verdict="markers-complete"
@@ -1234,7 +1285,7 @@ if [[ "$claim_mode" == "claimed" ]]; then
         fi
         fail=1
     fi
-    if [[ "$echo_readback" -eq 0 && -z "$disk_probe" && "$lifecycle_probe" -eq 0 ]]; then
+    if [[ "$echo_readback" -eq 0 && -z "$disk_probe" && "$lifecycle_probe" -eq 0 && "$svc_kill_probe" -eq 0 ]]; then
         # L1 (1.2): the input-edit legs (see edit_leg_cmd). Not injected
         # in --disk-probe mode (that leg owns the post-probe window), so
         # not required there either (architect merge, 13/12).
@@ -1269,6 +1320,10 @@ fi
 
 if [[ "$verdict" == "lifecycle-probe-fail" ]]; then
     say "lifecycle probe failed (see lifecycle_probe_fail in the sidecar)"
+    fail=1
+fi
+if [[ "$verdict" == "svc-kill-probe-fail" ]]; then
+    say "svc kill probe failed (see svc_kill_probe_fail in the sidecar)"
     fail=1
 fi
 if [[ "$verdict" == "qemu-exited" ]]; then
