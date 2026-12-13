@@ -10,6 +10,13 @@
 #   abi-freeze            tools/check-abi-freeze.sh
 #   cspace-slots          tools/check-cspace-slots.sh
 #   inv-sym-parity        tools/check-inv-sym-parity.sh
+#   image-pin             tools/build-image.sh --check-pin (D1 double-build
+#                         + tools/image-sha256.pin; python3 only, no cargo)
+#
+# The ESP pin (tools/build-esp.sh --check-pin) is deliberately NOT a gate
+# here: it needs cargo-built payloads staged, which is heavy and
+# path/toolchain-bound (see docs/validation/reproducible-esp-lane9w10.md).
+# Run it manually when payloads are staged.
 #
 # This is deliberately NOT the alpha/integration check-all.sh: that one is
 # a cargo-heavy host-suite matrix for a different lineage. The cargo host
@@ -60,6 +67,7 @@ gate_table=(
     "abi-freeze|check-abi-freeze.sh|bash|"
     "cspace-slots|check-cspace-slots.sh|bash|"
     "inv-sym-parity|check-inv-sym-parity.sh|bash|"
+    "image-pin|build-image.sh|bash|--check-pin"
 )
 
 while [[ $# -gt 0 ]]; do

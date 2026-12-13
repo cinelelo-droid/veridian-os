@@ -8,14 +8,24 @@
 # byte-reproducibility by building TWICE and asserting identical digests.
 #
 # Usage:
-#   tools/build-image.sh [output]
+#   tools/build-image.sh [--check-pin] [output]
 #     output defaults to target/d1/storage-d1.img
+#     --check-pin additionally compares sha256+bytes against
+#     tools/image-sha256.pin and aborts on any drift (mirrors
+#     tools/build-esp.sh --check-pin; before wave47 the D1 pin was
+#     verified by manually comparing the printed digest).
 #
 # Host-side only: needs python3 + sha256sum. No QEMU, no cargo required.
 set -euo pipefail
 
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$project_root"
+
+check_pin=0
+if [[ "${1:-}" == "--check-pin" ]]; then
+    check_pin=1
+    shift
+fi
 
 output="${1:-target/d1/storage-d1.img}"
 
@@ -61,3 +71,21 @@ echo "python=$(python3 --version 2>&1)"
 echo "rustc=$(rustc --version 2>/dev/null || echo 'not-installed')"
 echo "host=$(rustc -vV 2>/dev/null | sed -n 's/^host: //p' || echo unknown)"
 echo "source_date_epoch=$SOURCE_DATE_EPOCH"
+
+# --- Optional pin check (mirrors tools/build-esp.sh --check-pin) -----------
+if [[ "$check_pin" -eq 1 ]]; then
+    pin_file="tools/image-sha256.pin"
+    [[ -r "$pin_file" ]] || { echo "[ERROR] pin file not found: $pin_file" >&2; exit 1; }
+    expected="$(sed -n 's/^sha256=//p' "$pin_file" | head -n 1)"
+    [[ -n "$expected" ]] || { echo "[ERROR] no sha256= line in $pin_file" >&2; exit 1; }
+    if [[ "$first" != "$expected" ]]; then
+        echo "[ERROR] pin mismatch: got $first expected $expected ($pin_file)" >&2
+        exit 1
+    fi
+    expected_bytes="$(sed -n 's/^bytes=//p' "$pin_file" | head -n 1)"
+    if [[ -n "$expected_bytes" && "$bytes" != "$expected_bytes" ]]; then
+        echo "[ERROR] pin bytes mismatch: got $bytes expected $expected_bytes ($pin_file)" >&2
+        exit 1
+    fi
+    echo "pin=match ($pin_file)"
+fi
