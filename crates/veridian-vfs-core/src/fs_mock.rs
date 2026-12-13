@@ -357,6 +357,16 @@ impl InMemoryMockFs {
         fs
     }
 
+    /// Overwrite this tree with `source` by copying each array in place.
+    ///
+    /// Derived [`Clone`] returns a fresh [`InMemoryMockFs`] by value,
+    /// so the caller reserves the whole tree on the stack. Rollback
+    /// uses this instead of assigning or swapping the struct.
+    pub(crate) fn copy_from(&mut self, source: &Self) {
+        self.nodes.copy_from_slice(&source.nodes);
+        self.data_slots.copy_from_slice(&source.data_slots);
+    }
+
     /// Return the number of nodes in the tree (including root).
     pub fn len(&self) -> usize {
         self.nodes.iter().filter(|n| n.is_some()).count()

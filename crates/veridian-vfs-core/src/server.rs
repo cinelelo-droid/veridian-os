@@ -348,6 +348,11 @@ struct DriverHandleState {
 
 /// Pre-mutation snapshot restored when a block flush refuses, so a
 /// failed mutating operation leaves no trace in either view.
+///
+/// Callers hold this behind a [`alloc::boxed::Box`]. A by-value
+/// `FlushSnapshot` (or `Option<FlushSnapshot>`) is reserved in the
+/// caller's frame, and the prologue probes that reservation before
+/// any no-backing early return can run.
 struct FlushSnapshot {
     fs: InMemoryMockFs,
     handles: [Option<DriverHandleState>; VFS_MAX_DRIVER_HANDLES],
@@ -525,35 +530,87 @@ impl MockFsDriver {
     /// mutation, when a block backing is attached. Plain mock
     /// drivers return None: their flush is a no-op, so nothing
     /// needs rolling back.
-    fn flush_snapshot(&self, fs: &InMemoryMockFs) -> Option<FlushSnapshot> {
+    ///
+    /// The return value is pointer-sized. The `None` path is a
+    /// separate function that does not build a [`FlushSnapshot`],
+    /// so a driver with no block backing does not reserve the
+    /// filesystem in this frame.
+    #[inline(never)]
+    fn flush_snapshot(&self, fs: &InMemoryMockFs) -> Option<alloc::boxed::Box<FlushSnapshot>> {
         if self.block_backing.is_none() {
-            return None;
+            return Self::flush_snapshot_absent();
         }
-        Some(FlushSnapshot {
-            fs: fs.clone(),
-            handles: self.handles,
-            next_handle: self.next_handle,
-        })
+        Some(self.alloc_flush_snapshot(fs))
+    }
+
+    /// Pointer-sized absence of a snapshot.
+    ///
+    /// The body intentionally does not mention the snapshot or the
+    /// filesystem. Naming either type here reserves it in the frame,
+    /// and the prologue probes that reservation on the way out.
+    #[inline(never)]
+    fn flush_snapshot_absent() -> Option<alloc::boxed::Box<FlushSnapshot>> {
+        None
+    }
+
+    /// Allocate a snapshot on the heap and fill it in place.
+    ///
+    /// `Box::new` of a struct literal, and `InMemoryMockFs::clone`,
+    /// both materialise the filesystem on the stack first. The box
+    /// is allocated uninitialised; each field is copied straight
+    /// into that allocation.
+    #[inline(never)]
+    fn alloc_flush_snapshot(&self, fs: &InMemoryMockFs) -> alloc::boxed::Box<FlushSnapshot> {
+        let mut boxed = alloc::boxed::Box::<FlushSnapshot>::new_uninit();
+        // SAFETY: `boxed` is a unique allocation sized and aligned
+        // for `FlushSnapshot`. `fs` and `self.handles` are valid,
+        // and neither overlaps `dest`. All three fields are written
+        // before `assume_init`. The field types have no destructor
+        // that must run on the previous, uninitialised contents.
+        unsafe {
+            let dest = boxed.as_mut_ptr();
+            core::ptr::copy_nonoverlapping(fs, core::ptr::addr_of_mut!((*dest).fs), 1);
+            core::ptr::copy_nonoverlapping(
+                &self.handles,
+                core::ptr::addr_of_mut!((*dest).handles),
+                1,
+            );
+            core::ptr::addr_of_mut!((*dest).next_handle).write(self.next_handle);
+            boxed.assume_init()
+        }
     }
 
     /// Flush, restoring the pre-mutation snapshot on failure so the
     /// filesystem view and handle table match the untouched sectors.
+    #[inline(never)]
     fn flush_or_rollback(
         &mut self,
         fs: &mut InMemoryMockFs,
-        snap: Option<FlushSnapshot>,
+        snap: Option<alloc::boxed::Box<FlushSnapshot>>,
     ) -> VfsResult<()> {
         match self.flush_block_backing(fs) {
             Ok(()) => Ok(()),
             Err(e) => {
                 if let Some(snap) = snap {
-                    *fs = snap.fs;
-                    self.handles = snap.handles;
-                    self.next_handle = snap.next_handle;
+                    self.restore_flush_snapshot(fs, &snap);
                 }
                 Err(e)
             }
         }
+    }
+
+    /// Copy the snapshot back over the live filesystem and handle
+    /// table.
+    ///
+    /// A whole-struct assignment, `mem::swap`, or `mem::replace` of
+    /// `InMemoryMockFs` lowers to a stack temporary the size of the
+    /// tree. [`InMemoryMockFs::copy_from`] and the handle-table
+    /// slice copy write the destination in place.
+    #[inline(never)]
+    fn restore_flush_snapshot(&mut self, fs: &mut InMemoryMockFs, snap: &FlushSnapshot) {
+        fs.copy_from(&snap.fs);
+        self.handles.copy_from_slice(&snap.handles);
+        self.next_handle = snap.next_handle;
     }
 
     /// Open a file or directory, returning a new [`DriverHandle`].
