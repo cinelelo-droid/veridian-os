@@ -496,3 +496,146 @@ detail and `fh = 0`).
 - FUNC_REQ direction enforcement home — decision 6; dead-fh and
   family `func_op` judgements are session/family layer, not codec
   vectors.
+
+---
+
+# Lane 5 wave48 prep 5 — scripted session sequence vectors
+
+Same status as above: no codec yet (ADR-0016 deferred); this is the
+byte script plus expected state transitions for the first
+codec+session composition test. Frames derived from the frozen
+contract (`vbridge_contract.rs` op layouts/directions,
+`op_min_payload` minima) and generated with an independent
+`struct.pack` recomputation; total script 226 bytes. Host-TESTED
+status unchanged, nothing BOOTED, no Linux app executed.
+
+## Script conventions (example values, not contract constants)
+
+- One session, both directions shown: C = guest/client side,
+  A = host/accepter side, per the contract's direction annotations.
+  The `vb_decide` skeleton is a single session machine and does not
+  enforce direction (codec-plan decision 6 still open); the script
+  nevertheless uses only contract-legal directions, so it stays
+  valid whichever layer ends up enforcing them.
+- Request tags increase monotonically: HELLO 1, EXPORT 2, ATTACH 3,
+  FUNC_REQ 4, BYE 5. ACK/RESP frames echo the request tag. Echo is
+  contract-explicit for HELLO_ACK (prep 3), FUNC_RESP, PONG and ERR;
+  for EXPORT_ACK / ATTACH_ACK / BYE_ACK the contract says only
+  "confirm" (DETACH_ACK: "the tag confirms"), so echo there is the
+  script's convention, flagged — if a later decision allocates fresh
+  tags to those ACKs, only header bytes 12..16 of S4/S6/S10 change.
+- `epoch = 1`, `export_id = 1`, `fh = 1`, name `blk0`
+  (`func_class = 1` BLK), `func_op = 0`, args `de ad be ef`,
+  `status = 0`, body `ca fe`, BYE `reason = 0`
+  (`VB_BYE_SHUTDOWN`) are example values. Minting authority for
+  epoch/export_id/fh is codec-plan decision 8, still open; the
+  skeleton mints `export_id = 1` on first export dispatch, which
+  the script mirrors.
+- State column uses `VbSessionState` plus `VbReadySubState` flags
+  (`exported`, `attached`, `attach_acknowledged`, `tagged`,
+  `export_id`) and the FUNC correlation table. Payload values
+  (name, fh, status, body) are retained by codec/session: dispatch
+  kinds are value-free except Ping/Pong/FuncReq/FuncResp identity.
+
+## The script
+
+| # | Frame (dir, tag) | Bytes (hex) | Expected transition |
+|---|---|---|---|
+| S1 | HELLO C→A, tag 1, window [1,1], features 0 (24 B) | `56 42 31 00 08 00 00 00 00 00 01 00 01 00 00 00 01 00 01 00 00 00 00 00` | `AwaitingHello` → negotiate v1/features 0 → `Ready`, sub-state EMPTY, correlation empty |
+| S2 | HELLO_ACK A→C, tag 1, v1, reserved 0, features 0, epoch 1 (28 B) | `56 42 31 00 0c 00 00 00 00 00 02 00 01 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00` | stays `Ready`; peer records version/features/epoch (skeleton: `HelloAck` dispatch accepted, no flag change) |
+| S3 | EXPORT C→A, tag 2, BLK, name `blk0` (24 B) | `56 42 31 00 08 00 00 00 00 00 03 00 02 00 00 00 01 00 04 00 62 6c 6b 30` | `Ready`: `exported = true`, `export_id` minted `1` |
+| S4 | EXPORT_ACK A→C, tag 2, export_id 1 (20 B) | `56 42 31 00 04 00 00 00 00 00 04 00 02 00 00 00 01 00 00 00` | stays `Ready`; no remint (`export_id` stands at 1), no flag change |
+| S5 | ATTACH A→C, tag 3, export_id 1 (20 B) | `56 42 31 00 04 00 00 00 00 00 05 00 03 00 00 00 01 00 00 00` | `Ready`: `attached = true` only — request is not its ack; `attach_acknowledged` still false, FUNC gate still closed |
+| S6 | ATTACH_ACK C→A, tag 3, fh 1 (20 B) | `56 42 31 00 04 00 00 00 00 00 06 00 03 00 00 00 01 00 00 00` | `Ready`: `attach_acknowledged = true`; FUNC gate opens; fh 1 recorded by session layer |
+| S7 | FUNC_REQ A→C, tag 4, fh 1, func_op 0, args `deadbeef` (28 B) | `56 42 31 00 0c 00 00 00 01 00 01 00 04 00 00 00 01 00 00 00 00 00 00 00 de ad be ef` | `Ready`: `tagged = true`; correlation records outstanding id 4 |
+| S8 | FUNC_RESP C→A, tag 4, fh 1, status 0, body `cafe` (26 B) | `56 42 31 00 0a 00 00 00 01 00 02 00 04 00 00 00 01 00 00 00 00 00 00 00 ca fe` | `Ready`: outstanding id 4 completed and removed; flags stand |
+| S9 | BYE C→A, tag 5, reason 0 shutdown (20 B) | `56 42 31 00 04 00 00 00 00 00 09 00 05 00 00 00 00 00 00 00` | `Ready` → `AwaitingByeAck`; sub-state and correlation erased; only BYE_ACK is legal next |
+| S10 | BYE_ACK A→C, tag 5, empty payload (16 B) | `56 42 31 00 00 00 00 00 00 00 0a 00 05 00 00 00` | `AwaitingByeAck` → `Closed` (terminal); both sides close |
+
+Field checks for the frames not already pinned above (S1/S2 = A1/A2,
+S3 = E1 with tag 2): S4/S5/S6 are the 4-byte-minimum fixed layouts
+(`len = 04 00 00 00`, ops `04/05/06 00`, payload the single LE u32
+`01 00 00 00`); S7 is F1 with tag 4; S8 is FUNC class `01 00`, op
+`02 00`, `len = 0a 00 00 00` = 10 = 8 prefix + 2 body; S9 payload is
+the bare `reason` u32; S10 is header-only, `len = 0`, exactly
+`op_min_payload(CTL, BYE_ACK) = 0` (DETACH_ACK is the other
+zero-minimum op, not in this script).
+
+Ordering facts the script pins end-to-end:
+
+- ATTACH (S5) is legal only after an export dispatch set
+  `exported` (S3/S4); FUNC_REQ (S7) only after ATTACH_ACK set
+  `attach_acknowledged` (S6) — §6's "FUNC_REQ before ATTACH_ACK"
+  BAD_STATE case is the S7-before-S6 permutation (N3 below).
+- `export_id` mints once (S3) and neither EXPORT_ACK (S4) nor a
+  re-export remints while `exported` stands.
+- BYE erases beside-state at S9, before the confirm: a late
+  FUNC_RESP for id 4 after S9 is not `UnknownRequest` — the table
+  is gone and the phase refusal wins (N5).
+
+## Negative permutations (same bytes, wrong order/state)
+
+Each reuses script frames verbatim; expected refusal is the
+skeleton's typed error with its §6 code. Zero mutation on every
+refusal (snapshot state before/after in the test).
+
+| # | Script | Expected |
+|---|---|---|
+| N1 | S3 (EXPORT) as first frame | `BadState`, code 5 `VB_ERR_BAD_STATE`; stays `AwaitingHello`; S1 then still opens |
+| N2 | S1, S2, S5 (ATTACH before EXPORT) | `BadState` code 5; stays `Ready`, sub-state EMPTY |
+| N3 | S1–S5, then S7 (FUNC_REQ before ATTACH_ACK) | `BadState` code 5; correlation still empty, `tagged` false; S6 then S7 succeeds |
+| N4 | S1–S8, then S8 again (duplicate FUNC_RESP) | `UnknownRequest` id 4, code 9 `VB_ERR_REQ_UNKNOWN`; stays `Ready` |
+| N5 | S1–S9, then S7 or S8 (op in `AwaitingByeAck`) | `BadState` code 5 (not `UnknownRequest`); stays `AwaitingByeAck`; S10 then closes |
+| N6 | Full script, then S1 again / any frame after S10 | HELLO: `Closed` event, no reopen; dispatch ops: `TerminalClosed`, code 5; stays `Closed` |
+| N7 | S1–S2, then S1 again (second HELLO in `Ready`) | `RefusedBadState`; negotiated `Ready` intact, S3 proceeds |
+
+## Ready-to-paste script constants
+
+```rust
+// (direction is test-harness metadata: true = C->A, false = A->C)
+const SESSION_SCRIPT: &[(bool, &[u8])] = &[
+    (true,  &[0x56,0x42,0x31,0x00, 0x08,0x00,0x00,0x00, 0x00,0x00,0x01,0x00, 0x01,0x00,0x00,0x00,
+              0x01,0x00,0x01,0x00, 0x00,0x00,0x00,0x00]),                                    // S1 HELLO
+    (false, &[0x56,0x42,0x31,0x00, 0x0c,0x00,0x00,0x00, 0x00,0x00,0x02,0x00, 0x01,0x00,0x00,0x00,
+              0x01,0x00,0x00,0x00, 0x00,0x00,0x00,0x00, 0x01,0x00,0x00,0x00]),                // S2 HELLO_ACK
+    (true,  &[0x56,0x42,0x31,0x00, 0x08,0x00,0x00,0x00, 0x00,0x00,0x03,0x00, 0x02,0x00,0x00,0x00,
+              0x01,0x00,0x04,0x00, 0x62,0x6c,0x6b,0x30]),                                    // S3 EXPORT
+    (false, &[0x56,0x42,0x31,0x00, 0x04,0x00,0x00,0x00, 0x00,0x00,0x04,0x00, 0x02,0x00,0x00,0x00,
+              0x01,0x00,0x00,0x00]),                                                        // S4 EXPORT_ACK
+    (false, &[0x56,0x42,0x31,0x00, 0x04,0x00,0x00,0x00, 0x00,0x00,0x05,0x00, 0x03,0x00,0x00,0x00,
+              0x01,0x00,0x00,0x00]),                                                        // S5 ATTACH
+    (true,  &[0x56,0x42,0x31,0x00, 0x04,0x00,0x00,0x00, 0x00,0x00,0x06,0x00, 0x03,0x00,0x00,0x00,
+              0x01,0x00,0x00,0x00]),                                                        // S6 ATTACH_ACK
+    (false, &[0x56,0x42,0x31,0x00, 0x0c,0x00,0x00,0x00, 0x01,0x00,0x01,0x00, 0x04,0x00,0x00,0x00,
+              0x01,0x00,0x00,0x00, 0x00,0x00,0x00,0x00, 0xde,0xad,0xbe,0xef]),                // S7 FUNC_REQ
+    (true,  &[0x56,0x42,0x31,0x00, 0x0a,0x00,0x00,0x00, 0x01,0x00,0x02,0x00, 0x04,0x00,0x00,0x00,
+              0x01,0x00,0x00,0x00, 0x00,0x00,0x00,0x00, 0xca,0xfe]),                        // S8 FUNC_RESP
+    (true,  &[0x56,0x42,0x31,0x00, 0x04,0x00,0x00,0x00, 0x00,0x00,0x09,0x00, 0x05,0x00,0x00,0x00,
+              0x00,0x00,0x00,0x00]),                                                        // S9 BYE
+    (false, &[0x56,0x42,0x31,0x00, 0x00,0x00,0x00,0x00, 0x00,0x00,0x0a,0x00, 0x05,0x00,0x00,0x00]),
+                                                                                             // S10 BYE_ACK
+];
+```
+
+Test shape when the codec lands: feed each frame through
+decode → length validation → session/dispatch, assert the
+transition column after every step (not only at the end), assert
+encode of each typed value reproduces the bytes, and run N1–N7 as
+permutations with zero-mutation snapshots. A stream-adapter variant
+concatenates all 226 bytes and must yield the identical sequence
+(no resync, no partial-frame acceptance).
+
+## Not pinned here (open decisions)
+
+- ACK tag echo for EXPORT_ACK/ATTACH_ACK/BYE_ACK (script
+  convention above); tag allocation policy generally — decision 7.
+- Epoch/export_id/fh minting authority and values — decision 8.
+- Direction enforcement home — decision 6 (script is
+  direction-legal either way); dead-fh / `FUNCTION_BUSY` /
+  family `func_op`/`status` judgements need session/family state
+  beyond this happy-path script.
+- DETACH/DETACH_ACK and PING/PONG mid-session: legal in `Ready`,
+  deliberately left to a second script so this one stays the
+  minimal lifecycle; detach clears `attached` +
+  `attach_acknowledged` and forgets correlation while `exported`/
+  `export_id`/`tagged` stand (already pinned in `vb_decide` tests).
