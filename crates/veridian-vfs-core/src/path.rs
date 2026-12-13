@@ -250,16 +250,46 @@ impl NormalizedPath {
         }
     }
 
+    /// Overwrite `self` with a byte-for-byte copy of `src`.
+    ///
+    /// Copies into the existing buffer. Does not build a second path.
+    pub(crate) fn copy_from(&mut self, src: &NormalizedPath) {
+        self.len = src.len;
+        self.buf.copy_from_slice(&src.buf);
+    }
+
+    /// Reset `self` to [`NormalizedPath::EMPTY`] in place.
+    pub(crate) fn clear(&mut self) {
+        self.len = 0;
+        self.buf.fill(0);
+    }
+
     /// Return the suffix of `self` after stripping `prefix`.
     ///
     /// If `prefix` equals `self`, the result is [`NormalizedPath::EMPTY`].
     pub fn strip_prefix(&self, prefix: &NormalizedPath) -> VfsResult<NormalizedPath> {
+        let mut out = NormalizedPath::EMPTY;
+        self.strip_prefix_into(prefix, &mut out)?;
+        Ok(out)
+    }
+
+    /// Write the suffix of `self` after `prefix` into `out`.
+    ///
+    /// Same result as [`Self::strip_prefix`]. `out` is not a second
+    /// temporary: the caller supplies the only path buffer. On
+    /// `InvalidPath`, `out` is left untouched.
+    pub(crate) fn strip_prefix_into(
+        &self,
+        prefix: &NormalizedPath,
+        out: &mut NormalizedPath,
+    ) -> VfsResult<()> {
         if !self.starts_with(prefix) {
             return Err(VfsError::InvalidPath);
         }
         let suffix = &self.as_bytes()[prefix.len()..];
         if suffix.is_empty() {
-            return Ok(NormalizedPath::EMPTY);
+            out.clear();
+            return Ok(());
         }
         // Remove leading slash to get a relative path.
         let suffix = if suffix.first() == Some(&b'/') {
@@ -268,9 +298,10 @@ impl NormalizedPath {
             suffix
         };
         if suffix.is_empty() {
-            return Ok(NormalizedPath::EMPTY);
+            out.clear();
+            return Ok(());
         }
-        normalize_path_bytes(suffix)
+        normalize_into(suffix, out).map_err(|fault| fault.to_legacy_error())
     }
 }
 
@@ -324,7 +355,7 @@ pub(crate) enum PathFault {
 
 impl PathFault {
     /// Legacy mapping: every fault is a generic invalid path.
-    const fn to_legacy_error(self) -> VfsError {
+    pub(crate) const fn to_legacy_error(self) -> VfsError {
         let _ = self;
         VfsError::InvalidPath
     }
@@ -374,8 +405,21 @@ pub fn normalize_path_bytes(input: &[u8]) -> VfsResult<NormalizedPath> {
 /// Shared normalisation engine behind [`normalize_path_bytes`] and
 /// [`crate::resolve::resolve_path_bytes`]: one algorithm, two error views.
 ///
-/// Pure, panic-free, heap-free; returns [`PathFault`] on rejection.
+/// Pure, panic-free, heap-free. The only path-sized buffer is the
+/// returned value; normalisation writes straight into it.
 pub(crate) fn normalize_inner(input: &[u8]) -> Result<NormalizedPath, PathFault> {
+    let mut out = NormalizedPath::EMPTY;
+    normalize_into(input, &mut out)?;
+    Ok(out)
+}
+
+/// Write a normalised path into `out`.
+///
+/// Same rules as [`normalize_inner`]. `out` is the output buffer, so
+/// callers do not also allocate a `[u8; VFS_MAX_PATH_LEN]` scratch on
+/// the stack. On failure `out` is left unspecified. `input` must not
+/// alias `out`.
+pub(crate) fn normalize_into(input: &[u8], out: &mut NormalizedPath) -> Result<(), PathFault> {
     if input.is_empty() {
         return Err(PathFault::Empty);
     }
@@ -398,14 +442,16 @@ pub(crate) fn normalize_inner(input: &[u8]) -> Result<NormalizedPath, PathFault>
 
     let is_absolute = input.first() == Some(&b'/');
 
-    // Output buffer and component tracking.
-    let mut buf = [0u8; VFS_MAX_PATH_LEN];
+    // Reuse the caller buffer. Component starts are a few hundred
+    // bytes, not another path.
+    out.buf.fill(0);
+    out.len = 0;
     let mut out_pos: u16 = 0;
     let mut comp_starts = [0u16; VFS_MAX_PATH_COMPONENTS];
     let mut comp_count: u16 = 0;
 
     if is_absolute {
-        buf[0] = b'/';
+        out.buf[0] = b'/';
         out_pos = 1;
     }
 
@@ -467,11 +513,11 @@ pub(crate) fn normalize_inner(input: &[u8]) -> Result<NormalizedPath, PathFault>
         comp_starts[comp_count as usize] = out_pos;
 
         if need_sep {
-            buf[out_pos as usize] = b'/';
+            out.buf[out_pos as usize] = b'/';
             out_pos += 1;
         }
 
-        buf[out_pos as usize..(out_pos as usize + component.len())].copy_from_slice(component);
+        out.buf[out_pos as usize..(out_pos as usize + component.len())].copy_from_slice(component);
         out_pos += component.len() as u16;
         comp_count += 1;
     }
@@ -483,7 +529,8 @@ pub(crate) fn normalize_inner(input: &[u8]) -> Result<NormalizedPath, PathFault>
         return Err(PathFault::Empty);
     }
 
-    Ok(NormalizedPath { len: out_pos, buf })
+    out.len = out_pos;
+    Ok(())
 }
 
 // ===========================================================================

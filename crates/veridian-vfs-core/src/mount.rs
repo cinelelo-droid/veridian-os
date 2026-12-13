@@ -298,13 +298,13 @@ impl MountTable {
         }
 
         best_slot.map(|(_, _, entry)| {
-            let suffix = if path == &entry.mount_point {
-                NormalizedPath::EMPTY
-            } else {
+            // One suffix buffer: the field of the returned resolution.
+            let mut suffix = NormalizedPath::EMPTY;
+            if path != &entry.mount_point {
                 // strip_prefix is safe here because starts_with passed
-                path.strip_prefix(&entry.mount_point)
-                    .expect("starts_with guarantee")
-            };
+                path.strip_prefix_into(&entry.mount_point, &mut suffix)
+                    .expect("starts_with guarantee");
+            }
             MountResolution {
                 mount_id: entry.mount_id,
                 driver_id: entry.driver_id,
@@ -451,11 +451,32 @@ impl MountRegistry {
         path: &NormalizedPath,
         mount_ids: &[Option<MountId>],
     ) -> Option<MountResolution> {
+        let mut suffix = NormalizedPath::EMPTY;
+        let (mount_id, driver_id) = self.resolve_with_into(path, mount_ids, &mut suffix)?;
+        Some(MountResolution {
+            mount_id,
+            driver_id,
+            suffix,
+        })
+    }
+
+    /// Longest-prefix match used by [`Self::resolve_with`].
+    ///
+    /// The relative suffix is written into `suffix_out` instead of
+    /// returned by value, so the caller can place that buffer in the
+    /// resolution it is already building. `suffix_out` is untouched
+    /// when this returns `None`.
+    pub(crate) fn resolve_with_into(
+        &self,
+        path: &NormalizedPath,
+        mount_ids: &[Option<MountId>],
+        suffix_out: &mut NormalizedPath,
+    ) -> Option<(MountId, FsDriverId)> {
         if !path.is_absolute() {
             return None;
         }
 
-        let mut best: Option<(usize, &MountEntry)> = None;
+        let mut best: Option<(usize, MountId)> = None;
 
         for candidate in mount_ids.iter().flatten() {
             let entry = match self.lookup(*candidate) {
@@ -466,30 +487,28 @@ impl MountRegistry {
                 continue;
             }
             let comp_count = entry.mount_point.components().count();
+            let mount_id = entry.mount_id;
             match best {
                 Some((best_count, _)) if comp_count > best_count => {
-                    best = Some((comp_count, entry));
+                    best = Some((comp_count, mount_id));
                 }
                 None => {
-                    best = Some((comp_count, entry));
+                    best = Some((comp_count, mount_id));
                 }
                 _ => {}
             }
         }
 
-        best.map(|(_, entry)| {
-            let suffix = if path == &entry.mount_point {
-                NormalizedPath::EMPTY
-            } else {
-                path.strip_prefix(&entry.mount_point)
-                    .expect("starts_with guarantee")
-            };
-            MountResolution {
-                mount_id: entry.mount_id,
-                driver_id: entry.driver_id,
-                suffix,
-            }
-        })
+        let (_, mount_id) = best?;
+        let entry = self.lookup(mount_id)?;
+        let driver_id = entry.driver_id;
+        if path == &entry.mount_point {
+            suffix_out.clear();
+        } else {
+            path.strip_prefix_into(&entry.mount_point, suffix_out)
+                .expect("starts_with guarantee");
+        }
+        Some((mount_id, driver_id))
     }
 
     /// Find the slot index of the given mount id.

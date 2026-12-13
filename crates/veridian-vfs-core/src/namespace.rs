@@ -9,6 +9,7 @@
 use crate::error::{VfsError, VfsResult};
 use crate::mount::{FsDriverId, MountFlags, MountId, MountRegistry};
 use crate::path::NormalizedPath;
+use alloc::boxed::Box;
 use core::fmt;
 
 // ===========================================================================
@@ -206,6 +207,12 @@ impl NamespaceView {
     /// - Absolute paths are resolved directly.
     /// - Relative paths are first joined with `root_path`.
     ///
+    /// [`NamespaceResolution`] owns three [`NormalizedPath`] buffers.
+    /// They are allocated once on the heap and filled in place. This
+    /// frame does not hold a path by value: the input and the matched
+    /// mount point are copied into that allocation, and the relative
+    /// suffix is normalised into the allocation's own slot.
+    ///
     /// # Errors
     ///
     /// - `NotFound` if no visible mount point matches the resolved path.
@@ -213,31 +220,43 @@ impl NamespaceView {
         &self,
         path: &NormalizedPath,
         registry: &MountRegistry,
-    ) -> VfsResult<NamespaceResolution> {
-        let abs_path = if path.is_absolute() {
-            path.clone()
+    ) -> VfsResult<Box<NamespaceResolution>> {
+        let mut out = boxed_empty_resolution();
+        out.namespace_id = self.id;
+        if path.is_absolute() {
+            out.namespace_path.copy_from(path);
         } else {
-            join_normalized(&self.root_path, path)?
-        };
+            join_normalized_into(&self.root_path, path, &mut out.namespace_path)?;
+        }
 
-        let mount_res = registry
-            .resolve_with(&abs_path, &self.visible_mounts)
+        let (mount_id, driver_id) = registry
+            .resolve_with_into(
+                &out.namespace_path,
+                &self.visible_mounts,
+                &mut out.relative_path,
+            )
             .ok_or(VfsError::NotFound)?;
+        out.mount_id = mount_id;
+        out.driver_id = driver_id;
+        if let Some(entry) = registry.lookup(mount_id) {
+            out.mount_path.copy_from(&entry.mount_point);
+        }
 
-        // Recover the mount point path from the registry.
-        let mount_path = registry
-            .lookup(mount_res.mount_id)
-            .map(|e| e.mount_point.clone())
-            .unwrap_or(NormalizedPath::EMPTY);
+        Ok(out)
+    }
+}
 
-        Ok(NamespaceResolution {
-            namespace_id: self.id,
-            mount_id: mount_res.mount_id,
-            driver_id: mount_res.driver_id,
-            namespace_path: abs_path,
-            mount_path,
-            relative_path: mount_res.suffix,
-        })
+/// Heap resolution whose three paths are zeroed ([`NormalizedPath::EMPTY`]).
+///
+/// Built in place so the 4 KiB buffers never pass through this frame.
+fn boxed_empty_resolution() -> Box<NamespaceResolution> {
+    let mut boxed = Box::<NamespaceResolution>::new_uninit();
+    // SAFETY: `NamespaceResolution` is plain data (integer ids plus
+    // fixed byte buffers). All-zero bytes are a valid value: id 0 and
+    // three empty paths, the same bits as `NormalizedPath::EMPTY`.
+    unsafe {
+        core::ptr::write_bytes(boxed.as_mut_ptr(), 0, 1);
+        boxed.assume_init()
     }
 }
 
@@ -384,21 +403,45 @@ impl NamespaceTable {
 /// Join two normalised paths by concatenating with `/` and re-normalising.
 ///
 /// `parent` must be absolute.  `child` may be any normalised path.
+///
+/// The returned path is the only path-sized value in this frame. The
+/// concatenation scratch lives on the heap; [`join_normalized_into`]
+/// writes the normalised bytes into the caller-supplied slot.
+///
+/// Test helper. [`NamespaceView::resolve`] calls [`join_normalized_into`]
+/// so this by-value path is not part of the guest frame.
+#[cfg(test)]
 pub(crate) fn join_normalized(
     parent: &NormalizedPath,
     child: &NormalizedPath,
 ) -> VfsResult<NormalizedPath> {
+    let mut out = NormalizedPath::EMPTY;
+    join_normalized_into(parent, child, &mut out)?;
+    Ok(out)
+}
+
+/// Write `parent` joined with `child` into `out`.
+///
+/// `out` is the only path buffer. The concatenated input is a heap
+/// array, not a stack array.
+pub(crate) fn join_normalized_into(
+    parent: &NormalizedPath,
+    child: &NormalizedPath,
+    out: &mut NormalizedPath,
+) -> VfsResult<()> {
     if child.is_absolute() {
-        return Ok(child.clone());
+        out.copy_from(child);
+        return Ok(());
     }
     if child.is_empty() {
-        return Ok(parent.clone());
+        out.copy_from(parent);
+        return Ok(());
     }
 
     let parent_bytes = parent.as_bytes();
     let child_bytes = child.as_bytes();
-    let mut combined = [0u8; crate::path::VFS_MAX_PATH_LEN];
-    let mut pos = 0;
+    let mut combined = zeroed_join_buf();
+    let mut pos = 0usize;
 
     for &b in parent_bytes {
         if pos >= combined.len() {
@@ -422,7 +465,17 @@ pub(crate) fn join_normalized(
         pos += 1;
     }
 
-    crate::path::normalize_path_bytes(&combined[..pos])
+    crate::path::normalize_into(&combined[..pos], out).map_err(|fault| fault.to_legacy_error())
+}
+
+/// 4 KiB scratch for [`join_normalized_into`], allocated already zeroed.
+///
+/// `Box::new([0u8; N])` would materialise the array on the stack first.
+fn zeroed_join_buf() -> Box<[u8; crate::path::VFS_MAX_PATH_LEN]> {
+    let buf = Box::<[u8; crate::path::VFS_MAX_PATH_LEN]>::new_zeroed();
+    // SAFETY: the allocator zeroed every byte, and `0u8` is a valid
+    // bit-pattern for the element type.
+    unsafe { buf.assume_init() }
 }
 
 // ===========================================================================
@@ -437,6 +490,7 @@ mod tests {
     use super::*;
     use crate::mount::{MountFlags, MountRegistry, VFS_MAX_GLOBAL_MOUNTS};
     use crate::path::normalize_path_bytes;
+    use alloc::boxed::Box;
 
     fn np(path: &str) -> NormalizedPath {
         normalize_path_bytes(path.as_bytes()).unwrap()
@@ -804,6 +858,46 @@ mod tests {
             .unwrap();
         let res = table.get(id).unwrap().resolve(&np("/home"), &reg).unwrap();
         assert!(res.relative_path.is_empty());
+    }
+
+    /// Guest Open of `/boot.txt` reached `resolve` and probed 64 KiB,
+    /// which is larger than the VFS server stack. Both the absolute
+    /// path and the relative join must succeed on a stack of that size.
+    #[test]
+    fn test_resolve_boot_txt_on_small_stack() {
+        let mut table = new_ns_table();
+        let mut reg = new_registry();
+        let id = table
+            .create_namespace(np("/"), NamespaceFlags::NONE)
+            .unwrap();
+        table
+            .get_mut(id)
+            .unwrap()
+            .mount(np("/"), FsDriverId(10), MountFlags::empty(), &mut reg)
+            .unwrap();
+        let table = Box::new(table);
+        let reg = Box::new(reg);
+        let absolute = Box::new(np("/boot.txt"));
+        let relative = Box::new(np("boot.txt"));
+
+        let handle = std::thread::Builder::new()
+            .stack_size(24 * 1024)
+            .spawn(move || {
+                let ns = table.get(id).unwrap();
+                let abs = ns.resolve(absolute.as_ref(), reg.as_ref()).unwrap();
+                assert_eq!(abs.namespace_path.as_bytes(), b"/boot.txt");
+                assert_eq!(abs.mount_path.as_bytes(), b"/");
+                assert_eq!(abs.relative_path.as_bytes(), b"boot.txt");
+                assert_eq!(abs.driver_id, FsDriverId(10));
+                assert_eq!(abs.mount_id, MountId(1));
+
+                let rel = ns.resolve(relative.as_ref(), reg.as_ref()).unwrap();
+                assert_eq!(rel.namespace_path.as_bytes(), b"/boot.txt");
+                assert_eq!(rel.mount_path.as_bytes(), b"/");
+                assert_eq!(rel.relative_path.as_bytes(), b"boot.txt");
+            })
+            .expect("spawn small-stack resolver");
+        handle.join().expect("resolve on a 24 KiB stack");
     }
 
     // -----------------------------------------------------------------------
