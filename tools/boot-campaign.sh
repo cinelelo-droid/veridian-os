@@ -43,6 +43,16 @@
 # labelled in the summary as TCG-local or KVM-local evidence; the accel
 # never changes the marker set.
 #
+# --qemu-extra "ARGS" is forwarded to check-boot-smoke.sh (recorded in
+# each run's sidecar and in campaign-summary.txt). --p0-icount is the
+# named regression mode for the Lane 6 P0 (intermittent banner-no-prompt
+# hang, `[CONSOLE] ERR streak`): it is --qemu-extra
+# "-icount shift=2,sleep=off", under which the pre-fix kernel fails
+# deterministically (0/5 boots) and the fixed one passes (10/10). Root
+# cause: a pending LAPIC tick was postponed; see
+# docs/validation/2026-12-12-l6-p0.md (merge 7d3fd5339). Expect 100%;
+# any banner-no-prompt+busy-streak there is a regression of that fix.
+#
 # Output (default: <CARGO_TARGET_DIR>/campaigns/<sha12>-<stamp>/):
 #   campaign-summary.txt   counts, rate, signature table, failure list
 #   results.tsv            run / class / exit / duration_s / mode
@@ -68,7 +78,8 @@
 # Usage:
 #   tools/boot-campaign.sh --sha <sha> -n <N> [--esp DIR] [--out DIR]
 #                          [--timeout S] [--memory MiB] [--slot 1-4]
-#                          [--accel tcg|kvm]
+#                          [--accel tcg|kvm] [--qemu-extra "ARGS"]
+#                          [--p0-icount]
 # CARGO_TARGET_DIR defaults to <root>/target-boot (plan §3.5 group dir
 # for L6/L9) and is exported to the smoke runs; CARGO_BUILD_JOBS is
 # inherited from the caller (plan budget: 3).
@@ -118,8 +129,10 @@ timeout_s=""
 memory_mib=""
 slot=3
 accel="tcg"
+qemu_extra="${SMOKE_QEMU_EXTRA:-}"
+P0_ICOUNT_ARGS="-icount shift=2,sleep=off"
 
-usage() { sed -n '2,74p' "$0"; exit "${1:-0}"; }
+usage() { sed -n '2,85p' "$0"; exit "${1:-0}"; }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -131,6 +144,8 @@ while [[ $# -gt 0 ]]; do
         --memory)     memory_mib="$2"; shift 2 ;;
         --slot)       slot="$2"; shift 2 ;;
         --accel)      accel="$2"; shift 2 ;;
+        --qemu-extra) qemu_extra="$2"; shift 2 ;;
+        --p0-icount)  qemu_extra="$P0_ICOUNT_ARGS"; shift ;;
         -h|--help)    usage 0 ;;
         *) echo "boot-campaign: unknown flag $1" >&2; usage 3 ;;
     esac
@@ -190,7 +205,7 @@ printf 'run\tclass\texit\tduration_s\tmode\n' > "$results_tsv"
 printf '' > "$failures_txt"
 
 start_iso="$(date -Is)"
-say "campaign sha=${campaign_sha} head=${head_sha} n=${n} slot=${slot} accel=${accel} [${evidence_label}] mode=$([[ $build_mode -eq 1 ]] && echo build || echo esp)"
+say "campaign sha=${campaign_sha} head=${head_sha} n=${n} slot=${slot} accel=${accel} qemu_extra="${qemu_extra:-none}" [${evidence_label}] mode=$([[ $build_mode -eq 1 ]] && echo build || echo esp)"
 say "esp: ${esp:-<built by boot 1>}"
 say "out: $out"
 
@@ -239,6 +254,7 @@ write_summary() {
         echo "esp: ${built_esp:-$esp}"
         echo "slot: $slot"
         echo "accel: $accel"
+        echo "qemu_extra: ${qemu_extra:-none}"
         echo "evidence: $evidence_label"
         echo "started: $start_iso"
         echo "finished: $end_iso"
@@ -284,6 +300,7 @@ run_one() {
     [[ -n "$timeout_s" ]] && smoke_args+=(--timeout "$timeout_s")
     [[ -n "$memory_mib" ]] && smoke_args+=(--memory "$memory_mib")
     smoke_args+=(--accel "$accel")
+    [[ -n "$qemu_extra" ]] && smoke_args+=(--qemu-extra "$qemu_extra")
 
     local t0 t1 rc dur cls boot_dir cmd_txt
     t0="$(date +%s)"

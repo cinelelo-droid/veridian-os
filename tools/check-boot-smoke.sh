@@ -70,8 +70,15 @@
 # Usage: tools/check-boot-smoke.sh [--timeout S] [--features F]
 #        [--init-features F] [--with-assistant] [--skip-build]
 #        [--esp DIR] [--disk IMG] [--log PATH] [--memory MiB]
-#        [--accel tcg|kvm] [--display] [--keep] [-h|--help]
+#        [--accel tcg|kvm] [--qemu-extra "ARGS"] [--display] [--keep] [-h|--help]
 #        [--echo-readback] (also available via check-echo-readback.sh)
+#
+# --qemu-extra "ARGS" (or env SMOKE_QEMU_EXTRA; the flag wins) appends
+# whitespace-split extra arguments to the QEMU command line, e.g.
+# --qemu-extra "-icount shift=2,sleep=off" (deterministic timing mode
+# that reproduces the pre-fix P0 hang, docs/validation/2026-12-12-l6-p0.md).
+# Recorded in the sidecar as FLAGS qemu_extra=... and in COMMAND. Unset =
+# unchanged default command line.
 #
 # NOT wired into check-abi-freeze or CI — TCG runtime cost + QEMU
 # availability make that an orchestrator decision. Optional by design.
@@ -97,6 +104,7 @@ echo_readback=0
 memory_mib=256
 memory_explicit=0
 accel="${SMOKE_ACCEL:-tcg}"
+qemu_extra="${SMOKE_QEMU_EXTRA:-}"
 esp_dir=""
 blk_disk=""
 log_path=""
@@ -109,7 +117,7 @@ EXIT_BOOT_FAIL=2
 EXIT_HARNESS_FAIL=3
 
 usage() {
-    sed -n '2,74p' "$0"
+    sed -n '2,84p' "$0"
     exit "${1:-0}"
 }
 
@@ -125,6 +133,7 @@ while [[ $# -gt 0 ]]; do
         --log)            log_path="$2"; shift 2 ;;
         --memory)         memory_mib="$2"; memory_explicit=1; shift 2 ;;
         --accel)          accel="$2"; shift 2 ;;
+        --qemu-extra)     qemu_extra="$2"; shift 2 ;;
         --display)        show_display=1; shift ;;
         --echo-readback)  echo_readback=1; shift ;;
         --keep)           keep_artifacts=1; shift ;;
@@ -616,6 +625,11 @@ if [[ "$show_display" -eq 0 ]]; then
     qemu_args+=(-display none)
 fi
 qemu_args+=("${ovmf_args[@]}")
+if [[ -n "$qemu_extra" ]]; then
+    # shellcheck disable=SC2206 # deliberate word-splitting of the extra args
+    qemu_extra_arr=($qemu_extra)
+    qemu_args+=("${qemu_extra_arr[@]}")
+fi
 
 {
     echo "TIMESTAMP: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -629,7 +643,7 @@ qemu_args+=("${ovmf_args[@]}")
     else
         echo "TREE: clean"
     fi
-    echo "FLAGS: timeout=$timeout_s skip_build=$skip_build keep=$keep_artifacts memory=${memory_mib}M display=$show_display echo_readback=$echo_readback accel=$accel esp=$esp_dir disk=$blk_disk"
+    echo "FLAGS: timeout=$timeout_s skip_build=$skip_build keep=$keep_artifacts memory=${memory_mib}M display=$show_display echo_readback=$echo_readback accel=$accel qemu_extra=${qemu_extra:-none} esp=$esp_dir disk=$blk_disk"
     echo "ACCEL: $accel"
     echo "EVIDENCE: $evidence_label"
     echo "COMMAND: qemu-system-x86_64 ${qemu_args[*]}"
