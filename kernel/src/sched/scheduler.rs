@@ -1054,17 +1054,13 @@ fn enqueue_remote_ready(message: placement::MigrationMessage) -> bool {
         r01c2_trace("MAILBOX_ENQUEUE", message, source_cpu, "InTransit");
     }
     match placement::remote_dispatch(source_cpu, target_cpu, admitted) {
-        Ok(placement::RemoteDispatch::EnqueueTarget) => {
-            unsafe {
-                crate::arch::x86_64::smp::send_preemption_ipi(
-                    crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
-                        target_cpu as u8,
-                    )
+        Ok(placement::RemoteDispatch::EnqueueTarget) => unsafe {
+            crate::arch::x86_64::smp::send_preemption_ipi(
+                crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(target_cpu as u8)
                     .expect("remote scheduler target must be a logical CPU"),
-                );
-            }
-            true
-        }
+            )
+            .is_ok()
+        },
         Ok(placement::RemoteDispatch::RetainSource) => false,
         Err(_) => false,
     }
@@ -1139,6 +1135,15 @@ fn begin_remote_migration(
         }
     }
     Ok(message)
+}
+
+/// Fail closed when the frozen topology cannot resolve an IPI to the target.
+fn migration_target_ipi_reachable(target_cpu: usize) -> Result<(), &'static str> {
+    let logical = crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(target_cpu as u8)
+        .map_err(|_| "invalid target CPU")?;
+    crate::arch::x86_64::smp::ipi_logical_target_resolvable(logical)
+        .map_err(|_| "migration target is not online")?;
+    Ok(())
 }
 
 fn rollback_remote_migration(thread_idx: usize, source_cpu: usize) {
@@ -1439,12 +1444,12 @@ pub(crate) fn enqueue_ready_identity(cpu: usize, idx: usize, identity: TcbIdenti
     }
     drop(q);
     if cpu != crate::mm::tlb::current_cpu_index() {
-        unsafe {
+        let _ = unsafe {
             crate::arch::x86_64::smp::send_preemption_ipi(
                 crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(cpu as u8)
                     .expect("scheduler target must be a logical CPU"),
-            );
-        }
+            )
+        };
     }
     true
 }
@@ -2536,14 +2541,14 @@ pub fn unblock_thread_exact(thread_idx: usize, generation: u64) -> bool {
                 let enqueued = push_ready_checked_inner(&mut q, cpu, thread_idx, identity);
                 drop(q);
                 if enqueued && cpu != crate::mm::tlb::current_cpu_index() {
-                    unsafe {
+                    let _ = unsafe {
                         crate::arch::x86_64::smp::send_preemption_ipi(
                             crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
                                 cpu as u8,
                             )
                             .expect("scheduler target must be a logical CPU"),
-                        );
-                    }
+                        )
+                    };
                 }
                 return enqueued;
             }
@@ -2571,14 +2576,14 @@ pub fn unblock_thread_exact(thread_idx: usize, generation: u64) -> bool {
                 let enqueued = push_ready_checked_inner(&mut q, cpu, thread_idx, identity);
                 drop(q);
                 if enqueued && cpu != crate::mm::tlb::current_cpu_index() {
-                    unsafe {
+                    let _ = unsafe {
                         crate::arch::x86_64::smp::send_preemption_ipi(
                             crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
                                 cpu as u8,
                             )
                             .expect("scheduler target must be a logical CPU"),
-                        );
-                    }
+                        )
+                    };
                 }
                 return enqueued;
             }
@@ -3053,14 +3058,14 @@ pub fn set_affinity_identity(
             entry.tcb.assigned_cpu = valid_cpu as u8;
             if entry.tcb.state == ThreadState::Running || entry.tcb.active_on_cpu.is_some() {
                 if current_cpu != my_cpu {
-                    unsafe {
+                    let _ = unsafe {
                         crate::arch::x86_64::smp::send_preemption_ipi(
                             crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
                                 current_cpu as u8,
                             )
                             .expect("running scheduler target must be a logical CPU"),
-                        );
-                    }
+                        )
+                    };
                 }
             }
         }
@@ -3105,6 +3110,7 @@ pub fn migrate_thread_core_identity(
     if ThreadPlacement::new().enqueue(target_cpu).is_err() {
         return Err("invalid target CPU");
     }
+    migration_target_ipi_reachable(target_cpu)?;
 
     let (source_cpu, identity) = {
         let thread = THREADS[thread_idx].lock();
@@ -3157,6 +3163,7 @@ pub fn request_current_thread_migration(
     if thread_idx >= MAX_THREADS || !placement::valid_cpu(target_cpu) {
         return Err("invalid self-migration target");
     }
+    migration_target_ipi_reachable(target_cpu)?;
     let cpu = crate::mm::tlb::current_cpu_index();
     if current_thread_idx() != Some(thread_idx) {
         return Err("self-migration caller is not the target TCB");
@@ -4006,14 +4013,14 @@ pub fn ap_idle_loop(cpu_id: usize) -> ! {
             let victim = (cpu_id + 1) % queue_count;
             if victim != cpu_id {
                 let _ = PULL_REQUESTS[victim].enqueue(cpu_id);
-                unsafe {
+                let _ = unsafe {
                     crate::arch::x86_64::smp::send_pull_task_ipi(
                         crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
                             victim as u8,
                         )
                         .expect("pull victim must be a logical CPU"),
-                    );
-                }
+                    )
+                };
             }
 
             unsafe {

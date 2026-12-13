@@ -6348,6 +6348,10 @@ mod r02bi3b_logical_targets {
         let targets = frozen_ap_targets(frozen).unwrap();
         assert!(targets.is_empty());
         assert_eq!(targets.count(), 0);
+        assert_eq!(
+            frozen.logical_to_apic(LogicalCpuId::try_new(1).unwrap()),
+            Err(ModelError::UnknownLogicalId)
+        );
     }
 
     #[test]
