@@ -2566,7 +2566,7 @@ fn boot_vfs_server() {
                             && tcb_configure(
                                 vfs_boot::CPTR_VFS_TCB,
                                 vfs_server_thread_entry as *const () as u64,
-                                0x6ffe_18000,
+                                0x6fff_8000,
                                 0,
                                 vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT,
                             ) != u64::MAX
