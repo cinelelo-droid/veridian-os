@@ -215,7 +215,7 @@ mod tests {
         assert!(space.contains("Re-aim (corr-e2e-svc3)"));
 
         // The stage band admits the measured demand.
-        assert!(loader.contains("limit: 1435,"));
+        assert!(loader.contains("limit: 1445,")); /* Re-aim (architect batch7): 1435 -> 1445, merged shell demand 96 */
         assert!(!loader.contains("limit: 1434,"));
         assert!(loader.contains("Re-aim (corr-e2e-svc3)"));
 
@@ -613,7 +613,7 @@ mod tests {
         }
         for line in read_anchor(LOADER_RS)
             .lines()
-            .filter(|l| l.contains("limit: 1435"))
+            .filter(|l| l.contains("limit: 1445")) /* Re-aim (architect batch7) */
         {
             assert!(line.is_ascii(), "non-ASCII band line in loader.rs");
         }

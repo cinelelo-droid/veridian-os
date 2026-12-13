@@ -3687,9 +3687,14 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         cnode_slot: 935,
         tcb_slot: 936,
         anchor_base: 943,
+        // Re-aim (architect batch7, 13/12): L1 line editor + L2 disk:
+        // seam + L6 fs_open counters carried the merged demand to 96
+        // ("staging demand 96 exceeds declared span 1340..1435; denied",
+        // TCG-local gate). The band extends to 1340..1445 inside the
+        // free 1436..1459 gap -- below blkfs's 1460..1495 window.
         stage_span: SlotSpan {
             base: 1340,
-            limit: 1435,
+            limit: 1445,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
