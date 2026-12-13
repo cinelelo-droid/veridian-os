@@ -245,8 +245,8 @@ mod tests {
     /// The deferred residual's "boot-image class" bound, enumerated at
     /// merged truth: badge-0 registry mints reach init (root cap +
     /// pm-door leg), the spawn_agent kinds (registry, llm, vision,
-    /// vfs_server), and exactly six domain-service specs — blk,
-    /// assistant, vfs, console, tmpfs, shell. A seventh `service:` spec
+    /// vfs_server), and exactly seven domain-service specs — blk,
+    /// assistant, vfs, console, tmpfs, blkfs, shell. An eighth `service:` spec
     /// or a new badge-0 mint widens the bound and must re-open the
     /// review.
     #[test]
@@ -254,7 +254,7 @@ mod tests {
         let l = read_anchor(LOADER);
         assert_eq!(
             l.matches("service: Some(DomainServiceSpec").count(),
-            6,
+            7, /* Re-aim (r01a-candidatos): 6 -> 7 — blkfs (L2 2.3, d98d83d77) is the 7th claims-free service spec, exactly like tmpfs; the badge-0 mint sites below are unchanged (still 2), so no new mint path */
             "domain-service census drifted — a new badge-0 registry cap holder"
         );
         for name in [
@@ -264,6 +264,7 @@ mod tests {
             "\"console\"",
             "\"tmpfs\"",
             "\"shell\"",
+            "\"blkfs\"", /* Re-aim (r01a-candidatos): d98d83d77 */
         ] {
             assert!(l.contains(name), "service spec missing: {name}");
         }

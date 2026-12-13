@@ -190,7 +190,10 @@ mod tests {
             "let mut mapped = 0u64;",
             "while mapped < pages",
             ".is_err()",
-            ".unmap_page(VirtAddr(INITRAMFS_USER_VA + i * PAGE_SIZE))",
+            "let rv = INITRAMFS_USER_VA + i * PAGE_SIZE;",
+            /* Re-aim (r01a-candidatos): 50f6792d0 (F-VSM-REV-2) hoisted the VA into `rv` and replaced the silent `let _ =` with a matched result + shootdown retry; rollback still unmaps every one of the `mapped` pages */
+            ".unmap_page(VirtAddr(rv))",
+            "retry_vspace_shootdown(",
             "[LOADER] Refusing initramfs window",
             "[LOADER] Initramfs map failed at page",
         ] {
