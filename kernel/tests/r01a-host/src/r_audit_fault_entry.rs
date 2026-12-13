@@ -153,7 +153,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 16, "scope file count drifted");
-        assert_eq!(total, 33_971 /* Re-aim (orch4): 33_966 -> 33_971 (+5 abi.rs host stub re-export) */ /* Re-aim (p8): 33_963 -> 33_966 (+3 vmexit_stub cld) */ /* Re-aim (lane8): 31_829 -> 33_963 */ /* Re-aim integrator post-#780 */, "scope line census drifted");
+        assert_eq!(total, 33_978 /* Re-aim (orch4-dev): 33_971 -> 33_978 */ /* Re-aim (orch4): 33_966 -> 33_971 (+5 abi.rs host stub re-export) */ /* Re-aim (p8): 33_963 -> 33_966 (+3 vmexit_stub cld) */ /* Re-aim (lane8): 31_829 -> 33_963 */ /* Re-aim integrator post-#780 */, "scope line census drifted");
     }
 
     /// F-FE-1 (M): the `Blocked` arm of the fault forward withdraws

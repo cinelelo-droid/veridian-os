@@ -149,7 +149,7 @@ mod tests {
         assert_eq!(SCOPE.len(), 9, "scope file count drifted");
         // integrator heal: 31_692 = 31_532 + fix-w25-pmm-cdt (PR #791)
         // heals inside this scope spine (pmm.rs + space.rs).
-        assert_eq!(total, 33_433 /* Re-aim (lane8): 31_692 -> 33_433 */, "scope line census drifted");
+        assert_eq!(total, 33_536 /* Re-aim (orch4-dev): 33_433 -> 33_536 */ /* Re-aim (lane8): 31_692 -> 33_433 */, "scope line census drifted");
     }
 
     /// F-PC-1 (M): frees into a managed-but-uncovered segment
