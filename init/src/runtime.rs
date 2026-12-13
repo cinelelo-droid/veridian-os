@@ -110,6 +110,12 @@ pub(crate) const CPTR_P7_IRQ_CAP: u64 = 83;
 pub(crate) const CPTR_P7_FAST_ENDPOINT: u64 = 84;
 pub(crate) const CPTR_P7_FAST_TCB: u64 = 85;
 pub(crate) const CPTR_AI_TCB: u64 = 86;
+// Wave47 lane7: AI daemon dedicated cspace root (init slot 87, next-free
+// after CPTR_AI_TCB) + its only local cap. The daemon is long-lived
+// (-> !, never deleted) and must not inherit the full init root; it
+// needs exactly the policy cap for SYS_TCB_MIGRATE/SYS_POLICY_INJECT.
+pub(crate) const CPTR_AI_CSPACE_ROOT: u64 = 87;
+pub(crate) const AI_POLICY_SLOT: u64 = 1;
 pub(crate) const CPTR_POLICY_CAP: u64 = 30;
 
 // Keyboard driver slots
@@ -117,6 +123,15 @@ pub(crate) const CPTR_KB_IOPORT: u64 = 90;
 pub(crate) const CPTR_KB_IRQ: u64 = 91;
 pub(crate) const CPTR_KB_NOTIF: u64 = 92;
 pub(crate) const CPTR_KB_TCB: u64 = 93;
+// Wave47 lane7: KB driver dedicated cspace root (init slot 94, next-free
+// after CPTR_KB_TCB) + locals. Long-lived driver handling untrusted
+// hardware input; locals are its complete authority: IRQ notification
+// wait, IRQ ack, console notification signal (copied in at console
+// setup, when that notification is created).
+pub(crate) const CPTR_KB_CSPACE_ROOT: u64 = 94;
+pub(crate) const KB_NOTIF_SLOT: u64 = 1;
+pub(crate) const KB_IRQ_SLOT: u64 = 2;
+pub(crate) const KB_CON_NOTIF_SLOT: u64 = 3;
 
 // Shared memory IPC slots
 pub(crate) const _CPTR_SHMEM_VSPACE: u64 = 68;

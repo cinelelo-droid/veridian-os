@@ -3455,7 +3455,7 @@ extern "C" fn ai_daemon_entry() -> ! {
                 let ret = unsafe {
                     syscall(
                         SYS_TCB_MIGRATE,
-                        CPTR_POLICY_CAP,
+                        AI_POLICY_SLOT,
                         rx_tid,
                         min_idx as u64,
                         0,
@@ -3481,7 +3481,7 @@ extern "C" fn ai_daemon_entry() -> ! {
             let ret = unsafe {
                 syscall(
                     SYS_POLICY_INJECT,
-                    CPTR_POLICY_CAP,
+                    AI_POLICY_SLOT,
                     &rules as *const PolicyRules as u64,
                     0,
                     0,
@@ -3531,7 +3531,22 @@ fn validate_ai_daemon_and_telemetry() -> bool {
         return false;
     }
 
-    let stack = tcb_configure(CPTR_AI_TCB, ai_daemon_entry as *const () as u64, 0, 0, 0);
+    // Wave47 lane7: dedicated cspace root holding only the policy cap
+    // (local AI_POLICY_SLOT); never inherit the full init root.
+    if retype_cnode_into(CPTR_AI_CSPACE_ROOT, 6) == u64::MAX
+        || cnode_copy(CPTR_POLICY_CAP, CPTR_AI_CSPACE_ROOT, AI_POLICY_SLOT) == u64::MAX
+    {
+        print("[init] failed to build AI cspace root\n");
+        return false;
+    }
+
+    let stack = tcb_configure(
+        CPTR_AI_TCB,
+        ai_daemon_entry as *const () as u64,
+        0,
+        0, // inherits current VSpace (init image + telemetry page)
+        CPTR_AI_CSPACE_ROOT,
+    );
     if stack == u64::MAX {
         print("[init] failed to configure AI TCB\n");
         return false;
@@ -3969,7 +3984,7 @@ extern "C" fn keyboard_driver_thread_entry() -> ! {
 
     loop {
         // Wait for IRQ 1 interrupt notification
-        let bits = sys_wait(CPTR_KB_NOTIF);
+        let bits = sys_wait(KB_NOTIF_SLOT);
         if bits == u64::MAX {
             print("[KEYBOARD] Wait failed!\n");
             yield_now();
@@ -4020,7 +4035,7 @@ extern "C" fn keyboard_driver_thread_entry() -> ! {
         }
 
         // Acknowledge IRQ 1
-        if unsafe { syscall(SYS_IRQ_ACK, CPTR_KB_IRQ, 0, 0, 0, 0) } == u64::MAX {
+        if unsafe { syscall(SYS_IRQ_ACK, KB_IRQ_SLOT, 0, 0, 0, 0) } == u64::MAX {
             print("[KEYBOARD] IRQ ACK failed!\n");
         }
     }
@@ -4255,20 +4270,31 @@ fn validate_keyboard_driver() -> bool {
         return false;
     }
 
-    // 5. Configure TCB (auto-provision stack)
+    // 5. Dedicated cspace root (wave47 lane7): locals are the driver's
+    // complete authority (notif wait + IRQ ack; console signal cap is
+    // copied in at console setup). Never inherit the full init root.
+    if retype_cnode_into(CPTR_KB_CSPACE_ROOT, 6) == u64::MAX
+        || cnode_copy(CPTR_KB_NOTIF, CPTR_KB_CSPACE_ROOT, KB_NOTIF_SLOT) == u64::MAX
+        || cnode_copy(CPTR_KB_IRQ, CPTR_KB_CSPACE_ROOT, KB_IRQ_SLOT) == u64::MAX
+    {
+        print("[init] KB driver: failed to build cspace root\n");
+        return false;
+    }
+
+    // 6. Configure TCB (auto-provision stack)
     let provisioned_stack = tcb_configure(
         CPTR_KB_TCB,
         keyboard_driver_thread_entry as *const () as u64,
         0, // auto-provision stack
-        0, // inherits current VSpace
-        0, // inherits current CSpace
+        0, // inherits current VSpace (init image + KB shmem window)
+        CPTR_KB_CSPACE_ROOT,
     );
     if provisioned_stack == u64::MAX {
         print("[init] KB driver: failed to configure TCB\n");
         return false;
     }
 
-    // 6. Mint the master IoPort capability (CSPACE_IOPORT_SLOT) to slot CPTR_KB_IOPORT with badge 0x0064_0060 (ports 0x60..0x64)
+    // 7. Mint the master IoPort capability (CSPACE_IOPORT_SLOT) to slot CPTR_KB_IOPORT with badge 0x0064_0060 (ports 0x60..0x64)
     let badge_ioport = 0x0064_0060u64; // start=0x60, end=0x64
     if cnode_mint(
         CSPACE_IOPORT_SLOT,
@@ -4282,13 +4308,13 @@ fn validate_keyboard_driver() -> bool {
         return false;
     }
 
-    // 7. Enable I/O ports for the driver TCB
+    // 8. Enable I/O ports for the driver TCB
     if unsafe { syscall(SYS_IOPORT_ENABLE, CPTR_KB_TCB, CPTR_KB_IOPORT, 0, 0, 0) } == u64::MAX {
         print("[init] KB driver: failed to enable ports 0x60-0x64 for TCB\n");
         return false;
     }
 
-    // 8. Start the keyboard driver thread
+    // 9. Start the keyboard driver thread
     if tcb_start(CPTR_KB_TCB) == u64::MAX {
         print("[init] KB driver: failed to start thread\n");
         return false;
@@ -6705,7 +6731,11 @@ fn validate_console_and_shell() -> bool {
 
     // 9. Start Keyboard Driver IPC bridge
     KB_SHMEM_PTR.store(0x9100_0000, Ordering::Release);
-    KB_SIGNAL_NOTIF.store(CPTR_CON_NOTIF, Ordering::Release);
+    // Wave47 lane7: KB thread signals via its dedicated root local.
+    if cnode_copy(CPTR_CON_NOTIF, CPTR_KB_CSPACE_ROOT, KB_CON_NOTIF_SLOT) == u64::MAX {
+        con_fail!("[init] KB console notif copy failed\n");
+    }
+    KB_SIGNAL_NOTIF.store(KB_CON_NOTIF_SLOT, Ordering::Release);
 
     // 10. Start Console Server and Shell threads
     if tcb_start(CPTR_CON_TCB) == u64::MAX {
