@@ -56,6 +56,6 @@ Status: TESTED only, nothing BOOTED.
 | `fuzz-*.sh`, `phase5_vfs_fuzz.sh`, `phase5_vfs_capability_negative_tests.sh`, `run-*.sh` (host probes) | No positive log-marker judging; cpuinfo/tar greps are host capability probes |
 | `boot_backend.sh`, `build-esp.sh`, `build-image.sh`, `run-r01a-host.sh` | Not evidence judges |
 
-Fixture: `tools/test-verify-anchored-markers.sh` 49/49 ok (34 prior + 15 new);
+Fixture: `tools/test-verify-anchored-markers.sh` 48/48 ok (34 prior + 14 new; corrected wave47 task 13 — earlier 49 was an arithmetic miscount, measured ok-lines = 48);
 real phase3 AMD and phase4 G3 logs still pass anchored markers;
 `test_serial_log_markers.py` 76 tests OK. TESTED only, nothing BOOTED.

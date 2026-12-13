@@ -7,6 +7,10 @@
 #   fixtures-s10          tools/test_s10_matrix.sh          (sidecar stubs)
 #   fixtures-phase4-esp   tools/test_run_phase4_esp.sh      (ESP archives)
 #   fixtures-serial       tools/test_serial_log_markers.py  (parser fixtures)
+#   fixtures-anchored-evidence
+#                         tools/test-verify-anchored-markers.sh
+#                         (forged echo-line evidence refused, anchored
+#                         markers pass, across verify-*/matrix/validate_*)
 #   abi-freeze            tools/check-abi-freeze.sh
 #   cspace-slots          tools/check-cspace-slots.sh
 #   inv-sym-parity        tools/check-inv-sym-parity.sh
@@ -64,6 +68,7 @@ gate_table=(
     "fixtures-s10|test_s10_matrix.sh|bash|"
     "fixtures-phase4-esp|test_run_phase4_esp.sh|bash|"
     "fixtures-serial|test_serial_log_markers.py|python3|"
+    "fixtures-anchored-evidence|test-verify-anchored-markers.sh|bash|"
     "abi-freeze|check-abi-freeze.sh|bash|"
     "cspace-slots|check-cspace-slots.sh|bash|"
     "inv-sym-parity|check-inv-sym-parity.sh|bash|"
@@ -79,7 +84,7 @@ while [[ $# -gt 0 ]]; do
             for row in "${gate_table[@]}"; do printf '%s\n' "${row%%|*}"; done
             printf '%s\n' "inv-sym-parity-self-test (only with --with-self-test)"
             exit 0 ;;
-        -h|--help) sed -n '2,45p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,54p' "$0"; exit 0 ;;
         *) die "unknown argument: $1 (see --help)" ;;
     esac
 done

@@ -22,7 +22,7 @@ re-check every tip before merging; do not merge from this table):
 | 6 boot/QEMU | `08bf1ba86` | 2 | TCG fallback in runner, exec bits; boot attempt still pending |
 | 7 security | `6d2b17731` | 3 | AI/KB + LLM-worker dedicated roots, grant-rights sweep |
 | 8 verify | `5a99b1a3e` | 1 | wave46 F1 claim verification pins (Rust run OOM-blocked) |
-| 9 CI | `0682ed9d6` | 11 | accel runner, parity gate, check-all, image pin, anchored-evidence sweep (serial 76, anchored fixtures 49) |
+| 9 CI | `0682ed9d6` | 11 | accel runner, parity gate, check-all, image pin, anchored-evidence sweep (serial 76, anchored fixtures 48) |
 
 ## 0. Merge order and conflict watch
 
@@ -58,7 +58,7 @@ re-check every tip before merging; do not merge from this table):
 
 ## 1. Lightweight gate matrix (fast sweep, no guest)
 
-- [ ] `tools/check-all.sh` — 8 gates in sequence, aggregate exit
+- [ ] `tools/check-all.sh` — 9 gates in sequence, aggregate exit
       0 PASS / 1 FAIL / 2 INCOMPLETE-or-usage; logs in
       `target/gate-check-all/<gate>.log`:
   1. `fixtures-first-boot` — expect **66 passed** (62 at base; +4
@@ -70,23 +70,22 @@ re-check every tip before merging; do not merge from this table):
      separators cannot forge markers). NOTE: Lane 1/7 init
      changes may legitimately move serial literals; any change must
      be explained per-literal, not blanket-flipped.
-  5. `abi-freeze` — PASS (53 SYS_* rows, dense 0..50).
-  6. `cspace-slots` — PASS. Lane 7 added AI/KB roots at init slots
+  5. `fixtures-anchored-evidence` — expect **48/48 ok** (Lane 9:
+     forged single-line `echo` evidence refused, anchored/real
+     logs pass, across verify-*, matrix and validate_phase*
+     scripts). Any failure = evidence integrity regression,
+     blocks boot claims.
+  6. `abi-freeze` — PASS (53 SYS_* rows, dense 0..50).
+  7. `cspace-slots` — PASS. Lane 7 added AI/KB roots at init slots
      87/94 and LLM-worker roots at init slots 3650–3652 (agent-local
      READ copies at 304+worker): confirm the gate covers/pins them
      or record why not.
-  7. `inv-sym-parity` — PASS rc=0 (checker 21 passed, blk IDENTICAL
+  8. `inv-sym-parity` — PASS rc=0 (checker 21 passed, blk IDENTICAL
      cases=28). Fresh-host toolchain discovery is fixed (pinned
      channel exported); a failure here is a real regression.
-  8. `image-pin` — D1 double-build + `tools/image-sha256.pin` match
+  9. `image-pin` — D1 double-build + `tools/image-sha256.pin` match
      (`e4af856c…`, 8388608 B). No wave47 lane changed D1 inputs, so
      drift = investigate, do not re-pin silently.
-- [ ] Anchored-evidence fixtures (not in check-all):
-      `bash tools/test-verify-anchored-markers.sh` — expect
-      **49/49 ok** (Lane 9: forged single-line `echo` evidence
-      refused, anchored/real logs pass, across verify-*, matrix
-      and validate_phase* scripts). Any failure = evidence
-      integrity regression, blocks boot claims.
 - [ ] `tools/check-all.sh --with-self-test` — expect aggregate
       **rc=2 INCOMPLETE**, not PASS and not FAIL: see known red §4.
       Any other result (rc=0 or a discrimination-leg FAIL) is news.
@@ -142,7 +141,7 @@ build-std trap → E0152); the r01a wrapper already does this.
       drift is EXPECTED;
       re-pin only from a canonical staged build and record old/new
       digests in the dashboard. NOT VERIFIED for wave47.
-- [ ] D1 pin is covered by check-all `image-pin` (§1.8); standalone:
+- [ ] D1 pin is covered by check-all `image-pin` (§1.9); standalone:
       `tools/build-image.sh --check-pin`.
 
 ## 3. Known census flips (integrator-owned, do not skip)
@@ -180,7 +179,7 @@ build-std trap → E0152); the r01a wrapper already does this.
       echo send-only slot 3, agent self-endpoint `RW|GRANT`
       (registry redistribution; lookup clients inherit — documented
       residual until registry can mint attenuated copies).
-- [ ] Serial census 69→76 and anchored-evidence fixtures 49
+- [ ] Serial census 69→76 and anchored-evidence fixtures 48
       (Lane 9): dashboard/checklist values only, no pin files;
       serial grant literals unchanged.
 - [ ] first-boot fixtures 62→66 (Lane 9 accel fixtures; re-derive
