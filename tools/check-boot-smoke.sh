@@ -68,7 +68,7 @@
 #   3  HARNESS-FAIL — build/tooling/environment error before evidence.
 #
 # Usage: tools/check-boot-smoke.sh [--timeout S] [--features F]
-#        [--init-features F] [--with-assistant] [--skip-build]
+#        [--init-features F] [--with-assistant] [--lifecycle-probe] [--skip-build]
 #        [--esp DIR] [--disk IMG] [--log PATH] [--memory MiB]
 #        [--accel tcg|kvm] [--display] [--keep] [-h|--help]
 #        [--echo-readback] (also available via check-echo-readback.sh)
@@ -90,6 +90,8 @@ kernel_features="${TCG_SMOKE_KERNEL_FEATURES:-r02b-i1-logical-topology,pci-progr
 # unreadable row resolves empty (the choreo arm then fails closed).
 init_features="${TCG_SMOKE_INIT_FEATURES:-$(python3 tools/manifest.py members 2>/dev/null | awk -F'|' '$1 == "init" {print $6}' || true)}"
 with_assistant=0
+lifecycle_probe=0
+lifecycle_ran=0
 skip_build=0
 keep_artifacts=0
 show_display=0
@@ -121,6 +123,7 @@ while [[ $# -gt 0 ]]; do
         --features)       kernel_features="$2"; shift 2 ;;
         --init-features)  init_features="$2"; shift 2 ;;
         --with-assistant) with_assistant=1; shift ;;
+        --lifecycle-probe) lifecycle_probe=1; shift ;;
         --skip-build)     skip_build=1; shift ;;
         --esp)            esp_dir="$2"; shift 2 ;;
         --disk)           blk_disk="$2"; shift 2 ;;
@@ -851,6 +854,46 @@ disk_probe_answered() {
         && grep -aqE "^${DISK_PROBE_TEXT}[[:space:]]*$" "$log_path"
 }
 probes_sent=0
+# L3 3.6 (--lifecycle-probe only): after the default probes are answered,
+# drive the process lifecycle over the shell: run hello (live) -> ps (row)
+# -> kill <pid> -> ps (kill row) -> relaunch run bye 7. Blocking; returns 0
+# on success and records lifecycle_* lines in the sidecar. Default path
+# (flag off) never calls it.
+lifecycle_probe_run() {
+    local win=$(( ${probe_window_s:-120} + 60 )) o pid kpid
+    lp_wait() { # <marker> <offset>
+        local until=$(( $(date +%s) + win ))
+        while [[ $(date +%s) -lt $until ]]; do
+            kill -0 "$qpid" 2>/dev/null || return 1
+            tail -c +"$(( $2 + 1 ))" "$log_path" | grep -aqF -- "$1" && return 0
+            sleep 1
+        done
+        return 1
+    }
+    lp_fail() { echo "lifecycle_probe_fail=$1" >> "$cmd_side"; say "lifecycle-probe FAIL at $1"; return 1; }
+    o="$(wc -c < "$log_path" | tr -d ' ')"
+    printf 'run hello\n' >&8
+    lp_wait "wait pid=" "$o" || { lp_fail run-hello; return 1; }
+    pid="$(tail -c +"$((o + 1))" "$log_path" | grep -aoE "wait pid=[0-9]+ running" | head -1 | grep -oE "[0-9]+")"
+    [[ -n "$pid" ]] || { lp_fail hello-pid; return 1; }
+    o="$(wc -c < "$log_path" | tr -d ' ')"
+    printf 'ps\n' >&8
+    lp_wait "pid $pid live hello" "$o" || { lp_fail ps-live; return 1; }
+    o="$(wc -c < "$log_path" | tr -d ' ')"
+    printf 'kill %s\n' "$pid" >&8
+    lp_wait "killed pid=$pid" "$o" || { lp_fail kill; return 1; }
+    o="$(wc -c < "$log_path" | tr -d ' ')"
+    printf 'ps\n' >&8
+    lp_wait "pid $pid kill hello" "$o" || { lp_fail ps-killed; return 1; }
+    o="$(wc -c < "$log_path" | tr -d ' ')"
+    printf 'run bye 7\n' >&8
+    lp_wait "exited code=7" "$o" || { lp_fail relaunch-exit7; return 1; }
+    kpid="$(tail -c +"$((o + 1))" "$log_path" | grep -aoE "wait pid=[0-9]+ exited code=7" | head -1 | grep -oE "[0-9]+" | head -1)"
+    echo "lifecycle_probe=PASS hello=$pid relaunch=$kpid" >> "$cmd_side"
+    say "lifecycle-probe PASS: hello pid=$pid live, killed, relaunch bye pid=$kpid exited 7"
+    return 0
+}
+
 probe_deadline=0
 probe_next=0
 probe_retries=0
@@ -967,6 +1010,10 @@ while [[ $(date +%s) -lt $deadline ]]; do
         if [[ "$probes_sent" -eq 1 ]] && probe_ls_answered && wire_has "$PROBE_PS_MARKER" \
             && probe_ps_rows_answered && probe_ps_census_bounded \
             && probe_run_answered && probe_bogus_answered && probe_assistant_answered; then
+            if [[ "$lifecycle_probe" -eq 1 && "$lifecycle_ran" -eq 0 ]]; then
+                lifecycle_ran=1
+                lifecycle_probe_run || { verdict="lifecycle-probe-fail"; break; }
+            fi
             if [[ -n "$disk_probe" ]]; then
                 if [[ -z "$disk_stage" ]]; then
                     disk_stage="sent"
@@ -990,6 +1037,11 @@ while [[ $(date +%s) -lt $deadline ]]; do
                     disk_next=$(( now_s + probe_retry_s ))
                     printf 'cat disk:f\n' >&8 || true
                 fi
+            elif [[ "$lifecycle_probe" -eq 1 && "$echo_readback" -eq 0 ]]; then
+                # L3 --lifecycle-probe owns the post-probe window; the
+                # input-edit legs (L1) are neither injected nor required.
+                verdict="markers-complete"
+                break
             elif [[ "$echo_readback" -eq 0 ]]; then
                 if [[ -z "$edit_stage" ]]; then
                     edit_stage="sent"
@@ -1175,7 +1227,7 @@ if [[ "$claim_mode" == "claimed" ]]; then
         fi
         fail=1
     fi
-    if [[ "$echo_readback" -eq 0 && -z "$disk_probe" ]]; then
+    if [[ "$echo_readback" -eq 0 && -z "$disk_probe" && "$lifecycle_probe" -eq 0 ]]; then
         # L1 (1.2): the input-edit legs (see edit_leg_cmd). Not injected
         # in --disk-probe mode (that leg owns the post-probe window), so
         # not required there either (architect merge, 13/12).
@@ -1208,6 +1260,10 @@ else
     [[ "$echo_readback" -eq 0 ]] || fail=1
 fi
 
+if [[ "$verdict" == "lifecycle-probe-fail" ]]; then
+    say "lifecycle probe failed (see lifecycle_probe_fail in the sidecar)"
+    fail=1
+fi
 if [[ "$verdict" == "qemu-exited" ]]; then
     say "QEMU exited on its own before markers completed"
     echo "qemu_early_exit=1" >> "$cmd_side"

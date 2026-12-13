@@ -49,6 +49,8 @@ accel="${ACCEL:-}"
 esp_dir=""
 blk_disk=""
 timeout_s=900
+cycles=0
+exhaust=0
 step_timeout_s=120
 memory_mib=256
 do_build=1
@@ -63,6 +65,8 @@ while [[ $# -gt 0 ]]; do
         --timeout) timeout_s="$2"; shift 2 ;;
         --step-timeout) step_timeout_s="$2"; shift 2 ;;
         --memory) memory_mib="$2"; shift 2 ;;
+        --cycles) cycles="$2"; shift 2 ;;
+        --exhaust) exhaust=1; shift ;;
         --build) do_build=1; shift ;;
         -h|--help) usage 0 ;;
         *) echo "lifecycle-boot: unknown flag $1" >&2; usage 3 ;;
@@ -75,7 +79,7 @@ done
         accel="tcg"
     fi
 }
-[[ "$timeout_s" =~ ^[0-9]+$ && "$step_timeout_s" =~ ^[0-9]+$ && "$memory_mib" =~ ^[0-9]+$ ]] \
+[[ "$timeout_s" =~ ^[0-9]+$ && "$cycles" =~ ^[0-9]+$ && "$step_timeout_s" =~ ^[0-9]+$ && "$memory_mib" =~ ^[0-9]+$ ]] \
     || { echo "lifecycle-boot: HARNESS-FAIL non-numeric argument" >&2; exit 3; }
 free_kb="$(df --output=avail -k / 2>/dev/null | tail -1 | tr -d ' ')"
 if [[ "${free_kb:-0}" -lt 8388608 ]]; then
@@ -310,6 +314,88 @@ relaunch_pid="$(tail -c +"$((off5 + 1))" "$log_path" | grep -aoE "spawned bye pi
 wait_marker "wait pid=$relaunch_pid exited code=7" "$(( $(date +%s) + step_timeout_s ))" || fail_step "relaunch-exited7"
 echo "relaunch_pid=$relaunch_pid" >> "$cmd_side"
 say "relaunch exited7 pid=$relaunch_pid"
+
+# --- task 3.2/3.3 phases (optional): --cycles N, --exhaust ------------------
+# bands_footer: last `spawn bands used=` footer in the log (3.2 counter).
+bands_footer() { grep -a "spawn bands used=" "$log_path" | tail -1; }
+# ps_snapshot <tag>: run ps, record footer + row count in the sidecar.
+ps_snapshot() {
+    local tag="$1" o
+    o="$(log_size)"
+    send_cmd "ps"
+    wait_marker "processes (pm door LIST):" "$(( $(date +%s) + step_timeout_s ))" || fail_step "ps-$tag-header"
+    sleep 3
+    local rows
+    rows="$(tail -c +"$((o + 1))" "$log_path" | grep -acE "^  pid [0-9]+ ")"
+    echo "ps_$tag rows=$rows $(bands_footer)" >> "$cmd_side"
+    say "ps $tag rows=$rows $(bands_footer)"
+}
+# spawn_one <name> [args]: run it; sets SPAWN_PID or SPAWN_REFUSAL (tag).
+spawn_one() {
+    local o line
+    o="$(log_size)"; SPAWN_PID=""; SPAWN_REFUSAL=""
+    send_cmd "run $*"
+    local until=$(( $(date +%s) + step_timeout_s ))
+    while [[ $(date +%s) -lt $until ]]; do
+        kill -0 "$qpid" 2>/dev/null || fail_step "spawn-qemu-exited"
+        line="$(tail -c +"$((o + 1))" "$log_path" | grep -aoE "spawned [a-z0-9_]+ pid=[0-9]+" | head -1)"
+        if [[ -n "$line" ]]; then SPAWN_PID="${line##*=}"; return 0; fi
+        # The ACK line is composed over several con_writes and can be
+        # split by interleaved service output (seen: `spawned h[registry]...
+        # ello pid=46`); the wait verdict is one atomic write — fall back.
+        line="$(tail -c +"$((o + 1))" "$log_path" | grep -aoE "wait pid=[0-9]+ (running|exited|killed|faulted)" | head -1)"
+        if [[ -n "$line" ]]; then line="${line#wait pid=}"; SPAWN_PID="${line%% *}"; return 0; fi
+        line="$(tail -c +"$((o + 1))" "$log_path" | grep -aoE "leg run-[a-z-]+: PASS" | head -1)"
+        if [[ -n "$line" ]]; then line="${line#leg run-}"; SPAWN_REFUSAL="${line%%:*}"; return 1; fi
+        sleep 1
+    done
+    fail_step "spawn-no-answer"
+}
+
+if [[ "$cycles" -gt 0 || "$exhaust" -eq 1 ]]; then
+    ps_snapshot base
+fi
+if [[ "$cycles" -gt 0 ]]; then
+    say "exit cycles: $cycles x run bye 0"
+    for ((c = 1; c <= cycles; c++)); do
+        spawn_one bye 0 || { echo "cycle_exit_refused n=$c tag=$SPAWN_REFUSAL" >> "$cmd_side"; fail_step "exit-cycle-$c-refused-$SPAWN_REFUSAL"; }
+        wait_marker "wait pid=$SPAWN_PID exited code=0" "$(( $(date +%s) + step_timeout_s ))" || fail_step "exit-cycle-$c-wait"
+    done
+    echo "exit_cycles_ok=$cycles" >> "$cmd_side"
+    ps_snapshot after-exit-cycles
+    say "kill cycles: $cycles x run hello + kill"
+    for ((c = 1; c <= cycles; c++)); do
+        spawn_one hello || { echo "cycle_kill_refused n=$c tag=$SPAWN_REFUSAL" >> "$cmd_side"; fail_step "kill-cycle-$c-refused-$SPAWN_REFUSAL"; }
+        kp="$SPAWN_PID"
+        send_cmd "kill $kp"
+        wait_marker "killed pid=$kp" "$(( $(date +%s) + step_timeout_s ))" || fail_step "kill-cycle-$c-ack"
+    done
+    echo "kill_cycles_ok=$cycles" >> "$cmd_side"
+    ps_snapshot after-kill-cycles
+fi
+if [[ "$exhaust" -eq 1 ]]; then
+    say "exhaustion: run hello until typed refusal"
+    live_pids=()
+    for ((c = 1; c <= 8; c++)); do
+        if spawn_one hello; then live_pids+=("$SPAWN_PID"); else break; fi
+    done
+    [[ -n "$SPAWN_REFUSAL" ]] || fail_step "exhaust-no-refusal"
+    echo "exhaust_spawned=${#live_pids[@]} exhaust_refusal=$SPAWN_REFUSAL pids=${live_pids[*]}" >> "$cmd_side"
+    say "refused after ${#live_pids[@]} live: $SPAWN_REFUSAL"
+    ps_snapshot exhausted
+    kp="${live_pids[0]}"
+    send_cmd "kill $kp"
+    wait_marker "killed pid=$kp" "$(( $(date +%s) + step_timeout_s ))" || fail_step "exhaust-kill-ack"
+    spawn_one hello || fail_step "exhaust-respawn-refused-$SPAWN_REFUSAL"
+    echo "exhaust_recovered_pid=$SPAWN_PID" >> "$cmd_side"
+    say "recovered: spawned pid=$SPAWN_PID after kill $kp"
+    live_pids=("${live_pids[@]:1}" "$SPAWN_PID")
+    for kp in "${live_pids[@]}"; do
+        send_cmd "kill $kp"
+        wait_marker "killed pid=$kp" "$(( $(date +%s) + step_timeout_s ))" || fail_step "exhaust-cleanup-kill"
+    done
+    ps_snapshot after-exhaust
+fi
 
 echo "verdict=PASS accel=$accel hello=$hello_pid bye=$bye_pid relaunch=$relaunch_pid" >> "$cmd_side"
 say "PASS: run hello (live) / run bye 7 (exited 7) / ps / kill $hello_pid / ps (kill row) / relaunch bye 7"
