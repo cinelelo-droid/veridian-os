@@ -667,24 +667,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         if !reply_ok {
                             return u64::MAX;
                         }
-                    } else if scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
-                        tcb.generation == pending.sender_generation
-                            && !tcb.dying
-                            && tcb.state == ThreadState::BlockedOnSend
-                    })
-                    .unwrap_or(false)
-                    {
-                        // Only a sender still parked in SYS_SEND may
-                        // be woken. A rendezvous SYS_SEND already
-                        // returned; its thread may now be
-                        // BlockedOnReceive awaiting the reply, and
-                        // waking it is spurious (no pending IPC,
-                        // stale endpoint queue entry).
-                        scheduler::unblock_thread_exact(
-                            pending.sender_idx,
-                            pending.sender_generation,
-                        );
                     }
+                    // Plain rendezvous sender: never wake here. The
+                    // pending message was installed by a Delivered
+                    // SYS_SEND, which already returned to its sender;
+                    // that thread may now be BlockedOnReceive awaiting
+                    // a reply or BlockedOnSend on its NEXT frame
+                    // (multi-frame VFS request), and waking either is
+                    // spurious — it strands the queued next frame
+                    // (receiver then pops a Ready sender and refuses).
+                    // A queued sender is woken only by the Received
+                    // path that pops it.
 
                     let Some(sender_tid) = thread_tid(pending.sender_idx) else {
                         crate::serial_println!(
@@ -4229,17 +4222,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             );
                                         }
                                     });
-                                } else if scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
-                                    tcb.generation == pending.sender_generation
-                                        && !tcb.dying
-                                        && tcb.state == ThreadState::BlockedOnSend
-                                })
-                                .unwrap_or(false)
-                                {
-                                    // Plain sender wake only while still
-                                    // parked in SYS_SEND (see SYS_RECV).
-                                    scheduler::unblock_thread_exact(pending.sender_idx, pending.sender_generation);
                                 }
+                                // Plain rendezvous sender: never wake here (see SYS_RECV).
 
                                 let cap_slots = pending.cap_slots;
                                 let cap_count = pending.cap_count;
@@ -4427,15 +4411,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         tcb.set_reply_target(resumed_idx, resumed_generation);
                                     }
                                 });
-                            } else if scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
-                                tcb.generation == pending.sender_generation
-                                    && !tcb.dying
-                                    && tcb.state == ThreadState::BlockedOnSend
-                            })
-                            .unwrap_or(false)
-                            {
-                                scheduler::unblock_thread_exact(pending.sender_idx, pending.sender_generation);
                             }
+                            // Plain rendezvous sender: never wake here (see SYS_RECV).
 
                             let rx_out_ptr = frame.r14;
                             if rx_out_ptr != 0 {

@@ -84,16 +84,27 @@ fn wave47_syscall_wrappers_pin_r15_timeout_zero() {
 #[test]
 fn wave47_sys_recv_plain_sender_wake_requires_blocked_on_send() {
     // Boot evidence (boot47-out10): cross-root worker resp2 never
-    // arrived; init SYS_RECV woke with no pending. Caller trace:
-    // SYS_RECV resumed-pending unblocked pending.sender (init)
+    // arrived; SYS_RECV resumed-pending unblocked pending.sender
     // although its rendezvous SYS_SEND had already returned and
     // it was BlockedOnReceive awaiting the reply.
+    // Boot evidence (boot47-out72, Route A ls): the state guard
+    // was not enough — the shell's frame-1 rendezvous send had
+    // returned and it was BlockedOnSend on frame 2 of the same
+    // multi-frame VFS request when the server resumed frame 1
+    // and woke it; frame 2 then stranded (server popped a Ready
+    // sender and refused, shell blocked on the reply forever).
+    // A pending message is installed only by a Delivered send,
+    // which already returned: resumed-pending paths must never
+    // wake a plain sender. A queued sender is woken only by
+    // the Received path that pops it.
     let src = source_pins::read_anchor("kernel/src/syscall/mod.rs");
-    // SYS_RECV immediate + resumed, SYS_REPLY_RECV chained +
-    // immediate: every plain-sender wake is state-guarded.
-    assert!(
-        count(&src, "&& tcb.state == ThreadState::BlockedOnSend") >= 4,
-        "all plain-sender wakes are state-guarded"
+    assert_eq!(
+        count(&src, "Plain rendezvous sender: never wake here"),
+        3,
+        "SYS_RECV + both SYS_REPLY_RECV resumed-pending sites"
     );
-    assert!(src.contains("waking it is spurious (no pending IPC,"));
+    assert!(
+        !src.contains("unblock_thread_exact(pending.sender_idx"),
+        "no resumed-pending plain-sender wake remains"
+    );
 }

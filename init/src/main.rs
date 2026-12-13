@@ -718,6 +718,7 @@ fn echo_srv_syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg5: 
             inout("r10") arg4 => _,
             inout("r8") arg5 => _,
             inout("r9") 0u64 => _,
+            inout("r15") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -750,6 +751,7 @@ fn echo_srv_syscall7(
             inout("r8") arg5 => _,
             inout("r9") arg6 => _,
             inout("r12") arg7 => _,
+            inout("r15") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -841,6 +843,7 @@ fn echo_srv_recv_word(endpoint_cptr: u64, out: *mut RecvOutput) -> u64 {
             inout("rsi") 0u64 => _,
             inout("rdx") 0u64 => _,
             inout("r14") out as u64 => _,
+            inout("r15") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -1183,6 +1186,7 @@ fn shmem_srv_syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg5:
             inout("r10") arg4 => _,
             inout("r8") arg5 => _,
             inout("r9") 0u64 => _,
+            inout("r15") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -1769,6 +1773,7 @@ fn r01b3_recv_with_output(endpoint_cptr: u64, out_ptr: u64) -> u64 {
             inout("rsi") 0u64 => _,
             inout("rdx") 0u64 => _,
             in("r14") out_ptr,
+            inout("r15") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -2451,6 +2456,28 @@ extern "C" fn vfs_server_thread_entry() -> ! {
 /// fake success. See `vfs_boot.rs` blockers B1–B4 (B1 cleared here:
 /// heap initialized before construction, server constructed and
 /// configured; B2 cleared wave39: spawn, grant, readiness below).
+/// Retype and map the VFS server task's explicit stack frames into
+/// the init vspace (see vfs_boot::CPTR_VFS_STACK_FRAME_BASE).
+/// Fail-closed: any refusal returns false and the spawn step fails
+/// without starting the task on the 4 KiB auto-provisioned stack.
+fn setup_vfs_server_stack() -> bool {
+    for i in 0..vfs_boot::VFS_STACK_PAGES {
+        let slot = vfs_boot::CPTR_VFS_STACK_FRAME_BASE + i as u64;
+        if retype_phase6_frame(slot) == u64::MAX {
+            return false;
+        }
+        if frame_map(
+            slot,
+            vfs_boot::VFS_STACK_BASE + (i as u64) * 4096,
+            FRAME_MAP_WRITE,
+        ) == u64::MAX
+        {
+            return false;
+        }
+    }
+    true
+}
+
 fn boot_vfs_server() {
     use veridian_vfs_proto::VfsRights;
     use veridian_vfs_proto::mount::{FsDriverId, MountFlags};
@@ -2564,12 +2591,14 @@ fn boot_vfs_server() {
                                 CAP_RIGHT_WRITE,
                                 0,
                             ) != u64::MAX
+                            && setup_vfs_server_stack()
                             && retype_tcb(vfs_boot::CPTR_VFS_TCB) != u64::MAX
                             && tcb_create(vfs_boot::CPTR_VFS_TCB, 7) != u64::MAX
                             && tcb_configure(
                                 vfs_boot::CPTR_VFS_TCB,
                                 vfs_server_thread_entry as *const () as u64,
-                                0,
+                                vfs_boot::VFS_STACK_BASE
+                                    + (vfs_boot::VFS_STACK_PAGES as u64) * 4096,
                                 0,
                                 vfs_boot::CPTR_VFS_SERVER_CSPACE_ROOT,
                             ) != u64::MAX
@@ -4057,6 +4086,14 @@ unsafe fn inb(port: u16) -> u8 {
 extern "C" fn keyboard_driver_thread_entry() -> ! {
     print("[KEYBOARD] User-space keyboard driver thread online!\n");
 
+    // SYS_INTERRUPT_BIND configures the IOAPIC entry masked; only
+    // SYS_IRQ_ACK unmasks it. ACK once before the first wait or the
+    // first real IRQ1 can never arrive (the timer's synthetic IRQ1
+    // trigger previously masked this by waking the driver to ACK).
+    if unsafe { syscall(SYS_IRQ_ACK, CPTR_KB_IRQ, 0, 0, 0, 0) } == u64::MAX {
+        print("[KEYBOARD] IRQ ACK failed!\n");
+    }
+
     loop {
         // Wait for IRQ 1 interrupt notification
         let bits = sys_wait(CPTR_KB_NOTIF);
@@ -4066,9 +4103,17 @@ extern "C" fn keyboard_driver_thread_entry() -> ! {
             continue;
         }
 
-        // Read status from 0x64
-        let status = unsafe { inb(0x64) };
-        if (status & 1) != 0 {
+        // Drain every pending scancode (bounded): one byte per wake
+        // made a typed command take seconds of synthetic wakes and
+        // left make/break pairs queued behind each other.
+        let mut pushed = false;
+        let mut drained = 0usize;
+        while drained < 64 {
+            let status = unsafe { inb(0x64) };
+            if (status & 1) == 0 {
+                break;
+            }
+            drained += 1;
             let scancode = unsafe { inb(0x60) };
             if scancode == 0xAA {
                 print("[KEYBOARD] PS/2 Controller Self-Test/Init code: 0xAA\n");
@@ -4079,12 +4124,7 @@ extern "C" fn keyboard_driver_thread_entry() -> ! {
                     if shmem != 0 {
                         let q = unsafe { &raw mut (*(shmem as *mut KbSharedBuffer)).queue };
                         if shmem_push(q, c as u8 as u64) {
-                            let notif = KB_SIGNAL_NOTIF.load(Ordering::Acquire);
-                            if notif != 0 {
-                                unsafe {
-                                    syscall(SYS_SIGNAL, notif, 0x1, 0, 0, 0);
-                                }
-                            }
+                            pushed = true;
                         }
                     } else {
                         if c == '\n' {
@@ -4108,8 +4148,16 @@ extern "C" fn keyboard_driver_thread_entry() -> ! {
                 }
             }
         }
+        if pushed {
+            let notif = KB_SIGNAL_NOTIF.load(Ordering::Acquire);
+            if notif != 0 {
+                unsafe {
+                    syscall(SYS_SIGNAL, notif, 0x1, 0, 0, 0);
+                }
+            }
+        }
 
-        // Acknowledge IRQ 1
+        // Acknowledge IRQ 1 (unmask for the next key)
         if unsafe { syscall(SYS_IRQ_ACK, CPTR_KB_IRQ, 0, 0, 0, 0) } == u64::MAX {
             print("[KEYBOARD] IRQ ACK failed!\n");
         }
@@ -4652,6 +4700,15 @@ const CPTR_SHELL_CODE_FRAME_BASE: u64 = 2010;
 const SHELL_CODE_MAX_PAGES: usize = 10;
 const CPTR_SHELL_RODATA_FRAME_BASE: u64 = 2030;
 const SHELL_RODATA_MAX_PAGES: usize = 64;
+// Explicit 16 KiB shell stack (slots 2094..2098, before VFS TCB 2100):
+// the kernel auto-provisioned stack is one 4 KiB page, but shell_main
+// holds the LineEditor (~2.5 KiB with history) plus ls/cat VFS buffers
+// on-stack and overflowed into the guard page on `ls` (observed #PF
+// write at RSP). Mapped RW/NX in the shell vspace; VA below
+// SHELL_STACK_BASE stays unmapped as the guard.
+const CPTR_SHELL_STACK_FRAME_BASE: u64 = 2094;
+const SHELL_STACK_PAGES: usize = 4;
+const SHELL_STACK_BASE: u64 = 0x7FF0_0000_0000;
 
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".console_srv.text.start")]
@@ -4716,6 +4773,7 @@ fn console_srv_syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg
             inout("r10") arg4 => _,
             inout("r8") arg5 => _,
             inout("r9") 0u64 => _,
+            inout("r15") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -4749,6 +4807,7 @@ fn console_srv_syscall7(
             inout("r8") arg5 => _,
             inout("r9") arg6 => _,
             inout("r12") arg7 => _,
+            inout("r15") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -5116,6 +5175,7 @@ fn shell_syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg5: u64
             inout("r10") arg4 => _,
             inout("r8") arg5 => _,
             inout("r9") 0u64 => _,
+            inout("r15") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -5189,6 +5249,7 @@ fn shell_syscall7(
             inout("r8") arg5 => _,
             inout("r9") arg6 => _,
             inout("r12") arg7 => _,
+            inout("r15") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -5426,6 +5487,7 @@ fn shell_vfs_recv_frame(out: &mut ShellVfsRecvOutput) -> u64 {
             inout("rsi") 0u64 => sender_tid,
             inout("rdx") 0u64 => label,
             inout("r14") &mut *out as *mut ShellVfsRecvOutput as u64 => _,
+            inout("r15") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -5722,10 +5784,18 @@ fn shell_repaint_line(
         shell_write_char(shell_shmem, b' ');
         tail += 1;
     }
+    // Reposition to the cursor by rewriting prompt + line[..cursor]:
+    // writing spaces here (the old shape) erased the typed line from
+    // the framebuffer, so input executed but was never visible.
     shell_write_str(shell_shmem, &raw const *b"\rveridian> " as *const u8, 11);
     let mut col = 0usize;
-    while col < editor.cursor() {
-        shell_write_char(shell_shmem, b' ');
+    while col < editor.cursor() && col < line.len() {
+        let c = unsafe { asm_read_u8((line.as_ptr() as usize + col) as *const u8) };
+        if c >= 0x20 && c <= 0x7E {
+            shell_write_char(shell_shmem, c);
+        } else {
+            shell_write_char(shell_shmem, b'?');
+        }
         col += 1;
     }
 }
@@ -6375,6 +6445,7 @@ fn cleanup_console_and_shell_resources(
     shell_shmem: bool,
     shell_code: usize,
     shell_rodata: usize,
+    shell_stack: usize,
 ) {
     if con_tcb {
         let _ = tcb_suspend(CPTR_CON_TCB);
@@ -6409,6 +6480,9 @@ fn cleanup_console_and_shell_resources(
     }
     for i in 0..shell_rodata {
         let _ = cnode_revoke(CPTR_SHELL_RODATA_FRAME_BASE + i as u64);
+    }
+    for i in 0..shell_stack {
+        let _ = cnode_revoke(CPTR_SHELL_STACK_FRAME_BASE + i as u64);
     }
     if con_cspace {
         let _ = cnode_revoke(CPTR_CON_CSPACE_ROOT);
@@ -6454,6 +6528,7 @@ fn validate_console_and_shell() -> bool {
     let mut shell_shmem = false;
     let mut shell_code = 0usize;
     let mut shell_rodata = 0usize;
+    let mut shell_stack_pages = 0usize;
 
     macro_rules! con_fail {
         ($msg:expr) => {{
@@ -6473,6 +6548,7 @@ fn validate_console_and_shell() -> bool {
                 shell_shmem,
                 shell_code,
                 shell_rodata,
+                shell_stack_pages,
             );
             return false;
         }};
@@ -6802,6 +6878,23 @@ fn validate_console_and_shell() -> bool {
         con_fail!("[init] console TCB configure failed\n");
     }
 
+    // Explicit shell stack (see CPTR_SHELL_STACK_FRAME_BASE).
+    for i in 0..SHELL_STACK_PAGES {
+        if retype_phase6_frame(CPTR_SHELL_STACK_FRAME_BASE + i as u64) == u64::MAX {
+            con_fail!("[init] shell stack frame retype failed\n");
+        }
+        shell_stack_pages += 1;
+        if vspace_map_frame(
+            CPTR_SHELL_STACK_FRAME_BASE + i as u64,
+            shell_vspace,
+            SHELL_STACK_BASE + (i as u64) * 4096,
+            FRAME_MAP_WRITE,
+        ) == u64::MAX
+        {
+            con_fail!("[init] shell stack frame map failed\n");
+        }
+    }
+
     if retype_tcb(CPTR_SHELL_TCB) == u64::MAX {
         con_fail!("[init] shell TCB retype failed\n");
     }
@@ -6813,7 +6906,7 @@ fn validate_console_and_shell() -> bool {
     let shell_stack = tcb_configure(
         CPTR_SHELL_TCB,
         shell_entry_addr(),
-        0,
+        SHELL_STACK_BASE + (SHELL_STACK_PAGES as u64) * 4096,
         shell_vspace,
         CPTR_SHELL_CSPACE_ROOT,
     );
@@ -6938,6 +7031,7 @@ fn validate_console_and_shell() -> bool {
         false, // shell_shmem retained
         0, // shell_code retained
         0, // shell_rodata retained
+        0, // shell_stack retained
     );
 
     true
