@@ -51,7 +51,7 @@ mod tests {
 
     #[test]
     fn help_window_matches_help_markers() {
-        let window = b"Available commands:\r\n  help          Show this help message\r\n  echo <msg>    Echo the message back\r\n";
+        let window = b"Available commands:\r\n  help          Show this help message\r\n  echo [msg]    Echo the message back\r\n";
         assert!(bytes_contain(window, b"help"));
         assert!(bytes_contain(window, b"echo"));
         assert!(!bytes_contain(window, b"Telemetry"));

@@ -2676,3 +2676,73 @@ fn wave47_echo_trailing_spaces_are_payload_verbatim() {
     typed(&mut ed, b"echox  ");
     assert_eq!(submit(&mut ed), b"echox");
 }
+
+#[test]
+fn wave47_help_lists_exactly_the_dispatchable_verbs() {
+    // Every help line in production, verbatim, in order. The ls/cat
+    // lines live in shell_filecmds (HELP_LS/HELP_CAT); the rest are
+    // literals in the guest help arm. Argument shapes in help must
+    // match dispatch: [msg]/[path] optional, <path> required, and
+    // help/mem/ps/cap take no argument at all.
+    let main = crate::source_pins::read_anchor("init/src/main.rs");
+    let help_start = main.find("Available commands:").expect("help header");
+    let help_end = main[help_start..]
+        .find("b\"echo \"")
+        .map(|i| help_start + i)
+        .expect("help arm end");
+    let help = &main[help_start..help_end];
+    for line in [
+        "  help          Show this help message\\r\\n",
+        "  echo [msg]    Echo the message back\\r\\n",
+        "  mem           Show memory and system telemetry\\r\\n",
+        "  ps            List active system threads\\r\\n",
+        "  cap           Show capability slots layout\\r\\n",
+    ] {
+        assert_eq!(help.matches(line).count(), 1, "help line {line:?}");
+    }
+    assert_eq!(
+        super::init_shell_filecmds::HELP_LS,
+        b"  ls [path]     List directory entries (VFS conditional)\r\n".as_slice()
+    );
+    assert_eq!(
+        super::init_shell_filecmds::HELP_CAT,
+        b"  cat <path>    Show file contents (VFS conditional)\r\n".as_slice()
+    );
+    // Each listed verb dispatches, in each form help advertises.
+    for (line, outcome) in [
+        (b"help".as_slice(), "help"),
+        (b"echo".as_slice(), "echo-bare"),
+        (b"echo hi".as_slice(), "echo-msg"),
+        (b"mem".as_slice(), "mem"),
+        (b"ps".as_slice(), "ps"),
+        (b"cap".as_slice(), "cap"),
+        (b"ls".as_slice(), "ls"),
+        (b"ls /".as_slice(), "ls"),
+        (b"cat /f".as_slice(), "cat"),
+    ] {
+        assert_eq!(dispatch_outcome(line), outcome, "dispatch {line:?}");
+    }
+    // No-arg verbs reject arguments (help shows none); cat's path is
+    // required by the parser even though the arm dispatches bare.
+    for line in [b"help x".as_slice(), b"mem x".as_slice(), b"ps x".as_slice(), b"cap x".as_slice()] {
+        assert_eq!(dispatch_outcome(line), "unknown", "arg form {line:?}");
+    }
+    assert_eq!(dispatch_outcome(b"cat"), "cat");
+    assert!(super::init_shell_filecmds::parse_cat(b"cat").is_err());
+    assert!(super::init_shell_filecmds::parse_ls(b"ls").is_ok());
+    // Nothing dispatchable is hidden from help: common unlisted
+    // verbs stay Unknown.
+    for line in [
+        b"clear".as_slice(),
+        b"exit".as_slice(),
+        b"quit".as_slice(),
+        b"version".as_slice(),
+        b"pwd".as_slice(),
+        b"cd /".as_slice(),
+        b"write /f x".as_slice(),
+        b"mkdir /d".as_slice(),
+        b"rm /f".as_slice(),
+    ] {
+        assert_eq!(dispatch_outcome(line), "unknown", "unlisted {line:?}");
+    }
+}

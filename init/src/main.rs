@@ -5741,7 +5741,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"  echo <msg>    Echo the message back\r\n" as *const u8,
+            &raw const *b"  echo [msg]    Echo the message back\r\n" as *const u8,
             39,
         );
         shell_write_str(
