@@ -937,8 +937,53 @@ mod tests {
             // Re-aim (orch4-triage): a23a635b2 (corr-w25-virtio F-VIO-1) frees the
             // table slot on revoke, so the handle now names no entry at all
             // (CapPlumbing) instead of an inactive one (Unknown); both refuse.
-            Err(ClaimError::CapPlumbing("device cfg handle names no handoff entry")),
+            // Re-aim (orch4-dev): the devhandle lane's resolver refuses a vacant
+            // slot before the BDF lookup -- the typed stale-handle refusal.
+            Err(ClaimError::CapPlumbing("device cfg handle is stale (slot reused)")),
             "a revoked entry's working handle resolves no live BDF"
+        );
+    }
+    /// F-VIO-1 residue (lane devhandle): a revoked entry's slot is reused
+    /// by a DIFFERENT device; the stale working handle (CDT edge, claim
+    /// binding and owner all still live -- teardown never walks the CDT)
+    /// must NOT resolve to the new device. Pre-fix `device_cfg` read the
+    /// new entry's BDF through the old claim's authority.
+    #[test]
+    fn device_cfg_stale_handle_never_resolves_a_reused_slot() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cleanup = ClaimTablesCleanup;
+        let (mut space, root, _cap, _i, handle_slot) = claimed_device(true);
+        let root_h = crate::cnode_h(&*space, root);
+        let handle = space.test_slot_cap(root, handle_slot as usize).unwrap();
+        let old_idx = handle.object_ref;
+        handoff::revoke_device(old_idx).expect("entry revokes");
+        // A different function re-registers into the freed slot.
+        register_virtio(UNCLAIMED_BDF);
+        assert_eq!(
+            handoff::entry_index_for_bdf(dev_bdf(UNCLAIMED_BDF)),
+            Some(old_idx as usize),
+            "the freed slot is reused by the new device"
+        );
+        seed_shadow(ecam_phys(UNCLAIMED_BDF, 0x00), 0xBEEF_1AF4);
+        assert_eq!(
+            space.device_cfg(root_h, handle_slot, 0x00, abi::DEVICE_CFG_DIR_READ, 0),
+            Err(ClaimError::CapPlumbing("device cfg handle is stale (slot reused)")),
+            "a stale handle never reads the new tenant's config space"
+        );
+        assert_eq!(
+            space.device_cfg(
+                root_h,
+                handle_slot,
+                abi::PCI_COMMAND_CFG_OFFSET,
+                abi::DEVICE_CFG_DIR_WRITE,
+                abi::PCI_COMMAND_DOOR_MASK,
+            ),
+            Err(ClaimError::CapPlumbing("device cfg handle is stale (slot reused)")),
+            "nor writes it"
+        );
+        assert!(
+            !crate::cap::space::virtio_handle_names_live_entry(&handle),
+            "the shared resolver (syscall lookup + DMA doors) refuses it too"
         );
     }
 }

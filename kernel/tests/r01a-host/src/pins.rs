@@ -73,7 +73,7 @@ pub fn kernel_src() -> (usize, usize, usize, usize) {
 }
 
 /// Per-file `lines().count()` for files pinned by more than one module.
-pub const SPACE_RS_LOC: usize = 19_122;
+pub const SPACE_RS_LOC: usize = 19_225; // Re-aim (orch4-dev): 19_122 -> 19_225 (+103 virtio_handle_names_live_entry + stale-handle gates)
 /// `cap/space.rs`: occurrences of `unsafe {`.
 pub const SPACE_RS_UNSAFE: usize = 28;
 /// `cap/space.rs`: occurrences of `CDT.lock()`.

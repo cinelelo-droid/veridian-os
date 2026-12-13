@@ -146,7 +146,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 15, "scope file count drifted");
-        assert_eq!(total, 22_749 /* Re-aim (lane8): 22_102 -> 22_749 */, "scope line census drifted"); /* Re-aim (merge-corr-w25-ipc-pairing): 22_025 -> 22_102 (+77 sched/tcb/syscall heals) */
+        assert_eq!(total, 22_756 /* Re-aim (orch4-dev): 22_749 -> 22_756 */ /* Re-aim (lane8): 22_102 -> 22_749 */, "scope line census drifted"); /* Re-aim (merge-corr-w25-ipc-pairing): 22_025 -> 22_102 (+77 sched/tcb/syscall heals) */
         /* Re-aim (merge-corr-w25-ipc-doors): 21_868 -> 22_025 (+157 sched/endpoint/notification heals) */
     }
 
