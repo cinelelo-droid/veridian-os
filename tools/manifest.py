@@ -40,6 +40,7 @@ EXPECTED = {
     "virtio_blk_driver": "service",
     "vfs_server": "service",
     "tmpfs": "service",
+    "blkfs": "service",
     "console": "service",
     "shell": "service",
     "bootcheck": "service",

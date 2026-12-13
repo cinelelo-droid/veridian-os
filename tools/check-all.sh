@@ -127,7 +127,7 @@ fi
 
 # ---- 2. Standalone host suites ---------------------------------------
 if ! stop_early; then
-    for rel in         crates/veridian-vfs-core         crates/tmpfs-core         crates/blkfs-core         crates/vfs-server-core         crates/virtio-blk-core         crates/microtensor-core         crates/microtensor-kv-cache
+    for rel in         crates/veridian-vfs-core         crates/tmpfs-core         crates/blkfs-core         crates/blkfs-svc         crates/vfs-server-core         crates/virtio-blk-core         crates/microtensor-core         crates/microtensor-kv-cache
     do
         stage_crate "$rel"
         stop_early && break

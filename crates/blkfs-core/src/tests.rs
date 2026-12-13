@@ -193,7 +193,7 @@ fn crash_between_data_and_superblock_keeps_previous_state() {
 fn crash_in_every_write_position_is_consistent() {
     // Sequencia: create, write(grande, multi-setor), delete. Crash em cada escrita k.
     for k in 0..12 {
-        let mut fs = fresh(256, 20); // tabela de 2 setores: commit nao atomico por setor
+        let mut fs = fresh(256, 12); // tabela de 2 setores: commit nao atomico por setor
         fs.create(b"keep").unwrap();
         fs.write(b"keep", 0, b"KEEP").unwrap();
         fs.dev_mut().writes = 0;
@@ -213,7 +213,7 @@ fn crash_in_every_write_position_is_consistent() {
 
 #[test]
 fn torn_commit_falls_back_to_other_slot() {
-    let mut fs = fresh(256, 20);
+    let mut fs = fresh(256, 12);
     // 10 ficheiros de enchimento: a entrada seguinte cai no 2.o setor da tabela
     for i in 0..10u8 { fs.create(&[b'f', b'0' + i]).unwrap(); }
     fs.create(b"a").unwrap();
@@ -267,7 +267,7 @@ fn unformatted_and_bad_geometry_refused() {
     }
     assert!(matches!(BlkFs::format(Mock::new(3), 8), Err((_, FsError::BadGeometry))));
     assert!(matches!(BlkFs::format(Mock::new(256), 0), Err((_, FsError::BadGeometry))));
-    assert!(matches!(BlkFs::format(Mock::new(256), 65), Err((_, FsError::BadGeometry))));
+    assert!(matches!(BlkFs::format(Mock::new(256), 17), Err((_, FsError::BadGeometry))));
 }
 
 #[test]
@@ -310,4 +310,18 @@ fn io_error_on_read_is_typed() {
     fs.dev_mut().data.truncate(2 * SECTOR);
     let mut b = [0u8; 1];
     assert_eq!(fs.read(b"a", 0, &mut b), Err(FsError::Io));
+}
+
+#[test]
+fn truncate_resets_len_and_persists() {
+    let mut fs = fresh(256, 8);
+    let a = fs.create(b"t").unwrap();
+    fs.write(b"t", 0, b"data").unwrap();
+    let i = fs.truncate(b"t").unwrap();
+    assert_eq!((i.slot, i.len, i.fgen), (a.slot, 0, a.fgen));
+    let mut fs = remount(fs);
+    assert_eq!(fs.lookup(b"t").unwrap().len, 0);
+    fs.write(b"t", 0, b"new").unwrap();
+    assert_eq!(readall(&mut fs, b"t"), b"new");
+    assert_eq!(fs.truncate(b"zz"), Err(FsError::NotFound));
 }

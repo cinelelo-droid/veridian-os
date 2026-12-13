@@ -191,6 +191,7 @@ jobs:
           # became host-testable libraries; their suites are part of the gate.
           - crates/tmpfs-core
           - crates/blkfs-core
+          - crates/blkfs-svc
           - crates/vfs-server-core
           - crates/virtio-blk-core
     steps:
