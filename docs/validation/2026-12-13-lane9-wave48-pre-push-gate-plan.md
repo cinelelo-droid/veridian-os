@@ -1,11 +1,32 @@
 # Pre-push gate plan — one entry point for check-all + host suites + bare-metal builds
 
-Lane 9, wave48 prep (2026-12-13). **Tiers 0–1 implemented after this
-plan** (`tools/pre-push.sh --quick`, stub fixtures
-`tools/test_pre_push.sh` 24/24, real `--quick` PASS rc=0 in 1m33s at
-load ~6.4 on lane tip: tier0 48s, shared 10s/200 tests, vfs-proto
-35s/1430 tests — base counts on this branch). Default run reports
-tiers 2–3 INCOMPLETE (exit 2) until they land. Passing any gate named
+Lane 9, wave48 prep (2026-12-13). **Tiers 0–2 implemented after this
+plan.** Tiers 0–1: `tools/pre-push.sh --quick`, real PASS rc=0 in
+1m33s at load ~6.4 on lane tip (tier0 48s, shared 10s/200 tests,
+vfs-proto 35s/1430 tests — base counts on this branch). Tier 2:
+init/kernel/kernel-hypervisor/llm_agent/libveridian bare-metal
+builds with artifact size+sha256 recorded per gate, bootloader only
+with `--full` (or explicit `--only bootloader`); stub fixtures
+`tools/test_pre_push.sh` 41/41. Real `--only tier2` PASS rc=0 in
+1m36s warm at load ~3.3 (init 1s/9253664 B, kernel 47s/12520248 B,
+kernel-hypervisor 13s/24851536 B, llm_agent 1s/5903016 B,
+libveridian 35s/231968 B rlib); first cold tier-2 run totalled
+~4m04s of gate time. `--only bootloader` PASS 50s/244224 B
+(build-std supplies core/alloc for the UEFI target). Default/`--full`
+run reports tier 3 INCOMPLETE (exit 2) until it lands; `--only` runs
+are labelled PARTIAL. Tier-2 traps measured during implementation:
+`.cargo/config.toml` target rustflags link `kernel/linker.ld` into
+every `x86_64-unknown-none` binary (init fails undefined
+`__init_image_end`), so init/llm_agent build with the boot runners'
+per-package `RUSTFLAGS` (init/linker.ld, agent.ld); empty
+`RUSTFLAGS=""` env also replaces config rustflags (kernel fails
+undefined `__kernel_end`) — the gate unsets it instead. Target dirs
+are per-rustflags-class under `target/gate-pre-push/cargo-baremetal/`
+(kernel pair shares); 1.6 GiB after first builds — size reported in
+every summary. Lane 8 ressalvas folded in: tier-1 scratch asserted
+outside the repo (TMPDIR-in-repo verified INCOMPLETE rc=2, not
+E0152), hardcoded shared manifest drift-pinned against
+shared/Cargo.toml + workspace.package, scratch-copy errors checked. Passing any gate named
 here is TESTED/BUILT evidence only — nothing here boots a guest.
 Correction measured during implementation: neutral CWD does **not**
 escape `.cargo/config.toml` build-std for workspace members, and
@@ -266,7 +287,7 @@ header for whoever wants it on the integration clone.
 3. Tier 1 wiring: neutral-CWD host suite invocations, dedicated
    target dirs, E0152 regression fixture (run from repo root, must
    still pass).
-4. Tier 2 wiring: bare-metal builds + ELF size/sha256 recording.
+4. ~~Tier 2 wiring: bare-metal builds + ELF size/sha256 recording.~~ Done (see header).
 5. Tier 3 wiring: r01a wrapper as-is.
 6. First full run on the integrated wave47 tip: record every tier
    duration, replace NOT MEASURED figures above, adjust budgets

@@ -7,10 +7,19 @@
 #   tier 1  shared        cargo test --manifest-path shared/Cargo.toml
 #           vfs-proto     cargo test --manifest-path
 #                         crates/veridian-vfs-core/Cargo.toml --lib
-# Tiers 2 (bare-metal builds) and 3 (r01a full) are NOT implemented yet.
-# A default run therefore reports INCOMPLETE (exit 2) even when tiers
-# 0-1 pass: it must never read as a full pre-push pass. --quick is the
-# intended tiers 0-1 scope and can exit 0, labelled QUICK.
+#   tier 2  init, kernel, kernel-hypervisor, llm_agent, libveridian
+#           cargo build --target x86_64-unknown-none from repo root
+#           (build-std wanted here); bootloader
+#           (--target x86_64-unknown-uefi) only with --full or an
+#           explicit --only bootloader. Each build records its
+#           artifact size + sha256 in the gate log and summary
+#           (kernel and kernel-hypervisor share one artifact path, so
+#           the record is taken immediately after each build).
+# Tier 3 (r01a full) is NOT implemented yet. A default/--full run
+# therefore reports INCOMPLETE (exit 2) even when tiers 0-2 pass: it
+# must never read as a full pre-push pass. --quick is the intended
+# tiers 0-1 scope and can exit 0, labelled QUICK; --only tier2 (or a
+# single tier-2 gate) can likewise exit 0 for its stated scope.
 #
 # Tier 1 runs cargo on a scratch copy of each crate OUTSIDE the repo
 # tree (mktemp under ${TMPDIR:-/tmp}, source only, removed after) with
@@ -28,36 +37,41 @@
 # RUSTUP_AUTO_INSTALL=0, missing cargo/toolchain is INCOMPLETE.
 #
 # USAGE
-#   tools/pre-push.sh [--quick] [--only TIER|GATE]... [--keep-going]
-#                     [--list] [--gate-dir DIR] [--log-dir DIR]
+#   tools/pre-push.sh [--quick|--full] [--only TIER|GATE]...
+#                     [--keep-going] [--list] [--gate-dir DIR]
+#                     [--log-dir DIR]
 #
-#   --quick         tiers 0-1 only (the implemented scope), labelled
-#   --only X        run only tier0|tier1|check-all|shared|vfs-proto
+#   --quick         tiers 0-1 only, labelled (never a full pass)
+#   --full          default tiers plus tier2 bootloader (UEFI target)
+#   --only X        run only tier0|tier1|tier2|check-all|shared|
+#                   vfs-proto|init|kernel|kernel-hypervisor|llm_agent|
+#                   libveridian|bootloader
 #                   (repeatable; validated before anything runs)
 #   --keep-going    run every selected gate even after a FAIL
 #                   (default: fail-fast between tiers/gates)
 #   --list          print tiers/gates and exit 0
 #   --gate-dir DIR  directory holding stub gate scripts named
-#                   check-all.sh / tier1-shared.sh / tier1-vfs-proto.sh
+#                   check-all.sh / tier1-<gate>.sh / tier2-<gate>.sh
 #                   (fixture tests only; default: real gates)
 #   --log-dir DIR   log/summary dir (default target/gate-pre-push)
 #
 # EXIT (same aggregate semantics as check-all.sh)
 #   0  every selected gate PASS (only reachable with --quick/--only
-#      until tiers 2-3 land)
+#      until tier 3 lands)
 #   1  at least one gate FAIL (FAIL outranks INCOMPLETE)
 #   2  no FAIL but at least one INCOMPLETE (exit-2 gate, missing
-#      cargo/toolchain, tiers 2-3 not implemented in a default run),
+#      cargo/toolchain, tier 3 not implemented in a default run),
 #      or usage error. INCOMPLETE is never folded into PASS.
 #
-# Passing is TESTED evidence only -- nothing here boots a guest, and
-# ESP pin + guest boot stay manual (plan section 6).
+# Passing is TESTED+BUILT evidence only -- nothing here boots a
+# guest, and ESP pin + guest boot stay manual (plan section 6).
 set -u
 
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 gate_dir=""
 log_dir="$project_root/target/gate-pre-push"
 quick=0
+full=0
 keep_going=0
 only=()
 
@@ -68,28 +82,40 @@ gate_table=(
     "0|check-all"
     "1|shared"
     "1|vfs-proto"
+    "2|init"
+    "2|kernel"
+    "2|kernel-hypervisor"
+    "2|llm_agent"
+    "2|libveridian"
+    "2|bootloader"
 )
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --quick) quick=1; shift ;;
+        --full) full=1; shift ;;
         --keep-going) keep_going=1; shift ;;
         --only) [[ $# -ge 2 ]] || die "--only needs a tier or gate name"; only+=("$2"); shift 2 ;;
         --gate-dir) [[ $# -ge 2 ]] || die "--gate-dir needs a directory"; gate_dir="$2"; shift 2 ;;
         --log-dir) [[ $# -ge 2 ]] || die "--log-dir needs a directory"; log_dir="$2"; shift 2 ;;
         --list)
             printf 'tier0 check-all\ntier1 shared\ntier1 vfs-proto\n'
-            printf 'tier2 bare-metal builds (not implemented)\n'
+            printf 'tier2 init\ntier2 kernel\ntier2 kernel-hypervisor\n'
+            printf 'tier2 llm_agent\ntier2 libveridian\n'
+            printf 'tier2 bootloader (--full only)\n'
             printf 'tier3 r01a full (not implemented)\n'
             exit 0 ;;
-        -h|--help) sed -n '2,52p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,67p' "$0"; exit 0 ;;
         *) die "unknown argument: $1 (see --help)" ;;
     esac
 done
 
+[[ "$quick" -eq 1 && "$full" -eq 1 ]] && die "--quick and --full are mutually exclusive"
+
 known() {
     case "$1" in
-        tier0|tier1|check-all|shared|vfs-proto) return 0 ;;
+        tier0|tier1|tier2|check-all|shared|vfs-proto|init|kernel|\
+        kernel-hypervisor|llm_agent|libveridian|bootloader) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -98,14 +124,29 @@ for name in "${only[@]+"${only[@]}"}"; do
 done
 
 selected() { # tier name
-    [[ "${#only[@]}" -eq 0 ]] && return 0
+    if [[ "${#only[@]}" -eq 0 ]]; then
+        [[ "$quick" -eq 1 && "$1" -ge 2 ]] && return 1
+        [[ "$2" == "bootloader" && "$full" -eq 0 ]] && return 1
+        return 0
+    fi
     local want
     for want in "${only[@]}"; do
-        [[ "$want" == "$2" || "$want" == "tier$1" ]] && return 0
+        [[ "$want" == "$2" ]] && return 0
+        # tier2 selection excludes bootloader (plan: --full only);
+        # explicit --only bootloader above still runs it.
+        if [[ "$want" == "tier$1" ]]; then
+            [[ "$2" == "bootloader" && "$full" -eq 0 ]] || return 0
+        fi
     done
     return 1
 }
 
+# Absolutise dirs: tier 2 cds to the repo root, so a relative
+# --log-dir/--gate-dir must not silently move mid-run.
+case "$log_dir" in /*) ;; *) log_dir="$PWD/$log_dir" ;; esac
+if [[ -n "$gate_dir" ]]; then
+    case "$gate_dir" in /*) ;; *) gate_dir="$PWD/$gate_dir" ;; esac
+fi
 mkdir -p "$log_dir/neutral" || die "cannot create $log_dir"
 
 # Toolchain discovery, inherited from check-inv-sym-parity.sh: pinned
@@ -127,8 +168,8 @@ run_gate() { # name -> exit code; output to stdout (redirected by caller)
         local stub
         case "$name" in
             check-all) stub="$gate_dir/check-all.sh" ;;
-            shared)    stub="$gate_dir/tier1-shared.sh" ;;
-            vfs-proto) stub="$gate_dir/tier1-vfs-proto.sh" ;;
+            shared|vfs-proto) stub="$gate_dir/tier1-$name.sh" ;;
+            *) stub="$gate_dir/tier2-$name.sh" ;;
         esac
         [[ -f "$stub" ]] || { printf 'stub gate missing: %s\n' "$stub"; return 2; }
         bash "$stub"
@@ -144,10 +185,33 @@ run_gate() { # name -> exit code; output to stdout (redirected by caller)
                 return 2
             fi
             # Scratch copy outside repo tree (see header: E0152).
+            # TMPDIR inside the repo would silently reintroduce the
+            # build-std trap, so assert the scratch really is outside.
             local scratch extra=() rc
             scratch="$(mktemp -d)" || return 2
+            scratch="$(cd "$scratch" && pwd -P)" || return 2
+            case "$scratch" in
+                "$project_root"|"$project_root"/*)
+                    printf 'scratch %s is inside repo %s (TMPDIR?): E0152 trap, tier1 INCOMPLETE\n' \
+                        "$scratch" "$project_root"
+                    rm -rf "$scratch"; return 2 ;;
+            esac
             if [[ "$name" == "shared" ]]; then
-                cp -r "$project_root/shared/src" "$scratch/src"
+                # Hardcoded standalone manifest below (real one uses
+                # workspace inheritance): pin it against drift.
+                local m_name m_lib w_ver w_ed
+                m_name="$(sed -n 's/^name = "\([^"]*\)"/\1/p' "$project_root/shared/Cargo.toml" | head -n1)"
+                m_lib="$(sed -n '/^\[lib\]/,/^\[/s/^name = "\([^"]*\)"/\1/p' "$project_root/shared/Cargo.toml" | head -n1)"
+                w_ver="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\([^"]*\)"/\1/p' "$project_root/Cargo.toml" | head -n1)"
+                w_ed="$(sed -n '/^\[workspace.package\]/,/^\[/s/^edition = "\([^"]*\)"/\1/p' "$project_root/Cargo.toml" | head -n1)"
+                if [[ "$m_name" != "veridian-shared" || "$m_lib" != "veridian_shared" \
+                   || "$w_ver" != "0.1.0" || "$w_ed" != "2024" ]]; then
+                    printf 'shared manifest drift: name=%s lib=%s version=%s edition=%s vs hardcoded veridian-shared/veridian_shared/0.1.0/2024 -- update pre-push.sh\n' \
+                        "$m_name" "$m_lib" "$w_ver" "$w_ed"
+                    rm -rf "$scratch"; return 2
+                fi
+                cp -r "$project_root/shared/src" "$scratch/src" \
+                    || { rm -rf "$scratch"; return 2; }
                 cat > "$scratch/Cargo.toml" <<'EOF'
 [package]
 name = "veridian-shared"
@@ -160,12 +224,14 @@ name = "veridian_shared"
 [workspace]
 EOF
             else
-                cp -r "$project_root/crates/veridian-vfs-core/src" "$scratch/src"
-                cp -r "$project_root/crates/veridian-vfs-core/examples" \
-                      "$scratch/examples"
-                cp "$project_root/crates/veridian-vfs-core/Cargo.toml" \
-                   "$scratch/Cargo.toml"
-                printf '\n[workspace]\n' >> "$scratch/Cargo.toml"
+                cp -r "$project_root/crates/veridian-vfs-core/src" "$scratch/src" \
+                    && cp -r "$project_root/crates/veridian-vfs-core/examples" \
+                          "$scratch/examples" \
+                    && cp "$project_root/crates/veridian-vfs-core/Cargo.toml" \
+                       "$scratch/Cargo.toml" \
+                    && printf '\n[workspace]\n' >> "$scratch/Cargo.toml" \
+                    || { printf 'scratch copy failed for %s\n' "$name"
+                         rm -rf "$scratch"; return 2; }
                 extra=(--lib)
             fi
             ( cd "$scratch" && \
@@ -175,6 +241,69 @@ EOF
             rc=$?
             rm -rf "$scratch"
             return $rc
+            ;;
+        init|kernel|kernel-hypervisor|llm_agent|libveridian|bootloader)
+            if ! command -v cargo >/dev/null 2>&1; then
+                printf 'cargo not found (PATH or %s): tier2 INCOMPLETE, nothing installed by this gate\n' \
+                    "$HOME/.cargo/bin/cargo"
+                return 2
+            fi
+            # Bare-metal builds run from the repo root, where the
+            # .cargo/config.toml build-std is wanted (plan 2.4.1).
+            # One dedicated target dir shared by tier 2 only, so the
+            # hypervisor kernel reuses plain-kernel artifacts.
+            # Per-package linker scripts, mirroring the boot runners:
+            # .cargo/config.toml target rustflags link kernel/linker.ld
+            # into EVERY x86_64-unknown-none binary, which breaks init
+            # (undefined __init_image_end, measured 2026-12-13) and is
+            # wrong for agents. RUSTFLAGS env replaces config rustflags.
+            # Target dir per rustflags class (kernel pair shares, so
+            # hypervisor reuses plain-kernel artifacts; switching
+            # RUSTFLAGS in one dir would rebuild deps every gate).
+            local pkg target artifact extra=() rustflags="" tclass="$name"
+            local agent_flags="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker"
+            case "$name" in
+                init) pkg=init; target=x86_64-unknown-none; artifact=init
+                        rustflags="-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" ;;
+                kernel) pkg=veridian-kernel; target=x86_64-unknown-none
+                        artifact=veridian-kernel ;;
+                kernel-hypervisor)
+                        pkg=veridian-kernel; target=x86_64-unknown-none
+                        artifact=veridian-kernel; tclass=kernel
+                        extra=(--features hypervisor-linux-smoke,linux-guest-embedded-payload) ;;
+                llm_agent) pkg=llm_agent; target=x86_64-unknown-none
+                        artifact=llm_agent; rustflags="$agent_flags" ;;
+                libveridian) pkg=libveridian; target=x86_64-unknown-none
+                        artifact=liblibveridian.rlib ;;
+                bootloader) pkg=veridian-bootloader
+                        target=x86_64-unknown-uefi
+                        artifact=veridian-bootloader.efi ;;
+            esac
+            local bare_target="$log_dir/cargo-baremetal/$tclass"
+            printf 'RUSTFLAGS=%q cargo build --offline -p %s --target %s %s\n' \
+                "$rustflags" "$pkg" "$target" "${extra[*]}"
+            # Empty RUSTFLAGS env still replaces config rustflags
+            # (kernel then links without kernel/linker.ld: undefined
+            # __kernel_end, measured 2026-12-13) -- unset instead.
+            ( cd "$project_root" && \
+              if [[ -n "$rustflags" ]]; then export RUSTFLAGS="$rustflags"
+              else unset RUSTFLAGS; fi && \
+              CARGO_TARGET_DIR="$bare_target" \
+              cargo build --offline -p "$pkg" --target "$target" \
+                  "${extra[@]}" )
+            local brc=$?
+            [[ "$brc" -eq 0 ]] || return $brc
+            local path="$bare_target/$target/debug/$artifact"
+            if [[ ! -f "$path" ]]; then
+                printf 'build succeeded but artifact missing: %s\n' "$path"
+                return 1
+            fi
+            # Record size+sha NOW: kernel-hypervisor overwrites the
+            # plain kernel artifact path on its own run.
+            printf 'ELF %s %s bytes sha256=%s\n' "$name" \
+                "$(stat -c %s "$path")" \
+                "$(sha256sum "$path" | cut -d' ' -f1)"
+            return 0
             ;;
     esac
 }
@@ -188,6 +317,8 @@ if awk "BEGIN{exit !($load1 > 6)}" 2>/dev/null; then
     printf '[PRE-PUSH] WARNING load > 6: contended run, durations/flakes not budgeted (plan section 5)\n'
 fi
 [[ "$quick" -eq 1 ]] && printf '[PRE-PUSH] QUICK: tiers 2-3 not run\n'
+[[ "$full" -eq 1 ]] && printf '[PRE-PUSH] FULL: tier2 includes bootloader\n'
+[[ "${#only[@]}" -gt 0 ]] && printf '[PRE-PUSH] PARTIAL: --only %s (not the full gate)\n' "${only[*]}"
 
 summary=()
 n_pass=0 n_fail=0 n_incomplete=0
@@ -209,6 +340,8 @@ for row in "${gate_table[@]}"; do
     case "$rc" in
         0)
             summary+=("PASS       tier$tier $name (${dur}s)")
+            elf_line="$(grep -m1 '^ELF ' "$log" 2>/dev/null || true)"
+            [[ -n "$elf_line" ]] && summary+=("           $elf_line")
             n_pass=$((n_pass + 1)) ;;
         2)
             summary+=("INCOMPLETE tier$tier $name (${dur}s, exit 2 -- see log)")
@@ -222,23 +355,24 @@ for row in "${gate_table[@]}"; do
     esac
 done
 
-# Default run (no --quick/--only) cannot be a full pass until tiers
-# 2-3 land; record that as INCOMPLETE rather than silently omitting.
+# Default/--full run (no --quick/--only) cannot be a full pass until
+# tier 3 lands; record that as INCOMPLETE rather than omitting it.
 if [[ "$quick" -eq 0 && "${#only[@]}" -eq 0 ]]; then
-    summary+=("INCOMPLETE tier2 bare-metal builds (not implemented)")
     summary+=("INCOMPLETE tier3 r01a full (not implemented)")
-    n_incomplete=$((n_incomplete + 2))
+    n_incomplete=$((n_incomplete + 1))
 fi
 
 printf '\n[PRE-PUSH] summary (%d passed, %d failed, %d incomplete)\n' \
     "$n_pass" "$n_fail" "$n_incomplete"
 for line in "${summary[@]}"; do printf '  %s\n' "$line"; done
 printf '[PRE-PUSH] logs: %s\n' "$log_dir"
-if [[ -d "$log_dir/cargo-host" ]]; then
-    printf '[PRE-PUSH] cargo-host target size: %s\n' \
-        "$(du -sh "$log_dir/cargo-host" 2>/dev/null | cut -f1)"
-fi
-printf '[PRE-PUSH] TESTED evidence only -- nothing here boots a guest; ESP pin and boot stay manual.\n'
+for d in cargo-host cargo-baremetal; do
+    if [[ -d "$log_dir/$d" ]]; then
+        printf '[PRE-PUSH] %s target size: %s\n' "$d" \
+            "$(du -sh "$log_dir/$d" 2>/dev/null | cut -f1)"
+    fi
+done
+printf '[PRE-PUSH] TESTED+BUILT evidence only -- nothing here boots a guest; ESP pin and boot stay manual.\n'
 
 if [[ "$n_fail" -gt 0 ]]; then
     exit 1

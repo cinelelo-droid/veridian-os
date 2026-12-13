@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # test_pre_push.sh -- stub-gate fixtures for tools/pre-push.sh tier
 # logic (Lane 9, wave48 prep): all-green quick, tier FAIL fail-fast,
-# --keep-going, INCOMPLETE never PASS, default-run tiers 2-3
-# INCOMPLETE, --only validation, --list. No cargo, no real gates.
+# --keep-going, INCOMPLETE never PASS, default-run tier3 INCOMPLETE,
+# tier2 selection (--only tier2/gate, bootloader --full-only, ELF
+# record in summary), --only validation, --list. No cargo/real gates.
 set -u
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -30,13 +31,22 @@ check_grep() { # description pattern file
 stub() { # name exit_code
     printf '#!/usr/bin/env bash\necho %s >> %q\nexit %d\n' "$1" "$ran" "$2" > "$gates/$1"
 }
-all_green() { stub check-all.sh 0; stub tier1-shared.sh 0; stub tier1-vfs-proto.sh 0; }
+all_green() {
+    stub check-all.sh 0; stub tier1-shared.sh 0; stub tier1-vfs-proto.sh 0
+    stub tier2-init.sh 0; stub tier2-kernel-hypervisor.sh 0
+    stub tier2-llm_agent.sh 0; stub tier2-libveridian.sh 0
+    stub tier2-bootloader.sh 0
+    printf '#!/usr/bin/env bash\necho tier2-kernel.sh >> %q\necho "ELF kernel 123 bytes sha256=abc"\nexit 0\n' \
+        "$ran" > "$gates/tier2-kernel.sh"
+}
 run() { bash "$pre_push" --gate-dir "$gates" --log-dir "$logs" "$@" >"$tmp/out" 2>&1; echo $?; }
 
 # --list names tiers incl. unimplemented 2-3
 bash "$pre_push" --list >"$tmp/out" 2>&1; rc=$?
 check "--list rc=0" 0 "$rc"
 check_grep "--list shows tier1 vfs-proto" "tier1 vfs-proto" "$tmp/out"
+check_grep "--list shows tier2 kernel-hypervisor" "tier2 kernel-hypervisor" "$tmp/out"
+check_grep "--list shows bootloader full-only" "tier2 bootloader (--full only)" "$tmp/out"
 check_grep "--list shows tier3 not implemented" "tier3 r01a full (not implemented)" "$tmp/out"
 
 # unknown --only validated before anything runs
@@ -53,12 +63,47 @@ check_grep "QUICK label printed" "QUICK: tiers 2-3 not run" "$tmp/out"
 check "all-green ran 3 gates" 3 "$(wc -l < "$ran")"
 check_grep "summary 3 passed" "summary (3 passed, 0 failed, 0 incomplete)" "$tmp/out"
 
-# default run: tiers 0-1 green but 2-3 INCOMPLETE -> rc=2, never PASS
+# default run: tiers 0-2 green, no bootloader, tier3 INCOMPLETE rc=2
 all_green; : > "$ran"
 rc="$(run)"
-check "default run rc=2 (tiers 2-3 unimplemented)" 2 "$rc"
-check_grep "tier2 INCOMPLETE line" "INCOMPLETE tier2" "$tmp/out"
+check "default run rc=2 (tier3 unimplemented)" 2 "$rc"
+check "default ran 8 gates (no bootloader)" 8 "$(wc -l < "$ran")"
+check_grep "tier3 INCOMPLETE line" "INCOMPLETE tier3" "$tmp/out"
+check_grep "ELF record in summary" "ELF kernel 123 bytes sha256=abc" "$tmp/out"
 check_grep "INCOMPLETE is not PASS" "INCOMPLETE is not PASS" "$tmp/out"
+
+# --full adds bootloader, still tier3 INCOMPLETE
+: > "$ran"
+rc="$(run --full)"
+check "--full rc=2 (tier3 unimplemented)" 2 "$rc"
+check "--full ran 9 gates" 9 "$(wc -l < "$ran")"
+check_grep "FULL label printed" "FULL: tier2 includes bootloader" "$tmp/out"
+
+# --quick --full conflict is usage error, runs nothing
+: > "$ran"
+rc="$(run --quick --full)"
+check "--quick --full rc=2" 2 "$rc"
+check "--quick --full ran nothing" 0 "$(wc -l < "$ran")"
+
+# --only tier2: 5 builds, no bootloader, rc=0 for stated scope
+all_green; : > "$ran"
+rc="$(run --only tier2)"
+check "--only tier2 rc=0" 0 "$rc"
+check "--only tier2 ran 5 gates" 5 "$(wc -l < "$ran")"
+check_grep "PARTIAL label for --only" "PARTIAL: --only tier2" "$tmp/out"
+
+# --only bootloader explicit runs it without --full
+: > "$ran"
+rc="$(run --only bootloader)"
+check "--only bootloader rc=0" 0 "$rc"
+check "--only bootloader ran 1 gate" 1 "$(wc -l < "$ran")"
+
+# tier2 FAIL fail-fast: later tier2 gates SKIPPED, rc=1
+all_green; stub tier2-kernel.sh 1; : > "$ran"
+rc="$(run --only tier2)"
+check "tier2 FAIL rc=1" 1 "$rc"
+check "tier2 fail-fast ran init+kernel" 2 "$(wc -l < "$ran")"
+check_grep "later tier2 SKIPPED" "SKIPPED    tier2 llm_agent" "$tmp/out"
 
 # tier0 FAIL: fail-fast stops tier1, rc=1
 stub check-all.sh 1; stub tier1-shared.sh 0; stub tier1-vfs-proto.sh 0; : > "$ran"
