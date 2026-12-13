@@ -15,11 +15,21 @@
 #           artifact size + sha256 in the gate log and summary
 #           (kernel and kernel-hypervisor share one artifact path, so
 #           the record is taken immediately after each build).
-# Tier 3 (r01a full) is NOT implemented yet. A default/--full run
-# therefore reports INCOMPLETE (exit 2) even when tiers 0-2 pass: it
-# must never read as a full pre-push pass. --quick is the intended
-# tiers 0-1 scope and can exit 0, labelled QUICK; --only tier2 (or a
-# single tier-2 gate) can likewise exit 0 for its stated scope.
+#   tier 3  r01a          tools/run-r01a-host.sh, unfiltered (full
+#                         suite; wrapper cds out of the repo and sets
+#                         RUST_MIN_STACK=64MiB). Dedicated
+#                         CARGO_TARGET_DIR under target/gate-pre-push/
+#                         and CARGO_NET_OFFLINE=true; the wrapper's
+#                         TMPDIR cd is guarded (TMPDIR inside the repo
+#                         would reintroduce the E0152 trap, so that is
+#                         INCOMPLETE, not a misleading FAIL). The
+#                         suite's own `test result:` line is recorded
+#                         in the summary; no census count is hardcoded
+#                         here (plan section 4).
+# Default = tiers 0-3 (bootloader only with --full): the pre-push
+# gate, exit 0 only when every selected gate passes. --quick is the
+# intended tiers 0-1 scope, labelled QUICK; --only runs are labelled
+# PARTIAL and can exit 0 for their stated scope only.
 #
 # Tier 1 runs cargo on a scratch copy of each crate OUTSIDE the repo
 # tree (mktemp under ${TMPDIR:-/tmp}, source only, removed after) with
@@ -43,25 +53,24 @@
 #
 #   --quick         tiers 0-1 only, labelled (never a full pass)
 #   --full          default tiers plus tier2 bootloader (UEFI target)
-#   --only X        run only tier0|tier1|tier2|check-all|shared|
+#   --only X        run only tier0|tier1|tier2|tier3|check-all|shared|
 #                   vfs-proto|init|kernel|kernel-hypervisor|llm_agent|
-#                   libveridian|bootloader
+#                   libveridian|bootloader|r01a
 #                   (repeatable; validated before anything runs)
 #   --keep-going    run every selected gate even after a FAIL
 #                   (default: fail-fast between tiers/gates)
 #   --list          print tiers/gates and exit 0
 #   --gate-dir DIR  directory holding stub gate scripts named
-#                   check-all.sh / tier1-<gate>.sh / tier2-<gate>.sh
+#                   check-all.sh / tier<N>-<gate>.sh
 #                   (fixture tests only; default: real gates)
 #   --log-dir DIR   log/summary dir (default target/gate-pre-push)
 #
 # EXIT (same aggregate semantics as check-all.sh)
-#   0  every selected gate PASS (only reachable with --quick/--only
-#      until tier 3 lands)
+#   0  every selected gate PASS
 #   1  at least one gate FAIL (FAIL outranks INCOMPLETE)
 #   2  no FAIL but at least one INCOMPLETE (exit-2 gate, missing
-#      cargo/toolchain, tier 3 not implemented in a default run),
-#      or usage error. INCOMPLETE is never folded into PASS.
+#      cargo/toolchain, unsafe TMPDIR for tier 3), or usage error.
+#      INCOMPLETE is never folded into PASS.
 #
 # Passing is TESTED+BUILT evidence only -- nothing here boots a
 # guest, and ESP pin + guest boot stay manual (plan section 6).
@@ -88,6 +97,7 @@ gate_table=(
     "2|llm_agent"
     "2|libveridian"
     "2|bootloader"
+    "3|r01a"
 )
 
 while [[ $# -gt 0 ]]; do
@@ -103,9 +113,9 @@ while [[ $# -gt 0 ]]; do
             printf 'tier2 init\ntier2 kernel\ntier2 kernel-hypervisor\n'
             printf 'tier2 llm_agent\ntier2 libveridian\n'
             printf 'tier2 bootloader (--full only)\n'
-            printf 'tier3 r01a full (not implemented)\n'
+            printf 'tier3 r01a\n'
             exit 0 ;;
-        -h|--help) sed -n '2,67p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,75p' "$0"; exit 0 ;;
         *) die "unknown argument: $1 (see --help)" ;;
     esac
 done
@@ -114,8 +124,8 @@ done
 
 known() {
     case "$1" in
-        tier0|tier1|tier2|check-all|shared|vfs-proto|init|kernel|\
-        kernel-hypervisor|llm_agent|libveridian|bootloader) return 0 ;;
+        tier0|tier1|tier2|tier3|check-all|shared|vfs-proto|init|kernel|\
+        kernel-hypervisor|llm_agent|libveridian|bootloader|r01a) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -169,6 +179,7 @@ run_gate() { # name -> exit code; output to stdout (redirected by caller)
         case "$name" in
             check-all) stub="$gate_dir/check-all.sh" ;;
             shared|vfs-proto) stub="$gate_dir/tier1-$name.sh" ;;
+            r01a) stub="$gate_dir/tier3-r01a.sh" ;;
             *) stub="$gate_dir/tier2-$name.sh" ;;
         esac
         [[ -f "$stub" ]] || { printf 'stub gate missing: %s\n' "$stub"; return 2; }
@@ -305,6 +316,35 @@ EOF
                 "$(sha256sum "$path" | cut -d' ' -f1)"
             return 0
             ;;
+        r01a)
+            if ! command -v cargo >/dev/null 2>&1; then
+                printf 'cargo not found (PATH or %s): tier3 INCOMPLETE, nothing installed by this gate\n' \
+                    "$HOME/.cargo/bin/cargo"
+                return 2
+            fi
+            # Wrapper cds to ${TMPDIR:-/tmp} to escape build-std; a
+            # TMPDIR inside the repo silently reintroduces E0152, and
+            # a missing one makes the cd fail as a misleading FAIL.
+            local tmpdir="${TMPDIR:-/tmp}" tmpdir_abs
+            if [[ ! -d "$tmpdir" ]]; then
+                printf 'TMPDIR %s does not exist: tier3 INCOMPLETE (wrapper cds there)\n' \
+                    "$tmpdir"
+                return 2
+            fi
+            tmpdir_abs="$(cd "$tmpdir" && pwd -P)" || return 2
+            case "$tmpdir_abs" in
+                "$project_root"|"$project_root"/*)
+                    printf 'TMPDIR %s is inside repo %s: E0152 trap, tier3 INCOMPLETE\n' \
+                        "$tmpdir_abs" "$project_root"
+                    return 2 ;;
+            esac
+            printf 'CARGO_TARGET_DIR=%s CARGO_NET_OFFLINE=true %s (full suite, no filter)\n' \
+                "$log_dir/cargo-r01a" "$project_root/tools/run-r01a-host.sh"
+            CARGO_TARGET_DIR="$log_dir/cargo-r01a" \
+            CARGO_NET_OFFLINE=true \
+                sh "$project_root/tools/run-r01a-host.sh"
+            return $?
+            ;;
     esac
 }
 
@@ -342,6 +382,8 @@ for row in "${gate_table[@]}"; do
             summary+=("PASS       tier$tier $name (${dur}s)")
             elf_line="$(grep -m1 '^ELF ' "$log" 2>/dev/null || true)"
             [[ -n "$elf_line" ]] && summary+=("           $elf_line")
+            result_line="$(grep '^test result:' "$log" 2>/dev/null | tail -n1 || true)"
+            [[ -n "$result_line" ]] && summary+=("           $result_line")
             n_pass=$((n_pass + 1)) ;;
         2)
             summary+=("INCOMPLETE tier$tier $name (${dur}s, exit 2 -- see log)")
@@ -355,18 +397,11 @@ for row in "${gate_table[@]}"; do
     esac
 done
 
-# Default/--full run (no --quick/--only) cannot be a full pass until
-# tier 3 lands; record that as INCOMPLETE rather than omitting it.
-if [[ "$quick" -eq 0 && "${#only[@]}" -eq 0 ]]; then
-    summary+=("INCOMPLETE tier3 r01a full (not implemented)")
-    n_incomplete=$((n_incomplete + 1))
-fi
-
 printf '\n[PRE-PUSH] summary (%d passed, %d failed, %d incomplete)\n' \
     "$n_pass" "$n_fail" "$n_incomplete"
 for line in "${summary[@]}"; do printf '  %s\n' "$line"; done
 printf '[PRE-PUSH] logs: %s\n' "$log_dir"
-for d in cargo-host cargo-baremetal; do
+for d in cargo-host cargo-baremetal cargo-r01a; do
     if [[ -d "$log_dir/$d" ]]; then
         printf '[PRE-PUSH] %s target size: %s\n' "$d" \
             "$(du -sh "$log_dir/$d" 2>/dev/null | cut -f1)"

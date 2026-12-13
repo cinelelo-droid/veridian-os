@@ -1,19 +1,38 @@
 # Pre-push gate plan — one entry point for check-all + host suites + bare-metal builds
 
-Lane 9, wave48 prep (2026-12-13). **Tiers 0–2 implemented after this
-plan.** Tiers 0–1: `tools/pre-push.sh --quick`, real PASS rc=0 in
+Lane 9, wave48 prep (2026-12-13). **Tiers 0–3 implemented after this
+plan** — the default run is now the full pre-push gate (bootloader
+only with `--full`). Tiers 0–1: `tools/pre-push.sh --quick`, real PASS rc=0 in
 1m33s at load ~6.4 on lane tip (tier0 48s, shared 10s/200 tests,
 vfs-proto 35s/1430 tests — base counts on this branch). Tier 2:
 init/kernel/kernel-hypervisor/llm_agent/libveridian bare-metal
 builds with artifact size+sha256 recorded per gate, bootloader only
-with `--full` (or explicit `--only bootloader`); stub fixtures
-`tools/test_pre_push.sh` 41/41. Real `--only tier2` PASS rc=0 in
+with `--full` (or explicit `--only bootloader`). Tier 3: r01a full
+via `tools/run-r01a-host.sh` unfiltered, dedicated
+`target/gate-pre-push/cargo-r01a` target dir (607 MiB after first
+build), `CARGO_NET_OFFLINE=true`, TMPDIR-in-repo/missing guarded as
+INCOMPLETE (wrapper cds to TMPDIR; inside the repo is the E0152
+trap), suite `test result:` line recorded in the summary with no
+hardcoded census. Stub fixtures `tools/test_pre_push.sh` 54/54.
+**First real tier-3 measurement (lane tip, load ~1.7, jobs=2):
+cold dedicated target 56 s gate / 57.4 s wall, warm re-run 2 s;
+suite execution itself 2.28 s cold / 1.73 s warm — compile-bound
+only when cold, far inside the §5 ≤8 min tier-3 budget.**
+Result on this lane tip: **2335 passed / 7 failed / 19 ignored**
+(2361 total), gate FAIL rc=1 — the 7 failures are exactly the
+integrator-owned census flips from Lane 9's own wave47 fixture
+changes (serial suite 69→76 ×3 pins wave37/38/39; first-boot
+harness textual ok-site census 25→29 ×4 pins wave31/32/33/36),
+listed in the integration checklist §3 and deliberately not
+flipped on the lane. Default/`--full` runs therefore exit 1 on
+this tip until integration flips them (2335+7 = 2342 passed would
+match the wave46 baseline); that red is the gate working, not a
+tier-3 defect. Real `--only tier2` PASS rc=0 in
 1m36s warm at load ~3.3 (init 1s/9253664 B, kernel 47s/12520248 B,
 kernel-hypervisor 13s/24851536 B, llm_agent 1s/5903016 B,
 libveridian 35s/231968 B rlib); first cold tier-2 run totalled
 ~4m04s of gate time. `--only bootloader` PASS 50s/244224 B
-(build-std supplies core/alloc for the UEFI target). Default/`--full`
-run reports tier 3 INCOMPLETE (exit 2) until it lands; `--only` runs
+(build-std supplies core/alloc for the UEFI target). `--only` runs
 are labelled PARTIAL. Tier-2 traps measured during implementation:
 `.cargo/config.toml` target rustflags link `kernel/linker.ld` into
 every `x86_64-unknown-none` binary (init fails undefined
@@ -110,14 +129,13 @@ Whole matrix ≈ **2 min warm**. Two caveats measured the same day:
 - **shared**: execution is seconds (224 tests); one standalone build
   took ~23 min at load ~13. Same conclusion: compile-bound.
 - **r01a**: filtered build+run at `CARGO_BUILD_JOBS=1`, lane-local
-  target: **4m54s** (Lane 8 pins, load ~3–5). Full-suite execution
-  time on this host class is **NOT MEASURED** — wave47 never ran the
-  full r01a here (2342 baseline is from the previous host; Lane 8
-  attempts were OOM-killed under 9-lane contention). First pre-push
-  run must record it; budget below assumes compile dominates and
-  execution is minutes, not tens of minutes. If that assumption is
-  wrong, the budget table gets corrected from the recorded run, not
-  defended.
+  target: **4m54s** (Lane 8 pins, load ~3–5). Full suite measured
+  at tier-3 implementation (2026-12-13, lane tip, load ~1.7,
+  jobs=2): **cold dedicated target 56 s, warm 2 s; execution
+  2.28 s / 1.73 s** (2335 passed / 7 census-flip failures / 19
+  ignored on that tip — see header). Execution is seconds, not
+  minutes; the §5 tier-3 budget stands with large headroom. The
+  earlier OOM kills were contention, not suite size.
 - Duplication note: r01a includes `vb_decide`/`vb_frame_bounds` via
   `#[path]`, so shared tests execute twice in a full run. Keep both:
   the standalone shared run proves the crate as a crate; r01a proves
@@ -229,7 +247,7 @@ that matter.
 | 0 check-all | ≤ 3 min | measured ≈2 min |
 | 1 shared + vfs | ≤ 3 min | execution seconds; incremental compile |
 | 2 bare-metal builds | ≤ 8 min | init check 2m41s under load; 5 builds, shared artifacts |
-| 3 r01a full | ≤ 8 min | filtered build 4m54s at jobs=1; full execution NOT MEASURED — first run records and revises |
+| 3 r01a full | ≤ 8 min | measured cold 56 s / warm 2 s at jobs=2, load ~1.7; execution ~2 s |
 | **Total default** | **≤ 20 min warm** | sum, with headroom |
 | Cold (fresh target dirs) | ≤ 45 min, once | full dependency+suite compiles; not a per-push cost |
 
@@ -288,7 +306,7 @@ header for whoever wants it on the integration clone.
    target dirs, E0152 regression fixture (run from repo root, must
    still pass).
 4. ~~Tier 2 wiring: bare-metal builds + ELF size/sha256 recording.~~ Done (see header).
-5. Tier 3 wiring: r01a wrapper as-is.
+5. ~~Tier 3 wiring: r01a wrapper as-is.~~ Done (see header; measured cold 56 s / warm 2 s).
 6. First full run on the integrated wave47 tip: record every tier
    duration, replace NOT MEASURED figures above, adjust budgets
    from evidence.

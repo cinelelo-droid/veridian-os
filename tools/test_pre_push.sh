@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # test_pre_push.sh -- stub-gate fixtures for tools/pre-push.sh tier
-# logic (Lane 9, wave48 prep): all-green quick, tier FAIL fail-fast,
-# --keep-going, INCOMPLETE never PASS, default-run tier3 INCOMPLETE,
-# tier2 selection (--only tier2/gate, bootloader --full-only, ELF
-# record in summary), --only validation, --list. No cargo/real gates.
+# logic (Lane 9, wave48 prep): all-green quick/default/full, tier FAIL
+# fail-fast (incl. tier3 SKIPPED), --keep-going, INCOMPLETE never PASS
+# (incl. tier3 exit 2 / missing stub), tier2 selection (--only
+# tier2/gate, bootloader --full-only, ELF record in summary), tier3
+# selection (--only tier3/r01a, test-result record in summary),
+# --only validation, --list. No cargo/real gates.
 set -u
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -38,16 +40,18 @@ all_green() {
     stub tier2-bootloader.sh 0
     printf '#!/usr/bin/env bash\necho tier2-kernel.sh >> %q\necho "ELF kernel 123 bytes sha256=abc"\nexit 0\n' \
         "$ran" > "$gates/tier2-kernel.sh"
+    printf '#!/usr/bin/env bash\necho tier3-r01a.sh >> %q\necho "test result: ok. 7 passed; 0 failed; 0 ignored"\nexit 0\n' \
+        "$ran" > "$gates/tier3-r01a.sh"
 }
 run() { bash "$pre_push" --gate-dir "$gates" --log-dir "$logs" "$@" >"$tmp/out" 2>&1; echo $?; }
 
-# --list names tiers incl. unimplemented 2-3
+# --list names every tier/gate
 bash "$pre_push" --list >"$tmp/out" 2>&1; rc=$?
 check "--list rc=0" 0 "$rc"
 check_grep "--list shows tier1 vfs-proto" "tier1 vfs-proto" "$tmp/out"
 check_grep "--list shows tier2 kernel-hypervisor" "tier2 kernel-hypervisor" "$tmp/out"
 check_grep "--list shows bootloader full-only" "tier2 bootloader (--full only)" "$tmp/out"
-check_grep "--list shows tier3 not implemented" "tier3 r01a full (not implemented)" "$tmp/out"
+check_grep "--list shows tier3 r01a" "tier3 r01a" "$tmp/out"
 
 # unknown --only validated before anything runs
 all_green; : > "$ran"
@@ -63,21 +67,56 @@ check_grep "QUICK label printed" "QUICK: tiers 2-3 not run" "$tmp/out"
 check "all-green ran 3 gates" 3 "$(wc -l < "$ran")"
 check_grep "summary 3 passed" "summary (3 passed, 0 failed, 0 incomplete)" "$tmp/out"
 
-# default run: tiers 0-2 green, no bootloader, tier3 INCOMPLETE rc=2
+# default run: tiers 0-3 green, no bootloader, rc=0 full pass
 all_green; : > "$ran"
 rc="$(run)"
-check "default run rc=2 (tier3 unimplemented)" 2 "$rc"
-check "default ran 8 gates (no bootloader)" 8 "$(wc -l < "$ran")"
-check_grep "tier3 INCOMPLETE line" "INCOMPLETE tier3" "$tmp/out"
+check "default all-green rc=0" 0 "$rc"
+check "default ran 9 gates (no bootloader)" 9 "$(wc -l < "$ran")"
+check_grep "summary 9 passed" "summary (9 passed, 0 failed, 0 incomplete)" "$tmp/out"
 check_grep "ELF record in summary" "ELF kernel 123 bytes sha256=abc" "$tmp/out"
-check_grep "INCOMPLETE is not PASS" "INCOMPLETE is not PASS" "$tmp/out"
+check_grep "r01a test result in summary" "test result: ok. 7 passed" "$tmp/out"
 
-# --full adds bootloader, still tier3 INCOMPLETE
+# --full adds bootloader: 10 gates, rc=0
 : > "$ran"
 rc="$(run --full)"
-check "--full rc=2 (tier3 unimplemented)" 2 "$rc"
-check "--full ran 9 gates" 9 "$(wc -l < "$ran")"
+check "--full all-green rc=0" 0 "$rc"
+check "--full ran 10 gates" 10 "$(wc -l < "$ran")"
 check_grep "FULL label printed" "FULL: tier2 includes bootloader" "$tmp/out"
+
+# --only tier3 / --only r01a: one gate, PARTIAL, rc=0 for stated scope
+: > "$ran"
+rc="$(run --only tier3)"
+check "--only tier3 rc=0" 0 "$rc"
+check "--only tier3 ran 1 gate" 1 "$(wc -l < "$ran")"
+check_grep "PARTIAL label for tier3" "PARTIAL: --only tier3" "$tmp/out"
+: > "$ran"
+rc="$(run --only r01a)"
+check "--only r01a rc=0" 0 "$rc"
+check "--only r01a ran 1 gate" 1 "$(wc -l < "$ran")"
+
+# tier3 FAIL: rc=1
+all_green; stub tier3-r01a.sh 1; : > "$ran"
+rc="$(run --only tier3)"
+check "tier3 FAIL rc=1" 1 "$rc"
+
+# tier3 INCOMPLETE (exit 2): rc=2, never PASS
+stub tier3-r01a.sh 2
+rc="$(run --only tier3)"
+check "tier3 INCOMPLETE rc=2" 2 "$rc"
+check_grep "tier3 INCOMPLETE line" "INCOMPLETE tier3 r01a" "$tmp/out"
+check_grep "INCOMPLETE is not PASS" "INCOMPLETE is not PASS" "$tmp/out"
+
+# missing tier3 stub: INCOMPLETE rc=2, not PASS
+rm -f "$gates/tier3-r01a.sh"
+rc="$(run --only tier3)"
+check "missing tier3 stub rc=2" 2 "$rc"
+
+# tier0 FAIL on default run: tier3 SKIPPED by fail-fast
+all_green; stub check-all.sh 1; : > "$ran"
+rc="$(run)"
+check "default tier0 FAIL rc=1" 1 "$rc"
+check "default fail-fast ran only tier0" 1 "$(wc -l < "$ran")"
+check_grep "tier3 SKIPPED line" "SKIPPED    tier3 r01a" "$tmp/out"
 
 # --quick --full conflict is usage error, runs nothing
 : > "$ran"
