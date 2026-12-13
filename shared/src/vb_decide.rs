@@ -16414,4 +16414,133 @@ mod tests {
             Some(VbPingOutstanding { tag: 11, nonce: 3 })
         );
     }
+
+    // -- Export/attach lifecycle composition (wave 47) --
+    //
+    // Each leg is pinned alone elsewhere (detach forgetting
+    // inflight, re-export id stability, attach repeats,
+    // export while attached); this pins their composition in
+    // one epoch: redundant lifecycle ops preserve inflight,
+    // detach is the only forget, and re-export + re-attach
+    // after detach reuse the standing id and fresh tags.
+
+    #[test]
+    fn export_attach_lifecycle_composition_preserves_then_forgets_inflight() {
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = acked_ready_session();
+        assert_eq!(session.export_id(), 1);
+        assert_eq!(session.next_export_id, 2);
+        let _ = dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 });
+        let _ = dispatch(&mut session, VbDispatchOp::Ping { tag: 3, nonce: 4 });
+        // Attach twice, re-ack, export both kinds while
+        // attached: all accepted, none disturbs inflight,
+        // the ack, the ping, or the minted id/counter.
+        for op in [
+            VbDispatchOp::Attach,
+            VbDispatchOp::Attach,
+            VbDispatchOp::AttachAck,
+            VbDispatchOp::Export,
+            VbDispatchOp::ExportAck,
+        ] {
+            assert_eq!(
+                dispatch(&mut session, op),
+                Ok(VbDispatchEvent::Accepted {
+                    op,
+                    negotiated: granted,
+                }),
+                "redundant {op:?} while attached+inflight"
+            );
+            assert!(session.is_func_request_outstanding(7), "{op:?}");
+            assert_eq!(
+                session.outstanding_ping(),
+                Some(VbPingOutstanding { tag: 3, nonce: 4 }),
+                "{op:?}"
+            );
+            assert!(session.ready_sub_state().attach_acknowledged, "{op:?}");
+            assert_eq!(session.export_id(), 1, "{op:?}: no remint");
+            assert_eq!(session.next_export_id, 2, "{op:?}: counter unmoved");
+        }
+        // Detach while attached+inflight forgets both tables;
+        // exported/id/tagged stand.
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Detach),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Detach,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.func_correlation(), VbFuncCorrelation::EMPTY);
+        assert_eq!(session.outstanding_ping(), None);
+        assert_eq!(
+            session.ready_sub_state(),
+            VbReadySubState {
+                attached: false,
+                attach_acknowledged: false,
+                exported: true,
+                tagged: true,
+                export_id: 1,
+            }
+        );
+        // Late completions refuse unknown, zero mutation.
+        for op in [
+            VbDispatchOp::FuncResp { request_id: 7 },
+            VbDispatchOp::Pong { tag: 3, nonce: 4 },
+        ] {
+            assert!(dispatch(&mut session, op).is_err(), "late {op:?}");
+        }
+        assert_eq!(session.export_id(), 1);
+        // Re-export while detached: standing id, no remint,
+        // still unattached so FuncReq stays gated.
+        for op in [VbDispatchOp::Export, VbDispatchOp::ExportAck] {
+            assert_eq!(
+                dispatch(&mut session, op),
+                Ok(VbDispatchEvent::Accepted {
+                    op,
+                    negotiated: granted,
+                }),
+                "re-export {op:?} after detach"
+            );
+            assert_eq!(session.export_id(), 1, "{op:?}: id monotonic, stable");
+            assert_eq!(session.next_export_id, 2, "{op:?}");
+            assert!(!session.ready_sub_state().attached, "{op:?}");
+        }
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "re-export alone does not re-open the FUNC gate"
+        );
+        // Re-attach (send + ack) on the standing export: the
+        // forgotten request id and ping tag are fresh again.
+        let _ = dispatch(&mut session, VbDispatchOp::Attach);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "send alone still gated"
+        );
+        let _ = dispatch(&mut session, VbDispatchOp::AttachAck);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 7 },
+                negotiated: granted,
+            }),
+            "same id fresh after detach+re-attach"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 3, nonce: 4 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Ping { tag: 3, nonce: 4 },
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.export_id(), 1, "one mint for the whole epoch");
+        assert_eq!(session.next_export_id, 2);
+    }
 }
