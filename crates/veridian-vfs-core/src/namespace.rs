@@ -280,6 +280,24 @@ impl NamespaceTable {
         }
     }
 
+    /// Heap-construct in place (wave47): `Box::new(Self::new())`
+    /// materialises the whole table as a stack temporary first,
+    /// which overflowed init's stack in the TCG boot. Writing each
+    /// field through the raw pointer keeps the table off the stack.
+    pub fn new_boxed() -> alloc::boxed::Box<Self> {
+        let mut boxed = alloc::boxed::Box::<Self>::new_uninit();
+        let ptr = boxed.as_mut_ptr();
+        // SAFETY: every field is written exactly once below before
+        // assume_init; no field is read or dropped while uninit.
+        unsafe {
+            for i in 0..VFS_MAX_NAMESPACES {
+                core::ptr::write(core::ptr::addr_of_mut!((*ptr).slots[i]), None);
+            }
+            core::ptr::write(core::ptr::addr_of_mut!((*ptr).next_namespace_id), 1);
+            boxed.assume_init()
+        }
+    }
+
     /// Return the number of occupied slots.
     pub fn len(&self) -> usize {
         self.slots.iter().filter(|s| s.is_some()).count()

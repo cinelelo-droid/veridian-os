@@ -356,9 +356,21 @@ impl Default for MountRegistry {
 impl MountRegistry {
     /// Create an empty mount registry.
     pub fn new() -> Self {
-        const NONE: Option<MountEntry> = None;
+        // Wave47: build the entries array in place on the heap;
+        // Box::new([NONE; N]) puts the whole array on the stack.
+        let mut entries =
+            alloc::boxed::Box::<[Option<MountEntry>; VFS_MAX_GLOBAL_MOUNTS]>::new_uninit();
+        let ptr = entries.as_mut_ptr();
+        // SAFETY: every slot is written exactly once below before
+        // assume_init; no slot is read or dropped while uninit.
+        let entries = unsafe {
+            for i in 0..VFS_MAX_GLOBAL_MOUNTS {
+                core::ptr::write(core::ptr::addr_of_mut!((*ptr)[i]), None);
+            }
+            entries.assume_init()
+        };
         Self {
-            entries: alloc::boxed::Box::new([NONE; VFS_MAX_GLOBAL_MOUNTS]),
+            entries,
             next_id: 1,
         }
     }

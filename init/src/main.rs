@@ -36,9 +36,18 @@ unsafe extern "C" {
 }
 
 const INIT_IMAGE_BASE: u64 = 0x400000;
-// Keep these outside loader.rs FRAME_ALLOC_START ranges used by initramfs agents.
-const P8_INIT_IMAGE_FRAME_BASE: u64 = 3100;
-const VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700;
+// Init-image frame caps for the demand-paging / VM-pager validations live
+// in a dedicated child CNode, not in a root-slot window: the image is
+// ~609 pages in release (~1006 debug, mostly the 2 MiB INIT_HEAP .bss),
+// and no free root window fits it — the old bases (3100 / 3700) ran into
+// the LLM worker TCB/notification/root slots (3532+/3632+/3650+) and past
+// the 4096-slot root, so validate_demand_paging refused mid-copy and
+// sender_loop yielded forever before keyboard/console/shell ever spawned.
+// Each frame is retyped into the staging root slot, copied/mapped, then
+// moved into the child CNode (radix 11 = 2048 slots), freeing staging.
+const CPTR_INIT_IMAGE_CNODE: u64 = 64;
+const CPTR_INIT_IMAGE_STAGING: u64 = 65;
+const INIT_IMAGE_CNODE_RADIX: u64 = 11;
 const CROSS_REQ_LABEL: u64 = 0xC300;
 const CROSS_RESP_LABEL: u64 = 0xC301;
 const R01B3_REQ_LABEL: u64 = 0x5230_3142_335F_5251;
@@ -1020,11 +1029,13 @@ fn echo_server_entry_addr() -> u64 {
 
 #[inline(always)]
 unsafe fn copy_page(dst: *mut u8, src: *const u8) {
+    // Word-wise: the byte loop made the ~609-page init-image copy a
+    // measurable TCG boot cost. Both pointers are page-aligned.
     let mut idx = 0usize;
     while idx < 0x1000 {
-        let byte = unsafe { core::ptr::read_volatile(src.add(idx)) };
-        unsafe { core::ptr::write_volatile(dst.add(idx), byte) };
-        idx += 1;
+        let word = unsafe { core::ptr::read_volatile(src.add(idx) as *const u64) };
+        unsafe { core::ptr::write_volatile(dst.add(idx) as *mut u64, word) };
+        idx += 8;
     }
 }
 
@@ -1034,27 +1045,78 @@ fn init_image_page_count() -> u64 {
     (image_end_page - INIT_IMAGE_BASE) / 0x1000
 }
 
-fn map_init_image_into_vspace(
-    test_vspace: u64,
-    error_prefix: &'static str,
-    base_slot: u64,
-) -> Option<u64> {
+static INIT_IMAGE_FRAMES_READY: AtomicBool = AtomicBool::new(false);
+
+fn map_init_image_into_vspace(test_vspace: u64, error_prefix: &'static str) -> Option<u64> {
     let page_count = init_image_page_count();
     let rodata_start = core::ptr::addr_of!(__rodata_start) as u64;
     let rodata_end = core::ptr::addr_of!(__rodata_end) as u64;
 
-    for page_idx in 0..page_count {
-        let vaddr = INIT_IMAGE_BASE + (page_idx * 0x1000);
-        let frame_slot = base_slot + page_idx;
-        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX {
+    // The demand-paging and VM-pager validations run sequentially and
+    // each used to copy the whole image: two copies exhaust the 4 MiB
+    // frame untyped (609 pages release) before the second validation
+    // starts. Copy once into the child CNode; later calls map the same
+    // frame caps (nested CPtrs) into the new test vspace. The test
+    // threads only read code/rodata and signal, so sharing the copied
+    // data pages between the two sequential vspaces is inert.
+    if INIT_IMAGE_FRAMES_READY.load(Ordering::Acquire) {
+        let root_radix = cspace_root_radix();
+        if root_radix == u64::MAX {
             print(error_prefix);
-            print("failed to retype init image frame\n");
+            print("failed to query cspace root radix\n");
             return None;
         }
-        if frame_map(frame_slot, PAGER_TEMP_VADDR, FRAME_MAP_WRITE) == u64::MAX {
+        for page_idx in 0..page_count {
+            let vaddr = INIT_IMAGE_BASE + (page_idx * 0x1000);
+            // Child slot 0 stays empty: a nested CPtr for it has no
+            // remaining bits above the root slot, so the kernel walk
+            // returns the CNode cap itself instead of the frame.
+            let nested = nested_cptr(CPTR_INIT_IMAGE_CNODE, page_idx + 1, root_radix);
+            let map_flags = if vaddr < rodata_start {
+                FRAME_MAP_EXEC
+            } else if vaddr < rodata_end {
+                0
+            } else {
+                FRAME_MAP_WRITE
+            };
+            if vspace_map_frame(nested, test_vspace, vaddr, map_flags) == u64::MAX {
+                print(error_prefix);
+                print("failed to map shared init image frame into test VSpace\n");
+                return None;
+            }
+        }
+        return Some(page_count);
+    }
+
+    if page_count + 1 > (1u64 << INIT_IMAGE_CNODE_RADIX) {
+        print(error_prefix);
+        print("init image exceeds frame CNode capacity\n");
+        return None;
+    }
+    if retype_cnode_into(CPTR_INIT_IMAGE_CNODE, INIT_IMAGE_CNODE_RADIX) == u64::MAX {
+        print(error_prefix);
+        print("failed to retype init image frame CNode\n");
+        return None;
+    }
+
+    for page_idx in 0..page_count {
+        let vaddr = INIT_IMAGE_BASE + (page_idx * 0x1000);
+        let frame_slot = CPTR_INIT_IMAGE_STAGING;
+        let fail = |msg: &'static str| {
             print(error_prefix);
-            print("failed to map init image frame locally\n");
-            return None;
+            print(msg);
+            // Staging may or may not hold the in-flight frame; revoking
+            // an empty slot just errors. The child CNode revoke drops
+            // the only handle to already-moved frame caps.
+            cnode_revoke(CPTR_INIT_IMAGE_STAGING);
+            cnode_revoke(CPTR_INIT_IMAGE_CNODE);
+            None
+        };
+        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX {
+            return fail("failed to retype init image frame\n");
+        }
+        if frame_map(frame_slot, PAGER_TEMP_VADDR, FRAME_MAP_WRITE) == u64::MAX {
+            return fail("failed to map init image frame locally\n");
         }
         unsafe {
             let src = vaddr as *const u8;
@@ -1062,9 +1124,7 @@ fn map_init_image_into_vspace(
             copy_page(dst, src);
         }
         if frame_unmap(frame_slot) == u64::MAX {
-            print(error_prefix);
-            print("failed to unmap init image frame locally\n");
-            return None;
+            return fail("failed to unmap init image frame locally\n");
         }
 
         let map_flags = if vaddr < rodata_start {
@@ -1075,18 +1135,26 @@ fn map_init_image_into_vspace(
             FRAME_MAP_WRITE
         };
         if vspace_map_frame(frame_slot, test_vspace, vaddr, map_flags) == u64::MAX {
-            print(error_prefix);
-            print("failed to map init image frame into test VSpace\n");
-            return None;
+            return fail("failed to map init image frame into test VSpace\n");
+        }
+        if cnode_move(frame_slot, CPTR_INIT_IMAGE_CNODE, page_idx + 1) == u64::MAX {
+            return fail("failed to move init image frame into CNode\n");
         }
     }
 
+    INIT_IMAGE_FRAMES_READY.store(true, Ordering::Release);
     Some(page_count)
 }
 
-fn revoke_init_image_frames(page_count: u64, base_slot: u64) {
-    for page_idx in 0..page_count {
-        cnode_revoke(base_slot + page_idx);
+fn revoke_init_image_frames(final_use: bool) {
+    // Non-final: keep the copied image frames for the next validation
+    // (see map_init_image_into_vspace). Final: drop the only handle
+    // to the child CNode holding every image frame cap. As with the
+    // old per-slot revokes, the untyped watermark and the test-vspace
+    // mappings are not reclaimed.
+    if final_use {
+        INIT_IMAGE_FRAMES_READY.store(false, Ordering::Release);
+        cnode_revoke(CPTR_INIT_IMAGE_CNODE);
     }
 }
 
@@ -2812,31 +2880,15 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
             yield_now();
         }
     }
-    if !validate_fastpath_ipc() {
-        loop {
-            yield_now();
-        }
-    }
-    if !validate_iomem() {
-        loop {
-            yield_now();
-        }
-    }
-    if !validate_ai_daemon_and_telemetry() {
-        loop {
-            yield_now();
-        }
-    }
-    if !validate_demand_paging() {
-        loop {
-            yield_now();
-        }
-    }
-    if !validate_vm_pager_exception_ipc() {
-        loop {
-            yield_now();
-        }
-    }
+    // Interactive path first: keyboard -> shmem -> console/shell ->
+    // VFS. The shell must not be held hostage by the remaining
+    // validations (fastpath/iomem/AI daemon/demand paging/VM pager):
+    // on TCG the AI daemon's telemetry flood and the init-image copies
+    // in demand paging starved everything behind them, and a failure
+    // in any of them parked sender_loop in yield forever with no
+    // shell. Those validations still run, after the shell is online;
+    // if one fails, the already-spawned console/shell/VFS threads
+    // keep running independently.
     if !validate_keyboard_driver() {
         loop {
             yield_now();
@@ -2858,6 +2910,36 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
     // B1/B2) and leaves shell ls/cat on the explicit conditional
     // fallback.
     boot_vfs_server();
+
+    if !validate_fastpath_ipc() {
+        loop {
+            yield_now();
+        }
+    }
+    if !validate_iomem() {
+        loop {
+            yield_now();
+        }
+    }
+    if !validate_demand_paging() {
+        loop {
+            yield_now();
+        }
+    }
+    if !validate_vm_pager_exception_ipc() {
+        loop {
+            yield_now();
+        }
+    }
+    // AI daemon last: its telemetry/policy loop is a permanent
+    // background thread, and spawning it before the fault-IPC
+    // validations left it competing with (and policy-injecting
+    // into) the very threads those validations rendezvous with.
+    if !validate_ai_daemon_and_telemetry() {
+        loop {
+            yield_now();
+        }
+    }
 
     // -- Phase 9: Steady-state continuous transmission (Echo / Ping-Pong) --
     print("[init-tx] sender online\n");
@@ -3667,14 +3749,9 @@ fn validate_demand_paging() -> bool {
         return false;
     }
 
-    let init_image_pages = match map_init_image_into_vspace(
-        test_vspace,
-        "[init] demand paging: ",
-        P8_INIT_IMAGE_FRAME_BASE,
-    ) {
-        Some(pages) => pages,
-        None => return false,
-    };
+    if map_init_image_into_vspace(test_vspace, "[init] demand paging: ").is_none() {
+        return false;
+    }
 
     if retype_tcb(CPTR_P8_TEST_TCB) == u64::MAX {
         print("[init] demand paging: failed to retype test TCB\n");
@@ -3795,7 +3872,7 @@ fn validate_demand_paging() -> bool {
     cnode_revoke(CPTR_P8_FRAME);
     cnode_revoke(CPTR_P8_NOTIFICATION);
     cnode_revoke(CPTR_P8_FAULT_ENDPOINT);
-    revoke_init_image_frames(init_image_pages, P8_INIT_IMAGE_FRAME_BASE);
+    revoke_init_image_frames(false);
 
     true
 }
@@ -4084,14 +4161,9 @@ fn validate_vm_pager_exception_ipc() -> bool {
         return false;
     }
 
-    let init_image_pages = match map_init_image_into_vspace(
-        test_vspace,
-        "[init] VM Pager: ",
-        VM_PAGER_INIT_IMAGE_FRAME_BASE,
-    ) {
-        Some(pages) => pages,
-        None => return false,
-    };
+    if map_init_image_into_vspace(test_vspace, "[init] VM Pager: ").is_none() {
+        return false;
+    }
 
     if retype_tcb(CPTR_P5_TEST_TCB) == u64::MAX {
         print("[init] VM Pager: failed to retype test TCB\n");
@@ -4225,7 +4297,7 @@ fn validate_vm_pager_exception_ipc() -> bool {
     cnode_revoke(CPTR_P5_FRAME);
     cnode_revoke(CPTR_P5_NOTIFICATION);
     cnode_revoke(CPTR_PAGER_ENDPOINT);
-    revoke_init_image_frames(init_image_pages, VM_PAGER_INIT_IMAGE_FRAME_BASE);
+    revoke_init_image_frames(true);
 
     true
 }
@@ -6607,6 +6679,39 @@ fn validate_console_and_shell() -> bool {
         }
     }
 
+    // Runtime helper page: memset/memcpy live in .echo_srv.text (the
+    // only payload section defining them), but compiler-generated
+    // calls from console/shell code target those symbols. Without
+    // this page mapped exec in both vspaces, the shell faults on
+    // first memset (observed release TCG: I-fetch #PF at memset
+    // after printing half the banner). Map the echo payload's first
+    // page (holds memset/memcpy) into both vspaces.
+    {
+        let helper_page = echo_payload_start_addr() & !0xFFF;
+        for (vspace, frame_slot) in [
+            (con_vspace, CPTR_CON_CODE_FRAME_BASE + con_code as u64),
+            (shell_vspace, CPTR_SHELL_CODE_FRAME_BASE + shell_code as u64),
+        ] {
+            if retype_phase6_frame(frame_slot) == u64::MAX {
+                con_fail!("[init] runtime helper frame retype failed\n");
+            }
+            if frame_map(frame_slot, TEST_FRAME_VADDR, FRAME_MAP_WRITE) == u64::MAX {
+                con_fail!("[init] runtime helper frame local map failed\n");
+            }
+            unsafe {
+                copy_page(TEST_FRAME_VADDR as *mut u8, helper_page as *const u8);
+            }
+            if frame_unmap(frame_slot) == u64::MAX {
+                con_fail!("[init] runtime helper frame local unmap failed\n");
+            }
+            if vspace_map_frame(frame_slot, vspace, helper_page, FRAME_MAP_EXEC) == u64::MAX {
+                con_fail!("[init] runtime helper vspace map failed\n");
+            }
+        }
+        con_code += 1;
+        shell_code += 1;
+    }
+
     // Copy parent's .rodata pages to console server
     let rodata_start = rodata_start_addr();
     let rodata_end = rodata_end_addr();
@@ -6813,22 +6918,20 @@ fn validate_console_and_shell() -> bool {
         print("[init] Console Server & Shell validation UNVERIFIED (shell ran; output went to console-srv); continuing\n");
     }
 
-    // Clean up the console validation scaffolding, but retain the
-    // shell task on this success path (wave34, seam B4 cleared):
-    // the shell TCB, cspace, notification, shmem frame, and
-    // code/rodata frames stay live, so boot_vfs_server (called next
-    // in sender_loop) runs against a live shell cspace once the
-    // grant step lands. Failure paths above still run the full
+    // Retain console + shell + keyboard bridge on this success path:
+    // they are the interactive path, not validation scaffolding.
+    // The old tail deleted the console server and cleared the KB
+    // bridge globals, leaving a shell with no input or rendering.
+    // boot_vfs_server (called next in sender_loop) also runs against
+    // the live shell cspace. Failure paths above still run the full
     // cleanup through the con_fail macro.
-    KB_SHMEM_PTR.store(0, Ordering::Release);
-    KB_SIGNAL_NOTIF.store(0, Ordering::Release);
     cleanup_console_and_shell_resources(
-        con_tcb,
-        con_cspace,
-        con_notif,
-        con_shmem,
-        con_code,
-        con_rodata,
+        false, // con_tcb retained
+        false, // con_cspace retained
+        false, // con_notif retained
+        false, // con_shmem retained
+        0, // con_code retained
+        0, // con_rodata retained
         false, // shell_tcb retained
         false, // shell_cspace retained
         false, // shell_notif retained

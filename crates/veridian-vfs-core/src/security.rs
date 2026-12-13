@@ -822,6 +822,30 @@ impl ProcessSecurityMap {
         }
     }
 
+    /// Heap-construct in place (wave47): see
+    /// `NamespaceTable::new_boxed` for why `Box::new(Self::new())`
+    /// is not stack-safe for these tables.
+    pub fn new_boxed() -> alloc::boxed::Box<Self> {
+        let mut boxed = alloc::boxed::Box::<Self>::new_uninit();
+        let ptr = boxed.as_mut_ptr();
+        // SAFETY: every field is written exactly once below before
+        // assume_init; no field is read or dropped while uninit.
+        unsafe {
+            for i in 0..VFS_MAX_SECURITY_CONTEXTS {
+                core::ptr::write(
+                    core::ptr::addr_of_mut!((*ptr).context_table.entries[i]),
+                    None,
+                );
+                core::ptr::write(
+                    core::ptr::addr_of_mut!((*ptr).binding_table.bindings[i]),
+                    None,
+                );
+            }
+            core::ptr::write(core::ptr::addr_of_mut!((*ptr).context_table.next_id), 1);
+            boxed.assume_init()
+        }
+    }
+
     /// Bind a process with private credentials, creating a new security context.
     ///
     /// The created context is marked as privately owned so that it can

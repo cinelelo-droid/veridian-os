@@ -3118,6 +3118,14 @@ pub fn migrate_thread_core_identity(
     if ThreadPlacement::new().enqueue(target_cpu).is_err() {
         return Err("invalid target CPU");
     }
+    // Wave47 (Lane 6): a configured run queue is not an online CPU.
+    // On an smp=1 boot the AI daemon asked to migrate a thread to
+    // Core 1; the handoff IPI then panicked the kernel
+    // ("scheduler IPI target must resolve in the frozen topology").
+    // Refuse migration to an offline CPU instead.
+    if crate::mm::tlb::ONLINE_TLB_CPUS.load(Ordering::Acquire) & (1u64 << target_cpu) == 0 {
+        return Err("migration target CPU is offline");
+    }
 
     let (source_cpu, identity) = {
         let thread = THREADS[thread_idx].lock();
@@ -3169,6 +3177,9 @@ pub fn request_current_thread_migration(
 ) -> Result<(), &'static str> {
     if thread_idx >= MAX_THREADS || !placement::valid_cpu(target_cpu) {
         return Err("invalid self-migration target");
+    }
+    if crate::mm::tlb::ONLINE_TLB_CPUS.load(Ordering::Acquire) & (1u64 << target_cpu) == 0 {
+        return Err("self-migration target CPU is offline");
     }
     let cpu = crate::mm::tlb::current_cpu_index();
     if current_thread_idx() != Some(thread_idx) {

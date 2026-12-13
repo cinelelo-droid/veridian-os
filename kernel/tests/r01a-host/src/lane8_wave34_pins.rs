@@ -398,12 +398,13 @@ fn lane8_wave34_serve_seek_parity_pin() {
 // ---------------------------------------------------------------------
 // (2) B4 retention census recount. The shared cleanup helper
 // takes six console arguments then six shell arguments. The
-// con_fail macro passes the live shell variables (full
-// cleanup) on every failure path; the success tail passes
-// false four times and 0 twice with retained comments, so
-// the shell task stays live while console scaffolding is
-// cleaned. Census: one definition, three textual call sites
-// (definition, macro, tail), 48 con_fail invocations.
+// con_fail macro passes the live variables (full cleanup) on
+// every failure path; the success tail passes false/0 with
+// retained comments for BOTH console and shell (wave47: they
+// are the interactive path, not scaffolding; the KB bridge
+// globals are no longer cleared either). Census: one
+// definition, three textual call sites (definition, macro,
+// tail), 52 con_fail invocations (48 + 4 runtime-helper).
 // ---------------------------------------------------------------------
 
 #[test]
@@ -493,12 +494,12 @@ fn lane8_wave34_b4_retention_census_pin() {
     assert_eq!(count(&mac, "retained"), 0, "macro retains nothing");
     assert_eq!(
         count(&validate, "con_fail!(\""),
-        48,
+        52,
         "con_fail invocation census in validate"
     );
     assert_eq!(
         count(&main, "con_fail!(\""),
-        48,
+        52,
         "file-wide con_fail census matches validate window"
     );
 
@@ -507,7 +508,7 @@ fn lane8_wave34_b4_retention_census_pin() {
     // It holds the second cleanup call in the function.
     let first = idx(&validate, "cleanup_console_and_shell_resources(");
     let second = find_after(&validate, first + 1, "cleanup_console_and_shell_resources(");
-    let tail_at = idx(&validate, "Clean up the console validation scaffolding");
+    let tail_at = idx(&validate, "Retain console + shell + keyboard bridge");
     assert!(tail_at < second, "tail comment precedes the tail cleanup call");
     let tail = &validate[tail_at..];
     assert_eq!(
@@ -518,12 +519,12 @@ fn lane8_wave34_b4_retention_census_pin() {
     chain(
         &tail,
         &[
-            "con_tcb,",
-            "con_cspace,",
-            "con_notif,",
-            "con_shmem,",
-            "con_code,",
-            "con_rodata,",
+            "false, // con_tcb retained",
+            "false, // con_cspace retained",
+            "false, // con_notif retained",
+            "false, // con_shmem retained",
+            "0, // con_code retained",
+            "0, // con_rodata retained",
             "false, // shell_tcb retained",
             "false, // shell_cspace retained",
             "false, // shell_notif retained",
@@ -534,6 +535,12 @@ fn lane8_wave34_b4_retention_census_pin() {
         "success tail arg order",
     );
     for var in [
+        "con_tcb,",
+        "con_cspace,",
+        "con_notif,",
+        "con_shmem,",
+        "con_code,",
+        "con_rodata,",
         "shell_tcb,",
         "shell_cspace,",
         "shell_notif,",
@@ -544,6 +551,12 @@ fn lane8_wave34_b4_retention_census_pin() {
         assert_eq!(count(&tail, var), 0, "tail never passes live arg {var}");
     }
     for kept in [
+        "// con_tcb retained",
+        "// con_cspace retained",
+        "// con_notif retained",
+        "// con_shmem retained",
+        "// con_code retained",
+        "// con_rodata retained",
         "// shell_tcb retained",
         "// shell_cspace retained",
         "// shell_notif retained",
@@ -555,13 +568,13 @@ fn lane8_wave34_b4_retention_census_pin() {
     }
     assert_eq!(
         count(&tail, "KB_SHMEM_PTR.store(0, Ordering::Release);"),
-        1,
-        "tail kb shmem clear census"
+        0,
+        "tail kb shmem bridge retained (wave47)"
     );
     assert_eq!(
         count(&tail, "KB_SIGNAL_NOTIF.store(0, Ordering::Release);"),
-        1,
-        "tail kb signal clear census"
+        0,
+        "tail kb signal bridge retained (wave47)"
     );
     assert!(
         tail.trim_end().ends_with("true\n}"),

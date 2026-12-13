@@ -116,19 +116,21 @@ fn wave5_vfs_retype_failure_nonfatal_and_boot_continues_pin() {
     let call_at = sender
         .find("boot_vfs_server();")
         .expect("boot call site exists in sender_loop");
-    let window = &sender[call_at..call_at + 500];
+    // Wave47: the interactive path (keyboard/shmem/console/shell/VFS)
+    // runs before the remaining validations, so Phase 9 no longer
+    // immediately follows the VFS boot call. The non-fatal contract
+    // is unchanged: boot_vfs_server returns into sender_loop, the
+    // remaining validations run, and Phase 9 is reached after them.
+    let after = &sender[call_at..];
+    let fastpath_at = after
+        .find("validate_fastpath_ipc()")
+        .expect("validations continue after VFS boot");
+    let phase9_at = after
+        .find("[init-tx] sender online")
+        .expect("boot must continue to Phase 9 after boot_vfs_server returns");
     assert!(
-        window.contains("[init-tx] sender online"),
-        "boot must continue to Phase 9 after boot_vfs_server returns"
-    );
-    // Between the boot call returning and Phase 9 being entered there
-    // is only a comment: no spin may intervene on the non-fatal path.
-    // (The Phase 9 loop body itself legitimately yields on send error.)
-    let gap_end = window.find("[init-tx] sender online").unwrap();
-    let gap = &window[..gap_end];
-    assert!(
-        !gap.contains("yield_now") && !gap.contains("loop {"),
-        "no spin may intervene between VFS boot and Phase 9 entry"
+        fastpath_at < phase9_at,
+        "remaining validations run between VFS boot and Phase 9"
     );
 }
 

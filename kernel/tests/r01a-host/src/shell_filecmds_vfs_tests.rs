@@ -1175,9 +1175,9 @@ fn wave34_success_path_retains_shell_task() {
     assert!(start_pos < retained_pos, "retention must follow the shell start");
     let tail = &validate[retained_pos..];
     assert!(tail.contains("\n    true\n}"), "retention must precede the success return");
-    // The console scaffolding is still cleaned up on the success
-    // path (console flags stay variable-driven, not retained).
-    assert!(validate.contains("con_tcb,\n        con_cspace,"), "success path must still clean up the console side");
+    // Wave47: console is retained with the shell on the success
+    // path (interactive path, not scaffolding).
+    assert!(validate.contains("false, // con_tcb retained"), "success path must retain the console side");
 }
 
 #[test]

@@ -146,16 +146,24 @@ pub fn spawn_user_process(
         panic!("[LOADER] VSpace registry full; refusing an untracked process root");
     }
 
+    // Wave47 (Lane 6): init threads get 256 KiB stacks, tops spaced
+    // 1 MiB apart. The old 4-page (16 KiB) stacks overflowed in
+    // boot_vfs_server (release TCG boot: sender page-faulted below
+    // its 0x7000_0000_0000 top while constructing the VFS server).
+    // The scratch page init maps at 0x7000_0000_0000 stays clear:
+    // above the first stack, below the second stack bottom
+    // (top + 1 MiB - 256 KiB).
+    const INIT_STACK_PAGES: usize = 64;
     #[cfg(feature = "r01c2-smp-migration")]
     let stack_tops = [
         VirtAddr(0x7000_0000_0000),
-        VirtAddr(0x7000_0001_0000),
-        VirtAddr(0x7000_0002_0000),
+        VirtAddr(0x7000_0010_0000),
+        VirtAddr(0x7000_0020_0000),
     ];
     #[cfg(not(feature = "r01c2-smp-migration"))]
-    let stack_tops = [VirtAddr(0x7000_0000_0000), VirtAddr(0x7000_0001_0000)];
+    let stack_tops = [VirtAddr(0x7000_0000_0000), VirtAddr(0x7000_0010_0000)];
     for &stack_top in &stack_tops {
-        map_user_stack(&mut vspace, stack_top, 4, cache_color);
+        map_user_stack(&mut vspace, stack_top, INIT_STACK_PAGES, cache_color);
         serial_println!("[LOADER] User stack allocated at {:#x}", stack_top.0);
     }
 
