@@ -2584,12 +2584,16 @@ fn boot_vfs_server() {
                         }
                         vfs_stack_below += 1;
                     }
-                    // Forty more pages flush under 0x6ffcc000. The top stays
-                    // 0x6fff8000. A retype or map miss fails the spawn.
+                    // Nineteen pages flush under 0x6ffcc000, through 0x6ffb9000.
+                    // The top stays 0x6fff8000. Frame-untyped is tried first;
+                    // a miss falls back to the bootstrap untyped. A miss from
+                    // both, or a map miss, fails the spawn.
                     let mut vfs_stack_flush = 0u64;
-                    while vfs_stack_ok && vfs_stack_flush < 40 {
+                    while vfs_stack_ok && vfs_stack_flush < 19 {
                         let slot = 1074 + vfs_stack_flush;
-                        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, slot) == u64::MAX {
+                        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, slot) == u64::MAX
+                            && retype_frame_4k_from_into(CPTR_BOOTSTRAP_UNTYPED, slot) == u64::MAX
+                        {
                             print("[init] vfs stack frame retype failed slot ");
                             print_u64(slot);
                             print("\n");
