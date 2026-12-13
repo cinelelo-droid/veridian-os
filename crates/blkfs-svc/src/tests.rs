@@ -22,6 +22,13 @@ struct Guard;
 impl Drop for Guard { fn drop(&mut self) { LOCK.store(false, Ordering::Release); } }
 fn excl(wipe: bool) -> Guard {
     while LOCK.swap(true, Ordering::Acquire) { core::hint::spin_loop(); }
+    reboot_domain(wipe);
+    Guard
+}
+/// Novo arranque do dominio sobre o mesmo disco, SEM largar o LOCK:
+/// largar o guard a meio de um teste deixava outro teste apagar/escrever
+/// o DISK partilhado antes do "segundo boot" (falha intermitente no CI).
+fn reboot_domain(wipe: bool) {
     if wipe { unsafe { (&mut *(&raw mut DISK)).fill(0) } }
     // sessoes/fds limpos (remount = novo arranque do dominio)
     unsafe {
@@ -29,7 +36,6 @@ fn excl(wipe: bool) -> Guard {
         *(&raw mut TFDS) = [[None; D3_VFS_MAX_FDS]; D3_VFS_MAX_SESSIONS];
     }
     install_disk(rd, wr, SECTORS as u32);
-    Guard
 }
 
 struct NoDoor;
@@ -110,8 +116,7 @@ fn format_then_write_read_remount_delete() {
     assert_eq!(&rows[..1], b"f");
     assert_eq!(u64::from_le_bytes(rows[32..40].try_into().unwrap()), 130);
     // "segundo boot": novo arranque do dominio sobre o mesmo disco
-    drop(_g);
-    let _g = excl(false);
+    reboot_domain(false);
     assert_eq!(mount_or_format(), Ok(false));
     assert_eq!(call(D3_VFS_HELLO, &[]), D3_OP_ACK);
     assert_eq!(cat("f", text.len()), text);
