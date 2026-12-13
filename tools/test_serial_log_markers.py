@@ -2132,6 +2132,101 @@ class MalformedMarkerTests(unittest.TestCase):
         self.assertEqual(verdict, "GREEN")
 
 
+class MalformedLogTests(unittest.TestCase):
+    # Wave-47 (Lane 9): malformed serial-log robustness. Serial
+    # captures can carry CRLF endings, interleaved binary/ANSI
+    # garbage, a missing final newline, or markers sharing a
+    # physical line with junk. Contract: LF/CRLF line endings and
+    # garbage on its own lines never hide real markers; junk on the
+    # same physical line as a marker (prefix or suffix) means that
+    # marker is not evidence; and exotic Unicode/control line
+    # separators must not forge an anchored marker line out of a
+    # longer physical line (str.splitlines() splits on VT/FF/FS/
+    # GS/RS/NEL/U+2028/U+2029 -- the parser must not).
+
+    def test_crlf_log_is_green(self):
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG.replace("\n", "\r\n"),
+            GREEN_SIDECAR.replace("\n", "\r\n"),
+        )
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(verdict, "GREEN")
+
+    def test_missing_final_newline_is_green(self):
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG.rstrip("\n"), GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(verdict, "GREEN")
+
+    def test_garbage_lines_between_markers_stay_green(self):
+        lines = GREEN_LOG.splitlines(keepends=True)
+        log = (
+            "\x00\xff\xfe binary noise \x1b[31mred\x1b[0m\n"
+            + lines[0]
+            + "\x1b[2J\x1b[H\n"
+            + lines[1]
+            + "random interleaved junk without markers\n"
+            + lines[2]
+            + "\x00\x01\x02 trailing garbage, no newline"
+        )
+        verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(verdict, "GREEN")
+
+    def test_junk_sharing_marker_line_is_not_evidence(self):
+        for label, log in (
+            ("prefix", "junk " + GREEN_LOG),
+            ("ansi-prefix", "\x1b[0m" + GREEN_LOG),
+            ("bom-prefix", "\ufeff" + GREEN_LOG),
+            (
+                "suffix",
+                GREEN_LOG.replace(
+                    "zero AP targets\n", "zero AP targets junk\n"
+                ),
+            ),
+        ):
+            with self.subTest(label=label):
+                verdict, parsed, _ = verdict_of(log, GREEN_SIDECAR)
+                self.assertEqual(parsed["markers_found"], 2)
+                self.assertEqual(verdict, "RED")
+
+    def test_exotic_separators_cannot_forge_marker_line(self):
+        # Each separator below is a str.splitlines() boundary; with
+        # splitlines() the garbage prefix would be discarded and the
+        # first marker forged, yielding GREEN. The parser splits on
+        # LF only, so the marker stays glued to the garbage: RED.
+        for sep in ("\x0b", "\x0c", "\x1c", "\x1d", "\x1e",
+                    "\x85", "\u2028", "\u2029"):
+            with self.subTest(sep=repr(sep)):
+                verdict, parsed, _ = verdict_of(
+                    "garbage" + sep + GREEN_LOG, GREEN_SIDECAR
+                )
+                self.assertEqual(parsed["markers_found"], 2)
+                self.assertEqual(verdict, "RED")
+
+    def test_cr_only_log_fails_closed(self):
+        # CR without LF is not a serial line ending this parser
+        # accepts: the whole capture is one physical line, no marker
+        # is anchored, verdict RED (never guessed GREEN).
+        verdict, parsed, _ = verdict_of(
+            GREEN_LOG.replace("\n", "\r"), GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["markers_found"], 0)
+        self.assertEqual(verdict, "RED")
+
+    def test_out_of_order_core_markers_still_green(self):
+        # Presence is per pattern over all lines; order carries no
+        # verdict weight (also covered with duplicates in
+        # CensusOrderingTests, pinned here without duplication).
+        lines = GREEN_LOG.splitlines(keepends=True)
+        verdict, parsed, _ = verdict_of(
+            lines[2] + lines[0] + lines[1], GREEN_SIDECAR
+        )
+        self.assertEqual(parsed["markers_found"], 3)
+        self.assertEqual(verdict, "GREEN")
+
+
 class CensusOrderingTests(unittest.TestCase):
     # Wave-38 census (Lane 6): BOOT_STEP_PATTERNS is an advisory
     # subset of the kernel/init serial vocabulary (waves 10-21 step
