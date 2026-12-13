@@ -383,10 +383,9 @@ fn lane7_wave47_sec_grant_rights_sweep_pin() {
     //     Residual: lookup clients inherit GRANT and can re-delegate
     //     the echo endpoint -- inherent to the single-cap chain until
     //     the registry can mint attenuated copies.
-    //   * Agent self endpoint RW|GRANT: llm registers by transferring
-    //     it to the registry for lookup redistribution (same residual
-    //     as echo: clients inherit RW|GRANT). Vision/registry hold
-    //     the same generic spawn_agent shape.
+    //   * Agent self endpoint: RW|GRANT at this sweep; superseded by
+    //     the badge/identity sweep below (slot 3 RW only, slot 4
+    //     WRITE|GRANT send-only registration mint).
     //   * Registry endpoint: WRITE for clients/virtio, RW only for
     //     the registry itself (recv + reply). Self TCB WRITE only.
     //   * provider_svc/roottask: ADR-0005 minimal root, no GRANT
@@ -454,16 +453,16 @@ fn lane7_wave47_sec_grant_rights_sweep_pin() {
         "shell VFS reply READ-only (wave47)"
     );
 
-    // Load-bearing: agent self endpoint RW|GRANT (registration
-    // transfer), registry WRITE for clients / RW for registry,
-    // self TCB WRITE only -- exactly the loader census.
+    // Load-bearing: agent self-endpoint send mint WRITE|GRANT
+    // (registration transfer; badge sweep below), registry WRITE
+    // for clients / RW for registry, self TCB WRITE only.
     assert_eq!(
         count(
             &loader,
-            "libveridian::types::CapRights::RW.0 | libveridian::types::CapRights::GRANT.0,"
+            "libveridian::types::CapRights::WRITE.0 | libveridian::types::CapRights::GRANT.0,"
         ),
         1,
-        "agent self endpoint RW|GRANT (wave47)"
+        "agent self-endpoint send mint WRITE|GRANT (wave47)"
     );
     assert_eq!(
         count(&loader, "let registry_rights = libveridian::types::CapRights::WRITE.0;"),
@@ -482,4 +481,111 @@ fn lane7_wave47_sec_grant_rights_sweep_pin() {
     // Safe: component payloads mint no GRANT authority.
     assert_eq!(count(&provider, "GRANT"), 0, "provider no GRANT (wave47)");
     assert_eq!(count(&roottask, "GRANT"), 0, "roottask no GRANT (wave47)");
+}
+
+#[test]
+fn lane7_wave47_sec_badge_identity_sweep_pin() {
+    // Fourth sweep (wave47): endpoint badges distinguishing clients.
+    //
+    // GENUINE IMPERSONATION (fixed here), two legs:
+    //   1. Registry name hijack: every registry client (registry,
+    //      llm, vision, virtio) held the registry endpoint minted
+    //      badge 0, and both registry implementations replaced a
+    //      name binding on any re-registration. A compromised
+    //      vision/virtio could re-register "llm_agent" to its own
+    //      endpoint and redirect every later lookup. Now the loader
+    //      mints per-client badges (agent_idx + 1; virtio idx 3 -> 4;
+    //      echo badge 1 in the separate test-registry namespace),
+    //      both registries record the registering badge as owner,
+    //      and only that badge may replace the binding (registry.elf
+    //      NOT_OWNER status 5; test payload silently keeps the live
+    //      binding). Behaviour pinned in service_registry_tests
+    //      foreign_badge_cannot_hijack_registered_name.
+    //   2. Service-endpoint receive theft: llm registered its RW|GRANT
+    //      self endpoint; IPC deposit clones rights unchanged, so
+    //      lookup clients held READ on the llm endpoint -- they could
+    //      receive/steal requests addressed to llm and reply
+    //      impersonating it. Now slot 3 is RW with no GRANT (never
+    //      leaves the agent) and the loader provisions slot 4
+    //      WRITE|GRANT send-only for registration, mirroring echo.
+    //
+    // SAFE BY CONSTRUCTION (pinned, not changed):
+    //   * Shell VFS badge 0: the shell is the ONLY holder of the
+    //     WRITE-only request cap (no GRANT, cannot delegate) and of
+    //     the READ-only reply cap; the server holds the mirror pair.
+    //     Identity rests on sole cap possession, not the badge, and
+    //     reply confusion needs a second holder that cannot exist
+    //     without a new mint. A second VFS client must get a
+    //     distinct badge + per-client reply endpoint before grant.
+    //   * Echo / agent send-only inherited GRANT: lookup clients can
+    //     re-delegate SEND access only; WRITE-only caps cannot
+    //     receive, so they cannot steal requests or impersonate the
+    //     service. Residual is send-access proliferation, inherent
+    //     to the single-cap chain until the registry can mint
+    //     attenuated copies.
+    //   * Send-cap badge 0: one shared send mint cannot distinguish
+    //     lookup clients to the service; caller identity is not
+    //     claimed from it.
+    let loader = source_pins::read_anchor("init/src/loader.rs");
+    let main = source_pins::read_anchor("init/src/main.rs");
+    let types = source_pins::read_anchor("libveridian/src/types.rs");
+    let llm = source_pins::read_anchor("llm_agent/src/main.rs");
+    let table = source_pins::read_anchor("registry/src/table.rs");
+    let registry = source_pins::read_anchor("registry/src/main.rs");
+    let regsrv = source_pins::read_anchor("init/src/registry_srv.rs");
+
+    // Per-client registry badges, never badge 0 for a client.
+    assert_eq!(count(&loader, "agent_idx + 1,"), 1, "agent registry badge (wave47)");
+    assert_eq!(
+        count(&loader, "VIRTIO_DRIVER_AGENT_IDX + 1,"),
+        1,
+        "virtio registry badge (wave47)"
+    );
+    // Echo badge 1 in the test-registry mint window.
+    let echo_reg = window(&main, "// Slot 1: Registry Send-Only", "// Slot 2: Echo Full Endpoint");
+    assert!(echo_reg.contains("CAP_RIGHT_WRITE,\n        1,"), "echo registry badge 1 (wave47)");
+
+    // Owner-checked replace in both registry implementations.
+    assert_eq!(count(&table, "RegisterOutcome::NotOwner"), 1, "table owner check (wave47)");
+    assert_eq!(
+        count(&registry, "registry.register(req.name.into_words(), cap_cptr, out.badge)"),
+        1,
+        "registry passes sender badge (wave47)"
+    );
+    assert_eq!(count(&registry, "status = 5"), 1, "NOT_OWNER status (wave47)");
+    assert_eq!(count(&regsrv, "RECV_BADGE_OFFSET: usize = 24"), 1, "payload badge offset (wave47)");
+    assert_eq!(
+        count(&regsrv, "registry_srv_load_indexed_u64(owners_ptr, existing) == sender_badge"),
+        1,
+        "payload owner-checked replace (wave47)"
+    );
+
+    // Send-only registration slot; RW self endpoint carries no GRANT.
+    assert_eq!(
+        count(&types, "pub const CHILD_CSPACE_SELF_ENDPOINT_SEND_SLOT: u64 = 4;"),
+        1,
+        "send slot canon (wave47)"
+    );
+    assert_eq!(
+        count(&loader, "CHILD_CSPACE_SELF_ENDPOINT_SEND_SLOT"),
+        1,
+        "loader provisions send slot (wave47)"
+    );
+    assert_eq!(
+        count(&llm, "object_ref: CHILD_CSPACE_SELF_ENDPOINT_SEND_SLOT,"),
+        1,
+        "llm registers send-only cap (wave47)"
+    );
+    assert_eq!(
+        count(&llm, "object_ref: CHILD_CSPACE_SELF_ENDPOINT_SLOT,"),
+        0,
+        "llm never registers RW self endpoint (wave47)"
+    );
+    let self_ep = window(
+        &loader,
+        "// 3. Self Endpoint",
+        "// 3b. Send-only self-endpoint mint",
+    );
+    assert_eq!(count(self_ep, "CapRights::GRANT"), 0, "self endpoint mint has no GRANT (wave47)");
+    assert!(self_ep.contains("CapRights::RW.0,"), "self endpoint RW only (wave47)");
 }

@@ -20,6 +20,7 @@
 #   Canon S2 — libveridian/src/types.rs owns the child-CSpace slot map:
 #     CHILD_CSPACE_SELF_SLOT=0, CHILD_CSPACE_REGISTRY_SLOT=1,
 #     CHILD_CSPACE_SCRATCH_FRAME_SLOT=2, CHILD_CSPACE_SELF_ENDPOINT_SLOT=3,
+#     CHILD_CSPACE_SELF_ENDPOINT_SEND_SLOT=4 (send-only registration mint),
 #     CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT=256,
 #     CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT=272,
 #     CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT=288,
@@ -80,7 +81,7 @@
 #      AGENT_MEM_UNTYPED_SLOTS copies exist outside the canon files;
 #   6. every CHILD_CSPACE_* reference in init/agents resolves to an S2 name;
 #   7. child worker ranges (base + LLM_WORKER_COUNT) are pairwise disjoint
-#      and disjoint from base slots 0..3; the AGENT_MEM pool is disjoint from
+#      and disjoint from base slots 0..4; the AGENT_MEM pool is disjoint from
 #      the root-cnode bootstrap slots;
 #   8. S3 values equal the pinned convention above; init/src/main.rs uses
 #      the S3 symbols at all 12 wait/signal sites (6 each) and keeps no raw
@@ -185,9 +186,11 @@ elif pool != POOL_WANT:
 # --- 2. pinned S2 convention -------------------------------------------
 PIN_S2 = {"CHILD_CSPACE_SELF_SLOT": 0, "CHILD_CSPACE_REGISTRY_SLOT": 1,
           "CHILD_CSPACE_SCRATCH_FRAME_SLOT": 2, "CHILD_CSPACE_SELF_ENDPOINT_SLOT": 3,
+          "CHILD_CSPACE_SELF_ENDPOINT_SEND_SLOT": 4,
           "CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT": 256,
           "CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT": 272,
           "CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT": 288,
+          "CHILD_CSPACE_LLM_WORKER_CSPACE_ROOT_BASE_SLOT": 304,
           "CHILD_CSPACE_VIRTIO_DEVICE_SLOT": 320}
 for name, want in PIN_S2.items():
     if name not in types:
@@ -289,10 +292,10 @@ if pool is not None:
         bad(f"AGENT_MEM pool {pool} overlaps bootstrap slots")
 tcb = {num(types["CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT"]) + i for i in range(workers)}
 notif = {num(types["CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT"]) + i for i in range(workers)}
-base = {0, 1, 2, 3}
+base = {0, 1, 2, 3, 4}
 done = {num(types["CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT"])}
 virtio = {num(types["CHILD_CSPACE_VIRTIO_DEVICE_SLOT"])}
-fams = [("base 0..3", base), ("worker TCB", tcb), ("worker notif", notif),
+fams = [("base 0..4", base), ("worker TCB", tcb), ("worker notif", notif),
         ("done notif", done), ("virtio-blk", virtio)]
 for ai, (an, a) in enumerate(fams):
     for bn, b in fams[ai + 1:]:

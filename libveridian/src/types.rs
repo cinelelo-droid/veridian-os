@@ -21,6 +21,14 @@ pub const CHILD_CSPACE_SELF_SLOT: u64 = 0;
 pub const CHILD_CSPACE_REGISTRY_SLOT: u64 = 1;
 pub const CHILD_CSPACE_SCRATCH_FRAME_SLOT: u64 = 2;
 pub const CHILD_CSPACE_SELF_ENDPOINT_SLOT: u64 = 3;
+/// Send-only (WRITE|GRANT) mint of the self endpoint, provisioned by the
+/// loader for registration with the naming server (wave47 lane7 badge/
+/// identity sweep). Lookup clients inherit exactly this cap: they can
+/// send to the service and re-delegate the send right, but cannot
+/// receive on the service endpoint, steal its requests, or impersonate
+/// it. The full RW self endpoint (slot 3, no GRANT) never leaves the
+/// owning agent.
+pub const CHILD_CSPACE_SELF_ENDPOINT_SEND_SLOT: u64 = 4;
 /// Slot where the broker-minted VirtioDevice capability lands in the
 /// ring-3 virtio-blk driver's CSpace (G3 contract).
 pub const CHILD_CSPACE_VIRTIO_DEVICE_SLOT: u64 = 320;

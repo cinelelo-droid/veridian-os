@@ -1408,12 +1408,16 @@ fn validate_multi_process() -> bool {
     // cap (slot 3, which keeps GRANT for that transfer); it never
     // delegates the registry cap itself, so GRANT here was excess
     // authority for a compromised echo to hand out registry access.
+    // Badge 1 in the test-registry namespace (wave47 lane7): echo is
+    // the only registering client there and the registry payload now
+    // owner-checks re-registration by badge; init's lookup sends on
+    // the badge-0 parent and never registers.
     if cnode_mint(
         CPTR_TEST_REGISTRY_ENDPOINT,
         CPTR_ECHO_CSPACE_ROOT,
         CHILD_CSPACE_REGISTRY_SLOT,
         CAP_RIGHT_WRITE,
-        0,
+        1,
     ) == u64::MAX
     {
         fail!("[init-tx] echo reg ep mint failed\n");

@@ -6,6 +6,7 @@ use veridian_shared::syscall_abi::*;
 // tools/check-cspace-slots.sh — update the canon first, never this line alone.
 const CHILD_CSPACE_REGISTRY_SLOT: u64 = 1;
 const REGISTRY_SERVICE_CAPACITY: usize = 16;
+const RECV_BADGE_OFFSET: usize = 24;
 const RECV_WORDS_OFFSET: usize = 32;
 const RECV_EXTRA_CAPS_COUNT_OFFSET: usize = 96;
 const RECV_CAP_SLOTS_OFFSET: usize = 104;
@@ -221,8 +222,12 @@ fn registry_server_main() -> ! {
     let mut names =
         MaybeUninit::<[[u64; REGISTRY_MAX_NAME_WORDS]; REGISTRY_SERVICE_CAPACITY]>::uninit();
     let mut cptrs = MaybeUninit::<[u64; REGISTRY_SERVICE_CAPACITY]>::uninit();
+    // Owner badge per binding (wave47 lane7): only the badge that
+    // first registered a name may replace it, mirroring registry.elf.
+    let mut owners = MaybeUninit::<[u64; REGISTRY_SERVICE_CAPACITY]>::uninit();
     let names_ptr = names.as_mut_ptr() as *mut u64;
     let cptrs_ptr = cptrs.as_mut_ptr() as *mut u64;
+    let owners_ptr = owners.as_mut_ptr() as *mut u64;
     let mut count: usize = 0;
 
     loop {
@@ -262,8 +267,15 @@ fn registry_server_main() -> ! {
                     i += 1;
                 }
                 let cap_slot = registry_srv_load_u64(out_ptr, RECV_CAP_SLOTS_OFFSET);
+                let sender_badge = registry_srv_load_u64(out_ptr, RECV_BADGE_OFFSET);
                 if existing < count {
-                    registry_srv_store_u64(cptrs_ptr, existing, cap_slot);
+                    // Owner-checked replace: a foreign badge leaves
+                    // the live binding untouched (no reply is defined
+                    // for REGISTER on this payload; refusal is silent
+                    // and lookup keeps returning the owner's cap).
+                    if registry_srv_load_indexed_u64(owners_ptr, existing) == sender_badge {
+                        registry_srv_store_u64(cptrs_ptr, existing, cap_slot);
+                    }
                 } else if count < REGISTRY_SERVICE_CAPACITY {
                     let base = count * REGISTRY_MAX_NAME_WORDS;
                     registry_srv_store_u64(names_ptr, base, word1);
@@ -271,6 +283,7 @@ fn registry_server_main() -> ! {
                     registry_srv_store_u64(names_ptr, base + 2, word3);
                     registry_srv_store_u64(names_ptr, base + 3, word4);
                     registry_srv_store_u64(cptrs_ptr, count, cap_slot);
+                    registry_srv_store_u64(owners_ptr, count, sender_badge);
                     count += 1;
                 }
             }

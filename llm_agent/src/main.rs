@@ -16,7 +16,8 @@ use libveridian::syscalls::{
 use libveridian::types::{
     CHILD_CSPACE_LLM_WORKER_CSPACE_ROOT_BASE_SLOT, CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT,
     CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT, CHILD_CSPACE_REGISTRY_SLOT,
-    CHILD_CSPACE_SELF_ENDPOINT_SLOT, CapRights, CapType, Capability, LLM_WORKER_COUNT,
+    CHILD_CSPACE_SELF_ENDPOINT_SEND_SLOT, CHILD_CSPACE_SELF_ENDPOINT_SLOT, CapRights, CapType,
+    Capability, LLM_WORKER_COUNT,
     LLM_WORKER_DONE_NOTIF_LOCAL_SLOT, LLM_WORKER_START_NOTIF_LOCAL_SLOT, MessageRegisters,
     RecvOutput,
 };
@@ -611,9 +612,13 @@ fn register_with_naming_server() {
     reg_msg.words[3] = req_words[2];
     reg_msg.words[4] = req_words[3];
     reg_msg.info.length = 5;
+    // Register the send-only mint (slot 4, WRITE|GRANT), never the RW
+    // self endpoint (slot 3): lookup clients inherit the registered
+    // cap's rights verbatim, so registering slot 3 would hand every
+    // client receive authority on this endpoint (wave47 lane7).
     reg_msg.cap_transfer[0] = Some(Capability {
         cap_type: CapType::Endpoint,
-        object_ref: CHILD_CSPACE_SELF_ENDPOINT_SLOT,
+        object_ref: CHILD_CSPACE_SELF_ENDPOINT_SEND_SLOT,
         rights: CapRights::ALL,
         badge: 0,
     });
