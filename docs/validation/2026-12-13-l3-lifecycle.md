@@ -50,7 +50,11 @@ linha atómica `wait pid=N` (commit seguinte a a6196f2e73).
 ## 3.6 Smoke
 `tools/check-boot-smoke.sh --lifecycle-probe` (opcional, desligado por omissão):
 hello live -> ps -> kill -> ps (kill) -> relançamento bye 7. As provas de input-edit (L1) não
-são injectadas nem exigidas neste modo (como em `--disk-probe`). Resultados abaixo.
+são injectadas nem exigidas neste modo (como em `--disk-probe`).
+
+Resultados (SHA c9756a15e7 = merge de integration-next com a janela de staging da shell, TCG-local):
+- smoke por defeito: PASS (`markers-complete`, mode=claimed).
+- smoke com `--lifecycle-probe`: PASS (`lifecycle-probe PASS: hello pid=10 live, killed, relaunch bye pid=11 exited 7`; `markers-complete`).
 
 ## Sidecar do run 3.2/3.3
 ```
