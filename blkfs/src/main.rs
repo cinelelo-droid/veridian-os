@@ -38,6 +38,8 @@ const PROVIDER_RETRIES: u32 = 16;
 /// Tentativas de lease quando o blk responde `busy` (vfs a meio de uma leitura).
 const LEASE_RETRIES: u32 = 20_000;
 const BUSY_BACKOFF_YIELDS: u32 = 256;
+const VFS_WAIT_TRIES: u32 = 3000;
+const VFS_WAIT_YIELDS: u32 = 512;
 /// Ciclos lease+op completos antes de desistir (interferencia de pulls).
 const OP_ATTEMPTS: u32 = 200;
 
@@ -210,6 +212,22 @@ pub extern "C" fn rust_entry() -> ! {
     }
     unsafe { BLK_EP = ep; }
     print("[BLKFS] blk door resolved\n");
+    // Arranque: o vfs monta o VRD1FS (varias leituras) com um orcamento de HELLO
+    // curto (16 tentativas) -- nao disputar o blk enquanto ele nao se tiver
+    // registado (regista-se so depois do mount). Sondagem lenta, limitada.
+    let mut vfs_up = false;
+    for _ in 0..VFS_WAIT_TRIES {
+        let slot = userland_rt::lookup_service(DOMAIN_SERVICE_REGISTRY_SLOT, "vfs", 1);
+        if slot != u64::MAX {
+            let _ = cnode_revoke(slot);
+            vfs_up = true;
+            break;
+        }
+        for _ in 0..VFS_WAIT_YIELDS {
+            yield_now();
+        }
+    }
+    print(if vfs_up { "[BLKFS] vfs up, mounting\n" } else { "[BLKFS] vfs not seen, mounting anyway\n" });
     // Prova de vida do blk (leitura via lease), com retries enquanto o blk arranca.
     let mut alive = false;
     for _ in 0..PROVIDER_RETRIES {
