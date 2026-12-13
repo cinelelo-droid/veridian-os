@@ -6744,22 +6744,35 @@ fn validate_console_and_shell() -> bool {
     }
 
     // Cat calls into init .text (EscState, the wire codec, shell_filecmds).
-    // Copy that prefix into the shell at the same VAs. Frames come from the
-    // loader-image untyped. Leave them mapped through the cat observation.
+    // Copy that prefix into the shell at the same VAs. The loader-image
+    // untyped supplies pages until it is empty; the frame untyped supplies
+    // the rest. A later frame-untyped miss keeps the pages already mapped.
     const SHELL_TEXT_PREFIX_START: u64 = 0x400000;
     const SHELL_TEXT_PREFIX_END: u64 = 0x54c000;
     let prefix_pages = (SHELL_TEXT_PREFIX_END - SHELL_TEXT_PREFIX_START) / 0x1000;
     let mut page_idx = 0u64;
+    let mut prefix_from_frame_untyped = false;
     while page_idx < prefix_pages {
         let frame_slot = shell_text_prefix_slot(page_idx);
         let src = SHELL_TEXT_PREFIX_START + page_idx * 0x1000;
-        if frame_slot == u64::MAX
-            || retype_frame_4k_from_into(CPTR_LOADER_IMAGE_UNTYPED, frame_slot) == u64::MAX
-        {
+        if frame_slot == u64::MAX {
             print("[init] shell text prefix retype failed slot ");
             print_u64(frame_slot);
             print("\n");
             con_fail!("[init] shell text prefix retype failed\n");
+        }
+        if !prefix_from_frame_untyped
+            && retype_frame_4k_from_into(CPTR_LOADER_IMAGE_UNTYPED, frame_slot) == u64::MAX
+        {
+            prefix_from_frame_untyped = true;
+        }
+        if prefix_from_frame_untyped
+            && retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX
+        {
+            print("[init] shell text prefix retype failed slot ");
+            print_u64(frame_slot);
+            print("\n");
+            break;
         }
         if frame_map(frame_slot, TEST_FRAME_VADDR, FRAME_MAP_WRITE) == u64::MAX {
             print("[init] shell text prefix local map failed slot ");
