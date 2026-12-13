@@ -172,7 +172,8 @@ mod tests {
         c.cfg_write(
             vpci::CFG_COMMAND as u16,
             2,
-            u32::from(vpci::PCI_COMMAND_IO | vpci::PCI_COMMAND_MEM),
+            // Re-aim (orch4-triage): 30062b651 gates MSI-X delivery on BUS_MASTER.
+            u32::from(vpci::PCI_COMMAND_IO | vpci::PCI_COMMAND_MEM | vpci::PCI_COMMAND_BUS_MASTER),
         )
         .unwrap();
     }

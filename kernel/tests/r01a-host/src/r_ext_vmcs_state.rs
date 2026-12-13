@@ -95,10 +95,14 @@ mod tests {
         assert_eq!(run.matches("vmx::sync_sregs_from_vmcs(").count(), 1);
         assert!(capture > run.find("vmx::emulate_cr0_write(value)").unwrap());
         assert!(capture > run.find("vmx::emulate_cr4_write(value)").unwrap());
-        assert!(capture > run.find("vmx::advance_guest_rip()").unwrap());
+        // Re-aim (orch4-triage): the retire moved AFTER the sregs capture
+        // (w25-fix-vmexit-dispatch F-VXD-6 "retire is the LAST fallible emulation";
+        // 4763440fd F-VR-1 re-folds regs.rip post-retire), so the capture now
+        // precedes advance_guest_rip.
+        assert!(capture < run.find("vmx::advance_guest_rip()").unwrap());
         assert!(
             run.find("vmx::sync_regs_from_vmcs(regs, &frame)").unwrap()
-                > run.find("vmx::advance_guest_rip()").unwrap()
+                < run.find("vmx::advance_guest_rip()").unwrap()
         );
         p.push_str(&source("kernel/logs/ext-vmcs-state/register-roundtrip.rs"));
         p.push_str("}\n");

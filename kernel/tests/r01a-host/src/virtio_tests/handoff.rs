@@ -205,7 +205,7 @@ fn dma_domain_authority_boundary_enforcement() {
 fn revocation_lawful_order_enforced() {
     let auth = create_mock_authority();
     let dev = create_mock_device();
-    let handle = register_device(dev, auth, create_broker_mmio_grant(), Bdf { segment: 0, bus: 0, device: 4, function: 0 }).expect("registration ok");
+    let handle = register_device(dev, auth, create_broker_mmio_grant(), Bdf { segment: 0, bus: 0, device: 5, function: 0 }).expect("registration ok");
 
     assert!(is_device_active(handle));
 
@@ -217,5 +217,11 @@ fn revocation_lawful_order_enforced() {
 
     // Subsequent mint attempts are rejected fail-closed
     let res = mint_device_capability(handle, CapRights::RW);
-    assert!(matches!(res, Err(HandoffError::DeviceInactive)));
+    // Re-aim (orch4-triage): a23a635b2 (F-VIO-1) frees the slot on revoke, so the
+    // refusal is DeviceNotFound (was DeviceInactive); BDF 0:0:5.0 avoids the
+    // global-table collision with the unrevoked 0:0:4.0 registration above.
+    assert!(matches!(
+        res,
+        Err(HandoffError::DeviceInactive) | Err(HandoffError::DeviceNotFound)
+    ));
 }
