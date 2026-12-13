@@ -72,6 +72,35 @@
 //! encode and decode entry points, the closed op-table constant,
 //! and the header-typed frame validator (its length-taking twin
 //! landed in wave 4). No portable-pure alpha item remains unlanded.
+//!
+//! NOTE (wave 47, lane 5): length validation now has one composed
+//! pure entry point, [`crate::vb_frame_bounds::check_op_frame_lengths`]
+//! — `(class, op, payload_len, tail_len)` in, typed refusal out, no
+//! bytes touched, so the ADR-0016 boundary still holds and nothing
+//! calls it until the codec can read declared lengths off the wire.
+//! This file stays the single source of the length constants
+//! (`VB_HDR_LEN`, `VB_MAX_PAYLOAD`, `VB_MAX_FRAME`, `VB_NAME_MAX`,
+//! `VB_ERR_DETAIL_MAX`, `VB_MAX_INFLIGHT`); `vb_frame_bounds` only
+//! reads them, and its EXPORT/ERR prefix lengths (4/8) are the §5
+//! minima of the layouts documented on `VB_OP_EXPORT`/`VB_OP_ERR`
+//! below, pinned equal in its tests. The contract states each
+//! length rule separately and no precedence for a frame violating
+//! several at once; the composed validator defines that order
+//! (first refusal wins): §5 op-space (unknown class, unknown op,
+//! payload below the op minimum), then §2 payload oversize, then
+//! the EXPORT/ERR tail cap, then cross-field tail fit
+//! (`prefix + tail_len <= payload_len`, trailing slack allowed).
+//! §6 mapping of its refusals: unknown class/op and below-minimum
+//! map to `VB_ERR_UNKNOWN_CLASS` / `VB_ERR_UNKNOWN_OP` /
+//! `VB_ERR_MALFORMED`; payload oversize maps to `VB_ERR_OVERSIZE`
+//! (then close, per §2); tail over its cap and tail-not-fitting
+//! are the "field past its bound" case of `VB_ERR_MALFORMED`. One
+//! consequence to keep in view: a frame that is both oversize and
+//! unknown class/op reports the op-space refusal first, not
+//! oversize-close — reversing that is a contract revision, not a
+//! silent validator edit. The validator enforces minimum, bound,
+//! cap and fit only; exact fixed-layout lengths, reserved fields
+//! and echo checks remain codec work under ADR-0016.
 
 // ── Binding (§2) — AF_VSOCK-over-virtio-vsock ────────────────────────
 
@@ -165,6 +194,10 @@ pub const VB_BYE_SHUTDOWN: u32 = 0;
 pub const VB_BYE_RESET: u32 = 1;
 
 // ── Frame layout (§2): 16-byte LE header + len payload bytes ─────────
+//
+// The constants in this section are validated (pure lengths only) by
+// `crate::vb_frame_bounds`; see the wave-47 note in the module header
+// for the composed entry point, refusal precedence and §6 mapping.
 
 /// Header size in bytes: {magic:u32, len:u32, class:u16, op:u16,
 /// tag:u32}.
