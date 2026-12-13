@@ -15635,4 +15635,466 @@ mod tests {
             );
         }
     }
+
+    // ── Wave 47: inconsistent-flag forged Ready family ──
+    //
+    // Every public path maintains flag implications the
+    // dispatch gates never state: `attach_acknowledged`
+    // implies `attached` and `exported`, `attached` implies
+    // `exported`, and `exported` implies a minted nonzero
+    // `export_id`. No earlier wave forged a Ready session
+    // breaking those implications, so which single flag
+    // each gate actually reads was unpinned. The cells
+    // below forge one flag at a time (white-box, unreachable
+    // publicly) and pin that each gate reads exactly its
+    // own flag: the ack flag alone authorizes `FuncReq`,
+    // `attached` alone authorizes nothing, `exported`
+    // alone (id still `0`) opens attach and suppresses
+    // the mint, and `tagged` alone gates nothing.
+
+    #[test]
+    fn forged_ack_only_ready_func_req_accepted_attach_refused() {
+        // The wave-14 gate reads `attach_acknowledged`
+        // alone: forged on with no export and no attach,
+        // `FuncReq` is accepted and completes, while the
+        // wave-13 attach gate still refuses on the clear
+        // `exported` flag. Detach then clears the forged
+        // ack and the gate closes again.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = ready_session();
+        session.sub_state.attach_acknowledged = true;
+        assert_eq!(
+            session.ready_sub_state(),
+            VbReadySubState {
+                attached: false,
+                attach_acknowledged: true,
+                exported: false,
+                tagged: false,
+                export_id: 0,
+            }
+        );
+        assert!(!session.ready_sub_state().is_clear());
+        assert_eq!(session.export_id(), 0);
+        assert_eq!(session.next_export_id, 1);
+        for op in [VbDispatchOp::Attach, VbDispatchOp::AttachAck] {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "{op:?} under ack-only: exported gate still closed"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("{op:?} under ack-only"),
+            );
+        }
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 7 },
+                negotiated: granted,
+            }),
+            "ack flag alone opens the FuncReq gate"
+        );
+        assert!(session.is_func_request_outstanding(7));
+        assert_eq!(session.func_correlation().len(), 1);
+        assert_eq!(
+            session.ready_sub_state(),
+            VbReadySubState {
+                attached: false,
+                attach_acknowledged: true,
+                exported: false,
+                tagged: true,
+                export_id: 0,
+            },
+            "FuncReq sets tagged, forges nothing else"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 }),
+            Ok(VbDispatchEvent::FuncRespCompleted {
+                request_id: 7,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Detach),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Detach,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            session.ready_sub_state(),
+            VbReadySubState {
+                attached: false,
+                attach_acknowledged: false,
+                exported: false,
+                tagged: true,
+                export_id: 0,
+            },
+            "detach clears the forged ack, tagged stands"
+        );
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "gate closed again once the ack is cleared"
+        );
+        assert_refusal_mutated_nothing(&before, &session, format_args!("post-detach FuncReq"));
+    }
+
+    #[test]
+    fn forged_attached_only_ready_authorizes_nothing() {
+        // `attached` is read by no gate: forged on alone it
+        // opens neither attach (exported gate) nor FuncReq
+        // (ack gate), and a detach clears it back to EMPTY,
+        // after which the legal Export -> Attach order
+        // works from the same session.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = ready_session();
+        session.sub_state.attached = true;
+        assert!(!session.ready_sub_state().is_clear());
+        for op in [
+            VbDispatchOp::Attach,
+            VbDispatchOp::AttachAck,
+            VbDispatchOp::FuncReq { request_id: 7 },
+        ] {
+            let before = refusal_snapshot(&session);
+            assert_eq!(
+                dispatch(&mut session, op),
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+                "{op:?} under attached-only"
+            );
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("{op:?} under attached-only"),
+            );
+        }
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::DetachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::DetachAck,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.ready_sub_state(), VbReadySubState::EMPTY);
+        assert!(session.ready_sub_state().is_clear());
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Attach),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "detach forged no export"
+        );
+        assert_refusal_mutated_nothing(&before, &session, format_args!("attach after detach"));
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Export),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Export,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(session.export_id(), 1);
+        assert_eq!(session.next_export_id, 2);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Attach),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Attach,
+                negotiated: granted,
+            })
+        );
+        assert!(session.ready_sub_state().attached);
+        assert!(!session.ready_sub_state().attach_acknowledged);
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Err(VbDispatchError::BadState {
+                code: VB_ERR_BAD_STATE,
+            }),
+            "Attach send still sets no ack"
+        );
+        assert_refusal_mutated_nothing(&before, &session, format_args!("FuncReq after Attach"));
+    }
+
+    #[test]
+    fn forged_exported_with_zero_id_suppresses_mint_opens_attach() {
+        // The mint is keyed on the `exported` flag, not on
+        // `export_id == 0`: forged exported with a zero id
+        // and counter 5, both export kinds accept without
+        // minting (id and counter unmoved), attach opens
+        // on the flag, and the zero id blocks nothing
+        // downstream. BYE still erases the whole sub-state.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = ready_session();
+        session.sub_state.exported = true;
+        session.next_export_id = 5;
+        assert_eq!(session.ready_sub_state().export_id, 0);
+        assert_eq!(session.export_id(), 0, "zero id read back in Ready");
+        assert!(!session.ready_sub_state().is_clear());
+        for op in [VbDispatchOp::Export, VbDispatchOp::ExportAck] {
+            assert_eq!(
+                dispatch(&mut session, op),
+                Ok(VbDispatchEvent::Accepted {
+                    op,
+                    negotiated: granted,
+                }),
+                "{op:?} on forged exported"
+            );
+            assert_eq!(
+                session.ready_sub_state().export_id,
+                0,
+                "{op:?} mints nothing"
+            );
+            assert_eq!(session.next_export_id, 5, "{op:?} counter unmoved");
+            assert!(session.ready_sub_state().exported);
+        }
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::AttachAck),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::AttachAck,
+                negotiated: granted,
+            }),
+            "exported flag alone opens attach"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::FuncReq { request_id: 7 },
+                negotiated: granted,
+            }),
+            "zero export_id blocks no FuncReq"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Detach),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Detach,
+                negotiated: granted,
+            })
+        );
+        assert!(session.ready_sub_state().exported, "exported stands");
+        assert_eq!(session.ready_sub_state().export_id, 0);
+        assert_eq!(session.next_export_id, 5);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Bye),
+            Ok(VbDispatchEvent::ByeAccepted {
+                negotiated: granted,
+            })
+        );
+        assert!(session.is_awaiting_bye_ack());
+        assert_beside_states_empty(&session);
+    }
+
+    #[test]
+    fn forged_tagged_only_ready_gates_nothing() {
+        // `tagged` is presence only: forged on alone it
+        // opens no attach, no FuncReq and no FuncResp
+        // completion, survives detach and the liveness
+        // pair, and stands through a later legal mint.
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = ready_session();
+        session.sub_state.tagged = true;
+        assert!(!session.ready_sub_state().is_clear());
+        for (op, want) in [
+            (
+                VbDispatchOp::Attach,
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+            ),
+            (
+                VbDispatchOp::FuncReq { request_id: 7 },
+                Err(VbDispatchError::BadState {
+                    code: VB_ERR_BAD_STATE,
+                }),
+            ),
+            (
+                VbDispatchOp::FuncResp { request_id: 7 },
+                Err(VbDispatchError::UnknownRequest {
+                    request_id: 7,
+                    code: VB_ERR_REQ_UNKNOWN,
+                }),
+            ),
+        ] {
+            let before = refusal_snapshot(&session);
+            assert_eq!(dispatch(&mut session, op), want, "{op:?} under tagged-only");
+            assert_refusal_mutated_nothing(
+                &before,
+                &session,
+                format_args!("{op:?} under tagged-only"),
+            );
+        }
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Ping { tag: 3, nonce: 4 }),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Ping { tag: 3, nonce: 4 },
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Pong { tag: 3, nonce: 4 }),
+            Ok(VbDispatchEvent::PongCompleted {
+                tag: 3,
+                nonce: 4,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Detach),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Detach,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            session.ready_sub_state(),
+            VbReadySubState {
+                attached: false,
+                attach_acknowledged: false,
+                exported: false,
+                tagged: true,
+                export_id: 0,
+            },
+            "tagged stands through ping/pong and detach"
+        );
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::Export),
+            Ok(VbDispatchEvent::Accepted {
+                op: VbDispatchOp::Export,
+                negotiated: granted,
+            })
+        );
+        assert_eq!(
+            session.ready_sub_state(),
+            VbReadySubState {
+                attached: false,
+                attach_acknowledged: false,
+                exported: true,
+                tagged: true,
+                export_id: 1,
+            },
+            "legal mint preserves forged tagged"
+        );
+        assert_eq!(session.next_export_id, 2);
+    }
+
+    #[test]
+    fn forged_duplicate_correlation_slots_complete_one_copy_each() {
+        // Duplicate outstanding ids are unreachable through
+        // dispatch (the duplicate refusal), so the table's
+        // own duplicate behaviour was unpinned: forged
+        // slots count each copy in `len`, `remove` drops
+        // exactly the first copy, the reserved tag is
+        // never contained or removable, and `insert`
+        // reuses the first hole. At dispatch level the
+        // same forged pair refuses a third `FuncReq` as
+        // duplicate, then completes one copy per
+        // `FuncResp` — the second response is not unknown
+        // until both copies are gone.
+        let mut table = VbFuncCorrelation {
+            slots: [
+                7,
+                7,
+                VB_TAG_NONE,
+                9,
+                VB_TAG_NONE,
+                VB_TAG_NONE,
+                VB_TAG_NONE,
+                VB_TAG_NONE,
+            ],
+        };
+        assert_eq!(table.len(), 3, "each duplicate copy counts");
+        assert!(!table.is_empty());
+        assert!(table.contains(7));
+        assert!(table.contains(9));
+        assert!(!table.contains(8));
+        assert!(!table.contains(VB_TAG_NONE), "reserved tag never contained");
+        assert!(!table.remove(VB_TAG_NONE), "reserved tag never removable");
+        assert_eq!(table.len(), 3);
+        assert!(table.remove(7), "first copy removed");
+        assert_eq!(table.len(), 2);
+        assert!(table.contains(7), "second copy still outstanding");
+        assert!(table.insert(11), "insert reuses the first hole");
+        assert_eq!(table.len(), 3);
+        assert!(table.contains(11));
+        assert!(table.remove(7));
+        assert!(!table.contains(7), "both copies now gone");
+        assert!(!table.remove(7), "third remove finds nothing");
+        assert_eq!(table.len(), 2);
+
+        let granted = VbHelloNegotiated {
+            version: 1,
+            features: 0,
+        };
+        let mut session = acked_ready_session();
+        session.func_correlation = VbFuncCorrelation {
+            slots: [
+                7,
+                7,
+                VB_TAG_NONE,
+                VB_TAG_NONE,
+                VB_TAG_NONE,
+                VB_TAG_NONE,
+                VB_TAG_NONE,
+                VB_TAG_NONE,
+            ],
+        };
+        assert_eq!(session.func_correlation().len(), 2);
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncReq { request_id: 7 }),
+            Err(VbDispatchError::DuplicateRequest {
+                request_id: 7,
+                code: VB_ERR_BAD_STATE,
+            }),
+            "third copy refused duplicate"
+        );
+        assert_refusal_mutated_nothing(&before, &session, format_args!("duplicate FuncReq"));
+        for remaining in [1usize, 0] {
+            assert_eq!(
+                dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 }),
+                Ok(VbDispatchEvent::FuncRespCompleted {
+                    request_id: 7,
+                    negotiated: granted,
+                }),
+                "one copy completes per response"
+            );
+            assert_eq!(session.func_correlation().len(), remaining);
+            assert_eq!(
+                session.is_func_request_outstanding(7),
+                remaining == 1,
+                "outstanding until the last copy completes"
+            );
+        }
+        let before = refusal_snapshot(&session);
+        assert_eq!(
+            dispatch(&mut session, VbDispatchOp::FuncResp { request_id: 7 }),
+            Err(VbDispatchError::UnknownRequest {
+                request_id: 7,
+                code: VB_ERR_REQ_UNKNOWN,
+            }),
+            "unknown only once both copies are gone"
+        );
+        assert_refusal_mutated_nothing(&before, &session, format_args!("third FuncResp"));
+    }
 }
