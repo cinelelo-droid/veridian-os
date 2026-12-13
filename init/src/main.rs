@@ -2584,6 +2584,32 @@ fn boot_vfs_server() {
                         }
                         vfs_stack_below += 1;
                     }
+                    // Forty more pages flush under 0x6ffcc000. The top stays
+                    // 0x6fff8000. A retype or map miss fails the spawn.
+                    let mut vfs_stack_flush = 0u64;
+                    while vfs_stack_ok && vfs_stack_flush < 40 {
+                        let slot = 1074 + vfs_stack_flush;
+                        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, slot) == u64::MAX {
+                            print("[init] vfs stack frame retype failed slot ");
+                            print_u64(slot);
+                            print("\n");
+                            vfs_stack_ok = false;
+                            break;
+                        }
+                        if frame_map(
+                            slot,
+                            0x6ffc_b000 - vfs_stack_flush * 0x1000,
+                            FRAME_MAP_WRITE,
+                        ) == u64::MAX
+                        {
+                            print("[init] vfs stack frame map failed slot ");
+                            print_u64(slot);
+                            print("\n");
+                            vfs_stack_ok = false;
+                            break;
+                        }
+                        vfs_stack_flush += 1;
+                    }
                     let spawned = vfs_stack_ok
                         && retype_endpoint(vfs_boot::CPTR_VFS_REPLY_ENDPOINT) != u64::MAX
                             && retype_cnode_into(
