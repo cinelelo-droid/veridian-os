@@ -706,3 +706,256 @@ host-side only, not persistence demonstrated.
 Each step lands with its own tests; the slice is demonstrable
 only after step 5, and no step claims persistence before the
 two-boot proof runs.
+
+## 9. D2 format design sketch (follow-on, architect decision 2026-12-13)
+
+D2 follows the first slice; it does not ride along. Its job is
+narrow: close the two residuals section 8.4/8.5 explicitly accept
+— a torn superblock write is undetectable beyond parser
+strictness, and a crash mid-data-write leaves the old directory
+pointing at possibly-new/torn contents. D2 is metadata hardening
+at unchanged scale (flat, ≤6 files, ≤4096 B, same mock caps);
+inodes, bitmap allocator, directories-as-data and metadata
+(owner/mode/times) remain a later D3 with its own ADR. Per
+ADR-0006's consequence note, D2 needs its own ADR (proposed
+ADR-0007, superseding ADR-0006's format section); D1 was never a
+frozen ABI, so no compatibility is owed beyond the migration
+path in 9.5.
+
+Design principle: change as little as possible. The entry table
+keeps its exact D1 offsets, the seed/flush code paths are reused,
+and the whole directory still fits in one sector — which is what
+makes a shadow-superblock scheme sufficient without a journal.
+
+### 9.1 Layout
+
+```text
+LBA 0          superblock slot A
+LBA 1          superblock slot B (shadow)
+LBA 2..49      data region A   (48 sectors = 6 files x 8 sectors max)
+LBA 50..97     data region B   (48 sectors)
+LBA 98..       unused (zero; reserved for D3 growth)
+```
+
+Regions are fixed-size because the format maximum is fixed:
+6 entries x ceil(4096/512) = 48 sectors. Fixed regions keep the
+image deterministic, the parser simple, and the kept-disk proof
+byte-comparable; capacity-relative regions buy nothing until D3
+lifts the caps. The 8 MiB fixture image is unchanged in size.
+
+Superblock sector (both slots, identical format):
+
+| Offset | Field | Notes |
+|---|---|---|
+| 0..8 | magic `VRD2FS\0\0` | distinguishes D2 from D1 at seed |
+| 8..12 | `entry_count` u32 LE | as D1, ≤6 |
+| 12..16 | `version` u32 LE = 2 | D1 reserved-zero field, now load-bearing |
+| 16..496 | entries, 80 B each | **byte-identical to D1**: name[64], `lba_start` u64 LE, `byte_len` u64 LE |
+| 496..504 | `generation` u64 LE | monotonic, +1 per committed flush |
+| 504..508 | `crc32c` u32 LE | over the whole 512 B sector, this field zeroed |
+| 508..512 | `flags` u32 LE | reserved, must be 0 in v2.0 |
+
+The 16-byte tail D1 required to be zero carries exactly the new
+fields, so entry offsets, entry encoding and the seed loop are
+untouched. Unused entry slots (`16 + count*80 .. 496`) must be
+zero, as D1 required of its tail; the checksum covers them
+regardless.
+
+Checksum algorithm: CRC-32C (Castagnoli, reflected poly
+`0x82F63B78`, init/xorout `0xFFFF_FFFF`), computed over the full
+sector with bytes 504..508 treated as zero. Rationale: torn-
+sector detection is the requirement, and CRC-32C's burst-error
+detection fits a half-old/half-new sector better than the
+FNV-1a32 already in `wire_transport.rs`; a bitwise `no_std`
+implementation is ~20 lines and 512 B is trivial. (Reusing
+FNV-1a32 to avoid new code is the acceptable fallback — the
+detection probability against a random tear is 1-2^-32 either
+way; the decision belongs in ADR-0007.) The checksum detects
+metadata tears and bit rot in the superblock. It does **not**
+cover file data: data integrity rests on copy-on-write placement
+plus flush ordering (9.3), not detection. Per-file data CRCs
+have no room in the 80 B entry without shrinking the name field;
+that is a D3 decision, stated here so nobody claims D2 detects
+data bit rot. It does not.
+
+Parser additions over `parse_d1_superblock`, all fail-closed:
+magic/version exact, `flags == 0`, checksum match, every extent
+lies wholly inside region A or wholly inside region B, all
+extents in the **same** region (one generation, one placement),
+no extent overlaps LBA 0/1, extents within device capacity
+(from the sector-RPC HELLO, section 8.2). Empty files
+(`byte_len == 0`) point `lba_start` at their region base, as
+today's zero-sector handling already permits. All D1 strictness
+(names, duplicates, overlap, zero tail) carries over.
+
+### 9.2 Generation and slot selection at boot
+
+Seed reads **both** slots (2 RPC reads) and classifies each:
+valid (magic + version + checksum + full parser rules), D1
+(magic `VRD1FS\0\0`, section 9.5), or invalid (anything else,
+including torn). Selection:
+
+| Slot A | Slot B | Boot behaviour |
+|---|---|---|
+| valid gen g | valid gen h, g != h | pick higher generation; log both |
+| valid gen g | valid gen g, byte-identical | pick either (post-migration mirror state) |
+| valid gen g | valid gen g, contents differ | **fail closed** — forked generations indicate a bug or two writers; never guess |
+| valid | invalid/torn | pick valid; log the torn slot (expected crash signature) |
+| invalid | valid | pick valid; log |
+| D1 | invalid (D1 data sector) | D1 seed + migrate-on-first-flush (9.5) |
+| D1 | valid D2 | pick D2 (migration had committed; see 9.5) |
+| invalid | invalid | seed fails closed; no writable root (8.6 rule) |
+
+Generation comparison is plain `u64` ordering; wraparound needs
+2^64 flushes and is not handled beyond a debug assertion that
+generation never decreases in RAM. The committed generation and
+active slot/region are recorded in the driver state and in the
+anchored persistence log line
+(`persistence=sector-rpc format=d2 gen=<n> slot=<a|b>`).
+
+### 9.3 Flush: copy-on-write regions, alternate slots
+
+D2 replaces section 8.4's in-place diff with whole-region
+copy-on-write. At D2 scale this is cheap and much simpler to
+reason about: the candidate region is at most 48 sectors.
+
+1. Validate + lay out candidate in RAM (as today; refusal
+   touches nothing). If the candidate filesystem is identical
+   to the committed one, skip the flush entirely — no writes,
+   no generation bump.
+2. Zero-fill the **inactive** data region in the candidate
+   image (deleted-file bytes must not survive in stale sectors),
+   lay file data into it in directory order.
+3. Write all 48 inactive-region sectors via sector RPC,
+   ascending LBA. (Writing unchanged sectors too is deliberate:
+   it makes the region self-contained and the crash argument
+   independent of diff correctness. ≤48 writes per mutation is
+   fine at this scale and must not be extrapolated to D3.)
+4. `FLUSH` barrier (if negotiated).
+5. Write the **inactive superblock slot** with
+   `generation + 1` and its checksum. This single sector write
+   is the commit point.
+6. `FLUSH` barrier (if negotiated).
+7. Commit in RAM (active slot/region flip, generation+1);
+   only then reply success to the shell, as in 8.5.
+
+No mirroring step: slots strictly alternate, so the previous
+generation remains intact in the other slot until the next
+flush overwrites it — by which time a newer committed
+generation exists elsewhere. The invariant is: **at every
+instant, at least one slot holds a valid superblock whose
+region was fully written and flushed before that superblock
+was.** The old generation's region is never written while it
+is the newest valid one, which is what removes the section 8.4
+residual (old directory over new/torn data): a crash anywhere
+before step 5 leaves the old superblock pointing at its
+untouched region; a crash during step 5 tears only the
+inactive slot, which the checksum then rejects at boot.
+
+If flush barriers are not negotiated, ordering is best-effort
+against a reordering device cache, exactly as in 8.4; the
+checksum still detects a torn superblock, and CoW still
+protects the old region from *guest-issued* writes. Recorded
+in the log line, never silently assumed. QEMU raw files honour
+flush; the proof runs there.
+
+Failure handling inherits 8.5's table with one improvement:
+every failure before the commit point leaves the **device**
+in the old committed state (not merely the RAM view rolled
+back), because nothing the old superblock references was
+touched. Poisoned-sink semantics, reply-mismatch draining and
+write-through reply ordering are unchanged.
+
+### 9.4 Crash cases
+
+| Crash point | On-disk state | Next boot |
+|---|---|---|
+| During region writes (step 3) | inactive region partial; both slots old/older valid | old generation, contents exact; mutation lost, never replied |
+| During barrier (step 4) | region maybe-not-durable; slots unchanged | old generation (region contents irrelevant until referenced) |
+| During superblock write (step 5) | inactive slot torn or complete | torn → checksum rejects, old generation; complete → new generation. Either is consistent |
+| During barrier (step 6) | new slot maybe-not-durable | old or new generation, both consistent; mutation may or may not survive — it was not yet replied |
+| After reply (step 7 done) | new generation durable (flush negotiated) | new generation; replied mutation present — the durability contract |
+| During boot seed | reads only | no state change; re-seed |
+| Two flushes, crash in second | gen g+1 committed, gen g+2 region/slot partial | gen g+1 exact; g slot already overwritten only if g+2 committed first — it did not |
+| Device lies about flush | ordering unenforced | checksum catches torn superblock; data tear under a valid new superblock is **undetected** (no data CRC) — accepted residual, D3 |
+| Bit rot in data region | superblock valid, contents wrong | undetected — accepted residual, D3 |
+| Bit rot in one superblock | checksum mismatch on that slot | other slot (older generation) boots; log loudly — silent rollback to older contents is possible, so the log line must name the rejected slot |
+
+Visibility semantics, stated for the shell contract: a mutation
+that was replied is durable; a mutation that was not replied
+may or may not be present after reboot, but the filesystem is
+always exactly some committed generation — never a mixture.
+`write` + kill-after-reply (8.7) remains the honest proof;
+kill-before-reply must show old-or-new, and the harness should
+assert exactly that disjunction, not a specific outcome.
+
+### 9.5 Migration D1 -> D2
+
+Two paths, host first:
+
+- **Host conversion (preferred):** `tools/build_d1_disk.py`
+  gains `--format d2` (or a sibling builder) emitting both
+  slots at generation 1, data in region A, region B zeroed,
+  deterministic, new pinned digest in a D2 pin file. The D1
+  fixture and its pin stay for read-path tests; kept data disks
+  and pinned fixtures remain separate files (section 6 fixture
+  drift). If D2 lands before persistence is user-facing, this
+  is the only migration that needs to exist.
+- **Guest migrate-on-first-flush (only if kept D1 disks must
+  survive):** seed parses D1 as today, records format=D1,
+  generation 0. The first mutation flush writes candidate data
+  to **region B** (LBA 50..97 — beyond every possible D1
+  extent, which ends by LBA 49), barrier, writes **slot A**
+  (LBA 0) as D2 generation 1, barrier — commit point — then
+  writes slot B (LBA 1) generation 1, barrier. Ordering is
+  chosen so every crash outcome is loud, never silent:
+  crash before slot A commits → D1 superblock and D1 data
+  (LBA 1..) untouched, extra bytes at LBA 50+ ignored, D1
+  boots exact; crash tearing slot A → no valid superblock
+  (slot B still holds D1 data, magic mismatch) → seed fails
+  closed per 8.6, data recoverable host-side from region B,
+  never silently served torn; crash after slot A, before/
+  during slot B → slot A valid D2 gen 1 wins per 9.2, slot B
+  rewritten on next flush. Writing slot B first was rejected:
+  it overwrites D1's first data sector while the D1
+  superblock still references it, so a tear there is silent
+  corruption under a valid D1 directory.
+- **Downgrade:** D1 code reading a D2 disk sees magic mismatch
+  and seed fails closed. No downgrade path is provided;
+  host conversion D2->D1 is a builder feature if ever needed,
+  not guest behaviour.
+
+### 9.6 What D2 deliberately does not do
+
+No inodes, no allocator/bitmap, no directories, no metadata,
+no data checksums, no journal, no scale lift (6 files / 4 KiB
+/ flat names unchanged), no sync opcode (write-through reply
+remains the durability point). Each is D3+ with its own ADR.
+D2's entire claim, once proven: **every boot sees exactly one
+committed generation, torn metadata is detected and rejected,
+and a replied mutation survives power loss** (flush negotiated;
+QEMU raw in the proof).
+
+### 9.7 Implementation order (lane-sized steps)
+
+1. `parse_d2_superblock` + CRC-32C + slot selection, host
+   tests incl. torn-sector simulation (half-old/half-new
+   sector must reject) and the 9.2 selection table (Lane 2).
+2. `D2BlockDriver` flush: region CoW + alternate slot over the
+   existing `SectorSink`, fault injection failing the Nth
+   write and tearing the superblock write; assert old
+   generation always recoverable and parseable (Lane 2).
+3. Builder `--format d2` + D2 pin + host-side independent
+   parser check (Lane 9/6); D1 fixture untouched.
+4. Guest wiring: two-slot seed, format/generation in the
+   persistence log line, D1 seed + migration flush if the
+   architect requires kept-disk survival (Lane 2/6).
+5. Proof: two-boot kept-disk test as 8.7, plus kill-mid-flush
+   variant asserting old-or-new generation byte-exact, plus
+   torn-slot negative control (corrupt one slot host-side,
+   boot must pick the other and log it) (Lane 6/9, verify
+   Lane 8).
+
+No D2 claim before step 5 runs; until then D2 is host-TESTED
+design + code at most, and the slice's accepted residuals
+(8.4/8.5) remain the honest statement for D1.
