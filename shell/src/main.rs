@@ -1304,12 +1304,16 @@ static mut DISK_NS: bool = false;
 /// the generic `err <tag>` form). `no-space` and `file-too-large` are
 /// the same extent-full condition in the fixed-extent D2 format.
 fn disk_err_text(code: u64) -> Option<&'static [u8]> {
+    use veridian_shared::d3_contract::{
+        D3_VFS_ERR_FILE_TOO_LARGE, D3_VFS_ERR_IO, D3_VFS_ERR_NOT_FOUND, D3_VFS_ERR_NO_SPACE,
+        D3_VFS_ERR_TOO_MANY_FILES,
+    };
     match code {
-        5 => Some(b"file not found"),
-        7 => Some(b"disk full"),
-        9 => Some(b"too many files"),
-        11 => Some(b"file too large"),
-        12 => Some(b"disk i/o error"),
+        D3_VFS_ERR_NOT_FOUND => Some(b"file not found"),
+        D3_VFS_ERR_NO_SPACE => Some(b"disk full"),
+        D3_VFS_ERR_TOO_MANY_FILES => Some(b"too many files"),
+        D3_VFS_ERR_FILE_TOO_LARGE => Some(b"file too large"),
+        D3_VFS_ERR_IO => Some(b"disk i/o error"),
         _ => None,
     }
 }
