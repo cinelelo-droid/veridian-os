@@ -95,6 +95,7 @@ keep_artifacts=0
 show_display=0
 echo_readback=0
 memory_mib=256
+memory_explicit=0
 accel="${SMOKE_ACCEL:-tcg}"
 esp_dir=""
 blk_disk=""
@@ -122,7 +123,7 @@ while [[ $# -gt 0 ]]; do
         --esp)            esp_dir="$2"; shift 2 ;;
         --disk)           blk_disk="$2"; shift 2 ;;
         --log)            log_path="$2"; shift 2 ;;
-        --memory)         memory_mib="$2"; shift 2 ;;
+        --memory)         memory_mib="$2"; memory_explicit=1; shift 2 ;;
         --accel)          accel="$2"; shift 2 ;;
         --display)        show_display=1; shift ;;
         --echo-readback)  echo_readback=1; shift ;;
@@ -131,6 +132,30 @@ while [[ $# -gt 0 ]]; do
         *) echo "check-boot-smoke: unknown flag $1" >&2; usage 3 ;;
     esac
 done
+
+# L12: the assistant declares a 96 MiB ADR-0005 agent-memory grant
+# (shared/src/syscall_abi.rs ASSISTANT_WEIGHT_BYTES). At 256 MiB the pool
+# carve stops at 15-16/72 slots (60-64 MiB) and the loader denies the spawn
+# fail-closed. 512 MiB is the lowest measured working profile, so
+# --with-assistant defaults to it; an explicit lower --memory is a
+# configuration error (harness-fail), not a boot verdict.
+ASSISTANT_MIN_MEMORY_MIB=512
+if [[ "$with_assistant" -eq 1 ]]; then
+    if [[ "$memory_explicit" -eq 0 ]]; then
+        memory_mib="$ASSISTANT_MIN_MEMORY_MIB"
+    elif [[ "$memory_mib" =~ ^[0-9]+$ && "$memory_mib" -lt "$ASSISTANT_MIN_MEMORY_MIB" ]]; then
+        echo "check-boot-smoke: --with-assistant needs --memory >= ${ASSISTANT_MIN_MEMORY_MIB} (96 MiB ADR-0005 grant; 256 MiB carves only 60-64 MiB)" >&2
+        exit 3
+    fi
+fi
+
+# Measured under TCG (2026-12-12): the assistant stages its 96 MiB grant and
+# model for several minutes after the prompt and `run ask` leg t1 follows;
+# the default 300 s probe window / 900 s budget are too short for that.
+if [[ "$with_assistant" -eq 1 ]]; then
+    [[ "$timeout_s" != 900 ]] || timeout_s=1800
+    [[ -n "${TCG_SMOKE_PROBE_TIMEOUT:-}" ]] || probe_window_s_assistant=1200
+fi
 
 [[ -z "$esp_dir" ]]  && esp_dir="$boot_dir/esp"
 [[ -z "$blk_disk" ]] && blk_disk="$boot_dir/d1.img"
@@ -274,7 +299,27 @@ PROBE_PS_ROWS=(
     "shell"
     "bootcheck"
 )
+# `assistant` is a seeded live domain in the --with-assistant census.
+[[ "$with_assistant" -eq 1 ]] && PROBE_PS_ROWS+=("assistant")
 PROBE_RUN_CMD="run bye 7"
+# L12 (--with-assistant only): the assistant must be live in the census,
+# print its serving door, and `run ask` must run to completion (the ask
+# client prints `[ASK] t1 emitted=<N>` for its first live-model leg;
+# `[ASK] FAIL` / `emitted=refused` is not an answer).
+PROBE_ASK_CMD="run ask"
+probe_assistant_serving() {
+    grep -aqF "[ASSIST] serving door=" "$log_path"
+}
+probe_ask_answered() {
+    # Leg t1 is the first live-model answer (`[ASK] t1 emitted=N`, N>0);
+    # the full six-leg run takes > 10 min under TCG and is the
+    # run-g11-tcg.sh gate's job, not the boot smoke's.
+    grep -aqE "\[ASK\] t1 emitted=[1-9][0-9]*" "$log_path" \
+        && ! grep -aqE "\[ASK\] (FAIL|emitted=refused)" "$log_path"
+}
+probe_assistant_answered() {
+    [[ "$with_assistant" -eq 0 ]] || { probe_assistant_serving && probe_ask_answered; }
+}
 PROBE_BOGUS_CMD="run nosuchprobe"
 # m-TS2-1: the spawn marker must carry a fragment only the ACK tail
 # write produces — ` state=live` (sole producer: shell's
@@ -295,7 +340,7 @@ PROBE_BOGUS_LINE="run nosuchprobe: no-such-program"
 # (UART DR IRQ -> rx drain -> ring -> shell READ) answers within a
 # minute on a healthy boot; the window exists so a wedged input path
 # surfaces as BOOT-FAIL quickly instead of riding the full timeout.
-probe_window_s="${TCG_SMOKE_PROBE_TIMEOUT:-300}"
+probe_window_s="${TCG_SMOKE_PROBE_TIMEOUT:-${probe_window_s_assistant:-300}}"
 # m-TG-1: probes re-inject on this cadence inside the window until
 # both answers land — under TCG a still-registering service (pm spawns
 # last; vfs registers only after blk resolves + D1 mounts) is minutes
@@ -335,7 +380,7 @@ probe_ps_census_extra() {
     while read -r name; do
         [[ -n "$name" ]] || continue
         ok=0
-        for n in "${PROBE_PS_ROWS[@]}" bye; do
+        for n in "${PROBE_PS_ROWS[@]}" bye ask; do
             [[ "$name" == "$n" ]] && { ok=1; break; }
         done
         [[ "$ok" -eq 0 ]] && echo "$name"
@@ -505,7 +550,17 @@ done < <(python3 tools/manifest.py members)
 say "staged ${#tar_entries[@]} initramfs members"
 
 if [[ ! -f "$blk_disk" ]]; then
-    python3 tools/build_d1_disk.py "$blk_disk" >>"$boot_dir/build.log" 2>&1 \
+    d1_args=()
+    # The assistant opens `model.gguf` from D1 (manifest note): stage the
+    # G4 model blob only for --with-assistant so the default image is unchanged.
+    # The real stories260k fixture is required: the G4 stub makes the
+    # assistant's own boot self-test fail (`ASSIST_MODEL_ABSENT`, `FAIL reason=hello`).
+    if [[ "$with_assistant" -eq 1 ]]; then
+        [[ -f assist_engine/fixtures/stories260k.gguf ]] \
+            || die_harness "assist_engine/fixtures/stories260k.gguf missing (needed for --with-assistant)"
+        d1_args+=(--model-file assist_engine/fixtures/stories260k.gguf)
+    fi
+    python3 tools/build_d1_disk.py "$blk_disk" "${d1_args[@]}" >>"$boot_dir/build.log" 2>&1 \
         || die_harness "build_d1_disk failed"
 fi
 
@@ -710,6 +765,7 @@ probe_bogus_answered() { grep -aqE "${PROBE_BOGUS_LINE}[[:space:]]*$" "$log_path
 deadline=$(( $(date +%s) + timeout_s ))
 verdict=""
 claim_mode="pending"
+ask_sent=0
 probes_sent=0
 probe_deadline=0
 probe_next=0
@@ -809,9 +865,20 @@ while [[ $(date +%s) -lt $deadline ]]; do
             fi
             echo "probe_retry=$probe_retries" >> "$cmd_side"
         fi
+        # `run ask` is gated on `[ASSIST] serving door=`: the assistant
+        # stages its 96 MiB grant + model under TCG minutes after the
+        # prompt, and an ask before that reads `assistant-absent`. Sent
+        # once; a started client is never re-spawned.
+        if [[ "$with_assistant" -eq 1 && "$probes_sent" -eq 1 && "$ask_sent" -eq 0 ]] \
+            && probe_assistant_serving; then
+            printf '%s\n' "$PROBE_ASK_CMD" >&8 || true
+            ask_sent=1
+            say "assistant serving — injected: $PROBE_ASK_CMD"
+            echo "ask_injected=1" >> "$cmd_side"
+        fi
         if [[ "$probes_sent" -eq 1 ]] && probe_ls_answered && wire_has "$PROBE_PS_MARKER" \
             && probe_ps_rows_answered && probe_ps_census_bounded \
-            && probe_run_answered && probe_bogus_answered; then
+            && probe_run_answered && probe_bogus_answered && probe_assistant_answered; then
             if [[ "$echo_readback" -eq 0 ]]; then
                 verdict="markers-complete"
                 break
@@ -951,6 +1018,18 @@ if [[ "$claim_mode" == "claimed" ]]; then
         say "MISSING marker: bogus refusal line ($PROBE_BOGUS_LINE)"
         fail=1
     fi
+    if [[ "$with_assistant" -eq 1 ]]; then
+        if ! probe_assistant_serving; then
+            echo "marker_missing=[ASSIST] serving door=" >> "$cmd_side"
+            say "MISSING marker: [ASSIST] serving door="
+            fail=1
+        fi
+        if ! probe_ask_answered; then
+            echo "marker_missing=run ask answer ([ASK] t1 emitted=N)" >> "$cmd_side"
+            say "MISSING marker: run ask answer ([ASK] t1 emitted=N)"
+            fail=1
+        fi
+    fi
     # n-TS2-3: the ps census is bounded, not just floored — a live
     # row outside the seed set + `bye` (pm self-row, a dead domain
     # mis-recorded `live`) fails loud instead of passing silently.
@@ -1022,6 +1101,9 @@ if [[ "$verdict" == "probes-unanswered" ]]; then
         fi
         if ! probe_bogus_answered; then
             echo "shell_probe_fail=bogus-refusal" >> "$cmd_side"
+        fi
+        if ! probe_assistant_answered; then
+            echo "shell_probe_fail=assistant-ask" >> "$cmd_side"
         fi
     fi
     fail=1
