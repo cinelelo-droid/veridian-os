@@ -33,6 +33,7 @@ mod tests {
     use crate::iommu::{IommuBackendKind, IommuUnit};
     use crate::mm::address::PhysAddr;
     use crate::pci::device::Bdf;
+    use crate::pci::ecam;
     use crate::platform::attributes::DeviceCapabilities;
     use crate::platform::device_tree::{
         DeviceId, DeviceTree, DeviceType, IommuIrState, PciMsiCapabilityEvidence, PlatformDevice,
@@ -129,6 +130,39 @@ mod tests {
         crate::iommu::test_install_iommu_unit(unit);
     }
 
+    /// Re-aim (r01a-candidatos): the MSI-bind vector-count gate added by
+    /// 4d0bd03ab (F-PCI, 2026-10-09) reads the function's declared MSI /
+    /// MSI-X count through the ECAM door; without a seeded MCFG + shadow
+    /// every bind earned Invalid("MSI table index exceeds ...") — same
+    /// fixture seeding as r36_3 (f1664e260). MSI-X table size 0x7F -> 128 vectors (the churn pin binds table_index 0..79).
+    const ECAM_BASE: u64 = 0xE000_0000;
+
+    fn ecam_phys((_bus, device, function): (u8, u8, u8), offset: u16) -> u64 {
+        ECAM_BASE + ((device as u64) << 15) + ((function as u64) << 12) + offset as u64
+    }
+
+    fn seed_shadow(phys: u64, value: u32) {
+        let mut shadow = ecam::ECAM_TEST_SHADOW.lock();
+        if let Some(entry) = shadow.iter_mut().find(|e| e.0 == phys) {
+            entry.1 = value;
+        } else {
+            shadow.push((phys, value)).expect("shadow slot");
+        }
+    }
+
+    fn install_door_mcfg() {
+        let mut entries = heapless::Vec::new();
+        entries
+            .push(crate::acpi::mcfg::McfgEntry {
+                base_address: ECAM_BASE,
+                segment_group: 0,
+                start_bus: 0,
+                end_bus: 0xff,
+            })
+            .expect("one mcfg entry");
+        ecam::install_door_mcfg(&crate::acpi::mcfg::McfgTable { entries });
+    }
+
     /// The shared-state surface a pin mutates — reset on entry and
     /// exit. The R-2 queue is cleared alongside the registry/vector/
     /// band surfaces so parked routes never leak across tests.
@@ -144,6 +178,10 @@ mod tests {
             }
             crate::iommu::test_reset_iommu_manager();
             CDT.lock().init(2048);
+            install_door_mcfg();
+            ecam::ECAM_TEST_SHADOW.lock().clear();
+            seed_shadow(ecam_phys(MSI_BDF, 0x50), 5 << 17);
+            seed_shadow(ecam_phys(MSI_BDF, 0xB0), 0x7F << 16);
             MsiFixture
         }
     }
@@ -157,6 +195,7 @@ mod tests {
                 crate::syscall::msi_vector_free(vector);
             }
             crate::iommu::test_reset_iommu_manager();
+            ecam::ECAM_TEST_SHADOW.lock().clear();
         }
     }
 
