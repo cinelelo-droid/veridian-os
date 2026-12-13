@@ -934,7 +934,10 @@ mod tests {
         handoff::revoke_device(handle.object_ref).expect("entry revokes");
         assert_eq!(
             space.device_cfg(root_h, handle_slot, 0x00, abi::DEVICE_CFG_DIR_READ, 0),
-            Err(ClaimError::Unknown),
+            // Re-aim (orch4-triage): a23a635b2 (corr-w25-virtio F-VIO-1) frees the
+            // table slot on revoke, so the handle now names no entry at all
+            // (CapPlumbing) instead of an inactive one (Unknown); both refuse.
+            Err(ClaimError::CapPlumbing("device cfg handle names no handoff entry")),
             "a revoked entry's working handle resolves no live BDF"
         );
     }

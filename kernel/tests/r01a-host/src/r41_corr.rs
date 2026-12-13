@@ -256,7 +256,13 @@ mod tests {
 
         record_window(handle, W1).expect("record W1");
         // No retirement — the divergence the freeze recorded.
-        record_window(handle, W2).expect("record W2");
+        // Re-aim (orch4-triage): 017b4523c (fix-w25-dma-record F-DMA-6, one-window
+        // contract) makes a second, different window an explicit WindowConflict
+        // instead of silently keeping the stale first-wins record.
+        assert!(matches!(
+            record_window(handle, W2),
+            Err(crate::virtio::handoff::HandoffError::WindowConflict)
+        ));
         let win = with_entry(handle, |e| e.window).flatten().expect("window recorded");
         assert_eq!(
             (win.iova, win.hpa),
