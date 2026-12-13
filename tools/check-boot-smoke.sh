@@ -549,6 +549,8 @@ cp "$INIT_ELF" "$esp_dir/EFI/veridian/init.elf"
 # initramfs.tar: every manifest member EXCEPT init (ESP-staged, not a
 # tar member). Tar carries each binary under its declared elf name —
 # the package name is the build artifact, not the elf name.
+# Reproducibility (criterion 9): mtime/owner/mode are pinned (the cp above
+# stamps "now"); member order is the manifest's, already deterministic.
 initramfs_dir="$boot_dir/initramfs"
 rm -rf "$initramfs_dir"; mkdir -p "$initramfs_dir"
 tar_entries=()
@@ -563,7 +565,7 @@ while IFS='|' read -r m_name m_kind m_elf m_pkg m_run m_feats m_opt; do
     tar_entries+=("$elf_base")
 done < <(python3 tools/manifest.py members)
 [[ "${#tar_entries[@]}" -gt 0 ]] || die_harness "manifest staged no members"
-(cd "$initramfs_dir" && tar --format=ustar -cf "$esp_dir/EFI/veridian/initramfs.tar" "${tar_entries[@]}") \
+(cd "$initramfs_dir" && tar --format=ustar --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=0755 -cf "$esp_dir/EFI/veridian/initramfs.tar" "${tar_entries[@]}") \
     || die_harness "initramfs tar failed"
 say "staged ${#tar_entries[@]} initramfs members"
 
