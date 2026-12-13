@@ -639,3 +639,180 @@ concatenates all 226 bytes and must yield the identical sequence
   minimal lifecycle; detach clears `attached` +
   `attach_acknowledged` and forgets correlation while `exported`/
   `export_id`/`tagged` stand (already pinned in `vb_decide` tests).
+
+---
+
+# Lane 5 wave48 prep 6 — second session script: DETACH / PING / PONG / ERR
+
+Same status as above: no codec yet (ADR-0016 deferred); byte script
+plus expected transitions for the codec+session composition test,
+covering the ops script 1 deliberately left out. Frames generated
+with an independent `struct.pack` recomputation; total script
+470 bytes, frame lengths 24/28/24/20/20/20/24/24/28/24/26/24/24/
+20/16/20/20/24/24/20/16. Host-TESTED status unchanged, nothing
+BOOTED, no Linux app executed.
+
+## Frozen facts and conventions
+
+- DETACH (either direction, CTL `op=0x0007`): `{fh:u32}`,
+  min = exact = 4. DETACH_ACK (either, `op=0x0008`): `{}`,
+  min = exact = 0, "the tag confirms".
+- PING (either, `op=0x000C`): `{nonce:u64}`, min = exact = 8.
+  PONG (either, `op=0x000D`): `{nonce:u64}`, echoes the PING
+  tag **and** nonce (contract-explicit echo, unlike the ACK
+  convention flagged in script 1).
+- ERR (either, `op=0x000B`): as prep 4; header tag echoes the
+  offending frame. Inbound ERR is never answered with ERR.
+- Skeleton semantics pinned in `vb_decide` and exercised here:
+  a single outstanding-ping slot beside `Ready` (tag + nonce
+  pair identity; second PING refuses typed, never replaces);
+  accepted DETACH/DETACH_ACK clears `attached` +
+  `attach_acknowledged` and **forgets the FUNC correlation
+  table and the ping slot**, while `exported`, `export_id` and
+  `tagged` stand; ERR accepted in `Ready` mutates **nothing**
+  (correlation, ping slot, flags all stand — ERR does not
+  complete a FUNC request); ERR outside `Ready` refuses on
+  state (`BadState` pre-HELLO / in `AwaitingByeAck`,
+  `TerminalClosed` in `Closed`, both code 5).
+- Conventions (example values): tags increase 1..10 except the
+  deliberate FUNC tag reuse at T18 (fresh again after detach
+  forgot it); nonces `0x1122_3344_5566_7788` and
+  `0x0102_0304_0506_0708` chosen so LE byte order is visible;
+  `fh = 1` throughout, including the re-attach (fh re-minting
+  policy is decision 8, open); ERR detail empty (prep 4
+  recommended send shape).
+
+## The script
+
+| # | Frame (dir, tag) | Bytes (hex) | Expected transition |
+|---|---|---|---|
+| T1 | HELLO C→A, tag 1 (24 B) | `56 42 31 00 08 00 00 00 00 00 01 00 01 00 00 00 01 00 01 00 00 00 00 00` | `AwaitingHello` → `Ready`, EMPTY |
+| T2 | HELLO_ACK A→C, tag 1 (28 B) | `56 42 31 00 0c 00 00 00 00 00 02 00 01 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00` | stays `Ready` |
+| T3 | EXPORT C→A, tag 2, `blk0` (24 B) | `56 42 31 00 08 00 00 00 00 00 03 00 02 00 00 00 01 00 04 00 62 6c 6b 30` | `exported`, `export_id` minted 1 |
+| T4 | EXPORT_ACK A→C, tag 2 (20 B) | `56 42 31 00 04 00 00 00 00 00 04 00 02 00 00 00 01 00 00 00` | no change, no remint |
+| T5 | ATTACH A→C, tag 3 (20 B) | `56 42 31 00 04 00 00 00 00 00 05 00 03 00 00 00 01 00 00 00` | `attached` only; FUNC gate closed |
+| T6 | ATTACH_ACK C→A, tag 3, fh 1 (20 B) | `56 42 31 00 04 00 00 00 00 00 06 00 03 00 00 00 01 00 00 00` | `attach_acknowledged`; FUNC gate opens |
+| T7 | PING A→C, tag 4, nonce `0x1122334455667788` (24 B) | `56 42 31 00 08 00 00 00 00 00 0c 00 04 00 00 00 88 77 66 55 44 33 22 11` | ping slot = (4, nonce); no flag set |
+| T8 | PONG C→A, tag 4, same nonce (24 B) | `56 42 31 00 08 00 00 00 00 00 0d 00 04 00 00 00 88 77 66 55 44 33 22 11` | `PongCompleted`; slot cleared |
+| T9 | FUNC_REQ A→C, tag 5, args `deadbeef` (28 B) | `56 42 31 00 0c 00 00 00 01 00 01 00 05 00 00 00 01 00 00 00 00 00 00 00 de ad be ef` | `tagged`; correlation {5} |
+| T10 | ERR C→A, tag 5, code 8 `FUNCTION_BUSY`, orig FUNC/FUNC_REQ, empty detail (24 B) | `56 42 31 00 08 00 00 00 00 00 0b 00 05 00 00 00 08 00 00 00 01 00 01 00` | accepted in `Ready`, **zero mutation**: correlation {5} stands |
+| T11 | FUNC_RESP C→A, tag 5, status 0, body `cafe` (26 B) | `56 42 31 00 0a 00 00 00 01 00 02 00 05 00 00 00 01 00 00 00 00 00 00 00 ca fe` | id 5 completed despite T10 |
+| T12 | PING C→A, tag 6, nonce `0x0102030405060708` (24 B) | `56 42 31 00 08 00 00 00 00 00 0c 00 06 00 00 00 08 07 06 05 04 03 02 01` | ping slot = (6, nonce) |
+| T13 | FUNC_REQ A→C, tag 7, empty args (24 B) | `56 42 31 00 08 00 00 00 01 00 01 00 07 00 00 00 01 00 00 00 00 00 00 00` | correlation {7}, ping still outstanding |
+| T14 | DETACH A→C, tag 8, fh 1 (20 B) | `56 42 31 00 04 00 00 00 00 00 07 00 08 00 00 00 01 00 00 00` | `attached`/`attach_acknowledged` cleared; FUNC table **and** ping slot forgotten; `exported`/`export_id`/`tagged` stand |
+| T15 | DETACH_ACK C→A, tag 8, empty (16 B) | `56 42 31 00 00 00 00 00 00 00 08 00 08 00 00 00` | idempotent clear; no further change |
+| T16 | ATTACH A→C, tag 9, export_id 1 (20 B) | `56 42 31 00 04 00 00 00 00 00 05 00 09 00 00 00 01 00 00 00` | `attached` again (export stood) |
+| T17 | ATTACH_ACK C→A, tag 9, fh 1 (20 B) | `56 42 31 00 04 00 00 00 00 00 06 00 09 00 00 00 01 00 00 00` | `attach_acknowledged`; gate reopens |
+| T18 | FUNC_REQ A→C, tag 7 **reused**, empty args (24 B) | `56 42 31 00 08 00 00 00 01 00 01 00 07 00 00 00 01 00 00 00 00 00 00 00` | accepted: id 7 fresh after detach forgot it |
+| T19 | FUNC_RESP C→A, tag 7, status 0, empty body (24 B) | `56 42 31 00 08 00 00 00 01 00 02 00 07 00 00 00 01 00 00 00 00 00 00 00` | id 7 completed |
+| T20 | BYE C→A, tag 10, reason 0 (20 B) | `56 42 31 00 04 00 00 00 00 00 09 00 0a 00 00 00 00 00 00 00` | → `AwaitingByeAck`, beside-state erased |
+| T21 | BYE_ACK A→C, tag 10, empty (16 B) | `56 42 31 00 00 00 00 00 00 00 0a 00 0a 00 00 00` | → `Closed` (terminal) |
+
+Field checks: T7/T8 payload is the nonce LE
+(`88 77 66 55 44 33 22 11`); T12 nonce LE is
+`08 07 06 05 04 03 02 01`; T10 payload
+`08 00 00 00 | 01 00 | 01 00` = code 8, orig FUNC (class 1),
+orig FUNC_REQ (op 1), no detail — the detail-bearing variant
+(`detail="busy"`, 28 B) is
+`56 42 31 00 0c 00 00 00 00 00 0b 00 05 00 00 00 08 00 00 00 01 00 01 00 62 75 73 79`
+and must transition identically (detail is dropped, never
+judged); T14 payload is the bare fh; T15 is header-only at
+exactly `op_min_payload(CTL, DETACH_ACK) = 0`.
+
+Ordering facts the script pins end-to-end:
+
+- ERR (T10) is not a completion: the FUNC request it answers
+  stays outstanding and its later FUNC_RESP (T11) still
+  completes. A codec/session that consumed correlation on ERR
+  would refuse T11 `UnknownRequest` — this script catches it.
+- DETACH (T14) forgets **both** outstanding tables at once:
+  the ping from T12 and FUNC id 7 from T13 are both dead
+  afterwards (M6/M7), while the export survives for re-attach
+  (T16) and the same FUNC tag is fresh again (T18).
+- DETACH_ACK (T15) after DETACH is an accepted idempotent
+  clear, not a state error; the pair may arrive in either
+  order with the same end state.
+
+## Negative permutations
+
+Same bytes or minimal variants; zero mutation on every refusal
+(snapshot before/after), correct frame then still lands.
+
+| # | Script | Expected |
+|---|---|---|
+| M1 | T1–T6, then T8 (PONG, no ping outstanding) | `UnknownRequest` id 4, code 9 `VB_ERR_REQ_UNKNOWN` |
+| M2 | T1–T7, then PING tag 44 same nonce: `56 42 31 00 08 00 00 00 00 00 0c 00 2c 00 00 00 88 77 66 55 44 33 22 11` | `InflightFull` id 44, code 10 `VB_ERR_INFLIGHT_FULL`; slot keeps (4, nonce); T8 then completes |
+| M3 | T1–T7, then PING tag 4, nonce `0x99`: `56 42 31 00 08 00 00 00 00 00 0c 00 04 00 00 00 99 00 00 00 00 00 00 00` | `DuplicateRequest` id 4, code 5 (tag identity decides, nonce irrelevant) |
+| M4 | T1–T6, then PING tag 0: `56 42 31 00 08 00 00 00 00 00 0c 00 00 00 00 00 88 77 66 55 44 33 22 11` | `InvalidRequestId` id 0, code 5; slot stays empty |
+| M5 | T1–T7, then PONG tag 4, nonce+1: `56 42 31 00 08 00 00 00 00 00 0d 00 04 00 00 00 89 77 66 55 44 33 22 11` | `UnknownRequest` id 4, code 9; ping untouched; T8 then completes |
+| M6 | T1–T14, then late PONG tag 6: `56 42 31 00 08 00 00 00 00 00 0d 00 06 00 00 00 08 07 06 05 04 03 02 01` | `UnknownRequest` id 6, code 9 (detach forgot the ping) |
+| M7 | T1–T14, then T19 (late FUNC_RESP id 7) | `UnknownRequest` id 7, code 9 (detach forgot the table) |
+| M8 | T1–T4, then T15 (DETACH_ACK, nothing attached) | accepted idempotent clear; `exported`/`export_id` stand; T5 proceeds |
+| M9 | T10 as first frame / after T20 / after T21 | `BadState` code 5 / `BadState` code 5 / `TerminalClosed` code 5; HELLO / BYE_ACK still land after the first two |
+| M10 | T1–T13, then T20 (BYE with ping + FUNC outstanding) | `ByeAccepted`; slot and table erased with the move; T21 closes |
+
+Byte-level refusals for the new ops (codec layer, code 1
+`VB_ERR_MALFORMED` each; close disposition decision 4, open):
+
+| # | Case | Bytes (hex) |
+|---|---|---|
+| MR1 | PING below minimum, `len=7` | `56 42 31 00 07 00 00 00 00 00 0c 00 04 00 00 00 01 00 00 00 00 00 00` (23 B) |
+| MR2 | PING trailing byte, `len=9` (exact consumption) | `56 42 31 00 09 00 00 00 00 00 0c 00 04 00 00 00 01 00 00 00 00 00 00 00 00` (25 B) |
+| MR3 | DETACH below minimum, `len=3` | `56 42 31 00 03 00 00 00 00 00 07 00 08 00 00 00 01 00 00` (19 B) |
+| MR4 | DETACH_ACK trailing byte, `len=1` | `56 42 31 00 01 00 00 00 00 00 08 00 08 00 00 00 00` (17 B) |
+
+PONG mirrors MR1/MR2 with op `0d 00`. No tail-fit vector exists
+for any of these ops: payloads are fixed-layout, exact
+consumption is the only length judgement past the minimum.
+
+## Ready-to-paste script constants
+
+```rust
+// (direction is test-harness metadata: true = C->A, false = A->C)
+const SESSION_SCRIPT_2: &[(bool, &[u8])] = &[
+    (true, &[0x56, 0x42, 0x31, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00]), // T1 HELLO
+    (false, &[0x56, 0x42, 0x31, 0x00, 0x0c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00]), // T2 HELLO_ACK
+    (true, &[0x56, 0x42, 0x31, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x04, 0x00, 0x62, 0x6c, 0x6b, 0x30]), // T3 EXPORT
+    (false, &[0x56, 0x42, 0x31, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00]), // T4 EXPORT_ACK
+    (false, &[0x56, 0x42, 0x31, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00]), // T5 ATTACH
+    (true, &[0x56, 0x42, 0x31, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00]), // T6 ATTACH_ACK
+    (false, &[0x56, 0x42, 0x31, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x04, 0x00, 0x00, 0x00, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11]), // T7 PING
+    (true, &[0x56, 0x42, 0x31, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0d, 0x00, 0x04, 0x00, 0x00, 0x00, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11]), // T8 PONG
+    (false, &[0x56, 0x42, 0x31, 0x00, 0x0c, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x05, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xde, 0xad, 0xbe, 0xef]), // T9 FUNC_REQ
+    (true, &[0x56, 0x42, 0x31, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0b, 0x00, 0x05, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00]), // T10 ERR
+    (true, &[0x56, 0x42, 0x31, 0x00, 0x0a, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x05, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xca, 0xfe]), // T11 FUNC_RESP
+    (true, &[0x56, 0x42, 0x31, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x06, 0x00, 0x00, 0x00, 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01]), // T12 PING
+    (false, &[0x56, 0x42, 0x31, 0x00, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x07, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]), // T13 FUNC_REQ
+    (false, &[0x56, 0x42, 0x31, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07, 0x00, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00]), // T14 DETACH
+    (true, &[0x56, 0x42, 0x31, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x08, 0x00, 0x00, 0x00]), // T15 DETACH_ACK
+    (false, &[0x56, 0x42, 0x31, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x09, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00]), // T16 ATTACH
+    (true, &[0x56, 0x42, 0x31, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x09, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00]), // T17 ATTACH_ACK
+    (false, &[0x56, 0x42, 0x31, 0x00, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x07, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]), // T18 FUNC_REQ
+    (true, &[0x56, 0x42, 0x31, 0x00, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x07, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]), // T19 FUNC_RESP
+    (true, &[0x56, 0x42, 0x31, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x09, 0x00, 0x0a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]), // T20 BYE
+    (false, &[0x56, 0x42, 0x31, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x0a, 0x00, 0x00, 0x00]), // T21 BYE_ACK
+];
+```
+
+Test shape as script 1: decode → length validation →
+session/dispatch per frame, assert the transition column after
+every step, encode reproduces the bytes, M1–M10 as permutations
+with zero-mutation snapshots, MR1–MR4 as decode refusals, and a
+stream variant concatenating all 470 bytes.
+
+## Not pinned here (open decisions)
+
+- DETACH on a dead/unknown fh, and `fh = 0` on DETACH: the
+  contract names dead-fh DETACH `VB_ERR_FUNCTION_UNKNOWN = 7`,
+  a value judgement the value-free skeleton cannot make (it
+  accepts DETACH unconditionally in `Ready`); no byte vector
+  pins either until fh values are held by the session layer.
+- Whether ERR should complete the correlation it answers in a
+  future session layer: the skeleton pins no-consume (T10/T11);
+  changing that is a session-semantics decision, not a codec
+  one, and would flip T11's expectation.
+- DETACH_ACK tag echo (script convention, as script 1);
+  direction enforcement home (decision 6) — DETACH/PING/PONG/ERR
+  are either-direction ops, so this script is direction-legal
+  under any placement; ERR detail policy (decision 10);
+  close disposition for MR1–MR4 (decision 4).
