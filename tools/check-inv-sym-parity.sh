@@ -23,9 +23,13 @@
 #
 # Exit codes (identical to the checker's, so CI needs no translation):
 #   0  every pair IDENTICAL and the checker's tests pass
-#   1  a pair DIVERGENT (or the checker's tests fail, or --self-test failed)
-#   2  unusable input — unreadable/malformed table, two different suites, or a
-#      manifest line that does not name an existing table
+#   1  a pair DIVERGENT (or the checker's tests fail, or --self-test found a
+#      mutant/negative pair the checker did not discriminate)
+#   2  unusable input — unreadable/malformed table, two different suites, a
+#      manifest line that does not name an existing table, or a declared
+#      negative-control table that is missing from the tree (labelled
+#      MISSING-NEGATIVE-CONTROL; the discrimination legs may all have passed,
+#      but a control that cannot run is not a control — see pairs-negative.txt)
 #
 # `--self-test` is the reason this is a gate and not a formality: for every
 # manifest pair it builds two mutated copies of the first table — a flipped
@@ -227,6 +231,7 @@ PY
         fi
     done
     # Declared negative-control pairs: real tables that must diverge.
+    missing_negative=0
     if [[ -f "$negative_manifest" ]]; then
         while IFS= read -r line; do
             line="${line%%#*}"
@@ -241,8 +246,8 @@ PY
             [[ "$b" = /* ]] || b="$project_root/$b"
             for path in "$a" "$b"; do
                 if [[ ! -f "$path" ]]; then
-                    echo "   $fn: negative pair names a missing table: $path" >&2
-                    failures=$((failures + 1))
+                    echo "   $fn: MISSING-NEGATIVE-CONTROL table: ${path#"$project_root"/}" >&2
+                    missing_negative=$((missing_negative + 1))
                 fi
             done
             [[ -f "$a" && -f "$b" ]] || continue
@@ -262,7 +267,18 @@ PY
     echo
     if (( failures > 0 )); then
         echo "FAIL: gate self-test — $failures check(s) did not catch what they must" >&2
+        (( missing_negative > 0 )) && \
+            echo "FAIL: gate self-test — additionally $missing_negative declared negative-control table(s) missing (MISSING-NEGATIVE-CONTROL)" >&2
         exit 1
+    fi
+    if (( missing_negative > 0 )); then
+        # Distinct from a discrimination failure: every mutant leg above was
+        # caught, but a declared control could not run at all because its
+        # tables are absent from the tree. That is unusable input (exit 2),
+        # not evidence the checker is blind — and not a pass either. What the
+        # owning lane must land is documented in pairs-negative.txt.
+        echo "FAIL: gate self-test — MISSING-NEGATIVE-CONTROL: $missing_negative declared table(s) absent from the tree; discrimination legs passed but the declared control did not run (see conformance/parity/pairs-negative.txt)" >&2
+        exit 2
     fi
     echo "PASS: gate self-test — every listed function is discriminated (1 divergent, 2 refused, negative pairs divergent)"
     exit 0
