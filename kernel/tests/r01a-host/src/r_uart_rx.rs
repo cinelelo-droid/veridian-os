@@ -193,6 +193,25 @@ mod tests {
         assert!(repo_root().join(SCRIPT).exists(), "smoke script missing");
     }
 
+    /// `uart_drain_rx` has two callers (IRQ rx worker + provider poll);
+    /// the SPSC ring and the global `ECHO` need a single producer, so the
+    /// drain must stay behind the `DRAIN_BUSY` try-lock.
+    #[test]
+    fn rx_drain_single_producer_guard() {
+        let con: String = read_anchor(CONSOLE)
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        for needle in [
+            "staticDRAIN_BUSY:AtomicBool",
+            "DRAIN_BUSY.compare_exchange(false,true,",
+            "DRAIN_BUSY.store(false,Ordering::Release)",
+            "fnuart_drain_rx_exclusive()->u32",
+        ] {
+            assert!(con.contains(needle), "drain lost its guard {needle:?}");
+        }
+    }
+
     /// Doc + ledger + END admission per lane convention.
     #[test]
     fn lane_bookkeeping() {

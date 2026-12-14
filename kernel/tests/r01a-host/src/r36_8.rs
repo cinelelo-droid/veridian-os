@@ -139,6 +139,31 @@ mod tests {
         crate::iommu::test_install_iommu_unit(unit);
     }
 
+    // Re-aim (orch4-triage): 4d0bd03ab (w25-fix-pci-config F-PCI) made the MSI bind
+    // door validate the table index against the function's declared vector count,
+    // read through the ECAM door; seed that config space like r36_3.rs.
+    const ECAM_BASE: u64 = 0xE000_0000;
+
+    fn seed_msi_caps(bdf: (u8, u8, u8)) {
+        let mut shadow = crate::pci::ecam::ECAM_TEST_SHADOW.lock();
+        let phys = ECAM_BASE + ((bdf.1 as u64) << 15) + ((bdf.2 as u64) << 12) + 0xB0;
+        // MSI-X table size 3 -> 4 vectors.
+        shadow.push((phys, 3u32 << 16)).expect("shadow slot");
+    }
+
+    fn install_door_mcfg() {
+        let mut entries = heapless::Vec::new();
+        entries
+            .push(crate::acpi::mcfg::McfgEntry {
+                base_address: ECAM_BASE,
+                segment_group: 0,
+                start_bus: 0,
+                end_bus: 0xff,
+            })
+            .expect("one mcfg entry");
+        crate::pci::ecam::install_door_mcfg(&crate::acpi::mcfg::McfgTable { entries });
+    }
+
     /// The shared-state surface the pin mutates — reset on entry/exit.
     struct MsiFixture;
     impl MsiFixture {
@@ -151,6 +176,9 @@ mod tests {
             }
             crate::iommu::test_reset_iommu_manager();
             CDT.lock().init(2048);
+            install_door_mcfg();
+            crate::pci::ecam::ECAM_TEST_SHADOW.lock().clear();
+            seed_msi_caps(MSI_BDF);
             MsiFixture
         }
     }
@@ -163,6 +191,7 @@ mod tests {
                 crate::syscall::msi_vector_free(vector);
             }
             crate::iommu::test_reset_iommu_manager();
+            crate::pci::ecam::ECAM_TEST_SHADOW.lock().clear();
         }
     }
 

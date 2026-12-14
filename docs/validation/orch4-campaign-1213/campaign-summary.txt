@@ -1,0 +1,20 @@
+boot-campaign summary
+campaign_sha: 49c13f57f807d91c53fe069d9c7d8213c7863667
+head_sha: 49c13f57f807d91c53fe069d9c7d8213c7863667
+esp: /home/user/tgt-camp/campaigns/49c13f57f807-20261213-194906/runs/run-001/runs-root/boot-smoke-20261213-194906/esp
+slot: 3
+accel: tcg
+evidence: TCG-local
+started: 2026-12-13T19:49:06+00:00
+finished: 2026-12-13T19:59:18+00:00
+requested_boots: 20
+completed_boots: 20
+pass: 20
+boot_fail: 0
+harness_fail: 0
+pass_rate: 100.0%
+failure_signatures:
+  none
+failures (run class signature serial_log):
+  none
+results_tsv: /home/user/tgt-camp/campaigns/49c13f57f807-20261213-194906/results.tsv

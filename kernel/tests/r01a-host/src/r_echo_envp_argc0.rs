@@ -37,7 +37,7 @@ mod tests {
         for needle in [
             "let (bare, arg) = match arg.strip_prefix(\"--bare\") {",
             "if bare && (name.is_empty() || !tail.is_empty()) {",
-            "run --bare <name> - spawn with no argv/envp through the pm door",
+            "usage: run --bare <name>", // Re-aim (orch4-help): was `run --bare <name> - spawn ...`
             "libveridian::syscalls::spawn_run(ep, name)",
             "libveridian::syscalls::spawn_runv(ep, name, &argv[..argc], &envp[..envc])",
         ] {

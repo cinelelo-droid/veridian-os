@@ -1,0 +1,20 @@
+boot-campaign summary
+campaign_sha: b6546f778dd9005e4c25e30e08fdf1947a6103cc
+head_sha: b6546f778dd9005e4c25e30e08fdf1947a6103cc
+esp: /home/user/veridian-os/target-boot/campaigns/b6546f778dd9-20261214-074628/runs/run-001/runs-root/boot-smoke-20261214-074628/esp
+slot: 3
+accel: tcg
+evidence: TCG-local
+started: 2026-12-14T07:46:28+00:00
+finished: 2026-12-14T08:10:05+00:00
+requested_boots: 50
+completed_boots: 50
+pass: 50
+boot_fail: 0
+harness_fail: 0
+pass_rate: 100.0%
+failure_signatures:
+  none
+failures (run class signature serial_log):
+  none
+results_tsv: /home/user/veridian-os/target-boot/campaigns/b6546f778dd9-20261214-074628/results.tsv

@@ -238,11 +238,19 @@ mod tests {
                 body.contains("VFS_NAME_CAP"),
                 "{f} lacks the VFS_NAME_CAP gate — A-S1-3 not fixed"
             );
+            // Re-aim (orch4-disk): cmd_rm/cmd_append now route the refusal
+            // through `name_cap_refuse(` (L2 2.4: `disk:` gets `name too
+            // long`); the shared text lives in that helper.
             assert!(
-                body.contains("exceedsthe32-bytewirebound"),
+                body.contains("exceedsthe32-bytewirebound")
+                    || body.contains("name_cap_refuse("),
                 "{f} lost the shared gate text"
             );
         }
+        assert!(
+            region(&src, "fn name_cap_refuse(").contains("exceedsthe32-bytewirebound"),
+            "name_cap_refuse lost the shared gate text"
+        );
         let run = region(&src, "fn cmd_run(");
         for needle in [
             "sc::SPAWN_MAX_NAME_BYTES",

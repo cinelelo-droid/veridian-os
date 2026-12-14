@@ -11,6 +11,52 @@ use crate::cap::capability::ObjectHandle;
 use crate::sched::scheduler::{ThreadEntry, MAX_THREADS, THREADS};
 use crate::sched::tcb::{BlockedOn, ThreadState};
 
+/// orch4-smprace: the SYS_CALL door rendezvous runs under TWO separate
+/// `CAP_SPACE` holds -- `ipc_endpoint_call_pop_checked` (pop a waiting
+/// receiver) and, only when that found none, `IpcEndpoint::send` (queue
+/// the caller). On one CPU nothing runs between them (syscalls run at
+/// IF=0). With receivers on other CPUs a receiver can enqueue itself in
+/// that window; `send` then popped it and returned `Delivered`, which the
+/// door's fallback treats as "send failed": the receiver stayed
+/// `BlockedOnReceive`, unlinked from every queue and never woken (a server
+/// stranded for good -- the console provider under `--smp 4`).
+///
+/// The empty pop stamps this CPU's slot with the endpoint; the `send`
+/// that follows on the same CPU consumes the stamp and, when a receiver
+/// is now waiting, pops nothing and requests a retry instead: the
+/// dispatch wrapper re-runs the (side-effect free so far) CALL, whose
+/// first hold now pops the receiver. Slots are cleared at every syscall
+/// exit, so a stamp never outlives its syscall.
+const CALL_FALLBACK_SLOTS: usize = 8;
+static CALL_FALLBACK_EP: [core::sync::atomic::AtomicU64; CALL_FALLBACK_SLOTS] =
+    [const { core::sync::atomic::AtomicU64::new(0) }; CALL_FALLBACK_SLOTS];
+static CALL_RETRY: [core::sync::atomic::AtomicBool; CALL_FALLBACK_SLOTS] =
+    [const { core::sync::atomic::AtomicBool::new(false) }; CALL_FALLBACK_SLOTS];
+
+#[inline]
+fn call_fallback_key(handle: ObjectHandle) -> u64 {
+    (handle.id << 32) | u64::from(handle.generation)
+}
+
+/// orch4-smprace: did the last CALL fallback on this CPU ask for a retry?
+/// Consumes the request.
+pub fn take_call_retry() -> bool {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    CALL_RETRY
+        .get(cpu)
+        .is_some_and(|slot| slot.swap(false, core::sync::atomic::Ordering::AcqRel))
+}
+
+/// orch4-smprace: syscall-exit reset of this CPU's CALL fallback stamp and
+/// retry request.
+pub fn clear_call_fallback() {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    if let (Some(ep), Some(retry)) = (CALL_FALLBACK_EP.get(cpu), CALL_RETRY.get(cpu)) {
+        ep.store(0, core::sync::atomic::Ordering::Release);
+        retry.store(false, core::sync::atomic::Ordering::Release);
+    }
+}
+
 /// Popped peer descriptor carrying the slot index and the generation that was
 /// current at the moment the peer was removed from the queue.
 #[derive(Debug, Clone, Copy)]
@@ -1439,8 +1485,43 @@ impl IpcEndpoint {
         self.last_received.take()
     }
 
+    /// orch4-smprace: stamp this CPU's CALL fallback slot -- the CALL
+    /// door's receiver pop found this endpoint empty (see
+    /// `CALL_FALLBACK_EP`).
+    pub(crate) fn arm_call_fallback(&self) {
+        let cpu = crate::mm::tlb::current_cpu_index();
+        if let Some(slot) = CALL_FALLBACK_EP.get(cpu) {
+            slot.store(
+                call_fallback_key(self.self_handle),
+                core::sync::atomic::Ordering::Release,
+            );
+        }
+    }
+
+    /// orch4-smprace: consume this CPU's stamp; true when it names this
+    /// endpoint (a NONE-handle endpoint never matches).
+    fn take_call_fallback(&self) -> bool {
+        let cpu = crate::mm::tlb::current_cpu_index();
+        let key = call_fallback_key(self.self_handle);
+        key != 0
+            && CALL_FALLBACK_EP
+                .get(cpu)
+                .is_some_and(|slot| slot.swap(0, core::sync::atomic::Ordering::AcqRel) == key)
+    }
+
     pub fn send(&mut self, sender_idx: usize, msg: MessageRegisters, badge: u64) -> SendResult {
         self.last_delivered = None;
+        // orch4-smprace: the CALL door's second hold. A receiver that
+        // queued since the empty pop is never popped here (the door's
+        // fallback cannot deliver to it); nothing is mutated and the
+        // dispatch wrapper re-runs the CALL.
+        if self.take_call_fallback() && self.peek_recv_candidate().is_some() {
+            let cpu = crate::mm::tlb::current_cpu_index();
+            if let Some(slot) = CALL_RETRY.get(cpu) {
+                slot.store(true, core::sync::atomic::Ordering::Release);
+            }
+            return SendResult::WouldBlock;
+        }
         if let Some(receiver) = self.pop_recv() {
             // Receiver is waiting — deliver directly
             let mut delivered_msg = msg;

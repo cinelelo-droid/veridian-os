@@ -29,7 +29,7 @@
 //!     `insert_cap_slot` funnel caller counted, the generation
 //!     machinery's `checked_add`→`GEN_RETIRED` shape, the CDT
 //!     worklist's 2048 bound, the retype whitelist's `count==1` arms
-//!     and the absent `CapType::Untyped` arm;
+//!     and the bounded `CapType::Untyped` arm (orch4-passo2);
 //!   * the conformant surfaces' anchors hold (mint ∩-only + GRANT +
 //!     Authority reject, `cap_names_live_object` per-table gen-exact,
 //!     `ensure_root_cdt_node` funnel stamping, deposit Authority ban /
@@ -464,8 +464,8 @@ mod tests {
     }
 
     /// Retype whitelist: `validate_retype_request` rejects `count != 1`
-    /// per allowed type and `CapType::Untyped` has no arm (nested
-    /// untypeds impossible).
+    /// per allowed type; the `CapType::Untyped` arm (orch4-passo2) is bounded
+    /// to count=1 and size_bits 12..=22 (pm per-band sub-Untyped arenas).
     #[test]
     fn retype_whitelist_count_one_and_no_nested_untyped() {
         let space = read_anchor(CAPSPACE);
@@ -475,10 +475,22 @@ mod tests {
             assert!(body.contains(ty), "retype whitelist lost {}", ty);
         }
         assert!(body.contains("count=1 only"));
-        // The Untyped arm must not exist inside the validator.
+        // Re-aim (orch4-passo2, aprovado pelo Leo 14/12): the validator now
+        // carries a bounded sub-Untyped arm for the pm's per-band arenas.
+        // It must stay count=1 and size_bits 12..=22 (4 KiB..=4 MiB).
+        let ut = body
+            .find("CapType::Untyped =>")
+            .expect("sub-Untyped retype arm missing");
+        let ut_arm = &body[ut..ut + 400.min(body.len() - ut)];
+        assert!(ut_arm.contains("if count != 1"), "sub-Untyped arm lost count=1");
         assert!(
-            !body.contains("CapType::Untyped =>"),
-            "retype whitelist gained an Untyped arm — nested-untyped class reopened"
+            ut_arm.contains("(12..=22).contains(&object_size_bits)"),
+            "sub-Untyped arm lost its 12..=22 size bound"
+        );
+        // Orch4 hardening: nested sub-Untyped retype is refused fail-closed.
+        assert!(
+            space.contains("nested Untyped retype refused"),
+            "nested-Untyped refusal text missing from space.rs"
         );
     }
 

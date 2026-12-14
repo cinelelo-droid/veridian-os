@@ -348,10 +348,13 @@ mod tests {
         assert_eq!(pick(0x4020_0000, 0x20_0000), 21, "2 MiB-aligned");
         assert_eq!(pick(0x4000_2000, 0x1FFE_0000), 12, "sub-2MiB phys");
         assert_eq!(pick(0x4000_1000, 0x20_0000), 12, "page-aligned only");
-        // A sub-page phys still returns 12 — the floor never refuses;
-        // alignment is the declare-time gate's problem, not the
-        // enumerator's.
-        assert_eq!(pick(0x4000_0800, 0x1000), 12, "the floor never errors");
+        // Re-aim (orch4-triage): dd71ad8b4 (corr-w25-shared F-SHR-4) makes
+        // iomem_chunk_size_bits refuse (assert) a phys off the 4 KiB grid instead of
+        // flooring to 12; the pub boundary defends itself.
+        assert!(
+            std::panic::catch_unwind(|| pick(0x4000_0800, 0x1000)).is_err(),
+            "a sub-page phys is refused, not floored"
+        );
         assert_eq!(pick(0x4000_0000, 0x1000), 12, "remaining < granule");
         // Exhaustive sweep: over a (phys-alignment × remaining) grid the
         // result is ALWAYS in the admitted set — a size_bits outside

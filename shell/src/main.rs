@@ -36,7 +36,7 @@
 use core::panic::PanicInfo;
 use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::ipc::ServiceName;
-use libveridian::syscalls::{cnode_revoke, print, yield_now};
+use libveridian::syscalls::{cnode_revoke, print as sys_print, yield_now};
 use veridian_shared::assist_contract as ac;
 use veridian_shared::assist_toolcall as tc;
 use veridian_shared::console_contract as cc;
@@ -56,9 +56,91 @@ use veridian_shared::slot_layout::{
 use veridian_shared::spawn_contract as sc;
 use userland_rt::{
     call_words, corroborate_ddenv_zero, d3_pull_word, entry_rdi, halt, lookup_service,
-    next_word, park, print_dec, print_hex, pull_bounded, register_service,
+    next_word, park, pull_bounded, register_service,
     spawn_pull_word, spawn_wait_with, toolcall, PullDrain, PullWord, SpawnWait,
 };
+
+// ── quiet mode (interactive sessions) ─────────────────────────────
+//
+// The `[SHELL] ...` rows are harness markers on the COM1 debug channel;
+// several are written in pieces with the newline arriving only after the
+// command's own output, so on a human terminal they splice into the data
+// (`[SHELL] head name=e n=1one`). `quiet on` drops them at the source:
+// every `print` that starts a `[SHELL]` row is swallowed up to and
+// including that row's newline. Default is OFF, so scripted boots, the
+// smoke and every pin see byte-identical markers; the interactive attach
+// tool turns it on after the first prompt.
+static mut QUIET: line_edit::Quiet = line_edit::Quiet::new();
+
+fn print(s: &str) -> u64 {
+    let q = unsafe { &mut *(&raw mut QUIET) };
+    if !q.is_on() {
+        return sys_print(s);
+    }
+    let mut i = 0;
+    while i < s.len() {
+        let e = match s.as_bytes()[i..].iter().position(|&c| c == b'\n') {
+            Some(p) => i + p + 1,
+            None => s.len(),
+        };
+        let seg = &s[i..e];
+        if !q.swallow(seg) {
+            sys_print(seg);
+        }
+        i = e;
+    }
+    0
+}
+
+fn print_dec(mut v: u64) {
+    let mut b = [0u8; 20];
+    let mut i = 20usize;
+    loop {
+        i -= 1;
+        b[i] = b'0' + (v % 10) as u8;
+        v /= 10;
+        if v == 0 {
+            break;
+        }
+    }
+    print(core::str::from_utf8(&b[i..]).unwrap_or("?"));
+}
+
+fn print_hex(v: u64) {
+    let mut b = [0u8; 16];
+    for i in 0..16 {
+        b[i] = b"0123456789abcdef"[((v >> ((15 - i) * 4)) & 0xf) as usize];
+    }
+    print(core::str::from_utf8(&b).unwrap_or("?"));
+}
+
+/// `quiet [on|off]` - hide/show the `[SHELL]` harness rows.
+fn cmd_quiet(con: u64, arg: Option<&str>) {
+    match arg.map(str::trim) {
+        None | Some("") => con_line(
+            con,
+            if unsafe { (*(&raw const QUIET)).is_on() } { "quiet: on" } else { "quiet: off" },
+        ),
+        Some("on") => {
+            print("[SHELL] quiet on\n");
+            unsafe { (*(&raw mut QUIET)).set(true) };
+            con_line(con, "quiet: on (debug rows hidden)");
+        }
+        Some("off") => {
+            unsafe { (*(&raw mut QUIET)).set(false) };
+            con_line(con, "quiet: off");
+        }
+        _ => refuse_line(con, "usage: quiet [on|off]"),
+    }
+}
+
+/// `cd` - there are no directories; say so instead of `unknown command`.
+fn cmd_cd(con: u64) {
+    refuse_line(
+        con,
+        "cd: no directories here - the namespace is flat (pwd = /); use the prefixes tmp: (RAM) and disk: (persistent), e.g. ls tmp:",
+    );
+}
 
 #[panic_handler]
 fn panic_handler(_info: &PanicInfo) -> ! {
@@ -575,7 +657,7 @@ fn push_dec_lim(buf: &mut [u8], n: usize, v: u64, clip: &mut bool) -> usize {
 #[inline(never)]
 fn cmd_run(con: u64, arg: Option<&str>) {
     let Some(arg) = arg else {
-        refuse_line(con, "run <name> [args...] - spawn user-<name>.elf through the pm door");
+        refuse_line(con, "usage: run [--bare] <name> [args...]");
         return;
     };
     let arg = arg.trim();
@@ -592,7 +674,7 @@ fn cmd_run(con: u64, arg: Option<&str>) {
         None => (arg, ""),
     };
     if bare && (name.is_empty() || !tail.is_empty()) {
-        refuse_line(con, "run --bare <name> - spawn with no argv/envp through the pm door");
+        refuse_line(con, "usage: run --bare <name>");
         return;
     }
     // corr/shell-envp-r2 (R-SER1-1): the name and every argv token
@@ -837,7 +919,7 @@ fn pm_kill_report(con: u64, ep: u64, pid: u64) {
 /// `kill <pid>` - pm door KILL: terminate a spawned program domain.
 fn cmd_kill(con: u64, arg: Option<&[u8]>) {
     let Some(pid) = parse_pid(arg) else {
-        refuse_line(con, "kill <pid> - pm door: terminate a spawned program");
+        refuse_line(con, "usage: kill <pid>");
         return;
     };
     let Some(ep) = pm_open() else {
@@ -851,7 +933,7 @@ fn cmd_kill(con: u64, arg: Option<&[u8]>) {
 /// `status <pid>` - pm door STATUS: one proc row, sweep-fresh.
 fn cmd_status(con: u64, arg: Option<&[u8]>) {
     let Some(pid) = parse_pid(arg) else {
-        refuse_line(con, "status <pid> - pm door: one proc row (sweep-fresh)");
+        refuse_line(con, "usage: status <pid>");
         return;
     };
     let Some(ep) = pm_open() else {
@@ -1285,6 +1367,7 @@ fn fs_open(service: &str) -> Option<u64> {
     // F-SHELL-1-2: the bound epoch notes its provider so `vfs_bye`
     // can tell whether a close lands on a run-held session.
     userland_rt::d3_epoch_note(ep, service);
+    unsafe { DISK_NS = service == "blkfs"; }
     Some(ep)
 }
 
@@ -1292,6 +1375,56 @@ fn fs_open(service: &str) -> Option<u64> {
 /// v1 untyped ERR / syscall-failure sentinels)?
 fn fs_is_err(w: u64) -> bool {
     w & 0xffff_ffff == D3_OP_ERR || w == u64::MAX || w == u64::MAX - 1
+}
+
+/// L2 2.4: set by `fs_open` — true while the last-bound provider is the
+/// persistent `disk:` namespace (blkfs). Gates the plain-language error
+/// lines below; tmp:/blk: keep the `verb: err <tag>` alphabet.
+static mut DISK_NS: bool = false;
+
+/// Plain-language text for a typed D3 refusal on `disk:` (None = keep
+/// the generic `err <tag>` form). `no-space` and `file-too-large` are
+/// the same extent-full condition in the fixed-extent D2 format.
+fn disk_err_text(code: u64) -> Option<&'static [u8]> {
+    use veridian_shared::d3_contract::{
+        D3_VFS_ERR_FILE_TOO_LARGE, D3_VFS_ERR_IO, D3_VFS_ERR_NOT_FOUND, D3_VFS_ERR_NO_SPACE,
+        D3_VFS_ERR_TOO_MANY_FILES,
+    };
+    match code {
+        D3_VFS_ERR_NOT_FOUND => Some(b"file not found"),
+        D3_VFS_ERR_NO_SPACE => Some(b"disk full"),
+        D3_VFS_ERR_TOO_MANY_FILES => Some(b"too many files"),
+        D3_VFS_ERR_FILE_TOO_LARGE => Some(b"file too large"),
+        D3_VFS_ERR_IO => Some(b"disk i/o error"),
+        _ => None,
+    }
+}
+
+/// `<verb>: <text>` on the console + the COM1 marker pinning the code.
+fn disk_err_print(con: u64, verb: &str, code: u64, text: &[u8]) {
+    fail();
+    con_write(con, verb.as_bytes());
+    con_write(con, b": ");
+    con_write(con, text);
+    con_write(con, b"\r\n");
+    print("[SHELL] ");
+    print(verb);
+    print(" err code=");
+    print_dec(code);
+    print(" tag=");
+    print(core::str::from_utf8(fs_err_tag(code)).unwrap_or("err"));
+    print("\n");
+}
+
+/// Name over the wire bound — one line, `disk:` gets the plain form.
+fn name_cap_refuse(con: u64, verb: &str, svc: &str) {
+    if svc == "blkfs" {
+        con_write(con, verb.as_bytes());
+        refuse_line(con, ": name too long");
+    } else {
+        con_write(con, verb.as_bytes());
+        refuse_line(con, ": name exceeds the 32-byte wire bound");
+    }
 }
 
 /// The closed ERR alphabet as printable tags - the log line and the
@@ -1319,8 +1452,13 @@ fn fs_err_tag(code: u64) -> &'static [u8] {
 /// a COM1 marker pinning the raw code. No-op on success-ish words.
 #[inline(never)]
 fn fs_err_show(con: u64, cmd: &str, w: u64) {
-    fail();
     let code = d3_vfs_err_code(w);
+    if unsafe { DISK_NS } {
+        if let Some(t) = disk_err_text(code) {
+            return disk_err_print(con, cmd, code, t);
+        }
+    }
+    fail();
     con_write(con, cmd.as_bytes());
     con_write(con, b": err ");
     con_write(con, fs_err_tag(code));
@@ -1798,7 +1936,7 @@ fn cmd_cat(con: u64, name: Option<&str>) {
     };
     let (svc, path) = resolve_ns(name);
     if path.len() > VFS_NAME_CAP || path.is_empty() {
-        refuse_line(con, "cat: name exceeds the 32-byte wire bound");
+        name_cap_refuse(con, "cat", svc);
         return;
     }
     let Some(ep) = fs_open(svc) else {
@@ -1851,7 +1989,7 @@ fn cmd_write(con: u64, arg: Option<&str>) {
         return;
     }
     if path.len() > VFS_NAME_CAP || path.is_empty() {
-        refuse_line(con, "write: name exceeds the 32-byte wire bound");
+        name_cap_refuse(con, "write", svc);
         return;
     }
     let Some(ep) = fs_open(svc) else {
@@ -1922,7 +2060,7 @@ fn cmd_append(con: u64, arg: Option<&str>) {
         return;
     }
     if path.len() > VFS_NAME_CAP || path.is_empty() {
-        refuse_line(con, "append: name exceeds the 32-byte wire bound");
+        name_cap_refuse(con, "append", svc);
         return;
     }
     let Some(ep) = fs_open(svc) else {
@@ -1993,7 +2131,7 @@ fn cmd_rm(con: u64, name: Option<&str>) {
         return;
     }
     if path.len() > VFS_NAME_CAP || path.is_empty() {
-        refuse_line(con, "rm: name exceeds the 32-byte wire bound");
+        name_cap_refuse(con, "rm", svc);
         return;
     }
     let Some(ep) = fs_open(svc) else {
@@ -2075,6 +2213,11 @@ fn split_two(arg: Option<&str>) -> Option<(&str, &str)> {
 /// for callers that hold the code rather than the raw word.
 #[inline(never)]
 fn u13_err(con: u64, verb: &str, code: u64) {
+    if unsafe { DISK_NS } {
+        if let Some(t) = disk_err_text(code) {
+            return disk_err_print(con, verb, code, t);
+        }
+    }
     fail();
     let tag = fs_err_tag(code);
     con_write(con, verb.as_bytes());
@@ -13664,6 +13807,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
     let mut dirty = false;
     let mut quit_warned = false;
     print("[SHELL] edit repl\n");
+    con_line(con, "ed: p print, l list, N goto, a/i add/insert (end with a lone .), d delete, s/OLD/NEW/, w save, q quit (q twice drops changes)");
     let mut eline = [0u8; EDIT_MAX_LINE];
     'repl: loop {
         let _ = con_write(con, EDIT_PROMPT);
@@ -13912,9 +14056,10 @@ const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
-    con_line(con, "  ls / ls tmp: / ls blk: - enumerate (D3_VFS v2)");
+    con_line(con, "  help|? - this list; ed = edit; exit = quit; hello - greeting row; pwd - namespace root; mounts - provider status");
+    con_line(con, "  ls [tmp:|blk:|disk:|<name>..] - enumerate (D3_VFS v2); bare = vfs + tmpfs (ls disk: for the persistent disk)");
     con_line(con, "  cat/stat <name> / tail [-n N] <name> - read path (bare=blk, tmp:=tmpfs)");
-    con_line(con, "  write/append/rm tmp:<file> / echo <text> [> tmp:f|>> tmp:f] - tmpfs write path (blk:=ro)");
+    con_line(con, "  write/append/rm tmp:<file> / echo <text> [> tmp:f|>> tmp:f] - tmpfs write path (blk:=ro); disk:<file> works too; write/append add NO newline, echo does");
     con_line(con, "  cp/mv <src> tmp:<file> - copy/move (no clobber; mv deletes src)");
     con_line(con, "  grep <pat> <name> - substring match over bulk read");
     con_line(con, "  mkdir/touch/rmdir tmp:<name> - flat dir verbs (rmdir refuses non-empty)");
@@ -13957,11 +14102,13 @@ fn cmd_help(con: u64) {
     con_line(con, "  getopts <spec> <name> [args] - option scan into vars: OPTIND/OPTARG, ':' silent + '?' reporting");
     con_line(con, "  od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N n] [-j n] / hexdump|xxd [-C] / strings [-n N] [-t x|d|o|n] <name> - byte views");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
-    con_line(con, "  run <name> [args] - pm door: spawn name.elf, wait for its exit code");
+    con_line(con, "  tool|toolrep|toolseq <call|text> - run a [[tool:..]] call / repeat it / walk a tag sequence");
+    con_line(con, "  run [--bare] <name> [args] - pm door: spawn name.elf, wait for its exit code");
     con_line(con, "  kill <pid> - pm door: terminate a spawned program");
     con_line(con, "  status <pid> - pm door: one proc row (sweep-fresh)");
     con_line(con, "  ps/domains - pm door LIST + band budget; probe fallback");
-    con_line(con, "  quit - release the console epoch and park (not a shutdown)");
+    con_line(con, "  quit|exit - release the console epoch and park (not a shutdown; then Ctrl-] leaves QEMU)");
+    con_line(con, "  quiet [on|off] - hide/show the [SHELL] debug rows (interactive sessions turn it on); cd - refused: flat namespace");
 }
 
 #[inline(never)]
@@ -14145,8 +14292,15 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
     print(name);
     print("\n");
     match name {
-        "help" | "?" => cmd_help(con),
+        "help" | "?" => {
+            if arg.is_some_and(|a| !a.is_empty()) {
+                refuse_line(con, "usage: help");
+            } else {
+                cmd_help(con)
+            }
+        }
         "echo" => cmd_echo(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "hello" if arg.is_some_and(|a| !a.is_empty()) => refuse_line(con, "usage: hello"),
         "hello" => con_line(con, "hello from shell.elf - native userland"),
         "ls" => cmd_ls(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "cat" => cmd_cat(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
@@ -14296,9 +14450,17 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "run" => cmd_run(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "kill" => cmd_kill(con, arg),
         "status" => cmd_status(con, arg),
+        "ps" | "domains" | "mounts" | "pwd" | "quit" | "exit"
+            if arg.is_some_and(|a| !a.is_empty()) =>
+        {
+            con_write(con, b"usage: ");
+            refuse_line(con, name);
+        }
         "ps" | "domains" => cmd_ps(con),
         "mounts" => cmd_mounts(con),
         "pwd" => cmd_pwd(con),
+        "cd" => cmd_cd(con),
+        "quiet" => cmd_quiet(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "quit" | "exit" => return false,
         "" => {}
         _ => {
@@ -17435,6 +17597,10 @@ pub extern "C" fn rust_entry() -> ! {
             con_line(
                 con,
                 "shell: console epoch released, parking (not a shutdown)",
+            );
+            con_line(
+                con,
+                "shell parked - this session no longer reads input; press Ctrl-] to leave QEMU",
             );
             con_flush(con);
             let _ = call_words(

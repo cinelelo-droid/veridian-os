@@ -1943,6 +1943,9 @@ pub unsafe extern "C" fn vmexit_stub() {
     // address, so the struct declares r15 first. The handler receives the
     // block as `rdi = rsp`.
     core::arch::naked_asm!(
+        // Defensive: VM-exit loads RFLAGS=0x2 (DF=0) by hardware, but make
+        // the SysV DF=0 contract unconditional before any call into Rust.
+        "cld",
         "push rax",
         "push rbx",
         "push rcx",

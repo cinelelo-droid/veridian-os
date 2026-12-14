@@ -24,7 +24,7 @@ name: host
 
 on:
   push:
-    branches: [main, master, 'hoplite/**']
+    branches: [main, master, integration-next, 'hoplite/**']
   pull_request:
 
 permissions:
@@ -160,7 +160,8 @@ jobs:
         with:
           toolchain: nightly-2026-09-02
           components: rust-src, llvm-tools-preview
-          targets: x86_64-unknown-none
+          # The bootloader member is checked for x86_64-unknown-uefi.
+          targets: x86_64-unknown-none, x86_64-unknown-uefi
       - name: Cache cargo
         uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
@@ -173,9 +174,11 @@ jobs:
       # The image build is the only other thing that compiles every member in
       # its manifest configuration, and it is the slowest step in the loop.
       # This job is the cheap front-run: kernel + init + bootloader + every
-      # declared member, by name, offline.
+      # declared member, by name. Not --offline: a cold cache has no
+      # registry crates (heapless, build-std deps) and every member failed
+      # resolution in milliseconds.
       - name: Check every manifest member in its declared configuration
-        run: tools/check-manifest-features.sh --offline
+        run: tools/check-manifest-features.sh
 
 
   crate-tests:

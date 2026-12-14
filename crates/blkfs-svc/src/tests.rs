@@ -22,6 +22,13 @@ struct Guard;
 impl Drop for Guard { fn drop(&mut self) { LOCK.store(false, Ordering::Release); } }
 fn excl(wipe: bool) -> Guard {
     while LOCK.swap(true, Ordering::Acquire) { core::hint::spin_loop(); }
+    reboot_domain(wipe);
+    Guard
+}
+/// Novo arranque do dominio sobre o mesmo disco, SEM largar o LOCK:
+/// largar o guard a meio de um teste deixava outro teste apagar/escrever
+/// o DISK partilhado antes do "segundo boot" (falha intermitente no CI).
+fn reboot_domain(wipe: bool) {
     if wipe { unsafe { (&mut *(&raw mut DISK)).fill(0) } }
     // sessoes/fds limpos (remount = novo arranque do dominio)
     unsafe {
@@ -29,7 +36,6 @@ fn excl(wipe: bool) -> Guard {
         *(&raw mut TFDS) = [[None; D3_VFS_MAX_FDS]; D3_VFS_MAX_SESSIONS];
     }
     install_disk(rd, wr, SECTORS as u32);
-    Guard
 }
 
 struct NoDoor;
@@ -110,8 +116,7 @@ fn format_then_write_read_remount_delete() {
     assert_eq!(&rows[..1], b"f");
     assert_eq!(u64::from_le_bytes(rows[32..40].try_into().unwrap()), 130);
     // "segundo boot": novo arranque do dominio sobre o mesmo disco
-    drop(_g);
-    let _g = excl(false);
+    reboot_domain(false);
     assert_eq!(mount_or_format(), Ok(false));
     assert_eq!(call(D3_VFS_HELLO, &[]), D3_OP_ACK);
     assert_eq!(cat("f", text.len()), text);
@@ -180,4 +185,59 @@ fn corrupt_region_fails_closed() {
     assert!(geometry().is_none());
     assert_eq!(call(D3_VFS_HELLO, &[]), D3_OP_ACK);
     assert_eq!(call(D3_VFS_OPEN, &name_words("a")), d3_vfs_err(D3_VFS_ERR_IO));
+}
+
+/// L2 2.4: o conjunto de erros tipados que a shell traduz em linhas
+/// legiveis (`file not found`, `too many files`, `file too large`).
+#[test]
+fn l2_2_4_typed_errors_and_recovery() {
+    let _g = excl(true);
+    mount_or_format().unwrap();
+    call(D3_VFS_HELLO, &[]);
+    // not found: OPEN / DELETE de nome inexistente.
+    assert_eq!(call(D3_VFS_OPEN, &name_words("ghost")), d3_vfs_err(D3_VFS_ERR_NOT_FOUND));
+    assert_eq!(call(D3_VFS_DELETE, &name_words("ghost")), d3_vfs_err(D3_VFS_ERR_NOT_FOUND));
+    // nome com exatamente 32 bytes e aceite; ida e volta.
+    let long32 = "n".repeat(32);
+    write_file(&long32, b"ok");
+    assert_eq!(cat(&long32, 2), b"ok");
+    // too many files: tabela cheia (1 ja usada + 7), depois recupera apos DELETE.
+    for i in 0..7 { write_file(&format!("f{i}"), b"x"); }
+    assert_eq!(call(D3_VFS_CREATE, &name_words("extra")), d3_vfs_err(D3_VFS_ERR_TOO_MANY_FILES));
+    // CREATE de nome existente (truncate) nao precisa de slot novo.
+    let fd = call(D3_VFS_CREATE, &name_words("f0"));
+    assert!(fd < 8);
+    call(D3_VFS_CLOSE, &[fd]);
+    assert_eq!(call(D3_VFS_DELETE, &name_words("f1")), D3_OP_ACK);
+    write_file("extra", b"now fits");
+    assert_eq!(cat("extra", 8), b"now fits");
+    // nome com byte nao-nulo depois do NUL => malformed (nunca trunca).
+    let mut nw = name_words("a");
+    nw[1] = 1;
+    assert_eq!(call(D3_VFS_CREATE, &nw), d3_vfs_err(D3_VFS_ERR_MALFORMED));
+    assert_eq!(call(D3_VFS_CREATE, &[0, 0, 0, 0]), d3_vfs_err(D3_VFS_ERR_MALFORMED));
+}
+
+#[test]
+fn l2_2_4_file_too_large_keeps_content_and_session_usable() {
+    let _g = excl(true);
+    mount_or_format().unwrap();
+    call(D3_VFS_HELLO, &[]);
+    let (_, cap) = geometry().unwrap();
+    write_file("keep", b"hello");
+    let fd = call(D3_VFS_OPEN, &name_words("keep"));
+    assert!(fd < 8);
+    // seek ate perto do fim e escreve para alem da capacidade.
+    call(D3_VFS_SEEK, &[fd, D3_VFS_SEEK_END, 0, 0]);
+    let mut c = 5u32;
+    while c + 40 <= cap { assert_eq!(call(D3_VFS_WRITE, &[fd, 40, 2, 2, 2, 2, 2]), d3_vfs_val(D3_OP_ACK, 40)); c += 40; }
+    let rem = (cap - c) as u64;
+    if rem > 0 { call(D3_VFS_WRITE, &[fd, rem, 2, 2, 2, 2, 2]); }
+    assert_eq!(call(D3_VFS_WRITE, &[fd, 1, 2, 2, 2, 2, 2]), d3_vfs_err(D3_VFS_ERR_FILE_TOO_LARGE));
+    // o erro nao envenena a sessao: outro ficheiro continua a funcionar.
+    call(D3_VFS_CLOSE, &[fd]);
+    write_file("other", b"fine");
+    assert_eq!(cat("other", 4), b"fine");
+    // o ficheiro ficou exatamente na capacidade (a escrita recusada nao o alterou).
+    assert_eq!(fs_get().unwrap().lookup(b"keep").unwrap().len, cap);
 }

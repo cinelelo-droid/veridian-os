@@ -6,7 +6,10 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
-use spin::Mutex;
+// orch4-smprace: CAP_SPACE is held across the map/unmap doors' TLB
+// shootdown ack wait; a contended acquirer (IF=0 in every syscall)
+// services the pending request instead of starving the initiator.
+use crate::mm::tlb::ShootdownServicingMutex as Mutex;
 
 use crate::ipc::endpoint::IpcEndpoint;
 use crate::ipc::notification::{Notification, SignalConsume};
@@ -2200,6 +2203,57 @@ enum ClaimSlot {
 /// encodings apart (`release_swept_handoff_latch`).
 const CLAIM_HANDLE_TAG: u64 = 1 << 48;
 
+/// F-VIO-1 residue (lane devhandle): the handoff table frees a revoked
+/// slot for reuse (`teardown_device`), but a working `VirtioDevice`
+/// handle carries only the raw table index in `object_ref` -- the CDT
+/// is NOT walked on teardown, so a stale cap stays live and would
+/// resolve to whatever device re-registers at that index. The handle's
+/// identity is therefore re-proved at every resolve: the cap's claim
+/// binding (when present) must name the device (PCI BDF) the entry now
+/// holds, and the bound claim generation must still be the live one.
+/// Tagged-inert
+/// claim handles (`CLAIM_HANDLE_TAG`) carry the packed target, not an
+/// index, and always pass. A non-PCI binding or a vacant slot refuses.
+#[cfg(any(feature = "virtio", test))]
+pub(crate) fn virtio_handle_names_live_entry(cap: &Capability) -> bool {
+    if cap.cap_type != CapType::VirtioDevice {
+        return false;
+    }
+    if cap.object_ref & CLAIM_HANDLE_TAG != 0 {
+        return true;
+    }
+    // An unbound edge carries no claim identity to compare (production
+    // mints -- SYS_VIRTIO_BIND and the claim mint -- always bind; the
+    // claim-gated doors `device_cfg`/`msi_bind` additionally refuse an
+    // unbound cap outright), so the index-only legacy resolve stands.
+    let Some((bound_dev, bound_gen)) = (if cap.cdt_node == CDT_NODE_NONE {
+        None
+    } else {
+        ownership::binding_of(cap.cdt_node, cap.cdt_gen)
+    }) else {
+        return true;
+    };
+    let DeviceId::Pci(bound) = bound_dev else {
+        return false;
+    };
+    if ownership::owner_of(&DeviceId::Pci(bound)).map(|(g, _)| g) != Some(bound_gen) {
+        return false;
+    }
+    crate::virtio::handoff::with_entry(cap.object_ref, |e| {
+        e.bdf.segment == bound.segment()
+            && e.bdf.bus == bound.bus()
+            && e.bdf.device == bound.device()
+            && e.bdf.function == bound.function()
+    })
+    .unwrap_or(false)
+}
+
+/// Non-virtio profiles never mint an index-bearing handle.
+#[cfg(not(any(feature = "virtio", test)))]
+pub(crate) fn virtio_handle_names_live_entry(_cap: &Capability) -> bool {
+    true
+}
+
 /// Largest IoMem set a claim can mint: 33.3 bound the PAGE count
 /// (every chunk was a page); A-38-1 re-expresses the bound as the
 /// CHUNK count of the admitted-granule decomposition
@@ -3051,6 +3105,17 @@ impl CapabilitySpace {
                 }
                 Ok(())
             }
+            // Orch4 step 2: a sub-Untyped (per-band arena the pm recycles).
+            // 4 KiB..=4 MiB; its range stays inside the parent's carve.
+            CapType::Untyped => {
+                if count != 1 {
+                    return Err("Untyped retype supports count=1 only");
+                }
+                if !(12..=22).contains(&object_size_bits) {
+                    return Err("Untyped retype expects size_bits in [12..22]");
+                }
+                Ok(())
+            }
             _ => Err("object type not supported by SYS_RETYPE"),
         }
     }
@@ -3588,6 +3653,18 @@ impl CapabilitySpace {
 
         Self::validate_retype_request(object_type, object_size_bits, count)?;
 
+        // Orch4 hardening: a sub-Untyped (parent is itself an Untyped) may
+        // not be retyped into another Untyped -- nesting depth stays 1.
+        // Fail-closed, before any allocation or watermark movement.
+        if object_type == CapType::Untyped
+            && matches!(
+                self.untypeds[(source_untyped_id - 1) as usize].parent,
+                ParentRef::Untyped { .. }
+            )
+        {
+            return Err("nested Untyped retype refused");
+        }
+
         let target_phys = {
             let Some(untyped) = self.untyped(source_untyped_id) else {
                 return Err("invalid Untyped object");
@@ -3740,6 +3817,11 @@ impl CapabilitySpace {
                 .iter()
                 .filter(|slot| slot.has_parent(parent_ref))
                 .count(),
+            CapType::Untyped => self
+                .untypeds
+                .iter()
+                .filter(|slot| slot.has_parent(parent_ref))
+                .count(),
             _ => 0,
         };
         let registry_quota = match object_type {
@@ -3748,6 +3830,7 @@ impl CapabilitySpace {
             CapType::CNode => MAX_REGISTRY_CNODES / 4,
             CapType::Tcb => MAX_REGISTRY_TCBS / 4,
             CapType::Frame | CapType::IoMem => MAX_REGISTRY_FRAMES / 4,
+            CapType::Untyped => MAX_REGISTRY_UNTYPEDS / 4,
             _ => usize::MAX,
         };
         if live_children.saturating_add(count as usize) > registry_quota {
@@ -3972,6 +4055,7 @@ impl CapabilitySpace {
             CapType::CNode => clear!(self.cnodes),
             CapType::Tcb => clear!(self.tcbs),
             CapType::Frame | CapType::IoMem => clear!(self.frames),
+            CapType::Untyped => clear!(self.untypeds),
             _ => {}
         }
     }
@@ -4042,6 +4126,15 @@ impl CapabilitySpace {
                 })?;
                 self.frames[(handle.id - 1) as usize].parent = parent_ref;
                 Capability::for_object(CapType::IoMem, created_rights, handle)
+            }
+            // Orch4 step 2: sub-Untyped. `Foreign` provenance = never
+            // returned to the PMM (the range belongs to the parent carve);
+            // the slot's `ParentRef::Untyped` is what arms the step-1 rewind.
+            CapType::Untyped => {
+                let handle = self
+                    .alloc_untyped(UntypedMemory::new_foreign(phys_base, object_size_bits))?;
+                self.untypeds[(handle.id - 1) as usize].parent = parent_ref;
+                Capability::for_object(CapType::Untyped, created_rights, handle)
             }
             _ => unreachable!("validated by validate_retype_request"),
         })
@@ -5048,6 +5141,11 @@ impl CapabilitySpace {
         // live, and be owned by the caller's root -- foreign roots and
         // dead generations refuse here even though the cap above reads
         // healthy.
+        if !virtio_handle_names_live_entry(&cap) {
+            return Err(ClaimError::CapPlumbing(
+                "device cfg handle is stale (slot reused)",
+            ));
+        }
         let (device, bound_gen) = ownership::binding_of(cap.cdt_node, cap.cdt_gen)
             .ok_or(ClaimError::CapPlumbing("device cfg cap is not claim-bound"))?;
         let caller_packed = ownership::pack_owner_root(root_cnode.id, root_cnode.generation);
@@ -5554,6 +5652,11 @@ impl CapabilitySpace {
         }
         // Owner match (the device_cfg gate): the cap's bound claim must
         // name THIS device, be live, and be owned by the caller's root.
+        if !virtio_handle_names_live_entry(&cap) {
+            return Err(MsiBindError::CapPlumbing(
+                "MSI bind handle is stale (slot reused)",
+            ));
+        }
         let (device, bound_gen) = ownership::binding_of(cap.cdt_node, cap.cdt_gen)
             .ok_or(MsiBindError::CapPlumbing("MSI bind cap is not claim-bound"))?;
         let caller_packed = ownership::pack_owner_root(root_cnode.id, root_cnode.generation);
@@ -6176,7 +6279,7 @@ impl CapabilitySpace {
             gmem_id = gmem_handle.id;
             let vm_handle = self.alloc_vm(VmObject {
                 #[cfg(feature = "guest-apic-bus")]
-                guest_apic: Mutex::new(crate::guest_apic::Bus::new()),
+                guest_apic: spin::Mutex::new(crate::guest_apic::Bus::new()),
                 backend,
                 lifecycle: VmLifecycle::Created,
                 vcpu_table: [None; vm::MAX_VCPUS_PER_VM],
@@ -7634,6 +7737,13 @@ impl CapabilitySpace {
                     "device cap is not a VirtioDevice",
                 ));
             }
+            // F-VIO-1 residue: a handle whose slot was freed and reused names a
+            // different device -- refuse it (see `virtio_handle_names_live_entry`).
+            if !virtio_handle_names_live_entry(&device_cap) {
+                return Err(DmaDomainError::InvalidState(
+                    "VirtioDevice handle is stale (slot reused)",
+                ));
+            }
             if !device_cap.has_right(CapRights::READ) {
                 return Err(DmaDomainError::NoAuthority);
             }
@@ -8075,6 +8185,13 @@ impl CapabilitySpace {
                     "device cap is not a VirtioDevice",
                 ));
             }
+            // F-VIO-1 residue: a handle whose slot was freed and reused names a
+            // different device -- refuse it (see `virtio_handle_names_live_entry`).
+            if !virtio_handle_names_live_entry(&device_cap) {
+                return Err(DmaDomainError::InvalidState(
+                    "VirtioDevice handle is stale (slot reused)",
+                ));
+            }
             if !device_cap.has_right(CapRights::READ) {
                 return Err(DmaDomainError::NoAuthority);
             }
@@ -8292,6 +8409,13 @@ impl CapabilitySpace {
                     "device cap is not a VirtioDevice",
                 ));
             }
+            // F-VIO-1 residue: a handle whose slot was freed and reused names a
+            // different device -- refuse it (see `virtio_handle_names_live_entry`).
+            if !virtio_handle_names_live_entry(&device_cap) {
+                return Err(DmaDomainError::InvalidState(
+                    "VirtioDevice handle is stale (slot reused)",
+                ));
+            }
             if !device_cap.has_right(CapRights::READ) {
                 return Err(DmaDomainError::NoAuthority);
             }
@@ -8388,6 +8512,13 @@ impl CapabilitySpace {
             if device_cap.cap_type != CapType::VirtioDevice {
                 return Err(DmaDomainError::InvalidArgument(
                     "device cap is not a VirtioDevice",
+                ));
+            }
+            // F-VIO-1 residue: a handle whose slot was freed and reused names a
+            // different device -- refuse it (see `virtio_handle_names_live_entry`).
+            if !virtio_handle_names_live_entry(&device_cap) {
+                return Err(DmaDomainError::InvalidState(
+                    "VirtioDevice handle is stale (slot reused)",
                 ));
             }
             if !device_cap.has_right(CapRights::READ) {
@@ -8533,7 +8664,7 @@ impl CapabilitySpace {
         let vcpu_handle = self.alloc_vcpu(VcpuObject {
             vm_id,
             table_slot,
-            latch: Mutex::new(VcpuLatch::new()),
+            latch: spin::Mutex::new(VcpuLatch::new()),
             last_cpu: None,
             ever_entered: false,
             staged_msr_intercepts: heapless::Vec::new(),
@@ -10294,6 +10425,13 @@ impl CapabilitySpace {
                     "device cap is not a VirtioDevice",
                 ));
             }
+            // F-VIO-1 residue: a handle whose slot was freed and reused names a
+            // different device -- refuse it (see `virtio_handle_names_live_entry`).
+            if !virtio_handle_names_live_entry(&device_cap) {
+                return Err(DmaDomainError::InvalidState(
+                    "VirtioDevice handle is stale (slot reused)",
+                ));
+            }
             if !device_cap.has_right(CapRights::READ) {
                 return Err(DmaDomainError::NoAuthority);
             }
@@ -10559,6 +10697,13 @@ impl CapabilitySpace {
             if device_cap.cap_type != CapType::VirtioDevice {
                 return Err(DmaDomainError::InvalidArgument(
                     "device cap is not a VirtioDevice",
+                ));
+            }
+            // F-VIO-1 residue: a handle whose slot was freed and reused names a
+            // different device -- refuse it (see `virtio_handle_names_live_entry`).
+            if !virtio_handle_names_live_entry(&device_cap) {
+                return Err(DmaDomainError::InvalidState(
+                    "VirtioDevice handle is stale (slot reused)",
                 ));
             }
             if !device_cap.has_right(CapRights::READ) {
@@ -14134,6 +14279,10 @@ impl CapabilitySpace {
         // unconfirmed → `RevokeIndeterminate` (GCP-6).
         self.resolve_swept_claims(&released, &anchor_dead);
 
+        // Reclamation step 1: a sub-Untyped that lost its last child is
+        // re-carvable (CAP_SPACE held; no PMM/EDIT lock taken).
+        self.rewind_childless_sub_untypeds();
+
         Ok((removed_ioport, retained))
     }
 
@@ -15013,7 +15162,12 @@ impl CapabilitySpace {
         let ep = self.endpoint_mut(ep_ref)?;
         Some(match ep.pop_recv() {
             Some(peer) => IpcCallPop::Popped(peer),
-            None => IpcCallPop::Empty,
+            None => {
+                // orch4-smprace: the door's fallback `send` runs under a
+                // second hold -- stamp it (see `endpoint::CALL_FALLBACK_EP`).
+                ep.arm_call_fallback();
+                IpcCallPop::Empty
+            }
         })
     }
 
@@ -16119,6 +16273,14 @@ impl CapabilitySpace {
         })
     }
 
+    /// Orch4 step 1 test helper: take one DMA pin on a frame.
+    #[cfg(test)]
+    pub(crate) fn test_pin_frame_dma(&mut self, id: u64) {
+        if let Some(f) = self.frame_object_mut(id) {
+            f.dma_ref_count = f.dma_ref_count.saturating_add(1);
+        }
+    }
+
     /// R-19-2 test helper: set the `ParentRef` of a registry slot.
     #[cfg(test)]
     pub(crate) fn test_set_slot_parent(&mut self, cap_type: CapType, id: u64, parent: ParentRef) {
@@ -16580,6 +16742,25 @@ pub fn registry_counts() -> RegistryCounts {
     }
 }
 
+/// L3 3.2 (opt-in `soak-counters`): read-only Untyped carve watermarks
+/// for up to 8 live Untypeds with a non-zero watermark, printed as one
+/// `[SOAKUT] idx:watermark/size ...` line (no allocation).
+#[cfg(feature = "soak-counters")]
+pub fn soak_untyped_watermarks() -> [(usize, u64, u64); 8] {
+    let space = CAP_SPACE.lock();
+    let mut out = [(usize::MAX, 0u64, 0u64); 8];
+    let mut n = 0;
+    for (i, slot) in space.untypeds.iter().enumerate() {
+        if let Some(u) = slot.object.as_ref() {
+            if u.watermark != 0 && n < out.len() {
+                out[n] = (i, u.watermark, u.size());
+                n += 1;
+            }
+        }
+    }
+    out
+}
+
 /// Reclaim report for A2 conservation assertions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DestroyCspaceReport {
@@ -16766,7 +16947,47 @@ impl CapabilitySpace {
         &mut self,
         root_cnode_id: u64,
     ) -> Result<DestroyCspaceReport, &'static str> {
-        self.destroy_cspace_with(root_cnode_id, true)
+        let report = self.destroy_cspace_with(root_cnode_id, true)?;
+        // Reclamation step 1: domain death may have freed the last child
+        // of a sub-Untyped (CAP_SPACE held; pure arithmetic).
+        self.rewind_childless_sub_untypeds();
+        Ok(report)
+    }
+
+    /// Reclamation step 1 (docs/design/2026-12-14-reclamacao-untyped.md):
+    /// reset the watermark of every SUB-Untyped (slot parent is
+    /// `ParentRef::Untyped`) that has no live child left. Root / boot /
+    /// foreign Untypeds carry `ParentRef::None` and are never touched.
+    /// Safety is the authoritative `has_live_child_with_parent` scan: a
+    /// child object, a cap (its object is registered), a still-mapped or
+    /// DMA/IPC-pinned frame (`free_frame_object` retains the slot while a
+    /// translation survives) or a nested sub-Untyped all keep the slot
+    /// occupied, so the range is never rewound under a live user. Frames
+    /// re-carved afterwards are scrubbed by the F-UR-1 carve scrub.
+    /// Returns how many Untypeds were rewound. Caller holds `CAP_SPACE`.
+    pub(crate) fn rewind_childless_sub_untypeds(&mut self) -> usize {
+        let mut rewound = 0usize;
+        for idx in 0..self.untypeds.len() {
+            let slot = &self.untypeds[idx];
+            let Some(ut) = slot.object.as_ref() else {
+                continue;
+            };
+            if ut.watermark == 0 || !matches!(slot.parent, ParentRef::Untyped { .. }) {
+                continue;
+            }
+            let me = ParentRef::Untyped {
+                index: (idx + 1) as u16,
+                generation: slot.generation,
+            };
+            if self.has_live_child_with_parent(me) {
+                continue;
+            }
+            if let Some(ut) = self.untypeds[idx].object.as_mut() {
+                ut.rewind();
+                rewound += 1;
+            }
+        }
+        rewound
     }
 
     fn destroy_cspace_with(

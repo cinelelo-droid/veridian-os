@@ -406,7 +406,10 @@ fn rollback_mmio_installs(
 /// shootdown, so a second unmap cannot publish/reclaim around the first one.
 /// F-MEM-1-2: `pub(crate)` so the explicit-VSpace copy path can hold the
 /// same lock across a leaf-flag check + direct-map store pair.
-pub(crate) static PAGE_TABLE_EDIT_LOCK: Mutex<()> = Mutex::new(());
+/// orch4-smprace: held across the shootdown ack wait -- a contended
+/// acquirer services the pending request (`ShootdownServicingRelax`).
+pub(crate) static PAGE_TABLE_EDIT_LOCK: super::tlb::ShootdownServicingMutex<()> =
+    super::tlb::ShootdownServicingMutex::new(());
 
 /// F-VMM-1/F-VMM-2/F-VMM-4: journaled undo for page-table installs.
 /// Every parent-slot publish `map_page_install` performs is appended

@@ -140,7 +140,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 7, "scope file count drifted");
-        assert_eq!(total, 33_215 /* Re-aim (lane8): 30_659 -> 33_215 */, "scope line census drifted");
+        assert_eq!(total, 33_444 /* Re-aim (orch4-smprace): 33_436 -> 33_444 (SMP user placement: CALL fallback, park races, AP clock, reap sweep, TLB servicing mutex) */ /* Re-aim (orch4-nest): 33_424 -> 33_436 (nested Untyped refusal: +12 space.rs) */ /* Re-aim (orch4-pmut): 33_397 -> 33_424 (sub-Untyped retype arm: +27 space.rs) */ /* Re-aim (orch4-rewind): 33_345 -> 33_397 (Untyped rewind passo 1: +52 space.rs, +10 untyped.rs) */ /* Re-aim (orch4-l14): 33_326 -> 33_345 (lote 12-14: devhandle gate, soak-counters, RX drain guard) */ /* Re-aim (orch4-dev): 33_223 -> 33_326 */ /* Re-aim (orch4): 33_218 -> 33_223 (+5 abi.rs host stub re-export) */ /* Re-aim (p8): 33_215 -> 33_218 (+3 vmexit_stub cld) */ /* Re-aim (lane8): 30_659 -> 33_215 */, "scope line census drifted");
     }
 
     /// F-VWS-1 (M): the SVM host-save page is zeroed and never

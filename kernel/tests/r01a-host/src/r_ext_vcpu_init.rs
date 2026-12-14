@@ -41,7 +41,70 @@ pub(crate) mod tests {
         *s = s.replace(old, new);
     }
 
+    /// Re-aim (orch4-vcpux): the extracted `init_vcpu_delivery` also authors the
+    /// INIT image into the backend door image (902186326 fix(w25-vmx-worldswitch)
+    /// F-VWS-6), so the host facade's `VcpuBackendState` can no longer be an empty
+    /// tag. Extract the live image types (`VcpuSregImage`, `VmxRegsImage`,
+    /// `VcpuXstateImage`, `VcpuReg`, the ABI reg-id consts and
+    /// `VM_GUEST_RFLAGS_RESERVED`) from kernel/src verbatim; only the two
+    /// hardware-boundary leaves (`VmExitFrame`, `DebugRegs`) and the VMCS page
+    /// wrapper (`Vmcs { sregs }`) are host stubs.
+    fn backend_image_support() -> String {
+        let vm = source("kernel/src/vm.rs");
+        let abi = source("kernel/src/syscall/abi.rs");
+        let mut out = String::from("mod init_abi {\n");
+        for line in abi.lines().filter(|l| {
+            l.starts_with("pub const VCPU_REG_") || l.starts_with("pub const VCPU_SREG_")
+        }) {
+            out.push_str(line);
+            out.push('\n');
+        }
+        out.push_str("}\nmod arch { pub mod x86_64 { pub mod vmx {\n#[derive(Clone,Debug,PartialEq,Eq)] pub struct VmExitFrame { pub rax:u64,pub rbx:u64,pub rcx:u64,pub rdx:u64,pub rsi:u64,pub rdi:u64,pub rbp:u64,pub r8:u64,pub r9:u64,pub r10:u64,pub r11:u64,pub r12:u64,pub r13:u64,pub r14:u64,pub r15:u64 }\nimpl VmExitFrame { pub const fn zeroed()->Self { Self{rax:0,rbx:0,rcx:0,rdx:0,rsi:0,rdi:0,rbp:0,r8:0,r9:0,r10:0,r11:0,r12:0,r13:0,r14:0,r15:0} } }\n#[derive(Clone,Debug,PartialEq,Eq)] pub struct DebugRegs(pub [u64;6]);\nimpl DebugRegs { pub const fn guest_reset()->Self { Self([0;6]) } }\n#[derive(Clone,Debug,PartialEq,Eq)] pub struct Vmcs { pub(crate) sregs: crate::VcpuSregImage }\n} } }\n");
+        let konst = |name: &str| {
+            let at = vm.find(name).unwrap_or_else(|| panic!("missing {name}"));
+            let end = if name.ends_with(')') { at + name.len() + 1 } else { at + vm[at..].find(';').unwrap() + 1 };
+            assert!(name.ends_with(')').then(|| &vm[at..end]).map_or(true, |t| t.ends_with(";")));
+            format!("{}\n", &vm[at..end])
+        };
+        for name in [
+            "pub const VCPU_REG_IMAGE_LEN",
+            "pub const VM_GUEST_RFLAGS_RESERVED",
+            "pub const VCPU_SREG_IMAGE_LEN",
+            "pub const SREG_AR_DATA",
+            "pub const SREG_AR_CODE",
+            "pub const SREG_AR_TR_BUSY",
+            "pub const SREG_AR_UNUSABLE",
+            "pub const SREG_CR0_NE",
+            "pub const SREG_CR4_REAL_MODE",
+        ] {
+            out.push_str(&konst(name));
+        }
+        out.push_str("#[derive(Debug,Clone,PartialEq,Eq)]\n");
+        out.push_str(&konst("pub struct VcpuXstateImage(pub [u64; 64])"));
+        out.push_str("#[derive(Debug,Clone,Copy,PartialEq,Eq)]\n#[repr(u64)]\n");
+        out.push_str(function(&vm, "pub enum VcpuReg {"));
+        for (attr, anchor) in [
+            ("", "impl VcpuXstateImage {"),
+            ("#[derive(Debug,Clone,PartialEq,Eq)]\n", "pub struct VmxRegsImage {"),
+            ("", "impl VmxRegsImage {"),
+            ("#[derive(Debug,Clone,PartialEq,Eq)]\n", "pub(crate) struct VmxGuestState {"),
+            ("#[derive(Debug,Clone,PartialEq,Eq)]\n", "pub struct VcpuSregImage {"),
+            ("", "impl VcpuSregImage {"),
+            ("", "pub const fn model_reg_image("),
+            ("", "pub const fn model_sreg_image("),
+        ] {
+            out.push_str(attr);
+            out.push_str(function(&vm, anchor));
+            out.push('\n');
+        }
+        out.replace("crate::syscall::", "crate::init_abi::")
+    }
+
     fn extend_prelude(mut code: String) -> String {
+        // Re-aim (orch4-vcpux): live backend image instead of the empty-tag facade.
+        replace(&mut code, "enum VcpuBackendState { ModelOnly {}, Vmx {} }", "enum VcpuBackendState { ModelOnly { regs:[u64;VCPU_REG_IMAGE_LEN], sregs:VcpuSregImage }, Vmx { vmcs:arch::x86_64::vmx::Vmcs, regs:VmxRegsImage } }");
+        replace(&mut code, "if model {VcpuBackendState::ModelOnly{}} else {VcpuBackendState::Vmx{}}", "if model {VcpuBackendState::ModelOnly{regs:model_reg_image(),sregs:model_sreg_image()}} else {VcpuBackendState::Vmx{vmcs:arch::x86_64::vmx::Vmcs{sregs:model_sreg_image()},regs:VmxRegsImage::new()}}");
+        code.push_str(&backend_image_support());
         replace(&mut code, "reported_pf_qual:Option<u64>,", "reported_pf_qual:Option<u64>, wait_sipi:bool, init_pending:bool, latch:InitLatch, kick_pending:InitFlag, active:bool, opaque:[u8;32],");
         replace(&mut code, "reported_pf_qual:None }", "reported_pf_qual:None, wait_sipi:false, init_pending:false, latch:InitLatch::new(), kick_pending:InitFlag(false), active:false, opaque:[0xa5;32] }");
         replace(
@@ -128,8 +191,8 @@ pub(crate) mod tests {
         replace(&mut delivery, "            assert!(!n.step(cpu, 0, 0x200).armed());", "            if !n.cpus[cpu].wait_sipi {assert!(!n.step(cpu,0,0x200).armed());} else {assert!(entry_gate(&mut n.cpus[cpu]).is_err());}");
         replace(
             &mut delivery,
-            "    assert_eq!((seen.len(), edges, pruned), (4178, 289896, 0));",
-            "    assert_eq!(pruned,0); assert!(seen.len()>4178);",
+            "    assert_eq!((seen.len(), edges, pruned), (8232, 571200, 0));",
+            "    assert_eq!(pruned,0); assert!(seen.len()>8232);",
         );
         delivery = delivery.replace("CPU-symmetric two-vCPU", "BSP-distinguished INIT two-vCPU");
         let mut original = function(&prior, "fn init_clear()").to_owned();
@@ -208,7 +271,10 @@ pub(crate) mod tests {
 
     #[test]
     fn target_delivery_product() {
-        assert!(scenario("delivery_init").contains("delivery closure: 10268"));
+        // Re-aim (orch4-vcpux): 10268 -> 18500 states. Base closure grew 4178 -> 8232
+        // (4d45dd1ae F-IRQ-7 per-destination door state) and INIT now also authors the
+        // backend door image (902186326 F-VWS-6), which the host facade carries live.
+        assert!(scenario("delivery_init").contains("delivery closure: 18500 BSP-distinguished INIT two-vCPU states; 1322772 attempted transitions"));
     }
     #[test]
     fn target_lock_projection() {
@@ -218,11 +284,13 @@ pub(crate) mod tests {
     }
     #[test]
     fn target_lifecycle_closure() {
-        assert!(scenario("lifecycle_init").contains("613 states; 3404 transitions"));
+        // Re-aim (orch4-vcpux): 613/3404 -> 961/5489, same causes (4d45dd1ae, 902186326).
+        assert!(scenario("lifecycle_init").contains("961 states; 5489 transitions"));
     }
     #[test]
     fn target_extended_vmcs_closure() {
-        assert!(scenario("extended_init").contains("2278 states; 19532 transitions"));
+        // Re-aim (orch4-vcpux): 2278/19532 -> 3662/32496, same causes (4d45dd1ae, 902186326).
+        assert!(scenario("extended_init").contains("3662 states; 32496 transitions"));
     }
     #[test]
     fn defect_smp_warm_init_must_discard_only_target_delivery() {
@@ -238,6 +306,7 @@ pub(crate) mod tests {
     fn regression_products() {
         let mut out = String::new();
         for name in [
+            // Re-aim (orch4-vcpux): 4178/289896 -> 8232/571200 (4d45dd1ae).
             "delivery",
             "locks",
             "ipi",
@@ -250,7 +319,7 @@ pub(crate) mod tests {
             out.push_str(&scenario(name));
         }
         for count in [
-            "4178", "289896", "244", "710", "4032", "256", "2040", "354", "1408", "1394", "10261",
+            "8232", "571200", "244", "710", "4032", "256", "2040", "354", "1408", "1394", "10261",
             "72",
         ] {
             assert!(out.contains(count), "regression output missing {count}");

@@ -9,6 +9,8 @@ default = []
 vspace-map-anon = []
 boot-trace = []
 bringup-self-tests = []
+# L3 3.2: opt-in read-only conservation counters on the serial log (--soak-probe)
+soak-counters = []
 r01s-alloc-storm = []
 r01b-runtime-ipc = []
 # corr-e2e-vfs (F-E2E-VFS-2): scripted-evidence mirror — the n-U-2
@@ -20,6 +22,8 @@ uart-claim-mirror = []
 r01c1-diagnose = []
 r01c1-runtime-mpmc = []
 r01c2-smp-migration = []
+# orch4-smprace: opt-in least-loaded initial CPU for new user threads
+smp-user-placement = []
 r01d-tlb-ack = []
 r01d-tlb-ack-runtime = ["r01d-tlb-ack"]
 r01d-tlb-ack-timeout = ["r01d-tlb-ack"]

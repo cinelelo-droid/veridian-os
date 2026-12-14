@@ -48,3 +48,40 @@ A segunda janela de 5 h esgotou-se por volta das 03:30 UTC; os subagentes parara
 - L9 — `--qemu-extra` / `--p0-icount` (regressão do P0 sob `-icount shift=2`) e CI: edição a meio no worktree, sem commit.
 - L10 — campanha concluída (acima); relatório escrito pelo arquitecto.
 Próximas prioridades: classificar as 2 falhas da campanha (run-003/006), a prova de input 4, os 3 candidatos da L8, a regressão `-icount` no CI, `host.yml` a correr em `integration-next` (hoje só corre em main/master/hoplite/**), e a sessão interativa humana (critério 2) com `tools/interactive-session.sh`.
+
+## Sessão 13/12 (tarde) — lote 11 (orch4, contentor 4 vCPU, sem KVM)
+
+- Entraram (ramo `claude/project-thread-9hmt9a`, PR para `integration-next`): P8 — item 5 da leo7 Phase 8 (modelo R2 `cas_or_classify_progress` com o teste do cenário 12 estrito outra vez, 300/300; `cld` no `vmexit_stub`; clobbers r8/r10 em `vcpu_run`/`vm_reset`); r01a — os 3 candidatos da L8 eram pins/fixtures obsoletos, realinhados (`docs/validation/2026-12-13-r01a-candidatos.md`); input — prova 4 não reproduzida em 7 boots, teste host do burst+Enter e nota (`docs/validation/2026-12-13-input-burst.md`); CI — `host.yml` corre em push para `integration-next`.
+- Correção do arquitecto: `check-boot-smoke.sh --lifecycle-probe` saía com 1 (sem veredicto) depois de "lifecycle-probe PASS" já em `31004839c` — o `hello` do próprio probe contava como linha estranha no censo do `ps`, e a função do censo devolvia ≠0 sob `set -e`+`pipefail`. Agora PASS.
+- Gate: smoke PASS ×4, `--lifecycle-probe` PASS; **campanha N=20 no topo `49c13f57f`: 20/20 PASS (100 %), TCG-local**, `docs/validation/orch4-campaign-1213/`. A r01a completa: só as 2 falhas esperadas `zero_unowned_production_bytes` a mais antes do merge.
+- Abertos: as 2 falhas `other` da campanha L10 não reapareceram (logs no host antigo); prova de input 4 continua sem reprodução.
+
+## Sessão 13/12 (noite) — lote 12 (orch4)
+
+- Entraram: triagem r01a por classes (18 falhas de comportamento, todas fixtures obsoletas, corrigidas; `docs/validation/2026-12-13-r01a-triagem-classes.md`); erros de `disk:` legíveis na shell + `--disk-probe errors`; `help`/`usage:` coerentes com os comandos reais; `--svc-kill-probe` (o pm recusa matar serviços com `not-spawned`, a shell continua usável); **segurança: handle `VirtioDevice` antigo resolvia o dispositivo novo depois de o slot da tabela de handoff ser reutilizado** (resíduo F-VIO-1) — agora recusado em `device_cfg`, `msi_bind`, portas DMA e `SYS_VIRTIO_*` (`docs/validation/2026-12-13-handle-dispositivo.md`).
+- Gate: smoke ×2, `--lifecycle-probe`, `--svc-kill-probe`, `--disk-probe` write→read (e errors→read) no mesmo disco: PASS; abi-freeze PASS; campanha N=20 em `13b96da40`: 20/20; r01a 1480 → 1444 falhas, nenhuma nova de conteúdo.
+
+## Sessão 13–14/12 (madrugada) — lotes 13 a 15 (orch4) e fecho
+
+- Lote 13: ESP byte-a-byte reproduzível (`/Brepro /debug:none` no UEFI, tar com mtime/dono fixos; `tools/check-repro.sh` PASS, 48 artefactos idênticos entre dois target dirs) — critério 9; corrida real de 2 produtores no anel RX da consola corrigida (try-lock + re-verificação do LSR) e matcher da prova de input 4 robusto a linhas intercaladas.
+- Lote 14: `--soak-probe [N]` + feature `soak-counters` (opt-in). **Fuga real: cada spawn consome ~42 KiB do Untyped de spawn e nunca devolve (bump allocator) → ~55 spawns por boot.** PMM, registos, threads e linhas do pm ficam estáveis.
+- Lote 15: proposta `docs/design/2026-12-14-reclamacao-untyped.md`; passo 1 (rewind de sub-Untypeds sem filhos, kernel, 6 testes host) integrado. Passo 2 (pm com sub-Untyped por banda) funciona — `--soak-probe 50` com tolerância 0 PASS, 100 spawns — mas exige permitir retype de Untyped aninhado, o que contraria 2 pins de segurança; **fica fora do ramo à espera de decisão do Leo** (patch em `/mnt/project-files/veridian/2026-12-14-untyped-passo2-pm.patch`).
+- Gate final no topo: smoke, `--lifecycle-probe`, `--svc-kill-probe`, disk write→read, abi-freeze PASS; campanha N=20 em `cee0ac5da`: 20/20.
+- Próximos: decisão sobre o passo 2; prova de input 4 sob carga continua sem reprodução; critério 2 (sessão humana) com `tools/interactive-session.sh`; famílias de pins de contabilidade (ver triagem por classes).
+
+## Sessão 14/12 (manhã) — lote 16 (orch4)
+
+- Passo 2 da reclamação do Untyped integrado com aprovação do Leo (`a87bcbd1d`): sub-Untyped por banda no pm; braço `CapType::Untyped` do retype limitado a count=1 e size_bits 12..=22; os 2 pins de segurança passam a exigir esse limite.
+- Endurecimento: um sub-Untyped já não pode ser retipado noutro Untyped (`nested Untyped retype refused`, profundidade 1), com 3 testes host.
+- Testes: extractor do `r_ext_vcpu_init` alinhado com a imagem de backend viva; 15 testes VMX/SMP reais voltam a passar (closures de entrega re-pinadas por F-IRQ-7 e pela imagem INIT).
+- **Bug real encontrado pelo soak longo:** o pm atribuía o pid 119 (= `SPAWN_OP_ERR`, 0x77) e 120 (= `SPAWN_OP_DONE`, 0x78); o pid é a palavra 0 de cada linha do stream STATUS/LIST, por isso o `wait` desse processo dava `lapsed`. Determinístico (`--soak-probe 60` e `100` falhavam sempre no pid 119). Correção em `pm/src/proc_table.rs`: os pids saltam os valores sentinela (118 → 121); teste `pids_never_collide_with_pull_sentinels`.
+- Gate: smoke, `--lifecycle-probe`, abi-freeze PASS; **`--soak-probe 100` PASS (200 spawns, PMM/registos/bandas iguais, 0 B de Untyped por spawn)**; **campanha N=50 em `b6546f778`: 50/50 PASS, TCG-local** (`docs/validation/orch4-campaign-1214/`) — critérios 1 e 8 com evidência numa campanha única de 50. r01a: 1453 → 1435 falhas, nenhuma nova de conteúdo.
+- Próximos: critério 2 (sessão humana do Leo); famílias de pins de contabilidade; prova de input 4 sem reprodução.
+
+## Sessão 14/12 (fim da manhã) — lote 17 (orch4, autonomia)
+
+- Consola interativa (critério 2): depois do prompt, o smoke passou de 674 para 92 linhas; o `[AI-DAEMON]` deixou de repetir telemetria e política a cada iteração (só imprime na primeira vez e quando muda) e os traços por tecla do `[CONSOLE]` passam a 1, 2, 4, 8… com `count=N`. Nenhum marcador do harness foi retirado.
+- SMP: `tools/check-boot-smoke.sh --smp N` (opt-in, o default continua 1). Com 2 e 4 CPUs os APs arrancam (`online_mask=0xf`) e o smoke passa (`docs/validation/2026-12-14-smp-boot.md`). **Mas nenhum trabalho corria nos APs**: o daemon tentava migrar o twin recetor, bloqueado em `recv`, e o kernel recusava cerca de 1400 vezes. Agora migra o twin trabalhador (sempre Ready), pela cap própria, com backoff; o trabalhador corre no AP1 (`docs/validation/2026-12-14-smp-carga.md`). Colocar threads novas no CPU menos carregado partiu o boot com 4 CPUs (corridas latentes nos servidores de arranque): fica como auditoria separada.
+- Limpeza: 5 scripts de rascunho órfãos removidos da raiz.
+- Gate: smoke (1 e 4 CPUs), `--lifecycle-probe`, abi-freeze PASS; `--smp 4 --soak-probe 100` PASS; campanha N=20 em `992d63f16`: 20/20; r01a 1430 falhas, nenhuma nova.
+- Próximos: auditoria SMP dos servidores de arranque (para colocar threads nos APs); critério 2 com o Leo.

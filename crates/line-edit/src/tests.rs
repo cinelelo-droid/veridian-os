@@ -368,3 +368,19 @@ fn type_ahead_survives_interrupt_poll() {
     assert_eq!(ev, Event::Done(4));
     assert_eq!(&buf[..4], b"psls");
 }
+
+#[test]
+fn smoke_leg4_burst_then_enter_is_refused_and_next_line_is_clean() {
+    // The exact bytes of tools/check-boot-smoke.sh leg 4 (`echo ` +
+    // 300 x `R` + LF) in ONE burst, then a second line: the terminator
+    // must end the over-cap line (Refuse) and not be eaten.
+    let mut s = Session::new();
+    let mut burst = b"echo ".to_vec();
+    burst.extend(core::iter::repeat(b'R').take(300));
+    burst.push(b'\n');
+    assert_eq!(s.send(&burst), [Event::Refuse]);
+    // The shell builds a fresh editor per line, carrying `last_term`.
+    s.ed = LineEditor::new(PROMPT, s.ed.last_term());
+    assert_eq!(s.send(b"echo ok\n"), [Event::Done(7)]);
+    assert_eq!(s.line(), "echo ok");
+}

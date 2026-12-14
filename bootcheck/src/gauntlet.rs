@@ -39,6 +39,11 @@ use crate::runtime;
 use crate::runtime::*;
 
 static RX_TID: AtomicU64 = AtomicU64::new(0);
+/// smp-carga: TID of the worker role twin (a yield-looping, always
+/// Ready/Running thread), the AI daemon's migration subject. The receiver
+/// twin sits blocked in recv, and the kernel refuses to migrate a thread that
+/// is not a non-running Ready one.
+static WORKER_TID: AtomicU64 = AtomicU64::new(0);
 static KB_SHMEM_PTR: AtomicU64 = AtomicU64::new(0);
 static KB_SIGNAL_NOTIF: AtomicU64 = AtomicU64::new(0);
 static IPC_BOOTSTRAP_READY: AtomicU64 = AtomicU64::new(0);
@@ -1402,6 +1407,74 @@ fn reg_doomed_client_entry() -> ! {
     }
 }
 
+/// orch4-smprace: the starvation leg of the fixture, made explicit.
+/// Strict priority binds per CPU: on one CPU this thread's own yield
+/// loop (priority 128) starved the lowered server (60); with SMP user
+/// placement the server and this thread may sit on different cores and
+/// the server answers before the deadline. The starver -- a sibling at
+/// the caller's priority, pinned (pre-start) to the core init pins the
+/// naming server to -- yields there until the doomed client observed
+/// its timeout. On a single-CPU boot it only shares the core this
+/// thread already starves. Slot: the probe scratch slot, free once
+/// provisioning completed; revoked again after the leg.
+const REG_STARVER_TCB_SLOT: u64 = veridian_shared::slot_layout::BOOTCHECK_PROBE_SCRATCH_SLOT;
+static REG_STARVER_STOP: AtomicBool = AtomicBool::new(false);
+static REG_STARVER_PARKED: AtomicBool = AtomicBool::new(false);
+
+#[inline(never)]
+fn reg_starver_entry() -> ! {
+    while !REG_DOOMED_TIMED_OUT.load(Ordering::Acquire)
+        && !REG_STARVER_STOP.load(Ordering::Acquire)
+    {
+        yield_now();
+    }
+    REG_STARVER_PARKED.store(true, Ordering::Release);
+    let _ = unsafe { syscall(SYS_TCB_SET_PRIORITY, REG_STARVER_TCB_SLOT, 60, 0, 0, 0) };
+    let _ = unsafe { syscall(SYS_TCB_SUSPEND, REG_STARVER_TCB_SLOT, 0, 0, 0, 0) };
+    loop {
+        yield_now();
+    }
+}
+
+/// Start the starver pinned to CPU 0 (see `reg_starver_entry`). False
+/// when any step is refused -- the fixture then reports SKIP.
+fn start_reg_starver() -> bool {
+    REG_STARVER_STOP.store(false, Ordering::Release);
+    REG_STARVER_PARKED.store(false, Ordering::Release);
+    if retype_tcb(REG_STARVER_TCB_SLOT) == u64::MAX {
+        return false;
+    }
+    let ok = tcb_create(REG_STARVER_TCB_SLOT, 0) != u64::MAX
+        && tcb_set_priority(REG_STARVER_TCB_SLOT, 128) != u64::MAX
+        && tcb_configure(
+            REG_STARVER_TCB_SLOT,
+            reg_starver_entry as *const () as u64,
+            0,
+            0,
+            0,
+        ) != u64::MAX
+        && libveridian::syscalls::set_affinity(REG_STARVER_TCB_SLOT, 1) != u64::MAX
+        && tcb_start(REG_STARVER_TCB_SLOT) != u64::MAX;
+    if !ok {
+        stop_reg_starver();
+    }
+    ok
+}
+
+fn stop_reg_starver() {
+    REG_STARVER_STOP.store(true, Ordering::Release);
+    // Let a started starver leave its loop before the delete (bounded on
+    // the scheduler clock; a never-started one never parks).
+    let until = libveridian::syscalls::sched_now_us().saturating_add(100_000);
+    while !REG_STARVER_PARKED.load(Ordering::Acquire)
+        && libveridian::syscalls::sched_now_us() < until
+    {
+        yield_now();
+    }
+    let _ = tcb_delete(REG_STARVER_TCB_SLOT);
+    let _ = cnode_revoke(REG_STARVER_TCB_SLOT);
+}
+
 /// 11.4 (C1): a normal OP_LOOKUP over SYS_CALL — returns the registry's
 /// reply word0 (its status), SYS_ERR_IPC_TIMEOUT when `timeout_us`
 /// elapsed first, or u64::MAX when the call itself failed. The bounded
@@ -1480,8 +1553,12 @@ pub(crate) fn validate_registry_reply_failure() -> bool {
         ) == u64::MAX
     {
         print("[REG] reply-failure tolerated: SKIP (doomed spawn failed)\n");
+    } else if !start_reg_starver() {
+        print("[REG] reply-failure tolerated: SKIP (starver spawn failed)\n");
+        let _ = tcb_delete(REG_DOOMED_TCB_SLOT);
     } else if tcb_set_priority(REG_AGENT_TCB_SLOT, 60) == u64::MAX {
         print("[REG] reply-failure tolerated: SKIP (priority control failed)\n");
+        stop_reg_starver();
         let _ = tcb_delete(REG_DOOMED_TCB_SLOT);
     } else {
         REG_DOOMED_CALL_ISSUED.store(false, Ordering::Release);
@@ -1507,6 +1584,7 @@ pub(crate) fn validate_registry_reply_failure() -> bool {
         let doomed_timed_out = REG_DOOMED_TIMED_OUT.load(Ordering::Acquire);
         let call_issued = REG_DOOMED_CALL_ISSUED.load(Ordering::Acquire);
         let _ = tcb_delete(REG_DOOMED_TCB_SLOT);
+        stop_reg_starver();
         let _ = tcb_set_priority(REG_AGENT_TCB_SLOT, 128);
         // The server now processes the dead client's message: the reply
         // fails (u64::MAX), the hardened loop tolerates it and re-arms,
@@ -2478,11 +2556,26 @@ fn print_u64(mut val: u64) {
     }
 }
 
+/// Daemon iterations to skip after a refused SYS_TCB_MIGRATE.
+const MIGRATE_BACKOFF_ITERS: u32 = 512;
+
 extern "C" fn ai_daemon_entry() -> ! {
     print("[AI-DAEMON] Online in user space (Ring 3, no_std)\n");
 
     let telemetry = 0x7FFF_FF00_0000 as *const TelemetryData;
     let mut last_switches = 0u64;
+    // Quiet-shell: print telemetry/decision lines on first sight and on
+    // change of decision/state only; the daemon's behaviour is unchanged.
+    let mut seen_telemetry = false;
+    let mut last_cores_line = [u64::MAX; 4];
+    let mut last_mig: Option<(u64, u64, i64)> = None;
+    let mut last_skew_mask = u64::MAX;
+    // smp-carga: after a refused migration (target blocked/running, so the
+    // kernel only accepts a non-running Ready thread) skip this many
+    // iterations before retrying; every attempt used to flood the console.
+    let mut mig_backoff = 0u32;
+    let mut ap_work_seen = false;
+    let mut last_policy: Option<(u64, bool)> = None;
 
     loop {
         let cs = unsafe {
@@ -2506,16 +2599,20 @@ extern "C" fn ai_daemon_entry() -> ! {
                 yield_now();
                 continue;
             }
+            let worker_tid = WORKER_TID.load(core::sync::atomic::Ordering::Acquire);
 
-            print("[AI-DAEMON] Telemetry read: cs=");
-            print_u64(cs);
-            print(", syscalls=");
-            print_u64(sys);
-            print(", page_faults=");
-            print_u64(pf);
-            print(", ticks=");
-            print_u64(ticks);
-            print("\n");
+            if !seen_telemetry {
+                seen_telemetry = true;
+                print("[AI-DAEMON] Telemetry read: cs=");
+                print_u64(cs);
+                print(", syscalls=");
+                print_u64(sys);
+                print(", page_faults=");
+                print_u64(pf);
+                print(", ticks=");
+                print_u64(ticks);
+                print("\n");
+            }
 
             // Read per-core context switch counters
             let mut cores = [0u64; 4];
@@ -2526,16 +2623,36 @@ extern "C" fn ai_daemon_entry() -> ! {
                 };
             }
 
-            // Print per-core load statistics
-            print("[AI-DAEMON] Core switches: C0=");
-            print_u64(cores[0]);
-            print(", C1=");
-            print_u64(cores[1]);
-            print(", C2=");
-            print_u64(cores[2]);
-            print(", C3=");
-            print_u64(cores[3]);
-            print("\n");
+            // Print per-core load statistics (first time only; the
+            // counters change every iteration, the decision lines below
+            // carry the changes that matter).
+            if last_cores_line[0] == u64::MAX {
+                last_cores_line = cores;
+                print("[AI-DAEMON] Core switches: C0=");
+                print_u64(cores[0]);
+                print(", C1=");
+                print_u64(cores[1]);
+                print(", C2=");
+                print_u64(cores[2]);
+                print(", C3=");
+                print_u64(cores[3]);
+                print("\n");
+            }
+
+            // smp-carga: one extra line the first time any AP reports work,
+            // so the serial log proves user threads ran off the BSP.
+            if !ap_work_seen && (cores[1] | cores[2] | cores[3]) != 0 {
+                ap_work_seen = true;
+                print("[AI-DAEMON] AP cores active: C0=");
+                print_u64(cores[0]);
+                print(", C1=");
+                print_u64(cores[1]);
+                print(", C2=");
+                print_u64(cores[2]);
+                print(", C3=");
+                print_u64(cores[3]);
+                print("\n");
+            }
 
             // Gated imbalance pick: only cores whose bit is set in the
             // kernel-published online mask are eligible targets. Absent
@@ -2548,14 +2665,21 @@ extern "C" fn ai_daemon_entry() -> ! {
                     .load(core::sync::atomic::Ordering::Acquire)
             };
             match veridian_shared::sched_gate::imbalance_target(&cores, online_mask) {
+                Some(_) if mig_backoff > 0 => {
+                    mig_backoff -= 1;
+                }
+                Some(_) if worker_tid == 0 => {}
                 Some(dst) => {
-                    print("[AI-DAEMON] Core imbalance detected, migrating TID ");
-                    print_u64(rx_tid);
-                    print(" to Core ");
-                    print_u64(dst as u64);
-                    print("\n");
+                    if last_mig.map(|m| (m.0, m.1)) != Some((worker_tid, dst as u64)) {
+                        print("[AI-DAEMON] Core imbalance detected, migrating TID ");
+                        print_u64(worker_tid);
+                        print(" to Core ");
+                        print_u64(dst as u64);
+                        print("\n");
+                    }
 
-                    // d-CG-1: the receiver twin's own Tcb cap (slot 44,
+                    // smp-carga: the subject is the worker twin (never
+                    // blocked), not the receiver twin. d-CG-1: its own Tcb cap (BOOTCHECK_WORKER_TWIN_TCB_SLOT,
                     // bound at spawn_role_twins in this domain's shared
                     // CSpace) names the target — same-root, so the
                     // isolation gate passes without REVOKE.
@@ -2563,24 +2687,32 @@ extern "C" fn ai_daemon_entry() -> ! {
                         syscall(
                             SYS_TCB_MIGRATE,
                             CPTR_POLICY_CAP,
-                            rx_tid,
+                            worker_tid,
                             dst as u64,
-                            BOOTCHECK_RX_TWIN_TCB_SLOT,
+                            BOOTCHECK_WORKER_TWIN_TCB_SLOT,
                             0,
                         )
                     };
 
-                    if ret == 0 {
-                        print("[AI-DAEMON] Thread migrated successfully!\n");
-                    } else {
-                        print("[AI-DAEMON] Thread migration failed\n");
+                    mig_backoff = if ret == 0 { 0 } else { MIGRATE_BACKOFF_ITERS };
+                    let ret_key = ret as i64;
+                    if last_mig != Some((worker_tid, dst as u64, ret_key)) {
+                        if ret == 0 {
+                            print("[AI-DAEMON] Thread migrated successfully!\n");
+                        } else {
+                            print("[AI-DAEMON] Thread migration failed\n");
+                        }
                     }
+                    last_mig = Some((worker_tid, dst as u64, ret_key));
                 }
                 None => {
                     if veridian_shared::sched_gate::ungated_imbalance(&cores) {
-                        print("[AI-DAEMON] skew only vs absent cores, migrator gated (online=");
-                        print_u64(online_mask);
-                        print(")\n");
+                        if last_skew_mask != online_mask {
+                            last_skew_mask = online_mask;
+                            print("[AI-DAEMON] skew only vs absent cores, migrator gated (online=");
+                            print_u64(online_mask);
+                            print(")\n");
+                        }
                     }
                 }
             }
@@ -2604,12 +2736,15 @@ extern "C" fn ai_daemon_entry() -> ! {
                 )
             };
 
-            if ret == 0 {
-                print("[AI-DAEMON] Policy injected successfully for TID ");
-                print_u64(rx_tid);
-                print("!\n");
-            } else {
-                print("[AI-DAEMON] Policy injection failed\n");
+            if last_policy != Some((rx_tid, ret == 0)) {
+                last_policy = Some((rx_tid, ret == 0));
+                if ret == 0 {
+                    print("[AI-DAEMON] Policy injected successfully for TID ");
+                    print_u64(rx_tid);
+                    print("!\n");
+                } else {
+                    print("[AI-DAEMON] Policy injection failed\n");
+                }
             }
             last_switches = cs;
         }
@@ -4346,6 +4481,7 @@ fn role_worker() -> ! {
 
 #[cfg(not(feature = "r01c2-runtime"))]
 fn role_worker() -> ! {
+    WORKER_TID.store(thread_id(), Ordering::Release);
     loop {
         yield_now();
     }

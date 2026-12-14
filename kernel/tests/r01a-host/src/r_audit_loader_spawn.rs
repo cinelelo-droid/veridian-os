@@ -167,7 +167,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 11, "scope file count drifted");
-        assert_eq!(total, 6_386 /* Re-aim (lane8): 5_960 -> 6_386 */, "scope line census drifted");
+        assert_eq!(total, 6_393 /* Re-aim (orch4-dev): 6_386 -> 6_393 */ /* Re-aim (lane8): 5_960 -> 6_386 */, "scope line census drifted");
     }
 
     /// F-LS-1 (M): `SYS_TCB_CONFIGURE` resolves the r8 cspace-root

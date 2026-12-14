@@ -14,6 +14,40 @@ use veridian_shared::syscall_abi::*;
 pub(crate) const CPTR_BOOTSTRAP_UNTYPED: u64 =
     veridian_shared::slot_layout::BOOTSTRAP_ROOT_UNTYPED_SLOT;
 
+/// Orch4 step 2: the Untyped the object-carving retypes (`retype_tcb`,
+/// `retype_cnode_into`, `retype_frame_4k_into`) draw from. Defaults to the
+/// bootstrap Untyped; `spawn_driver_domain` points it at the band's
+/// sub-Untyped for the duration of one spawn so the kernel can rewind the
+/// sub-Untyped when the band's process dies. pm is single-threaded here.
+static RETYPE_SRC: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(CPTR_BOOTSTRAP_UNTYPED);
+
+pub(crate) fn retype_src() -> u64 {
+    RETYPE_SRC.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+pub(crate) fn set_retype_src(src: u64) {
+    RETYPE_SRC.store(src, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Sub-Untyped size per program band: 2^17 = 128 KiB covers 29 staged
+/// frames (24 PT_LOAD + 4 stack + 1 DDENV) + TCB + radix-12 CNode.
+pub(crate) const BAND_UNTYPED_BITS: u64 = 17;
+
+/// Carve a sub-Untyped from the bootstrap Untyped into `dest_cptr`.
+pub(crate) fn retype_sub_untyped(dest_cptr: u64, size_bits: u64) -> u64 {
+    unsafe {
+        syscall(
+            SYS_RETYPE,
+            CPTR_BOOTSTRAP_UNTYPED,
+            dest_cptr,
+            CAP_TYPE_UNTYPED,
+            size_bits,
+            1,
+        )
+    }
+}
+
 /// Write a message to the serial console.
 pub(crate) fn print(s: &str) {
     let _ = libveridian::syscalls::print(s);
@@ -42,7 +76,7 @@ pub(crate) fn retype_cnode_into(dest_cptr: u64, radix_bits: u64) -> u64 {
     unsafe {
         syscall(
             SYS_RETYPE,
-            CPTR_BOOTSTRAP_UNTYPED,
+            retype_src(),
             dest_cptr,
             CAP_TYPE_CNODE,
             radix_bits,
@@ -55,7 +89,7 @@ pub(crate) fn retype_frame_4k_into(dest_cptr: u64) -> u64 {
     unsafe {
         syscall(
             SYS_RETYPE,
-            CPTR_BOOTSTRAP_UNTYPED,
+            retype_src(),
             dest_cptr,
             CAP_TYPE_FRAME,
             12,
@@ -68,7 +102,7 @@ pub(crate) fn retype_tcb(dest_cptr: u64) -> u64 {
     unsafe {
         syscall(
             SYS_RETYPE,
-            CPTR_BOOTSTRAP_UNTYPED,
+            retype_src(),
             dest_cptr,
             CAP_TYPE_TCB,
             TCB_SIZE_BITS as u64,
@@ -183,6 +217,14 @@ pub(crate) fn tcb_create(tcb_cptr: u64, user_arg0: u64) -> u64 {
 
 pub(crate) fn tcb_delete(tcb_cptr: u64) -> u64 {
     unsafe { syscall(SYS_TCB_DELETE, tcb_cptr, 0, 0, 0, 0) }
+}
+
+pub(crate) fn tcb_suspend(tcb_cptr: u64) -> u64 {
+    unsafe { syscall(SYS_TCB_SUSPEND, tcb_cptr, 0, 0, 0, 0) }
+}
+
+pub(crate) fn tcb_resume(tcb_cptr: u64) -> u64 {
+    unsafe { syscall(SYS_TCB_RESUME, tcb_cptr, 0, 0, 0, 0) }
 }
 
 pub(crate) fn tcb_exit_status(tcb_cptr: u64) -> u64 {

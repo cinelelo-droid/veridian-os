@@ -460,8 +460,8 @@ mod tests {
         // clear; mod.rs carries the 2 stale arms + the reply commit
         // closure's delivery consume.
         assert_eq!(
-            sched_clears, 9, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */ /* Re-aim (lane14): 7 -> 9, merged consume sites (scheduler.rs reply_thread=None x9 flat) -- L3/L8 spot-check */
-            "expected 9 scheduler reply_thread clears, got {sched_clears}"
+            sched_clears, 10, /* Re-aim (orch4-smprace, aprovado pelo Leo 14/12): +1 clear site, the SMP early-wake consume in block_current_inner clears reply_thread (strengthens F-IPC-1-5) */ /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */ /* Re-aim (lane14): 7 -> 9, merged consume sites (scheduler.rs reply_thread=None x9 flat) -- L3/L8 spot-check */
+            "expected 10 scheduler reply_thread clears, got {sched_clears}"
         );
         assert_eq!(
             mod_clears,

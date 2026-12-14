@@ -1521,6 +1521,11 @@ pub mod mm {
         pub fn set_current_cpu_index(cpu: usize) {
             CURRENT.store(cpu, Ordering::Relaxed);
         }
+
+        /// orch4-smprace mirror: production's spin mutex whose contended
+        /// wait services a pending TLB shootdown. The host model has no
+        /// shootdowns, so the mirror is the plain spin mutex.
+        pub type ShootdownServicingMutex<T> = spin::Mutex<T>;
     }
 }
 
@@ -7712,13 +7717,9 @@ mod r02bi3ar2_model {
                 let a1_ref = &a1;
                 let tlb_ref = &tlb;
                 s.spawn(move || {
-                    // Production callers (smp.rs:1719/2239) treat a rejection
-                    // as "a concurrent helper is completing the chain" and
-                    // spin-wait for the committed word — the effects are
-                    // idempotent. A CAS loser that observes the already-
-                    // advanced state gets WrongState; that is the legitimate
-                    // concurrent-loser outcome, not a failure. Any other
-                    // rejection remains fatal here.
+                    // A CAS loser that observes the exact advance already
+                    // performed by the other helper gets Ok (R2 model), so
+                    // both helpers must report Committed.
                     match ctl_ref.help_commit_chain(
                         epoch,
                         || {
@@ -7731,7 +7732,6 @@ mod r02bi3ar2_model {
                         Ok(out) => {
                             assert_eq!(out, OnlineCommitOutcome::Committed { epoch });
                         }
-                        Err(AdvanceRejected::WrongState { .. }) => {}
                         Err(other) => panic!("commit rejected unexpectedly: {other:?}"),
                     }
                 });

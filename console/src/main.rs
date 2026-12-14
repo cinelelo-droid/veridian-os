@@ -25,7 +25,7 @@
 #![no_main]
 
 use core::panic::PanicInfo;
-use core::sync::atomic::{AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::syscalls::{
     cnode_revoke, interrupt_bind, ioport_enable, irq_ack, print, signal, tcb_configure, tcb_create,
@@ -159,9 +159,40 @@ fn rx_echo(byte: u8) {
     }
 }
 
+/// Single-producer guard for the RX ring + `ECHO`. `uart_drain_rx` is
+/// reachable from two threads (IRQ rx worker, provider READ-poll on an
+/// empty ring); a preempt between `inb(DATA)` and `rx_push` let the other
+/// thread push later bytes first (reorder), or both read the same `head`
+/// (one byte overwritten), and `ECHO` is a non-atomic global. Only the
+/// holder drains; a loser returns 0 -- the holder is already emptying the
+/// FIFO, and a byte it misses stays in the FIFO for the next IRQ/poll.
+static DRAIN_BUSY: AtomicBool = AtomicBool::new(false);
+
 /// Drain the RX FIFO into the ring + echo each byte back on the wire.
-/// Returns the drained count.
+/// Returns the drained count (0 when another thread is draining).
 fn uart_drain_rx() -> u32 {
+    let mut n = 0u32;
+    loop {
+        if DRAIN_BUSY
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .is_err()
+        {
+            return n;
+        }
+        n += uart_drain_rx_exclusive();
+        DRAIN_BUSY.store(false, Ordering::Release);
+        // Lost-wakeup guard: a byte that landed after the holder's last
+        // LSR check, while a loser (whose IRQ is already acked) bailed,
+        // would otherwise sit in the FIFO until the next IRQ/poll -- the
+        // trailing Enter of a burst is exactly such a byte. Re-check
+        // after releasing and drain again if data is pending.
+        if inb(UART_BASE + UART_LSR) & LSR_DR == 0 {
+            return n;
+        }
+    }
+}
+
+fn uart_drain_rx_exclusive() -> u32 {
     let mut n = 0u32;
     while inb(UART_BASE + UART_LSR) & LSR_DR != 0 {
         let byte = inb(UART_BASE + UART_DATA);
@@ -515,6 +546,31 @@ fn dispatch(
 
 // ── RX thread — the IRQ leg ─────────────────────────────────────────
 
+// Quiet-shell: per-keystroke irq4/drain traces splice into what a human
+// types. The first occurrence keeps the plain marker (smoke/lane scripts
+// grep it); later ones print only at powers of two with a running count.
+static IRQ4_COUNT: AtomicUsize = AtomicUsize::new(0);
+static DRAIN_COUNT: AtomicUsize = AtomicUsize::new(0);
+
+/// Returns (print_now, count_so_far).
+fn trace_gate(c: &AtomicUsize) -> (bool, usize) {
+    let n = c.fetch_add(1, Ordering::Relaxed) + 1;
+    (n.is_power_of_two(), n)
+}
+
+fn trace_drain(drained: u32) {
+    let (go, n) = trace_gate(&DRAIN_COUNT);
+    if go {
+        print("[CONSOLE] rx drained n=");
+        print_dec(drained as u64);
+        if n > 1 {
+            print(" count=");
+            print_dec(n as u64);
+        }
+        print("\n");
+    }
+}
+
 extern "C" fn rx_thread() -> ! {
     if ioport_enable(CPTR_RX_TCB, CPTR_UART_IOPORT).is_err() {
         print("[CONSOLE] FAIL reason=ioport-enable-rx\n");
@@ -526,12 +582,18 @@ extern "C" fn rx_thread() -> ! {
             print("[CONSOLE] FAIL reason=rx-wait\n");
             park();
         }
-        print("[CONSOLE] irq4 fired\n");
+        let (go, n) = trace_gate(&IRQ4_COUNT);
+        if go {
+            print("[CONSOLE] irq4 fired");
+            if n > 1 {
+                print(" count=");
+                print_dec(n as u64);
+            }
+            print("\n");
+        }
         let drained = uart_drain_rx();
         if drained > 0 {
-            print("[CONSOLE] rx drained n=");
-            print_dec(drained as u64);
-            print("\n");
+            trace_drain(drained);
         }
         if irq_ack(CPTR_UART_IRQ).is_err() {
             print("[CONSOLE] FAIL reason=irq4-ack\n");
@@ -545,9 +607,7 @@ extern "C" fn rx_thread() -> ! {
         // second drain is the common case and costs one FIFO check.
         let late = uart_drain_rx();
         if late > 0 {
-            print("[CONSOLE] rx drained n=");
-            print_dec(late as u64);
-            print("\n");
+            trace_drain(late);
         }
     }
 }

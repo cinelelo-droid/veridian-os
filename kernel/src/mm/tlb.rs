@@ -15,7 +15,6 @@ use crate::sched::tcb::ThreadState;
 #[cfg(any(feature = "r01d-tlb-ack", feature = "bringup-self-tests"))]
 use core::sync::atomic::AtomicBool;
 use core::sync::atomic::{AtomicU64, AtomicU8, Ordering};
-use spin::Mutex;
 
 /// There are four scheduler queues.  Do not widen this through the TLB path.
 pub const MAX_ONLINE_TLB_CPUS: usize = 4;
@@ -142,7 +141,55 @@ pub enum TlbShootdownError {
 }
 
 /// Serializes initiators only.  IPI handlers never take this lock.
-static TLB_COORDINATOR: Mutex<()> = Mutex::new(());
+/// orch4-smprace: a would-be initiator spins here at IF=0 while the
+/// holder waits for ITS ack -- the spin services the request.
+static TLB_COORDINATOR: ShootdownServicingMutex<()> = ShootdownServicingMutex::new(());
+
+/// orch4-smprace: spin-relax that services a pending TLB shootdown.
+///
+/// Every syscall runs at IF=0 (FMASK), so a CPU spinning on a lock cannot
+/// take the shootdown IPI. Initiators hold `TLB_COORDINATOR`,
+/// `PAGE_TABLE_EDIT_LOCK` and (map/unmap doors) `CAP_SPACE` across the
+/// ack wait; a target spinning on one of those with IF=0 never acks, the
+/// initiator times out, the map is rolled back (`stack map: page table
+/// OOM`, `[TLB] map shootdown failed`), and the target is quarantined out
+/// of `ONLINE_TLB_CPUS` -- which is also the scheduler's online mask.
+/// With user threads of one VSpace running on two CPUs this is reached on
+/// ordinary boot traffic. Locks held across the ack wait therefore relax
+/// through the IPI handler's own body: lock-free, idempotent (a later
+/// delivery of the real IPI finds its id acked or superseded), and exactly
+/// what the IPI would have run had IF been 1 at this point.
+pub struct ShootdownServicingRelax;
+
+impl spin::RelaxStrategy for ShootdownServicingRelax {
+    #[inline(always)]
+    fn relax() {
+        service_shootdown_while_spinning();
+        core::hint::spin_loop();
+    }
+}
+
+/// A spin mutex whose contended wait services pending shootdowns.
+pub type ShootdownServicingMutex<T> = spin::mutex::Mutex<T, ShootdownServicingRelax>;
+
+/// Run the shootdown handler body from a spin-wait when a request is live
+/// and this CPU has a logical identity (no early-boot or unregistered CPU
+/// ever reaches the handler from here).
+#[inline]
+pub fn service_shootdown_while_spinning() {
+    let state = REQUEST_STATE.load(Ordering::Acquire);
+    if state != ShootdownState::Published as u8
+        && state != ShootdownState::IpisSent as u8
+        && state != ShootdownState::WaitingForAcks as u8
+    {
+        return;
+    }
+    #[cfg(feature = "r02b-i1-logical-topology")]
+    if current_logical_cpu_id().is_err() {
+        return;
+    }
+    handle_tlb_shootdown_ipi();
+}
 static NEXT_SHOOTDOWN_ID: AtomicU64 = AtomicU64::new(0);
 static REQUEST_ID: AtomicU64 = AtomicU64::new(0);
 static REQUEST_VSPACE: AtomicU64 = AtomicU64::new(0);

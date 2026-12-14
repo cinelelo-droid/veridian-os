@@ -38,7 +38,28 @@ const _: () = assert!(
 // SAFETY: `no_mangle` -- the symbol name is the asm/firmware entry contract.
 #[unsafe(no_mangle)]
 pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
-    let out = dispatch_inner(frame);
+    #[cfg(feature = "soak-counters")]
+    let soak_sc = frame.rax;
+    let mut out = dispatch_inner(frame);
+    // orch4-smprace: a SYS_CALL whose receiver queued (on another CPU)
+    // between the door's empty pop and its fallback send left both
+    // untouched and asked for a re-run (`endpoint::CALL_FALLBACK_EP`).
+    // Nothing was committed, so re-dispatching the same frame is the
+    // CALL the caller issued. Bounded; the exhausted case returns the
+    // door's own failure word with the receiver still queued. Lives in
+    // the wrapper so no frozen syscall arm body changes.
+    let mut call_retries = 0;
+    while call_retries < 16 && crate::ipc::endpoint::take_call_retry() {
+        call_retries += 1;
+        out = dispatch_inner(frame);
+    }
+    crate::ipc::endpoint::clear_call_fallback();
+    #[cfg(feature = "smp-user-placement")]
+    scheduler::settle_running_on_exit();
+    // L3 3.2 soak evidence (opt-in, read-only): see `soak_after_syscall`.
+    // Lives in the wrapper so no frozen syscall arm body changes.
+    #[cfg(feature = "soak-counters")]
+    scheduler::soak_after_syscall(soak_sc);
     // fix-w25-fault-entry (F-FE-8): `tcb.syscall_frame` is armed at
     // dispatch entry (and by the fastpath park legs) so other threads'
     // machinery can find this frame while it is live. Once this

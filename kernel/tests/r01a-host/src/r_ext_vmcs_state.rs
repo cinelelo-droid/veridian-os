@@ -95,10 +95,14 @@ mod tests {
         assert_eq!(run.matches("vmx::sync_sregs_from_vmcs(").count(), 1);
         assert!(capture > run.find("vmx::emulate_cr0_write(value)").unwrap());
         assert!(capture > run.find("vmx::emulate_cr4_write(value)").unwrap());
-        assert!(capture > run.find("vmx::advance_guest_rip()").unwrap());
+        // Re-aim (orch4-triage): the retire moved AFTER the sregs capture
+        // (w25-fix-vmexit-dispatch F-VXD-6 "retire is the LAST fallible emulation";
+        // 4763440fd F-VR-1 re-folds regs.rip post-retire), so the capture now
+        // precedes advance_guest_rip.
+        assert!(capture < run.find("vmx::advance_guest_rip()").unwrap());
         assert!(
             run.find("vmx::sync_regs_from_vmcs(regs, &frame)").unwrap()
-                > run.find("vmx::advance_guest_rip()").unwrap()
+                < run.find("vmx::advance_guest_rip()").unwrap()
         );
         p.push_str(&source("kernel/logs/ext-vmcs-state/register-roundtrip.rs"));
         p.push_str("}\n");
@@ -167,7 +171,9 @@ mod tests {
         for (name, count) in [
             (
                 "delivery",
-                "4178 CPU-symmetric two-vCPU states; 289896 attempted transitions",
+                // Re-aim (orch4-vcpux): 4178/289896 -> 8232/571200; F-IRQ-7 per-destination
+                // door state (4d45dd1ae) enlarges the delivery closure.
+                "8232 CPU-symmetric two-vCPU states; 571200 attempted transitions",
             ),
             ("locks", "244 states; 710 transitions"),
             ("ipi", "7 states; 4032 transitions"),
