@@ -148,6 +148,14 @@ impl ProcTable {
         if self.len >= PROC_TABLE_MAX && !self.recycle_oldest_dead() {
             return 0;
         }
+        // The pid rides word 0 of every LIST/STATUS row on the pull
+        // stream, where DONE (0x78) / ERR (0x77) / lapse words are
+        // stream control: a pid equal to one is a proven wire
+        // collision (pid 119 read as `wait ... lapsed`). Skip those
+        // values; pids stay monotone, just gapped.
+        while pid_pull_hazard(self.next_pid) {
+            self.next_pid += 1;
+        }
         let pid = self.next_pid;
         self.next_pid += 1;
         self.rows[self.len] = ProcRow {
@@ -217,6 +225,13 @@ impl ProcTable {
 /// record funnel so the pack-seed replay (and any future producer)
 /// cannot mint a row whose name words collide with stream control on
 /// every LIST/STATUS pull.
+fn pid_pull_hazard(pid: u64) -> bool {
+    use veridian_shared::spawn_contract as sc;
+    pid == sc::SPAWN_OP_DONE
+        || pid == sc::SPAWN_OP_ERR
+        || veridian_shared::syscall_abi::is_lapse_word(pid)
+}
+
 fn name_field_pull_safe(field: &[u8; PROC_NAME_BYTES]) -> bool {
     use veridian_shared::spawn_contract as sc;
     use veridian_shared::syscall_abi::is_lapse_word;
@@ -362,5 +377,23 @@ mod recycle_tests {
         assert!(t.find(9).is_none());
         assert!(t.find(10).is_some());
         assert_eq!(t.row(PROC_TABLE_MAX - 1).pid, 21);
+    }
+
+    #[test]
+    fn pids_never_collide_with_pull_sentinels() {
+        use veridian_shared::spawn_contract as sc;
+        let mut t = ProcTable::new();
+        let mut seen = 0u64;
+        for i in 0..400u64 {
+            let pid = t.record("hello", i, true);
+            assert_ne!(pid, 0);
+            assert_ne!(pid, sc::SPAWN_OP_ERR, "pid 119 collides with ERR");
+            assert_ne!(pid, sc::SPAWN_OP_DONE, "pid 120 collides with DONE");
+            assert!(pid > seen, "pids stay monotone");
+            seen = pid;
+            let last = t.len() - 1;
+            t.rows[last].state = 2;
+        }
+        assert_eq!(seen, 400 + 2);
     }
 }
