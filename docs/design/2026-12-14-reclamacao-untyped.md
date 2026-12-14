@@ -45,3 +45,9 @@ Critério de aceitação: os testes r01a-host passam, a sonda estrita de 50 e a 
 - Zeragem (F-UR-1): o scrub vive no carve de Frame em `retype_into_slot` (só bare-metal); a memória recarvada é zerada no retype seguinte, não no rewind.
 - Testes: módulo `orch4_rewind_tests` em `r01a-host/src/r19_untyped_a1.rs` (recuo com todos os filhos mortos, filho vivo, frame mapeado/DMA, Untyped de raiz, saída de domínio, pin do scrub).
 - Em aberto: `SYS_RETYPE` ainda não aceita `CapType::Untyped` como produto (`validate_retype_request`), logo o pm ainda não consegue criar sub-Untypeds; isso é o passo 2. O runtime não muda enquanto isso.
+
+## 6. Passo 2 — nota de progresso (orch4-pmut)
+
+- Implementado na árvore de trabalho de `lane/pmut` (por commitar): `validate_retype_request` ganha o braço `CapType::Untyped` (count=1, size_bits 12..=22), `retype_alloc` cria o sub-Untyped (`new_foreign`, `ParentRef::Untyped`), quota e `clear_registry_object` estendidos; só `cap/space.rs`, nenhum braço de `syscall/mod.rs` (sem emenda ABI). O pm cria 4 sub-Untypeds de 128 KiB no arranque (slot `anchor_base` de cada banda, livre em pm) e `spawn_driver_domain` carva TCB/CNode/frames a partir do da banda.
+- Verde: build, `check-boot-smoke.sh`, `--lifecycle-probe`, `SOAK_UT_BYTES_PER_SPAWN=0 --soak-probe 50` (delta Untyped 0 = 0 B em 100 spawns). `check-abi-freeze.sh` falha igual no HEAD limpo (proveniência pré-existente).
+- Pendente: dois pinos semânticos do r01a (`r_cap_audit1::retype_whitelist_count_one_and_no_nested_untyped`, `r_mem_audit1::untyped_lifecycle_conformant_anchors`) afirmam "sem braço Untyped" e precisam de re-aim deliberado; os pinos de LoC já foram re-aimados (+27 em space.rs). Falta voltar a correr o r01a completo e commitar.
