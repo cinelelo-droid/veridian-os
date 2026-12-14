@@ -2339,6 +2339,53 @@ pub unsafe fn send_preemption_ipi(logical: crate::arch::x86_64::smp_bootstrap_mo
     }
 }
 
+/// Send the IOPB refresh's preemption IPI without an unbounded ICR wait.
+///
+/// Unlike the general scheduler sender, this path reports a busy ICR so the
+/// caller can fail closed rather than waiting forever during revocation.
+///
+/// # Safety
+/// The caller must have local interrupts disabled while using the LAPIC ICR.
+pub unsafe fn send_preemption_ipi_bounded(
+    logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId,
+) -> Result<(), &'static str> {
+    #[cfg(feature = "r02b-i1-logical-topology")]
+    let apic_id = {
+        let topology = R02BI1_FROZEN_TOPOLOGY
+            .try_lock()
+            .and_then(|topology| topology.as_ref().copied())
+            .ok_or("frozen APIC topology unavailable or busy")?;
+        let apic_id = topology
+            .logical_to_apic(logical)
+            .map_err(|_| "logical CPU missing from frozen APIC topology")?;
+        u8::try_from(apic_id).map_err(|_| "APIC ID exceeds xAPIC ICR destination width")?
+    };
+
+    #[cfg(not(feature = "r02b-i1-logical-topology"))]
+    let apic_id = u8::try_from(logical.index())
+        .map_err(|_| "logical CPU exceeds xAPIC ICR destination width")?;
+
+    const ICR_PENDING: u32 = 1 << 12;
+    const ICR_WAIT_SPINS: usize = 1_000_000;
+    let mut icr_ready = false;
+    for _ in 0..ICR_WAIT_SPINS {
+        if unsafe { lapic_read(0x300) } & ICR_PENDING == 0 {
+            icr_ready = true;
+            break;
+        }
+        core::hint::spin_loop();
+    }
+    if !icr_ready {
+        return Err("local APIC ICR remained busy");
+    }
+
+    unsafe {
+        lapic_write(0x310, (apic_id as u32) << 24);
+        lapic_write(0x300, 0x0000_4000 | 250);
+    }
+    Ok(())
+}
+
 #[inline]
 pub unsafe fn send_pull_task_ipi(logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId) {
     #[cfg(feature = "r02b-i1-logical-topology")]

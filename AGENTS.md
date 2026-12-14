@@ -135,6 +135,13 @@ e campanha de regressão executada no commit integrado.
 
 - [ ] `F-GC-2`: revogação de IoPort e desativação efetiva da permissão IOPB
   quando a thread ainda está a executar.
+  **Correção implementada, fecho condicionado à prova SMP** no ramo
+  `hoplite/lepreon-d295756e--boot-ownership--io-revoke`, commit
+  `168011c8825a11b00f6c955c84933fbef956cb2a` (pós-rebase sobre
+  a baseline integrada de 18/11/2026). Revogação local sem context
+  switch validada em QEMU; ACK remoto, migração e falta de resposta ainda
+  por validar, pois o perfil TCG permaneceu BSP-only. Ver
+  [prova local e bloqueio SMP](docs/validation/2026-11-05-ioport-revoke.md).
 - [ ] `F-IRQ-11`: máscaras IOAPIC tardias após reap que podem atingir uma
   linha entretanto reassociada; verificar serialização e rebind/ACK.
 - [ ] `F-BH2-1`: reserva/ownership da extensão física mapeada para o kernel,
@@ -210,8 +217,16 @@ pasta de origem não certifica o estado funcional do conteúdo.
 
 - [ ] `F-VL2-2`: revalidar o consumo do destino de injeção pendente nas
   diferentes classes de commit de `Vm::inject_interrupt`.
+  **Reclassificado em 05/11/2026:** correção já presente na Wave 1,
+  commit `9c2c9f327e115ad4d35f3c700481dc27811e4d75`, alcançável de
+  `c1c46da607a1bdfb5a3d015860be15412c201089`; os 7 testes host dirigidos
+  passaram nesse SHA. O `OPEN` do ledger está desatualizado para este ID.
+  A API não existe nesta baseline Solo; não foi duplicada a implementação.
+  Ver [disposição por linha](docs/validation/2026-11-05-backlog-disposition.md).
 - [ ] `F-GC-1`: resolver o evento de trace `PENDING_AFTER_SET` duplicado e
   confirmar que a telemetria corresponde aos eventos reais.
+  Na baseline Solo há apenas uma emissão; o duplicado continua presente no
+  SHA Wave 1 acima. Não declarar uma correção Wave por ausência no Solo.
 - [ ] Reconciliar duplicados do ledger antes de distribuir correções. No SHA
   Wave 1 consultado existem **18 linhas com estado final `OPEN`, correspondendo
   a 14 IDs únicos**; isso não representa 18 defeitos diferentes.

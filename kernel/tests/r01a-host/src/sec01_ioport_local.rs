@@ -12,17 +12,26 @@ fn revocation_commits_the_local_bitmap_and_switches_use_the_same_renderer() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let syscall = std::fs::read_to_string(root.join("kernel/src/syscall/mod.rs")).unwrap();
     let sweep = syscall
-        .split("fn recompute_ioport_ranges() {")
+        .split("fn recompute_ioport_ranges()")
         .nth(1)
         .unwrap()
         .split("/// T6:")
         .next()
         .unwrap();
-    let rewrite = sweep.find("tcb.allowed_io_ranges = ranges").unwrap();
+    let rewrite = sweep
+        .find("tcb.allowed_io_ranges = if root_matches && !tcb.dying")
+        .unwrap();
     let commit = sweep
         .find("scheduler::refresh_current_io_ports();")
         .unwrap();
     assert!(rewrite < commit);
+    assert!(sweep.contains("tcb.generation != snapshot.generation"));
+    assert!(sweep.contains("cap.cdt_node == snapshot.root_cdt_node"));
+    assert!(sweep.contains("tcb.active_on_cpu"));
+    let sync = sweep
+        .find("scheduler::synchronize_ioport_iopb(cpu)")
+        .unwrap();
+    assert!(commit < sync, "commit locally before awaiting remote ACKs");
     assert!(
         !sweep.contains("if thread_count == 0"),
         "even a missing TCB must disarm locally"

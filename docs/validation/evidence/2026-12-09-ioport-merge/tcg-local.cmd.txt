@@ -1,0 +1,9 @@
+source_sha=0bc7429d921bd7a67c6e1531739c3ac0b4bf60b1
+source_dirty=false
+profile=Release bringup-self-tests
+backend=TCG q35 cpu=max
+memory=512MiB
+smp=1
+initrd=absent
+command=timeout --foreground 25s qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 512M -smp 1 -no-reboot -no-shutdown -monitor none -serial stdio -display none -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=$RUN_DIR/vars.fd -drive format=raw,file=fat:rw:$RUN_DIR/esp
+exit=124

@@ -1,0 +1,7 @@
+source_sha=21bcd1196cb5e4632adee8e384e4ddfefb8f8396
+backend=tcg
+features=bringup-self-tests,r02b-i3ar2-linearizable
+profile=debug-no-initrd
+memory=512M
+vcpus=4
+exit=124
