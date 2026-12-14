@@ -68,9 +68,11 @@
 #   3  HARNESS-FAIL — build/tooling/environment error before evidence.
 #
 # Usage: tools/check-boot-smoke.sh [--timeout S] [--features F]
-#        [--init-features F] [--with-assistant] [--lifecycle-probe] [--svc-kill-probe] [--skip-build]
+#        [--init-features F] [--with-assistant] [--lifecycle-probe] [--svc-kill-probe] [--soak-probe [N]] [--skip-build]
 #        [--esp DIR] [--disk IMG] [--log PATH] [--memory MiB]
 #        [--accel tcg|kvm] [--display] [--keep] [-h|--help]
+#        [--soak-probe [N]] (L3 3.2: N exit + N kill cycles in one boot; env SOAK_PMM_TOL,
+#        SOAK_UT_BYTES_PER_SPAWN -- see docs/validation/2026-12-14-soak-ciclo-de-vida.md)
 #        [--echo-readback] (also available via check-echo-readback.sh)
 #
 # NOT wired into check-abi-freeze or CI — TCG runtime cost + QEMU
@@ -91,6 +93,9 @@ kernel_features="${TCG_SMOKE_KERNEL_FEATURES:-r02b-i1-logical-topology,pci-progr
 init_features="${TCG_SMOKE_INIT_FEATURES:-$(python3 tools/manifest.py members 2>/dev/null | awk -F'|' '$1 == "init" {print $6}' || true)}"
 with_assistant=0
 lifecycle_probe=0
+soak_probe=0
+soak_n=50
+soak_ran=0
 lifecycle_probe_extra_rows=""
 lifecycle_ran=0
 svc_kill_probe=0
@@ -128,6 +133,9 @@ while [[ $# -gt 0 ]]; do
         --with-assistant) with_assistant=1; shift ;;
         --lifecycle-probe) lifecycle_probe=1; lifecycle_probe_extra_rows=hello; shift ;;
         --svc-kill-probe) svc_kill_probe=1; shift ;;
+        --soak-probe)     soak_probe=1
+                          if [[ "${2:-}" =~ ^[0-9]+$ ]]; then soak_n="$2"; shift; fi
+                          shift ;;
         --skip-build)     skip_build=1; shift ;;
         --esp)            esp_dir="$2"; shift 2 ;;
         --disk)           blk_disk="$2"; shift 2 ;;
@@ -484,6 +492,9 @@ else
 fi
 
 say "run dir: $boot_dir"
+if [[ "$soak_probe" -eq 1 ]]; then
+    kernel_features="${kernel_features:+$kernel_features,}soak-counters,uart-claim-mirror"
+fi
 say "kernel features: $kernel_features"
 say "init features:   $init_features"
 say "timeout:         ${timeout_s}s"
@@ -926,6 +937,121 @@ lifecycle_probe_run() {
     return 0
 }
 
+# L3 3.2 (--soak-probe [N] only): N x `run bye 7` (spawn->exit) then N x
+# `run hello` + `kill <pid>` (spawn->kill) in ONE boot. A warm-up cycle of
+# each kind runs first (lazy one-time allocations), then the counters are
+# snapshotted (last `[SOAK]` serial line = PMM free frames + typed registry
+# occupancy incl. tcbs/cnodes/frames; plus the pm `ps` row count and budget
+# footer) and compared after the N+N cycles. Tolerance: registries and pm
+# rows 0; PMM free frames SOAK_PMM_TOL (default 0). Opt-in; default path
+# never calls it.
+soak_probe_run() {
+    local spawn_failed=0 win=$(( ${probe_window_s:-120} + 60 )) o i pid before after brow arow bbud abud t0 tol="${SOAK_PMM_TOL:-0}"
+    sp_fail() {
+        local t="$1"
+        [[ "$spawn_failed" -eq 0 ]] || t="$t(typed spawn-failed: spawn Untyped exhausted)"
+        echo "soak_probe_fail=$t" >> "$cmd_side"
+        echo "soak_last_counters=$(grep -a '^\[SOAK\]' "$log_path" | tail -1 | tr -d '\r') $(grep -a '^\[SOAKUT\]' "$log_path" | tail -1 | tr -d '\r')" >> "$cmd_side"
+        say "soak-probe FAIL at $t"; return 1
+    }
+    sp_wait() { # <marker> <offset>
+        local until=$(( $(date +%s) + win ))
+        while [[ $(date +%s) -lt $until ]]; do
+            kill -0 "$qpid" 2>/dev/null || return 1
+            tail -c +"$(( $2 + 1 ))" "$log_path" | grep -aqF -- "$1" && return 0
+            # typed capacity refusal (spawn Untyped exhausted): not a wedge, a finding
+            tail -c +"$(( $2 + 1 ))" "$log_path" | grep -aqE '^run [a-z]+: spawn-failed' && { spawn_failed=1; return 3; }
+            sleep 0.2
+        done
+        return 1
+    }
+    sp_prompt() { # send $1, wait for the prompt (also leaves $o at the send offset)
+        local until n0
+        o="$(wc -c < "$log_path" | tr -d ' ')"
+        printf '%s\n' "$1" >&8
+        until=$(( $(date +%s) + win ))
+        while [[ $(date +%s) -lt $until ]]; do
+            kill -0 "$qpid" 2>/dev/null || return 1
+            n0="$(tail -c +"$(( o + 1 ))" "$log_path" | grep -acF 'veridian> ' || true)"
+            [[ "$n0" -ge 1 ]] && return 0
+            sleep 0.2
+        done
+        return 1
+    }
+    sp_cycle_exit() {
+        o="$(wc -c < "$log_path" | tr -d ' ')"
+        printf 'run bye 7\n' >&8
+        sp_wait "exited code=7" "$o"
+    }
+    sp_cycle_kill() {
+        o="$(wc -c < "$log_path" | tr -d ' ')"
+        printf 'run hello\n' >&8
+        sp_wait "wait pid=" "$o" || return 1
+        pid="$(tail -c +"$((o + 1))" "$log_path" | grep -aoE "wait pid=[0-9]+ running" | head -1 | grep -oE "[0-9]+")"
+        [[ -n "$pid" ]] || return 2
+        o="$(wc -c < "$log_path" | tr -d ' ')"
+        printf 'kill %s\n' "$pid" >&8
+        sp_wait "killed pid=$pid" "$o"
+    }
+    sp_snap() { # <tag>: settle, ps for a sync point, then print "soakline|rows|budget"
+        sleep 4
+        sp_prompt ps || return 1
+        sleep 2
+        local seg soak
+        seg="$(tail -c +"$((o + 1))" "$log_path" | tr -d '\r')"
+        # pm rows: "<live>/<total>" -- the table is bounded (PROC_TABLE_MAX=20,
+        # oldest dead row recycled), so total saturates; live must not move.
+        brow="$(grep -acE '^ *pid [0-9]+ live ' <<<"$seg" || true)/$(grep -acE '^ *pid [0-9]+ ' <<<"$seg" || true)"
+        bbud="$(grep -aE '^ *(spawn bands|band [0-9]|untyped watermark)' <<<"$seg" | tr -s ' ' | tr '\n' ';')"
+        soak="$(grep -a '^\[SOAK\]' "$log_path" | tail -1 | tr -d '\r') $(grep -a '^\[SOAKUT\]' "$log_path" | tail -1 | tr -d '\r')"
+        printf '%s|%s|%s' "$soak" "$brow" "$bbud"
+    }
+    t0=$(date +%s)
+    sp_cycle_exit || { sp_fail warmup-exit; return 1; }
+    sp_cycle_kill || { sp_fail warmup-kill; return 1; }
+    before="$(sp_snap before)" || { sp_fail snap-before; return 1; }
+    [[ "$before" == \[SOAK\]* ]] || { sp_fail "no-soak-counter-line(before)"; return 1; }
+    for ((i = 1; i <= soak_n; i++)); do
+        sp_cycle_exit || { sp_fail "exit-cycle-$i"; return 1; }
+    done
+    say "soak-probe: $soak_n exit cycles done in $(( $(date +%s) - t0 ))s"
+    for ((i = 1; i <= soak_n; i++)); do
+        sp_cycle_kill || { sp_fail "kill-cycle-$i"; return 1; }
+    done
+    after="$(sp_snap after)" || { sp_fail snap-after; return 1; }
+    echo "soak_before=$before" >> "$cmd_side"
+    echo "soak_after=$after" >> "$cmd_side"
+    echo "soak_runtime_s=$(( $(date +%s) - t0 )) n=$soak_n" >> "$cmd_side"
+    say "soak-probe before: $before"
+    say "soak-probe after:  $after"
+    local bs as bf af k drift=0
+    bs="${before%%|*}"; as="${after%%|*}"
+    for k in cnodes untypeds endpoints notifs tcbs frames vms vcpus gmems; do
+        bf="$(grep -oE " $k=[0-9]+" <<<"$bs" | cut -d= -f2)"; af="$(grep -oE " $k=[0-9]+" <<<"$as" | cut -d= -f2)"
+        if [[ "$bf" != "$af" ]]; then echo "soak_drift_$k=$bf->$af" >> "$cmd_side"; say "soak drift $k: $bf -> $af"; drift=1; fi
+    done
+    # Untyped carve watermarks: the kernel Untyped is a bump allocator with
+    # no production rewind (cap/untyped.rs), so every spawn burns its frames
+    # for good. Budget (bytes per spawn, 2N spawns) default 0 = strict.
+    bf="${bs#*\[SOAKUT\]}"; af="${as#*\[SOAKUT\]}"
+    local wsum_b wsum_a ut_budget="${SOAK_UT_BYTES_PER_SPAWN:-0}"
+    wsum_b="$(tr ' ' '\n' <<<"$bf" | awk -F'[:/]' '$1>=0 && NF==3{s+=$2} END{print s+0}')"
+    wsum_a="$(tr ' ' '\n' <<<"$af" | awk -F'[:/]' '$1>=0 && NF==3{s+=$2} END{print s+0}')"
+    echo "soak_untyped_watermark_sum=$wsum_b->$wsum_a delta=$(( wsum_a - wsum_b )) per_spawn=$(( (wsum_a - wsum_b) / (2 * soak_n) )) budget=$ut_budget" >> "$cmd_side"
+    say "soak untyped watermark sum: $wsum_b -> $wsum_a (delta $(( wsum_a - wsum_b )) B over $(( 2 * soak_n )) spawns, budget $ut_budget B/spawn)"
+    if (( wsum_a - wsum_b > ut_budget * 2 * soak_n )); then echo "soak_drift_untyped_watermarks=[$bf]->[$af]" >> "$cmd_side"; say "soak drift untyped watermarks: [$bf] -> [$af]"; drift=1; fi
+    bf="$(grep -oE 'pmm_free=[0-9]+' <<<"$bs" | cut -d= -f2)"; af="$(grep -oE 'pmm_free=[0-9]+' <<<"$as" | cut -d= -f2)"
+    if (( bf - af > tol || af - bf > tol )); then echo "soak_drift_pmm_free=$bf->$af" >> "$cmd_side"; say "soak drift pmm_free: $bf -> $af (tol $tol)"; drift=1; fi
+    brow="$(cut -d'|' -f2 <<<"$before")"; arow="$(cut -d'|' -f2 <<<"$after")"
+    if [[ "${brow%/*}" != "${arow%/*}" || "${arow#*/}" -gt 20 ]]; then echo "soak_drift_pm_rows=$brow->$arow" >> "$cmd_side"; say "soak drift pm ps rows (live/total, total<=20): $brow -> $arow"; drift=1; fi
+    bbud="$(cut -d'|' -f3 <<<"$before")"; abud="$(cut -d'|' -f3 <<<"$after")"
+    [[ "$bbud" == "$abud" ]] || { echo "soak_drift_pm_budget=[$bbud]->[$abud]" >> "$cmd_side"; say "soak drift pm budget: [$bbud] -> [$abud]"; drift=1; }
+    [[ "$drift" -eq 0 ]] || { sp_fail counter-drift; return 1; }
+    echo "soak_probe=PASS n=$soak_n" >> "$cmd_side"
+    say "soak-probe PASS: $soak_n exit + $soak_n kill cycles; PMM, registries, pm live rows, bands unchanged; untyped watermark within budget ${ut_budget} B/spawn"
+    return 0
+}
+
 # L3 3.4 (--svc-kill-probe only): from the shell `kill` the system
 # services `tmpfs`, then `vfs_server` (pids read from `ps`), and prove
 # the shell stays usable after each: every follow-up command (`ls`,
@@ -1090,6 +1216,10 @@ while [[ $(date +%s) -lt $deadline ]]; do
                 lifecycle_ran=1
                 lifecycle_probe_run || { verdict="lifecycle-probe-fail"; break; }
             fi
+            if [[ "$soak_probe" -eq 1 && "$soak_ran" -eq 0 ]]; then
+                soak_ran=1
+                soak_probe_run || { verdict="soak-probe-fail"; break; }
+            fi
             if [[ "$svc_kill_probe" -eq 1 && "$svc_kill_ran" -eq 0 ]]; then
                 svc_kill_ran=1
                 svc_kill_probe_run || { verdict="svc-kill-probe-fail"; break; }
@@ -1130,7 +1260,7 @@ while [[ $(date +%s) -lt $deadline ]]; do
                     disk_next=$(( now_s + probe_retry_s ))
                     [[ "$disk_probe" == "errors" ]] || printf 'cat disk:f\n' >&8 || true
                 fi
-            elif [[ ( "$lifecycle_probe" -eq 1 || "$svc_kill_probe" -eq 1 ) && "$echo_readback" -eq 0 ]]; then
+            elif [[ ( "$lifecycle_probe" -eq 1 || "$svc_kill_probe" -eq 1 || "$soak_probe" -eq 1 ) && "$echo_readback" -eq 0 ]]; then
                 # L3 --lifecycle-probe owns the post-probe window; the
                 # input-edit legs (L1) are neither injected nor required.
                 verdict="markers-complete"
@@ -1320,7 +1450,7 @@ if [[ "$claim_mode" == "claimed" ]]; then
         fi
         fail=1
     fi
-    if [[ "$echo_readback" -eq 0 && -z "$disk_probe" && "$lifecycle_probe" -eq 0 && "$svc_kill_probe" -eq 0 ]]; then
+    if [[ "$echo_readback" -eq 0 && -z "$disk_probe" && "$lifecycle_probe" -eq 0 && "$svc_kill_probe" -eq 0 && "$soak_probe" -eq 0 ]]; then
         # L1 (1.2): the input-edit legs (see edit_leg_cmd). Not injected
         # in --disk-probe mode (that leg owns the post-probe window), so
         # not required there either (architect merge, 13/12).
@@ -1355,6 +1485,10 @@ fi
 
 if [[ "$verdict" == "lifecycle-probe-fail" ]]; then
     say "lifecycle probe failed (see lifecycle_probe_fail in the sidecar)"
+    fail=1
+fi
+if [[ "$verdict" == "soak-probe-fail" ]]; then
+    say "soak probe failed (see soak_probe_fail / soak_drift_* in the sidecar)"
     fail=1
 fi
 if [[ "$verdict" == "svc-kill-probe-fail" ]]; then

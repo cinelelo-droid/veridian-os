@@ -6587,6 +6587,44 @@ static IN_IRQ_SWITCH: [AtomicBool; CORE_QUEUE_COUNT] =
 static DEFERRED_REAP: [AtomicBool; CORE_QUEUE_COUNT] =
     [const { AtomicBool::new(false) }; CORE_QUEUE_COUNT];
 
+/// L3 3.2: one read-only `[SOAK]` counter line (PMM free frames + typed
+/// registry occupancy). Opt-in `soak-counters`; consumed by `--soak-probe`.
+#[cfg(feature = "soak-counters")]
+pub fn soak_print_if_changed(site: &str) {
+    static LAST: Mutex<(usize, [usize; 9], u64)> = Mutex::new((0, [0; 9], 0));
+    let c = crate::cap::space::registry_counts();
+    let cur = [
+        c.cnodes, c.untypeds, c.endpoints, c.notifications, c.tcbs, c.frames, c.vms, c.vcpus, c.gmems,
+    ];
+    let pmm = crate::mm::pmm::PMM.lock().free_frames();
+    let wsum: u64 = crate::cap::space::soak_untyped_watermarks().iter().map(|w| w.1).sum();
+    {
+        let mut last = LAST.lock();
+        if *last == (pmm, cur, wsum) {
+            return;
+        }
+        *last = (pmm, cur, wsum);
+    }
+    soak_print_counters(site);
+}
+
+#[cfg(feature = "soak-counters")]
+pub fn soak_print_counters(site: &str) {
+    let c = crate::cap::space::registry_counts();
+    crate::serial_println!(
+        "[SOAK] pmm_free={} cnodes={} untypeds={} endpoints={} notifs={} tcbs={} frames={} vms={} vcpus={} gmems={} site={}",
+        crate::mm::pmm::PMM.lock().free_frames(),
+        c.cnodes, c.untypeds, c.endpoints, c.notifications, c.tcbs, c.frames, c.vms, c.vcpus, c.gmems, site
+    );
+    let w = crate::cap::space::soak_untyped_watermarks();
+    crate::serial_println!(
+        "[SOAKUT] {}:{}/{} {}:{}/{} {}:{}/{} {}:{}/{} {}:{}/{} {}:{}/{} {}:{}/{} {}:{}/{}",
+        w[0].0 as isize, w[0].1, w[0].2, w[1].0 as isize, w[1].1, w[1].2, w[2].0 as isize, w[2].1, w[2].2,
+        w[3].0 as isize, w[3].1, w[3].2, w[4].0 as isize, w[4].1, w[4].2, w[5].0 as isize, w[5].1, w[5].2,
+        w[6].0 as isize, w[6].1, w[6].2, w[7].0 as isize, w[7].1, w[7].2
+    );
+}
+
 fn reap_exited_thread(
     thread_idx: usize,
     incumbent_generation: Option<u64>,
@@ -6717,6 +6755,20 @@ fn reap_exited_thread(
                 }
                 *A3_EXIT_BASELINE.lock() = None;
             }
+        }
+    }
+
+    // L3 3.2 soak evidence (opt-in `soak-counters`): once the pending-exit
+    // table is drained print the read-only conservation counters the
+    // `--soak-probe` smoke compares before/after N lifecycle cycles.
+    #[cfg(feature = "soak-counters")]
+    {
+        let drained = {
+            let table = PENDING_EXIT_VSPACES.lock();
+            table.iter().all(|slot| slot.0 == usize::MAX)
+        };
+        if drained {
+            soak_print_counters("reap");
         }
     }
 }

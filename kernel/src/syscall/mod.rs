@@ -38,7 +38,16 @@ const _: () = assert!(
 // SAFETY: `no_mangle` -- the symbol name is the asm/firmware entry contract.
 #[unsafe(no_mangle)]
 pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
+    #[cfg(feature = "soak-counters")]
+    let soak_sc = frame.rax;
     let out = dispatch_inner(frame);
+    // L3 3.2 soak evidence (opt-in, read-only): after a capability revoke
+    // print the conservation counters when they changed since the last
+    // line. Lives in the wrapper so no frozen syscall arm body changes.
+    #[cfg(feature = "soak-counters")]
+    if soak_sc == SYS_CNODE_REVOKE {
+        scheduler::soak_print_if_changed("cnode-revoke");
+    }
     // fix-w25-fault-entry (F-FE-8): `tcb.syscall_frame` is armed at
     // dispatch entry (and by the fastpath park legs) so other threads'
     // machinery can find this frame while it is live. Once this
