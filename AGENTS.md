@@ -93,6 +93,16 @@ gates host e builds registados em
 [BASE-01 / SEC-01 — BootInfo](docs/validation/2026-11-05-bootinfo.md).
 Âmbito limitado a `F-BH2-7`; não certifica a integração de userland da Wave 1.
 
+**Re-execução orquestrador (18/11/2026):** a baseline integrada
+`beada4ab9a42d40a21b501592aa04f3e9c82b89b` passou os gates host e builds
+no ambiente do orquestrador: suite host r01a 948/0/19 (mais 19 doctests),
+builds do kernel com `bringup-self-tests` e
+`bringup-self-tests,r02b-i3ar2-linearizable` Finished. Os gates de
+execução QEMU/TCG não foram re-executados (sem QEMU no ambiente) e mantêm-se
+cobertos apenas pela evidência documental de 05/11 dos autores. Registo e
+classificação em [gates host da
+baseline](docs/validation/2026-11-18-baseline-host-gates.md).
+
 **Sessão de integração (18/11/2026):** a baseline `solo-integration` integrou
 a stack de boot do ramo `hoplite/lepreon-d295756e` e o scan de grants do init:
 F-BH2-7 via PR #901 (rebase, commits 70363cf/8590459), F-BH2-1/2/4 via
