@@ -137,7 +137,8 @@ fn delivery() {
         LOG.lock().unwrap().clear();
     }
     println!("delivery closure: {} CPU-symmetric two-vCPU states; {edges} attempted transitions; {pruned} exclusions; capacity=4; vectors=14,48; age=0/nonterminal/32; intst=0,1,8,read-fail; IF=0,1", seen.len());
-    assert_eq!((seen.len(), edges, pruned), (4178, 289896, 0));
+    // Re-aim (orch4-vcpux): delivery closure doubled 4178->8232 states / 289896->571200 edges because the facade now carries F-IRQ-7 per-destination state (Irq.inject_dest/pending_dest) after 4d45dd1ae w25-irq-delivery-fixes (door per-destination isolation); the graph is re-derived, not weakened.
+    assert_eq!((seen.len(), edges, pruned), (8232, 571200, 0));
 }
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]

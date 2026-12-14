@@ -171,7 +171,9 @@ mod tests {
         for (name, count) in [
             (
                 "delivery",
-                "4178 CPU-symmetric two-vCPU states; 289896 attempted transitions",
+                // Re-aim (orch4-vcpux): 4178/289896 -> 8232/571200; F-IRQ-7 per-destination
+                // door state (4d45dd1ae) enlarges the delivery closure.
+                "8232 CPU-symmetric two-vCPU states; 571200 attempted transitions",
             ),
             ("locks", "244 states; 710 transitions"),
             ("ipi", "7 states; 4032 transitions"),
