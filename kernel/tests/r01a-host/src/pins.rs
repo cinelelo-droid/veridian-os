@@ -73,13 +73,13 @@ pub fn kernel_src() -> (usize, usize, usize, usize) {
 }
 
 /// Per-file `lines().count()` for files pinned by more than one module.
-pub const SPACE_RS_LOC: usize = 19_244; // Re-aim (orch4-l14): 19_225 -> 19_244 (+19 soak_untyped_watermarks, opt-in soak-counters) // Re-aim (orch4-dev): 19_122 -> 19_225 (+103 virtio_handle_names_live_entry + stale-handle gates)
+pub const SPACE_RS_LOC: usize = 19_296; // Re-aim (orch4-rewind): 19_244 -> 19_296 (+52 rewind_childless_sub_untypeds + hooks) // Re-aim (orch4-l14): 19_225 -> 19_244 (+19 soak_untyped_watermarks, opt-in soak-counters) // Re-aim (orch4-dev): 19_122 -> 19_225 (+103 virtio_handle_names_live_entry + stale-handle gates)
 /// `cap/space.rs`: occurrences of `unsafe {`.
 pub const SPACE_RS_UNSAFE: usize = 28;
 /// `cap/space.rs`: occurrences of `CDT.lock()`.
 pub const SPACE_RS_CDT_LOCKS: usize = 46;
 pub const CDT_RS_LOC: usize = 532;
-pub const UNTYPED_RS_LOC: usize = 255;
+pub const UNTYPED_RS_LOC: usize = 265; // Re-aim (orch4-rewind): 255 -> 265 (+10 UntypedMemory::rewind)
 pub const CAP_MOD_RS_LOC: usize = 179;
 pub const CAPABILITY_RS_LOC: usize = 685;
 pub const CNODE_RS_LOC: usize = 248;

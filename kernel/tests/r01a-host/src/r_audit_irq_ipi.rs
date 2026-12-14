@@ -470,7 +470,7 @@ mod tests {
         assert_eq!(mine, 12, "10 defect pins + 2 self-referential needles");
         // Re-aim (s06/mem): sibling base 1_717 (live 1,729 total - own 12).
         assert_eq!(sites, 1_717 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 177_780 /* Re-aim (orch4-l14): 177_694 -> 177_780 (lote 12-14: devhandle gate, soak-counters, RX drain guard) */ /* Re-aim (orch4-dev): 177_584 -> 177_694 (+103 space.rs, +7 helpers.rs) */ /* Re-aim (orch4): 177_572 -> 177_584 (host mask_unbound_irq_line stub: +7 irq_mask.rs, +5 abi.rs) */ /* Re-aim (p8): 177_554 -> 177_572 (+15 bootstrap_slot R2, +3 vmexit_stub cld) */ /* Re-aim (lane8): 177_232 -> 177_554 */, "kernel/src total loc");
+        assert_eq!(dir_loc("kernel/src"), 177_842 /* Re-aim (orch4-rewind): 177_780 -> 177_842 (Untyped rewind passo 1: +52 space.rs, +10 untyped.rs) */ /* Re-aim (orch4-l14): 177_694 -> 177_780 (lote 12-14: devhandle gate, soak-counters, RX drain guard) */ /* Re-aim (orch4-dev): 177_584 -> 177_694 (+103 space.rs, +7 helpers.rs) */ /* Re-aim (orch4): 177_572 -> 177_584 (host mask_unbound_irq_line stub: +7 irq_mask.rs, +5 abi.rs) */ /* Re-aim (p8): 177_554 -> 177_572 (+15 bootstrap_slot R2, +3 vmexit_stub cld) */ /* Re-aim (lane8): 177_232 -> 177_554 */, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window
