@@ -2483,6 +2483,13 @@ extern "C" fn ai_daemon_entry() -> ! {
 
     let telemetry = 0x7FFF_FF00_0000 as *const TelemetryData;
     let mut last_switches = 0u64;
+    // Quiet-shell: print telemetry/decision lines on first sight and on
+    // change of decision/state only; the daemon's behaviour is unchanged.
+    let mut seen_telemetry = false;
+    let mut last_cores_line = [u64::MAX; 4];
+    let mut last_mig: Option<(u64, u64, i64)> = None;
+    let mut last_skew_mask = u64::MAX;
+    let mut last_policy: Option<(u64, bool)> = None;
 
     loop {
         let cs = unsafe {
@@ -2507,15 +2514,18 @@ extern "C" fn ai_daemon_entry() -> ! {
                 continue;
             }
 
-            print("[AI-DAEMON] Telemetry read: cs=");
-            print_u64(cs);
-            print(", syscalls=");
-            print_u64(sys);
-            print(", page_faults=");
-            print_u64(pf);
-            print(", ticks=");
-            print_u64(ticks);
-            print("\n");
+            if !seen_telemetry {
+                seen_telemetry = true;
+                print("[AI-DAEMON] Telemetry read: cs=");
+                print_u64(cs);
+                print(", syscalls=");
+                print_u64(sys);
+                print(", page_faults=");
+                print_u64(pf);
+                print(", ticks=");
+                print_u64(ticks);
+                print("\n");
+            }
 
             // Read per-core context switch counters
             let mut cores = [0u64; 4];
@@ -2526,16 +2536,21 @@ extern "C" fn ai_daemon_entry() -> ! {
                 };
             }
 
-            // Print per-core load statistics
-            print("[AI-DAEMON] Core switches: C0=");
-            print_u64(cores[0]);
-            print(", C1=");
-            print_u64(cores[1]);
-            print(", C2=");
-            print_u64(cores[2]);
-            print(", C3=");
-            print_u64(cores[3]);
-            print("\n");
+            // Print per-core load statistics (first time only; the
+            // counters change every iteration, the decision lines below
+            // carry the changes that matter).
+            if last_cores_line[0] == u64::MAX {
+                last_cores_line = cores;
+                print("[AI-DAEMON] Core switches: C0=");
+                print_u64(cores[0]);
+                print(", C1=");
+                print_u64(cores[1]);
+                print(", C2=");
+                print_u64(cores[2]);
+                print(", C3=");
+                print_u64(cores[3]);
+                print("\n");
+            }
 
             // Gated imbalance pick: only cores whose bit is set in the
             // kernel-published online mask are eligible targets. Absent
@@ -2549,11 +2564,13 @@ extern "C" fn ai_daemon_entry() -> ! {
             };
             match veridian_shared::sched_gate::imbalance_target(&cores, online_mask) {
                 Some(dst) => {
-                    print("[AI-DAEMON] Core imbalance detected, migrating TID ");
-                    print_u64(rx_tid);
-                    print(" to Core ");
-                    print_u64(dst as u64);
-                    print("\n");
+                    if last_mig.map(|m| (m.0, m.1)) != Some((rx_tid, dst as u64)) {
+                        print("[AI-DAEMON] Core imbalance detected, migrating TID ");
+                        print_u64(rx_tid);
+                        print(" to Core ");
+                        print_u64(dst as u64);
+                        print("\n");
+                    }
 
                     // d-CG-1: the receiver twin's own Tcb cap (slot 44,
                     // bound at spawn_role_twins in this domain's shared
@@ -2570,17 +2587,24 @@ extern "C" fn ai_daemon_entry() -> ! {
                         )
                     };
 
-                    if ret == 0 {
-                        print("[AI-DAEMON] Thread migrated successfully!\n");
-                    } else {
-                        print("[AI-DAEMON] Thread migration failed\n");
+                    let ret_key = ret as i64;
+                    if last_mig != Some((rx_tid, dst as u64, ret_key)) {
+                        if ret == 0 {
+                            print("[AI-DAEMON] Thread migrated successfully!\n");
+                        } else {
+                            print("[AI-DAEMON] Thread migration failed\n");
+                        }
                     }
+                    last_mig = Some((rx_tid, dst as u64, ret_key));
                 }
                 None => {
                     if veridian_shared::sched_gate::ungated_imbalance(&cores) {
-                        print("[AI-DAEMON] skew only vs absent cores, migrator gated (online=");
-                        print_u64(online_mask);
-                        print(")\n");
+                        if last_skew_mask != online_mask {
+                            last_skew_mask = online_mask;
+                            print("[AI-DAEMON] skew only vs absent cores, migrator gated (online=");
+                            print_u64(online_mask);
+                            print(")\n");
+                        }
                     }
                 }
             }
@@ -2604,12 +2628,15 @@ extern "C" fn ai_daemon_entry() -> ! {
                 )
             };
 
-            if ret == 0 {
-                print("[AI-DAEMON] Policy injected successfully for TID ");
-                print_u64(rx_tid);
-                print("!\n");
-            } else {
-                print("[AI-DAEMON] Policy injection failed\n");
+            if last_policy != Some((rx_tid, ret == 0)) {
+                last_policy = Some((rx_tid, ret == 0));
+                if ret == 0 {
+                    print("[AI-DAEMON] Policy injected successfully for TID ");
+                    print_u64(rx_tid);
+                    print("!\n");
+                } else {
+                    print("[AI-DAEMON] Policy injection failed\n");
+                }
             }
             last_switches = cs;
         }

@@ -546,6 +546,31 @@ fn dispatch(
 
 // ── RX thread — the IRQ leg ─────────────────────────────────────────
 
+// Quiet-shell: per-keystroke irq4/drain traces splice into what a human
+// types. The first occurrence keeps the plain marker (smoke/lane scripts
+// grep it); later ones print only at powers of two with a running count.
+static IRQ4_COUNT: AtomicUsize = AtomicUsize::new(0);
+static DRAIN_COUNT: AtomicUsize = AtomicUsize::new(0);
+
+/// Returns (print_now, count_so_far).
+fn trace_gate(c: &AtomicUsize) -> (bool, usize) {
+    let n = c.fetch_add(1, Ordering::Relaxed) + 1;
+    (n.is_power_of_two(), n)
+}
+
+fn trace_drain(drained: u32) {
+    let (go, n) = trace_gate(&DRAIN_COUNT);
+    if go {
+        print("[CONSOLE] rx drained n=");
+        print_dec(drained as u64);
+        if n > 1 {
+            print(" count=");
+            print_dec(n as u64);
+        }
+        print("\n");
+    }
+}
+
 extern "C" fn rx_thread() -> ! {
     if ioport_enable(CPTR_RX_TCB, CPTR_UART_IOPORT).is_err() {
         print("[CONSOLE] FAIL reason=ioport-enable-rx\n");
@@ -557,12 +582,18 @@ extern "C" fn rx_thread() -> ! {
             print("[CONSOLE] FAIL reason=rx-wait\n");
             park();
         }
-        print("[CONSOLE] irq4 fired\n");
+        let (go, n) = trace_gate(&IRQ4_COUNT);
+        if go {
+            print("[CONSOLE] irq4 fired");
+            if n > 1 {
+                print(" count=");
+                print_dec(n as u64);
+            }
+            print("\n");
+        }
         let drained = uart_drain_rx();
         if drained > 0 {
-            print("[CONSOLE] rx drained n=");
-            print_dec(drained as u64);
-            print("\n");
+            trace_drain(drained);
         }
         if irq_ack(CPTR_UART_IRQ).is_err() {
             print("[CONSOLE] FAIL reason=irq4-ack\n");
@@ -576,9 +607,7 @@ extern "C" fn rx_thread() -> ! {
         // second drain is the common case and costs one FIFO check.
         let late = uart_drain_rx();
         if late > 0 {
-            print("[CONSOLE] rx drained n=");
-            print_dec(late as u64);
-            print("\n");
+            trace_drain(late);
         }
     }
 }
