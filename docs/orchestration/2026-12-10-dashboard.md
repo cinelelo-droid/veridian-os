@@ -77,3 +77,11 @@ Próximas prioridades: classificar as 2 falhas da campanha (run-003/006), a prov
 - **Bug real encontrado pelo soak longo:** o pm atribuía o pid 119 (= `SPAWN_OP_ERR`, 0x77) e 120 (= `SPAWN_OP_DONE`, 0x78); o pid é a palavra 0 de cada linha do stream STATUS/LIST, por isso o `wait` desse processo dava `lapsed`. Determinístico (`--soak-probe 60` e `100` falhavam sempre no pid 119). Correção em `pm/src/proc_table.rs`: os pids saltam os valores sentinela (118 → 121); teste `pids_never_collide_with_pull_sentinels`.
 - Gate: smoke, `--lifecycle-probe`, abi-freeze PASS; **`--soak-probe 100` PASS (200 spawns, PMM/registos/bandas iguais, 0 B de Untyped por spawn)**; **campanha N=50 em `b6546f778`: 50/50 PASS, TCG-local** (`docs/validation/orch4-campaign-1214/`) — critérios 1 e 8 com evidência numa campanha única de 50. r01a: 1453 → 1435 falhas, nenhuma nova de conteúdo.
 - Próximos: critério 2 (sessão humana do Leo); famílias de pins de contabilidade; prova de input 4 sem reprodução.
+
+## Sessão 14/12 (fim da manhã) — lote 17 (orch4, autonomia)
+
+- Consola interativa (critério 2): depois do prompt, o smoke passou de 674 para 92 linhas; o `[AI-DAEMON]` deixou de repetir telemetria e política a cada iteração (só imprime na primeira vez e quando muda) e os traços por tecla do `[CONSOLE]` passam a 1, 2, 4, 8… com `count=N`. Nenhum marcador do harness foi retirado.
+- SMP: `tools/check-boot-smoke.sh --smp N` (opt-in, o default continua 1). Com 2 e 4 CPUs os APs arrancam (`online_mask=0xf`) e o smoke passa (`docs/validation/2026-12-14-smp-boot.md`). **Mas nenhum trabalho corria nos APs**: o daemon tentava migrar o twin recetor, bloqueado em `recv`, e o kernel recusava cerca de 1400 vezes. Agora migra o twin trabalhador (sempre Ready), pela cap própria, com backoff; o trabalhador corre no AP1 (`docs/validation/2026-12-14-smp-carga.md`). Colocar threads novas no CPU menos carregado partiu o boot com 4 CPUs (corridas latentes nos servidores de arranque): fica como auditoria separada.
+- Limpeza: 5 scripts de rascunho órfãos removidos da raiz.
+- Gate: smoke (1 e 4 CPUs), `--lifecycle-probe`, abi-freeze PASS; `--smp 4 --soak-probe 100` PASS; campanha N=20 em `992d63f16`: 20/20; r01a 1430 falhas, nenhuma nova.
+- Próximos: auditoria SMP dos servidores de arranque (para colocar threads nos APs); critério 2 com o Leo.
