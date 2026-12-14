@@ -157,7 +157,7 @@ mod tests {
         assert_eq!(SCOPE.len(), 14, "scope file count drifted");
         assert_eq!(
             total,
-            18_593 /* Re-aim (orch4): 18_588 -> 18_593 (+5 abi.rs host stub re-export) */ /* Re-aim (lane8): 17_899 -> 18_588 */, /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip SCOPE recount 17_899 */
+            18_654 /* Re-aim (orch4-l14): 18_593 -> 18_654 (lote 12-14: devhandle gate, soak-counters, RX drain guard) */ /* Re-aim (orch4): 18_588 -> 18_593 (+5 abi.rs host stub re-export) */ /* Re-aim (lane8): 17_899 -> 18_588 */, /* Re-aim (merge-corr-w25-sched-affinity-wake): fused-tip SCOPE recount 17_899 */
             /* Re-aim integrator post-#778 */
             "scope line census drifted"
         );

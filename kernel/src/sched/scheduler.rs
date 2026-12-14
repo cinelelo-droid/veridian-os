@@ -6608,6 +6608,15 @@ pub fn soak_print_if_changed(site: &str) {
     soak_print_counters(site);
 }
 
+/// After a capability revoke, print the conservation counters when they
+/// changed since the last line. Called from the syscall `dispatch` wrapper.
+#[cfg(feature = "soak-counters")]
+pub fn soak_after_syscall(nr: u64) {
+    if nr == veridian_shared::syscall_abi::SYS_CNODE_REVOKE {
+        soak_print_if_changed("cnode-revoke");
+    }
+}
+
 #[cfg(feature = "soak-counters")]
 pub fn soak_print_counters(site: &str) {
     let c = crate::cap::space::registry_counts();
