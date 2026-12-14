@@ -68,3 +68,12 @@ Próximas prioridades: classificar as 2 falhas da campanha (run-003/006), a prov
 - Lote 15: proposta `docs/design/2026-12-14-reclamacao-untyped.md`; passo 1 (rewind de sub-Untypeds sem filhos, kernel, 6 testes host) integrado. Passo 2 (pm com sub-Untyped por banda) funciona — `--soak-probe 50` com tolerância 0 PASS, 100 spawns — mas exige permitir retype de Untyped aninhado, o que contraria 2 pins de segurança; **fica fora do ramo à espera de decisão do Leo** (patch em `/mnt/project-files/veridian/2026-12-14-untyped-passo2-pm.patch`).
 - Gate final no topo: smoke, `--lifecycle-probe`, `--svc-kill-probe`, disk write→read, abi-freeze PASS; campanha N=20 em `cee0ac5da`: 20/20.
 - Próximos: decisão sobre o passo 2; prova de input 4 sob carga continua sem reprodução; critério 2 (sessão humana) com `tools/interactive-session.sh`; famílias de pins de contabilidade (ver triagem por classes).
+
+## Sessão 14/12 (manhã) — lote 16 (orch4)
+
+- Passo 2 da reclamação do Untyped integrado com aprovação do Leo (`a87bcbd1d`): sub-Untyped por banda no pm; braço `CapType::Untyped` do retype limitado a count=1 e size_bits 12..=22; os 2 pins de segurança passam a exigir esse limite.
+- Endurecimento: um sub-Untyped já não pode ser retipado noutro Untyped (`nested Untyped retype refused`, profundidade 1), com 3 testes host.
+- Testes: extractor do `r_ext_vcpu_init` alinhado com a imagem de backend viva; 15 testes VMX/SMP reais voltam a passar (closures de entrega re-pinadas por F-IRQ-7 e pela imagem INIT).
+- **Bug real encontrado pelo soak longo:** o pm atribuía o pid 119 (= `SPAWN_OP_ERR`, 0x77) e 120 (= `SPAWN_OP_DONE`, 0x78); o pid é a palavra 0 de cada linha do stream STATUS/LIST, por isso o `wait` desse processo dava `lapsed`. Determinístico (`--soak-probe 60` e `100` falhavam sempre no pid 119). Correção em `pm/src/proc_table.rs`: os pids saltam os valores sentinela (118 → 121); teste `pids_never_collide_with_pull_sentinels`.
+- Gate: smoke, `--lifecycle-probe`, abi-freeze PASS; **`--soak-probe 100` PASS (200 spawns, PMM/registos/bandas iguais, 0 B de Untyped por spawn)**; **campanha N=50 em `b6546f778`: 50/50 PASS, TCG-local** (`docs/validation/orch4-campaign-1214/`) — critérios 1 e 8 com evidência numa campanha única de 50. r01a: 1453 → 1435 falhas, nenhuma nova de conteúdo.
+- Próximos: critério 2 (sessão humana do Leo); famílias de pins de contabilidade; prova de input 4 sem reprodução.
