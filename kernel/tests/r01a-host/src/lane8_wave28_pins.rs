@@ -48,8 +48,10 @@ fn idx(src: &str, needle: &str) -> usize {
 
 // ---------------------------------------------------------------------
 // (1) Rollback completeness. Snapshot shape: exactly fs, handles,
-//     next_handle. Restore writes all three. Driver non-test fields
-//     are only handles, next_handle, block_backing; block_backing is
+//     next_handle, held in a Box so the no-backing path does not
+//     reserve the tree. Restore copies all three in place. Driver
+//     non-test fields are only handles, next_handle, block_backing;
+//     block_backing is
 //     correctly unsnapshotted because D1 flush validates the whole
 //     filesystem before touching any sector (collection loop with
 //     its four Unsupported returns precedes sectors.resize, and no
@@ -63,13 +65,15 @@ fn idx(src: &str, needle: &str) -> usize {
 fn lane8_wave28_rollback_flush_refusal_coverage_pin() {
     let server = source_pins::read_anchor("crates/veridian-vfs-core/src/server.rs");
 
-    // Snapshot shape and restore assignments.
+    // Snapshot shape. The value is a Box: a by-value Option<FlushSnapshot>
+    // reserves the filesystem in the caller frame, and the prologue
+    // probes that reservation before the no-backing return.
     let snap_struct = window(
         &server,
         "struct FlushSnapshot {",
         "impl fmt::Debug for MockFsDriver {",
     );
-    assert!(snap_struct.contains("fs: InMemoryMockFs,"), "snapshot carries the fs clone");
+    assert!(snap_struct.contains("fs: InMemoryMockFs,"), "snapshot carries the filesystem");
     assert!(
         snap_struct.contains("handles: [Option<DriverHandleState>; VFS_MAX_DRIVER_HANDLES],"),
         "snapshot carries the whole handle array (offsets included)"
@@ -78,21 +82,90 @@ fn lane8_wave28_rollback_flush_refusal_coverage_pin() {
     assert!(!snap_struct.contains("block_backing"), "snapshot correctly omits block_backing");
     let snap_fn = window(
         &server,
-        "fn flush_snapshot(&self, fs: &InMemoryMockFs) -> Option<FlushSnapshot> {",
+        "fn flush_snapshot(&self, fs: &InMemoryMockFs) -> Option<alloc::boxed::Box<FlushSnapshot>> {",
         "fn flush_or_rollback(",
     );
     assert!(snap_fn.contains("if self.block_backing.is_none()"), "plain mock drivers snapshot nothing");
-    assert!(snap_fn.contains("fs: fs.clone(),"), "snapshot clones the fs");
-    assert!(snap_fn.contains("handles: self.handles,"), "snapshot copies the handle array");
-    assert!(snap_fn.contains("next_handle: self.next_handle,"), "snapshot copies next_handle");
+    assert!(
+        snap_fn.contains("return Self::flush_snapshot_absent();"),
+        "no-backing path does not build a snapshot"
+    );
+    let absent = window(
+        &server,
+        "fn flush_snapshot_absent() -> Option<alloc::boxed::Box<FlushSnapshot>> {",
+        "fn alloc_flush_snapshot(",
+    );
+    let absent_body = &absent[..=absent.find('}').expect("absent body closes")];
+    assert!(absent_body.contains("None"), "absent snapshot is a pointer-sized None");
+    assert!(
+        !absent_body.contains("InMemoryMockFs"),
+        "absent path does not name the filesystem"
+    );
+    assert!(
+        !absent_body.contains("copy_nonoverlapping"),
+        "absent path does not copy a snapshot"
+    );
+    let alloc = window(
+        &server,
+        "fn alloc_flush_snapshot(&self, fs: &InMemoryMockFs) -> alloc::boxed::Box<FlushSnapshot> {",
+        "fn flush_or_rollback(",
+    );
+    assert!(
+        alloc.contains("Box::<FlushSnapshot>::new_uninit()"),
+        "snapshot is allocated uninitialised on the heap"
+    );
+    let fs_copy = idx(
+        &alloc,
+        "core::ptr::copy_nonoverlapping(fs, core::ptr::addr_of_mut!((*dest).fs), 1);",
+    );
+    let handles_copy = idx(&alloc, "core::ptr::addr_of_mut!((*dest).handles),");
+    let next_write = idx(
+        &alloc,
+        "core::ptr::addr_of_mut!((*dest).next_handle).write(self.next_handle);",
+    );
+    let init = idx(&alloc, "boxed.assume_init()");
+    assert!(
+        fs_copy < handles_copy && handles_copy < next_write && next_write < init,
+        "heap fill writes fs, handles, and next_handle before assume_init"
+    );
+    assert!(!alloc.contains("fs.clone()"), "heap fill does not clone the filesystem onto the stack");
+    assert!(
+        !alloc.contains("Box::new(FlushSnapshot"),
+        "heap fill does not build the snapshot by value"
+    );
     let restore_fn = window(
         &server,
         "fn flush_or_rollback(",
         "/// Open a file or directory, returning a new",
     );
-    for restore in ["*fs = snap.fs;", "self.handles = snap.handles;", "self.next_handle = snap.next_handle;"] {
-        assert!(restore_fn.contains(restore), "restore writes {restore}");
-    }
+    assert!(
+        restore_fn.contains("self.restore_flush_snapshot(fs, &snap);"),
+        "refusal restores through the in-place helper"
+    );
+    assert!(restore_fn.contains("fs.copy_from(&snap.fs);"), "restore copies the filesystem in place");
+    assert!(
+        restore_fn.contains("self.handles.copy_from_slice(&snap.handles);"),
+        "restore copies the whole handle array in place (offsets included)"
+    );
+    assert!(
+        restore_fn.contains("self.next_handle = snap.next_handle;"),
+        "restore writes next_handle"
+    );
+    assert!(!restore_fn.contains("*fs = snap.fs;"), "restore does not assign the filesystem by value");
+    assert!(
+        !restore_fn.contains("self.handles = snap.handles;"),
+        "restore does not assign the handle array by value"
+    );
+    let mock = source_pins::read_anchor("crates/veridian-vfs-core/src/fs_mock.rs");
+    let copy_from = window(&mock, "fn copy_from(&mut self, source: &Self) {", "pub fn len(&self)");
+    assert!(
+        copy_from.contains("self.nodes.copy_from_slice(&source.nodes);"),
+        "filesystem copy covers the node table"
+    );
+    assert!(
+        copy_from.contains("self.data_slots.copy_from_slice(&source.data_slots);"),
+        "filesystem copy covers the data pool"
+    );
     assert_eq!(count(&server, "let snap = self.flush_snapshot(fs);"), 7, "seven ops snapshot (open, write, create, mkdir, unlink, rmdir, rename)");
     assert_eq!(count(&server, "self.flush_or_rollback(fs, snap)"), 7, "seven ops flush-or-rollback");
 
