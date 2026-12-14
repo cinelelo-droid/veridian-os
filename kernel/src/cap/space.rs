@@ -3102,6 +3102,17 @@ impl CapabilitySpace {
                 }
                 Ok(())
             }
+            // Orch4 step 2: a sub-Untyped (per-band arena the pm recycles).
+            // 4 KiB..=4 MiB; its range stays inside the parent's carve.
+            CapType::Untyped => {
+                if count != 1 {
+                    return Err("Untyped retype supports count=1 only");
+                }
+                if !(12..=22).contains(&object_size_bits) {
+                    return Err("Untyped retype expects size_bits in [12..22]");
+                }
+                Ok(())
+            }
             _ => Err("object type not supported by SYS_RETYPE"),
         }
     }
@@ -3791,6 +3802,11 @@ impl CapabilitySpace {
                 .iter()
                 .filter(|slot| slot.has_parent(parent_ref))
                 .count(),
+            CapType::Untyped => self
+                .untypeds
+                .iter()
+                .filter(|slot| slot.has_parent(parent_ref))
+                .count(),
             _ => 0,
         };
         let registry_quota = match object_type {
@@ -3799,6 +3815,7 @@ impl CapabilitySpace {
             CapType::CNode => MAX_REGISTRY_CNODES / 4,
             CapType::Tcb => MAX_REGISTRY_TCBS / 4,
             CapType::Frame | CapType::IoMem => MAX_REGISTRY_FRAMES / 4,
+            CapType::Untyped => MAX_REGISTRY_UNTYPEDS / 4,
             _ => usize::MAX,
         };
         if live_children.saturating_add(count as usize) > registry_quota {
@@ -4023,6 +4040,7 @@ impl CapabilitySpace {
             CapType::CNode => clear!(self.cnodes),
             CapType::Tcb => clear!(self.tcbs),
             CapType::Frame | CapType::IoMem => clear!(self.frames),
+            CapType::Untyped => clear!(self.untypeds),
             _ => {}
         }
     }
@@ -4093,6 +4111,15 @@ impl CapabilitySpace {
                 })?;
                 self.frames[(handle.id - 1) as usize].parent = parent_ref;
                 Capability::for_object(CapType::IoMem, created_rights, handle)
+            }
+            // Orch4 step 2: sub-Untyped. `Foreign` provenance = never
+            // returned to the PMM (the range belongs to the parent carve);
+            // the slot's `ParentRef::Untyped` is what arms the step-1 rewind.
+            CapType::Untyped => {
+                let handle = self
+                    .alloc_untyped(UntypedMemory::new_foreign(phys_base, object_size_bits))?;
+                self.untypeds[(handle.id - 1) as usize].parent = parent_ref;
+                Capability::for_object(CapType::Untyped, created_rights, handle)
             }
             _ => unreachable!("validated by validate_retype_request"),
         })

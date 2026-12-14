@@ -271,6 +271,46 @@ pub fn spawn_driver_domain(
     spawn_tid: &mut u64,
     args: Option<&DdenvArgs>,
 ) -> bool {
+    // Orch4 step 2: carve from the band's sub-Untyped when it exists
+    // (the kernel rewinds it once the band's objects are all dead);
+    // otherwise the bootstrap Untyped, as before.
+    let src = match crate::spawn_pool::band_index_of(spec.cnode_slot) {
+        Some(i) if band_untyped_ready(i) => spec.anchor_base,
+        _ => CPTR_BOOTSTRAP_UNTYPED,
+    };
+    set_retype_src(src);
+    let ok = spawn_driver_domain_inner(elf_data, spec, spawn_tid, args);
+    set_retype_src(CPTR_BOOTSTRAP_UNTYPED);
+    ok
+}
+
+static BAND_UNTYPED_READY: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+fn band_untyped_ready(index: usize) -> bool {
+    BAND_UNTYPED_READY.load(core::sync::atomic::Ordering::Relaxed) & (1 << index) != 0
+}
+
+/// Carve one sub-Untyped per program band into the band's (otherwise
+/// unused, claims-free) anchor slot. Called once at pm start, before any
+/// spawn, so the fixed 4 x 128 KiB cost never lands inside a soak window.
+/// A failed carve leaves that band on the bootstrap Untyped.
+pub fn init_band_untypeds() {
+    for i in 0..crate::spawn_pool::MAX_SPAWNED_PROGRAMS {
+        let band = crate::spawn_pool::program_band(i as u64);
+        if retype_sub_untyped(band.anchor_base, BAND_UNTYPED_BITS) == u64::MAX {
+            print("[loader] band sub-Untyped carve failed; band uses bootstrap Untyped\n");
+            continue;
+        }
+        BAND_UNTYPED_READY.fetch_or(1 << i, core::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+fn spawn_driver_domain_inner(
+    elf_data: &[u8],
+    spec: &DriverDomainSpec,
+    spawn_tid: &mut u64,
+    args: Option<&DdenvArgs>,
+) -> bool {
     print("[loader] Spawning driver domain '");
     print(spec.elf_name);
     print("'...\n");

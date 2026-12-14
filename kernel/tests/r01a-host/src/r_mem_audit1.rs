@@ -728,7 +728,7 @@ mod tests {
 
     /// Conformant: untyped `retype` — checked arithmetic throughout,
     /// monotone watermark, `size_bits > 30` reject; the retype request
-    /// carries no `Untyped` arm (nested untyped refused structurally);
+    /// carries a bounded `Untyped` arm (count=1, 12..=22; orch4-passo2);
     /// `reset()`'s only caller is the cap self-test.
     #[test]
     fn untyped_lifecycle_conformant_anchors() {
@@ -748,9 +748,16 @@ mod tests {
             .expect("validate_retype_request missing");
         let val = &space[val_start..val_start + 8000.min(space.len() - val_start)];
         assert!(val.contains("count!=1") || val.contains("count == 1"));
+        // Re-aim (orch4-passo2, aprovado pelo Leo 14/12): bounded
+        // sub-Untyped arm (count=1, size_bits 12..=22) for pm per-band arenas.
+        let ut = val
+            .find("CapType::Untyped=>")
+            .expect("sub-Untyped retype arm missing");
+        let ut_arm = &val[ut..ut + 300.min(val.len() - ut)];
+        assert!(ut_arm.contains("ifcount!=1"), "sub-Untyped arm lost count=1");
         assert!(
-            !val.contains("CapType::Untyped=>"),
-            "validate_retype_request gained a nested-untyped arm — re-audit"
+            ut_arm.contains("(12..=22).contains(&object_size_bits)"),
+            "sub-Untyped arm lost its 12..=22 size bound"
         );
         let cap_mod = flat(&read_anchor("kernel/src/cap/mod.rs"));
         assert!(cap_mod.contains("ut.reset();"), "reset() caller moved");

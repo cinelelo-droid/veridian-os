@@ -377,6 +377,8 @@ pub fn serve() -> ! {
         }
     }
 
+    crate::pm_loader::init_band_untypeds();
+
     // The arming marker survives verbatim — the serving thread is the
     // door thread (C-pm).
     print("[SPAWN] door thread armed\n");

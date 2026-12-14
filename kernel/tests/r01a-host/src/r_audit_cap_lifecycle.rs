@@ -153,7 +153,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 9, "scope file count drifted");
-        assert_eq!(total, 31_125 /* Re-aim (orch4-rewind): 31_063 -> 31_125 (Untyped rewind passo 1: +52 space.rs, +10 untyped.rs) */ /* Re-aim (orch4-l14): 31_038 -> 31_063 (lote 12-14: devhandle gate, soak-counters, RX drain guard) */ /* Re-aim (orch4-dev): 30_935 -> 31_038 */ /* Re-aim (lane8): 29_395 -> 30_935 */, "scope line census drifted");
+        assert_eq!(total, 31_152 /* Re-aim (orch4-pmut): 31_125 -> 31_152 (sub-Untyped retype arm: +27 space.rs) */ /* Re-aim (orch4-rewind): 31_063 -> 31_125 (Untyped rewind passo 1: +52 space.rs, +10 untyped.rs) */ /* Re-aim (orch4-l14): 31_038 -> 31_063 (lote 12-14: devhandle gate, soak-counters, RX drain guard) */ /* Re-aim (orch4-dev): 30_935 -> 31_038 */ /* Re-aim (lane8): 29_395 -> 30_935 */, "scope line census drifted");
     }
 
     /// F-CL-1 (m): `ioport_ranges_for_root` counts every top-level
