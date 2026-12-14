@@ -487,6 +487,11 @@ mod tests {
             ut_arm.contains("(12..=22).contains(&object_size_bits)"),
             "sub-Untyped arm lost its 12..=22 size bound"
         );
+        // Orch4 hardening: nested sub-Untyped retype is refused fail-closed.
+        assert!(
+            space.contains("nested Untyped retype refused"),
+            "nested-Untyped refusal text missing from space.rs"
+        );
     }
 
     /// Deposit preconditions (the strongest transfer path): Authority

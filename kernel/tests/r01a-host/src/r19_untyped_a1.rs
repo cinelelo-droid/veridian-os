@@ -600,6 +600,60 @@ mod orch4_rewind_tests {
         assert!(space.untyped_object(sub).is_none() || wm(&space, sub) == 0);
     }
 
+    fn try_retype(
+        space: &mut CapabilitySpace,
+        root: u64,
+        ut_id: u64,
+        dest: usize,
+        ty: CapType,
+        bits: u8,
+    ) -> Result<Capability, &'static str> {
+        space.retype_into_slot(
+            crate::cnode_h(&*space, root),
+            crate::untyped_h(&*space, ut_id),
+            CapRights::ALL,
+            dest as u64,
+            ty,
+            bits,
+            1,
+            (CDT_NODE_NONE, GEN_NONE),
+        )
+    }
+
+    /// Orch4 hardening: root Untyped -> sub-Untyped is allowed.
+    #[test]
+    fn root_untyped_retypes_into_sub_untyped() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let rid = install_untyped(&mut space, root, 1, 0xA0_0000);
+        assert!(try_retype(&mut space, root, rid, 3, CapType::Untyped, 12).is_ok());
+        assert!(wm(&space, rid) > 0);
+    }
+
+    /// Orch4 hardening: sub-Untyped -> Untyped is refused, no state moved.
+    #[test]
+    fn sub_untyped_cannot_nest_untyped() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let (_p, sub) = sub_untyped(&mut space, root);
+        let before = wm(&space, sub);
+        let r = try_retype(&mut space, root, sub, 3, CapType::Untyped, 12);
+        assert_eq!(r.err(), Some("nested Untyped retype refused"));
+        assert_eq!(wm(&space, sub), before, "watermark unchanged on refusal");
+        let cn = space.cnode(root).expect("root cnode");
+        assert!(cn.get(3).is_none(), "destination slot stays empty");
+    }
+
+    /// Orch4 hardening: non-Untyped objects still carve from a sub-Untyped.
+    #[test]
+    fn sub_untyped_still_retypes_endpoint_and_frame() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let (_p, sub) = sub_untyped(&mut space, root);
+        assert!(try_retype(&mut space, root, sub, 3, CapType::Endpoint, 6).is_ok());
+        assert!(try_retype(&mut space, root, sub, 4, CapType::Frame, 12).is_ok());
+    }
+
     /// F-UR-1: re-carved Frames are zeroed at the carve, not at the rewind.
     #[test]
     fn recarve_scrub_is_at_the_frame_carve() {

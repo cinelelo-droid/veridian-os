@@ -3650,6 +3650,18 @@ impl CapabilitySpace {
 
         Self::validate_retype_request(object_type, object_size_bits, count)?;
 
+        // Orch4 hardening: a sub-Untyped (parent is itself an Untyped) may
+        // not be retyped into another Untyped -- nesting depth stays 1.
+        // Fail-closed, before any allocation or watermark movement.
+        if object_type == CapType::Untyped
+            && matches!(
+                self.untypeds[(source_untyped_id - 1) as usize].parent,
+                ParentRef::Untyped { .. }
+            )
+        {
+            return Err("nested Untyped retype refused");
+        }
+
         let target_phys = {
             let Some(untyped) = self.untyped(source_untyped_id) else {
                 return Err("invalid Untyped object");

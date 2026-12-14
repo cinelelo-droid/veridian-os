@@ -759,6 +759,11 @@ mod tests {
             ut_arm.contains("(12..=22).contains(&object_size_bits)"),
             "sub-Untyped arm lost its 12..=22 size bound"
         );
+        // Orch4 hardening: nested sub-Untyped retype refusal anchor.
+        assert!(
+            space.contains("nestedUntypedretyperefused"),
+            "nested-Untyped refusal text missing from space.rs"
+        );
         let cap_mod = flat(&read_anchor("kernel/src/cap/mod.rs"));
         assert!(cap_mod.contains("ut.reset();"), "reset() caller moved");
     }
