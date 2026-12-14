@@ -9865,32 +9865,14 @@ fn sys_policy_inject(
             _ => return Err("thread incarnation changed since the capability probe"),
         }
 
-        // Quiet-shell: the daemon re-injects the same policy every
-        // iteration; log only when the applied tuple changes.
-        {
-            use core::sync::atomic::{AtomicU64, Ordering};
-            static LAST_POLICY_KEY: AtomicU64 = AtomicU64::new(0);
-            let mut key: u64 = 0xcbf2_9ce4_8422_2325;
-            for v in [
-                rules.target_tid as u64,
-                target_idx as u64,
-                rules.new_budget as u64,
-                rules.new_period as u64,
-                new_pri as u64,
-            ] {
-                key = (key ^ v).wrapping_mul(0x0000_0100_0000_01b3);
-            }
-            if LAST_POLICY_KEY.swap(key, Ordering::Relaxed) != key {
-                crate::serial_println!(
-                    "[POLICY] AI policy applied to thread {} (idx {}): budget={}, period={}, priority={}",
-                    rules.target_tid,
-                    target_idx,
-                    rules.new_budget,
-                    rules.new_period,
-                    new_pri
-                );
-            }
-        }
+        crate::serial_println!(
+            "[POLICY] AI policy applied to thread {} (idx {}): budget={}, period={}, priority={}",
+            rules.target_tid,
+            target_idx,
+            rules.new_budget,
+            rules.new_period,
+            new_pri
+        );
     }
     Ok(())
 }
