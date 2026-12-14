@@ -1782,6 +1782,10 @@ pub fn spawn_agent(
         return;
     }
 
+    if agent_kind == AgentKind::Registry {
+        pin_to_bsp(tcb_slot, "registry");
+    }
+
     if tcb_start(tcb_slot) == u64::MAX {
         print("[loader] failed to start TCB\n");
         agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, true);
@@ -5562,5 +5566,24 @@ fn choreo_rpc_thread() -> ! {
         };
         let msg = libveridian::types::MessageRegisters::one_word(0, reply);
         libveridian::syscalls::ipc_reply_recv(CHOREO_RPC_SLOT, &msg, &mut out, 0);
+    }
+}
+
+/// orch4-smprace: pin a not-yet-started entry thread to the BSP.
+///
+/// With SMP user placement (`smp-user-placement`) a new thread may land
+/// on any online CPU. The naming server is pinned to a KNOWN core: the
+/// boot's `[REG] reply-failure` fixture starves it (priority 60) under a
+/// priority-128 yield loop, and strict priority only binds per CPU, so
+/// the fixture pins its starver to this same core. The write lands
+/// before `TCB_START` (an Inactive thread's affinity write is a plain
+/// mask/placement store); on a single-CPU boot the mask is a no-op. A
+/// refusal is reported, not fatal: only the fixture's precondition is
+/// lost, never authority.
+fn pin_to_bsp(tcb_slot: u64, who: &str) {
+    if libveridian::syscalls::set_affinity(tcb_slot, 1) == u64::MAX {
+        print("[loader] WARNING: BSP pin refused for ");
+        print(who);
+        print("\n");
     }
 }

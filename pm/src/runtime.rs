@@ -219,6 +219,14 @@ pub(crate) fn tcb_delete(tcb_cptr: u64) -> u64 {
     unsafe { syscall(SYS_TCB_DELETE, tcb_cptr, 0, 0, 0, 0) }
 }
 
+pub(crate) fn tcb_suspend(tcb_cptr: u64) -> u64 {
+    unsafe { syscall(SYS_TCB_SUSPEND, tcb_cptr, 0, 0, 0, 0) }
+}
+
+pub(crate) fn tcb_resume(tcb_cptr: u64) -> u64 {
+    unsafe { syscall(SYS_TCB_RESUME, tcb_cptr, 0, 0, 0, 0) }
+}
+
 pub(crate) fn tcb_exit_status(tcb_cptr: u64) -> u64 {
     unsafe { syscall(SYS_TCB_EXIT_STATUS, tcb_cptr, 0, 0, 0, 0) }
 }
