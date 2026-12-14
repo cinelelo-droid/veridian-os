@@ -157,7 +157,7 @@ mod tests {
     fn lexical_spine_recount() {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 16, "scope file count drifted");
-        assert_eq!(total, 47_669 /* Re-aim (orch4-pmut): 47_642 -> 47_669 (sub-Untyped retype arm: +27 space.rs) */ /* Re-aim (orch4-rewind): 47_590 -> 47_642 (Untyped rewind passo 1: +52 space.rs, +10 untyped.rs) */ /* Re-aim (orch4-l14): 47_504 -> 47_590 (lote 12-14: devhandle gate, soak-counters, RX drain guard) */ /* Re-aim (orch4-dev): 47_394 -> 47_504 */ /* Re-aim (lane8): 43_753 -> 47_394 */ /* Re-aim integrator post-#780 */, "scope line census drifted");
+        assert_eq!(total, 47_681 /* Re-aim (orch4-nest): 47_669 -> 47_681 (nested Untyped refusal: +12 space.rs) */ /* Re-aim (orch4-pmut): 47_642 -> 47_669 (sub-Untyped retype arm: +27 space.rs) */ /* Re-aim (orch4-rewind): 47_590 -> 47_642 (Untyped rewind passo 1: +52 space.rs, +10 untyped.rs) */ /* Re-aim (orch4-l14): 47_504 -> 47_590 (lote 12-14: devhandle gate, soak-counters, RX drain guard) */ /* Re-aim (orch4-dev): 47_394 -> 47_504 */ /* Re-aim (lane8): 43_753 -> 47_394 */ /* Re-aim integrator post-#780 */, "scope line census drifted");
     }
 
     /// F-VS-1 (M): `create_new_vspace` copies the kernel upper half

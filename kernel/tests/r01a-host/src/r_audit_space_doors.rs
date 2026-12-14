@@ -139,7 +139,7 @@ mod tests {
         /* Re-aim (merge-audit-space-doors): 17,913->17,979 (+66 lines landed
         by the corr-w25-fix-cap-lifecycle-rev / corr-w25-lsr-doccell heals
         after this lane's base). */
-        assert_eq!(total, 19_323 /* Re-aim (orch4-pmut): 19_296 -> 19_323 (sub-Untyped retype arm: +27 space.rs) */ /* Re-aim (orch4-rewind): 19_244 -> 19_296 (Untyped rewind passo 1: +52 space.rs, +10 untyped.rs) */ /* Re-aim (orch4-l14): 19_225 -> 19_244 (lote 12-14: devhandle gate, soak-counters, RX drain guard) */ /* Re-aim (orch4-dev): 19_122 -> 19_225 */ /* Re-aim (lane8): 18_717 -> 19_122 */, /* Re-aim (merge-corr-w25-ld2-bootinfo): 18_698 -> 18_717 (+19) */ "scope line census drifted"); /* Re-aim (merge-corr-w25-space-doors): 17_979 -> 18_698 (+719 space.rs heals) */
+        assert_eq!(total, 19_335 /* Re-aim (orch4-nest): 19_323 -> 19_335 (nested Untyped refusal: +12 space.rs) */ /* Re-aim (orch4-pmut): 19_296 -> 19_323 (sub-Untyped retype arm: +27 space.rs) */ /* Re-aim (orch4-rewind): 19_244 -> 19_296 (Untyped rewind passo 1: +52 space.rs, +10 untyped.rs) */ /* Re-aim (orch4-l14): 19_225 -> 19_244 (lote 12-14: devhandle gate, soak-counters, RX drain guard) */ /* Re-aim (orch4-dev): 19_122 -> 19_225 */ /* Re-aim (lane8): 18_717 -> 19_122 */, /* Re-aim (merge-corr-w25-ld2-bootinfo): 18_698 -> 18_717 (+19) */ "scope line census drifted"); /* Re-aim (merge-corr-w25-space-doors): 17_979 -> 18_698 (+719 space.rs heals) */
     }
 
     /// F-SD-1 (m): `vcpu_create` and `sharedframe_derive` run

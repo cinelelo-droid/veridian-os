@@ -149,7 +149,7 @@ mod tests {
         assert_eq!(SCOPE.len(), 9, "scope file count drifted");
         // integrator heal: 31_692 = 31_532 + fix-w25-pmm-cdt (PR #791)
         // heals inside this scope spine (pmm.rs + space.rs).
-        assert_eq!(total, 33_650 /* Re-aim (orch4-pmut): 33_623 -> 33_650 (sub-Untyped retype arm: +27 space.rs) */ /* Re-aim (orch4-rewind): 33_561 -> 33_623 (Untyped rewind passo 1: +52 space.rs, +10 untyped.rs) */ /* Re-aim (orch4-l14): 33_536 -> 33_561 (lote 12-14: devhandle gate, soak-counters, RX drain guard) */ /* Re-aim (orch4-dev): 33_433 -> 33_536 */ /* Re-aim (lane8): 31_692 -> 33_433 */, "scope line census drifted");
+        assert_eq!(total, 33_662 /* Re-aim (orch4-nest): 33_650 -> 33_662 (nested Untyped refusal: +12 space.rs) */ /* Re-aim (orch4-pmut): 33_623 -> 33_650 (sub-Untyped retype arm: +27 space.rs) */ /* Re-aim (orch4-rewind): 33_561 -> 33_623 (Untyped rewind passo 1: +52 space.rs, +10 untyped.rs) */ /* Re-aim (orch4-l14): 33_536 -> 33_561 (lote 12-14: devhandle gate, soak-counters, RX drain guard) */ /* Re-aim (orch4-dev): 33_433 -> 33_536 */ /* Re-aim (lane8): 31_692 -> 33_433 */, "scope line census drifted");
     }
 
     /// F-PC-1 (M): frees into a managed-but-uncovered segment
