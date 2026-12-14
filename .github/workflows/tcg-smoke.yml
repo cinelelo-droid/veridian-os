@@ -1,0 +1,43 @@
+name: tcg-smoke
+
+on:
+  push:
+    branches: [solo-integration, 'hoplite/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tcg-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tcg-boot-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de
+        with:
+          toolchain: nightly-2026-09-02
+          components: rust-src, llvm-tools-preview, rustfmt, clippy
+          targets: x86_64-unknown-none, x86_64-unknown-uefi
+      - name: Install pinned QEMU and OVMF
+        run: |
+          sudo apt-get update --snapshot 20261105T000000Z
+          sudo apt-get install -y --no-install-recommends --snapshot 20261105T000000Z \
+            'qemu-system-x86=1:8.2.2+ds-0ubuntu1.18' 'ovmf=2024.02-2ubuntu0.10'
+          bash .hoplite/setup.sh
+      - name: Native Solo KV smoke under TCG
+        run: >-
+          bash tools/run-qemu-linux-kvm.sh --userland-kv-smoke --accel tcg
+          --release --memory 512 --run-timeout 120
+      - name: Upload native smoke evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: native-solo-tcg-evidence
+          path: target/phase11_7i-userland-kv-smoke-linux-tcg.log*
+          if-no-files-found: warn

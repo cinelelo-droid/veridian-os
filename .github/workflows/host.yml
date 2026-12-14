@@ -1,0 +1,90 @@
+name: host
+
+on:
+  push:
+    branches: [solo-integration, 'hoplite/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  host-suite:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de
+        with:
+          toolchain: nightly-2026-09-02
+          components: rust-src, llvm-tools-preview, rustfmt, clippy
+          targets: x86_64-unknown-none
+      - name: Run canonical Solo host suite
+        working-directory: ${{ runner.temp }}
+        env:
+          RUST_MIN_STACK: "16777216"
+        run: >-
+          cargo test --locked --manifest-path
+          "$GITHUB_WORKSPACE/kernel/tests/r01a-host/Cargo.toml"
+          -- --test-threads=1
+      - name: Run component manifest suites
+        working-directory: ${{ runner.temp }}
+        env:
+          RUST_MIN_STACK: "16777216"
+        run: >-
+          cargo test --locked --manifest-path
+          "$GITHUB_WORKSPACE/kernel/tests/phase5-component-manifest/Cargo.toml"
+          -- --test-threads=1
+
+  check:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        spec:
+          - { pkg: veridian-kernel, features: '' }
+          - { pkg: veridian-kernel, features: virtio }
+          - { pkg: veridian-kernel, features: bringup-self-tests }
+          - { pkg: veridian-kernel, features: iommu-program }
+          - { pkg: veridian-kernel, features: component-manifest }
+          - { pkg: veridian-shared, features: '' }
+          - { pkg: libveridian, features: '' }
+          - { pkg: init, features: '' }
+          - { pkg: registry, features: '' }
+          - { pkg: llm_agent, features: '' }
+          - { pkg: vision_agent, features: '' }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de
+        with:
+          toolchain: nightly-2026-09-02
+          components: rust-src, llvm-tools-preview, rustfmt, clippy
+          targets: x86_64-unknown-none
+      - name: Check ${{ matrix.spec.pkg }} ${{ matrix.spec.features }}
+        run: >-
+          cargo check --locked --target x86_64-unknown-none -p ${{ matrix.spec.pkg }}
+          ${{ matrix.spec.features && format('--features {0}', matrix.spec.features) || '' }}
+
+  crate-tests:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        crate:
+          - crates/veridian-vfs-core
+          - crates/microtensor-core
+          - crates/microtensor-kv-cache
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de
+        with:
+          toolchain: nightly-2026-09-02
+          components: rust-src, llvm-tools-preview, rustfmt, clippy
+          targets: x86_64-unknown-none
+      - name: Test ${{ matrix.crate }}
+        working-directory: ${{ runner.temp }}
+        env:
+          RUST_MIN_STACK: "16777216"
+        run: cargo test --locked --manifest-path "$GITHUB_WORKSPACE/${{ matrix.crate }}/Cargo.toml"

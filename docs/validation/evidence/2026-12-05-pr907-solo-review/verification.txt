@@ -1,0 +1,66 @@
+Source: ef693c37b / d9522fd24; canonical production and test sources identical to Solo beada4ab9.
+Toolchain: nightly-2026-09-02
+Host commands executed from /tmp; freestanding checks use explicit --target x86_64-unknown-none.
+
+$ RUST_MIN_STACK=16777216 cargo test --locked --manifest-path "$REPO/kernel/tests/r01a-host/Cargo.toml" -- --test-threads=1
+test result: ok. 948 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 0.30s
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+$ RUST_MIN_STACK=16777216 cargo test --locked --manifest-path "$REPO/kernel/tests/phase5-component-manifest/Cargo.toml" -- --test-threads=1
+test result: ok. 271 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 90.07s
+test result: ok. 453 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 130.80s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+$ cargo check --locked --target x86_64-unknown-none -p veridian-kernel --features bringup-self-tests
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.91s
+
+$ cargo check --locked --target x86_64-unknown-none -p veridian-kernel --features component-manifest
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.57s
+
+$ cargo check --locked --target x86_64-unknown-none -p veridian-kernel
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.89s
+
+$ cargo check --locked --target x86_64-unknown-none -p init
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.26s
+
+$ cargo check --locked --target x86_64-unknown-none -p veridian-kernel --features iommu-program
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.30s
+
+$ cargo check --locked --target x86_64-unknown-none -p libveridian
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.26s
+
+$ cargo check --locked --target x86_64-unknown-none -p llm_agent
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.76s
+
+$ cargo check --locked --target x86_64-unknown-none -p registry
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s
+
+$ cargo check --locked --target x86_64-unknown-none -p veridian-shared
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+
+$ cargo check --locked --target x86_64-unknown-none -p veridian-kernel --features virtio
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.61s
+
+$ cargo check --locked --target x86_64-unknown-none -p vision_agent
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s
+
+$ RUST_MIN_STACK=16777216 cargo test --locked --manifest-path "$REPO/crates/veridian-vfs-core/Cargo.toml"
+test result: ok. 1177 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+$ RUST_MIN_STACK=16777216 cargo test --locked --manifest-path "$REPO/crates/microtensor-core/Cargo.toml"
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+$ RUST_MIN_STACK=16777216 cargo test --locked --manifest-path "$REPO/crates/microtensor-kv-cache/Cargo.toml"
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+$ bash tools/run-qemu-linux-kvm.sh --userland-kv-smoke --accel tcg --release --memory 512 --run-timeout 120
+Both serials: source_dirty=false, backend=tcg, mode=userland-kv-smoke, profile=release, marker_verdict=PASS.
+The canonical runner exposes four vCPUs, but this profile is BSP-only; no SMP proof.
+KV marker does not prove registry availability, shell support or full OS stability.
+
+9ca84c7e1224a26757dbce372de859393949f620f09a77d299675465037b3c88  tcg-d9522fd24.serial.log.gz
+eab0d6cac277dd1a2a0d068923a5183aa581efd245a787f44f0360e35ebb1397  tcg-ef693c37b.serial.log.gz
