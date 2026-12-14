@@ -11,12 +11,15 @@
 #               stream, what your screen showed; sha256 printed on exit)
 #
 # Usage: tools/interactive-session.sh [--rebuild] [--no-slot] [--timeout S]
-#                                     [--root DIR]
+#                                     [--root DIR] [--raw]
 #   --rebuild   rebuild + restage the image (default: reuse the staged
 #               image under the root if present, else build it)
 #   --no-slot   do not take the shared QEMU slot (orch3 hosts: slot 1)
 #   --timeout S hard session limit in seconds (default 3600)
 #   --root DIR  artifact root (default target/interactive)
+#   --raw       show the unfiltered guest stream (default: the attach tool types
+#               `quiet on` after the first prompt and hides kernel debug rows;
+#               the transcript file is always raw)
 # Env: CARGO_TARGET_DIR, CARGO_BUILD_JOBS (build only), QEMU_SLOT (default 1).
 set -euo pipefail
 
@@ -29,7 +32,8 @@ while [[ $# -gt 0 ]]; do
         --no-slot) use_slot=0; shift ;;
         --timeout) timeout_s="${2:?}"; shift 2 ;;
         --root) root="${2:?}"; shift 2 ;;
-        -h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --raw) export VERIDIAN_ATTACH_RAW=1; shift ;;
+        -h|--help) sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "interactive-session: unknown option $1" >&2; exit 3 ;;
     esac
 done

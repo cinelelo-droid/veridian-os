@@ -36,7 +36,7 @@
 use core::panic::PanicInfo;
 use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::ipc::ServiceName;
-use libveridian::syscalls::{cnode_revoke, print, yield_now};
+use libveridian::syscalls::{cnode_revoke, print as sys_print, yield_now};
 use veridian_shared::assist_contract as ac;
 use veridian_shared::assist_toolcall as tc;
 use veridian_shared::console_contract as cc;
@@ -56,9 +56,91 @@ use veridian_shared::slot_layout::{
 use veridian_shared::spawn_contract as sc;
 use userland_rt::{
     call_words, corroborate_ddenv_zero, d3_pull_word, entry_rdi, halt, lookup_service,
-    next_word, park, print_dec, print_hex, pull_bounded, register_service,
+    next_word, park, pull_bounded, register_service,
     spawn_pull_word, spawn_wait_with, toolcall, PullDrain, PullWord, SpawnWait,
 };
+
+// ── quiet mode (interactive sessions) ─────────────────────────────
+//
+// The `[SHELL] ...` rows are harness markers on the COM1 debug channel;
+// several are written in pieces with the newline arriving only after the
+// command's own output, so on a human terminal they splice into the data
+// (`[SHELL] head name=e n=1one`). `quiet on` drops them at the source:
+// every `print` that starts a `[SHELL]` row is swallowed up to and
+// including that row's newline. Default is OFF, so scripted boots, the
+// smoke and every pin see byte-identical markers; the interactive attach
+// tool turns it on after the first prompt.
+static mut QUIET: line_edit::Quiet = line_edit::Quiet::new();
+
+fn print(s: &str) -> u64 {
+    let q = unsafe { &mut *(&raw mut QUIET) };
+    if !q.is_on() {
+        return sys_print(s);
+    }
+    let mut i = 0;
+    while i < s.len() {
+        let e = match s.as_bytes()[i..].iter().position(|&c| c == b'\n') {
+            Some(p) => i + p + 1,
+            None => s.len(),
+        };
+        let seg = &s[i..e];
+        if !q.swallow(seg) {
+            sys_print(seg);
+        }
+        i = e;
+    }
+    0
+}
+
+fn print_dec(mut v: u64) {
+    let mut b = [0u8; 20];
+    let mut i = 20usize;
+    loop {
+        i -= 1;
+        b[i] = b'0' + (v % 10) as u8;
+        v /= 10;
+        if v == 0 {
+            break;
+        }
+    }
+    print(core::str::from_utf8(&b[i..]).unwrap_or("?"));
+}
+
+fn print_hex(v: u64) {
+    let mut b = [0u8; 16];
+    for i in 0..16 {
+        b[i] = b"0123456789abcdef"[((v >> ((15 - i) * 4)) & 0xf) as usize];
+    }
+    print(core::str::from_utf8(&b).unwrap_or("?"));
+}
+
+/// `quiet [on|off]` - hide/show the `[SHELL]` harness rows.
+fn cmd_quiet(con: u64, arg: Option<&str>) {
+    match arg.map(str::trim) {
+        None | Some("") => con_line(
+            con,
+            if unsafe { (*(&raw const QUIET)).is_on() } { "quiet: on" } else { "quiet: off" },
+        ),
+        Some("on") => {
+            print("[SHELL] quiet on\n");
+            unsafe { (*(&raw mut QUIET)).set(true) };
+            con_line(con, "quiet: on (debug rows hidden)");
+        }
+        Some("off") => {
+            unsafe { (*(&raw mut QUIET)).set(false) };
+            con_line(con, "quiet: off");
+        }
+        _ => refuse_line(con, "usage: quiet [on|off]"),
+    }
+}
+
+/// `cd` - there are no directories; say so instead of `unknown command`.
+fn cmd_cd(con: u64) {
+    refuse_line(
+        con,
+        "cd: no directories here - the namespace is flat (pwd = /); use the prefixes tmp: (RAM) and disk: (persistent), e.g. ls tmp:",
+    );
+}
 
 #[panic_handler]
 fn panic_handler(_info: &PanicInfo) -> ! {
@@ -13725,6 +13807,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
     let mut dirty = false;
     let mut quit_warned = false;
     print("[SHELL] edit repl\n");
+    con_line(con, "ed: p print, l list, N goto, a/i add/insert (end with a lone .), d delete, s/OLD/NEW/, w save, q quit (q twice drops changes)");
     let mut eline = [0u8; EDIT_MAX_LINE];
     'repl: loop {
         let _ = con_write(con, EDIT_PROMPT);
@@ -13974,9 +14057,9 @@ const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
     con_line(con, "  help|? - this list; ed = edit; exit = quit; hello - greeting row; pwd - namespace root; mounts - provider status");
-    con_line(con, "  ls [tmp:|blk:|<name>..] - enumerate (D3_VFS v2); bare = every registered namespace");
+    con_line(con, "  ls [tmp:|blk:|disk:|<name>..] - enumerate (D3_VFS v2); bare = vfs + tmpfs (ls disk: for the persistent disk)");
     con_line(con, "  cat/stat <name> / tail [-n N] <name> - read path (bare=blk, tmp:=tmpfs)");
-    con_line(con, "  write/append/rm tmp:<file> / echo <text> [> tmp:f|>> tmp:f] - tmpfs write path (blk:=ro)");
+    con_line(con, "  write/append/rm tmp:<file> / echo <text> [> tmp:f|>> tmp:f] - tmpfs write path (blk:=ro); disk:<file> works too; write/append add NO newline, echo does");
     con_line(con, "  cp/mv <src> tmp:<file> - copy/move (no clobber; mv deletes src)");
     con_line(con, "  grep <pat> <name> - substring match over bulk read");
     con_line(con, "  mkdir/touch/rmdir tmp:<name> - flat dir verbs (rmdir refuses non-empty)");
@@ -14024,7 +14107,8 @@ fn cmd_help(con: u64) {
     con_line(con, "  kill <pid> - pm door: terminate a spawned program");
     con_line(con, "  status <pid> - pm door: one proc row (sweep-fresh)");
     con_line(con, "  ps/domains - pm door LIST + band budget; probe fallback");
-    con_line(con, "  quit|exit - release the console epoch and park (not a shutdown)");
+    con_line(con, "  quit|exit - release the console epoch and park (not a shutdown; then Ctrl-] leaves QEMU)");
+    con_line(con, "  quiet [on|off] - hide/show the [SHELL] debug rows (interactive sessions turn it on); cd - refused: flat namespace");
 }
 
 #[inline(never)]
@@ -14375,6 +14459,8 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "ps" | "domains" => cmd_ps(con),
         "mounts" => cmd_mounts(con),
         "pwd" => cmd_pwd(con),
+        "cd" => cmd_cd(con),
+        "quiet" => cmd_quiet(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "quit" | "exit" => return false,
         "" => {}
         _ => {
@@ -17511,6 +17597,10 @@ pub extern "C" fn rust_entry() -> ! {
             con_line(
                 con,
                 "shell: console epoch released, parking (not a shutdown)",
+            );
+            con_line(
+                con,
+                "shell parked - this session no longer reads input; press Ctrl-] to leave QEMU",
             );
             con_flush(con);
             let _ = call_words(
