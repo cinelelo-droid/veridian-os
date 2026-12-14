@@ -14237,6 +14237,10 @@ impl CapabilitySpace {
         // unconfirmed → `RevokeIndeterminate` (GCP-6).
         self.resolve_swept_claims(&released, &anchor_dead);
 
+        // Reclamation step 1: a sub-Untyped that lost its last child is
+        // re-carvable (CAP_SPACE held; no PMM/EDIT lock taken).
+        self.rewind_childless_sub_untypeds();
+
         Ok((removed_ioport, retained))
     }
 
@@ -16222,6 +16226,14 @@ impl CapabilitySpace {
         })
     }
 
+    /// Orch4 step 1 test helper: take one DMA pin on a frame.
+    #[cfg(test)]
+    pub(crate) fn test_pin_frame_dma(&mut self, id: u64) {
+        if let Some(f) = self.frame_object_mut(id) {
+            f.dma_ref_count = f.dma_ref_count.saturating_add(1);
+        }
+    }
+
     /// R-19-2 test helper: set the `ParentRef` of a registry slot.
     #[cfg(test)]
     pub(crate) fn test_set_slot_parent(&mut self, cap_type: CapType, id: u64, parent: ParentRef) {
@@ -16888,7 +16900,47 @@ impl CapabilitySpace {
         &mut self,
         root_cnode_id: u64,
     ) -> Result<DestroyCspaceReport, &'static str> {
-        self.destroy_cspace_with(root_cnode_id, true)
+        let report = self.destroy_cspace_with(root_cnode_id, true)?;
+        // Reclamation step 1: domain death may have freed the last child
+        // of a sub-Untyped (CAP_SPACE held; pure arithmetic).
+        self.rewind_childless_sub_untypeds();
+        Ok(report)
+    }
+
+    /// Reclamation step 1 (docs/design/2026-12-14-reclamacao-untyped.md):
+    /// reset the watermark of every SUB-Untyped (slot parent is
+    /// `ParentRef::Untyped`) that has no live child left. Root / boot /
+    /// foreign Untypeds carry `ParentRef::None` and are never touched.
+    /// Safety is the authoritative `has_live_child_with_parent` scan: a
+    /// child object, a cap (its object is registered), a still-mapped or
+    /// DMA/IPC-pinned frame (`free_frame_object` retains the slot while a
+    /// translation survives) or a nested sub-Untyped all keep the slot
+    /// occupied, so the range is never rewound under a live user. Frames
+    /// re-carved afterwards are scrubbed by the F-UR-1 carve scrub.
+    /// Returns how many Untypeds were rewound. Caller holds `CAP_SPACE`.
+    pub(crate) fn rewind_childless_sub_untypeds(&mut self) -> usize {
+        let mut rewound = 0usize;
+        for idx in 0..self.untypeds.len() {
+            let slot = &self.untypeds[idx];
+            let Some(ut) = slot.object.as_ref() else {
+                continue;
+            };
+            if ut.watermark == 0 || !matches!(slot.parent, ParentRef::Untyped { .. }) {
+                continue;
+            }
+            let me = ParentRef::Untyped {
+                index: (idx + 1) as u16,
+                generation: slot.generation,
+            };
+            if self.has_live_child_with_parent(me) {
+                continue;
+            }
+            if let Some(ut) = self.untypeds[idx].object.as_mut() {
+                ut.rewind();
+                rewound += 1;
+            }
+        }
+        rewound
     }
 
     fn destroy_cspace_with(

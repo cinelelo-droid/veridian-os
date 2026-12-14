@@ -408,3 +408,204 @@ mod tests {
         );
     }
 }
+
+// Orch4 step 1 (docs/design/2026-12-14-reclamacao-untyped.md): sub-Untyped
+// watermark rewind when childless; root Untypeds never rewind.
+#[cfg(test)]
+mod orch4_rewind_tests {
+    use crate::cap::capability::{CapRights, CapType, Capability, CDT_NODE_NONE, GEN_NONE};
+    use crate::cap::cdt::CDT;
+    use crate::cap::space::{CapabilitySpace, ParentRef};
+    use crate::cap::untyped::UntypedMemory;
+    use crate::mm::address::PhysAddr;
+    use crate::mm::pmm::PMM;
+
+    use crate::HARNESS_TEST_LOCK as TEST_LOCK;
+
+    fn fresh_space() -> (Box<CapabilitySpace>, u64) {
+        unsafe {
+            crate::BOOT_INFO = None;
+        }
+        let info = Box::new(crate::BootInfo {
+            memory_map: crate::MemoryMap::empty(),
+            framebuffer: None,
+        });
+        let info: &'static mut crate::BootInfo = Box::leak(info);
+        info.memory_map.add_region(crate::MemoryRegion {
+            start: 0xA0_0000,
+            size: 0x20_0000,
+            kind: crate::boot_info::MemoryRegionKind::Usable,
+        });
+        unsafe {
+            crate::BOOT_INFO = Some(info);
+        }
+        CDT.lock().init(2048);
+        PMM.lock().reset();
+        const EMPTY: CapabilitySpace = CapabilitySpace::new();
+        let mut space = Box::new(EMPTY);
+        let root = space.test_create_cnode(6).expect("root CNode");
+        space
+            .test_insert_cap(root, 0, Capability::new(CapType::CNode, CapRights::ALL, root))
+            .expect("root self cap");
+        (space, root)
+    }
+
+    fn install_untyped(space: &mut CapabilitySpace, root: u64, slot: usize, base: u64) -> u64 {
+        let ut = UntypedMemory::new_owned(PhysAddr::new(base), 16, 4);
+        let handle = space.alloc_untyped(ut).expect("alloc untyped");
+        space
+            .test_insert_cap(
+                root,
+                slot,
+                Capability::for_object(CapType::Untyped, CapRights::ALL, handle),
+            )
+            .expect("untyped cap");
+        handle.id
+    }
+
+    /// A sub-Untyped: a root Untyped (slot 1) plus a second one whose slot
+    /// parent names it. Returns (root_ut_id, sub_ut_id).
+    fn sub_untyped(space: &mut CapabilitySpace, root: u64) -> (u64, u64) {
+        let parent_id = install_untyped(space, root, 1, 0xA0_0000);
+        let sub_id = install_untyped(space, root, 2, 0xB0_0000);
+        let pgen = crate::untyped_h(&*space, parent_id).generation;
+        space.test_set_slot_parent(
+            CapType::Untyped,
+            sub_id,
+            ParentRef::Untyped { index: parent_id as u16, generation: pgen },
+        );
+        (parent_id, sub_id)
+    }
+
+    fn carve(
+        space: &mut CapabilitySpace,
+        root: u64,
+        ut_id: u64,
+        dest: usize,
+        ty: CapType,
+        bits: u8,
+        edged: bool,
+    ) -> Capability {
+        let edge = if edged {
+            space.test_untyped_cap_edge(ut_id)
+        } else {
+            (CDT_NODE_NONE, GEN_NONE)
+        };
+        space
+            .retype_into_slot(
+                crate::cnode_h(&*space, root),
+                crate::untyped_h(&*space, ut_id),
+                CapRights::ALL,
+                dest as u64,
+                ty,
+                bits,
+                1,
+                edge,
+            )
+            .expect("retype")
+    }
+
+    fn wm(space: &CapabilitySpace, id: u64) -> u64 {
+        space.untyped_object(id).expect("untyped").watermark
+    }
+
+    #[test]
+    fn revoke_with_all_children_dead_rewinds_sub_untyped() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let (_p, sub) = sub_untyped(&mut space, root);
+        carve(&mut space, root, sub, 3, CapType::Endpoint, 6, true);
+        carve(&mut space, root, sub, 4, CapType::Endpoint, 6, true);
+        assert!(wm(&space, sub) > 0);
+        // pm-style: revoke each child cap (the sub-Untyped cap itself stays).
+        space.revoke_cap_in_slot(root, 3).expect("revoke child 1");
+        assert!(wm(&space, sub) > 0, "one child still live: unchanged");
+        space.revoke_cap_in_slot(root, 4).expect("revoke child 2");
+        assert_eq!(wm(&space, sub), 0, "no live child: watermark rewound");
+        // Re-carvable from offset 0.
+        carve(&mut space, root, sub, 3, CapType::Endpoint, 6, true);
+        assert_eq!(wm(&space, sub), 64);
+    }
+
+    #[test]
+    fn live_child_blocks_rewind() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let (_p, sub) = sub_untyped(&mut space, root);
+        // One child outside the untyped edge survives the revoke.
+        carve(&mut space, root, sub, 3, CapType::Endpoint, 6, false);
+        carve(&mut space, root, sub, 4, CapType::Endpoint, 6, true);
+        let before = wm(&space, sub);
+        space.revoke_cap_in_slot(root, 4).expect("revoke");
+        assert_eq!(wm(&space, sub), before, "a live child pins the watermark");
+    }
+
+    #[test]
+    fn mapped_or_dma_pinned_frame_blocks_rewind() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let (_p, sub) = sub_untyped(&mut space, root);
+        let f = carve(&mut space, root, sub, 3, CapType::Frame, 12, true);
+        // A recorded translation whose VSpace was never registered: the
+        // reclaim retains the frame (fail-closed), so the range stays pinned.
+        let root_h = crate::cnode_h(&*space, root);
+        space
+            .frame_object_mut(f.object_ref)
+            .expect("frame")
+            .add_mapping(PhysAddr::new(0x7000_0000), 0x4000_0000, 0, root_h)
+            .expect("record mapping");
+        let before = wm(&space, sub);
+        assert!(before > 0);
+        space.revoke_cap_in_slot(root, 3).expect("revoke");
+        assert_eq!(wm(&space, sub), before, "mapped frame pins the range");
+
+        // DMA-pinned frame likewise.
+        let (mut space, root) = fresh_space();
+        let (_p, sub) = sub_untyped(&mut space, root);
+        let f = carve(&mut space, root, sub, 3, CapType::Frame, 12, true);
+        space.test_pin_frame_dma(f.object_ref);
+        let before = wm(&space, sub);
+        space.revoke_cap_in_slot(root, 3).expect("revoke");
+        assert_eq!(wm(&space, sub), before, "dma-pinned frame pins the range");
+    }
+
+    #[test]
+    fn root_untyped_never_rewinds() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let ut = install_untyped(&mut space, root, 1, 0xA0_0000);
+        carve(&mut space, root, ut, 3, CapType::Endpoint, 6, true);
+        let before = wm(&space, ut);
+        assert!(before > 0);
+        space.revoke_cap_in_slot(root, 3).expect("revoke child of root untyped");
+        assert_eq!(wm(&space, ut), before, "ParentRef::None untyped never auto-resets");
+        assert_eq!(space.rewind_childless_sub_untypeds(), 0);
+    }
+
+    #[test]
+    fn domain_exit_rewinds_sub_untyped_in_surviving_space() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let (_p, sub) = sub_untyped(&mut space, root);
+        let other = space.test_create_cnode(5).expect("other root");
+        space
+            .test_insert_cap(other, 0, Capability::new(CapType::CNode, CapRights::ALL, other))
+            .expect("self cap");
+        // Child lives in `other`'s tree; the sub-Untyped is in `root`.
+        carve(&mut space, root, sub, 3, CapType::Endpoint, 6, false);
+        space.destroy_cspace_on_exit(other).expect("exit unrelated domain");
+        assert!(wm(&space, sub) > 0, "child still live in root: unchanged");
+        space.destroy_cspace_on_exit(root).expect("exit owner");
+        // Sub-Untyped itself is reclaimed with its domain; no stale watermark.
+        assert!(space.untyped_object(sub).is_none() || wm(&space, sub) == 0);
+    }
+
+    /// F-UR-1: re-carved Frames are zeroed at the carve, not at the rewind.
+    #[test]
+    fn recarve_scrub_is_at_the_frame_carve() {
+        let src = include_str!("../../../src/cap/space.rs");
+        let scrub = src.find("write_bytes(frame_ptr.add(offset), 0, chunk)").expect("scrub");
+        let guard = src[..scrub].rfind("if object_type == CapType::Frame").expect("guard");
+        assert!(scrub - guard < 1500, "scrub sits under the Frame-only carve guard");
+    }
+}

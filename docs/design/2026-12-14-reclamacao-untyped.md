@@ -36,3 +36,12 @@ Detalhe de C: K = nº de bandas (4, `spawn bands used 0/4`). Cada sub-Untyped é
 3. **Lane 3, validação (S):** `tools/check-boot-smoke.sh --soak-probe 50` e depois `--soak-probe 200` com `SOAK_UT_BYTES_PER_SPAWN=0` (estrito, delta do Untyped 0 = 0), PMM/registos/bandas a 0; mais um caso de ELF grande e de kill a meio do spawn. Actualizar `ALPHA-ACCEPTANCE` linha 8.
 
 Critério de aceitação: os testes r01a-host passam, a sonda estrita de 50 e a de 200 passam, o smoke por omissão e `check-abi-freeze.sh` ficam inalterados.
+
+## 5. Passo 1 — feito (lane/rewind)
+
+- Kernel: `CapabilitySpace::rewind_childless_sub_untypeds` (`cap/space.rs`) e `UntypedMemory::rewind` (`cap/untyped.rs`, delega em `reset`). É chamada no fim de `revoke_cap_in_slot` (caminho `Ok`) e em `destroy_cspace_on_exit` (depois de `destroy_cspace_with`), sob o `CAP_SPACE` já detido; é só aritmética, sem EDIT nem PMM.
+- "Sub-Untyped" deriva do contexto, sem flag nem ABI nova: a ranhura do Untyped tem `parent == ParentRef::Untyped`. Os Untypeds de arranque, de raiz e `Foreign` têm `ParentRef::None` e nunca recuam. Nenhum braço de `syscall/mod.rs` foi tocado.
+- Segurança: só recua se `watermark > 0` e `!has_live_child_with_parent` (o scan autoritativo). Um frame ainda mapeado (registo de tradução sem VSpace registado ou unmap falhado) ou com pin DMA/IPC fica retido por `free_frame_object`, logo a ranhura continua ocupada e o recuo adia-se; filhos, caps e sub-Untypeds aninhados contam todos como filhos vivos.
+- Zeragem (F-UR-1): o scrub vive no carve de Frame em `retype_into_slot` (só bare-metal); a memória recarvada é zerada no retype seguinte, não no rewind.
+- Testes: módulo `orch4_rewind_tests` em `r01a-host/src/r19_untyped_a1.rs` (recuo com todos os filhos mortos, filho vivo, frame mapeado/DMA, Untyped de raiz, saída de domínio, pin do scrub).
+- Em aberto: `SYS_RETYPE` ainda não aceita `CapType::Untyped` como produto (`validate_retype_request`), logo o pm ainda não consegue criar sub-Untypeds; isso é o passo 2. O runtime não muda enquanto isso.

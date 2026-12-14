@@ -206,6 +206,16 @@ impl UntypedMemory {
     pub fn reset(&mut self) {
         self.watermark = 0;
     }
+
+    /// Orchestra step 1 (docs/design/2026-12-14-reclamacao-untyped.md):
+    /// production rewind of a SUB-Untyped whose last child died. Same
+    /// arithmetic as `reset`, but only the CAP_SPACE-held caller
+    /// `CapabilitySpace::rewind_childless_sub_untypeds` may use it, after
+    /// the authoritative `has_live_child_with_parent` scan. Re-carved Frames
+    /// are scrubbed at the carve (F-UR-1, `retype_into_slot`).
+    pub(crate) fn rewind(&mut self) {
+        self.reset();
+    }
 }
 
 #[cfg(test)]
