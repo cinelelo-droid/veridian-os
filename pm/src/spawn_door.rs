@@ -144,7 +144,8 @@ use veridian_shared::syscall_abi::{is_lapse_word, SYS_CALL};
 use crate::pm_loader::{elf_demand_pages, spawn_driver_domain, DriverDomainSpec};
 use crate::proc_table;
 use crate::runtime::{
-    cnode_revoke, print, retype_endpoint, tcb_delete, tcb_set_priority,
+    cnode_revoke, print, retype_endpoint, tcb_delete, tcb_resume, tcb_set_priority, tcb_suspend,
+    yield_now,
 };
 use crate::spawn_pool::{self, SpawnPool, SPAWN_DOOR_EP_SLOT};
 use crate::tar::TarArchive;
@@ -968,7 +969,7 @@ fn op_kill(pid: u64, pool: &mut SpawnPool) -> u64 {
     // The live teardown — the real TCB_DELETE is checked, never
     // tolerated: a refusal means the domain still runs and nothing
     // was torn down.
-    if tcb_delete(band.tcb_slot) == u64::MAX {
+    if tcb_delete(band.tcb_slot) == u64::MAX && !evict_then_delete(band.tcb_slot) {
         return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_KILL_FAILED);
     }
     // F-ES1-1/F-ES1-5: consume the kill's own record — and any
@@ -999,6 +1000,35 @@ fn op_kill(pid: u64, pool: &mut SpawnPool) -> u64 {
     }
     print("\n");
     sc::spawn_reply(sc::SPAWN_OP_ACK, pid)
+}
+
+/// orch4-smprace: the kill's retry for a victim that is CURRENT on
+/// another CPU. With SMP user placement a spawned program can be the
+/// running thread of a remote core (a `park()` yield loop alone on its
+/// CPU stays current indefinitely); the kernel's TCB_DELETE refuses a
+/// thread that owns a core switch slot (AUD-055), and that refusal is
+/// transient by contract. Suspend is remote-safe (the victim's own core
+/// switches it away on the kick), so: suspend, yield, retry the delete,
+/// bounded. A final refusal resumes the victim -- a refused kill leaves
+/// the domain running, as before. Returns true when the delete landed.
+/// On one CPU the first delete never takes this path (the killer runs,
+/// so the victim is not current).
+fn evict_then_delete(tcb_slot: u64) -> bool {
+    const TRIES: usize = 256;
+    let mut suspended = false;
+    for _ in 0..TRIES {
+        if !suspended {
+            suspended = tcb_suspend(tcb_slot) != u64::MAX;
+        }
+        yield_now();
+        if tcb_delete(tcb_slot) != u64::MAX {
+            return true;
+        }
+    }
+    if suspended && tcb_resume(tcb_slot) == u64::MAX {
+        print("[SPAWN] kill: resume after a refused evict failed\n");
+    }
+    false
 }
 
 // The serve body — verbatim the former `spawn_door_server_entry`,

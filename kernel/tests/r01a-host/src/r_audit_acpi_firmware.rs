@@ -167,7 +167,7 @@ mod tests {
         let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
         assert_eq!(SCOPE.len(), 21, "scope file count drifted");
         // Re-aim integrator post-#764: live 18,456 (F-ACPI heal adds).
-        assert_eq!(total, 19_186 /* Re-aim (lane8): 18_555 -> 19_186 */ /* Re-aim integrator post-#773: acfix heals in scope */, "scope line census drifted");
+        assert_eq!(total, 19_189 /* Re-aim (orch4-smprace): 19_186 -> 19_189 (SMP user placement: CALL fallback, park races, AP clock, reap sweep, TLB servicing mutex) */ /* Re-aim (lane8): 18_555 -> 19_186 */ /* Re-aim integrator post-#773: acfix heals in scope */, "scope line census drifted");
     }
 
     /// F-ACPI-1 (m): firmware MMIO bases map WRITABLE with no

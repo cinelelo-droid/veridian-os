@@ -1407,6 +1407,74 @@ fn reg_doomed_client_entry() -> ! {
     }
 }
 
+/// orch4-smprace: the starvation leg of the fixture, made explicit.
+/// Strict priority binds per CPU: on one CPU this thread's own yield
+/// loop (priority 128) starved the lowered server (60); with SMP user
+/// placement the server and this thread may sit on different cores and
+/// the server answers before the deadline. The starver -- a sibling at
+/// the caller's priority, pinned (pre-start) to the core init pins the
+/// naming server to -- yields there until the doomed client observed
+/// its timeout. On a single-CPU boot it only shares the core this
+/// thread already starves. Slot: the probe scratch slot, free once
+/// provisioning completed; revoked again after the leg.
+const REG_STARVER_TCB_SLOT: u64 = veridian_shared::slot_layout::BOOTCHECK_PROBE_SCRATCH_SLOT;
+static REG_STARVER_STOP: AtomicBool = AtomicBool::new(false);
+static REG_STARVER_PARKED: AtomicBool = AtomicBool::new(false);
+
+#[inline(never)]
+fn reg_starver_entry() -> ! {
+    while !REG_DOOMED_TIMED_OUT.load(Ordering::Acquire)
+        && !REG_STARVER_STOP.load(Ordering::Acquire)
+    {
+        yield_now();
+    }
+    REG_STARVER_PARKED.store(true, Ordering::Release);
+    let _ = unsafe { syscall(SYS_TCB_SET_PRIORITY, REG_STARVER_TCB_SLOT, 60, 0, 0, 0) };
+    let _ = unsafe { syscall(SYS_TCB_SUSPEND, REG_STARVER_TCB_SLOT, 0, 0, 0, 0) };
+    loop {
+        yield_now();
+    }
+}
+
+/// Start the starver pinned to CPU 0 (see `reg_starver_entry`). False
+/// when any step is refused -- the fixture then reports SKIP.
+fn start_reg_starver() -> bool {
+    REG_STARVER_STOP.store(false, Ordering::Release);
+    REG_STARVER_PARKED.store(false, Ordering::Release);
+    if retype_tcb(REG_STARVER_TCB_SLOT) == u64::MAX {
+        return false;
+    }
+    let ok = tcb_create(REG_STARVER_TCB_SLOT, 0) != u64::MAX
+        && tcb_set_priority(REG_STARVER_TCB_SLOT, 128) != u64::MAX
+        && tcb_configure(
+            REG_STARVER_TCB_SLOT,
+            reg_starver_entry as *const () as u64,
+            0,
+            0,
+            0,
+        ) != u64::MAX
+        && libveridian::syscalls::set_affinity(REG_STARVER_TCB_SLOT, 1) != u64::MAX
+        && tcb_start(REG_STARVER_TCB_SLOT) != u64::MAX;
+    if !ok {
+        stop_reg_starver();
+    }
+    ok
+}
+
+fn stop_reg_starver() {
+    REG_STARVER_STOP.store(true, Ordering::Release);
+    // Let a started starver leave its loop before the delete (bounded on
+    // the scheduler clock; a never-started one never parks).
+    let until = libveridian::syscalls::sched_now_us().saturating_add(100_000);
+    while !REG_STARVER_PARKED.load(Ordering::Acquire)
+        && libveridian::syscalls::sched_now_us() < until
+    {
+        yield_now();
+    }
+    let _ = tcb_delete(REG_STARVER_TCB_SLOT);
+    let _ = cnode_revoke(REG_STARVER_TCB_SLOT);
+}
+
 /// 11.4 (C1): a normal OP_LOOKUP over SYS_CALL — returns the registry's
 /// reply word0 (its status), SYS_ERR_IPC_TIMEOUT when `timeout_us`
 /// elapsed first, or u64::MAX when the call itself failed. The bounded
@@ -1485,8 +1553,12 @@ pub(crate) fn validate_registry_reply_failure() -> bool {
         ) == u64::MAX
     {
         print("[REG] reply-failure tolerated: SKIP (doomed spawn failed)\n");
+    } else if !start_reg_starver() {
+        print("[REG] reply-failure tolerated: SKIP (starver spawn failed)\n");
+        let _ = tcb_delete(REG_DOOMED_TCB_SLOT);
     } else if tcb_set_priority(REG_AGENT_TCB_SLOT, 60) == u64::MAX {
         print("[REG] reply-failure tolerated: SKIP (priority control failed)\n");
+        stop_reg_starver();
         let _ = tcb_delete(REG_DOOMED_TCB_SLOT);
     } else {
         REG_DOOMED_CALL_ISSUED.store(false, Ordering::Release);
@@ -1512,6 +1584,7 @@ pub(crate) fn validate_registry_reply_failure() -> bool {
         let doomed_timed_out = REG_DOOMED_TIMED_OUT.load(Ordering::Acquire);
         let call_issued = REG_DOOMED_CALL_ISSUED.load(Ordering::Acquire);
         let _ = tcb_delete(REG_DOOMED_TCB_SLOT);
+        stop_reg_starver();
         let _ = tcb_set_priority(REG_AGENT_TCB_SLOT, 128);
         // The server now processes the dead client's message: the reply
         // fails (u64::MAX), the hardened loop tolerates it and re-arms,

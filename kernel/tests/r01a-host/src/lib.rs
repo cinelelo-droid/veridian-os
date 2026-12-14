@@ -1521,6 +1521,11 @@ pub mod mm {
         pub fn set_current_cpu_index(cpu: usize) {
             CURRENT.store(cpu, Ordering::Relaxed);
         }
+
+        /// orch4-smprace mirror: production's spin mutex whose contended
+        /// wait services a pending TLB shootdown. The host model has no
+        /// shootdowns, so the mirror is the plain spin mutex.
+        pub type ShootdownServicingMutex<T> = spin::Mutex<T>;
     }
 }
 

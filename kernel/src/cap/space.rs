@@ -6,7 +6,10 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
-use spin::Mutex;
+// orch4-smprace: CAP_SPACE is held across the map/unmap doors' TLB
+// shootdown ack wait; a contended acquirer (IF=0 in every syscall)
+// services the pending request instead of starving the initiator.
+use crate::mm::tlb::ShootdownServicingMutex as Mutex;
 
 use crate::ipc::endpoint::IpcEndpoint;
 use crate::ipc::notification::{Notification, SignalConsume};
@@ -6276,7 +6279,7 @@ impl CapabilitySpace {
             gmem_id = gmem_handle.id;
             let vm_handle = self.alloc_vm(VmObject {
                 #[cfg(feature = "guest-apic-bus")]
-                guest_apic: Mutex::new(crate::guest_apic::Bus::new()),
+                guest_apic: spin::Mutex::new(crate::guest_apic::Bus::new()),
                 backend,
                 lifecycle: VmLifecycle::Created,
                 vcpu_table: [None; vm::MAX_VCPUS_PER_VM],
@@ -8661,7 +8664,7 @@ impl CapabilitySpace {
         let vcpu_handle = self.alloc_vcpu(VcpuObject {
             vm_id,
             table_slot,
-            latch: Mutex::new(VcpuLatch::new()),
+            latch: spin::Mutex::new(VcpuLatch::new()),
             last_cpu: None,
             ever_entered: false,
             staged_msr_intercepts: heapless::Vec::new(),
@@ -15159,7 +15162,12 @@ impl CapabilitySpace {
         let ep = self.endpoint_mut(ep_ref)?;
         Some(match ep.pop_recv() {
             Some(peer) => IpcCallPop::Popped(peer),
-            None => IpcCallPop::Empty,
+            None => {
+                // orch4-smprace: the door's fallback `send` runs under a
+                // second hold -- stamp it (see `endpoint::CALL_FALLBACK_EP`).
+                ep.arm_call_fallback();
+                IpcCallPop::Empty
+            }
         })
     }
 

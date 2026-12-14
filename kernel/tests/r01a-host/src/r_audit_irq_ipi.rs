@@ -176,7 +176,7 @@ mod tests {
         assert_eq!(SCOPE.len(), 15, "scope file count drifted");
         // Re-aim (s06/mem): spine grew after the audit -- 27,388 live at the
         // S06 tip (the doc's 24,928 is the audit-point snapshot).
-        assert_eq!(total, 27_617 /* Re-aim (orch4-l14): 27_550 -> 27_617 (lote 12-14: devhandle gate, soak-counters, RX drain guard) */ /* Re-aim (orch4): 27_545 -> 27_550 (+5 abi.rs host stub re-export) */ /* Re-aim (lane8): 27_388 -> 27_545 */, "scope line census drifted");
+        assert_eq!(total, 27_918 /* Re-aim (orch4-smprace): 27_617 -> 27_918 (SMP user placement: CALL fallback, park races, AP clock, reap sweep, TLB servicing mutex) */ /* Re-aim (orch4-l14): 27_550 -> 27_617 (lote 12-14: devhandle gate, soak-counters, RX drain guard) */ /* Re-aim (orch4): 27_545 -> 27_550 (+5 abi.rs host stub re-export) */ /* Re-aim (lane8): 27_388 -> 27_545 */, "scope line census drifted");
     }
 
     /// F-IRQ-1 (M): the dead-notification evict sweep inside
@@ -470,7 +470,7 @@ mod tests {
         assert_eq!(mine, 12, "10 defect pins + 2 self-referential needles");
         // Re-aim (s06/mem): sibling base 1_717 (live 1,729 total - own 12).
         assert_eq!(sites, 1_717 + mine, "defect-site census drifted");
-        assert_eq!(dir_loc("kernel/src"), 177_881 /* Re-aim (orch4-nest): 177_869 -> 177_881 (nested Untyped refusal: +12 space.rs) */ /* Re-aim (orch4-pmut): 177_842 -> 177_869 (sub-Untyped retype arm: +27 space.rs) */ /* Re-aim (orch4-rewind): 177_780 -> 177_842 (Untyped rewind passo 1: +52 space.rs, +10 untyped.rs) */ /* Re-aim (orch4-l14): 177_694 -> 177_780 (lote 12-14: devhandle gate, soak-counters, RX drain guard) */ /* Re-aim (orch4-dev): 177_584 -> 177_694 (+103 space.rs, +7 helpers.rs) */ /* Re-aim (orch4): 177_572 -> 177_584 (host mask_unbound_irq_line stub: +7 irq_mask.rs, +5 abi.rs) */ /* Re-aim (p8): 177_554 -> 177_572 (+15 bootstrap_slot R2, +3 vmexit_stub cld) */ /* Re-aim (lane8): 177_232 -> 177_554 */, "kernel/src total loc");
+        assert_eq!(dir_loc("kernel/src"), 178_682 /* Re-aim (orch4-smprace): 177_881 -> 178_682 (SMP user placement: CALL fallback, park races, AP clock, reap sweep, TLB servicing mutex) */ /* Re-aim (orch4-nest): 177_869 -> 177_881 (nested Untyped refusal: +12 space.rs) */ /* Re-aim (orch4-pmut): 177_842 -> 177_869 (sub-Untyped retype arm: +27 space.rs) */ /* Re-aim (orch4-rewind): 177_780 -> 177_842 (Untyped rewind passo 1: +52 space.rs, +10 untyped.rs) */ /* Re-aim (orch4-l14): 177_694 -> 177_780 (lote 12-14: devhandle gate, soak-counters, RX drain guard) */ /* Re-aim (orch4-dev): 177_584 -> 177_694 (+103 space.rs, +7 helpers.rs) */ /* Re-aim (orch4): 177_572 -> 177_584 (host mask_unbound_irq_line stub: +7 irq_mask.rs, +5 abi.rs) */ /* Re-aim (p8): 177_554 -> 177_572 (+15 bootstrap_slot R2, +3 vmexit_stub cld) */ /* Re-aim (lane8): 177_232 -> 177_554 */, "kernel/src total loc");
     }
 
     /// Zero production bytes changed: the lane's authored window

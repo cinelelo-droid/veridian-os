@@ -680,3 +680,66 @@ fn test_slot_reservation_storm() {
         scheduler::alloc_storm::EXPECTED
     );
 }
+
+/// orch4-smprace: a SYS_CALL that delivered straight to a waiting
+/// receiver wakes it BEFORE the caller's own reply-wait is published
+/// (the door then sets `reply_thread` and parks). On one CPU the woken
+/// server cannot run inside that window; with the server on another CPU
+/// it can, and it can REPLY inside it -- `reply_leg` then finds the
+/// caller still Running, discards the reply, and the caller parks in a
+/// reply-wait nobody will ever answer (observed: init's fastpath-latency
+/// CALL stranded forever under `--smp 4` placement).
+///
+/// Called by `scheduler::unblock_thread_if_generation` before the wake:
+/// publish the reply-wait (`BlockedOnReceive` + `reply_thread`) on the
+/// caller first -- the exact state the door installs a few instructions
+/// later (and that `pair_pending_call` installs from the server side on
+/// the pending arm), only ordered before the wake. Identified narrowly
+/// (`placement::call_reply_wait_publishable`): the woken thread owes a
+/// reply to the thread executing this wake (`reply_owed` + generation,
+/// stamped by this CALL's commit), and that thread is inside SYS_CALL
+/// (live `syscall_frame`, cleared at every syscall exit) and unqueued
+/// Running. Every failure arm of the door after this point
+/// (refused/lapsed arm) runs `take_ipc_timeout`, which reverts a
+/// BlockedOn* residue to Running.
+pub(crate) fn publish_call_reply_wait_before_wake(server_idx: usize) {
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        let Some(caller_idx) = scheduler::current_thread_idx() else {
+            return;
+        };
+        if caller_idx == server_idx {
+            return;
+        }
+        let owed = scheduler::with_tcb_mut(server_idx, |tcb| {
+            tcb.reply_owed.map(|idx| (idx, tcb.reply_owed_gen))
+        })
+        .flatten();
+        let Some((owed_idx, owed_gen)) = owed else {
+            return;
+        };
+        if owed_idx != caller_idx {
+            return;
+        }
+        let _ = scheduler::with_tcb_mut(caller_idx, |tcb| {
+            let in_call = tcb.syscall_frame != 0 && {
+                // SAFETY: a non-zero `syscall_frame` names this running
+                // thread's own live frame on its kernel stack (armed at
+                // dispatch entry, cleared at syscall exit); read under
+                // its own THREADS hold.
+                let f = unsafe { &*(tcb.syscall_frame as *const crate::syscall::SyscallFrame) };
+                f.rax == crate::syscall::SYS_CALL
+            };
+            if crate::sched::placement::call_reply_wait_publishable(
+                tcb.generation == owed_gen,
+                in_call,
+                tcb.state == ThreadState::Running
+                    && tcb.prev_blocked.is_none()
+                    && tcb.next_blocked.is_none(),
+                tcb.reply_thread.map_or(true, |r| r == server_idx),
+            ) {
+                tcb.state = ThreadState::BlockedOnReceive;
+                tcb.reply_thread = Some(server_idx);
+            }
+        });
+    });
+}

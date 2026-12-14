@@ -565,4 +565,99 @@ mod tests {
         assert!(crate::successor_admits("pub mod r_ipc_fase0;"));
         assert!(crate::successor_admits("| ipc-fase0 | feat/ipc-fase0 |"));
     }
+
+    // ---------------------------------------------------------------
+    // orch4-smprace -- the SYS_CALL door's two-hold rendezvous. Hold 1
+    // (`ipc_endpoint_call_pop_checked`) found no receiver; a receiver
+    // on another CPU queued; hold 2 (`IpcEndpoint::send`) used to pop
+    // it and report `Delivered`, which the door's fallback treats as a
+    // failure -- the popped receiver was never woken. Driven over the
+    // production endpoint.
+    // ---------------------------------------------------------------
+    mod smprace_call_fallback {
+        use crate::cap::capability::ObjectHandle;
+        use crate::ipc::endpoint::{
+            clear_call_fallback, take_call_retry, IpcEndpoint, ReceiveResult, SendResult,
+        };
+        use crate::ipc::message::MessageRegisters;
+        use crate::sched::scheduler::{TestTcb, ThreadEntry, THREADS};
+        use crate::HARNESS_TEST_LOCK as TEST_LOCK;
+
+        fn setup() -> IpcEndpoint {
+            for slot in &THREADS {
+                *slot.lock() = None;
+            }
+            for i in 0..3 {
+                *THREADS[i].lock() = Some(ThreadEntry { tcb: TestTcb::new() });
+            }
+            crate::mm::tlb::set_current_cpu_index(0);
+            clear_call_fallback();
+            let mut ep = IpcEndpoint::new();
+            ep.set_self_handle(ObjectHandle { id: 0x5A, generation: 1 });
+            ep
+        }
+
+        #[test]
+        fn a_receiver_queued_inside_the_window_is_not_popped() {
+            let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let mut ep = setup();
+            // Hold 1: empty pop on CPU 0 stamps the fallback.
+            assert!(ep.pop_recv().is_none());
+            ep.arm_call_fallback();
+            // Another CPU: the receiver queues.
+            assert!(matches!(ep.receive(1), ReceiveResult::Blocked));
+            // Hold 2 on CPU 0: no pop, no queueing, a retry request.
+            let r = ep.send(0, MessageRegisters::one_word(0, 7), 0);
+            assert!(matches!(r, SendResult::WouldBlock), "{r:?}");
+            assert_eq!(ep.recv_head(), Some(1), "receiver must stay queued");
+            assert!(ep.take_last_delivered().is_none());
+            assert!(take_call_retry(), "the dispatch wrapper must re-run the CALL");
+            assert!(!take_call_retry(), "the request is consumed");
+            // The re-run's hold 1 pops the receiver.
+            assert_eq!(ep.pop_recv().map(|p| p.idx), Some(1));
+            clear_call_fallback();
+        }
+
+        #[test]
+        fn the_stamp_is_single_use_cpu_local_and_endpoint_keyed() {
+            let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let mut ep = setup();
+            let mut other = IpcEndpoint::new();
+            other.set_self_handle(ObjectHandle { id: 0x5B, generation: 1 });
+            // A stamp for ANOTHER endpoint never diverts this send.
+            other.arm_call_fallback();
+            assert!(matches!(ep.receive(1), ReceiveResult::Blocked));
+            assert!(matches!(
+                ep.send(0, MessageRegisters::one_word(0, 7), 0),
+                SendResult::Delivered { receiver_idx: 1, .. }
+            ));
+            assert!(!take_call_retry());
+            // A stamp from another CPU never diverts this CPU's send.
+            ep.arm_call_fallback();
+            crate::mm::tlb::set_current_cpu_index(1);
+            assert!(matches!(ep.receive(2), ReceiveResult::Blocked));
+            assert!(matches!(
+                ep.send(0, MessageRegisters::one_word(0, 7), 0),
+                SendResult::Delivered { receiver_idx: 2, .. }
+            ));
+            crate::mm::tlb::set_current_cpu_index(0);
+            // With no receiver the stamped send queues as before.
+            let r = ep.send(0, MessageRegisters::one_word(0, 7), 0);
+            assert!(matches!(r, SendResult::Blocked), "{r:?}");
+            assert!(!take_call_retry());
+            clear_call_fallback();
+        }
+
+        #[test]
+        fn production_wiring() {
+            let space = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
+            let start = space.find("fn ipc_endpoint_call_pop_checked(").expect("pop_checked");
+            assert!(space[start..start + 1500].contains("ep.arm_call_fallback();"));
+            let sys = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
+            let w = sys.find("pub extern \"C\" fn dispatch(").expect("dispatch wrapper");
+            let body = &sys[w..w + 2500];
+            assert!(body.contains("take_call_retry()"));
+            assert!(body.contains("clear_call_fallback()"));
+        }
+    }
 }

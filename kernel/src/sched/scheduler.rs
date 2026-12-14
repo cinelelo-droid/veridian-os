@@ -1897,6 +1897,39 @@ pub fn init_ap_idle(cpu_id: usize) {
     CORE_QUEUES[cpu_id].lock().current = Some(cpu_id);
 }
 
+/// Publish-then-kick for a fresh enqueue on `cpu`: a remote online core
+/// halted in idle picks the new thread on the IPI, not at its next tick.
+fn kick_remote_queue(cpu: usize) {
+    if cpu != crate::mm::tlb::current_cpu_index()
+        && veridian_shared::sched_gate::cpu_online(crate::mm::tlb::online_cpus_mask(), cpu)
+    {
+        // SAFETY: callee contract -- IPI via the mapped LAPIC window.
+        unsafe {
+            crate::arch::x86_64::smp::send_preemption_ipi(
+                crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(cpu as u8)
+                    .expect("scheduler target must be a logical CPU"),
+            );
+        }
+    }
+}
+
+/// orch4-smprace: initial CPU for a new user thread. Behind the opt-in
+/// `smp-user-placement` feature; default builds keep every user thread
+/// on CPU 0. Round-robin over the online mask (the shared
+/// `placement::next_round_robin_cpu` model): managed threads are created
+/// Inactive and only queued at START, so a queue-load probe at creation
+/// sees every burst-created thread on the same "least-loaded" core --
+/// the measured skew of the first prototype (9 of 17 threads on one AP).
+#[cfg(feature = "smp-user-placement")]
+fn select_user_placement_cpu() -> usize {
+    static CURSOR: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+    let online = crate::mm::tlb::online_cpus_mask();
+    let ticket = CURSOR.fetch_add(1, Ordering::Relaxed);
+    placement::next_round_robin_cpu(ticket, |cpu| {
+        veridian_shared::sched_gate::cpu_online(online, cpu)
+    })
+}
+
 /// Initialize the scheduler subsystem on the BSP.
 pub fn init() {
     init_ap_idle(0);
@@ -1933,6 +1966,11 @@ pub fn create_user_thread(
     tcb.configure_user(entry, user_stack_top, vspace, rdi);
     tcb.kernel_stack_top = stack_top;
     tcb.assigned_cpu = 0; // Default to Core 0
+    #[cfg(feature = "smp-user-placement")]
+    {
+        tcb.assigned_cpu = select_user_placement_cpu() as u8;
+    }
+    let cpu = tcb.assigned_cpu as usize;
     tcb.set_user_arg0(user_arg0);
     tcb.set_cspace(cspace);
 
@@ -1946,8 +1984,11 @@ pub fn create_user_thread(
         sched_ctx,
     });
 
-    let mut q = CORE_QUEUES[0].lock();
-    push_ready_back_inner(&mut q, priority as usize, idx);
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        let mut q = CORE_QUEUES[cpu].lock();
+        push_ready_back_inner(&mut q, priority as usize, idx);
+    });
+    kick_remote_queue(cpu);
 
     crate::serial_println!(
         "[SCHED] Created user thread \"{}\" idx={}, stack_top={:#x}",
@@ -1955,6 +1996,9 @@ pub fn create_user_thread(
         idx,
         stack_top
     );
+    // orch4-smprace: placement evidence (opt-in builds only).
+    #[cfg(feature = "smp-user-placement")]
+    crate::serial_println!("[SCHED] placement idx={} cpu={}", idx, cpu);
     r01e_trace_tcb("TCB_CREATE", idx);
     r01e_trace_tcb("TCB_CONTEXT_INIT", idx);
     r01e_trace_tcb("TCB_VSPACE_ASSIGN", idx);
@@ -2048,7 +2092,13 @@ pub fn create_managed_user_thread(
     tcb.vspace_generation = crate::mm::vmm::vspace_generation_of(inherited_vspace);
     tcb.set_cspace(inherited_cspace);
     tcb.set_user_arg0(user_arg0);
+    // Inactive and unqueued: START enqueues on `assigned_cpu` and kicks it.
     tcb.assigned_cpu = 0; // Default to Core 0
+    #[cfg(feature = "smp-user-placement")]
+    {
+        tcb.assigned_cpu = select_user_placement_cpu() as u8;
+    }
+    let cpu = tcb.assigned_cpu as usize;
 
     *THREADS[idx].lock() = Some(ThreadEntry {
         tcb,
@@ -2062,6 +2112,12 @@ pub fn create_managed_user_thread(
         idx,
         stack_top
     );
+    // orch4-smprace: placement evidence on the wire (opt-in builds only;
+    // the default line above stays byte-identical).
+    #[cfg(feature = "smp-user-placement")]
+    crate::serial_println!("[SCHED] placement idx={} cpu={}", idx, cpu);
+    #[cfg(not(feature = "smp-user-placement"))]
+    let _ = cpu;
     r01e_trace_tcb("TCB_CREATE", idx);
     r01e_trace_tcb("TCB_VSPACE_ASSIGN", idx);
     Ok(idx)
@@ -2789,6 +2845,21 @@ pub fn timer_tick(_tick: u64) {
         } else {
             crate::arch::x86_64::last_oneshot_us(cpu) + carried
         };
+        // orch4-smprace (`smp-user-placement`): an AP's clock follows the
+        // published BSP clock instead of its own estimate. Every ABI
+        // deadline (R15) is an instant on the BSP clock and the arm
+        // converts it into THIS core's `local_ticks`; with no usable TSC
+        // frequency (TCG: no invariant TSC) each core charges its own
+        // programmed intervals and the cores drift apart (measured: APs
+        // ~3.6x the BSP rate), so a wait armed on an AP lapsed early.
+        // The BSP never stops ticking (idle heartbeat), so the AP view
+        // keeps advancing; it is monotonic (max) by construction.
+        #[cfg(feature = "smp-user-placement")]
+        let elapsed = if cpu != 0 {
+            crate::syscall::sched_now_us().saturating_sub(q.local_ticks)
+        } else {
+            elapsed
+        };
         q.local_ticks += elapsed;
         // IPC-FASE5: the BSP's `local_ticks` face is the published
         // scheduler clock — every ABI deadline (R15) is an instant on
@@ -3338,11 +3409,33 @@ fn block_current_inner(
             None
         } else if let Some(cur_idx) = q.current {
             let mut state_is_blocked = false;
+            let mut consume_early_wake = false;
             {
                 let mut current_thread = THREADS[cur_idx].lock();
                 if let Some(ref mut entry) = *current_thread {
                     let s = entry.tcb.state;
-                    if s == ThreadState::Running
+                    // orch4-smprace: two cross-CPU park races a peer on
+                    // ANOTHER CPU opens between a door op publishing the
+                    // wait and this park, decided by the shared,
+                    // host-tested `placement::park_action` (see its doc):
+                    // a reply-wait a remote receiver already committed is
+                    // never regressed to BlockedOnSend, and a wake that
+                    // already queued this running TCB is consumed here.
+                    // Every other observed class keeps the pre-existing
+                    // chain below, which the model mirrors.
+                    let action = placement::park_action(
+                        park_state_of(s),
+                        park_state_of(state),
+                        entry.tcb.assigned_cpu as usize == cpu && !entry.tcb.is_migrating,
+                    );
+                    if action == placement::ParkAction::ConsumeEarlyWake {
+                        entry.tcb.state = ThreadState::Running;
+                        consume_early_wake = true;
+                    } else if s == ThreadState::BlockedOnReceive
+                        && action == placement::ParkAction::KeepObserved
+                    {
+                        state_is_blocked = true;
+                    } else if s == ThreadState::Running
                         || s == ThreadState::BlockedOnSend
                         || s == ThreadState::BlockedOnReceive
                         || s == ThreadState::BlockedOnNotification
@@ -3366,6 +3459,23 @@ fn block_current_inner(
                     }
                 }
             }
+            if consume_early_wake {
+                // A completed CALL reply-wait leaves no reply link: the
+                // reply leg cleared it, and a door write that landed
+                // after the reply (the delivered-CALL arm pairs
+                // `reply_thread` post-wake) must not survive the wait
+                // (F-IPC-1-5's invariant).
+                if state == ThreadState::BlockedOnReceive {
+                    if let Some(entry) = THREADS[cur_idx].lock().as_mut() {
+                        entry.tcb.reply_thread = None;
+                    }
+                }
+                // The waker queued this TCB on this CPU's queue (held):
+                // unlink it so a running thread is never also a ready
+                // node. `remove_from_ready_queues_inner` takes the
+                // THREADS hold itself, so it runs after the drop above.
+                remove_from_ready_queues_inner(&mut q, cur_idx);
+            }
             if state_is_blocked {
                 let next_idx = pick_next_inner(&mut q);
                 do_switch_inner(&mut q, cpu, cur_idx, next_idx)
@@ -3382,6 +3492,53 @@ fn block_current_inner(
     }
     restore_interrupts(irq_was_enabled);
     blocked
+}
+
+/// orch4-smprace (`smp-user-placement`): syscall-exit guard -- a thread
+/// returning to user mode is never also a ready-queue node. A wake that
+/// lands between a door's publish and its park is consumed by the park
+/// (`ParkAction::ConsumeEarlyWake`); a door that bails out after the
+/// publish without parking (refused/lapsed deadline arm) would otherwise
+/// leave the running thread Ready + queued on its own CPU, and the next
+/// pick could select the incumbent a second time.
+#[cfg(feature = "smp-user-placement")]
+pub fn settle_running_on_exit() {
+    let irq_was_enabled = disable_interrupts();
+    let cpu = crate::mm::tlb::current_cpu_index();
+    if placement::valid_cpu(cpu) {
+        let mut q = CORE_QUEUES[cpu].lock();
+        if let Some(cur_idx) = q.current {
+            let settled = THREADS[cur_idx].lock().as_mut().is_some_and(|entry| {
+                let here = entry.tcb.assigned_cpu as usize == cpu && !entry.tcb.is_migrating;
+                if here && entry.tcb.state == ThreadState::Ready {
+                    entry.tcb.state = ThreadState::Running;
+                    true
+                } else {
+                    false
+                }
+            });
+            if settled {
+                remove_from_ready_queues_inner(&mut q, cur_idx);
+            }
+        }
+    }
+    restore_interrupts(irq_was_enabled);
+}
+
+/// orch4-smprace: `ThreadState` -> the park model's class.
+fn park_state_of(s: ThreadState) -> placement::ParkState {
+    match s {
+        ThreadState::Running => placement::ParkState::Running,
+        ThreadState::Ready => placement::ParkState::Ready,
+        ThreadState::BlockedOnSend => placement::ParkState::BlockedOnSend,
+        ThreadState::BlockedOnReceive => placement::ParkState::BlockedOnReceive,
+        ThreadState::BlockedOnNotification
+        | ThreadState::BlockedOnException
+        | ThreadState::BlockedOnReclaim
+        | ThreadState::Faulted => placement::ParkState::OtherBlocked,
+        ThreadState::Suspended => placement::ParkState::Suspended,
+        _ => placement::ParkState::Other,
+    }
 }
 
 /// F-12 (PLAN-PHASE28 28.3): the sole `timer_queue` enqueue path.
@@ -3518,6 +3675,20 @@ pub fn arm_ipc_timeout(deadline_us: u64, door: &'static str, ep: u64) -> bool {
     // lock-held arm site.
     let irq_was_enabled = disable_interrupts();
     let mut q = CORE_QUEUES[cpu].lock();
+    // orch4-smprace: a peer on another CPU can complete this wait inside
+    // the publish->arm window (the wake flips the running caller to
+    // Ready). A finished wait needs no deadline — arming it would only
+    // queue a dead event, and a LAPSED arm would report a timeout over a
+    // reply that was already delivered. The park consumes the wake.
+    let already_woken = THREADS[idx]
+        .lock()
+        .as_ref()
+        .is_some_and(|entry| entry.tcb.state == ThreadState::Ready);
+    if already_woken {
+        drop(q);
+        restore_interrupts(irq_was_enabled);
+        return true;
+    }
     let now_us = crate::syscall::sched_now_us();
     let Some(remaining_us) = timer_rearm::deadline_remaining(deadline_us, now_us) else {
         // IPC-FASE5: the ABI deadline already lapsed — the wait would be
@@ -3545,6 +3716,14 @@ pub fn arm_ipc_timeout(deadline_us: u64, door: &'static str, ep: u64) -> bool {
         );
         return false;
     };
+    // orch4-smprace (`smp-user-placement`): an AP's `local_ticks` follows
+    // the BSP clock but only moves on this core's own ticks -- after a
+    // tickless idle it can lag `now_us` by seconds. Base the deadline on
+    // the fresher of the two so the wait never lapses early.
+    #[cfg(feature = "smp-user-placement")]
+    if cpu != 0 && now_us > q.local_ticks {
+        q.local_ticks = now_us;
+    }
     let deadline = q.local_ticks.saturating_add(remaining_us);
     let wait_seq = q.next_wait_seq;
     q.next_wait_seq = q.next_wait_seq.wrapping_add(1);
@@ -4015,6 +4194,7 @@ pub fn unblock_thread(thread_idx: usize) {
 /// reincarnated between the deferred mark and this wake never
 /// inherits the stale wake.
 pub fn unblock_thread_if_generation(thread_idx: usize, generation: u64) {
+    crate::sched::publish_call_reply_wait_before_wake(thread_idx);
     unblock_thread_inner(thread_idx, Some(generation));
 }
 
@@ -6864,6 +7044,22 @@ pub extern "C" fn clear_last_switched_out() {
         DEFERRED_REAP[cpu].store(true, Ordering::Release);
         return;
     }
+    // orch4-smprace: one sweep at a time, kernel-wide. Every CPU runs
+    // this sweep over the same table snapshot; with user threads on
+    // several CPUs two sweeps reaped the same record -- the loser's
+    // destroy hit the winner's tombstone and printed a spurious
+    // `[A3] process exit: vspace destroy FAILED ... already destroyed`.
+    // A contended pass defers (the table retries by design). The claim
+    // is taken only at IF=0, so its holder cannot be preempted (and
+    // parked) inside the sweep with the claim held.
+    if crate::arch::x86_64::interrupts::interrupts_enabled()
+        || REAP_SWEEP_BUSY
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .is_err()
+    {
+        DEFERRED_REAP[cpu].store(true, Ordering::Release);
+        return;
+    }
     DEFERRED_REAP[cpu].store(false, Ordering::Release);
 
     // A3 reaper sweep: process every pending exit whose thread is already
@@ -6936,9 +7132,52 @@ pub extern "C" fn clear_last_switched_out() {
                 _ => None,
             }
         };
+        // orch4-smprace: a dying incumbent that still owns a core switch
+        // slot (current, or its register save deferred) on ANOTHER CPU
+        // would have its VSpace destroyed and then its erase refused
+        // (AUD-055) -- the record survives a completed destroy and the
+        // next pass reports a spurious `already destroyed`. Unreachable
+        // on one CPU (the sweep runs post-save on the switching core);
+        // with user threads on APs it is not. Wait for the switch-out.
+        if let Some(Some(generation)) = incumbent {
+            if !incumbent_off_core(*idx, generation) {
+                continue;
+            }
+        }
         if let Some(incarnation) = incumbent {
             reap_exited_thread(*idx, incarnation, *vspace, *vspace_gen);
         }
+    }
+    REAP_SWEEP_BUSY.store(false, Ordering::Release);
+}
+
+/// orch4-smprace: the single-sweep claim taken in
+/// `clear_last_switched_out` (one A3 reap sweep at a time, kernel-wide).
+static REAP_SWEEP_BUSY: AtomicBool = AtomicBool::new(false);
+
+/// orch4-smprace: the reap sweep's switch-slot preflight -- the same
+/// condition `delete_thread_impl_inner`'s AUD-055 gate refuses on, read
+/// under the same CORE_QUEUES -> THREADS order. `false` defers the record.
+fn incumbent_off_core(thread_idx: usize, generation: u64) -> bool {
+    let Some(cpu) = THREADS[thread_idx]
+        .lock()
+        .as_ref()
+        .map(|entry| entry.tcb.assigned_cpu as usize)
+    else {
+        return true;
+    };
+    if cpu >= CORE_QUEUE_COUNT {
+        return false;
+    }
+    let q = CORE_QUEUES[cpu].lock();
+    let thread = THREADS[thread_idx].lock();
+    match thread.as_ref() {
+        Some(entry) if entry.tcb.generation == generation => {
+            entry.tcb.assigned_cpu as usize == cpu
+                && entry.tcb.switch_out_pending.is_none()
+                && q.current != Some(thread_idx)
+        }
+        _ => true,
     }
 }
 
