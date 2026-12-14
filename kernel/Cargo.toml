@@ -22,6 +22,8 @@ uart-claim-mirror = []
 r01c1-diagnose = []
 r01c1-runtime-mpmc = []
 r01c2-smp-migration = []
+# orch4-smprace: opt-in least-loaded initial CPU for new user threads
+smp-user-placement = []
 r01d-tlb-ack = []
 r01d-tlb-ack-runtime = ["r01d-tlb-ack"]
 r01d-tlb-ack-timeout = ["r01d-tlb-ack"]

@@ -512,3 +512,348 @@ impl SmpOwnershipModel {
         self.state = SmpOwnershipState::Destroyed;
     }
 }
+
+/// orch4-smprace: the scheduler-relevant shape of the state a thread finds
+/// on its own TCB when it parks itself (`block_current`). Mirrors the
+/// `ThreadState` classes the park consults; hardware-free so the host
+/// harness drives the exact production decision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParkState {
+    Running,
+    /// A wake already landed (the waker flipped the wait to Ready and
+    /// queued the TCB) while this thread was still executing.
+    Ready,
+    BlockedOnSend,
+    BlockedOnReceive,
+    /// Any other parkable class (notification, exception, reclaim,
+    /// faulted).
+    OtherBlocked,
+    Suspended,
+    /// Inactive and every class the park never overwrites.
+    Other,
+}
+
+/// What the self-park must do with the observed state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParkAction {
+    /// Publish the requested state and switch away.
+    PublishRequested,
+    /// Switch away but keep the observed state: either a mark the park
+    /// must honor (Suspended) or a wait a remote peer already advanced
+    /// (a CALL's send leg committed into reply-wait).
+    KeepObserved,
+    /// The wake won the race with the park: restore Running, unlink the
+    /// thread's own ready-queue node, and return without switching.
+    ConsumeEarlyWake,
+    /// Not parkable; return without switching (pre-existing behaviour).
+    Refuse,
+}
+
+/// The park decision, made under the caller's CORE_QUEUES + THREADS hold.
+///
+/// Two SMP rules this encodes (a uniprocessor can reach neither through a
+/// thread-context waker, because the peer cannot run inside the window
+/// between a door op publishing the wait and the caller parking):
+///
+/// 1. `BlockedOnReceive` observed while parking as `BlockedOnSend` is the
+///    receiver's commit on another CPU (`ipc_deposit_and_commit` turns a
+///    queued CALL into reply-wait). Regressing it to `BlockedOnSend` makes
+///    the server's reply leg (which requires `BlockedOnReceive`) discard
+///    the reply: the caller then waits forever, or until its deadline.
+/// 2. `Ready` observed means the waker already queued this TCB on its own
+///    CPU (`assigned_on_this_cpu`). The wake is consumed in place: state
+///    back to Running and the node unlinked, so the running thread is
+///    never Ready + queued (which would make its NEXT park a no-op and its
+///    next syscall return a phantom result).
+#[inline]
+pub const fn park_action(
+    observed: ParkState,
+    requested: ParkState,
+    assigned_on_this_cpu: bool,
+) -> ParkAction {
+    match observed {
+        ParkState::Suspended => ParkAction::KeepObserved,
+        ParkState::BlockedOnReceive if matches!(requested, ParkState::BlockedOnSend) => {
+            ParkAction::KeepObserved
+        }
+        ParkState::Running
+        | ParkState::BlockedOnSend
+        | ParkState::BlockedOnReceive
+        | ParkState::OtherBlocked => ParkAction::PublishRequested,
+        ParkState::Ready
+            if assigned_on_this_cpu
+                && matches!(
+                    requested,
+                    ParkState::BlockedOnSend
+                        | ParkState::BlockedOnReceive
+                        | ParkState::OtherBlocked
+                ) =>
+        {
+            ParkAction::ConsumeEarlyWake
+        }
+        // A Ready node queued on another CPU (an affinity write landed in
+        // the window) is not this queue's to unlink: pre-existing refuse.
+        ParkState::Ready => ParkAction::Refuse,
+        // The pre-existing `s == state` arm (e.g. an exit re-parking an
+        // already-Inactive TCB); every other class is not parkable.
+        ParkState::Other if matches!(requested, ParkState::Other) => ParkAction::PublishRequested,
+        ParkState::Other => ParkAction::Refuse,
+    }
+}
+
+/// orch4-smprace: may the wake of `server` publish the waker's CALL
+/// reply-wait first? Only when the server owes its reply to exactly the
+/// waker incarnation (`reply_owed` + generation, stamped by this CALL's
+/// commit), the waker is inside SYS_CALL, still Running and on no IPC
+/// queue, and its reply link is free or already names this server. The
+/// publish installs the state the CALL door installs right after the
+/// wake; doing it BEFORE the server can run on another CPU is what keeps
+/// a fast reply from finding the caller "not waiting".
+#[inline]
+pub const fn call_reply_wait_publishable(
+    server_owes_waker: bool,
+    waker_in_call: bool,
+    waker_running_unqueued: bool,
+    waker_reply_link_free_or_same: bool,
+) -> bool {
+    server_owes_waker && waker_in_call && waker_running_unqueued && waker_reply_link_free_or_same
+}
+
+/// orch4-smprace: round-robin initial placement. `ticket` is a
+/// monotonically increasing draw; the result is the `ticket`-th online
+/// CPU in cyclic order, so successive draws spread over every online core
+/// regardless of how many are offline. CPU 0 when none reports online
+/// (the BSP is always runnable).
+#[inline]
+pub fn next_round_robin_cpu(ticket: usize, online: impl Fn(usize) -> bool) -> usize {
+    let count = (0..CORE_QUEUE_COUNT).filter(|&cpu| online(cpu)).count();
+    if count == 0 {
+        return 0;
+    }
+    let mut nth = ticket % count;
+    for cpu in 0..CORE_QUEUE_COUNT {
+        if online(cpu) {
+            if nth == 0 {
+                return cpu;
+            }
+            nth -= 1;
+        }
+    }
+    0
+}
+
+// orch4-smprace host model (r01a mounts this file; the kernel build
+// never compiles `cfg(test)`). Doc: docs/validation/2026-12-14-smp-corridas.md.
+//
+//
+// A door op publishes the caller's wait (state + queue link) under
+// CAP_SPACE, drops the hold, arms the deadline, and only then parks
+// (`block_current`). With caller and peer on different CPUs the peer runs
+// INSIDE that window. Two defects followed, both modelled here over the
+// production decision `placement::park_action`:
+//
+// 1. CALL send-leg: the remote receiver pops the queued caller and
+// commits it into reply-wait (`BlockedOnReceive` + `reply_thread`).
+// The caller's park, requested as `BlockedOnSend`, used to overwrite
+// it; the server's reply leg (requires `BlockedOnReceive`) then
+// discarded the reply -> caller stranded until its deadline, or
+// forever without one.
+// 2. Early wake: the waker flips the wait to Ready and queues the TCB on
+// the caller's CPU while it still runs. The park used to refuse and
+// leave the running thread Ready + queued; its NEXT park then saw
+// Ready again and returned at once -> a syscall returned before its
+// reply (phantom result), the reply itself was discarded.
+// 3. CALL delivered to a waiting receiver: the door woke the server
+// BEFORE publishing its own reply-wait. A server on another CPU
+// replied inside the gap, `reply_leg` found the caller Running and
+// discarded the reply; the caller then parked forever (init's
+// fastpath-latency CALL). The wake now publishes the reply-wait
+// first (`placement::call_reply_wait_publishable`).
+// 4. CALL two-hold window: driven over the real endpoint in
+// kernel/tests/r01a-host/src/r_ipc_fase0.rs (`smprace_call_fallback`).
+// Plus the round-robin user-thread placement (`next_round_robin_cpu`).
+#[cfg(test)]
+mod smp_race_tests {
+    use super::{call_reply_wait_publishable, park_action, ParkAction, ParkState};
+
+    /// One TCB, one endpoint, two CPUs: the caller's CPU owns `queued`.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    struct Caller {
+        state: ParkState,
+        queued_on_own_cpu: bool,
+        reply_thread: bool,
+        parked: bool,
+    }
+
+    impl Caller {
+        fn running() -> Self {
+            Self {
+                state: ParkState::Running,
+                queued_on_own_cpu: false,
+                reply_thread: false,
+                parked: false,
+            }
+        }
+
+        /// The caller's own `block_current(requested)`.
+        fn park(&mut self, requested: ParkState) -> ParkAction {
+            let action = park_action(self.state, requested, true);
+            match action {
+                ParkAction::PublishRequested => {
+                    self.state = requested;
+                    self.parked = true;
+                }
+                ParkAction::KeepObserved => self.parked = true,
+                ParkAction::ConsumeEarlyWake => {
+                    self.state = ParkState::Running;
+                    self.queued_on_own_cpu = false;
+                }
+                ParkAction::Refuse => {}
+            }
+            action
+        }
+    }
+
+    /// Remote receiver: `ipc_deposit_and_commit` on a queued CALL.
+    fn remote_commit_call(c: &mut Caller) {
+        assert_eq!(c.state, ParkState::BlockedOnSend);
+        c.state = ParkState::BlockedOnReceive;
+        c.reply_thread = true;
+    }
+
+    /// Remote server: `reply_leg` -- delivers only to a reply-waiter.
+    fn remote_reply(c: &mut Caller) -> bool {
+        if c.state == ParkState::BlockedOnReceive && c.reply_thread {
+            c.state = ParkState::Ready;
+            c.queued_on_own_cpu = true;
+            c.reply_thread = false;
+            true
+        } else {
+            c.reply_thread = false; // the discard arm
+            false
+        }
+    }
+
+    #[test]
+    fn committed_reply_wait_survives_the_late_send_park() {
+        let mut c = Caller::running();
+        c.state = ParkState::BlockedOnSend; // door op: queued sender
+        remote_commit_call(&mut c); // peer CPU, inside the window
+        assert_eq!(c.park(ParkState::BlockedOnSend), ParkAction::KeepObserved);
+        assert_eq!(c.state, ParkState::BlockedOnReceive, "reply-wait regressed");
+        assert!(remote_reply(&mut c), "reply discarded: caller stranded");
+        assert_eq!(c.state, ParkState::Ready);
+    }
+
+    #[test]
+    fn early_wake_is_consumed_and_the_next_park_really_parks() {
+        let mut c = Caller::running();
+        // CALL delivered to a waiting receiver; it pairs the caller and
+        // replies from another CPU before the caller parks.
+        c.state = ParkState::BlockedOnReceive;
+        c.reply_thread = true;
+        assert!(remote_reply(&mut c));
+        assert_eq!(c.park(ParkState::BlockedOnReceive), ParkAction::ConsumeEarlyWake);
+        assert_eq!(c.state, ParkState::Running);
+        assert!(!c.queued_on_own_cpu, "running thread left on its ready queue");
+        assert!(!c.parked);
+        // The next wait must park, not return a phantom result.
+        c.state = ParkState::BlockedOnReceive;
+        c.reply_thread = true;
+        assert_eq!(c.park(ParkState::BlockedOnReceive), ParkAction::PublishRequested);
+        assert!(c.parked);
+    }
+
+    #[test]
+    fn pre_existing_classes_are_unchanged() {
+        use ParkState::*;
+        for req in [BlockedOnSend, BlockedOnReceive, OtherBlocked, Other] {
+            for obs in [Running, BlockedOnSend, OtherBlocked] {
+                assert_eq!(park_action(obs, req, true), ParkAction::PublishRequested);
+            }
+            assert_eq!(park_action(Suspended, req, true), ParkAction::KeepObserved);
+        }
+        // BlockedOnReceive is only kept against a BlockedOnSend request.
+        assert_eq!(
+            park_action(BlockedOnReceive, BlockedOnReceive, true),
+            ParkAction::PublishRequested
+        );
+        assert_eq!(
+            park_action(BlockedOnReceive, OtherBlocked, true),
+            ParkAction::PublishRequested
+        );
+        // An exit park (Other) never consumes a wake; a Ready node on a
+        // foreign queue is never unlinked from this one.
+        assert_eq!(park_action(Ready, Other, true), ParkAction::Refuse);
+        assert_eq!(park_action(Ready, BlockedOnReceive, false), ParkAction::Refuse);
+        assert_eq!(park_action(Other, Other, true), ParkAction::PublishRequested);
+        assert_eq!(park_action(Other, BlockedOnSend, true), ParkAction::Refuse);
+    }
+
+    #[test]
+    fn production_park_routes_through_the_model() {
+        let src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
+        let start = src.find("fn block_current_inner(").expect("block_current_inner");
+        let len = src[start..]
+            .find("fn park_state_of(")
+            .expect("park_state_of follows block_current_inner");
+        let body = &src[start..start + len];
+        assert!(body.contains("placement::park_action("));
+        assert!(body.contains("remove_from_ready_queues_inner(&mut q, cur_idx)"));
+    }
+
+    /// The delivered-CALL door, with the server on another CPU replying
+    /// at the worst instant: right after the wake, before the door's own
+    /// reply-link write and park.
+    fn delivered_call(publish_before_wake: bool) -> (Caller, bool) {
+        let mut c = Caller::running();
+        if publish_before_wake && call_reply_wait_publishable(true, true, true, true) {
+            c.state = ParkState::BlockedOnReceive;
+            c.reply_thread = true;
+        }
+        // wake(server) -> server replies on its own CPU now.
+        let delivered = remote_reply(&mut c);
+        // The door resumes: reply link, then park.
+        c.reply_thread = true;
+        c.park(ParkState::BlockedOnReceive);
+        if c.state == ParkState::Running {
+            c.reply_thread = false; // ConsumeEarlyWake's link clear
+        }
+        (c, delivered)
+    }
+
+    #[test]
+    fn delivered_call_reply_survives_a_remote_fast_reply() {
+        let (old, old_delivered) = delivered_call(false);
+        assert!(!old_delivered, "pre-fix ordering must model the discard");
+        assert!(old.parked && old.state == ParkState::BlockedOnReceive, "stranded");
+
+        let (c, delivered) = delivered_call(true);
+        assert!(delivered, "reply discarded");
+        assert!(!c.parked && c.state == ParkState::Running && !c.reply_thread);
+        assert!(!c.queued_on_own_cpu);
+    }
+
+    #[test]
+    fn reply_wait_publish_is_narrow() {
+        assert!(call_reply_wait_publishable(true, true, true, true));
+        for i in 0..15u8 {
+            let b = |k: u8| i & (1 << k) != 0;
+            assert!(!call_reply_wait_publishable(b(0), b(1), b(2), b(3)));
+        }
+    }
+
+    #[test]
+    fn round_robin_placement_spreads_over_online_cpus() {
+        use super::next_round_robin_cpu;
+        let all = |_: usize| true;
+        let picks: Vec<usize> = (0..8).map(|t| next_round_robin_cpu(t, all)).collect();
+        assert_eq!(picks, vec![0, 1, 2, 3, 0, 1, 2, 3]);
+        // CPU 2 offline: it is skipped, nobody else starves.
+        let no2 = |c: usize| c != 2;
+        let picks: Vec<usize> = (0..6).map(|t| next_round_robin_cpu(t, no2)).collect();
+        assert_eq!(picks, vec![0, 1, 3, 0, 1, 3]);
+        // Nothing online (pre-SMP): the BSP.
+        assert_eq!(next_round_robin_cpu(5, |_| false), 0);
+    }
+}
