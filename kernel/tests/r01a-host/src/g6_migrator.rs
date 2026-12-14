@@ -148,4 +148,33 @@ mod tests {
             "ai_daemon_entry must read the kernel-published online mask"
         );
     }
+    /// smp-carga: the daemon's migration subject must be a thread the
+    /// kernel can actually move (the always-Ready worker twin, not the
+    /// recv-blocked receiver twin), and a refusal must back the daemon off
+    /// instead of retrying every iteration.
+    #[test]
+    fn daemon_migrates_the_worker_twin_with_backoff() {
+        let init = flat(&read_anchor("bootcheck/src/gauntlet.rs"));
+        let daemon = &init[init.find("fnai_daemon_entry").unwrap()..];
+        assert!(
+            daemon.contains("BOOTCHECK_WORKER_TWIN_TCB_SLOT,0,)}"),
+            "daemon must name the worker twin's Tcb cap"
+        );
+        assert!(
+            !daemon.contains("SYS_TCB_MIGRATE,CPTR_POLICY_CAP,rx_tid"),
+            "daemon must not migrate the blocked receiver twin"
+        );
+        assert!(
+            daemon.contains("Some(_)ifmig_backoff>0=>"),
+            "a refused migration must back the daemon off"
+        );
+        assert!(
+            daemon.contains("mig_backoff=ifret==0{0}else{MIGRATE_BACKOFF_ITERS}"),
+            "backoff must arm on refusal and clear on success"
+        );
+        assert!(
+            init.contains("WORKER_TID.store(thread_id(),Ordering::Release)"),
+            "the worker twin must publish its TID"
+        );
+    }
 }

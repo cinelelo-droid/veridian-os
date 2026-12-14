@@ -39,6 +39,11 @@ use crate::runtime;
 use crate::runtime::*;
 
 static RX_TID: AtomicU64 = AtomicU64::new(0);
+/// smp-carga: TID of the worker role twin (a yield-looping, always
+/// Ready/Running thread), the AI daemon's migration subject. The receiver
+/// twin sits blocked in recv, and the kernel refuses to migrate a thread that
+/// is not a non-running Ready one.
+static WORKER_TID: AtomicU64 = AtomicU64::new(0);
 static KB_SHMEM_PTR: AtomicU64 = AtomicU64::new(0);
 static KB_SIGNAL_NOTIF: AtomicU64 = AtomicU64::new(0);
 static IPC_BOOTSTRAP_READY: AtomicU64 = AtomicU64::new(0);
@@ -2478,6 +2483,9 @@ fn print_u64(mut val: u64) {
     }
 }
 
+/// Daemon iterations to skip after a refused SYS_TCB_MIGRATE.
+const MIGRATE_BACKOFF_ITERS: u32 = 512;
+
 extern "C" fn ai_daemon_entry() -> ! {
     print("[AI-DAEMON] Online in user space (Ring 3, no_std)\n");
 
@@ -2489,6 +2497,11 @@ extern "C" fn ai_daemon_entry() -> ! {
     let mut last_cores_line = [u64::MAX; 4];
     let mut last_mig: Option<(u64, u64, i64)> = None;
     let mut last_skew_mask = u64::MAX;
+    // smp-carga: after a refused migration (target blocked/running, so the
+    // kernel only accepts a non-running Ready thread) skip this many
+    // iterations before retrying; every attempt used to flood the console.
+    let mut mig_backoff = 0u32;
+    let mut ap_work_seen = false;
     let mut last_policy: Option<(u64, bool)> = None;
 
     loop {
@@ -2513,6 +2526,7 @@ extern "C" fn ai_daemon_entry() -> ! {
                 yield_now();
                 continue;
             }
+            let worker_tid = WORKER_TID.load(core::sync::atomic::Ordering::Acquire);
 
             if !seen_telemetry {
                 seen_telemetry = true;
@@ -2552,6 +2566,21 @@ extern "C" fn ai_daemon_entry() -> ! {
                 print("\n");
             }
 
+            // smp-carga: one extra line the first time any AP reports work,
+            // so the serial log proves user threads ran off the BSP.
+            if !ap_work_seen && (cores[1] | cores[2] | cores[3]) != 0 {
+                ap_work_seen = true;
+                print("[AI-DAEMON] AP cores active: C0=");
+                print_u64(cores[0]);
+                print(", C1=");
+                print_u64(cores[1]);
+                print(", C2=");
+                print_u64(cores[2]);
+                print(", C3=");
+                print_u64(cores[3]);
+                print("\n");
+            }
+
             // Gated imbalance pick: only cores whose bit is set in the
             // kernel-published online mask are eligible targets. Absent
             // cores read as permanently-zero counters — the legacy scan
@@ -2563,16 +2592,21 @@ extern "C" fn ai_daemon_entry() -> ! {
                     .load(core::sync::atomic::Ordering::Acquire)
             };
             match veridian_shared::sched_gate::imbalance_target(&cores, online_mask) {
+                Some(_) if mig_backoff > 0 => {
+                    mig_backoff -= 1;
+                }
+                Some(_) if worker_tid == 0 => {}
                 Some(dst) => {
-                    if last_mig.map(|m| (m.0, m.1)) != Some((rx_tid, dst as u64)) {
+                    if last_mig.map(|m| (m.0, m.1)) != Some((worker_tid, dst as u64)) {
                         print("[AI-DAEMON] Core imbalance detected, migrating TID ");
-                        print_u64(rx_tid);
+                        print_u64(worker_tid);
                         print(" to Core ");
                         print_u64(dst as u64);
                         print("\n");
                     }
 
-                    // d-CG-1: the receiver twin's own Tcb cap (slot 44,
+                    // smp-carga: the subject is the worker twin (never
+                    // blocked), not the receiver twin. d-CG-1: its own Tcb cap (BOOTCHECK_WORKER_TWIN_TCB_SLOT,
                     // bound at spawn_role_twins in this domain's shared
                     // CSpace) names the target — same-root, so the
                     // isolation gate passes without REVOKE.
@@ -2580,22 +2614,23 @@ extern "C" fn ai_daemon_entry() -> ! {
                         syscall(
                             SYS_TCB_MIGRATE,
                             CPTR_POLICY_CAP,
-                            rx_tid,
+                            worker_tid,
                             dst as u64,
-                            BOOTCHECK_RX_TWIN_TCB_SLOT,
+                            BOOTCHECK_WORKER_TWIN_TCB_SLOT,
                             0,
                         )
                     };
 
+                    mig_backoff = if ret == 0 { 0 } else { MIGRATE_BACKOFF_ITERS };
                     let ret_key = ret as i64;
-                    if last_mig != Some((rx_tid, dst as u64, ret_key)) {
+                    if last_mig != Some((worker_tid, dst as u64, ret_key)) {
                         if ret == 0 {
                             print("[AI-DAEMON] Thread migrated successfully!\n");
                         } else {
                             print("[AI-DAEMON] Thread migration failed\n");
                         }
                     }
-                    last_mig = Some((rx_tid, dst as u64, ret_key));
+                    last_mig = Some((worker_tid, dst as u64, ret_key));
                 }
                 None => {
                     if veridian_shared::sched_gate::ungated_imbalance(&cores) {
@@ -4373,6 +4408,7 @@ fn role_worker() -> ! {
 
 #[cfg(not(feature = "r01c2-runtime"))]
 fn role_worker() -> ! {
+    WORKER_TID.store(thread_id(), Ordering::Release);
     loop {
         yield_now();
     }
