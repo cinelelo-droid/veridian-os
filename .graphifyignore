@@ -1,0 +1,5 @@
+kernel/tests/
+kernel/logs/
+scratch/
+tools/
+docs/
