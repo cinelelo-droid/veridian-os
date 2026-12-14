@@ -241,7 +241,7 @@ mod tests {
         );
         assert_eq!(
             sched.matches("tcb.reply_thread=None;").count(),
-            8, /* Re-aim (merge-corr-ipc-fase3): reply envelope adds clear sites */ /* Re-aim (lane14): 6 -> 8, scheduler.rs tcb.reply_thread=None x8 flat */
+            9, /* Re-aim (orch4-smprace, aprovado pelo Leo 14/12): +1 clear site, the SMP early-wake consume in block_current_inner clears reply_thread (strengthens F-IPC-1-5) */ /* Re-aim (merge-corr-ipc-fase3): reply envelope adds clear sites */ /* Re-aim (lane14): 6 -> 8, scheduler.rs tcb.reply_thread=None x8 flat */
             "scheduler-side reply_link consume census drifted"
         );
         assert_eq!(
