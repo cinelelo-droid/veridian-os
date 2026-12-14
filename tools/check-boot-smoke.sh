@@ -70,7 +70,7 @@
 # Usage: tools/check-boot-smoke.sh [--timeout S] [--features F]
 #        [--init-features F] [--with-assistant] [--lifecycle-probe] [--svc-kill-probe] [--soak-probe [N]] [--skip-build]
 #        [--esp DIR] [--disk IMG] [--log PATH] [--memory MiB]
-#        [--accel tcg|kvm] [--display] [--keep] [-h|--help]
+#        [--accel tcg|kvm] [--smp N (opt-in, default 1)] [--display] [--keep] [-h|--help]
 #        [--soak-probe [N]] (L3 3.2: N exit + N kill cycles in one boot; env SOAK_PMM_TOL,
 #        SOAK_UT_BYTES_PER_SPAWN -- see docs/validation/2026-12-14-soak-ciclo-de-vida.md)
 #        [--echo-readback] (also available via check-echo-readback.sh)
@@ -109,6 +109,7 @@ disk_probe=""
 memory_mib=256
 memory_explicit=0
 accel="${SMOKE_ACCEL:-tcg}"
+smp_cpus=1
 esp_dir=""
 blk_disk=""
 log_path=""
@@ -142,6 +143,7 @@ while [[ $# -gt 0 ]]; do
         --log)            log_path="$2"; shift 2 ;;
         --memory)         memory_mib="$2"; memory_explicit=1; shift 2 ;;
         --accel)          accel="$2"; shift 2 ;;
+        --smp)            smp_cpus="$2"; shift 2 ;;
         --display)        show_display=1; shift ;;
         --echo-readback)  echo_readback=1; shift ;;
         --build-only)     build_only=1; shift ;;
@@ -459,6 +461,7 @@ FORBIDDEN_PATTERNS=(
 for _numeric in timeout_s probe_window_s probe_retry_s memory_mib; do
     [[ "${!_numeric}" =~ ^[0-9]+$ ]] || die_harness "non-numeric ${_numeric}=${!_numeric}"
 done
+[[ "$smp_cpus" =~ ^[1-9][0-9]*$ ]] || die_harness "--smp must be a positive integer (got: $smp_cpus)"
 [[ "$accel" == "tcg" || "$accel" == "kvm" ]] || die_harness "--accel must be tcg|kvm (got: $accel)"
 evidence_label="TCG-local"
 [[ "$accel" == "kvm" ]] && evidence_label="KVM-local"
@@ -632,7 +635,7 @@ qemu_args=(
     -cpu max
     -machine "$machine_prop"
     -m "${memory_mib}M"
-    -smp 1
+    -smp "$smp_cpus"
     -no-reboot
     -no-shutdown
     -device "intel-iommu,$iommu_props"
