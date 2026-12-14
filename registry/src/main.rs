@@ -21,6 +21,9 @@ fn print_u64(mut v: u64) {
 use libveridian::types::{
     CHILD_CSPACE_REGISTRY_SLOT, CapRights, CapType, Capability, MessageRegisters, RecvOutput,
 };
+use libveridian::{SYS_ERR_IPC_COPYOUT, SYS_ERR_IPC_TIMEOUT};
+
+mod recovery;
 
 mod table;
 
@@ -41,7 +44,12 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
     let mut out = RecvOutput::new();
 
     // Initial receive (no reply)
-    ipc_receive(endpoint, &mut out);
+    if recovery::ipc_result(ipc_receive(endpoint, &mut out)).is_err() {
+        print("[registry] initial receive failed; server loop ending\n");
+        loop {
+            libveridian::syscalls::yield_now();
+        }
+    }
 
     loop {
         let mut reply_msg = MessageRegisters::empty();
@@ -114,7 +122,9 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
             // NOT_FOUND is the expected poll-before-register
             // answer and stays silent (see above).
             print("[registry] Returning error status! Words: ");
-            if status == 2 {
+            if status == 1 {
+                print("NOT_FOUND\n");
+            } else if status == 2 {
                 print("BAD_REQUEST\n");
             } else if status == 3 {
                 print("REGISTRY_FULL\n");
@@ -142,9 +152,17 @@ pub extern "C" fn _start(arg_ptr: u64, arg_len: u64) -> ! {
         }
 
         let rr = ipc_reply_recv(endpoint, &reply_msg, &mut out, 0);
-        if rr == u64::MAX {
-            print("[registry] ipc_reply_recv failed; server loop ending\n");
+        let reply_result = recovery::ipc_result(rr);
+        let reply_failed = reply_result.is_err();
+        let next_request = recovery::next_request(reply_result, || {
+            recovery::ipc_result(ipc_receive(endpoint, &mut out))
+        });
+        if next_request.is_err() {
+            print("[registry] receive failed; server loop ending\n");
             break;
+        }
+        if reply_failed {
+            print("[registry] reply failure tolerated; receive re-armed\n");
         }
     }
 

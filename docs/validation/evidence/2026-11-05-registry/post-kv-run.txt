@@ -1,0 +1,8 @@
+source_sha=90bd51e16e79b3aa190aaf8dd21447d99546ee42
+backend=tcg
+profile=release
+memory=512M
+vcpus=4 (BSP-only kernel)
+timeout=45s
+observation=keep-running-after-KV-marker
+exit=124

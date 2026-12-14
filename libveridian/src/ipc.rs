@@ -1,4 +1,9 @@
 //! High-level IPC abstractions for VeridianOS
+//!
+//! Naming-service operation words must not use the generic or typed IPC
+//! error sentinels (`u64::MAX`, `SYS_ERR_IPC_TIMEOUT`, `SYS_ERR_IPC_COPYOUT`).
+//! Receive returns word0 and syscall errors through the same register, so
+//! these values cannot request a BAD_REQUEST reply as unknown operations.
 use crate::types::MessageRegisters;
 
 pub const OP_REGISTER: u64 = 1;

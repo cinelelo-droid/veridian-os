@@ -1,0 +1,30 @@
+Source checkpoints: merge630e6508f; typed-error fix c63dac1af.
+Toolchain: nightly-2026-09-02; QEMU1:8.2.2+ds-0ubuntu1.18; OVMF2024.02-2ubuntu0.10.
+No kernel, rights, wire code or runner predicate changes.
+
+post-kv-630e6508f.serial.log.gz
+raw_sha256=cab611c8ec70cfcf07235902e5f68c558d618afed13ee2dc2a4106bca15d32a5
+[LLM][KV] static kv cache smoke passed count=1
+[registry] Received IPC! count=268
+[registry] reply failure tolerated; receive re-armed count=267
+[registry] receive failed; server loop ending count=1
+
+post-kv-c63dac1af.serial.log.gz
+raw_sha256=02fa805d0715bf47245fbaa8dbf06ff2cbf96deec4906e206bec6151680710c2
+[LLM][KV] static kv cache smoke passed count=1
+[registry] Received IPC! count=260
+[registry] reply failure tolerated; receive re-armed count=259
+[registry] receive failed; server loop ending count=1
+
+kv-c63dac1af.serial.log.gz
+raw_sha256=704ced77be161710c6bb711e99e84770c0f0aef17dd301863f0baa0cd13ab98f
+
+$ cd /tmp; RUST_MIN_STACK=16777216 cargo test --locked --manifest-path "$REPO/kernel/tests/r01a-host/Cargo.toml" -- --test-threads=1
+test result: ok. 953 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 0.36s
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+Registry Release built with agent.ld / entry=_start / max-page-size=4096 / static small code model: exit0.
+$ bash tools/run-qemu-linux-kvm.sh --userland-kv-smoke --accel tcg --release --memory 512 --run-timeout 120
+KV runner: exit0, source_dirty=false, backendTCG, profileRelease, marker_verdictPASS.
+Post-KV observer: timeout45s returns124, NOT a registry availability pass.

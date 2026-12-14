@@ -1,0 +1,9 @@
+source_sha=c63dac1af879fd9926c79df36dd8a6a40601a1a7
+source_dirty=false
+backend=tcg
+profile=release
+memory=512M
+vcpus=4 (BSP-only profile)
+observation=45s boot, continue beyond KV
+command=timeout --foreground 45s qemu-system-x86_64 -m 512M -serial stdio -no-reboot -no-shutdown -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=$RUN_DIR/vars.fd -drive format=raw,file=fat:rw:$RUN_DIR/esp -display none -accel tcg -cpu max -smp 4 -monitor none
+exit=124
