@@ -231,9 +231,13 @@ mod tests {
                 "gauntlet self-migration missing `{needle}`"
             );
         }
-        // ai_daemon targets the rx twin through its bound cap.
+        // ai_daemon targets its migration subject through that subject's
+        // own bound cap. Re-aim (orch4-smpload): the subject moved from the
+        // rx twin (always blocked in recv -> refused as non-Ready) to the
+        // worker twin; the target is still named by its bound Tcb cap
+        // (slot 45), never a bare TID, so the cap-target invariant holds.
         for needle in [
-            "SYS_TCB_MIGRATE,CPTR_POLICY_CAP,rx_tid,dstasu64,BOOTCHECK_RX_TWIN_TCB_SLOT,0",
+            "SYS_TCB_MIGRATE,CPTR_POLICY_CAP,worker_tid,dstasu64,BOOTCHECK_WORKER_TWIN_TCB_SLOT,0",
             "SYS_POLICY_INJECT,CPTR_POLICY_CAP,&rulesas*constPolicyRulesasu64,BOOTCHECK_RX_TWIN_TCB_SLOT,0,0",
         ] {
             assert!(g.contains(needle), "ai_daemon call missing `{needle}`");
