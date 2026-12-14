@@ -16683,6 +16683,25 @@ pub fn registry_counts() -> RegistryCounts {
     }
 }
 
+/// L3 3.2 (opt-in `soak-counters`): read-only Untyped carve watermarks
+/// for up to 8 live Untypeds with a non-zero watermark, printed as one
+/// `[SOAKUT] idx:watermark/size ...` line (no allocation).
+#[cfg(feature = "soak-counters")]
+pub fn soak_untyped_watermarks() -> [(usize, u64, u64); 8] {
+    let space = CAP_SPACE.lock();
+    let mut out = [(usize::MAX, 0u64, 0u64); 8];
+    let mut n = 0;
+    for (i, slot) in space.untypeds.iter().enumerate() {
+        if let Some(u) = slot.object.as_ref() {
+            if u.watermark != 0 && n < out.len() {
+                out[n] = (i, u.watermark, u.size());
+                n += 1;
+            }
+        }
+    }
+    out
+}
+
 /// Reclaim report for A2 conservation assertions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DestroyCspaceReport {
