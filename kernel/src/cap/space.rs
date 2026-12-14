@@ -15162,7 +15162,12 @@ impl CapabilitySpace {
         let ep = self.endpoint_mut(ep_ref)?;
         Some(match ep.pop_recv() {
             Some(peer) => IpcCallPop::Popped(peer),
-            None => IpcCallPop::Empty,
+            None => {
+                // orch4-smprace: the door's fallback `send` runs under a
+                // second hold -- stamp it (see `endpoint::CALL_FALLBACK_EP`).
+                ep.arm_call_fallback();
+                IpcCallPop::Empty
+            }
         })
     }
 
