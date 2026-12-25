@@ -297,6 +297,38 @@ pub const SPAWN_ERR_PROC_TABLE_FULL: u64 = 15;
 /// alphabet — never emitted, never reissued.
 pub const SPAWN_ERR_STALE_BINDING: u64 = 16;
 
+/// orch5-exec (additive): the refusals a `disk:` program can earn on top
+/// of `no-such-program`/`program-too-large`. `BAD_ELF` `17` — the bytes
+/// read from the disk failed the strict image validation; nothing was
+/// spawned.
+pub const SPAWN_ERR_BAD_ELF: u64 = 17;
+/// `IO` `18` — the disk provider refused, lapsed or returned a short read.
+pub const SPAWN_ERR_IO: u64 = 18;
+
+/// orch5-exec: a RUN/RUNV name field that starts with this prefix names a
+/// file of the persistent `disk:` namespace, never a boot member. A name
+/// without the prefix keeps meaning the boot member only (`:` was, and
+/// stays, refused in a member name), so neither class can shadow the other.
+pub const SPAWN_DISK_PREFIX: &str = "disk:";
+
+/// Split a RUN/RUNV name (its text, no NULs) into the disk file it names:
+/// `Some(file)` iff it is `disk:` + 1.. bytes of `[A-Za-z0-9_.-]` not
+/// starting with a dot, and the whole name fits `SPAWN_MAX_NAME_BYTES`.
+pub fn spawn_disk_file(name: &[u8]) -> Option<&[u8]> {
+    let file = name.strip_prefix(SPAWN_DISK_PREFIX.as_bytes())?;
+    if name.len() > SPAWN_MAX_NAME_BYTES || file.is_empty() || file[0] == b'.' {
+        return None;
+    }
+    if file
+        .iter()
+        .all(|&b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'.')
+    {
+        Some(file)
+    } else {
+        None
+    }
+}
+
 /// The service name the door registers under (`registry` OP_REGISTER).
 pub const SPAWN_SERVICE_NAME: &str = "pm";
 
@@ -359,6 +391,9 @@ pub const SPAWN_ERR_CODES_V2: [u64; 6] = [
     SPAWN_ERR_PROC_TABLE_FULL,
     SPAWN_ERR_STALE_BINDING,
 ];
+
+/// orch5-exec: the `disk:` program refusals, contiguous past V2.
+pub const SPAWN_ERR_CODES_V3: [u64; 2] = [SPAWN_ERR_BAD_ELF, SPAWN_ERR_IO];
 
 /// One BUDGET pull row — `[totals|band_index, live|used, ...]`; the
 /// pull carries one totals row then one row per pool band:
@@ -589,6 +624,23 @@ mod tests {
         assert_eq!(spawn_entry_decode(&field, &mut text), None);
         field = [0x00ff_ffff_ffff_ffff, 0, 0, 0];
         assert_eq!(spawn_entry_decode(&field, &mut text), None);
+    }
+
+    #[test]
+    fn disk_names_are_explicit_and_bounded() {
+        assert_eq!(spawn_disk_file(b"disk:hello"), Some(&b"hello"[..]));
+        assert_eq!(spawn_disk_file(b"disk:my-prog_2.elf"), Some(&b"my-prog_2.elf"[..]));
+        for bad in [
+            &b"hello"[..], b"disk", b"disk:", b"disk:.hid", b"disk:a/b", b"disk:a:b",
+            b"disk:disk:a", b"disk:a b", b"DISK:a", b"tmp:a", b"xdisk:a",
+            b"disk:aaaaaaaaaaaaaaaaaaaaaaaa", // 29 bytes
+        ] {
+            assert_eq!(spawn_disk_file(bad), None, "{bad:?}");
+        }
+        assert!(spawn_disk_file(b"disk:aaaaaaaaaaaaaaaaaaaaaaa").is_some()); // 28
+        for (i, code) in SPAWN_ERR_CODES_V3.iter().enumerate() {
+            assert_eq!(*code, 17 + i as u64);
+        }
     }
 
     #[test]

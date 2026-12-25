@@ -12,8 +12,8 @@
 
 use blkfs_core::{BlkFs, BlockDev, FsError, NAME_MAX, SECTOR};
 use veridian_shared::d3_contract::{
-    d3_vfs_err, d3_vfs_val, d3_wire_name_ok, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK, D3_OP_DONE,
-    D3_OP_CLOSE, D3_OP_ERR, D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE,
+    d3_tag_pack, d3_vfs_err, d3_vfs_val, d3_wire_name_ok, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK,
+    D3_OP_DONE, D3_OP_CLOSE, D3_OP_ERR, D3_OP_NEXT, D3_OP_NEXT_TAGGED, D3_TAG_BYTES, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE,
     D3_VFS_DIRENT_WORDS, D3_VFS_ERR_BAD_HANDLE, D3_VFS_ERR_FILE_TOO_LARGE, D3_VFS_ERR_IO,
     D3_VFS_ERR_MALFORMED, D3_VFS_ERR_NOT_FOUND, D3_VFS_ERR_NO_SESSION, D3_VFS_ERR_TOO_MANY_FDS,
     D3_VFS_ERR_TOO_MANY_FILES, D3_VFS_ERR_UNKNOWN_OP, D3_VFS_HELLO, D3_VFS_LS, D3_VFS_MAX_FDS,
@@ -28,8 +28,12 @@ const fn d3_wire_len_ok(len: u64) -> bool {
     !(len == D3_OP_DONE || len == D3_OP_ERR || is_lapse_word(len))
 }
 
-/// Ficheiros maximos do formato (tabela de 1 setor).
-pub const BLKFS_MAX_FILES: u32 = 8;
+/// Ficheiros maximos de uma regiao formatada agora (tabela de 2 setores).
+/// orch5-exec: 8 -> 16 (programas no disco competem com ficheiros); a
+/// extensao por ficheiro passa de 511,5 KiB a 255,5 KiB numa regiao de
+/// 4 MiB. A geometria esta no superblock: discos antigos de 8 ficheiros
+/// continuam a montar com a geometria deles.
+pub const BLKFS_MAX_FILES: u32 = 16;
 const WRITE_CAP: usize = D3_VFS_WRITE_DATA_WORDS * 8;
 
 // ---- Ganchos de disco ---------------------------------------------------
@@ -69,15 +73,18 @@ pub fn install_disk(read: ReadHook, write: WriteHook, sectors: u32) {
 /// Monta; se a regiao nunca foi formatada (`NotFormatted`), formata e monta.
 /// `Ok(true)` = formatou agora. Superblock corrompido => `Err` (falha fechado).
 pub fn mount_or_format() -> Result<bool, FsError> {
-    // Pre-teste barato (2 leituras): sem magic nos cabecalhos dos dois slots
-    // (setor 0 e 1, tabela de 1 setor) a regiao nunca foi formatada -> formata
-    // sem o varrimento de geometrias do mount (cada leitura e ~70 IPC).
-    let mut a = [0u8; SECTOR];
-    let mut b = [0u8; SECTOR];
+    // Pre-teste barato (3 leituras): sem magic nos cabecalhos dos slots
+    // (A no setor 0; B no setor 1 com tabela de 1 setor, no 2 com tabela de
+    // 2) a regiao nunca foi formatada -> formata sem o varrimento de
+    // geometrias do mount (cada leitura e ~80 IPC).
+    let mut any_magic = false;
     let mut dev = HookDev;
-    dev.read_sector(0, &mut a).map_err(|_| FsError::Io)?;
-    dev.read_sector(1, &mut b).map_err(|_| FsError::Io)?;
-    if a[0..8] != blkfs_core::MAGIC && b[0..8] != blkfs_core::MAGIC {
+    for s in 0..3u32 {
+        let mut b = [0u8; SECTOR];
+        dev.read_sector(s, &mut b).map_err(|_| FsError::Io)?;
+        any_magic |= b[0..8] == blkfs_core::MAGIC;
+    }
+    if !any_magic {
         return match BlkFs::format(HookDev, BLKFS_MAX_FILES) {
             Ok(fs) => { unsafe { *(&raw mut FS) = Some(fs); } Ok(true) }
             Err((_, e)) => Err(e),
@@ -291,7 +298,7 @@ fn advance(idx: usize, fd: u64, by: u64) {
 }
 
 pub fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> u64 {
-    if op != D3_OP_NEXT {
+    if op != D3_OP_NEXT && op != D3_OP_NEXT_TAGGED {
         sess.lapse_pull(idx);
     }
     if fs_get().is_none() {
@@ -299,7 +306,7 @@ pub fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16])
         return d3_vfs_err(D3_VFS_ERR_IO);
     }
     match op {
-        D3_OP_NEXT if out[2] < 1 => short_args(op),
+        D3_OP_NEXT | D3_OP_NEXT_TAGGED if out[2] < 1 => short_args(op),
         D3_VFS_OPEN if out[2] < 5 => short_args(op),
         D3_VFS_CREATE if out[2] < 5 => short_args(op),
         D3_VFS_READ if out[2] < 3 => short_args(op),
@@ -318,6 +325,16 @@ pub fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16])
                     let take = ((len - off).min(8)) as usize;
                     b[..take].copy_from_slice(&stages[idx][off as usize..off as usize + take]);
                     u64::from_le_bytes(b)
+                }
+                None => D3_OP_DONE,
+            }
+        }
+        D3_OP_NEXT_TAGGED => {
+            let stages = unsafe { &*(&raw const SESS_STAGE) };
+            match sess.pull_take(idx, D3_TAG_BYTES as u64) {
+                Some((off, len)) => {
+                    let take = (len - off).min(D3_TAG_BYTES as u64);
+                    d3_tag_pack(&stages[idx][off as usize..(off + take) as usize])
                 }
                 None => D3_OP_DONE,
             }

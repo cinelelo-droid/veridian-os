@@ -149,7 +149,7 @@ fn typed_refusals_and_no_attr() {
     // sem HELLO
     assert_eq!(call(D3_VFS_OPEN, &name_words("a")), d3_vfs_err(D3_VFS_ERR_NO_SESSION));
     call(D3_VFS_HELLO, &[]);
-    for i in 0..8 { write_file(&format!("f{i}"), b"x"); }
+    for i in 0..BLKFS_MAX_FILES { write_file(&format!("f{i}"), b"x"); }
     assert_eq!(call(D3_VFS_CREATE, &name_words("ninth")), d3_vfs_err(D3_VFS_ERR_TOO_MANY_FILES));
     assert_eq!(call(D3_VFS_OPEN, &name_words("nope")), d3_vfs_err(D3_VFS_ERR_NOT_FOUND));
     assert_eq!(call(D3_VFS_DELETE, &name_words("nope")), d3_vfs_err(D3_VFS_ERR_NOT_FOUND));
@@ -179,7 +179,8 @@ fn per_file_cap_is_file_too_large() {
 fn corrupt_region_fails_closed() {
     let _g = excl(true);
     mount_or_format().unwrap();
-    unsafe { (&mut *(&raw mut DISK))[100] ^= 0xFF; (&mut *(&raw mut DISK))[SECTOR + 100] ^= 0xFF; }
+    // Slot A = setores 0-1, slot B = setores 2-3 (tabela de 16 entradas).
+    unsafe { (&mut *(&raw mut DISK))[100] ^= 0xFF; (&mut *(&raw mut DISK))[2 * SECTOR + 100] ^= 0xFF; }
     install_disk(rd, wr, SECTORS as u32);
     assert!(matches!(mount_or_format(), Err(FsError::Corrupt(_))));
     assert!(geometry().is_none());
@@ -201,8 +202,8 @@ fn l2_2_4_typed_errors_and_recovery() {
     let long32 = "n".repeat(32);
     write_file(&long32, b"ok");
     assert_eq!(cat(&long32, 2), b"ok");
-    // too many files: tabela cheia (1 ja usada + 7), depois recupera apos DELETE.
-    for i in 0..7 { write_file(&format!("f{i}"), b"x"); }
+    // too many files: tabela cheia (1 ja usada), depois recupera apos DELETE.
+    for i in 0..BLKFS_MAX_FILES - 1 { write_file(&format!("f{i}"), b"x"); }
     assert_eq!(call(D3_VFS_CREATE, &name_words("extra")), d3_vfs_err(D3_VFS_ERR_TOO_MANY_FILES));
     // CREATE de nome existente (truncate) nao precisa de slot novo.
     let fd = call(D3_VFS_CREATE, &name_words("f0"));
@@ -240,4 +241,63 @@ fn l2_2_4_file_too_large_keeps_content_and_session_usable() {
     assert_eq!(cat("other", 4), b"fine");
     // o ficheiro ficou exatamente na capacidade (a escrita recusada nao o alterou).
     assert_eq!(fs_get().unwrap().lookup(b"keep").unwrap().len, cap);
+}
+
+/// Bytes que um ELF real contem alinhados a 8: DONE, ERR, usize::MAX.
+fn aliasing_bytes(len: usize) -> Vec<u8> {
+    let words = [D3_OP_DONE, D3_OP_ERR, u64::MAX, u64::MAX - 1, 0, 0x0102_0304_0506_0708];
+    words.iter().cycle().flat_map(|w| w.to_le_bytes()).take(len).collect()
+}
+
+#[test]
+fn tagged_bulk_pull_is_exact_for_words_that_alias_control() {
+    let _g = excl(true);
+    mount_or_format().unwrap();
+    call(D3_VFS_HELLO, &[]);
+    for len in [1usize, 7, 48, 511, 1501] {
+        let data = aliasing_bytes(len);
+        write_file("prog", &data);
+        let fd = call(D3_VFS_OPEN, &name_words("prog"));
+        assert_eq!(call(D3_VFS_READ_BULK, &[fd, D3_BULK_MAX as u64]), D3_OP_CHUNK);
+        let mut got = vec![];
+        loop {
+            let w = call(D3_OP_NEXT_TAGGED, &[]);
+            match veridian_shared::d3_contract::d3_tag_unpack(w) {
+                Some((b, n)) => got.extend_from_slice(&b[..n]),
+                None => { assert_eq!(w, D3_OP_DONE); break }
+            }
+        }
+        assert_eq!(got, data, "len {len}");
+        assert_eq!(call(D3_VFS_CLOSE, &[fd]), D3_OP_ACK);
+    }
+}
+
+#[test]
+fn region_formatted_with_eight_files_keeps_mounting() {
+    let _g = excl(true);
+    let Ok(mut old) = BlkFs::format(HookDev, 8) else { panic!("format 8") };
+    old.create(b"old").unwrap();
+    old.write(b"old", 0, b"kept").unwrap();
+    drop(old);
+    assert_eq!(mount_or_format(), Ok(false));
+    assert_eq!(geometry().unwrap().0, 8);
+    call(D3_VFS_HELLO, &[]);
+    assert_eq!(cat("old", 4), b"kept");
+}
+
+#[test]
+fn torn_first_sector_mounts_the_other_slot_instead_of_formatting() {
+    let _g = excl(true);
+    mount_or_format().unwrap();
+    call(D3_VFS_HELLO, &[]);
+    write_file("a", b"1");
+    write_file("a", b"22"); // os dois slots ja foram escritos
+    let gen_b_active = fs_get().unwrap().generation() % 2 == 0;
+    // Apaga o cabecalho do slot INATIVO/ATIVO A: resta so o B.
+    unsafe { (&mut *(&raw mut DISK))[..SECTOR].fill(0) };
+    reboot_domain(false);
+    assert_eq!(mount_or_format(), Ok(false), "never reformat over a valid slot");
+    call(D3_VFS_HELLO, &[]);
+    if gen_b_active { assert_eq!(cat("a", 2), b"22"); }
+    assert!(call(D3_VFS_OPEN, &name_words("a")) < 8);
 }

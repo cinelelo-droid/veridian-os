@@ -182,10 +182,16 @@ impl D3SessionTable {
     /// partial word and `pull_off` lands exactly on `pull_len`, so no
     /// serve can reach stale stage bytes past the armed bound.
     pub fn pull_next(&mut self, idx: usize) -> Option<(u64, u64)> {
+        self.pull_take(idx, 8)
+    }
+
+    /// `pull_next` with an explicit step — `D3_OP_NEXT_TAGGED` serves
+    /// `take = min(D3_TAG_BYTES, pull_len - off)` bytes per word.
+    pub fn pull_take(&mut self, idx: usize, max: u64) -> Option<(u64, u64)> {
         let s = self.sessions[idx].as_mut()?;
         if s.pull_off < s.pull_len {
             let off = s.pull_off;
-            s.pull_off += 8.min(s.pull_len - s.pull_off);
+            s.pull_off += max.min(s.pull_len - s.pull_off);
             Some((off, s.pull_len))
         } else {
             s.pull_len = 0;

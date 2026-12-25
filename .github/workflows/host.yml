@@ -195,6 +195,7 @@ jobs:
           - crates/tmpfs-core
           - crates/blkfs-core
           - crates/blkfs-svc
+          - crates/elf-image
           - crates/vfs-server-core
           - crates/virtio-blk-core
     steps:

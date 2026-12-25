@@ -1,0 +1,13 @@
+[package]
+name = "elf-image"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Strict validation of an untrusted static ELF64 image (pure logic, host testable)"
+
+[lib]
+name = "elf_image"
+path = "src/lib.rs"
+
+[dependencies]

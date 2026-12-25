@@ -2138,7 +2138,7 @@ mod d3b {
             // requester's in-flight LOAD_RANGE pull on every attempt,
             // so two provider clients (vfs + blkfs) starved each other.
             let rider = !session_open || out[0] == session_tid || out[0] == blk_probe_tid();
-            if w0 != d3::D3_OP_NEXT && rider {
+            if w0 != d3::D3_OP_NEXT && w0 != d3::D3_OP_NEXT_TAGGED && rider {
                 unsafe {
                     STREAM_LEN = 0;
                     STREAM_OFF = 0;
@@ -2191,6 +2191,7 @@ mod d3b {
                 // foreign HELLO/CLOSE takes.
                 d3::D3_OP_LOAD_RANGE
                 | d3::D3_OP_NEXT
+                | d3::D3_OP_NEXT_TAGGED
                 | d3::D3_OP_STORE_CHUNK
                 | d3::D3_OP_STORE_RANGE
                     if out[0] != session_tid && out[0] != blk_probe_tid() =>
@@ -2242,18 +2243,27 @@ mod d3b {
                     }
                 }
                 d3::D3_OP_NEXT => {
-                    let off = unsafe { STREAM_OFF };
-                    let len = unsafe { STREAM_LEN };
-                    if off < len {
-                        unsafe {
-                            STREAM_OFF = off + 8;
+                    let (off, len) = unsafe { (STREAM_OFF, STREAM_LEN) };
+                    let stage = unsafe { &*(&raw const PROVIDER_STAGE) };
+                    match virtio_blk_core::stream_take(stage, len, off, 8) {
+                        Some((b, n)) => {
+                            unsafe { STREAM_OFF = off + n };
+                            u64::from_le_bytes(b)
                         }
-                        let stage = unsafe { &*(&raw const PROVIDER_STAGE) };
-                        let mut b = [0u8; 8];
-                        b.copy_from_slice(&stage[off..off + 8]);
-                        u64::from_le_bytes(b)
-                    } else {
-                        d3::D3_OP_DONE
+                        None => d3::D3_OP_DONE,
+                    }
+                }
+                // orch5-exec: the same pull, tagged words (no data word can
+                // alias DONE/ERR/lapse).
+                d3::D3_OP_NEXT_TAGGED => {
+                    let (off, len) = unsafe { (STREAM_OFF, STREAM_LEN) };
+                    let stage = unsafe { &*(&raw const PROVIDER_STAGE) };
+                    match virtio_blk_core::stream_take(stage, len, off, d3::D3_TAG_BYTES) {
+                        Some((b, n)) => {
+                            unsafe { STREAM_OFF = off + n };
+                            d3::d3_tag_pack(&b[..n])
+                        }
+                        None => d3::D3_OP_DONE,
                     }
                 }
                 d3::D3_OP_STORE_CHUNK => {

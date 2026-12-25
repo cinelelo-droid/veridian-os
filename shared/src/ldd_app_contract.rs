@@ -746,6 +746,8 @@ impl Default for JobTable {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+    use std::vec::Vec;
     use super::*;
 
     fn enc(path: &[u8], argv: &[&[u8]]) -> Vec<u8> {

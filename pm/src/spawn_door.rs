@@ -335,6 +335,8 @@ struct ArgStage {
     /// The RUNV-decoded program name (`name_len` bytes of `name`).
     name: [u8; 32],
     name_len: usize,
+    /// The bytes the arm resolved (orch5-exec) — meaningful while `armed`.
+    program: Option<&'static [u8]>,
     /// The next `seq` the door expects — the in-order push cursor.
     next_seq: usize,
     armed: bool,
@@ -346,6 +348,7 @@ impl ArgStage {
             args: DdenvArgs::new(),
             name: [0; 32],
             name_len: 0,
+            program: None,
             next_seq: 0,
             armed: false,
         }
@@ -353,6 +356,7 @@ impl ArgStage {
 
     fn lapse(&mut self) {
         self.armed = false;
+        self.program = None;
     }
 
     fn total(&self) -> usize {
@@ -379,6 +383,7 @@ pub fn serve() -> ! {
     }
 
     crate::pm_loader::init_band_untypeds();
+    crate::disk_image::init();
 
     // The arming marker survives verbatim — the serving thread is the
     // door thread (C-pm).
@@ -406,10 +411,14 @@ fn decode_name(words: &[u64; 8], out: &mut [u8; 32]) -> Option<usize> {
     if len == 0 || len > sc::SPAWN_MAX_NAME_BYTES || field[len..].iter().any(|&b| b != 0) {
         return None;
     }
-    for &b in &field[..len] {
-        let ok = b.is_ascii_alphanumeric() || b == b'_' || b == b'-';
-        if !ok {
-            return None;
+    // orch5-exec: `disk:<file>` is the one other shape; the two classes are
+    // disjoint (a member name never carries `:`).
+    if sc::spawn_disk_file(&field[..len]).is_none() {
+        for &b in &field[..len] {
+            let ok = b.is_ascii_alphanumeric() || b == b'_' || b == b'-';
+            if !ok {
+                return None;
+            }
         }
     }
     // F-DOOR2-3: the name words ride the NEXT pull verbatim — under
@@ -687,6 +696,17 @@ fn program_preflight(name: &[u8], name_len: usize) -> Result<&'static [u8], u64>
     Ok(program)
 }
 
+/// orch5-exec: the program bytes a RUN/RUNV name stands for — an explicit
+/// `disk:<file>` is read from the persistent disk into pm's own buffer and
+/// strictly validated there; any other name is a boot member, exactly as
+/// before (never the other way round, so the disk cannot shadow a member).
+fn resolve_program(name: &[u8], name_len: usize) -> Result<&'static [u8], u64> {
+    match sc::spawn_disk_file(&name[..name_len]) {
+        Some(file) => crate::disk_image::load(file),
+        None => program_preflight(name, name_len),
+    }
+}
+
 /// The shared spawn leg — sweep → preflight → acquire → spawn →
 /// record. `args` is `Some` only on a RUNV commit; it lands verbatim
 /// in the child's DDENV v3 args block (RUN passes `None` — the page
@@ -695,11 +715,13 @@ fn spawn_named(
     name: &[u8],
     name_len: usize,
     args: Option<&DdenvArgs>,
+    staged: Option<&'static [u8]>,
     pool: &mut SpawnPool,
 ) -> u64 {
     reap_dead_bands(pool);
 
-    let program = match program_preflight(name, name_len) {
+    // A RUNV commit spawns the very bytes its arm resolved and checked.
+    let program = match staged.map_or_else(|| resolve_program(name, name_len), Ok) {
         Ok(p) => p,
         Err(code) => return sc::spawn_reply(sc::SPAWN_OP_ERR, code),
     };
@@ -801,7 +823,7 @@ fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
         Some(n) => n,
         None => return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED),
     };
-    spawn_named(&name[..name_len], name_len, None, pool)
+    spawn_named(&name[..name_len], name_len, None, None, pool)
 }
 
 /// The RUNV op (v3) — `[op, name_w0..w3, argc, envc]`: validate the
@@ -830,15 +852,17 @@ fn op_runv(out: &RecvOutput, stage: &mut ArgStage) -> u64 {
         Some(n) => n,
         None => return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED),
     };
-    if let Err(code) = program_preflight(&name[..name_len], name_len) {
-        return sc::spawn_reply(sc::SPAWN_OP_ERR, code);
-    }
+    let program = match resolve_program(&name[..name_len], name_len) {
+        Ok(p) => p,
+        Err(code) => return sc::spawn_reply(sc::SPAWN_OP_ERR, code),
+    };
     let mut args = DdenvArgs::new();
     args.argc = argc as u32;
     args.envc = envc as u32;
     stage.args = args;
     stage.name = name;
     stage.name_len = name_len;
+    stage.program = Some(program);
     stage.next_seq = 0;
     stage.armed = true;
     sc::spawn_reply(sc::SPAWN_OP_ACK, argc + envc)
@@ -894,7 +918,13 @@ fn op_arg(out: &RecvOutput, stage: &mut ArgStage, pool: &mut SpawnPool) -> u64 {
         return sc::spawn_reply(sc::SPAWN_OP_ACK, stage.next_seq as u64);
     }
     // The final entry commits — RUN's leg verbatim on the staged set.
-    let reply = spawn_named(&stage.name[..stage.name_len], stage.name_len, Some(&stage.args), pool);
+    let reply = spawn_named(
+        &stage.name[..stage.name_len],
+        stage.name_len,
+        Some(&stage.args),
+        stage.program,
+        pool,
+    );
     stage.lapse(); // the stage is consumed — committed or refused
     reply
 }

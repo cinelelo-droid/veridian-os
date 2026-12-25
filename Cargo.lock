@@ -194,6 +194,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "elf-image"
+version = "0.1.0"
+
+[[package]]
 name = "fetch"
 version = "0.1.0"
 dependencies = [
@@ -371,6 +375,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 name = "pm"
 version = "0.1.0"
 dependencies = [
+ "elf-image",
  "libveridian",
  "userland_rt",
  "veridian-shared",

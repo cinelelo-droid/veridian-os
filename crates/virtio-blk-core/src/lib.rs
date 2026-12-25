@@ -90,6 +90,30 @@ pub fn chunk_offset(off: usize) -> Result<usize, &'static str> {
 /// Convenience for callers and tests that walk the stage: yields each
 /// offset the chunk arms would accept, in order, until the next chunk no
 /// longer fits.
+/// One pull step over the provider's armed stream: up to `max` (<= 8)
+/// staged bytes at `off`, bounded by the armed length AND the stage, plus
+/// the byte count. `None` at or past the end (the arm answers DONE).
+///
+/// Both pull ops advance the same cursor (`D3_OP_NEXT` by 8,
+/// `D3_OP_NEXT_TAGGED` by 7), so a requester mixing them can leave `off`
+/// unaligned: the last step is then a partial one, never a read past the
+/// window.
+pub fn stream_take(
+    stage: &[u8; STAGE_BYTES],
+    len: usize,
+    off: usize,
+    max: usize,
+) -> Option<([u8; 8], usize)> {
+    let len = len.min(STAGE_BYTES);
+    if off >= len {
+        return None;
+    }
+    let n = max.min(8).min(len - off);
+    let mut b = [0u8; 8];
+    b[..n].copy_from_slice(&stage[off..off + n]);
+    Some((b, n))
+}
+
 #[cfg(test)]
 fn chunk_walk() -> impl Iterator<Item = usize> {
     core::iter::successors(Some(0usize), |off| {
@@ -101,6 +125,30 @@ fn chunk_walk() -> impl Iterator<Item = usize> {
 mod tests {
     use super::*;
     use veridian_shared::d3_contract::D3_CHUNK_DATA_WORDS;
+
+    /// Both pull ops over one window: a pure walk covers the window exactly,
+    /// and a mixed walk ends in a partial word instead of reading past it.
+    #[test]
+    fn stream_take_covers_the_window_and_never_overruns() {
+        let mut stage = [0u8; STAGE_BYTES];
+        for (i, b) in stage.iter_mut().enumerate() {
+            *b = (i * 7) as u8;
+        }
+        for step in [7usize, 8] {
+            for len in [512usize, 1024, STAGE_BYTES] {
+                let (mut off, mut seen) = (0, vec![]);
+                while let Some((b, n)) = stream_take(&stage, len, off, step) {
+                    seen.extend_from_slice(&b[..n]);
+                    off += n;
+                }
+                assert_eq!(seen, stage[..len]);
+            }
+        }
+        assert_eq!(stream_take(&stage, STAGE_BYTES, STAGE_BYTES - 4, 8).unwrap().1, 4);
+        assert!(stream_take(&stage, STAGE_BYTES, STAGE_BYTES, 8).is_none());
+        assert!(stream_take(&stage, usize::MAX, STAGE_BYTES + 1, 8).is_none());
+        assert!(stream_take(&stage, 0, 0, 8).is_none());
+    }
 
     /// The refusal tag is the exact string the pre-extraction arms printed;
     /// a COM1 harness matches on it.

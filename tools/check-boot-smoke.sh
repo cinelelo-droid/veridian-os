@@ -73,6 +73,9 @@
 #        [--accel tcg|kvm] [--smp N (opt-in, default 1)] [--display] [--keep] [-h|--help]
 #        [--soak-probe [N]] (L3 3.2: N exit + N kill cycles in one boot; env SOAK_PMM_TOL,
 #        SOAK_UT_BYTES_PER_SPAWN -- see docs/validation/2026-12-14-soak-ciclo-de-vida.md)
+#        [--exec-probe install|reboot] (orch5-exec: programs on `disk:`; `install` stages them on
+#        the image and checks run/refusals/ps/kill, `reboot` boots the same --disk again; with
+#        --soak-probe N the N+N cycles run the disk programs)
 #        [--echo-readback] (also available via check-echo-readback.sh)
 #
 # NOT wired into check-abi-freeze or CI — TCG runtime cost + QEMU
@@ -106,6 +109,8 @@ show_display=0
 echo_readback=0
 build_only=0
 disk_probe=""
+exec_probe=""
+exec_ran=0
 memory_mib=256
 memory_explicit=0
 accel="${SMOKE_ACCEL:-tcg}"
@@ -122,7 +127,7 @@ EXIT_BOOT_FAIL=2
 EXIT_HARNESS_FAIL=3
 
 usage() {
-    sed -n '2,74p' "$0"
+    sed -n '2,77p' "$0"
     exit "${1:-0}"
 }
 
@@ -148,6 +153,9 @@ while [[ $# -gt 0 ]]; do
         --echo-readback)  echo_readback=1; shift ;;
         --build-only)     build_only=1; shift ;;
         --disk-probe)     disk_probe="$2"; shift 2 ;;
+        --exec-probe)     exec_probe="$2"; shift 2
+                          [[ "$exec_probe" == install || "$exec_probe" == reboot ]] || usage 3
+                          lifecycle_probe_extra_rows+=" disk:dhello" ;;
         --keep)           keep_artifacts=1; shift ;;
         -h|--help)        usage 0 ;;
         *) echo "check-boot-smoke: unknown flag $1" >&2; usage 3 ;;
@@ -598,6 +606,33 @@ if [[ ! -f "$blk_disk" ]]; then
         || die_harness "build_d1_disk failed"
 fi
 
+# orch5-exec: programs for `disk:` -- staged by the host tool, the same way a
+# user would. `bye` is deliberately the wrong program (hello's bytes): it must
+# never answer for the boot member of that name.
+if [[ "$exec_probe" == install ]]; then
+    exec_rel="$cargo_target/x86_64-unknown-none/release"
+    exec_put() { python3 tools/blkfs-disk.py put "$blk_disk" "$1" "$2" >>"$boot_dir/build.log" 2>&1 \
+        || die_harness "blkfs-disk put $2 failed (see build.log)"; }
+    [[ -f "$exec_rel/bye" && -f "$exec_rel/hello" && -f "$exec_rel/bench" ]] \
+        || die_harness "exec-probe: program ELFs missing in $exec_rel"
+    exec_put "$exec_rel/bye" dbye
+    exec_put "$exec_rel/hello" dhello
+    exec_put "$exec_rel/hello" bye
+    exec_put "$exec_rel/bench" dbench
+    # p_flags of the first segment -> RWX: well formed, refused by policy.
+    cp "$exec_rel/bye" "$boot_dir/bad.elf"
+    printf '\x07' | dd of="$boot_dir/bad.elf" bs=1 seek=68 conv=notrunc status=none
+    exec_put "$boot_dir/bad.elf" badelf
+    head -c 700 "$exec_rel/bye" > "$boot_dir/cut.elf"
+    exec_put "$boot_dir/cut.elf" cutelf
+    { cat "$exec_rel/bye"; head -c 131072 /dev/zero; } > "$boot_dir/big.elf"
+    exec_put "$boot_dir/big.elf" bigelf
+    say "exec-probe: programs staged on $blk_disk"
+elif [[ "$exec_probe" == reboot ]]; then
+    python3 tools/blkfs-disk.py ls "$blk_disk" 2>/dev/null | grep -q ' dbye$' \
+        || die_harness "--exec-probe reboot needs --disk with the image a previous install run used"
+fi
+
 if [[ "$build_only" -eq 1 ]]; then
     say "build-only: ESP=$esp_dir disk=$blk_disk (no boot)"
     exit 0
@@ -881,7 +916,7 @@ ask_sent=0
 # L2 2.3 persistence probe (optional, off by default): `--disk-probe write`
 # injects `echo $DISK_PROBE_TEXT > disk:f` + `cat disk:f`; `--disk-probe read`
 # injects only the `cat disk:f` (second boot, same disk image).
-# `--disk-probe errors` (L2 2.4): cat of a missing name, a 33-byte name and 9
+# `--disk-probe errors` (L2 2.4): cat of a missing name, a 33-byte name and 17
 # creates; expects `cat: file not found`, `write: name too long`,
 # `write: too many files` as single lines on the wire.
 DISK_PROBE_TEXT="DISKPERSIST-OK-7"
@@ -963,7 +998,7 @@ soak_probe_run() {
             kill -0 "$qpid" 2>/dev/null || return 1
             tail -c +"$(( $2 + 1 ))" "$log_path" | grep -aqF -- "$1" && return 0
             # typed capacity refusal (spawn Untyped exhausted): not a wedge, a finding
-            tail -c +"$(( $2 + 1 ))" "$log_path" | grep -aqE '^run [a-z]+: spawn-failed' && { spawn_failed=1; return 3; }
+            tail -c +"$(( $2 + 1 ))" "$log_path" | grep -aqE '^run [a-z:]+: spawn-failed' && { spawn_failed=1; return 3; }
             sleep 0.2
         done
         return 1
@@ -983,12 +1018,12 @@ soak_probe_run() {
     }
     sp_cycle_exit() {
         o="$(wc -c < "$log_path" | tr -d ' ')"
-        printf 'run bye 7\n' >&8
+        printf 'run %sbye 7\n' "${exec_probe:+disk:d}" >&8
         sp_wait "exited code=7" "$o"
     }
     sp_cycle_kill() {
         o="$(wc -c < "$log_path" | tr -d ' ')"
-        printf 'run hello\n' >&8
+        printf 'run %shello\n' "${exec_probe:+disk:d}" >&8
         sp_wait "wait pid=" "$o" || return 1
         pid="$(tail -c +"$((o + 1))" "$log_path" | grep -aoE "wait pid=[0-9]+ running" | head -1 | grep -oE "[0-9]+")"
         [[ -n "$pid" ]] || return 2
@@ -1053,6 +1088,53 @@ soak_probe_run() {
     echo "soak_probe=PASS n=$soak_n" >> "$cmd_side"
     say "soak-probe PASS: $soak_n exit + $soak_n kill cycles; PMM, registries, pm live rows, bands unchanged; untyped watermark within budget ${ut_budget} B/spawn"
     return 0
+}
+
+# orch5-exec (--exec-probe only): drive `run disk:...` over the shell. Every
+# leg sends one line and waits for one exact wire row after it.
+exec_probe_run() {
+    local win=$(( ${probe_window_s:-120} + 60 )) o pid
+    ep_leg() { # <leg> <command> <extended regex of the whole answer row>
+        local until=$(( $(date +%s) + win ))
+        o="$(wc -c < "$log_path" | tr -d ' ')"
+        printf '%s\n' "$2" >&8
+        while [[ $(date +%s) -lt $until ]]; do
+            kill -0 "$qpid" 2>/dev/null || break
+            if tail -c +"$(( o + 1 ))" "$log_path" | tr -d '\r' | grep -aqE "$3"; then
+                # the prompt after the answer: the next line is not type-ahead
+                until=$(( $(date +%s) + win ))
+                while [[ $(date +%s) -lt $until ]]; do
+                    tail -c +"$(( o + 1 ))" "$log_path" | grep -aqF 'veridian> ' && return 0
+                    sleep 0.2
+                done
+                break
+            fi
+            sleep 0.3
+        done
+        echo "exec_probe_fail=$1" >> "$cmd_side"; say "exec-probe FAIL at $1 ($2)"; return 1
+    }
+    ep_leg run-disk 'run disk:dbye 7' 'wait pid=[0-9]+ exited code=7$' || return 1
+    ep_leg refuse-bad-elf 'run disk:badelf' '^run disk:badelf: bad-elf$' || return 1
+    ep_leg refuse-cut-elf 'run disk:cutelf' '^run disk:cutelf: bad-elf$' || return 1
+    ep_leg refuse-too-large 'run disk:bigelf' '^run disk:bigelf: program-too-large$' || return 1
+    ep_leg refuse-missing 'run disk:nosuch' '^run disk:nosuch: no-such-program$' || return 1
+    # The file holds a 0x35 data word (the pull terminator): exact bytes or nothing.
+    ep_leg run-aliasing-words 'run disk:dbench' 'wait pid=[0-9]+ exited code=0$' || return 1
+    # Fallback: unknown verb -> boot member first, then disk.
+    ep_leg fallback-disk 'dbye 9' '^spawned disk:dbye pid=[0-9]+ state=live$' || return 1
+    tail -c +"$(( o + 1 ))" "$log_path" | grep -aqE 'wait pid=[0-9]+ exited code=9' \
+        || { echo "exec_probe_fail=fallback-exit-code" >> "$cmd_side"; return 1; }
+    ep_leg no-shadow 'bye 5' '^spawned bye pid=[0-9]+ state=live$' || return 1
+    ep_leg no-shadow-run 'run bye 6' 'wait pid=[0-9]+ exited code=6$' || return 1
+    ep_leg fallback-unknown 'nosuchverb 1' '^unknown command: nosuchverb - try help$' || return 1
+    # Lifecycle of a disk program: live in ps, killed by pid.
+    ep_leg run-live 'run disk:dhello' 'wait pid=[0-9]+ running$' || return 1
+    pid="$(tail -c +"$(( o + 1 ))" "$log_path" | grep -aoE 'wait pid=[0-9]+ running' | head -1 | grep -oE '[0-9]+')"
+    ep_leg ps-live ps "^ *pid $pid live disk:dhello" || return 1
+    ep_leg kill "kill $pid" "killed pid=$pid" || return 1
+    ep_leg ps-killed ps "^ *pid $pid kill disk:dhello" || return 1
+    echo "exec_probe=PASS mode=$exec_probe" >> "$cmd_side"
+    say "exec-probe PASS ($exec_probe): run/exit code, refusals, fallback, no shadowing, ps, kill"
 }
 
 # L3 3.4 (--svc-kill-probe only): from the shell `kill` the system
@@ -1219,6 +1301,10 @@ while [[ $(date +%s) -lt $deadline ]]; do
                 lifecycle_ran=1
                 lifecycle_probe_run || { verdict="lifecycle-probe-fail"; break; }
             fi
+            if [[ -n "$exec_probe" && "$exec_ran" -eq 0 ]]; then
+                exec_ran=1
+                exec_probe_run || { verdict="exec-probe-fail"; break; }
+            fi
             if [[ "$soak_probe" -eq 1 && "$soak_ran" -eq 0 ]]; then
                 soak_ran=1
                 soak_probe_run || { verdict="soak-probe-fail"; break; }
@@ -1233,15 +1319,15 @@ while [[ $(date +%s) -lt $deadline ]]; do
                     disk_deadline=$(( now_s + probe_window_s ))
                     disk_next=$(( now_s + probe_retry_s ))
                     if [[ "$disk_probe" == "errors" ]]; then
-                        # L2 2.4: not-found, name-too-long, then 9 creates
-                        # (table holds 8) -> too-many-files. The per-file
-                        # cap (~500 KiB) is host-tested: a 128-byte shell
+                        # L2 2.4: not-found, name-too-long, then 17 creates
+                        # (table holds 16) -> too-many-files. The per-file
+                        # cap (~255 KiB) is host-tested: a 128-byte shell
                         # line cannot fill it in a boot window.
                         printf 'cat disk:nosuchfile\n' >&8 || true
                         sleep 5
                         printf 'write disk:%s x\n' "$(printf 'n%.0s' $(seq 1 33))" >&8 || true
                         sleep 5
-                        for i in 1 2 3 4 5 6 7 8 9; do
+                        for i in $(seq 1 17); do
                             printf 'write disk:e%s x\n' "$i" >&8 || true
                             sleep 8
                         done
@@ -1263,7 +1349,7 @@ while [[ $(date +%s) -lt $deadline ]]; do
                     disk_next=$(( now_s + probe_retry_s ))
                     [[ "$disk_probe" == "errors" ]] || printf 'cat disk:f\n' >&8 || true
                 fi
-            elif [[ ( "$lifecycle_probe" -eq 1 || "$svc_kill_probe" -eq 1 || "$soak_probe" -eq 1 ) && "$echo_readback" -eq 0 ]]; then
+            elif [[ ( -n "$exec_probe" || "$lifecycle_probe" -eq 1 || "$svc_kill_probe" -eq 1 || "$soak_probe" -eq 1 ) && "$echo_readback" -eq 0 ]]; then
                 # L3 --lifecycle-probe owns the post-probe window; the
                 # input-edit legs (L1) are neither injected nor required.
                 verdict="markers-complete"
@@ -1453,7 +1539,7 @@ if [[ "$claim_mode" == "claimed" ]]; then
         fi
         fail=1
     fi
-    if [[ "$echo_readback" -eq 0 && -z "$disk_probe" && "$lifecycle_probe" -eq 0 && "$svc_kill_probe" -eq 0 && "$soak_probe" -eq 0 ]]; then
+    if [[ "$echo_readback" -eq 0 && -z "$disk_probe" && -z "$exec_probe" && "$lifecycle_probe" -eq 0 && "$svc_kill_probe" -eq 0 && "$soak_probe" -eq 0 ]]; then
         # L1 (1.2): the input-edit legs (see edit_leg_cmd). Not injected
         # in --disk-probe mode (that leg owns the post-probe window), so
         # not required there either (architect merge, 13/12).
@@ -1488,6 +1574,10 @@ fi
 
 if [[ "$verdict" == "lifecycle-probe-fail" ]]; then
     say "lifecycle probe failed (see lifecycle_probe_fail in the sidecar)"
+    fail=1
+fi
+if [[ "$verdict" == "exec-probe-fail" ]]; then
+    say "exec probe failed (see exec_probe_fail in the sidecar)"
     fail=1
 fi
 if [[ "$verdict" == "soak-probe-fail" ]]; then

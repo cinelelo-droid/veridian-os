@@ -144,6 +144,51 @@ pub const D3_OP_NEXT: u64 = 0x38;
 /// the amendment block in the module doc.
 pub const D3_OP_CLOSE: u64 = 0x39;
 
+/// orch5-exec (additive): the unambiguous sibling of `D3_OP_NEXT` —
+/// words `[op]`, same armed pull, same lapse rules, same `D3_OP_DONE`
+/// past the end. `D3_OP_NEXT` answers with raw staged bytes, so a data
+/// word equal to `D3_OP_DONE`/`D3_OP_ERR` or inside the kernel lapse band
+/// (`usize::MAX` constants, 0x35/0x37 symbol sizes: real ELF files carry
+/// them) cannot be told from stream control. This op answers with a
+/// [`d3_tag_pack`] word: up to 7 bytes plus a tag byte no control word
+/// can carry. A provider that does not serve it takes its `unknown-op`
+/// arm. Wire sizes: 512 bytes = 74 pulls instead of 64.
+pub const D3_OP_NEXT_TAGGED: u64 = 0x3A;
+/// Payload bytes one tagged pull word can carry.
+pub const D3_TAG_BYTES: usize = 7;
+/// The tag byte (word bits 56..64) is `D3_TAG_BASE | valid_bytes`.
+pub const D3_TAG_BASE: u8 = 0x40;
+
+/// Pack `1..=D3_TAG_BYTES` staged bytes into one tagged pull word. Extra
+/// input is ignored; an empty slice packs to 0, which never unpacks.
+pub fn d3_tag_pack(bytes: &[u8]) -> u64 {
+    let n = if bytes.len() < D3_TAG_BYTES { bytes.len() } else { D3_TAG_BYTES };
+    if n == 0 {
+        return 0;
+    }
+    let mut b = [0u8; 8];
+    b[..n].copy_from_slice(&bytes[..n]);
+    b[7] = D3_TAG_BASE | n as u8;
+    u64::from_le_bytes(b)
+}
+
+/// Unpack a tagged pull word: `Some((bytes, valid))`, or `None` for
+/// anything that is not one (stream control, a lapse, or an untagged
+/// word). Unused payload bytes must be zero.
+pub fn d3_tag_unpack(word: u64) -> Option<([u8; D3_TAG_BYTES], usize)> {
+    let b = word.to_le_bytes();
+    let n = (b[7] ^ D3_TAG_BASE) as usize;
+    if n == 0 || n > D3_TAG_BYTES {
+        return None;
+    }
+    let mut out = [0u8; D3_TAG_BYTES];
+    out.copy_from_slice(&b[..D3_TAG_BYTES]);
+    if out[n..].iter().any(|&x| x != 0) {
+        return None;
+    }
+    Some((out, n))
+}
+
 // ── A-U6-VFS — the v2 amendment (status: PROPOSED — Track U.6 lane) ─
 //
 // Additive only, same rule as A-31-BLK: every v1 op code keeps its
@@ -507,4 +552,35 @@ pub const fn d3_wire_name_ok(name: &[u8; 32]) -> bool {
         w += 1;
     }
     true
+}
+
+#[cfg(test)]
+mod tag_tests {
+    use super::*;
+    use crate::syscall_abi::is_lapse_word;
+
+    #[test]
+    fn tagged_words_never_alias_stream_control() {
+        // Every byte value in every position, for every length: the word is
+        // never DONE/ERR/lapse and round-trips exactly.
+        for n in 1..=D3_TAG_BYTES {
+            for v in 0..=255u8 {
+                let data = [v; D3_TAG_BYTES];
+                let w = d3_tag_pack(&data[..n]);
+                assert!(w != D3_OP_DONE && w != D3_OP_ERR && !is_lapse_word(w));
+                let (out, got) = d3_tag_unpack(w).expect("tagged");
+                assert_eq!((got, &out[..n]), (n, &data[..n]));
+            }
+        }
+    }
+
+    #[test]
+    fn control_words_do_not_unpack() {
+        for w in [0, D3_OP_DONE, D3_OP_ERR, d3_vfs_err(5), u64::MAX, u64::MAX - 1] {
+            assert!(d3_tag_unpack(w).is_none(), "{w:#x}");
+        }
+        assert_eq!(d3_tag_pack(&[]), 0);
+        // Dirty tail past the declared count.
+        assert!(d3_tag_unpack(((D3_TAG_BASE as u64 | 1) << 56) | 0xff00).is_none());
+    }
 }

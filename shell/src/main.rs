@@ -539,6 +539,8 @@ fn pm_err_tag_str(code: u64) -> &'static [u8] {
         sc::SPAWN_ERR_ALREADY_EXITED => b"already-exited",
         sc::SPAWN_ERR_KILL_FAILED => b"kill-failed",
         sc::SPAWN_ERR_PROC_TABLE_FULL => b"proc-table-full",
+        sc::SPAWN_ERR_BAD_ELF => b"bad-elf",
+        sc::SPAWN_ERR_IO => b"io",
         _ => b"err",
     }
 }
@@ -655,10 +657,10 @@ fn push_dec_lim(buf: &mut [u8], n: usize, v: u64, clip: &mut bool) -> usize {
 /// environment — `set`/`read`/`let`/`getopts`/`for` binds stay
 /// shell-local under the POSIX split.
 #[inline(never)]
-fn cmd_run(con: u64, arg: Option<&str>) {
+fn cmd_run(con: u64, arg: Option<&str>, fallback: bool) -> bool {
     let Some(arg) = arg else {
         refuse_line(con, "usage: run [--bare] <name> [args...]");
-        return;
+        return true;
     };
     let arg = arg.trim();
     // `run --bare <name>` — the contract's v1 RUN arm instead of
@@ -673,9 +675,17 @@ fn cmd_run(con: u64, arg: Option<&str>) {
         Some(sp) => (arg[..sp].trim(), arg[sp + 1..].trim()),
         None => (arg, ""),
     };
+    // orch5-exec: a line whose first word is no command arrives here with
+    // `fallback`; `false` hands it back as "unknown command".
+    if fallback
+        && (name.len() > sc::SPAWN_MAX_NAME_BYTES - sc::SPAWN_DISK_PREFIX.len()
+            || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b)))
+    {
+        return false;
+    }
     if bare && (name.is_empty() || !tail.is_empty()) {
         refuse_line(con, "usage: run --bare <name>");
-        return;
+        return true;
     }
     // corr/shell-envp-r2 (R-SER1-1): the name and every argv token
     // gate the wire alphabet BEFORE the bounds clip and BEFORE
@@ -685,11 +695,11 @@ fn cmd_run(con: u64, arg: Option<&str>) {
     // inside spawn_runv's pack probe after the door opened.
     if !u19_val_wire(name.as_bytes()) {
         refuse_line(con, "run: bad byte");
-        return;
+        return true;
     }
     if name.is_empty() || name.len() > sc::SPAWN_MAX_NAME_BYTES {
         refuse_line(con, "run: name exceeds the 28-byte member bound");
-        return;
+        return true;
     }
     let mut argv: [&[u8]; sc::SPAWN_ARGV_MAX] = [b""; sc::SPAWN_ARGV_MAX];
     argv[0] = name.as_bytes();
@@ -698,7 +708,7 @@ fn cmd_run(con: u64, arg: Option<&str>) {
     for tok in tail.split(' ').filter(|t| !t.is_empty()) {
         if !u19_val_wire(tok.as_bytes()) {
             refuse_line(con, "run: bad byte");
-            return;
+            return true;
         }
         if argc >= sc::SPAWN_ARGV_MAX || tok.len() >= sc::SPAWN_ARG_BYTES {
             clipped = true;
@@ -709,7 +719,7 @@ fn cmd_run(con: u64, arg: Option<&str>) {
     }
     if clipped {
         refuse_line(con, "run: argv exceeds the contract bounds (8 entries, 32 bytes each)");
-        return;
+        return true;
     }
     // feat/shell-envp + corr/shell-envp-r1: `run` propagates the
     // table's EXPORTED slots — the POSIX split (m-SE-2/n-SE-1):
@@ -754,23 +764,40 @@ fn cmd_run(con: u64, arg: Option<&str>) {
     }
     if env_clipped {
         refuse_line(con, "run: envp exceeds the contract bounds (8 entries, 32 bytes each)");
-        return;
+        return true;
     }
     let mut envp: [&[u8]; sc::SPAWN_ENVP_MAX] = [b""; sc::SPAWN_ENVP_MAX];
     for i in 0..envc {
         envp[i] = &envbuf[i][..envlens[i] as usize];
     }
     let Some(ep) = pm_open() else {
+        if fallback {
+            return false;
+        }
         refuse_line(con, "pm: door absent or epoch busy");
-        return;
+        return true;
     };
-    let reply = if bare {
+    let mut name = name;
+    let mut disk = [0u8; sc::SPAWN_MAX_NAME_BYTES];
+    let mut reply = if bare {
         // `run --bare` — the v1 RUN arm: no ARG stage, the child
         // reads the honest argc=0/envc=0 record.
         libveridian::syscalls::spawn_run(ep, name)
     } else {
         libveridian::syscalls::spawn_runv(ep, name, &argv[..argc], &envp[..envc])
     };
+    if fallback && run_absent(reply) {
+        // Boot members first, then the explicit disk name (pm never lets
+        // the disk shadow a member).
+        let n = push_str(&mut disk, 0, sc::SPAWN_DISK_PREFIX.as_bytes());
+        let n = push_str(&mut disk, n, name.as_bytes());
+        name = core::str::from_utf8(&disk[..n]).unwrap_or(name);
+        reply = libveridian::syscalls::spawn_runv(ep, name, &argv[..argc], &envp[..envc]);
+        if run_absent(reply) {
+            pm_close(ep);
+            return false;
+        }
+    }
     let (class, payload) = sc::spawn_reply_split(reply);
     if class == sc::SPAWN_OP_ACK {
         // Keep the program name and its PID in the same console write.
@@ -801,6 +828,14 @@ fn cmd_run(con: u64, arg: Option<&str>) {
         con_write(con, b": PASS\r\n");
     }
     pm_close(ep);
+    true
+}
+
+/// The refusals that mean "no program of that name" (a name with a dot is
+/// `malformed` as a boot member).
+fn run_absent(reply: u64) -> bool {
+    reply == sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_NO_SUCH_PROGRAM)
+        || reply == sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED)
 }
 
 /// One console poll for the foreground wait: `true` on ^C. Any other
@@ -14103,7 +14138,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N n] [-j n] / hexdump|xxd [-C] / strings [-n N] [-t x|d|o|n] <name> - byte views");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
     con_line(con, "  tool|toolrep|toolseq <call|text> - run a [[tool:..]] call / repeat it / walk a tag sequence");
-    con_line(con, "  run [--bare] <name> [args] - pm door: spawn name.elf, wait for its exit code");
+    con_line(con, "  run [--bare] [disk:]<name> [args] - spawn a program, wait for its exit code (just <name> works too)");
     con_line(con, "  kill <pid> - pm door: terminate a spawned program");
     con_line(con, "  status <pid> - pm door: one proc row (sweep-fresh)");
     con_line(con, "  ps/domains - pm door LIST + band budget; probe fallback");
@@ -14447,7 +14482,9 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "toolseq" => {
             cmd_tool(con, arg.and_then(|r| core::str::from_utf8(r).ok()), false, true)
         }
-        "run" => cmd_run(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "run" => {
+            cmd_run(con, arg.and_then(|r| core::str::from_utf8(r).ok()), false);
+        }
         "kill" => cmd_kill(con, arg),
         "status" => cmd_status(con, arg),
         "ps" | "domains" | "mounts" | "pwd" | "quit" | "exit"
@@ -14463,6 +14500,11 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "quiet" => cmd_quiet(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "quit" | "exit" => return false,
         "" => {}
+        // orch5-exec: `foo [args]` runs program `foo` (boot member, then
+        // `disk:foo`). Never inside a model-written script: its consent
+        // census knows verbs, not programs.
+        _ if unsafe { !SCRIPT_CAP }
+            && cmd_run(con, core::str::from_utf8(line).ok(), true) => {}
         _ => {
             con_write(con, b"unknown command: ");
             con_write(con, name.as_bytes());

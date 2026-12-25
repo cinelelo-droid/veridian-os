@@ -20,13 +20,13 @@ use userland_rt::{
     print_hex, recv_out, reply_one, IPC_REPLY_TIMEOUT_US,
 };
 use veridian_shared::d3_contract::{
-    D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE,
-    D3_OP_ERR, D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_NEXT, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE,
+    d3_tag_unpack, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE,
+    D3_OP_DONE, D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_NEXT_TAGGED, D3_OP_STORE_CHUNK,
+    D3_OP_STORE_RANGE,
 };
 use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
 };
-use veridian_shared::syscall_abi::is_lapse_word;
 use blkfs_svc::{dispatch_one, Door};
 
 /// Regiao reservada na imagem de 8 MiB (16384 setores): a metade alta.
@@ -98,20 +98,26 @@ fn raw_read(ep: u64, lba: u64, buf: &mut [u8; 512]) -> bool {
         }
         let mut complete = true;
         let mut off = 0usize;
+        // orch5-exec: palavras etiquetadas -- com D3_OP_NEXT um setor com um
+        // 0x35/0x37/usize::MAX alinhado (comum em ELF) nunca era legivel.
         while off < 512 {
-            let w = call_words_deadline(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0], 0);
-            if w == D3_OP_DONE || w == D3_OP_ERR || is_lapse_word(w) {
-                complete = false;
-                break;
+            let w = call_words_deadline(ep, &[D3_OP_NEXT_TAGGED, 0, 0, 0, 0, 0, 0, 0], 0);
+            match d3_tag_unpack(w) {
+                Some((b, n)) if off + n <= 512 => {
+                    buf[off..off + n].copy_from_slice(&b[..n]);
+                    off += n;
+                }
+                _ => {
+                    complete = false;
+                    break;
+                }
             }
-            buf[off..off + 8].copy_from_slice(&w.to_le_bytes());
-            off += 8;
         }
         if !complete {
             yield_now();
             continue;
         }
-        if call_words_deadline(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0], 0) == D3_OP_DONE {
+        if call_words_deadline(ep, &[D3_OP_NEXT_TAGGED, 0, 0, 0, 0, 0, 0, 0], 0) == D3_OP_DONE {
             return true;
         }
         yield_now();

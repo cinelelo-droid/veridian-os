@@ -48,6 +48,7 @@ use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::syscalls::print;
 use userland_rt::{corroborate_ddenv_zero, entry_rdi, halt, park};
 
+mod disk_image;
 mod pack;
 mod pm_loader;
 mod proc_table;

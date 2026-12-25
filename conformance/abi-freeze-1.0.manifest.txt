@@ -921,6 +921,9 @@ D3_CHUNK_DATA_WORDS: usize = 6
 D3_CHUNK_BYTES: usize = D3_CHUNK_DATA_WORDS * 8
 D3_OP_NEXT: u64 = 0x38
 D3_OP_CLOSE: u64 = 0x39
+D3_OP_NEXT_TAGGED: u64 = 0x3A
+D3_TAG_BYTES: usize = 7
+D3_TAG_BASE: u8 = 0x40
 D3_VFS_LS: u64 = 0x44
 D3_VFS_STAT: u64 = 0x45
 D3_VFS_SEEK: u64 = 0x46
@@ -966,6 +969,8 @@ D3_VFS_ERR_PERMISSION: u64 = 13
 [enums shared/src/d3_contract.rs]
 
 [fns shared/src/d3_contract.rs]
+fn d3_tag_pack(bytes: &[u8]) -> u64
+fn d3_tag_unpack(word: u64) -> Option<([u8; D3_TAG_BYTES], usize)>
 const fn d3_vfs_err(code: u64) -> u64
 const fn d3_vfs_err_code(word: u64) -> u64
 const fn d3_vfs_is_err(word: u64) -> bool
@@ -1001,6 +1006,7 @@ D3SessionTable::fn drop_fd(&mut self, idx: usize, fd: u64)
 D3SessionTable::fn arm_pull(&mut self, idx: usize, len: u64)
 D3SessionTable::fn lapse_pull(&mut self, idx: usize)
 D3SessionTable::fn pull_next(&mut self, idx: usize) -> Option<(u64, u64)>
+D3SessionTable::fn pull_take(&mut self, idx: usize, max: u64) -> Option<(u64, u64)>
 
 [statics shared/src/d3_session.rs]
 
@@ -1053,6 +1059,9 @@ SPAWN_ERR_KILL_FAILED: u64 = 13
 SPAWN_ERR_FORBIDDEN: u64 = 14
 SPAWN_ERR_PROC_TABLE_FULL: u64 = 15
 SPAWN_ERR_STALE_BINDING: u64 = 16
+SPAWN_ERR_BAD_ELF: u64 = 17
+SPAWN_ERR_IO: u64 = 18
+SPAWN_DISK_PREFIX: &str = "disk:"
 SPAWN_SERVICE_NAME: &str = "pm"
 SPAWN_REQUEST_OPS_V1: [u64; 6] = [ SPAWN_OP_HELLO, SPAWN_OP_RUN, SPAWN_OP_LIST, SPAWN_OP_STATUS, SPAWN_OP_NEXT, SPAWN_OP_CLOSE, ]
 SPAWN_REPLY_OPS_V1: [u64; 3] = [SPAWN_OP_ACK, SPAWN_OP_ERR, SPAWN_OP_DONE]
@@ -1060,6 +1069,7 @@ SPAWN_ERR_CODES_V1: [u64; 10] = [ SPAWN_ERR_MALFORMED, SPAWN_ERR_UNSUPPORTED_VER
 SPAWN_REQUEST_OPS_V2: [u64; 2] = [SPAWN_OP_KILL, SPAWN_OP_BUDGET]
 SPAWN_REQUEST_OPS_V3: [u64; 2] = [SPAWN_OP_RUNV, SPAWN_OP_ARG]
 SPAWN_ERR_CODES_V2: [u64; 6] = [ SPAWN_ERR_NOT_SPAWNED, SPAWN_ERR_ALREADY_EXITED, SPAWN_ERR_KILL_FAILED, SPAWN_ERR_FORBIDDEN, SPAWN_ERR_PROC_TABLE_FULL, SPAWN_ERR_STALE_BINDING, ]
+SPAWN_ERR_CODES_V3: [u64; 2] = [SPAWN_ERR_BAD_ELF, SPAWN_ERR_IO]
 SPAWN_BUDGET_ROW_WORDS: usize = 6
 
 [types shared/src/spawn_contract.rs]
@@ -1072,6 +1082,7 @@ SPAWN_BUDGET_ROW_WORDS: usize = 6
 const fn spawn_negotiate_version(client_min: u32, client_max: u32) -> Option<u32>
 fn spawn_entry_pack(text: &[u8], out: &mut [u64; SPAWN_ARG_FIELD_WORDS]) -> bool
 fn spawn_entry_decode(field: &[u64; SPAWN_ARG_FIELD_WORDS], out: &mut [u8; SPAWN_ARG_BYTES],) -> Option<usize>
+fn spawn_disk_file(name: &[u8]) -> Option<&[u8]>
 const fn spawn_reply(class: u64, payload: u64) -> u64
 const fn spawn_reply_split(word: u64) -> (u64, u64)
 
@@ -1628,10 +1639,10 @@ no vCPU backend built | 50–59 | SYS_ERR_VM_* typed verdicts (runtime, arm unco
 
 [wires docs/ring0/ABI-FREEZE-1.0.md §7]
 syscall_abi.rs (const twin) | frozen | — | 92 SYS_* names / 84 rows; error band MAX-1..=MAX-18; VCPU_REG_* 0–19; CAP_TYPE_* 0–18; rights bits; AGENT_MEM_UNTYPED_SLOTS
-d3_contract.rs (D3 device ops) | frozen at v1 | served v1 | ops 0x30–0x39 {HELLO, LOAD_RANGE, CHUNK, STORE_CHUNK, STORE_RANGE, DONE, ACK, ERR, NEXT, CLOSE}; A-31-BLK v1.1 semantics
+d3_contract.rs (D3 device ops) | frozen at v1 | served v1 | ops 0x30–0x3A {HELLO, LOAD_RANGE, CHUNK, STORE_CHUNK, STORE_RANGE, DONE, ACK, ERR, NEXT, CLOSE, NEXT_TAGGED}; A-31-BLK v1.1 semantics
 d3_contract.rs (D3_VFS ops) | frozen at v2 | window [1,2] | ops 0x40–0x4B + typed D3_OP_ERR | (code<<32); D3_VFS_ERR_* 1..=13; D3_VFS_ATTR_* attr alphabet (tmpfs-exec); D3_VFS_MAX_SESSIONS=4, D3_VFS_MAX_FDS=8 (A-U6-VFS v2)
 d3_session.rs | frozen (D3-adjacent) | — | multi-session table discipline: bind/find/release, per-session fds[8] + pull cursor; internals contract-internal
-spawn_contract.rs | frozen at v2 | window [1,2] | ops HELLO 0x70..CLOSE 0x75 + v2 KILL 0x79/BUDGET 0x7A; replies ACK 0x76/ERR 0x77/DONE 0x78; ERR 1..=15; states LIVE/EXITED/KILLED
+spawn_contract.rs | frozen at v2 | window [1,2] | ops HELLO 0x70..CLOSE 0x75 + v2 KILL 0x79/BUDGET 0x7A; replies ACK 0x76/ERR 0x77/DONE 0x78; ERR 1..=18; disk: name prefix (orch5-exec); states LIVE/EXITED/KILLED
 assist_contract.rs | frozen at v2 | window [1,2] (G9 merged — recorded verbatim) | req v1 0x50–0x57 ×8 + v2 SAVE 0x5E; replies 0x58–0x5D; ERR 1..=10; ASSIST_MAX_SESSIONS=4; PROMPT 1024B / OUT 2048B / NEW_TOKENS 256 / TRANSCRIPT 8192B
 console_contract.rs | frozen at v1 | window [1,1] | ops 0x60–0x64; replies 0x65–0x68; ERR 1..=7
 vbridge_contract.rs (VB1) | frozen at v1 | window [1,1] | VB_MAGIC="VB1\0"; vsock port 1024, CIDs 2/3; CTL 0x0001–0x000D; FUNC 0x0001/0x0002; classes BLK=1/NET=2; ERR 1..=11; HDR 16B / payload 64KiB / inflight 64
@@ -1759,6 +1770,7 @@ corr-e2e-svc3 (corr leg -- F-E2E-SVC-3 post-claim IRQ4 never delivers; docs/trac
 merge-e2e-shell-lifecycle (integrator leg -- F-E2E-SH-2 heal landed via PR #896; docs/tracku/E2E_SHELL_LIFECYCLE.md) | merge/e2e-shell-lifecycle | kernel/src/syscall/mod.rs -- body SYS_PRINT sha256 drift (dispatch body sha256 drift only): the SYS_PRINT arm now writes through the unheld print_domain path so domain-origin prints stay live while the console holds the COM1 claim (F-E2E-SH-2 -- the n-U-2 UART-claim divert muted all SYS_PRINT for the whole interactive session; kernel-origin prints still held). Wire contract unchanged -- same args (RDI=str_ptr, RSI=len<=4096), same success word 0, same refusal alphabet; only the arm body's write leg moved. kernel/src/serial.rs (print_domain/print_domain_byte) is kernel-internal, unwatched | sec.8 record-class -- domain-print routing hardening: the door's wire contract is unchanged; the drift is the one body text + this row and the manifest rebake
 QODER-IRQ11-2026-11-17 | Working tree qoder/os-complete-2026-11-17 | kernel/src/syscall/mod.rs: body SYS_CNODE_REVOKE, body SYS_INTERRUPT_BIND, body SYS_INTERRUPT_MSI_BIND, body SYS_IRQ_CONTROL; kernel/src/syscall/abi.rs: fn mask_unbound_irq_line | Record-class port of 054b9efb1: keep the unbound-line decision and IOAPIC mask under one interrupt-excluded registry hold, including the dead-notification drain. Shared bindings suppress the mask; MSI release and lock ordering remain unchanged. No syscall number, wire layout, rights, register map or refusal code changes. Native SMP/hardware validation remains pending.
 QODER-IOPB-LOCAL-2026-11-17 | Working tree qoder/os-complete-2026-11-17 | kernel/src/syscall/mod.rs: body SYS_IOPORT_ENABLE | Record-class local installation repair: after the existing authority checks and UART poll, rebuild the current CPU's IOPB from protected current-thread ranges instead of applying a stale incremental range. Recompute, scheduler repicks, real switches and both fast IPC handoffs use the same local bitmap replacement. No syscall numbers, rights, register maps, layouts or error values change. F-GC-2 remote revocation and native Ring 3/SMP validation remain open.
+orch5-exec (programs from the persistent disk:; docs/design/2026-12-25-exec-disk.md) | orch5/exec | shared/src/d3_contract.rs -- D3_OP_NEXT_TAGGED 0x3A adjoined [op] (same armed pull as D3_OP_NEXT; each reply word is up to D3_TAG_BYTES 7 staged bytes plus a tag byte D3_TAG_BASE 0x40 + count, D3_OP_DONE at the end) with the pure codec fns d3_tag_pack / d3_tag_unpack; shared/src/d3_session.rs -- fn pull_take adjoined (pull_next keeps its signature and step); shared/src/spawn_contract.rs -- SPAWN_ERR_BAD_ELF 17, SPAWN_ERR_IO 18, SPAWN_ERR_CODES_V3, SPAWN_DISK_PREFIX and fn spawn_disk_file adjoined; the RUN/RUNV name field admits disk:<file>, a shape that was malformed before; section 7 rows d3_contract.rs (D3 device ops) and spawn_contract.rs re-aimed | section 8 additive contract-internal wire: one new op, two new refusal codes and one new name shape; no existing op, reply, row or version changes, and a name without the prefix still means the boot member only
 
 [decisions docs/ring0/decisions]
 A-23-1-CNODE-REVOKE-DEEP-CDT.md sha256:c45bf9603c277d0e
