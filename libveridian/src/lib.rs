@@ -9,6 +9,7 @@
 pub mod allocator;
 pub mod payload;
 pub mod syscalls;
+pub mod time;
 pub mod types;
 
 // Re-export common structs and constants

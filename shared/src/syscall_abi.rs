@@ -1508,6 +1508,18 @@ pub struct TelemetryData {
     /// Advances with BSP scheduler activity; a fully-idle BSP arms a
     /// 1 ms heartbeat so the face never freezes unboundedly.
     pub sched_now_us: AtomicU64,
+    /// Wall clock (additive, offset 80): `WALL_STATUS_SET` (1) when the
+    /// boot-time CMOS RTC read produced a plausible UTC time, else
+    /// `WALL_STATUS_NOT_SET` (0) = "clock not set". Written once by the
+    /// kernel before any user domain runs, never again.
+    pub wall_status: AtomicU64,
+    /// Wall clock (additive, offset 88): Unix seconds (UTC) at the instant
+    /// `sched_now_us == wall_mono_ref_us`. Valid only when `wall_status`==1.
+    pub wall_unix_s_at_ref: AtomicU64,
+    /// Wall clock (additive, offset 96): the `sched_now_us` value sampled
+    /// when the RTC was read. User space computes
+    /// `now = wall_unix_s_at_ref + (sched_now_us - wall_mono_ref_us) / 1e6`.
+    pub wall_mono_ref_us: AtomicU64,
 }
 
 /// Dynamic scheduling policy rules sent by the AI daemon

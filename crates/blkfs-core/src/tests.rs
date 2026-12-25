@@ -349,3 +349,81 @@ fn l2_2_4_typed_errors_every_name_op() {
     assert_eq!(fs.lookup(b"a").unwrap_err(), FsError::NotFound);
     assert!(fs.lookup(b"b").is_ok() && fs.lookup(b"c").is_ok());
 }
+
+// ---- orch5-time: per-file modification time (entry bytes 44..48) ----
+
+#[test]
+fn mtime_stamped_and_persisted() {
+    let mut fs = fresh(256, 4);
+    fs.set_clock(1_798_192_800);
+    fs.create(b"a").unwrap();
+    assert_eq!(fs.lookup(b"a").unwrap().mtime, 1_798_192_800);
+    fs.set_clock(1_798_192_900);
+    fs.write(b"a", 0, b"hello").unwrap(); // grows -> commit
+    assert_eq!(fs.lookup(b"a").unwrap().mtime, 1_798_192_900);
+    fs.set_clock(1_798_193_000);
+    fs.truncate(b"a").unwrap();
+    assert_eq!(fs.lookup(b"a").unwrap().mtime, 1_798_193_000);
+    let fs = remount(fs);
+    assert_eq!(fs.lookup(b"a").unwrap().mtime, 1_798_193_000);
+    assert_eq!(fs.entry(fs.lookup(b"a").unwrap().slot).unwrap().1.mtime, 1_798_193_000);
+}
+
+#[test]
+fn old_images_without_mtime_still_mount() {
+    // No clock => the bytes 44..48 stay zero: byte-identical to the
+    // pre-mtime encoder, VERSION unchanged, mtime reads as 0 (unknown).
+    let mut fs = fresh(256, 4);
+    fs.create(b"old").unwrap();
+    fs.write(b"old", 0, b"data").unwrap();
+    let mut fs = remount(fs);
+    let info = fs.lookup(b"old").unwrap();
+    assert_eq!(info.mtime, 0);
+    assert_eq!(readall(&mut fs, b"old"), b"data");
+    // The active slot's entry 0 reserved tail is zero on disk.
+    let ss = fs.geo.slot_sectors as usize;
+    let dev = fs.into_dev();
+    let mut zero_tail = 0;
+    for slot in 0..2 {
+        let o = slot * ss * SECTOR + HEADER;
+        if dev.data[o] == 1 {
+            assert_eq!(&dev.data[o + 44..o + 48], &[0, 0, 0, 0]);
+            zero_tail += 1;
+        }
+    }
+    assert!(zero_tail >= 1);
+}
+
+#[test]
+fn no_clock_keeps_previous_mtime() {
+    let mut fs = fresh(256, 4);
+    fs.set_clock(1_798_192_800);
+    fs.create(b"k").unwrap();
+    fs.set_clock(0);
+    fs.write(b"k", 0, b"xyz").unwrap();
+    assert_eq!(fs.lookup(b"k").unwrap().mtime, 1_798_192_800);
+}
+
+#[test]
+fn overwrite_in_place_mtime_reaches_disk_with_next_commit() {
+    let mut fs = fresh(256, 4);
+    fs.set_clock(100);
+    fs.create(b"f").unwrap();
+    fs.write(b"f", 0, b"abcdef").unwrap();
+    fs.set_clock(200);
+    fs.write(b"f", 0, b"XY").unwrap(); // in place: memory only
+    assert_eq!(fs.lookup(b"f").unwrap().mtime, 200);
+    let fs2 = remount(fs); // no commit since: disk still has 100
+    assert_eq!(fs2.lookup(b"f").unwrap().mtime, 100);
+}
+
+#[test]
+fn failed_commit_restores_mtime() {
+    let mut fs = fresh(256, 4);
+    fs.set_clock(100);
+    fs.create(b"g").unwrap();
+    fs.set_clock(300);
+    fs.dev_mut().fail_after = Some(fs.dev_mut().writes + 1); // data ok, table commit fails
+    assert!(fs.write(b"g", 0, b"1234").is_err());
+    assert_eq!(fs.lookup(b"g").unwrap().mtime, 100);
+}

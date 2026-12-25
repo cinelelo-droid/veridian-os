@@ -146,6 +146,7 @@ pi-inheritance-order = ["pi-inheritance"]
 
 [dependencies]
 veridian-shared = { path = "../shared" }
+time-core = { path = "../crates/time-core" }
 spin = "0.9"
 log = "0.4"
 heapless = { version = "0.8", default-features = false }

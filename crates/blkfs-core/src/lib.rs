@@ -69,8 +69,13 @@ struct Entry {
     name_len: u8,
     len: u32,
     fgen: u32,
+    /// Modification time, Unix seconds (u32, valid to 2106); 0 = unknown.
+    /// Persisted in the entry's trailing 4 reserved bytes (44..48): older
+    /// images carry zeros there (mount fine, mtime 0) and older code
+    /// ignores the field, so the format VERSION does not change.
+    mtime: u32,
 }
-const EMPTY: Entry = Entry { used: false, name: [0; NAME_MAX], name_len: 0, len: 0, fgen: 0 };
+const EMPTY: Entry = Entry { used: false, name: [0; NAME_MAX], name_len: 0, len: 0, fgen: 0, mtime: 0 };
 
 /// Informacao de um ficheiro (LS/STAT).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,6 +83,8 @@ pub struct FileInfo {
     pub slot: usize,
     pub len: u32,
     pub fgen: u32,
+    /// Unix seconds of the last committed change; 0 = unknown.
+    pub mtime: u32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -131,6 +138,8 @@ pub struct BlkFs<D: BlockDev> {
     dev: D,
     geo: Geometry,
     table: [Entry; MAX_FILES_LIMIT],
+    /// Wall clock for mtime stamping (see `set_clock`); 0 = none.
+    clock: u32,
     /// Slot (0/1) que contem a geracao atual.
     active: u8,
     generation: u64,
@@ -154,6 +163,7 @@ fn encode_slot(geo: &Geometry, generation: u64, table: &[Entry], out: &mut [u8; 
             put32(out, o + 4, e.len);
             put32(out, o + 8, e.fgen);
             out[o + 12..o + 12 + NAME_MAX].copy_from_slice(&e.name);
+            put32(out, o + 44, e.mtime);
         }
     }
     let crc = crc32(&out[..n]); // campo crc (36..40) ainda a zero
@@ -210,7 +220,7 @@ fn decode_slot(buf: &[u8], n: usize, table: &mut [Entry; MAX_FILES_LIMIT])
                 return Err("duplicate-name");
             }
         }
-        table[i] = Entry { used: true, name, name_len: nl as u8, len, fgen: get32(buf, o + 8) };
+        table[i] = Entry { used: true, name, name_len: nl as u8, len, fgen: get32(buf, o + 8), mtime: get32(buf, o + 44) };
     }
     Ok((geo, generation))
 }
@@ -227,7 +237,7 @@ impl<D: BlockDev> BlkFs<D> {
         for s in 0..geo.slot_sectors * 2 {
             if dev.write_sector(s, &zero).is_err() { return Err((dev, FsError::Io)); }
         }
-        let mut fs = BlkFs { dev, geo, table: [EMPTY; MAX_FILES_LIMIT], active: 1, generation: 0 };
+        let mut fs = BlkFs { dev, geo, table: [EMPTY; MAX_FILES_LIMIT], active: 1, generation: 0, clock: 0 };
         // Primeira tabela vazia: geracao 1 no slot 0.
         match fs.commit() {
             Ok(()) => Ok(fs),
@@ -275,7 +285,7 @@ impl<D: BlockDev> BlkFs<D> {
         }
         match best {
             Some((slot, generation, geo, table)) =>
-                Ok(BlkFs { dev, geo, table, active: slot, generation }),
+                Ok(BlkFs { dev, geo, table, active: slot, generation, clock: 0 }),
             None if !any_magic => Err((dev, FsError::NotFormatted)),
             None => Err((dev, FsError::Corrupt(first_reason.unwrap_or("superblock")))),
         }
@@ -287,6 +297,12 @@ impl<D: BlockDev> BlkFs<D> {
     /// Capacidade maxima por ficheiro em bytes.
     pub fn file_capacity(&self) -> u32 { self.geo.file_sectors * SECTOR as u32 }
     pub fn generation(&self) -> u64 { self.generation }
+    /// Sets the wall clock (Unix seconds) stamped on create/truncate/write.
+    /// 0 (the default) means "no clock": entries keep their previous mtime.
+    pub fn set_clock(&mut self, now_unix_s: u32) { self.clock = now_unix_s; }
+    fn stamp(&mut self, slot: usize) {
+        if self.clock != 0 { self.table[slot].mtime = self.clock; }
+    }
 
     fn data_lba(&self, slot: usize) -> u32 {
         self.geo.slot_sectors * 2 + slot as u32 * self.geo.file_sectors
@@ -319,7 +335,7 @@ impl<D: BlockDev> BlkFs<D> {
     pub fn lookup(&self, name: &[u8]) -> Result<FileInfo, FsError> {
         name_check(name)?;
         let i = self.find(name).ok_or(FsError::NotFound)?;
-        Ok(FileInfo { slot: i, len: self.table[i].len, fgen: self.table[i].fgen })
+        Ok(FileInfo { slot: i, len: self.table[i].len, fgen: self.table[i].fgen, mtime: self.table[i].mtime })
     }
 
     /// Cria ficheiro vazio (persistido antes de devolver).
@@ -333,9 +349,10 @@ impl<D: BlockDev> BlkFs<D> {
         e.name[..name.len()].copy_from_slice(name);
         e.name_len = name.len() as u8;
         e.fgen = old.fgen.wrapping_add(1); // anti-alias de handles antigos
+        e.mtime = self.clock;
         self.table[i] = e;
         if let Err(err) = self.commit() { self.table[i] = old; return Err(err); }
-        Ok(FileInfo { slot: i, len: 0, fgen: e.fgen })
+        Ok(FileInfo { slot: i, len: 0, fgen: e.fgen, mtime: e.mtime })
     }
 
     /// Apaga (commit da tabela; dados ficam orfaos).
@@ -355,11 +372,17 @@ impl<D: BlockDev> BlkFs<D> {
         name_check(name)?;
         let i = self.find(name).ok_or(FsError::NotFound)?;
         let old = self.table[i].len;
+        let old_mtime = self.table[i].mtime;
         if old != 0 {
             self.table[i].len = 0;
-            if let Err(e) = self.commit() { self.table[i].len = old; return Err(e); }
+            self.stamp(i);
+            if let Err(e) = self.commit() {
+                self.table[i].len = old;
+                self.table[i].mtime = old_mtime;
+                return Err(e);
+            }
         }
-        Ok(FileInfo { slot: i, len: 0, fgen: self.table[i].fgen })
+        Ok(FileInfo { slot: i, len: 0, fgen: self.table[i].fgen, mtime: self.table[i].mtime })
     }
 
     /// Le ate `buf.len()` bytes a partir de `offset`; devolve o n.o lido (0 em EOF).
@@ -407,8 +430,19 @@ impl<D: BlockDev> BlkFs<D> {
         }
         if end > info.len as u64 {
             let old = self.table[info.slot].len;
+            let old_mtime = self.table[info.slot].mtime;
             self.table[info.slot].len = end as u32;
-            if let Err(e) = self.commit() { self.table[info.slot].len = old; return Err(e); }
+            self.stamp(info.slot);
+            if let Err(e) = self.commit() {
+                self.table[info.slot].len = old;
+                self.table[info.slot].mtime = old_mtime;
+                return Err(e);
+            }
+        } else {
+            // In-place overwrite: data only, no table commit (crash-safety
+            // rule). The in-memory mtime moves; it reaches the disk with
+            // the next table commit.
+            self.stamp(info.slot);
         }
         Ok(data.len())
     }
@@ -420,7 +454,7 @@ impl<D: BlockDev> BlkFs<D> {
     pub fn entry(&self, slot: usize) -> Option<(&[u8], FileInfo)> {
         if slot >= self.max_files() || !self.table[slot].used { return None; }
         let e = &self.table[slot];
-        Some((&e.name[..e.name_len as usize], FileInfo { slot, len: e.len, fgen: e.fgen }))
+        Some((&e.name[..e.name_len as usize], FileInfo { slot, len: e.len, fgen: e.fgen, mtime: e.mtime }))
     }
 }
 

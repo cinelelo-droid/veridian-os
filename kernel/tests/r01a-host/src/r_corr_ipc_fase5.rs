@@ -178,10 +178,13 @@ mod tests {
             72,
             "sched_now_us moved off byte 72 -- fix the readers"
         );
+        // Re-aim (orch5-time): 80 -> 104 -- three additive wall-clock
+        // fields (wall_status@80, wall_unix_s_at_ref@88,
+        // wall_mono_ref_us@96) after sched_now_us; byte 72 is unchanged.
         assert_eq!(
             size_of::<TelemetryData>(),
-            80,
-            "TelemetryData is no longer 80 bytes"
+            104,
+            "TelemetryData is no longer 104 bytes"
         );
         // The field sits inside the struct tail (not past it): the
         // review's byte-86 read was unaligned AND out of bounds.

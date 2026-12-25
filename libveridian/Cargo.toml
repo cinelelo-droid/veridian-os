@@ -7,5 +7,6 @@ license.workspace = true
 
 [dependencies]
 veridian-shared = { path = "../shared" }
+time-core = { path = "../crates/time-core" }
 
 linked_list_allocator = "0.10.5"

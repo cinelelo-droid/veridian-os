@@ -203,3 +203,27 @@ elf = "user-echo.elf"
 package = "echo"
 run = "echo"
 note = "user-elf-args — first Track-U argv/envp consumer: reads the pack-delivered DdenvArgs, prints argv[0]/argc/envp, exits argc"
+
+[[member]]
+name = "date"
+kind = "program"
+elf = "user-date.elf"
+package = "date"
+run = "date"
+note = "orch5-time -- wall-clock date (UTC); `run date [+FORMAT]`"
+
+[[member]]
+name = "sleep"
+kind = "program"
+elf = "user-sleep.elf"
+package = "sleep"
+run = "sleep"
+note = "orch5-time -- blocking sleep via deadline receive; `run sleep N`"
+
+[[member]]
+name = "uptime"
+kind = "program"
+elf = "user-uptime.elf"
+package = "uptime"
+run = "uptime"
+note = "orch5-time -- time since boot + wall time"

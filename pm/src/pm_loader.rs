@@ -663,6 +663,19 @@ fn spawn_driver_domain_inner(
         }
     }
 
+    // 7.7. orch5-time: the sleep endpoint -- READ only (recv, never
+    //      send), so it cannot reach anything: a deadline receive on it
+    //      is a pure timed block. Best-effort (absent => no timed wait).
+    if spec.registry_door {
+        let _ = cnode_mint(
+            crate::spawn_pool::PM_TIMER_EP_SLOT,
+            spec.cnode_slot,
+            veridian_shared::slot_layout::DOMAIN_PROGRAM_TIMER_SLOT,
+            libveridian::types::CapRights::READ.0,
+            0,
+        );
+    }
+
     // 8. Start.
     if tcb_set_priority(spec.tcb_slot, 128) == u64::MAX || tcb_start(spec.tcb_slot) == u64::MAX {
         print("[loader] failed to start domain TCB\n");

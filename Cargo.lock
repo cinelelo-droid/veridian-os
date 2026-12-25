@@ -168,6 +168,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "date"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "userland_rt",
+ "veridian-shared",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -311,6 +320,7 @@ name = "libveridian"
 version = "0.1.0"
 dependencies = [
  "linked_list_allocator",
+ "time-core",
  "veridian-shared",
 ]
 
@@ -498,6 +508,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sleep"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "userland_rt",
+ "veridian-shared",
+]
+
+[[package]]
 name = "spin"
 version = "0.9.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -549,6 +568,10 @@ version = "0.1.0"
 dependencies = [
  "libveridian",
 ]
+
+[[package]]
+name = "time-core"
+version = "0.1.0"
 
 [[package]]
 name = "tmpfs"
@@ -634,6 +657,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 
 [[package]]
+name = "uptime"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "userland_rt",
+ "veridian-shared",
+]
+
+[[package]]
 name = "userland_rt"
 version = "0.1.0"
 dependencies = [
@@ -659,6 +691,7 @@ dependencies = [
  "log",
  "sha2",
  "spin",
+ "time-core",
  "veridian-shared",
 ]
 
