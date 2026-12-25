@@ -23,6 +23,7 @@ import os
 import re
 import struct
 import sys
+import time
 import zlib
 
 SECTOR = 512
@@ -72,9 +73,9 @@ class Disk:
             return None
         table = []
         for i in range(files):
-            used, nl, length, fgen = struct.unpack_from("<BBxxII", raw, HEADER + i * ENTRY)
-            name = raw[HEADER + i * ENTRY + 12:][:nl] if used else None
-            table.append([name, length, fgen])
+            used, nl, length, fgen, name, mtime = struct.unpack_from(
+                "<BBxxII32sI", raw, HEADER + i * ENTRY)
+            table.append([name[:nl] if used else None, length, fgen, mtime])
         return gen, files, ss, fs, table
 
     def mount(self, format_blank=False):
@@ -97,17 +98,17 @@ class Disk:
     def format(self, files):
         self.files, (self.ss, self.fs) = files, geometry(files)
         self.write(0, bytes(max(4, 2 * self.ss) * SECTOR))
-        self.gen, self.active, self.table = 0, 1, [[None, 0, 0] for _ in range(files)]
+        self.gen, self.active, self.table = 0, 1, [[None, 0, 0, 0] for _ in range(files)]
         self.commit()
 
     def commit(self):
         raw = bytearray(self.ss * SECTOR)
         struct.pack_into("<8sIQIIIII", raw, 0, MAGIC, VERSION, self.gen + 1,
                          REGION_SECTORS, self.files, self.ss, self.fs, 0)
-        for i, (name, length, fgen) in enumerate(self.table):
+        for i, (name, length, fgen, mtime) in enumerate(self.table):
             if name is not None:
-                struct.pack_into("<BBxxII32s", raw, HEADER + i * ENTRY,
-                                 1, len(name), length, fgen, name)
+                struct.pack_into("<BBxxII32sI", raw, HEADER + i * ENTRY,
+                                 1, len(name), length, fgen, name, mtime)
         struct.pack_into("<I", raw, 36, zlib.crc32(raw))
         self.active ^= 1
         self.write(self.active * self.ss, bytes(raw))
@@ -134,7 +135,8 @@ class Disk:
             self.table[i][1] = 0
             self.commit()
         self.write(self.data_lba(i), data)
-        self.table[i][:2] = [name, len(data)]
+        # Entry tail: modification time in Unix seconds (0 = unknown).
+        self.table[i] = [name, len(data), self.table[i][2], int(time.time())]
         self.commit()
 
 
@@ -185,7 +187,7 @@ def main():
         return
     d.mount()
     if a.cmd == "ls":
-        for name, length, _ in d.table:
+        for name, length, _, _ in d.table:
             if name is not None:
                 print(f"{length:8d} {name.decode(errors='replace')}")
         print(f"{sum(e[0] is not None for e in d.table)}/{d.files} files, {d.fs * SECTOR} bytes max each")
