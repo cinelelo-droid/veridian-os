@@ -227,3 +227,11 @@ elf = "user-uptime.elf"
 package = "uptime"
 run = "uptime"
 note = "orch5-time -- time since boot + wall time"
+
+[[member]]
+name = "flood"
+kind = "program"
+elf = "user-flood.elf"
+package = "flood"
+run = "flood"
+note = "orch5-stdout -- output test source: `run flood N [crash|park]`"

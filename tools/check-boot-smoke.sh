@@ -68,6 +68,7 @@
 #   3  HARNESS-FAIL — build/tooling/environment error before evidence.
 #
 # Usage: tools/check-boot-smoke.sh [--timeout S] [--features F]
+#        [--stdout-probe (orch5-stdout: program output in the DEFAULT kernel profile, see stdout_probe_run)]
 #        [--time-probe (orch5-time: fixed -rtc base, `run date`/`run sleep 2`/`run uptime` checks)]
 #        [--init-features F] [--with-assistant] [--lifecycle-probe] [--svc-kill-probe] [--soak-probe [N]] [--skip-build]
 #        [--esp DIR] [--disk IMG] [--log PATH] [--memory MiB]
@@ -100,6 +101,8 @@ soak_ran=0
 lifecycle_probe_extra_rows=""
 time_probe=0
 time_ran=0
+stdout_probe=0
+stdout_ran=0
 # orch5-time (--time-probe): fixed RTC base the probe asserts against.
 TIME_PROBE_RTC_BASE="2026-12-25T10:00:00"
 TIME_PROBE_BASE_EPOCH=1798192800
@@ -141,6 +144,7 @@ while [[ $# -gt 0 ]]; do
         --lifecycle-probe) lifecycle_probe=1; lifecycle_probe_extra_rows=hello; shift ;;
         --svc-kill-probe) svc_kill_probe=1; shift ;;
         --time-probe)     time_probe=1; shift ;;
+        --stdout-probe)   stdout_probe=1; shift ;;
         --soak-probe)     soak_probe=1
                           if [[ "${2:-}" =~ ^[0-9]+$ ]]; then soak_n="$2"; shift; fi
                           shift ;;
@@ -1024,6 +1028,71 @@ time_probe_run() {
     return 0
 }
 
+# orch5-stdout (--stdout-probe only): what a spawned program prints reaches
+# the console wire, on the kernel features the caller asked for (no feature is
+# added: the default profile holds COM1 claimed and has no uart-claim-mirror).
+#   1 `run date`           -> date line before its own `wait pid=` line
+#   2 `run flood 400`      -> 400 numbered 64-byte lines (25 KiB), complete, in
+#                             order, last bytes before `wait`
+#   3 `run flood 40 crash` -> all bytes up to the fault, then `faulted`
+#   4 `run flood 40 park` + ^C -> all bytes, then `killed`
+#   5 flood 3 / bye 7 back to back in band 0 -> the second run's segment
+#     holds no byte of the first
+# `[TAG] ...\n` service rows can splice between two program writes; they are
+# removed before matching and counted (stdout_probe_spliced_rows=).
+stdout_probe_run() {
+    local win=$(( ${probe_window_s:-120} + 60 )) o seg pid rows=0
+    op_fail() { echo "stdout_probe_fail=$1" >> "$cmd_side"; say "stdout-probe FAIL at $1"; return 1; }
+    op_run() { # <command> <verdict-regex>: seg = clean wire up to the next prompt
+        o="$(wc -c < "$log_path" | tr -d ' ')"
+        printf '%s\n' "$1" >&8
+        op_until "$2"
+    }
+    op_until() {
+        local until=$(( $(date +%s) + win )) raw
+        while [[ $(date +%s) -lt $until ]]; do
+            kill -0 "$qpid" 2>/dev/null || return 1
+            raw="$(tail -c +"$(( o + 1 ))" "$log_path" | tr -d '\r')"
+            if grep -aqE -- "$1" <<<"$raw"; then
+                rows=$(( rows + $(grep -aoE '\[[A-Za-z][A-Za-z0-9_-]*\] ' <<<"$raw" | grep -avcE 'BYE' || true) ))
+                seg="$(LC_ALL=C perl -0pe 's/\[(?!BYE)[A-Za-z][A-Za-z0-9_-]*\] [^\n]*\n//g' <<<"$raw")"
+                return 0
+            fi
+            sleep 1
+        done
+        return 1
+    }
+    op_lines() { # <n>: exactly the lines 0..n-1, whole and in order
+        cmp -s <(grep -a '^flood [0-9]' <<<"$seg") \
+            <(for ((i = 0; i < $1; i++)); do printf 'flood %05d abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNO\n' "$i"; done)
+    }
+    op_before() { # <regex a> <regex b>: first a is on an earlier line than first b
+        local a b
+        a="$(grep -anE -- "$1" <<<"$seg" | head -1 | cut -d: -f1)"
+        b="$(grep -anE -- "$2" <<<"$seg" | head -1 | cut -d: -f1)"
+        [[ -n "$a" && -n "$b" && "$a" -lt "$b" ]]
+    }
+    op_run 'run date' '^wait pid=[0-9]+ exited code=0$' || { op_fail date-wait; return 1; }
+    op_before '^[A-Z][a-z]{2} [A-Z][a-z]{2} [0-9]{2} [0-9:]{8} UTC [0-9]{4}$' '^wait pid=' || { op_fail date-line; return 1; }
+    op_run 'run flood 400' '^wait pid=[0-9]+ (exited|running)' || { op_fail flood-wait; return 1; }
+    op_lines 400 || { op_fail flood-lines; return 1; }
+    op_before '^flood: last-bytes exit$' '^wait pid=[0-9]+ exited code=0$' || { op_fail flood-order; return 1; }
+    op_run 'run flood 40 crash' '^wait pid=[0-9]+ ' || { op_fail crash-wait; return 1; }
+    op_lines 40 || { op_fail crash-lines; return 1; }
+    op_before '^flood: last-bytes crash$' '^wait pid=[0-9]+ faulted' || { op_fail crash-last-bytes; return 1; }
+    op_run 'run flood 40 park' '^flood: last-bytes park$' || { op_fail kill-output; return 1; }
+    printf '\003' >&8
+    op_until '^killed pid=[0-9]+$' || { op_fail kill-verdict; return 1; }
+    op_lines 40 && op_before '^flood: last-bytes park$' '^killed pid=' || { op_fail kill-last-bytes; return 1; }
+    op_run 'run flood 3' '^wait pid=[0-9]+ exited code=0$' && op_lines 3 || { op_fail tenant-a; return 1; }
+    op_run 'run bye 7' '^wait pid=[0-9]+ exited code=7$' || { op_fail tenant-b; return 1; }
+    ! grep -aqE '^flood' <<<"$seg" && grep -aqE '^\[BYE\] exit code=7$' <<<"$seg" || { op_fail tenant-mix; return 1; }
+    echo "stdout_probe_spliced_rows=$rows" >> "$cmd_side"
+    echo "stdout_probe=PASS" >> "$cmd_side"
+    say "stdout-probe PASS: date, flood 400 complete+ordered, crash and kill keep the last bytes, no cross-run bytes ($rows service rows spliced around the output)"
+    return 0
+}
+
 # L3 3.2 (--soak-probe [N] only): N x `run bye 7` (spawn->exit) then N x
 # `run hello` + `kill <pid>` (spawn->kill) in ONE boot. A warm-up cycle of
 # each kind runs first (lazy one-time allocations), then the counters are
@@ -1307,6 +1376,10 @@ while [[ $(date +%s) -lt $deadline ]]; do
                 time_ran=1
                 time_probe_run || { verdict="time-probe-fail"; break; }
             fi
+            if [[ "$stdout_probe" -eq 1 && "$stdout_ran" -eq 0 ]]; then
+                stdout_ran=1
+                stdout_probe_run || { verdict="stdout-probe-fail"; break; }
+            fi
             if [[ "$soak_probe" -eq 1 && "$soak_ran" -eq 0 ]]; then
                 soak_ran=1
                 soak_probe_run || { verdict="soak-probe-fail"; break; }
@@ -1351,7 +1424,7 @@ while [[ $(date +%s) -lt $deadline ]]; do
                     disk_next=$(( now_s + probe_retry_s ))
                     [[ "$disk_probe" == "errors" ]] || printf 'cat disk:f\n' >&8 || true
                 fi
-            elif [[ ( "$lifecycle_probe" -eq 1 || "$svc_kill_probe" -eq 1 || "$soak_probe" -eq 1 || "$time_probe" -eq 1 ) && "$echo_readback" -eq 0 ]]; then
+            elif [[ ( "$lifecycle_probe" -eq 1 || "$svc_kill_probe" -eq 1 || "$soak_probe" -eq 1 || "$time_probe" -eq 1 || "$stdout_probe" -eq 1 ) && "$echo_readback" -eq 0 ]]; then
                 # L3 --lifecycle-probe owns the post-probe window; the
                 # input-edit legs (L1) are neither injected nor required.
                 verdict="markers-complete"
@@ -1541,7 +1614,7 @@ if [[ "$claim_mode" == "claimed" ]]; then
         fi
         fail=1
     fi
-    if [[ "$echo_readback" -eq 0 && -z "$disk_probe" && "$lifecycle_probe" -eq 0 && "$svc_kill_probe" -eq 0 && "$soak_probe" -eq 0 && "$time_probe" -eq 0 ]]; then
+    if [[ "$echo_readback" -eq 0 && -z "$disk_probe" && "$lifecycle_probe" -eq 0 && "$svc_kill_probe" -eq 0 && "$soak_probe" -eq 0 && "$time_probe" -eq 0 && "$stdout_probe" -eq 0 ]]; then
         # L1 (1.2): the input-edit legs (see edit_leg_cmd). Not injected
         # in --disk-probe mode (that leg owns the post-probe window), so
         # not required there either (architect merge, 13/12).
@@ -1580,6 +1653,10 @@ if [[ "$verdict" == "lifecycle-probe-fail" ]]; then
 fi
 if [[ "$verdict" == "time-probe-fail" ]]; then
     say "time probe failed (see time_probe_fail in the sidecar)"
+    fail=1
+fi
+if [[ "$verdict" == "stdout-probe-fail" ]]; then
+    say "stdout probe failed (see stdout_probe_fail in the sidecar)"
     fail=1
 fi
 if [[ "$verdict" == "soak-probe-fail" ]]; then
