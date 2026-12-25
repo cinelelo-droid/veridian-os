@@ -2,6 +2,10 @@
 """Host side of `check-boot-smoke.sh --net`: an HTTP server and a UDP echo
 on loopback (the guest reaches them at 10.0.2.2 through QEMU's SLIRP).
 
+With NET_DNS=1 it also answers DNS on 127.0.0.1:53 (needs root): SLIRP
+forwards the guest's 10.0.2.3 to the host's nameserver, so run the smoke in a
+mount namespace whose /etc/resolv.conf names 127.0.0.1.
+
 Usage: net-probe-host.py READY_FILE
 Writes shell assignments (ports, expected sizes and CRCs) to READY_FILE,
 then logs every request to stdout until killed.
@@ -48,6 +52,18 @@ def udp_echo(sock):
         sock.sendto(b"echo:" + data, peer)
 
 
+def dns_stub(sock):
+    """host.test -> 10.0.2.2; every other name is NXDOMAIN."""
+    while True:
+        query, peer = sock.recvfrom(512)
+        known = query[12:].startswith(b"\x04host\x04test\x00\x00\x01")
+        print("dns", query[12:], flush=True)
+        head = query[:2] + (b"\x81\x80" if known else b"\x81\x83")
+        head += query[4:6] + (b"\0\1" if known else b"\0\0") + bytes(4)
+        rr = b"\xc0\x0c\0\1\0\1\0\0\0\x3c\0\4\x0a\0\2\2" if known else b""
+        sock.sendto(head + query[12:] + rr, peer)
+
+
 def main():
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -56,6 +72,10 @@ def main():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         closed = s.getsockname()[1]
+    if os.environ.get("NET_DNS") == "1":
+        dns = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        dns.bind(("127.0.0.1", 53))
+        threading.Thread(target=dns_stub, args=(dns,), daemon=True).start()
     threading.Thread(target=udp_echo, args=(udp,), daemon=True).start()
     ready = sys.argv[1]
     with open(ready + ".tmp", "w") as f:

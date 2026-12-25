@@ -77,6 +77,12 @@ net_probe_run() {
     net_leg http-short "run wget http://$h:$net_http/short" '^wget: transfer truncated' || return 1
     net_leg tcp-refused "run wget http://$h:$net_closed/" '^wget: connection-refused' || return 1
     net_leg bad-url "run wget ftp://x/" '^wget: usage: ' || return 1
+    # NET_DNS=1: see net-probe-host.py for the resolver setup.
+    if [[ "${NET_DNS:-0}" == 1 ]]; then
+        net_leg dns "run netinfo host.test" '^host\.test -> 10\.0\.2\.2$' || return 1
+        net_leg dns-nxdomain "run ping nope.test" '^ping: nope\.test: name-not-found$' || return 1
+        net_leg dns-http "run wget http://host.test:$net_http/file" "^wget: ${net_small_sum}\$" || return 1
+    fi
     # Every session above was released: six more fit in a table of four.
     net_leg sessions "run netinfo" '^net0: rx=[0-9]+ tx=[0-9]+ rx-dropped=0 sessions=0' || return 1
     echo "net_probe=PASS" >> "$cmd_side"
