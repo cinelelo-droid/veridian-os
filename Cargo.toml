@@ -33,6 +33,7 @@ members = [
     "crates/virtio-blk-driver",
     "crates/veridian-vfs-core",
     "crates/line-edit",
+    "crates/time-core",
 ]
 
 [workspace.package]

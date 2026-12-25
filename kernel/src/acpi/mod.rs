@@ -168,6 +168,12 @@ fn parse_pm_timer_descriptor(desc: SdtDescriptor) -> Result<PmTimerDescriptor, A
         return Err(AcpiError::InvalidFadt);
     }
     let bytes = sdt::table_bytes(&desc).map_err(|_| AcpiError::InvalidFadt)?;
+    // FADT Century (offset 108): CMOS index of the RTC century register,
+    // consumed by the one-shot wall-clock read (0 = not supported).
+    if bytes.len() > 108 {
+        crate::syscall::FADT_CENTURY_REG
+            .store(bytes[108], core::sync::atomic::Ordering::Relaxed);
+    }
     fadt::parse_fadt_pm_timer(bytes).map_err(|err| {
         crate::serial_println!("[ACPI] FADT PM timer parse error: {:?}", err);
         AcpiError::InvalidFadt

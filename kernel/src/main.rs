@@ -1794,6 +1794,10 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
 
     run_phase11a_probe(boot_info);
 
+    // Wall clock: one CMOS RTC read (century register known after the
+    // ACPI probe) published in the telemetry page; "not set" if unusable.
+    syscall::publish_wall_clock();
+
     // ── Phase 8: Capability System ────────────────────────────────────
     cap::init();
 
