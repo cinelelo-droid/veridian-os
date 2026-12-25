@@ -70,6 +70,7 @@ skip_build=0
 stage_only=0
 display_none=1
 interactive=0
+disk_override=""
 qemu_bin="qemu-system-x86_64"
 e2e_vfs=0
 e2e_soak=0
@@ -126,6 +127,10 @@ Options:
                         `SOAK_CYCLE <n> PASS|FAIL` per cycle and a
                         final `SOAK_VERDICT` line; ends with the
                         pmprobe dead-epoch leg.
+  --disk IMG            Use IMG as the virtio-blk disk; it is built only if
+                        absent and otherwise reused as-is (so files written
+                        to `disk:` survive across runs). Default: a fresh
+                        image each run.
   --skip-build          Reuse already-built ESP contents
   --stage-only          Build + stage the image (ESP, initramfs, D1
                         disk) and stop before the COM1 FIFO/QEMU leg —
@@ -163,6 +168,7 @@ while [[ $# -gt 0 ]]; do
         --run-root) run_root="${2:?}"; shift 2 ;;
         --e2e-vfs) e2e_vfs=1; shift ;;
         --e2e-soak) e2e_soak=1; shift ;;
+        --disk) disk_override="${2:?}"; shift 2 ;;
         --skip-build) skip_build=1; shift ;;
         --stage-only) stage_only=1; shift ;;
         --release) build_mode="release"; shift ;;
@@ -455,8 +461,11 @@ iommu_device="intel-iommu"
 # assistant the plain VRD1FS disk still feeds ls/cat/fetch.
 blk_disk="/tmp/u7-disks/u7_d1.$$.img"
 [[ -n "$run_root" ]] && blk_disk="$run_root/disks/u7_d1.img"
+[[ -n "$disk_override" ]] && blk_disk="$disk_override"
 mkdir -p "$(dirname "$blk_disk")"
-if [[ "$with_assistant" -eq 1 && -f assist_engine/fixtures/stories260k.gguf ]]; then
+if [[ -n "$disk_override" && -s "$blk_disk" ]]; then
+    log "[DISK] reusing $blk_disk ($(wc -c < "$blk_disk") bytes)"
+elif [[ "$with_assistant" -eq 1 && -f assist_engine/fixtures/stories260k.gguf ]]; then
     python3 tools/build_d1_disk.py --model-file assist_engine/fixtures/stories260k.gguf "$blk_disk"
 else
     python3 tools/build_d1_disk.py "$blk_disk"

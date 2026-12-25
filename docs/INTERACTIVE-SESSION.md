@@ -12,6 +12,7 @@ export CARGO_TARGET_DIR=/home/user/tgt-l1 CARGO_BUILD_JOBS=2   # opcional
 tools/interactive-session.sh --no-slot            # 1.ª vez compila (vários minutos); depois reutiliza
 tools/interactive-session.sh --no-slot --rebuild  # forçar recompilação
 tools/interactive-session.sh --no-slot --raw      # sem filtro: mostra também as linhas de debug
+tools/interactive-session.sh --no-slot --fresh-disk  # recriar o disco (apaga os ficheiros de disk:)
 ```
 (`--no-slot` fora dos hosts partilhados do orch3.) O arranque em TCG demora minutos: espere pelo prompt `veridian> `.
 Logo a seguir a ferramenta escreve `quiet on` por si: a shell deixa de imprimir as linhas `[SHELL] ...` e o terminal esconde o
@@ -22,8 +23,10 @@ ruído do kernel (`[registry] Received IPC! ...`). A transcrição em `target/in
 ## O que esperar (limites conhecidos, não são falhas)
 - Não há `cd`: o espaço de nomes é plano. Use os prefixos `tmp:` (RAM) e `disk:` (disco persistente). Ficheiros do `vfs` (`hello.txt`, `about.txt`) são só de leitura.
 - `ls` sem argumentos mostra `vfs:` e `tmpfs:`; use `ls disk:` para o disco.
-- `write`/`append` **não** acrescentam newline (`echo` sim). Não há Tab nem seta ↑ (histórico): use `history` e `!!`, `!n`.
-- Cada arranque cria um disco novo: o `disk:` persiste durante a sessão, não entre sessões (a persistência entre arranques está provada por `tools/check-boot-smoke.sh --disk IMG --disk-probe write|read`).
+- `write`/`append` **não** acrescentam newline (`echo` sim). 
+- **Histórico:** ↑/↓ percorrem as últimas 32 linhas (repetições consecutivas contam uma vez; a linha por acabar volta quando se desce até ao fim); `history` lista-as, `!!`, `!n`, `!prefixo` repetem.
+- **Tab:** na 1.ª palavra completa comandos e programas; depois de `run`, programas; nas restantes, nomes de ficheiros (`tmp:`, `disk:` e o espaço de nomes por omissão). Um só candidato completa (e põe um espaço); vários estendem ao prefixo comum e um 2.º Tab lista-os.
+- **O disco persiste entre sessões:** a imagem `target/interactive/disk.img` (`--disk IMG` para outra) é criada na 1.ª sessão e reutilizada nas seguintes, por isso os ficheiros de `disk:` sobrevivem; `--fresh-disk` apaga-a e recria-a. Se a receita do disco (`tools/build_d1_disk.py`) mudar, a ferramenta avisa mas não apaga. Prova: `tools/interactive-ux-rehearsal.py` (3 arranques) e `tools/check-boot-smoke.sh --disk IMG --disk-probe write|read`.
 - Programas lançados com `run` escrevem na mesma consola; as linhas podem aparecer misturadas com o veredicto (`[HELLO] registry blk=spawned hello pid=...`).
 - `run hello` não termina sozinho: a espera acaba em `wait pid=N running`. Há 4 vagas (`ps` mostra `bands used=`); liberte com `kill N`.
 
