@@ -1115,8 +1115,8 @@ svc_kill_probe_run() {
 #               list), `o` Tab Enter; `run by` Tab ` 3` (program name);
 #               `cat disk:uxd_` Tab Enter (default `disk:` namespace)
 #   background `run hello &` (pid printed, prompt returns at once: `echo`
-#               answers), `jobs` lists it live, `fg <pid>` + Ctrl-C kills
-#               it, `jobs` empty; `run bye 5 &` reported once as exited
+#               answers), `jobs` lists it live, `fg <pid>` waits (`running`),
+#               `kill` ends it, `jobs` empty; `run bye 5 &` reported once as exited
 #               code=5; 4 background `hello` fill the pool, the 5th earns
 #               the typed `pool-exhausted`, then all are killed Default path
 # (flag off) never calls it.
@@ -1177,28 +1177,32 @@ ux_probe_run() {
     # --- background programs ---
     local bpid bpids=() i
     ux_mark; printf 'run hello &\n' >&8
-    ux_wait bg-spawn '^bg pid=[0-9]+' "$o" || return 1
-    bpid="$(ux_since | grep -aoE '^bg pid=[0-9]+' | head -1 | grep -oE '[0-9]+')"
+    ux_wait bg-spawn 'bg pid=[0-9]+' "$o" || return 1
+    bpid="$(ux_since | grep -aoE 'bg pid=[0-9]+' | head -1 | grep -oE '[0-9]+')"
     printf 'echo UXB1\n' >&8
     ux_wait bg-prompt-returns '^UXB1[[:space:]]*$' "$o" || return 1
     ux_mark; printf 'jobs\n' >&8
     ux_wait bg-jobs-live "^job pid=${bpid} live hello" "$o" || return 1
+    # fg waits like a foreground `run` (the wait is bounded, so a live hello
+    # ends in `running`; the ^C leg of that same wait is the L1 input leg 5).
     ux_mark; printf 'fg %s\n' "$bpid" >&8
-    sleep 3
-    printf '\003' >&8
-    ux_wait bg-fg-ctrl-c "^killed pid=${bpid}[[:space:]]*\$" "$o" || return 1
+    ux_wait bg-fg-wait "^wait pid=${bpid} running" "$o" || return 1
+    ux_mark; printf 'kill %s\n' "$bpid" >&8
+    ux_wait bg-kill-after-fg "^killed pid=${bpid}[[:space:]]*\$" "$o" || return 1
+    ux_mark; printf 'jobs\n' >&8
+    ux_wait bg-jobs-killed-once "^job pid=${bpid} killed code=[0-9]+ hello" "$o" || return 1
     ux_mark; printf 'jobs\n' >&8
     ux_wait bg-jobs-empty '^no background jobs' "$o" || return 1
     ux_mark; printf 'run bye 5 &\n' >&8
-    ux_wait bg-bye-spawn '^bg pid=[0-9]+' "$o" || return 1
-    bpid="$(ux_since | grep -aoE '^bg pid=[0-9]+' | head -1 | grep -oE '[0-9]+')"
+    ux_wait bg-bye-spawn 'bg pid=[0-9]+' "$o" || return 1
+    bpid="$(ux_since | grep -aoE 'bg pid=[0-9]+' | head -1 | grep -oE '[0-9]+')"
     sleep 5
     ux_mark; printf 'jobs\n' >&8
     ux_wait bg-bye-exited "^job pid=${bpid} exited code=5 bye" "$o" || return 1
     for i in 1 2 3 4; do
         ux_mark; printf 'run hello &\n' >&8
-        ux_wait "bg-fill-$i" '^bg pid=[0-9]+' "$o" || return 1
-        bpids+=("$(ux_since | grep -aoE '^bg pid=[0-9]+' | head -1 | grep -oE '[0-9]+')")
+        ux_wait "bg-fill-$i" 'bg pid=[0-9]+' "$o" || return 1
+        bpids+=("$(ux_since | grep -aoE 'bg pid=[0-9]+' | head -1 | grep -oE '[0-9]+')")
     done
     ux_mark; printf 'run hello &\n' >&8
     ux_wait bg-pool-exhausted '^run hello: pool-exhausted' "$o" || return 1
@@ -1209,7 +1213,7 @@ ux_probe_run() {
         ux_wait bg-kill "^killed pid=${bpid}[[:space:]]*\$" "$o" || return 1
     done
     echo "ux_bg=PASS pids=${bpids[*]}" >> "$cmd_side"
-    say "ux-probe: background PASS (prompt returns, jobs, fg+Ctrl-C, exit code reported, pool-exhausted typed)"
+    say "ux-probe: background PASS (prompt returns, jobs, fg wait, exit code reported, pool-exhausted typed)"
 
     echo "ux_probe=PASS" >> "$cmd_side"
     say "ux-probe PASS"

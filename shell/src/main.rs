@@ -473,9 +473,11 @@ fn con_read_line(con: u64, buf: &mut [u8]) -> usize {
 /// Programs `run` can launch (manifest `kind = "program"` members).
 /// Add new program names here so first-word / `run <Tab>` completion
 /// offers them.
-const PROGRAMS: [&str; 11] = [
+const PROGRAMS: [&str; 15] = [
     "hello", "bye", "filereader", "fetch", "ask", "bench", "bulkread", "fsbind", "fsprobe",
     "pmprobe", "echo",
+    // Programs other orch5 lanes add (offered once their members exist).
+    "date", "sleep", "uptime", "flood",
 ];
 
 fn is_command(w: &str) -> bool {
