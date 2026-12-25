@@ -323,6 +323,8 @@ fn fail() {
 /// L1 (1.3): bytes read from the console while a foreground `run`
 /// waited (type-ahead that was not ^C). `con_read_line` drains this
 /// before it asks the console, so the interrupt poll never eats input.
+/// Armed by the REPL for exactly one `con_read_line` (history + Tab).
+static mut REPL_LINE: bool = false;
 static mut PUSHBACK: line_edit::Pushback<256> = line_edit::Pushback::new();
 
 fn pushback_take() -> Option<u8> {
@@ -393,13 +395,10 @@ fn con_hello(con: u64) -> bool {
 /// the console itself is the suspect channel there, so the marker
 /// goes via SYS_PRINT.
 fn con_read_line(con: u64, buf: &mut [u8]) -> usize {
-    con_read_line_h(con, buf, false)
-}
-
-/// `con_read_line` with the REPL's extras (`repl`): Up/Down recall
-/// the U28 ring (ux orch5). `edit`/`read`/`ask` sub-prompts keep the
-/// plain editor.
-fn con_read_line_h(con: u64, buf: &mut [u8], repl: bool) -> usize {
+    // ux orch5: the REPL (alone) arms REPL_LINE before its read: Up/Down
+    // recall the U28 ring and Tab completes. `edit`/`read`/`ask`
+    // sub-prompts keep the plain editor; the flag is consumed here.
+    let repl = unsafe { core::mem::replace(&mut *(&raw mut REPL_LINE), false) };
     // L1 (1.2): the line discipline is `line_edit::LineEditor`
     // (host-tested): cursor movement (Left/Right/Home/End/Delete,
     // ^A/^E), mid-line insert/erase with tail redraw, ESC key reports
@@ -769,6 +768,11 @@ fn cmd_run(con: u64, arg: Option<&str>) {
         return;
     };
     let arg = arg.trim();
+    // ux orch5: a trailing `&` runs the program in the background.
+    let (bg, arg) = match arg.strip_suffix('&') {
+        Some(rest) => (true, rest.trim_end()),
+        None => (false, arg),
+    };
     // `run --bare <name>` — the contract's v1 RUN arm instead of
     // RUNV: pm spawns with no ARG stage, so the child reads the
     // honest argc=0/envc=0 v3 record — the bare-spawn evidence leg.
@@ -893,7 +897,11 @@ fn cmd_run(con: u64, arg: Option<&str>) {
         // same bound epoch reads the child's terminal class and its
         // kernel-carried code; a still-live child at the poll bound
         // reports `running`, never a fabricated exit.
-        pm_wait_report(con, ep, payload);
+        if bg {
+            job_started(con, payload, name);
+        } else {
+            pm_wait_report(con, ep, payload);
+        }
     } else {
         con_write(con, b"run ");
         con_write(con, name.as_bytes());
@@ -1022,6 +1030,130 @@ fn pm_kill_report(con: u64, ep: u64, pid: u64) {
         pm_err_tag(con, payload);
         con_write(con, b"\r\n");
     }
+}
+
+// ── ux orch5: background programs (`run <prog> &`, `jobs`, `fg`) ──
+//
+// The shell only remembers pids; pm stays the authority (every state
+// is read back through STATUS, every refusal is pm's typed tag). The
+// table has one slot per spawn-pool band.
+const JOBS_MAX: usize = 4;
+const JOB_NAME_CAP: usize = 16;
+static mut JOB_PID: [u64; JOBS_MAX] = [0; JOBS_MAX];
+static mut JOB_NAME: [[u8; JOB_NAME_CAP]; JOBS_MAX] = [[0; JOB_NAME_CAP]; JOBS_MAX];
+
+fn job_forget(pid: u64) {
+    unsafe {
+        for p in (&mut *(&raw mut JOB_PID)).iter_mut() {
+            if *p == pid {
+                *p = 0;
+            }
+        }
+    }
+}
+
+/// `run <prog> &` ACK'd: remember the pid, print it, return the prompt.
+#[inline(never)]
+fn job_started(con: u64, pid: u64, name: &str) {
+    let mut kept = false;
+    unsafe {
+        let pids = &mut *(&raw mut JOB_PID);
+        if let Some(i) = pids.iter().position(|&p| p == 0) {
+            let n = name.len().min(JOB_NAME_CAP);
+            (&mut *(&raw mut JOB_NAME))[i] = [0; JOB_NAME_CAP];
+            (&mut *(&raw mut JOB_NAME))[i][..n].copy_from_slice(&name.as_bytes()[..n]);
+            pids[i] = pid;
+            kept = true;
+        }
+    }
+    let mut line = [0u8; 64];
+    let n = build_dec_tail(&mut line, b"bg pid=", pid);
+    let n = push_str(&mut line, n, if kept { b"\r\n" } else { b" (jobs table full: not tracked)\r\n" });
+    con_write(con, &line[..n]);
+}
+
+/// One non-blocking STATUS read: `None` = still live, `Some(..)` = the
+/// terminal class (or the typed refusal / lapse) pm answered.
+fn pm_probe(ep: u64, pid: u64) -> Option<SpawnWait> {
+    let mut polled = false;
+    spawn_wait_with(ep, pid, &mut || {
+        let stop = polled;
+        polled = true;
+        stop
+    })
+}
+
+/// Walk the table: print finished jobs once (and forget them); with
+/// `list`, print the live ones too.
+#[inline(never)]
+fn jobs_scan(con: u64, ep: u64, list: bool) -> bool {
+    let mut any = false;
+    for i in 0..JOBS_MAX {
+        let pid = unsafe { (&*(&raw const JOB_PID))[i] };
+        if pid == 0 {
+            continue;
+        }
+        let w = pm_probe(ep, pid);
+        if w.is_none() && !list {
+            continue;
+        }
+        any = true;
+        let mut line = [0u8; 80];
+        let mut n = build_dec_tail(&mut line, b"job pid=", pid);
+        let (state, code): (&[u8], Option<u64>) = match w {
+            None => (b" live", None),
+            Some(SpawnWait::Exited(c)) => (b" exited code=", Some(c)),
+            Some(SpawnWait::Killed(c)) => (b" killed code=", Some(c)),
+            Some(SpawnWait::Faulted(c)) => (b" faulted code=", Some(c)),
+            Some(SpawnWait::Running) => (b" live", None),
+            Some(_) => (b" gone", None),
+        };
+        n = push_str(&mut line, n, state);
+        if let Some(c) = code {
+            n = push_dec(&mut line, n, c);
+        }
+        n = push_str(&mut line, n, b" ");
+        let nm = unsafe { &(&*(&raw const JOB_NAME))[i] };
+        let nl = nm.iter().position(|&b| b == 0).unwrap_or(JOB_NAME_CAP);
+        n = push_str(&mut line, n, &nm[..nl]);
+        n = push_str(&mut line, n, b"\r\n");
+        con_write(con, &line[..n]);
+        if w.is_some() {
+            job_forget(pid);
+        }
+    }
+    any
+}
+
+/// `jobs` - the background programs still alive (finished ones are
+/// reported once, then forgotten).
+fn cmd_jobs(con: u64) {
+    let Some(ep) = pm_open() else {
+        refuse_line(con, "pm: door absent or epoch busy");
+        return;
+    };
+    if !jobs_scan(con, ep, true) {
+        con_line(con, "no background jobs");
+    }
+    pm_close(ep);
+}
+
+/// `fg <pid>` - wait for a background program like a foreground `run`
+/// (^C kills it through the pm door).
+fn cmd_fg(con: u64, arg: Option<&[u8]>) {
+    let Some(pid) = parse_pid(arg) else {
+        refuse_line(con, "usage: fg <pid>");
+        return;
+    };
+    let Some(ep) = pm_open() else {
+        refuse_line(con, "pm: door absent or epoch busy");
+        return;
+    };
+    pm_wait_report(con, ep, pid);
+    if pm_probe(ep, pid).is_some() {
+        job_forget(pid);
+    }
+    pm_close(ep);
 }
 
 /// `kill <pid>` - pm door KILL: terminate a spawned program domain.
@@ -14160,7 +14292,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts pwd hello quit mkdir touch chmod rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run jobs fg kill status ps domains mounts pwd hello quit mkdir touch chmod rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -14211,7 +14343,9 @@ fn cmd_help(con: u64) {
     con_line(con, "  od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N n] [-j n] / hexdump|xxd [-C] / strings [-n N] [-t x|d|o|n] <name> - byte views");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
     con_line(con, "  tool|toolrep|toolseq <call|text> - run a [[tool:..]] call / repeat it / walk a tag sequence");
-    con_line(con, "  run [--bare] <name> [args] - pm door: spawn name.elf, wait for its exit code");
+    con_line(con, "  run [--bare] <name> [args] [&] - pm door: spawn name.elf, wait for its exit code (& = background: prints pid, prompt returns)");
+    con_line(con, "  jobs / fg <pid> - background programs still alive / wait for one (^C kills it)");
+    con_line(con, "  Up/Down recall history; Tab completes commands, programs, tmp:/disk: names (2nd Tab lists)");
     con_line(con, "  kill <pid> - pm door: terminate a spawned program");
     con_line(con, "  status <pid> - pm door: one proc row (sweep-fresh)");
     con_line(con, "  ps/domains - pm door LIST + band budget; probe fallback");
@@ -14557,6 +14691,8 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         }
         "run" => cmd_run(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "kill" => cmd_kill(con, arg),
+        "jobs" => cmd_jobs(con),
+        "fg" => cmd_fg(con, arg),
         "status" => cmd_status(con, arg),
         "ps" | "domains" | "mounts" | "pwd" | "quit" | "exit"
             if arg.is_some_and(|a| !a.is_empty()) =>
@@ -17674,7 +17810,8 @@ pub extern "C" fn rust_entry() -> ! {
     let mut line = [0u8; LINE_CAP];
     loop {
         // rx already echoed the newline; dispatch, re-prompt.
-        let len = con_read_line_h(con, &mut line, true);
+        unsafe { REPL_LINE = true };
+        let len = con_read_line(con, &mut line);
         if len == usize::MAX {
             // F-SHELL-1-1: the over-cap line refused inside
             // `con_read_line` — nothing records, nothing dispatches.
