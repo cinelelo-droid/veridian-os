@@ -139,7 +139,6 @@ fn is_dead(tid: u64) -> bool {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rust_entry() -> ! {
-    print("[NETD] alive\n");
     if entry_rdi() != DDENV_MAP_VADDR {
         stop("entry-rdi");
     }
@@ -160,7 +159,6 @@ pub extern "C" fn rust_entry() -> ! {
         let stack = Stack::new(nic, mac, seed(mac), sched_now_us(), &mut *(&raw mut BUFFERS));
         (nic, (*(&raw mut STACK)).write(stack))
     };
-    print("[NETD] virtio-net up, queues=2 iommu=on\n");
     if !register_service(
         DOMAIN_SERVICE_REGISTRY_SLOT,
         NETD_SERVICE_NAME,
@@ -169,7 +167,7 @@ pub extern "C" fn rust_entry() -> ! {
     ) {
         stop("register");
     }
-    print("[NETD] registered as net\n");
+    print("[NETD] serving `net` on virtio-net\n");
     serve(nic, stack)
 }
 

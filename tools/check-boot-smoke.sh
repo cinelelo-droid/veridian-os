@@ -508,11 +508,6 @@ say "run dir: $boot_dir"
 if [[ "$soak_probe" -eq 1 ]]; then
     kernel_features="${kernel_features:+$kernel_features,}soak-counters,uart-claim-mirror"
 fi
-if [[ "$net" -eq 1 && ",$kernel_features," != *",uart-claim-mirror,"* ]]; then
-    # The net legs read SYS_PRINT output of spawned programs, which the
-    # default profile holds in the ring once the console owns COM1.
-    kernel_features="${kernel_features:+$kernel_features,}uart-claim-mirror"
-fi
 say "kernel features: $kernel_features"
 say "init features:   $init_features"
 say "timeout:         ${timeout_s}s"
