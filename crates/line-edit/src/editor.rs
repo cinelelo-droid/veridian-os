@@ -1,4 +1,5 @@
 use crate::esc::{Esc, EscParser, Key};
+use crate::complete::Matcher;
 use crate::history::{Entries, Nav, NoEntries};
 use crate::out::Out;
 
@@ -12,6 +13,10 @@ pub enum Event {
     /// Enter on a line that had refused (over-cap) bytes: the caller
     /// prints `line too long` and treats the line as refused.
     Refuse,
+    /// Tab: the caller gathers candidates for [`LineEditor::word`] and
+    /// calls [`LineEditor::complete`]; `second` is a repeated Tab
+    /// (nothing changed in between).
+    Complete { second: bool },
     /// ^C: the caller re-prompts. `out` already carries `^C\r\n`.
     Abort,
 }
@@ -28,6 +33,7 @@ pub struct LineEditor {
     last_term: u8,
     prompt: &'static [u8],
     nav: Nav,
+    tab_armed: bool,
 }
 
 const BS: u8 = 0x08;
@@ -36,7 +42,7 @@ impl LineEditor {
     /// `last_term` is the previous line's terminator (0 if none):
     /// the tail of a CRLF/LFCR pair ends no second line.
     pub fn new(prompt: &'static [u8], last_term: u8) -> Self {
-        LineEditor { len: 0, cur: 0, over: false, esc: EscParser::new(), last_term, prompt, nav: Nav::new() }
+        LineEditor { len: 0, cur: 0, over: false, esc: EscParser::new(), last_term, prompt, nav: Nav::new(), tab_armed: false }
     }
 
     pub fn last_term(&self) -> u8 {
@@ -138,6 +144,7 @@ impl LineEditor {
         match self.esc.feed(byte) {
             Esc::Eaten => return Event::Pending,
             Esc::Key(k) => {
+                self.tab_armed = false;
                 if k == Key::Up || k == Key::Down {
                     self.recall(buf, k, hist, out);
                 } else {
@@ -146,6 +153,11 @@ impl LineEditor {
                 return Event::Pending;
             }
             Esc::Pass => {}
+        }
+        let second = self.tab_armed;
+        self.tab_armed = false;
+        if byte == 0x09 {
+            return Event::Complete { second };
         }
         // The tail of a `\r\n` / `\n\r` pair ends no second line.
         if self.len == 0 {
@@ -190,9 +202,7 @@ impl LineEditor {
             }
             0x0c => {
                 out.extend(b"\x1b[2J\x1b[H");
-                out.extend(self.prompt);
-                out.extend(&buf[..self.len]);
-                out.repeat(BS, self.len - self.cur);
+                self.redraw(buf, out);
             }
             0x01 => self.key(buf, Key::Home, out),
             0x05 => self.key(buf, Key::End, out),
@@ -200,6 +210,69 @@ impl LineEditor {
             _ => {}
         }
         Event::Pending
+    }
+
+    /// Prompt + line, terminal cursor back at `cur` (the caller has
+    /// left the terminal at the start of a fresh row).
+    pub fn redraw(&self, buf: &[u8], out: &mut Out) {
+        out.extend(self.prompt);
+        out.extend(&buf[..self.len]);
+        out.repeat(BS, self.len - self.cur);
+    }
+
+    /// The word before the cursor: `(start, context)` -- see
+    /// [`crate::context`].
+    pub fn word<'a>(&self, buf: &'a [u8]) -> (&'a [u8], crate::Ctx) {
+        let (start, ctx) = crate::complete::context(&buf[..self.len], self.cur);
+        (&buf[start..self.cur], ctx)
+    }
+
+    /// Insert `text` at the cursor (written to the terminal, tail
+    /// redrawn). `false` (and a bell): it does not fit.
+    fn insert_text(&mut self, buf: &mut [u8], text: &[u8], out: &mut Out) -> bool {
+        if self.len + text.len() > buf.len() {
+            out.push(0x07);
+            return false;
+        }
+        buf.copy_within(self.cur..self.len, self.cur + text.len());
+        buf[self.cur..self.cur + text.len()].copy_from_slice(text);
+        self.len += text.len();
+        self.cur += text.len();
+        out.extend(text);
+        out.extend(&buf[self.cur..self.len]);
+        out.repeat(BS, self.len - self.cur);
+        true
+    }
+
+    /// Apply a Tab. A single match completes the word (plus a space if
+    /// it ends there); several extend it to their common prefix; when
+    /// nothing can be added the first Tab rings the bell; either way,
+    /// while the word stays ambiguous the next Tab returns `true`: the caller lists the candidates
+    /// (then calls [`LineEditor::redraw`] on a fresh row).
+    pub fn complete(&mut self, buf: &mut [u8], m: &Matcher, second: bool, out: &mut Out) -> bool {
+        if m.count() == 0 {
+            out.push(0x07);
+            return false;
+        }
+        let mut ext = [0u8; crate::complete::NAME_CAP + 1];
+        let mut n = m.extension().len();
+        ext[..n].copy_from_slice(m.extension());
+        if m.wants_space() && !(self.cur < self.len && buf[self.cur] == b' ') {
+            ext[n] = b' ';
+            n += 1;
+        }
+        if n > 0 {
+            // Still ambiguous after extending: the next Tab lists.
+            self.insert_text(buf, &ext[..n], out);
+            self.tab_armed = m.count() > 1;
+            return false;
+        }
+        if m.count() > 1 && second {
+            return true;
+        }
+        out.push(0x07);
+        self.tab_armed = m.count() > 1;
+        false
     }
 
     fn insert(&mut self, buf: &mut [u8], byte: u8, out: &mut Out) {

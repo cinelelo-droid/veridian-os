@@ -1109,7 +1109,12 @@ svc_kill_probe_run() {
 #   history     `echo UXH1` Enter; Up Enter (re-runs it); `echo UXH2`;
 #               `echo UXH` Up Up Down Down `3` Enter (unfinished line
 #               restored); `history` rows: UXH1 once (duplicate collapsed)
-# (later steps add completion and background legs below.) Default path
+#   tab         `his` Tab Enter (command completes -> history rows);
+#               `cat tmp:uxta_o` Tab Enter (single file completes);
+#               `cat tmp:uxtb` Tab Tab (common prefix `uxtb_`, then the
+#               list), `o` Tab Enter; `run by` Tab ` 3` (program name);
+#               `cat disk:uxd_` Tab Enter (default `disk:` namespace)
+# (later steps add the background-program legs below.) Default path
 # (flag off) never calls it.
 ux_probe_run() {
     local win=$(( ${probe_window_s:-120} + 60 )) o
@@ -1143,6 +1148,27 @@ ux_probe_run() {
     ux_since | grep -aqE '^[0-9]+ echo UXH3[[:space:]]*$' || { ux_fail history-restore-row; return 1; }
     echo "ux_history=PASS" >> "$cmd_side"
     say "ux-probe: history PASS (Up recall, duplicate collapsed, unfinished line restored)"
+
+    # --- tab completion ---
+    ux_mark; printf 'his\t\n' >&8
+    ux_wait tab-command '^[0-9]+ history[[:space:]]*$' "$o" 2 || return 1
+    ux_mark; printf 'echo UXTABA > tmp:uxta_only\n' >&8
+    printf 'echo UXTB1 > tmp:uxtb_one\n' >&8
+    printf 'echo UXTB2 > tmp:uxtb_two\n' >&8
+    printf 'echo UXD > disk:uxd_file\n' >&8
+    sleep 4
+    ux_mark; printf 'cat tmp:uxta_o\t\n' >&8
+    ux_wait tab-file '^UXTABA[[:space:]]*$' "$o" || return 1
+    ux_mark; printf 'cat tmp:uxtb\t\t' >&8
+    ux_wait tab-list 'uxtb_one +uxtb_two' "$o" || return 1
+    printf 'o\t\n' >&8
+    ux_wait tab-list-pick '^UXTB1[[:space:]]*$' "$o" || return 1
+    ux_mark; printf 'run by\t 3\n' >&8
+    ux_wait tab-program 'wait pid=[0-9]+ exited code=3' "$o" || return 1
+    ux_mark; printf 'cat disk:uxd_\t\n' >&8
+    ux_wait tab-disk '^UXD[[:space:]]*$' "$o" || return 1
+    echo "ux_tab=PASS" >> "$cmd_side"
+    say "ux-probe: tab PASS (command, file, common prefix + list, program, disk:)"
 
     echo "ux_probe=PASS" >> "$cmd_side"
     say "ux-probe PASS"

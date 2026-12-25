@@ -581,3 +581,280 @@ fn history_burst_of_ups_then_enter_runs_the_recalled_line() {
     assert_eq!(s.send(&bytes), [Event::Done(9)]);
     assert_eq!(s.line(), "run bye 7");
 }
+
+// ---- Tab completion ------------------------------------------------
+
+struct World {
+    commands: &'static [&'static [u8]],
+    programs: &'static [&'static [u8]],
+    tmp: &'static [(&'static [u8], bool)],
+    disk: &'static [(&'static [u8], bool)],
+    vfs: &'static [(&'static [u8], bool)],
+}
+
+const WORLD: World = World {
+    commands: &[b"help", b"history", b"hello", b"head", b"cat", b"ls", b"run", b"kill"],
+    programs: &[b"hello", b"bye", b"bench", b"bulkread", b"echo"],
+    tmp: &[(b"alpha.txt", true), (b"alps", true), (b"beta", true), (b"dir", false)],
+    disk: &[(b"notes", true)],
+    vfs: &[(b"hello.txt", true), (b"about.txt", true)],
+};
+
+impl Session {
+    /// What the shell does for one Tab: gather candidates for the word,
+    /// let the editor apply them; on a second Tab print the list.
+    fn tab(&mut self, w: &World) -> Vec<std::string::String> {
+        let mut o = Out::new();
+        let ev = self.ed.feed_h(&mut self.buf, 0x09, &mut o, &self.hist);
+        self.term.feed(o.as_slice());
+        let Event::Complete { second } = ev else { panic!("Tab must complete, got {ev:?}") };
+        let (word, ctx) = self.ed.word(&self.buf);
+        let word = word.to_vec();
+        let (ns, name) = match ctx {
+            Ctx::Path => split_ns(&word),
+            _ => (Ns::Default, &word[..]),
+        };
+        let mut m = Matcher::new(name);
+        let mut names: Vec<std::string::String> = Vec::new();
+        let mut gather = |f: &mut dyn FnMut(&[u8], bool)| {
+            match ctx {
+                Ctx::Command => {
+                    for c in w.commands {
+                        f(c, true);
+                    }
+                    for c in w.programs {
+                        if !w.commands.contains(c) {
+                            f(c, true);
+                        }
+                    }
+                }
+                Ctx::Program => {
+                    for c in w.programs {
+                        f(c, true);
+                    }
+                }
+                Ctx::Path => {
+                    let files = match ns {
+                        Ns::Tmp => w.tmp,
+                        Ns::Disk => w.disk,
+                        Ns::Default => w.vfs,
+                        Ns::Blk => w.vfs,
+                    };
+                    for (n, closed) in files {
+                        f(n, *closed);
+                    }
+                    if ns == Ns::Default {
+                        for n in NS_NAMES {
+                            f(n, false);
+                        }
+                    }
+                }
+            }
+        };
+        gather(&mut |n, c| m.offer(n, c));
+        let mut o = Out::new();
+        let list = self.ed.complete(&mut self.buf, &m, second, &mut o);
+        self.term.feed(o.as_slice());
+        if list {
+            let mut fmt = ListFmt::new(40);
+            self.term.feed(b"\r\n");
+            gather(&mut |n, _| {
+                if m.matches(n) {
+                    self.term.feed(fmt.sep(n.len()));
+                    self.term.feed(n);
+                    names.push(std::string::String::from_utf8(n.to_vec()).unwrap());
+                }
+            });
+            self.term.feed(b"\r\n");
+            let mut o = Out::new();
+            self.ed.redraw(&self.buf, &mut o);
+            self.term.feed(o.as_slice());
+        }
+        names
+    }
+}
+
+#[test]
+fn context_first_word_run_program_and_paths() {
+    assert_eq!(context(b"", 0), (0, Ctx::Command));
+    assert_eq!(context(b"he", 2), (0, Ctx::Command));
+    assert_eq!(context(b"  he", 4), (2, Ctx::Command));
+    assert_eq!(context(b"run b", 5), (4, Ctx::Program));
+    assert_eq!(context(b"run ", 4), (4, Ctx::Program));
+    assert_eq!(context(b"run bye 7", 9), (8, Ctx::Path));
+    assert_eq!(context(b"cat tm", 6), (4, Ctx::Path));
+    assert_eq!(context(b"cat a b", 7), (6, Ctx::Path));
+    assert_eq!(context(b"cat tmp:x", 4), (4, Ctx::Path)); // cursor at word start
+    assert_eq!(split_ns(b"tmp:al"), (Ns::Tmp, &b"al"[..]));
+    assert_eq!(split_ns(b"disk:"), (Ns::Disk, &b""[..]));
+    assert_eq!(split_ns(b"blk:x"), (Ns::Blk, &b"x"[..]));
+    assert_eq!(split_ns(b"t"), (Ns::Default, &b"t"[..]));
+}
+
+#[test]
+fn matcher_common_prefix_and_single() {
+    let mut m = Matcher::new(b"al");
+    m.offer(b"alpha.txt", true);
+    m.offer(b"alps", true);
+    m.offer(b"beta", true);
+    assert_eq!(m.count(), 2);
+    assert_eq!(m.extension(), b"p");
+    assert!(!m.wants_space());
+    let mut m = Matcher::new(b"be");
+    m.offer(b"beta", true);
+    assert_eq!((m.count(), m.extension(), m.wants_space()), (1, &b"ta"[..], true));
+    let mut m = Matcher::new(b"d");
+    m.offer(b"dir", false);
+    assert!(!m.wants_space());
+    let mut m = Matcher::new(&[b'x'; 40]);
+    m.offer(&[b'x'; 41], true);
+    assert_eq!(m.count(), 0);
+}
+
+#[test]
+fn tab_single_command_completes_with_space() {
+    let mut s = Session::new();
+    s.send(b"his");
+    s.tab(&WORLD);
+    assert_eq!(s.line(), "history ");
+    s.assert_synced();
+    assert_eq!(s.send(b"\r"), [Event::Done(8)]);
+}
+
+#[test]
+fn tab_programs_join_the_command_namespace() {
+    let mut s = Session::new();
+    s.send(b"byp");
+    s.tab(&WORLD); // no match: bell, line unchanged
+    assert_eq!(s.line(), "byp");
+    assert!(s.term.bells >= 1);
+    let mut s = Session::new();
+    s.send(b"by");
+    s.tab(&WORLD);
+    assert_eq!(s.line(), "bye ");
+}
+
+#[test]
+fn tab_several_extend_to_common_prefix_then_second_tab_lists() {
+    let mut s = Session::new();
+    s.send(b"h");
+    s.tab(&WORLD); // help history hello head -> "he"? common of h*: "h"
+    assert_eq!(s.line(), "h");
+    let bells = s.term.bells;
+    assert!(bells >= 1);
+    let listed = s.tab(&WORLD);
+    assert_eq!(listed, ["help", "history", "hello", "head"]);
+    s.assert_synced();
+    assert_eq!(s.line(), "h");
+    // typing resets the armed second Tab
+    s.send(b"e");
+    let first = s.tab(&WORLD); // "he": help hello head -> common "he": no progress, armed
+    assert!(first.is_empty());
+    assert_eq!(s.line(), "he");
+    s.send(b"l");
+    s.tab(&WORLD); // "hel": help hello -> common "hel": armed
+    assert_eq!(s.line(), "hel");
+    let listed = s.tab(&WORLD);
+    assert_eq!(listed, ["help", "hello"]);
+}
+
+#[test]
+fn tab_extends_to_common_prefix_on_the_first_tab() {
+    let mut s = Session::new();
+    s.send(b"cat tmp:a");
+    let l = s.tab(&WORLD); // alpha.txt, alps -> "alp"
+    assert!(l.is_empty());
+    assert_eq!(s.line(), "cat tmp:alp");
+    s.assert_synced();
+    let l = s.tab(&WORLD); // still ambiguous: the SECOND Tab lists
+    assert_eq!(l, ["alpha.txt", "alps"]);
+    assert_eq!(s.line(), "cat tmp:alp");
+    s.send(b"s");
+    s.tab(&WORLD);
+    assert_eq!(s.line(), "cat tmp:alps ");
+}
+
+#[test]
+fn tab_paths_in_each_namespace() {
+    let mut s = Session::new();
+    s.send(b"cat disk:n");
+    s.tab(&WORLD);
+    assert_eq!(s.line(), "cat disk:notes ");
+    let mut s = Session::new();
+    s.send(b"cat hel");
+    s.tab(&WORLD);
+    assert_eq!(s.line(), "cat hello.txt ");
+    let mut s = Session::new();
+    s.send(b"ls t");
+    s.tab(&WORLD); // namespace prefix tmp: (open: no space)
+    assert_eq!(s.line(), "ls tmp:");
+    s.tab(&WORLD); // 4 candidates under tmp: with empty prefix: common ""
+    assert_eq!(s.line(), "ls tmp:");
+    let mut s = Session::new();
+    s.send(b"ls tmp:d");
+    s.tab(&WORLD); // directory: completes, no space
+    assert_eq!(s.line(), "ls tmp:dir");
+}
+
+#[test]
+fn tab_run_second_word_lists_programs_only() {
+    let mut s = Session::new();
+    s.send(b"run b");
+    s.tab(&WORLD); // bye bench bulkread -> "b": no progress
+    assert_eq!(s.line(), "run b");
+    let l = s.tab(&WORLD);
+    assert_eq!(l, ["bye", "bench", "bulkread"]);
+    s.send(b"y");
+    s.tab(&WORLD);
+    assert_eq!(s.line(), "run bye ");
+}
+
+#[test]
+fn tab_mid_line_completes_the_word_before_the_cursor() {
+    let mut s = Session::new();
+    s.send(b"cat be tail");
+    s.send(b"\x1b[D\x1b[D\x1b[D\x1b[D\x1b[D"); // cursor after "cat be"... 5 left
+    assert_eq!(s.ed.cursor(), 6);
+    s.tab(&WORLD);
+    assert_eq!(s.line(), "cat be tail"); // vfs has no "be*": bell only
+    let mut s = Session::new();
+    s.send(b"cat tmp:be tail");
+    s.send(b"\x1b[D\x1b[D\x1b[D\x1b[D\x1b[D");
+    s.tab(&WORLD);
+    assert_eq!(s.line(), "cat tmp:beta tail");
+    s.assert_synced();
+}
+
+#[test]
+fn tab_with_a_full_line_refuses_the_insert() {
+    let mut ed = LineEditor::new(PROMPT, 0);
+    let mut buf = [0u8; 4];
+    let mut o = Out::new();
+    for &b in b"he" {
+        ed.feed(&mut buf, b, &mut o);
+    }
+    let mut m = Matcher::new(b"he");
+    m.offer(b"help", true);
+    let mut o = Out::new();
+    assert!(!ed.complete(&mut buf, &m, false, &mut o));
+    assert_eq!(&buf[..ed.len()], b"he");
+    assert!(o.as_slice().contains(&0x07));
+}
+
+#[test]
+fn tab_other_byte_disarms_the_second_tab() {
+    let mut s = Session::new();
+    s.send(b"h");
+    s.tab(&WORLD);
+    s.send(b"\x1b[C"); // a key report between the two Tabs
+    assert_eq!(s.tab(&WORLD), Vec::<std::string::String>::new());
+}
+
+#[test]
+fn list_layout_wraps_before_the_width() {
+    let mut f = ListFmt::new(20);
+    assert_eq!(f.sep(8), b"");
+    assert_eq!(f.sep(8), b"  ");
+    assert_eq!(f.sep(8), b"\r\n"); // 8+2+8+2+8 > 20
+    assert_eq!(f.sep(3), b"  ");
+}

@@ -15,6 +15,7 @@
 //!     shell consumes.
 #![no_std]
 
+mod complete;
 mod echo;
 mod editor;
 mod esc;
@@ -23,6 +24,7 @@ mod out;
 mod pushback;
 mod quiet;
 
+pub use complete::{context, split_ns, Ctx, ListFmt, Matcher, Ns, NAME_CAP, NS_NAMES};
 pub use echo::EchoState;
 pub use editor::{Event, LineEditor};
 pub use history::{should_record, Entries, Nav, NoEntries, STASH_CAP};

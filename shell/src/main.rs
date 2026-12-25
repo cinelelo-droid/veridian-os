@@ -462,7 +462,104 @@ fn con_read_line_h(con: u64, buf: &mut [u8], repl: bool) -> usize {
                 return usize::MAX;
             }
             line_edit::Event::Abort => return usize::MAX,
+            line_edit::Event::Complete { second } => {
+                if repl {
+                    tab_complete(con, &mut ed, buf, second);
+                }
+            }
         }
+    }
+}
+
+/// Programs `run` can launch (manifest `kind = "program"` members).
+/// Add new program names here so first-word / `run <Tab>` completion
+/// offers them.
+const PROGRAMS: [&str; 11] = [
+    "hello", "bye", "filereader", "fetch", "ask", "bench", "bulkread", "fsbind", "fsprobe",
+    "pmprobe", "echo",
+];
+
+fn is_command(w: &str) -> bool {
+    HELP_TEXT.split(' ').skip(1).any(|c| c == w)
+}
+
+/// Feed every completion candidate for `ctx` to `f(name, closed)`
+/// (`closed`: nothing follows it -- a file/command, not a directory
+/// or a namespace prefix). Names come from the same LS op `ls` uses.
+#[inline(never)]
+fn tab_names(con: u64, ctx: line_edit::Ctx, ns: line_edit::Ns, f: &mut dyn FnMut(&[u8], bool)) {
+    match ctx {
+        line_edit::Ctx::Command => {
+            for c in HELP_TEXT.split(' ').skip(1) {
+                f(c.as_bytes(), true);
+            }
+            for p in PROGRAMS {
+                if !is_command(p) {
+                    f(p.as_bytes(), true);
+                }
+            }
+        }
+        line_edit::Ctx::Program => {
+            for p in PROGRAMS {
+                f(p.as_bytes(), true);
+            }
+        }
+        line_edit::Ctx::Path => {
+            let svc = match ns {
+                line_edit::Ns::Tmp => "tmpfs",
+                line_edit::Ns::Disk => "blkfs",
+                _ => "vfs",
+            };
+            if ns == line_edit::Ns::Default {
+                for n in line_edit::NS_NAMES {
+                    f(n, false);
+                }
+            }
+            let Some(ep) = fs_open(svc) else {
+                return;
+            };
+            let r = call_words(ep, &[D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]);
+            if r == D3_OP_CHUNK {
+                let _ = ls_drain(con, ep, "tab", 64, &mut |name, nlen, _blen, ty| {
+                    f(&name[..nlen], ty != D3_VFS_TYPE_DIR)
+                });
+            }
+            vfs_bye(ep, None);
+            let _ = cnode_revoke(ep);
+        }
+    }
+}
+
+/// One Tab at the REPL prompt (ux orch5): the pure matching lives in
+/// `line_edit` (host-tested); this gathers the candidates and writes.
+#[inline(never)]
+fn tab_complete(con: u64, ed: &mut line_edit::LineEditor, buf: &mut [u8], second: bool) {
+    let (word, ctx) = ed.word(buf);
+    let (ns, name) = if ctx == line_edit::Ctx::Path {
+        line_edit::split_ns(word)
+    } else {
+        (line_edit::Ns::Default, word)
+    };
+    let mut m = line_edit::Matcher::new(name);
+    tab_names(con, ctx, ns, &mut |n, closed| m.offer(n, closed));
+    let mut out = line_edit::Out::new();
+    let list = ed.complete(buf, &m, second, &mut out);
+    if !out.is_empty() {
+        let _ = con_write(con, out.as_slice());
+    }
+    if list {
+        let _ = con_write(con, b"\r\n");
+        let mut fmt = line_edit::ListFmt::new(76);
+        tab_names(con, ctx, ns, &mut |n, _| {
+            if m.matches(n) {
+                let _ = con_write(con, fmt.sep(n.len()));
+                let _ = con_write(con, n);
+            }
+        });
+        let _ = con_write(con, b"\r\n");
+        let mut out = line_edit::Out::new();
+        ed.redraw(buf, &mut out);
+        let _ = con_write(con, out.as_slice());
     }
 }
 
