@@ -19,10 +19,13 @@ const OFF_WALL_STATUS: u64 = 80;
 const OFF_WALL_UNIX: u64 = 88;
 const OFF_WALL_MONO_REF: u64 = 96;
 
-/// Private, never-sent-to endpoint minted into every domain-band
-/// spawn (`DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT`): nobody holds a
-/// sender for it, so a deadline receive on it is a pure timed block.
-const SLEEP_ENDPOINT_SLOT: u64 = veridian_shared::slot_layout::DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT;
+/// A spawned program's READ-only sleep endpoint (pm mints it at spawn):
+/// nobody holds a send right to it, so a deadline receive on it is a pure
+/// timed block and grants no authority.
+const SLEEP_ENDPOINT_SLOT: u64 = veridian_shared::slot_layout::DOMAIN_PROGRAM_TIMER_SLOT;
+
+/// Last non-timeout receive result (debug aid for the caller's refusal message).
+pub static LAST_RC: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 #[inline(always)]
 fn tele(off: u64) -> u64 {
@@ -59,6 +62,7 @@ pub fn sleep_us(us: u64) -> Result<(), ()> {
     if us == 0 {
         return Ok(());
     }
+    let ep = SLEEP_ENDPOINT_SLOT;
     let target = sched_now_us().saturating_add(us);
     let mut early = 0u32;
     loop {
@@ -67,10 +71,11 @@ pub fn sleep_us(us: u64) -> Result<(), ()> {
             return Ok(());
         }
         let mut out = RecvOutput::new();
-        let rc = recv_until(SLEEP_ENDPOINT_SLOT, &mut out, target);
+        let rc = recv_until(ep, &mut out, target);
         if rc != crate::SYS_ERR_IPC_TIMEOUT {
             // Not a timeout: a refusal (bad slot) or an unexpected
             // message. Never turn that into a busy loop.
+            LAST_RC.store(rc, core::sync::atomic::Ordering::Relaxed);
             early += 1;
             if early >= 4 {
                 return Err(());

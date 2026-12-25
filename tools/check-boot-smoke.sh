@@ -68,6 +68,7 @@
 #   3  HARNESS-FAIL — build/tooling/environment error before evidence.
 #
 # Usage: tools/check-boot-smoke.sh [--timeout S] [--features F]
+#        [--time-probe (orch5-time: fixed -rtc base, `run date`/`run sleep 2`/`run uptime` checks)]
 #        [--init-features F] [--with-assistant] [--lifecycle-probe] [--svc-kill-probe] [--soak-probe [N]] [--skip-build]
 #        [--esp DIR] [--disk IMG] [--log PATH] [--memory MiB]
 #        [--accel tcg|kvm] [--smp N (opt-in, default 1)] [--display] [--keep] [-h|--help]
@@ -97,6 +98,11 @@ soak_probe=0
 soak_n=50
 soak_ran=0
 lifecycle_probe_extra_rows=""
+time_probe=0
+time_ran=0
+# orch5-time (--time-probe): fixed RTC base the probe asserts against.
+TIME_PROBE_RTC_BASE="2026-12-25T10:00:00"
+TIME_PROBE_BASE_EPOCH=1798192800
 lifecycle_ran=0
 svc_kill_probe=0
 svc_kill_ran=0
@@ -134,6 +140,7 @@ while [[ $# -gt 0 ]]; do
         --with-assistant) with_assistant=1; shift ;;
         --lifecycle-probe) lifecycle_probe=1; lifecycle_probe_extra_rows=hello; shift ;;
         --svc-kill-probe) svc_kill_probe=1; shift ;;
+        --time-probe)     time_probe=1; shift ;;
         --soak-probe)     soak_probe=1
                           if [[ "${2:-}" =~ ^[0-9]+$ ]]; then soak_n="$2"; shift; fi
                           shift ;;
@@ -498,6 +505,11 @@ say "run dir: $boot_dir"
 if [[ "$soak_probe" -eq 1 ]]; then
     kernel_features="${kernel_features:+$kernel_features,}soak-counters,uart-claim-mirror"
 fi
+if [[ "$time_probe" -eq 1 ]]; then
+    # Program output (SYS_PRINT) is held off the wire once the console
+    # claims COM1; the mirror feature keeps it visible for this probe only.
+    kernel_features="${kernel_features:+$kernel_features,}uart-claim-mirror"
+fi
 say "kernel features: $kernel_features"
 say "init features:   $init_features"
 say "timeout:         ${timeout_s}s"
@@ -655,6 +667,7 @@ if [[ "$show_display" -eq 0 ]]; then
     qemu_args+=(-display none)
 fi
 qemu_args+=("${ovmf_args[@]}")
+[[ "$time_probe" -eq 0 ]] || qemu_args+=(-rtc "base=$TIME_PROBE_RTC_BASE")
 
 {
     echo "TIMESTAMP: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -681,6 +694,7 @@ say "booting under $accel [$evidence_label] (log: $log_path)"
 : > "$log_path"
 qemu-system-x86_64 "${qemu_args[@]}" &
 qpid=$!
+qemu_start_s="$(date +%s)"
 echo "QEMU_PID: $qpid" >> "$cmd_side"
 cat "${serial_base}.out" >> "$log_path" &
 cat_pid=$!
@@ -937,6 +951,76 @@ lifecycle_probe_run() {
     kpid="$(tail -c +"$((o + 1))" "$log_path" | grep -aoE "wait pid=[0-9]+ exited code=7" | head -1 | grep -oE "[0-9]+" | head -1)"
     echo "lifecycle_probe=PASS hello=$pid relaunch=$kpid" >> "$cmd_side"
     say "lifecycle-probe PASS: hello pid=$pid live, killed, relaunch bye pid=$kpid exited 7"
+    return 0
+}
+
+# orch5-time (--time-probe only): the RTC is fixed by -rtc base=2026-12-25T10:00:00.
+#   1 `run date +%s`  -> epoch E1 with base <= E1 <= base + host-elapsed + slack
+#   2 `run date`      -> `Fri Dec 25 10:MM:SS UTC 2026`
+#   3 `run sleep 2` then, while it sleeps, `run bye 7` must finish (another
+#     program makes progress) BEFORE sleep prints; sleep reports a monotonic
+#     advance of 2.0..4.0 s
+#   4 `run uptime`    -> `up ... (N s)` and `now 2026-12-25 10:...`
+#   5 `run date +%s` again: E2 >= E1 + 2 (the sleep is visible on the wall clock)
+#   6 `run sleep abc` -> typed refusal line.
+time_probe_run() {
+    local win=$(( ${probe_window_s:-120} + 60 )) o e1 e2 t_start slept req
+    tp_wait() { # <regex> <offset>
+        local until=$(( $(date +%s) + win ))
+        while [[ $(date +%s) -lt $until ]]; do
+            kill -0 "$qpid" 2>/dev/null || return 1
+            tail -c +"$(( $2 + 1 ))" "$log_path" | tr -d '\r' | grep -aqE -- "$1" && return 0
+            sleep 1
+        done
+        return 1
+    }
+    tp_fail() { echo "time_probe_fail=$1" >> "$cmd_side"; say "time-probe FAIL at $1"; return 1; }
+    tp_seg() { tail -c +"$(( $1 + 1 ))" "$log_path" | tr -d '\r'; }
+    t_start="$qemu_start_s"
+    o="$(wc -c < "$log_path" | tr -d ' ')"
+    printf 'run date +%%s\n' >&8
+    tp_wait '^[0-9]{10}$' "$o" || { tp_fail date-epoch; return 1; }
+    e1="$(tp_seg "$o" | grep -aE '^[0-9]{10}$' | head -1)"
+    local host_el=$(( $(date +%s) - t_start ))
+    if (( e1 < TIME_PROBE_BASE_EPOCH || e1 > TIME_PROBE_BASE_EPOCH + host_el + 30 )); then
+        echo "time_probe_e1=$e1 base=$TIME_PROBE_BASE_EPOCH host_elapsed=$host_el" >> "$cmd_side"
+        tp_fail date-epoch-range; return 1
+    fi
+    o="$(wc -c < "$log_path" | tr -d ' ')"
+    printf 'run date\n' >&8
+    tp_wait '^[A-Z][a-z]{2} Dec 25 10:[0-9]{2}:[0-9]{2} UTC 2026$' "$o" || { tp_fail date-format; return 1; }
+    o="$(wc -c < "$log_path" | tr -d ' ')"
+    printf 'run sleep 2\n' >&8
+    sleep 1
+    printf 'run bye 7\n' >&8
+    tp_wait 'sleep: slept [0-9]+ us' "$o" || { tp_fail sleep-done; return 1; }
+    local seg; seg="$(tp_seg "$o")"
+    local ln_bye ln_slept
+    ln_bye="$(grep -anE 'wait pid=[0-9]+ exited code=7' <<<"$seg" | head -1 | cut -d: -f1)"
+    ln_slept="$(grep -anE 'sleep: slept [0-9]+ us' <<<"$seg" | head -1 | cut -d: -f1)"
+    if [[ -z "$ln_bye" || "$ln_bye" -gt "$ln_slept" ]]; then
+        echo "time_probe_order bye_line=${ln_bye:-none} slept_line=$ln_slept" >> "$cmd_side"
+        tp_fail sleep-blocks-others; return 1
+    fi
+    slept="$(grep -aoE 'sleep: slept [0-9]+ us' <<<"$seg" | head -1 | grep -oE '[0-9]+')"
+    req="$(grep -aoE 'requested [0-9]+' <<<"$seg" | head -1 | grep -oE '[0-9]+')"
+    echo "time_probe_sleep slept_us=$slept requested_us=$req" >> "$cmd_side"
+    if (( slept < 2000000 || slept > 4000000 )); then tp_fail sleep-duration; return 1; fi
+    o="$(wc -c < "$log_path" | tr -d ' ')"
+    printf 'run uptime\n' >&8
+    tp_wait '^now 2026-12-25 10:[0-9]{2}:[0-9]{2} UTC$' "$o" || { tp_fail uptime; return 1; }
+    tp_seg "$o" | grep -aqE '^up [0-9]+ days [0-9]{2}:[0-9]{2}:[0-9]{2} \([0-9]+ s\)$' || { tp_fail uptime-up-line; return 1; }
+    o="$(wc -c < "$log_path" | tr -d ' ')"
+    printf 'run date +%%s\n' >&8
+    tp_wait '^[0-9]{10}$' "$o" || { tp_fail date-epoch2; return 1; }
+    e2="$(tp_seg "$o" | grep -aE '^[0-9]{10}$' | head -1)"
+    echo "time_probe_epochs e1=$e1 e2=$e2" >> "$cmd_side"
+    if (( e2 < e1 + 2 )); then tp_fail wall-advance; return 1; fi
+    o="$(wc -c < "$log_path" | tr -d ' ')"
+    printf 'run sleep abc\n' >&8
+    tp_wait 'sleep: invalid time interval' "$o" || { tp_fail sleep-refusal; return 1; }
+    echo "time_probe=PASS e1=$e1 e2=$e2 slept_us=$slept" >> "$cmd_side"
+    say "time-probe PASS: date epoch $e1 (base $TIME_PROBE_BASE_EPOCH), sleep 2 -> ${slept} us with bye 7 finishing meanwhile, wall +$(( e2 - e1 )) s"
     return 0
 }
 
@@ -1219,6 +1303,10 @@ while [[ $(date +%s) -lt $deadline ]]; do
                 lifecycle_ran=1
                 lifecycle_probe_run || { verdict="lifecycle-probe-fail"; break; }
             fi
+            if [[ "$time_probe" -eq 1 && "$time_ran" -eq 0 ]]; then
+                time_ran=1
+                time_probe_run || { verdict="time-probe-fail"; break; }
+            fi
             if [[ "$soak_probe" -eq 1 && "$soak_ran" -eq 0 ]]; then
                 soak_ran=1
                 soak_probe_run || { verdict="soak-probe-fail"; break; }
@@ -1263,7 +1351,7 @@ while [[ $(date +%s) -lt $deadline ]]; do
                     disk_next=$(( now_s + probe_retry_s ))
                     [[ "$disk_probe" == "errors" ]] || printf 'cat disk:f\n' >&8 || true
                 fi
-            elif [[ ( "$lifecycle_probe" -eq 1 || "$svc_kill_probe" -eq 1 || "$soak_probe" -eq 1 ) && "$echo_readback" -eq 0 ]]; then
+            elif [[ ( "$lifecycle_probe" -eq 1 || "$svc_kill_probe" -eq 1 || "$soak_probe" -eq 1 || "$time_probe" -eq 1 ) && "$echo_readback" -eq 0 ]]; then
                 # L3 --lifecycle-probe owns the post-probe window; the
                 # input-edit legs (L1) are neither injected nor required.
                 verdict="markers-complete"
@@ -1453,7 +1541,7 @@ if [[ "$claim_mode" == "claimed" ]]; then
         fi
         fail=1
     fi
-    if [[ "$echo_readback" -eq 0 && -z "$disk_probe" && "$lifecycle_probe" -eq 0 && "$svc_kill_probe" -eq 0 && "$soak_probe" -eq 0 ]]; then
+    if [[ "$echo_readback" -eq 0 && -z "$disk_probe" && "$lifecycle_probe" -eq 0 && "$svc_kill_probe" -eq 0 && "$soak_probe" -eq 0 && "$time_probe" -eq 0 ]]; then
         # L1 (1.2): the input-edit legs (see edit_leg_cmd). Not injected
         # in --disk-probe mode (that leg owns the post-probe window), so
         # not required there either (architect merge, 13/12).
@@ -1488,6 +1576,10 @@ fi
 
 if [[ "$verdict" == "lifecycle-probe-fail" ]]; then
     say "lifecycle probe failed (see lifecycle_probe_fail in the sidecar)"
+    fail=1
+fi
+if [[ "$verdict" == "time-probe-fail" ]]; then
+    say "time probe failed (see time_probe_fail in the sidecar)"
     fail=1
 fi
 if [[ "$verdict" == "soak-probe-fail" ]]; then

@@ -378,6 +378,13 @@ pub fn serve() -> ! {
         }
     }
 
+    // orch5-time: the sleep endpoint spawned programs get a READ-only
+    // copy of. Failure is non-fatal: programs then lack `sleep`'s
+    // timed wait (typed refusal there), nothing else changes.
+    if retype_endpoint(crate::spawn_pool::PM_TIMER_EP_SLOT) == u64::MAX {
+        print("[SPAWN] timer endpoint retype failed; programs cannot sleep\n");
+    }
+
     crate::pm_loader::init_band_untypeds();
 
     // The arming marker survives verbatim — the serving thread is the

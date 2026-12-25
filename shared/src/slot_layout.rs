@@ -87,6 +87,13 @@ pub const CHILD_CSPACE_VMM_AUTHORITY_SLOT: u64 = 32;
 /// Registry endpoint copy (WRITE) — the domain registers and looks up
 /// services through it exactly like an agent's `CHILD_CSPACE_REGISTRY_SLOT`.
 pub const DOMAIN_SERVICE_REGISTRY_SLOT: u64 = 96;
+/// orch5-time: child slot of a spawned PROGRAM's sleep endpoint -- a
+/// READ-only mint of one pm-owned endpoint to which nobody holds a
+/// send right (pm itself never sends on it). It carries no authority:
+/// a receive with an absolute deadline on it is a pure timed block
+/// (`libveridian::time::sleep_us`). Programs only (`registry_door`
+/// specs); service domains use the 97..103 band instead.
+pub const DOMAIN_PROGRAM_TIMER_SLOT: u64 = 104;
 /// U-rev (M-U-2a): the badge the `registry_door` mint carries. Every
 /// service spec mints its registry EP copy at badge 0 (the register
 /// + lookup class); the spawned-program class mints the same WRITE

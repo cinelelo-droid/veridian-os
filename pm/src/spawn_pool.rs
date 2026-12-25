@@ -88,6 +88,12 @@ use veridian_shared::slot_layout::SlotSpan;
 /// pm-root slot the spawn door's endpoint is retyped into.
 pub const SPAWN_DOOR_EP_SLOT: u64 = 1059;
 
+/// pm-root slot of the sleep endpoint (orch5-time): retyped once at
+/// door start, READ-only copies are minted into every spawned program
+/// at `DOMAIN_PROGRAM_TIMER_SLOT`. 1060 is one of the retired door
+/// constants (F-PMINT-9) -- vacant in pm's root.
+pub const PM_TIMER_EP_SLOT: u64 = 1060;
+
 /// pm-root slot of the door's retired tid-liveness probe — a scratch
 /// TCB the door once retyped at arm (M-U2-1), retired at
 /// corr/probe-death-siblings (F-AVS-1 sibling): the R|W|G scratch's
