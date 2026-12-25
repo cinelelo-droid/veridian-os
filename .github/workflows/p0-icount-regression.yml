@@ -1,0 +1,71 @@
+name: p0-icount-regression
+
+# Lane 9: regression guard for the Lane 6 P0 (pending LAPIC tick postponed
+# -> banner-no-prompt + `[CONSOLE] ERR streak`). Under QEMU TCG with
+# `-icount shift=2,sleep=off` the pre-fix kernel failed 0/5 boots and the
+# fixed one passes 10/10 (docs/validation/2026-12-12-l6-p0.md,
+# docs/validation/2026-12-13-l9-icount-regression.md).
+#
+# CI-cost decision: NOT run on every push (tcg-smoke already does that and
+# a second cold build + 3 boots would double the runner time). Runs
+# nightly and on demand only; promote to push/PR once the cached run time
+# on GitHub runners has been measured.
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      boots:
+        description: 'Number of icount boots'
+        default: '3'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+concurrency:
+  group: p0-icount-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  p0-icount:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
+        with:
+          toolchain: nightly-2026-09-02
+          components: rust-src, llvm-tools-preview, rustfmt, clippy
+          targets: x86_64-unknown-none, x86_64-unknown-uefi
+      - name: Install QEMU + OVMF + objcopy
+        run: >-
+          sudo apt-get update &&
+          sudo apt-get install -y qemu-system-x86 ovmf binutils
+      - name: Cache cargo
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-tcg-smoke-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-tcg-smoke-
+      - name: icount-2 boot campaign
+        env:
+          RUST_MIN_STACK: "16777216"
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target
+        run: >-
+          tools/boot-campaign.sh --sha "$(git rev-parse HEAD)"
+          -n "${{ inputs.boots || '3' }}" --slot 3 --timeout 1200 --p0-icount
+          --out "${{ runner.temp }}/campaign"
+      - name: Upload campaign evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: p0-icount-campaign
+          path: ${{ runner.temp }}/campaign/
+          if-no-files-found: warn
