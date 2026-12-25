@@ -85,3 +85,8 @@ Próximas prioridades: classificar as 2 falhas da campanha (run-003/006), a prov
 - Limpeza: 5 scripts de rascunho órfãos removidos da raiz.
 - Gate: smoke (1 e 4 CPUs), `--lifecycle-probe`, abi-freeze PASS; `--smp 4 --soak-probe 100` PASS; campanha N=20 em `992d63f16`: 20/20; r01a 1430 falhas, nenhuma nova.
 - Próximos: auditoria SMP dos servidores de arranque (para colocar threads nos APs); critério 2 com o Leo.
+
+## Sessão 25/12 — orch5: funcionalidades
+
+- **Critério 2 validado pelo Leo** (sessão interativa feita à mão; testemunho, sem transcrição no repositório). `docs/ALPHA-ACCEPTANCE.md` atualizado nas linhas 1–5, 7 e 8 com a evidência já registada. Continuam por fechar: 9 (integração da reprodutibilidade e E2E como gate obrigatório) e 10 (declaração de segurança do caminho demonstrado).
+- Foco novo: funcionalidades. Lanes em curso (`orch5/*`): `net` (virtio-net, DHCP, ping, DNS, TCP), `exec` (programas a partir de `disk:`), `ux` (histórico, Tab, disco persistente na sessão interativa, `&`/`jobs`), `time` (relógio real, `date`, `sleep`, `uptime`).
