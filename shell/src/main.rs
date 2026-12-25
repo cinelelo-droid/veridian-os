@@ -814,11 +814,15 @@ fn cmd_run(con: u64, arg: Option<&str>, fallback: bool) -> bool {
         // reports `running`, never a fabricated exit.
         pm_wait_report(con, ep, payload);
     } else {
-        con_write(con, b"run ");
-        con_write(con, name.as_bytes());
-        con_write(con, b": ");
-        pm_err_tag(con, payload);
-        con_write(con, b"\r\n");
+        // One write: kernel prints splice between writes, never inside one.
+        fail();
+        let mut line = [0u8; 64];
+        let n = push_str(&mut line, 0, b"run ");
+        let n = push_str(&mut line, n, name.as_bytes());
+        let n = push_str(&mut line, n, b": ");
+        let n = push_str(&mut line, n, pm_err_tag_str(payload));
+        let n = push_str(&mut line, n, b"\r\n");
+        con_write(con, &line[..n]);
         // e2e-vfs-storage: the typed refusal is the leg's PASS —
         // paired on the same console channel (a-conf-corr/F-CONF-1-8)
         // so a sustained-use run that deliberately hits a bound keeps

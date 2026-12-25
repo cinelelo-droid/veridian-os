@@ -629,7 +629,7 @@ if [[ "$exec_probe" == install ]]; then
     exec_put "$boot_dir/big.elf" bigelf
     say "exec-probe: programs staged on $blk_disk"
 elif [[ "$exec_probe" == reboot ]]; then
-    python3 tools/blkfs-disk.py ls "$blk_disk" 2>/dev/null | grep -q ' dbye$' \
+    python3 tools/blkfs-disk.py get "$blk_disk" dbye /dev/null >/dev/null 2>&1 \
         || die_harness "--exec-probe reboot needs --disk with the image a previous install run used"
 fi
 
@@ -1019,7 +1019,9 @@ soak_probe_run() {
     sp_cycle_exit() {
         o="$(wc -c < "$log_path" | tr -d ' ')"
         printf 'run %sbye 7\n' "${exec_probe:+disk:d}" >&8
-        sp_wait "exited code=7" "$o"
+        sp_wait "exited code=7" "$o" || return
+        # orch5-exec: a refused image must leave nothing behind either.
+        [[ -z "$exec_probe" ]] || { sp_prompt 'run disk:badelf' && sp_wait "badelf: bad-elf" "$o"; }
     }
     sp_cycle_kill() {
         o="$(wc -c < "$log_path" | tr -d ' ')"
@@ -1113,26 +1115,28 @@ exec_probe_run() {
         done
         echo "exec_probe_fail=$1" >> "$cmd_side"; say "exec-probe FAIL at $1 ($2)"; return 1
     }
+    # Rows are matched unanchored on the left: under --soak-probe the kernel
+    # mirrors debug prints on the same wire, and a row can start mid-line.
     ep_leg run-disk 'run disk:dbye 7' 'wait pid=[0-9]+ exited code=7$' || return 1
-    ep_leg refuse-bad-elf 'run disk:badelf' '^run disk:badelf: bad-elf$' || return 1
-    ep_leg refuse-cut-elf 'run disk:cutelf' '^run disk:cutelf: bad-elf$' || return 1
-    ep_leg refuse-too-large 'run disk:bigelf' '^run disk:bigelf: program-too-large$' || return 1
-    ep_leg refuse-missing 'run disk:nosuch' '^run disk:nosuch: no-such-program$' || return 1
+    ep_leg refuse-bad-elf 'run disk:badelf' 'run disk:badelf: bad-elf$' || return 1
+    ep_leg refuse-cut-elf 'run disk:cutelf' 'run disk:cutelf: bad-elf$' || return 1
+    ep_leg refuse-too-large 'run disk:bigelf' 'run disk:bigelf: program-too-large$' || return 1
+    ep_leg refuse-missing 'run disk:nosuch' 'run disk:nosuch: no-such-program$' || return 1
     # The file holds a 0x35 data word (the pull terminator): exact bytes or nothing.
     ep_leg run-aliasing-words 'run disk:dbench' 'wait pid=[0-9]+ exited code=0$' || return 1
     # Fallback: unknown verb -> boot member first, then disk.
-    ep_leg fallback-disk 'dbye 9' '^spawned disk:dbye pid=[0-9]+ state=live$' || return 1
+    ep_leg fallback-disk 'dbye 9' 'spawned disk:dbye pid=[0-9]+ state=live$' || return 1
     tail -c +"$(( o + 1 ))" "$log_path" | grep -aqE 'wait pid=[0-9]+ exited code=9' \
         || { echo "exec_probe_fail=fallback-exit-code" >> "$cmd_side"; return 1; }
-    ep_leg no-shadow 'bye 5' '^spawned bye pid=[0-9]+ state=live$' || return 1
+    ep_leg no-shadow 'bye 5' 'spawned bye pid=[0-9]+ state=live$' || return 1
     ep_leg no-shadow-run 'run bye 6' 'wait pid=[0-9]+ exited code=6$' || return 1
-    ep_leg fallback-unknown 'nosuchverb 1' '^unknown command: nosuchverb - try help$' || return 1
+    ep_leg fallback-unknown 'nosuchverb 1' 'unknown command: nosuchverb - try help$' || return 1
     # Lifecycle of a disk program: live in ps, killed by pid.
     ep_leg run-live 'run disk:dhello' 'wait pid=[0-9]+ running$' || return 1
     pid="$(tail -c +"$(( o + 1 ))" "$log_path" | grep -aoE 'wait pid=[0-9]+ running' | head -1 | grep -oE '[0-9]+')"
-    ep_leg ps-live ps "^ *pid $pid live disk:dhello" || return 1
+    ep_leg ps-live ps " *pid $pid live disk:dhello" || return 1
     ep_leg kill "kill $pid" "killed pid=$pid" || return 1
-    ep_leg ps-killed ps "^ *pid $pid kill disk:dhello" || return 1
+    ep_leg ps-killed ps " *pid $pid kill disk:dhello" || return 1
     echo "exec_probe=PASS mode=$exec_probe" >> "$cmd_side"
     say "exec-probe PASS ($exec_probe): run/exit code, refusals, fallback, no shadowing, ps, kill"
 }
