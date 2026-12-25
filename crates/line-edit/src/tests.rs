@@ -60,7 +60,46 @@ impl Term {
 
 /// Console + shell wired together as on the guest: the console echoes
 /// first, then the shell edits. Returns (events, line, term).
+/// Bounded ring with absolute entry numbers, like the shell's.
+struct Ring {
+    cap: usize,
+    items: Vec<Vec<u8>>,
+    total: usize,
+}
+
+impl Ring {
+    fn new(cap: usize) -> Self {
+        Ring { cap, items: Vec::new(), total: 0 }
+    }
+    fn record(&mut self, line: &[u8]) {
+        if !should_record(self, line) {
+            return;
+        }
+        if self.items.len() == self.cap {
+            self.items.remove(0);
+        }
+        self.items.push(line.to_vec());
+        self.total += 1;
+    }
+}
+
+impl Entries for Ring {
+    fn total(&self) -> usize {
+        self.total
+    }
+    fn oldest(&self) -> usize {
+        if self.total > self.cap { self.total - self.cap + 1 } else { 1 }
+    }
+    fn get(&self, e: usize) -> Option<&[u8]> {
+        if e == 0 || e > self.total || e < self.oldest() {
+            return None;
+        }
+        Some(&self.items[e - self.oldest()])
+    }
+}
+
 struct Session {
+    hist: Ring,
     echo: EchoState,
     ed: LineEditor,
     buf: [u8; 128],
@@ -71,7 +110,7 @@ impl Session {
     fn new() -> Self {
         let mut term = Term::new();
         term.feed(PROMPT);
-        Session { echo: EchoState::new(), ed: LineEditor::new(PROMPT, 0), buf: [0; 128], term }
+        Session { hist: Ring::new(4), echo: EchoState::new(), ed: LineEditor::new(PROMPT, 0), buf: [0; 128], term }
     }
     fn send(&mut self, bytes: &[u8]) -> Vec<Event> {
         let mut evs = Vec::new();
@@ -80,7 +119,7 @@ impl Session {
             self.echo.echo(b, &mut o);
             self.term.feed(o.as_slice());
             let mut o = Out::new();
-            let ev = self.ed.feed(&mut self.buf, b, &mut o);
+            let ev = self.ed.feed_h(&mut self.buf, b, &mut o, &self.hist);
             self.term.feed(o.as_slice());
             if ev != Event::Pending {
                 evs.push(ev);
@@ -383,4 +422,162 @@ fn smoke_leg4_burst_then_enter_is_refused_and_next_line_is_clean() {
     s.ed = LineEditor::new(PROMPT, s.ed.last_term());
     assert_eq!(s.send(b"echo ok\n"), [Event::Done(7)]);
     assert_eq!(s.line(), "echo ok");
+}
+
+/// Type `line` + Enter and record it, as the shell's REPL does.
+fn enter(s: &mut Session, line: &[u8]) {
+    s.send(line);
+    let ev = s.send(b"\r");
+    assert_eq!(ev, [Event::Done(line.len())]);
+    s.hist.record(line);
+    s.ed = LineEditor::new(PROMPT, s.ed.last_term());
+    s.term.feed(b"\r\n");
+    s.term.feed(PROMPT);
+}
+
+const UP: &[u8] = b"\x1b[A";
+const DOWN: &[u8] = b"\x1b[B";
+
+#[test]
+fn history_up_walks_back_and_stops_at_oldest() {
+    let mut s = Session::new();
+    for l in [&b"one"[..], b"two", b"three"] {
+        enter(&mut s, l);
+    }
+    s.send(UP);
+    assert_eq!(s.line(), "three");
+    s.assert_synced();
+    s.send(UP);
+    assert_eq!(s.line(), "two");
+    s.send(UP);
+    assert_eq!(s.line(), "one");
+    s.send(UP); // already at the oldest: stays
+    assert_eq!(s.line(), "one");
+    s.assert_synced();
+    assert_eq!(s.send(b"\r"), [Event::Done(3)]);
+}
+
+#[test]
+fn history_down_restores_the_unfinished_line() {
+    let mut s = Session::new();
+    enter(&mut s, b"ls tmp:");
+    enter(&mut s, b"ps");
+    s.send(b"cat ab");
+    s.send(UP);
+    assert_eq!(s.line(), "ps");
+    s.send(UP);
+    assert_eq!(s.line(), "ls tmp:");
+    s.assert_synced();
+    s.send(DOWN);
+    assert_eq!(s.line(), "ps");
+    s.send(DOWN);
+    assert_eq!(s.line(), "cat ab");
+    s.assert_synced();
+    assert_eq!(s.ed.cursor(), 6);
+    s.send(DOWN); // on the live line: nothing
+    assert_eq!(s.line(), "cat ab");
+    s.assert_synced();
+}
+
+#[test]
+fn history_shorter_entry_blanks_the_old_tail() {
+    let mut s = Session::new();
+    enter(&mut s, b"ps");
+    s.send(b"a long unfinished line");
+    s.send(UP);
+    assert_eq!(s.line(), "ps");
+    s.assert_synced();
+    s.send(DOWN);
+    assert_eq!(s.line(), "a long unfinished line");
+    s.assert_synced();
+}
+
+#[test]
+fn history_recall_with_cursor_mid_line_and_edit_after() {
+    let mut s = Session::new();
+    enter(&mut s, b"echo hello");
+    s.send(b"xyz\x1b[D");
+    s.send(UP);
+    assert_eq!(s.line(), "echo hello");
+    assert_eq!(s.ed.cursor(), 10);
+    s.send(b"\x1b[D\x1b[D!");
+    assert_eq!(s.line(), "echo hel!lo");
+    s.assert_synced();
+    s.send(DOWN);
+    assert_eq!(s.line(), "xyz");
+    s.assert_synced();
+}
+
+#[test]
+fn history_empty_ring_and_empty_live_line() {
+    let mut s = Session::new();
+    s.send(UP);
+    s.send(DOWN);
+    assert_eq!(s.line(), "");
+    s.assert_synced();
+    enter(&mut s, b"ps");
+    s.send(UP);
+    s.send(DOWN); // back to the empty live line
+    assert_eq!(s.line(), "");
+    s.assert_synced();
+}
+
+#[test]
+fn history_consecutive_duplicates_and_blanks_collapse() {
+    let mut s = Session::new();
+    enter(&mut s, b"ps");
+    enter(&mut s, b"ps");
+    enter(&mut s, b"ls");
+    enter(&mut s, b"ps"); // not consecutive with the first: kept
+    assert_eq!(s.hist.total(), 3);
+    s.hist.record(b"   ");
+    assert_eq!(s.hist.total(), 3);
+    s.send(UP);
+    s.send(UP);
+    assert_eq!(s.line(), "ls");
+    s.send(UP);
+    assert_eq!(s.line(), "ps");
+    s.send(UP);
+    assert_eq!(s.line(), "ps");
+}
+
+#[test]
+fn history_ring_is_bounded_and_numbers_survive_eviction() {
+    let mut s = Session::new();
+    for l in [&b"a"[..], b"b", b"c", b"d", b"e", b"f"] {
+        enter(&mut s, l);
+    }
+    assert_eq!((s.hist.oldest(), s.hist.total()), (3, 6));
+    for _ in 0..10 {
+        s.send(UP);
+    }
+    assert_eq!(s.line(), "c");
+    s.assert_synced();
+}
+
+#[test]
+fn history_recall_truncates_to_the_buffer() {
+    let mut ed = LineEditor::new(PROMPT, 0);
+    let mut buf = [0u8; 4];
+    let mut ring = Ring::new(4);
+    ring.record(b"abcdefgh");
+    let mut o = Out::new();
+    for &b in UP {
+        ed.feed_h(&mut buf, b, &mut o, &ring);
+    }
+    assert_eq!(ed.len(), 4);
+    assert_eq!(&buf, b"abcd");
+}
+
+#[test]
+fn history_burst_of_ups_then_enter_runs_the_recalled_line() {
+    let mut s = Session::new();
+    enter(&mut s, b"run bye 7");
+    enter(&mut s, b"ps");
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(UP);
+    bytes.extend_from_slice(UP);
+    bytes.push(b'\r');
+    assert_eq!(s.send(&bytes), [Event::Done(9)]);
+    assert_eq!(s.line(), "run bye 7");
 }

@@ -68,7 +68,7 @@
 #   3  HARNESS-FAIL — build/tooling/environment error before evidence.
 #
 # Usage: tools/check-boot-smoke.sh [--timeout S] [--features F]
-#        [--init-features F] [--with-assistant] [--lifecycle-probe] [--svc-kill-probe] [--soak-probe [N]] [--skip-build]
+#        [--init-features F] [--with-assistant] [--lifecycle-probe] [--svc-kill-probe] [--ux-probe] [--soak-probe [N]] [--skip-build]
 #        [--esp DIR] [--disk IMG] [--log PATH] [--memory MiB]
 #        [--accel tcg|kvm] [--smp N (opt-in, default 1)] [--display] [--keep] [-h|--help]
 #        [--soak-probe [N]] (L3 3.2: N exit + N kill cycles in one boot; env SOAK_PMM_TOL,
@@ -99,6 +99,8 @@ soak_ran=0
 lifecycle_probe_extra_rows=""
 lifecycle_ran=0
 svc_kill_probe=0
+ux_probe=0
+ux_ran=0
 svc_kill_ran=0
 skip_build=0
 keep_artifacts=0
@@ -134,6 +136,7 @@ while [[ $# -gt 0 ]]; do
         --with-assistant) with_assistant=1; shift ;;
         --lifecycle-probe) lifecycle_probe=1; lifecycle_probe_extra_rows=hello; shift ;;
         --svc-kill-probe) svc_kill_probe=1; shift ;;
+        --ux-probe)       ux_probe=1; shift ;;
         --soak-probe)     soak_probe=1
                           if [[ "${2:-}" =~ ^[0-9]+$ ]]; then soak_n="$2"; shift; fi
                           shift ;;
@@ -1099,6 +1102,53 @@ svc_kill_probe_run() {
     return 0
 }
 
+# orch5 ux (--ux-probe only): the interactive-shell comfort features driven
+# with REAL key bytes on the injection path, one leg at a time; each leg
+# waits for a SOLE output line (or a typed refusal) and fails loud with a
+# `ux_probe_fail=<leg>` sidecar line. Legs:
+#   history     `echo UXH1` Enter; Up Enter (re-runs it); `echo UXH2`;
+#               `echo UXH` Up Up Down Down `3` Enter (unfinished line
+#               restored); `history` rows: UXH1 once (duplicate collapsed)
+# (later steps add completion and background legs below.) Default path
+# (flag off) never calls it.
+ux_probe_run() {
+    local win=$(( ${probe_window_s:-120} + 60 )) o
+    ux_fail() { echo "ux_probe_fail=$1" >> "$cmd_side"; say "ux-probe FAIL at $1"; return 1; }
+    ux_wait() { # <leg> <ERE> <offset> [count]: wait until the ERE matched <count> lines after <offset>
+        local until=$(( $(date +%s) + win )) n
+        while [[ $(date +%s) -lt $until ]]; do
+            kill -0 "$qpid" 2>/dev/null || { ux_fail "$1-qemu-died"; return 1; }
+            n="$(tail -c +"$(( $3 + 1 ))" "$log_path" | tr -d '\r' | grep -acE -- "$2" || true)"
+            [[ "$n" -ge "${4:-1}" ]] && return 0
+            sleep 1
+        done
+        ux_fail "$1-unanswered"; return 1
+    }
+    ux_mark() { o="$(wc -c < "$log_path" | tr -d ' ')"; }
+    ux_since() { tail -c +"$(( o + 1 ))" "$log_path" | tr -d '\r'; }
+
+    # --- history (Up/Down recall) ---
+    ux_mark; printf 'echo UXH1\n' >&8
+    ux_wait history-1 '^UXH1[[:space:]]*$' "$o" || return 1
+    ux_mark; printf '\033[A\n' >&8
+    ux_wait history-up-enter '^UXH1[[:space:]]*$' "$o" || return 1
+    printf 'echo UXH2\n' >&8
+    ux_wait history-2 '^UXH2[[:space:]]*$' "$o" || return 1
+    ux_mark; printf 'echo UXH\033[A\033[A\033[B\033[B3\n' >&8
+    ux_wait history-restore '^UXH3[[:space:]]*$' "$o" || return 1
+    ux_mark; printf 'history\n' >&8
+    ux_wait history-list '^[0-9]+ history[[:space:]]*$' "$o" || return 1
+    [[ "$(ux_since | grep -acE '^[0-9]+ echo UXH1[[:space:]]*$' || true)" -eq 1 ]] \
+        || { ux_fail history-dup-not-collapsed; return 1; }
+    ux_since | grep -aqE '^[0-9]+ echo UXH3[[:space:]]*$' || { ux_fail history-restore-row; return 1; }
+    echo "ux_history=PASS" >> "$cmd_side"
+    say "ux-probe: history PASS (Up recall, duplicate collapsed, unfinished line restored)"
+
+    echo "ux_probe=PASS" >> "$cmd_side"
+    say "ux-probe PASS"
+    return 0
+}
+
 probe_deadline=0
 probe_next=0
 probe_retries=0
@@ -1227,6 +1277,10 @@ while [[ $(date +%s) -lt $deadline ]]; do
                 svc_kill_ran=1
                 svc_kill_probe_run || { verdict="svc-kill-probe-fail"; break; }
             fi
+            if [[ "$ux_probe" -eq 1 && "$ux_ran" -eq 0 ]]; then
+                ux_ran=1
+                ux_probe_run || { verdict="ux-probe-fail"; break; }
+            fi
             if [[ -n "$disk_probe" ]]; then
                 if [[ -z "$disk_stage" ]]; then
                     disk_stage="sent"
@@ -1263,7 +1317,7 @@ while [[ $(date +%s) -lt $deadline ]]; do
                     disk_next=$(( now_s + probe_retry_s ))
                     [[ "$disk_probe" == "errors" ]] || printf 'cat disk:f\n' >&8 || true
                 fi
-            elif [[ ( "$lifecycle_probe" -eq 1 || "$svc_kill_probe" -eq 1 || "$soak_probe" -eq 1 ) && "$echo_readback" -eq 0 ]]; then
+            elif [[ ( "$lifecycle_probe" -eq 1 || "$svc_kill_probe" -eq 1 || "$soak_probe" -eq 1 || "$ux_probe" -eq 1 ) && "$echo_readback" -eq 0 ]]; then
                 # L3 --lifecycle-probe owns the post-probe window; the
                 # input-edit legs (L1) are neither injected nor required.
                 verdict="markers-complete"
@@ -1453,7 +1507,7 @@ if [[ "$claim_mode" == "claimed" ]]; then
         fi
         fail=1
     fi
-    if [[ "$echo_readback" -eq 0 && -z "$disk_probe" && "$lifecycle_probe" -eq 0 && "$svc_kill_probe" -eq 0 && "$soak_probe" -eq 0 ]]; then
+    if [[ "$echo_readback" -eq 0 && -z "$disk_probe" && "$lifecycle_probe" -eq 0 && "$svc_kill_probe" -eq 0 && "$soak_probe" -eq 0 && "$ux_probe" -eq 0 ]]; then
         # L1 (1.2): the input-edit legs (see edit_leg_cmd). Not injected
         # in --disk-probe mode (that leg owns the post-probe window), so
         # not required there either (architect merge, 13/12).
@@ -1496,6 +1550,10 @@ if [[ "$verdict" == "soak-probe-fail" ]]; then
 fi
 if [[ "$verdict" == "svc-kill-probe-fail" ]]; then
     say "svc kill probe failed (see svc_kill_probe_fail in the sidecar)"
+    fail=1
+fi
+if [[ "$verdict" == "ux-probe-fail" ]]; then
+    say "ux probe failed (see ux_probe_fail in the sidecar)"
     fail=1
 fi
 if [[ "$verdict" == "qemu-exited" ]]; then

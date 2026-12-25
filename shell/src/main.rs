@@ -393,10 +393,17 @@ fn con_hello(con: u64) -> bool {
 /// the console itself is the suspect channel there, so the marker
 /// goes via SYS_PRINT.
 fn con_read_line(con: u64, buf: &mut [u8]) -> usize {
+    con_read_line_h(con, buf, false)
+}
+
+/// `con_read_line` with the REPL's extras (`repl`): Up/Down recall
+/// the U28 ring (ux orch5). `edit`/`read`/`ask` sub-prompts keep the
+/// plain editor.
+fn con_read_line_h(con: u64, buf: &mut [u8], repl: bool) -> usize {
     // L1 (1.2): the line discipline is `line_edit::LineEditor`
     // (host-tested): cursor movement (Left/Right/Home/End/Delete,
     // ^A/^E), mid-line insert/erase with tail redraw, ESC key reports
-    // consumed (Up/Down are consumed, no history), over-cap bytes
+    // consumed (Up/Down recall the ring in the REPL only), over-cap bytes
     // refused with an un-echo + BEL (the line never shows bytes the
     // dispatcher did not accept), ^C/^U/^L, CRLF/LFCR pair-tail
     // suppression through `LAST_TERM`. The console echoes only
@@ -438,7 +445,11 @@ fn con_read_line(con: u64, buf: &mut [u8]) -> usize {
             }
         };
         let mut out = line_edit::Out::new();
-        let ev = ed.feed(buf, byte, &mut out);
+        let ev = if repl {
+            ed.feed_h(buf, byte, &mut out, &U28Ring)
+        } else {
+            ed.feed(buf, byte, &mut out)
+        };
         unsafe { LAST_TERM = ed.last_term() };
         if !out.is_empty() {
             let _ = con_write(con, out.as_slice());
@@ -15187,7 +15198,8 @@ fn u28_entry(e: usize) -> Option<&'static [u8]> {
 /// WHOLE — one ring entry per input line, not per segment.
 #[inline(never)]
 fn u28_record(line: &[u8]) {
-    if line.iter().all(|&b| b == b' ') {
+    // ux orch5: blank lines and a repeat of the newest entry skip.
+    if !line_edit::should_record(&U28Ring, line) {
         return;
     }
     unsafe {
@@ -15196,6 +15208,21 @@ fn u28_record(line: &[u8]) {
             .copy_from_slice(line);
         (&mut *(&raw mut HISTORY_LENS))[slot] = line.len();
         HISTORY_TOTAL += 1;
+    }
+}
+
+/// The ring as the line editor reads it (Up/Down recall).
+struct U28Ring;
+
+impl line_edit::Entries for U28Ring {
+    fn total(&self) -> usize {
+        unsafe { HISTORY_TOTAL }
+    }
+    fn oldest(&self) -> usize {
+        u28_oldest()
+    }
+    fn get(&self, entry: usize) -> Option<&[u8]> {
+        u28_entry(entry)
     }
 }
 
@@ -17550,7 +17577,7 @@ pub extern "C" fn rust_entry() -> ! {
     let mut line = [0u8; LINE_CAP];
     loop {
         // rx already echoed the newline; dispatch, re-prompt.
-        let len = con_read_line(con, &mut line);
+        let len = con_read_line_h(con, &mut line, true);
         if len == usize::MAX {
             // F-SHELL-1-1: the over-cap line refused inside
             // `con_read_line` — nothing records, nothing dispatches.

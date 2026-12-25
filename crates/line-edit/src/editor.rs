@@ -1,4 +1,5 @@
 use crate::esc::{Esc, EscParser, Key};
+use crate::history::{Entries, Nav, NoEntries};
 use crate::out::Out;
 
 /// What one input byte did to the line.
@@ -26,6 +27,7 @@ pub struct LineEditor {
     esc: EscParser,
     last_term: u8,
     prompt: &'static [u8],
+    nav: Nav,
 }
 
 const BS: u8 = 0x08;
@@ -34,7 +36,7 @@ impl LineEditor {
     /// `last_term` is the previous line's terminator (0 if none):
     /// the tail of a CRLF/LFCR pair ends no second line.
     pub fn new(prompt: &'static [u8], last_term: u8) -> Self {
-        LineEditor { len: 0, cur: 0, over: false, esc: EscParser::new(), last_term, prompt }
+        LineEditor { len: 0, cur: 0, over: false, esc: EscParser::new(), last_term, prompt, nav: Nav::new() }
     }
 
     pub fn last_term(&self) -> u8 {
@@ -69,10 +71,78 @@ impl LineEditor {
     }
 
     pub fn feed(&mut self, buf: &mut [u8], byte: u8, out: &mut Out) -> Event {
+        self.feed_h(buf, byte, out, &NoEntries)
+    }
+
+    /// Replace the whole line with `new` (truncated to the buffer),
+    /// cursor at the end; the terminal cursor is assumed at `cur`.
+    fn replace_line(&mut self, buf: &mut [u8], new: &[u8], out: &mut Out) {
+        let n = new.len().min(buf.len());
+        out.repeat(BS, self.cur);
+        out.extend(&new[..n]);
+        if self.len > n {
+            out.repeat(b' ', self.len - n);
+            out.repeat(BS, self.len - n);
+        }
+        buf[..n].copy_from_slice(&new[..n]);
+        self.len = n;
+        self.cur = n;
+        self.over = false;
+    }
+
+    fn recall<E: Entries + ?Sized>(&mut self, buf: &mut [u8], k: Key, hist: &E, out: &mut Out) {
+        let mut tmp = [0u8; crate::history::STASH_CAP];
+        let target = if k == Key::Up {
+            match self.nav.up(hist) {
+                Some(e) => Some(e),
+                None => return,
+            }
+        } else {
+            match self.nav.down(hist) {
+                Some(Some(e)) => Some(e),
+                Some(None) => None,
+                None => return,
+            }
+        };
+        if self.nav.pos == 0 {
+            self.nav.stash(&buf[..self.len]);
+        }
+        let n = match target {
+            Some(e) => {
+                let t = hist.get(e).unwrap_or(&[]);
+                let n = t.len().min(tmp.len());
+                tmp[..n].copy_from_slice(&t[..n]);
+                self.nav.pos = e;
+                n
+            }
+            None => {
+                let t = self.nav.stashed();
+                let n = t.len();
+                tmp[..n].copy_from_slice(t);
+                self.nav.pos = 0;
+                n
+            }
+        };
+        self.replace_line(buf, &tmp[..n], out);
+    }
+
+    /// `feed` with command history: Up/Down recall entries of `hist`;
+    /// the unfinished line is restored when Down walks past the newest.
+    pub fn feed_h<E: Entries + ?Sized>(
+        &mut self,
+        buf: &mut [u8],
+        byte: u8,
+        out: &mut Out,
+        hist: &E,
+    ) -> Event {
         match self.esc.feed(byte) {
             Esc::Eaten => return Event::Pending,
             Esc::Key(k) => {
-                self.key(buf, k, out);
+                if k == Key::Up || k == Key::Down {
+                    self.recall(buf, k, hist, out);
+                } else {
+                    self.key(buf, k, out);
+                }
                 return Event::Pending;
             }
             Esc::Pass => {}
