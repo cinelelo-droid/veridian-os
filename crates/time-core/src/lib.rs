@@ -228,6 +228,60 @@ pub fn wall_now(status: u64, unix_at_ref: u64, mono_ref_us: u64, mono_now_us: u6
     Some(unix_at_ref as i64 + delta_s as i64)
 }
 
+/// Parse a `sleep` operand: decimal seconds with an optional fraction
+/// (`2`, `0.5`, `.25`, `1.`), at most 6 fractional digits significant
+/// (extra digits are truncated), no sign, no exponent. Returns
+/// microseconds, saturating; `None` for anything else (empty, `-1`,
+/// `1e3`, `abc`, `.`).
+pub fn parse_interval_us(s: &str) -> Option<u64> {
+    let b = s.as_bytes();
+    if b.is_empty() {
+        return None;
+    }
+    let mut i = 0;
+    let mut int: u64 = 0;
+    let mut int_digits = 0;
+    while i < b.len() && b[i].is_ascii_digit() {
+        int = int.saturating_mul(10).saturating_add((b[i] - b'0') as u64);
+        int_digits += 1;
+        i += 1;
+    }
+    let mut frac: u64 = 0;
+    let mut frac_digits = 0;
+    if i < b.len() && b[i] == b'.' {
+        i += 1;
+        while i < b.len() && b[i].is_ascii_digit() {
+            if frac_digits < 6 {
+                frac = frac * 10 + (b[i] - b'0') as u64;
+                frac_digits += 1;
+            }
+            i += 1;
+            // digits beyond the 6th are consumed and ignored
+            if frac_digits == 6 {
+                while i < b.len() && b[i].is_ascii_digit() {
+                    i += 1;
+                }
+                break;
+            }
+        }
+        // a fraction with zero digits ("1.") is fine only if the integer part exists
+        let had_frac_digits = frac_digits > 0 || (i > 0 && b[i - 1] != b'.');
+        if int_digits == 0 && !had_frac_digits {
+            return None;
+        }
+    } else if int_digits == 0 {
+        return None;
+    }
+    if i != b.len() {
+        return None;
+    }
+    while frac_digits < 6 {
+        frac *= 10;
+        frac_digits += 1;
+    }
+    Some(int.saturating_mul(1_000_000).saturating_add(frac))
+}
+
 /// Format `YYYY-MM-DD HH:MM:SS` style pieces without allocation.
 pub struct Buf<const N: usize> {
     pub b: [u8; N],
@@ -538,6 +592,21 @@ mod tests {
         assert_eq!(wall_now(WALL_STATUS_NOT_SET, 5, 0, 10_000_000), None);
         assert_eq!(wall_now(WALL_STATUS_SET, 1000, 2_000_000, 5_999_999), Some(1003));
         assert_eq!(wall_now(WALL_STATUS_SET, 1000, 2_000_000, 1_000_000), Some(1000));
+    }
+
+    #[test]
+    fn interval_parsing() {
+        assert_eq!(parse_interval_us("2"), Some(2_000_000));
+        assert_eq!(parse_interval_us("0.5"), Some(500_000));
+        assert_eq!(parse_interval_us(".25"), Some(250_000));
+        assert_eq!(parse_interval_us("1."), Some(1_000_000));
+        assert_eq!(parse_interval_us("1.0000009"), Some(1_000_000));
+        assert_eq!(parse_interval_us("0.000001"), Some(1));
+        assert_eq!(parse_interval_us("0"), Some(0));
+        assert_eq!(parse_interval_us("99999999999999999999999"), Some(u64::MAX));
+        for bad in ["", ".", "-1", "+1", "1e3", "abc", "1.2.3", "1 ", " 1", "1s"] {
+            assert_eq!(parse_interval_us(bad), None, "{bad:?}");
+        }
     }
 
     #[test]
