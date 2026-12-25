@@ -30,7 +30,8 @@ hoje não existe (`SYS_PRINT` é síncrono). A decisão de os querer por outras 
 | `run flood 40 park` + ^C | 40 linhas + `last-bytes park`, depois `killed pid=` |
 | `flood 3` e `bye 7` seguidos na banda 0 | sem bytes do primeiro no segundo |
 
-Logs: `/home/user/stdout-runs/boot-smoke-20261225-131805/serial.log` (sonda; árvore suja, só com estes ficheiros).
+Logs: `/home/user/stdout-runs/boot-smoke-20261225-131805/serial.log` (tabela; árvore suja, só com estes ficheiros) e
+`/home/user/stdout-runs/boot-smoke-20261225-132744/serial.log` (repetição, mesma imagem, árvore limpa `c1f6cfb60a`): PASS nas duas.
 Smoke por omissão com a mesma imagem: PASS (`/home/user/stdout-runs/default1.out`).
 
 ## O que continua mal (observado ou lido no código)
@@ -48,4 +49,4 @@ se a shell passar a escrever tudo) são o argumento real para o anel.
 
 ## Limites
 SMP, KVM e perfil com ecrã não testados. Sonda não exercitada contra um kernel que retenha a saída. Suíte r01a não
-corrida. `check-abi-freeze.sh`: nenhuma superfície alterada; falha só na proveniência (história rasa, ver relatório).
+corrida. `check-abi-freeze.sh`: nenhuma superfície alterada; a única falha é `parent commit absent @92e985dd4c` (história rasa).
