@@ -1,0 +1,38 @@
+[package]
+name = "veridian-net-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "netd's protocol half: smoltcp stack, client sessions, op dispatch, URL/HTTP parsing (host testable)"
+
+[features]
+default = ["stack"]
+# The IP stack. Client programs only want the URL/HTTP parsers.
+stack = ["dep:smoltcp"]
+
+[dependencies]
+veridian-shared = { path = "../../shared" }
+
+# Pinned exactly: this parses untrusted packets. No alloc, no fragmentation
+# reassembly, no TCP features beyond a client's needs.
+[dependencies.smoltcp]
+version = "=0.14.0"
+default-features = false
+optional = true
+features = [
+    "medium-ethernet",
+    "proto-ipv4",
+    "socket-tcp",
+    "socket-udp",
+    "socket-icmp",
+    "socket-dhcpv4",
+    "socket-dns",
+    # The guest answers pings.
+    "auto-icmp-echo-reply",
+    "iface-max-addr-count-1",
+    "iface-neighbor-cache-count-8",
+]
+
+[dev-dependencies]
+heapless = { version = "0.9", default-features = false }

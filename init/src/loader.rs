@@ -3599,6 +3599,61 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         platform_claim: None,
         aux_tcb: None,
     },
+    // netd (orch5-net): the virtio-net driver domain and `net` service.
+    // Claims the NIC's PCI record at 00:04.0; the kernel gave that
+    // function its own IOMMU domain authorizing exactly netd's DMA window
+    // (kernel/src/virtio/net_provision.rs). An optional device: with no
+    // such record `optional_device_absent` skips the spawn before any
+    // object exists.
+    // Claim window at 64: QEMU's two BARs are 5 IoMem pages (MSI-X 1,
+    // registers 4), then an ISA Interrupt if one was authored, the
+    // DEVICE_DMA authority and the device handle.
+    // Slots (surveyed free, 2026-12-25): 3300..3499 lies above the
+    // virtio-driver window (2820..3092), whose base already bounds every
+    // agent frame band below it, and under the LLM worker bands (3500..).
+    // Demand 40 (35 PT_LOAD incl. socket buffers in bss + 4 stack +
+    // DDENV); the DMA frames are netd's own retypes.
+    DriverDomainSpec {
+        elf_name: "netd.elf",
+        registry_door: false,
+        payload: None,
+        untyped_grants: None,
+        cnode_slot: 3480,
+        tcb_slot: 3481,
+        anchor_base: 3488,
+        stage_span: SlotSpan {
+            base: 3300,
+            limit: 3364,
+        },
+        grant_untyped: true,
+        untyped_source: CPTR_BOOTSTRAP_UNTYPED,
+        claim_span: SlotSpan {
+            base: 64,
+            limit: 72,
+        },
+        reserved_slot: None,
+        requests: &[DomainDeviceRequest {
+            namespace: DEVICE_NS_PCI_BDF as u8,
+            record_id: veridian_shared::netd_contract::NETD_PCI_RECORD_ID,
+            class: DDENV_CLASS_GENERIC,
+            class_tag: 0x30,
+            access: CLAIM_ACCESS_EXCLUSIVE as u8,
+            base_slot: 64,
+        }],
+        sync: None,
+        service: Some(DomainServiceSpec {
+            name: veridian_shared::netd_contract::NETD_SERVICE_NAME,
+            endpoint_slot: 3482,
+            provider_tcb_slot: 3483,
+            client_endpoint_slot: 3484,
+            req_notif_slot: 3485,
+            rsp_notif_slot: 3486,
+            irq_notif_slot: 3487,
+        }),
+        mem_grant: None,
+        platform_claim: None,
+        aux_tcb: None,
+    },
     // shell (Track U.4 / R-U-4, ARCH-DECISION-5): the native shell —
     // a claims-free service domain exactly like vfs/assistant
     // (`requests = &[]`, DDENV `device_count == 0`, no claim window,
@@ -3776,6 +3831,27 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         aux_tcb: None,
     },
 ];
+
+/// Domains whose device a machine may simply not have. Every other spec
+/// keeps the loud "does not resolve" denial: there a miss is a fault.
+const OPTIONAL_DEVICE_DOMAINS: &[&str] = &["netd.elf"];
+
+/// `true` when `spec` drives an optional device and the inventory has no
+/// record of it: the domain is not spawned and nothing was created.
+pub fn optional_device_absent(spec: &DriverDomainSpec) -> bool {
+    if !OPTIONAL_DEVICE_DOMAINS.contains(&spec.elf_name) {
+        return false;
+    }
+    let inventory = unsafe { &*(INVENTORY_MAP_VADDR as *const InventoryPage) };
+    if inventory.magic != INVENTORY_MAGIC || inventory.version != INVENTORY_VERSION {
+        return true;
+    }
+    spec.requests.iter().any(|req| {
+        inventory
+            .resolve(req.namespace, req.record_id, req.class, req.class_tag)
+            .is_none()
+    })
+}
 
 /// P26-R8: does a `DRIVER_DOMAINS` spec claim this initramfs member?
 /// A spec-claimed ELF is provisioned by `spawn_driver_domain` — the

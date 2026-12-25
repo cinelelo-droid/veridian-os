@@ -85,6 +85,13 @@ package = "blkfs"
 note = "L2 2.3 -- persistent disk: provider (D3_VFS over a blk region, blkfs-core D2 format)"
 
 [[member]]
+name = "netd"
+kind = "service"
+elf = "netd.elf"
+package = "veridian-netd"
+note = "orch5-net -- virtio-net driver domain and `net` service; init spawns it only when the NIC record (00:04.0) exists"
+
+[[member]]
 name = "console"
 kind = "service"
 elf = "console.elf"
@@ -203,3 +210,35 @@ elf = "user-echo.elf"
 package = "echo"
 run = "echo"
 note = "user-elf-args — first Track-U argv/envp consumer: reads the pack-delivered DdenvArgs, prints argv[0]/argc/envp, exits argc"
+
+[[member]]
+name = "ping"
+kind = "program"
+elf = "user-ping.elf"
+package = "ping"
+run = "ping"
+note = "orch5-net -- ICMP echo: run ping <host> [count]"
+
+[[member]]
+name = "netinfo"
+kind = "program"
+elf = "user-netinfo.elf"
+package = "netinfo"
+run = "netinfo"
+note = "orch5-net -- interface status and DNS lookup: run netinfo [host]"
+
+[[member]]
+name = "wget"
+kind = "program"
+elf = "user-wget.elf"
+package = "wget"
+run = "wget"
+note = "orch5-net -- HTTP GET over TCP: run wget http://host[:port]/path"
+
+[[member]]
+name = "nc"
+kind = "program"
+elf = "user-nc.elf"
+package = "nc"
+run = "nc"
+note = "orch5-net -- one UDP datagram and its reply: run nc <host> <port> <text>"

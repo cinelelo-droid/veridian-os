@@ -28,5 +28,7 @@ pub mod boot_selftest;
 pub mod core;
 pub mod device;
 pub mod handoff;
+#[cfg(all(feature = "pci-program", feature = "iommu-program"))]
+pub mod net_provision;
 pub mod queue;
 pub mod transport;

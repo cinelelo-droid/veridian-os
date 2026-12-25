@@ -321,6 +321,9 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
             //    DDENV_MAP_VADDR via the initial arg0. Absent ELF =
             //    domain skipped (per-initramfs profile).
             for spec in crate::loader::DRIVER_DOMAINS {
+                if crate::loader::optional_device_absent(spec) {
+                    continue;
+                }
                 if let Some(domain_data) = archive.find_file(spec.elf_name) {
                     let magic_ok = domain_data.len() >= 4
                         && domain_data[0] == 0x7F

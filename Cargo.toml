@@ -33,6 +33,10 @@ members = [
     "crates/virtio-blk-driver",
     "crates/veridian-vfs-core",
     "crates/line-edit",
+    "crates/veridian-net-core",
+    "crates/veridian-netd",
+    "crates/veridian-net-client",
+    "user/ping", "user/netinfo", "user/wget", "user/nc",
 ]
 
 [workspace.package]

@@ -1,0 +1,17 @@
+[package]
+name = "veridian-netd"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Ring-3 virtio-net driver domain and `net` service"
+
+[dependencies]
+veridian-net-core = { path = "../veridian-net-core" }
+veridian-shared = { path = "../../shared" }
+libveridian = { path = "../../libveridian" }
+userland_rt = { path = "../../userland_rt" }
+
+[dependencies.smoltcp]
+version = "=0.14.0"
+default-features = false

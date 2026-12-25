@@ -1,0 +1,12 @@
+[package]
+name = "veridian-net-client"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Client side of the `net` service for spawned programs"
+
+[dependencies]
+libveridian = { path = "../../libveridian" }
+veridian-shared = { path = "../../shared" }
+userland_rt = { path = "../../userland_rt" }

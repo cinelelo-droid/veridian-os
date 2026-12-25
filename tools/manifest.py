@@ -41,6 +41,7 @@ EXPECTED = {
     "vfs_server": "service",
     "tmpfs": "service",
     "blkfs": "service",
+    "netd": "service",
     "console": "service",
     "shell": "service",
     "bootcheck": "service",
@@ -57,6 +58,10 @@ EXPECTED = {
     "fsprobe": "program",
     "pmprobe": "program",
     "echo": "program",
+    "ping": "program",
+    "netinfo": "program",
+    "wget": "program",
+    "nc": "program",
 }
 
 

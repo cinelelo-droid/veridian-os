@@ -73,6 +73,8 @@
 #        [--accel tcg|kvm] [--smp N (opt-in, default 1)] [--display] [--keep] [-h|--help]
 #        [--soak-probe [N]] (L3 3.2: N exit + N kill cycles in one boot; env SOAK_PMM_TOL,
 #        SOAK_UT_BYTES_PER_SPAWN -- see docs/validation/2026-12-14-soak-ciclo-de-vida.md)
+#        [--net] (opt-in virtio-net NIC at 00:04.0 on QEMU user networking, then the
+#        network legs of tools/lib-net-probe.sh; without it the machine has no such NIC)
 #        [--echo-readback] (also available via check-echo-readback.sh)
 #
 # NOT wired into check-abi-freeze or CI — TCG runtime cost + QEMU
@@ -100,6 +102,8 @@ lifecycle_probe_extra_rows=""
 lifecycle_ran=0
 svc_kill_probe=0
 svc_kill_ran=0
+net=0
+net_ran=0
 skip_build=0
 keep_artifacts=0
 show_display=0
@@ -134,6 +138,7 @@ while [[ $# -gt 0 ]]; do
         --with-assistant) with_assistant=1; shift ;;
         --lifecycle-probe) lifecycle_probe=1; lifecycle_probe_extra_rows=hello; shift ;;
         --svc-kill-probe) svc_kill_probe=1; shift ;;
+        --net)            net=1; shift ;;
         --soak-probe)     soak_probe=1
                           if [[ "${2:-}" =~ ^[0-9]+$ ]]; then soak_n="$2"; shift; fi
                           shift ;;
@@ -323,6 +328,11 @@ PROBE_PS_ROWS=(
 )
 # `assistant` is a seeded live domain in the --with-assistant census.
 [[ "$with_assistant" -eq 1 ]] && PROBE_PS_ROWS+=("assistant")
+# `--net`: netd is live, and the net legs' own clients may still be listed.
+if [[ "$net" -eq 1 ]]; then
+    PROBE_PS_ROWS+=("netd")
+    source "$script_dir/lib-net-probe.sh"
+fi
 PROBE_RUN_CMD="run bye 7"
 # L12 (--with-assistant only): the assistant must be live in the census,
 # print its serving door, and `run ask` must run to completion (the ask
@@ -498,6 +508,11 @@ say "run dir: $boot_dir"
 if [[ "$soak_probe" -eq 1 ]]; then
     kernel_features="${kernel_features:+$kernel_features,}soak-counters,uart-claim-mirror"
 fi
+if [[ "$net" -eq 1 && ",$kernel_features," != *",uart-claim-mirror,"* ]]; then
+    # The net legs read SYS_PRINT output of spawned programs, which the
+    # default profile holds in the ring once the console owns COM1.
+    kernel_features="${kernel_features:+$kernel_features,}uart-claim-mirror"
+fi
 say "kernel features: $kernel_features"
 say "init features:   $init_features"
 say "timeout:         ${timeout_s}s"
@@ -656,6 +671,23 @@ if [[ "$show_display" -eq 0 ]]; then
 fi
 qemu_args+=("${ovmf_args[@]}")
 
+if [[ "$net" -eq 1 ]]; then
+    net_probe_start_host
+    # An explicit netdev drops QEMU's default e1000e. Put it back at
+    # 00:02.0: the disk must stay at 00:03.0 and keep sharing its INTx line
+    # (its claim window has no room for an Interrupt cap). netd's claim
+    # names 00:04.0.
+    for i in "${!qemu_args[@]}"; do
+        [[ "${qemu_args[$i]}" == virtio-blk-pci,* ]] && qemu_args[$i]+=",addr=03.0"
+    done
+    qemu_args+=(
+        -netdev "user,id=net1,restrict=on"
+        -device "e1000e,netdev=net1,addr=02.0"
+        -netdev "user,id=net0"
+        -device "virtio-net-pci,netdev=net0,disable-legacy=on,iommu_platform=on,addr=04.0,romfile="
+    )
+fi
+
 {
     echo "TIMESTAMP: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "BRANCH: $(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
@@ -686,6 +718,7 @@ cat "${serial_base}.out" >> "$log_path" &
 cat_pid=$!
 
 kill_qemu() {
+    [[ "$net" -eq 0 ]] || net_probe_stop_host
     kill "$qpid" 2>/dev/null || true
     kill "$cat_pid" 2>/dev/null || true
     # n-TG-1: bounded SIGTERM grace, then SIGKILL — a QEMU that ignores
@@ -1219,6 +1252,10 @@ while [[ $(date +%s) -lt $deadline ]]; do
                 lifecycle_ran=1
                 lifecycle_probe_run || { verdict="lifecycle-probe-fail"; break; }
             fi
+            if [[ "$net" -eq 1 && "$net_ran" -eq 0 ]]; then
+                net_ran=1
+                net_probe_run || { verdict="net-probe-fail"; break; }
+            fi
             if [[ "$soak_probe" -eq 1 && "$soak_ran" -eq 0 ]]; then
                 soak_ran=1
                 soak_probe_run || { verdict="soak-probe-fail"; break; }
@@ -1488,6 +1525,10 @@ fi
 
 if [[ "$verdict" == "lifecycle-probe-fail" ]]; then
     say "lifecycle probe failed (see lifecycle_probe_fail in the sidecar)"
+    fail=1
+fi
+if [[ "$verdict" == "net-probe-fail" ]]; then
+    say "net probe failed (see net_leg_* in the sidecar)"
     fail=1
 fi
 if [[ "$verdict" == "soak-probe-fail" ]]; then

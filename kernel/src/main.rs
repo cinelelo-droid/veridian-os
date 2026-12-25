@@ -240,6 +240,8 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
                         .map(|t| t.entries.as_slice())
                         .unwrap_or(&empty_mcfg);
                     virtio::boot_selftest::run_boot_test(mcfg_entries, &topology);
+                    // netd's NIC, when present (opt-in, `--net`).
+                    virtio::net_provision::provision_virtio_net(mcfg_entries, &topology);
                     // 38.2b: the claim-facing registration pass — the
                     // ptgpu endpoints' handoff entries so their claim
                     // handles resolve a real row (silent; skips any

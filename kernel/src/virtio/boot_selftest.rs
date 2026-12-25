@@ -505,7 +505,7 @@ pub fn register_claim_facing_virtio(mcfg_entries: &[McfgEntry], topology: &PciTo
 /// bytes the vendor-capability parser consumed), not from the probe-time
 /// topology cache. Handles 64-bit memory BARs (upper dword in the next slot).
 #[cfg(feature = "pci-program")]
-fn bar_base_from_dump(config_dump: &[u8; 256], want_bar: u8) -> u64 {
+pub(super) fn bar_base_from_dump(config_dump: &[u8; 256], want_bar: u8) -> u64 {
     let read_dword = |idx: usize| -> u32 {
         let off = 0x10 + idx * 4;
         if off + 4 <= config_dump.len() {
